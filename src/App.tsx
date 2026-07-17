@@ -1,9 +1,14 @@
-import { Scene } from './scenes/Scene'
+import { EngineProvider } from './engine/EngineProvider'
+import { MapViewport } from './scene/MapViewport'
+import { HudOverlay } from './hud/HudOverlay'
 
 function App() {
   return (
     <div id="app-root">
-      <Scene />
+      <EngineProvider>
+        <MapViewport />
+        <HudOverlay />
+      </EngineProvider>
     </div>
   )
 }
