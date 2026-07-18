@@ -69,6 +69,9 @@ export interface Catalog {
   cards: Record<CardId, CardDef> // combat + event cards: id -> { name, art }
   cardBackArt: string // '/assets/cards/back/genericcardbg.jpg' (shared card back, set B)
   planetsMeta: Record<PlanetId, PlanetMeta>
+  // prototype shape, real schema owned by rulesEngine/server — the two default
+  // resource-field header images (crystal/gas), shown at the top of the play area.
+  resourceHeaders: { crystal: string; gas: string }
 }
 
 // --- player-view subset (per-player redacted snapshot, GET /api/view) ---
@@ -83,6 +86,8 @@ export interface PlayerSummary {
   colorIndex: number
   conquestPoints: number // maintainer: "conquest", never "siege"
   isActive: boolean // whose turn / priority (red marker)
+  // prototype shape, real schema owned by rulesEngine/server.
+  heroArt: string // '/assets/heroes/arcturusmengsk.png' — real faction/hero logo
 }
 
 // Cardinal route directions — match World*.obj naming (see scene/constants.ts).
@@ -100,6 +105,19 @@ export interface UnitGroup {
   count: number
 }
 
+// prototype shape, real schema owned by rulesEngine/server — which units may occupy
+// a given PlanetArea (see 02 §2 for the render-side subdivision this drives).
+export type UnitCategory = 'flying' | 'nonflying' | 'all'
+
+// prototype shape, real schema owned by rulesEngine/server — one subdivided area of a
+// planet's face (a planet has `areaCount` of these; see PlanetState.areas below).
+export interface PlanetArea {
+  id: string // stable, e.g. 'bhekarro-area-0'
+  index: number // 0-based, matches the area layout order in 02 §2
+  capacity: number // how many units may occupy this area (display/logic later)
+  unitCategory: UnitCategory // which units may be placed here
+}
+
 export interface PlanetState {
   id: PlanetId
   pos: { x: number; z: number } // grid/map coords (coarse grid — see scene/constants.ts gridToWorld)
@@ -109,13 +127,40 @@ export interface PlanetState {
   orderSlots: OrderSlot[] // 0..3
   unitGroups: UnitGroup[] // colored count tokens (draggable)
   base?: { ownerId: PlayerId } // base marker
-  conquestMarker?: number // yellow 'N' half-circle, optional
+  // Deprecated by iteration 2: the yellow 'N' half-circle this drove is re-cast as the
+  // z-axis route marker (see zAxisStubs below / docs/agents/tasks/iteration2/02 §5).
+  // Field kept for now (a real conquest chip may return later) but fixtures no longer
+  // populate it — the old render path for it is removed.
+  conquestMarker?: number
+  // prototype shape, real schema owned by rulesEngine/server — from the planet
+  // manifest (see fixtures/planetManifest.ts); drives area subdivision + snappoints.
+  areaCount: 2 | 3 | 4
+  areas: PlanetArea[] // length === areaCount
+  /** Directions that are dangling (no connected neighbor) and carry a z-axis marker.
+   *  Data comes from rulesEngine later; hard-coded in the fixture for now.
+   *  prototype shape, real schema owned by rulesEngine/server. */
+  zAxisStubs?: Direction[]
+}
+
+// prototype shape, real schema owned by rulesEngine/server.
+export type ResourceType = 'crystal' | 'gas'
+
+// prototype shape, real schema owned by rulesEngine/server — a planet-linked resource
+// card in the local player's play area (replaces the old bare {id,value} placeholder).
+export interface ResourceCardState {
+  id: string // stable, e.g. 'res-bhekarro-1'
+  planetId: PlanetId // which planet this resource belongs to
+  areaIndex: number // which area on that planet it corresponds to
+  type: ResourceType // crystal | gas — drives grouping + which default header it sits under
+  value: number // the number printed on the card's resource field
+  art: string // '/assets/resources/bhekarro-1.jpg' (full card)
+  depleted?: boolean // depleted variant exists on disk; unused this iteration, modeled anyway
 }
 
 export interface LocalPlayerState {
   buildableUnits: UnitDefId[]
   moduleSlots: { id: string; filled: boolean }[]
-  resourceCards: { id: string; value: number }[]
+  resourceCards: ResourceCardState[]
   hand: CardId[] // face-up to the local player (combat-card art)
   eventCardsInPlay: CardId[]
   drawCount: number

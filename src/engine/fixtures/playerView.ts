@@ -1,17 +1,33 @@
 /**
- * Hard-coded PlayerView fixture (see docs .../06-assets-and-data.md §3.1).
+ * Hard-coded PlayerView fixture (see docs .../06-assets-and-data.md §3.1, reconciled per
+ * docs/agents/tasks/iteration2/01-data-model-and-assets.md §5).
  * A hand-built mid-game snapshot: local player = Arcturus Mengsk (terran), 3 opponents
- * (matching the mockup's three left-rail cards, conquest 5/6/7), 7 planets on a coarse
- * grid echoing the mockup cluster (Erebus Station - Vyctor V - Tarsonis - Bhekar Ro),
- * with two additional planets placed off the initial view to prove panning.
+ * (matching the mockup's three left-rail cards, conquest 5/6/7), and the 4-planet
+ * prototype cluster from the mockup (Erebus Station - Vyctor V - Tarsonis - Bhekar Ro).
+ *
+ * Iteration 2 deviation: the iteration-1 fixture also carried 3 extra off-screen
+ * planets (antigaprime, chausara, paladinobelt) purely to demonstrate panning. Their
+ * old `directions` conflicted with the new filename-encoded manifest (01 §5), and 01
+ * §5.1's recommended cluster only requires the 4 planets below — extending panning
+ * coverage is explicitly optional ("may keep 1-2 extra"). Dropped them to keep this
+ * reconciliation minimal and unambiguous; every planet's `directions`/`areaCount` here
+ * comes directly from `planetManifest.ts` (the authoritative source per 01 §1).
  *
  * Grid convention (see scene/constants.ts): col -> +X (R), row -> +Z (D). Every planet's
- * `directions` is consistent with `connections` (see the comment block below) and only
- * uses direction combos that have a real World*.obj file in assets/main/shared/models/:
- * available combos used here: {L,R} (WorldLR.obj), {L,R,D} (WorldLRD.obj), {U,R} (WorldUR.obj).
+ * `directions` is consistent with `connections` (see the comment block below) and
+ * resolves to a real World*.obj file: {L,R} (WorldLR.obj), {L,R,D} (WorldLRD.obj),
+ * {U,L,D} (WorldULD.obj), {U,D} (WorldUD.obj).
  */
 import { cardId, planetId, playerId, unitDefId } from '../types'
-import type { PlanetId, PlanetState, PlayerSummary, PlayerView } from '../types'
+import type {
+  PlanetArea,
+  PlanetId,
+  PlanetState,
+  PlayerSummary,
+  PlayerView,
+  ResourceCardState,
+} from '../types'
+import { PLANET_MANIFEST_BY_ID } from './planetManifest'
 
 const ARCTURUS = playerId('arcturusmengsk')
 const ALDARIS = playerId('aldaris')
@@ -27,6 +43,7 @@ const players: PlayerSummary[] = [
     colorIndex: 0, // red
     conquestPoints: 4,
     isActive: false,
+    heroArt: '/assets/heroes/arcturusmengsk.png',
   },
   {
     id: ALDARIS,
@@ -36,6 +53,7 @@ const players: PlayerSummary[] = [
     colorIndex: 1, // blue
     conquestPoints: 5,
     isActive: true,
+    heroArt: '/assets/heroes/aldaris.png',
   },
   {
     id: QUEEN_OF_BLADES,
@@ -45,6 +63,7 @@ const players: PlayerSummary[] = [
     colorIndex: 2, // green
     conquestPoints: 6,
     isActive: false,
+    heroArt: '/assets/heroes/queenofblades.png',
   },
   {
     id: JIM_RAYNOR,
@@ -54,49 +73,75 @@ const players: PlayerSummary[] = [
     colorIndex: 3, // yellow
     conquestPoints: 7,
     isActive: false,
+    heroArt: '/assets/heroes/jimraynor.png',
   },
 ]
+
+/** Looks up a planet's manifest entry (directions + areaCount), or throws — a missing
+ *  entry means this fixture drifted from planetManifest.ts and must be fixed, not
+ *  silently defaulted. */
+function manifestOf(id: string) {
+  const entry = PLANET_MANIFEST_BY_ID.get(id)
+  if (!entry) throw new Error(`playerView fixture: no planetManifest entry for planet "${id}"`)
+  return entry
+}
+
+/** Builds placeholder PlanetArea[] from a manifest areaCount — real capacity/unitCategory
+ *  values come from the rules engine later (see 01 §5.1). */
+function areasFor(planetIdStr: string, areaCount: 2 | 3 | 4): PlanetArea[] {
+  return Array.from({ length: areaCount }, (_, index) => ({
+    id: `${planetIdStr}-area-${index}`,
+    index,
+    capacity: 2,
+    unitCategory: 'all',
+  }))
+}
+
+const EREBUSSTATION = manifestOf('erebusstation')
+const VYCTORV = manifestOf('vyctorv')
+const TARSONIS = manifestOf('tarsonis')
+const BHEKARRO = manifestOf('bhekarro')
 
 /*
  * Connection graph (undirected). Each entry below is annotated with which side of
  * which planet it uses, to keep `directions` <-> `connections` consistency auditable:
  *
- *   antigaprime(-1,0) --R/L-- erebusstation(0,0) --R/L-- vyctorv(1,0) --R/L-- tarsonis(2,0)
- *   tarsonis(2,0) --R/L-- chausara(3,0)
- *   tarsonis(2,0) --D/U-- bhekarro(2,1) --R/L-- paladinobelt(3,1)
+ *   erebusstation(0,0) --R/L-- vyctorv(1,0) --R/L-- tarsonis(2,0) --D/U-- bhekarro(2,1)
+ *
+ * Dangling stubs (no neighbor at that grid cell) carry a z-axis marker where flagged in
+ * `zAxisStubs` (see 01 §5.1): vyctorv's D and tarsonis's U are the mockup's two yellow
+ * half-circles; erebusstation's L and bhekarro's D are additional bare/optional stubs.
  */
 const planets: PlanetState[] = [
   {
-    id: planetId('antigaprime'),
-    pos: { x: -1, z: 0 },
-    directions: ['L', 'R'], // R is real (-> erebusstation); L is an unconnected stub off-map
-    orderSlots: [],
-    unitGroups: [],
-  },
-  {
     id: planetId('erebusstation'),
     pos: { x: 0, z: 0 },
-    directions: ['L', 'R'], // L -> antigaprime, R -> vyctorv (both real)
+    directions: EREBUSSTATION.directions, // R -> vyctorv (real); L is an unconnected stub
     orderSlots: [{ id: 'erebusstation-slot0', ownerId: ARCTURUS, kind: 'mobilize' }],
     unitGroups: [{ id: 'ug1', ownerId: ARCTURUS, count: 2 }],
     base: { ownerId: ARCTURUS },
+    areaCount: EREBUSSTATION.areaCount,
+    areas: areasFor('erebusstation', EREBUSSTATION.areaCount),
+    zAxisStubs: ['L'],
   },
   {
     id: planetId('vyctorv'),
     pos: { x: 1, z: 0 },
-    directions: ['L', 'R'], // L -> erebusstation, R -> tarsonis (both real)
+    directions: VYCTORV.directions, // L -> erebusstation, R -> tarsonis (both real)
     orderSlots: [
       { id: 'vyctorv-slot0', ownerId: ARCTURUS, kind: 'build' },
       { id: 'vyctorv-slot1', ownerId: ALDARIS, kind: 'unknown' },
     ],
     unitGroups: [{ id: 'ug2', ownerId: ALDARIS, count: 1 }],
     base: { ownerId: ALDARIS },
-    conquestMarker: 9,
+    areaCount: VYCTORV.areaCount,
+    areas: areasFor('vyctorv', VYCTORV.areaCount),
+    zAxisStubs: ['D'], // mockup's yellow half-circle below Vyctor V
   },
   {
     id: planetId('tarsonis'),
     pos: { x: 2, z: 0 },
-    directions: ['L', 'R', 'D'], // L -> vyctorv, R -> chausara, D -> bhekarro (all real)
+    directions: TARSONIS.directions, // L -> vyctorv, D -> bhekarro (both real); U dangles
     orderSlots: [
       { id: 'tarsonis-slot0', ownerId: ARCTURUS, kind: 'build' },
       { id: 'tarsonis-slot1', ownerId: QUEEN_OF_BLADES, kind: 'unknown' },
@@ -107,19 +152,14 @@ const planets: PlanetState[] = [
       { id: 'ug4', ownerId: QUEEN_OF_BLADES, count: 1 },
     ],
     base: { ownerId: ARCTURUS },
-    conquestMarker: 5,
-  },
-  {
-    id: planetId('chausara'),
-    pos: { x: 3, z: 0 },
-    directions: ['L', 'R'], // L -> tarsonis is real; R is an unconnected stub off-map
-    orderSlots: [],
-    unitGroups: [],
+    areaCount: TARSONIS.areaCount,
+    areas: areasFor('tarsonis', TARSONIS.areaCount),
+    zAxisStubs: ['U'], // mockup's yellow half-circle above Tarsonis
   },
   {
     id: planetId('bhekarro'),
     pos: { x: 2, z: 1 },
-    directions: ['U', 'R'], // U -> tarsonis, R -> paladinobelt (both real)
+    directions: BHEKARRO.directions, // U -> tarsonis (real); D is an unconnected stub
     orderSlots: [
       { id: 'bhekarro-slot0', ownerId: JIM_RAYNOR, kind: 'mobilize' },
       { id: 'bhekarro-slot1', ownerId: QUEEN_OF_BLADES, kind: 'build' },
@@ -129,23 +169,76 @@ const planets: PlanetState[] = [
       { id: 'ug6', ownerId: QUEEN_OF_BLADES, count: 3 },
     ],
     base: { ownerId: JIM_RAYNOR },
-  },
-  {
-    id: planetId('paladinobelt'),
-    pos: { x: 3, z: 1 },
-    directions: ['L', 'R'], // L -> bhekarro is real; R is an unconnected stub off-map
-    orderSlots: [{ id: 'paladinobelt-slot0', ownerId: ALDARIS, kind: 'research' }],
-    unitGroups: [{ id: 'ug7', ownerId: ALDARIS, count: 1 }],
+    areaCount: BHEKARRO.areaCount,
+    areas: areasFor('bhekarro', BHEKARRO.areaCount),
+    zAxisStubs: ['D'],
   },
 ]
 
 const connections: [PlanetId, PlanetId][] = [
-  [planetId('antigaprime'), planetId('erebusstation')],
   [planetId('erebusstation'), planetId('vyctorv')],
   [planetId('vyctorv'), planetId('tarsonis')],
-  [planetId('tarsonis'), planetId('chausara')],
   [planetId('tarsonis'), planetId('bhekarro')],
-  [planetId('bhekarro'), planetId('paladinobelt')],
+]
+
+// Resource cards for bhekarro/vyctorv/tarsonis (see 01 §5.2). Type (crystal/gas) is NOT
+// encoded in the filename — each was determined by opening the actual JPG and reading
+// the colored strip + printed value (blue strip = crystal/"mineral deposit", green
+// strip = gas/"vespene gas pocket"):
+//   Bhekar Ro 1.jpg -> crystal, "1"   Bhekar Ro 2.jpg -> crystal, "2"
+//   Bhekar Ro 3.jpg -> gas, "3"       Vyctor V.jpg    -> gas, "1"
+//   Tarsonis 1.jpg  -> crystal, "2"   Tarsonis 2.jpg  -> gas, "2"
+// Bhekar Ro's two crystal cards (1 and 2) deliberately exercise the same-planet
+// same-type overlap/stacking rule (see docs .../04 §2).
+const resourceCards: ResourceCardState[] = [
+  {
+    id: 'res-bhekarro-1',
+    planetId: planetId('bhekarro'),
+    areaIndex: 0,
+    type: 'crystal',
+    value: 1,
+    art: '/assets/resources/bhekarro-1.jpg',
+  },
+  {
+    id: 'res-bhekarro-2',
+    planetId: planetId('bhekarro'),
+    areaIndex: 1,
+    type: 'crystal',
+    value: 2,
+    art: '/assets/resources/bhekarro-2.jpg',
+  },
+  {
+    id: 'res-bhekarro-3',
+    planetId: planetId('bhekarro'),
+    areaIndex: 2,
+    type: 'gas',
+    value: 3,
+    art: '/assets/resources/bhekarro-3.jpg',
+  },
+  {
+    id: 'res-vyctorv-1',
+    planetId: planetId('vyctorv'),
+    areaIndex: 0,
+    type: 'gas',
+    value: 1,
+    art: '/assets/resources/vyctorv-1.jpg',
+  },
+  {
+    id: 'res-tarsonis-1',
+    planetId: planetId('tarsonis'),
+    areaIndex: 0,
+    type: 'crystal',
+    value: 2,
+    art: '/assets/resources/tarsonis-1.jpg',
+  },
+  {
+    id: 'res-tarsonis-2',
+    planetId: planetId('tarsonis'),
+    areaIndex: 1,
+    type: 'gas',
+    value: 2,
+    art: '/assets/resources/tarsonis-2.jpg',
+  },
 ]
 
 export const mockPlayerView: PlayerView = {
@@ -177,13 +270,9 @@ export const mockPlayerView: PlayerView = {
       { id: 'module4', filled: false },
       { id: 'module5', filled: false },
     ],
-    resourceCards: [
-      { id: 'resource0', value: 4 },
-      { id: 'resource1', value: 2 },
-      { id: 'resource2', value: 3 },
-    ],
+    resourceCards,
     hand: [0, 1, 2, 3, 4, 5, 6].map(cardId),
-    eventCardsInPlay: [101, 102].map(cardId),
+    eventCardsInPlay: [101, 102, 103].map(cardId),
     drawCount: 9,
     discardCount: 3,
     // Mockup shows a reference card face on the discard pile — reuse a combat card art

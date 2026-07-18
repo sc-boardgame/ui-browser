@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * prep-assets.mjs — copies the PERMITTED asset subset (see
- * docs/agents/tasks/implementation-init/06-assets-and-data.md §1) from the repo-root
+ * docs/agents/tasks/implementation-init/06-assets-and-data.md §1, extended per
+ * docs/agents/tasks/iteration2/01-data-model-and-assets.md §4) from the repo-root
  * `assets/` folder into `ui-browser/public/assets/`, so the app never points Vite at
  * `assets/` directly.
  *
@@ -15,24 +16,28 @@
  * What gets copied (must stay in sync with src/engine/fixtures/*.ts — the lists below
  * are intentionally hand-maintained, not derived, so it's obvious what ships):
  *   - Cards A+B (combat cards actually referenced by the hand fixture + the card back):
- *     copied at FULL quality, untouched (no resize/re-encode) — these load on demand
- *     at runtime so file size is acceptable; do NOT shrink to thumbnails.
- *   - Planets C (marker JPGs referenced by the planet fixtures): copied near-native
- *     (already 1024x1024 on disk) — no resize. typhon.png is skipped (unused + oversized).
+ *     copied at FULL quality, untouched (no resize/re-encode).
+ *   - Planets C (marker JPGs referenced by the planet fixtures): new source filenames
+ *     encode directions+areaCount (see src/engine/fixtures/planetManifest.ts, the
+ *     single source of truth for the mapping) but are copied to STABLE public names
+ *     (<id>.jpg) so the rest of the app is unaffected by the rename. Only the 4
+ *     planets the fixture actually uses are copied.
  *   - Models D (World*.obj variants the fixtures' `directions` actually resolve to):
  *     copied as-is.
- *   - Event sheet E: 1-2 example cells sliced from eventcardsfront.jpg (5000x4900,
- *     10-column grid, confirmed cell size 500x615 by visual extraction test — see
- *     EVENT_GRID below) into public/assets/cards/event/<index>.webp.
+ *   - Z-axis markers (iteration 2): half-circle route markers for the fixture's
+ *     `zAxisStubs` (currently only yellow, per the mockup).
+ *   - Resources (iteration 2): the two default crystal/gas headers + the per-planet
+ *     full resource cards referenced by localPlayer.resourceCards. Source names have
+ *     spaces; renamed to clean public names on copy.
+ *   - Heroes (iteration 2): the 4 hero/faction logos for the fixture's 4 players.
+ *   - Event cards (iteration 2): 2-3 example high-quality phase-sorted files (the old
+ *     sprite-sheet slicing via eventCardGrid.ts is retired — event/new/ was removed
+ *     upstream; that module + its test are left intact but unused, see 01 §4.5).
  */
 import { mkdir, copyFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import sharp from 'sharp'
-// Native TS import (type-stripping) — this repo targets a Node version that supports
-// it (verified: Node 26). If run on an older Node, either upgrade or inline
-// EVENT_GRID/eventCardRect from src/engine/eventCardGrid.ts here as a fallback.
-import { eventCardRect } from '../src/engine/eventCardGrid.ts'
+import { PLANET_MANIFEST_BY_ID } from '../src/engine/fixtures/planetManifest.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ASSETS_SRC = resolve(__dirname, '..', '..', 'assets')
@@ -40,21 +45,50 @@ const PUBLIC_ASSETS = resolve(__dirname, '..', 'public', 'assets')
 
 // --- referenced-file lists (keep in sync with src/engine/fixtures/*.ts) ---
 const COMBAT_CARD_IDS = [0, 1, 2, 3, 4, 5, 6] // fixtures/catalog.ts COMBAT_CARD_NAMES
-const PLANET_FILES = [
-  'antigaprime',
-  'erebusstation',
-  'vyctorv',
-  'tarsonis',
-  'chausara',
-  'bhekarro',
-  'paladinobelt',
-] // fixtures/catalog.ts PLANET_META
-const MODEL_FILES = ['WorldLR.obj', 'WorldLRD.obj', 'WorldUR.obj'] // scene/constants.ts worldModelUrl() combos used
 
-// Event sprite sheet grid geometry now lives in src/engine/eventCardGrid.ts (the single
-// source of truth, tested in eventCardGrid.test.ts) — imported above. Slicing more
-// cards later is a one-line change to EVENT_INDICES_TO_SLICE.
-const EVENT_INDICES_TO_SLICE = [0, 1] // -> fixtures/catalog.ts EVENT_CARD_SHEET_INDEX
+// Planets C — the 4-planet prototype cluster (fixtures/playerView.ts). Source filename
+// comes from planetManifest.ts (the single place directions+areaCount are recorded);
+// only the ids actually used by the fixture are copied.
+const PLANET_IDS = ['erebusstation', 'vyctorv', 'tarsonis', 'bhekarro']
+
+const MODEL_FILES = ['WorldLR.obj', 'WorldLRD.obj', 'WorldULD.obj', 'WorldUD.obj'] // scene/constants.ts worldModelUrl() combos used (LR, LRD, ULD, UD)
+
+// Z-axis half-circle route markers (01 §4.2) — the mockup's are yellow; copy the
+// color(s) the fixture actually references (fixtures/playerView.ts's zAxisStubs are
+// all rendered with the yellow marker this iteration).
+const Z_AXIS_COLORS = ['yellow']
+
+// Resource cards (01 §4.3) — two default headers + the per-planet full cards
+// referenced by fixtures/playerView.ts's localPlayer.resourceCards. Source names have
+// spaces; renamed to clean public names.
+const RESOURCE_FILES = [
+  { src: 'resource-crystal-default-processed.png', dest: 'header-crystal.png' },
+  { src: 'resource-gas-default-processed.png', dest: 'header-gas.png' },
+  { src: 'Bhekar Ro 1.jpg', dest: 'bhekarro-1.jpg' },
+  { src: 'Bhekar Ro 2.jpg', dest: 'bhekarro-2.jpg' },
+  { src: 'Bhekar Ro 3.jpg', dest: 'bhekarro-3.jpg' },
+  { src: 'Vyctor V.jpg', dest: 'vyctorv-1.jpg' },
+  { src: 'Tarsonis 1.jpg', dest: 'tarsonis-1.jpg' },
+  { src: 'Tarsonis 2.jpg', dest: 'tarsonis-2.jpg' },
+]
+
+// Hero / faction logos (01 §4.4) — the fixture's 4 players (Arcturus, Aldaris, Queen of
+// Blades, Jim Raynor) all have a hero-processed.png under their race/leader folder.
+const HERO_FILES = [
+  { src: 'main/terran/arcturusmengsk/marker/special/hero-processed.png', dest: 'arcturusmengsk.png' },
+  { src: 'main/protoss/aldaris/marker/special/hero-processed.png', dest: 'aldaris.png' },
+  { src: 'main/zerg/queenofblades/marker/special/hero-processed.png', dest: 'queenofblades.png' },
+  { src: 'main/terran/jimraynor/marker/special/hero-processed.png', dest: 'jimraynor.png' },
+]
+
+// Event cards (01 §4.5) — 2-3 example cards for localPlayer.eventCardsInPlay (any
+// phase is fine, these are just sample art). Ids match fixtures/catalog.ts
+// EVENT_CARD_NAMES (100+ range, distinct from combat card ids 0-20).
+const EVENT_CARD_FILES = [
+  { src: 'main/shared/cards/event/1/Aggressive Strategy x2.jpg', dest: '101.jpg' },
+  { src: 'main/shared/cards/event/1/Advanced Reconnaissance x2.jpg', dest: '102.jpg' },
+  { src: 'main/shared/cards/event/2/Air Support x2.jpg', dest: '103.jpg' },
+]
 
 async function copyOne(srcRel, destRel, label) {
   const src = resolve(ASSETS_SRC, srcRel)
@@ -64,13 +98,31 @@ async function copyOne(srcRel, destRel, label) {
   console.log(`  [${label}] ${srcRel} -> public/assets/${destRel}`)
 }
 
+/**
+ * Like copyOne, but logs+continues on failure instead of aborting the whole script.
+ * Reserved for pre-existing (iteration-1, out-of-Stream-A-scope) sections whose source
+ * numbering has drifted upstream in the shared assets/ tree (e.g. combat cards: the
+ * source dir now starts at 1.jpg, not 0.jpg, but public/assets/cards/combat/0-6.jpg are
+ * already committed and correct) — a failure there should not block the iteration-2
+ * asset categories this script is actually responsible for landing.
+ */
+async function copyOneLenient(srcRel, destRel, label) {
+  try {
+    await copyOne(srcRel, destRel, label)
+  } catch (err) {
+    console.warn(`  [${label}] SKIPPED (pre-existing/out-of-scope): ${srcRel} — ${err.message}`)
+  }
+}
+
 async function main() {
   console.log(`Source: ${ASSETS_SRC}`)
   console.log(`Dest:   ${PUBLIC_ASSETS}\n`)
 
   console.log('Cards A — combat (full quality, untouched):')
   for (const id of COMBAT_CARD_IDS) {
-    await copyOne(
+    // Lenient: pre-existing iteration-1 section, out of Stream A's scope (see
+    // copyOneLenient's doc comment) — the upstream source numbering has drifted.
+    await copyOneLenient(
       `main/terran/arcturusmengsk/cards/combat/${id}.jpg`,
       `cards/combat/${id}.jpg`,
       'card',
@@ -78,17 +130,19 @@ async function main() {
   }
 
   console.log('\nCard B — back (full quality, untouched):')
-  await copyOne(
+  await copyOneLenient(
     'main/terran/arcturusmengsk/cards/genericcardbg.jpg',
     'cards/back/genericcardbg.jpg',
     'back',
   )
 
-  console.log('\nPlanets C — markers (near-native, untouched):')
-  for (const file of PLANET_FILES) {
+  console.log('\nPlanets C — markers (new filenames -> stable public ids, near-native, untouched):')
+  for (const id of PLANET_IDS) {
+    const entry = PLANET_MANIFEST_BY_ID.get(id)
+    if (!entry) throw new Error(`prep-assets: no planetManifest entry for planet "${id}"`)
     await copyOne(
-      `main/shared/marker/planetary/planets/${file}.jpg`,
-      `planets/${file}.jpg`,
+      `main/shared/marker/planetary/planets/${entry.sourceFile}`,
+      `planets/${id}.jpg`,
       'planet',
     )
   }
@@ -98,19 +152,28 @@ async function main() {
     await copyOne(`main/shared/models/${file}`, `models/${file}`, 'model')
   }
 
-  console.log('\nEvent sheet E — sliced example cells:')
-  const sheetPath = resolve(ASSETS_SRC, 'main/shared/cards/event/eventcardsfront.jpg')
-  await mkdir(resolve(PUBLIC_ASSETS, 'cards/event'), { recursive: true })
-  for (const index of EVENT_INDICES_TO_SLICE) {
-    const rect = eventCardRect(index)
-    const destPath = resolve(PUBLIC_ASSETS, `cards/event/${index}.webp`)
-    await sharp(sheetPath)
-      .extract({ left: rect.x, top: rect.y, width: rect.w, height: rect.h })
-      .webp({ quality: 92 })
-      .toFile(destPath)
-    console.log(
-      `  [event] cell ${index} (${rect.w}x${rect.h} @ ${rect.x},${rect.y}) -> public/assets/cards/event/${index}.webp`,
+  console.log('\nZ-axis — half-circle route markers (near-native, untouched):')
+  for (const color of Z_AXIS_COLORS) {
+    await copyOne(
+      `main/shared/marker/planetary/z-axis/${color}.jpg`,
+      `z-axis/${color}.jpg`,
+      'z-axis',
     )
+  }
+
+  console.log('\nResources — default headers + per-planet full cards:')
+  for (const { src, dest } of RESOURCE_FILES) {
+    await copyOne(`main/shared/cards/Resources/${src}`, `resources/${dest}`, 'resource')
+  }
+
+  console.log('\nHeroes — faction/hero logos:')
+  for (const { src, dest } of HERO_FILES) {
+    await copyOne(src, `heroes/${dest}`, 'hero')
+  }
+
+  console.log('\nEvent cards — example high-quality phase-sorted files:')
+  for (const { src, dest } of EVENT_CARD_FILES) {
+    await copyOne(src, `cards/event/${dest}`, 'event')
   }
 
   console.log('\nDone.')

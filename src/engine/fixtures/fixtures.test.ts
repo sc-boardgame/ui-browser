@@ -86,6 +86,36 @@ describe('planet directions <-> connections consistency', () => {
   })
 })
 
+describe('planet areas <-> areaCount consistency (iteration 2)', () => {
+  it('every planet has areas.length === areaCount', () => {
+    for (const planet of mockPlayerView.planets) {
+      expect(
+        planet.areas.length,
+        `${planet.id}: areas.length (${planet.areas.length}) !== areaCount (${planet.areaCount})`,
+      ).toBe(planet.areaCount)
+    }
+  })
+
+  it('every area index is 0-based and sequential', () => {
+    for (const planet of mockPlayerView.planets) {
+      expect(planet.areas.map((a) => a.index)).toEqual(planet.areas.map((_, i) => i))
+    }
+  })
+})
+
+describe('zAxisStubs <-> directions consistency (iteration 2)', () => {
+  it('every zAxisStubs entry is a member of the planet directions', () => {
+    for (const planet of mockPlayerView.planets) {
+      for (const stub of planet.zAxisStubs ?? []) {
+        expect(
+          planet.directions,
+          `${planet.id}: zAxisStubs entry '${stub}' is not in directions [${planet.directions.join(', ')}]`,
+        ).toContain(stub)
+      }
+    }
+  })
+})
+
 describe('planet directions -> World*.obj resolution', () => {
   it('every planet resolves to a model file actually shipped in public/assets/models (or has a modelOverride)', () => {
     for (const planet of mockPlayerView.planets) {

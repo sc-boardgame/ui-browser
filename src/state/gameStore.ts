@@ -23,6 +23,7 @@ const emptyCatalog: Catalog = {
   cards: {},
   cardBackArt: '',
   planetsMeta: {},
+  resourceHeaders: { crystal: '', gas: '' },
 }
 
 const emptyLocalPlayer: LocalPlayerState = {

@@ -12,6 +12,7 @@ const players: PlayerSummary[] = [
     colorIndex: 0,
     conquestPoints: 4,
     isActive: false,
+    heroArt: '/assets/heroes/arcturusmengsk.png',
   },
   {
     id: playerId('aldaris'),
@@ -21,6 +22,7 @@ const players: PlayerSummary[] = [
     colorIndex: 1,
     conquestPoints: 5,
     isActive: true,
+    heroArt: '/assets/heroes/aldaris.png',
   },
   {
     id: playerId('queenofblades'),
@@ -30,6 +32,7 @@ const players: PlayerSummary[] = [
     colorIndex: 2,
     conquestPoints: 6,
     isActive: false,
+    heroArt: '/assets/heroes/queenofblades.png',
   },
 ]
 

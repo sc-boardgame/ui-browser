@@ -20,6 +20,11 @@ function planetsFixture(): PlanetState[] {
         { id: 'ug1', ownerId: OWNER_A, count: 2 },
         { id: 'ug2', ownerId: OWNER_B, count: 1 },
       ],
+      areaCount: 2,
+      areas: [
+        { id: 'planetA-area-0', index: 0, capacity: 2, unitCategory: 'all' },
+        { id: 'planetA-area-1', index: 1, capacity: 2, unitCategory: 'all' },
+      ],
     },
     {
       id: PLANET_B,
@@ -27,6 +32,11 @@ function planetsFixture(): PlanetState[] {
       directions: ['L'],
       orderSlots: [],
       unitGroups: [],
+      areaCount: 2,
+      areas: [
+        { id: 'planetB-area-0', index: 0, capacity: 2, unitCategory: 'all' },
+        { id: 'planetB-area-1', index: 1, capacity: 2, unitCategory: 'all' },
+      ],
     },
     {
       id: PLANET_C,
@@ -34,6 +44,11 @@ function planetsFixture(): PlanetState[] {
       directions: [],
       orderSlots: [],
       unitGroups: [],
+      areaCount: 2,
+      areas: [
+        { id: 'planetC-area-0', index: 0, capacity: 2, unitCategory: 'all' },
+        { id: 'planetC-area-1', index: 1, capacity: 2, unitCategory: 'all' },
+      ],
     },
   ]
 }
@@ -62,7 +77,13 @@ beforeEach(() => {
         discardCount: 0,
       },
     },
-    { units: {}, cards: {}, cardBackArt: '', planetsMeta: {} },
+    {
+      units: {},
+      cards: {},
+      cardBackArt: '',
+      planetsMeta: {},
+      resourceHeaders: { crystal: '', gas: '' },
+    },
   )
 })
 

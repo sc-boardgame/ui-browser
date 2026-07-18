@@ -14,7 +14,9 @@ export default defineConfig({
     // per-file with a `// @vitest-environment jsdom` docblock (requires `npm i -D
     // jsdom` first) rather than flipping the default for every test.
     environment: 'node',
-    include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+    // scripts/**/*.test.ts added in iteration 2 for asset-pipeline tests (e.g.
+    // assetDimensions.test.ts) that check files under public/assets/, not src/.
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'scripts/**/*.test.ts'],
     globals: false, // import describe/it/expect explicitly from 'vitest' (matches the strict/verbatim TS setup)
   },
 })
