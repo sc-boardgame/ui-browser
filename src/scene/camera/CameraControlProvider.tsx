@@ -39,5 +39,7 @@ export function CameraControlProvider({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
 
-  return <CameraControlContext.Provider value={ref.current}>{children}</CameraControlContext.Provider>
+  return (
+    <CameraControlContext.Provider value={ref.current}>{children}</CameraControlContext.Provider>
+  )
 }

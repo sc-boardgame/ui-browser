@@ -3,4 +3,5 @@ Assets: There are some assets available but for this first prototype we specific
 Design: A visual prototype design of the screen we are trying to develop is available here: ui-browser/docs/design/main-screen-figma.png (the text above describes what can be seen here).
 
 ###
+
 Your task: Create a detailled implementation plan for this prototype. Do not yet change any code. The core idea is that later on an agentic development team can take this implementation plan and start the actual development.

@@ -186,5 +186,8 @@ export const mockPlayerView: PlayerView = {
     eventCardsInPlay: [101, 102].map(cardId),
     drawCount: 9,
     discardCount: 3,
+    // Mockup shows a reference card face on the discard pile — reuse a combat card art
+    // already in the catalog rather than a bare card back.
+    discardTopId: cardId(4),
   },
 }

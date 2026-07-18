@@ -1,0 +1,10 @@
+.hud-play-boundary {
+  position: fixed;
+  top: calc(var(--topbar-h) + var(--hud-gap));
+  left: calc(var(--rail-w) + var(--hud-gap));
+  right: var(--hud-gap);
+  bottom: calc(var(--bottom-h) + var(--hud-gap));
+  border: 1px solid var(--panel-accent);
+  border-radius: var(--radius-md);
+  pointer-events: none;
+}

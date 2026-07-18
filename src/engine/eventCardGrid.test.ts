@@ -7,7 +7,12 @@ describe('eventCardRect', () => {
   })
 
   it('advances one cell width per column within a row', () => {
-    expect(eventCardRect(1)).toEqual({ x: EVENT_GRID.cellW, y: 0, w: EVENT_GRID.cellW, h: EVENT_GRID.cellH })
+    expect(eventCardRect(1)).toEqual({
+      x: EVENT_GRID.cellW,
+      y: 0,
+      w: EVENT_GRID.cellW,
+      h: EVENT_GRID.cellH,
+    })
     expect(eventCardRect(9)).toEqual({
       x: 9 * EVENT_GRID.cellW,
       y: 0,
@@ -18,7 +23,12 @@ describe('eventCardRect', () => {
 
   it('wraps to the next row after `cols` cells, resetting x and advancing y', () => {
     // index 10 = row 1, col 0 (cols = 10)
-    expect(eventCardRect(10)).toEqual({ x: 0, y: EVENT_GRID.cellH, w: EVENT_GRID.cellW, h: EVENT_GRID.cellH })
+    expect(eventCardRect(10)).toEqual({
+      x: 0,
+      y: EVENT_GRID.cellH,
+      w: EVENT_GRID.cellW,
+      h: EVENT_GRID.cellH,
+    })
     // index 15 = row 1, col 5
     expect(eventCardRect(15)).toEqual({
       x: 5 * EVENT_GRID.cellW,

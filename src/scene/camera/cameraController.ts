@@ -15,11 +15,7 @@ import {
   CAMERA_MAX_DISTANCE,
   CAMERA_DEFAULT_FOCUS_DISTANCE,
 } from '../constants'
-import {
-  CAMERA_FOCUS_LERP,
-  FOCUS_ARRIVED_EPS_SQ,
-  ZOOM_WHEEL_SENSITIVITY,
-} from '../sceneConstants'
+import { CAMERA_FOCUS_LERP, FOCUS_ARRIVED_EPS_SQ, ZOOM_WHEEL_SENSITIVITY } from '../sceneConstants'
 import { screenToNdc, rayGroundIntersection, type Ground } from '../lib/ground'
 import { panDelta, zoomedDistance, zoomTargetShift } from '../lib/panZoom'
 import { clampTarget, type MapBounds } from '../lib/mapBounds'
@@ -137,11 +133,7 @@ export function createCameraController(initialTarget: Ground, bounds: MapBounds)
 function groundHit(camera: THREE.PerspectiveCamera, ndcX: number, ndcY: number): Ground | null {
   const ray = new THREE.Ray()
   ray.origin.setFromMatrixPosition(camera.matrixWorld)
-  ray.direction
-    .set(ndcX, ndcY, 0.5)
-    .unproject(camera)
-    .sub(ray.origin)
-    .normalize()
+  ray.direction.set(ndcX, ndcY, 0.5).unproject(camera).sub(ray.origin).normalize()
   const hit = new THREE.Vector3()
   if (!ray.intersectPlane(GROUND_PLANE, hit)) {
     // Fallback to the pure helper (also handles parallel/away rays with null).

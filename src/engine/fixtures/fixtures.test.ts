@@ -66,17 +66,22 @@ describe('planet directions <-> connections consistency', () => {
         const axis = DIRECTION_AXIS[d]
         return Math.sign(axis.x) === Math.sign(dx) && Math.sign(axis.z) === Math.sign(dz)
       })
-      expect(aToB, `no Direction in DIRECTION_AXIS matches the offset from ${aId} to ${bId}`).toBeDefined()
+      expect(
+        aToB,
+        `no Direction in DIRECTION_AXIS matches the offset from ${aId} to ${bId}`,
+      ).toBeDefined()
 
       const OPPOSITE: Record<Direction, Direction> = { U: 'D', D: 'U', L: 'R', R: 'L' }
       const bToA = OPPOSITE[aToB!]
 
-      expect(a.directions, `${aId} connects toward ${bId} (${aToB}) but is missing '${aToB}' in directions`).toContain(
-        aToB,
-      )
-      expect(b.directions, `${bId} connects toward ${aId} (${bToA}) but is missing '${bToA}' in directions`).toContain(
-        bToA,
-      )
+      expect(
+        a.directions,
+        `${aId} connects toward ${bId} (${aToB}) but is missing '${aToB}' in directions`,
+      ).toContain(aToB)
+      expect(
+        b.directions,
+        `${bId} connects toward ${aId} (${bToA}) but is missing '${bToA}' in directions`,
+      ).toContain(bToA)
     }
   })
 })
@@ -130,9 +135,18 @@ describe('CardId references resolve in the catalog', () => {
     }
   })
 
-  // Note: LocalPlayerState only carries `discardCount` (a number), per the doc
-  // 06 §3 type — the redacted PlayerView never exposes discard-pile card ids to
-  // resolve, so there is nothing to check here (documented, not a gap).
+  it('discardTopId, if present, resolves in the catalog', () => {
+    // LocalPlayerState.discardTopId is optional (Phase 7 addition) — the engine may
+    // legitimately expose only a `discardCount` and no top-card id, in which case
+    // `<DrawDiscardPiles>` falls back to a plain <CardBack>. When it IS present it
+    // must resolve, same as hand/event-card ids.
+    const { discardTopId } = mockPlayerView.localPlayer
+    if (discardTopId === undefined) return
+    expect(
+      mockCatalog.cards[discardTopId],
+      `discardTopId ${discardTopId} has no catalog entry`,
+    ).toBeDefined()
+  })
 })
 
 describe('unit group / order slot owners are real players', () => {
@@ -141,9 +155,10 @@ describe('unit group / order slot owners are real players', () => {
   it('every unit group owner is a player in the view', () => {
     for (const planet of mockPlayerView.planets) {
       for (const group of planet.unitGroups) {
-        expect(playerIds.has(group.ownerId), `unit group ${group.id} on ${planet.id} has unknown owner ${group.ownerId}`).toBe(
-          true,
-        )
+        expect(
+          playerIds.has(group.ownerId),
+          `unit group ${group.id} on ${planet.id} has unknown owner ${group.ownerId}`,
+        ).toBe(true)
       }
     }
   })
@@ -151,9 +166,10 @@ describe('unit group / order slot owners are real players', () => {
   it('every order slot owner is a player in the view', () => {
     for (const planet of mockPlayerView.planets) {
       for (const slot of planet.orderSlots) {
-        expect(playerIds.has(slot.ownerId), `order slot ${slot.id} on ${planet.id} has unknown owner ${slot.ownerId}`).toBe(
-          true,
-        )
+        expect(
+          playerIds.has(slot.ownerId),
+          `order slot ${slot.id} on ${planet.id} has unknown owner ${slot.ownerId}`,
+        ).toBe(true)
       }
     }
   })
@@ -161,9 +177,10 @@ describe('unit group / order slot owners are real players', () => {
   it('every base owner is a player in the view', () => {
     for (const planet of mockPlayerView.planets) {
       if (planet.base) {
-        expect(playerIds.has(planet.base.ownerId), `base on ${planet.id} has unknown owner ${planet.base.ownerId}`).toBe(
-          true,
-        )
+        expect(
+          playerIds.has(planet.base.ownerId),
+          `base on ${planet.id} has unknown owner ${planet.base.ownerId}`,
+        ).toBe(true)
       }
     }
   })

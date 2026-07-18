@@ -52,7 +52,11 @@ export function CameraRig() {
       fov={CAMERA_FOV_DEG}
       near={0.1}
       far={200}
-      position={[ctrl.target.x, ctrl.offsetDir.y * ctrl.distance, ctrl.target.z + ctrl.offsetDir.z * ctrl.distance]}
+      position={[
+        ctrl.target.x,
+        ctrl.offsetDir.y * ctrl.distance,
+        ctrl.target.z + ctrl.offsetDir.z * ctrl.distance,
+      ]}
     />
   )
 }

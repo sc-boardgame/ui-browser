@@ -1,24 +1,24 @@
 # Implementation Plan — Main-Screen Prototype (Iteration 0)
 
 This directory is a **detailed implementation plan** for the very first UI iteration of the
-digital *StarCraft: The Board Game* client (`ui-browser`). It is written so that an agentic
+digital _StarCraft: The Board Game_ client (`ui-browser`). It is written so that an agentic
 development team can pick it up and build the prototype without further discovery work.
 
 > **Scope of this plan: the main screen only, as a visual + interaction prototype.**
-> No real gameplay, no real backend. We build the *shell* — the four screen areas, the 3D map
-> viewport, and mock-data-driven components — against the *contracts* the real server/engine will
+> No real gameplay, no real backend. We build the _shell_ — the four screen areas, the 3D map
+> viewport, and mock-data-driven components — against the _contracts_ the real server/engine will
 > eventually expose. See [`01-integration-context.md`](./01-integration-context.md).
 
 ## What we are building
 
 A single full-screen "main screen" composed of four areas (numbering follows the task brief):
 
-| # | Area | Footprint | Content (prototype) |
-|---|------|-----------|---------------------|
-| 1 | **Left** | ~1/8 width × ~4/5 height, left edge | Stacked *opponent overview cards* (faction badge, name, conquest points, active marker) |
-| 2 | **Bottom** | full width × ~1/6 height, bottom edge | Local player's play area: faction badge + name, buildable units, module slots, resource cards, event-cards-in-play, card hand (collapsed → opens on hover), draw/discard piles |
-| 3 | **Main** | full screen (behind 1 & 2) | The **3D map viewport**: connected planets on extruded blocks, angled top-down camera, pan/zoom in all directions, drag-and-drop of tokens |
-| 4 | **Top** *(implied by design)* | full width, thin strip, top edge | Phase indicator (PLANNING / EXECUTION / REGROUPING) + menu button. Present in the mockup; specced as a light overlay. |
+| #   | Area                          | Footprint                             | Content (prototype)                                                                                                                                                            |
+| --- | ----------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | **Left**                      | ~1/8 width × ~4/5 height, left edge   | Stacked _opponent overview cards_ (faction badge, name, conquest points, active marker)                                                                                        |
+| 2   | **Bottom**                    | full width × ~1/6 height, bottom edge | Local player's play area: faction badge + name, buildable units, module slots, resource cards, event-cards-in-play, card hand (collapsed → opens on hover), draw/discard piles |
+| 3   | **Main**                      | full screen (behind 1 & 2)            | The **3D map viewport**: connected planets on extruded blocks, angled top-down camera, pan/zoom in all directions, drag-and-drop of tokens                                     |
+| 4   | **Top** _(implied by design)_ | full width, thin strip, top edge      | Phase indicator (PLANNING / EXECUTION / REGROUPING) + menu button. Present in the mockup; specced as a light overlay.                                                          |
 
 The reference design is [`../../../design/main-screen-figma.png`](../../design/main-screen-figma.png)
 (`ui-browser/docs/design/main-screen-figma.png`).
@@ -46,7 +46,7 @@ The reference design is [`../../../design/main-screen-figma.png`](../../design/m
 - **Assets:** use **only** the permitted sets this iteration — combat cards
   (`assets/main/terran/arcturusmengsk/cards/combat/`), the card back (`…/cards/genericcardbg.jpg`),
   planetary markers (`assets/main/shared/marker/planetary/planets/`) mapped onto the World OBJ models
-  (`assets/main/shared/models/World*.obj`), and *optionally* the event-card sprite sheet and generic token
+  (`assets/main/shared/models/World*.obj`), and _optionally_ the event-card sprite sheet and generic token
   OBJs. **Every other visual** (faction logos, unit portraits, module slots, resource icons, conquest chips,
   dice, badges) is a **placeholder** built from CSS/geometry/text — proper art for those comes later. Two
   card categories exist (high-quality independent files vs. sprite-sheet-to-slice) and are handled
@@ -56,7 +56,7 @@ The reference design is [`../../../design/main-screen-figma.png`](../../design/m
 - **No real backend exists.** All data comes from a local mock behind a typed `engineClient` seam
   shaped like the future HTTP/SSE API. Do not invent endpoints to call.
 - **Prototype, not production.** Favor clear structure and correct architecture seams over polish.
-  It must *look* like the design and *feel* interactive (pan/zoom/drag), driven by hard-coded mock
+  It must _look_ like the design and _feel_ interactive (pan/zoom/drag), driven by hard-coded mock
   state.
 - **Don't over-engineer physics.** "Physics / drag-and-drop" in the brief means pointer-driven drag
   with snap-to-slot, not a rigid-body engine. See [`04-main-viewport.md`](./04-main-viewport.md) §5.
@@ -66,14 +66,14 @@ The reference design is [`../../../design/main-screen-figma.png`](../../design/m
 - **Planet / area** — a node on the map; a disc image on a shallow 3D block. Holds order slots, unit
   groups, and a base indicator.
 - **Conquest points** — the per-player victory counter shown on overview cards (the number in the mockup:
-  `5`, `6`, `7`). *(Maintainer: use "Conquest", not "siege".)* Treated as an opaque integer for the prototype.
+  `5`, `6`, `7`). _(Maintainer: use "Conquest", not "siege".)_ Treated as an opaque integer for the prototype.
 - **Card display model** — cards in play/piles/hand are shown as small **previews**; hovering a card
   **enlarges it to a full-quality readable view**. This is the general way all cards are handled
   ([`05-component-specs.md`](./05-component-specs.md) §4.1).
 - **Phase** — PLANNING / EXECUTION / REGROUPING, the round structure (from the rules engine). Shown in
   the top strip; purely presentational this iteration.
 - **PlayerView** — the redacted per-player snapshot the engine exposes (`viewFor`). Our mock data model
-  mirrors its *shape*, not its full contents. See [`01-integration-context.md`](./01-integration-context.md).
+  mirrors its _shape_, not its full contents. See [`01-integration-context.md`](./01-integration-context.md).
 - **engineClient** — the client-side abstraction that will one day talk to the server (`GET /api/view`,
   `GET /api/events` SSE, `POST /api/commands`, `GET /api/catalog`, `GET /api/legal-commands`). For now it
   returns mock data.

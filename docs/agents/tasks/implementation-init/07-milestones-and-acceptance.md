@@ -11,9 +11,11 @@ are the prototype; they can be parallelized where noted.
 ---
 
 ## Phase 0 — Foundation & cleanup
+
 **Goal:** project scaffolding, dependencies, and the contract layer skeleton.
 
 Tasks:
+
 - Add `zustand` (and, if the asset script uses it, `sharp` as a devDependency).
 - Remove/replace the demo scene: `src/components/TestCube.tsx` and the `OrbitControls` demo in
   `src/scenes/Scene.tsx`. Establish the `src/scene/` and `src/hud/` folders per [`02`](./02-tech-architecture.md) §5.
@@ -28,10 +30,12 @@ Tasks:
 ---
 
 ## Phase 1 — Asset preparation
-**Goal:** permitted assets available to the app, handled per their category. *(Parallel with Phase 2.)*
+
+**Goal:** permitted assets available to the app, handled per their category. _(Parallel with Phase 2.)_
 
 Tasks (write `ui-browser/scripts/prep-assets.mjs`, `sharp`/ImageMagick, copying from `../assets/…` into
 `ui-browser/public/assets/…`; commit outputs — [`06`](./06-assets-and-data.md) §1):
+
 - **Cards (high-quality, sets A+B):** copy the combat cards actually referenced by fixtures **and** the
   card back at **full quality**. Optionally re-encode to high-quality WebP/AVIF **only if visually
   lossless** (keep pixel dimensions; no noticeable downscaling). These load on demand at runtime, so file
@@ -50,9 +54,11 @@ no eager batch-load of all cards; no oversized original is shipped unnecessarily
 ---
 
 ## Phase 2 — Layout shell (4 areas)
-**Goal:** the static overlay + Canvas composition with correct sizing and pointer routing. *(Parallel w/ 1.)*
+
+**Goal:** the static overlay + Canvas composition with correct sizing and pointer routing. _(Parallel w/ 1.)_
 
 Tasks:
+
 - `App.tsx`: compose `<EngineProvider>`, `<MapViewport>` (empty Canvas), `<HudOverlay>`.
 - `<HudOverlay>` with `pointer-events:none`; `<TopBar>`, `<LeftRail>`, `<BottomBar>` shells with
   placeholder backgrounds and `pointer-events:auto`, sized by the CSS vars ([`03`](./03-layout-system.md)).
@@ -64,9 +70,11 @@ a placeholder-colored Canvas.
 ---
 
 ## Phase 3 — Map viewport core (camera + planets + pan/zoom)
-**Goal:** the board renders and navigates. *(Depends on 1 for assets, 0 for structure.)*
+
+**Goal:** the board renders and navigates. _(Depends on 1 for assets, 0 for structure.)_
 
 Tasks:
+
 - `<CameraRig>`: fixed angled perspective camera ([`04`](./04-main-viewport.md) §2); no OrbitControls.
 - `<GroundPlane>` (invisible raycast target).
 - `<PlanetsLayer>`/`<Planet>`: load the `World*.obj` variant selected by each planet's `directions`, texture
@@ -88,9 +96,11 @@ all directions; wheel zooms toward the cursor within clamps; an off-screen plane
 ---
 
 ## Phase 4 — Map tokens + drag-and-drop
-**Goal:** the interactive board mechanic. *(Depends on 3.)*
+
+**Goal:** the interactive board mechanic. _(Depends on 3.)_
 
 Tasks:
+
 - Placeholder attachments per planet: `<OrderSlots>`, `<UnitGroupTokens>` (colored count chips),
   `<BaseMarker>`, optional conquest chip ([`04`](./04-main-viewport.md) §6.4).
 - Drop-target registry + `<DragLayer>`; `useDragToken` for pointer-driven drag of a unit-group token with
@@ -105,9 +115,11 @@ empty space; no per-frame React re-render storm (verify with React DevTools/Prof
 ---
 
 ## Phase 5 — Left rail (opponent cards)
-**Goal:** Area 1 content. *(Depends on 2; parallel with 3–4.)*
+
+**Goal:** Area 1 content. _(Depends on 2; parallel with 3–4.)_
 
 Tasks:
+
 - `<PlayerOverviewCard>` + `common/FactionBadge`, `TokenChip` per [`05`](./05-component-specs.md) §1.
 - `<LeftRail>` maps opponents from `gameStore.players`. **Clicking an opponent card does nothing** (out of
   scope — camera focus is via planet click, Phase 3).
@@ -119,10 +131,12 @@ layout.
 ---
 
 ## Phase 6 — Bottom bar (play area)
-**Goal:** Area 2 content, including the collapsed→open hand and the card display model. *(Depends on 2 + 1
-for card art.)*
+
+**Goal:** Area 2 content, including the collapsed→open hand and the card display model. _(Depends on 2 + 1
+for card art.)_
 
 Tasks:
+
 - Build the shared `<Card>` component + `useCardImage(id)` hook first: **preview + hover-enlarge to full
   quality, on-demand load** ([`05`](./05-component-specs.md) §4.1). Everything below reuses it.
 - `<FactionPanel>`, `<BuildableUnits>`, `<ModuleSlots>`, `<ResourceCards>`, `<EventCardsInPlay>` (1–2 sliced
@@ -141,9 +155,11 @@ back; draw/discard show counts.
 ---
 
 ## Phase 7 — Top bar + polish + integration pass
+
 **Goal:** finish the shell and tidy up.
 
 Tasks:
+
 - `<PhaseIndicator>` (highlight active phase from mock) + `<MenuButton>` stub ([`05`](./05-component-specs.md) §3).
 - `<PlayBoundary>` green frame — **in scope** ([`04`](./04-main-viewport.md) §6.6 / [`03`](./03-layout-system.md) §1).
 - Wire `MockEngineClient.getView()/getCatalog()` to seed `gameStore` at bootstrap (replace any direct

@@ -5,14 +5,14 @@ This defines the geometry and stacking of the screen. All areas are laid out rel
 
 ## 1. Area geometry (from the brief + mockup)
 
-| Area | Edge | Width | Height | Notes |
-|------|------|-------|--------|-------|
-| 3 — Main (map) | — | 100vw | 100vh | Full-screen `<Canvas>`, z-index 0, behind everything |
-| 1 — Left rail | left | ~1/8 vw (`clamp(140px, 12.5vw, 220px)`) | ~4/5 vh, **vertically centered / top-aligned below the top bar** | Opponent overview cards, stacked vertically |
-| 2 — Bottom bar | bottom | 100vw | ~1/6 vh (`clamp(120px, 16.5vh, 200px)`) | Player play area; spans full width |
-| 4 — Top strip | top | 100vw | thin (`clamp(40px, 6vh, 56px)`) | Phase indicator + menu; light, mostly transparent |
+| Area           | Edge   | Width                                   | Height                                                           | Notes                                                |
+| -------------- | ------ | --------------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------- |
+| 3 — Main (map) | —      | 100vw                                   | 100vh                                                            | Full-screen `<Canvas>`, z-index 0, behind everything |
+| 1 — Left rail  | left   | ~1/8 vw (`clamp(140px, 12.5vw, 220px)`) | ~4/5 vh, **vertically centered / top-aligned below the top bar** | Opponent overview cards, stacked vertically          |
+| 2 — Bottom bar | bottom | 100vw                                   | ~1/6 vh (`clamp(120px, 16.5vh, 200px)`)                          | Player play area; spans full width                   |
+| 4 — Top strip  | top    | 100vw                                   | thin (`clamp(40px, 6vh, 56px)`)                                  | Phase indicator + menu; light, mostly transparent    |
 
-The mockup shows a **green rectangular frame** inset from the edges — this is the *map play-boundary*
+The mockup shows a **green rectangular frame** inset from the edges — this is the _map play-boundary_
 indicator, and it is **in scope** (maintainer). Implement per [`04`](./04-main-viewport.md) §6.6 (screen-fixed
 CSS border in this HUD layer matches the mockup most directly, or an in-scene frame if it should track the
 world). It is **not** a layout container. The Left rail overlaps the frame's left; the Bottom bar sits
@@ -33,7 +33,7 @@ below it.
   --hud-gap: 8px;
   --z-canvas: 0;
   --z-hud: 10;
-  --z-hud-pop: 40;   /* expanded hand, tooltips */
+  --z-hud-pop: 40; /* expanded hand, tooltips */
 }
 ```
 
@@ -55,7 +55,7 @@ Rules (implementing [`02`](./02-tech-architecture.md) §1 pointer routing):
 - Panels use opaque or semi-opaque backgrounds (dark, matching the mockup's near-black UI chrome) so the
   map behind them is masked where a panel is.
 - When the **hand opens (hover/click)** or a **card enlarges on hover** ([`05`](./05-component-specs.md) §2.6,
-  §4.1), it grows upward *above* the bottom bar into the `z-40` pop layer; it must not shift map layout (it
+  §4.1), it grows upward _above_ the bottom bar into the `z-40` pop layer; it must not shift map layout (it
   overlaps, doesn't push).
 
 ## 3. Map viewport insets (so nothing important hides under panels)
@@ -63,13 +63,13 @@ Rules (implementing [`02`](./02-tech-architecture.md) §1 pointer routing):
 The map fills the whole screen, but the panels cover its left/top/bottom edges. Two consequences the
 dev team must handle:
 
-1. **Camera framing / centering** should account for the *visible* map region — the rectangle bounded by
+1. **Camera framing / centering** should account for the _visible_ map region — the rectangle bounded by
    `--rail-w` on the left, `--topbar-h` on top, `--bottom-h` on the bottom, full width on the right.
    Provide these insets to the camera rig so "center on selected planet" centers within the visible area,
    not the raw viewport. A simple approach: offset the camera's look-at target by half the horizontal and
    vertical inset delta.
 2. **Pan/zoom hit region**: pointer events on the panels are consumed by the DOM overlay (they don't reach
-   the Canvas), so the map only pans when dragging over the *visible* map area. This falls out naturally
+   the Canvas), so the map only pans when dragging over the _visible_ map area. This falls out naturally
    from the pointer routing above — no extra masking needed.
 
 ## 4. Responsive / degradation behavior (prototype-level)

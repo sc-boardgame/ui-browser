@@ -8,7 +8,15 @@
  * `useGameStore(s => s.players)`) so consumers only re-render on relevant changes.
  */
 import { create } from 'zustand'
-import type { Catalog, PlanetId, PlayerSummary, PlayerView, Phase, LocalPlayerState, PlanetState } from '../engine/types'
+import type {
+  Catalog,
+  PlanetId,
+  PlayerSummary,
+  PlayerView,
+  Phase,
+  LocalPlayerState,
+  PlanetState,
+} from '../engine/types'
 
 const emptyCatalog: Catalog = {
   units: {},

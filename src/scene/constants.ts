@@ -67,8 +67,11 @@ export const CAMERA_TILT_DEG = 60
 export const CAMERA_OFFSET = { y: 9, z: 5.2 } as const
 export const CAMERA_MIN_DISTANCE = 4
 export const CAMERA_MAX_DISTANCE = 22
-/** Default distance the camera eases to on planet-click focus (see §6.5). */
-export const CAMERA_DEFAULT_FOCUS_DISTANCE = 10
+/** Default distance the camera eases to on planet-click focus (see §6.5). Also the
+ *  initial camera distance at bootstrap — tuned (Phase 7 integration pass) so ~4
+ *  planets are comfortably visible at once on a 1280+ wide viewport, echoing the
+ *  mockup's default framing (was 10, too tight: planets/labels clipped at the edges). */
+export const CAMERA_DEFAULT_FOCUS_DISTANCE = 15
 
 // --- planet texture black-background handling (see 04-main-viewport.md §6.1) ---
 // Preferred approach is geometry/UV crop (free); this threshold is only used if a

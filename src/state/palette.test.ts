@@ -3,7 +3,14 @@ import { PLAYER_COLORS, playerColor, raceColor } from './palette'
 
 describe('playerColor', () => {
   it('returns the exact palette entry per doc 06 §2/§4', () => {
-    expect(PLAYER_COLORS).toEqual(['#d64545', '#3f78c9', '#4caf6b', '#e0b53a', '#d98336', '#8b5cc9'])
+    expect(PLAYER_COLORS).toEqual([
+      '#d64545',
+      '#3f78c9',
+      '#4caf6b',
+      '#e0b53a',
+      '#d98336',
+      '#8b5cc9',
+    ])
     PLAYER_COLORS.forEach((color, i) => {
       expect(playerColor(i)).toBe(color)
     })

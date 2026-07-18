@@ -24,13 +24,13 @@ camera, with pan/zoom in all directions and pointer-driven drag-and-drop of toke
 
 - Use a **PerspectiveCamera** with a small-ish FOV (~35–45°) positioned above and slightly toward the
   front, tilted down. A perspective camera gives the extruded planet blocks visible depth/side faces
-  (the "3D block" look the brief wants). *(An OrthographicCamera is the alternative — no perspective
+  (the "3D block" look the brief wants). _(An OrthographicCamera is the alternative — no perspective
   distortion, cleaner for a board — but flattens block depth. Perspective is the recommended default for
-  the "slightly angled boardgame view"; keep the choice isolated in `CameraRig` so it's swappable.)*
+  the "slightly angled boardgame view"; keep the choice isolated in `CameraRig` so it's swappable.)_
 - **Tilt is fixed and never changes.** Suggested pitch ≈ 55–65° down from horizontal (i.e. looking
   steeply but not straight down). Tune against the mockup — the planets there are near-top-down with a
   small vertical foreshortening and short visible block sides at the bottom edges.
-- The camera has a **look-at target on the ground plane**. Panning moves camera *and* target together by
+- The camera has a **look-at target on the ground plane**. Panning moves camera _and_ target together by
   the same XZ delta (the rig translates a parent group or both vectors), so the view slides across the
   board with the tilt preserved and no rotation.
 - Do **not** use drei `<OrbitControls>` (the scaffold's demo does). Orbit/rotate is explicitly unwanted —
@@ -51,7 +51,7 @@ The map "must be scrollable in all directions" and zoomable. Implement a dedicat
 small component using R3F pointer/wheel events, optionally `@use-gesture/react`):
 
 - **Pan**:
-  - *Drag-pan*: pointer down on empty map (not on a token) + move → translate the camera/target across
+  - _Drag-pan_: pointer down on empty map (not on a token) + move → translate the camera/target across
     XZ. Convert screen delta to world delta by raycasting the pointer against the `y=0` ground plane at
     drag start and current position, and moving the camera by the difference (this makes the point under
     the cursor stay under the cursor — the correct "grab the board" feel).
@@ -106,20 +106,24 @@ Define a minimal, source-agnostic drop system so cross-boundary drops slot in la
 
 ```ts
 // src/scene/dnd/types.ts
-type DragPayload = { kind: 'unitGroup' | 'order' | /* future */ 'card'; id: string; from?: DropTargetId }
+type DragPayload = {
+  kind: 'unitGroup' | 'order' | /* future */ 'card'
+  id: string
+  from?: DropTargetId
+}
 type DropTargetId = string
 interface DropTarget {
   id: DropTargetId
   kind: 'planet' | 'slot'
   worldAnchor: THREE.Vector3
-  accepts(payload: DragPayload): boolean   // prototype: always true for compatible kinds
-  onDrop(payload: DragPayload): void       // mutate gameStore (+ future: dispatch command)
+  accepts(payload: DragPayload): boolean // prototype: always true for compatible kinds
+  onDrop(payload: DragPayload): void // mutate gameStore (+ future: dispatch command)
 }
 ```
 
 - Targets **register/unregister** themselves (planets/slots on mount) into a registry in `uiStore` or a
   context. The drag controller only knows about `DropTarget`s, not who created the payload.
-- This is the seam that lets a **future** popup/card drag feed the *same* `onDrop` path (§5.4).
+- This is the seam that lets a **future** popup/card drag feed the _same_ `onDrop` path (§5.4).
 
 ### 5.4 Cross-boundary drop (DOM → Canvas) — SEAM ONLY, not built now
 
@@ -154,6 +158,7 @@ reaching ≈ `2.5` on connected sides; it has UVs (`vt`) but references a missin
 **we supply our own material** with the planet texture.
 
 **Loading & texturing.**
+
 - Load OBJs with `useLoader(OBJLoader, url)` (three examples loader) or drei's loader helpers; cache/clone
   per planet (share the parsed geometry across planets that use the same variant — don't re-parse).
 - Apply a `MeshStandardMaterial` (or the keyed material below) with the planet `map` to the **disc top
@@ -173,7 +178,7 @@ preference for the prototype):
    `alpha` from the texel's luminance — near-black → transparent, with a soft threshold — then render the
    planet `transparent`. This is the shader analogue of TTS's "transparent background" toggle. **Caveat:**
    planet art contains dark space/detail, so a naive global key can punch holes; scope it to a **radial
-   mask** (only key pixels *outside* a disc radius in UV space) or a tight threshold. Keep the threshold in
+   mask** (only key pixels _outside_ a disc radius in UV space) or a tight threshold. Keep the threshold in
    `constants.ts`.
 3. **Preprocess to alpha (most control, one-time):** a build-time step that flood-fills transparency inward
    **from the image corners** (magic-wand style) so only the connected black border is removed and interior
@@ -213,7 +218,7 @@ meshes / drei `<Html>` labels / `<Text>`**, driven by mock data, **not** real ar
   player. These are the primary **draggable** tokens for the DnD demo.
 - **Base marker** — a small placeholder shape indicating a player's base/build presence.
 - **Conquest markers** — the mockup shows yellow half-circle "5" markers above/below some planets; render
-  as a small placeholder chip if present in mock data. *(Maintainer terminology: "conquest".)*
+  as a small placeholder chip if present in mock data. _(Maintainer terminology: "conquest".)_
 - **Planet name label** — the planet's name under the disc. Use drei `<Text>` (in-scene) or a drei
   `<Html>` label. `<Html>` is simplest for crisp text but watch occlusion/perf; `<Text>` (SDF) stays in
   the 3D space and scales with zoom. Recommend drei `<Text>` for names so they live in world space and
@@ -224,8 +229,8 @@ from the planet's mock record.
 
 ### 6.5 Planet click → camera focus (IN SCOPE — maintainer)
 
-Clicking a **planet** centers/eases the camera onto it (maintainer: this is in scope; clicking a *player
-card* is **not** — [`05`](./05-component-specs.md) §1.2). Implement as:
+Clicking a **planet** centers/eases the camera onto it (maintainer: this is in scope; clicking a _player
+card_ is **not** — [`05`](./05-component-specs.md) §1.2). Implement as:
 
 - A planet's mesh has an `onClick` (R3F pointer event) that, distinguishing a click from a drag-pan (no/low
   pointer travel between down and up), sets `uiStore.focusTarget = planet.worldCenter`.

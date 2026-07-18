@@ -108,7 +108,9 @@ async function main() {
       .extract({ left: rect.x, top: rect.y, width: rect.w, height: rect.h })
       .webp({ quality: 92 })
       .toFile(destPath)
-    console.log(`  [event] cell ${index} (${rect.w}x${rect.h} @ ${rect.x},${rect.y}) -> public/assets/cards/event/${index}.webp`)
+    console.log(
+      `  [event] cell ${index} (${rect.w}x${rect.h} @ ${rect.x},${rect.y}) -> public/assets/cards/event/${index}.webp`,
+    )
   }
 
   console.log('\nDone.')

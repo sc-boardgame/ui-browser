@@ -120,6 +120,10 @@ export interface LocalPlayerState {
   eventCardsInPlay: CardId[]
   drawCount: number
   discardCount: number
+  /** Optional: id of the top discard card, if the engine exposes one (it may not — a
+   *  discard pile can be legitimately empty, or the server may only send a count). When
+   *  absent, `<DrawDiscardPiles>` falls back to a plain `<CardBack>` for the discard pile. */
+  discardTopId?: CardId
 }
 
 export interface PlayerView {

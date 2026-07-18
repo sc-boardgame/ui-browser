@@ -7,14 +7,14 @@ portraits, module/resource icons, conquest chips, dice, UI chrome) is a **placeh
 ([`05`](./05-component-specs.md)). Proper art for those is coming in a future iteration and is explicitly
 out of scope now.
 
-| # | Set | Source path (repo root) | Files | Native size | Category | Use |
-|---|-----|------------------------|-------|-------------|----------|-----|
-| A | **Combat cards** | `assets/main/terran/arcturusmengsk/cards/combat/` | `0.jpg`–`20.jpg` (21) | **1354×2089**, JPG, ~3.5–4.4 MB each | High-quality independent files | Card hand faces, discard top ([`05`](./05-component-specs.md) §2.6–2.7) |
-| B | **Card back** | `assets/main/terran/arcturusmengsk/cards/genericcardbg.jpg` | 1 | **1356×2095**, JPG, ~4 MB | High-quality independent file | Card back for draw pile & collapsed hand |
-| C | **Planet markers** | `assets/main/shared/marker/planetary/planets/` | 18 `*.jpg` + `typhon.png` | **1024×1024** square JPG ~200 KB (typhon.png 1618×1408, 5.3 MB) | 2D texture → 3D model | Planet face texture mapped onto a World `.obj` ([`04`](./04-main-viewport.md) §6.1) |
-| D | **World models** | `assets/main/shared/models/World*.obj` | `WorldUL/UR/UD/LR/ULR/ULD/ULRD/…` | Blender OBJ, Y-up, ~0.2 tall | 3D geometry | The 3D "marker" body the planet texture maps onto ([`04`](./04-main-viewport.md) §6.1, [`02`](./02-tech-architecture.md) §4) |
-| E | **Event-card sheet** | `assets/main/shared/cards/event/eventcardsfront.jpg` (+ `eventbg1–3.png`) | 1 sheet (**5000×4900**), 45 cards, ~2 MB | Sprite sheet → cut | Event-cards-in-play — slice **1–2 example cards** ([`05`](./05-component-specs.md) §2.5) |
-| F *(optional)* | **Token models** | `assets/main/shared/models/*.obj` | `hexagon`, `square`, `Trapezoid`, `Conquest`, `DefendToken`, `coin8`, … | Blender OBJ | Generic marker shapes for order slots / unit groups / conquest markers, *instead of* primitive geometry ([`05`](./05-component-specs.md) §5) |
+| #              | Set                  | Source path (repo root)                                                   | Files                                                                   | Native size                                                     | Category                                                                                                                                     | Use                                                                                                                          |
+| -------------- | -------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| A              | **Combat cards**     | `assets/main/terran/arcturusmengsk/cards/combat/`                         | `0.jpg`–`20.jpg` (21)                                                   | **1354×2089**, JPG, ~3.5–4.4 MB each                            | High-quality independent files                                                                                                               | Card hand faces, discard top ([`05`](./05-component-specs.md) §2.6–2.7)                                                      |
+| B              | **Card back**        | `assets/main/terran/arcturusmengsk/cards/genericcardbg.jpg`               | 1                                                                       | **1356×2095**, JPG, ~4 MB                                       | High-quality independent file                                                                                                                | Card back for draw pile & collapsed hand                                                                                     |
+| C              | **Planet markers**   | `assets/main/shared/marker/planetary/planets/`                            | 18 `*.jpg` + `typhon.png`                                               | **1024×1024** square JPG ~200 KB (typhon.png 1618×1408, 5.3 MB) | 2D texture → 3D model                                                                                                                        | Planet face texture mapped onto a World `.obj` ([`04`](./04-main-viewport.md) §6.1)                                          |
+| D              | **World models**     | `assets/main/shared/models/World*.obj`                                    | `WorldUL/UR/UD/LR/ULR/ULD/ULRD/…`                                       | Blender OBJ, Y-up, ~0.2 tall                                    | 3D geometry                                                                                                                                  | The 3D "marker" body the planet texture maps onto ([`04`](./04-main-viewport.md) §6.1, [`02`](./02-tech-architecture.md) §4) |
+| E              | **Event-card sheet** | `assets/main/shared/cards/event/eventcardsfront.jpg` (+ `eventbg1–3.png`) | 1 sheet (**5000×4900**), 45 cards, ~2 MB                                | Sprite sheet → cut                                              | Event-cards-in-play — slice **1–2 example cards** ([`05`](./05-component-specs.md) §2.5)                                                     |
+| F _(optional)_ | **Token models**     | `assets/main/shared/models/*.obj`                                         | `hexagon`, `square`, `Trapezoid`, `Conquest`, `DefendToken`, `coin8`, … | Blender OBJ                                                     | Generic marker shapes for order slots / unit groups / conquest markers, _instead of_ primitive geometry ([`05`](./05-component-specs.md) §5) |
 
 > Sets A–E are in scope (E only needs 1–2 sliced example cards — maintainer). F is an optional cohesion
 > booster — use it only if the core is done; otherwise primitives are fine. Sets E and F are generic (card art / plain
@@ -47,8 +47,8 @@ and enlarges to a full-quality readable view on hover.** The high-quality cards 
 enlarged — so the **enlarged view is the full-res asset**, and cost is managed by loading it on demand, not
 by degrading it:
 
-- **Preview vs. enlarged.** The *preview* is the card at its small in-context size (hand sliver, in-play
-  row, discard slot) — it need not be pixel-perfect. The *enlarged* view (on hover) must be **full
+- **Preview vs. enlarged.** The _preview_ is the card at its small in-context size (hand sliver, in-play
+  row, discard slot) — it need not be pixel-perfect. The _enlarged_ view (on hover) must be **full
   quality**. Simplest correct implementation: one asset per card, displayed small then scaled up on hover;
   the browser downsamples the preview crisply and shows full detail enlarged. (An optional lighter preview
   copy is allowed to save bytes, but the enlarged view always resolves to the full-res asset.)
@@ -61,7 +61,7 @@ by degrading it:
   network + decode cost.
 - **Format conversion is allowed only if visually lossless.** Re-encoding the ~4 MB JPGs to high-quality
   **WebP/AVIF at an imperceptible-difference quality** (typically 30–60% smaller) is encouraged — this is
-  *not* "noticeable downscaling". Keep original pixel dimensions (or reduce only marginally, e.g. ≤ ~1000 px
+  _not_ "noticeable downscaling". Keep original pixel dimensions (or reduce only marginally, e.g. ≤ ~1000 px
   wide, if testing shows no perceptible loss at the largest on-screen — i.e. enlarged — size). When in
   doubt, keep it big.
 - **Don't ship what you don't show.** Only copy the card files the mock fixtures actually reference.
@@ -118,16 +118,17 @@ canvas corner-flood-fill) is specified in [`04`](./04-main-viewport.md) §6.1. A
 
 Factions and their leaders (from the rules + asset directory names — for labels only, no leader art used):
 
-| Race | Leaders | Placeholder color suggestion |
-|------|---------|------------------------------|
-| Terran | Jim Raynor, Arcturus Mengsk | red / orange |
-| Protoss | Aldaris, Tassadar | blue / cyan |
-| Zerg | Queen of Blades (Kerrigan), The Overmind | green / purple |
+| Race    | Leaders                                  | Placeholder color suggestion |
+| ------- | ---------------------------------------- | ---------------------------- |
+| Terran  | Jim Raynor, Arcturus Mengsk              | red / orange                 |
+| Protoss | Aldaris, Tassadar                        | blue / cyan                  |
+| Zerg    | Queen of Blades (Kerrigan), The Overmind | green / purple               |
 
 The prototype's local player is **Arcturus Mengsk** (Terran) to match the mockup and the available combat
 cards. Opponents are a mix (e.g. Aldaris, Queen of Blades) to populate the Left rail.
 
 ### Player color palette (fixed, per seat)
+
 `['#d64545' (red), '#3f78c9' (blue), '#4caf6b' (green), '#e0b53a' (yellow), '#d98336' (orange), '#8b5cc9' (purple)]`
 — assign by seat index; reuse everywhere a player color is needed (badges, conquest chips, unit-group tokens,
 base markers). Put this in `src/state/palette.ts`.
@@ -137,30 +138,40 @@ base markers). Put this in `src/state/palette.ts`.
 ## 3. Mock data model (TypeScript sketch)
 
 Lives in `src/engine/fixtures/`. These are **hand-authored subsets** shaped like the eventual `PlayerView`
-+ catalog ([`01`](./01-integration-context.md)). Field names are suggestions; keep them stable and documented.
+
+- catalog ([`01`](./01-integration-context.md)). Field names are suggestions; keep them stable and documented.
 
 ```ts
 // --- ids (opaque; bare scalars per engine convention) ---
-type PlayerId = string      // leader name, e.g. "arcturusmengsk"
+type PlayerId = string // leader name, e.g. "arcturusmengsk"
 type PlanetId = string
-type CardId   = number
+type CardId = number
 type UnitDefId = string
 
 // --- catalog subset (static reference) ---
 interface Catalog {
-  units: Record<UnitDefId, UnitDef>          // buildable units (name only for prototype)
-  cards: Record<CardId, CardDef>             // combat cards: id -> { name, art: '/assets/cards/combat/5.jpg' }
-  cardBackArt: string                        // '/assets/cards/back/genericcardbg.jpg' (shared card back, set B)
+  units: Record<UnitDefId, UnitDef> // buildable units (name only for prototype)
+  cards: Record<CardId, CardDef> // combat cards: id -> { name, art: '/assets/cards/combat/5.jpg' }
+  cardBackArt: string // '/assets/cards/back/genericcardbg.jpg' (shared card back, set B)
   planetsMeta: Record<PlanetId, PlanetMeta>
 }
-interface UnitDef { id: UnitDefId; name: string /* 'Marine' */ }
-interface CardDef { id: CardId; name: string; art: string; attack?: number; defense?: number }
+interface UnitDef {
+  id: UnitDefId
+  name: string /* 'Marine' */
+}
+interface CardDef {
+  id: CardId
+  name: string
+  art: string
+  attack?: number
+  defense?: number
+}
 interface PlanetMeta {
-  name: string                               // 'Tarsonis'
-  faceArt: string                            // '/assets/planets/tarsonis.jpg' (2D texture, set C)
+  name: string // 'Tarsonis'
+  faceArt: string // '/assets/planets/tarsonis.jpg' (2D texture, set C)
   // model is DERIVED from PlanetState.directions at load time (directions -> World*.obj filename),
   // so it usually need not be stored here; include an override only if a planet needs a specific model.
-  modelOverride?: string                     // e.g. '/assets/models/World with moon.obj'
+  modelOverride?: string // e.g. '/assets/models/World with moon.obj'
 }
 
 // --- player-view subset (per-player redacted snapshot) ---
@@ -168,38 +179,51 @@ interface PlayerView {
   phase: 'PLANNING' | 'EXECUTION' | 'REGROUPING'
   round: number
   localPlayerId: PlayerId
-  players: PlayerSummary[]                    // includes local + opponents
+  players: PlayerSummary[] // includes local + opponents
   planets: PlanetState[]
-  connections: [PlanetId, PlanetId][]         // adjacency for routes
-  localPlayer: LocalPlayerState               // richer data for the bottom bar
+  connections: [PlanetId, PlanetId][] // adjacency for routes
+  localPlayer: LocalPlayerState // richer data for the bottom bar
 }
 interface PlayerSummary {
-  id: PlayerId; name: string; leader: string  // 'Arcturus Mengsk'
+  id: PlayerId
+  name: string
+  leader: string // 'Arcturus Mengsk'
   race: 'terran' | 'protoss' | 'zerg'
-  colorIndex: number; conquestPoints: number  // maintainer: "conquest", not "siege"
-  isActive: boolean                           // whose turn / priority (red marker)
+  colorIndex: number
+  conquestPoints: number // maintainer: "conquest", not "siege"
+  isActive: boolean // whose turn / priority (red marker)
 }
-type Direction = 'U' | 'D' | 'L' | 'R'          // cardinal route directions (match World*.obj naming)
+type Direction = 'U' | 'D' | 'L' | 'R' // cardinal route directions (match World*.obj naming)
 interface PlanetState {
-  id: PlanetId; pos: { x: number; z: number } // world/map coords (on a coarse grid — see 02 §4)
-  directions: Direction[]                      // which sides have routes; SELECTS the World*.obj variant
-                                               //   e.g. ['U','L','R','D'] -> WorldULRD.obj, ['L','R'] -> WorldLR.obj
-  rotationY?: number                           // optional extra yaw if the chosen model must be spun to
-                                               //   align its routes with neighbor directions
-  orderSlots: OrderSlot[]                      // 0..3
-  unitGroups: UnitGroup[]                      // colored count tokens (draggable)
-  base?: { ownerId: PlayerId }                // base marker
-  conquestMarker?: number                     // yellow '5' half-circle, optional
+  id: PlanetId
+  pos: { x: number; z: number } // world/map coords (on a coarse grid — see 02 §4)
+  directions: Direction[] // which sides have routes; SELECTS the World*.obj variant
+  //   e.g. ['U','L','R','D'] -> WorldULRD.obj, ['L','R'] -> WorldLR.obj
+  rotationY?: number // optional extra yaw if the chosen model must be spun to
+  //   align its routes with neighbor directions
+  orderSlots: OrderSlot[] // 0..3
+  unitGroups: UnitGroup[] // colored count tokens (draggable)
+  base?: { ownerId: PlayerId } // base marker
+  conquestMarker?: number // yellow '5' half-circle, optional
 }
-interface OrderSlot { id: string; ownerId: PlayerId; kind?: 'mobilize'|'build'|'research'|'unknown' }
-interface UnitGroup { id: string; ownerId: PlayerId; count: number }
+interface OrderSlot {
+  id: string
+  ownerId: PlayerId
+  kind?: 'mobilize' | 'build' | 'research' | 'unknown'
+}
+interface UnitGroup {
+  id: string
+  ownerId: PlayerId
+  count: number
+}
 interface LocalPlayerState {
   buildableUnits: UnitDefId[]
   moduleSlots: { id: string; filled: boolean }[]
   resourceCards: { id: string; value: number }[]
-  hand: CardId[]                              // face-up to the local player (combat-card art)
+  hand: CardId[] // face-up to the local player (combat-card art)
   eventCardsInPlay: CardId[]
-  drawCount: number; discardCount: number
+  drawCount: number
+  discardCount: number
 }
 ```
 

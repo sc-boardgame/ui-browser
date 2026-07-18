@@ -14,7 +14,7 @@ The brief explicitly invites this ("consider the entire screen our viewport and 
   (player names, conquest numbers, unit names, card counts). Rendering that in WebGL (e.g. drei `<Html>` or
   `<Text>`) is far more costly to build, style, and make accessible than plain DOM. Use DOM.
 - **"Entire screen is the viewport"**: the Canvas fills `100vw × 100vh` and sits at the bottom of the
-  z-stack; the map is full-bleed *behind* the panels (matching the mockup, where planets are visible up
+  z-stack; the map is full-bleed _behind_ the panels (matching the mockup, where planets are visible up
   to the panel edges). Panels are drawn on top with their own backgrounds.
 
 ### Pointer routing (the one subtlety)
@@ -76,7 +76,7 @@ Guidelines:
 
 - `gameStore` mirrors the mock `PlayerView` + catalog-resolved data. Treat it as **server-owned**: the UI
   reads it and (for the prototype) may optimistically mutate it on drag, with a `// TODO: reconcile with
-  server events` note. Do not scatter game state into component `useState`.
+server events` note. Do not scatter game state into component `useState`.
 - `uiStore` holds **local view/interaction state** only. Transient per-frame drag coordinates may live in a
   ref instead of the store to avoid churn; commit to the store on drag end.
 - Selectors are narrow (`useGameStore(s => s.players)`) so panels re-render only on relevant changes.

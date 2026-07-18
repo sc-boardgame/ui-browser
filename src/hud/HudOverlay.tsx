@@ -14,11 +14,15 @@
 import { TopBar } from './top/TopBar'
 import { LeftRail } from './left/LeftRail'
 import { BottomBar } from './bottom/BottomBar'
+import { PlayBoundary } from './PlayBoundary'
 import { PopLayerProvider } from './common/PopLayer'
 
 export function HudOverlay() {
   return (
     <div className="hud-overlay">
+      {/* Screen-fixed green frame (Phase 7, doc 04 §6.6) — rendered first (behind the
+          panels in DOM/paint order); pointer-events:none throughout. */}
+      <PlayBoundary />
       <PopLayerProvider>
         <TopBar />
         <LeftRail />
