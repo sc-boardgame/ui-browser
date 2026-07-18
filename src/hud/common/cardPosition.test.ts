@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest'
+import { computeEnlargedPosition } from './cardPosition'
+
+const viewport = { width: 1280, height: 720 }
+
+describe('computeEnlargedPosition', () => {
+  it('centers the enlarged card over the preview when there is room', () => {
+    const previewRect = { left: 600, top: 400, width: 64, height: 96 }
+    const enlargedSize = { width: 300, height: 450 }
+    const pos = computeEnlargedPosition(previewRect, viewport, enlargedSize, 12)
+    // preview center: (632, 448); ideal top-left = center - size/2
+    expect(pos.left).toBeCloseTo(632 - 150)
+    expect(pos.top).toBeCloseTo(448 - 225)
+  })
+
+  it('clamps to the left margin when the preview sits near the left edge', () => {
+    const previewRect = { left: 4, top: 400, width: 64, height: 96 }
+    const enlargedSize = { width: 300, height: 450 }
+    const pos = computeEnlargedPosition(previewRect, viewport, enlargedSize, 12)
+    expect(pos.left).toBe(12)
+    expect(pos.left).toBeGreaterThanOrEqual(12)
+  })
+
+  it('clamps to the right margin when the preview sits near the right edge', () => {
+    const previewRect = { left: 1250, top: 400, width: 64, height: 96 }
+    const enlargedSize = { width: 300, height: 450 }
+    const pos = computeEnlargedPosition(previewRect, viewport, enlargedSize, 12)
+    expect(pos.left).toBe(viewport.width - enlargedSize.width - 12)
+    expect(pos.left + enlargedSize.width).toBeLessThanOrEqual(viewport.width - 12)
+  })
+
+  it('clamps to the top margin when the preview sits near the top edge', () => {
+    const previewRect = { left: 600, top: 0, width: 64, height: 96 }
+    const enlargedSize = { width: 300, height: 450 }
+    const pos = computeEnlargedPosition(previewRect, viewport, enlargedSize, 12)
+    expect(pos.top).toBe(12)
+  })
+
+  it('clamps to the bottom margin when the preview sits near the bottom edge (e.g. the hand)', () => {
+    const previewRect = { left: 600, top: 700, width: 64, height: 96 }
+    const enlargedSize = { width: 300, height: 450 }
+    const pos = computeEnlargedPosition(previewRect, viewport, enlargedSize, 12)
+    expect(pos.top).toBe(viewport.height - enlargedSize.height - 12)
+    expect(pos.top + enlargedSize.height).toBeLessThanOrEqual(viewport.height - 12)
+  })
+
+  it('never produces a rect that overflows the viewport, across a grid of preview positions', () => {
+    const enlargedSize = { width: 320, height: 480 }
+    for (let x = -50; x <= viewport.width + 50; x += 47) {
+      for (let y = -50; y <= viewport.height + 50; y += 53) {
+        const pos = computeEnlargedPosition(
+          { left: x, top: y, width: 64, height: 96 },
+          viewport,
+          enlargedSize,
+          12,
+        )
+        expect(pos.left).toBeGreaterThanOrEqual(12)
+        expect(pos.left + enlargedSize.width).toBeLessThanOrEqual(viewport.width - 12 + 1e-6)
+        expect(pos.top).toBeGreaterThanOrEqual(12)
+        expect(pos.top + enlargedSize.height).toBeLessThanOrEqual(viewport.height - 12 + 1e-6)
+      }
+    }
+  })
+
+  it('falls back to the near-edge margin (rather than inverting) when content is bigger than the viewport', () => {
+    const enlargedSize = { width: 2000, height: 450 } // wider than the 1280 viewport
+    const pos = computeEnlargedPosition(
+      { left: 600, top: 400, width: 64, height: 96 },
+      viewport,
+      enlargedSize,
+      12,
+    )
+    expect(pos.left).toBe(12)
+  })
+})

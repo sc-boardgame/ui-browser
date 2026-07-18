@@ -1,20 +1,32 @@
 /**
- * STUB — owned by the Scene agent from here on. This file intentionally renders only
- * an empty, full-screen, dark <Canvas> so Phase 0 acceptance (empty dark canvas, no
- * console errors) is met. Do not add scene content here; see docs .../02-tech-
- * architecture.md §5 and .../04-main-viewport.md for the target scene graph
- * (<CameraRig>, <MapRoot>, <PlanetsLayer>, <DragLayer>, <PlayBoundary>, <GroundPlane>).
+ * The ONE and only <Canvas> (doc 04 §1). Fills the screen; the HUD overlay sits on top.
+ * Owns the map scene: fixed-angle camera, planets, pan/zoom, drag-and-drop.
+ *
+ * The CameraControlProvider lives INSIDE the Canvas so the controller context reaches the
+ * scene subtree across the R3F reconciler boundary. Planet world positions feed the pan
+ * bounds; they update once the store is seeded at bootstrap.
  */
+import { useMemo } from 'react'
 import { Canvas } from '@react-three/fiber'
-import { SPACE_BACKGROUND } from './constants'
+import { SPACE_BACKGROUND, gridToWorld } from './constants'
+import { CameraControlProvider } from './camera/CameraControlProvider'
+import { Scene } from './Scene'
+import { useGameStore } from '../state/gameStore'
+import type { Ground } from './lib/ground'
 
 export function MapViewport() {
+  const planets = useGameStore((s) => s.planets)
+  const planetPositions = useMemo<Ground[]>(
+    () => planets.map((p) => gridToWorld(p.pos.x, p.pos.z)),
+    [planets],
+  )
+
   return (
-    <Canvas dpr={[1, 2]} className="map-viewport">
+    <Canvas dpr={[1, 2]} className="map-viewport" frameloop="always">
       <color attach="background" args={[SPACE_BACKGROUND]} />
-      {/* Scene agent fills this: <CameraRig/>, lights, <MapRoot> (<PlanetsLayer/>,
-          <DragLayer/>, <PlayBoundary/>), <GroundPlane/>. See constants.ts for the
-          shared world-scale/camera/color constants to build against. */}
+      <CameraControlProvider planetPositions={planetPositions}>
+        <Scene />
+      </CameraControlProvider>
     </Canvas>
   )
 }

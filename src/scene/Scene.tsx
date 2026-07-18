@@ -1,0 +1,38 @@
+/**
+ * Scene graph inside the single <Canvas> (doc 04 §1): fixed-angle camera rig, soft
+ * lighting, the map root (planets + drag layer + optional debug/boundary), and the
+ * invisible ground plane used for pan/drop raycasts.
+ */
+import { Suspense } from 'react'
+import { CameraRig } from './camera/CameraRig'
+import { GroundPlane } from './GroundPlane'
+import { PlanetsLayer } from './map/PlanetsLayer'
+import { DragLayer } from './map/DragLayer'
+import { ConnectionsLayer } from './map/ConnectionsLayer'
+import { PlayBoundary } from './PlayBoundary'
+import { DEBUG_CONNECTIONS, SHOW_IN_SCENE_PLAY_BOUNDARY } from './sceneConstants'
+
+export function Scene() {
+  return (
+    <>
+      <CameraRig />
+      {/* Soft, mostly-ambient so the planet art reads at full color; one directional
+          light gives the extruded block sides a shading cue (doc 04 §3). */}
+      <ambientLight intensity={1.1} />
+      <directionalLight position={[6, 12, 4]} intensity={1.1} />
+      <directionalLight position={[-8, 6, -6]} intensity={0.35} />
+
+      {/* Ground plane is OUTSIDE Suspense so pan works even before models resolve. */}
+      <GroundPlane />
+
+      <Suspense fallback={null}>
+        <group name="map-root">
+          <PlanetsLayer />
+          <DragLayer />
+          {DEBUG_CONNECTIONS && <ConnectionsLayer />}
+          {SHOW_IN_SCENE_PLAY_BOUNDARY && <PlayBoundary />}
+        </group>
+      </Suspense>
+    </>
+  )
+}

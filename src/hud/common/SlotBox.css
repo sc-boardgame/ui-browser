@@ -1,0 +1,11 @@
+.hud-slot-box {
+  border: 1.5px solid #b23b3b;
+  border-radius: var(--radius-sm);
+  background: rgba(178, 59, 59, 0.08);
+  box-sizing: border-box;
+}
+
+.hud-slot-box--filled {
+  background: #b23b3b;
+  border-color: #e07a7a;
+}

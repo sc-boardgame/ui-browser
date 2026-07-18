@@ -1,0 +1,62 @@
+.hud-topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: var(--topbar-h);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none; /* only interactive children re-enable pointer-events */
+  box-sizing: border-box;
+  padding: 0 var(--space-2);
+}
+
+.hud-topbar__phase-strip {
+  pointer-events: auto;
+  display: flex;
+  gap: 2px;
+  background: rgba(11, 14, 20, 0.7);
+  border: 1px solid rgba(58, 208, 176, 0.3);
+  border-radius: var(--radius-md);
+  padding: 3px;
+}
+
+.hud-topbar__phase {
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #7b8394;
+  border-radius: var(--radius-sm);
+  user-select: none;
+}
+
+.hud-topbar__phase--active {
+  color: #0b0e14;
+  background: var(--panel-accent);
+}
+
+.hud-topbar__menu-button {
+  pointer-events: auto;
+  position: fixed;
+  top: calc((var(--topbar-h) - 30px) / 2);
+  right: var(--space-2);
+  width: 34px;
+  height: 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: rgba(11, 14, 20, 0.7);
+  border: 1px solid rgba(58, 208, 176, 0.3);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.hud-topbar__menu-button span {
+  width: 16px;
+  height: 2px;
+  background: #cfd6e4;
+}

@@ -1,0 +1,8 @@
+.hud-event-cards {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+  min-width: 0;
+}

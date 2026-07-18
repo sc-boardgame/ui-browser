@@ -1,0 +1,77 @@
+.hud-card {
+  position: relative;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--chrome-bg-alt);
+  cursor: pointer;
+  outline: none;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.hud-card:focus-visible {
+  box-shadow: 0 0 0 2px var(--panel-accent);
+}
+
+.hud-card__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.hud-card__img--loaded {
+  opacity: 1;
+}
+
+.hud-card__placeholder {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, #1a1e29 25%, #232a3a 50%, #1a1e29 75%);
+  background-size: 200% 200%;
+  animation: hud-card-shimmer 1.4s ease-in-out infinite;
+  transition: opacity 160ms ease;
+}
+
+.hud-card__placeholder--hidden {
+  opacity: 0;
+}
+
+@keyframes hud-card-shimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 100% 50%;
+  }
+}
+
+.hud-card-enlarged {
+  position: fixed;
+  pointer-events: auto;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow:
+    0 8px 28px rgba(0, 0, 0, 0.6),
+    0 0 0 2px var(--panel-accent);
+  animation: hud-card-enlarge-in 120ms ease-out;
+}
+
+.hud-card-enlarged img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@keyframes hud-card-enlarge-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}

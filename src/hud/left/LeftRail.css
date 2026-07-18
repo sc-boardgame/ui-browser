@@ -1,0 +1,16 @@
+.hud-left-rail {
+  position: fixed;
+  left: 0;
+  top: var(--topbar-h);
+  width: var(--rail-w);
+  height: calc(100vh - var(--topbar-h) - var(--bottom-h));
+  pointer-events: auto;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  box-sizing: border-box;
+  background: linear-gradient(180deg, var(--chrome-bg) 0%, rgba(11, 14, 20, 0.85) 100%);
+  border-right: 1px solid rgba(58, 208, 176, 0.25);
+}

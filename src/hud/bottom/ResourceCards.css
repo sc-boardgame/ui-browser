@@ -1,0 +1,7 @@
+.hud-resource-cards {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--space-2);
+  flex-shrink: 0;
+}

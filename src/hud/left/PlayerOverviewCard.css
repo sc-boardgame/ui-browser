@@ -1,0 +1,76 @@
+.hud-player-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--chrome-bg-alt);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  transition: background 120ms ease;
+}
+
+.hud-player-card:hover {
+  background: #1a2030;
+}
+
+.hud-player-card__active-indicator {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 9px;
+  height: 9px;
+  background: #e04343;
+  box-shadow: 0 0 6px 1px rgba(224, 67, 67, 0.8);
+}
+
+.hud-player-card__top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.hud-player-card__names {
+  min-width: 0;
+}
+
+.hud-player-card__name {
+  font-size: 12px;
+  font-weight: 600;
+  color: #f0f0f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-player-card__leader {
+  font-size: 10px;
+  color: #9aa3b5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-player-card__mid {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.hud-player-card__conquest {
+  font-size: 22px;
+  font-weight: 800;
+  color: #f5f5f5;
+  line-height: 1;
+}
+
+.hud-player-card__unit-strip {
+  display: flex;
+  gap: 3px;
+}
+
+.hud-player-card__unit-swatch {
+  flex: 1;
+  height: 8px;
+  border-radius: 1px;
+}

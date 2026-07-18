@@ -1,0 +1,54 @@
+.hud-hand {
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+  padding: 0 var(--space-2);
+  flex-shrink: 0;
+}
+
+.hud-hand__collapsed {
+  display: flex;
+  align-items: flex-end;
+  cursor: pointer;
+  position: relative;
+  top: -16px; /* peek up above the bottom bar's top edge, echoing the mockup */
+  transition: opacity 140ms ease;
+}
+
+.hud-hand__collapsed--faded {
+  opacity: 0.35;
+}
+
+.hud-hand__sliver {
+  position: relative;
+  filter: brightness(0.85);
+}
+
+.hud-hand__sliver:nth-child(odd) {
+  transform: rotate(-3deg) translateY(2px);
+}
+
+.hud-hand__sliver:nth-child(even) {
+  transform: rotate(3deg) translateY(-2px);
+}
+
+.hud-hand__fan {
+  position: fixed;
+  transform: translate(-50%, 0);
+  pointer-events: none; /* individual fan cards re-enable pointer-events */
+}
+
+.hud-hand__fan-card {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform-origin: 50% 100%;
+  pointer-events: auto;
+  transition:
+    transform 180ms cubic-bezier(0.2, 0.8, 0.3, 1),
+    z-index 0s;
+}
+
+.hud-hand__fan-card:hover {
+  transition: transform 90ms ease-out;
+}

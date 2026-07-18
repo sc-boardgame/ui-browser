@@ -1,0 +1,183 @@
+/**
+ * The general card component (docs .../05-component-specs.md §4.1): renders a small
+ * in-context PREVIEW and, on hover/focus, an ENLARGED overlay at full quality
+ * positioned to stay on-screen. This is the ONE place that owns preview + enlarge +
+ * on-demand load — the hand, event-cards-in-play, and discard all reuse it.
+ *
+ * - Preview: small `<img>`, `loading="lazy"` + `decoding="async"`, gated by
+ *   useCardImage's IntersectionObserver so off-screen/collapsed-hand cards don't load.
+ * - Enlarge: on `pointerenter` (short delay) or `focus` (immediate, for a11y), prefetch
+ *   the full-res asset and portal a full-quality `<img>` into the shared z-hud-pop
+ *   layer, clamped on-screen via cardPosition.ts. Collapses on `pointerleave`
+ *   (short delay, cancelled if the pointer moves onto the enlarged overlay itself) or
+ *   `blur`.
+ * - Hover/enlarge state is driven through uiStore (`hoveredCardId`/`enlargedCardId`)
+ *   per the frozen contract.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import type { CardId } from '../../engine/types'
+import { useGameStore } from '../../state/gameStore'
+import { useUiStore } from '../../state/uiStore'
+import { usePopLayer } from './popLayerContext'
+import { useCardImage } from './useCardImage'
+import { computeEnlargedPosition } from './cardPosition'
+import { CARD_ASPECT } from './cardGeometry'
+import './Card.css'
+
+export interface CardProps {
+  id: CardId
+  /** Preview width in px; height is derived from the card's native aspect ratio. */
+  width?: number
+  className?: string
+}
+
+const ENLARGE_DELAY_MS = 130
+const COLLAPSE_DELAY_MS = 100
+const ENLARGED_WIDTH_FRACTION = 0.24
+const ENLARGED_MAX_WIDTH = 340
+const ENLARGED_MIN_WIDTH = 220
+
+export function Card({ id, width = 64, className }: CardProps) {
+  const cardDef = useGameStore((s) => s.catalog.cards[id])
+  const setHoveredCardId = useUiStore((s) => s.setHoveredCardId)
+  const enlargedCardId = useUiStore((s) => s.enlargedCardId)
+  const setEnlargedCardId = useUiStore((s) => s.setEnlargedCardId)
+  const popLayer = usePopLayer()
+
+  const previewRef = useRef<HTMLDivElement | null>(null)
+  const [rect, setRect] = useState<{
+    left: number
+    top: number
+    width: number
+    height: number
+  } | null>(null)
+  const enlargeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const collapseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  const { setRef: setImgRef, loaded, prefetch } = useCardImage(cardDef?.art)
+
+  const isEnlarged = enlargedCardId === id
+
+  const openEnlarge = useCallback(() => {
+    const el = previewRef.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    setRect({ left: r.left, top: r.top, width: r.width, height: r.height })
+    setEnlargedCardId(id)
+  }, [id, setEnlargedCardId])
+
+  const clearHoveredIfMine = useCallback(() => {
+    if (useUiStore.getState().hoveredCardId === id) setHoveredCardId(null)
+  }, [id, setHoveredCardId])
+
+  const closeEnlargeIfMine = useCallback(() => {
+    if (useUiStore.getState().enlargedCardId === id) setEnlargedCardId(null)
+  }, [id, setEnlargedCardId])
+
+  const cancelTimers = () => {
+    clearTimeout(enlargeTimer.current)
+    clearTimeout(collapseTimer.current)
+  }
+
+  const handlePointerEnter = () => {
+    setHoveredCardId(id)
+    prefetch()
+    clearTimeout(collapseTimer.current)
+    enlargeTimer.current = setTimeout(openEnlarge, ENLARGE_DELAY_MS)
+  }
+
+  const handlePointerLeave = () => {
+    clearTimeout(enlargeTimer.current)
+    collapseTimer.current = setTimeout(() => {
+      clearHoveredIfMine()
+      closeEnlargeIfMine()
+    }, COLLAPSE_DELAY_MS)
+  }
+
+  // The portaled overlay sits elsewhere in the DOM; re-entering it should cancel a
+  // pending collapse the same way re-entering the preview would.
+  const handleOverlayPointerEnter = () => {
+    clearTimeout(collapseTimer.current)
+  }
+
+  const handleFocus = () => {
+    setHoveredCardId(id)
+    prefetch()
+    cancelTimers()
+    openEnlarge()
+  }
+  const handleBlur = () => {
+    clearHoveredIfMine()
+    closeEnlargeIfMine()
+  }
+
+  useEffect(() => cancelTimers, [])
+
+  if (!cardDef) return null
+
+  const heightPx = Math.round(width * CARD_ASPECT)
+  const enlargedWidth = clamp(
+    window.innerWidth * ENLARGED_WIDTH_FRACTION,
+    ENLARGED_MIN_WIDTH,
+    ENLARGED_MAX_WIDTH,
+  )
+  const enlargedHeight = Math.round(enlargedWidth * CARD_ASPECT)
+
+  return (
+    <div
+      ref={previewRef}
+      className={`hud-card${className ? ` ${className}` : ''}`}
+      style={{ width, height: heightPx }}
+      tabIndex={0}
+      role="img"
+      aria-label={cardDef.name}
+      onPointerEnter={handlePointerEnter}
+      onPointerLeave={handlePointerLeave}
+      onFocus={handleFocus}
+      onBlur={handleBlur}
+    >
+      {/* Lightweight placeholder while the on-demand full asset loads/decodes. */}
+      <div className={`hud-card__placeholder${loaded ? ' hud-card__placeholder--hidden' : ''}`} />
+      <img
+        ref={setImgRef}
+        src={loaded ? cardDef.art : undefined}
+        alt={cardDef.name}
+        loading="lazy"
+        decoding="async"
+        className={`hud-card__img${loaded ? ' hud-card__img--loaded' : ''}`}
+      />
+      {isEnlarged &&
+        rect &&
+        popLayer &&
+        createPortal(
+          <div
+            className="hud-card-enlarged"
+            style={computeEnlargedStyle(rect, enlargedWidth, enlargedHeight)}
+            onPointerEnter={handleOverlayPointerEnter}
+            onPointerLeave={handlePointerLeave}
+          >
+            <img src={cardDef.art} alt={cardDef.name} decoding="async" />
+          </div>,
+          popLayer,
+        )}
+    </div>
+  )
+}
+
+function computeEnlargedStyle(
+  rect: { left: number; top: number; width: number; height: number },
+  width: number,
+  height: number,
+) {
+  const pos = computeEnlargedPosition(
+    rect,
+    { width: window.innerWidth, height: window.innerHeight },
+    { width, height },
+  )
+  return { left: pos.left, top: pos.top, width, height }
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max)
+}

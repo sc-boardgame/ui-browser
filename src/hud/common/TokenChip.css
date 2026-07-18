@@ -1,0 +1,31 @@
+.hud-token-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid;
+  border-radius: var(--radius-md);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-token-chip--sm {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  font-size: 10px;
+}
+
+.hud-token-chip--md {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  font-size: 13px;
+}
+
+.hud-token-chip--lg {
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  font-size: 20px;
+}

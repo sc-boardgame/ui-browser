@@ -1,0 +1,8 @@
+/* The z-hud-pop layer itself is click-through by default; individual portaled
+   children (enlarged card, open hand fan) re-enable pointer-events on themselves. */
+.hud-pop-layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-hud-pop);
+  pointer-events: none;
+}
