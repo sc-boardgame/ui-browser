@@ -14,6 +14,15 @@
   --z-hud: 10;
   --z-hud-pop: 40; /* expanded hand, tooltips */
 
+  /* --- playfield card sizes (Iteration 2, docs .../iteration2/03-cards-and-hand.md §1)
+     --- documentation/consistency mirror of src/hud/common/cardSizes.ts, which is the
+     runtime source of truth (Card/CardBack's `width` prop is a plain px number, not a
+     CSS length, so these vars aren't read at runtime — keep both in sync by hand).
+     Resource cards (Stream D) are exempt; the hand has its own sizing
+     (handLayout.ts's DEFAULT_HAND_CONFIG.cardWidth). */
+  --card-w-inplay: 72px;
+  --card-w-draw-discard: 68px;
+
   /* --- chrome / visual tokens (see .../03-layout-system.md §5) --- */
   --chrome-bg: #0b0e14;
   --chrome-bg-alt: #12151d;

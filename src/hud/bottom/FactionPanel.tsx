@@ -1,6 +1,8 @@
 /**
- * Leftmost segment of the bottom bar (docs .../05-component-specs.md §2.1):
- * [PLACEHOLDER] large faction badge + leader name for the local player.
+ * Leftmost segment of the bottom bar (docs .../05-component-specs.md §2.1): large
+ * faction badge + leader name for the local player. Iteration 2 (docs
+ * .../iteration2/04-resources-and-faction-ui.md §3): the badge now renders the local
+ * player's real hero art (`heroArt`) instead of the placeholder initials fill.
  */
 import { useGameStore } from '../../state/gameStore'
 import { playerColor } from '../../state/palette'
@@ -20,7 +22,7 @@ export function FactionPanel() {
 
   return (
     <div className="hud-faction-panel">
-      <FactionBadge initials={initials} color={color} size={56} />
+      <FactionBadge initials={initials} color={color} size={56} imageSrc={local.heroArt} />
       <div className="hud-faction-panel__name">{local.leader}</div>
     </div>
   )

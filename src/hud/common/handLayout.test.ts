@@ -1,75 +1,168 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_FAN_CONFIG, computeHandFanLayout } from './handLayout'
-import type { FanConfig } from './handLayout'
+import {
+  DEFAULT_HAND_CONFIG,
+  computeHandLayout,
+  focusedCardLift,
+  focusedCardScale,
+  handHoverLift,
+  handStep,
+} from './handLayout'
+import type { HandLayoutConfig } from './handLayout'
+import { CARD_ASPECT } from './cardGeometry'
 
-describe('computeHandFanLayout', () => {
-  it('a single card sits dead center with no rotation/offset', () => {
-    const layout = computeHandFanLayout(1, 0, DEFAULT_FAN_CONFIG)
-    expect(layout.rotateDeg).toBe(0)
-    expect(layout.translateX).toBe(0)
-    expect(layout.translateY).toBe(0)
+describe('handStep (count-driven spacing)', () => {
+  it('tightens monotonically as card count grows', () => {
+    const step3 = handStep(3, DEFAULT_HAND_CONFIG)
+    const step7 = handStep(7, DEFAULT_HAND_CONFIG)
+    const step12 = handStep(12, DEFAULT_HAND_CONFIG)
+    expect(step3).toBeGreaterThan(step7)
+    expect(step7).toBeGreaterThan(step12)
   })
 
-  it('an odd hand puts the middle card at the visual center', () => {
-    // count=3 -> center index is 1
-    const middle = computeHandFanLayout(3, 1, DEFAULT_FAN_CONFIG)
-    expect(middle.rotateDeg).toBe(0)
-    expect(middle.translateX).toBe(0)
-    expect(middle.translateY).toBe(0)
-  })
-
-  it('is symmetric around the center for an odd hand', () => {
-    const left = computeHandFanLayout(3, 0, DEFAULT_FAN_CONFIG)
-    const right = computeHandFanLayout(3, 2, DEFAULT_FAN_CONFIG)
-    expect(right.rotateDeg).toBe(-left.rotateDeg)
-    expect(right.translateX).toBe(-left.translateX)
-    expect(right.translateY).toBe(left.translateY) // droop is symmetric (uses distance squared)
-  })
-
-  it('is symmetric around the (implicit) center for an even hand too', () => {
-    // count=4 -> center = 1.5; offsets are -1.5, -0.5, 0.5, 1.5
-    const a = computeHandFanLayout(4, 0, DEFAULT_FAN_CONFIG)
-    const b = computeHandFanLayout(4, 1, DEFAULT_FAN_CONFIG)
-    const c = computeHandFanLayout(4, 2, DEFAULT_FAN_CONFIG)
-    const d = computeHandFanLayout(4, 3, DEFAULT_FAN_CONFIG)
-    expect(d.rotateDeg).toBe(-a.rotateDeg)
-    expect(c.rotateDeg).toBe(-b.rotateDeg)
-    expect(d.translateX).toBe(-a.translateX)
-    expect(c.translateX).toBe(-b.translateX)
-  })
-
-  it('rotation and horizontal offset increase monotonically away from the center', () => {
-    const layouts = [0, 1, 2, 3, 4, 5, 6].map((i) => computeHandFanLayout(7, i, DEFAULT_FAN_CONFIG))
-    for (let i = 1; i <= 3; i++) {
-      expect(Math.abs(layouts[i].rotateDeg)).toBeLessThanOrEqual(Math.abs(layouts[i - 1].rotateDeg))
-    }
-    for (let i = 4; i < layouts.length; i++) {
-      expect(Math.abs(layouts[i].rotateDeg)).toBeGreaterThanOrEqual(
-        Math.abs(layouts[i - 1].rotateDeg),
+  it('never drops below the min-overlap floor', () => {
+    for (const count of [3, 7, 12, 20, 40]) {
+      const step = handStep(count, DEFAULT_HAND_CONFIG)
+      expect(step).toBeGreaterThanOrEqual(
+        DEFAULT_HAND_CONFIG.cardWidth * (1 - DEFAULT_HAND_CONFIG.minOverlap) - 1e-9,
       )
     }
   })
 
-  it('clamps rotation at maxAngleDeg/2 for large hands so the ends do not over-rotate', () => {
-    const config: FanConfig = { anglePerCard: 10, maxAngleDeg: 20, spacingPx: 40, curvePx: 4 }
-    const layout = computeHandFanLayout(9, 8, config) // far outer card, offset=4, raw angle=40 > 10 clamp
-    expect(Math.abs(layout.rotateDeg)).toBe(10)
+  it('never rises above the max-gap ceiling', () => {
+    for (const count of [1, 2, 3, 5]) {
+      const step = handStep(count, DEFAULT_HAND_CONFIG)
+      expect(step).toBeLessThanOrEqual(DEFAULT_HAND_CONFIG.cardWidth + DEFAULT_HAND_CONFIG.maxGap)
+    }
   })
 
-  it('gives the center card the highest zIndex so it visually sits on top', () => {
-    const layouts = [0, 1, 2, 3, 4].map((i) => computeHandFanLayout(5, i, DEFAULT_FAN_CONFIG))
-    const centerZ = layouts[2].zIndex
+  it('is zero for a single (or zero) card — no neighbor to space against', () => {
+    expect(handStep(1, DEFAULT_HAND_CONFIG)).toBe(0)
+    expect(handStep(0, DEFAULT_HAND_CONFIG)).toBe(0)
+  })
+})
+
+describe('computeHandLayout — fan width cap', () => {
+  it('keeps the total fan width within maxFanWidth for a large-but-plausible hand', () => {
+    const count = 20
+    const first = computeHandLayout(count, 0, DEFAULT_HAND_CONFIG)
+    const last = computeHandLayout(count, count - 1, DEFAULT_HAND_CONFIG)
+    const fanWidth = last.translateX - first.translateX
+    expect(fanWidth).toBeLessThanOrEqual(DEFAULT_HAND_CONFIG.maxFanWidth)
+  })
+})
+
+describe('computeHandLayout — X symmetry', () => {
+  it('mirrors index 0 and count-1 in X for an odd hand', () => {
+    const count = 7
+    const first = computeHandLayout(count, 0, DEFAULT_HAND_CONFIG)
+    const last = computeHandLayout(count, count - 1, DEFAULT_HAND_CONFIG)
+    expect(last.translateX).toBeCloseTo(-first.translateX)
+    expect(last.rotateDeg).toBeCloseTo(-first.rotateDeg)
+    expect(last.translateYRest).toBeCloseTo(first.translateYRest)
+  })
+
+  it('mirrors index 0 and count-1 in X for an even hand', () => {
+    const count = 12
+    const first = computeHandLayout(count, 0, DEFAULT_HAND_CONFIG)
+    const last = computeHandLayout(count, count - 1, DEFAULT_HAND_CONFIG)
+    expect(last.translateX).toBeCloseTo(-first.translateX)
+  })
+
+  it('the center card sits at translateX ≈ 0 for an odd hand', () => {
+    const count = 7
+    const center = computeHandLayout(count, 3, DEFAULT_HAND_CONFIG)
+    expect(center.translateX).toBeCloseTo(0)
+  })
+
+  it('a single card sits dead center at rest', () => {
+    const layout = computeHandLayout(1, 0, DEFAULT_HAND_CONFIG)
+    expect(layout.translateX).toBe(0)
+    expect(layout.rotateDeg).toBe(0)
+  })
+
+  it('handles the degenerate count<=0 case without throwing', () => {
+    const layout = computeHandLayout(0, 0, DEFAULT_HAND_CONFIG)
+    expect(layout.translateX).toBe(0)
+    expect(layout.rotateDeg).toBe(0)
+  })
+})
+
+describe('computeHandLayout — z-order', () => {
+  it('at rest, the center card has the highest z-index', () => {
+    const count = 7
+    const layouts = Array.from({ length: count }, (_, i) =>
+      computeHandLayout(count, i, DEFAULT_HAND_CONFIG),
+    )
+    const centerZ = layouts[3].zIndex
     for (const l of layouts) {
       expect(centerZ).toBeGreaterThanOrEqual(l.zIndex)
     }
   })
 
-  it('handles the degenerate count<=0 case without throwing', () => {
-    expect(computeHandFanLayout(0, 0, DEFAULT_FAN_CONFIG)).toEqual({
-      rotateDeg: 0,
-      translateX: 0,
-      translateY: 0,
-      zIndex: 0,
-    })
+  it('the focused card outranks every other card regardless of position', () => {
+    const count = 7
+    const focusedIndex = 1 // an off-center card, deliberately not the rest-highest one
+    const layouts = Array.from({ length: count }, (_, i) =>
+      computeHandLayout(count, i, DEFAULT_HAND_CONFIG, focusedIndex),
+    )
+    const focusedZ = layouts[focusedIndex].zIndex
+    for (let i = 0; i < count; i++) {
+      if (i === focusedIndex) continue
+      expect(focusedZ).toBeGreaterThan(layouts[i].zIndex)
+    }
+  })
+})
+
+describe('reachability invariant', () => {
+  it('focusedCardLift exceeds handHoverLift', () => {
+    expect(focusedCardLift(DEFAULT_HAND_CONFIG)).toBeGreaterThan(
+      handHoverLift(DEFAULT_HAND_CONFIG),
+    )
+  })
+
+  it('holds across a range of configs, not just the shipped default', () => {
+    const configs: HandLayoutConfig[] = [
+      DEFAULT_HAND_CONFIG,
+      { ...DEFAULT_HAND_CONFIG, cardWidth: 90 },
+      { ...DEFAULT_HAND_CONFIG, cardWidth: 200, arcCurvePx: 24 },
+      { ...DEFAULT_HAND_CONFIG, restProtrudePx: 30, arcCurvePx: 2 },
+    ]
+    for (const cfg of configs) {
+      expect(focusedCardLift(cfg)).toBeGreaterThan(handHoverLift(cfg))
+    }
+  })
+
+  it('the lifted+enlarged focused card clears above the resting row with a positive margin', () => {
+    const cfg = DEFAULT_HAND_CONFIG
+    const count = 7
+    const focusedIndex = 0 // an outer card — the worst case for the arc-dip gap
+    const neighborIndex = 3 // center — the smallest translateYRest, biggest gap to clear
+
+    const focused = computeHandLayout(count, focusedIndex, cfg, focusedIndex)
+    const neighbor = computeHandLayout(count, neighborIndex, cfg, focusedIndex)
+
+    const hoverLift = handHoverLift(cfg)
+    const extraLift = focusedCardLift(cfg)
+    const scale = focusedCardScale()
+
+    // Bottom edge Y (down-positive; smaller = higher on screen) for each card once the
+    // hand is in its hovered state. Bottom-anchored scale means the focused card's
+    // bottom is unaffected by `scale` — only by the lift.
+    const focusedBottomY = focused.translateYRest - hoverLift - extraLift
+    const neighborBottomY = neighbor.translateYRest - hoverLift
+    const neighborHeight = cfg.cardWidth * CARD_ASPECT
+    const neighborTopY = neighborBottomY - neighborHeight
+
+    // The focused card's bottom must sit above (smaller Y than) the neighbor's top,
+    // with a strictly positive margin — this is what keeps the neighbor's hover target
+    // uncovered so the user can slide sideways to switch focus.
+    const margin = neighborTopY - focusedBottomY
+    expect(margin).toBeGreaterThan(0)
+
+    // Sanity: enlarging really does make the focused card bigger, and it does end up
+    // above the resting row's topmost extent overall.
+    expect(scale).toBeGreaterThan(1)
+    const focusedTopY = focusedBottomY - neighborHeight * scale
+    expect(focusedTopY).toBeLessThan(neighborTopY)
   })
 })

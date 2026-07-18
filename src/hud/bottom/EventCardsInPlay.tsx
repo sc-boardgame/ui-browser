@@ -4,6 +4,7 @@
  */
 import { useGameStore } from '../../state/gameStore'
 import { Card } from '../common/Card'
+import { CARD_W_INPLAY } from '../common/cardSizes'
 import './EventCardsInPlay.css'
 
 export function EventCardsInPlay() {
@@ -12,7 +13,7 @@ export function EventCardsInPlay() {
   return (
     <div className="hud-event-cards" aria-label="Event cards in play">
       {eventCardsInPlay.map((id) => (
-        <Card key={id} id={id} width={56} />
+        <Card key={id} id={id} width={CARD_W_INPLAY} />
       ))}
     </div>
   )

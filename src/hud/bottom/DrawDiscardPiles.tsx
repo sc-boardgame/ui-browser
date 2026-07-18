@@ -10,9 +10,10 @@
 import { useGameStore } from '../../state/gameStore'
 import { CardBack } from '../common/CardBack'
 import { Card } from '../common/Card'
+import { CARD_W_DRAW_DISCARD } from '../common/cardSizes'
 import './DrawDiscardPiles.css'
 
-const PILE_WIDTH = 54
+const PILE_WIDTH = CARD_W_DRAW_DISCARD
 
 export function DrawDiscardPiles() {
   const drawCount = useGameStore((s) => s.localPlayer.drawCount)

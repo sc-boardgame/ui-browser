@@ -1,7 +1,9 @@
 /**
  * A single opponent's compact overview card (docs .../05-component-specs.md §1.2).
  * Clicking does nothing this iteration (camera focus is via planet click, owned by
- * the Scene agent) — hover is a subtle highlight only.
+ * the Scene agent) — hover is a subtle highlight only. Iteration 2 (docs
+ * .../iteration2/04-resources-and-faction-ui.md §3): the badge renders this
+ * opponent's real hero art (`heroArt`) instead of the placeholder initials fill.
  */
 import type { PlayerSummary } from '../../engine/types'
 import { playerColor } from '../../state/palette'
@@ -32,7 +34,7 @@ export function PlayerOverviewCard({ player }: PlayerOverviewCardProps) {
         />
       )}
       <div className="hud-player-card__top">
-        <FactionBadge initials={initials} color={color} size={34} />
+        <FactionBadge initials={initials} color={color} size={34} imageSrc={player.heroArt} />
         <div className="hud-player-card__names">
           <div className="hud-player-card__name">{player.name}</div>
           <div className="hud-player-card__leader">{player.leader}</div>

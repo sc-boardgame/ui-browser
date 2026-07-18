@@ -1,54 +1,28 @@
+/* Fixed, horizontally-centered overlay (docs .../iteration2/03-cards-and-hand.md §3.3).
+   The container itself is the "hand region" hit-area — sized to cover the resting fan
+   plus its lifted extent so hovering anywhere in it (not just individual card pixels)
+   keeps the whole-hand-lift state active. `overflow: visible` lets the focused card
+   grow/lift beyond the box without being clipped or losing interactivity. */
 .hud-hand {
-  display: flex;
-  align-items: flex-end;
-  height: 100%;
-  padding: 0 var(--space-2);
-  flex-shrink: 0;
-}
-
-.hud-hand__collapsed {
-  display: flex;
-  align-items: flex-end;
-  cursor: pointer;
-  position: relative;
-  top: -16px; /* peek up above the bottom bar's top edge, echoing the mockup */
-  transition: opacity 140ms ease;
-}
-
-.hud-hand__collapsed--faded {
-  opacity: 0.35;
-}
-
-.hud-hand__sliver {
-  position: relative;
-  filter: brightness(0.85);
-}
-
-.hud-hand__sliver:nth-child(odd) {
-  transform: rotate(-3deg) translateY(2px);
-}
-
-.hud-hand__sliver:nth-child(even) {
-  transform: rotate(3deg) translateY(-2px);
-}
-
-.hud-hand__fan {
   position: fixed;
-  transform: translate(-50%, 0);
-  pointer-events: none; /* individual fan cards re-enable pointer-events */
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  overflow: visible;
+  pointer-events: auto;
+  z-index: var(--z-hud-pop);
 }
 
-.hud-hand__fan-card {
+.hud-hand__card {
   position: absolute;
   left: 50%;
   bottom: 0;
-  transform-origin: 50% 100%;
-  pointer-events: auto;
-  transition:
-    transform 180ms cubic-bezier(0.2, 0.8, 0.3, 1),
-    z-index 0s;
+  transition: transform 220ms cubic-bezier(0.2, 0.8, 0.3, 1);
+  will-change: transform;
 }
 
-.hud-hand__fan-card:hover {
-  transition: transform 90ms ease-out;
+.hud-hand__card-inner {
+  transition:
+    width 220ms cubic-bezier(0.2, 0.8, 0.3, 1),
+    height 220ms cubic-bezier(0.2, 0.8, 0.3, 1);
 }

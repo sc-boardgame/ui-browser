@@ -7,13 +7,25 @@
  * underneath (the Scene agent's <MapViewport>). Each panel (<TopBar>, <LeftRail>,
  * <BottomBar>) re-enables `pointer-events: auto` on itself via its own CSS — see each
  * component's file for exact routing. <PopLayerProvider> owns the shared z-hud-pop
- * node that <Card>'s enlarge overlay and <CardHand>'s open fan portal into (docs §2:
- * "grows upward above the bottom bar into the z-40 pop layer; it must not shift map
- * layout").
+ * node that <Card>'s built-in enlarge overlay portals into (docs §2: "grows upward
+ * above the bottom bar into the z-40 pop layer; it must not shift map layout").
+ *
+ * <CardHand> (Iteration 2, docs .../iteration2/03-cards-and-hand.md §3.3) is rendered
+ * here as its own fixed, horizontally-centered overlay — a sibling of <BottomBar>, not
+ * nested in its flex flow — so it can protrude past the viewport bottom and lift above
+ * everything else without reflowing the bar.
+ *
+ * <ResourceCards> (Iteration 2, docs .../iteration2/04-resources-and-faction-ui.md §1)
+ * is likewise its own fixed, top-of-play-area overlay — a sibling of <BottomBar>, no
+ * longer nested in its left cluster — so real resource-card art can occupy the spot the
+ * mockup puts it in (top-left of the play area) independent of the bottom bar's flex
+ * flow.
  */
 import { TopBar } from './top/TopBar'
 import { LeftRail } from './left/LeftRail'
 import { BottomBar } from './bottom/BottomBar'
+import { CardHand } from './bottom/CardHand'
+import { ResourceCards } from './bottom/ResourceCards'
 import { PlayBoundary } from './PlayBoundary'
 import { PopLayerProvider } from './common/PopLayer'
 
@@ -27,6 +39,8 @@ export function HudOverlay() {
         <TopBar />
         <LeftRail />
         <BottomBar />
+        <CardHand />
+        <ResourceCards />
       </PopLayerProvider>
     </div>
   )

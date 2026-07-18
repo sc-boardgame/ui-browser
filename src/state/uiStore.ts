@@ -55,9 +55,6 @@ export interface UiStoreState {
   setHoveredCardId: (id: CardId | null) => void
   enlargedCardId: CardId | null
   setEnlargedCardId: (id: CardId | null) => void
-  /** Collapsed (default) vs. open (fanned into the z-40 pop layer) hand state. */
-  handOpen: boolean
-  setHandOpen: (open: boolean) => void
 
   // --- selection ---
   selectedEntityId: string | null
@@ -81,8 +78,6 @@ export const useUiStore = create<UiStoreState>((set) => ({
   setHoveredCardId: (id) => set({ hoveredCardId: id }),
   enlargedCardId: null,
   setEnlargedCardId: (id) => set({ enlargedCardId: id }),
-  handOpen: false,
-  setHandOpen: (open) => set({ handOpen: open }),
 
   selectedEntityId: null,
   setSelectedEntityId: (id) => set({ selectedEntityId: id }),

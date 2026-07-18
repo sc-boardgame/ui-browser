@@ -1,7 +1,49 @@
 .hud-resource-cards {
+  position: fixed;
+  top: calc(var(--topbar-h) + var(--hud-gap) * 2);
+  left: calc(var(--rail-w) + var(--hud-gap) * 2);
+  pointer-events: auto;
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 6px;
-  padding: 0 var(--space-2);
+  padding: var(--space-2);
+  background: rgba(11, 14, 20, 0.55);
+  border: 1px solid rgba(58, 208, 176, 0.25);
+  border-radius: var(--radius-md);
+}
+
+.hud-resource-cards__headers {
+  display: flex;
+  gap: 8px;
+}
+
+.hud-resource-cards__header {
+  display: block;
+  object-fit: fill;
+  border-radius: var(--radius-sm);
+}
+
+.hud-resource-cards__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hud-resource-cards__row {
+  display: flex;
+  gap: 8px;
+}
+
+.hud-resource-cards__column {
+  position: relative;
   flex-shrink: 0;
+}
+
+.hud-resource-cards__card {
+  position: absolute;
+  left: 0;
+  display: block;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
 }

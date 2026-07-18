@@ -13,6 +13,11 @@
  *   `blur`.
  * - Hover/enlarge state is driven through uiStore (`hoveredCardId`/`enlargedCardId`)
  *   per the frozen contract.
+ * - `enlargeOnHover={false}` (default true) suppresses ONLY this built-in portal-enlarge
+ *   — for callers (CardHand, see .../iteration2/03-cards-and-hand.md §3.3) that drive
+ *   their own larger-in-place presentation instead, so a card is never double-enlarged
+ *   (once via this portal, once via the caller's own transform). `hoveredCardId` is
+ *   still tracked either way.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -30,6 +35,9 @@ export interface CardProps {
   /** Preview width in px; height is derived from the card's native aspect ratio. */
   width?: number
   className?: string
+  /** Set false to suppress this component's own built-in hover/focus portal-enlarge —
+   * see the header comment. Default true. */
+  enlargeOnHover?: boolean
 }
 
 const ENLARGE_DELAY_MS = 130
@@ -38,7 +46,7 @@ const ENLARGED_WIDTH_FRACTION = 0.24
 const ENLARGED_MAX_WIDTH = 340
 const ENLARGED_MIN_WIDTH = 220
 
-export function Card({ id, width = 64, className }: CardProps) {
+export function Card({ id, width = 64, className, enlargeOnHover = true }: CardProps) {
   const cardDef = useGameStore((s) => s.catalog.cards[id])
   const setHoveredCardId = useUiStore((s) => s.setHoveredCardId)
   const enlargedCardId = useUiStore((s) => s.enlargedCardId)
@@ -83,6 +91,7 @@ export function Card({ id, width = 64, className }: CardProps) {
   const handlePointerEnter = () => {
     setHoveredCardId(id)
     prefetch()
+    if (!enlargeOnHover) return
     clearTimeout(collapseTimer.current)
     enlargeTimer.current = setTimeout(openEnlarge, ENLARGE_DELAY_MS)
   }
@@ -105,7 +114,7 @@ export function Card({ id, width = 64, className }: CardProps) {
     setHoveredCardId(id)
     prefetch()
     cancelTimers()
-    openEnlarge()
+    if (enlargeOnHover) openEnlarge()
   }
   const handleBlur = () => {
     clearHoveredIfMine()
