@@ -1,8 +1,10 @@
 # `ui-browser` — Quick-Start Summary (for AI agents)
 
-Fast-start reference. For full detail, see [`ui-design.md`](./ui-design.md) (as-built design doc)
-and the original plan in [`../agents/tasks/implementation-init/`](../agents/tasks/implementation-init/README.md) (superseded by `ui-design.md` where they disagree —
-see its §8 for the deviation list).
+Fast-start reference. For full detail, see [`ui-design.md`](./ui-design.md) (as-built design doc,
+now covering **Iteration 2**), the Iteration 2 plan in
+[`../agents/tasks/iteration2/README.md`](../agents/tasks/iteration2/README.md), and the original
+(Iteration 0) plan in [`../agents/tasks/implementation-init/`](../agents/tasks/implementation-init/README.md)
+(both superseded by `ui-design.md` where they disagree — see its §8 for the deviation list).
 
 ## What this project is
 
@@ -22,7 +24,7 @@ npm install
 npm run dev          # Vite dev server
 npm run build         # tsc -b && vite build — must be clean (no type errors)
 npm run lint           # oxlint — should print nothing on success
-npm test                # vitest run — 14 files, 97 tests, all should pass
+npm test                # vitest run — 21 files, 187 tests, all should pass (post-Iteration-2)
 ```
 
 Toolchain (from `package.json`, `"version": "0.0.0"`, no `engines` pin): React 19.2, `three` 0.185,
@@ -45,8 +47,13 @@ src/
     mockClient.ts             — MockEngineClient, the only impl; reads fixtures/
     EngineProvider.tsx         — the ONE place MockEngineClient is constructed + seeds gameStore
     EngineContext.ts, useEngine.ts — plumbing to read the client elsewhere
-    eventCardGrid.ts          — sprite-sheet cell math for the event-card sheet
+    eventCardGrid.ts          — sprite-sheet cell math for the event-card sheet — UNUSED dead code
+                                 as of Iteration 2 (the sheet it sliced was retired upstream; event
+                                 cards are now individual files, see fixtures/catalog.ts)
     fixtures/                 — hand-authored mock PlayerView (playerView.ts) + Catalog (catalog.ts)
+      planetManifest.ts         — [Iter. 2] typed table: planet id -> {directions, areaCount},
+                                   hand-verified against on-disk marker filenames (the source of
+                                   truth for both — see fixtures.test.ts / planetManifest.test.ts)
 
   state/                  — [STATE] two zustand stores, no middleware
     gameStore.ts             — server-owned snapshot (players/planets/hand/etc); seed() + moveUnitGroup()
@@ -60,26 +67,49 @@ src/
     camera/                    — CameraRig (mounts PerspectiveCamera), cameraController.ts
                                   (imperative pan/zoom/focus, refs not state), CameraControlProvider
     controls/                   — usePanZoom.ts (drag-pan/wheel-zoom), useDragToken.ts (token DnD)
-    map/                        — PlanetsLayer/Planet (OBJ load+texture), useWorldModel.ts (split+cache),
-                                   ownerColor.ts, DragLayer.tsx, ConnectionsLayer.tsx (debug, off)
-    map/tokens/                  — OrderSlots, UnitGroupTokens/UnitChip, BaseMarker, ConquestChip, layout.ts
+    map/                        — PlanetsLayer/Planet (OBJ load+texture, no more client-drawn name
+                                   label as of Iter. 2), useWorldModel.ts (split+cache), ownerColor.ts,
+                                   DragLayer.tsx, ConnectionsLayer.tsx (debug, off)
+    map/areas.ts                 — [Iter. 2] artToLocal transform (x=u, z=-v) + areaSnappoints (2/3/4-area centroids)
+    map/routes.ts                 — [Iter. 2] routeSnappoints — world-space midpoint per real connection
+    map/zAxis.ts                   — [Iter. 2] zAxisMarkerTransform/zAxisSnappoints — dangling-stub marker placement
+    map/AreaMarkers.tsx             — [Iter. 2] per-area anchor ring + per-area DropTarget registration
+    map/RouteMarkers.tsx             — [Iter. 2] world-space route-midpoint anchors (sibling of PlanetsLayer)
+    map/tokens/                       — OrderSlots (OrderMarkerStack — exact stacked pile), UnitGroupTokens/
+                                        UnitChip (per-area centroid placement), BaseMarker, ZAxisMarker.tsx
+                                        (textured half-disc, [Iter. 2] — replaces the deleted ConquestChip.tsx),
+                                        layout.ts (rowOffsets, orderStackY)
     dnd/                          — registry.ts, hitTest.ts, types.ts — the DropTarget abstraction
     lib/                          — pure, three-independent math: ground.ts, mapBounds.ts, panZoom.ts
     PlayBoundary.tsx              — in-scene frame, present but DISABLED (see hud/PlayBoundary.tsx)
     GroundPlane.tsx                — invisible y=0 raycast target for pan + drop
 
   hud/                    — [HUD] the DOM overlay (pointer-events:none container; panels opt back in)
-    HudOverlay.tsx            — composes PlayBoundary + PopLayerProvider + TopBar/LeftRail/BottomBar
+    HudOverlay.tsx            — composes PlayBoundary + PopLayerProvider(TopBar/LeftRail/BottomBar/
+                                 CardHand/ResourceCards) — CardHand + ResourceCards are [Iter. 2]
+                                 fixed overlay siblings of BottomBar, no longer in its flex row
     PlayBoundary.tsx           — ACTIVE: CSS-fixed green frame
     top/TopBar.tsx              — phase strip + menu (no-op popover)
-    left/LeftRail.tsx, PlayerOverviewCard.tsx — opponent cards (excludes local player)
-    bottom/                       — BottomBar + 7 segments: FactionPanel, BuildableUnits, ModuleSlots,
-                                     ResourceCards, EventCardsInPlay, CardHand, DrawDiscardPiles
+    left/LeftRail.tsx, PlayerOverviewCard.tsx — opponent cards (excludes local player; badge now
+                                  renders real heroArt via FactionBadge's imageSrc prop, [Iter. 2])
+    bottom/                       — BottomBar (now 5 segments: FactionPanel, BuildableUnits,
+                                     ModuleSlots, EventCardsInPlay, DrawDiscardPiles)
+    bottom/CardHand.tsx            — [Iter. 2, rewritten] MTG-Arena-style always-revealed hand —
+                                      own fixed overlay, mounted by HudOverlay.tsx, not BottomBar
+    bottom/ResourceCards.tsx        — [Iter. 2, rewritten] real per-planet crystal/gas resource-card
+                                      panel — own fixed top-of-play-area overlay, see resourceLayout.ts
+    bottom/resourceLayout.ts          — [Iter. 2] groupResources (per-planet crystal/gas grouping),
+                                        stackOffset, STRIP_HEIGHT_PX (per-type, measured-aspect-derived)
     common/                        — Card.tsx + useCardImage.ts (THE card model — preview/enlarge/
-                                      load, reused everywhere), CardBack, cardGeometry.ts (aspect
-                                      ratio), cardPosition.ts, handLayout.ts, loadQueue.ts,
-                                      PopLayer.tsx (shared z-40 portal target), FactionBadge,
-                                      TokenChip, SlotBox, IconStub, opponents.ts, initials.ts
+                                      load, reused everywhere; Card gained an additive
+                                      `enlargeOnHover?` prop, [Iter. 2]), CardBack, cardGeometry.ts
+                                      (aspect ratio), cardSizes.ts ([Iter. 2] CARD_W_INPLAY=72,
+                                      CARD_W_DRAW_DISCARD=68), cardPosition.ts, handLayout.ts
+                                      (rewritten [Iter. 2] — count-driven fan + reachability
+                                      invariant), loadQueue.ts, PopLayer.tsx (shared z-40 portal
+                                      target — CardHand no longer uses it, [Iter. 2]), FactionBadge
+                                      (gained `imageSrc?`, [Iter. 2]), TokenChip, SlotBox, IconStub,
+                                      opponents.ts, initials.ts
 ```
 
 ## The frozen contracts (know these before touching anything)
@@ -104,11 +134,24 @@ seed(view: PlayerView, catalog: Catalog): void        // called once, by EngineP
 moveUnitGroup(unitGroupId, fromPlanetId, toPlanetId): void   // optimistic, TODO: reconcile w/ events
 ```
 
+**Engine types** (`src/engine/types.ts`) — changed by Iteration 2 (full detail: `ui-design.md` §6):
+- `Catalog` gained `resourceHeaders: { crystal: string; gas: string }`.
+- `PlayerSummary` gained `heroArt: string` (real hero/leader logo).
+- `PlanetState` gained `areaCount: 2|3|4`, `areas: PlanetArea[]` (`length === areaCount`), and
+  `zAxisStubs?: Direction[]` (⊆ `directions`); `conquestMarker?` is **deprecated** — kept in the
+  type, no fixture populates it, its old render path is gone (re-cast as the z-axis marker instead).
+- `LocalPlayerState.resourceCards` changed from `{ id, value }[]` to `ResourceCardState[]`
+  (`{ id, planetId, areaIndex, type: 'crystal'|'gas', value, art, depleted? }`).
+- New `src/engine/fixtures/planetManifest.ts` is the source of truth for `directions`/`areaCount`,
+  hand-verified against the on-disk planet-marker filenames (see the folder map above).
+
 **`uiStore`** (`src/state/uiStore.ts`) — client-local, three-independent (no `THREE.Vector3` in its
 types — plain `{x,y,z}`). Continuous per-frame values (drag position, camera damping) live in
-`refs`/the imperative `CameraController`, **not** in this store.
+`refs`/the imperative `CameraController`, **not** in this store. `handOpen` was **retired** in
+Iteration 2 — the hand's open/closed state no longer exists (it's always revealed); its own
+hover/focus state now lives in `CardHand.tsx`'s local component state instead.
 ```ts
-{ focusTarget, hoveredCardId, enlargedCardId, handOpen, selectedEntityId, drag, dropTargets }
+{ focusTarget, hoveredCardId, enlargedCardId, selectedEntityId, drag, dropTargets }
 ```
 
 **`palette`** (`src/state/palette.ts`): `PLAYER_COLORS` (6 fixed colors), `playerColor(colorIndex)`,
@@ -130,7 +173,9 @@ camera constants (`CAMERA_FOV_DEG=40`, `CAMERA_TILT_DEG=60`, min/max distance `4
 - **Narrow zustand selectors** everywhere — `useGameStore(s => s.players)`, not
   `const store = useGameStore()`.
 - **Only-permitted-assets policy**: real art is limited to combat cards, the card back, planet
-  marker textures, `World*.obj` models, and 2 sliced event-card cells (all under `public/assets/`).
+  marker textures, `World*.obj` models, event-card files, and — as of Iteration 2 — the z-axis
+  marker texture, resource-card art + headers, and hero/faction logos (all under `public/assets/`,
+  copied by `scripts/prep-assets.mjs`; see `ui-design.md` §7 for the full asset-set table).
   Everything else is a `[PLACEHOLDER]` (CSS/geometry/text) — check the header comment of any HUD
   component before assuming an icon/badge/chip is real art.
 - **Terminology: "conquest", never "siege"** (per-player victory counter). This is called out
@@ -160,37 +205,56 @@ camera constants (`CAMERA_FOV_DEG=40`, `CAMERA_TILT_DEG=60`, min/max distance `4
 | Change planet model/texture logic | `src/scene/map/Planet.tsx` (texturing) + `useWorldModel.ts` (OBJ split/cache) + `constants.ts` (`worldModelUrl`) |
 | Change pan/zoom feel | `src/scene/sceneConstants.ts` (sensitivity/margins) + `src/scene/lib/panZoom.ts` (pure math, tested) |
 | Toggle the in-scene vs. CSS play boundary | `SHOW_IN_SCENE_PLAY_BOUNDARY` in `src/scene/sceneConstants.ts` (CSS version in `src/hud/PlayBoundary.tsx` is active by default) |
+| Change planet area subdivision / marker snappoints (iter. 2) | `src/scene/map/areas.ts` (`areaSnappoints`, `artToLocal`) + `src/scene/map/AreaMarkers.tsx` (anchors + per-area drop targets) + `src/scene/sceneConstants.ts` (`AREA_SNAP_RADIUS_FRAC`, `ORDER_HEX_LOCAL`) |
+| Change route markers (iter. 2) | `src/scene/map/routes.ts` (`routeSnappoints`) + `src/scene/map/RouteMarkers.tsx` |
+| Change z-axis (dangling-stub) markers (iter. 2) | `src/scene/map/zAxis.ts` (`zAxisMarkerTransform`) + `src/scene/map/tokens/ZAxisMarker.tsx` + `src/scene/sceneConstants.ts` (`Z_AXIS_STUB_FRAC`, `Z_AXIS_TEX_INSET`) |
+| Change the hand's layout/spacing/reachability feel (iter. 2) | `src/hud/common/handLayout.ts` (`computeHandLayout`, `handHoverLift`, `focusedCardLift`, `DEFAULT_HAND_CONFIG`) + `src/hud/bottom/CardHand.tsx` |
+| Change the resource-card panel (iter. 2) | `src/hud/bottom/ResourceCards.tsx` + `resourceLayout.ts` (`groupResources`, `stackOffset`, `STRIP_HEIGHT_PX`) |
 | Add a test | Prefer a pure module + `*.test.ts` next to it (see `src/scene/lib/*.test.ts` for the pattern) over a component/DOM test |
 
 ## Current state & TODO seams
 
 **Done**: all four screen areas (top/left/bottom/map), pan+zoom+planet-click-focus, unit-group
-drag-and-drop with a drop-target registry, the full card display model (preview→enlarge, on-demand
-load, concurrency cap), the MTG-style collapsible hand, `EngineClient`/`MockEngineClient` seam, 97
-passing tests. See [`ui-design.md`](./ui-design.md) §1–7 for the full breakdown.
+drag-and-drop with a per-area drop-target registry, the full card display model (preview→enlarge,
+on-demand load, concurrency cap), `EngineClient`/`MockEngineClient` seam, 187 passing tests (21
+files). **Iteration 2** on top of that: each planet's face is subdivided into 2/3/4 areas with
+per-area marker snappoints + drop targets, route-midpoint markers, an exact stacked order-marker
+pile, and textured z-axis half-disc markers on dangling stubs (replacing the old `ConquestChip`);
+the hand was rebuilt as an always-revealed, count-driven-spacing MTG-Arena fan with a unit-tested
+reachability invariant; the resource-card placeholder became a real per-planet crystal/gas panel;
+and faction badges everywhere now render real hero-logo art. See [`ui-design.md`](./ui-design.md)
+§1–7 for the full breakdown (§8 has a one-paragraph Iteration 2 summary).
 
 **TODO seams** (each marked with a `TODO` comment in source — grep for `TODO` in `src/`):
 
 | Seam | File(s) |
 |---|---|
-| Real command dispatch (currently no-op/log) | `src/engine/mockClient.ts`, `src/scene/controls/useDragToken.ts`, `src/scene/map/Planet.tsx` |
+| Real command dispatch (currently no-op/log) | `src/engine/mockClient.ts`, `src/scene/controls/useDragToken.ts`, `src/scene/map/AreaMarkers.tsx` (per-area `onDrop`) |
 | Event-driven reconciliation (currently optimistic local mutation only) | `src/engine/EngineProvider.tsx`, `src/state/gameStore.ts` |
 | Card → map drag (playing a card) | `src/hud/bottom/CardHand.tsx` header comment; `DragKind = 'card'` exists in `uiStore.ts` but unused |
 | Unit tile → map drag (building) | `src/hud/bottom/BuildableUnits.tsx` |
 | Cross-boundary DOM→Canvas drop | `src/scene/dnd/types.ts`, `src/scene/lib/ground.ts` (reusable raycast helpers, documented not implemented) |
 | Real menu/settings panel | `src/hud/top/TopBar.tsx` |
+| Per-area unit occupancy (iter. 2) | `src/scene/map/tokens/UnitGroupTokens.tsx` (round-robin display only); `src/scene/map/AreaMarkers.tsx`'s `onDrop` TODO comment |
+| Dead code: event-card sprite-sheet slicing (iter. 2) | `src/engine/eventCardGrid.ts`/`.test.ts` — no longer called from anywhere |
 
-**Known minor polish item**: planet name labels (world-space, zoom-scaled `<Text>`) can visually
-bleed past the disc edge / under the bottom bar at close zoom — see
-[`ui-design.md`](./ui-design.md) §10 for detail and screenshots.
+**Resolved in Iteration 2**: the Iteration-1 "planet name labels can bleed past the disc edge at
+close zoom" polish item is gone — the client no longer draws a name label at all (it's baked into
+the planet's face art). The screenshots in `../agents/verification/` predate Iteration 2 (see
+[`ui-design.md`](./ui-design.md) §10) and no longer reflect the current hand/area/marker layout —
+no fresh screenshots exist yet for this iteration.
 
 ## Deeper docs
 
 - [`ui-design.md`](./ui-design.md) — the full as-built design document (architecture, all four
   areas, the 3D pipeline, the card model, data contracts, design tokens, plan deviations, testing,
-  and known limitations).
+  and known limitations — including the Iteration 2 additions).
+- [`../agents/tasks/iteration2/README.md`](../agents/tasks/iteration2/README.md) — the **Iteration 2
+  plan** (four work streams: data model & assets, planets/areas/snappoints, cards & hand,
+  resources & faction UI). Read it for rationale/alternatives-considered; where it disagrees with
+  the code, `ui-design.md` §8's Iteration 2 note + table documents the difference and the code wins.
 - [`../agents/tasks/implementation-init/`](../agents/tasks/implementation-init/README.md) — the
-  **original plan** this was built from (01–08). Read it for rationale/alternatives-considered;
-  where it disagrees with the code, `ui-design.md` §8 documents the difference and the code wins.
+  **original (Iteration 0) plan** this was originally built from (01–08).
 - [`main-screen-figma.png`](./main-screen-figma.png) — the reference mockup.
-- [`../agents/verification/`](../agents/verification/) — screenshots of the running app.
+- [`../agents/verification/`](../agents/verification/) — screenshots of the running app (predate
+  Iteration 2 — see above).
