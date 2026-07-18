@@ -1,40 +1,35 @@
 /**
  * One planet: the World*.obj variant (selected by `directions`) with the planet marker
- * textured onto its top face, plus attachment tokens and a name label. Also registers
- * itself as a 'planet' drop target and handles planet-click -> camera focus (doc 04
- * §6.1/§6.4/§6.5).
+ * textured onto its top face, plus attachment tokens. The planet's NAME is baked into the
+ * JPG art (iteration 2), so there is no client-drawn label — `name` is kept only for the
+ * three-object name / cursor affordance. Handles planet-click -> camera focus (doc 04 §6.5).
+ *
+ * Iteration 2 (02): the face is subdivided into `areaCount` areas (dividers baked into the
+ * art); we render a marker anchor per area and register ONE drop target PER AREA (replacing
+ * the old single 'planet' target). Order markers pile on the lower-left hexagon; flagged
+ * dangling stubs carry a textured z-axis half-circle. The old ConquestChip is gone.
  *
  * Black-background handling: the model's top-face UVs sample the disc art on the disc and
- * push the image's black corners onto the stub tips / outside the disc, so no black shows
- * on the DISC (doc 04 §6.1 option 1 — verified against the models; no luminance key
- * needed). The block sides/stubs get a neutral dark material.
+ * push the image's black corners onto the stub tips / outside the disc (doc 04 §6.1 option
+ * 1 — verified against the models). The block sides/stubs get a neutral dark material.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { Text, useCursor } from '@react-three/drei'
+import { useCursor } from '@react-three/drei'
 import type { ThreeEvent } from '@react-three/fiber'
-import type { PlanetId, PlanetState } from '../../engine/types'
+import type { PlanetState } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
 import { useUiStore } from '../../state/uiStore'
 import { gridToWorld, PLANET_DISC_RADIUS, worldModelUrl } from '../constants'
-import {
-  STUB_MATERIAL_COLOR,
-  LABEL_SIZE,
-  LABEL_COLOR,
-  LABEL_OUTLINE_COLOR,
-  TOKEN_Y,
-  FOCUS_RING_COLOR,
-  CLICK_TRAVEL_THRESHOLD_PX,
-} from '../sceneConstants'
+import { STUB_MATERIAL_COLOR, FOCUS_RING_COLOR, CLICK_TRAVEL_THRESHOLD_PX } from '../sceneConstants'
 import { useWorldModel } from './useWorldModel'
-import { useRegisterDropTarget } from '../dnd/registry'
-import type { DropTarget, DragPayload } from '../dnd/types'
 import { makeColorOf } from './ownerColor'
-import { OrderSlots } from './tokens/OrderSlots'
+import { areaSnappoints } from './areas'
+import { AreaMarkers } from './AreaMarkers'
+import { OrderMarkerStack } from './tokens/OrderSlots'
 import { UnitGroupTokens } from './tokens/UnitGroupTokens'
 import { BaseMarker } from './tokens/BaseMarker'
-import { ConquestChip } from './tokens/ConquestChip'
-import { LABEL_Z } from './tokens/layout'
+import { ZAxisMarker } from './tokens/ZAxisMarker'
 
 export function Planet({
   planet,
@@ -53,13 +48,19 @@ export function Planet({
 
   const players = useGameStore((s) => s.players)
   const colorOf = useMemo(() => makeColorOf(players), [players])
-  const moveUnitGroup = useGameStore((s) => s.moveUnitGroup)
   const setFocusTarget = useUiStore((s) => s.setFocusTarget)
   const selectedId = useUiStore((s) => s.selectedEntityId)
   const setSelectedEntityId = useUiStore((s) => s.setSelectedEntityId)
 
   const [hovered, setHovered] = useState(false)
   useCursor(hovered)
+
+  const rotationY = planet.rotationY ?? 0
+  // Area centroids (planet-local). Shared by the area anchors/drop targets and the units.
+  const areas = useMemo(
+    () => areaSnappoints(planet.areaCount, PLANET_DISC_RADIUS),
+    [planet.areaCount],
+  )
 
   // --- top-face texture (owned per-planet; loaded + disposed here, StrictMode-safe) ---
   const material = useMemo(
@@ -91,22 +92,6 @@ export function Planet({
   }, [faceArt, material])
   useEffect(() => () => material.dispose(), [material])
 
-  // --- drop-target registration (planet accepts unit-group drops) ---
-  const target = useMemo<DropTarget>(
-    () => ({
-      id: planet.id,
-      kind: 'planet',
-      worldAnchor: new THREE.Vector3(world.x, TOKEN_Y, world.z),
-      accepts: (p: DragPayload) => p.kind === 'unitGroup',
-      onDrop: (p: DragPayload) => {
-        // Optimistic local move (doc 04 §5.2). TODO: engineClient.sendCommand(...).
-        if (p.from) moveUnitGroup(p.id, p.from as PlanetId, planet.id)
-      },
-    }),
-    [planet.id, world.x, world.z, moveUnitGroup],
-  )
-  useRegisterDropTarget(target)
-
   // --- click vs. drag-pan discrimination for planet-focus (doc 04 §6.5) ---
   const downAt = useRef<{ x: number; y: number } | null>(null)
   const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
@@ -128,8 +113,9 @@ export function Planet({
 
   return (
     <group
+      name={name}
       position={[world.x, 0, world.z]}
-      rotation={[0, planet.rotationY ?? 0, 0]}
+      rotation={[0, rotationY, 0]}
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
       onPointerOver={(e) => {
@@ -152,25 +138,24 @@ export function Planet({
         </mesh>
       )}
 
-      {planet.orderSlots.length > 0 && <OrderSlots slots={planet.orderSlots} colorOf={colorOf} />}
+      {/* per-area anchors + per-area drop targets */}
+      <AreaMarkers planetId={planet.id} areas={areas} world={world} rotationY={rotationY} />
+
+      {planet.orderSlots.length > 0 && (
+        <OrderMarkerStack slots={planet.orderSlots} colorOf={colorOf} />
+      )}
       {planet.unitGroups.length > 0 && (
-        <UnitGroupTokens planetId={planet.id} groups={planet.unitGroups} colorOf={colorOf} />
+        <UnitGroupTokens
+          planetId={planet.id}
+          groups={planet.unitGroups}
+          areas={areas}
+          colorOf={colorOf}
+        />
       )}
       {planet.base && <BaseMarker color={colorOf(planet.base.ownerId)} />}
-      {planet.conquestMarker !== undefined && <ConquestChip value={planet.conquestMarker} />}
-
-      <Text
-        position={[0, TOKEN_Y, LABEL_Z]}
-        rotation={[-Math.PI / 2, 0, 0]}
-        fontSize={LABEL_SIZE}
-        color={LABEL_COLOR}
-        outlineWidth={LABEL_SIZE * 0.06}
-        outlineColor={LABEL_OUTLINE_COLOR}
-        anchorX="center"
-        anchorY="middle"
-      >
-        {name}
-      </Text>
+      {planet.zAxisStubs && planet.zAxisStubs.length > 0 && (
+        <ZAxisMarker stubs={planet.zAxisStubs} />
+      )}
     </group>
   )
 }

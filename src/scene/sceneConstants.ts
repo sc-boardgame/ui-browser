@@ -35,8 +35,33 @@ export const UNIT_TOKEN_SIZE = PLANET_DISC_RADIUS * 0.34
 export const UNIT_TOKEN_HEIGHT = 0.12
 export const ORDER_SLOT_RADIUS = PLANET_DISC_RADIUS * 0.16
 export const BASE_MARKER_SIZE = PLANET_DISC_RADIUS * 0.22
-export const CONQUEST_CHIP_RADIUS = PLANET_DISC_RADIUS * 0.28
-export const LABEL_SIZE = PLANET_DISC_RADIUS * 0.3
+
+// --- iteration 2: area / route / order / z-axis snappoints (see docs .../iteration2/02) ---
+/** Distance of each area's centroid marker from the disc center, as a fraction of the
+ *  disc radius. Uniform inset knob applied to the per-layout unit centroids in
+ *  `map/areas.ts` — nudge here during calibration to keep markers inside their wedge.
+ *  (02 §2.1 lists per-area art fractions ~0.42–0.45; this is the tuned uniform value.) */
+export const AREA_SNAP_RADIUS_FRAC = 0.44
+/** Radius of the subtle per-area anchor ring drawn on the disc. */
+export const AREA_ANCHOR_RADIUS = PLANET_DISC_RADIUS * 0.13
+/** The lower-left order-marker hexagon location, in ART SPACE (u = image right,
+ *  v = image up), as a fraction of the disc radius. Mapped to planet-local via the
+ *  calibrated art→local transform (x = u·R, z = −v·R). Calibrated against the painted
+ *  hexagon on the planet art (02 §4.1). EXACT snap — every order marker piles here. */
+export const ORDER_HEX_LOCAL = { u: -0.58, v: -0.6 } as const
+/** Per-marker vertical lift for the stacked order-marker pile (a thin token thickness). */
+export const ORDER_MARKER_STACK_DY = 0.06
+/** Radius of a route-midpoint marker anchor (world-space layer). */
+export const ROUTE_MARKER_RADIUS = PLANET_DISC_RADIUS * 0.16
+/** Distance along a dangling stub (fraction of STUB_REACH) at which a z-axis marker /
+ *  its snappoint sits — near the stub tip. */
+export const Z_AXIS_STUB_FRAC = 0.82
+/** Radius of the yellow z-axis half-disc marker. */
+export const Z_AXIS_MARKER_RADIUS = PLANET_DISC_RADIUS * 0.36
+/** UV inset (0..0.5) trimming the black border of the 1024² z-axis JPG so the painted
+ *  half-circle fills the half-disc geometry without a black square margin (02 §5.2).
+ *  Calibration knob: larger = zoom further into the art. */
+export const Z_AXIS_TEX_INSET = 0.06
 
 // --- colors (chrome colors that aren't in the frozen constants) ---
 export const STUB_MATERIAL_COLOR = '#0a0d13' // neutral dark for route stubs / block sides
@@ -44,9 +69,8 @@ export const DROP_HIGHLIGHT_COLOR = '#3ad0b0'
 export const FOCUS_RING_COLOR = '#3ad0b0'
 export const ORDER_SLOT_EMPTY_COLOR = '#2a3140'
 export const BASE_MARKER_NEUTRAL = '#c9d1dc'
-export const CONQUEST_CHIP_COLOR = '#e0b53a'
-export const LABEL_COLOR = '#e8edf5'
-export const LABEL_OUTLINE_COLOR = '#05060a'
+/** Subtle color for the (unfilled) area / route / z-axis marker-anchor rings. */
+export const SNAP_ANCHOR_COLOR = '#3a4658'
 
 // --- debug ---
 /** Draw thin lines per logical connection (routes really come from the OBJ stubs). */

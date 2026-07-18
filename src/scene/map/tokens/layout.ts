@@ -11,9 +11,13 @@ export function rowOffsets(n: number, step: number): number[] {
   return Array.from({ length: n }, (_, i) => start + i * step)
 }
 
-// Named z-bands on the disc (in planet-local space; -Z is "up/back", +Z is "front").
-export const ORDER_ROW_Z = -PLANET_DISC_RADIUS * 0.62
-export const UNIT_ROW_Z = PLANET_DISC_RADIUS * 0.5
+/**
+ * Y of the i-th order marker in an EXACT stacked pile (02 §4.2): all markers share one
+ * (x, z); the i-th is lifted by `i · stackDy` so they read as a physical stack.
+ */
+export function orderStackY(index: number, baseY: number, stackDy: number): number {
+  return baseY + index * stackDy
+}
+
+// Named z-band on the disc (planet-local; −Z is "back", +Z is "front").
 export const BASE_MARKER_Z = PLANET_DISC_RADIUS * 0.78
-export const CONQUEST_Z = -PLANET_DISC_RADIUS * 1.12
-export const LABEL_Z = PLANET_DISC_RADIUS * 1.02

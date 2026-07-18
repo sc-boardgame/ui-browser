@@ -54,9 +54,14 @@ export function useDragToken(): DragTokenState {
       id: drag.entityId,
       from: drag.fromPlanet ?? undefined,
     }
-    // Start the floating token at the source planet's anchor.
+    // Start the floating token at the source planet's anchor. Drop targets are now
+    // per-area (`<planetId>#area<i>`), so fall back to the first area target of the source
+    // planet when there's no exact match.
     const registry = useUiStore.getState().dropTargets
-    const origin = drag.fromPlanet ? registry[drag.fromPlanet] : undefined
+    const from = drag.fromPlanet
+    const origin =
+      (from ? registry[from] : undefined) ??
+      (from ? Object.values(registry).find((t) => t.id.startsWith(`${from}#`)) : undefined)
     groundRef.current = origin
       ? { x: origin.worldAnchor.x, z: origin.worldAnchor.z }
       : { x: 0, z: 0 }

@@ -7,6 +7,7 @@ import { Suspense } from 'react'
 import { CameraRig } from './camera/CameraRig'
 import { GroundPlane } from './GroundPlane'
 import { PlanetsLayer } from './map/PlanetsLayer'
+import { RouteMarkers } from './map/RouteMarkers'
 import { DragLayer } from './map/DragLayer'
 import { ConnectionsLayer } from './map/ConnectionsLayer'
 import { PlayBoundary } from './PlayBoundary'
@@ -28,6 +29,7 @@ export function Scene() {
       <Suspense fallback={null}>
         <group name="map-root">
           <PlanetsLayer />
+          <RouteMarkers />
           <DragLayer />
           {DEBUG_CONNECTIONS && <ConnectionsLayer />}
           {SHOW_IN_SCENE_PLAY_BOUNDARY && <PlayBoundary />}
