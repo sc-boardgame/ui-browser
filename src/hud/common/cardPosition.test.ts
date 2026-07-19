@@ -112,4 +112,59 @@ describe('computeEnlargedPosition', () => {
       expect(lifted.top).toBeGreaterThanOrEqual(12)
     })
   })
+
+  describe('viewport-height-scaled liftPx (Iteration 3.1 D2 -- top-anchor fix)', () => {
+    // Card.tsx's real caller passes `window.innerHeight * ENLARGED_TOP_ANCHOR_FRACTION`
+    // (fraction 1, i.e. the full viewport height) as `liftPx`. These tests exercise that
+    // exact magnitude directly against the pure function, proving it reliably pins the
+    // enlarged card to the top margin -- the fix for defect 5 (D1's smaller, card-height-
+    // relative lift was visibly ineffective; see cards.png).
+    const fullViewportLift = viewport.height
+
+    it('pins a bottom-of-screen preview (e.g. the hand/event cards) to the top margin', () => {
+      const previewRect = { left: 600, top: 700, width: 64, height: 96 }
+      const enlargedSize = { width: 300, height: 450 }
+      const pos = computeEnlargedPosition(previewRect, viewport, enlargedSize, 12, fullViewportLift)
+      expect(pos.top).toBe(12)
+      // Clearly in the upper portion of the viewport, well clear of the bottom bar.
+      expect(pos.top).toBeLessThan(viewport.height * 0.3)
+      // Still fully on-screen.
+      expect(pos.top + enlargedSize.height).toBeLessThanOrEqual(viewport.height - 12)
+    })
+
+    it('pins a mid-screen preview to the top margin too (not just bottom-of-screen ones)', () => {
+      const previewRect = { left: 600, top: 360, width: 64, height: 96 }
+      const enlargedSize = { width: 300, height: 450 }
+      const pos = computeEnlargedPosition(previewRect, viewport, enlargedSize, 12, fullViewportLift)
+      expect(pos.top).toBe(12)
+    })
+
+    it('a preview already near the top still clamps to the same top margin (no regression)', () => {
+      const previewRect = { left: 600, top: 0, width: 64, height: 96 }
+      const enlargedSize = { width: 300, height: 450 }
+      const noLift = computeEnlargedPosition(previewRect, viewport, enlargedSize, 12, 0)
+      const pos = computeEnlargedPosition(previewRect, viewport, enlargedSize, 12, fullViewportLift)
+      expect(pos.top).toBe(noLift.top)
+      expect(pos.top).toBe(12)
+    })
+
+    it('still never overflows the viewport across a grid of preview positions', () => {
+      const enlargedSize = { width: 320, height: 480 }
+      for (let x = -50; x <= viewport.width + 50; x += 61) {
+        for (let y = -50; y <= viewport.height + 50; y += 67) {
+          const pos = computeEnlargedPosition(
+            { left: x, top: y, width: 64, height: 96 },
+            viewport,
+            enlargedSize,
+            12,
+            fullViewportLift,
+          )
+          expect(pos.top).toBeGreaterThanOrEqual(12)
+          expect(pos.top + enlargedSize.height).toBeLessThanOrEqual(viewport.height - 12 + 1e-6)
+          expect(pos.left).toBeGreaterThanOrEqual(12)
+          expect(pos.left + enlargedSize.width).toBeLessThanOrEqual(viewport.width - 12 + 1e-6)
+        }
+      }
+    })
+  })
 })

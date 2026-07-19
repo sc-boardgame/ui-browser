@@ -55,18 +55,31 @@ const ENLARGED_WIDTH_FRACTION = 0.24
 const ENLARGED_MAX_WIDTH = 340
 const ENLARGED_MIN_WIDTH = 220
 /**
- * Upward bias (Iteration 3, docs .../iteration3/04-cards-and-hand.md D1) applied to
+ * Top-anchor bias (Iteration 3.1, docs .../iteration3.1/README.md Stream D2) applied to
  * EVERY enlarged overlay — both the hover-enlarge and the click `forceEnlarged` (hand)
  * trigger, since both render through the same `computeEnlargedStyle` call below — so
- * the big card floats clear of the bottom bar / lower play area instead of centering
- * directly over a preview that often sits low on screen (hand, event cards, discard).
- * Expressed as a fraction of the enlarged card's own (responsive) height, fed into
- * `cardPosition.ts`'s `liftPx` param, rather than a fixed px literal, so it scales with
- * `ENLARGED_WIDTH_FRACTION` instead of drifting out of proportion at other viewport
- * sizes. `computeEnlargedPosition` still clamps fully on-screen, so this only biases
- * the box upward within that range — a card near the top never gets pushed off-screen.
+ * the big card floats near the TOP of the viewport instead of centering directly over
+ * a preview that usually sits low on screen (hand, event cards, discard), which was
+ * covering the lower play-area UI beneath it.
+ *
+ * The Iteration-3 attempt (D1) lifted by a fraction of the enlarged card's OWN height
+ * (~0.35 * ~470px ~= 165px) and was visibly ineffective: for a preview near the bottom
+ * of the screen, `computeEnlargedPosition`'s un-lifted "ideal" (preview-centered) top
+ * already lands well past the clamp's bottom-anchored max, and a lift of that modest,
+ * card-relative size still isn't enough to pull the ideal top back under that max — so
+ * the clamp keeps winning and the box stays pinned low, unchanged in practice.
+ *
+ * Scaling the lift by the VIEWPORT height instead (rather than a bigger card-relative
+ * magic number) is robust regardless of card size, preview position, or viewport size:
+ * subtracting `window.innerHeight * ENLARGED_TOP_ANCHOR_FRACTION` (1 = the full
+ * viewport height) from the ideal top always drives it below the clamp's `margin`
+ * floor — since the ideal top is at most `viewport.height`, and a full-viewport-height
+ * lift always pushes it to <= 0 < margin — so `computeEnlargedPosition`'s existing
+ * clamp reliably pins the enlarged card to the TOP margin. A card whose preview is
+ * already near the top clamps to the same margin either way (no regression there), and
+ * the clamp still guarantees the box never leaves the viewport.
  */
-const ENLARGED_LIFT_FRACTION = 0.35
+const ENLARGED_TOP_ANCHOR_FRACTION = 1
 
 export function Card({
   id,
@@ -224,7 +237,7 @@ function computeEnlargedStyle(
     { width: window.innerWidth, height: window.innerHeight },
     { width, height },
     undefined,
-    height * ENLARGED_LIFT_FRACTION,
+    window.innerHeight * ENLARGED_TOP_ANCHOR_FRACTION,
   )
   return { left: pos.left, top: pos.top, width, height }
 }

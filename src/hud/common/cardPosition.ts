@@ -31,10 +31,17 @@ export interface Position {
  * `liftPx` (Iteration 3, docs .../iteration3/04-cards-and-hand.md D1) biases the
  * vertical centering upward by that many px BEFORE clamping — so a card previewed
  * near the bottom of the screen (the hand, event cards, discard) floats its enlarged
- * overlay a little higher, clearing the lower play-area UI underneath, while the
- * clamp still guarantees the box never leaves the viewport (a large lift on a
- * top-of-screen card just gets clamped to `margin`, never pushed off-screen).
- * Defaults to 0, which keeps every existing caller's behavior unchanged.
+ * overlay higher, clearing the lower play-area UI underneath, while the clamp still
+ * guarantees the box never leaves the viewport (a large lift on a top-of-screen card
+ * just gets clamped to `margin`, never pushed off-screen). Defaults to 0, which keeps
+ * every existing caller's behavior unchanged.
+ *
+ * A `liftPx` on the order of the viewport height (Iteration 3.1, docs
+ * .../iteration3.1/README.md Stream D2) reliably pins the box to the TOP `margin`
+ * regardless of preview position or enlarged size: the pre-clamp ideal top is at most
+ * `viewport.height`, so subtracting a full viewport height from it always drives the
+ * ideal below `margin`, and the clamp does the rest. See `Card.tsx`'s
+ * `ENLARGED_TOP_ANCHOR_FRACTION` for the real caller.
  */
 export function computeEnlargedPosition(
   previewRect: Rect,
