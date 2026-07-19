@@ -74,6 +74,10 @@ interface ResourceCardState {
   id: string; planetId: PlanetId; areaIndex: number
   type: ResourceType; value: number; art: string; depleted?: boolean
   workersPlaced: number                    // iter. 3 — how many workers sit on THIS card (modal detail)
+  isDefault?: boolean                      // iter. 3.1 follow-up — the default crystal/gas card everyone
+                                           //   has (`default-crystal`/`default-gas`, planetId '');
+                                           //   rendered ONLY as a modal column header (a worker drop
+                                           //   target), filtered out of the per-planet grid.
 }
 
 // iter. 3 — the worker pool (compact panel's top strip). BOTH server-provided; UI never computes.

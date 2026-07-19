@@ -9,7 +9,7 @@
   needed — none currently is. `globals: false`, so every test file imports `describe`/`it`/`expect`
   from `'vitest'` explicitly.
 - **Run**: `npm test` (→ `vitest run`) or `npm run test:watch`.
-- **Current status** (verified by running the suite, post-Iteration-3.1): **23 test files, 308
+- **Current status** (verified by running the suite, post-Iteration-3.1): **23 test files, 309
   tests, all passing.** (Iteration 1 was 14 files / 97 tests — Iteration 2 added 7 files: 6 new
   pure-logic suites plus `scripts/assetDimensions.test.ts`, which lives outside `src/` since it
   checks copied `public/assets/` files rather than app logic. Iteration 2.1 is a fix pass on
@@ -26,7 +26,9 @@
   describe block exercising the real `window.innerHeight`-sized `liftPx` Card.tsx now passes (D2, 4
   cases), and `z-axis.test.ts` gained 2 cases asserting `Z_AXIS_MARKER_RADIUS` equals the new
   `STUB_BRIDGE_HALF_WIDTH` and exceeds the old, too-small value (B2) — netting 298 → 308 tests,
-  still 23 files.)
+  still 23 files. A 3.1 follow-up (resource panel swapped left of the event cards + restacked
+  vertically; the default crystal/gas modal headers made worker drop targets) added one more
+  `gameStore.test.ts` case for `placeWorkerOnResource('default-crystal', ±1)`, → **309 tests**.)
 
 | File | Covers |
 |---|---|

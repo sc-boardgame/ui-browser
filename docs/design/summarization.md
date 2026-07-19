@@ -36,7 +36,7 @@ npm install
 npm run dev          # Vite dev server
 npm run build         # tsc -b && vite build — must be clean (no type errors)
 npm run lint           # oxlint — should print nothing on success
-npm test                # vitest run — 23 files, 308 tests, all should pass (post-Iteration-3.1)
+npm test                # vitest run — 23 files, 309 tests, all should pass (post-Iteration-3.1)
 ```
 
 Toolchain (from `package.json`, `"version": "0.0.0"`, no `engines` pin): React 19.2, `three` 0.185,
@@ -140,9 +140,10 @@ src/
     left/LeftRail.tsx, PlayerOverviewCard.tsx — opponent cards (excludes local player; badge now
                                   renders real heroArt via FactionBadge's imageSrc prop, [Iter. 2])
     bottom/                       — BottomBar (7 segments: FactionPanel, BuildableUnits,
-                                     ModuleSlots, EventCardsInPlay, ResourceSummaryPanel, CardHand,
+                                     ModuleSlots, ResourceSummaryPanel, EventCardsInPlay, CardHand,
                                      DrawDiscardPiles — CardHand rejoined the row in [Iter. 2.1],
-                                     ResourceSummaryPanel joined it in [Iter. 3.1])
+                                     ResourceSummaryPanel joined it in [Iter. 3.1], then moved to the
+                                     LEFT of EventCardsInPlay in a 3.1 follow-up)
     bottom/CardHand.tsx            — [Iter. 2.1, reworked again] compact inline hand — back inside
                                       BottomBar's right cluster (between EventCardsInPlay and
                                       DrawDiscardPiles), heavily overlapped at rest/hover; enlarging
@@ -155,11 +156,13 @@ src/
     bottom/ResourceSummaryPanel.tsx — [Iter. 3, renamed+rewritten from ResourceCards.tsx] compact
                                       4-field summary (unavailable workers / worker pool / crystal /
                                       gas); [Iter. 3.1, item 1] now mounted INLINE inside BottomBar
-                                      next to EventCardsInPlay (was a fixed top-of-play-area overlay);
-                                      the duplicate "MODULES" placeholder stub is REMOVED; [Iter. 3.1,
-                                      item 3] unavailableWorkerYOffsetPx nudges the "Unavailable
-                                      Workers" number lower than "Worker Pool"; single click target
-                                      opening <Modal><ResourceModal/></Modal>; see resourceLayout.ts
+                                      (was a fixed top-of-play-area overlay), to the LEFT of
+                                      EventCardsInPlay (3.1 follow-up) with fields RESTACKED vertically
+                                      (worker-pool strip on top, crystal/gas row below —
+                                      flex-direction: column); the duplicate "MODULES" placeholder stub
+                                      is REMOVED; [Iter. 3.1, item 3] unavailableWorkerYOffsetPx nudges
+                                      the "Unavailable Workers" number lower than "Worker Pool"; single
+                                      click target opening <Modal><ResourceModal/></Modal>; see resourceLayout.ts
     bottom/ResourceModal.tsx        — [Iter. 3, NEW] the resource cards in detail (reuses
                                       groupResources/stackOffset) + a worker-pool region; workers
                                       drag onto per-card snappoints via the common/dnd/* DOM DnD,
@@ -167,7 +170,11 @@ src/
                                       per-card value overlay removed, default-resource crystal/gas
                                       column headers added (catalog.resourceHeaders), each card's
                                       snap target + worker badge moved to a top-left anchor so
-                                      stacked/covered cards stay reachable
+                                      stacked/covered cards stay reachable; [3.1 follow-up] the two
+                                      default headers are themselves worker drop targets, backed by
+                                      `default-crystal`/`default-gas` ResourceCardState (isDefault:true,
+                                      filtered out of the per-planet grid) via the unchanged
+                                      placeWorkerOnResource reducer + shared CardSnapOverlay
     bottom/resourceLayout.ts          — [Iter. 2] groupResources (per-planet crystal/gas grouping),
                                         stackOffset, STRIP_HEIGHT_PX (per-type, measured-aspect-derived)
                                         — now used by ResourceModal only; [Iter. 3, NEW] the compact
@@ -353,7 +360,7 @@ camera constants (`CAMERA_FOV_DEG=40`, `CAMERA_TILT_DEG=60`, min/max distance `4
 
 **Done**: all four screen areas (top/left/bottom/map), pan+zoom+planet-click-focus, unit-group
 drag-and-drop with a per-area drop-target registry, the full card display model (preview→enlarge,
-on-demand load, concurrency cap), `EngineClient`/`MockEngineClient` seam, **308 passing tests (23
+on-demand load, concurrency cap), `EngineClient`/`MockEngineClient` seam, **309 passing tests (23
 files)**. **Iteration 2** on top of that: each planet's face is subdivided into 2/3/4 areas with
 per-area marker snappoints + drop targets, route-midpoint markers, an exact stacked order-marker
 pile, and textured z-axis half-disc markers on dangling stubs (replacing the old `ConquestChip`);

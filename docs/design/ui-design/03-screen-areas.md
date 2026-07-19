@@ -42,16 +42,18 @@ necessity — once in CSS, once in TS — kept in sync by convention, not by a s
 
 - **Geometry**: `position: fixed; left: 0; bottom: 0; width: 100vw; height: var(--bottom-h)`, `pointer-events: auto`.
 - **Layout** (`src/hud/bottom/BottomBar.tsx`): a flex row —
-  `[FactionPanel][BuildableUnits][ModuleSlots]` (left cluster) → flex spacer → `[EventCardsInPlay]`
-  → `[divider][ResourceSummaryPanel]` → `[CardHand][DrawDiscardPiles]` (right cluster). **Iteration
+  `[FactionPanel][BuildableUnits][ModuleSlots]` (left cluster) → flex spacer →
+  `[ResourceSummaryPanel][divider][EventCardsInPlay]` → `[CardHand][DrawDiscardPiles]` (right
+  cluster). **Iteration
   2** pulled `ResourceCards` and `CardHand` out of this row entirely (see below) — the bar shrank
   and lost the divider that used to separate `ResourceCards` from `ModuleSlots`. **Iteration 2.1
   moved `CardHand` back into this row** — a compact inline slot in the right cluster, between
   `EventCardsInPlay` and `DrawDiscardPiles` (see "The hand" below and §5) — after it had briefly
   been its own screen-centered overlay in Iteration 2. **Iteration 3.1 (item 1) moved
-  `ResourceSummaryPanel` back into this row too** — inline, right after `EventCardsInPlay` and its
-  own leading divider — reversing Iteration 3's choice to make it a fixed top-of-map overlay (see
-  "Resource summary panel" below for why and what changed).
+  `ResourceSummaryPanel` back into this row too** — reversing Iteration 3's choice to make it a
+  fixed top-of-map overlay; a **follow-up placed it to the LEFT of `EventCardsInPlay`** (panel,
+  then its divider, then the event cards) per maintainer feedback (see "Resource summary panel"
+  below for why and what changed).
 - **Segments and files**:
 
   | Segment | File | Renders |
@@ -72,14 +74,16 @@ resource card in full at the top of the play area; **relocated in Iteration 3.1*
 
 - **Iteration 3** originally mounted it as its own fixed, top-of-play-area overlay (a sibling of
   `<BottomBar>` inside `<HudOverlay>`), floating over the top-left of the map. **Iteration 3.1
-  (item 1)** moved it INLINE into `<BottomBar>`'s flex flow, right after `<EventCardsInPlay>` and
-  its own leading divider (`.hud-bottom-bar__divider`) — no longer a fixed overlay, no longer
+  (item 1)** moved it INLINE into `<BottomBar>`'s flex flow — no longer a fixed overlay, no longer
   rendered by `<HudOverlay>` at all; it sits in the bottom play-area row like every other bar
   segment, `flex-shrink: 0`, sized to fit `--bottom-h`. Maintainer feedback + the
-  `iteration3/current-2.png` screenshot flagged the old floating placement as reading wrong.
-  Fields also switched from a vertical stack to a single horizontal row so the tallest field (the
-  worker-pool strip) bounds the panel's height comfortably under `--bottom-h`, since the panel no
-  longer has a tall standalone column to itself.
+  `iteration3/current-2.png` screenshot flagged the old floating placement as reading wrong. A
+  **follow-up positioned the panel to the LEFT of `<EventCardsInPlay>`** (panel → divider → event
+  cards) and **restacked its fields vertically**: the worker-pool strip sits on top, with the
+  crystal + gas fields in a row beneath it (`.resource-summary` is `flex-direction: column`, the
+  two resource fields wrapped in `.resource-summary__resources-row`; the per-field widths were
+  shrunk so both stacked rows fit under `--bottom-h`). This replaced the intermediate single
+  horizontal-row layout.
 - **Iteration 3.1 (item 1) also removed the `[PLACEHOLDER]` "MODULES" stub** that used to sit
   beside the four fields — it duplicated the real `<ModuleSlots>` already in the bar's left
   cluster, so it's gone entirely (component markup + its CSS), not just relabeled. The panel is now
@@ -141,7 +145,13 @@ resource card in full at the top of the play area; **relocated in Iteration 3.1*
     `catalog.resourceHeaders.crystal` / `.gas` (fixture-provided `header-crystal.png` /
     `header-gas.png`, already copied by `prep-assets.mjs` and measured by `assetDimensions.test.ts`
     since Iteration 2 for the since-retired `ResourceCards.tsx`, and wired to a live consumer again
-    here — no new asset files).
+    here — no new asset files). **Follow-up: each default header is itself a worker drop target.**
+    It is backed by a dedicated `ResourceCardState` in the fixture (`default-crystal` /
+    `default-gas`, flagged `isDefault: true`, `planetId: ''`) so the *unchanged*
+    `gameStore.placeWorkerOnResource(id, ±1)` reducer handles it exactly like a planet card; the
+    header shares the per-card snap-anchor + worker-badge component (`CardSnapOverlay`). The
+    per-planet grid filters out `isDefault` cards (`resourceCards.filter(c => !c.isDefault)`), so
+    each default card renders once — only as its header, never duplicated in the grid.
   - **6C — top-left-anchored snap targets.** Each card's DnD snap target is now a small anchor
     pinned to the card's own top-left corner (`.resource-modal__card-snap-anchor`, sized to that
     column's `stripHeightPx`) instead of the card's full bounding rect — a stacked/covered card's

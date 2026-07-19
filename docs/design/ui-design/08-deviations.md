@@ -127,9 +127,17 @@ hadn't actually landed as intended once viewed live. Three streams, six numbered
   reliably pinning every enlarged card to the top margin regardless of preview position or card
   size, so the bottom bar stays visible/clickable underneath (§5).
 
-The suite grew from 298 tests (23 files) to **308 tests (23 files)** — no new test files, ten new
-cases across `resourceLayout.test.ts`, `cardPosition.test.ts`, and `z-axis.test.ts` — see
-[§9](./09-testing.md).
+**Iteration 3.1 follow-up (maintainer feedback, same day):** the resource summary panel was moved
+to the **left** of `EventCardsInPlay` (was to its right) and its fields **restacked vertically**
+(worker-pool strip on top, crystal/gas row below — `flex-direction: column`, per-field widths
+shrunk to fit `--bottom-h`); and the modal's two **default crystal/gas column headers were made
+worker drop targets**, backed by dedicated `default-crystal`/`default-gas` `ResourceCardState`
+entries (`isDefault: true`, filtered out of the per-planet grid) so the unchanged
+`placeWorkerOnResource` reducer handles them via the shared `CardSnapOverlay`.
+
+The suite grew from 298 tests (23 files) to **308** after the 3.1 fix pass, then to **309 tests
+(23 files)** with the follow-up's `placeWorkerOnResource('default-crystal', ±1)` case — no new
+test files — see [§9](./09-testing.md).
 
 ### Iteration 2 / 2.1 summaries
 
