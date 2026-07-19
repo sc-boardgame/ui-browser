@@ -16,16 +16,17 @@
  * just before <DrawDiscardPiles> — see BottomBar.tsx) instead of floating above
  * everything as a sibling here.
  *
- * <ResourceCards> (Iteration 2, docs .../iteration2/04-resources-and-faction-ui.md §1)
- * is likewise its own fixed, top-of-play-area overlay — a sibling of <BottomBar>, no
- * longer nested in its left cluster — so real resource-card art can occupy the spot the
- * mockup puts it in (top-left of the play area) independent of the bottom bar's flex
- * flow.
+ * <ResourceSummaryPanel> (Iteration 3, docs .../iteration3/03-resources-worker-pool-and-modal.md
+ * §3) is its own fixed, top-of-play-area overlay — a sibling of <BottomBar>, no longer nested
+ * in its left cluster — occupying the spot the mockup puts it in (top-left of the play area).
+ * It replaced Iteration 2's read-only <ResourceCards> strip: a compact 4-field summary
+ * (unavailable workers / worker pool / crystal / gas) that opens the resource detail <Modal>
+ * on click. It must sit INSIDE <PopLayerProvider> so its modal can portal into the pop layer.
  */
 import { TopBar } from './top/TopBar'
 import { LeftRail } from './left/LeftRail'
 import { BottomBar } from './bottom/BottomBar'
-import { ResourceCards } from './bottom/ResourceCards'
+import { ResourceSummaryPanel } from './bottom/ResourceSummaryPanel'
 import { PlayBoundary } from './PlayBoundary'
 import { PopLayerProvider } from './common/PopLayer'
 
@@ -39,7 +40,7 @@ export function HudOverlay() {
         <TopBar />
         <LeftRail />
         <BottomBar />
-        <ResourceCards />
+        <ResourceSummaryPanel />
       </PopLayerProvider>
     </div>
   )

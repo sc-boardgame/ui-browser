@@ -76,6 +76,8 @@ beforeEach(() => {
         eventCardsInPlay: [],
         drawCount: 0,
         discardCount: 0,
+        workers: { available: 0, unavailable: 0 },
+        resourceSummary: { crystal: { value: 0, workers: 0 }, gas: { value: 0, workers: 0 } },
       },
     },
     {
@@ -176,5 +178,114 @@ describe('moveUnitGroup', () => {
       { id: 'ug2', ownerId: OWNER_B, count: 1, areaIndex: 1 },
       { id: 'ug3', ownerId: OWNER_A, count: 4, areaIndex: 2 },
     ])
+  })
+})
+
+// --- iteration 3: optimistic worker DnD (03 §2/§4.4) ---
+describe('placeWorkerOnResource', () => {
+  const CRYSTAL_CARD = 'res-crystal-1'
+  const GAS_CARD = 'res-gas-1'
+
+  /** Seed a small worker fixture: pool available 3 / unavailable 2, a crystal card with
+   *  1 worker already placed and a gas card with 0. Summary is an independent aggregate. */
+  beforeEach(() => {
+    useGameStore.setState({
+      localPlayer: {
+        buildableUnits: [],
+        moduleSlots: [],
+        resourceCards: [
+          {
+            id: CRYSTAL_CARD,
+            planetId: PLANET_A,
+            areaIndex: 0,
+            type: 'crystal',
+            value: 5,
+            art: '',
+            workersPlaced: 1,
+          },
+          {
+            id: GAS_CARD,
+            planetId: PLANET_A,
+            areaIndex: 1,
+            type: 'gas',
+            value: 6,
+            art: '',
+            workersPlaced: 0,
+          },
+        ],
+        hand: [],
+        eventCardsInPlay: [],
+        drawCount: 0,
+        discardCount: 0,
+        workers: { available: 3, unavailable: 2 },
+        resourceSummary: { crystal: { value: 5, workers: 1 }, gas: { value: 6, workers: 3 } },
+      },
+    })
+  })
+
+  it('placing a worker (+1) moves one from the pool onto the card and its summary', () => {
+    useGameStore.getState().placeWorkerOnResource(CRYSTAL_CARD, +1)
+
+    const local = useGameStore.getState().localPlayer
+    expect(local.workers).toEqual({ available: 2, unavailable: 3 }) // available -1, unavailable +1
+    expect(local.resourceCards.find((c) => c.id === CRYSTAL_CARD)!.workersPlaced).toBe(2)
+    expect(local.resourceSummary.crystal.workers).toBe(2) // matching-type summary +1
+    expect(local.resourceSummary.gas.workers).toBe(3) // other type untouched
+    expect(local.resourceSummary.crystal.value).toBe(5) // value untouched
+  })
+
+  it('returning a worker (-1) moves one back from the card to the pool', () => {
+    useGameStore.getState().placeWorkerOnResource(CRYSTAL_CARD, -1)
+
+    const local = useGameStore.getState().localPlayer
+    expect(local.workers).toEqual({ available: 4, unavailable: 1 }) // available +1, unavailable -1
+    expect(local.resourceCards.find((c) => c.id === CRYSTAL_CARD)!.workersPlaced).toBe(0)
+    expect(local.resourceSummary.crystal.workers).toBe(0)
+  })
+
+  it('adjusts only the matching-type summary (gas card -> gas summary)', () => {
+    useGameStore.getState().placeWorkerOnResource(GAS_CARD, +1)
+
+    const local = useGameStore.getState().localPlayer
+    expect(local.resourceCards.find((c) => c.id === GAS_CARD)!.workersPlaced).toBe(1)
+    expect(local.resourceSummary.gas.workers).toBe(4) // 3 -> 4
+    expect(local.resourceSummary.crystal.workers).toBe(1) // crystal untouched
+  })
+
+  it('clamps placing at the pool max: cannot place more than workers.available', () => {
+    // available is 3; try to place 10.
+    useGameStore.getState().placeWorkerOnResource(GAS_CARD, +10)
+
+    const local = useGameStore.getState().localPlayer
+    expect(local.workers.available).toBe(0) // drained, not negative
+    expect(local.workers.unavailable).toBe(5) // 2 + 3
+    expect(local.resourceCards.find((c) => c.id === GAS_CARD)!.workersPlaced).toBe(3) // only 3 moved
+    expect(local.resourceSummary.gas.workers).toBe(6) // 3 + 3
+  })
+
+  it('clamps returning at 0: cannot remove more workers than are on the card', () => {
+    // crystal card has only 1 worker; try to remove 5.
+    useGameStore.getState().placeWorkerOnResource(CRYSTAL_CARD, -5)
+
+    const local = useGameStore.getState().localPlayer
+    expect(local.resourceCards.find((c) => c.id === CRYSTAL_CARD)!.workersPlaced).toBe(0) // not negative
+    expect(local.workers).toEqual({ available: 4, unavailable: 1 }) // only 1 moved back
+    expect(local.resourceSummary.crystal.workers).toBe(0)
+  })
+
+  it('is a no-op for an unknown resource id, a zero delta, or an empty pool placement', () => {
+    const before = useGameStore.getState().localPlayer
+
+    useGameStore.getState().placeWorkerOnResource('no-such-card', +1)
+    expect(useGameStore.getState().localPlayer).toBe(before)
+
+    useGameStore.getState().placeWorkerOnResource(CRYSTAL_CARD, 0)
+    expect(useGameStore.getState().localPlayer).toBe(before)
+
+    // Drain the pool, then a further placement can move nothing.
+    useGameStore.getState().placeWorkerOnResource(GAS_CARD, +3) // available 3 -> 0
+    const drained = useGameStore.getState().localPlayer
+    useGameStore.getState().placeWorkerOnResource(GAS_CARD, +1)
+    expect(useGameStore.getState().localPlayer).toBe(drained) // unchanged reference
   })
 })

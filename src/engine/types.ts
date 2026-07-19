@@ -149,6 +149,23 @@ export interface PlanetState {
 // prototype shape, real schema owned by rulesEngine/server.
 export type ResourceType = 'crystal' | 'gas'
 
+// NEW (iteration 3) — the worker pool (the top strip of the compact panel). BOTH numbers
+// are SERVER-PROVIDED; the UI never computes them (see 03 §2, cardinal rule). The prototype
+// modal's optimistic worker DnD (gameStore.placeWorkerOnResource) shuffles them between the
+// two fields locally, marked TODO: reconcile with server events.
+export interface WorkerPoolState {
+  available: number // "Worker Pool" — workers free to be placed
+  unavailable: number // "Unavailable Workers" — spent/committed workers
+}
+
+// NEW (iteration 3) — one aggregate per resource type for the COMPACT summary panel. These
+// are SERVER aggregates shown verbatim; the UI does NOT sum the resourceCards array itself
+// to produce them (that independence is the whole point of the "UI computes nothing" rule).
+export interface ResourceSummary {
+  value: number // total shown on the compact crystal/gas field (right side)
+  workers: number // workers currently placed on this resource type (left side, by the worker symbol)
+}
+
 // prototype shape, real schema owned by rulesEngine/server — a planet-linked resource
 // card in the local player's play area (replaces the old bare {id,value} placeholder).
 export interface ResourceCardState {
@@ -159,6 +176,10 @@ export interface ResourceCardState {
   value: number // the number printed on the card's resource field
   art: string // '/assets/resources/bhekarro-1.jpg' (full card)
   depleted?: boolean // depleted variant exists on disk; unused this iteration, modeled anyway
+  // NEW (iteration 3) — how many workers sit on THIS specific card (for the modal detail).
+  // Server-provided; 0 when none. The modal's optimistic DnD adjusts it locally (TODO:
+  // reconcile with server events).
+  workersPlaced: number
 }
 
 export interface LocalPlayerState {
@@ -173,6 +194,10 @@ export interface LocalPlayerState {
    *  discard pile can be legitimately empty, or the server may only send a count). When
    *  absent, `<DrawDiscardPiles>` falls back to a plain `<CardBack>` for the discard pile. */
   discardTopId?: CardId
+  // NEW (iteration 3) — server-provided worker pool + per-type resource aggregates for the
+  // compact summary panel (03 §2). Both are shown verbatim; the UI never computes totals.
+  workers: WorkerPoolState
+  resourceSummary: { crystal: ResourceSummary; gas: ResourceSummary }
 }
 
 export interface PlayerView {

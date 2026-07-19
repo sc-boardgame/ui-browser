@@ -193,6 +193,12 @@ const connections: [PlanetId, PlanetId][] = [
 //   Tarsonis 1.jpg  -> crystal, "2"   Tarsonis 2.jpg  -> gas, "2"
 // Bhekar Ro's two crystal cards (1 and 2) deliberately exercise the same-planet
 // same-type overlap/stacking rule (see docs .../04 §2).
+//
+// `workersPlaced` (iteration 3, 03 §2) is a SERVER-PROVIDED per-card count. A few are
+// seeded nonzero so the modal has something to show (one bhekarro crystal card, one
+// tarsonis gas card); the rest are 0. IMPORTANT: these per-card counts are deliberately
+// NOT summed to derive the compact `resourceSummary` below — the summary is an independent
+// server aggregate (the "UI computes nothing" cardinal rule). The two need not agree.
 const resourceCards: ResourceCardState[] = [
   {
     id: 'res-bhekarro-1',
@@ -201,6 +207,7 @@ const resourceCards: ResourceCardState[] = [
     type: 'crystal',
     value: 1,
     art: '/assets/resources/bhekarro-1.jpg',
+    workersPlaced: 1,
   },
   {
     id: 'res-bhekarro-2',
@@ -209,6 +216,7 @@ const resourceCards: ResourceCardState[] = [
     type: 'crystal',
     value: 2,
     art: '/assets/resources/bhekarro-2.jpg',
+    workersPlaced: 0,
   },
   {
     id: 'res-bhekarro-3',
@@ -217,6 +225,7 @@ const resourceCards: ResourceCardState[] = [
     type: 'gas',
     value: 3,
     art: '/assets/resources/bhekarro-3.jpg',
+    workersPlaced: 0,
   },
   {
     id: 'res-vyctorv-1',
@@ -225,6 +234,7 @@ const resourceCards: ResourceCardState[] = [
     type: 'gas',
     value: 1,
     art: '/assets/resources/vyctorv-1.jpg',
+    workersPlaced: 0,
   },
   {
     id: 'res-tarsonis-1',
@@ -233,6 +243,7 @@ const resourceCards: ResourceCardState[] = [
     type: 'crystal',
     value: 2,
     art: '/assets/resources/tarsonis-1.jpg',
+    workersPlaced: 0,
   },
   {
     id: 'res-tarsonis-2',
@@ -241,6 +252,7 @@ const resourceCards: ResourceCardState[] = [
     type: 'gas',
     value: 2,
     art: '/assets/resources/tarsonis-2.jpg',
+    workersPlaced: 2,
   },
 ]
 
@@ -281,5 +293,15 @@ export const mockPlayerView: PlayerView = {
     // Mockup shows a reference card face on the discard pile — reuse a combat card art
     // already in the catalog rather than a bare card back.
     discardTopId: cardId(4),
+    // Worker pool + resource aggregates (iteration 3, 03 §2) — the numbers the compact
+    // ResourceSummaryPanel shows verbatim, matching resource-overview.png (unavailable 2 /
+    // worker-pool 3; crystal value 5 + worker 1; gas value 6 + worker 3). SERVER-PROVIDED
+    // aggregates: the UI never computes them from `resourceCards` (they are intentionally
+    // independent of the per-card `workersPlaced` seeded above).
+    workers: { available: 3, unavailable: 2 },
+    resourceSummary: {
+      crystal: { value: 5, workers: 1 },
+      gas: { value: 6, workers: 3 },
+    },
   },
 }

@@ -85,6 +85,29 @@ const RESOURCE_FILES = [
   { src: 'Tarsonis 2.jpg', dest: 'tarsonis-2.jpg' },
 ]
 
+// Worker pool + resource blanks + worker symbol (iteration 3, docs
+// .../iteration3/03-resources-worker-pool-and-modal.md §1). The compact summary panel
+// (ResourceSummaryPanel) draws numbers over these blanks; the worker symbol is both the
+// compact-panel icon and the draggable token in the resource modal. Measured pixel dims
+// are asserted in scripts/assetDimensions.test.ts (never assumed).
+//   NOTE: the worker symbol is Arcturus's (terran) — race-generic enough for the
+//   prototype; per-race worker art is a later concern.
+const WORKER_RESOURCE_FILES = [
+  { src: 'main/shared/cards/workerpools-processed.png', dest: 'resources/workerpool.png' },
+  {
+    src: 'main/shared/cards/Resources/resource-crystal-default-blank.png',
+    dest: 'resources/crystal-blank.png',
+  },
+  {
+    src: 'main/shared/cards/Resources/resource-gas-default-blank.png',
+    dest: 'resources/gas-blank.png',
+  },
+  {
+    src: 'main/terran/arcturusmengsk/marker/special/worker-processed.png',
+    dest: 'markers/special/worker.png',
+  },
+]
+
 // Hero / faction logos (01 §4.4) — the fixture's 4 players (Arcturus, Aldaris, Queen of
 // Blades, Jim Raynor) all have a hero-processed.png under their race/leader folder.
 const HERO_FILES = [
@@ -186,6 +209,11 @@ async function main() {
   console.log('\nResources — default headers + per-planet full cards:')
   for (const { src, dest } of RESOURCE_FILES) {
     await copyOne(`main/shared/cards/Resources/${src}`, `resources/${dest}`, 'resource')
+  }
+
+  console.log('\nWorker pool + resource blanks + worker symbol (iteration 3, untouched):')
+  for (const { src, dest } of WORKER_RESOURCE_FILES) {
+    await copyOne(src, dest, 'worker/resource')
   }
 
   console.log('\nHeroes — faction/hero logos:')
