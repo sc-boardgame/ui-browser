@@ -33,6 +33,11 @@
      replacing the old hover-driven MTG-Arena focus/enlarge. */
   --hand-card-w: 84px;
   --hand-max-fan-w: 8vw;
+  /* Iteration 3 (docs .../iteration3/04-cards-and-hand.md D2): static leftward nudge
+     of the hand's fixed flex slot within BottomBar's right cluster (applied as
+     `margin-right` on `.hud-hand`, see BottomBar.css), so the symmetric hover-spread
+     fan has room to grow rightward without overlapping DrawDiscardPiles. */
+  --hand-shift-left: 28px;
 
   /* --- chrome / visual tokens (see .../03-layout-system.md §5) --- */
   --chrome-bg: #0b0e14;

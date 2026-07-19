@@ -27,18 +27,27 @@ export interface Position {
  * edge). If the enlarged box is larger than the viewport minus margins, it is
  * clamped to the margin on the near edge (allowed to touch/overlap the far edge —
  * there is no way to keep both edges clear when the content itself doesn't fit).
+ *
+ * `liftPx` (Iteration 3, docs .../iteration3/04-cards-and-hand.md D1) biases the
+ * vertical centering upward by that many px BEFORE clamping — so a card previewed
+ * near the bottom of the screen (the hand, event cards, discard) floats its enlarged
+ * overlay a little higher, clearing the lower play-area UI underneath, while the
+ * clamp still guarantees the box never leaves the viewport (a large lift on a
+ * top-of-screen card just gets clamped to `margin`, never pushed off-screen).
+ * Defaults to 0, which keeps every existing caller's behavior unchanged.
  */
 export function computeEnlargedPosition(
   previewRect: Rect,
   viewport: Size,
   enlargedSize: Size,
   margin = 12,
+  liftPx = 0,
 ): Position {
   const centerX = previewRect.left + previewRect.width / 2
   const centerY = previewRect.top + previewRect.height / 2
 
   const idealLeft = centerX - enlargedSize.width / 2
-  const idealTop = centerY - enlargedSize.height / 2
+  const idealTop = centerY - enlargedSize.height / 2 - liftPx
 
   const left = clamp(idealLeft, margin, viewport.width - enlargedSize.width - margin)
   const top = clamp(idealTop, margin, viewport.height - enlargedSize.height - margin)

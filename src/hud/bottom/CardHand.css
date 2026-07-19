@@ -1,22 +1,30 @@
 /* Inline slot in BottomBar's right cluster, between EventCardsInPlay and
    DrawDiscardPiles (docs .../iteration2/03-cards-and-hand.md §3.3, reworked) — no
    longer a fixed/centered overlay. `.hud-hand` is the hand region's own hit-area (hover
-   here drives the small hover-spread); `.hud-hand__fan` is the fixed-size box the
-   overlapped cards are absolutely stacked inside, its width transitioning a little
-   between the rest and hovered states. */
+   here drives the small hover-spread) AND its fixed flex slot: its `width` (set inline
+   by CardHand.tsx via `handContainerWidth`, the REST step only) never changes between
+   rest and hover, so this flex item's footprint is constant and BottomBar's
+   EventCardsInPlay/DrawDiscardPiles siblings never reflow (Iteration 3, docs
+   .../iteration3/04-cards-and-hand.md D2). `overflow: visible` lets the hovered fan's
+   wider per-card spread render past this fixed box instead of being clipped by it.
+   `.hud-hand__fan` mirrors the same fixed width and stays centered inside `.hud-hand`
+   (trivially, since they're the same size) — only the absolutely-positioned
+   `.hud-hand__card` children's `transform` grows on hover, spreading symmetrically
+   about the fan's own center and overflowing outward on both sides. */
 .hud-hand {
   position: relative;
   height: 100%;
   flex-shrink: 0;
+  flex-grow: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: visible;
   pointer-events: auto;
 }
 
 .hud-hand__fan {
   position: relative;
-  transition: width 180ms cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 
 .hud-hand__card {

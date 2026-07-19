@@ -4,6 +4,7 @@ import {
   HAND_MAX_WIDTH_VW_FRACTION,
   computeHandLayout,
   handCardHeight,
+  handContainerWidth,
   handHoverStep,
   handMaxFanWidthPx,
   handRestStep,
@@ -192,5 +193,74 @@ describe('handCardHeight', () => {
     expect(handCardHeight(DEFAULT_HAND_CONFIG)).toBeCloseTo(
       DEFAULT_HAND_CONFIG.cardWidth * CARD_ASPECT,
     )
+  })
+})
+
+describe('handContainerWidth (D2 — fixed to the rest footprint, never hover)', () => {
+  it('takes no step/hover input — calling it twice ("as rest" and "as hover") always agrees', () => {
+    // The whole point of this helper is that the outer flex slot's width cannot vary
+    // with interaction state: there is no way to feed a hover step into it at all.
+    for (const count of [0, 1, 2, 5, 7, 12, 20]) {
+      const containerWidthAtRest = handContainerWidth(count, DEFAULT_HAND_CONFIG)
+      const containerWidthAtHover = handContainerWidth(count, DEFAULT_HAND_CONFIG)
+      expect(containerWidthAtHover).toBe(containerWidthAtRest)
+    }
+  })
+
+  it('matches the fan-span-plus-one-card-width formula computed directly from handRestStep', () => {
+    const count = 7
+    const cfg = DEFAULT_HAND_CONFIG
+    const restStep = handRestStep(count, cfg)
+    const fanSpan = Math.abs(computeHandLayout(count, count - 1, cfg, restStep).translateX) * 2
+    const expected = Math.max(cfg.cardWidth, Math.round(fanSpan + cfg.cardWidth))
+    expect(handContainerWidth(count, cfg)).toBe(expected)
+  })
+
+  it('is strictly smaller than what the same fan-span formula would give if fed the hover step', () => {
+    // This is the regression the fix targets: the old inline calc in CardHand.tsx fed
+    // whichever step was active (rest or hover) into the container width, growing the
+    // hand's flex slot on hover and reflowing its BottomBar siblings. Demonstrate the
+    // fixed helper no longer tracks that larger, hover-derived width.
+    const count = 7
+    const cfg = DEFAULT_HAND_CONFIG
+    const hoverStep = handHoverStep(count, cfg)
+    const hoverDerivedFanSpan =
+      Math.abs(computeHandLayout(count, count - 1, cfg, hoverStep).translateX) * 2
+    const hoverDerivedWidth = Math.max(cfg.cardWidth, Math.round(hoverDerivedFanSpan + cfg.cardWidth))
+    expect(handContainerWidth(count, cfg)).toBeLessThan(hoverDerivedWidth)
+  })
+
+  it('is cardWidth for a zero or single-card hand', () => {
+    expect(handContainerWidth(0, DEFAULT_HAND_CONFIG)).toBe(DEFAULT_HAND_CONFIG.cardWidth)
+    expect(handContainerWidth(1, DEFAULT_HAND_CONFIG)).toBe(DEFAULT_HAND_CONFIG.cardWidth)
+  })
+
+  it('is deterministic — same inputs, same output', () => {
+    expect(handContainerWidth(9, DEFAULT_HAND_CONFIG)).toBe(handContainerWidth(9, DEFAULT_HAND_CONFIG))
+  })
+})
+
+describe('the hovered fan overflows the fixed container symmetrically (D2)', () => {
+  it("the hovered outermost card's translateX exceeds half the (rest-only) container width", () => {
+    // Holds once the hand is big enough that hover's fixed (budget-independent) step
+    // outgrows the rest fan's budget-capped span + its one-card-width edge buffer —
+    // i.e. for realistic hand sizes (not a near-empty 2-3 card hand, where the rest
+    // container's buffer alone is already wider than the whole hover spread).
+    for (const count of [7, 12, 20, 30]) {
+      const cfg = DEFAULT_HAND_CONFIG
+      const containerWidth = handContainerWidth(count, cfg)
+      const hoverStep = handHoverStep(count, cfg)
+      const outermost = computeHandLayout(count, count - 1, cfg, hoverStep)
+      expect(Math.abs(outermost.translateX)).toBeGreaterThan(containerWidth / 2)
+    }
+  })
+
+  it('overflows symmetrically — the first and last hovered cards are mirrored about the fixed center', () => {
+    const count = 9
+    const cfg = DEFAULT_HAND_CONFIG
+    const hoverStep = handHoverStep(count, cfg)
+    const first = computeHandLayout(count, 0, cfg, hoverStep)
+    const last = computeHandLayout(count, count - 1, cfg, hoverStep)
+    expect(last.translateX).toBeCloseTo(-first.translateX)
   })
 })

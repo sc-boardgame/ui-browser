@@ -141,6 +141,27 @@ export function handCardHeight(cfg: HandLayoutConfig): number {
   return cfg.cardWidth * CARD_ASPECT
 }
 
+/**
+ * Pixel width of the hand's OUTER container/slot (Iteration 3, docs
+ * .../iteration3/04-cards-and-hand.md D2) — the fan span (center-to-center, first card
+ * to last) at REST, plus one card width so the outermost cards' halves aren't clipped.
+ *
+ * Deliberately takes no `step`/hover-state input: it is ALWAYS derived from
+ * `handRestStep`, never `handHoverStep`. That's the fix for the bug where hovering the
+ * hand grew this width, which — because the hand is a flex item in `BottomBar`'s right
+ * cluster — reflowed its siblings (`EventCardsInPlay`, `DrawDiscardPiles`) sideways.
+ * The component now sizes BOTH `.hud-hand` (the fixed flex slot) and `.hud-hand__fan`
+ * from this single rest-only value, in both interaction states, and lets the hovered
+ * fan's per-card `translateX` (still computed from `handHoverStep`) overflow that fixed
+ * box via `overflow: visible` instead of growing it — so hovering spreads the cards
+ * symmetrically about the fan's own center without moving anything else in the bar.
+ */
+export function handContainerWidth(count: number, cfg: HandLayoutConfig): number {
+  const step = handRestStep(count, cfg)
+  const fanSpan = count > 0 ? Math.abs(computeHandLayout(count, count - 1, cfg, step).translateX) * 2 : 0
+  return Math.max(cfg.cardWidth, Math.round(fanSpan + cfg.cardWidth))
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
 }
