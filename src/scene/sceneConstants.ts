@@ -68,14 +68,20 @@ export const ROUTE_MARKER_RADIUS = PLANET_DISC_RADIUS * 0.16
 /** [Iteration 3, A5] Thickness of the draggable placeholder route-marker token
  *  (RouteMarkerToken) — a thin hex prism, matching UNIT_TOKEN_HEIGHT's scale. */
 export const ROUTE_MARKER_HEIGHT = 0.12
-/** Distance along a dangling stub (fraction of STUB_REACH) at which a z-axis marker /
- *  its snappoint sits — near the stub tip. */
-export const Z_AXIS_STUB_FRAC = 0.82
 /** Radius of the yellow z-axis half-disc marker. */
 export const Z_AXIS_MARKER_RADIUS = PLANET_DISC_RADIUS * 0.36
-/** UV inset (0..0.5) trimming the black border of the 1024² z-axis JPG so the painted
- *  half-circle fills the half-disc geometry without a black square margin (02 §5.2).
- *  Calibration knob: larger = zoom further into the art. */
+/** Rim tessellation of the z-axis half-disc (CircleGeometry `segments`). Shared by the
+ *  geometry and the authored-UV helper `zAxisHalfDiscUVs` so their vertex counts agree. */
+export const Z_AXIS_MARKER_SEGMENTS = 48
+/** [Iteration 3, B1] Border inset (0..0.5, in UV units) of the painted half-circle inside
+ *  the 1024² z-axis JPG. The paint is a semicircle inscribed in the image's BOTTOM half with
+ *  a ~50px black margin all round (verified by opening yellow.jpg: flat/diameter edge on the
+ *  vertical midline, arc bulging toward the image bottom). `zAxisHalfDiscUVs` maps the
+ *  half-disc onto a UV semicircle of radius `0.5 − inset` centred on the midline so no black
+ *  is ever sampled. Larger = pull further inside the paint (safer crop, less fill).
+ *  [B2 note] `Z_AXIS_STUB_FRAC` (iteration 2's 0.82 hand-tuned tip fraction) was REMOVED:
+ *  the marker's flat edge is now placed at the stub seam (STUB_REACH) by geometry — see
+ *  `zAxisMarkerTransform` in map/zAxis.ts. */
 export const Z_AXIS_TEX_INSET = 0.06
 
 // --- colors (chrome colors that aren't in the frozen constants) ---
