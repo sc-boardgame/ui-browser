@@ -288,4 +288,42 @@ describe('placeWorkerOnResource', () => {
     useGameStore.getState().placeWorkerOnResource(GAS_CARD, +1)
     expect(useGameStore.getState().localPlayer).toBe(drained) // unchanged reference
   })
+
+  // Iteration 3.1, item 6B follow-up: the default crystal/gas header cards are ordinary
+  // ResourceCardState entries (isDefault: true, see types.ts) precisely so this reducer needs
+  // NO special-casing for them — it looks a card up by id in resourceCards regardless of
+  // isDefault. Confirms that placing/returning a worker on 'default-crystal' works exactly
+  // like a per-planet card.
+  it('places and returns a worker on a default (isDefault) header card, same as a planet card', () => {
+    const DEFAULT_CRYSTAL = 'default-crystal'
+    useGameStore.setState((state) => ({
+      localPlayer: {
+        ...state.localPlayer,
+        resourceCards: [
+          ...state.localPlayer.resourceCards,
+          {
+            id: DEFAULT_CRYSTAL,
+            planetId: planetId(''),
+            areaIndex: 0,
+            type: 'crystal',
+            value: 4,
+            art: '',
+            workersPlaced: 0,
+            isDefault: true,
+          },
+        ],
+      },
+    }))
+
+    useGameStore.getState().placeWorkerOnResource(DEFAULT_CRYSTAL, +1)
+    let local = useGameStore.getState().localPlayer
+    expect(local.resourceCards.find((c) => c.id === DEFAULT_CRYSTAL)!.workersPlaced).toBe(1)
+    expect(local.workers.available).toBe(2) // 3 -> 2, same pool as any other card
+    expect(local.resourceSummary.crystal.workers).toBe(2) // 1 -> 2, matching-type summary
+
+    useGameStore.getState().placeWorkerOnResource(DEFAULT_CRYSTAL, -1)
+    local = useGameStore.getState().localPlayer
+    expect(local.resourceCards.find((c) => c.id === DEFAULT_CRYSTAL)!.workersPlaced).toBe(0)
+    expect(local.workers.available).toBe(3) // back to 3
+  })
 })

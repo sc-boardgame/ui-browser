@@ -30,6 +30,17 @@
  *    corner — so this anchor is always inside the visible, reachable area, for every card
  *    in a stack, not just the topmost one (whose old full-rect CENTER could land underneath
  *    the next card and be undroppable).
+ *
+ * Iteration 3.1 fix pass, item 6B follow-up (worker-drop headers): the two default headers
+ * are now ALSO snap targets, given the SAME drop capability as a per-planet card — dropping a
+ * pool worker on a header calls `placeWorkerOnResource('default-crystal'|'default-gas', +1)`
+ * (the pool's drop handler already resolves ANY non-pool target id, so no change was needed
+ * there). Each header is backed by a synthetic `ResourceCardState` entry in the fixture
+ * (`isDefault: true` — see types.ts) purely so `placeWorkerOnResource` (which looks a card up
+ * by id in `resourceCards`) works on it completely unchanged. `CardSnapOverlay` below factors
+ * the snap-anchor + orange worker-badge markup out of `DetailCard` so `HeaderCard` can reuse
+ * the identical DnD/badge logic instead of duplicating it. Default cards are filtered OUT of
+ * the per-planet grid (`groupResources` input) so they render exactly once, as a header only.
  */
 import { useMemo, useState } from 'react'
 import type { ResourceType } from '../../engine/types'
@@ -44,6 +55,11 @@ import './ResourceModal.css'
 const WORKER_ICON = '/assets/markers/special/worker.png'
 /** Id of the worker-pool snap target (workers dragged here are returned to the pool). */
 const POOL_TARGET_ID = 'worker-pool'
+/** Ids of the two synthetic `isDefault` resource cards backing the always-present crystal/gas
+ *  headers (see the file header comment + types.ts's `isDefault` doc comment). Must match the
+ *  ids seeded in `playerView.ts`'s `resourceCards`. */
+const DEFAULT_CRYSTAL_CARD_ID = 'default-crystal'
+const DEFAULT_GAS_CARD_ID = 'default-gas'
 /** Snap radius (px) — generous, since detail cards are large. */
 const SNAP_RADIUS_PX = 90
 /** Detail cards are large/readable (this is the "in detail" view), unlike the compact panel. */
@@ -90,12 +106,73 @@ function DraggableWorker(props: {
   )
 }
 
-/** One resource card in detail: the full art and — when workers sit on it — a draggable
- *  worker cluster that returns a worker to the pool on drop. Also a snap target (anchored
- *  to the card's TOP-LEFT corner — item 6C, see the file header comment) so pool workers
- *  can be dropped onto it, even when the card sits stacked behind another. NO value overlay
- *  in the modal (item 6B) — the compact panel keeps the value; here only the ORANGE
- *  worker-count overlay is shown. */
+/** The snap-target anchor + orange worker-count badge shared by every drop target in this
+ *  modal — both a per-planet `DetailCard` and a default-header `HeaderCard`. Registers the
+ *  anchor at the caller's TOP-LEFT corner (item 6C) sized `anchorWidthPx` x `anchorHeightPx`
+ *  (the parent must be `position: relative` and this rendered as its first absolutely
+ *  positioned child), and — when workers sit on the card — a draggable worker cluster
+ *  vertically centered on that same anchor that returns a worker to the pool on drop.
+ *  Factored out so headers get IDENTICAL DnD/badge behavior to a planet card, not a
+ *  reimplementation of it. */
+function CardSnapOverlay(props: {
+  cardId: string
+  cardType: ResourceType
+  cardValue: number
+  workersPlaced: number
+  registry: SnapRegistry
+  anchorWidthPx: number
+  anchorHeightPx: number
+  onActiveTargetChange: (targetId: string | null) => void
+}) {
+  const {
+    cardId,
+    cardType,
+    cardValue,
+    workersPlaced,
+    registry,
+    anchorWidthPx,
+    anchorHeightPx,
+    onActiveTargetChange,
+  } = props
+  const snapRef = useSnapTarget(registry, cardId)
+  const placeWorkerOnResource = useGameStore((s) => s.placeWorkerOnResource)
+
+  return (
+    <>
+      {/* Item 6C: the snap target is this small top-left anchor, not the whole card/header —
+          see the file header comment for why that's what keeps every stacked card (and, now,
+          every header) reachable. */}
+      <div
+        ref={snapRef}
+        className="resource-modal__card-snap-anchor"
+        style={{ width: anchorWidthPx, height: anchorHeightPx }}
+        aria-hidden="true"
+      />
+      {workersPlaced > 0 && (
+        // Vertically centered on the anchor (same region the item 6C snap-anchor above
+        // uses), not the full card height — a covered card's full-height center can sit
+        // behind the next card in the stack (higher z-index, opaque art), which would hide
+        // this badge; the anchor's own region is the one always exposed.
+        <div className="resource-modal__card-workers" style={{ top: anchorHeightPx / 2 }}>
+          <DraggableWorker
+            registry={registry}
+            count={workersPlaced}
+            label={`Return a worker from ${cardType} (value ${cardValue}) to the pool`}
+            onActiveTargetChange={onActiveTargetChange}
+            onDrop={(targetId) => {
+              // Dragging a card's worker back onto the pool returns it (-1).
+              if (targetId === POOL_TARGET_ID) placeWorkerOnResource(cardId, -1)
+            }}
+          />
+        </div>
+      )}
+    </>
+  )
+}
+
+/** One resource card in detail: the full art plus the shared `CardSnapOverlay` (snap target +
+ *  worker badge). NO value overlay in the modal (item 6B) — the compact panel keeps the
+ *  value; here only the ORANGE worker-count overlay is shown. */
 function DetailCard(props: {
   card: ResourceCardState
   registry: SnapRegistry
@@ -106,8 +183,6 @@ function DetailCard(props: {
   onActiveTargetChange: (targetId: string | null) => void
 }) {
   const { card, registry, offsetTop, zIndex, active, stripHeightPx, onActiveTargetChange } = props
-  const snapRef = useSnapTarget(registry, card.id)
-  const placeWorkerOnResource = useGameStore((s) => s.placeWorkerOnResource)
 
   return (
     <div
@@ -127,31 +202,61 @@ function DetailCard(props: {
         alt={`${card.type === 'crystal' ? 'Crystal' : 'Gas'} resource`}
         draggable={false}
       />
-      {/* Item 6C: the snap target is this small top-left anchor, not the whole card — see
-          the file header comment for why that's what keeps every stacked card reachable. */}
-      <div
-        ref={snapRef}
-        className="resource-modal__card-snap-anchor"
-        style={{ width: DETAIL_CARD_WIDTH_PX, height: stripHeightPx }}
-        aria-hidden="true"
+      <CardSnapOverlay
+        cardId={card.id}
+        cardType={card.type}
+        cardValue={card.value}
+        workersPlaced={card.workersPlaced}
+        registry={registry}
+        anchorWidthPx={DETAIL_CARD_WIDTH_PX}
+        anchorHeightPx={stripHeightPx}
+        onActiveTargetChange={onActiveTargetChange}
       />
-      {card.workersPlaced > 0 && (
-        // Vertically centered on the card's own exposed STRIP (same region the item 6C
-        // snap-anchor above uses), not the full card height — a covered card's full-height
-        // center can sit behind the next card in the stack (higher z-index, opaque art),
-        // which would hide this badge; the strip is the one region always exposed.
-        <div className="resource-modal__card-workers" style={{ top: stripHeightPx / 2 }}>
-          <DraggableWorker
-            registry={registry}
-            count={card.workersPlaced}
-            label={`Return a worker from ${card.type} (value ${card.value}) to the pool`}
-            onActiveTargetChange={onActiveTargetChange}
-            onDrop={(targetId) => {
-              // Dragging a card's worker back onto the pool returns it (-1).
-              if (targetId === POOL_TARGET_ID) placeWorkerOnResource(card.id, -1)
-            }}
-          />
-        </div>
+    </div>
+  )
+}
+
+/** One default crystal/gas HEADER, given the same worker-drop capability as a per-planet
+ *  `DetailCard` (item 6B follow-up, see the file header comment) via the shared
+ *  `CardSnapOverlay`. Unlike a `DetailCard`, a header is never stacked, so its anchor covers
+ *  the header's FULL rendered size, not just a top strip. `card` is the backing `isDefault`
+ *  resource-card entry (may be undefined if the fixture ever drifts — see `ResourceModal`;
+ *  the header art still renders, just without a drop target, rather than crashing). */
+function HeaderCard(props: {
+  card: ResourceCardState | undefined
+  src: string
+  alt: string
+  registry: SnapRegistry
+  active: boolean
+  widthPx: number
+  heightPx: number
+  onActiveTargetChange: (targetId: string | null) => void
+}) {
+  const { card, src, alt, registry, active, widthPx, heightPx, onActiveTargetChange } = props
+
+  return (
+    <div
+      className={`resource-modal__header${active ? ' resource-modal__header--active' : ''}`}
+      style={{ width: widthPx, height: heightPx }}
+    >
+      <img
+        className="resource-modal__column-header"
+        src={src}
+        alt={alt}
+        style={{ width: widthPx, height: heightPx }}
+        draggable={false}
+      />
+      {card && (
+        <CardSnapOverlay
+          cardId={card.id}
+          cardType={card.type}
+          cardValue={card.value}
+          workersPlaced={card.workersPlaced}
+          registry={registry}
+          anchorWidthPx={widthPx}
+          anchorHeightPx={heightPx}
+          onActiveTargetChange={onActiveTargetChange}
+        />
       )}
     </div>
   )
@@ -167,7 +272,14 @@ export function ResourceModal() {
   const registry = useMemo(() => new SnapRegistry(), [])
   const [activeTarget, setActiveTarget] = useState<string | null>(null)
 
-  const rows = groupResources(resourceCards)
+  // Item 6B follow-up: the two default header cards are looked up by id, not rendered via
+  // `groupResources`/the per-planet grid — see the `rows` filter below and the file header
+  // comment. `find` (not a Map) is fine at this size (2 cards among a handful).
+  const defaultCrystalCard = resourceCards.find((c) => c.id === DEFAULT_CRYSTAL_CARD_ID)
+  const defaultGasCard = resourceCards.find((c) => c.id === DEFAULT_GAS_CARD_ID)
+  // Default cards are excluded from the per-planet grid — they render ONLY as the two
+  // headers above (item 6B), never duplicated as a planet-row card.
+  const rows = groupResources(resourceCards.filter((c) => !c.isDefault))
   const poolRef = useSnapTarget(registry, POOL_TARGET_ID)
 
   return (
@@ -196,21 +308,29 @@ export function ResourceModal() {
 
       <div className="resource-modal__grid">
         {/* Item 6B: the default crystal/gas headers — the resource everyone always has,
-            shown once above each column, ABOVE every planet row. */}
+            shown once above each column, ABOVE every planet row. Item 6B follow-up: each is
+            also a worker-drop snap target, backed by its own `isDefault` resource-card entry
+            (see the file header comment + HeaderCard/CardSnapOverlay above). */}
         <div className="resource-modal__header-row">
-          <img
-            className="resource-modal__column-header"
+          <HeaderCard
+            card={defaultCrystalCard}
             src={resourceHeaders.crystal}
             alt="Crystal (default resource)"
-            style={{ width: DETAIL_CARD_WIDTH_PX, height: resourceFieldHeightPx('crystal', DETAIL_CARD_WIDTH_PX) }}
-            draggable={false}
+            registry={registry}
+            active={activeTarget === DEFAULT_CRYSTAL_CARD_ID}
+            widthPx={DETAIL_CARD_WIDTH_PX}
+            heightPx={resourceFieldHeightPx('crystal', DETAIL_CARD_WIDTH_PX)}
+            onActiveTargetChange={setActiveTarget}
           />
-          <img
-            className="resource-modal__column-header"
+          <HeaderCard
+            card={defaultGasCard}
             src={resourceHeaders.gas}
             alt="Gas (default resource)"
-            style={{ width: DETAIL_CARD_WIDTH_PX, height: resourceFieldHeightPx('gas', DETAIL_CARD_WIDTH_PX) }}
-            draggable={false}
+            registry={registry}
+            active={activeTarget === DEFAULT_GAS_CARD_ID}
+            widthPx={DETAIL_CARD_WIDTH_PX}
+            heightPx={resourceFieldHeightPx('gas', DETAIL_CARD_WIDTH_PX)}
+            onActiveTargetChange={setActiveTarget}
           />
         </div>
 

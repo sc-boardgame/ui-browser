@@ -180,6 +180,16 @@ export interface ResourceCardState {
   // Server-provided; 0 when none. The modal's optimistic DnD adjusts it locally (TODO:
   // reconcile with server events).
   workersPlaced: number
+  // NEW (iteration 3.1, item 6B/worker-drop headers) — true for the two synthetic cards
+  // ('default-crystal' / 'default-gas') that back the always-present crystal/gas HEADER
+  // shown once above each column, as opposed to a real per-planet resource field. Backing
+  // these with an ordinary ResourceCardState entry (rather than a bespoke type) lets
+  // `gameStore.placeWorkerOnResource` work on them completely unchanged. They are NOT tied
+  // to a real planet/area, so `planetId` is the empty-string sentinel (`planetId('')`) and
+  // `areaIndex` is unused (kept 0) — callers that group/render by planet MUST filter these
+  // out first (see `ResourceModal`'s grid, which excludes `isDefault` cards and renders them
+  // only as the two headers). Absent/false for every real per-planet card.
+  isDefault?: boolean
 }
 
 export interface LocalPlayerState {

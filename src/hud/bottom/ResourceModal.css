@@ -56,6 +56,22 @@
   gap: var(--space-2);
 }
 
+/* Item 6B follow-up: positioning parent for a header's `CardSnapOverlay` (snap anchor +
+   worker badge), mirroring `.resource-modal__column`'s role for a per-planet `DetailCard`
+   stack. Same active-outline treatment as `.resource-modal__card--active` below, applied to
+   the whole header box since a header (unlike a stacked card) is never partially covered. */
+.resource-modal__header {
+  position: relative;
+  flex-shrink: 0;
+  outline: 2px solid transparent;
+  border-radius: var(--radius-sm);
+  transition: outline-color 0.08s ease;
+}
+
+.resource-modal__header--active {
+  outline-color: var(--panel-accent);
+}
+
 .resource-modal__column-header {
   display: block;
   flex-shrink: 0;

@@ -278,6 +278,36 @@ const resourceCards: ResourceCardState[] = [
     art: '/assets/resources/tarsonis-2.jpg',
     workersPlaced: 2,
   },
+  // Iteration 3.1, item 6B: the two synthetic cards backing the always-present crystal/gas
+  // HEADER (see ResourceModal's header row + types.ts's `isDefault` doc comment) so a worker
+  // can be dropped on the header itself via the SAME `placeWorkerOnResource` path as any
+  // per-planet card. `planetId('')` is the documented not-a-real-planet sentinel; `areaIndex`
+  // is unused. `value` is cosmetic (the modal never shows it — the header art's own baked-in
+  // number is what's visible) but set to the number actually printed on each header asset
+  // (resource-crystal-default-processed.png -> 4, resource-gas-default-processed.png -> 2)
+  // so it's not a meaningless placeholder if it's ever read. `art` mirrors
+  // `catalog.resourceHeaders` (unused by the modal, which renders the header via
+  // `resourceHeaders.crystal`/`.gas` directly, not `card.art`).
+  {
+    id: 'default-crystal',
+    planetId: planetId(''),
+    areaIndex: 0,
+    type: 'crystal',
+    value: 4,
+    art: '/assets/resources/header-crystal.png',
+    workersPlaced: 0,
+    isDefault: true,
+  },
+  {
+    id: 'default-gas',
+    planetId: planetId(''),
+    areaIndex: 0,
+    type: 'gas',
+    value: 2,
+    art: '/assets/resources/header-gas.png',
+    workersPlaced: 0,
+    isDefault: true,
+  },
 ]
 
 export const mockPlayerView: PlayerView = {
