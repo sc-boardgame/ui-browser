@@ -6,7 +6,8 @@ membership, textured order markers, a corrected z-axis rotation, and a reworked 
 hand), the Iteration 2 plan in
 [`../agents/tasks/iteration2/README.md`](../agents/tasks/iteration2/README.md), and the original
 (Iteration 0) plan in [`../agents/tasks/implementation-init/`](../agents/tasks/implementation-init/README.md)
-(both superseded by `ui-design.md` where they disagree — see its §8 for the deviation list).
+(both superseded by `ui-design.md` where they disagree — see
+[its §8](./ui-design/08-deviations.md) for the deviation list).
 
 ## What this project is
 
@@ -155,7 +156,8 @@ moveUnitGroup(unitGroupId, fromPlanetId, toPlanetId, toAreaIndex): void
   // handled in its own branch so the group is updated in place, never dropped.
 ```
 
-**Engine types** (`src/engine/types.ts`) — changed by Iteration 2 (full detail: `ui-design.md` §6):
+**Engine types** (`src/engine/types.ts`) — changed by Iteration 2 (full detail:
+[`ui-design/06-data-contracts.md`](./ui-design/06-data-contracts.md)):
 - `Catalog` gained `resourceHeaders: { crystal: string; gas: string }`.
 - `PlayerSummary` gained `heroArt: string` (real hero/leader logo).
 - `PlanetState` gained `areaCount: 2|3|4`, `areas: PlanetArea[]` (`length === areaCount`), and
@@ -205,7 +207,8 @@ camera constants (`CAMERA_FOV_DEG=40`, `CAMERA_TILT_DEG=60`, min/max distance `4
 - **Only-permitted-assets policy**: real art is limited to combat cards, the card back, planet
   marker textures, `World*.obj` models, event-card files, and — as of Iteration 2 — the z-axis
   marker texture, resource-card art + headers, and hero/faction logos (all under `public/assets/`,
-  copied by `scripts/prep-assets.mjs`; see `ui-design.md` §7 for the full asset-set table).
+  copied by `scripts/prep-assets.mjs`; see [`ui-design/07-design-tokens.md`](./ui-design/07-design-tokens.md)
+  for the full asset-set table).
   Everything else is a `[PLACEHOLDER]` (CSS/geometry/text) — check the header comment of any HUD
   component before assuming an icon/badge/chip is real art.
 - **Terminology: "conquest", never "siege"** (per-player victory counter). This is called out
@@ -261,7 +264,9 @@ Iteration 2's round-robin display-only placement); the order marker became the r
 (the arc now actually faces away from the planet, matching what the docs always claimed); and the
 hand's Iteration 2 MTG-Arena overlay + reachability invariant were retired in favor of a compact
 inline hand in `BottomBar` with click-to-persistently-enlarge. See [`ui-design.md`](./ui-design.md)
-§1–7 for the full breakdown (§8 has both the Iteration 2 and Iteration 2.1 one-paragraph summaries).
+(§1) and its [`ui-design/`](./ui-design/) files (§2–7) for the full breakdown —
+[`ui-design/08-deviations.md`](./ui-design/08-deviations.md) has both the Iteration 2 and
+Iteration 2.1 one-paragraph summaries.
 
 **TODO seams** (each marked with a `TODO` comment in source — grep for `TODO` in `src/`):
 
@@ -283,18 +288,38 @@ the planet's face art).
 (`UnitGroupTokens.tsx` round-robin display + `AreaMarkers.tsx`'s `onDrop` TODO) is gone —
 `UnitGroup.areaIndex` is real data now, seeded per fixture group and updated by
 `gameStore.moveUnitGroup` on every area-targeted drop. The screenshots in `../agents/verification/`
-predate both Iteration 2 and Iteration 2.1 (see [`ui-design.md`](./ui-design.md) §10) and no longer
+predate both Iteration 2 and Iteration 2.1 (see
+[`ui-design/10-known-limitations.md`](./ui-design/10-known-limitations.md)) and no longer
 reflect the current hand/area/marker layout — no fresh screenshots exist yet for either iteration.
 
 ## Deeper docs
 
-- [`ui-design.md`](./ui-design.md) — the full as-built design document (architecture, all four
-  areas, the 3D pipeline, the card model, data contracts, design tokens, plan deviations, testing,
-  and known limitations — including the Iteration 2 additions).
+- [`ui-design.md`](./ui-design.md) — the as-built design doc's overview/scope (§1) plus the
+  Contents index into the split files below.
+- The full as-built detail lives in [`ui-design/`](./ui-design/), one file per section:
+  - [`ui-design/02-architecture.md`](./ui-design/02-architecture.md) — Canvas+DOM hybrid, component
+    tree, `gameStore`/`uiStore` state topology, the `engineClient` seam.
+  - [`ui-design/03-screen-areas.md`](./ui-design/03-screen-areas.md) — the four HUD chrome areas
+    (left rail, bottom bar, main map, top bar) and the play-boundary frame.
+  - [`ui-design/04-map-viewport.md`](./ui-design/04-map-viewport.md) — the 3D map: camera, planet
+    model pipeline, coordinate system, tokens/attachments, pan/zoom, drag-and-drop.
+  - [`ui-design/05-card-display-model.md`](./ui-design/05-card-display-model.md) — the shared
+    `<Card>` component, image loading queue, the hand, the shared pop layer.
+  - [`ui-design/06-data-contracts.md`](./ui-design/06-data-contracts.md) — `src/engine/types.ts`,
+    the planet manifest, fixture content, the palette.
+  - [`ui-design/07-design-tokens.md`](./ui-design/07-design-tokens.md) — colors/spacing/radii
+    tokens, the placeholder-vs-real-asset table.
+  - [`ui-design/08-deviations.md`](./ui-design/08-deviations.md) — where the as-built code differs
+    from the original plan, Iteration 2 / 2.1 summaries.
+  - [`ui-design/09-testing.md`](./ui-design/09-testing.md) — test runner, current suite status,
+    file-by-file coverage table.
+  - [`ui-design/10-known-limitations.md`](./ui-design/10-known-limitations.md) — open TODO seams,
+    resolved-in-iteration notes, remaining known gaps.
 - [`../agents/tasks/iteration2/README.md`](../agents/tasks/iteration2/README.md) — the **Iteration 2
   plan** (four work streams: data model & assets, planets/areas/snappoints, cards & hand,
   resources & faction UI). Read it for rationale/alternatives-considered; where it disagrees with
-  the code, `ui-design.md` §8's Iteration 2 note + table documents the difference and the code wins.
+  the code, [`ui-design/08-deviations.md`](./ui-design/08-deviations.md)'s Iteration 2 note + table
+  documents the difference and the code wins.
 - [`../agents/tasks/implementation-init/`](../agents/tasks/implementation-init/README.md) — the
   **original (Iteration 0) plan** this was originally built from (01–08).
 - [`main-screen-figma.png`](./main-screen-figma.png) — the reference mockup.
