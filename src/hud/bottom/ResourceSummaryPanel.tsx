@@ -9,13 +9,14 @@
  * resourceLayout.ts — no inline pixel geometry.
  *
  * Iteration 3.1 fix pass:
- *  - item 1: lives INLINE in <BottomBar> now (next to <EventCardsInPlay>), not a fixed
+ *  - item 1: lives INLINE in <BottomBar> now (left of <EventCardsInPlay>), not a fixed
  *    top-of-map overlay — see BottomBar.tsx/HudOverlay.tsx. The "MODULES" placeholder that
  *    used to sit beside these fields is REMOVED entirely (the real module slots already
  *    exist in the bottom bar's left cluster — <ModuleSlots> — this was a confusing
- *    duplicate). The fields row also switched from a vertical stack to a horizontal row so
- *    it fits the bottom bar's fixed height instead of the tall left-column it used to live
- *    in.
+ *    duplicate). The fields are now TWO stacked rows — the worker-pool strip on top, the
+ *    crystal + gas fields side by side below it — rather than one flat horizontal row, so
+ *    the panel is narrower/taller but still comfortably fits under `--bottom-h` (see
+ *    ResourceSummary.css).
  *  - item 3: the "Unavailable Workers" number sits a LITTLE LOWER than the "Worker Pool"
  *    number — the worker-pool art's two labelled halves aren't at the same height (see
  *    resourceLayout.ts's `unavailableWorkerYOffsetPx`). Only the unavailable number moves.
@@ -45,9 +46,12 @@ const WORKER_ICON = '/assets/markers/special/worker.png'
 
 /** Rendered widths of the compact fields (px). Layout knobs (like handLayout's consts);
  *  every DERIVED value (heights, overlay anchors) comes from resourceLayout's measured-aspect
- *  helpers, not from more literals. */
-const WORKERPOOL_FIELD_WIDTH_PX = 208
-const RESOURCE_FIELD_WIDTH_PX = 148
+ *  helpers, not from more literals. Sized smaller than the panel's earlier single-row layout
+ *  because the panel is now TWO stacked rows (worker-pool row + resources row, see this
+ *  file's header comment) — the combined row heights plus the inter-row gap must still clear
+ *  comfortably under `--bottom-h`'s smallest clamped value. */
+const WORKERPOOL_FIELD_WIDTH_PX = 120
+const RESOURCE_FIELD_WIDTH_PX = 108
 
 const HALF = workerPoolHalfCenters()
 const pct = (fraction: number) => `${fraction * 100}%`
@@ -111,7 +115,8 @@ export function ResourceSummaryPanel() {
         onClick={openModal}
         onKeyDown={onKeyDown}
       >
-        {/* Fields 1 & 2 — one worker-pool image, two numbers centered in each labelled half. */}
+        {/* Fields 1 & 2 — top row: one worker-pool image, two numbers centered in each
+            labelled half. */}
         <div
           className="resource-summary__workerpool"
           style={{ width: WORKERPOOL_FIELD_WIDTH_PX, height: workerPoolHeight }}
@@ -141,19 +146,22 @@ export function ResourceSummaryPanel() {
           </span>
         </div>
 
-        {/* Field 3 — crystal; Field 4 — gas. */}
-        <ResourceField
-          type="crystal"
-          img={CRYSTAL_BLANK_IMG}
-          value={summary.crystal.value}
-          workers={summary.crystal.workers}
-        />
-        <ResourceField
-          type="gas"
-          img={GAS_BLANK_IMG}
-          value={summary.gas.value}
-          workers={summary.gas.workers}
-        />
+        {/* Fields 3 & 4 — crystal + gas, side by side in their own row BELOW the worker-pool
+            strip above (Iteration 3.1 restack — see this file's header comment). */}
+        <div className="resource-summary__resources-row">
+          <ResourceField
+            type="crystal"
+            img={CRYSTAL_BLANK_IMG}
+            value={summary.crystal.value}
+            workers={summary.crystal.workers}
+          />
+          <ResourceField
+            type="gas"
+            img={GAS_BLANK_IMG}
+            value={summary.gas.value}
+            workers={summary.gas.workers}
+          />
+        </div>
       </div>
 
       <Modal open={open} onClose={() => setOpen(false)} ariaLabel="Resources detail">
