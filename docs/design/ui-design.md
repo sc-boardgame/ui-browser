@@ -1,10 +1,14 @@
 # UI Design — As-Built (`ui-browser` main screen)
 
-**Status:** the prototype described here is complete and committed, through **Iteration 2**
-(planets subdivided into per-area snappoints, MTG-Arena-style hand, real resource-card panel,
-real hero/faction art — see the Iteration 2 note at the top of §8). Iteration 1 landed at `main`
+**Status:** the prototype described here is complete and committed, through **Iteration 2.1**
+(a follow-up fix pass on top of Iteration 2: real per-area unit membership replacing round-robin
+display, the order marker switched to the textured `hexagon.obj` model, a corrected z-axis marker
+rotation, and the hand reworked from a screen-centered MTG-Arena fan into a compact inline slot in
+the bottom bar — see the Iteration 2.1 note at the top of §8). Iteration 2 itself added per-area
+snappoints, a real resource-card panel, and real hero/faction art. Iteration 1 landed at `main`
 tip `6aaa215` ("Wave 3: Phase 7 — top bar polish, play boundary, integration pass"); Iteration 2
-builds on top of it per [`../agents/tasks/iteration2/README.md`](../agents/tasks/iteration2/README.md).
+(and its 2.1 follow-up) build on top of it per
+[`../agents/tasks/iteration2/README.md`](../agents/tasks/iteration2/README.md).
 This document describes what actually exists in `src/`, verified by reading the code — not the
 original plan. For the Iteration-0 plan this was originally built from, see
 [`../agents/tasks/implementation-init/`](../agents/tasks/implementation-init/README.md) (superseded
@@ -14,9 +18,9 @@ contributor guide, see [`summarization.md`](./summarization.md).
 Reference design: [`main-screen-figma.png`](./main-screen-figma.png).
 Running-app screenshots: [`../agents/verification/`](../agents/verification/) (`01-initial-load.png`,
 `02-after-pan.png`, `03-after-zoom.png`, `04-menu-open.png`, `05-hand-open.png`,
-`06-card-enlarged.png`) — **these predate Iteration 2** (taken against the Iteration-1 collapsed
-hand and pre-area planet rendering); no fresh screenshots against the current build exist yet, see
-§10.
+`06-card-enlarged.png`) — **these predate Iteration 2 / 2.1** (taken against the Iteration-1
+collapsed hand and pre-area planet rendering, and don't reflect the Iteration 2.1 hand rework or
+scene fixes either); no fresh screenshots against the current build exist yet, see §10.
 
 ---
 
@@ -91,15 +95,18 @@ accessible as plain DOM than as `drei <Html>`/`<Text>` inside the Canvas.
          └─ <PopLayerProvider>                        src/hud/common/PopLayer.tsx
              ├─ <TopBar/>                              src/hud/top/TopBar.tsx
              ├─ <LeftRail/>                             src/hud/left/LeftRail.tsx → <PlayerOverviewCard/>
-             ├─ <BottomBar/>                            src/hud/bottom/BottomBar.tsx → 5 segments
-             ├─ <CardHand/> (iter. 2, own overlay)       src/hud/bottom/CardHand.tsx
+             ├─ <BottomBar/>                            src/hud/bottom/BottomBar.tsx → 6 segments,
+             │    incl. <CardHand/> inline (iter. 2.1 — back in the right cluster)
              └─ <ResourceCards/> (iter. 2, own overlay)  src/hud/bottom/ResourceCards.tsx
 ```
 
-Iteration 2 moved `<CardHand>` and `<ResourceCards>` out of `<BottomBar>`'s flex row: both are now
-mounted directly by `<HudOverlay>` as their own fixed-position siblings of `<BottomBar>` (still
-inside `<PopLayerProvider>`, so `<CardHand>`'s cards keep working with the shared card model) —
-see §3 Area 2 below for why.
+Iteration 2 moved both `<CardHand>` and `<ResourceCards>` out of `<BottomBar>`'s flex row into
+fixed-position overlays mounted directly by `<HudOverlay>`. **Iteration 2.1 moved `<CardHand>`
+back inline** — it's now a compact slot in `<BottomBar>`'s right cluster again (between
+`<EventCardsInPlay>` and `<DrawDiscardPiles>`), no longer a `<HudOverlay>` sibling; it's still
+inside `<PopLayerProvider>` (via `<BottomBar>`), so its cards keep working with the shared card
+model. `<ResourceCards>` is unaffected and remains its own fixed overlay. See §3 Area 2 below for
+why.
 
 `EngineProvider` blocks rendering of its children (`if (!seeded) return null`) until
 `getView()`/`getCatalog()` resolve and `gameStore.seed()` has run, so the rest of the tree can
@@ -120,7 +127,7 @@ Two zustand stores (`create<T>(...)`, no middleware):
 
 | Store | File | Owns | Treat as |
 |---|---|---|---|
-| `gameStore` | `src/state/gameStore.ts` | The `PlayerView`-shaped snapshot: `phase`, `round`, `localPlayerId`, `players`, `planets`, `connections`, `localPlayer`, `catalog`, `ready` | Server-owned. Seeded once by `EngineProvider` via `seed(view, catalog)`. The only other mutator is `moveUnitGroup(unitGroupId, fromPlanetId, toPlanetId)`, called by the drop-target's `onDrop`, with an explicit `// TODO: reconcile with server events` comment marking it as a prototype-only optimistic update. |
+| `gameStore` | `src/state/gameStore.ts` | The `PlayerView`-shaped snapshot: `phase`, `round`, `localPlayerId`, `players`, `planets`, `connections`, `localPlayer`, `catalog`, `ready` | Server-owned. Seeded once by `EngineProvider` via `seed(view, catalog)`. The only other mutator is `moveUnitGroup(unitGroupId, fromPlanetId, toPlanetId, toAreaIndex)` (iter. 2.1 — gained `toAreaIndex`, plus a dedicated same-planet area→area branch so a group's `areaIndex` can change without a planet-to-planet move), called by the drop-target's `onDrop`, with an explicit `// TODO: reconcile with server events` comment marking it as a prototype-only optimistic update. |
 | `uiStore` | `src/state/uiStore.ts` | Local view/interaction state: `focusTarget` (pending camera focus), `hoveredCardId`/`enlargedCardId`, `selectedEntityId`, `drag`, `dropTargets` (registry) | Client-local. Never touches game rules. |
 
 `uiStore` is deliberately kept **three-independent** — `focusTarget: { x, z } | null` and
@@ -207,9 +214,12 @@ necessity — once in CSS, once in TS — kept in sync by convention, not by a s
 - **Geometry**: `position: fixed; left: 0; bottom: 0; width: 100vw; height: var(--bottom-h)`, `pointer-events: auto`.
 - **Layout** (`src/hud/bottom/BottomBar.tsx`): a flex row —
   `[FactionPanel][BuildableUnits][ModuleSlots]` (left cluster) → flex spacer → `[EventCardsInPlay]`
-  → `[DrawDiscardPiles]` (right cluster). **Iteration 2** pulled `ResourceCards` and `CardHand` out
-  of this row entirely (see the two overlays below) — the bar itself shrank to 5 segments and lost
-  the divider that used to separate `ResourceCards` from `ModuleSlots`.
+  → `[CardHand][DrawDiscardPiles]` (right cluster). **Iteration 2** pulled `ResourceCards` and
+  `CardHand` out of this row entirely (see the overlay below) — the bar shrank and lost the
+  divider that used to separate `ResourceCards` from `ModuleSlots`. **Iteration 2.1 moved
+  `CardHand` back into this row** — a compact inline slot in the right cluster, between
+  `EventCardsInPlay` and `DrawDiscardPiles` (see "The hand" below and §5) — after it had briefly
+  been its own screen-centered overlay in Iteration 2. `ResourceCards` is unaffected.
 - **Segments and files**:
 
   | Segment | File | Renders |
@@ -218,12 +228,13 @@ necessity — once in CSS, once in TS — kept in sync by convention, not by a s
   | Buildable units | `src/hud/bottom/BuildableUnits.tsx` | `[PLACEHOLDER]` tiles, one per `localPlayer.buildableUnits`, resolved through `catalog.units`; non-interactive |
   | Module slots | `src/hud/bottom/ModuleSlots.tsx` | `[PLACEHOLDER]` `<SlotBox filled?>` grid from `localPlayer.moduleSlots` |
   | Event cards in play | `src/hud/bottom/EventCardsInPlay.tsx` | `<Card>` (real card model) per `localPlayer.eventCardsInPlay`, width `CARD_W_INPLAY = 72`px (iter. 2 bump, was 56) |
+  | Hand | `src/hud/bottom/CardHand.tsx` | (iter. 2.1, back inline) compact, heavily-overlapped fan of `<Card>`s for `localPlayer.hand`, capped to ~8vw wide at rest; click a card to persistently enlarge it — see §5 "The hand" |
   | Draw/discard piles | `src/hud/bottom/DrawDiscardPiles.tsx` | `<CardBack count={drawCount}>`; discard is `<Card>` if `discardTopId` is set, else `<CardBack count={discardCount}>`; width `CARD_W_DRAW_DISCARD = 68`px (iter. 2 bump, was 54) |
 
 - **File**: `src/hud/bottom/BottomBar.tsx` + `BottomBar.css`.
 
-**Iteration 2 — two fixed overlays, no longer part of the bar's flex flow** (both mounted by
-`<HudOverlay>`, siblings of `<BottomBar>`, see §2.2):
+**Iteration 2 — one fixed overlay, no longer part of the bar's flex flow** (mounted by
+`<HudOverlay>`, a sibling of `<BottomBar>`, see §2.2):
 
 - **Resource-card panel** (`src/hud/bottom/ResourceCards.tsx` + `.css`) — replaces the old
   `[PLACEHOLDER]` `<TokenChip>`-per-card row. Anchored top-left of the play area:
@@ -233,10 +244,14 @@ necessity — once in CSS, once in TS — kept in sync by convention, not by a s
   order in `localPlayer.resourceCards`) with a crystal column and a gas column, each holding that
   planet's real resource-card art (`ResourceCardState.art`). Same-planet, same-type cards
   overlap-stack (see §6/§7 for the layout math). Read-only, no interaction.
-- **The hand** (`src/hud/bottom/CardHand.tsx` + `.css`) — a fixed, horizontally-centered overlay
-  (`position: fixed; left: 50%; bottom: 0; transform: translateX(-50%)`, `z-index: var(--z-hud-pop)`)
-  that protrudes past the bottom of the viewport at rest. See §5 "The hand" for the full MTG-Arena
-  interaction model.
+
+**The hand — inline again as of Iteration 2.1** (`src/hud/bottom/CardHand.tsx` + `.css`): Iteration
+2 briefly made the hand its own fixed, horizontally-centered, screen-protruding MTG-Arena overlay
+(`position: fixed; left: 50%; bottom: 0`, protruding past the viewport at rest, full-reveal on
+hover). **Iteration 2.1 retired that model entirely** and moved the hand back inline into
+`<BottomBar>`'s right cluster (see the segments table above) — compact, heavily overlapped, and
+not meant to be readable except when a card is explicitly clicked. See §5 "The hand" for the full
+current interaction model.
 
 ### Area 3 — Main map (3D viewport)
 
@@ -363,13 +378,16 @@ editing geometry — none of the current fixtures need this (`rotationY` is unse
 
 ### 4.4 Tokens & attachments
 
-All planet attachments are primitive `three` meshes — **no generic token OBJs** (`hexagon.obj`,
-`Conquest.obj`, etc. — the plan's optional asset set F) are used, with one exception added in
-Iteration 2: the z-axis marker is a **textured** primitive (a `CircleGeometry` half-disc with a real
-JPG mapped onto it), not a flat color. `public/assets/models/` contains the four `World*.obj`
-variants the current fixtures reference (`WorldLR.obj`, `WorldLRD.obj`, `WorldULD.obj`,
-`WorldUD.obj` — see §4.2 item 1). Sizes are derived from `PLANET_DISC_RADIUS` in
-`src/scene/sceneConstants.ts`. Iteration 2 subdivides each planet's face into `areaCount` (2/3/4)
+Most planet attachments are primitive `three` meshes, but two use real models/textures instead of
+a flat color: the z-axis marker (Iteration 2 — a **textured** `CircleGeometry` half-disc with a
+real JPG mapped onto it) and, **as of Iteration 2.1, the order marker** — no longer a flat-colored
+primitive prism, it's now the real `hexagon.obj` model (the plan's optional asset set F, unused
+until this fix) textured with the real Terran order-marker art (see the table below).
+`public/assets/models/` contains the four `World*.obj` variants the current fixtures reference
+(`WorldLR.obj`, `WorldLRD.obj`, `WorldULD.obj`, `WorldUD.obj` — see §4.2 item 1) plus `hexagon.obj`.
+Sizes are derived from `PLANET_DISC_RADIUS` in `src/scene/sceneConstants.ts` (the order marker's
+uniform scale, `ORDER_MARKER_SCALE`, is likewise derived from it — see below). Iteration 2
+subdivides each planet's face into `areaCount` (2/3/4)
 areas — the dividers are baked into the art, never drawn by the client — and lays out attachments
 against per-area centroids and other calibrated art-space points rather than the old fixed Z-bands:
 
@@ -377,8 +395,8 @@ against per-area centroids and other calibrated art-space points rather than the
 |---|---|---|---|
 | Area anchor + drop target | `src/scene/map/AreaMarkers.tsx` | Subtle ring at each area's centroid (`src/scene/map/areas.ts`'s `areaSnappoints`); registers one `DropTarget` per area | N/A (drop surface) |
 | Route marker | `src/scene/map/RouteMarkers.tsx` | Hex ring at the world-space midpoint of every real connection (`src/scene/map/routes.ts`'s `routeSnappoints`) | No |
-| Order marker (stacked) | `src/scene/map/tokens/OrderSlots.tsx`'s `OrderMarkerStack` | 6-sided cylinder ("hexagon"), owner-tinted or `ORDER_SLOT_EMPTY_COLOR`; all of a planet's order markers pile at ONE exact planet-local point (no radial spread), differing only in `+Y` per `orderStackY` | No (static placeholder) |
-| Unit group | `src/scene/map/tokens/UnitGroupTokens.tsx` + `UnitChip.tsx` | Owner-colored box + count `<Text>`, positioned at an area centroid (round-robin across areas — see below) | **Yes** — the one draggable token type |
+| Order marker (stacked) | `src/scene/map/tokens/OrderSlots.tsx`'s `OrderMarkerStack` | **Iter. 2.1**: the real `hexagon.obj` model (a thin hexagonal prism), textured with the real Terran order-marker art (build/mobilize/research/special-order JPGs keyed by `OrderSlot.kind`), scaled up by `ORDER_MARKER_SCALE`; no longer owner-tinted — the art itself conveys the order type. All of a planet's order markers still pile at ONE exact planet-local point (no radial spread), differing only in `+Y` per `orderStackY` | No (static placeholder) |
+| Unit group | `src/scene/map/tokens/UnitGroupTokens.tsx` + `UnitChip.tsx` | Owner-colored box + count `<Text>`, positioned at its own area's centroid — **iter. 2.1**: real per-area membership via `UnitGroup.areaIndex` (see below), not round-robin display | **Yes** — the one draggable token type |
 | Base marker | `src/scene/map/tokens/BaseMarker.tsx` | Small owner-colored box | No |
 | Z-axis route marker | `src/scene/map/tokens/ZAxisMarker.tsx` | **Textured** half-disc (`/assets/z-axis/yellow.jpg`), one per flagged dangling stub — **replaces the old `ConquestChip.tsx`, which is deleted** | No |
 
@@ -389,9 +407,14 @@ against per-area centroids and other calibrated art-space points rather than the
   down (index 0 = one big top wedge, 1/2 = bottom-left/right); 4 areas = quadrants (0=TL, 1=TR,
   2=BL, 3=BR). `AreaMarkers.tsx` renders one ring + registers one `DropTarget` (`kind: 'planet'`,
   id `` `${planetId}#area${index}` ``) per area — **this replaces the old single per-planet drop
-  target**; `UnitGroupTokens.tsx` distributes a planet's unit groups across its areas round-robin
-  (multiple groups sharing an area spread out along local X) since the engine doesn't yet expose
-  real per-area occupancy — documented as presentational-only, a TODO seam (§10).
+  target**. **Iteration 2.1 — per-area unit membership is now a real data model, not a display
+  trick**: `UnitGroup` gained an `areaIndex: number` field (`src/engine/types.ts`), and
+  `UnitGroupTokens.tsx` renders each group at its own `areaIndex`'s centroid (an out-of-range value
+  clamps defensively into range, but groups are never reassigned round-robin). This closes the
+  Iteration 2 gap where area assignment was purely presentational while the store still only
+  tracked planet-level membership — see §4.6 below and the fixtures in §6, which now seed
+  `areaIndex` per group (two planets — `tarsonis` and `bhekarro` — have groups split across
+  different areas).
 - **Route markers** (`src/scene/map/routes.ts`, unit-tested in `routes.test.ts`): `routeSnappoints`
   places one marker at the world-space midpoint between each connected pair's centers (exactly
   where their stubs meet, since `GRID_SPACING = 2·STUB_REACH`); an endpoint not present in
@@ -401,14 +424,27 @@ against per-area centroids and other calibrated art-space points rather than the
   calibrated in art space against the painted lower-left hexagon graphic, mapped to planet-local via
   `artToLocal`): every order marker on a planet shares that one `(x, z)`, stacked upward by
   `ORDER_MARKER_STACK_DY = 0.06` per marker (`src/scene/map/tokens/layout.ts`'s `orderStackY`) —
-  an exact pile, not a spread row.
+  an exact pile, not a spread row. **Iteration 2.1**: each marker is now the real `hexagon.obj`
+  model (`public/assets/models/hexagon.obj`, its first mesh geometry cached module-level, the same
+  pattern as `useWorldModel`'s split-geometry cache) uniformly scaled by `ORDER_MARKER_SCALE`
+  (`src/scene/sceneConstants.ts`, derived from `PLANET_DISC_RADIUS` — noticeably larger than the
+  old primitive) and textured with the real Terran order art
+  (`public/assets/markers/orders/{build,mobilize,research,specialorder}.jpg`, copied by
+  `scripts/prep-assets.mjs`) keyed by `OrderSlot.kind` (an unrecognized/missing kind falls back to
+  the neutral `specialorder.jpg`). The model's authored UVs pack both faces of the token onto the
+  JPG, so the marker is no longer owner-tinted — the art conveys the order type.
 - **Z-axis markers** (`src/scene/map/zAxis.ts`, unit-tested in `z-axis.test.ts`): the mockup's
   yellow half-circles are re-interpreted this iteration as z-axis **route** markers (not conquest
   chips — see the terminology note in §8's Iteration 2 summary) placed on `PlanetState.zAxisStubs`
   (a subset of `directions` with no connected neighbor). `zAxisMarkerTransform(d)` computes the
   planet-local offset (`STUB_REACH * Z_AXIS_STUB_FRAC` along the stub, `Z_AXIS_STUB_FRAC = 0.82`)
-  and a `rotationY = atan2(dx, dz)` so the textured half-disc's **round arc faces AWAY from the
-  planet** (outward along the stub) and its flat edge faces the planet — matching the mockup.
+  and a `rotationY` so the textured half-disc's **round arc faces AWAY from the planet** (outward
+  along the stub) and its flat edge faces the planet — matching the mockup. **Corrected in
+  Iteration 2.1**: the base half-disc's round arc bulges toward local −Z (not +Z, as Iteration 2
+  had assumed), so the correct rotation is `rotationY = atan2(dx, dz) + π` — the extra half-turn is
+  the fix (Iteration 2 shipped every marker's arc turned 180° the wrong way, pointing at the planet
+  instead of outward). The visual behavior this doc describes ("arc faces away from the planet")
+  is unchanged — it just wasn't actually true until this fix landed.
   `ZAxisMarker.tsx` renders a `CircleGeometry(radius, 48, thetaStart=π, thetaLength=π)` textured with
   `/assets/z-axis/yellow.jpg` (1024², no alpha, the half-circle painted on the bottom half against a
   black background); a small UV `repeat`/`offset` (`Z_AXIS_TEX_INSET = 0.06`) zooms slightly into
@@ -469,10 +505,15 @@ register/unregister themselves on mount/unmount into `uiStore.dropTargets` via
 `src/scene/dnd/registry.ts`'s `useRegisterDropTarget`. **Iteration 2**: each `<Planet>`'s
 `<AreaMarkers>` now registers **one `kind: 'planet'` target per area** (id `` `${planetId}#area${index}` ``,
 `accepts` = `p.kind === 'unitGroup'`, `onDrop` calls `moveUnitGroup`) — replacing the old single
-per-planet target; the store still only tracks planet-level membership (area is presentational,
-round-robin — see §4.4), with a `// TODO: reconcile with server events — record the target
-areaIndex` comment marking the seam once the engine models per-area occupancy. This registry is
-the seam a future card→map or unit→map drag would reuse — see §10.
+per-planet target. **Iteration 2.1**: the store now tracks real per-area membership — each area's
+`onDrop` calls `moveUnitGroup(unitGroupId, fromPlanetId, toPlanetId, area.index)`, and
+`gameStore.moveUnitGroup` sets the moved group's `areaIndex = toAreaIndex`, including a dedicated
+same-planet area→area branch (`fromPlanetId === toPlanetId`) that updates `areaIndex` in place
+without ever dropping the group from the planet's `unitGroups` array. This closes the Iteration 2
+gap where area assignment was presentational-only (§4.4) — the `// TODO: reconcile with server
+events` comment remains (a real client would dispatch a command instead of mutating `gameStore`
+directly), but it no longer also has to cover "record the target areaIndex," since that's now
+real. This registry is the seam a future card→map or unit→map drag would reuse — see §10.
 
 ### 4.7 Play boundary — which approach was chosen
 
@@ -536,60 +577,74 @@ cards (§7 below) are explicitly exempt — they keep their own, smaller sizing.
 - Environments without `IntersectionObserver` fall back to loading immediately (documented as a
   deliberate "load rather than never load" choice).
 
-### The hand (`src/hud/bottom/CardHand.tsx`) — rebuilt in Iteration 2
+### The hand (`src/hud/bottom/CardHand.tsx`) — reworked again in Iteration 2.1
 
-The Iteration-1 collapsed-stack-that-opens-on-hover model is gone. The hand is now **always
-revealed face-up**, MTG-Arena style: a fixed, horizontally-centered overlay
-(`position: fixed; left: 50%; bottom: 0`, mounted by `<HudOverlay>` as a sibling of `<BottomBar>` —
-see §2.2/§3) that protrudes past the bottom of the viewport at rest, so every hand card is visible
-(partially clipped) without any hover/click needed to "open" it. `uiStore.handOpen` was retired;
-the hand's own hover/focus state is local component state (`handHovered`, `hoveredIndex`), not a
-global store field.
+Iteration 2 rebuilt the Iteration-1 collapsed-stack-that-opens-on-hover hand as an **always
+revealed face-up**, MTG-Arena-style fan: a fixed, horizontally-centered overlay that protruded past
+the bottom of the viewport at rest, with a reachability-invariant hover-lift model for enlarging a
+card. **Iteration 2.1 retired that model entirely** in favor of a much smaller, quieter hand that
+behaves like an ordinary bar segment rather than a floating overlay:
 
-All layout math is pure and lives in `src/hud/common/handLayout.ts` (unit-tested in
-`handLayout.test.ts`):
+- **Mounting**: `<CardHand>` is back inline — a compact slot in `<BottomBar>`'s right cluster,
+  between `<EventCardsInPlay>` and `<DrawDiscardPiles>` (see §2.2/§3) — no longer its own
+  `<HudOverlay>`-mounted fixed overlay. `uiStore.handOpen` had already been retired in Iteration 2
+  and stays retired; the hand's own hover state (`handHovered`) is still local component state.
+- **Rest state**: the whole fan is capped to a total width of ~8vw
+  (`handMaxFanWidthPx(viewportWidth)`, `HAND_MAX_WIDTH_VW_FRACTION = 0.08`, in
+  `src/hud/common/handLayout.ts`) with heavy overlap (`DEFAULT_HAND_CONFIG.restOverlap = 0.85`,
+  `cardWidth: 84`) — only a thin sliver of each card shows; the hand is explicitly not meant to be
+  readable at rest.
+- **Hover**: hovering anywhere in the hand's hit-area (`.hud-hand`) produces only a **slight**
+  overlap-preserving spread (`hoverOverlap = 0.68`, still `< 1` so cards keep overlapping) — cards
+  remain not readable from hover alone. This replaces Iteration 2's full-reveal hover-lift.
+- **Click-to-enlarge, not hover-to-enlarge**: clicking a card sets `uiStore.selectedCardId`
+  (`src/state/uiStore.ts` — a new field, distinct from the pre-existing hover-driven
+  `enlargedCardId`; see "The shared pop layer" below) via `CardHand`'s `clickCard`, which toggles
+  it (clicking the already-selected card clears it). `<CardHand>` passes
+  `forceEnlarged={isSelected}` to that card's `<Card>` (`enlargeOnHover={false}` still suppresses
+  the hover path on every hand card, as in Iteration 2). The enlarge is **persistent** — it stays
+  open until another card is clicked, or the user clicks away — via a `document`-level
+  `pointerdown` listener in `CardHand` that clears `selectedCardId` when the click target is
+  outside both the hand's own container and the portaled `.hud-card-enlarged` overlay (so clicking
+  the enlarged card itself, which is portaled elsewhere in the DOM, doesn't dismiss it).
+- **`<Card forceEnlarged>`** (`src/hud/common/Card.tsx`, an additive prop): drives `isEnlarged =
+  forceEnlarged || enlargedCardId === id`, independent of hover/focus timers and of the shared
+  `enlargedCardId` field, so a clicked hand card reuses `<Card>`'s existing preview/enlarge/portal
+  machinery — the same shared-pop-layer presentation used by a hovered event-in-play or discard
+  card — just triggered by click and held open rather than timing out on `pointerleave`.
+- **What was retired**: the old whole-hand-lift, per-card focus-lift, `focusedCardScale`, arc-droop
+  (`arcCurvePx`), and the **reachability invariant** (`handHoverLift`/`focusedCardLift`, derived so
+  a focused card's enlarge could never block a neighbor's hover target) are all gone — that
+  machinery existed only to make a large hover-driven overlay usable, and the hand no longer has
+  one.
 
-- **Count-driven spacing, not a fixed pixel step**: `handStep(count, cfg)` derives the per-card
-  center-to-center step from `count` and `cfg.maxFanWidth` (clamped to
-  `[cardWidth*(1-minOverlap), cardWidth+maxGap]`), so few cards spread out and many cards overlap
-  more, rather than a hand of any size always stepping by the same pixel amount.
-  `computeHandLayout(count, index, cfg, focusedIndex)` returns each card's rest `translateX`,
-  `translateYRest` (a slight quadratic "droop" for outer cards via `arcCurvePx`), `rotateDeg`
-  (±`maxRotateDeg/2`), and `zIndex` (center-highest at rest; the focused card gets a fixed
-  `FOCUSED_Z_INDEX = 5000` that beats everything). `DEFAULT_HAND_CONFIG`: `cardWidth: 130,
-  maxFanWidth: 820, minOverlap: 0.7, maxGap: 20, restProtrudePx: 70, arcCurvePx: 10,
-  maxRotateDeg: 16`. `CardHand.tsx`'s `useHandConfig()` additionally caps `maxFanWidth` at 60% of
-  the current viewport width (`VIEWPORT_FAN_FRACTION`), so the fan narrows on small viewports.
-- **Three discrete visual states**, driven by CSS transitions on `transform`/`width` (no per-frame
-  React): **rest** (cards sit at `translateYRest`, partly clipped by the viewport edge);
-  **hand-hovered** (pointer anywhere in the hand's hit-area lifts every card by `handHoverLift(cfg)`
-  so all are fully on-screen); **card-focused** (pointer/focus on one card lifts it further by
-  `handHoverLift + focusedCardLift(cfg)` and widens it by `focusedCardScale() = 1.55`). The focused
-  card enlarges **in place** via a wider `<Card width>` — `<Card enlargeOnHover={false}>` suppresses
-  `<Card>`'s own built-in portal-enlarge (an additive prop, default `true`, added for exactly this
-  caller) so a hand card is never double-enlarged.
-- **The reachability invariant** (the defining MTG-Arena feel, and the thing both derived-lift
-  functions exist to guarantee, unit-tested): when a card is focused, it must rise high enough that
-  sliding the mouse sideways lands back on a neighbor's still-reachable hover target instead of on
-  the focused card's now-enlarged body. `focusedCardLift(cfg)` is derived — not just picked — as
-  `cardHeight(cfg) + arcCurvePx + REACHABILITY_MARGIN_PX * 2`: using the card's *unscaled* height
-  (not the enlarged height) guarantees the focused card's bottom-anchored scale-up clears the
-  worst-case neighbor gap (`arcCurvePx`, center vs. outermost card) regardless of how much it
-  scales, since scaling grows upward from the same already-cleared bottom edge. `handHoverLift(cfg)`
-  is likewise derived to clear the deepest rest-protrusion (`restProtrudePx + arcCurvePx`) plus a
-  margin, so hovering the hand region brings every card fully on-screen.
+All remaining layout math is pure and lives in `src/hud/common/handLayout.ts` (rewritten again,
+unit-tested in `handLayout.test.ts`): `handRestStep(count, cfg)` / `handHoverStep(count, cfg)`
+derive the per-card center-to-center step for the two states — rest is constrained by both a
+heavy-overlap floor (`cardWidth * (1 - restOverlap)`) and the ~8vw budget spread across the gaps,
+whichever is smaller; hover uses a fixed, smaller overlap and is allowed to exceed the rest budget
+a little. `computeHandLayout(count, index, cfg, step, selectedIndex)` returns each card's
+`translateX`, `rotateDeg` (a small fanned tilt, `maxRotateDeg: 6` — much less than Iteration 2's
+`16`), and `zIndex` (base per-card stacking, with the selected card boosted to
+`SELECTED_Z_INDEX = 5000`). There is no `translateYRest`/protrusion/arc-droop math anymore — the
+hand renders inline in normal flex flow, not as a floating/clipped overlay, so none of that is
+needed.
 
 ### The shared pop layer (`src/hud/common/PopLayer.tsx` / `popLayerContext.ts`)
 
 A single DOM node (`.hud-pop-layer`, `z-index: var(--z-hud-pop)` = 40) is created once by
-`<PopLayerProvider>` (wrapping `TopBar`/`LeftRail`/`BottomBar`/`CardHand`/`ResourceCards` inside
-`<HudOverlay>`) and exposed via `usePopLayer()`. `<Card>`'s built-in enlarge overlay (used
-everywhere `enlargeOnHover` isn't suppressed — event-cards-in-play, the discard pile) portals into
-this one node, so expanded content renders above the bottom bar without shifting page layout.
-Consumers must tolerate `null` on the very first render (the ref hasn't committed yet) and simply
-skip portaling until it appears. **Iteration 2**: `<CardHand>` no longer portals into this node —
-it's a fixed overlay in its own right, styled to `z-index: var(--z-hud-pop)` directly (see "The
-hand" above), and each hand card's focused-enlarge renders in place rather than portaling.
+`<PopLayerProvider>` (wrapping `TopBar`/`LeftRail`/`BottomBar`/`ResourceCards` inside
+`<HudOverlay>` — `<CardHand>` is inside this tree too, iter. 2.1, as a child of `<BottomBar>`) and
+exposed via `usePopLayer()`. `<Card>`'s built-in enlarge overlay portals into this one node, so
+expanded content renders above the bottom bar without shifting page layout. Consumers must
+tolerate `null` on the very first render (the ref hasn't committed yet) and simply skip portaling
+until it appears. **Iteration 2** briefly took `<CardHand>` out of this mechanism entirely (its own
+fixed overlay, each hand card's focused-enlarge rendered in place rather than portaling).
+**Iteration 2.1 reverses that**: hand cards go back through the same shared portal as every other
+`<Card>` — a click sets `uiStore.selectedCardId`, `<CardHand>` passes `forceEnlarged={isSelected}`
+to that card's `<Card>`, and `<Card>`'s existing `isEnlarged`/portal-into-`popLayer` logic (already
+used for hover) does the rest; `forceEnlarged` is just a second trigger for the one presentation
+path, independent of hover's `enlargedCardId`.
 
 ### Event-card art — Iteration 2 retired the sprite-sheet slicing pipeline
 
@@ -737,9 +792,11 @@ playerColor(colorIndex: number): string   // double-modulo wrap, handles negativ
 RACE_DEFAULT_COLOR_INDEX: Record<Race, number> = { terran: 0, protoss: 1, zerg: 2 }
 raceColor(race: Race): string
 ```
-Single source of truth for every player color — badges, order-marker/unit-group tokens, base
-markers, `BuildableUnits`' race-tinted swatches all resolve through this file. (The Iteration 2
-z-axis marker is an exception: it's a fixed textured half-disc, not owner-tinted — see §4.4.)
+Single source of truth for every player color — badges, unit-group tokens, base markers,
+`BuildableUnits`' race-tinted swatches all resolve through this file. Two markers are exceptions,
+both textured with fixed real art instead of an owner tint: the Iteration 2 z-axis marker (a
+fixed textured half-disc) and, **as of Iteration 2.1, the order marker** (real `hexagon.obj` +
+order-kind JPGs — order markers used to be owner-tinted primitives; see §4.4).
 
 ---
 
@@ -791,8 +848,9 @@ areas/snappoints, **C** cards & hand, **D** resources & faction UI). In one line
   (`PlayerSummary.conquestPoints`), which this z-axis marker has nothing to do with.
   `PlanetState.conquestMarker` is deprecated (kept, unpopulated) as a result.
 - The hand was rebuilt from a collapsed-stack-that-opens-on-hover into an always-revealed,
-  count-driven-spacing MTG-Arena fan with a unit-tested reachability invariant (§5); in-play and
-  draw/discard cards got ~25% wider.
+  count-driven-spacing MTG-Arena fan with a unit-tested reachability invariant (§5) — **this model
+  was itself retired by Iteration 2.1, see immediately below**; in-play and draw/discard cards got
+  ~25% wider (this part is unaffected by 2.1).
 - The resource-card placeholder (`<TokenChip>` per card) became a real resource-card panel grouped
   by planet + crystal/gas, moved to its own top-of-play-area overlay; faction badges everywhere now
   render real hero-logo art via an additive `<FactionBadge imageSrc>` prop (§3, §6, §7).
@@ -801,6 +859,26 @@ areas/snappoints, **C** cards & hand, **D** resources & faction UI). In one line
   `planetManifest.ts` (§6) — the panning demo lost its 3 extra off-screen planets as a side effect.
 - The event-card sprite-sheet-slicing pipeline (Iteration 1's asset set E) was fully retired in
   favor of individual high-quality files; `eventCardGrid.ts` is now dead code (§5, §8 below).
+
+### Iteration 2.1 summary
+
+A short follow-up fix pass landed on top of Iteration 2, addressing gaps the Iteration 2 summary
+above flagged as presentational-only or as tuning that hadn't been checked against a live render:
+
+- **Per-area unit membership is now real, not round-robin display** (§4.4/§4.6): `UnitGroup`
+  gained `areaIndex`; `UnitGroupTokens.tsx` renders each group at its own area; `gameStore.
+  moveUnitGroup` gained a `toAreaIndex` parameter and a dedicated same-planet area→area branch.
+  This closes the exact TODO seam the Iteration 2 summary above and §10 used to flag.
+- **Order markers are now the real, textured `hexagon.obj` model** (§4.4) with the real Terran
+  order art, sized up via `ORDER_MARKER_SCALE`, and no longer owner-tinted — the art conveys the
+  order type. `hexagon.obj` (asset set F) is no longer unused.
+- **The z-axis marker rotation was corrected** (§4.4): the base half-disc's arc bulges local −Z,
+  not +Z as Iteration 2 assumed, so every marker's arc was pointing at the planet instead of away
+  from it; the fix is a `+ π` half-turn (`atan2(dx, dz) + π`).
+- **The hand was reworked from a screen-centered MTG-Arena fan into a compact inline slot** in
+  `BottomBar`'s right cluster (§3, §5): heavy overlap at rest, only a slight spread on hover, and
+  enlarging is now driven by a persistent click (`uiStore.selectedCardId` + `<Card forceEnlarged>`)
+  rather than hover. The reachability-invariant hover-lift machinery was retired along with it.
 
 | Area | Plan | As-built | Where |
 |---|---|---|---|
@@ -814,9 +892,9 @@ areas/snappoints, **C** cards & hand, **D** resources & faction UI). In one line
 | Event-card / combat-card re-encoding (Iteration 1) | "Re-encoding... to WebP/AVIF... is encouraged" (for all card categories) | Only applied to the Iteration 1 sliced event-card cells (`.webp`); combat cards and the card back stayed as source `.jpg`. **Superseded in Iteration 2**: the sliced `.webp` cells and the sprite sheet they came from are gone entirely — see the next row | `public/assets/cards/` |
 | Event-card sprite sheet (Iteration 2) | Docs `iteration2/01-data-model-and-assets.md` §4.5 says "wire the new high-quality event-card files" | Went further than "wire in": the upstream sprite sheet (`eventcardsfront.jpg`) and `event/new/` were removed entirely in the shared assets tree, so the slicing pipeline has no source to slice. `eventCardGrid.ts`/`eventCardGrid.test.ts` are left in the tree, intact, but **unused dead code** rather than being deleted or repurposed | `src/engine/eventCardGrid.ts`, `scripts/prep-assets.mjs` header comment |
 | Fixture cluster size (Iteration 2) | `iteration2/01` §5.1: "may keep 1-2 extra [planets]" for panning coverage — extending it is explicitly optional, not required | Dropped all 3 extra Iteration 1 panning planets (`antigaprime, chausara, paladinobelt`) rather than keeping any, since their old `directions` conflicted with the new manifest and reconciling them wasn't required | `src/engine/fixtures/playerView.ts` header comment |
-| Unit-to-area assignment (Iteration 2) | `iteration2/02` describes per-area snappoints or units; doesn't mandate a specific distribution algorithm for existing fixture unit groups | Round-robin across a planet's areas (`UnitGroupTokens.tsx`), explicitly presentational — the engine doesn't yet expose real per-area occupancy, so this is a TODO seam, not a modeled rule | `src/scene/map/tokens/UnitGroupTokens.tsx` |
+| Unit-to-area assignment (Iteration 2, superseded 2.1) | `iteration2/02` describes per-area snappoints or units; doesn't mandate a specific distribution algorithm for existing fixture unit groups | Iteration 2 shipped round-robin display only (`UnitGroupTokens.tsx`), explicitly presentational since the store didn't yet expose real per-area occupancy. **Iteration 2.1 closed this seam**: `UnitGroup.areaIndex` is real data, seeded per fixture group and updated by `gameStore.moveUnitGroup` on drop | `src/engine/types.ts`, `src/scene/map/tokens/UnitGroupTokens.tsx`, `src/state/gameStore.ts` |
 | Concurrency-capped image queue | Spec: "cap concurrent fetches/decodes" (no concrete design mandated) | Implemented as a standalone, unit-tested pure module (`createConcurrencyQueue`), shared module-wide with an `inFlight` de-dupe map | `src/hud/common/loadQueue.ts` |
-| Shared pop layer | Conceptual `z-40` layer described in `03-layout-system.md` §2 | Formalized as a dedicated `<PopLayerProvider>` + context, rather than an ad hoc portal target per consumer. **Iteration 2**: `<CardHand>` no longer uses it (own fixed overlay instead) — see §5 | `src/hud/common/PopLayer.tsx` / `popLayerContext.ts` |
+| Shared pop layer | Conceptual `z-40` layer described in `03-layout-system.md` §2 | Formalized as a dedicated `<PopLayerProvider>` + context, rather than an ad hoc portal target per consumer. **Iteration 2**: `<CardHand>` briefly stopped using it (own fixed overlay instead). **Iteration 2.1**: `<CardHand>` is back inline and its click-enlarged card portals into the shared layer again via `<Card forceEnlarged>` — see §5 | `src/hud/common/PopLayer.tsx` / `popLayerContext.ts` |
 
 ---
 
@@ -828,10 +906,12 @@ areas/snappoints, **C** cards & hand, **D** resources & faction UI). In one line
   needed — none currently is. `globals: false`, so every test file imports `describe`/`it`/`expect`
   from `'vitest'` explicitly.
 - **Run**: `npm test` (→ `vitest run`) or `npm run test:watch`.
-- **Current status** (verified by running the suite, post-Iteration-2): **21 test files, 187
+- **Current status** (verified by running the suite, post-Iteration-2.1): **21 test files, 201
   tests, all passing.** (Iteration 1 was 14 files / 97 tests — Iteration 2 added 7 files: 6 new
   pure-logic suites plus `scripts/assetDimensions.test.ts`, which lives outside `src/` since it
-  checks copied `public/assets/` files rather than app logic.)
+  checks copied `public/assets/` files rather than app logic. Iteration 2.1 is a fix pass on
+  existing files — no new test files, but `gameStore.test.ts`, `z-axis.test.ts`, and
+  `handLayout.test.ts` gained/changed cases, netting 187 → 201 tests.)
 
 | File | Covers |
 |---|---|
@@ -840,7 +920,7 @@ areas/snappoints, **C** cards & hand, **D** resources & faction UI). In one line
 | `src/engine/fixtures/planetManifest.test.ts` | (Iter. 2) `parsePlanetFilename` filename-parsing rules; cross-checks `PLANET_MANIFEST` against the real on-disk planet-marker directory |
 | `src/hud/bottom/resourceLayout.test.ts` | (Iter. 2) `groupResources` (per-planet crystal/gas grouping), `stackOffset`, `STRIP_HEIGHT_PX` derivation |
 | `src/hud/common/cardPosition.test.ts` | Enlarged-card overlay clamping/centering |
-| `src/hud/common/handLayout.test.ts` | (Rewritten Iter. 2) `handStep`/`computeHandLayout` count-driven spacing, `handHoverLift`/`focusedCardLift`/`focusedCardScale` and the reachability-invariant derivations |
+| `src/hud/common/handLayout.test.ts` | (Rewritten Iter. 2, rewritten again Iter. 2.1) `handRestStep`/`handHoverStep`/`computeHandLayout` count-driven spacing for the compact inline hand; the Iter. 2 reachability-invariant derivations (`handHoverLift`/`focusedCardLift`/`focusedCardScale`) are gone along with the model they supported |
 | `src/hud/common/initials.test.ts` | Leader-name → 2-letter initials rule (stop-word handling) |
 | `src/hud/common/loadQueue.test.ts` | Concurrency-capped task queue |
 | `src/hud/common/opponents.test.ts` | `selectOpponents` (excludes local player) |
@@ -877,7 +957,6 @@ Every deliberate seam is marked in source with a `TODO` comment; the significant
 | Cross-boundary DOM→Canvas drop | The drop-target registry (`uiStore.dropTargets`) is deliberately source-agnostic so a future DOM-originated drag (a card from a popup) could feed the same `onDrop` path, bridging via the same `screenToNdc`/ground-raycast helpers already used for intra-map drag — documented but not implemented | `src/scene/dnd/types.ts`, `src/scene/lib/ground.ts` header comments |
 | Real menu/settings | Menu button opens a static "not implemented" popover only | `src/hud/top/TopBar.tsx` |
 | Opponent-card interaction | Clicking a `<PlayerOverviewCard>` does nothing (by design — out of scope per the plan's maintainer answer, not a bug) | `src/hud/left/PlayerOverviewCard.tsx` |
-| Per-area unit occupancy (iter. 2) | Unit groups are distributed across a planet's areas round-robin for display; the store/engine still only tracks planet-level membership, not which area a group occupies | `src/scene/map/tokens/UnitGroupTokens.tsx`, `src/scene/map/AreaMarkers.tsx` (`onDrop` TODO comment) |
 | Dead code: event-card sprite-sheet slicing (iter. 2) | `eventCardGrid.ts`/`eventCardGrid.test.ts` are no longer called from anywhere (the sprite sheet they sliced was removed upstream) — a candidate for deletion rather than a seam to build on | `src/engine/eventCardGrid.ts` |
 
 **Resolved in Iteration 2 — planet label bleed**: the Iteration 1 limitation here (world-space
@@ -887,7 +966,17 @@ face art (§4.2 item 4). The old screenshots that showed the bleed
 ([`04-menu-open.png`](../agents/verification/04-menu-open.png),
 [`05-hand-open.png`](../agents/verification/05-hand-open.png)) are stale and predate Iteration 2.
 
-**New Iteration 2 items**:
+**Resolved in Iteration 2.1**: the "Per-area unit occupancy" seam listed above in Iteration 2's
+version of this table is gone — `UnitGroup.areaIndex` is now real data, seeded per fixture group
+and updated by `gameStore.moveUnitGroup` on every area-targeted drop (§4.4/§4.6). The order-marker
+row in §4.4's token table is no longer an owner-tinted placeholder color but the real, textured
+`hexagon.obj` model. The z-axis marker rotation bug flagged below (arc pointing at the planet
+instead of away from it) is fixed — `ORDER_HEX_LOCAL`/`Z_AXIS_STUB_FRAC`/`Z_AXIS_TEX_INSET` still
+haven't had a live-render check, but the rotation formula itself is now correct, not just
+uncalibrated. The hand's screen-centered MTG-Arena overlay and its reachability-invariant
+hover-lift machinery are gone entirely, replaced by the compact inline hand described in §5.
+
+**New Iteration 2 items** (still relevant post-2.1 except where noted):
 
 - **Z-axis marker "black-key" approach is a UV crop, not a real chroma-key**: like the planet face
   texture (§4.2 item 3), the yellow z-axis marker avoids sampling its source JPG's black background
@@ -895,13 +984,16 @@ face art (§4.2 item 4). The old screenshots that showed the bleed
   This works because the current art (`yellow.jpg`) is a single fixed asset with a known, centered
   half-circle; a future marker color/art with a different border margin would need the inset
   recalibrated (or a real shader key) rather than working automatically.
-- **Live-browser visual sign-off still pending for Iteration 2**: this doc, the fixture/unit tests,
-  and `npm run build`/`lint`/`test` are all green, but no fresh screenshots of the running app with
-  the new areas/z-axis markers/hand/resource panel/hero art exist yet in
-  [`../agents/verification/`](../agents/verification/) — the ones there predate Iteration 2 and no
-  longer reflect the current layout (see the resolved-label-bleed note above). Calibration constants
-  tuned by inspection (`AREA_SNAP_RADIUS_FRAC`, `ORDER_HEX_LOCAL`, `Z_AXIS_STUB_FRAC`,
-  `Z_AXIS_TEX_INSET`) should be re-checked against a live render before treating them as final.
+- **Live-browser visual sign-off still pending for Iteration 2 / 2.1**: this doc, the fixture/unit
+  tests, and `npm run build`/`lint`/`test` are all green, but no fresh screenshots of the running
+  app with the new areas/z-axis markers/order-marker art/hand/resource panel/hero art exist yet in
+  [`../agents/verification/`](../agents/verification/) — the ones there predate both Iteration 2
+  and Iteration 2.1's further changes, and no longer reflect the current layout (see the
+  resolved-label-bleed note above). Calibration constants tuned by inspection
+  (`AREA_SNAP_RADIUS_FRAC`, `ORDER_HEX_LOCAL`, `ORDER_MARKER_SCALE`, `Z_AXIS_STUB_FRAC`,
+  `Z_AXIS_TEX_INSET`) should be re-checked against a live render before treating them as final —
+  Iteration 2.1 fixed the z-axis rotation's *formula* by inspection/math, not by comparing against
+  a live render either.
 
 **Other known gaps, consistent with the plan's explicit out-of-scope list**
 ([`08-open-questions-and-risks.md`](../agents/tasks/implementation-init/08-open-questions-and-risks.md) §4): no responsive/mobile layout (desktop-landscape only,
