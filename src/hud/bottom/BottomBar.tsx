@@ -1,8 +1,9 @@
 /**
  * Area 2 — Bottom bar (docs .../05-component-specs.md §2, .../03-layout-system.md §1).
  * Full width, `--bottom-h` tall, `pointer-events: auto`, dark chrome. Horizontal flex
- * row left->right: [FactionPanel][BuildableUnits][ModuleSlots] (left cluster) ... flex
- * spacer / [EventCardsInPlay] ... [CardHand][DrawDiscardPiles] (right cluster).
+ * row left->right: [FactionPanel][BuildableUnits][ModuleSlots] (left cluster) ...
+ * [ResourceSummaryPanel] ... flex spacer / [EventCardsInPlay] ... [CardHand]
+ * [DrawDiscardPiles] (right cluster).
  *
  * Iteration 2 (docs .../iteration2/04-resources-and-faction-ui.md §1): `<ResourceCards>`
  * moved out of this left cluster (superseded by `<ResourceSummaryPanel>` below).
@@ -17,8 +18,10 @@
  * `<ResourceSummaryPanel>` (Iteration 3, docs .../iteration3/03-resources-worker-pool-and-modal.md
  * §3) previously lived as its own fixed, top-of-play-area overlay rendered by `HudOverlay.tsx`
  * — floating over the map, which maintainer feedback flagged as wrong (iteration 3.1 fix pass
- * item 1). It's now INLINE here, right after `<EventCardsInPlay>`, in the bottom play-area
- * row like every other segment — no longer a floating sibling of this bar.
+ * item 1). It's now INLINE here, in the bottom play-area row like every other segment — no
+ * longer a floating sibling of this bar. Iteration 3.1 also swapped its position with
+ * `<EventCardsInPlay>`: the resource overview now sits LEFT of the event cards (immediately
+ * after the left cluster), not right of them.
  */
 import { FactionPanel } from './FactionPanel'
 import { BuildableUnits } from './BuildableUnits'
@@ -40,10 +43,10 @@ export function BottomBar() {
         <ModuleSlots />
       </div>
 
-      <EventCardsInPlay />
+      <ResourceSummaryPanel />
 
       <div className="hud-bottom-bar__divider" />
-      <ResourceSummaryPanel />
+      <EventCardsInPlay />
 
       <div className="hud-bottom-bar__right-cluster">
         <div className="hud-bottom-bar__divider" />
