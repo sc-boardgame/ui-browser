@@ -5,11 +5,13 @@
  * occupies the BOTTOM half of the image on a black background).
  *
  * Geometry: a CircleGeometry cap (thetaStart=π, thetaLength=π) laid flat. Its UVs already
- * map onto the image's bottom half, so the black top/corners are never sampled — no square
- * tile, no black key needed; a small UV inset trims the residual black border. The base cap
- * has its arc facing local +Z; the per-stub `rotationY` (pure, tested in zAxis.ts) turns
- * that arc to face OUTWARD along the stub — round side AWAY from the planet, flat edge toward
- * it. Planet-local child so position/rotationY compose with the planet group.
+ * map onto the image's bottom half (the painted half-circle), so the black top/corners are
+ * never sampled — no square tile, no black key needed; a small UV inset trims the residual
+ * black border. The base cap bulges its arc toward local −Z; the per-stub `rotationY` (pure,
+ * tested in zAxis.ts) turns that arc to face OUTWARD along the stub — round side AWAY from the
+ * planet, flat diameter edge toward it. (FIX 3: iteration 2 shipped this arc turned 180° the
+ * wrong way — facing the planet — corrected via the +π half-turn in zAxisMarkerTransform.)
+ * Planet-local child so position/rotationY compose with the planet group.
  */
 import { useMemo } from 'react'
 import * as THREE from 'three'
@@ -44,14 +46,15 @@ export function ZAxisMarker({ stubs }: { stubs: Direction[] }) {
         const t = zAxisMarkerTransform(d)
         return (
           <group key={d} position={[t.offset.x, TOKEN_Y, t.offset.z]} rotation={[0, t.rotationY, 0]}>
-            {/* textured half-disc; arc faces local +Z (=> outward after rotationY) */}
+            {/* textured half-disc; arc bulges local −Z (=> outward after the +π rotationY) */}
             <mesh rotation={[-Math.PI / 2, 0, 0]}>
               <circleGeometry args={[Z_AXIS_MARKER_RADIUS, 48, Math.PI, Math.PI]} />
               <meshBasicMaterial map={tex} toneMapped={false} />
             </mesh>
-            {/* the marker's own snappoint anchor, just inboard of the flat edge (toward planet) */}
+            {/* the marker's own snappoint anchor, just inboard of the flat edge (local +Z,
+                which rotationY maps toward the planet) */}
             <mesh
-              position={[0, -0.01, -Z_AXIS_MARKER_RADIUS * 0.32]}
+              position={[0, -0.01, Z_AXIS_MARKER_RADIUS * 0.32]}
               rotation={[-Math.PI / 2, 0, 0]}
             >
               <ringGeometry args={[Z_AXIS_MARKER_RADIUS * 0.14, Z_AXIS_MARKER_RADIUS * 0.22, 20]} />

@@ -1,36 +1,93 @@
 /**
- * Order-marker stack (02 §4): N order markers pile up at ONE exact planet-local point over
- * the painted lower-left hexagon graphic. Unlike area/route anchors there is no radial
- * spread — every marker shares the same (x, z) and differs only in stack height (+Y), so
- * they read as a physical pile. Owner-tinted. Primitive hex meshes only.
+ * Order-marker stack (02 §4 / FIX 2): N order markers pile up at ONE exact planet-local
+ * point over the painted lower-left hexagon graphic. Unlike area/route anchors there is no
+ * radial spread — every marker shares the same (x, z) and differs only in stack height (+Y),
+ * so they read as a physical pile.
+ *
+ * FIX 2: each marker is the REAL order art on the real hexagon.obj (a thin hexagonal prism
+ * lying flat in XZ — its top face reads flat from the camera). The order JPGs pack BOTH faces
+ * of the token and hexagon.obj carries AUTHORED UVs mapping its top/bottom caps onto them, so
+ * we just load the model + texture and trust the UVs (no owner tint anymore). Markers are
+ * noticeably larger than the old primitive (ORDER_MARKER_SCALE) and centered on ORDER_HEX_LOCAL.
  */
+import { useMemo } from 'react'
+import * as THREE from 'three'
+import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
+import { useLoader } from '@react-three/fiber'
 import type { OrderSlot } from '../../../engine/types'
 import { PLANET_DISC_RADIUS } from '../../constants'
 import {
   TOKEN_Y,
-  ORDER_SLOT_RADIUS,
   ORDER_HEX_LOCAL,
   ORDER_MARKER_STACK_DY,
+  ORDER_MARKER_SCALE,
 } from '../../sceneConstants'
 import { artToLocal } from '../areas'
 import { orderStackY } from './layout'
 
-export function OrderMarkerStack({
-  slots,
-  colorOf,
-}: {
-  slots: OrderSlot[]
-  colorOf: (ownerId: string) => string
-}) {
+const HEXAGON_OBJ = '/assets/models/hexagon.obj'
+
+/** OrderSlot.kind -> order-marker art. 'mobilize'/'build'/'research' use the plain variants;
+ *  'unknown' (and any missing kind) falls back to the neutral special-order face. Fixed order
+ *  so the loaded-texture array can be indexed by kind. */
+const ORDER_KIND_ART = {
+  build: '/assets/markers/orders/build.jpg',
+  mobilize: '/assets/markers/orders/mobilize.jpg',
+  research: '/assets/markers/orders/research.jpg',
+  unknown: '/assets/markers/orders/specialorder.jpg',
+} as const satisfies Record<NonNullable<OrderSlot['kind']>, string>
+
+const ORDER_KINDS = ['build', 'mobilize', 'research', 'unknown'] as const
+const ORDER_URLS: string[] = ORDER_KINDS.map((k) => ORDER_KIND_ART[k])
+
+/** First mesh geometry of the loaded OBJ, cached per url (shared across every planet; lives
+ *  for the app lifetime like useWorldModel's split cache — StrictMode-safe, never re-created). */
+const hexGeoCache = new Map<string, THREE.BufferGeometry>()
+function useHexagonGeometry(): THREE.BufferGeometry {
+  const obj = useLoader(OBJLoader, HEXAGON_OBJ)
+  return useMemo(() => {
+    const cached = hexGeoCache.get(HEXAGON_OBJ)
+    if (cached) return cached
+    let geo: THREE.BufferGeometry | null = null
+    obj.traverse((child) => {
+      const mesh = child as THREE.Mesh
+      if (!geo && mesh.isMesh) geo = mesh.geometry as THREE.BufferGeometry
+    })
+    const result: THREE.BufferGeometry = geo ?? new THREE.BufferGeometry()
+    hexGeoCache.set(HEXAGON_OBJ, result)
+    return result
+  }, [obj])
+}
+
+export function OrderMarkerStack({ slots }: { slots: OrderSlot[] }) {
+  const geo = useHexagonGeometry()
+  // Fixed, shared textures (cached by useLoader; StrictMode-safe). Correct color space set once.
+  const textures = useLoader(THREE.TextureLoader, ORDER_URLS)
+  const texByKind = useMemo(() => {
+    const map = {} as Record<(typeof ORDER_KINDS)[number], THREE.Texture>
+    ORDER_KINDS.forEach((k, i) => {
+      const t = textures[i]
+      t.colorSpace = THREE.SRGBColorSpace
+      t.anisotropy = 4
+      t.needsUpdate = true
+      map[k] = t
+    })
+    return map
+  }, [textures])
+
   // Exact snappoint over the painted hexagon (art space -> planet-local, §1.1 transform).
   const p = artToLocal(ORDER_HEX_LOCAL.u, ORDER_HEX_LOCAL.v, PLANET_DISC_RADIUS)
   return (
     <group position={[p.x, 0, p.z]}>
       {slots.map((slot, i) => (
-        <mesh key={slot.id} position={[0, orderStackY(i, TOKEN_Y, ORDER_MARKER_STACK_DY), 0]}>
-          {/* hexagon = 6-segment cylinder, axis up so the flat hex face reads from above */}
-          <cylinderGeometry args={[ORDER_SLOT_RADIUS, ORDER_SLOT_RADIUS, 0.05, 6]} />
-          <meshStandardMaterial color={colorOf(slot.ownerId)} roughness={0.6} />
+        <mesh
+          key={slot.id}
+          geometry={geo}
+          position={[0, orderStackY(i, TOKEN_Y, ORDER_MARKER_STACK_DY), 0]}
+          scale={ORDER_MARKER_SCALE}
+        >
+          {/* real order art on the hexagon prism's authored UVs; flat top face reads from camera */}
+          <meshStandardMaterial map={texByKind[slot.kind ?? 'unknown']} roughness={0.55} metalness={0.0} />
         </mesh>
       ))}
     </group>

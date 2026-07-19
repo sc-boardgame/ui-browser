@@ -3,9 +3,11 @@
  * pointer-down begins a token drag (uiStore.drag) and stops propagation so it does NOT
  * start a pan. The chip being dragged hides here — the floating copy lives in <DragLayer/>.
  *
- * Iteration 2: units live in AREAS, not a single band. Groups are distributed across the
- * planet's area centroids (round-robin for the prototype — the real per-area occupancy
- * comes from the engine later); multiple groups sharing an area spread on X within it.
+ * Iteration 2: units live in AREAS, not a single band. Each group renders at its OWN
+ * `areaIndex` area centroid (the per-area assignment is real data on `UnitGroup`, updated
+ * by gameStore.moveUnitGroup on drop — no more round-robin display). Multiple groups sharing
+ * an area spread on X within it. A group whose `areaIndex` is out of range for this planet's
+ * area count clamps to the nearest valid area rather than crashing.
  */
 import type { ThreeEvent } from '@react-three/fiber'
 import type { PlanetId, UnitGroup } from '../../../engine/types'
@@ -29,9 +31,14 @@ export function UnitGroupTokens({
   const drag = useUiStore((s) => s.drag)
   const setDrag = useUiStore((s) => s.setDrag)
 
-  // Bucket groups into areas round-robin, preserving order.
+  // Bucket groups by their real per-area assignment (UnitGroup.areaIndex), preserving order.
+  // An out-of-range areaIndex clamps to the nearest valid area so a stale/bad index can't
+  // crash or drop a token (areas is guaranteed non-empty when this renders).
   const buckets: UnitGroup[][] = areas.map(() => [])
-  groups.forEach((g, i) => buckets[i % areas.length].push(g))
+  groups.forEach((g) => {
+    const ai = Math.min(Math.max(g.areaIndex, 0), areas.length - 1)
+    buckets[ai].push(g)
+  })
 
   return (
     <group>

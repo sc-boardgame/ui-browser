@@ -48,11 +48,11 @@ function AreaDropTarget({
       worldAnchor: new THREE.Vector3(world.x + r.x, TOKEN_Y, world.z + r.z),
       accepts: (p: DragPayload) => p.kind === 'unitGroup',
       onDrop: (p: DragPayload) => {
-        // Optimistic local move into this planet (prototype). Area is presentational for
-        // now (round-robin in UnitGroupTokens); the store tracks planet membership only.
-        // TODO: reconcile with server events — record the target areaIndex once the
-        // engine/gameStore models per-area occupancy.
-        if (p.from) moveUnitGroup(p.id, p.from as PlanetId, planetId)
+        // Optimistic local move into THIS area of this planet (prototype). The target knows
+        // its own `area.index`, so the store records real per-area occupancy — including the
+        // same-planet area→area move (from === this planet, only areaIndex changes).
+        // TODO: reconcile with server events.
+        if (p.from) moveUnitGroup(p.id, p.from as PlanetId, planetId, area.index)
       },
     }
   }, [planetId, area.index, area.local, world.x, world.z, rotationY, moveUnitGroup])

@@ -53,12 +53,20 @@ export interface GameStoreState {
   /** Called once at bootstrap by EngineProvider with the mock/real view + catalog. */
   seed: (view: PlayerView, catalog: Catalog) => void
   /**
-   * Optimistic local move of a unit-group token from one planet to another, called by
-   * the Scene agent's drag-drop on a valid drop. Mutates `planets` only.
+   * Optimistic local move of a unit-group token from one planet AREA to another, called by
+   * the Scene agent's per-area drag-drop on a valid drop. Moves the group to `toPlanetId`
+   * AND sets its `areaIndex = toAreaIndex`. Handles the same-planet area→area move
+   * (`fromPlanetId === toPlanetId`, only `areaIndex` changes) in place — the group is never
+   * dropped/lost. Mutates `planets` only.
    * TODO: reconcile with server events — this is a prototype-only optimistic update;
    * a real client would instead dispatch a command and apply the resulting event(s).
    */
-  moveUnitGroup: (unitGroupId: string, fromPlanetId: PlanetId, toPlanetId: PlanetId) => void
+  moveUnitGroup: (
+    unitGroupId: string,
+    fromPlanetId: PlanetId,
+    toPlanetId: PlanetId,
+    toAreaIndex: number,
+  ) => void
 }
 
 export const useGameStore = create<GameStoreState>((set) => ({
@@ -85,18 +93,38 @@ export const useGameStore = create<GameStoreState>((set) => ({
       ready: true,
     }),
 
-  moveUnitGroup: (unitGroupId, fromPlanetId, toPlanetId) =>
+  moveUnitGroup: (unitGroupId, fromPlanetId, toPlanetId, toAreaIndex) =>
     set((state) => {
       const fromPlanet = state.planets.find((p) => p.id === fromPlanetId)
       const group = fromPlanet?.unitGroups.find((g) => g.id === unitGroupId)
       if (!fromPlanet || !group) return state
 
+      // The group with its new per-area assignment; a fresh object so we never mutate the
+      // existing snapshot in place. TODO: reconcile with server events.
+      const moved = { ...group, areaIndex: toAreaIndex }
+
+      // Same-planet area→area move: only the group's areaIndex changes; keep it on this
+      // planet (do not drop/re-add across a filter+append, which would lose it if
+      // from===to were handled by the cross-planet branches below in the wrong order).
+      if (fromPlanetId === toPlanetId) {
+        const planets = state.planets.map((planet) =>
+          planet.id === fromPlanetId
+            ? {
+                ...planet,
+                unitGroups: planet.unitGroups.map((g) => (g.id === unitGroupId ? moved : g)),
+              }
+            : planet,
+        )
+        return { planets }
+      }
+
+      // Cross-planet move: remove from source, append (with updated areaIndex) to target.
       const planets = state.planets.map((planet) => {
         if (planet.id === fromPlanetId) {
           return { ...planet, unitGroups: planet.unitGroups.filter((g) => g.id !== unitGroupId) }
         }
         if (planet.id === toPlanetId) {
-          return { ...planet, unitGroups: [...planet.unitGroups, group] }
+          return { ...planet, unitGroups: [...planet.unitGroups, moved] }
         }
         return planet
       })

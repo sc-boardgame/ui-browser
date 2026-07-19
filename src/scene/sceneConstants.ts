@@ -33,7 +33,12 @@ export const DROP_SNAP_RADIUS = STUB_REACH
 export const TOKEN_Y = 0.22 // just above the 0.2-high disc top
 export const UNIT_TOKEN_SIZE = PLANET_DISC_RADIUS * 0.34
 export const UNIT_TOKEN_HEIGHT = 0.12
-export const ORDER_SLOT_RADIUS = PLANET_DISC_RADIUS * 0.16
+export const ORDER_SLOT_RADIUS = PLANET_DISC_RADIUS * 0.16 // legacy primitive size (kept for reference)
+/** Uniform scale for the real order-marker model (hexagon.obj, FIX 2). The raw OBJ half-spans
+ *  0.4 world units in X; this scales it to ~PLANET_DISC_RADIUS·0.30 half-width — noticeably
+ *  larger than the old primitive token (radius ORDER_SLOT_RADIUS = disc·0.16) while still
+ *  sitting cleanly on the lower-left painted hexagon snappoint (ORDER_HEX_LOCAL). */
+export const ORDER_MARKER_SCALE = (PLANET_DISC_RADIUS * 0.3) / 0.4
 export const BASE_MARKER_SIZE = PLANET_DISC_RADIUS * 0.22
 
 // --- iteration 2: area / route / order / z-axis snappoints (see docs .../iteration2/02) ---

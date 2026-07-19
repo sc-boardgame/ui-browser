@@ -103,6 +103,10 @@ export interface UnitGroup {
   id: string
   ownerId: PlayerId
   count: number
+  // prototype shape, real per-area occupancy owned by rulesEngine/server — which area of
+  // its planet this group resides in (0-based, < the planet's areaCount). Drives per-area
+  // token placement (UnitGroupTokens) and is updated in place by gameStore.moveUnitGroup.
+  areaIndex: number
 }
 
 // prototype shape, real schema owned by rulesEngine/server — which units may occupy

@@ -6,9 +6,12 @@
  * ROUND ARC faces AWAY from the planet (outward along the stub) and its FLAT (diameter)
  * edge faces the planet. See docs/agents/tasks/iteration2/02 §5.
  *
- * Convention: the <ZAxisMarker> base geometry has its arc facing local +Z. Rotating the
- * marker about Y by `rotationY` turns that +Z arc to face DIRECTION_AXIS[d]. In three,
- * RotationY(φ) maps the base facing (0,1) → (sinφ, cosφ), so φ = atan2(dx, dz).
+ * Convention (CORRECTED — FIX 3): the <ZAxisMarker> base half-disc bulges its ROUND ARC
+ * toward local −Z (its flat diameter edge toward local +Z). Iteration 2 shipped assuming the
+ * arc faced +Z, which rendered every marker's arc turned 180° the wrong way — pointing at the
+ * planet instead of outward along the stub. The arc must face DIRECTION_AXIS[d] (outward).
+ * In three, RotationY(φ) maps the base −Z arc (0,0,−1) → (−sinφ, −cosφ); setting that equal
+ * to DIRECTION_AXIS[d] gives φ = atan2(dx, dz) + π (the half-turn is the fix).
  */
 import { DIRECTION_AXIS, STUB_REACH } from '../constants'
 import { Z_AXIS_STUB_FRAC } from '../sceneConstants'
@@ -26,16 +29,18 @@ export function zAxisMarkerTransform(d: Direction): ZAxisTransform {
   const reach = STUB_REACH * Z_AXIS_STUB_FRAC
   return {
     offset: { x: axis.x * reach, z: axis.z * reach },
-    rotationY: Math.atan2(axis.x, axis.z),
+    // +π: the base arc bulges local −Z, so a half-turn is needed to face it outward (FIX 3).
+    rotationY: Math.atan2(axis.x, axis.z) + Math.PI,
   }
 }
 
 /**
- * The unit vector the arc faces after `rotationY` is applied to the base (+Z) arc. Used to
- * assert "arc faces away from the planet" == DIRECTION_AXIS[d].
+ * The unit vector the ROUND ARC faces after `rotationY` is applied to the base (local −Z)
+ * arc. RotationY(φ)·(0,0,−1) = (−sinφ, −cosφ). Used to assert "arc faces AWAY from the
+ * planet" == DIRECTION_AXIS[d] (outward along the stub).
  */
 export function arcFacing(rotationY: number): { x: number; z: number } {
-  return { x: Math.sin(rotationY), z: Math.cos(rotationY) }
+  return { x: -Math.sin(rotationY), z: -Math.cos(rotationY) }
 }
 
 export interface ZAxisSnap {

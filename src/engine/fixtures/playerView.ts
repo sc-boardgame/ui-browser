@@ -118,7 +118,7 @@ const planets: PlanetState[] = [
     pos: { x: 0, z: 0 },
     directions: EREBUSSTATION.directions, // R -> vyctorv (real); L is an unconnected stub
     orderSlots: [{ id: 'erebusstation-slot0', ownerId: ARCTURUS, kind: 'mobilize' }],
-    unitGroups: [{ id: 'ug1', ownerId: ARCTURUS, count: 2 }],
+    unitGroups: [{ id: 'ug1', ownerId: ARCTURUS, count: 2, areaIndex: 0 }], // area 0 (of 2)
     base: { ownerId: ARCTURUS },
     areaCount: EREBUSSTATION.areaCount,
     areas: areasFor('erebusstation', EREBUSSTATION.areaCount),
@@ -132,7 +132,7 @@ const planets: PlanetState[] = [
       { id: 'vyctorv-slot0', ownerId: ARCTURUS, kind: 'build' },
       { id: 'vyctorv-slot1', ownerId: ALDARIS, kind: 'unknown' },
     ],
-    unitGroups: [{ id: 'ug2', ownerId: ALDARIS, count: 1 }],
+    unitGroups: [{ id: 'ug2', ownerId: ALDARIS, count: 1, areaIndex: 1 }], // area 1 (of 2)
     base: { ownerId: ALDARIS },
     areaCount: VYCTORV.areaCount,
     areas: areasFor('vyctorv', VYCTORV.areaCount),
@@ -147,9 +147,11 @@ const planets: PlanetState[] = [
       { id: 'tarsonis-slot1', ownerId: QUEEN_OF_BLADES, kind: 'unknown' },
       { id: 'tarsonis-slot2', ownerId: ALDARIS, kind: 'research' },
     ],
+    // Two groups seeded in DIFFERENT areas (0 and 2) of the SAME planet — directly
+    // exercises the per-area membership / same-planet area→area move fix.
     unitGroups: [
-      { id: 'ug3', ownerId: ARCTURUS, count: 2 },
-      { id: 'ug4', ownerId: QUEEN_OF_BLADES, count: 1 },
+      { id: 'ug3', ownerId: ARCTURUS, count: 2, areaIndex: 0 },
+      { id: 'ug4', ownerId: QUEEN_OF_BLADES, count: 1, areaIndex: 2 },
     ],
     base: { ownerId: ARCTURUS },
     areaCount: TARSONIS.areaCount,
@@ -164,9 +166,10 @@ const planets: PlanetState[] = [
       { id: 'bhekarro-slot0', ownerId: JIM_RAYNOR, kind: 'mobilize' },
       { id: 'bhekarro-slot1', ownerId: QUEEN_OF_BLADES, kind: 'build' },
     ],
+    // Two groups in different areas (1 and 2) of Bhekar Ro (areaCount 3).
     unitGroups: [
-      { id: 'ug5', ownerId: JIM_RAYNOR, count: 2 },
-      { id: 'ug6', ownerId: QUEEN_OF_BLADES, count: 3 },
+      { id: 'ug5', ownerId: JIM_RAYNOR, count: 2, areaIndex: 1 },
+      { id: 'ug6', ownerId: QUEEN_OF_BLADES, count: 3, areaIndex: 2 },
     ],
     base: { ownerId: JIM_RAYNOR },
     areaCount: BHEKARRO.areaCount,

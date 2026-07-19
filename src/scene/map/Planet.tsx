@@ -141,9 +141,7 @@ export function Planet({
       {/* per-area anchors + per-area drop targets */}
       <AreaMarkers planetId={planet.id} areas={areas} world={world} rotationY={rotationY} />
 
-      {planet.orderSlots.length > 0 && (
-        <OrderMarkerStack slots={planet.orderSlots} colorOf={colorOf} />
-      )}
+      {planet.orderSlots.length > 0 && <OrderMarkerStack slots={planet.orderSlots} />}
       {planet.unitGroups.length > 0 && (
         <UnitGroupTokens
           planetId={planet.id}

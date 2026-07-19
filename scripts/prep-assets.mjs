@@ -51,7 +51,20 @@ const COMBAT_CARD_IDS = [0, 1, 2, 3, 4, 5, 6] // fixtures/catalog.ts COMBAT_CARD
 // only the ids actually used by the fixture are copied.
 const PLANET_IDS = ['erebusstation', 'vyctorv', 'tarsonis', 'bhekarro']
 
-const MODEL_FILES = ['WorldLR.obj', 'WorldLRD.obj', 'WorldULD.obj', 'WorldUD.obj'] // scene/constants.ts worldModelUrl() combos used (LR, LRD, ULD, UD)
+const MODEL_FILES = [
+  'WorldLR.obj',
+  'WorldLRD.obj',
+  'WorldULD.obj',
+  'WorldUD.obj', // scene/constants.ts worldModelUrl() combos used (LR, LRD, ULD, UD)
+  'hexagon.obj', // iteration 2 FIX 2: the real order-marker hexagon prism (authored UVs)
+]
+
+// Order markers (FIX 2) — the real double-faced order-marker art on hexagon.obj. Each JPG
+// packs BOTH faces of the token (the OBJ's top/bottom caps carry authored UVs for them). We
+// copy only the kinds the fixture's OrderSlot.kind union maps to (see OrderSlots.tsx):
+//   mobilize/build/research -> plain variants; 'unknown' -> specialorder (neutral placeholder).
+// (gold variants exist for an upgraded state not modeled this iteration.)
+const ORDER_MARKER_FILES = ['build', 'mobilize', 'research', 'specialorder']
 
 // Z-axis half-circle route markers (01 §4.2) — the mockup's are yellow; copy the
 // color(s) the fixture actually references (fixtures/playerView.ts's zAxisStubs are
@@ -150,6 +163,15 @@ async function main() {
   console.log('\nModels D — World*.obj (referenced variants only):')
   for (const file of MODEL_FILES) {
     await copyOne(`main/shared/models/${file}`, `models/${file}`, 'model')
+  }
+
+  console.log('\nOrder markers — double-faced order art for hexagon.obj (untouched):')
+  for (const kind of ORDER_MARKER_FILES) {
+    await copyOne(
+      `main/terran/arcturusmengsk/marker/orders/${kind}.jpg`,
+      `markers/orders/${kind}.jpg`,
+      'order',
+    )
   }
 
   console.log('\nZ-axis — half-circle route markers (near-native, untouched):')
