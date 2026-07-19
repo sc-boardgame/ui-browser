@@ -28,7 +28,6 @@ import { areaSnappoints } from './areas'
 import { AreaMarkers } from './AreaMarkers'
 import { OrderMarkerStack } from './tokens/OrderSlots'
 import { UnitGroupTokens } from './tokens/UnitGroupTokens'
-import { BaseMarker } from './tokens/BaseMarker'
 import { ZAxisMarker } from './tokens/ZAxisMarker'
 
 export function Planet({
@@ -150,7 +149,6 @@ export function Planet({
           colorOf={colorOf}
         />
       )}
-      {planet.base && <BaseMarker color={colorOf(planet.base.ownerId)} />}
       {planet.zAxisStubs && planet.zAxisStubs.length > 0 && (
         <ZAxisMarker stubs={planet.zAxisStubs} />
       )}

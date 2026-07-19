@@ -61,6 +61,56 @@ describe('3 areas — "Y" with the stem DOWN (top wedge, two bottoms)', () => {
   })
 })
 
+describe('3-area centroids raised on the face (iteration 3, A3)', () => {
+  const scale = R * AREA_SNAP_RADIUS_FRAC
+  // Pre-iteration-3 reference values (the CENTROIDS[3] this replaced): top {u:0,v:1},
+  // bottom-left {u:-1,v:-1}, bottom-right {u:1,v:-1}. artToLocal's z = -v·scale, so a
+  // LARGER v means a MORE NEGATIVE (higher/"back") z — "raised" in local-z terms.
+  const oldTopZ = -1 * scale
+  const oldBottomZ = -(-1) * scale // = scale
+  const [top, bl, br] = areaSnappoints(3, R)
+
+  it('the top wedge moved further toward the back/top of the face (new v > old v => more negative z)', () => {
+    expect(top.local.z).toBeLessThan(oldTopZ)
+  })
+  it('the two bottom wedges moved up toward center (new v > old v => smaller +z than before)', () => {
+    expect(bl.local.z).toBeLessThan(oldBottomZ)
+    expect(br.local.z).toBeLessThan(oldBottomZ)
+  })
+  it('x-symmetry and center-line placement are preserved by the raise', () => {
+    expect(Math.abs(top.local.x)).toBeLessThan(EPS)
+    expect(bl.local.x).toBeCloseTo(-br.local.x, 9)
+    expect(bl.local.z).toBeCloseTo(br.local.z, 9)
+  })
+  it('all three stay inside the disc (magnitude < discRadius)', () => {
+    for (const s of [top, bl, br]) {
+      const dist = Math.hypot(s.local.x, s.local.z)
+      expect(dist).toBeLessThan(R)
+    }
+  })
+})
+
+describe('2- and 4-area centroids are unchanged by the A3 raise', () => {
+  it('2-area centroids match the original ±x, z=0 layout', () => {
+    const snaps = areaSnappoints(2, R)
+    const scale = R * AREA_SNAP_RADIUS_FRAC
+    expect(snaps[0].local.x).toBeCloseTo(-scale, 9)
+    expect(snaps[0].local.z).toBeCloseTo(0, 9)
+    expect(snaps[1].local.x).toBeCloseTo(scale, 9)
+    expect(snaps[1].local.z).toBeCloseTo(0, 9)
+  })
+  it('4-area centroids match the original quadrant layout', () => {
+    const snaps = areaSnappoints(4, R)
+    const s = R * AREA_SNAP_RADIUS_FRAC
+    expect(snaps.map((sn) => sn.local)).toEqual([
+      { x: -s, z: -s },
+      { x: s, z: -s },
+      { x: -s, z: s },
+      { x: s, z: s },
+    ])
+  })
+})
+
 describe('4 areas — quadrants (the four sign combinations)', () => {
   const snaps = areaSnappoints(4, R)
   it('produces exactly the four (±x, ±z) sign pairs in TL,TR,BL,BR order', () => {

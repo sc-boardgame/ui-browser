@@ -2,8 +2,9 @@
  * gameStore — the PlayerView-shaped snapshot the whole app renders from.
  * Treat as SERVER-OWNED (see docs .../02-tech-architecture.md §3): seeded once by
  * `seed()` at bootstrap (EngineProvider calls engineClient.getView()/getCatalog()),
- * and — for the prototype only — optimistically mutated by `moveUnitGroup` on drag,
- * with a `// TODO: reconcile with server events` marker. Do not scatter game state
+ * and — for the prototype only — optimistically mutated by `moveUnitGroup` / (iteration 3)
+ * `moveRouteMarker` on drag, each with a `// TODO: reconcile with server events` marker.
+ * Do not scatter game state
  * into component `useState`; add narrow selectors instead (e.g.
  * `useGameStore(s => s.players)`) so consumers only re-render on relevant changes.
  */
@@ -16,6 +17,7 @@ import type {
   Phase,
   LocalPlayerState,
   PlanetState,
+  RouteMarkerState,
 } from '../engine/types'
 
 const emptyCatalog: Catalog = {
@@ -46,6 +48,10 @@ export interface GameStoreState {
   connections: [PlanetId, PlanetId][]
   localPlayer: LocalPlayerState
   catalog: Catalog
+  /** [Iteration 3, A5/B3] Placeholder route markers — see engine/types.ts's
+   *  `RouteMarkerState` header comment for the shared A5/B3 data-path rationale. Defaults
+   *  to `[]` when the view doesn't seed any (optional field). */
+  routeMarkers: RouteMarkerState[]
   /** True once EngineProvider has seeded the store from engineClient. */
   ready: boolean
 
@@ -67,6 +73,13 @@ export interface GameStoreState {
     toPlanetId: PlanetId,
     toAreaIndex: number,
   ) => void
+  /**
+   * [Iteration 3, A5/B3] Optimistic local move of a placeholder route marker onto a
+   * different route snappoint (`toRouteId`, == that route's own DropTargetId), called by a
+   * route drop target's `onDrop`. Same prototype-only pattern as `moveUnitGroup`.
+   * TODO: reconcile with server events.
+   */
+  moveRouteMarker: (markerId: string, toRouteId: string) => void
 }
 
 export const useGameStore = create<GameStoreState>((set) => ({
@@ -78,6 +91,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
   connections: [],
   localPlayer: emptyLocalPlayer,
   catalog: emptyCatalog,
+  routeMarkers: [],
   ready: false,
 
   seed: (view, catalog) =>
@@ -89,6 +103,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
       planets: view.planets,
       connections: view.connections,
       localPlayer: view.localPlayer,
+      routeMarkers: view.routeMarkers ?? [],
       catalog,
       ready: true,
     }),
@@ -130,4 +145,12 @@ export const useGameStore = create<GameStoreState>((set) => ({
       })
       return { planets }
     }),
+
+  moveRouteMarker: (markerId, toRouteId) =>
+    set((state) => ({
+      // TODO: reconcile with server events — prototype-only optimistic update.
+      routeMarkers: state.routeMarkers.map((m) =>
+        m.id === markerId ? { ...m, routeId: toRouteId } : m,
+      ),
+    })),
 }))

@@ -38,10 +38,14 @@ const CENTROIDS: Record<2 | 3 | 4, { u: number; v: number }[]> = {
     { u: -1, v: 0 },
     { u: 1, v: 0 },
   ],
+  // [Iteration 3, A3] Pushed up (v increased) from the Iteration-2 values ({u:0,v:1},
+  // {u:-1,v:-1}, {u:1,v:-1}) — the three markers sat too low, crowding the wedge
+  // dividers. Top wedge raised further; the two bottom wedges lifted toward center.
+  // CENTROIDS[2] / CENTROIDS[4] are untouched.
   3: [
-    { u: 0, v: 1 },
-    { u: -1, v: -1 },
-    { u: 1, v: -1 },
+    { u: 0, v: 1.25 },
+    { u: -1, v: -0.55 },
+    { u: 1, v: -0.55 },
   ],
   4: [
     { u: -1, v: 1 },

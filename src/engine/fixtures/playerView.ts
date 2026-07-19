@@ -26,6 +26,7 @@ import type {
   PlayerSummary,
   PlayerView,
   ResourceCardState,
+  RouteMarkerState,
 } from '../types'
 import { PLANET_MANIFEST_BY_ID } from './planetManifest'
 
@@ -184,6 +185,16 @@ const connections: [PlanetId, PlanetId][] = [
   [planetId('tarsonis'), planetId('bhekarro')],
 ]
 
+// [Iteration 3, A5] One placeholder route marker per real connection, so every route
+// snappoint starts with something to drag (01 §A5 "Where markers spawn"). `routeId` MUST
+// equal that connection's `RouteSnap.id` (`route-<a>-<b>`, see scene/map/routes.ts's
+// `routeSnappoints` — built from this same `connections` list) so the marker renders at the
+// right snappoint and the drag-origin lookup in useDragToken.ts resolves directly.
+const routeMarkers: RouteMarkerState[] = connections.map(([a, b], i) => ({
+  id: `routemarker-${i}`,
+  routeId: `route-${a}-${b}`,
+}))
+
 // Resource cards for bhekarro/vyctorv/tarsonis (see 01 §5.2). Type (crystal/gas) is NOT
 // encoded in the filename — each was determined by opening the actual JPG and reading
 // the colored strip + printed value (blue strip = crystal/"mineral deposit", green
@@ -251,6 +262,7 @@ export const mockPlayerView: PlayerView = {
   players,
   planets,
   connections,
+  routeMarkers,
   localPlayer: {
     buildableUnits: [
       'marine',

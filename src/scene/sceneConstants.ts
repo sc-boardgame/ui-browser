@@ -31,15 +31,18 @@ export const DROP_SNAP_RADIUS = STUB_REACH
 
 // --- token / attachment sizing (derived from the disc radius) ---
 export const TOKEN_Y = 0.22 // just above the 0.2-high disc top
-export const UNIT_TOKEN_SIZE = PLANET_DISC_RADIUS * 0.34
+/** [Iteration 3, A4.1] Halved+ from the Iteration-2 value (disc·0.34) — the numbered unit
+ *  tokens read as oversized squares crowding the wedge (current-looks.png). UnitChip's
+ *  fontSize/outline both derive from this, so the count digit shrinks in lock-step. */
+export const UNIT_TOKEN_SIZE = PLANET_DISC_RADIUS * 0.16
 export const UNIT_TOKEN_HEIGHT = 0.12
 export const ORDER_SLOT_RADIUS = PLANET_DISC_RADIUS * 0.16 // legacy primitive size (kept for reference)
 /** Uniform scale for the real order-marker model (hexagon.obj, FIX 2). The raw OBJ half-spans
- *  0.4 world units in X; this scales it to ~PLANET_DISC_RADIUS·0.30 half-width — noticeably
- *  larger than the old primitive token (radius ORDER_SLOT_RADIUS = disc·0.16) while still
- *  sitting cleanly on the lower-left painted hexagon snappoint (ORDER_HEX_LOCAL). */
-export const ORDER_MARKER_SCALE = (PLANET_DISC_RADIUS * 0.3) / 0.4
-export const BASE_MARKER_SIZE = PLANET_DISC_RADIUS * 0.22
+ *  0.4 world units in X; this scales it to ~PLANET_DISC_RADIUS·0.27 half-width.
+ *  [Iteration 3, A2] Trimmed slightly from the Iteration-2.1 value (0.30) — "a very tiny bit
+ *  smaller" per the defect screenshot, still comfortably larger than the old primitive token
+ *  (radius ORDER_SLOT_RADIUS = disc·0.16) and sitting cleanly on ORDER_HEX_LOCAL. */
+export const ORDER_MARKER_SCALE = (PLANET_DISC_RADIUS * 0.27) / 0.4
 
 // --- iteration 2: area / route / order / z-axis snappoints (see docs .../iteration2/02) ---
 /** Distance of each area's centroid marker from the disc center, as a fraction of the
@@ -52,12 +55,19 @@ export const AREA_ANCHOR_RADIUS = PLANET_DISC_RADIUS * 0.13
 /** The lower-left order-marker hexagon location, in ART SPACE (u = image right,
  *  v = image up), as a fraction of the disc radius. Mapped to planet-local via the
  *  calibrated art→local transform (x = u·R, z = −v·R). Calibrated against the painted
- *  hexagon on the planet art (02 §4.1). EXACT snap — every order marker piles here. */
-export const ORDER_HEX_LOCAL = { u: -0.58, v: -0.6 } as const
+ *  hexagon on the planet art (02 §4.1). EXACT snap — every order marker piles here.
+ *  [Iteration 3, A2] Nudged right (u less negative) and slightly down (v more negative)
+ *  from the Iteration-2.1 value ({u:-0.58, v:-0.6}) — the pile sat too high/left of the
+ *  painted hexagon (current-looks.png). Keep both magnitudes < ~0.7 so it stays over the
+ *  art and inside the disc. */
+export const ORDER_HEX_LOCAL = { u: -0.5, v: -0.64 } as const
 /** Per-marker vertical lift for the stacked order-marker pile (a thin token thickness). */
 export const ORDER_MARKER_STACK_DY = 0.06
 /** Radius of a route-midpoint marker anchor (world-space layer). */
 export const ROUTE_MARKER_RADIUS = PLANET_DISC_RADIUS * 0.16
+/** [Iteration 3, A5] Thickness of the draggable placeholder route-marker token
+ *  (RouteMarkerToken) — a thin hex prism, matching UNIT_TOKEN_HEIGHT's scale. */
+export const ROUTE_MARKER_HEIGHT = 0.12
 /** Distance along a dangling stub (fraction of STUB_REACH) at which a z-axis marker /
  *  its snappoint sits — near the stub tip. */
 export const Z_AXIS_STUB_FRAC = 0.82
@@ -73,9 +83,11 @@ export const STUB_MATERIAL_COLOR = '#0a0d13' // neutral dark for route stubs / b
 export const DROP_HIGHLIGHT_COLOR = '#3ad0b0'
 export const FOCUS_RING_COLOR = '#3ad0b0'
 export const ORDER_SLOT_EMPTY_COLOR = '#2a3140'
-export const BASE_MARKER_NEUTRAL = '#c9d1dc'
 /** Subtle color for the (unfilled) area / route / z-axis marker-anchor rings. */
 export const SNAP_ANCHOR_COLOR = '#3a4658'
+/** [Iteration 3, A5] Neutral color for the draggable placeholder route-marker token
+ *  (no real art this iteration — [PLACEHOLDER] geometry). */
+export const ROUTE_MARKER_COLOR = '#c9d1dc'
 
 // --- debug ---
 /** Draw thin lines per logical connection (routes really come from the OBJ stubs). */

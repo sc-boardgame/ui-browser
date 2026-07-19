@@ -12,6 +12,20 @@ export interface RouteSnap {
   axis: 'x' | 'z'
 }
 
+/**
+ * [Iteration 3, A5] Pure lookup: the world position of the route snappoint currently
+ * identified by `routeId` (== that snap's own `RouteSnap.id`, e.g. `route-<a>-<b>`), or
+ * `null` if no current snappoint has that id (e.g. a placeholder's route dropped out of
+ * the connection graph). Used to place a draggable route-marker token (RouteMarkerToken)
+ * at its current route — see RouteMarkers.tsx / gameStore's `routeMarkers`.
+ */
+export function routeMarkerWorldPosition(
+  routeId: string,
+  snaps: RouteSnap[],
+): { x: number; z: number } | null {
+  return snaps.find((s) => s.id === routeId)?.world ?? null
+}
+
 export function routeSnappoints(
   planets: { id: string; world: { x: number; z: number } }[],
   connections: [string, string][],

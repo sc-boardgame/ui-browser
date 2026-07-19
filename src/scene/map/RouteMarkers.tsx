@@ -2,19 +2,59 @@
  * World-space route-marker layer (02 §3.3): a small marker anchor at the midpoint of every
  * real connection, where the two planets' route stubs meet. A route spans two planets, so
  * this is a sibling of <PlanetsLayer> (not a planet child) and computes world positions via
- * gridToWorld. Prototype: a flat hex anchor; the real route markers come later. The data
- * (which routes can hold markers) will come from the rules engine — for now every real
- * connection gets one.
+ * gridToWorld. The data (which routes can hold markers) will come from the rules engine —
+ * for now every real connection gets one.
+ *
+ * [Iteration 3, A5] Each route snappoint now also:
+ *  - registers a DropTarget (`kind: 'slot'`, `accepts: p => p.kind === 'routeMarker'`) so a
+ *    draggable placeholder route-marker token can snap onto it — follows the exact
+ *    `AreaMarkers`/`AreaDropTarget` pattern, one target per snappoint, id == the snap's own
+ *    id (see RouteMarkerToken.tsx's header comment for the full shared A5/B3 contract).
+ *  - renders a `RouteMarkerToken` for every `gameStore.routeMarkers` entry currently
+ *    pointing at it (seeded from the optional `PlayerView.routeMarkers` fixture field).
  */
 import { useMemo } from 'react'
+import * as THREE from 'three'
+import type { ThreeEvent } from '@react-three/fiber'
 import { useGameStore } from '../../state/gameStore'
+import { useUiStore } from '../../state/uiStore'
 import { gridToWorld } from '../constants'
 import { TOKEN_Y, ROUTE_MARKER_RADIUS, SNAP_ANCHOR_COLOR } from '../sceneConstants'
-import { routeSnappoints } from './routes'
+import { useRegisterDropTarget } from '../dnd/registry'
+import type { DropTarget, DragPayload } from '../dnd/types'
+import { routeSnappoints, routeMarkerWorldPosition, type RouteSnap } from './routes'
+import { RouteMarkerToken } from './tokens/RouteMarkerToken'
+
+/** One route snappoint's drop target — mirrors AreaMarkers' AreaDropTarget. Renders nothing
+ *  itself; the visual anchor ring is drawn once per snap by the parent (below). */
+function RouteDropTarget({ snap }: { snap: RouteSnap }) {
+  const moveRouteMarker = useGameStore((s) => s.moveRouteMarker)
+
+  const target = useMemo<DropTarget>(
+    () => ({
+      id: snap.id,
+      kind: 'slot',
+      worldAnchor: new THREE.Vector3(snap.world.x, TOKEN_Y, snap.world.z),
+      accepts: (p: DragPayload) => p.kind === 'routeMarker',
+      onDrop: (p: DragPayload) => {
+        // Optimistic local move onto this route snappoint (prototype).
+        // TODO: reconcile with server events.
+        moveRouteMarker(p.id, snap.id)
+      },
+    }),
+    [snap.id, snap.world.x, snap.world.z, moveRouteMarker],
+  )
+  useRegisterDropTarget(target)
+
+  return null
+}
 
 export function RouteMarkers() {
   const planets = useGameStore((s) => s.planets)
   const connections = useGameStore((s) => s.connections)
+  const routeMarkers = useGameStore((s) => s.routeMarkers)
+  const drag = useUiStore((s) => s.drag)
+  const setDrag = useUiStore((s) => s.setDrag)
 
   const snaps = useMemo(() => {
     const worlds = planets.map((p) => ({ id: p.id as string, world: gridToWorld(p.pos.x, p.pos.z) }))
@@ -34,6 +74,30 @@ export function RouteMarkers() {
           <meshBasicMaterial color={SNAP_ANCHOR_COLOR} transparent opacity={0.65} />
         </mesh>
       ))}
+
+      {snaps.map((s) => (
+        <RouteDropTarget key={`drop-${s.id}`} snap={s} />
+      ))}
+
+      {routeMarkers.map((marker) => {
+        if (drag?.entityId === marker.id) return null // being dragged -> shown in DragLayer
+        const world = routeMarkerWorldPosition(marker.routeId, snaps)
+        if (!world) return null // marker's route id doesn't resolve to a current snappoint
+        const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
+          if (e.button !== 0) return
+          e.stopPropagation() // do not start a pan
+          setDrag({ entityId: marker.id, kind: 'routeMarker', fromPlanet: null, fromRoute: marker.routeId })
+        }
+        return (
+          <group
+            key={marker.id}
+            position={[world.x, TOKEN_Y, world.z]}
+            onPointerDown={onPointerDown}
+          >
+            <RouteMarkerToken />
+          </group>
+        )
+      })}
     </group>
   )
 }
