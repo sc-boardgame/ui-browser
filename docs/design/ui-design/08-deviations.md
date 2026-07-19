@@ -99,6 +99,38 @@ first two; the third and fourth are executor choices worth recording):
 | `RouteMarkerToken` props (A5) | Suggested props like `{ routeId, onPointerDown }` on the component itself | Shipped presentational-only (no `routeId`/`entityId` prop at all) — the owning renderer (`RouteMarkers.tsx`/`ZAxisMarker.tsx`) wraps it in its own positioned `<group onPointerDown>`, mirroring `UnitChip`'s convention instead | `src/scene/map/tokens/RouteMarkerToken.tsx` header comment |
 | Route-marker placeholder state (A5/B3 §2) | Presented two options, "Recommendation: (b)" a fixture-seeded field | Shipped exactly recommendation (b): `PlayerView.routeMarkers?`, seeded once per real connection AND once per `zAxisStubs` entry, owned by `gameStore.routeMarkers`/`moveRouteMarker` | `src/engine/types.ts`, `src/engine/fixtures/playerView.ts`, `src/state/gameStore.ts` |
 
+### Iteration 3.1 summary
+
+A short fix pass, [`../agents/tasks/iteration3.1/README.md`](../../agents/tasks/iteration3.1/README.md),
+landed on top of Iteration 3, driven by maintainer feedback plus two fresh screenshots
+(`iteration3/current-2.png`, `iteration3/cards.png`) that showed three of Iteration 3's fixes
+hadn't actually landed as intended once viewed live. Three streams, six numbered items:
+
+- **Stream C2** (items 1, 2, 3, 6): moved `<ResourceSummaryPanel>` out of its Iteration-3 fixed
+  top-of-map overlay and INLINE into `<BottomBar>`, next to `<EventCardsInPlay>` (§3); removed the
+  duplicate `[PLACEHOLDER]` "MODULES" stub the panel used to render; doubled the worker-symbol icon
+  everywhere it renders via two new CSS custom properties, `--worker-icon-size`/
+  `--worker-icon-size-detail` (§7); offset the compact panel's "Unavailable Workers" number lower
+  than "Worker Pool" to match the `workerpool.png` art's two differently-inset halves
+  (`unavailableWorkerYOffsetPx`, §3); and reworked the resource modal's per-planet cards — removed
+  the per-card value overlay, added default-resource crystal/gas column headers (wiring the
+  already-piped-but-unused `catalog.resourceHeaders` assets), and moved each card's DnD snappoint +
+  worker badge to a top-left anchor so stacked cards stay reachable (§3).
+- **Stream B2** (item 4): retuned `Z_AXIS_MARKER_RADIUS` from a hand-tuned fraction of
+  `PLANET_DISC_RADIUS` to a new `STUB_BRIDGE_HALF_WIDTH = 1.0` derived from the World OBJ stub
+  geometry, so the half-disc's diameter equals the stub bridge's own width and it caps the bridge
+  flush instead of reading as a small, detached disc — screenshot-matched against
+  `main-screen-figma.png` (§4).
+- **Stream D2** (item 5): replaced the Iteration-3 `ENLARGED_LIFT_FRACTION` (a fraction of the
+  enlarged card's own height, which a screenshot showed was visibly ineffective) with
+  `ENLARGED_TOP_ANCHOR_FRACTION = 1`, scaling the lift by the full **viewport** height instead —
+  reliably pinning every enlarged card to the top margin regardless of preview position or card
+  size, so the bottom bar stays visible/clickable underneath (§5).
+
+The suite grew from 298 tests (23 files) to **308 tests (23 files)** — no new test files, ten new
+cases across `resourceLayout.test.ts`, `cardPosition.test.ts`, and `z-axis.test.ts` — see
+[§9](./09-testing.md).
+
 ### Iteration 2 / 2.1 summaries
 
 | Area | Plan | As-built | Where |

@@ -29,10 +29,29 @@ cards (§7 below) are explicitly exempt — they keep their own, smaller sizing.
   `idealTop` **before** the clamp runs — the enlarged box floats above the preview's center rather
   than being centered exactly on it, while the clamp still guarantees it never leaves the viewport
   (a large lift on an already-top-of-screen card just clamps to `margin`, never pushed off-screen).
-  `Card.tsx` passes `height * ENLARGED_LIFT_FRACTION` (`ENLARGED_LIFT_FRACTION = 0.35`) to both
-  triggers that share the one `computeEnlargedStyle` call — the hover-enlarge AND the hand's
-  click-`forceEnlarged` — so a hovered event/discard card and a clicked hand card both appear
-  noticeably higher, clearing the lower play-area UI (other cards, piles, panels) underneath.
+  `Card.tsx` passed `height * ENLARGED_LIFT_FRACTION` (`ENLARGED_LIFT_FRACTION = 0.35`) to both
+  triggers that share the one `computeEnlargedStyle` call.
+- **Iteration 3.1, Stream D2 — top-anchored instead (D1's lift was ineffective)**: a fresh
+  screenshot (`iteration3/cards.png`) showed enlarged cards STILL appearing at effectively the
+  same height as before D1 — for a preview near the bottom of the screen (the hand, event cards,
+  discard), the un-lifted "ideal" top already lands well past the clamp's bottom-anchored max, and
+  D1's modest, card-height-relative lift (`~0.35 * ~470px ≈ 165px`) wasn't enough to pull the ideal
+  top back under that max, so the clamp kept winning and the box stayed pinned low in practice. The
+  fix scales the lift by the **viewport height** instead of the card's own height:
+  `ENLARGED_TOP_ANCHOR_FRACTION = 1` (replacing `ENLARGED_LIFT_FRACTION`), fed into
+  `computeEnlargedPosition` as `window.innerHeight * ENLARGED_TOP_ANCHOR_FRACTION`. Since the
+  pre-clamp ideal top is at most `viewport.height`, subtracting a full viewport height from it
+  always drives the ideal top to `<= 0`, i.e. below the clamp's `margin` floor — so the existing
+  clamp reliably pins the enlarged card to the **top margin** regardless of card size, preview
+  position, or viewport size, rather than depending on a lift magnitude tuned relative to the card.
+  A preview already near the top clamps to the same margin either way (no regression). Both
+  triggers that share `computeEnlargedStyle` — the hover-enlarge and the hand's
+  click-`forceEnlarged` — get this top-anchor, so a hovered event/discard card and a clicked hand
+  card now reliably float near the top of the viewport, clearing the lower play-area UI (other
+  cards, piles, panels — including the bottom bar's cards) underneath; verified with new
+  `cardPosition.test.ts` cases (a bottom-of-screen preview, a mid-screen preview, a top-of-screen
+  no-regression check, and a grid sweep asserting the box never overflows the viewport) and a
+  screenshot comparison confirming the bottom-bar cards stay visible/clickable underneath.
 - Hover/enlarge state routes through `uiStore.hoveredCardId`/`enlargedCardId` — not local
   component state — so only one card is ever enlarged app-wide.
 

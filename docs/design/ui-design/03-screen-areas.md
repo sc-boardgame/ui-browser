@@ -43,12 +43,15 @@ necessity — once in CSS, once in TS — kept in sync by convention, not by a s
 - **Geometry**: `position: fixed; left: 0; bottom: 0; width: 100vw; height: var(--bottom-h)`, `pointer-events: auto`.
 - **Layout** (`src/hud/bottom/BottomBar.tsx`): a flex row —
   `[FactionPanel][BuildableUnits][ModuleSlots]` (left cluster) → flex spacer → `[EventCardsInPlay]`
-  → `[CardHand][DrawDiscardPiles]` (right cluster). **Iteration 2** pulled `ResourceCards` and
-  `CardHand` out of this row entirely (see the overlay below) — the bar shrank and lost the
-  divider that used to separate `ResourceCards` from `ModuleSlots`. **Iteration 2.1 moved
-  `CardHand` back into this row** — a compact inline slot in the right cluster, between
+  → `[divider][ResourceSummaryPanel]` → `[CardHand][DrawDiscardPiles]` (right cluster). **Iteration
+  2** pulled `ResourceCards` and `CardHand` out of this row entirely (see below) — the bar shrank
+  and lost the divider that used to separate `ResourceCards` from `ModuleSlots`. **Iteration 2.1
+  moved `CardHand` back into this row** — a compact inline slot in the right cluster, between
   `EventCardsInPlay` and `DrawDiscardPiles` (see "The hand" below and §5) — after it had briefly
-  been its own screen-centered overlay in Iteration 2. `ResourceCards` is unaffected.
+  been its own screen-centered overlay in Iteration 2. **Iteration 3.1 (item 1) moved
+  `ResourceSummaryPanel` back into this row too** — inline, right after `EventCardsInPlay` and its
+  own leading divider — reversing Iteration 3's choice to make it a fixed top-of-map overlay (see
+  "Resource summary panel" below for why and what changed).
 - **Segments and files**:
 
   | Segment | File | Renders |
@@ -57,28 +60,42 @@ necessity — once in CSS, once in TS — kept in sync by convention, not by a s
   | Buildable units | `src/hud/bottom/BuildableUnits.tsx` | `[PLACEHOLDER]` tiles, one per `localPlayer.buildableUnits`, resolved through `catalog.units`; non-interactive |
   | Module slots | `src/hud/bottom/ModuleSlots.tsx` | `[PLACEHOLDER]` `<SlotBox filled?>` grid from `localPlayer.moduleSlots` |
   | Event cards in play | `src/hud/bottom/EventCardsInPlay.tsx` | `<Card>` (real card model) per `localPlayer.eventCardsInPlay`, width `CARD_W_INPLAY = 72`px (iter. 2 bump, was 56) |
+  | Resource summary panel | `src/hud/bottom/ResourceSummaryPanel.tsx` | (iter. 3.1, moved inline — see below) compact 4-field summary (unavailable workers / worker pool / crystal / gas); click opens the detail `<Modal>` |
   | Hand | `src/hud/bottom/CardHand.tsx` | (iter. 2.1, back inline) compact, heavily-overlapped fan of `<Card>`s for `localPlayer.hand`, capped to ~8vw wide at rest; click a card to persistently enlarge it — see §5 "The hand" |
   | Draw/discard piles | `src/hud/bottom/DrawDiscardPiles.tsx` | `<CardBack count={drawCount}>`; discard is `<Card>` if `discardTopId` is set, else `<CardBack count={discardCount}>`; width `CARD_W_DRAW_DISCARD = 68`px (iter. 2 bump, was 54) |
 
 - **File**: `src/hud/bottom/BottomBar.tsx` + `BottomBar.css`.
 
-**Iteration 2 — one fixed overlay, no longer part of the bar's flex flow** (mounted by
-`<HudOverlay>`, a sibling of `<BottomBar>`, see §2.2), **rewritten in Iteration 3**:
+**Resource summary panel** (`src/hud/bottom/ResourceSummaryPanel.tsx` + `ResourceSummary.css`,
+**Iteration 3** — renamed and rewritten from `ResourceCards.tsx`, which read-only rendered every
+resource card in full at the top of the play area; **relocated in Iteration 3.1**):
 
-- **Resource summary panel** (`src/hud/bottom/ResourceSummaryPanel.tsx` + `ResourceSummary.css`,
-  **Iteration 3** — renamed and rewritten from `ResourceCards.tsx`, which read-only rendered every
-  resource card in full at the top of the play area). Anchored top-left of the play area:
-  `position: fixed; top: calc(var(--topbar-h) + var(--hud-gap) * 2); left: calc(var(--rail-w) +
-  var(--hud-gap) * 2)`, `pointer-events: auto`. Now a **compact 4-field** panel driven by
-  server-provided aggregates (`localPlayer.workers` / `.resourceSummary`, §6) instead of the full
-  per-planet card strip:
-  1. A `[PLACEHOLDER]` module-slot stub (mirrors, but is not, the real `<ModuleSlots>` which stays
-     in `<BottomBar>`) so the panel reads as "[modules] | [4 fields]" per the mockup.
-  2. **Unavailable Workers** / **Worker Pool** — one `resources/workerpool.png` background (both
+- **Iteration 3** originally mounted it as its own fixed, top-of-play-area overlay (a sibling of
+  `<BottomBar>` inside `<HudOverlay>`), floating over the top-left of the map. **Iteration 3.1
+  (item 1)** moved it INLINE into `<BottomBar>`'s flex flow, right after `<EventCardsInPlay>` and
+  its own leading divider (`.hud-bottom-bar__divider`) — no longer a fixed overlay, no longer
+  rendered by `<HudOverlay>` at all; it sits in the bottom play-area row like every other bar
+  segment, `flex-shrink: 0`, sized to fit `--bottom-h`. Maintainer feedback + the
+  `iteration3/current-2.png` screenshot flagged the old floating placement as reading wrong.
+  Fields also switched from a vertical stack to a single horizontal row so the tallest field (the
+  worker-pool strip) bounds the panel's height comfortably under `--bottom-h`, since the panel no
+  longer has a tall standalone column to itself.
+- **Iteration 3.1 (item 1) also removed the `[PLACEHOLDER]` "MODULES" stub** that used to sit
+  beside the four fields — it duplicated the real `<ModuleSlots>` already in the bar's left
+  cluster, so it's gone entirely (component markup + its CSS), not just relabeled. The panel is now
+  exactly the four fields below, driven by server-provided aggregates
+  (`localPlayer.workers` / `.resourceSummary`, §6):
+  1. **Unavailable Workers** / **Worker Pool** — one `resources/workerpool.png` background (both
      labelled halves in one image) with two number overlays centered at fractions `0.25`/`0.75` of
      the strip width (`resourceLayout.ts`'s `workerPoolHalfCenters()`), showing
-     `workers.unavailable`/`workers.available` verbatim.
-  3. **Crystal** / **Gas** — `crystal-blank.png`/`gas-blank.png` card art with a worker-symbol +
+     `workers.unavailable`/`workers.available` verbatim. **Iteration 3.1 (item 3)**: the two
+     numbers no longer sit at the same height — the `workerpool.png` art's two labelled halves are
+     inset differently (the "Unavailable Workers" half reserves empty backdrop above it), so the
+     Worker Pool number stays vertically centered while the Unavailable Workers number is nudged
+     down by `resourceLayout.ts`'s `unavailableWorkerYOffsetPx(stripHeightPx)` —
+     `UNAVAILABLE_WORKER_Y_OFFSET_FRACTION = 0.15` of the strip's own rendered height, not a fixed
+     px literal.
+  2. **Crystal** / **Gas** — `crystal-blank.png`/`gas-blank.png` card art with a worker-symbol +
      placed-count cluster on the left (`RESOURCE_FIELD_ANCHORS.worker = 0.22`) and the type's value
      on the right (`RESOURCE_FIELD_ANCHORS.value = 0.78`), from `resourceSummary.crystal`/`.gas` —
      these are **independent server aggregates**, not summed client-side from `resourceCards`
@@ -90,9 +107,15 @@ necessity — once in CSS, once in TS — kept in sync by convention, not by a s
   grouping/stacking helpers) still live in `resourceLayout.ts` but are now used only by the modal's
   detail view (below), not the compact panel.
 
-  **Interaction, new in Iteration 3**: the whole panel is a single click target
+  **The worker-symbol icon is doubled in size, both here and in the modal (Iteration 3.1, items
+  2/6A)**: `--worker-icon-size: 52px` (was 26px) for this compact panel and
+  `--worker-icon-size-detail: 60px` (was 30px) for the modal — two `:root` custom properties in
+  `index.css`, since the two contexts render at different overall scales. The doubled compact-panel
+  icon is deliberately allowed to overflow its (shorter) crystal/gas field art.
+
+  **Interaction, unchanged since Iteration 3**: the whole panel is a single click target
   (`role="button"`, `tabIndex=0`, `Enter`/`Space`, `aria-label="Resources — open detail"`) — clicking
-  anywhere opens a `<Modal>` (`src/hud/common/Modal.tsx`, a new **generic**, feature-free reusable
+  anywhere opens a `<Modal>` (`src/hud/common/Modal.tsx`, a **generic**, feature-free reusable
   overlay — portals into the shared pop layer, `~80vh × 25vw`, anchored far-left/far-top via
   `--modal-inset`/`--modal-w`/`--modal-h` in `index.css`, dismissed by click-away/Escape/`×`)
   containing `<ResourceModal>` (`src/hud/bottom/ResourceModal.tsx` + `.css`): the resource cards **in
@@ -100,12 +123,32 @@ necessity — once in CSS, once in TS — kept in sync by convention, not by a s
   `workersPlaced`) plus a worker-pool region a player can drag tokens out of. Dragging a worker onto
   a card's snappoint calls `gameStore.placeWorkerOnResource(cardId, +1)`; dragging one back to the
   pool calls it with `-1` — optimistic, `// TODO: reconcile with server events`, matching every other
-  prototype mutation. The drag itself runs on a **new reusable DOM drag-and-drop-with-snappoints**
+  prototype mutation. The drag itself runs on a reusable DOM drag-and-drop-with-snappoints
   mechanism (`src/hud/common/dnd/{useDomDrag.ts, snapRegistry.ts}`) — the DOM sibling of the scene's
   `useDragToken`/registry (same shape: register snap targets, resolve nearest-within-radius on
   drop), continuous pointer position written straight to a ref/CSS transform (never per-frame
   `setState`), so it's reusable by a future DOM drag unrelated to resources. `snapRegistry.ts`'s pure
   `nearestSnap` is unit-tested in `snapRegistry.test.ts` (§9).
+
+  **Resource modal detail, reworked in Iteration 3.1 (item 6)**: three changes to
+  `<ResourceModal>`'s per-planet cards, all screenshot-driven —
+  - **6B — no per-card value overlay.** The blue/green resource-value number that used to sit on
+    each card is gone in the modal (the compact panel above still shows its own value fields — this
+    only removes the *duplicate* per-card number in the detail view); the orange worker-count badge
+    stays.
+  - **6B — default-resource column headers.** Above the crystal column and above the gas column,
+    the modal now renders the "everyone always has this" default-resource header art once each —
+    `catalog.resourceHeaders.crystal` / `.gas` (fixture-provided `header-crystal.png` /
+    `header-gas.png`, already copied by `prep-assets.mjs` and measured by `assetDimensions.test.ts`
+    since Iteration 2 for the since-retired `ResourceCards.tsx`, and wired to a live consumer again
+    here — no new asset files).
+  - **6C — top-left-anchored snap targets.** Each card's DnD snap target is now a small anchor
+    pinned to the card's own top-left corner (`.resource-modal__card-snap-anchor`, sized to that
+    column's `stripHeightPx`) instead of the card's full bounding rect — a stacked/covered card's
+    exposed pixels are exactly its own top strip, which always contains its own top-left corner, so
+    every card in a stack (not just the topmost) stays reachable for a worker drop. The worker-count
+    badge on a covered card is repositioned to the same always-exposed strip for the same reason.
+  - **6A — same worker-icon 2× fix** as the compact panel, via `--worker-icon-size-detail`.
 
 **The hand — inline again as of Iteration 2.1** (`src/hud/bottom/CardHand.tsx` + `.css`): Iteration
 2 briefly made the hand its own fixed, horizontally-centered, screen-protruding MTG-Arena overlay

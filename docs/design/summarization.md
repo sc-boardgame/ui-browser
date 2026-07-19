@@ -1,14 +1,19 @@
 # `ui-browser` — Quick-Start Summary (for AI agents)
 
 Fast-start reference. For full detail, see [`ui-design.md`](./ui-design.md) (as-built design doc,
-now covering **Iteration 3** — four parallel streams on top of Iteration 2.1: scene-marker/
-snappoint fixes + a dice-pattern unit-token cluster layout, a z-axis marker orientation/placement
-rework with world-space route snappoints, a compact worker/resource summary panel backed by a new
-reusable modal + DOM drag-and-drop system, and lifted/isolated card-enlarge & hand-hover behavior),
-the Iteration 3 plan in
-[`../agents/tasks/iteration3/README.md`](../agents/tasks/iteration3/README.md), the Iteration 2
-plan in [`../agents/tasks/iteration2/README.md`](../agents/tasks/iteration2/README.md), and the
-original (Iteration 0) plan in
+now covering **Iteration 3.1** — a short fix pass on top of Iteration 3: relocating the resource
+summary panel into the bottom bar + doubling worker-icon art + resource-modal detail polish
+(default-resource headers, no per-card value overlay, top-left-anchored snappoints), retuning the
+z-axis half-disc marker to cap the stub bridge flush, and replacing the ineffective card-height-
+relative enlarge lift with a viewport-height-scaled top anchor. Iteration 3 before it landed four
+parallel streams on top of Iteration 2.1: scene-marker/snappoint fixes + a dice-pattern unit-token
+cluster layout, a z-axis marker orientation/placement rework with world-space route snappoints, a
+compact worker/resource summary panel backed by a new reusable modal + DOM drag-and-drop system,
+and lifted/isolated card-enlarge & hand-hover behavior), the Iteration 3.1 plan in
+[`../agents/tasks/iteration3.1/README.md`](../agents/tasks/iteration3.1/README.md), the Iteration 3
+plan in [`../agents/tasks/iteration3/README.md`](../agents/tasks/iteration3/README.md), the
+Iteration 2 plan in [`../agents/tasks/iteration2/README.md`](../agents/tasks/iteration2/README.md),
+and the original (Iteration 0) plan in
 [`../agents/tasks/implementation-init/`](../agents/tasks/implementation-init/README.md) (all
 superseded by `ui-design.md` where they disagree — see [its §8](./ui-design/08-deviations.md) for
 the deviation list).
@@ -31,7 +36,7 @@ npm install
 npm run dev          # Vite dev server
 npm run build         # tsc -b && vite build — must be clean (no type errors)
 npm run lint           # oxlint — should print nothing on success
-npm test                # vitest run — 23 files, 298 tests, all should pass (post-Iteration-3)
+npm test                # vitest run — 23 files, 308 tests, all should pass (post-Iteration-3.1)
 ```
 
 Toolchain (from `package.json`, `"version": "0.0.0"`, no `engines` pin): React 19.2, `three` 0.185,
@@ -73,7 +78,11 @@ src/
     sceneConstants.ts           — scene-local: pan/zoom feel, thresholds, token sizes, debug flags
                                    ([Iter. 3] BASE_MARKER_* removed; ORDER_HEX_LOCAL/
                                    ORDER_MARKER_SCALE/UNIT_TOKEN_SIZE retuned; ROUTE_MARKER_RADIUS/
-                                   _HEIGHT/_COLOR added; Z_AXIS_STUB_FRAC removed)
+                                   _HEIGHT/_COLOR added; Z_AXIS_STUB_FRAC removed; [Iter. 3.1, B2]
+                                   new STUB_BRIDGE_HALF_WIDTH = 1.0 derived from the World OBJ stub
+                                   geometry; Z_AXIS_MARKER_RADIUS retuned to equal it, capping the
+                                   stub bridge flush instead of a smaller hand-tuned fraction of
+                                   PLANET_DISC_RADIUS)
     camera/                    — CameraRig (mounts PerspectiveCamera), cameraController.ts
                                   (imperative pan/zoom/focus, refs not state), CameraControlProvider
     controls/                   — usePanZoom.ts (drag-pan/wheel-zoom), useDragToken.ts (token DnD,
@@ -120,18 +129,20 @@ src/
     GroundPlane.tsx                — invisible y=0 raycast target for pan + drop
 
   hud/                    — [HUD] the DOM overlay (pointer-events:none container; panels opt back in)
-    HudOverlay.tsx            — composes PlayBoundary + PopLayerProvider(TopBar/LeftRail/BottomBar/
-                                 ResourceSummaryPanel) — the resource panel is [Iter. 2] a fixed
-                                 overlay sibling of BottomBar (renamed from ResourceCards + rewritten
-                                 in [Iter. 3]); CardHand is back INSIDE BottomBar as of [Iter. 2.1]
-                                 (it was briefly a fixed overlay sibling here too, in Iter. 2 only)
+    HudOverlay.tsx            — composes PlayBoundary + PopLayerProvider(TopBar/LeftRail/BottomBar) —
+                                 [Iter. 3.1] ResourceSummaryPanel is NO LONGER rendered here; it moved
+                                 INSIDE BottomBar (see below), reversing [Iter. 3]'s choice to make it
+                                 a fixed top-of-map overlay sibling of BottomBar; CardHand is back
+                                 INSIDE BottomBar as of [Iter. 2.1] (it was briefly a fixed overlay
+                                 sibling here too, in Iter. 2 only)
     PlayBoundary.tsx           — ACTIVE: CSS-fixed green frame
     top/TopBar.tsx              — phase strip + menu (no-op popover)
     left/LeftRail.tsx, PlayerOverviewCard.tsx — opponent cards (excludes local player; badge now
                                   renders real heroArt via FactionBadge's imageSrc prop, [Iter. 2])
-    bottom/                       — BottomBar (6 segments: FactionPanel, BuildableUnits,
-                                     ModuleSlots, EventCardsInPlay, CardHand, DrawDiscardPiles —
-                                     CardHand rejoined the row in [Iter. 2.1])
+    bottom/                       — BottomBar (7 segments: FactionPanel, BuildableUnits,
+                                     ModuleSlots, EventCardsInPlay, ResourceSummaryPanel, CardHand,
+                                     DrawDiscardPiles — CardHand rejoined the row in [Iter. 2.1],
+                                     ResourceSummaryPanel joined it in [Iter. 3.1])
     bottom/CardHand.tsx            — [Iter. 2.1, reworked again] compact inline hand — back inside
                                       BottomBar's right cluster (between EventCardsInPlay and
                                       DrawDiscardPiles), heavily overlapped at rest/hover; enlarging
@@ -143,12 +154,20 @@ src/
                                       hover-spread no longer reflows EventCardsInPlay/DrawDiscardPiles
     bottom/ResourceSummaryPanel.tsx — [Iter. 3, renamed+rewritten from ResourceCards.tsx] compact
                                       4-field summary (unavailable workers / worker pool / crystal /
-                                      gas) — own fixed top-of-play-area overlay; single click target
+                                      gas); [Iter. 3.1, item 1] now mounted INLINE inside BottomBar
+                                      next to EventCardsInPlay (was a fixed top-of-play-area overlay);
+                                      the duplicate "MODULES" placeholder stub is REMOVED; [Iter. 3.1,
+                                      item 3] unavailableWorkerYOffsetPx nudges the "Unavailable
+                                      Workers" number lower than "Worker Pool"; single click target
                                       opening <Modal><ResourceModal/></Modal>; see resourceLayout.ts
     bottom/ResourceModal.tsx        — [Iter. 3, NEW] the resource cards in detail (reuses
                                       groupResources/stackOffset) + a worker-pool region; workers
                                       drag onto per-card snappoints via the common/dnd/* DOM DnD,
-                                      calling gameStore.placeWorkerOnResource
+                                      calling gameStore.placeWorkerOnResource; [Iter. 3.1, item 6]
+                                      per-card value overlay removed, default-resource crystal/gas
+                                      column headers added (catalog.resourceHeaders), each card's
+                                      snap target + worker badge moved to a top-left anchor so
+                                      stacked/covered cards stay reachable
     bottom/resourceLayout.ts          — [Iter. 2] groupResources (per-planet crystal/gas grouping),
                                         stackOffset, STRIP_HEIGHT_PX (per-type, measured-aspect-derived)
                                         — now used by ResourceModal only; [Iter. 3, NEW] the compact
@@ -159,11 +178,16 @@ src/
                                       load, reused everywhere; Card gained an additive
                                       `enlargeOnHover?` prop [Iter. 2] and a `forceEnlarged?` prop
                                       [Iter. 2.1] for CardHand's persistent click-enlarge; [Iter. 3,
-                                      D1] `ENLARGED_LIFT_FRACTION = 0.35` lifts the enlarged overlay
-                                      higher on both triggers), CardBack,
+                                      D1] `ENLARGED_LIFT_FRACTION = 0.35` lifted the enlarged overlay
+                                      higher on both triggers, but was visibly ineffective; [Iter.
+                                      3.1, D2] replaced by `ENLARGED_TOP_ANCHOR_FRACTION = 1`, which
+                                      feeds `window.innerHeight` as `liftPx` — reliably pins the
+                                      enlarged overlay to the TOP viewport margin instead of a
+                                      card-height-relative nudge), CardBack,
                                       cardGeometry.ts (aspect ratio), cardSizes.ts ([Iter. 2]
                                       CARD_W_INPLAY=72, CARD_W_DRAW_DISCARD=68), cardPosition.ts
-                                      ([Iter. 3, D1] computeEnlargedPosition gained `liftPx`),
+                                      (computeEnlargedPosition's `liftPx` param, added [Iter. 3, D1],
+                                      now fed a viewport-scaled magnitude by Card.tsx [Iter. 3.1]),
                                       handLayout.ts (rewritten [Iter. 2] as a count-driven fan +
                                       reachability invariant, then rewritten AGAIN [Iter. 2.1] as a
                                       much simpler compact-inline-fan `handRestStep`/`handHoverStep`
@@ -316,11 +340,11 @@ camera constants (`CAMERA_FOV_DEG=40`, `CAMERA_TILT_DEG=60`, min/max distance `4
 | Change per-area unit membership (iter. 2.1 — now real data, not display-only) | `UnitGroup.areaIndex` (`src/engine/types.ts`) + `src/scene/map/tokens/UnitGroupTokens.tsx` + `gameStore.moveUnitGroup` (`src/state/gameStore.ts`, gained `toAreaIndex`) |
 | Change the order marker (model/art/size, iter. 2.1/3) | `src/scene/map/tokens/OrderSlots.tsx` (`hexagon.obj` + order-kind JPGs) + `src/scene/sceneConstants.ts` (`ORDER_MARKER_SCALE`, `ORDER_HEX_LOCAL`) |
 | Change route markers / the draggable route-marker placeholder (iter. 2/3) | `src/scene/map/routes.ts` (`routeSnappoints`, `routeMarkerWorldPosition`) + `src/scene/map/RouteMarkers.tsx` + `src/scene/map/tokens/RouteMarkerToken.tsx` (iter. 3) + `gameStore.routeMarkers`/`moveRouteMarker` |
-| Change z-axis (dangling-stub) markers, their texture, or their route snappoint (iter. 2/3) | `src/scene/map/zAxis.ts` (`zAxisMarkerTransform`, `zAxisSnappoints`, `zAxisHalfDiscUVs`) + `src/scene/map/tokens/ZAxisMarker.tsx` + `src/scene/sceneConstants.ts` (`Z_AXIS_MARKER_RADIUS`, `Z_AXIS_TEX_INSET`) — `Z_AXIS_STUB_FRAC` no longer exists as of iter. 3 |
+| Change z-axis (dangling-stub) markers, their texture, or their route snappoint (iter. 2/3/3.1) | `src/scene/map/zAxis.ts` (`zAxisMarkerTransform`, `zAxisSnappoints`, `zAxisHalfDiscUVs`) + `src/scene/map/tokens/ZAxisMarker.tsx` + `src/scene/sceneConstants.ts` (`Z_AXIS_MARKER_RADIUS`, `Z_AXIS_TEX_INSET`, `STUB_BRIDGE_HALF_WIDTH` [iter. 3.1] — the bridge half-width `Z_AXIS_MARKER_RADIUS` is now set equal to) — `Z_AXIS_STUB_FRAC` no longer exists as of iter. 3 |
 | Change the unit-token cluster layout (dice-pip pattern, iter. 3) | `src/scene/map/tokens/clusterLayout.ts` (`clusterOffsets`) + `src/scene/sceneConstants.ts` (`UNIT_TOKEN_SIZE`) |
 | Change the hand's layout/spacing/click-enlarge feel (iter. 2.1/3) | `src/hud/common/handLayout.ts` (`computeHandLayout`, `handRestStep`, `handHoverStep`, `handContainerWidth` [iter. 3], `DEFAULT_HAND_CONFIG`) + `src/hud/bottom/CardHand.tsx` + `uiStore.selectedCardId` / `Card.tsx`'s `forceEnlarged` prop + `--hand-shift-left` (iter. 3) |
-| Change how far an enlarged card lifts above its preview (iter. 3) | `src/hud/common/cardPosition.ts` (`computeEnlargedPosition`'s `liftPx` param) + `src/hud/common/Card.tsx` (`ENLARGED_LIFT_FRACTION`) |
-| Change the resource summary panel or its detail modal (iter. 2, rewritten iter. 3) | `src/hud/bottom/ResourceSummaryPanel.tsx` (compact 4 fields) + `src/hud/bottom/ResourceModal.tsx` (detail + worker DnD) + `resourceLayout.ts` (`groupResources`/`stackOffset` for the modal, `workerPoolHeightPx`/`resourceFieldHeightPx`/`workerPoolHalfCenters`/`RESOURCE_FIELD_ANCHORS` for the compact panel) + `gameStore.placeWorkerOnResource` |
+| Change how far an enlarged card lifts above its preview (iter. 3, retuned iter. 3.1) | `src/hud/common/cardPosition.ts` (`computeEnlargedPosition`'s `liftPx` param) + `src/hud/common/Card.tsx` (`ENLARGED_TOP_ANCHOR_FRACTION` — iter. 3.1, replaces the retired `ENLARGED_LIFT_FRACTION`; feeds `window.innerHeight * fraction`, not the card's own height, as `liftPx`) |
+| Change the resource summary panel or its detail modal (iter. 2, rewritten iter. 3, relocated + polished iter. 3.1) | `src/hud/bottom/ResourceSummaryPanel.tsx` (compact 4 fields — now mounted inline in `BottomBar.tsx`, no "MODULES" stub) + `src/hud/bottom/ResourceModal.tsx` (detail + worker DnD — no per-card value overlay, `catalog.resourceHeaders` column headers, top-left-anchored snap targets) + `resourceLayout.ts` (`groupResources`/`stackOffset` for the modal, `workerPoolHeightPx`/`resourceFieldHeightPx`/`workerPoolHalfCenters`/`RESOURCE_FIELD_ANCHORS`/`unavailableWorkerYOffsetPx` [iter. 3.1] for the compact panel) + `gameStore.placeWorkerOnResource` + `--worker-icon-size`/`--worker-icon-size-detail` (`index.css`, iter. 3.1) |
 | Add a new reusable modal (iter. 3) | `src/hud/common/Modal.tsx` — generic, feature-free; pass `placement` to reposition/resize |
 | Add a new DOM (non-scene) drag-and-drop interaction (iter. 3) | `src/hud/common/dnd/{useDomDrag.ts, snapRegistry.ts}` — the DOM sibling of `scene/dnd/*` |
 | Add a test | Prefer a pure module + `*.test.ts` next to it (see `src/scene/lib/*.test.ts` for the pattern) over a component/DOM test |
@@ -329,7 +353,7 @@ camera constants (`CAMERA_FOV_DEG=40`, `CAMERA_TILT_DEG=60`, min/max distance `4
 
 **Done**: all four screen areas (top/left/bottom/map), pan+zoom+planet-click-focus, unit-group
 drag-and-drop with a per-area drop-target registry, the full card display model (preview→enlarge,
-on-demand load, concurrency cap), `EngineClient`/`MockEngineClient` seam, **298 passing tests (23
+on-demand load, concurrency cap), `EngineClient`/`MockEngineClient` seam, **308 passing tests (23
 files)**. **Iteration 2** on top of that: each planet's face is subdivided into 2/3/4 areas with
 per-area marker snappoints + drop targets, route-midpoint markers, an exact stacked order-marker
 pile, and textured z-axis half-disc markers on dangling stubs (replacing the old `ConquestChip`);
@@ -352,10 +376,23 @@ compact 4-field summary panel (server-provided worker-pool + per-type aggregates
 **reusable** `<Modal>` hosting the cards in detail with worker-token drag-and-drop, via a new
 reusable DOM drag-and-drop-with-snappoints system; (D) hover/click-enlarged cards now float higher
 above the lower play area, and hovering the hand spreads it symmetrically without shoving the
-event-card/draw-discard sections sideways. See [`ui-design.md`](./ui-design.md) (§1) and its
-[`ui-design/`](./ui-design/) files (§2–7) for the full breakdown —
-[`ui-design/08-deviations.md`](./ui-design/08-deviations.md) has the Iteration 2, 2.1, and 3
-one-paragraph summaries.
+event-card/draw-discard sections sideways. **Iteration 3.1** is a short fix pass on top of that,
+driven by maintainer feedback plus fresh screenshots that showed three Iteration-3 fixes hadn't
+actually landed as intended once viewed live: (C2) the resource summary panel moved from a fixed
+top-of-map overlay into `BottomBar`'s normal flex flow, next to `EventCardsInPlay`; its duplicate
+"MODULES" placeholder is gone; the worker-symbol icon is doubled everywhere (compact panel +
+modal, via `--worker-icon-size`/`--worker-icon-size-detail`); the compact panel's "Unavailable
+Workers" number now sits lower than "Worker Pool" to match the art; and the resource modal's
+per-planet cards lost their duplicate value overlay, gained default-resource crystal/gas column
+headers (`catalog.resourceHeaders`), and moved their snap targets/worker badges to a top-left
+anchor so stacked cards stay reachable; (B2) the z-axis half-disc marker's radius is retuned to a
+new `STUB_BRIDGE_HALF_WIDTH` derived from the stub bridge's own geometry, so its diameter caps the
+bridge flush instead of floating as a smaller, detached disc; (D2) the ineffective card-height-
+relative enlarge lift is replaced by a viewport-height-scaled top anchor
+(`ENLARGED_TOP_ANCHOR_FRACTION`) that reliably pins enlarged cards to the top margin. See
+[`ui-design.md`](./ui-design.md) (§1) and its [`ui-design/`](./ui-design/) files (§2–7) for the
+full breakdown — [`ui-design/08-deviations.md`](./ui-design/08-deviations.md) has the Iteration 2,
+2.1, 3, and 3.1 one-paragraph summaries.
 
 **TODO seams** (each marked with a `TODO` comment in source — grep for `TODO` in `src/`):
 
@@ -369,7 +406,7 @@ one-paragraph summaries.
 | Real menu/settings panel | `src/hud/top/TopBar.tsx` |
 | Dead code: event-card sprite-sheet slicing (iter. 2) | `src/engine/eventCardGrid.ts`/`.test.ts` — no longer called from anywhere |
 | Route-marker placeholder has no real art (iter. 3, by design) | `src/scene/map/tokens/RouteMarkerToken.tsx` |
-| Oversized `worker.png` source asset (iter. 3) | `public/assets/markers/special/worker.png` — 6000×9000px/~17MB, drawn at icon size, not downscaled at copy time |
+| Oversized `worker.png` source asset (iter. 3, still unresolved post-3.1 — the on-screen icon doubled in 3.1, the 6000×9000/~17MB source file did not) | `public/assets/markers/special/worker.png` — drawn at icon size, not downscaled at copy time |
 
 **Resolved in Iteration 2**: the Iteration-1 "planet name labels can bleed past the disc edge at
 close zoom" polish item is gone — the client no longer draws a name label at all (it's baked into
@@ -384,11 +421,24 @@ the planet's face art).
 outright); the z-axis marker's "UV crop, not a real chroma-key" texture defect is fixed by authoring
 explicit UVs (still a UV-space technique, not a shader, but the black-margin symptom is gone); the
 resource-card panel's "read-only, no worker interaction" limitation is gone — worker tokens can now
-be dragged onto per-card snappoints in the new resource modal. The screenshots in
-`../agents/verification/` predate Iteration 2, 2.1, **and 3** (see
-[`ui-design/10-known-limitations.md`](./ui-design/10-known-limitations.md)) and no longer reflect
-the current hand/area/marker/resource-panel layout — no fresh screenshots exist yet for any of the
-three.
+be dragged onto per-card snappoints in the new resource modal.
+
+**Resolved in Iteration 3.1**: a fix pass on six numbered defects that live-render checking turned
+up in Iteration 3's fixes — the resource summary panel no longer floats over the map (moved inline
+into `BottomBar`, its duplicate "MODULES" placeholder deleted); the worker-symbol icon is doubled
+in both places it renders; the compact panel's "Unavailable Workers"/"Worker Pool" numbers are no
+longer wrongly aligned at the same height; the z-axis half-disc marker is sized to the stub bridge's
+own width so it caps the bridge flush instead of floating small and detached (screenshot-matched
+against the figma); the enlarged-card lift — ineffective in Iteration 3 — is replaced by a reliable
+viewport-height-scaled top anchor; and the resource modal's per-planet cards dropped their
+duplicate value overlay, gained default-resource column headers, and moved their snap
+targets/worker badges to always-reachable top-left anchors. See
+[`ui-design/10-known-limitations.md`](./ui-design/10-known-limitations.md) for the full list. The
+screenshots in `../agents/verification/` predate Iteration 2, 2.1, 3, **and 3.1** and no longer
+reflect the current hand/area/marker/resource-panel layout — no fresh screenshots exist yet for any
+of the four; Iteration 3.1 itself was verified against two ad hoc defect screenshots
+(`../agents/tasks/iteration3/current-2.png`, `.../cards.png`) and the figma, not a fresh capture
+of `../agents/verification/`.
 
 ## Deeper docs
 
@@ -408,11 +458,16 @@ three.
   - [`ui-design/07-design-tokens.md`](./ui-design/07-design-tokens.md) — colors/spacing/radii
     tokens, the placeholder-vs-real-asset table.
   - [`ui-design/08-deviations.md`](./ui-design/08-deviations.md) — where the as-built code differs
-    from the original plan, Iteration 2 / 2.1 / 3 summaries.
+    from the original plan, Iteration 2 / 2.1 / 3 / 3.1 summaries.
   - [`ui-design/09-testing.md`](./ui-design/09-testing.md) — test runner, current suite status,
     file-by-file coverage table.
   - [`ui-design/10-known-limitations.md`](./ui-design/10-known-limitations.md) — open TODO seams,
     resolved-in-iteration notes, remaining known gaps.
+- [`../agents/tasks/iteration3.1/README.md`](../agents/tasks/iteration3.1/README.md) — the
+  **Iteration 3.1 plan** (a short fix pass, three streams: resource-panel relocation + worker art +
+  modal detail, z-axis marker sizing, enlarged-card top-anchor). Read it for rationale/screenshot
+  evidence; where it disagrees with the code, [`ui-design/08-deviations.md`](./ui-design/08-deviations.md)'s
+  Iteration 3.1 note documents the difference and the code wins.
 - [`../agents/tasks/iteration3/README.md`](../agents/tasks/iteration3/README.md) — the **Iteration 3
   plan** (four work streams: scene markers & snappoints, z-axis rework, resources/worker-pool/
   modal, card display & hand polish). Read it for rationale/alternatives-considered; where it
@@ -427,4 +482,4 @@ three.
   **original (Iteration 0) plan** this was originally built from (01–08).
 - [`main-screen-figma.png`](./main-screen-figma.png) — the reference mockup.
 - [`../agents/verification/`](../agents/verification/) — screenshots of the running app (predate
-  Iteration 2, 2.1, and 3 — see above).
+  Iteration 2, 2.1, 3, and 3.1 — see above).

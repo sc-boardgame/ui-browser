@@ -1,19 +1,25 @@
 # UI Design — As-Built (`ui-browser` main screen)
 
-**Status:** the prototype described here is complete and committed, through **Iteration 3** (four
-parallel work streams landed on top of Iteration 2.1: scene-marker/snappoint fixes and a
-dice-pattern unit-token cluster layout, a z-axis marker orientation+placement rework with
-world-space route snappoints, a compact worker/resource summary panel backed by a new reusable
-modal + DOM drag-and-drop system, and lifted/isolated card-enlarge & hand-hover behavior — see the
-Iteration 3 note at the top of [§8](./ui-design/08-deviations.md)). Iteration 2.1 before it was a
-follow-up fix pass on top of Iteration 2: real per-area unit membership replacing round-robin
-display, the order marker switched to the textured `hexagon.obj` model, a corrected z-axis marker
-rotation, and the hand reworked from a screen-centered MTG-Arena fan into a compact inline slot in
-the bottom bar. Iteration 2 itself added per-area snappoints, a real resource-card panel, and real
-hero/faction art. Iteration 1 landed at `main` tip `6aaa215` ("Wave 3: Phase 7 — top bar polish,
-play boundary, integration pass"); Iterations 2, 2.1, and 3 build on top of it per
-[`../agents/tasks/iteration2/README.md`](../agents/tasks/iteration2/README.md) and
-[`../agents/tasks/iteration3/README.md`](../agents/tasks/iteration3/README.md). This document
+**Status:** the prototype described here is complete and committed, through **Iteration 3.1** — a
+short fix pass on top of Iteration 3, landed as three streams: relocating the resource summary
+panel into the bottom bar + doubling worker-icon art + resource-modal detail polish (headers, no
+per-card value overlay, top-left-anchored snappoints), retuning the z-axis half-disc marker to cap
+the stub bridge flush instead of floating near the tip, and replacing the ineffective card-height-
+relative enlarge lift with a viewport-height-scaled top anchor (see the Iteration 3.1 note at the
+top of [§8](./ui-design/08-deviations.md)). **Iteration 3** before it landed four parallel work
+streams on top of Iteration 2.1: scene-marker/snappoint fixes and a dice-pattern unit-token cluster
+layout, a z-axis marker orientation+placement rework with world-space route snappoints, a compact
+worker/resource summary panel backed by a new reusable modal + DOM drag-and-drop system, and
+lifted/isolated card-enlarge & hand-hover behavior. Iteration 2.1 before that was a follow-up fix
+pass on top of Iteration 2: real per-area unit membership replacing round-robin display, the order
+marker switched to the textured `hexagon.obj` model, a corrected z-axis marker rotation, and the
+hand reworked from a screen-centered MTG-Arena fan into a compact inline slot in the bottom bar.
+Iteration 2 itself added per-area snappoints, a real resource-card panel, and real hero/faction
+art. Iteration 1 landed at `main` tip `6aaa215` ("Wave 3: Phase 7 — top bar polish, play boundary,
+integration pass"); Iterations 2, 2.1, 3, and 3.1 build on top of it per
+[`../agents/tasks/iteration2/README.md`](../agents/tasks/iteration2/README.md),
+[`../agents/tasks/iteration3/README.md`](../agents/tasks/iteration3/README.md), and
+[`../agents/tasks/iteration3.1/README.md`](../agents/tasks/iteration3.1/README.md). This document
 describes what actually exists in `src/`, verified by reading the code — not the original plan. For
 the Iteration-0 plan this was originally built from, see
 [`../agents/tasks/implementation-init/`](../agents/tasks/implementation-init/README.md) (superseded
@@ -23,10 +29,10 @@ For a fast-start contributor guide, see [`summarization.md`](./summarization.md)
 Reference design: [`main-screen-figma.png`](./main-screen-figma.png).
 Running-app screenshots: [`../agents/verification/`](../agents/verification/) (`01-initial-load.png`,
 `02-after-pan.png`, `03-after-zoom.png`, `04-menu-open.png`, `05-hand-open.png`,
-`06-card-enlarged.png`) — **these predate Iteration 2 / 2.1 / 3** (taken against the Iteration-1
-collapsed hand and pre-area planet rendering, and don't reflect the Iteration 2.1 hand rework, the
-Iteration 2/2.1 scene fixes, or any of Iteration 3's marker/resource-panel/modal work either); no
-fresh screenshots against the current build exist yet, see
+`06-card-enlarged.png`) — **these predate Iteration 2 / 2.1 / 3 / 3.1** (taken against the
+Iteration-1 collapsed hand and pre-area planet rendering, and don't reflect the Iteration 2.1 hand
+rework, the Iteration 2/2.1 scene fixes, Iteration 3's marker/resource-panel/modal work, or
+Iteration 3.1's fix pass either); no fresh screenshots against the current build exist yet, see
 [§10](./ui-design/10-known-limitations.md).
 
 This document is split across multiple files. This page holds the overview/scope (§1, below); the

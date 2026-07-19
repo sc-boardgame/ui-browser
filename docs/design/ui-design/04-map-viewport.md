@@ -215,6 +215,22 @@ against per-area centroids and other calibrated art-space points rather than the
     remaining `Z_AXIS_MARKER_RADIUS` outward past the tip, capping the route the way a neighboring
     planet's disc edge would. `Z_AXIS_STUB_FRAC` was removed entirely (not retuned) as a result;
     unit-tested as "the flat edge lands at world `STUB_REACH` along `DIRECTION_AXIS[d]`".
+  - **Iteration 3.1, Stream B2 — sized to actually cap the stub**: the seam-placement fix above got
+    the marker's flat edge to the right *position*, but its *size* was still a guess
+    (`PLANET_DISC_RADIUS * 0.36 ≈ 0.61`, diameter ≈ 1.22) — comparing a fresh screenshot
+    (`iteration3/current-2.png`) against the figma target (`main-screen-figma.png`) showed the
+    half-disc reading too small and detached from the stub, not like a route continuation. The fix
+    derives the radius from the stub bridge's own geometry instead of tuning by eye: the World OBJ
+    stub cross-section (`WorldUD.obj` etc.) spans `x ∈ [−1, 1]` at the `z = ±STUB_REACH` seam, i.e.
+    the bridge is `2.0` world units wide where it terminates. A new constant,
+    `STUB_BRIDGE_HALF_WIDTH = 1.0`, captures that half-width, and `Z_AXIS_MARKER_RADIUS` is now set
+    to it directly (`Z_AXIS_MARKER_RADIUS = STUB_BRIDGE_HALF_WIDTH`) — so the half-disc's
+    **diameter** (`2 · radius = 2.0`) exactly equals the bridge width. Combined with B2's
+    already-flush seam placement (`k = 0`, unchanged), the half-disc now caps the stub bridge flush,
+    reading as a neighboring planet's rounded edge rather than a small floating disc — screenshot-
+    matched against the figma, and unit-tested in `z-axis.test.ts` (`Z_AXIS_MARKER_RADIUS` equals
+    `STUB_BRIDGE_HALF_WIDTH`; the new diameter is asserted `> 1.6`, well past the old ~1.22 value, as
+    a regression guard).
   - **B3 — route snappoints on z-axis stubs**: `zAxisSnappoints(planetId, stubs, world,
     rotationY)` now returns one **WORLD-space** snap per flagged stub, composed from the same
     `zAxisMarkerTransform` offset (single source of truth, shared with B2) via `world +

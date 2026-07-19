@@ -59,34 +59,80 @@ hover-lift machinery are gone entirely, replaced by the compact inline hand desc
   be dragged from the pool onto per-card snappoints (`gameStore.placeWorkerOnResource`), optimistic
   and TODO-marked like every other prototype mutation (Stream C).
 
-**New Iteration 2 items** (still relevant post-2.1/3 except where noted):
+**Resolved in Iteration 3.1**: a short fix pass addressing six numbered defects that Iteration 3's
+own live-render sign-off (flagged as pending, just below) turned up — maintainer feedback plus two
+fresh screenshots (`iteration3/current-2.png`, `iteration3/cards.png`) showed several Iteration
+3 fixes hadn't actually landed as intended once viewed live:
+
+- **Item 1 — resource panel floated over the map**: `<ResourceSummaryPanel>` no longer renders as a
+  fixed top-of-play-area overlay sitting over the top-left of the map; it's mounted INLINE inside
+  `<BottomBar>`, next to `<EventCardsInPlay>`, in the normal bottom play-area row (§3).
+  **Item 1 also removed the duplicate `[PLACEHOLDER]` "MODULES" stub** the panel used to render
+  beside its four fields (the real `<ModuleSlots>` already exists elsewhere in the bar) — gone
+  entirely, not just relabeled.
+- **Item 2 / 6A — worker icon too small**: the worker-symbol icon is doubled in size everywhere it
+  renders (compact panel and modal), via new `--worker-icon-size`/`--worker-icon-size-detail` CSS
+  custom properties rather than scattered inline literals (§7).
+- **Item 3 — worker-pool number heights matched when the art doesn't**: the compact panel's
+  "Unavailable Workers" number is now nudged lower than "Worker Pool," via
+  `unavailableWorkerYOffsetPx`, matching the `workerpool.png` art's two differently-inset halves
+  (§3).
+- **Item 4 — z-axis marker too small and detached**: `Z_AXIS_MARKER_RADIUS` is retuned to a new
+  `STUB_BRIDGE_HALF_WIDTH = 1.0` derived from the World OBJ stub geometry, so the half-disc's
+  diameter equals the stub bridge's own width and caps it flush, screenshot-matched against
+  `main-screen-figma.png` (§4) — this is the fix the "Calibration constants tuned by inspection...
+  not by comparing a fresh render" caveat below was specifically warning would be needed.
+- **Item 5 — enlarged cards didn't actually move up**: Iteration 3's `ENLARGED_LIFT_FRACTION`
+  (relative to the enlarged card's own height) was visibly ineffective for a preview near the
+  bottom of the screen; replaced by a viewport-height-scaled top anchor
+  (`ENLARGED_TOP_ANCHOR_FRACTION = 1`) that reliably pins every enlarged card to the top margin, so
+  the bottom-bar cards underneath stay visible/clickable (§5).
+- **Item 6 — resource modal detail**: per-planet cards no longer show a duplicate blue/green value
+  overlay in the modal (6B); default-resource crystal/gas column headers now render above each
+  column, wiring the already-piped-but-previously-unused `catalog.resourceHeaders` assets (6B);
+  each card's DnD snappoint and worker badge moved to a top-left anchor so stacked/covered cards
+  stay reachable, not just the topmost card in a stack (6C); and the modal's worker icons got the
+  same 2× fix as item 2 (6A) (§3).
+
+**New Iteration 2 items** (still relevant post-2.1/3/3.1 except where noted):
 
 - ~~**Z-axis marker "black-key" approach is a UV crop, not a real chroma-key**~~ — superseded by
   Iteration 3's authored-UV fix, see immediately above.
-- **Live-browser visual sign-off still pending for Iteration 2 / 2.1 / 3**: this doc, the
+- **Live-browser visual sign-off still pending for Iteration 2 / 2.1 / 3 / 3.1**: this doc, the
   fixture/unit tests, and `npm run build`/`lint`/`test` are all green, but no fresh screenshots of
   the running app with the new areas/z-axis markers/order-marker art/hand/resource panel/hero art
   (or, as of Iteration 3, the retuned order-hexagon/unit-token/3-area-snappoint positions, the
-  z-axis orientation+seam fix, or the resource summary panel/modal) exist yet in
-  [`../agents/verification/`](../../agents/verification/) — the ones there predate Iteration 2,
-  2.1, and 3, and no longer reflect the current layout (see the resolved-label-bleed note above).
-  Calibration constants tuned by inspection (`AREA_SNAP_RADIUS_FRAC`, `ORDER_HEX_LOCAL`,
-  `ORDER_MARKER_SCALE`, `UNIT_TOKEN_SIZE`, `CENTROIDS[3]`, `Z_AXIS_TEX_INSET`) should be re-checked
-  against a live render before treating them as final — Iteration 2.1 and Iteration 3 both landed
-  their z-axis/order-marker/unit-token fixes by inspection/math against the defect screenshots
-  (`current-looks.png`/`resource-overview.png`), not by comparing a fresh render of the running app
-  pixel-for-pixel; that final screenshot-calibration pass has not been re-run since.
+  z-axis orientation+seam fix, or the resource summary panel/modal; or, as of Iteration 3.1, the
+  relocated resource panel, doubled worker icons, resized z-axis marker, or top-anchored enlarged
+  cards) exist yet in [`../agents/verification/`](../../agents/verification/) — the ones there
+  predate Iteration 2, 2.1, 3, and 3.1, and no longer reflect the current layout (see the
+  resolved-label-bleed note above). Iteration 3.1 itself was driven by two ad hoc defect
+  screenshots (`iteration3/current-2.png`, `iteration3/cards.png`) and a figma comparison for
+  the z-axis marker, not a full fresh capture of `../agents/verification/` — that directory itself
+  is still stale. Calibration constants tuned by inspection (`AREA_SNAP_RADIUS_FRAC`,
+  `ORDER_HEX_LOCAL`, `ORDER_MARKER_SCALE`, `UNIT_TOKEN_SIZE`, `CENTROIDS[3]`, `Z_AXIS_TEX_INSET`)
+  should still be re-checked against a live render before treating them as final — Iteration 2.1
+  and Iteration 3 both landed their z-axis/order-marker/unit-token fixes by inspection/math against
+  defect screenshots, not by comparing a fresh render of the running app pixel-for-pixel; that
+  final screenshot-calibration pass has not been re-run since (Iteration 3.1's B2 re-tuning of
+  `Z_AXIS_MARKER_RADIUS` is a partial exception — it was screenshot-matched against the figma
+  specifically).
 
-**New Iteration 3 items**:
+**New Iteration 3 items** (Resolved in 3.1 where noted):
 
-- **`markers/special/worker.png` source asset is oversized**: the copied worker-symbol art measures
-  **6000×9000px / ~17MB** (`scripts/assetDimensions.test.ts`'s `worker/resource blanks` describe
-  block asserts this dimension explicitly, so it's a known, intentional-for-now state, not an
-  unnoticed regression) even though it is only ever drawn at icon size (the compact summary panel's
-  worker cluster, the modal's draggable worker token). `prep-assets.mjs` copies it byte-for-byte
-  with no resize/re-encode step, unlike the rest of the asset pipeline's already-processed sources.
-  A future pass should downscale/re-encode it at copy time (the same treatment other oversized
-  sources have gotten historically) rather than shipping a 17MB PNG for a small on-screen icon.
+- **`markers/special/worker.png` source asset is oversized — still relevant post-3.1**: the copied
+  worker-symbol art measures **6000×9000px / ~17MB** (`scripts/assetDimensions.test.ts`'s
+  `worker/resource blanks` describe block asserts this dimension explicitly, so it's a known,
+  intentional-for-now state, not an unnoticed regression) even though it is only ever drawn at icon
+  size (the compact summary panel's worker cluster, the modal's draggable worker token) —
+  **Iteration 3.1 (items 2/6A) doubled that on-screen icon size** (`--worker-icon-size: 52px`,
+  `--worker-icon-size-detail: 60px`), which makes the icon read correctly but doesn't touch the
+  source file at all, so the waste this note flags is unchanged (arguably more pronounced, now that
+  more of the asset's resolution is actually being displayed). `prep-assets.mjs` still copies it
+  byte-for-byte with no resize/re-encode step, unlike the rest of the asset pipeline's
+  already-processed sources. A future pass should downscale/re-encode it at copy time (the same
+  treatment other oversized sources have gotten historically) rather than shipping a 17MB PNG for a
+  small on-screen icon.
 - **Route-marker placeholder has no real art**: `RouteMarkerToken` is explicitly `[PLACEHOLDER]`
   geometry (a neutral thin hex prism, `ROUTE_MARKER_COLOR = '#c9d1dc'`) — the ask was "a snappable
   placeholder," not final art, so this is by design for the prototype, not an oversight.
