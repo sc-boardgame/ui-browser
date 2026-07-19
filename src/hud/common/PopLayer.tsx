@@ -1,7 +1,8 @@
 /**
  * The shared `z-hud-pop` DOM node (docs .../03-layout-system.md §2: "transient pop
  * layers (expanded hand, tooltips) — pointer-events:auto") that `<Card>`'s enlarge
- * overlay and `<CardHand>`'s open fan portal into, so they render above the bottom
+ * overlay portals into (both its hover/focus-driven `enlargedCardId` trigger and its
+ * click-driven `forceEnlarged` trigger — see Card.tsx), so it renders above the bottom
  * bar without reflowing it.
  *
  * The layer node is created once here and exposed via context (see popLayerContext.ts

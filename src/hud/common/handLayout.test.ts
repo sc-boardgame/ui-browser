@@ -1,168 +1,196 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_HAND_CONFIG,
+  HAND_MAX_WIDTH_VW_FRACTION,
   computeHandLayout,
-  focusedCardLift,
-  focusedCardScale,
-  handHoverLift,
-  handStep,
+  handCardHeight,
+  handHoverStep,
+  handMaxFanWidthPx,
+  handRestStep,
 } from './handLayout'
 import type { HandLayoutConfig } from './handLayout'
 import { CARD_ASPECT } from './cardGeometry'
 
-describe('handStep (count-driven spacing)', () => {
-  it('tightens monotonically as card count grows', () => {
-    const step3 = handStep(3, DEFAULT_HAND_CONFIG)
-    const step7 = handStep(7, DEFAULT_HAND_CONFIG)
-    const step12 = handStep(12, DEFAULT_HAND_CONFIG)
-    expect(step3).toBeGreaterThan(step7)
-    expect(step7).toBeGreaterThan(step12)
+describe('handMaxFanWidthPx (the ~8vw budget)', () => {
+  it('derives the pixel budget as a fixed fraction of viewport width', () => {
+    expect(handMaxFanWidthPx(1000)).toBeCloseTo(1000 * HAND_MAX_WIDTH_VW_FRACTION)
+    expect(handMaxFanWidthPx(1920)).toBeCloseTo(1920 * HAND_MAX_WIDTH_VW_FRACTION)
   })
 
-  it('never drops below the min-overlap floor', () => {
-    for (const count of [3, 7, 12, 20, 40]) {
-      const step = handStep(count, DEFAULT_HAND_CONFIG)
-      expect(step).toBeGreaterThanOrEqual(
-        DEFAULT_HAND_CONFIG.cardWidth * (1 - DEFAULT_HAND_CONFIG.minOverlap) - 1e-9,
+  it('is ~8% of viewport width', () => {
+    expect(HAND_MAX_WIDTH_VW_FRACTION).toBeCloseTo(0.08)
+  })
+})
+
+describe('handRestStep — heavy overlap, budget-capped', () => {
+  it('keeps the rest fan width within the maxFanWidthPx budget for many counts', () => {
+    for (const count of [2, 3, 7, 12, 20, 40]) {
+      const step = handRestStep(count, DEFAULT_HAND_CONFIG)
+      const fanWidth = step * (count - 1)
+      expect(fanWidth).toBeLessThanOrEqual(DEFAULT_HAND_CONFIG.maxFanWidthPx + 1e-9)
+    }
+  })
+
+  it('produces heavy overlap — the rest step is much smaller than the card width', () => {
+    for (const count of [2, 3, 7, 12]) {
+      const step = handRestStep(count, DEFAULT_HAND_CONFIG)
+      expect(step).toBeLessThan(DEFAULT_HAND_CONFIG.cardWidth * 0.3)
+    }
+  })
+
+  it('never exceeds the overlap-derived ceiling, even for very few cards', () => {
+    for (const count of [2, 3]) {
+      const step = handRestStep(count, DEFAULT_HAND_CONFIG)
+      expect(step).toBeLessThanOrEqual(
+        DEFAULT_HAND_CONFIG.cardWidth * (1 - DEFAULT_HAND_CONFIG.restOverlap) + 1e-9,
       )
     }
   })
 
-  it('never rises above the max-gap ceiling', () => {
-    for (const count of [1, 2, 3, 5]) {
-      const step = handStep(count, DEFAULT_HAND_CONFIG)
-      expect(step).toBeLessThanOrEqual(DEFAULT_HAND_CONFIG.cardWidth + DEFAULT_HAND_CONFIG.maxGap)
-    }
+  it('is zero for a single (or zero) card — no neighbor to space against', () => {
+    expect(handRestStep(1, DEFAULT_HAND_CONFIG)).toBe(0)
+    expect(handRestStep(0, DEFAULT_HAND_CONFIG)).toBe(0)
   })
 
-  it('is zero for a single (or zero) card — no neighbor to space against', () => {
-    expect(handStep(1, DEFAULT_HAND_CONFIG)).toBe(0)
-    expect(handStep(0, DEFAULT_HAND_CONFIG)).toBe(0)
+  it('tightens (or holds) as card count grows, never widens', () => {
+    const step3 = handRestStep(3, DEFAULT_HAND_CONFIG)
+    const step7 = handRestStep(7, DEFAULT_HAND_CONFIG)
+    const step20 = handRestStep(20, DEFAULT_HAND_CONFIG)
+    expect(step7).toBeLessThanOrEqual(step3)
+    expect(step20).toBeLessThanOrEqual(step7)
+  })
+
+  it('is deterministic — same inputs, same output', () => {
+    const a = handRestStep(9, DEFAULT_HAND_CONFIG)
+    const b = handRestStep(9, DEFAULT_HAND_CONFIG)
+    expect(a).toBe(b)
   })
 })
 
-describe('computeHandLayout — fan width cap', () => {
-  it('keeps the total fan width within maxFanWidth for a large-but-plausible hand', () => {
-    const count = 20
-    const first = computeHandLayout(count, 0, DEFAULT_HAND_CONFIG)
-    const last = computeHandLayout(count, count - 1, DEFAULT_HAND_CONFIG)
-    const fanWidth = last.translateX - first.translateX
-    expect(fanWidth).toBeLessThanOrEqual(DEFAULT_HAND_CONFIG.maxFanWidth)
+describe('handHoverStep — a little more spread, still overlapping', () => {
+  it('is strictly greater than the rest step for a range of counts', () => {
+    for (const count of [2, 3, 7, 12, 20]) {
+      const rest = handRestStep(count, DEFAULT_HAND_CONFIG)
+      const hover = handHoverStep(count, DEFAULT_HAND_CONFIG)
+      expect(hover).toBeGreaterThan(rest)
+    }
+  })
+
+  it('still overlaps — the hover step never reaches a full card width', () => {
+    for (const count of [2, 3, 7, 12, 20]) {
+      const hover = handHoverStep(count, DEFAULT_HAND_CONFIG)
+      expect(hover).toBeLessThan(DEFAULT_HAND_CONFIG.cardWidth)
+    }
+  })
+
+  it('is only a MODEST extension over rest, not the old full-reveal spread', () => {
+    // Hover should still be much closer to rest than to a fully-uncovered card.
+    const count = 7
+    const rest = handRestStep(count, DEFAULT_HAND_CONFIG)
+    const hover = handHoverStep(count, DEFAULT_HAND_CONFIG)
+    expect(hover).toBeLessThan(DEFAULT_HAND_CONFIG.cardWidth * 0.5)
+    expect(hover - rest).toBeLessThan(DEFAULT_HAND_CONFIG.cardWidth)
+  })
+
+  it('is zero for a single (or zero) card', () => {
+    expect(handHoverStep(1, DEFAULT_HAND_CONFIG)).toBe(0)
+    expect(handHoverStep(0, DEFAULT_HAND_CONFIG)).toBe(0)
+  })
+
+  it('holds (hover > rest, hover < cardWidth) across a range of configs', () => {
+    const configs: HandLayoutConfig[] = [
+      DEFAULT_HAND_CONFIG,
+      { ...DEFAULT_HAND_CONFIG, cardWidth: 60 },
+      { ...DEFAULT_HAND_CONFIG, cardWidth: 120, restOverlap: 0.9, hoverOverlap: 0.5 },
+      { ...DEFAULT_HAND_CONFIG, maxFanWidthPx: 40 },
+    ]
+    for (const cfg of configs) {
+      for (const count of [3, 10]) {
+        const rest = handRestStep(count, cfg)
+        const hover = handHoverStep(count, cfg)
+        expect(hover).toBeGreaterThan(rest)
+        expect(hover).toBeLessThan(cfg.cardWidth)
+      }
+    }
   })
 })
 
 describe('computeHandLayout — X symmetry', () => {
   it('mirrors index 0 and count-1 in X for an odd hand', () => {
     const count = 7
-    const first = computeHandLayout(count, 0, DEFAULT_HAND_CONFIG)
-    const last = computeHandLayout(count, count - 1, DEFAULT_HAND_CONFIG)
+    const step = handRestStep(count, DEFAULT_HAND_CONFIG)
+    const first = computeHandLayout(count, 0, DEFAULT_HAND_CONFIG, step)
+    const last = computeHandLayout(count, count - 1, DEFAULT_HAND_CONFIG, step)
     expect(last.translateX).toBeCloseTo(-first.translateX)
     expect(last.rotateDeg).toBeCloseTo(-first.rotateDeg)
-    expect(last.translateYRest).toBeCloseTo(first.translateYRest)
   })
 
   it('mirrors index 0 and count-1 in X for an even hand', () => {
     const count = 12
-    const first = computeHandLayout(count, 0, DEFAULT_HAND_CONFIG)
-    const last = computeHandLayout(count, count - 1, DEFAULT_HAND_CONFIG)
+    const step = handRestStep(count, DEFAULT_HAND_CONFIG)
+    const first = computeHandLayout(count, 0, DEFAULT_HAND_CONFIG, step)
+    const last = computeHandLayout(count, count - 1, DEFAULT_HAND_CONFIG, step)
     expect(last.translateX).toBeCloseTo(-first.translateX)
   })
 
   it('the center card sits at translateX ≈ 0 for an odd hand', () => {
     const count = 7
-    const center = computeHandLayout(count, 3, DEFAULT_HAND_CONFIG)
+    const step = handRestStep(count, DEFAULT_HAND_CONFIG)
+    const center = computeHandLayout(count, 3, DEFAULT_HAND_CONFIG, step)
     expect(center.translateX).toBeCloseTo(0)
   })
 
-  it('a single card sits dead center at rest', () => {
-    const layout = computeHandLayout(1, 0, DEFAULT_HAND_CONFIG)
+  it('a single card sits dead center', () => {
+    const layout = computeHandLayout(1, 0, DEFAULT_HAND_CONFIG, 0)
     expect(layout.translateX).toBe(0)
     expect(layout.rotateDeg).toBe(0)
   })
 
   it('handles the degenerate count<=0 case without throwing', () => {
-    const layout = computeHandLayout(0, 0, DEFAULT_HAND_CONFIG)
+    const layout = computeHandLayout(0, 0, DEFAULT_HAND_CONFIG, 0)
     expect(layout.translateX).toBe(0)
     expect(layout.rotateDeg).toBe(0)
+  })
+
+  it('is deterministic — same inputs, same output', () => {
+    const step = handRestStep(9, DEFAULT_HAND_CONFIG)
+    const a = computeHandLayout(9, 4, DEFAULT_HAND_CONFIG, step)
+    const b = computeHandLayout(9, 4, DEFAULT_HAND_CONFIG, step)
+    expect(a).toEqual(b)
   })
 })
 
 describe('computeHandLayout — z-order', () => {
-  it('at rest, the center card has the highest z-index', () => {
+  it('at rest (no selection), z-index is a deterministic per-index stacking order', () => {
     const count = 7
+    const step = handRestStep(count, DEFAULT_HAND_CONFIG)
     const layouts = Array.from({ length: count }, (_, i) =>
-      computeHandLayout(count, i, DEFAULT_HAND_CONFIG),
+      computeHandLayout(count, i, DEFAULT_HAND_CONFIG, step),
     )
-    const centerZ = layouts[3].zIndex
-    for (const l of layouts) {
-      expect(centerZ).toBeGreaterThanOrEqual(l.zIndex)
-    }
+    // No two cards share a z-index, and it's a pure function of index.
+    const zs = layouts.map((l) => l.zIndex)
+    expect(new Set(zs).size).toBe(count)
   })
 
-  it('the focused card outranks every other card regardless of position', () => {
+  it('the selected card outranks every other card regardless of position', () => {
     const count = 7
-    const focusedIndex = 1 // an off-center card, deliberately not the rest-highest one
+    const step = handRestStep(count, DEFAULT_HAND_CONFIG)
+    const selectedIndex = 1 // an off-center card, deliberately not the last-index one
     const layouts = Array.from({ length: count }, (_, i) =>
-      computeHandLayout(count, i, DEFAULT_HAND_CONFIG, focusedIndex),
+      computeHandLayout(count, i, DEFAULT_HAND_CONFIG, step, selectedIndex),
     )
-    const focusedZ = layouts[focusedIndex].zIndex
+    const selectedZ = layouts[selectedIndex].zIndex
     for (let i = 0; i < count; i++) {
-      if (i === focusedIndex) continue
-      expect(focusedZ).toBeGreaterThan(layouts[i].zIndex)
+      if (i === selectedIndex) continue
+      expect(selectedZ).toBeGreaterThan(layouts[i].zIndex)
     }
   })
 })
 
-describe('reachability invariant', () => {
-  it('focusedCardLift exceeds handHoverLift', () => {
-    expect(focusedCardLift(DEFAULT_HAND_CONFIG)).toBeGreaterThan(
-      handHoverLift(DEFAULT_HAND_CONFIG),
+describe('handCardHeight', () => {
+  it('derives height from width via the shared card aspect ratio', () => {
+    expect(handCardHeight(DEFAULT_HAND_CONFIG)).toBeCloseTo(
+      DEFAULT_HAND_CONFIG.cardWidth * CARD_ASPECT,
     )
-  })
-
-  it('holds across a range of configs, not just the shipped default', () => {
-    const configs: HandLayoutConfig[] = [
-      DEFAULT_HAND_CONFIG,
-      { ...DEFAULT_HAND_CONFIG, cardWidth: 90 },
-      { ...DEFAULT_HAND_CONFIG, cardWidth: 200, arcCurvePx: 24 },
-      { ...DEFAULT_HAND_CONFIG, restProtrudePx: 30, arcCurvePx: 2 },
-    ]
-    for (const cfg of configs) {
-      expect(focusedCardLift(cfg)).toBeGreaterThan(handHoverLift(cfg))
-    }
-  })
-
-  it('the lifted+enlarged focused card clears above the resting row with a positive margin', () => {
-    const cfg = DEFAULT_HAND_CONFIG
-    const count = 7
-    const focusedIndex = 0 // an outer card — the worst case for the arc-dip gap
-    const neighborIndex = 3 // center — the smallest translateYRest, biggest gap to clear
-
-    const focused = computeHandLayout(count, focusedIndex, cfg, focusedIndex)
-    const neighbor = computeHandLayout(count, neighborIndex, cfg, focusedIndex)
-
-    const hoverLift = handHoverLift(cfg)
-    const extraLift = focusedCardLift(cfg)
-    const scale = focusedCardScale()
-
-    // Bottom edge Y (down-positive; smaller = higher on screen) for each card once the
-    // hand is in its hovered state. Bottom-anchored scale means the focused card's
-    // bottom is unaffected by `scale` — only by the lift.
-    const focusedBottomY = focused.translateYRest - hoverLift - extraLift
-    const neighborBottomY = neighbor.translateYRest - hoverLift
-    const neighborHeight = cfg.cardWidth * CARD_ASPECT
-    const neighborTopY = neighborBottomY - neighborHeight
-
-    // The focused card's bottom must sit above (smaller Y than) the neighbor's top,
-    // with a strictly positive margin — this is what keeps the neighbor's hover target
-    // uncovered so the user can slide sideways to switch focus.
-    const margin = neighborTopY - focusedBottomY
-    expect(margin).toBeGreaterThan(0)
-
-    // Sanity: enlarging really does make the focused card bigger, and it does end up
-    // above the resting row's topmost extent overall.
-    expect(scale).toBeGreaterThan(1)
-    const focusedTopY = focusedBottomY - neighborHeight * scale
-    expect(focusedTopY).toBeLessThan(neighborTopY)
   })
 })

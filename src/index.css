@@ -23,6 +23,17 @@
   --card-w-inplay: 72px;
   --card-w-draw-discard: 68px;
 
+  /* --- hand sizing (Iteration 2, docs .../iteration2/03-cards-and-hand.md §3.3,
+     reworked) --- documentation mirror of src/hud/common/handLayout.ts, the runtime
+     source of truth. The hand is now compact/inline (its own slot in BottomBar's right
+     cluster, between EventCardsInPlay and DrawDiscardPiles) instead of a centered
+     overlay: at rest it's capped to ~8vw total width (`HAND_MAX_WIDTH_VW_FRACTION`) and
+     heavily overlapped; hovering the hand region spreads it a LITTLE (still
+     overlapping); clicking a card enlarges it persistently via <Card forceEnlarged>,
+     replacing the old hover-driven MTG-Arena focus/enlarge. */
+  --hand-card-w: 84px;
+  --hand-max-fan-w: 8vw;
+
   /* --- chrome / visual tokens (see .../03-layout-system.md §5) --- */
   --chrome-bg: #0b0e14;
   --chrome-bg-alt: #12151d;

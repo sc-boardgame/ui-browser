@@ -1,106 +1,126 @@
 /**
- * Pure logic: the MTG-Arena-style hand fan (docs
- * .../iteration2/03-cards-and-hand.md §3.2). Given N cards and a card's index, compute
- * its rest position (dynamic spacing/overlap derived from the count, not a fixed
- * per-card pixel step) plus the three interaction-lift helpers that drive the
- * component's discrete hover states (rest / hand-hovered / card-focused) via CSS
- * transitions — no per-frame React here.
+ * Pure logic: the compact, right-side hand fan (docs .../iteration2/03-cards-and-hand.md
+ * §3.2, reworked). Given N cards and a card's index, compute its X offset/rotation/
+ * z-index for two discrete geometry states — **rest** (heavily overlapped, capped to a
+ * small viewport-width budget) and **hover** (a little more spread, still overlapping) —
+ * plus the z-index bump for whichever card is CLICK-selected.
  *
- * Coordinate convention (matches CSS `transform: translateY(px)`): positive Y is DOWN.
- * `translateYRest` is how far a card sits below the hand container's baseline at rest
- * (this is what makes it protrude past the viewport bottom). The interaction lifts
- * (`handHoverLift`, `focusedCardLift`) are magnitudes to SUBTRACT from a card's Y
- * translate to raise it — the component composes `translateYRest - lift`.
+ * This module intentionally does NOT know about "enlarging" a card anymore — that's
+ * `<Card>`'s `forceEnlarged` portal (see Card.tsx), driven by `uiStore.selectedCardId`.
+ * All this module computes is where the small, overlapped card sits in the fan.
  *
- * The reachability invariant (§3.1.6 — the defining MTG-Arena feel): when a card is
- * focused, it must rise so high above the resting row that sliding the mouse sideways
- * lands back on a neighbor's still-reachable hover target instead of on the focused
- * card's now-enlarged body. `focusedCardLift` is derived (not just picked) so this
- * holds for any `HandLayoutConfig` — see the derivation in its doc comment.
+ * Coordinate convention: the hand renders inline (in `BottomBar`'s right cluster, between
+ * `EventCardsInPlay` and `DrawDiscardPiles`), not as a floating/clipped overlay — so
+ * there's no `translateYRest`/protrusion/arc-droop/reachability math here anymore (that
+ * whole machinery, plus `focusedCardLift`/`handHoverLift`/`focusedCardScale`, was retired
+ * along with the centered full-reveal fan). Only a horizontal `translateX` and a subtle
+ * fan `rotateDeg` remain.
  */
 import { CARD_ASPECT } from './cardGeometry'
 
 export interface HandLayoutConfig {
-  /** Rest width of a hand card, px (bigger than the old collapsed-fan's 92). */
+  /** Rest width of a hand card, px. Compact — this hand is not meant to be readable at
+   * rest or on hover; only the click-selected card (rendered full-size via `<Card
+   * forceEnlarged>`) needs to be readable. */
   cardWidth: number
-  /** Total horizontal budget the fan may span, px (≈ play-area width); the fan never
-   * exceeds this for counts that don't force the `minOverlap` floor (see §3.2 test). */
-  maxFanWidth: number
-  /** 0..1 — the most a card may overlap its neighbor (reached with many cards). */
-  minOverlap: number
-  /** px — the most spacing between card centers (reached with few cards). */
-  maxGap: number
-  /** How far a resting card sits below the viewport bottom, px. */
-  restProtrudePx: number
-  /** Gentle vertical arc across the fan — outer cards dip down slightly relative to
-   * the center card, like a physically fanned hand. */
-  arcCurvePx: number
-  /** Clamp on total rotation spread (deg) across the whole fan. */
+  /** Total horizontal budget the RESRT fan may span (center-to-center, first to last
+   * card), px — the component derives this from `handMaxFanWidthPx(viewportWidth)`
+   * (≈8vw). Only constrains the rest state; hover is allowed to exceed it a little. */
+  maxFanWidthPx: number
+  /** 0..1 — how much of each card's width its neighbor covers AT REST. Large (close to
+   * 1) so only a thin sliver of each card shows. */
+  restOverlap: number
+  /** 0..1 — overlap ON HOVER of the hand region. Smaller than `restOverlap` (cards
+   * spread out a little) but still > 0 (cards still overlap — this is not the old
+   * full-reveal fan). */
+  hoverOverlap: number
+  /** Clamp on total rotation spread (deg) across the whole fan, for a subtle fanned-hand
+   * look. Kept small — this is flavor, not the old wide MTG-Arena fan. */
   maxRotateDeg: number
 }
 
-/** A hand card's rest-state geometry (before any hover-lift is applied). */
+/** A hand card's fan geometry for a given interaction state (rest or hover — selected by
+ * whichever `step` the caller passed to `computeHandLayout`). */
 export interface HandCardLayout {
-  /** Horizontal offset from the hand's center, px. */
+  /** Horizontal offset from the fan's center, px. */
   translateX: number
-  /** Vertical offset at rest, px — positive = pushed down / off-screen. */
-  translateYRest: number
   rotateDeg: number
   zIndex: number
 }
 
-export const DEFAULT_HAND_CONFIG: HandLayoutConfig = {
-  cardWidth: 130,
-  maxFanWidth: 820,
-  minOverlap: 0.7,
-  maxGap: 20,
-  restProtrudePx: 70,
-  arcCurvePx: 10,
-  maxRotateDeg: 16,
+/** Fraction of the viewport width the RESTING hand may occupy (the ~8vw ask). Exported
+ * so both the component and tests derive the same budget from a viewport width. */
+export const HAND_MAX_WIDTH_VW_FRACTION = 0.08
+
+/** Derives the rest fan's pixel width budget from the current viewport width — the "the
+ * component passes in the actual pixel budget from 8vw" seam. Pure so it's unit-testable
+ * without touching `window`. */
+export function handMaxFanWidthPx(viewportWidth: number): number {
+  return viewportWidth * HAND_MAX_WIDTH_VW_FRACTION
 }
 
-/** px of breathing room added on top of the strict minimum in the lift derivations
- * below, so the invariants hold with margin rather than exactly at the boundary. */
-const REACHABILITY_MARGIN_PX = 16
+export const DEFAULT_HAND_CONFIG: HandLayoutConfig = {
+  cardWidth: 84,
+  // Matches handMaxFanWidthPx(1280) — a plausible default viewport — so the shipped
+  // default is self-consistent; the component always overrides with the real value.
+  maxFanWidthPx: 1280 * HAND_MAX_WIDTH_VW_FRACTION,
+  restOverlap: 0.85,
+  hoverOverlap: 0.68,
+  maxRotateDeg: 6,
+}
 
-/** Highest base z-index at rest (center card); kept comfortably above other HUD
- * content and well below the focused-card boost (see `FOCUSED_Z_INDEX`). */
+/** Highest base z-index at rest (rightmost/topmost card in the stack); kept comfortably
+ * below the selected-card boost (`SELECTED_Z_INDEX`). */
 const BASE_Z_INDEX = 1000
 
-/** z-index applied to whichever card is focused — above every other hand card and
- * above `BASE_Z_INDEX`'s full range, satisfying "focused card above all others". */
-const FOCUSED_Z_INDEX = 5000
+/** z-index applied to whichever card is click-selected — above every other hand card. */
+const SELECTED_Z_INDEX = 5000
 
-/** Step (px) between card centers, derived from count so the fan fits `maxFanWidth`:
- * tightens monotonically as count grows, clamped to `[cardWidth*(1-minOverlap),
- * cardWidth+maxGap]` so few cards don't spread absurdly far and many cards don't
- * overlap past readability. */
-export function handStep(count: number, cfg: HandLayoutConfig): number {
+/**
+ * Step (px) between card centers AT REST. Constrained by BOTH a heavy-overlap floor
+ * (`cardWidth * (1 - restOverlap)`, small) and the `maxFanWidthPx` budget spread across
+ * `count - 1` gaps — whichever is smaller wins, so the rest fan can never exceed the
+ * ~8vw budget even for large hands, and is always heavily overlapped for small ones.
+ */
+export function handRestStep(count: number, cfg: HandLayoutConfig): number {
   if (count <= 1) return 0
-  const minStep = cfg.cardWidth * (1 - cfg.minOverlap)
-  const maxStep = cfg.cardWidth + cfg.maxGap
-  const budgetStep = cfg.maxFanWidth / count
-  return clamp(budgetStep, minStep, maxStep)
+  const overlapStep = cfg.cardWidth * (1 - cfg.restOverlap)
+  const budgetStep = Math.max(cfg.maxFanWidthPx / (count - 1), 0)
+  return Math.min(overlapStep, budgetStep)
 }
 
 /**
- * Rest-state layout for card `index` of `count`. Pass `focusedIndex` (the currently
- * hovered/focused card, if any) so the SAME pure function can express the z-order half
- * of the reachability invariant: the focused card's z-index must beat every other
- * card's, at any count. Omit it (or pass `null`) for the plain at-rest ordering, where
- * the center card sits highest — matching a hand physically held.
+ * Step (px) between card centers when the hand region is HOVERED. Uses the smaller,
+ * fixed `hoverOverlap` (not the `maxFanWidthPx` budget — hover is allowed to extend a
+ * little past the rest budget). Since `hoverOverlap < restOverlap` by construction,
+ * this is always `>` `handRestStep(count, cfg)` and — because `hoverOverlap > 0` — always
+ * `< cardWidth`, i.e. the fan still overlaps, just a little less.
+ */
+export function handHoverStep(count: number, cfg: HandLayoutConfig): number {
+  if (count <= 1) return 0
+  return cfg.cardWidth * (1 - cfg.hoverOverlap)
+}
+
+/**
+ * Fan geometry for card `index` of `count`, given the step (px between centers) for
+ * whichever discrete state is active — pass `handRestStep(...)` or
+ * `handHoverStep(...)`. Pass `selectedIndex` (the currently click-selected card, if any)
+ * so the same pure function can express the z-order half of "the selected card renders
+ * above everything else in the fan"; omit it (or pass `null`) for the plain at-rest
+ * ordering, where later cards stack slightly above earlier ones (like a hand fanned in
+ * the other player's view).
  */
 export function computeHandLayout(
   count: number,
   index: number,
   cfg: HandLayoutConfig,
-  focusedIndex: number | null = null,
+  step: number,
+  selectedIndex: number | null = null,
 ): HandCardLayout {
   if (count <= 0) {
-    return { translateX: 0, translateYRest: cfg.restProtrudePx, rotateDeg: 0, zIndex: 0 }
+    return { translateX: 0, rotateDeg: 0, zIndex: 0 }
   }
 
-  const step = handStep(count, cfg)
   const center = (count - 1) / 2
   const offset = index - center
   const maxOffsetMag = Math.max(center, 1e-6)
@@ -109,54 +129,16 @@ export function computeHandLayout(
   const translateX = offset * step
   const halfSpread = cfg.maxRotateDeg / 2
   const rotateDeg = clamp(normalizedOffset * halfSpread, -halfSpread, halfSpread)
-  // Outer cards dip down slightly (droop ~ squared distance from center), like a
-  // physically fanned hand; the center card sits at the pure restProtrudePx baseline.
-  const translateYRest = cfg.restProtrudePx + normalizedOffset * normalizedOffset * cfg.arcCurvePx
 
-  const zIndex =
-    focusedIndex === index ? FOCUSED_Z_INDEX : BASE_Z_INDEX - Math.round(Math.abs(offset) * 10)
+  const zIndex = selectedIndex === index ? SELECTED_Z_INDEX : BASE_Z_INDEX + index
 
-  return { translateX, translateYRest, rotateDeg, zIndex }
+  return { translateX, rotateDeg, zIndex }
 }
 
-/** Card height, px, derived from `cfg.cardWidth` via the shared card aspect ratio. */
-function cardHeight(cfg: HandLayoutConfig): number {
+/** Card height, px, derived from `cfg.cardWidth` via the shared card aspect ratio. Used
+ * by the component to size the fan's fixed-height container. */
+export function handCardHeight(cfg: HandLayoutConfig): number {
   return cfg.cardWidth * CARD_ASPECT
-}
-
-/**
- * Whole-hand hover lift: applied to every card when the pointer is anywhere within the
- * hand region (not a specific card). Must clear the deepest rest-protrusion — the
- * outermost card's arc dip, `restProtrudePx + arcCurvePx` — plus a margin, so hovering
- * the hand brings every card fully on-screen (none still clipped by the viewport edge).
- */
-export function handHoverLift(cfg: HandLayoutConfig): number {
-  return cfg.restProtrudePx + cfg.arcCurvePx + REACHABILITY_MARGIN_PX
-}
-
-/** Enlarge factor applied to the focused card (rest width * this = its focused width). */
-export function focusedCardScale(): number {
-  return 1.55
-}
-
-/**
- * Per-card focus lift, applied ON TOP OF `handHoverLift` to only the focused card.
- *
- * Derivation (the reachability invariant, §3.1.6): the focused card scales up with a
- * bottom-anchored transform-origin, so its BOTTOM edge position depends only on lift,
- * not scale. For the focused card's bottom edge to clear above a neighbor's TOP edge
- * (so the enlarged body never covers a neighbor's hover target), we need:
- *
- *   focusedCardLift > (worst-case rest-offset gap between cards) + cardHeight + margin
- *
- * The worst-case gap between any two cards' `translateYRest` is `arcCurvePx` (center
- * vs. outermost card). Using the UNSCALED `cardHeight` (not the focused/enlarged
- * height) is deliberate — it's what guarantees the focused card clears the neighbor's
- * top edge regardless of how much it's scaled, since scaling grows upward from the
- * same (already-cleared) bottom edge.
- */
-export function focusedCardLift(cfg: HandLayoutConfig): number {
-  return cardHeight(cfg) + cfg.arcCurvePx + REACHABILITY_MARGIN_PX * 2
 }
 
 function clamp(value: number, min: number, max: number): number {

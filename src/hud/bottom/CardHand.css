@@ -1,28 +1,34 @@
-/* Fixed, horizontally-centered overlay (docs .../iteration2/03-cards-and-hand.md §3.3).
-   The container itself is the "hand region" hit-area — sized to cover the resting fan
-   plus its lifted extent so hovering anywhere in it (not just individual card pixels)
-   keeps the whole-hand-lift state active. `overflow: visible` lets the focused card
-   grow/lift beyond the box without being clipped or losing interactivity. */
+/* Inline slot in BottomBar's right cluster, between EventCardsInPlay and
+   DrawDiscardPiles (docs .../iteration2/03-cards-and-hand.md §3.3, reworked) — no
+   longer a fixed/centered overlay. `.hud-hand` is the hand region's own hit-area (hover
+   here drives the small hover-spread); `.hud-hand__fan` is the fixed-size box the
+   overlapped cards are absolutely stacked inside, its width transitioning a little
+   between the rest and hovered states. */
 .hud-hand {
-  position: fixed;
-  left: 50%;
-  bottom: 0;
-  transform: translateX(-50%);
-  overflow: visible;
+  position: relative;
+  height: 100%;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   pointer-events: auto;
-  z-index: var(--z-hud-pop);
+}
+
+.hud-hand__fan {
+  position: relative;
+  transition: width 180ms cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 
 .hud-hand__card {
   position: absolute;
   left: 50%;
-  bottom: 0;
-  transition: transform 220ms cubic-bezier(0.2, 0.8, 0.3, 1);
+  top: 50%;
+  transform-origin: center;
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.3, 1);
   will-change: transform;
+  cursor: pointer;
 }
 
-.hud-hand__card-inner {
-  transition:
-    width 220ms cubic-bezier(0.2, 0.8, 0.3, 1),
-    height 220ms cubic-bezier(0.2, 0.8, 0.3, 1);
+.hud-hand__card--selected {
+  filter: drop-shadow(0 0 6px var(--panel-accent));
 }

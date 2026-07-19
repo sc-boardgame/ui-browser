@@ -10,10 +10,11 @@
  * node that <Card>'s built-in enlarge overlay portals into (docs §2: "grows upward
  * above the bottom bar into the z-40 pop layer; it must not shift map layout").
  *
- * <CardHand> (Iteration 2, docs .../iteration2/03-cards-and-hand.md §3.3) is rendered
- * here as its own fixed, horizontally-centered overlay — a sibling of <BottomBar>, not
- * nested in its flex flow — so it can protrude past the viewport bottom and lift above
- * everything else without reflowing the bar.
+ * <CardHand> (Iteration 2, docs .../iteration2/03-cards-and-hand.md §3.3) was
+ * previously mounted here as its own fixed, centered overlay. Reworked: it's compact
+ * and inline now, so it's back inside <BottomBar>'s own flex flow (its right cluster,
+ * just before <DrawDiscardPiles> — see BottomBar.tsx) instead of floating above
+ * everything as a sibling here.
  *
  * <ResourceCards> (Iteration 2, docs .../iteration2/04-resources-and-faction-ui.md §1)
  * is likewise its own fixed, top-of-play-area overlay — a sibling of <BottomBar>, no
@@ -24,7 +25,6 @@
 import { TopBar } from './top/TopBar'
 import { LeftRail } from './left/LeftRail'
 import { BottomBar } from './bottom/BottomBar'
-import { CardHand } from './bottom/CardHand'
 import { ResourceCards } from './bottom/ResourceCards'
 import { PlayBoundary } from './PlayBoundary'
 import { PopLayerProvider } from './common/PopLayer'
@@ -39,7 +39,6 @@ export function HudOverlay() {
         <TopBar />
         <LeftRail />
         <BottomBar />
-        <CardHand />
         <ResourceCards />
       </PopLayerProvider>
     </div>

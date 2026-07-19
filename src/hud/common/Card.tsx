@@ -18,6 +18,12 @@
  *   their own larger-in-place presentation instead, so a card is never double-enlarged
  *   (once via this portal, once via the caller's own transform). `hoveredCardId` is
  *   still tracked either way.
+ * - `forceEnlarged` (Iteration 2 rework): an externally-driven enlarge, independent of
+ *   the shared `enlargedCardId` store field — CardHand passes this (rather than relying
+ *   on hover) so a CLICKED hand card gets the same portal presentation, but persistent
+ *   (stays open until the caller flips the prop back), and without stealing the global
+ *   hover-enlarge slot from every other `<Card>` on screen. Still the ONE preview/
+ *   enlarge/load path — this just adds a second trigger for the same portal.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -38,6 +44,9 @@ export interface CardProps {
   /** Set false to suppress this component's own built-in hover/focus portal-enlarge —
    * see the header comment. Default true. */
   enlargeOnHover?: boolean
+  /** Externally-driven enlarge (e.g. CardHand's click-to-select) — see the header
+   * comment. Default false. Independent of hover/focus and of `enlargedCardId`. */
+  forceEnlarged?: boolean
 }
 
 const ENLARGE_DELAY_MS = 130
@@ -46,7 +55,13 @@ const ENLARGED_WIDTH_FRACTION = 0.24
 const ENLARGED_MAX_WIDTH = 340
 const ENLARGED_MIN_WIDTH = 220
 
-export function Card({ id, width = 64, className, enlargeOnHover = true }: CardProps) {
+export function Card({
+  id,
+  width = 64,
+  className,
+  enlargeOnHover = true,
+  forceEnlarged = false,
+}: CardProps) {
   const cardDef = useGameStore((s) => s.catalog.cards[id])
   const setHoveredCardId = useUiStore((s) => s.setHoveredCardId)
   const enlargedCardId = useUiStore((s) => s.enlargedCardId)
@@ -65,7 +80,7 @@ export function Card({ id, width = 64, className, enlargeOnHover = true }: CardP
 
   const { setRef: setImgRef, loaded, prefetch } = useCardImage(cardDef?.art)
 
-  const isEnlarged = enlargedCardId === id
+  const isEnlarged = forceEnlarged || enlargedCardId === id
 
   const openEnlarge = useCallback(() => {
     const el = previewRef.current
@@ -122,6 +137,18 @@ export function Card({ id, width = 64, className, enlargeOnHover = true }: CardP
   }
 
   useEffect(() => cancelTimers, [])
+
+  // `forceEnlarged` bypasses the hover/focus timers entirely — capture the preview's
+  // rect the moment it flips on (mirrors `openEnlarge`'s own rect capture) so the
+  // portal has something to position against. No cleanup needed on the way back to
+  // false: `isEnlarged` going false just stops rendering the portal.
+  useEffect(() => {
+    if (!forceEnlarged) return
+    const el = previewRef.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    setRect({ left: r.left, top: r.top, width: r.width, height: r.height })
+  }, [forceEnlarged, id])
 
   if (!cardDef) return null
 

@@ -55,6 +55,14 @@ export interface UiStoreState {
   setHoveredCardId: (id: CardId | null) => void
   enlargedCardId: CardId | null
   setEnlargedCardId: (id: CardId | null) => void
+  /** Iteration 2 (docs .../iteration2/03-cards-and-hand.md §3.3, reworked): the hand
+   * card the user explicitly CLICKED, if any. Unlike `enlargedCardId` (transient,
+   * hover/focus-driven, shared by every `<Card>` instance app-wide), this is a
+   * persistent selection that only changes on click — set null to clear. Kept as a
+   * separate field so clicking a hand card doesn't get clobbered by hovering some
+   * other card elsewhere (event-in-play, discard) and vice versa. */
+  selectedCardId: CardId | null
+  setSelectedCardId: (id: CardId | null) => void
 
   // --- selection ---
   selectedEntityId: string | null
@@ -78,6 +86,8 @@ export const useUiStore = create<UiStoreState>((set) => ({
   setHoveredCardId: (id) => set({ hoveredCardId: id }),
   enlargedCardId: null,
   setEnlargedCardId: (id) => set({ enlargedCardId: id }),
+  selectedCardId: null,
+  setSelectedCardId: (id) => set({ selectedCardId: id }),
 
   selectedEntityId: null,
   setSelectedEntityId: (id) => set({ selectedEntityId: id }),
