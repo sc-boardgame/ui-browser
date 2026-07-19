@@ -150,7 +150,12 @@ export function Planet({
         />
       )}
       {planet.zAxisStubs && planet.zAxisStubs.length > 0 && (
-        <ZAxisMarker stubs={planet.zAxisStubs} />
+        <ZAxisMarker
+          planetId={planet.id}
+          stubs={planet.zAxisStubs}
+          world={world}
+          rotationY={rotationY}
+        />
       )}
     </group>
   )

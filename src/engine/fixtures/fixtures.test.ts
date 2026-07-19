@@ -216,15 +216,22 @@ describe('unit group / order slot owners are real players', () => {
   })
 })
 
-describe('routeMarkers <-> connections consistency (iteration 3, A5)', () => {
+describe('routeMarkers <-> connections consistency (iteration 3, A5/B3)', () => {
+  // Valid route ids a marker may sit on: a real connection's midpoint (A5) OR a flagged
+  // z-axis stub's snappoint (B3, `zaxis-<planetId>-<direction>`, see scene/map/zAxis.ts).
   const connectionRouteIds = new Set(
     mockPlayerView.connections.map(([a, b]) => `route-${a}-${b}`),
   )
+  const zAxisRouteIds = new Set(
+    mockPlayerView.planets.flatMap((p) =>
+      (p.zAxisStubs ?? []).map((d) => `zaxis-${p.id}-${d}`),
+    ),
+  )
 
-  it('every seeded route marker sits on a route id that matches a real connection', () => {
+  it('every seeded route marker sits on a real connection route or a z-axis stub snap', () => {
     for (const marker of mockPlayerView.routeMarkers ?? []) {
       expect(
-        connectionRouteIds.has(marker.routeId),
+        connectionRouteIds.has(marker.routeId) || zAxisRouteIds.has(marker.routeId),
         `route marker ${marker.id} references unknown route ${marker.routeId}`,
       ).toBe(true)
     }
