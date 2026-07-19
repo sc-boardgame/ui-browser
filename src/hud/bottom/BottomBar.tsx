@@ -5,11 +5,7 @@
  * spacer / [EventCardsInPlay] ... [CardHand][DrawDiscardPiles] (right cluster).
  *
  * Iteration 2 (docs .../iteration2/04-resources-and-faction-ui.md §1): `<ResourceCards>`
- * moved out of this left cluster — it's now its own fixed, top-of-play-area overlay
- * (rendered by `HudOverlay.tsx`, a sibling of this bar) so real resource-card art can
- * sit where the mockup puts it instead of stretching this bar's left cluster further
- * across the screen. The trailing divider that used to separate it from ModuleSlots
- * went with it.
+ * moved out of this left cluster (superseded by `<ResourceSummaryPanel>` below).
  *
  * `<CardHand>` (Iteration 2, docs .../iteration2/03-cards-and-hand.md §3.3) was
  * originally pulled out into its own fixed, centered overlay. Reworked again: it's now
@@ -17,11 +13,18 @@
  * `<DrawDiscardPiles>` — compact and heavily overlapped (see `CardHand.tsx` +
  * `handLayout.ts`), it no longer needs to protrude past the viewport or float above the
  * bar, so there's no reason for it to live outside the normal flex flow anymore.
+ *
+ * `<ResourceSummaryPanel>` (Iteration 3, docs .../iteration3/03-resources-worker-pool-and-modal.md
+ * §3) previously lived as its own fixed, top-of-play-area overlay rendered by `HudOverlay.tsx`
+ * — floating over the map, which maintainer feedback flagged as wrong (iteration 3.1 fix pass
+ * item 1). It's now INLINE here, right after `<EventCardsInPlay>`, in the bottom play-area
+ * row like every other segment — no longer a floating sibling of this bar.
  */
 import { FactionPanel } from './FactionPanel'
 import { BuildableUnits } from './BuildableUnits'
 import { ModuleSlots } from './ModuleSlots'
 import { EventCardsInPlay } from './EventCardsInPlay'
+import { ResourceSummaryPanel } from './ResourceSummaryPanel'
 import { CardHand } from './CardHand'
 import { DrawDiscardPiles } from './DrawDiscardPiles'
 import './BottomBar.css'
@@ -38,6 +41,9 @@ export function BottomBar() {
       </div>
 
       <EventCardsInPlay />
+
+      <div className="hud-bottom-bar__divider" />
+      <ResourceSummaryPanel />
 
       <div className="hud-bottom-bar__right-cluster">
         <div className="hud-bottom-bar__divider" />

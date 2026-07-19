@@ -17,16 +17,16 @@
  * everything as a sibling here.
  *
  * <ResourceSummaryPanel> (Iteration 3, docs .../iteration3/03-resources-worker-pool-and-modal.md
- * §3) is its own fixed, top-of-play-area overlay — a sibling of <BottomBar>, no longer nested
- * in its left cluster — occupying the spot the mockup puts it in (top-left of the play area).
- * It replaced Iteration 2's read-only <ResourceCards> strip: a compact 4-field summary
- * (unavailable workers / worker pool / crystal / gas) that opens the resource detail <Modal>
- * on click. It must sit INSIDE <PopLayerProvider> so its modal can portal into the pop layer.
+ * §3) was ALSO previously mounted here as its own fixed, top-of-play-area overlay — floating
+ * over the map, which read wrong (iteration 3.1 fix pass item 1: maintainer feedback + the
+ * `current-2.png` screenshot). It now lives INLINE inside <BottomBar>'s flex flow, next to
+ * <EventCardsInPlay>, in the bottom play-area row like every other bottom-bar segment — see
+ * BottomBar.tsx. It must still sit INSIDE <PopLayerProvider> (via BottomBar, which is itself
+ * inside the provider below) so its modal can portal into the pop layer.
  */
 import { TopBar } from './top/TopBar'
 import { LeftRail } from './left/LeftRail'
 import { BottomBar } from './bottom/BottomBar'
-import { ResourceSummaryPanel } from './bottom/ResourceSummaryPanel'
 import { PlayBoundary } from './PlayBoundary'
 import { PopLayerProvider } from './common/PopLayer'
 
@@ -40,7 +40,6 @@ export function HudOverlay() {
         <TopBar />
         <LeftRail />
         <BottomBar />
-        <ResourceSummaryPanel />
       </PopLayerProvider>
     </div>
   )
