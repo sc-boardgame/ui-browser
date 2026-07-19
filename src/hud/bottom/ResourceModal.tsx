@@ -11,6 +11,25 @@
  * dragging a card's worker back onto the pool calls it with `-1`. NOTHING here computes a
  * total — it moves whole worker tokens and lets the (mock) store adjust the already
  * server-provided numbers. TODO: reconcile with server events (the store marks the seam).
+ *
+ * Iteration 3.1 fix pass (item 6):
+ *  - 6A: the worker icon is rendered at `--worker-icon-size-detail` (ResourceModal.css),
+ *    doubled from its previous size.
+ *  - 6B: the blue/green VALUE number is no longer shown on a per-planet card in this modal
+ *    (the compact panel keeps its own value — see ResourceSummaryPanel.tsx, unchanged). The
+ *    orange worker-count overlay stays. Above each column, the default resource "header"
+ *    that's always true for every player (`catalog.resourceHeaders.crystal` / `.gas` — the
+ *    SAME `resource-{crystal,gas}-default-processed.png` assets already copied by
+ *    prep-assets.mjs and measured by assetDimensions.test.ts for Iteration 2's retired
+ *    ResourceCards strip, just newly wired up here) is rendered once per column.
+ *  - 6C: each card's DnD snappoint is registered on a small anchor pinned to the card's
+ *    TOP-LEFT corner (`resource-modal__card-snap-anchor`), not the card's full bounding
+ *    rect. Stacked cards cascade downward with a HIGHER z-index on top (see `stackOffset` /
+ *    `DetailColumn` below): a covered card's exposed pixels are exactly its own top strip
+ *    (height = that column's `stripHeightPx`), which always contains its own top-left
+ *    corner — so this anchor is always inside the visible, reachable area, for every card
+ *    in a stack, not just the topmost one (whose old full-rect CENTER could land underneath
+ *    the next card and be undroppable).
  */
 import { useMemo, useState } from 'react'
 import type { ResourceType } from '../../engine/types'
@@ -71,24 +90,27 @@ function DraggableWorker(props: {
   )
 }
 
-/** One resource card in detail: the full art, a value overlay, and — when workers sit on it
- *  — a draggable worker cluster that returns a worker to the pool on drop. Also a snap
- *  target so pool workers can be dropped onto it. */
+/** One resource card in detail: the full art and — when workers sit on it — a draggable
+ *  worker cluster that returns a worker to the pool on drop. Also a snap target (anchored
+ *  to the card's TOP-LEFT corner — item 6C, see the file header comment) so pool workers
+ *  can be dropped onto it, even when the card sits stacked behind another. NO value overlay
+ *  in the modal (item 6B) — the compact panel keeps the value; here only the ORANGE
+ *  worker-count overlay is shown. */
 function DetailCard(props: {
   card: ResourceCardState
   registry: SnapRegistry
   offsetTop: number
   zIndex: number
   active: boolean
+  stripHeightPx: number
   onActiveTargetChange: (targetId: string | null) => void
 }) {
-  const { card, registry, offsetTop, zIndex, active, onActiveTargetChange } = props
+  const { card, registry, offsetTop, zIndex, active, stripHeightPx, onActiveTargetChange } = props
   const snapRef = useSnapTarget(registry, card.id)
   const placeWorkerOnResource = useGameStore((s) => s.placeWorkerOnResource)
 
   return (
     <div
-      ref={snapRef}
       className={`resource-modal__card resource-modal__card--${card.type}${
         active ? ' resource-modal__card--active' : ''
       }`}
@@ -102,12 +124,23 @@ function DetailCard(props: {
       <img
         className="resource-modal__card-art"
         src={card.art}
-        alt={`${card.type === 'crystal' ? 'Crystal' : 'Gas'} resource, value ${card.value}`}
+        alt={`${card.type === 'crystal' ? 'Crystal' : 'Gas'} resource`}
         draggable={false}
       />
-      <span className="resource-modal__card-value">{card.value}</span>
+      {/* Item 6C: the snap target is this small top-left anchor, not the whole card — see
+          the file header comment for why that's what keeps every stacked card reachable. */}
+      <div
+        ref={snapRef}
+        className="resource-modal__card-snap-anchor"
+        style={{ width: DETAIL_CARD_WIDTH_PX, height: stripHeightPx }}
+        aria-hidden="true"
+      />
       {card.workersPlaced > 0 && (
-        <div className="resource-modal__card-workers">
+        // Vertically centered on the card's own exposed STRIP (same region the item 6C
+        // snap-anchor above uses), not the full card height — a covered card's full-height
+        // center can sit behind the next card in the stack (higher z-index, opaque art),
+        // which would hide this badge; the strip is the one region always exposed.
+        <div className="resource-modal__card-workers" style={{ top: stripHeightPx / 2 }}>
           <DraggableWorker
             registry={registry}
             count={card.workersPlaced}
@@ -127,6 +160,7 @@ function DetailCard(props: {
 export function ResourceModal() {
   const resourceCards = useGameStore((s) => s.localPlayer.resourceCards)
   const workers = useGameStore((s) => s.localPlayer.workers)
+  const resourceHeaders = useGameStore((s) => s.catalog.resourceHeaders)
   const placeWorkerOnResource = useGameStore((s) => s.placeWorkerOnResource)
 
   // One registry per open modal instance (stable across re-renders).
@@ -161,6 +195,25 @@ export function ResourceModal() {
       </div>
 
       <div className="resource-modal__grid">
+        {/* Item 6B: the default crystal/gas headers — the resource everyone always has,
+            shown once above each column, ABOVE every planet row. */}
+        <div className="resource-modal__header-row">
+          <img
+            className="resource-modal__column-header"
+            src={resourceHeaders.crystal}
+            alt="Crystal (default resource)"
+            style={{ width: DETAIL_CARD_WIDTH_PX, height: resourceFieldHeightPx('crystal', DETAIL_CARD_WIDTH_PX) }}
+            draggable={false}
+          />
+          <img
+            className="resource-modal__column-header"
+            src={resourceHeaders.gas}
+            alt="Gas (default resource)"
+            style={{ width: DETAIL_CARD_WIDTH_PX, height: resourceFieldHeightPx('gas', DETAIL_CARD_WIDTH_PX) }}
+            draggable={false}
+          />
+        </div>
+
         {rows.map((row) => (
           <div className="resource-modal__row" key={row.planetId}>
             {row.columns.map((column) => (
@@ -206,6 +259,7 @@ function DetailColumn(props: {
           offsetTop={stackOffset(i, stripHeight)}
           zIndex={i + 1}
           active={activeTarget === card.id}
+          stripHeightPx={stripHeight}
           onActiveTargetChange={onActiveTargetChange}
         />
       ))}

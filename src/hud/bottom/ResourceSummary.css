@@ -1,16 +1,22 @@
 /**
- * Compact resource summary panel (03 §3). Fixed top-of-play-area overlay (same anchor the
- * old ResourceCards used). One click target: the whole panel opens the resource modal.
- * Accent colors (crystal blue, gas green, worker orange) are CSS custom properties in
- * index.css — no inline color literals for the numbers.
+ * Compact resource summary panel (03 §3). Iteration 3.1 fix pass item 1: no longer a fixed
+ * top-of-play-area overlay — it's an INLINE flex segment inside <BottomBar>, next to
+ * <EventCardsInPlay> (see BottomBar.tsx/BottomBar.css), sized to fit `--bottom-h` like every
+ * other bottom-bar segment. The "MODULES" placeholder stub that used to sit beside these
+ * fields is REMOVED (the real module slots live in <ModuleSlots>, elsewhere in the bar).
+ * The four fields are now a single horizontal ROW (was a vertical stack when the panel had
+ * a tall left-column to itself) so the tallest field (the worker-pool strip) bounds the
+ * whole panel's height comfortably under `--bottom-h`.
+ *
+ * One click target: the whole panel opens the resource modal. Accent colors (crystal blue,
+ * gas green, worker orange) are CSS custom properties in index.css — no inline color
+ * literals for the numbers.
  */
 .resource-summary {
-  position: fixed;
-  top: calc(var(--topbar-h) + var(--hud-gap) * 2);
-  left: calc(var(--rail-w) + var(--hud-gap) * 2);
+  flex-shrink: 0;
   pointer-events: auto;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-2);
   padding: var(--space-2);
   background: rgba(11, 14, 20, 0.55);
@@ -24,47 +30,10 @@
   outline-offset: 2px;
 }
 
-/* --- [PLACEHOLDER] compact module stub --- */
-.resource-summary__modules {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 4px;
-  border: 1px dashed rgba(255, 255, 255, 0.2);
-  border-radius: var(--radius-sm);
-}
-
-.resource-summary__modules-label {
-  font: 700 9px/1 system-ui, sans-serif;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #8fa3a0;
-}
-
-.resource-summary__modules-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 3px;
-}
-
-.resource-summary__module-slot {
-  width: 14px;
-  height: 14px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: var(--radius-sm);
-}
-
-/* --- the four fields --- */
-.resource-summary__fields {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
 /* Fields 1 & 2 — worker-pool strip + two half-centered numbers */
 .resource-summary__workerpool {
   position: relative;
+  flex-shrink: 0;
 }
 
 .resource-summary__workerpool-bg {
@@ -91,6 +60,7 @@
 /* Fields 3 & 4 — crystal / gas */
 .resource-summary__field {
   position: relative;
+  flex-shrink: 0;
 }
 
 .resource-summary__field-bg {
@@ -112,9 +82,14 @@
   gap: 1px;
 }
 
+/* Item 2/6A (iteration 3.1 fix pass): the worker icon read too small everywhere it
+ * renders; doubled here via the shared `--worker-icon-size` custom property (index.css —
+ * was 26px, now 52px), not an inline literal. It's allowed to overflow the (shorter)
+ * crystal/gas field art — see resource-overview.png, where the worker badge visibly
+ * bleeds past the card's own edges. */
 .resource-summary__worker-icon {
-  width: 26px;
-  height: 26px;
+  width: var(--worker-icon-size);
+  height: var(--worker-icon-size);
   object-fit: contain;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8));
   user-select: none;

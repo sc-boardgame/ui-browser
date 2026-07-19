@@ -1,13 +1,26 @@
 /**
  * Compact resource summary panel (Iteration 3, 03 §3) — replaces Iteration 2's read-only
- * per-planet resource-card strip (the old ResourceCards.tsx). It sits top-left of the play
- * area (where ResourceCards did) and shows FOUR fields next to a module-slot placeholder:
+ * per-planet resource-card strip (the old ResourceCards.tsx). Shows FOUR fields:
  *   1 Unavailable Workers · 2 Worker Pool (available) · 3 Crystal · 4 Gas
  * driven entirely by SERVER-PROVIDED numbers (localPlayer.workers + resourceSummary) — the
  * UI never computes a total (cardinal rule). Fields 1 & 2 share ONE worker-pool image (its
  * two labelled halves); fields 3 & 4 draw a value + a placed-worker count over the blank
  * crystal/gas card art. Every overlay position comes from the measured-aspect helpers in
  * resourceLayout.ts — no inline pixel geometry.
+ *
+ * Iteration 3.1 fix pass:
+ *  - item 1: lives INLINE in <BottomBar> now (next to <EventCardsInPlay>), not a fixed
+ *    top-of-map overlay — see BottomBar.tsx/HudOverlay.tsx. The "MODULES" placeholder that
+ *    used to sit beside these fields is REMOVED entirely (the real module slots already
+ *    exist in the bottom bar's left cluster — <ModuleSlots> — this was a confusing
+ *    duplicate). The fields row also switched from a vertical stack to a horizontal row so
+ *    it fits the bottom bar's fixed height instead of the tall left-column it used to live
+ *    in.
+ *  - item 3: the "Unavailable Workers" number sits a LITTLE LOWER than the "Worker Pool"
+ *    number — the worker-pool art's two labelled halves aren't at the same height (see
+ *    resourceLayout.ts's `unavailableWorkerYOffsetPx`). Only the unavailable number moves.
+ *  - item 2: the worker-symbol icon is rendered at `--worker-icon-size` (ResourceSummary.css),
+ *    doubled from its previous size — see that file's comment.
  *
  * The whole panel is a single click target: clicking (or Enter/Space) anywhere opens the
  * reusable resource <Modal> hosting <ResourceModal> (the cards in detail + worker DnD).
@@ -19,6 +32,7 @@ import { ResourceModal } from './ResourceModal'
 import {
   RESOURCE_FIELD_ANCHORS,
   resourceFieldHeightPx,
+  unavailableWorkerYOffsetPx,
   workerPoolHalfCenters,
   workerPoolHeightPx,
 } from './resourceLayout'
@@ -97,59 +111,49 @@ export function ResourceSummaryPanel() {
         onClick={openModal}
         onKeyDown={onKeyDown}
       >
-        {/* [PLACEHOLDER] compact module-slot stub — mirrors ModuleSlots (which stays in
-            BottomBar); it only makes the panel read as "[modules] | [4 fields]" per the prompt. */}
-        <div className="resource-summary__modules" aria-label="Modules (placeholder)">
-          <span className="resource-summary__modules-label">Modules</span>
-          <div className="resource-summary__modules-grid">
-            {Array.from({ length: 6 }, (_, i) => (
-              <span key={i} className="resource-summary__module-slot" />
-            ))}
-          </div>
-        </div>
-
-        <div className="resource-summary__fields">
-          {/* Fields 1 & 2 — one worker-pool image, two numbers centered in each labelled half. */}
-          <div
-            className="resource-summary__workerpool"
-            style={{ width: WORKERPOOL_FIELD_WIDTH_PX, height: workerPoolHeight }}
+        {/* Fields 1 & 2 — one worker-pool image, two numbers centered in each labelled half. */}
+        <div
+          className="resource-summary__workerpool"
+          style={{ width: WORKERPOOL_FIELD_WIDTH_PX, height: workerPoolHeight }}
+        >
+          <img
+            className="resource-summary__workerpool-bg"
+            src={WORKERPOOL_IMG}
+            alt=""
+            draggable={false}
+          />
+          <span
+            className="resource-summary__pool-number resource-summary__pool-number--unavailable"
+            style={{
+              left: pct(HALF.unavailable),
+              top: `calc(50% + ${unavailableWorkerYOffsetPx(workerPoolHeight)}px)`,
+            }}
+            aria-label={`Unavailable workers: ${workers.unavailable}`}
           >
-            <img
-              className="resource-summary__workerpool-bg"
-              src={WORKERPOOL_IMG}
-              alt=""
-              draggable={false}
-            />
-            <span
-              className="resource-summary__pool-number"
-              style={{ left: pct(HALF.unavailable) }}
-              aria-label={`Unavailable workers: ${workers.unavailable}`}
-            >
-              {workers.unavailable}
-            </span>
-            <span
-              className="resource-summary__pool-number"
-              style={{ left: pct(HALF.available) }}
-              aria-label={`Worker pool: ${workers.available}`}
-            >
-              {workers.available}
-            </span>
-          </div>
-
-          {/* Field 3 — crystal; Field 4 — gas. */}
-          <ResourceField
-            type="crystal"
-            img={CRYSTAL_BLANK_IMG}
-            value={summary.crystal.value}
-            workers={summary.crystal.workers}
-          />
-          <ResourceField
-            type="gas"
-            img={GAS_BLANK_IMG}
-            value={summary.gas.value}
-            workers={summary.gas.workers}
-          />
+            {workers.unavailable}
+          </span>
+          <span
+            className="resource-summary__pool-number"
+            style={{ left: pct(HALF.available) }}
+            aria-label={`Worker pool: ${workers.available}`}
+          >
+            {workers.available}
+          </span>
         </div>
+
+        {/* Field 3 — crystal; Field 4 — gas. */}
+        <ResourceField
+          type="crystal"
+          img={CRYSTAL_BLANK_IMG}
+          value={summary.crystal.value}
+          workers={summary.crystal.workers}
+        />
+        <ResourceField
+          type="gas"
+          img={GAS_BLANK_IMG}
+          value={summary.gas.value}
+          workers={summary.gas.workers}
+        />
       </div>
 
       <Modal open={open} onClose={() => setOpen(false)} ariaLabel="Resources detail">

@@ -8,6 +8,8 @@ import {
   resourceFieldHeightPx,
   stackOffset,
   STRIP_HEIGHT_PX,
+  UNAVAILABLE_WORKER_Y_OFFSET_FRACTION,
+  unavailableWorkerYOffsetPx,
   WORKERPOOL_ASSET_PX,
   workerPoolHalfCenters,
   workerPoolHeightPx,
@@ -191,5 +193,25 @@ describe('RESOURCE_FIELD_ANCHORS', () => {
 
   it('is symmetric about the field center (worker + value ≈ 1)', () => {
     expect(RESOURCE_FIELD_ANCHORS.worker + RESOURCE_FIELD_ANCHORS.value).toBeCloseTo(1)
+  })
+})
+
+// --- iteration 3.1 fix pass item 3: unavailable-workers number sits lower ---
+describe('unavailableWorkerYOffsetPx', () => {
+  it('is derived from the measured fraction, scaled by the rendered strip height', () => {
+    expect(unavailableWorkerYOffsetPx(100)).toBeCloseTo(100 * UNAVAILABLE_WORKER_Y_OFFSET_FRACTION)
+  })
+
+  it('is a positive (downward) offset', () => {
+    expect(unavailableWorkerYOffsetPx(80)).toBeGreaterThan(0)
+  })
+
+  it('scales linearly with the rendered strip height', () => {
+    expect(unavailableWorkerYOffsetPx(200) / unavailableWorkerYOffsetPx(100)).toBeCloseTo(2)
+  })
+
+  it('is a modest fraction of the strip height (a "small" offset, not a large one)', () => {
+    expect(UNAVAILABLE_WORKER_Y_OFFSET_FRACTION).toBeGreaterThan(0)
+    expect(UNAVAILABLE_WORKER_Y_OFFSET_FRACTION).toBeLessThan(0.5)
   })
 })

@@ -48,6 +48,21 @@
   gap: var(--space-2);
 }
 
+/* Item 6B: the default crystal/gas "header" images sit once above their column, above
+   every planet row — same gap + same column width as `.resource-modal__row` /
+   `.resource-modal__column` below so they line up. */
+.resource-modal__header-row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.resource-modal__column-header {
+  display: block;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  user-select: none;
+}
+
 .resource-modal__row {
   display: flex;
   gap: var(--space-2);
@@ -81,24 +96,16 @@
   user-select: none;
 }
 
-.resource-modal__card-value {
+/* Item 6C: the snap target — pinned to the card's TOP-LEFT corner, sized to exactly the
+   column's strip height (the same height `stackOffset` cascades by), so it always sits
+   inside the one region of a stacked card that stays exposed above whatever card is
+   layered on top of it (see the .tsx file header comment for the geometry). Invisible;
+   only exists to give the DnD registry a live, reachable rect to measure. */
+.resource-modal__card-snap-anchor {
   position: absolute;
-  right: 8%;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 26px;
-  font-weight: 800;
-  text-shadow:
-    0 0 4px rgba(0, 0, 0, 0.9),
-    0 1px 2px rgba(0, 0, 0, 0.9);
-}
-
-.resource-modal__card--crystal .resource-modal__card-value {
-  color: var(--resource-crystal-accent);
-}
-
-.resource-modal__card--gas .resource-modal__card-value {
-  color: var(--resource-gas-accent);
+  top: 0;
+  left: 0;
+  pointer-events: none;
 }
 
 .resource-modal__card-workers {
@@ -127,9 +134,11 @@
   cursor: grabbing;
 }
 
+/* Item 6A (iteration 3.1 fix pass): doubled via the shared `--worker-icon-size-detail`
+   custom property (index.css — was 30px, now 60px), not an inline literal. */
 .resource-modal__worker-icon {
-  width: 30px;
-  height: 30px;
+  width: var(--worker-icon-size-detail);
+  height: var(--worker-icon-size-detail);
   object-fit: contain;
   pointer-events: none;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8));

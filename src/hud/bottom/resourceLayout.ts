@@ -136,3 +136,24 @@ export const RESOURCE_FIELD_ANCHORS = {
   worker: 0.22, // left cluster: worker symbol + placed count
   value: 0.78, // right: the resource value number
 }
+
+/**
+ * Iteration 3.1 fix pass, item 3: within `resources/workerpool.png` the "Unavailable
+ * Workers" panel (left half) is INSET from the top of the image — the art reserves the
+ * top ~31% of the frame as empty backdrop above that panel, while the "Worker Pool" panel
+ * (right half) fills the frame's full height. So the unavailable-workers content sits
+ * lower, proportionally, than the worker-pool content (see
+ * docs/agents/tasks/iteration3/resource-overview.png, where the two badges are visibly
+ * offset). Measured against the actual asset: the unavailable panel's visible band is
+ * roughly [0.31, 1.0] of the image height, so its content center sits ~0.15 of the strip
+ * height BELOW the image's vertical center (0.5) that the worker-pool number already uses.
+ * Expressed as a fraction of the strip's RENDERED height (like every other geometry helper
+ * here) so it scales with the field instead of being a fixed pixel literal. Only the
+ * unavailable number moves; the worker-pool number stays at the vertical center. */
+export const UNAVAILABLE_WORKER_Y_OFFSET_FRACTION = 0.15
+
+/** Downward offset (px) for the "Unavailable Workers" number, at a given rendered
+ *  worker-pool strip height — see `UNAVAILABLE_WORKER_Y_OFFSET_FRACTION`. */
+export function unavailableWorkerYOffsetPx(stripHeightPx: number): number {
+  return stripHeightPx * UNAVAILABLE_WORKER_Y_OFFSET_FRACTION
+}

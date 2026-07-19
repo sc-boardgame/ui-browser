@@ -61,6 +61,14 @@
   --resource-crystal-accent: #35c7e6;
   --resource-gas-accent: #3fbf5a;
   --worker-count-accent: #f0902a;
+
+  /* --- worker icon size (Iteration 3.1 fix pass, items 2/6A) --- the worker-symbol icon
+     read too small everywhere it rendered; both call sites double their previous size here
+     instead of an inline/scattered literal. The compact panel (ResourceSummary.css) and the
+     modal's larger detail tokens (ResourceModal.css) keep their own scale (26px -> 52px,
+     30px -> 60px) since the two contexts render at different overall sizes. */
+  --worker-icon-size: 52px;
+  --worker-icon-size-detail: 60px;
 }
 
 html,
