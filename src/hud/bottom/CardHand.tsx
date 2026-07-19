@@ -5,12 +5,20 @@
  * `<DrawDiscardPiles>` (see `BottomBar.tsx`). It is compact and heavily overlapped, not
  * meant to be readable at rest or on hover.
  *
- * Two discrete geometry states, driven by CSS transitions on `transform`/width (no
+ * Two discrete geometry states, driven by CSS transitions on `transform` (no
  * per-frame React), computed by the pure `../common/handLayout.ts`:
  *  - Rest: cards heavily overlap (`handRestStep`), fan capped to ~8vw
  *    (`handMaxFanWidthPx`) — only a thin sliver of each card shows.
  *  - Hand-hovered (pointer anywhere in the hand region): a LITTLE more spread
  *    (`handHoverStep`) — still overlapping, not a full reveal.
+ *
+ * Iteration 3 (docs .../iteration3/04-cards-and-hand.md D2): both `.hud-hand` (the
+ * flex slot in BottomBar's right cluster) and `.hud-hand__fan` are sized from
+ * `handContainerWidth` — the REST step only, regardless of hover — so this hand's flex
+ * footprint never changes and never reflows `<EventCardsInPlay>`/`<DrawDiscardPiles>`.
+ * On hover, only the per-card `translateX` (fed by `handHoverStep`) grows, spreading
+ * the fan symmetrically about its own center and overflowing the fixed box (CSS
+ * `overflow: visible`) rather than growing it.
  *
  * Enlarging is no longer hover-driven at all. Clicking a card sets
  * `uiStore.selectedCardId`, which renders PERSISTENTLY (until a different card is
@@ -31,6 +39,7 @@ import {
   DEFAULT_HAND_CONFIG,
   computeHandLayout,
   handCardHeight,
+  handContainerWidth,
   handHoverStep,
   handMaxFanWidthPx,
   handRestStep,
@@ -76,11 +85,15 @@ export function CardHand() {
   const selectedIndex = selectedCardId === null ? null : hand.indexOf(selectedCardId)
   const effectiveSelectedIndex = selectedIndex !== null && selectedIndex >= 0 ? selectedIndex : null
 
-  // Container width: the fan span (center-to-center) plus one card width so the
-  // outermost cards' halves aren't clipped. Recomputed per-state so hover's slightly
-  // wider spread reflows the slot a little, per spec.
-  const fanSpan = hand.length > 0 ? Math.abs(computeHandLayout(hand.length, hand.length - 1, cfg, step).translateX) * 2 : 0
-  const containerWidth = Math.max(cfg.cardWidth, Math.round(fanSpan + cfg.cardWidth))
+  // Container/slot width: derived from the REST step only (handContainerWidth never
+  // takes hover state as input) — the fan span plus one card width so the outermost
+  // cards' halves aren't clipped. Applied to BOTH `.hud-hand` (the fixed flex slot) and
+  // `.hud-hand__fan` below, in EVERY interaction state, so this never changes on
+  // hover. The hovered fan's larger per-card `translateX` (from `step` above) then
+  // overflows this fixed box symmetrically instead of growing it — fixing the bug
+  // where hovering the hand used to reflow BottomBar's EventCardsInPlay/
+  // DrawDiscardPiles siblings sideways (Iteration 3 D2).
+  const containerWidth = handContainerWidth(hand.length, cfg)
 
   const clickCard = useCallback(
     (id: CardId) => {
@@ -110,6 +123,7 @@ export function CardHand() {
       className="hud-hand"
       role="group"
       aria-label={`Hand (${hand.length} cards)`}
+      style={{ width: containerWidth }}
       onPointerEnter={() => setHandHovered(true)}
       onPointerLeave={() => setHandHovered(false)}
     >

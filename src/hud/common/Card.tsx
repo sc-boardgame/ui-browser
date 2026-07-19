@@ -54,6 +54,19 @@ const COLLAPSE_DELAY_MS = 100
 const ENLARGED_WIDTH_FRACTION = 0.24
 const ENLARGED_MAX_WIDTH = 340
 const ENLARGED_MIN_WIDTH = 220
+/**
+ * Upward bias (Iteration 3, docs .../iteration3/04-cards-and-hand.md D1) applied to
+ * EVERY enlarged overlay — both the hover-enlarge and the click `forceEnlarged` (hand)
+ * trigger, since both render through the same `computeEnlargedStyle` call below — so
+ * the big card floats clear of the bottom bar / lower play area instead of centering
+ * directly over a preview that often sits low on screen (hand, event cards, discard).
+ * Expressed as a fraction of the enlarged card's own (responsive) height, fed into
+ * `cardPosition.ts`'s `liftPx` param, rather than a fixed px literal, so it scales with
+ * `ENLARGED_WIDTH_FRACTION` instead of drifting out of proportion at other viewport
+ * sizes. `computeEnlargedPosition` still clamps fully on-screen, so this only biases
+ * the box upward within that range — a card near the top never gets pushed off-screen.
+ */
+const ENLARGED_LIFT_FRACTION = 0.35
 
 export function Card({
   id,
@@ -210,6 +223,8 @@ function computeEnlargedStyle(
     rect,
     { width: window.innerWidth, height: window.innerHeight },
     { width, height },
+    undefined,
+    height * ENLARGED_LIFT_FRACTION,
   )
   return { left: pos.left, top: pos.top, width, height }
 }

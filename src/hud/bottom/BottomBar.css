@@ -27,6 +27,16 @@
   flex-shrink: 0;
 }
 
+/* Iteration 3 (docs .../iteration3/04-cards-and-hand.md D2): the hand's own flex slot
+   is fixed-width (see CardHand.css's `.hud-hand`, `flex: 0 0` — its width never varies
+   with hover, so the hover-spread fan overflows it instead of reflowing this cluster).
+   `--hand-shift-left` gives that fixed slot some extra breathing room from
+   DrawDiscardPiles so the widest hover spread still clears the piles. */
+.hud-bottom-bar__right-cluster .hud-hand {
+  flex: 0 0 auto;
+  margin-right: var(--hand-shift-left);
+}
+
 .hud-bottom-bar__divider {
   width: 1px;
   align-self: stretch;

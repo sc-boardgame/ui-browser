@@ -72,4 +72,44 @@ describe('computeEnlargedPosition', () => {
     )
     expect(pos.left).toBe(12)
   })
+
+  describe('liftPx (D1 — bias the enlarged card upward)', () => {
+    it('defaults to 0, leaving existing callers (no liftPx arg) unchanged', () => {
+      const previewRect = { left: 600, top: 400, width: 64, height: 96 }
+      const enlargedSize = { width: 300, height: 450 }
+      const withoutArg = computeEnlargedPosition(previewRect, viewport, enlargedSize, 12)
+      const withExplicitZero = computeEnlargedPosition(previewRect, viewport, enlargedSize, 12, 0)
+      expect(withExplicitZero).toEqual(withoutArg)
+    })
+
+    it('moves top up by exactly liftPx when unclamped, without affecting left', () => {
+      const previewRect = { left: 600, top: 400, width: 64, height: 96 }
+      const enlargedSize = { width: 300, height: 450 }
+      const noLift = computeEnlargedPosition(previewRect, viewport, enlargedSize, 12, 0)
+      const lifted = computeEnlargedPosition(previewRect, viewport, enlargedSize, 12, 40)
+      expect(lifted.top).toBeCloseTo(noLift.top - 40)
+      expect(lifted.left).toBeCloseTo(noLift.left)
+    })
+
+    it('still clamps to the top margin — a large lift on a top-of-screen card is never pushed off-screen', () => {
+      const previewRect = { left: 600, top: 10, width: 64, height: 96 }
+      const enlargedSize = { width: 300, height: 450 }
+      const pos = computeEnlargedPosition(previewRect, viewport, enlargedSize, 12, 500)
+      expect(pos.top).toBe(12)
+      expect(pos.top).toBeGreaterThanOrEqual(12)
+    })
+
+    it('a large-enough lift on a bottom-of-screen card (e.g. the hand) raises it off the bottom clamp', () => {
+      const previewRect = { left: 600, top: 700, width: 64, height: 96 }
+      const enlargedSize = { width: 300, height: 450 }
+      const noLift = computeEnlargedPosition(previewRect, viewport, enlargedSize, 12, 0)
+      // Without lift this preview clamps to the bottom margin (its ideal top is well
+      // past the max clamp). A lift big enough to bring the ideal top back under the
+      // max clamp should pull the box strictly higher, still on-screen.
+      expect(noLift.top).toBe(viewport.height - enlargedSize.height - 12)
+      const lifted = computeEnlargedPosition(previewRect, viewport, enlargedSize, 12, 300)
+      expect(lifted.top).toBeLessThan(noLift.top)
+      expect(lifted.top).toBeGreaterThanOrEqual(12)
+    })
+  })
 })
