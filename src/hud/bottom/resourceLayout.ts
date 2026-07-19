@@ -87,3 +87,52 @@ export const STRIP_HEIGHT_PX: Record<ResourceType, number> = {
   crystal: RESOURCE_CARD_WIDTH_PX * (HEADER_PX.crystal.height / HEADER_PX.crystal.width),
   gas: RESOURCE_CARD_WIDTH_PX * (HEADER_PX.gas.height / HEADER_PX.gas.width),
 }
+
+// ---------------------------------------------------------------------------
+// Compact summary-panel field geometry (Iteration 3, 03 §3). Pure helpers used by
+// ResourceSummaryPanel — every number/overlay position is DERIVED from a MEASURED asset
+// aspect (asserted in scripts/assetDimensions.test.ts), never an inline pixel literal, the
+// same way STRIP_HEIGHT_PX is above. `groupResources`/`stackOffset` above are now used only
+// inside the resource MODAL's detail view (ResourceModal), not the compact panel.
+// ---------------------------------------------------------------------------
+
+/** Measured worker-pool strip dimensions (resources/workerpool.png). One wide RGBA image
+ *  packing BOTH labelled halves — "Unavailable Workers" (left) and "Worker Pool" (right). */
+export const WORKERPOOL_ASSET_PX = { width: 1415, height: 501 }
+
+/** Measured blank crystal/gas card dimensions (resources/{crystal,gas}-blank.png). Same
+ *  widths, DIFFERENT heights (208 vs 223) — the per-type field aspect must be derived. */
+export const RESOURCE_BLANK_ASSET_PX: Record<ResourceType, { width: number; height: number }> = {
+  crystal: { width: 592, height: 208 },
+  gas: { width: 592, height: 223 },
+}
+
+/** Rendered height (px) of the worker-pool strip at a given rendered width, from the
+ *  measured asset aspect (height/width). Keeps the single two-half art un-stretched. */
+export function workerPoolHeightPx(widthPx: number): number {
+  return widthPx * (WORKERPOOL_ASSET_PX.height / WORKERPOOL_ASSET_PX.width)
+}
+
+/** Rendered height (px) of a crystal/gas summary field at a given rendered width, from the
+ *  measured blank-card aspect (per type — crystal and gas differ). */
+export function resourceFieldHeightPx(type: ResourceType, widthPx: number): number {
+  const px = RESOURCE_BLANK_ASSET_PX[type]
+  return widthPx * (px.height / px.width)
+}
+
+/** The two number overlays sit centered in each half of the worker-pool strip. Centers are
+ *  expressed as a fraction of the strip WIDTH: splitting the two-half art down the middle
+ *  puts each half-center at the middle of its half (¼ and ¾). Symmetric about 0.5.
+ *  (Fine-tuned against the art's actual label positions after a screenshot; the halves are
+ *  visually centered, so the geometric split holds.) */
+export function workerPoolHalfCenters(): { unavailable: number; available: number } {
+  return { unavailable: 0.25, available: 0.75 }
+}
+
+/** Overlay anchor x-fractions (of field width) for a crystal/gas summary field: the worker
+ *  symbol + placed-count sit on the LEFT, the value number on the RIGHT (matching
+ *  resource-overview.png). Symmetric about the field center so both read as insets. */
+export const RESOURCE_FIELD_ANCHORS = {
+  worker: 0.22, // left cluster: worker symbol + placed count
+  value: 0.78, // right: the resource value number
+}

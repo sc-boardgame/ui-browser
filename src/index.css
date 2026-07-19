@@ -47,6 +47,20 @@
   --radius-md: 6px;
   --space-1: 4px;
   --space-2: 8px;
+
+  /* --- reusable modal (Iteration 3, docs .../iteration3/03 §4.1) --- default placement is
+     the resource one: ~80vh tall × 25vw wide, anchored far-left / far-top (the `--modal-*`
+     values Modal.css reads; a caller can override per-instance via the `placement` prop). */
+  --modal-inset: 16px;
+  --modal-w: 25vw;
+  --modal-h: 80vh;
+
+  /* --- resource accent colors (Iteration 3, 03 §3) --- the crystal (blue) / gas (green)
+     value numbers and the worker (orange) counts, matching resource-overview.png. Numbers
+     reference these instead of inline literals. */
+  --resource-crystal-accent: #35c7e6;
+  --resource-gas-accent: #3fbf5a;
+  --worker-count-accent: #f0902a;
 }
 
 html,

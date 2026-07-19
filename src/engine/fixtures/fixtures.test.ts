@@ -241,3 +241,38 @@ describe('localPlayerId sanity', () => {
     expect(mockPlayerView.players.some((p) => p.id === mockPlayerView.localPlayerId)).toBe(true)
   })
 })
+
+// --- iteration 3: worker pool + resource summary + per-card workersPlaced (03 §2) ---
+describe('localPlayer worker/resource fields present (iteration 3)', () => {
+  const local = mockPlayerView.localPlayer
+
+  it('localPlayer.workers has numeric available + unavailable', () => {
+    expect(typeof local.workers.available).toBe('number')
+    expect(typeof local.workers.unavailable).toBe('number')
+  })
+
+  it('localPlayer.resourceSummary has a numeric value + workers per resource type', () => {
+    for (const type of ['crystal', 'gas'] as const) {
+      const summary = local.resourceSummary[type]
+      expect(summary, `resourceSummary.${type} missing`).toBeDefined()
+      expect(typeof summary.value).toBe('number')
+      expect(typeof summary.workers).toBe('number')
+    }
+  })
+
+  it('every resource card has a numeric workersPlaced (>= 0)', () => {
+    for (const card of local.resourceCards) {
+      expect(typeof card.workersPlaced, `${card.id}.workersPlaced not a number`).toBe('number')
+      expect(card.workersPlaced).toBeGreaterThanOrEqual(0)
+    }
+  })
+
+  it('the compact summary is an INDEPENDENT aggregate, not a sum of workersPlaced (cardinal rule)', () => {
+    // The fixture deliberately seeds summary.gas.workers (3) different from the sum of gas
+    // cards' workersPlaced (2) — the UI must never derive one from the other.
+    const gasPlacedSum = local.resourceCards
+      .filter((c) => c.type === 'gas')
+      .reduce((n, c) => n + c.workersPlaced, 0)
+    expect(local.resourceSummary.gas.workers).not.toBe(gasPlacedSum)
+  })
+})

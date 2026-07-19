@@ -36,6 +36,8 @@ const emptyLocalPlayer: LocalPlayerState = {
   eventCardsInPlay: [],
   drawCount: 0,
   discardCount: 0,
+  workers: { available: 0, unavailable: 0 },
+  resourceSummary: { crystal: { value: 0, workers: 0 }, gas: { value: 0, workers: 0 } },
 }
 
 export interface GameStoreState {
@@ -80,6 +82,18 @@ export interface GameStoreState {
    * TODO: reconcile with server events.
    */
   moveRouteMarker: (markerId: string, toRouteId: string) => void
+  /**
+   * Optimistic local move of `delta` workers between the worker pool and a resource card,
+   * called by the resource modal's worker DnD (03 §4.4). `delta > 0` places workers from
+   * the pool ONTO the card (available -> unavailable, workersPlaced +delta, summary.workers
+   * +delta); `delta < 0` returns them to the pool (the reverse). The move is clamped so no
+   * number goes negative — placing is capped by `workers.available`, returning is capped by
+   * this card's `workersPlaced` (and never drives `workers.unavailable` below 0). This is a
+   * display convenience for the prototype, NOT a rulebook.
+   * TODO: reconcile with server events — a real client dispatches a command and applies the
+   * resulting event(s) instead of mutating the snapshot here.
+   */
+  placeWorkerOnResource: (resourceId: string, delta: number) => void
 }
 
 export const useGameStore = create<GameStoreState>((set) => ({
@@ -153,4 +167,35 @@ export const useGameStore = create<GameStoreState>((set) => ({
         m.id === markerId ? { ...m, routeId: toRouteId } : m,
       ),
     })),
+
+  placeWorkerOnResource: (resourceId, delta) =>
+    set((state) => {
+      const local = state.localPlayer
+      const card = local.resourceCards.find((c) => c.id === resourceId)
+      if (!card || delta === 0) return state
+
+      // Clamp the requested move to what the pool / card can actually supply, so the
+      // optimistic numbers never go negative. `applied` keeps `delta`'s sign.
+      // TODO: reconcile with server events — this is a prototype-only optimistic update.
+      const applied =
+        delta > 0
+          ? Math.min(delta, local.workers.available) // placing: capped by the free pool
+          : -Math.min(-delta, card.workersPlaced, local.workers.unavailable) // returning: capped by on-card + committed
+      if (applied === 0) return state
+
+      const resourceCards = local.resourceCards.map((c) =>
+        c.id === resourceId ? { ...c, workersPlaced: c.workersPlaced + applied } : c,
+      )
+      const workers = {
+        available: local.workers.available - applied,
+        unavailable: local.workers.unavailable + applied,
+      }
+      const typeSummary = local.resourceSummary[card.type]
+      const resourceSummary = {
+        ...local.resourceSummary,
+        [card.type]: { ...typeSummary, workers: typeSummary.workers + applied },
+      }
+
+      return { localPlayer: { ...local, resourceCards, workers, resourceSummary } }
+    }),
 }))

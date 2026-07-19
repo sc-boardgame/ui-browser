@@ -89,6 +89,51 @@ describe('resource full cards — card aspect ≈1.55, RGB', () => {
   }
 })
 
+describe('worker/resource blanks (iteration 3) — measured dimensions + alpha', () => {
+  // The worker-pool strip packs BOTH labelled halves (Unavailable Workers | Worker Pool)
+  // into one wide RGBA image; the compact panel overlays a number centered in each half,
+  // so its width/aspect drives the half-center geometry (resourceLayout.ts).
+  it('resources/workerpool.png is 1415x501 with alpha', async () => {
+    const meta = await metadataOf('resources/workerpool.png')
+    expect(meta.width).toBe(1415)
+    expect(meta.height).toBe(501)
+    expect(meta.hasAlpha).toBe(true)
+  })
+
+  // The two blank cards share the WIDTH of their processed-header siblings but their own
+  // heights (crystal 208, gas 223 — same split the headers show), so the per-type field
+  // aspect must be derived per type, never assumed to be one value.
+  it('resources/crystal-blank.png is 592x208 with alpha', async () => {
+    const meta = await metadataOf('resources/crystal-blank.png')
+    expect(meta.width).toBe(592)
+    expect(meta.height).toBe(208)
+    expect(meta.hasAlpha).toBe(true)
+  })
+
+  it('resources/gas-blank.png is 592x223 with alpha', async () => {
+    const meta = await metadataOf('resources/gas-blank.png')
+    expect(meta.width).toBe(592)
+    expect(meta.height).toBe(223)
+    expect(meta.hasAlpha).toBe(true)
+  })
+
+  it('the two resource blanks differ in height (do not assume a single blank height)', async () => {
+    const crystal = await metadataOf('resources/crystal-blank.png')
+    const gas = await metadataOf('resources/gas-blank.png')
+    expect(crystal.height).not.toBe(gas.height)
+  })
+
+  // The worker symbol is a large portrait RGBA sprite (drawn small in the panel + as the
+  // draggable modal token). Its native size drives nothing layout-critical, but the test
+  // guards against a re-export silently changing the asset the panel/token point at.
+  it('markers/special/worker.png is 6000x9000 with alpha', async () => {
+    const meta = await metadataOf('markers/special/worker.png')
+    expect(meta.width).toBe(6000)
+    expect(meta.height).toBe(9000)
+    expect(meta.hasAlpha).toBe(true)
+  })
+})
+
 describe('hero logos — near-square, RGBA, wildly different resolutions', () => {
   const HEROES = ['arcturusmengsk', 'aldaris', 'queenofblades', 'jimraynor']
   for (const id of HEROES) {

@@ -1,0 +1,153 @@
+/**
+ * Resource detail modal content (03 §4.2). The reusable modal chrome (border/close/size) is
+ * in Modal.css; this styles only the resource-specific innards: the worker-pool region, the
+ * detail card grid + stacked columns, the value overlay, and the draggable worker tokens.
+ */
+.resource-modal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  color: #e6efee;
+  font: 500 13px/1.3 system-ui, sans-serif;
+}
+
+.resource-modal__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #cfe9e2;
+}
+
+/* --- worker pool region (source of draggable workers + drop target for returns) --- */
+.resource-modal__pool {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px dashed rgba(58, 208, 176, 0.35);
+  border-radius: var(--radius-md);
+}
+
+.resource-modal__pool--active {
+  border-color: var(--panel-accent);
+  background: rgba(58, 208, 176, 0.14);
+}
+
+.resource-modal__pool-label {
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+/* --- detail card grid --- */
+.resource-modal__grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.resource-modal__row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.resource-modal__column {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.resource-modal__card {
+  position: absolute;
+  left: 0;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  outline: 2px solid transparent;
+  transition: outline-color 0.08s ease;
+}
+
+.resource-modal__card--active {
+  outline-color: var(--panel-accent);
+}
+
+.resource-modal__card-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+}
+
+.resource-modal__card-value {
+  position: absolute;
+  right: 8%;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 26px;
+  font-weight: 800;
+  text-shadow:
+    0 0 4px rgba(0, 0, 0, 0.9),
+    0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+.resource-modal__card--crystal .resource-modal__card-value {
+  color: var(--resource-crystal-accent);
+}
+
+.resource-modal__card--gas .resource-modal__card-value {
+  color: var(--resource-gas-accent);
+}
+
+.resource-modal__card-workers {
+  position: absolute;
+  left: 6%;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+/* --- worker tokens (shared by the pool source + each card's cluster) --- */
+.resource-modal__worker {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: none;
+  background: transparent;
+}
+
+.resource-modal__worker--source {
+  cursor: grab;
+  touch-action: none; /* let the pointer-drag own the gesture */
+}
+
+.resource-modal__worker--source:active {
+  cursor: grabbing;
+}
+
+.resource-modal__worker-icon {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8));
+}
+
+.resource-modal__worker-count {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--worker-count-accent);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+/* The floating clone tracks the pointer (transform set imperatively by useDomDrag). */
+.resource-modal__worker--floating {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: calc(var(--z-hud-pop) + 1);
+  pointer-events: none;
+  opacity: 0.9;
+}

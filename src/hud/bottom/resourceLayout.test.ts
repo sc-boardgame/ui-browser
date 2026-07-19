@@ -1,12 +1,28 @@
 import { describe, expect, it } from 'vitest'
 import { planetId } from '../../engine/types'
 import type { ResourceCardState } from '../../engine/types'
-import { groupResources, stackOffset, STRIP_HEIGHT_PX } from './resourceLayout'
+import {
+  groupResources,
+  RESOURCE_BLANK_ASSET_PX,
+  RESOURCE_FIELD_ANCHORS,
+  resourceFieldHeightPx,
+  stackOffset,
+  STRIP_HEIGHT_PX,
+  WORKERPOOL_ASSET_PX,
+  workerPoolHalfCenters,
+  workerPoolHeightPx,
+} from './resourceLayout'
 
 function card(
   overrides: Partial<ResourceCardState> & Pick<ResourceCardState, 'id' | 'planetId' | 'type'>,
 ): ResourceCardState {
-  return { areaIndex: 0, value: 1, art: '/assets/resources/placeholder.jpg', ...overrides }
+  return {
+    areaIndex: 0,
+    value: 1,
+    art: '/assets/resources/placeholder.jpg',
+    workersPlaced: 0,
+    ...overrides,
+  }
 }
 
 describe('groupResources', () => {
@@ -117,5 +133,63 @@ describe('STRIP_HEIGHT_PX', () => {
     expect(STRIP_HEIGHT_PX.crystal).not.toBe(STRIP_HEIGHT_PX.gas)
     expect(STRIP_HEIGHT_PX.crystal).toBeGreaterThan(0)
     expect(STRIP_HEIGHT_PX.gas).toBeGreaterThan(0)
+  })
+})
+
+// --- iteration 3: compact summary-panel field geometry (03 §3) ---
+describe('workerPoolHeightPx', () => {
+  it('is derived from the measured worker-pool aspect (height/width)', () => {
+    const w = 300
+    expect(workerPoolHeightPx(w)).toBeCloseTo(
+      w * (WORKERPOOL_ASSET_PX.height / WORKERPOOL_ASSET_PX.width),
+    )
+  })
+
+  it('scales linearly with the rendered width and keeps the asset un-stretched', () => {
+    expect(workerPoolHeightPx(200) / workerPoolHeightPx(100)).toBeCloseTo(2)
+    // aspect preserved: height/width equals the asset's own ratio
+    expect(workerPoolHeightPx(140) / 140).toBeCloseTo(501 / 1415)
+  })
+})
+
+describe('resourceFieldHeightPx', () => {
+  it('is derived per type from the measured blank-card aspect', () => {
+    const w = 120
+    expect(resourceFieldHeightPx('crystal', w)).toBeCloseTo(
+      w * (RESOURCE_BLANK_ASSET_PX.crystal.height / RESOURCE_BLANK_ASSET_PX.crystal.width),
+    )
+    expect(resourceFieldHeightPx('gas', w)).toBeCloseTo(
+      w * (RESOURCE_BLANK_ASSET_PX.gas.height / RESOURCE_BLANK_ASSET_PX.gas.width),
+    )
+  })
+
+  it('crystal and gas differ at the same width (measured heights differ: 208 vs 223)', () => {
+    expect(resourceFieldHeightPx('gas', 100)).toBeGreaterThan(resourceFieldHeightPx('crystal', 100))
+  })
+})
+
+describe('workerPoolHalfCenters', () => {
+  it('centers each number in its half (¼ and ¾ of the strip width)', () => {
+    const { unavailable, available } = workerPoolHalfCenters()
+    expect(unavailable).toBeCloseTo(0.25)
+    expect(available).toBeCloseTo(0.75)
+  })
+
+  it('is symmetric about the strip center (0.5)', () => {
+    const { unavailable, available } = workerPoolHalfCenters()
+    expect((unavailable + available) / 2).toBeCloseTo(0.5)
+    expect(unavailable).toBeLessThan(available) // unavailable-workers half is the left one
+  })
+})
+
+describe('RESOURCE_FIELD_ANCHORS', () => {
+  it('places the worker cluster left of the value, both inside the field (0..1)', () => {
+    expect(RESOURCE_FIELD_ANCHORS.worker).toBeGreaterThan(0)
+    expect(RESOURCE_FIELD_ANCHORS.worker).toBeLessThan(RESOURCE_FIELD_ANCHORS.value)
+    expect(RESOURCE_FIELD_ANCHORS.value).toBeLessThan(1)
+  })
+
+  it('is symmetric about the field center (worker + value ≈ 1)', () => {
+    expect(RESOURCE_FIELD_ANCHORS.worker + RESOURCE_FIELD_ANCHORS.value).toBeCloseTo(1)
   })
 })

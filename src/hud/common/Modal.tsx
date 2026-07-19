@@ -1,0 +1,128 @@
+/**
+ * Reusable modal (Iteration 3, 03 §4.1). A GENERIC overlay panel — it contains ZERO
+ * feature-specific code (no resources, no workers), so any caller can host its own content
+ * (a card-detail modal, a planet-detail modal, …) by rendering `<Modal open onClose>…</Modal>`.
+ * The resource modal (ResourceModal) is just the first consumer; keep this file feature-free.
+ *
+ * Behavior:
+ *  - Portals into the shared `usePopLayer()` node (the same z-hud-pop layer `<Card>`'s
+ *    enlarge overlay uses), so it floats above the HUD without reflowing it. Returns null
+ *    until that node commits (first render) or while closed.
+ *  - Default placement is the resource one: ~80vh tall × 25vw wide, anchored far-left /
+ *    far-top via the `--modal-*` CSS custom properties (index.css). Pass `placement` to
+ *    reposition/resize for another caller — all four insets + width/height are overridable.
+ *  - Dismissal: a pointerdown outside the panel (click-away), the Escape key, or the
+ *    explicit `×` close button — each calls `onClose`. The click-away guards against clicks
+ *    inside the panel and inside any nested `.hud-modal` subtree.
+ *  - Focus: moves focus into the panel on open and restores it to the opener on close (basic
+ *    a11y; a single focus() is enough for the prototype).
+ */
+import { useEffect, useRef } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { usePopLayer } from './popLayerContext'
+import './Modal.css'
+
+/** Optional placement/size overrides (CSS length strings). Any omitted field falls back to
+ *  the default resource placement in Modal.css (`--modal-inset` / `--modal-w` / `--modal-h`). */
+export interface ModalPlacement {
+  top?: string
+  left?: string
+  right?: string
+  bottom?: string
+  width?: string
+  height?: string
+}
+
+export interface ModalProps {
+  open: boolean
+  onClose: () => void
+  children: ReactNode
+  /** Accessible label for the dialog; falls back to a generic one. */
+  ariaLabel?: string
+  /** Position/size overrides; default = the far-left/far-top resource placement. */
+  placement?: ModalPlacement
+}
+
+export function Modal({ open, onClose, children, ariaLabel = 'Dialog', placement }: ModalProps) {
+  const popLayer = usePopLayer()
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const openerRef = useRef<Element | null>(null)
+
+  // Focus in on open, restore to the opener on close/unmount.
+  useEffect(() => {
+    if (!open) return
+    openerRef.current = document.activeElement
+    panelRef.current?.focus()
+    return () => {
+      const opener = openerRef.current
+      if (opener instanceof HTMLElement) opener.focus()
+    }
+  }, [open])
+
+  // Escape to close.
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        onClose()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [open, onClose])
+
+  // Click-away: a pointerdown outside the panel (and outside any nested modal) closes it.
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null
+      if (!target) return
+      if (panelRef.current?.contains(target)) return
+      if (target instanceof Element && target.closest('.hud-modal')) return
+      onClose()
+    }
+    // Defer one frame so the opening click (which happens on this same tick) doesn't
+    // immediately re-close the modal.
+    const id = window.setTimeout(() => document.addEventListener('pointerdown', onPointerDown), 0)
+    return () => {
+      window.clearTimeout(id)
+      document.removeEventListener('pointerdown', onPointerDown)
+    }
+  }, [open, onClose])
+
+  if (!open || !popLayer) return null
+
+  const style: CSSProperties = {
+    top: placement?.top,
+    left: placement?.left,
+    right: placement?.right,
+    bottom: placement?.bottom,
+    width: placement?.width,
+    height: placement?.height,
+  }
+
+  return createPortal(
+    <div
+      ref={panelRef}
+      className="hud-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label={ariaLabel}
+      tabIndex={-1}
+      style={style}
+    >
+      <button
+        type="button"
+        className="hud-modal__close"
+        aria-label="Close"
+        onClick={onClose}
+      >
+        ×
+      </button>
+      <div className="hud-modal__content">{children}</div>
+    </div>,
+    popLayer,
+  )
+}
