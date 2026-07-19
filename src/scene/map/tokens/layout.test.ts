@@ -1,19 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { rowOffsets, orderStackY } from './layout'
-
-describe('rowOffsets', () => {
-  it('returns [] for n <= 0', () => {
-    expect(rowOffsets(0, 1)).toEqual([])
-    expect(rowOffsets(-2, 1)).toEqual([])
-  })
-  it('centers a single item on 0', () => {
-    expect(rowOffsets(1, 1)).toEqual([0])
-  })
-  it('spreads evenly and symmetrically about 0', () => {
-    expect(rowOffsets(2, 2)).toEqual([-1, 1])
-    expect(rowOffsets(3, 1)).toEqual([-1, 0, 1])
-  })
-})
+import { orderStackY } from './layout'
 
 describe('orderStackY — exact stacked pile (02 §4.2)', () => {
   it('the base marker sits at baseY', () => {

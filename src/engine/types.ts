@@ -175,6 +175,19 @@ export interface LocalPlayerState {
   discardTopId?: CardId
 }
 
+// prototype shape, real schema owned by rulesEngine/server — iteration 3 (Stream A/B): a
+// draggable placeholder marker currently sitting on a route snappoint. `routeId` matches
+// the route snappoint's own id (`RouteSnap.id` / that route's DropTarget id, i.e.
+// `route-<planetA>-<planetB>`, see scene/map/routes.ts) it currently occupies. This is the
+// shared A5/B3 data path: seeded once via this optional PlayerView field so it matches the
+// eventual server shape (see docs/agents/tasks/iteration3/05 §2 — approach (b)), then owned
+// client-side by gameStore (`routeMarkers` + `moveRouteMarker`, optimistic, TODO: reconcile
+// with server events).
+export interface RouteMarkerState {
+  id: string
+  routeId: string
+}
+
 export interface PlayerView {
   phase: Phase
   round: number
@@ -183,6 +196,9 @@ export interface PlayerView {
   planets: PlanetState[]
   connections: [PlanetId, PlanetId][] // adjacency for routes
   localPlayer: LocalPlayerState // richer data for the bottom bar
+  /** Optional: placeholder route markers (iteration 3, A5/B3). Absent/empty is valid — no
+   *  markers are seeded. See RouteMarkerState above. */
+  routeMarkers?: RouteMarkerState[]
 }
 
 // --- thin command/event/rejection envelopes ---

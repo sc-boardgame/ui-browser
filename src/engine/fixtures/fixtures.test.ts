@@ -216,6 +216,26 @@ describe('unit group / order slot owners are real players', () => {
   })
 })
 
+describe('routeMarkers <-> connections consistency (iteration 3, A5)', () => {
+  const connectionRouteIds = new Set(
+    mockPlayerView.connections.map(([a, b]) => `route-${a}-${b}`),
+  )
+
+  it('every seeded route marker sits on a route id that matches a real connection', () => {
+    for (const marker of mockPlayerView.routeMarkers ?? []) {
+      expect(
+        connectionRouteIds.has(marker.routeId),
+        `route marker ${marker.id} references unknown route ${marker.routeId}`,
+      ).toBe(true)
+    }
+  })
+
+  it('route marker ids are unique', () => {
+    const ids = (mockPlayerView.routeMarkers ?? []).map((m) => m.id)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+})
+
 describe('localPlayerId sanity', () => {
   it('localPlayerId matches a player in players[]', () => {
     expect(mockPlayerView.players.some((p) => p.id === mockPlayerView.localPlayerId)).toBe(true)

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { routeSnappoints } from './routes'
+import { routeSnappoints, routeMarkerWorldPosition } from './routes'
 import { gridToWorld } from '../constants'
 
 // The reconciled iteration-2 cluster (fixtures/playerView.ts): erebusstation(0,0) —
@@ -51,5 +51,25 @@ describe('routeSnappoints — excluded endpoints', () => {
     ])
     expect(snaps).toHaveLength(1)
     expect(snaps[0].id).toBe('route-erebusstation-vyctorv')
+  })
+})
+
+describe('routeMarkerWorldPosition (iteration 3, A5)', () => {
+  const snaps = routeSnappoints(planets, connections)
+
+  it('returns the world position of the snap with a matching id', () => {
+    const pos = routeMarkerWorldPosition('route-vyctorv-tarsonis', snaps)
+    const found = snaps.find((s) => s.id === 'route-vyctorv-tarsonis')!
+    expect(pos).toEqual(found.world)
+  })
+
+  it('returns null when no snap has that route id', () => {
+    expect(routeMarkerWorldPosition('route-does-not-exist', snaps)).toBeNull()
+  })
+
+  it('is a pure lookup — same input, same output, no mutation of `snaps`', () => {
+    const before = JSON.stringify(snaps)
+    routeMarkerWorldPosition('route-erebusstation-vyctorv', snaps)
+    expect(JSON.stringify(snaps)).toBe(before)
   })
 })

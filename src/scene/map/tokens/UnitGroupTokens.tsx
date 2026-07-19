@@ -6,15 +6,16 @@
  * Iteration 2: units live in AREAS, not a single band. Each group renders at its OWN
  * `areaIndex` area centroid (the per-area assignment is real data on `UnitGroup`, updated
  * by gameStore.moveUnitGroup on drop — no more round-robin display). Multiple groups sharing
- * an area spread on X within it. A group whose `areaIndex` is out of range for this planet's
- * area count clamps to the nearest valid area rather than crashing.
+ * an area spread in a 2-D dice-pip cluster within it (iteration 3, A4.2 — replaces the old
+ * 1-D `rowOffsets` row, which overflowed the wedge). A group whose `areaIndex` is out of
+ * range for this planet's area count clamps to the nearest valid area rather than crashing.
  */
 import type { ThreeEvent } from '@react-three/fiber'
 import type { PlanetId, UnitGroup } from '../../../engine/types'
 import { useUiStore } from '../../../state/uiStore'
 import { TOKEN_Y, UNIT_TOKEN_SIZE } from '../../sceneConstants'
 import type { AreaSnap } from '../areas'
-import { rowOffsets } from './layout'
+import { clusterOffsets } from './clusterLayout'
 import { UnitChip } from './UnitChip'
 
 export function UnitGroupTokens({
@@ -44,7 +45,7 @@ export function UnitGroupTokens({
     <group>
       {areas.map((area, ai) => {
         const bucket = buckets[ai]
-        const offs = rowOffsets(bucket.length, UNIT_TOKEN_SIZE * 1.3)
+        const offs = clusterOffsets(bucket.length, UNIT_TOKEN_SIZE * 1.25)
         return bucket.map((g, i) => {
           if (drag?.entityId === g.id) return null // being dragged -> shown in DragLayer
           const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
@@ -52,10 +53,11 @@ export function UnitGroupTokens({
             e.stopPropagation() // do not start a pan / planet focus
             setDrag({ entityId: g.id, kind: 'unitGroup', fromPlanet: planetId })
           }
+          const off = offs[i]
           return (
             <group
               key={g.id}
-              position={[area.local.x + offs[i], TOKEN_Y, area.local.z]}
+              position={[area.local.x + off.x, TOKEN_Y, area.local.z + off.z]}
               onPointerDown={onPointerDown}
             >
               <UnitChip color={colorOf(g.ownerId)} count={g.count} />

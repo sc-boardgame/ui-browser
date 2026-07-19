@@ -49,16 +49,22 @@ export function useDragToken(): DragTokenState {
       groundRef.current = null
       return
     }
+    // [Iteration 3, A5] The "origin" id is kind-dependent: a 'unitGroup'/'order' drag
+    // originates at a planet (`fromPlanet`), a 'routeMarker' drag originates at a route
+    // snappoint (`fromRoute` — equal to that route's own DropTargetId, see routes.ts /
+    // RouteMarkers.tsx). Resolved once here so the rest of this effect stays kind-agnostic.
+    const originId = drag.kind === 'routeMarker' ? (drag.fromRoute ?? null) : drag.fromPlanet
     const payload: DragPayload = {
       kind: drag.kind,
       id: drag.entityId,
-      from: drag.fromPlanet ?? undefined,
+      from: originId ?? undefined,
     }
-    // Start the floating token at the source planet's anchor. Drop targets are now
-    // per-area (`<planetId>#area<i>`), so fall back to the first area target of the source
-    // planet when there's no exact match.
+    // Start the floating token at the source anchor. Planet-area drop targets are
+    // compound (`<planetId>#area<i>`), so fall back to the first area target of the source
+    // planet when there's no exact match; route drop targets ARE their own id, so the
+    // direct lookup below finds them without needing the fallback.
     const registry = useUiStore.getState().dropTargets
-    const from = drag.fromPlanet
+    const from = originId
     const origin =
       (from ? registry[from] : undefined) ??
       (from ? Object.values(registry).find((t) => t.id.startsWith(`${from}#`)) : undefined)

@@ -10,7 +10,9 @@
  */
 import type * as THREE from 'three'
 
-export type DragKind = 'unitGroup' | 'order' | 'card'
+/** [Iteration 3, A5] 'routeMarker' — the draggable placeholder route marker (see
+ *  RouteMarkerToken.tsx's header comment for the full shared contract Stream B reuses). */
+export type DragKind = 'unitGroup' | 'order' | 'card' | 'routeMarker'
 
 export type DropTargetId = string
 

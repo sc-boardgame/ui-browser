@@ -4,8 +4,14 @@
  * useFrame from a ref (no setState per frame — doc 02 §2). When no drag is active it
  * renders nothing, so a committed/aborted drag makes the on-planet chip re-appear at its
  * (possibly new) anchor — the "snap" is just normal declarative re-render.
+ *
+ * [Iteration 3, A5] `drag.kind` now selects WHICH floating token to render: 'unitGroup'
+ * looks up the group and renders a `UnitChip` (unchanged); 'routeMarker' looks up the
+ * placeholder route marker and renders a `RouteMarkerToken` look-alike instead — see
+ * RouteMarkerToken.tsx's header comment for the full shared A5/B3 contract.
  */
 import { useMemo, useRef } from 'react'
+import type { ReactNode } from 'react'
 import type { Group } from 'three'
 import { useFrame } from '@react-three/fiber'
 import { useGameStore } from '../../state/gameStore'
@@ -15,6 +21,7 @@ import { DRAG_LIFT_Y, DROP_HIGHLIGHT_COLOR } from '../sceneConstants'
 import { useDragToken } from '../controls/useDragToken'
 import { makeColorOf } from './ownerColor'
 import { UnitChip } from './tokens/UnitChip'
+import { RouteMarkerToken } from './tokens/RouteMarkerToken'
 
 export function DragLayer() {
   const { active, groundRef, highlightId } = useDragToken()
@@ -22,6 +29,7 @@ export function DragLayer() {
   const dropTargets = useUiStore((s) => s.dropTargets)
   const planets = useGameStore((s) => s.planets)
   const players = useGameStore((s) => s.players)
+  const routeMarkers = useGameStore((s) => s.routeMarkers)
   const colorOf = useMemo(() => makeColorOf(players), [players])
   const floatRef = useRef<Group>(null)
 
@@ -31,20 +39,45 @@ export function DragLayer() {
   })
 
   if (!active || !drag) return null
-  const group = planets.flatMap((p) => p.unitGroups).find((u) => u.id === drag.entityId)
-  if (!group) return null
 
   const highlight = highlightId ? dropTargets[highlightId] : undefined
+  const emissiveIntensity = highlight ? 0.35 : 0
+
+  let floatingToken: ReactNode
+  switch (drag.kind) {
+    case 'unitGroup': {
+      const group = planets.flatMap((p) => p.unitGroups).find((u) => u.id === drag.entityId)
+      if (!group) return null
+      floatingToken = (
+        <UnitChip
+          ref={floatRef}
+          color={colorOf(group.ownerId)}
+          count={group.count}
+          emissive={DROP_HIGHLIGHT_COLOR}
+          emissiveIntensity={emissiveIntensity}
+        />
+      )
+      break
+    }
+    case 'routeMarker': {
+      const marker = routeMarkers.find((m) => m.id === drag.entityId)
+      if (!marker) return null
+      floatingToken = (
+        <RouteMarkerToken
+          ref={floatRef}
+          emissive={DROP_HIGHLIGHT_COLOR}
+          emissiveIntensity={emissiveIntensity}
+        />
+      )
+      break
+    }
+    default:
+      return null
+  }
 
   return (
     <group>
-      <UnitChip
-        ref={floatRef}
-        color={colorOf(group.ownerId)}
-        count={group.count}
-        emissive={DROP_HIGHLIGHT_COLOR}
-        emissiveIntensity={highlight ? 0.35 : 0}
-      />
+      {floatingToken}
       {highlight && (
         <mesh
           position={[highlight.worldAnchor.x, 0.26, highlight.worldAnchor.z]}

@@ -17,12 +17,20 @@
 import { create } from 'zustand'
 import type { CardId, PlanetId } from '../engine/types'
 
-export type DragKind = 'unitGroup' | 'order' | 'card'
+/** [Iteration 3, A5] Mirrors `src/scene/dnd/types.ts`'s `DragKind` — kept in sync manually
+ *  since this file is deliberately three-independent (see the module header). */
+export type DragKind = 'unitGroup' | 'order' | 'card' | 'routeMarker'
 
 export interface DragState {
   entityId: string
   kind: DragKind
+  /** Origin planet for a 'unitGroup' drag (null for other kinds). */
   fromPlanet: PlanetId | null
+  /** [Iteration 3, A5] Origin route snappoint's DropTargetId for a 'routeMarker' drag
+   *  (== the route's own RouteSnap-style id, e.g. `route-<a>-<b>` — see routes.ts /
+   *  RouteMarkerToken.tsx's header comment for the full contract). Null/undefined for
+   *  other drag kinds. */
+  fromRoute?: string | null
 }
 
 export type DropTargetId = string
