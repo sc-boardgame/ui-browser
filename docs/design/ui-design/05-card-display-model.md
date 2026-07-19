@@ -1,0 +1,128 @@
+*Part of [UI Design — As-Built](../ui-design.md).*
+
+
+## 5. The card display model
+
+One component owns preview, hover-enlarge, and on-demand loading for **every** card anywhere in the
+app — the hand, event cards in play, and the discard pile all reuse it.
+
+**Iteration 2 — larger playfield cards**: in-play and draw/discard cards were bumped ~25% wider,
+centralized in `src/hud/common/cardSizes.ts` (`CARD_W_INPLAY = 72` for `EventCardsInPlay`,
+`CARD_W_DRAW_DISCARD = 68` for `DrawDiscardPiles` — both were previously 56/54px), mirrored as
+`--card-w-inplay`/`--card-w-draw-discard` custom properties in `src/index.css` for visibility (the
+CSS vars are documentation only — components pass plain TS numbers as the `width` prop). Resource
+cards (§7 below) are explicitly exempt — they keep their own, smaller sizing.
+
+### `<Card>` (`src/hud/common/Card.tsx`)
+
+- Renders a small **preview** `<img>` (`loading="lazy"`, `decoding="async"`) inside a fixed-size
+  `div` (width prop, height derived from `CARD_ASPECT`), plus a lightweight CSS placeholder shown
+  until the image is `loaded`.
+- On `pointerenter` (after `ENLARGE_DELAY_MS = 130`) or `focus` (immediate, for keyboard/a11y),
+  portals a full-quality `<img>` into the shared pop layer (see below), positioned by
+  `src/hud/common/cardPosition.ts`'s `computeEnlargedPosition` — centers on the preview's screen
+  rect, then clamps so the enlarged box (24% of viewport width, clamped to `[220, 340]`px) never
+  overflows the viewport (`margin = 12`px). Collapses on `pointerleave` (`COLLAPSE_DELAY_MS = 100`,
+  cancelled if the pointer re-enters either the preview or the portaled overlay) or `blur`.
+- Hover/enlarge state routes through `uiStore.hoveredCardId`/`enlargedCardId` — not local
+  component state — so only one card is ever enlarged app-wide.
+
+### `useCardImage` (`src/hud/common/useCardImage.ts`)
+
+- Gates loading behind an `IntersectionObserver` (`rootMargin: '200px'`) on the preview element, so
+  off-screen/collapsed-hand cards never load — **or** an explicit `prefetch()` call (which `<Card>`
+  fires on `pointerenter`, so the enlarge feels instant rather than waiting on scroll-into-view).
+- Every load funnels through one **module-level, shared, concurrency-capped queue**
+  (`src/hud/common/loadQueue.ts`'s `createConcurrencyQueue(4)`), so many simultaneously-visible
+  cards don't all decode at once. An `inFlight: Map<url, Promise>` additionally de-dupes loads of
+  the same asset across multiple `<Card>` instances (e.g. a card visible in both a hand sliver and
+  the open fan).
+- Environments without `IntersectionObserver` fall back to loading immediately (documented as a
+  deliberate "load rather than never load" choice).
+
+### The hand (`src/hud/bottom/CardHand.tsx`) — reworked again in Iteration 2.1
+
+Iteration 2 rebuilt the Iteration-1 collapsed-stack-that-opens-on-hover hand as an **always
+revealed face-up**, MTG-Arena-style fan: a fixed, horizontally-centered overlay that protruded past
+the bottom of the viewport at rest, with a reachability-invariant hover-lift model for enlarging a
+card. **Iteration 2.1 retired that model entirely** in favor of a much smaller, quieter hand that
+behaves like an ordinary bar segment rather than a floating overlay:
+
+- **Mounting**: `<CardHand>` is back inline — a compact slot in `<BottomBar>`'s right cluster,
+  between `<EventCardsInPlay>` and `<DrawDiscardPiles>` (see §2.2/§3) — no longer its own
+  `<HudOverlay>`-mounted fixed overlay. `uiStore.handOpen` had already been retired in Iteration 2
+  and stays retired; the hand's own hover state (`handHovered`) is still local component state.
+- **Rest state**: the whole fan is capped to a total width of ~8vw
+  (`handMaxFanWidthPx(viewportWidth)`, `HAND_MAX_WIDTH_VW_FRACTION = 0.08`, in
+  `src/hud/common/handLayout.ts`) with heavy overlap (`DEFAULT_HAND_CONFIG.restOverlap = 0.85`,
+  `cardWidth: 84`) — only a thin sliver of each card shows; the hand is explicitly not meant to be
+  readable at rest.
+- **Hover**: hovering anywhere in the hand's hit-area (`.hud-hand`) produces only a **slight**
+  overlap-preserving spread (`hoverOverlap = 0.68`, still `< 1` so cards keep overlapping) — cards
+  remain not readable from hover alone. This replaces Iteration 2's full-reveal hover-lift.
+- **Click-to-enlarge, not hover-to-enlarge**: clicking a card sets `uiStore.selectedCardId`
+  (`src/state/uiStore.ts` — a new field, distinct from the pre-existing hover-driven
+  `enlargedCardId`; see "The shared pop layer" below) via `CardHand`'s `clickCard`, which toggles
+  it (clicking the already-selected card clears it). `<CardHand>` passes
+  `forceEnlarged={isSelected}` to that card's `<Card>` (`enlargeOnHover={false}` still suppresses
+  the hover path on every hand card, as in Iteration 2). The enlarge is **persistent** — it stays
+  open until another card is clicked, or the user clicks away — via a `document`-level
+  `pointerdown` listener in `CardHand` that clears `selectedCardId` when the click target is
+  outside both the hand's own container and the portaled `.hud-card-enlarged` overlay (so clicking
+  the enlarged card itself, which is portaled elsewhere in the DOM, doesn't dismiss it).
+- **`<Card forceEnlarged>`** (`src/hud/common/Card.tsx`, an additive prop): drives `isEnlarged =
+  forceEnlarged || enlargedCardId === id`, independent of hover/focus timers and of the shared
+  `enlargedCardId` field, so a clicked hand card reuses `<Card>`'s existing preview/enlarge/portal
+  machinery — the same shared-pop-layer presentation used by a hovered event-in-play or discard
+  card — just triggered by click and held open rather than timing out on `pointerleave`.
+- **What was retired**: the old whole-hand-lift, per-card focus-lift, `focusedCardScale`, arc-droop
+  (`arcCurvePx`), and the **reachability invariant** (`handHoverLift`/`focusedCardLift`, derived so
+  a focused card's enlarge could never block a neighbor's hover target) are all gone — that
+  machinery existed only to make a large hover-driven overlay usable, and the hand no longer has
+  one.
+
+All remaining layout math is pure and lives in `src/hud/common/handLayout.ts` (rewritten again,
+unit-tested in `handLayout.test.ts`): `handRestStep(count, cfg)` / `handHoverStep(count, cfg)`
+derive the per-card center-to-center step for the two states — rest is constrained by both a
+heavy-overlap floor (`cardWidth * (1 - restOverlap)`) and the ~8vw budget spread across the gaps,
+whichever is smaller; hover uses a fixed, smaller overlap and is allowed to exceed the rest budget
+a little. `computeHandLayout(count, index, cfg, step, selectedIndex)` returns each card's
+`translateX`, `rotateDeg` (a small fanned tilt, `maxRotateDeg: 6` — much less than Iteration 2's
+`16`), and `zIndex` (base per-card stacking, with the selected card boosted to
+`SELECTED_Z_INDEX = 5000`). There is no `translateYRest`/protrusion/arc-droop math anymore — the
+hand renders inline in normal flex flow, not as a floating/clipped overlay, so none of that is
+needed.
+
+### The shared pop layer (`src/hud/common/PopLayer.tsx` / `popLayerContext.ts`)
+
+A single DOM node (`.hud-pop-layer`, `z-index: var(--z-hud-pop)` = 40) is created once by
+`<PopLayerProvider>` (wrapping `TopBar`/`LeftRail`/`BottomBar`/`ResourceCards` inside
+`<HudOverlay>` — `<CardHand>` is inside this tree too, iter. 2.1, as a child of `<BottomBar>`) and
+exposed via `usePopLayer()`. `<Card>`'s built-in enlarge overlay portals into this one node, so
+expanded content renders above the bottom bar without shifting page layout. Consumers must
+tolerate `null` on the very first render (the ref hasn't committed yet) and simply skip portaling
+until it appears. **Iteration 2** briefly took `<CardHand>` out of this mechanism entirely (its own
+fixed overlay, each hand card's focused-enlarge rendered in place rather than portaling).
+**Iteration 2.1 reverses that**: hand cards go back through the same shared portal as every other
+`<Card>` — a click sets `uiStore.selectedCardId`, `<CardHand>` passes `forceEnlarged={isSelected}`
+to that card's `<Card>`, and `<Card>`'s existing `isEnlarged`/portal-into-`popLayer` logic (already
+used for hover) does the rest; `forceEnlarged` is just a second trigger for the one presentation
+path, independent of hover's `enlargedCardId`.
+
+### Event-card art — Iteration 2 retired the sprite-sheet slicing pipeline
+
+Iteration 1 shipped 2 event cards sliced at runtime-adjacent build time from a 5000×4900 sprite
+sheet (`eventcardsfront.jpg`, 10 columns × 45 cells) via `src/engine/eventCardGrid.ts`'s
+`EVENT_GRID`/`eventCardRect(index)`. **Iteration 2 switched to individual, high-quality,
+phase-sorted source files** instead — the upstream `assets/main/shared/cards/event/` sprite sheet
+was replaced by per-card files (e.g. `.../event/1/Aggressive Strategy x2.jpg`), copied by
+`scripts/prep-assets.mjs` straight to `public/assets/cards/event/{101,102,103}.jpg` (ids in the
+100+ range, distinct from combat-card ids 0–20 in the same `Catalog.cards` map) and treated by
+`<Card>` exactly like any other card. **`eventCardGrid.ts` and its test are left in the tree but are
+now unused/dead code** — the plan only asked to "wire the new high-quality event-card files," but
+the source sprite sheet it depended on was actually removed upstream, so the slicing module has no
+live caller (see §8's Iteration 2 note and §10).
+
+---
+
+[← 4 · The 3D map viewport](./04-map-viewport.md) · [Overview](../ui-design.md) · [6 · Data & contracts →](./06-data-contracts.md)
