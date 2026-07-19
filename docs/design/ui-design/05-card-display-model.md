@@ -24,6 +24,15 @@ cards (§7 below) are explicitly exempt — they keep their own, smaller sizing.
   rect, then clamps so the enlarged box (24% of viewport width, clamped to `[220, 340]`px) never
   overflows the viewport (`margin = 12`px). Collapses on `pointerleave` (`COLLAPSE_DELAY_MS = 100`,
   cancelled if the pointer re-enters either the preview or the portaled overlay) or `blur`.
+- **Iteration 3, D1 — lifted higher**: `computeEnlargedPosition` gained a `liftPx` parameter
+  (default `0`, so every pre-existing caller is unaffected) that subtracts from the computed
+  `idealTop` **before** the clamp runs — the enlarged box floats above the preview's center rather
+  than being centered exactly on it, while the clamp still guarantees it never leaves the viewport
+  (a large lift on an already-top-of-screen card just clamps to `margin`, never pushed off-screen).
+  `Card.tsx` passes `height * ENLARGED_LIFT_FRACTION` (`ENLARGED_LIFT_FRACTION = 0.35`) to both
+  triggers that share the one `computeEnlargedStyle` call — the hover-enlarge AND the hand's
+  click-`forceEnlarged` — so a hovered event/discard card and a clicked hand card both appear
+  noticeably higher, clearing the lower play-area UI (other cards, piles, panels) underneath.
 - Hover/enlarge state routes through `uiStore.hoveredCardId`/`enlargedCardId` — not local
   component state — so only one card is ever enlarged app-wide.
 
@@ -80,6 +89,21 @@ behaves like an ordinary bar segment rather than a floating overlay:
   a focused card's enlarge could never block a neighbor's hover target) are all gone — that
   machinery existed only to make a large hover-driven overlay usable, and the hand no longer has
   one.
+- **Iteration 3, D2 — hover-expand isolated from its neighbors**: hovering the hand used to grow
+  `CardHand`'s `containerWidth` from whichever step (rest/hover) was active; since the hand is an
+  inline flex item in `BottomBar`'s right cluster (`[divider][CardHand][divider][DrawDiscardPiles]`),
+  that reflowed the divider + `<DrawDiscardPiles>` and dragged `<EventCardsInPlay>` sideways with
+  it, and the growth was one-sided (only rightward, within the flex item's slot). The fix takes the
+  hover spread out of layout flow: `.hud-hand` (the flex slot) now has a **fixed** width — always
+  derived from the **rest** step via the new pure helper `handContainerWidth(count, cfg)`
+  (`handLayout.ts`), never the hover step — and `overflow: visible`, so the container's flex
+  footprint never changes between rest and hover and nothing else in the bar reflows. The `.hud-hand__fan`
+  stays centered inside that fixed box; on hover, only the per-card `translateX` (still driven by
+  `handHoverStep`) grows, spreading cards symmetrically both left and right past the fixed box's
+  edges via `overflow: visible`, rather than growing the box itself. A `--hand-shift-left: 28px`
+  custom property (`index.css`, applied as `margin-right` on `.hud-hand` in `BottomBar.css`, plus
+  `flex: 0 0 auto` so the slot truly never grows) nudges the whole hand a bit further from
+  `<DrawDiscardPiles>` so the widened hover fan has room to spread without overlapping the piles.
 
 All remaining layout math is pure and lives in `src/hud/common/handLayout.ts` (rewritten again,
 unit-tested in `handLayout.test.ts`): `handRestStep(count, cfg)` / `handHoverStep(count, cfg)`
@@ -89,15 +113,19 @@ whichever is smaller; hover uses a fixed, smaller overlap and is allowed to exce
 a little. `computeHandLayout(count, index, cfg, step, selectedIndex)` returns each card's
 `translateX`, `rotateDeg` (a small fanned tilt, `maxRotateDeg: 6` — much less than Iteration 2's
 `16`), and `zIndex` (base per-card stacking, with the selected card boosted to
-`SELECTED_Z_INDEX = 5000`). There is no `translateYRest`/protrusion/arc-droop math anymore — the
-hand renders inline in normal flex flow, not as a floating/clipped overlay, so none of that is
-needed.
+`SELECTED_Z_INDEX = 5000`). **(Iteration 3)** `handContainerWidth(count, cfg)` derives the hand's
+outer container width purely from `handRestStep` — the fan span (center-to-center, first to last
+card) at rest, plus one card width so the outermost cards' halves aren't clipped — deliberately
+taking no `step`/hover-state input, per the D2 fix above. There is no `translateYRest`/protrusion/
+arc-droop math anymore — the hand renders inline in normal flex flow, not as a floating/clipped
+overlay, so none of that is needed.
 
 ### The shared pop layer (`src/hud/common/PopLayer.tsx` / `popLayerContext.ts`)
 
 A single DOM node (`.hud-pop-layer`, `z-index: var(--z-hud-pop)` = 40) is created once by
-`<PopLayerProvider>` (wrapping `TopBar`/`LeftRail`/`BottomBar`/`ResourceCards` inside
-`<HudOverlay>` — `<CardHand>` is inside this tree too, iter. 2.1, as a child of `<BottomBar>`) and
+`<PopLayerProvider>` (wrapping `TopBar`/`LeftRail`/`BottomBar`/`ResourceSummaryPanel` — renamed
+from `ResourceCards` in iter. 3 — inside `<HudOverlay>` — `<CardHand>` is inside this tree too,
+iter. 2.1, as a child of `<BottomBar>`) and
 exposed via `usePopLayer()`. `<Card>`'s built-in enlarge overlay portals into this one node, so
 expanded content renders above the bottom bar without shifting page layout. Consumers must
 tolerate `null` on the very first render (the ref hasn't committed yet) and simply skip portaling
@@ -107,7 +135,10 @@ fixed overlay, each hand card's focused-enlarge rendered in place rather than po
 `<Card>` — a click sets `uiStore.selectedCardId`, `<CardHand>` passes `forceEnlarged={isSelected}`
 to that card's `<Card>`, and `<Card>`'s existing `isEnlarged`/portal-into-`popLayer` logic (already
 used for hover) does the rest; `forceEnlarged` is just a second trigger for the one presentation
-path, independent of hover's `enlargedCardId`.
+path, independent of hover's `enlargedCardId`. **Iteration 3**: the new reusable `<Modal>`
+(`src/hud/common/Modal.tsx`, §6/§2 — first consumed by the resource summary panel) portals into
+this exact same `usePopLayer()` node, so the resource detail modal floats above the HUD the same
+way an enlarged card does, without a second portal target.
 
 ### Event-card art — Iteration 2 retired the sprite-sheet slicing pipeline
 

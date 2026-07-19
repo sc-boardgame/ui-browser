@@ -25,8 +25,19 @@
 | F — Token OBJs | **Not used** | No files copied; every planet attachment is a primitive mesh (see §4.4) |
 | Z-axis markers (iter. 2) | **Real (textured)** | `public/assets/z-axis/yellow.jpg` (1024², no alpha) — the only color shipped; see §4.4 |
 | Resource cards + headers (iter. 2) | **Real** | `public/assets/resources/{header-crystal.png, header-gas.png, bhekarro-{1,2,3}.jpg, vyctorv-1.jpg, tarsonis-{1,2}.jpg}` — renamed on copy from spaced source filenames (e.g. `Bhekar Ro 1.jpg` → `bhekarro-1.jpg`) |
+| Worker/resource-summary blanks (iter. 3) | **Real** | `public/assets/resources/workerpool.png` (1415×501, RGBA — one image, both labelled halves), `resources/crystal-blank.png` (592×208, RGBA), `resources/gas-blank.png` (592×223, RGBA) — backgrounds for the compact `ResourceSummaryPanel`'s worker-pool strip and crystal/gas fields; measured dimensions asserted in `scripts/assetDimensions.test.ts`'s `worker/resource blanks` block |
+| Worker symbol (iter. 3) | **Real, oversized source** | `public/assets/markers/special/worker.png` — copied from the Arcturus Terran marker set (race-generic for this prototype) but shipped at its full **6000×9000px / ~17MB** source resolution even though it's only ever drawn as a small icon (compact panel + draggable modal token); see [§10](./10-known-limitations.md) for the follow-up note |
 | Hero/faction logos (iter. 2) | **Real** | `public/assets/heroes/{arcturusmengsk,aldaris,queenofblades,jimraynor}.png` — near-square but wildly different native resolutions (382²–1126² px); rendered via `<FactionBadge imageSrc>` (`object-fit: contain`) |
-| Everything else | **`[PLACEHOLDER]`** | Unit tiles, module slots, active-player indicator, menu popover, icon stubs — still CSS/geometry/text, explicitly commented `[PLACEHOLDER]` at each component. (Faction badges and resource cards moved from this row to real-asset rows above in Iteration 2; the old conquest-chip placeholder is gone, replaced by the real textured z-axis marker.) |
+| Route-marker placeholder (iter. 3) | **`[PLACEHOLDER]`, by design** | No art added — `RouteMarkerToken` is a neutral primitive mesh (`ROUTE_MARKER_COLOR = '#c9d1dc'`, a thin hex prism), matching the plan's explicit "no real art this iteration" scope for the snappable placeholder marker |
+| Everything else | **`[PLACEHOLDER]`** | Unit tiles, module slots, active-player indicator, menu popover, icon stubs — still CSS/geometry/text, explicitly commented `[PLACEHOLDER]` at each component. (Faction badges and resource cards moved from this row to real-asset rows above in Iteration 2; the old conquest-chip placeholder is gone, replaced by the real textured z-axis marker. Iteration 3's `ResourceSummaryPanel` still renders one explicit `[PLACEHOLDER]` module-slot stub as its leading element, mirroring — not replacing — the real `<ModuleSlots>` in `BottomBar`.) |
+
+### New design tokens (Iteration 3)
+
+| Category | Values | Source |
+|---|---|---|
+| Modal placement/size | `--modal-inset: 16px`, `--modal-w: 25vw`, `--modal-h: 80vh` | `index.css`, consumed by `src/hud/common/Modal.css`'s default (far-left/far-top) placement |
+| Resource accent colors | `--resource-crystal-accent: #35c7e6` (blue), `--resource-gas-accent: #3fbf5a` (green), `--worker-count-accent: #f0902a` | `index.css`, consumed by `ResourceSummary.css`'s per-type value-number coloring |
+| Hand shift | `--hand-shift-left: 28px` | `index.css`, applied as `margin-right` on `.hud-hand` in `BottomBar.css` (D2 — keeps the hover-widened fan clear of `<DrawDiscardPiles>`) |
 
 ---
 

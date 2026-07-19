@@ -52,6 +52,55 @@ above flagged as presentational-only or as tuning that hadn't been checked again
   enlarging is now driven by a persistent click (`uiStore.selectedCardId` + `<Card forceEnlarged>`)
   rather than hover. The reachability-invariant hover-lift machinery was retired along with it.
 
+### Iteration 3 summary
+
+A third plan, [`../agents/tasks/iteration3/README.md`](../../agents/tasks/iteration3/README.md),
+landed on top of Iteration 2.1 as four parallel work streams (**A** scene markers & snappoints,
+**B** z-axis rework, **C** resources/worker-pool/modal, **D** card display & hand polish), sharing
+one small contract-first commit (Stream C's `types.ts` extension). In one line each:
+
+- **Stream A** deleted the stray `BaseMarker` square entirely (component, render, constants);
+  retuned `ORDER_HEX_LOCAL`/`ORDER_MARKER_SCALE` and raised `CENTROIDS[3]` (3-area planets only);
+  roughly halved `UNIT_TOKEN_SIZE`; replaced `UnitGroupTokens`' 1-D `rowOffsets` row with a new
+  pure die-pip `clusterLayout.ts` (`clusterOffsets`, unit-tested for n=1..6 + an n≥7 grid fallback);
+  and added a draggable placeholder `RouteMarkerToken` that snaps onto route snappoints, wiring a
+  new `'routeMarker'` `DragKind`, a `PlayerView.routeMarkers?` fixture field, and
+  `gameStore.routeMarkers`/`moveRouteMarker` (§4.4/§4.6, §6).
+- **Stream B** fixed the z-axis marker's texture/geometry mismatch by authoring explicit UVs
+  (`zAxisHalfDiscUVs`) rather than the simpler repeat/offset-flip fallback the plan offered as an
+  alternative; repositioned the marker so its **flat edge** (not a hand-tuned tip fraction) lands
+  exactly at the stub seam (`STUB_REACH`), removing `Z_AXIS_STUB_FRAC` entirely; and registered
+  world-space z-axis route snappoints as `'routeMarker'` drop targets, reusing Stream A's contract
+  verbatim (§4.4).
+- **Stream C** replaced the read-only per-planet resource-card strip (`ResourceCards.tsx`) with a
+  compact 4-field `ResourceSummaryPanel` (module placeholder + unavailable-workers/worker-pool/
+  crystal/gas) driven by new server-provided `WorkerPoolState`/`ResourceSummary` fields; added a
+  **reusable** `Modal` component (zero resource-specific code) that the panel opens on click; and
+  built a reusable DOM drag-and-drop-with-snappoints system (`hud/common/dnd/{useDomDrag,
+  snapRegistry}`) so the modal's `ResourceModal` can drag worker tokens onto per-card snappoints via
+  `gameStore.placeWorkerOnResource` (§4.4 is scene-only — see §6/§7 for the contract/asset side).
+- **Stream D** added a `liftPx` parameter to `computeEnlargedPosition` (biases the enlarged overlay
+  upward before clamping) and applied it via `Card.tsx`'s `ENLARGED_LIFT_FRACTION = 0.35` to both
+  the hover-enlarge and the hand's click-`forceEnlarged` triggers; and isolated the hand's
+  hover-spread from its `BottomBar` siblings by deriving `handContainerWidth` from the **rest** step
+  only (a new pure helper) and letting the hover fan overflow the now-fixed slot symmetrically via
+  `overflow: visible`, plus a `--hand-shift-left` nudge so the wider hover fan clears the
+  draw/discard piles (§5).
+
+The suite grew from 201 tests (21 files) to **298 tests (23 files)** — see [§9](./09-testing.md).
+
+**Plan-vs-code deviations found while implementing Iteration 3** (the plan explicitly allowed the
+first two; the third and fourth are executor choices worth recording):
+
+| Area | Plan | As-built | Where |
+|---|---|---|---|
+| Z-axis texture fix approach (B1) | Offered two options — "preferred: author explicit UVs... simpler fallback: flip the texture" — and suggested trying the 2-line flip first | Shipped the **preferred, harder** option directly (authored UVs via `zAxisHalfDiscUVs`), skipping the flip fallback | `src/scene/map/zAxis.ts`, `src/scene/map/tokens/ZAxisMarker.tsx` |
+| Z-axis seam offset (B2) | Described the fix as "derive `k` from the geometry" implying a nonzero hand-computed offset constant, and said to "raise `Z_AXIS_STUB_FRAC`" | The half-disc's diameter edge passes through its own centre vertex (`CircleGeometry(thetaStart=π, thetaLength=π)`), so the derived offset is exactly `k = 0` — the marker's centre IS placed at `STUB_REACH`, and `Z_AXIS_STUB_FRAC` was deleted outright rather than retuned | `src/scene/map/zAxis.ts` header comment |
+| `RouteMarkerToken` props (A5) | Suggested props like `{ routeId, onPointerDown }` on the component itself | Shipped presentational-only (no `routeId`/`entityId` prop at all) — the owning renderer (`RouteMarkers.tsx`/`ZAxisMarker.tsx`) wraps it in its own positioned `<group onPointerDown>`, mirroring `UnitChip`'s convention instead | `src/scene/map/tokens/RouteMarkerToken.tsx` header comment |
+| Route-marker placeholder state (A5/B3 §2) | Presented two options, "Recommendation: (b)" a fixture-seeded field | Shipped exactly recommendation (b): `PlayerView.routeMarkers?`, seeded once per real connection AND once per `zAxisStubs` entry, owned by `gameStore.routeMarkers`/`moveRouteMarker` | `src/engine/types.ts`, `src/engine/fixtures/playerView.ts`, `src/state/gameStore.ts` |
+
+### Iteration 2 / 2.1 summaries
+
 | Area | Plan | As-built | Where |
 |---|---|---|---|
 | Camera default/focus distance | Not numerically specified; tuning left to implementation | `CAMERA_DEFAULT_FOCUS_DISTANCE = 15`, explicitly tuned during the Phase 7 integration pass; code comment records the prior value (`10`) was "too tight: planets/labels clipped at the edges" on a 1280+ wide viewport | `src/scene/constants.ts` |

@@ -116,11 +116,10 @@ against per-area centroids and other calibrated art-space points rather than the
 | Token | Component | Shape | Draggable |
 |---|---|---|---|
 | Area anchor + drop target | `src/scene/map/AreaMarkers.tsx` | Subtle ring at each area's centroid (`src/scene/map/areas.ts`'s `areaSnappoints`); registers one `DropTarget` per area | N/A (drop surface) |
-| Route marker | `src/scene/map/RouteMarkers.tsx` | Hex ring at the world-space midpoint of every real connection (`src/scene/map/routes.ts`'s `routeSnappoints`) | No |
-| Order marker (stacked) | `src/scene/map/tokens/OrderSlots.tsx`'s `OrderMarkerStack` | **Iter. 2.1**: the real `hexagon.obj` model (a thin hexagonal prism), textured with the real Terran order-marker art (build/mobilize/research/special-order JPGs keyed by `OrderSlot.kind`), scaled up by `ORDER_MARKER_SCALE`; no longer owner-tinted — the art itself conveys the order type. All of a planet's order markers still pile at ONE exact planet-local point (no radial spread), differing only in `+Y` per `orderStackY` | No (static placeholder) |
-| Unit group | `src/scene/map/tokens/UnitGroupTokens.tsx` + `UnitChip.tsx` | Owner-colored box + count `<Text>`, positioned at its own area's centroid — **iter. 2.1**: real per-area membership via `UnitGroup.areaIndex` (see below), not round-robin display | **Yes** — the one draggable token type |
-| Base marker | `src/scene/map/tokens/BaseMarker.tsx` | Small owner-colored box | No |
-| Z-axis route marker | `src/scene/map/tokens/ZAxisMarker.tsx` | **Textured** half-disc (`/assets/z-axis/yellow.jpg`), one per flagged dangling stub — **replaces the old `ConquestChip.tsx`, which is deleted** | No |
+| Route marker anchor + placeholder token | `src/scene/map/RouteMarkers.tsx` | Hex ring at the world-space midpoint of every real connection (`src/scene/map/routes.ts`'s `routeSnappoints`); registers one `DropTarget` per snappoint (**iter. 3, A5** — `kind: 'slot'`, accepts `'routeMarker'`) and renders a `RouteMarkerToken` for every `gameStore.routeMarkers` entry currently pointing at it | **Yes, as of iter. 3** — the placeholder token dragged onto/off a route snappoint |
+| Order marker (stacked) | `src/scene/map/tokens/OrderSlots.tsx`'s `OrderMarkerStack` | **Iter. 2.1**: the real `hexagon.obj` model (a thin hexagonal prism), textured with the real Terran order-marker art (build/mobilize/research/special-order JPGs keyed by `OrderSlot.kind`), scaled up by `ORDER_MARKER_SCALE`; no longer owner-tinted — the art itself conveys the order type. All of a planet's order markers still pile at ONE exact planet-local point (no radial spread), differing only in `+Y` per `orderStackY`. **Iter. 3, A2**: `ORDER_MARKER_SCALE` trimmed slightly (`disc·0.30 → disc·0.27`) and `ORDER_HEX_LOCAL` nudged right + slightly down (`{u:-0.58,v:-0.6} → {u:-0.5,v:-0.64}`) | No (static placeholder) |
+| Unit group | `src/scene/map/tokens/UnitGroupTokens.tsx` + `UnitChip.tsx` | Owner-colored box + count `<Text>`, positioned at its own area's centroid — **iter. 2.1**: real per-area membership via `UnitGroup.areaIndex` (see below), not round-robin display. **Iter. 3, A4**: the box is roughly half its old size (`UNIT_TOKEN_SIZE = disc·0.34 → disc·0.16`), and multiple groups sharing one area now cluster in a die-pip pattern (`clusterOffsets`, see below) instead of spreading in a single overflowing row | **Yes** — the one draggable in-area token type |
+| Z-axis route marker + snappoint | `src/scene/map/tokens/ZAxisMarker.tsx` | **Textured** half-disc (`/assets/z-axis/yellow.jpg`), one per flagged dangling stub — **replaces the old `ConquestChip.tsx`, which is deleted**. **Iter. 3, B**: re-textured with authored UVs (no more black margin), repositioned so its flat edge caps the stub seam, and now also renders an anchor ring + registers a `'slot'`/`'routeMarker'` `DropTarget` + an initial `RouteMarkerToken`, exactly like a normal route snappoint (see below) | The half-disc itself: No. **Iter. 3**: its snappoint carries a draggable `RouteMarkerToken`, same as a real route |
 
 - **Area subdivision & snappoints** (`src/scene/map/areas.ts`, unit-tested in `areas.test.ts`):
   `areaSnappoints(areaCount, discRadius)` returns one centroid per area in ART SPACE, scaled by
@@ -136,42 +135,99 @@ against per-area centroids and other calibrated art-space points rather than the
   Iteration 2 gap where area assignment was purely presentational while the store still only
   tracked planet-level membership — see §4.6 below and the fixtures in §6, which now seed
   `areaIndex` per group (two planets — `tarsonis` and `bhekarro` — have groups split across
-  different areas).
-- **Route markers** (`src/scene/map/routes.ts`, unit-tested in `routes.test.ts`): `routeSnappoints`
-  places one marker at the world-space midpoint between each connected pair's centers (exactly
-  where their stubs meet, since `GRID_SPACING = 2·STUB_REACH`); an endpoint not present in
-  `planets` (e.g. the excluded `moria`/`typhon`) yields no marker. `RouteMarkers.tsx` is a sibling
-  of `<PlanetsLayer>` in `Scene.tsx` (a route spans two planets, so it isn't a planet child).
-- **Order-marker pile** (`src/scene/sceneConstants.ts`'s `ORDER_HEX_LOCAL = {u: -0.58, v: -0.6}`,
-  calibrated in art space against the painted lower-left hexagon graphic, mapped to planet-local via
-  `artToLocal`): every order marker on a planet shares that one `(x, z)`, stacked upward by
+  different areas). **Iteration 3, A3**: on **3-area planets only**, `CENTROIDS[3]` was pushed up
+  (`{u:0,v:1},{u:-1,v:-1},{u:1,v:-1} → {u:0,v:1.25},{u:-1,v:-0.55},{u:1,v:-0.55}`) so the three
+  markers (and the unit tokens riding them) sit higher on the face instead of crowding the area
+  dividers; `CENTROIDS[2]`/`CENTROIDS[4]` are untouched.
+- **Unit-token cluster layout** (`src/scene/map/tokens/clusterLayout.ts`, unit-tested in
+  `clusterLayout.test.ts`, new in **Iteration 3, A4.2**): when multiple `UnitGroup`s share one
+  area, `UnitGroupTokens.tsx` no longer spreads them in a single horizontal `rowOffsets` row (which
+  could overflow the wedge) — it calls `clusterOffsets(n, step)`, a pure helper that lays out `n`
+  tokens in a die-pip pattern **centered on the area centroid** (mean offset ≈ `(0,0)` for every
+  `n`): 1 = center, 2 = side-by-side, 3 = a triangle (one above two), 4 = a 2×2 square (no center
+  point), 5 = four corners + center, 6 = a 2×3 grid; `n ≥ 7` falls back to a row-major
+  `ceil(sqrt(n))`-column grid, re-centered on its own actual mean so a partial last row still comes
+  out symmetric. `step = UNIT_TOKEN_SIZE * 1.25`. The old `rowOffsets` helper (and its test
+  coverage) was deleted along with the row layout it drove.
+- **Route markers, now draggable** (`src/scene/map/routes.ts`, unit-tested in `routes.test.ts`):
+  `routeSnappoints` places one marker anchor at the world-space midpoint between each connected
+  pair's centers (exactly where their stubs meet, since `GRID_SPACING = 2·STUB_REACH`); an endpoint
+  not present in `planets` (e.g. the excluded `moria`/`typhon`) yields no marker. `RouteMarkers.tsx`
+  is a sibling of `<PlanetsLayer>` in `Scene.tsx` (a route spans two planets, so it isn't a planet
+  child). **Iteration 3, A5**: every route snappoint now also registers a `DropTarget`
+  (`kind: 'slot'`, `accepts: p => p.kind === 'routeMarker'`, mirroring `AreaMarkers`' pattern
+  exactly, id == the snap's own id rather than a compound `planetId#area` id) and renders a small
+  neutral `RouteMarkerToken` (a thin hex-prism placeholder mesh, `[PLACEHOLDER]` geometry/color —
+  no real art this iteration) for every `gameStore.routeMarkers` entry currently pointing at it.
+  Dragging one (`onPointerDown` → `setDrag({ kind: 'routeMarker', entityId, fromRoute })`) and
+  dropping it near another route (or z-axis, see below) snappoint calls
+  `gameStore.moveRouteMarker(markerId, toRouteId)` — same optimistic/TODO pattern as
+  `moveUnitGroup`, same `DROP_SNAP_RADIUS` hit-test, no new hit-test logic. Placeholder markers are
+  seeded via the optional `PlayerView.routeMarkers` field (§6) — one per real connection, plus one
+  per `zAxisStubs` entry (see below) — so there's something to drag from the start.
+- **Order-marker pile** (`src/scene/sceneConstants.ts`'s `ORDER_HEX_LOCAL`, calibrated in art space
+  against the painted lower-left hexagon graphic, mapped to planet-local via `artToLocal`): every
+  order marker on a planet shares that one `(x, z)`, stacked upward by
   `ORDER_MARKER_STACK_DY = 0.06` per marker (`src/scene/map/tokens/layout.ts`'s `orderStackY`) —
   an exact pile, not a spread row. **Iteration 2.1**: each marker is now the real `hexagon.obj`
   model (`public/assets/models/hexagon.obj`, its first mesh geometry cached module-level, the same
   pattern as `useWorldModel`'s split-geometry cache) uniformly scaled by `ORDER_MARKER_SCALE`
-  (`src/scene/sceneConstants.ts`, derived from `PLANET_DISC_RADIUS` — noticeably larger than the
-  old primitive) and textured with the real Terran order art
+  (`src/scene/sceneConstants.ts`, derived from `PLANET_DISC_RADIUS`) and textured with the real
+  Terran order art
   (`public/assets/markers/orders/{build,mobilize,research,specialorder}.jpg`, copied by
   `scripts/prep-assets.mjs`) keyed by `OrderSlot.kind` (an unrecognized/missing kind falls back to
   the neutral `specialorder.jpg`). The model's authored UVs pack both faces of the token onto the
-  JPG, so the marker is no longer owner-tinted — the art conveys the order type.
-- **Z-axis markers** (`src/scene/map/zAxis.ts`, unit-tested in `z-axis.test.ts`): the mockup's
-  yellow half-circles are re-interpreted this iteration as z-axis **route** markers (not conquest
-  chips — see the terminology note in §8's Iteration 2 summary) placed on `PlanetState.zAxisStubs`
-  (a subset of `directions` with no connected neighbor). `zAxisMarkerTransform(d)` computes the
-  planet-local offset (`STUB_REACH * Z_AXIS_STUB_FRAC` along the stub, `Z_AXIS_STUB_FRAC = 0.82`)
-  and a `rotationY` so the textured half-disc's **round arc faces AWAY from the planet** (outward
-  along the stub) and its flat edge faces the planet — matching the mockup. **Corrected in
-  Iteration 2.1**: the base half-disc's round arc bulges toward local −Z (not +Z, as Iteration 2
-  had assumed), so the correct rotation is `rotationY = atan2(dx, dz) + π` — the extra half-turn is
-  the fix (Iteration 2 shipped every marker's arc turned 180° the wrong way, pointing at the planet
-  instead of outward). The visual behavior this doc describes ("arc faces away from the planet")
-  is unchanged — it just wasn't actually true until this fix landed.
-  `ZAxisMarker.tsx` renders a `CircleGeometry(radius, 48, thetaStart=π, thetaLength=π)` textured with
-  `/assets/z-axis/yellow.jpg` (1024², no alpha, the half-circle painted on the bottom half against a
-  black background); a small UV `repeat`/`offset` (`Z_AXIS_TEX_INSET = 0.06`) zooms slightly into
-  the art so the black border is trimmed — **no luminance/chroma-key shader**, the same "geometry/UV
-  crop" approach used for planet faces (§4.2 item 3), carried over rather than reinvented.
+  JPG, so the marker is no longer owner-tinted — the art conveys the order type. **Iteration 3,
+  A2**: both calibration constants were nudged from the defect screenshot
+  (`current-looks.png`) — `ORDER_HEX_LOCAL` moved right and slightly down
+  (`{u:-0.58,v:-0.6} → {u:-0.5,v:-0.64}`, magnitudes still `< ~0.7` so the pile stays over the
+  painted hexagon and inside the disc) and `ORDER_MARKER_SCALE`'s underlying half-width factor
+  shrank slightly (`disc·0.30 → disc·0.27`).
+- **Z-axis markers — orientation, seam placement, and route snappoints** (`src/scene/map/zAxis.ts`,
+  unit-tested in `z-axis.test.ts`): the mockup's yellow half-circles are re-interpreted this
+  iteration as z-axis **route** markers (not conquest chips — see the terminology note in §8's
+  Iteration 2 summary) placed on `PlanetState.zAxisStubs` (a subset of `directions` with no
+  connected neighbor). `zAxisMarkerTransform(d)` computes the planet-local offset and a
+  `rotationY` so the textured half-disc's **round arc faces AWAY from the planet** (outward along
+  the stub) and its flat edge faces the planet — matching the mockup. The yaw math itself
+  (`rotationY = atan2(dx, dz) + π`, corrected in Iteration 2.1 to account for the base half-disc's
+  arc bulging toward local −Z) is unchanged by Iteration 3 and remains unit-tested via `arcFacing()
+  === DIRECTION_AXIS[d]`.
+
+  **Iteration 3, Stream B** fixed the two remaining defects the Iteration-2.1 rotation fix didn't
+  touch:
+  - **B1 — texture/geometry alignment**: the old symmetric UV `repeat`/`offset` trim
+    (`Z_AXIS_TEX_INSET`) sampled the WRONG half of `yellow.jpg` for a `thetaStart=π` half-disc's
+    default UVs, so the geometry showed the image's solid-black top half instead of the painted
+    bottom-half semicircle — "the black background showing" defect. The fix is **authored UVs**
+    (`zAxisHalfDiscUVs(segments, inset)`, pure + unit-tested to land entirely inside the painted
+    region): the half-disc's own vertices are mapped straight onto the image's painted semicircle
+    (verified by opening the JPG — inscribed in the BOTTOM half, flat edge on the vertical midline,
+    ~0.05 UV-unit black border), so the yellow fully fills the geometry with **no black margin**,
+    independent of the JPG's border. `Z_AXIS_TEX_INSET = 0.06` still exists, now as the inset of the
+    authored-UV semicircle's radius rather than a repeat/offset trim.
+  - **B2 — seam placement**: the marker used to float near the stub tip at a hand-tuned fraction
+    (`Z_AXIS_STUB_FRAC = 0.82` of `STUB_REACH`) rather than reading as a route endpoint. The fix
+    treats the dangling stub as half of a real route: since `CircleGeometry(thetaStart=π,
+    thetaLength=π)`'s diameter edge passes through its own centre vertex, the marker's **centre**
+    (== its flat-edge midpoint) is placed exactly at `STUB_REACH` — the same seam a normal
+    two-planet route's midpoint sits at (`GRID_SPACING = 2·STUB_REACH`) — with the arc bulging the
+    remaining `Z_AXIS_MARKER_RADIUS` outward past the tip, capping the route the way a neighboring
+    planet's disc edge would. `Z_AXIS_STUB_FRAC` was removed entirely (not retuned) as a result;
+    unit-tested as "the flat edge lands at world `STUB_REACH` along `DIRECTION_AXIS[d]`".
+  - **B3 — route snappoints on z-axis stubs**: `zAxisSnappoints(planetId, stubs, world,
+    rotationY)` now returns one **WORLD-space** snap per flagged stub, composed from the same
+    `zAxisMarkerTransform` offset (single source of truth, shared with B2) via `world +
+    rotateY(local, rotationY)` — the same local→world composition `AreaMarkers` uses. `ZAxisMarker`
+    (a `<Planet>` child) registers one `DropTarget` per snap (`kind: 'slot'`, accepts
+    `'routeMarker'`) plus an anchor ring and an initial `RouteMarkerToken`, reusing Stream A5's
+    contract **verbatim** — the same placeholder route marker that snaps onto a normal route can be
+    dragged onto a z-axis stub's snappoint and back.
+
+  `ZAxisMarker.tsx` renders a `CircleGeometry(radius, 48, thetaStart=π, thetaLength=π)` with the
+  authored UVs above, textured with `/assets/z-axis/yellow.jpg` (1024², no alpha) — still a
+  **UV-space crop, not a luminance/chroma-key shader**, the same family of technique used for
+  planet faces (§4.2 item 3), just retargeted from a repeat/offset trim to authored per-vertex UVs.
 
 Owner colors resolve through `src/scene/map/ownerColor.ts`'s `makeColorOf(players)`, which builds a
 `Map<PlayerId, colorIndex>` once and returns a lookup closure calling `playerColor()` from
@@ -206,9 +262,18 @@ functions, unit-tested directly (`ground.test.ts`, `mapBounds.test.ts`, `panZoom
 
 ### 4.6 Drag-and-drop + the drop-target registry
 
-**Draggable**: only `UnitGroup` tokens this iteration (`kind: 'unitGroup'`). A token's own
-`onPointerDown` (`UnitGroupTokens.tsx`) calls `e.stopPropagation()` (so it doesn't also start a pan)
-and sets `uiStore.drag = { entityId, kind: 'unitGroup', fromPlanet }`.
+**Draggable**: `UnitGroup` tokens (`kind: 'unitGroup'`) and, **as of Iteration 3**, the placeholder
+route-marker token (`kind: 'routeMarker'`, see §4.4's route-marker/z-axis bullets above). A token's
+own `onPointerDown` calls `e.stopPropagation()` (so it doesn't also start a pan) and sets
+`uiStore.drag`: `UnitGroupTokens.tsx` sets `{ entityId, kind: 'unitGroup', fromPlanet }`;
+`RouteMarkers.tsx`/`ZAxisMarker.tsx` set `{ entityId, kind: 'routeMarker', fromPlanet: null,
+fromRoute: marker.routeId }` — a route-marker drag originates at a route snappoint, not a planet,
+hence the separate `fromRoute` field (`uiStore.ts`'s `DragState`, mirrored from
+`src/scene/dnd/types.ts`'s `DragKind` union, which also gained `'routeMarker'`).
+`DragLayer.tsx` picks which floating token to render via `switch (drag.kind)` — `'unitGroup'`
+renders a floating `UnitChip` (unchanged); `'routeMarker'` looks up the marker in
+`gameStore.routeMarkers` and renders a floating `RouteMarkerToken` look-alike instead (previously
+this branch didn't exist, so a `'routeMarker'` drag would have rendered nothing).
 
 **Orchestration** (`src/scene/controls/useDragToken.ts`, mounted once by `<DragLayer>`): a `useEffect`
 keyed on `drag` installs `window` `pointermove`/`pointerup` listeners for the duration of the drag.
@@ -221,6 +286,12 @@ when the drag crosses a target boundary. On `pointerup`, a valid target's `onDro
 (`gameStore.moveUnitGroup`, with a `// TODO: engineClient.sendCommand(...)` marker); no valid target
 means the drag state just clears — the on-planet chip re-renders at its unchanged position, which
 *is* the "snap back," achieved by normal declarative re-render rather than an explicit animation.
+**Iteration 3, A5**: resolving the drag's *origin* anchor (where the floating token starts, and
+where it snaps back to on a miss) is now kind-dependent — a `'unitGroup'`/`'order'` drag originates
+at `drag.fromPlanet` (a compound `<planetId>#area<i>` target, resolved via a `startsWith` fallback
+since the exact planet id isn't itself a target id), while a `'routeMarker'` drag originates at
+`drag.fromRoute` (a route/z-axis snap's **own** id, resolved by a direct registry lookup, no
+fallback needed) — computed once per drag so the rest of the hook stays kind-agnostic.
 
 **Drop-target registry**: `DropTarget`s (`{ id, kind: 'planet'|'slot', worldAnchor, accepts, onDrop }`)
 register/unregister themselves on mount/unmount into `uiStore.dropTargets` via

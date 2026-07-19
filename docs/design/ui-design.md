@@ -1,16 +1,21 @@
 # UI Design — As-Built (`ui-browser` main screen)
 
-**Status:** the prototype described here is complete and committed, through **Iteration 2.1**
-(a follow-up fix pass on top of Iteration 2: real per-area unit membership replacing round-robin
+**Status:** the prototype described here is complete and committed, through **Iteration 3** (four
+parallel work streams landed on top of Iteration 2.1: scene-marker/snappoint fixes and a
+dice-pattern unit-token cluster layout, a z-axis marker orientation+placement rework with
+world-space route snappoints, a compact worker/resource summary panel backed by a new reusable
+modal + DOM drag-and-drop system, and lifted/isolated card-enlarge & hand-hover behavior — see the
+Iteration 3 note at the top of [§8](./ui-design/08-deviations.md)). Iteration 2.1 before it was a
+follow-up fix pass on top of Iteration 2: real per-area unit membership replacing round-robin
 display, the order marker switched to the textured `hexagon.obj` model, a corrected z-axis marker
 rotation, and the hand reworked from a screen-centered MTG-Arena fan into a compact inline slot in
-the bottom bar — see the Iteration 2.1 note at the top of
-[§8](./ui-design/08-deviations.md)). Iteration 2 itself added per-area snappoints, a real
-resource-card panel, and real hero/faction art. Iteration 1 landed at `main` tip `6aaa215` ("Wave 3:
-Phase 7 — top bar polish, play boundary, integration pass"); Iteration 2 (and its 2.1 follow-up)
-build on top of it per [`../agents/tasks/iteration2/README.md`](../agents/tasks/iteration2/README.md).
-This document describes what actually exists in `src/`, verified by reading the code — not the
-original plan. For the Iteration-0 plan this was originally built from, see
+the bottom bar. Iteration 2 itself added per-area snappoints, a real resource-card panel, and real
+hero/faction art. Iteration 1 landed at `main` tip `6aaa215` ("Wave 3: Phase 7 — top bar polish,
+play boundary, integration pass"); Iterations 2, 2.1, and 3 build on top of it per
+[`../agents/tasks/iteration2/README.md`](../agents/tasks/iteration2/README.md) and
+[`../agents/tasks/iteration3/README.md`](../agents/tasks/iteration3/README.md). This document
+describes what actually exists in `src/`, verified by reading the code — not the original plan. For
+the Iteration-0 plan this was originally built from, see
 [`../agents/tasks/implementation-init/`](../agents/tasks/implementation-init/README.md) (superseded
 by this document where the two disagree — [§8](./ui-design/08-deviations.md) lists the differences).
 For a fast-start contributor guide, see [`summarization.md`](./summarization.md).
@@ -18,9 +23,10 @@ For a fast-start contributor guide, see [`summarization.md`](./summarization.md)
 Reference design: [`main-screen-figma.png`](./main-screen-figma.png).
 Running-app screenshots: [`../agents/verification/`](../agents/verification/) (`01-initial-load.png`,
 `02-after-pan.png`, `03-after-zoom.png`, `04-menu-open.png`, `05-hand-open.png`,
-`06-card-enlarged.png`) — **these predate Iteration 2 / 2.1** (taken against the Iteration-1
-collapsed hand and pre-area planet rendering, and don't reflect the Iteration 2.1 hand rework or
-scene fixes either); no fresh screenshots against the current build exist yet, see
+`06-card-enlarged.png`) — **these predate Iteration 2 / 2.1 / 3** (taken against the Iteration-1
+collapsed hand and pre-area planet rendering, and don't reflect the Iteration 2.1 hand rework, the
+Iteration 2/2.1 scene fixes, or any of Iteration 3's marker/resource-panel/modal work either); no
+fresh screenshots against the current build exist yet, see
 [§10](./ui-design/10-known-limitations.md).
 
 This document is split across multiple files. This page holds the overview/scope (§1, below); the
@@ -39,10 +45,14 @@ driven by hard-coded mock data or is a labeled no-op.
 **What's real:**
 - The rendering architecture: one R3F `<Canvas>` + a DOM overlay, wired together through two
   zustand stores.
-- Pan, zoom, planet-click-to-focus-camera, and unit-group token drag-and-drop between planets
-  (all pointer-driven, no physics engine).
+- Pan, zoom, planet-click-to-focus-camera, unit-group token drag-and-drop between planets, and
+  (Iteration 3) a draggable placeholder route-marker token that snaps onto any real route or
+  z-axis-stub snappoint (all pointer-driven, no physics engine).
 - The card display model (preview → hover-enlarge, on-demand loading, concurrency cap) used
   identically by the hand, event cards in play, and the discard pile.
+- (Iteration 3) A reusable DOM `<Modal>` component and a reusable DOM drag-and-drop-with-snappoints
+  mechanism (`hud/common/dnd/`), first consumed by the resource summary panel's click-to-open detail
+  modal and its worker-token drag-and-drop.
 - A typed `EngineClient` seam with a `MockEngineClient` reading from hand-authored fixtures,
   shaped like the future server's `PlayerView`/`Catalog` contracts.
 - Five permitted, real asset sets: combat cards, the card back, planet marker textures, the
@@ -75,7 +85,7 @@ The rest of this document lives in [`ui-design/`](./ui-design/), one file per se
 | 5 | [`05-card-display-model.md`](./ui-design/05-card-display-model.md) | The shared `<Card>` component, image loading queue, the hand, the shared pop layer |
 | 6 | [`06-data-contracts.md`](./ui-design/06-data-contracts.md) | `src/engine/types.ts`, the planet manifest, fixture content, the palette |
 | 7 | [`07-design-tokens.md`](./ui-design/07-design-tokens.md) | Colors/spacing/radii tokens, the placeholder-vs-real-asset table |
-| 8 | [`08-deviations.md`](./ui-design/08-deviations.md) | Where the as-built code differs from the original plan, Iteration 2 / 2.1 summaries |
+| 8 | [`08-deviations.md`](./ui-design/08-deviations.md) | Where the as-built code differs from the original plan, Iteration 2 / 2.1 / 3 summaries |
 | 9 | [`09-testing.md`](./ui-design/09-testing.md) | Test runner, current suite status, file-by-file coverage table |
 | 10 | [`10-known-limitations.md`](./ui-design/10-known-limitations.md) | Open TODO seams, resolved-in-iteration notes, remaining known gaps |
 

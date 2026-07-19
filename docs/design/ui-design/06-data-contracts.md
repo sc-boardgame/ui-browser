@@ -27,6 +27,16 @@ interface PlayerView {
   planets: PlanetState[]
   connections: [PlanetId, PlanetId][]     // adjacency for routes
   localPlayer: LocalPlayerState
+  routeMarkers?: RouteMarkerState[]        // iter. 3 — optional placeholder route markers, see below
+}
+
+// iter. 3 — a draggable placeholder marker currently sitting on a route/z-axis snappoint.
+// `routeId` matches that snappoint's own DropTarget id (`route-<a>-<b>` or `zaxis-<planet>-<dir>`).
+// The shared A5/B3 data path: seeded once via the optional PlayerView field above, then owned
+// client-side by gameStore (`routeMarkers` + `moveRouteMarker`), TODO: reconcile with server events.
+interface RouteMarkerState {
+  id: string
+  routeId: string
 }
 
 interface PlayerSummary {
@@ -63,6 +73,20 @@ type ResourceType = 'crystal' | 'gas'
 interface ResourceCardState {
   id: string; planetId: PlanetId; areaIndex: number
   type: ResourceType; value: number; art: string; depleted?: boolean
+  workersPlaced: number                    // iter. 3 — how many workers sit on THIS card (modal detail)
+}
+
+// iter. 3 — the worker pool (compact panel's top strip). BOTH server-provided; UI never computes.
+interface WorkerPoolState {
+  available: number    // "Worker Pool"
+  unavailable: number  // "Unavailable Workers"
+}
+
+// iter. 3 — one aggregate per resource type for the COMPACT summary panel. Server aggregates,
+// shown verbatim — NOT summed client-side from resourceCards (the "UI computes nothing" rule).
+interface ResourceSummary {
+  value: number    // compact crystal/gas field's right-side number
+  workers: number  // workers placed on this resource type, left-side (by the worker symbol)
 }
 
 interface LocalPlayerState {
@@ -72,8 +96,16 @@ interface LocalPlayerState {
   hand: CardId[]; eventCardsInPlay: CardId[]
   drawCount: number; discardCount: number
   discardTopId?: CardId                    // optional — added post-plan, see §8
+  workers: WorkerPoolState                 // iter. 3
+  resourceSummary: { crystal: ResourceSummary; gas: ResourceSummary }  // iter. 3
 }
 ```
+
+**Iteration 3's only engine-contract touch** (Stream C — the plan's Phase-0 shared commit): the four
+additions above (`ResourceCardState.workersPlaced`, `WorkerPoolState`, `ResourceSummary`,
+`LocalPlayerState.workers`/`.resourceSummary`) plus the optional `PlayerView.routeMarkers` field
+(shared by Streams A/B, see the `PlayerView` block above). No other Iteration-3 stream touched
+`types.ts` — Streams A/B/D are presentation/interaction-only, per the plan's dependency note.
 
 Thin, deliberately non-sealed `Command`/`Event`/`Rejection` envelopes (`{ type: string; payload?: unknown }`
 shape) exist so `EngineClient`'s method signatures match the future transport shape, without
@@ -109,7 +141,15 @@ iteration (special/out-of-scope) and do not appear in the manifest.
   unitCategory: 'all'`) since real per-area capacity/category is rules-engine-owned, later work.
   `resourceCards` covers bhekarro (2 crystal + 1 gas, deliberately exercising the same-planet
   same-type stacking rule) + vyctorv (1 gas) + tarsonis (1 crystal + 1 gas). Local hand = 7 combat
-  cards (ids `0`–`6`); `drawCount: 9`, `discardCount: 3`, `discardTopId: 4`.
+  cards (ids `0`–`6`); `drawCount: 9`, `discardCount: 3`, `discardTopId: 4`. **Iteration 3**: each
+  `resourceCards` entry gained `workersPlaced` (a few nonzero, e.g. one bhekarro crystal card and
+  one tarsonis gas card, so the modal has something to show); `localPlayer` gained
+  `workers: { available: 3, unavailable: 2 }` and
+  `resourceSummary: { crystal: { value: 5, workers: 1 }, gas: { value: 6, workers: 3 } }`, matching
+  the iteration-3 reference art (`resource-overview.png`) — deliberately **independent** numbers
+  from the `workersPlaced` sum, per the "UI computes nothing" rule (a fixture comment records this).
+  `PlayerView.routeMarkers` is seeded with one placeholder per real connection plus one per
+  `zAxisStubs` entry, so every route and z-axis snappoint starts with a draggable token.
 
 ### `directions` ↔ `connections` invariant (extended in Iteration 2)
 
