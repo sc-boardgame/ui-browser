@@ -7,7 +7,12 @@ import {
   zAxisSnapId,
 } from './zAxis'
 import { DIRECTION_AXIS, STUB_REACH } from '../constants'
-import { Z_AXIS_MARKER_RADIUS, Z_AXIS_MARKER_SEGMENTS, Z_AXIS_TEX_INSET } from '../sceneConstants'
+import {
+  Z_AXIS_MARKER_RADIUS,
+  Z_AXIS_MARKER_SEGMENTS,
+  Z_AXIS_TEX_INSET,
+  STUB_BRIDGE_HALF_WIDTH,
+} from '../sceneConstants'
 import type { Direction } from '../../engine/types'
 
 const DIRS: Direction[] = ['U', 'D', 'L', 'R']
@@ -51,6 +56,23 @@ describe('zAxisMarkerTransform — arc faces AWAY from the planet (FIX 3: correc
   it('L points to −X and R points to +X', () => {
     expect(arcFacing(zAxisMarkerTransform('L').rotationY).x).toBeCloseTo(-1, 9)
     expect(arcFacing(zAxisMarkerTransform('R').rotationY).x).toBeCloseTo(1, 9)
+  })
+})
+
+describe('Z_AXIS_MARKER_RADIUS — B2 (3.1): diameter == stub bridge width, capped like a planet', () => {
+  // The half-disc must be as WIDE as the stub bridge so its flat edge spans the full bridge
+  // and it reads as the bridge's rounded cap (a neighbour planet's edge), not a floating disc.
+  // The bridge half-width is derived from the World OBJ geometry (WorldUD.obj: x ∈ [−1,1] at
+  // the z = ±STUB_REACH seam -> width 2.0). See main-screen-figma.png.
+  it('marker radius equals the stub bridge half-width (diameter == bridge width)', () => {
+    expect(Z_AXIS_MARKER_RADIUS).toBeCloseTo(STUB_BRIDGE_HALF_WIDTH, 9)
+    expect(2 * Z_AXIS_MARKER_RADIUS).toBeCloseTo(2 * STUB_BRIDGE_HALF_WIDTH, 9) // == 2.0, the bridge width
+  })
+
+  it('the diameter is much larger than the old (too-small, detached) marker', () => {
+    // Regression guard: the pre-3.1 radius was PLANET_DISC_RADIUS·0.36 ≈ 0.61 (diameter ≈ 1.22),
+    // roughly 60% of the bridge width — it floated. The fixed diameter fills the 2.0 bridge.
+    expect(2 * Z_AXIS_MARKER_RADIUS).toBeGreaterThan(1.6)
   })
 })
 

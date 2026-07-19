@@ -68,8 +68,25 @@ export const ROUTE_MARKER_RADIUS = PLANET_DISC_RADIUS * 0.16
 /** [Iteration 3, A5] Thickness of the draggable placeholder route-marker token
  *  (RouteMarkerToken) — a thin hex prism, matching UNIT_TOKEN_HEIGHT's scale. */
 export const ROUTE_MARKER_HEIGHT = 0.12
-/** Radius of the yellow z-axis half-disc marker. */
-export const Z_AXIS_MARKER_RADIUS = PLANET_DISC_RADIUS * 0.36
+/**
+ * Half-width of the route-stub bridge at its OUTER end, world units. Derived from the World
+ * OBJ geometry, not guessed: the stub cross-section at z = ±STUB_REACH spans x ∈ [−1, 1] in
+ * every WorldUD/ULD/… model (measured off public/assets/models/WorldUD.obj — width 2.0 at the
+ * seam), so the bridge is 2·1.0 = 2.0 wide where it terminates. `STUB_REACH` (2.5) is the
+ * bridge half-LENGTH; this is its half-WIDTH.
+ */
+export const STUB_BRIDGE_HALF_WIDTH = 1.0
+/**
+ * Radius of the yellow z-axis half-disc marker.
+ *
+ * [Iteration 3.1, B2] Set to the stub bridge HALF-width so the semicircle's DIAMETER
+ * (2·radius = 2.0) equals the bridge width at the seam. With the flat edge flush at the stub's
+ * outer end (STUB_REACH, see `zAxisMarkerTransform`), the half-disc then caps the stub exactly
+ * like a neighbouring planet's rounded edge — the figma look. The old value (PLANET_DISC_RADIUS
+ * · 0.36 ≈ 0.61, diameter 1.22) was far narrower than the 2.0 bridge, so it read as a small
+ * disc floating past the tip rather than a cap. Screenshot-verified against main-screen-figma.png.
+ */
+export const Z_AXIS_MARKER_RADIUS = STUB_BRIDGE_HALF_WIDTH
 /** Rim tessellation of the z-axis half-disc (CircleGeometry `segments`). Shared by the
  *  geometry and the authored-UV helper `zAxisHalfDiscUVs` so their vertex counts agree. */
 export const Z_AXIS_MARKER_SEGMENTS = 48
