@@ -96,6 +96,10 @@ export function ConsoleProvider({ children, client, streamFactory }: ConsoleProv
           })
           useConsoleStore.getState().resetSeatProjection()
           sessionRef.current = buildSession(baseUrl, conn.adminToken, client, streamFactory)
+          // Non-blocking connectivity probe: if the new base URL is unreachable (cross-origin with
+          // no CORS, or a same-origin page whose /api proxy is missing), surface an ACTIONABLE
+          // diagnosis immediately — the user doesn't need a valid seat token to learn the problem.
+          void actions.preflightConnection(sessionRef.current, baseUrl)
         },
         addSeat: (token: string) => actions.addSeat(sessionRef.current!, token),
         switchSeat: (player: string) => actions.switchSeat(sessionRef.current!, player),

@@ -31,6 +31,17 @@ export default defineConfig(({ mode }) => {
         '/admin': { target: serverTarget, changeOrigin: true },
       },
     },
+    preview: {
+      // `vite preview` (a production-like static serve of `dist/`) uses its OWN proxy key — it does
+      // NOT inherit `server.proxy`. Without this, a `preview` origin has no `/api` proxy, so the
+      // same-origin console (blank baseUrl) would hit a dead `/api` and report "same-origin /api not
+      // reachable". Mirror `server.proxy` so a preview build same-origins the API exactly as dev and
+      // a prod reverse proxy do.
+      proxy: {
+        '/api': { target: serverTarget, changeOrigin: true },
+        '/admin': { target: serverTarget, changeOrigin: true },
+      },
+    },
     test: {
       // Pure-logic tests (constants, fixtures, stores) need no DOM — default 'node'
       // environment. If a future test needs the DOM (e.g. a component test), opt in

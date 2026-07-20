@@ -9,6 +9,7 @@ import { useState } from 'react'
 import { useConsole } from './useConsole'
 import { useConsoleStore } from './consoleStore'
 import { connectionLabel } from './connectionLabel'
+import { planSeatSubmit } from './connectSubmit'
 import './ConnectBar.css'
 
 export function ConnectBar() {
@@ -24,15 +25,20 @@ export function ConnectBar() {
   const [token, setToken] = useState('')
   const [addingSeat, setAddingSeat] = useState(false)
 
+  // Compare against the LIVE committed baseUrl (not this render's snapshot) so a blur→click in the
+  // same tick can't double-commit or race a stale closure.
   const commitUrl = () => {
-    if (urlDraft !== baseUrl) actions.connect(urlDraft)
+    if (urlDraft !== useConsoleStore.getState().baseUrl) actions.connect(urlDraft)
   }
 
   const submitToken = () => {
-    const t = token.trim()
-    if (!t) return
+    // The URL field is authoritative for the seat we're about to add: a typed OR cleared/blank
+    // value is committed via connect() first, so a stale persisted baseUrl can't silently win.
+    const plan = planSeatSubmit(urlDraft, useConsoleStore.getState().baseUrl, token)
+    if (!plan.submit) return
+    if (plan.connectTo !== undefined) actions.connect(plan.connectTo)
     setAddingSeat(true)
-    void actions.addSeat(t).finally(() => {
+    void actions.addSeat(plan.token).finally(() => {
       setAddingSeat(false)
       setToken('')
     })
@@ -47,7 +53,8 @@ export function ConnectBar() {
           className="console-connect__url"
           type="text"
           aria-label="Server base URL"
-          placeholder="base URL (blank = same-origin)"
+          placeholder="leave blank — same-origin proxy (recommended)"
+          title="Leave blank to use the built-in same-origin proxy (recommended). An absolute URL (e.g. http://host:7070) reaches a different origin and requires server-side CORS."
           value={urlDraft}
           onChange={(e) => setUrlDraft(e.target.value)}
           onBlur={commitUrl}
@@ -69,6 +76,9 @@ export function ConnectBar() {
         <button type="button" onClick={submitToken} disabled={addingSeat || !token.trim()}>
           add seat
         </button>
+      </div>
+      <div className="console-connect__hint">
+        Base URL blank = same-origin proxy (recommended). An absolute URL needs server-side CORS.
       </div>
       <div className="console-connect__row">
         <select

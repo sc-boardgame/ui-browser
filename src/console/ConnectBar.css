@@ -79,6 +79,12 @@
   color: #d64545;
 }
 
+.console-connect__hint {
+  color: #6f8582;
+  font-size: 10px;
+  line-height: 1.3;
+}
+
 .console-connect__notices {
   display: flex;
   flex-direction: column;

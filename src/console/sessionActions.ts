@@ -24,6 +24,7 @@ import {
 } from 'sc-console/core'
 import { useConsoleStore } from './consoleStore'
 import { loadConnection, saveConnection, type KeyValueStore } from './connectionConfig'
+import { diagnoseConnectionError, isConnectionError } from './connectionDiagnosis'
 
 /** Map a typed transport error (or anything else) to a human-readable notice line. Never
  *  throws — used at every action wrapper's catch site. */
@@ -31,7 +32,11 @@ function noticeForError(err: unknown, fallback: string): string {
   if (err instanceof AuthError) return `auth error: ${err.message}`
   if (err instanceof ForbiddenError) return `forbidden: ${err.message}`
   if (err instanceof ApiVersionError) return `${err.message}`
-  if (err instanceof ServerUnreachableError) return `${err.message}`
+  // A network/unreachable failure (incl. cross-origin CORS "Failed to fetch") carries no useful
+  // detail in its raw "cannot reach <url>" message — replace it with an ACTIONABLE diagnosis keyed
+  // on the offending baseUrl (cross-origin-no-CORS vs same-origin-proxy-missing). See
+  // connectionDiagnosis.ts.
+  if (err instanceof ServerUnreachableError) return diagnoseConnectionError(err.baseUrl, err)
   if (err instanceof BadRequestError) return `${err.message}`
   if (err instanceof HttpStatusError) return `${err.message}`
   if (err instanceof Error) return `${fallback}: ${err.message}`
@@ -92,6 +97,24 @@ export async function switchSeat(session: GameSession, player: string): Promise<
 export function setHotseat(session: GameSession, on: boolean): void {
   session.hotseatEnabled = on
   useConsoleStore.getState().syncSeatMeta(session)
+}
+
+/**
+ * Cheap, fire-and-forget connectivity probe fired right after `connect(baseUrl)` rebuilds the
+ * session — so the user learns the REAL problem (cross-origin-no-CORS vs same-origin-proxy-missing)
+ * the moment they set a base URL, WITHOUT needing a valid seat token. Hits the public
+ * `GET /api/status` (no auth); only a network/unreachable failure surfaces a notice — an HTTP
+ * status error (e.g. no game bootstrapped) proves the server was reached, so it's swallowed.
+ * Non-blocking for the happy path: nothing awaits it and a reachable server produces no notice.
+ */
+export async function preflightConnection(session: GameSession, baseUrl: string): Promise<void> {
+  try {
+    await session.status()
+  } catch (err) {
+    if (isConnectionError(err)) {
+      useConsoleStore.getState().pushNotice(diagnoseConnectionError(baseUrl, err))
+    }
+  }
 }
 
 /** Force a full re-bootstrap (FR-3.5) and reset the projection. */
