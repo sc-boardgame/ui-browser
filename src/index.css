@@ -69,6 +69,15 @@
      30px -> 60px) since the two contexts render at different overall sizes. */
   --worker-icon-size: 52px;
   --worker-icon-size-detail: 60px;
+
+  /* --- console panel (hookup Phase 2, Stream C, docs .../hookup1-phase2/03 §3.2) --- the
+     floating top-right "visualization of ui-console" panel: "relatively small" per the prompt,
+     so comfortably narrower/shorter than the reusable Modal's 80vh x 25vw default. Width/height
+     are their own vars (not the --modal-* ones) since this panel's placement/sizing rules are
+     bespoke (persistent, doesn't share Modal's dismissal semantics — see ConsolePanel.tsx). */
+  --console-panel-w: min(480px, 34vw);
+  --console-panel-h: min(70vh, 620px);
+  --console-font: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 }
 
 html,

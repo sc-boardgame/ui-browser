@@ -23,12 +23,23 @@
  * <EventCardsInPlay>, in the bottom play-area row like every other bottom-bar segment — see
  * BottomBar.tsx. It must still sit INSIDE <PopLayerProvider> (via BottomBar, which is itself
  * inside the provider below) so its modal can portal into the pop layer.
+ *
+ * <ConsolePanel> (hookup Phase 2, Stream C, docs
+ * .../hookup1-plan/hookup1-phase2/03-panel-shell-and-screens.md) is a self-contained
+ * "visualization of the separate ui-console/ application": a right-edge toggle + a persistent
+ * floating panel driving its OWN `GameSession` against the real server, wired up by
+ * <ConsoleProvider> (independent of EngineProvider/gameStore/the mock-driven map by design — see
+ * the phase-2 README's scope guards). Mounted as a sibling AFTER <BottomBar>, inside
+ * <PopLayerProvider> per doc 03's mount-point note (it may, but does not currently, use the
+ * shared pop-layer portal — see ConsolePanel.tsx).
  */
 import { TopBar } from './top/TopBar'
 import { LeftRail } from './left/LeftRail'
 import { BottomBar } from './bottom/BottomBar'
 import { PlayBoundary } from './PlayBoundary'
 import { PopLayerProvider } from './common/PopLayer'
+import { ConsoleProvider } from '../console/ConsoleProvider'
+import { ConsolePanel } from '../console/ConsolePanel'
 
 export function HudOverlay() {
   return (
@@ -40,6 +51,9 @@ export function HudOverlay() {
         <TopBar />
         <LeftRail />
         <BottomBar />
+        <ConsoleProvider>
+          <ConsolePanel />
+        </ConsoleProvider>
       </PopLayerProvider>
     </div>
   )

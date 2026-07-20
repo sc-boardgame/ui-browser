@@ -1,0 +1,96 @@
+/* Screen renderer + tab selector (doc 03 §3.3). Monospace terminal look; the body scrolls
+   INSIDE its own container on both axes so wide board rows never blow out the panel width or
+   cause page-level horizontal scroll (doc 03 acceptance). */
+
+.console-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid rgba(58, 208, 176, 0.2);
+}
+
+.console-tabs__tab {
+  font-family: var(--console-font);
+  font-size: 11px;
+  color: #9db3af;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.console-tabs__tab:hover {
+  color: #d6e2e0;
+  border-color: rgba(58, 208, 176, 0.25);
+}
+
+.console-tabs__tab--active {
+  color: var(--console-accent, var(--panel-accent));
+  border-color: var(--console-accent, var(--panel-accent));
+  background: rgba(58, 208, 176, 0.1);
+}
+
+.console-screen {
+  flex: 1 1 55%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid rgba(58, 208, 176, 0.2);
+}
+
+.console-screen__toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 2px var(--space-2);
+  font-family: var(--console-font);
+  font-size: 11px;
+  color: #9db3af;
+}
+
+.console-screen__toolbar select {
+  font-family: var(--console-font);
+  font-size: 11px;
+  background: var(--chrome-bg-alt);
+  color: #d6e2e0;
+  border: 1px solid rgba(58, 208, 176, 0.25);
+  border-radius: var(--radius-sm);
+}
+
+.console-screen__raw-toggle {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.console-screen__status {
+  flex: 0 0 auto;
+  padding: 2px var(--space-2);
+  font-family: var(--console-font);
+  font-size: 12px;
+  color: var(--console-accent, var(--panel-accent));
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.console-screen__body-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--space-2) var(--space-2);
+}
+
+.console-screen__body {
+  margin: 0;
+  font-family: var(--console-font);
+  font-size: 12px;
+  line-height: 1.4;
+  color: #d6e2e0;
+  white-space: pre;
+}

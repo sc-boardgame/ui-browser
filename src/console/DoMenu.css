@@ -1,0 +1,190 @@
+/*
+ * Stream D command-menu / editor styling. Scoped under `.dm-root`; references the shared
+ * :root tokens defined in index.css (owned by Stream C) by NAME only — this file defines no
+ * new :root vars. Monospace + terminal palette to match the console panel.
+ */
+.dm-root {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #cdd6e4;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+}
+
+.dm-open-btn {
+  align-self: flex-start;
+  font: inherit;
+  color: var(--panel-accent, #3ad0b0);
+  background: var(--chrome-bg-alt, #12151d);
+  border: 1px solid var(--panel-accent, #3ad0b0);
+  border-radius: var(--radius-sm, 2px);
+  padding: 3px 8px;
+  cursor: pointer;
+}
+.dm-open-btn:disabled {
+  color: #5a6270;
+  border-color: #2a2f3a;
+  cursor: default;
+}
+
+.dm-banner {
+  font-weight: 600;
+  color: #e6ecf5;
+  white-space: pre-wrap;
+}
+.dm-hint {
+  color: #6b7280;
+  font-style: italic;
+}
+.dm-empty {
+  color: #9aa4b2;
+  white-space: pre-wrap;
+}
+
+.dm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dm-row {
+  font: inherit;
+  text-align: left;
+  color: #cdd6e4;
+  background: var(--chrome-bg-alt, #12151d);
+  border: 1px solid #232833;
+  border-radius: var(--radius-sm, 2px);
+  padding: 3px 8px;
+  cursor: pointer;
+  width: 100%;
+}
+.dm-row:hover {
+  border-color: var(--panel-accent, #3ad0b0);
+}
+.dm-row.dm-group::after {
+  content: ' ▸';
+  color: var(--panel-accent, #3ad0b0);
+}
+.dm-count {
+  color: #6b7280;
+}
+
+.dm-extras {
+  display: flex;
+  gap: var(--space-1, 4px);
+  flex-wrap: wrap;
+  margin-top: var(--space-1, 4px);
+}
+.dm-btn {
+  font: inherit;
+  color: #cdd6e4;
+  background: var(--chrome-bg, #0b0e14);
+  border: 1px solid #2a2f3a;
+  border-radius: var(--radius-sm, 2px);
+  padding: 3px 8px;
+  cursor: pointer;
+}
+.dm-btn:hover {
+  border-color: var(--panel-accent, #3ad0b0);
+}
+.dm-btn.dm-primary {
+  color: var(--chrome-bg, #0b0e14);
+  background: var(--panel-accent, #3ad0b0);
+  border-color: var(--panel-accent, #3ad0b0);
+  font-weight: 600;
+}
+.dm-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.dm-wire {
+  margin: 0;
+  padding: 6px 8px;
+  background: #05070b;
+  border: 1px solid #232833;
+  border-radius: var(--radius-sm, 2px);
+  color: #b7e7d9;
+  overflow-x: auto;
+  white-space: pre;
+  max-width: 100%;
+}
+
+.dm-notice,
+.dm-rejection {
+  white-space: pre-wrap;
+  color: #f0a5a5;
+  background: #1a1012;
+  border-left: 2px solid #b04a4a;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm, 2px);
+}
+.dm-notice {
+  color: #e8c98a;
+  background: #191510;
+  border-left-color: #b0894a;
+}
+.dm-fatal {
+  white-space: pre-wrap;
+  color: #ffd7d7;
+  background: #3a0d0d;
+  border: 1px solid #b04a4a;
+  padding: 8px;
+  border-radius: var(--radius-sm, 2px);
+  font-weight: 600;
+}
+.dm-label {
+  color: #e6ecf5;
+}
+
+.dm-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.dm-editor-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1, 4px);
+}
+.dm-editor-row > .dm-optline {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+}
+.dm-step {
+  font: inherit;
+  width: 22px;
+  color: #cdd6e4;
+  background: var(--chrome-bg, #0b0e14);
+  border: 1px solid #2a2f3a;
+  border-radius: var(--radius-sm, 2px);
+  cursor: pointer;
+}
+.dm-step:hover {
+  border-color: var(--panel-accent, #3ad0b0);
+}
+.dm-num {
+  font: inherit;
+  width: 48px;
+  color: #cdd6e4;
+  background: #05070b;
+  border: 1px solid #2a2f3a;
+  border-radius: var(--radius-sm, 2px);
+  padding: 2px 4px;
+}
+.dm-tally {
+  color: #8aa0b8;
+  white-space: pre-wrap;
+}
+.dm-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}

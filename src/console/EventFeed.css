@@ -1,0 +1,53 @@
+/* Live event-narration feed (doc 03 §3.5) — scrolls inside its own container (both axes; long
+   narration lines wrap instead of forcing page-level horizontal scroll). */
+
+.console-events {
+  flex: 1 1 45%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.console-events__header {
+  flex: 0 0 auto;
+  padding: 2px var(--space-2);
+  font-family: var(--console-font);
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #6d8481;
+}
+
+.console-events__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 var(--space-2) var(--space-2);
+}
+
+.console-events__empty {
+  font-family: var(--console-font);
+  font-size: 11px;
+  color: #6d8481;
+}
+
+.console-events__line {
+  display: flex;
+  gap: var(--space-1);
+  font-family: var(--console-font);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.console-events__seq {
+  flex: 0 0 auto;
+  color: #6d8481;
+  white-space: pre;
+}
+
+.console-events__text {
+  flex: 1 1 auto;
+  color: #d6e2e0;
+  overflow-wrap: anywhere;
+}
