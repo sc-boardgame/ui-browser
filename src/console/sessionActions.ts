@@ -1,0 +1,107 @@
+/**
+ * sessionActions — the seat/hotseat/resync action wrappers over an already-constructed
+ * `GameSession` (doc 02 §2.4). Thin adapters: everything here is already implemented on the
+ * session; this module only (a) maps its typed transport errors
+ * (ui-console/src/core/transport/errors.ts) to a `consoleStore` notice instead of letting them
+ * crash the caller, and (b) applies the "reset the seat projection on redaction change" policy
+ * from §2.3 (force a fresh view + clear the event tail whenever the active seat's redaction
+ * changes: the first `addSeat`, any `switchSeat`, and `resync`).
+ *
+ * `connect(baseUrl)` is NOT here — reconstructing the `GameSession` itself needs the mutable
+ * instance `ConsoleProvider` owns (a `useRef`), so that one action lives in ConsoleProvider.tsx.
+ * These four are plain functions (not store thunks) so they're unit-testable directly against a
+ * fake session (ui-console/src/core/session/session.test.ts's fake-client/streamFactory pattern)
+ * with no React rendering.
+ */
+import {
+  ApiVersionError,
+  AuthError,
+  BadRequestError,
+  ForbiddenError,
+  HttpStatusError,
+  ServerUnreachableError,
+  type GameSession,
+} from 'sc-console/core'
+import { useConsoleStore } from './consoleStore'
+import { loadConnection, saveConnection, type KeyValueStore } from './connectionConfig'
+
+/** Map a typed transport error (or anything else) to a human-readable notice line. Never
+ *  throws — used at every action wrapper's catch site. */
+function noticeForError(err: unknown, fallback: string): string {
+  if (err instanceof AuthError) return `auth error: ${err.message}`
+  if (err instanceof ForbiddenError) return `forbidden: ${err.message}`
+  if (err instanceof ApiVersionError) return `${err.message}`
+  if (err instanceof ServerUnreachableError) return `${err.message}`
+  if (err instanceof BadRequestError) return `${err.message}`
+  if (err instanceof HttpStatusError) return `${err.message}`
+  if (err instanceof Error) return `${fallback}: ${err.message}`
+  return fallback
+}
+
+/** Force a fresh view for the (new) active seat and reset the tail — the per-seat-redaction
+ *  reset from doc 02 §2.3. Best-effort: a failure here still surfaces as a notice. */
+async function refreshViewFresh(session: GameSession): Promise<void> {
+  try {
+    const { seq, view } = await session.view({ fresh: true })
+    useConsoleStore.getState().setView(view, seq)
+  } catch (err) {
+    useConsoleStore.getState().pushNotice(noticeForError(err, 'failed to refresh view'))
+  }
+}
+
+/**
+ * Register a seat token. On success: persists it (with the resolved player name) to
+ * `connectionConfig` (§01.5), syncs seat meta, and — ONLY if this was the first seat (the session
+ * auto-bootstrapped and activated it) — resets the seat projection and forces a fresh view.
+ * Adding a second/third seat while another stays active does not touch the current view/feed.
+ */
+export async function addSeat(
+  session: GameSession,
+  token: string,
+  store?: KeyValueStore,
+): Promise<void> {
+  const wasFirstSeat = session.activeSeat === null
+  try {
+    const player = await session.addSeat(token)
+    const conn = loadConnection(store)
+    const seats = [...conn.seats.filter((s) => s.token !== token), { token, player }]
+    saveConnection({ ...conn, seats }, store)
+    useConsoleStore.getState().syncSeatMeta(session)
+    if (wasFirstSeat) {
+      useConsoleStore.getState().resetSeatProjection()
+      await refreshViewFresh(session)
+    }
+  } catch (err) {
+    useConsoleStore.getState().pushNotice(noticeForError(err, 'failed to add seat'))
+  }
+}
+
+/** Switch the active seat (full per-seat re-bootstrap on the session) and reset the projection. */
+export async function switchSeat(session: GameSession, player: string): Promise<void> {
+  try {
+    await session.setActiveSeat(player)
+    useConsoleStore.getState().syncSeatMeta(session)
+    useConsoleStore.getState().resetSeatProjection()
+    await refreshViewFresh(session)
+  } catch (err) {
+    useConsoleStore.getState().pushNotice(noticeForError(err, 'failed to switch seat'))
+  }
+}
+
+/** Toggle hotseat auto-switching (synchronous — no transport call). */
+export function setHotseat(session: GameSession, on: boolean): void {
+  session.hotseatEnabled = on
+  useConsoleStore.getState().syncSeatMeta(session)
+}
+
+/** Force a full re-bootstrap (FR-3.5) and reset the projection. */
+export async function resync(session: GameSession): Promise<void> {
+  try {
+    await session.resync()
+    useConsoleStore.getState().syncSeatMeta(session)
+    useConsoleStore.getState().resetSeatProjection()
+    await refreshViewFresh(session)
+  } catch (err) {
+    useConsoleStore.getState().pushNotice(noticeForError(err, 'resync failed'))
+  }
+}
