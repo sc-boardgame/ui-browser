@@ -3,8 +3,44 @@
 // separate vitest.config.ts needed. Scene/HUD agents extending the test suite should
 // keep using this file (or add project-local `*.test.ts` — no per-package config).
 import { defineConfig } from 'vitest/config'
-import { loadEnv } from 'vite'
+import { loadEnv, type ProxyOptions } from 'vite'
 import react from '@vitejs/plugin-react'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+
+// Dev/preview proxy for the game API. The ONE hard requirement (see `deploy/README.md`, "do not
+// buffer `/api/events`"): the SSE feed must reach the browser un-buffered. Node's `ServerResponse`
+// withholds the proxied response headers until the first body byte is written — and an IDLE SSE
+// stream (no game events yet, e.g. fresh SETUP) produces no bytes — so without an explicit flush the
+// browser's `fetch()` promise never resolves. Core's `EventStream` then sits forever in `connecting`
+// and the console's connection indicator is stuck on "reconnecting" (the real browser-only bug; curl
+// sees it too — headers arrive only when the first event flows). Flushing headers the moment the
+// upstream response arrives releases `fetch()` immediately, so the stream reaches `live` while idle.
+// Only `text/event-stream` is flushed early; a normal buffered JSON GET is left untouched. This is
+// the dev/preview analog of the prod nginx `proxy_buffering off` / Caddy `flush_interval -1`.
+function apiProxy(target: string): ProxyOptions {
+  return {
+    target,
+    changeOrigin: true,
+    configure: (proxy) => {
+      proxy.on(
+        'proxyRes',
+        (proxyRes: IncomingMessage, _req: IncomingMessage, res: ServerResponse) => {
+          const contentType = proxyRes.headers['content-type']
+          if (typeof contentType !== 'string' || !contentType.includes('text/event-stream')) return
+          // http-proxy-3 emits `proxyRes` BEFORE it runs its outgoing header passes (which
+          // `res.setHeader(...)` the upstream headers, incl. Content-Type, then set the status —
+          // without flushing). Flushing synchronously here would commit an empty header block and
+          // make those passes no-op (`res.headersSent` already true), dropping Content-Type. Defer
+          // to a microtask so the flush runs AFTER the synchronous passes have populated `res` but
+          // BEFORE the (idle, maybe far-off) first SSE frame — releasing the browser fetch at once.
+          queueMicrotask(() => {
+            if (!res.headersSent && !res.writableEnded) res.flushHeaders()
+          })
+        },
+      )
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -26,8 +62,10 @@ export default defineConfig(({ mode }) => {
       // browser calls are impossible — same-origin via a proxy is the PERMANENT architecture,
       // not a dev hack. SSE (`GET /api/events`) streams through Vite's http-proxy un-buffered
       // (proven by the Stream-A spike), and `changeOrigin` rewrites the Host to the target.
+      // `apiProxy` adds the mandatory SSE header-flush (see its comment) so an idle event stream
+      // does not leave the browser fetch (and the connection indicator) stuck in "connecting".
       proxy: {
-        '/api': { target: serverTarget, changeOrigin: true },
+        '/api': apiProxy(serverTarget),
         '/admin': { target: serverTarget, changeOrigin: true },
       },
     },
@@ -38,7 +76,7 @@ export default defineConfig(({ mode }) => {
       // reachable". Mirror `server.proxy` so a preview build same-origins the API exactly as dev and
       // a prod reverse proxy do.
       proxy: {
-        '/api': { target: serverTarget, changeOrigin: true },
+        '/api': apiProxy(serverTarget),
         '/admin': { target: serverTarget, changeOrigin: true },
       },
     },

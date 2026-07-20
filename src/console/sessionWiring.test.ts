@@ -190,3 +190,52 @@ describe('wireSession: onTurnChange', () => {
     expect(useConsoleStore.getState().currentPlayer).toBe('player2')
   })
 })
+
+describe('wireSession: hotseat auto-switch', () => {
+  // Bug 3 (hotseat did nothing) + Bug 4 (feed stale after an auto-switch): when a turn change makes
+  // it a held seat's turn and hotseat is on, the session auto-switches the active seat under the
+  // hood; the store must mirror the new active seat AND repopulate the feed with THAT seat's own
+  // redacted history (not keep the previous seat's events).
+  it('flips the store active seat and repopulates the new seat\'s feed on a hotseat turn change', async () => {
+    vi.useFakeTimers()
+    const f = makeFakes({ t1: 'player1', t2: 'player2' })
+    await f.session.addSeat('t1') // player1 active
+    await f.session.addSeat('t2')
+    // Give player2 a prior per-seat history (as if it had streamed while active before).
+    await f.session.setActiveSeat('player2')
+    f.streamOpts.onEvent(1, { '@kind': 'OrderPlaced' })
+    f.streamOpts.onEvent(2, { '@kind': 'OrderPlaced' })
+    await f.session.setActiveSeat('player1') // player1 active again; player2 log retains [1,2]
+    f.session.hotseatEnabled = true
+    wireSession(f.session)
+    // A stale previous-seat feed line is currently showing.
+    useConsoleStore.setState({ activeSeat: 'player1', eventTail: [{ seq: 99, event: { '@kind': 'X' }, receivedAt: 0 }] })
+
+    // player2 becomes current; an event arrives on player1's active stream -> debounced turn check.
+    f.status = { round: 1, phase: 'PLANNING', currentPlayer: 'player2' }
+    f.streamOpts.onEvent(3, { '@kind': 'OrderPlaced' })
+    await vi.advanceTimersByTimeAsync(50)
+
+    const s = useConsoleStore.getState()
+    expect(s.activeSeat).toBe('player2') // hotseat auto-switched, mirrored to the store
+    expect(s.eventTail.map((e) => e.seq)).toEqual([1, 2]) // player2's OWN history, stale lines gone
+  })
+
+  it('does not switch or reset the feed when hotseat is off', async () => {
+    vi.useFakeTimers()
+    const f = makeFakes({ t1: 'player1', t2: 'player2' })
+    await f.session.addSeat('t1')
+    await f.session.addSeat('t2') // player1 stays active, hotseat off
+    wireSession(f.session)
+    useConsoleStore.setState({ activeSeat: 'player1', eventTail: [{ seq: 7, event: { '@kind': 'Y' }, receivedAt: 0 }] })
+
+    f.status = { round: 1, phase: 'PLANNING', currentPlayer: 'player2' }
+    f.streamOpts.onEvent(8, { '@kind': 'OrderPlaced' })
+    await vi.advanceTimersByTimeAsync(50)
+
+    const s = useConsoleStore.getState()
+    expect(s.activeSeat).toBe('player1') // no auto-switch
+    expect(s.currentPlayer).toBe('player2') // turn change still surfaced
+    expect(s.eventTail.map((e) => e.seq)).toContain(7) // feed not reset
+  })
+})

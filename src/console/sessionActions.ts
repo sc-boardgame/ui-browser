@@ -43,6 +43,20 @@ function noticeForError(err: unknown, fallback: string): string {
   return fallback
 }
 
+/**
+ * Reset the per-seat projection for a seat change, then repopulate the event feed with the NEW
+ * active seat's OWN redacted history from the session's per-seat log (§2.3 per-seat redaction).
+ * `resetSeatProjection()` alone clears the feed to empty; that's the "feed goes blank on switch" bug
+ * — switching to a seat you hold should show THAT seat's events. The session keeps a per-seat
+ * `EventLog`, so `session.eventLog()` (the active seat's) is exactly the history to show; the store
+ * caps it. Used by every seat-change path (first `addSeat`, `switchSeat`, `resync`).
+ */
+function resetProjectionToActiveSeat(session: GameSession): void {
+  const store = useConsoleStore.getState()
+  store.resetSeatProjection()
+  store.setEventTail(session.eventLog())
+}
+
 /** Force a fresh view for the (new) active seat and reset the tail — the per-seat-redaction
  *  reset from doc 02 §2.3. Best-effort: a failure here still surfaces as a notice. */
 async function refreshViewFresh(session: GameSession): Promise<void> {
@@ -73,7 +87,7 @@ export async function addSeat(
     saveConnection({ ...conn, seats }, store)
     useConsoleStore.getState().syncSeatMeta(session)
     if (wasFirstSeat) {
-      useConsoleStore.getState().resetSeatProjection()
+      resetProjectionToActiveSeat(session)
       await refreshViewFresh(session)
     }
   } catch (err) {
@@ -86,7 +100,7 @@ export async function switchSeat(session: GameSession, player: string): Promise<
   try {
     await session.setActiveSeat(player)
     useConsoleStore.getState().syncSeatMeta(session)
-    useConsoleStore.getState().resetSeatProjection()
+    resetProjectionToActiveSeat(session)
     await refreshViewFresh(session)
   } catch (err) {
     useConsoleStore.getState().pushNotice(noticeForError(err, 'failed to switch seat'))
@@ -122,7 +136,7 @@ export async function resync(session: GameSession): Promise<void> {
   try {
     await session.resync()
     useConsoleStore.getState().syncSeatMeta(session)
-    useConsoleStore.getState().resetSeatProjection()
+    resetProjectionToActiveSeat(session)
     await refreshViewFresh(session)
   } catch (err) {
     useConsoleStore.getState().pushNotice(noticeForError(err, 'resync failed'))

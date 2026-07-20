@@ -113,6 +113,23 @@ export function menuReducer(state: MenuState, action: MenuAction): MenuState {
   }
 }
 
+/**
+ * Whether a live active-seat change must force an OPEN menu to rebuild for the new seat. The menu's
+ * legal-command set is per-seat-redacted, but `DoMenu` otherwise only re-fetches when
+ * `consoleStore.lastSeq` advances — and a seat switch does NOT change `lastSeq` (both seats sit at
+ * the same global seq), so without this the Actions tab keeps showing the PREVIOUS seat's commands.
+ * Returns true only when a menu is actually open (any screen past the idle open-button) and the seat
+ * genuinely changed to a real seat; on the idle button nothing is shown yet, so the next open fetches
+ * fresh. Applies to both a manual `switchSeat` and a hotseat auto-switch (both change `activeSeat`).
+ */
+export function seatChangeForcesMenuRebuild(
+  previousSeat: string | null,
+  nextSeat: string | null,
+  menuIsOpen: boolean,
+): boolean {
+  return menuIsOpen && nextSeat !== null && nextSeat !== previousSeat
+}
+
 /** The editor aspects a command's spec declares (empty ⇒ no Edit button). */
 export function editableAspects(cmd: Command): readonly EditableAspect[] {
   return COMMAND_SPECS[cmd['@type']]?.editable ?? []

@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { AuthError, GameSession, type GameStatus, type PlayerView } from 'sc-console/core'
+import {
+  AuthError,
+  GameSession,
+  type GameStatus,
+  type PlayerView,
+  type StreamFactoryOptions,
+} from 'sc-console/core'
 import { useConsoleStore } from './consoleStore'
 import { addSeat, resync, setHotseat, switchSeat } from './sessionActions'
 import type { KeyValueStore } from './connectionConfig'
@@ -159,6 +165,62 @@ describe('sessionActions.switchSeat', () => {
     await addSeat(f.session, 't1')
     await switchSeat(f.session, 'nobody')
     expect(useConsoleStore.getState().notices.at(-1)).toMatch(/failed to switch seat/)
+  })
+})
+
+describe('sessionActions.switchSeat — per-seat feed history (bug: Log tab went blank on switch)', () => {
+  /** A session whose fake stream lets the test push events into whichever seat is active, so a
+   *  per-seat `EventLog` actually accumulates (the static stub in makeFakes never delivers any). */
+  function makeCapturing(tokenToPlayer: Record<string, string>): {
+    session: GameSession
+    streamOpts: () => StreamFactoryOptions
+  } {
+    let seq = 0
+    const cap: { opts: StreamFactoryOptions } = {
+      opts: undefined as unknown as StreamFactoryOptions,
+    }
+    const makeClient = (player: string | null) => ({
+      getStatus: (): Promise<GameStatus> =>
+        Promise.resolve({ round: 1, phase: 'PLANNING', currentPlayer: player }),
+      getMeta: () =>
+        Promise.resolve({
+          gameId: 'g',
+          players: Object.values(tokenToPlayer),
+          ruleset: { broodWar: false, variants: [] },
+        }),
+      getCatalog: () => Promise.reject(new Error('not needed')),
+      getView: () =>
+        player
+          ? Promise.resolve({ seq: ++seq, view: makeView(player) })
+          : Promise.reject(new AuthError()),
+      getLegalCommands: () => Promise.resolve([]),
+      postCommand: () => Promise.resolve([]),
+      withSeatToken: (token: string) => makeClient(tokenToPlayer[token] ?? null),
+    })
+    const session = new GameSession({
+      baseUrl: 'http://fake',
+      client: makeClient(null),
+      streamFactory: (_client, opts) => {
+        cap.opts = opts
+        return { start: () => {}, stop: () => {}, state: 'live' as const, lastSeq: undefined }
+      },
+    })
+    return { session, streamOpts: () => cap.opts }
+  }
+
+  it('restores the seat\'s OWN event history when switching back to it, instead of a blank feed', async () => {
+    const { session, streamOpts } = makeCapturing({ t1: 'player1', t2: 'player2' })
+    await addSeat(session, 't1') // player1 active; its stream captured
+    // Two events stream in while player1 is the active/viewing seat -> player1's per-seat log.
+    streamOpts().onEvent(10, { '@kind': 'OrderPlaced' })
+    streamOpts().onEvent(11, { '@kind': 'OrderPlaced' })
+    await addSeat(session, 't2')
+
+    await switchSeat(session, 'player2') // player2's log is empty -> feed empty (correct)
+    expect(useConsoleStore.getState().eventTail).toEqual([])
+
+    await switchSeat(session, 'player1') // switch BACK: must show player1's history, not blank
+    expect(useConsoleStore.getState().eventTail.map((e) => e.seq)).toEqual([10, 11])
   })
 })
 

@@ -8,6 +8,7 @@ import {
   isRoot,
   leafOpensEditor,
   menuReducer,
+  seatChangeForcesMenuRebuild,
 } from './menuNav'
 
 // Reuse the fixture shapes from ui-console/src/core/commands/grouping.test.ts.
@@ -158,5 +159,29 @@ describe('editableAspects', () => {
 
   it('is empty for a non-editable command', () => {
     expect(editableAspects({ '@type': 'DeclineEventCards' } as unknown as Command)).toEqual([])
+  })
+})
+
+describe('seatChangeForcesMenuRebuild', () => {
+  // The Actions tab used to keep showing the previous seat's commands after a seat switch, because
+  // DoMenu only re-fetched on a `lastSeq` advance — which a seat switch does not cause.
+  it('forces a rebuild when the seat changes under an open menu', () => {
+    expect(seatChangeForcesMenuRebuild('player1', 'player2', true)).toBe(true)
+  })
+
+  it('does not rebuild when the menu is on the idle open-button (nothing shown yet)', () => {
+    expect(seatChangeForcesMenuRebuild('player1', 'player2', false)).toBe(false)
+  })
+
+  it('does not rebuild when the seat did not actually change', () => {
+    expect(seatChangeForcesMenuRebuild('player2', 'player2', true)).toBe(false)
+  })
+
+  it('does not rebuild when the new seat is null (disconnect/no active seat)', () => {
+    expect(seatChangeForcesMenuRebuild('player1', null, true)).toBe(false)
+  })
+
+  it('forces a rebuild on the FIRST seat becoming active under an open menu', () => {
+    expect(seatChangeForcesMenuRebuild(null, 'player1', true)).toBe(true)
   })
 })

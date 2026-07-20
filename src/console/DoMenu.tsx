@@ -13,7 +13,7 @@
  * advances past the seq the tree was built at (another seat acted), the menu re-fetches + rebuilds,
  * preserving the path where the same nodes still exist (else resetting toward the root with a notice).
  */
-import { useEffect, useReducer, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { buildMenuTree, labelOrder, topFrame } from 'sc-console/core'
 import type { CatalogIndex, Command, Frame, MenuNode, PlayerView } from 'sc-console/core'
 import { useConsole } from './useConsole'
@@ -24,6 +24,7 @@ import {
   isRoot,
   leafOpensEditor,
   menuReducer,
+  seatChangeForcesMenuRebuild,
 } from './menuNav'
 import { ConfirmSend } from './ConfirmSend'
 import './DoMenu.css'
@@ -87,6 +88,7 @@ export function DoMenu() {
   const [menuView, setMenuView] = useState<PlayerView | undefined>(undefined)
   const [banner, setBanner] = useState('')
   const [notice, setNotice] = useState<string[]>([])
+  const prevSeatRef = useRef(activeSeat)
 
   async function fetchAndBuild(): Promise<BuildResult> {
     const legal = await session.legalCommands()
@@ -165,6 +167,19 @@ export function DoMenu() {
     // session/reducer state at call time, and the seq guard prevents re-entry loops.
     // eslint-disable-next-line
   }, [lastSeq, screen.kind, menuState.builtAtSeq])
+
+  // Active-seat change (manual switchSeat OR hotseat auto-switch): the open menu shows the PREVIOUS
+  // seat's per-seat-redacted commands, and `lastSeq` does not change across a seat switch, so the
+  // staleness effect above never fires. Re-fetch + rebuild for the new seat whenever the seat changes
+  // under an open menu (the idle open-button needs nothing — its next open fetches fresh).
+  useEffect(() => {
+    const previous = prevSeatRef.current
+    prevSeatRef.current = activeSeat
+    if (seatChangeForcesMenuRebuild(previous, activeSeat, screen.kind !== 'button')) {
+      void openMenu()
+    }
+    // eslint-disable-next-line
+  }, [activeSeat])
 
   function onNodeClick(node: MenuNode, index: number) {
     if (node.kind === 'group') {

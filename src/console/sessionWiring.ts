@@ -47,9 +47,20 @@ export function wireSession(session: GameSession): void {
     },
     onConnectionState: (state) => useConsoleStore.getState().setConnectionState(state),
     onTurnChange: (currentPlayer) => {
-      useConsoleStore.getState().setCurrentPlayer(currentPlayer)
+      const store = useConsoleStore.getState()
+      const previousSeat = store.activeSeat
+      store.setCurrentPlayer(currentPlayer)
       // A hotseat auto-switch changes the active seat under the hood — mirror it.
-      useConsoleStore.getState().syncSeatMeta(session)
+      store.syncSeatMeta(session)
+      if (session.activeSeat !== previousSeat) {
+        // Hotseat just switched the active seat: make this path consistent with a manual
+        // `switchSeat` — drop the previous seat's view/feed and repopulate the NEW seat's own
+        // redacted event history (else the feed would keep the old seat's events / go stale), then
+        // refresh its view on demand.
+        store.resetSeatProjection()
+        store.setEventTail(session.eventLog())
+        scheduleViewRefresh()
+      }
     },
     onNotice: (line) => useConsoleStore.getState().pushNotice(line),
   })

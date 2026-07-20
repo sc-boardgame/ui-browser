@@ -77,6 +77,10 @@ export interface ConsoleStore {
    *  exactly once per newly-inserted event (seq-dedup'd), so no de-dup is done here. */
   appendEvent: (e: LoggedEvent) => void
   setView: (view: PlayerView, seq: number) => void
+  /** Replace the whole event tail (capped at `EVENT_TAIL_CAP`). Used on a seat change to repopulate
+   *  the feed with the NEW active seat's OWN redacted history from the session's per-seat log — so
+   *  switching to a held seat shows that seat's events, not a blank feed. */
+  setEventTail: (tail: readonly LoggedEvent[]) => void
   pushNotice: (line: string) => void
   setCurrentPlayer: (player: string | null) => void
   /** Pull activeSeat/seats/hotseat/lastSeq off the session. Called after any seat/hotseat op and
@@ -120,6 +124,13 @@ export const useConsoleStore = create<ConsoleStore>((set) => ({
     }),
 
   setView: (view, seq) => set({ view, viewSeq: seq }),
+
+  setEventTail: (tail) =>
+    set(() => {
+      const eventTail =
+        tail.length > EVENT_TAIL_CAP ? tail.slice(tail.length - EVENT_TAIL_CAP) : [...tail]
+      return { eventTail }
+    }),
 
   pushNotice: (line) =>
     set((s) => {
