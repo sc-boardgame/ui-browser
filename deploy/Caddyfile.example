@@ -1,0 +1,35 @@
+# Caddy equivalent of nginx.conf.example — the prod same-origin front for ui-browser + the
+# SC game server. Caddy streams SSE un-buffered by default (its reverse_proxy uses flush on
+# text/event-stream), so the config is short; the timeout is the one thing to raise for idle
+# streams. See nginx.conf.example for the full rationale and doc 01 §1.3.
+
+sc.example.com {
+	encode gzip                      # (gzip is content-type aware; Caddy does not gzip text/event-stream)
+
+	# Admin / provisioning — restrict to an internal network; not gameplay.
+	@admin path /admin/*
+	handle @admin {
+		@notlocal not remote_ip 10.0.0.0/8 127.0.0.1
+		respond @notlocal 403
+		reverse_proxy 127.0.0.1:7070
+	}
+
+	# Game API, including the SSE feed at /api/events.
+	handle /api/* {
+		reverse_proxy 127.0.0.1:7070 {
+			# Long idle-stream timeouts for SSE; Caddy flushes event-stream responses immediately.
+			transport http {
+				read_timeout 1h
+				write_timeout 1h
+			}
+			flush_interval -1        # disable response buffering (immediate flush) for streaming
+		}
+	}
+
+	# Static SPA with history fallback for everything else.
+	handle {
+		root * /var/www/ui-browser/dist
+		try_files {path} /index.html
+		file_server
+	}
+}

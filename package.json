@@ -4,8 +4,10 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "prebuild": "npm --prefix ../ui-console run build",
     "build": "tsc -b && vite build",
+    "predev": "npm --prefix ../ui-console run build",
+    "dev": "vite",
     "lint": "oxlint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -19,6 +21,7 @@
     "@react-three/fiber": "^9.6.1",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
+    "sc-console": "file:../ui-console",
     "three": "^0.185.1",
     "zustand": "^5.0.14"
   },
