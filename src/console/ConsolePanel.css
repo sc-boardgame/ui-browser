@@ -97,12 +97,82 @@
   background: rgba(255, 255, 255, 0.14);
 }
 
-/* Stream D's <DoMenu/> mounts inside this footer slot — fixed-height-ish, grows with content. */
-.console-action-region {
+/* Compact always-on status line (round/phase/turn/connection) — visible under ConnectBar on
+   every tab, independent of which one is active (doc 03 follow-up). */
+.console-panel__statusline {
   flex: 0 0 auto;
-  min-height: 0;
+  padding: 2px var(--space-2);
+  font-size: 12px;
+  color: var(--console-accent, var(--panel-accent));
+  white-space: pre;
+  overflow-x: auto;
+  border-bottom: 1px solid rgba(58, 208, 176, 0.2);
 }
 
-.console-action-region:empty {
+/* Top-level tab bar (Log / Actions / Overview) — the panel's primary navigation, replacing the
+   old flat ConnectBar->ScreenTabs->ScreenView->EventFeed stack. Sizing via its own :root var
+   rather than a magic number. */
+.console-tabbar {
+  flex: 0 0 auto;
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  min-height: var(--console-tabbar-h);
+  box-sizing: border-box;
+  border-bottom: 1px solid rgba(58, 208, 176, 0.25);
+}
+
+.console-tabbar__tab {
+  font-family: var(--console-font);
+  font-size: 12px;
+  font-weight: 600;
+  color: #9db3af;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 3px 10px;
+  cursor: pointer;
+}
+
+.console-tabbar__tab:hover {
+  color: #d6e2e0;
+  border-color: rgba(58, 208, 176, 0.25);
+}
+
+.console-tabbar__tab--active {
+  color: var(--console-accent, var(--panel-accent));
+  border-color: var(--console-accent, var(--panel-accent));
+  background: rgba(58, 208, 176, 0.1);
+}
+
+/* The tab content area — exactly one child is ever `--active` (display:flex); the rest are
+   `display:none` but stay mounted (Log/Actions) so their internal state/scroll survives a tab
+   switch (doc 03 follow-up). */
+.console-tabpanes {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.console-tabpane {
   display: none;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: var(--space-2);
+  box-sizing: border-box;
+}
+
+.console-tabpane--active {
+  display: flex;
+}
+
+/* Overview hosts its own sub-tab bar (ScreenTabs) + the monospace screen body, which manages
+   its own internal scroll containers — no extra padding/scroll here so it isn't double-scrolled. */
+.console-tabpane--overview {
+  padding: 0;
+  overflow: hidden;
 }

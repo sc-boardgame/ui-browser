@@ -15,14 +15,13 @@
  * `screen`/`setScreen`, no "auto vs. manual" concept) while still satisfying "the default screen
  * should be context-aware" — the auto/manual distinction is pure UI policy, owned here.
  */
-import { useEffect, useState } from 'react'
-import { formatStatusLine, indexView } from 'sc-console/core'
-import type { GameStatus } from 'sc-console/core'
+import { useState } from 'react'
+import { indexView } from 'sc-console/core'
 import { useConsole } from './useConsole'
 import { useConsoleStore } from './consoleStore'
 import type { ScreenKey } from './consoleStore'
 import { buildScreenLines } from './screenBuilders'
-import { connectionLabel } from './connectionLabel'
+import { useStatusLine } from './useStatusLine'
 import './ScreenView.css'
 
 const SCREENS: ScreenKey[] = ['status', 'board', 'planet', 'player', 'hand', 'battle', 'setup']
@@ -52,47 +51,6 @@ export function ScreenTabs({ onManualSelect }: { onManualSelect: () => void }) {
       ))}
     </div>
   )
-}
-
-/** Status-line header — independent of `store.view` by design (doc 03 §3.3): re-fetches
- *  `session.status()` whenever connection/seat/turn/event signals change. Best-effort: a failed
- *  fetch (e.g. no seat yet) shows a dim placeholder instead of crashing the panel. */
-function useStatusLine(): string {
-  const { session } = useConsole()
-  const connectionState = useConsoleStore((s) => s.connectionState)
-  const activeSeat = useConsoleStore((s) => s.activeSeat)
-  const hotseat = useConsoleStore((s) => s.hotseat)
-  const lastSeq = useConsoleStore((s) => s.lastSeq)
-  const currentPlayer = useConsoleStore((s) => s.currentPlayer)
-  const eventCount = useConsoleStore((s) => s.eventTail.length)
-  const [line, setLine] = useState('⏵ (status unavailable)')
-
-  useEffect(() => {
-    let cancelled = false
-    session
-      .status()
-      .then((status: GameStatus) => {
-        if (cancelled) return
-        setLine(
-          formatStatusLine(status, {
-            activeSeat,
-            hotseat,
-            connection: activeSeat ? connectionLabel(connectionState) : undefined,
-            lastSeq,
-          }),
-        )
-      })
-      .catch(() => {
-        if (!cancelled) setLine('⏵ (status unavailable — no seat connected?)')
-      })
-    return () => {
-      cancelled = true
-    }
-    // currentPlayer/eventCount aren't read directly above, but both signal "something happened
-    // server-side that could change round/phase/turn" — re-fetch status on either.
-  }, [session, connectionState, activeSeat, hotseat, lastSeq, currentPlayer, eventCount])
-
-  return line
 }
 
 export function ScreenView() {

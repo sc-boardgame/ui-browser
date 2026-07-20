@@ -78,6 +78,11 @@
   --console-panel-w: min(480px, 34vw);
   --console-panel-h: min(70vh, 620px);
   --console-font: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+
+  /* --- console panel tab bar (hookup Phase 2, Stream C follow-up: "revised information
+     architecture" — top-level Log/Actions/Overview tabs replacing the flat screen-list chrome).
+     Own var rather than a magic number, per the same convention as the sizes above. */
+  --console-tabbar-h: 26px;
 }
 
 html,

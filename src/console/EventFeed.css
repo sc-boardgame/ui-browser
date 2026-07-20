@@ -1,8 +1,10 @@
 /* Live event-narration feed (doc 03 §3.5) — scrolls inside its own container (both axes; long
-   narration lines wrap instead of forcing page-level horizontal scroll). */
+   narration lines wrap instead of forcing page-level horizontal scroll). Since the "revised
+   information architecture" follow-up, this is the sole content of the panel's "Log" tab (not a
+   stacked sibling of ScreenView) — `flex: 1 1 auto` fills the whole tab pane. */
 
 .console-events {
-  flex: 1 1 45%;
+  flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
