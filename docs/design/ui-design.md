@@ -94,6 +94,7 @@ The rest of this document lives in [`ui-design/`](./ui-design/), one file per se
 | 8 | [`08-deviations.md`](./ui-design/08-deviations.md) | Where the as-built code differs from the original plan, Iteration 2 / 2.1 / 3 summaries |
 | 9 | [`09-testing.md`](./ui-design/09-testing.md) | Test runner, current suite status, file-by-file coverage table |
 | 10 | [`10-known-limitations.md`](./ui-design/10-known-limitations.md) | Open TODO seams, resolved-in-iteration notes, remaining known gaps |
+| 11 | [`11-console-panel.md`](./ui-design/11-console-panel.md) | The hookup-Phase-2 console panel (`src/console/`): the `sc-console/core` consumption seam, transport/proxy, session/store, the tabbed panel + command menu/editors, tests, and the Phase-3 seam |
 
 Each split file cross-references others by section number (e.g. "§4.4") — the number matches the
 file's own leading digit, so §4.4 is always in `04-map-viewport.md`.

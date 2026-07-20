@@ -1,0 +1,336 @@
+*Part of [UI Design — As-Built](../ui-design.md).*
+
+## 11. The console panel (hookup Phase 2)
+
+**Status:** landed and green. All code lives under `src/console/`, mounted as one extra sibling
+inside `HudOverlay.tsx`'s `<PopLayerProvider>`, after `<BottomBar>`. It is a self-contained,
+real-server client — a **visualization of the separate `ui-console` app** — that runs beside the
+existing mock-driven map/HUD (§2–§7, untouched by this work). The plan lives in
+[`../../agents/tasks/hookup1-plan/hookup1-phase2/`](../../agents/tasks/hookup1-plan/hookup1-phase2/README.md)
+(five docs: 01 core-consumption-and-transport, 02 console-session-and-state, 03 panel-shell-and-
+screens, 04 command-menu-and-editors, 05 milestones-testing-acceptance); where it and the code
+disagree, this section documents the difference and the code wins — the main one is §11.8 below
+(a tabbed panel, not a stacked one).
+
+### 11.1 Why this exists / what's real
+
+`ui-browser`'s map is driven entirely by `MockEngineClient` (§2.6) — no real server, no real
+commands. The sibling `ui-console` package is a working terminal client against the real
+StarCraft-board-game server, built with an isomorphic core (`src/core/`) specifically so a second
+frontend could consume it later (`ui-console/docs/design/02-architecture.md`, "this is what makes
+hookup Phase 2... a frontend swap"). Phase 2 is that frontend swap, done as an addition rather
+than a replacement: a new panel that talks to a real server through `ui-console`'s core, dropped
+in next to the untouched mock map. It shares no state, store, or engine seam with the map side —
+see §11.3.
+
+**What's real:** a real `GameSession` (from `ui-console`'s core) driving real HTTP + SSE traffic
+against a real server; real legal-command drill-down, editors, and submit; a live event feed with
+real per-seat redaction. **What's still a gap:** production identity (§11.2) and the deferred
+manual-compose/raw-send stretch (§11.6).
+
+### 11.2 The consumption seam: `sc-console/core`
+
+`ui-browser` never imports `ui-console`'s TypeScript source directly. It depends on the sibling
+package (`"sc-console": "file:../ui-console"` in `ui-browser/package.json`) and imports only
+`sc-console/core`, resolved via an `exports` map in `ui-console/package.json`:
+
+```json
+"exports": {
+  "./core": { "types": "./dist/core/index.d.ts", "default": "./dist/core/index.js" }
+}
+```
+
+That maps to **built output** — `dist/core/index.js` + `dist/core/index.d.ts` — never `src/`.
+`ui-console` was library-ified to make this a proper package boundary (no `core` game/session
+logic changed to do it):
+
+- **`ui-console/src/core/index.ts`** — a new curated public barrel: `GameSession`,
+  `ServerClient`/`ServerClientLike`, the `build*`/`format*` screens and formatters, `buildMenuTree`,
+  `toWireJson`/`wireForDisplay`, `labelCommand`/`labelFieldValue`, the payment/set/starting-forces
+  editors, `CatalogIndex`, and the model/wire types. This is the one documented import surface
+  between the two packages.
+- **`ui-console/tsconfig.build.json`** now emits declarations (`declaration` + `declarationMap`),
+  so `ui-browser` consumes the emitted `.d.ts` rather than recompiling `ui-console`'s NodeNext-style
+  source under its own bundler-mode `tsconfig`. The emitted `.d.ts` was checked by hand for a
+  `NodeJS.*` leak (there is none — every type it references is DOM/ECMAScript-standard).
+- `ui-console/package.json` gained a `prebuild` (and `ui-browser` a `predev`) that builds
+  `ui-console` first, so `dist/core/` is always fresh before `ui-browser` consumes it.
+- There is **no root/umbrella workspace** — the two are separate git repos with no shared parent
+  repo to commit a root `package.json` into, so this is a plain `file:` dependency, not an npm/pnpm
+  workspace.
+
+No logic under `core/` changed to support this — only the barrel, the `exports` map, and the
+declaration-emit flag. `ui-browser` inherits the cross-repo wire-contract drift alarm
+(`ui-console/docs/design/08-drift-alarm.md`) automatically by consuming `core`'s types; it adds
+**no second wire mirror** of its own. A guard test enforces the boundary from the `ui-browser`
+side — see §11.7's `importBoundary.test.ts`.
+
+Every `src/console/*` import of a wire/model/session/format symbol comes from `sc-console/core`;
+none re-declares a wire shape.
+
+### 11.3 Transport: same-origin via proxy, not CORS
+
+The game server sends **no CORS headers** and never answers the OPTIONS preflight an
+`Authorization` header triggers, so a browser cannot call it cross-origin — full stop. The
+console therefore issues **relative requests**: `GameSession`/`ServerClient` are constructed with
+`baseUrl = ''` (the default, see `connectionConfig.ts` below), and something in front of the app
+must same-origin the API. This is a **permanent architecture with two implementations of one
+pattern**, not a dev-only hack:
+
+- **Dev**: `ui-browser/vite.config.ts`'s `server.proxy` maps `/api` and `/admin` to the game
+  server (`VITE_SC_SERVER` env override, default `http://localhost:7070`), `changeOrigin: true`.
+  Vite's proxy streams SSE (`GET /api/events`) un-buffered — proven by the Stream-A de-risking
+  spike referenced in the file's own comments.
+- **Prod**: `ui-browser/deploy/` is a **committed reference config**, not application code — an
+  `nginx.conf.example` and a `Caddyfile.example`, both proxying `/api` + `/admin` (+ serving the
+  static SPA for everything else) with the SSE un-buffering a reverse proxy must get right:
+  `proxy_buffering off`, a long `proxy_read_timeout` (SSE streams can idle for a long time),
+  `proxy_http_version 1.1`, no `gzip` on `text/event-stream`, and `Last-Event-ID` passed through
+  so core's resume/reconnect works end to end. Caddy needs only the idle-timeout raised — it
+  flushes `text/event-stream` un-buffered by default.
+
+**Escape hatch, not preferred:** if a deployment ever needs a genuinely cross-origin API, that
+requires adding CORS to the *server* (OPTIONS preflight, `Access-Control-Allow-Origin`/`-Headers`
+including `Authorization` + `Last-Event-ID`) — upstream server work, out of scope for this repo,
+and weakens the posture same-origin gives for free. See `deploy/README.md`.
+
+**Open upstream dependency — production identity:** seat tokens today are printed at server
+startup or returned by `POST /admin/bootstrap`; there is no login/token-issuance endpoint. Manual
+token entry into `src/console/connectionConfig.ts`'s localStorage-backed store is the dev
+stand-in — a real deployment needs a login/gateway that hands the browser its seat token, which is
+server/identity territory beyond Phase 2. Marked `TODO(phase-prod)` at the connection-config seam.
+
+`src/console/connectionConfig.ts` holds `{ baseUrl, seats: {token, player?}[], adminToken? }`
+under one localStorage key (`sc-console:connection`), with tolerant load/coerce (garbage/missing
+fields default rather than throw), a `redactConnection` helper that masks tokens before anything
+logs a connection object, and a structural `KeyValueStore` interface so tests can inject an
+in-memory store instead of the DOM's `localStorage`.
+
+### 11.4 Session & state: `ConsoleProvider` + `consoleStore`
+
+**`ConsoleProvider.tsx`** owns the **one** `GameSession` for the whole panel, mirroring
+`EngineProvider.tsx`'s StrictMode-safe single-instance pattern: a `useRef` holds the session,
+constructed lazily on first render so React's dev double-invoke never builds a second one. Unlike
+`EngineProvider`, it renders children **unconditionally** — the base URL is always known (defaults
+to `''`), so the panel is usable (public reads) before any seat is added.
+
+Teardown is deliberately **deferred**: `GameSession.close()` is one-way (no reopen), so a naive
+`useEffect` cleanup calling it directly would break under StrictMode's synchronous
+setup→cleanup→setup dance — the simulated cleanup would permanently close the session before a
+real user ever added a seat. The provider defers the close to a `queueMicrotask`; StrictMode's
+same-tick remount cancels the pending flag before the microtask runs, while a genuine unmount has
+no following setup to cancel it, so the deferred close goes through.
+
+`ConsoleProvider` also owns `connect(baseUrl)` (closes the old session, resets the store's
+connection fields, rebuilds a new `GameSession`) and exposes `addSeat`/`switchSeat`/`setHotseat`/
+`resync` — thin wrappers implemented in **`sessionActions.ts`** — via `useConsole()`
+(`{ session (getter), actions }`, throws outside the provider, mirrors `useEngine()`).
+
+**`sessionWiring.ts`**'s `wireSession(session)` is the callback→store glue, called once per
+constructed session: `onEvent` appends to the capped event tail and schedules a **coalesced
+view-refresh** (one `queueMicrotask` per burst, so a flurry of events doesn't trigger a refetch
+per event) that only actually calls `session.view()` while the panel is **open** on a **view-backed
+screen** (not `'status'`, which needs no view); `onConnectionState`/`onTurnChange`/`onNotice` map
+straight onto store setters. `onTurnChange` also re-syncs seat metadata, since a hotseat
+auto-switch changes the active seat under the hood.
+
+**`sessionActions.ts`**'s four wrappers (`addSeat`, `switchSeat`, `setHotseat`, `resync`) are plain
+async functions over an already-constructed `GameSession` — not store thunks — so they're
+unit-testable against a fake session with no React rendering. Each maps typed transport errors
+(`AuthError`/`ForbiddenError`/`ApiVersionError`/`ServerUnreachableError`/`BadRequestError`/
+`HttpStatusError`) to a human-readable `consoleStore` notice instead of throwing, and applies the
+"reset the seat projection on redaction change" policy: force a fresh view + clear the event tail
+on the first `addSeat`, any `switchSeat`, and `resync` (a seat switch invalidates everything
+previously shown, since redaction is per-seat).
+
+**`consoleStore.ts`** (zustand, no middleware) holds only what React must render: panel chrome
+(`open`/`toggleOpen`), the connection/seat projection (`baseUrl`, `connectionState`, `seats`,
+`activeSeat`, `hotseat`, `lastSeq`, `currentPlayer`, `notices` capped at 20), the current view
+(`view`/`viewSeq`) plus a capped event tail (`eventTail`, capped at 200), and which screen the
+Overview tab shows (`screen`/`screenArg`). This shape is **frozen** for Streams C/D — a comment
+marks the one extension point where Stream D *could* add menu/editor fields, but Stream D ended up
+keeping all its state component-local instead (§11.6), so nothing was added there. Narrow-selector
+convention throughout: `useConsoleStore(s => s.connectionState)`, never the whole store.
+
+`consoleStore` is **fully independent** of `gameStore`/`uiStore`/`MockEngineClient` — no import in
+either direction. The console owns its own session and its own store, by design (the phase-2 plan's
+explicit "scope guard").
+
+### 11.5 Panel, tabs, and the event feed
+
+**`ConsolePanel.tsx`** is a right-edge vertical **"Console" toggle button** (mirrors `LeftRail`'s
+fixed-edge pattern, flipped to the right; `ResourceSummaryPanel`'s `role="button"` +
+Enter/Space-keydown pattern for accessibility parity) that opens a **persistent floating top-right
+panel**. The panel is bespoke — **not** `common/Modal.tsx` — because `Modal` closes on any outside
+`pointerdown` or Escape, and a console must survive the user clicking the map (the entire point of
+the Phase-3 seam, §11.9): this panel closes **only** via its own toggle/close button. It reuses
+`Modal`'s visual conventions (the `--z-hud-pop` layer, a modal-like frame) but not its auto-close
+handlers, and does not itself portal into the shared `.hud-pop-layer` node (optional per the plan;
+skipped so it doesn't compete with `Card`'s hover-enlarge popups for one shared DOM node).
+
+**The panel is three top-level tabs** (`activeTab` is local `useState`, deliberately **not** added
+to `consoleStore` — which tab is showing is pure chrome-local UI state):
+
+- **Log** (default) — `EventFeed.tsx`. Primary.
+- **Actions** — `DoMenu.tsx` (Stream D, §11.6). Primary.
+- **Overview** — all seven of `ui-console`'s visualization screens (status/board/planet/player/
+  hand/battle/setup), **demoted to optional**, grouped as one tab: `ScreenTabs` (sub-navigation) +
+  `ScreenView.tsx` (the renderer) + a raw-JSON toggle.
+
+`ConnectBar.tsx` (base URL / add-seat / seat switch / hotseat / connection indicator / resync /
+notices) and a compact status line (`useStatusLine.ts`) are **persistent chrome** shown above the
+tab bar regardless of which tab is active. Log and Actions stay **mounted** at all times (CSS
+`display:none` toggling via a `--active` class) so an in-progress `DoMenu` drill-down or the event
+feed's scroll position survives switching tabs; Overview mounts/unmounts freely on tab switch — it
+has no "lose my place" state worth preserving.
+
+**`ScreenView.tsx` / `ScreenTabs`** render each `core` screen builder's `string[]` into a
+monospace `<pre>` (horizontal scroll inside its own container so wide board rows don't blow out
+the panel), plus a `raw` toggle that dumps `JSON.stringify(view, null, 2)` (mirrors the terminal's
+`--raw`). The default screen is **context-aware**: `screenSelection.ts`'s `defaultScreen(view)` is
+a pure function of the view's frame stack — `battle` when the top frame is a `BattleFrame`,
+`setup` if a `SetupFrame` is anywhere on the stack (a pure-view proxy for `phase === 'SETUP'`, no
+extra status fetch needed), else `board` — applied by `useScreenAutoSelect.ts` on every view
+refresh until the user manually picks a tab (`ScreenTabs`' `onManualSelect`), after which
+auto-selection stops for the panel's lifetime. `screenBuilders.ts` is the pure "which builder,
+which args" dispatch table (`buildBoard`/`buildPlanetDetail`/`buildPlayer`/`buildHand`/
+`buildBattle`/`buildSetup`, imported from `sc-console/core`), factored out so it's unit-testable
+without React.
+
+**`EventFeed.tsx`** renders `consoleStore.eventTail` through `formatEvent(event, fmtCtx)` where
+`fmtCtx = { viewer: session.activeSeat, catalog: session.catalog }` — the same context shape the
+terminal's `tui/context.ts` builds, rebuilt here with zero Node code. Redaction is entirely
+server-side/formatter-driven already (e.g. "you drew your starting hand" vs. "player2 drew their
+starting hand") — no client-side hiding logic. Auto-scrolls to the newest line unless the user has
+scrolled up (a `stickToBottomRef`, 24px threshold). Seq numbers are dimmed/padded via
+**`browserAnsi.ts`** (`padSeq`) — a tiny, optional, presentation-only stand-in for the terminal's
+Node-only `tui/ansi.ts` (picocolors), also providing `colorForPlayer` (a deterministic string-hash
+→ `playerColor()` mapping, reusing `state/palette.ts` for cross-app color consistency, though
+there's no shared roster identity between the two apps in Phase 2).
+
+**`connectionLabel.ts`** maps a `StreamState` to the `●live`/`reconnecting`/`resyncing`/`offline`
+indicator, mirroring the terminal's `tui/screens.ts` mapping (a Node-only file, so this is a
+from-scratch pure re-derivation, not a shared import).
+
+New `:root` CSS custom properties in `src/index.css`: `--console-panel-w` (`min(480px, 34vw)`),
+`--console-panel-h` (`min(70vh, 620px)`), `--console-font` (a `ui-monospace` stack), and
+`--console-tabbar-h` (`26px`) — following the repo's "central constants over magic numbers"
+convention (§ frozen contracts, `ui-design.md`).
+
+### 11.6 Command menu & editors (`DoMenu` / `ConfirmSend` / the four editors)
+
+**`DoMenu.tsx`** is a "do ▸ open command menu" affordance and legal-command drill-down — the React
+re-expression of the terminal's `doMenu.ts`. On open it fetches `session.legalCommands()` (empty
+⇒ a "Nothing to do — waiting for …" line built from `session.status()`), builds the lazy
+`buildMenuTree(legal, { catalog, routes })`, derives a presentation-only **context banner** from
+the view's top frame (`SetupFrame`/`PlanningFrame`/`ExecutionFrame`/`BuildFrame`/`MobilizeFrame`/
+`BattleFrame`/`RegroupingFrame`/`GameOverFrame`, each phrased as "why these commands are on offer"),
+and renders the current level as a clickable list. Whenever `consoleStore.lastSeq` advances past
+the seq the tree was built at (another seat acted), the menu re-fetches and rebuilds, preserving
+the navigation path where the same group labels still exist and otherwise resetting toward the
+root with a "some options changed" notice.
+
+Navigation is a **pure reducer**, **`menuNav.ts`**'s `menuReducer` (`open`/`push`/`pop`/`rebuild`
+actions over `{ levels, path, builtAtSeq, pathTruncated }`) — component-local state, never added
+to `consoleStore`. It calls a `MenuNode`'s lazy `children()` thunk only on an explicit `push` or
+while re-walking a preserved path on `rebuild`, never pre-walking the whole tree (legal-command
+spaces can be large). A group node pushes a level; a plain leaf goes straight to confirm; a
+collapsed-count leaf (`node.collapsedCount !== undefined` — `PlaceStartingForces`/`Retreat`/
+`DiscardCombatCards`, which stand in for N combinatorial list-field variants) opens its editor
+first as the selection step (`leafOpensEditor`).
+
+**`ConfirmSend.tsx`** shows `labelCommand` + the exact `toWireJson` (via `wireForDisplay`, which
+masks a face-down `RevealOrder` preview per the repo-wide "never display a face-down order's type
+before its reveal" rule), and offers Send / Edit (only when the command spec declares editable
+aspects) / Back. Submission is classified by the pure **`submit.ts`**'s `runSubmit`: accepted →
+`sent` (return to the menu — events narrate via `EventFeed`, never re-printed here); rejected +
+editable → `reject-editable` (the 3-line rejection sticks above the confirm screen, loop back to
+edit/retry); rejected + non-editable → `reject-sticky` (return to menu, rejection shown as a
+one-shot sticky notice); a thrown `ApiVersionError` → a blocking `fatal` banner (the one
+unrecoverable case — client is out of date); any other thrown transport error → a one-shot `error`
+notice. A collapsed-leaf command opens its editor *before* any confirm screen; backing out of that
+initial editor backs out of the whole leaf.
+
+Four thin React **editor drivers**, each a component over a pure `core` editor module, sharing an
+`EditorProps` shape (`editorTypes.ts`: `{ command, view, catalog, onConfirm, onCancel }`):
+
+- **`PaymentEditor.tsx`** — one row per spendable resource card with −/+ (clamp at 0, no upper
+  clamp — the server validates), reset-to-suggested / clear-all, an advisory tally line; over
+  `buildPaymentOptions`/`createPaymentState`/`inc`/`dec`/`reset`/`clearAll`/`toWire`.
+- **`CardSetEditor.tsx`** — a checkbox list of the viewer's hand for `DiscardCombatCards`,
+  preselected from the canonical set; over `cardSetChoices`/`withCards`.
+- **`RetreatEditor.tsx`** — a checkbox list of the viewer's units in the open battle's area for
+  `Retreat`, preselected from the canonical list, selection keyed by `idKey`; over
+  `retreatUnitChoices`/`withRetreatUnits`.
+- **`StartingForcesEditor.tsx`** — one row per starting-roster unit with an area-index picker for
+  `PlaceStartingForces`, edits accumulated immutably; over `startingForcesRows`/
+  `withAreaAssignment`.
+
+**No client-side rulebook** anywhere in this stream: fetch legal commands → menu → pick → POST
+verbatim, exactly the "legality lives on the server, always" principle `ui-console` itself is
+built on (`ui-console/docs/design/README.md`'s load-bearing decision #1). Menu/editor state is
+entirely component-local — `consoleStore` is untouched by Stream D, despite the frozen-shape
+comment marking where it *could* have gone.
+
+**Deferred stretch:** the plan's optional "manual compose / raw send" affordance (an advanced/debug
+path for building an arbitrary command by hand) was **not built** this phase. A disabled
+`[manual compose]` button in `DoMenu.tsx`'s root-level extras marks the spot, with a tooltip
+noting it's deferred.
+
+### 11.7 Tests
+
+34 test files / 407 tests pass in `ui-browser` as of Phase 2 (from a 23-file / 309-test baseline
+before this work — §9). All 11 new files live under `src/console/`:
+
+| File | Covers |
+|---|---|
+| `connectionConfig.test.ts` | Load/save/coerce/redact round-trips against a fake `KeyValueStore`; tolerant defaulting on garbage/missing JSON |
+| `importBoundary.test.ts` | Scans every non-test `src/console/**` source: no `node:*`/Node-builtin import, no reach into `ui-console/src/**`, no import of the Node-only `tui`, no import of a `core/**/*.test.ts` — the boundary guard for §11.2's seam |
+| `consoleStore.test.ts` | The zustand slice's setters/caps (`EVENT_TAIL_CAP`/`NOTICE_CAP`), `resetSeatProjection`, `syncSeatMeta` |
+| `sessionWiring.test.ts` | `wireSession`'s callback→store wiring against a real `GameSession` + a fake `ServerClientLike`/`streamFactory` — no network, no React |
+| `sessionActions.test.ts` | `addSeat`/`switchSeat`/`setHotseat`/`resync`'s success paths, error→notice mapping per typed transport error, and the seat-projection-reset policy |
+| `menuNav.test.ts` | `menuReducer`'s `open`/`push`/`pop`/`rebuild`, path-preservation and truncation-detection on `rebuild` |
+| `submit.test.ts` | `runSubmit`'s five outcome branches against a fake `{ submit }` session |
+| `screenSelection.test.ts` | `defaultScreen`'s battle/setup/board frame-stack logic against minimal fake views |
+| `connectionLabel.test.ts` | The `StreamState → ConnectionLabel` mapping |
+| `browserAnsi.test.ts` | `padSeq` formatting; `colorForPlayer`'s determinism (same name ⇒ same color) and `undefined` for no player |
+| `screenBuilders.test.ts` | `buildScreenLines`' dispatch table for every `ScreenKey` |
+
+The cross-repo wire-contract drift alarm (`ui-console`'s ch. 8 / `wireManifest.test.ts`) stays in
+`ui-console`; `ui-browser` adds no second mirror, per §11.2.
+
+### 11.8 Deviation from the plan: tabbed, not stacked
+
+The plan's doc 03 (panel-shell-and-screens) specified a single **stacked** panel: `ConnectBar` at
+top, a `ScreenTabs` screen selector below it, the selected screen's body, then a live `EventFeed`
+underneath, then a "do ▸ open command menu" slot at the bottom — everything visible at once in one
+scrolling column (see the doc's own ASCII layout diagram). Implementing that literally would have
+buried the two things a player actually needs moment-to-moment — the live narration and the
+ability to act — under the seven-screen visualization stack the terminal exposes, and would have
+made an in-progress command-menu drill-down (potentially several levels deep, per §11.6) compete
+for the same vertical space as a growing event feed.
+
+Per user direction during the build, the panel was revised into the **three-tab IA** described in
+§11.5: **Log** and **Actions** promoted to top-level, primary tabs; the seven visualization
+screens **demoted** to a single **Overview** tab. `ConnectBar` and the status line stay as
+persistent chrome above the tabs (unchanged from the plan's intent — just no longer stacked above
+a single unified content column). This means the shipped console is deliberately **not a 1:1 clone**
+of `ui-console`'s screen list as top-level chrome — it's organized around what the plan's own doc
+03 called "what a player actually needs," re-prioritized after seeing the stacked layout's
+trade-offs. The code wins; `ConsolePanel.tsx`'s header comment documents the revision in place.
+
+### 11.9 Phase-3 seam (documented, not pre-wired)
+
+`ConsoleProvider`'s `GameSession` is, as of Phase 2, the only real-server client anywhere in
+`ui-browser` — the map/HUD side still runs entirely on `MockEngineClient` (§2.6). Phase 3 may
+introduce a real `EngineClient` implementation backed by this same `GameSession`, unifying the map
+and the console onto one live connection instead of two independent ones. Phase 2 deliberately
+keeps them **strictly separate** — no shared store, no shared session, no shared engine seam — so
+this is a seam to grow into later, not a partially-built abstraction today. `TODO(phase-3)` comments
+mark the two concrete spots: `ConsoleProvider.tsx`'s header comment (where `GameSession` and
+`MockEngineClient` would need to unify behind one seam) and `connectionConfig.ts`'s `baseUrl` field
+(`TODO(phase-prod)`, the same seam from the transport/identity side, §11.3).
+
+---
+
+[← 10 · Known limitations](./10-known-limitations.md) · [Overview](../ui-design.md)
