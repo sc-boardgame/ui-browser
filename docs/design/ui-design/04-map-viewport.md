@@ -100,13 +100,16 @@ editing geometry — none of the current fixtures need this (`rotationY` is unse
 
 ### 4.4 Tokens & attachments
 
-Most planet attachments are primitive `three` meshes, but two use real models/textures instead of
+Most planet attachments are primitive `three` meshes, but three use real models/textures instead of
 a flat color: the z-axis marker (Iteration 2 — a **textured** `CircleGeometry` half-disc with a
-real JPG mapped onto it) and, **as of Iteration 2.1, the order marker** — no longer a flat-colored
+real JPG mapped onto it), **as of Iteration 2.1, the order marker** — no longer a flat-colored
 primitive prism, it's now the real `hexagon.obj` model (the plan's optional asset set F, unused
-until this fix) textured with the real Terran order-marker art (see the table below).
-`public/assets/models/` contains the four `World*.obj` variants the current fixtures reference
-(`WorldLR.obj`, `WorldLRD.obj`, `WorldULD.obj`, `WorldUD.obj` — see §4.2 item 1) plus `hexagon.obj`.
+until this fix) textured with the real Terran order-marker art (see the table below) — and, as of
+this branch, the **unit group** token (a real per-race `.obj` model painted the owner's faction
+color, no texture — see the table row below). `public/assets/models/` contains the four
+`World*.obj` variants the current fixtures reference (`WorldLR.obj`, `WorldLRD.obj`, `WorldULD.obj`,
+`WorldUD.obj` — see §4.2 item 1) plus `hexagon.obj`; `public/assets/models/units/` holds the 35
+per-race unit `.obj` models (see the table row below).
 Sizes are derived from `PLANET_DISC_RADIUS` in `src/scene/sceneConstants.ts` (the order marker's
 uniform scale, `ORDER_MARKER_SCALE`, is likewise derived from it — see below). Iteration 2
 subdivides each planet's face into `areaCount` (2/3/4)
@@ -118,7 +121,7 @@ against per-area centroids and other calibrated art-space points rather than the
 | Area anchor + drop target | `src/scene/map/AreaMarkers.tsx` | Subtle ring at each area's centroid (`src/scene/map/areas.ts`'s `areaSnappoints`); registers one `DropTarget` per area | N/A (drop surface) |
 | Route marker anchor + placeholder token | `src/scene/map/RouteMarkers.tsx` | Hex ring at the world-space midpoint of every real connection (`src/scene/map/routes.ts`'s `routeSnappoints`); registers one `DropTarget` per snappoint (**iter. 3, A5** — `kind: 'slot'`, accepts `'routeMarker'`) and renders a `RouteMarkerToken` for every `gameStore.routeMarkers` entry currently pointing at it | **Yes, as of iter. 3** — the placeholder token dragged onto/off a route snappoint |
 | Order marker (stacked) | `src/scene/map/tokens/OrderSlots.tsx`'s `OrderMarkerStack` | **Iter. 2.1**: the real `hexagon.obj` model (a thin hexagonal prism), textured with the real Terran order-marker art (build/mobilize/research/special-order JPGs keyed by `OrderSlot.kind`), scaled up by `ORDER_MARKER_SCALE`; no longer owner-tinted — the art itself conveys the order type. All of a planet's order markers still pile at ONE exact planet-local point (no radial spread), differing only in `+Y` per `orderStackY`. **Iter. 3, A2**: `ORDER_MARKER_SCALE` trimmed slightly (`disc·0.30 → disc·0.27`) and `ORDER_HEX_LOCAL` nudged right + slightly down (`{u:-0.58,v:-0.6} → {u:-0.5,v:-0.64}`) | No (static placeholder) |
-| Unit group | `src/scene/map/tokens/UnitGroupTokens.tsx` + `UnitChip.tsx` | Owner-colored box + count `<Text>`, positioned at its own area's centroid — **iter. 2.1**: real per-area membership via `UnitGroup.areaIndex` (see below), not round-robin display. **Iter. 3, A4**: the box is roughly half its old size (`UNIT_TOKEN_SIZE = disc·0.34 → disc·0.16`), and multiple groups sharing one area now cluster in a die-pip pattern (`clusterOffsets`, see below) instead of spreading in a single overflowing row | **Yes** — the one draggable in-area token type |
+| Unit group | `src/scene/map/tokens/UnitGroupTokens.tsx` + `UnitModel.tsx` | **Real per-race `.obj` model** (replaces the deleted `UnitChip.tsx` box+count chip): `useUnitModel.ts` loads the OBJ (`useLoader(OBJLoader)`), merges its mesh geometries, and bakes `unitModelGeometry.ts`'s `unitModelTransform(bounds, UNIT_MODEL_HEIGHT)` — scaled to `UNIT_MODEL_HEIGHT` tall, centered on X/Z, base at y=0 — caching the final geometry per-url in a module `Map` (same pattern as `useWorldModel.ts`). `UnitModel.tsx` renders that geometry with a solid `meshStandardMaterial` painted the owner's FACTION color (from `ownerColor.ts`'s `makeOwnerVisuals`, not the old seat-based tint — the OBJs ship no usable textures) plus the same count `<Text>` label floating just above it. The specific model comes from `UnitGroup.unitDefId` through `tokens/unitModels.ts`'s `unitModelUrl(unitDefId, race)` (35 known def ids → `/assets/models/units/<id>.obj`; an absent/unrecognized id — e.g. live mode, which doesn't send one yet — falls back to the owner's race-representative model: marine/zealot/zergling). Positioned at its own area's centroid — **iter. 2.1**: real per-area membership via `UnitGroup.areaIndex` (see below), not round-robin display. **Iter. 3, A4**: `UNIT_TOKEN_SIZE` (now governing token spacing and count-text size rather than a box's own footprint) is roughly half its old value (`disc·0.34 → disc·0.16`), and multiple groups sharing one area cluster in a die-pip pattern (`clusterOffsets`, see below) instead of spreading in a single overflowing row | **Yes** — the one draggable in-area token type |
 | Z-axis route marker + snappoint | `src/scene/map/tokens/ZAxisMarker.tsx` | **Textured** half-disc (`/assets/z-axis/yellow.jpg`), one per flagged dangling stub — **replaces the old `ConquestChip.tsx`, which is deleted**. **Iter. 3, B**: re-textured with authored UVs (no more black margin), repositioned so its flat edge caps the stub seam, and now also renders an anchor ring + registers a `'slot'`/`'routeMarker'` `DropTarget` + an initial `RouteMarkerToken`, exactly like a normal route snappoint (see below) | The half-disc itself: No. **Iter. 3**: its snappoint carries a draggable `RouteMarkerToken`, same as a real route |
 
 - **Area subdivision & snappoints** (`src/scene/map/areas.ts`, unit-tested in `areas.test.ts`):
@@ -245,9 +248,15 @@ against per-area centroids and other calibrated art-space points rather than the
   **UV-space crop, not a luminance/chroma-key shader**, the same family of technique used for
   planet faces (§4.2 item 3), just retargeted from a repeat/offset trim to authored per-vertex UVs.
 
-Owner colors resolve through `src/scene/map/ownerColor.ts`'s `makeColorOf(players)`, which builds a
-`Map<PlayerId, colorIndex>` once and returns a lookup closure calling `playerColor()` from
-`src/state/palette.ts`.
+Owner colors now resolve through **faction**, not seat: `src/scene/map/ownerColor.ts`'s
+`makeColorOf(players)` builds a `Map<PlayerId, heroArt>` once and returns a lookup closure calling
+`factionColorFromHeroArt()` from `src/state/factions.ts` (identity is the LEADER SLUG — the basename
+of `PlayerSummary.heroArt` — not `colorIndex`, so two players on the same faction render the same
+color regardless of seating order; see §6). The same module also exports `makeOwnerVisuals(players)
+=> (ownerId) => { color, unitModelUrl, race }`, used wherever a token needs the owner's race and
+race-representative model url alongside their color (`UnitGroupTokens.tsx`, `DragLayer.tsx`) — see
+the unit-group row above. (`palette.ts`'s `playerColor`/`raceColor` still exist and are used
+elsewhere, e.g. base markers.)
 
 ### 4.5 Pan & zoom
 
@@ -287,9 +296,12 @@ fromRoute: marker.routeId }` — a route-marker drag originates at a route snapp
 hence the separate `fromRoute` field (`uiStore.ts`'s `DragState`, mirrored from
 `src/scene/dnd/types.ts`'s `DragKind` union, which also gained `'routeMarker'`).
 `DragLayer.tsx` picks which floating token to render via `switch (drag.kind)` — `'unitGroup'`
-renders a floating `UnitChip` (unchanged); `'routeMarker'` looks up the marker in
-`gameStore.routeMarkers` and renders a floating `RouteMarkerToken` look-alike instead (previously
-this branch didn't exist, so a `'routeMarker'` drag would have rendered nothing).
+resolves the dragged group's owner visuals via `makeOwnerVisuals` and renders a floating `UnitModel`
+(the same real per-race model component the on-planet token uses, per the unit-group row above —
+still drags the same way, only the rendered token changed from the old box chip); `'routeMarker'`
+looks up the marker in `gameStore.routeMarkers` and renders a floating `RouteMarkerToken` look-alike
+instead (previously this branch didn't exist, so a `'routeMarker'` drag would have rendered
+nothing).
 
 **Orchestration** (`src/scene/controls/useDragToken.ts`, mounted once by `<DragLayer>`): a `useEffect`
 keyed on `drag` installs `window` `pointermove`/`pointerup` listeners for the duration of the drag.

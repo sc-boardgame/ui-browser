@@ -8,10 +8,28 @@
 | Chrome background | `#0b0e14` → `#12151d` gradient/alt | `index.css` `--chrome-bg[-alt]`, `scene/constants.ts` `CHROME_BG[_ALT]` |
 | Accent / play boundary | `#3ad0b0` (cyan-green) | `--panel-accent`, `PANEL_ACCENT`, `PLAY_BOUNDARY_COLOR` |
 | Space background | `#05060a` | `SPACE_BACKGROUND` (Canvas clear color) |
-| Player palette | red/blue/green/yellow/orange/purple, listed above | `state/palette.ts` |
+| Player palette | red/blue/green/yellow/orange/purple, listed above — **as of the unit-models/faction-colors branch, assigned by FACTION (the leader slug parsed from `PlayerSummary.heroArt`), not by `colorIndex`/seat** — see §6's faction registry | `state/palette.ts` (raw values), `state/factions.ts` (faction assignment) |
+| Faction accent (HUD) | `--faction-accent`, defaults to `var(--panel-accent)` | `index.css`, set at runtime by `hud/useFactionTheme.ts` from `factionAccentColor(players, localPlayerId)` (`state/factionTheme.ts`) — see the note below the faction-color table |
 | Radii | `2px` (sm), `6px` (md) | `--radius-sm/-md` |
 | Spacing | `4px`, `8px` steps | `--space-1/-2` |
 | Card aspect | `2089/1354 ≈ 1.543` | `hud/common/cardGeometry.ts` `CARD_ASPECT` (shared by every card size everywhere) |
+
+### Faction → color (`src/state/factions.ts`)
+
+| Faction | Leader slug (`heroArt` basename) | Color |
+|---|---|---|
+| RAYNOR | `jimraynor` | `#3f78c9` (blue) |
+| MENGSK | `arcturusmengsk` | `#d64545` (red) |
+| KERRIGAN | `queenofblades` | `#8b5cc9` (purple) |
+| OVERMIND | `theovermind` | `#4caf6b` (green) |
+| ALDARIS | `aldaris` | `#d98336` (orange) |
+| TASSADAR | `tassadar` | `#e0b53a` (yellow) |
+
+These are exactly the six `PLAYER_COLORS` values, reassigned from seat order to faction identity
+(§6). HUD accents (the `PlayBoundary` frame, `TopBar`'s active-phase highlight,
+`PlayerOverviewCard`'s active-player indicator, a `FactionPanel` accent edge) follow the **local**
+player's faction via `--faction-accent`; console/card/resource chrome deliberately stayed cyan
+(`--panel-accent`).
 
 ### Placeholder-vs-real-asset policy, as actually built
 
@@ -22,14 +40,15 @@
 | C — Planet markers | **Real** | `public/assets/planets/{erebusstation,vyctorv,tarsonis,bhekarro}.jpg` — the 4-planet Iteration 2 cluster (down from 7 in Iteration 1, see §6); source filenames encode direction/areaCount (`planetManifest.ts`) but are copied to these stable public names |
 | D — World models | **Real** | `public/assets/models/{WorldLR,WorldLRD,WorldULD,WorldUD}.obj` — the 4 direction-combos the current fixtures resolve to (Iteration 2 dropped `WorldUR.obj`, added `WorldULD.obj`/`WorldUD.obj`), not the full permitted set |
 | E — Event cards | **Real (individual files, iter. 2)** | `public/assets/cards/event/{101,102,103}.jpg` — 3 high-quality phase-sorted cards, copied as-is; **the old sprite-sheet-slicing pipeline (set E in Iteration 1) is retired** — see §5's event-card note. `eventCardGrid.ts` remains in the tree, unused |
-| F — Token OBJs | **Not used** | No files copied; every planet attachment is a primitive mesh (see §4.4) |
+| F — Token OBJs | **Real, as of the unit-models branch** | `hexagon.obj` (order markers, since Iteration 2.1) plus `public/assets/models/units/*.obj` (35 per-race unit models — see the "Unit models" row below); no longer "not used" |
+| Unit models (unit-models branch) | **Real** | `public/assets/models/units/*.obj` — 35 per-race models (12 terran, 11 protoss, 12 zerg — see `scene/map/tokens/unitModels.ts`'s `UNIT_MODEL_DEFS`), copied by `scripts/prep-assets.mjs`'s `UNIT_MODEL_FILES`; each unit-group token renders its own unit's model (fallback: the owner's race-representative marine/zealot/zergling), painted solid in the owner's faction color — no textures, since the source OBJs ship none |
 | Z-axis markers (iter. 2) | **Real (textured)** | `public/assets/z-axis/yellow.jpg` (1024², no alpha) — the only color shipped; see §4.4 |
 | Resource cards + headers (iter. 2) | **Real** | `public/assets/resources/{header-crystal.png, header-gas.png, bhekarro-{1,2,3}.jpg, vyctorv-1.jpg, tarsonis-{1,2}.jpg}` — renamed on copy from spaced source filenames (e.g. `Bhekar Ro 1.jpg` → `bhekarro-1.jpg`). `header-crystal.png`/`header-gas.png` (592×208 / 592×223, `catalog.resourceHeaders.crystal`/`.gas`) were copied and dimension-tested since Iteration 2 for the since-retired `ResourceCards.tsx`, then had no live consumer once Iteration 3's `ResourceSummaryPanel` replaced it — **Iteration 3.1 (item 6B) wires them into `<ResourceModal>`** as the default-resource column headers, so they're actually rendered again, with no new asset files added |
 | Worker/resource-summary blanks (iter. 3) | **Real** | `public/assets/resources/workerpool.png` (1415×501, RGBA — one image, both labelled halves), `resources/crystal-blank.png` (592×208, RGBA), `resources/gas-blank.png` (592×223, RGBA) — backgrounds for the compact `ResourceSummaryPanel`'s worker-pool strip and crystal/gas fields; measured dimensions asserted in `scripts/assetDimensions.test.ts`'s `worker/resource blanks` block |
 | Worker symbol (iter. 3) | **Real, oversized source** | `public/assets/markers/special/worker.png` — copied from the Arcturus Terran marker set (race-generic for this prototype) but shipped at its full **6000×9000px / ~17MB** source resolution even though it's only ever drawn as a small icon (compact panel + draggable modal token); see [§10](./10-known-limitations.md) for the follow-up note |
 | Hero/faction logos (iter. 2) | **Real** | `public/assets/heroes/{arcturusmengsk,aldaris,queenofblades,jimraynor}.png` — near-square but wildly different native resolutions (382²–1126² px); rendered via `<FactionBadge imageSrc>` (`object-fit: contain`) |
 | Route-marker placeholder (iter. 3) | **`[PLACEHOLDER]`, by design** | No art added — `RouteMarkerToken` is a neutral primitive mesh (`ROUTE_MARKER_COLOR = '#c9d1dc'`, a thin hex prism), matching the plan's explicit "no real art this iteration" scope for the snappable placeholder marker |
-| Everything else | **`[PLACEHOLDER]`** | Unit tiles, module slots, active-player indicator, menu popover, icon stubs — still CSS/geometry/text, explicitly commented `[PLACEHOLDER]` at each component. (Faction badges and resource cards moved from this row to real-asset rows above in Iteration 2; the old conquest-chip placeholder is gone, replaced by the real textured z-axis marker. Iteration 3's `ResourceSummaryPanel` used to render one explicit `[PLACEHOLDER]` module-slot stub as its leading element, mirroring — not replacing — the real `<ModuleSlots>` in `BottomBar`; **Iteration 3.1 (item 1) removed that duplicate stub entirely** — the panel is now just its four resource fields.) |
+| Everything else | **`[PLACEHOLDER]`** | Module slots, active-player indicator, menu popover, icon stubs — still CSS/geometry/text, explicitly commented `[PLACEHOLDER]` at each component. (Faction badges and resource cards moved from this row to real-asset rows above in Iteration 2; the old conquest-chip placeholder is gone, replaced by the real textured z-axis marker. Iteration 3's `ResourceSummaryPanel` used to render one explicit `[PLACEHOLDER]` module-slot stub as its leading element, mirroring — not replacing — the real `<ModuleSlots>` in `BottomBar`; **Iteration 3.1 (item 1) removed that duplicate stub entirely** — the panel is now just its four resource fields. **Unit-models branch**: on-map unit-group tokens moved from this row to the real-asset "Unit models" row above — unit *portraits* elsewhere in the HUD, if any, are unaffected by this branch.) |
 
 ### New design tokens (Iteration 3)
 
