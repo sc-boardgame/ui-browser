@@ -1,7 +1,9 @@
 // Browser connection config for the Phase-2 console panel — the localStorage-backed dev
 // stand-in for ui-console's Node flags/env/`sc-console.json` (doc 01 §1.5). Typed load/save of
-// `{ baseUrl, seats, adminToken? }` under one key. The connect/seat UI over this lives in
-// Stream C; this module is only the pure load/save/redact helpers (unit-tested).
+// `{ baseUrl, seats, adminToken?, activeSeat?, hotseat?, open? }` under one key — this is the
+// FULL persisted shape that survives a reload; `restoreConnection` (sessionActions.ts) is what
+// replays it back onto a freshly-built `GameSession`/store on mount. The connect/seat UI over this
+// lives in Stream C; this module is only the pure load/save/redact helpers (unit-tested).
 //
 // Tokens are secrets: nothing here logs them, and `redactConnection` produces a safe-to-log
 // shape. localStorage is the pragmatic DEV store — production token issuance is an open upstream
@@ -32,6 +34,13 @@ export interface ConsoleConnection {
   baseUrl: string
   seats: ConsoleSeat[]
   adminToken?: string
+  /** The last active seat's player name — restored on mount via `restoreConnection`
+   *  (sessionActions.ts) once its seat token has been re-added. Not a secret. */
+  activeSeat?: string
+  /** Hotseat auto-switch, restored verbatim on mount. Not a secret. */
+  hotseat?: boolean
+  /** Whether the floating panel was open, restored verbatim on mount. Not a secret. */
+  open?: boolean
 }
 
 /** The single localStorage key everything is stored under. */
@@ -61,6 +70,11 @@ function coerce(raw: unknown): ConsoleConnection {
   if (typeof obj.adminToken === 'string' && obj.adminToken.length > 0) {
     base.adminToken = obj.adminToken
   }
+  if (typeof obj.activeSeat === 'string' && obj.activeSeat.length > 0) {
+    base.activeSeat = obj.activeSeat
+  }
+  if (typeof obj.hotseat === 'boolean') base.hotseat = obj.hotseat
+  if (typeof obj.open === 'boolean') base.open = obj.open
   if (Array.isArray(obj.seats)) {
     base.seats = obj.seats
       .filter(
@@ -120,14 +134,24 @@ export function clearConnection(store: KeyValueStore | null = ambientStore()): v
 /** A safe-to-log projection: seat tokens and the admin token are masked so a connection object
  *  can be dropped into a log/devtools without leaking secrets. Use this instead of logging the
  *  raw config anywhere. */
-export function redactConnection(
-  conn: ConsoleConnection,
-): { baseUrl: string; seats: { player?: string; token: string }[]; adminToken?: string } {
+export function redactConnection(conn: ConsoleConnection): {
+  baseUrl: string
+  seats: { player?: string; token: string }[]
+  adminToken?: string
+  activeSeat?: string
+  hotseat?: boolean
+  open?: boolean
+} {
   const out: ReturnType<typeof redactConnection> = {
     baseUrl: conn.baseUrl,
     seats: conn.seats.map((s) => (s.player ? { player: s.player, token: mask(s.token) } : { token: mask(s.token) })),
   }
   if (conn.adminToken !== undefined) out.adminToken = mask(conn.adminToken)
+  // Not secrets — passed through verbatim so a redacted dump stays a complete, safe-to-log
+  // projection of the connection.
+  if (conn.activeSeat !== undefined) out.activeSeat = conn.activeSeat
+  if (conn.hotseat !== undefined) out.hotseat = conn.hotseat
+  if (conn.open !== undefined) out.open = conn.open
   return out
 }
 

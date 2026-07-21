@@ -61,6 +61,26 @@ describe('connectionConfig round-trip', () => {
     clearConnection(store)
     expect(loadConnection(store)).toEqual(defaultConnection())
   })
+
+  it('round-trips activeSeat/hotseat/open alongside baseUrl/seats', () => {
+    const store = memoryStore()
+    const conn: ConsoleConnection = {
+      baseUrl: 'http://localhost:7070',
+      seats: [{ player: 'player1', token: SECRET }, { player: 'player2', token: 'tok2' }],
+      activeSeat: 'player2',
+      hotseat: true,
+      open: true,
+    }
+    expect(saveConnection(conn, store)).toBe(true)
+    expect(loadConnection(store)).toEqual(conn)
+  })
+
+  it('round-trips hotseat/open when explicitly false (not dropped as falsy)', () => {
+    const store = memoryStore()
+    const conn: ConsoleConnection = { baseUrl: '', seats: [], hotseat: false, open: false }
+    saveConnection(conn, store)
+    expect(loadConnection(store)).toEqual(conn)
+  })
 })
 
 describe('connectionConfig missing-key / garbage tolerance', () => {
@@ -88,6 +108,38 @@ describe('connectionConfig missing-key / garbage tolerance', () => {
   it('ignores an empty adminToken', () => {
     const store = memoryStore({ [CONSOLE_CONNECTION_KEY]: JSON.stringify({ adminToken: '' }) })
     expect(loadConnection(store).adminToken).toBeUndefined()
+  })
+
+  it('defaults activeSeat/hotseat/open when keys are missing', () => {
+    const store = memoryStore({ [CONSOLE_CONNECTION_KEY]: JSON.stringify({ baseUrl: '' }) })
+    const conn = loadConnection(store)
+    expect(conn.activeSeat).toBeUndefined()
+    expect(conn.hotseat).toBeUndefined()
+    expect(conn.open).toBeUndefined()
+  })
+
+  it('drops wrong-typed activeSeat/hotseat/open instead of throwing', () => {
+    const store = memoryStore({
+      [CONSOLE_CONNECTION_KEY]: JSON.stringify({ activeSeat: 42, hotseat: 'yes', open: 'no' }),
+    })
+    const conn = loadConnection(store)
+    expect(conn.activeSeat).toBeUndefined()
+    expect(conn.hotseat).toBeUndefined()
+    expect(conn.open).toBeUndefined()
+  })
+
+  it('ignores an empty-string activeSeat', () => {
+    const store = memoryStore({ [CONSOLE_CONNECTION_KEY]: JSON.stringify({ activeSeat: '' }) })
+    expect(loadConnection(store).activeSeat).toBeUndefined()
+  })
+
+  it('coerces boolean hotseat/open verbatim, including false', () => {
+    const store = memoryStore({
+      [CONSOLE_CONNECTION_KEY]: JSON.stringify({ hotseat: true, open: false }),
+    })
+    const conn = loadConnection(store)
+    expect(conn.hotseat).toBe(true)
+    expect(conn.open).toBe(false)
   })
 })
 
@@ -125,5 +177,12 @@ describe('connectionConfig no token leakage', () => {
     // Masked form keeps only a short tail for correlation.
     expect(red.seats[0]!.token).toBe('***cret')
     expect(red.adminToken).toBe('***cret')
+  })
+
+  it('redactConnection passes activeSeat/hotseat/open through verbatim (not secrets)', () => {
+    const red = redactConnection({ ...conn, activeSeat: 'player1', hotseat: true, open: false })
+    expect(red.activeSeat).toBe('player1')
+    expect(red.hotseat).toBe(true)
+    expect(red.open).toBe(false)
   })
 })

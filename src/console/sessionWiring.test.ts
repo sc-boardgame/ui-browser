@@ -149,6 +149,20 @@ describe('wireSession: onEvent', () => {
     await flushMicrotasks()
     expect(useConsoleStore.getState().viewSeq).toBeUndefined()
   })
+
+  // Bug #3: the Actions menu (DoMenu.tsx) rebuilds only when `consoleStore.lastSeq` advances past
+  // the seq its tree was built at. Before this fix, `onEvent` appended to `eventTail` but never
+  // touched `lastSeq` (only `syncSeatMeta` did, on seat ops) — so the menu never noticed the
+  // player's own just-committed command's resulting events.
+  it('advances store.lastSeq to the delivered event\'s seq (bug #3)', async () => {
+    const f = makeFakes({ t1: 'player1' })
+    await f.session.addSeat('t1')
+    wireSession(f.session)
+
+    expect(useConsoleStore.getState().lastSeq).toBeUndefined()
+    f.streamOpts.onEvent(42, { '@kind': 'OrderPlaced' })
+    expect(useConsoleStore.getState().lastSeq).toBe(42)
+  })
 })
 
 describe('wireSession: onConnectionState', () => {
@@ -192,24 +206,32 @@ describe('wireSession: onTurnChange', () => {
 })
 
 describe('wireSession: hotseat auto-switch', () => {
-  // Bug 3 (hotseat did nothing) + Bug 4 (feed stale after an auto-switch): when a turn change makes
-  // it a held seat's turn and hotseat is on, the session auto-switches the active seat under the
-  // hood; the store must mirror the new active seat AND repopulate the feed with THAT seat's own
-  // redacted history (not keep the previous seat's events).
-  it('flips the store active seat and repopulates the new seat\'s feed on a hotseat turn change', async () => {
+  // Bug 3 (hotseat did nothing): when a turn change makes it a held seat's turn and hotseat is on,
+  // the session auto-switches the active seat under the hood; the store must mirror the new
+  // active seat. Bug 2 (Log tab incomplete across seat switches) means the feed must NOT be reset
+  // or reloaded on this auto-switch — it is a single accumulating log across every seat's stream,
+  // so events delivered before the switch stay in it and the switched-to seat's own subsequent
+  // events simply append.
+  it('flips the store active seat and leaves the accumulating feed untouched on a hotseat turn change', async () => {
     vi.useFakeTimers()
     const f = makeFakes({ t1: 'player1', t2: 'player2' })
     await f.session.addSeat('t1') // player1 active
     await f.session.addSeat('t2')
-    // Give player2 a prior per-seat history (as if it had streamed while active before).
     await f.session.setActiveSeat('player2')
     f.streamOpts.onEvent(1, { '@kind': 'OrderPlaced' })
     f.streamOpts.onEvent(2, { '@kind': 'OrderPlaced' })
-    await f.session.setActiveSeat('player1') // player1 active again; player2 log retains [1,2]
+    await f.session.setActiveSeat('player1') // player1 active again
     f.session.hotseatEnabled = true
     wireSession(f.session)
-    // A stale previous-seat feed line is currently showing.
-    useConsoleStore.setState({ activeSeat: 'player1', eventTail: [{ seq: 99, event: { '@kind': 'X' }, receivedAt: 0 }] })
+    // Wiring happened after the above events, so the store doesn't have them yet; seed it to
+    // mirror what a live session would have accumulated (events 1,2 already delivered).
+    useConsoleStore.setState({
+      activeSeat: 'player1',
+      eventTail: [
+        { seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 0 },
+        { seq: 2, event: { '@kind': 'OrderPlaced' }, receivedAt: 0 },
+      ],
+    })
 
     // player2 becomes current; an event arrives on player1's active stream -> debounced turn check.
     f.status = { round: 1, phase: 'PLANNING', currentPlayer: 'player2' }
@@ -218,7 +240,8 @@ describe('wireSession: hotseat auto-switch', () => {
 
     const s = useConsoleStore.getState()
     expect(s.activeSeat).toBe('player2') // hotseat auto-switched, mirrored to the store
-    expect(s.eventTail.map((e) => e.seq)).toEqual([1, 2]) // player2's OWN history, stale lines gone
+    expect(s.eventTail.map((e) => e.seq)).toEqual([1, 2, 3]) // accumulated, not reset/reloaded
+    expect(s.viewSeq).toBeDefined() // the per-seat view WAS reset + refetched for the new seat
   })
 
   it('does not switch or reset the feed when hotseat is off', async () => {

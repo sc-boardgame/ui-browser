@@ -22,6 +22,7 @@
  */
 import { create } from 'zustand'
 import type { GameSession, LoggedEvent, PlayerView, StreamState } from 'sc-console/core'
+import { loadConnection, saveConnection } from './connectionConfig'
 
 /** Which panel screen is currently showing (Stream C renders each via the matching `core`
  *  `build*` function). 'status' needs no view — it renders from the connection/notices/status
@@ -36,6 +37,8 @@ export interface ConsoleStore {
   // ---- panel chrome ----
   /** Is the floating panel visible? Stream C's vertical toggle button flips this. */
   open: boolean
+  /** Flips `open` and persists it to `connectionConfig` (best-effort; a no-op with no ambient
+   *  `localStorage`, e.g. under test) so a reload restores the panel to how it was left. */
   toggleOpen: () => void
 
   // ---- connection & seats (projected from the session; see syncSeatMeta) ----
@@ -53,10 +56,13 @@ export interface ConsoleStore {
   /** Ring buffer of `onNotice` lines, capped at `NOTICE_CAP`. */
   notices: string[]
 
-  // ---- the current view (re-fetched on staleness) + the active seat's event tail ----
+  // ---- the current view (re-fetched on staleness) + the accumulated event tail ----
   view: PlayerView | undefined
   viewSeq: number | undefined
-  /** Capped tail of the active seat's event log, capped at `EVENT_TAIL_CAP`. */
+  /** A single, monotonic, seq-deduped tail accumulated from EVERY seat's stream over the life of
+   *  this connection (bug #2 — the console holds all seats, so the Log tab shows one gap-free
+   *  history) — capped at `EVENT_TAIL_CAP`. Cleared ONLY by `connect()` (`resetSeatProjection`); a
+   *  seat switch/resync/hotseat auto-switch must NOT clear or reload it (see `resetView`). */
   eventTail: LoggedEvent[]
 
   // ---- which screen the panel shows ----
@@ -73,21 +79,32 @@ export interface ConsoleStore {
   // ---- setters (called by ConsoleProvider's session-callback wiring + action wrappers + UI) ----
   setBaseUrl: (baseUrl: string) => void
   setConnectionState: (state: StreamState) => void
-  /** Appends one event to the tail (capped). The session already guarantees `onEvent` fires
-   *  exactly once per newly-inserted event (seq-dedup'd), so no de-dup is done here. */
+  /**
+   * Appends one event to the tail (capped) and advances `lastSeq` to it — the ONLY place
+   * `lastSeq` moves on an event (seat ops separately sync it via `syncSeatMeta`). Seq-deduped and
+   * monotonic: an event whose `seq` is <= the newest seq already in the tail is ignored (a safety
+   * net for a resync/re-bootstrap re-delivering a seq the tail already has — events otherwise
+   * arrive strictly increasing). This is what makes `eventTail` safe to accumulate across seat
+   * switches (bug #2): every active seat's stream feeds the SAME tail, so a duplicate delivered by
+   * a fresh per-seat bootstrap is dropped instead of appended twice.
+   */
   appendEvent: (e: LoggedEvent) => void
   setView: (view: PlayerView, seq: number) => void
-  /** Replace the whole event tail (capped at `EVENT_TAIL_CAP`). Used on a seat change to repopulate
-   *  the feed with the NEW active seat's OWN redacted history from the session's per-seat log — so
-   *  switching to a held seat shows that seat's events, not a blank feed. */
-  setEventTail: (tail: readonly LoggedEvent[]) => void
   pushNotice: (line: string) => void
   setCurrentPlayer: (player: string | null) => void
   /** Pull activeSeat/seats/hotseat/lastSeq off the session. Called after any seat/hotseat op and
    *  from `onTurnChange` (a hotseat auto-switch changes the active seat under the hood). */
   syncSeatMeta: (session: GameSession) => void
-  /** Clears `view`/`viewSeq`/`eventTail` — called on seat switch / resync / first `addSeat`
-   *  (per-seat redaction means a seat switch invalidates everything previously shown). */
+  /**
+   * Clears ONLY `view`/`viewSeq` — called on seat switch / resync / first `addSeat` (per-seat
+   * redaction means a seat switch invalidates the previously-shown view). Deliberately does NOT
+   * touch `eventTail`: the event feed is a single, monotonic, seq-deduped accumulation across
+   * every seat's stream for the whole connection (bug #2) — it must survive a seat switch, not be
+   * cleared or reloaded from the new seat's own (gappy) per-seat history.
+   */
+  resetView: () => void
+  /** Clears `view`/`viewSeq`/`eventTail` — called ONLY by `connect()` (a new base URL / fresh
+   *  session starts a fresh feed). NOT used for seat switch/resync/hotseat — see `resetView`. */
   resetSeatProjection: () => void
   setScreen: (screen: ScreenKey, arg?: string) => void
 }
@@ -108,7 +125,12 @@ export const useConsoleStore = create<ConsoleStore>((set) => ({
   screen: 'status',
   screenArg: undefined,
 
-  toggleOpen: () => set((s) => ({ open: !s.open })),
+  toggleOpen: () =>
+    set((s) => {
+      const open = !s.open
+      saveConnection({ ...loadConnection(), open })
+      return { open }
+    }),
 
   setBaseUrl: (baseUrl) => set({ baseUrl }),
 
@@ -116,21 +138,16 @@ export const useConsoleStore = create<ConsoleStore>((set) => ({
 
   appendEvent: (e) =>
     set((s) => {
+      const newestSeq = s.eventTail.at(-1)?.seq
+      if (newestSeq !== undefined && e.seq <= newestSeq) return {} // dedup / out-of-order guard
       const eventTail = [...s.eventTail, e]
       if (eventTail.length > EVENT_TAIL_CAP) {
         eventTail.splice(0, eventTail.length - EVENT_TAIL_CAP)
       }
-      return { eventTail }
+      return { eventTail, lastSeq: e.seq }
     }),
 
   setView: (view, seq) => set({ view, viewSeq: seq }),
-
-  setEventTail: (tail) =>
-    set(() => {
-      const eventTail =
-        tail.length > EVENT_TAIL_CAP ? tail.slice(tail.length - EVENT_TAIL_CAP) : [...tail]
-      return { eventTail }
-    }),
 
   pushNotice: (line) =>
     set((s) => {
@@ -148,6 +165,8 @@ export const useConsoleStore = create<ConsoleStore>((set) => ({
       hotseat: session.hotseatEnabled,
       lastSeq: session.lastSeq,
     }),
+
+  resetView: () => set({ view: undefined, viewSeq: undefined }),
 
   resetSeatProjection: () => set({ view: undefined, viewSeq: undefined, eventTail: [] }),
 

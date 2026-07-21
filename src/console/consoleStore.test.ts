@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { GameSession, type PlayerView } from 'sc-console/core'
 import { EVENT_TAIL_CAP, NOTICE_CAP, useConsoleStore } from './consoleStore'
+import { CONSOLE_CONNECTION_KEY, type KeyValueStore } from './connectionConfig'
 
 function resetStore(): void {
   useConsoleStore.setState({
@@ -84,6 +85,53 @@ describe('consoleStore: panel chrome', () => {
     useConsoleStore.getState().toggleOpen()
     expect(useConsoleStore.getState().open).toBe(false)
   })
+
+  // Reload-survival fix: toggleOpen persists `open` to connectionConfig (via its default
+  // `ambientStore()`, i.e. real `localStorage`) so a reload restores the panel to how it was left.
+  // Vitest's default 'node' environment has no DOM localStorage, so this test installs a minimal
+  // in-memory stand-in on `globalThis.localStorage` for its duration — `ambientStore()` picks up
+  // whatever satisfies the structural `KeyValueStore` interface there.
+  describe('toggleOpen persistence (via ambient localStorage)', () => {
+    let memory: Map<string, string>
+    let fakeLocalStorage: KeyValueStore
+    const original = (globalThis as { localStorage?: KeyValueStore }).localStorage
+
+    beforeEach(() => {
+      memory = new Map()
+      fakeLocalStorage = {
+        getItem: (k) => (memory.has(k) ? memory.get(k)! : null),
+        setItem: (k, v) => void memory.set(k, v),
+        removeItem: (k) => void memory.delete(k),
+      }
+      ;(globalThis as { localStorage?: KeyValueStore }).localStorage = fakeLocalStorage
+    })
+
+    afterEach(() => {
+      ;(globalThis as { localStorage?: KeyValueStore }).localStorage = original
+    })
+
+    it('persists open:true/false across toggles under the documented storage key', () => {
+      useConsoleStore.getState().toggleOpen() // false -> true
+      let stored = JSON.parse(memory.get(CONSOLE_CONNECTION_KEY)!)
+      expect(stored.open).toBe(true)
+
+      useConsoleStore.getState().toggleOpen() // true -> false
+      stored = JSON.parse(memory.get(CONSOLE_CONNECTION_KEY)!)
+      expect(stored.open).toBe(false)
+    })
+
+    it('preserves previously-persisted seats/baseUrl alongside the new open value', () => {
+      memory.set(
+        CONSOLE_CONNECTION_KEY,
+        JSON.stringify({ baseUrl: 'http://localhost:7070', seats: [{ token: 't1', player: 'p1' }] }),
+      )
+      useConsoleStore.getState().toggleOpen()
+      const stored = JSON.parse(memory.get(CONSOLE_CONNECTION_KEY)!)
+      expect(stored.open).toBe(true)
+      expect(stored.baseUrl).toBe('http://localhost:7070')
+      expect(stored.seats).toEqual([{ token: 't1', player: 'p1' }])
+    })
+  })
 })
 
 describe('consoleStore: eventTail cap', () => {
@@ -103,6 +151,30 @@ describe('consoleStore: eventTail cap', () => {
     expect(tail).toHaveLength(EVENT_TAIL_CAP)
     expect(tail[0]!.seq).toBe(25) // oldest 25 dropped
     expect(tail.at(-1)!.seq).toBe(EVENT_TAIL_CAP + 24)
+  })
+})
+
+describe('consoleStore: appendEvent — lastSeq advances + dedup (bug #3 / bug #2)', () => {
+  it('advances lastSeq to the newly-appended event\'s seq', () => {
+    const { appendEvent } = useConsoleStore.getState()
+    expect(useConsoleStore.getState().lastSeq).toBeUndefined()
+    appendEvent({ seq: 5, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
+    expect(useConsoleStore.getState().lastSeq).toBe(5)
+    appendEvent({ seq: 6, event: { '@kind': 'OrderPlaced' }, receivedAt: 2 })
+    expect(useConsoleStore.getState().lastSeq).toBe(6)
+  })
+
+  it('ignores a re-delivered seq (<= the newest already in the tail) and leaves lastSeq unchanged', () => {
+    const { appendEvent } = useConsoleStore.getState()
+    appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
+    appendEvent({ seq: 2, event: { '@kind': 'OrderPlaced' }, receivedAt: 2 })
+    appendEvent({ seq: 2, event: { '@kind': 'DUPLICATE' }, receivedAt: 3 }) // re-delivered
+    appendEvent({ seq: 1, event: { '@kind': 'OUT_OF_ORDER' }, receivedAt: 4 }) // stale
+
+    const s = useConsoleStore.getState()
+    expect(s.eventTail.map((e) => e.seq)).toEqual([1, 2])
+    expect(s.eventTail.map((e) => e.event['@kind'])).toEqual(['OrderPlaced', 'OrderPlaced'])
+    expect(s.lastSeq).toBe(2)
   })
 })
 
@@ -132,7 +204,7 @@ describe('consoleStore: view + seat-switch reset', () => {
     expect(useConsoleStore.getState().viewSeq).toBe(42)
   })
 
-  it('resetSeatProjection clears view/viewSeq/eventTail (per-seat redaction reset)', () => {
+  it('resetSeatProjection clears view/viewSeq/eventTail (used ONLY by connect() — a fresh session)', () => {
     useConsoleStore.getState().setView(makeView('player1'), 42)
     useConsoleStore.getState().appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
     expect(useConsoleStore.getState().eventTail).toHaveLength(1)
@@ -142,6 +214,19 @@ describe('consoleStore: view + seat-switch reset', () => {
     expect(useConsoleStore.getState().view).toBeUndefined()
     expect(useConsoleStore.getState().viewSeq).toBeUndefined()
     expect(useConsoleStore.getState().eventTail).toEqual([])
+  })
+
+  it('resetView clears ONLY view/viewSeq, leaving eventTail intact (bug #2 — seat-switch path)', () => {
+    useConsoleStore.getState().setView(makeView('player1'), 42)
+    useConsoleStore.getState().appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
+    useConsoleStore.getState().appendEvent({ seq: 2, event: { '@kind': 'OrderPlaced' }, receivedAt: 2 })
+
+    useConsoleStore.getState().resetView()
+
+    const s = useConsoleStore.getState()
+    expect(s.view).toBeUndefined()
+    expect(s.viewSeq).toBeUndefined()
+    expect(s.eventTail.map((e) => e.seq)).toEqual([1, 2]) // NOT cleared
   })
 })
 

@@ -30,7 +30,7 @@ import type { ReactNode } from 'react'
 import { GameSession } from 'sc-console/core'
 import type { EventStreamLike, ServerClientLike, StreamFactoryOptions } from 'sc-console/core'
 import { useConsoleStore } from './consoleStore'
-import { loadConnection, saveConnection } from './connectionConfig'
+import { loadConnection, saveConnection, type ConsoleConnection } from './connectionConfig'
 import { wireSession } from './sessionWiring'
 import * as actions from './sessionActions'
 import { ConsoleContext, type ConsoleContextValue } from './ConsoleContext'
@@ -57,10 +57,14 @@ function buildSession(
 
 export function ConsoleProvider({ children, client, streamFactory }: ConsoleProviderProps) {
   // Stable across StrictMode's double-invoke of render in dev — same pattern as
-  // EngineProvider.tsx's clientRef.
+  // EngineProvider.tsx's clientRef. `initialConnRef` captures the SAME loaded connection the
+  // session below was built from, so the restore effect (below) replays exactly what this mount
+  // saw — not a second, potentially-changed read of storage.
   const sessionRef = useRef<GameSession>(undefined)
+  const initialConnRef = useRef<ConsoleConnection>(undefined)
   if (!sessionRef.current) {
     const conn = loadConnection()
+    initialConnRef.current = conn
     useConsoleStore.getState().setBaseUrl(conn.baseUrl)
     sessionRef.current = buildSession(conn.baseUrl, conn.adminToken, client, streamFactory)
   }
@@ -75,6 +79,22 @@ export function ConsoleProvider({ children, client, streamFactory }: ConsoleProv
         if (pendingCloseRef.current) sessionRef.current?.close()
       })
     }
+  }, [])
+
+  // Restore persisted seats/activeSeat/hotseat/open onto the freshly-built session above — the
+  // restore half of the reload-survival fix (doc: connectionConfig's stored shape). This is async
+  // (re-adding a seat token round-trips to the server), so — unlike `sessionRef`'s synchronous
+  // guarded-construction-in-render above — it has to run from an effect. `restoredRef` is the
+  // async analog of that same one-shot discipline: React's dev StrictMode double-invokes this
+  // effect (setup -> cleanup -> setup) on the initial mount, and without a guard the second setup
+  // would re-issue every `addSeat` network call a second time. The ref persists across that
+  // double-invoke (only the effect body re-runs, not the component), so the second setup sees
+  // `restoredRef.current === true` and skips — exactly one restore per real mount.
+  const restoredRef = useRef(false)
+  useEffect(() => {
+    if (restoredRef.current) return
+    restoredRef.current = true
+    if (initialConnRef.current) void actions.restoreConnection(sessionRef.current!, initialConnRef.current)
   }, [])
 
   const contextValue = useMemo<ConsoleContextValue>(

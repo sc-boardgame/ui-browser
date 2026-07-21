@@ -3,9 +3,10 @@
  * `GameSession` (doc 02 §2.4). Thin adapters: everything here is already implemented on the
  * session; this module only (a) maps its typed transport errors
  * (ui-console/src/core/transport/errors.ts) to a `consoleStore` notice instead of letting them
- * crash the caller, and (b) applies the "reset the seat projection on redaction change" policy
- * from §2.3 (force a fresh view + clear the event tail whenever the active seat's redaction
- * changes: the first `addSeat`, any `switchSeat`, and `resync`).
+ * crash the caller, and (b) applies the "reset the view on redaction change" policy from §2.3
+ * (force a fresh view whenever the active seat's redaction changes: the first `addSeat`, any
+ * `switchSeat`, and `resync`). The event feed is deliberately NOT reset by any of these — see
+ * `resetViewForSeatChange` below (bug #2).
  *
  * `connect(baseUrl)` is NOT here — reconstructing the `GameSession` itself needs the mutable
  * instance `ConsoleProvider` owns (a `useRef`), so that one action lives in ConsoleProvider.tsx.
@@ -23,7 +24,12 @@ import {
   type GameSession,
 } from 'sc-console/core'
 import { useConsoleStore } from './consoleStore'
-import { loadConnection, saveConnection, type KeyValueStore } from './connectionConfig'
+import {
+  loadConnection,
+  saveConnection,
+  type ConsoleConnection,
+  type KeyValueStore,
+} from './connectionConfig'
 import { diagnoseConnectionError, isConnectionError } from './connectionDiagnosis'
 
 /** Map a typed transport error (or anything else) to a human-readable notice line. Never
@@ -44,21 +50,20 @@ function noticeForError(err: unknown, fallback: string): string {
 }
 
 /**
- * Reset the per-seat projection for a seat change, then repopulate the event feed with the NEW
- * active seat's OWN redacted history from the session's per-seat log (§2.3 per-seat redaction).
- * `resetSeatProjection()` alone clears the feed to empty; that's the "feed goes blank on switch" bug
- * — switching to a seat you hold should show THAT seat's events. The session keeps a per-seat
- * `EventLog`, so `session.eventLog()` (the active seat's) is exactly the history to show; the store
- * caps it. Used by every seat-change path (first `addSeat`, `switchSeat`, `resync`).
+ * Reset the per-seat VIEW for a seat change (redaction differs per seat, so the previously-shown
+ * view is invalid under the new seat) — `refreshViewFresh` (below) then re-fetches it. Deliberately
+ * does NOT touch the event feed: `eventTail` is a single, monotonic, seq-deduped accumulation
+ * across every seat's stream for the whole connection (bug #2 — "Log tab incomplete across seat
+ * switches"), so it must survive a seat switch/resync rather than being cleared or reloaded from
+ * the new seat's own (gappy) per-seat history. Used by every seat-change path (first `addSeat`,
+ * `switchSeat`, `resync`).
  */
-function resetProjectionToActiveSeat(session: GameSession): void {
-  const store = useConsoleStore.getState()
-  store.resetSeatProjection()
-  store.setEventTail(session.eventLog())
+function resetViewForSeatChange(): void {
+  useConsoleStore.getState().resetView()
 }
 
-/** Force a fresh view for the (new) active seat and reset the tail — the per-seat-redaction
- *  reset from doc 02 §2.3. Best-effort: a failure here still surfaces as a notice. */
+/** Force a fresh view for the (new) active seat — the per-seat-redaction reset from doc 02 §2.3.
+ *  Best-effort: a failure here still surfaces as a notice. */
 async function refreshViewFresh(session: GameSession): Promise<void> {
   try {
     const { seq, view } = await session.view({ fresh: true })
@@ -71,8 +76,8 @@ async function refreshViewFresh(session: GameSession): Promise<void> {
 /**
  * Register a seat token. On success: persists it (with the resolved player name) to
  * `connectionConfig` (§01.5), syncs seat meta, and — ONLY if this was the first seat (the session
- * auto-bootstrapped and activated it) — resets the seat projection and forces a fresh view.
- * Adding a second/third seat while another stays active does not touch the current view/feed.
+ * auto-bootstrapped and activated it) — resets the view and forces a fresh one. Adding a
+ * second/third seat while another stays active does not touch the current view/feed.
  */
 export async function addSeat(
   session: GameSession,
@@ -84,10 +89,14 @@ export async function addSeat(
     const player = await session.addSeat(token)
     const conn = loadConnection(store)
     const seats = [...conn.seats.filter((s) => s.token !== token), { token, player }]
-    saveConnection({ ...conn, seats }, store)
+    // The FIRST seat added also becomes the session's auto-activated active seat (see
+    // GameSession.addSeat) — persist that so a reload restores the same active seat, not just the
+    // seat list.
+    const activeSeat = wasFirstSeat ? player : conn.activeSeat
+    saveConnection({ ...conn, seats, activeSeat }, store)
     useConsoleStore.getState().syncSeatMeta(session)
     if (wasFirstSeat) {
-      resetProjectionToActiveSeat(session)
+      resetViewForSeatChange()
       await refreshViewFresh(session)
     }
   } catch (err) {
@@ -95,22 +104,29 @@ export async function addSeat(
   }
 }
 
-/** Switch the active seat (full per-seat re-bootstrap on the session) and reset the projection. */
-export async function switchSeat(session: GameSession, player: string): Promise<void> {
+/** Switch the active seat (full per-seat re-bootstrap on the session), persist it as the
+ *  `activeSeat` to restore on the next reload, and reset the view. */
+export async function switchSeat(
+  session: GameSession,
+  player: string,
+  store?: KeyValueStore,
+): Promise<void> {
   try {
     await session.setActiveSeat(player)
     useConsoleStore.getState().syncSeatMeta(session)
-    resetProjectionToActiveSeat(session)
+    saveConnection({ ...loadConnection(store), activeSeat: player }, store)
+    resetViewForSeatChange()
     await refreshViewFresh(session)
   } catch (err) {
     useConsoleStore.getState().pushNotice(noticeForError(err, 'failed to switch seat'))
   }
 }
 
-/** Toggle hotseat auto-switching (synchronous — no transport call). */
-export function setHotseat(session: GameSession, on: boolean): void {
+/** Toggle hotseat auto-switching (synchronous — no transport call) and persist it. */
+export function setHotseat(session: GameSession, on: boolean, store?: KeyValueStore): void {
   session.hotseatEnabled = on
   useConsoleStore.getState().syncSeatMeta(session)
+  saveConnection({ ...loadConnection(store), hotseat: on }, store)
 }
 
 /**
@@ -131,14 +147,71 @@ export async function preflightConnection(session: GameSession, baseUrl: string)
   }
 }
 
-/** Force a full re-bootstrap (FR-3.5) and reset the projection. */
+/** Force a full re-bootstrap (FR-3.5) and reset the view. */
 export async function resync(session: GameSession): Promise<void> {
   try {
     await session.resync()
     useConsoleStore.getState().syncSeatMeta(session)
-    resetProjectionToActiveSeat(session)
+    resetViewForSeatChange()
     await refreshViewFresh(session)
   } catch (err) {
     useConsoleStore.getState().pushNotice(noticeForError(err, 'resync failed'))
   }
+}
+
+/**
+ * Replay a persisted `ConsoleConnection` onto a FRESHLY-CONSTRUCTED `GameSession` — the restore
+ * half of the reload-survival fix (the save half already exists: `addSeat`/`switchSeat`/
+ * `setHotseat` above, plus `connect()`/`toggleOpen` elsewhere). Called once from `ConsoleProvider`
+ * on mount with the same `conn` its session was built from.
+ *
+ * Order matters: every saved seat token is re-added first (via the existing `addSeat` action, so
+ * each one re-resolves to a player, syncs the store, and re-persists itself exactly as it did the
+ * first time it was added) — this is what re-establishes `session`'s seat registry after a reload
+ * started from nothing. Only THEN is the saved `activeSeat` restored, since `GameSession.addSeat`
+ * auto-activates whichever seat is added first, which may not be the seat that was actually active
+ * when the page was closed; a `switchSeat` corrects that if needed. `hotseat` is restored last
+ * (idempotent, no transport call). `open` has no session dependency and is restored immediately.
+ *
+ * Resilience: a seat token that no longer resolves (server restarted / token rotated) rejects
+ * inside `addSeat`, which already turns that into a notice instead of throwing — this function
+ * additionally detects the failure (the token doesn't show up bound to any resolved seat
+ * afterwards) and drops it from the persisted seat list, so a stale token doesn't keep silently
+ * failing on every future reload. The loop is sequential and never aborts early: one bad token
+ * does not stop the remaining seats from being restored.
+ */
+export async function restoreConnection(
+  session: GameSession,
+  conn: ConsoleConnection,
+  store?: KeyValueStore,
+): Promise<void> {
+  if (conn.open !== undefined) useConsoleStore.setState({ open: conn.open })
+
+  if (conn.seats.length === 0) return
+
+  const survivingSeats: ConsoleConnection['seats'] = []
+  for (const seat of conn.seats) {
+    await addSeat(session, seat.token, store)
+    // addSeat() swallows a failed token into a notice rather than throwing/rejecting, so success
+    // is detected the same way GameSession itself would answer "do I hold this token": does any
+    // registered seat resolve back to it?
+    const resolved = session.seatPlayers.some((p) => session.seatToken(p) === seat.token)
+    if (resolved) survivingSeats.push(seat)
+  }
+  if (survivingSeats.length !== conn.seats.length) {
+    // Prune the seat(s) that failed to resolve — addSeat's own failure path deliberately leaves
+    // storage untouched (it never had a resolved player to persist), so this is the one place that
+    // removes a dead token.
+    saveConnection({ ...loadConnection(store), seats: survivingSeats }, store)
+  }
+
+  if (
+    conn.activeSeat !== undefined &&
+    conn.activeSeat !== session.activeSeat &&
+    session.seatPlayers.includes(conn.activeSeat)
+  ) {
+    await switchSeat(session, conn.activeSeat, store)
+  }
+
+  if (conn.hotseat) setHotseat(session, true, store)
 }

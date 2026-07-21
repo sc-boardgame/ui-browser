@@ -53,12 +53,11 @@ export function wireSession(session: GameSession): void {
       // A hotseat auto-switch changes the active seat under the hood — mirror it.
       store.syncSeatMeta(session)
       if (session.activeSeat !== previousSeat) {
-        // Hotseat just switched the active seat: make this path consistent with a manual
-        // `switchSeat` — drop the previous seat's view/feed and repopulate the NEW seat's own
-        // redacted event history (else the feed would keep the old seat's events / go stale), then
-        // refresh its view on demand.
-        store.resetSeatProjection()
-        store.setEventTail(session.eventLog())
+        // Hotseat just switched the active seat: the view is per-seat-redacted, so drop it and
+        // refresh on demand. The event feed is a single accumulating, seq-deduped log across every
+        // seat's stream for this connection (bug #2) — it must NOT be reset or reloaded here, else
+        // the switched-to seat would show only its own (gappy) history instead of the full log.
+        store.resetView()
         scheduleViewRefresh()
       }
     },
