@@ -67,11 +67,13 @@ npm install
 npm run dev          # Vite dev server
 npm run build         # tsc -b && vite build — must be clean (no type errors)
 npm run lint           # oxlint — should print nothing on success
-npm test                # vitest run — 57 files, 789 tests, all should pass (post-hookup-Phase-3,
-                         # after two live-testing bug-fix passes: z-axis-removal/per-leader-order-
-                         # marker (55 files/697 tests), then planet/combat-card/resource-card art
-                         # coverage (57 files/789 tests) — see 10-known-limitations.md; Phase 3
-                         # itself landed at 721 tests)
+npm test                # vitest run — 57 files, 793 tests, all should pass (post-hookup-Phase-3,
+                         # after several live-testing bug-fix passes: z-axis-removal/per-leader-
+                         # order-marker (55 files/697 tests), planet/combat-card/resource-card art
+                         # coverage (57 files/789 tests), then two order-marker REGRESSION fixes —
+                         # wrong-shaped defend.jpg, then a Mengsk-only fallback that broke
+                         # ownership again — landing at 57 files/793 tests; see
+                         # 10-known-limitations.md; Phase 3 itself landed at 721 tests)
 ```
 
 Toolchain (from `package.json`, `"version": "0.0.0"`, no `engines` pin): React 19.2, `three` 0.185,
@@ -144,16 +146,23 @@ src/
                                         JPGs, no longer an owner-tinted primitive; [live-testing bug
                                         fix] texture set now picked PER SLOT by that order's owner's
                                         leader, not always Arcturus Mengsk's — see
-                                        orderMarkerAssets.ts below), orderMarkerAssets.ts —
-                                        [live-testing bug fix, NEW] pure `orderMarkerLeaderSlug`
-                                        (owner.heroArt -> leader slug) / `orderMarkerArt` (leader,
-                                        kind -> public path); 'unknown' (face-down, ALL orders in
-                                        live mode) maps to the single shared `specialorder.jpg`
-                                        (`ORDER_MARKER_UNKNOWN_ART`) for every leader — [regression
-                                        fix] a per-leader `defend.jpg` briefly replaced this and
-                                        broke every marker's texture mapping (wrong token's art,
-                                        wrong aspect for hexagon.obj's UVs); reverted to the
-                                        known-good shared file, UnitGroupTokens/
+                                        orderMarkerAssets.ts below; [regression fix #2] face-down
+                                        markers rotate their MESH 180° about Z (FACE_DOWN_ROTATION —
+                                        NOT X, which flips this scene's screen-vertical axis and
+                                        renders upside-down; caught from real play and corrected)
+                                        so hexagon.obj's non-camera-facing cap — that SAME leader's
+                                        own generic back — shows, instead of either a wrong-shaped
+                                        `defend.jpg` [regression #1] or a shared Mengsk-only
+                                        `specialorder.jpg` [regression #2's first, ownership-
+                                        breaking attempt]), orderMarkerAssets.ts — [live-testing bug
+                                        fix, NEW] pure `orderMarkerLeaderSlug` (owner.heroArt ->
+                                        leader slug) / `orderMarkerArt` (leader, kind -> public
+                                        path) / `isOrderMarkerFaceDown`; 'unknown' (face-down, ALL
+                                        orders in live mode) maps to that SAME leader's own
+                                        `build.jpg` (`ORDER_MARKER_BACK_SOURCE_KIND`) — no separate
+                                        asset, its other hex-cap already IS the generic leader-
+                                        colored back (confirmed pixel-identical to mobilize/
+                                        research within a leader via `magick compare`), UnitGroupTokens/
                                         UnitChip (each group at its OWN area's centroid via the
                                         real `UnitGroup.areaIndex` field, [Iter. 2.1] — no longer
                                         round-robin display; [Iter. 3] multiple groups in one area

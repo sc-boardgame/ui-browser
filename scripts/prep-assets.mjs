@@ -25,11 +25,13 @@
  *     (src/live/projection/planetIdMap.ts) are copied — see PLANET_IDS below.
  *   - Models D (World*.obj variants the fixtures' `directions` actually resolve to):
  *     copied as-is.
- *   - Order markers (live-testing bug fix, RE-FIXED after a regression): per-LEADER order-marker
- *     art (build/mobilize/research), one subfolder per leader — see ORDER_MARKER_LEADERS below;
- *     leaders of the same race do NOT share art (verified with `cmp`), so this is keyed by
- *     leader, not race. Face-down/'unknown' is the single shared `specialorder.jpg` (mengsk-only
- *     source, copied to a leader-independent public path) — see ORDER_MARKER_KINDS below for why.
+ *   - Order markers (live-testing bug fix, RE-FIXED TWICE after two regressions): per-LEADER
+ *     order-marker art (build/mobilize/research), one subfolder per leader — see
+ *     ORDER_MARKER_LEADERS below; leaders of the same race do NOT share art (verified with
+ *     `cmp`), so this is keyed by leader, not race. Face-down/'unknown' orders reuse that SAME
+ *     leader's `build.jpg` (no separate copy: `hexagon.obj`'s other cap already packs a
+ *     leader-colored generic back on it — `OrderSlots.tsx` renders it mesh-flipped) — see
+ *     ORDER_MARKER_KINDS below for the full history.
  *   - Resources (iteration 2): the two default crystal/gas headers + the per-planet
  *     full resource cards referenced by localPlayer.resourceCards. Source names have
  *     spaces; renamed to clean public names on copy.
@@ -108,11 +110,11 @@ const MODEL_FILES = [
 ]
 
 // Order markers (FIX 2, re-keyed per-leader in a later live-testing bug fix, then REGRESSION-
-// FIXED here) — the real double-faced order-marker art on hexagon.obj. Each JPG packs BOTH faces
-// of the token in a SQUARE 2048x2048 canvas (two hexagon-shaped caps stacked vertically) and
-// hexagon.obj's authored UVs map its top/bottom caps onto exactly that layout. We copy only the
-// kinds the fixture's OrderSlot.kind union maps to (see OrderSlots.tsx): mobilize/build/research
-// -> real per-leader variants; 'unknown' -> the single shared specialorder.jpg (see below).
+// FIXED TWICE here) — the real double-faced order-marker art on hexagon.obj. Each JPG packs BOTH
+// faces of the token in a SQUARE 2048x2048 canvas (two hexagon-shaped caps stacked vertically)
+// and hexagon.obj's authored UVs map its top/bottom caps onto exactly that layout. We copy the
+// 3 kinds every leader actually has — mobilize/build/research — as real per-leader variants;
+// there's no separate copy for 'unknown' (face-down), see below.
 //
 // [Live-testing bug fix] Every leader's build/mobilize/research were verified per-file with
 // `cmp` — leaders of the SAME race do NOT share identical art (e.g. Arcturus Mengsk's build.jpg
@@ -122,18 +124,25 @@ const MODEL_FILES = [
 // upgraded-order state the ui `OrderSlot` type doesn't model yet; not copied this pass, noted
 // here for a future iteration.
 //
-// [REGRESSION FIX, this pass] The live-testing pass above ALSO started copying each leader's
-// `defend.jpg` for face-down/'unknown', reasoning it was "the one generic file every leader has".
-// That broke every order marker's rendering (user report: "textures are mapped wrong"): actually
-// viewing the files shows `defend.jpg` is 672x280 — two ROUND faces side by side, the SAME
-// layout as the unrelated `marker/special/{conquest,hero,transport}.jpg` set, not a hexagon
-// double-cap texture at all — painting it onto hexagon.obj's hex-cap UVs slices it into nonsense.
-// No leader has a hex-cap-shaped generic back of its own; `specialorder.jpg` exists ONLY for
-// arcturusmengsk (verified: the other 5 leader folders have no such file) but IS the correct
-// 2048x2048 double-hex layout (its top face is a plain star icon, nothing Mengsk-specific), and
-// is exactly what every order marker rendered before either live-testing pass. So it's copied
-// ONCE, to a leader-independent public path, and used for 'unknown' regardless of owner —
-// restoring the pre-regression mock-mode look exactly. `defend.jpg` is no longer copied.
+// [REGRESSION FIX #1] The live-testing pass above ALSO started copying each leader's `defend.jpg`
+// for face-down/'unknown', reasoning it was "the one generic file every leader has". That broke
+// every order marker's rendering (user report: "textures are mapped wrong"): actually viewing the
+// files shows `defend.jpg` is 672x280 — two ROUND faces side by side, the SAME layout as the
+// unrelated `marker/special/{conquest,hero,transport}.jpg` set, not a hexagon double-cap texture
+// at all — painting it onto hexagon.obj's hex-cap UVs slices it into nonsense.
+//
+// [REGRESSION FIX #2] The first fix for that fell back to copying ONLY arcturusmengsk's
+// `specialorder.jpg` and using it, shared, for every leader's face-down orders. That un-broke the
+// texture slicing but broke ownership again (user report: "now ALL marker assets are
+// arcturusmengsk"): since every order is face-down in live mode, every marker on the map rendered
+// Mengsk's red art. Root cause of the actual fix: viewing every leader's `build.jpg` shows it
+// ALREADY packs a SECOND icon on hexagon.obj's other cap — a generic, leader-colored emblem,
+// pixel-identical (verified with `magick compare`, RMSE ~0-400/65535 = JPEG noise) across that
+// leader's build/mobilize/research/(mengsk's specialorder too), but visually distinct in color +
+// art ACROSS leaders. So no extra file is copied for 'unknown' at all — `orderMarkerAssets.ts`'s
+// `orderMarkerArt(leader, 'unknown')` just returns that SAME leader's `build.jpg` path, and
+// `OrderSlots.tsx` rotates the marker's mesh 180° so that other cap faces the camera instead of
+// the type-icon cap. `defend.jpg` and the old shared `specialorder.jpg` copy are both gone.
 const ORDER_MARKER_KINDS = ['build', 'mobilize', 'research']
 const ORDER_MARKER_LEADERS = [
   'arcturusmengsk', // terran
@@ -277,6 +286,9 @@ async function main() {
   }
 
   console.log('\nOrder markers — double-faced order art for hexagon.obj, per LEADER (untouched):')
+  // No separate copy for face-down/'unknown': orderMarkerArt() points it at this SAME leader's
+  // build.jpg (its other, un-copied-separately cap is the leader-colored generic back) — see
+  // this file's header comment (REGRESSION FIX #2).
   for (const leader of ORDER_MARKER_LEADERS) {
     const dir = ORDER_MARKER_LEADER_DIR[leader]
     for (const kind of ORDER_MARKER_KINDS) {
@@ -287,13 +299,6 @@ async function main() {
       )
     }
   }
-
-  console.log('\nOrder markers — shared face-down/unknown stand-in (regression fix, untouched):')
-  await copyOne(
-    'main/terran/arcturusmengsk/marker/orders/specialorder.jpg',
-    'markers/orders/specialorder.jpg',
-    'order',
-  )
 
   console.log('\nResources — default headers + per-planet full cards:')
   for (const { src, dest } of RESOURCE_FILES) {

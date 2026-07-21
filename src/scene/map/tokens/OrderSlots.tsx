@@ -18,13 +18,36 @@
  * (rarely) hold orders from more than one owner, so we load every DISTINCT leader's texture set
  * referenced by the current `slots`, not just one fixed set.
  *
- * [Regression fix] That same pass ALSO re-keyed face-down (`kind: 'unknown'` — ALL orders in
- * live mode) to a per-leader `defend.jpg`, which broke every order marker's rendering: `defend.jpg`
- * is a DIFFERENT token's art (672x280, two round faces side by side), not a hexagon.obj-shaped
- * double-cap texture, so it slices into nonsense on this model's UVs — see `orderMarkerAssets.ts`'s
- * header comment for the full visual diagnosis. Face-down now uses the single shared
- * `specialorder.jpg` (`ORDER_MARKER_UNKNOWN_ART`) for every leader — the same texture every order
- * marker rendered before either live-testing pass.
+ * [Regression fix #1] That same pass ALSO re-keyed face-down (`kind: 'unknown'` — ALL orders in
+ * live mode) to a per-leader `defend.jpg`, which broke every order marker's rendering:
+ * `defend.jpg` is a DIFFERENT token's art (672x280, two round faces side by side), not a
+ * hexagon.obj-shaped double-cap texture, so it slices into nonsense on this model's UVs.
+ *
+ * [Regression fix #2] The first fix for that fell back to the single shared
+ * `arcturusmengsk/specialorder.jpg` for EVERY leader's face-down orders — which un-broke the
+ * texture slicing but re-broke ownership: since ALL orders are face-down in live mode, every
+ * marker on the map rendered Mengsk's red art again. Fixed properly this time: each leader's own
+ * `build.jpg` (see `ORDER_MARKER_BACK_SOURCE_KIND` in `orderMarkerAssets.ts`) ALREADY packs a
+ * second, generic/leader-colored icon on hexagon.obj's OTHER cap (confirmed by viewing every
+ * leader's files: that second half is pixel-identical across build/mobilize/research within a
+ * leader — pure JPEG noise, `magick compare` RMSE ~0-400/65535 — but visually distinct in color
+ * + emblem ACROSS leaders, e.g. Mengsk red swirl vs Raynor blue skull-wings vs Aldaris orange
+ * glyph). So face-down orders load that SAME leader's `build.jpg` (no new asset) and the mesh is
+ * rotated 180° about Z (`isOrderMarkerFaceDown`) so THAT cap — not the type-icon cap — faces the
+ * camera. `hexagon.obj`'s 12 vertices are exactly mirror-symmetric under x -> -x (the elongated
+ * hex's own line of symmetry, its long axis is X — see `ORDER_MARKER_SCALE`'s comment), so
+ * `Rz(180°): (x,y,z) -> (-x,-y,z)` maps the vertex set onto itself: the footprint is unchanged,
+ * the cap that WAS hidden (facing -Y, away from the top-down camera) is now the one facing +Y
+ * (the camera), and vice versa for the icon cap (now hidden behind the solid prism body, not just
+ * back-face-culled — genuinely occluded, so no view angle exposes it). `Rx(180°)` (flip Y and Z)
+ * was tried first and rejected: `CameraRig.tsx`'s camera sits off in +Z looking back at its
+ * target, so world Z reads as screen-vertical here, not depth — flipping Z rendered the back
+ * upside-down. `Rz(180°)` flips Y and X instead, so the one unavoidable mirror (a pure 180°
+ * rotation that swaps Y must also flip exactly one of X/Z, see `FACE_DOWN_ROTATION`'s comment)
+ * lands on X — a left/right mirror of the generic emblem (e.g. Mengsk's swirl curls the other
+ * way) — right-side up, not upside-down, and a cosmetic-only trade-off for a token nobody is
+ * meant to read closely, versus hand-rolled UV-offset texture surgery on an already
+ * artist-packed atlas.
  */
 import { useMemo } from 'react'
 import * as THREE from 'three'
@@ -47,12 +70,25 @@ import { orderStackY } from './layout'
 import {
   DEFAULT_ORDER_MARKER_LEADER,
   ORDER_MARKER_KINDS,
+  isOrderMarkerFaceDown,
   orderMarkerArt,
   orderMarkerLeaderSlug,
   type OrderMarkerLeader,
 } from './orderMarkerAssets'
 
 const HEXAGON_OBJ = '/assets/models/hexagon.obj'
+
+/** Face-down orders: rotate the marker's MESH (not the shared geometry — see
+ *  `useHexagonGeometry`'s cache) 180° about Z so hexagon.obj's non-camera-facing cap (the
+ *  leader-colored generic back) faces the camera instead of the type-icon cap — NOT about X
+ *  (tried first: flips Y and Z, and this camera's Z axis reads as screen-vertical, not depth,
+ *  so that rendered the back upside-down). Rotating about Z instead flips Y and X, landing the
+ *  one unavoidable mirror (any pure rotation that swaps Y must also flip exactly one of X/Z) on
+ *  X — a left/right mirror, not upside-down. See this file's header comment for the full
+ *  reasoning (footprint-preserving via the model's x -> -x symmetry) and the accepted
+ *  cosmetic trade-off. */
+const FACE_DOWN_ROTATION: [number, number, number] = [0, 0, Math.PI]
+const FACE_UP_ROTATION: [number, number, number] = [0, 0, 0]
 
 /** First mesh geometry of the loaded OBJ, cached per url (shared across every planet; lives
  *  for the app lifetime like useWorldModel's split cache — StrictMode-safe, never re-created). */
@@ -130,12 +166,15 @@ export function OrderMarkerStack({ planetId, slots }: { planetId: PlanetId; slot
       {slots.map((slot, i) => {
         const isTopClickable = i === topIndex && clickable
         const leader = leaderByOwner.get(slot.ownerId) ?? DEFAULT_ORDER_MARKER_LEADER
-        const tex = texByLeaderKind.get(leader)?.[slot.kind ?? 'unknown']
+        const kind = slot.kind ?? 'unknown'
+        const tex = texByLeaderKind.get(leader)?.[kind]
+        const faceDown = isOrderMarkerFaceDown(kind)
         return (
           <mesh
             key={slot.id}
             geometry={geo}
             position={[0, orderStackY(i, TOKEN_Y, ORDER_MARKER_STACK_DY), 0]}
+            rotation={faceDown ? FACE_DOWN_ROTATION : FACE_UP_ROTATION}
             scale={ORDER_MARKER_SCALE}
             // Stop the pointer-down from arming the planet's focus-click (Planet.tsx reads
             // pointerdown→up travel), so revealing an order doesn't also refocus the camera.
@@ -151,8 +190,10 @@ export function OrderMarkerStack({ planetId, slots }: { planetId: PlanetId; slot
             }
           >
             {/* real order art on the hexagon prism's authored UVs, keyed by the order's OWNER's
-                leader; flat top face reads from camera. A slight emissive lift marks the top
-                token as clickable in live mode (placeholder). */}
+                leader; flat top face reads from camera (face-up), or the mesh is flipped 180°
+                about Z so the OTHER cap — that leader's generic back — reads instead (face-down,
+                see FACE_DOWN_ROTATION above). A slight emissive lift marks the top token as
+                clickable in live mode (placeholder). */}
             <meshStandardMaterial
               map={tex}
               emissive={isTopClickable ? '#2f6f3f' : '#000000'}

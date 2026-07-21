@@ -16,24 +16,38 @@
  * mock fixture's `heroArt` values in `src/engine/fixtures/playerView.ts`), so its basename is a
  * free, always-in-sync leader identifier — no new `PlayerSummary` field needed.
  *
- * [REGRESSION FIX, this pass] The live-testing pass above ALSO re-keyed face-down (`kind:
- * 'unknown'`, ALL orders in live mode) from the pre-existing (and correct) `specialorder.jpg` to
- * a new per-leader `defend.jpg` — which broke every order marker's texture mapping, in BOTH
- * modes (mock leaders carry real `heroArt`, so mock silently picked up the per-leader `defend`
- * set too). Root cause, confirmed by actually viewing the files: `hexagon.obj`'s authored UVs
- * map its top/bottom caps onto a SQUARE 2048x2048 canvas holding two hexagon-shaped cap images
- * stacked vertically (verified: `build`/`mobilize`/`research`/`specialorder.jpg` are all
- * 2048x2048 in exactly that layout, for every leader). `defend.jpg` is a DIFFERENT token's art
- * entirely — 672x280, two ROUND (not hexagonal) faces side by side, the same layout as the
- * unrelated `marker/special/{conquest,hero,transport}.jpg` set — so painting it onto
- * `hexagon.obj`'s hex-cap UVs slices/stretches it into nonsense. No leader has a hex-cap-shaped
- * "generic back" of its own (`specialorder.jpg` only exists for arcturusmengsk — the other five
- * leader folders have no such file), so face-down orders fall back, for EVERY leader, to the
- * single known-good `arcturusmengsk/specialorder.jpg` (its top face is a plain star icon, not
- * anything Mengsk-specific) copied to the shared, leader-independent
- * `/assets/markers/orders/specialorder.jpg` path — byte-for-byte the same texture every order
- * marker rendered before either live-testing pass, restoring the pre-regression mock-mode look.
- * `defend.jpg` is no longer copied or referenced anywhere.
+ * [REGRESSION FIX #1] An earlier live-testing pass re-keyed face-down (`kind: 'unknown'`, ALL
+ * orders in live mode) from the pre-existing `specialorder.jpg` to a new per-leader `defend.jpg`
+ * — which broke every order marker's texture mapping (`defend.jpg` turned out to be a totally
+ * different token's art, 672x280 round faces, not hexagon.obj's 2048x2048 double-hex-cap
+ * layout).
+ *
+ * [REGRESSION FIX #2, this pass] The first fix for that regression fell back to the single
+ * shared `arcturusmengsk/specialorder.jpg` for EVERY leader's face-down orders — which "fixed"
+ * the texture-mapping crash but reintroduced a different, worse bug reported from real play:
+ * since ALL orders are face-down in live mode, EVERY order marker on the map rendered Mengsk's
+ * red art, exactly the ownership bug Bug 2 originally fixed. A physical order token's back is
+ * generic in TYPE but still shows the owner's OWN colors — that's what's needed here.
+ *
+ * The fix: each leader's own `build.jpg`/`mobilize.jpg`/`research.jpg` ALREADY packs a
+ * leader-colored, non-type-revealing back on hexagon.obj's OTHER cap (the one that normally
+ * faces away from the camera) — confirmed by viewing every leader's files and diffing the
+ * bottom-cap image region across build/mobilize/research/(specialorder for mengsk) with
+ * `magick compare`: identical (RMSE ~0-400 out of 65535, i.e. pure JPEG re-encode noise) within
+ * each leader, but visually distinct (color + emblem) ACROSS leaders — e.g. Mengsk's is a
+ * red/yellow swirl, Jim Raynor's a blue skull-and-wings, Aldaris's an orange circular glyph, The
+ * Overmind's a green creature face, Queen of Blades's a magenta face. So face-down orders use
+ * the OWNER's OWN `build.jpg` (arbitrary pick among build/mobilize/research — documented here as
+ * the canonical face-down source, since which specific kind is used doesn't matter, they're
+ * pixel-identical on this half) with `OrderSlots.tsx` rotating that marker's MESH 180° about the
+ * Z axis so hexagon.obj's normally-hidden cap (which samples that generic-back region) faces the
+ * camera instead — no texture surgery, no new source files, no dependency on Mengsk's
+ * `specialorder.jpg` (which is no longer referenced anywhere). (A first attempt rotated about X
+ * instead; that flips Y and Z, and this scene's camera treats world Z as screen-vertical, not
+ * depth, so it rendered the back upside-down — Z was picked instead, which flips Y and X, a
+ * left/right mirror.) See `OrderSlots.tsx`'s header comment for the full mesh-flip reasoning
+ * (why it's geometrically valid, and the one cosmetic trade-off — the left/right mirror — it
+ * accepts).
  *
  * Gold variants (`buildgold.jpg`/`mobilizegold.jpg`/`researchgold.jpg`) exist per leader too — an
  * upgraded-order visual state the ui `OrderSlot` type has no field for yet (`kind` has no
@@ -60,15 +74,18 @@ const ORDER_MARKER_LEADER_SET: ReadonlySet<string> = new Set(ORDER_MARKER_LEADER
  *  faction in `HERO_ART_BY_FACTION` resolves to a real leader slug in practice). */
 export const DEFAULT_ORDER_MARKER_LEADER: OrderMarkerLeader = 'arcturusmengsk'
 
-/** The four order-marker kinds the `OrderSlot.kind` union maps to. Build/mobilize/research are
- *  real per-leader art; 'unknown' (face-down) is the single shared `specialorder.jpg` — see
- *  `ORDER_MARKER_UNKNOWN_ART` and this file's header comment (REGRESSION FIX section). */
+/** The four order-marker kinds the `OrderSlot.kind` union maps to. All four resolve to a real
+ *  per-leader file (see `orderMarkerArt`); 'unknown' (face-down) reuses that leader's own
+ *  `ORDER_MARKER_BACK_SOURCE_KIND` file, rendered mesh-flipped by `OrderSlots.tsx` so its
+ *  OTHER (generic, leader-colored, non-type-revealing) cap faces the camera — see header
+ *  comment (REGRESSION FIX #2). */
 export const ORDER_MARKER_KINDS = ['build', 'mobilize', 'research', 'unknown'] as const
 export type OrderMarkerKind = (typeof ORDER_MARKER_KINDS)[number]
 
-/** Face-down/`'unknown'` art: NOT per-leader (no leader has a hex-cap-shaped generic back —
- *  see header comment). Shared by every leader, matching pre-regression behavior exactly. */
-export const ORDER_MARKER_UNKNOWN_ART = '/assets/markers/orders/specialorder.jpg'
+/** Which per-leader file's "back" (hexagon.obj's non-camera-facing cap) supplies the face-down
+ *  render. Arbitrary among build/mobilize/research — verified pixel-identical on that half
+ *  within a leader (see header comment) — 'build' picked simply because every leader has it. */
+export const ORDER_MARKER_BACK_SOURCE_KIND = 'build' as const
 
 /** `PlayerSummary.heroArt` (e.g. `/assets/heroes/arcturusmengsk.png`) -> its leader slug, or the
  *  default when absent/unrecognized. Never throws. */
@@ -80,8 +97,17 @@ export function orderMarkerLeaderSlug(heroArt: string | undefined): OrderMarkerL
 }
 
 /** `(leaderSlug, kind)` -> the public asset path `scripts/prep-assets.mjs` copies it to.
- *  'unknown' ignores `leader` and always resolves to the shared `ORDER_MARKER_UNKNOWN_ART`. */
+ *  'unknown' resolves to that SAME leader's `ORDER_MARKER_BACK_SOURCE_KIND` file (own art, own
+ *  colors) — `OrderSlots.tsx` renders it mesh-flipped so the generic back cap shows, not the
+ *  type icon. */
 export function orderMarkerArt(leader: OrderMarkerLeader, kind: OrderMarkerKind): string {
-  if (kind === 'unknown') return ORDER_MARKER_UNKNOWN_ART
-  return `/assets/markers/orders/${leader}/${kind}.jpg`
+  const file = kind === 'unknown' ? ORDER_MARKER_BACK_SOURCE_KIND : kind
+  return `/assets/markers/orders/${leader}/${file}.jpg`
+}
+
+/** True when `kind` should render mesh-flipped (face-down / mystery back) rather than face-up
+ *  (the real type icon). Pure re-export of the one place this predicate is defined, so
+ *  `OrderSlots.tsx` and tests share it instead of re-deriving `kind === 'unknown'` ad hoc. */
+export function isOrderMarkerFaceDown(kind: OrderMarkerKind): boolean {
+  return kind === 'unknown'
 }

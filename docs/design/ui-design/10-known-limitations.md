@@ -126,21 +126,38 @@ against the server, not the mock fixtures):
   `PlayerSummary.heroArt`). Gold/upgraded-order variants (`buildgold.jpg` etc.) exist per leader on
   disk too but are not copied — the ui `OrderSlot` type has no field for that state yet,
   deliberately out of scope for this pass.
-  **Regression, reported from real play and fixed in the very next pass**: this same change
+  **Regression #1, reported from real play and fixed in the very next pass**: this same change
   re-keyed face-down orders (`kind: 'unknown'` — ALL orders in live mode) to a new per-leader
   `defend.jpg`, reasoned at the time to be "the one generic file every leader has". That broke
   every order marker's texture mapping, in BOTH modes (mock leaders carry real `heroArt` too, so
   mock silently picked up the same broken per-leader `defend` set). Actually viewing the files
   showed why: `hexagon.obj`'s authored UVs expect a SQUARE 2048x2048 canvas holding two
   hexagon-shaped caps stacked vertically (confirmed true of every leader's `build`/`mobilize`/
-  `research`, and of `specialorder.jpg`) — but `defend.jpg` is a completely different token's art,
-  672x280, two ROUND faces side by side (the same layout as the unrelated `marker/special/
-  {conquest,hero,transport}.jpg` set), which slices into nonsense on this model's UVs. No leader
-  has a hex-cap-shaped generic back of its own, so face-down now falls back, for every leader, to
-  the single known-good `arcturusmengsk/specialorder.jpg` (copied once to a leader-independent
-  `public/assets/markers/orders/specialorder.jpg`, byte-identical to the file every order marker
-  rendered before either live-testing pass) via `ORDER_MARKER_UNKNOWN_ART` in
-  `orderMarkerAssets.ts`. `defend.jpg` is no longer copied or referenced anywhere.
+  `research`) — but `defend.jpg` is a completely different token's art, 672x280, two ROUND faces
+  side by side (the same layout as the unrelated `marker/special/{conquest,hero,transport}.jpg`
+  set), which slices into nonsense on this model's UVs.
+  **Regression #2, reported from real play and fixed in the pass right after that**: the first
+  fix for Regression #1 fell back to the single shared `arcturusmengsk/specialorder.jpg` for
+  EVERY leader's face-down orders. That un-broke the texture slicing but broke ownership again —
+  since ALL orders are face-down in live mode, every marker on the map rendered Mengsk's red art,
+  the exact bug this whole feature exists to fix. The actual fix: viewing every leader's own
+  `build.jpg` shows it ALREADY packs a SECOND icon on `hexagon.obj`'s other cap — a generic,
+  leader-colored emblem, confirmed pixel-identical (via `magick compare`, RMSE ~0-400/65535 = pure
+  JPEG re-encode noise) across that leader's own `build`/`mobilize`/`research`, but visually
+  distinct in color + art ACROSS leaders (Mengsk red/yellow swirl, Jim Raynor blue skull-and-wings,
+  Aldaris orange circular glyph, The Overmind green creature face, Queen of Blades magenta face,
+  Tassadar — same file byte-for-byte across kinds, `cmp` confirmed). So face-down orders now load
+  that SAME leader's own `build.jpg` (`orderMarkerArt(leader, 'unknown')` in
+  `orderMarkerAssets.ts` — no new asset, no separate copy step) and `OrderSlots.tsx` rotates that
+  marker's mesh 180° about Z so the OTHER (generic) cap faces the camera instead of the type-icon
+  cap — valid because `hexagon.obj`'s 12 vertices are exactly mirror-symmetric under `x -> -x`
+  (its long axis), so the rotation maps the vertex set onto itself (footprint unchanged, no
+  stretching/culling surprises); the one accepted cosmetic trade-off is that the generic emblem
+  itself renders left/right-mirrored on face-down markers (a first attempt rotated about X
+  instead — that flips Y and Z, and this scene's camera treats world Z as screen-vertical, not
+  depth, rendering the back upside-down, caught from real play and corrected to the Z-axis
+  rotation before shipping). Neither `defend.jpg` nor the shared `specialorder.jpg` is copied or
+  referenced anywhere anymore.
 
 **Resolved in a second live-testing bug-fix pass** (three art-coverage bugs reported from real play
 — planets rendered untextured, combat cards showed only placeholder faces, resource cards showed
