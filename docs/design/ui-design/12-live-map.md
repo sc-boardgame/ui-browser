@@ -1,0 +1,617 @@
+*Part of [UI Design — As-Built](../ui-design.md).*
+
+## 12. The live map (hookup Phase 3)
+
+**Status:** landed and green. All new code lives under `src/live/` (projection, session
+unification, gesture bridge, live-mode HUD), landed across five milestones — `5b9cc86` (M0, layout
+spike), `ff1311a` (M1, projection), `5267b7a` (M2, session unification & live mode), `ec1ad11` (M3,
+map command affordances), `ad229dc` (M4, confirm handoff & truthfulness). Touches outside
+`src/live/` are small and targeted: `src/console/{ConsoleProvider,consoleStore,sessionWiring,
+sessionActions,connectionConfig,ConsolePanel,DoMenu,ConnectBar}` (provider hoist + the confirm
+mailbox + the widened view-refresh gate + the "Map: live/mock" toggle), `src/engine/
+{EngineProvider,engineClient}` (client selection between mock and live), `src/App.tsx` /
+`src/hud/HudOverlay.tsx` (the provider hoist + mounting `<LiveHud>`), and live-mode branches on
+existing scene/HUD components (`AreaMarkers.tsx`, `OrderSlots.tsx`, `BuildableUnits.tsx`,
+`ResourceModal.tsx`, `TopBar.tsx`, `Card.tsx`/`cardFace.ts`, `CameraControlProvider.tsx`). The suite
+grew from Phase 2's 407 tests/34 files to **721 tests / 55 files** — `npm run build`/`lint`/`test`
+all clean.
+
+The plan lives in
+[`../../agents/tasks/hookup1-plan/hookup1-phase3/`](../../agents/tasks/hookup1-plan/hookup1-phase3/README.md)
+(a README plus five docs: 01 live-view-projection, 02 session-unification-and-live-mode, 03
+map-command-affordances, 04 console-interplay-and-shared-flows, 05 milestones-testing-acceptance);
+where it and the code disagree, this section documents the difference and the code wins — the
+deviations are collected in §12.10.
+
+### 12.1 Why this exists / what's real
+
+Through Phase 2, the console panel ([§11](./11-console-panel.md)) was a fully real server client,
+but the map/HUD still rendered entirely from `MockEngineClient` fixtures (§2.6) — every map
+gesture was a labeled no-op or an optimistic local mutation with a `TODO: reconcile with server
+events` marker. Phase 3 is the "hookup existing UI elements" phase from the task prompt: it makes
+the **existing** map/HUD elements render the real game and act on it, using the console panel as
+the "same interface" for whatever a map gesture can't express by itself. Two ideas anchor the whole
+design (the plan README's own framing):
+
+1. **You cannot act on a game you aren't looking at.** Before any map gesture can send a real
+   command, the map must *render* the real game. A pure projection layer
+   (`src/live/projection/`, §12.2) turns the wire `PlayerView`/catalog (`sc-console/core`) into the
+   *exact* `PlayerView`/`Catalog` shapes `gameStore.seed()` already takes, so the entire existing
+   render tree — scene, HUD, every prior iteration's refinement — renders real data **unchanged**.
+   The data is adapted to the UI, never the UI to the data.
+2. **One session, one legality authority, two frontends.** The console panel's `GameSession` is
+   hoisted to the App root (§12.3) so the map shares it: map gestures translate to the same wire
+   `Command` objects the console's menu produces, submitted through the same `session.submit()`,
+   gated by the same `GET /api/legal-commands` — no client-side rulebook, ever (§12.4). Where a
+   command has degrees of freedom the server doesn't enumerate (payments, card sets), the map hands
+   off to the console panel's own confirm/editor flow (§12.5).
+
+**What's real:** the map/HUD render a real, live, per-seat-redacted game that grows during Setup as
+the console places tiles; unit-group drags issue `MoveUnit`/`TransportUnit`; planet clicks in
+Planning offer `PlaceOrder`; the top order token in Execution reveals via `RevealOrder` and then
+offers `ExecuteOrder`/`TakeEventCardOption`; Setup area clicks issue `PlaceBase`/
+`DeclineBasePlacement`; dragging a buildable-unit tile onto an area opens the console's
+payment-confirm flow for `BuildUnit`. Rejections render the server's own explanation
+(`formatRejection`), never a client-guessed one.
+
+**What's still console-only** (the prompt's own scope guard — "where the UI already supports it"):
+combat/battle UI, Setup's `PlacePlanet`/`PlaceZAxisRoute`/`PlaceStartingForces` gestures (the map
+*renders* the growing galaxy live; placing it stays console-driven), tech purchase
+(`PurchaseBuildingOrModule`), and `PassBuildStep`/`PassMobilizeStep` (no map affordance for "pass").
+See [`10-known-limitations.md`](./10-known-limitations.md) for the full open-items list.
+
+### 12.2 The projection layer (`src/live/projection/`)
+
+Pure, colocated-tested, no React/I/O/store access anywhere in this directory — the same discipline
+as `scene/lib/*` and `core`'s own pure modules. Two entry points:
+
+```ts
+projectView(wire: WirePlayerView, catalog: CatalogIndex): { view: UiPlayerView, index: ProjectionIndex }
+projectCatalog(catalog: CatalogIndex): UiCatalog
+```
+
+#### 12.2.1 The galaxy-layout derivation (`galaxyLayout.ts`) — the M0 spike
+
+The wire `PlayerView` carries **no geometry** — no planet grid positions, no rotations; the engine
+derives placement itself (a BFS over `NormalRoute`s) and never stores it. `deriveGalaxyLayout`
+(`src/live/projection/galaxyLayout.ts`) mirrors that derivation purely from the routes:
+
+- **Conventions** (pinned forever by `planetIdMap.test.ts` cross-checking all 12 engine planets
+  against `PLANET_MANIFEST`): engine printed `Side` → ui `Direction` is `NORTH→U, EAST→R, SOUTH→D,
+  WEST→L`; grid deltas `U=(0,-1), R=(+1,0), D=(0,+1), L=(-1,0)` are a **local literal** hand-kept
+  consistent with `src/scene/constants.ts`'s `DIRECTION_AXIS` (asserted by `galaxyLayout.test.ts`,
+  since `src/live/**` may not import `src/scene/**`); `rotationY = -quarterTurns · π/2`, sign proven
+  against `AreaMarkers.tsx`'s `rotateY` convention by the same test, not guessed.
+- **Algorithm**: process `NormalRoute`s in ascending `RouteId` order (creation order replays
+  placement order — the anchoring route first, then any forced `GAL-BG-060` extras). The very first
+  route anchors its first endpoint at grid `(0,0)`, rotation 0. Every later placement steps from an
+  already-positioned neighbour's world-frame side and rotates the new planet so its printed
+  connector faces back (`placeNeighbour`). A route whose *both* endpoints are already positioned (a
+  forced extra) is a **consistency check only** (`checkConsistency`) — a disagreement is recorded
+  as a diagnostic string, never thrown. Z-axis routes carry no geometric constraint; they only map
+  their wire `RouteId` to the `majorEnd` stub's snap id, and deliberately do **not** consume a
+  printed stub (a stub may carry a z-axis route and still renders as a stub).
+- **Output** (`GalaxyLayout`): `planets: Map<uiId, PlanetPlacement>` (`pos`, `quarterTurns`,
+  `rotationY`, `printedDirections`, `zAxisStubs` — printed connectors carrying no normal route),
+  `connections: [uiA, uiB][]` (one per `NormalRoute`, feeding `routeSnappoints`),
+  `routeIdByUiRoute`/`uiRouteByRouteId` (ui route/snap id ↔ wire `RouteId`), and `diagnostics: string[]`
+  (unknown planets, inconsistent forced routes, provisional placement — never a throw).
+- **Provisional placement**: a planet placed by Setup but not yet reached by any route (before its
+  second endpoint lands) is laid out on a provisional row past the positioned cluster
+  (`nextProvisionalCell`) so it still renders, flagged in `diagnostics`.
+- **The spike's exit criterion (M0)**: a route list recorded from a real completed Setup
+  (`src/live/projection/__fixtures__/galaxySetup.json`, provenance noted in its own `_provenance`
+  field) lays out fully placed, collision-free, with every route's endpoints mutually adjacent and
+  facing — `galaxyLayout.golden.test.ts`, kept forever as the permanent golden test.
+
+#### 12.2.2 The planet id mapping (`planetIdMap.ts`)
+
+A hand-authored bidirectional table between engine `PlanetId` strings (`antiga_prime`) and the
+ui/manifest planet ids (`antigaprime`) `PLANET_MANIFEST`/`src/scene/**` already use. Only five
+multi-word planets differ in spelling (`antiga_prime`, `bhekar_ro`, `chau_sara`, `dylar_iv`,
+`vyctor_v`); the other seven engine ids are already spelled identically. `planetIdMap.test.ts`
+cross-checks all 12 engine planets' directions + `areaCount` against `PLANET_MANIFEST`, pinning the
+`SIDE_TO_DIR` convention forever. Lookups never throw (`toUi`/`toEngine` return `undefined` on an
+unknown id) — the manifest's five extra station planets (`avernusstation`, `erebusstation`,
+`gehennastation`, `hydrax`, `paladinobelt`) are simply unused in live mode.
+
+#### 12.2.3 Field-by-field projection (`projectView.ts` / `projectCatalog.ts`)
+
+Per placed planet (`inPlayerHand == null` — a planet still in a player's hand during Setup is not a
+map planet yet):
+
+- **Orders**: `wire.orderStacks[planet]`, bottom→top, id `order-<planet>-<i>`, **always**
+  `kind: 'unknown'` — a face-down order's type is hidden from *everyone*, including its owner; never
+  inferred, even for the revealed order (that surfaces through the chooser separately, §12.4).
+- **Unit groups**: `wire.state.units` on the planet grouped by `(areaIndex, controller)`, id
+  `ug-<planet>-a<areaIndex>-<controller>`; member `UnitId`s (stable order: type then index) recorded
+  in `ProjectionIndex.unitsByGroup` so the command bridge can pick a concrete unit off a group.
+- **Route markers**: projected from `wire.state.transports` (the *real* thing the iteration-3
+  placeholder route markers were anticipating), id `tr-<owner>-<index>`, `routeId` via
+  `uiRouteByRouteId`. **Not draggable in live mode** — there is no move-transport command.
+- **Base**: from `wire.state.bases`, `{ ownerId }` only (the UI doesn't render the base's area yet).
+- **Players**: ordered by `wire.state.flow.turnOrder`; `colorIndex` = turn-order position;
+  `race`/`heroArt` from `FACTION_RACE` (a `core` export) + a small hand-verified faction→asset table
+  (all six base-game leaders now have hero art — Overmind and Tassadar were newly copied via
+  `prep-assets.mjs` this phase); `isActive` = whoever the top frame names as acting
+  (`ExecutionFrame.current`, `PlanningFrame.pending[0]`, a `BattleFrame`'s awaiting side,
+  `BuildFrame`/`MobilizeFrame`'s order owner, or `SetupFrame`'s pending decision/route-placement
+  player).
+- **Phase/round**: from the bottom-most phase-bearing frame of `flow.stack` — the ui `Phase` union
+  (`src/engine/types.ts`) grew `'SETUP'` and `'GAME_OVER'` for this (§12.7 covers the render-side
+  consequence).
+- **Local player (bottom bar)**: own `hand`/`drawCount`/`discardCount` verbatim (others' hands are
+  zeroed server-side); `discardTopId` **omitted** — the wire discard is an unordered set, no "top
+  card," and `DrawDiscardPiles` already falls back to a card back when absent; `eventCardsInPlay`
+  filtered to `InPlayArea(me)`/`InCommonPlayArea`; `buildableUnits` = my race's units in catalog
+  order (true buildability is the bridge's legality overlay, §12.4, not projection data);
+  `moduleSlots` from `me.moduleCounts`; `workers`/per-card `workersPlaced` from `workerPool`,
+  including the two synthetic `default-crystal`/`default-gas` header cards fed from the *permanent*
+  resource entries of `workerPool.working` (preserving the iteration-3.1 modal contract).
+- **`MINERAL` → `crystal`**: `wireResourceTypeToUi` in `projectView.ts` is the **one** place the
+  engine word becomes the UI word — every resource-type projection routes through it.
+- **Event-card id namespacing**: wire `EventCardId`s and combat/tech `CardId`s are separate integer
+  namespaces on the wire, but the UI `Catalog.cards` is one map keyed by a bare number. Every event
+  card is offset by `EVENT_CARD_ID_OFFSET = 1_000_000` (`projectCatalog.ts`'s `uiEventCardId`) —
+  far larger than any real engine `CardId`, asserted by `projectCatalog.test.ts`.
+- **The `ProjectionIndex`** (frozen shape, grown only by need): `unitsByGroup` (ui group id → member
+  `UnitId[]`), `routeIdByUiRoute`/`uiRouteByRouteId` (ui route id ↔ wire `RouteId`), `planetIdMap`,
+  and `layout` (the full `GalaxyLayout`, for anyone needing world math beyond `PlanetState`) — the
+  lookup tables the command bridge (§12.4) needs to translate a ui-side gesture back to wire ids.
+
+Id-format quick reference:
+
+| Prefix | Format | Meaning |
+|---|---|---|
+| `order-` | `order-<uiPlanet>-<i>` | One order slot (bottom→top index `i`) |
+| `ug-` | `ug-<uiPlanet>-a<areaIndex>-<controller>` | One unit group (by area + controller) |
+| `tr-` | `tr-<owner>-<index>` | One route marker (from a wire `Transport`) |
+| `route-` | `route-<uiA>-<uiB>` | A normal route's ui drop-target/snap id |
+| `zaxis-` | `zaxis-<uiPlanet>-<Direction>` | A z-axis stub snap id |
+| `res-` | `res-<uiPlanet>-<n>` | One resource card (n = 1-based area index) |
+
+#### 12.2.4 The art gap (decided policy)
+
+Engine `CardId`s cannot be honestly mapped to the on-disk numeric per-leader combat/event-card
+files today — nothing verifies `combat/3.jpg` *is* card #3's printed design (unlike the planet
+manifest, which got a hand-verification pass). So `projectCatalog` leaves every `CardDef.art`
+**undefined**, and `src/hud/common/cardFace.ts`'s `cardFace(def)` decides the face: real art when
+present (the mock catalog always sets `art`, so mock mode is visually unchanged), otherwise a
+data-driven `[PLACEHOLDER]` face — printed name + major attack/defense, rendered by `Card.tsx`'s
+`CardPlaceholderFace` for both the preview and the enlarged portal, never a guessed `<img>`. A
+hand-verified per-faction card-art manifest (mirroring `planetManifest.ts`'s table + cross-check
+test + human pass) is a separately-landable follow-up — see
+[`10-known-limitations.md`](./10-known-limitations.md).
+
+Planet face art is real for **3 of the 12** live-mode planets (`bhekarro`, `tarsonis`, `vyctorv` —
+verify with `ls public/assets/planets/`); the other 9 planets have no face-art file on disk, so
+`projectCatalog`'s `faceArt` path points at a file that doesn't exist for them, a known gap tracked
+in known limitations rather than fixed this phase. Resource-card art is similarly allowlisted
+(`RESOURCE_ART_KEYS` in `projectView.ts`) with a crystal/gas blank fallback for any card outside it
+— never a broken `<img>`.
+
+### 12.3 Session unification & live mode
+
+#### 12.3.1 Provider hoist
+
+`ConsoleProvider` used to mount inside `HudOverlay`, wrapping only `<ConsolePanel/>` — the map side
+had no way to reach the session. It is now hoisted to the App root (`src/App.tsx`):
+
+```tsx
+<ConsoleProvider>          {/* owns the ONE GameSession, internals unchanged */}
+  <EngineProvider>         {/* selects mock vs. live client; seeds gameStore */}
+    <MapViewport />
+    <HudOverlay />          {/* <ConsolePanel/> now uses the ambient ConsoleProvider */}
+  </EngineProvider>
+</ConsoleProvider>
+```
+
+`HudOverlay.tsx` drops its own `ConsoleProvider` wrapper and renders `<ConsolePanel/>` bare, plus
+mounts `<LiveHud/>` (§12.4.5) as a sibling after it, inside the same `<PopLayerProvider>`.
+`ConsoleProvider`'s own internals (StrictMode-safe lazy construction, deferred one-way close,
+`restoreConnection` one-shot — [§11.4](./11-console-panel.md#114-session--state-consoleprovider--consolestore))
+are entirely unchanged; only the mount point moved. The dependency arrow stays one-directional:
+`EngineProvider → useConsole()`, never the reverse.
+
+#### 12.3.2 `SessionEngineClient` — the view/catalog seam only
+
+`src/live/SessionEngineClient.ts` implements the existing `EngineClient` interface
+(`src/engine/engineClient.ts`), backed by the shared `GameSession`:
+
+```ts
+export class SessionEngineClient implements EngineClient {
+  async getCatalog(): Promise<UiCatalog> { return projectCatalog(await this.session.loadCatalog()) }
+  async getView(): Promise<UiPlayerView> {
+    const [{ view: wire }, catalog] = await Promise.all([this.session.view(), this.session.loadCatalog()])
+    const { view, index } = projectView(wire, catalog)
+    useLiveStore.getState().setProjection(wire, index)
+    return view
+  }
+  subscribeEvents(): () => void { return () => {} }       // vestigial
+  async getLegalCommands(): Promise<Command[]> { return [] } // vestigial
+  async sendCommand(): Promise<void> {}                    // vestigial
+}
+```
+
+This is a **deliberate, documented deviation** from the plan's sketch: the plan floated a real
+`EngineClient` implementation that would also route commands through
+`sendCommand`/`getLegalCommands`. The as-built decision keeps `EngineClient` as the **view/catalog
+seam only** — the ui `Command`/`Event` types are a placeholder `{type, payload}` envelope, while
+real commands are `sc-console/core`'s typed wire commands with strict serialization; forcing them
+through the mock-shaped envelope would add a lossy translation for zero benefit. Map gestures
+submit through the command bridge (§12.4) instead, which talks `core` types natively. Both
+`engineClient.ts`'s and `SessionEngineClient.ts`'s header comments document this explicitly, and
+`MockEngineClient.sendCommand` stays the mock-mode no-op it always was.
+
+`EngineProvider.tsx` is the one file that constructs/selects clients: it holds a mock client in a
+ref (as before) and lazily builds a `SessionEngineClient` from the ambient session (`useMemo`,
+rebuilt only when the session's identity changes, i.e. a `connect()`), then picks between them with
+a narrow `consoleStore` subscription:
+
+```ts
+const live = useConsoleStore((s) => isLiveMode({ activeSeat: s.activeSeat, mapLive: s.mapLive }))
+const client: EngineClient = live ? sessionClient : mockClientRef.current
+```
+
+Whichever client is selected, the same bootstrap effect runs `Promise.all([client.getView(),
+client.getCatalog()]).then(([view, catalog]) => seed(view, catalog))` — a full `gameStore.seed()`
+overwrite, idempotent by construction, so toggling live on/off never unmounts the render tree and
+mock mode's behavior is byte-identical to before Phase 3.
+
+#### 12.3.3 The live-mode policy (`src/live/liveMode.ts`)
+
+```ts
+export function isLiveMode(s: { activeSeat: string | null; mapLive: boolean }): boolean {
+  return s.mapLive && s.activeSeat !== null
+}
+```
+
+Live mode turns on **automatically** once the session has an active seat, with a persisted manual
+opt-out: `mapLive` (default `true`) lives in `connectionConfig.ts`'s persisted shape and
+`consoleStore.mapLive` (+ `setMapLive`, same save-on-set pattern as `toggleOpen`), surfaced as the
+"map: live" checkbox in `ConnectBar.tsx`. Both inputs already exist on `consoleStore` — no new
+machinery — so a hotseat auto-switch or manual seat switch keeps live mode on (only the seat
+changes, re-projecting the view for the new perspective).
+
+Because the `live → console` import boundary forbids `src/console/**` from ever importing
+`src/live/**` (§12.6), `sessionWiring.ts` cannot import `isLiveMode` directly. It re-expresses the
+identical predicate locally as `liveMapWantsView(s)` (`s.mapLive && s.activeSeat !== null`), and
+`liveMode.test.ts` asserts the two never drift apart — a cross-check test standing in for the
+import that isn't allowed.
+
+#### 12.3.4 The re-seed loop (`src/live/liveWiring.ts`)
+
+Inherits `ui-console`'s FR-3.3 decision wholesale: **no client-side event folding.** The map updates
+by re-fetching the (server-cached-per-seat) view and re-projecting it — never by folding events
+itself. `sessionWiring.ts`'s existing coalesced view-refresh (one `queueMicrotask` per event burst)
+stays the single owner of "when do we refetch"; its gate widened from *"panel open on a view-backed
+screen"* to *"…OR the live map wants a view"* (`liveMapWantsView`, above) — otherwise the map would
+go stale the moment the panel is closed. That refresh already writes `consoleStore.view`/`viewSeq`;
+`wireLive(session)` subscribes to `consoleStore` and, whenever live and `viewSeq` has advanced (or
+live mode itself just turned on with a view already cached), re-projects and calls
+`gameStore.seed(...)`. Piggy-backed on the same subscription: the legal-command cache
+(`liveStore.legal`/`legalSeq`, §12.3.5) refetches `session.legalCommands()` whenever
+`consoleStore.lastSeq` advances past `legalSeq` while live — coalesced with the view refresh, so
+one event burst produces exactly one legal-command refetch, never one per event.
+
+`EngineProvider` calls `wireLive(session)` once per session instance (mirrors `wireSession`'s
+one-call-per-session contract) and disposes it on cleanup; re-seeding is idempotent-by-overwrite, so
+an extra call from React's dev StrictMode double-invoke is harmless — no one-shot ref guard needed,
+unlike `ConsoleProvider`'s session close/restore.
+
+`wireLive` also publishes the session to `src/live/sessionRegistry.ts` — a tiny module-level ref
+(`setLiveSession`/`getLiveSession`), the same pattern `cameraRegistry.ts` uses for the camera
+controller (§12.4.6) — so `liveGestures.ts` and `CommandChooser.tsx` can reach `session.submit()`
+without importing `ConsoleContext`/`useConsole()`, which the import boundary forbids.
+
+#### 12.3.5 `liveStore` (`src/live/liveStore.ts`)
+
+A small zustand slice for what the bridge needs that `gameStore` must not carry (`gameStore` stays
+exactly `PlayerView`-shaped): `wireView` (the last projected wire view — frame stack, raw ids),
+`index` (the `ProjectionIndex`), `legal` (the active seat's current legal commands, core wire type),
+`legalSeq` (the `lastSeq` the legal set was fetched at). Frozen shape, additive only, narrow-selector
+convention throughout (`useLiveStore(s => s.legal)`, never the whole store). Populated by
+`SessionEngineClient.getView()` and `liveWiring.ts` on every fetch/re-seed.
+
+`DoMenu` keeps its own separate legal-command fetch (it must keep working with the map in mock
+mode) — unifying the two caches is a noted, deliberately-not-built cleanup (§12.10).
+
+### 12.4 The gesture → command bridge (`src/live/commandBridge.ts`)
+
+**The one non-negotiable:** "can I do this here?" is answered *solely* by "does a matching command
+exist in `liveStore.legal`" — never a rule evaluated client-side. The bridge is pure matching plus
+one submit path; matchers select structurally from the server-offered legal set, never constructing
+a field value the server didn't offer.
+
+```ts
+export interface GestureMatch {
+  candidates: Command[]   // 0 = inert, 1 = direct submit, >1 = chooser
+  needsConfirm: boolean   // true when any candidate's type has an `editable` COMMAND_SPECS aspect
+}
+```
+
+| Matcher | Gesture | Matches |
+|---|---|---|
+| `matchUnitDrop` | Unit-group token dropped on an area | Same planet ⇒ `MoveUnit` (unit ∈ group, `destAreaIndex` match); different planet ⇒ `TransportUnit` whose route reaches the drop planet (several legal routes ⇒ chooser) |
+| `matchPlaceOrder` | Planet click (Planning) | The ≤3 legal `PlaceOrder` variants for that planet |
+| `matchRevealOrder` | Top order-stack token click | The legal `RevealOrder` whose order sits on that planet's stack, via `resolveRevealOrderPlanet` |
+| `matchRevealedFollowUp` | Same stack, post-reveal | Every legal `ExecuteOrder`/`TakeEventCardOption` (the legal set only ever contains the current reveal's follow-ups) |
+| `matchPlaceBase` / `matchDeclineBase` | Setup area click | The legal `PlaceBase` for that planet+area, plus `DeclineBasePlacement` where legal |
+| `matchBuildUnitDrop` | Buildable-unit tile dropped on an area (DOM→scene) | The legal `BuildUnit` for that unit type + area, gated on the drop planet being the open `BuildFrame`'s planet |
+| `buildableUnitDefIds` | (not a gesture) | Presence-check set driving `BuildableUnits`' draggable-vs-inert affordance |
+| `submitDirect(session, cmd)` | (the one impure function) | Wraps `session.submit()`, classifies into `{kind:'ok'}` / `{kind:'rejected', rejection}` / `{kind:'error', message}` |
+
+`resolveRevealOrderPlanet` reimplements the orderStacks-flattening convention `core`'s own
+`labels.ts` (`orderPlanetName`) uses — see §12.10 for why it's a local reimplementation rather than
+a barrel addition. `matchBuildUnitDrop` deviates from the plan's sketched `(legal, index, gesture)`
+signature: `BuildUnit`'s wire shape carries no `planet` field, only `areaIndex` — meaningless without
+knowing *which* planet's `BuildFrame` is currently open — so it takes the wire `WirePlayerView`
+instead of `ProjectionIndex` and checks `topFrame(view).planet` before filtering by unit+area
+(commandBridge.ts's own header comment walks through the false-positive risk this avoids).
+
+#### 12.4.1 The one-drag-one-unit decision
+
+The engine moves exactly one unit per `MoveUnit`/`TransportUnit` command; the map drags a whole
+unit-group token. The plan left the semantics as an implementer's choice ("pick one and test it").
+**As-built: one drag submits one unit** — the first group member the server offers a legal move for
+— and the group's displayed count decrements only when the re-seeded view arrives. Moving five
+units is five drags, exactly like the physical game moving a stack piece by piece under the area
+limit. Batching ("drag with a modifier = repeat until illegal") is a documented, deliberate stretch,
+not built (§12.10).
+
+#### 12.4.2 The no-optimism decision
+
+The plan also left "optimistic visual, or skip it" as an implementer's choice. **As-built: unit
+drags skip optimism entirely in live mode** — submit and let the ~1-RTT re-seed move the token; the
+drag layer's own snap-back is the interim feedback. On rejection, the next re-seed restores truth
+and the rejection toast (§12.4.4) explains why. The mock-mode optimistic path
+(`gameStore.moveUnitGroup`) is completely untouched and only ever runs when *not* live — the mode
+check lives at the gesture entry point (`AreaMarkers.tsx`'s `onDrop`), never inside `gameStore`
+itself, so the store stays a dumb snapshot either way.
+
+#### 12.4.3 Legality-driven drop targets (highlight before drop)
+
+`AreaMarkers.tsx`'s per-area `DropTarget.accepts` is extended, not replaced: in live mode it
+consults `liveAcceptsUnitDrop`/`liveAcceptsBuildDrop` (`src/live/liveGestures.ts`), which read
+`useLiveStore.getState().legal` **synchronously** — no fetch in the hot path, since `accepts` runs
+during hover hit-tests. Mock mode's `accepts` stays byte-identical (`p.kind === 'unitGroup'`
+unconditionally true). The scene never imports `sc-console/core` to do this: `liveGestures.ts` and
+the reactive `liveReact.ts` hooks are the **only** surface `src/scene/**`/`src/hud/**` touch — see
+§12.6's boundary diagram.
+
+#### 12.4.4 Submission, rejections, and toasts
+
+`submitAndReport` (`liveGestures.ts`) is the shared submit path every gesture handler funnels
+through: an editable-aspect command (currently only `BuildUnit`) never goes straight to the wire —
+it hands off to the console's confirm flow instead (§12.5); everything else submits via
+`submitDirect` and reports the outcome. `src/live/hud/liveToasts.ts` is the pure
+outcome→lines mapping (`toastLinesForOutcome`): success renders nothing (the board moving *is* the
+feedback, matching the console's own "events narrate, never re-print" discipline); a rejection
+renders `core`'s `formatRejection` 3-line block; a transport error renders the bridge's one-line
+mapped message. `LiveToasts.tsx` is a thin, `pointer-events: none`, top-center, auto-dismissing
+(~6s) queue renderer over that pure logic (capped at `LIVE_TOAST_CAP = 4`). Every toast also lands
+in `consoleStore.notices` (the existing cap-20 path, via `pushNotice`) so the panel's Log-adjacent
+history agrees with what flashed by on the map.
+
+#### 12.4.5 The chooser popover (`src/live/hud/CommandChooser.tsx` + `chooserStore.ts`)
+
+The one shared UI for "this gesture means one of N commands": a small anchored popover listing one
+`labelCommand(...)` row per candidate, any extra non-command rows (e.g. `PlaceOrder`'s "Focus
+planet" row, preserving the old camera-focus click), and a persistent last row **"open in console
+▸"** — the literal "console as the same interface" affordance. `chooserStore` is a tiny zustand
+slice (`request: ChooserRequest | null`) carrying the clamped screen `(x, y)` the triggering gesture
+occurred at (`liveGestures.notePointer`, tracked by `LiveHud.tsx`'s window pointer listener, since a
+drop gesture carries no coordinates of its own). Clicking a row submits via `submitChosen` (which
+routes an editable candidate through `openConfirmFor` the same as a direct submit would); "open in
+console" pre-navigates straight to the confirm/editor screen when exactly one candidate is showing,
+or just opens the panel otherwise.
+
+**Documented deviation**: `CommandChooser` does *not* reuse `hud/common/Modal.tsx`/the shared pop
+layer, because the `live → hud` import edge is forbidden (§12.6) — it re-implements the minimal
+anchored-popover behavior (fixed position, viewport-clamped, closes on outside-click/Escape)
+locally, smaller than `Modal` and fully self-contained under `src/live/hud/`.
+
+`LiveHud.tsx` is the mount point: active only when `useIsLiveMode()` is true (mock mode mounts
+nothing new — no listeners, no overlays), hosting `<CommandChooser/>` and `<LiveToasts/>` as a
+sibling inside `HudOverlay`'s `<PopLayerProvider>`.
+
+#### 12.4.6 The BuildUnit DOM→scene drop (the one cross-boundary drag this phase builds)
+
+Dragging a tile off `BuildableUnits` (a DOM HUD component) onto a planet area in the `<Canvas>`
+scene is the one DOM→scene drop the plan's own §3.5/§4.1 call for. It needed two things `src/live/`
+cannot reach directly:
+
+- **A ground-plane raycast**: `CameraControlProvider`'s context lives *inside* the R3F tree, out of
+  reach for a plain DOM component. `src/live/cameraRegistry.ts` mirrors `sessionRegistry.ts`'s
+  pattern — a module-level ref (`setLiveCameraController`/`getLiveCameraController`), written by
+  `CameraControlProvider.tsx` on mount/unmount, read by `src/live/buildDrop.ts`'s release hit-test,
+  typed **structurally** (`LiveCameraController { groundHitFromClient(...) }`) so no `scene/**`
+  import is needed to satisfy it.
+- **The release hit-test itself** (`buildDrop.ts`'s `handleBuildUnitDrop`): raycasts the ground,
+  then searches `useUiStore.getState().dropTargets` for the nearest accepting target within
+  `BUILD_DROP_RADIUS` (a manually-kept-in-sync mirror of `scene/sceneConstants.ts`'s
+  `DROP_SNAP_RADIUS`, same accepted pattern `state/uiStore.ts`'s `DragKind` mirror already uses) and
+  invokes that target's `onDrop({kind:'buildUnit', id: unitDefId})` — so there is exactly **one**
+  place area drops commit from, live or mock, unit-group or build.
+- **`AreaMarkers.tsx`'s `accepts`/`onDrop`** were extended for the new `'buildUnit'` `DragKind`
+  (`src/scene/dnd/types.ts`) rather than given a parallel path.
+- **`BuildableUnits.tsx`** deliberately does *not* reuse `hud/common/dnd/useDomDrag` (that hook's
+  hit-test targets DOM `SnapRegistry` rects, the wrong space for a 3D ground-plane hit-test) — it
+  reimplements the hook's *spirit* (an imperatively-positioned floating chip, one discrete
+  `dragging` boolean) directly against `buildDrop.ts` instead. A tile is draggable only when
+  `useBuildableNow(unitDefId)` is true — a presence-check over `liveStore.legal` (§12.4, no rule
+  math) — and only in live mode; mock mode stays display-only, unchanged.
+- **`buildDragStore.ts`** is the one bit of reactive state this needs: which `unitDefId` (if any) is
+  currently being drag, so `AreaMarkers` can ring-highlight legal areas via
+  `liveReact.useBuildDropHighlight` — independent of the scene-native `useUiStore.drag` machinery
+  (a DOM drag never touches it).
+
+Because `BuildUnit` always carries a payment, `matchBuildUnitDrop`'s result always has
+`needsConfirm: true` — every build-tile drop lands in the confirm handoff (§12.5), never a direct
+submit.
+
+### 12.5 The confirm handoff (`src/live/confirmHandoff.ts`)
+
+A map gesture that resolves to an editable-aspect command (currently only `BuildUnit`) has nowhere
+honest to go except the console's existing `ConfirmSend` + editor stack (`PaymentEditor` et al.) —
+duplicating that flow client-side would be exactly the kind of second implementation the repo
+avoids.
+
+- **The mailbox**: `consoleStore` gained one field at the extension point Phase 2's own frozen-shape
+  comment marked — `pendingConfirm: Command | null` + `setPendingConfirm` — deliberately **not**
+  menu-navigation state (`DoMenu`'s `menuReducer` stays component-local, Phase 2's original
+  decision); it's a one-shot imperative channel.
+- **`openConfirmFor(cmd)`** (`src/live/confirmHandoff.ts`) is the whole handoff: sets the mailbox and
+  ensures the panel is open (`useConsoleStore.setState({ open: true })`) — the one `live → console`
+  import the boundary allows (`consoleStore` directly, no `connectionConfig` needed here).
+- **`ConsolePanel.tsx`** subscribes to `pendingConfirm` becoming non-null and flips its
+  component-local `activeTab` to `'actions'` itself, rather than lifting tab state into the store.
+- **`DoMenu.tsx`** consumes the mailbox: when set, it renders the *same* `ConfirmSend` screen a
+  menu-selected leaf would (`screen.kind === 'confirm'`), tagged with `source: 'menu' | 'mailbox'`
+  that decides only where a *resolved* confirm returns to — back into the navigated menu tree for a
+  `'menu'`-sourced leaf, or to the idle `'button'` screen for a `'mailbox'`-sourced one (clearing the
+  mailbox on send-success **and** on back/cancel/rejection, never left dangling). A payment-bearing
+  mailbox command opens `PaymentEditor` on Edit exactly like a plain menu leaf would
+  (`autoEdit: false` — the server already supplied a canonical payment; this isn't a collapsed
+  combinatorial count to pre-select from).
+
+This gives `BuildUnit`, and any future payment/set-bearing map gesture, the full existing editor
+stack — `PaymentEditor` with worker-availability + cost hints included — with zero duplicated flow
+logic. `confirmHandoff.test.ts` proves the mailbox→panel-open→confirm-render→clear-on-send/back
+round trip against a fake session.
+
+### 12.6 The import-boundary architecture
+
+The wire contract (`sc-console/core`) has exactly two well-known consumers: `src/console/**` (Phase
+2) and `src/live/**` (Phase 3). Everything else reaches the bridge only through a narrow,
+non-core-typed surface:
+
+```
+ scene/**, hud/**  (map/HUD components — never import sc-console/core)
+        │
+        │  liveGestures.ts / liveReact.ts / live/hud/* (the ONLY surface scene/hud touch)
+        ▼
+      live/**  ────────────────►  sc-console/core   (projection, bridge, session)
+        │
+        │  consoleStore / connectionConfig ONLY (never sessionWiring/sessionActions/
+        │  ConsoleProvider/DoMenu/etc.)
+        ▼
+     console/**  ────────────────►  sc-console/core   (Phase 2's seam, unchanged)
+```
+
+The rules, each enforced by a scanning test:
+
+- **`live/**` → `console/**` is allowed only through `consoleStore` or `connectionConfig`** — never
+  `sessionWiring`/`sessionActions`/`ConsoleProvider`/`DoMenu`/etc. (`src/live/importBoundary.test.ts`,
+  rule 1). The arrow is `live → console`, never the reverse.
+- **`console/**` never imports `live/**` at all** (`src/console/importBoundary.test.ts` has no
+  `live/**` allowance whatsoever — verified with a grep pass while researching this doc: the only
+  `live/` mentions under `src/console/**` are inside comments, never an actual `import`).
+- **`live/**` never imports `scene/**` or `hud/**`** (that traffic runs the other way —
+  `importBoundary.test.ts` rule 2).
+- **`scene/**` and `hud/**` never import `sc-console/core` directly** — the phase-wide rule
+  `src/live/importBoundary.test.ts`'s second `describe` block asserts across both trees; they may
+  only reach the bridge through `liveGestures.ts`/`liveReact.ts`/`live/hud/*` (an *allowed*, new
+  `scene/hud → live` edge Phase 3 introduces) or the projected `gameStore` shape.
+- **No second wire mirror**: the cross-repo drift alarm (`ui-console`'s `wireManifest.test.ts`)
+  stays `ui-console`'s; `ui-browser` still adds none of its own — the projection consumes `core`
+  types only.
+
+### 12.7 Live-mode policies on existing surfaces
+
+Small, targeted touches so live data renders honestly on existing chrome — none of them a redesign:
+
+- **`TopBar.tsx`**: the `Phase` union's new `'SETUP'`/`'GAME_OVER'` values would otherwise make every
+  phase-strip slot go dark with no "active" tab (reading as broken, not intentional). `TopBar`
+  renders a small non-tab status label instead — "Setup" / "Game Over" — while either is current,
+  rather than pretending they're a 4th/5th selectable round-phase tab; the 3-phase strip
+  (`PLANNING`/`EXECUTION`/`REGROUPING`) is unchanged for the phases it always covered.
+- **`ResourceModal.tsx`**: per the load-bearing fact that **no standalone worker-placement command
+  exists** (workers move only as the `payment` map inside `BuildWorkers`/`BuildTransport`/
+  `BuildUnit`/`BuildBase`/`PurchaseBuildingOrModule`), the modal becomes **read-only** in live mode —
+  `resourceModalPolicy.ts`'s `resourceModalDndDisabled(isLive)` gates both the worker drag source
+  (`DraggableWorker`'s `disabled` prop) and the snap-target registration (`useSnapTarget`'s new
+  `disabled` parameter, defaulting `false` so every other call site is unaffected). Per-card
+  `workersPlaced` still renders exactly as projected; a footer hint
+  (`RESOURCE_MODAL_LIVE_HINT`) reads *"workers are assigned when paying for builds — see the
+  console's payment step."* Mock mode is untouched (`dndDisabled` is `false`, same as before this
+  policy existed). The compact `ResourceSummaryPanel` needed no change — it was already truthful.
+- **Route markers**: not draggable in live mode (§12.2's `routeMarkers` projection note) — there is
+  no move-transport command. `liveGestures.ts`'s `routeMarkerDraggable()` gates the drag-start;
+  mock mode keeps the existing placeholder-token drag.
+- **`BuildableUnits.tsx`**: live-mode tiles render the projected race roster (unchanged data path)
+  with a new draggable-vs-inert affordance (§12.4.6) driven by `useBuildableNow` — presence-check
+  only, never rule math.
+- **`Card.tsx`/`cardFace.ts`**: the placeholder-face policy (§12.2.4) applies uniformly to hand
+  cards, event cards in play, and the discard pile — every consumer of `<Card>` already goes through
+  one component, so this needed no per-consumer change.
+- **`ConnectBar.tsx`**: gained the "map: live" checkbox (§12.3.3) as persistent chrome.
+
+### 12.8 Tests
+
+| Test | Proves |
+|---|---|
+| `src/live/projection/planetIdMap.test.ts` | All 12 engine planets resolve; directions + `areaCount` match `PLANET_MANIFEST` per entry — pins SIDE↔DIR forever |
+| `src/live/projection/galaxyLayout.test.ts` | Direction-arithmetic 4-cycle; the `rotationY` sign proven against `AreaMarkers.tsx`'s `rotateY`; hand-built placement cases |
+| `src/live/projection/galaxyLayout.golden.test.ts` | The recorded real-Setup fixture lays out fully placed, collision-free, facing-consistent — the M0 spike's permanent exit criterion |
+| `src/live/projection/projectView.test.ts` | Top-level fields, players, planets/orders/units/base, `ProjectionIndex` round-trips, route markers from transports, local-player projection, resource cards, `resourceSummary` (documented deviation), phase mapping & degradation |
+| `src/live/projection/projectCatalog.test.ts` | Units/planets/cards mapping; `MINERAL→crystal`; the placeholder-art policy (no `art` ⇒ `undefined`, never guessed) |
+| `src/live/liveMode.test.ts` | `isLiveMode`'s truth table; agreement with `sessionWiring.liveMapWantsView` (the cross-check standing in for the forbidden import) |
+| `src/live/SessionEngineClient.test.ts` | `getCatalog`/`getView` project correctly against a fake session and feed `liveStore`; the three vestigial members are inert |
+| `src/live/liveWiring.test.ts` | Initial pickup of an already-live session; the ongoing re-seed loop (viewSeq-triggered, coalesced); the legal-command cache refresh |
+| `src/live/liveStore.test.ts` | Initial shape; `setProjection`/`setLegal`/`clear` |
+| `src/live/commandBridge.test.ts` | Every matcher against hand-built legal sets + a `ProjectionIndex` fixture; `resolveRevealOrderPlanet`; `buildableUnitDefIds`; `commandTypeNeedsConfirm`; `submitDirect`'s three outcomes |
+| `src/live/liveGestures.test.ts` | The live-mode gate; `liveAcceptsUnitDrop`'s hot-path (no fetch); `liveAcceptsBuildDrop`/`submitBuildDrop`; `submitChosen` routing a `needsConfirm` command to the mailbox |
+| `src/live/buildDrop.test.ts` | `handleBuildUnitDrop`'s release hit-test against registered drop targets |
+| `src/live/confirmHandoff.test.ts` | `openConfirmFor` sets the mailbox + opens the panel |
+| `src/live/hud/chooserStore.test.ts` | Open/close request-state transitions |
+| `src/live/hud/liveToasts.test.ts` | `toastLinesForOutcome`'s three branches; the capped toast queue |
+| `src/live/importBoundary.test.ts` | Both boundary rules (§12.6) + the phase-wide scene/hud-never-imports-core rule |
+| `src/console/consoleStore.test.ts` (extended) | `mapLive` persistence; `pendingConfirm` mailbox set/clear |
+| `src/console/sessionWiring.test.ts` (extended) | The widened view-refresh gate (panel ∨ live map) |
+| `src/console/connectionConfig.test.ts` (extended) | `mapLive?` tolerant load/save |
+| `src/hud/common/cardFace.test.ts` | Art-present vs. placeholder-face decision |
+| `src/hud/bottom/resourceModalPolicy.test.ts` | `resourceModalDndDisabled`'s gate; the hint string |
+
+Every existing scene/DnD/console suite from Phase 2 stays green, unmodified except where a test's
+own "extends" note above applies — the strongest regression net for mock mode.
+
+### 12.9 Acceptance, mapped to the prompt
+
+> *"Hookup existing UI elements … interact with ui elements to execute commands where the ui
+> already supports it … use the console application as the same interface … possible to use both."*
+
+1. **Both surfaces, one game**: one `GameSession`, one SSE stream, one legal-commands authority
+   (§12.3) — any legal action taken in the console is reflected on the map within one view refetch
+   (§12.3.4), and vice versa.
+2. **Existing elements act**: unit tokens (drag = Move/Transport), order stacks (click = reveal,
+   chooser = execute/event-card), planets (Planning popover = PlaceOrder; Setup area click =
+   PlaceBase), buildable-unit tiles (drag = BuildUnit via console payment confirm) — every one an
+   element that existed before Phase 3 (§12.4).
+3. **Console as the shared interface**: every map gesture that needs editing/confirmation lands in
+   the console's own `ConfirmSend`/editor flow (§12.5); the chooser's persistent last row is
+   "open in console ▸".
+4. **No client rulebook**: legality is *only* ever "does a legal command match" (§12.4's header
+   comment states this as the one non-negotiable); rejections render server text via
+   `formatRejection`.
+5. **Mock intact**: with no connection (or the toggle off), the app is behaviorally identical to
+   Phase 2 — the full pre-existing suite passes unmodified, plus 721 tests total.
+
+### 12.10 Deviations from the plan (and why)
+
+| Plan said | As-built | Rationale |
+|---|---|---|
+| A real `EngineClient` backed by the session, routing commands through `sendCommand`/`getLegalCommands` | `EngineClient` stays the view/catalog seam **only**; commands go through `commandBridge.ts`, which talks `core` types directly | The ui `Command` envelope is a lossy placeholder; forcing typed wire commands through it would add translation for zero benefit (§12.3.2) |
+| `matchBuildUnitDrop(legal, index, gesture)` | `matchBuildUnitDrop(legal, wireView, gesture)` | `BuildUnit` carries no `planet` field; only `topFrame(view).planet` (the open `BuildFrame`) disambiguates which planet's area-indices apply (§12.4) |
+| A small hand-authored table for `resolveRevealOrderPlanet`, preferring a `core` barrel addition | Implemented locally in `commandBridge.ts`, never added to the barrel | The barrel wasn't touched this milestone — confirmed by `ui-console`'s own git history, which shows no `src/core/index.ts` commits after the Phase-2 merge; the local reimplementation is tested against the same fixtures `core`'s own `labels.ts` uses |
+| One-drag-semantics and optimistic-vs-reseed left as "implementer's choice, pick one" | One drag = one unit; **no optimism** — submit and let the re-seed move the token | A documented decision, not a gap — see §12.4.1/§12.4.2 |
+| `CommandChooser` reuses `common/Modal.tsx` conventions/pop layer | Self-contained popover under `src/live/hud/`, not reusing `Modal` | The `live → hud` import edge is forbidden by the boundary (§12.6); `Modal` also auto-closes on any outside click/Escape, which the chooser does want (unlike the console panel), so the divergence is intentional either way |
+| A generic `useLiveAccepts()` hook from `src/live/` | Split into plain `getState()`-reading functions (`liveGestures.ts`, no React) plus separate reactive hooks (`liveReact.ts`) | Keeps the hot-path `accepts` predicate allocation-free and Fast-Refresh-clean (a file that exports only hooks) |
+| Multi-unit drag batching | Not built — the documented one-unit-per-drag baseline stands | Marked stretch (§12.4.1); see [`10-known-limitations.md`](./10-known-limitations.md) |
+| Resource-modal DnD as a live `PaymentEditor` front-end | Not built — the modal is read-only in live mode instead | Needs `PaymentEditor`'s state lifted out of its component scope; the confirm-handoff mailbox (§12.5) leaves room for it later |
+| DoMenu's legal-cache and `liveStore.legal` unified into one cache | Kept as two separate caches | `DoMenu` must keep working with the map in mock mode; unifying is a noted, cheap, deliberately-deferred cleanup |
+| `resourceSummary` server-computed | Computed in the projection (`projectView.ts`), documented inline as a deviation from "the UI never computes aggregates" | The wire view has no server-side summary yet; the projection is the one client-side stand-in until it does |
+
+---
+
+[← 11 · Console panel](./11-console-panel.md) · [Overview](../ui-design.md)

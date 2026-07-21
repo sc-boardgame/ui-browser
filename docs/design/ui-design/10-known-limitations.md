@@ -7,11 +7,11 @@ Every deliberate seam is marked in source with a `TODO` comment; the significant
 
 | Seam | What's stubbed | Where |
 |---|---|---|
-| Command dispatch | `EngineClient.sendCommand` logs and no-ops; token drops mutate `gameStore` directly instead of going through a command | `src/engine/mockClient.ts`, `src/scene/map/Planet.tsx` (`onDrop`), `src/scene/controls/useDragToken.ts` |
-| Event reconciliation | `subscribeEvents` yields nothing; `gameStore.moveUnitGroup` is explicitly commented as a prototype-only optimistic mutation pending real event-driven reconciliation. **(Iteration 3)** `moveRouteMarker` (route-marker drag) and `placeWorkerOnResource` (modal worker drag) are the same pattern — both `// TODO: reconcile with server events` | `src/engine/EngineProvider.tsx`, `src/state/gameStore.ts` |
-| Card → map drag | Dragging a hand card onto the map (to play it) is not built; the `DragKind = 'card'` variant exists in the type but no card ever initiates a drag | `src/state/uiStore.ts` `DragKind`, `src/hud/bottom/CardHand.tsx` header comment |
-| Unit tile → map drag | `<BuildableUnits>` tiles are display-only; dragging one onto the map to issue a build command is future work | `src/hud/bottom/BuildableUnits.tsx` |
-| Cross-boundary DOM→Canvas drop | The drop-target registry (`uiStore.dropTargets`) is deliberately source-agnostic so a future DOM-originated drag (a card from a popup) could feed the same `onDrop` path, bridging via the same `screenToNdc`/ground-raycast helpers already used for intra-map drag — documented but not implemented | `src/scene/dnd/types.ts`, `src/scene/lib/ground.ts` header comments |
+| Command dispatch | `EngineClient.sendCommand` logs and no-ops; token drops mutate `gameStore` directly instead of going through a command. **Resolved for live mode (hookup Phase 3)**: unit-group drags, planet clicks, order-stack reveals, Setup base clicks, and buildable-unit drags all submit real wire commands through `src/live/commandBridge.ts` + the shared `GameSession` once a seat is active — see [`12-live-map.md`](./12-live-map.md) §12.4. `EngineClient.sendCommand` itself stays a deliberate vestige on **both** implementations (mock and `SessionEngineClient`) — real commands bypass it entirely (§12.3.2) — and **mock mode is unchanged**: with no connection, token drops still mutate `gameStore` directly | `src/engine/mockClient.ts`, `src/engine/engineClient.ts`, `src/scene/map/AreaMarkers.tsx` (`onDrop`), `src/scene/controls/useDragToken.ts`, `src/live/commandBridge.ts` |
+| Event reconciliation | `subscribeEvents` yields nothing on either `EngineClient` implementation (still true — hookup Phase 3 keeps it a vestige, see `SessionEngineClient.ts`'s header comment); `gameStore.moveUnitGroup`/`moveRouteMarker`/`placeWorkerOnResource` are explicitly commented as prototype-only optimistic mutations, used **only in mock mode**. **Live mode (hookup Phase 3)** reconciles a different way — not by folding events, but by re-fetching and re-projecting the view after every accepted command (`src/live/liveWiring.ts`'s re-seed loop, inheriting `ui-console`'s FR-3.3 "no client-side event folding" decision); unit drags in live mode deliberately skip optimism altogether (§12.4.2) rather than reuse `moveUnitGroup`'s pattern | `src/engine/EngineProvider.tsx`, `src/state/gameStore.ts`, `src/live/liveWiring.ts`, `src/live/liveGestures.ts` |
+| Card → map drag | Dragging a hand card onto the map (to play it) is not built; the `DragKind = 'card'` variant exists in the type but no card ever initiates a drag. **Still true post-Phase-3** — combat-card play stays console territory this phase (scope guard, see [`12-live-map.md`](./12-live-map.md) §12.1) | `src/state/uiStore.ts` `DragKind`, `src/hud/bottom/CardHand.tsx` header comment |
+| Unit tile → map drag | `<BuildableUnits>` tiles were display-only; dragging one onto the map to issue a build command was future work. **Resolved (hookup Phase 3, M4)**: a tile with at least one legal `BuildUnit` becomes draggable in live mode; dropping it on an area routes through the console's payment-confirm flow (`src/live/buildDrop.ts`, `src/live/confirmHandoff.ts`) — see [`12-live-map.md`](./12-live-map.md) §12.4.6. Mock mode stays display-only, byte-identical to before | `src/hud/bottom/BuildableUnits.tsx`, `src/live/buildDrop.ts` |
+| Cross-boundary DOM→Canvas drop | The drop-target registry (`uiStore.dropTargets`) is deliberately source-agnostic so a future DOM-originated drag (a card from a popup) could feed the same `onDrop` path, bridging via the same `screenToNdc`/ground-raycast helpers already used for intra-map drag — documented but not implemented. **Implemented for the one case hookup Phase 3 needed** (the `BuildableUnits` tile → planet-area drop, `DragKind: 'buildUnit'`): `src/live/buildDrop.ts`'s release hit-test reaches the scene's ground raycast via `src/live/cameraRegistry.ts` (a module-level ref written by `CameraControlProvider.tsx`, since the real camera context lives inside the R3F tree, out of a DOM component's reach) and resolves against the same registered `AreaMarkers` drop targets a scene-native drag would. A generic DOM→Canvas abstraction for *other* future sources (e.g. a card from a popup) is still not built — this is one worked instance, not the general mechanism | `src/scene/dnd/types.ts`, `src/scene/lib/ground.ts` header comments, `src/live/buildDrop.ts`, `src/live/cameraRegistry.ts` |
 | Real menu/settings | Menu button opens a static "not implemented" popover only | `src/hud/top/TopBar.tsx` |
 | Opponent-card interaction | Clicking a `<PlayerOverviewCard>` does nothing (by design — out of scope per the plan's maintainer answer, not a bug) | `src/hud/left/PlayerOverviewCard.tsx` |
 | Dead code: event-card sprite-sheet slicing (iter. 2) | `eventCardGrid.ts`/`eventCardGrid.test.ts` are no longer called from anywhere (the sprite sheet they sliced was removed upstream) — a candidate for deletion rather than a seam to build on | `src/engine/eventCardGrid.ts` |
@@ -93,6 +93,58 @@ fresh screenshots (`iteration3/current-2.png`, `iteration3/cards.png`) showed se
   each card's DnD snappoint and worker badge moved to a top-left anchor so stacked/covered cards
   stay reachable, not just the topmost card in a stack (6C); and the modal's worker icons got the
   same 2× fix as item 2 (6A) (§3).
+
+**Resolved in hookup Phase 3**: the map/HUD went from a pure `MockEngineClient` prototype to a
+live-mode consumer of the real game — see [`12-live-map.md`](./12-live-map.md) for the full detail.
+Summarized here because it resolves several rows in the table above and in the Iteration-3/3.1
+notes: real command dispatch and event reconciliation now exist **once a seat is active** (the
+"Command dispatch"/"Event reconciliation" rows above); the "Unit tile → map drag" and part of the
+"Cross-boundary DOM→Canvas drop" rows are implemented (the `BuildableUnits` → planet-area build
+drop). Every one of these is additive — the pre-existing mock-mode rows in this table describe
+`MockEngineClient` behavior exactly as they did before Phase 3, and stay true whenever there is no
+active seat or the "map: live" toggle is off.
+
+**Hookup Phase 3 open items** (carried in from the plan's own decided-deferrals list —
+`docs/agents/tasks/hookup1-plan/hookup1-phase3/05-milestones-testing-acceptance.md` §5.5 — verified
+against the landed code):
+
+- **Combat/battle UI stays console-only.** No skirmish pairing, support, or card-placement gesture
+  exists on the map; the prompt's own scope qualifier ("where the UI already supports it") rules it
+  out for this phase. The console's existing battle screen/menu covers it fully.
+- **Setup's `PlacePlanet`/`PlaceZAxisRoute`/`PlaceStartingForces` stay console-only.** The map
+  *renders* the growing galaxy live as the console places tiles (`src/live/projection/
+  galaxyLayout.ts`), but placing a planet, a z-axis route, or starting forces has no map gesture —
+  only Setup's base-placement decision (`PlaceBase`/`DeclineBasePlacement`) reached a map affordance
+  (an area click), per [`12-live-map.md`](./12-live-map.md) §12.1/§12.4.
+- **Hand-verified combat/event card-art manifest is outstanding.** Engine `CardId`s aren't yet
+  cross-checked against the on-disk numeric per-leader art files (unlike the hand-verified planet
+  manifest); every live-projected card renders `<Card>`'s data-driven `[PLACEHOLDER]` face (printed
+  name + major values) until that verification pass lands — `src/live/projection/projectCatalog.ts`,
+  `src/hud/common/cardFace.ts`.
+- **Planet face art covers only 3 of the 12 live-mode planets** (`bhekarro`, `tarsonis`, `vyctorv` —
+  see `public/assets/planets/`); the other 9 have no face-art file, a gap the projection doesn't
+  paper over (it just points at the same asset path convention the fixture path uses, whether or
+  not the file exists) — `src/live/projection/projectCatalog.ts`.
+- **Multi-unit drag batching is deferred.** One drag submits one unit (`MoveUnit`/`TransportUnit`
+  names a single `UnitId`); moving a whole group is N drags. A modifier/gesture that repeats the
+  submit until illegal is a marked stretch, not built — `src/live/commandBridge.ts`,
+  [`12-live-map.md`](./12-live-map.md) §12.4.1.
+- **The resource modal as a live `PaymentEditor` front-end is deferred.** No standalone
+  worker-placement command exists server-side, so `<ResourceModal>` is read-only in live mode
+  (`src/hud/bottom/resourceModalPolicy.ts`) rather than becoming a visual driver for an open
+  `PaymentEditor`'s state — that needs the editor's state lifted out of its component scope; the
+  confirm-handoff mailbox (§12.5) leaves room for it later.
+- **Per-event animation / client-side event folding is explicitly deferred**, inherited wholesale
+  from `ui-console`'s FR-3.3 decision: the map re-renders from re-fetched, re-projected views
+  (`src/live/liveWiring.ts`), never by folding/animating individual events client-side.
+- **`resourceSummary` is computed in the projection**, not the server — a documented deviation from
+  "the UI never computes aggregates" (`src/live/projection/projectView.ts`), kept until the wire
+  view grows a real server-side summary.
+- **`DoMenu`'s legal-command cache and `liveStore.legal` are two separate caches**, not unified — a
+  noted, cheap, deliberately-deferred cleanup (`src/live/liveStore.ts`'s header comment): `DoMenu`
+  must keep working with the map in mock mode, so it keeps its own fetch.
+- **Production identity/token issuance is unchanged** — still the same `TODO(phase-prod)` upstream
+  dependency §11.3 already describes; Phase 3 doesn't touch transport/identity.
 
 **New Iteration 2 items** (still relevant post-2.1/3/3.1 except where noted):
 

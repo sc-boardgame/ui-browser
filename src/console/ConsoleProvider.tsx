@@ -22,8 +22,15 @@
  *
  * Independent of EngineProvider/gameStore/uiStore/MockEngineClient by design (Phase 2 README
  * "scope guards"): the console owns its own session and its own store.
- * TODO(phase-3): unify ConsoleProvider's GameSession and EngineProvider's MockEngineClient behind
- * one real EngineClient seam — this is the exact boundary Phase 3 replaces.
+ *
+ * hookup Phase 3: the unification this file used to mark as a TODO now exists. `ConsoleProvider`
+ * is mounted at the App root (src/App.tsx), above `EngineProvider`, so BOTH the console panel and
+ * the map/HUD share this one `GameSession`. `EngineProvider` reads it via `useConsole()` and, once
+ * a seat is active (live mode — src/live/liveMode.ts), seeds `gameStore` from a
+ * `SessionEngineClient` (src/live/SessionEngineClient.ts) that projects this session's real wire
+ * view/catalog into the exact shape the render tree already consumes, instead of
+ * `MockEngineClient`'s fixtures. See docs/design/ui-design/12-live-map.md for the full as-built
+ * detail (§12.3 covers this provider hoist specifically).
  */
 import { useEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'

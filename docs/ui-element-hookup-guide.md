@@ -1,0 +1,521 @@
+# Adding a new UI element and hooking it to real gameplay
+
+A practical, file-path-grounded guide for a developer (or agent) adding a **new** map/HUD element
+to `ui-browser` and taking it all the way from a mock-fixture sketch to a real command against the
+live server. It follows the lifecycle every shipped element has gone through: **render it against
+mock data → feed it live projected data → make it act through the shared session → respect the
+import boundaries**. Read [`design/summarization.md`](./design/summarization.md) first for the
+overall repo map; this guide goes one level deeper on the specific mechanics of hookup.
+
+**Depth references** (each has more detail than this guide repeats):
+
+- [`design/ui-design/12-live-map.md`](./design/ui-design/12-live-map.md) — the as-built live map:
+  projection layer, session unification, the gesture→command bridge, the confirm handoff, tests.
+- [`design/ui-design/11-console-panel.md`](./design/ui-design/11-console-panel.md) — the console
+  panel (`src/console/`): the `sc-console/core` seam, `GameSession`, `DoMenu`/`ConfirmSend`/editors.
+- [`design/summarization.md`](./design/summarization.md) — the fast-start folder map, frozen
+  contracts, and conventions.
+- [`agents/tasks/hookup1-plan/hookup1-phase3/`](./agents/tasks/hookup1-plan/hookup1-phase3/README.md)
+  — the phase-3 plan (five docs) this guide's conventions were extracted from; read a specific doc
+  when you need the *why*, not just the *what*.
+
+---
+
+## The lifecycle at a glance
+
+```
+1. Render it (mock-first)  →  2. Feed it live data  →  3. Make it act  →  4. Respect the boundaries
+   scene/ or hud/, fixtures     src/live/projection/     src/live/commandBridge.ts   importBoundary.test.ts
+```
+
+Build every new element in that order. Steps 1 and 2 can ship independently (a display-only element
+that renders real data is a complete, useful increment); step 3 only makes sense once step 2 exists.
+
+---
+
+## 1. Render it (mock-first)
+
+### 1.1 Where it lives: scene vs. hud
+
+| If the element... | It goes in | Because |
+|---|---|---|
+| Is part of the 3D board (a token, a marker, an area highlight) | `src/scene/**`, inside the one `<Canvas>` (`src/scene/MapViewport.tsx`) | It needs world coordinates, R3F meshes, camera-relative math |
+| Is DOM chrome around the board (a panel, a strip, a modal, a card) | `src/hud/**`, inside `<HudOverlay>` (`src/hud/HudOverlay.tsx`) | It's plain HTML/CSS, portal/z-index based |
+
+`HudOverlay`'s outer container is `pointer-events: none` (`.hud-overlay` in `src/index.css`) so empty
+space click/drag-throughs to the Canvas underneath. Every interactive HUD panel re-enables
+`pointer-events: auto` on **itself**, not the container — copy the pattern from an existing sibling
+(`TopBar.tsx`'s phase-strip box, `LeftRail.tsx`'s toggle) rather than inventing a new one.
+
+### 1.2 The frozen contracts — read before writing a line
+
+These shapes are the seam between "the server" (real or mock) and everything you render. Changing
+one is a big deal — see `docs/design/summarization.md`'s "frozen contracts" section for the full
+current shape; the essentials:
+
+- **`src/engine/types.ts`** — the hand-authored `PlayerView`/`Catalog` shape. Everything on screen
+  reads from here (via `gameStore`), never from a fixture or the wire view directly.
+- **`src/state/gameStore.ts`** — the server-owned snapshot. Read via narrow selectors
+  (`useGameStore(s => s.players)`), never destructure the whole store. `seed(view, catalog)` is
+  called exactly once per client swap by `EngineProvider` — don't call it from your new component.
+- **`src/state/uiStore.ts`** — client-local interaction state (focus, hover, drag, the
+  `dropTargets` registry). Continuous per-frame values (drag position, camera damping) belong in
+  refs or the imperative `CameraController`, **never** in this store — see §1.7.
+- **`src/state/palette.ts`** — the only place a player/race color is decided
+  (`playerColor(colorIndex)`, `raceColor(race)`).
+- **`src/scene/constants.ts`** (frozen — world scale, `DIRECTION_AXIS`, `gridToWorld`, camera
+  numbers) vs. **`src/scene/sceneConstants.ts`** (scene-implementation-only numbers — pan/zoom feel,
+  token sizes). New scene-local numbers go in the latter, never as an inline magic number.
+
+If your element needs a genuinely new field on `PlayerView`/`Catalog`, that's a bigger change than
+this guide covers by itself — check whether the projection can compute it instead (§2.4) before
+touching the frozen contract, and if you do touch it, extend the mock fixtures (below) and the
+projection (§2) together so mock and live stay in lock-step.
+
+### 1.3 Extending the mock fixtures
+
+`src/engine/fixtures/{playerView.ts,catalog.ts}` are the hand-authored mock data every new element
+should render against **first**, before any live wiring exists. Keep `directions` ↔ `connections`
+consistent (`fixtures.test.ts` checks this) and reuse the id conventions other fixtures already use
+(see the id-format table in [`12-live-map.md`](./design/ui-design/12-live-map.md) §12.2.3 — the live
+projection emits the same prefixes, so a fixture id that doesn't collide with them is one less thing
+to reconcile later).
+
+### 1.4 Asset policy: only-permitted-assets + `[PLACEHOLDER]`
+
+Real art is limited to an explicit, hand-maintained allowlist copied by `scripts/prep-assets.mjs`
+(combat cards, the card back, planet marker textures, `World*.obj` models, event-card files, z-axis
+marker texture, resource-card art + headers, hero/faction logos, the worker-pool strip). Before
+adding a new visual:
+
+1. Check whether it's already in the allowlist (`prep-assets.mjs`'s header comment lists every
+   category, and `docs/design/ui-design/07-design-tokens.md` has the full table).
+2. If it needs a new real asset, add it to `prep-assets.mjs`'s copy list (hand-maintained on
+   purpose, not derived — "so it's obvious what ships") and re-run `npm run prep-assets`.
+3. If no real asset exists yet, render a `[PLACEHOLDER]` (CSS/geometry/text) exactly like
+   `SlotBox`/`IconStub`/`hud/common/cardFace.ts`'s `CardPlaceholderFace` do — mark it
+   `[PLACEHOLDER]` in a comment so a later pass can find it. **Never guess an asset path and render
+   a possibly-broken `<img>`** — this is the same discipline that gave `Card.tsx` its placeholder
+   card face (§2.4 below) instead of a wrong image.
+
+### 1.5 Reuse the `<Card>` model — don't build a second one
+
+Any card-shaped surface (hand, event cards in play, discard, a future new spot) reuses
+`src/hud/common/Card.tsx` (`<Card id width />`) — the one component owning preview, hover/focus
+enlarge, on-demand image loading, and the placeholder-face fallback (§2.4). Do not build a second
+preview/enlarge/load path. If your element needs the enlarge behavior driven externally (like
+`CardHand`'s click-to-select) rather than hover, use the existing `forceEnlarged` prop rather than
+forking the component.
+
+### 1.6 Modal / pop layer
+
+A detail view over the board reuses `src/hud/common/Modal.tsx` (generic, feature-free — pass
+`placement` to reposition) portaling into the shared pop-layer node from `PopLayerProvider`
+(`src/hud/common/PopLayer.tsx`). Don't build a bespoke overlay unless you have a specific reason not
+to use `Modal` — and if you do (the console panel, the live chooser popover both diverge
+deliberately), document *why* in the component's header comment, the way `ConsolePanel.tsx` and
+`src/live/hud/CommandChooser.tsx` do.
+
+### 1.7 The two drag-and-drop systems
+
+There are **two independent** DnD systems — pick the one matching your element's space, and don't
+try to make one do the other's job:
+
+| | Scene DnD (`src/scene/dnd/`) | DOM DnD (`src/hud/common/dnd/`) |
+|---|---|---|
+| Space | 3D ground-plane / world coordinates | 2D DOM `getBoundingClientRect` targets |
+| Registry | `useUiStore.getState().dropTargets` (three-independent — plain `{x,y,z}`, no `THREE.Vector3` in the store's own types) | `SnapRegistry` (`src/hud/common/dnd/snapRegistry.ts`) |
+| Register a target | `useRegisterDropTarget(target)` (`scene/dnd/registry.ts`) — memoize `target`, it adapts your `THREE.Vector3` anchor into the store's plain `{x,y,z}` | `useSnapTarget(registry, id, disabled?)` (`common/dnd/useDomDrag.ts`) |
+| Hit-test | `nearestValidTarget(point, targets, payload, maxDist)` (`scene/dnd/hitTest.ts`, pure, unit-tested) | `SnapRegistry.resolve(point, radius)` |
+| Drag orchestration | `useDragToken` (`scene/controls/useDragToken.ts`) | `useDomDrag` (`common/dnd/useDomDrag.ts`) |
+| New drag-kind? | Add to `DragKind` in `scene/dnd/types.ts` | N/A — DOM DnD is generic, doesn't know what it's dragging |
+
+**Crossing from DOM into the scene** (a HUD element dropped onto the board) is the one case that
+needs both: `src/live/buildDrop.ts` is the worked example (§3.5) — a DOM `pointerdown`/`pointerup`
+lifecycle that, on release, raycasts the scene's ground plane and resolves against the **scene's**
+`dropTargets` registry directly, bypassing `SnapRegistry` entirely (the wrong hit-test space for a
+world-anchored target). Follow that file's header comment if you're building a second instance of
+this pattern, and reuse `src/live/cameraRegistry.ts`'s ref pattern to reach the camera controller
+from outside the R3F tree.
+
+### 1.8 StrictMode, texture disposal, and no-`setState`-in-`useFrame`
+
+- **Effects that create listeners/textures/clients must tear down cleanly.** React's dev StrictMode
+  fires `setup → cleanup → setup` once on every initial mount specifically to catch effects that
+  don't. Study `Planet.tsx`'s texture-load `useEffect` (a `disposed` guard so a stale load doesn't
+  write into a torn-down component) and `EngineProvider.tsx`'s `useRef` holding a single client
+  instance (constructed once, guarded against a second construction on the StrictMode re-render).
+  If your element owns a resource that needs asymmetric teardown (like `ConsoleProvider`'s one-way
+  `GameSession.close()`), the deferred-`queueMicrotask` pattern in `ConsoleProvider.tsx`'s header
+  comment is the reference solution — don't invent a new one.
+- **Never call `setState` (React or zustand) inside `useFrame`.** Continuous, per-frame values
+  (camera position, an in-progress drag's live pointer position) live in refs or the imperative
+  `CameraController`; only discrete, low-frequency changes go through store/React state. Reference:
+  `CameraRig.tsx`/`cameraController.ts` and `DragLayer.tsx`/`useDragToken.ts` (scene), or
+  `useDomDrag.ts`'s `moveFloatTo` writing `style.transform` directly (DOM) — both write imperatively
+  every frame/pointermove and only call `setState` on a **discrete** transition (drag started/ended,
+  which target is highlighted).
+
+---
+
+## 2. Feed it live data
+
+Once your element renders correctly against the mock fixtures, extend the projection layer so it
+renders the **real** game the same way. Everything in `src/live/projection/` is pure — no React, no
+I/O, no store access — and colocated-tested.
+
+### 2.1 Where each kind of wire fact lives
+
+| Wire fact | Lives in | Projected by |
+|---|---|---|
+| Planet geometry (position/rotation/z-axis stubs) | `wire.state.routes` (no stored geometry — derived) | `src/live/projection/galaxyLayout.ts`'s `deriveGalaxyLayout` |
+| Planet id spelling | Engine `PlanetId` (snake_case) vs. ui/manifest id (squashed) | `src/live/projection/planetIdMap.ts` |
+| Orders, unit groups, bases, route markers, players, phase/round | `wire.state.*`, `wire.orderStacks` | `src/live/projection/projectView.ts` |
+| Local player's hand/resources/workers/buildables | `wire.state.players[wire.player]`, `wire.state.resourceCards`, catalog | `projectView.ts`'s `projectLocalPlayer` |
+| Catalog (units/cards/planets meta) | `sc-console/core`'s `CatalogIndex` | `src/live/projection/projectCatalog.ts` |
+
+### 2.2 `ProjectionIndex` — the reverse-lookup table
+
+`projectView` returns both the ui-shaped `view` **and** a `ProjectionIndex` — the wire↔ui lookup
+tables the command bridge (§3) needs to translate a ui-side gesture back into wire ids:
+`unitsByGroup` (ui group id → member wire `UnitId[]`), `routeIdByUiRoute`/`uiRouteByRouteId`,
+`planetIdMap`, and `layout` (the full `GalaxyLayout`, for anyone needing world math beyond
+`PlanetState`). If your new element needs a reverse lookup that doesn't exist yet, **add a field to
+this index rather than re-deriving the mapping ad hoc elsewhere** — it's the one frozen-but-growable
+shape for exactly this purpose (see `src/live/liveStore.ts`'s equivalent "frozen shape, additive
+only" discipline for the bridge-facing store).
+
+### 2.3 Id conventions — use these prefixes, don't invent new ones
+
+| Prefix | Format | Meaning |
+|---|---|---|
+| `order-` | `order-<uiPlanet>-<i>` | One order slot (bottom→top index `i`) |
+| `ug-` | `ug-<uiPlanet>-a<areaIndex>-<controller>` | One unit group (by area + controller) |
+| `tr-` | `tr-<owner>-<index>` | One route marker (from a wire `Transport`) |
+| `route-` | `route-<uiA>-<uiB>` | A normal route's ui drop-target/snap id |
+| `zaxis-` | `zaxis-<uiPlanet>-<Direction>` | A z-axis stub snap id |
+| `res-` | `res-<uiPlanet>-<n>` | One resource card (n = 1-based area index) |
+
+If your new element needs a new kind of ui-side id, pick a short, unambiguous prefix and document
+the format in a comment next to where it's generated (`projectView.ts` is full of examples) — and
+make sure it can't collide with an existing prefix if ids ever get concatenated/parsed (see
+`commandBridge.ts`'s `sourceUiPlanetOf`, which matches against the known planet-id set rather than
+splitting on `-` blindly, precisely because ids aren't delimiter-safe).
+
+### 2.4 The reseed loop — why there's no event folding
+
+`src/live/liveWiring.ts`'s `wireLive` is the **only** re-seed mechanism. It inherits `ui-console`'s
+FR-3.3 decision wholesale: the map never folds individual events client-side. Instead, every event
+burst triggers one coalesced `session.view()` refetch (owned by `src/console/sessionWiring.ts`,
+widened to also fire for the live map), which gets re-projected and fed into `gameStore.seed(...)` —
+a full overwrite, not a patch. **Do not build a second update path for your new element** (a
+subscription to raw events, a partial store patch) — if it needs to reflect the live game, it reads
+from `gameStore`/`liveStore` like everything else and gets refreshed by the same re-seed. This also
+means: don't assume per-event animation is available. If your element wants a transition (a token
+sliding, a counter ticking up), the "before" state has already been overwritten by the time you'd
+animate from it — per-event animation is an explicitly deferred future phase, not a gap to quietly
+work around.
+
+### 2.5 What to do when the wire view lacks a field
+
+You'll frequently find the wire `PlayerView` doesn't carry something your ui shape wants (geometry,
+an aggregate summary, a "top of discard" card). Two honest options, in order of preference:
+
+1. **Compute it in the projection, with a documented deviation.** `resourceSummary` is the reference
+   example (`projectView.ts`'s `projectLocalPlayer`): the projection sums per-card values/workers
+   itself, with an inline comment explaining this deviates from "the UI never computes aggregates"
+   and why it's acceptable (the render tree still gets a server-shaped aggregate from **one** seam —
+   the projection — not scattered across components). Do this when the missing field is a pure,
+   deterministic function of data the view already has.
+2. **Request the field upstream and degrade honestly meanwhile.** When the data genuinely isn't
+   derivable client-side (the discard pile's wire shape is an *unordered* `PSet` — there is no "top
+   card" to compute, period), don't fake one. `discardTopId` is **omitted** from the projection, and
+   `DrawDiscardPiles` already falls back to a card back for the absent case — the honest answer, not
+   a guessed ordering.
+
+Never silently invent a value the server didn't provide and didn't imply — either derive it
+transparently (option 1, documented) or render the honest absence (option 2).
+
+---
+
+## 3. Make it act
+
+### 3.1 The legality rule — the one non-negotiable
+
+**"Can I do this here?" is answered *solely* by "does a matching command exist in
+`liveStore.legal`."** Never write a client-side rule, threshold, or precondition check — no
+"if the player has enough resources," no "if the area isn't full." The server is the only legality
+authority; `src/live/commandBridge.ts`'s matchers all follow this pattern (structural filtering
+against the server-offered legal set), and `commandTypeNeedsConfirm`/`buildableUnitDefIds` are
+presence-checks, never rule evaluations. If you catch yourself writing a boolean expression that
+duplicates a rule from `rulesEngine/`, stop — that logic belongs on the server, and your job is only
+to check whether it already produced a legal command.
+
+### 3.2 Writing a matcher in `commandBridge.ts`
+
+A matcher is a pure function `(legal: readonly Command[], ...context, gesture) → GestureMatch`:
+
+```ts
+export function matchYourGesture(
+  legal: readonly Command[],
+  index: ProjectionIndex,     // or WirePlayerView, if you need frame-stack context (see matchBuildUnitDrop)
+  gesture: { /* the ui-side facts your gesture carries */ },
+): GestureMatch {
+  const candidates = legal.filter((c): c is YourCommandType => /* structural match, never a rule */)
+  return match(candidates)   // computes needsConfirm from COMMAND_SPECS automatically
+}
+```
+
+Follow an existing matcher closest to your gesture's shape (`matchPlaceOrder` for a planet click,
+`matchUnitDrop` for a drag-and-drop, `matchBuildUnitDrop` for a cross-boundary drop) rather than
+starting from scratch. **Every new matcher needs a colocated test** in `commandBridge.test.ts`
+against a hand-built legal set + `ProjectionIndex` fixture — this is not optional; it's the whole
+proof that the matcher only ever selects, never constructs, a command.
+
+### 3.3 `submitDirect` vs. `openConfirmFor`
+
+Once a matcher resolves to exactly one candidate, decide how it reaches the wire:
+
+- **`submitDirect(session, cmd)`** (`commandBridge.ts`) — for a command with **no** `editable`
+  aspect in `COMMAND_SPECS` (a `core` export). Fire-and-forget: it submits, classifies the outcome
+  into `{ok} | {rejected, rejection} | {error, message}`, and the caller reports it (toast +
+  `consoleStore.notices`, §3.4). Use this for anything unambiguous once selected — `MoveUnit`,
+  `PlaceOrder`, `RevealOrder`, `ExecuteOrder`, `PlaceBase`, etc.
+- **`openConfirmFor(cmd)`** (`src/live/confirmHandoff.ts`) — for a command **with** an `editable`
+  aspect (payment, card set, retreat selection, starting-forces assignment). It sets
+  `consoleStore.pendingConfirm` and opens the panel; `DoMenu` renders the console's own
+  `ConfirmSend`/editor for it. **Never build a second payment/set editor for a map gesture** — every
+  editable command routes through this one mailbox. Check `commandTypeNeedsConfirm(cmd['@type'])`
+  (also in `commandBridge.ts`) to decide which path applies; `liveGestures.ts`'s `submitAndReport`
+  already does this check for you if you route your gesture through it.
+
+### 3.4 Gesture entry-point gating
+
+The live/mock mode check lives **at the gesture entry point** (the `onDrop`/`onClick` handler),
+**never inside `gameStore`** — the store stays a dumb snapshot either way. The pattern, from
+`AreaMarkers.tsx`'s `onDrop`:
+
+```ts
+onDrop: (p: DragPayload) => {
+  if (liveModeActive()) {
+    submitUnitDrop(p, planetId, area.index)   // live: real command, no optimistic mutation
+    return
+  }
+  // mock (prototype): optimistic local mutation — TODO: reconcile with server events
+  if (p.from) moveUnitGroup(p.id, p.from as PlanetId, planetId, area.index)
+}
+```
+
+**The mock path must stay untouched** — your new live branch is additive, gated by
+`liveModeActive()`/`useIsLiveMode()` (`src/live/liveGestures.ts`/`liveReact.ts`), never a
+replacement for the mock behavior. This is the strongest regression guarantee the whole phase
+relies on: every pre-existing scene/DnD test keeps passing unmodified because the mock branch never
+changes shape.
+
+For a hot-path predicate (an `accepts` check that runs during hover hit-testing), read
+`useLiveStore.getState()` **synchronously** — never fetch, never `await`, inside `accepts`. The
+legal-command cache is already kept warm by `liveWiring.ts`; your job is only to consult it.
+
+### 3.5 The chooser popover for ambiguity
+
+When a matcher's `candidates.length > 1` (several legal `TransportUnit` routes, `PlaceOrder`'s ≤3
+order types, `PlaceBase` + `DeclineBasePlacement`), open the shared chooser instead of picking one
+arbitrarily:
+
+```ts
+useChooserStore.getState().open({ candidates, screenX, screenY, extraRows? })
+```
+
+`src/live/hud/CommandChooser.tsx` renders it — one `labelCommand(...)` row per candidate, any
+`extraRows` (non-command actions, e.g. "Focus planet"), and a persistent "open in console ▸" row.
+Don't build a second popover; if your gesture's ambiguity doesn't fit the existing `ChooserRequest`
+shape, extend it (it's a small, purpose-built store) rather than forking.
+
+### 3.6 Extending drop-target `accepts` (`liveGestures`/`liveReact`)
+
+To make an existing (or new) scene drop target legality-aware in live mode:
+
+1. Add a hot-path predicate to `src/live/liveGestures.ts` (a plain function reading
+   `useLiveStore.getState()`, no React) — e.g. `liveAcceptsYourGesture(...)`.
+2. If a component needs a **reactive** version (re-renders when the legal cache refreshes), add a
+   hook to `src/live/liveReact.ts` that wraps it (subscribe to `useLiveLegalSeq()` for the
+   re-render trigger, then call the plain predicate) — see `useBuildDropHighlight` for the pattern.
+3. Wire it into the target's `accepts`/`onDrop` in the scene component
+   (`AreaMarkers.tsx`'s `AreaDropTarget` is the reference: `accepts` branches on `payload.kind` to
+   route between the unit-drop and build-drop predicates).
+
+`src/scene/**`/`src/hud/**` never import `sc-console/core` directly — `liveGestures.ts`/
+`liveReact.ts`/`live/hud/*` are the **only** surface they touch to reach the bridge (§4.1).
+
+### 3.7 DOM→scene drops: `cameraRegistry` + `buildDrop` as the worked example
+
+If your new element is a HUD component that needs to drop something onto the 3D board (the one
+case `src/live/buildDrop.ts` was built for — a `BuildableUnits` tile dropped onto a planet area),
+follow that file plus `src/live/cameraRegistry.ts` end to end rather than re-deriving the approach:
+
+1. A DOM `pointerdown` on your draggable element starts an imperative drag (a floating chip moved
+   via `style.transform`, never React state per-move — §1.8) and records "something is being
+   dragged" in a small dedicated store if the scene needs to reactively highlight targets during
+   the drag (`src/live/buildDragStore.ts` is the reference — one scalar, not a full slice).
+2. On `pointerup`, call your own `handleYourDrop(id, clientX, clientY)` (mirroring
+   `handleBuildUnitDrop`): resolve `getLiveCameraController()?.groundHitFromClient(clientX, clientY)`
+   for the world hit, then search `useUiStore.getState().dropTargets` for the nearest accepting
+   target within your snap radius (mirror `scene/sceneConstants.ts`'s `DROP_SNAP_RADIUS` — keep the
+   constant in sync by hand, since `live/**` cannot import `scene/**`), and invoke that target's
+   `onDrop(payload)`.
+3. Extend `DragKind` in `src/scene/dnd/types.ts` for your new payload kind (mirrored in
+   `state/uiStore.ts`'s `DragKind`), and extend the receiving drop target's `accepts`/`onDrop` to
+   branch on it (`AreaMarkers.tsx`'s pattern for `'buildUnit'`).
+
+This is deliberately **not** built as a shared abstraction over both DnD systems — one call site
+didn't justify it. If you're adding a second DOM→scene drop, that's the point to reconsider whether
+generalizing `buildDrop.ts` is now worth it (a design decision, not a mechanical copy-paste).
+
+---
+
+## 4. Boundaries & conventions
+
+### 4.1 The import-arrow rules — and which test enforces each
+
+```
+ scene/**, hud/**   (never import sc-console/core directly)
+        │
+        │  liveGestures.ts / liveReact.ts / live/hud/*  — the ONLY surface scene/hud touch
+        ▼
+      live/**  ──────────────►  sc-console/core
+        │
+        │  consoleStore / connectionConfig ONLY
+        ▼
+     console/**  ─────────────►  sc-console/core
+```
+
+| Rule | Enforced by |
+|---|---|
+| `live/**` never imports `console/**` except `consoleStore`/`connectionConfig` | `src/live/importBoundary.test.ts` (rule 1) |
+| `console/**` never imports `live/**` at all | `src/console/importBoundary.test.ts` (no `live/**` allowance exists) |
+| `live/**` never imports `scene/**`/`hud/**` | `src/live/importBoundary.test.ts` (rule 2) |
+| `scene/**`/`hud/**` never import `sc-console/core` directly | `src/live/importBoundary.test.ts`'s phase-wide `describe` block |
+| `console/**` never imports `ui-console/src/**`, `node:*`, or `tui` | `src/console/importBoundary.test.ts` |
+| `live/**` never imports `ui-console/src/**`, `node:*`, or `tui` | `src/live/importBoundary.test.ts` |
+
+**Run the relevant boundary test after adding any new cross-directory import** — these are scanning
+tests (they read source text and classify every import specifier), so a violation fails immediately
+and names the offending file/specifier. If you find yourself wanting to break one of these arrows,
+that's a sign the new code belongs in a different directory, not a sign the test needs relaxing.
+
+### 4.2 Where new code goes, by kind
+
+| Kind of code | Goes in |
+|---|---|
+| Pure wire→ui projection logic | `src/live/projection/` |
+| A new gesture matcher | `src/live/commandBridge.ts` |
+| Scene/hud-facing plain functions (getState-based, no React) | `src/live/liveGestures.ts` |
+| Scene/hud-facing reactive hooks | `src/live/liveReact.ts` |
+| A live-only HUD overlay (popover, toast) | `src/live/hud/` |
+| A module-level ref bridging live↔scene without an import (camera, session) | A new `*Registry.ts` at `src/live/` top level, mirroring `sessionRegistry.ts`/`cameraRegistry.ts` |
+| Console panel UI/session logic | `src/console/` (Phase 2's territory — see [`11-console-panel.md`](./design/ui-design/11-console-panel.md)) |
+| Mock-mode-only rendering/interaction | `src/scene/`, `src/hud/`, `src/engine/fixtures/` |
+
+### 4.3 TypeScript conventions
+
+- `verbatimModuleSyntax` is on — use `import type { Foo }` for type-only imports, never a bare
+  `import { Foo }` that TypeScript would otherwise elide.
+- `noUnusedLocals`/`noUnusedParameters` — keep `npm run build` (which runs `tsc -b`) green; don't
+  leave an unused destructure or parameter even if lint doesn't flag it.
+- Prefer a structural interface over importing a concrete type across a forbidden boundary — see
+  `cameraRegistry.ts`'s `LiveCameraController` (a same-signature structural type standing in for the
+  real `CameraController`, so `live/**` doesn't need to import `scene/**` to use it) and
+  `commandBridge.ts`'s `SubmitSessionLike` (a structural subset of `GameSession`, so bridge tests can
+  fake a session with no network).
+
+### 4.4 The test bar
+
+- **Prefer a pure module + colocated `*.test.ts`** over a component/DOM test — the repo-wide
+  convention (`src/scene/lib/*.test.ts` is the reference pattern). Every projection function, every
+  matcher, every pure policy decision (`resourceModalDndDisabled`, `cardFace`) gets one.
+- **A new matcher, projection function, or import-boundary-relevant module MUST have a test** —
+  these are exactly the places a silent regression (a client-side rule creeping in, a boundary
+  violation, a wrong id format) would otherwise go unnoticed.
+- A component/DOM test is acceptable when the logic genuinely can't be extracted (rare) — but check
+  whether the decision can be pulled into a pure function first (`resourceModalPolicy.ts` is the
+  textbook example: the live-mode DnD-disable *decision* is one pure function with its own test,
+  while `ResourceModal.tsx` itself stays untested at the component level).
+
+### 4.5 Commit / green gates
+
+Before considering any change done:
+
+```bash
+npm run build     # tsc -b && vite build — must exit 0
+npm run lint      # oxlint — must print nothing
+npm test          # vitest run — every test must pass, including your new ones
+```
+
+All three must be clean. If `npm run build`/`lint` are clean but a pre-existing test now fails,
+that's a signal your change touched mock-mode behavior it shouldn't have (§3.4) — fix the gating,
+don't adjust the test to match the regression.
+
+---
+
+## 5. A worked checklist — the BuildUnit tile drag, mapped to steps 1–4
+
+The shipped `BuildableUnits` → planet-area drag (hookup Phase 3, M4) is a complete, real example of
+every step above. Recap, with the actual files:
+
+**Step 1 — render it (already existed, mock-first):** `src/hud/bottom/BuildableUnits.tsx` was
+already a display-only ~3×4 grid of tiles reading `gameStore.localPlayer.buildableUnits` +
+`catalog.units`; mock mode's rendering needed zero changes.
+
+**Step 2 — feed it live data:** `projectView.ts`'s `projectLocalPlayer` already projected
+`buildableUnits` (my race's units, catalog order) — true buildability was deliberately left out of
+the projection (§2.5's "compute in projection" doesn't apply here — legality is never
+projection-computed, only server-checked). `useBuildableNow(unitDefId)`
+(`src/live/liveReact.ts`) is the live legality read: a presence-check over
+`buildableUnitDefIds(liveStore.legal)` (`commandBridge.ts`).
+
+**Step 3 — make it act:**
+- `matchBuildUnitDrop(legal, wireView, gesture)` (`commandBridge.ts`) — the matcher, taking
+  `WirePlayerView` instead of `ProjectionIndex` because `BuildUnit` needs `topFrame(view).planet` to
+  disambiguate which planet's areas apply (§3.2's "closest existing matcher" advice, followed).
+- `commandTypeNeedsConfirm` is always `true` for `BuildUnit` (it has a payment `editable` aspect)
+  ⇒ every resolved drop routes through `openConfirmFor` (§3.3), never `submitDirect`.
+- The DOM→scene crossing (§3.7): `src/live/buildDrop.ts` (release hit-test) +
+  `src/live/cameraRegistry.ts` (reaching the camera from outside the R3F tree) +
+  `src/live/buildDragStore.ts` (the one reactive scalar for area highlighting) +
+  `AreaMarkers.tsx`'s extended `accepts`/`onDrop` for the new `'buildUnit'` `DragKind`
+  (`scene/dnd/types.ts`).
+- `BuildableUnits.tsx` itself reimplements `useDomDrag`'s *spirit* (imperative floating chip, one
+  discrete `dragging` boolean) rather than reusing it literally, because the release hit-test
+  targets the 3D ground plane, not a `SnapRegistry` DOM rect (§1.7's "don't make one system do the
+  other's job").
+
+**Step 4 — boundaries:** `buildDrop.ts`'s only imports are `state/uiStore` and its own
+`cameraRegistry` — no `scene/**`, no `console/**` beyond nothing at all here. `commandBridge.ts`'s
+`matchBuildUnitDrop` only reads `sc-console/core` types + the wire view. All new files pass
+`src/live/importBoundary.test.ts` unmodified; `AreaMarkers.tsx`/`BuildableUnits.tsx` still pass the
+phase-wide "scene/hud never imports `sc-console/core`" rule because they only ever touch
+`liveGestures`/`liveReact`/`buildDrop`/`buildDragStore`/`cameraRegistry` — never `core` directly.
+
+**Tests added:** `src/live/buildDrop.test.ts`, and `matchBuildUnitDrop`'s cases inside
+`src/live/commandBridge.test.ts`.
+
+### Common mistakes to avoid
+
+- **Guessing legality.** Writing `if (resourceCards.length >= cost)` or similar instead of checking
+  `liveStore.legal` for a matching command. There is no case where this is correct — see §3.1.
+- **Importing `sc-console/core` from `scene/**`/`hud/**`.** Always go through
+  `liveGestures.ts`/`liveReact.ts`/`live/hud/*` — the boundary test will catch a direct import, but
+  don't rely on the test to tell you; design for the boundary from the start.
+- **Optimistic mutations without mode gating.** Adding a new `gameStore` mutation that runs
+  unconditionally (mock and live both) instead of gating it behind `liveModeActive()`/
+  `useIsLiveMode()` at the gesture entry point (§3.4) — this silently reintroduces exactly the kind
+  of client-side-truth bug the no-optimism decision (`12-live-map.md` §12.4.2) was made to avoid.
+- **Unbranded/ad hoc ids.** Inventing a new id format instead of reusing the prefix table (§2.3), or
+  parsing an existing id by splitting on `-` blindly (ids aren't guaranteed delimiter-safe — match
+  against a known id *set* instead, as `commandBridge.ts`'s `sourceUiPlanetOf` does).
+- **Art without manifest verification.** Wiring a numeric/guessed asset path for combat/event-card
+  art instead of leaving it unset and letting the placeholder face render (§1.4/§2's art-gap
+  policy) — a wrong card face is worse than an honest placeholder.
+- **A second implementation of an existing flow.** Building a bespoke payment/editor UI for a new
+  map gesture instead of routing it through `openConfirmFor` (§3.3) — the console's editor stack
+  already exists precisely so this never needs duplicating.

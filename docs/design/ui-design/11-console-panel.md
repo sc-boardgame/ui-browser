@@ -370,17 +370,19 @@ of `ui-console`'s screen list as top-level chrome — it's organized around what
 03 called "what a player actually needs," re-prioritized after seeing the stacked layout's
 trade-offs. The code wins; `ConsolePanel.tsx`'s header comment documents the revision in place.
 
-### 11.9 Phase-3 seam (documented, not pre-wired)
+### 11.9 Phase-3 landed
 
-`ConsoleProvider`'s `GameSession` is, as of Phase 2, the only real-server client anywhere in
-`ui-browser` — the map/HUD side still runs entirely on `MockEngineClient` (§2.6). Phase 3 may
-introduce a real `EngineClient` implementation backed by this same `GameSession`, unifying the map
-and the console onto one live connection instead of two independent ones. Phase 2 deliberately
-keeps them **strictly separate** — no shared store, no shared session, no shared engine seam — so
-this is a seam to grow into later, not a partially-built abstraction today. `TODO(phase-3)` comments
-mark the two concrete spots: `ConsoleProvider.tsx`'s header comment (where `GameSession` and
-`MockEngineClient` would need to unify behind one seam) and `connectionConfig.ts`'s `baseUrl` field
-(`TODO(phase-prod)`, the same seam from the transport/identity side, §11.3).
+The seam this section used to describe as "documented, not pre-wired" is now built. `ConsoleProvider`
+is hoisted to the App root (above `EngineProvider`), so the map/HUD side shares the **same**
+`GameSession` this panel owns; a `SessionEngineClient` (`src/live/SessionEngineClient.ts`) projects
+that session's wire view/catalog into the exact `gameStore`-shaped data the render tree already
+consumes, and a pure gesture→command bridge (`src/live/commandBridge.ts`) lets map gestures submit
+the same wire commands this panel's `DoMenu` produces — including handing payment-bearing commands
+(e.g. `BuildUnit`) straight into this panel's own `ConfirmSend`/editor flow via a small
+`consoleStore.pendingConfirm` mailbox. `connectionConfig.ts`'s `baseUrl` `TODO(phase-prod)` is the
+only marker left from this section — production identity/token issuance is still an open upstream
+dependency, unrelated to the map/console unification. See
+[`12-live-map.md`](./12-live-map.md) for the full as-built detail.
 
 ---
 

@@ -95,6 +95,7 @@ The rest of this document lives in [`ui-design/`](./ui-design/), one file per se
 | 9 | [`09-testing.md`](./ui-design/09-testing.md) | Test runner, current suite status, file-by-file coverage table |
 | 10 | [`10-known-limitations.md`](./ui-design/10-known-limitations.md) | Open TODO seams, resolved-in-iteration notes, remaining known gaps |
 | 11 | [`11-console-panel.md`](./ui-design/11-console-panel.md) | The hookup-Phase-2 console panel (`src/console/`): the `sc-console/core` consumption seam, transport/proxy, session/store, the tabbed panel + command menu/editors, tests, and the Phase-3 seam |
+| 12 | [`12-live-map.md`](./ui-design/12-live-map.md) | The hookup-Phase-3 live map (`src/live/`): the wire→UI projection layer, session unification & live mode, the gesture→command bridge, the confirm handoff, live-mode policies on existing surfaces, the import-boundary architecture, tests, and deviations from the plan |
 
 Each split file cross-references others by section number (e.g. "§4.4") — the number matches the
 file's own leading digit, so §4.4 is always in `04-map-viewport.md`.
