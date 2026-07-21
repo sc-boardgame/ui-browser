@@ -1,0 +1,80 @@
+/**
+ * Per-unit-type model registry — the full per-race roster of `.obj` models (35 units, copied
+ * by `scripts/prep-assets.mjs`'s `UNIT_MODEL_FILES` into `public/assets/models/units/<id>.obj`,
+ * one file per key below), so each `UnitGroup` can render ITS OWN unit's model instead of just
+ * its race's one representative model.
+ *
+ * `UNIT_MODEL_DEFS` is the single source of truth for "which def ids exist and what race each
+ * belongs to" — `prep-assets.mjs` and this file's own test (`unitModels.test.ts`) both derive
+ * from / are checked against it, so the registry and the copied files can never silently drift
+ * apart (the test asserts every key here has a real, non-empty `.obj` on disk).
+ *
+ * `unitModelUrl` never throws: an absent or unrecognized `unitDefId` (e.g. live mode, which
+ * does not send one yet — see `UnitGroup.unitDefId`'s doc comment in `engine/types.ts`) falls
+ * back to `UNIT_MODEL_BY_RACE[race]` (the race's representative model: marine/zealot/zergling),
+ * exactly the behavior this codebase already had before per-unit-type models existed.
+ *
+ * Kept in the `scene/` layer (not `state/` or `engine/`) — it is pure presentation (mapping a
+ * unit type to a render asset url) and must NOT import from `sc-console` or any live/projection
+ * module.
+ */
+import type { Race } from '../../../engine/types'
+import { UNIT_MODEL_BY_RACE } from '../../../state/factions'
+
+/** Every unit def id this app can render its own model for, mapped to its race. Filenames on
+ *  disk are `public/assets/models/units/<key>.obj` (lowercase == the def id, matching the
+ *  buildable-unit ids already used by `fixtures/playerView.ts`'s `localPlayer.buildableUnits`,
+ *  e.g. `'siegetank'`, `'firebat'`). */
+export const UNIT_MODEL_DEFS: Record<string, Race> = {
+  // terran
+  marine: 'terran',
+  firebat: 'terran',
+  medic: 'terran',
+  ghost: 'terran',
+  vulture: 'terran',
+  goliath: 'terran',
+  siegetank: 'terran',
+  wraith: 'terran',
+  sciencevessel: 'terran',
+  valkyrie: 'terran',
+  battlecruiser: 'terran',
+  scv: 'terran',
+  // protoss
+  zealot: 'protoss',
+  dragoon: 'protoss',
+  hightemplar: 'protoss',
+  darktemplar: 'protoss',
+  darkarchon: 'protoss',
+  reaver: 'protoss',
+  scout: 'protoss',
+  carrier: 'protoss',
+  arbiter: 'protoss',
+  corsair: 'protoss',
+  probe: 'protoss',
+  // zerg
+  zergling: 'zerg',
+  hydralisk: 'zerg',
+  mutalisk: 'zerg',
+  ultralisk: 'zerg',
+  defiler: 'zerg',
+  devourer: 'zerg',
+  lurker: 'zerg',
+  scourge: 'zerg',
+  queen: 'zerg',
+  guardian: 'zerg',
+  drone: 'zerg',
+  infestedterran: 'zerg',
+}
+
+export const KNOWN_UNIT_MODEL_DEFS: ReadonlySet<string> = new Set(Object.keys(UNIT_MODEL_DEFS))
+
+/** `unitDefId` (a `UnitGroup.unitDefId`, or the bare string it brands) -> the public url of
+ *  that unit's own model, or the owner's race-representative model when `unitDefId` is
+ *  absent/unrecognized. `race` is the OWNER's race (from `makeOwnerVisuals`/`RACE_BY_SLUG`),
+ *  used only for the fallback — never throws. */
+export function unitModelUrl(unitDefId: string | undefined, race: Race): string {
+  if (unitDefId && KNOWN_UNIT_MODEL_DEFS.has(unitDefId)) {
+    return `/assets/models/units/${unitDefId}.obj`
+  }
+  return UNIT_MODEL_BY_RACE[race]
+}

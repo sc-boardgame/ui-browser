@@ -18,6 +18,7 @@ import type { AreaSnap } from '../areas'
 import type { OwnerVisuals } from '../ownerColor'
 import { clusterOffsets } from './clusterLayout'
 import { UnitModel } from './UnitModel'
+import { unitModelUrl } from './unitModels'
 
 export function UnitGroupTokens({
   planetId,
@@ -56,13 +57,14 @@ export function UnitGroupTokens({
           }
           const off = offs[i]
           const visuals = ownerVisuals(g.ownerId)
+          const modelUrl = unitModelUrl(g.unitDefId, visuals.race)
           return (
             <group
               key={g.id}
               position={[area.local.x + off.x, TOKEN_Y, area.local.z + off.z]}
               onPointerDown={onPointerDown}
             >
-              <UnitModel modelUrl={visuals.unitModelUrl} color={visuals.color} count={g.count} />
+              <UnitModel modelUrl={modelUrl} color={visuals.color} count={g.count} />
             </group>
           )
         })

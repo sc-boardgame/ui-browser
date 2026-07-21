@@ -21,6 +21,7 @@ import { DRAG_LIFT_Y, DROP_HIGHLIGHT_COLOR } from '../sceneConstants'
 import { useDragToken } from '../controls/useDragToken'
 import { makeOwnerVisuals } from './ownerColor'
 import { UnitModel } from './tokens/UnitModel'
+import { unitModelUrl } from './tokens/unitModels'
 import { RouteMarkerToken } from './tokens/RouteMarkerToken'
 
 export function DragLayer() {
@@ -49,10 +50,11 @@ export function DragLayer() {
       const group = planets.flatMap((p) => p.unitGroups).find((u) => u.id === drag.entityId)
       if (!group) return null
       const visuals = ownerVisuals(group.ownerId)
+      const modelUrl = unitModelUrl(group.unitDefId, visuals.race)
       floatingToken = (
         <UnitModel
           ref={floatRef}
-          modelUrl={visuals.unitModelUrl}
+          modelUrl={modelUrl}
           color={visuals.color}
           count={group.count}
           emissive={DROP_HIGHLIGHT_COLOR}

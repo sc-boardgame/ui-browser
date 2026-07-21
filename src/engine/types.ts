@@ -117,6 +117,12 @@ export interface UnitGroup {
   // its planet this group resides in (0-based, < the planet's areaCount). Drives per-area
   // token placement (UnitGroupTokens) and is updated in place by gameStore.moveUnitGroup.
   areaIndex: number
+  // prototype shape, real schema owned by rulesEngine/server — which unit type this group
+  // renders as (selects its `.obj` model via scene/map/tokens/unitModels.ts's `unitModelUrl`).
+  // OPTIONAL: live mode does not provide this yet, so it stays undefined there and the scene
+  // falls back to the owner's race-representative model (marine/zealot/zergling) — this keeps
+  // live mode compiling and rendering unchanged. Mock fixtures set it to showcase the roster.
+  unitDefId?: UnitDefId
 }
 
 // prototype shape, real schema owned by rulesEngine/server — which units may occupy

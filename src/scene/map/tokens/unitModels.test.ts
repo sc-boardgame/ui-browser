@@ -1,0 +1,66 @@
+/**
+ * `unitModelUrl` resolution + a file-existence tie-in: for EVERY def id in
+ * `KNOWN_UNIT_MODEL_DEFS` we assert the corresponding `public/assets/models/units/<id>.obj`
+ * exists on disk and is real geometry (contains a `v ` line and an `f ` line), so the
+ * registry (`unitModels.ts`) and the files actually copied by `prep-assets.mjs` can never
+ * silently drift apart. Mirrors `scripts/unitModels.test.ts`'s existing file-existence pattern.
+ */
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import { UNIT_MODEL_BY_RACE } from '../../../state/factions'
+import { KNOWN_UNIT_MODEL_DEFS, UNIT_MODEL_DEFS, unitModelUrl } from './unitModels'
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
+const PUBLIC_ASSETS = resolve(__dirname, '..', '..', '..', '..', 'public', 'assets')
+
+describe('unitModelUrl', () => {
+  it('resolves a known def id to its own model url, regardless of owner race', () => {
+    expect(unitModelUrl('siegetank', 'terran')).toBe('/assets/models/units/siegetank.obj')
+    expect(unitModelUrl('dragoon', 'protoss')).toBe('/assets/models/units/dragoon.obj')
+    expect(unitModelUrl('hydralisk', 'zerg')).toBe('/assets/models/units/hydralisk.obj')
+    expect(unitModelUrl('carrier', 'protoss')).toBe('/assets/models/units/carrier.obj')
+    expect(unitModelUrl('ultralisk', 'zerg')).toBe('/assets/models/units/ultralisk.obj')
+  })
+
+  it('falls back to the race representative when unitDefId is undefined', () => {
+    expect(unitModelUrl(undefined, 'terran')).toBe(UNIT_MODEL_BY_RACE.terran)
+    expect(unitModelUrl(undefined, 'protoss')).toBe(UNIT_MODEL_BY_RACE.protoss)
+    expect(unitModelUrl(undefined, 'zerg')).toBe(UNIT_MODEL_BY_RACE.zerg)
+  })
+
+  it('falls back to the race representative when unitDefId is unknown', () => {
+    expect(unitModelUrl('not-a-real-unit', 'terran')).toBe(UNIT_MODEL_BY_RACE.terran)
+    expect(unitModelUrl('not-a-real-unit', 'protoss')).toBe(UNIT_MODEL_BY_RACE.protoss)
+    expect(unitModelUrl('not-a-real-unit', 'zerg')).toBe(UNIT_MODEL_BY_RACE.zerg)
+  })
+
+  it('race representative urls match the terran/protoss/zerg defaults', () => {
+    expect(UNIT_MODEL_BY_RACE.terran).toBe('/assets/models/units/marine.obj')
+    expect(UNIT_MODEL_BY_RACE.protoss).toBe('/assets/models/units/zealot.obj')
+    expect(UNIT_MODEL_BY_RACE.zerg).toBe('/assets/models/units/zergling.obj')
+  })
+})
+
+describe('UNIT_MODEL_DEFS — every def id has a real copied .obj on disk', () => {
+  for (const id of KNOWN_UNIT_MODEL_DEFS) {
+    const relPath = `models/units/${id}.obj`
+
+    it(`${relPath} exists`, () => {
+      const fsPath = resolve(PUBLIC_ASSETS, relPath)
+      expect(existsSync(fsPath), `expected public/assets/${relPath} to exist`).toBe(true)
+    })
+
+    it(`${relPath} contains vertex and face lines`, () => {
+      const fsPath = resolve(PUBLIC_ASSETS, relPath)
+      const content = readFileSync(fsPath, 'utf8')
+      expect(/^v /m.test(content), `${id}.obj: no vertex lines found (^v )`).toBe(true)
+      expect(/^f /m.test(content), `${id}.obj: no face lines found (^f )`).toBe(true)
+    })
+  }
+
+  it('has exactly 35 def ids (12 terran + 11 protoss + 12 zerg)', () => {
+    expect(Object.keys(UNIT_MODEL_DEFS)).toHaveLength(35)
+  })
+})

@@ -223,13 +223,52 @@ const EVENT_CARD_FILES = [
   { src: 'main/shared/cards/event/2/Air Support x2.jpg', dest: '103.jpg' },
 ]
 
-// Unit models (unit-models-faction-colors task) — the real per-race unit .obj models,
-// painted per-faction at render time (solid material, no textures). Representative unit
-// per race: terran=Marine, protoss=zealot, zerg=Zergling. Copied to lowercase stable names.
+// Unit models (unit-models-faction-colors task, expanded B2b) — the real per-unit .obj
+// models for the FULL per-race roster (35 units), painted per-faction at render time
+// (solid material, no textures). Copied to lowercase stable names keyed by unit def id —
+// see src/scene/map/tokens/unitModels.ts's `UNIT_MODEL_DEFS` (the single source of truth
+// for def id -> race, mirrored here for the copy step) and its test's file-existence tie-in.
+// A group's model is picked by its (optional) `UnitGroup.unitDefId`; when absent/unknown the
+// race representative (terran=marine, protoss=zealot, zerg=zergling) is used as fallback.
 const UNIT_MODEL_FILES = [
+  // terran
   { src: 'main/terran/models/Marine.obj', dest: 'models/units/marine.obj' },
+  { src: 'main/terran/models/Firebat v2.obj', dest: 'models/units/firebat.obj' },
+  { src: 'main/terran/models/medic.obj', dest: 'models/units/medic.obj' },
+  { src: 'main/terran/models/ghost v2.obj', dest: 'models/units/ghost.obj' },
+  { src: 'main/terran/models/Vulture.obj', dest: 'models/units/vulture.obj' },
+  { src: 'main/terran/models/Goliath.obj', dest: 'models/units/goliath.obj' },
+  { src: 'main/terran/models/SiegeTank.obj', dest: 'models/units/siegetank.obj' },
+  { src: 'main/terran/models/Wraith.obj', dest: 'models/units/wraith.obj' },
+  { src: 'main/terran/models/ScienceVessel.obj', dest: 'models/units/sciencevessel.obj' },
+  { src: 'main/terran/models/Valkyrie.obj', dest: 'models/units/valkyrie.obj' },
+  { src: 'main/terran/models/Battlecruiser.obj', dest: 'models/units/battlecruiser.obj' },
+  { src: 'main/terran/models/SCV.obj', dest: 'models/units/scv.obj' },
+  // protoss
   { src: 'main/protoss/models/zealot.obj', dest: 'models/units/zealot.obj' },
+  { src: 'main/protoss/models/Dragoon.obj', dest: 'models/units/dragoon.obj' },
+  { src: 'main/protoss/models/High templar v2.obj', dest: 'models/units/hightemplar.obj' },
+  { src: 'main/protoss/models/DarkTemplar.obj', dest: 'models/units/darktemplar.obj' },
+  { src: 'main/protoss/models/Dark Archon.obj', dest: 'models/units/darkarchon.obj' },
+  { src: 'main/protoss/models/Reaver.obj', dest: 'models/units/reaver.obj' },
+  { src: 'main/protoss/models/Scout.obj', dest: 'models/units/scout.obj' },
+  { src: 'main/protoss/models/Carrier.obj', dest: 'models/units/carrier.obj' },
+  { src: 'main/protoss/models/Arbiter.obj', dest: 'models/units/arbiter.obj' },
+  { src: 'main/protoss/models/Corsair.obj', dest: 'models/units/corsair.obj' },
+  { src: 'main/protoss/models/Probe.obj', dest: 'models/units/probe.obj' },
+  // zerg
   { src: 'main/zerg/models/Zergling.obj', dest: 'models/units/zergling.obj' },
+  { src: 'main/zerg/models/Hydralisk.obj', dest: 'models/units/hydralisk.obj' },
+  { src: 'main/zerg/models/Mutalisk.obj', dest: 'models/units/mutalisk.obj' },
+  { src: 'main/zerg/models/Ultralisk.obj', dest: 'models/units/ultralisk.obj' },
+  { src: 'main/zerg/models/Defiler.obj', dest: 'models/units/defiler.obj' },
+  { src: 'main/zerg/models/Devourer.obj', dest: 'models/units/devourer.obj' },
+  { src: 'main/zerg/models/Lurker.obj', dest: 'models/units/lurker.obj' },
+  { src: 'main/zerg/models/Scourge.obj', dest: 'models/units/scourge.obj' },
+  { src: 'main/zerg/models/Queen Classic V2.obj', dest: 'models/units/queen.obj' },
+  { src: 'main/zerg/models/guardian sc1.obj', dest: 'models/units/guardian.obj' },
+  { src: 'main/zerg/models/drone.obj', dest: 'models/units/drone.obj' },
+  { src: 'main/zerg/models/Infested terran v2.obj', dest: 'models/units/infestedterran.obj' },
 ]
 
 async function copyOne(srcRel, destRel, label) {
