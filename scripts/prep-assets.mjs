@@ -223,6 +223,15 @@ const EVENT_CARD_FILES = [
   { src: 'main/shared/cards/event/2/Air Support x2.jpg', dest: '103.jpg' },
 ]
 
+// Unit models (unit-models-faction-colors task) — the real per-race unit .obj models,
+// painted per-faction at render time (solid material, no textures). Representative unit
+// per race: terran=Marine, protoss=zealot, zerg=Zergling. Copied to lowercase stable names.
+const UNIT_MODEL_FILES = [
+  { src: 'main/terran/models/Marine.obj', dest: 'models/units/marine.obj' },
+  { src: 'main/protoss/models/zealot.obj', dest: 'models/units/zealot.obj' },
+  { src: 'main/zerg/models/Zergling.obj', dest: 'models/units/zergling.obj' },
+]
+
 async function copyOne(srcRel, destRel, label) {
   const src = resolve(ASSETS_SRC, srcRel)
   const dest = resolve(PUBLIC_ASSETS, destRel)
@@ -283,6 +292,11 @@ async function main() {
   console.log('\nModels D — World*.obj (referenced variants only):')
   for (const file of MODEL_FILES) {
     await copyOne(`main/shared/models/${file}`, `models/${file}`, 'model')
+  }
+
+  console.log('\nUnit models — per-race .obj (painted per-faction at render time):')
+  for (const { src, dest } of UNIT_MODEL_FILES) {
+    await copyOne(src, dest, 'unit-model')
   }
 
   console.log('\nOrder markers — double-faced order art for hexagon.obj, per LEADER (untouched):')
