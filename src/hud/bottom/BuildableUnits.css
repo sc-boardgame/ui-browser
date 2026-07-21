@@ -31,3 +31,29 @@
   text-overflow: ellipsis;
   max-width: 40px;
 }
+
+/* Live mode (hookup Phase 3, M4, doc 04 §4.4): [PLACEHOLDER] draggable-vs-inert affordance —
+   `useBuildableNow` gates this per tile, presence-check only (no client-side rulebook). */
+.hud-buildable-units__tile--draggable {
+  cursor: grab;
+}
+
+.hud-buildable-units__tile--draggable .hud-buildable-units__swatch {
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.15) inset,
+    0 0 4px 1px rgba(58, 208, 176, 0.6);
+}
+
+.hud-buildable-units__tile--inert {
+  opacity: 0.45;
+}
+
+/* Floating drag chip (a plain DOM clone of the tile's swatch, moved imperatively via a ref —
+   never per-move React state, mirroring `common/dnd/useDomDrag`'s convention). */
+.hud-buildable-units__floating {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--z-hud-pop, 40);
+  pointer-events: none;
+}

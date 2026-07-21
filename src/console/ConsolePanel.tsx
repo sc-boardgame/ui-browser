@@ -39,6 +39,13 @@
  * (rather than a native `<button>`) for HUD-wide accessibility-pattern consistency. The top-level
  * tab bar reuses `ScreenTabs`' native-`<button role="tab">` pattern instead (already Enter/Space/
  * click accessible via native button semantics, and keeps the two tab bars visually consistent).
+ *
+ * hookup Phase 3, M4 (doc 04 §4.1): the confirm/editor handoff mailbox (`consoleStore.
+ * pendingConfirm`) needs a narrow imperative channel into this file's component-local `activeTab`
+ * state — a map gesture setting the mailbox must land the user on Actions, but `activeTab` itself
+ * stays local (Stream D's original decision; the mailbox is not a second source of truth for tab
+ * state). This subscribes to `pendingConfirm` becoming non-null and flips `activeTab` itself,
+ * rather than lifting tab state into the store.
  */
 import { useEffect, useReducer, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { useConsole } from './useConsole'
@@ -69,6 +76,14 @@ export function ConsolePanel() {
   const { markManual } = useScreenAutoSelect()
   const statusLine = useStatusLine()
   const [activeTab, setActiveTab] = useState<PanelTab>('log')
+  const pendingConfirm = useConsoleStore((s) => s.pendingConfirm)
+
+  // hookup Phase 3, M4 (doc 04 §4.1): a map gesture (or the chooser's "open in console") set the
+  // confirm mailbox — jump to Actions so `DoMenu` (which renders it) is visible. Narrow selector;
+  // fires only when the mailbox transitions to non-null, never on every render.
+  useEffect(() => {
+    if (pendingConfirm) setActiveTab('actions')
+  }, [pendingConfirm])
 
   // Best-effort catalog load: `GameSession.catalog` is a plain mutable field (not itself
   // store-reactive — see doc 02), so screens degrade to raw ids until this resolves. Re-runs

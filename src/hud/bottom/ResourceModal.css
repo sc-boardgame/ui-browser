@@ -41,6 +41,15 @@
   letter-spacing: 0.03em;
 }
 
+/* Live-mode read-only hint (hookup Phase 3, M4, doc 04 §4.3) — shown in place of any DnD hint,
+   never in mock mode. */
+.resource-modal__live-hint {
+  margin: 0;
+  font-size: 11px;
+  font-style: italic;
+  color: #9aa3b5;
+}
+
 /* --- detail card grid --- */
 .resource-modal__grid {
   display: flex;

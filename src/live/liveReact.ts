@@ -9,7 +9,9 @@
 import { useConsoleStore } from '../console/consoleStore'
 import { useLiveStore } from './liveStore'
 import { isLiveMode } from './liveMode'
-import { orderStackActionable } from './liveGestures'
+import { orderStackActionable, liveAcceptsBuildDrop } from './liveGestures'
+import { buildableUnitDefIds } from './commandBridge'
+import { useBuildDragStore } from './buildDragStore'
 
 /** True when the map is in live mode — a reactive subscription for scene components that need to
  *  switch behavior/affordances (mock renders identically when this is false). */
@@ -28,4 +30,29 @@ export function useOrderStackClickable(uiPlanetId: string): boolean {
   const live = useIsLiveMode()
   useLiveLegalSeq() // subscribe: recompute on each legal-cache refresh
   return live && orderStackActionable(uiPlanetId) !== null
+}
+
+/**
+ * Whether `unitDefId` currently has ANY legal `BuildUnit` (any area) — the draggable-vs-inert
+ * affordance for a `BuildableUnits` tile (doc 04 §4.4). Presence-check only, per the phase's one
+ * non-negotiable — no client-side rulebook. Recomputes whenever the legal cache refreshes.
+ */
+export function useBuildableNow(unitDefId: string): boolean {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  if (!live || !legal) return false
+  return buildableUnitDefIds(legal).has(unitDefId)
+}
+
+/**
+ * Whether this planet area should ring-highlight during an in-progress live build-tile drag (doc
+ * 03 §3.5 / doc 04 §4.1) — legal-driven, exactly like the unit-drop `accepts` highlight, but keyed
+ * off `buildDragStore` (a DOM drag, never `useUiStore.drag`) instead of the scene's own drag state.
+ * Recomputes on the drag starting/ending AND on a legal-cache refresh mid-drag.
+ */
+export function useBuildDropHighlight(uiPlanetId: string, areaIndex: number): boolean {
+  const activeUnitDefId = useBuildDragStore((s) => s.activeUnitDefId)
+  useLiveLegalSeq()
+  if (!activeUnitDefId) return false
+  return liveAcceptsBuildDrop(activeUnitDefId, uiPlanetId, areaIndex)
 }

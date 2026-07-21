@@ -23,8 +23,10 @@ import {
   ServerUnreachableError,
   COMMAND_SPECS,
   idKey,
+  topFrame,
 } from 'sc-console/core'
 import type {
+  BuildUnit,
   Command,
   CommandType,
   DeclineBasePlacement,
@@ -43,7 +45,7 @@ import type {
   MapEntry,
 } from 'sc-console/core'
 import type { ProjectionIndex } from './projection/projectView'
-import { uiToEnginePlanetId } from './projection/planetIdMap'
+import { engineToUiPlanetId, uiToEnginePlanetId } from './projection/planetIdMap'
 
 /** The result of a gesture→command match. */
 export interface GestureMatch {
@@ -214,6 +216,47 @@ export function matchDeclineBase(legal: readonly Command[]): GestureMatch {
     (c): c is DeclineBasePlacement => c['@type'] === 'DeclineBasePlacement',
   )
   return match(candidates)
+}
+
+/**
+ * A build-tile DOM→scene drop → the legal `BuildUnit` for that unit type + area (doc 03 §3.5 /
+ * doc 04 §4.1). `BuildUnit`'s wire shape (`rulesEngine/docs/api-reference.md` §3.4) carries NO
+ * `planet` field — only `areaIndex`, which is only meaningful for whichever planet currently has
+ * the open `BuildFrame` (there is at most one at a time — it is a sub-frame of the acting
+ * player's single Execution turn). Deviation from doc 03 §3.1's sketched signature
+ * `(legal, index, gesture)`: this takes the wire `WirePlayerView` instead of `ProjectionIndex`
+ * (`index` has no planet-per-area data to check against; `wireView`'s `topFrame` does, via
+ * `BuildFrame.planet`) — without that check, dropping on planet X's area 0 while the active
+ * `BuildFrame` planet is Y would still structurally match Y's `BuildUnit` for area 0, a genuine
+ * false-positive risk given areaIndex numbering isn't globally unique. Matching therefore first
+ * confirms the drop planet IS the frame's planet, then filters by unit type + area.
+ */
+export function matchBuildUnitDrop(
+  legal: readonly Command[],
+  wireView: WirePlayerView,
+  gesture: { unitDefId: string; toUiPlanetId: string; toAreaIndex: number },
+): GestureMatch {
+  const top = topFrame(wireView)
+  const framePlanet = top && top['@kind'] === 'BuildFrame' ? top.planet : undefined
+  if (framePlanet === undefined || engineToUiPlanetId(framePlanet) !== gesture.toUiPlanetId) {
+    return match([])
+  }
+  const candidates = legal.filter(
+    (c): c is BuildUnit =>
+      c['@type'] === 'BuildUnit' && c.unit === gesture.unitDefId && c.areaIndex === gesture.toAreaIndex,
+  )
+  return match(candidates)
+}
+
+/** UnitDefIds with at least one legal `BuildUnit` right now, regardless of area — the
+ *  presence-check that drives `BuildableUnits`' draggable-vs-inert affordance (doc 04 §4.4): no
+ *  client-side rulebook, just "does ANY matching legal command exist". */
+export function buildableUnitDefIds(legal: readonly Command[]): ReadonlySet<string> {
+  const ids = new Set<string>()
+  for (const c of legal) {
+    if (c['@type'] === 'BuildUnit') ids.add(c.unit)
+  }
+  return ids
 }
 
 // ── the one submit path ────────────────────────────────────────────────────────────────────

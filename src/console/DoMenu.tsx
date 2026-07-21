@@ -12,6 +12,16 @@
  * confirm screen; a collapsed-count leaf opens its editor first. Whenever `consoleStore.lastSeq`
  * advances past the seq the tree was built at (another seat acted), the menu re-fetches + rebuilds,
  * preserving the path where the same nodes still exist (else resetting toward the root with a notice).
+ *
+ * hookup Phase 3, M4 (doc 04 §4.1): ALSO consumes `consoleStore.pendingConfirm` — the map's
+ * confirm/editor handoff mailbox. When it's set, this renders `ConfirmSend` for that command via
+ * the SAME `screen.kind === 'confirm'` state a menu-selected leaf uses — not a fork of it. A
+ * `source` tag on that screen variant only decides where a RESOLVED confirm returns to: back into
+ * the navigated menu for a `'menu'`-sourced leaf, or to the idle button for a `'mailbox'`-sourced
+ * one (clearing the mailbox either way — on send success AND on back/cancel/rejection). A
+ * payment-bearing mailbox command (e.g. `BuildUnit`) opens `PaymentEditor` on Edit exactly like a
+ * plain (non-collapsed) menu leaf would — `autoEdit: false`, since the server already supplied a
+ * canonical payment (this isn't a collapsed combinatorial count to pre-select from).
  */
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { buildMenuTree, labelOrder, topFrame } from 'sc-console/core'
@@ -72,7 +82,10 @@ type Screen =
   | { kind: 'loading' }
   | { kind: 'empty'; message: string }
   | { kind: 'menu' }
-  | { kind: 'confirm'; command: Command; autoEdit: boolean }
+  /** `source` (M4, doc 04 §4.1): 'menu' for a node picked from this component's own drill-down
+   *  (resolves back to 'menu'); 'mailbox' for a command handed in via `consoleStore.pendingConfirm`
+   *  (resolves back to the idle 'button' screen, clearing the mailbox). */
+  | { kind: 'confirm'; command: Command; autoEdit: boolean; source: 'menu' | 'mailbox' }
 
 type BuildResult =
   | { empty: string }
@@ -82,6 +95,8 @@ export function DoMenu() {
   const { session } = useConsole()
   const activeSeat = useConsoleStore((s) => s.activeSeat)
   const lastSeq = useConsoleStore((s) => s.lastSeq)
+  const pendingConfirm = useConsoleStore((s) => s.pendingConfirm)
+  const setPendingConfirm = useConsoleStore((s) => s.setPendingConfirm)
 
   const [screen, setScreen] = useState<Screen>({ kind: 'button' })
   const [menuState, dispatch] = useReducer(menuReducer, undefined, initialMenuState)
@@ -182,13 +197,40 @@ export function DoMenu() {
     // eslint-disable-next-line
   }, [activeSeat])
 
+  // hookup Phase 3, M4 (doc 04 §4.1): the confirm/editor handoff mailbox. When a map gesture (or
+  // the chooser's "open in console") sets `pendingConfirm`, jump straight to the confirm screen
+  // for it — pre-empting whatever this component was otherwise showing (an in-progress manual
+  // drill-down included; the mailbox is a one-shot imperative channel that always wins, per doc
+  // 04 §4.1 — an accepted, documented simplification for this milestone). Best-effort fetch a
+  // fresh view for the editor/cost hints (`PaymentEditor`'s worker-availability + tally); a
+  // failure just leaves `menuView` as whatever it was (possibly `undefined`), which `ConfirmSend`/
+  // `PaymentEditor` already degrade gracefully for.
+  useEffect(() => {
+    if (!pendingConfirm) return
+    setNotice([])
+    setScreen({ kind: 'confirm', command: pendingConfirm, autoEdit: false, source: 'mailbox' })
+    let cancelled = false
+    void session
+      .view()
+      .then(({ view }) => {
+        if (!cancelled) setMenuView(view)
+      })
+      .catch(() => {
+        /* degrade gracefully — ConfirmSend/PaymentEditor both handle `view: undefined` */
+      })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line
+  }, [pendingConfirm])
+
   function onNodeClick(node: MenuNode, index: number) {
     if (node.kind === 'group') {
       dispatch({ type: 'push', index })
       return
     }
     setNotice([])
-    setScreen({ kind: 'confirm', command: node.command, autoEdit: leafOpensEditor(node) })
+    setScreen({ kind: 'confirm', command: node.command, autoEdit: leafOpensEditor(node), source: 'menu' })
   }
 
   function backOrClose() {
@@ -238,16 +280,37 @@ export function DoMenu() {
   }
 
   if (screen.kind === 'confirm') {
+    const { source } = screen
+    // M4: a mailbox-sourced confirm clears the mailbox and returns to the idle 'button' screen
+    // (there may be no navigated menu tree behind it at all) rather than 'menu' — cleared on EVERY
+    // resolution path (send success, Back, and a rejection routed to `onBack` by `ConfirmSend`;
+    // NOT on a `reject-editable` retry loop, which `ConfirmSend` keeps internal to itself and never
+    // calls `onBack` for — see its own header comment). The 'button' screen renders no notice
+    // slot, so a mailbox-sourced sticky (only reachable via a genuine transport error — a
+    // rejection on an editable command like `BuildUnit` always loops as `reject-editable` instead)
+    // goes to `consoleStore.notices` (the Log tab) instead of `setNotice`, so it's never silently
+    // dropped. A menu-sourced confirm is completely unchanged from before M4.
     return (
       <ConfirmSend
         command={screen.command}
         autoEdit={screen.autoEdit}
         view={menuView}
         onSent={() => {
+          if (source === 'mailbox') {
+            setPendingConfirm(null)
+            setScreen({ kind: 'button' })
+            return
+          }
           setScreen({ kind: 'menu' })
           setNotice(['✓ command accepted'])
         }}
         onBack={(sticky) => {
+          if (source === 'mailbox') {
+            setPendingConfirm(null)
+            setScreen({ kind: 'button' })
+            if (sticky) useConsoleStore.getState().pushNotice(sticky.join(' — '))
+            return
+          }
           setScreen({ kind: 'menu' })
           if (sticky) setNotice(sticky)
         }}

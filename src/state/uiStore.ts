@@ -18,8 +18,12 @@ import { create } from 'zustand'
 import type { CardId, PlanetId } from '../engine/types'
 
 /** [Iteration 3, A5] Mirrors `src/scene/dnd/types.ts`'s `DragKind` — kept in sync manually
- *  since this file is deliberately three-independent (see the module header). */
-export type DragKind = 'unitGroup' | 'order' | 'card' | 'routeMarker'
+ *  since this file is deliberately three-independent (see the module header).
+ *  'buildUnit' (hookup Phase 3, M4, doc 03 §3.5): the ONE DOM->scene drop this phase adds — a
+ *  `BuildableUnits` tile dragged onto a planet area. Never carried by `DragState` (that's a
+ *  scene-native drag concept; the DOM drag lives entirely in `hud/bottom/BuildableUnits.tsx` +
+ *  `live/buildDrop.ts`), only by the `{kind,id}` payload shape `DropTarget.accepts`/`onDrop` see. */
+export type DragKind = 'unitGroup' | 'order' | 'card' | 'routeMarker' | 'buildUnit'
 
 export interface DragState {
   entityId: string

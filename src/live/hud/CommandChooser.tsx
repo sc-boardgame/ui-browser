@@ -10,15 +10,21 @@
  * viewport, closes on outside-click/Escape) — smaller than Modal and self-contained under
  * `src/live/`.
  *
- * Row click → `submitChosen` (all M3 candidates are direct-submit; the payment/confirm handoff is
- * M4 — see `liveGestures.submitAndReport`'s TODO). "open in console ▸" just opens the panel for
- * now; the pre-navigated confirm handoff is M4.
+ * Row click → `submitChosen` (direct-submit types go straight to the wire; a payment/editable
+ * candidate — e.g. `BuildUnit` — routes through `openConfirmFor` inside `submitAndReport` itself,
+ * so this component doesn't need to know which). "open in console ▸" (doc 04 §4.1): when the
+ * candidates this gesture offered are down to exactly ONE command, pre-navigate the console
+ * straight to its confirm/editor screen (`openConfirmFor`) — the same one click either row would
+ * have reached anyway; otherwise (0 or >1 candidates already shown as separate rows above — "open
+ * in console" is really "I want the FULL menu, not one of these") just open the panel, landing on
+ * whatever the panel was last showing. Documented choice, not a TODO.
  */
 import { useEffect, useRef } from 'react'
 import { labelCommand } from 'sc-console/core'
 import { useConsoleStore } from '../../console/consoleStore'
 import { useChooserStore } from './chooserStore'
 import { liveLabelCtx, submitChosen } from '../liveGestures'
+import { openConfirmFor } from '../confirmHandoff'
 import './LiveHud.css'
 
 /** Approx popover size, for viewport clamping so it never spills off-screen. */
@@ -57,8 +63,11 @@ export function CommandChooser() {
   const top = Math.max(8, Math.min(request.screenY, window.innerHeight - POP_H - 8))
 
   const openConsole = () => {
-    // TODO(phase3-M4): pre-navigate the console to the picked command's confirm/editor flow.
-    useConsoleStore.setState({ open: true })
+    if (request.candidates.length === 1) {
+      openConfirmFor(request.candidates[0]!)
+    } else {
+      useConsoleStore.setState({ open: true })
+    }
     close()
   }
 

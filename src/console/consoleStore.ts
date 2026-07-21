@@ -21,7 +21,7 @@
  * above that comment may be reshaped.
  */
 import { create } from 'zustand'
-import type { GameSession, LoggedEvent, PlayerView, StreamState } from 'sc-console/core'
+import type { Command, GameSession, LoggedEvent, PlayerView, StreamState } from 'sc-console/core'
 import { loadConnection, saveConnection } from './connectionConfig'
 
 /** Which panel screen is currently showing (Stream C renders each via the matching `core`
@@ -85,6 +85,18 @@ export interface ConsoleStore {
   // shape above is frozen.
   // ============================================================================================
 
+  /**
+   * hookup Phase 3, M4 (doc 04 §4.1): the confirm/editor handoff MAILBOX. A fully-formed `Command`
+   * a map gesture picked (via `src/live/confirmHandoff.ts`'s `openConfirmFor`) or the chooser
+   * popover's "open in console" row, awaiting `DoMenu`'s existing `ConfirmSend`/editor flow. This
+   * is deliberately NOT menu navigation state — `DoMenu`'s `menuReducer` stays component-local per
+   * Stream D's original decision; this is a one-shot imperative channel `DoMenu` consumes and
+   * clears (on send-success or back/cancel), not a second source of truth for "what's showing".
+   */
+  pendingConfirm: Command | null
+  /** Set the mailbox (a picked command) or clear it (`null`, on send/back). */
+  setPendingConfirm: (cmd: Command | null) => void
+
   // ---- setters (called by ConsoleProvider's session-callback wiring + action wrappers + UI) ----
   setBaseUrl: (baseUrl: string) => void
   setConnectionState: (state: StreamState) => void
@@ -134,6 +146,9 @@ export const useConsoleStore = create<ConsoleStore>((set) => ({
   eventTail: [],
   screen: 'status',
   screenArg: undefined,
+  pendingConfirm: null,
+
+  setPendingConfirm: (cmd) => set({ pendingConfirm: cmd }),
 
   toggleOpen: () =>
     set((s) => {

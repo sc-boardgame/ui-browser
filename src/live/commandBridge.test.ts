@@ -3,7 +3,9 @@ import type { Command, RedactedOrder, MapEntry, PlayerView as WirePlayerView, Re
 import type { ProjectionIndex } from './projection/projectView'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
 import {
+  buildableUnitDefIds,
   commandTypeNeedsConfirm,
+  matchBuildUnitDrop,
   matchDeclineBase,
   matchPlaceBase,
   matchPlaceOrder,
@@ -152,6 +154,63 @@ describe('matchPlaceBase / matchDeclineBase', () => {
   it('surfaces the legal DeclineBasePlacement separately', () => {
     expect(matchDeclineBase(legal).candidates).toHaveLength(1)
     expect(matchDeclineBase([]).candidates).toHaveLength(0)
+  })
+})
+
+describe('matchBuildUnitDrop', () => {
+  function wireViewWithBuildFrame(planet: string | undefined): WirePlayerView {
+    const stack = planet
+      ? [{ '@kind': 'BuildFrame', step: 'UNITS', order: order('p1', 0), planet, unitsBuilt: 0, baseBuilt: false, buildingPurchased: false, modulePurchased: false }]
+      : []
+    return { state: { flow: { stack } } } as unknown as WirePlayerView
+  }
+
+  it('matches a BuildUnit for the unit type + area on the active BuildFrame planet', () => {
+    const wire = wireViewWithBuildFrame('tarsonis')
+    const legal = [
+      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] }),
+      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'ghost', areaIndex: 1, payment: [] }),
+    ]
+    const m = matchBuildUnitDrop(legal, wire, { unitDefId: 'marine', toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.needsConfirm).toBe(true)
+  })
+
+  it('is empty when dropped on a planet other than the active BuildFrame planet (false-positive guard)', () => {
+    const wire = wireViewWithBuildFrame('tarsonis')
+    const legal = [cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: [] })]
+    const m = matchBuildUnitDrop(legal, wire, { unitDefId: 'marine', toUiPlanetId: 'braken', toAreaIndex: 0 })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('is empty when there is no open BuildFrame', () => {
+    const wire = wireViewWithBuildFrame(undefined)
+    const legal = [cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: [] })]
+    const m = matchBuildUnitDrop(legal, wire, { unitDefId: 'marine', toUiPlanetId: 'tarsonis', toAreaIndex: 0 })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('is empty when the area does not match', () => {
+    const wire = wireViewWithBuildFrame('tarsonis')
+    const legal = [cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: [] })]
+    const m = matchBuildUnitDrop(legal, wire, { unitDefId: 'marine', toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    expect(m.candidates).toHaveLength(0)
+  })
+})
+
+describe('buildableUnitDefIds', () => {
+  it('collects unit types with at least one legal BuildUnit', () => {
+    const legal = [
+      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: [] }),
+      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] }),
+      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'ghost', areaIndex: 0, payment: [] }),
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
+    ]
+    expect(buildableUnitDefIds(legal)).toEqual(new Set(['marine', 'ghost']))
+  })
+
+  it('is empty for a legal set with no BuildUnit', () => {
+    expect(buildableUnitDefIds([]).size).toBe(0)
   })
 })
 

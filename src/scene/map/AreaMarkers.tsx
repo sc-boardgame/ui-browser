@@ -13,17 +13,19 @@ import { useMemo } from 'react'
 import * as THREE from 'three'
 import type { PlanetId } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
-import { TOKEN_Y, AREA_ANCHOR_RADIUS, SNAP_ANCHOR_COLOR } from '../sceneConstants'
+import { TOKEN_Y, AREA_ANCHOR_RADIUS, DROP_HIGHLIGHT_COLOR, SNAP_ANCHOR_COLOR } from '../sceneConstants'
 import { useRegisterDropTarget } from '../dnd/registry'
 import type { DropTarget, DragPayload } from '../dnd/types'
 import type { AreaSnap } from './areas'
 import {
   handleSetupAreaClick,
+  liveAcceptsBuildDrop,
   liveAcceptsUnitDrop,
   liveModeActive,
+  submitBuildDrop,
   submitUnitDrop,
 } from '../../live/liveGestures'
-import { useIsLiveMode } from '../../live/liveReact'
+import { useBuildDropHighlight, useIsLiveMode } from '../../live/liveReact'
 import type { ThreeEvent } from '@react-three/fiber'
 
 /** Rotate a planet-local {x,z} about Y by `phi` (three RotationY convention). */
@@ -47,9 +49,14 @@ function AreaDropTarget({
   rotationY: number
 }) {
   const moveUnitGroup = useGameStore((s) => s.moveUnitGroup)
-  // Reactive only for the setup base-click affordance; the drag `accepts`/`onDrop` below stay
-  // live-aware at call time (no re-registration needed on a live toggle).
+  // Reactive only for the setup base-click affordance + the build-drag highlight ring; the drag
+  // `accepts`/`onDrop` below stay live-aware at call time (no re-registration needed on a live
+  // toggle).
   const live = useIsLiveMode()
+  // M4 (doc 03 §3.5 / doc 04 §4.1): highlights only while a live BuildUnit DOM->scene drag is in
+  // progress AND this area is a legal destination for the dragged unit type — independent of the
+  // scene-native `useUiStore.drag`/`highlightId` machinery (a DOM drag never touches that store).
+  const buildHighlight = useBuildDropHighlight(planetId, area.index)
 
   const target = useMemo<DropTarget>(() => {
     const r = rotateY(area.local, rotationY)
@@ -57,10 +64,20 @@ function AreaDropTarget({
       id: `${planetId}#area${area.index}`,
       kind: 'planet',
       worldAnchor: new THREE.Vector3(world.x + r.x, TOKEN_Y, world.z + r.z),
-      // Live mode: only areas the bridge has a legal Move/Transport for accept (highlight); mock:
-      // any unitGroup, byte-identical to before. Read synchronously from the cached legal set.
-      accepts: (p: DragPayload) => liveAcceptsUnitDrop(p, planetId, area.index),
+      // Live mode: only areas the bridge has a legal Move/Transport (or, for a 'buildUnit' DOM
+      // drag, a legal BuildUnit) accept (highlight); mock: any unitGroup, byte-identical to
+      // before. Read synchronously from the cached legal set — never a fetch in the hot path.
+      accepts: (p: DragPayload) =>
+        p.kind === 'buildUnit'
+          ? liveAcceptsBuildDrop(p.id, planetId, area.index)
+          : liveAcceptsUnitDrop(p, planetId, area.index),
       onDrop: (p: DragPayload) => {
+        if (p.kind === 'buildUnit') {
+          // A build-tile drop only ever exists in live mode (BuildableUnits gates draggability
+          // off mapLive) — `liveModeActive()` here is belt-and-braces, mirroring the unit path.
+          if (liveModeActive()) submitBuildDrop(p.id, planetId, area.index)
+          return
+        }
         if (liveModeActive()) {
           // Live: submit MoveUnit/TransportUnit (or open the chooser for multi-route). No
           // optimistic mutation — the ~1-RTT re-seed moves the token (doc 03 §3.3).
@@ -90,7 +107,11 @@ function AreaDropTarget({
       onClick={live ? onAreaClick : undefined}
     >
       <ringGeometry args={[AREA_ANCHOR_RADIUS * 0.62, AREA_ANCHOR_RADIUS, 32]} />
-      <meshBasicMaterial color={SNAP_ANCHOR_COLOR} transparent opacity={0.5} />
+      <meshBasicMaterial
+        color={buildHighlight ? DROP_HIGHLIGHT_COLOR : SNAP_ANCHOR_COLOR}
+        transparent
+        opacity={buildHighlight ? 0.8 : 0.5}
+      />
     </mesh>
   )
 }

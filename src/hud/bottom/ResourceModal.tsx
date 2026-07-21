@@ -49,7 +49,9 @@ import { CARD_ASPECT } from '../common/cardGeometry'
 import { SnapRegistry } from '../common/dnd/snapRegistry'
 import { useDomDrag, useSnapTarget } from '../common/dnd/useDomDrag'
 import type { ResourceCardState } from '../../engine/types'
+import { useIsLiveMode } from '../../live/liveReact'
 import { groupResources, resourceFieldHeightPx, stackOffset } from './resourceLayout'
+import { RESOURCE_MODAL_LIVE_HINT, resourceModalDndDisabled } from './resourceModalPolicy'
 import './ResourceModal.css'
 
 const WORKER_ICON = '/assets/markers/special/worker.png'
@@ -75,8 +77,11 @@ function DraggableWorker(props: {
   label: string
   onDrop: (targetId: string | null) => void
   onActiveTargetChange: (targetId: string | null) => void
+  /** hookup Phase 3, M4, doc 04 §4.3: true in live mode — no drag source. Default false (mock,
+   *  untouched). */
+  disabled?: boolean
 }) {
-  const { registry, count, label, onDrop, onActiveTargetChange } = props
+  const { registry, count, label, onDrop, onActiveTargetChange, disabled = false } = props
   const { floatRef, dragging, startDrag } = useDomDrag({
     registry,
     radius: SNAP_RADIUS_PX,
@@ -92,7 +97,7 @@ function DraggableWorker(props: {
         tabIndex={0}
         aria-label={label}
         style={{ opacity: dragging ? 0.3 : 1 }}
-        onPointerDown={startDrag}
+        onPointerDown={disabled ? undefined : startDrag}
       >
         <img className="resource-modal__worker-icon" src={WORKER_ICON} alt="" draggable={false} />
         <span className="resource-modal__worker-count">{count}</span>
@@ -123,6 +128,8 @@ function CardSnapOverlay(props: {
   anchorWidthPx: number
   anchorHeightPx: number
   onActiveTargetChange: (targetId: string | null) => void
+  /** hookup Phase 3, M4, doc 04 §4.3: true in live mode — no snap registration, no drag source. */
+  disabled?: boolean
 }) {
   const {
     cardId,
@@ -133,8 +140,9 @@ function CardSnapOverlay(props: {
     anchorWidthPx,
     anchorHeightPx,
     onActiveTargetChange,
+    disabled = false,
   } = props
-  const snapRef = useSnapTarget(registry, cardId)
+  const snapRef = useSnapTarget(registry, cardId, disabled)
   const placeWorkerOnResource = useGameStore((s) => s.placeWorkerOnResource)
 
   return (
@@ -159,6 +167,7 @@ function CardSnapOverlay(props: {
             count={workersPlaced}
             label={`Return a worker from ${cardType} (value ${cardValue}) to the pool`}
             onActiveTargetChange={onActiveTargetChange}
+            disabled={disabled}
             onDrop={(targetId) => {
               // Dragging a card's worker back onto the pool returns it (-1).
               if (targetId === POOL_TARGET_ID) placeWorkerOnResource(cardId, -1)
@@ -181,8 +190,9 @@ function DetailCard(props: {
   active: boolean
   stripHeightPx: number
   onActiveTargetChange: (targetId: string | null) => void
+  disabled?: boolean
 }) {
-  const { card, registry, offsetTop, zIndex, active, stripHeightPx, onActiveTargetChange } = props
+  const { card, registry, offsetTop, zIndex, active, stripHeightPx, onActiveTargetChange, disabled } = props
 
   return (
     <div
@@ -211,6 +221,7 @@ function DetailCard(props: {
         anchorWidthPx={DETAIL_CARD_WIDTH_PX}
         anchorHeightPx={stripHeightPx}
         onActiveTargetChange={onActiveTargetChange}
+        disabled={disabled}
       />
     </div>
   )
@@ -231,8 +242,9 @@ function HeaderCard(props: {
   widthPx: number
   heightPx: number
   onActiveTargetChange: (targetId: string | null) => void
+  disabled?: boolean
 }) {
-  const { card, src, alt, registry, active, widthPx, heightPx, onActiveTargetChange } = props
+  const { card, src, alt, registry, active, widthPx, heightPx, onActiveTargetChange, disabled } = props
 
   return (
     <div
@@ -256,6 +268,7 @@ function HeaderCard(props: {
           anchorWidthPx={widthPx}
           anchorHeightPx={heightPx}
           onActiveTargetChange={onActiveTargetChange}
+          disabled={disabled}
         />
       )}
     </div>
@@ -267,6 +280,14 @@ export function ResourceModal() {
   const workers = useGameStore((s) => s.localPlayer.workers)
   const resourceHeaders = useGameStore((s) => s.catalog.resourceHeaders)
   const placeWorkerOnResource = useGameStore((s) => s.placeWorkerOnResource)
+
+  // Live-mode policy (hookup Phase 3, M4, doc 04 §4.3): no standalone worker-placement command
+  // exists server-side, so this mock-only DnD prototype becomes read-only in live mode — no drag
+  // source, no snap registration (see `useSnapTarget`'s `disabled` param + `DraggableWorker`'s).
+  // Mock path (`live === false`) is entirely untouched (`dndDisabled` is `false`, same as before
+  // this change existed).
+  const live = useIsLiveMode()
+  const dndDisabled = resourceModalDndDisabled(live)
 
   // One registry per open modal instance (stable across re-renders).
   const registry = useMemo(() => new SnapRegistry(), [])
@@ -280,7 +301,7 @@ export function ResourceModal() {
   // Default cards are excluded from the per-planet grid — they render ONLY as the two
   // headers above (item 6B), never duplicated as a planet-row card.
   const rows = groupResources(resourceCards.filter((c) => !c.isDefault))
-  const poolRef = useSnapTarget(registry, POOL_TARGET_ID)
+  const poolRef = useSnapTarget(registry, POOL_TARGET_ID, dndDisabled)
 
   return (
     <div className="resource-modal">
@@ -298,6 +319,7 @@ export function ResourceModal() {
           count={workers.available}
           label="Drag a worker from the pool onto a resource"
           onActiveTargetChange={setActiveTarget}
+          disabled={dndDisabled}
           onDrop={(targetId) => {
             // Dropping a pool worker on a resource card places it there (+1). A drop on the
             // pool itself (or a miss) is a no-op snap-back.
@@ -305,6 +327,8 @@ export function ResourceModal() {
           }}
         />
       </div>
+
+      {dndDisabled && <p className="resource-modal__live-hint">{RESOURCE_MODAL_LIVE_HINT}</p>}
 
       <div className="resource-modal__grid">
         {/* Item 6B: the default crystal/gas headers — the resource everyone always has,
@@ -321,6 +345,7 @@ export function ResourceModal() {
             widthPx={DETAIL_CARD_WIDTH_PX}
             heightPx={resourceFieldHeightPx('crystal', DETAIL_CARD_WIDTH_PX)}
             onActiveTargetChange={setActiveTarget}
+            disabled={dndDisabled}
           />
           <HeaderCard
             card={defaultGasCard}
@@ -331,6 +356,7 @@ export function ResourceModal() {
             widthPx={DETAIL_CARD_WIDTH_PX}
             heightPx={resourceFieldHeightPx('gas', DETAIL_CARD_WIDTH_PX)}
             onActiveTargetChange={setActiveTarget}
+            disabled={dndDisabled}
           />
         </div>
 
@@ -344,6 +370,7 @@ export function ResourceModal() {
                 registry={registry}
                 activeTarget={activeTarget}
                 onActiveTargetChange={setActiveTarget}
+                disabled={dndDisabled}
               />
             ))}
           </div>
@@ -361,8 +388,9 @@ function DetailColumn(props: {
   registry: SnapRegistry
   activeTarget: string | null
   onActiveTargetChange: (targetId: string | null) => void
+  disabled?: boolean
 }) {
-  const { type, cards, registry, activeTarget, onActiveTargetChange } = props
+  const { type, cards, registry, activeTarget, onActiveTargetChange, disabled } = props
   const stripHeight = resourceFieldHeightPx(type, DETAIL_CARD_WIDTH_PX)
   const stackHeight =
     cards.length === 0
@@ -381,6 +409,7 @@ function DetailColumn(props: {
           active={activeTarget === card.id}
           stripHeightPx={stripHeight}
           onActiveTargetChange={onActiveTargetChange}
+          disabled={disabled}
         />
       ))}
     </div>

@@ -1,12 +1,92 @@
 /**
- * [PLACEHOLDER] ~3x4 grid of buildable-unit tiles (docs .../05-component-specs.md §2.2).
- * Non-interactive this iteration.
- * TODO(future): drag a tile onto the map to issue a build command (see doc 04 §5.4's
- * DnD seam) — this iteration is display-only, no drag source wired up.
+ * ~3x4 grid of buildable-unit tiles (docs .../05-component-specs.md §2.2). Mock mode stays exactly
+ * as before — display-only, no drag source (the strongest regression requirement for this phase).
+ *
+ * Live mode (hookup Phase 3, M4, doc 03 §3.5 / doc 04 §4.4) adds the ONE DOM->scene drop this
+ * phase builds: a tile whose unit type has at least one legal `BuildUnit` right now
+ * (`useBuildableNow` — presence-check only, no client-side rulebook) becomes draggable; dropping
+ * it on a planet area routes through `live/buildDrop.ts`'s release hit-test, which resolves to the
+ * SAME `AreaMarkers`-registered drop target a scene-native unit drag would (extended for the
+ * `'buildUnit'` payload kind — see AreaMarkers.tsx), landing in the console's confirm/payment flow
+ * (`openConfirmFor`, via `submitBuildDrop`) — never an optimistic mutation.
+ *
+ * Drag mechanics deliberately do NOT reuse `hud/common/dnd/useDomDrag` even though the task calls
+ * for "the existing DOM DnD": that hook's hit-test is built around `SnapRegistry` (DOM
+ * `getBoundingClientRect`-based screen targets, e.g. the ResourceModal's worker drop), which is
+ * the wrong space for a release that must hit-test the 3D scene's ground plane + world-anchored
+ * drop targets. What IS reused is the hook's SPIRIT — a floating chip whose position is written
+ * imperatively to a ref (never per-move React state) and exactly one discrete state value
+ * (`dragging`) — reimplemented minimally here against `live/buildDrop.ts`'s world-space hit-test
+ * instead of a `SnapRegistry`. This is the only DOM->scene drop this phase adds; a shared
+ * abstraction over both spaces was judged not worth building for one call site.
  */
+import { useCallback, useRef, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import { useGameStore } from '../../state/gameStore'
 import { raceColor } from '../../state/palette'
+import { useIsLiveMode, useBuildableNow } from '../../live/liveReact'
+import { useBuildDragStore } from '../../live/buildDragStore'
+import { handleBuildUnitDrop } from '../../live/buildDrop'
 import './BuildableUnits.css'
+
+function moveFloatTo(el: HTMLDivElement | null, clientX: number, clientY: number): void {
+  if (!el) return
+  el.style.transform = `translate(${clientX}px, ${clientY}px) translate(-50%, -50%)`
+}
+
+/** One tile's drag lifecycle: pointerdown starts it (live + draggable only), window listeners
+ *  track the pointer imperatively, pointerup resolves the scene drop via `buildDrop.ts`. */
+function useUnitBuildDrag(unitDefId: string, draggable: boolean) {
+  const floatRef = useRef<HTMLDivElement | null>(null)
+  const [dragging, setDragging] = useState(false)
+
+  const startDrag = useCallback(
+    (e: ReactPointerEvent) => {
+      if (!draggable) return
+      e.preventDefault()
+      setDragging(true)
+      useBuildDragStore.getState().setActive(unitDefId)
+      moveFloatTo(floatRef.current, e.clientX, e.clientY)
+
+      const onMove = (ev: PointerEvent) => moveFloatTo(floatRef.current, ev.clientX, ev.clientY)
+      const onUp = (ev: PointerEvent) => {
+        window.removeEventListener('pointermove', onMove)
+        window.removeEventListener('pointerup', onUp)
+        setDragging(false)
+        useBuildDragStore.getState().setActive(null)
+        handleBuildUnitDrop(unitDefId, ev.clientX, ev.clientY)
+      }
+      window.addEventListener('pointermove', onMove)
+      window.addEventListener('pointerup', onUp)
+    },
+    [draggable, unitDefId],
+  )
+
+  return { floatRef, dragging, startDrag }
+}
+
+function BuildableTile({ unitDefId, name, color }: { unitDefId: string; name: string; color: string }) {
+  const live = useIsLiveMode()
+  const buildableNow = useBuildableNow(unitDefId)
+  const draggable = live && buildableNow
+  const { floatRef, dragging, startDrag } = useUnitBuildDrag(unitDefId, draggable)
+
+  return (
+    <div
+      className={`hud-buildable-units__tile${draggable ? ' hud-buildable-units__tile--draggable' : ''}${live && !buildableNow ? ' hud-buildable-units__tile--inert' : ''}`}
+      title={name}
+      onPointerDown={draggable ? startDrag : undefined}
+    >
+      <span className="hud-buildable-units__swatch" style={{ background: color }} aria-hidden="true" />
+      <span className="hud-buildable-units__label">{name}</span>
+      {dragging && (
+        <div ref={floatRef} className="hud-buildable-units__floating" aria-hidden="true">
+          <span className="hud-buildable-units__swatch" style={{ background: color }} />
+        </div>
+      )}
+    </div>
+  )
+}
 
 export function BuildableUnits() {
   const buildableUnits = useGameStore((s) => s.localPlayer.buildableUnits)
@@ -21,16 +101,7 @@ export function BuildableUnits() {
       {buildableUnits.map((unitDefId) => {
         const def = unitsCatalog[unitDefId]
         if (!def) return null
-        return (
-          <div key={unitDefId} className="hud-buildable-units__tile" title={def.name}>
-            <span
-              className="hud-buildable-units__swatch"
-              style={{ background: color }}
-              aria-hidden="true"
-            />
-            <span className="hud-buildable-units__label">{def.name}</span>
-          </div>
-        )
+        return <BuildableTile key={unitDefId} unitDefId={unitDefId} name={def.name} color={color} />
       })}
     </div>
   )

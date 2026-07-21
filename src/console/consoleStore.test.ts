@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { GameSession, type PlayerView } from 'sc-console/core'
+import { GameSession, type Command, type PlayerView } from 'sc-console/core'
 import { EVENT_TAIL_CAP, NOTICE_CAP, useConsoleStore } from './consoleStore'
 import { CONSOLE_CONNECTION_KEY, type KeyValueStore } from './connectionConfig'
 
@@ -20,6 +20,7 @@ function resetStore(): void {
     eventTail: [],
     screen: 'status',
     screenArg: undefined,
+    pendingConfirm: null,
   })
 }
 
@@ -310,6 +311,21 @@ describe('consoleStore: syncSeatMeta', () => {
     expect(s.seats).toEqual(['player1'])
     expect(s.hotseat).toBe(true)
     expect(s.lastSeq).toBe(7) // from the fake stream's lastSeq
+  })
+})
+
+describe('consoleStore: pendingConfirm (hookup Phase 3 M4, the confirm/editor handoff mailbox)', () => {
+  it('defaults to null', () => {
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  it('setPendingConfirm sets and clears the mailbox', () => {
+    const cmd = { '@type': 'MoveUnit', player: 'p1' } as unknown as Command
+    useConsoleStore.getState().setPendingConfirm(cmd)
+    expect(useConsoleStore.getState().pendingConfirm).toBe(cmd)
+
+    useConsoleStore.getState().setPendingConfirm(null)
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
   })
 })
 

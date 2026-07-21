@@ -11,8 +11,13 @@
 import type * as THREE from 'three'
 
 /** [Iteration 3, A5] 'routeMarker' — the draggable placeholder route marker (see
- *  RouteMarkerToken.tsx's header comment for the full shared contract Stream B reuses). */
-export type DragKind = 'unitGroup' | 'order' | 'card' | 'routeMarker'
+ *  RouteMarkerToken.tsx's header comment for the full shared contract Stream B reuses).
+ *  'buildUnit' (hookup Phase 3, M4, doc 03 §3.5) — the ONE DOM->scene drop this phase adds: a
+ *  `BuildableUnits` tile dragged onto a planet area. Unlike the other kinds it never flows through
+ *  `useUiStore.drag`/`useDragToken` (that's the scene-native token-drag orchestrator; the DOM drag
+ *  lives in `hud/bottom/BuildableUnits.tsx` + `live/buildDrop.ts`) — it only ever appears as an
+ *  `AreaDropTarget.accepts`/`onDrop` payload kind, mirrored in `state/uiStore.ts`'s `DragKind`. */
+export type DragKind = 'unitGroup' | 'order' | 'card' | 'routeMarker' | 'buildUnit'
 
 export type DropTargetId = string
 

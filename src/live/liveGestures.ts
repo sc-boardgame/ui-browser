@@ -25,8 +25,10 @@ import { isLiveMode } from './liveMode'
 import { useLiveStore } from './liveStore'
 import { getLiveSession } from './sessionRegistry'
 import { engineToUiPlanetId } from './projection/planetIdMap'
+import { openConfirmFor } from './confirmHandoff'
 import {
   commandTypeNeedsConfirm,
+  matchBuildUnitDrop,
   matchDeclineBase,
   matchPlaceBase,
   matchPlaceOrder,
@@ -101,13 +103,16 @@ function reportOutcome(outcome: SubmitOutcome): void {
 }
 
 async function submitAndReport(cmd: Command): Promise<void> {
+  if (commandTypeNeedsConfirm(cmd['@type'])) {
+    // Editable/payment-bearing commands (e.g. BuildUnit) never go straight to the wire — hand
+    // them to the console's existing confirm/editor flow instead (doc 04 §4.1), pre-loaded with
+    // the server's canonical payment. `DoMenu` picks the mailbox up and does the actual submit
+    // (through its OWN session, via `useConsole()` — this needs no `getLiveSession()` at all).
+    openConfirmFor(cmd)
+    return
+  }
   const session = getLiveSession()
   if (!session) return
-  if (commandTypeNeedsConfirm(cmd['@type'])) {
-    // TODO(phase3-M4): route editable/payment-bearing commands (e.g. BuildUnit) through the
-    // console confirm/editor mailbox (`openConfirmFor`) instead of a direct submit. No M3 gesture
-    // produces such a candidate, so this branch is currently unreachable.
-  }
   reportOutcome(await submitDirect(session, cmd))
 }
 
@@ -235,6 +240,36 @@ export function handlePlanetClick(uiPlanetId: string, focus: () => void, anchor?
     return
   }
   openChooser(candidates, anchor, [{ label: 'Focus planet', onPick: focus }])
+}
+
+// ── BuildUnit DOM→scene drop (§3.5, M4) ──────────────────────────────────────────────────────
+
+/** Hot-path predicate for a build-tile drop onto a specific area — read synchronously from the
+ *  cached legal set + last projected wire view, never a fetch. Used both by the AreaMarkers'
+ *  extended `accepts` (the actual hit-test target, via `buildDrop.ts`) and by the reactive
+ *  highlight hook (`liveReact.useBuildDropHighlight`). */
+export function liveAcceptsBuildDrop(unitDefId: string, toUiPlanetId: string, toAreaIndex: number): boolean {
+  const { legal, wireView } = useLiveStore.getState()
+  if (!legal || !wireView) return false
+  return (
+    matchBuildUnitDrop(legal, wireView, { unitDefId, toUiPlanetId, toAreaIndex }).candidates.length > 0
+  )
+}
+
+/** Resolve + act on a build-tile drop onto a specific area: 0 candidates → no-op (belt and
+ *  braces — the target wouldn't have accepted the drop otherwise); 1 → `submitAndReport` (which,
+ *  since a `BuildUnit` always needsConfirm, routes to `openConfirmFor`); >1 → the chooser (whose
+ *  row click also goes through `submitAndReport`, so it still lands on the confirm/editor flow). */
+export function submitBuildDrop(unitDefId: string, toUiPlanetId: string, toAreaIndex: number): void {
+  const { legal, wireView } = useLiveStore.getState()
+  if (!legal || !wireView) return
+  const { candidates } = matchBuildUnitDrop(legal, wireView, { unitDefId, toUiPlanetId, toAreaIndex })
+  if (candidates.length === 0) return
+  if (candidates.length === 1) {
+    void submitAndReport(candidates[0]!)
+    return
+  }
+  openChooser(candidates)
 }
 
 // ── Setup area click → PlaceBase / DeclineBasePlacement (§3.5) ────────────────────────────────

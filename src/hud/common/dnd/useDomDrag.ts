@@ -102,14 +102,21 @@ export function useDomDrag({
  * Registers a DOM element as a snap target for the lifetime of the component. Returns a ref
  * to attach to the target element; the registry reads its live `getBoundingClientRect` at
  * resolve time (so it stays correct as the layout moves). Generic — pair with `useDomDrag`.
+ *
+ * `disabled` (hookup Phase 3, M4, doc 04 §4.3 — the ResourceModal's live-mode read-only policy):
+ * when true, skips registration entirely (no target is ever resolvable, so no drop can land here)
+ * without the caller needing to conditionally call the hook itself (which rules-of-hooks forbids).
+ * Defaults to `false`, so every existing call site is unaffected.
  */
 export function useSnapTarget(
   registry: SnapRegistry,
   id: string,
+  disabled = false,
 ): RefObject<HTMLDivElement | null> {
   const elRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
+    if (disabled) return
     return registry.register(id, () => elRef.current?.getBoundingClientRect() ?? null)
-  }, [registry, id])
+  }, [registry, id, disabled])
   return elRef
 }
