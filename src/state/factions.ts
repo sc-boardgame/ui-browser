@@ -1,0 +1,104 @@
+/**
+ * Single source of truth for FACTION identity — colors, race, and unit model urls keyed by
+ * the six base-game leaders. We are moving player token/UI colors from SEAT-based
+ * (`PlayerSummary.colorIndex`) to FACTION-based: two players controlling the same faction
+ * (e.g. two Raynors in a larger game) should render the same color, and colors should stay
+ * fixed to a faction rather than shifting with seating order.
+ *
+ * Faction identity is the LEADER SLUG derived from `PlayerSummary.heroArt` (e.g.
+ * `/assets/heroes/arcturusmengsk.png` -> `arcturusmengsk`) — the same approach already used by
+ * `scene/map/tokens/orderMarkerAssets.ts` (`orderMarkerLeaderSlug`), for the same reason: it is
+ * the ONE field that reliably identifies "which of the six leaders" in BOTH mock and live mode.
+ * `PlayerSummary.leader` is NOT usable for this — it's a human-readable display string in mock
+ * mode (`'Arcturus Mengsk'`) and the raw wire `PlayerId` in live mode (e.g. `'raynor'`), neither
+ * of which is a stable, consistently-formatted key across both modes. `heroArt` already uses the
+ * exact `<leaderSlug>.png` naming convention in both (see `HERO_ART_BY_FACTION` in
+ * `src/live/projection/projectView.ts` and the mock fixtures' `heroArt` values), so its basename
+ * is a free, always-in-sync leader identifier.
+ *
+ * The six faction colors below are EXACTLY the six `PLAYER_COLORS` entries in `./palette.ts`
+ * (referenced directly, not copied by hand) so the two palettes can never drift apart —
+ * `factions.test.ts` asserts this with a set-equality check.
+ */
+import type { Race } from '../engine/types'
+import { PLAYER_COLORS } from './palette'
+
+/** The six base-game leaders, keyed by their asset-folder slug (== `heroes/<slug>.png`'s
+ *  basename). */
+export const LEADER_SLUGS = [
+  'jimraynor',
+  'arcturusmengsk',
+  'queenofblades',
+  'theovermind',
+  'aldaris',
+  'tassadar',
+] as const
+
+export type LeaderSlug = (typeof LEADER_SLUGS)[number]
+
+const LEADER_SLUG_SET: ReadonlySet<string> = new Set(LEADER_SLUGS)
+
+export type Faction = 'RAYNOR' | 'MENGSK' | 'KERRIGAN' | 'OVERMIND' | 'ALDARIS' | 'TASSADAR'
+
+/** Fallback leader when a player's `heroArt` is missing/unrecognized (defensive only — every
+ *  faction in `HERO_ART_BY_FACTION` resolves to a real leader slug in practice). Matches
+ *  `orderMarkerAssets.ts`'s `DEFAULT_ORDER_MARKER_LEADER`. */
+export const DEFAULT_LEADER_SLUG: LeaderSlug = 'arcturusmengsk'
+
+export const FACTION_BY_SLUG: Record<LeaderSlug, Faction> = {
+  jimraynor: 'RAYNOR',
+  arcturusmengsk: 'MENGSK',
+  queenofblades: 'KERRIGAN',
+  theovermind: 'OVERMIND',
+  aldaris: 'ALDARIS',
+  tassadar: 'TASSADAR',
+}
+
+/** Faction colors — reuse `PLAYER_COLORS` entries directly so the two palettes never drift. */
+export const FACTION_COLOR_BY_SLUG: Record<LeaderSlug, string> = {
+  jimraynor: PLAYER_COLORS[1], // blue
+  arcturusmengsk: PLAYER_COLORS[0], // red
+  queenofblades: PLAYER_COLORS[5], // purple
+  theovermind: PLAYER_COLORS[2], // green
+  aldaris: PLAYER_COLORS[4], // orange
+  tassadar: PLAYER_COLORS[3], // yellow
+}
+
+export const RACE_BY_SLUG: Record<LeaderSlug, Race> = {
+  jimraynor: 'terran',
+  arcturusmengsk: 'terran',
+  queenofblades: 'zerg',
+  theovermind: 'zerg',
+  aldaris: 'protoss',
+  tassadar: 'protoss',
+}
+
+export const UNIT_MODEL_BY_RACE: Record<Race, string> = {
+  terran: '/assets/models/units/marine.obj',
+  protoss: '/assets/models/units/zealot.obj',
+  zerg: '/assets/models/units/zergling.obj',
+}
+
+/** `PlayerSummary.heroArt` (e.g. `/assets/heroes/arcturusmengsk.png`) -> its leader slug, or
+ *  `DEFAULT_LEADER_SLUG` when absent/unrecognized. Never throws. */
+export function leaderSlugFromHeroArt(heroArt: string | undefined): LeaderSlug {
+  if (!heroArt) return DEFAULT_LEADER_SLUG
+  const base = heroArt.split('/').pop() ?? ''
+  const slug = base.replace(/\.[^./]+$/, '')
+  return LEADER_SLUG_SET.has(slug) ? (slug as LeaderSlug) : DEFAULT_LEADER_SLUG
+}
+
+/** `heroArt` -> that leader's faction identifier (e.g. `'RAYNOR'`). */
+export function factionFromHeroArt(heroArt: string | undefined): Faction {
+  return FACTION_BY_SLUG[leaderSlugFromHeroArt(heroArt)]
+}
+
+/** `heroArt` -> that leader's faction color (a `PLAYER_COLORS` hex string). */
+export function factionColorFromHeroArt(heroArt: string | undefined): string {
+  return FACTION_COLOR_BY_SLUG[leaderSlugFromHeroArt(heroArt)]
+}
+
+/** `heroArt` -> the public model url for that leader's race's unit token. */
+export function unitModelUrlFromHeroArt(heroArt: string | undefined): string {
+  return UNIT_MODEL_BY_RACE[RACE_BY_SLUG[leaderSlugFromHeroArt(heroArt)]]
+}

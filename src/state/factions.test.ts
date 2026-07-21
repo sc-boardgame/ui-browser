@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest'
+import {
+  DEFAULT_LEADER_SLUG,
+  FACTION_BY_SLUG,
+  FACTION_COLOR_BY_SLUG,
+  LEADER_SLUGS,
+  RACE_BY_SLUG,
+  UNIT_MODEL_BY_RACE,
+  factionColorFromHeroArt,
+  factionFromHeroArt,
+  leaderSlugFromHeroArt,
+  unitModelUrlFromHeroArt,
+} from './factions'
+import { PLAYER_COLORS } from './palette'
+
+const EXPECTED = {
+  jimraynor: { faction: 'RAYNOR', race: 'terran', color: '#3f78c9', model: '/assets/models/units/marine.obj' },
+  arcturusmengsk: { faction: 'MENGSK', race: 'terran', color: '#d64545', model: '/assets/models/units/marine.obj' },
+  queenofblades: { faction: 'KERRIGAN', race: 'zerg', color: '#8b5cc9', model: '/assets/models/units/zergling.obj' },
+  theovermind: { faction: 'OVERMIND', race: 'zerg', color: '#4caf6b', model: '/assets/models/units/zergling.obj' },
+  aldaris: { faction: 'ALDARIS', race: 'protoss', color: '#d98336', model: '/assets/models/units/zealot.obj' },
+  tassadar: { faction: 'TASSADAR', race: 'protoss', color: '#e0b53a', model: '/assets/models/units/zealot.obj' },
+} as const
+
+describe('faction registry', () => {
+  it('has exactly the six known leader slugs', () => {
+    expect(new Set(LEADER_SLUGS)).toEqual(new Set(Object.keys(EXPECTED)))
+    expect(LEADER_SLUGS.length).toBe(6)
+  })
+
+  it.each(LEADER_SLUGS)('maps %s to its faction, race, color, and model url', (slug) => {
+    const expected = EXPECTED[slug]
+    expect(FACTION_BY_SLUG[slug]).toBe(expected.faction)
+    expect(RACE_BY_SLUG[slug]).toBe(expected.race)
+    expect(FACTION_COLOR_BY_SLUG[slug]).toBe(expected.color)
+    expect(UNIT_MODEL_BY_RACE[RACE_BY_SLUG[slug]]).toBe(expected.model)
+  })
+
+  it('the six faction colors are exactly the six PLAYER_COLORS values (no drift)', () => {
+    const factionColors = new Set(LEADER_SLUGS.map((slug) => FACTION_COLOR_BY_SLUG[slug]))
+    expect(factionColors).toEqual(new Set(PLAYER_COLORS))
+    expect(factionColors.size).toBe(6)
+  })
+
+  it('UNIT_MODEL_BY_RACE covers all three races with the expected urls', () => {
+    expect(UNIT_MODEL_BY_RACE).toEqual({
+      terran: '/assets/models/units/marine.obj',
+      protoss: '/assets/models/units/zealot.obj',
+      zerg: '/assets/models/units/zergling.obj',
+    })
+  })
+})
+
+describe('leaderSlugFromHeroArt', () => {
+  it.each(LEADER_SLUGS)('resolves /assets/heroes/%s.png to itself', (slug) => {
+    expect(leaderSlugFromHeroArt(`/assets/heroes/${slug}.png`)).toBe(slug)
+  })
+
+  it('falls back to the default slug when heroArt is undefined', () => {
+    expect(leaderSlugFromHeroArt(undefined)).toBe(DEFAULT_LEADER_SLUG)
+  })
+
+  it('falls back to the default slug when heroArt is empty', () => {
+    expect(leaderSlugFromHeroArt('')).toBe(DEFAULT_LEADER_SLUG)
+  })
+
+  it('falls back to the default slug for an unrecognized path', () => {
+    expect(leaderSlugFromHeroArt('/assets/heroes/nobody.png')).toBe(DEFAULT_LEADER_SLUG)
+  })
+})
+
+describe('factionColorFromHeroArt / factionFromHeroArt / unitModelUrlFromHeroArt', () => {
+  it.each(LEADER_SLUGS)('resolve consistently for %s', (slug) => {
+    const heroArt = `/assets/heroes/${slug}.png`
+    const expected = EXPECTED[slug]
+    expect(factionColorFromHeroArt(heroArt)).toBe(expected.color)
+    expect(factionFromHeroArt(heroArt)).toBe(expected.faction)
+    expect(unitModelUrlFromHeroArt(heroArt)).toBe(expected.model)
+  })
+
+  it('fall back sanely for missing/unknown heroArt', () => {
+    const fallback = EXPECTED[DEFAULT_LEADER_SLUG]
+    expect(factionColorFromHeroArt(undefined)).toBe(fallback.color)
+    expect(factionFromHeroArt(undefined)).toBe(fallback.faction)
+    expect(unitModelUrlFromHeroArt(undefined)).toBe(fallback.model)
+  })
+})

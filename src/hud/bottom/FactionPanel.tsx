@@ -5,7 +5,7 @@
  * player's real hero art (`heroArt`) instead of the placeholder initials fill.
  */
 import { useGameStore } from '../../state/gameStore'
-import { playerColor } from '../../state/palette'
+import { factionColorFromHeroArt } from '../../state/factions'
 import { FactionBadge } from '../common/FactionBadge'
 import { leaderInitials } from '../common/initials'
 import './FactionPanel.css'
@@ -17,7 +17,7 @@ export function FactionPanel() {
 
   if (!local) return null
 
-  const color = playerColor(local.colorIndex)
+  const color = factionColorFromHeroArt(local.heroArt)
   const initials = leaderInitials(local.leader)
 
   return (
