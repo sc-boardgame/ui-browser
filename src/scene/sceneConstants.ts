@@ -44,7 +44,7 @@ export const ORDER_SLOT_RADIUS = PLANET_DISC_RADIUS * 0.16 // legacy primitive s
  *  (radius ORDER_SLOT_RADIUS = disc·0.16) and sitting cleanly on ORDER_HEX_LOCAL. */
 export const ORDER_MARKER_SCALE = (PLANET_DISC_RADIUS * 0.27) / 0.4
 
-// --- iteration 2: area / route / order / z-axis snappoints (see docs .../iteration2/02) ---
+// --- iteration 2: area / route / order snappoints (see docs .../iteration2/02) ---
 /** Distance of each area's centroid marker from the disc center, as a fraction of the
  *  disc radius. Uniform inset knob applied to the per-layout unit centroids in
  *  `map/areas.ts` — nudge here during calibration to keep markers inside their wedge.
@@ -68,45 +68,12 @@ export const ROUTE_MARKER_RADIUS = PLANET_DISC_RADIUS * 0.16
 /** [Iteration 3, A5] Thickness of the draggable placeholder route-marker token
  *  (RouteMarkerToken) — a thin hex prism, matching UNIT_TOKEN_HEIGHT's scale. */
 export const ROUTE_MARKER_HEIGHT = 0.12
-/**
- * Half-width of the route-stub bridge at its OUTER end, world units. Derived from the World
- * OBJ geometry, not guessed: the stub cross-section at z = ±STUB_REACH spans x ∈ [−1, 1] in
- * every WorldUD/ULD/… model (measured off public/assets/models/WorldUD.obj — width 2.0 at the
- * seam), so the bridge is 2·1.0 = 2.0 wide where it terminates. `STUB_REACH` (2.5) is the
- * bridge half-LENGTH; this is its half-WIDTH.
- */
-export const STUB_BRIDGE_HALF_WIDTH = 1.0
-/**
- * Radius of the yellow z-axis half-disc marker.
- *
- * [Iteration 3.1, B2] Set to the stub bridge HALF-width so the semicircle's DIAMETER
- * (2·radius = 2.0) equals the bridge width at the seam. With the flat edge flush at the stub's
- * outer end (STUB_REACH, see `zAxisMarkerTransform`), the half-disc then caps the stub exactly
- * like a neighbouring planet's rounded edge — the figma look. The old value (PLANET_DISC_RADIUS
- * · 0.36 ≈ 0.61, diameter 1.22) was far narrower than the 2.0 bridge, so it read as a small
- * disc floating past the tip rather than a cap. Screenshot-verified against main-screen-figma.png.
- */
-export const Z_AXIS_MARKER_RADIUS = STUB_BRIDGE_HALF_WIDTH
-/** Rim tessellation of the z-axis half-disc (CircleGeometry `segments`). Shared by the
- *  geometry and the authored-UV helper `zAxisHalfDiscUVs` so their vertex counts agree. */
-export const Z_AXIS_MARKER_SEGMENTS = 48
-/** [Iteration 3, B1] Border inset (0..0.5, in UV units) of the painted half-circle inside
- *  the 1024² z-axis JPG. The paint is a semicircle inscribed in the image's BOTTOM half with
- *  a ~50px black margin all round (verified by opening yellow.jpg: flat/diameter edge on the
- *  vertical midline, arc bulging toward the image bottom). `zAxisHalfDiscUVs` maps the
- *  half-disc onto a UV semicircle of radius `0.5 − inset` centred on the midline so no black
- *  is ever sampled. Larger = pull further inside the paint (safer crop, less fill).
- *  [B2 note] `Z_AXIS_STUB_FRAC` (iteration 2's 0.82 hand-tuned tip fraction) was REMOVED:
- *  the marker's flat edge is now placed at the stub seam (STUB_REACH) by geometry — see
- *  `zAxisMarkerTransform` in map/zAxis.ts. */
-export const Z_AXIS_TEX_INSET = 0.06
-
 // --- colors (chrome colors that aren't in the frozen constants) ---
 export const STUB_MATERIAL_COLOR = '#0a0d13' // neutral dark for route stubs / block sides
 export const DROP_HIGHLIGHT_COLOR = '#3ad0b0'
 export const FOCUS_RING_COLOR = '#3ad0b0'
 export const ORDER_SLOT_EMPTY_COLOR = '#2a3140'
-/** Subtle color for the (unfilled) area / route / z-axis marker-anchor rings. */
+/** Subtle color for the (unfilled) area / route marker-anchor rings. */
 export const SNAP_ANCHOR_COLOR = '#3a4658'
 /** [Iteration 3, A5] Neutral color for the draggable placeholder route-marker token
  *  (no real art this iteration — [PLACEHOLDER] geometry). */

@@ -24,8 +24,10 @@
  *     planets the fixture actually uses are copied.
  *   - Models D (World*.obj variants the fixtures' `directions` actually resolve to):
  *     copied as-is.
- *   - Z-axis markers (iteration 2): half-circle route markers for the fixture's
- *     `zAxisStubs` (currently only yellow, per the mockup).
+ *   - Order markers (live-testing bug fix): per-LEADER order-marker art (build/mobilize/
+ *     research + a face-down/'unknown' stand-in), one subfolder per leader — see
+ *     ORDER_MARKER_LEADERS below; leaders of the same race do NOT share art (verified with
+ *     `cmp`), so this is keyed by leader, not race.
  *   - Resources (iteration 2): the two default crystal/gas headers + the per-planet
  *     full resource cards referenced by localPlayer.resourceCards. Source names have
  *     spaces; renamed to clean public names on copy.
@@ -59,17 +61,39 @@ const MODEL_FILES = [
   'hexagon.obj', // iteration 2 FIX 2: the real order-marker hexagon prism (authored UVs)
 ]
 
-// Order markers (FIX 2) — the real double-faced order-marker art on hexagon.obj. Each JPG
-// packs BOTH faces of the token (the OBJ's top/bottom caps carry authored UVs for them). We
-// copy only the kinds the fixture's OrderSlot.kind union maps to (see OrderSlots.tsx):
-//   mobilize/build/research -> plain variants; 'unknown' -> specialorder (neutral placeholder).
-// (gold variants exist for an upgraded state not modeled this iteration.)
-const ORDER_MARKER_FILES = ['build', 'mobilize', 'research', 'specialorder']
-
-// Z-axis half-circle route markers (01 §4.2) — the mockup's are yellow; copy the
-// color(s) the fixture actually references (fixtures/playerView.ts's zAxisStubs are
-// all rendered with the yellow marker this iteration).
-const Z_AXIS_COLORS = ['yellow']
+// Order markers (FIX 2, re-keyed per-leader in a later live-testing bug fix) — the real
+// double-faced order-marker art on hexagon.obj. Each JPG packs BOTH faces of the token (the
+// OBJ's top/bottom caps carry authored UVs for them). We copy only the kinds the fixture's
+// OrderSlot.kind union maps to (see OrderSlots.tsx): mobilize/build/research -> plain variants;
+// 'unknown' -> defend (see OrderSlots.tsx's header comment for why: 'defend' is the one file
+// every leader actually has and reads as the most "generic/closed" icon of the set).
+//
+// [Live-testing bug fix] Every leader's order markers were verified per-file with `cmp` —
+// leaders of the SAME race do NOT share identical art (e.g. Arcturus Mengsk's build.jpg and Jim
+// Raynor's build.jpg differ — different faction colors/iconography), so this is keyed by LEADER
+// (matching the `heroes/<leaderSlug>.png` naming HERO_FILES already uses below), not by race.
+// `specialorder.jpg` exists ONLY for arcturusmengsk (verified: the other 5 leader folders have no
+// such file) — it looks like a real Mengsk-specific order variant, not a universal "back" texture,
+// so it is deliberately NOT copied (nothing would reference it). Gold variants (buildgold/
+// mobilizegold/researchgold) exist for every leader too — an upgraded-order state the ui
+// `OrderSlot` type doesn't model yet; not copied this pass, noted here for a future iteration.
+const ORDER_MARKER_KINDS = ['build', 'mobilize', 'research', 'defend']
+const ORDER_MARKER_LEADERS = [
+  'arcturusmengsk', // terran
+  'jimraynor', // terran
+  'aldaris', // protoss
+  'tassadar', // protoss
+  'queenofblades', // zerg
+  'theovermind', // zerg
+]
+const ORDER_MARKER_LEADER_DIR = {
+  arcturusmengsk: 'terran/arcturusmengsk',
+  jimraynor: 'terran/jimraynor',
+  aldaris: 'protoss/aldaris',
+  tassadar: 'protoss/tassadar',
+  queenofblades: 'zerg/queenofblades',
+  theovermind: 'zerg/theovermind',
+}
 
 // Resource cards (01 §4.3) — two default headers + the per-planet full cards
 // referenced by fixtures/playerView.ts's localPlayer.resourceCards. Source names have
@@ -195,22 +219,16 @@ async function main() {
     await copyOne(`main/shared/models/${file}`, `models/${file}`, 'model')
   }
 
-  console.log('\nOrder markers — double-faced order art for hexagon.obj (untouched):')
-  for (const kind of ORDER_MARKER_FILES) {
-    await copyOne(
-      `main/terran/arcturusmengsk/marker/orders/${kind}.jpg`,
-      `markers/orders/${kind}.jpg`,
-      'order',
-    )
-  }
-
-  console.log('\nZ-axis — half-circle route markers (near-native, untouched):')
-  for (const color of Z_AXIS_COLORS) {
-    await copyOne(
-      `main/shared/marker/planetary/z-axis/${color}.jpg`,
-      `z-axis/${color}.jpg`,
-      'z-axis',
-    )
+  console.log('\nOrder markers — double-faced order art for hexagon.obj, per LEADER (untouched):')
+  for (const leader of ORDER_MARKER_LEADERS) {
+    const dir = ORDER_MARKER_LEADER_DIR[leader]
+    for (const kind of ORDER_MARKER_KINDS) {
+      await copyOne(
+        `main/${dir}/marker/orders/${kind}.jpg`,
+        `markers/orders/${leader}/${kind}.jpg`,
+        'order',
+      )
+    }
   }
 
   console.log('\nResources — default headers + per-planet full cards:')

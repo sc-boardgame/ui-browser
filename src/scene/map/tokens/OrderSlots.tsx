@@ -7,8 +7,20 @@
  * FIX 2: each marker is the REAL order art on the real hexagon.obj (a thin hexagonal prism
  * lying flat in XZ — its top face reads flat from the camera). The order JPGs pack BOTH faces
  * of the token and hexagon.obj carries AUTHORED UVs mapping its top/bottom caps onto them, so
- * we just load the model + texture and trust the UVs (no owner tint anymore). Markers are
- * noticeably larger than the old primitive (ORDER_MARKER_SCALE) and centered on ORDER_HEX_LOCAL.
+ * we just load the model + texture and trust the UVs. Markers are noticeably larger than the
+ * old primitive (ORDER_MARKER_SCALE) and centered on ORDER_HEX_LOCAL.
+ *
+ * [Live-testing bug fix] Every order marker used to show ARCTURUS MENGSK's art regardless of
+ * the order's actual owner (only his leader folder had ever been copied by prep-assets.mjs).
+ * Fixed: the texture set is now picked per SLOT by that slot's own owner's leader — resolved
+ * via `orderMarkerLeaderSlug(owner.heroArt)` (`orderMarkerAssets.ts`; leaders of the same race
+ * do NOT share art, verified with `cmp`, so this is keyed by leader, not race). A stack can
+ * (rarely) hold orders from more than one owner, so we load every DISTINCT leader's texture set
+ * referenced by the current `slots`, not just one fixed set. Face-down (`kind: 'unknown'` — ALL
+ * orders in live mode) uses `defend.jpg`: no leader has a universal "order back" asset (only
+ * arcturusmengsk has a `specialorder.jpg`, and it's a real Mengsk-colored icon, not a neutral
+ * back — see `orderMarkerAssets.ts`'s header comment), and `defend.jpg`'s shield reads as the
+ * most "closed/generic" of the four files every leader does have.
  */
 import { useMemo } from 'react'
 import * as THREE from 'three'
@@ -16,6 +28,7 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { useLoader } from '@react-three/fiber'
 import type { ThreeEvent } from '@react-three/fiber'
 import type { OrderSlot, PlanetId } from '../../../engine/types'
+import { useGameStore } from '../../../state/gameStore'
 import { handleOrderStackClick } from '../../../live/liveGestures'
 import { useOrderStackClickable } from '../../../live/liveReact'
 import { PLANET_DISC_RADIUS } from '../../constants'
@@ -27,21 +40,15 @@ import {
 } from '../../sceneConstants'
 import { artToLocal } from '../areas'
 import { orderStackY } from './layout'
+import {
+  DEFAULT_ORDER_MARKER_LEADER,
+  ORDER_MARKER_KINDS,
+  orderMarkerArt,
+  orderMarkerLeaderSlug,
+  type OrderMarkerLeader,
+} from './orderMarkerAssets'
 
 const HEXAGON_OBJ = '/assets/models/hexagon.obj'
-
-/** OrderSlot.kind -> order-marker art. 'mobilize'/'build'/'research' use the plain variants;
- *  'unknown' (and any missing kind) falls back to the neutral special-order face. Fixed order
- *  so the loaded-texture array can be indexed by kind. */
-const ORDER_KIND_ART = {
-  build: '/assets/markers/orders/build.jpg',
-  mobilize: '/assets/markers/orders/mobilize.jpg',
-  research: '/assets/markers/orders/research.jpg',
-  unknown: '/assets/markers/orders/specialorder.jpg',
-} as const satisfies Record<NonNullable<OrderSlot['kind']>, string>
-
-const ORDER_KINDS = ['build', 'mobilize', 'research', 'unknown'] as const
-const ORDER_URLS: string[] = ORDER_KINDS.map((k) => ORDER_KIND_ART[k])
 
 /** First mesh geometry of the loaded OBJ, cached per url (shared across every planet; lives
  *  for the app lifetime like useWorldModel's split cache — StrictMode-safe, never re-created). */
@@ -68,19 +75,49 @@ export function OrderMarkerStack({ planetId, slots }: { planetId: PlanetId; slot
   // Execute/TakeEventCard follow-up) targets this planet. Mock mode: always false → unchanged.
   const clickable = useOrderStackClickable(planetId)
   const topIndex = slots.length - 1
-  // Fixed, shared textures (cached by useLoader; StrictMode-safe). Correct color space set once.
-  const textures = useLoader(THREE.TextureLoader, ORDER_URLS)
-  const texByKind = useMemo(() => {
-    const map = {} as Record<(typeof ORDER_KINDS)[number], THREE.Texture>
-    ORDER_KINDS.forEach((k, i) => {
-      const t = textures[i]
-      t.colorSpace = THREE.SRGBColorSpace
-      t.anisotropy = 4
-      t.needsUpdate = true
-      map[k] = t
+  const players = useGameStore((s) => s.players)
+
+  // Each slot's owner -> leader slug (via heroArt, see header comment). A stack can (rarely)
+  // hold orders from more than one owner, so this is a per-owner map, not one fixed leader.
+  const leaderByOwner = useMemo(() => {
+    const map = new Map<string, OrderMarkerLeader>()
+    for (const slot of slots) {
+      if (map.has(slot.ownerId)) continue
+      const owner = players.find((pl) => pl.id === slot.ownerId)
+      map.set(slot.ownerId, orderMarkerLeaderSlug(owner?.heroArt))
+    }
+    return map
+  }, [slots, players])
+
+  // Load every DISTINCT leader's texture set this stack actually references (never empty in
+  // practice — Planet.tsx only mounts this when slots.length > 0 — the default-leader fallback
+  // guards useLoader against an empty url list regardless).
+  const leaders = useMemo(() => {
+    const distinct = Array.from(new Set(leaderByOwner.values())).sort()
+    return distinct.length > 0 ? distinct : [DEFAULT_ORDER_MARKER_LEADER]
+  }, [leaderByOwner])
+  const urls = useMemo(
+    () => leaders.flatMap((leader) => ORDER_MARKER_KINDS.map((k) => orderMarkerArt(leader, k))),
+    [leaders],
+  )
+  // Fixed-per-leader-set, shared textures (cached by useLoader; StrictMode-safe). Correct color
+  // space set once.
+  const textures = useLoader(THREE.TextureLoader, urls)
+  const texByLeaderKind = useMemo(() => {
+    const map = new Map<OrderMarkerLeader, Record<(typeof ORDER_MARKER_KINDS)[number], THREE.Texture>>()
+    leaders.forEach((leader, li) => {
+      const kindMap = {} as Record<(typeof ORDER_MARKER_KINDS)[number], THREE.Texture>
+      ORDER_MARKER_KINDS.forEach((k, ki) => {
+        const t = textures[li * ORDER_MARKER_KINDS.length + ki]
+        t.colorSpace = THREE.SRGBColorSpace
+        t.anisotropy = 4
+        t.needsUpdate = true
+        kindMap[k] = t
+      })
+      map.set(leader, kindMap)
     })
     return map
-  }, [textures])
+  }, [leaders, textures])
 
   // Exact snappoint over the painted hexagon (art space -> planet-local, §1.1 transform).
   const p = artToLocal(ORDER_HEX_LOCAL.u, ORDER_HEX_LOCAL.v, PLANET_DISC_RADIUS)
@@ -88,6 +125,8 @@ export function OrderMarkerStack({ planetId, slots }: { planetId: PlanetId; slot
     <group position={[p.x, 0, p.z]}>
       {slots.map((slot, i) => {
         const isTopClickable = i === topIndex && clickable
+        const leader = leaderByOwner.get(slot.ownerId) ?? DEFAULT_ORDER_MARKER_LEADER
+        const tex = texByLeaderKind.get(leader)?.[slot.kind ?? 'unknown']
         return (
           <mesh
             key={slot.id}
@@ -107,10 +146,11 @@ export function OrderMarkerStack({ planetId, slots }: { planetId: PlanetId; slot
                 : undefined
             }
           >
-            {/* real order art on the hexagon prism's authored UVs; flat top face reads from camera.
-                A slight emissive lift marks the top token as clickable in live mode (placeholder). */}
+            {/* real order art on the hexagon prism's authored UVs, keyed by the order's OWNER's
+                leader; flat top face reads from camera. A slight emissive lift marks the top
+                token as clickable in live mode (placeholder). */}
             <meshStandardMaterial
-              map={texByKind[slot.kind ?? 'unknown']}
+              map={tex}
               emissive={isTopClickable ? '#2f6f3f' : '#000000'}
               emissiveIntensity={isTopClickable ? 0.5 : 0}
               roughness={0.55}

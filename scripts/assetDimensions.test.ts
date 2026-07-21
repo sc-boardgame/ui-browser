@@ -38,15 +38,6 @@ describe('planet markers — 1024x1024, no alpha', () => {
   }
 })
 
-describe('z-axis markers — exactly 1024x1024, RGB (no alpha)', () => {
-  it('z-axis/yellow.jpg is 1024x1024 with no alpha channel', async () => {
-    const meta = await metadataOf('z-axis/yellow.jpg')
-    expect(meta.width).toBe(1024)
-    expect(meta.height).toBe(1024)
-    expect(meta.hasAlpha).toBe(false)
-  })
-})
-
 describe('resource headers — wide strips, DIFFERENT heights, RGBA', () => {
   it('header-crystal.png is 592x208 with alpha', async () => {
     const meta = await metadataOf('resources/header-crystal.png')

@@ -96,6 +96,13 @@ derives placement itself (a BFS over `NormalRoute`s) and never stores it. `deriv
   `connections: [uiA, uiB][]` (one per `NormalRoute`, feeding `routeSnappoints`),
   `routeIdByUiRoute`/`uiRouteByRouteId` (ui route/snap id ↔ wire `RouteId`), and `diagnostics: string[]`
   (unknown planets, inconsistent forced routes, provisional placement — never a throw).
+  **[Live-testing bug fix, z-axis policy]** `zAxisStubs` is still computed here (kept for
+  diagnostics / a future real z-axis design) but `projectView.ts` now always projects it as `[]` —
+  the render path it used to drive (`<ZAxisMarker>`, `src/scene/map/tokens/`) was removed entirely,
+  because rendering it live meant a half-disc marker on EVERY printed connector still open during
+  Setup placement (semantically wrong — see [`10-known-limitations.md`](./10-known-limitations.md)).
+  `PlanetState.zAxisStubs?` stays in the frozen contract (deprecated) purely because mock fixtures
+  still seed it; nothing renders from it in either mode now.
 - **Provisional placement**: a planet placed by Setup but not yet reached by any route (before its
   second endpoint lands) is laid out on a provisional row past the positioned cluster
   (`nextProvisionalCell`) so it still renders, flagged in `diagnostics`.
@@ -538,7 +545,13 @@ Small, targeted touches so live data renders honestly on existing chrome — non
   policy existed). The compact `ResourceSummaryPanel` needed no change — it was already truthful.
 - **Route markers**: not draggable in live mode (§12.2's `routeMarkers` projection note) — there is
   no move-transport command. `liveGestures.ts`'s `routeMarkerDraggable()` gates the drag-start;
-  mock mode keeps the existing placeholder-token drag.
+  mock mode keeps the existing placeholder-token drag. **[Live-testing bug fix]** A transport whose
+  wire route resolves to a z-axis snap id (`RouteMarkerState.routeId` starting `zaxis-`) simply
+  doesn't render, in either mode: `routes.ts`'s `routeSnappoints`/`routeMarkerWorldPosition` only
+  ever resolve NORMAL-route ids (the z-axis half-disc marker that used to render such a route's
+  own snappoint is gone, see §12.2.1), and `RouteMarkers.tsx` already null-checks
+  `routeMarkerWorldPosition`'s result before rendering — no code change was needed there, it
+  degrades honestly by construction.
 - **`BuildableUnits.tsx`**: live-mode tiles render the projected race roster (unchanged data path)
   with a new draggable-vs-inert affordance (§12.4.6) driven by `useBuildableNow` — presence-check
   only, never rule math.

@@ -150,9 +150,12 @@ export interface PlanetState {
   // manifest (see fixtures/planetManifest.ts); drives area subdivision + snappoints.
   areaCount: 2 | 3 | 4
   areas: PlanetArea[] // length === areaCount
-  /** Directions that are dangling (no connected neighbor) and carry a z-axis marker.
-   *  Data comes from rulesEngine later; hard-coded in the fixture for now.
-   *  prototype shape, real schema owned by rulesEngine/server. */
+  /** @deprecated [Live-testing bug fix] Directions that are dangling (no connected neighbor).
+   *  The half-disc marker this used to drive (`<ZAxisMarker>`) is REMOVED entirely — it rendered
+   *  on every open connector, which during live Setup placement is every not-yet-connected stub
+   *  (semantically wrong; a dangling stub is not the same thing as a real z-axis route). Kept in
+   *  the type/fixtures for now (a real z-axis marker design may return later) but nothing renders
+   *  from it — see docs/design/ui-design/10-known-limitations.md. */
   zAxisStubs?: Direction[]
 }
 

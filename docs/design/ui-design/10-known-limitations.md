@@ -94,6 +94,43 @@ fresh screenshots (`iteration3/current-2.png`, `iteration3/cards.png`) showed se
   stay reachable, not just the topmost card in a stack (6C); and the modal's worker icons got the
   same 2× fix as item 2 (6A) (§3).
 
+**Resolved in a post-hookup-Phase-3 live-testing bug-fix pass** (two bugs reported from real play
+against the server, not the mock fixtures):
+
+- **Z-axis markers removed entirely, pending a real design.** Live Setup planet placement showed a
+  yellow half-disc marker on EVERY printed connector with no route yet — the live projection's
+  `zAxisStubs` derivation is (correctly) "printed connectors carrying no NormalRoute yet," which
+  during Setup is every still-open connector, not just the ones meant to carry a real z-axis route.
+  Rather than patch the derivation (there is no wire signal yet distinguishing "a permanently
+  dangling stub" from "not connected yet"), the entire `<ZAxisMarker>` render path is deleted:
+  the component (`src/scene/map/tokens/ZAxisMarker.tsx`), its Planet.tsx mount, the now-dead
+  `src/scene/map/zAxis.ts` helpers (`zAxisMarkerTransform`/`zAxisHalfDiscUVs`/`zAxisSnappoints`/
+  `zAxisSnapId`) and its test, the four `sceneConstants.ts` constants they used
+  (`Z_AXIS_MARKER_RADIUS`/`Z_AXIS_MARKER_SEGMENTS`/`Z_AXIS_TEX_INSET`/`STUB_BRIDGE_HALF_WIDTH`), the
+  `z-axis/yellow.jpg` asset + its `prep-assets.mjs` copy step, and its `assetDimensions.test.ts`
+  check. `PlanetState.zAxisStubs?`/`GalaxyLayout.PlanetPlacement.zAxisStubs` stay in the
+  types/derivation (deprecated — mock fixtures still seed the field) but `projectView.ts` now
+  always projects `zAxisStubs: []`, and nothing renders from it in either mode. A transport whose
+  route happens to resolve to a z-axis snap id degrades honestly (no marker), not a crash — see
+  [`12-live-map.md`](./12-live-map.md)'s live-mode-policies section. Every prior iteration's z-axis
+  tuning notes above (rotation formula, authored UVs, `STUB_BRIDGE_HALF_WIDTH` retuning, etc.) are
+  left as historical record of work now superseded by this removal, not rewritten.
+- **Order markers are now per-LEADER real art, not always Arcturus Mengsk's.** Every order marker
+  used to render Arcturus Mengsk's `build`/`mobilize`/`research`/`specialorder` JPGs regardless of
+  the order's actual owner (only his leader folder had ever been copied). `scripts/prep-assets.mjs`
+  now copies all six base-game leaders' `build`/`mobilize`/`research`/`defend` order-marker JPGs
+  into `public/assets/markers/orders/<leaderSlug>/` (verified with `cmp` that leaders of the SAME
+  race do NOT share art — e.g. Mengsk's and Raynor's `build.jpg` differ — so this is keyed by
+  leader, not race); `OrderSlots.tsx` picks the texture set per slot by that slot's own owner
+  (`src/scene/map/tokens/orderMarkerAssets.ts`'s `orderMarkerLeaderSlug`, resolved off
+  `PlayerSummary.heroArt`). Face-down orders (`kind: 'unknown'` — ALL orders in live mode, since a
+  face-down type is hidden from everyone) now render `defend.jpg` (the one file every leader has
+  that reads as "closed/generic" rather than `specialorder.jpg`, which turned out to exist ONLY for
+  Mengsk and to be a real Mengsk-colored icon, not a neutral back — see `orderMarkerAssets.ts`'s
+  header comment). Gold/upgraded-order variants (`buildgold.jpg` etc.) exist per leader on disk too
+  but are not copied — the ui `OrderSlot` type has no field for that state yet, deliberately out of
+  scope for this pass.
+
 **Resolved in hookup Phase 3**: the map/HUD went from a pure `MockEngineClient` prototype to a
 live-mode consumer of the real game — see [`12-live-map.md`](./12-live-map.md) for the full detail.
 Summarized here because it resolves several rows in the table above and in the Iteration-3/3.1

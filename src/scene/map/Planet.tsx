@@ -6,8 +6,15 @@
  *
  * Iteration 2 (02): the face is subdivided into `areaCount` areas (dividers baked into the
  * art); we render a marker anchor per area and register ONE drop target PER AREA (replacing
- * the old single 'planet' target). Order markers pile on the lower-left hexagon; flagged
- * dangling stubs carry a textured z-axis half-circle. The old ConquestChip is gone.
+ * the old single 'planet' target). Order markers pile on the lower-left hexagon. The old
+ * ConquestChip is gone.
+ *
+ * [Live-testing bug fix] The z-axis half-disc marker render path (`<ZAxisMarker>`) is REMOVED
+ * entirely — it rendered on every printed connector with no route yet, which during live Setup
+ * planet placement meant a marker on every still-open connector (semantically wrong: a dangling
+ * "not yet connected" stub is not the same thing as a real z-axis route). `PlanetState.zAxisStubs`
+ * stays in the type (deprecated) and fixtures may still populate it, but nothing reads it here
+ * anymore. See docs/design/ui-design/10-known-limitations.md.
  *
  * Black-background handling: the model's top-face UVs sample the disc art on the disc and
  * push the image's black corners onto the stub tips / outside the disc (doc 04 §6.1 option
@@ -28,7 +35,6 @@ import { areaSnappoints } from './areas'
 import { AreaMarkers } from './AreaMarkers'
 import { OrderMarkerStack } from './tokens/OrderSlots'
 import { UnitGroupTokens } from './tokens/UnitGroupTokens'
-import { ZAxisMarker } from './tokens/ZAxisMarker'
 import { handlePlanetClick } from '../../live/liveGestures'
 
 export function Planet({
@@ -156,14 +162,6 @@ export function Planet({
           groups={planet.unitGroups}
           areas={areas}
           colorOf={colorOf}
-        />
-      )}
-      {planet.zAxisStubs && planet.zAxisStubs.length > 0 && (
-        <ZAxisMarker
-          planetId={planet.id}
-          stubs={planet.zAxisStubs}
-          world={world}
-          rotationY={rotationY}
         />
       )}
     </group>

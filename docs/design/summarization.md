@@ -67,7 +67,9 @@ npm install
 npm run dev          # Vite dev server
 npm run build         # tsc -b && vite build — must be clean (no type errors)
 npm run lint           # oxlint — should print nothing on success
-npm test                # vitest run — 55 files, 721 tests, all should pass (post-hookup-Phase-3)
+npm test                # vitest run — 55 files, 697 tests, all should pass (post-hookup-Phase-3,
+                         # after the z-axis-removal / per-leader-order-marker live-testing bug fix
+                         # — see 10-known-limitations.md; Phase 3 itself landed at 721 tests)
 ```
 
 Toolchain (from `package.json`, `"version": "0.0.0"`, no `engines` pin): React 19.2, `three` 0.185,
@@ -109,11 +111,10 @@ src/
     sceneConstants.ts           — scene-local: pan/zoom feel, thresholds, token sizes, debug flags
                                    ([Iter. 3] BASE_MARKER_* removed; ORDER_HEX_LOCAL/
                                    ORDER_MARKER_SCALE/UNIT_TOKEN_SIZE retuned; ROUTE_MARKER_RADIUS/
-                                   _HEIGHT/_COLOR added; Z_AXIS_STUB_FRAC removed; [Iter. 3.1, B2]
-                                   new STUB_BRIDGE_HALF_WIDTH = 1.0 derived from the World OBJ stub
-                                   geometry; Z_AXIS_MARKER_RADIUS retuned to equal it, capping the
-                                   stub bridge flush instead of a smaller hand-tuned fraction of
-                                   PLANET_DISC_RADIUS)
+                                   _HEIGHT/_COLOR added; Z_AXIS_STUB_FRAC removed; [live-testing bug
+                                   fix] the four Z_AXIS_*/STUB_BRIDGE_HALF_WIDTH constants Iter. 3/
+                                   3.1 added there are gone too — the z-axis marker render path
+                                   they served was removed entirely, see map/ below)
     camera/                    — CameraRig (mounts PerspectiveCamera), cameraController.ts
                                   (imperative pan/zoom/focus, refs not state), CameraControlProvider
     controls/                   — usePanZoom.ts (drag-pan/wheel-zoom), useDragToken.ts (token DnD,
@@ -127,32 +128,39 @@ src/
     map/areas.ts                 — [Iter. 2] artToLocal transform (x=u, z=-v) + areaSnappoints
                                     (2/3/4-area centroids); [Iter. 3] CENTROIDS[3] raised
     map/routes.ts                 — [Iter. 2] routeSnappoints — world-space midpoint per real
-                                    connection; [Iter. 3] routeMarkerWorldPosition (pure lookup)
-    map/zAxis.ts                   — [Iter. 2] zAxisMarkerTransform/zAxisSnappoints — dangling-stub
-                                     marker placement; [Iter. 3] flat-edge-at-STUB_REACH seam
-                                     placement (Z_AXIS_STUB_FRAC removed), WORLD-space
-                                     zAxisSnappoints, zAxisHalfDiscUVs (authored-UV texture fix)
+                                    connection; [Iter. 3] routeMarkerWorldPosition (pure lookup);
+                                    [live-testing bug fix] a marker whose routeId doesn't resolve
+                                    to a normal-route snap (e.g. a z-axis one) already degrades to
+                                    "render nothing" via this function's null return — no change
+                                    needed here when the z-axis marker was removed (see map/tokens/)
     map/AreaMarkers.tsx             — [Iter. 2] per-area anchor ring + per-area DropTarget registration
     map/RouteMarkers.tsx             — [Iter. 2] world-space route-midpoint anchors (sibling of
                                        PlanetsLayer); [Iter. 3] registers a 'routeMarker' DropTarget
                                        per snap + renders draggable RouteMarkerToken placeholders
     map/tokens/                       — OrderSlots (OrderMarkerStack — exact stacked pile; [Iter.
                                         2.1] the real textured `hexagon.obj` model + order-kind
-                                        JPGs, no longer an owner-tinted primitive), UnitGroupTokens/
+                                        JPGs, no longer an owner-tinted primitive; [live-testing bug
+                                        fix] texture set now picked PER SLOT by that order's owner's
+                                        leader, not always Arcturus Mengsk's — see
+                                        orderMarkerAssets.ts below), orderMarkerAssets.ts —
+                                        [live-testing bug fix, NEW] pure `orderMarkerLeaderSlug`
+                                        (owner.heroArt -> leader slug) / `orderMarkerArt` (leader,
+                                        kind -> public path); 'unknown' (face-down, ALL orders in
+                                        live mode) maps to `defend.jpg`, the one file every leader
+                                        has that reads as generic/closed, UnitGroupTokens/
                                         UnitChip (each group at its OWN area's centroid via the
                                         real `UnitGroup.areaIndex` field, [Iter. 2.1] — no longer
                                         round-robin display; [Iter. 3] multiple groups in one area
                                         use clusterOffsets' die-pip layout, not rowOffsets),
-                                        ZAxisMarker.tsx (textured half-disc, [Iter. 2] — replaces
-                                        the deleted ConquestChip.tsx; rotation formula corrected
-                                        [Iter. 2.1]; [Iter. 3] authored-UV texture fix + seam
-                                        placement + registers its own route DropTargets), layout.ts
-                                        (orderStackY — rowOffsets removed [Iter. 3], see
+                                        layout.ts (orderStackY — rowOffsets removed [Iter. 3], see
                                         clusterLayout.ts below), clusterLayout.ts — [Iter. 3, NEW]
                                         clusterOffsets(n, step): pure die-pip layout (1-6 explicit,
                                         7+ grid fallback), RouteMarkerToken.tsx — [Iter. 3, NEW]
                                         draggable placeholder mesh shared by RouteMarkers.tsx (real
-                                        routes) and ZAxisMarker.tsx (z-axis stubs)
+                                        routes) — [live-testing bug fix] ZAxisMarker.tsx (the other
+                                        former consumer) is DELETED entirely, along with map/zAxis.ts
+                                        (zAxisMarkerTransform/zAxisSnappoints/zAxisHalfDiscUVs) — see
+                                        [`10-known-limitations.md`](./ui-design/10-known-limitations.md)
     dnd/                          — registry.ts, hitTest.ts, types.ts — the DropTarget abstraction
                                      ([Iter. 3] DragKind gained 'routeMarker')
     lib/                          — pure, three-independent math: ground.ts, mapBounds.ts, panZoom.ts
@@ -416,7 +424,11 @@ placeWorkerOnResource(resourceId: string, delta: number): void
 - `PlayerSummary` gained `heroArt: string` (real hero/leader logo).
 - `PlanetState` gained `areaCount: 2|3|4`, `areas: PlanetArea[]` (`length === areaCount`), and
   `zAxisStubs?: Direction[]` (⊆ `directions`); `conquestMarker?` is **deprecated** — kept in the
-  type, no fixture populates it, its old render path is gone (re-cast as the z-axis marker instead).
+  type, no fixture populates it, its old render path is gone (re-cast as the z-axis marker
+  instead — and as of a [live-testing bug fix], **that** render path is gone too: `zAxisStubs?` is
+  now ALSO deprecated, kept only because mock fixtures still populate it; the live projection
+  always emits `[]` and nothing renders from it in either mode — see
+  [`10-known-limitations.md`](./ui-design/10-known-limitations.md)).
 - `LocalPlayerState.resourceCards` changed from `{ id, value }[]` to `ResourceCardState[]`
   (`{ id, planetId, areaIndex, type: 'crystal'|'gas', value, art, depleted? }`).
 - New `src/engine/fixtures/planetManifest.ts` is the source of truth for `directions`/`areaCount`,
@@ -512,9 +524,9 @@ camera constants (`CAMERA_FOV_DEG=40`, `CAMERA_TILT_DEG=60`, min/max distance `4
 | Toggle the in-scene vs. CSS play boundary | `SHOW_IN_SCENE_PLAY_BOUNDARY` in `src/scene/sceneConstants.ts` (CSS version in `src/hud/PlayBoundary.tsx` is active by default) |
 | Change planet area subdivision / marker snappoints (iter. 2) | `src/scene/map/areas.ts` (`areaSnappoints`, `artToLocal`) + `src/scene/map/AreaMarkers.tsx` (anchors + per-area drop targets) + `src/scene/sceneConstants.ts` (`AREA_SNAP_RADIUS_FRAC`, `ORDER_HEX_LOCAL`) |
 | Change per-area unit membership (iter. 2.1 — now real data, not display-only) | `UnitGroup.areaIndex` (`src/engine/types.ts`) + `src/scene/map/tokens/UnitGroupTokens.tsx` + `gameStore.moveUnitGroup` (`src/state/gameStore.ts`, gained `toAreaIndex`) |
-| Change the order marker (model/art/size, iter. 2.1/3) | `src/scene/map/tokens/OrderSlots.tsx` (`hexagon.obj` + order-kind JPGs) + `src/scene/sceneConstants.ts` (`ORDER_MARKER_SCALE`, `ORDER_HEX_LOCAL`) |
+| Change the order marker (model/art/size, iter. 2.1/3; per-leader art, live-testing bug fix) | `src/scene/map/tokens/OrderSlots.tsx` (`hexagon.obj` + order-kind JPGs, keyed per slot by the owner's leader) + `src/scene/map/tokens/orderMarkerAssets.ts` (`orderMarkerLeaderSlug`/`orderMarkerArt` — the leader→asset mapping, unit-tested) + `src/scene/sceneConstants.ts` (`ORDER_MARKER_SCALE`, `ORDER_HEX_LOCAL`) + `scripts/prep-assets.mjs` (per-leader copy list) |
 | Change route markers / the draggable route-marker placeholder (iter. 2/3) | `src/scene/map/routes.ts` (`routeSnappoints`, `routeMarkerWorldPosition`) + `src/scene/map/RouteMarkers.tsx` + `src/scene/map/tokens/RouteMarkerToken.tsx` (iter. 3) + `gameStore.routeMarkers`/`moveRouteMarker` |
-| Change z-axis (dangling-stub) markers, their texture, or their route snappoint (iter. 2/3/3.1) | `src/scene/map/zAxis.ts` (`zAxisMarkerTransform`, `zAxisSnappoints`, `zAxisHalfDiscUVs`) + `src/scene/map/tokens/ZAxisMarker.tsx` + `src/scene/sceneConstants.ts` (`Z_AXIS_MARKER_RADIUS`, `Z_AXIS_TEX_INSET`, `STUB_BRIDGE_HALF_WIDTH` [iter. 3.1] — the bridge half-width `Z_AXIS_MARKER_RADIUS` is now set equal to) — `Z_AXIS_STUB_FRAC` no longer exists as of iter. 3 |
+| z-axis (dangling-stub) markers | **REMOVED entirely as of a live-testing bug fix** — `src/scene/map/zAxis.ts`, `src/scene/map/tokens/ZAxisMarker.tsx`, and the `Z_AXIS_MARKER_RADIUS`/`Z_AXIS_MARKER_SEGMENTS`/`Z_AXIS_TEX_INSET`/`STUB_BRIDGE_HALF_WIDTH` `sceneConstants.ts` entries no longer exist; `PlanetState.zAxisStubs?`/`GalaxyLayout`'s `zAxisStubs` are deprecated-but-still-typed/computed, projected as `[]`. See [`10-known-limitations.md`](./ui-design/10-known-limitations.md) for why (rendering it live meant a marker on every not-yet-connected Setup stub) |
 | Change the unit-token cluster layout (dice-pip pattern, iter. 3) | `src/scene/map/tokens/clusterLayout.ts` (`clusterOffsets`) + `src/scene/sceneConstants.ts` (`UNIT_TOKEN_SIZE`) |
 | Change the hand's layout/spacing/click-enlarge feel (iter. 2.1/3) | `src/hud/common/handLayout.ts` (`computeHandLayout`, `handRestStep`, `handHoverStep`, `handContainerWidth` [iter. 3], `DEFAULT_HAND_CONFIG`) + `src/hud/bottom/CardHand.tsx` + `uiStore.selectedCardId` / `Card.tsx`'s `forceEnlarged` prop + `--hand-shift-left` (iter. 3) |
 | Change how far an enlarged card lifts above its preview (iter. 3, retuned iter. 3.1) | `src/hud/common/cardPosition.ts` (`computeEnlargedPosition`'s `liftPx` param) + `src/hud/common/Card.tsx` (`ENLARGED_TOP_ANCHOR_FRACTION` — iter. 3.1, replaces the retired `ENLARGED_LIFT_FRACTION`; feeds `window.innerHeight * fraction`, not the card's own height, as `liftPx`) |

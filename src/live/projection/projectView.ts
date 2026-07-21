@@ -253,7 +253,14 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       base,
       areaCount: manifest.areaCount,
       areas,
-      zAxisStubs: placement.zAxisStubs,
+      // [Live-testing bug fix] zAxisStubs is deliberately projected empty: the z-axis half-disc
+      // render path (`<ZAxisMarker>`) was removed entirely (it rendered on every printed
+      // connector with no route yet, which during live Setup is every still-open connector —
+      // semantically wrong). `deriveGalaxyLayout` still computes the real stub set internally
+      // (kept for diagnostics / a future real z-axis design), but nothing downstream should
+      // render from it, so the field that would drive rendering is honestly emptied here rather
+      // than plumbing a value nothing consumes. See docs/design/ui-design/10-known-limitations.md.
+      zAxisStubs: [],
       // conquestMarker: deliberately absent (deprecated field, doc 01 §1.3).
     })
   }
