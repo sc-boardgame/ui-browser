@@ -1,0 +1,136 @@
+/**
+ * ConsoleProvider — owns the ONE `GameSession` instance for the ui-browser console panel (hookup
+ * Phase 2, Stream B), mirroring `src/engine/EngineProvider.tsx`'s StrictMode-safe single-instance
+ * pattern for `MockEngineClient`: a `useRef` holds the one session, constructed lazily on first
+ * render (guarded so React's dev double-render never constructs a second one) and reconstructed
+ * only by `connect(baseUrl)`.
+ *
+ * The base URL is always "known" from the very first render — it defaults to `''` (same-origin),
+ * loaded from `connectionConfig` (Stream A) — so, unlike `EngineProvider`, this provider renders
+ * children UNCONDITIONALLY: the console is usable before any seat is added, for public reads like
+ * `status()`/`loadCatalog()` (doc 02 §2.1).
+ *
+ * Teardown: a real unmount closes the session (stops its stream). GameSession.close() is
+ * ONE-WAY — there is no "reopen" — so a naive `useEffect(() => { ...; return () =>
+ * session.close() }, [])` would break under React's dev StrictMode, which deliberately fires
+ * setup→cleanup→setup once on every initial mount to catch effects that don't tear down cleanly:
+ * the simulated cleanup would permanently set the session's internal `closed` flag before a user
+ * could ever add a seat, silently disabling its hotseat/turn-change debounce for the rest of the
+ * dev session. The close is deferred to a microtask, which the synchronous StrictMode remount
+ * (its second `setup` call, which always runs before any microtask can flush) cancels; a genuine
+ * unmount has no following setup to cancel it, so the deferred close goes through.
+ *
+ * Independent of EngineProvider/gameStore/uiStore/MockEngineClient by design (Phase 2 README
+ * "scope guards"): the console owns its own session and its own store.
+ * TODO(phase-3): unify ConsoleProvider's GameSession and EngineProvider's MockEngineClient behind
+ * one real EngineClient seam — this is the exact boundary Phase 3 replaces.
+ */
+import { useEffect, useMemo, useRef } from 'react'
+import type { ReactNode } from 'react'
+import { GameSession } from 'sc-console/core'
+import type { EventStreamLike, ServerClientLike, StreamFactoryOptions } from 'sc-console/core'
+import { useConsoleStore } from './consoleStore'
+import { loadConnection, saveConnection, type ConsoleConnection } from './connectionConfig'
+import { wireSession } from './sessionWiring'
+import * as actions from './sessionActions'
+import { ConsoleContext, type ConsoleContextValue } from './ConsoleContext'
+
+export interface ConsoleProviderProps {
+  children: ReactNode
+  /** Test-only injection points, mirroring `GameSessionOptions` — a fake client/streamFactory
+   *  lets a test construct a real `GameSession` with no network (the
+   *  ui-console/src/core/session/session.test.ts pattern). Unused by the real app. */
+  client?: ServerClientLike
+  streamFactory?: (client: ServerClientLike, opts: StreamFactoryOptions) => EventStreamLike
+}
+
+function buildSession(
+  baseUrl: string,
+  adminToken: string | undefined,
+  client?: ServerClientLike,
+  streamFactory?: (client: ServerClientLike, opts: StreamFactoryOptions) => EventStreamLike,
+): GameSession {
+  const session = new GameSession({ baseUrl, adminToken, client, streamFactory })
+  wireSession(session)
+  return session
+}
+
+export function ConsoleProvider({ children, client, streamFactory }: ConsoleProviderProps) {
+  // Stable across StrictMode's double-invoke of render in dev — same pattern as
+  // EngineProvider.tsx's clientRef. `initialConnRef` captures the SAME loaded connection the
+  // session below was built from, so the restore effect (below) replays exactly what this mount
+  // saw — not a second, potentially-changed read of storage.
+  const sessionRef = useRef<GameSession>(undefined)
+  const initialConnRef = useRef<ConsoleConnection>(undefined)
+  if (!sessionRef.current) {
+    const conn = loadConnection()
+    initialConnRef.current = conn
+    useConsoleStore.getState().setBaseUrl(conn.baseUrl)
+    sessionRef.current = buildSession(conn.baseUrl, conn.adminToken, client, streamFactory)
+  }
+
+  // See the header comment: defers the real close past a same-tick StrictMode remount.
+  const pendingCloseRef = useRef(false)
+  useEffect(() => {
+    pendingCloseRef.current = false
+    return () => {
+      pendingCloseRef.current = true
+      queueMicrotask(() => {
+        if (pendingCloseRef.current) sessionRef.current?.close()
+      })
+    }
+  }, [])
+
+  // Restore persisted seats/activeSeat/hotseat/open onto the freshly-built session above — the
+  // restore half of the reload-survival fix (doc: connectionConfig's stored shape). This is async
+  // (re-adding a seat token round-trips to the server), so — unlike `sessionRef`'s synchronous
+  // guarded-construction-in-render above — it has to run from an effect. `restoredRef` is the
+  // async analog of that same one-shot discipline: React's dev StrictMode double-invokes this
+  // effect (setup -> cleanup -> setup) on the initial mount, and without a guard the second setup
+  // would re-issue every `addSeat` network call a second time. The ref persists across that
+  // double-invoke (only the effect body re-runs, not the component), so the second setup sees
+  // `restoredRef.current === true` and skips — exactly one restore per real mount.
+  const restoredRef = useRef(false)
+  useEffect(() => {
+    if (restoredRef.current) return
+    restoredRef.current = true
+    if (initialConnRef.current) void actions.restoreConnection(sessionRef.current!, initialConnRef.current)
+  }, [])
+
+  const contextValue = useMemo<ConsoleContextValue>(
+    () => ({
+      get session() {
+        return sessionRef.current!
+      },
+      actions: {
+        connect: (baseUrl: string) => {
+          sessionRef.current?.close()
+          const conn = loadConnection()
+          saveConnection({ ...conn, baseUrl })
+          useConsoleStore.setState({
+            baseUrl,
+            seats: [],
+            activeSeat: null,
+            currentPlayer: null,
+            connectionState: 'idle',
+          })
+          useConsoleStore.getState().resetSeatProjection()
+          sessionRef.current = buildSession(baseUrl, conn.adminToken, client, streamFactory)
+          // Non-blocking connectivity probe: if the new base URL is unreachable (cross-origin with
+          // no CORS, or a same-origin page whose /api proxy is missing), surface an ACTIONABLE
+          // diagnosis immediately — the user doesn't need a valid seat token to learn the problem.
+          void actions.preflightConnection(sessionRef.current, baseUrl)
+        },
+        addSeat: (token: string) => actions.addSeat(sessionRef.current!, token),
+        switchSeat: (player: string) => actions.switchSeat(sessionRef.current!, player),
+        setHotseat: (on: boolean) => actions.setHotseat(sessionRef.current!, on),
+        resync: () => actions.resync(sessionRef.current!),
+      },
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- actions all read sessionRef.current
+    // at call time, not at closure-creation time, so this object's identity can stay stable.
+    [client, streamFactory],
+  )
+
+  return <ConsoleContext.Provider value={contextValue}>{children}</ConsoleContext.Provider>
+}

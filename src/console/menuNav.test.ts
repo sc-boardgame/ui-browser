@@ -1,0 +1,187 @@
+import { describe, expect, it } from 'vitest'
+import { buildMenuTree } from 'sc-console/core'
+import type { Command, LabelCtx, MenuNode, PlaceOrder } from 'sc-console/core'
+import {
+  currentLevel,
+  editableAspects,
+  initialMenuState,
+  isRoot,
+  leafOpensEditor,
+  menuReducer,
+  seatChangeForcesMenuRebuild,
+} from './menuNav'
+
+// Reuse the fixture shapes from ui-console/src/core/commands/grouping.test.ts.
+function order(type: 'BUILD' | 'MOBILIZE', planet: string): PlaceOrder {
+  return { '@type': 'PlaceOrder', player: 'player1', type, planet }
+}
+
+const ctx: LabelCtx = {}
+
+// 2 order types x planets → a two-level drill-down (type → planet → leaves).
+const orderCommands: Command[] = [
+  order('BUILD', 'char'),
+  order('BUILD', 'char'),
+  order('BUILD', 'tarsonis'),
+  order('MOBILIZE', 'aiur'),
+]
+
+function forces(route: number, areas: number[]): Command {
+  return { '@type': 'PlaceStartingForces', player: 'player1', unitAreaIndexes: areas, transportRoute: route }
+}
+
+function open(root: MenuNode[], seq: number | undefined = 0) {
+  return menuReducer(initialMenuState(), { type: 'open', root, seq })
+}
+
+describe('menuReducer — push / pop navigation', () => {
+  it('opens at the root and reports it', () => {
+    const state = open(buildMenuTree(orderCommands, ctx))
+    expect(isRoot(state)).toBe(true)
+    expect(currentLevel(state).every((n) => n.kind === 'group')).toBe(true)
+    expect(state.builtAtSeq).toBe(0)
+  })
+
+  it('pushes into a group and pops back out', () => {
+    let state = open(buildMenuTree(orderCommands, ctx))
+    const buildIndex = currentLevel(state).findIndex((n) => n.kind === 'group' && n.label === 'BUILD')
+    expect(buildIndex).toBeGreaterThanOrEqual(0)
+
+    state = menuReducer(state, { type: 'push', index: buildIndex })
+    expect(isRoot(state)).toBe(false)
+    expect(state.path).toEqual(['BUILD'])
+    // Under BUILD: two planet groups (char, tarsonis).
+    expect(currentLevel(state).map((n) => n.label).sort()).toEqual(['char', 'tarsonis'])
+
+    state = menuReducer(state, { type: 'pop' })
+    expect(isRoot(state)).toBe(true)
+    expect(state.path).toEqual([])
+  })
+
+  it('pop at the root is a no-op', () => {
+    const state = open(buildMenuTree(orderCommands, ctx))
+    expect(menuReducer(state, { type: 'pop' })).toBe(state)
+  })
+
+  it('pushing a leaf index does nothing (leaves are confirmed, not entered)', () => {
+    // Drill BUILD → char, where the children are leaves.
+    let state = open(buildMenuTree(orderCommands, ctx))
+    state = menuReducer(state, { type: 'push', index: currentLevel(state).findIndex((n) => n.label === 'BUILD') })
+    state = menuReducer(state, { type: 'push', index: currentLevel(state).findIndex((n) => n.label === 'char') })
+    const leaves = currentLevel(state)
+    expect(leaves.every((n) => n.kind === 'leaf')).toBe(true)
+    const before = state
+    expect(menuReducer(state, { type: 'push', index: 0 })).toBe(before)
+  })
+})
+
+describe('leafOpensEditor — collapsed-leaf detection', () => {
+  it('is true for a collapsed combinatorial (starting-forces) leaf', () => {
+    // Many variants on one route collapse to a single editor-backed leaf.
+    const variants: Command[] = [forces(0, [0, 0]), forces(0, [0, 1]), forces(0, [1, 0])]
+    const tree = buildMenuTree(variants, ctx)
+    // Single @type + single route → drills straight to the collapsed leaf.
+    const leaf = tree[0]
+    expect(leaf?.kind).toBe('leaf')
+    if (leaf?.kind !== 'leaf') throw new Error('expected leaf')
+    expect(leaf.collapsedCount).toBe(3)
+    expect(leafOpensEditor(leaf)).toBe(true)
+  })
+
+  it('is false for a plain leaf', () => {
+    const tree = buildMenuTree([order('BUILD', 'char')], ctx)
+    const leaf = tree[0]!
+    expect(leaf.kind).toBe('leaf')
+    expect(leafOpensEditor(leaf)).toBe(false)
+  })
+})
+
+describe('menuReducer — stale rebuild preserves the path where it still exists', () => {
+  it('re-walks the same group labels through a fresh tree', () => {
+    let state = open(buildMenuTree(orderCommands, ctx), 5)
+    state = menuReducer(state, { type: 'push', index: currentLevel(state).findIndex((n) => n.label === 'BUILD') })
+    expect(state.path).toEqual(['BUILD'])
+
+    // Another seat acted: BUILD gained a third planet; MOBILIZE stays (so the type level — and
+    // thus the 'BUILD' group the path names — survives the rebuild).
+    const fresh: Command[] = [
+      order('BUILD', 'char'),
+      order('BUILD', 'tarsonis'),
+      order('BUILD', 'aiur'),
+      order('MOBILIZE', 'aiur'),
+    ]
+    state = menuReducer(state, { type: 'rebuild', root: buildMenuTree(fresh, ctx), seq: 9 })
+
+    expect(state.builtAtSeq).toBe(9)
+    expect(state.pathTruncated).toBe(false)
+    expect(state.path).toEqual(['BUILD'])
+    // Still inside BUILD, now showing three planet groups.
+    expect(currentLevel(state).map((n) => n.label).sort()).toEqual(['aiur', 'char', 'tarsonis'])
+  })
+
+  it('truncates the path to the deepest surviving prefix and flags it', () => {
+    let state = open(buildMenuTree(orderCommands, ctx), 1)
+    state = menuReducer(state, { type: 'push', index: currentLevel(state).findIndex((n) => n.label === 'BUILD') })
+    state = menuReducer(state, { type: 'push', index: currentLevel(state).findIndex((n) => n.label === 'char') })
+    expect(state.path).toEqual(['BUILD', 'char'])
+
+    // BUILD survives but its 'char' planet vanished → path truncates to ['BUILD'].
+    const fresh: Command[] = [order('BUILD', 'tarsonis'), order('MOBILIZE', 'aiur')]
+    state = menuReducer(state, { type: 'rebuild', root: buildMenuTree(fresh, ctx), seq: 4 })
+
+    expect(state.path).toEqual(['BUILD'])
+    expect(state.pathTruncated).toBe(true)
+    expect(currentLevel(state).every((n) => n.kind === 'leaf')).toBe(true)
+  })
+
+  it('resets to the root when the whole path is gone', () => {
+    let state = open(buildMenuTree(orderCommands, ctx), 1)
+    state = menuReducer(state, { type: 'push', index: currentLevel(state).findIndex((n) => n.label === 'BUILD') })
+
+    // Entirely different legal set — no 'BUILD' group survives.
+    const fresh: Command[] = [{ '@type': 'DeclineEventCards', player: 'player1' }]
+    state = menuReducer(state, { type: 'rebuild', root: buildMenuTree(fresh, ctx), seq: 7 })
+
+    expect(state.path).toEqual([])
+    expect(state.pathTruncated).toBe(true)
+    expect(isRoot(state)).toBe(true)
+  })
+})
+
+describe('editableAspects', () => {
+  it('reports the payment aspect for a build command', () => {
+    expect(editableAspects({ '@type': 'BuildWorkers' } as unknown as Command)).toEqual(['payment'])
+  })
+
+  it('reports the areaList aspect for starting forces', () => {
+    expect(editableAspects(forces(0, [0]))).toEqual(['areaList'])
+  })
+
+  it('is empty for a non-editable command', () => {
+    expect(editableAspects({ '@type': 'DeclineEventCards' } as unknown as Command)).toEqual([])
+  })
+})
+
+describe('seatChangeForcesMenuRebuild', () => {
+  // The Actions tab used to keep showing the previous seat's commands after a seat switch, because
+  // DoMenu only re-fetched on a `lastSeq` advance — which a seat switch does not cause.
+  it('forces a rebuild when the seat changes under an open menu', () => {
+    expect(seatChangeForcesMenuRebuild('player1', 'player2', true)).toBe(true)
+  })
+
+  it('does not rebuild when the menu is on the idle open-button (nothing shown yet)', () => {
+    expect(seatChangeForcesMenuRebuild('player1', 'player2', false)).toBe(false)
+  })
+
+  it('does not rebuild when the seat did not actually change', () => {
+    expect(seatChangeForcesMenuRebuild('player2', 'player2', true)).toBe(false)
+  })
+
+  it('does not rebuild when the new seat is null (disconnect/no active seat)', () => {
+    expect(seatChangeForcesMenuRebuild('player1', null, true)).toBe(false)
+  })
+
+  it('forces a rebuild on the FIRST seat becoming active under an open menu', () => {
+    expect(seatChangeForcesMenuRebuild(null, 'player1', true)).toBe(true)
+  })
+})

@@ -1,0 +1,76 @@
+# ─────────────────────────────────────────────────────────────────────────────────────────────
+# Production reverse-proxy reference for the ui-browser SPA + the SC board-game server.
+#
+# This is the PROD half of the same-origin transport that Vite's dev proxy implements in dev
+# (see ../vite.config.ts and docs/agents/tasks/hookup1-plan/hookup1-phase2/01-...§1.3). The
+# browser app issues RELATIVE requests (`ServerClient.baseUrl = ''`), so the SAME app code runs
+# in dev and prod — only the proxy in front differs. The game server sends no CORS headers and
+# never answers the preflight an `Authorization` header triggers, so this same-origin front is
+# the architecture, not a workaround.
+#
+# Everything under /api and /admin proxies to the game server; everything else serves the static
+# `vite build` output with SPA history fallback.
+# ─────────────────────────────────────────────────────────────────────────────────────────────
+
+upstream sc_game_server {
+    server 127.0.0.1:7070;   # the game server (adjust host:port / add TLS to the upstream as needed)
+}
+
+server {
+    listen 443 ssl http2;
+    server_name sc.example.com;
+
+    # ssl_certificate / ssl_certificate_key ...   (TLS terminates here — the server's design ch.07
+    # assumes it sits behind exactly this trusted gateway.)
+
+    # ── Static SPA ──────────────────────────────────────────────────────────────────────────
+    root /var/www/ui-browser/dist;
+    index index.html;
+
+    location / {
+        try_files $uri $uri/ /index.html;   # SPA history fallback
+    }
+
+    # ── Game API ────────────────────────────────────────────────────────────────────────────
+    location /api/ {
+        proxy_pass http://sc_game_server;
+        proxy_http_version 1.1;                     # keep-alive upstream (required for SSE)
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # Pass through the auth + resume headers the client relies on.
+        proxy_set_header Authorization $http_authorization;
+        proxy_pass_request_headers on;
+    }
+
+    # ── SSE event feed — the #1 prod footgun: it MUST NOT be buffered ────────────────────────
+    # A generic proxy will buffer the response and the stream appears to "hang" (frames arrive in
+    # a lump, or never). These four settings are the hard requirement.
+    location = /api/events {
+        proxy_pass http://sc_game_server;
+        proxy_http_version 1.1;                     # (1) HTTP/1.1 for a streaming connection
+        proxy_set_header Connection '';             #     drop 'close', allow keep-alive
+        proxy_set_header Host $host;
+        proxy_set_header Authorization $http_authorization;
+        proxy_set_header Last-Event-ID $http_last_event_id;   # resume header must reach the server
+
+        proxy_buffering off;                        # (2) do not buffer the response body
+        proxy_cache off;
+        proxy_read_timeout 1h;                      # (3) tolerate long-idle streams
+        chunked_transfer_encoding on;
+        gzip off;                                   # (4) never gzip text/event-stream
+        add_header X-Accel-Buffering no;            #     belt-and-suspenders un-buffering hint
+    }
+
+    # ── Admin / provisioning — network-restrict; this is not gameplay ────────────────────────
+    location /admin/ {
+        allow 10.0.0.0/8;        # example: only an internal management network
+        allow 127.0.0.1;
+        deny all;
+        proxy_pass http://sc_game_server;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Admin-Token $http_x_admin_token;
+    }
+}

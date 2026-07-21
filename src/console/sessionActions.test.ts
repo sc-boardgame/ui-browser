@@ -1,0 +1,351 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import {
+  AuthError,
+  GameSession,
+  type GameStatus,
+  type PlayerView,
+  type StreamFactoryOptions,
+} from 'sc-console/core'
+import { useConsoleStore } from './consoleStore'
+import { addSeat, restoreConnection, resync, setHotseat, switchSeat } from './sessionActions'
+import { wireSession } from './sessionWiring'
+import type { ConsoleConnection, KeyValueStore } from './connectionConfig'
+
+function makeView(player: string): PlayerView {
+  return {
+    player,
+    state: {
+      flow: { round: 1, firstPlayer: player, turnOrder: [player], stack: [] },
+      rng: {},
+      ruleset: { broodWar: false, variants: [] },
+      players: [],
+      planets: [],
+      routes: [],
+      units: [],
+      orders: [],
+      orderStacks: [],
+      bases: [],
+      transports: [],
+      resourceCards: [],
+      eventCards: [],
+      eventDeck: [],
+    },
+    orderStacks: [],
+    drawnEventCardCounts: [],
+    handSizes: [],
+    eventDeckSize: 0,
+  }
+}
+
+function memoryStore(): KeyValueStore {
+  const map = new Map<string, string>()
+  return {
+    getItem: (k) => (map.has(k) ? map.get(k)! : null),
+    setItem: (k, v) => void map.set(k, v),
+    removeItem: (k) => void map.delete(k),
+  }
+}
+
+interface Fakes {
+  session: GameSession
+  status: GameStatus
+}
+
+function makeFakes(tokenToPlayer: Record<string, string>, failToken?: string): Fakes {
+  let seq = 0
+  const state: Fakes = {
+    session: undefined as unknown as GameSession,
+    status: { round: 1, phase: 'SETUP', currentPlayer: null },
+  }
+  const makeClient = (player: string | null) => ({
+    getStatus: () => Promise.resolve(state.status),
+    getMeta: () =>
+      Promise.resolve({
+        gameId: 'g',
+        players: Object.values(tokenToPlayer),
+        ruleset: { broodWar: false, variants: [] },
+      }),
+    getCatalog: () => Promise.reject(new Error('not needed')),
+    getView: () => {
+      if (!player) return Promise.reject(new AuthError())
+      return Promise.resolve({ seq: ++seq, view: makeView(player) })
+    },
+    getLegalCommands: () => Promise.resolve([]),
+    postCommand: () => Promise.resolve([]),
+    withSeatToken: (token: string) => {
+      if (token === failToken) return makeClient(null)
+      return makeClient(tokenToPlayer[token] ?? null)
+    },
+  })
+  state.session = new GameSession({
+    baseUrl: 'http://fake',
+    client: makeClient(null),
+    streamFactory: () => ({ start: () => {}, stop: () => {}, state: 'live' as const, lastSeq: undefined }),
+  })
+  return state
+}
+
+function resetStore(): void {
+  useConsoleStore.setState({
+    open: false,
+    baseUrl: '',
+    connectionState: 'idle',
+    seats: [],
+    activeSeat: null,
+    hotseat: false,
+    lastSeq: undefined,
+    currentPlayer: null,
+    notices: [],
+    view: undefined,
+    viewSeq: undefined,
+    eventTail: [],
+    screen: 'status',
+    screenArg: undefined,
+  })
+}
+
+beforeEach(resetStore)
+
+describe('sessionActions.addSeat', () => {
+  it('resolves the player, syncs seat meta, persists to connectionConfig, and resets/forces a fresh view for the first seat', async () => {
+    const f = makeFakes({ t1: 'player1' })
+    const store = memoryStore()
+
+    await addSeat(f.session, 't1', store)
+
+    const s = useConsoleStore.getState()
+    expect(s.activeSeat).toBe('player1')
+    expect(s.seats).toEqual(['player1'])
+    expect(s.lastSeq).toBeDefined() // fake stream reports no lastSeq; falls back to the view seq
+    expect(s.viewSeq).toBeDefined() // forced fresh view on first seat
+
+    const raw = store.getItem('sc-console:connection')
+    expect(raw).toBeTruthy()
+    const parsed = JSON.parse(raw!)
+    expect(parsed.seats).toEqual([{ token: 't1', player: 'player1' }])
+  })
+
+  it('adding a second seat does not reset the current view/feed', async () => {
+    const f = makeFakes({ t1: 'player1', t2: 'player2' })
+    const store = memoryStore()
+    await addSeat(f.session, 't1', store)
+    useConsoleStore.getState().appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
+
+    await addSeat(f.session, 't2', store)
+
+    expect(useConsoleStore.getState().activeSeat).toBe('player1') // unchanged
+    expect(useConsoleStore.getState().seats).toEqual(['player1', 'player2'])
+    expect(useConsoleStore.getState().eventTail).toHaveLength(1) // NOT reset
+  })
+
+  it('maps an unresolvable token to a notice instead of throwing', async () => {
+    const f = makeFakes({})
+    await expect(addSeat(f.session, 'bad-token')).resolves.toBeUndefined()
+    // getView() rejects with a typed AuthError for an unknown token; noticeForError renders its
+    // specific message rather than the generic "failed to add seat" fallback.
+    expect(useConsoleStore.getState().notices.at(-1)).toMatch(/auth error/)
+  })
+})
+
+describe('sessionActions.switchSeat', () => {
+  it('switches the active seat, resets the view, but leaves the accumulating feed untouched (bug #2)', async () => {
+    const f = makeFakes({ t1: 'player1', t2: 'player2' })
+    await addSeat(f.session, 't1')
+    await addSeat(f.session, 't2')
+    useConsoleStore.getState().appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
+
+    await switchSeat(f.session, 'player2')
+
+    expect(useConsoleStore.getState().activeSeat).toBe('player2')
+    expect(useConsoleStore.getState().eventTail.map((e) => e.seq)).toEqual([1]) // NOT reset
+    expect(useConsoleStore.getState().viewSeq).toBeDefined() // fresh view forced (per-seat redaction)
+  })
+
+  it('maps a switch to an unregistered seat to a notice', async () => {
+    const f = makeFakes({ t1: 'player1' })
+    await addSeat(f.session, 't1')
+    await switchSeat(f.session, 'nobody')
+    expect(useConsoleStore.getState().notices.at(-1)).toMatch(/failed to switch seat/)
+  })
+})
+
+// Bug #2 (Log tab incomplete across seat switches): the OLD design reloaded the feed from the
+// newly-active seat's own per-seat `session.eventLog()` on every switch — correct for "don't go
+// blank" but wrong for completeness, since a seat's per-seat log is gappy (its stream is stopped
+// while another seat is active). The CORRECT semantics: `eventTail` is a single, monotonic,
+// seq-deduped accumulation of every event delivered on ANY seat's stream for this connection; a
+// seat switch must not clear or reload it. This block replaces the old
+// "restores per-seat history on switch back" test (which asserted the now-wrong reload behavior)
+// with the accumulate-across-switches behavior the console actually needs.
+describe('sessionActions.switchSeat — accumulating feed across seat switches (bug #2)', () => {
+  /** A session whose fake stream lets the test push events into whichever seat is active, so a
+   *  per-seat `EventLog` actually accumulates (the static stub in makeFakes never delivers any). */
+  function makeCapturing(tokenToPlayer: Record<string, string>): {
+    session: GameSession
+    streamOpts: () => StreamFactoryOptions
+  } {
+    let seq = 0
+    const cap: { opts: StreamFactoryOptions } = {
+      opts: undefined as unknown as StreamFactoryOptions,
+    }
+    const makeClient = (player: string | null) => ({
+      getStatus: (): Promise<GameStatus> =>
+        Promise.resolve({ round: 1, phase: 'PLANNING', currentPlayer: player }),
+      getMeta: () =>
+        Promise.resolve({
+          gameId: 'g',
+          players: Object.values(tokenToPlayer),
+          ruleset: { broodWar: false, variants: [] },
+        }),
+      getCatalog: () => Promise.reject(new Error('not needed')),
+      getView: () =>
+        player
+          ? Promise.resolve({ seq: ++seq, view: makeView(player) })
+          : Promise.reject(new AuthError()),
+      getLegalCommands: () => Promise.resolve([]),
+      postCommand: () => Promise.resolve([]),
+      withSeatToken: (token: string) => makeClient(tokenToPlayer[token] ?? null),
+    })
+    const session = new GameSession({
+      baseUrl: 'http://fake',
+      client: makeClient(null),
+      streamFactory: (_client, opts) => {
+        cap.opts = opts
+        return { start: () => {}, stop: () => {}, state: 'live' as const, lastSeq: undefined }
+      },
+    })
+    return { session, streamOpts: () => cap.opts }
+  }
+
+  it('keeps events from a previous seat in the feed after switching away, then appends the new seat\'s own events (no gaps)', async () => {
+    const { session, streamOpts } = makeCapturing({ t1: 'player1', t2: 'player2' })
+    wireSession(session) // eventTail is populated via the onEvent wiring, same as the real app
+    await addSeat(session, 't1') // player1 active; its stream captured
+    streamOpts().onEvent(10, { '@kind': 'OrderPlaced' })
+    streamOpts().onEvent(11, { '@kind': 'OrderPlaced' })
+    expect(useConsoleStore.getState().eventTail.map((e) => e.seq)).toEqual([10, 11])
+    await addSeat(session, 't2')
+
+    await switchSeat(session, 'player2') // feed must NOT be cleared/reloaded on switch
+    expect(useConsoleStore.getState().eventTail.map((e) => e.seq)).toEqual([10, 11])
+
+    // Events that happen during player2's turn append to the SAME feed.
+    streamOpts().onEvent(12, { '@kind': 'OrderPlaced' })
+    streamOpts().onEvent(13, { '@kind': 'OrderPlaced' })
+    expect(useConsoleStore.getState().eventTail.map((e) => e.seq)).toEqual([10, 11, 12, 13])
+
+    await switchSeat(session, 'player1') // switch BACK: still no gaps, nothing dropped
+    expect(useConsoleStore.getState().eventTail.map((e) => e.seq)).toEqual([10, 11, 12, 13])
+
+    // player1's stream resumes and delivers a new event -> appends past the full history.
+    streamOpts().onEvent(14, { '@kind': 'OrderPlaced' })
+    expect(useConsoleStore.getState().eventTail.map((e) => e.seq)).toEqual([10, 11, 12, 13, 14])
+  })
+
+  it('ignores a re-delivered seq across a resync/re-bootstrap (dedup safety net)', async () => {
+    const { session, streamOpts } = makeCapturing({ t1: 'player1' })
+    wireSession(session)
+    await addSeat(session, 't1')
+    streamOpts().onEvent(1, { '@kind': 'OrderPlaced' })
+    streamOpts().onEvent(2, { '@kind': 'OrderPlaced' })
+
+    // Simulate a re-bootstrap re-delivering an already-seen seq.
+    streamOpts().onEvent(2, { '@kind': 'OrderPlaced' })
+
+    expect(useConsoleStore.getState().eventTail.map((e) => e.seq)).toEqual([1, 2])
+  })
+})
+
+describe('sessionActions.setHotseat', () => {
+  it('sets hotseatEnabled on the session and syncs the store', async () => {
+    const f = makeFakes({ t1: 'player1' })
+    await addSeat(f.session, 't1')
+    setHotseat(f.session, true)
+    expect(f.session.hotseatEnabled).toBe(true)
+    expect(useConsoleStore.getState().hotseat).toBe(true)
+  })
+})
+
+describe('sessionActions.resync', () => {
+  it('re-bootstraps, forces a fresh view, but leaves the accumulating feed untouched (bug #2)', async () => {
+    const f = makeFakes({ t1: 'player1' })
+    await addSeat(f.session, 't1')
+    useConsoleStore.getState().appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
+
+    await resync(f.session)
+
+    expect(useConsoleStore.getState().eventTail.map((e) => e.seq)).toEqual([1]) // NOT reset
+    expect(useConsoleStore.getState().viewSeq).toBeDefined()
+  })
+})
+
+// Reload-survival fix: connectionConfig.ts persists { baseUrl, seats, adminToken?, activeSeat?,
+// hotseat?, open? } to localStorage, but a freshly-built GameSession starts with NO seats/active
+// seat/hotseat — restoreConnection is what replays a saved ConsoleConnection back onto it (called
+// once from ConsoleProvider on mount).
+describe('sessionActions.restoreConnection', () => {
+  it('re-adds every saved seat, restores the saved activeSeat (even if it differs from the '
+    + 'auto-activated first seat), restores hotseat, and syncs open into the store', async () => {
+    const f = makeFakes({ t1: 'player1', t2: 'player2' })
+    const store = memoryStore()
+    const conn: ConsoleConnection = {
+      baseUrl: 'http://fake',
+      seats: [{ token: 't1', player: 'player1' }, { token: 't2', player: 'player2' }],
+      activeSeat: 'player2', // NOT the first-added seat — must trigger an explicit switch
+      hotseat: true,
+      open: true,
+    }
+
+    await restoreConnection(f.session, conn, store)
+
+    const s = useConsoleStore.getState()
+    expect(s.seats).toEqual(['player1', 'player2']) // both seats added
+    expect(f.session.activeSeat).toBe('player2') // saved active seat restored on the session
+    expect(s.activeSeat).toBe('player2') // ...and mirrored to the store
+    expect(f.session.hotseatEnabled).toBe(true)
+    expect(s.hotseat).toBe(true)
+    expect(s.open).toBe(true) // open synced into the store
+
+    const raw = store.getItem('sc-console:connection')
+    const parsed = JSON.parse(raw!)
+    expect(parsed.seats).toEqual([
+      { token: 't1', player: 'player1' },
+      { token: 't2', player: 'player2' },
+    ])
+    expect(parsed.activeSeat).toBe('player2')
+    expect(parsed.hotseat).toBe(true)
+  })
+
+  it('drops a seat token that no longer resolves, surfaces a notice, and still restores the '
+    + 'other seat instead of throwing or aborting', async () => {
+    // t2 fails to resolve (server restarted / token rotated) regardless of the tokenToPlayer map.
+    const f = makeFakes({ t1: 'player1', t2: 'player2' }, 't2')
+    const store = memoryStore()
+    const conn: ConsoleConnection = {
+      baseUrl: 'http://fake',
+      seats: [{ token: 't1', player: 'player1' }, { token: 't2', player: 'player2' }],
+      activeSeat: 'player2', // also no longer resolvable — must be ignored, not crash the restore
+    }
+
+    await expect(restoreConnection(f.session, conn, store)).resolves.toBeUndefined()
+
+    const s = useConsoleStore.getState()
+    expect(s.seats).toEqual(['player1']) // only the surviving seat
+    expect(s.activeSeat).toBe('player1') // falls back — player2 never became a real seat
+    expect(s.notices.some((n) => /auth error/.test(n))).toBe(true) // notice surfaced
+
+    const raw = store.getItem('sc-console:connection')
+    const parsed = JSON.parse(raw!)
+    expect(parsed.seats).toEqual([{ token: 't1', player: 'player1' }]) // dropped from storage
+  })
+
+  it('is a no-op with no saved seats, but still restores the open flag into the store', async () => {
+    const f = makeFakes({})
+    const conn: ConsoleConnection = { baseUrl: 'http://fake', seats: [], open: true }
+
+    await restoreConnection(f.session, conn)
+
+    expect(f.session.activeSeat).toBeNull()
+    expect(useConsoleStore.getState().open).toBe(true)
+  })
+})

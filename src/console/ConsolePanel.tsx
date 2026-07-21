@@ -1,0 +1,190 @@
+/**
+ * ConsolePanel — the right-edge vertical toggle + the persistent floating top-right panel (doc
+ * 03 §3.1/§3.2, revised per the follow-up "information architecture" pass below). This is the
+ * "visualization of the separate ui-console/ application" the prompt asks for, but NOT a 1:1
+ * clone of the terminal's screen list: the user wants the panel organized around what a player
+ * actually needs — the live log, the ability to act, and (optionally) the raw board/player/etc.
+ * visualization — rather than surfacing "board/planet/player/hand/battle/setup" as the top-level
+ * chrome.
+ *
+ * Structure:
+ *  - Persistent chrome (visible on every tab): `<ConnectBar/>` (connection/seat/hotseat/resync)
+ *    + a compact always-on status line (`useStatusLine`, shared with `ScreenView`'s own fuller
+ *    per-screen header inside the Overview tab).
+ *  - Three top-level tabs, local `activeTab` state (NOT added to `consoleStore` — that store is
+ *    frozen for Streams C/D, and "which panel tab is showing" is pure chrome-local UI state with
+ *    no session/store meaning):
+ *      · **Log** (default) — `<EventFeed/>`, the live event/state-change narration. Primary.
+ *      · **Actions** — Stream D's `<DoMenu/>`, the legal-command drill-down + confirm/send. The
+ *        only Stream-D symbol this file imports (doc 04's finished, committed surface).
+ *      · **Overview** — ALL the ui-console visualization screens (status/board/planet/player/
+ *        hand/battle/setup), demoted to optional: `<ScreenTabs/>` + `<ScreenView/>` become the
+ *        sub-navigation/content of this one tab instead of the panel's primary chrome.
+ *  - Log and Actions stay MOUNTED at all times and are toggled via CSS (`.console-tabpane` /
+ *    `--active`, `display:none` otherwise) so an in-progress `DoMenu` drill-down or the event
+ *    feed's scroll position survives switching away and back. Overview mounts/unmounts freely
+ *    (conditional render) — it has no equivalent "lose my place" state worth preserving.
+ *
+ * Deliberately NOT `common/Modal.tsx`: `Modal` closes on outside-`pointerdown`/Escape, which
+ * would make the panel vanish the instant a user clicks the map — exactly wrong for a console
+ * that must survive interacting with the map (the whole point of Phase 3). This panel closes
+ * ONLY via its own toggle/close button. It also does not portal into the shared `.hud-pop-layer`
+ * node `Modal`/`Card`'s enlarge overlay use (doc 03 says that's optional, "if desired") — it's a
+ * plain fixed-position box directly in the HUD tree, stacked at the same `--z-hud-pop` layer via
+ * its own `pointer-events: auto` root, so it doesn't compete with transient hover-enlarge popups
+ * for one shared DOM node.
+ *
+ * Mirrors `LeftRail.tsx`'s fixed-edge toggle pattern, flipped to the right, and
+ * `ResourceSummaryPanel.tsx`'s `role="button"` + Enter/Space keydown pattern for the toggle
+ * (rather than a native `<button>`) for HUD-wide accessibility-pattern consistency. The top-level
+ * tab bar reuses `ScreenTabs`' native-`<button role="tab">` pattern instead (already Enter/Space/
+ * click accessible via native button semantics, and keeps the two tab bars visually consistent).
+ */
+import { useEffect, useReducer, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { useConsole } from './useConsole'
+import { useConsoleStore } from './consoleStore'
+import { colorForPlayer } from './browserAnsi'
+import { ConnectBar } from './ConnectBar'
+import { ScreenTabs, ScreenView } from './ScreenView'
+import { useScreenAutoSelect } from './useScreenAutoSelect'
+import { useStatusLine } from './useStatusLine'
+import { EventFeed } from './EventFeed'
+import { DoMenu } from './DoMenu'
+import './ConsolePanel.css'
+
+type PanelTab = 'log' | 'actions' | 'overview'
+
+const TABS: { key: PanelTab; label: string }[] = [
+  { key: 'log', label: 'Log' },
+  { key: 'actions', label: 'Actions' },
+  { key: 'overview', label: 'Overview' },
+]
+
+export function ConsolePanel() {
+  const { session } = useConsole()
+  const open = useConsoleStore((s) => s.open)
+  const toggleOpen = useConsoleStore((s) => s.toggleOpen)
+  const activeSeat = useConsoleStore((s) => s.activeSeat)
+  const baseUrl = useConsoleStore((s) => s.baseUrl)
+  const { markManual } = useScreenAutoSelect()
+  const statusLine = useStatusLine()
+  const [activeTab, setActiveTab] = useState<PanelTab>('log')
+
+  // Best-effort catalog load: `GameSession.catalog` is a plain mutable field (not itself
+  // store-reactive — see doc 02), so screens degrade to raw ids until this resolves. Re-runs
+  // whenever the session is reconstructed (a `connect()`), since a new session starts with no
+  // catalog again. `forceRerender` is the cheapest way to make the panel notice the mutation
+  // (session.catalog isn't in consoleStore — it's a session-owned field, per Stream B's frozen
+  // ConsoleContext shape).
+  const [, forceRerender] = useReducer((n: number) => n + 1, 0)
+  useEffect(() => {
+    let cancelled = false
+    session
+      .loadCatalog()
+      .then(() => {
+        if (!cancelled) forceRerender()
+      })
+      .catch(() => {
+        // No catalog yet (not connected, or the server has none) — screens degrade gracefully.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [session, baseUrl])
+
+  const onToggleKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      toggleOpen()
+    }
+  }
+
+  const accent = colorForPlayer(activeSeat)
+  const panelStyle: CSSProperties = accent ? ({ '--console-accent': accent } as CSSProperties) : {}
+
+  return (
+    <>
+      <div
+        className="console-toggle"
+        role="button"
+        tabIndex={0}
+        aria-pressed={open}
+        aria-label={open ? 'Close console' : 'Open console'}
+        onClick={toggleOpen}
+        onKeyDown={onToggleKeyDown}
+      >
+        Console
+      </div>
+
+      {open && (
+        <div className="console-panel" role="dialog" aria-label="Console" style={panelStyle}>
+          <div className="console-panel__header">
+            <span className="console-panel__title">sc-console</span>
+            <button
+              type="button"
+              className="console-panel__close"
+              aria-label="Close console"
+              onClick={toggleOpen}
+            >
+              ×
+            </button>
+          </div>
+
+          {/* Persistent chrome — visible regardless of which tab is active. */}
+          <ConnectBar />
+          <div className="console-panel__statusline">{statusLine}</div>
+
+          <div className="console-tabbar" role="tablist" aria-label="Console panel sections">
+            {TABS.map(({ key, label }) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === key}
+                className={
+                  activeTab === key
+                    ? 'console-tabbar__tab console-tabbar__tab--active'
+                    : 'console-tabbar__tab'
+                }
+                onClick={() => setActiveTab(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="console-tabpanes">
+            {/* Log + Actions stay mounted (CSS-hidden when inactive) so scroll position / an
+                in-progress command-menu drill-down survives switching tabs. */}
+            <div
+              className={
+                activeTab === 'log'
+                  ? 'console-tabpane console-tabpane--active'
+                  : 'console-tabpane'
+              }
+            >
+              <EventFeed />
+            </div>
+            <div
+              className={
+                activeTab === 'actions'
+                  ? 'console-tabpane console-tabpane--active'
+                  : 'console-tabpane'
+              }
+            >
+              <DoMenu />
+            </div>
+            {/* Overview has no equivalent "lose my place" state worth preserving — mount/unmount
+                freely instead of paying for an always-mounted (rarely used) screen renderer. */}
+            {activeTab === 'overview' && (
+              <div className="console-tabpane console-tabpane--active console-tabpane--overview">
+                <ScreenTabs onManualSelect={markManual} />
+                <ScreenView />
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  )
+}

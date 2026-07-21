@@ -1,0 +1,264 @@
+// The "provider-wiring test" doc 02 §Deliverables asks for: a real GameSession constructed
+// against a FAKE ServerClientLike + FAKE streamFactory (the exact
+// ui-console/src/core/session/session.test.ts pattern), asserting that onEvent/onConnectionState/
+// onTurnChange/onNotice — once wired by `wireSession` — land in `consoleStore`. No network (the
+// fake client never touches fetch/http), and no reliance on real elapsed time: the one path that
+// depends on the session's internal debounce (onTurnChange, via its private 25ms
+// scheduleTurnCheck) is driven with vitest's FAKE timers, advanced virtually rather than waited on
+// for real (ui-console's own session.test.ts uses a real `sleep(80)` for the equivalent case —
+// deliberately not reused here, per doc 02's "no timers" instruction for this test).
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { GameSession, type GameStatus, type PlayerView, type StreamFactoryOptions } from 'sc-console/core'
+import { useConsoleStore } from './consoleStore'
+import { wireSession } from './sessionWiring'
+
+function makeView(player: string): PlayerView {
+  return {
+    player,
+    state: {
+      flow: { round: 1, firstPlayer: player, turnOrder: [player], stack: [] },
+      rng: {},
+      ruleset: { broodWar: false, variants: [] },
+      players: [],
+      planets: [],
+      routes: [],
+      units: [],
+      orders: [],
+      orderStacks: [],
+      bases: [],
+      transports: [],
+      resourceCards: [],
+      eventCards: [],
+      eventDeck: [],
+    },
+    orderStacks: [],
+    drawnEventCardCounts: [],
+    handSizes: [],
+    eventDeckSize: 0,
+  }
+}
+
+interface Fakes {
+  session: GameSession
+  streamOpts: StreamFactoryOptions
+  status: GameStatus
+}
+
+/** Mirrors ui-console/src/core/session/session.test.ts's makeFakes: a fake ServerClientLike +
+ *  fake streamFactory, capturing the streamFactory's callbacks so the test can invoke them
+ *  directly (synchronously) instead of waiting on a real SSE connection. */
+function makeFakes(tokenToPlayer: Record<string, string>): Fakes {
+  let seq = 0
+  const state: Fakes = {
+    session: undefined as unknown as GameSession,
+    streamOpts: undefined as unknown as StreamFactoryOptions,
+    status: { round: 1, phase: 'SETUP', currentPlayer: null },
+  }
+  const makeClient = (player: string | null) => ({
+    getStatus: () => Promise.resolve(state.status),
+    getMeta: () =>
+      Promise.resolve({
+        gameId: 'g',
+        players: Object.values(tokenToPlayer),
+        ruleset: { broodWar: false, variants: [] },
+      }),
+    getCatalog: () => Promise.reject(new Error('not needed')),
+    getView: () => {
+      if (!player) return Promise.reject(new Error('no seat'))
+      return Promise.resolve({ seq: ++seq, view: makeView(player) })
+    },
+    getLegalCommands: () => Promise.resolve([]),
+    postCommand: () => Promise.resolve([]),
+    withSeatToken: (token: string) => makeClient(tokenToPlayer[token] ?? null),
+  })
+  state.session = new GameSession({
+    baseUrl: 'http://fake',
+    client: makeClient(null),
+    streamFactory: (_client, opts) => {
+      state.streamOpts = opts
+      return { start: () => {}, stop: () => {}, state: 'live' as const, lastSeq: undefined }
+    },
+  })
+  return state
+}
+
+/** Flushes the microtask queue past a macrotask boundary — robust to however many `.then()`
+ *  ticks a chain (queueMicrotask -> session.view() -> client.getView() -> setView) runs deep,
+ *  unlike a fixed number of `await Promise.resolve()` calls. */
+function flushMicrotasks(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+function resetStore(): void {
+  useConsoleStore.setState({
+    open: true,
+    baseUrl: '',
+    connectionState: 'idle',
+    seats: [],
+    activeSeat: null,
+    hotseat: false,
+    lastSeq: undefined,
+    currentPlayer: null,
+    notices: [],
+    view: undefined,
+    viewSeq: undefined,
+    eventTail: [],
+    screen: 'board', // a view-backed screen, so scheduleViewRefresh actually fetches
+    screenArg: undefined,
+  })
+}
+
+beforeEach(resetStore)
+afterEach(() => vi.useRealTimers())
+
+describe('wireSession: onEvent', () => {
+  it('appends the event to eventTail exactly once and refreshes the view (panel open, view-backed screen)', async () => {
+    const f = makeFakes({ t1: 'player1' })
+    await f.session.addSeat('t1')
+    wireSession(f.session)
+
+    f.streamOpts.onEvent(100, { '@kind': 'OrderPlaced' })
+    expect(useConsoleStore.getState().eventTail.map((e) => e.seq)).toEqual([100])
+
+    // scheduleViewRefresh's queueMicrotask + the fake client's chained promises all resolve on
+    // the microtask queue; a macrotask boundary (setTimeout 0) guarantees they've all flushed
+    // by the time this resumes, however many ticks deep the chain runs.
+    await flushMicrotasks()
+    expect(useConsoleStore.getState().viewSeq).toBeDefined()
+  })
+
+  it('does not refetch the view while the panel is closed', async () => {
+    const f = makeFakes({ t1: 'player1' })
+    await f.session.addSeat('t1')
+    useConsoleStore.setState({ open: false })
+    wireSession(f.session)
+
+    f.streamOpts.onEvent(100, { '@kind': 'OrderPlaced' })
+    await flushMicrotasks()
+    expect(useConsoleStore.getState().viewSeq).toBeUndefined()
+  })
+
+  it('does not refetch the view for the status screen (no view needed)', async () => {
+    const f = makeFakes({ t1: 'player1' })
+    await f.session.addSeat('t1')
+    useConsoleStore.setState({ open: true, screen: 'status' })
+    wireSession(f.session)
+
+    f.streamOpts.onEvent(100, { '@kind': 'OrderPlaced' })
+    await flushMicrotasks()
+    expect(useConsoleStore.getState().viewSeq).toBeUndefined()
+  })
+
+  // Bug #3: the Actions menu (DoMenu.tsx) rebuilds only when `consoleStore.lastSeq` advances past
+  // the seq its tree was built at. Before this fix, `onEvent` appended to `eventTail` but never
+  // touched `lastSeq` (only `syncSeatMeta` did, on seat ops) — so the menu never noticed the
+  // player's own just-committed command's resulting events.
+  it('advances store.lastSeq to the delivered event\'s seq (bug #3)', async () => {
+    const f = makeFakes({ t1: 'player1' })
+    await f.session.addSeat('t1')
+    wireSession(f.session)
+
+    expect(useConsoleStore.getState().lastSeq).toBeUndefined()
+    f.streamOpts.onEvent(42, { '@kind': 'OrderPlaced' })
+    expect(useConsoleStore.getState().lastSeq).toBe(42)
+  })
+})
+
+describe('wireSession: onConnectionState', () => {
+  it('lands connection-state changes in the store', async () => {
+    const f = makeFakes({ t1: 'player1' })
+    await f.session.addSeat('t1')
+    wireSession(f.session)
+
+    f.streamOpts.onStateChange?.('reconnecting')
+    expect(useConsoleStore.getState().connectionState).toBe('reconnecting')
+    f.streamOpts.onStateChange?.('live')
+    expect(useConsoleStore.getState().connectionState).toBe('live')
+  })
+})
+
+describe('wireSession: onNotice', () => {
+  it('lands a bootstrap-required notice in the store', async () => {
+    const f = makeFakes({ t1: 'player1' })
+    await f.session.addSeat('t1')
+    wireSession(f.session)
+
+    f.streamOpts.onBootstrapRequired?.(5)
+    expect(useConsoleStore.getState().notices.at(-1)).toMatch(/resync/)
+  })
+})
+
+describe('wireSession: onTurnChange', () => {
+  it('lands a turn change (via the session\'s internal debounce, driven by fake timers) and syncs seat meta', async () => {
+    vi.useFakeTimers()
+    const f = makeFakes({ t1: 'player1', t2: 'player2' })
+    await f.session.addSeat('t1')
+    await f.session.addSeat('t2') // player1 stays active
+    wireSession(f.session)
+
+    f.status = { round: 1, phase: 'SETUP', currentPlayer: 'player2' }
+    f.streamOpts.onEvent(5, { '@kind': 'SetupStepAdvanced' })
+
+    await vi.advanceTimersByTimeAsync(30) // virtual — no real elapsed time
+    expect(useConsoleStore.getState().currentPlayer).toBe('player2')
+  })
+})
+
+describe('wireSession: hotseat auto-switch', () => {
+  // Bug 3 (hotseat did nothing): when a turn change makes it a held seat's turn and hotseat is on,
+  // the session auto-switches the active seat under the hood; the store must mirror the new
+  // active seat. Bug 2 (Log tab incomplete across seat switches) means the feed must NOT be reset
+  // or reloaded on this auto-switch — it is a single accumulating log across every seat's stream,
+  // so events delivered before the switch stay in it and the switched-to seat's own subsequent
+  // events simply append.
+  it('flips the store active seat and leaves the accumulating feed untouched on a hotseat turn change', async () => {
+    vi.useFakeTimers()
+    const f = makeFakes({ t1: 'player1', t2: 'player2' })
+    await f.session.addSeat('t1') // player1 active
+    await f.session.addSeat('t2')
+    await f.session.setActiveSeat('player2')
+    f.streamOpts.onEvent(1, { '@kind': 'OrderPlaced' })
+    f.streamOpts.onEvent(2, { '@kind': 'OrderPlaced' })
+    await f.session.setActiveSeat('player1') // player1 active again
+    f.session.hotseatEnabled = true
+    wireSession(f.session)
+    // Wiring happened after the above events, so the store doesn't have them yet; seed it to
+    // mirror what a live session would have accumulated (events 1,2 already delivered).
+    useConsoleStore.setState({
+      activeSeat: 'player1',
+      eventTail: [
+        { seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 0 },
+        { seq: 2, event: { '@kind': 'OrderPlaced' }, receivedAt: 0 },
+      ],
+    })
+
+    // player2 becomes current; an event arrives on player1's active stream -> debounced turn check.
+    f.status = { round: 1, phase: 'PLANNING', currentPlayer: 'player2' }
+    f.streamOpts.onEvent(3, { '@kind': 'OrderPlaced' })
+    await vi.advanceTimersByTimeAsync(50)
+
+    const s = useConsoleStore.getState()
+    expect(s.activeSeat).toBe('player2') // hotseat auto-switched, mirrored to the store
+    expect(s.eventTail.map((e) => e.seq)).toEqual([1, 2, 3]) // accumulated, not reset/reloaded
+    expect(s.viewSeq).toBeDefined() // the per-seat view WAS reset + refetched for the new seat
+  })
+
+  it('does not switch or reset the feed when hotseat is off', async () => {
+    vi.useFakeTimers()
+    const f = makeFakes({ t1: 'player1', t2: 'player2' })
+    await f.session.addSeat('t1')
+    await f.session.addSeat('t2') // player1 stays active, hotseat off
+    wireSession(f.session)
+    useConsoleStore.setState({ activeSeat: 'player1', eventTail: [{ seq: 7, event: { '@kind': 'Y' }, receivedAt: 0 }] })
+
+    f.status = { round: 1, phase: 'PLANNING', currentPlayer: 'player2' }
+    f.streamOpts.onEvent(8, { '@kind': 'OrderPlaced' })
+    await vi.advanceTimersByTimeAsync(50)
+
+    const s = useConsoleStore.getState()
+    expect(s.activeSeat).toBe('player1') // no auto-switch
+    expect(s.currentPlayer).toBe('player2') // turn change still surfaced
+    expect(s.eventTail.map((e) => e.seq)).toContain(7) // feed not reset
+  })
+})
