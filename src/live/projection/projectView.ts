@@ -45,6 +45,7 @@ import type { GalaxyLayout } from './galaxyLayout'
 import { PLANET_ID_MAPPING, engineToUiPlanetId } from './planetIdMap'
 import type { PlanetIdMapping } from './planetIdMap'
 import { uiEventCardId } from './projectCatalog'
+import { resourceCardArt } from './resourceArtManifest'
 
 export interface ProjectionIndex {
   /** ui unit-group id → the wire `UnitId`s in that group (stable order: type then index). */
@@ -84,17 +85,6 @@ const MODULE_TYPES: readonly ModuleType[] = ['SUPPLY', 'RESEARCH_AND_DEVELOPMENT
 /** Default per-area unit capacity when the wire catalog carries no `unitLimitPerArea` entry. */
 const DEFAULT_AREA_CAPACITY = 2
 
-/** Resource art files that actually exist on disk (public/assets/resources/). Any per-planet
- *  resource card outside this set falls back to the crystal/gas blank (never a broken `<img>`) —
- *  doc 01 §1.6's resource-art coverage policy. Widen this set as real art lands. */
-const RESOURCE_ART_KEYS: ReadonlySet<string> = new Set([
-  'bhekarro-1',
-  'bhekarro-2',
-  'bhekarro-3',
-  'tarsonis-1',
-  'tarsonis-2',
-  'vyctorv-1',
-])
 const RESOURCE_BLANK_ART: Record<UiResourceType, string> = {
   crystal: '/assets/resources/crystal-blank.png',
   gas: '/assets/resources/gas-blank.png',
@@ -357,6 +347,7 @@ function projectLocalPlayer(
     const type = def ? wireResourceTypeToUi(def.type) : 'crystal'
     const depletion = planetsById.get(areaId.planet)?.depletion ?? []
     const cell = depletion[areaId.areaIndex]
+    const isDepleted = cell != null && cell !== 'NONE'
     const n = areaId.areaIndex + 1
     resourceCards.push({
       id: `res-${uiPlanet}-${n}`,
@@ -364,8 +355,12 @@ function projectLocalPlayer(
       areaIndex: areaId.areaIndex,
       type,
       value: def?.capacity ?? 0, // `value` = the card's resource capacity (doc 01 §1.5)
-      art: resourceArt(uiPlanet, n, type),
-      depleted: cell != null && cell !== 'NONE',
+      // Bug C (live-testing fix): the hand-verified per-(planet, area) manifest, honoring the
+      // depleted flag (a depleted card's OWN `_depleted` art variant, never the normal one) —
+      // falls back to the type blank for any (planet, area) outside the 26 verified real cards
+      // (station/manifest-only planets, or a future planet the manifest hasn't covered yet).
+      art: resourceCardArt(uiPlanet, areaId.areaIndex, isDepleted) ?? RESOURCE_BLANK_ART[type],
+      depleted: isDepleted,
       workersPlaced: areaWorkers.get(`${areaId.planet}|${areaId.areaIndex}`) ?? 0,
     })
   }
@@ -452,12 +447,6 @@ function projectLocalPlayer(
     },
     resourceSummary,
   }
-}
-
-/** Resource-card art path, falling back to the type blank when the file is not on disk. */
-function resourceArt(uiPlanet: string, n: number, type: UiResourceType): string {
-  const key = `${uiPlanet}-${n}`
-  return RESOURCE_ART_KEYS.has(key) ? `/assets/resources/${key}.jpg` : RESOURCE_BLANK_ART[type]
 }
 
 /** Total permanent-resource capacity of a UI resource type (cosmetic default-header `value`). */

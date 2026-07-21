@@ -155,21 +155,27 @@ describe('projectView — resource cards', () => {
 
   it('maps MINERAL→crystal / GAS→gas, capacity→value, depletion→depleted, workers from working', () => {
     const byId = new Map(cards().map((c) => [c.id, c]))
+    // res-tarsonis-1 (areaIndex 0): tarsonis has no REAL resourceArtManifest entry at area 0
+    // (the real base-game Tarsonis only has resources at areas 1/2 — CatalogFixtures.
+    // resourceCards()) — falls back to the crystal blank (Bug C, live-testing fix).
     expect(byId.get('res-tarsonis-1')).toMatchObject({
       type: 'crystal',
       value: 2,
       depleted: false,
       workersPlaced: 2,
-      art: '/assets/resources/tarsonis-1.jpg',
+      art: '/assets/resources/crystal-blank.png',
       planetId: 'tarsonis',
       areaIndex: 0,
     })
     expect(byId.get('res-tarsonis-2')).toMatchObject({ type: 'gas', value: 3, depleted: true, workersPlaced: 0 })
   })
 
-  it('falls back to the type blank art when the per-planet file is missing', () => {
+  it('resolves real per-(planet, area) art honoring the depleted flag (Bug B/C manifest)', () => {
     const byId = new Map(cards().map((c) => [c.id, c]))
-    expect(byId.get('res-tarsonis-3')!.art).toBe('/assets/resources/crystal-blank.png')
+    // res-tarsonis-2 (areaIndex 1, depleted:true) -> the _depleted variant, never the normal one.
+    expect(byId.get('res-tarsonis-2')!.art).toBe('/assets/resources/cards/tarsonis-2-depleted.jpg')
+    // res-tarsonis-3 (areaIndex 2, not depleted) -> the real card, no longer the blank fallback.
+    expect(byId.get('res-tarsonis-3')!.art).toBe('/assets/resources/cards/tarsonis-1.jpg')
   })
 
   it('maps a snake_case planet id to the squashed ui id and excludes cards not owned by me', () => {

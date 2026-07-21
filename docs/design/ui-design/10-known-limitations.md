@@ -131,6 +131,59 @@ against the server, not the mock fixtures):
   but are not copied — the ui `OrderSlot` type has no field for that state yet, deliberately out of
   scope for this pass.
 
+**Resolved in a second live-testing bug-fix pass** (three art-coverage bugs reported from real play
+— planets rendered untextured, combat cards showed only placeholder faces, resource cards showed
+only the blank crystal/gas card):
+
+- **Bug A — placed planets now render textured for all 12 live-mode planets, not just 3.**
+  `projectCatalog.ts` already emitted a `faceArt` path for every catalog planet — the gap was
+  purely that `scripts/prep-assets.mjs`'s `PLANET_IDS` list only copied the 4 mock-fixture planets
+  (a leftover from the pre-live-mode prototype). It now also copies all 12 real live-mode galaxy
+  tiles (`src/live/projection/planetIdMap.ts`'s `PLANET_ID_MAPPING.uiIds`) — `public/assets/planets/`
+  now has 13 files (12 live + the mock-only `erebusstation`).
+- **Bug B — hand combat cards now show real per-leader art for Standard/Reinforcement cards.** A
+  new hand-verified manifest, `src/live/projection/cardArtManifest.ts` (mirrors `planetManifest.ts`'s
+  precedent: a hand-authored table + `cardArtManifest.test.ts`'s on-disk cross-check), records that
+  a combat card's file ordinal (`1.jpg`..`18.jpg` per leader) IS its printed card number — verified
+  by opening real card images and cross-checking the printed attack/health values against
+  `rulesEngine`'s `CatalogFixtures.java` `*_COMBAT_CARD_VALUES` tables (see that file's header for
+  the full pass). Same-race leaders (Mengsk/Raynor, Aldaris/Tassadar, Overmind/Queen of Blades)
+  share the identical 18-card design, verified by opening a same-numbered pair from each race and
+  comparing values/matching-units/flavor-text — only the border color differs, so `cmp` correctly
+  reports the files as NOT byte-identical, but this is a palette swap, not a different design.
+  Source folders carry 20 files per leader; files 19-20 depict content absent from the engine's
+  18-card catalog entirely (an apparent bonus/variant scan) and are never referenced.
+  `projectCatalog.ts` resolves a combat `CardDef`'s `art` by finding its owning `Faction` in
+  `catalog.raw.factionCardPool`, mapping that to a leader slug, then looking up the card's
+  `printedName` in the manifest — a Technology/Event card sharing the same faction pool never
+  matches (its printed name doesn't fit the `"<Race> Combat <n>"` pattern), so it correctly stays
+  placeholder-faced. `scripts/prep-assets.mjs` copies all 6 leaders × 18 ordinals (108 files) to
+  `public/assets/cards/combat/<leaderSlug>/<n>.jpg` — a new namespace alongside (not replacing) the
+  mock catalog's pre-existing flat `public/assets/cards/combat/{0-6}.jpg`.
+- **Bug C — the resource-card detail modal now shows real per-planet art for all 12 live-mode
+  planets' 26 real resource cards** (up from 6 legacy allowlisted keys, `RESOURCE_ART_KEYS`, now
+  deleted). A new hand-verified manifest, `src/live/projection/resourceArtManifest.ts`, records
+  each `(planetId, areaIndex)` pair's source file, verified by opening every real planet's resource
+  card image(s) and cross-checking the printed resource TYPE ("MINERAL DEPOSIT" vs. "VESPENE GAS
+  POCKET") and CAPACITY number against `CatalogFixtures.resourceCards()`. **Important finding**:
+  the file-ordinal-to-areaIndex correspondence is NOT a derivable rule (it follows neither
+  ascending nor descending area index, nor ascending/descending capacity value — an initial
+  ascending-by-value hypothesis from Bhekar Ro/Pridewater was refuted by Chau Sara, whose file 1 is
+  MINERAL/2 and file 2 is GAS/1, descending); every entry was resolved by direct (type, capacity)
+  matching per planet, not a formula — likely an artifact of the physical component set's own print
+  order. Two planets (Dylar IV, Torus) have a benign tie between two areas of identical type+capacity,
+  where the specific file assignment is arbitrary but visually/functionally inconsequential.
+  Single-resource planets' files carry no numeric suffix (matches on-disk exactly). `projectView.ts`
+  now honors the `depleted` flag for the first time — a depleted card resolves its manifest entry's
+  `_depleted` variant, never the normal one (previously modeled but unused, per `types.ts`'s old
+  comment). `scripts/prep-assets.mjs` copies all 26 cards × 2 variants (52 files) to a new,
+  slugified `public/assets/resources/cards/<slug>.jpg`/`<slug>-depleted.jpg` namespace, alongside
+  (not replacing) the mock catalog's pre-existing flat `public/assets/resources/<slug>.jpg` files.
+  The synthetic `default-crystal`/`default-gas` header cards are untouched (still
+  `catalog.resourceHeaders`, the same processed header PNGs).
+
+Suite: 57 files / 789 tests (up from 55/697); build/lint clean.
+
 **Resolved in hookup Phase 3**: the map/HUD went from a pure `MockEngineClient` prototype to a
 live-mode consumer of the real game — see [`12-live-map.md`](./12-live-map.md) for the full detail.
 Summarized here because it resolves several rows in the table above and in the Iteration-3/3.1
@@ -153,15 +206,12 @@ against the landed code):
   galaxyLayout.ts`), but placing a planet, a z-axis route, or starting forces has no map gesture —
   only Setup's base-placement decision (`PlaceBase`/`DeclineBasePlacement`) reached a map affordance
   (an area click), per [`12-live-map.md`](./12-live-map.md) §12.1/§12.4.
-- **Hand-verified combat/event card-art manifest is outstanding.** Engine `CardId`s aren't yet
-  cross-checked against the on-disk numeric per-leader art files (unlike the hand-verified planet
-  manifest); every live-projected card renders `<Card>`'s data-driven `[PLACEHOLDER]` face (printed
-  name + major values) until that verification pass lands — `src/live/projection/projectCatalog.ts`,
-  `src/hud/common/cardFace.ts`.
-- **Planet face art covers only 3 of the 12 live-mode planets** (`bhekarro`, `tarsonis`, `vyctorv` —
-  see `public/assets/planets/`); the other 9 have no face-art file, a gap the projection doesn't
-  paper over (it just points at the same asset path convention the fixture path uses, whether or
-  not the file exists) — `src/live/projection/projectCatalog.ts`.
+- ~~**Hand-verified combat/event card-art manifest is outstanding.**~~ **Resolved for combat cards**
+  in a second live-testing bug-fix pass (Bug B) — see below. Technology and Event cards remain
+  unmapped, still rendering `<Card>`'s data-driven `[PLACEHOLDER]` face — `src/live/projection/
+  projectCatalog.ts`, `src/hud/common/cardFace.ts`.
+- ~~**Planet face art covers only 3 of the 12 live-mode planets.**~~ **Resolved** in the same pass
+  (Bug A) — all 12 live-mode planets now have real face art — see below.
 - **Multi-unit drag batching is deferred.** One drag submits one unit (`MoveUnit`/`TransportUnit`
   names a single `UnitId`); moving a whole group is N drags. A modifier/gesture that repeats the
   submit until illegal is a marked stretch, not built — `src/live/commandBridge.ts`,

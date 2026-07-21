@@ -20,8 +20,9 @@
  *   - Planets C (marker JPGs referenced by the planet fixtures): new source filenames
  *     encode directions+areaCount (see src/engine/fixtures/planetManifest.ts, the
  *     single source of truth for the mapping) but are copied to STABLE public names
- *     (<id>.jpg) so the rest of the app is unaffected by the rename. Only the 4
- *     planets the fixture actually uses are copied.
+ *     (<id>.jpg) so the rest of the app is unaffected by the rename. The 4 mock-fixture
+ *     planets plus (live-testing bug fix) all 12 real live-mode galaxy tiles
+ *     (src/live/projection/planetIdMap.ts) are copied — see PLANET_IDS below.
  *   - Models D (World*.obj variants the fixtures' `directions` actually resolve to):
  *     copied as-is.
  *   - Order markers (live-testing bug fix): per-LEADER order-marker art (build/mobilize/
@@ -35,11 +36,28 @@
  *   - Event cards (iteration 2): 2-3 example high-quality phase-sorted files (the old
  *     sprite-sheet slicing via eventCardGrid.ts is retired — event/new/ was removed
  *     upstream; that module + its test are left intact but unused, see 01 §4.5).
+ *   - Combat cards, per LEADER (live-testing bug fix, Bug B): the real 18-card combat deck for
+ *     each of the six base-game leaders (src/live/projection/cardArtManifest.ts, the single
+ *     source of truth for the source filename per leader/ordinal — hand-verified against the
+ *     printed card values/footer, see that file's header for the full verification pass).
+ *   - Resource cards, per (planet, area) (live-testing bug fix, Bug C): the 26 real per-planet
+ *     resource cards + their `_depleted` variants (src/live/projection/resourceArtManifest.ts,
+ *     the single source of truth — hand-verified type+capacity per file, see that file's header).
+ *     Slugified on copy (source names have spaces) into a NEW namespace
+ *     (`resources/cards/<slug>.jpg`) that doesn't collide with the pre-existing mock-only
+ *     `resources/<slug>.jpg` flat files below (RESOURCE_FILES, untouched).
  */
 import { mkdir, copyFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PLANET_MANIFEST_BY_ID } from '../src/engine/fixtures/planetManifest.ts'
+import {
+  COMBAT_CARD_LEADERS,
+  COMBAT_CARDS_PER_RACE,
+  COMBAT_CARD_SOURCE_DIR,
+  combatCardSourceFile,
+} from '../src/live/projection/cardArtManifest.ts'
+import { RESOURCE_ART_ENTRIES, resourceArtSlug } from '../src/live/projection/resourceArtManifest.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ASSETS_SRC = resolve(__dirname, '..', '..', 'assets')
@@ -48,10 +66,29 @@ const PUBLIC_ASSETS = resolve(__dirname, '..', 'public', 'assets')
 // --- referenced-file lists (keep in sync with src/engine/fixtures/*.ts) ---
 const COMBAT_CARD_IDS = [0, 1, 2, 3, 4, 5, 6] // fixtures/catalog.ts COMBAT_CARD_NAMES
 
-// Planets C — the 4-planet prototype cluster (fixtures/playerView.ts). Source filename
-// comes from planetManifest.ts (the single place directions+areaCount are recorded);
-// only the ids actually used by the fixture are copied.
-const PLANET_IDS = ['erebusstation', 'vyctorv', 'tarsonis', 'bhekarro']
+// Planets C — the 4-planet mock prototype cluster (fixtures/playerView.ts) PLUS (live-testing
+// bug fix) all 12 real base-game galaxy tiles the live projection can place
+// (src/live/projection/planetIdMap.ts's PLANET_ID_MAPPING.uiIds — the engine's actual galaxy).
+// Source filename comes from planetManifest.ts (the single place directions+areaCount are
+// recorded). Before this fix, only the 4 mock-fixture ids were copied, so 9 of the 12 live
+// planets rendered their OBJ untextured (projectCatalog.ts always emits a faceArt path for
+// every catalog planet — the gap was purely a missing copy, not a projection bug).
+const MOCK_PLANET_IDS = ['erebusstation', 'vyctorv', 'tarsonis', 'bhekarro']
+const LIVE_PLANET_IDS = [
+  'abaddon',
+  'antigaprime',
+  'bhekarro',
+  'braken',
+  'chausara',
+  'dylariv',
+  'halcyon',
+  'helios',
+  'pridewater',
+  'tarsonis',
+  'torus',
+  'vyctorv',
+]
+const PLANET_IDS = [...new Set([...MOCK_PLANET_IDS, ...LIVE_PLANET_IDS])]
 
 const MODEL_FILES = [
   'WorldLR.obj',
@@ -249,6 +286,33 @@ async function main() {
   console.log('\nEvent cards — example high-quality phase-sorted files:')
   for (const { src, dest } of EVENT_CARD_FILES) {
     await copyOne(src, `cards/event/${dest}`, 'event')
+  }
+
+  console.log('\nCombat cards — real per-LEADER art, ordinals 1-N (live-testing bug fix, Bug B):')
+  for (const leader of COMBAT_CARD_LEADERS) {
+    const dir = COMBAT_CARD_SOURCE_DIR[leader]
+    for (let n = 1; n <= COMBAT_CARDS_PER_RACE; n++) {
+      await copyOne(
+        `main/${dir}/cards/combat/${combatCardSourceFile(leader, n)}`,
+        `cards/combat/${leader}/${n}.jpg`,
+        'combat-card',
+      )
+    }
+  }
+
+  console.log('\nResource cards — per-(planet, area) real art + depleted variants (Bug C):')
+  for (const { sourceBaseName } of RESOURCE_ART_ENTRIES) {
+    const slug = resourceArtSlug(sourceBaseName)
+    await copyOne(
+      `main/shared/cards/Resources/${sourceBaseName}.jpg`,
+      `resources/cards/${slug}.jpg`,
+      'resource-card',
+    )
+    await copyOne(
+      `main/shared/cards/Resources/${sourceBaseName}_depleted.jpg`,
+      `resources/cards/${slug}-depleted.jpg`,
+      'resource-card',
+    )
   }
 
   console.log('\nDone.')

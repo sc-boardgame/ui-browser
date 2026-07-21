@@ -167,6 +167,33 @@ export function sampleCatalog(): CatalogIndex {
         matchesSupportUnits: false,
         cardText: '',
       },
+      // A real combat-card printed name (RAYNOR/jimraynor's own ordinal-1 design) — proves
+      // projectCatalog resolves `art` via the factionCardPool -> leader -> cardArtManifest chain
+      // (Bug B, live-testing fix). Deliberately a DIFFERENT id (30) than the "Assault"/"Backup"
+      // stand-ins above, which keep their placeholder-art (id-only, non-matching printed name)
+      // coverage untouched.
+      {
+        kind: 'Standard',
+        id: 30,
+        printedName: 'Terran Combat 1',
+        majorAttack: 6,
+        majorHealth: 4,
+        minorAttack: 2,
+        minorHealth: 5,
+        matchingUnits: { kind: 'Any' },
+        cardText: '',
+      },
+      // A Technology card sharing RAYNOR's pool — proves a non-combat printed name never
+      // resolves art even though it rides in the same factionCardPool entry.
+      {
+        kind: 'TechnologyCard',
+        id: 31,
+        printedName: 'Bunker',
+        techName: 'Bunker',
+        cost: { mineral: 1, gas: 0 },
+        outcome: { kind: 'PermanentPlayAreaEffect' },
+        cardText: '',
+      },
     ],
     units: [
       unit('terran_marine', 'TERRAN', 'Marine'),
@@ -201,7 +228,10 @@ export function sampleCatalog(): CatalogIndex {
     ],
     combatCardHandLimit: [],
     ordersPerRound: 0,
-    factionCardPool: [],
+    // RAYNOR's pool: the real combat card (id 30) then a technology card (id 31) — mirrors
+    // CatalogFixtures.factionDecks()'s "combat cards first, then technology cards" append order,
+    // though projectCatalog.ts resolves by PRINTED NAME, not position, so order isn't load-bearing.
+    factionCardPool: [{ id: 'RAYNOR', value: [30, 31] }],
     startingUnits: [],
     startingWorkers: [],
     startingTransports: [],

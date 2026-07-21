@@ -38,6 +38,23 @@ describe('projectCatalog', () => {
     expect(c.cards[cardId(8)]).toEqual({ id: 8, name: 'Backup', attack: undefined, defense: undefined })
   })
 
+  it('resolves a real combat card to its leader-specific art via factionCardPool (Bug B)', () => {
+    const c = projectCatalog(catalog)
+    // id 30 = "Terran Combat 1", riding in RAYNOR's factionCardPool -> jimraynor's ordinal 1.
+    expect(c.cards[cardId(30)]).toEqual({
+      id: 30,
+      name: 'Terran Combat 1',
+      attack: 6,
+      defense: 4,
+      art: '/assets/cards/combat/jimraynor/1.jpg',
+    })
+  })
+
+  it('never resolves art for a Technology card sharing the same factionCardPool entry', () => {
+    const c = projectCatalog(catalog)
+    expect(c.cards[cardId(31)].art).toBeUndefined()
+  })
+
   it('namespaces event cards so they never collide with a real combat CardId', () => {
     const c = projectCatalog(catalog)
     // Combat card 5 and event card 5 both exist; the event card lives at the offset id.

@@ -13,8 +13,11 @@ mailbox + the widened view-refresh gate + the "Map: live/mock" toggle), `src/eng
 `src/hud/HudOverlay.tsx` (the provider hoist + mounting `<LiveHud>`), and live-mode branches on
 existing scene/HUD components (`AreaMarkers.tsx`, `OrderSlots.tsx`, `BuildableUnits.tsx`,
 `ResourceModal.tsx`, `TopBar.tsx`, `Card.tsx`/`cardFace.ts`, `CameraControlProvider.tsx`). The suite
-grew from Phase 2's 407 tests/34 files to **721 tests / 55 files** — `npm run build`/`lint`/`test`
-all clean.
+grew from Phase 2's 407 tests/34 files to **721 tests / 55 files** at Phase 3 landing —
+`npm run build`/`lint`/`test` all clean. Two live-testing bug-fix passes followed Phase 3 (see
+[`10-known-limitations.md`](./10-known-limitations.md)): the first removed z-axis markers and
+re-keyed order markers per-leader (55 files / 697 tests); the second closed the planet/combat-card/
+resource-card art-coverage gaps §12.2.4 used to describe (**57 files / 789 tests**, current).
 
 The plan lives in
 [`../../agents/tasks/hookup1-plan/hookup1-phase3/`](../../agents/tasks/hookup1-plan/hookup1-phase3/README.md)
@@ -177,25 +180,39 @@ Id-format quick reference:
 | `zaxis-` | `zaxis-<uiPlanet>-<Direction>` | A z-axis stub snap id |
 | `res-` | `res-<uiPlanet>-<n>` | One resource card (n = 1-based area index) |
 
-#### 12.2.4 The art gap (decided policy)
+#### 12.2.4 The art gap (decided policy — now closed for planets, combat cards, and resource cards)
 
-Engine `CardId`s cannot be honestly mapped to the on-disk numeric per-leader combat/event-card
-files today — nothing verifies `combat/3.jpg` *is* card #3's printed design (unlike the planet
-manifest, which got a hand-verification pass). So `projectCatalog` leaves every `CardDef.art`
-**undefined**, and `src/hud/common/cardFace.ts`'s `cardFace(def)` decides the face: real art when
-present (the mock catalog always sets `art`, so mock mode is visually unchanged), otherwise a
-data-driven `[PLACEHOLDER]` face — printed name + major attack/defense, rendered by `Card.tsx`'s
-`CardPlaceholderFace` for both the preview and the enlarged portal, never a guessed `<img>`. A
-hand-verified per-faction card-art manifest (mirroring `planetManifest.ts`'s table + cross-check
-test + human pass) is a separately-landable follow-up — see
-[`10-known-limitations.md`](./10-known-limitations.md).
+**[Live-testing bug-fix pass]** All three art-coverage gaps this section used to describe are
+closed, in a bug-fix pass following live play against the real server:
 
-Planet face art is real for **3 of the 12** live-mode planets (`bhekarro`, `tarsonis`, `vyctorv` —
-verify with `ls public/assets/planets/`); the other 9 planets have no face-art file on disk, so
-`projectCatalog`'s `faceArt` path points at a file that doesn't exist for them, a known gap tracked
-in known limitations rather than fixed this phase. Resource-card art is similarly allowlisted
-(`RESOURCE_ART_KEYS` in `projectView.ts`) with a crystal/gas blank fallback for any card outside it
-— never a broken `<img>`.
+- **Planet face art** is now real for **all 12** live-mode planets (`scripts/prep-assets.mjs`'s
+  `PLANET_IDS` now covers `src/live/projection/planetIdMap.ts`'s full `PLANET_ID_MAPPING.uiIds`,
+  not just the 4 mock-fixture planets — `projectCatalog.ts`'s `faceArt` path itself was never the
+  problem, only the missing copy).
+- **Combat card art** (Standard + Reinforcement only — Technology/Event cards are still placeholder,
+  deliberately out of scope) is resolved via a new hand-verified manifest,
+  `src/live/projection/cardArtManifest.ts` (mirrors `planetManifest.ts`'s table + cross-check test +
+  human pass): a card's file ordinal (`1.jpg`..`18.jpg` per leader) IS its printed card number,
+  verified against `rulesEngine`'s `CatalogFixtures.java` combat-card value tables by opening real
+  card images. `projectCatalog.ts` resolves a `CardDef`'s `art` by locating its owning `Faction` in
+  `catalog.raw.factionCardPool`, mapping that to one of the six base-game leader slugs, then looking
+  up the card's `printedName` in the manifest — see `cardArtManifest.ts`'s header for the full
+  verification pass (same-race leaders share identical designs, differing only by border color;
+  files 19-20 per leader are out-of-catalog-scope bonus scans, never referenced).
+- **Resource-card art** is resolved via a second new hand-verified manifest,
+  `src/live/projection/resourceArtManifest.ts`, replacing the old 6-key `RESOURCE_ART_KEYS`
+  allowlist entirely: every real `(planetId, areaIndex)` pair across all 12 live-mode planets (26
+  cards total) is mapped to its verified source file, including its `_depleted` variant —
+  `projectView.ts` now honors the `depleted` flag for the first time (previously modeled but
+  unused). See that file's header for the verification pass and a load-bearing finding: the file
+  ordinal has NO derivable relationship to `areaIndex` (verified false for both ascending- and
+  descending-area-index and ascending/descending-value hypotheses) — each entry was resolved by
+  direct type+capacity matching per planet, not a formula.
+
+A card/resource pair genuinely outside a manifest's coverage (a Technology/Event card; a
+station/manifest-only planet like Avernus Station) still degrades honestly — `<Card>`'s
+`[PLACEHOLDER]` face for cards, the crystal/gas blank for resources — never a guessed `<img>`. See
+[`10-known-limitations.md`](./10-known-limitations.md) for the full bug-fix account.
 
 ### 12.3 Session unification & live mode
 
@@ -567,8 +584,10 @@ Small, targeted touches so live data renders honestly on existing chrome — non
 | `src/live/projection/planetIdMap.test.ts` | All 12 engine planets resolve; directions + `areaCount` match `PLANET_MANIFEST` per entry — pins SIDE↔DIR forever |
 | `src/live/projection/galaxyLayout.test.ts` | Direction-arithmetic 4-cycle; the `rotationY` sign proven against `AreaMarkers.tsx`'s `rotateY`; hand-built placement cases |
 | `src/live/projection/galaxyLayout.golden.test.ts` | The recorded real-Setup fixture lays out fully placed, collision-free, facing-consistent — the M0 spike's permanent exit criterion |
-| `src/live/projection/projectView.test.ts` | Top-level fields, players, planets/orders/units/base, `ProjectionIndex` round-trips, route markers from transports, local-player projection, resource cards, `resourceSummary` (documented deviation), phase mapping & degradation |
-| `src/live/projection/projectCatalog.test.ts` | Units/planets/cards mapping; `MINERAL→crystal`; the placeholder-art policy (no `art` ⇒ `undefined`, never guessed) |
+| `src/live/projection/projectView.test.ts` | Top-level fields, players, planets/orders/units/base, `ProjectionIndex` round-trips, route markers from transports, local-player projection, resource cards (incl. real per-`(planet,area)` art + `depleted` variant selection, live-testing bug fix), `resourceSummary` (documented deviation), phase mapping & degradation |
+| `src/live/projection/cardArtManifest.test.ts` | [Live-testing bug fix] `combatCardArt`/`isCombatCardLeader`; the manifest's ordinal↔printedName convention matches on-disk source files per leader; `public/assets/cards/combat/<leader>/<n>.jpg` exist (run `npm run prep-assets`) |
+| `src/live/projection/resourceArtManifest.test.ts` | [Live-testing bug fix] `resourceArtSlug`/`resourceArtPath`/`resourceCardArt`; no duplicate `(planetId, areaIndex)` keys; every entry is a real `PLANET_MANIFEST` id (no station/manifest-only extras); on-disk source + copied public files exist |
+| `src/live/projection/projectCatalog.test.ts` | Units/planets/cards mapping; `MINERAL→crystal`; combat-card `art` resolution via `factionCardPool` → leader → `cardArtManifest` (live-testing bug fix), a Technology card sharing the same pool never resolving art; the placeholder-art policy for everything else (no `art` ⇒ `undefined`, never guessed) |
 | `src/live/liveMode.test.ts` | `isLiveMode`'s truth table; agreement with `sessionWiring.liveMapWantsView` (the cross-check standing in for the forbidden import) |
 | `src/live/SessionEngineClient.test.ts` | `getCatalog`/`getView` project correctly against a fake session and feed `liveStore`; the three vestigial members are inert |
 | `src/live/liveWiring.test.ts` | Initial pickup of an already-live session; the ongoing re-seed loop (viewSeq-triggered, coalesced); the legal-command cache refresh |

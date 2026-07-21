@@ -67,9 +67,11 @@ npm install
 npm run dev          # Vite dev server
 npm run build         # tsc -b && vite build — must be clean (no type errors)
 npm run lint           # oxlint — should print nothing on success
-npm test                # vitest run — 55 files, 697 tests, all should pass (post-hookup-Phase-3,
-                         # after the z-axis-removal / per-leader-order-marker live-testing bug fix
-                         # — see 10-known-limitations.md; Phase 3 itself landed at 721 tests)
+npm test                # vitest run — 57 files, 789 tests, all should pass (post-hookup-Phase-3,
+                         # after two live-testing bug-fix passes: z-axis-removal/per-leader-order-
+                         # marker (55 files/697 tests), then planet/combat-card/resource-card art
+                         # coverage (57 files/789 tests) — see 10-known-limitations.md; Phase 3
+                         # itself landed at 721 tests)
 ```
 
 Toolchain (from `package.json`, `"version": "0.0.0"`, no `engines` pin): React 19.2, `three` 0.185,
@@ -356,9 +358,22 @@ src/
       projectView.ts              — wire PlayerView → ui PlayerView + ProjectionIndex
                                      (unitsByGroup, route maps, planet ids, layout); orders always
                                      kind:'unknown'; resourceSummary computed here (documented
-                                     deviation); id conventions ug-/order-/tr-…
+                                     deviation); id conventions ug-/order-/tr-…; [live-testing bug
+                                     fix] per-planet resource-card `art` now resolves via
+                                     resourceArtManifest.ts (honoring `depleted`), replacing the old
+                                     6-key RESOURCE_ART_KEYS allowlist
       projectCatalog.ts            — wire catalog → ui Catalog; EVENT_CARD_ID_OFFSET namespacing;
-                                      card `art` deliberately unset (placeholder faces render)
+                                      [live-testing bug fix] combat-card `art` now resolves via
+                                      factionCardPool → leader → cardArtManifest.ts; Technology/
+                                      Event cards still render placeholder faces (art unset)
+      cardArtManifest.ts            — [live-testing bug fix, NEW] hand-verified per-leader combat
+                                       card ordinal → printedName/art table (mirrors
+                                       planetManifest.ts's precedent) + cardArtManifest.test.ts's
+                                       on-disk cross-check
+      resourceArtManifest.ts        — [live-testing bug fix, NEW] hand-verified per-(planet, area)
+                                       resource-card → art/depleted-art table (26 real cards across
+                                       all 12 live-mode planets) + resourceArtManifest.test.ts's
+                                       on-disk cross-check
     liveMode.ts               — isLiveMode = mapLive && activeSeat (cross-checked by test against
                                  sessionWiring's local liveMapWantsView predicate)
     liveStore.ts               — zustand: {wireView, index, legal, legalSeq} for the bridge
