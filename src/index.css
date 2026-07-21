@@ -43,6 +43,12 @@
   --chrome-bg: #0b0e14;
   --chrome-bg-alt: #12151d;
   --panel-accent: #3ad0b0;
+  /* --- faction theming (Stream B3, docs .../hookup1/.../faction-theme) --- the LOCAL
+     player's faction color, applied to the frame + active-state chrome so the HUD "fits
+     the faction of the player". Set at runtime on `:root` by `hud/useFactionTheme.ts`;
+     this default (== the old fixed cyan) is only what's visible before that effect first
+     runs, or in any non-app context that pulls in this stylesheet without mounting it. */
+  --faction-accent: var(--panel-accent);
   --radius-sm: 2px;
   --radius-md: 6px;
   --space-1: 4px;

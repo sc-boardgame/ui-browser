@@ -20,8 +20,10 @@
   right: 6px;
   width: 9px;
   height: 9px;
-  background: #e04343;
-  box-shadow: 0 0 6px 1px rgba(224, 67, 67, 0.8);
+  /* Stream B3: active-turn indicator follows the local player's faction accent
+     instead of a fixed red, so it re-tints with the rest of the chrome. */
+  background: var(--faction-accent);
+  box-shadow: 0 0 6px 1px var(--faction-accent);
 }
 
 .hud-player-card__top {

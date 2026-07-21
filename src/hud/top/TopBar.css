@@ -34,7 +34,8 @@
 
 .hud-topbar__phase--active {
   color: #0b0e14;
-  background: var(--panel-accent);
+  /* Stream B3: active-phase highlight follows the local player's faction accent. */
+  background: var(--faction-accent);
 }
 
 .hud-topbar__menu {

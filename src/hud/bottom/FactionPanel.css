@@ -16,4 +16,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   text-align: center;
+  /* Stream B3: thin accent edge under the leader name, tying the panel to the local
+     player's faction color (the badge above already tints via FactionBadge's inline
+     `color` prop — this just extends the same accent to the panel's own chrome). */
+  border-top: 1px solid var(--faction-accent);
+  padding-top: 3px;
 }
