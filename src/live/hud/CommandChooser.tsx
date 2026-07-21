@@ -1,0 +1,103 @@
+/**
+ * CommandChooser — the one shared anchored popover for "this gesture means one of N commands"
+ * (hookup Phase 3, Stream C, doc 03 §3.7). Renders the `chooserStore` request as a small
+ * screen-anchored list: one `labelCommand` row per candidate + any extra rows (e.g. PlaceOrder's
+ * "Focus planet") + a persistent last row "open in console ▸".
+ *
+ * Deviation from doc 03 §3.7 (documented): it does NOT reuse `hud/common/Modal.tsx`/the pop layer,
+ * because the `live → *` import boundary forbids `live/**` importing `hud/**`. Instead it
+ * re-implements the minimal anchored-popover behavior locally (fixed position, clamped to the
+ * viewport, closes on outside-click/Escape) — smaller than Modal and self-contained under
+ * `src/live/`.
+ *
+ * Row click → `submitChosen` (all M3 candidates are direct-submit; the payment/confirm handoff is
+ * M4 — see `liveGestures.submitAndReport`'s TODO). "open in console ▸" just opens the panel for
+ * now; the pre-navigated confirm handoff is M4.
+ */
+import { useEffect, useRef } from 'react'
+import { labelCommand } from 'sc-console/core'
+import { useConsoleStore } from '../../console/consoleStore'
+import { useChooserStore } from './chooserStore'
+import { liveLabelCtx, submitChosen } from '../liveGestures'
+import './LiveHud.css'
+
+/** Approx popover size, for viewport clamping so it never spills off-screen. */
+const POP_W = 320
+const POP_H = 280
+
+export function CommandChooser() {
+  const request = useChooserStore((s) => s.request)
+  const close = useChooserStore((s) => s.close)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!request) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close()
+    }
+    const onDown = (e: PointerEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) close()
+    }
+    document.addEventListener('keydown', onKey)
+    // Defer the outside-click listener one tick so the opening gesture doesn't self-close it.
+    const id = window.setTimeout(() => document.addEventListener('pointerdown', onDown), 0)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      window.clearTimeout(id)
+      document.removeEventListener('pointerdown', onDown)
+    }
+  }, [request, close])
+
+  if (!request) return null
+
+  // Built fresh from the live snapshot on each render (only rendered while the popover is open).
+  const labelCtx = liveLabelCtx()
+
+  const left = Math.max(8, Math.min(request.screenX, window.innerWidth - POP_W - 8))
+  const top = Math.max(8, Math.min(request.screenY, window.innerHeight - POP_H - 8))
+
+  const openConsole = () => {
+    // TODO(phase3-M4): pre-navigate the console to the picked command's confirm/editor flow.
+    useConsoleStore.setState({ open: true })
+    close()
+  }
+
+  return (
+    <div className="live-chooser" ref={ref} style={{ left, top }} role="menu">
+      {request.candidates.map((cmd, i) => (
+        <button
+          key={`cmd-${i}`}
+          type="button"
+          className="live-chooser__row"
+          role="menuitem"
+          onClick={() => submitChosen(cmd)}
+        >
+          {labelCommand(cmd, labelCtx)}
+        </button>
+      ))}
+      {request.extraRows?.map((row, i) => (
+        <button
+          key={`extra-${i}`}
+          type="button"
+          className="live-chooser__row"
+          role="menuitem"
+          onClick={() => {
+            close()
+            row.onPick()
+          }}
+        >
+          {row.label}
+        </button>
+      ))}
+      <div className="live-chooser__sep" />
+      <button
+        type="button"
+        className="live-chooser__row live-chooser__row--console"
+        role="menuitem"
+        onClick={openConsole}
+      >
+        open in console ▸
+      </button>
+    </div>
+  )
+}

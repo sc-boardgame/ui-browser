@@ -30,12 +30,18 @@ import type { ConsoleStore } from '../console/consoleStore'
 import { useConsoleStore } from '../console/consoleStore'
 import { useGameStore } from '../state/gameStore'
 import { useLiveStore } from './liveStore'
+import { getLiveSession, setLiveSession } from './sessionRegistry'
 import { isLiveMode } from './liveMode'
 import { projectCatalog } from './projection/projectCatalog'
 import { projectView } from './projection/projectView'
 
 /** Wires one `GameSession` into the live re-seed loop. Returns an unsubscribe function. */
 export function wireLive(session: GameSession): () => void {
+  // Publish the session to the scene-facing gesture layer (Stream C) for the lifetime of this
+  // wiring — `getLiveSession()` is how map gestures reach `session.submit()` without crossing the
+  // `live → console` import boundary (see sessionRegistry.ts).
+  setLiveSession(session)
+
   const evaluate = (state: ConsoleStore, prev?: ConsoleStore): void => {
     if (!isLiveMode({ activeSeat: state.activeSeat, mapLive: state.mapLive })) return
 
@@ -59,7 +65,11 @@ export function wireLive(session: GameSession): () => void {
 
   const unsubscribe = useConsoleStore.subscribe(evaluate)
   evaluate(useConsoleStore.getState()) // catch a session that's already live at wiring time
-  return unsubscribe
+  return () => {
+    unsubscribe()
+    // Only clear if we're still the current session (a new `connect()` may have re-wired first).
+    if (getLiveSession() === session) setLiveSession(null)
+  }
 }
 
 async function projectAndSeed(session: GameSession, wireView: ConsoleStore['view']): Promise<void> {

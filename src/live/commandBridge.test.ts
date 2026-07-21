@@ -1,0 +1,195 @@
+import { describe, expect, it } from 'vitest'
+import type { Command, RedactedOrder, MapEntry, PlayerView as WirePlayerView, Rejection, SubmitResult, UnitId } from 'sc-console/core'
+import type { ProjectionIndex } from './projection/projectView'
+import { PLANET_ID_MAPPING } from './projection/planetIdMap'
+import {
+  commandTypeNeedsConfirm,
+  matchDeclineBase,
+  matchPlaceBase,
+  matchPlaceOrder,
+  matchRevealOrder,
+  matchRevealedFollowUp,
+  matchUnitDrop,
+  resolveRevealOrderPlanet,
+  submitDirect,
+  type SubmitSessionLike,
+} from './commandBridge'
+
+const u = (type: string, index: number): UnitId => ({ type, index })
+
+/** Minimal `ProjectionIndex` carrying only the tables the matchers read (real planet mapping). */
+function makeIndex(over: Partial<ProjectionIndex> = {}): ProjectionIndex {
+  return {
+    unitsByGroup: new Map<string, UnitId[]>([
+      ['ug-tarsonis-a0-p1', [u('marine', 0), u('marine', 1)]],
+    ]),
+    uiRouteByRouteId: new Map<number, string>([
+      [10, 'route-tarsonis-braken'],
+      [11, 'route-tarsonis-halcyon'],
+    ]),
+    routeIdByUiRoute: new Map(),
+    planetIdMap: PLANET_ID_MAPPING,
+    layout: {} as ProjectionIndex['layout'],
+    ...over,
+  }
+}
+
+const order = (owner: string, index: number) => ({ owner, type: 'BUILD' as const, special: false, index })
+
+const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
+
+describe('matchUnitDrop', () => {
+  const index = makeIndex()
+
+  it('matches a MoveUnit for a group member onto the SAME planet + area', () => {
+    const legal = [
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('ghost', 9), destAreaIndex: 1 }), // not in group
+    ]
+    const m = matchUnitDrop(legal, index, { groupId: 'ug-tarsonis-a0-p1', toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('is empty when the destination area does not match', () => {
+    const legal = [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
+    const m = matchUnitDrop(legal, index, { groupId: 'ug-tarsonis-a0-p1', toUiPlanetId: 'tarsonis', toAreaIndex: 0 })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('does NOT match a MoveUnit when dropping on a DIFFERENT planet', () => {
+    const legal = [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 0 })]
+    const m = matchUnitDrop(legal, index, { groupId: 'ug-tarsonis-a0-p1', toUiPlanetId: 'braken', toAreaIndex: 0 })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('offers one TransportUnit per legal route reaching the drop planet (chooser case)', () => {
+    const legal = [
+      cmd({ '@type': 'TransportUnit', player: 'p1', unit: u('marine', 0), route: 10, destAreaIndex: 0 }),
+      // a second route to braken for the same unit/area → a second candidate
+      cmd({ '@type': 'TransportUnit', player: 'p1', unit: u('marine', 1), route: 10, destAreaIndex: 0 }),
+      // a route that does NOT reach braken (goes to halcyon) → filtered out
+      cmd({ '@type': 'TransportUnit', player: 'p1', unit: u('marine', 0), route: 11, destAreaIndex: 0 }),
+    ]
+    const m = matchUnitDrop(legal, index, { groupId: 'ug-tarsonis-a0-p1', toUiPlanetId: 'braken', toAreaIndex: 0 })
+    expect(m.candidates).toHaveLength(2)
+    expect(m.candidates.every((c) => c['@type'] === 'TransportUnit')).toBe(true)
+  })
+
+  it('is empty for an unknown group id', () => {
+    const m = matchUnitDrop([], index, { groupId: 'ug-nope-a0-p1', toUiPlanetId: 'tarsonis', toAreaIndex: 0 })
+    expect(m.candidates).toHaveLength(0)
+  })
+})
+
+describe('matchPlaceOrder', () => {
+  it('selects PlaceOrder for the clicked planet, mapping ui→engine id', () => {
+    const index = makeIndex()
+    const legal = [
+      cmd({ '@type': 'PlaceOrder', player: 'p1', type: 'BUILD', planet: 'antiga_prime' }),
+      cmd({ '@type': 'PlaceOrder', player: 'p1', type: 'MOBILIZE', planet: 'antiga_prime' }),
+      cmd({ '@type': 'PlaceOrder', player: 'p1', type: 'BUILD', planet: 'tarsonis' }),
+    ]
+    // ui id 'antigaprime' → engine id 'antiga_prime'
+    const m = matchPlaceOrder(legal, index, { uiPlanetId: 'antigaprime' })
+    expect(m.candidates).toHaveLength(2)
+    expect(m.needsConfirm).toBe(false)
+  })
+})
+
+describe('resolveRevealOrderPlanet / matchRevealOrder', () => {
+  const orderStacks: MapEntry<string, RedactedOrder[]>[] = [
+    { key: 'tarsonis', value: [{ owner: 'p1' }, { owner: 'p2' }] },
+    { key: 'braken', value: [{ owner: 'p1' }] },
+  ]
+
+  it('resolves the planet by the flattened owner-filtered order index (labels.ts convention)', () => {
+    expect(resolveRevealOrderPlanet(order('p1', 0), orderStacks)).toBe('tarsonis')
+    expect(resolveRevealOrderPlanet(order('p1', 1), orderStacks)).toBe('braken')
+    expect(resolveRevealOrderPlanet(order('p2', 0), orderStacks)).toBe('tarsonis')
+    expect(resolveRevealOrderPlanet(order('p1', 5), orderStacks)).toBeUndefined()
+  })
+
+  it('matchRevealOrder selects only the RevealOrder(s) targeting the clicked planet', () => {
+    const wireView = { orderStacks } as unknown as WirePlayerView
+    const legal = [
+      cmd({ '@type': 'RevealOrder', player: 'p1', order: order('p1', 0) }), // tarsonis
+      cmd({ '@type': 'RevealOrder', player: 'p1', order: order('p1', 1) }), // braken
+    ]
+    const m = matchRevealOrder(legal, wireView, { uiPlanetId: 'braken' })
+    expect(m.candidates).toHaveLength(1)
+    expect((m.candidates[0] as { order: { index: number } }).order.index).toBe(1)
+  })
+})
+
+describe('matchRevealedFollowUp', () => {
+  it('pairs the legal ExecuteOrder + TakeEventCardOption', () => {
+    const o = order('p1', 0)
+    const legal = [
+      cmd({ '@type': 'ExecuteOrder', player: 'p1', order: o }),
+      cmd({ '@type': 'TakeEventCardOption', player: 'p1', order: o }),
+      cmd({ '@type': 'PlaceOrder', player: 'p1', type: 'BUILD', planet: 'tarsonis' }),
+    ]
+    const m = matchRevealedFollowUp(legal)
+    expect(m.candidates).toHaveLength(2)
+    expect(m.needsConfirm).toBe(false)
+  })
+})
+
+describe('matchPlaceBase / matchDeclineBase', () => {
+  const index = makeIndex()
+  const legal = [
+    cmd({ '@type': 'PlaceBase', player: 'p1', planet: 'tarsonis', areaIndex: 0 }),
+    cmd({ '@type': 'PlaceBase', player: 'p1', planet: 'tarsonis', areaIndex: 1 }),
+    cmd({ '@type': 'DeclineBasePlacement', player: 'p1' }),
+  ]
+
+  it('selects PlaceBase for the clicked planet+area', () => {
+    const m = matchPlaceBase(legal, index, { uiPlanetId: 'tarsonis', areaIndex: 1 })
+    expect(m.candidates).toHaveLength(1)
+  })
+
+  it('surfaces the legal DeclineBasePlacement separately', () => {
+    expect(matchDeclineBase(legal).candidates).toHaveLength(1)
+    expect(matchDeclineBase([]).candidates).toHaveLength(0)
+  })
+})
+
+describe('commandTypeNeedsConfirm', () => {
+  it('is false for direct-submit M3 types and true for a payment-bearing build', () => {
+    expect(commandTypeNeedsConfirm('MoveUnit')).toBe(false)
+    expect(commandTypeNeedsConfirm('PlaceOrder')).toBe(false)
+    expect(commandTypeNeedsConfirm('PlaceBase')).toBe(false)
+    expect(commandTypeNeedsConfirm('BuildUnit')).toBe(true) // editable: ['payment']
+  })
+})
+
+describe('submitDirect', () => {
+  const command = cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })
+  const rejection = { '@kind': 'NotYourTurn', rule: 'R-TURN-1' } as unknown as Rejection
+  const fake = (behavior: () => Promise<SubmitResult>): SubmitSessionLike => ({ submit: () => behavior() })
+
+  it('classifies an accepted submit as ok', async () => {
+    const out = await submitDirect(fake(async () => ({ ok: true, events: [] })), command)
+    expect(out.kind).toBe('ok')
+  })
+
+  it('classifies a rejection, carrying the rejection through', async () => {
+    const out = await submitDirect(fake(async () => ({ ok: false, rejection })), command)
+    expect(out.kind).toBe('rejected')
+    if (out.kind !== 'rejected') throw new Error('expected rejected')
+    expect(out.rejection['@kind']).toBe('NotYourTurn')
+  })
+
+  it('classifies a thrown transport error into an error message', async () => {
+    const out = await submitDirect(
+      fake(async () => {
+        throw new Error('cannot reach server')
+      }),
+      command,
+    )
+    expect(out.kind).toBe('error')
+    if (out.kind !== 'error') throw new Error('expected error')
+    expect(out.message).toContain('cannot reach server')
+  })
+})

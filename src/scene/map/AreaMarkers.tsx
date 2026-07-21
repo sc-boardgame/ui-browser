@@ -17,6 +17,14 @@ import { TOKEN_Y, AREA_ANCHOR_RADIUS, SNAP_ANCHOR_COLOR } from '../sceneConstant
 import { useRegisterDropTarget } from '../dnd/registry'
 import type { DropTarget, DragPayload } from '../dnd/types'
 import type { AreaSnap } from './areas'
+import {
+  handleSetupAreaClick,
+  liveAcceptsUnitDrop,
+  liveModeActive,
+  submitUnitDrop,
+} from '../../live/liveGestures'
+import { useIsLiveMode } from '../../live/liveReact'
+import type { ThreeEvent } from '@react-three/fiber'
 
 /** Rotate a planet-local {x,z} about Y by `phi` (three RotationY convention). */
 function rotateY(p: { x: number; z: number }, phi: number): { x: number; z: number } {
@@ -39,6 +47,9 @@ function AreaDropTarget({
   rotationY: number
 }) {
   const moveUnitGroup = useGameStore((s) => s.moveUnitGroup)
+  // Reactive only for the setup base-click affordance; the drag `accepts`/`onDrop` below stay
+  // live-aware at call time (no re-registration needed on a live toggle).
+  const live = useIsLiveMode()
 
   const target = useMemo<DropTarget>(() => {
     const r = rotateY(area.local, rotationY)
@@ -46,11 +57,17 @@ function AreaDropTarget({
       id: `${planetId}#area${area.index}`,
       kind: 'planet',
       worldAnchor: new THREE.Vector3(world.x + r.x, TOKEN_Y, world.z + r.z),
-      accepts: (p: DragPayload) => p.kind === 'unitGroup',
+      // Live mode: only areas the bridge has a legal Move/Transport for accept (highlight); mock:
+      // any unitGroup, byte-identical to before. Read synchronously from the cached legal set.
+      accepts: (p: DragPayload) => liveAcceptsUnitDrop(p, planetId, area.index),
       onDrop: (p: DragPayload) => {
-        // Optimistic local move into THIS area of this planet (prototype). The target knows
-        // its own `area.index`, so the store records real per-area occupancy — including the
-        // same-planet area→area move (from === this planet, only areaIndex changes).
+        if (liveModeActive()) {
+          // Live: submit MoveUnit/TransportUnit (or open the chooser for multi-route). No
+          // optimistic mutation — the ~1-RTT re-seed moves the token (doc 03 §3.3).
+          submitUnitDrop(p, planetId, area.index)
+          return
+        }
+        // Mock (prototype): optimistic local move into THIS area of this planet — unchanged.
         // TODO: reconcile with server events.
         if (p.from) moveUnitGroup(p.id, p.from as PlanetId, planetId, area.index)
       },
@@ -58,8 +75,20 @@ function AreaDropTarget({
   }, [planetId, area.index, area.local, world.x, world.z, rotationY, moveUnitGroup])
   useRegisterDropTarget(target)
 
+  // Live-mode Setup: clicking an area anchor submits the matching PlaceBase (chooser offers
+  // Decline where legal). Attached only in live mode, so mock is untouched.
+  const onAreaClick = (e: ThreeEvent<PointerEvent>) => {
+    if (handleSetupAreaClick(planetId, area.index, { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY })) {
+      e.stopPropagation()
+    }
+  }
+
   return (
-    <mesh position={[area.local.x, TOKEN_Y - 0.02, area.local.z]} rotation={[-Math.PI / 2, 0, 0]}>
+    <mesh
+      position={[area.local.x, TOKEN_Y - 0.02, area.local.z]}
+      rotation={[-Math.PI / 2, 0, 0]}
+      onClick={live ? onAreaClick : undefined}
+    >
       <ringGeometry args={[AREA_ANCHOR_RADIUS * 0.62, AREA_ANCHOR_RADIUS, 32]} />
       <meshBasicMaterial color={SNAP_ANCHOR_COLOR} transparent opacity={0.5} />
     </mesh>

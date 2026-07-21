@@ -29,6 +29,7 @@ import { AreaMarkers } from './AreaMarkers'
 import { OrderMarkerStack } from './tokens/OrderSlots'
 import { UnitGroupTokens } from './tokens/UnitGroupTokens'
 import { ZAxisMarker } from './tokens/ZAxisMarker'
+import { handlePlanetClick } from '../../live/liveGestures'
 
 export function Planet({
   planet,
@@ -103,8 +104,14 @@ export function Planet({
     if (!d) return
     const travel = Math.hypot(e.clientX - d.x, e.clientY - d.y)
     if (travel <= CLICK_TRAVEL_THRESHOLD_PX) {
-      setFocusTarget({ x: world.x, z: world.z })
-      setSelectedEntityId(planet.id)
+      // The old behavior — always available (mock: this IS the click; live: the chooser's
+      // "Focus planet" row + the no-candidates fallback both call it).
+      const focus = () => {
+        setFocusTarget({ x: world.x, z: world.z })
+        setSelectedEntityId(planet.id)
+      }
+      // Live + legal PlaceOrders ⇒ a chooser (order types + Focus row); else plain focus (§3.5).
+      handlePlanetClick(planet.id, focus, { x: e.clientX, y: e.clientY })
     }
   }
 
@@ -140,7 +147,9 @@ export function Planet({
       {/* per-area anchors + per-area drop targets */}
       <AreaMarkers planetId={planet.id} areas={areas} world={world} rotationY={rotationY} />
 
-      {planet.orderSlots.length > 0 && <OrderMarkerStack slots={planet.orderSlots} />}
+      {planet.orderSlots.length > 0 && (
+        <OrderMarkerStack planetId={planet.id} slots={planet.orderSlots} />
+      )}
       {planet.unitGroups.length > 0 && (
         <UnitGroupTokens
           planetId={planet.id}

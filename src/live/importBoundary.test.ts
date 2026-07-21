@@ -105,6 +105,11 @@ describe('live import boundary', () => {
   )
 })
 
+// Phase 3 / M3 note: `src/scene/**` and `src/hud/**` now import `src/live/**` (the gesture layer
+// `liveGestures`/`liveReact` + the `live/hud/*` overlays) — the `scene/hud → live` arrow is
+// INTENTIONALLY allowed (it is how the map reaches the bridge without touching `sc-console/core`).
+// The only forbidden edge for scene/hud remains a DIRECT `sc-console/core` import, asserted below;
+// the reverse edge (`live → scene/hud`) is forbidden by the `live` boundary block above.
 describe('phase-wide rule: scene/** and hud/** never import sc-console/core directly', () => {
   for (const area of ['scene', 'hud'] as const) {
     const root = join(SRC_ROOT, area)

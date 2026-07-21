@@ -14,7 +14,10 @@ import { useMemo } from 'react'
 import * as THREE from 'three'
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { useLoader } from '@react-three/fiber'
-import type { OrderSlot } from '../../../engine/types'
+import type { ThreeEvent } from '@react-three/fiber'
+import type { OrderSlot, PlanetId } from '../../../engine/types'
+import { handleOrderStackClick } from '../../../live/liveGestures'
+import { useOrderStackClickable } from '../../../live/liveReact'
 import { PLANET_DISC_RADIUS } from '../../constants'
 import {
   TOKEN_Y,
@@ -59,8 +62,12 @@ function useHexagonGeometry(): THREE.BufferGeometry {
   }, [obj])
 }
 
-export function OrderMarkerStack({ slots }: { slots: OrderSlot[] }) {
+export function OrderMarkerStack({ planetId, slots }: { planetId: PlanetId; slots: OrderSlot[] }) {
   const geo = useHexagonGeometry()
+  // Live mode: the TOP token becomes clickable when a legal RevealOrder (or, post-reveal, an
+  // Execute/TakeEventCard follow-up) targets this planet. Mock mode: always false → unchanged.
+  const clickable = useOrderStackClickable(planetId)
+  const topIndex = slots.length - 1
   // Fixed, shared textures (cached by useLoader; StrictMode-safe). Correct color space set once.
   const textures = useLoader(THREE.TextureLoader, ORDER_URLS)
   const texByKind = useMemo(() => {
@@ -79,17 +86,39 @@ export function OrderMarkerStack({ slots }: { slots: OrderSlot[] }) {
   const p = artToLocal(ORDER_HEX_LOCAL.u, ORDER_HEX_LOCAL.v, PLANET_DISC_RADIUS)
   return (
     <group position={[p.x, 0, p.z]}>
-      {slots.map((slot, i) => (
-        <mesh
-          key={slot.id}
-          geometry={geo}
-          position={[0, orderStackY(i, TOKEN_Y, ORDER_MARKER_STACK_DY), 0]}
-          scale={ORDER_MARKER_SCALE}
-        >
-          {/* real order art on the hexagon prism's authored UVs; flat top face reads from camera */}
-          <meshStandardMaterial map={texByKind[slot.kind ?? 'unknown']} roughness={0.55} metalness={0.0} />
-        </mesh>
-      ))}
+      {slots.map((slot, i) => {
+        const isTopClickable = i === topIndex && clickable
+        return (
+          <mesh
+            key={slot.id}
+            geometry={geo}
+            position={[0, orderStackY(i, TOKEN_Y, ORDER_MARKER_STACK_DY), 0]}
+            scale={ORDER_MARKER_SCALE}
+            // Stop the pointer-down from arming the planet's focus-click (Planet.tsx reads
+            // pointerdown→up travel), so revealing an order doesn't also refocus the camera.
+            onPointerDown={isTopClickable ? (e: ThreeEvent<PointerEvent>) => e.stopPropagation() : undefined}
+            onClick={
+              isTopClickable
+                ? (e: ThreeEvent<PointerEvent>) => {
+                    if (handleOrderStackClick(planetId, { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY })) {
+                      e.stopPropagation()
+                    }
+                  }
+                : undefined
+            }
+          >
+            {/* real order art on the hexagon prism's authored UVs; flat top face reads from camera.
+                A slight emissive lift marks the top token as clickable in live mode (placeholder). */}
+            <meshStandardMaterial
+              map={texByKind[slot.kind ?? 'unknown']}
+              emissive={isTopClickable ? '#2f6f3f' : '#000000'}
+              emissiveIntensity={isTopClickable ? 0.5 : 0}
+              roughness={0.55}
+              metalness={0.0}
+            />
+          </mesh>
+        )
+      })}
     </group>
   )
 }

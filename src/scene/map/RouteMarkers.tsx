@@ -24,6 +24,7 @@ import { useRegisterDropTarget } from '../dnd/registry'
 import type { DropTarget, DragPayload } from '../dnd/types'
 import { routeSnappoints, routeMarkerWorldPosition, type RouteSnap } from './routes'
 import { RouteMarkerToken } from './tokens/RouteMarkerToken'
+import { routeMarkerDraggable } from '../../live/liveGestures'
 
 /** One route snappoint's drop target — mirrors AreaMarkers' AreaDropTarget. Renders nothing
  *  itself; the visual anchor ring is drawn once per snap by the parent (below). */
@@ -86,6 +87,8 @@ export function RouteMarkers() {
         const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
           if (e.button !== 0) return
           e.stopPropagation() // do not start a pan
+          // Live mode: transport route markers are not draggable (no move-transport command; §3.6).
+          if (!routeMarkerDraggable()) return
           setDrag({ entityId: marker.id, kind: 'routeMarker', fromPlanet: null, fromRoute: marker.routeId })
         }
         return (

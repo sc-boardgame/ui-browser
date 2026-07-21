@@ -40,6 +40,7 @@ import { BottomBar } from './bottom/BottomBar'
 import { PlayBoundary } from './PlayBoundary'
 import { PopLayerProvider } from './common/PopLayer'
 import { ConsolePanel } from '../console/ConsolePanel'
+import { LiveHud } from '../live/hud/LiveHud'
 
 export function HudOverlay() {
   return (
@@ -52,6 +53,8 @@ export function HudOverlay() {
         <LeftRail />
         <BottomBar />
         <ConsolePanel />
+        {/* Live-mode overlays (chooser popover + rejection toasts) — mounts nothing in mock. */}
+        <LiveHud />
       </PopLayerProvider>
     </div>
   )
