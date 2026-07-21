@@ -1,0 +1,239 @@
+{
+  "_provenance": [
+    "REAL recorded Setup (docs 01 Milestone-0 preferred path).",
+    "Captured from a live sc-boardgame server (rulesEngine CatalogFixtures.m1Stub 12-planet",
+    "base-game galaxy) driven through the entire Setup phase into Round 1 Planning by a",
+    "first-legal-command loop over GET /api/legal-commands + POST /api/commands, one command",
+    "per seat until the bottom flow frame left SetupFrame. Then GET /api/view state.routes and",
+    "the placed planet ids (Planet.inPlayerHand == null) were saved verbatim.",
+    "Recorded 2026-07-21. The server ships a hardcoded 2-player startup game (which places only",
+    "4 planets) and its ViewHandler is not registry-aware, so a full 12-player galaxy was",
+    "recorded by temporarily provisioning a 6-seat startup roster (server change reverted after).",
+    "This particular seed produced a spanning tree (11 normal routes for 12 planets) with no",
+    "forced GAL-BG-060 extra route; the forced-extra consistency path is covered separately by",
+    "hand-authored cases in galaxyLayout.test.ts. Six ZAxisRoutes and several dangling stubs are",
+    "present, exercising z-axis snap-id mapping and stub derivation on real data."
+  ],
+  "seq": 79,
+  "recordedForSeat": "player5",
+  "placedPlanetIds": [
+    "bhekar_ro",
+    "vyctor_v",
+    "braken",
+    "helios",
+    "abaddon",
+    "pridewater",
+    "antiga_prime",
+    "tarsonis",
+    "torus",
+    "halcyon",
+    "dylar_iv",
+    "chau_sara"
+  ],
+  "routes": [
+    {
+      "@kind": "NormalRoute",
+      "id": 0,
+      "a": {
+        "planet": "dylar_iv",
+        "side": "NORTH"
+      },
+      "b": {
+        "planet": "tarsonis",
+        "side": "NORTH"
+      }
+    },
+    {
+      "@kind": "NormalRoute",
+      "id": 1,
+      "a": {
+        "planet": "dylar_iv",
+        "side": "EAST"
+      },
+      "b": {
+        "planet": "abaddon",
+        "side": "EAST"
+      }
+    },
+    {
+      "@kind": "NormalRoute",
+      "id": 2,
+      "a": {
+        "planet": "abaddon",
+        "side": "WEST"
+      },
+      "b": {
+        "planet": "braken",
+        "side": "NORTH"
+      }
+    },
+    {
+      "@kind": "NormalRoute",
+      "id": 3,
+      "a": {
+        "planet": "braken",
+        "side": "EAST"
+      },
+      "b": {
+        "planet": "antiga_prime",
+        "side": "NORTH"
+      }
+    },
+    {
+      "@kind": "NormalRoute",
+      "id": 4,
+      "a": {
+        "planet": "antiga_prime",
+        "side": "SOUTH"
+      },
+      "b": {
+        "planet": "chau_sara",
+        "side": "NORTH"
+      }
+    },
+    {
+      "@kind": "NormalRoute",
+      "id": 5,
+      "a": {
+        "planet": "antiga_prime",
+        "side": "WEST"
+      },
+      "b": {
+        "planet": "pridewater",
+        "side": "NORTH"
+      }
+    },
+    {
+      "@kind": "NormalRoute",
+      "id": 6,
+      "a": {
+        "planet": "chau_sara",
+        "side": "WEST"
+      },
+      "b": {
+        "planet": "helios",
+        "side": "NORTH"
+      }
+    },
+    {
+      "@kind": "NormalRoute",
+      "id": 7,
+      "a": {
+        "planet": "dylar_iv",
+        "side": "SOUTH"
+      },
+      "b": {
+        "planet": "torus",
+        "side": "NORTH"
+      }
+    },
+    {
+      "@kind": "NormalRoute",
+      "id": 8,
+      "a": {
+        "planet": "dylar_iv",
+        "side": "WEST"
+      },
+      "b": {
+        "planet": "bhekar_ro",
+        "side": "NORTH"
+      }
+    },
+    {
+      "@kind": "NormalRoute",
+      "id": 9,
+      "a": {
+        "planet": "bhekar_ro",
+        "side": "SOUTH"
+      },
+      "b": {
+        "planet": "vyctor_v",
+        "side": "EAST"
+      }
+    },
+    {
+      "@kind": "NormalRoute",
+      "id": 10,
+      "a": {
+        "planet": "helios",
+        "side": "EAST"
+      },
+      "b": {
+        "planet": "halcyon",
+        "side": "NORTH"
+      }
+    },
+    {
+      "@kind": "ZAxisRoute",
+      "id": 11,
+      "majorEnd": {
+        "planet": "halcyon",
+        "side": "SOUTH"
+      },
+      "minorEnd": {
+        "planet": "helios",
+        "side": "SOUTH"
+      }
+    },
+    {
+      "@kind": "ZAxisRoute",
+      "id": 12,
+      "majorEnd": {
+        "planet": "helios",
+        "side": "WEST"
+      },
+      "minorEnd": {
+        "planet": "pridewater",
+        "side": "SOUTH"
+      }
+    },
+    {
+      "@kind": "ZAxisRoute",
+      "id": 13,
+      "majorEnd": {
+        "planet": "pridewater",
+        "side": "WEST"
+      },
+      "minorEnd": {
+        "planet": "tarsonis",
+        "side": "SOUTH"
+      }
+    },
+    {
+      "@kind": "ZAxisRoute",
+      "id": 14,
+      "majorEnd": {
+        "planet": "tarsonis",
+        "side": "WEST"
+      },
+      "minorEnd": {
+        "planet": "torus",
+        "side": "EAST"
+      }
+    },
+    {
+      "@kind": "ZAxisRoute",
+      "id": 15,
+      "majorEnd": {
+        "planet": "torus",
+        "side": "SOUTH"
+      },
+      "minorEnd": {
+        "planet": "vyctor_v",
+        "side": "SOUTH"
+      }
+    },
+    {
+      "@kind": "ZAxisRoute",
+      "id": 16,
+      "majorEnd": {
+        "planet": "torus",
+        "side": "WEST"
+      },
+      "minorEnd": {
+        "planet": "vyctor_v",
+        "side": "WEST"
+      }
+    }
+  ]
+}
