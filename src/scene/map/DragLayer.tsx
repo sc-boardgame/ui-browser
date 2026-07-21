@@ -6,9 +6,9 @@
  * (possibly new) anchor — the "snap" is just normal declarative re-render.
  *
  * [Iteration 3, A5] `drag.kind` now selects WHICH floating token to render: 'unitGroup'
- * looks up the group and renders a `UnitChip` (unchanged); 'routeMarker' looks up the
- * placeholder route marker and renders a `RouteMarkerToken` look-alike instead — see
- * RouteMarkerToken.tsx's header comment for the full shared A5/B3 contract.
+ * looks up the group and renders a `UnitModel` (the real per-race model, [B2]); 'routeMarker'
+ * looks up the placeholder route marker and renders a `RouteMarkerToken` look-alike instead —
+ * see RouteMarkerToken.tsx's header comment for the full shared A5/B3 contract.
  */
 import { useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
@@ -19,8 +19,8 @@ import { useUiStore } from '../../state/uiStore'
 import { PLANET_DISC_RADIUS } from '../constants'
 import { DRAG_LIFT_Y, DROP_HIGHLIGHT_COLOR } from '../sceneConstants'
 import { useDragToken } from '../controls/useDragToken'
-import { makeColorOf } from './ownerColor'
-import { UnitChip } from './tokens/UnitChip'
+import { makeOwnerVisuals } from './ownerColor'
+import { UnitModel } from './tokens/UnitModel'
 import { RouteMarkerToken } from './tokens/RouteMarkerToken'
 
 export function DragLayer() {
@@ -30,7 +30,7 @@ export function DragLayer() {
   const planets = useGameStore((s) => s.planets)
   const players = useGameStore((s) => s.players)
   const routeMarkers = useGameStore((s) => s.routeMarkers)
-  const colorOf = useMemo(() => makeColorOf(players), [players])
+  const ownerVisuals = useMemo(() => makeOwnerVisuals(players), [players])
   const floatRef = useRef<Group>(null)
 
   useFrame(() => {
@@ -48,10 +48,12 @@ export function DragLayer() {
     case 'unitGroup': {
       const group = planets.flatMap((p) => p.unitGroups).find((u) => u.id === drag.entityId)
       if (!group) return null
+      const visuals = ownerVisuals(group.ownerId)
       floatingToken = (
-        <UnitChip
+        <UnitModel
           ref={floatRef}
-          color={colorOf(group.ownerId)}
+          modelUrl={visuals.unitModelUrl}
+          color={visuals.color}
           count={group.count}
           emissive={DROP_HIGHLIGHT_COLOR}
           emissiveIntensity={emissiveIntensity}

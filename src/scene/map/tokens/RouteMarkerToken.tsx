@@ -11,12 +11,12 @@
  *    `fromRoute?: string | null` alongside the existing `fromPlanet`, since a route-marker
  *    drag originates at a route snappoint, not a planet).
  *
- *  - This component's props: presentational only, mirrors `UnitChip`'s shape so `DragLayer`
+ *  - This component's props: presentational only, mirrors `UnitModel`'s shape so `DragLayer`
  *    can render a floating look-alike copy via a ref (see `DragLayer.tsx`'s
  *    `switch (drag.kind)` branch for `'routeMarker'`). It does NOT take a routeId/entityId —
  *    the OWNING renderer (`RouteMarkers.tsx` today; a z-axis-stub registrar later) wraps it
  *    in a positioned `<group>` with its own `onPointerDown`, exactly like
- *    `UnitGroupTokens`/`UnitChip`:
+ *    `UnitGroupTokens`/`UnitModel`:
  *      ```tsx
  *      <group position={[world.x, TOKEN_Y, world.z]} onPointerDown={onPointerDown}>
  *        <RouteMarkerToken />
@@ -75,7 +75,7 @@ export const RouteMarkerToken = forwardRef<
   return (
     <group ref={ref} position={position}>
       {/* Low hex prism lying flat: cylinderGeometry's cap plane is XZ, extruded along +Y,
-          matching UnitChip's box-token convention (no extra rotation needed). */}
+          matching UnitModel's box-token convention (no extra rotation needed). */}
       <mesh>
         <cylinderGeometry
           args={[ROUTE_MARKER_RADIUS * 0.7, ROUTE_MARKER_RADIUS * 0.7, ROUTE_MARKER_HEIGHT, 6]}

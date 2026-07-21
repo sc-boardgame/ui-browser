@@ -1,5 +1,5 @@
 /**
- * Draggable unit-group tokens on a planet (doc 04 §6.4 / §5). Each is a UnitChip; a
+ * Draggable unit-group tokens on a planet (doc 04 §6.4 / §5). Each is a UnitModel; a
  * pointer-down begins a token drag (uiStore.drag) and stops propagation so it does NOT
  * start a pan. The chip being dragged hides here — the floating copy lives in <DragLayer/>.
  *
@@ -15,19 +15,20 @@ import type { PlanetId, UnitGroup } from '../../../engine/types'
 import { useUiStore } from '../../../state/uiStore'
 import { TOKEN_Y, UNIT_TOKEN_SIZE } from '../../sceneConstants'
 import type { AreaSnap } from '../areas'
+import type { OwnerVisuals } from '../ownerColor'
 import { clusterOffsets } from './clusterLayout'
-import { UnitChip } from './UnitChip'
+import { UnitModel } from './UnitModel'
 
 export function UnitGroupTokens({
   planetId,
   groups,
   areas,
-  colorOf,
+  ownerVisuals,
 }: {
   planetId: PlanetId
   groups: UnitGroup[]
   areas: AreaSnap[]
-  colorOf: (ownerId: string) => string
+  ownerVisuals: (ownerId: string) => OwnerVisuals
 }) {
   const drag = useUiStore((s) => s.drag)
   const setDrag = useUiStore((s) => s.setDrag)
@@ -54,13 +55,14 @@ export function UnitGroupTokens({
             setDrag({ entityId: g.id, kind: 'unitGroup', fromPlanet: planetId })
           }
           const off = offs[i]
+          const visuals = ownerVisuals(g.ownerId)
           return (
             <group
               key={g.id}
               position={[area.local.x + off.x, TOKEN_Y, area.local.z + off.z]}
               onPointerDown={onPointerDown}
             >
-              <UnitChip color={colorOf(g.ownerId)} count={g.count} />
+              <UnitModel modelUrl={visuals.unitModelUrl} color={visuals.color} count={g.count} />
             </group>
           )
         })
