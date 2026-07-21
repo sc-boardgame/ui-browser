@@ -238,16 +238,22 @@ src/
                                one-way close(); connect/addSeat/switchSeat/setHotseat/resync via
                                useConsole()
     ConsoleContext.ts, useConsole.ts — `{ session (getter), actions }` context plumbing
-    consoleStore.ts            — zustand slice: panel `open`, connection/seat projection, capped
-                                  `eventTail`(200)/`notices`(20), `view`/`viewSeq`, `screen`/
-                                  `screenArg` — frozen shape, independent of gameStore/uiStore
+    consoleStore.ts            — zustand slice: panel `open` (persisted), connection/seat
+                                  projection, a single monotonic seq-deduped `eventTail`(200)
+                                  accumulated across every seat (`appendEvent` also advances
+                                  `lastSeq` on every event), `notices`(20), `view`/`viewSeq`,
+                                  `screen`/`screenArg` — frozen shape, independent of gameStore/
+                                  uiStore
     sessionWiring.ts             — session callbacks → consoleStore + coalesced (one-microtask-
                                    per-burst) view-refresh, only while the panel is open on a
-                                   view-backed screen
-    sessionActions.ts             — addSeat/switchSeat/setHotseat/resync + typed-transport-error →
-                                    notice mapping + per-seat-redaction projection reset
-    connectionConfig.ts            — localStorage-backed `{baseUrl, seats, adminToken?}`, tolerant
-                                     load/coerce, `redactConnection` (masks tokens before logging)
+                                   view-backed screen; seat-change paths reset only the view
+    sessionActions.ts             — addSeat/switchSeat/setHotseat/resync/restoreConnection +
+                                    typed-transport-error → notice mapping + view-only reset on
+                                    redaction change (feed is never reset by a seat switch)
+    connectionConfig.ts            — localStorage-backed `{baseUrl, seats, adminToken?,
+                                     activeSeat?, hotseat?, open?}` — the full state restored on
+                                     mount via `restoreConnection` (StrictMode-safe one-shot);
+                                     tolerant load/coerce, `redactConnection` (masks tokens)
     ConsolePanel.tsx + .css          — right-edge toggle + persistent floating top-right panel
                                        (bespoke, NOT common/Modal.tsx — must survive map clicks);
                                        3 tabs: Log (default, EventFeed) / Actions (DoMenu) /
@@ -272,9 +278,11 @@ src/
                                                    offline label
     browserAnsi.ts                                — padSeq + colorForPlayer (playerColor reuse) —
                                                     tiny presentation layer, no ANSI/Node
-    DoMenu.tsx + .css                               — legal-command drill-down (buildMenuTree,
-                                                      lazy children, context banner, event-driven
-                                                      auto-refresh with path preservation)
+    DoMenu.tsx + .css                               — legal-command drill-down (buildMenuTree
+                                                      incl. orderStacks for planet-named reveal-
+                                                      order labels, lazy children, context banner,
+                                                      rebuilds whenever lastSeq advances — incl.
+                                                      after your own accepted command)
     menuNav.ts                                        — pure `menuReducer` (open/push/pop/rebuild)
                                                         — component-local nav state, never in
                                                         consoleStore
@@ -289,7 +297,11 @@ src/
     PaymentEditor.tsx, CardSetEditor.tsx,
     RetreatEditor.tsx, StartingForcesEditor.tsx              — thin React drivers over
                                                                `sc-console/core`'s pure payment/
-                                                               set/starting-forces editors; the
+                                                               set/starting-forces editors;
+                                                               PaymentEditor also shows a worker
+                                                               availability line + cost "need"
+                                                               hints (core's buildCostOf/
+                                                               workerAvailabilityLine); the
                                                                deferred manual-compose/raw-send
                                                                stretch is a disabled
                                                                `[manual compose]` placeholder in
@@ -561,9 +573,16 @@ app — mounted as one extra sibling inside `HudOverlay.tsx`, independent of `En
   dependency (the server has no login endpoint yet); manual token entry into
   `connectionConfig.ts`'s localStorage is the dev stand-in.
 - **Session & state**: `ConsoleProvider.tsx` owns the one `GameSession`, StrictMode-safe with a
-  deferred one-way `close()`; `consoleStore.ts` (zustand) is a frozen-shape slice fed by
+  deferred one-way `close()`, and — on mount — replays the full persisted connection (seats,
+  active seat, hotseat, panel-open; previously only `baseUrl` survived a reload) via a StrictMode-
+  safe one-shot `restoreConnection`; `consoleStore.ts` (zustand) is a frozen-shape slice fed by
   `sessionWiring.ts` (callback → store + coalesced view-refresh) and `sessionActions.ts` (seat/
-  hotseat/resync + typed-error → notice mapping). Fully independent of the map side's stores.
+  hotseat/resync/restoreConnection + typed-error → notice mapping). A seat switch/resync/hotseat
+  auto-switch resets only the per-seat-redacted **view**; the event feed is a single, monotonic,
+  seq-deduped accumulation across every seat's stream for the whole connection, so it survives a
+  seat switch instead of reloading from that seat's own (gappy) history — and `lastSeq` now
+  advances on every received event, so `DoMenu` (below) rebuilds after your own accepted command
+  too. Fully independent of the map side's stores.
 - **Panel IA**: a right-edge toggle opens a persistent floating top-right panel (bespoke, not
   `common/Modal.tsx` — it must survive clicking the map) organized as three tabs: **Log**
   (`EventFeed`, default) and **Actions** (`DoMenu`) are primary; **Overview** (all seven
@@ -571,11 +590,13 @@ app — mounted as one extra sibling inside `HudOverlay.tsx`, independent of `En
   deviation from the plan's stacked single-column layout, made per user direction during the build
   (see [§11.8](./ui-design/11-console-panel.md#118-deviation-from-the-plan-tabbed-not-stacked)).
   `ConnectBar` + a status line are persistent chrome across all tabs.
-- **Command menu & editors**: `DoMenu.tsx`'s legal-command drill-down (`buildMenuTree`, a pure
-  `menuNav.ts` reducer) → `ConfirmSend.tsx` (label + wire preview + Send/Edit/Back, a pure
-  `submit.ts` outcome classifier) → four thin editor drivers (`PaymentEditor`/`CardSetEditor`/
-  `RetreatEditor`/`StartingForcesEditor`) over `sc-console/core`'s pure editors. No client-side
-  rulebook anywhere. The manual-compose/raw-send stretch was deferred (a disabled
+- **Command menu & editors**: `DoMenu.tsx`'s legal-command drill-down (`buildMenuTree`, now also
+  passed `view.orderStacks` so a reveal-order leaf names the order's planet, a pure `menuNav.ts`
+  reducer) → `ConfirmSend.tsx` (label + wire preview + Send/Edit/Back, a pure `submit.ts` outcome
+  classifier) → four thin editor drivers (`PaymentEditor`/`CardSetEditor`/`RetreatEditor`/
+  `StartingForcesEditor`) over `sc-console/core`'s pure editors — `PaymentEditor` also renders a
+  worker-availability line and cost "need" hints via core's `buildCostOf`/`workerAvailabilityLine`.
+  No client-side rulebook anywhere. The manual-compose/raw-send stretch was deferred (a disabled
   `[manual compose]` placeholder marks it).
 - **Tests**: grew the suite from 309 tests (23 files) to **407 tests (34 files)** — 11 new files
   under `src/console/`, including `importBoundary.test.ts` (guards the `sc-console/core`-only

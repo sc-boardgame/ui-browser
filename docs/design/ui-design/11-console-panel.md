@@ -100,11 +100,14 @@ token entry into `src/console/connectionConfig.ts`'s localStorage-backed store i
 stand-in — a real deployment needs a login/gateway that hands the browser its seat token, which is
 server/identity territory beyond Phase 2. Marked `TODO(phase-prod)` at the connection-config seam.
 
-`src/console/connectionConfig.ts` holds `{ baseUrl, seats: {token, player?}[], adminToken? }`
-under one localStorage key (`sc-console:connection`), with tolerant load/coerce (garbage/missing
-fields default rather than throw), a `redactConnection` helper that masks tokens before anything
-logs a connection object, and a structural `KeyValueStore` interface so tests can inject an
-in-memory store instead of the DOM's `localStorage`.
+`src/console/connectionConfig.ts` holds `{ baseUrl, seats: {token, player?}[], adminToken?,
+activeSeat?, hotseat?, open? }` under one localStorage key (`sc-console:connection`), with
+tolerant load/coerce (garbage/missing fields default rather than throw), a `redactConnection`
+helper that masks tokens before anything logs a connection object (the non-secret fields —
+`activeSeat`/`hotseat`/`open` — pass through verbatim), and a structural `KeyValueStore` interface
+so tests can inject an in-memory store instead of the DOM's `localStorage`. This is the **full**
+persisted shape: earlier in Phase 2 only `baseUrl` survived a reload; seats, the active seat,
+hotseat, and panel-open now do too (§11.4's `restoreConnection`).
 
 ### 11.4 Session & state: `ConsoleProvider` + `consoleStore`
 
@@ -126,31 +129,65 @@ connection fields, rebuilds a new `GameSession`) and exposes `addSeat`/`switchSe
 `resync` — thin wrappers implemented in **`sessionActions.ts`** — via `useConsole()`
 (`{ session (getter), actions }`, throws outside the provider, mirrors `useEngine()`).
 
-**`sessionWiring.ts`**'s `wireSession(session)` is the callback→store glue, called once per
-constructed session: `onEvent` appends to the capped event tail and schedules a **coalesced
-view-refresh** (one `queueMicrotask` per burst, so a flurry of events doesn't trigger a refetch
-per event) that only actually calls `session.view()` while the panel is **open** on a **view-backed
-screen** (not `'status'`, which needs no view); `onConnectionState`/`onTurnChange`/`onNotice` map
-straight onto store setters. `onTurnChange` also re-syncs seat metadata, since a hotseat
-auto-switch changes the active seat under the hood.
+On mount, an effect replays the persisted connection onto that freshly-built session via
+`actions.restoreConnection(session, conn)`: every saved seat token is re-added (each one
+re-resolves to a player and re-persists itself through the normal `addSeat` path), a stale/rotated
+token that no longer resolves is pruned from storage with a notice rather than aborting the rest,
+then the saved `activeSeat` is restored with a `switchSeat` (since `GameSession.addSeat`
+auto-activates whichever seat was added *first*, which may not be the seat that was active when the
+page was closed), then `hotseat`. This is async (re-adding a seat round-trips to the server), so —
+unlike the synchronous, guarded `sessionRef` construction above — it runs from a `useEffect`; a
+`restoredRef` one-shot guard makes it StrictMode-safe (the effect's setup→cleanup→setup double-invoke
+in dev would otherwise re-issue every `addSeat` call a second time).
 
-**`sessionActions.ts`**'s four wrappers (`addSeat`, `switchSeat`, `setHotseat`, `resync`) are plain
-async functions over an already-constructed `GameSession` — not store thunks — so they're
-unit-testable against a fake session with no React rendering. Each maps typed transport errors
-(`AuthError`/`ForbiddenError`/`ApiVersionError`/`ServerUnreachableError`/`BadRequestError`/
-`HttpStatusError`) to a human-readable `consoleStore` notice instead of throwing, and applies the
-"reset the seat projection on redaction change" policy: force a fresh view + clear the event tail
-on the first `addSeat`, any `switchSeat`, and `resync` (a seat switch invalidates everything
-previously shown, since redaction is per-seat).
+**`sessionWiring.ts`**'s `wireSession(session)` is the callback→store glue, called once per
+constructed session: `onEvent` appends to the capped, seq-deduped event tail (below) and schedules
+a **coalesced view-refresh** (one `queueMicrotask` per burst, so a flurry of events doesn't trigger
+a refetch per event) that only actually calls `session.view()` while the panel is **open** on a
+**view-backed screen** (not `'status'`, which needs no view); `onConnectionState`/`onNotice` map
+straight onto store setters. `onTurnChange` also re-syncs seat metadata, since a hotseat
+auto-switch changes the active seat under the hood — when it does, that path resets only the
+**view** (`store.resetView()`), never the event feed, for the same reason `switchSeat` doesn't
+(below).
+
+**`sessionActions.ts`**'s wrappers (`addSeat`, `switchSeat`, `setHotseat`, `resync`, plus
+`restoreConnection` — §11.4 above) are plain async functions over an already-constructed
+`GameSession` — not store thunks — so they're unit-testable against a fake session with no React
+rendering. Each maps typed transport errors (`AuthError`/`ForbiddenError`/`ApiVersionError`/
+`ServerUnreachableError`/`BadRequestError`/`HttpStatusError`) to a human-readable `consoleStore`
+notice instead of throwing, and applies the "reset the **view** on redaction change" policy: force
+a fresh view on the first `addSeat`, any `switchSeat`, and `resync` (a seat switch invalidates the
+previously-shown view, since redaction is per-seat) — but, as of this pass, deliberately does
+**not** touch the event feed on any of those paths. Earlier in Phase 2, a seat switch reset the
+whole seat projection and repopulated the tail from the newly-active seat's own per-seat
+`session.eventLog()`; that dropped whatever arrived on other seats' streams while this seat was
+inactive. The feed is now a single accumulation across every seat for the life of the connection,
+so switching seats no longer loses events — see `consoleStore.appendEvent` below.
 
 **`consoleStore.ts`** (zustand, no middleware) holds only what React must render: panel chrome
-(`open`/`toggleOpen`), the connection/seat projection (`baseUrl`, `connectionState`, `seats`,
-`activeSeat`, `hotseat`, `lastSeq`, `currentPlayer`, `notices` capped at 20), the current view
-(`view`/`viewSeq`) plus a capped event tail (`eventTail`, capped at 200), and which screen the
-Overview tab shows (`screen`/`screenArg`). This shape is **frozen** for Streams C/D — a comment
-marks the one extension point where Stream D *could* add menu/editor fields, but Stream D ended up
-keeping all its state component-local instead (§11.6), so nothing was added there. Narrow-selector
-convention throughout: `useConsoleStore(s => s.connectionState)`, never the whole store.
+(`open`/`toggleOpen`, which now also persists `open` to `connectionConfig`), the connection/seat
+projection (`baseUrl`, `connectionState`, `seats`, `activeSeat`, `hotseat`, `lastSeq`,
+`currentPlayer`, `notices` capped at 20), the current view (`view`/`viewSeq`) plus a capped event
+tail (`eventTail`, capped at 200), and which screen the Overview tab shows (`screen`/`screenArg`).
+This shape is **frozen** for Streams C/D — a comment marks the one extension point where Stream D
+*could* add menu/editor fields, but Stream D ended up keeping all its state component-local instead
+(§11.6), so nothing was added there. Narrow-selector convention throughout:
+`useConsoleStore(s => s.connectionState)`, never the whole store.
+
+`appendEvent` is the **only** place `eventTail` grows, and it is now a single, monotonic,
+seq-deduped accumulation across every seat's stream for the whole connection, not a per-seat
+buffer: an incoming event whose `seq` is `<=` the newest seq already in the tail is dropped (a
+safety net for a resync/re-bootstrap re-delivering something the tail already has), otherwise it's
+appended and `lastSeq` advances to it. That last part matters beyond the Log tab — `lastSeq`
+previously only moved via `syncSeatMeta` (seat/hotseat ops), so it lagged behind your own just-sent
+command until something else nudged a seat sync; now every accepted event — including the one
+narrating your *own* command — advances it, so §11.6's `DoMenu` sees its `builtAtSeq` go stale and
+rebuilds immediately, flipping to "Nothing to do — waiting for …" instead of continuing to show the
+options that just got resolved. Two setters split what used to be one: `resetView` clears only
+`view`/`viewSeq` (used by every seat-change path — switch, resync, hotseat auto-switch, first
+`addSeat`); `resetSeatProjection` additionally clears `eventTail` and is called **only** by
+`connect()`, since a new base URL genuinely starts a fresh session and a fresh feed. The old
+`setEventTail` (replace-the-whole-tail, used to repopulate a seat's own history on switch) is gone.
 
 `consoleStore` is **fully independent** of `gameStore`/`uiStore`/`MockEngineClient` — no import in
 either direction. The console owns its own session and its own store, by design (the phase-2 plan's
@@ -201,8 +238,12 @@ without React.
 `fmtCtx = { viewer: session.activeSeat, catalog: session.catalog }` — the same context shape the
 terminal's `tui/context.ts` builds, rebuilt here with zero Node code. Redaction is entirely
 server-side/formatter-driven already (e.g. "you drew your starting hand" vs. "player2 drew their
-starting hand") — no client-side hiding logic. Auto-scrolls to the newest line unless the user has
-scrolled up (a `stickToBottomRef`, 24px threshold). Seq numbers are dimmed/padded via
+starting hand") — no client-side hiding logic. Because `eventTail` (§11.4) is one seq-deduped
+accumulation across every seat's stream rather than a per-seat buffer, switching the active seat
+re-renders each line's redaction (`fmtCtx.viewer` changes) but never drops or reloads the
+underlying events — the Log tab's history is gap-free across seat switches. Auto-scrolls to the
+newest line unless the user has scrolled up (a `stickToBottomRef`, 24px threshold). Seq numbers are
+dimmed/padded via
 **`browserAnsi.ts`** (`padSeq`) — a tiny, optional, presentation-only stand-in for the terminal's
 Node-only `tui/ansi.ts` (picocolors), also providing `colorForPlayer` (a deterministic string-hash
 → `playerColor()` mapping, reusing `state/palette.ts` for cross-app color consistency, though
@@ -222,13 +263,19 @@ convention (§ frozen contracts, `ui-design.md`).
 **`DoMenu.tsx`** is a "do ▸ open command menu" affordance and legal-command drill-down — the React
 re-expression of the terminal's `doMenu.ts`. On open it fetches `session.legalCommands()` (empty
 ⇒ a "Nothing to do — waiting for …" line built from `session.status()`), builds the lazy
-`buildMenuTree(legal, { catalog, routes })`, derives a presentation-only **context banner** from
-the view's top frame (`SetupFrame`/`PlanningFrame`/`ExecutionFrame`/`BuildFrame`/`MobilizeFrame`/
-`BattleFrame`/`RegroupingFrame`/`GameOverFrame`, each phrased as "why these commands are on offer"),
-and renders the current level as a clickable list. Whenever `consoleStore.lastSeq` advances past
-the seq the tree was built at (another seat acted), the menu re-fetches and rebuilds, preserving
-the navigation path where the same group labels still exist and otherwise resetting toward the
-root with a "some options changed" notice.
+`buildMenuTree(legal, { catalog, routes, orderStacks: view.orderStacks })` — `orderStacks` lets a
+`RevealOrder` leaf's label name the order's planet (core's `labels.ts`, "reveal your face-down
+order (#N) on \<Planet\>" instead of a bare `(#N)`) — derives a presentation-only **context banner**
+from the view's top frame (`SetupFrame`/`PlanningFrame`/`ExecutionFrame`/`BuildFrame`/
+`MobilizeFrame`/`BattleFrame`/`RegroupingFrame`/`GameOverFrame`, each phrased as "why these commands
+are on offer"), and renders the current level as a clickable list. Whenever `consoleStore.lastSeq`
+advances past the seq the tree was built at, the menu re-fetches and rebuilds, preserving the
+navigation path where the same group labels still exist and otherwise resetting toward the root
+with a "some options changed" notice. Since `lastSeq` now advances on **every** received event
+(§11.4's `appendEvent`), this fires after another seat's move *and* after your own — submitting a
+command and having it accepted rebuilds the menu against the post-command legal set immediately,
+correctly flipping to "Nothing to do — waiting for …" rather than continuing to show options that
+no longer apply.
 
 Navigation is a **pure reducer**, **`menuNav.ts`**'s `menuReducer` (`open`/`push`/`pop`/`rebuild`
 actions over `{ levels, path, builtAtSeq, pathTruncated }`) — component-local state, never added
@@ -256,7 +303,11 @@ Four thin React **editor drivers**, each a component over a pure `core` editor m
 
 - **`PaymentEditor.tsx`** — one row per spendable resource card with −/+ (clamp at 0, no upper
   clamp — the server validates), reset-to-suggested / clear-all, an advisory tally line; over
-  `buildPaymentOptions`/`createPaymentState`/`inc`/`dec`/`reset`/`clearAll`/`toWire`.
+  `buildPaymentOptions`/`createPaymentState`/`inc`/`dec`/`reset`/`clearAll`/`toWire`. Also shows a
+  `workers: N available · M unavailable` header (core's `workerAvailabilityLine`) and, when the
+  build command's cost can be derived from the catalog (core's `buildCostOf` — falls back to
+  `undefined`, never a false zero, when it can't), passes that `Cost` into `tallyLine` so the "(need
+  X mineral / Y gas)" hints render alongside the running tally while spending.
 - **`CardSetEditor.tsx`** — a checkbox list of the viewer's hand for `DiscardCombatCards`,
   preselected from the canonical set; over `cardSetChoices`/`withCards`.
 - **`RetreatEditor.tsx`** — a checkbox list of the viewer's units in the open battle's area for
@@ -286,9 +337,9 @@ before this work — §9). All 11 new files live under `src/console/`:
 |---|---|
 | `connectionConfig.test.ts` | Load/save/coerce/redact round-trips against a fake `KeyValueStore`; tolerant defaulting on garbage/missing JSON |
 | `importBoundary.test.ts` | Scans every non-test `src/console/**` source: no `node:*`/Node-builtin import, no reach into `ui-console/src/**`, no import of the Node-only `tui`, no import of a `core/**/*.test.ts` — the boundary guard for §11.2's seam |
-| `consoleStore.test.ts` | The zustand slice's setters/caps (`EVENT_TAIL_CAP`/`NOTICE_CAP`), `resetSeatProjection`, `syncSeatMeta` |
-| `sessionWiring.test.ts` | `wireSession`'s callback→store wiring against a real `GameSession` + a fake `ServerClientLike`/`streamFactory` — no network, no React |
-| `sessionActions.test.ts` | `addSeat`/`switchSeat`/`setHotseat`/`resync`'s success paths, error→notice mapping per typed transport error, and the seat-projection-reset policy |
+| `consoleStore.test.ts` | The zustand slice's setters/caps (`EVENT_TAIL_CAP`/`NOTICE_CAP`), `appendEvent`'s seq-dedup + `lastSeq` advance, `resetView` vs. `resetSeatProjection`, `syncSeatMeta` |
+| `sessionWiring.test.ts` | `wireSession`'s callback→store wiring against a real `GameSession` + a fake `ServerClientLike`/`streamFactory` — no network, no React; the hotseat-auto-switch path resets only the view, not the feed |
+| `sessionActions.test.ts` | `addSeat`/`switchSeat`/`setHotseat`/`resync`'s success paths, error→notice mapping per typed transport error, the view-only reset policy (feed untouched), and `restoreConnection`'s seat re-add / stale-token pruning / active-seat / hotseat replay |
 | `menuNav.test.ts` | `menuReducer`'s `open`/`push`/`pop`/`rebuild`, path-preservation and truncation-detection on `rebuild` |
 | `submit.test.ts` | `runSubmit`'s five outcome branches against a fake `{ submit }` session |
 | `screenSelection.test.ts` | `defaultScreen`'s battle/setup/board frame-stack logic against minimal fake views |
