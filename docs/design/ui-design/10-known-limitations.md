@@ -158,6 +158,39 @@ against the server, not the mock fixtures):
   depth, rendering the back upside-down, caught from real play and corrected to the Z-axis
   rotation before shipping). Neither `defend.jpg` nor the shared `specialorder.jpg` is copied or
   referenced anywhere anymore.
+  **Regression #3, reported from real play and fixed in the pass right after that**: Regression
+  #2's fix rotated face-down orders and left revealed orders unrotated, on the UNVERIFIED
+  assumption that hexagon.obj's default pose shows the type-icon cap. That was backwards, and
+  produced exactly the opposite of the intended fix — every REVEALED order showed the generic
+  back, and every FACE-DOWN order showed the (hardcoded, since `ORDER_MARKER_BACK_SOURCE_KIND`
+  is `'build'`) build icon, regardless of true type — matching the reports "tokens are now always
+  revealed when placed" / "always shows the build icon". This was caught the same way the wrong
+  UV-hypothesis for Regression #1 was: not by re-deriving UV math a third time, but by actually
+  looking — a real headless-Chromium screenshot of the running mock app (a temporary Playwright
+  driver against system Chromium, `npm run dev` + `chromium.launch`) showed Tarsonis's revealed
+  `research` order (unrotated) rendering Aldaris's generic back glyph, and Vyctor V's face-down
+  `unknown` order (rotated) rendering Aldaris's build icon. Direct parsing of `hexagon.obj`
+  explains why: the model's default-facing +Y cap has UV `v` in the LOW half, and three.js's
+  default `Texture.flipY = true` (no override anywhere in this codebase) makes low `v` sample the
+  source JPG's BOTTOM raster rows — where the generic-back art lives, not the icon (confirmed
+  separately by cropping the raw JPGs). So the mapping was exactly inverted: revealed kinds need
+  the ROTATED pose to show the icon; `'unknown'` needs the UNROTATED pose to show the back.
+  `src/scene/map/tokens/orderMarkerAssets.ts`'s new `orderMarkerRotationZ(kind)` now encodes this
+  screenshot-verified mapping directly (replacing the previous `FACE_UP_ROTATION`/
+  `FACE_DOWN_ROTATION`-by-kind pair, whose names baked in the wrong direction). Re-screenshotted
+  after the fix: Vyctor V's face-down order now shows Aldaris's generic back, Tarsonis's revealed
+  `research` now shows its icon, and Bhekar Ro's revealed `build` shows Queen of Blades's build
+  icon in her own color — all as intended. The X-vs-Z rotation-axis choice from Regression #2 is
+  unaffected; only which kind gets rotated changed.
+  Separately verified and found CORRECT (no bug, no fix needed): the order-stack bottom→top
+  ordering end to end — `src/live/projection/projectView.ts` preserves the wire array's order
+  into `PlanetState.orderSlots` with no reverse/sort, `src/scene/map/tokens/layout.ts`'s
+  `orderStackY(index, ...)` is monotonically increasing in `index` (last array element = highest
+  Y = visually on top), and `OrderSlots.tsx`'s `topIndex = slots.length - 1` /
+  `src/live/commandBridge.ts`'s reveal-order matching both target that same last element
+  consistently. A user report of a newly placed order appearing "below" an existing one is fully
+  explained by Regression #3 above (a face-down order rendering the wrong, icon-revealing cap
+  could read as "the wrong marker is showing"), not by a stacking-order bug.
 
 **Resolved in a second live-testing bug-fix pass** (three art-coverage bugs reported from real play
 — planets rendered untextured, combat cards showed only placeholder faces, resource cards showed

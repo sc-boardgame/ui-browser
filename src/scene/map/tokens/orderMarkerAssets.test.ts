@@ -7,6 +7,7 @@ import {
   isOrderMarkerFaceDown,
   orderMarkerArt,
   orderMarkerLeaderSlug,
+  orderMarkerRotationZ,
 } from './orderMarkerAssets'
 
 describe('orderMarkerLeaderSlug — heroArt path -> leader slug', () => {
@@ -81,5 +82,28 @@ describe('isOrderMarkerFaceDown', () => {
     expect(isOrderMarkerFaceDown('build')).toBe(false)
     expect(isOrderMarkerFaceDown('mobilize')).toBe(false)
     expect(isOrderMarkerFaceDown('research')).toBe(false)
+  })
+})
+
+describe('orderMarkerRotationZ — regression fix #3: the empirically-verified (not assumed) mesh rotation', () => {
+  it('rotates revealed kinds 180° about Z so hexagon.obj shows the type-icon cap', () => {
+    // Screenshot evidence (see commit message): an unrotated revealed order rendered the
+    // GENERIC BACK, not its icon — so revealed kinds need the Math.PI rotation to show the icon.
+    expect(orderMarkerRotationZ('build')).toBe(Math.PI)
+    expect(orderMarkerRotationZ('mobilize')).toBe(Math.PI)
+    expect(orderMarkerRotationZ('research')).toBe(Math.PI)
+  })
+
+  it("leaves 'unknown' (face-down) unrotated so hexagon.obj shows the generic back cap", () => {
+    // Screenshot evidence: a rotated face-down order rendered the ICON (the reported bug) — so
+    // 'unknown' needs the UNROTATED (0) pose to show the back instead.
+    expect(orderMarkerRotationZ('unknown')).toBe(0)
+  })
+
+  it('agrees with isOrderMarkerFaceDown for every kind (rotated iff NOT face-down)', () => {
+    for (const kind of ORDER_MARKER_KINDS) {
+      const rotated = orderMarkerRotationZ(kind) === Math.PI
+      expect(rotated).toBe(!isOrderMarkerFaceDown(kind))
+    }
   })
 })
