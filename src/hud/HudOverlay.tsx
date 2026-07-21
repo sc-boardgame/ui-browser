@@ -27,9 +27,10 @@
  * <ConsolePanel> (hookup Phase 2, Stream C, docs
  * .../hookup1-plan/hookup1-phase2/03-panel-shell-and-screens.md) is a self-contained
  * "visualization of the separate ui-console/ application": a right-edge toggle + a persistent
- * floating panel driving its OWN `GameSession` against the real server, wired up by
- * <ConsoleProvider> (independent of EngineProvider/gameStore/the mock-driven map by design — see
- * the phase-2 README's scope guards). Mounted as a sibling AFTER <BottomBar>, inside
+ * floating panel driving the shared `GameSession`. As of hookup Phase 3 (doc 02 §2.1),
+ * <ConsoleProvider> is hoisted to the App root (above <EngineProvider>, so the map side can reach
+ * the SAME session too) — this component renders <ConsolePanel> bare, using that ambient
+ * provider, rather than wrapping it in its own. Mounted as a sibling AFTER <BottomBar>, inside
  * <PopLayerProvider> per doc 03's mount-point note (it may, but does not currently, use the
  * shared pop-layer portal — see ConsolePanel.tsx).
  */
@@ -38,7 +39,6 @@ import { LeftRail } from './left/LeftRail'
 import { BottomBar } from './bottom/BottomBar'
 import { PlayBoundary } from './PlayBoundary'
 import { PopLayerProvider } from './common/PopLayer'
-import { ConsoleProvider } from '../console/ConsoleProvider'
 import { ConsolePanel } from '../console/ConsolePanel'
 
 export function HudOverlay() {
@@ -51,9 +51,7 @@ export function HudOverlay() {
         <TopBar />
         <LeftRail />
         <BottomBar />
-        <ConsoleProvider>
-          <ConsolePanel />
-        </ConsoleProvider>
+        <ConsolePanel />
       </PopLayerProvider>
     </div>
   )

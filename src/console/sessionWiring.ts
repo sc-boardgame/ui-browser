@@ -8,11 +8,28 @@
  *  1. Registers `session.on({...})` — each callback does one cheap, discrete `consoleStore`
  *     update (no per-frame work; SSE bursts are already debounced upstream by the session).
  *  2. Installs the view-refresh policy: `onEvent` marks the view stale and schedules a coalesced
- *     refetch (one microtask per burst) that only actually calls `session.view()` while the panel
- *     is open and showing a view-backed screen (i.e. not 'status', which needs no view).
+ *     refetch (one microtask per burst) that only actually calls `session.view()` while EITHER the
+ *     panel is open and showing a view-backed screen (i.e. not 'status', which needs no view) OR
+ *     the live map wants a current view (hookup Phase 3, doc 02 §2.4 — "the panel needs it OR the
+ *     live map is on"; without this widening the map goes stale whenever the panel is closed).
+ *     This module stays the single owner of "when do we refetch" for BOTH consumers: it already
+ *     writes `consoleStore.view`/`viewSeq`, which `src/live/liveWiring.ts` subscribes to and
+ *     re-projects/re-seeds from when live — see that module for the rest of the re-seed loop.
  */
 import type { GameSession } from 'sc-console/core'
-import { useConsoleStore } from './consoleStore'
+import { useConsoleStore, type ConsoleStore } from './consoleStore'
+
+/**
+ * Whether the live map currently wants a fresh view — `mapLive && activeSeat !== null`, read
+ * directly off `consoleStore`'s own fields. This is deliberately a re-expression of
+ * `src/live/liveMode.ts`'s `isLiveMode` policy rather than an import of it: the import boundary is
+ * `live → console`, never the reverse (`src/live/importBoundary.test.ts` enforces `console/**`
+ * staying free of any `live/**` import). Exported so `src/live/liveMode.test.ts` can assert the
+ * two predicates never drift apart.
+ */
+export function liveMapWantsView(s: Pick<ConsoleStore, 'mapLive' | 'activeSeat'>): boolean {
+  return s.mapLive && s.activeSeat !== null
+}
 
 /** Wires one `GameSession`'s callbacks into `consoleStore`. Call once per constructed session
  *  (`ConsoleProvider` calls this at mount and again after every `connect()` reconstruction). */
@@ -24,8 +41,9 @@ export function wireSession(session: GameSession): void {
     refreshQueued = true
     queueMicrotask(() => {
       refreshQueued = false
-      const { open, screen } = useConsoleStore.getState()
-      if (!open || screen === 'status') return
+      const state = useConsoleStore.getState()
+      const panelWantsView = state.open && state.screen !== 'status'
+      if (!panelWantsView && !liveMapWantsView(state)) return
       session
         .view()
         .then(({ seq, view }) => {

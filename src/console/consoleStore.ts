@@ -40,6 +40,9 @@ export interface ConsoleStore {
   /** Flips `open` and persists it to `connectionConfig` (best-effort; a no-op with no ambient
    *  `localStorage`, e.g. under test) so a reload restores the panel to how it was left. */
   toggleOpen: () => void
+  /** Sets `mapLive` and persists it to `connectionConfig` (same best-effort pattern as
+   *  `toggleOpen`) — the "Map: live/mock" toggle in `ConnectBar`. */
+  setMapLive: (on: boolean) => void
 
   // ---- connection & seats (projected from the session; see syncSeatMeta) ----
   /** Not itself a session getter (GameSession has no `.baseUrl`) — tracked here by
@@ -50,6 +53,12 @@ export interface ConsoleStore {
   activeSeat: string | null
   hotseat: boolean
   lastSeq: number | undefined
+  /**
+   * The persisted "Map: live/mock" opt-out (hookup Phase 3, doc 02 §2.2) — default `true`. Live
+   * mode itself is `src/live/liveMode.ts`'s `isLiveMode({activeSeat, mapLive})`; this field is
+   * just the manual-override half of that policy. Same persistence pattern as `toggleOpen`.
+   */
+  mapLive: boolean
   /** The server's current-turn player, from `onTurnChange` (a hotseat auto-switch fires this
    *  too, since the active seat changes under the hood). */
   currentPlayer: string | null
@@ -117,6 +126,7 @@ export const useConsoleStore = create<ConsoleStore>((set) => ({
   activeSeat: null,
   hotseat: false,
   lastSeq: undefined,
+  mapLive: true,
   currentPlayer: null,
   notices: [],
   view: undefined,
@@ -130,6 +140,12 @@ export const useConsoleStore = create<ConsoleStore>((set) => ({
       const open = !s.open
       saveConnection({ ...loadConnection(), open })
       return { open }
+    }),
+
+  setMapLive: (on) =>
+    set(() => {
+      saveConnection({ ...loadConnection(), mapLive: on })
+      return { mapLive: on }
     }),
 
   setBaseUrl: (baseUrl) => set({ baseUrl }),

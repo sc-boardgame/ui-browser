@@ -4,6 +4,11 @@
  * a hotseat toggle, a connection indicator, a resync button, and a transient notices area — all
  * driven by Stream B's `useConsole().actions` + `consoleStore`. Contains no transport/game logic
  * of its own; every control is a thin call into an already-implemented action.
+ *
+ * The "Map: live" toggle (hookup Phase 3, doc 02 §2.2) is the manual opt-out over
+ * `consoleStore.mapLive` — unlike the other controls here, it has NO session dependency (it's a
+ * pure store + persistence action, same shape as `toggleOpen`), so it reads/writes
+ * `consoleStore` directly rather than going through `useConsole().actions`.
  */
 import { useState } from 'react'
 import { useConsole } from './useConsole'
@@ -18,6 +23,8 @@ export function ConnectBar() {
   const seats = useConsoleStore((s) => s.seats)
   const activeSeat = useConsoleStore((s) => s.activeSeat)
   const hotseat = useConsoleStore((s) => s.hotseat)
+  const mapLive = useConsoleStore((s) => s.mapLive)
+  const setMapLive = useConsoleStore((s) => s.setMapLive)
   const connectionState = useConsoleStore((s) => s.connectionState)
   const notices = useConsoleStore((s) => s.notices)
 
@@ -102,6 +109,10 @@ export function ConnectBar() {
             onChange={(e) => actions.setHotseat(e.target.checked)}
           />
           hotseat
+        </label>
+        <label className="console-connect__maplive" title="Map renders the real game once a seat is active; turn off to keep it on mock fixtures.">
+          <input type="checkbox" checked={mapLive} onChange={(e) => setMapLive(e.target.checked)} />
+          map: live
         </label>
         <span
           className={`console-connect__indicator console-connect__indicator--${label}`}

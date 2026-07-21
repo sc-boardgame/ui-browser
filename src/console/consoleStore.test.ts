@@ -12,6 +12,7 @@ function resetStore(): void {
     activeSeat: null,
     hotseat: false,
     lastSeq: undefined,
+    mapLive: true,
     currentPlayer: null,
     notices: [],
     view: undefined,
@@ -128,6 +129,63 @@ describe('consoleStore: panel chrome', () => {
       useConsoleStore.getState().toggleOpen()
       const stored = JSON.parse(memory.get(CONSOLE_CONNECTION_KEY)!)
       expect(stored.open).toBe(true)
+      expect(stored.baseUrl).toBe('http://localhost:7070')
+      expect(stored.seats).toEqual([{ token: 't1', player: 'p1' }])
+    })
+  })
+})
+
+describe('consoleStore: mapLive (hookup Phase 3 "Map: live/mock" toggle)', () => {
+  it('defaults to true', () => {
+    expect(useConsoleStore.getState().mapLive).toBe(true)
+  })
+
+  it('setMapLive sets the flag', () => {
+    useConsoleStore.getState().setMapLive(false)
+    expect(useConsoleStore.getState().mapLive).toBe(false)
+    useConsoleStore.getState().setMapLive(true)
+    expect(useConsoleStore.getState().mapLive).toBe(true)
+  })
+
+  // Same reload-survival pattern as toggleOpen: setMapLive persists via the ambient localStorage
+  // stand-in installed for this block.
+  describe('setMapLive persistence (via ambient localStorage)', () => {
+    let memory: Map<string, string>
+    let fakeLocalStorage: KeyValueStore
+    const original = (globalThis as { localStorage?: KeyValueStore }).localStorage
+
+    beforeEach(() => {
+      memory = new Map()
+      fakeLocalStorage = {
+        getItem: (k) => (memory.has(k) ? memory.get(k)! : null),
+        setItem: (k, v) => void memory.set(k, v),
+        removeItem: (k) => void memory.delete(k),
+      }
+      ;(globalThis as { localStorage?: KeyValueStore }).localStorage = fakeLocalStorage
+    })
+
+    afterEach(() => {
+      ;(globalThis as { localStorage?: KeyValueStore }).localStorage = original
+    })
+
+    it('persists mapLive:true/false under the documented storage key', () => {
+      useConsoleStore.getState().setMapLive(false)
+      let stored = JSON.parse(memory.get(CONSOLE_CONNECTION_KEY)!)
+      expect(stored.mapLive).toBe(false)
+
+      useConsoleStore.getState().setMapLive(true)
+      stored = JSON.parse(memory.get(CONSOLE_CONNECTION_KEY)!)
+      expect(stored.mapLive).toBe(true)
+    })
+
+    it('preserves previously-persisted seats/baseUrl alongside the new mapLive value', () => {
+      memory.set(
+        CONSOLE_CONNECTION_KEY,
+        JSON.stringify({ baseUrl: 'http://localhost:7070', seats: [{ token: 't1', player: 'p1' }] }),
+      )
+      useConsoleStore.getState().setMapLive(false)
+      const stored = JSON.parse(memory.get(CONSOLE_CONNECTION_KEY)!)
+      expect(stored.mapLive).toBe(false)
       expect(stored.baseUrl).toBe('http://localhost:7070')
       expect(stored.seats).toEqual([{ token: 't1', player: 'p1' }])
     })

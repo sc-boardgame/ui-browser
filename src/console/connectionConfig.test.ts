@@ -81,6 +81,20 @@ describe('connectionConfig round-trip', () => {
     saveConnection(conn, store)
     expect(loadConnection(store)).toEqual(conn)
   })
+
+  it('round-trips mapLive alongside the other flags (hookup Phase 3 "Map: live/mock" toggle)', () => {
+    const store = memoryStore()
+    const conn: ConsoleConnection = { baseUrl: '', seats: [], mapLive: false }
+    saveConnection(conn, store)
+    expect(loadConnection(store)).toEqual(conn)
+  })
+
+  it('round-trips mapLive:true explicitly too (not dropped as the "default")', () => {
+    const store = memoryStore()
+    const conn: ConsoleConnection = { baseUrl: '', seats: [], mapLive: true }
+    saveConnection(conn, store)
+    expect(loadConnection(store)).toEqual(conn)
+  })
 })
 
 describe('connectionConfig missing-key / garbage tolerance', () => {
@@ -110,22 +124,24 @@ describe('connectionConfig missing-key / garbage tolerance', () => {
     expect(loadConnection(store).adminToken).toBeUndefined()
   })
 
-  it('defaults activeSeat/hotseat/open when keys are missing', () => {
+  it('defaults activeSeat/hotseat/open/mapLive when keys are missing', () => {
     const store = memoryStore({ [CONSOLE_CONNECTION_KEY]: JSON.stringify({ baseUrl: '' }) })
     const conn = loadConnection(store)
     expect(conn.activeSeat).toBeUndefined()
     expect(conn.hotseat).toBeUndefined()
     expect(conn.open).toBeUndefined()
+    expect(conn.mapLive).toBeUndefined() // tolerant: absent, not defaulted to true, at THIS layer
   })
 
-  it('drops wrong-typed activeSeat/hotseat/open instead of throwing', () => {
+  it('drops wrong-typed activeSeat/hotseat/open/mapLive instead of throwing', () => {
     const store = memoryStore({
-      [CONSOLE_CONNECTION_KEY]: JSON.stringify({ activeSeat: 42, hotseat: 'yes', open: 'no' }),
+      [CONSOLE_CONNECTION_KEY]: JSON.stringify({ activeSeat: 42, hotseat: 'yes', open: 'no', mapLive: 'yes' }),
     })
     const conn = loadConnection(store)
     expect(conn.activeSeat).toBeUndefined()
     expect(conn.hotseat).toBeUndefined()
     expect(conn.open).toBeUndefined()
+    expect(conn.mapLive).toBeUndefined()
   })
 
   it('ignores an empty-string activeSeat', () => {
@@ -133,13 +149,14 @@ describe('connectionConfig missing-key / garbage tolerance', () => {
     expect(loadConnection(store).activeSeat).toBeUndefined()
   })
 
-  it('coerces boolean hotseat/open verbatim, including false', () => {
+  it('coerces boolean hotseat/open/mapLive verbatim, including false', () => {
     const store = memoryStore({
-      [CONSOLE_CONNECTION_KEY]: JSON.stringify({ hotseat: true, open: false }),
+      [CONSOLE_CONNECTION_KEY]: JSON.stringify({ hotseat: true, open: false, mapLive: false }),
     })
     const conn = loadConnection(store)
     expect(conn.hotseat).toBe(true)
     expect(conn.open).toBe(false)
+    expect(conn.mapLive).toBe(false)
   })
 })
 
@@ -179,10 +196,11 @@ describe('connectionConfig no token leakage', () => {
     expect(red.adminToken).toBe('***cret')
   })
 
-  it('redactConnection passes activeSeat/hotseat/open through verbatim (not secrets)', () => {
-    const red = redactConnection({ ...conn, activeSeat: 'player1', hotseat: true, open: false })
+  it('redactConnection passes activeSeat/hotseat/open/mapLive through verbatim (not secrets)', () => {
+    const red = redactConnection({ ...conn, activeSeat: 'player1', hotseat: true, open: false, mapLive: false })
     expect(red.activeSeat).toBe('player1')
     expect(red.hotseat).toBe(true)
     expect(red.open).toBe(false)
+    expect(red.mapLive).toBe(false)
   })
 })

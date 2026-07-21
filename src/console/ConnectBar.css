@@ -50,7 +50,8 @@
   min-width: 0;
 }
 
-.console-connect__hotseat {
+.console-connect__hotseat,
+.console-connect__maplive {
   display: flex;
   align-items: center;
   gap: 3px;

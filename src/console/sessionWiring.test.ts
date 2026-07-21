@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GameSession, type GameStatus, type PlayerView, type StreamFactoryOptions } from 'sc-console/core'
 import { useConsoleStore } from './consoleStore'
-import { wireSession } from './sessionWiring'
+import { liveMapWantsView, wireSession } from './sessionWiring'
 
 function makeView(player: string): PlayerView {
   return {
@@ -99,6 +99,9 @@ function resetStore(): void {
     activeSeat: null,
     hotseat: false,
     lastSeq: undefined,
+    // Default false here: these tests are about the PANEL-open gate unless a test explicitly
+    // opts into the widened "live map wants it" half (see the describe block below).
+    mapLive: false,
     currentPlayer: null,
     notices: [],
     view: undefined,
@@ -202,6 +205,52 @@ describe('wireSession: onTurnChange', () => {
 
     await vi.advanceTimersByTimeAsync(30) // virtual — no real elapsed time
     expect(useConsoleStore.getState().currentPlayer).toBe('player2')
+  })
+})
+
+// Hookup Phase 3 doc 02 §2.4: the coalesced view-refetch must ALSO run when the live map wants a
+// current view, even with the panel closed/on the status screen — else the map goes stale the
+// moment the panel is closed. `liveMapWantsView` is the exported predicate the gate is built on
+// (see sessionWiring.ts's header comment for why it's not just `isLiveMode` imported from
+// `src/live/liveMode.ts`).
+describe('wireSession: widened gate — live map wants a view (doc 02 §2.4)', () => {
+  it('liveMapWantsView is mapLive && activeSeat !== null', () => {
+    expect(liveMapWantsView({ mapLive: true, activeSeat: 'player1' })).toBe(true)
+    expect(liveMapWantsView({ mapLive: true, activeSeat: null })).toBe(false)
+    expect(liveMapWantsView({ mapLive: false, activeSeat: 'player1' })).toBe(false)
+  })
+
+  it('refetches the view on a panel-closed, status-screen store when the live map wants it', async () => {
+    const f = makeFakes({ t1: 'player1' })
+    await f.session.addSeat('t1')
+    useConsoleStore.setState({ open: false, screen: 'status', mapLive: true, activeSeat: 'player1' })
+    wireSession(f.session)
+
+    f.streamOpts.onEvent(100, { '@kind': 'OrderPlaced' })
+    await flushMicrotasks()
+    expect(useConsoleStore.getState().viewSeq).toBeDefined()
+  })
+
+  it('still does not refetch on a panel-closed, status-screen store when mapLive is off', async () => {
+    const f = makeFakes({ t1: 'player1' })
+    await f.session.addSeat('t1')
+    useConsoleStore.setState({ open: false, screen: 'status', mapLive: false, activeSeat: 'player1' })
+    wireSession(f.session)
+
+    f.streamOpts.onEvent(100, { '@kind': 'OrderPlaced' })
+    await flushMicrotasks()
+    expect(useConsoleStore.getState().viewSeq).toBeUndefined()
+  })
+
+  it('still does not refetch on a panel-closed, status-screen store when mapLive is on but no seat is active', async () => {
+    const f = makeFakes({ t1: 'player1' })
+    await f.session.addSeat('t1')
+    useConsoleStore.setState({ open: false, screen: 'status', mapLive: true, activeSeat: null })
+    wireSession(f.session)
+
+    f.streamOpts.onEvent(100, { '@kind': 'OrderPlaced' })
+    await flushMicrotasks()
+    expect(useConsoleStore.getState().viewSeq).toBeUndefined()
   })
 })
 

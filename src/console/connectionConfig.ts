@@ -1,7 +1,7 @@
 // Browser connection config for the Phase-2 console panel — the localStorage-backed dev
 // stand-in for ui-console's Node flags/env/`sc-console.json` (doc 01 §1.5). Typed load/save of
-// `{ baseUrl, seats, adminToken?, activeSeat?, hotseat?, open? }` under one key — this is the
-// FULL persisted shape that survives a reload; `restoreConnection` (sessionActions.ts) is what
+// `{ baseUrl, seats, adminToken?, activeSeat?, hotseat?, open?, mapLive? }` under one key — this
+// is the FULL persisted shape that survives a reload; `restoreConnection` (sessionActions.ts) is what
 // replays it back onto a freshly-built `GameSession`/store on mount. The connect/seat UI over this
 // lives in Stream C; this module is only the pure load/save/redact helpers (unit-tested).
 //
@@ -41,6 +41,13 @@ export interface ConsoleConnection {
   hotseat?: boolean
   /** Whether the floating panel was open, restored verbatim on mount. Not a secret. */
   open?: boolean
+  /**
+   * The "Map: live/mock" toggle (hookup Phase 3, doc 02 §2.2), restored verbatim on mount. Not a
+   * secret. Tolerant/optional here, same as `hotseat`/`open`: `consoleStore`'s own initial state
+   * supplies the actual default (`true`) — this field being absent from storage means "never
+   * explicitly toggled", not "false".
+   */
+  mapLive?: boolean
 }
 
 /** The single localStorage key everything is stored under. */
@@ -75,6 +82,7 @@ function coerce(raw: unknown): ConsoleConnection {
   }
   if (typeof obj.hotseat === 'boolean') base.hotseat = obj.hotseat
   if (typeof obj.open === 'boolean') base.open = obj.open
+  if (typeof obj.mapLive === 'boolean') base.mapLive = obj.mapLive
   if (Array.isArray(obj.seats)) {
     base.seats = obj.seats
       .filter(
@@ -141,6 +149,7 @@ export function redactConnection(conn: ConsoleConnection): {
   activeSeat?: string
   hotseat?: boolean
   open?: boolean
+  mapLive?: boolean
 } {
   const out: ReturnType<typeof redactConnection> = {
     baseUrl: conn.baseUrl,
@@ -152,6 +161,7 @@ export function redactConnection(conn: ConsoleConnection): {
   if (conn.activeSeat !== undefined) out.activeSeat = conn.activeSeat
   if (conn.hotseat !== undefined) out.hotseat = conn.hotseat
   if (conn.open !== undefined) out.open = conn.open
+  if (conn.mapLive !== undefined) out.mapLive = conn.mapLive
   return out
 }
 

@@ -171,7 +171,8 @@ export async function resync(session: GameSession): Promise<void> {
  * started from nothing. Only THEN is the saved `activeSeat` restored, since `GameSession.addSeat`
  * auto-activates whichever seat is added first, which may not be the seat that was actually active
  * when the page was closed; a `switchSeat` corrects that if needed. `hotseat` is restored last
- * (idempotent, no transport call). `open` has no session dependency and is restored immediately.
+ * (idempotent, no transport call). `open`/`mapLive` have no session dependency and are restored
+ * immediately (mirroring each other — hookup Phase 3 doc 02 §2.2's "Map: live/mock" toggle).
  *
  * Resilience: a seat token that no longer resolves (server restarted / token rotated) rejects
  * inside `addSeat`, which already turns that into a notice instead of throwing — this function
@@ -186,6 +187,7 @@ export async function restoreConnection(
   store?: KeyValueStore,
 ): Promise<void> {
   if (conn.open !== undefined) useConsoleStore.setState({ open: conn.open })
+  if (conn.mapLive !== undefined) useConsoleStore.setState({ mapLive: conn.mapLive })
 
   if (conn.seats.length === 0) return
 
