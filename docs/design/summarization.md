@@ -25,6 +25,23 @@ the untouched mock-driven map/HUD. See [its plan](../agents/tasks/hookup1-plan/h
 and [`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md) for the full as-built detail
 (the deviation from that plan: a tabbed Log/Actions/Overview panel, not the plan's stacked layout).
 
+**Hookup Phase 3** landed on top of Phase 2: the map/HUD can now render and play the **real game**.
+A new `src/live/` subsystem shares the console's one `GameSession`: a pure **projection layer**
+(`live/projection/` — wire `PlayerView`/catalog → the exact mock-shaped `PlayerView`/`Catalog`
+`gameStore.seed()` already takes, including a galaxy-layout derivation from routes), a
+**live mode** (`ConsoleProvider` hoisted to the App root; `EngineProvider` swaps
+`MockEngineClient` for a `SessionEngineClient` whenever a seat is active and the persisted
+"Map: live/mock" toggle allows; re-seed on every view refresh, no client-side event folding), and
+a **gesture→command bridge** (`live/commandBridge.ts` + `liveGestures`/`liveReact`) that turns
+existing UI interactions — unit drags, order-stack clicks, planet-click order placement, Setup
+base clicks, buildable-unit tile drags — into real server commands gated purely by
+`legal-commands` presence, with payment-bearing commands handed to the console panel's own
+confirm/editor flow (`consoleStore.pendingConfirm` mailbox). Mock mode is byte-identical when no
+seat is connected. See the plan in
+[`../agents/tasks/hookup1-plan/hookup1-phase3/`](../agents/tasks/hookup1-plan/hookup1-phase3/README.md),
+the as-built detail in [`ui-design/12-live-map.md`](./ui-design/12-live-map.md), and the
+developer guide [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md).
+
 ## What this project is
 
 `ui-browser` is a **visual + interaction prototype of the main screen** of a digital
@@ -50,7 +67,7 @@ npm install
 npm run dev          # Vite dev server
 npm run build         # tsc -b && vite build — must be clean (no type errors)
 npm run lint           # oxlint — should print nothing on success
-npm test                # vitest run — 34 files, 407 tests, all should pass (post-hookup-Phase-2)
+npm test                # vitest run — 55 files, 721 tests, all should pass (post-hookup-Phase-3)
 ```
 
 Toolchain (from `package.json`, `"version": "0.0.0"`, no `engines` pin): React 19.2, `three` 0.185,
@@ -316,6 +333,48 @@ src/
                                                                   `sc-console/core`, never
                                                                   ui-console/src/tui, core test
                                                                   files, or node:*
+
+  live/                   — [Hookup Phase 3, NEW] the live-map subsystem: shares the console's
+                             one `GameSession`, projects the real wire view onto the untouched
+                             mock-shaped render tree, and turns existing gestures into real
+                             commands; see [ui-design/12-live-map.md](./ui-design/12-live-map.md)
+    projection/              — PURE wire→ui projection (no React/IO/stores):
+      planetIdMap.ts            — engine `PlanetId` ↔ ui/manifest planet id (12 planets, pinned
+                                   against PLANET_MANIFEST + engine connector sides by test)
+      galaxyLayout.ts            — grid pos/rotation/zAxisStubs derived from NormalRoutes in
+                                    RouteId order (rotationY = -quarterTurns·π/2, sign proven by
+                                    test); ui↔wire route-id maps; golden-tested against a real
+                                    recorded 12-planet Setup (__fixtures__/galaxySetup.json)
+      projectView.ts              — wire PlayerView → ui PlayerView + ProjectionIndex
+                                     (unitsByGroup, route maps, planet ids, layout); orders always
+                                     kind:'unknown'; resourceSummary computed here (documented
+                                     deviation); id conventions ug-/order-/tr-…
+      projectCatalog.ts            — wire catalog → ui Catalog; EVENT_CARD_ID_OFFSET namespacing;
+                                      card `art` deliberately unset (placeholder faces render)
+    liveMode.ts               — isLiveMode = mapLive && activeSeat (cross-checked by test against
+                                 sessionWiring's local liveMapWantsView predicate)
+    liveStore.ts               — zustand: {wireView, index, legal, legalSeq} for the bridge
+    SessionEngineClient.ts      — EngineClient impl over GameSession + projection (view/catalog
+                                   seam ONLY; commands go through the bridge, not sendCommand)
+    liveWiring.ts                — consoleStore.viewSeq subscription → project + gameStore.seed +
+                                    coalesced legal-commands refetch (one per burst)
+    sessionRegistry.ts, cameraRegistry.ts — module holders so scene/hud/live code reaches the
+                                   session / CameraController without forbidden import edges
+    commandBridge.ts              — PURE gesture matchers (unit drop / place order / reveal /
+                                     follow-up / place base / build-unit drop) + submitDirect
+                                     outcome classifier; presence-of-legal-command ONLY
+    liveGestures.ts, liveReact.ts — the scene/hud-facing surface (getState actions + hooks)
+    confirmHandoff.ts              — openConfirmFor(cmd): consoleStore.pendingConfirm mailbox →
+                                      console ConfirmSend/editors (payment etc.)
+    buildDrop.ts, buildDragStore.ts — the one DOM→scene drop (BuildableUnits tile → area target)
+    hud/                       — CommandChooser (N-candidate popover + "open in console ▸"),
+                                  LiveToasts (formatRejection toasts, also fed to notices),
+                                  LiveHud (mounts both, live mode only) — self-contained,
+                                  deliberately NOT reusing common/Modal.tsx (live→hud imports are
+                                  forbidden by the boundary tests)
+    importBoundary.test.ts + colocated *.test.ts per module — boundary: scene/hud→live→
+                                  console(store)/core; nothing outside console/ + live/ imports
+                                  `sc-console/core`
 ```
 
 ## The frozen contracts (know these before touching anything)
@@ -371,6 +430,12 @@ placeWorkerOnResource(resourceId: string, delta: number): void
   `resourceSummary: { crystal: ResourceSummary; gas: ResourceSummary }` — all server-provided, the
   UI never sums them itself. Also (shared A5/B3) new `RouteMarkerState { id, routeId }` and optional
   `PlayerView.routeMarkers?: RouteMarkerState[]`, seeded once and owned by `gameStore.routeMarkers`.
+- **[Hookup Phase 3]** `Phase` gained `'SETUP' | 'GAME_OVER'`, and `CardDef.art` became optional
+  (an art-less card renders `hud/common/cardFace.ts`'s data-driven placeholder face). Everything
+  else is untouched **on purpose** — the live projection (`src/live/projection/`) targets this
+  exact contract, which is what let the whole render tree go live unchanged. In live mode the
+  snapshot is re-seeded from projected real views; the optimistic mutations below run only in
+  mock mode (gated at the gesture call sites, never inside the store).
 
 **`uiStore`** (`src/state/uiStore.ts`) — client-local, three-independent (no `THREE.Vector3` in its
 types — plain `{x,y,z}`). Continuous per-frame values (drag position, camera damping) live in
@@ -457,6 +522,10 @@ camera constants (`CAMERA_FOV_DEG=40`, `CAMERA_TILT_DEG=60`, min/max distance `4
 | Add a new reusable modal (iter. 3) | `src/hud/common/Modal.tsx` — generic, feature-free; pass `placement` to reposition/resize |
 | Add a new DOM (non-scene) drag-and-drop interaction (iter. 3) | `src/hud/common/dnd/{useDomDrag.ts, snapRegistry.ts}` — the DOM sibling of `scene/dnd/*` |
 | Change the console panel (hookup Phase 2) — tabs, connect bar, event feed, command menu/editors, or the `sc-console/core` consumption seam | `src/console/` (see [ui-design/11-console-panel.md](./ui-design/11-console-panel.md)) — `ConsolePanel.tsx` (tabs/toggle), `ConnectBar.tsx`/`EventFeed.tsx`/`ScreenView.tsx` (chrome), `DoMenu.tsx`/`ConfirmSend.tsx`/the four `*Editor.tsx` files (Stream D), `ConsoleProvider.tsx`/`consoleStore.ts` (session/state — frozen shape, independent of `gameStore`/`MockEngineClient`); the package boundary itself is `ui-console/package.json`'s `exports["./core"]` + `ui-browser/vite.config.ts`'s dev proxy + `ui-browser/deploy/` (prod reverse-proxy reference configs) |
+| Change how the live map projects the real game (hookup Phase 3) — galaxy layout, field mapping, id conventions | `src/live/projection/` (`galaxyLayout.ts`, `projectView.ts`, `projectCatalog.ts`, `planetIdMap.ts`) — pure + golden-tested; see [ui-design/12-live-map.md](./ui-design/12-live-map.md) |
+| Change live-mode switching, the re-seed loop, or the shared-session plumbing (Phase 3) | `src/live/{liveMode,liveWiring,SessionEngineClient,liveStore}.ts` + `src/engine/EngineProvider.tsx` (client selection) + `src/console/sessionWiring.ts` (`liveMapWantsView` refresh gate) + `ConnectBar.tsx` ("Map: live/mock" toggle, persisted `mapLive`) |
+| Add/change a map gesture that issues a real command (Phase 3) | `src/live/commandBridge.ts` (pure matchers + `submitDirect`) + `src/live/{liveGestures,liveReact}.ts` (the scene/hud-facing surface) + the gesture site (`AreaMarkers`/`OrderSlots`/`Planet` click/`BuildableUnits`) + `src/live/hud/CommandChooser.tsx` (ambiguity) — and read [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) first |
+| Route a map gesture through the console's confirm/payment flow (Phase 3) | `src/live/confirmHandoff.ts` (`openConfirmFor`) + `consoleStore.pendingConfirm` + `DoMenu.tsx`'s mailbox-sourced confirm |
 | Add a test | Prefer a pure module + `*.test.ts` next to it (see `src/scene/lib/*.test.ts` for the pattern) over a component/DOM test |
 
 ## Current state & TODO seams
@@ -499,7 +568,16 @@ anchor so stacked cards stay reachable; (B2) the z-axis half-disc marker's radiu
 new `STUB_BRIDGE_HALF_WIDTH` derived from the stub bridge's own geometry, so its diameter caps the
 bridge flush instead of floating as a smaller, detached disc; (D2) the ineffective card-height-
 relative enlarge lift is replaced by a viewport-height-scaled top anchor
-(`ENLARGED_TOP_ANCHOR_FRACTION`) that reliably pins enlarged cards to the top margin. See
+(`ENLARGED_TOP_ANCHOR_FRACTION`) that reliably pins enlarged cards to the top margin.
+**Hookup Phase 3** landed on top of Phase 2 in five milestones (M0–M4, commits `5b9cc86`,
+`ff1311a`, `5267b7a`, `ec1ad11`, `ad229dc`): the pure projection layer + galaxy-layout derivation
+(`src/live/projection/`, golden-tested against a recorded real 12-planet Setup), the shared-session
+live mode (providers hoisted, `SessionEngineClient`, re-seed loop, persisted "Map: live/mock"
+toggle), the gesture→command bridge (unit drags → `MoveUnit`/`TransportUnit`, order-stack clicks →
+`RevealOrder` + execute/event-card chooser, planet clicks → `PlaceOrder`, Setup area clicks →
+`PlaceBase`, buildable-tile drags → `BuildUnit` via the console's payment confirm), rejection
+toasts, and the `pendingConfirm` console handoff — growing the suite from 449 tests / 37 files
+(pre-phase baseline) to **721 tests / 55 files**. See
 [`ui-design.md`](./ui-design.md) (§1) and its [`ui-design/`](./ui-design/) files (§2–7) for the
 full breakdown — [`ui-design/08-deviations.md`](./ui-design/08-deviations.md) has the Iteration 2,
 2.1, 3, and 3.1 one-paragraph summaries.
@@ -508,8 +586,8 @@ full breakdown — [`ui-design/08-deviations.md`](./ui-design/08-deviations.md) 
 
 | Seam | File(s) |
 |---|---|
-| Real command dispatch (currently no-op/log) | `src/engine/mockClient.ts`, `src/scene/controls/useDragToken.ts`, `src/scene/map/AreaMarkers.tsx` (per-area `onDrop`) |
-| Event-driven reconciliation (currently optimistic local mutation only) | `src/engine/EngineProvider.tsx`, `src/state/gameStore.ts` (`moveUnitGroup`; **iter. 3** `moveRouteMarker`, `placeWorkerOnResource` — same pattern) |
+| Real command dispatch — **RESOLVED in live mode (Phase 3)** via `src/live/commandBridge.ts`; the mock path's no-op/log TODOs remain, mock-only by design | `src/engine/mockClient.ts`, `src/scene/controls/useDragToken.ts`, `src/scene/map/AreaMarkers.tsx` (per-area `onDrop`) |
+| Event-driven reconciliation — **RESOLVED in live mode (Phase 3)** by the re-seed loop (`src/live/liveWiring.ts`, no client-side event folding); the optimistic mutations remain the mock-mode path | `src/engine/EngineProvider.tsx`, `src/state/gameStore.ts` (`moveUnitGroup`; **iter. 3** `moveRouteMarker`, `placeWorkerOnResource` — same pattern) |
 | Card → map drag (playing a card) | `src/hud/bottom/CardHand.tsx` header comment; `DragKind = 'card'` exists in `uiStore.ts` but unused |
 | Unit tile → map drag (building) | `src/hud/bottom/BuildableUnits.tsx` |
 | Cross-boundary DOM→Canvas drop | `src/scene/dnd/types.ts`, `src/scene/lib/ground.ts` (reusable raycast helpers, documented not implemented) |
@@ -601,10 +679,14 @@ app — mounted as one extra sibling inside `HudOverlay.tsx`, independent of `En
 - **Tests**: grew the suite from 309 tests (23 files) to **407 tests (34 files)** — 11 new files
   under `src/console/`, including `importBoundary.test.ts` (guards the `sc-console/core`-only
   import boundary) and pure-logic suites for the reducer/classifier/selection helpers above.
-- **Phase-3 seam**: `ConsoleProvider`'s `GameSession` is the only real-server client in the app;
-  Phase 3 may introduce a real `EngineClient` backed by it to unify the map and console on one
-  connection. Phase 2 keeps them strictly separate — `TODO(phase-3)`/`TODO(phase-prod)` comments
-  mark the two concrete seams (`ConsoleProvider.tsx`, `connectionConfig.ts`).
+- **Phase-3 seam — now LANDED**: `ConsoleProvider` is hoisted to the App root and its
+  `GameSession` is shared with the map side: `EngineProvider` swaps in a `SessionEngineClient`
+  (view/catalog seam over the session + `src/live/projection/`) whenever live mode is on, and map
+  gestures submit through `src/live/commandBridge.ts`. The console panel itself is unchanged
+  except for the `pendingConfirm` mailbox (map→console confirm handoff) and the persisted
+  "Map: live/mock" toggle in `ConnectBar`. `TODO(phase-prod)` (identity/token issuance) remains
+  the one open upstream seam (`connectionConfig.ts`). See
+  [`ui-design/12-live-map.md`](./ui-design/12-live-map.md).
 
 ## Deeper docs
 
@@ -632,6 +714,17 @@ app — mounted as one extra sibling inside `HudOverlay.tsx`, independent of `En
   - [`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md) — the hookup-Phase-2 console
     panel: the `sc-console/core` consumption seam, transport/proxy, session/state, the tabbed
     panel + command menu/editors, tests, and the Phase-3 seam.
+  - [`ui-design/12-live-map.md`](./ui-design/12-live-map.md) — the hookup-Phase-3 live map:
+    projection + galaxy layout, session unification/live mode, the gesture→command bridge, the
+    confirm handoff, boundaries, tests, deviations from the plan.
+- [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) — **the developer guide** for
+  building a new UI element and hooking it to real gameplay (mock-first render → live data via the
+  projection → acting via the bridge → boundaries/tests), with a worked example and checklist.
+- [`../agents/tasks/hookup1-plan/hookup1-phase3/README.md`](../agents/tasks/hookup1-plan/hookup1-phase3/README.md)
+  — the **hookup Phase 3 plan** (five docs: live-view-projection, session-unification-and-live-mode,
+  map-command-affordances, console-interplay-and-shared-flows, milestones-testing-acceptance). Read
+  it for rationale; where it disagrees with the code, `ui-design/12-live-map.md`'s deviations
+  section documents the difference and the code wins.
 - [`../agents/tasks/hookup1-plan/hookup1-phase2/README.md`](../agents/tasks/hookup1-plan/hookup1-phase2/README.md)
   — the **hookup Phase 2 plan** (four streams: core-consumption-and-transport, console-session-
   and-state, panel-shell-and-screens, command-menu-and-editors). Read it for rationale; where it
