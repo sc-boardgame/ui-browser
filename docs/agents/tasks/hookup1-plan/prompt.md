@@ -15,3 +15,10 @@ Goal: 3 Phases
 3. Hookup existing UI elements: If possible we want to be able to interact with ui elements to execute commands where the ui already supports it. This can use the console application as the same interface.
 
 The goal is that it is possible to use both - either the Console or the UI to do actions in the game.
+
+Read through ui-browser/docs/design/summarization.md to get up to speed. Also read through high
+  level docs in rulesEngine/, ui-console/ and server/. Specifically look through the api references.
+  Then see ui-browser/docs/agents/tasks/hookup1-plan/prompt.md - phase 3 is your task. Write a
+  detailled implementation plan in ui-browser/docs/agents/tasks/hookup1-plan/hookup1-phase3/. Do not
+  yet change any actual code. You should also read hookup1-phase2 for info on where we stand at the
+  moment. Also ui-console/docs/design/
