@@ -140,7 +140,12 @@ only the blank crystal/gas card):
   purely that `scripts/prep-assets.mjs`'s `PLANET_IDS` list only copied the 4 mock-fixture planets
   (a leftover from the pre-live-mode prototype). It now also copies all 12 real live-mode galaxy
   tiles (`src/live/projection/planetIdMap.ts`'s `PLANET_ID_MAPPING.uiIds`) — `public/assets/planets/`
-  now has 13 files (12 live + the mock-only `erebusstation`).
+  now has 13 files (12 live + the mock-only `erebusstation`). **Related asset fix**: the World OBJ
+  model variants needed by EVERY direction set in `PLANET_MANIFEST` (not just the 4 mock-fixture
+  ones) are now copied by `scripts/prep-assets.mjs` — `MODEL_FILES` expanded from 4 to 8 files
+  (WorldLR, WorldLRD, WorldUD, WorldUL, WorldULD, WorldULR, WorldULRD, WorldUR), derived by mapping
+  each manifest entry's direction set through `worldModelUrl()` (`src/scene/constants.ts`), and
+  guarded by a regression test in `src/scene/constants.test.ts`.
 - **Bug B — hand combat cards now show real per-leader art for Standard/Reinforcement cards.** A
   new hand-verified manifest, `src/live/projection/cardArtManifest.ts` (mirrors `planetManifest.ts`'s
   precedent: a hand-authored table + `cardArtManifest.test.ts`'s on-disk cross-check), records that

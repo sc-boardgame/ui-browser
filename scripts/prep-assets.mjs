@@ -93,8 +93,16 @@ const PLANET_IDS = [...new Set([...MOCK_PLANET_IDS, ...LIVE_PLANET_IDS])]
 const MODEL_FILES = [
   'WorldLR.obj',
   'WorldLRD.obj',
+  'WorldUD.obj',
+  'WorldUL.obj',
   'WorldULD.obj',
-  'WorldUD.obj', // scene/constants.ts worldModelUrl() combos used (LR, LRD, ULD, UD)
+  'WorldULR.obj',
+  'WorldULRD.obj',
+  'WorldUR.obj',
+  // ^ every direction set in PLANET_MANIFEST (see planetManifest.ts for mapping
+  //   abaddon/erebus->LR, bhekarro/halcyon/gehennastation->UD, antigaprime/pridewater/tarsonis->ULD,
+  //   braken->UR, chausara->UL, avernusstation->ULR, dylariv/helios/hydrax/paladinobelt/torus->ULRD,
+  //   vyctorv->LRD) — this list is derived from worldModelUrl(directions) in src/scene/constants.ts
   'hexagon.obj', // iteration 2 FIX 2: the real order-marker hexagon prism (authored UVs)
 ]
 
