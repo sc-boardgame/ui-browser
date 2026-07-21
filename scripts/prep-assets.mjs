@@ -110,11 +110,18 @@ const WORKER_RESOURCE_FILES = [
 
 // Hero / faction logos (01 §4.4) — the fixture's 4 players (Arcturus, Aldaris, Queen of
 // Blades, Jim Raynor) all have a hero-processed.png under their race/leader folder.
+// Hookup Phase 3 (doc 01 §1.4): the live projection can seat all SIX base-game leaders, so
+// the two previously-uncopied ones (The Overmind, Tassadar) are copied too — both have a
+// hero-processed.png on disk, verified 2026-07-21. Dest names follow the leader-directory
+// scheme (theovermind/tassadar), keyed to the wire Faction in HERO_ART_BY_FACTION
+// (src/live/projection/projectView.ts).
 const HERO_FILES = [
   { src: 'main/terran/arcturusmengsk/marker/special/hero-processed.png', dest: 'arcturusmengsk.png' },
   { src: 'main/protoss/aldaris/marker/special/hero-processed.png', dest: 'aldaris.png' },
   { src: 'main/zerg/queenofblades/marker/special/hero-processed.png', dest: 'queenofblades.png' },
   { src: 'main/terran/jimraynor/marker/special/hero-processed.png', dest: 'jimraynor.png' },
+  { src: 'main/zerg/theovermind/marker/special/hero-processed.png', dest: 'theovermind.png' },
+  { src: 'main/protoss/tassadar/marker/special/hero-processed.png', dest: 'tassadar.png' },
 ]
 
 // Event cards (01 §4.5) — 2-3 example cards for localPlayer.eventCardsInPlay (any

@@ -34,6 +34,8 @@ import { usePopLayer } from './popLayerContext'
 import { useCardImage } from './useCardImage'
 import { computeEnlargedPosition } from './cardPosition'
 import { CARD_ASPECT } from './cardGeometry'
+import { cardFace } from './cardFace'
+import type { CardFacePlaceholder } from './cardFace'
 import './Card.css'
 
 export interface CardProps {
@@ -178,6 +180,11 @@ export function Card({
 
   if (!cardDef) return null
 
+  // A card with no art (live projection, doc 01 §1.6) renders a data-driven placeholder face
+  // instead of an <img> — and, crucially, never enqueues an image load (useCardImage is a no-op
+  // when its src is undefined, and the loading <img> below is simply not rendered).
+  const face = cardFace(cardDef)
+
   const heightPx = Math.round(width * CARD_ASPECT)
   const enlargedWidth = clamp(
     window.innerWidth * ENLARGED_WIDTH_FRACTION,
@@ -199,16 +206,22 @@ export function Card({
       onFocus={handleFocus}
       onBlur={handleBlur}
     >
-      {/* Lightweight placeholder while the on-demand full asset loads/decodes. */}
-      <div className={`hud-card__placeholder${loaded ? ' hud-card__placeholder--hidden' : ''}`} />
-      <img
-        ref={setImgRef}
-        src={loaded ? cardDef.art : undefined}
-        alt={cardDef.name}
-        loading="lazy"
-        decoding="async"
-        className={`hud-card__img${loaded ? ' hud-card__img--loaded' : ''}`}
-      />
+      {face.kind === 'art' ? (
+        <>
+          {/* Lightweight placeholder while the on-demand full asset loads/decodes. */}
+          <div className={`hud-card__placeholder${loaded ? ' hud-card__placeholder--hidden' : ''}`} />
+          <img
+            ref={setImgRef}
+            src={loaded ? face.src : undefined}
+            alt={face.name}
+            loading="lazy"
+            decoding="async"
+            className={`hud-card__img${loaded ? ' hud-card__img--loaded' : ''}`}
+          />
+        </>
+      ) : (
+        <CardPlaceholderFace face={face} />
+      )}
       {isEnlarged &&
         rect &&
         popLayer &&
@@ -219,10 +232,39 @@ export function Card({
             onPointerEnter={handleOverlayPointerEnter}
             onPointerLeave={handlePointerLeave}
           >
-            <img src={cardDef.art} alt={cardDef.name} decoding="async" />
+            {face.kind === 'art' ? (
+              <img src={face.src} alt={face.name} decoding="async" />
+            ) : (
+              <CardPlaceholderFace face={face} />
+            )}
           </div>,
           popLayer,
         )}
+    </div>
+  )
+}
+
+/**
+ * [PLACEHOLDER] data-driven card face for a `CardDef` with no verified art (live projection,
+ * doc 01 §1.6): a card frame showing the printed name and, when present, the printed attack/
+ * defense values. Consistent with the repo's `[PLACEHOLDER]` idiom (SlotBox/IconStub). Fills its
+ * container so it scales for both the preview and the enlarged portal without its own <img>.
+ */
+function CardPlaceholderFace({ face }: { face: CardFacePlaceholder }) {
+  const hasStats = face.attack != null || face.defense != null
+  return (
+    <div className="hud-card__face-placeholder" aria-hidden="true">
+      <span className="hud-card__face-name">{face.name}</span>
+      {hasStats && (
+        <span className="hud-card__face-stats">
+          {face.attack != null && (
+            <span className="hud-card__face-stat hud-card__face-stat--attack">{face.attack}</span>
+          )}
+          {face.defense != null && (
+            <span className="hud-card__face-stat hud-card__face-stat--defense">{face.defense}</span>
+          )}
+        </span>
+      )}
     </div>
   )
 }

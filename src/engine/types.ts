@@ -50,7 +50,12 @@ export interface UnitDef {
 export interface CardDef {
   id: CardId
   name: string
-  art: string // e.g. '/assets/cards/combat/5.jpg'
+  /** Card face art. OPTIONAL (hookup Phase 3, doc 01 §1.6): the live projection cannot
+   *  honestly map engine `CardId`s to the on-disk numeric per-leader files yet (unverified),
+   *  so `projectCatalog` leaves this undefined and `<Card>` renders a data-driven placeholder
+   *  face (name + printed values) instead of a broken `<img>`. The mock catalog still sets it,
+   *  so mock mode is visually unchanged. e.g. '/assets/cards/combat/5.jpg'. */
+  art?: string
   attack?: number
   defense?: number
 }
@@ -75,7 +80,12 @@ export interface Catalog {
 }
 
 // --- player-view subset (per-player redacted snapshot, GET /api/view) ---
-export type Phase = 'PLANNING' | 'EXECUTION' | 'REGROUPING'
+// Hookup Phase 3 (doc 01 §1.4) grew this union with 'SETUP' and 'GAME_OVER' so the live
+// projection can report the real bottom-most flow frame truthfully. The mock fixtures stay on
+// 'EXECUTION'. Consumers audited: `TopBar`'s presentational phase strip lists only the three
+// round-phases (SETUP/GAME_OVER are not round phases — deliberately not highlighted there) and
+// `gameStore` only stores the field; there is no exhaustive switch over `Phase` to update.
+export type Phase = 'SETUP' | 'PLANNING' | 'EXECUTION' | 'REGROUPING' | 'GAME_OVER'
 export type Race = 'terran' | 'protoss' | 'zerg'
 
 export interface PlayerSummary {

@@ -1,0 +1,463 @@
+/**
+ * Project the wire `PlayerView` (`sc-console/core`, a per-seat redacted snapshot) into the exact
+ * hand-authored UI `PlayerView` shape `gameStore.seed()` takes — hookup Phase 3, Stream A,
+ * doc 01 §1.3–1.5 — plus a `ProjectionIndex` of wire↔ui lookup tables the command bridge
+ * (Stream C) needs.
+ *
+ * Pure and total: `(wireView, catalog) -> {view, index}`. No React, no I/O, no store access.
+ * Every lookup degrades (skip/fallback) rather than throwing, mirroring `CatalogIndex` and the
+ * galaxy-layout derivation. Same input ⇒ same output (stable ids + deterministic ordering) so
+ * React keys and in-flight drags stay coherent across re-seeds.
+ *
+ * The galaxy geometry (positions/rotations/z-axis stubs) is NOT in the wire view — it is derived
+ * from the routes by `deriveGalaxyLayout` (M0). This module consumes that placement and fills the
+ * remaining entity/player/local-player fields.
+ */
+import { FACTION_RACE, topFrame } from 'sc-console/core'
+import type {
+  CatalogIndex,
+  Faction,
+  Frame,
+  ModuleType,
+  Planet as WirePlanet,
+  Player as WirePlayer,
+  PlayerView as WirePlayerView,
+  ResourceType as WireResourceType,
+  RouteId,
+  UnitId,
+} from 'sc-console/core'
+import { cardId, planetId, playerId, unitDefId } from '../../engine/types'
+import type {
+  LocalPlayerState,
+  PlanetArea,
+  PlanetState,
+  PlayerSummary,
+  PlayerView as UiPlayerView,
+  Race as UiRace,
+  ResourceCardState,
+  ResourceType as UiResourceType,
+  RouteMarkerState,
+  Phase as UiPhase,
+} from '../../engine/types'
+import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
+import { deriveGalaxyLayout } from './galaxyLayout'
+import type { GalaxyLayout } from './galaxyLayout'
+import { PLANET_ID_MAPPING, engineToUiPlanetId } from './planetIdMap'
+import type { PlanetIdMapping } from './planetIdMap'
+import { uiEventCardId } from './projectCatalog'
+
+export interface ProjectionIndex {
+  /** ui unit-group id → the wire `UnitId`s in that group (stable order: type then index). */
+  unitsByGroup: ReadonlyMap<string, UnitId[]>
+  /** ui route DropTarget id (`route-<a>-<b>` / z-axis snap id) → wire `RouteId`. */
+  routeIdByUiRoute: ReadonlyMap<string, RouteId>
+  /** wire `RouteId` → ui route/snap id (the inverse). */
+  uiRouteByRouteId: ReadonlyMap<number, string>
+  /** engine `PlanetId` ↔ ui/manifest planet id. */
+  planetIdMap: PlanetIdMapping
+  /** per-planet derived placement, for anyone needing world math beyond `PlanetState`. */
+  layout: GalaxyLayout
+}
+
+export interface ProjectionResult {
+  view: UiPlayerView
+  index: ProjectionIndex
+}
+
+/**
+ * Faction → hero/leader logo asset. All six base-game leaders are covered (files under
+ * `public/assets/heroes/`, copied by scripts/prep-assets.mjs). An empty string would fall back to
+ * `FactionBadge`'s initials — kept only as a defensive default; every listed faction resolves.
+ */
+const HERO_ART_BY_FACTION: Record<Faction, string> = {
+  MENGSK: '/assets/heroes/arcturusmengsk.png',
+  RAYNOR: '/assets/heroes/jimraynor.png',
+  KERRIGAN: '/assets/heroes/queenofblades.png',
+  ALDARIS: '/assets/heroes/aldaris.png',
+  OVERMIND: '/assets/heroes/theovermind.png',
+  TASSADAR: '/assets/heroes/tassadar.png',
+}
+
+/** The three module tracks, in a fixed display order. */
+const MODULE_TYPES: readonly ModuleType[] = ['SUPPLY', 'RESEARCH_AND_DEVELOPMENT', 'AIR_SUPPORT']
+
+/** Default per-area unit capacity when the wire catalog carries no `unitLimitPerArea` entry. */
+const DEFAULT_AREA_CAPACITY = 2
+
+/** Resource art files that actually exist on disk (public/assets/resources/). Any per-planet
+ *  resource card outside this set falls back to the crystal/gas blank (never a broken `<img>`) —
+ *  doc 01 §1.6's resource-art coverage policy. Widen this set as real art lands. */
+const RESOURCE_ART_KEYS: ReadonlySet<string> = new Set([
+  'bhekarro-1',
+  'bhekarro-2',
+  'bhekarro-3',
+  'tarsonis-1',
+  'tarsonis-2',
+  'vyctorv-1',
+])
+const RESOURCE_BLANK_ART: Record<UiResourceType, string> = {
+  crystal: '/assets/resources/crystal-blank.png',
+  gas: '/assets/resources/gas-blank.png',
+}
+const RESOURCE_HEADER_ART: Record<UiResourceType, string> = {
+  crystal: '/assets/resources/header-crystal.png',
+  gas: '/assets/resources/header-gas.png',
+}
+
+/**
+ * THE single place the engine word `MINERAL` becomes the UI word `crystal` (doc 01 §1.5). Every
+ * resource-type projection routes through here.
+ */
+function wireResourceTypeToUi(t: WireResourceType): UiResourceType {
+  return t === 'MINERAL' ? 'crystal' : 'gas'
+}
+
+/** Map the wire flow's bottom-most phase-bearing frame to the UI `Phase` (doc 01 §1.4). */
+function phaseOf(view: WirePlayerView): UiPhase {
+  const stack = view.state.flow.stack
+  for (const frame of stack) {
+    const phase = frameToPhase(frame)
+    if (phase) return phase
+  }
+  return 'EXECUTION'
+}
+
+function frameToPhase(frame: Frame): UiPhase | undefined {
+  switch (frame['@kind']) {
+    case 'SetupFrame':
+      return 'SETUP'
+    case 'PlanningFrame':
+      return 'PLANNING'
+    case 'ExecutionFrame':
+    case 'BuildFrame':
+    case 'MobilizeFrame':
+    case 'BattleFrame':
+      // Build/Mobilize/Battle are sub-frames pushed during a player's Execution turn.
+      return 'EXECUTION'
+    case 'RegroupingFrame':
+      return 'REGROUPING'
+    case 'GameOverFrame':
+      return 'GAME_OVER'
+    default:
+      return undefined
+  }
+}
+
+/** Whoever the TOP frame names as acting right now (doc 01 §1.4), or null if nobody. */
+function activePlayerOf(view: WirePlayerView): string | null {
+  const frame = topFrame(view)
+  if (!frame) return null
+  switch (frame['@kind']) {
+    case 'ExecutionFrame':
+      return frame.current
+    case 'PlanningFrame':
+      return frame.pending[0] ?? null
+    case 'BattleFrame':
+      if (frame.awaiting === 'ATTACKER') return frame.attacker
+      if (frame.awaiting === 'DEFENDER') return frame.defender
+      return null
+    case 'BuildFrame':
+    case 'MobilizeFrame':
+      // The order's owner is the player resolving this sub-frame.
+      return frame.order.owner
+    case 'SetupFrame':
+      return frame.pendingBaseDecision?.player ?? frame.pendingZAxisRoutePlacement[0] ?? null
+    default:
+      // RegroupingFrame / GameOverFrame — nobody has singular priority here.
+      return null
+  }
+}
+
+export function projectView(wire: WirePlayerView, catalog: CatalogIndex): ProjectionResult {
+  const state = wire.state
+
+  // ── galaxy layout (geometry) from the routes + placed planets ────────────────
+  const routes = state.routes.map((e) => e.value)
+  const placedEnginePlanetIds = state.planets
+    .filter((e) => e.value.inPlayerHand == null)
+    .map((e) => e.value.id)
+  const layout = deriveGalaxyLayout(routes, placedEnginePlanetIds)
+
+  // ── indexes over the wire state ──────────────────────────────────────────────
+  const playersById = new Map(state.players.map((e) => [e.value.id, e.value]))
+  const planetsById = new Map(state.planets.map((e) => [e.value.id, e.value]))
+  const orderStacksByPlanet = new Map(wire.orderStacks.map((e) => [e.key, e.value]))
+
+  // ── planets, orders, units, bases ────────────────────────────────────────────
+  const unitsByGroup = new Map<string, UnitId[]>()
+  const planets: PlanetState[] = []
+
+  for (const entry of state.planets) {
+    const planet = entry.value
+    if (planet.inPlayerHand != null) continue // held-in-hand planets are not map planets
+    const engineId = planet.id
+    const uiId = engineToUiPlanetId(engineId)
+    if (!uiId) continue // unknown planet — already a layout diagnostic; skip (never throw)
+    const placement = layout.planets.get(uiId)
+    if (!placement) continue
+    const manifest = PLANET_MANIFEST_BY_ID.get(uiId)
+    if (!manifest) continue
+
+    const catalogPlanet = catalog.planet(engineId)
+    const areas: PlanetArea[] = Array.from({ length: manifest.areaCount }, (_, index) => ({
+      id: `${uiId}-area-${index}`,
+      index,
+      capacity: catalogPlanet?.unitLimitPerArea[index] ?? DEFAULT_AREA_CAPACITY,
+      unitCategory: 'all', // the engine has no per-area category restriction (doc 01 §1.3)
+    }))
+
+    // Orders: redacted, bottom→top. A face-down order's type is hidden from EVERYONE including
+    // its owner — always 'unknown', never inferred (doc 01 §1.3).
+    const orders = orderStacksByPlanet.get(engineId) ?? []
+    const orderSlots = orders.map((o, i) => ({
+      id: `order-${uiId}-${i}`,
+      ownerId: playerId(o.owner),
+      kind: 'unknown' as const,
+    }))
+
+    // Unit groups: group this planet's units by (areaIndex, controller). Members recorded in
+    // ProjectionIndex.unitsByGroup in stable order (unit type then index).
+    const groups = new Map<string, { areaIndex: number; controller: string; members: UnitId[] }>()
+    for (const ue of state.units) {
+      const unit = ue.value
+      if (unit.planet !== engineId) continue
+      const key = `${unit.areaIndex} ${unit.controller}`
+      let g = groups.get(key)
+      if (!g) {
+        g = { areaIndex: unit.areaIndex, controller: unit.controller, members: [] }
+        groups.set(key, g)
+      }
+      g.members.push(unit.id)
+    }
+    const unitGroups = [...groups.values()]
+      .sort((a, b) => a.areaIndex - b.areaIndex || (a.controller < b.controller ? -1 : a.controller > b.controller ? 1 : 0))
+      .map((g) => {
+        const members = [...g.members].sort(
+          (x, y) => (x.type < y.type ? -1 : x.type > y.type ? 1 : x.index - y.index),
+        )
+        const id = `ug-${uiId}-a${g.areaIndex}-${g.controller}`
+        unitsByGroup.set(id, members)
+        return { id, ownerId: playerId(g.controller), count: members.length, areaIndex: g.areaIndex }
+      })
+
+    const baseEntry = state.bases.find((b) => b.value.planet === engineId)
+    const base = baseEntry ? { ownerId: playerId(baseEntry.value.id.owner) } : undefined
+
+    planets.push({
+      id: planetId(uiId),
+      pos: placement.pos,
+      directions: placement.printedDirections,
+      rotationY: placement.rotationY,
+      orderSlots,
+      unitGroups,
+      base,
+      areaCount: manifest.areaCount,
+      areas,
+      zAxisStubs: placement.zAxisStubs,
+      // conquestMarker: deliberately absent (deprecated field, doc 01 §1.3).
+    })
+  }
+
+  // ── route markers from transports (NOT draggable in live mode — Stream C gates that) ─────
+  const routeMarkers: RouteMarkerState[] = []
+  for (const te of state.transports) {
+    const t = te.value
+    const uiRoute = layout.uiRouteByRouteId.get(t.route)
+    if (!uiRoute) continue // route not laid out (shouldn't happen) — skip rather than fake one
+    routeMarkers.push({ id: `tr-${t.id.owner}-${t.id.index}`, routeId: uiRoute })
+  }
+
+  // ── players, ordered by turn order ───────────────────────────────────────────
+  const activeId = activePlayerOf(wire)
+  const players: PlayerSummary[] = state.flow.turnOrder.map((pid, i) => {
+    const p = playersById.get(pid)
+    const faction = p?.faction
+    return {
+      id: playerId(pid),
+      name: pid, // the PlayerId IS the leader string (doc 01 §1.4)
+      leader: pid,
+      race: faction ? (FACTION_RACE[faction].toLowerCase() as UiRace) : 'terran',
+      colorIndex: i, // turn-order position, stable across seats (doc 01 §1.4)
+      conquestPoints: p?.conquestPoints ?? 0,
+      isActive: pid === activeId,
+      heroArt: faction ? (HERO_ART_BY_FACTION[faction] ?? '') : '',
+    }
+  })
+
+  // ── connections (ui planet-id pairs) ─────────────────────────────────────────
+  const connections = layout.connections.map(
+    ([a, b]) => [planetId(a), planetId(b)] as [ReturnType<typeof planetId>, ReturnType<typeof planetId>],
+  )
+
+  const localPlayer = projectLocalPlayer(wire, catalog, playersById, planetsById)
+
+  const view: UiPlayerView = {
+    phase: phaseOf(wire),
+    round: state.flow.round,
+    localPlayerId: playerId(wire.player),
+    players,
+    planets,
+    connections,
+    localPlayer,
+    routeMarkers,
+  }
+
+  const index: ProjectionIndex = {
+    unitsByGroup,
+    routeIdByUiRoute: layout.routeIdByUiRoute,
+    uiRouteByRouteId: layout.uiRouteByRouteId,
+    planetIdMap: PLANET_ID_MAPPING,
+    layout,
+  }
+
+  return { view, index }
+}
+
+/** Project the bottom-bar local-player state (doc 01 §1.5) for `wire.player`. */
+function projectLocalPlayer(
+  wire: WirePlayerView,
+  catalog: CatalogIndex,
+  playersById: ReadonlyMap<string, WirePlayer>,
+  planetsById: ReadonlyMap<string, WirePlanet>,
+): LocalPlayerState {
+  const me = playersById.get(wire.player)
+  const state = wire.state
+
+  // ── worker assignments: split area-tied cards from permanent (default header) resources ──
+  const areaWorkers = new Map<string, number>() // `${planet}|${areaIndex}` → worker count
+  const permWorkers: Record<UiResourceType, number> = { crystal: 0, gas: 0 }
+  for (const entry of me?.workerPool.working ?? []) {
+    const key = entry.key
+    if (key['@kind'] === 'AreaResourceCardId') {
+      areaWorkers.set(`${key.planet}|${key.areaIndex}`, entry.value)
+    } else {
+      // PermanentResourceId — the always-available base resource behind a default header card.
+      const def = catalog.permanentResource(key.index)
+      const type = def ? wireResourceTypeToUi(def.type) : 'crystal'
+      permWorkers[type] += entry.value
+    }
+  }
+
+  // ── per-planet resource cards owned by me ────────────────────────────────────
+  const resourceCards: ResourceCardState[] = []
+  for (const rce of state.resourceCards) {
+    const rc = rce.value
+    if (rc.owner !== wire.player) continue
+    const areaId = rc.id
+    const uiPlanet = engineToUiPlanetId(areaId.planet)
+    if (!uiPlanet) continue // unknown planet — skip rather than emit a broken card
+    const def = catalog.resourceDef(areaId.planet, areaId.areaIndex)
+    const type = def ? wireResourceTypeToUi(def.type) : 'crystal'
+    const depletion = planetsById.get(areaId.planet)?.depletion ?? []
+    const cell = depletion[areaId.areaIndex]
+    const n = areaId.areaIndex + 1
+    resourceCards.push({
+      id: `res-${uiPlanet}-${n}`,
+      planetId: planetId(uiPlanet),
+      areaIndex: areaId.areaIndex,
+      type,
+      value: def?.capacity ?? 0, // `value` = the card's resource capacity (doc 01 §1.5)
+      art: resourceArt(uiPlanet, n, type),
+      depleted: cell != null && cell !== 'NONE',
+      workersPlaced: areaWorkers.get(`${areaId.planet}|${areaId.areaIndex}`) ?? 0,
+    })
+  }
+
+  // ── the two synthetic default-crystal/default-gas header cards (ResourceModal contract) ──
+  // Backed by an ordinary ResourceCardState so `gameStore.placeWorkerOnResource` works on them
+  // unchanged: `isDefault: true`, `planetId('')` sentinel, workers from the PERMANENT resource
+  // entries of workerPool.working. `value` (cosmetic — the modal renders the header art, not
+  // this) is the total permanent-resource capacity of the type.
+  resourceCards.push(
+    {
+      id: 'default-crystal',
+      planetId: planetId(''),
+      areaIndex: 0,
+      type: 'crystal',
+      value: permanentCapacity(catalog, 'crystal'),
+      art: RESOURCE_HEADER_ART.crystal,
+      workersPlaced: permWorkers.crystal,
+      isDefault: true,
+    },
+    {
+      id: 'default-gas',
+      planetId: planetId(''),
+      areaIndex: 0,
+      type: 'gas',
+      value: permanentCapacity(catalog, 'gas'),
+      art: RESOURCE_HEADER_ART.gas,
+      workersPlaced: permWorkers.gas,
+      isDefault: true,
+    },
+  )
+
+  // ── resourceSummary: COMPUTED here (doc 01 §1.5). This deliberately deviates from the
+  // "the UI never computes aggregates" rule (engine/types.ts ResourceSummary): the wire view has
+  // no server-side summary yet, so the projection is the single client-side stand-in for it. The
+  // spirit holds — the render tree still gets a server-shaped aggregate from ONE seam. Sums the
+  // final resourceCards (real + default) per type. Marked, visible, and tested.
+  const resourceSummary = { crystal: { value: 0, workers: 0 }, gas: { value: 0, workers: 0 } }
+  for (const c of resourceCards) {
+    resourceSummary[c.type].value += c.value
+    resourceSummary[c.type].workers += c.workersPlaced
+  }
+
+  // ── module slots: one filled/empty indicator per module track (doc 01 §1.5). The wire view /
+  // catalog carry no true per-track slot capacity, so a track collapses to filled = (count > 0).
+  const moduleCountByType = new Map((me?.moduleCounts ?? []).map((e) => [e.key, e.value]))
+  const moduleSlots = MODULE_TYPES.map((t) => ({
+    id: `module-${t.toLowerCase()}`,
+    filled: (moduleCountByType.get(t) ?? 0) > 0,
+  }))
+
+  // ── buildable units: my race's units, in catalog order (true buildability is Stream C's
+  // legality overlay, not projection data — doc 01 §1.5).
+  const myRace = me ? FACTION_RACE[me.faction] : undefined
+  const buildableUnits = (catalog.raw.units ?? [])
+    .filter((u) => u.race === myRace)
+    .map((u) => unitDefId(u.id))
+
+  // ── event cards in play: location InPlayArea(me) or InCommonPlayArea, namespaced ids. (Own
+  // Revealed cards surface through the console's play-event-card flow, not this strip.)
+  const eventCardsInPlay = state.eventCards
+    .map((e) => e.value)
+    .filter((c) => {
+      const loc = c.location
+      return (
+        (loc['@kind'] === 'InPlayArea' && loc.player === wire.player) ||
+        loc['@kind'] === 'InCommonPlayArea'
+      )
+    })
+    .map((c) => cardId(uiEventCardId(c.id)))
+
+  return {
+    buildableUnits,
+    moduleSlots,
+    resourceCards,
+    hand: (me?.hand ?? []).map((c) => cardId(c)), // own hand full; others' zeroed server-side
+    eventCardsInPlay,
+    drawCount: me?.combatCardDrawPile.length ?? 0,
+    discardCount: me?.discardPile.length ?? 0,
+    // discardTopId: OMITTED — the wire discard is an unordered set (no "top card"), doc 01 §1.5.
+    workers: {
+      available: me?.workerPool.available ?? 0,
+      unavailable: me?.workerPool.unavailable ?? 0,
+    },
+    resourceSummary,
+  }
+}
+
+/** Resource-card art path, falling back to the type blank when the file is not on disk. */
+function resourceArt(uiPlanet: string, n: number, type: UiResourceType): string {
+  const key = `${uiPlanet}-${n}`
+  return RESOURCE_ART_KEYS.has(key) ? `/assets/resources/${key}.jpg` : RESOURCE_BLANK_ART[type]
+}
+
+/** Total permanent-resource capacity of a UI resource type (cosmetic default-header `value`). */
+function permanentCapacity(catalog: CatalogIndex, type: UiResourceType): number {
+  let total = 0
+  for (const pr of catalog.raw.permanentResources ?? []) {
+    if (wireResourceTypeToUi(pr.type) === type) total += pr.capacity
+  }
+  return total
+}

@@ -47,6 +47,58 @@
   }
 }
 
+/* [PLACEHOLDER] data-driven card face for a CardDef with no verified art (doc 01 §1.6). */
+.hud-card__face-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4%;
+  padding: 8% 6%;
+  box-sizing: border-box;
+  background: linear-gradient(160deg, #232a3a 0%, #1a1e29 100%);
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  border-radius: inherit;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.82);
+  container-type: inline-size;
+}
+
+.hud-card__face-name {
+  font-size: clamp(8px, 13cqw, 22px);
+  font-weight: 600;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.hud-card__face-stats {
+  display: flex;
+  gap: 12%;
+  width: 100%;
+  justify-content: center;
+}
+
+.hud-card__face-stat {
+  min-width: 1.6em;
+  padding: 0.1em 0.35em;
+  border-radius: var(--radius-sm);
+  font-size: clamp(9px, 16cqw, 26px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-card__face-stat--attack {
+  background: rgba(210, 70, 60, 0.32);
+  color: #ffd7d2;
+}
+
+.hud-card__face-stat--defense {
+  background: rgba(70, 120, 210, 0.32);
+  color: #d2e2ff;
+}
+
 .hud-card-enlarged {
   position: fixed;
   pointer-events: auto;

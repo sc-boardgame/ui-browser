@@ -1,0 +1,244 @@
+/**
+ * Hand-authored compact wire `PlayerView` + `CatalogIndex` fixture for the projection tests
+ * (hookup Phase 3, Stream A, doc 01 §1.7). Exercises every §1.3–1.6 rule on real base-game
+ * planet ids so the projected shapes can be asserted field-by-field:
+ *
+ *  - viewer = 'raynor' (RAYNOR/terran); opponent 'kerrigan' (KERRIGAN/zerg) with a REDACTED
+ *    (emptied) hand/deck per api-reference §7 — never populate a non-owner's hidden lists.
+ *  - three placed planets (tarsonis / bhekar_ro / vyctor_v) forming a clean route chain (zero
+ *    layout diagnostics) plus one held-in-hand planet (abaddon) that must be EXCLUDED.
+ *  - units grouped by (area, controller); a two-member same-area group proves stable ordering.
+ *  - orders (both kinds hidden → 'unknown'), a base, a transport on a route.
+ *  - resource cards: MINERAL→crystal, GAS→gas, a missing-art card (blank fallback), a
+ *    snake_case→squashed planet id (bhekar_ro→bhekarro), a not-owned-by-me card (excluded).
+ *  - worker assignments: an area-tied card + two PERMANENT (default-header) entries.
+ *  - event cards: InPlayArea(me) + InCommonPlayArea included; Discarded / other-player excluded;
+ *    an event id (5) that COLLIDES with a combat CardId (5) — proves the namespacing offset.
+ */
+import { CatalogIndex } from 'sc-console/core'
+import type {
+  CatalogJson,
+  MapEntry,
+  NavigationRoute,
+  Planet,
+  Player,
+  PlayerView,
+  RedactedOrder,
+  ResourceCard,
+  Unit,
+} from 'sc-console/core'
+
+function entry<K, V>(key: K, value: V): MapEntry<K, V> {
+  return { key, value }
+}
+
+export function sampleWireView(): PlayerView {
+  const raynor: Player = {
+    id: 'raynor',
+    faction: 'RAYNOR',
+    conquestPoints: 5,
+    workerPool: {
+      available: 4,
+      unavailable: 2,
+      working: [
+        entry({ '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 }, 2),
+        entry({ '@kind': 'PermanentResourceId', owner: 'raynor', index: 0 }, 3), // MINERAL → crystal
+        entry({ '@kind': 'PermanentResourceId', owner: 'raynor', index: 1 }, 1), // GAS → gas
+      ],
+    },
+    buildingLevels: [entry('FIRST', 1)],
+    moduleCounts: [entry('SUPPLY', 1), entry('AIR_SUPPORT', 2)],
+    combatCardDrawPile: [10, 11], // → drawCount 2
+    hand: [8, 15], // own hand, full
+    discardPile: [5], // → discardCount 1
+    technologyDeck: [],
+    playAreaTechnologies: [],
+    eliminated: false,
+  }
+
+  const kerrigan: Player = {
+    id: 'kerrigan',
+    faction: 'KERRIGAN',
+    conquestPoints: 3,
+    workerPool: { available: 5, unavailable: 0, working: [] },
+    buildingLevels: [],
+    moduleCounts: [],
+    combatCardDrawPile: [], // redacted for a non-owner (size lives on handSizes)
+    hand: [],
+    discardPile: [3],
+    technologyDeck: [],
+    playAreaTechnologies: [],
+    eliminated: false,
+  }
+
+  const planets: Planet[] = [
+    { id: 'tarsonis', inPlayerHand: null, depletion: ['NONE', 'FULLY_DEPLETED', 'NONE'] },
+    { id: 'bhekar_ro', inPlayerHand: null, depletion: ['NONE', 'NONE', 'NONE'] },
+    { id: 'vyctor_v', inPlayerHand: null, depletion: ['NONE', 'NONE'] },
+    // Held in hand during Setup — NOT a map planet, must be excluded from the projection.
+    { id: 'abaddon', inPlayerHand: 'raynor', depletion: ['NONE', 'NONE'] },
+  ]
+
+  // Clean chain: tarsonis --D/U-- bhekar_ro --D/R-- vyctor_v (derives with zero diagnostics).
+  const routes: NavigationRoute[] = [
+    { '@kind': 'NormalRoute', id: 0, a: { planet: 'tarsonis', side: 'SOUTH' }, b: { planet: 'bhekar_ro', side: 'NORTH' } },
+    { '@kind': 'NormalRoute', id: 1, a: { planet: 'bhekar_ro', side: 'SOUTH' }, b: { planet: 'vyctor_v', side: 'EAST' } },
+  ]
+
+  const units: Unit[] = [
+    { id: { type: 'terran_marine', index: 5 }, controller: 'raynor', planet: 'tarsonis', areaIndex: 0 },
+    { id: { type: 'terran_marine', index: 2 }, controller: 'raynor', planet: 'tarsonis', areaIndex: 0 },
+    { id: { type: 'zerg_zergling', index: 1 }, controller: 'kerrigan', planet: 'tarsonis', areaIndex: 1 },
+  ]
+
+  const bases = [entry({ owner: 'raynor', index: 0 }, { id: { owner: 'raynor', index: 0 }, planet: 'tarsonis', areaIndex: 0 })]
+  const transports = [entry({ owner: 'raynor', index: 0 }, { id: { owner: 'raynor', index: 0 }, route: 0 })]
+
+  const resourceCards: ResourceCard[] = [
+    { id: { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 }, owner: 'raynor' }, // crystal, art present, 2 workers
+    { id: { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 1 }, owner: 'raynor' }, // gas, depleted
+    { id: { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 2 }, owner: 'raynor' }, // crystal, art MISSING → blank
+    { id: { '@kind': 'AreaResourceCardId', planet: 'bhekar_ro', areaIndex: 1 }, owner: 'raynor' }, // snake_case → bhekarro
+    { id: { '@kind': 'AreaResourceCardId', planet: 'bhekar_ro', areaIndex: 0 }, owner: null }, // not mine → excluded
+  ]
+
+  const state: PlayerView['state'] = {
+    flow: {
+      round: 2,
+      firstPlayer: 'raynor',
+      turnOrder: ['raynor', 'kerrigan'],
+      stack: [{ '@kind': 'ExecutionFrame', current: 'raynor', revealed: null }],
+    },
+    rng: null,
+    ruleset: { broodWar: false, variants: [] },
+    players: [entry('raynor', raynor), entry('kerrigan', kerrigan)],
+    planets: planets.map((p) => entry(p.id, p)),
+    routes: routes.map((r) => entry(r.id, r)),
+    units: units.map((u) => entry(u.id, u)),
+    orders: [],
+    orderStacks: [],
+    bases,
+    transports,
+    resourceCards: resourceCards.map((c) => entry(c.id, c)),
+    eventCards: [
+      { key: 5, value: { id: 5, location: { '@kind': 'InPlayArea', player: 'raynor' } } }, // included → 1_000_005
+      { key: 12, value: { id: 12, location: { '@kind': 'Discarded' } } }, // excluded
+      { key: 20, value: { id: 20, location: { '@kind': 'InCommonPlayArea' } } }, // included → 1_000_020
+      { key: 7, value: { id: 7, location: { '@kind': 'InPlayArea', player: 'kerrigan' } } }, // not mine → excluded
+    ],
+    eventDeck: [],
+  }
+
+  const tarsonisOrders: RedactedOrder[] = [{ owner: 'raynor' }, { owner: 'kerrigan' }]
+
+  return {
+    player: 'raynor',
+    state,
+    orderStacks: [entry('tarsonis', tarsonisOrders)],
+    drawnEventCardCounts: [entry('kerrigan', 1)],
+    handSizes: [entry('kerrigan', 4)],
+    eventDeckSize: 40,
+  }
+}
+
+/** A compact wire catalog covering the fixture: terran+zerg units, the three chain planets with
+ *  per-area unit limits, resource defs (MINERAL/GAS), two permanent resources, a Standard +
+ *  Reinforcement combat card, and two event cards (one whose id collides with a combat id). */
+export function sampleCatalog(): CatalogIndex {
+  const raw: CatalogJson = {
+    schemaVersion: 16,
+    cards: [
+      {
+        kind: 'Standard',
+        id: 5,
+        printedName: 'Assault',
+        majorAttack: 3,
+        majorHealth: 2,
+        minorAttack: 1,
+        minorHealth: 1,
+        matchingUnits: { kind: 'Any' },
+        cardText: '',
+      },
+      {
+        kind: 'Reinforcement',
+        id: 8,
+        printedName: 'Backup',
+        matchingUnits: { kind: 'Any' },
+        matchesSupportUnits: false,
+        cardText: '',
+      },
+    ],
+    units: [
+      unit('terran_marine', 'TERRAN', 'Marine'),
+      unit('terran_firebat', 'TERRAN', 'Firebat'),
+      unit('zerg_zergling', 'ZERG', 'Zergling'),
+    ],
+    planets: [
+      planet('tarsonis', 'Tarsonis', 3, ['NORTH', 'WEST', 'SOUTH'], [3, 2, 4]),
+      planet('bhekar_ro', 'Bhekar Ro', 3, ['NORTH', 'SOUTH'], [2, 2, 2]),
+      planet('vyctor_v', 'Vyctor V', 2, ['WEST', 'EAST', 'SOUTH'], [2, 2]),
+    ],
+    normalOrderTokenCounts: [],
+    specialOrderTokenCounts: [],
+    buildings: [],
+    workers: [],
+    transports: [],
+    bases: [],
+    modules: [],
+    resourceCards: [
+      resourceDef('tarsonis', 0, 'MINERAL', 2),
+      resourceDef('tarsonis', 1, 'GAS', 3),
+      resourceDef('tarsonis', 2, 'MINERAL', 1),
+      resourceDef('bhekar_ro', 1, 'MINERAL', 2),
+    ],
+    permanentResources: [
+      { type: 'MINERAL', capacity: 4 }, // index 0 → crystal
+      { type: 'GAS', capacity: 2 }, // index 1 → gas
+    ],
+    eventCards: [
+      { id: 5, printedName: 'Aggressive Strategy', kind: 'NORMAL', stage: 'I', keepInPlayArea: true, cardText: '' },
+      { id: 20, printedName: 'Air Support', kind: 'NORMAL', stage: 'II', keepInPlayArea: false, cardText: '' },
+    ],
+    combatCardHandLimit: [],
+    ordersPerRound: 0,
+    factionCardPool: [],
+    startingUnits: [],
+    startingWorkers: [],
+    startingTransports: [],
+    eventDeckRemovalCounts: [],
+  }
+  return new CatalogIndex(raw)
+}
+
+function unit(id: string, race: 'TERRAN' | 'ZERG' | 'PROTOSS', printedName: string): CatalogJson['units'][number] {
+  return {
+    id,
+    race,
+    printedName,
+    cost: { mineral: 1, gas: 0 },
+    componentCount: 1,
+    type: 'GROUND',
+    canTargetGround: true,
+    canTargetFlying: false,
+    supportValue: null,
+  }
+}
+
+function planet(
+  id: string,
+  printedName: string,
+  areaCount: number,
+  connectorSides: CatalogJson['planets'][number]['connectorSides'],
+  unitLimitPerArea: number[],
+): CatalogJson['planets'][number] {
+  return { id, printedName, areaCount, conquestPointValues: [], connectorSides, unitLimitPerArea }
+}
+
+function resourceDef(
+  planetId: string,
+  areaIndex: number,
+  type: 'MINERAL' | 'GAS',
+  capacity: number,
+): CatalogJson['resourceCards'][number] {
+  return { id: { kind: 'AreaResourceCardId', planet: planetId, areaIndex }, type, capacity }
+}

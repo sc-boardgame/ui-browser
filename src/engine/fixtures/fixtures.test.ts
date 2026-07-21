@@ -133,7 +133,9 @@ describe('catalog asset URLs are all actually shipped under public/assets/', () 
 
   it('every card def art exists', () => {
     for (const card of Object.values(mockCatalog.cards)) {
-      expectAssetShipped(card.art, `card ${card.id} (${card.name})`)
+      // `CardDef.art` is optional (hookup Phase 3 — live cards render a placeholder face), but
+      // the MOCK catalog always sets it; assert the shipped path for every card that has one.
+      if (card.art) expectAssetShipped(card.art, `card ${card.id} (${card.name})`)
     }
   })
 

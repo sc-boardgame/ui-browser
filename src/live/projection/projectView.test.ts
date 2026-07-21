@@ -1,0 +1,238 @@
+import { describe, it, expect } from 'vitest'
+import type { PlayerView } from 'sc-console/core'
+import { projectView } from './projectView'
+import { EVENT_CARD_ID_OFFSET } from './projectCatalog'
+import { sampleWireView, sampleCatalog } from './__fixtures__/sampleWireView'
+
+const catalog = sampleCatalog()
+const run = (view = sampleWireView()) => projectView(view, catalog)
+
+describe('projectView — top-level view fields', () => {
+  it('reads phase from the bottom-most frame and round from flow', () => {
+    const { view } = run()
+    expect(view.phase).toBe('EXECUTION')
+    expect(view.round).toBe(2)
+    expect(view.localPlayerId).toBe('raynor')
+  })
+
+  it('projects a clean galaxy with no layout diagnostics', () => {
+    const { index } = run()
+    expect(index.layout.diagnostics).toEqual([])
+  })
+
+  it('excludes held-in-hand planets, keeps the three placed ones', () => {
+    const { view } = run()
+    expect(view.planets.map((p) => p.id).sort()).toEqual(['bhekarro', 'tarsonis', 'vyctorv'])
+  })
+})
+
+describe('projectView — players', () => {
+  it('orders by turn order with colorIndex = position, race lowercased, hero art, active from top frame', () => {
+    const { view } = run()
+    expect(view.players.map((p) => p.id)).toEqual(['raynor', 'kerrigan'])
+    const [raynor, kerrigan] = view.players
+    expect(raynor).toMatchObject({
+      colorIndex: 0,
+      race: 'terran',
+      conquestPoints: 5,
+      isActive: true, // ExecutionFrame.current = raynor
+      heroArt: '/assets/heroes/jimraynor.png',
+      name: 'raynor',
+      leader: 'raynor',
+    })
+    expect(kerrigan).toMatchObject({
+      colorIndex: 1,
+      race: 'zerg',
+      conquestPoints: 3,
+      isActive: false,
+      heroArt: '/assets/heroes/queenofblades.png',
+    })
+  })
+})
+
+describe('projectView — planets / orders / units / base', () => {
+  const tarsonis = () => run().view.planets.find((p) => p.id === 'tarsonis')!
+
+  it('fills areas from the manifest with capacity from the wire catalog unitLimitPerArea', () => {
+    const p = tarsonis()
+    expect(p.areaCount).toBe(3)
+    expect(p.areas.map((a) => a.capacity)).toEqual([3, 2, 4])
+    expect(p.areas.every((a) => a.unitCategory === 'all')).toBe(true)
+    expect(p.areas.map((a) => a.id)).toEqual(['tarsonis-area-0', 'tarsonis-area-1', 'tarsonis-area-2'])
+  })
+
+  it('projects order slots bottom→top, ALWAYS kind "unknown" (never inferred)', () => {
+    const p = tarsonis()
+    expect(p.orderSlots).toEqual([
+      { id: 'order-tarsonis-0', ownerId: 'raynor', kind: 'unknown' },
+      { id: 'order-tarsonis-1', ownerId: 'kerrigan', kind: 'unknown' },
+    ])
+  })
+
+  it('groups units by (areaIndex, controller) with stable ids and counts', () => {
+    const p = tarsonis()
+    expect(p.unitGroups).toEqual([
+      { id: 'ug-tarsonis-a0-raynor', ownerId: 'raynor', count: 2, areaIndex: 0 },
+      { id: 'ug-tarsonis-a1-kerrigan', ownerId: 'kerrigan', count: 1, areaIndex: 1 },
+    ])
+  })
+
+  it('projects the base owner and keeps conquestMarker absent', () => {
+    const p = tarsonis()
+    expect(p.base).toEqual({ ownerId: 'raynor' })
+    expect(p.conquestMarker).toBeUndefined()
+  })
+})
+
+describe('projectView — ProjectionIndex', () => {
+  it('records group members in stable order (unit type then index)', () => {
+    const { index } = run()
+    expect(index.unitsByGroup.get('ug-tarsonis-a0-raynor')).toEqual([
+      { type: 'terran_marine', index: 2 },
+      { type: 'terran_marine', index: 5 },
+    ])
+  })
+
+  it('is stable across identical inputs', () => {
+    const a = run()
+    const b = run()
+    expect(a.view).toEqual(b.view)
+    expect([...a.index.unitsByGroup]).toEqual([...b.index.unitsByGroup])
+  })
+
+  it('round-trips ui route id ↔ wire RouteId and exposes the planet id map', () => {
+    const { index } = run()
+    for (const [uiRoute, wireId] of index.routeIdByUiRoute) {
+      expect(index.uiRouteByRouteId.get(wireId)).toBe(uiRoute)
+    }
+    expect(index.planetIdMap.toUi('bhekar_ro')).toBe('bhekarro')
+    expect(index.planetIdMap.toEngine('bhekarro')).toBe('bhekar_ro')
+  })
+})
+
+describe('projectView — route markers from transports', () => {
+  it('maps a transport to its ui route id', () => {
+    const { view, index } = run()
+    const uiRoute = index.uiRouteByRouteId.get(0)! // route 0 = tarsonis↔bhekarro
+    expect(view.routeMarkers).toEqual([{ id: 'tr-raynor-0', routeId: uiRoute }])
+  })
+})
+
+describe('projectView — local player (bottom bar)', () => {
+  const local = () => run().view.localPlayer
+
+  it('projects own hand/draw/discard counts and omits discardTopId', () => {
+    const lp = local()
+    expect(lp.hand).toEqual([8, 15])
+    expect(lp.drawCount).toBe(2)
+    expect(lp.discardCount).toBe(1)
+    expect(lp.discardTopId).toBeUndefined()
+  })
+
+  it('projects workers verbatim from the pool', () => {
+    expect(local().workers).toEqual({ available: 4, unavailable: 2 })
+  })
+
+  it('projects buildable units as my race in catalog order', () => {
+    expect(local().buildableUnits).toEqual(['terran_marine', 'terran_firebat'])
+  })
+
+  it('projects one filled/empty module slot per track in fixed order', () => {
+    expect(local().moduleSlots).toEqual([
+      { id: 'module-supply', filled: true },
+      { id: 'module-research_and_development', filled: false },
+      { id: 'module-air_support', filled: true },
+    ])
+  })
+
+  it('projects event cards in play (InPlayArea me + InCommonPlayArea) under namespaced ids', () => {
+    expect(local().eventCardsInPlay).toEqual([EVENT_CARD_ID_OFFSET + 5, EVENT_CARD_ID_OFFSET + 20])
+  })
+})
+
+describe('projectView — resource cards', () => {
+  const cards = () => run().view.localPlayer.resourceCards
+
+  it('maps MINERAL→crystal / GAS→gas, capacity→value, depletion→depleted, workers from working', () => {
+    const byId = new Map(cards().map((c) => [c.id, c]))
+    expect(byId.get('res-tarsonis-1')).toMatchObject({
+      type: 'crystal',
+      value: 2,
+      depleted: false,
+      workersPlaced: 2,
+      art: '/assets/resources/tarsonis-1.jpg',
+      planetId: 'tarsonis',
+      areaIndex: 0,
+    })
+    expect(byId.get('res-tarsonis-2')).toMatchObject({ type: 'gas', value: 3, depleted: true, workersPlaced: 0 })
+  })
+
+  it('falls back to the type blank art when the per-planet file is missing', () => {
+    const byId = new Map(cards().map((c) => [c.id, c]))
+    expect(byId.get('res-tarsonis-3')!.art).toBe('/assets/resources/crystal-blank.png')
+  })
+
+  it('maps a snake_case planet id to the squashed ui id and excludes cards not owned by me', () => {
+    const ids = cards().map((c) => c.id)
+    expect(ids).toContain('res-bhekarro-2') // bhekar_ro → bhekarro
+    expect(ids).not.toContain('res-bhekarro-1') // owner null → excluded
+  })
+
+  it('adds the two synthetic default header cards with permanent-resource workers', () => {
+    const byId = new Map(cards().map((c) => [c.id, c]))
+    expect(byId.get('default-crystal')).toMatchObject({ isDefault: true, type: 'crystal', workersPlaced: 3, value: 4 })
+    expect(byId.get('default-gas')).toMatchObject({ isDefault: true, type: 'gas', workersPlaced: 1, value: 2 })
+  })
+})
+
+describe('projectView — resourceSummary (computed, documented deviation)', () => {
+  it('sums card values + workers per type (real + default cards)', () => {
+    const summary = run().view.localPlayer.resourceSummary
+    // crystal: tarsonis-1(2/2) + tarsonis-3(1/0) + bhekarro-2(2/0) + default(4/3)
+    expect(summary.crystal).toEqual({ value: 9, workers: 5 })
+    // gas: tarsonis-2(3/0) + default(2/1)
+    expect(summary.gas).toEqual({ value: 5, workers: 1 })
+  })
+})
+
+describe('projectView — phase mapping & degradation', () => {
+  it('maps SETUP / PLANNING / REGROUPING / GAME_OVER from the bottom frame', () => {
+    const setup: PlayerView = withStack('SetupFrame')
+    expect(projectView(setup, catalog).view.phase).toBe('SETUP')
+    expect(projectView(withStack('PlanningFrame'), catalog).view.phase).toBe('PLANNING')
+    expect(projectView(withStack('RegroupingFrame'), catalog).view.phase).toBe('REGROUPING')
+    expect(projectView(withStack('GameOverFrame'), catalog).view.phase).toBe('GAME_OVER')
+  })
+
+  it('does not throw and records a diagnostic for an unknown placed planet', () => {
+    const view = sampleWireView()
+    view.state.planets.push({ key: 'zzz_unknown', value: { id: 'zzz_unknown', inPlayerHand: null, depletion: [] } })
+    const result = projectView(view, catalog)
+    // Unknown planet is skipped from the map, but the derivation still succeeds.
+    expect(result.view.planets.map((p) => p.id)).not.toContain('zzz_unknown')
+    expect(result.index.layout.diagnostics.some((d) => d.includes('zzz_unknown'))).toBe(true)
+  })
+})
+
+/** A view whose bottom-most frame is replaced, to test the phase mapping in isolation. */
+function withStack(kind: string): PlayerView {
+  const view = sampleWireView()
+  const frame = frameOf(kind)
+  view.state.flow.stack = [frame]
+  return view
+}
+
+function frameOf(kind: string): PlayerView['state']['flow']['stack'][number] {
+  switch (kind) {
+    case 'SetupFrame':
+      return { '@kind': 'SetupFrame', step: 'PLACE_STARTING_FORCES', pendingBaseDecision: null, pendingZAxisRoutePlacement: [] }
+    case 'PlanningFrame':
+      return { '@kind': 'PlanningFrame', pending: ['raynor'] }
+    case 'RegroupingFrame':
+      return { '@kind': 'RegroupingFrame', step: 'RETRIEVE_WORKERS' }
+    case 'GameOverFrame':
+      return { '@kind': 'GameOverFrame', kind: 'NORMAL', winners: ['raynor'] }
+    default:
+      return { '@kind': 'ExecutionFrame', current: 'raynor', revealed: null }
+  }
+}
