@@ -6,6 +6,7 @@
  */
 import { useState } from 'react'
 import {
+  buildCostOf,
   buildPaymentOptions,
   clearAll,
   createPaymentState,
@@ -16,8 +17,9 @@ import {
   tallyLine,
   toWire,
   withPayment,
+  workerAvailabilityLine,
 } from 'sc-console/core'
-import type { Command, PaymentState, PaymentWire } from 'sc-console/core'
+import type { BuildCommand, Command, PaymentState, PaymentWire } from 'sc-console/core'
 import type { EditorProps } from './editorTypes'
 
 type Payable = Command & { payment: PaymentWire }
@@ -28,6 +30,12 @@ export function PaymentEditor({ command, view, catalog, onConfirm, onCancel }: E
     const options = view ? buildPaymentOptions(view, cmd.player, catalog) : []
     return createPaymentState(cmd.payment ?? [], options)
   })
+
+  // The needed cost (for the tally's "(need N)" hints) and worker-availability header — both
+  // derived, never invented: cost falls back to undefined (no hint) when it can't be resolved
+  // cleanly from the catalog/view, and the availability line is omitted the same way.
+  const cost = view && catalog ? buildCostOf(cmd as BuildCommand, catalog, view) : undefined
+  const availability = view ? workerAvailabilityLine(view, cmd.player) : undefined
 
   // The pure helpers mutate `state` in place; clone the amounts map to a fresh state identity so
   // React re-renders.
@@ -51,7 +59,8 @@ export function PaymentEditor({ command, view, catalog, onConfirm, onCancel }: E
 
   return (
     <div className="dm-editor">
-      <div className="dm-tally">{tallyLine(state)}</div>
+      {availability && <div className="dm-workers">{availability}</div>}
+      <div className="dm-tally">{tallyLine(state, cost)}</div>
       {state.options.map((o) => {
         const paying = state.amounts.get(o.key) ?? 0
         return (
