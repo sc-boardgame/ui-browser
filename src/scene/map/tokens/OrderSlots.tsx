@@ -16,11 +16,15 @@
  * via `orderMarkerLeaderSlug(owner.heroArt)` (`orderMarkerAssets.ts`; leaders of the same race
  * do NOT share art, verified with `cmp`, so this is keyed by leader, not race). A stack can
  * (rarely) hold orders from more than one owner, so we load every DISTINCT leader's texture set
- * referenced by the current `slots`, not just one fixed set. Face-down (`kind: 'unknown'` — ALL
- * orders in live mode) uses `defend.jpg`: no leader has a universal "order back" asset (only
- * arcturusmengsk has a `specialorder.jpg`, and it's a real Mengsk-colored icon, not a neutral
- * back — see `orderMarkerAssets.ts`'s header comment), and `defend.jpg`'s shield reads as the
- * most "closed/generic" of the four files every leader does have.
+ * referenced by the current `slots`, not just one fixed set.
+ *
+ * [Regression fix] That same pass ALSO re-keyed face-down (`kind: 'unknown'` — ALL orders in
+ * live mode) to a per-leader `defend.jpg`, which broke every order marker's rendering: `defend.jpg`
+ * is a DIFFERENT token's art (672x280, two round faces side by side), not a hexagon.obj-shaped
+ * double-cap texture, so it slices into nonsense on this model's UVs — see `orderMarkerAssets.ts`'s
+ * header comment for the full visual diagnosis. Face-down now uses the single shared
+ * `specialorder.jpg` (`ORDER_MARKER_UNKNOWN_ART`) for every leader — the same texture every order
+ * marker rendered before either live-testing pass.
  */
 import { useMemo } from 'react'
 import * as THREE from 'three'

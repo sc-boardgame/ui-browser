@@ -3,6 +3,7 @@ import {
   DEFAULT_ORDER_MARKER_LEADER,
   ORDER_MARKER_KINDS,
   ORDER_MARKER_LEADERS,
+  ORDER_MARKER_UNKNOWN_ART,
   orderMarkerArt,
   orderMarkerLeaderSlug,
 } from './orderMarkerAssets'
@@ -44,21 +45,23 @@ describe('orderMarkerArt — (leader, kind) -> public asset path', () => {
     )
   })
 
-  it("maps 'unknown' (face-down) to defend.jpg for every leader", () => {
+  it("maps 'unknown' (face-down) to the SAME shared specialorder.jpg for every leader (regression fix: no leader has a hex-cap-shaped generic back, so this is deliberately NOT per-leader — see header comment)", () => {
     for (const leader of ORDER_MARKER_LEADERS) {
-      expect(orderMarkerArt(leader, 'unknown')).toBe(`/assets/markers/orders/${leader}/defend.jpg`)
+      expect(orderMarkerArt(leader, 'unknown')).toBe(ORDER_MARKER_UNKNOWN_ART)
     }
+    expect(ORDER_MARKER_UNKNOWN_ART).toBe('/assets/markers/orders/specialorder.jpg')
   })
 
-  it('produces a distinct path per (leader, kind) pair — no collisions', () => {
+  it('produces a distinct path per (leader, kind) pair for the per-leader kinds — no collisions', () => {
     const paths = new Set<string>()
     for (const leader of ORDER_MARKER_LEADERS) {
       for (const kind of ORDER_MARKER_KINDS) {
+        if (kind === 'unknown') continue // deliberately shared across leaders, see above
         const path = orderMarkerArt(leader, kind)
         expect(paths.has(path), `duplicate path ${path}`).toBe(false)
         paths.add(path)
       }
     }
-    expect(paths.size).toBe(ORDER_MARKER_LEADERS.length * ORDER_MARKER_KINDS.length)
+    expect(paths.size).toBe(ORDER_MARKER_LEADERS.length * (ORDER_MARKER_KINDS.length - 1))
   })
 })

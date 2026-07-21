@@ -148,8 +148,12 @@ src/
                                         [live-testing bug fix, NEW] pure `orderMarkerLeaderSlug`
                                         (owner.heroArt -> leader slug) / `orderMarkerArt` (leader,
                                         kind -> public path); 'unknown' (face-down, ALL orders in
-                                        live mode) maps to `defend.jpg`, the one file every leader
-                                        has that reads as generic/closed, UnitGroupTokens/
+                                        live mode) maps to the single shared `specialorder.jpg`
+                                        (`ORDER_MARKER_UNKNOWN_ART`) for every leader — [regression
+                                        fix] a per-leader `defend.jpg` briefly replaced this and
+                                        broke every marker's texture mapping (wrong token's art,
+                                        wrong aspect for hexagon.obj's UVs); reverted to the
+                                        known-good shared file, UnitGroupTokens/
                                         UnitChip (each group at its OWN area's centroid via the
                                         real `UnitGroup.areaIndex` field, [Iter. 2.1] — no longer
                                         round-robin display; [Iter. 3] multiple groups in one area

@@ -118,18 +118,29 @@ against the server, not the mock fixtures):
 - **Order markers are now per-LEADER real art, not always Arcturus Mengsk's.** Every order marker
   used to render Arcturus Mengsk's `build`/`mobilize`/`research`/`specialorder` JPGs regardless of
   the order's actual owner (only his leader folder had ever been copied). `scripts/prep-assets.mjs`
-  now copies all six base-game leaders' `build`/`mobilize`/`research`/`defend` order-marker JPGs
-  into `public/assets/markers/orders/<leaderSlug>/` (verified with `cmp` that leaders of the SAME
-  race do NOT share art — e.g. Mengsk's and Raynor's `build.jpg` differ — so this is keyed by
-  leader, not race); `OrderSlots.tsx` picks the texture set per slot by that slot's own owner
+  now copies all six base-game leaders' `build`/`mobilize`/`research` order-marker JPGs into
+  `public/assets/markers/orders/<leaderSlug>/` (verified with `cmp` that leaders of the SAME race
+  do NOT share art — e.g. Mengsk's and Raynor's `build.jpg` differ — so this is keyed by leader,
+  not race); `OrderSlots.tsx` picks the texture set per slot by that slot's own owner
   (`src/scene/map/tokens/orderMarkerAssets.ts`'s `orderMarkerLeaderSlug`, resolved off
-  `PlayerSummary.heroArt`). Face-down orders (`kind: 'unknown'` — ALL orders in live mode, since a
-  face-down type is hidden from everyone) now render `defend.jpg` (the one file every leader has
-  that reads as "closed/generic" rather than `specialorder.jpg`, which turned out to exist ONLY for
-  Mengsk and to be a real Mengsk-colored icon, not a neutral back — see `orderMarkerAssets.ts`'s
-  header comment). Gold/upgraded-order variants (`buildgold.jpg` etc.) exist per leader on disk too
-  but are not copied — the ui `OrderSlot` type has no field for that state yet, deliberately out of
-  scope for this pass.
+  `PlayerSummary.heroArt`). Gold/upgraded-order variants (`buildgold.jpg` etc.) exist per leader on
+  disk too but are not copied — the ui `OrderSlot` type has no field for that state yet,
+  deliberately out of scope for this pass.
+  **Regression, reported from real play and fixed in the very next pass**: this same change
+  re-keyed face-down orders (`kind: 'unknown'` — ALL orders in live mode) to a new per-leader
+  `defend.jpg`, reasoned at the time to be "the one generic file every leader has". That broke
+  every order marker's texture mapping, in BOTH modes (mock leaders carry real `heroArt` too, so
+  mock silently picked up the same broken per-leader `defend` set). Actually viewing the files
+  showed why: `hexagon.obj`'s authored UVs expect a SQUARE 2048x2048 canvas holding two
+  hexagon-shaped caps stacked vertically (confirmed true of every leader's `build`/`mobilize`/
+  `research`, and of `specialorder.jpg`) — but `defend.jpg` is a completely different token's art,
+  672x280, two ROUND faces side by side (the same layout as the unrelated `marker/special/
+  {conquest,hero,transport}.jpg` set), which slices into nonsense on this model's UVs. No leader
+  has a hex-cap-shaped generic back of its own, so face-down now falls back, for every leader, to
+  the single known-good `arcturusmengsk/specialorder.jpg` (copied once to a leader-independent
+  `public/assets/markers/orders/specialorder.jpg`, byte-identical to the file every order marker
+  rendered before either live-testing pass) via `ORDER_MARKER_UNKNOWN_ART` in
+  `orderMarkerAssets.ts`. `defend.jpg` is no longer copied or referenced anywhere.
 
 **Resolved in a second live-testing bug-fix pass** (three art-coverage bugs reported from real play
 — planets rendered untextured, combat cards showed only placeholder faces, resource cards showed
