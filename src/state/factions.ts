@@ -132,3 +132,13 @@ export function factionColorFromFaction(faction: string | null | undefined): str
   const key = faction.trim().toUpperCase()
   return FACTION_NAME_SET.has(key) ? FACTION_COLOR_BY_FACTION[key as Faction] : DEFAULT_FACTION_COLOR
 }
+
+/** Like `factionColorFromFaction` but returns `undefined` for an unrecognized/empty id instead
+ *  of the Mengsk-red default — for callers (e.g. the console per-seat accent) that must NOT force
+ *  a color when the id isn't a real faction (generic seat ids like `'player1'`), so a CSS
+ *  `var(--console-accent, var(--faction-accent))` fallback can inherit the local faction color. */
+export function factionColorFromFactionOrUndefined(faction: string | null | undefined): string | undefined {
+  if (!faction) return undefined
+  const key = faction.trim().toUpperCase()
+  return FACTION_NAME_SET.has(key) ? FACTION_COLOR_BY_FACTION[key as Faction] : undefined
+}

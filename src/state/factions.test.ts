@@ -8,6 +8,7 @@ import {
   RACE_BY_SLUG,
   UNIT_MODEL_BY_RACE,
   factionColorFromFaction,
+  factionColorFromFactionOrUndefined,
   factionColorFromHeroArt,
   factionFromHeroArt,
   leaderSlugFromHeroArt,
@@ -122,5 +123,39 @@ describe('factionColorFromFaction', () => {
     const slugColors = new Set(LEADER_SLUGS.map((slug) => FACTION_COLOR_BY_SLUG[slug]))
     expect(factionColors).toEqual(slugColors)
     expect(factionColors.size).toBe(6)
+  })
+})
+
+describe('factionColorFromFactionOrUndefined', () => {
+  const FACTION_CASES: [faction: string, color: string][] = [
+    ['RAYNOR', '#3f78c9'],
+    ['MENGSK', '#d64545'],
+    ['KERRIGAN', '#8b5cc9'],
+    ['OVERMIND', '#4caf6b'],
+    ['ALDARIS', '#d98336'],
+    ['TASSADAR', '#e0b53a'],
+  ]
+
+  it.each(FACTION_CASES)('resolves uppercase %s to its faction color', (faction, color) => {
+    expect(factionColorFromFactionOrUndefined(faction)).toBe(color)
+  })
+
+  it.each(FACTION_CASES)(
+    'resolves the lowercase console player id (%s) to the same color',
+    (faction, color) => {
+      expect(factionColorFromFactionOrUndefined(faction.toLowerCase())).toBe(color)
+    },
+  )
+
+  it('returns undefined (does NOT force the Mengsk-red default) for a generic seat id like player1/player2', () => {
+    expect(factionColorFromFactionOrUndefined('player1')).toBeUndefined()
+    expect(factionColorFromFactionOrUndefined('player2')).toBeUndefined()
+  })
+
+  it('returns undefined for undefined/null/empty/unknown input', () => {
+    expect(factionColorFromFactionOrUndefined(undefined)).toBeUndefined()
+    expect(factionColorFromFactionOrUndefined(null)).toBeUndefined()
+    expect(factionColorFromFactionOrUndefined('')).toBeUndefined()
+    expect(factionColorFromFactionOrUndefined('nobody')).toBeUndefined()
   })
 })

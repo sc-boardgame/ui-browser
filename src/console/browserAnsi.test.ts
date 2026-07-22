@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { factionColorFromHeroArt } from '../state/factions'
 import { colorForPlayer, padSeq } from './browserAnsi'
 
 describe('padSeq', () => {
@@ -34,8 +33,10 @@ describe('colorForPlayer', () => {
     expect(colorForPlayer('kerrigan')).toBe(colorForPlayer('KERRIGAN'))
   })
 
-  it('falls back to the shared default faction color for an unrecognized player id', () => {
-    expect(colorForPlayer('player1')).toBe(factionColorFromHeroArt(undefined))
+  it('returns undefined (not a forced color) for generic/unrecognized seat ids — regression guard: a GREEN player must not get a RED console', () => {
+    expect(colorForPlayer('player1')).toBeUndefined()
+    expect(colorForPlayer('player2')).toBeUndefined()
+    expect(colorForPlayer('nobody')).toBeUndefined()
   })
 
   it('differs for at least some distinct players (not a constant fallback)', () => {
