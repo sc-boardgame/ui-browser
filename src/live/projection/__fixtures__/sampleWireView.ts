@@ -7,7 +7,9 @@
  *    (emptied) hand/deck per api-reference §7 — never populate a non-owner's hidden lists.
  *  - three placed planets (tarsonis / bhekar_ro / vyctor_v) forming a clean route chain (zero
  *    layout diagnostics) plus one held-in-hand planet (abaddon) that must be EXCLUDED.
- *  - units grouped by (area, controller); a two-member same-area group proves stable ordering.
+ *  - units grouped by (area, controller, TYPE); a two-member same-type group proves stable
+ *    ordering, and a second type (firebat) sharing raynor's area 0 on tarsonis proves distinct
+ *    unit types split into separate groups (each carrying its own `unitDefId`).
  *  - orders (both kinds hidden → 'unknown'), a base, a transport on a route.
  *  - resource cards: MINERAL→crystal, GAS→gas, a missing-art card (blank fallback), a
  *    snake_case→squashed planet id (bhekar_ro→bhekarro), a not-owned-by-me card (excluded).
@@ -88,6 +90,9 @@ export function sampleWireView(): PlayerView {
   const units: Unit[] = [
     { id: { type: 'terran_marine', index: 5 }, controller: 'raynor', planet: 'tarsonis', areaIndex: 0 },
     { id: { type: 'terran_marine', index: 2 }, controller: 'raynor', planet: 'tarsonis', areaIndex: 0 },
+    // Same (planet, area, controller) as the marines above but a DIFFERENT type — proves unit
+    // groups split by type, each with its own `unitDefId`, instead of collapsing into one group.
+    { id: { type: 'terran_firebat', index: 9 }, controller: 'raynor', planet: 'tarsonis', areaIndex: 0 },
     { id: { type: 'zerg_zergling', index: 1 }, controller: 'kerrigan', planet: 'tarsonis', areaIndex: 1 },
   ]
 

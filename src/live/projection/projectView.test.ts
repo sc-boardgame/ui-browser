@@ -69,11 +69,14 @@ describe('projectView — planets / orders / units / base', () => {
     ])
   })
 
-  it('groups units by (areaIndex, controller) with stable ids and counts', () => {
+  it('groups units by (areaIndex, controller, TYPE) with stable ids, counts, and unitDefId', () => {
     const p = tarsonis()
+    // raynor's area-0 marines and firebat share (areaIndex, controller) but split into distinct
+    // groups by type, each carrying its own unitDefId (no more race-default fallback).
     expect(p.unitGroups).toEqual([
-      { id: 'ug-tarsonis-a0-raynor', ownerId: 'raynor', count: 2, areaIndex: 0 },
-      { id: 'ug-tarsonis-a1-kerrigan', ownerId: 'kerrigan', count: 1, areaIndex: 1 },
+      { id: 'ug-tarsonis-a0-raynor-firebat', ownerId: 'raynor', count: 1, areaIndex: 0, unitDefId: 'firebat' },
+      { id: 'ug-tarsonis-a0-raynor-marine', ownerId: 'raynor', count: 2, areaIndex: 0, unitDefId: 'marine' },
+      { id: 'ug-tarsonis-a1-kerrigan-zergling', ownerId: 'kerrigan', count: 1, areaIndex: 1, unitDefId: 'zergling' },
     ])
   })
 
@@ -87,9 +90,12 @@ describe('projectView — planets / orders / units / base', () => {
 describe('projectView — ProjectionIndex', () => {
   it('records group members in stable order (unit type then index)', () => {
     const { index } = run()
-    expect(index.unitsByGroup.get('ug-tarsonis-a0-raynor')).toEqual([
+    expect(index.unitsByGroup.get('ug-tarsonis-a0-raynor-marine')).toEqual([
       { type: 'terran_marine', index: 2 },
       { type: 'terran_marine', index: 5 },
+    ])
+    expect(index.unitsByGroup.get('ug-tarsonis-a0-raynor-firebat')).toEqual([
+      { type: 'terran_firebat', index: 9 },
     ])
   })
 

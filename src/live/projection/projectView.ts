@@ -46,6 +46,7 @@ import { PLANET_ID_MAPPING, engineToUiPlanetId } from './planetIdMap'
 import type { PlanetIdMapping } from './planetIdMap'
 import { uiEventCardId } from './projectCatalog'
 import { resourceCardArt } from './resourceArtManifest'
+import { wireUnitTypeToDefId } from './unitTypeDefId'
 
 export interface ProjectionIndex {
   /** ui unit-group id → the wire `UnitId`s in that group (stable order: type then index). */
@@ -205,29 +206,47 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       kind: 'unknown' as const,
     }))
 
-    // Unit groups: group this planet's units by (areaIndex, controller). Members recorded in
+    // Unit groups: group this planet's units by (areaIndex, controller, unit TYPE) so each
+    // distinct unit type in an area/controller becomes its own group carrying the right
+    // `unitDefId` -- otherwise every group would collapse onto the scene's race-fallback model
+    // (see this file's header + `wireUnitTypeToDefId`'s doc comment). Members recorded in
     // ProjectionIndex.unitsByGroup in stable order (unit type then index).
-    const groups = new Map<string, { areaIndex: number; controller: string; members: UnitId[] }>()
+    const groups = new Map<
+      string,
+      { areaIndex: number; controller: string; type: string; members: UnitId[] }
+    >()
     for (const ue of state.units) {
       const unit = ue.value
       if (unit.planet !== engineId) continue
-      const key = `${unit.areaIndex} ${unit.controller}`
+      const key = `${unit.areaIndex} ${unit.controller} ${unit.id.type}`
       let g = groups.get(key)
       if (!g) {
-        g = { areaIndex: unit.areaIndex, controller: unit.controller, members: [] }
+        g = { areaIndex: unit.areaIndex, controller: unit.controller, type: unit.id.type, members: [] }
         groups.set(key, g)
       }
       g.members.push(unit.id)
     }
     const unitGroups = [...groups.values()]
-      .sort((a, b) => a.areaIndex - b.areaIndex || (a.controller < b.controller ? -1 : a.controller > b.controller ? 1 : 0))
+      .sort(
+        (a, b) =>
+          a.areaIndex - b.areaIndex ||
+          (a.controller < b.controller ? -1 : a.controller > b.controller ? 1 : 0) ||
+          (a.type < b.type ? -1 : a.type > b.type ? 1 : 0),
+      )
       .map((g) => {
         const members = [...g.members].sort(
           (x, y) => (x.type < y.type ? -1 : x.type > y.type ? 1 : x.index - y.index),
         )
-        const id = `ug-${uiId}-a${g.areaIndex}-${g.controller}`
+        const defId = wireUnitTypeToDefId(g.type)
+        const id = `ug-${uiId}-a${g.areaIndex}-${g.controller}-${defId}`
         unitsByGroup.set(id, members)
-        return { id, ownerId: playerId(g.controller), count: members.length, areaIndex: g.areaIndex }
+        return {
+          id,
+          ownerId: playerId(g.controller),
+          count: members.length,
+          areaIndex: g.areaIndex,
+          unitDefId: unitDefId(defId),
+        }
       })
 
     const baseEntry = state.bases.find((b) => b.value.planet === engineId)
