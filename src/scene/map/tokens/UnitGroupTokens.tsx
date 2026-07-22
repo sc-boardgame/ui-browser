@@ -30,14 +30,15 @@
  *
  * [Hover name tooltip] Each `<UnitModel>` is passed the unit's display `name`, resolved here
  * (not inside `UnitModel`, which stays catalog-agnostic) via `unitDisplayName.ts`'s pure
- * `unitDisplayName`/`raceFallbackLabel` helpers: a real `Catalog.units[unitDefId].name` when the
- * instance carries a recognized `unitDefId`, else a generic per-race fallback (e.g. `'Terran
- * unit'`) for live mode's not-yet-sent `unitDefId` (`UnitInstance.unitDefId` can be `undefined`
- * — see `unitInstances.ts`). `UnitModel` owns the actual hover-state/tooltip-render logic; there
- * is nothing to gate for the currently-dragged instance since it is already skipped from
- * rendering entirely a few lines below (`drag?.entityId === inst.groupId`), so it can never be
- * hovered in the first place.
+ * `unitDisplayName`, primarily off `catalog.buildTracks` (a `buildUnitNameMap` lookup built once
+ * per render via `useMemo`, not per instance) — see that file's header comment for why
+ * `buildTracks` and not `catalog.units` is the primary source (id-space mismatches that made a
+ * generic race label fire for most units). `UnitModel` owns the actual hover-state/tooltip-render
+ * logic; there is nothing to gate for the currently-dragged instance since it is already skipped
+ * from rendering entirely a few lines below (`drag?.entityId === inst.groupId`), so it can never
+ * be hovered in the first place.
  */
+import { useMemo } from 'react'
 import type { ThreeEvent } from '@react-three/fiber'
 import type { PlanetId, UnitGroup } from '../../../engine/types'
 import { useGameStore } from '../../../state/gameStore'
@@ -56,7 +57,7 @@ import { relaxUnitLayout, type LayoutUnit, type Point } from './unitLayout'
 import { UnitModel } from './UnitModel'
 import { unitFootprintRadius, unitModelScale, unitModelUrl } from './unitModels'
 import { expandUnitInstances } from './unitInstances'
-import { unitDisplayName, raceFallbackLabel } from './unitDisplayName'
+import { buildUnitNameMap, unitDisplayName } from './unitDisplayName'
 
 export function UnitGroupTokens({
   planetId,
@@ -73,6 +74,8 @@ export function UnitGroupTokens({
   const setDrag = useUiStore((s) => s.setDrag)
   const freePositions = useGameStore((s) => s.unitFreePositions)
   const catalogUnits = useGameStore((s) => s.catalog.units)
+  const buildTracks = useGameStore((s) => s.catalog.buildTracks)
+  const unitNameMap = useMemo(() => buildUnitNameMap(buildTracks), [buildTracks])
 
   // Bucket groups by their real per-area assignment (UnitGroup.areaIndex), preserving order.
   // An out-of-range areaIndex clamps to the nearest valid area so a stale/bad index can't
@@ -131,7 +134,7 @@ export function UnitGroupTokens({
           const off = relaxed.get(`${inst.groupId}-${i}`)!
           const visuals = ownerVisuals(inst.ownerId)
           const modelUrl = unitModelUrl(inst.unitDefId, visuals.race)
-          const name = unitDisplayName(inst.unitDefId, catalogUnits, raceFallbackLabel(visuals.race))
+          const name = unitDisplayName(inst.unitDefId, unitNameMap, catalogUnits)
           return (
             <group
               key={`${inst.groupId}-${i}`}
