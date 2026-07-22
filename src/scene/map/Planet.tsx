@@ -41,6 +41,8 @@ import { OrderMarkerStack } from './tokens/OrderSlots'
 import { UnitGroupTokens } from './tokens/UnitGroupTokens'
 import { DebugUnitTokens } from './tokens/DebugUnitTokens'
 import { ZAxisMarkers } from './tokens/ZAxisMarkers'
+import { BaseMarker } from './tokens/BaseMarker'
+import { resolveBaseMarkerLeaderSlug } from './tokens/baseMarkerOwner'
 import { handlePlanetClick } from '../../live/liveGestures'
 
 export function Planet({
@@ -60,6 +62,14 @@ export function Planet({
 
   const players = useGameStore((s) => s.players)
   const ownerVisuals = useMemo(() => makeOwnerVisuals(players), [players])
+  // Base marker owner -> leader resolution (see BaseMarker.tsx / baseMarkerOwner.ts headers).
+  // `planet.base` is planet-level (no per-area placement in the view model — see those files'
+  // headers for the limitation), so at most one leader slug is resolved per planet.
+  const baseOwnerId = planet.base?.ownerId
+  const baseLeaderSlug = useMemo(
+    () => (baseOwnerId ? resolveBaseMarkerLeaderSlug(players, baseOwnerId) : null),
+    [players, baseOwnerId],
+  )
   const setFocusTarget = useUiStore((s) => s.setFocusTarget)
   const selectedId = useUiStore((s) => s.selectedEntityId)
   const setSelectedEntityId = useUiStore((s) => s.setSelectedEntityId)
@@ -163,6 +173,9 @@ export function Planet({
       {planet.zAxisRouteMarkers && planet.zAxisRouteMarkers.length > 0 && (
         <ZAxisMarkers markers={planet.zAxisRouteMarkers} />
       )}
+
+      {/* base marker — planet-level (no area index in the view model), see BaseMarker.tsx */}
+      {planet.base && baseLeaderSlug && <BaseMarker leaderSlug={baseLeaderSlug} />}
 
       {planet.orderSlots.length > 0 && (
         <OrderMarkerStack planetId={planet.id} slots={planet.orderSlots} />
