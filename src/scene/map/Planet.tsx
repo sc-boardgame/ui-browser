@@ -30,7 +30,7 @@ import { useUiStore } from '../../state/uiStore'
 import { gridToWorld, PLANET_DISC_RADIUS, worldModelUrl } from '../constants'
 import { STUB_MATERIAL_COLOR, FOCUS_RING_COLOR, CLICK_TRAVEL_THRESHOLD_PX } from '../sceneConstants'
 import { useWorldModel } from './useWorldModel'
-import { makeColorOf } from './ownerColor'
+import { makeOwnerVisuals } from './ownerColor'
 import { areaSnappoints } from './areas'
 import { AreaMarkers } from './AreaMarkers'
 import { OrderMarkerStack } from './tokens/OrderSlots'
@@ -53,7 +53,7 @@ export function Planet({
   const { topGeo, restGeo } = useWorldModel(url)
 
   const players = useGameStore((s) => s.players)
-  const colorOf = useMemo(() => makeColorOf(players), [players])
+  const ownerVisuals = useMemo(() => makeOwnerVisuals(players), [players])
   const setFocusTarget = useUiStore((s) => s.setFocusTarget)
   const selectedId = useUiStore((s) => s.selectedEntityId)
   const setSelectedEntityId = useUiStore((s) => s.setSelectedEntityId)
@@ -161,7 +161,7 @@ export function Planet({
           planetId={planet.id}
           groups={planet.unitGroups}
           areas={areas}
-          colorOf={colorOf}
+          ownerVisuals={ownerVisuals}
         />
       )}
     </group>

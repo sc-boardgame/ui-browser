@@ -19,7 +19,13 @@ art. Iteration 1 landed at `main` tip `6aaa215` ("Wave 3: Phase 7 — top bar po
 integration pass"); Iterations 2, 2.1, 3, and 3.1 build on top of it per
 [`../agents/tasks/iteration2/README.md`](../agents/tasks/iteration2/README.md),
 [`../agents/tasks/iteration3/README.md`](../agents/tasks/iteration3/README.md), and
-[`../agents/tasks/iteration3.1/README.md`](../agents/tasks/iteration3.1/README.md). This document
+[`../agents/tasks/iteration3.1/README.md`](../agents/tasks/iteration3.1/README.md). **On top of
+3.1**, branch `claude/unit-models-faction-colors` (2026-07-21) replaced the placeholder box+count
+unit-group token with real per-race `.obj` unit models painted the owner's color, and switched
+player/token colors from seat-based (`colorIndex`) to faction-based (leader identity derived from
+`heroArt`), also driving new `--faction-accent` HUD theming — see
+[`../agents/tasks/unit-models-faction-colors/PLAN.md`](../agents/tasks/unit-models-faction-colors/PLAN.md)
+and §4.4, §6, §7 below. This document
 describes what actually exists in `src/`, verified by reading the code — not the original plan. For
 the Iteration-0 plan this was originally built from, see
 [`../agents/tasks/implementation-init/`](../agents/tasks/implementation-init/README.md) (superseded
@@ -63,15 +69,25 @@ driven by hard-coded mock data or is a labeled no-op.
   shaped like the future server's `PlayerView`/`Catalog` contracts.
 - Five permitted, real asset sets: combat cards, the card back, planet marker textures, the
   `World*.obj` planet models, and two sliced event-card cells.
+- Real per-race unit models on the map: every unit-group token renders a real `.obj` model (its
+  own unit type, or the owner's race-representative marine/zealot/zergling as fallback), painted
+  solid in the owner's faction color — see §4.4.
+- A faction-driven color scheme: player/token colors are assigned by FACTION (the leader slug
+  parsed from `PlayerSummary.heroArt`), not seat order, so the same leader always renders the same
+  color; the local player's faction color also drives select HUD accents (the play-boundary frame,
+  top-bar active-phase highlight, active-player indicator, a `FactionPanel` accent edge) via
+  `--faction-accent` — see §6 and §7.
 
 **What's mocked / stubbed:**
 - All game state (`src/engine/fixtures/`) — one hand-authored `PlayerView` snapshot, no server.
 - `EngineClient.sendCommand`/`getLegalCommands`/`subscribeEvents` — typed, callable, and wired at
   the app root, but they no-op / return `[]` / yield nothing. Token drops mutate `gameStore`
   directly (optimistic, prototype-only), not through a command.
-- Every non-permitted visual (faction logos, unit portraits, module/resource icons, conquest
-  chips, badges) — CSS/geometry/text placeholders, explicitly marked `[PLACEHOLDER]` in source
-  comments.
+- Every non-permitted visual (module/resource icons, conquest chips, badges, unit portraits
+  elsewhere in the HUD) — CSS/geometry/text placeholders, explicitly marked `[PLACEHOLDER]` in
+  source comments. (On-map unit-group tokens are **no longer** in this bucket — they're real
+  per-race models as of the unit-models branch, see above; faction/hero logos were already real
+  since Iteration 2.)
 
 **Hard "prototype-only" boundaries** (see [`08-open-questions-and-risks.md`](../agents/tasks/implementation-init/08-open-questions-and-risks.md) §4 for the original list, honored as-built):
 no command/event loop, no cross-boundary (DOM→Canvas) drag, no building units or playing cards

@@ -2,6 +2,7 @@ import { ConsoleProvider } from './console/ConsoleProvider'
 import { EngineProvider } from './engine/EngineProvider'
 import { MapViewport } from './scene/MapViewport'
 import { HudOverlay } from './hud/HudOverlay'
+import { FactionTheme } from './hud/useFactionTheme'
 
 function App() {
   return (
@@ -14,6 +15,10 @@ function App() {
           HudOverlay). */}
       <ConsoleProvider>
         <EngineProvider>
+          {/* Stream B3: render-nothing effect that keeps `--faction-accent` (see index.css)
+              in sync with the local player's faction color, so HUD chrome re-tints itself.
+              Needs the store seeded by EngineProvider, so it's mounted inside it. */}
+          <FactionTheme />
           <MapViewport />
           <HudOverlay />
         </EngineProvider>

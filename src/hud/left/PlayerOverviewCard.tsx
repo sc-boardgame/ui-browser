@@ -6,7 +6,7 @@
  * opponent's real hero art (`heroArt`) instead of the placeholder initials fill.
  */
 import type { PlayerSummary } from '../../engine/types'
-import { playerColor } from '../../state/palette'
+import { factionColorFromHeroArt } from '../../state/factions'
 import { FactionBadge } from '../common/FactionBadge'
 import { TokenChip } from '../common/TokenChip'
 import { leaderInitials } from '../common/initials'
@@ -21,7 +21,7 @@ export interface PlayerOverviewCardProps {
 const UNIT_STRIP_TINTS = [0.4, 0.6, 0.8, 1]
 
 export function PlayerOverviewCard({ player }: PlayerOverviewCardProps) {
-  const color = playerColor(player.colorIndex)
+  const color = factionColorFromHeroArt(player.heroArt)
   const initials = leaderInitials(player.leader)
 
   return (

@@ -23,7 +23,7 @@
 import { useCallback, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { useGameStore } from '../../state/gameStore'
-import { raceColor } from '../../state/palette'
+import { factionColorFromHeroArt } from '../../state/factions'
 import { useIsLiveMode, useBuildableNow } from '../../live/liveReact'
 import { useBuildDragStore } from '../../live/buildDragStore'
 import { handleBuildUnitDrop } from '../../live/buildDrop'
@@ -94,7 +94,7 @@ export function BuildableUnits() {
   const players = useGameStore((s) => s.players)
   const localPlayerId = useGameStore((s) => s.localPlayerId)
   const local = players.find((p) => p.id === localPlayerId)
-  const color = local ? raceColor(local.race) : raceColor('terran')
+  const color = factionColorFromHeroArt(local?.heroArt)
 
   return (
     <div className="hud-buildable-units" aria-label="Buildable units">

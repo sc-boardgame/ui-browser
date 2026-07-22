@@ -44,6 +44,9 @@ interface PlayerSummary {
   race: 'terran' | 'protoss' | 'zerg'
   colorIndex: number; conquestPoints: number; isActive: boolean
   heroArt: string                          // iter. 2 — real hero/leader logo, e.g. '/assets/heroes/arcturusmengsk.png'
+                                            // unit-models branch: also the FACTION identity key — see
+                                            // `factions.ts` below. `colorIndex` is kept on the wire shape
+                                            // but is no longer what token/UI colors resolve through.
 }
 
 // iter. 2 — which units may occupy a planet area; prototype shape only.
@@ -64,6 +67,14 @@ interface PlanetState {
   areaCount: 2 | 3 | 4                     // iter. 2 — from planetManifest.ts
   areas: PlanetArea[]                      // iter. 2 — length === areaCount
   zAxisStubs?: Direction[]                 // iter. 2 — dangling directions (⊆ directions) carrying a z-axis marker
+}
+
+// unit-models branch — which unit's own model a UnitGroup renders (see the faction/unit-model
+// registry below). OPTIONAL: live mode does not send this yet, so it falls back to the owner's
+// race-representative model (marine/zealot/zergling) via `unitModels.ts`'s `unitModelUrl`.
+interface UnitGroup {
+  id: string; ownerId: PlayerId; areaIndex: number; count: number
+  unitDefId?: UnitDefId
 }
 
 // iter. 2 — crystal | gas
@@ -166,6 +177,46 @@ areaCount`, and every `zAxisStubs` entry is a member of that planet's `direction
 can only be flagged as a z-axis marker if it's actually a direction the planet has, per
 `zAxisStubs ⊆ directions`).
 
+### The faction registry (`src/state/factions.ts`) — the color source of truth
+
+**As of the unit-models/faction-colors branch, player/token colors are assigned by FACTION, not
+seat.** `factions.ts` is the single source of truth: identity is the **leader slug**, the basename
+of `PlayerSummary.heroArt` (e.g. `/assets/heroes/arcturusmengsk.png` → `arcturusmengsk`) — chosen
+because it's the one field that reliably identifies "which of the six leaders" in both mock and
+live mode (`PlayerSummary.leader`/`colorIndex` aren't: `leader` is a display string in mock mode and
+the raw wire `PlayerId` in live mode; `colorIndex` is seat order, not faction identity).
+
+```ts
+LEADER_SLUGS = ['jimraynor', 'arcturusmengsk', 'queenofblades',
+                'theovermind', 'aldaris', 'tassadar']
+FACTION_BY_SLUG: Record<LeaderSlug, Faction>            // e.g. jimraynor -> 'RAYNOR'
+FACTION_COLOR_BY_SLUG: Record<LeaderSlug, string>        // reuses PLAYER_COLORS entries directly
+RACE_BY_SLUG: Record<LeaderSlug, Race>
+UNIT_MODEL_BY_RACE: Record<Race, string>                 // race-representative marine/zealot/zergling model url
+leaderSlugFromHeroArt(heroArt): LeaderSlug                // basename of heroArt, or DEFAULT_LEADER_SLUG ('arcturusmengsk')
+factionColorFromHeroArt(heroArt): string
+unitModelUrlFromHeroArt(heroArt): string
+```
+
+| Faction | Leader slug | Race | Color |
+|---|---|---|---|
+| RAYNOR | `jimraynor` | terran | `#3f78c9` (blue) |
+| MENGSK | `arcturusmengsk` | terran | `#d64545` (red) |
+| KERRIGAN | `queenofblades` | zerg | `#8b5cc9` (purple) |
+| OVERMIND | `theovermind` | zerg | `#4caf6b` (green) |
+| ALDARIS | `aldaris` | protoss | `#d98336` (orange) |
+| TASSADAR | `tassadar` | protoss | `#e0b53a` (yellow) |
+
+These six hexes are **exactly** the six `PLAYER_COLORS` values below (referenced directly, not
+copied by hand — `factions.test.ts` asserts set-equality so the two palettes can't drift); what
+changed is the *assignment*, from `colorIndex` (seat order) to faction (leader identity) — two
+players controlling the same faction now render the same color, and a faction's color no longer
+shifts with seating order. `src/scene/map/ownerColor.ts`'s `makeColorOf(players)` resolves through
+`factionColorFromHeroArt`, and its sibling `makeOwnerVisuals(players) => (ownerId) => { color,
+unitModelUrl, race }` adds the owner's race and race-representative model url for token rendering
+(§4.4). DOM sites `PlayerOverviewCard.tsx`, `FactionPanel.tsx`, and `BuildableUnits.tsx` also now
+resolve their accent/swatch colors through `factionColorFromHeroArt` instead of `playerColor`.
+
 ### The palette (`src/state/palette.ts`)
 
 ```ts
@@ -175,11 +226,14 @@ playerColor(colorIndex: number): string   // double-modulo wrap, handles negativ
 RACE_DEFAULT_COLOR_INDEX: Record<Race, number> = { terran: 0, protoss: 1, zerg: 2 }
 raceColor(race: Race): string
 ```
-Single source of truth for every player color — badges, unit-group tokens, base markers,
-`BuildableUnits`' race-tinted swatches all resolve through this file. Two markers are exceptions,
-both textured with fixed real art instead of an owner tint: the Iteration 2 z-axis marker (a
-fixed textured half-disc) and, **as of Iteration 2.1, the order marker** (real `hexagon.obj` +
-order-kind JPGs — order markers used to be owner-tinted primitives; see §4.4).
+The six raw color values `factions.ts` reuses. `playerColor`/`raceColor` themselves still exist and
+are still used in places that are genuinely seat- or race-indexed rather than faction-identified
+(e.g. base markers); they are **no longer** how unit-group tokens, `PlayerOverviewCard`,
+`FactionPanel`, or `BuildableUnits` resolve their colors — see the faction registry above. Two
+markers remain exceptions to any owner tint at all, textured with fixed real art instead: the
+Iteration 2 z-axis marker (a fixed textured half-disc) and, **as of Iteration 2.1, the order
+marker** (real `hexagon.obj` + order-kind JPGs — order markers used to be owner-tinted primitives;
+see §4.4).
 
 ---
 
