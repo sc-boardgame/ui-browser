@@ -112,6 +112,7 @@ The rest of this document lives in [`ui-design/`](./ui-design/), one file per se
 | 10 | [`10-known-limitations.md`](./ui-design/10-known-limitations.md) | Open TODO seams, resolved-in-iteration notes, remaining known gaps |
 | 11 | [`11-console-panel.md`](./ui-design/11-console-panel.md) | The hookup-Phase-2 console panel (`src/console/`): the `sc-console/core` consumption seam, transport/proxy, session/store, the tabbed panel + command menu/editors, tests, and the Phase-3 seam |
 | 12 | [`12-live-map.md`](./ui-design/12-live-map.md) | The hookup-Phase-3 live map (`src/live/`): the wire→UI projection layer, session unification & live mode, the gesture→command bridge, the confirm handoff, live-mode policies on existing surfaces, the import-boundary architecture, tests, and deviations from the plan |
+| 13 | [`13-build-modal.md`](./ui-design/13-build-modal.md) | The build modal (`src/hud/build/`): live build data in the catalog, the coordinated Building + Parking-space modals, the composition/cost data model, 3D model resolution, the cross-portal drag-and-drop, and the asset pipeline additions |
 
 Each split file cross-references others by section number (e.g. "§4.4") — the number matches the
 file's own leading digit, so §4.4 is always in `04-map-viewport.md`.

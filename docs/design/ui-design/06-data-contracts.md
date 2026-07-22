@@ -17,6 +17,37 @@ interface Catalog {
   cardBackArt: string
   planetsMeta: Record<PlanetId, PlanetMeta>  // { name, faceArt, modelOverride? }
   resourceHeaders: { crystal: string; gas: string }  // iter. 2 — the two default resource-field header images
+  // build-modal task — the build modal's (§13) per-race data. LIVE from the rulesEngine catalog
+  // (projectCatalog.ts), mirrored for mock/dev mode by the fixture catalog.
+  buildTracks: Record<Race, BuildingTrack[]>
+  raceBuildCosts: Record<Race, RaceBuildCosts>
+}
+
+// build-modal task — a resource cost pair, in the UI's own field names (wire `mineral` -> `crystal`).
+interface ResourceCost { crystal: number; gas: number }
+
+// build-modal task — one unit a building track can build, SELF-CONTAINED (name + cost live here,
+// not just an id) — see BuildingTrack below for why. `unitDefId` is the BARE model-registry id
+// (via `wireUnitTypeToDefId`), the same id space `unitModels.ts`'s `UNIT_MODEL_DEFS` keys on.
+interface BuildableUnitDef {
+  unitDefId: UnitDefId
+  name: string        // printed name, e.g. 'Siege Tank'
+  cost: ResourceCost
+}
+
+// build-modal task — one of a race's three Build-order tabs (Barracks/Factory/Starport for
+// Terran, etc.), with the units that track's building unlocks, in building-level order.
+interface BuildingTrack {
+  track: 'FIRST' | 'SECOND' | 'THIRD'
+  buildingName: string  // the track's own (lowest-level) building's printed name, e.g. 'Barracks'
+  units: BuildableUnitDef[]
+}
+
+// build-modal task — a race's flat (non-track) Build-order costs.
+interface RaceBuildCosts {
+  worker: ResourceCost
+  transport: ResourceCost
+  base: ResourceCost
 }
 
 interface PlayerView {
@@ -62,7 +93,11 @@ interface PlanetState {
   directions: Direction[]                  // 'U'|'D'|'L'|'R' — selects the World*.obj variant
   rotationY?: number
   orderSlots: OrderSlot[]; unitGroups: UnitGroup[]
-  base?: { ownerId: PlayerId }
+  // building-modal task — `areaIndex` OPTIONAL: the wire `BaseEntity` carries a real one and
+  // `projectView.ts` projects it straight through, but mock fixtures still seed bare `{ownerId}`
+  // literals; an absent areaIndex is treated as area 0 (still "a specific area", not a
+  // planet-level float) — see BaseMarker in §4.4.3.
+  base?: { ownerId: PlayerId; areaIndex?: number }
   conquestMarker?: number                  // DEPRECATED iter. 2 — re-cast as a z-axis route marker (see zAxisStubs); field kept, no fixture populates it, old render path removed
   areaCount: 2 | 3 | 4                     // iter. 2 — from planetManifest.ts
   areas: PlanetArea[]                      // iter. 2 — length === areaCount

@@ -23,12 +23,20 @@ every render, and re-applies it imperatively every frame via `useFrame(() => ctr
 Because `offsetDir` is a fixed unit vector, only `distance` (zoom) and `target` (pan) ever change —
 the orientation is structurally incapable of rotating.
 
-**Focus easing**: a planet click sets `uiStore.focusTarget = { x, z }`. `CameraRig` consumes it in
-a `useEffect`, calls `ctrl.focusOn(point)`, and clears the store field immediately (so re-clicking
-the same planet re-triggers). `focusOn` first adjusts the raw point via `insetAdjustedTarget` (see
-below), then `ctrl.update()` lerps `ctrl.target` toward it every frame at `CAMERA_FOCUS_LERP = 0.12`
-until within `FOCUS_ARRIVED_EPS_SQ = 0.0004` (squared world units), at which point it snaps exactly
-and clears `ctrl.focus`.
+**Focus easing**: setting `uiStore.focusTarget = { x, z }` drives a camera pan-to-point.
+`CameraRig` consumes it in a `useEffect`, calls `ctrl.focusOn(point)`, and clears the store field
+immediately (so re-triggering on the same point re-fires). `focusOn` first adjusts the raw point
+via `insetAdjustedTarget` (see below), then `ctrl.update()` lerps `ctrl.target` toward it every
+frame at `CAMERA_FOCUS_LERP = 0.12` until within `FOCUS_ARRIVED_EPS_SQ = 0.0004` (squared world
+units), at which point it snaps exactly and clears `ctrl.focus`. **Planet-click-to-focus was removed**: it conflicted with
+click-to-place-order (a planet click is now exclusively for order placement — see
+[`12-live-map.md`](./12-live-map.md) §12.4.5 and `src/live/liveGestures.ts`'s `handlePlanetClick`,
+which no longer passes a "Focus planet" chooser row either), so nothing currently sets
+`focusTarget`. `Planet.tsx` still discriminates a click from a drag-pan via the same
+pointerdown/pointerup travel-distance check as before (`CLICK_TRAVEL_THRESHOLD_PX`) — only what a
+resolved click *does* changed. The focus mechanism itself (`uiStore.focusTarget`/`CameraRig`'s
+consumer effect) is kept in place, unused, as infrastructure for a future non-planet-click focus
+trigger.
 
 **Inset-adjusted focus**: `insetAdjustedTarget` (in `cameraController.ts`) reads `--rail-w`,
 `--topbar-h`, `--bottom-h` straight off `getComputedStyle(document.documentElement)` and computes
@@ -100,16 +108,18 @@ editing geometry — none of the current fixtures need this (`rotationY` is unse
 
 ### 4.4 Tokens & attachments
 
-Most planet attachments are primitive `three` meshes, but three use real models/textures instead of
-a flat color: the z-axis marker (Iteration 2 — a **textured** `CircleGeometry` half-disc with a
+Most planet attachments are primitive `three` meshes, but several use real models/textures instead
+of a flat color: the z-axis marker (Iteration 2 — a **textured** `CircleGeometry` half-disc with a
 real JPG mapped onto it), **as of Iteration 2.1, the order marker** — no longer a flat-colored
 primitive prism, it's now the real `hexagon.obj` model (the plan's optional asset set F, unused
-until this fix) textured with the real Terran order-marker art (see the table below) — and, as of
-this branch, the **unit group** token (a real per-race `.obj` model painted the owner's faction
-color, no texture — see the table row below). `public/assets/models/` contains the four
-`World*.obj` variants the current fixtures reference (`WorldLR.obj`, `WorldLRD.obj`, `WorldULD.obj`,
-`WorldUD.obj` — see §4.2 item 1) plus `hexagon.obj`; `public/assets/models/units/` holds the 35
-per-race unit `.obj` models (see the table row below).
+until this fix) textured with the real Terran order-marker art (see the table below), the **unit
+group** token (a real per-race `.obj` model painted the owner's faction color, no texture — see the
+table row below), and, as of the building-modal task, the **base marker** — a real `square.obj`
+slab textured with the owning player's per-leader `base.jpg` (see the table row below).
+`public/assets/models/` contains the four `World*.obj` variants the current fixtures reference
+(`WorldLR.obj`, `WorldLRD.obj`, `WorldULD.obj`, `WorldUD.obj` — see §4.2 item 1) plus `hexagon.obj`
+and `square.obj`; `public/assets/models/units/` holds the 35 per-race unit `.obj` models (see the
+table row below).
 Sizes are derived from `PLANET_DISC_RADIUS` in `src/scene/sceneConstants.ts` (the order marker's
 uniform scale, `ORDER_MARKER_SCALE`, is likewise derived from it — see below). Iteration 2
 subdivides each planet's face into `areaCount` (2/3/4)
@@ -120,8 +130,9 @@ against per-area centroids and other calibrated art-space points rather than the
 |---|---|---|---|
 | Area anchor + drop target | `src/scene/map/AreaMarkers.tsx` | Subtle ring at each area's centroid (`src/scene/map/areas.ts`'s `areaSnappoints`); registers one `DropTarget` per area | N/A (drop surface) |
 | Route marker anchor + placeholder token | `src/scene/map/RouteMarkers.tsx` | Hex ring at the world-space midpoint of every real connection (`src/scene/map/routes.ts`'s `routeSnappoints`); registers one `DropTarget` per snappoint (**iter. 3, A5** — `kind: 'slot'`, accepts `'routeMarker'`) and renders a `RouteMarkerToken` for every `gameStore.routeMarkers` entry currently pointing at it | **Yes, as of iter. 3** — the placeholder token dragged onto/off a route snappoint |
-| Order marker (stacked) | `src/scene/map/tokens/OrderSlots.tsx`'s `OrderMarkerStack` | **Iter. 2.1**: the real `hexagon.obj` model (a thin hexagonal prism), textured with the real Terran order-marker art (build/mobilize/research/special-order JPGs keyed by `OrderSlot.kind`), scaled up by `ORDER_MARKER_SCALE`; no longer owner-tinted — the art itself conveys the order type. All of a planet's order markers still pile at ONE exact planet-local point (no radial spread), differing only in `+Y` per `orderStackY`. **Iter. 3, A2**: `ORDER_MARKER_SCALE` trimmed slightly (`disc·0.30 → disc·0.27`) and `ORDER_HEX_LOCAL` nudged right + slightly down (`{u:-0.58,v:-0.6} → {u:-0.5,v:-0.64}`) | No (static placeholder) |
-| Unit group | `src/scene/map/tokens/UnitGroupTokens.tsx` + `UnitModel.tsx` | **Real per-race `.obj` model, one per UNIT** (replaces the deleted `UnitChip.tsx` box+count chip): `useUnitModel.ts` loads the OBJ (`useLoader(OBJLoader)`), merges its mesh geometries, and bakes `unitModelGeometry.ts`'s `unitModelTransform(bounds, UNIT_MODEL_HEIGHT)` — scaled to `UNIT_MODEL_HEIGHT` tall, centered on X/Z, base at y=0 — caching the final geometry per-url in a module `Map` (same pattern as `useWorldModel.ts`). `UnitModel.tsx` renders that geometry with a solid `meshStandardMaterial` painted the owner's FACTION color (from `ownerColor.ts`'s `makeOwnerVisuals`, not the old seat-based tint — the OBJs ship no usable textures). **[D1] No count label**: a `UnitGroup` with `count: N` is expanded by `tokens/unitInstances.ts`'s `expandUnitInstances` into N individual unit instances (one per `<UnitModel>`), so a group of 3 marines renders three separate marine models rather than one model plus a "3" — the unit count is now conveyed purely by how many models are on the ground. The specific model per instance comes from `UnitGroup.unitDefId` through `tokens/unitModels.ts`'s `unitModelUrl(unitDefId, race)` (35 known def ids → `/assets/models/units/<id>.obj`; an absent/unrecognized id — e.g. live mode, which doesn't send one yet — falls back to the owner's race-representative model: marine/zealot/zergling). Positioned at its own area's centroid — **iter. 2.1**: real per-area membership via `UnitGroup.areaIndex` (see below), not round-robin display. **Iter. 3, A4** / **[D1]**: ALL unit instances sharing an area (across possibly multiple groups) cluster together in one die-pip pattern (`clusterOffsets(totalInstances, UNIT_MODEL_SPACING)`, see below) instead of spreading in a single overflowing row; `UNIT_MODEL_SPACING = UNIT_MODEL_HEIGHT * 0.9` (`sceneConstants.ts`) replaces the old `UNIT_TOKEN_SIZE`-derived spacing so adjacent standing models don't overlap. Dragging stays at GROUP granularity (gameStore has no per-unit model): a pointer-down on any instance starts the drag for its group, and all of that group's instances hide (the floating copy in `<DragLayer/>` shows one representative model, no count) until the drag resolves | **Yes** — the one draggable in-area token type |
+| Order marker (stacked) | `src/scene/map/tokens/OrderSlots.tsx`'s `OrderMarkerStack` | **Iter. 2.1**: the real `hexagon.obj` model (a thin hexagonal prism), textured with the real Terran order-marker art (build/mobilize/research/special-order JPGs keyed by `OrderSlot.kind`), scaled up by `ORDER_MARKER_SCALE`; no longer owner-tinted — the art itself conveys the order type. All of a planet's order markers still pile at ONE exact planet-local point (no radial spread), differing only in `+Y` per `orderStackY`. **Iter. 3, A2**: `ORDER_MARKER_SCALE` trimmed slightly (`disc·0.30 → disc·0.27`) and `ORDER_HEX_LOCAL` nudged right + slightly down (`{u:-0.58,v:-0.6} → {u:-0.5,v:-0.64}`). **Reveal flip + leader-aware orientation** (see §4.4.1 below): revealing an order now animates a physical flip instead of an instant texture swap, and a face-down marker's rest pose is leader-aware | No (static placeholder) |
+| Unit group | `src/scene/map/tokens/UnitGroupTokens.tsx` + `UnitModel.tsx` | **Real per-race `.obj` model, one per UNIT** (replaces the deleted `UnitChip.tsx` box+count chip): `useUnitModel.ts` loads the OBJ (`useLoader(OBJLoader)`), merges its mesh geometries, and bakes `unitModelGeometry.ts`'s `unitModelTransform(bounds, UNIT_MODEL_HEIGHT)` — scaled to `UNIT_MODEL_HEIGHT` tall, centered on X/Z, base at y=0 — caching the final geometry per-url in a module `Map` (same pattern as `useWorldModel.ts`). `UnitModel.tsx` renders that geometry with a solid `meshStandardMaterial` painted the owner's FACTION color (from `ownerColor.ts`'s `makeOwnerVisuals`, not the old seat-based tint — the OBJs ship no usable textures). **[D1] No count label**: a `UnitGroup` with `count: N` is expanded by `tokens/unitInstances.ts`'s `expandUnitInstances` into N individual unit instances (one per `<UnitModel>`), so a group of 3 marines renders three separate marine models rather than one model plus a "3" — the unit count is now conveyed purely by how many models are on the ground. The specific model per instance comes from `UnitGroup.unitDefId` through `tokens/unitModels.ts`'s `unitModelUrl(unitDefId, race)` (35 known def ids → `/assets/models/units/<id>.obj`; an absent/unrecognized id — e.g. live mode, which doesn't send one yet — falls back to the owner's race-representative model: marine/zealot/zergling). Positioned at its own area's centroid — **iter. 2.1**: real per-area membership via `UnitGroup.areaIndex` (see below), not round-robin display. **Iter. 3, A4** / **[D1]**: ALL unit instances sharing an area (across possibly multiple groups) cluster together in one die-pip pattern (`clusterOffsets(totalInstances, UNIT_MODEL_SPACING)`, see below) instead of spreading in a single overflowing row; `UNIT_MODEL_SPACING = UNIT_MODEL_HEIGHT * 0.9` (`sceneConstants.ts`) replaces the old `UNIT_TOKEN_SIZE`-derived spacing so adjacent standing models don't overlap. Dragging stays at GROUP granularity (gameStore has no per-unit model): a pointer-down on any instance starts the drag for its group, and all of that group's instances hide (the floating copy in `<DragLayer/>` shows one representative model, no count) until the drag resolves. **Hover name tooltip** (see §4.4.2 below): hovering one instance shows its resolved unit name in a small pill above it | **Yes** — the one draggable in-area token type |
+| Base marker | `src/scene/map/tokens/BaseMarker.tsx` | **Real `square.obj` slab** (see §4.4.3 below), rendered when `PlanetState.base` is set: a 2-sided textured token snapped to the base's own area centroid exactly like a unit token, sized `PLANET_DISC_RADIUS * 0.26` (`BASE_MARKER_SIZE`). Textured with the owning player's per-leader `base.jpg` (`baseMarkerAssets.ts`); falls back to a solid faction-color material (`FACTION_COLOR_BY_SLUG`) before the texture loads or if it never decodes | No (static) |
 | Z-axis route marker + snappoint | `src/scene/map/tokens/ZAxisMarker.tsx` | **Textured** half-disc (`/assets/z-axis/yellow.jpg`), one per flagged dangling stub — **replaces the old `ConquestChip.tsx`, which is deleted**. **Iter. 3, B**: re-textured with authored UVs (no more black margin), repositioned so its flat edge caps the stub seam, and now also renders an anchor ring + registers a `'slot'`/`'routeMarker'` `DropTarget` + an initial `RouteMarkerToken`, exactly like a normal route snappoint (see below) | The half-disc itself: No. **Iter. 3**: its snappoint carries a draggable `RouteMarkerToken`, same as a real route |
 
 - **Area subdivision & snappoints** (`src/scene/map/areas.ts`, unit-tested in `areas.test.ts`):
@@ -256,7 +267,82 @@ color regardless of seating order; see §6). The same module also exports `makeO
 => (ownerId) => { color, unitModelUrl, race }`, used wherever a token needs the owner's race and
 race-representative model url alongside their color (`UnitGroupTokens.tsx`, `DragLayer.tsx`) — see
 the unit-group row above. (`palette.ts`'s `playerColor`/`raceColor` still exist and are used
-elsewhere, e.g. base markers.)
+elsewhere; the base marker's own fallback tint resolves through the faction registry too —
+`FACTION_COLOR_BY_SLUG` — not `playerColor`/`raceColor`, see §4.4.3 below.)
+
+#### 4.4.1 Order markers — reveal flip and leader-aware face-down orientation
+
+Revealing an order (a slot transitioning from `kind: 'unknown'` to a revealed kind) no longer
+instantly swaps texture and pose — it now animates a physical flip. `OrderSlots.tsx`'s
+`OrderMarkerStack` gives each marker its own `<OrderMarker>` component that detects the
+face-down→revealed transition per slot (comparing the current `kind` against the previous render's
+via a ref) and, on that transition, runs a ~0.4s (`ORDER_FLIP_DURATION`) flip: a `useFrame` loop
+slerps the mesh quaternion from the face-down rest pose to the revealed rest pose (both from
+`orderMarkerAssets.ts`'s `orderMarkerPose`), swapping the texture at the ~90°, edge-on midpoint of
+the interpolation (`t >= 0.5`) so the back→icon change is hidden inside the flip, the same way a
+real card flip hides its face change. All interpolation state lives in refs advanced from
+`useFrame`, never per-frame React state (the repo's continuous-values-in-refs rule — the same
+idiom `DragLayer.tsx`/`CameraRig.tsx` use). Static (non-revealing) and already-revealed markers
+render at their rest pose with no animation, unchanged from before.
+
+The face-down rest pose is now **leader-aware**: `orderMarkerPose`/`orderMarkerFaceDownSpinY`
+(`orderMarkerAssets.ts`) apply an extra in-plane 180° spin (about the cap's own normal, mesh-local
++Y) to leaders whose face-down back cap is asymmetric art that would otherwise read upside-down —
+`ORDER_MARKER_FACEDOWN_INVERTED_BACK_LEADERS` currently lists every leader except Arcturus Mengsk,
+whose back art is a near-rotationally-symmetric swirl the correction is invisible on (established
+empirically from headless-Chromium screenshots of every leader's face-down marker side by side —
+see that file's own doc comment for the full trail). The flip's two endpoints both read from
+`orderMarkerPose`, so the animation and the static face-down orientation can never drift apart.
+
+#### 4.4.2 Unit hover name tooltip
+
+Hovering a unit-group token's 3D model shows its resolved unit name in a small pill anchored just
+above it. `UnitModel.tsx` owns a per-instance `hovered` boolean (a discrete, presentation-only
+concern — not lifted into `UnitGroupTokens`, which stays occupied with drag/layout only) and, when
+hovered, renders the name via a drei `<Html>` positioned in already-scaled world units above the
+model. The pointer handlers sit on the model's own scaled inner group and `stopPropagation`, so
+hovering a unit doesn't also register as hovering the planet disc beneath it. The affordance is
+opt-in per call site: passing no `name` prop (e.g. `DebugUnitTokens`' fixture tokens) skips the
+handlers entirely, so tokens that never want a tooltip carry no dead hover state.
+
+The display name itself is resolved by `tokens/unitDisplayName.ts`'s `unitDisplayName`, called with
+a name map built once per catalog (`buildUnitNameMap`, keyed on `Catalog.buildTracks` — see
+[§6](./06-data-contracts.md) and [§13](./13-build-modal.md)) — **not** `Catalog.units`, which is
+keyed by a different id space in live mode (the raw wire id) than `UnitGroup.unitDefId` (the bare
+model-registry id), so a lookup there missed for most units in both modes. Resolution order:
+`buildTracks`' name map → `Catalog.units` as a secondary source → a prettified version of the bare
+`unitDefId` itself (capitalized) → the neutral `'Unit'` only when `unitDefId` is genuinely absent
+(e.g. a live-mode group that hasn't been given one yet). Never a generic race label (a prior
+version's fallback the user explicitly didn't want).
+
+#### 4.4.3 Base markers
+
+A base is rendered on its planet as a real `square.obj` slab (`src/scene/map/tokens/BaseMarker.tsx`
++ `useBaseMarkerModel.ts`/`baseMarkerGeometry.ts`/`baseMarkerOwner.ts`/`baseMarkerAssets.ts`),
+mounted by `Planet.tsx` whenever `PlanetState.base` is set. Placement: like a unit token, it snaps
+to its own area's centroid — `Planet.tsx` looks the centroid up from the same `areaSnappoints`
+array `UnitGroupTokens`/`AreaMarkers` already share, using `base.areaIndex ?? 0` (mock fixtures
+don't carry a real area yet, so they land in area 0 rather than a planet-level float) clamped
+defensively into the current area count. Sizing: `BASE_MARKER_SIZE = PLANET_DISC_RADIUS * 0.26` —
+comfortably inside one area wedge, a touch larger than a single unit figure so it reads as "a base"
+without covering the wedge.
+
+**Geometry / two-sided texturing**: `square.obj`'s real `base.jpg` art is a front/back-PACKED
+asset — one "landed" face stacked on a second "flipped" face in the same image, the same packed-
+atlas shape `hexagon.obj`/the order markers already use. `useBaseMarkerModel.ts` trusts the model's
+own authored UVs verbatim (centering + scaling the geometry only, a matrix transform that never
+touches `uv`), so the slab's real top (+Y) and bottom (−Y) faces each naturally show their own
+packed half — the "2 sides" requirement is met by real geometry, not a `DoubleSide` material trick
+(the material is plain `THREE.FrontSide`; `DoubleSide` would render each face mirrored from behind
+instead of letting the other, correctly-UV'd face show through the underside).
+
+**Color fallback**: the material's base `color` starts at the owning player's FACTION color
+(`FACTION_COLOR_BY_SLUG[leaderSlug]`, resolved from the base's `ownerId` via
+`baseMarkerOwner.ts`'s `resolveBaseMarkerLeaderSlug` → `heroArt` → `leaderSlugFromHeroArt`) rather
+than `MeshStandardMaterial`'s default white — a missing/slow/undecodable texture (the real
+`base.jpg` is a git-lfs placeholder in this dev environment) then reads as "a colored base token
+for this faction" instead of a jarring white square. Once the real texture loads, `color` resets to
+white so the art shows its own true colors un-tinted.
 
 ### 4.5 Pan & zoom
 

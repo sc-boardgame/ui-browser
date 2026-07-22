@@ -443,8 +443,12 @@ history agrees with what flashed by on the map.
 #### 12.4.5 The chooser popover (`src/live/hud/CommandChooser.tsx` + `chooserStore.ts`)
 
 The one shared UI for "this gesture means one of N commands": a small anchored popover listing one
-`labelCommand(...)` row per candidate, any extra non-command rows (e.g. `PlaceOrder`'s "Focus
-planet" row, preserving the old camera-focus click), and a persistent last row **"open in console
+`labelCommand(...)` row per candidate, any extra non-command rows the caller supplies
+(`ChooserExtraRow[]` — a generic mechanism kept in the store/component even though no current
+caller uses it; `PlaceOrder`'s chooser used to add a "Focus planet" row preserving the old
+camera-focus click, but that row was removed along with planet-click-to-focus itself (see
+[§4.1](./04-map-viewport.md)) — `handlePlanetClick` (`liveGestures.ts`) now opens a chooser
+listing only the order-type candidates), and a persistent last row **"open in console
 ▸"** — the literal "console as the same interface" affordance. `chooserStore` is a tiny zustand
 slice (`request: ChooserRequest | null`) carrying the clamped screen `(x, y)` the triggering gesture
 occurred at (`liveGestures.notePointer`, tracked by `LiveHud.tsx`'s window pointer listener, since a
