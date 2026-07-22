@@ -51,12 +51,15 @@ export function DragLayer() {
       if (!group) return null
       const visuals = ownerVisuals(group.ownerId)
       const modelUrl = unitModelUrl(group.unitDefId, visuals.race)
+      // [D1] Render a single representative model for the dragged group rather than
+      // clustering all `group.count` instances under the cursor — the on-planet view
+      // (UnitGroupTokens) is what shows every unit individually; the floating drag copy
+      // only needs to convey "this group" while it's in flight. No count label either way.
       floatingToken = (
         <UnitModel
           ref={floatRef}
           modelUrl={modelUrl}
           color={visuals.color}
-          count={group.count}
           emissive={DROP_HIGHLIGHT_COLOR}
           emissiveIntensity={emissiveIntensity}
         />

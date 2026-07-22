@@ -43,6 +43,13 @@ export const UNIT_TOKEN_HEIGHT = 0.12
  *  than `UNIT_TOKEN_SIZE` (disc·0.16 ≈ 0.27) so a standing figure reads distinctly from the
  *  flat token footprint rather than looking squashed. */
 export const UNIT_MODEL_HEIGHT = PLANET_DISC_RADIUS * 0.22
+/** [D1] Cluster-layout spacing (world units) between individual unit-model instances laid
+ *  out by `clusterOffsets` in `UnitGroupTokens` — a `UnitGroup` with `count: N` now renders
+ *  N separate `UnitModel`s instead of one model + a count label, so the old `UNIT_TOKEN_SIZE`
+ *  spacing (tuned for a small flat chip) reads as overlapping for the taller standing models.
+ *  `UNIT_MODEL_HEIGHT * 0.9` gives adjacent models visible daylight without spreading a large
+ *  group's cluster past the area wedge. */
+export const UNIT_MODEL_SPACING = UNIT_MODEL_HEIGHT * 0.9
 export const ORDER_SLOT_RADIUS = PLANET_DISC_RADIUS * 0.16 // legacy primitive size (kept for reference)
 /** Uniform scale for the real order-marker model (hexagon.obj, FIX 2). The raw OBJ half-spans
  *  0.4 world units in X; this scales it to ~PLANET_DISC_RADIUS·0.27 half-width.
