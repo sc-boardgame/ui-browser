@@ -22,7 +22,7 @@
  */
 import { create } from 'zustand'
 import type { Command, GameSession, LoggedEvent, PlayerView, StreamState } from 'sc-console/core'
-import { loadConnection, saveConnection } from './connectionConfig'
+import { clearEventTail, loadConnection, loadEventTail, saveConnection, saveEventTail } from './connectionConfig'
 
 /** Which panel screen is currently showing (Stream C renders each via the matching `core`
  *  `build*` function). 'status' needs no view — it renders from the connection/notices/status
@@ -71,7 +71,14 @@ export interface ConsoleStore {
   /** A single, monotonic, seq-deduped tail accumulated from EVERY seat's stream over the life of
    *  this connection (bug #2 — the console holds all seats, so the Log tab shows one gap-free
    *  history) — capped at `EVENT_TAIL_CAP`. Cleared ONLY by `connect()` (`resetSeatProjection`); a
-   *  seat switch/resync/hotseat auto-switch must NOT clear or reload it (see `resetView`). */
+   *  seat switch/resync/hotseat auto-switch must NOT clear or reload it (see `resetView`).
+   *
+   *  Reload-survival: write-through persisted to `connectionConfig` on every `appendEvent`
+   *  (best-effort, same no-op-with-no-ambient-`localStorage` pattern as `open`/`mapLive`) and
+   *  rehydrated once at store-creation time (below) for whatever `baseUrl` `connectionConfig`
+   *  currently names — so a page RELOAD against the same server restores the feed, while a
+   *  genuine `connect()` to a different (or the same) base URL still starts empty, same as
+   *  before this fix. */
   eventTail: LoggedEvent[]
 
   // ---- which screen the panel shows ----
@@ -107,7 +114,10 @@ export interface ConsoleStore {
    * net for a resync/re-bootstrap re-delivering a seq the tail already has — events otherwise
    * arrive strictly increasing). This is what makes `eventTail` safe to accumulate across seat
    * switches (bug #2): every active seat's stream feeds the SAME tail, so a duplicate delivered by
-   * a fresh per-seat bootstrap is dropped instead of appended twice.
+   * a fresh per-seat bootstrap is dropped instead of appended twice. Also write-through persists
+   * the (post-cap) tail to `connectionConfig` under the CURRENT `baseUrl` (best-effort — see
+   * `eventTail`'s own doc comment above), so the same dedup/monotonic guard still holds after a
+   * reload rehydrates `lastSeq` from storage.
    */
   appendEvent: (e: LoggedEvent) => void
   setView: (view: PlayerView, seq: number) => void
@@ -125,81 +135,105 @@ export interface ConsoleStore {
    */
   resetView: () => void
   /** Clears `view`/`viewSeq`/`eventTail` — called ONLY by `connect()` (a new base URL / fresh
-   *  session starts a fresh feed). NOT used for seat switch/resync/hotseat — see `resetView`. */
+   *  session starts a fresh feed). NOT used for seat switch/resync/hotseat — see `resetView`. Also
+   *  clears the persisted tail (`connectionConfig`'s `clearEventTail`, best-effort) so a reload
+   *  after this point — or a future reconnect back to the SAME base URL — doesn't resurrect the
+   *  old feed. */
   resetSeatProjection: () => void
   setScreen: (screen: ScreenKey, arg?: string) => void
 }
 
-export const useConsoleStore = create<ConsoleStore>((set) => ({
-  open: false,
-  baseUrl: '',
-  connectionState: 'idle',
-  seats: [],
-  activeSeat: null,
-  hotseat: false,
-  lastSeq: undefined,
-  mapLive: true,
-  currentPlayer: null,
-  notices: [],
-  view: undefined,
-  viewSeq: undefined,
-  eventTail: [],
-  screen: 'status',
-  screenArg: undefined,
-  pendingConfirm: null,
+export const useConsoleStore = create<ConsoleStore>((set) => {
+  // Reload-survival rehydration (best-effort; see `eventTail`'s own doc comment above): read
+  // whatever tail `connectionConfig` has persisted for the base URL it CURRENTLY names. This runs
+  // once, at store-creation time — the same moment `ConsoleProvider` separately reads
+  // `loadConnection()` to build its initial `GameSession` and calls `setBaseUrl` with that SAME
+  // value, so the two reads agree on "the current connection" without this module needing to
+  // observe `setBaseUrl` itself. `loadEventTail` already returns `null` (not a stale tail) when
+  // the persisted `baseUrl` doesn't match, so a fresh/never-connected browser and a browser
+  // pointed at a different server both correctly start empty here.
+  const persistedTail = loadEventTail(loadConnection().baseUrl)
 
-  setPendingConfirm: (cmd) => set({ pendingConfirm: cmd }),
+  return {
+    open: false,
+    baseUrl: '',
+    connectionState: 'idle',
+    seats: [],
+    activeSeat: null,
+    hotseat: false,
+    lastSeq: persistedTail?.lastSeq,
+    mapLive: true,
+    currentPlayer: null,
+    notices: [],
+    view: undefined,
+    viewSeq: undefined,
+    eventTail: persistedTail?.eventTail ?? [],
+    screen: 'status',
+    screenArg: undefined,
+    pendingConfirm: null,
 
-  toggleOpen: () =>
-    set((s) => {
-      const open = !s.open
-      saveConnection({ ...loadConnection(), open })
-      return { open }
-    }),
+    setPendingConfirm: (cmd) => set({ pendingConfirm: cmd }),
 
-  setMapLive: (on) =>
-    set(() => {
-      saveConnection({ ...loadConnection(), mapLive: on })
-      return { mapLive: on }
-    }),
+    toggleOpen: () =>
+      set((s) => {
+        const open = !s.open
+        saveConnection({ ...loadConnection(), open })
+        return { open }
+      }),
 
-  setBaseUrl: (baseUrl) => set({ baseUrl }),
+    setMapLive: (on) =>
+      set(() => {
+        saveConnection({ ...loadConnection(), mapLive: on })
+        return { mapLive: on }
+      }),
 
-  setConnectionState: (state) => set({ connectionState: state }),
+    setBaseUrl: (baseUrl) => set({ baseUrl }),
 
-  appendEvent: (e) =>
-    set((s) => {
-      const newestSeq = s.eventTail.at(-1)?.seq
-      if (newestSeq !== undefined && e.seq <= newestSeq) return {} // dedup / out-of-order guard
-      const eventTail = [...s.eventTail, e]
-      if (eventTail.length > EVENT_TAIL_CAP) {
-        eventTail.splice(0, eventTail.length - EVENT_TAIL_CAP)
-      }
-      return { eventTail, lastSeq: e.seq }
-    }),
+    setConnectionState: (state) => set({ connectionState: state }),
 
-  setView: (view, seq) => set({ view, viewSeq: seq }),
+    appendEvent: (e) =>
+      set((s) => {
+        const newestSeq = s.eventTail.at(-1)?.seq
+        if (newestSeq !== undefined && e.seq <= newestSeq) return {} // dedup / out-of-order guard
+        const eventTail = [...s.eventTail, e]
+        if (eventTail.length > EVENT_TAIL_CAP) {
+          eventTail.splice(0, eventTail.length - EVENT_TAIL_CAP)
+        }
+        // Write-through, best-effort (see `eventTail`'s doc comment above): keyed on the CURRENT
+        // `baseUrl` so a later reload restores exactly this feed, and `lastSeq` is persisted
+        // alongside so a reload's dedup guard picks up right where this one left off even though
+        // the cap may have already dropped the event that seq belonged to.
+        saveEventTail({ baseUrl: s.baseUrl, lastSeq: e.seq, eventTail })
+        return { eventTail, lastSeq: e.seq }
+      }),
 
-  pushNotice: (line) =>
-    set((s) => {
-      const notices = [...s.notices, line]
-      if (notices.length > NOTICE_CAP) notices.splice(0, notices.length - NOTICE_CAP)
-      return { notices }
-    }),
+    setView: (view, seq) => set({ view, viewSeq: seq }),
 
-  setCurrentPlayer: (player) => set({ currentPlayer: player }),
+    pushNotice: (line) =>
+      set((s) => {
+        const notices = [...s.notices, line]
+        if (notices.length > NOTICE_CAP) notices.splice(0, notices.length - NOTICE_CAP)
+        return { notices }
+      }),
 
-  syncSeatMeta: (session) =>
-    set({
-      activeSeat: session.activeSeat,
-      seats: session.seatPlayers,
-      hotseat: session.hotseatEnabled,
-      lastSeq: session.lastSeq,
-    }),
+    setCurrentPlayer: (player) => set({ currentPlayer: player }),
 
-  resetView: () => set({ view: undefined, viewSeq: undefined }),
+    syncSeatMeta: (session) =>
+      set({
+        activeSeat: session.activeSeat,
+        seats: session.seatPlayers,
+        hotseat: session.hotseatEnabled,
+        lastSeq: session.lastSeq,
+      }),
 
-  resetSeatProjection: () => set({ view: undefined, viewSeq: undefined, eventTail: [] }),
+    resetView: () => set({ view: undefined, viewSeq: undefined }),
 
-  setScreen: (screen, arg) => set({ screen, screenArg: arg }),
-}))
+    resetSeatProjection: () =>
+      set(() => {
+        clearEventTail() // best-effort; see `resetSeatProjection`'s own doc comment above.
+        return { view: undefined, viewSeq: undefined, eventTail: [] }
+      }),
+
+    setScreen: (screen, arg) => set({ screen, screenArg: arg }),
+  }
+})

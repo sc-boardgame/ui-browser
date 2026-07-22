@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GameSession, type Command, type PlayerView } from 'sc-console/core'
 import { EVENT_TAIL_CAP, NOTICE_CAP, useConsoleStore } from './consoleStore'
-import { CONSOLE_CONNECTION_KEY, type KeyValueStore } from './connectionConfig'
+import { CONSOLE_CONNECTION_KEY, CONSOLE_EVENT_TAIL_KEY, type KeyValueStore } from './connectionConfig'
 
 function resetStore(): void {
   useConsoleStore.setState({
@@ -210,6 +210,130 @@ describe('consoleStore: eventTail cap', () => {
     expect(tail).toHaveLength(EVENT_TAIL_CAP)
     expect(tail[0]!.seq).toBe(25) // oldest 25 dropped
     expect(tail.at(-1)!.seq).toBe(EVENT_TAIL_CAP + 24)
+  })
+})
+
+// Reload-survival fix: `eventTail`/`lastSeq` are write-through persisted to `connectionConfig`
+// (keyed on the current `baseUrl`) so a page reload restores the feed instead of the panel
+// coming back empty. Same best-effort-with-ambient-`localStorage` pattern as `toggleOpen`/
+// `setMapLive` above, PLUS a genuine "simulate a reload" angle those two don't need: because
+// rehydration happens once at store-CREATION time (not from a setter), these tests re-evaluate
+// `./consoleStore` as a fresh module via `vi.resetModules()` + a dynamic `import()` to get a
+// brand-new store instance reading from the same fake `localStorage` — the closest a unit test
+// gets to an actual page reload without a browser.
+describe('consoleStore: eventTail persistence (reload-survival fix)', () => {
+  let memory: Map<string, string>
+  let fakeLocalStorage: KeyValueStore
+  const original = (globalThis as { localStorage?: KeyValueStore }).localStorage
+
+  beforeEach(() => {
+    memory = new Map()
+    fakeLocalStorage = {
+      getItem: (k) => (memory.has(k) ? memory.get(k)! : null),
+      setItem: (k, v) => void memory.set(k, v),
+      removeItem: (k) => void memory.delete(k),
+    }
+    ;(globalThis as { localStorage?: KeyValueStore }).localStorage = fakeLocalStorage
+  })
+
+  afterEach(() => {
+    ;(globalThis as { localStorage?: KeyValueStore }).localStorage = original
+    vi.resetModules()
+  })
+
+  it('restores the persisted tail on a fresh store instance for the SAME base URL (simulated reload)', async () => {
+    // A real connect()/reload leaves connectionConfig naming this base URL...
+    memory.set(CONSOLE_CONNECTION_KEY, JSON.stringify({ baseUrl: 'http://same', seats: [] }))
+    // ...and a previously write-through-persisted tail for that same base URL.
+    memory.set(
+      CONSOLE_EVENT_TAIL_KEY,
+      JSON.stringify({
+        baseUrl: 'http://same',
+        lastSeq: 2,
+        eventTail: [
+          { seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 },
+          { seq: 2, event: { '@kind': 'SetupStepAdvanced' }, receivedAt: 2 },
+        ],
+      }),
+    )
+
+    // Simulate a reload: re-evaluate the store module fresh, as a new page load would.
+    vi.resetModules()
+    const fresh = await import('./consoleStore')
+    const state = fresh.useConsoleStore.getState()
+
+    expect(state.eventTail.map((e) => e.seq)).toEqual([1, 2])
+    expect(state.lastSeq).toBe(2)
+  })
+
+  it('starts empty for a DIFFERENT base URL than the persisted tail (no bleed across connections)', async () => {
+    memory.set(CONSOLE_CONNECTION_KEY, JSON.stringify({ baseUrl: 'http://other', seats: [] }))
+    memory.set(
+      CONSOLE_EVENT_TAIL_KEY,
+      JSON.stringify({
+        baseUrl: 'http://same',
+        lastSeq: 2,
+        eventTail: [{ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 }],
+      }),
+    )
+
+    vi.resetModules()
+    const fresh = await import('./consoleStore')
+    const state = fresh.useConsoleStore.getState()
+
+    expect(state.eventTail).toEqual([])
+    expect(state.lastSeq).toBeUndefined()
+  })
+
+  it('a fresh browser with no persisted connection/tail starts empty', async () => {
+    vi.resetModules()
+    const fresh = await import('./consoleStore')
+    const state = fresh.useConsoleStore.getState()
+
+    expect(state.eventTail).toEqual([])
+    expect(state.lastSeq).toBeUndefined()
+  })
+
+  it('appendEvent write-through persists the tail under the current baseUrl, capped the same way', () => {
+    useConsoleStore.setState({ baseUrl: 'http://same' })
+    const { appendEvent } = useConsoleStore.getState()
+    for (let i = 0; i < EVENT_TAIL_CAP + 5; i++) {
+      appendEvent({ seq: i, event: { '@kind': 'OrderPlaced' }, receivedAt: i })
+    }
+
+    const stored = JSON.parse(memory.get(CONSOLE_EVENT_TAIL_KEY)!) as {
+      baseUrl: string
+      lastSeq: number
+      eventTail: { seq: number }[]
+    }
+    expect(stored.baseUrl).toBe('http://same')
+    expect(stored.lastSeq).toBe(EVENT_TAIL_CAP + 4)
+    expect(stored.eventTail).toHaveLength(EVENT_TAIL_CAP) // same cap as the in-memory tail
+    expect(stored.eventTail[0]!.seq).toBe(5) // oldest 5 dropped, same as the in-memory assertion above
+  })
+
+  it('resetSeatProjection (connect()) clears the persisted tail so a reload does not resurrect it', async () => {
+    useConsoleStore.setState({ baseUrl: 'http://same' })
+    useConsoleStore.getState().appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
+    expect(memory.has(CONSOLE_EVENT_TAIL_KEY)).toBe(true)
+
+    useConsoleStore.getState().resetSeatProjection()
+    expect(memory.has(CONSOLE_EVENT_TAIL_KEY)).toBe(false)
+
+    // Even a later reconnect back to the SAME base URL must not resurrect the cleared tail.
+    memory.set(CONSOLE_CONNECTION_KEY, JSON.stringify({ baseUrl: 'http://same', seats: [] }))
+    vi.resetModules()
+    const fresh = await import('./consoleStore')
+    expect(fresh.useConsoleStore.getState().eventTail).toEqual([])
+  })
+
+  it('storage-absent is a safe no-op: appendEvent and resetSeatProjection do not throw', () => {
+    ;(globalThis as { localStorage?: KeyValueStore }).localStorage = undefined
+    expect(() =>
+      useConsoleStore.getState().appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 }),
+    ).not.toThrow()
+    expect(useConsoleStore.getState().eventTail).toHaveLength(1) // in-memory still works
+    expect(() => useConsoleStore.getState().resetSeatProjection()).not.toThrow()
   })
 })
 

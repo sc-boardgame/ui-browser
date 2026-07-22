@@ -9,6 +9,8 @@
 // shape. localStorage is the pragmatic DEV store — production token issuance is an open upstream
 // dependency (the server has no login endpoint today; doc 01 §1.3, "Production identity").
 
+import type { LoggedEvent } from 'sc-console/core'
+
 /** Minimal structural subset of the Web Storage API — `localStorage` satisfies it, and tests
  *  can pass an in-memory stand-in without a DOM. */
 export interface KeyValueStore {
@@ -169,4 +171,111 @@ function mask(secret: string): string {
   if (secret.length === 0) return ''
   const tail = secret.slice(-4)
   return `***${tail}`
+}
+
+// ---------------------------------------------------------------------------------------------
+// Event feed tail persistence (reload-survival fix for the console's Log tab). A SEPARATE
+// localStorage key from `CONSOLE_CONNECTION_KEY`: the tail can grow to `EVENT_TAIL_CAP` (200)
+// full redacted events, so keeping it out of the small, frequently-rewritten connection blob
+// (rewritten on every `toggleOpen`/`setMapLive`) avoids needless serialize/parse churn of a much
+// bigger payload on unrelated chrome toggles.
+//
+// Deliberately ONE slot, not one-per-baseUrl: `consoleStore` holds exactly one live connection at
+// a time (same as `ConsoleConnection.baseUrl` itself), so there is only ever one tail worth
+// keeping warm. `loadEventTail` still keys on `baseUrl` (stored alongside the tail) so a stale
+// blob from a PREVIOUS connection is recognized and ignored rather than misread as the current
+// one's history — the actual "don't bleed across connections" guarantee — while `connect()`
+// additionally calls `clearEventTail` up front so a later reconnect to that same old baseUrl
+// doesn't resurrect it either (see `consoleStore.resetSeatProjection`).
+// ---------------------------------------------------------------------------------------------
+
+/** The localStorage key the event feed tail is persisted under. */
+export const CONSOLE_EVENT_TAIL_KEY = 'sc-console:eventTail'
+
+/** The persisted shape of the event feed tail: which connection it belongs to (the bleed guard),
+ *  the newest seq seen (mirrors `consoleStore`'s `lastSeq`, so the dedup/monotonic invariant in
+ *  `appendEvent` survives a reload even though the tail itself is capped and may have dropped the
+ *  event that seq belonged to), and the capped tail itself. */
+export interface PersistedEventTail {
+  baseUrl: string
+  lastSeq: number | undefined
+  eventTail: LoggedEvent[]
+}
+
+/** Coerce arbitrary parsed JSON into a `PersistedEventTail`, or `null` if it isn't one — same
+ *  tolerant-of-garbage discipline as `coerce()` above, but returning `null` (rather than a
+ *  default value) since "nothing usable was stored" and "an empty tail was stored" both simply
+ *  mean "load nothing", left to the caller. */
+function coerceEventTail(raw: unknown): PersistedEventTail | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const obj = raw as Record<string, unknown>
+  if (typeof obj.baseUrl !== 'string') return null
+  if (!Array.isArray(obj.eventTail)) return null
+  const eventTail = obj.eventTail.filter(
+    (e): e is LoggedEvent =>
+      typeof e === 'object' &&
+      e !== null &&
+      typeof (e as { seq?: unknown }).seq === 'number' &&
+      typeof (e as { receivedAt?: unknown }).receivedAt === 'number' &&
+      typeof (e as { event?: unknown }).event === 'object',
+  )
+  const lastSeq = typeof obj.lastSeq === 'number' ? obj.lastSeq : undefined
+  return { baseUrl: obj.baseUrl, lastSeq, eventTail }
+}
+
+/**
+ * Load the persisted event tail for `baseUrl`, or `null` when there is nothing USABLE for it —
+ * nothing stored, no ambient store, corrupt JSON, or (the bleed guard) a tail stored under a
+ * DIFFERENT `baseUrl`. Callers rehydrating `eventTail`/`lastSeq` should treat `null` exactly like
+ * a fresh connection: start empty, same as `resetSeatProjection` would leave it.
+ */
+export function loadEventTail(
+  baseUrl: string,
+  store: KeyValueStore | null = ambientStore(),
+): PersistedEventTail | null {
+  if (!store) return null
+  let text: string | null = null
+  try {
+    text = store.getItem(CONSOLE_EVENT_TAIL_KEY)
+  } catch {
+    return null // storage access can throw (private mode, disabled) — tolerate.
+  }
+  if (text === null) return null
+  let parsed: PersistedEventTail | null
+  try {
+    parsed = coerceEventTail(JSON.parse(text))
+  } catch {
+    return null // corrupt JSON — start clean rather than crash the panel.
+  }
+  if (!parsed || parsed.baseUrl !== baseUrl) return null // belongs to a different connection.
+  return parsed
+}
+
+/** Persist the event tail for `baseUrl`, overwriting whatever was stored before (including a
+ *  different `baseUrl`'s tail — the write-through half of the reload-survival fix, called from
+ *  `appendEvent`). Best-effort: a no-op (returns `false`) with no ambient store or on a storage
+ *  error (quota, private mode) — the event feed still works in-memory either way. */
+export function saveEventTail(
+  tail: PersistedEventTail,
+  store: KeyValueStore | null = ambientStore(),
+): boolean {
+  if (!store) return false
+  try {
+    store.setItem(CONSOLE_EVENT_TAIL_KEY, JSON.stringify(tail))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Remove the persisted event tail entirely. Called on a genuine `connect()` to a (possibly new)
+ *  base URL, so a stale tail is never left around to be misread later — including by a future
+ *  reconnect back to the SAME `baseUrl`, which must still start the feed fresh. */
+export function clearEventTail(store: KeyValueStore | null = ambientStore()): void {
+  if (!store) return
+  try {
+    store.removeItem(CONSOLE_EVENT_TAIL_KEY)
+  } catch {
+    // nothing to do — best effort.
+  }
 }
