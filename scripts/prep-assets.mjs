@@ -39,6 +39,14 @@
  *   - Event cards (iteration 2): 2-3 example high-quality phase-sorted files (the old
  *     sprite-sheet slicing via eventCardGrid.ts is retired — event/new/ was removed
  *     upstream; that module + its test are left intact but unused, see 01 §4.5).
+ *   - Event cards, full base-game manifest (event-card-art-mapping task): all 38
+ *     (printedName, stage) base-game Event-card designs (src/live/projection/
+ *     eventCardArtManifest.ts, the single source of truth for the source file per printed
+ *     name/stage — hand-verified against rulesEngine's CatalogFixtures.eventCards(), see that
+ *     file's header for the full verification pass, incl. two spelling-mismatch corrections and
+ *     Brood War exclusion). Copied under NEW stage-disambiguated slugs
+ *     (`cards/event/<slug>.jpg`) that don't collide with the pre-existing mock-only
+ *     EVENT_CARD_FILES ids (101-103) above.
  *   - Combat cards, per LEADER (live-testing bug fix, Bug B): the real 18-card combat deck for
  *     each of the six base-game leaders (src/live/projection/cardArtManifest.ts, the single
  *     source of truth for the source filename per leader/ordinal — hand-verified against the
@@ -78,6 +86,11 @@ import {
   combatCardSourceFile,
 } from '../src/live/projection/cardArtManifest.ts'
 import { RESOURCE_ART_ENTRIES, resourceArtSlug } from '../src/live/projection/resourceArtManifest.ts'
+import {
+  EVENT_CARD_ART_ENTRIES,
+  EVENT_CARD_STAGE_DIR,
+  eventCardArtSlug,
+} from '../src/live/projection/eventCardArtManifest.ts'
 import { CARD_BACK_SOURCE_DIR, CARD_BACK_SOURCE_EXT, LEADER_SLUGS } from '../src/state/cardBackArt.ts'
 import { transportArt, transportArtSourceFile } from '../src/scene/map/tokens/transportArt.ts'
 
@@ -464,6 +477,17 @@ async function main() {
   console.log('\nEvent cards — example high-quality phase-sorted files:')
   for (const { src, dest } of EVENT_CARD_FILES) {
     await copyOne(src, `cards/event/${dest}`, 'event')
+  }
+
+  console.log('\nEvent cards — full base-game manifest, per (printedName, stage) (event-card-art-mapping task):')
+  for (const entry of EVENT_CARD_ART_ENTRIES) {
+    const stageDir = EVENT_CARD_STAGE_DIR[entry.stage]
+    const slug = eventCardArtSlug(entry.printedName, entry.stage)
+    await copyOne(
+      `main/shared/cards/event/${stageDir}/${entry.sourceFile}`,
+      `cards/event/${slug}.jpg`,
+      'event-card',
+    )
   }
 
   console.log('\nCombat cards — real per-LEADER art, ordinals 1-N (live-testing bug fix, Bug B):')

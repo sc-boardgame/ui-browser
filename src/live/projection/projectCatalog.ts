@@ -13,8 +13,13 @@
  * on-disk file. A card whose printed name doesn't match any of that leader's 18 real designs
  * (any Technology or Event card, or an unrecognized faction) gets `art: undefined` — `<Card>`
  * renders a data-driven placeholder face (printed name + major values) instead of a guessed,
- * possibly-wrong `<img>`. Technology/Event-card art stays a separately-landable follow-up — see
- * docs/design/ui-design/10-known-limitations.md.
+ * possibly-wrong `<img>`.
+ *
+ * The art gap is ALSO closed for Event cards (event-card-art-mapping task):
+ * `eventCardArtManifest.ts`'s hand-verified table maps a wire Event card's (`printedName`,
+ * `stage`) pair directly to a real on-disk file (no per-faction resolution needed — Event cards
+ * are a single shared neutral deck, not per-faction copies). Technology-card art remains a
+ * separately-landable follow-up — see docs/design/ui-design/10-known-limitations.md.
  */
 import type { CatalogIndex, Faction } from 'sc-console/core'
 import { cardId, planetId, unitDefId } from '../../engine/types'
@@ -22,6 +27,7 @@ import type { Catalog, CardDef, PlanetMeta, UnitDef } from '../../engine/types'
 import { engineToUiPlanetId } from './planetIdMap'
 import { combatCardArt, isCombatCardLeader } from './cardArtManifest'
 import type { CombatCardLeader } from './cardArtManifest'
+import { eventCardArt } from './eventCardArtManifest'
 
 /**
  * Wire `EventCardId`s and combat/tech `CardId`s are SEPARATE integer namespaces on the wire
@@ -100,9 +106,11 @@ export function projectCatalog(catalog: CatalogIndex): Catalog {
     }
   }
   // Event cards share the single `cards` map under their NAMESPACED ids (see uiEventCardId).
+  // `art` resolves via the Event-card manifest, keyed by (printedName, stage); a Brood War or
+  // otherwise-unrecognized card degrades to `undefined` (placeholder face) rather than guessing.
   for (const e of catalog.raw.eventCards ?? []) {
     const id = uiEventCardId(e.id)
-    cards[id] = { id: cardId(id), name: e.printedName }
+    cards[id] = { id: cardId(id), name: e.printedName, art: eventCardArt(e.printedName, e.stage) }
   }
 
   // Planet face art + printed name, keyed by the UI/manifest planet id. Planets whose engine id
