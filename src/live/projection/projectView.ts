@@ -446,6 +446,14 @@ function projectLocalPlayer(
   const me = playersById.get(wire.player)
   const state = wire.state
 
+  // Combat-card draw pile size: NOT `me.combatCardDrawPile.length` — the engine order-blinds and
+  // empties `Player.combatCardDrawPile` in every view, even for the pile's own owner (a face-down
+  // pile's contents stay hidden). The real remaining count lives on the sibling opaque-count field
+  // `PlayerView.combatCardDrawPileSizes`, keyed by player id, the same "count, not identity" shape
+  // `handSizes` already uses (see `sc-console` `PlayerView`, mirroring engine
+  // `engine/view/PlayerView.java`'s `combatCardDrawPileSizes`).
+  const combatCardDrawPileSizes = new Map((wire.combatCardDrawPileSizes ?? []).map((e) => [e.key, e.value]))
+
   // ── worker assignments: split area-tied cards from permanent (default header) resources ──
   const areaWorkers = new Map<string, number>() // `${planet}|${areaIndex}` → worker count
   const permWorkers: Record<UiResourceType, number> = { crystal: 0, gas: 0 }
@@ -564,7 +572,9 @@ function projectLocalPlayer(
     resourceCards,
     hand: (me?.hand ?? []).map((c) => cardId(c)), // own hand full; others' zeroed server-side
     eventCardsInPlay,
-    drawCount: me?.combatCardDrawPile.length ?? 0,
+    drawCount: combatCardDrawPileSizes.get(wire.player) ?? 0,
+    // discardCount: the discard pile IS public/face-up (unlike the draw pile above), so its wire
+    // `discardPile` array is the real, un-redacted contents for every viewer — `.length` is correct.
     discardCount: me?.discardPile.length ?? 0,
     // discardTopId: the discard is PUBLIC/face-up (a combat discard is not secret, unlike a
     // hand or draw pile), so the product wants a real card shown, not an empty-slot placeholder.

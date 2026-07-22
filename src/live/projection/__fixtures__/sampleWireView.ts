@@ -50,9 +50,13 @@ export function sampleWireView(): PlayerView {
     },
     buildingLevels: [entry('FIRST', 1)],
     moduleCounts: [entry('SUPPLY', 1), entry('AIR_SUPPORT', 2)],
-    combatCardDrawPile: [10, 11], // → drawCount 2
+    // Order-blinded/emptied by the engine even for the pile's own owner (PlayerView Javadoc) —
+    // the real remaining count lives ONLY on `combatCardDrawPileSizes` below, deliberately a
+    // DIFFERENT number (5) than this array's length (0), so a projection bug that reads this
+    // array instead can't pass by coincidence.
+    combatCardDrawPile: [],
     hand: [8, 15], // own hand, full
-    discardPile: [5], // → discardCount 1
+    discardPile: [5], // → discardCount 1 (discard is public/face-up, unlike the draw pile)
     technologyDeck: [],
     playAreaTechnologies: [],
     eliminated: false,
@@ -65,7 +69,7 @@ export function sampleWireView(): PlayerView {
     workerPool: { available: 5, unavailable: 0, working: [] },
     buildingLevels: [],
     moduleCounts: [],
-    combatCardDrawPile: [], // redacted for a non-owner (size lives on handSizes)
+    combatCardDrawPile: [], // redacted for a non-owner (size lives on combatCardDrawPileSizes)
     hand: [],
     discardPile: [3],
     technologyDeck: [],
@@ -142,6 +146,10 @@ export function sampleWireView(): PlayerView {
     orderStacks: [entry('tarsonis', tarsonisOrders)],
     drawnEventCardCounts: [entry('kerrigan', 1)],
     handSizes: [entry('kerrigan', 4)],
+    // The opaque draw-pile-size replacement (see `raynor.combatCardDrawPile`'s comment above) —
+    // one entry per player, including the viewer's own.
+    combatCardDrawPileSizes: [entry('raynor', 5), entry('kerrigan', 3)],
+    technologyDeckSizes: [entry('raynor', 0), entry('kerrigan', 0)],
     eventDeckSize: 40,
   }
 }

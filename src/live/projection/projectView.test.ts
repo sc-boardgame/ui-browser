@@ -197,11 +197,30 @@ describe('projectView — local player (bottom bar)', () => {
   it('projects own hand/draw/discard counts and a representative discardTopId', () => {
     const lp = local()
     expect(lp.hand).toEqual([8, 15])
-    expect(lp.drawCount).toBe(2)
+    // drawCount comes from `combatCardDrawPileSizes` (5), NOT `me.combatCardDrawPile.length` —
+    // the fixture's own `combatCardDrawPile` is emptied (order-blinded, per real engine
+    // redaction) precisely so this assertion can't pass by reading the wrong field.
+    expect(lp.drawCount).toBe(5)
     expect(lp.discardCount).toBe(1)
     // discard is public/face-up: a non-empty pile projects a representative card (the last
     // element of the wire's unordered discardPile array), not an empty-slot placeholder.
     expect(lp.discardTopId).toBe(5)
+  })
+
+  it('reads drawCount from combatCardDrawPileSizes even when the wire pile array is empty', () => {
+    const view = sampleWireView()
+    const raynor = view.state.players.find((e) => e.key === 'raynor')!.value
+    raynor.combatCardDrawPile = [] // already empty in the fixture, but assert it explicitly here
+    view.combatCardDrawPileSizes = [{ key: 'raynor', value: 7 }, { key: 'kerrigan', value: 3 }]
+    const { view: projected } = run(view)
+    expect(projected.localPlayer.drawCount).toBe(7)
+  })
+
+  it('falls back to 0 drawCount when combatCardDrawPileSizes has no entry for the viewer', () => {
+    const view = sampleWireView()
+    view.combatCardDrawPileSizes = [{ key: 'kerrigan', value: 3 }]
+    const { view: projected } = run(view)
+    expect(projected.localPlayer.drawCount).toBe(0)
   })
 
   it('projects discardTopId as the LAST element of a multi-card discard, deterministically', () => {
