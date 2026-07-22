@@ -2,7 +2,9 @@
  * One planet: the World*.obj variant (selected by `directions`) with the planet marker
  * textured onto its top face, plus attachment tokens. The planet's NAME is baked into the
  * JPG art (iteration 2), so there is no client-drawn label — `name` is kept only for the
- * three-object name / cursor affordance. Handles planet-click -> camera focus (doc 04 §6.5).
+ * three-object name / cursor affordance. Handles planet-click -> order placement (§3.5); the old
+ * click-to-focus-camera behavior was removed — it overlapped with click-to-place-order. Camera
+ * focus infrastructure (`uiStore.focusTarget`/`CameraRig`) stays in place for other triggers.
  *
  * Iteration 2 (02): the face is subdivided into `areaCount` areas (dividers baked into the
  * art); we render a marker anchor per area and register ONE drop target PER AREA (replacing
@@ -30,9 +32,8 @@ import { useCursor } from '@react-three/drei'
 import type { ThreeEvent } from '@react-three/fiber'
 import type { PlanetState } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
-import { useUiStore } from '../../state/uiStore'
 import { gridToWorld, PLANET_DISC_RADIUS, worldModelUrl } from '../constants'
-import { STUB_MATERIAL_COLOR, FOCUS_RING_COLOR, CLICK_TRAVEL_THRESHOLD_PX } from '../sceneConstants'
+import { STUB_MATERIAL_COLOR, CLICK_TRAVEL_THRESHOLD_PX } from '../sceneConstants'
 import { useWorldModel } from './useWorldModel'
 import { makeOwnerVisuals } from './ownerColor'
 import { areaSnappoints } from './areas'
@@ -70,10 +71,6 @@ export function Planet({
     () => (baseOwnerId ? resolveBaseMarkerLeaderSlug(players, baseOwnerId) : null),
     [players, baseOwnerId],
   )
-  const setFocusTarget = useUiStore((s) => s.setFocusTarget)
-  const selectedId = useUiStore((s) => s.selectedEntityId)
-  const setSelectedEntityId = useUiStore((s) => s.setSelectedEntityId)
-
   const [hovered, setHovered] = useState(false)
   useCursor(hovered)
 
@@ -114,7 +111,9 @@ export function Planet({
   }, [faceArt, material])
   useEffect(() => () => material.dispose(), [material])
 
-  // --- click vs. drag-pan discrimination for planet-focus (doc 04 §6.5) ---
+  // --- click vs. drag-pan discrimination for planet click-to-place-order ---
+  // Still needed to tell a click (order placement) from a pan/drag; camera-focus-on-click was
+  // removed (it overlapped with click-to-place-order — see liveGestures.ts `handlePlanetClick`).
   const downAt = useRef<{ x: number; y: number } | null>(null)
   const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0) return
@@ -126,18 +125,10 @@ export function Planet({
     if (!d) return
     const travel = Math.hypot(e.clientX - d.x, e.clientY - d.y)
     if (travel <= CLICK_TRAVEL_THRESHOLD_PX) {
-      // The old behavior — always available (mock: this IS the click; live: the chooser's
-      // "Focus planet" row + the no-candidates fallback both call it).
-      const focus = () => {
-        setFocusTarget({ x: world.x, z: world.z })
-        setSelectedEntityId(planet.id)
-      }
-      // Live + legal PlaceOrders ⇒ a chooser (order types + Focus row); else plain focus (§3.5).
-      handlePlanetClick(planet.id, focus, { x: e.clientX, y: e.clientY })
+      // Live + legal PlaceOrders ⇒ a chooser of order types; else no-op (§3.5).
+      handlePlanetClick(planet.id, { x: e.clientX, y: e.clientY })
     }
   }
-
-  const focused = selectedId === planet.id
 
   return (
     <group
@@ -158,13 +149,6 @@ export function Planet({
       <mesh geometry={restGeo}>
         <meshStandardMaterial color={STUB_MATERIAL_COLOR} roughness={0.9} metalness={0.05} />
       </mesh>
-
-      {focused && (
-        <mesh position={[0, 0.24, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[PLANET_DISC_RADIUS * 1.02, PLANET_DISC_RADIUS * 1.14, 48]} />
-          <meshBasicMaterial color={FOCUS_RING_COLOR} transparent opacity={0.6} />
-        </mesh>
-      )}
 
       {/* per-area anchors + per-area drop targets */}
       <AreaMarkers planetId={planet.id} areas={areas} world={world} rotationY={rotationY} />
