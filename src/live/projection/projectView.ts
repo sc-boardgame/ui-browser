@@ -180,18 +180,23 @@ function revealedOrders(stack: readonly Frame[]): OrderId[] {
 
 /**
  * `(engine planet id, slot index within that planet's order stack) → revealed UI kind`, for every
- * order the flow stack currently names as revealed (see `revealedOrders`). Resolved via the exact
- * same orderStacks-flattening convention `commandBridge.ts`'s `resolveRevealedOrderSlot` uses for
- * `RevealOrder` matching — reused verbatim here rather than re-derived, so the two stay in lockstep
- * by construction. A revealed `OrderId` that fails to resolve (stale/out-of-range — shouldn't
- * happen in practice) is silently skipped, mirroring this file's degrade-don't-throw discipline.
+ * order the flow stack currently names as revealed (see `revealedOrders`). Resolved via
+ * `commandBridge.ts`'s `resolveRevealedOrderSlot` — reused verbatim here rather than re-derived,
+ * so the two stay in lockstep by construction, including its `orderLocations`-preferred /
+ * orderStacks-flatten-fallback resolution (see that function's own doc comment). Note a revealed
+ * order in the flow stack need not belong to the VIEWER — revealing is public (`EXEC-BG-*`), so
+ * this can iterate any player's revealed order; `wire.orderLocations` only ever carries the
+ * viewer's own, so a revealed order belonging to someone else silently falls through to the
+ * legacy flatten inside `resolveRevealedOrderSlot`, exactly as intended. A revealed `OrderId`
+ * that fails to resolve via EITHER path (stale/out-of-range — shouldn't happen in practice) is
+ * silently skipped, mirroring this file's degrade-don't-throw discipline.
  */
 function revealedSlotKinds(
   wire: WirePlayerView,
 ): Map<string, Map<number, Exclude<OrderSlot['kind'], 'unknown' | undefined>>> {
   const byPlanet = new Map<string, Map<number, Exclude<OrderSlot['kind'], 'unknown' | undefined>>>()
   for (const order of revealedOrders(wire.state.flow.stack)) {
-    const resolved = resolveRevealedOrderSlot(order, wire.orderStacks)
+    const resolved = resolveRevealedOrderSlot(order, wire.orderStacks, wire.orderLocations)
     if (!resolved) continue
     const kind = ORDER_TYPE_TO_KIND[order.type]
     let bySlot = byPlanet.get(resolved.planet)

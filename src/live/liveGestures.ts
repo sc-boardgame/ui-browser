@@ -181,7 +181,7 @@ function revealedOrderPlanet(wireView: ReturnType<typeof useLiveStore.getState>[
   const top = topFrame(wireView)
   const revealed = top && top['@kind'] === 'ExecutionFrame' ? top.revealed : null
   if (!revealed) return undefined
-  const engine = resolveRevealOrderPlanet(revealed, wireView.orderStacks)
+  const engine = resolveRevealOrderPlanet(revealed, wireView.orderStacks, wireView.orderLocations)
   return engine !== undefined ? engineToUiPlanetId(engine) : undefined
 }
 
