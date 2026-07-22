@@ -50,6 +50,23 @@
  * camera treats world Z as screen-vertical here, not depth, so that rendered the shown cap
  * upside-down; `Rz(180°)` mirrors X — left/right — instead, which is right-side up.)
  *
+ * [Reveal flip animation — user request #3] Revealing an order (a slot transitioning from
+ * `kind: 'unknown'` to a revealed kind) no longer instantly swaps texture+pose. Each marker is now
+ * its own `<OrderMarker>` component that owns a mesh ref and detects the face-down→revealed
+ * transition per slot (comparing the current `kind` to the previous render's via a ref). On that
+ * transition it runs a ~0.4s physical FLIP: a `useFrame` loop slerps the mesh quaternion from the
+ * face-down rest pose to the revealed rest pose (both from `orderMarkerPose`), and swaps the
+ * texture at the ~90° edge-on midpoint so the back→icon change is hidden (classic card flip). The
+ * interpolation lives entirely in refs written from `useFrame` — NEVER per-frame React setState
+ * (repo rule; same idiom as `DragLayer.tsx`/`CameraRig.tsx`). Static (non-revealing) and
+ * already-revealed markers render at their rest pose with no animation, exactly as before.
+ *
+ * [Face-down orientation fix — user request #2] The face-down rest pose is now leader-aware: see
+ * `orderMarkerPose`/`orderMarkerFaceDownSpinY` in `orderMarkerAssets.ts`. Leaders with an
+ * asymmetric back cap (e.g. the Overmind's zerg face) get an in-plane 180° spin that rights it;
+ * Mengsk's symmetric swirl is unaffected. The flip's two endpoints read from the same
+ * `orderMarkerPose`, so animation and orientation stay consistent by construction.
+ *
  * [Regression fix #3, this pass] Fix #2 shipped the ROTATION BACKWARDS: it rotated face-down
  * orders and left revealed orders unrotated, on the assumption that hexagon.obj's default pose
  * shows the icon cap. That assumption was never actually verified and was wrong — a real
@@ -73,10 +90,10 @@
  * not a "which way is up" label. The X-vs-Z axis choice and its left/right-mirror trade-off
  * (previous paragraph) are unaffected — only WHICH kind gets rotated changed.
  */
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
-import { useLoader } from '@react-three/fiber'
+import { useFrame, useLoader } from '@react-three/fiber'
 import type { ThreeEvent } from '@react-three/fiber'
 import type { OrderSlot, PlanetId } from '../../../engine/types'
 import { useGameStore } from '../../../state/gameStore'
@@ -104,11 +121,29 @@ import {
   ORDER_MARKER_KINDS,
   orderMarkerArt,
   orderMarkerLeaderSlug,
-  orderMarkerRotationZ,
+  orderMarkerPose,
+  type OrderMarkerKind,
   type OrderMarkerLeader,
 } from './orderMarkerAssets'
 
 const HEXAGON_OBJ = '/assets/models/hexagon.obj'
+
+/** Reveal-flip duration (seconds). ~0.4s reads as a deliberate physical flip without feeling slow. */
+const ORDER_FLIP_DURATION = 0.42
+
+/** Smoothstep ease-in-out on the normalized flip progress `t ∈ [0, 1]`. */
+function easeInOut(t: number): number {
+  return t * t * (3 - 2 * t)
+}
+
+/** Per-marker mutable flip state, held in a ref and advanced from `useFrame` (never React state). */
+type FlipState = {
+  active: boolean
+  /** Elapsed seconds since the flip began. */
+  elapsed: number
+  /** Whether the back→icon texture swap has already fired (at the ~90° edge-on midpoint). */
+  swapped: boolean
+}
 
 /** First mesh geometry of the loaded OBJ, cached per url (shared across every planet; lives
  *  for the app lifetime like useWorldModel's split cache — StrictMode-safe, never re-created). */
@@ -193,17 +228,17 @@ export function OrderMarkerStack({
         const isTopClickable = i === topIndex && clickable
         const leader = leaderByOwner.get(slot.ownerId) ?? DEFAULT_ORDER_MARKER_LEADER
         const kind = slot.kind ?? 'unknown'
-        const tex = texByLeaderKind.get(leader)?.[kind]
+        const kinds = texByLeaderKind.get(leader)
         return (
-          <mesh
+          <OrderMarker
             key={slot.id}
-            geometry={geo}
-            position={[0, orderStackY(i, TOKEN_Y, ORDER_MARKER_STACK_DY), 0]}
-            rotation={[0, 0, orderMarkerRotationZ(kind)]}
-            scale={ORDER_MARKER_SCALE}
-            // Stop the pointer-down from arming the planet's focus-click (Planet.tsx reads
-            // pointerdown→up travel), so revealing an order doesn't also refocus the camera.
-            onPointerDown={isTopClickable ? (e: ThreeEvent<PointerEvent>) => e.stopPropagation() : undefined}
+            geo={geo}
+            leader={leader}
+            kind={kind}
+            revealedTex={kinds?.[kind]}
+            backTex={kinds?.unknown}
+            y={orderStackY(i, TOKEN_Y, ORDER_MARKER_STACK_DY)}
+            isTopClickable={isTopClickable}
             onClick={
               isTopClickable
                 ? (e: ThreeEvent<PointerEvent>) => {
@@ -213,23 +248,135 @@ export function OrderMarkerStack({
                   }
                 : undefined
             }
-          >
-            {/* real order art on the hexagon prism's authored UVs, keyed by the order's OWNER's
-                leader; rotation.z is 0 (unrotated -> shows the generic back cap) for face-down
-                orders and Math.PI (rotated -> shows the type-icon cap) for revealed ones — see
-                orderMarkerRotationZ's doc comment for the screenshot evidence this is the right
-                way round. A slight emissive lift marks the top token as clickable in live mode
-                (placeholder). */}
-            <meshStandardMaterial
-              map={tex}
-              emissive={isTopClickable ? '#2f6f3f' : '#000000'}
-              emissiveIntensity={isTopClickable ? 0.5 : 0}
-              roughness={0.55}
-              metalness={0.0}
-            />
-          </mesh>
+          />
         )
       })}
     </group>
+  )
+}
+
+/**
+ * One order marker on the hexagon prism, with the reveal FLIP animation (user request #3) and the
+ * leader-aware face-down orientation (user request #2). The DISCRETE target — face-down vs revealed
+ * — lives in the `kind` prop; the CONTINUOUS interpolation lives in refs advanced from `useFrame`,
+ * never per-frame React state (repo rule; see file header).
+ *
+ * `revealedTex` is the texture to show at rest for the CURRENT kind (the icon for a revealed order,
+ * or — when `kind === 'unknown'` — the generic back, since `orderMarkerArt(leader,'unknown')` is
+ * that leader's own back). `backTex` is always the face-down back; during a flip it's shown until
+ * the ~90° edge-on midpoint, after which the icon (`revealedTex`) is swapped in.
+ */
+function OrderMarker({
+  geo,
+  leader,
+  kind,
+  revealedTex,
+  backTex,
+  y,
+  isTopClickable,
+  onClick,
+}: {
+  geo: THREE.BufferGeometry
+  leader: OrderMarkerLeader
+  kind: OrderMarkerKind
+  revealedTex: THREE.Texture | undefined
+  backTex: THREE.Texture | undefined
+  y: number
+  isTopClickable: boolean
+  onClick: ((e: ThreeEvent<PointerEvent>) => void) | undefined
+}) {
+  const meshRef = useRef<THREE.Mesh>(null)
+  const matRef = useRef<THREE.MeshStandardMaterial>(null)
+  const flipRef = useRef<FlipState>({ active: false, elapsed: 0, swapped: false })
+  const prevKindRef = useRef<OrderMarkerKind>(kind)
+
+  // Two quaternions: `restQuat` is the correct rest pose for the CURRENT kind (face-down back pose
+  // when kind==='unknown', revealed icon pose otherwise) — used for the static render AND as the
+  // flip's END pose; `faceDownQuat` is the face-down pose, used as the flip's START pose. A flip
+  // only ever runs on an 'unknown'→revealed transition, so at flip time restQuat is the revealed
+  // pose. Recomputed only when leader/kind change — cheap and allocation-light.
+  const { faceDownQuat, restQuat } = useMemo(() => {
+    const eDown = orderMarkerPose(leader, 'unknown')
+    const eRest = orderMarkerPose(leader, kind)
+    return {
+      faceDownQuat: new THREE.Quaternion().setFromEuler(new THREE.Euler(eDown[0], eDown[1], eDown[2])),
+      restQuat: new THREE.Quaternion().setFromEuler(new THREE.Euler(eRest[0], eRest[1], eRest[2])),
+    }
+  }, [leader, kind])
+
+  // Detect the face-down → revealed transition for THIS slot (compare to the previous render's
+  // kind, held in a ref). Arming here — during render, mutating only refs — is the derived-from-
+  // props ref pattern; a StrictMode double-invoke just re-arms to the same start state, harmlessly.
+  if (prevKindRef.current === 'unknown' && kind !== 'unknown') {
+    flipRef.current = { active: true, elapsed: 0, swapped: false }
+  }
+  prevKindRef.current = kind
+
+  useFrame((_, delta) => {
+    const mesh = meshRef.current
+    if (!mesh) return
+    const flip = flipRef.current
+    const mat = matRef.current
+    if (flip.active) {
+      flip.elapsed += delta
+      const t = Math.min(1, flip.elapsed / ORDER_FLIP_DURATION)
+      mesh.quaternion.slerpQuaternions(faceDownQuat, restQuat, easeInOut(t))
+      // Show the back until the ~90° edge-on midpoint, then swap to the icon so the change is hidden.
+      if (!flip.swapped) {
+        if (t >= 0.5) {
+          if (mat && revealedTex && mat.map !== revealedTex) {
+            mat.map = revealedTex
+            mat.needsUpdate = true
+          }
+          flip.swapped = true
+        } else if (mat && backTex && mat.map !== backTex) {
+          mat.map = backTex
+          mat.needsUpdate = true
+        }
+      }
+      if (t >= 1) {
+        flip.active = false
+        mesh.quaternion.copy(restQuat)
+      }
+    } else {
+      // Static: hold the rest pose + rest texture for the current kind (drives the first frame too,
+      // so the leader-aware face-down orientation is correct before any animation). For a face-down
+      // marker restQuat is the back pose and revealedTex is that leader's own back.
+      mesh.quaternion.copy(restQuat)
+      if (mat && revealedTex && mat.map !== revealedTex) {
+        mat.map = revealedTex
+        mat.needsUpdate = true
+      }
+    }
+  })
+
+  // The initial declarative texture is the back for a face-down marker (so the first drawn frame is
+  // the back even before useFrame settles a flip); useFrame owns it thereafter. Non-flipping markers
+  // resolve to `revealedTex` (== back when kind is 'unknown') on the very next frame.
+  const initialTex = kind === 'unknown' ? backTex : revealedTex
+  return (
+    <mesh
+      ref={meshRef}
+      geometry={geo}
+      position={[0, y, 0]}
+      scale={ORDER_MARKER_SCALE}
+      // Stop the pointer-down from arming the planet's focus-click (Planet.tsx reads pointerdown→up
+      // travel), so revealing an order doesn't also refocus the camera.
+      onPointerDown={isTopClickable ? (e: ThreeEvent<PointerEvent>) => e.stopPropagation() : undefined}
+      onClick={onClick}
+    >
+      {/* Real order art on the hexagon prism's authored UVs, keyed by the order's OWNER's leader.
+          Pose + texture are driven by useFrame above (flip animation on reveal; leader-aware
+          face-down orientation via orderMarkerPose). A slight emissive lift marks the top token as
+          clickable in live mode (placeholder). */}
+      <meshStandardMaterial
+        ref={matRef}
+        map={initialTex}
+        emissive={isTopClickable ? '#2f6f3f' : '#000000'}
+        emissiveIntensity={isTopClickable ? 0.5 : 0}
+        roughness={0.55}
+        metalness={0.0}
+      />
+    </mesh>
   )
 }
