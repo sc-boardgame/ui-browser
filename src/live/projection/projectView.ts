@@ -280,7 +280,13 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     const t = te.value
     const uiRoute = layout.uiRouteByRouteId.get(t.route)
     if (!uiRoute) continue // route not laid out (shouldn't happen) — skip rather than fake one
-    routeMarkers.push({ id: `tr-${t.id.owner}-${t.id.index}`, routeId: uiRoute })
+    // Owner's leader identity (for the real per-leader transport coin art) — same
+    // faction -> HERO_ART_BY_FACTION lookup the players loop below uses, resolved here directly
+    // since a transport's owner may not be the local player and this loop runs independently of
+    // player ordering.
+    const ownerFaction = playersById.get(t.id.owner)?.faction
+    const heroArt = ownerFaction ? HERO_ART_BY_FACTION[ownerFaction] : undefined
+    routeMarkers.push({ id: `tr-${t.id.owner}-${t.id.index}`, routeId: uiRoute, heroArt })
   }
 
   // ── players, ordered by turn order ───────────────────────────────────────────

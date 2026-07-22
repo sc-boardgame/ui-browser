@@ -240,6 +240,14 @@ export interface LocalPlayerState {
 export interface RouteMarkerState {
   id: string
   routeId: string
+  /** Optional: the owning player's `PlayerSummary.heroArt` (e.g.
+   *  `/assets/heroes/jimraynor.png`), carried through so the renderer can pick the right
+   *  per-leader `transport.jpg` art for the real coin token (`RouteMarkerToken`) — resolve the
+   *  leader slug at render time via `leaderSlugFromHeroArt` (`src/state/factions.ts`), which
+   *  already degrades a missing/unrecognized value to `DEFAULT_LEADER_SLUG`. Absent for mock
+   *  fixtures' placeholder markers (no real owner) and for a z-axis stub marker with no
+   *  transport yet — both fall back to the default leader's art, never a broken image. */
+  heroArt?: string
 }
 
 export interface PlayerView {

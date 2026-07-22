@@ -18,6 +18,7 @@ import * as THREE from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { useGameStore } from '../../state/gameStore'
 import { useUiStore } from '../../state/uiStore'
+import { leaderSlugFromHeroArt } from '../../state/factions'
 import { gridToWorld } from '../constants'
 import { TOKEN_Y, ROUTE_MARKER_RADIUS, SNAP_ANCHOR_COLOR } from '../sceneConstants'
 import { useRegisterDropTarget } from '../dnd/registry'
@@ -97,7 +98,7 @@ export function RouteMarkers() {
             position={[world.x, TOKEN_Y, world.z]}
             onPointerDown={onPointerDown}
           >
-            <RouteMarkerToken />
+            <RouteMarkerToken leaderSlug={leaderSlugFromHeroArt(marker.heroArt)} />
           </group>
         )
       })}

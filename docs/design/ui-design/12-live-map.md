@@ -136,9 +136,18 @@ map planet yet):
 - **Unit groups**: `wire.state.units` on the planet grouped by `(areaIndex, controller)`, id
   `ug-<planet>-a<areaIndex>-<controller>`; member `UnitId`s (stable order: type then index) recorded
   in `ProjectionIndex.unitsByGroup` so the command bridge can pick a concrete unit off a group.
-- **Route markers**: projected from `wire.state.transports` (the *real* thing the iteration-3
-  placeholder route markers were anticipating), id `tr-<owner>-<index>`, `routeId` via
-  `uiRouteByRouteId`. **Not draggable in live mode** — there is no move-transport command.
+- **Route markers (transports)**: projected from `wire.state.transports` (the *real* thing the
+  iteration-3 placeholder route markers were anticipating), id `tr-<owner>-<index>`, `routeId` via
+  `uiRouteByRouteId`, plus `heroArt` resolved from the transport owner's faction
+  (`HERO_ART_BY_FACTION`). **Not draggable in live mode** — there is no move-transport command.
+  Rendered as a real **textured coin** (`RouteMarkerToken.tsx`): `coin8.obj` (loaded UV-preserving
+  via `useTransportModel.ts`) textured with the owner's per-leader
+  `/assets/markers/special/transport/<leader>.jpg` (resolved by `transportArt.ts` from
+  `leaderSlugFromHeroArt(heroArt)`; `DEFAULT_LEADER_SLUG` fallback keeps mock-mode placeholders
+  rendering something real), replacing the old neutral placeholder hex-prism. Coin size/orientation
+  are two isolated constants in `sceneConstants.ts` (`TRANSPORT_COIN_DIAMETER`,
+  `TRANSPORT_COIN_FLIP_X`); the source `transport.jpg` packs two identical faces, so the up-facing
+  cap looks correct either way.
 - **Base**: from `wire.state.bases`, `{ ownerId }` only (the UI doesn't render the base's area yet).
 - **Players**: ordered by `wire.state.flow.turnOrder`; `colorIndex` = turn-order position;
   `race`/`heroArt` from `FACTION_RACE` (a `core` export) + a small hand-verified faction→asset table

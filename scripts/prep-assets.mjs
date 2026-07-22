@@ -56,6 +56,11 @@
  *     manifest's header for why). The pre-existing shared `cards/back/genericcardbg.jpg` (Card B
  *     above) is untouched — it remains the `Catalog.cardBackArt` fallback for when a specific
  *     leader can't be resolved.
+ *   - Transport coin model + per-LEADER art (real-transport-asset task): the shared
+ *     `coin8.obj` model (untouched, one copy — no per-leader/per-race variant) plus each of the
+ *     six leaders' own `marker/special/transport.jpg` (src/scene/map/tokens/transportArt.ts, the
+ *     single source of truth for the per-leader source dir / public path), replacing the old
+ *     neutral placeholder hex-prism `RouteMarkerToken` used to render.
  */
 import { mkdir, copyFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
@@ -69,6 +74,7 @@ import {
 } from '../src/live/projection/cardArtManifest.ts'
 import { RESOURCE_ART_ENTRIES, resourceArtSlug } from '../src/live/projection/resourceArtManifest.ts'
 import { CARD_BACK_SOURCE_DIR, CARD_BACK_SOURCE_EXT, LEADER_SLUGS } from '../src/state/cardBackArt.ts'
+import { transportArt, transportArtSourceFile } from '../src/scene/map/tokens/transportArt.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ASSETS_SRC = resolve(__dirname, '..', '..', 'assets')
@@ -416,6 +422,20 @@ async function main() {
       `resources/cards/${slug}-depleted.jpg`,
       'resource-card',
     )
+  }
+
+  // --- Transport coin model (real-transport-asset task) — the shared coin.obj, untouched, one
+  // copy (no per-leader/per-race variant of the MODEL itself, only of the texture below). ---
+  console.log('\nTransport model — coin8.obj (shared, untouched):')
+  await copyOne('main/shared/models/coin8.obj', 'models/coin8.obj', 'transport-model')
+
+  // --- Transport art, per LEADER (real-transport-asset task) — replaces RouteMarkerToken's old
+  // neutral placeholder hex-prism with the real per-leader transport.jpg (verified 672x280, two
+  // round faces side by side, for all six leaders). ---
+  console.log('\nTransport art — per-LEADER coin texture (untouched):')
+  for (const leader of LEADER_SLUGS) {
+    const dest = transportArt(leader).replace(/^\/assets\//, '')
+    await copyOne(transportArtSourceFile(leader), dest, 'transport-art')
   }
 
   console.log('\nDone.')

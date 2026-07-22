@@ -19,6 +19,7 @@ import { useUiStore } from '../../state/uiStore'
 import { PLANET_DISC_RADIUS } from '../constants'
 import { DRAG_LIFT_Y, DROP_HIGHLIGHT_COLOR } from '../sceneConstants'
 import { useDragToken } from '../controls/useDragToken'
+import { leaderSlugFromHeroArt } from '../../state/factions'
 import { makeOwnerVisuals } from './ownerColor'
 import { UnitModel } from './tokens/UnitModel'
 import { unitModelUrl } from './tokens/unitModels'
@@ -72,6 +73,7 @@ export function DragLayer() {
       floatingToken = (
         <RouteMarkerToken
           ref={floatRef}
+          leaderSlug={leaderSlugFromHeroArt(marker.heroArt)}
           emissive={DROP_HIGHLIGHT_COLOR}
           emissiveIntensity={emissiveIntensity}
         />

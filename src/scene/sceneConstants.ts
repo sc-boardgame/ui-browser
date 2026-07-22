@@ -90,8 +90,22 @@ export const ORDER_SLOT_EMPTY_COLOR = '#2a3140'
 /** Subtle color for the (unfilled) area / route marker-anchor rings. */
 export const SNAP_ANCHOR_COLOR = '#3a4658'
 /** [Iteration 3, A5] Neutral color for the draggable placeholder route-marker token
- *  (no real art this iteration — [PLACEHOLDER] geometry). */
+ *  (no real art this iteration — [PLACEHOLDER] geometry). SUPERSEDED: `RouteMarkerToken` now
+ *  renders the real textured transport coin (`coin8.obj` + per-leader `transport.jpg`); kept
+ *  only for reference / in case a neutral-color fallback is ever needed again. */
 export const ROUTE_MARKER_COLOR = '#c9d1dc'
+/** Target world-space diameter for the real transport coin token (`coin8.obj`), matching the
+ *  old placeholder hex-prism's footprint (that cylinder's radius was `ROUTE_MARKER_RADIUS *
+ *  0.7`, i.e. diameter `ROUTE_MARKER_RADIUS * 1.4`) so swapping the placeholder for real art
+ *  didn't change how much board space a transport visually occupies. */
+export const TRANSPORT_COIN_DIAMETER = ROUTE_MARKER_RADIUS * 1.4
+/** `coin8.obj`'s own authored UVs already put its default +Y-facing cap over the LEFT half
+ *  (u < 0.5) of the 672-wide `transport.jpg` (verified by parsing the OBJ's `vt` data for the
+ *  two cap-center vertices) — so at rotation 0 the up-facing side shows that half. THE ONE
+ *  KNOB: if a screenshot shows the wrong half of the coin facing up, flip this from `0` to
+ *  `Math.PI` (a 180° turn about X — physically "flipping the coin over" swaps which cap faces
+ *  up) rather than scattering a second rotation value anywhere else. */
+export const TRANSPORT_COIN_FLIP_X = 0
 
 // --- debug ---
 /** Draw thin lines per logical connection (routes really come from the OBJ stubs). */

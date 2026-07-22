@@ -120,7 +120,9 @@ describe('projectView — route markers from transports', () => {
   it('maps a transport to its ui route id', () => {
     const { view, index } = run()
     const uiRoute = index.uiRouteByRouteId.get(0)! // route 0 = tarsonis↔bhekarro
-    expect(view.routeMarkers).toEqual([{ id: 'tr-raynor-0', routeId: uiRoute }])
+    expect(view.routeMarkers).toEqual([
+      { id: 'tr-raynor-0', routeId: uiRoute, heroArt: '/assets/heroes/jimraynor.png' },
+    ])
   })
 })
 
