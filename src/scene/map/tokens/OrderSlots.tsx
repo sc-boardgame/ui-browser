@@ -84,12 +84,21 @@ import { handleOrderStackClick } from '../../../live/liveGestures'
 import { useOrderStackClickable } from '../../../live/liveReact'
 import {
   TOKEN_Y,
-  ORDER_HEX_IMAGE_UV,
   ORDER_MARKER_STACK_DY,
   ORDER_MARKER_SCALE,
 } from '../../sceneConstants'
-import { imageUvToLocal, type TopFaceUvTransform } from '../topFaceUvTransform'
+import { PLANET_DISC_RADIUS } from '../../constants'
+import { artToLocal } from '../areas'
 import { orderStackY } from './layout'
+
+/** The painted order-marker hexagon's position on the planet disc, in art space (u = image
+ *  right, v = image up), as a fraction of the disc radius — mapped to planet-local via
+ *  `artToLocal` (x = u·R, z = −v·R). The disc is centered at the group origin with radius
+ *  `PLANET_DISC_RADIUS` in EVERY `World*.obj` variant, so this disc-relative position is
+ *  model-independent (unlike the reverted per-model image-UV attempt, which mislanded the
+ *  marker — e.g. off the bottom edge — by conflating image-UV space with disc space). Tune
+ *  these two fractions to sit the pile on the painted hexagon. */
+const ORDER_HEX_LOCAL = { u: -0.5, v: -0.64 } as const
 import {
   DEFAULT_ORDER_MARKER_LEADER,
   ORDER_MARKER_KINDS,
@@ -123,14 +132,9 @@ function useHexagonGeometry(): THREE.BufferGeometry {
 export function OrderMarkerStack({
   planetId,
   slots,
-  uvTransform,
 }: {
   planetId: PlanetId
   slots: OrderSlot[]
-  /** This planet's `World*.obj` variant's own derived UV→local transform (from
-   *  `useWorldModel`, threaded down by `Planet.tsx`) — see `ORDER_HEX_IMAGE_UV`'s doc comment
-   *  for why this can't be a single shared constant. */
-  uvTransform: TopFaceUvTransform
 }) {
   const geo = useHexagonGeometry()
   // Live mode: the TOP token becomes clickable when a legal RevealOrder (or, post-reveal, an
@@ -181,9 +185,8 @@ export function OrderMarkerStack({
     return map
   }, [leaders, textures])
 
-  // Exact snappoint over the painted hexagon (raw image UV -> THIS MODEL's planet-local,
-  // via its own derived transform — see ORDER_HEX_IMAGE_UV's doc comment).
-  const p = imageUvToLocal(ORDER_HEX_IMAGE_UV.u, ORDER_HEX_IMAGE_UV.v, uvTransform)
+  // Snappoint over the painted hexagon — disc-relative, model-independent (see ORDER_HEX_LOCAL).
+  const p = artToLocal(ORDER_HEX_LOCAL.u, ORDER_HEX_LOCAL.v, PLANET_DISC_RADIUS)
   return (
     <group position={[p.x, 0, p.z]}>
       {slots.map((slot, i) => {
