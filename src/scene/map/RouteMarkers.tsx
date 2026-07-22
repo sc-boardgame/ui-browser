@@ -12,6 +12,17 @@
  *    id (see RouteMarkerToken.tsx's header comment for the full shared A5/B3 contract).
  *  - renders a `RouteMarkerToken` for every `gameStore.routeMarkers` entry currently
  *    pointing at it (seeded from the optional `PlayerView.routeMarkers` fixture field).
+ *  - [z-axis snappoints] the snap set also includes one snap per planet's
+ *    `zAxisRouteMarkers` entry (`zAxisSnappoints`, id `zaxis-<planet>-<direction>`) — a
+ *    z-axis route has no second planet to average with, so it sits at that one planet's own
+ *    connector stub tip instead of a midpoint. These are merged into the exact same `snaps`
+ *    array normal route snaps live in, so the anchor ring, the `RouteDropTarget` registration,
+ *    and `routeMarkerWorldPosition` all treat a z-axis connector identically to a normal route
+ *    midpoint — a transport whose `routeId` resolves to a z-axis snap (live mode already
+ *    produces these ids, see `zAxisSnapId` in `live/projection/galaxyLayout.ts`) renders and
+ *    drags exactly like any other transport. Does not touch the z-axis MARKER half-disc itself
+ *    (`tokens/ZAxisMarkers.tsx`, a `<Planet>` child) — this only adds the sibling-layer
+ *    snappoint transports attach to.
  *  - [transport-spread follow-up] when multiple markers share one snappoint (same `routeId`),
  *    they're spread around it via `clusterOffsets` (same pip-layout helper `UnitGroupTokens`/
  *    `DebugUnitTokens` use for units sharing an area) instead of all rendering at the exact
@@ -32,7 +43,7 @@ import { gridToWorld } from '../constants'
 import { TOKEN_Y, ROUTE_MARKER_RADIUS, SNAP_ANCHOR_COLOR, TRANSPORT_SPREAD_SPACING } from '../sceneConstants'
 import { useRegisterDropTarget } from '../dnd/registry'
 import type { DropTarget, DragPayload } from '../dnd/types'
-import { routeSnappoints, routeMarkerWorldPosition, type RouteSnap } from './routes'
+import { routeSnappoints, zAxisSnappoints, routeMarkerWorldPosition, type RouteSnap } from './routes'
 import { clusterOffsets } from './tokens/clusterLayout'
 import { RouteMarkerToken } from './tokens/RouteMarkerToken'
 import { routeMarkerDraggable } from '../../live/liveGestures'
@@ -71,7 +82,18 @@ export function RouteMarkers() {
   const snaps = useMemo(() => {
     const worlds = planets.map((p) => ({ id: p.id as string, world: gridToWorld(p.pos.x, p.pos.z) }))
     const conns = connections.map(([a, b]) => [a as string, b as string] as [string, string])
-    return routeSnappoints(worlds, conns)
+    const routeSnaps = routeSnappoints(worlds, conns)
+    // z-axis connector snappoints (ids never collide with `route-<a>-<b>` — different prefix)
+    // so a transport can render on / be dropped onto a z-axis route exactly like a normal one.
+    const zAxisSnaps = zAxisSnappoints(
+      planets.map((p) => ({
+        id: p.id as string,
+        pos: p.pos,
+        rotationY: p.rotationY,
+        zAxisRouteMarkers: p.zAxisRouteMarkers,
+      })),
+    )
+    return [...routeSnaps, ...zAxisSnaps]
   }, [planets, connections])
 
   // Group the currently-visible (not being dragged) markers by routeId, in their existing

@@ -11,12 +11,14 @@
  *
  * Discard pile is PUBLIC/face-up — a combat discard is not secret information (unlike a
  * player's hand or draw pile), so it must never render a face-down card back.
- * `LocalPlayerState.discardTopId` (Phase 7 addition, optional) is the id of the top discard
- * card if the engine exposes one; when present, discard renders via the shared `<Card>`
- * (preview + hover-enlarge, §4.1), face-up, to match the mockup's reference card. When
- * absent — a legitimately empty pile, or a server that only sends a count (live mode: the
- * wire discard is an unordered set, no "top card") — this renders a neutral empty/placeholder
- * slot with the count, NOT a face-down back (there is no "hidden" discard card to represent).
+ * `LocalPlayerState.discardTopId` (Phase 7 addition, optional) is the id of a representative
+ * discard card; when present, discard renders via the shared `<Card>` (preview + hover-enlarge,
+ * §4.1), face-up, to match the mockup's reference card. In live mode the wire discard is an
+ * unordered set (no semantically-ordered "top card"), so `projectView.ts` picks a deterministic
+ * representative (the last element) rather than a true "most recently discarded" card — see that
+ * file's own comment. `discardTopId` is absent ONLY when the discard is genuinely empty, in which
+ * case this renders a neutral empty/placeholder slot with the count, NOT a face-down back (there
+ * is no "hidden" discard card to represent).
  */
 import { useGameStore } from '../../state/gameStore'
 import { cardBackArtFromHeroArt } from '../../state/cardBackArt'

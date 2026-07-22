@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { routeSnappoints, routeMarkerWorldPosition } from './routes'
-import { gridToWorld } from '../constants'
+import { routeSnappoints, zAxisSnappoints, routeMarkerWorldPosition } from './routes'
+import { gridToWorld, DIRECTION_AXIS, STUB_REACH } from '../constants'
 
 // The reconciled iteration-2 cluster (fixtures/playerView.ts): erebusstation(0,0) —
 // vyctorv(1,0) — tarsonis(2,0) — bhekarro(2,1). Three real connections.
@@ -71,5 +71,62 @@ describe('routeMarkerWorldPosition (iteration 3, A5)', () => {
     const before = JSON.stringify(snaps)
     routeMarkerWorldPosition('route-erebusstation-vyctorv', snaps)
     expect(JSON.stringify(snaps)).toBe(before)
+  })
+})
+
+describe('zAxisSnappoints', () => {
+  it('rotationY=0: snap sits at the planet center plus the raw stub offset in that direction', () => {
+    const planets = [
+      { id: 'vyctorv', pos: { x: 1, z: 0 }, rotationY: 0, zAxisRouteMarkers: [{ direction: 'D' as const }] },
+    ]
+    const snaps = zAxisSnappoints(planets)
+    expect(snaps).toHaveLength(1)
+    const center = gridToWorld(1, 0)
+    const axis = DIRECTION_AXIS.D
+    expect(snaps[0].id).toBe('zaxis-vyctorv-D')
+    expect(snaps[0].world.x).toBeCloseTo(center.x + axis.x * STUB_REACH, 9)
+    expect(snaps[0].world.z).toBeCloseTo(center.z + axis.z * STUB_REACH, 9)
+    expect(snaps[0].axis).toBe('z')
+  })
+
+  it('rotationY=π: the stub offset is rotated, proving rotationY is applied', () => {
+    const planets = [
+      { id: 'tarsonis', pos: { x: 2, z: 0 }, rotationY: Math.PI, zAxisRouteMarkers: [{ direction: 'U' as const }] },
+    ]
+    const snaps = zAxisSnappoints(planets)
+    expect(snaps).toHaveLength(1)
+    const center = gridToWorld(2, 0)
+    const axis = DIRECTION_AXIS.U // {x:0, z:-1} -> local stub offset {x:0, z:-STUB_REACH}
+    const local = { x: axis.x * STUB_REACH, z: axis.z * STUB_REACH }
+    // Same RotationY convention as AreaMarkers.tsx's rotateY helper: x' = x*cos+z*sin, z' = -x*sin+z*cos.
+    const cos = Math.cos(Math.PI)
+    const sin = Math.sin(Math.PI)
+    const expectedX = center.x + (local.x * cos + local.z * sin)
+    const expectedZ = center.z + (-local.x * sin + local.z * cos)
+    expect(snaps[0].id).toBe('zaxis-tarsonis-U')
+    expect(snaps[0].world.x).toBeCloseTo(expectedX, 9)
+    expect(snaps[0].world.z).toBeCloseTo(expectedZ, 9)
+    // Sanity: rotated 180 degrees flips the un-rotated stub offset's sign — proving rotationY
+    // actually gets applied rather than ignored.
+    const unrotated = { x: center.x + local.x, z: center.z + local.z }
+    expect(snaps[0].world.z).not.toBeCloseTo(unrotated.z, 3)
+  })
+
+  it('a planet with no zAxisRouteMarkers yields no snap', () => {
+    const planets = [{ id: 'erebusstation', pos: { x: 0, z: 0 }, rotationY: 0 }]
+    expect(zAxisSnappoints(planets)).toHaveLength(0)
+  })
+
+  it('multiple z-axis connectors on one planet each get their own snap', () => {
+    const planets = [
+      {
+        id: 'vyctorv',
+        pos: { x: 1, z: 0 },
+        rotationY: 0,
+        zAxisRouteMarkers: [{ direction: 'D' as const }, { direction: 'U' as const }],
+      },
+    ]
+    const snaps = zAxisSnappoints(planets)
+    expect(snaps.map((s) => s.id).sort()).toEqual(['zaxis-vyctorv-D', 'zaxis-vyctorv-U'])
   })
 })

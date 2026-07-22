@@ -119,7 +119,7 @@ derives placement itself (a BFS over `NormalRoute`s) and never stores it. `deriv
   half-disc silhouette shows — it reads as a half circle, not a square. Orientation
   (`zAxisMarkerGeometry.ts`'s `zAxisMarkerRotationY` + the `Z_AXIS_MARKER_YAW_ADJUSTMENT`
   screenshot-tuning knob) points the arrow **onto the planet** (inward along the stub), so the
-  marker reads as connected to and pointing at its planet.
+  marker reads as connected to and pointing at its planet. Transports can also sit on a z-axis connector: `routes.ts`'s new `zAxisSnappoints(planets)` emits a `RouteSnap` (`zaxis-<planet>-<dir>`) at each z-axis connector's stub tip (world = `gridToWorld(pos) + rotateY(DIRECTION_AXIS[dir]·STUB_REACH, rotationY)`), merged into `RouteMarkers`' snap set so a transport whose `routeId` resolves to a z-axis connector renders there and can be dragged/dropped onto it exactly like a normal-route snappoint.
 - **Provisional placement**: a planet placed by Setup but not yet reached by any route (before its
   second endpoint lands) is laid out on a provisional row past the positioned cluster
   (`nextProvisionalCell`) so it still renders, flagged in `diagnostics`.

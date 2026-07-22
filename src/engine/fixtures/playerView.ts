@@ -213,10 +213,18 @@ const connections: [PlanetId, PlanetId][] = [
 // equal that connection's `RouteSnap.id` (`route-<a>-<b>`, see scene/map/routes.ts's
 // `routeSnappoints` — built from this same `connections` list) so the marker renders at the
 // right snappoint and the drag-origin lookup in useDragToken.ts resolves directly.
-const routeMarkers: RouteMarkerState[] = connections.map(([a, b], i) => ({
-  id: `routemarker-${i}`,
-  routeId: `route-${a}-${b}`,
-}))
+const routeMarkers: RouteMarkerState[] = [
+  ...connections.map(([a, b], i) => ({
+    id: `routemarker-${i}`,
+    routeId: `route-${a}-${b}`,
+  })),
+  // [Z-axis snappoints demo] one transport sitting on vyctorv's D z-axis connector, so the new
+  // z-axis snappoint (scene/map/routes.ts's `zAxisSnappoints`) has something real to show it
+  // rendering/dragging exactly like a normal route marker. `routeId` follows the same
+  // `zaxis-<planet>-<direction>` convention live mode already produces (see `zAxisSnapId` in
+  // live/projection/galaxyLayout.ts).
+  { id: 'routemarker-zaxis-vyctorv-D', routeId: 'zaxis-vyctorv-D' },
+]
 
 // Resource cards for bhekarro/vyctorv/tarsonis (see 01 §5.2). Type (crystal/gas) is NOT
 // encoded in the filename — each was determined by opening the actual JPG and reading

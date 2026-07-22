@@ -129,12 +129,32 @@ describe('projectView — route markers from transports', () => {
 describe('projectView — local player (bottom bar)', () => {
   const local = () => run().view.localPlayer
 
-  it('projects own hand/draw/discard counts and omits discardTopId', () => {
+  it('projects own hand/draw/discard counts and a representative discardTopId', () => {
     const lp = local()
     expect(lp.hand).toEqual([8, 15])
     expect(lp.drawCount).toBe(2)
     expect(lp.discardCount).toBe(1)
-    expect(lp.discardTopId).toBeUndefined()
+    // discard is public/face-up: a non-empty pile projects a representative card (the last
+    // element of the wire's unordered discardPile array), not an empty-slot placeholder.
+    expect(lp.discardTopId).toBe(5)
+  })
+
+  it('projects discardTopId as the LAST element of a multi-card discard, deterministically', () => {
+    const view = sampleWireView()
+    const raynor = view.state.players.find((e) => e.key === 'raynor')!.value
+    raynor.discardPile = [5, 8, 30]
+    const { view: projected } = run(view)
+    expect(projected.localPlayer.discardCount).toBe(3)
+    expect(projected.localPlayer.discardTopId).toBe(30)
+  })
+
+  it('leaves discardTopId undefined when the discard is genuinely empty', () => {
+    const view = sampleWireView()
+    const raynor = view.state.players.find((e) => e.key === 'raynor')!.value
+    raynor.discardPile = []
+    const { view: projected } = run(view)
+    expect(projected.localPlayer.discardCount).toBe(0)
+    expect(projected.localPlayer.discardTopId).toBeUndefined()
   })
 
   it('projects workers verbatim from the pool', () => {

@@ -485,7 +485,13 @@ function projectLocalPlayer(
     eventCardsInPlay,
     drawCount: me?.combatCardDrawPile.length ?? 0,
     discardCount: me?.discardPile.length ?? 0,
-    // discardTopId: OMITTED — the wire discard is an unordered set (no "top card"), doc 01 §1.5.
+    // discardTopId: the discard is PUBLIC/face-up (a combat discard is not secret, unlike a
+    // hand or draw pile), so the product wants a real card shown, not an empty-slot placeholder.
+    // The wire discard is an unordered set (no semantically-ordered "top card"), so this is a
+    // representative face-up card for display purposes only — deterministically the LAST element
+    // of `me.discardPile` — not a claim about which card was discarded most recently. `undefined`
+    // only when the discard is genuinely empty, so a truly empty pile still shows the empty slot.
+    discardTopId: me?.discardPile.length ? cardId(me.discardPile[me.discardPile.length - 1]) : undefined,
     workers: {
       available: me?.workerPool.available ?? 0,
       unavailable: me?.workerPool.unavailable ?? 0,

@@ -202,7 +202,7 @@ Two corrections to the far-right piles:
 - **Discard pile is public/face-up.** A combat discard is not secret, so it must never render a
   face-down back. With `discardTopId` it renders a face-up `<Card>` (unchanged); without one it now
   renders a neutral dashed **empty slot** (with the count when > 0), NOT a `<CardBack>` — there is no
-  hidden discard card to represent.
+  hidden discard card to represent. **Live-mode fix:** the wire discard is an unordered set (no ordered "top"), but it DOES carry the cards, so `projectLocalPlayer` now projects a deterministic representative (`discardPile[last]`) as `discardTopId` — a non-empty live discard shows a real face-up card, and `undefined`/the empty slot is reserved for a genuinely empty pile.
 
 ---
 
