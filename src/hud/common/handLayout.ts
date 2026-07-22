@@ -69,12 +69,8 @@ export const DEFAULT_HAND_CONFIG: HandLayoutConfig = {
   maxRotateDeg: 6,
 }
 
-/** Highest base z-index at rest (rightmost/topmost card in the stack); kept comfortably
- * below the selected-card boost (`SELECTED_Z_INDEX`). */
+/** Highest base z-index at rest (rightmost/topmost card in the stack). */
 const BASE_Z_INDEX = 1000
-
-/** z-index applied to whichever card is click-selected — above every other hand card. */
-const SELECTED_Z_INDEX = 5000
 
 /**
  * Step (px) between card centers AT REST. Constrained by BOTH a heavy-overlap floor
@@ -103,19 +99,14 @@ export function handHoverStep(count: number, cfg: HandLayoutConfig): number {
 
 /**
  * Fan geometry for card `index` of `count`, given the step (px between centers) for
- * whichever discrete state is active — pass `handRestStep(...)` or
- * `handHoverStep(...)`. Pass `selectedIndex` (the currently click-selected card, if any)
- * so the same pure function can express the z-order half of "the selected card renders
- * above everything else in the fan"; omit it (or pass `null`) for the plain at-rest
- * ordering, where later cards stack slightly above earlier ones (like a hand fanned in
- * the other player's view).
+ * whichever discrete state is active — pass `handRestStep(...)` or `handHoverStep(...)`.
+ * Returns the card's position and its z-index in the fan's normal stacking order.
  */
 export function computeHandLayout(
   count: number,
   index: number,
   cfg: HandLayoutConfig,
   step: number,
-  selectedIndex: number | null = null,
 ): HandCardLayout {
   if (count <= 0) {
     return { translateX: 0, rotateDeg: 0, zIndex: 0 }
@@ -130,7 +121,7 @@ export function computeHandLayout(
   const halfSpread = cfg.maxRotateDeg / 2
   const rotateDeg = clamp(normalizedOffset * halfSpread, -halfSpread, halfSpread)
 
-  const zIndex = selectedIndex === index ? SELECTED_Z_INDEX : BASE_Z_INDEX + index
+  const zIndex = BASE_Z_INDEX + index
 
   return { translateX, rotateDeg, zIndex }
 }

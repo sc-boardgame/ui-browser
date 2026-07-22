@@ -173,17 +173,15 @@ describe('computeHandLayout — z-order', () => {
     expect(new Set(zs).size).toBe(count)
   })
 
-  it('the selected card outranks every other card regardless of position', () => {
+  it('all cards share the normal fan z-index with no boost', () => {
     const count = 7
     const step = handRestStep(count, DEFAULT_HAND_CONFIG)
-    const selectedIndex = 1 // an off-center card, deliberately not the last-index one
     const layouts = Array.from({ length: count }, (_, i) =>
-      computeHandLayout(count, i, DEFAULT_HAND_CONFIG, step, selectedIndex),
+      computeHandLayout(count, i, DEFAULT_HAND_CONFIG, step),
     )
-    const selectedZ = layouts[selectedIndex].zIndex
+    // Each card's z-index is its position in the normal fan order
     for (let i = 0; i < count; i++) {
-      if (i === selectedIndex) continue
-      expect(selectedZ).toBeGreaterThan(layouts[i].zIndex)
+      expect(layouts[i].zIndex).toBe(1000 + i)
     }
   })
 })
