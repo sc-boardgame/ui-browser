@@ -1,9 +1,36 @@
 .hud-buildable-units {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  flex-shrink: 0;
+}
+
+/* The buildable-unit tile grid (was the panel root's own layout before the Build trigger was
+   added alongside it). */
+.hud-buildable-units__grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 3px;
-  padding: 0 var(--space-2);
+}
+
+/* Build-command PROTOTYPE trigger — opens the building + parking-space overlay (client-only). */
+.hud-buildable-units__open-build {
   flex-shrink: 0;
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #eaf3f1;
+  background: rgba(58, 208, 176, 0.14);
+  border: 1px solid rgba(58, 208, 176, 0.5);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.hud-buildable-units__open-build:hover {
+  background: rgba(58, 208, 176, 0.24);
 }
 
 .hud-buildable-units__tile {

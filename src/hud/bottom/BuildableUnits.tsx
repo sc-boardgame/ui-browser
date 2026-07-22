@@ -27,6 +27,8 @@ import { factionColorFromHeroArt } from '../../state/factions'
 import { useIsLiveMode, useBuildableNow } from '../../live/liveReact'
 import { useBuildDragStore } from '../../live/buildDragStore'
 import { handleBuildUnitDrop } from '../../live/buildDrop'
+import { useBuildStore } from '../build/buildStore'
+import { BuildOverlay } from '../build/BuildOverlay'
 import './BuildableUnits.css'
 
 function moveFloatTo(el: HTMLDivElement | null, clientX: number, clientY: number): void {
@@ -95,14 +97,30 @@ export function BuildableUnits() {
   const localPlayerId = useGameStore((s) => s.localPlayerId)
   const local = players.find((p) => p.id === localPlayerId)
   const color = factionColorFromHeroArt(local?.heroArt)
+  // Trigger for the build-command PROTOTYPE overlay (workers/transports/units + parking space).
+  // A dedicated button is used rather than a panel-background click so the per-tile live-mode drag
+  // (useUnitBuildDrag) is never intercepted — the button sits alongside the tile grid and only
+  // opens the client-only overlay; it sends nothing to the server. See src/hud/build/.
+  const openBuildOverlay = useBuildStore((s) => s.openOverlay)
 
   return (
     <div className="hud-buildable-units" aria-label="Buildable units">
-      {buildableUnits.map((unitDefId) => {
-        const def = unitsCatalog[unitDefId]
-        if (!def) return null
-        return <BuildableTile key={unitDefId} unitDefId={unitDefId} name={def.name} color={color} />
-      })}
+      <button
+        type="button"
+        className="hud-buildable-units__open-build"
+        onClick={openBuildOverlay}
+        title="Open the build command (prototype)"
+      >
+        Build
+      </button>
+      <div className="hud-buildable-units__grid">
+        {buildableUnits.map((unitDefId) => {
+          const def = unitsCatalog[unitDefId]
+          if (!def) return null
+          return <BuildableTile key={unitDefId} unitDefId={unitDefId} name={def.name} color={color} />
+        })}
+      </div>
+      <BuildOverlay />
     </div>
   )
 }
