@@ -21,7 +21,7 @@ import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import type { Direction } from '../../../engine/types'
 import { DIRECTION_AXIS, STUB_REACH } from '../../constants'
-import { TOKEN_Y } from '../../sceneConstants'
+import { TOKEN_Y, Z_AXIS_MARKER_OUTWARD_OFFSET } from '../../sceneConstants'
 import { useZAxisMarkerModel } from './useZAxisMarkerModel'
 import { useZAxisMarkerTexture } from './useZAxisMarkerTexture'
 import { zAxisMarkerRotationY } from './zAxisMarkerGeometry'
@@ -75,7 +75,8 @@ function ZAxisMarkerToken({ direction, colorName }: ZAxisRouteMarker) {
   useEffect(() => () => material.dispose(), [material])
 
   const axis = DIRECTION_AXIS[direction]
-  const position: [number, number, number] = [axis.x * STUB_REACH, TOKEN_Y, axis.z * STUB_REACH]
+  const reach = STUB_REACH + Z_AXIS_MARKER_OUTWARD_OFFSET
+  const position: [number, number, number] = [axis.x * reach, TOKEN_Y, axis.z * reach]
   const rotationY = zAxisMarkerRotationY(direction)
 
   return (

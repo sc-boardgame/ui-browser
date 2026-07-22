@@ -124,6 +124,9 @@ export const TRANSPORT_SPREAD_SPACING = TRANSPORT_COIN_DIAMETER * 0.9
  * ~0.67 units wide before scaling (`useZAxisMarkerModel.ts` bakes the scale in).
  */
 export const Z_AXIS_MARKER_SIZE = 2.0
+/** Extra outward push (world units) along the stub for a z-axis marker, so its half-disc
+ *  sits ON the connector stub tip rather than overlapping the planet disc. Screenshot-tuned. */
+export const Z_AXIS_MARKER_OUTWARD_OFFSET = 1.0
 
 // --- debug ---
 /** Draw thin lines per logical connection (routes really come from the OBJ stubs). */
