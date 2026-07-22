@@ -372,8 +372,8 @@ function OrderMarker({
       <meshStandardMaterial
         ref={matRef}
         map={initialTex}
-        emissive={isTopClickable ? '#2f6f3f' : '#000000'}
-        emissiveIntensity={isTopClickable ? 0.5 : 0}
+        emissive="#000000"
+        emissiveIntensity={0}
         roughness={0.55}
         metalness={0.0}
       />
