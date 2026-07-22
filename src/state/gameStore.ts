@@ -26,6 +26,12 @@ const emptyCatalog: Catalog = {
   cardBackArt: '',
   planetsMeta: {},
   resourceHeaders: { crystal: '', gas: '' },
+  buildTracks: { terran: [], protoss: [], zerg: [] },
+  raceBuildCosts: {
+    terran: { worker: { crystal: 0, gas: 0 }, transport: { crystal: 0, gas: 0 }, base: { crystal: 0, gas: 0 } },
+    protoss: { worker: { crystal: 0, gas: 0 }, transport: { crystal: 0, gas: 0 }, base: { crystal: 0, gas: 0 } },
+    zerg: { worker: { crystal: 0, gas: 0 }, transport: { crystal: 0, gas: 0 }, base: { crystal: 0, gas: 0 } },
+  },
 }
 
 const emptyLocalPlayer: LocalPlayerState = {
