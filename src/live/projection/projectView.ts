@@ -19,6 +19,8 @@ import type {
   Faction,
   Frame,
   ModuleType,
+  OrderId,
+  OrderType as WireOrderType,
   Planet as WirePlanet,
   Player as WirePlayer,
   PlayerView as WirePlayerView,
@@ -30,6 +32,7 @@ import { cardId, planetId, playerId, unitDefId } from '../../engine/types'
 import type {
   Direction,
   LocalPlayerState,
+  OrderSlot,
   PlanetArea,
   PlanetState,
   PlayerSummary,
@@ -41,6 +44,7 @@ import type {
   Phase as UiPhase,
 } from '../../engine/types'
 import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
+import { resolveRevealedOrderSlot } from '../commandBridge'
 import { deriveGalaxyLayout } from './galaxyLayout'
 import type { GalaxyLayout } from './galaxyLayout'
 import { PLANET_ID_MAPPING, engineToUiPlanetId } from './planetIdMap'
@@ -136,6 +140,70 @@ function frameToPhase(frame: Frame): UiPhase | undefined {
   }
 }
 
+/** Wire `OrderType` → the UI `OrderSlot.kind` a revealed order of that type projects as. */
+const ORDER_TYPE_TO_KIND: Record<WireOrderType, Exclude<OrderSlot['kind'], 'unknown' | undefined>> = {
+  BUILD: 'build',
+  MOBILIZE: 'mobilize',
+  RESEARCH: 'research',
+}
+
+/**
+ * Collect every currently-REVEALED order named anywhere in the flow stack. Revealing is a public
+ * act (Execution phase, `EXEC-BG-*`) — every viewer sees a revealed order's type — so this is
+ * gathered from the full (non-redacted) frame stack, not per-viewer hidden state:
+ *  - `ExecutionFrame.revealed`: the order just revealed, before its Build/Mobilize sub-frame (if
+ *    any) is pushed.
+ *  - `BuildFrame.order` / `MobilizeFrame.order`: the revealed order being executed, once a
+ *    sub-frame has been pushed to resolve it (`ExecutionFrame.revealed` stays set throughout, so
+ *    this is typically redundant with it — collected anyway, defensively, in case a future frame
+ *    shape ever decouples the two).
+ * Not deduped beyond `Map` semantics (a `Map` keyed by planet+slot naturally collapses duplicates
+ * naming the same order).
+ */
+function revealedOrders(stack: readonly Frame[]): OrderId[] {
+  const revealed: OrderId[] = []
+  for (const frame of stack) {
+    switch (frame['@kind']) {
+      case 'ExecutionFrame':
+        if (frame.revealed) revealed.push(frame.revealed)
+        break
+      case 'BuildFrame':
+      case 'MobilizeFrame':
+        revealed.push(frame.order)
+        break
+      default:
+        break
+    }
+  }
+  return revealed
+}
+
+/**
+ * `(engine planet id, slot index within that planet's order stack) → revealed UI kind`, for every
+ * order the flow stack currently names as revealed (see `revealedOrders`). Resolved via the exact
+ * same orderStacks-flattening convention `commandBridge.ts`'s `resolveRevealedOrderSlot` uses for
+ * `RevealOrder` matching — reused verbatim here rather than re-derived, so the two stay in lockstep
+ * by construction. A revealed `OrderId` that fails to resolve (stale/out-of-range — shouldn't
+ * happen in practice) is silently skipped, mirroring this file's degrade-don't-throw discipline.
+ */
+function revealedSlotKinds(
+  wire: WirePlayerView,
+): Map<string, Map<number, Exclude<OrderSlot['kind'], 'unknown' | undefined>>> {
+  const byPlanet = new Map<string, Map<number, Exclude<OrderSlot['kind'], 'unknown' | undefined>>>()
+  for (const order of revealedOrders(wire.state.flow.stack)) {
+    const resolved = resolveRevealedOrderSlot(order, wire.orderStacks)
+    if (!resolved) continue
+    const kind = ORDER_TYPE_TO_KIND[order.type]
+    let bySlot = byPlanet.get(resolved.planet)
+    if (!bySlot) {
+      bySlot = new Map()
+      byPlanet.set(resolved.planet, bySlot)
+    }
+    bySlot.set(resolved.slotIndex, kind)
+  }
+  return byPlanet
+}
+
 /** Whoever the TOP frame names as acting right now (doc 01 §1.4), or null if nobody. */
 function activePlayerOf(view: WirePlayerView): string | null {
   const frame = topFrame(view)
@@ -189,6 +257,7 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
   const playersById = new Map(state.players.map((e) => [e.value.id, e.value]))
   const planetsById = new Map(state.planets.map((e) => [e.value.id, e.value]))
   const orderStacksByPlanet = new Map(wire.orderStacks.map((e) => [e.key, e.value]))
+  const revealedByPlanet = revealedSlotKinds(wire)
 
   // ── planets, orders, units, bases ────────────────────────────────────────────
   const unitsByGroup = new Map<string, UnitId[]>()
@@ -213,13 +282,19 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       unitCategory: 'all', // the engine has no per-area category restriction (doc 01 §1.3)
     }))
 
-    // Orders: redacted, bottom→top. A face-down order's type is hidden from EVERYONE including
-    // its owner — always 'unknown', never inferred (doc 01 §1.3).
+    // Orders: redacted, bottom→top. A still-FACE-DOWN order's type is hidden from EVERYONE
+    // including its owner — 'unknown', never inferred (doc 01 §1.3). A REVEALED order is
+    // different: revealing is a PUBLIC act (Execution phase), so once the flow stack names an
+    // order as revealed (`revealedSlotKinds` — `ExecutionFrame.revealed` /
+    // `BuildFrame`/`MobilizeFrame.order`), its real type surfaces to every viewer here. This is
+    // what lets `OrderSlots.tsx`'s reveal-flip animation ever fire — it triggers on a slot's
+    // `kind` transitioning from `'unknown'` to a revealed kind across a re-seed.
     const orders = orderStacksByPlanet.get(engineId) ?? []
+    const revealedSlots = revealedByPlanet.get(engineId)
     const orderSlots = orders.map((o, i) => ({
       id: `order-${uiId}-${i}`,
       ownerId: playerId(o.owner),
-      kind: 'unknown' as const,
+      kind: revealedSlots?.get(i) ?? ('unknown' as const),
     }))
 
     // Unit groups: group this planet's units by (areaIndex, controller, unit TYPE) so each

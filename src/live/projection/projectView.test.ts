@@ -61,12 +61,77 @@ describe('projectView — planets / orders / units / base', () => {
     expect(p.areas.map((a) => a.id)).toEqual(['tarsonis-area-0', 'tarsonis-area-1', 'tarsonis-area-2'])
   })
 
-  it('projects order slots bottom→top, ALWAYS kind "unknown" (never inferred)', () => {
+  it('projects order slots bottom→top, kind "unknown" while still face-down (never inferred)', () => {
     const p = tarsonis()
     expect(p.orderSlots).toEqual([
       { id: 'order-tarsonis-0', ownerId: 'raynor', kind: 'unknown' },
       { id: 'order-tarsonis-1', ownerId: 'kerrigan', kind: 'unknown' },
     ])
+  })
+
+  it('surfaces a revealed order type from ExecutionFrame.revealed, leaving other slots unknown', () => {
+    const view = sampleWireView()
+    // raynor's order is at global (owner-filtered) index 0 → tarsonis slot 0 (see
+    // sampleWireView's tarsonisOrders: [{owner:'raynor'}, {owner:'kerrigan'}]).
+    view.state.flow.stack = [
+      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 0 } },
+    ]
+    const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
+    expect(p.orderSlots).toEqual([
+      { id: 'order-tarsonis-0', ownerId: 'raynor', kind: 'build' },
+      { id: 'order-tarsonis-1', ownerId: 'kerrigan', kind: 'unknown' },
+    ])
+  })
+
+  it('surfaces a revealed order type from a MobilizeFrame sub-frame (kerrigan, mobilize)', () => {
+    const view = sampleWireView()
+    // kerrigan's order is at owner-filtered index 0 → tarsonis slot 1.
+    view.state.flow.stack = [
+      { '@kind': 'ExecutionFrame', current: 'kerrigan', revealed: { owner: 'kerrigan', type: 'MOBILIZE', special: false, index: 0 } },
+      {
+        '@kind': 'MobilizeFrame',
+        order: { owner: 'kerrigan', type: 'MOBILIZE', special: false, index: 0 },
+        planet: 'tarsonis',
+      },
+    ]
+    const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
+    expect(p.orderSlots).toEqual([
+      { id: 'order-tarsonis-0', ownerId: 'raynor', kind: 'unknown' },
+      { id: 'order-tarsonis-1', ownerId: 'kerrigan', kind: 'mobilize' },
+    ])
+  })
+
+  it('surfaces a revealed order type from a BuildFrame sub-frame (raynor, research... build)', () => {
+    const view = sampleWireView()
+    view.state.flow.stack = [
+      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 0 } },
+      {
+        '@kind': 'BuildFrame',
+        step: 'UNITS',
+        order: { owner: 'raynor', type: 'BUILD', special: false, index: 0 },
+        planet: 'tarsonis',
+        unitsBuilt: 0,
+        baseBuilt: false,
+        buildingPurchased: false,
+        modulePurchased: false,
+      },
+    ]
+    const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
+    expect(p.orderSlots[0]).toEqual({ id: 'order-tarsonis-0', ownerId: 'raynor', kind: 'build' })
+  })
+
+  it('leaves every slot unknown when no order is currently revealed', () => {
+    const p = tarsonis()
+    expect(p.orderSlots.every((s) => s.kind === 'unknown')).toBe(true)
+  })
+
+  it('skips a revealed OrderId that fails to resolve against orderStacks (stale/out-of-range), degrading rather than throwing', () => {
+    const view = sampleWireView()
+    view.state.flow.stack = [
+      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 99 } },
+    ]
+    const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
+    expect(p.orderSlots.every((s) => s.kind === 'unknown')).toBe(true)
   })
 
   it('groups units by (areaIndex, controller, TYPE) with stable ids, counts, and unitDefId', () => {

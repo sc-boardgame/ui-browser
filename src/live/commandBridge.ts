@@ -142,27 +142,43 @@ export function matchPlaceOrder(
 }
 
 /**
- * Resolve which engine planet a `RevealOrder`'s face-down `OrderId` sits on, using the exact
+ * Resolve which engine planet AND stack position an `OrderId` sits on, using the exact
  * orderStacks-flattening convention `ui-console`'s `commands/labels.ts` (`orderPlanetName`) uses:
  * flatten the viewer's `orderStacks` in order, keep only entries owned by `order.owner`, and the
  * one at `order.index` is on that stack's planet (the same relative order `LegalCommandGenerator`
- * builds candidate `RevealOrder`s in). Reimplemented locally (not imported) per doc 03 §3.4's
- * fallback — the barrel is not modified in this milestone. Returns the ENGINE planet id (the
- * stack key), or `undefined` when it can't be resolved.
+ * builds candidate `RevealOrder`s in) — `order.index` is a running counter over OWNER-matching
+ * entries across every stack, not a per-stack position. `slotIndex` is that entry's own position
+ * within `stack.value` (unfiltered — every owner counts there, matching how `projectView` builds
+ * `orderSlots` via `orders.map((o, i) => ...)`). Reimplemented locally (not imported) per doc 03
+ * §3.4's fallback — the barrel is not modified in this milestone. Returns `undefined` when it
+ * can't be resolved (e.g. a stale/out-of-range `order.index`).
+ */
+export function resolveRevealedOrderSlot(
+  order: OrderId,
+  orderStacks: readonly MapEntry<string, RedactedOrder[]>[],
+): { planet: string; slotIndex: number } | undefined {
+  let i = 0
+  for (const stack of orderStacks) {
+    for (let j = 0; j < stack.value.length; j++) {
+      if (stack.value[j].owner !== order.owner) continue
+      if (i === order.index) return { planet: stack.key, slotIndex: j }
+      i++
+    }
+  }
+  return undefined
+}
+
+/**
+ * The ENGINE planet id (stack key) half of `resolveRevealedOrderSlot` — the shape
+ * `matchRevealOrder` needs. Kept as its own export (rather than inlining the projection at every
+ * call site) since it predates `resolveRevealedOrderSlot` and other modules already import it by
+ * name.
  */
 export function resolveRevealOrderPlanet(
   order: OrderId,
   orderStacks: readonly MapEntry<string, RedactedOrder[]>[],
 ): string | undefined {
-  let i = 0
-  for (const stack of orderStacks) {
-    for (const redacted of stack.value) {
-      if (redacted.owner !== order.owner) continue
-      if (i === order.index) return stack.key
-      i++
-    }
-  }
-  return undefined
+  return resolveRevealedOrderSlot(order, orderStacks)?.planet
 }
 
 /** An order-stack (top-token) click → the legal `RevealOrder` targeting that planet (see §3.4). */
