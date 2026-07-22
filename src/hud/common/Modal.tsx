@@ -11,9 +11,11 @@
  *  - Default placement is the resource one: ~80vh tall × 25vw wide, anchored far-left /
  *    far-top via the `--modal-*` CSS custom properties (index.css). Pass `placement` to
  *    reposition/resize for another caller — all four insets + width/height are overridable.
- *  - Dismissal: a pointerdown outside the panel (click-away), the Escape key, or the
+ *  - Dismissal: by default, a pointerdown outside the panel (click-away), the Escape key, or the
  *    explicit `×` close button — each calls `onClose`. The click-away guards against clicks
- *    inside the panel and inside any nested `.hud-modal` subtree.
+ *    inside the panel and inside any nested `.hud-modal` subtree. Control these via
+ *    `dismissOnClickAway` and `dismissOnEscape` props (both default `true`); the `×` button
+ *    always closes regardless.
  *  - Focus: moves focus into the panel on open and restores it to the opener on close (basic
  *    a11y; a single focus() is enough for the prototype).
  */
@@ -21,6 +23,7 @@ import { useEffect, useRef } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { usePopLayer } from './popLayerContext'
+import { shouldDismissOnClickAway, shouldDismissOnEscape } from './modalDismissPolicy'
 import './Modal.css'
 
 /** Optional placement/size overrides (CSS length strings). Any omitted field falls back to
@@ -42,9 +45,21 @@ export interface ModalProps {
   ariaLabel?: string
   /** Position/size overrides; default = the far-left/far-top resource placement. */
   placement?: ModalPlacement
+  /** Whether to dismiss on click outside the panel; defaults to `true`. */
+  dismissOnClickAway?: boolean
+  /** Whether to dismiss on Escape key; defaults to `true`. */
+  dismissOnEscape?: boolean
 }
 
-export function Modal({ open, onClose, children, ariaLabel = 'Dialog', placement }: ModalProps) {
+export function Modal({
+  open,
+  onClose,
+  children,
+  ariaLabel = 'Dialog',
+  placement,
+  dismissOnClickAway,
+  dismissOnEscape,
+}: ModalProps) {
   const popLayer = usePopLayer()
   const panelRef = useRef<HTMLDivElement | null>(null)
   const openerRef = useRef<Element | null>(null)
@@ -62,7 +77,7 @@ export function Modal({ open, onClose, children, ariaLabel = 'Dialog', placement
 
   // Escape to close.
   useEffect(() => {
-    if (!open) return
+    if (!open || !shouldDismissOnEscape(dismissOnEscape)) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation()
@@ -71,11 +86,11 @@ export function Modal({ open, onClose, children, ariaLabel = 'Dialog', placement
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [open, onClose])
+  }, [open, onClose, dismissOnEscape])
 
   // Click-away: a pointerdown outside the panel (and outside any nested modal) closes it.
   useEffect(() => {
-    if (!open) return
+    if (!open || !shouldDismissOnClickAway(dismissOnClickAway)) return
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as Node | null
       if (!target) return
@@ -90,7 +105,7 @@ export function Modal({ open, onClose, children, ariaLabel = 'Dialog', placement
       window.clearTimeout(id)
       document.removeEventListener('pointerdown', onPointerDown)
     }
-  }, [open, onClose])
+  }, [open, onClose, dismissOnClickAway])
 
   if (!open || !popLayer) return null
 
