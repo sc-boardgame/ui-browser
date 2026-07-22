@@ -49,6 +49,13 @@
  *     Slugified on copy (source names have spaces) into a NEW namespace
  *     (`resources/cards/<slug>.jpg`) that doesn't collide with the pre-existing mock-only
  *     `resources/<slug>.jpg` flat files below (RESOURCE_FILES, untouched).
+ *   - Card backs, per LEADER (draw-pile-uses-local-faction-back task): each of the six leaders'
+ *     own `genericcardbg.<ext>` (src/state/cardBackArt.ts, the single source of truth for the
+ *     per-leader source dir/extension — genuinely mixed jpg/png across leaders, not a typo).
+ *     Copied to `cards/back/<leader>.<ext>`, extension preserved from the source file (see that
+ *     manifest's header for why). The pre-existing shared `cards/back/genericcardbg.jpg` (Card B
+ *     above) is untouched — it remains the `Catalog.cardBackArt` fallback for when a specific
+ *     leader can't be resolved.
  */
 import { mkdir, copyFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
@@ -61,6 +68,7 @@ import {
   combatCardSourceFile,
 } from '../src/live/projection/cardArtManifest.ts'
 import { RESOURCE_ART_ENTRIES, resourceArtSlug } from '../src/live/projection/resourceArtManifest.ts'
+import { CARD_BACK_SOURCE_DIR, CARD_BACK_SOURCE_EXT, LEADER_SLUGS } from '../src/state/cardBackArt.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ASSETS_SRC = resolve(__dirname, '..', '..', 'assets')
@@ -316,6 +324,16 @@ async function main() {
     'cards/back/genericcardbg.jpg',
     'back',
   )
+
+  console.log('\nCard backs — per-LEADER (draw pile uses the local player\'s own faction back):')
+  for (const leader of LEADER_SLUGS) {
+    const ext = CARD_BACK_SOURCE_EXT[leader]
+    await copyOne(
+      `main/${CARD_BACK_SOURCE_DIR[leader]}/cards/genericcardbg.${ext}`,
+      `cards/back/${leader}.${ext}`,
+      'card-back',
+    )
+  }
 
   console.log('\nPlanets C — markers (new filenames -> stable public ids, near-native, untouched):')
   for (const id of PLANET_IDS) {

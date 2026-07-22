@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { DIRECTION_AXIS, worldModelUrl } from '../../scene/constants'
 import { ORDER_MARKER_KINDS, ORDER_MARKER_LEADERS, orderMarkerArt } from '../../scene/map/tokens/orderMarkerAssets'
+import { LEADER_SLUGS, cardBackArtPath } from '../../state/cardBackArt'
 import type { Direction } from '../types'
 import { mockCatalog } from './catalog'
 import { mockPlayerView } from './playerView'
@@ -156,6 +157,15 @@ describe('catalog asset URLs are all actually shipped under public/assets/', () 
       }
     }
   })
+
+  // Draw-pile-uses-local-faction-back task: every base-game leader's own card back (per
+  // `src/state/cardBackArt.ts`) must actually be copied, not just the shared fallback above —
+  // otherwise the draw pile would silently 404 for any leader other than Arcturus Mengsk.
+  it('every leader has a shipped card-back asset', () => {
+    for (const leader of LEADER_SLUGS) {
+      expectAssetShipped(cardBackArtPath(leader), `card back ${leader}`)
+    }
+  })
 })
 
 describe('PlanetId <-> PlanetMeta coverage', () => {
@@ -182,8 +192,9 @@ describe('CardId references resolve in the catalog', () => {
   it('discardTopId, if present, resolves in the catalog', () => {
     // LocalPlayerState.discardTopId is optional (Phase 7 addition) — the engine may
     // legitimately expose only a `discardCount` and no top-card id, in which case
-    // `<DrawDiscardPiles>` falls back to a plain <CardBack>. When it IS present it
-    // must resolve, same as hand/event-card ids.
+    // `<DrawDiscardPiles>` falls back to a neutral empty/count-only placeholder slot (the
+    // discard is public/face-up, so there's no face-down card back to show instead). When
+    // discardTopId IS present it must resolve, same as hand/event-card ids.
     const { discardTopId } = mockPlayerView.localPlayer
     if (discardTopId === undefined) return
     expect(

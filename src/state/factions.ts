@@ -21,7 +21,10 @@
  * `factions.test.ts` asserts this with a set-equality check.
  */
 import type { Race } from '../engine/types'
-import { PLAYER_COLORS } from './palette'
+// Explicit `.ts` extension (allowed via `allowImportingTsExtensions` in tsconfig) — needed so this
+// module resolves under plain Node ESM too, now that `scripts/prep-assets.mjs` transitively
+// imports it (via `src/state/cardBackArt.ts`) without a bundler in the loop.
+import { PLAYER_COLORS } from './palette.ts'
 
 /** The six base-game leaders, keyed by their asset-folder slug (== `heroes/<slug>.png`'s
  *  basename). */

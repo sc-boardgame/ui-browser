@@ -173,6 +173,24 @@ now unused/dead code** — the plan only asked to "wire the new high-quality eve
 the source sprite sheet it depended on was actually removed upstream, so the slicing module has no
 live caller (see §8's Iteration 2 note and §10).
 
+### Draw & discard piles — per-faction back, face-up discard (`src/hud/bottom/DrawDiscardPiles.tsx`)
+
+Two corrections to the far-right piles:
+
+- **Draw pile shows the LOCAL player's own faction card back**, not the single shared image every
+  player used to see. Each base-game leader prints its own faction-colored `genericcardbg`
+  (`../assets/main/<race>/<leader>/cards/genericcardbg.<ext>` — the extension is genuinely mixed
+  jpg/png across leaders, so `src/state/cardBackArt.ts` is the hand-verified single source of truth
+  both `prep-assets.mjs` and the runtime resolver read from; copied to `cards/back/<leader>.<ext>`).
+  The pile resolves the local player's leader slug from `heroArt` (the same path `factions.ts`
+  already uses) and passes it to `<CardBack>` via a new additive `artOverride?` prop — every other
+  `<CardBack>` caller (collapsed-hand slivers) is unchanged and still uses the shared
+  `Catalog.cardBackArt`, which also remains the fallback when the local player isn't resolvable yet.
+- **Discard pile is public/face-up.** A combat discard is not secret, so it must never render a
+  face-down back. With `discardTopId` it renders a face-up `<Card>` (unchanged); without one it now
+  renders a neutral dashed **empty slot** (with the count when > 0), NOT a `<CardBack>` — there is no
+  hidden discard card to represent.
+
 ---
 
 [← 4 · The 3D map viewport](./04-map-viewport.md) · [Overview](../ui-design.md) · [6 · Data & contracts →](./06-data-contracts.md)

@@ -35,6 +35,7 @@ import { areaSnappoints } from './areas'
 import { AreaMarkers } from './AreaMarkers'
 import { OrderMarkerStack } from './tokens/OrderSlots'
 import { UnitGroupTokens } from './tokens/UnitGroupTokens'
+import { DebugUnitTokens } from './tokens/DebugUnitTokens'
 import { handlePlanetClick } from '../../live/liveGestures'
 
 export function Planet({
@@ -164,6 +165,9 @@ export function Planet({
           ownerVisuals={ownerVisuals}
         />
       )}
+      {/* Client-only visual debug overlay (Console panel's Debug tab) — never derived from
+          gameStore, rendered as an additional, non-interactive layer on top of real units. */}
+      <DebugUnitTokens planetId={planet.id} areas={areas} />
     </group>
   )
 }
