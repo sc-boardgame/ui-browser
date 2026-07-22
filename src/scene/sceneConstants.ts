@@ -50,6 +50,30 @@ export const UNIT_MODEL_HEIGHT = PLANET_DISC_RADIUS * 0.22
  *  `UNIT_MODEL_HEIGHT * 0.9` gives adjacent models visible daylight without spreading a large
  *  group's cluster past the area wedge. */
 export const UNIT_MODEL_SPACING = UNIT_MODEL_HEIGHT * 0.9
+/** [Size-aware layout] Base on-board FOOTPRINT radius (world units) for a scale-`1` unit model,
+ *  fed into `tokens/unitLayout.ts`'s `relaxUnitLayout` as `radius` (after multiplying by that
+ *  unit's own `unitModelScale`, via `tokens/unitModels.ts`'s `unitFootprintRadius`). Half of
+ *  `UNIT_MODEL_SPACING`, so two scale-1 units exactly touching (no overlap, no gap) sit exactly
+ *  `UNIT_MODEL_SPACING` apart center-to-center — matching the old fixed-spacing cluster's own
+ *  spacing for uniformly-sized tokens, so the size-aware layout doesn't gratuitously shrink or
+ *  grow the common case. */
+export const UNIT_FOOTPRINT_BASE_RADIUS = UNIT_MODEL_SPACING / 2
+/** [Size-aware layout] Extra required gap (world units) between two units' footprint circles,
+ *  beyond bare touching — passed to `relaxUnitLayout`'s `margin` so adjacent units read as
+ *  visually separate instead of skin-to-skin. */
+export const UNIT_LAYOUT_MARGIN = UNIT_FOOTPRINT_BASE_RADIUS * 0.3
+/** [Size-aware layout] Cap on `relaxUnitLayout`'s relaxation passes — see that function's own
+ *  doc comment for why a cap is needed (guarantees termination even when an area is asked to
+ *  hold more/bigger units than comfortably fit inside its bounds). */
+export const UNIT_LAYOUT_MAX_ITERATIONS = 60
+/** [Size-aware layout] Radius (world units) of the circular area-bounds approximation
+ *  `relaxUnitLayout` clamps unit positions into (see `tokens/unitLayout.ts`'s header comment
+ *  for the circle-vs-sector rationale) — centered on the area's own centroid
+ *  (`AreaSnap.local`). Tuned smaller than `AREA_SNAP_RADIUS_FRAC * PLANET_DISC_RADIUS` (the
+ *  centroid's OWN distance from the disc center) so a unit relaxed to the bounds edge still
+ *  reads as "inside its wedge" rather than drifting toward a neighboring area or off the disc,
+ *  across all of the game's 2/3/4-area layouts. */
+export const UNIT_AREA_BOUNDS_RADIUS = PLANET_DISC_RADIUS * 0.3
 export const ORDER_SLOT_RADIUS = PLANET_DISC_RADIUS * 0.16 // legacy primitive size (kept for reference)
 /** Uniform scale for the real order-marker model (hexagon.obj, FIX 2). The raw OBJ half-spans
  *  0.4 world units in X; this scales it to ~PLANET_DISC_RADIUS·0.27 half-width.

@@ -20,6 +20,7 @@
  */
 import type { Race } from '../../../engine/types'
 import { UNIT_MODEL_BY_RACE } from '../../../state/factions'
+import { UNIT_FOOTPRINT_BASE_RADIUS } from '../../sceneConstants'
 
 /** Every unit def id this app can render its own model for, mapped to its race. Filenames on
  *  disk are `public/assets/models/units/<key>.obj` (lowercase == the def id, matching the
@@ -113,4 +114,15 @@ export function unitModelScale(unitDefId: string | undefined): number {
     return UNIT_MODEL_SCALE[unitDefId]
   }
   return 1
+}
+
+/**
+ * `unitDefId` -> its on-board FOOTPRINT radius (world units), for `tokens/unitLayout.ts`'s
+ * `relaxUnitLayout` (`LayoutUnit.radius`). `UNIT_FOOTPRINT_BASE_RADIUS` (the scale-1 footprint)
+ * scaled by this unit's own `unitModelScale` — a battlecruiser (scale 2) gets twice the radius
+ * of a marine (scale 1), so the relaxation pass pushes bigger units correspondingly further
+ * apart from their neighbors. Never throws (delegates to `unitModelScale`, which never throws).
+ */
+export function unitFootprintRadius(unitDefId: string | undefined): number {
+  return UNIT_FOOTPRINT_BASE_RADIUS * unitModelScale(unitDefId)
 }

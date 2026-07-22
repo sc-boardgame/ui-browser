@@ -2,29 +2,49 @@
  * Draggable unit tokens on a planet (doc 04 §6.4 / §5). Each `UnitGroup` in an area is
  * expanded (`unitInstances.ts`'s `expandUnitInstances`) into `count` individual
  * `<UnitModel>` instances — no more one-model-plus-count-label per group: a group of 3
- * marines renders THREE marine models, laid out via `clusterOffsets` so they don't overlap.
- * A pointer-down on ANY instance begins a token drag (uiStore.drag) at GROUP granularity
- * (moving individual units isn't modeled in gameStore) and stops propagation so it does NOT
- * start a pan. All instances of the group being dragged hide here — the floating copy lives
- * in <DragLayer/>.
+ * marines renders THREE marine models. A pointer-down on ANY instance begins a token drag
+ * (uiStore.drag) at GROUP granularity (moving individual units isn't modeled in gameStore)
+ * and stops propagation so it does NOT start a pan. All instances of the group being dragged
+ * hide here — the floating copy lives in <DragLayer/>.
  *
  * Iteration 2: units live in AREAS, not a single band. Each group's instances render at its
  * OWN `areaIndex` area centroid (the per-area assignment is real data on `UnitGroup`, updated
- * by gameStore.moveUnitGroup on drop — no more round-robin display). All instances sharing an
- * area (across possibly multiple groups) spread in ONE 2-D dice-pip cluster within it
- * (iteration 3, A4.2 — replaces the old 1-D `rowOffsets` row, which overflowed the wedge;
- * [D1] extended to cluster per-UNIT rather than per-group). A group whose `areaIndex` is out
- * of range for this planet's area count clamps to the nearest valid area rather than crashing.
+ * by gameStore.moveUnitGroup on drop — no more round-robin display). A group whose `areaIndex`
+ * is out of range for this planet's area count clamps to the nearest valid area rather than
+ * crashing.
+ *
+ * [Size-aware layout] All instances sharing an area (across possibly multiple groups) are
+ * positioned by `unitLayout.ts`'s `relaxUnitLayout` (replacing the old uniform `clusterOffsets`
+ * placement directly, iteration 3 A4.2/[D1]): each instance's footprint radius comes from
+ * `unitFootprintRadius(unitDefId)`, so bigger-scale units (a battlecruiser, `unitModelScale`
+ * 2×) get pushed visibly further from their neighbors than a small one (a vulture, 0.5×)
+ * instead of all sharing one fixed spacing. Positions are still SEEDED from `clusterOffsets`
+ * (deterministic/stable) for any group with no stored free-drop position.
+ *
+ * [Free-drop] A group that was just dragged-and-dropped onto this area at a specific point
+ * (`gameStore.unitFreePositions`, set by `AreaMarkers.tsx`'s drop handler) is seeded there
+ * instead, and its first instance is `pinned` in the relax pass — the rest of that group's own
+ * instances, and any other unit they now overlap, yield around it instead of it being pushed
+ * away from where the player actually dropped it. See `unitLayout.ts`'s `LayoutUnit.pinned`
+ * doc comment for the exact pin semantics.
  */
 import type { ThreeEvent } from '@react-three/fiber'
 import type { PlanetId, UnitGroup } from '../../../engine/types'
+import { useGameStore } from '../../../state/gameStore'
 import { useUiStore } from '../../../state/uiStore'
-import { TOKEN_Y, UNIT_MODEL_SPACING } from '../../sceneConstants'
+import {
+  TOKEN_Y,
+  UNIT_AREA_BOUNDS_RADIUS,
+  UNIT_LAYOUT_MARGIN,
+  UNIT_LAYOUT_MAX_ITERATIONS,
+  UNIT_MODEL_SPACING,
+} from '../../sceneConstants'
 import type { AreaSnap } from '../areas'
 import type { OwnerVisuals } from '../ownerColor'
 import { clusterOffsets } from './clusterLayout'
+import { relaxUnitLayout, type LayoutUnit, type Point } from './unitLayout'
 import { UnitModel } from './UnitModel'
-import { unitModelScale, unitModelUrl } from './unitModels'
+import { unitFootprintRadius, unitModelScale, unitModelUrl } from './unitModels'
 import { expandUnitInstances } from './unitInstances'
 
 export function UnitGroupTokens({
@@ -40,6 +60,7 @@ export function UnitGroupTokens({
 }) {
   const drag = useUiStore((s) => s.drag)
   const setDrag = useUiStore((s) => s.setDrag)
+  const freePositions = useGameStore((s) => s.unitFreePositions)
 
   // Bucket groups by their real per-area assignment (UnitGroup.areaIndex), preserving order.
   // An out-of-range areaIndex clamps to the nearest valid area so a stale/bad index can't
@@ -54,7 +75,40 @@ export function UnitGroupTokens({
     <group>
       {areas.map((area, ai) => {
         const instances = expandUnitInstances(buckets[ai])
-        const offs = clusterOffsets(instances.length, UNIT_MODEL_SPACING)
+
+        // Seed positions for instances with no stored free-drop position: the old uniform
+        // dice-pip cluster, computed only over THIS subset so it stays centered/stable
+        // regardless of how many other instances in the area have their own free position.
+        const autoCount = instances.filter((inst) => !freePositions[inst.groupId]).length
+        const autoSeeds = clusterOffsets(autoCount, UNIT_MODEL_SPACING)
+
+        const seenAnchorGroup = new Set<string>()
+        let autoIdx = 0
+        const layoutUnits: LayoutUnit[] = instances.map((inst, i) => {
+          const id = `${inst.groupId}-${i}`
+          const radius = unitFootprintRadius(inst.unitDefId)
+          const free = freePositions[inst.groupId]
+          if (free) {
+            // Convert the stored planet-local drop point into an offset from THIS area's
+            // centroid (the coordinate frame relaxUnitLayout/clusterOffsets both work in).
+            const pos: Point = { x: free.x - area.local.x, z: free.z - area.local.z }
+            // Only the group's first instance pins the anchor — the rest of that group's own
+            // units (and any other group) still relax/yield around it.
+            const pinned = !seenAnchorGroup.has(inst.groupId)
+            if (pinned) seenAnchorGroup.add(inst.groupId)
+            return { id, pos, radius, pinned }
+          }
+          const pos = autoSeeds[autoIdx]
+          autoIdx += 1
+          return { id, pos, radius }
+        })
+
+        const relaxed = relaxUnitLayout(
+          layoutUnits,
+          { center: { x: 0, z: 0 }, radius: UNIT_AREA_BOUNDS_RADIUS },
+          { margin: UNIT_LAYOUT_MARGIN, maxIterations: UNIT_LAYOUT_MAX_ITERATIONS },
+        )
+
         return instances.map((inst, i) => {
           if (drag?.entityId === inst.groupId) return null // being dragged -> shown in DragLayer
           const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
@@ -62,7 +116,7 @@ export function UnitGroupTokens({
             e.stopPropagation() // do not start a pan / planet focus
             setDrag({ entityId: inst.groupId, kind: 'unitGroup', fromPlanet: planetId })
           }
-          const off = offs[i]
+          const off = relaxed.get(`${inst.groupId}-${i}`)!
           const visuals = ownerVisuals(inst.ownerId)
           const modelUrl = unitModelUrl(inst.unitDefId, visuals.race)
           return (

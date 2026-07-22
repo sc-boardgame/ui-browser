@@ -25,6 +25,12 @@ export interface DragPayload {
   kind: DragKind
   id: string
   from?: DropTargetId
+  /** [Free-drop] World-space ground position the token was released at (from
+   *  `useDragToken`'s live `groundRef`), when known. Carried through so a 'unitGroup' drop's
+   *  `onDrop` (see `AreaMarkers.tsx`) can place the group at the actual drop POINT within the
+   *  target area instead of just re-centering it on the area's centroid. Undefined for drag
+   *  kinds/paths that don't need it (e.g. the live-mode command path, which never reads it). */
+  groundPos?: { x: number; z: number }
 }
 
 export interface DropTarget {
