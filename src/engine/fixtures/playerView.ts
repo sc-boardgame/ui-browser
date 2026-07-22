@@ -142,6 +142,10 @@ const planets: PlanetState[] = [
     areaCount: VYCTORV.areaCount,
     areas: areasFor('vyctorv', VYCTORV.areaCount),
     zAxisStubs: ['D'], // mockup's yellow half-circle below Vyctor V
+    // Real z-axis route marker (distinct from the deprecated zAxisStubs above): vyctorv's D
+    // connector and tarsonis's U connector are the mockup's two yellow half-circles and form the
+    // SAME z-axis route pair, so they share the SAME color (one-pair-one-color).
+    zAxisRouteMarkers: [{ direction: 'D', colorName: 'yellow' }],
   },
   {
     id: planetId('tarsonis'),
@@ -168,6 +172,9 @@ const planets: PlanetState[] = [
     areaCount: TARSONIS.areaCount,
     areas: areasFor('tarsonis', TARSONIS.areaCount),
     zAxisStubs: ['U'], // mockup's yellow half-circle above Tarsonis
+    // Real z-axis route marker — the other end of the SAME route as vyctorv's D above; same
+    // color (yellow).
+    zAxisRouteMarkers: [{ direction: 'U', colorName: 'yellow' }],
   },
   {
     id: planetId('bhekarro'),
@@ -210,19 +217,6 @@ const routeMarkers: RouteMarkerState[] = connections.map(([a, b], i) => ({
   id: `routemarker-${i}`,
   routeId: `route-${a}-${b}`,
 }))
-
-// [Iteration 3, B3] One placeholder route marker per flagged z-axis stub too, so a z-axis
-// route has "something to drag" exactly like a normal route (A5). `routeId` MUST equal that
-// stub's own z-axis snap id (`zaxis-<planetId>-<direction>`, see scene/map/zAxis.ts's
-// `zAxisSnapId` / `zAxisSnappoints`) so the marker renders on it and the drag-origin lookup
-// resolves. Reuses the SAME routeMarkers/moveRouteMarker mechanism (no second system).
-// moria/typhon are excluded from the cluster (README hard constraint) and carry no stubs here.
-const zAxisRouteMarkers: RouteMarkerState[] = planets.flatMap((p) =>
-  (p.zAxisStubs ?? []).map((d) => ({
-    id: `routemarker-zaxis-${p.id}-${d}`,
-    routeId: `zaxis-${p.id}-${d}`,
-  })),
-)
 
 // Resource cards for bhekarro/vyctorv/tarsonis (see 01 §5.2). Type (crystal/gas) is NOT
 // encoded in the filename — each was determined by opening the actual JPG and reading
@@ -333,7 +327,7 @@ export const mockPlayerView: PlayerView = {
   players,
   planets,
   connections,
-  routeMarkers: [...routeMarkers, ...zAxisRouteMarkers],
+  routeMarkers,
   localPlayer: {
     buildableUnits: [
       'marine',

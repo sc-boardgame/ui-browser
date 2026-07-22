@@ -13,7 +13,7 @@
  * `galaxyLayout.test.ts`), and the `rotationY` sign is proven against `AreaMarkers.tsx`'s
  * `rotateY` convention in that same test — not guessed.
  */
-import type { NavigationRoute, Side } from 'sc-console/core'
+import type { NavigationRoute, RouteId, Side } from 'sc-console/core'
 import type { Direction } from '../../engine/types'
 import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
 import { engineToUiPlanetId } from './planetIdMap'
@@ -80,6 +80,20 @@ export interface PlanetPlacement {
   zAxisStubs: Direction[]
 }
 
+export interface ZAxisRouteEnd {
+  uiPlanetId: string
+  /** The PRINTED direction (local/model frame — NOT yet world-rotated) this end attaches to. */
+  direction: Direction
+}
+
+export interface ZAxisRouteGeometry {
+  id: RouteId
+  /** Both ends that resolved to a known, placed ui planet — 1 or 2 entries. An end whose engine
+   *  planet is unknown/unplaced is OMITTED here (with a diagnostic), not defaulted; the other end
+   *  (if resolvable) is still emitted so a marker still renders on that side. */
+  ends: ZAxisRouteEnd[]
+}
+
 export interface GalaxyLayout {
   /** ui/manifest planet id → its derived placement. */
   planets: ReadonlyMap<string, PlanetPlacement>
@@ -89,6 +103,12 @@ export interface GalaxyLayout {
   routeIdByUiRoute: ReadonlyMap<string, number>
   /** wire `RouteId` → ui route/snap id (the inverse). */
   uiRouteByRouteId: ReadonlyMap<number, string>
+  /** One entry per ZAxisRoute with at least one end resolved — BOTH ends' ui planet id +
+   *  printed direction (unlike `routeIdByUiRoute`/`uiRouteByRouteId` above, which only ever
+   *  carry the majorEnd snap id). Consumed by `projectView.ts` to populate each planet's
+   *  `PlanetState.zAxisRouteMarkers` (color assignment lives in `zAxisColors.ts`, kept out of
+   *  this module since it is pure geometry, not color policy). */
+  zAxisRoutes: ZAxisRouteGeometry[]
   /** Non-fatal problems encountered (unknown planets, inconsistent forced routes, provisional
    *  placement). Empty on a clean, fully-connected galaxy. */
   diagnostics: string[]
@@ -198,20 +218,33 @@ export function deriveGalaxyLayout(
     }
   }
 
-  // ── z-axis routes: no geometry, just map RouteId → majorEnd stub snap id ─────
+  // ── z-axis routes: majorEnd → snap id maps (unchanged), PLUS (new) both-ends geometry ──────
+  const zAxisRoutesOut: ZAxisRouteGeometry[] = []
   for (const route of zAxisRoutes) {
     const majorUi = engineToUiPlanetId(route.majorEnd.planet)
+    const minorUi = engineToUiPlanetId(route.minorEnd.planet)
+
     if (!majorUi) {
       diagnostics.push(
         `z-axis route ${route.id}: unknown major planet '${route.majorEnd.planet}' — skipped`,
       )
-      continue
+    } else {
+      // A z-axis route does NOT consume a printed stub (docs 01 §1.2: a stub may carry a z-axis
+      // route and still renders as a stub), so it is deliberately not fed to `noteUsed`.
+      const snapId = zAxisSnapId(majorUi, SIDE_TO_DIR[route.majorEnd.side])
+      routeIdByUiRoute.set(snapId, route.id)
+      uiRouteByRouteId.set(route.id, snapId)
     }
-    // A z-axis route does NOT consume a printed stub (docs 01 §1.2: a stub may carry a z-axis
-    // route and still renders as a stub), so it is deliberately not fed to `noteUsed`.
-    const snapId = zAxisSnapId(majorUi, SIDE_TO_DIR[route.majorEnd.side])
-    routeIdByUiRoute.set(snapId, route.id)
-    uiRouteByRouteId.set(route.id, snapId)
+    if (!minorUi) {
+      diagnostics.push(
+        `z-axis route ${route.id}: unknown minor planet '${route.minorEnd.planet}' — skipped that end`,
+      )
+    }
+
+    const ends: ZAxisRouteEnd[] = []
+    if (majorUi) ends.push({ uiPlanetId: majorUi, direction: SIDE_TO_DIR[route.majorEnd.side] })
+    if (minorUi) ends.push({ uiPlanetId: minorUi, direction: SIDE_TO_DIR[route.minorEnd.side] })
+    if (ends.length > 0) zAxisRoutesOut.push({ id: route.id, ends })
   }
 
   // ── assemble per-planet placements for every placed planet ──────────────────
@@ -257,7 +290,14 @@ export function deriveGalaxyLayout(
     if (!planets.has(uiId)) emit(uiId, placed)
   }
 
-  return { planets, connections, routeIdByUiRoute, uiRouteByRouteId, diagnostics }
+  return {
+    planets,
+    connections,
+    routeIdByUiRoute,
+    uiRouteByRouteId,
+    zAxisRoutes: zAxisRoutesOut,
+    diagnostics,
+  }
 }
 
 /** Step from `base` along its printed `baseSide`, seating the neighbour so its printed

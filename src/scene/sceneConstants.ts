@@ -106,6 +106,24 @@ export const TRANSPORT_COIN_DIAMETER = ROUTE_MARKER_RADIUS * 1.4
  *  `Math.PI` (a 180° turn about X — physically "flipping the coin over" swaps which cap faces
  *  up) rather than scattering a second rotation value anywhere else. */
 export const TRANSPORT_COIN_FLIP_X = 0
+/** Spacing (world units) between adjacent transport coins when multiple route markers share
+ *  the same route snappoint — fed into `clusterOffsets` (`tokens/clusterLayout.ts`, the same
+ *  pip-layout helper `UnitGroupTokens`/`DebugUnitTokens` use) so N coins on one route spread
+ *  out around the snappoint instead of rendering on top of each other. Based on
+ *  `TRANSPORT_COIN_DIAMETER` (not a bare magic number) so adjacent coins read as "next to each
+ *  other" — slightly less than a full diameter apart so the cluster stays tight to the snap. */
+export const TRANSPORT_SPREAD_SPACING = TRANSPORT_COIN_DIAMETER * 0.9
+
+/**
+ * Target world-space footprint (widest X/Z span) for the z-axis route marker
+ * (`square.obj`, `ZAxisMarkers.tsx`) — sized to roughly match the route-stub bridge's own
+ * width at its outer end, so the marker reads as capping the stub the way a neighboring
+ * planet's disc edge would, rather than a small tile floating past the tip. The stub bridge
+ * cross-section spans x ∈ [−1, 1] at z = ±STUB_REACH in every World*.obj variant (measured off
+ * the models directly — a width of 2), so 2.0 is the natural match; `square.obj` itself is only
+ * ~0.67 units wide before scaling (`useZAxisMarkerModel.ts` bakes the scale in).
+ */
+export const Z_AXIS_MARKER_SIZE = 2.0
 
 // --- debug ---
 /** Draw thin lines per logical connection (routes really come from the OBJ stubs). */

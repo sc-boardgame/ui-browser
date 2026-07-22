@@ -57,12 +57,17 @@
  *     above) is untouched — it remains the `Catalog.cardBackArt` fallback for when a specific
  *     leader can't be resolved.
  *   - Transport coin model + per-LEADER art (real-transport-asset task): the shared
- *     `coin8.obj` model (untouched, one copy — no per-leader/per-race variant) plus each of the
- *     six leaders' own `marker/special/transport.jpg` (src/scene/map/tokens/transportArt.ts, the
+ *     `coin8.obj` model (one copy — no per-leader/per-race variant) plus each of the six
+ *     leaders' own `marker/special/transport.jpg` (src/scene/map/tokens/transportArt.ts, the
  *     single source of truth for the per-leader source dir / public path), replacing the old
  *     neutral placeholder hex-prism `RouteMarkerToken` used to render.
+ *     [invisible-transport-coin bug fix] `coin8.obj` is NOT byte-copied like the other models —
+ *     it's copied via `copyObjStrippingLineElements`, which strips its stray OBJ `l` (line
+ *     element) primitive before writing. See that function's own doc comment for why: as-is,
+ *     three.js's `OBJLoader` parses the file as a `LineSegments`-only object with ZERO `Mesh`
+ *     children (confirmed empirically), so the coin rendered with no geometry at all.
  */
-import { mkdir, copyFile } from 'node:fs/promises'
+import { mkdir, copyFile, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PLANET_MANIFEST_BY_ID } from '../src/engine/fixtures/planetManifest.ts'
@@ -77,6 +82,7 @@ import { CARD_BACK_SOURCE_DIR, CARD_BACK_SOURCE_EXT, LEADER_SLUGS } from '../src
 import { transportArt, transportArtSourceFile } from '../src/scene/map/tokens/transportArt.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
+const __filename = fileURLToPath(import.meta.url)
 const ASSETS_SRC = resolve(__dirname, '..', '..', 'assets')
 const PUBLIC_ASSETS = resolve(__dirname, '..', 'public', 'assets')
 
@@ -121,6 +127,21 @@ const MODEL_FILES = [
   //   braken->UR, chausara->UL, avernusstation->ULR, dylariv/helios/hydrax/paladinobelt/torus->ULRD,
   //   vyctorv->LRD) — this list is derived from worldModelUrl(directions) in src/scene/constants.ts
   'hexagon.obj', // iteration 2 FIX 2: the real order-marker hexagon prism (authored UVs)
+  'square.obj', // z-axis route marker task: the flat tile textured with the z-axis color art
+]
+
+// Z-axis route marker color art (z-axis route marker task) — the six real color jpgs, copied
+// to STABLE public color names. The source directory's `pueple.jpg` is a genuine typo ("purple"
+// misspelled) — fixed on copy to the public `purple.jpg` name (src/scene/map/tokens/
+// zAxisMarkerAssets.ts / src/live/projection/zAxisColors.ts are the single sources of truth for
+// that public name).
+const Z_AXIS_COLOR_FILES = [
+  { src: 'blue.jpg', dest: 'blue.jpg' },
+  { src: 'green.jpg', dest: 'green.jpg' },
+  { src: 'orange.jpg', dest: 'orange.jpg' },
+  { src: 'pueple.jpg', dest: 'purple.jpg' }, // SIC in the source — fixed here
+  { src: 'white.jpg', dest: 'white.jpg' },
+  { src: 'yellow.jpg', dest: 'yellow.jpg' },
 ]
 
 // Order markers (FIX 2, re-keyed per-leader in a later live-testing bug fix, then REGRESSION-
@@ -294,6 +315,49 @@ async function copyOne(srcRel, destRel, label) {
 }
 
 /**
+ * Strip OBJ "line element" (`l ...`) primitives from a plain-text `.obj`'s source, keeping
+ * every other line (`v`/`vt`/`vn`/`f`/`o`/`usemtl`/`s`, comments, blank lines) byte-for-byte
+ * unchanged. Exported (rather than kept local) so `coinModel.test.ts` can unit-test it directly
+ * against a small fixture string, in addition to the end-to-end parse assertion against the
+ * real emitted asset.
+ *
+ * WHY THIS EXISTS (invisible-transport-coin bug, root-caused empirically): `coin8.obj` (and its
+ * `coin8-2/3/4.obj` siblings — same defect) carries one stray `l 64 65` line-element primitive
+ * alongside its real `f` faces. three.js's `OBJLoader` reacts to an object containing BOTH `l`
+ * and `f` primitives by emitting the WHOLE object as a single `LineSegments` child with NO
+ * `Mesh` at all (confirmed by running `OBJLoader.parse()` on the file as-is: `children:
+ * ['LineSegments']`, 0 meshes — vs. with every `l` line removed: `children: ['Mesh']`, 1 mesh,
+ * a real vertex count). `useTransportModel.ts`'s `firstMeshGeometry` only looks for `isMesh`
+ * children, so against the byte-copied original it silently returned an EMPTY geometry — the
+ * coin rendered with zero triangles, i.e. nothing at all.
+ *
+ * DO NOT "simplify" the coin8.obj copy step back to a plain `copyOne` byte copy — that
+ * reintroduces this exact bug.
+ */
+export function stripObjLineElements(text) {
+  return text
+    .split(/\r\n|\r|\n/)
+    .filter((line) => line.trim().split(/\s+/)[0] !== 'l')
+    .join('\n')
+}
+
+/** Like `copyOne`, but for an OBJ that needs `stripObjLineElements` applied to its source text
+ *  before writing — reads as text rather than byte-copying. See `stripObjLineElements`'s doc
+ *  comment for why this exists; used for `coin8.obj` only (the one model known to carry the
+ *  defect so far). */
+async function copyObjStrippingLineElements(srcRel, destRel, label) {
+  const src = resolve(ASSETS_SRC, srcRel)
+  const dest = resolve(PUBLIC_ASSETS, destRel)
+  await mkdir(dirname(dest), { recursive: true })
+  const text = await readFile(src, 'utf8')
+  const cleaned = stripObjLineElements(text)
+  await writeFile(dest, cleaned, 'utf8')
+  console.log(
+    `  [${label}] ${srcRel} -> public/assets/${destRel} (OBJ 'l' line-elements stripped)`,
+  )
+}
+
+/**
  * Like copyOne, but logs+continues on failure instead of aborting the whole script.
  * Reserved for pre-existing (iteration-1, out-of-Stream-A-scope) sections whose source
  * numbering has drifted upstream in the shared assets/ tree (e.g. combat cards: the
@@ -355,6 +419,11 @@ async function main() {
   console.log('\nModels D — World*.obj (referenced variants only):')
   for (const file of MODEL_FILES) {
     await copyOne(`main/shared/models/${file}`, `models/${file}`, 'model')
+  }
+
+  console.log('\nZ-axis route marker color art (pueple.jpg source typo fixed to purple.jpg):')
+  for (const { src, dest } of Z_AXIS_COLOR_FILES) {
+    await copyOne(`main/shared/marker/planetary/z-axis/${src}`, `markers/planetary/z-axis/${dest}`, 'z-axis')
   }
 
   console.log('\nUnit models — per-race .obj (painted per-faction at render time):')
@@ -424,10 +493,13 @@ async function main() {
     )
   }
 
-  // --- Transport coin model (real-transport-asset task) — the shared coin.obj, untouched, one
-  // copy (no per-leader/per-race variant of the MODEL itself, only of the texture below). ---
-  console.log('\nTransport model — coin8.obj (shared, untouched):')
-  await copyOne('main/shared/models/coin8.obj', 'models/coin8.obj', 'transport-model')
+  // --- Transport coin model (real-transport-asset task) — the shared coin8.obj, one copy (no
+  // per-leader/per-race variant of the MODEL itself, only of the texture below). NOT a byte
+  // copy — see copyObjStrippingLineElements's doc comment (invisible-transport-coin bug fix):
+  // the source carries a stray OBJ `l` line-element that makes three.js's OBJLoader parse it as
+  // a Mesh-less LineSegments object, so the source text is cleaned before being written out. ---
+  console.log('\nTransport model — coin8.obj (stray OBJ line-element stripped, see comment above):')
+  await copyObjStrippingLineElements('main/shared/models/coin8.obj', 'models/coin8.obj', 'transport-model')
 
   // --- Transport art, per LEADER (real-transport-asset task) — replaces RouteMarkerToken's old
   // neutral placeholder hex-prism with the real per-leader transport.jpg (verified 672x280, two
@@ -441,7 +513,13 @@ async function main() {
   console.log('\nDone.')
 }
 
-main().catch((err) => {
-  console.error(err)
-  process.exitCode = 1
-})
+// Only auto-run when this file is the actual entry point (`node scripts/prep-assets.mjs`), NOT
+// when it's `import`ed for its exports (e.g. `stripObjLineElements`, from
+// `coinModel.test.ts`) — otherwise a test importing that one pure helper would trigger the
+// entire asset-copy pipeline as a side effect.
+if (resolve(process.argv[1] ?? '') === __filename) {
+  main().catch((err) => {
+    console.error(err)
+    process.exitCode = 1
+  })
+}

@@ -1,0 +1,134 @@
+/**
+ * Pure math for the z-axis route marker (`square.obj`, `ZAxisMarkers.tsx`): sizing the loaded
+ * model to a consistent on-board footprint, and orienting it per connector direction so the
+ * marker's arrow points outward along the stub (docs .../06-assets-and-data.md §4;
+ * `assets/main/shared/marker/planetary/z-axis/<color>.jpg`).
+ *
+ * Three-independent (no `three` import) so both pieces are directly unit-testable — the caller
+ * (`useZAxisMarkerModel.ts` for the size, `ZAxisMarkers.tsx` for the rotation) bakes/derives the
+ * transforms below.
+ *
+ * ── how the ART maps onto the tile (baseline, before any yaw) ───────────────────────────────
+ * [Screenshot fix, half-disc shape] `useZAxisMarkerModel.ts` no longer uses `square.obj`'s own
+ * authored (partial, box-atlas) UVs — that crop lost the marker's actual rounded half-disc
+ * SILHOUETTE (it rendered as a solid colored square). Instead it maps the FULL 1024² z-axis jpg
+ * onto the box's TOP face via a fresh planar-projected UV: `u` from local `x` (no mirror — keeps
+ * the jpg's z-level NUMBER un-mirrored), `v` from local `z`. `useZAxisMarkerTexture.ts` then keys
+ * the jpg's solid-black background to transparent by luminance, so only the actual half-disc
+ * pixels render (`lumaAlphaKey.ts`).
+ *
+ * Opening the real `z-axis/<color>.jpg` directly: the half-disc's flat/diameter edge is flush
+ * against the image's very BOTTOM row, arrow tip at that same edge, dome curving up to the
+ * image's vertical middle; the image's top half is solid black (keyed transparent).
+ *
+ * Three.js's default `Texture.flipY = true` keeps the OBJ convention (v = 0 → the image's bottom
+ * row as normally viewed, v = 1 → the top row — see `orderMarkerAssets.ts`'s header for the same
+ * fact independently re-derived against `hexagon.obj`). Combined with `useZAxisMarkerModel.ts`'s
+ * `v` = local `z` mapping: local z = −(half-width) lands at v = 0 (the image's bottom row — the
+ * flat edge / arrow tip) and z = +(half-width) lands at v = 1 (top row, black). So in the tile's
+ * own baseline (no extra yaw) local frame, the arrow points toward local −Z, the SAME axis vector
+ * as `Direction` `'U'` (`DIRECTION_AXIS.U = {x:0, z:-1}`) — unchanged by the shape fix above, since
+ * that fix only changed WHICH UVs are used, not the v-vs-z direction convention.
+ *
+ * ── the per-direction Y-rotation ─────────────────────────────────────────────────────────────
+ * A marker attached to a planet's `dir` connector sits (planet-local) at `DIRECTION_AXIS[dir] *
+ * STUB_REACH`. The product owner's call (screenshot-verified — see
+ * `Z_AXIS_MARKER_YAW_ADJUSTMENT` below): the arrow must point OUTWARD, AWAY from the planet
+ * center, along the stub — i.e. toward `DIRECTION_AXIS[dir]` itself. Since the baseline (no extra
+ * yaw) arrow already points along `DIRECTION_AXIS['U']`, the BASE yaw below is however many
+ * quarter-turns carry `'U'` onto `oppositeDirection(dir)` around the same `U→R→D→L` cycle
+ * `galaxyLayout.ts` uses, converted to a `rotationY` with that SAME sign convention
+ * (`-quarterTurns · π/2` — proven against `AreaMarkers.tsx`'s own `rotateY` in
+ * `galaxyLayout.test.ts`; duplicated here in miniature since `src/scene/**` may not import
+ * `src/live/**`) — that base value alone would point the arrow INWARD; the constant `π` in
+ * `Z_AXIS_MARKER_YAW_ADJUSTMENT` below is what turns it the other 180° to point OUTWARD instead.
+ *
+ * Worked example: `dir = 'D'` ⇒ base target `'U'` ⇒ 0 turns ⇒ base `rotationY = 0`, PLUS the `π`
+ * adjustment ⇒ final `rotationY = π` (a marker on the D stub needs a half-turn from the inward
+ * baseline to point outward, back down the D stub). `dir = 'U'` ⇒ base target `'D'` ⇒ 2 turns ⇒
+ * base `rotationY = -π`, PLUS `π` ⇒ final `rotationY = 0` (already outward before the adjustment;
+ * the two half-turns cancel).
+ *
+ * `Z_AXIS_MARKER_YAW_ADJUSTMENT` is the one screenshot-calibration knob (mirrors
+ * `TRANSPORT_COIN_FLIP_X`'s own "one knob" convention). [Screenshot fix] The product owner
+ * confirmed against the running app that the arrow pointed INWARD (toward the connector) with
+ * this constant at `0` — wrong; they want it pointing OUTWARD (away from the planet, along the
+ * stub) instead. Set to `Math.PI` to flip every marker's yaw by the needed extra half-turn.
+ * Leave the base per-direction derivation above alone — only this constant changes. Accepted
+ * trade-off (product owner's call): the arrow and the z-level number are one baked image, so this
+ * rigid 180° yaw rotates the digit too — it now reads upright from the planet side rather than
+ * the outward side. Do NOT try to mirror/decouple the digit; a mirror would flip the glyph.
+ */
+import type { Direction } from '../../../engine/types'
+import type { Bounds, ModelTransform } from './unitModelGeometry'
+
+export type { Bounds, ModelTransform }
+
+// --- sizing (mirrors transportModelGeometry.ts's footprint-diameter convention) -------------
+
+export function zAxisMarkerTransform(bounds: Bounds, targetSize: number): ModelTransform {
+  const rawWidth = bounds.max.x - bounds.min.x
+  const rawDepth = bounds.max.z - bounds.min.z
+  const rawSize = Math.max(rawWidth, rawDepth)
+  // Degenerate (zero/negative, e.g. empty bounds) footprint: don't divide by zero or produce
+  // NaN/Infinity — fall back to an identity scale.
+  const scale = rawSize > 0 ? targetSize / rawSize : 1
+
+  const scaledMinX = bounds.min.x * scale
+  const scaledMaxX = bounds.max.x * scale
+  const scaledMinY = bounds.min.y * scale
+  const scaledMinZ = bounds.min.z * scale
+  const scaledMaxZ = bounds.max.z * scale
+
+  const centerX = (scaledMinX + scaledMaxX) / 2
+  const centerZ = (scaledMinZ + scaledMaxZ) / 2
+
+  return {
+    scale,
+    offset: {
+      x: -centerX,
+      y: -scaledMinY,
+      z: -centerZ,
+    },
+  }
+}
+
+// --- orientation ------------------------------------------------------------------------------
+
+// Local, minimal duplicate of galaxyLayout.ts's direction-cycle arithmetic (src/scene/** may not
+// import src/live/**) — same U→R→D→L cycle, same rotationY sign convention.
+const DIR_CYCLE: readonly Direction[] = ['U', 'R', 'D', 'L']
+const DIR_INDEX: Record<Direction, number> = { U: 0, R: 1, D: 2, L: 3 }
+
+function oppositeDirection(d: Direction): Direction {
+  return DIR_CYCLE[(DIR_INDEX[d] + 2) % 4]
+}
+
+function turnsBetween(from: Direction, to: Direction): number {
+  return (DIR_INDEX[to] - DIR_INDEX[from] + 4) % 4
+}
+
+/** The tile's baseline (no extra yaw) arrow-pointing direction, per `useZAxisMarkerModel.ts`'s
+ *  UV convention — see header derivation. */
+const BASELINE_ARROW_DIRECTION: Direction = 'U'
+
+/** Screenshot-calibration knob (radians), added to the derived yaw below. [Screenshot fix, final]
+ *  Set to `0`: with the half-disc rendered (dome at the connector, arrow toward the flat edge),
+ *  the product owner wants the arrow pointing ONTO the planet — i.e. the marker reads as
+ *  "connected to this planet, pointing at it". At `0` the arrow points INWARD (toward the planet
+ *  center along the stub), which is the intended "correctly connected" look. (An earlier round set
+ *  this to `Math.PI` for an outward arrow; the owner then asked to turn it 180° back.) See this
+ *  file's header for the full derivation. */
+const Z_AXIS_MARKER_YAW_ADJUSTMENT = 0
+
+/**
+ * Y-rotation (radians) for a z-axis marker attached to a planet's `direction` connector, so its
+ * arrow points ONTO the planet (INWARD, toward the planet center along the stub) — the marker
+ * reads as connected to and pointing at its planet. See this file's header for the full derivation.
+ */
+export function zAxisMarkerRotationY(direction: Direction): number {
+  const targetArrowDirection = oppositeDirection(direction)
+  const quarterTurns = turnsBetween(BASELINE_ARROW_DIRECTION, targetArrowDirection)
+  const base = quarterTurns === 0 ? 0 : -quarterTurns * (Math.PI / 2)
+  return base + Z_AXIS_MARKER_YAW_ADJUSTMENT
+}

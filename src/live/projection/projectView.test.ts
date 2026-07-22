@@ -209,6 +209,30 @@ describe('projectView — resourceSummary (computed, documented deviation)', () 
   })
 })
 
+describe('projectView — z-axis route markers', () => {
+  it('resolves both ends of a z-axis route to the SAME color via PlanetState.zAxisRouteMarkers', () => {
+    const view = sampleWireView()
+    view.state.routes.push({
+      key: 2,
+      value: {
+        '@kind': 'ZAxisRoute',
+        id: 2,
+        majorEnd: { planet: 'tarsonis', side: 'NORTH' },
+        minorEnd: { planet: 'vyctor_v', side: 'WEST' },
+      },
+    })
+    const { view: projected } = projectView(view, catalog)
+    const tarsonis = projected.planets.find((p) => p.id === 'tarsonis')!
+    const vyctorv = projected.planets.find((p) => p.id === 'vyctorv')!
+    const bhekarro = projected.planets.find((p) => p.id === 'bhekarro')!
+    expect(tarsonis.zAxisRouteMarkers).toEqual([{ direction: 'U', colorName: 'yellow' }])
+    expect(vyctorv.zAxisRouteMarkers).toEqual([{ direction: 'L', colorName: 'yellow' }])
+    // A placed planet with no z-axis route of its own still gets an (empty) array, never
+    // undefined — mirrors the deprecated zAxisStubs' own "always populated, honestly" contract.
+    expect(bhekarro.zAxisRouteMarkers).toEqual([])
+  })
+})
+
 describe('projectView — phase mapping & degradation', () => {
   it('maps SETUP / PLANNING / REGROUPING / GAME_OVER from the bottom frame', () => {
     const setup: PlayerView = withStack('SetupFrame')

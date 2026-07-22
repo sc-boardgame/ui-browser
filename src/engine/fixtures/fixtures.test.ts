@@ -11,7 +11,9 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { DIRECTION_AXIS, worldModelUrl } from '../../scene/constants'
 import { ORDER_MARKER_KINDS, ORDER_MARKER_LEADERS, orderMarkerArt } from '../../scene/map/tokens/orderMarkerAssets'
+import { zAxisColorArt } from '../../scene/map/tokens/zAxisMarkerAssets'
 import { LEADER_SLUGS, cardBackArtPath } from '../../state/cardBackArt'
+import { planetId } from '../types'
 import type { Direction } from '../types'
 import { mockCatalog } from './catalog'
 import { mockPlayerView } from './playerView'
@@ -115,6 +117,38 @@ describe('zAxisStubs <-> directions consistency (iteration 2)', () => {
         ).toContain(stub)
       }
     }
+  })
+})
+
+describe('zAxisRouteMarkers (real z-axis routes, distinct from the deprecated zAxisStubs)', () => {
+  it('every zAxisRouteMarkers entry is a member of the planet directions', () => {
+    for (const planet of mockPlayerView.planets) {
+      for (const marker of planet.zAxisRouteMarkers ?? []) {
+        expect(
+          planet.directions,
+          `${planet.id}: zAxisRouteMarkers direction '${marker.direction}' is not in directions [${planet.directions.join(', ')}]`,
+        ).toContain(marker.direction)
+      }
+    }
+  })
+
+  it("every zAxisRouteMarkers colorName resolves to a shipped z-axis marker jpg", () => {
+    for (const planet of mockPlayerView.planets) {
+      for (const marker of planet.zAxisRouteMarkers ?? []) {
+        expectAssetShipped(zAxisColorArt(marker.colorName), `${planet.id} zAxisRouteMarkers (${marker.colorName})`)
+      }
+    }
+  })
+
+  it("square.obj (the z-axis marker model) is shipped", () => {
+    expectAssetShipped('/assets/models/square.obj', 'z-axis marker model')
+  })
+
+  it('the mockup pair (vyctorv D / tarsonis U) is seeded and shares one color', () => {
+    const vyctorv = planetsById.get(planetId('vyctorv'))!
+    const tarsonis = planetsById.get(planetId('tarsonis'))!
+    expect(vyctorv.zAxisRouteMarkers).toEqual([{ direction: 'D', colorName: 'yellow' }])
+    expect(tarsonis.zAxisRouteMarkers).toEqual([{ direction: 'U', colorName: 'yellow' }])
   })
 })
 

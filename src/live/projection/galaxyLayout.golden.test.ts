@@ -102,6 +102,25 @@ describe('galaxyLayout golden — real recorded 12-planet Setup', () => {
     }
   })
 
+  it('zAxisRoutes carries both resolved ends for every real z-axis route, no diagnostics lost', () => {
+    const zaxisWire = fixture.routes.filter((r) => r['@kind'] === 'ZAxisRoute')
+    expect(layout.zAxisRoutes.length).toBe(zaxisWire.length)
+    for (const r of zaxisWire) {
+      if (r['@kind'] !== 'ZAxisRoute') continue
+      const geom = layout.zAxisRoutes.find((z) => z.id === r.id)
+      expect(geom, `zAxisRoutes entry for route ${r.id}`).toBeDefined()
+      const majorUi = engineToUiPlanetId(r.majorEnd.planet)!
+      const minorUi = engineToUiPlanetId(r.minorEnd.planet)!
+      expect(geom!.ends).toEqual(
+        expect.arrayContaining([
+          { uiPlanetId: majorUi, direction: SIDE_TO_DIR[r.majorEnd.side] },
+          { uiPlanetId: minorUi, direction: SIDE_TO_DIR[r.minorEnd.side] },
+        ]),
+      )
+      expect(geom!.ends.length).toBe(2)
+    }
+  })
+
   it('records one connection per normal route with round-tripping route ids', () => {
     const normalCount = fixture.routes.filter((r) => r['@kind'] === 'NormalRoute').length
     expect(layout.connections.length).toBe(normalCount)
