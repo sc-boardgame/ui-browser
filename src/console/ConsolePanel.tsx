@@ -11,7 +11,7 @@
  *  - Persistent chrome (visible on every tab): `<ConnectBar/>` (connection/seat/hotseat/resync)
  *    + a compact always-on status line (`useStatusLine`, shared with `ScreenView`'s own fuller
  *    per-screen header inside the Overview tab).
- *  - Three top-level tabs, local `activeTab` state (NOT added to `consoleStore` — that store is
+ *  - Four top-level tabs, local `activeTab` state (NOT added to `consoleStore` — that store is
  *    frozen for Streams C/D, and "which panel tab is showing" is pure chrome-local UI state with
  *    no session/store meaning):
  *      · **Log** (default) — `<EventFeed/>`, the live event/state-change narration. Primary.
@@ -20,10 +20,16 @@
  *      · **Overview** — ALL the ui-console visualization screens (status/board/planet/player/
  *        hand/battle/setup), demoted to optional: `<ScreenTabs/>` + `<ScreenView/>` become the
  *        sub-navigation/content of this one tab instead of the panel's primary chrome.
- *  - Log and Actions stay MOUNTED at all times and are toggled via CSS (`.console-tabpane` /
- *    `--active`, `display:none` otherwise) so an in-progress `DoMenu` drill-down or the event
- *    feed's scroll position survives switching away and back. Overview mounts/unmounts freely
- *    (conditional render) — it has no equivalent "lose my place" state worth preserving.
+ *      · **Debug** — `<DebugPanel/>`, a pure client-side visual debug helper ("place units on an
+ *        area"). Deliberately NOT wired to `sc-console`/the command pipeline at all: it reads/
+ *        writes only `src/state/debugStore.ts`, a dedicated client-only store, so it can never
+ *        transmit anything to the server and survives `gameStore` being re-seeded on every live
+ *        view refresh.
+ *  - Log, Actions, and Debug stay MOUNTED at all times and are toggled via CSS
+ *    (`.console-tabpane` / `--active`, `display:none` otherwise) so an in-progress `DoMenu`
+ *    drill-down, the event feed's scroll position, or an in-progress Debug selection survives
+ *    switching away and back. Overview mounts/unmounts freely (conditional render) — it has no
+ *    equivalent "lose my place" state worth preserving.
  *
  * Deliberately NOT `common/Modal.tsx`: `Modal` closes on outside-`pointerdown`/Escape, which
  * would make the panel vanish the instant a user clicks the map — exactly wrong for a console
@@ -57,14 +63,16 @@ import { useScreenAutoSelect } from './useScreenAutoSelect'
 import { useStatusLine } from './useStatusLine'
 import { EventFeed } from './EventFeed'
 import { DoMenu } from './DoMenu'
+import { DebugPanel } from './DebugPanel'
 import './ConsolePanel.css'
 
-type PanelTab = 'log' | 'actions' | 'overview'
+type PanelTab = 'log' | 'actions' | 'overview' | 'debug'
 
 const TABS: { key: PanelTab; label: string }[] = [
   { key: 'log', label: 'Log' },
   { key: 'actions', label: 'Actions' },
   { key: 'overview', label: 'Overview' },
+  { key: 'debug', label: 'Debug' },
 ]
 
 export function ConsolePanel() {
@@ -188,6 +196,17 @@ export function ConsolePanel() {
               }
             >
               <DoMenu />
+            </div>
+            {/* Debug stays mounted too (same reasoning as Log/Actions) so an in-progress
+                race/unit/planet/area selection survives switching tabs. */}
+            <div
+              className={
+                activeTab === 'debug'
+                  ? 'console-tabpane console-tabpane--active'
+                  : 'console-tabpane'
+              }
+            >
+              <DebugPanel />
             </div>
             {/* Overview has no equivalent "lose my place" state worth preserving — mount/unmount
                 freely instead of paying for an always-mounted (rarely used) screen renderer. */}

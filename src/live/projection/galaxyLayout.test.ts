@@ -235,6 +235,38 @@ describe('galaxyLayout — placement', () => {
     expect(layout.uiRouteByRouteId.get(1)).toBe(snapId)
   })
 
+  it('zAxisRoutes exposes BOTH resolved ends (major + minor), unlike routeIdByUiRoute', () => {
+    const routes = [
+      normal(0, 'dylar_iv', 'EAST', 'abaddon', 'WEST'),
+      zaxis(1, 'dylar_iv', 'NORTH', 'abaddon', 'EAST'),
+    ]
+    const layout = deriveGalaxyLayout(routes, ['dylar_iv', 'abaddon'])
+    expect(layout.zAxisRoutes).toEqual([
+      {
+        id: 1,
+        ends: [
+          { uiPlanetId: 'dylariv', direction: 'U' },
+          { uiPlanetId: 'abaddon', direction: 'R' },
+        ],
+      },
+    ])
+  })
+
+  it('zAxisRoutes still emits the resolvable end when the other end is an unknown planet', () => {
+    const routes = [zaxis(1, 'dylar_iv', 'NORTH', 'not_a_planet', 'EAST')]
+    let layout!: GalaxyLayout
+    expect(() => {
+      layout = deriveGalaxyLayout(routes, ['dylar_iv'])
+    }).not.toThrow()
+    expect(layout.zAxisRoutes).toEqual([
+      { id: 1, ends: [{ uiPlanetId: 'dylariv', direction: 'U' }] },
+    ])
+    expect(layout.diagnostics.some((d) => d.includes('unknown minor planet'))).toBe(true)
+    // the majorEnd map is untouched by the minor end being unknown.
+    const snapId = zAxisSnapId('dylariv', 'U')
+    expect(layout.routeIdByUiRoute.get(snapId)).toBe(1)
+  })
+
   it('records ui↔wire route ids for normal routes (route-<a>-<b> convention)', () => {
     const routes = [normal(0, 'abaddon', 'EAST', 'chau_sara', 'WEST')]
     const layout = deriveGalaxyLayout(routes, ['abaddon', 'chau_sara'])

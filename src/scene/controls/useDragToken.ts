@@ -89,7 +89,16 @@ export function useDragToken(): DragTokenState {
       if (id) {
         const dt = useUiStore.getState().dropTargets[id]
         // Commit optimistically. TODO: engineClient.sendCommand(moveUnitGroup command).
-        dt?.onDrop({ kind: payload.kind, id: payload.id, from: payload.from })
+        // [Free-drop] groundRef.current was just refreshed by hitAt's own groundHitFromClient
+        // call above, so it's the exact release point — forwarded as groundPos so a
+        // 'unitGroup' drop can place the token at the actual drop point (see AreaMarkers.tsx).
+        const g = groundRef.current
+        dt?.onDrop({
+          kind: payload.kind,
+          id: payload.id,
+          from: payload.from,
+          groundPos: g ? { x: g.x, z: g.z } : undefined,
+        })
       }
       // Invalid drop -> no onDrop -> token snaps back (its on-planet chip re-appears).
       useUiStore.getState().setDrag(null)

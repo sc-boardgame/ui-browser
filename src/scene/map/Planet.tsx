@@ -9,12 +9,16 @@
  * the old single 'planet' target). Order markers pile on the lower-left hexagon. The old
  * ConquestChip is gone.
  *
- * [Live-testing bug fix] The z-axis half-disc marker render path (`<ZAxisMarker>`) is REMOVED
- * entirely — it rendered on every printed connector with no route yet, which during live Setup
- * planet placement meant a marker on every still-open connector (semantically wrong: a dangling
- * "not yet connected" stub is not the same thing as a real z-axis route). `PlanetState.zAxisStubs`
- * stays in the type (deprecated) and fixtures may still populate it, but nothing reads it here
- * anymore. See docs/design/ui-design/10-known-limitations.md.
+ * [Live-testing bug fix] The old z-axis half-disc marker render path (`<ZAxisMarker>`, driven by
+ * the deprecated `PlanetState.zAxisStubs`) is REMOVED entirely — it rendered on every printed
+ * connector with no route yet, which during live Setup planet placement meant a marker on every
+ * still-open connector (semantically wrong: a dangling "not yet connected" stub is not the same
+ * thing as a real z-axis route). `zAxisStubs` stays in the type (deprecated) but nothing reads it
+ * here anymore. See docs/design/ui-design/10-known-limitations.md.
+ *
+ * A REAL z-axis route marker render path replaces it: `<ZAxisMarkers>`, driven by the newer
+ * `PlanetState.zAxisRouteMarkers` (one entry per genuine z-axis route connector this planet
+ * carries, populated only for actual `ZAxisRoute`s — never for a merely-dangling stub).
  *
  * Black-background handling: the model's top-face UVs sample the disc art on the disc and
  * push the image's black corners onto the stub tips / outside the disc (doc 04 §6.1 option
@@ -35,6 +39,8 @@ import { areaSnappoints } from './areas'
 import { AreaMarkers } from './AreaMarkers'
 import { OrderMarkerStack } from './tokens/OrderSlots'
 import { UnitGroupTokens } from './tokens/UnitGroupTokens'
+import { DebugUnitTokens } from './tokens/DebugUnitTokens'
+import { ZAxisMarkers } from './tokens/ZAxisMarkers'
 import { handlePlanetClick } from '../../live/liveGestures'
 
 export function Planet({
@@ -153,6 +159,11 @@ export function Planet({
       {/* per-area anchors + per-area drop targets */}
       <AreaMarkers planetId={planet.id} areas={areas} world={world} rotationY={rotationY} />
 
+      {/* real z-axis route markers (see this file's header) */}
+      {planet.zAxisRouteMarkers && planet.zAxisRouteMarkers.length > 0 && (
+        <ZAxisMarkers markers={planet.zAxisRouteMarkers} />
+      )}
+
       {planet.orderSlots.length > 0 && (
         <OrderMarkerStack planetId={planet.id} slots={planet.orderSlots} />
       )}
@@ -164,6 +175,9 @@ export function Planet({
           ownerVisuals={ownerVisuals}
         />
       )}
+      {/* Client-only visual debug overlay (Console panel's Debug tab) — never derived from
+          gameStore, rendered as an additional, non-interactive layer on top of real units. */}
+      <DebugUnitTokens planetId={planet.id} areas={areas} />
     </group>
   )
 }

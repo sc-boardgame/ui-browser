@@ -84,9 +84,20 @@ function AreaDropTarget({
           submitUnitDrop(p, planetId, area.index)
           return
         }
-        // Mock (prototype): optimistic local move into THIS area of this planet — unchanged.
+        // Mock (prototype): optimistic local move into THIS area of this planet.
+        // [Free-drop] When the release carried a real ground position, convert it from
+        // world space into THIS planet's local frame (inverse of the same world+rotationY
+        // transform `target.worldAnchor` applies above: subtract the planet's world offset,
+        // then rotate by -rotationY) and pass it through as the group's new drop-point
+        // anchor; a drag with no ground position (shouldn't normally happen) falls back to
+        // the old re-center-on-area behavior.
         // TODO: reconcile with server events.
-        if (p.from) moveUnitGroup(p.id, p.from as PlanetId, planetId, area.index)
+        if (p.from) {
+          const dropLocal = p.groundPos
+            ? rotateY({ x: p.groundPos.x - world.x, z: p.groundPos.z - world.z }, -rotationY)
+            : undefined
+          moveUnitGroup(p.id, p.from as PlanetId, planetId, area.index, dropLocal)
+        }
       },
     }
   }, [planetId, area.index, area.local, world.x, world.z, rotationY, moveUnitGroup])

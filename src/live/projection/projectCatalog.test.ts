@@ -65,4 +65,20 @@ describe('projectCatalog', () => {
     for (const wire of catalog.raw.cards) expect(wire.id).toBeLessThan(EVENT_CARD_ID_OFFSET)
     for (const ev of catalog.raw.eventCards) expect(ev.id).toBeLessThan(EVENT_CARD_ID_OFFSET)
   })
+
+  it('resolves a real base-game Event card to its manifest-backed art (event-card-art-mapping task)', () => {
+    const c = projectCatalog(catalog)
+    // wire id 5 = "Aggressive Strategy" @ stage I.
+    expect(c.cards[cardId(uiEventCardId(5))]).toEqual({
+      id: uiEventCardId(5),
+      name: 'Aggressive Strategy',
+      art: '/assets/cards/event/aggressive-strategy-1.jpg',
+    })
+    // wire id 20 = "Air Support" @ stage II.
+    expect(c.cards[cardId(uiEventCardId(20))]).toEqual({
+      id: uiEventCardId(20),
+      name: 'Air Support',
+      art: '/assets/cards/event/air-support-2.jpg',
+    })
+  })
 })

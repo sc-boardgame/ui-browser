@@ -205,7 +205,7 @@ the Phase-3 seam, §11.9): this panel closes **only** via its own toggle/close b
 handlers, and does not itself portal into the shared `.hud-pop-layer` node (optional per the plan;
 skipped so it doesn't compete with `Card`'s hover-enlarge popups for one shared DOM node).
 
-**The panel is three top-level tabs** (`activeTab` is local `useState`, deliberately **not** added
+**The panel is four top-level tabs** (`activeTab` is local `useState`, deliberately **not** added
 to `consoleStore` — which tab is showing is pure chrome-local UI state):
 
 - **Log** (default) — `EventFeed.tsx`. Primary.
@@ -213,6 +213,27 @@ to `consoleStore` — which tab is showing is pure chrome-local UI state):
 - **Overview** — all seven of `ui-console`'s visualization screens (status/board/planet/player/
   hand/battle/setup), **demoted to optional**, grouped as one tab: `ScreenTabs` (sub-navigation) +
   `ScreenView.tsx` (the renderer) + a raw-JSON toggle.
+- **Debug** — `DebugPanel.tsx`, a **UI-only, non-state-changing** developer helper (§11.10). Stays
+  mounted like Log/Actions.
+
+### 11.10 The Debug tab (UI-only unit placement)
+
+`DebugPanel.tsx` adds a strictly client-side debug affordance: **place units on an area** for
+visual inspection, with **no server round-trip**. The user picks a race → unit (`UNIT_MODEL_DEFS`
+in `scene/map/tokens/unitModels.ts`) → faction color (`FACTION_COLOR_BY_SLUG`) → planet → area
+(from `gameStore.planets`), then **Place**; **Clear all** empties it.
+
+The cardinal constraint is that this must **never** become game state. It is therefore backed by a
+**separate `src/state/debugStore.ts`** (zustand), NOT `gameStore`: `gameStore` is server-owned and
+re-seeded on every live view refresh (`src/live/liveWiring.ts`), so anything placed there would be
+wiped — and, worse, could be mistaken for real state. `debugStore` has no `seed()` bulk-replace,
+is never imported by any `src/live/**`, command-builder, or projection code (only by `DebugPanel`
+and the renderer), and generates ids from a plain incrementing counter (no `Math.random()`, so
+placements stay reproducible). Debug units survive live re-seeds precisely because nothing reseeds
+this store. Rendering is a non-interactive scene overlay — `scene/map/tokens/DebugUnitTokens.tsx`,
+mounted alongside `<UnitGroupTokens>` in `Planet.tsx` — reusing `UnitModel`/`clusterOffsets`/
+`areaSnappoints` so a debug unit looks identical to a real one but is never a `UnitGroup`, never
+draggable, and never dispatched anywhere.
 
 `ConnectBar.tsx` (base URL / add-seat / seat switch / hotseat / connection indicator / resync /
 notices) and a compact status line (`useStatusLine.ts`) are **persistent chrome** shown above the

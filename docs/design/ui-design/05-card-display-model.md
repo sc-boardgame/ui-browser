@@ -173,6 +173,37 @@ now unused/dead code** — the plan only asked to "wire the new high-quality eve
 the source sprite sheet it depended on was actually removed upstream, so the slicing module has no
 live caller (see §8's Iteration 2 note and §10).
 
+**Full per-card live mapping.** The 3 mock samples above (`101/102/103.jpg`) covered mock mode
+only; **live mode** left every event card's `art` undefined (placeholder faces). That gap is now
+closed by `src/live/projection/eventCardArtManifest.ts` — a hand-verified table mapping each of the
+70-card base-game deck's **38 distinct `(printedName, stage)` designs** to its real source file
+under `../assets/main/shared/cards/event/{1,2,3}/` (stage I/II/III → dir 1/2/3), copied by
+`prep-assets.mjs` to `public/assets/cards/event/<name-slug>-<stage>.jpg`. `projectCatalog.ts` now
+sets `art: eventCardArt(printedName, stage)` per event card, so live event cards render their real
+images. The manifest documents its verification (the ` x2`/` x3` copy-count suffixes checked 1:1
+against the engine's `event(name, count, …)` data, all ` - BW` Brood-War files excluded as
+out-of-base-game, two rulesEngine↔filename spelling mismatches reconciled by content, and "Retreat"
+correctly treated as two distinct designs — one at stage I, one at stage II — via the
+stage-qualified key). Technology-card art stays a separate future follow-up.
+
+### Draw & discard piles — per-faction back, face-up discard (`src/hud/bottom/DrawDiscardPiles.tsx`)
+
+Two corrections to the far-right piles:
+
+- **Draw pile shows the LOCAL player's own faction card back**, not the single shared image every
+  player used to see. Each base-game leader prints its own faction-colored `genericcardbg`
+  (`../assets/main/<race>/<leader>/cards/genericcardbg.<ext>` — the extension is genuinely mixed
+  jpg/png across leaders, so `src/state/cardBackArt.ts` is the hand-verified single source of truth
+  both `prep-assets.mjs` and the runtime resolver read from; copied to `cards/back/<leader>.<ext>`).
+  The pile resolves the local player's leader slug from `heroArt` (the same path `factions.ts`
+  already uses) and passes it to `<CardBack>` via a new additive `artOverride?` prop — every other
+  `<CardBack>` caller (collapsed-hand slivers) is unchanged and still uses the shared
+  `Catalog.cardBackArt`, which also remains the fallback when the local player isn't resolvable yet.
+- **Discard pile is public/face-up.** A combat discard is not secret, so it must never render a
+  face-down back. With `discardTopId` it renders a face-up `<Card>` (unchanged); without one it now
+  renders a neutral dashed **empty slot** (with the count when > 0), NOT a `<CardBack>` — there is no
+  hidden discard card to represent. **Live-mode fix:** the wire discard is an unordered set (no ordered "top"), but it DOES carry the cards, so `projectLocalPlayer` now projects a deterministic representative (`discardPile[last]`) as `discardTopId` — a non-empty live discard shows a real face-up card, and `undefined`/the empty slot is reserved for a genuinely empty pile.
+
 ---
 
 [← 4 · The 3D map viewport](./04-map-viewport.md) · [Overview](../ui-design.md) · [6 · Data & contracts →](./06-data-contracts.md)

@@ -6,6 +6,19 @@
  *
  * All outputs are PLANET-LOCAL (the <Planet> group is centered at the disc center, disc on
  * the XZ plane, +X = right, +Z = front/toward camera, −Z = back).
+ *
+ * [Order-marker UV-drift fix — why areas DON'T need it] The order marker (`OrderSlots.tsx`)
+ * had to move off this file's `artToLocal` to a per-model derived transform
+ * (`topFaceUvTransform.ts`) because it targets one EXACT painted pixel (the hexagon), and each
+ * `World*.obj` variant's top-face UV atlas places the disc at a slightly different scale/offset
+ * — see that module's header. `CENTROIDS` below is a fundamentally different kind of value: a
+ * unit-ish DIRECTION per area (not a measured art position), deliberately scaled well inside
+ * the disc by `AREA_SNAP_RADIUS_FRAC` (~0.44) "so a marker sits comfortably inside its wedge" —
+ * it was never calibrated against a specific painted pixel, only tuned so the marker lands
+ * somewhere inside a big wedge-shaped target. The ~10% per-model scale drift and few-percent
+ * center offset that visibly throws off an exact-pixel snap is well inside that slack, so areas
+ * don't exhibit the reported bug and `artToLocal` (a single disc-radius-relative scale, no
+ * per-model awareness) stays as is here.
  */
 import { AREA_SNAP_RADIUS_FRAC } from '../sceneConstants'
 

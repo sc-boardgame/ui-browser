@@ -99,13 +99,27 @@ derives placement itself (a BFS over `NormalRoute`s) and never stores it. `deriv
   `connections: [uiA, uiB][]` (one per `NormalRoute`, feeding `routeSnappoints`),
   `routeIdByUiRoute`/`uiRouteByRouteId` (ui route/snap id ↔ wire `RouteId`), and `diagnostics: string[]`
   (unknown planets, inconsistent forced routes, provisional placement — never a throw).
-  **[Live-testing bug fix, z-axis policy]** `zAxisStubs` is still computed here (kept for
-  diagnostics / a future real z-axis design) but `projectView.ts` now always projects it as `[]` —
-  the render path it used to drive (`<ZAxisMarker>`, `src/scene/map/tokens/`) was removed entirely,
-  because rendering it live meant a half-disc marker on EVERY printed connector still open during
-  Setup placement (semantically wrong — see [`10-known-limitations.md`](./10-known-limitations.md)).
-  `PlanetState.zAxisStubs?` stays in the frozen contract (deprecated) purely because mock fixtures
-  still seed it; nothing renders from it in either mode now.
+  **[z-axis policy]** The deprecated `zAxisStubs` derivation (every printed connector still open
+  during Setup) is still computed for diagnostics but never rendered — projecting it drove a
+  half-disc on every dangling stub, which was semantically wrong (see
+  [`10-known-limitations.md`](./10-known-limitations.md)). It has been **replaced** by real z-axis
+  route rendering (below): `deriveGalaxyLayout` now also returns `zAxisRoutes: { id, ends: [{
+  uiPlanetId, direction }] }[]` — one entry per wire `ZAxisRoute`, with BOTH endpoints resolved
+  (each end skipped independently, with a diagnostic, if its planet isn't placed). `projectView.ts`
+  assigns each z-axis route one color from a stable ordered palette (`zAxisColors.ts`, sorted by
+  wire `RouteId` — **one pair, one color**) and fans `{ direction, colorName }` onto BOTH endpoint
+  planets' new `PlanetState.zAxisRouteMarkers?` field. `zAxisStubs?` stays in the contract
+  (deprecated, mock-seeded) but nothing renders from it.
+- **Z-axis marker rendering** (`ZAxisMarkers.tsx`, mounted as a child of `Planet.tsx` so the
+  planet group's `rotationY` carries it onto the right world stub): a `square.obj` tile placed at
+  planet-local `DIRECTION_AXIS[dir] · STUB_REACH` (the connector), textured with the pair's
+  `/assets/markers/planetary/z-axis/<color>.jpg`. The source art is a half-disc-on-black; the tile
+  gets full-image UVs (`useZAxisMarkerModel.ts`) and a **luminance alpha-key** (`lumaAlphaKey.ts` +
+  `useZAxisMarkerTexture.ts` → a `CanvasTexture` with `transparent`/`alphaTest`), so only the
+  half-disc silhouette shows — it reads as a half circle, not a square. Orientation
+  (`zAxisMarkerGeometry.ts`'s `zAxisMarkerRotationY` + the `Z_AXIS_MARKER_YAW_ADJUSTMENT`
+  screenshot-tuning knob) points the arrow **onto the planet** (inward along the stub), so the
+  marker reads as connected to and pointing at its planet. Transports can also sit on a z-axis connector: `routes.ts`'s new `zAxisSnappoints(planets)` emits a `RouteSnap` (`zaxis-<planet>-<dir>`) at each z-axis connector's stub tip (world = `gridToWorld(pos) + rotateY(DIRECTION_AXIS[dir]·STUB_REACH, rotationY)`), merged into `RouteMarkers`' snap set so a transport whose `routeId` resolves to a z-axis connector renders there and can be dragged/dropped onto it exactly like a normal-route snappoint.
 - **Provisional placement**: a planet placed by Setup but not yet reached by any route (before its
   second endpoint lands) is laid out on a provisional row past the positioned cluster
   (`nextProvisionalCell`) so it still renders, flagged in `diagnostics`.
@@ -136,9 +150,18 @@ map planet yet):
 - **Unit groups**: `wire.state.units` on the planet grouped by `(areaIndex, controller)`, id
   `ug-<planet>-a<areaIndex>-<controller>`; member `UnitId`s (stable order: type then index) recorded
   in `ProjectionIndex.unitsByGroup` so the command bridge can pick a concrete unit off a group.
-- **Route markers**: projected from `wire.state.transports` (the *real* thing the iteration-3
-  placeholder route markers were anticipating), id `tr-<owner>-<index>`, `routeId` via
-  `uiRouteByRouteId`. **Not draggable in live mode** — there is no move-transport command.
+- **Route markers (transports)**: projected from `wire.state.transports` (the *real* thing the
+  iteration-3 placeholder route markers were anticipating), id `tr-<owner>-<index>`, `routeId` via
+  `uiRouteByRouteId`, plus `heroArt` resolved from the transport owner's faction
+  (`HERO_ART_BY_FACTION`). **Not draggable in live mode** — there is no move-transport command.
+  Rendered as a real **textured coin** (`RouteMarkerToken.tsx`): `coin8.obj` (loaded UV-preserving
+  via `useTransportModel.ts`) textured with the owner's per-leader
+  `/assets/markers/special/transport/<leader>.jpg` (resolved by `transportArt.ts` from
+  `leaderSlugFromHeroArt(heroArt)`; `DEFAULT_LEADER_SLUG` fallback keeps mock-mode placeholders
+  rendering something real), replacing the old neutral placeholder hex-prism. Coin size/orientation
+  are two isolated constants in `sceneConstants.ts` (`TRANSPORT_COIN_DIAMETER`,
+  `TRANSPORT_COIN_FLIP_X`); the source `transport.jpg` packs two identical faces, so the up-facing
+  cap looks correct either way.
 - **Base**: from `wire.state.bases`, `{ ownerId }` only (the UI doesn't render the base's area yet).
 - **Players**: ordered by `wire.state.flow.turnOrder`; `colorIndex` = turn-order position;
   `race`/`heroArt` from `FACTION_RACE` (a `core` export) + a small hand-verified faction→asset table

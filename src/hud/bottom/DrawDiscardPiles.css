@@ -18,3 +18,28 @@
   color: #7b8394;
   letter-spacing: 0.04em;
 }
+
+/* Empty/count-only discard placeholder (DrawDiscardPiles.tsx's DiscardEmptySlot) — deliberately
+   NOT the card-back styling: the discard pile is public/face-up, so an empty pile has no card
+   to render face-down, just a neutral dashed slot. */
+.hud-draw-discard__empty {
+  position: relative;
+  border-radius: var(--radius-sm);
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  background: transparent;
+}
+
+.hud-draw-discard__empty-count {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  min-width: 18px;
+  padding: 1px 4px;
+  text-align: center;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid var(--panel-accent);
+}

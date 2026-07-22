@@ -50,12 +50,36 @@ export const UNIT_MODEL_HEIGHT = PLANET_DISC_RADIUS * 0.22
  *  `UNIT_MODEL_HEIGHT * 0.9` gives adjacent models visible daylight without spreading a large
  *  group's cluster past the area wedge. */
 export const UNIT_MODEL_SPACING = UNIT_MODEL_HEIGHT * 0.9
+/** [Size-aware layout] Base on-board FOOTPRINT radius (world units) for a scale-`1` unit model,
+ *  fed into `tokens/unitLayout.ts`'s `relaxUnitLayout` as `radius` (after multiplying by that
+ *  unit's own `unitModelScale`, via `tokens/unitModels.ts`'s `unitFootprintRadius`). Half of
+ *  `UNIT_MODEL_SPACING`, so two scale-1 units exactly touching (no overlap, no gap) sit exactly
+ *  `UNIT_MODEL_SPACING` apart center-to-center — matching the old fixed-spacing cluster's own
+ *  spacing for uniformly-sized tokens, so the size-aware layout doesn't gratuitously shrink or
+ *  grow the common case. */
+export const UNIT_FOOTPRINT_BASE_RADIUS = UNIT_MODEL_SPACING / 2
+/** [Size-aware layout] Extra required gap (world units) between two units' footprint circles,
+ *  beyond bare touching — passed to `relaxUnitLayout`'s `margin` so adjacent units read as
+ *  visually separate instead of skin-to-skin. */
+export const UNIT_LAYOUT_MARGIN = UNIT_FOOTPRINT_BASE_RADIUS * 0.3
+/** [Size-aware layout] Cap on `relaxUnitLayout`'s relaxation passes — see that function's own
+ *  doc comment for why a cap is needed (guarantees termination even when an area is asked to
+ *  hold more/bigger units than comfortably fit inside its bounds). */
+export const UNIT_LAYOUT_MAX_ITERATIONS = 60
+/** [Size-aware layout] Radius (world units) of the circular area-bounds approximation
+ *  `relaxUnitLayout` clamps unit positions into (see `tokens/unitLayout.ts`'s header comment
+ *  for the circle-vs-sector rationale) — centered on the area's own centroid
+ *  (`AreaSnap.local`). Tuned smaller than `AREA_SNAP_RADIUS_FRAC * PLANET_DISC_RADIUS` (the
+ *  centroid's OWN distance from the disc center) so a unit relaxed to the bounds edge still
+ *  reads as "inside its wedge" rather than drifting toward a neighboring area or off the disc,
+ *  across all of the game's 2/3/4-area layouts. */
+export const UNIT_AREA_BOUNDS_RADIUS = PLANET_DISC_RADIUS * 0.3
 export const ORDER_SLOT_RADIUS = PLANET_DISC_RADIUS * 0.16 // legacy primitive size (kept for reference)
 /** Uniform scale for the real order-marker model (hexagon.obj, FIX 2). The raw OBJ half-spans
  *  0.4 world units in X; this scales it to ~PLANET_DISC_RADIUS·0.27 half-width.
  *  [Iteration 3, A2] Trimmed slightly from the Iteration-2.1 value (0.30) — "a very tiny bit
  *  smaller" per the defect screenshot, still comfortably larger than the old primitive token
- *  (radius ORDER_SLOT_RADIUS = disc·0.16) and sitting cleanly on ORDER_HEX_LOCAL. */
+ *  (radius ORDER_SLOT_RADIUS = disc·0.16) and sitting cleanly on ORDER_HEX_IMAGE_UV. */
 export const ORDER_MARKER_SCALE = (PLANET_DISC_RADIUS * 0.27) / 0.4
 
 // --- iteration 2: area / route / order snappoints (see docs .../iteration2/02) ---
@@ -66,15 +90,32 @@ export const ORDER_MARKER_SCALE = (PLANET_DISC_RADIUS * 0.27) / 0.4
 export const AREA_SNAP_RADIUS_FRAC = 0.44
 /** Radius of the subtle per-area anchor ring drawn on the disc. */
 export const AREA_ANCHOR_RADIUS = PLANET_DISC_RADIUS * 0.13
-/** The lower-left order-marker hexagon location, in ART SPACE (u = image right,
- *  v = image up), as a fraction of the disc radius. Mapped to planet-local via the
- *  calibrated art→local transform (x = u·R, z = −v·R). Calibrated against the painted
- *  hexagon on the planet art (02 §4.1). EXACT snap — every order marker piles here.
- *  [Iteration 3, A2] Nudged right (u less negative) and slightly down (v more negative)
- *  from the Iteration-2.1 value ({u:-0.58, v:-0.6}) — the pile sat too high/left of the
- *  painted hexagon (current-looks.png). Keep both magnitudes < ~0.7 so it stays over the
- *  art and inside the disc. */
-export const ORDER_HEX_LOCAL = { u: -0.5, v: -0.64 } as const
+/**
+ * The lower-left order-marker hexagon's location on the planet JPG itself, as a RAW IMAGE
+ * UV fraction (u = image right 0..1, v = image up 0..1 — the same convention the model's own
+ * `vt` data uses, matching three.js's default `Texture.flipY = true`). Mapped to planet-local
+ * via `imageUvToLocal` (`topFaceUvTransform.ts`) using the CURRENT PLANET'S OWN `World*.obj`
+ * variant's derived UV transform — NOT a fixed disc-radius scale.
+ *
+ * [Fix: per-model UV drift] The old `ORDER_HEX_LOCAL` (art-space fractions run through a
+ * single fixed `artToLocal(u, v, PLANET_DISC_RADIUS)`) assumed every `World*.obj` variant
+ * puts the disc at the same place/scale within its own UV atlas. It doesn't — verified by
+ * fitting all 8 shipped variants' top-face UVs (see `topFaceUvTransform.ts`'s header): each
+ * variant's own (u0, v0, scale) drifts independently, which is exactly why the marker landed
+ * off the painted hexagon by a DIFFERENT amount/direction per connector type. This constant is
+ * now a raw JPG pixel-fraction instead, measured directly off several planet JPGs (the painted
+ * hexagon sits at essentially the same image position on every planet template regardless of
+ * connector type — a cross-check against `dylariv`/`torus`/`tarsonis`/`antigaprime`/
+ * `pridewater`/`helios`/`braken` confirmed this within measurement noise), then converted
+ * per-model at render time.
+ *
+ * THE ONE KNOB: if a screenshot shows every planet's marker consistently off by roughly the
+ * same amount/direction, nudge u/v here (u right, v up, as a fraction of the full 1024×1024
+ * JPG) — do NOT reintroduce a per-model fixed local offset; the per-model correction itself is
+ * derived from the model, not tunable, so any remaining residual is this constant needing a
+ * better measurement of the art, not a per-model fudge.
+ */
+export const ORDER_HEX_IMAGE_UV = { u: 0.343, v: 0.309 } as const
 /** Per-marker vertical lift for the stacked order-marker pile (a thin token thickness). */
 export const ORDER_MARKER_STACK_DY = 0.06
 /** Radius of a route-midpoint marker anchor (world-space layer). */
@@ -90,8 +131,43 @@ export const ORDER_SLOT_EMPTY_COLOR = '#2a3140'
 /** Subtle color for the (unfilled) area / route marker-anchor rings. */
 export const SNAP_ANCHOR_COLOR = '#3a4658'
 /** [Iteration 3, A5] Neutral color for the draggable placeholder route-marker token
- *  (no real art this iteration — [PLACEHOLDER] geometry). */
+ *  (no real art this iteration — [PLACEHOLDER] geometry). SUPERSEDED: `RouteMarkerToken` now
+ *  renders the real textured transport coin (`coin8.obj` + per-leader `transport.jpg`); kept
+ *  only for reference / in case a neutral-color fallback is ever needed again. */
 export const ROUTE_MARKER_COLOR = '#c9d1dc'
+/** Target world-space diameter for the real transport coin token (`coin8.obj`), matching the
+ *  old placeholder hex-prism's footprint (that cylinder's radius was `ROUTE_MARKER_RADIUS *
+ *  0.7`, i.e. diameter `ROUTE_MARKER_RADIUS * 1.4`) so swapping the placeholder for real art
+ *  didn't change how much board space a transport visually occupies. */
+export const TRANSPORT_COIN_DIAMETER = ROUTE_MARKER_RADIUS * 1.4
+/** `coin8.obj`'s own authored UVs already put its default +Y-facing cap over the LEFT half
+ *  (u < 0.5) of the 672-wide `transport.jpg` (verified by parsing the OBJ's `vt` data for the
+ *  two cap-center vertices) — so at rotation 0 the up-facing side shows that half. THE ONE
+ *  KNOB: if a screenshot shows the wrong half of the coin facing up, flip this from `0` to
+ *  `Math.PI` (a 180° turn about X — physically "flipping the coin over" swaps which cap faces
+ *  up) rather than scattering a second rotation value anywhere else. */
+export const TRANSPORT_COIN_FLIP_X = 0
+/** Spacing (world units) between adjacent transport coins when multiple route markers share
+ *  the same route snappoint — fed into `clusterOffsets` (`tokens/clusterLayout.ts`, the same
+ *  pip-layout helper `UnitGroupTokens`/`DebugUnitTokens` use) so N coins on one route spread
+ *  out around the snappoint instead of rendering on top of each other. Based on
+ *  `TRANSPORT_COIN_DIAMETER` (not a bare magic number) so adjacent coins read as "next to each
+ *  other" — slightly less than a full diameter apart so the cluster stays tight to the snap. */
+export const TRANSPORT_SPREAD_SPACING = TRANSPORT_COIN_DIAMETER * 0.9
+
+/**
+ * Target world-space footprint (widest X/Z span) for the z-axis route marker
+ * (`square.obj`, `ZAxisMarkers.tsx`) — sized to roughly match the route-stub bridge's own
+ * width at its outer end, so the marker reads as capping the stub the way a neighboring
+ * planet's disc edge would, rather than a small tile floating past the tip. The stub bridge
+ * cross-section spans x ∈ [−1, 1] at z = ±STUB_REACH in every World*.obj variant (measured off
+ * the models directly — a width of 2), so 2.0 is the natural match; `square.obj` itself is only
+ * ~0.67 units wide before scaling (`useZAxisMarkerModel.ts` bakes the scale in).
+ */
+export const Z_AXIS_MARKER_SIZE = 2.0
+/** Extra outward push (world units) along the stub for a z-axis marker, so its half-disc
+ *  sits ON the connector stub tip rather than overlapping the planet disc. Screenshot-tuned. */
+export const Z_AXIS_MARKER_OUTWARD_OFFSET = 1.0
 
 // --- debug ---
 /** Draw thin lines per logical connection (routes really come from the OBJ stubs). */

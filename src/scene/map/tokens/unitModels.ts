@@ -20,6 +20,7 @@
  */
 import type { Race } from '../../../engine/types'
 import { UNIT_MODEL_BY_RACE } from '../../../state/factions'
+import { UNIT_FOOTPRINT_BASE_RADIUS } from '../../sceneConstants'
 
 /** Every unit def id this app can render its own model for, mapped to its race. Filenames on
  *  disk are `public/assets/models/units/<key>.obj` (lowercase == the def id, matching the
@@ -77,4 +78,51 @@ export function unitModelUrl(unitDefId: string | undefined, race: Race): string 
     return `/assets/models/units/${unitDefId}.obj`
   }
   return UNIT_MODEL_BY_RACE[race]
+}
+
+/**
+ * Per-unit-type size multiplier, applied ON TOP OF `unitModelTransform`'s uniform
+ * `UNIT_MODEL_HEIGHT` normalization (`useUnitModel.ts`) so units render at their correct
+ * RELATIVE size (a battlecruiser dwarfs a marine) instead of all sharing one height. Keyed by
+ * the same lowercase def id as `UNIT_MODEL_DEFS`; any id absent here (including every def id
+ * not listed) is unscaled (`1.0`) — see `unitModelScale`.
+ */
+export const UNIT_MODEL_SCALE: Record<string, number> = {
+  defiler: 1 / 3,
+  vulture: 0.5,
+  zergling: 0.5,
+  dragoon: 0.85,
+  wraith: 1.5,
+  guardian: 1.5,
+  queen: 1.5,
+  corsair: 1.5,
+  scout: 1.5,
+  goliath: 1.5,
+  valkyrie: 1.5,
+  sciencevessel: 1.5,
+  carrier: 1.7,
+  battlecruiser: 2.0,
+  devourer: 2.0,
+  ultralisk: 2.0,
+  arbiter: 2.0,
+}
+
+/** `unitDefId` -> its size multiplier, or `1` (no change) when absent/unrecognized/`undefined`
+ *  — never throws. Applied as a uniform `scale` on `UnitModel`'s mesh (see its doc comment). */
+export function unitModelScale(unitDefId: string | undefined): number {
+  if (unitDefId && Object.prototype.hasOwnProperty.call(UNIT_MODEL_SCALE, unitDefId)) {
+    return UNIT_MODEL_SCALE[unitDefId]
+  }
+  return 1
+}
+
+/**
+ * `unitDefId` -> its on-board FOOTPRINT radius (world units), for `tokens/unitLayout.ts`'s
+ * `relaxUnitLayout` (`LayoutUnit.radius`). `UNIT_FOOTPRINT_BASE_RADIUS` (the scale-1 footprint)
+ * scaled by this unit's own `unitModelScale` — a battlecruiser (scale 2) gets twice the radius
+ * of a marine (scale 1), so the relaxation pass pushes bigger units correspondingly further
+ * apart from their neighbors. Never throws (delegates to `unitModelScale`, which never throws).
+ */
+export function unitFootprintRadius(unitDefId: string | undefined): number {
+  return UNIT_FOOTPRINT_BASE_RADIUS * unitModelScale(unitDefId)
 }

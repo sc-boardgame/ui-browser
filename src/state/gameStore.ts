@@ -54,6 +54,19 @@ export interface GameStoreState {
    *  `RouteMarkerState` header comment for the shared A5/B3 data-path rationale. Defaults
    *  to `[]` when the view doesn't seed any (optional field). */
   routeMarkers: RouteMarkerState[]
+  /**
+   * [Free-drop] Client-side-only optimistic "last drop point" per unit group, keyed by
+   * `UnitGroup.id`. Set by `moveUnitGroup` when its caller (`AreaMarkers.tsx`'s mock drop
+   * path) supplies one — the planet-LOCAL {x,z} point (same frame as `AreaSnap.local`) the
+   * player actually released the token at, NOT just the area's centroid. `UnitGroupTokens`
+   * uses it (converted to an offset from the group's current area centroid) as that group's
+   * layout SEED/anchor, biasing `relaxUnitLayout` to keep it near the drop point while any
+   * units it now overlaps yield. Never reconciled with a server — a group with no entry here
+   * (never freely dropped, or a server re-seed) falls back to the ordinary size-aware
+   * auto-seed. TODO: reconcile with server events — this is a prototype-only client concept,
+   * same discipline as `moveUnitGroup`/`moveRouteMarker` themselves.
+   */
+  unitFreePositions: Record<string, { x: number; z: number }>
   /** True once EngineProvider has seeded the store from engineClient. */
   ready: boolean
 
@@ -65,7 +78,8 @@ export interface GameStoreState {
    * the Scene agent's per-area drag-drop on a valid drop. Moves the group to `toPlanetId`
    * AND sets its `areaIndex = toAreaIndex`. Handles the same-planet area→area move
    * (`fromPlanetId === toPlanetId`, only `areaIndex` changes) in place — the group is never
-   * dropped/lost. Mutates `planets` only.
+   * dropped/lost. Mutates `planets`, and — when `dropLocal` is supplied — `unitFreePositions`
+   * (see that field's own doc comment).
    * TODO: reconcile with server events — this is a prototype-only optimistic update;
    * a real client would instead dispatch a command and apply the resulting event(s).
    */
@@ -74,6 +88,10 @@ export interface GameStoreState {
     fromPlanetId: PlanetId,
     toPlanetId: PlanetId,
     toAreaIndex: number,
+    /** [Free-drop] The actual drop point, planet-local (target planet's frame). Omit for a
+     *  plain re-center-on-area move (e.g. existing callers/tests that don't model a real
+     *  drop point). */
+    dropLocal?: { x: number; z: number },
   ) => void
   /**
    * [Iteration 3, A5/B3] Optimistic local move of a placeholder route marker onto a
@@ -106,6 +124,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
   localPlayer: emptyLocalPlayer,
   catalog: emptyCatalog,
   routeMarkers: [],
+  unitFreePositions: {},
   ready: false,
 
   seed: (view, catalog) =>
@@ -118,11 +137,14 @@ export const useGameStore = create<GameStoreState>((set) => ({
       connections: view.connections,
       localPlayer: view.localPlayer,
       routeMarkers: view.routeMarkers ?? [],
+      // A fresh server-seeded view invalidates any client-only free-drop positions from
+      // before — group ids from a new/reloaded view have no relationship to the old ones.
+      unitFreePositions: {},
       catalog,
       ready: true,
     }),
 
-  moveUnitGroup: (unitGroupId, fromPlanetId, toPlanetId, toAreaIndex) =>
+  moveUnitGroup: (unitGroupId, fromPlanetId, toPlanetId, toAreaIndex, dropLocal) =>
     set((state) => {
       const fromPlanet = state.planets.find((p) => p.id === fromPlanetId)
       const group = fromPlanet?.unitGroups.find((g) => g.id === unitGroupId)
@@ -131,6 +153,13 @@ export const useGameStore = create<GameStoreState>((set) => ({
       // The group with its new per-area assignment; a fresh object so we never mutate the
       // existing snapshot in place. TODO: reconcile with server events.
       const moved = { ...group, areaIndex: toAreaIndex }
+
+      // [Free-drop] Record the actual drop point (planet-local, target planet's frame) as
+      // this group's layout anchor when the caller supplied one; leave any existing entry
+      // untouched otherwise (e.g. a programmatic area reassignment with no real drop point).
+      const unitFreePositions = dropLocal
+        ? { ...state.unitFreePositions, [unitGroupId]: dropLocal }
+        : state.unitFreePositions
 
       // Same-planet area→area move: only the group's areaIndex changes; keep it on this
       // planet (do not drop/re-add across a filter+append, which would lose it if
@@ -144,7 +173,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
               }
             : planet,
         )
-        return { planets }
+        return { planets, unitFreePositions }
       }
 
       // Cross-planet move: remove from source, append (with updated areaIndex) to target.
@@ -157,7 +186,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
         }
         return planet
       })
-      return { planets }
+      return { planets, unitFreePositions }
     }),
 
   moveRouteMarker: (markerId, toRouteId) =>

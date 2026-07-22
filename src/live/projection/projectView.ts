@@ -28,6 +28,7 @@ import type {
 } from 'sc-console/core'
 import { cardId, planetId, playerId, unitDefId } from '../../engine/types'
 import type {
+  Direction,
   LocalPlayerState,
   PlanetArea,
   PlanetState,
@@ -47,6 +48,7 @@ import type { PlanetIdMapping } from './planetIdMap'
 import { uiEventCardId } from './projectCatalog'
 import { resourceCardArt } from './resourceArtManifest'
 import { wireUnitTypeToDefId } from './unitTypeDefId'
+import { assignZAxisRouteColors } from './zAxisColors'
 
 export interface ProjectionIndex {
   /** ui unit-group id → the wire `UnitId`s in that group (stable order: type then index). */
@@ -169,6 +171,20 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     .map((e) => e.value.id)
   const layout = deriveGalaxyLayout(routes, placedEnginePlanetIds)
 
+  // ── z-axis route marker colors (one-pair-one-color — zAxisColors.ts), fanned out to a
+  // per-ui-planet-id marker list so each end's PlanetState can be populated directly below ──
+  const zAxisColorByRouteId = assignZAxisRouteColors(layout.zAxisRoutes.map((r) => r.id))
+  const zAxisMarkersByUiPlanet = new Map<string, { direction: Direction; colorName: string }[]>()
+  for (const route of layout.zAxisRoutes) {
+    const colorName = zAxisColorByRouteId.get(route.id)
+    if (!colorName) continue // defensive; every id passed in gets an assignment
+    for (const end of route.ends) {
+      const list = zAxisMarkersByUiPlanet.get(end.uiPlanetId) ?? []
+      list.push({ direction: end.direction, colorName })
+      zAxisMarkersByUiPlanet.set(end.uiPlanetId, list)
+    }
+  }
+
   // ── indexes over the wire state ──────────────────────────────────────────────
   const playersById = new Map(state.players.map((e) => [e.value.id, e.value]))
   const planetsById = new Map(state.planets.map((e) => [e.value.id, e.value]))
@@ -270,6 +286,10 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       // render from it, so the field that would drive rendering is honestly emptied here rather
       // than plumbing a value nothing consumes. See docs/design/ui-design/10-known-limitations.md.
       zAxisStubs: [],
+      // Real z-axis route markers (distinct from the deprecated zAxisStubs above) — one entry
+      // per z-axis connector this planet actually carries, each with the color shared by both
+      // ends of its route (zAxisColors.ts).
+      zAxisRouteMarkers: zAxisMarkersByUiPlanet.get(uiId) ?? [],
       // conquestMarker: deliberately absent (deprecated field, doc 01 §1.3).
     })
   }
@@ -280,7 +300,13 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     const t = te.value
     const uiRoute = layout.uiRouteByRouteId.get(t.route)
     if (!uiRoute) continue // route not laid out (shouldn't happen) — skip rather than fake one
-    routeMarkers.push({ id: `tr-${t.id.owner}-${t.id.index}`, routeId: uiRoute })
+    // Owner's leader identity (for the real per-leader transport coin art) — same
+    // faction -> HERO_ART_BY_FACTION lookup the players loop below uses, resolved here directly
+    // since a transport's owner may not be the local player and this loop runs independently of
+    // player ordering.
+    const ownerFaction = playersById.get(t.id.owner)?.faction
+    const heroArt = ownerFaction ? HERO_ART_BY_FACTION[ownerFaction] : undefined
+    routeMarkers.push({ id: `tr-${t.id.owner}-${t.id.index}`, routeId: uiRoute, heroArt })
   }
 
   // ── players, ordered by turn order ───────────────────────────────────────────
@@ -459,7 +485,13 @@ function projectLocalPlayer(
     eventCardsInPlay,
     drawCount: me?.combatCardDrawPile.length ?? 0,
     discardCount: me?.discardPile.length ?? 0,
-    // discardTopId: OMITTED — the wire discard is an unordered set (no "top card"), doc 01 §1.5.
+    // discardTopId: the discard is PUBLIC/face-up (a combat discard is not secret, unlike a
+    // hand or draw pile), so the product wants a real card shown, not an empty-slot placeholder.
+    // The wire discard is an unordered set (no semantically-ordered "top card"), so this is a
+    // representative face-up card for display purposes only — deterministically the LAST element
+    // of `me.discardPile` — not a claim about which card was discarded most recently. `undefined`
+    // only when the discard is genuinely empty, so a truly empty pile still shows the empty slot.
+    discardTopId: me?.discardPile.length ? cardId(me.discardPile[me.discardPile.length - 1]) : undefined,
     workers: {
       available: me?.workerPool.available ?? 0,
       unavailable: me?.workerPool.unavailable ?? 0,

@@ -163,6 +163,14 @@ export interface PlanetState {
    *  the type/fixtures for now (a real z-axis marker design may return later) but nothing renders
    *  from it — see docs/design/ui-design/10-known-limitations.md. */
   zAxisStubs?: Direction[]
+  /** One entry per REAL z-axis route connector on this planet — distinct from the deprecated,
+   *  merely-dangling `zAxisStubs` above. `direction` is this connector's printed direction;
+   *  `colorName` is the color shared by BOTH ends of that same z-axis route (one-pair-one-color —
+   *  see `src/live/projection/zAxisColors.ts`'s assignment rule). Rendered by
+   *  `scene/map/tokens/ZAxisMarkers.tsx` as a textured half-disc (`square.obj` +
+   *  `markers/planetary/z-axis/<colorName>.jpg`) attached to the connector, its flat/arrow edge
+   *  facing inward toward the connector and its body extending outward along the stub. */
+  zAxisRouteMarkers?: { direction: Direction; colorName: string }[]
 }
 
 // prototype shape, real schema owned by rulesEngine/server.
@@ -240,6 +248,14 @@ export interface LocalPlayerState {
 export interface RouteMarkerState {
   id: string
   routeId: string
+  /** Optional: the owning player's `PlayerSummary.heroArt` (e.g.
+   *  `/assets/heroes/jimraynor.png`), carried through so the renderer can pick the right
+   *  per-leader `transport.jpg` art for the real coin token (`RouteMarkerToken`) — resolve the
+   *  leader slug at render time via `leaderSlugFromHeroArt` (`src/state/factions.ts`), which
+   *  already degrades a missing/unrecognized value to `DEFAULT_LEADER_SLUG`. Absent for mock
+   *  fixtures' placeholder markers (no real owner) and for a z-axis stub marker with no
+   *  transport yet — both fall back to the default leader's art, never a broken image. */
+  heroArt?: string
 }
 
 export interface PlayerView {

@@ -52,8 +52,15 @@ export interface DropTarget {
   worldAnchor: { x: number; y: number; z: number }
   /** Prototype: always true for compatible kinds. */
   accepts: (payload: { kind: DragKind; id: string }) => boolean
-  /** Mutate gameStore (+ future: dispatch command). */
-  onDrop: (payload: { kind: DragKind; id: string; from?: DropTargetId }) => void
+  /** Mutate gameStore (+ future: dispatch command). `groundPos` (free-drop, see
+   *  `scene/dnd/types.ts`'s `DragPayload`) is the world-space point the token was released at,
+   *  when known. */
+  onDrop: (payload: {
+    kind: DragKind
+    id: string
+    from?: DropTargetId
+    groundPos?: { x: number; z: number }
+  }) => void
 }
 
 export interface UiStoreState {

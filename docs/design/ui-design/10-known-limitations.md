@@ -115,6 +115,16 @@ against the server, not the mock fixtures):
   [`12-live-map.md`](./12-live-map.md)'s live-mode-policies section. Every prior iteration's z-axis
   tuning notes above (rotation formula, authored UVs, `STUB_BRIDGE_HALF_WIDTH` retuning, etc.) are
   left as historical record of work now superseded by this removal, not rewritten.
+  - **UPDATE — z-axis markers restored, properly this time.** The removal above was the right call
+    for the *`zAxisStubs`*-driven marker (every open connector). The marker is now back, driven by
+    **real wire z-axis routes** instead: `deriveGalaxyLayout` exposes `zAxisRoutes` (both endpoints),
+    `projectView` assigns one palette color per route (**one pair, one color**) onto a new
+    `PlanetState.zAxisRouteMarkers` field, and `ZAxisMarkers.tsx` renders a `square.obj` tile at the
+    connector, textured with the pair's `z-axis/<color>.jpg` and luminance-alpha-keyed so only the
+    **half-disc silhouette** shows (not a filled square). The arrow points **onto the planet**
+    (inward), so it reads as connected. So a marker now appears only on connectors that carry a real
+    z-axis route — exactly the "real design" this limitation was waiting on. See
+    [`12-live-map.md`](./12-live-map.md)'s galaxy-layout / z-axis-rendering section.
 - **Order markers are now per-LEADER real art, not always Arcturus Mengsk's.** Every order marker
   used to render Arcturus Mengsk's `build`/`mobilize`/`research`/`specialorder` JPGs regardless of
   the order's actual owner (only his leader folder had ever been copied). `scripts/prep-assets.mjs`

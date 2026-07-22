@@ -11,6 +11,12 @@
  * The OBJs have no usable textures, so faction identity is conveyed purely by
  * `meshStandardMaterial.color` (+ optional emissive lift for a hovered drop candidate,
  * matching `UnitChip`'s contract).
+ *
+ * `scale` (default 1) applies `unitModelScale`'s per-unit-type size multiplier on top of
+ * `useUnitModel`'s uniform `UNIT_MODEL_HEIGHT` normalization. It is applied to an INNER group
+ * wrapping just the mesh, not the outer positioned `group` — the normalized geometry's base
+ * already sits at local y=0 (`unitModelTransform`), so scaling around that same origin grows/
+ * shrinks the model from the ground up, keeping it planted at the outer group's position.
  */
 import { forwardRef } from 'react'
 import type { Group } from 'three'
@@ -22,22 +28,27 @@ export interface UnitModelProps {
   /** Optional emissive lift (e.g. when it is a hovered drop candidate). */
   emissive?: string
   emissiveIntensity?: number
+  /** Per-unit-type size multiplier (`unitModelScale`), applied around the grounded (y=0) base.
+   *  Defaults to 1 (no change). */
+  scale?: number
 }
 
 export const UnitModel = forwardRef<Group, UnitModelProps & { position?: [number, number, number] }>(
-  function UnitModel({ modelUrl, color, emissive = '#000000', emissiveIntensity = 0, position }, ref) {
+  function UnitModel({ modelUrl, color, emissive = '#000000', emissiveIntensity = 0, scale = 1, position }, ref) {
     const geometry = useUnitModel(modelUrl)
     return (
       <group ref={ref} position={position}>
-        <mesh geometry={geometry}>
-          <meshStandardMaterial
-            color={color}
-            emissive={emissive}
-            emissiveIntensity={emissiveIntensity}
-            roughness={0.5}
-            metalness={0.15}
-          />
-        </mesh>
+        <group scale={scale}>
+          <mesh geometry={geometry}>
+            <meshStandardMaterial
+              color={color}
+              emissive={emissive}
+              emissiveIntensity={emissiveIntensity}
+              roughness={0.5}
+              metalness={0.15}
+            />
+          </mesh>
+        </group>
       </group>
     )
   },

@@ -120,19 +120,41 @@ describe('projectView — route markers from transports', () => {
   it('maps a transport to its ui route id', () => {
     const { view, index } = run()
     const uiRoute = index.uiRouteByRouteId.get(0)! // route 0 = tarsonis↔bhekarro
-    expect(view.routeMarkers).toEqual([{ id: 'tr-raynor-0', routeId: uiRoute }])
+    expect(view.routeMarkers).toEqual([
+      { id: 'tr-raynor-0', routeId: uiRoute, heroArt: '/assets/heroes/jimraynor.png' },
+    ])
   })
 })
 
 describe('projectView — local player (bottom bar)', () => {
   const local = () => run().view.localPlayer
 
-  it('projects own hand/draw/discard counts and omits discardTopId', () => {
+  it('projects own hand/draw/discard counts and a representative discardTopId', () => {
     const lp = local()
     expect(lp.hand).toEqual([8, 15])
     expect(lp.drawCount).toBe(2)
     expect(lp.discardCount).toBe(1)
-    expect(lp.discardTopId).toBeUndefined()
+    // discard is public/face-up: a non-empty pile projects a representative card (the last
+    // element of the wire's unordered discardPile array), not an empty-slot placeholder.
+    expect(lp.discardTopId).toBe(5)
+  })
+
+  it('projects discardTopId as the LAST element of a multi-card discard, deterministically', () => {
+    const view = sampleWireView()
+    const raynor = view.state.players.find((e) => e.key === 'raynor')!.value
+    raynor.discardPile = [5, 8, 30]
+    const { view: projected } = run(view)
+    expect(projected.localPlayer.discardCount).toBe(3)
+    expect(projected.localPlayer.discardTopId).toBe(30)
+  })
+
+  it('leaves discardTopId undefined when the discard is genuinely empty', () => {
+    const view = sampleWireView()
+    const raynor = view.state.players.find((e) => e.key === 'raynor')!.value
+    raynor.discardPile = []
+    const { view: projected } = run(view)
+    expect(projected.localPlayer.discardCount).toBe(0)
+    expect(projected.localPlayer.discardTopId).toBeUndefined()
   })
 
   it('projects workers verbatim from the pool', () => {
@@ -204,6 +226,30 @@ describe('projectView — resourceSummary (computed, documented deviation)', () 
     expect(summary.crystal).toEqual({ value: 9, workers: 5 })
     // gas: tarsonis-2(3/0) + default(2/1)
     expect(summary.gas).toEqual({ value: 5, workers: 1 })
+  })
+})
+
+describe('projectView — z-axis route markers', () => {
+  it('resolves both ends of a z-axis route to the SAME color via PlanetState.zAxisRouteMarkers', () => {
+    const view = sampleWireView()
+    view.state.routes.push({
+      key: 2,
+      value: {
+        '@kind': 'ZAxisRoute',
+        id: 2,
+        majorEnd: { planet: 'tarsonis', side: 'NORTH' },
+        minorEnd: { planet: 'vyctor_v', side: 'WEST' },
+      },
+    })
+    const { view: projected } = projectView(view, catalog)
+    const tarsonis = projected.planets.find((p) => p.id === 'tarsonis')!
+    const vyctorv = projected.planets.find((p) => p.id === 'vyctorv')!
+    const bhekarro = projected.planets.find((p) => p.id === 'bhekarro')!
+    expect(tarsonis.zAxisRouteMarkers).toEqual([{ direction: 'U', colorName: 'yellow' }])
+    expect(vyctorv.zAxisRouteMarkers).toEqual([{ direction: 'L', colorName: 'yellow' }])
+    // A placed planet with no z-axis route of its own still gets an (empty) array, never
+    // undefined — mirrors the deprecated zAxisStubs' own "always populated, honestly" contract.
+    expect(bhekarro.zAxisRouteMarkers).toEqual([])
   })
 })
 

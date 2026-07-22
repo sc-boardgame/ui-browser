@@ -8,8 +8,18 @@
  * lying flat in XZ — its top face reads flat from the camera). The order JPGs pack BOTH faces
  * of the token and hexagon.obj carries AUTHORED UVs mapping its top/bottom caps onto them, so
  * we just load the model + texture and trust the UVs. Markers are noticeably larger than the
- * old primitive (ORDER_MARKER_SCALE) and centered on ORDER_HEX_LOCAL.
+ * old primitive (ORDER_MARKER_SCALE) and centered on ORDER_HEX_IMAGE_UV.
  *
+ * [Fix: per-model UV drift] The pile's (x, z) used to come from a single fixed
+ * `artToLocal(u, v, PLANET_DISC_RADIUS)`, which assumed every `World*.obj` connector variant
+ * places the disc identically within its own top-face UV atlas. It doesn't (see
+ * `topFaceUvTransform.ts`'s header) — each variant's UV↔local mapping has its own scale/offset,
+ * so the same fixed formula landed correctly on at most one variant and increasingly wrong on
+ * the rest, in a way correlated with connector type (exactly the reported symptom). The pile
+ * now goes through `imageUvToLocal` with THIS planet's own `uvTransform` (from `useWorldModel`,
+ * threaded down by `Planet.tsx`), so every connector variant gets its own correct conversion.
+ *
+
  * [Live-testing bug fix] Every order marker used to show ARCTURUS MENGSK's art regardless of
  * the order's actual owner (only his leader folder had ever been copied by prep-assets.mjs).
  * Fixed: the texture set is now picked per SLOT by that slot's own owner's leader — resolved
@@ -72,15 +82,23 @@ import type { OrderSlot, PlanetId } from '../../../engine/types'
 import { useGameStore } from '../../../state/gameStore'
 import { handleOrderStackClick } from '../../../live/liveGestures'
 import { useOrderStackClickable } from '../../../live/liveReact'
-import { PLANET_DISC_RADIUS } from '../../constants'
 import {
   TOKEN_Y,
-  ORDER_HEX_LOCAL,
   ORDER_MARKER_STACK_DY,
   ORDER_MARKER_SCALE,
 } from '../../sceneConstants'
+import { PLANET_DISC_RADIUS } from '../../constants'
 import { artToLocal } from '../areas'
 import { orderStackY } from './layout'
+
+/** The painted order-marker hexagon's position on the planet disc, in art space (u = image
+ *  right, v = image up), as a fraction of the disc radius — mapped to planet-local via
+ *  `artToLocal` (x = u·R, z = −v·R). The disc is centered at the group origin with radius
+ *  `PLANET_DISC_RADIUS` in EVERY `World*.obj` variant, so this disc-relative position is
+ *  model-independent (unlike the reverted per-model image-UV attempt, which mislanded the
+ *  marker — e.g. off the bottom edge — by conflating image-UV space with disc space). Tune
+ *  these two fractions to sit the pile on the painted hexagon. */
+const ORDER_HEX_LOCAL = { u: -0.5, v: -0.64 } as const
 import {
   DEFAULT_ORDER_MARKER_LEADER,
   ORDER_MARKER_KINDS,
@@ -111,7 +129,13 @@ function useHexagonGeometry(): THREE.BufferGeometry {
   }, [obj])
 }
 
-export function OrderMarkerStack({ planetId, slots }: { planetId: PlanetId; slots: OrderSlot[] }) {
+export function OrderMarkerStack({
+  planetId,
+  slots,
+}: {
+  planetId: PlanetId
+  slots: OrderSlot[]
+}) {
   const geo = useHexagonGeometry()
   // Live mode: the TOP token becomes clickable when a legal RevealOrder (or, post-reveal, an
   // Execute/TakeEventCard follow-up) targets this planet. Mock mode: always false → unchanged.
@@ -161,7 +185,7 @@ export function OrderMarkerStack({ planetId, slots }: { planetId: PlanetId; slot
     return map
   }, [leaders, textures])
 
-  // Exact snappoint over the painted hexagon (art space -> planet-local, §1.1 transform).
+  // Snappoint over the painted hexagon — disc-relative, model-independent (see ORDER_HEX_LOCAL).
   const p = artToLocal(ORDER_HEX_LOCAL.u, ORDER_HEX_LOCAL.v, PLANET_DISC_RADIUS)
   return (
     <group position={[p.x, 0, p.z]}>

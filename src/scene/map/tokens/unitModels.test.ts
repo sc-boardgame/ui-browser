@@ -10,7 +10,14 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { UNIT_MODEL_BY_RACE } from '../../../state/factions'
-import { KNOWN_UNIT_MODEL_DEFS, UNIT_MODEL_DEFS, unitModelUrl } from './unitModels'
+import { UNIT_FOOTPRINT_BASE_RADIUS } from '../../sceneConstants'
+import {
+  KNOWN_UNIT_MODEL_DEFS,
+  UNIT_MODEL_DEFS,
+  unitFootprintRadius,
+  unitModelScale,
+  unitModelUrl,
+} from './unitModels'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const PUBLIC_ASSETS = resolve(__dirname, '..', '..', '..', '..', 'public', 'assets')
@@ -40,6 +47,55 @@ describe('unitModelUrl', () => {
     expect(UNIT_MODEL_BY_RACE.terran).toBe('/assets/models/units/marine.obj')
     expect(UNIT_MODEL_BY_RACE.protoss).toBe('/assets/models/units/zealot.obj')
     expect(UNIT_MODEL_BY_RACE.zerg).toBe('/assets/models/units/zergling.obj')
+  })
+})
+
+describe('unitModelScale', () => {
+  it('resolves the exact multiplier for listed ids', () => {
+    expect(unitModelScale('defiler')).toBe(1 / 3)
+    expect(unitModelScale('vulture')).toBe(0.5)
+    expect(unitModelScale('zergling')).toBe(0.5)
+    expect(unitModelScale('dragoon')).toBe(0.85)
+    expect(unitModelScale('goliath')).toBe(1.5)
+    expect(unitModelScale('valkyrie')).toBe(1.5)
+    expect(unitModelScale('sciencevessel')).toBe(1.5)
+    expect(unitModelScale('carrier')).toBe(1.7)
+    expect(unitModelScale('battlecruiser')).toBe(2)
+  })
+
+  it('defaults to 1 for an unlisted (but known) def id', () => {
+    expect(unitModelScale('marine')).toBe(1)
+    expect(unitModelScale('siegetank')).toBe(1)
+  })
+
+  it('defaults to 1 for an unrecognized def id', () => {
+    expect(unitModelScale('not-a-real-unit')).toBe(1)
+  })
+
+  it('defaults to 1 for undefined', () => {
+    expect(unitModelScale(undefined)).toBe(1)
+  })
+})
+
+describe('unitFootprintRadius', () => {
+  it('a scale-1 unit gets exactly the base footprint radius', () => {
+    expect(unitFootprintRadius('marine')).toBe(UNIT_FOOTPRINT_BASE_RADIUS)
+    expect(unitFootprintRadius(undefined)).toBe(UNIT_FOOTPRINT_BASE_RADIUS)
+  })
+
+  it('scales proportionally with unitModelScale for known ids', () => {
+    expect(unitFootprintRadius('battlecruiser')).toBeCloseTo(UNIT_FOOTPRINT_BASE_RADIUS * 2, 9)
+    expect(unitFootprintRadius('vulture')).toBeCloseTo(UNIT_FOOTPRINT_BASE_RADIUS * 0.5, 9)
+    expect(unitFootprintRadius('defiler')).toBeCloseTo(UNIT_FOOTPRINT_BASE_RADIUS * (1 / 3), 9)
+  })
+
+  it('a bigger-scale unit always has a strictly larger footprint than a smaller one', () => {
+    expect(unitFootprintRadius('battlecruiser')).toBeGreaterThan(unitFootprintRadius('vulture'))
+    expect(unitFootprintRadius('carrier')).toBeGreaterThan(unitFootprintRadius('marine'))
+  })
+
+  it('never throws for an unrecognized def id', () => {
+    expect(unitFootprintRadius('not-a-real-unit')).toBe(UNIT_FOOTPRINT_BASE_RADIUS)
   })
 })
 

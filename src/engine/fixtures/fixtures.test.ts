@@ -11,6 +11,9 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { DIRECTION_AXIS, worldModelUrl } from '../../scene/constants'
 import { ORDER_MARKER_KINDS, ORDER_MARKER_LEADERS, orderMarkerArt } from '../../scene/map/tokens/orderMarkerAssets'
+import { zAxisColorArt } from '../../scene/map/tokens/zAxisMarkerAssets'
+import { LEADER_SLUGS, cardBackArtPath } from '../../state/cardBackArt'
+import { planetId } from '../types'
 import type { Direction } from '../types'
 import { mockCatalog } from './catalog'
 import { mockPlayerView } from './playerView'
@@ -117,6 +120,38 @@ describe('zAxisStubs <-> directions consistency (iteration 2)', () => {
   })
 })
 
+describe('zAxisRouteMarkers (real z-axis routes, distinct from the deprecated zAxisStubs)', () => {
+  it('every zAxisRouteMarkers entry is a member of the planet directions', () => {
+    for (const planet of mockPlayerView.planets) {
+      for (const marker of planet.zAxisRouteMarkers ?? []) {
+        expect(
+          planet.directions,
+          `${planet.id}: zAxisRouteMarkers direction '${marker.direction}' is not in directions [${planet.directions.join(', ')}]`,
+        ).toContain(marker.direction)
+      }
+    }
+  })
+
+  it("every zAxisRouteMarkers colorName resolves to a shipped z-axis marker jpg", () => {
+    for (const planet of mockPlayerView.planets) {
+      for (const marker of planet.zAxisRouteMarkers ?? []) {
+        expectAssetShipped(zAxisColorArt(marker.colorName), `${planet.id} zAxisRouteMarkers (${marker.colorName})`)
+      }
+    }
+  })
+
+  it("square.obj (the z-axis marker model) is shipped", () => {
+    expectAssetShipped('/assets/models/square.obj', 'z-axis marker model')
+  })
+
+  it('the mockup pair (vyctorv D / tarsonis U) is seeded and shares one color', () => {
+    const vyctorv = planetsById.get(planetId('vyctorv'))!
+    const tarsonis = planetsById.get(planetId('tarsonis'))!
+    expect(vyctorv.zAxisRouteMarkers).toEqual([{ direction: 'D', colorName: 'yellow' }])
+    expect(tarsonis.zAxisRouteMarkers).toEqual([{ direction: 'U', colorName: 'yellow' }])
+  })
+})
+
 describe('planet directions -> World*.obj resolution', () => {
   it('every planet resolves to a model file actually shipped in public/assets/models (or has a modelOverride)', () => {
     for (const planet of mockPlayerView.planets) {
@@ -156,6 +191,15 @@ describe('catalog asset URLs are all actually shipped under public/assets/', () 
       }
     }
   })
+
+  // Draw-pile-uses-local-faction-back task: every base-game leader's own card back (per
+  // `src/state/cardBackArt.ts`) must actually be copied, not just the shared fallback above —
+  // otherwise the draw pile would silently 404 for any leader other than Arcturus Mengsk.
+  it('every leader has a shipped card-back asset', () => {
+    for (const leader of LEADER_SLUGS) {
+      expectAssetShipped(cardBackArtPath(leader), `card back ${leader}`)
+    }
+  })
 })
 
 describe('PlanetId <-> PlanetMeta coverage', () => {
@@ -182,8 +226,9 @@ describe('CardId references resolve in the catalog', () => {
   it('discardTopId, if present, resolves in the catalog', () => {
     // LocalPlayerState.discardTopId is optional (Phase 7 addition) — the engine may
     // legitimately expose only a `discardCount` and no top-card id, in which case
-    // `<DrawDiscardPiles>` falls back to a plain <CardBack>. When it IS present it
-    // must resolve, same as hand/event-card ids.
+    // `<DrawDiscardPiles>` falls back to a neutral empty/count-only placeholder slot (the
+    // discard is public/face-up, so there's no face-down card back to show instead). When
+    // discardTopId IS present it must resolve, same as hand/event-card ids.
     const { discardTopId } = mockPlayerView.localPlayer
     if (discardTopId === undefined) return
     expect(

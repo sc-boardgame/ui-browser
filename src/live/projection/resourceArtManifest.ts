@@ -87,8 +87,14 @@ export const RESOURCE_ART_ENTRIES: readonly ResourceArtEntry[] = [
   { uiPlanetId: 'helios', areaIndex: 0, sourceBaseName: 'Helios 1' }, // MINERAL, 2
   { uiPlanetId: 'helios', areaIndex: 2, sourceBaseName: 'Helios 2' }, // GAS, 1
 
-  { uiPlanetId: 'pridewater', areaIndex: 0, sourceBaseName: 'Pridewater 3' }, // MINERAL, 3
-  { uiPlanetId: 'pridewater', areaIndex: 1, sourceBaseName: 'Pridewater 2' }, // GAS, 2
+  // [Bug fix] Areas 0/1 previously pointed at the wrong files (the two Pridewater filenames do NOT
+  // encode type/value): verified by opening each JPG — 'Pridewater 1' = MINERAL 1, 'Pridewater 2' =
+  // MINERAL 3, 'Pridewater 3' = GAS 2 ("VESPENE GAS POCKET"). Engine area types (CatalogFixtures.java):
+  // area 0 = MINERAL 3, area 1 = GAS 2, area 2 = MINERAL 1 — so area 0 must use 'Pridewater 2' and
+  // area 1 must use 'Pridewater 3'. (Before, area 0 showed the GAS art and area 1 the MINERAL-3 art,
+  // so the gas field appeared under mineral and the 3× mineral field under gas.)
+  { uiPlanetId: 'pridewater', areaIndex: 0, sourceBaseName: 'Pridewater 2' }, // MINERAL, 3
+  { uiPlanetId: 'pridewater', areaIndex: 1, sourceBaseName: 'Pridewater 3' }, // GAS, 2
   { uiPlanetId: 'pridewater', areaIndex: 2, sourceBaseName: 'Pridewater 1' }, // MINERAL, 1
 
   { uiPlanetId: 'tarsonis', areaIndex: 1, sourceBaseName: 'Tarsonis 2' }, // GAS, 2
