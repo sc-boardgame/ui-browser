@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_LEADER_SLUG,
   FACTION_BY_SLUG,
+  FACTION_COLOR_BY_FACTION,
   FACTION_COLOR_BY_SLUG,
   LEADER_SLUGS,
   RACE_BY_SLUG,
   UNIT_MODEL_BY_RACE,
+  factionColorFromFaction,
   factionColorFromHeroArt,
   factionFromHeroArt,
   leaderSlugFromHeroArt,
@@ -83,5 +85,42 @@ describe('factionColorFromHeroArt / factionFromHeroArt / unitModelUrlFromHeroArt
     expect(factionColorFromHeroArt(undefined)).toBe(fallback.color)
     expect(factionFromHeroArt(undefined)).toBe(fallback.faction)
     expect(unitModelUrlFromHeroArt(undefined)).toBe(fallback.model)
+  })
+})
+
+describe('factionColorFromFaction', () => {
+  const FACTION_CASES: [faction: string, color: string][] = [
+    ['RAYNOR', '#3f78c9'],
+    ['MENGSK', '#d64545'],
+    ['KERRIGAN', '#8b5cc9'],
+    ['OVERMIND', '#4caf6b'],
+    ['ALDARIS', '#d98336'],
+    ['TASSADAR', '#e0b53a'],
+  ]
+
+  it.each(FACTION_CASES)('resolves uppercase %s to its faction color', (faction, color) => {
+    expect(factionColorFromFaction(faction)).toBe(color)
+  })
+
+  it.each(FACTION_CASES)(
+    'resolves the lowercase console player id (%s) to the same color',
+    (faction, color) => {
+      expect(factionColorFromFaction(faction.toLowerCase())).toBe(color)
+    },
+  )
+
+  it('falls back to the default faction color for undefined/empty/unknown input', () => {
+    const fallback = factionColorFromHeroArt(undefined)
+    expect(factionColorFromFaction(undefined)).toBe(fallback)
+    expect(factionColorFromFaction(null)).toBe(fallback)
+    expect(factionColorFromFaction('')).toBe(fallback)
+    expect(factionColorFromFaction('nobody')).toBe(fallback)
+  })
+
+  it("FACTION_COLOR_BY_FACTION's six values are exactly the six faction colors (no drift)", () => {
+    const factionColors = new Set(Object.values(FACTION_COLOR_BY_FACTION))
+    const slugColors = new Set(LEADER_SLUGS.map((slug) => FACTION_COLOR_BY_SLUG[slug]))
+    expect(factionColors).toEqual(slugColors)
+    expect(factionColors.size).toBe(6)
   })
 })

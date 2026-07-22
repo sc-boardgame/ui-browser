@@ -102,3 +102,33 @@ export function factionColorFromHeroArt(heroArt: string | undefined): string {
 export function unitModelUrlFromHeroArt(heroArt: string | undefined): string {
   return UNIT_MODEL_BY_RACE[RACE_BY_SLUG[leaderSlugFromHeroArt(heroArt)]]
 }
+
+/** Faction colors keyed by the wire `Faction` name (e.g. `'RAYNOR'`) — reuses
+ *  `FACTION_COLOR_BY_SLUG` (itself sourced from `PLAYER_COLORS`) so there is exactly one place
+ *  the six hex values are named. */
+export const FACTION_COLOR_BY_FACTION: Record<Faction, string> = {
+  RAYNOR: FACTION_COLOR_BY_SLUG.jimraynor,
+  MENGSK: FACTION_COLOR_BY_SLUG.arcturusmengsk,
+  KERRIGAN: FACTION_COLOR_BY_SLUG.queenofblades,
+  OVERMIND: FACTION_COLOR_BY_SLUG.theovermind,
+  ALDARIS: FACTION_COLOR_BY_SLUG.aldaris,
+  TASSADAR: FACTION_COLOR_BY_SLUG.tassadar,
+}
+
+const FACTION_NAME_SET: ReadonlySet<string> = new Set(Object.keys(FACTION_COLOR_BY_FACTION))
+
+/** Same fallback color every other resolver in this file uses when it can't identify a faction
+ *  (`factionColorFromHeroArt(undefined)`'s result) — kept as one constant so all fallbacks agree. */
+const DEFAULT_FACTION_COLOR = factionColorFromHeroArt(undefined)
+
+/**
+ * Faction name -> faction color. Accepts EITHER casing: the wire `Faction` enum (`'RAYNOR'`) or
+ * the lowercase console player id (`'raynor'`) — the input is uppercased/trimmed before lookup,
+ * so both resolve identically. Falls back to `DEFAULT_FACTION_COLOR` for `null`/`undefined`/
+ * empty/unrecognized input. Never throws.
+ */
+export function factionColorFromFaction(faction: string | null | undefined): string {
+  if (!faction) return DEFAULT_FACTION_COLOR
+  const key = faction.trim().toUpperCase()
+  return FACTION_NAME_SET.has(key) ? FACTION_COLOR_BY_FACTION[key as Faction] : DEFAULT_FACTION_COLOR
+}

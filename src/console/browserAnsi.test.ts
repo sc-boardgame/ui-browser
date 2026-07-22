@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PLAYER_COLORS } from '../state/palette'
+import { factionColorFromHeroArt } from '../state/factions'
 import { colorForPlayer, padSeq } from './browserAnsi'
 
 describe('padSeq', () => {
@@ -17,18 +17,29 @@ describe('colorForPlayer', () => {
     expect(colorForPlayer('')).toBeUndefined()
   })
 
+  it('resolves each console player id (== lowercase faction name) to its faction color', () => {
+    expect(colorForPlayer('raynor')).toBe('#3f78c9')
+    expect(colorForPlayer('mengsk')).toBe('#d64545')
+    expect(colorForPlayer('kerrigan')).toBe('#8b5cc9')
+    expect(colorForPlayer('overmind')).toBe('#4caf6b')
+    expect(colorForPlayer('aldaris')).toBe('#d98336')
+    expect(colorForPlayer('tassadar')).toBe('#e0b53a')
+  })
+
   it('is deterministic for the same player name', () => {
-    expect(colorForPlayer('player1')).toBe(colorForPlayer('player1'))
+    expect(colorForPlayer('raynor')).toBe(colorForPlayer('raynor'))
   })
 
-  it('picks a color from the shared palette', () => {
-    const color = colorForPlayer('player2')
-    expect(color).toBeDefined()
-    expect(PLAYER_COLORS).toContain(color)
+  it('two players on the same faction render the same color', () => {
+    expect(colorForPlayer('kerrigan')).toBe(colorForPlayer('KERRIGAN'))
   })
 
-  it('differs for at least some distinct names (not a constant fallback)', () => {
-    const colors = new Set(['player1', 'player2', 'player3', 'raynor', 'kerrigan'].map(colorForPlayer))
+  it('falls back to the shared default faction color for an unrecognized player id', () => {
+    expect(colorForPlayer('player1')).toBe(factionColorFromHeroArt(undefined))
+  })
+
+  it('differs for at least some distinct players (not a constant fallback)', () => {
+    const colors = new Set(['raynor', 'mengsk', 'kerrigan', 'overmind', 'aldaris', 'tassadar'].map(colorForPlayer))
     expect(colors.size).toBeGreaterThan(1)
   })
 })

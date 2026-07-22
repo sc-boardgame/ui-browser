@@ -16,9 +16,9 @@
 .dm-open-btn {
   align-self: flex-start;
   font: inherit;
-  color: var(--panel-accent, #3ad0b0);
+  color: var(--faction-accent, #3ad0b0);
   background: var(--chrome-bg-alt, #12151d);
-  border: 1px solid var(--panel-accent, #3ad0b0);
+  border: 1px solid var(--faction-accent, #3ad0b0);
   border-radius: var(--radius-sm, 2px);
   padding: 3px 8px;
   cursor: pointer;
@@ -64,11 +64,11 @@
   width: 100%;
 }
 .dm-row:hover {
-  border-color: var(--panel-accent, #3ad0b0);
+  border-color: var(--faction-accent, #3ad0b0);
 }
 .dm-row.dm-group::after {
   content: ' ▸';
-  color: var(--panel-accent, #3ad0b0);
+  color: var(--faction-accent, #3ad0b0);
 }
 .dm-count {
   color: #6b7280;
@@ -90,12 +90,12 @@
   cursor: pointer;
 }
 .dm-btn:hover {
-  border-color: var(--panel-accent, #3ad0b0);
+  border-color: var(--faction-accent, #3ad0b0);
 }
 .dm-btn.dm-primary {
   color: var(--chrome-bg, #0b0e14);
-  background: var(--panel-accent, #3ad0b0);
-  border-color: var(--panel-accent, #3ad0b0);
+  background: var(--faction-accent, #3ad0b0);
+  border-color: var(--faction-accent, #3ad0b0);
   font-weight: 600;
 }
 .dm-btn:disabled {
@@ -167,7 +167,7 @@
   cursor: pointer;
 }
 .dm-step:hover {
-  border-color: var(--panel-accent, #3ad0b0);
+  border-color: var(--faction-accent, #3ad0b0);
 }
 .dm-num {
   font: inherit;

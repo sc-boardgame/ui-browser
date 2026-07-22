@@ -11,7 +11,7 @@
   flex-wrap: wrap;
   gap: 2px;
   padding: var(--space-1) var(--space-2);
-  border-bottom: 1px solid rgba(58, 208, 176, 0.2);
+  border-bottom: 1px solid color-mix(in srgb, var(--faction-accent) 20%, transparent);
 }
 
 .console-tabs__tab {
@@ -27,13 +27,13 @@
 
 .console-tabs__tab:hover {
   color: #d6e2e0;
-  border-color: rgba(58, 208, 176, 0.25);
+  border-color: color-mix(in srgb, var(--faction-accent) 25%, transparent);
 }
 
 .console-tabs__tab--active {
-  color: var(--console-accent, var(--panel-accent));
-  border-color: var(--console-accent, var(--panel-accent));
-  background: rgba(58, 208, 176, 0.1);
+  color: var(--console-accent, var(--faction-accent));
+  border-color: var(--console-accent, var(--faction-accent));
+  background: color-mix(in srgb, var(--console-accent, var(--faction-accent)) 10%, transparent);
 }
 
 .console-screen {
@@ -59,7 +59,7 @@
   font-size: 11px;
   background: var(--chrome-bg-alt);
   color: #d6e2e0;
-  border: 1px solid rgba(58, 208, 176, 0.25);
+  border: 1px solid color-mix(in srgb, var(--faction-accent) 25%, transparent);
   border-radius: var(--radius-sm);
 }
 
@@ -76,7 +76,7 @@
   padding: 2px var(--space-2);
   font-family: var(--console-font);
   font-size: 12px;
-  color: var(--console-accent, var(--panel-accent));
+  color: var(--console-accent, var(--faction-accent));
   white-space: pre;
   overflow-x: auto;
 }
