@@ -22,7 +22,7 @@ import { useDragToken } from '../controls/useDragToken'
 import { leaderSlugFromHeroArt } from '../../state/factions'
 import { makeOwnerVisuals } from './ownerColor'
 import { UnitModel } from './tokens/UnitModel'
-import { unitModelUrl } from './tokens/unitModels'
+import { unitModelScale, unitModelUrl } from './tokens/unitModels'
 import { RouteMarkerToken } from './tokens/RouteMarkerToken'
 
 export function DragLayer() {
@@ -63,6 +63,7 @@ export function DragLayer() {
           color={visuals.color}
           emissive={DROP_HIGHLIGHT_COLOR}
           emissiveIntensity={emissiveIntensity}
+          scale={unitModelScale(group.unitDefId)}
         />
       )
       break

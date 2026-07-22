@@ -24,7 +24,7 @@ import type { AreaSnap } from '../areas'
 import type { OwnerVisuals } from '../ownerColor'
 import { clusterOffsets } from './clusterLayout'
 import { UnitModel } from './UnitModel'
-import { unitModelUrl } from './unitModels'
+import { unitModelScale, unitModelUrl } from './unitModels'
 import { expandUnitInstances } from './unitInstances'
 
 export function UnitGroupTokens({
@@ -71,7 +71,7 @@ export function UnitGroupTokens({
               position={[area.local.x + off.x, TOKEN_Y, area.local.z + off.z]}
               onPointerDown={onPointerDown}
             >
-              <UnitModel modelUrl={modelUrl} color={visuals.color} />
+              <UnitModel modelUrl={modelUrl} color={visuals.color} scale={unitModelScale(inst.unitDefId)} />
             </group>
           )
         })

@@ -78,3 +78,39 @@ export function unitModelUrl(unitDefId: string | undefined, race: Race): string 
   }
   return UNIT_MODEL_BY_RACE[race]
 }
+
+/**
+ * Per-unit-type size multiplier, applied ON TOP OF `unitModelTransform`'s uniform
+ * `UNIT_MODEL_HEIGHT` normalization (`useUnitModel.ts`) so units render at their correct
+ * RELATIVE size (a battlecruiser dwarfs a marine) instead of all sharing one height. Keyed by
+ * the same lowercase def id as `UNIT_MODEL_DEFS`; any id absent here (including every def id
+ * not listed) is unscaled (`1.0`) — see `unitModelScale`.
+ */
+export const UNIT_MODEL_SCALE: Record<string, number> = {
+  vulture: 1 / 3,
+  defiler: 1 / 3,
+  zergling: 0.5,
+  dragoon: 0.75,
+  wraith: 1.5,
+  guardian: 1.5,
+  queen: 1.5,
+  carrier: 1.5,
+  corsair: 1.5,
+  scout: 1.5,
+  goliath: 2.0,
+  valkyrie: 2.0,
+  battlecruiser: 2.0,
+  devourer: 2.0,
+  ultralisk: 2.0,
+  arbiter: 2.0,
+  sciencevessel: 3.0,
+}
+
+/** `unitDefId` -> its size multiplier, or `1` (no change) when absent/unrecognized/`undefined`
+ *  — never throws. Applied as a uniform `scale` on `UnitModel`'s mesh (see its doc comment). */
+export function unitModelScale(unitDefId: string | undefined): number {
+  if (unitDefId && Object.prototype.hasOwnProperty.call(UNIT_MODEL_SCALE, unitDefId)) {
+    return UNIT_MODEL_SCALE[unitDefId]
+  }
+  return 1
+}

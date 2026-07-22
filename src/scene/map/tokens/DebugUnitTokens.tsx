@@ -15,7 +15,7 @@ import { TOKEN_Y, UNIT_MODEL_SPACING } from '../../sceneConstants'
 import type { AreaSnap } from '../areas'
 import { clusterOffsets } from './clusterLayout'
 import { UnitModel } from './UnitModel'
-import { unitModelUrl } from './unitModels'
+import { unitModelScale, unitModelUrl } from './unitModels'
 
 export function DebugUnitTokens({ planetId, areas }: { planetId: PlanetId; areas: AreaSnap[] }) {
   const units = useDebugStore((s) => s.units)
@@ -40,7 +40,7 @@ export function DebugUnitTokens({ planetId, areas }: { planetId: PlanetId; areas
           const modelUrl = unitModelUrl(u.unitDefId, u.race)
           return (
             <group key={u.id} position={[area.local.x + off.x, TOKEN_Y, area.local.z + off.z]}>
-              <UnitModel modelUrl={modelUrl} color={u.color} />
+              <UnitModel modelUrl={modelUrl} color={u.color} scale={unitModelScale(u.unitDefId)} />
             </group>
           )
         })
