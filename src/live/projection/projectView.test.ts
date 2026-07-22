@@ -80,9 +80,9 @@ describe('projectView — planets / orders / units / base', () => {
     ])
   })
 
-  it('projects the base owner and keeps conquestMarker absent', () => {
+  it('projects the base owner + areaIndex and keeps conquestMarker absent', () => {
     const p = tarsonis()
-    expect(p.base).toEqual({ ownerId: 'raynor' })
+    expect(p.base).toEqual({ ownerId: 'raynor', areaIndex: 0 })
     expect(p.conquestMarker).toBeUndefined()
   })
 })

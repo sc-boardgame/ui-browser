@@ -63,9 +63,8 @@ export function Planet({
 
   const players = useGameStore((s) => s.players)
   const ownerVisuals = useMemo(() => makeOwnerVisuals(players), [players])
-  // Base marker owner -> leader resolution (see BaseMarker.tsx / baseMarkerOwner.ts headers).
-  // `planet.base` is planet-level (no per-area placement in the view model — see those files'
-  // headers for the limitation), so at most one leader slug is resolved per planet.
+  // Base marker owner -> leader resolution (see BaseMarker.tsx / baseMarkerOwner.ts headers). Its
+  // AREA placement is resolved below, once `areas` exists, from `planet.base.areaIndex`.
   const baseOwnerId = planet.base?.ownerId
   const baseLeaderSlug = useMemo(
     () => (baseOwnerId ? resolveBaseMarkerLeaderSlug(players, baseOwnerId) : null),
@@ -158,8 +157,16 @@ export function Planet({
         <ZAxisMarkers markers={planet.zAxisRouteMarkers} />
       )}
 
-      {/* base marker — planet-level (no area index in the view model), see BaseMarker.tsx */}
-      {planet.base && baseLeaderSlug && <BaseMarker leaderSlug={baseLeaderSlug} />}
+      {/* base marker — snapped to its own area centroid, like a unit token (see BaseMarker.tsx /
+          baseMarkerGeometry.ts). `areaIndex ?? 0` covers mock fixtures with no real area yet;
+          `Math.min(..., areas.length - 1)` defensively clamps a stale/out-of-range index rather
+          than indexing past the current layout's area count. */}
+      {planet.base && baseLeaderSlug && (
+        <BaseMarker
+          leaderSlug={baseLeaderSlug}
+          position={areas[Math.min(planet.base.areaIndex ?? 0, areas.length - 1)].local}
+        />
+      )}
 
       {planet.orderSlots.length > 0 && (
         <OrderMarkerStack planetId={planet.id} slots={planet.orderSlots} />

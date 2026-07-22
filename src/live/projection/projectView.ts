@@ -266,7 +266,13 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       })
 
     const baseEntry = state.bases.find((b) => b.value.planet === engineId)
-    const base = baseEntry ? { ownerId: playerId(baseEntry.value.id.owner) } : undefined
+    // `areaIndex` comes straight off the wire `BaseEntity` (sc-console core/model/view.ts:
+    // `{ id, planet, areaIndex }`) — real per-area placement, not derived/guessed here. See
+    // `PlanetState.base`'s own doc comment (engine/types.ts) for why the field stays optional
+    // (mock fixtures still seed bases with no area).
+    const base = baseEntry
+      ? { ownerId: playerId(baseEntry.value.id.owner), areaIndex: baseEntry.value.areaIndex }
+      : undefined
 
     planets.push({
       id: planetId(uiId),

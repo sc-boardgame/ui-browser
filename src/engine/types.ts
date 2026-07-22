@@ -203,7 +203,14 @@ export interface PlanetState {
   rotationY?: number // optional extra yaw if the chosen model must be spun to align routes
   orderSlots: OrderSlot[] // 0..3
   unitGroups: UnitGroup[] // colored count tokens (draggable)
-  base?: { ownerId: PlayerId } // base marker
+  // base marker. `areaIndex` is OPTIONAL: the wire `BaseEntity` (sc-console core/model/view.ts)
+  // carries a real `areaIndex`, and `projectView.ts` projects it — but the mock fixtures
+  // (`fixtures/playerView.ts`) still seed bare `{ ownerId }` literals with no area, so the field
+  // stays optional rather than forcing every mock fixture entry to grow one. A consumer with no
+  // `areaIndex` (mock mode) should treat the base as sitting in area 0 — "a specific area, still
+  // snapped like a unit" — rather than picking a planet-level anchor; see `Planet.tsx`'s own
+  // `?? 0` fallback at the render call site.
+  base?: { ownerId: PlayerId; areaIndex?: number } // base marker
   // Deprecated by iteration 2: the yellow 'N' half-circle this drove is re-cast as the
   // z-axis route marker (see zAxisStubs below / docs/agents/tasks/iteration2/02 §5).
   // Field kept for now (a real conquest chip may return later) but fixtures no longer
