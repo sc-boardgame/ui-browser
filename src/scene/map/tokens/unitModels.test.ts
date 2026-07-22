@@ -45,12 +45,15 @@ describe('unitModelUrl', () => {
 
 describe('unitModelScale', () => {
   it('resolves the exact multiplier for listed ids', () => {
-    expect(unitModelScale('vulture')).toBe(1 / 3)
     expect(unitModelScale('defiler')).toBe(1 / 3)
+    expect(unitModelScale('vulture')).toBe(0.5)
     expect(unitModelScale('zergling')).toBe(0.5)
-    expect(unitModelScale('dragoon')).toBe(0.75)
+    expect(unitModelScale('dragoon')).toBe(0.85)
+    expect(unitModelScale('goliath')).toBe(1.5)
+    expect(unitModelScale('valkyrie')).toBe(1.5)
+    expect(unitModelScale('sciencevessel')).toBe(1.5)
+    expect(unitModelScale('carrier')).toBe(1.7)
     expect(unitModelScale('battlecruiser')).toBe(2)
-    expect(unitModelScale('sciencevessel')).toBe(3)
   })
 
   it('defaults to 1 for an unlisted (but known) def id', () => {

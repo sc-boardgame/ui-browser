@@ -87,23 +87,23 @@ export function unitModelUrl(unitDefId: string | undefined, race: Race): string 
  * not listed) is unscaled (`1.0`) — see `unitModelScale`.
  */
 export const UNIT_MODEL_SCALE: Record<string, number> = {
-  vulture: 1 / 3,
   defiler: 1 / 3,
+  vulture: 0.5,
   zergling: 0.5,
-  dragoon: 0.75,
+  dragoon: 0.85,
   wraith: 1.5,
   guardian: 1.5,
   queen: 1.5,
-  carrier: 1.5,
   corsair: 1.5,
   scout: 1.5,
-  goliath: 2.0,
-  valkyrie: 2.0,
+  goliath: 1.5,
+  valkyrie: 1.5,
+  sciencevessel: 1.5,
+  carrier: 1.7,
   battlecruiser: 2.0,
   devourer: 2.0,
   ultralisk: 2.0,
   arbiter: 2.0,
-  sciencevessel: 3.0,
 }
 
 /** `unitDefId` -> its size multiplier, or `1` (no change) when absent/unrecognized/`undefined`

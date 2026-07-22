@@ -9,15 +9,27 @@
  * The parsed OBJ (via useLoader) is cached by url by R3F; the SPLIT result is memoized in
  * a module cache so every planet using the same variant shares one pair of geometries
  * (doc 02 §7 — don't re-parse or re-split per planet).
+ *
+ * Also derives `uvTransform` — this variant's own top-face UV↔local-space mapping (see
+ * `topFaceUvTransform.ts`'s header for why this must be per-variant, not a single shared
+ * constant). Computed once per split (same cache), from the SAME top-face position/uv data
+ * `topGeo` already carries.
  */
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { useLoader } from '@react-three/fiber'
+import {
+  deriveTopFaceUvTransform,
+  type TopFaceUvPoint,
+  type TopFaceUvTransform,
+} from './topFaceUvTransform'
 
 export interface SplitModel {
   topGeo: THREE.BufferGeometry
   restGeo: THREE.BufferGeometry
+  /** This variant's derived top-face UV→local transform (see `topFaceUvTransform.ts`). */
+  uvTransform: TopFaceUvTransform
 }
 
 const splitCache = new Map<string, SplitModel>()
@@ -83,10 +95,25 @@ function splitGeometry(geo: THREE.BufferGeometry): SplitModel {
     return g
   }
 
+  const topGeo = build(topPos, topUv, topNrm)
   return {
-    topGeo: build(topPos, topUv, topNrm),
+    topGeo,
     restGeo: build(restPos, restUv, restNrm),
+    uvTransform: deriveTopFaceUvTransform(extractUvPoints(topGeo)),
   }
+}
+
+/** Reads back the (x, z, u, v) samples `deriveTopFaceUvTransform` needs from a geometry
+ *  that already carries `position` + `uv` (i.e. `topGeo`, built just above). */
+function extractUvPoints(geo: THREE.BufferGeometry): TopFaceUvPoint[] {
+  const pos = geo.getAttribute('position')
+  const uv = geo.getAttribute('uv')
+  if (!pos || !uv) return []
+  const points: TopFaceUvPoint[] = []
+  for (let i = 0; i < pos.count; i++) {
+    points.push({ x: pos.getX(i), z: pos.getZ(i), u: uv.getX(i), v: uv.getY(i) })
+  }
+  return points
 }
 
 function getSplitModel(url: string, obj: THREE.Object3D): SplitModel {
@@ -95,7 +122,11 @@ function getSplitModel(url: string, obj: THREE.Object3D): SplitModel {
   const geo = firstMeshGeometry(obj)
   const model = geo
     ? splitGeometry(geo)
-    : { topGeo: new THREE.BufferGeometry(), restGeo: new THREE.BufferGeometry() }
+    : {
+        topGeo: new THREE.BufferGeometry(),
+        restGeo: new THREE.BufferGeometry(),
+        uvTransform: deriveTopFaceUvTransform([]),
+      }
   splitCache.set(url, model)
   return model
 }

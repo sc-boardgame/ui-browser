@@ -56,7 +56,7 @@ export function Planet({
   // Model derived from directions (doc 04 §6.1). PlanetMeta.modelOverride is not used by
   // the fixtures; add it here later if a specific model is ever pinned.
   const url = useMemo(() => worldModelUrl(planet.directions), [planet.directions])
-  const { topGeo, restGeo } = useWorldModel(url)
+  const { topGeo, restGeo, uvTransform } = useWorldModel(url)
 
   const players = useGameStore((s) => s.players)
   const ownerVisuals = useMemo(() => makeOwnerVisuals(players), [players])
@@ -165,7 +165,11 @@ export function Planet({
       )}
 
       {planet.orderSlots.length > 0 && (
-        <OrderMarkerStack planetId={planet.id} slots={planet.orderSlots} />
+        <OrderMarkerStack
+          planetId={planet.id}
+          slots={planet.orderSlots}
+          uvTransform={uvTransform}
+        />
       )}
       {planet.unitGroups.length > 0 && (
         <UnitGroupTokens

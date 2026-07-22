@@ -55,7 +55,7 @@ export const ORDER_SLOT_RADIUS = PLANET_DISC_RADIUS * 0.16 // legacy primitive s
  *  0.4 world units in X; this scales it to ~PLANET_DISC_RADIUS·0.27 half-width.
  *  [Iteration 3, A2] Trimmed slightly from the Iteration-2.1 value (0.30) — "a very tiny bit
  *  smaller" per the defect screenshot, still comfortably larger than the old primitive token
- *  (radius ORDER_SLOT_RADIUS = disc·0.16) and sitting cleanly on ORDER_HEX_LOCAL. */
+ *  (radius ORDER_SLOT_RADIUS = disc·0.16) and sitting cleanly on ORDER_HEX_IMAGE_UV. */
 export const ORDER_MARKER_SCALE = (PLANET_DISC_RADIUS * 0.27) / 0.4
 
 // --- iteration 2: area / route / order snappoints (see docs .../iteration2/02) ---
@@ -66,15 +66,32 @@ export const ORDER_MARKER_SCALE = (PLANET_DISC_RADIUS * 0.27) / 0.4
 export const AREA_SNAP_RADIUS_FRAC = 0.44
 /** Radius of the subtle per-area anchor ring drawn on the disc. */
 export const AREA_ANCHOR_RADIUS = PLANET_DISC_RADIUS * 0.13
-/** The lower-left order-marker hexagon location, in ART SPACE (u = image right,
- *  v = image up), as a fraction of the disc radius. Mapped to planet-local via the
- *  calibrated art→local transform (x = u·R, z = −v·R). Calibrated against the painted
- *  hexagon on the planet art (02 §4.1). EXACT snap — every order marker piles here.
- *  [Iteration 3, A2] Nudged right (u less negative) and slightly down (v more negative)
- *  from the Iteration-2.1 value ({u:-0.58, v:-0.6}) — the pile sat too high/left of the
- *  painted hexagon (current-looks.png). Keep both magnitudes < ~0.7 so it stays over the
- *  art and inside the disc. */
-export const ORDER_HEX_LOCAL = { u: -0.5, v: -0.64 } as const
+/**
+ * The lower-left order-marker hexagon's location on the planet JPG itself, as a RAW IMAGE
+ * UV fraction (u = image right 0..1, v = image up 0..1 — the same convention the model's own
+ * `vt` data uses, matching three.js's default `Texture.flipY = true`). Mapped to planet-local
+ * via `imageUvToLocal` (`topFaceUvTransform.ts`) using the CURRENT PLANET'S OWN `World*.obj`
+ * variant's derived UV transform — NOT a fixed disc-radius scale.
+ *
+ * [Fix: per-model UV drift] The old `ORDER_HEX_LOCAL` (art-space fractions run through a
+ * single fixed `artToLocal(u, v, PLANET_DISC_RADIUS)`) assumed every `World*.obj` variant
+ * puts the disc at the same place/scale within its own UV atlas. It doesn't — verified by
+ * fitting all 8 shipped variants' top-face UVs (see `topFaceUvTransform.ts`'s header): each
+ * variant's own (u0, v0, scale) drifts independently, which is exactly why the marker landed
+ * off the painted hexagon by a DIFFERENT amount/direction per connector type. This constant is
+ * now a raw JPG pixel-fraction instead, measured directly off several planet JPGs (the painted
+ * hexagon sits at essentially the same image position on every planet template regardless of
+ * connector type — a cross-check against `dylariv`/`torus`/`tarsonis`/`antigaprime`/
+ * `pridewater`/`helios`/`braken` confirmed this within measurement noise), then converted
+ * per-model at render time.
+ *
+ * THE ONE KNOB: if a screenshot shows every planet's marker consistently off by roughly the
+ * same amount/direction, nudge u/v here (u right, v up, as a fraction of the full 1024×1024
+ * JPG) — do NOT reintroduce a per-model fixed local offset; the per-model correction itself is
+ * derived from the model, not tunable, so any remaining residual is this constant needing a
+ * better measurement of the art, not a per-model fudge.
+ */
+export const ORDER_HEX_IMAGE_UV = { u: 0.343, v: 0.309 } as const
 /** Per-marker vertical lift for the stacked order-marker pile (a thin token thickness). */
 export const ORDER_MARKER_STACK_DY = 0.06
 /** Radius of a route-midpoint marker anchor (world-space layer). */
