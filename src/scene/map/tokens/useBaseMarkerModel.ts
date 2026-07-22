@@ -1,23 +1,26 @@
 /**
  * Load `square.obj` and normalize it to a single, shared, ready-to-render `BufferGeometry` for
- * the base marker (`BaseMarker.tsx`): the model's TOP face only (outward normal +Y — same
- * threshold convention as `useWorldModel.ts`/`useZAxisMarkerModel.ts`'s own top-face split),
- * remapped with a full unit-quad UV (0,0)-(1,1) instead of `square.obj`'s own authored (partial,
- * box-atlas) UVs, centered on X/Z, scaled to `BASE_MARKER_SIZE`, sitting at y = 0.
+ * the base marker (`BaseMarker.tsx`): centered on X/Z and scaled to `BASE_MARKER_SIZE`, sitting
+ * at y = 0 — a uniform scale + translate ONLY.
  *
- * Deliberately a SIBLING of `useZAxisMarkerModel.ts`, not a reuse of it — see `BaseMarker.tsx`'s
- * header for the full rationale, in short:
- *  - that hook's module-level geometry cache is keyed by url only and hardcodes
- *    `Z_AXIS_MARKER_SIZE` (2.0, tuned for a marker sitting OFF the disc at a stub tip) — reusing
- *    it as-is would force the wrong on-board size for a marker that sits ON the disc instead.
- *  - its face-extraction/full-UV helpers are private to that module (not exported), and this
- *    task's file ownership excludes editing `useZAxisMarkerModel.ts` to export them or add a
- *    size parameter.
- * The face-extraction + full-image-UV steps below are therefore the same small amount of logic
- * re-derived (not imported — there is nothing exported to import), while the SIZING math
- * (`zAxisMarkerTransform`) IS reused verbatim from `zAxisMarkerGeometry.ts`, since that function
- * is already generic (`(bounds, targetSize) -> {scale, offset}`, no z-axis-specific assumption)
- * and exported for exactly this kind of reuse.
+ * [Fix: wrong UV mapping] `square.obj`'s real `base.jpg` art is a FRONT/BACK packed asset: one
+ * square base-token face (the "landed" view) stacked on top of a second face (a "flipped" view
+ * with a "2" badge) in the same image, each with its own margins — exactly the same packed-atlas
+ * shape `hexagon.obj`/`orderMarkerAssets.ts` already handles for order markers (see
+ * `OrderSlots.tsx`'s header). `square.obj` — like `hexagon.obj` — HAS authored `vt` UV coordinates
+ * that already map its top (+Y) face to one packed half and its bottom (−Y) face to the other.
+ * An earlier version of this hook discarded those authored UVs (extracting only the top face and
+ * reassigning a full-image (0,0)-(1,1) UV, mirroring `useZAxisMarkerModel.ts`'s OWN full-bleed
+ * z-axis jpgs) — correct for that asset, but wrong here: on a packed two-face image it squished
+ * BOTH stacked halves onto the one visible face. The fix is to trust the authored UVs instead
+ * (this file no longer extracts a single face or reassigns `uv` at all): keep `square.obj`'s own
+ * `position`/`normal`/`uv` verbatim, only centering + scaling the geometry (a matrix transform,
+ * which never touches `uv`). The slab's own top/bottom faces then naturally render as the token's
+ * two real sides — no `DoubleSide` material trick needed (`BaseMarker.tsx` uses `FrontSide`).
+ *
+ * SIZING math (`zAxisMarkerTransform`) is still reused verbatim from `zAxisMarkerGeometry.ts` —
+ * that function is generic (`(bounds, targetSize) -> {scale, offset}`), not tied to any
+ * particular UV handling.
  */
 import { useMemo } from 'react'
 import * as THREE from 'three'
@@ -27,10 +30,6 @@ import { BASE_MARKER_SIZE } from './baseMarkerGeometry'
 import { zAxisMarkerTransform } from './zAxisMarkerGeometry'
 
 const geometryCache = new Map<string, THREE.BufferGeometry>()
-
-/** Outward-normal-Y threshold selecting the box's TOP (camera-facing) face — identical
- *  convention to `useWorldModel.ts`/`useZAxisMarkerModel.ts`'s own `TOP_NORMAL_Y`. */
-const TOP_NORMAL_Y = 0.5
 
 function firstMeshGeometry(obj: THREE.Object3D): THREE.BufferGeometry | null {
   let found: THREE.BufferGeometry | null = null
@@ -42,76 +41,14 @@ function firstMeshGeometry(obj: THREE.Object3D): THREE.BufferGeometry | null {
   return found
 }
 
-/** Extract only the triangles of the upward-facing (top) box face into a fresh, non-indexed
- *  geometry — position only (the original `uv` is discarded), computed from the actual triangle
- *  winding (robust even if vertex normals are missing) — mirrors
- *  `useWorldModel.ts`/`useZAxisMarkerModel.ts`'s own face split. */
-function extractTopFace(geo: THREE.BufferGeometry): THREE.BufferGeometry {
-  const src = geo.index ? geo.toNonIndexed() : geo
-  const pos = src.getAttribute('position')
-
-  const outPos: number[] = []
-
-  const triCount = pos.count / 3
-  const a = new THREE.Vector3()
-  const b = new THREE.Vector3()
-  const c = new THREE.Vector3()
-  const faceN = new THREE.Vector3()
-
-  for (let t = 0; t < triCount; t++) {
-    const i0 = t * 3
-    a.fromBufferAttribute(pos, i0)
-    b.fromBufferAttribute(pos, i0 + 1)
-    c.fromBufferAttribute(pos, i0 + 2)
-    faceN.subVectors(c, b).cross(new THREE.Vector3().subVectors(a, b)).normalize()
-    if (faceN.y < TOP_NORMAL_Y) continue // not the top face — skip
-
-    for (let k = 0; k < 3; k++) {
-      const vi = i0 + k
-      outPos.push(pos.getX(vi), pos.getY(vi), pos.getZ(vi))
-    }
-  }
-
-  const out = new THREE.BufferGeometry()
-  out.setAttribute('position', new THREE.Float32BufferAttribute(outPos, 3))
-  return out
-}
-
-/** Assign a fresh full-unit-quad UV to every vertex of `geo`, planar-projected from its own
- *  local X/Z extents. Mutates `geo` in place (adds/overwrites its `uv` attribute) and returns it,
- *  for chaining — mirrors `useZAxisMarkerModel.ts`'s own `assignFullImageUv`. */
-function assignFullImageUv(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+/** Center + scale `source` to `targetSize`, preserving its authored `position`/`normal`/`uv`
+ *  verbatim (this file's whole point — see header). Clones first so the shared, `useLoader`-cached
+ *  source object's own geometry is never mutated in place. */
+function normalizeGeometry(source: THREE.BufferGeometry, targetSize: number): THREE.BufferGeometry {
+  const geo = source.clone()
   geo.computeBoundingBox()
   const bbox = geo.boundingBox
-  const pos = geo.getAttribute('position')
-  const uv = new Float32Array(pos.count * 2)
-
-  const minX = bbox ? bbox.min.x : 0
-  const maxX = bbox ? bbox.max.x : 0
-  const minZ = bbox ? bbox.min.z : 0
-  const maxZ = bbox ? bbox.max.z : 0
-  const rangeX = maxX - minX
-  const rangeZ = maxZ - minZ
-
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i)
-    const z = pos.getZ(i)
-    const u = rangeX > 0 ? (x - minX) / rangeX : 0.5
-    const v = rangeZ > 0 ? (z - minZ) / rangeZ : 0.5
-    uv[i * 2] = u
-    uv[i * 2 + 1] = v
-  }
-
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-  return geo
-}
-
-function normalizeGeometry(geo: THREE.BufferGeometry, targetSize: number): THREE.BufferGeometry {
-  const top = assignFullImageUv(extractTopFace(geo))
-
-  top.computeBoundingBox()
-  const bbox = top.boundingBox
-  if (!bbox) return top
+  if (!bbox) return geo
 
   const { scale, offset } = zAxisMarkerTransform(
     { min: { x: bbox.min.x, y: bbox.min.y, z: bbox.min.z }, max: { x: bbox.max.x, y: bbox.max.y, z: bbox.max.z } },
@@ -122,12 +59,15 @@ function normalizeGeometry(geo: THREE.BufferGeometry, targetSize: number): THREE
     new THREE.Quaternion(),
     new THREE.Vector3(scale, scale, scale),
   )
-  // `uv` is untouched by a position/normal matrix transform.
-  top.applyMatrix4(m)
-  top.computeVertexNormals()
-  top.computeBoundingBox()
-  top.computeBoundingSphere()
-  return top
+  // Position AND normal are transformed correctly by a uniform-scale + translate matrix (no
+  // shear/reflection); `uv` has no spatial meaning to a matrix transform and is left untouched
+  // either way. Recomputed afterward anyway (computeVertexNormals) purely to normalize any
+  // slightly-off authored normals — this does NOT discard/reassign uv.
+  geo.applyMatrix4(m)
+  geo.computeVertexNormals()
+  geo.computeBoundingBox()
+  geo.computeBoundingSphere()
+  return geo
 }
 
 function getNormalizedGeometry(url: string, obj: THREE.Object3D): THREE.BufferGeometry {

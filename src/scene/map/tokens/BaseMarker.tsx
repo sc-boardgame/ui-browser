@@ -1,18 +1,20 @@
 /**
  * A planet's BASE marker — a `<Planet>` child, rendered when `PlanetState.base` is set: a
- * two-sided textured square (`square.obj` + the owning player's per-leader `base.jpg`,
+ * textured square (`square.obj` + the owning player's per-leader `base.jpg`,
  * `baseMarkerAssets.ts`) lying flat on the disc, SNAPPED to the base's own area centroid exactly
  * like a unit token (`position`, a planet-local `{x, z}` — passed down by `Planet.tsx`, which
  * looks it up from the SAME `areaSnappoints` array `UnitGroupTokens`/`AreaMarkers` already share;
  * see `baseMarkerGeometry.ts`'s header for the full placement rework and the `areaIndex ?? 0`
  * fallback for mock fixtures that don't carry a real area yet).
  *
- * Geometry pattern: follows `ZAxisMarkers.tsx`'s "extract the model's top face + assign a
- * full-image unit-quad UV" shape, via a SIBLING hook (`useBaseMarkerModel.ts`) rather than a
- * direct reuse of `useZAxisMarkerModel` — see that hook's own header for the full rationale
- * (different, much smaller target on-board size; this task's file ownership excludes editing
- * `useZAxisMarker*` anyway). The sizing math (`zAxisMarkerTransform`) IS reused verbatim — it's
- * already generic/exported, not z-axis-specific.
+ * Geometry pattern: `useBaseMarkerModel.ts` centers + scales `square.obj` but otherwise trusts
+ * its AUTHORED uv — see that hook's header for the full "packed front/back asset" rationale (the
+ * real `base.jpg` stacks two token faces in one image, exactly like `hexagon.obj`/order markers
+ * do; an earlier version wrongly reassigned a full-image UV, squishing both stacked halves onto
+ * one face). The slab's own top (+Y) and bottom (−Y) faces carry the model's two real geometric
+ * sides, each already UV-mapped to its own packed half — so the "2 sides" requirement is met by
+ * REAL geometry, not a `DoubleSide` material trick (see the material note below for why that
+ * matters here specifically).
  *
  * [Texture rework] Was luma-alpha-keyed (`useBaseMarkerTexture.ts`, now removed) — but
  * `MeshStandardMaterial`'s default base color is WHITE, and a slow/failed/placeholder (this
@@ -27,10 +29,12 @@
  * real texture actually loads, `color` is reset to white so the art shows its own true colors
  * un-tinted (a non-white base color would otherwise multiply against the map and discolor it).
  *
- * Material: `THREE.DoubleSide` per this task's own "it has 2 sides" instruction, so the token
- * reads from underneath / a shallow camera angle too, not just from directly above. No
- * `transparent`/`alphaTest` now that the alpha-key pass is gone — an ordinary opaque material,
- * same as `RouteMarkerToken`'s coin.
+ * Material: `THREE.FrontSide` (the three.js default), NOT `DoubleSide` — `square.obj`'s top and
+ * bottom faces are each a REAL triangle with its own authored uv pointing at its own packed half
+ * of `base.jpg` (see the geometry note above); `DoubleSide` would render each face from BOTH
+ * sides, showing that face's own uv mirrored/backwards from behind instead of letting the OTHER
+ * (correctly-uv'd) face show through on the underside. No `transparent`/`alphaTest` — an ordinary
+ * opaque material, same as `RouteMarkerToken`'s coin.
  */
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
@@ -68,7 +72,7 @@ export function BaseMarker({ leaderSlug, position }: BaseMarkerProps) {
       new THREE.MeshStandardMaterial({
         roughness: 0.85,
         metalness: 0.0,
-        side: THREE.DoubleSide,
+        side: THREE.FrontSide, // real geometric top/bottom faces carry the 2 sides — see header
         color: fallbackColor,
       }),
     // Deliberately NOT re-created when `fallbackColor` changes after mount — a leader-slug swap
