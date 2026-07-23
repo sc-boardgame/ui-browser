@@ -81,7 +81,7 @@ function buildFmtCtx(): FmtCtx {
   return { viewer: session?.activeSeat ?? null, catalog: session?.catalog }
 }
 
-/** The `LabelCtx` the chooser rows need (catalog + routes + orderStacks for RevealOrder naming). */
+/** The `LabelCtx` the chooser rows need (catalog + routes + orderStacks + orderLocations for RevealOrder naming). */
 export function liveLabelCtx(): LabelCtx {
   const session = getLiveSession()
   const wire = useLiveStore.getState().wireView
@@ -89,6 +89,7 @@ export function liveLabelCtx(): LabelCtx {
     catalog: session?.catalog,
     routes: wire?.state.routes.map((r) => r.value),
     orderStacks: wire?.orderStacks,
+    orderLocations: wire?.orderLocations,
   }
 }
 
