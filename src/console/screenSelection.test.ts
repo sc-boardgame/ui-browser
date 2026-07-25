@@ -70,7 +70,10 @@ describe('defaultScreen', () => {
   })
 
   it('returns battle when the top frame is a BattleFrame', () => {
-    expect(defaultScreen(makeView([planningFrame, battleFrame]))).toBe('battle')
+    // `stack`'s head is the frame CURRENTLY being resolved (rulesEngine/docs/api-reference.md
+    // §8.2; `topFrame`/`findFrame` in sc-console/core read head-to-tail) — battleFrame is
+    // topmost here because it is FIRST in the array, not last.
+    expect(defaultScreen(makeView([battleFrame, planningFrame]))).toBe('battle')
   })
 
   it('returns setup when a SetupFrame is on the stack (even if not on top)', () => {
@@ -78,6 +81,8 @@ describe('defaultScreen', () => {
   })
 
   it('prefers battle over setup when both are on the stack (battle is topmost)', () => {
-    expect(defaultScreen(makeView([setupFrame, battleFrame]))).toBe('battle')
+    // Same head = current-frame convention as above — battleFrame first means battleFrame is on
+    // top.
+    expect(defaultScreen(makeView([battleFrame, setupFrame]))).toBe('battle')
   })
 })

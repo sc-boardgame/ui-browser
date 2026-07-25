@@ -7,6 +7,7 @@ import { projectCatalog, EVENT_CARD_ID_OFFSET, uiEventCardId } from './projectCa
 import { sampleCatalog } from './__fixtures__/sampleWireView'
 import { mockCatalog } from '../../engine/fixtures/catalog'
 import { UNIT_MODEL_DEFS } from '../../scene/map/tokens/unitModels'
+import { wireUnitTypeToDefId } from './unitTypeDefId'
 
 const catalog = sampleCatalog()
 
@@ -276,16 +277,21 @@ describe('projectCatalog buildTracks / raceBuildCosts', () => {
     expect(projected.buildTracks.zerg.map((t) => t.buildingName)).toEqual(['Spawning Pool', "Queen's Nest", 'Spire'])
   })
 
-  it('resolves a spot unit (terran siege tank) to a bare unitDefId, its printed name, and cost', () => {
+  it('resolves a spot unit (terran siege tank) to the RAW wire unitDefId, its printed name, and cost', () => {
     const factory = projected.buildTracks.terran.find((t) => t.track === 'SECOND')
     const siegeTank = factory?.units.find((u) => u.name === 'Siege Tank')
+    // RAW wire id (`terran_siege_tank`), NOT the stripped model-registry id (`siegetank`) — see
+    // `BuildableUnitDef`'s doc in `engine/types.ts`. Stripping only happens at model-lookup time.
     expect(siegeTank).toEqual({
-      unitDefId: unitDefId('siegetank'),
+      unitDefId: unitDefId('terran_siege_tank'),
       name: 'Siege Tank',
       cost: { crystal: 1, gas: 1 },
     })
-    // The whole point of normalizing to the bare id: the 3D model registry must recognize it.
-    expect(Object.prototype.hasOwnProperty.call(UNIT_MODEL_DEFS, siegeTank!.unitDefId)).toBe(true)
+    // The 3D model registry only recognizes the STRIPPED id — confirms `wireUnitTypeToDefId`
+    // (applied at lookup time, e.g. `buildModels.tsx`'s `ModelView`) still resolves a real model.
+    expect(Object.prototype.hasOwnProperty.call(UNIT_MODEL_DEFS, wireUnitTypeToDefId(siegeTank!.unitDefId))).toBe(
+      true,
+    )
   })
 
   it("orders each track's units by the unlocking building's level", () => {
@@ -301,14 +307,17 @@ describe('projectCatalog buildTracks / raceBuildCosts', () => {
     })
   })
 
-  it('every buildTracks unitDefId, across all races, is a known key of UNIT_MODEL_DEFS (live projection)', () => {
+  it('every buildTracks unitDefId, across all races, STRIPS to a known key of UNIT_MODEL_DEFS (live projection)', () => {
+    // Live buildTracks ids are RAW wire ids (`terran_siege_tank`), never direct UNIT_MODEL_DEFS
+    // keys — a consumer must strip via `wireUnitTypeToDefId` at the point of model lookup (see
+    // `buildModels.tsx`'s `ModelView`) exactly as `unitDefSpaces.test.ts` pins as the contract.
     const races: Race[] = ['terran', 'protoss', 'zerg']
     for (const race of races) {
       for (const track of projected.buildTracks[race]) {
         for (const unit of track.units) {
           expect(
-            Object.prototype.hasOwnProperty.call(UNIT_MODEL_DEFS, unit.unitDefId),
-            `${race}/${track.track}: ${unit.unitDefId} (${unit.name}) missing from UNIT_MODEL_DEFS`,
+            Object.prototype.hasOwnProperty.call(UNIT_MODEL_DEFS, wireUnitTypeToDefId(unit.unitDefId)),
+            `${race}/${track.track}: ${unit.unitDefId} (${unit.name}) missing from UNIT_MODEL_DEFS after stripping`,
           ).toBe(true)
         }
       }

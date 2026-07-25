@@ -12,6 +12,7 @@
 import { Canvas } from '@react-three/fiber'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { Race } from '../../engine/types'
+import type { LeaderSlug } from '../../state/factions'
 import { BuildLights, ModelView } from './buildModels'
 import { useBuildDrag } from './buildDragApi'
 import type { PlacedItemKind } from './buildComposition'
@@ -22,12 +23,14 @@ export function ModelTile({
   label,
   race,
   color,
+  leaderSlug,
 }: {
   kind: PlacedItemKind
   unitDefId?: string
   label: string
   race: Race
   color: string
+  leaderSlug: LeaderSlug
 }) {
   const { startDrag } = useBuildDrag()
 
@@ -54,7 +57,7 @@ export function ModelTile({
           onCreated={({ camera }) => camera.lookAt(0, 0.18, 0)}
         >
           <BuildLights />
-          <ModelView kind={kind} unitDefId={unitDefId} race={race} color={color} />
+          <ModelView kind={kind} unitDefId={unitDefId} race={race} color={color} leaderSlug={leaderSlug} />
         </Canvas>
       </div>
       <span className="build-model-tile__label">{label}</span>

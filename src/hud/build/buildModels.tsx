@@ -1,74 +1,96 @@
 /**
  * Shared R3F building blocks for BOTH build modals' 3D content — the single place that maps a
- * "thing to build" (worker / transport / a specific unit) onto a rendered mesh, so the draggable
- * source tiles (building modal) and the free-placed parking pieces render the SAME model for the
- * same thing.
+ * "thing to build" (worker / transport / a specific unit) onto a rendered mesh, so the free-placed
+ * parking pieces render the right thing for each kind (the building modal's own draggable source
+ * tiles are now flat `<ImageTile>`s for worker/transport — see that file's header — and `ModelTile`
+ * for units; this module is still shared by both surfaces for `ModelTile`'s unit path and every
+ * parking-space representation).
  *
- * Models resolved from REAL committed assets:
- *  - units + workers: the per-unit `.obj` via `unitModelUrl` (worker = the race's builder unit —
- *    scv/probe/drone), painted in the faction color by `<UnitModel>` exactly as on the map.
- *  - transport: the transport coin `coin8.obj` via `useTransportModel`, but painted with a SOLID
- *    faction-color material rather than textured — the per-leader `transport.jpg` is a git-lfs
- *    placeholder in this environment (won't decode), and a solid coin reads cleanly and needs no
- *    texture load. Documented choice per the brief (coin geometry is real; only the skin is
- *    dropped).
+ * Models/art resolved from REAL committed assets (iteration 4, Stream A corrected two stale
+ * "git-lfs placeholder" workarounds here — both `marker/special/{worker,transport}.jpg` decode
+ * fine and are real, full-quality progressive JPEGs, verified 1024x1024 / 672x280 per leader):
+ *  - units: the per-unit `.obj` via `unitModelUrl`, painted in the faction color by `<UnitModel>`
+ *    exactly as on the map.
+ *  - worker: a flat, alpha-keyed textured quad (`WorkerMarker`, below) using the SAME processed
+ *    icon (`factionWorkerIconArt`) the building modal's flat tile shows — lying on the ground like
+ *    the real marker disc it represents. Replaces the previous "race builder `.obj` (scv/probe/
+ *    drone) with its UVs stripped and painted solid, then `WORKER_MODEL_SCALE = 0.074` to undo
+ *    `useUnitModel`'s height normalization inflating a flat marker disc ~19x" workaround — that
+ *    scale constant and its justification are gone entirely, not just unused.
+ *  - transport: `RouteMarkerToken` (`src/scene/map/tokens/RouteMarkerToken.tsx`) reused as-is —
+ *    the SAME textured-coin component the map's route snappoints render, rather than a second,
+ *    untextured "upright solid-color coin" path. Replaces the previous `TransportCoin` (a solid
+ *    faction-color material on the same `coin8.obj` geometry, stood upright specifically to avoid
+ *    looking like a flat disc without a texture to distinguish its two faces) — now that the real
+ *    `transport.jpg` texture is available, the coin can just lie flat like it does on the map.
  */
-import { Suspense } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
+import * as THREE from 'three'
 import type { Race } from '../../engine/types'
+import type { LeaderSlug } from '../../state/factions'
 import { UnitModel } from '../../scene/map/tokens/UnitModel'
-import { useTransportModel } from '../../scene/map/tokens/useTransportModel'
+import { RouteMarkerToken } from '../../scene/map/tokens/RouteMarkerToken'
 import { unitModelScale, unitModelUrl } from '../../scene/map/tokens/unitModels'
-import { TRANSPORT_COIN_DIAMETER } from '../../scene/sceneConstants'
+import { wireUnitTypeToDefId } from '../../live/projection/unitTypeDefId'
+import { UNIT_MODEL_HEIGHT } from '../../scene/sceneConstants'
+import { factionWorkerIconArt } from './buildAssets'
 import type { PlacedItemKind } from './buildComposition'
 
-/** Each race's worker (builder) unit's bare model-registry id — the model shown for a `worker`
- *  item. All three are real `.obj`s in `UNIT_MODEL_DEFS`. Local to this module (the only place
- *  that maps a `worker` item onto a model). */
-const WORKER_MODEL_BY_RACE: Record<Race, string> = {
-  terran: 'scv',
-  protoss: 'probe',
-  zerg: 'drone',
-}
+/** The flat worker marker's on-screen WIDTH (world units) — sized to read at roughly the same
+ *  visual weight as a unit token (`UNIT_MODEL_HEIGHT`) in the same parking-space camera. Height
+ *  is derived from the loaded texture's own aspect so the marker's true (non-square) silhouette
+ *  isn't stretched into a square. */
+const WORKER_MARKER_WIDTH = UNIT_MODEL_HEIGHT * 1.1
 
-const COIN_MODEL_URL = '/assets/models/coin8.obj'
+/**
+ * A flat, alpha-keyed textured quad lying on the ground plane — the worker's real marker art
+ * (`factionWorkerIconArt`), not a 3D model. Texture loading follows `Planet.tsx`'s / `BaseMarker`'s
+ * per-instance texture effect exactly (load + set `.map` + dispose on unmount/url-change,
+ * StrictMode-safe). `alphaTest` (rather than plain `transparent`) avoids depth-sort artefacts
+ * against the other flat/upright pieces sharing this scene.
+ */
+function WorkerMarker({ leaderSlug, position }: { leaderSlug: LeaderSlug; position?: [number, number, number] }) {
+  const url = factionWorkerIconArt(leaderSlug)
+  const material = useMemo(
+    () => new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.4, side: THREE.DoubleSide }),
+    [],
+  )
+  const [aspect, setAspect] = useState(1) // width/height; corrected once the real texture loads
 
-/** The worker `.obj`s (scv/probe/drone) are flat MARKER discs (raw bbox ~1.9 wide × 0.1 tall), not
- *  standing figures — so `useUnitModel`'s HEIGHT normalization (to `UNIT_MODEL_HEIGHT`) inflates
- *  their width ~19x, rendering a giant slab. This uniform down-scale brings a worker back to a
- *  unit-token-sized flat coin lying on the ground (its natural marker shape), the same way the
- *  transport renders as a flat coin. Chosen so the disc's footprint ≈ a unit's; only workers need
- *  it (units are already correctly proportioned). */
-const WORKER_MODEL_SCALE = 0.074
+  useEffect(() => {
+    let disposed = false
+    let texture: THREE.Texture | null = null
+    const loader = new THREE.TextureLoader()
+    loader.load(url, (tex) => {
+      if (disposed) {
+        tex.dispose()
+        return
+      }
+      tex.colorSpace = THREE.SRGBColorSpace
+      texture = tex
+      material.map = tex
+      material.needsUpdate = true
+      const { width, height } = tex.image as { width: number; height: number }
+      if (width > 0 && height > 0) setAspect(width / height)
+    })
+    return () => {
+      disposed = true
+      if (texture) {
+        material.map = null
+        texture.dispose()
+      }
+    }
+  }, [url, material])
+  useEffect(() => () => material.dispose(), [material])
 
-/** The render scale for a build-thing's model: workers get the flat-disc correction above; units
- *  keep their own per-type multiplier; (transport takes the coin path, not this). */
-function modelScaleFor(kind: PlacedItemKind, unitDefId: string | undefined): number {
-  if (kind === 'worker') return WORKER_MODEL_SCALE
-  return unitModelScale(unitDefId)
-}
+  const width = WORKER_MARKER_WIDTH
+  const height = width / aspect
 
-/** How much to enlarge the normalized transport coin (diameter `TRANSPORT_COIN_DIAMETER` ≈ 0.38)
- *  so it reads clearly at the modal cameras. */
-const TRANSPORT_RENDER_SCALE = 1.6
-
-/** The transport coin, painted a solid faction color (see the file header for why the texture is
- *  dropped). Stood UPRIGHT (on its edge, cap facing the camera) rather than lying flat — the raw
- *  `coin8.obj` is a flat 2×2×0.1 disc, so on the ground it'd read as a thin sliver indistinguishable
- *  from the flat worker marker; upright it's an unmistakable standing coin. Lifted so its bottom
- *  edge sits at the ground plane. */
-function TransportCoin({ color, position }: { color: string; position?: [number, number, number] }) {
-  const geometry = useTransportModel(COIN_MODEL_URL)
   return (
-    <group position={position}>
-      <group
-        rotation={[Math.PI / 2, 0, 0]}
-        scale={TRANSPORT_RENDER_SCALE}
-        position={[0, (TRANSPORT_COIN_DIAMETER / 2) * TRANSPORT_RENDER_SCALE, 0]}
-      >
-        <mesh geometry={geometry}>
-          <meshStandardMaterial color={color} roughness={0.5} metalness={0.2} />
-        </mesh>
-      </group>
+    <group position={position} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh material={material}>
+        <planeGeometry args={[width, height]} />
+      </mesh>
     </group>
   )
 }
@@ -85,36 +107,56 @@ export function BuildLights() {
   )
 }
 
-/** Render one build-thing's model at `position` (default origin). Wrapped in its own `<Suspense>`
- *  so an individual model still loading never blanks its whole canvas. `kind: 'unit'` uses its own
- *  per-unit model + size multiplier; `worker` uses the race builder model; `transport` the coin. */
+/** Render one build-thing's model/art at `position` (default origin). Wrapped in its own
+ *  `<Suspense>` so an individual model still loading never blanks its whole canvas. `kind: 'unit'`
+ *  uses its own per-unit model + size multiplier; `worker` the flat textured marker; `transport`
+ *  the real textured coin (`RouteMarkerToken`, reused from the map).
+ *
+ * `unitDefId` arrives in the WIRE-CONTRACT id space (a `BuildableUnitDef.unitDefId` /
+ * `PlacedItem.unitDefId` — see their docs in `engine/types.ts`/`buildComposition.ts`): the raw,
+ * race-prefixed catalog id in live mode (`terran_marine`), or a mock fixture's single bare id
+ * space. This is the ONE place that id gets stripped to the bare model-registry id
+ * (`wireUnitTypeToDefId`, e.g. `terran_marine` -> `marine`) before resolving a model — deliberately
+ * at the point of lookup, not earlier, so every other consumer of `unitDefId` (legality checks,
+ * drop-target matching, the submitted `BuildUnit`) keeps comparing wire ids against wire ids.
+ * `wireUnitTypeToDefId` is idempotent on an already-bare id (no recognized race prefix, no
+ * underscores), so this is a no-op in mock mode — mock mode's rendering is unaffected. */
 export function ModelView({
   kind,
   unitDefId,
   race,
   color,
+  leaderSlug,
   position,
 }: {
   kind: PlacedItemKind
   unitDefId?: string
   race: Race
   color: string
+  leaderSlug: LeaderSlug
   position?: [number, number, number]
 }) {
   if (kind === 'transport') {
     return (
       <Suspense fallback={null}>
-        <TransportCoin color={color} position={position} />
+        <RouteMarkerToken leaderSlug={leaderSlug} position={position} />
       </Suspense>
     )
   }
-  const modelDefId = kind === 'worker' ? WORKER_MODEL_BY_RACE[race] : unitDefId
+  if (kind === 'worker') {
+    return (
+      <Suspense fallback={null}>
+        <WorkerMarker leaderSlug={leaderSlug} position={position} />
+      </Suspense>
+    )
+  }
+  const modelDefId = unitDefId ? wireUnitTypeToDefId(unitDefId) : undefined
   return (
     <Suspense fallback={null}>
       <UnitModel
         modelUrl={unitModelUrl(modelDefId, race)}
         color={color}
-        scale={modelScaleFor(kind, unitDefId)}
+        scale={unitModelScale(modelDefId)}
         position={position}
       />
     </Suspense>

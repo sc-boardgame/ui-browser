@@ -84,7 +84,10 @@
   justify-content: center;
   gap: var(--space-2);
   margin-bottom: var(--space-2);
-  min-height: 92px;
+  /* Iteration 4: the icon box below grew from a 64x64 square (which letterboxed a full two-face
+     scan into an unreadable sliver) to a ~2.1-aspect landscape box matching a trimmed front band
+     (~900x430 source). The strip needs the extra height to fit it without clipping. */
+  min-height: 116px;
 }
 
 .build-track-tab {
@@ -117,8 +120,12 @@
 }
 
 .build-track-tab__icon {
-  width: 64px;
-  height: 64px;
+  /* Iteration 4: was 64x64 (square) — `object-fit: contain` on a two-face two-sided scan crammed
+     a doubled trapezoid into a tiny box (item 3). Now sized for the PROCESSED front-face-only
+     icon's real aspect (a trimmed front band is ≈900x430 ≈ 2.1), so the single trapezoid actually
+     reads at a reasonable size instead of shrinking to fit a square it was never shaped for. */
+  width: 148px;
+  height: 68px;
   object-fit: contain;
   border-radius: var(--radius-sm);
   background: rgba(255, 255, 255, 0.04);
@@ -186,6 +193,15 @@
 .build-model-tile__canvas {
   width: 100%;
   height: 64px;
+}
+
+/* `<ImageTile>`'s art (worker/transport processed icons) sits in the same box a `<ModelTile>`'s
+   mini `<Canvas>` would — sized/positioned identically so both tile kinds sit flush in the
+   `build-modal__flat` grid. */
+.build-model-tile__image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .build-model-tile__label {

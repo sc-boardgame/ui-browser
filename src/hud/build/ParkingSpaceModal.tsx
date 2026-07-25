@@ -6,7 +6,9 @@
  *     registered as the drag drop target (`parkingDropTarget.ts`) so `BuildDragContext` can
  *     hit-test releases against it.
  *   - TWO labelled readout areas below it (Iteration 4, doc .../iteration4/03 §5 — replaces the
- *     old single `crystal N gas N` cost strip):
+ *     old single `crystal N gas N` cost strip, which used to show the resource-cost marker art
+ *     alongside the numbers — a real, full-quality shared strip, `resourcemarkers.jpg`, not a
+ *     git-lfs placeholder; see `buildAssets.ts`'s header):
  *       - **Requested** — the whole cart's cost, unchanged arithmetic
  *         (`totalCost(placedItemsToBuildItems(items), tracks, raceCosts)`, `buildCost.ts`, already
  *         pure + tested). Only the labels changed — the blue resource is called Minerals now,
@@ -44,6 +46,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BuildingTrack, RaceBuildCosts, Race, ResourceCost } from '../../engine/types'
+import type { LeaderSlug } from '../../state/factions'
 import { useGameStore } from '../../state/gameStore'
 import { useBuildStagingStore } from '../../state/buildStagingStore'
 import { useIsLiveMode } from '../../live/liveReact'
@@ -106,11 +109,13 @@ function ResourceArea({
 export function ParkingSpaceModal({
   race,
   color,
+  leaderSlug,
   tracks,
   raceCosts,
 }: {
   race: Race
   color: string
+  leaderSlug: LeaderSlug
   tracks: BuildingTrack[]
   raceCosts: RaceBuildCosts
 }) {
@@ -162,6 +167,7 @@ export function ParkingSpaceModal({
           items={items}
           race={race}
           color={color}
+          leaderSlug={leaderSlug}
           startDrag={startDrag}
           onHoverItem={setHoveredItemId}
         />

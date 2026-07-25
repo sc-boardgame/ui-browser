@@ -14,14 +14,17 @@
 import type { BuildItem } from './buildCost'
 
 /** The three kinds of thing this phase of the build command can place. `worker`/`transport` are
- *  the two flat (non-track) purchases; `unit` names a specific buildable unit by its BARE
- *  model-registry id (a `BuildableUnitDef.unitDefId`, e.g. `'siegetank'`). */
+ *  the two flat (non-track) purchases; `unit` names a specific buildable unit by its
+ *  `BuildableUnitDef.unitDefId` — the wire-contract id (e.g. `'terran_siege_tank'` in live mode),
+ *  not a model-registry id; see that field's doc in `engine/types.ts` for why. */
 export type PlacedItemKind = 'worker' | 'transport' | 'unit'
 
 /** One thing dropped into the free-placement parking space. `x`/`y` are NORMALIZED (0..1) within
  *  the parking drop area — resolution-independent, so the same composition renders identically at
  *  any modal size (the parking Canvas maps them to world coordinates at render time). `unitDefId`
- *  is present only for `kind: 'unit'`. */
+ *  is present only for `kind: 'unit'`, and stays in the wire-contract id space end to end (see
+ *  `PlacedItemKind`'s doc above) — any 3D-model lookup strips it separately, at the point of
+ *  lookup. */
 export interface PlacedItem {
   id: string
   kind: PlacedItemKind

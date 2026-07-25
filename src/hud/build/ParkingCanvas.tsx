@@ -32,6 +32,7 @@ import { Canvas } from '@react-three/fiber'
 import type { Race } from '../../engine/types'
 import { useBuildableNow, useIsLiveMode } from '../../live/liveReact'
 import { usePlacementStore } from '../../state/placementStore'
+import type { LeaderSlug } from '../../state/factions'
 import { BuildLights, ModelView } from './buildModels'
 import type { BuildDragApi } from './buildDragApi'
 import { useBuildStore } from './buildStore'
@@ -57,6 +58,7 @@ function ParkedItem({
   item,
   race,
   color,
+  leaderSlug,
   label,
   startDrag,
   onHoverItem,
@@ -64,6 +66,7 @@ function ParkedItem({
   item: PlacedItem
   race: Race
   color: string
+  leaderSlug: LeaderSlug
   label: string
   startDrag: BuildDragApi['startDrag']
   onHoverItem?: (id: string | null) => void
@@ -105,6 +108,7 @@ function ParkedItem({
         unitDefId={item.unitDefId}
         race={race}
         color={color}
+        leaderSlug={leaderSlug}
         position={toWorld(item)}
       />
     </group>
@@ -115,12 +119,14 @@ export function ParkingCanvas({
   items,
   race,
   color,
+  leaderSlug,
   startDrag,
   onHoverItem,
 }: {
   items: PlacedItem[]
   race: Race
   color: string
+  leaderSlug: LeaderSlug
   /** The build overlay's shared drag controller, read from context by `ParkingSpaceModal` — see
    *  this file's header for why it is a prop and not a `useBuildDrag()` call in here. */
   startDrag: BuildDragApi['startDrag']
@@ -141,6 +147,7 @@ export function ParkingCanvas({
           item={item}
           race={race}
           color={color}
+          leaderSlug={leaderSlug}
           label={item.unitDefId ?? item.kind}
           startDrag={startDrag}
           onHoverItem={onHoverItem}

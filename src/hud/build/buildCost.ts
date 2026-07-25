@@ -13,8 +13,9 @@
 import type { BuildingTrack, RaceBuildCosts, ResourceCost } from '../../engine/types'
 
 /** One buildable thing the modal's cart/order can contain: the two flat (non-track) purchases,
- *  or a specific buildable unit by its BARE model-registry id (a `BuildableUnitDef.unitDefId`,
- *  e.g. `'siegetank'` — see `BuildingTrack`'s own doc comment in `engine/types.ts`). */
+ *  or a specific buildable unit by its `BuildableUnitDef.unitDefId` — the wire-contract id (e.g.
+ *  `'terran_siege_tank'` in live mode), not a model-registry id; see that field's own doc comment
+ *  in `engine/types.ts`. */
 export type BuildItem = { kind: 'worker' } | { kind: 'transport' } | { kind: 'unit'; unitDefId: string }
 
 const ZERO_COST: ResourceCost = { crystal: 0, gas: 0 }
