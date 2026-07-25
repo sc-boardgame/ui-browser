@@ -24,8 +24,8 @@
  * canonical payment (this isn't a collapsed combinatorial count to pre-select from).
  */
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { buildMenuTree, labelOrder, topFrame } from 'sc-console/core'
-import type { CatalogIndex, Command, Frame, MenuNode, PlayerView } from 'sc-console/core'
+import { buildMenuTree } from 'sc-console/core'
+import type { Command, MenuNode, PlayerView } from 'sc-console/core'
 import { useConsole } from './useConsole'
 import { useConsoleStore } from './consoleStore'
 import {
@@ -36,46 +36,11 @@ import {
   menuReducer,
   seatChangeForcesMenuRebuild,
 } from './menuNav'
+import { contextBanner } from './contextBanner'
 import { ConfirmSend } from './ConfirmSend'
 import './DoMenu.css'
 
 const NAV_HINT = '(menu navigation is local — nothing reaches the game until you confirm Send)'
-
-function planetName(catalog: CatalogIndex | undefined, id: string): string {
-  return catalog ? catalog.planetName(id) : id
-}
-
-/** Presentation-only "why these commands are on offer" banner from the view's top frame (§4.1). */
-function contextBanner(view: PlayerView, catalog: CatalogIndex | undefined): string {
-  const frame: Frame | undefined = topFrame(view)
-  if (!frame) return 'your move'
-  switch (frame['@kind']) {
-    case 'SetupFrame':
-      if (frame.pendingBaseDecision)
-        return `Setup — base decision owed for ${planetName(catalog, frame.pendingBaseDecision.planet)}`
-      if (frame.pendingZAxisRoutePlacement.length > 0)
-        return `Setup — z-axis route placement (${frame.pendingZAxisRoutePlacement.join(', ')} to act)`
-      return `Setup — step ${frame.step}`
-    case 'PlanningFrame':
-      return 'Planning — place an order'
-    case 'ExecutionFrame':
-      return frame.revealed
-        ? `Order revealed: ${labelOrder(frame.revealed)} — execute it or take an event card`
-        : 'Your execution turn — reveal an order first'
-    case 'BuildFrame':
-      return `Build order on ${planetName(catalog, frame.planet)} — step ${frame.step} (built ${frame.unitsBuilt}) · pass advances`
-    case 'MobilizeFrame':
-      return `Mobilize on ${planetName(catalog, frame.planet)} — move/transport units, or pass to close`
-    case 'BattleFrame':
-      return `Battle on ${planetName(catalog, frame.planet)} area ${frame.areaIndex} — step ${frame.step}${frame.awaiting ? ` (${frame.awaiting} to act)` : ''}`
-    case 'RegroupingFrame':
-      return 'Regrouping — play event cards / discard to hand limit'
-    case 'GameOverFrame':
-      return `Game over — ${frame.kind} victory: ${frame.winners.join(', ')}`
-    default:
-      return 'your move'
-  }
-}
 
 type Screen =
   | { kind: 'button' }

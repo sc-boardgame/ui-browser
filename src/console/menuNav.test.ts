@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildMenuTree } from 'sc-console/core'
-import type { Command, LabelCtx, MenuNode, PlaceOrder } from 'sc-console/core'
+import type { Command, LabelCtx, MenuNode, OrderId, PlaceOrder } from 'sc-console/core'
 import {
   currentLevel,
   editableAspects,
@@ -183,5 +183,96 @@ describe('seatChangeForcesMenuRebuild', () => {
 
   it('forces a rebuild on the FIRST seat becoming active under an open menu', () => {
     expect(seatChangeForcesMenuRebuild(null, 'player1', true)).toBe(true)
+  })
+})
+
+// M9's 8 new combat-ability commands (Steps 2/7/8/Mobilize's Recall) — proves the menu tree
+// builds leaves for every one of them with zero new client rulebook (they flow through the
+// same generic `COMMAND_SPECS`/`buildMenuTree` dispatch every other command uses), and that
+// `UseStartOfBattleAbility` — the one payment-bearing new command — is the only one of the
+// eight that declares an editable aspect (routing it to `PaymentEditor` via `editorFor`).
+describe('M9 combat-ability commands — menu tree + editable aspects', () => {
+  const battleOrder: OrderId = { owner: 'player1', type: 'MOBILIZE', special: false, index: 0 }
+
+  const m9Commands: Command[] = [
+    { '@type': 'PassStartOfBattleAbilities', player: 'player1', order: battleOrder },
+    {
+      '@type': 'UseStartOfBattleAbility',
+      player: 'player1',
+      order: battleOrder,
+      ability: 7,
+      payment: [],
+    },
+    { '@type': 'UseConsume', player: 'player1', order: battleOrder, ability: 7, unitToDestroy: null },
+    {
+      '@type': 'WithdrawCloakedUnit',
+      player: 'player1',
+      order: battleOrder,
+      skirmishIndex: 0,
+      destAreaIndex: 1,
+    },
+    {
+      '@type': 'DeclineCloakWithdrawal',
+      player: 'player1',
+      order: battleOrder,
+      skirmishIndex: 0,
+    },
+    {
+      '@type': 'ChooseEndOfDestroyUnitsCasualty',
+      player: 'player1',
+      order: battleOrder,
+      skirmishIndex: 0,
+      target: { type: 'zerg_zergling', index: 1 },
+    },
+    {
+      '@type': 'UseRecall',
+      player: 'player1',
+      order: battleOrder,
+      unit: { type: 'protoss_arbiter', index: 1 },
+      destAreaIndex: 0,
+    },
+    {
+      '@type': 'ChooseSplashCasualty',
+      player: 'player1',
+      order: battleOrder,
+      target: { type: 'terran_marine', index: 2 },
+    },
+  ]
+
+  it('builds a menu tree — one group per type, one leaf each — without throwing', () => {
+    const root = buildMenuTree(m9Commands, ctx)
+    expect(root).toHaveLength(m9Commands.length)
+    expect(root.every((n) => n.kind === 'group')).toBe(true)
+
+    const seenTypes = new Set<string>()
+    for (const group of root) {
+      if (group.kind !== 'group') continue
+      const children = group.children()
+      expect(children).toHaveLength(1)
+      const leaf = children[0]!
+      expect(leaf.kind).toBe('leaf')
+      if (leaf.kind === 'leaf') seenTypes.add(leaf.command['@type'])
+    }
+    expect(seenTypes).toEqual(new Set(m9Commands.map((c) => c['@type'])))
+  })
+
+  it('reports the payment aspect only for UseStartOfBattleAbility', () => {
+    for (const command of m9Commands) {
+      const aspects = editableAspects(command)
+      if (command['@type'] === 'UseStartOfBattleAbility') {
+        expect(aspects).toEqual(['payment'])
+      } else {
+        expect(aspects).toEqual([])
+      }
+    }
+  })
+
+  it('none of the 8 open an editor as a collapsed leaf (no combinatorial list aspect)', () => {
+    const root = buildMenuTree(m9Commands, ctx)
+    for (const group of root) {
+      if (group.kind !== 'group') continue
+      const leaf = group.children()[0]!
+      expect(leafOpensEditor(leaf)).toBe(false)
+    }
   })
 })

@@ -40,8 +40,9 @@ const battleFrame: Frame = {
   attacker: 'player1',
   defender: 'player2',
   skirmishes: [],
-  pendingResolution: null,
-  pendingRetreat: null,
+  pending: null,
+  battleWideDetector: [],
+  triggeredSplash: [],
 }
 
 const setupFrame: Frame = {
