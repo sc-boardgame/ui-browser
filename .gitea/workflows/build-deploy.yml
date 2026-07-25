@@ -172,14 +172,28 @@ jobs:
             DESTINATIONS="$DESTINATIONS --destination ${IMAGE_REPO}/${IMAGE_NAME}:${{ github.ref_name }}"
           fi
 
+          # ── Why --volumes-from and not -v "$PWD:/workspace" ──────────────────────────────
+          # The `docker` CLI here talks to the runner's DIND daemon, so a -v source path is
+          # resolved against THAT daemon's filesystem — where /workspace does not exist. This
+          # job's checkout lives in a named docker volume (GITEA-ACTIONS-TASK-<n>-...) mounted
+          # into this container, so a bind mount would silently hand kaniko an EMPTY context and
+          # fail on a missing Dockerfile. Verified on the live runner: `ls /workspace` inside the
+          # dind container returns "No such file or directory", while
+          # `docker run --volumes-from $(cat /etc/hostname) alpine ls /workspace/...` lists the
+          # real checkout. act names the job container by its ID and sets the hostname to match,
+          # so /etc/hostname is a reliable self-reference.
+          #
+          # Same trap for kaniko's docker config and the CA file: both live under $PWD, so they
+          # come in with the volume — DOCKER_CONFIG points kaniko at the one in the workspace
+          # rather than bind-mounting /kaniko/.docker.
           docker run --rm \
-            -v "$PWD:/workspace" \
-            -v "$PWD/.docker:/kaniko/.docker" \
+            --volumes-from "$(cat /etc/hostname)" \
+            -e DOCKER_CONFIG="$PWD/.docker" \
             gcr.io/kaniko-project/executor:v1.23.2 \
-            --context /workspace \
-            --dockerfile /workspace/ui-browser/Dockerfile \
+            --context "$PWD" \
+            --dockerfile "$PWD/ui-browser/Dockerfile" \
             $DESTINATIONS \
-            --registry-certificate "${REGISTRY}=/workspace/harbor-ca.crt" \
+            --registry-certificate "${REGISTRY}=$PWD/harbor-ca.crt" \
             --cache=true \
             --cache-repo "${IMAGE_REPO}/${IMAGE_NAME}-cache" \
             --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
