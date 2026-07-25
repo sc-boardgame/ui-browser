@@ -1,0 +1,13 @@
+# Patterns to ignore when packaging the chart.
+.DS_Store
+.git/
+.gitignore
+*.tmproj
+*.swp
+*.bak
+*.orig
+.idea/
+.vscode/
+
+# ops-values.yaml is NOT ignored on purpose: Argo CD reads it out of the repo tree as a second
+# values file, and `helm package` including it keeps a packaged chart self-describing.

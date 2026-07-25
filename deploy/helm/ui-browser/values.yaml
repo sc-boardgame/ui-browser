@@ -1,0 +1,216 @@
+# ─────────────────────────────────────────────────────────────────────────────────────────────
+# Defaults target the COPJO single-node OpenShift cluster (api.example.com): Harbor at
+# registry.example.com, apps on *.apps.example.com, `restricted-v2` SCC (arbitrary UID).
+# Everything cluster-specific is a value, so the same chart renders on vanilla Kubernetes with
+# route.enabled=false / ingress.enabled=true.
+#
+# The CI deploy job rewrites ONLY `image.tag`, and it writes it to ops-values.yaml — never here.
+# ─────────────────────────────────────────────────────────────────────────────────────────────
+
+nameOverride: ""
+fullnameOverride: ""
+
+replicaCount: 2
+
+image:
+  registry: registry.example.com
+  repository: sc-boardgame/ui-browser
+  # Empty = fall back to .Chart.AppVersion. ops-values.yaml (bumped by the Gitea deploy job)
+  # sets the real tag; `digest` wins over `tag` when both are set.
+  tag: ""
+  digest: ""
+  pullPolicy: IfNotPresent
+
+# Pull secret for Harbor. Created out of band (`oc create secret docker-registry ...`) and
+# referenced by name — the skill's rule is that no secret material lives in a values file, and
+# Argo CD renders with `helm template`, which cannot `lookup` an existing one.
+imagePullSecrets:
+  - name: harbor-pull
+
+# ── The game server this front end proxies to ───────────────────────────────────────────────
+# Not cosmetic: the SPA issues relative requests because the server sends no CORS headers, so
+# without a working upstream the console panel cannot connect at all.
+server:
+  # Service name (same namespace) or any resolvable host.
+  host: sc-server
+  port: 7070
+  # Set to override host:port wholesale, e.g. "sc-server.sc-boardgame.svc.cluster.local:7070".
+  # NO scheme — it lands verbatim in an nginx `upstream server` directive.
+  upstream: ""
+
+# ── /admin proxying ─────────────────────────────────────────────────────────────────────────
+# Off by default. /admin mints seats and provisions games; anyone who reaches it with the admin
+# token owns the deployment. Prefer a second Release with admin.enabled=true behind an
+# internal-only Route over flipping this on the public one.
+admin:
+  enabled: false
+
+nginx:
+  clientMaxBodySize: 8m
+  # Full replacement for the image's rendered /etc/nginx/conf.d/default.conf. When non-empty the
+  # chart ships it as a ConfigMap, mounts it over the whole conf.d directory, and points the
+  # entrypoint's template dir at an empty directory so it does not try to write into that
+  # read-only mount. `server.*` and `admin.*` are then ignored — you own the whole file.
+  customConfig: ""
+
+service:
+  type: ClusterIP
+  port: 8080
+  annotations: {}
+  labels: {}
+
+# ── OpenShift Route (the cluster's normal ingress path) ─────────────────────────────────────
+route:
+  enabled: true
+  host: ui-browser.apps.example.com
+  # `edge` terminates TLS at the router with the default wildcard cert — the same posture every
+  # other app on this cluster uses.
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+  annotations:
+    # The SSE feed is a long-lived response. The router's default 30s server timeout would cut
+    # /api/events and force a reconnect loop; an hour matches the nginx proxy_read_timeout.
+    haproxy.router.openshift.io/timeout: 1h
+  labels: {}
+
+# ── Plain-Kubernetes ingress (alternative to route) ─────────────────────────────────────────
+ingress:
+  enabled: false
+  className: ""
+  annotations:
+    # nginx-ingress equivalents of the two things that matter for SSE.
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+  hosts:
+    - host: ui-browser.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  automountServiceAccountToken: false
+
+# ── Pod / container security ────────────────────────────────────────────────────────────────
+# Deliberately no runAsUser: OpenShift's restricted-v2 SCC assigns a UID from the namespace
+# range and rejects a pinned one. The image is nginx-unprivileged, which tolerates any UID as
+# long as GID 0 can write the paths below (the Dockerfile chgrp's them).
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+# With readOnlyRootFilesystem the entrypoint still has to render its template and nginx still
+# has to write caches and a pid file. These emptyDirs are exactly those paths — removing one
+# turns into a CrashLoopBackOff, not a subtle degradation.
+writableVolumes:
+  enabled: true
+  confd:
+    sizeLimit: 1Mi
+  cache:
+    sizeLimit: 64Mi
+  tmp:
+    sizeLimit: 16Mi
+
+resources:
+  requests:
+    cpu: 25m
+    memory: 64Mi
+  limits:
+    # No CPU limit on purpose: throttling a request-serving process to hit an arbitrary ceiling
+    # trades latency for nothing on a single-node cluster. Memory IS capped — a leak should be
+    # OOM-killed rather than pressuring the one node everything else runs on.
+    memory: 256Mi
+
+# Probes hit /healthz, which nginx answers itself. Pointing them at anything proxied would let a
+# game-server outage restart-loop the static front end.
+probes:
+  startup:
+    enabled: true
+    initialDelaySeconds: 2
+    periodSeconds: 2
+    failureThreshold: 15
+    timeoutSeconds: 2
+  liveness:
+    enabled: true
+    periodSeconds: 10
+    failureThreshold: 3
+    timeoutSeconds: 2
+  readiness:
+    enabled: true
+    periodSeconds: 5
+    failureThreshold: 3
+    timeoutSeconds: 2
+
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 80
+  targetMemoryUtilizationPercentage: ""
+
+# Off by default: on a single-node cluster a PDB is what stands between you and a node drain
+# that never completes. Turn it on only if this ever runs somewhere with more than one node.
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+  maxUnavailable: ""
+
+# Off by default because it is only correct once you know the cluster's policy posture; the
+# template encodes the right shape for this app (ingress from the router, egress to the game
+# server + DNS) so enabling it is a one-line change rather than a research project.
+networkPolicy:
+  enabled: false
+  # Namespace selector matching the OpenShift router pods.
+  ingressNamespaceSelector:
+    matchLabels:
+      policy-group.network.openshift.io/ingress: ""
+  # Extra selectors allowed to reach the SPA (e.g. a monitoring namespace).
+  extraIngress: []
+  # Where the nginx proxy is allowed to talk. Defaults to the game server pods in this namespace.
+  serverPodSelector:
+    matchLabels:
+      app.kubernetes.io/name: sc-server
+
+podAnnotations: {}
+podLabels: {}
+commonLabels: {}
+commonAnnotations: {}
+
+priorityClassName: ""
+nodeSelector: {}
+tolerations: []
+affinity: {}
+# Empty by default: on SNO every replica lands on the same node and a spread constraint with
+# whenUnsatisfiable=DoNotSchedule would leave the second pod Pending forever.
+topologySpreadConstraints: []
+
+# Extra environment for the nginx container (the SC_* vars the conf template reads are set by
+# the chart itself — anything here is additive).
+extraEnv: []
+extraVolumes: []
+extraVolumeMounts: []
+
+# `helm test` support: a pod that asserts /healthz, the SPA shell, and the history fallback.
+tests:
+  enabled: true
+  # Empty = run the release's own image (busybox wget/grep are already in it, so no extra pull
+  # and no second pull-secret). Override only if you need a different toolset.
+  image: ""

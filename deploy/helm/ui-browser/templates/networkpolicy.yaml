@@ -1,0 +1,46 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- /*
+Ingress: the OpenShift router (so the Route works) plus anything in `extraIngress`.
+Egress: DNS, and the game server this proxy fronts — nothing else. That second rule is the point
+of the policy: nginx here is a reverse proxy, and a reverse proxy that can reach arbitrary
+in-cluster addresses is an SSRF pivot waiting for a config mistake.
+*/}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "ui-browser.fullname" . }}
+  labels:
+    {{- include "ui-browser.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ui-browser.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            {{- toYaml .Values.networkPolicy.ingressNamespaceSelector | nindent 12 }}
+        {{- with .Values.networkPolicy.extraIngress }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    # DNS. Without this the upstream name never resolves and every proxied request 502s.
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - podSelector:
+            {{- toYaml .Values.networkPolicy.serverPodSelector | nindent 12 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.server.port }}
+{{- end }}

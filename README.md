@@ -45,9 +45,20 @@ The dev server proxies `/api` and `/admin` to `http://localhost:7070` (override 
 headers, so this proxy is the permanent architecture, not a dev hack. Paste a seat token into the
 console panel's connection form, then flip the "Map: live" toggle.
 
-For production, put a reverse proxy in front with the same routing — see
-[`deploy/`](deploy/README.md) for nginx/Caddy references, including the one hard requirement:
+For production the same routing is baked into the container image: nginx serves the built SPA and
+reverse-proxies `/api` + `/admin` to the game server. The image, the Helm chart, the Argo CD
+wiring and the CI/CD pipeline all live under [`deploy/`](deploy/README.md) — along with the
+nginx/Caddy references for fronting the SPA yourself, and the one hard requirement either way:
 **never buffer `/api/events`** (SSE).
+
+```sh
+cd .. && docker build -f ui-browser/Dockerfile -t ui-browser:dev .   # context = the PARENT dir
+docker run --rm -p 8080:8080 -e SC_SERVER_UPSTREAM=host.docker.internal:7070 ui-browser:dev
+```
+
+The parent build context is not a quirk: `sc-console` is a `file:../ui-console` dependency, so
+the sibling checkout has to be inside the context — exactly like `../server`'s Dockerfile and
+`rulesEngine/`.
 
 Art assets are already committed under `public/assets/`; re-run `npm run prep-assets` after
 changing which files the fixtures reference.
@@ -74,4 +85,6 @@ src/
   panel, live map).
 - [`docs/ui-element-hookup-guide.md`](docs/ui-element-hookup-guide.md) — how to wire a new UI
   affordance to a real server command.
-- [`deploy/README.md`](deploy/README.md) — production reverse-proxy reference.
+- [`deploy/README.md`](deploy/README.md) — deployment: the container image, the Helm chart
+  ([`deploy/helm/ui-browser/`](deploy/helm/ui-browser/README.md)), Argo CD, the GitHub → Gitea →
+  Harbor → Argo CD pipeline, and the reverse-proxy references.

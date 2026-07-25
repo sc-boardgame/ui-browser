@@ -1,0 +1,176 @@
+{{- $customConfig := not (empty .Values.nginx.customConfig) -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ui-browser.fullname" . }}
+  labels:
+    {{- include "ui-browser.labels" . | nindent 4 }}
+  {{- with .Values.commonAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  revisionHistoryLimit: 3
+  strategy:
+    {{- toYaml .Values.strategy | nindent 4 }}
+  selector:
+    matchLabels:
+      {{- include "ui-browser.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- /* Assembled into one dict so the key is omitted entirely when nothing sets it —
+             an empty `annotations:` renders as null and the API server rejects it.
+             checksum/nginx-config rolls the pods when the mounted conf changes; without it the
+             ConfigMap updates in place and the running nginx serves the old config forever. */}}
+      {{- $podAnnotations := merge (dict) .Values.podAnnotations .Values.commonAnnotations }}
+      {{- if $customConfig }}
+      {{- $_ := set $podAnnotations "checksum/nginx-config" (.Values.nginx.customConfig | sha256sum) }}
+      {{- end }}
+      {{- with $podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "ui-browser.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "ui-browser.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: ui-browser
+          image: {{ include "ui-browser.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            # Read by the conf template the image renders at startup (see
+            # deploy/nginx/default.conf.template). With a customConfig mounted these are inert.
+            - name: SC_SERVER_UPSTREAM
+              value: {{ include "ui-browser.serverUpstream" . | quote }}
+            - name: SC_ADMIN_ENABLED
+              value: {{ .Values.admin.enabled | quote }}
+            - name: SC_CLIENT_MAX_BODY_SIZE
+              value: {{ .Values.nginx.clientMaxBodySize | quote }}
+            {{- if $customConfig }}
+            # conf.d is a read-only ConfigMap mount here, so the entrypoint must not try to
+            # render its template into it. This path deliberately DOES NOT EXIST in the image:
+            # a missing template dir makes the envsubst step return silently, whereas an
+            # existing-but-empty one makes it log `ERROR: ... conf.d is not writable`.
+            - name: NGINX_ENVSUBST_TEMPLATE_DIR
+              value: /etc/nginx/templates-disabled
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- if .Values.probes.startup.enabled }}
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: {{ .Values.probes.startup.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.startup.periodSeconds }}
+            failureThreshold: {{ .Values.probes.startup.failureThreshold }}
+            timeoutSeconds: {{ .Values.probes.startup.timeoutSeconds }}
+          {{- end }}
+          {{- if .Values.probes.liveness.enabled }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+            failureThreshold: {{ .Values.probes.liveness.failureThreshold }}
+            timeoutSeconds: {{ .Values.probes.liveness.timeoutSeconds }}
+          {{- end }}
+          {{- if .Values.probes.readiness.enabled }}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
+            failureThreshold: {{ .Values.probes.readiness.failureThreshold }}
+            timeoutSeconds: {{ .Values.probes.readiness.timeoutSeconds }}
+          {{- end }}
+          lifecycle:
+            preStop:
+              # Give the router a moment to stop sending new connections before nginx goes away,
+              # so a rollout does not surface as 502s to whoever is mid-request.
+              exec:
+                command: ["/bin/sh", "-c", "sleep 5"]
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            {{- if $customConfig }}
+            - name: nginx-config
+              mountPath: /etc/nginx/conf.d
+              readOnly: true
+            {{- else if .Values.writableVolumes.enabled }}
+            # The entrypoint renders /etc/nginx/templates/*.template into this directory at
+            # startup, which a read-only root filesystem otherwise forbids.
+            - name: nginx-confd
+              mountPath: /etc/nginx/conf.d
+            {{- end }}
+            {{- if .Values.writableVolumes.enabled }}
+            - name: nginx-cache
+              mountPath: /var/cache/nginx
+            - name: tmp
+              mountPath: /tmp
+            {{- end }}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        {{- if $customConfig }}
+        - name: nginx-config
+          configMap:
+            name: {{ include "ui-browser.configMapName" . }}
+        {{- else if .Values.writableVolumes.enabled }}
+        - name: nginx-confd
+          emptyDir:
+            sizeLimit: {{ .Values.writableVolumes.confd.sizeLimit }}
+        {{- end }}
+        {{- if .Values.writableVolumes.enabled }}
+        - name: nginx-cache
+          emptyDir:
+            sizeLimit: {{ .Values.writableVolumes.cache.sizeLimit }}
+        # nginx-unprivileged writes its pid to /tmp/nginx.pid.
+        - name: tmp
+          emptyDir:
+            sizeLimit: {{ .Values.writableVolumes.tmp.sizeLimit }}
+        {{- end }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

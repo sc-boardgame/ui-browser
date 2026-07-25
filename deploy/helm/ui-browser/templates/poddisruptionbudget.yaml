@@ -1,0 +1,22 @@
+{{- if .Values.podDisruptionBudget.enabled }}
+{{- /*
+Off by default, and that default is load-bearing on this cluster: master-1 is the only node, so
+any PDB that must keep a pod running is also a PDB that can stall the drain a MachineConfig
+reboot performs. Enable it only where there is somewhere else for a pod to go.
+*/}}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "ui-browser.fullname" . }}
+  labels:
+    {{- include "ui-browser.labels" . | nindent 4 }}
+spec:
+  {{- if .Values.podDisruptionBudget.maxUnavailable }}
+  maxUnavailable: {{ .Values.podDisruptionBudget.maxUnavailable }}
+  {{- else }}
+  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "ui-browser.selectorLabels" . | nindent 6 }}
+{{- end }}
