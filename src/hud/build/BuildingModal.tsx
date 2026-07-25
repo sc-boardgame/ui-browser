@@ -7,22 +7,29 @@
  *          sides (click a side marker to select that track), and below it the selected track's
  *          buildable units as draggable 3D model tiles.
  *
- * Every tile is a `<ModelTile>` — a real 3D model, draggable into the parking space. This is a
- * client-only prototype: selecting a track and dragging a tile mutates only the local `buildStore`,
- * never the game state or the server.
+ * The worker/transport tiles are `<ImageTile>`s (a plain, draggable `<img>` of the processed
+ * marker icon) — the brief names the *image assets* for those two, and a mini 3D `<Canvas>` per
+ * tile is unnecessary GPU/context overhead in a modal that also hosts the parking `<Canvas>` and
+ * sits over the map `<Canvas>`. The unit grid below keeps `<ModelTile>` — units genuinely have
+ * models; worker/transport markers genuinely have flat art (see `ImageTile.tsx`'s own header).
+ * This is a client-only prototype: selecting a track and dragging a tile mutates only the local
+ * `buildStore`, never the game state or the server.
  */
 import type { Race } from '../../engine/types'
 import type { BuildingTrack } from '../../engine/types'
 import type { LeaderSlug } from '../../state/factions'
-import { buildingMarkerArt } from './buildAssets'
+import { buildingMarkerFrontArt, factionWorkerIconArt, transportIconArt } from './buildAssets'
 import { buildingMarkerFile } from './buildTrackIcons'
+import { ImageTile } from './ImageTile'
 import { ModelTile } from './ModelTile'
 import { useBuildStore } from './buildStore'
 
 /** One track's marker in the tab strip. The selected marker renders large/highlighted; the two
- *  others render small + greyed and select their track on click. The marker jpg is a git-lfs
- *  placeholder in this env (won't decode), so the building name is always shown as a text label
- *  too — legibility per the brief. */
+ *  others render small + greyed and select their track on click. The image is the PROCESSED
+ *  front-face-only icon (`buildingMarkerFrontArt` — see `scripts/buildArtCrop.mjs`), not the raw
+ *  two-sided scan: rendering the raw jpg here used to show a doubled trapezoid (front+back
+ *  stacked) at a tiny, letterboxed size (item 3). The text label is kept regardless — it names
+ *  the track, which the art alone doesn't (three buildings can look similar at a glance). */
 function TrackTab({
   track,
   leaderSlug,
@@ -44,7 +51,12 @@ function TrackTab({
       title={track.buildingName}
     >
       {file ? (
-        <img className="build-track-tab__icon" src={buildingMarkerArt(leaderSlug, file)} alt="" draggable={false} />
+        <img
+          className="build-track-tab__icon"
+          src={buildingMarkerFrontArt(leaderSlug, file)}
+          alt=""
+          draggable={false}
+        />
       ) : (
         <span className="build-track-tab__icon build-track-tab__icon--placeholder" aria-hidden="true" />
       )}
@@ -77,10 +89,10 @@ export function BuildingModal({
     <div className="build-modal">
       <h2 className="build-modal__title">Build</h2>
 
-      {/* TOP: worker + transport flat purchases. */}
+      {/* TOP: worker + transport flat purchases — processed marker icons, not 3D models. */}
       <div className="build-modal__flat">
-        <ModelTile kind="worker" label="Worker" race={race} color={color} />
-        <ModelTile kind="transport" label="Transport" race={race} color={color} />
+        <ImageTile kind="worker" label="Worker" color={color} src={factionWorkerIconArt(leaderSlug)} />
+        <ImageTile kind="transport" label="Transport" color={color} src={transportIconArt(leaderSlug)} />
       </div>
 
       <div className="build-modal__divider" />
@@ -126,6 +138,7 @@ export function BuildingModal({
               label={unit.name}
               race={race}
               color={color}
+              leaderSlug={leaderSlug}
             />
           ))}
           {selectedTrack && selectedTrack.units.length === 0 && (

@@ -7,12 +7,14 @@
  *     hit-test releases against it.
  *   - a cost strip BELOW it: the crystal/gas cost of the CURRENT composition, live-updating via
  *     `totalCost` as items are added/removed. The resource-cost marker art is shown alongside the
- *     numbers (a git-lfs placeholder in this env), and the totals are always shown as legible text.
+ *     numbers (a real, full-quality shared strip — `resourcemarkers.jpg` — not a placeholder; see
+ *     `buildAssets.ts`'s header), and the totals are always shown as legible text too.
  *
  * Client-only prototype: the cost is computed locally from the catalog; nothing is sent anywhere.
  */
 import { useEffect, useMemo, useRef } from 'react'
 import type { BuildingTrack, RaceBuildCosts, Race } from '../../engine/types'
+import type { LeaderSlug } from '../../state/factions'
 import { RESOURCE_COST_MARKERS_ART } from './buildAssets'
 import { totalCost } from './buildCost'
 import { placedItemsToBuildItems } from './buildComposition'
@@ -23,11 +25,13 @@ import { setParkingDropElement } from './parkingDropTarget'
 export function ParkingSpaceModal({
   race,
   color,
+  leaderSlug,
   tracks,
   raceCosts,
 }: {
   race: Race
   color: string
+  leaderSlug: LeaderSlug
   tracks: BuildingTrack[]
   raceCosts: RaceBuildCosts
 }) {
@@ -62,7 +66,7 @@ export function ParkingSpaceModal({
       </div>
 
       <div ref={dropRef} className="parking-modal__drop" aria-label="Parking space free-drop area">
-        <ParkingCanvas items={items} race={race} color={color} />
+        <ParkingCanvas items={items} race={race} color={color} leaderSlug={leaderSlug} />
         {items.length === 0 && (
           <p className="parking-modal__hint">Drag workers, transports and units here</p>
         )}

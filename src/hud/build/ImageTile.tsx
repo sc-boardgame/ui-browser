@@ -1,0 +1,60 @@
+/**
+ * One draggable source tile in the building modal, for a "thing" that is real ART rather than a
+ * real 3D MODEL — today, the worker and transport flat purchases (`kind: 'worker' | 'transport'`).
+ * Same drag-source contract as `ModelTile` (pointer-down anywhere on the tile starts a free-
+ * placement drag via `BuildDragContext`, same `build-model-tile` classes + label), but the visual
+ * is a plain `<img>` of the offline-PROCESSED marker icon (`buildAssets.ts`'s
+ * `factionWorkerIconArt`/`transportIconArt`, produced by `scripts/buildArtCrop.mjs` +
+ * `scripts/prep-assets.mjs`) instead of a mini `<Canvas>`.
+ *
+ * Why an image here rather than `ModelTile` (see docs/agents/tasks/iteration4/
+ * 02-marker-art-processing.md §3.3):
+ *  - The brief names the *image assets* for these two purchases — a flat, processed icon is what
+ *    those files are, not a placeholder for a missing model.
+ *  - Each `ModelTile` mounts its own `<Canvas>` (a WebGL context + a 300px intrinsic min-width the
+ *    CSS already fights around, `BuildOverlay.css`). Two fewer contexts in a modal that also
+ *    hosts the parking `<Canvas>` and sits over the map `<Canvas>`.
+ *  - The unit tiles below (in `BuildingModal.tsx`) keep `ModelTile` — units genuinely have
+ *    models; worker/transport markers genuinely have flat art.
+ *
+ * `kind: 'unit'` is intentionally NOT supported here (no `unitDefId` prop) — units always render
+ * via `ModelTile`; this component only ever receives `'worker'`/`'transport'`.
+ */
+import type { PointerEvent as ReactPointerEvent } from 'react'
+import { useBuildDrag } from './buildDragApi'
+import type { PlacedItemKind } from './buildComposition'
+
+export function ImageTile({
+  kind,
+  label,
+  color,
+  src,
+}: {
+  kind: Exclude<PlacedItemKind, 'unit'>
+  label: string
+  color: string
+  src: string
+}) {
+  const { startDrag } = useBuildDrag()
+
+  const onPointerDown = (e: ReactPointerEvent) => {
+    e.preventDefault()
+    startDrag({ kind, label, color }, e.clientX, e.clientY)
+  }
+
+  return (
+    <div
+      className="build-model-tile"
+      role="button"
+      tabIndex={0}
+      aria-label={`Drag ${label} into the parking space`}
+      title={label}
+      onPointerDown={onPointerDown}
+    >
+      <div className="build-model-tile__canvas">
+        <img className="build-model-tile__image" src={src} alt="" draggable={false} />
+      </div>
+      <span className="build-model-tile__label">{label}</span>
+    </div>
+  )
+}

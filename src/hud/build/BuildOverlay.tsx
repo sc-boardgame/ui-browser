@@ -69,7 +69,13 @@ export function BuildOverlay() {
         dismissOnClickAway={false}
         dismissOnEscape={false}
       >
-        <ParkingSpaceModal race={race} color={color} tracks={tracks} raceCosts={raceCosts} />
+        <ParkingSpaceModal
+          race={race}
+          color={color}
+          leaderSlug={leaderSlug}
+          tracks={tracks}
+          raceCosts={raceCosts}
+        />
       </Modal>
     </BuildDragProvider>
   )

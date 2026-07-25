@@ -110,6 +110,45 @@ export function buildingMarkerArt(leaderSlug: string | undefined, fileName: stri
   return `/assets/markers/buildings/${resolveLeaderSlug(leaderSlug)}/${fileName}`
 }
 
+// --- processed icons (iteration 4, Stream A — see scripts/buildArtCrop.mjs / doc
+// docs/agents/tasks/iteration4/02-marker-art-processing.md) ---
+//
+// The three families above are the RAW two-sided marker scans (`factionWorkerArt`,
+// `buildingMarkerArt`) — real, full-quality JPGs, copied byte-for-byte. They are NOT
+// icons: the worker file is a marker blob plus a stray print-reference swatch, and the
+// building files are a colour bar + TWO stacked trapezoid faces (front + back). Below are
+// the resolvers for the OFFLINE-PROCESSED, front-face-only, background-keyed PNGs
+// `scripts/prep-assets.mjs` derives from those same sources (via `buildArtCrop.mjs`) — new
+// `-icon`/`-front` filenames, copied BESIDE the raw ones, never replacing them (the map's
+// existing transport-coin texture path and every resolver above keep pointing at the
+// untouched originals).
+
+/** `leaderSlug` -> the public path of that leader's PROCESSED worker icon (trimmed to content,
+ *  background-keyed to alpha, resized to fit 256x256) — used by the build modal's flat worker
+ *  tile and the parking space's flat worker marker. Never throws (see header). */
+export function factionWorkerIconArt(leaderSlug: string | undefined): string {
+  return `/assets/markers/workers/${resolveLeaderSlug(leaderSlug)}-icon.png`
+}
+
+/** `leaderSlug` -> the public path of that leader's PROCESSED transport icon (the coin's LEFT
+ *  face only, background-keyed to alpha, resized to fit 256x256) — used by the build modal's flat
+ *  transport tile. Distinct from `transportArt` (`src/scene/map/tokens/transportArt.ts`), which
+ *  still resolves the untouched two-face original the map's textured coin needs. Never throws. */
+export function transportIconArt(leaderSlug: string | undefined): string {
+  return `/assets/markers/special/transport/${resolveLeaderSlug(leaderSlug)}-icon.png`
+}
+
+/** `(leaderSlug, fileName)` -> the public path of that building marker's PROCESSED front-face-only
+ *  icon (the colour bar dropped, the back face cropped away, trimmed + background-keyed +
+ *  resized to fit 512x512) — e.g. `buildingMarkerFrontArt('aldaris', 'gate3.jpg')` ->
+ *  `/assets/markers/buildings/aldaris/gate3-front.png`. Used by the build modal's track tabs.
+ *  Never throws (see header — falls back to `DEFAULT_LEADER_SLUG`; `fileName`'s extension is
+ *  swapped for the `-front.png` suffix, whatever the source extension was). */
+export function buildingMarkerFrontArt(leaderSlug: string | undefined, fileName: string): string {
+  const stem = fileName.replace(/\.[^./]+$/, '')
+  return `/assets/markers/buildings/${resolveLeaderSlug(leaderSlug)}/${stem}-front.png`
+}
+
 // --- shared resource-cost marker (no per-leader/per-race variant) ---
 
 /** The source file `scripts/prep-assets.mjs` copies for the shared resource-cost marker strip. */

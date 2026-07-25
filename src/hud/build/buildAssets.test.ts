@@ -7,9 +7,12 @@ import {
   RESOURCE_COST_MARKERS_SOURCE_FILE,
   buildingMarkerArt,
   buildingMarkerFilesForLeader,
+  buildingMarkerFrontArt,
   buildingMarkerSourceFile,
   factionWorkerArt,
   factionWorkerArtSourceFile,
+  factionWorkerIconArt,
+  transportIconArt,
 } from './buildAssets.ts'
 
 describe('factionWorkerArt — leaderSlug -> public asset path', () => {
@@ -103,6 +106,79 @@ describe('buildingMarkerSourceFile — (leaderSlug, fileName) -> source file pre
         expect(buildingMarkerSourceFile(leader, file)).toBe(
           `main/${BUILD_ASSET_LEADER_DIR[leader]}/marker/buildings/${file}`,
         )
+      }
+    }
+  })
+})
+
+describe('factionWorkerIconArt — leaderSlug -> processed worker-icon public asset path', () => {
+  it('maps every leader to its own /assets/markers/workers/<leader>-icon.png', () => {
+    for (const leader of LEADER_SLUGS) {
+      expect(factionWorkerIconArt(leader)).toBe(`/assets/markers/workers/${leader}-icon.png`)
+    }
+  })
+
+  it('falls back to the default leader for an unrecognized slug (never throws)', () => {
+    expect(factionWorkerIconArt('not-a-real-leader')).toBe('/assets/markers/workers/arcturusmengsk-icon.png')
+  })
+
+  it('falls back to the default leader for undefined (never throws)', () => {
+    expect(factionWorkerIconArt(undefined)).toBe('/assets/markers/workers/arcturusmengsk-icon.png')
+  })
+
+  it('is a DIFFERENT path from the raw factionWorkerArt (beside, not instead of)', () => {
+    for (const leader of LEADER_SLUGS) {
+      expect(factionWorkerIconArt(leader)).not.toBe(factionWorkerArt(leader))
+    }
+  })
+})
+
+describe('transportIconArt — leaderSlug -> processed transport-icon public asset path', () => {
+  it('maps every leader to its own /assets/markers/special/transport/<leader>-icon.png', () => {
+    for (const leader of LEADER_SLUGS) {
+      expect(transportIconArt(leader)).toBe(`/assets/markers/special/transport/${leader}-icon.png`)
+    }
+  })
+
+  it('falls back to the default leader for an unrecognized slug (never throws)', () => {
+    expect(transportIconArt('not-a-real-leader')).toBe('/assets/markers/special/transport/arcturusmengsk-icon.png')
+  })
+
+  it('falls back to the default leader for undefined (never throws)', () => {
+    expect(transportIconArt(undefined)).toBe('/assets/markers/special/transport/arcturusmengsk-icon.png')
+  })
+})
+
+describe('buildingMarkerFrontArt — (leaderSlug, fileName) -> processed front-face public asset path', () => {
+  it('maps every leader x its own building files to /assets/markers/buildings/<leader>/<stem>-front.png', () => {
+    for (const leader of LEADER_SLUGS) {
+      for (const file of buildingMarkerFilesForLeader(leader)) {
+        const stem = file.replace(/\.jpg$/, '')
+        expect(buildingMarkerFrontArt(leader, file)).toBe(`/assets/markers/buildings/${leader}/${stem}-front.png`)
+      }
+    }
+  })
+
+  it("matches the doc's worked example: buildingMarkerFrontArt('aldaris', 'gate3.jpg')", () => {
+    expect(buildingMarkerFrontArt('aldaris', 'gate3.jpg')).toBe('/assets/markers/buildings/aldaris/gate3-front.png')
+  })
+
+  it('falls back to the default leader for an unrecognized slug (never throws)', () => {
+    expect(buildingMarkerFrontArt('not-a-real-leader', 'gate2.jpg')).toBe(
+      '/assets/markers/buildings/arcturusmengsk/gate2-front.png',
+    )
+  })
+
+  it('falls back to the default leader for undefined (never throws)', () => {
+    expect(buildingMarkerFrontArt(undefined, 'gate2.jpg')).toBe(
+      '/assets/markers/buildings/arcturusmengsk/gate2-front.png',
+    )
+  })
+
+  it('is a DIFFERENT path from the raw buildingMarkerArt (beside, not instead of)', () => {
+    for (const leader of LEADER_SLUGS) {
+      for (const file of buildingMarkerFilesForLeader(leader)) {
+        expect(buildingMarkerFrontArt(leader, file)).not.toBe(buildingMarkerArt(leader, file))
       }
     }
   })

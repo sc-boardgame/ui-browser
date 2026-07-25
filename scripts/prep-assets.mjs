@@ -86,10 +86,41 @@
  *     `markers/buildings/<leader>/<file>.jpg`); and the one shared
  *     `main/shared/marker/planetary/resources/resourcemarkers.jpg` crystal/gas cost-icon strip,
  *     copied to `markers/planetary/resources/resourcemarkers.jpg`.
+ *   - PROCESSED marker icons (iteration 4, Stream A — docs/agents/tasks/iteration4/
+ *     02-marker-art-processing.md): the three raw scans just above are physical, TWO-SIDED
+ *     cardboard-token photographs, not icons — rendered raw they show a doubled trapezoid
+ *     (buildings) or a stray print-reference swatch (worker). This step turns each into a
+ *     front-face-only, background-keyed PNG via `buildArtCrop.mjs` (the pure geometry: band
+ *     detection, crop rects, thresholds) + sharp (the actual crop/trim/alpha-key/resize/write),
+ *     writing NEW `-icon`/`-front` filenames BESIDE the untouched raw copies above (never
+ *     replacing them — the map's textured-transport-coin path still needs the two-face
+ *     original):
+ *       - `markers/workers/<leader>-icon.png` (worker blob, swatch blanked, alpha-keyed, ≤256²)
+ *       - `markers/special/transport/<leader>-icon.png` (the coin's LEFT face only, ≤256²)
+ *       - `markers/buildings/<leader>/<file-stem>-front.png` (the upper/front trapezoid only,
+ *         per `BUILDING_FRONT_BAND`, ≤512²)
+ *     All three are deterministic (no randomness, no embedded timestamps) — re-running this
+ *     script produces byte-identical output every time.
  */
 import { mkdir, copyFile, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import sharp from 'sharp'
+import {
+  BUILDING_ALPHA_THRESHOLD,
+  BUILDING_ICON_MAX_SIZE,
+  BUILDING_TRIM_THRESHOLD,
+  TRANSPORT_ALPHA_THRESHOLD,
+  TRANSPORT_ICON_MAX_SIZE,
+  WORKER_ALPHA_THRESHOLD,
+  WORKER_ICON_MAX_SIZE,
+  WORKER_TRIM_THRESHOLD,
+  frontBandRect,
+  keyLuminanceToAlpha,
+  rowLuminanceMeans,
+  transportLeftHalfRect,
+  workerSwatchMaskRect,
+} from './buildArtCrop.mjs'
 import { PLANET_MANIFEST_BY_ID } from '../src/engine/fixtures/planetManifest.ts'
 import {
   COMBAT_CARD_LEADERS,
@@ -111,9 +142,12 @@ import {
   RESOURCE_COST_MARKERS_SOURCE_FILE,
   buildingMarkerArt,
   buildingMarkerFilesForLeader,
+  buildingMarkerFrontArt,
   buildingMarkerSourceFile,
   factionWorkerArt,
   factionWorkerArtSourceFile,
+  factionWorkerIconArt,
+  transportIconArt,
 } from '../src/hud/build/buildAssets.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -408,6 +442,99 @@ async function copyOneLenient(srcRel, destRel, label) {
   }
 }
 
+/**
+ * Per-row mean luminance of the (full-resolution-height, width-shrunk-for-speed) source image at
+ * `srcPath` — feeds `frontBandRect`'s seam detection. Width is downsampled to a fixed small size
+ * with `fit: 'fill'` (height held EXACTLY to the source, so row indices stay 1:1 with the real
+ * image — only the per-row AVERAGE gets cheaper to compute); this makes the ~40-file sweep fast
+ * without losing the row-position precision `frontBandRect`'s crop rect needs.
+ */
+const ROW_PROFILE_WIDTH = 64
+
+async function computeRowLuminanceMeans(srcPath, sourceHeight) {
+  const { data, info } = await sharp(srcPath)
+    .resize({ width: ROW_PROFILE_WIDTH, height: sourceHeight, fit: 'fill' })
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+  return rowLuminanceMeans(data, info.width, info.height, info.channels)
+}
+
+/** Fill `rect` with solid black on `sharpImg` (composited in place) — used to blank the worker
+ *  icon's print-reference swatch before content-bbox trimming (see buildArtCrop.mjs's header). */
+async function blankRectBlack(sharpImg, rect) {
+  if (rect.width <= 0 || rect.height <= 0) return sharpImg
+  const patch = await sharp({
+    create: { width: rect.width, height: rect.height, channels: 3, background: { r: 0, g: 0, b: 0 } },
+  })
+    .png()
+    .toBuffer()
+  return sharpImg.composite([{ input: patch, left: rect.left, top: rect.top }])
+}
+
+/** Read `sharpImg`'s current raw RGB(A) pixels, key near-black pixels to transparent alpha
+ *  (`keyLuminanceToAlpha`), and return a fresh `sharp` instance over the resulting RGBA buffer —
+ *  the shared last step of all three processed-icon recipes. */
+async function keyToAlphaSharp(sharpImg, threshold) {
+  const { data, info } = await sharpImg.raw().toBuffer({ resolveWithObject: true })
+  const keyed = keyLuminanceToAlpha(data, info.width, info.height, info.channels, threshold)
+  return sharp(keyed, { raw: { width: info.width, height: info.height, channels: 4 } })
+}
+
+/**
+ * Worker icon recipe (doc 02 §2.2): blank the print-reference swatch, trim to the blob's real
+ * content bbox, key the black field to alpha, resize to fit `WORKER_ICON_MAX_SIZE`, write PNG.
+ */
+async function processWorkerIcon(srcPath, destPath) {
+  const meta = await sharp(srcPath).metadata()
+  const swatchRect = workerSwatchMaskRect(meta.width, meta.height)
+  let img = sharp(srcPath)
+  img = await blankRectBlack(img, swatchRect)
+  img = img.trim({ threshold: WORKER_TRIM_THRESHOLD })
+  const keyed = await keyToAlphaSharp(img, WORKER_ALPHA_THRESHOLD)
+  await mkdir(dirname(destPath), { recursive: true })
+  await keyed
+    .resize({ width: WORKER_ICON_MAX_SIZE, height: WORKER_ICON_MAX_SIZE, fit: 'inside' })
+    .png()
+    .toFile(destPath)
+}
+
+/**
+ * Transport icon recipe (doc 02 §2.5): crop the left coin face, key the black field to alpha,
+ * resize to fit `TRANSPORT_ICON_MAX_SIZE`, write PNG. No trim step (doc's recipe doesn't call for
+ * one — the left-half crop is already tight to the coin's own square field).
+ */
+async function processTransportIcon(srcPath, destPath) {
+  const meta = await sharp(srcPath).metadata()
+  const rect = transportLeftHalfRect(meta.width, meta.height)
+  const img = sharp(srcPath).extract(rect)
+  const keyed = await keyToAlphaSharp(img, TRANSPORT_ALPHA_THRESHOLD)
+  await mkdir(dirname(destPath), { recursive: true })
+  await keyed
+    .resize({ width: TRANSPORT_ICON_MAX_SIZE, height: TRANSPORT_ICON_MAX_SIZE, fit: 'inside' })
+    .png()
+    .toFile(destPath)
+}
+
+/**
+ * Building front-face recipe (doc 02 §2.3/§2.4): find the front band (`frontBandRect`, via
+ * `buildArtCrop.mjs`'s seam detection + override table), crop it, trim to content bbox, key the
+ * black field to alpha, resize to fit `BUILDING_ICON_MAX_SIZE`, write PNG.
+ */
+async function processBuildingFrontIcon(srcPath, destPath, fileName) {
+  const meta = await sharp(srcPath).metadata()
+  const rowMeans = await computeRowLuminanceMeans(srcPath, meta.height)
+  const band = frontBandRect(fileName, rowMeans)
+  let img = sharp(srcPath).extract({ left: 0, top: band.top, width: meta.width, height: band.height })
+  img = img.trim({ threshold: BUILDING_TRIM_THRESHOLD })
+  const keyed = await keyToAlphaSharp(img, BUILDING_ALPHA_THRESHOLD)
+  await mkdir(dirname(destPath), { recursive: true })
+  await keyed
+    .resize({ width: BUILDING_ICON_MAX_SIZE, height: BUILDING_ICON_MAX_SIZE, fit: 'inside' })
+    .png()
+    .toFile(destPath)
+}
+
 async function main() {
   console.log(`Source: ${ASSETS_SRC}`)
   console.log(`Dest:   ${PUBLIC_ASSETS}\n`)
@@ -594,6 +721,38 @@ async function main() {
   {
     const dest = RESOURCE_COST_MARKERS_ART.replace(/^\/assets\//, '')
     await copyOne(RESOURCE_COST_MARKERS_SOURCE_FILE, dest, 'resource-cost-marker')
+  }
+
+  // --- Processed marker icons (iteration 4, Stream A) — front-face-only, background-keyed PNGs
+  // derived from the three raw two-sided scans just above, via buildArtCrop.mjs's geometry +
+  // sharp's actual pixel work. Written BESIDE the raw copies (new `-icon`/`-front` filenames),
+  // never replacing them. ---
+  console.log('\nWorker icons — processed (swatch blanked, trimmed, alpha-keyed):')
+  for (const leader of LEADER_SLUGS) {
+    const src = resolve(ASSETS_SRC, factionWorkerArtSourceFile(leader))
+    const dest = resolve(PUBLIC_ASSETS, factionWorkerIconArt(leader).replace(/^\/assets\//, ''))
+    await processWorkerIcon(src, dest)
+    console.log(`  [worker-icon] ${leader} -> public/assets/${factionWorkerIconArt(leader).replace(/^\/assets\//, '')}`)
+  }
+
+  console.log('\nTransport icons — processed (left coin face, alpha-keyed):')
+  for (const leader of LEADER_SLUGS) {
+    const src = resolve(ASSETS_SRC, transportArtSourceFile(leader))
+    const dest = resolve(PUBLIC_ASSETS, transportIconArt(leader).replace(/^\/assets\//, ''))
+    await processTransportIcon(src, dest)
+    console.log(`  [transport-icon] ${leader} -> public/assets/${transportIconArt(leader).replace(/^\/assets\//, '')}`)
+  }
+
+  console.log('\nBuilding front-face icons — processed (front band only, trimmed, alpha-keyed):')
+  for (const leader of LEADER_SLUGS) {
+    for (const file of buildingMarkerFilesForLeader(leader)) {
+      const src = resolve(ASSETS_SRC, buildingMarkerSourceFile(leader, file))
+      const dest = resolve(PUBLIC_ASSETS, buildingMarkerFrontArt(leader, file).replace(/^\/assets\//, ''))
+      await processBuildingFrontIcon(src, dest, file)
+      console.log(
+        `  [building-front] ${leader}/${file} -> public/assets/${buildingMarkerFrontArt(leader, file).replace(/^\/assets\//, '')}`,
+      )
+    }
   }
 
   console.log('\nDone.')

@@ -10,6 +10,7 @@
  */
 import { Canvas } from '@react-three/fiber'
 import type { Race } from '../../engine/types'
+import type { LeaderSlug } from '../../state/factions'
 import { BuildLights, ModelView } from './buildModels'
 import { useBuildStore } from './buildStore'
 import type { PlacedItem } from './buildComposition'
@@ -27,7 +28,17 @@ function toWorld(item: PlacedItem): [number, number, number] {
   return [worldX, 0, worldZ]
 }
 
-export function ParkingCanvas({ items, race, color }: { items: PlacedItem[]; race: Race; color: string }) {
+export function ParkingCanvas({
+  items,
+  race,
+  color,
+  leaderSlug,
+}: {
+  items: PlacedItem[]
+  race: Race
+  color: string
+  leaderSlug: LeaderSlug
+}) {
   const removeItem = useBuildStore((s) => s.removeItem)
 
   return (
@@ -50,6 +61,7 @@ export function ParkingCanvas({ items, race, color }: { items: PlacedItem[]; rac
             unitDefId={item.unitDefId}
             race={race}
             color={color}
+            leaderSlug={leaderSlug}
             position={toWorld(item)}
           />
         </group>
