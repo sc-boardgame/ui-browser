@@ -15,8 +15,11 @@ Every deliberate seam is marked in source with a `TODO` comment; the significant
 | Real menu/settings | Menu button opens a static "not implemented" popover only | `src/hud/top/TopBar.tsx` |
 | Opponent-card interaction | Clicking a `<PlayerOverviewCard>` does nothing (by design — out of scope per the plan's maintainer answer, not a bug) | `src/hud/left/PlayerOverviewCard.tsx` |
 | Dead code: event-card sprite-sheet slicing (iter. 2) | `eventCardGrid.ts`/`eventCardGrid.test.ts` are no longer called from anywhere (the sprite sheet they sliced was removed upstream) — a candidate for deletion rather than a seam to build on | `src/engine/eventCardGrid.ts` |
-| Build modal → command dispatch (building-modal task) | The build modal ([§13](./13-build-modal.md)) is a **UI-only prototype**: composing a cart of workers/transports/units in the parking space never produces a `BuildUnit`/`BuildWorkers`/`BuildTransport`/`PurchaseBuildingOrModule` command — the cart lives entirely in the client-only `buildStore` and is discarded on close/reload, in both mock and live mode. Wiring it to real commands (through the same confirm/payment flow `BuildableUnits`' own tile-drag already uses, §12.4.6) is future work | `src/hud/build/buildStore.ts`, `src/hud/build/BuildOverlay.tsx` |
-| Base/marker art needs a real LFS checkout | `BaseMarker`'s `base.jpg` and every per-leader marker jpg the build modal references (worker icons, building-track markers) are git-lfs placeholder text files in this dev environment and don't decode. Every affected token has an explicit fallback so the prototype still reads correctly (`BaseMarker`'s faction-color tint, §4.4.3; the building modal's always-shown text labels, §13.3) — but seeing the real art requires running `scripts/prep-assets.mjs` against an LFS-populated asset checkout | `src/scene/map/tokens/baseMarkerAssets.ts`, `src/hud/build/buildAssets.ts`, `scripts/prep-assets.mjs` |
+| Build modal → command dispatch (building-modal task) | **Partially resolved, Iteration 4, item 5.** Dragging a `kind: 'unit'` cart item out of the parking space onto a map area now submits a real `BuildUnit` (§13.8, [`13-build-modal.md`](./13-build-modal.md), [`12-live-map.md`](./12-live-map.md)). `kind: 'worker'`/`'transport'` cart items are UNCHANGED — still UI-only: `BuildWorkers(count, payment)` has no map target at all (it's a count, not a placement), and `BuildTransport(route, payment)` targets a route, not a planet area; dragging either onto the map is a deliberate no-op snap-back this iteration (the parking modal's header says so). There is also still no affordance for purchasing a building itself (`PurchaseBuildingOrModule`) or its module slots. See the "worker/transport placement deferred" and "crystal→mineral rename deferred" entries below for the other two Iteration-4 deferrals | `src/hud/build/buildStore.ts`, `src/hud/build/BuildOverlay.tsx`, `src/hud/build/placementDrag.ts`, `src/live/liveGestures.ts` (`submitBuildPlacement`) |
+| Worker/transport parking→map placement is out of scope (Iteration 4, item 5) | Item 5 covers `kind: 'unit'` cart items only (see the row above) — `worker`/`transport` items dragged onto the map snap back with no command, by design, not by oversight. A follow-up sketch exists (`docs/agents/tasks/iteration4/04-parking-to-map-placement.md` §8) but isn't built: `BuildWorkers` would need a different gesture entirely (there's no "where" to drop a count), and `BuildTransport` would need the drop target to be a ROUTE snappoint, not a planet area — a different `resolveBuildPlacementTarget`-style search over `RouteSnap`s rather than `AreaMarkers`' targets | `src/hud/build/placementDrag.ts` (the `current.item.kind !== 'unit'` guard), `src/hud/build/ParkingSpaceModal.tsx` (the header hint) |
+| The one-frame pending→real gap (Iteration 4, item 5) | A `PendingUnit` (the provisional, visually-distinct token rendered on the board while a `BuildUnit` submit is in flight) is removed the moment its submit RESOLVES, not when the re-seeded view is OBSERVED to contain the new unit. Since this repo does no client-side event folding (the re-seed is a full `gameStore.seed()` overwrite that lands roughly one RTT later), there may be a one-frame gap where neither the pending token nor the real unit is on the board. This is the architecture-consistent behaviour, not a bug to fix — closing it would need a second update path (a `viewSeq` subscription that guesses which new `UnitGroup` corresponds to the just-submitted command), which is exactly what the hookup guide §2.4 forbids | `src/state/placementStore.ts` (module header), `src/hud/build/placementDrag.ts` (`releasePlacementDrag`) |
+| Internal `crystal` → `mineral` identifier rename deferred (Iteration 4, item 4) | Every USER-VISIBLE string was renamed to "Minerals" immediately (`src/hud/common/resourceLabels.ts`'s `RESOURCE_LABEL`, the "Minerals, never Crystal" guardrail in `docs/design/summarization.md`'s Conventions & guardrails). The INTERNAL ui `ResourceType` id, CSS class names, asset paths, mock fixtures, and roughly 297 occurrences across 29 files (including eight test files) still say `crystal` — deliberately deferred as a mechanical, purely-internal rename with no visible effect, so it wouldn't collide with every other Iteration-4 stream's diff. See `docs/agents/tasks/iteration4/03-minerals-requested-available.md` §2 for the recommendation/counter-argument and [`08-deviations.md`](./08-deviations.md) for the Iteration 4 summary | `src/engine/types.ts` (`ResourceType`), CSS files under `src/hud/bottom/`, `src/engine/fixtures/` |
+| Base/marker art needs a real LFS checkout — **STALE, corrected** | This row previously claimed `BaseMarker`'s `base.jpg` and the build modal's per-leader marker jpgs were git-lfs placeholder text files that don't decode in this dev environment. **That claim is false and has been for some time**: `base.jpg` was materialized from LFS before Iteration 4 even started (pre-Iteration-4 commit `70693a4`), and Iteration 4's own Stream A (items 2/3) independently verified and corrected the SAME false belief for the worker/transport/building marker scans — they are real, full-quality JPEGs (1024×1024 workers, 672×280 transports, two-sided building standees; one exception, `arcturusmengsk/barracks2.jpg`, is 4267×4267). The load-bearing lesson: several source comments and real design decisions (a solid-color transport coin, a `WORKER_MODEL_SCALE` fudge, an always-on text-label fallback) had been built on this false premise and are now corrected/removed — see [`08-deviations.md`](./08-deviations.md)'s Iteration 4 summary and [`13-build-modal.md`](./13-build-modal.md). `BaseMarker`'s faction-color tint (§4.4.3) and the building modal's text labels (§13.3) remain in place, but now as ordinary presentational choices (a label naming the track; a tint shown before a texture loads), not placeholder-art fallbacks | `src/scene/map/tokens/baseMarkerAssets.ts`, `src/hud/build/buildAssets.ts`, `scripts/buildArtCrop.mjs`, `scripts/prep-assets.mjs` |
 
 **Resolved in Iteration 2 — planet label bleed**: the Iteration 1 limitation here (world-space
 drei `<Text>` planet-name labels bleeding past the disc edge / under the bottom bar at close zoom)
@@ -353,6 +356,56 @@ against the landed code):
 - **Route-marker placeholder has no real art**: `RouteMarkerToken` is explicitly `[PLACEHOLDER]`
   geometry (a neutral thin hex prism, `ROUTE_MARKER_COLOR = '#c9d1dc'`) — the ask was "a snappable
   placeholder," not final art, so this is by design for the prototype, not an oversight.
+
+**Resolved in Iteration 4, by a live end-to-end run against a real server — the lesson that matters
+most this iteration.** Iterations 3 and 3.1's running theme (immediately above and throughout this
+document) is that a fix can ship with a fully green suite and still not have actually landed, because
+nobody looked at the running app. Iteration 4's own milestone plan (`docs/agents/tasks/iteration4/
+05-milestones-testing-acceptance.md` §4) required exactly that look for item 5 — not a screenshot
+this time, but a live end-to-end run against a real server, walking the acceptance list including
+the REJECTION path. **This is the case where looking actually paid off, one level deeper than
+before**: the screenshots (M0/M1/M4) passed, all 96 files / 1614 tests passed, and item 5 still
+silently did not work against a real server — two real defects, invisible to every unit test and
+every screenshot, only surfaced by that live run:
+
+1. **`topFrame`/`findFrame` read the wrong end of `flow.stack`.** `rulesEngine/docs/api-reference.md`
+   §8.2 documents the stack's HEAD as the frame currently being resolved; the accessors this feature
+   depends on (`matchBuildUnitDrop`'s `topFrame(wireView)` gate — the gate that IS this brief's
+   "only during an actual building command" restriction) returned the TAIL instead. It was invisible
+   to every unit test and every screenshot because a single-frame stack has head === tail — it only
+   bites on a NESTED stack like `[BuildFrame, ExecutionFrame]`, which is exactly what item 5's
+   gesture depends on to know a `BuildFrame` is actually open. It made the whole feature silently
+   dead against a real server despite a fully green suite. **The trap that plausibly produced the
+   inversion**: the SAME api-reference document describes `GameState.orderStacks` with the OPPOSITE
+   convention (list order IS stack order, bottom→top) — a document that is internally consistent
+   about two different structures using two different conventions is exactly the kind of trap that
+   survives code review and unit tests alike, because a test author who "knows" the convention writes
+   fixtures that encode the same mistake. **Fixed in the sibling repo, `sc-console/core`, commit
+   `512b40c`** — a **cross-repo dependency of this iteration**, not a code change in `ui-browser`
+   itself; this repo's own merge commit (`b8ae652`) only had to correct two fixtures in
+   `src/console/screenSelection.test.ts` that had encoded the inverted convention (harmlessly, until
+   this iteration's nested-stack gesture depended on the difference).
+2. **An id-space split** between `projectCatalog`'s build-track units (a race-stripped bare id,
+   `marine`) and `buildableUnits`/`Catalog.units`/the whole live gate (the raw wire id,
+   `terran_marine`) — made a unit parked via the Building modal permanently undraggable to the map
+   (its draggable gate was unconditionally false), in the committed code, while every unit test
+   passed. Two `projectCatalog.test.ts` assertions had encoded the stripped-id expectation as though
+   it were intentional, and doc comments in `engine/types.ts` baked the wrong contract in as fact —
+   which is precisely why nothing caught it before a live run. Fixed in this repo's own merge commit
+   (`b8ae652`) by making the wire id canonical everywhere in the data path, stripping only at the
+   single point of model lookup (`hud/build/buildModels.tsx`'s `ModelView`); a new
+   `unitDefSpaces.test.ts` now pins the two spaces can't drift apart again. Full account:
+   [`08-deviations.md`](./08-deviations.md), [`06-data-contracts.md`](./06-data-contracts.md).
+
+**The engineering lesson to carry into the next iteration**: Iterations 3 and 3.1 established that a
+green suite is not proof a *visual* fix landed — only a screenshot is. Iteration 4 establishes the
+complementary lesson for a *server-coupled* feature: a green suite **plus** a passing screenshot is
+still not proof it works end-to-end — only a live run against a real server, exercising the actual
+nested frame-stack/id shapes the server produces, is. Both defects here were structurally invisible
+to mock fixtures and hand-built test data, which never happened to encode the specific shape (a
+nested `flow.stack`; a wire-vs-model id divergence) that only a real server's real data exposes.
+Budget for a live run on any future item whose correctness depends on real server-shaped data, not
+just on the shapes this repo's own fixtures happen to construct.
 
 **Other known gaps, consistent with the plan's explicit out-of-scope list**
 ([`08-open-questions-and-risks.md`](../../agents/tasks/implementation-init/08-open-questions-and-risks.md) §4): no responsive/mobile layout (desktop-landscape only,

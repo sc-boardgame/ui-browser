@@ -139,6 +139,124 @@ The suite grew from 298 tests (23 files) to **308** after the 3.1 fix pass, then
 (23 files)** with the follow-up's `placeWorkerOnResource('default-crystal', ±1)` case — no new
 test files — see [§9](./09-testing.md).
 
+### Iteration 4 summary
+
+A fourth plan, [`../../agents/tasks/iteration4/README.md`](../../agents/tasks/iteration4/README.md),
+landed on top of Hookup Phase 3 (and its two live-testing bug-fix passes) plus the pre-existing
+Build overlay — `src/hud/build/**`, a client-only prototype until now, see
+[`13-build-modal.md`](./13-build-modal.md) — wiring that overlay's cart to a real `BuildUnit`
+command. Five items, four dependency-ordered streams (`A ──▶ (independent)`, `B ──▶ C ──▶ D`):
+
+- **Stream A** (items 2, 3 — art processing, independent of B/C/D, can land alone): corrected the
+  load-bearing "these per-leader marker scans are git-lfs placeholders that won't decode" belief
+  baked into several source comments and real design decisions (a solid-color transport coin, a
+  `WORKER_MODEL_SCALE` fudge undoing height normalization, an always-on text fallback label) — the
+  scans are real, full-quality JPEGs (1024×1024 workers, 672×280 transports, two-sided building
+  standees). Added `scripts/buildArtCrop.mjs`, an offline `sharp`-based crop turning each scan into
+  a front-face-only, background-keyed icon (new `-icon.png`/`-front.png` names, copied BESIDE the
+  untouched raw originals — the map's existing two-face coin texture and every pre-existing
+  resolver keep working unchanged), plus the renderer changes that consume them (track tabs,
+  worker/transport flat tiles, parking-space pieces). Two things the plan's recipe didn't survive
+  contact with: `arcturusmengsk/barracks2.jpg` is 4267×4267 while every other building scan
+  (including `jimraynor`'s copy of the SAME printed card) is 1024×1024 — every crop-geometry row
+  constant is defined at `REFERENCE_HEIGHT = 1024` and scaled by `actualHeight/REFERENCE_HEIGHT`,
+  not as literal pixel offsets; and six files (`arcturusmengsk` barracks3/starport2, `tassadar`
+  gate2/gate3/stargate2) needed a hand-verified seam override rather than the automatically
+  band-detected one, because their band seam never crosses even a lenient darkness threshold. All
+  42 leader×file combinations were measured directly, each override carrying its own rationale.
+- **Stream B** (item 1 — modal coupling + layout): lifted the resource detail modal's open state
+  out of `ResourceSummaryPanel`'s local `useState` into `uiStore`, with an ownership bit
+  (`resourceModalOpenedByBuild`) so a modal the user opened themselves survives the build overlay
+  closing, driven from `BuildOverlay`'s own mount/unmount effect — not a zustand setter reaching
+  into another store, which this repo avoids everywhere else. Re-placed all three panels
+  (Resources/Parking/Build) so they tile without overlap and leave a contiguous map band across the
+  centre-bottom for Stream D's drop.
+- **Stream C** (item 4 — Minerals, Requested/Available; depends on B, blocks D): renamed every
+  user-visible resource string ("Minerals," never "Crystal," matching the wire's own `MINERAL`)
+  through one new module, `src/hud/common/resourceLabels.ts`; split the parking modal's single cost
+  strip into **Requested** (the whole cart's cost) and **Available** (what's staged); added a
+  client-local, uncommitted `buildStagingStore` (workers staged onto resource cards while composing
+  a build — never `gameStore`, since live mode does no optimistic mutation for a command that has a
+  real path); gave the resource modal a third mode (`mock`/`staging`/`readonly`, a pure tested
+  function); and added `ProjectionIndex.resourceCardIdByUiId`, the reverse lookup a composed
+  payment needs (see [`06-data-contracts.md`](./06-data-contracts.md)). No upper clamp on staging,
+  deliberately — "you can't stage more than available" would be a client-side rule; the server's
+  `IllegalResourcePayment`/`InsufficientWorkers` are the authority. Deliberately DEFERRED the
+  internal `crystal` → `mineral` identifier rename (297 occurrences across 29 files — CSS classes,
+  asset paths, the frozen `ResourceType`, fixtures) as pure churn with no visible effect that would
+  collide with every other stream's diff — see [`10-known-limitations.md`](./10-known-limitations.md).
+- **Stream D** (item 5, the hard one — parking space → map placement; depends on C): dragging a
+  unit out of the parking space crosses a portal boundary (a `<Canvas>` inside a fixed modal sitting
+  on top of the map `<Canvas>`), a z-index, and a renderer. Made tractable because
+  `CameraController.groundHitFromClient` is pure math over the camera and the ground plane — it
+  does not care which DOM element is under the pointer — so a plain `window` `pointermove` listener
+  drives a world position straight through the modal, and the real unit model renders on the map
+  from the first frame while the cursor is still over the parking modal (the 3D model IS the drag
+  ghost; no DOM ghost is drawn for this branch). Structure follows existing seams: the existing
+  `BuildDragProvider` gained a `target` discriminator (`'toParking' | 'toMap'`) instead of a fourth
+  drag controller; `resolveBuildPlacementTarget` returns the same nearest-accepting-target search
+  `handleBuildUnitDrop` already did (one search, two callers, `AreaMarkers`' `accepts`/`onDrop`
+  contract untouched, no new `DragKind`); `worldToPlanetLocal` was extracted from `AreaMarkers` so
+  the pending token and the drop share one implementation. `matchBuildUnitDrop` itself is
+  unchanged — its existing `topFrame` gate already IS the brief's "only during an actual building
+  command" restriction, so no client-side rule was written for it. Placement is live-only; mock
+  mode gets a hint, not a second optimistic-mutation path (deferred per [`04-parking-to-map-placement.md`](../../agents/tasks/iteration4/04-parking-to-map-placement.md) §7's recommendation).
+
+#### The two deliberate deviations (Stream D)
+
+| Deviation | What | Why |
+|---|---|---|
+| (a) Map-composed payment bypasses `openConfirmFor` | `BuildUnit` has an `editable: ['payment']` aspect, so the established path (`submitBuildDrop`, the pre-existing `BuildableUnits`-tile drop) is `openConfirmFor` → the console's own `PaymentEditor`. `submitBuildPlacement` (`src/live/liveGestures.ts`) does **not** do this for the parking→map gesture — it composes the wire payment itself (`stagedToPaymentWire`) and calls `withPayment`/`submitDirect` directly. | The player has ALREADY composed the payment on the map, by dragging workers onto resource cards while the build overlay is open (Stream C's staging store) — the resource modal IS this gesture's payment editor. Routing it through the console would ask the same question twice. No second editor is built: the command that reaches the wire is still the server-OFFERED candidate with one field substituted (`withPayment`) — select, never construct — and every OTHER editable command still uses the console mailbox. |
+| (b) A scene drop target is resolved but committed outside `DropTarget.onDrop` | Every other area drop (unit-group, the `BuildableUnits` tile) commits through the target's own registered `onDrop`. The parking→map placement does not: `resolveBuildPlacementTarget` (`src/live/buildDrop.ts`) RETURNS the resolved `{uiPlanetId, areaIndex, ground}` instead of invoking anything, and `src/hud/build/placementDrag.ts`'s `releasePlacementDrag` is what actually stages the pending unit, submits, and rolls back — all outside `AreaMarkers`' `onDrop`. | The gesture has to compose a payment and AWAIT an outcome (so it can roll the parking cart back on rejection), neither of which fits `onDrop: (payload) => void`. Rather than change `onDrop`'s signature for every existing caller to accommodate one new one, the shared raycast + nearest-accepting-target search was factored into one private function (`findBuildDropTarget`) with two public entry points — `handleBuildUnitDrop` (invokes `onDrop`, unchanged) and `resolveBuildPlacementTarget` (returns the resolution) — so `AreaMarkers`' `accepts`/`onDrop` contract needed no change and no new `DragKind` was introduced. This is also the decision recorded at [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) §3.7, which had explicitly named "a second DOM→scene drop" as the point to reconsider generalizing `buildDrop.ts` — the decision taken was the smaller one (a shared resolver, two callers), not a full abstraction. |
+
+#### Two real defects a live end-to-end run surfaced (not anticipated by the plan)
+
+Iteration 4's own milestone plan required a live end-to-end run against a real server (doc 05 §4)
+precisely because "unit tests and screenshots both passed" had already twice been proven
+insufficient — Iterations 3 and 3.1 both shipped fixes that hadn't actually landed, caught only by
+looking at the running app (see [`10-known-limitations.md`](./10-known-limitations.md)). This run
+found two real defects — both invisible to the full unit-test suite and to every screenshot taken,
+and both are the reason item 5 read as working when it silently was not:
+
+1. **`topFrame`/`findFrame` read the wrong end of `flow.stack`.** `rulesEngine/docs/api-reference.md`
+   §8.2 documents the stack's HEAD as the frame currently being resolved; the accessors this repo
+   depends on (`matchBuildUnitDrop`'s `topFrame(wireView)` gate) returned the TAIL instead.
+   Invisible in every prior test and screenshot because a single-frame stack has head === tail; it
+   only bites on a nested stack like `[BuildFrame, ExecutionFrame]` — exactly what item 5's
+   `BuildFrame`-only gate depends on. It made the whole feature silently dead against a real server
+   despite passing every unit test. The trap that plausibly produced the inversion: the SAME
+   api-reference document describes `GameState.orderStacks` with the OPPOSITE convention (list order
+   IS stack order, bottom→top). **Fixed in the sibling repo, `sc-console/core`, commit `512b40c`** —
+   a cross-repo dependency of this iteration, not a code change in `ui-browser` itself.
+   `src/console/screenSelection.test.ts`'s two stack fixtures (which listed the active frame last,
+   matching the inverted convention) were corrected in this repo's own merge commit (`b8ae652`) to
+   put it at the head, matching the sibling fix.
+2. **The id-space split** between `projectCatalog`'s build-track units and `buildableUnits`/
+   `Catalog.units` — see [`06-data-contracts.md`](./06-data-contracts.md) for the full account; fixed
+   in this repo's own merge commit (`b8ae652`).
+
+Two smaller defects, both caused by combining Stream A with Stream D rather than by either stream
+alone, fixed in the same merge:
+
+- `ImageTile.tsx` (new in Stream A) omitted the `target` discriminator Stream D made required on
+  `BuildDragPayload` — a type error that only existed in the merged tree.
+- Merge conflicts were confined to `ParkingCanvas.tsx`/`ParkingSpaceModal.tsx`, where Stream A
+  threaded a `leaderSlug` for real marker art through the same code Streams C and D had rewritten;
+  both sides' intent was preserved by hand.
+
+#### Test counts
+
+| Point | Files | Tests |
+|---|---|---|
+| Iteration 4 plan-time baseline (pre-existing Build overlay prototype + Hookup Phase 3 + its two bug-fix passes) | 87 | 1369 |
+| M2 (Stream B) | 88 | 1381 |
+| M3 (Stream C) | 92 | 1413 |
+| M4 (Stream D) | 94 | 1479 |
+| M0+M1 (Stream A, parallel branch) | 88 | 1503 |
+| Merge (`b8ae652`) — Streams A+D combined, id-space bug fixed, nothing lost | **96** | **1614** |
+
+See [`09-testing.md`](./09-testing.md) for the file-by-file breakdown.
+
 ### Iteration 2 / 2.1 summaries
 
 | Area | Plan | As-built | Where |

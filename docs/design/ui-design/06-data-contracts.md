@@ -27,8 +27,12 @@ interface Catalog {
 interface ResourceCost { crystal: number; gas: number }
 
 // build-modal task — one unit a building track can build, SELF-CONTAINED (name + cost live here,
-// not just an id) — see BuildingTrack below for why. `unitDefId` is the BARE model-registry id
-// (via `wireUnitTypeToDefId`), the same id space `unitModels.ts`'s `UNIT_MODEL_DEFS` keys on.
+// not just an id) — see BuildingTrack below for why. `unitDefId` is the WIRE-CONTRACT id: in live
+// mode the same RAW, race-prefixed id `Catalog.units` is keyed by and `legal-commands`' `BuildUnit.
+// unit` carries (e.g. 'terran_siege_tank', NOT the stripped 'siegetank'); in mock mode there is
+// only one id space. It is deliberately NOT the model-registry id — a consumer resolving a 3D
+// model strips it via `wireUnitTypeToDefId` at the point of lookup (`buildModels.tsx`'s
+// `ModelView`), never earlier — see the Iteration 4 id-space note below.
 interface BuildableUnitDef {
   unitDefId: UnitDefId
   name: string        // printed name, e.g. 'Siege Tank'
@@ -160,6 +164,63 @@ additions above (`ResourceCardState.workersPlaced`, `WorkerPoolState`, `Resource
 Thin, deliberately non-sealed `Command`/`Event`/`Rejection` envelopes (`{ type: string; payload?: unknown }`
 shape) exist so `EngineClient`'s method signatures match the future transport shape, without
 attempting to model the real sealed hierarchies.
+
+### Iteration 4 additions — `ProjectionIndex.resourceCardIdByUiId` and `DropTarget.planetId`/`areaIndex`
+
+Neither addition touches `engine/types.ts` — both live one layer over from it (the live projection's
+index, and the scene/DOM drop-target abstraction), but are the "data & contracts" surface Iteration
+4's item 5 (parking→map placement) needed:
+
+```ts
+// src/live/projection/projectView.ts — ProjectionIndex, frozen-but-growable (hookup guide §2.2)
+interface ProjectionIndex {
+  // ...unitsByGroup, routeIdByUiRoute, uiRouteByRouteId, planetIdMap, layout (pre-existing)...
+  // [Iter. 4, item 4/5] ui resource-card id (`res-<uiPlanet>-<n>`, `default-crystal`, `default-gas`)
+  // -> the wire id it was projected from (an AreaResourceCardId for a planet card, a
+  // PermanentResourceId for a default header). Populated in the SAME push loops that already build
+  // `resourceCards` — no new traversal. The reverse lookup `live/buildPayment.ts`'s
+  // `stagedToPaymentWire` needs to turn staged worker counts into a wire `PaymentWire`.
+  resourceCardIdByUiId: ReadonlyMap<string, ResourceCardId>
+}
+
+// src/state/uiStore.ts / src/scene/dnd/types.ts — DropTarget (two mirrored shapes, see below)
+interface DropTarget {
+  id: DropTargetId
+  kind: 'planet' | 'slot'
+  worldAnchor: { x: number; y: number; z: number }  // THREE.Vector3 in the scene-side mirror
+  // [Iter. 4, item 5] For AREA targets: which planet/area this target is, so a resolver
+  // (`live/buildDrop.ts`'s `resolveBuildPlacementTarget`) can report the destination WITHOUT
+  // parsing `id` (target ids, `${planetId}#area${index}`, are deliberately not delimiter-safe —
+  // same reasoning as `commandBridge.ts`'s `sourceUiPlanetOf`). Optional: non-area targets (route
+  // snappoints) leave them unset.
+  planetId?: string
+  areaIndex?: number
+  accepts: (payload: { kind: DragKind; id: string }) => boolean
+  onDrop: (payload: { kind: DragKind; id: string; from?: DropTargetId; groundPos?: { x: number; z: number } }) => void
+}
+```
+
+`AreaMarkers.tsx` populates `planetId`/`areaIndex` on registration; `scene/dnd/registry.ts` mirrors
+them from the scene-side `DropTarget` (`THREE.Vector3` anchor) into `uiStore.ts`'s
+three-independent one, the same adaptation it already does for `worldAnchor`.
+
+**The id-space bug this iteration fixed** (merge commit `b8ae652` — full account in
+[`08-deviations.md`](./08-deviations.md)): `Catalog.buildTracks`' units and `LocalPlayerState.
+buildableUnits`/`Catalog.units` must key on the **same** id space — the raw wire unit id
+(`terran_marine` in live mode), never a race-stripped bare id. A prior version of
+`projectCatalog.ts` minted the stripped id (`marine`) for `buildTracks` only; that silently
+diverged from `buildableUnits`/`Catalog.units`, which Stream D's live gate (`useBuildableNow`,
+`matchBuildUnitDrop`, `resolveBuildPlacementTarget`, `submitBuildPlacement`) compares against — so a
+unit parked via the Building modal could never be dragged to the map, in the committed code, while
+every unit test passed (two `projectCatalog.test.ts` assertions had encoded the stripped-id
+expectation, and doc comments had baked the wrong contract in as though intentional — see the
+`BuildableUnitDef`/`BuildingTrack` comments above, now corrected). Resolved by making the wire id
+canonical everywhere in the data path; the bare model-registry id (`wireUnitTypeToDefId`'s output,
+the id `scene/map/tokens/unitModels.ts`'s `UNIT_MODEL_DEFS` keys on) is now stripped at exactly ONE
+point, `hud/build/buildModels.tsx`'s `ModelView` — the single function both the building-modal
+tiles and the parking space render through. `src/live/projection/unitDefSpaces.test.ts` (new) pins
+that `Catalog.units`' key and `BuildingTrack.units[].unitDefId` are the same string for the same
+unit, so the two spaces cannot drift apart again.
 
 ### `src/engine/fixtures/planetManifest.ts` — the planet directions/areaCount source of truth (Iteration 2)
 
