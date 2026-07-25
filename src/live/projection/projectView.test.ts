@@ -94,6 +94,7 @@ describe('projectView — planets / orders / units / base', () => {
         '@kind': 'MobilizeFrame',
         order: { owner: 'kerrigan', type: 'MOBILIZE', special: false, index: 0 },
         planet: 'tarsonis',
+        recallUsed: false,
       },
     ]
     const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
@@ -161,7 +162,7 @@ describe('projectView — planets / orders / units / base', () => {
     ]
     view.state.flow.stack = [
       { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'MOBILIZE', special: false, index: 0 } },
-      { '@kind': 'MobilizeFrame', order: { owner: 'raynor', type: 'MOBILIZE', special: false, index: 0 }, planet: 'bhekar_ro' },
+      { '@kind': 'MobilizeFrame', order: { owner: 'raynor', type: 'MOBILIZE', special: false, index: 0 }, planet: 'bhekar_ro', recallUsed: false },
     ]
     const { view: projected } = run(view)
     const tarsonis = projected.planets.find((pl) => pl.id === 'tarsonis')!
