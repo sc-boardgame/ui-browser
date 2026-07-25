@@ -405,6 +405,30 @@ only marker left from this section — production identity/token issuance is sti
 dependency, unrelated to the map/console unification. See
 [`12-live-map.md`](./12-live-map.md) for the full as-built detail.
 
+### 11.11 Engine M9 / M10.1 catch-up (via `core`, mostly free)
+
+When the rules engine grew from the M8 wire contract to M9 (combat cards/keywords: 8 new commands,
+13 events, 14 rejections, and a reshaped `BattleFrame`) and then M10.1 (building progression /
+tech-required units: `BuildUnit`'s new `destroys` field + 2 rejections), the console panel absorbed
+almost all of it **for free** — the payoff of §11.2's "no second wire mirror" seam. Because the
+panel renders `core`'s `buildBattle` `string[]` verbatim (§11.5), drives the menu off
+`buildMenuTree`/`COMMAND_SPECS` (§11.6), and formats via `formatEvent`/`formatRejection`, rebuilding
+`sc-console/core` was enough for the new commands to appear as menu leaves, the reshaped battle to
+render, and the new events/rejections to narrate. `UseStartOfBattleAbility` reuses the existing
+`payment` editable aspect (`ConfirmSend`'s `editorFor` switch, §11.6) so it needed no new editor,
+and M10.1's `destroys` is a server-pre-filled, non-editable field carried verbatim — neither needed
+a new `EditableAspect`, so the four-editor dispatch is unchanged.
+
+The one real fix M9 required was a stale test fixture: `screenSelection.test.ts`'s `BattleFrame`
+sample used the removed `pendingResolution`/`pendingRetreat` fields (now the consolidated
+`pending: PendingBattleDecision`), a compile break `npm run build` surfaced. The one deliberate
+polish was upgrading `DoMenu`'s battle context-banner to surface the new step / pending sub-state,
+extracted into a pure `contextBanner.ts` module (following the `screenBuilders.ts`/`menuNav.ts`
+convention) for testability and to keep `DoMenu.tsx` a components-only file for the lint rule. New
+tests cover the banner's M9 branches, `buildBattle` on the reshaped frame, the 8 M9 commands
+building menu leaves, and `destroys` riding through `matchBuildUnitDrop` and the payment-edit path
+untouched. The suite grew accordingly (Phase-3's ~789 → 1214).
+
 ---
 
 [← 10 · Known limitations](./10-known-limitations.md) · [Overview](../ui-design.md)

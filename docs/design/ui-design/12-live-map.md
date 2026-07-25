@@ -501,6 +501,16 @@ Because `BuildUnit` always carries a payment, `matchBuildUnitDrop`'s result alwa
 `needsConfirm: true` — every build-tile drop lands in the confirm handoff (§12.5), never a direct
 submit.
 
+**Engine M10.1 note:** `BuildUnit` later gained a trailing `destroys` field (the friendly units a
+tech-required unit's build sacrifices; empty for an ordinary unit, pre-filled by the server's
+`legalCommands`). It rides through this bridge with **no code change**: `matchBuildUnitDrop` returns
+the server's matched `BuildUnit` array elements verbatim (never reconstructs them), and the
+payment-edit path preserves the whole command object (`core`'s `withPayment` is a `{...cmd, payment}`
+spread), so `destroys` survives the confirm/edit round-trip untouched — proven by
+`commandBridge.test.ts`. Combat/battle UI likewise remains console-only after M9 (§12.1's scope
+guard is unchanged); the console panel's own `buildBattle` screen absorbed the M9 reshape via `core`
+(see [`11-console-panel.md`](./11-console-panel.md) §11.11).
+
 ### 12.5 The confirm handoff (`src/live/confirmHandoff.ts`)
 
 A map gesture that resolves to an editable-aspect command (currently only `BuildUnit`) has nowhere
