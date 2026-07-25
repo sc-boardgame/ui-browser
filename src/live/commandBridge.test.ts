@@ -196,6 +196,39 @@ describe('matchBuildUnitDrop', () => {
     const m = matchBuildUnitDrop(legal, wire, { unitDefId: 'marine', toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
     expect(m.candidates).toHaveLength(0)
   })
+
+  // M10.1: `BuildUnit` gained a server-prefilled `destroys: UnitId[]` field (empty for an
+  // ordinary unit, a canonical tech-required-unit destroy set for e.g. Archon/Guardian). The
+  // matcher filters structurally on `unit`/`areaIndex` and must return the server-offered
+  // candidate object VERBATIM — never reconstruct it and drop the field.
+  it('carries a tech-required unit BuildUnit candidate\'s destroys set through unmodified', () => {
+    const wire = wireViewWithBuildFrame('tarsonis')
+    const offered = cmd({
+      '@type': 'BuildUnit',
+      player: 'p1',
+      unit: 'archon',
+      areaIndex: 1,
+      payment: [],
+      destroys: [u('high-templar', 0), u('high-templar', 1)],
+    })
+    const legal = [offered]
+    const m = matchBuildUnitDrop(legal, wire, { unitDefId: 'archon', toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(offered) // same object identity — no reconstruction
+    expect((m.candidates[0] as unknown as { destroys: unknown }).destroys).toEqual([
+      u('high-templar', 0),
+      u('high-templar', 1),
+    ])
+  })
+
+  it('leaves an ordinary unit\'s empty destroys set intact', () => {
+    const wire = wireViewWithBuildFrame('tarsonis')
+    const offered = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: [], destroys: [] })
+    const legal = [offered]
+    const m = matchBuildUnitDrop(legal, wire, { unitDefId: 'marine', toUiPlanetId: 'tarsonis', toAreaIndex: 0 })
+    expect(m.candidates).toEqual([offered])
+    expect((m.candidates[0] as unknown as { destroys: unknown[] }).destroys).toEqual([])
+  })
 })
 
 describe('buildableUnitDefIds', () => {
