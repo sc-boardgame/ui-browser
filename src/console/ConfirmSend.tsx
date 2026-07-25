@@ -65,7 +65,12 @@ export function ConfirmSend({ command, autoEdit, view, onSent, onBack }: Confirm
   const [sending, setSending] = useState(false)
   const [fatal, setFatal] = useState<string | null>(null)
 
-  const labelCtx: LabelCtx = { catalog, routes: view?.state.routes.map((r) => r.value) }
+  const labelCtx: LabelCtx = {
+    catalog,
+    routes: view?.state.routes.map((r) => r.value),
+    orderStacks: view?.orderStacks,
+    orderLocations: view?.orderLocations,
+  }
   const fmtCtx: FmtCtx = { viewer: session.activeSeat, catalog }
 
   if (fatal) {
