@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Command, RedactedOrder, MapEntry, OrderId, PlayerView as WirePlayerView, Rejection, SubmitResult, UnitId } from 'sc-console/core'
+import type { Command, RedactedOrder, MapEntry, PlayerView as WirePlayerView, Rejection, SubmitResult, UnitId } from 'sc-console/core'
 import type { ProjectionIndex } from './projection/projectView'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
 import {
@@ -12,8 +12,7 @@ import {
   matchRevealOrder,
   matchRevealedFollowUp,
   matchUnitDrop,
-  resolveRevealedOrderSlot,
-  resolveRevealOrderPlanet,
+  viewerOwnsTopOrder,
   submitDirect,
   type SubmitSessionLike,
 } from './commandBridge'
@@ -100,95 +99,62 @@ describe('matchPlaceOrder', () => {
   })
 })
 
-describe('resolveRevealOrderPlanet / matchRevealOrder', () => {
-  const orderStacks: MapEntry<string, RedactedOrder[]>[] = [
-    { key: 'tarsonis', value: [{ owner: 'p1' }, { owner: 'p2' }] },
-    { key: 'braken', value: [{ owner: 'p1' }] },
-  ]
+/** A RevealOrder wire command with an explicit order type (index defaults to 0 — the reported
+ *  bug is exactly a cross-TYPE collision where distinct orders share `index:0`). */
+const reveal = (owner: string, type: string, index = 0): Command =>
+  ({ '@type': 'RevealOrder', player: owner, order: { owner, type, special: false, index } }) as unknown as Command
 
-  it('resolves the planet by the flattened owner-filtered order index (labels.ts convention)', () => {
-    expect(resolveRevealOrderPlanet(order('p1', 0), orderStacks)).toBe('tarsonis')
-    expect(resolveRevealOrderPlanet(order('p1', 1), orderStacks)).toBe('braken')
-    expect(resolveRevealOrderPlanet(order('p2', 0), orderStacks)).toBe('tarsonis')
-    expect(resolveRevealOrderPlanet(order('p1', 5), orderStacks)).toBeUndefined()
+// p1 owns the TOP token on braken + pridewater; on tarsonis p1 is BLOCKED (p2 sits on top).
+const revealStacks: MapEntry<string, RedactedOrder[]>[] = [
+  { key: 'braken', value: [{ owner: 'p1' }] },
+  { key: 'tarsonis', value: [{ owner: 'p1' }, { owner: 'p2' }] },
+  { key: 'pridewater', value: [{ owner: 'p1' }] },
+]
+
+describe('viewerOwnsTopOrder', () => {
+  const wireView = { player: 'p1', orderStacks: revealStacks } as unknown as WirePlayerView
+
+  it('is true only where the viewer owns the top (last, bottom→top) token', () => {
+    expect(viewerOwnsTopOrder(wireView, 'braken')).toBe(true)
+    expect(viewerOwnsTopOrder(wireView, 'pridewater')).toBe(true)
   })
 
-  it('matchRevealOrder selects only the RevealOrder(s) targeting the clicked planet', () => {
-    const wireView = { orderStacks } as unknown as WirePlayerView
-    const legal = [
-      cmd({ '@type': 'RevealOrder', player: 'p1', order: order('p1', 0) }), // tarsonis
-      cmd({ '@type': 'RevealOrder', player: 'p1', order: order('p1', 1) }), // braken
-    ]
-    const m = matchRevealOrder(legal, wireView, { uiPlanetId: 'braken' })
+  it('is false where the viewer is present but not on top (blocked by an opponent)', () => {
+    expect(viewerOwnsTopOrder(wireView, 'tarsonis')).toBe(false)
+  })
+
+  it('is false for an unknown or empty stack', () => {
+    expect(viewerOwnsTopOrder(wireView, 'halcyon')).toBe(false)
+    const empty = { player: 'p1', orderStacks: [{ key: 'braken', value: [] }] } as unknown as WirePlayerView
+    expect(viewerOwnsTopOrder(empty, 'braken')).toBe(false)
+  })
+})
+
+describe('matchRevealOrder', () => {
+  const wireView = { player: 'p1', orderStacks: revealStacks } as unknown as WirePlayerView
+  // The reported bug: two DIFFERENT order types, both `index:0`, on two different planets. The old
+  // flatten mapped both to the same wrong planet (and offered reveals on the blocked one). The fix
+  // keys purely off owner + top-of-stack, which the engine deliberately makes public (PLAN-BG-060).
+  const legal = [reveal('p1', 'BUILD'), reveal('p1', 'MOBILIZE')]
+
+  it('offers the legal reveals on EVERY planet whose top token is the viewer’s own', () => {
+    expect(matchRevealOrder(legal, wireView, { uiPlanetId: 'braken' }).candidates).toHaveLength(2)
+    expect(matchRevealOrder(legal, wireView, { uiPlanetId: 'pridewater' }).candidates).toHaveLength(2)
+  })
+
+  it('offers NO reveal on a planet where the viewer is blocked (top token is an opponent’s)', () => {
+    expect(matchRevealOrder(legal, wireView, { uiPlanetId: 'tarsonis' }).candidates).toHaveLength(0)
+  })
+
+  it('yields exactly one candidate when there is a single legal reveal (single revealable planet)', () => {
+    const single = { player: 'p1', orderStacks: [{ key: 'braken', value: [{ owner: 'p1' }] }] } as unknown as WirePlayerView
+    const m = matchRevealOrder([reveal('p1', 'BUILD')], single, { uiPlanetId: 'braken' })
     expect(m.candidates).toHaveLength(1)
-    expect((m.candidates[0] as { order: { index: number } }).order.index).toBe(1)
+    expect(m.needsConfirm).toBe(false)
   })
 
-  // The regression `orderLocations` exists to fix: the engine mints OrderId.index per
-  // (owner, type, special), not globally per owner, so p1's first BUILD and first MOBILIZE are
-  // BOTH index:0 — here on DIFFERENT planets. The legacy flatten (a running index over every
-  // owner-matching entry across ALL stacks, ignoring type) cannot distinguish them; it would
-  // resolve BOTH to 'tarsonis' (the first entry it encounters for p1). orderLocations resolves
-  // each to its own, correct planet.
-  describe('index-0 BUILD/MOBILIZE collision (orderLocations correctness)', () => {
-    // Deliberately misleading flatten shape: both of p1's orders sit at owner-relative
-    // position 0 within their own stack, so the legacy path (ignoring type) would collapse
-    // them onto whichever stack it visits first.
-    const collidingOrderStacks: MapEntry<string, RedactedOrder[]>[] = [
-      { key: 'tarsonis', value: [{ owner: 'p1' }] },
-      { key: 'braken', value: [{ owner: 'p1' }] },
-    ]
-    const collidingOrderLocations: MapEntry<OrderId, string>[] = [
-      { key: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, value: 'tarsonis' },
-      { key: { owner: 'p1', type: 'MOBILIZE', special: false, index: 0 }, value: 'braken' },
-    ]
-    const build0 = { owner: 'p1', type: 'BUILD' as const, special: false, index: 0 }
-    const mobilize0 = { owner: 'p1', type: 'MOBILIZE' as const, special: false, index: 0 }
-
-    it('resolveRevealOrderPlanet resolves each colliding index to its OWN planet via orderLocations', () => {
-      expect(resolveRevealOrderPlanet(build0, collidingOrderStacks, collidingOrderLocations)).toBe('tarsonis')
-      expect(resolveRevealOrderPlanet(mobilize0, collidingOrderStacks, collidingOrderLocations)).toBe('braken')
-    })
-
-    it('resolveRevealedOrderSlot resolves the slotIndex as the TOP of the resolved planet\'s stack', () => {
-      expect(resolveRevealedOrderSlot(mobilize0, collidingOrderStacks, collidingOrderLocations)).toEqual({
-        planet: 'braken',
-        slotIndex: 0, // braken's stack has one entry → top = length-1 = 0
-      })
-    })
-
-    it('matchRevealOrder threads wireView.orderLocations through and picks the correct planet', () => {
-      const wireView = {
-        orderStacks: collidingOrderStacks,
-        orderLocations: collidingOrderLocations,
-      } as unknown as WirePlayerView
-      const legal = [
-        cmd({ '@type': 'RevealOrder', player: 'p1', order: build0 }),
-        cmd({ '@type': 'RevealOrder', player: 'p1', order: mobilize0 }),
-      ]
-      const onTarsonis = matchRevealOrder(legal, wireView, { uiPlanetId: 'tarsonis' })
-      expect(onTarsonis.candidates).toHaveLength(1)
-      expect((onTarsonis.candidates[0] as { order: { type: string } }).order.type).toBe('BUILD')
-
-      const onBraken = matchRevealOrder(legal, wireView, { uiPlanetId: 'braken' })
-      expect(onBraken.candidates).toHaveLength(1)
-      expect((onBraken.candidates[0] as { order: { type: string } }).order.type).toBe('MOBILIZE')
-    })
-
-    it('falls back to the legacy flatten (both resolve to tarsonis) when orderLocations is absent — no regression pre-migration', () => {
-      // Without orderLocations, resolveRevealOrderPlanet/matchRevealOrder must still work
-      // exactly as before this field existed — reproducing the documented bug, not crashing.
-      expect(resolveRevealOrderPlanet(build0, collidingOrderStacks)).toBe('tarsonis')
-      expect(resolveRevealOrderPlanet(mobilize0, collidingOrderStacks)).toBe('tarsonis')
-
-      const wireView = { orderStacks: collidingOrderStacks } as unknown as WirePlayerView
-      const legal = [
-        cmd({ '@type': 'RevealOrder', player: 'p1', order: build0 }),
-        cmd({ '@type': 'RevealOrder', player: 'p1', order: mobilize0 }),
-      ]
-      const onTarsonis = matchRevealOrder(legal, wireView, { uiPlanetId: 'tarsonis' })
-      expect(onTarsonis.candidates).toHaveLength(2) // the known-buggy collision, reproduced
-    })
+  it('is empty for an unknown ui planet id', () => {
+    expect(matchRevealOrder(legal, wireView, { uiPlanetId: 'no-such-planet' }).candidates).toHaveLength(0)
   })
 })
 

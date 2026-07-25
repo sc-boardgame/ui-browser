@@ -117,8 +117,6 @@ export function DoMenu() {
     const root = buildMenuTree(legal, {
       catalog: session.catalog,
       routes: view.state.routes.map((r) => r.value),
-      orderStacks: view.orderStacks,
-      orderLocations: view.orderLocations,
     })
     return { root, view, banner: contextBanner(view, session.catalog), seq: session.lastSeq }
   }

@@ -19,7 +19,6 @@ import type {
   Faction,
   Frame,
   ModuleType,
-  OrderId,
   OrderType as WireOrderType,
   Planet as WirePlanet,
   Player as WirePlayer,
@@ -44,7 +43,6 @@ import type {
   Phase as UiPhase,
 } from '../../engine/types'
 import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
-import { resolveRevealedOrderSlot } from '../commandBridge'
 import { deriveGalaxyLayout } from './galaxyLayout'
 import type { GalaxyLayout } from './galaxyLayout'
 import { PLANET_ID_MAPPING, engineToUiPlanetId } from './planetIdMap'
@@ -147,64 +145,66 @@ const ORDER_TYPE_TO_KIND: Record<WireOrderType, Exclude<OrderSlot['kind'], 'unkn
   RESEARCH: 'research',
 }
 
-/**
- * Collect every currently-REVEALED order named anywhere in the flow stack. Revealing is a public
- * act (Execution phase, `EXEC-BG-*`) — every viewer sees a revealed order's type — so this is
- * gathered from the full (non-redacted) frame stack, not per-viewer hidden state:
- *  - `ExecutionFrame.revealed`: the order just revealed, before its Build/Mobilize sub-frame (if
- *    any) is pushed.
- *  - `BuildFrame.order` / `MobilizeFrame.order`: the revealed order being executed, once a
- *    sub-frame has been pushed to resolve it (`ExecutionFrame.revealed` stays set throughout, so
- *    this is typically redundant with it — collected anyway, defensively, in case a future frame
- *    shape ever decouples the two).
- * Not deduped beyond `Map` semantics (a `Map` keyed by planet+slot naturally collapses duplicates
- * naming the same order).
- */
-function revealedOrders(stack: readonly Frame[]): OrderId[] {
-  const revealed: OrderId[] = []
-  for (const frame of stack) {
-    switch (frame['@kind']) {
-      case 'ExecutionFrame':
-        if (frame.revealed) revealed.push(frame.revealed)
-        break
-      case 'BuildFrame':
-      case 'MobilizeFrame':
-        revealed.push(frame.order)
-        break
-      default:
-        break
-    }
+type RevealedKind = Exclude<OrderSlot['kind'], 'unknown' | undefined>
+
+/** The single planet whose TOP order token belongs to `owner`, or `undefined` when `owner` has no
+ *  top token or more than one (ambiguous — the engine deliberately won't tell us which of an
+ *  owner's face-down tokens is which, `PLAN-BG-060`). */
+function uniqueTopTokenPlanet(wire: WirePlayerView, owner: string): string | undefined {
+  let found: string | undefined
+  for (const entry of wire.orderStacks) {
+    const stack = entry.value
+    if (stack.length === 0) continue
+    if (stack[stack.length - 1]!.owner !== owner) continue
+    if (found !== undefined) return undefined // ambiguous
+    found = entry.key
   }
-  return revealed
+  return found
 }
 
 /**
- * `(engine planet id, slot index within that planet's order stack) → revealed UI kind`, for every
- * order the flow stack currently names as revealed (see `revealedOrders`). Resolved via
- * `commandBridge.ts`'s `resolveRevealedOrderSlot` — reused verbatim here rather than re-derived,
- * so the two stay in lockstep by construction, including its `orderLocations`-preferred /
- * orderStacks-flatten-fallback resolution (see that function's own doc comment). Note a revealed
- * order in the flow stack need not belong to the VIEWER — revealing is public (`EXEC-BG-*`), so
- * this can iterate any player's revealed order; `wire.orderLocations` only ever carries the
- * viewer's own, so a revealed order belonging to someone else silently falls through to the
- * legacy flatten inside `resolveRevealedOrderSlot`, exactly as intended. A revealed `OrderId`
- * that fails to resolve via EITHER path (stale/out-of-range — shouldn't happen in practice) is
- * silently skipped, mirroring this file's degrade-don't-throw discipline.
+ * `(engine planet id, top-slot index) → revealed UI kind`, for every order the flow stack currently
+ * names as revealed. Revealing is a public act (Execution phase, `EXEC-BG-*`) — every viewer sees a
+ * revealed order's type — so this is gathered from the full (non-redacted) frame stack. The token's
+ * slot is always the TOP of its planet's stack (`EXEC-BG-020`: only a top-of-stack order is
+ * revealed/executed).
+ *
+ * Locating the token WITHOUT rulesEngine PR #4's rejected `orderLocations` field (which would have
+ * leaked a face-down order's type↔planet binding, `PLAN-BG-060`):
+ *  - `BuildFrame` / `MobilizeFrame` carry their `planet` directly — the executing order's slot is
+ *    the top of that planet's stack, always correct, no `OrderId`→planet guess.
+ *  - `ExecutionFrame.revealed` (an order revealed but not yet executing — the brief pre-Execute
+ *    window, or an immediate-return Research order) carries no planet. Its planet is public (it's
+ *    face-up), but the redacted view doesn't expose which planet and we must not fabricate the
+ *    binding. It's the acting player's top-of-stack token, so we resolve it only when that player
+ *    owns a UNIQUE top token, else leave it face-down until execution. During execution a sub-frame
+ *    already covers the same order, so this branch is skipped entirely then.
  */
-function revealedSlotKinds(
-  wire: WirePlayerView,
-): Map<string, Map<number, Exclude<OrderSlot['kind'], 'unknown' | undefined>>> {
-  const byPlanet = new Map<string, Map<number, Exclude<OrderSlot['kind'], 'unknown' | undefined>>>()
-  for (const order of revealedOrders(wire.state.flow.stack)) {
-    const resolved = resolveRevealedOrderSlot(order, wire.orderStacks, wire.orderLocations)
-    if (!resolved) continue
-    const kind = ORDER_TYPE_TO_KIND[order.type]
-    let bySlot = byPlanet.get(resolved.planet)
-    if (!bySlot) {
-      bySlot = new Map()
-      byPlanet.set(resolved.planet, bySlot)
+function revealedSlotKinds(wire: WirePlayerView): Map<string, Map<number, RevealedKind>> {
+  const byPlanet = new Map<string, Map<number, RevealedKind>>()
+  const stacksByPlanet = new Map(wire.orderStacks.map((e) => [e.key, e.value]))
+  const markTop = (planet: string, type: WireOrderType): void => {
+    const stack = stacksByPlanet.get(planet)
+    if (!stack || stack.length === 0) return
+    const bySlot = byPlanet.get(planet) ?? new Map<number, RevealedKind>()
+    bySlot.set(stack.length - 1, ORDER_TYPE_TO_KIND[type])
+    byPlanet.set(planet, bySlot)
+  }
+
+  const stack = wire.state.flow.stack
+  let executing = false
+  for (const frame of stack) {
+    if (frame['@kind'] === 'BuildFrame' || frame['@kind'] === 'MobilizeFrame') {
+      markTop(frame.planet, frame.order.type)
+      executing = true
     }
-    bySlot.set(resolved.slotIndex, kind)
+  }
+  if (!executing) {
+    for (const frame of stack) {
+      if (frame['@kind'] !== 'ExecutionFrame' || frame.revealed === null) continue
+      const planet = uniqueTopTokenPlanet(wire, frame.revealed.owner)
+      if (planet !== undefined) markTop(planet, frame.revealed.type)
+    }
   }
   return byPlanet
 }

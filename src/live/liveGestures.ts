@@ -24,7 +24,7 @@ import { useConsoleStore } from '../console/consoleStore'
 import { isLiveMode } from './liveMode'
 import { useLiveStore } from './liveStore'
 import { getLiveSession } from './sessionRegistry'
-import { engineToUiPlanetId } from './projection/planetIdMap'
+import { uiToEnginePlanetId } from './projection/planetIdMap'
 import { openConfirmFor } from './confirmHandoff'
 import {
   commandTypeNeedsConfirm,
@@ -35,7 +35,7 @@ import {
   matchRevealOrder,
   matchRevealedFollowUp,
   matchUnitDrop,
-  resolveRevealOrderPlanet,
+  viewerOwnsTopOrder,
   submitDirect,
   type SubmitOutcome,
 } from './commandBridge'
@@ -81,15 +81,15 @@ function buildFmtCtx(): FmtCtx {
   return { viewer: session?.activeSeat ?? null, catalog: session?.catalog }
 }
 
-/** The `LabelCtx` the chooser rows need (catalog + routes + orderStacks + orderLocations for RevealOrder naming). */
+/** The `LabelCtx` the chooser rows need (catalog + routes). A face-down `RevealOrder` is never
+ *  labeled with its planet — that type↔planet binding is withheld from every viewer by design
+ *  (`PLAN-BG-060`, `docs/architecture.md §6`), so no `orderStacks`/`orderLocations` is threaded. */
 export function liveLabelCtx(): LabelCtx {
   const session = getLiveSession()
   const wire = useLiveStore.getState().wireView
   return {
     catalog: session?.catalog,
     routes: wire?.state.routes.map((r) => r.value),
-    orderStacks: wire?.orderStacks,
-    orderLocations: wire?.orderLocations,
   }
 }
 
@@ -176,25 +176,36 @@ export function routeMarkerDraggable(): boolean {
 
 // ── order-stack click → RevealOrder → follow-up (§3.4) ───────────────────────────────────────
 
-/** Which OrderId is currently revealed (top ExecutionFrame), or null. */
-function revealedOrderPlanet(wireView: ReturnType<typeof useLiveStore.getState>['wireView']): string | undefined {
-  if (!wireView) return undefined
+/** Whether a reveal is currently pending (top frame is an ExecutionFrame with a revealed order).
+ *  Once one order is revealed the engine refuses any further reveal (`Rejection.OrderAlreadyRevealed`,
+ *  `EXEC-BG-030`), so at most one order is ever pending its Execute/TakeEventCard follow-up. */
+function revealPending(wireView: ReturnType<typeof useLiveStore.getState>['wireView']): boolean {
+  if (!wireView) return false
   const top = topFrame(wireView)
-  const revealed = top && top['@kind'] === 'ExecutionFrame' ? top.revealed : null
-  if (!revealed) return undefined
-  const engine = resolveRevealOrderPlanet(revealed, wireView.orderStacks, wireView.orderLocations)
-  return engine !== undefined ? engineToUiPlanetId(engine) : undefined
+  return top !== undefined && top['@kind'] === 'ExecutionFrame' && top.revealed !== null
 }
 
 /** What (if anything) clicking this planet's order stack would do right now (drives the scene
- *  affordance and the click handler). `reveal` = a legal RevealOrder targets it; `follow` = its
- *  revealed order has legal Execute/TakeEventCard follow-ups. */
+ *  affordance and the click handler). `reveal` = a legal RevealOrder targets it; `follow` = a
+ *  reveal is pending and its single revealed order has legal Execute/TakeEventCard follow-ups.
+ *
+ *  The follow-up is anchored to the viewer's OWN top tokens rather than to the specific revealed
+ *  planet: the engine deliberately never tells a client which face-down order sits on which planet
+ *  (`PLAN-BG-060`, `docs/architecture.md §6`), so the revealed order cannot be located on the board
+ *  from the redacted view. There is only ever one revealed order, and `matchRevealedFollowUp`
+ *  offers its follow-ups regardless of which token the viewer clicks. */
 export function orderStackActionable(uiPlanetId: string): 'reveal' | 'follow' | null {
   if (!liveModeActive()) return null
   const { legal, wireView } = useLiveStore.getState()
   if (!legal || !wireView) return null
   if (matchRevealOrder(legal, wireView, { uiPlanetId }).candidates.length > 0) return 'reveal'
-  if (revealedOrderPlanet(wireView) === uiPlanetId && matchRevealedFollowUp(legal).candidates.length > 0) {
+  const engineId = uiToEnginePlanetId(uiPlanetId)
+  if (
+    revealPending(wireView) &&
+    engineId !== undefined &&
+    viewerOwnsTopOrder(wireView, engineId) &&
+    matchRevealedFollowUp(legal).candidates.length > 0
+  ) {
     return 'follow'
   }
   return null
@@ -209,8 +220,11 @@ export function handleOrderStackClick(uiPlanetId: string, anchor?: ScreenAnchor)
   if (!legal || !wireView) return false
   if (kind === 'reveal') {
     const { candidates } = matchRevealOrder(legal, wireView, { uiPlanetId })
+    // Exactly one legal reveal ⇒ exactly one revealable planet ⇒ submit it. With several the
+    // client can't bind a specific reveal to the clicked planet (the face-down type↔planet join
+    // is withheld, PLAN-BG-060), so it offers the legal set — the game's own memory element.
     if (candidates.length === 1) void submitAndReport(candidates[0]!)
-    else openChooser(candidates, anchor) // reveal is unambiguous, but be robust to >1
+    else openChooser(candidates, anchor)
     return true
   }
   // follow-up: Execute / TakeEventCard for the revealed order

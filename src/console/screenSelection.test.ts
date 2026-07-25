@@ -26,6 +26,8 @@ function makeView(stack: Frame[]): PlayerView {
     orderStacks: [],
     drawnEventCardCounts: [],
     handSizes: [],
+    combatCardDrawPileSizes: [],
+    technologyDeckSizes: [],
     eventDeckSize: 0,
   }
 }

@@ -69,17 +69,19 @@ describe('projectView — planets / orders / units / base', () => {
     ])
   })
 
-  it('surfaces a revealed order type from ExecutionFrame.revealed, leaving other slots unknown', () => {
+  it('surfaces a revealed ExecutionFrame order when its owner has a unique top token, leaving other slots unknown', () => {
     const view = sampleWireView()
-    // raynor's order is at global (owner-filtered) index 0 → tarsonis slot 0 (see
-    // sampleWireView's tarsonisOrders: [{owner:'raynor'}, {owner:'kerrigan'}]).
+    // raynor owns the TOP token on tarsonis (its only top token anywhere), so the revealed order
+    // is unambiguously there — the only planet resolution the redacted view legitimately allows
+    // (owner + top-of-stack, PLAN-BG-060). kerrigan's bottom token stays face-down.
+    view.orderStacks = [{ key: 'tarsonis', value: [{ owner: 'kerrigan' }, { owner: 'raynor' }] }]
     view.state.flow.stack = [
       { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 0 } },
     ]
     const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
     expect(p.orderSlots).toEqual([
-      { id: 'order-tarsonis-0', ownerId: 'raynor', kind: 'build' },
-      { id: 'order-tarsonis-1', ownerId: 'kerrigan', kind: 'unknown' },
+      { id: 'order-tarsonis-0', ownerId: 'kerrigan', kind: 'unknown' },
+      { id: 'order-tarsonis-1', ownerId: 'raynor', kind: 'build' },
     ])
   })
 
@@ -101,8 +103,11 @@ describe('projectView — planets / orders / units / base', () => {
     ])
   })
 
-  it('surfaces a revealed order type from a BuildFrame sub-frame (raynor, research... build)', () => {
+  it('surfaces a revealed order type from a BuildFrame sub-frame via the frame planet (raynor, build on tarsonis)', () => {
     const view = sampleWireView()
+    // The executing order is always the TOP of its own planet's stack (EXEC-BG-020); the sub-frame
+    // carries that planet directly, so no OrderId→planet guess is needed at all.
+    view.orderStacks = [{ key: 'tarsonis', value: [{ owner: 'raynor' }] }]
     view.state.flow.stack = [
       { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 0 } },
       {
@@ -125,66 +130,44 @@ describe('projectView — planets / orders / units / base', () => {
     expect(p.orderSlots.every((s) => s.kind === 'unknown')).toBe(true)
   })
 
-  it('skips a revealed OrderId that fails to resolve against orderStacks (stale/out-of-range), degrading rather than throwing', () => {
+  it('leaves a revealed ExecutionFrame order face-down when its owner has NO unique top token (ambiguous — never guessed)', () => {
     const view = sampleWireView()
-    view.state.flow.stack = [
-      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 99 } },
-    ]
-    const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
-    expect(p.orderSlots.every((s) => s.kind === 'unknown')).toBe(true)
-  })
-
-  // The regression `orderLocations` exists to fix: OrderId.index is minted per
-  // (owner, type, special), not globally per owner, so raynor's first BUILD and first MOBILIZE
-  // are BOTH index:0 — here deliberately on DIFFERENT planets (tarsonis / bhekar_ro). The legacy
-  // orderStacks-flatten (a running index over every owner-matching entry across ALL stacks)
-  // cannot tell them apart; orderLocations resolves each to its correct planet directly.
-  it('resolves a revealed order to its correct planet via orderLocations, even under an index-0 BUILD/MOBILIZE collision', () => {
-    const view = sampleWireView()
+    // raynor owns the top token on TWO planets. Which one holds the just-revealed order is exactly
+    // the memory element the engine withholds (PLAN-BG-060) — there is no orderLocations to ask —
+    // so we degrade to face-down rather than fabricate a type↔planet binding.
     view.orderStacks = [
       { key: 'tarsonis', value: [{ owner: 'raynor' }] },
       { key: 'bhekar_ro', value: [{ owner: 'raynor' }] },
     ]
-    view.orderLocations = [
-      { key: { owner: 'raynor', type: 'BUILD', special: false, index: 0 }, value: 'tarsonis' },
-      { key: { owner: 'raynor', type: 'MOBILIZE', special: false, index: 0 }, value: 'bhekar_ro' },
-    ]
     view.state.flow.stack = [
-      {
-        '@kind': 'ExecutionFrame',
-        current: 'raynor',
-        revealed: { owner: 'raynor', type: 'MOBILIZE', special: false, index: 0 },
-      },
+      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 0 } },
     ]
     const { view: projected } = run(view)
     const tarsonis = projected.planets.find((pl) => pl.id === 'tarsonis')!
     const bhekarRo = projected.planets.find((pl) => pl.id === 'bhekarro')!
-    // The revealed MOBILIZE order lands on bhekar_ro, NOT tarsonis (the legacy flatten's bug).
-    expect(bhekarRo.orderSlots).toEqual([{ id: 'order-bhekarro-0', ownerId: 'raynor', kind: 'mobilize' }])
-    expect(tarsonis.orderSlots).toEqual([{ id: 'order-tarsonis-0', ownerId: 'raynor', kind: 'unknown' }])
+    expect(tarsonis.orderSlots.every((s) => s.kind === 'unknown')).toBe(true)
+    expect(bhekarRo.orderSlots.every((s) => s.kind === 'unknown')).toBe(true)
   })
 
-  it('falls back to the legacy orderStacks flatten when orderLocations is absent (no regression pre-migration)', () => {
+  // The bug the rejected `orderLocations` field tried to fix: OrderId.index is minted per
+  // (owner, type, special), so raynor's BUILD#0 and MOBILIZE#0 collide on index. During EXECUTION
+  // the sub-frame carries the planet directly, so the collision simply doesn't arise — a MOBILIZE
+  // executing on bhekar_ro renders there, never (as the old flatten did) on tarsonis.
+  it('resolves an executing order to its own planet via the sub-frame, immune to the index-0 collision', () => {
     const view = sampleWireView()
     view.orderStacks = [
       { key: 'tarsonis', value: [{ owner: 'raynor' }] },
       { key: 'bhekar_ro', value: [{ owner: 'raynor' }] },
     ]
-    // orderLocations intentionally left unset — simulates an un-migrated server.
-    view.orderLocations = undefined
     view.state.flow.stack = [
-      {
-        '@kind': 'ExecutionFrame',
-        current: 'raynor',
-        revealed: { owner: 'raynor', type: 'MOBILIZE', special: false, index: 0 },
-      },
+      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'MOBILIZE', special: false, index: 0 } },
+      { '@kind': 'MobilizeFrame', order: { owner: 'raynor', type: 'MOBILIZE', special: false, index: 0 }, planet: 'bhekar_ro' },
     ]
     const { view: projected } = run(view)
     const tarsonis = projected.planets.find((pl) => pl.id === 'tarsonis')!
-    // Documented legacy behavior: the flatten's running owner-only index resolves raynor's
-    // FIRST stack entry regardless of order type, so it (incorrectly, but non-crashingly) lands
-    // the MOBILIZE#0 reveal on tarsonis — proving the fallback still runs, not that it's correct.
-    expect(tarsonis.orderSlots).toEqual([{ id: 'order-tarsonis-0', ownerId: 'raynor', kind: 'mobilize' }])
+    const bhekarRo = projected.planets.find((pl) => pl.id === 'bhekarro')!
+    expect(bhekarRo.orderSlots).toEqual([{ id: 'order-bhekarro-0', ownerId: 'raynor', kind: 'mobilize' }])
+    expect(tarsonis.orderSlots).toEqual([{ id: 'order-tarsonis-0', ownerId: 'raynor', kind: 'unknown' }])
   })
 
   it('groups units by (areaIndex, controller, TYPE) with stable ids, counts, and unitDefId', () => {
