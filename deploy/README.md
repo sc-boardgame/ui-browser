@@ -159,7 +159,7 @@ Image tags: branch builds get `<short-sha>`; tag builds get `<tag>-<short-sha>` 
 
 | Kind | Name | Value |
 |---|---|---|
-| Variable | `GITEA_HOST` | public Gitea host, e.g. `gitea.example.com` — must be reachable from GitHub runners |
+| Variable | `GITEA_HOST` | `gitea.example.com` — the PUBLIC Gitea Route (`gitea/gitea-copjo`). Not `gitea.apps.example.com`, which only resolves inside the LAN and is unreachable from GitHub-hosted runners |
 | Secret | `GITEA_TOKEN` | Gitea token with `write:repository` on `gitea_admin/ui-browser` |
 
 **Gitea** (Settings → Actions → Secrets / Variables)
@@ -181,6 +181,28 @@ Image tags: branch builds get `<short-sha>`; tag builds get `<tag>-<short-sha>` 
 | Argo CD repo credential for the Gitea repo | namespace `openshift-gitops`, if the repo is private |
 
 Both `oc create secret` commands are spelled out in `argocd/bootstrap.yaml`'s header.
+
+### Bring-up notes — things that only surfaced by running it
+
+Every one of these cost a failed pipeline run on `gitea.apps.example.com`:
+
+- **Gitea reserves the `GITEA_` prefix for Actions secret names.** `PUT .../actions/secrets/GITEA_TOKEN`
+  returns HTTP 400 with no useful message. Hence `SIBLING_REPO_TOKEN`. GitHub has the same rule
+  for `GITHUB_`, which is why the GitHub side can still call its secret `GITEA_TOKEN`.
+- **The runner's egress to GitHub is unreliable.** `actions/setup-node` downloads Node from
+  GitHub releases and stalled for 20+ minutes (a 6-minute request timeout, a retry, then a hung
+  socket to a GitHub CDN address). Docker Hub pulls are healthy, so the verify job runs inside
+  `node:24-bookworm` instead. Avoid any action that fetches a release asset from GitHub.
+- **A job with `container:` gets `sh -e {0}`, not bash.** Every `set -euo pipefail` block dies
+  with "Illegal option -o pipefail" before running a line. The workflow sets
+  `defaults.run.shell: bash`.
+- **`github.server_url` inside a Gitea run is `http://gitea-http.gitea.svc:3000`** — the
+  in-cluster Service URL, not the public host. That is what makes both the mirror guard
+  (`github.server_url == 'https://github.com'`, false on Gitea, so the job self-skips) and the
+  deploy job's push remote work without extra configuration.
+- **Only one runner, single-slot.** A hung job blocks everything behind it, and this Gitea
+  version has no run-cancel API endpoint — kill the step's process in the job container, or
+  restart the runner pod.
 
 ### Prerequisite: mirror `ui-console` to Gitea too
 
