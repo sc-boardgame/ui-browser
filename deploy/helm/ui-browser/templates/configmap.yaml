@@ -1,0 +1,21 @@
+{{- if not (empty .Values.nginx.customConfig) }}
+{{- /*
+Only rendered when an operator supplies a complete replacement conf. The normal path is the
+template baked into the image (deploy/nginx/default.conf.template), parameterised by the SC_*
+environment variables the Deployment sets — that keeps the proxy rules versioned with the code
+they serve rather than drifting in a values file.
+*/}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ui-browser.configMapName" . }}
+  labels:
+    {{- include "ui-browser.labels" . | nindent 4 }}
+  {{- with .Values.commonAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+data:
+  default.conf: |
+    {{- .Values.nginx.customConfig | nindent 4 }}
+{{- end }}

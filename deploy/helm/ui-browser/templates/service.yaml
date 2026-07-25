@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ui-browser.fullname" . }}
+  labels:
+    {{- include "ui-browser.labels" . | nindent 4 }}
+    {{- with .Values.service.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- $svcAnnotations := merge (dict) .Values.service.annotations .Values.commonAnnotations }}
+  {{- with $svcAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    # NAMED port, and the Route below targets it by name. An OpenShift Route pointing at a bare
+    # number when the Service names its ports is the classic cause of a 503 that looks like the
+    # app is down (see the cluster skill's troubleshooting notes).
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+      protocol: TCP
+  selector:
+    {{- include "ui-browser.selectorLabels" . | nindent 4 }}

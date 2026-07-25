@@ -1,0 +1,52 @@
+# ─────────────────────────────────────────────────────────────────────────────────────────────
+# One-time cluster prerequisites for the ui-browser Application. Apply BEFORE application.yaml:
+#
+#   oc apply -f deploy/argocd/bootstrap.yaml
+#
+# What is NOT here, because it carries secret material and must never be committed:
+#
+#   1. The Harbor pull secret the chart references (`imagePullSecrets: [harbor-pull]`):
+#        oc -n sc-boardgame create secret docker-registry harbor-pull \
+#          --docker-server=registry.example.com \
+#          --docker-username='robot$sc-boardgame+ci' \
+#          --docker-password='<robot secret>'
+#
+#   2. The Argo CD repository credential for the Gitea repo (only needed if it is private):
+#        oc -n openshift-gitops create secret generic ui-browser-repo-gitea \
+#          --from-literal=type=git \
+#          --from-literal=url=http://gitea-http.gitea.svc:3000/gitea_admin/ui-browser.git \
+#          --from-literal=username=gitea_admin \
+#          --from-literal=password='<gitea token>'
+#        oc -n openshift-gitops label secret ui-browser-repo-gitea \
+#          argocd.argoproj.io/secret-type=repository
+# ─────────────────────────────────────────────────────────────────────────────────────────────
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sc-boardgame
+  labels:
+    app.kubernetes.io/part-of: sc-boardgame
+---
+# Scoped RBAC — the Argo CD controller gets `admin` in THIS namespace only. The cluster
+# deliberately does not run Argo CD as cluster-admin; see the copjo-cluster GitOps notes.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: argocd-admin
+  namespace: sc-boardgame
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: admin
+subjects:
+  - kind: ServiceAccount
+    name: openshift-gitops-argocd-application-controller
+    namespace: openshift-gitops
+---
+# NOTE — no SCC binding is needed for this app, and that is by design.
+#
+# Gitea (UID 1000) and Harbor (UID 10000) need `nonroot-v2` because their images pin a fixed
+# non-root UID. This image does not: it is nginx-unprivileged with the writable paths chgrp'd to
+# GID 0, so it starts under whatever UID `restricted-v2` assigns from the namespace range. If a
+# future change pins runAsUser in the chart, that stops being true and a
+# `system:openshift:scc:nonroot-v2` RoleBinding becomes necessary — prefer removing the pin.

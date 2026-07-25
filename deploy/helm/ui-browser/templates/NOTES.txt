@@ -1,0 +1,38 @@
+ui-browser {{ .Chart.Version }} deployed as {{ .Release.Name }} in namespace {{ .Release.Namespace }}.
+
+Image:    {{ include "ui-browser.image" . }}
+Upstream: {{ include "ui-browser.serverUpstream" . }}  (the game server /api and /admin proxy to)
+Replicas: {{ if .Values.autoscaling.enabled }}{{ .Values.autoscaling.minReplicas }}–{{ .Values.autoscaling.maxReplicas }} (HPA){{ else }}{{ .Values.replicaCount }}{{ end }}
+
+Reach it at:
+{{- if .Values.route.enabled }}
+  http{{ if .Values.route.tls }}s{{ end }}://{{ .Values.route.host | default (printf "<router-assigned>") }}
+{{- else if .Values.ingress.enabled }}
+{{- range .Values.ingress.hosts }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}
+{{- end }}
+{{- else }}
+  oc -n {{ .Release.Namespace }} port-forward svc/{{ include "ui-browser.fullname" . }} 8080:{{ .Values.service.port }}
+  # then open http://localhost:8080
+{{- end }}
+
+Verify:
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
+  oc -n {{ .Release.Namespace }} rollout status deploy/{{ include "ui-browser.fullname" . }}
+
+Two things worth knowing about this deployment:
+
+  1. The console panel talks to the game server SAME-ORIGIN, through this pod's nginx. If the
+     upstream above is wrong or unreachable, the SPA still loads and the map still runs in mock
+     mode — the failure shows up only as "connection: reconnecting" in the console panel.
+     Check it with:
+       oc -n {{ .Release.Namespace }} exec deploy/{{ include "ui-browser.fullname" . }} -- \
+         wget -qO- http://{{ include "ui-browser.serverUpstream" . }}/api/health || echo unreachable
+
+  2. /admin is {{ if .Values.admin.enabled }}ENABLED on this release — anyone who reaches this Route with the admin
+     token can provision games and mint seats. Make sure this Route is not publicly reachable.{{ else }}disabled (404). Enable it only on a separate, internally-scoped release.{{ end }}
+{{- if and .Values.podDisruptionBudget.enabled (eq (int .Values.replicaCount) 1) }}
+
+WARNING: podDisruptionBudget is enabled with replicaCount=1. On a single-node cluster that
+combination can stall a node drain indefinitely.
+{{- end }}

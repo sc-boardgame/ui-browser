@@ -1,0 +1,36 @@
+apiVersion: v2
+name: ui-browser
+description: >-
+  The StarCraft board-game browser client: the Vite-built SPA served by nginx, which also
+  reverse-proxies /api (incl. the un-buffered SSE feed) and /admin to the game server so the
+  app reaches it same-origin.
+type: application
+
+# `version` is the CHART version — bump it whenever anything under this directory changes.
+version: 0.1.0
+
+# `appVersion` is the default image tag when neither `image.tag` nor `image.digest` is set.
+# The CI deploy job does not touch it; it writes `image.tag` into ops-values.yaml instead, so a
+# chart edit and an app rollout stay independent of each other.
+appVersion: "0.0.0"
+
+home: https://github.com/sc-boardgame/ui-browser
+sources:
+  - https://github.com/sc-boardgame/ui-browser
+  - https://github.com/sc-boardgame/ui-console
+  - https://github.com/sc-boardgame/server
+
+keywords:
+  - starcraft
+  - boardgame
+  - spa
+  - nginx
+
+maintainers:
+  - name: sc-boardgame
+
+annotations:
+  # Rendered by `helm template` on OpenShift 4.x (SNO, api.example.com). The Route template is
+  # gated on route.enabled so the chart still renders on a vanilla Kubernetes cluster with
+  # ingress.enabled instead.
+  platform: openshift-4/kubernetes-1.25+

@@ -1,0 +1,49 @@
+# NAMED "Dockerfile.dockerignore", NOT ".dockerignore" — deliberate, same as server/.
+#
+# `docker build -f ui-browser/Dockerfile .` (run from sc-boardgame/, the parent build context)
+# reads a plain `.dockerignore` ONLY from the ROOT of the context, regardless of where -f points.
+# A `.dockerignore` committed next to this Dockerfile would be silently ignored. BuildKit's fix
+# is a per-Dockerfile ignore-file named "<dockerfile-name>.dockerignore" placed beside the
+# Dockerfile, which takes precedence over any context-root one — so it travels inside this repo's
+# checkout with no operator action. Requires BuildKit (default for `docker build` since Engine
+# 23.0 and for `docker compose build`).
+#
+# Kaniko does NOT implement the per-Dockerfile variant, so .gitea/workflows/build-deploy.yml
+# copies this file to the context root as `.dockerignore` before invoking the executor. Keep this
+# file the single source of truth; do not fork a second list into the workflow.
+#
+# Default-deny the context root, then re-include only the two trees the Dockerfile COPYs from.
+# sc-boardgame/ also holds `assets/` (~4 GB of raw game art) and sibling checkouts (server/,
+# rulesEngine/, manager/, lfs/); an exhaustive blocklist would have to name every one of them and
+# would stay correct only by luck. An allowlist cannot ship a sibling it has never heard of.
+/*
+!/ui-browser
+!/ui-console
+
+# --- Trim each allowed tree to what the build actually reads ---------------------------------
+# node_modules is ~1.6 GB in ui-browser alone and is rebuilt by `npm ci` in the image anyway.
+**/node_modules/
+**/dist/
+**/.git/
+**/.claude/
+**/.gradle/
+**/.idea/
+**/.vscode/
+**/.DS_Store
+**/*.log
+
+# Docs and agent transcripts are large and never read by the build.
+ui-browser/docs/
+ui-console/docs/
+
+# The chart, CI definitions and proxy references are deployment inputs, not build inputs — with
+# one exception re-included below, the nginx template the runtime stage COPYs.
+ui-browser/deploy/
+!ui-browser/deploy/nginx/
+ui-browser/.gitea/
+ui-browser/.github/
+
+# NOTE: test sources are deliberately NOT excluded. `npm run build` runs `tsc -b`, and
+# tsconfig.json references tsconfig.test.json, whose `include` is exactly `src/**/*.test.ts(x)`.
+# A context without those files makes that project match zero inputs and tsc fails with TS18003
+# before Vite ever runs. They cost little; leave them in.

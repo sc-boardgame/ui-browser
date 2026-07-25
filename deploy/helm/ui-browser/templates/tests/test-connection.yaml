@@ -1,0 +1,52 @@
+{{- if .Values.tests.enabled }}
+{{- /*
+`helm test <release>` — three assertions that together prove the deployment is actually usable:
+nginx is up, the SPA entry point is served (not a 404 out of an empty image), and the history
+fallback works (a deep link returns index.html rather than 404).
+
+Runs the RELEASE'S OWN image by default: busybox `wget`/`grep` are already in it, so the test
+needs no second pull, no second pull-secret, and cannot fail because some helper image drifted.
+
+Deliberately does NOT assert on /api — that would fail whenever the game server is down, which
+says nothing about this release.
+*/}}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "ui-browser.fullname" . }}-test-connection
+  labels:
+    {{- include "ui-browser.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  securityContext:
+    {{- toYaml .Values.podSecurityContext | nindent 4 }}
+  containers:
+    - name: probe
+      image: {{ .Values.tests.image | default (include "ui-browser.image" .) }}
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      securityContext:
+        {{- toYaml .Values.securityContext | nindent 8 }}
+      command:
+        - /bin/sh
+        - -ec
+        - |
+          BASE="http://{{ include "ui-browser.fullname" . }}:{{ .Values.service.port }}"
+
+          echo "== /healthz"
+          wget -qO- "$BASE/healthz" | grep -q '^ok$'
+
+          echo "== / serves the SPA shell"
+          wget -qO- "$BASE/" | grep -q 'id="root"'
+
+          echo "== deep link falls back to index.html"
+          wget -qO- "$BASE/definitely/not/a/file" | grep -q 'id="root"'
+
+          echo OK
+{{- end }}

@@ -1,0 +1,64 @@
+# ─────────────────────────────────────────────────────────────────────────────────────────────
+# Argo CD Application for ui-browser. Apply ONCE, by hand, into `openshift-gitops` (after
+# bootstrap.yaml). From then on nothing here is edited by CI: the pipeline moves the deployed
+# version by committing a new `image.tag` to ops-values.yaml on the `ops` branch, and Argo CD
+# syncs it.
+#
+#   oc apply -f deploy/argocd/bootstrap.yaml
+#   oc apply -f deploy/argocd/application.yaml
+#
+# Single-source, unlike the cluster's upstream-chart apps (Longhorn, Gitea, Harbor), which pull
+# a third-party chart plus a values file from the `gitops` repo. Here the chart and its values
+# are ours and live beside the code they deploy, so splitting them across two repos would only
+# add a way for them to disagree.
+#
+# targetRevision is `ops`, NOT `main`:
+#   * `main` is mirrored from GitHub and never carries a machine-written commit.
+#   * `ops` is created by the Gitea deploy job, which merges the released tag and rewrites
+#     `image.tag`. It exists only in Gitea.
+#   * So a chart change reaches the cluster when it is TAGGED, not when it is pushed. That is
+#     the intended gate — see deploy/README.md.
+# ─────────────────────────────────────────────────────────────────────────────────────────────
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ui-browser
+  namespace: openshift-gitops
+  finalizers:
+    # Deleting the Application should take the workloads with it rather than orphaning them.
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  destination:
+    namespace: sc-boardgame
+    server: https://kubernetes.default.svc
+  source:
+    # In-cluster Gitea. The public route (gitea.apps.example.com) also works but pointlessly
+    # leaves the cluster and needs the router cert trusted.
+    repoURL: http://gitea-http.gitea.svc:3000/gitea_admin/ui-browser.git
+    targetRevision: ops
+    path: deploy/helm/ui-browser
+    helm:
+      releaseName: ui-browser
+      valueFiles:
+        - values.yaml
+        # Machine-written, last wins: this is the only file the CI deploy job touches.
+        - ops-values.yaml
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      # The namespace comes from bootstrap.yaml, which also carries the RBAC that lets the Argo
+      # CD controller act in it. Letting Argo create it would race that binding.
+      - CreateNamespace=false
+      - ApplyOutOfSyncOnly=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+  # The SPA image carries ~400 MB of art, so the first pull on a cold node is slow. Argo CD's
+  # default health check tolerates that fine; this only bounds how much history it keeps.
+  revisionHistoryLimit: 5
