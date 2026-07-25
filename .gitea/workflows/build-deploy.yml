@@ -31,7 +31,10 @@ name: build-and-deploy
 
 on:
   push:
-    branches: [main]
+    # `deploy/**` too, so a pipeline change can be proven on its own branch instead of on main.
+    # Branch builds only ever push a <short-sha> image; the deploy job is still tag-only, so
+    # nothing a branch build produces can reach the cluster.
+    branches: [main, "deploy/**"]
     tags: ["*"]
 
 env:
