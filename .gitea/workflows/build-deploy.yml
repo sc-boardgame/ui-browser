@@ -42,6 +42,19 @@ env:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    # Run the whole job inside the SAME image the Dockerfile's build stage uses, instead of
+    # installing Node with actions/setup-node. Two reasons, one of them measured:
+    #   * setup-node downloads a Node tarball from GitHub releases, and this runner's egress to
+    #     GitHub is unreliable — an observed run sat in that step for 20+ minutes (one 6-minute
+    #     request timeout, a successful retry, then a second stall on a github CDN socket).
+    #     Docker Hub pulls on this runner are fine, so taking Node from an image removes the
+    #     flaky path entirely.
+    #   * It is the exact runtime the image builds with, so verify cannot pass on a Node that
+    #     the release build never sees.
+    # `node:24-bookworm`, not `-slim`: the slim variant ships no git, and actions/checkout needs
+    # it.
+    container:
+      image: node:24-bookworm
     steps:
       - name: Checkout ui-browser
         uses: actions/checkout@v4
@@ -55,13 +68,6 @@ jobs:
           ref: ${{ vars.UI_CONSOLE_REF || 'main' }}
           token: ${{ secrets.SIBLING_REPO_TOKEN }}
           path: ui-console
-
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          # Same major as the Dockerfile's build stage — a verify job that passes on a different
-          # runtime than the image builds with is a verify job that can miss the failure.
-          node-version: 24
 
       - name: Install
         run: |
