@@ -5,14 +5,12 @@ Helm chart, the Argo CD wiring, and the CI/CD pipeline that connects them.
 
 ```
 deploy/
-  nginx/default.conf.template   the conf the IMAGE runs (baked in, env-parameterised)
-  nginx.conf.example            reference conf for operators running their own nginx
-  Caddyfile.example             the Caddy equivalent
-  helm/ui-browser/              the chart
-  argocd/                       Application + one-time cluster bootstrap
-../Dockerfile                   the image (build context = the PARENT directory)
-../.github/workflows/           GitHub -> Gitea mirror
-../.gitea/workflows/            verify -> build/push to Harbor -> bump the ops branch
+  nginx/default.conf   the conf the IMAGE runs (baked in, finished — not a template)
+  helm/ui-browser/     the chart
+  argocd/              Application + one-time cluster bootstrap
+../Dockerfile          the image (build context = the PARENT directory)
+../.github/workflows/  GitHub -> Gitea mirror
+../.gitea/workflows/   verify -> build/push to Harbor -> bump the ops branch
 ```
 
 ## The shape of the deployment
@@ -28,36 +26,33 @@ deploy/
                                                           (watches ops)      (sc-boardgame ns)
 ```
 
-One pod runs nginx, which serves the built SPA **and** reverse-proxies `/api` + `/admin` to the
-game server. That second job is not packaging convenience — see below.
+One pod runs nginx serving static files. It does **not** proxy the game server.
 
-## Why the image contains a reverse proxy
+## Cross-origin, not same-origin
 
-The console panel talks to the game server **same-origin**: the app issues relative requests
-(`ServerClient.baseUrl = ''`) and something in front routes `/api` + `/admin` to the server. The
-server sends **no CORS headers** and never answers the preflight an `Authorization` header
-triggers, so a browser cannot call it cross-origin at all. Same-origin is the architecture, not a
-workaround — one pattern with two implementations: Vite's dev proxy (`../vite.config.ts`) in dev,
-this nginx in prod. Application code is identical in both. See hookup Phase 2's
-[doc 01 §1.3](../docs/agents/tasks/hookup1-plan/hookup1-phase2/01-core-consumption-and-transport.md).
+An earlier version of this deployment made nginx reverse-proxy `/api` + `/admin` so the browser
+reached the game server same-origin. The reason was that the server sent **no CORS headers** and
+never answered the preflight an `Authorization` header triggers, so a browser could not call it
+cross-origin at all.
 
-**The one hard requirement: do not buffer `/api/events`.** SSE through a buffering proxy is the
-#1 prod footgun — frames arrive in a lump, or the stream appears to hang and core's `EventStream`
-never leaves `connecting`. `nginx/default.conf.template` therefore sets `proxy_buffering off`,
-`proxy_read_timeout 1h`, `proxy_http_version 1.1`, `gzip off`, and passes `Last-Event-ID`
-through. The chart's Route annotation (`haproxy.router.openshift.io/timeout: 1h`) is the same
-requirement one layer out: the OpenShift router's 30s default would cut the stream.
+That is now being fixed where it belongs — **in the server** — so the workaround is gone:
 
-If you front the SPA with your own proxy instead, `nginx.conf.example` / `Caddyfile.example` are
-the vendor-neutral references for exactly this. Caddy flushes `text/event-stream` un-buffered by
-default (`flush_interval -1` makes it explicit); only the idle timeout needs raising.
+- the SPA calls the game server's **own origin**, at whatever base URL the console panel's
+  connect bar is pointed at (`src/console/connectionConfig.ts`);
+- this container knows nothing about the server: no upstream, no env var, no coupling between a
+  front-end rollout and where the back end happens to live;
+- the server owns its CORS posture (allowed origins, the `Authorization` preflight, and the
+  `Last-Event-ID` header the SSE resume path depends on) — get those wrong and the console fails
+  to connect while the rest of the app carries on in mock mode.
 
-### Escape hatch (not preferred): cross-origin + server CORS
+**Consequence to keep in mind:** a blank base URL now resolves to *this* origin, which serves no
+`/api`. Until the console is pointed at a real server, the deployment is the SPA in mock mode —
+which is fully functional, just not a real game.
 
-Pointing the browser at a genuinely different API origin requires adding CORS to the **server**
-(OPTIONS preflight; `Access-Control-Allow-Origin`/`-Headers` incl. `Authorization` and
-`Last-Event-ID`). That is upstream server work and weakens the posture — see doc 01 §1.3 and the
-`TODO(phase-prod)` in `src/console/connectionConfig.ts`.
+**SSE still must not be buffered** — that requirement moved rather than disappeared. Whatever
+fronts the *server* (its own Route, an ingress, a gateway) must not buffer `text/event-stream`,
+must allow long-idle streams, and must pass `Last-Event-ID` through. It is no longer this pod's
+problem; it is entirely the server deployment's.
 
 ## The image
 
@@ -81,20 +76,11 @@ the context root first.
 Run it:
 
 ```sh
-docker run --rm -p 8080:8080 \
-  -e SC_SERVER_UPSTREAM=host.docker.internal:7070 \
-  ui-browser:dev
+docker run --rm -p 8080:8080 ui-browser:dev
 ```
 
-| Env var | Default | Meaning |
-|---|---|---|
-| `SC_SERVER_UPSTREAM` | `sc-server:7070` | game server, `host:port`, **no scheme** |
-| `SC_ADMIN_ENABLED` | `false` | `true` proxies `/admin/`; anything else 404s it |
-| `SC_CLIENT_MAX_BODY_SIZE` | `8m` | nginx `client_max_body_size` |
-
-The conf is rendered from `/etc/nginx/templates/default.conf.template` by the stock nginx
-entrypoint at startup, so one image serves any upstream — nothing about the API location is baked
-in at build time.
+No environment variables: with the proxy gone there is nothing to parameterise, so the conf ships
+as a finished file at `/etc/nginx/conf.d/default.conf` rather than an envsubst template.
 
 Notes worth knowing:
 
@@ -103,8 +89,8 @@ Notes worth knowing:
 - **Runs as any UID.** Base is `nginx-unprivileged` on port 8080 with the writable paths owned by
   GID 0, which is what lets OpenShift's `restricted-v2` SCC assign an arbitrary UID. No SCC
   binding is needed. Do not pin `runAsUser` in the chart.
-- **`/healthz`** is answered by nginx itself. Probes point there on purpose: pointing liveness at
-  a proxied path turns a game-server outage into a restart loop of the static front end.
+- **`/healthz`** is answered by nginx itself, so probes report on this container and nothing
+  else.
 
 ## The chart
 
@@ -112,16 +98,14 @@ Notes worth knowing:
 helm lint deploy/helm/ui-browser
 helm template rel deploy/helm/ui-browser -f deploy/helm/ui-browser/ops-values.yaml
 helm upgrade --install ui-browser deploy/helm/ui-browser -n sc-boardgame \
-  --set image.tag=<tag> --set server.host=sc-server
+  --set image.tag=<tag>
 helm test ui-browser -n sc-boardgame
 ```
 
 Defaults target this cluster (Harbor at `registry.example.com`, Route on
 `ui-browser.apps.example.com`, `restricted-v2` SCC). Everything cluster-specific is a value, so
 `route.enabled=false ingress.enabled=true` renders on vanilla Kubernetes. `values.schema.json`
-type-checks the values that break a deployment when wrong — a scheme accidentally left on
-`server.upstream`, for instance, is an nginx syntax error that would otherwise surface only as a
-CrashLoopBackOff.
+type-checks the values whose mistakes are otherwise invisible until runtime.
 
 Rendered objects: Deployment, Service, ServiceAccount, Route (or Ingress), optional
 ConfigMap / HPA / PDB / NetworkPolicy, and a `helm test` pod that asserts `/healthz`, the SPA
@@ -131,12 +115,11 @@ Three defaults that are deliberate, not accidental:
 
 - **`podDisruptionBudget.enabled: false`** — `master-1` is the only node, so a PDB that must keep
   a pod running is a PDB that can stall the drain a MachineConfig reboot performs.
-- **`admin.enabled: false`** — `/admin` mints seats and provisions games. Prefer a second release
-  behind an internal-only Route over enabling it on the public one.
+- **`replicaCount: 1`** — a second replica lands on the same (only) node, so it buys no
+  availability and costs another copy of a ~450 MB image in page cache.
 - **`securityContext.readOnlyRootFilesystem: true` with `writableVolumes.enabled: true`** — the
-  emptyDirs at `/etc/nginx/conf.d`, `/var/cache/nginx` and `/tmp` are exactly what the entrypoint
-  and nginx need to write. Turning the volumes off while the root FS stays read-only is a
-  CrashLoopBackOff, not a subtle degradation.
+  emptyDirs at `/var/cache/nginx` and `/tmp` are exactly what nginx needs to write. Turning them
+  off while the root FS stays read-only is a CrashLoopBackOff, not a subtle degradation.
 
 ## GitOps
 
@@ -206,10 +189,13 @@ exist there. Giving `ui-console` the same `.github/workflows/push-to-gitea.yml` 
 `REPO_PATH: gitea_admin/ui-console`) is the least-surprising way to keep it current. Without it,
 `build` fails at the second checkout.
 
-## Open upstream dependency: production identity
+## Open upstream dependencies
 
-Seat tokens are printed at server startup / returned by `POST /admin/bootstrap`; there is **no**
-login or token-issuance endpoint yet. Manual token entry + localStorage
-(`src/console/connectionConfig.ts`) is the dev stand-in. A real product needs a login/gateway that
-hands the browser its seat token — server/identity territory, and part of why `admin.enabled`
-defaults to `false` here.
+Two things live in the **server** repo, not here, and both gate a real (non-mock) game in the
+cluster:
+
+1. **CORS** — allowed origins, the `Authorization` preflight, and `Last-Event-ID` on
+   `/api/events`. Without it the console panel cannot connect to anything.
+2. **Production identity** — seat tokens are printed at server startup / returned by
+   `POST /admin/bootstrap`; there is no login or token-issuance endpoint yet. Manual token entry
+   + localStorage (`src/console/connectionConfig.ts`) is the dev stand-in.

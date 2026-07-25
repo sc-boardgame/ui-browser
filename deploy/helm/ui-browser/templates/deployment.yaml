@@ -60,26 +60,11 @@ spec:
             - name: http
               containerPort: 8080
               protocol: TCP
+          {{- with .Values.extraEnv }}
+          # The image needs no environment of its own — it serves files and nothing else.
           env:
-            # Read by the conf template the image renders at startup (see
-            # deploy/nginx/default.conf.template). With a customConfig mounted these are inert.
-            - name: SC_SERVER_UPSTREAM
-              value: {{ include "ui-browser.serverUpstream" . | quote }}
-            - name: SC_ADMIN_ENABLED
-              value: {{ .Values.admin.enabled | quote }}
-            - name: SC_CLIENT_MAX_BODY_SIZE
-              value: {{ .Values.nginx.clientMaxBodySize | quote }}
-            {{- if $customConfig }}
-            # conf.d is a read-only ConfigMap mount here, so the entrypoint must not try to
-            # render its template into it. This path deliberately DOES NOT EXIST in the image:
-            # a missing template dir makes the envsubst step return silently, whereas an
-            # existing-but-empty one makes it log `ERROR: ... conf.d is not writable`.
-            - name: NGINX_ENVSUBST_TEMPLATE_DIR
-              value: /etc/nginx/templates-disabled
-            {{- end }}
-            {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
-            {{- end }}
+          {{- end }}
           {{- if .Values.probes.startup.enabled }}
           startupProbe:
             httpGet:
@@ -121,11 +106,6 @@ spec:
             - name: nginx-config
               mountPath: /etc/nginx/conf.d
               readOnly: true
-            {{- else if .Values.writableVolumes.enabled }}
-            # The entrypoint renders /etc/nginx/templates/*.template into this directory at
-            # startup, which a read-only root filesystem otherwise forbids.
-            - name: nginx-confd
-              mountPath: /etc/nginx/conf.d
             {{- end }}
             {{- if .Values.writableVolumes.enabled }}
             - name: nginx-cache
@@ -141,10 +121,6 @@ spec:
         - name: nginx-config
           configMap:
             name: {{ include "ui-browser.configMapName" . }}
-        {{- else if .Values.writableVolumes.enabled }}
-        - name: nginx-confd
-          emptyDir:
-            sizeLimit: {{ .Values.writableVolumes.confd.sizeLimit }}
         {{- end }}
         {{- if .Values.writableVolumes.enabled }}
         - name: nginx-cache

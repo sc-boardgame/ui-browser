@@ -1,7 +1,6 @@
 ui-browser {{ .Chart.Version }} deployed as {{ .Release.Name }} in namespace {{ .Release.Namespace }}.
 
 Image:    {{ include "ui-browser.image" . }}
-Upstream: {{ include "ui-browser.serverUpstream" . }}  (the game server /api and /admin proxy to)
 Replicas: {{ if .Values.autoscaling.enabled }}{{ .Values.autoscaling.minReplicas }}–{{ .Values.autoscaling.maxReplicas }} (HPA){{ else }}{{ .Values.replicaCount }}{{ end }}
 
 Reach it at:
@@ -20,17 +19,16 @@ Verify:
   helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
   oc -n {{ .Release.Namespace }} rollout status deploy/{{ include "ui-browser.fullname" . }}
 
-Two things worth knowing about this deployment:
+This pod serves STATIC FILES ONLY — it does not proxy the game server. Two things follow:
 
-  1. The console panel talks to the game server SAME-ORIGIN, through this pod's nginx. If the
-     upstream above is wrong or unreachable, the SPA still loads and the map still runs in mock
-     mode — the failure shows up only as "connection: reconnecting" in the console panel.
-     Check it with:
-       oc -n {{ .Release.Namespace }} exec deploy/{{ include "ui-browser.fullname" . }} -- \
-         wget -qO- http://{{ include "ui-browser.serverUpstream" . }}/api/health || echo unreachable
+  1. The map runs off local fixtures out of the box, so the app is fully usable in mock mode
+     with nothing else deployed.
 
-  2. /admin is {{ if .Values.admin.enabled }}ENABLED on this release — anyone who reaches this Route with the admin
-     token can provision games and mint seats. Make sure this Route is not publicly reachable.{{ else }}disabled (404). Enable it only on a separate, internally-scoped release.{{ end }}
+  2. To play a real game, point the console panel's connect bar at the game server's own URL.
+     That is a cross-origin call, so the SERVER must send CORS headers — including for the
+     preflight an `Authorization` header triggers, and for the `Last-Event-ID` resume header on
+     /api/events. A blank base URL resolves to THIS origin, which serves no /api, and will not
+     connect.
 {{- if and .Values.podDisruptionBudget.enabled (eq (int .Values.replicaCount) 1) }}
 
 WARNING: podDisruptionBudget is enabled with replicaCount=1. On a single-node cluster that

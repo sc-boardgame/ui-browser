@@ -65,18 +65,6 @@ traceable instead of `:latest`.
 {{- end -}}
 {{- end }}
 
-{{/*
-The nginx upstream, as a bare host:port. `server.upstream` is the escape hatch for anything the
-host/port pair cannot express (an FQDN in another namespace, an external gateway).
-*/}}
-{{- define "ui-browser.serverUpstream" -}}
-{{- if .Values.server.upstream -}}
-{{- .Values.server.upstream -}}
-{{- else -}}
-{{- printf "%s:%v" (required "server.host is required (or set server.upstream)" .Values.server.host) (required "server.port is required (or set server.upstream)" .Values.server.port) -}}
-{{- end -}}
-{{- end }}
-
 {{- define "ui-browser.configMapName" -}}
 {{- printf "%s-nginx" (include "ui-browser.fullname" .) -}}
 {{- end }}

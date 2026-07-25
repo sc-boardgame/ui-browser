@@ -41,19 +41,18 @@ cd ../server && ./gradlew run          # prints a seat token per player
 ```
 
 The dev server proxies `/api` and `/admin` to `http://localhost:7070` (override with
-`VITE_SC_SERVER`), so the app talks to the game server **same-origin** — the server sends no CORS
-headers, so this proxy is the permanent architecture, not a dev hack. Paste a seat token into the
-console panel's connection form, then flip the "Map: live" toggle.
+`VITE_SC_SERVER`), so a blank base URL just works locally. Paste a seat token into the console
+panel's connection form, then flip the "Map: live" toggle.
 
-For production the same routing is baked into the container image: nginx serves the built SPA and
-reverse-proxies `/api` + `/admin` to the game server. The image, the Helm chart, the Argo CD
-wiring and the CI/CD pipeline all live under [`deploy/`](deploy/README.md) — along with the
-nginx/Caddy references for fronting the SPA yourself, and the one hard requirement either way:
-**never buffer `/api/events`** (SSE).
+In production the app talks to the game server **cross-origin**, at whatever base URL the console
+panel is pointed at — the server implements CORS. The container image is therefore a plain static
+file server: no `/api`, no `/admin`, nothing that needs to know where the server lives. The image,
+the Helm chart, the Argo CD wiring and the CI/CD pipeline are all under
+[`deploy/`](deploy/README.md).
 
 ```sh
 cd .. && docker build -f ui-browser/Dockerfile -t ui-browser:dev .   # context = the PARENT dir
-docker run --rm -p 8080:8080 -e SC_SERVER_UPSTREAM=host.docker.internal:7070 ui-browser:dev
+docker run --rm -p 8080:8080 ui-browser:dev
 ```
 
 The parent build context is not a quirk: `sc-console` is a `file:../ui-console` dependency, so
@@ -87,4 +86,4 @@ src/
   affordance to a real server command.
 - [`deploy/README.md`](deploy/README.md) — deployment: the container image, the Helm chart
   ([`deploy/helm/ui-browser/`](deploy/helm/ui-browser/README.md)), Argo CD, the GitHub → Gitea →
-  Harbor → Argo CD pipeline, and the reverse-proxy references.
+  Harbor → Argo CD pipeline.

@@ -1,11 +1,12 @@
 # ─────────────────────────────────────────────────────────────────────────────────────────────
-# ui-browser production image: `vite build` output served by nginx, which ALSO reverse-proxies
-# /api + /admin to the game server.
+# ui-browser production image: the `vite build` output served by nginx. A STATIC file server —
+# no /api or /admin proxying.
 #
-# The proxy is not optional packaging convenience: the app issues RELATIVE requests
-# (`ServerClient.baseUrl = ''`) and the game server sends no CORS headers, so the browser can
-# only reach it same-origin. This image is the prod half of the pattern Vite's dev proxy
-# implements in dev — see deploy/README.md and deploy/nginx.conf.example.
+# That is a deliberate reversal of an earlier draft, which proxied the game server so the browser
+# reached it same-origin. The reason for that proxy — the server sending no CORS headers — is
+# being fixed at the source, so the SPA now calls the game server's own origin directly and this
+# image has no business knowing where that server is. See deploy/nginx/default.conf and
+# deploy/README.md.
 #
 # ── BUILD CONTEXT: the PARENT directory holding both `ui-browser/` and `ui-console/` ──────────
 #
@@ -78,11 +79,12 @@ FROM nginxinc/nginx-unprivileged:1.29-alpine AS runtime
 
 USER root
 
-# The conf is a TEMPLATE, not a finished file: the stock nginx entrypoint runs `envsubst` over
-# /etc/nginx/templates/*.template into $NGINX_ENVSUBST_OUTPUT_DIR at startup, so one image serves
-# any upstream. Only variables that actually exist in the environment are substituted, so nginx's
-# own `$uri`/`$host` survive untouched — NGINX_ENVSUBST_FILTER pins that belt-and-braces.
-COPY ui-browser/deploy/nginx/default.conf.template /etc/nginx/templates/default.conf.template
+# A finished conf, not an envsubst template. With the reverse proxy gone there is nothing left to
+# parameterise at container start, so the image ships the real file and the entrypoint's envsubst
+# step finds no /etc/nginx/templates directory and returns silently. That also means the running
+# container never needs to WRITE to /etc/nginx/conf.d — one less emptyDir under a read-only root
+# filesystem.
+COPY ui-browser/deploy/nginx/default.conf /etc/nginx/conf.d/default.conf
 
 # `worker_processes auto` (the image default) counts the HOST's cores — 58 workers on this
 # build machine — because nginx cannot see a container's CPU limit. For a static file server
@@ -90,33 +92,19 @@ COPY ui-browser/deploy/nginx/default.conf.template /etc/nginx/templates/default.
 # gigabit link serving files; raise it here if that ever stops being true.
 RUN sed -i 's/^worker_processes.*/worker_processes  2;/' /etc/nginx/nginx.conf
 
-# NOTE for the chart's `nginx.customConfig` path: when a ConfigMap is mounted over
-# /etc/nginx/conf.d, the Deployment sets NGINX_ENVSUBST_TEMPLATE_DIR to a path that DOES NOT
-# EXIST (/etc/nginx/templates-disabled — deliberately not created here). The entrypoint's
-# envsubst step returns silently when its template dir is missing; pointing it at an existing
-# but empty directory instead makes it log `ERROR: ... conf.d is not writable`, which is
-# harmless but reads like a fault. Verified both ways against this image.
-
 COPY --from=build /workspace/ui-browser/dist /usr/share/nginx/html
 
-# Group 0 with group-write on the paths the entrypoint and nginx must write to. OpenShift runs
-# the container as a random UID that is always a member of GID 0, so this is what makes an
+# Group 0 with group-read (and write where nginx needs it) on the paths the container touches.
+# OpenShift runs it as a random UID that is always a member of GID 0, so this is what makes an
 # arbitrary-UID start work.
 RUN chgrp -R 0 /usr/share/nginx/html /etc/nginx/conf.d /var/cache/nginx \
  && chmod -R g=u /usr/share/nginx/html /etc/nginx/conf.d /var/cache/nginx
 
 USER 101
 
-ENV SC_SERVER_UPSTREAM=sc-server:7070 \
-    SC_ADMIN_ENABLED=false \
-    SC_CLIENT_MAX_BODY_SIZE=8m \
-    NGINX_ENVSUBST_FILTER=^SC_ \
-    NGINX_ENVSUBST_OUTPUT_DIR=/etc/nginx/conf.d
-
 EXPOSE 8080
 
-# /healthz is served by nginx itself (see the conf template) — deliberately NOT `/`, so a probe
-# reports on this container only and never turns a game-server outage into a restart loop of the
-# static front end.
+# /healthz is served by nginx itself — deliberately NOT `/`, so a probe reports on this
+# container's own liveness and nothing else.
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
     CMD ["/bin/sh", "-c", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1"]
