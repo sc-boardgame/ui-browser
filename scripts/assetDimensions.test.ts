@@ -22,6 +22,16 @@ async function metadataOf(relPath: string) {
   return sharp(fsPath).metadata()
 }
 
+/** Existence-only check, deliberately NOT calling `sharp()` — building-modal task: unlike every
+ *  other asset family in this file, the current source files under `assets/main/` are ASCII-text
+ *  placeholders (tiny, not real JPGs), so `sharp().metadata()` throws `Input file contains
+ *  unsupported image format` on them. Swap callers to `metadataOf` (and add real width/height/
+ *  aspect assertions) once real art replaces the placeholders. */
+function existsOnly(relPath: string) {
+  const fsPath = resolve(PUBLIC_ASSETS, relPath)
+  expect(existsSync(fsPath), `expected public/assets/${relPath} to exist (run npm run prep-assets)`).toBe(true)
+}
+
 // height/width — cards are portrait (taller than wide), so this ratio is ~1.55 for a
 // card and ~1.0 for a near-square hero badge (see docs .../01 §4.6).
 function aspect(width: number, height: number): number {
@@ -156,4 +166,45 @@ describe('event cards — card aspect ≈1.55, RGB', () => {
       expect(Math.abs(aspect(width!, height!) - 1.55)).toBeLessThan(0.05)
     })
   }
+})
+
+// Building-modal task: base/worker/building/resource-cost markers. Source files under
+// assets/main/ are currently ASCII-text placeholders (tiny, not real JPGs) — sharp can't read
+// real pixel dimensions from them yet, so (unlike the describe blocks above) these only assert
+// the copy step actually landed each file (`existsOnly`, NOT `metadataOf` — see its own doc
+// comment for why). Swap in real width/height/aspect assertions once real art replaces the
+// placeholders.
+describe('building-modal markers — existence only (placeholder source art, no real dimensions yet)', () => {
+  const LEADERS = ['arcturusmengsk', 'jimraynor', 'aldaris', 'tassadar', 'queenofblades', 'theovermind']
+
+  for (const leader of LEADERS) {
+    it(`markers/bases/${leader}.jpg exists`, () => {
+      existsOnly(`markers/bases/${leader}.jpg`)
+    })
+
+    it(`markers/workers/${leader}.jpg exists`, () => {
+      existsOnly(`markers/workers/${leader}.jpg`)
+    })
+  }
+
+  const RACE_BUILDING_FILES: Record<string, string[]> = {
+    arcturusmengsk: ['barracks2.jpg', 'factory1.jpg', 'starport3.jpg'],
+    jimraynor: ['barracks2.jpg', 'factory1.jpg', 'starport3.jpg'],
+    aldaris: ['gate2.jpg', 'robo1.jpg', 'stargate3.jpg'],
+    tassadar: ['gate2.jpg', 'robo1.jpg', 'stargate3.jpg'],
+    queenofblades: ['queensnest1.jpg', 'spawningpool2.jpg', 'spire2.jpg'],
+    theovermind: ['queensnest1.jpg', 'spawningpool2.jpg', 'spire2.jpg'],
+  }
+
+  for (const [leader, files] of Object.entries(RACE_BUILDING_FILES)) {
+    for (const file of files) {
+      it(`markers/buildings/${leader}/${file} exists`, () => {
+        existsOnly(`markers/buildings/${leader}/${file}`)
+      })
+    }
+  }
+
+  it('markers/planetary/resources/resourcemarkers.jpg exists', () => {
+    existsOnly('markers/planetary/resources/resourcemarkers.jpg')
+  })
 })

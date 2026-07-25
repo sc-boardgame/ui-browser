@@ -19,6 +19,8 @@ import type {
   Faction,
   Frame,
   ModuleType,
+  OrderId,
+  OrderType as WireOrderType,
   Planet as WirePlanet,
   Player as WirePlayer,
   PlayerView as WirePlayerView,
@@ -30,6 +32,7 @@ import { cardId, planetId, playerId, unitDefId } from '../../engine/types'
 import type {
   Direction,
   LocalPlayerState,
+  OrderSlot,
   PlanetArea,
   PlanetState,
   PlayerSummary,
@@ -41,6 +44,7 @@ import type {
   Phase as UiPhase,
 } from '../../engine/types'
 import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
+import { resolveRevealedOrderSlot } from '../commandBridge'
 import { deriveGalaxyLayout } from './galaxyLayout'
 import type { GalaxyLayout } from './galaxyLayout'
 import { PLANET_ID_MAPPING, engineToUiPlanetId } from './planetIdMap'
@@ -136,6 +140,75 @@ function frameToPhase(frame: Frame): UiPhase | undefined {
   }
 }
 
+/** Wire `OrderType` → the UI `OrderSlot.kind` a revealed order of that type projects as. */
+const ORDER_TYPE_TO_KIND: Record<WireOrderType, Exclude<OrderSlot['kind'], 'unknown' | undefined>> = {
+  BUILD: 'build',
+  MOBILIZE: 'mobilize',
+  RESEARCH: 'research',
+}
+
+/**
+ * Collect every currently-REVEALED order named anywhere in the flow stack. Revealing is a public
+ * act (Execution phase, `EXEC-BG-*`) — every viewer sees a revealed order's type — so this is
+ * gathered from the full (non-redacted) frame stack, not per-viewer hidden state:
+ *  - `ExecutionFrame.revealed`: the order just revealed, before its Build/Mobilize sub-frame (if
+ *    any) is pushed.
+ *  - `BuildFrame.order` / `MobilizeFrame.order`: the revealed order being executed, once a
+ *    sub-frame has been pushed to resolve it (`ExecutionFrame.revealed` stays set throughout, so
+ *    this is typically redundant with it — collected anyway, defensively, in case a future frame
+ *    shape ever decouples the two).
+ * Not deduped beyond `Map` semantics (a `Map` keyed by planet+slot naturally collapses duplicates
+ * naming the same order).
+ */
+function revealedOrders(stack: readonly Frame[]): OrderId[] {
+  const revealed: OrderId[] = []
+  for (const frame of stack) {
+    switch (frame['@kind']) {
+      case 'ExecutionFrame':
+        if (frame.revealed) revealed.push(frame.revealed)
+        break
+      case 'BuildFrame':
+      case 'MobilizeFrame':
+        revealed.push(frame.order)
+        break
+      default:
+        break
+    }
+  }
+  return revealed
+}
+
+/**
+ * `(engine planet id, slot index within that planet's order stack) → revealed UI kind`, for every
+ * order the flow stack currently names as revealed (see `revealedOrders`). Resolved via
+ * `commandBridge.ts`'s `resolveRevealedOrderSlot` — reused verbatim here rather than re-derived,
+ * so the two stay in lockstep by construction, including its `orderLocations`-preferred /
+ * orderStacks-flatten-fallback resolution (see that function's own doc comment). Note a revealed
+ * order in the flow stack need not belong to the VIEWER — revealing is public (`EXEC-BG-*`), so
+ * this can iterate any player's revealed order; `wire.orderLocations` only ever carries the
+ * viewer's own, so a revealed order belonging to someone else silently falls through to the
+ * legacy flatten inside `resolveRevealedOrderSlot`, exactly as intended. A revealed `OrderId`
+ * that fails to resolve via EITHER path (stale/out-of-range — shouldn't happen in practice) is
+ * silently skipped, mirroring this file's degrade-don't-throw discipline.
+ */
+function revealedSlotKinds(
+  wire: WirePlayerView,
+): Map<string, Map<number, Exclude<OrderSlot['kind'], 'unknown' | undefined>>> {
+  const byPlanet = new Map<string, Map<number, Exclude<OrderSlot['kind'], 'unknown' | undefined>>>()
+  for (const order of revealedOrders(wire.state.flow.stack)) {
+    const resolved = resolveRevealedOrderSlot(order, wire.orderStacks, wire.orderLocations)
+    if (!resolved) continue
+    const kind = ORDER_TYPE_TO_KIND[order.type]
+    let bySlot = byPlanet.get(resolved.planet)
+    if (!bySlot) {
+      bySlot = new Map()
+      byPlanet.set(resolved.planet, bySlot)
+    }
+    bySlot.set(resolved.slotIndex, kind)
+  }
+  return byPlanet
+}
+
 /** Whoever the TOP frame names as acting right now (doc 01 §1.4), or null if nobody. */
 function activePlayerOf(view: WirePlayerView): string | null {
   const frame = topFrame(view)
@@ -189,6 +262,7 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
   const playersById = new Map(state.players.map((e) => [e.value.id, e.value]))
   const planetsById = new Map(state.planets.map((e) => [e.value.id, e.value]))
   const orderStacksByPlanet = new Map(wire.orderStacks.map((e) => [e.key, e.value]))
+  const revealedByPlanet = revealedSlotKinds(wire)
 
   // ── planets, orders, units, bases ────────────────────────────────────────────
   const unitsByGroup = new Map<string, UnitId[]>()
@@ -213,13 +287,19 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       unitCategory: 'all', // the engine has no per-area category restriction (doc 01 §1.3)
     }))
 
-    // Orders: redacted, bottom→top. A face-down order's type is hidden from EVERYONE including
-    // its owner — always 'unknown', never inferred (doc 01 §1.3).
+    // Orders: redacted, bottom→top. A still-FACE-DOWN order's type is hidden from EVERYONE
+    // including its owner — 'unknown', never inferred (doc 01 §1.3). A REVEALED order is
+    // different: revealing is a PUBLIC act (Execution phase), so once the flow stack names an
+    // order as revealed (`revealedSlotKinds` — `ExecutionFrame.revealed` /
+    // `BuildFrame`/`MobilizeFrame.order`), its real type surfaces to every viewer here. This is
+    // what lets `OrderSlots.tsx`'s reveal-flip animation ever fire — it triggers on a slot's
+    // `kind` transitioning from `'unknown'` to a revealed kind across a re-seed.
     const orders = orderStacksByPlanet.get(engineId) ?? []
+    const revealedSlots = revealedByPlanet.get(engineId)
     const orderSlots = orders.map((o, i) => ({
       id: `order-${uiId}-${i}`,
       ownerId: playerId(o.owner),
-      kind: 'unknown' as const,
+      kind: revealedSlots?.get(i) ?? ('unknown' as const),
     }))
 
     // Unit groups: group this planet's units by (areaIndex, controller, unit TYPE) so each
@@ -266,7 +346,13 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       })
 
     const baseEntry = state.bases.find((b) => b.value.planet === engineId)
-    const base = baseEntry ? { ownerId: playerId(baseEntry.value.id.owner) } : undefined
+    // `areaIndex` comes straight off the wire `BaseEntity` (sc-console core/model/view.ts:
+    // `{ id, planet, areaIndex }`) — real per-area placement, not derived/guessed here. See
+    // `PlanetState.base`'s own doc comment (engine/types.ts) for why the field stays optional
+    // (mock fixtures still seed bases with no area).
+    const base = baseEntry
+      ? { ownerId: playerId(baseEntry.value.id.owner), areaIndex: baseEntry.value.areaIndex }
+      : undefined
 
     planets.push({
       id: planetId(uiId),
@@ -364,6 +450,14 @@ function projectLocalPlayer(
 ): LocalPlayerState {
   const me = playersById.get(wire.player)
   const state = wire.state
+
+  // Combat-card draw pile size: NOT `me.combatCardDrawPile.length` — the engine order-blinds and
+  // empties `Player.combatCardDrawPile` in every view, even for the pile's own owner (a face-down
+  // pile's contents stay hidden). The real remaining count lives on the sibling opaque-count field
+  // `PlayerView.combatCardDrawPileSizes`, keyed by player id, the same "count, not identity" shape
+  // `handSizes` already uses (see `sc-console` `PlayerView`, mirroring engine
+  // `engine/view/PlayerView.java`'s `combatCardDrawPileSizes`).
+  const combatCardDrawPileSizes = new Map((wire.combatCardDrawPileSizes ?? []).map((e) => [e.key, e.value]))
 
   // ── worker assignments: split area-tied cards from permanent (default header) resources ──
   const areaWorkers = new Map<string, number>() // `${planet}|${areaIndex}` → worker count
@@ -483,7 +577,9 @@ function projectLocalPlayer(
     resourceCards,
     hand: (me?.hand ?? []).map((c) => cardId(c)), // own hand full; others' zeroed server-side
     eventCardsInPlay,
-    drawCount: me?.combatCardDrawPile.length ?? 0,
+    drawCount: combatCardDrawPileSizes.get(wire.player) ?? 0,
+    // discardCount: the discard pile IS public/face-up (unlike the draw pile above), so its wire
+    // `discardPile` array is the real, un-redacted contents for every viewer — `.length` is correct.
     discardCount: me?.discardPile.length ?? 0,
     // discardTopId: the discard is PUBLIC/face-up (a combat discard is not secret, unlike a
     // hand or draw pile), so the product wants a real card shown, not an empty-slot placeholder.

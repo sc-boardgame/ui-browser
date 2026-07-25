@@ -142,27 +142,88 @@ export function matchPlaceOrder(
 }
 
 /**
- * Resolve which engine planet a `RevealOrder`'s face-down `OrderId` sits on, using the exact
- * orderStacks-flattening convention `ui-console`'s `commands/labels.ts` (`orderPlanetName`) uses:
- * flatten the viewer's `orderStacks` in order, keep only entries owned by `order.owner`, and the
- * one at `order.index` is on that stack's planet (the same relative order `LegalCommandGenerator`
- * builds candidate `RevealOrder`s in). Reimplemented locally (not imported) per doc 03 §3.4's
- * fallback — the barrel is not modified in this milestone. Returns the ENGINE planet id (the
- * stack key), or `undefined` when it can't be resolved.
+ * Look an `OrderId` up in `PlayerView.orderLocations` (structural equality via `idKey`, same as
+ * every other composite-id lookup in this module) — the CORRECT resolution the engine's own view
+ * now provides directly, for the viewer's own orders only. Returns `undefined` when `locations`
+ * is absent/empty or doesn't name this exact `OrderId`, in which case callers fall back to the
+ * legacy flatten below.
  */
-export function resolveRevealOrderPlanet(
+function findOrderLocation(
+  order: OrderId,
+  locations: readonly MapEntry<OrderId, string>[] | undefined,
+): string | undefined {
+  if (!locations) return undefined
+  const wanted = idKey(order)
+  for (const entry of locations) {
+    if (idKey(entry.key) === wanted) return entry.value
+  }
+  return undefined
+}
+
+/**
+ * Resolve which engine planet AND stack position an `OrderId` sits on. Two paths, tried in order:
+ *
+ * 1. **`orderLocations`** (preferred, when supplied and non-empty): a direct per-`OrderId` →
+ *    `PlanetId` map from the engine's `PlayerView.orderLocations` (the viewer's own orders only).
+ *    Correct by construction — the engine mints `OrderId.index` per `(owner, type, special)`, not
+ *    globally per owner, so this is the only reliable resolution once an owner holds orders of
+ *    more than one type. Once the planet is known, `slotIndex` is simply the TOP of that planet's
+ *    `orderStacks` entry (`stack.value.length - 1`) — the revealed/executable order for a given
+ *    `Frame` is always the top of its stack.
+ * 2. **Legacy flatten** (fallback, KNOWN BUGGY — kept only until every server serves
+ *    `orderLocations`, per a separate not-yet-deployed rulesEngine PR): the convention
+ *    `ui-console`'s `commands/labels.ts` (`orderPlanetName`) also uses as its own fallback —
+ *    flatten the viewer's `orderStacks` in order, keep only entries owned by `order.owner`, and
+ *    the one at `order.index` is on that stack's planet (the same relative order
+ *    `LegalCommandGenerator` builds candidate `RevealOrder`s in). `order.index` is a running
+ *    counter over OWNER-matching entries across EVERY stack, not a per-stack position — which is
+ *    exactly why it collides across order types (a player's first BUILD and first MOBILIZE are
+ *    both `index: 0`, on potentially different planets) and must not be trusted once
+ *    `orderLocations` is available. `slotIndex` here is the matched entry's own position within
+ *    `stack.value` (unfiltered — every owner counts there, matching how `projectView` builds
+ *    `orderSlots` via `orders.map((o, i) => ...)`).
+ *
+ * Returns `undefined` when neither path resolves it (e.g. a stale/out-of-range `order.index` and
+ * no `orderLocations` entry either).
+ */
+export function resolveRevealedOrderSlot(
   order: OrderId,
   orderStacks: readonly MapEntry<string, RedactedOrder[]>[],
-): string | undefined {
+  orderLocations?: readonly MapEntry<OrderId, string>[],
+): { planet: string; slotIndex: number } | undefined {
+  const planetFromLocations = findOrderLocation(order, orderLocations)
+  if (planetFromLocations !== undefined) {
+    const stack = orderStacks.find((s) => s.key === planetFromLocations)
+    const slotIndex = stack ? stack.value.length - 1 : 0
+    return { planet: planetFromLocations, slotIndex }
+  }
+
+  // Legacy flatten fallback — see doc comment above. Buggy under multiple order types.
   let i = 0
   for (const stack of orderStacks) {
-    for (const redacted of stack.value) {
-      if (redacted.owner !== order.owner) continue
-      if (i === order.index) return stack.key
+    for (let j = 0; j < stack.value.length; j++) {
+      if (stack.value[j].owner !== order.owner) continue
+      if (i === order.index) return { planet: stack.key, slotIndex: j }
       i++
     }
   }
   return undefined
+}
+
+/**
+ * The ENGINE planet id (stack key) half of `resolveRevealedOrderSlot` — the shape
+ * `matchRevealOrder` needs. Kept as its own export (rather than inlining the projection at every
+ * call site) since it predates `resolveRevealedOrderSlot` and other modules already import it by
+ * name. `orderLocations` is optional and threads straight through to
+ * `resolveRevealedOrderSlot` — omitting it (as pre-migration callers do) preserves the old
+ * flatten-only behavior exactly.
+ */
+export function resolveRevealOrderPlanet(
+  order: OrderId,
+  orderStacks: readonly MapEntry<string, RedactedOrder[]>[],
+  orderLocations?: readonly MapEntry<OrderId, string>[],
+): string | undefined {
+  return resolveRevealedOrderSlot(order, orderStacks, orderLocations)?.planet
 }
 
 /** An order-stack (top-token) click → the legal `RevealOrder` targeting that planet (see §3.4). */
@@ -176,7 +237,7 @@ export function matchRevealOrder(
   const candidates = legal.filter(
     (c): c is RevealOrder =>
       c['@type'] === 'RevealOrder' &&
-      resolveRevealOrderPlanet(c.order, wireView.orderStacks) === engineId,
+      resolveRevealOrderPlanet(c.order, wireView.orderStacks, wireView.orderLocations) === engineId,
   )
   return match(candidates)
 }

@@ -1,13 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   CONSOLE_CONNECTION_KEY,
+  CONSOLE_EVENT_TAIL_KEY,
   clearConnection,
+  clearEventTail,
   defaultConnection,
   loadConnection,
+  loadEventTail,
   redactConnection,
   saveConnection,
+  saveEventTail,
   type ConsoleConnection,
   type KeyValueStore,
+  type PersistedEventTail,
 } from './connectionConfig'
 
 /** In-memory Storage stand-in (vitest runs in the Node env — no DOM localStorage). */
@@ -157,6 +162,82 @@ describe('connectionConfig missing-key / garbage tolerance', () => {
     expect(conn.hotseat).toBe(true)
     expect(conn.open).toBe(false)
     expect(conn.mapLive).toBe(false)
+  })
+})
+
+describe('connectionConfig event-tail persistence (reload-survival fix)', () => {
+  const tail: PersistedEventTail = {
+    baseUrl: 'http://localhost:7070',
+    lastSeq: 2,
+    eventTail: [
+      { seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 },
+      { seq: 2, event: { '@kind': 'SetupStepAdvanced' }, receivedAt: 2 },
+    ],
+  }
+
+  it('saves and loads an identical tail for its own baseUrl', () => {
+    const store = memoryStore()
+    expect(saveEventTail(tail, store)).toBe(true)
+    expect(loadEventTail('http://localhost:7070', store)).toEqual(tail)
+    expect(store.map.has(CONSOLE_EVENT_TAIL_KEY)).toBe(true)
+  })
+
+  it('returns null when asked for a DIFFERENT baseUrl than the one stored (no bleed)', () => {
+    const store = memoryStore()
+    saveEventTail(tail, store)
+    expect(loadEventTail('http://a-different-server', store)).toBeNull()
+  })
+
+  it('returns null when nothing is stored', () => {
+    expect(loadEventTail('http://localhost:7070', memoryStore())).toBeNull()
+  })
+
+  it('returns null when no store is available, and save/clear are safe no-ops', () => {
+    expect(loadEventTail('http://localhost:7070', null)).toBeNull()
+    expect(saveEventTail(tail, null)).toBe(false)
+    expect(() => clearEventTail(null)).not.toThrow()
+  })
+
+  it('returns null on corrupt JSON rather than throwing', () => {
+    const store = memoryStore({ [CONSOLE_EVENT_TAIL_KEY]: '{not valid json' })
+    expect(loadEventTail('http://localhost:7070', store)).toBeNull()
+  })
+
+  it('returns null when the stored shape is missing baseUrl/eventTail', () => {
+    const store = memoryStore({ [CONSOLE_EVENT_TAIL_KEY]: JSON.stringify({ lastSeq: 2 }) })
+    expect(loadEventTail('http://localhost:7070', store)).toBeNull()
+  })
+
+  it('drops malformed entries from a stored eventTail array instead of throwing', () => {
+    const store = memoryStore({
+      [CONSOLE_EVENT_TAIL_KEY]: JSON.stringify({
+        baseUrl: 'http://localhost:7070',
+        lastSeq: 1,
+        eventTail: [{ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 }, 'garbage', { seq: 'nope' }],
+      }),
+    })
+    expect(loadEventTail('http://localhost:7070', store)).toEqual({
+      baseUrl: 'http://localhost:7070',
+      lastSeq: 1,
+      eventTail: [{ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 }],
+    })
+  })
+
+  it('clearEventTail removes the stored tail entirely', () => {
+    const store = memoryStore()
+    saveEventTail(tail, store)
+    clearEventTail(store)
+    expect(loadEventTail('http://localhost:7070', store)).toBeNull()
+    expect(store.map.has(CONSOLE_EVENT_TAIL_KEY)).toBe(false)
+  })
+
+  it('saveEventTail overwrites a previous baseUrl\'s tail outright (one slot, not one-per-connection)', () => {
+    const store = memoryStore()
+    saveEventTail(tail, store)
+    const other: PersistedEventTail = { baseUrl: 'http://elsewhere', lastSeq: 9, eventTail: [] }
+    saveEventTail(other, store)
+    expect(loadEventTail('http://localhost:7070', store)).toBeNull()
+    expect(loadEventTail('http://elsewhere', store)).toEqual(other)
   })
 })
 

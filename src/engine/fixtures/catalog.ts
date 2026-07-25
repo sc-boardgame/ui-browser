@@ -5,7 +5,17 @@
  * resource-field default headers.
  */
 import { cardId, planetId, unitDefId } from '../types'
-import type { Catalog, CardDef, PlanetMeta, UnitDef } from '../types'
+import type {
+  BuildableUnitDef,
+  BuildingTrack,
+  Catalog,
+  CardDef,
+  PlanetMeta,
+  Race,
+  RaceBuildCosts,
+  ResourceCost,
+  UnitDef,
+} from '../types'
 
 // --- buildable units (names only, per doc — no stats modeled this iteration) ---
 const UNIT_NAMES = [
@@ -73,6 +83,85 @@ const planetsMeta: Record<string, PlanetMeta> = Object.fromEntries(
   Object.entries(PLANET_META).map(([id, meta]) => [planetId(id), meta]),
 )
 
+// --- build-modal data (buildTracks / raceBuildCosts) ---
+// MIRRORS the real rulesEngine wire catalog (see `catalog.golden.json` in the rulesEngine repo,
+// under src/test/java/engine/catalog/): mock/dev mode has no live `CatalogIndex` to project from,
+// so these values are hand-transcribed from the same source of truth the live projection
+// (`src/live/projection/projectCatalog.ts`) derives its `buildTracks`/`raceBuildCosts` from at
+// runtime. Keep in sync if the rulesEngine catalog's costs/tracks ever change.
+function bu(unitDefIdStr: string, name: string, crystal: number, gas: number): BuildableUnitDef {
+  return { unitDefId: unitDefId(unitDefIdStr), name, cost: { crystal, gas } }
+}
+
+const buildTracks: Record<Race, BuildingTrack[]> = {
+  terran: [
+    {
+      track: 'FIRST',
+      buildingName: 'Barracks',
+      units: [bu('marine', 'Marine', 0, 0), bu('firebat', 'Firebat', 1, 1), bu('ghost', 'Ghost', 1, 0)],
+    },
+    {
+      track: 'SECOND',
+      buildingName: 'Factory',
+      units: [bu('vulture', 'Vulture', 2, 0), bu('goliath', 'Goliath', 1, 1), bu('siegetank', 'Siege Tank', 1, 1)],
+    },
+    {
+      track: 'THIRD',
+      buildingName: 'Starport',
+      units: [
+        bu('wraith', 'Wraith', 1, 1),
+        bu('sciencevessel', 'Science Vessel', 1, 1),
+        bu('battlecruiser', 'Battlecruiser', 1, 1),
+      ],
+    },
+  ],
+  protoss: [
+    {
+      track: 'FIRST',
+      buildingName: 'Gateway',
+      units: [bu('zealot', 'Zealot', 0, 0), bu('dragoon', 'Dragoon', 1, 0), bu('hightemplar', 'High Templar', 2, 0)],
+    },
+    {
+      track: 'SECOND',
+      buildingName: 'Robotics Bay',
+      units: [bu('reaver', 'Reaver', 1, 1)],
+    },
+    {
+      track: 'THIRD',
+      buildingName: 'Stargate',
+      units: [bu('scout', 'Scout', 1, 1), bu('arbiter', 'Arbiter', 1, 1), bu('carrier', 'Carrier', 1, 1)],
+    },
+  ],
+  zerg: [
+    {
+      track: 'FIRST',
+      buildingName: 'Spawning Pool',
+      units: [
+        bu('zergling', 'Zergling', 0, 0),
+        bu('hydralisk', 'Hydralisk', 1, 0),
+        bu('ultralisk', 'Ultralisk', 2, 0),
+      ],
+    },
+    {
+      track: 'SECOND',
+      buildingName: "Queen's Nest",
+      units: [bu('queen', 'Queen', 0, 1), bu('defiler', 'Defiler', 0, 2)],
+    },
+    {
+      track: 'THIRD',
+      buildingName: 'Spire',
+      units: [bu('scourge', 'Scourge', 2, 0), bu('mutalisk', 'Mutalisk', 1, 1)],
+    },
+  ],
+}
+
+const WORKER_TRANSPORT_COST: ResourceCost = { crystal: 1, gas: 0 }
+const raceBuildCosts: Record<Race, RaceBuildCosts> = {
+  terran: { worker: WORKER_TRANSPORT_COST, transport: WORKER_TRANSPORT_COST, base: { crystal: 2, gas: 0 } },
+  protoss: { worker: WORKER_TRANSPORT_COST, transport: WORKER_TRANSPORT_COST, base: { crystal: 2, gas: 0 } },
+  zerg: { worker: WORKER_TRANSPORT_COST, transport: WORKER_TRANSPORT_COST, base: { crystal: 1, gas: 0 } },
+}
+
 export const mockCatalog: Catalog = {
   units,
   cards,
@@ -82,4 +171,6 @@ export const mockCatalog: Catalog = {
     crystal: '/assets/resources/header-crystal.png',
     gas: '/assets/resources/header-gas.png',
   },
+  buildTracks,
+  raceBuildCosts,
 }

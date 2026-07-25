@@ -69,6 +69,55 @@ export interface PlanetMeta {
   modelOverride?: string
 }
 
+/** A resource cost pair, in the UI's own field names (wire `mineral` -> `crystal`; `gas` is
+ *  already named `gas` on the wire). Shared by every buildable thing (units, workers,
+ *  transports, bases) — see `RaceBuildCosts`/`BuildableUnitDef` below. */
+export interface ResourceCost {
+  crystal: number
+  gas: number
+}
+
+/**
+ * One unit a building track can build, SELF-CONTAINED (name + cost live here, not just an id) —
+ * see `BuildingTrack` for why. `unitDefId` is the BARE model-registry id (via
+ * `wireUnitTypeToDefId` in the live projection, e.g. `'siegetank'`, not `'terran_siege_tank'`),
+ * the same id space `src/scene/map/tokens/unitModels.ts`'s `UNIT_MODEL_DEFS` keys on, so the
+ * build modal can resolve a 3D model for it directly.
+ */
+export interface BuildableUnitDef {
+  unitDefId: UnitDefId
+  name: string // printed name, e.g. 'Siege Tank'
+  cost: ResourceCost
+}
+
+/**
+ * One of a race's three Build-order tabs (`BLG-BG-*`'s FIRST/SECOND/THIRD building track —
+ * Barracks/Factory/Starport for Terran, Gateway/Robotics Bay/Stargate for Protoss, Spawning
+ * Pool/Queen's Nest/Spire for Zerg), with the units that track's building unlocks, in building
+ * LEVEL order (a level-2/3 building's own unlock stacks with the units below it — see
+ * `docs/rules.md` `BLG-BG-050`).
+ *
+ * Deliberately self-contained (`BuildableUnitDef` carries its own name/cost) rather than a bare
+ * list of unit ids the modal would have to cross-look-up in `Catalog.units`: the live projection's
+ * `Catalog.units` is keyed by the RAW wire unit id (e.g. `'terran_siege_tank'`), while a
+ * `BuildableUnitDef.unitDefId` here is the BARE model-registry id (`'siegetank'`) — two different
+ * id spaces in mock vs. live mode. Carrying name/cost directly on each `BuildableUnitDef` means
+ * the modal never has to reconcile them.
+ */
+export interface BuildingTrack {
+  track: 'FIRST' | 'SECOND' | 'THIRD'
+  buildingName: string // the track's own building's printed name, e.g. 'Barracks'
+  units: BuildableUnitDef[] // ordered by the unlocking building's level
+}
+
+/** A race's flat (non-track) Build-order costs — workers, a transport, and a base — the three
+ *  buildable things that aren't gated behind a building track. See `BLD-BG-*`. */
+export interface RaceBuildCosts {
+  worker: ResourceCost
+  transport: ResourceCost
+  base: ResourceCost
+}
+
 export interface Catalog {
   units: Record<UnitDefId, UnitDef> // buildable units (name only for the prototype)
   cards: Record<CardId, CardDef> // combat + event cards: id -> { name, art }
@@ -77,6 +126,14 @@ export interface Catalog {
   // prototype shape, real schema owned by rulesEngine/server — the two default
   // resource-field header images (crystal/gas), shown at the top of the play area.
   resourceHeaders: { crystal: string; gas: string }
+  /** The build modal's per-race data: each race's three building tracks (tabs), self-contained
+   *  per `BuildingTrack`'s own doc comment. LIVE from the rulesEngine catalog (`projectCatalog.ts`)
+   *  — never hand-maintained per unit outside the mock fixture, which mirrors the same shape for
+   *  dev/mock mode. */
+  buildTracks: Record<Race, BuildingTrack[]>
+  /** The build modal's per-race flat costs (worker/transport/base). Same live-vs-mock split as
+   *  `buildTracks`. */
+  raceBuildCosts: Record<Race, RaceBuildCosts>
 }
 
 // --- player-view subset (per-player redacted snapshot, GET /api/view) ---
@@ -146,7 +203,14 @@ export interface PlanetState {
   rotationY?: number // optional extra yaw if the chosen model must be spun to align routes
   orderSlots: OrderSlot[] // 0..3
   unitGroups: UnitGroup[] // colored count tokens (draggable)
-  base?: { ownerId: PlayerId } // base marker
+  // base marker. `areaIndex` is OPTIONAL: the wire `BaseEntity` (sc-console core/model/view.ts)
+  // carries a real `areaIndex`, and `projectView.ts` projects it — but the mock fixtures
+  // (`fixtures/playerView.ts`) still seed bare `{ ownerId }` literals with no area, so the field
+  // stays optional rather than forcing every mock fixture entry to grow one. A consumer with no
+  // `areaIndex` (mock mode) should treat the base as sitting in area 0 — "a specific area, still
+  // snapped like a unit" — rather than picking a planet-level anchor; see `Planet.tsx`'s own
+  // `?? 0` fallback at the render call site.
+  base?: { ownerId: PlayerId; areaIndex?: number } // base marker
   // Deprecated by iteration 2: the yellow 'N' half-circle this drove is re-cast as the
   // z-axis route marker (see zAxisStubs below / docs/agents/tasks/iteration2/02 §5).
   // Field kept for now (a real conquest chip may return later) but fixtures no longer

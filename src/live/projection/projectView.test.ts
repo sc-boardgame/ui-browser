@@ -61,12 +61,130 @@ describe('projectView — planets / orders / units / base', () => {
     expect(p.areas.map((a) => a.id)).toEqual(['tarsonis-area-0', 'tarsonis-area-1', 'tarsonis-area-2'])
   })
 
-  it('projects order slots bottom→top, ALWAYS kind "unknown" (never inferred)', () => {
+  it('projects order slots bottom→top, kind "unknown" while still face-down (never inferred)', () => {
     const p = tarsonis()
     expect(p.orderSlots).toEqual([
       { id: 'order-tarsonis-0', ownerId: 'raynor', kind: 'unknown' },
       { id: 'order-tarsonis-1', ownerId: 'kerrigan', kind: 'unknown' },
     ])
+  })
+
+  it('surfaces a revealed order type from ExecutionFrame.revealed, leaving other slots unknown', () => {
+    const view = sampleWireView()
+    // raynor's order is at global (owner-filtered) index 0 → tarsonis slot 0 (see
+    // sampleWireView's tarsonisOrders: [{owner:'raynor'}, {owner:'kerrigan'}]).
+    view.state.flow.stack = [
+      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 0 } },
+    ]
+    const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
+    expect(p.orderSlots).toEqual([
+      { id: 'order-tarsonis-0', ownerId: 'raynor', kind: 'build' },
+      { id: 'order-tarsonis-1', ownerId: 'kerrigan', kind: 'unknown' },
+    ])
+  })
+
+  it('surfaces a revealed order type from a MobilizeFrame sub-frame (kerrigan, mobilize)', () => {
+    const view = sampleWireView()
+    // kerrigan's order is at owner-filtered index 0 → tarsonis slot 1.
+    view.state.flow.stack = [
+      { '@kind': 'ExecutionFrame', current: 'kerrigan', revealed: { owner: 'kerrigan', type: 'MOBILIZE', special: false, index: 0 } },
+      {
+        '@kind': 'MobilizeFrame',
+        order: { owner: 'kerrigan', type: 'MOBILIZE', special: false, index: 0 },
+        planet: 'tarsonis',
+      },
+    ]
+    const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
+    expect(p.orderSlots).toEqual([
+      { id: 'order-tarsonis-0', ownerId: 'raynor', kind: 'unknown' },
+      { id: 'order-tarsonis-1', ownerId: 'kerrigan', kind: 'mobilize' },
+    ])
+  })
+
+  it('surfaces a revealed order type from a BuildFrame sub-frame (raynor, research... build)', () => {
+    const view = sampleWireView()
+    view.state.flow.stack = [
+      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 0 } },
+      {
+        '@kind': 'BuildFrame',
+        step: 'UNITS',
+        order: { owner: 'raynor', type: 'BUILD', special: false, index: 0 },
+        planet: 'tarsonis',
+        unitsBuilt: 0,
+        baseBuilt: false,
+        buildingPurchased: false,
+        modulePurchased: false,
+      },
+    ]
+    const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
+    expect(p.orderSlots[0]).toEqual({ id: 'order-tarsonis-0', ownerId: 'raynor', kind: 'build' })
+  })
+
+  it('leaves every slot unknown when no order is currently revealed', () => {
+    const p = tarsonis()
+    expect(p.orderSlots.every((s) => s.kind === 'unknown')).toBe(true)
+  })
+
+  it('skips a revealed OrderId that fails to resolve against orderStacks (stale/out-of-range), degrading rather than throwing', () => {
+    const view = sampleWireView()
+    view.state.flow.stack = [
+      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 99 } },
+    ]
+    const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
+    expect(p.orderSlots.every((s) => s.kind === 'unknown')).toBe(true)
+  })
+
+  // The regression `orderLocations` exists to fix: OrderId.index is minted per
+  // (owner, type, special), not globally per owner, so raynor's first BUILD and first MOBILIZE
+  // are BOTH index:0 — here deliberately on DIFFERENT planets (tarsonis / bhekar_ro). The legacy
+  // orderStacks-flatten (a running index over every owner-matching entry across ALL stacks)
+  // cannot tell them apart; orderLocations resolves each to its correct planet directly.
+  it('resolves a revealed order to its correct planet via orderLocations, even under an index-0 BUILD/MOBILIZE collision', () => {
+    const view = sampleWireView()
+    view.orderStacks = [
+      { key: 'tarsonis', value: [{ owner: 'raynor' }] },
+      { key: 'bhekar_ro', value: [{ owner: 'raynor' }] },
+    ]
+    view.orderLocations = [
+      { key: { owner: 'raynor', type: 'BUILD', special: false, index: 0 }, value: 'tarsonis' },
+      { key: { owner: 'raynor', type: 'MOBILIZE', special: false, index: 0 }, value: 'bhekar_ro' },
+    ]
+    view.state.flow.stack = [
+      {
+        '@kind': 'ExecutionFrame',
+        current: 'raynor',
+        revealed: { owner: 'raynor', type: 'MOBILIZE', special: false, index: 0 },
+      },
+    ]
+    const { view: projected } = run(view)
+    const tarsonis = projected.planets.find((pl) => pl.id === 'tarsonis')!
+    const bhekarRo = projected.planets.find((pl) => pl.id === 'bhekarro')!
+    // The revealed MOBILIZE order lands on bhekar_ro, NOT tarsonis (the legacy flatten's bug).
+    expect(bhekarRo.orderSlots).toEqual([{ id: 'order-bhekarro-0', ownerId: 'raynor', kind: 'mobilize' }])
+    expect(tarsonis.orderSlots).toEqual([{ id: 'order-tarsonis-0', ownerId: 'raynor', kind: 'unknown' }])
+  })
+
+  it('falls back to the legacy orderStacks flatten when orderLocations is absent (no regression pre-migration)', () => {
+    const view = sampleWireView()
+    view.orderStacks = [
+      { key: 'tarsonis', value: [{ owner: 'raynor' }] },
+      { key: 'bhekar_ro', value: [{ owner: 'raynor' }] },
+    ]
+    // orderLocations intentionally left unset — simulates an un-migrated server.
+    view.orderLocations = undefined
+    view.state.flow.stack = [
+      {
+        '@kind': 'ExecutionFrame',
+        current: 'raynor',
+        revealed: { owner: 'raynor', type: 'MOBILIZE', special: false, index: 0 },
+      },
+    ]
+    const { view: projected } = run(view)
+    const tarsonis = projected.planets.find((pl) => pl.id === 'tarsonis')!
+    // Documented legacy behavior: the flatten's running owner-only index resolves raynor's
+    // FIRST stack entry regardless of order type, so it (incorrectly, but non-crashingly) lands
+    // the MOBILIZE#0 reveal on tarsonis — proving the fallback still runs, not that it's correct.
+    expect(tarsonis.orderSlots).toEqual([{ id: 'order-tarsonis-0', ownerId: 'raynor', kind: 'mobilize' }])
   })
 
   it('groups units by (areaIndex, controller, TYPE) with stable ids, counts, and unitDefId', () => {
@@ -80,9 +198,9 @@ describe('projectView — planets / orders / units / base', () => {
     ])
   })
 
-  it('projects the base owner and keeps conquestMarker absent', () => {
+  it('projects the base owner + areaIndex and keeps conquestMarker absent', () => {
     const p = tarsonis()
-    expect(p.base).toEqual({ ownerId: 'raynor' })
+    expect(p.base).toEqual({ ownerId: 'raynor', areaIndex: 0 })
     expect(p.conquestMarker).toBeUndefined()
   })
 })
@@ -132,11 +250,30 @@ describe('projectView — local player (bottom bar)', () => {
   it('projects own hand/draw/discard counts and a representative discardTopId', () => {
     const lp = local()
     expect(lp.hand).toEqual([8, 15])
-    expect(lp.drawCount).toBe(2)
+    // drawCount comes from `combatCardDrawPileSizes` (5), NOT `me.combatCardDrawPile.length` —
+    // the fixture's own `combatCardDrawPile` is emptied (order-blinded, per real engine
+    // redaction) precisely so this assertion can't pass by reading the wrong field.
+    expect(lp.drawCount).toBe(5)
     expect(lp.discardCount).toBe(1)
     // discard is public/face-up: a non-empty pile projects a representative card (the last
     // element of the wire's unordered discardPile array), not an empty-slot placeholder.
     expect(lp.discardTopId).toBe(5)
+  })
+
+  it('reads drawCount from combatCardDrawPileSizes even when the wire pile array is empty', () => {
+    const view = sampleWireView()
+    const raynor = view.state.players.find((e) => e.key === 'raynor')!.value
+    raynor.combatCardDrawPile = [] // already empty in the fixture, but assert it explicitly here
+    view.combatCardDrawPileSizes = [{ key: 'raynor', value: 7 }, { key: 'kerrigan', value: 3 }]
+    const { view: projected } = run(view)
+    expect(projected.localPlayer.drawCount).toBe(7)
+  })
+
+  it('falls back to 0 drawCount when combatCardDrawPileSizes has no entry for the viewer', () => {
+    const view = sampleWireView()
+    view.combatCardDrawPileSizes = [{ key: 'kerrigan', value: 3 }]
+    const { view: projected } = run(view)
+    expect(projected.localPlayer.drawCount).toBe(0)
   })
 
   it('projects discardTopId as the LAST element of a multi-card discard, deterministically', () => {

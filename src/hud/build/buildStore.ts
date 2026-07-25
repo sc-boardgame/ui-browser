@@ -1,0 +1,58 @@
+/**
+ * buildStore — the reactive state for the client-only build-command PROTOTYPE (the coordinated
+ * building + parking-space modals). This is a SELF-CONTAINED prototype cart: it never touches the
+ * real game store, never emits a command, and nothing here is sent to the server (scope guard from
+ * the feature brief). Precedent: `src/live/buildDragStore.ts` — a small, focused zustand slice.
+ *
+ * The pure cart logic (immutable add/remove/move, id generation, cost projection) lives in
+ * `buildComposition.ts` and is unit-tested there; this store is the thin reactive wrapper that
+ * threads those pure functions through zustand `set`, exactly the split `ResourceModal` uses
+ * between `resourceLayout.ts` and its component.
+ */
+import { create } from 'zustand'
+import {
+  addPlacedItem,
+  movePlacedItem,
+  nextPlacedItemId,
+  removePlacedItem,
+} from './buildComposition'
+import type { PlacedItem, PlacedItemKind } from './buildComposition'
+
+export interface BuildStore {
+  /** Whether the coordinated building + parking-space modals are open. */
+  open: boolean
+  /** Which of the local race's three building tracks (tabs) is selected in the building modal. */
+  selectedTrackIndex: number
+  /** The free-placement cart: everything dragged into the parking space, with normalized (x,y). */
+  items: PlacedItem[]
+
+  openOverlay: () => void
+  closeOverlay: () => void
+  selectTrack: (index: number) => void
+  /** Place a new item at a normalized parking position (id generated here via the module counter). */
+  addItem: (kind: PlacedItemKind, unitDefId: string | undefined, x: number, y: number) => void
+  removeItem: (id: string) => void
+  moveItem: (id: string, x: number, y: number) => void
+  /** Empty the cart (leaves the modal open) — the parking space's "clear" affordance. */
+  clearItems: () => void
+}
+
+export const useBuildStore = create<BuildStore>((set) => ({
+  open: false,
+  selectedTrackIndex: 0,
+  items: [],
+
+  // Opening always resets the tab to the first track for a predictable initial view; the cart is
+  // deliberately NOT cleared on open, so a player can reopen and keep composing.
+  openOverlay: () => set({ open: true, selectedTrackIndex: 0 }),
+  closeOverlay: () => set({ open: false }),
+  selectTrack: (index) => set({ selectedTrackIndex: index }),
+
+  addItem: (kind, unitDefId, x, y) =>
+    set((s) => ({
+      items: addPlacedItem(s.items, { id: nextPlacedItemId(), kind, unitDefId, x, y }),
+    })),
+  removeItem: (id) => set((s) => ({ items: removePlacedItem(s.items, id) })),
+  moveItem: (id, x, y) => set((s) => ({ items: movePlacedItem(s.items, id, x, y) })),
+  clearItems: () => set({ items: [] }),
+}))

@@ -181,7 +181,7 @@ function revealedOrderPlanet(wireView: ReturnType<typeof useLiveStore.getState>[
   const top = topFrame(wireView)
   const revealed = top && top['@kind'] === 'ExecutionFrame' ? top.revealed : null
   if (!revealed) return undefined
-  const engine = resolveRevealOrderPlanet(revealed, wireView.orderStacks)
+  const engine = resolveRevealOrderPlanet(revealed, wireView.orderStacks, wireView.orderLocations)
   return engine !== undefined ? engineToUiPlanetId(engine) : undefined
 }
 
@@ -220,26 +220,18 @@ export function handleOrderStackClick(uiPlanetId: string, anchor?: ScreenAnchor)
 // ── planet click → PlaceOrder (§3.5) ─────────────────────────────────────────────────────────
 
 /**
- * Handle a Planning planet click. Live + legal `PlaceOrder`s ⇒ a chooser listing the order types
- * PLUS a "focus planet" row that preserves the old camera-focus behavior (one click either way).
- * No live/no candidates ⇒ plain focus, exactly as before.
+ * Handle a Planning planet click. Camera-focus-on-click was removed (it overlapped with
+ * click-to-place-order — a planet click is now exclusively for order placement). Not live, or no
+ * legal `PlaceOrder`s for this planet ⇒ no-op. Live + candidates ⇒ a chooser listing the order
+ * types only (no extra "focus planet" row).
  */
-export function handlePlanetClick(uiPlanetId: string, focus: () => void, anchor?: ScreenAnchor): void {
-  if (!liveModeActive()) {
-    focus()
-    return
-  }
+export function handlePlanetClick(uiPlanetId: string, anchor?: ScreenAnchor): void {
+  if (!liveModeActive()) return
   const { legal, index } = useLiveStore.getState()
-  if (!legal || !index) {
-    focus()
-    return
-  }
+  if (!legal || !index) return
   const { candidates } = matchPlaceOrder(legal, index, { uiPlanetId })
-  if (candidates.length === 0) {
-    focus()
-    return
-  }
-  openChooser(candidates, anchor, [{ label: 'Focus planet', onPick: focus }])
+  if (candidates.length === 0) return
+  openChooser(candidates, anchor)
 }
 
 // ── BuildUnit DOM→scene drop (§3.5, M4) ──────────────────────────────────────────────────────

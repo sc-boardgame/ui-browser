@@ -126,3 +126,58 @@ export function isOrderMarkerFaceDown(kind: OrderMarkerKind): boolean {
 export function orderMarkerRotationZ(kind: OrderMarkerKind): number {
   return isOrderMarkerFaceDown(kind) ? 0 : Math.PI
 }
+
+/**
+ * [Face-down orientation fix — user request #2] Leaders whose face-down BACK cap is drawn with
+ * asymmetric art that reads UPSIDE-DOWN in the default (`rotationZ === 0`) pose, and therefore
+ * needs an in-plane 180° correction (a spin about the cap's own normal, the mesh's local +Y).
+ *
+ * Why per-leader and not global: the back cap is generic-but-leader-COLORED and each leader's
+ * back art differs. Arcturus Mengsk's back is a near-rotationally-symmetric swirl, so ANY in-plane
+ * spin is invisible on it and it already reads correctly today (the reference the user calls
+ * "correct"). The Overmind's (zerg) back is an asymmetric face — horns up / mandibles down in the
+ * source JPG — so the default pose renders it visibly inverted (the reported "green markers are
+ * the wrong way around"). An in-plane 180° spin is a pure point-reflection of the cap in its own
+ * plane; on the roughly bilaterally-symmetric zerg face that reads as a clean vertical flip that
+ * rights it, and on Mengsk's symmetric swirl it changes nothing — so it cannot regress Mengsk.
+ *
+ * The exact membership below was established EMPIRICALLY (headless-Chromium screenshots of the
+ * running mock app, face-down markers for every leader compared side by side), NOT assumed — see
+ * `orderMarkerFaceDownSpinY`'s doc comment and the commit message. Adding/removing a leader here
+ * is the whole knob for this fix; nothing else in the pose changes.
+ */
+export const ORDER_MARKER_FACEDOWN_INVERTED_BACK_LEADERS: ReadonlySet<OrderMarkerLeader> = new Set<
+  OrderMarkerLeader
+>(['jimraynor', 'aldaris', 'tassadar', 'queenofblades', 'theovermind'])
+
+/**
+ * The in-plane (about the cap normal, mesh-local +Y) correction spin, in radians, for a leader's
+ * FACE-DOWN back cap: `Math.PI` for leaders in `ORDER_MARKER_FACEDOWN_INVERTED_BACK_LEADERS`, else
+ * `0`. Invisible on rotationally-symmetric back art (e.g. Mengsk) by construction — a 180° in-plane
+ * spin is a point-reflection that a symmetric image maps onto itself — so applying it can only fix
+ * an inverted asymmetric back, never regress a correct symmetric one. Only the face-down pose is
+ * corrected; the revealed (icon) cap keeps the uniform `[0, 0, π]` pose.
+ */
+export function orderMarkerFaceDownSpinY(leader: OrderMarkerLeader): number {
+  return ORDER_MARKER_FACEDOWN_INVERTED_BACK_LEADERS.has(leader) ? Math.PI : 0
+}
+
+/**
+ * The full rest-pose Euler `[x, y, z]` (radians) `OrderSlots.tsx` applies to a marker's mesh for a
+ * given `(leader, kind)` — the single source of truth for BOTH the static render and the two
+ * endpoints of the reveal FLIP animation (user request #3), so the flip's start/end always match
+ * whatever orientation this function settles on.
+ *
+ * - Revealed kinds: `[0, 0, π]` — the screenshot-verified pose (REGRESSION FIX #3) that brings the
+ *   type-icon cap (source-JPG top raster) to face the camera. Leader-independent.
+ * - Face-down (`'unknown'`): `[0, spinY(leader), 0]` — the default pose showing the generic back
+ *   cap, plus the per-leader in-plane correction from `orderMarkerFaceDownSpinY`. The extra spin is
+ *   about mesh-local +Y (the cap normal), so it keeps the SAME cap facing the camera and only
+ *   re-orients its art (see that function's doc comment).
+ */
+export function orderMarkerPose(
+  leader: OrderMarkerLeader,
+  kind: OrderMarkerKind,
+): readonly [number, number, number] {
+  return isOrderMarkerFaceDown(kind) ? [0, orderMarkerFaceDownSpinY(leader), 0] : [0, 0, Math.PI]
+}

@@ -82,9 +82,6 @@ export function CardHand() {
   const step = handHovered ? hoverStep : restStep
   const cardHeightPx = handCardHeight(cfg)
 
-  const selectedIndex = selectedCardId === null ? null : hand.indexOf(selectedCardId)
-  const effectiveSelectedIndex = selectedIndex !== null && selectedIndex >= 0 ? selectedIndex : null
-
   // Container/slot width: derived from the REST step only (handContainerWidth never
   // takes hover state as input) — the fan span plus one card width so the outermost
   // cards' halves aren't clipped. Applied to BOTH `.hud-hand` (the fixed flex slot) and
@@ -132,7 +129,7 @@ export function CardHand() {
         style={{ width: containerWidth, height: Math.round(cardHeightPx) }}
       >
         {hand.map((id, i) => {
-          const layout = computeHandLayout(hand.length, i, cfg, step, effectiveSelectedIndex)
+          const layout = computeHandLayout(hand.length, i, cfg, step)
           const isSelected = selectedCardId === id
 
           return (

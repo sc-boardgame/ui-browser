@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_ORDER_MARKER_LEADER,
   ORDER_MARKER_BACK_SOURCE_KIND,
+  ORDER_MARKER_FACEDOWN_INVERTED_BACK_LEADERS,
   ORDER_MARKER_KINDS,
   ORDER_MARKER_LEADERS,
   isOrderMarkerFaceDown,
   orderMarkerArt,
+  orderMarkerFaceDownSpinY,
   orderMarkerLeaderSlug,
+  orderMarkerPose,
   orderMarkerRotationZ,
 } from './orderMarkerAssets'
 
@@ -105,5 +108,52 @@ describe('orderMarkerRotationZ — regression fix #3: the empirically-verified (
       const rotated = orderMarkerRotationZ(kind) === Math.PI
       expect(rotated).toBe(!isOrderMarkerFaceDown(kind))
     }
+  })
+})
+
+describe('orderMarkerFaceDownSpinY — leader-aware face-down orientation fix (user request #2)', () => {
+  it('leaves the symmetric-back reference leader (Mengsk) uncorrected, so the fix cannot regress it', () => {
+    // Mengsk's back is a near-rotationally-symmetric swirl the user calls "correct" today; any
+    // in-plane spin is invisible on it, so it stays out of the corrected set.
+    expect(ORDER_MARKER_FACEDOWN_INVERTED_BACK_LEADERS.has('arcturusmengsk')).toBe(false)
+    expect(orderMarkerFaceDownSpinY('arcturusmengsk')).toBe(0)
+  })
+
+  it('corrects the Overmind (the reported asymmetric zerg-face back) with an in-plane 180° spin', () => {
+    // The reported "green markers are the wrong way around" case (screenshot-verified).
+    expect(ORDER_MARKER_FACEDOWN_INVERTED_BACK_LEADERS.has('theovermind')).toBe(true)
+    expect(orderMarkerFaceDownSpinY('theovermind')).toBe(Math.PI)
+  })
+
+  it('returns exactly 0 or π for every leader, matching set membership', () => {
+    for (const leader of ORDER_MARKER_LEADERS) {
+      const spin = orderMarkerFaceDownSpinY(leader)
+      const inSet = ORDER_MARKER_FACEDOWN_INVERTED_BACK_LEADERS.has(leader)
+      expect(spin).toBe(inSet ? Math.PI : 0)
+      expect(spin === 0 || spin === Math.PI).toBe(true)
+    }
+  })
+})
+
+describe('orderMarkerPose — single source of truth for static render + flip endpoints', () => {
+  it('gives revealed kinds the uniform, leader-independent [0, 0, π] icon pose', () => {
+    for (const leader of ORDER_MARKER_LEADERS) {
+      for (const kind of ['build', 'mobilize', 'research'] as const) {
+        expect(orderMarkerPose(leader, kind)).toEqual([0, 0, Math.PI])
+      }
+    }
+  })
+
+  it("gives face-down ('unknown') the default pose plus the leader's in-plane spin correction", () => {
+    for (const leader of ORDER_MARKER_LEADERS) {
+      expect(orderMarkerPose(leader, 'unknown')).toEqual([0, orderMarkerFaceDownSpinY(leader), 0])
+    }
+  })
+
+  it("keeps the revealed pose's Z consistent with orderMarkerRotationZ (flip endpoints match the legacy rest angle)", () => {
+    // The flip animates between orderMarkerPose(_, 'unknown') and orderMarkerPose(_, revealed);
+    // the revealed endpoint's Z must stay the screenshot-verified Math.PI (regression fix #3).
+    expect(orderMarkerPose('arcturusmengsk', 'build')[2]).toBe(orderMarkerRotationZ('build'))
+    expect(orderMarkerPose('theovermind', 'research')[2]).toBe(orderMarkerRotationZ('research'))
   })
 })

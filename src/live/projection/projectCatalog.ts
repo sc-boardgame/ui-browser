@@ -21,13 +21,24 @@
  * are a single shared neutral deck, not per-faction copies). Technology-card art remains a
  * separately-landable follow-up — see docs/design/ui-design/10-known-limitations.md.
  */
-import type { CatalogIndex, Faction } from 'sc-console/core'
+import type { CatalogIndex, Faction, Race as WireRace } from 'sc-console/core'
 import { cardId, planetId, unitDefId } from '../../engine/types'
-import type { Catalog, CardDef, PlanetMeta, UnitDef } from '../../engine/types'
+import type {
+  BuildableUnitDef,
+  BuildingTrack,
+  Catalog,
+  CardDef,
+  PlanetMeta,
+  Race,
+  RaceBuildCosts,
+  ResourceCost,
+  UnitDef,
+} from '../../engine/types'
 import { engineToUiPlanetId } from './planetIdMap'
 import { combatCardArt, isCombatCardLeader } from './cardArtManifest'
 import type { CombatCardLeader } from './cardArtManifest'
 import { eventCardArt } from './eventCardArtManifest'
+import { wireUnitTypeToDefId } from './unitTypeDefId'
 
 /**
  * Wire `EventCardId`s and combat/tech `CardId`s are SEPARATE integer namespaces on the wire
@@ -83,6 +94,84 @@ function combatCardArtById(catalog: CatalogIndex): ReadonlyMap<number, string> {
   return byId
 }
 
+/** The three playable races, wire-side, in a stable iteration order — used to build every
+ *  `Record<Race, ...>` below so all three keys are always present (never a partial record). */
+const WIRE_RACES: WireRace[] = ['TERRAN', 'PROTOSS', 'ZERG']
+
+/** Wire `Race` ('TERRAN'/'PROTOSS'/'ZERG') -> UI `Race` ('terran'/'protoss'/'zerg'). */
+const WIRE_RACE_TO_UI: Record<WireRace, Race> = { TERRAN: 'terran', PROTOSS: 'protoss', ZERG: 'zerg' }
+
+const ZERO_COST: ResourceCost = { crystal: 0, gas: 0 }
+
+/** Wire `{mineral, gas}` -> UI `{crystal, gas}`. Missing/undefined degrades to `{0, 0}` rather
+ *  than throwing, per this file's "never throw" convention. */
+function toResourceCost(cost: { mineral: number; gas: number } | undefined): ResourceCost {
+  if (!cost) return ZERO_COST
+  return { crystal: cost.mineral, gas: cost.gas }
+}
+
+/**
+ * Build the build-modal's per-race `BuildingTrack[]` LIVE from `catalog.raw.buildings`: group by
+ * race, then by track (`FIRST`/`SECOND`/`THIRD`), ordered by building `level` (`BLG-BG-050`'s "a
+ * higher-level building's own unlock stacks with the lower level's" — the whole reason a track
+ * lists more than one unit). Each building's `unlocksUnit` (a wire unit id) resolves to a
+ * self-contained `BuildableUnitDef` — bare model-registry id (`wireUnitTypeToDefId`), printed
+ * name, and cost (mineral -> crystal) — so the modal never has to cross-look-up `Catalog.units`
+ * (see `BuildingTrack`'s own doc comment in `engine/types.ts` for why that matters). Degrades
+ * gracefully: a building whose `unlocksUnit` doesn't resolve to a known catalog unit is skipped,
+ * and a race with no buildings for a given track simply omits that track, rather than throwing.
+ */
+function projectBuildTracks(catalog: CatalogIndex): Record<Race, BuildingTrack[]> {
+  const buildingsByRace = new Map<WireRace, CatalogIndex['raw']['buildings']>()
+  for (const b of catalog.raw.buildings ?? []) {
+    const list = buildingsByRace.get(b.race)
+    if (list) list.push(b)
+    else buildingsByRace.set(b.race, [b])
+  }
+
+  const result = {} as Record<Race, BuildingTrack[]>
+  for (const wireRace of WIRE_RACES) {
+    const buildings = (buildingsByRace.get(wireRace) ?? [])
+      .slice()
+      .sort((a, b) => a.level - b.level)
+    const tracks: BuildingTrack[] = []
+    for (const track of ['FIRST', 'SECOND', 'THIRD'] as const) {
+      const trackBuildings = buildings.filter((b) => b.track === track)
+      if (trackBuildings.length === 0) continue
+      const units: BuildableUnitDef[] = []
+      for (const building of trackBuildings) {
+        const unit = catalog.unit(building.unlocksUnit)
+        if (!unit) continue
+        units.push({
+          unitDefId: unitDefId(wireUnitTypeToDefId(unit.id)),
+          name: unit.printedName,
+          cost: toResourceCost(unit.cost),
+        })
+      }
+      // The track's own tab label is its (lowest-level, i.e. first-listed) building's printed
+      // name — e.g. Terran FIRST is always 'Barracks' regardless of how many levels are built.
+      tracks.push({ track, buildingName: trackBuildings[0].printedName, units })
+    }
+    result[WIRE_RACE_TO_UI[wireRace]] = tracks
+  }
+  return result
+}
+
+/** Build the per-race flat worker/transport/base costs LIVE from the catalog's `RaceDefJson`
+ *  accessors. A race missing one of the three (should not happen for a real catalog) degrades to
+ *  `{0, 0}` rather than throwing. */
+function projectRaceBuildCosts(catalog: CatalogIndex): Record<Race, RaceBuildCosts> {
+  const result = {} as Record<Race, RaceBuildCosts>
+  for (const wireRace of WIRE_RACES) {
+    result[WIRE_RACE_TO_UI[wireRace]] = {
+      worker: toResourceCost(catalog.workerDef(wireRace)?.cost),
+      transport: toResourceCost(catalog.transportDef(wireRace)?.cost),
+      base: toResourceCost(catalog.baseDef(wireRace)?.cost),
+    }
+  }
+  return result
+}
+
 export function projectCatalog(catalog: CatalogIndex): Catalog {
   const units: Record<string, UnitDef> = {}
   for (const u of catalog.raw.units ?? []) {
@@ -131,5 +220,7 @@ export function projectCatalog(catalog: CatalogIndex): Catalog {
     cardBackArt: CARD_BACK_ART,
     planetsMeta,
     resourceHeaders: { ...RESOURCE_HEADERS },
+    buildTracks: projectBuildTracks(catalog),
+    raceBuildCosts: projectRaceBuildCosts(catalog),
   }
 }

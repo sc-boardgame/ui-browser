@@ -17,10 +17,29 @@
  * wrapping just the mesh, not the outer positioned `group` — the normalized geometry's base
  * already sits at local y=0 (`unitModelTransform`), so scaling around that same origin grows/
  * shrinks the model from the ground up, keeping it planted at the outer group's position.
+ *
+ * [Hover name tooltip] `name`, when passed, arms a hover affordance: `UnitModel` owns its own
+ * `hovered` boolean (a discrete per-instance UI concern, not game state — no reason to lift it
+ * into `UnitGroupTokens`, which stays occupied with drag/layout only) and renders the name in a
+ * small drei `<Html>` pill anchored just above the model while hovered. The pointer handlers sit
+ * on the INNER scaled group (matching the mesh's own hit-test footprint) and `stopPropagation`
+ * so hovering a unit doesn't also read as hovering the planet disc beneath it; the `<Html>` itself
+ * is a sibling of that scaled group (not a child), so its position is computed in already-scaled
+ * world units (`UNIT_MODEL_HEIGHT * scale`) rather than needing to un-scale itself to compensate
+ * for an ancestor's `scale`. Omitting `name` (e.g. `DebugUnitTokens`' fixture tokens, or any
+ * future caller that doesn't want the affordance) skips the handlers entirely — no dead
+ * hover state for tokens that never show a tooltip.
  */
-import { forwardRef } from 'react'
+import { forwardRef, useState } from 'react'
 import type { Group } from 'three'
+import type { ThreeEvent } from '@react-three/fiber'
+import { Html } from '@react-three/drei'
 import { useUnitModel } from './useUnitModel'
+import { UNIT_MODEL_HEIGHT } from '../../sceneConstants'
+
+/** Vertical gap (world units) between the model's own rendered top and the hover-name tooltip
+ *  anchored above it. Local to this file (not `sceneConstants.ts`) — nothing else needs it. */
+const TOOLTIP_Y_PADDING = 0.15
 
 export interface UnitModelProps {
   modelUrl: string
@@ -31,14 +50,35 @@ export interface UnitModelProps {
   /** Per-unit-type size multiplier (`unitModelScale`), applied around the grounded (y=0) base.
    *  Defaults to 1 (no change). */
   scale?: number
+  /** Display name shown in a small pill tooltip while this instance is hovered. Omit to skip
+   *  the hover affordance entirely (no pointer handlers attached, no tooltip ever rendered). */
+  name?: string
 }
 
 export const UnitModel = forwardRef<Group, UnitModelProps & { position?: [number, number, number] }>(
-  function UnitModel({ modelUrl, color, emissive = '#000000', emissiveIntensity = 0, scale = 1, position }, ref) {
+  function UnitModel(
+    { modelUrl, color, emissive = '#000000', emissiveIntensity = 0, scale = 1, name, position },
+    ref,
+  ) {
     const geometry = useUnitModel(modelUrl)
+    const [hovered, setHovered] = useState(false)
+
+    const handlePointerOver = (e: ThreeEvent<PointerEvent>) => {
+      e.stopPropagation()
+      setHovered(true)
+    }
+    const handlePointerOut = (e: ThreeEvent<PointerEvent>) => {
+      e.stopPropagation()
+      setHovered(false)
+    }
+
     return (
       <group ref={ref} position={position}>
-        <group scale={scale}>
+        <group
+          scale={scale}
+          onPointerOver={name ? handlePointerOver : undefined}
+          onPointerOut={name ? handlePointerOut : undefined}
+        >
           <mesh geometry={geometry}>
             <meshStandardMaterial
               color={color}
@@ -49,6 +89,25 @@ export const UnitModel = forwardRef<Group, UnitModelProps & { position?: [number
             />
           </mesh>
         </group>
+        {name && hovered && (
+          <Html
+            center
+            position={[0, UNIT_MODEL_HEIGHT * scale + TOOLTIP_Y_PADDING, 0]}
+            style={{
+              pointerEvents: 'none',
+              whiteSpace: 'nowrap',
+              padding: '2px 8px',
+              borderRadius: 4,
+              background: 'rgba(10, 13, 19, 0.85)',
+              color: '#e8ecf2',
+              fontSize: 12,
+              fontFamily: 'inherit',
+              userSelect: 'none',
+            }}
+          >
+            {name}
+          </Html>
+        )}
       </group>
     )
   },

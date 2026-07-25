@@ -164,7 +164,13 @@ export function ResourceSummaryPanel() {
         </div>
       </div>
 
-      <Modal open={open} onClose={() => setOpen(false)} ariaLabel="Resources detail">
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        ariaLabel="Resources detail"
+        dismissOnClickAway={false}
+        dismissOnEscape={false}
+      >
         <ResourceModal />
       </Modal>
     </>

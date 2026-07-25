@@ -74,6 +74,18 @@
  *     element) primitive before writing. See that function's own doc comment for why: as-is,
  *     three.js's `OBJLoader` parses the file as a `LineSegments`-only object with ZERO `Mesh`
  *     children (confirmed empirically), so the coin rendered with no geometry at all.
+ *   - Base markers, per LEADER (building-modal task): each of the six leaders' own
+ *     `marker/modules/base.jpg` (src/scene/map/tokens/baseMarkerAssets.ts, the single source of
+ *     truth for the per-leader source dir / public path), copied to `markers/bases/<leader>.jpg`.
+ *   - Faction worker markers + building markers + the shared resource-cost marker
+ *     (building-modal task, src/hud/build/buildAssets.ts — the single source of truth for all
+ *     three): each leader's own `marker/special/worker.jpg` (a NEW `markers/workers/<leader>.jpg`
+ *     namespace, distinct from the pre-existing shared `markers/special/worker.png` copied by
+ *     WORKER_RESOURCE_FILES above, which is untouched); each leader's `marker/buildings/*.jpg`
+ *     (identical filenames within a race, still copied per leader to
+ *     `markers/buildings/<leader>/<file>.jpg`); and the one shared
+ *     `main/shared/marker/planetary/resources/resourcemarkers.jpg` crystal/gas cost-icon strip,
+ *     copied to `markers/planetary/resources/resourcemarkers.jpg`.
  */
 import { mkdir, copyFile, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
@@ -93,6 +105,16 @@ import {
 } from '../src/live/projection/eventCardArtManifest.ts'
 import { CARD_BACK_SOURCE_DIR, CARD_BACK_SOURCE_EXT, LEADER_SLUGS } from '../src/state/cardBackArt.ts'
 import { transportArt, transportArtSourceFile } from '../src/scene/map/tokens/transportArt.ts'
+import { baseMarkerArt, baseMarkerArtSourceFile } from '../src/scene/map/tokens/baseMarkerAssets.ts'
+import {
+  RESOURCE_COST_MARKERS_ART,
+  RESOURCE_COST_MARKERS_SOURCE_FILE,
+  buildingMarkerArt,
+  buildingMarkerFilesForLeader,
+  buildingMarkerSourceFile,
+  factionWorkerArt,
+  factionWorkerArtSourceFile,
+} from '../src/hud/build/buildAssets.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const __filename = fileURLToPath(import.meta.url)
@@ -532,6 +554,46 @@ async function main() {
   for (const leader of LEADER_SLUGS) {
     const dest = transportArt(leader).replace(/^\/assets\//, '')
     await copyOne(transportArtSourceFile(leader), dest, 'transport-art')
+  }
+
+  // --- Base markers, per LEADER (building-modal task) — each leader's own real
+  // marker/modules/base.jpg (src/scene/map/tokens/baseMarkerAssets.ts is the single source of
+  // truth for the per-leader source dir / public path). ---
+  console.log('\nBase markers — per-LEADER (untouched):')
+  for (const leader of LEADER_SLUGS) {
+    const dest = baseMarkerArt(leader).replace(/^\/assets\//, '')
+    await copyOne(baseMarkerArtSourceFile(leader), dest, 'base-marker')
+  }
+
+  // --- Faction worker markers, per LEADER (building-modal task) — the building modal's own
+  // per-faction worker icon (src/hud/build/buildAssets.ts), a NEW `markers/workers/<leader>.jpg`
+  // namespace distinct from the pre-existing shared `markers/special/worker.png` copy above
+  // (WORKER_RESOURCE_FILES) — that copy step is left untouched. ---
+  console.log('\nFaction worker markers — per-LEADER building-modal icon (untouched):')
+  for (const leader of LEADER_SLUGS) {
+    const dest = factionWorkerArt(leader).replace(/^\/assets\//, '')
+    await copyOne(factionWorkerArtSourceFile(leader), dest, 'faction-worker')
+  }
+
+  // --- Building markers, per LEADER x per FILE (building-modal task) — the per-race building
+  // marker jpgs, copied per leader (src/hud/build/buildAssets.ts's RACE_BUILDING_MARKER_FILES /
+  // buildingMarkerFilesForLeader — filenames are identical within a race, but still copied per
+  // leader to keep the public namespace consistent with every other per-faction asset family
+  // above). ---
+  console.log('\nBuilding markers — per-LEADER x per-FILE (untouched):')
+  for (const leader of LEADER_SLUGS) {
+    for (const file of buildingMarkerFilesForLeader(leader)) {
+      const dest = buildingMarkerArt(leader, file).replace(/^\/assets\//, '')
+      await copyOne(buildingMarkerSourceFile(leader, file), dest, 'building-marker')
+    }
+  }
+
+  // --- Resource-cost marker (building-modal task) — the shared crystal/gas cost-icon strip,
+  // one file, no per-leader/per-race variant (src/hud/build/buildAssets.ts). ---
+  console.log('\nResource-cost marker — shared (untouched):')
+  {
+    const dest = RESOURCE_COST_MARKERS_ART.replace(/^\/assets\//, '')
+    await copyOne(RESOURCE_COST_MARKERS_SOURCE_FILE, dest, 'resource-cost-marker')
   }
 
   console.log('\nDone.')

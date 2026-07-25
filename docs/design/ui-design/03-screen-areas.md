@@ -59,7 +59,7 @@ necessity — once in CSS, once in TS — kept in sync by convention, not by a s
   | Segment | File | Renders |
   |---|---|---|
   | Faction panel | `src/hud/bottom/FactionPanel.tsx` | 56px `<FactionBadge>` showing the local player's real `heroArt` (iter. 2; falls back to the `[PLACEHOLDER]` initials fill when `imageSrc` is absent) + leader name |
-  | Buildable units | `src/hud/bottom/BuildableUnits.tsx` | `[PLACEHOLDER]` tiles, one per `localPlayer.buildableUnits`, resolved through `catalog.units`; non-interactive |
+  | Buildable units | `src/hud/bottom/BuildableUnits.tsx` | `[PLACEHOLDER]` tiles, one per `localPlayer.buildableUnits`, resolved through `catalog.units`; non-interactive in mock mode (live mode adds a drag-to-build affordance per tile, unrelated to the Build button below — see [`12-live-map.md`](./12-live-map.md) §12.4.6). Also renders the **Build** button (building-modal task) — see "The build modal" below |
   | Module slots | `src/hud/bottom/ModuleSlots.tsx` | `[PLACEHOLDER]` `<SlotBox filled?>` grid from `localPlayer.moduleSlots` |
   | Event cards in play | `src/hud/bottom/EventCardsInPlay.tsx` | `<Card>` (real card model) per `localPlayer.eventCardsInPlay`, width `CARD_W_INPLAY = 72`px (iter. 2 bump, was 56) |
   | Resource summary panel | `src/hud/bottom/ResourceSummaryPanel.tsx` | (iter. 3.1, moved inline — see below) compact 4-field summary (unavailable workers / worker pool / crystal / gas); click opens the detail `<Modal>` |
@@ -117,12 +117,13 @@ resource card in full at the top of the play area; **relocated in Iteration 3.1*
   `index.css`, since the two contexts render at different overall scales. The doubled compact-panel
   icon is deliberately allowed to overflow its (shorter) crystal/gas field art.
 
-  **Interaction, unchanged since Iteration 3**: the whole panel is a single click target
-  (`role="button"`, `tabIndex=0`, `Enter`/`Space`, `aria-label="Resources — open detail"`) — clicking
-  anywhere opens a `<Modal>` (`src/hud/common/Modal.tsx`, a **generic**, feature-free reusable
-  overlay — portals into the shared pop layer, `~80vh × 25vw`, anchored far-left/far-top via
-  `--modal-inset`/`--modal-w`/`--modal-h` in `index.css`, dismissed by click-away/Escape/`×`)
-  containing `<ResourceModal>` (`src/hud/bottom/ResourceModal.tsx` + `.css`): the resource cards **in
+  **Interaction, unchanged since Iteration 3 except for its dismissal policy (see below)**: the
+  whole panel is a single click target (`role="button"`, `tabIndex=0`, `Enter`/`Space`,
+  `aria-label="Resources — open detail"`) — clicking anywhere opens a `<Modal>`
+  (`src/hud/common/Modal.tsx`, a **generic**, feature-free reusable overlay — portals into the
+  shared pop layer, `~80vh × 25vw`, anchored far-left/far-top via
+  `--modal-inset`/`--modal-w`/`--modal-h` in `index.css`) containing `<ResourceModal>`
+  (`src/hud/bottom/ResourceModal.tsx` + `.css`): the resource cards **in
   detail** (large, `groupResources`/`stackOffset`-laid-out, each card showing its own
   `workersPlaced`) plus a worker-pool region a player can drag tokens out of. Dragging a worker onto
   a card's snappoint calls `gameStore.placeWorkerOnResource(cardId, +1)`; dragging one back to the
@@ -133,6 +134,15 @@ resource card in full at the top of the play area; **relocated in Iteration 3.1*
   drop), continuous pointer position written straight to a ref/CSS transform (never per-frame
   `setState`), so it's reusable by a future DOM drag unrelated to resources. `snapRegistry.ts`'s pure
   `nearestSnap` is unit-tested in `snapRegistry.test.ts` (§9).
+
+  **Dismissal policy — closes only via `×`**: `<Modal>` gained `dismissOnClickAway`/
+  `dismissOnEscape` props (both default `true`, preserving every other caller's existing behavior —
+  see `src/hud/common/modalDismissPolicy.ts`'s pure `shouldDismissOnClickAway`/
+  `shouldDismissOnEscape` gates). The resource detail modal is the one caller that opts out of both
+  (`dismissOnClickAway={false}` `dismissOnEscape={false}`), so a click on the map/HUD behind it or
+  an Escape press no longer closes it — only its `×` button does (which always closes, regardless
+  of either prop). The build modal (below) also opts out of both, for the same reason: neither
+  modal should vanish from an incidental click while the player is still working in it.
 
   **Resource modal detail, reworked in Iteration 3.1 (item 6)**: three changes to
   `<ResourceModal>`'s per-planet cards, all screenshot-driven —
@@ -167,6 +177,15 @@ hover). **Iteration 2.1 retired that model entirely** and moved the hand back in
 `<BottomBar>`'s right cluster (see the segments table above) — compact, heavily overlapped, and
 not meant to be readable except when a card is explicitly clicked. See §5 "The hand" for the full
 current interaction model.
+
+**The build modal (building-modal task)** — `<BuildableUnits>` renders a dedicated **Build**
+button (`src/hud/bottom/BuildableUnits.css`'s `.hud-buildable-units__open-build`) alongside its
+tile grid, calling `buildStore.openOverlay()`. It opens `<BuildOverlay>` — a **coordinated pair**
+of `<Modal>`s (a right-side Building modal + a center-top Parking-space modal) that render/close
+together, drag-linked so a tile dragged out of the Building modal can be dropped into the Parking
+space. This is a **client-only prototype**: nothing it does is sent to the server. Full detail,
+including the live catalog data (`Catalog.buildTracks`/`raceBuildCosts`) it's built on: see
+[§13 · The build modal](./13-build-modal.md).
 
 ### Area 3 — Main map (3D viewport)
 

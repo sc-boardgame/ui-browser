@@ -1,0 +1,315 @@
+/**
+ * Styling for the two coordinated build modals (BuildingModal + ParkingSpaceModal), their
+ * draggable 3D tiles (ModelTile), and the floating drag ghost (BuildDragContext). Reuses the
+ * shared modal chrome's dark/teal palette (see Modal.css) so it reads as one system.
+ */
+
+/* ---- shared bits ---- */
+
+.build-modal,
+.parking-modal {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  color: #d6e2e0;
+  font-size: 12px;
+}
+
+.build-modal__title,
+.parking-modal__title {
+  margin: 0 0 var(--space-2);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #eaf3f1;
+}
+
+.build-modal__subtitle {
+  margin: 0 0 var(--space-1);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #9aa3b5;
+}
+
+.build-modal__divider {
+  height: 1px;
+  margin: var(--space-2) 0;
+  background: rgba(255, 255, 255, 0.1);
+  flex-shrink: 0;
+}
+
+/* ---- building modal: top flat purchases ---- */
+
+.build-modal__flat {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+/* ---- building modal: units section ---- */
+
+.build-modal__units {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.build-modal__unit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: var(--space-2);
+  overflow-y: auto;
+  align-content: start;
+  padding-top: var(--space-1);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.build-modal__empty {
+  grid-column: 1 / -1;
+  color: #9aa3b5;
+  font-style: italic;
+}
+
+/* ---- track tabs ---- */
+
+.build-track-tabs {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  min-height: 92px;
+}
+
+.build-track-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background: transparent;
+  border: none;
+  color: #9aa3b5;
+  cursor: pointer;
+  opacity: 0.5;
+  transform: scale(0.8);
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease;
+}
+
+.build-track-tab--empty {
+  visibility: hidden;
+  width: 60px;
+}
+
+.build-track-tab--selected {
+  opacity: 1;
+  transform: scale(1);
+  color: #eaf3f1;
+  cursor: default;
+}
+
+.build-track-tab__icon {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+}
+
+.build-track-tab--selected .build-track-tab__icon {
+  box-shadow:
+    0 0 0 1px rgba(58, 208, 176, 0.6) inset,
+    0 0 10px 1px rgba(58, 208, 176, 0.35);
+}
+
+.build-track-tab__icon--placeholder {
+  display: inline-block;
+  background:
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.05),
+      rgba(255, 255, 255, 0.05) 6px,
+      rgba(255, 255, 255, 0.02) 6px,
+      rgba(255, 255, 255, 0.02) 12px
+    );
+}
+
+.build-track-tab__name {
+  font-size: 10px;
+  text-align: center;
+  white-space: nowrap;
+  max-width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- model tile (draggable 3D source) ---- */
+
+.build-model-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  /* The R3F <canvas> has a 300px intrinsic min-content width; without this a `1fr` grid column
+     (min-width: auto) refuses to shrink below it, overflowing the modal. */
+  min-width: 0;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius-sm);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.build-model-tile:hover {
+  border-color: rgba(58, 208, 176, 0.55);
+  background: rgba(58, 208, 176, 0.08);
+}
+
+.build-model-tile:active {
+  cursor: grabbing;
+}
+
+.build-model-tile__canvas {
+  width: 100%;
+  height: 64px;
+}
+
+.build-model-tile__label {
+  font-size: 10px;
+  color: #c3ccdb;
+  text-align: center;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- parking modal ---- */
+
+.parking-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.parking-modal__clear {
+  padding: 3px 10px;
+  font-size: 11px;
+  color: #d6e2e0;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.parking-modal__clear:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.parking-modal__clear:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.parking-modal__drop {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: var(--space-2) 0;
+  border: 1px dashed rgba(58, 208, 176, 0.4);
+  border-radius: var(--radius-sm);
+  background: radial-gradient(ellipse at 50% 35%, rgba(58, 208, 176, 0.08), rgba(11, 14, 20, 0.2));
+  overflow: hidden;
+}
+
+.parking-modal__hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  color: #7c869a;
+  font-style: italic;
+  pointer-events: none;
+}
+
+.parking-modal__cost {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  padding-top: var(--space-1);
+}
+
+.parking-modal__cost-art {
+  height: 32px;
+  object-fit: contain;
+  opacity: 0.9;
+}
+
+.parking-modal__cost-values {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.parking-modal__cost-item {
+  font-size: 14px;
+  color: #c3ccdb;
+}
+
+.parking-modal__cost-item strong {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.parking-modal__cost-item--crystal strong {
+  color: #6fb7ff;
+}
+
+.parking-modal__cost-item--gas strong {
+  color: #6fe0a0;
+}
+
+/* ---- floating drag ghost ---- */
+
+.build-drag-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: calc(var(--z-hud-pop, 40) + 5);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: rgba(11, 14, 20, 0.92);
+  border: 1px solid rgba(58, 208, 176, 0.6);
+  border-radius: var(--radius-sm);
+  color: #eaf3f1;
+  font-size: 12px;
+  pointer-events: none;
+  user-select: none;
+}
+
+.build-drag-ghost__swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2) inset;
+}
