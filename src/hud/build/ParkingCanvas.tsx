@@ -7,6 +7,12 @@
  * This is the one place the prototype needs a single positioned canvas (vs. the per-tile mini
  * canvases): free placement means arbitrary positions in one shared scene. Clicking a placed model
  * removes it (exercises `removeItem`); bulk clearing is the modal's Clear button. No server calls.
+ *
+ * Iteration 4 (doc .../iteration4/03 §6): an optional `onHoverItem` reports which item (by id) the
+ * pointer is currently over a `null` on leave — `ParkingSpaceModal` uses it to show a per-item
+ * cost chip ("this piece costs 2 Minerals, 1 Gas") next to the Requested/Available areas, so the
+ * whole-cart Requested total and a single item's price are both legible at once (doc 03 §6's
+ * "Requested is the cart total; a placement pays what is staged now").
  */
 import { Canvas } from '@react-three/fiber'
 import type { Race } from '../../engine/types'
@@ -27,7 +33,19 @@ function toWorld(item: PlacedItem): [number, number, number] {
   return [worldX, 0, worldZ]
 }
 
-export function ParkingCanvas({ items, race, color }: { items: PlacedItem[]; race: Race; color: string }) {
+export function ParkingCanvas({
+  items,
+  race,
+  color,
+  onHoverItem,
+}: {
+  items: PlacedItem[]
+  race: Race
+  color: string
+  /** Iteration 4, doc 03 §6 — fired with the hovered item's id, or `null` on leave. Optional: the
+   *  DEFAULT prototype behavior (no per-item cost chip) is unaffected when omitted. */
+  onHoverItem?: (id: string | null) => void
+}) {
   const removeItem = useBuildStore((s) => s.removeItem)
 
   return (
@@ -43,6 +61,14 @@ export function ParkingCanvas({ items, race, color }: { items: PlacedItem[]; rac
           onClick={(e) => {
             e.stopPropagation()
             removeItem(item.id)
+          }}
+          onPointerOver={(e) => {
+            e.stopPropagation()
+            onHoverItem?.(item.id)
+          }}
+          onPointerOut={(e) => {
+            e.stopPropagation()
+            onHoverItem?.(null)
           }}
         >
           <ModelView

@@ -17,11 +17,17 @@
  * kind of hidden coupling this repo avoids everywhere else. The effect is declared above the
  * `if (!open) return null` guard so hook order never depends on `open` (React rule); the guard
  * inside the effect body is what actually skips the no-op case.
+ *
+ * [Iteration 4, item 4 — docs .../iteration4/03 §9] The SAME effect's cleanup also clears
+ * `buildStagingStore` — the build overlay closing must not let a staged-but-uncommitted worker
+ * assignment survive into the next time it opens (doc 03's acceptance: "closing and reopening the
+ * build overlay does not resurrect stale staged workers").
  */
 import { useEffect } from 'react'
 import { Modal } from '../common/Modal'
 import { useGameStore } from '../../state/gameStore'
 import { useUiStore } from '../../state/uiStore'
+import { useBuildStagingStore } from '../../state/buildStagingStore'
 import { factionColorFromHeroArt, leaderSlugFromHeroArt, RACE_BY_SLUG } from '../../state/factions'
 import { useBuildStore } from './buildStore'
 import { BuildDragProvider } from './BuildDragContext'
@@ -53,7 +59,10 @@ export function BuildOverlay() {
   useEffect(() => {
     if (!open) return
     useUiStore.getState().openResourceModal('build')
-    return () => useUiStore.getState().closeResourceModalIfBuildOwned()
+    return () => {
+      useUiStore.getState().closeResourceModalIfBuildOwned()
+      useBuildStagingStore.getState().clear()
+    }
   }, [open])
 
   if (!open) return null

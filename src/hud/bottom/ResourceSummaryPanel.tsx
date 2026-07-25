@@ -1,7 +1,7 @@
 /**
  * Compact resource summary panel (Iteration 3, 03 §3) — replaces Iteration 2's read-only
  * per-planet resource-card strip (the old ResourceCards.tsx). Shows FOUR fields:
- *   1 Unavailable Workers · 2 Worker Pool (available) · 3 Crystal · 4 Gas
+ *   1 Unavailable Workers · 2 Worker Pool (available) · 3 Minerals · 4 Gas
  * driven entirely by SERVER-PROVIDED numbers (localPlayer.workers + resourceSummary) — the
  * UI never computes a total (cardinal rule). Fields 1 & 2 share ONE worker-pool image (its
  * two labelled halves); fields 3 & 4 draw a value + a placed-worker count over the blank

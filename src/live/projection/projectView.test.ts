@@ -340,6 +340,38 @@ describe('projectView — resource cards', () => {
   })
 })
 
+describe('projectView — resourceCardIdByUiId (Iteration 4, doc 03 §7)', () => {
+  it('agrees with every emitted resourceCards[i].id, for planet cards and the two default headers', () => {
+    const { view, index } = run()
+    for (const card of view.localPlayer.resourceCards) {
+      expect(index.resourceCardIdByUiId.has(card.id)).toBe(true)
+    }
+  })
+
+  it('maps a planet card id to its wire AreaResourceCardId', () => {
+    const { index } = run()
+    expect(index.resourceCardIdByUiId.get('res-tarsonis-1')).toEqual({
+      '@kind': 'AreaResourceCardId',
+      planet: 'tarsonis',
+      areaIndex: 0,
+    })
+  })
+
+  it('maps the two default headers to their wire PermanentResourceId (MINERAL→index 0, GAS→index 1)', () => {
+    const { index } = run()
+    expect(index.resourceCardIdByUiId.get('default-crystal')).toEqual({
+      '@kind': 'PermanentResourceId',
+      owner: 'raynor',
+      index: 0,
+    })
+    expect(index.resourceCardIdByUiId.get('default-gas')).toEqual({
+      '@kind': 'PermanentResourceId',
+      owner: 'raynor',
+      index: 1,
+    })
+  })
+})
+
 describe('projectView — resourceSummary (computed, documented deviation)', () => {
   it('sums card values + workers per type (real + default cards)', () => {
     const summary = run().view.localPlayer.resourceSummary

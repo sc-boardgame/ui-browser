@@ -536,6 +536,11 @@ camera constants (`CAMERA_FOV_DEG=40`, `CAMERA_TILT_DEG=60`, min/max distance `4
   component before assuming an icon/badge/chip is real art.
 - **Terminology: "conquest", never "siege"** (per-player victory counter). This is called out
   explicitly in `types.ts` and fixture comments.
+- **Terminology (Iteration 4): the blue resource is "Minerals", never the old capitalized name.**
+  The wire already calls it `MINERAL`; only the UI layer's internal `ResourceType` id stays
+  `'crystal'` (a deferred mechanical rename — see `docs/agents/tasks/iteration4/03-minerals-requested-available.md`
+  §2). Every user-visible string routes through `src/hud/common/resourceLabels.ts`'s
+  `RESOURCE_LABEL` — the one place the two spellings meet.
 - **Central constants over magic numbers.** World/camera/chrome numbers go in `scene/constants.ts`
   (frozen, cross-cutting); scene-implementation-only numbers (pan/zoom feel, token sizes, debug
   flags) go in `scene/sceneConstants.ts`. Layout/chrome CSS values are `:root` custom properties in

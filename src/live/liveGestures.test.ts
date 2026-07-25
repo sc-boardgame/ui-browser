@@ -24,6 +24,7 @@ function index(): ProjectionIndex {
     routeIdByUiRoute: new Map(),
     planetIdMap: PLANET_ID_MAPPING,
     layout: {} as ProjectionIndex['layout'],
+    resourceCardIdByUiId: new Map(),
   }
 }
 

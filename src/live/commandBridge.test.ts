@@ -32,6 +32,7 @@ function makeIndex(over: Partial<ProjectionIndex> = {}): ProjectionIndex {
     routeIdByUiRoute: new Map(),
     planetIdMap: PLANET_ID_MAPPING,
     layout: {} as ProjectionIndex['layout'],
+    resourceCardIdByUiId: new Map(),
     ...over,
   }
 }

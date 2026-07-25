@@ -250,43 +250,6 @@
   pointer-events: none;
 }
 
-.parking-modal__cost {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-shrink: 0;
-  padding-top: var(--space-1);
-}
-
-.parking-modal__cost-art {
-  height: 32px;
-  object-fit: contain;
-  opacity: 0.9;
-}
-
-.parking-modal__cost-values {
-  display: flex;
-  gap: var(--space-3);
-}
-
-.parking-modal__cost-item {
-  font-size: 14px;
-  color: #c3ccdb;
-}
-
-.parking-modal__cost-item strong {
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.parking-modal__cost-item--crystal strong {
-  color: #6fb7ff;
-}
-
-.parking-modal__cost-item--gas strong {
-  color: #6fe0a0;
-}
-
 /* ---- floating drag ghost ---- */
 
 .build-drag-ghost {
@@ -312,4 +275,99 @@
   height: 14px;
   border-radius: 3px;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2) inset;
+}
+
+/* =========================================================================================
+ * Iteration 4, Stream C (doc .../iteration4/03 §5/§6) — Requested/Available resource areas +
+ * the per-item hover cost chip. Appended as its own section (not interleaved with the rules
+ * above) — this replaces the old `.parking-modal__cost*` single-strip block, which stood
+ * immediately after `.parking-modal__hint` above.
+ * ========================================================================================= */
+
+.parking-modal__resources {
+  display: flex;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  padding-top: var(--space-1);
+}
+
+.parking-modal__resource-area {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius-sm);
+}
+
+.parking-modal__resource-area-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9aa3b5;
+}
+
+.parking-modal__resource-values {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.parking-modal__resource-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: #c3ccdb;
+}
+
+.parking-modal__resource-item strong {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.parking-modal__resource-icon {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
+.parking-modal__resource-item--crystal strong {
+  color: #6fb7ff;
+}
+
+.parking-modal__resource-item--gas strong {
+  color: #6fe0a0;
+}
+
+/* Shortfall (doc 03 §5): Available's number for a type reads below Requested's — a DISPLAY
+   comparison only, never a legality check (the server still decides). */
+.parking-modal__resource-item--shortfall strong {
+  color: #ff7a7a;
+}
+
+/* Per-item hover cost chip (doc 03 §6) — the parked piece the pointer is currently over. */
+.parking-modal__item-cost-chip {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  display: flex;
+  gap: 10px;
+  padding: 3px 9px;
+  background: rgba(11, 14, 20, 0.85);
+  border: 1px solid rgba(58, 208, 176, 0.5);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 700;
+  color: #eaf3f1;
+}
+
+.parking-modal__item-cost-chip-value--crystal {
+  color: #6fb7ff;
+}
+
+.parking-modal__item-cost-chip-value--gas {
+  color: #6fe0a0;
 }
