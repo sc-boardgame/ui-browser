@@ -25,9 +25,17 @@
  *
  * The whole panel is a single click target: clicking (or Enter/Space) anywhere opens the
  * reusable resource <Modal> hosting <ResourceModal> (the cards in detail + worker DnD).
+ *
+ * Iteration 4, item 1 (docs .../iteration4/01): the modal's open flag was lifted out of local
+ * `useState` into `uiStore` so the build overlay can open it too (its payment staging happens
+ * INSIDE this modal — see doc 03). Reads narrow `uiStore` selectors, never the whole store. While
+ * the build overlay is open, the modal is repositioned via `RESOURCE_BUILD_PLACEMENT` (doc 01 §5)
+ * so the three panels tile without overlap; closed, it keeps its original default placement.
  */
-import { useState } from 'react'
 import { useGameStore } from '../../state/gameStore'
+import { useUiStore } from '../../state/uiStore'
+import { useBuildStore } from '../build/buildStore'
+import { RESOURCE_BUILD_PLACEMENT } from '../build/buildLayout'
 import { Modal } from '../common/Modal'
 import { ResourceModal } from './ResourceModal'
 import {
@@ -93,11 +101,14 @@ function ResourceField({
 export function ResourceSummaryPanel() {
   const workers = useGameStore((s) => s.localPlayer.workers)
   const summary = useGameStore((s) => s.localPlayer.resourceSummary)
-  const [open, setOpen] = useState(false)
+  const open = useUiStore((s) => s.resourceModalOpen)
+  const openResourceModal = useUiStore((s) => s.openResourceModal)
+  const closeResourceModal = useUiStore((s) => s.closeResourceModal)
+  const buildOpen = useBuildStore((s) => s.open)
 
   const workerPoolHeight = workerPoolHeightPx(WORKERPOOL_FIELD_WIDTH_PX)
 
-  const openModal = () => setOpen(true)
+  const openModal = () => openResourceModal('user')
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
@@ -166,8 +177,9 @@ export function ResourceSummaryPanel() {
 
       <Modal
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={closeResourceModal}
         ariaLabel="Resources detail"
+        placement={buildOpen ? RESOURCE_BUILD_PLACEMENT : undefined}
         dismissOnClickAway={false}
         dismissOnEscape={false}
       >

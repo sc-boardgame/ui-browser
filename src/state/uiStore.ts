@@ -95,6 +95,25 @@ export interface UiStoreState {
   dropTargets: Record<DropTargetId, DropTarget>
   registerDropTarget: (target: DropTarget) => void
   unregisterDropTarget: (id: DropTargetId) => void
+
+  // --- resource detail modal (Iteration 4, item 1 — docs .../iteration4/01 §2) ---
+  /** [Iter. 4, item 1] Whether the resource detail modal is open. Lifted out of
+   *  ResourceSummaryPanel's local state so the build overlay can open it too — the build
+   *  overlay's payment staging (see docs .../iteration4/03) happens INSIDE that modal, so the
+   *  two are opened together. */
+  resourceModalOpen: boolean
+  /** True when the CURRENT open was initiated by the build overlay rather than by the user
+   *  clicking the compact panel. Closing the build overlay closes the resource modal only in
+   *  that case, so a modal the user opened themselves survives the build overlay closing. */
+  resourceModalOpenedByBuild: boolean
+  /** `'user'` (default) — a direct click on the compact panel; ownership becomes user-owned.
+   *  `'build'` — the build overlay's mount effect; ownership becomes build-owned ONLY if the
+   *  modal was closed (an already-open, user-owned modal is left alone — see docs .../iteration4/01
+   *  §2's transition table, which is the full spec for this trio of actions). */
+  openResourceModal: (source?: 'user' | 'build') => void
+  closeResourceModal: () => void
+  /** Close only if `resourceModalOpenedByBuild` — the build overlay's unmount path. */
+  closeResourceModalIfBuildOwned: () => void
 }
 
 export const useUiStore = create<UiStoreState>((set) => ({
@@ -123,4 +142,22 @@ export const useUiStore = create<UiStoreState>((set) => ({
       delete next[id]
       return { dropTargets: next }
     }),
+
+  resourceModalOpen: false,
+  resourceModalOpenedByBuild: false,
+  openResourceModal: (source = 'user') =>
+    set((state) => {
+      if (source === 'user') return { resourceModalOpen: true, resourceModalOpenedByBuild: false }
+      // source === 'build': if already open, ownership is left exactly as it is — a
+      // user-opened modal must not be silently reassigned to the build overlay.
+      if (state.resourceModalOpen) return { resourceModalOpen: true }
+      return { resourceModalOpen: true, resourceModalOpenedByBuild: true }
+    }),
+  closeResourceModal: () => set({ resourceModalOpen: false, resourceModalOpenedByBuild: false }),
+  closeResourceModalIfBuildOwned: () =>
+    set((state) =>
+      state.resourceModalOpenedByBuild
+        ? { resourceModalOpen: false, resourceModalOpenedByBuild: false }
+        : { resourceModalOpenedByBuild: false },
+    ),
 }))
