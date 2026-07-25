@@ -156,15 +156,28 @@ jobs:
           fi
           echo "CONSOLE_SHA=$(git -C ui-console rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      # Secrets come in through `env:`, never through `${{ }}` inside the script body. A Harbor
+      # robot account is literally named `robot$sc-boardgame+ui-browser-ci`, and an inlined value
+      # is pasted into the script TEXT before bash parses it — so `$sc` became a variable
+      # expansion and `set -u` killed the step with "line 4: sc: unbound variable". Through the
+      # environment the value is data, not code. (The same trap is latent in any workflow that
+      # inlines a Harbor robot name, including the 501st one this was modelled on.)
       - name: Prepare Harbor auth + CA for kaniko
+        env:
+          HARBOR_USERNAME: ${{ secrets.HARBOR_USERNAME }}
+          HARBOR_PASSWORD: ${{ secrets.HARBOR_PASSWORD }}
+          HARBOR_CA: ${{ secrets.HARBOR_CA }}
         run: |
           set -euo pipefail
           mkdir -p "$PWD/.docker"
-          AUTH="$(printf '%s:%s' "${{ secrets.HARBOR_USERNAME }}" "${{ secrets.HARBOR_PASSWORD }}" | base64 -w0)"
-          cat > "$PWD/.docker/config.json" <<EOF
-          {"auths":{"${REGISTRY}":{"auth":"${AUTH}"}}}
-          EOF
-          printf '%s' "${{ secrets.HARBOR_CA }}" > "$PWD/harbor-ca.crt"
+          AUTH="$(printf '%s:%s' "$HARBOR_USERNAME" "$HARBOR_PASSWORD" | base64 -w0)"
+          printf '{"auths":{"%s":{"auth":"%s"}}}\n' "$REGISTRY" "$AUTH" > "$PWD/.docker/config.json"
+          printf '%s' "$HARBOR_CA" > "$PWD/harbor-ca.crt"
+          # Prove the file is usable before handing it to kaniko: a silently malformed config
+          # surfaces as an opaque 401 five minutes into a build.
+          python3 -c "import json;json.load(open('$PWD/.docker/config.json'))" \
+            && echo "docker config.json parses"
+          openssl x509 -in "$PWD/harbor-ca.crt" -noout -subject
 
       - name: Stage the build context
         run: |
@@ -233,6 +246,9 @@ jobs:
           fetch-depth: 0
 
       - name: Bump image.tag on ops branch
+        env:
+          # Same reasoning as the Harbor credentials above: keep the token out of the script text.
+          GIT_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           SHORT_SHA="$(echo "${{ github.sha }}" | cut -c1-8)"
@@ -242,8 +258,13 @@ jobs:
 
           git config user.email "gitea-actions@noreply.local"
           git config user.name  "Gitea Actions"
+          # Scheme-agnostic credential injection. `github.server_url` inside a Gitea run is
+          # http://gitea-http.gitea.svc:3000 — an https-only rewrite (as in the workflow this was
+          # modelled on) would silently not match and the push would go out unauthenticated.
+          PROTO="${REMOTE%%://*}"
+          HOSTPATH="${REMOTE#*://}"
           git -c http.sslVerify=false remote set-url origin \
-            "$(echo "$REMOTE" | sed -E 's#https://#https://token:${{ github.token }}@#')"
+            "${PROTO}://token:${GIT_TOKEN}@${HOSTPATH}"
 
           # First release on a fresh repo has no `ops` yet — branch it from the tag instead of
           # failing, so bringing this pipeline up does not need a manual seed commit.
