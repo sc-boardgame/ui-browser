@@ -1,5 +1,12 @@
-import { describe, expect, it, beforeEach } from 'vitest'
-import type { Command, PlayerView as WirePlayerView, UnitId } from 'sc-console/core'
+import { describe, expect, it, beforeEach, vi } from 'vitest'
+import type {
+  Command,
+  PlayerView as WirePlayerView,
+  Rejection,
+  ResourceCardId,
+  SubmitResult,
+  UnitId,
+} from 'sc-console/core'
 import { useConsoleStore } from '../console/consoleStore'
 import { useLiveStore } from './liveStore'
 import { setLiveSession } from './sessionRegistry'
@@ -11,8 +18,11 @@ import {
   liveModeActive,
   routeMarkerDraggable,
   submitBuildDrop,
+  submitBuildPlacement,
   submitChosen,
 } from './liveGestures'
+import { useChooserStore } from './hud/chooserStore'
+import { useLiveToastStore } from './hud/liveToasts'
 
 const u = (type: string, index: number): UnitId => ({ type, index })
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
@@ -164,5 +174,134 @@ describe('submitChosen routes a needsConfirm command (e.g. a chosen BuildUnit) t
     const built = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })
     submitChosen(built)
     expect(useConsoleStore.getState().pendingConfirm).toBe(built)
+  })
+})
+
+// ── Iteration 4, item 5 (doc .../iteration4/04 §5.2) ─────────────────────────────────────────
+//
+// `submitBuildPlacement` is the one gesture in this file that RETURNS its outcome: the caller owns
+// the parking cart and must put the dragged item back on a rejection. It is also the one
+// deliberate deviation from `openConfirmFor` for an editable command — the payment was already
+// composed on the map, so it goes straight out with core's own `withPayment` substitution.
+
+const AREA_CARD: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 }
+
+function indexWithCard(): ProjectionIndex {
+  return { ...index(), resourceCardIdByUiId: new Map<string, ResourceCardId>([['res-tarsonis-1', AREA_CARD]]) }
+}
+
+/** A session recording every submit and answering with a fixed result. */
+function recordingSession(result: SubmitResult) {
+  // Typed parameter so `submit.mock.calls[0][0]` is the command, not an empty tuple.
+  const submit = vi.fn(async (_cmd: Command | Record<string, unknown>) => result)
+  return { session: { submit } as never, submit }
+}
+
+describe('submitBuildPlacement (M4, parking space → map)', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+  })
+
+  it('errors without submitting when there is no session', async () => {
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
+    useLiveStore.getState().setLegal([], 1)
+    const out = await submitBuildPlacement('marine', 'tarsonis', 1, {})
+    expect(out.kind).toBe('error')
+  })
+
+  it('0 candidates → error, and NOTHING is submitted', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
+    useLiveStore.getState().setLegal([], 1)
+
+    const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 2 })
+
+    expect(out).toEqual({ kind: 'error', message: 'no legal BuildUnit here' })
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('with no BuildFrame open there are no candidates at all — the frame gate is the matcher\'s', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    // A legal BuildUnit exists, but the top frame is not a BuildFrame on this planet.
+    useLiveStore.getState().setProjection({ state: { flow: { stack: [] } } } as unknown as WirePlayerView, indexWithCard())
+    useLiveStore
+      .getState()
+      .setLegal([cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })], 1)
+
+    const out = await submitBuildPlacement('marine', 'tarsonis', 1, {})
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('1 candidate → submits withPayment(candidate, staged) DIRECTLY (not via the confirm mailbox)', async () => {
+    const offered = cmd({
+      '@type': 'BuildUnit',
+      player: 'p1',
+      unit: 'marine',
+      areaIndex: 1,
+      payment: [],
+      destroys: [],
+    })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
+    useLiveStore.getState().setLegal([offered], 1)
+
+    const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 2 })
+
+    expect(out).toEqual({ kind: 'ok' })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 2 }] })
+    // The deliberate deviation: this gesture does NOT open the console's payment editor.
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  it('a rejection is RETURNED to the caller and also toasted', async () => {
+    const offered = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })
+    const rejection = { '@kind': 'IncorrectResourcePayment', rule: 'BLD-BG-010' } as unknown as Rejection
+    const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
+    useLiveStore.getState().setLegal([offered], 1)
+
+    const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 1 })
+
+    expect(out.kind).toBe('rejected')
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+    expect(useConsoleStore.getState().notices.length).toBeGreaterThan(0)
+  })
+
+  it('an unmapped/empty staging still submits — an empty payment is a legitimate wire value', async () => {
+    const offered = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
+    useLiveStore.getState().setLegal([offered], 1)
+
+    await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-nowhere-9': 3 })
+
+    const sent = submit.mock.calls[0]![0] as unknown as { payment: unknown }
+    expect(sent.payment).toEqual([])
+  })
+
+  it('>1 candidate → the chooser opens, nothing is submitted, and the caller is told to roll back', async () => {
+    const a = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'archon', areaIndex: 1, payment: [], destroys: [] })
+    const b = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'archon', areaIndex: 1, payment: [], destroys: [1] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
+    useLiveStore.getState().setLegal([a, b], 1)
+
+    const out = await submitBuildPlacement('archon', 'tarsonis', 1, {})
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useChooserStore.getState().request?.candidates).toEqual([a, b])
   })
 })

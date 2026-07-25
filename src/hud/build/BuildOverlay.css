@@ -238,6 +238,17 @@
   overflow: hidden;
 }
 
+/* [Iteration 4, item 5 — doc .../iteration4/04 §7] Mock-mode footer: the parking→map placement
+   gesture is live-only. Same treatment as `.resource-modal__live-hint`. */
+.parking-modal__placement-hint {
+  margin: 0;
+  padding-top: var(--space-1);
+  flex-shrink: 0;
+  font-size: 11px;
+  font-style: italic;
+  color: #9aa3b5;
+}
+
 .parking-modal__hint {
   position: absolute;
   inset: 0;

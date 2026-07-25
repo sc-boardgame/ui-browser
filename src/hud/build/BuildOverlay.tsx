@@ -22,12 +22,25 @@
  * `buildStagingStore` — the build overlay closing must not let a staged-but-uncommitted worker
  * assignment survive into the next time it opens (doc 03's acceptance: "closing and reopening the
  * build overlay does not resurrect stale staged workers").
+ *
+ * [Iteration 4, item 5 — docs .../iteration4/04 §6] …and `placementStore.clearPending()`, the
+ * belt-and-braces safety net for the one path that could leak a provisional unit: a hard failure
+ * mid-await (torn-down session, navigation). Every pending entry is otherwise created AND removed
+ * inside one awaited `submitBuildPlacement`, so no `gameStore.seed`/`viewSeq` subscription is
+ * needed to reap them — that would be a second update path of exactly the kind hookup guide §2.4
+ * forbids.
+ *
+ * While a placement drag is in flight both modals get the `hud-modal--placement-drag` modifier so
+ * they fade back and let the real model on the board show through (doc 04 §4.2); the resource
+ * modal does the same from `ResourceSummaryPanel`, which owns its own `<Modal>`.
  */
 import { useEffect } from 'react'
 import { Modal } from '../common/Modal'
 import { useGameStore } from '../../state/gameStore'
 import { useUiStore } from '../../state/uiStore'
 import { useBuildStagingStore } from '../../state/buildStagingStore'
+import { usePlacementStore } from '../../state/placementStore'
+import { PLACEMENT_DRAG_MODAL_CLASS } from './placementModalClass'
 import { factionColorFromHeroArt, leaderSlugFromHeroArt, RACE_BY_SLUG } from '../../state/factions'
 import { useBuildStore } from './buildStore'
 import { BuildDragProvider } from './BuildDragContext'
@@ -49,6 +62,10 @@ export function BuildOverlay() {
   const race = RACE_BY_SLUG[leaderSlug]
   const color = factionColorFromHeroArt(me?.heroArt)
 
+  // Discrete (drag start/end only) — never a per-move subscription.
+  const placementDragging = usePlacementStore((s) => s.drag !== null)
+  const dragClass = placementDragging ? PLACEMENT_DRAG_MODAL_CLASS : undefined
+
   const tracks = catalog.buildTracks[race] ?? []
   const raceCosts = catalog.raceBuildCosts[race] ?? {
     worker: { crystal: 0, gas: 0 },
@@ -62,6 +79,7 @@ export function BuildOverlay() {
     return () => {
       useUiStore.getState().closeResourceModalIfBuildOwned()
       useBuildStagingStore.getState().clear()
+      usePlacementStore.getState().clearPending()
     }
   }, [open])
 
@@ -76,6 +94,7 @@ export function BuildOverlay() {
         placement={BUILDING_PLACEMENT}
         dismissOnClickAway={false}
         dismissOnEscape={false}
+        className={dragClass}
       >
         <BuildingModal race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} />
       </Modal>
@@ -87,6 +106,7 @@ export function BuildOverlay() {
         placement={PARKING_PLACEMENT}
         dismissOnClickAway={false}
         dismissOnEscape={false}
+        className={dragClass}
       >
         <ParkingSpaceModal race={race} color={color} tracks={tracks} raceCosts={raceCosts} />
       </Modal>

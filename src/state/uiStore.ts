@@ -50,6 +50,13 @@ export interface DropTarget {
   id: DropTargetId
   kind: 'planet' | 'slot'
   worldAnchor: { x: number; y: number; z: number }
+  /** [Iter. 4, item 5 — docs .../iteration4/04 §5.1] For AREA targets: which planet/area this
+   *  target is, so a resolver (`live/buildDrop.ts`'s `resolveBuildPlacementTarget`) can report the
+   *  destination WITHOUT parsing `id`. Target ids (`${planetId}#area${index}`) are deliberately not
+   *  delimiter-safe — see `commandBridge.ts`'s `sourceUiPlanetOf` for the same reasoning. Optional:
+   *  non-area targets (route snappoints) leave them unset. */
+  planetId?: string
+  areaIndex?: number
   /** Prototype: always true for compatible kinds. */
   accepts: (payload: { kind: DragKind; id: string }) => boolean
   /** Mutate gameStore (+ future: dispatch command). `groundPos` (free-drop, see

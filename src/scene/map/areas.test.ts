@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { areaSnappoints, artToLocal } from './areas'
+import { areaSnappoints, artToLocal, planetLocalToWorld, worldToPlanetLocal } from './areas'
 import { AREA_SNAP_RADIUS_FRAC } from '../sceneConstants'
 
 const R = 1.7 // sample disc radius
@@ -125,5 +125,66 @@ describe('4 areas — quadrants (the four sign combinations)', () => {
   it('all four are equidistant from center', () => {
     const d2 = snaps.map((s) => s.local.x ** 2 + s.local.z ** 2)
     for (const d of d2) expect(d).toBeCloseTo(d2[0], 9)
+  })
+})
+
+// ── Iteration 4, item 5 (doc .../iteration4/04 §5.3) ─────────────────────────────────────────
+//
+// `worldToPlanetLocal` was extracted from AreaMarkers.tsx's inline mock free-drop branch so that
+// BOTH callers (AreaMarkers, and the new PendingUnitTokens) share one implementation. The whole
+// contract is "exact inverse of the transform <Planet> applies to its children", so that is what
+// is pinned here — for every rotation the layout actually uses.
+
+/** The four rotations `PlanetState.rotationY` takes (quarter turns) — plus 0 as the identity. */
+const ROTATIONS = [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2] as const
+
+describe('planetLocalToWorld / worldToPlanetLocal are exact inverses (all four rotations)', () => {
+  const world = { x: 7.25, z: -3.5 }
+  const samples = [
+    { x: 0, z: 0 },
+    { x: 1, z: 0 },
+    { x: 0, z: 1 },
+    { x: -0.8, z: 0.35 },
+    { x: 2.4, z: -1.9 },
+  ]
+
+  it.each(ROTATIONS.map((r) => [r] as const))('local → world → local round-trips at rotationY=%f', (rotationY) => {
+    for (const local of samples) {
+      const back = worldToPlanetLocal(planetLocalToWorld(local, world, rotationY), world, rotationY)
+      expect(back.x).toBeCloseTo(local.x, 9)
+      expect(back.z).toBeCloseTo(local.z, 9)
+    }
+  })
+
+  it.each(ROTATIONS.map((r) => [r] as const))('world → local → world round-trips at rotationY=%f', (rotationY) => {
+    for (const ground of samples) {
+      const back = planetLocalToWorld(worldToPlanetLocal(ground, world, rotationY), world, rotationY)
+      expect(back.x).toBeCloseTo(ground.x, 9)
+      expect(back.z).toBeCloseTo(ground.z, 9)
+    }
+  })
+
+  it('at rotationY=0 it is a pure translation (the fast path returns the point unrotated)', () => {
+    expect(worldToPlanetLocal({ x: 10, z: 10 }, { x: 4, z: 6 }, 0)).toEqual({ x: 6, z: 4 })
+    expect(planetLocalToWorld({ x: 6, z: 4 }, { x: 4, z: 6 }, 0)).toEqual({ x: 10, z: 10 })
+  })
+
+  it('preserves distance from the planet centre under every rotation (it is a rigid motion)', () => {
+    for (const rotationY of ROTATIONS) {
+      const local = worldToPlanetLocal({ x: 9.25, z: -1.5 }, world, rotationY)
+      expect(Math.hypot(local.x, local.z)).toBeCloseTo(Math.hypot(9.25 - world.x, -1.5 - world.z), 9)
+    }
+  })
+
+  it('a quarter turn maps local +X onto the expected world axis (sign convention pinned)', () => {
+    // three's rotationY convention, as `planetLocalToWorld` implements it: with the planet at the
+    // origin, rotating local (1,0) by +90° yields world (cos, -sin) = (0, -1).
+    const w = planetLocalToWorld({ x: 1, z: 0 }, { x: 0, z: 0 }, Math.PI / 2)
+    expect(w.x).toBeCloseTo(0, 9)
+    expect(w.z).toBeCloseTo(-1, 9)
+    // …and the inverse brings it straight back.
+    const back = worldToPlanetLocal(w, { x: 0, z: 0 }, Math.PI / 2)
+    expect(back.x).toBeCloseTo(1, 9)
+    expect(back.z).toBeCloseTo(0, 9)
   })
 })

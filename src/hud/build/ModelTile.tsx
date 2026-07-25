@@ -33,7 +33,9 @@ export function ModelTile({
 
   const onPointerDown = (e: ReactPointerEvent) => {
     e.preventDefault()
-    startDrag({ kind, unitDefId, label, color }, e.clientX, e.clientY)
+    // `target: 'toParking'` — the original gesture (DOM ghost + parking-rect release). Iteration 4
+    // added the discriminator; this call site's behaviour is unchanged.
+    startDrag({ kind, unitDefId, label, color, target: 'toParking' }, e.clientX, e.clientY)
   }
 
   return (

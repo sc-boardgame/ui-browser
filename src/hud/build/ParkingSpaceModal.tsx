@@ -24,16 +24,31 @@
  * a parked piece shows its OWN cost in a small chip (`itemCost`, `buildCost.ts` — no new
  * arithmetic), via `ParkingCanvas`'s `onHoverItem`.
  *
- * Client-only prototype for the CART shape itself: composing/removing items is still local
- * (`buildStore`). The PAYMENT half (Available, and eventually the submitted command) is real
- * staged-worker state (`buildStagingStore`) fed by the resource modal's `'staging'` mode — nothing
- * here computes worker placement, it only reads the same store.
+ * Client-only prototype for the CART shape itself: composing items is still local (`buildStore`).
+ * The PAYMENT half (Available, and the submitted command) is real staged-worker state
+ * (`buildStagingStore`) fed by the resource modal's `'staging'` mode — nothing here computes
+ * worker placement, it only reads the same store.
+ *
+ * [Iteration 4, item 5 — doc .../iteration4/04] A parked **unit** can now be dragged out of this
+ * modal onto the map, which sends a real `BuildUnit` carrying the staged payment. Two scope facts
+ * a future reader should not file as bugs:
+ *  - **`worker` and `transport` cart items are NOT map-draggable** (doc 04 §8). They are different
+ *    commands and neither has a planet-area target: `BuildWorkers(count, payment)` has no map
+ *    target at all, and `BuildTransport(route, payment)` targets a ROUTE. Dragging either onto the
+ *    map is a deliberate no-op snap-back this iteration; the route-target follow-up is sketched in
+ *    doc 04 §8.
+ *  - **The gesture is live-only** (doc 04 §7). In mock mode a parked unit is not draggable to the
+ *    map at all and the footer says so, rather than a second optimistic `gameStore` mutation being
+ *    added for a command that has a real path (`12-live-map.md` §12.4.2's no-optimism decision).
+ *    Click-to-remove is unchanged in both modes.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BuildingTrack, RaceBuildCosts, Race, ResourceCost } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
 import { useBuildStagingStore } from '../../state/buildStagingStore'
+import { useIsLiveMode } from '../../live/liveReact'
 import { RESOURCE_LABEL } from '../common/resourceLabels'
+import { useBuildDrag } from './buildDragApi'
 import { itemCost, totalCost } from './buildCost'
 import { placedItemsToBuildItems } from './buildComposition'
 import { availableFromStaging } from './buildResources'
@@ -43,6 +58,10 @@ import { setParkingDropElement } from './parkingDropTarget'
 
 const CRYSTAL_ICON = '/assets/resources/crystal-blank.png'
 const GAS_ICON = '/assets/resources/gas-blank.png'
+
+/** The one-line footer shown in mock mode, where the parking→map placement gesture doesn't exist
+ *  (doc .../iteration4/04 §7). Mirrors `resourceModalPolicy.ts`'s live-hint convention. */
+const PARKING_PLACEMENT_HINT = 'unit placement needs a live Build order'
 
 /** One Requested/Available area: a labelled box holding the two type numbers. `shortfall` tints
  *  the numbers that fall short of `compareTo` (Available vs. Requested) — cosmetic only. */
@@ -101,6 +120,10 @@ export function ParkingSpaceModal({
   const staged = useBuildStagingStore((s) => s.staged)
   const dropRef = useRef<HTMLDivElement | null>(null)
   const [hoveredItemId, setHoveredItemId] = useState<string | null>(null)
+  const live = useIsLiveMode()
+  // Read here, in DOM-land under `<BuildDragProvider>`, and threaded into the parking `<Canvas>` —
+  // see `ParkingCanvas`'s header for why the context is not read inside the canvas itself.
+  const { startDrag } = useBuildDrag()
 
   // Register the free-drop area as the drag drop target for its mounted lifetime (see
   // parkingDropTarget.ts — the building modal's drag hook reads its live rect on release).
@@ -135,7 +158,13 @@ export function ParkingSpaceModal({
       </div>
 
       <div ref={dropRef} className="parking-modal__drop" aria-label="Parking space free-drop area">
-        <ParkingCanvas items={items} race={race} color={color} onHoverItem={setHoveredItemId} />
+        <ParkingCanvas
+          items={items}
+          race={race}
+          color={color}
+          startDrag={startDrag}
+          onHoverItem={setHoveredItemId}
+        />
         {items.length === 0 && (
           <p className="parking-modal__hint">Drag workers, transports and units here</p>
         )}
@@ -157,6 +186,10 @@ export function ParkingSpaceModal({
         <ResourceArea label="Requested" cost={requested} />
         <ResourceArea label="Available" cost={available} shortfallAgainst={requested} />
       </div>
+
+      {/* Mock mode: the map placement gesture doesn't exist (doc 04 §7). Same hint style the
+          resource modal uses for its own live-mode gating. */}
+      {!live && <p className="parking-modal__placement-hint">{PARKING_PLACEMENT_HINT}</p>}
     </div>
   )
 }

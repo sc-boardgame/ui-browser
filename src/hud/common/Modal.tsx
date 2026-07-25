@@ -49,6 +49,11 @@ export interface ModalProps {
   dismissOnClickAway?: boolean
   /** Whether to dismiss on Escape key; defaults to `true`. */
   dismissOnEscape?: boolean
+  /** ADDITIVE extra class(es) on the panel, appended after `hud-modal`. This file stays
+   *  feature-free: it never decides when a modifier applies — the CALLER does. Iteration 4's first
+   *  consumer is `hud-modal--placement-drag` (fade the panel back while a parked unit is being
+   *  dragged onto the map, doc .../iteration4/04 §4.2). */
+  className?: string
 }
 
 export function Modal({
@@ -59,6 +64,7 @@ export function Modal({
   placement,
   dismissOnClickAway,
   dismissOnEscape,
+  className,
 }: ModalProps) {
   const popLayer = usePopLayer()
   const panelRef = useRef<HTMLDivElement | null>(null)
@@ -121,7 +127,7 @@ export function Modal({
   return createPortal(
     <div
       ref={panelRef}
-      className="hud-modal"
+      className={className ? `hud-modal ${className}` : 'hud-modal'}
       role="dialog"
       aria-modal="true"
       aria-label={ariaLabel}

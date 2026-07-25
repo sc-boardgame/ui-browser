@@ -19,6 +19,10 @@ export function useRegisterDropTarget(target: DropTarget): void {
       id: target.id,
       kind: target.kind,
       worldAnchor: { x: target.worldAnchor.x, y: target.worldAnchor.y, z: target.worldAnchor.z },
+      // [Iteration 4, item 5] Carried straight through — the two optional descriptive fields need
+      // no adaptation (both are already three-independent primitives).
+      planetId: target.planetId,
+      areaIndex: target.areaIndex,
       accepts: target.accepts,
       onDrop: target.onDrop,
     })

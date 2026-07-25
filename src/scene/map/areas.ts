@@ -68,6 +68,50 @@ const CENTROIDS: Record<2 | 3 | 4, { u: number; v: number }[]> = {
   ],
 }
 
+/**
+ * Rotate a point on the XZ plane about Y by `phi`, in three's rotationY convention (the same
+ * convention `<Planet>`'s `rotation={[0, rotationY, 0]}` group applies to its children).
+ * Local to this module — the two public transforms below are what callers use.
+ */
+function rotateY(p: { x: number; z: number }, phi: number): { x: number; z: number } {
+  if (!phi) return p
+  const c = Math.cos(phi)
+  const s = Math.sin(phi)
+  return { x: p.x * c + p.z * s, z: -p.x * s + p.z * c }
+}
+
+/**
+ * A planet-local {x,z} → WORLD {x,z}: the exact transform the `<Planet>` group applies to its
+ * children (rotate by `rotationY`, then offset by the planet's world position). `AreaMarkers`
+ * uses it to place a drop target's world anchor.
+ */
+export function planetLocalToWorld(
+  local: { x: number; z: number },
+  world: { x: number; z: number },
+  rotationY: number,
+): { x: number; z: number } {
+  const r = rotateY(local, rotationY)
+  return { x: world.x + r.x, z: world.z + r.z }
+}
+
+/**
+ * The exact INVERSE of `planetLocalToWorld`: a WORLD {x,z} ground point → that planet's local
+ * frame (subtract the planet's world offset, then rotate by `-rotationY`).
+ *
+ * [Iteration 4, item 5 — doc .../iteration4/04 §5.3] Extracted here, from the copy that used to
+ * sit inline in `AreaMarkers.tsx`'s mock free-drop `onDrop` branch, so BOTH callers share one
+ * implementation and one test: `AreaMarkers` (mock free-drop) and `tokens/PendingUnitTokens`
+ * (which converts a pending placement's raw world ground hit into the planet-local position it
+ * renders at, since it is mounted INSIDE the `<Planet>` group).
+ */
+export function worldToPlanetLocal(
+  ground: { x: number; z: number },
+  world: { x: number; z: number },
+  rotationY: number,
+): { x: number; z: number } {
+  return rotateY({ x: ground.x - world.x, z: ground.z - world.z }, -rotationY)
+}
+
 export function areaSnappoints(areaCount: 2 | 3 | 4, discRadius: number): AreaSnap[] {
   const scale = discRadius * AREA_SNAP_RADIUS_FRAC
   return CENTROIDS[areaCount].map((c, index) => ({

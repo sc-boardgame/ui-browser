@@ -64,6 +64,21 @@ export function removePlacedItem(items: PlacedItem[], id: string): PlacedItem[] 
   return items.filter((it) => it.id !== id)
 }
 
+/**
+ * Re-insert a previously-removed item VERBATIM — its original id and its original normalized
+ * `(x, y)` — which is why it takes no separate position argument (`PlacedItem` already carries
+ * both). [Iteration 4, item 5 — doc .../iteration4/04 §5.3] The rollback half of the parking→map
+ * placement: the record is captured BEFORE `removePlacedItem` runs, so a server rejection can put
+ * the piece back exactly where the player dragged it from, not at a fresh id/position.
+ *
+ * Re-inserting an id that is still present is a no-op copy (never a duplicate) — the cart is a
+ * list, and a double-restore must not double the piece.
+ */
+export function restorePlacedItem(items: PlacedItem[], item: PlacedItem): PlacedItem[] {
+  if (items.some((it) => it.id === item.id)) return [...items]
+  return [...items, item]
+}
+
 /** Reposition the item with `id` to the new normalized `(x, y)` (returns a new array; other items
  *  are shared by reference, the moved one is replaced by a new record — no in-place mutation). A
  *  no-match id yields an equal-content copy. */

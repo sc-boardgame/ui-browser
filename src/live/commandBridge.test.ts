@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Command, RedactedOrder, MapEntry, PlayerView as WirePlayerView, Rejection, SubmitResult, UnitId } from 'sc-console/core'
+import { withPayment } from 'sc-console/core'
+import type { Command, RedactedOrder, MapEntry, PlayerView as WirePlayerView, Rejection, ResourceCardId, SubmitResult, UnitId } from 'sc-console/core'
 import type { ProjectionIndex } from './projection/projectView'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
 import {
@@ -318,5 +319,77 @@ describe('submitDirect', () => {
     expect(out.kind).toBe('error')
     if (out.kind !== 'error') throw new Error('expected error')
     expect(out.message).toContain('cannot reach server')
+  })
+})
+
+// ── Iteration 4, item 5 (doc .../iteration4/04 §5.2) ─────────────────────────────────────────
+//
+// The "select, never construct" proof for the ONE gesture that edits an offered command outside
+// the console's payment editor. `submitBuildPlacement` substitutes exactly one field, using core's
+// own pure `withPayment` — so the command that reaches the wire must differ from the candidate the
+// server offered in `payment` AND NOTHING ELSE.
+
+describe('withPayment substitution keeps the SELECTED command (no construction)', () => {
+  const AREA_CARD: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 }
+
+  function buildFrameView(planet: string): WirePlayerView {
+    const frame = {
+      '@kind': 'BuildFrame',
+      step: 'UNITS',
+      order: order('p1', 0),
+      planet,
+      unitsBuilt: 0,
+      baseBuilt: false,
+      buildingPurchased: false,
+      modulePurchased: false,
+    }
+    return { state: { flow: { stack: [frame] } } } as unknown as WirePlayerView
+  }
+
+  function offeredBuildUnit() {
+    const wire = buildFrameView('tarsonis')
+    const offered = cmd({
+      '@type': 'BuildUnit',
+      player: 'p1',
+      unit: 'archon',
+      areaIndex: 1,
+      payment: [{ key: AREA_CARD, value: 9 }],
+      destroys: [u('high-templar', 0), u('high-templar', 1)],
+    })
+    const m = matchBuildUnitDrop([offered], wire, {
+      unitDefId: 'archon',
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 1,
+    })
+    expect(m.candidates[0]).toBe(offered) // the matcher selected, it did not rebuild
+    return offered as unknown as Parameters<typeof withPayment>[0]
+  }
+
+  it('differs from the offered candidate ONLY in `payment`', () => {
+    const offered = offeredBuildUnit()
+    const edited = withPayment(offered, [{ key: AREA_CARD, value: 2 }])
+
+    expect(Object.keys(edited).sort()).toEqual(Object.keys(offered).sort())
+    for (const key of Object.keys(offered)) {
+      if (key === 'payment') continue
+      expect(edited[key as keyof typeof edited]).toBe(offered[key as keyof typeof offered])
+    }
+    expect(edited.payment).toEqual([{ key: AREA_CARD, value: 2 }])
+  })
+
+  it('carries every server-prefilled field through verbatim (e.g. a tech unit\'s destroys set)', () => {
+    const offered = offeredBuildUnit()
+    const edited = withPayment(offered, []) as unknown as { destroys: unknown; unit: string; areaIndex: number }
+    // Same reference, not a copy: nothing about the destroy set is re-derived client-side.
+    expect(edited.destroys).toBe((offered as unknown as { destroys: unknown }).destroys)
+    expect(edited.unit).toBe('archon')
+    expect(edited.areaIndex).toBe(1)
+  })
+
+  it('does not mutate the offered candidate (the legal cache stays pristine)', () => {
+    const offered = offeredBuildUnit()
+    const before = offered.payment
+    withPayment(offered, [{ key: AREA_CARD, value: 5 }])
+    expect(offered.payment).toBe(before)
   })
 })

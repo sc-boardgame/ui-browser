@@ -37,6 +37,11 @@ export interface DropTarget {
   id: DropTargetId
   kind: 'planet' | 'slot'
   worldAnchor: THREE.Vector3
+  /** [Iteration 4, item 5] Descriptive destination fields, mirrored into `state/uiStore.ts`'s
+   *  `DropTarget` by `dnd/registry.ts` — see that store's doc comment for the full rationale (a
+   *  resolver must be able to report planet+area without parsing the non-delimiter-safe `id`). */
+  planetId?: string
+  areaIndex?: number
   /** Prototype: true for any compatible kind. */
   accepts(payload: DragPayload): boolean
   /** Commit the drop: mutate gameStore (+ future: dispatch a command). */
