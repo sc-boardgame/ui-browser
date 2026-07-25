@@ -169,7 +169,7 @@ Image tags: branch builds get `<short-sha>`; tag builds get `<tag>-<short-sha>` 
 | Secret | `HARBOR_USERNAME` | robot account, e.g. `robot$sc-boardgame+ci` |
 | Secret | `HARBOR_PASSWORD` | robot secret (needs push on `sc-boardgame/ui-browser` **and** `…/ui-browser-cache`) |
 | Secret | `HARBOR_CA` | PEM of the CA signing the Harbor route cert, so kaniko verifies TLS |
-| Secret | `GITEA_TOKEN` | token that can read `gitea_admin/ui-console` |
+| Secret | `SIBLING_REPO_TOKEN` | Gitea token that can read `gitea_admin/ui-console`. **Not** `GITEA_TOKEN` — Gitea reserves the `GITEA_` prefix and rejects such secret names with HTTP 400 |
 | Variable | `UI_CONSOLE_REPO` | optional, default `gitea_admin/ui-console` |
 | Variable | `UI_CONSOLE_REF` | optional, default `main` |
 

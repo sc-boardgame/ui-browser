@@ -20,7 +20,10 @@ name: build-and-deploy
 #   HARBOR_PASSWORD   robot account secret
 #   HARBOR_CA         PEM of the CA that signed the Harbor route cert, so kaniko verifies TLS
 #                     instead of skipping it
-#   GITEA_TOKEN       token that can READ gitea_admin/ui-console (the sibling checkout)
+#   SIBLING_REPO_TOKEN  Gitea token that can READ gitea_admin/ui-console (the sibling checkout).
+#                       NOT named GITEA_TOKEN: Gitea reserves the GITEA_ prefix for secret names
+#                       and rejects it with HTTP 400. (The GitHub side keeps GITEA_TOKEN — only
+#                       GITHUB_ is reserved there.)
 # Variables (Settings -> Actions -> Variables), all optional:
 #   UI_CONSOLE_REPO   default gitea_admin/ui-console
 #   UI_CONSOLE_REF    default main — pin to a tag for a reproducible release build
@@ -50,7 +53,7 @@ jobs:
         with:
           repository: ${{ vars.UI_CONSOLE_REPO || 'gitea_admin/ui-console' }}
           ref: ${{ vars.UI_CONSOLE_REF || 'main' }}
-          token: ${{ secrets.GITEA_TOKEN }}
+          token: ${{ secrets.SIBLING_REPO_TOKEN }}
           path: ui-console
 
       - name: Set up Node
@@ -89,7 +92,7 @@ jobs:
         with:
           repository: ${{ vars.UI_CONSOLE_REPO || 'gitea_admin/ui-console' }}
           ref: ${{ vars.UI_CONSOLE_REF || 'main' }}
-          token: ${{ secrets.GITEA_TOKEN }}
+          token: ${{ secrets.SIBLING_REPO_TOKEN }}
           path: ui-console
 
       - name: Compute image tag
