@@ -37,6 +37,13 @@ on:
     branches: [main, "deploy/**"]
     tags: ["*"]
 
+# Every `run:` block here uses `set -euo pipefail`, which is bash. Without this, a job with a
+# `container:` gets `sh -e {0}` (dash on Debian-based images) and every such block dies with
+# "Illegal option -o pipefail" before running a line — observed on the first container run.
+defaults:
+  run:
+    shell: bash
+
 env:
   REGISTRY: registry.example.com
   IMAGE_REPO: registry.example.com/sc-boardgame
