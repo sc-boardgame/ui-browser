@@ -110,16 +110,22 @@ jobs:
               --exclude 'src/live/projection/resourceArtManifest.test.ts'
             )
           fi
-          # --retry=2: src/console/sessionWiring.test.ts drives a debounced turn-check through
-          # fake timers and is timing-sensitive under this runner's load — two consecutive
-          # pipeline runs failed it on DIFFERENT test cases (:255 and the hotseat case, then
-          # :312), while the identical command passes locally 3/3 even pinned to two CPUs and
-          # 5/5 for that file alone. That is flakiness in the test, not a regression in the
-          # code, and it predates this pipeline. A bounded retry keeps CI honest about real
-          # failures (a genuine break fails all three attempts) without blocking every deploy
-          # on a coin flip. The proper fix — making that suite await its debounce
-          # deterministically — belongs in the app, not here.
-          npm --prefix ui-browser test -- "${EXCLUDES[@]}" --retry=2
+          # --no-file-parallelism is the real fix, not a nicety. src/console/sessionWiring.test.ts
+          # asserts that a refetch did NOT happen, and a refetch left in flight by the PREVIOUS
+          # test can resolve after beforeEach has reset the store — so the assertion sees state
+          # the test never created. Under file parallelism that race is load-dependent: the file
+          # passed while all 87 files ran, then failed 3/3 (retries included, which is why a
+          # retry cannot help — the leak recurs from the same predecessor) once excluding four
+          # files changed the scheduling. Running files sequentially removes the contention, and
+          # on this suite it is also FASTER (7.5s vs the parallel run) because these are tiny
+          # node-environment tests where worker startup dominates.
+          #
+          # --retry=2 stays as a bounded net for genuine timing flake: a real break still fails
+          # all three attempts.
+          #
+          # The underlying test-isolation defect is app work — sessionWiring's tests should await
+          # or cancel their in-flight refetch — and is deliberately not fixed from here.
+          npm --prefix ui-browser test -- "${EXCLUDES[@]}" --no-file-parallelism --retry=2
 
   build:
     runs-on: ubuntu-latest
