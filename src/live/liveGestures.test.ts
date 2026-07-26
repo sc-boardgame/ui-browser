@@ -27,6 +27,7 @@ import {
   submitBuildTransportPlacement,
   submitBuildWorkersPlacement,
   submitChosen,
+  submitPassBuildStep,
 } from './liveGestures'
 import { useChooserStore } from './hud/chooserStore'
 import { useLiveToastStore } from './hud/liveToasts'
@@ -609,6 +610,70 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
 
     expect(out.kind).toBe('rejected')
     expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+})
+
+/** Flushes both microtasks AND the macrotask queue — needed here because `submitPassBuildStep`'s
+ *  fire-and-forget chain (`submitAndReport` → `await submitDirect` → `await session.submit`) is
+ *  several `await` hops deep; a single `await Promise.resolve()` doesn't reliably drain it (mirrors
+ *  `liveWiring.test.ts`'s own `flushMicrotasks` helper). */
+function flushMicrotasks(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+// ── Iteration 5, doc 09 §2: the Build overlay's Next-step button ─────────────────────────────
+describe('submitPassBuildStep', () => {
+  const order = { owner: 'p1', type: 'BUILD' as const, special: false, index: 0 }
+
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+  })
+
+  it('is a no-op (no submit) when there is no legal PassBuildStep', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([], 1)
+
+    submitPassBuildStep()
+    await Promise.resolve()
+
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('submits the offered PassBuildStep VERBATIM — never constructs it', async () => {
+    const offered = cmd({ '@type': 'PassBuildStep', player: 'p1', order })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1)
+
+    submitPassBuildStep()
+    await Promise.resolve() // submitAndReport's fire-and-forget
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(offered) // same object identity — no reconstruction
+  })
+
+  it('a rejection surfaces through the LiveToasts/formatRejection path — page derivation is untouched here', async () => {
+    const offered = cmd({ '@type': 'PassBuildStep', player: 'p1', order })
+    const rejection = { '@kind': 'NotYourBuildOrder', rule: 'BLD-BG-030' } as unknown as Rejection
+    const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1)
+
+    submitPassBuildStep()
+    await flushMicrotasks()
+
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+    expect(useConsoleStore.getState().notices.length).toBeGreaterThan(0)
+  })
+
+  it('does not throw when there is no session at all (defensive — the button is disabled otherwise)', () => {
+    const offered = cmd({ '@type': 'PassBuildStep', player: 'p1', order })
+    useLiveStore.getState().setLegal([offered], 1)
+    expect(() => submitPassBuildStep()).not.toThrow()
   })
 })
 

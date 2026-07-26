@@ -1,0 +1,78 @@
+/**
+ * buildStepFlow — the Build overlay's step-driven page derivation (Iteration 5, Stream 8 part B,
+ * doc `.../iteration5/09-build-overlay-step-flow.md` §1/§2.1). Pure, no React/store access, so it
+ * is colocated-tested against hand-built `WirePlayerView` fixtures exactly like `commandBridge.ts`'s
+ * matchers.
+ *
+ * ## §1 — the load-bearing decision
+ *
+ * The Build overlay's visible PAGE is `Frame.BuildFrame.step`, read straight off the live wire
+ * view. There is deliberately no local page counter: three things fall out for free —
+ *  1. `BLD-BG-070`'s skip (no base on the active planet ⇒ the frame can open directly at
+ *     `UPGRADES`) just works, because the page is whatever the frame says, not "page 1 unless
+ *     told otherwise."
+ *  2. "Is a base allowed?" is never predicted client-side — passing from `UPGRADES` and reading
+ *     back whatever frame (if any) comes next answers it for free (see `BuildPage`'s doc comment).
+ *  3. The console and this map overlay can never disagree — both read the same frame off the same
+ *     wire view.
+ *
+ * ## §2.1 — the clearing effect's trigger condition
+ *
+ * `handleBuildStepChange` is the pure half of the "clear on step change, not on button click"
+ * requirement: it only compares the previous and next derived page and fires the clearing actions
+ * on an actual difference — deliberately blind to WHERE the change came from (this session's own
+ * Next-step click, a step passed from the console, or another of the player's own seats moving the
+ * same order). The component wiring it up (`hud/build/BuildOverlay.tsx`) supplies the actions as a
+ * plain object so this module never needs to import anything from `hud/**` (forbidden — `live/**`
+ * must never import `hud/**`, `src/live/importBoundary.test.ts` rule 2) or `state/**` stores
+ * directly; dependency injection keeps the trigger condition testable with no store/React at all.
+ */
+import { topFrame } from 'sc-console/core'
+import type { PlayerView as WirePlayerView } from 'sc-console/core'
+
+/** The Build overlay's three sub-step pages — verbatim the engine's own `BuildStep` enum values
+ *  (`UNITS` → `UPGRADES` → `BASE`, `BLD-BG-020`/`BLD-BG-030`). No fourth "no page" member: absence
+ *  of a page is represented by `buildPageForStep` returning `null`, not a member of this type — so
+ *  a component reading `BuildPage` can never treat "no frame" as if it were a real page. */
+export type BuildPage = 'UNITS' | 'UPGRADES' | 'BASE'
+
+/**
+ * The Build overlay's current page, derived from the live wire view — `null` when there is no
+ * open `BuildFrame` right now (either the player never opened one, or the last `PassBuildStep`
+ * closed the order). `topFrame` is used rather than a `findFrame` scan because only the innermost,
+ * currently-resolving frame can ever be a `BuildFrame` awaiting THIS player's next Build command
+ * (mirrors `matchBuildUnitDrop`'s own `topFrame` read).
+ */
+export function buildPageForStep(view: WirePlayerView): BuildPage | null {
+  const top = topFrame(view)
+  if (!top || top['@kind'] !== 'BuildFrame') return null
+  return top.step
+}
+
+/** What the §2.1 clearing effect needs to invoke — supplied by the caller so this module stays
+ *  free of any `hud/**`/`state/**` store import (see the module header). */
+export interface BuildStepClearActions {
+  clearItems: () => void
+  clearPending: () => void
+  clearStaging: () => void
+}
+
+/**
+ * Runs the §2.1 clearing sequence (cart → pending placement → staged-payment workers) exactly when
+ * the derived page actually CHANGED, and reports whether it fired so the caller can layer its own
+ * "no frame came back ⇒ close the overlay" decision on top (§1) without duplicating the comparison.
+ * `prevPage === nextPage` (including `null === null`, the "never had a page, still don't" case) is
+ * a no-op — deliberately so a fresh mount/reopen with an already-composed cart doesn't wipe it
+ * (`buildStore.openOverlay`'s own "cart deliberately NOT cleared on open" contract).
+ */
+export function handleBuildStepChange(
+  prevPage: BuildPage | null,
+  nextPage: BuildPage | null,
+  actions: BuildStepClearActions,
+): boolean {
+  if (prevPage === nextPage) return false
+  actions.clearItems()
+  actions.clearPending()
+  actions.clearStaging()
+  return true
+}

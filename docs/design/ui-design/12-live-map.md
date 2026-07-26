@@ -66,8 +66,13 @@ payment-confirm flow for `BuildUnit`. Rejections render the server's own explana
 **What's still console-only** (the prompt's own scope guard — "where the UI already supports it"):
 combat/battle UI, Setup's `PlacePlanet`/`PlaceZAxisRoute`/`PlaceStartingForces` gestures (the map
 *renders* the growing galaxy live; placing it stays console-driven), tech purchase
-(`PurchaseBuildingOrModule`), and `PassBuildStep`/`PassMobilizeStep` (no map affordance for "pass").
-See [`10-known-limitations.md`](./10-known-limitations.md) for the full open-items list.
+(`PurchaseBuildingOrModule`), and `PassMobilizeStep` (no map affordance for "pass"). **Update,
+Iteration 5** (doc `.../iteration5/09-build-overlay-step-flow.md`, [§13.11](./13-build-modal.md)):
+`PassBuildStep` is no longer console-only — the Build overlay's Next-step button submits it
+directly, and the overlay's own PAGE is now derived from the same `BuildFrame.step` the console
+reads, so the two never disagree about which sub-step is showing. `PurchaseBuildingOrModule` itself
+(the Buildings/Modules tile content) remains console-only for now — see §13.11's placeholder-seam
+note. See [`10-known-limitations.md`](./10-known-limitations.md) for the full open-items list.
 
 ### 12.2 The projection layer (`src/live/projection/`)
 

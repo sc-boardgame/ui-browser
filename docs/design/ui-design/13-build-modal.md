@@ -27,6 +27,14 @@ whole overlay was a prototype proving out the interaction and 3D-model plumbing 
 wiring; that history is preserved below where it's still accurate (asset pipeline, model
 resolution, drag-and-drop mechanics are largely unchanged by Iteration 4 except where noted).
 
+**As of Iteration 5** (Stream 8 part B — §13.11), the Building modal is no longer a single fixed
+page in live mode: it now walks the Build order's own `UNITS → UPGRADES → BASE` sub-steps, driven
+by a live-only **Next step** button that submits the server-offered `PassBuildStep`. The page shown
+is derived straight from `Frame.BuildFrame.step` (never a local counter), and advancing a step
+clears the parking cart and un-stages any workers. Mock mode is completely unaffected — see §13.11
+for the full account, including the two placeholder page bodies (Buildings/Modules, Base) left for
+a sibling stream to fill in.
+
 ### 13.1 Data model — live build data in the catalog
 
 The UI `Catalog` (`src/engine/types.ts`) gained two fields feeding this modal (and, incidentally,
@@ -528,6 +536,89 @@ only, see the next item for why.
   measurement. **Whoever wires an actual tile/model for the Modules or Base page must not point it
   at these raw files directly** — that would repeat the doubled-image defect this codebase has
   already fixed three times for buildings.
+
+### 13.11 Iteration 5, Stream 8 part B — the step-driven flow (Units → Buildings/Modules → Base)
+
+Builds on §13.10's art groundwork with the actual page machinery (doc
+`09-build-overlay-step-flow.md` §1/§2/§8). **Live-only** (§8 below) — mock mode is untouched.
+
+**§1 — the page IS `Frame.BuildFrame.step`, never a local counter.** `src/live/buildStepFlow.ts`'s
+`buildPageForStep(view: WirePlayerView): BuildPage | null` reads `topFrame(view)` and returns its
+`step` when the top frame is a `BuildFrame`, else `null`. No page state is kept anywhere else. Three
+things fall out for free, exactly as the doc predicts:
+
+- **`BLD-BG-070`'s skip.** A player with no base on the active planet gets a `BuildFrame` that opens
+  directly at `UPGRADES` — the derived page is `UPGRADES` from the first render, no special case.
+- **"Is a base allowed?"** is never predicted. The Next-step button (below) just submits whatever
+  `PassBuildStep` is legal and lets the next re-seed answer: a `BuildFrame` still open at `BASE` ⇒
+  the Base page renders; no `BuildFrame` at all ⇒ the order closed.
+- **The console and this overlay can't disagree** — both read the same wire frame.
+
+`BuildingModal.tsx` renders one of three page bodies off this value (falling back to the Units page
+when `page` is `null` — composing the cart is a client-only action either way, unaffected by
+legality, so there's no reason to invent a fourth "no order" page for that specific case):
+`UnitsPage` (the pre-existing content, unchanged), `BuildingsModulesPage`, and `BasePage`. The
+latter two are **deliberate placeholder seams** — a `TODO(doc 09 §3)` / `TODO(doc 09 §4)` body,
+nothing more — for the sibling stream that owns the Buildings/Modules tile content + drag (§3.1/3.5,
+not built here) and the Base tile + drag-to-area `BuildBase` (§4, not built here).
+
+**§2 — the Next-step button.** Rendered at the bottom of the Building modal's right panel, on every
+page, live-mode-only:
+
+- **Matcher** (`matchPassBuildStep`, `src/live/commandBridge.ts`): presence-only, exactly like
+  `matchBuildWorkers` — filters `legal` to `@type === 'PassBuildStep'` and nothing else. No field of
+  the command is inspected or reconstructed, which is what makes the M10.4 `useSpecialDiscount`
+  sequencing hazard (doc 09 §7 — a codec that 400s on a missing OR extra field) a non-issue for this
+  path in either direction.
+- **Submit** (`submitPassBuildStep`, `src/live/liveGestures.ts`): fire-and-forget, mirroring every
+  other map gesture in that file — `PassBuildStep` has no `editable` aspect, so `submitAndReport`
+  always takes the direct-submit branch.
+- **Gating**: `useCanPassBuildStep()` (`src/live/liveReact.ts`) is a presence-check over
+  `matchPassBuildStep(legal).candidates` — the button is `disabled`, never removed from the DOM,
+  when nothing is legal (not your turn, no open `BuildFrame`).
+- **On resolution**: nothing here advances the page — that's §1's re-derivation once the next
+  re-seed lands. A rejection surfaces through the existing `LiveToasts`/`formatRejection` path
+  (`reportOutcome`, already wired into `submitAndReport`) with the page exactly where it was; there
+  is no optimistic advance to roll back.
+
+**§2.1 — clearing between steps.** `handleBuildStepChange(prevPage, nextPage, actions): boolean`
+(`buildStepFlow.ts`) is the pure trigger: it compares the two derived pages and, on any difference —
+including `null` on either side — calls `clearItems`/`clearPending`/`clearStaging` and returns
+`true`. It is **deliberately blind to where the change came from**: the same function fires
+identically whether the transition was this session's own Next-step click, a step passed from the
+console, or another of the player's own seats moving the same order — there is no click-handler
+dependency to prove. `BuildOverlay.tsx` wires it up as an effect keyed on `page` (from
+`useBuildPage()`), not on the button's `onClick`, seeded with the FIRST observed page (not `null`)
+so mounting on an already-open step never fires a spurious clear — `buildStore.openOverlay`'s own
+"cart deliberately NOT cleared on open" contract (§13.4) stays true. The third clear
+(`buildStagingStore.clear()`) is the one worth calling out explicitly: a staged-but-uncommitted
+worker is an unspent payment, and carrying it across a step boundary would silently fund whatever
+gets built next with resources the player staged for something else. The modal says so in a
+one-line note next to the button ("Advancing clears the parking space and un-stages any workers —
+nothing carries between Build steps") rather than letting it happen silently. A transition INTO "no
+`BuildFrame` at all" also closes the whole overlay (`BuildOverlay.tsx`'s same effect, not a second
+one) — §1's "the order closed" case.
+
+**§8 — mock mode gate.** `useBuildPage()`/`useCanPassBuildStep()` both check `useIsLiveMode()` at
+their own entry (hookup guide §3.4) and return `null`/`false` unconditionally when not live — NOT
+inferred from `wireView`/`legal` being absent, because `liveStore.clear()` is not yet called on
+every live-mode exit (`liveStore.ts`'s own header), so a stale `wireView` could otherwise leak a
+false page into mock mode. `BuildingModal.tsx` ALSO checks `useIsLiveMode()` directly at its own
+component entry to decide whether the Next-step button exists in the DOM at all (not merely whether
+it's `disabled`) — mock mode never had a step to pass, so there is no button to disable there, only
+one to omit.
+
+**Tests**: `src/live/buildStepFlow.test.ts` (`buildPageForStep` against every `BuildPage` value plus
+the no-frame-open and BLD-BG-070-skip cases; `handleBuildStepChange`'s trigger condition, including
+a transition modeling a change with no button click anywhere in the call), `matchPassBuildStep`'s
+cases in `src/live/commandBridge.test.ts`, and `submitPassBuildStep`'s cases in
+`src/live/liveGestures.test.ts`.
+
+**Not built here** (left for the sibling stream, per doc 09's split): the Buildings/Modules tile
+content + drag-to-purchase (§3.1/§3.5), the Base tile + drag-to-area `BuildBase` (§4), the
+`buildComposition.ts`/`buildCost.ts`/`placementStore.ts`/`placementDrag.ts`/`liveGestures.ts`
+data-model additions for the two new `PlacedItemKind`s (§5), `isSubmitRelease` (§6), and payment
+composition for the new gestures (§7, unchanged — reuses the existing staging store as-is).
 
 ---
 

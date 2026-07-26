@@ -34,6 +34,7 @@ import type {
   DeclineBasePlacement,
   ExecuteOrder,
   MoveUnit,
+  PassBuildStep,
   PlaceBase,
   PlaceOrder,
   PlayerView as WirePlayerView,
@@ -313,6 +314,22 @@ export function buildableTransportRoutesNow(legal: readonly Command[]): Readonly
     if (c['@type'] === 'BuildTransport') ids.add(c.route)
   }
   return ids
+}
+
+// ── Build overlay Next-step button: PassBuildStep (Iteration 5, doc 09 §2) ──────────────────
+//
+// Presence-only, exactly like `matchBuildWorkers` — no `(uiPlanetId, areaIndex)` gesture shape at
+// all, since `PassBuildStep` carries only `order` and there is at most one open `BuildFrame` (the
+// acting player's own Build order) at a time. The Next-step button submits whichever candidate
+// this returns VERBATIM (never constructs `PassBuildStep` itself) — see doc 09 §7 for why that
+// matters (the M10.4 `useSpecialDiscount` sequencing hazard doesn't apply to this specific command
+// today, but the discipline is the same one every matcher in this file follows).
+
+/** The legal `PassBuildStep` for the player's currently open Build order, if any — drives both the
+ *  Next-step button's `disabled` state and its click handler. At most one candidate is ever legal
+ *  (one open `BuildFrame` per acting player); `>1` is defensive, not expected. */
+export function matchPassBuildStep(legal: readonly Command[]): GestureMatch {
+  return match(legal.filter((c): c is PassBuildStep => c['@type'] === 'PassBuildStep'))
 }
 
 // ── the one submit path ────────────────────────────────────────────────────────────────────

@@ -12,6 +12,7 @@ import {
   matchBuildUnitDrop,
   matchBuildWorkers,
   matchDeclineBase,
+  matchPassBuildStep,
   matchPlaceBase,
   matchPlaceOrder,
   matchRevealOrder,
@@ -473,5 +474,30 @@ describe('buildableTransportRoutesNow', () => {
 
   it('is empty when no legal BuildTransport exists', () => {
     expect(buildableTransportRoutesNow([]).size).toBe(0)
+  })
+})
+
+// Iteration 5, doc 09 §2 — the Build overlay's Next-step button. Presence-only, like every other
+// matcher in this file: no field of `PassBuildStep` is inspected beyond `@type`, so a fixture
+// candidate is returned VERBATIM (asserted via `toBe`, not `toEqual`) — proving the matcher never
+// reconstructs the command (doc 09 §7's whole point: a field the server adds/removes later, e.g.
+// M10.4's `useSpecialDiscount`, can never desync a matcher that only ever selects).
+describe('matchPassBuildStep', () => {
+  it('matches the legal PassBuildStep for the open order', () => {
+    const offered = cmd({ '@type': 'PassBuildStep', player: 'p1', order: order('p1', 0) })
+    const legal = [offered, cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
+    const m = matchPassBuildStep(legal)
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(offered) // same object identity — no reconstruction
+    expect(m.needsConfirm).toBe(false) // PassBuildStep has no editable aspect
+  })
+
+  it('is empty when no legal PassBuildStep exists (not your turn / no open BuildFrame)', () => {
+    const legal = [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
+    expect(matchPassBuildStep(legal).candidates).toEqual([])
+  })
+
+  it('is empty on an empty legal set', () => {
+    expect(matchPassBuildStep([]).candidates).toEqual([])
   })
 })

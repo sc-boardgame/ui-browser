@@ -10,7 +10,13 @@ import { useConsoleStore } from '../console/consoleStore'
 import { useLiveStore } from './liveStore'
 import { isLiveMode } from './liveMode'
 import { orderStackActionable, liveAcceptsBuildDrop } from './liveGestures'
-import { buildableUnitDefIds, buildableWorkersNow, buildableTransportRoutesNow } from './commandBridge'
+import {
+  buildableUnitDefIds,
+  buildableWorkersNow,
+  buildableTransportRoutesNow,
+  matchPassBuildStep,
+} from './commandBridge'
+import { buildPageForStep, type BuildPage } from './buildStepFlow'
 import { useBuildDragStore } from './buildDragStore'
 
 /** True when the map is in live mode — a reactive subscription for scene components that need to
@@ -82,4 +88,34 @@ export function useBuildDropHighlight(uiPlanetId: string, areaIndex: number): bo
   useLiveLegalSeq()
   if (!activeUnitDefId) return false
   return liveAcceptsBuildDrop(activeUnitDefId, uiPlanetId, areaIndex)
+}
+
+// ── Build overlay step flow (Iteration 5, doc 09 §1/§2/§8) ──────────────────────────────────
+
+/**
+ * The Build overlay's current page, derived from the live wire view (`buildStepFlow.
+ * buildPageForStep` — the pure §1 derivation). `null` in mock mode UNCONDITIONALLY (the
+ * `useIsLiveMode()` gate here, not an absent `wireView`) — doc 09 §8's live-only decision: there is
+ * no `BuildFrame` and no `legal` list without a seat, and gating on data-presence alone would be
+ * fooled by a STALE `wireView` left over from a previous live session (`liveStore.clear()` is not
+ * yet called on every live-mode exit — see `liveStore.ts`'s own header). Gating at this hook's
+ * entry, rather than inside `liveStore`, follows the hookup guide §3.4 rule.
+ */
+export function useBuildPage(): BuildPage | null {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  if (!live || !wireView) return null
+  return buildPageForStep(wireView)
+}
+
+/** Whether the Build overlay's Next-step button may be clicked right now — a presence-check over
+ *  `matchPassBuildStep`, mirroring `useBuildableNow`'s role for the unit-drop affordance. `false`
+ *  unconditionally in mock mode (doc 09 §8 — the button doesn't exist there at all; the component
+ *  still calls this hook so mock/live share one code path, but its component-level `live` check is
+ *  what actually removes the button from the DOM, not this returning `false`). */
+export function useCanPassBuildStep(): boolean {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  if (!live || !legal) return false
+  return matchPassBuildStep(legal).candidates.length > 0
 }

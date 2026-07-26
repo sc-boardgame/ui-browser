@@ -35,6 +35,7 @@ import {
   matchBuildUnitDrop,
   matchBuildWorkers,
   matchDeclineBase,
+  matchPassBuildStep,
   matchPlaceBase,
   matchPlaceOrder,
   matchRevealOrder,
@@ -560,4 +561,28 @@ export function handleSetupAreaClick(uiPlanetId: string, areaIndex: number, anch
   }
   openChooser(candidates, anchor)
   return true
+}
+
+// ── Build overlay Next-step button → PassBuildStep (Iteration 5, doc 09 §2) ──────────────────
+
+/**
+ * Submit the legal `PassBuildStep` for the current Build order, VERBATIM (never constructed here
+ * — `matchPassBuildStep` is presence-only, doc 09 §2). Fire-and-forget, like every other map
+ * gesture in this file: `PassBuildStep` has no `editable` aspect, so `submitAndReport` always takes
+ * the direct-submit branch, never `openConfirmFor`.
+ *
+ * Deliberately does NOT touch the cart/pending/staging clear, and does NOT advance the overlay's
+ * page itself — both are the derived-step effect's job (`buildStepFlow.handleBuildStepChange`,
+ * wired up by `hud/build/BuildOverlay.tsx`), keyed on the NEXT re-seeded `BuildFrame.step` (or its
+ * absence), never on this click. A rejection surfaces through the usual `LiveToasts`/
+ * `formatRejection` path (`reportOutcome`, inside `submitAndReport`) with the page left exactly
+ * where it was — there is no optimistic advance to roll back.
+ */
+export function submitPassBuildStep(): void {
+  const { legal } = useLiveStore.getState()
+  if (!legal) return
+  const { candidates } = matchPassBuildStep(legal)
+  if (candidates.length === 0) return // belt-and-braces: the button is disabled in this case
+  // At most one `PassBuildStep` is ever legal — one open BuildFrame per acting player.
+  void submitAndReport(candidates[0]!)
 }

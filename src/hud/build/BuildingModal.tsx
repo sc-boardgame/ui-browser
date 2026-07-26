@@ -1,23 +1,35 @@
 /**
  * Right-anchored building modal content (rendered inside a reusable `<Modal>` by `BuildOverlay`).
- * Two sections, per the feature brief:
- *   TOP  — the two flat purchases, worker + transport, as side-by-side draggable 3D tiles.
- *   BODY — Units, with a three-way TRACK selector (one tab per building type): the selected
- *          track's building marker shown BIG in the middle, the other two SMALLER + greyed to its
- *          sides (click a side marker to select that track), and below it the selected track's
- *          buildable units as draggable 3D model tiles.
  *
- * The worker/transport tiles are `<ImageTile>`s (a plain, draggable `<img>` of the processed
- * marker icon) — the brief names the *image assets* for those two, and a mini 3D `<Canvas>` per
- * tile is unnecessary GPU/context overhead in a modal that also hosts the parking `<Canvas>` and
- * sits over the map `<Canvas>`. The unit grid below keeps `<ModelTile>` — units genuinely have
- * models; worker/transport markers genuinely have flat art (see `ImageTile.tsx`'s own header).
- * This is a client-only prototype: selecting a track and dragging a tile mutates only the local
- * `buildStore`, never the game state or the server.
+ * **Mock mode** (unchanged from before Iteration 5): a single page — the two flat purchases
+ * (worker/transport) up top, then Units with a three-way TRACK selector below. Selecting a track
+ * and dragging a tile mutates only the local `buildStore`, never the game state or the server — a
+ * client-only prototype.
+ *
+ * **Live mode (Iteration 5, Stream 8 part B — doc 09 §1/§2)**: the SAME modal now walks the Build
+ * order's three sub-steps, one page at a time, driven by `useBuildPage()` (`Frame.BuildFrame.step`,
+ * never a local counter — see `BuildOverlay.tsx`'s header):
+ *   - `UNITS` (or no page derived yet — see below) → the content above, unchanged.
+ *   - `UPGRADES` → `BuildingsModulesPage`, a placeholder seam for doc 09 §3 (owned by a different
+ *     stream: the Buildings/Modules tile content + drag-out-to-purchase gesture).
+ *   - `BASE` → `BasePage`, a placeholder seam for doc 09 §4 (owned by a different stream: the Base
+ *     tile + drag-to-area placement).
+ * A `Next step` button sits at the bottom of every page (§2): it submits whatever `PassBuildStep`
+ * `legal-commands` currently offers, VERBATIM, via `submitPassBuildStep` — never constructed here.
+ * Disabled (not hidden) when none is offered (`useCanPassBuildStep`). Clicking it does NOT advance
+ * this component's own state — the page moves only once the next re-seed lands and `useBuildPage()`
+ * recomputes; a rejection surfaces through the usual `LiveToasts` path with the page unchanged.
+ *
+ * **Mock mode gate (doc 09 §8)**: the Next-step button and the page router both key off `live`
+ * (`useIsLiveMode()`, checked HERE at the component entry, not inferred from `page` being non-null)
+ * — mock mode has no `BuildFrame`/`legal` list at all, so it renders exactly what it always has,
+ * with no button.
  */
 import type { Race } from '../../engine/types'
 import type { BuildingTrack } from '../../engine/types'
 import type { LeaderSlug } from '../../state/factions'
+import { useIsLiveMode, useBuildPage, useCanPassBuildStep } from '../../live/liveReact'
+import { submitPassBuildStep } from '../../live/liveGestures'
 import { buildingMarkerFrontArt, factionWorkerIconArt, transportIconArt } from './buildAssets'
 import { buildingMarkerFile } from './buildTrackIcons'
 import { ImageTile } from './ImageTile'
@@ -65,7 +77,11 @@ function TrackTab({
   )
 }
 
-export function BuildingModal({
+/** Page 1 — Units: the two flat purchases (worker/transport) up top, then the three-way
+ *  track-tab selector with the selected track's buildable units below. Rendered in mock mode
+ *  ALWAYS, and in live mode whenever the derived page is `UNITS` (or no page has been derived yet
+ *  — see `BuildingModal`'s own body for why that's the safe default rather than a special state). */
+function UnitsPage({
   race,
   color,
   leaderSlug,
@@ -86,9 +102,7 @@ export function BuildingModal({
   const [leftIdx, rightIdx] = [others[0], others[1]]
 
   return (
-    <div className="build-modal">
-      <h2 className="build-modal__title">Build</h2>
-
+    <>
       {/* TOP: worker + transport flat purchases — processed marker icons, not 3D models. */}
       <div className="build-modal__flat">
         <ImageTile kind="worker" label="Worker" color={color} src={factionWorkerIconArt(leaderSlug)} />
@@ -146,6 +160,92 @@ export function BuildingModal({
           )}
         </div>
       </div>
+    </>
+  )
+}
+
+/** Page 2 — Buildings (top) and Modules (below). [PLACEHOLDER] — the tile content (from
+ *  `liveStore.legal`'s `PurchaseBuildingOrModule` offers, never the catalog) and the drag-to-
+ *  purchase gesture are doc 09 §3's scope, owned by a different stream. This body only carries the
+ *  page router here so that page 2 renders SOMETHING truthful (not the Units content, which would
+ *  misleadingly suggest units are still purchasable at this step) while that work lands. */
+function BuildingsModulesPage() {
+  return (
+    <div className="build-modal__units">
+      <h3 className="build-modal__subtitle">Buildings &amp; Modules</h3>
+      <p className="build-modal__empty">
+        TODO(doc 09 §3): buildings/modules tile content + drag-to-purchase, sourced from{' '}
+        <code>legal-commands</code>&apos; offered <code>PurchaseBuildingOrModule</code>s.
+      </p>
+    </div>
+  )
+}
+
+/** Page 3 — Base. [PLACEHOLDER] — the tile content and drag-to-area placement are doc 09 §4's
+ *  scope, owned by a different stream. See `BuildingsModulesPage`'s own comment for why this is a
+ *  distinct honest page rather than falling back to page 1's content. */
+function BasePage() {
+  return (
+    <div className="build-modal__units">
+      <h3 className="build-modal__subtitle">Base</h3>
+      <p className="build-modal__empty">
+        TODO(doc 09 §4): the base tile + drag-to-area placement (<code>BuildBase</code>).
+      </p>
+    </div>
+  )
+}
+
+export function BuildingModal({
+  race,
+  color,
+  leaderSlug,
+  tracks,
+}: {
+  race: Race
+  color: string
+  leaderSlug: LeaderSlug
+  tracks: BuildingTrack[]
+}) {
+  const live = useIsLiveMode()
+  const page = useBuildPage()
+  const canPass = useCanPassBuildStep()
+
+  // Mock mode, and live mode with no page derived yet (never opened a BuildFrame, or one just
+  // closed and the overlay hasn't re-rendered as closed yet) both render page 1 — composing the
+  // cart is a client-only action unaffected by legality either way (doc 09 §1's derivation only
+  // decides which of the THREE real steps is showing; it never invents a fourth "no order" page).
+  const effectivePage = live && page !== null ? page : 'UNITS'
+
+  return (
+    <div className="build-modal">
+      <h2 className="build-modal__title">Build</h2>
+
+      {effectivePage === 'UNITS' && (
+        <UnitsPage race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} />
+      )}
+      {effectivePage === 'UPGRADES' && <BuildingsModulesPage />}
+      {effectivePage === 'BASE' && <BasePage />}
+
+      {/* [Iteration 5, doc 09 §2] Live-only (§8) — mock mode has no PassBuildStep to submit, so no
+          button exists there at all, gated on `live` here at the component entry rather than on
+          `canPass` alone (a disabled-but-present button is the doc's own "disabled, not hidden"
+          rule — but that rule is scoped to LIVE mode; mock mode never had a step to pass). */}
+      {live && (
+        <div className="build-modal__next-step">
+          <p className="build-modal__next-step-hint">
+            Advancing clears the parking space and un-stages any workers — nothing carries between
+            Build steps.
+          </p>
+          <button
+            type="button"
+            className="build-modal__next-step-button"
+            disabled={!canPass}
+            onClick={() => submitPassBuildStep()}
+          >
+            Next step
+          </button>
+        </div>
+      )}
     </div>
   )
 }
