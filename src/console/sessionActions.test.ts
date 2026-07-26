@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import {
   AuthError,
   GameSession,
+  ServerUnreachableError,
   type GameStatus,
   type PlayerView,
   type StreamFactoryOptions,
@@ -53,13 +54,23 @@ interface Fakes {
   status: GameStatus
 }
 
-function makeFakes(tokenToPlayer: Record<string, string>, failToken?: string): Fakes {
+/**
+ * @param failToken a token the server REFUSES — its `getView` rejects with `AuthError`.
+ * @param unreachableToken a token whose server cannot be REACHED — `ServerUnreachableError`.
+ *   Deliberately a separate knob from `failToken`: `restoreConnection` must prune the first and
+ *   KEEP the second, and a fake that conflated them could not tell the two apart.
+ */
+function makeFakes(
+  tokenToPlayer: Record<string, string>,
+  failToken?: string,
+  unreachableToken?: string,
+): Fakes {
   let seq = 0
   const state: Fakes = {
     session: undefined as unknown as GameSession,
     status: { round: 1, phase: 'SETUP', currentPlayer: null },
   }
-  const makeClient = (player: string | null) => ({
+  const makeClient = (player: string | null, unreachable = false) => ({
     getStatus: () => Promise.resolve(state.status),
     getMeta: () =>
       Promise.resolve({
@@ -69,12 +80,14 @@ function makeFakes(tokenToPlayer: Record<string, string>, failToken?: string): F
       }),
     getCatalog: () => Promise.reject(new Error('not needed')),
     getView: () => {
+      if (unreachable) return Promise.reject(new ServerUnreachableError('http://fake'))
       if (!player) return Promise.reject(new AuthError())
       return Promise.resolve({ seq: ++seq, view: makeView(player) })
     },
     getLegalCommands: () => Promise.resolve([]),
     postCommand: () => Promise.resolve([]),
     withSeatToken: (token: string) => {
+      if (token === unreachableToken) return makeClient(null, true)
       if (token === failToken) return makeClient(null)
       return makeClient(tokenToPlayer[token] ?? null)
     },
@@ -140,12 +153,19 @@ describe('sessionActions.addSeat', () => {
     expect(useConsoleStore.getState().eventTail).toHaveLength(1) // NOT reset
   })
 
-  it('maps an unresolvable token to a notice instead of throwing', async () => {
+  it('maps an unresolvable token to a notice instead of throwing, and reports "rejected"', async () => {
     const f = makeFakes({})
-    await expect(addSeat(f.session, 'bad-token')).resolves.toBeUndefined()
+    await expect(addSeat(f.session, 'bad-token')).resolves.toBe('rejected')
     // getView() rejects with a typed AuthError for an unknown token; noticeForError renders its
     // specific message rather than the generic "failed to add seat" fallback.
     expect(useConsoleStore.getState().notices.at(-1)).toMatch(/auth error/)
+  })
+
+  it('reports "unreachable" — NOT "rejected" — when the server could not be reached at all', async () => {
+    // The distinction is what stops restoreConnection from erasing a freshly-handed-off seat on a
+    // CORS failure or a pod restart. See sessionActions.restoreConnection below.
+    const f = makeFakes({ t1: 'player1' }, undefined, 't1')
+    await expect(addSeat(f.session, 't1')).resolves.toBe('unreachable')
   })
 })
 
@@ -339,6 +359,28 @@ describe('sessionActions.restoreConnection', () => {
     const raw = store.getItem('sc-console:connection')
     const parsed = JSON.parse(raw!)
     expect(parsed.seats).toEqual([{ token: 't1', player: 'player1' }]) // dropped from storage
+  })
+
+  it('KEEPS a seat whose server was merely unreachable — the token is the only way back', async () => {
+    // The manager's /join handoff writes a seat and the page reloads straight into it, so the
+    // very first restore is the one most likely to meet a game pod that is still rolling or a
+    // CORS allow-list that has not caught up. Dropping the token there would strand the player.
+    const f = makeFakes({ t1: 'player1' }, undefined, 't1')
+    const store = memoryStore()
+    const conn: ConsoleConnection = {
+      baseUrl: 'https://game-af6f0fee.apps.example.com',
+      seats: [{ token: 't1', player: 'player1' }],
+      activeSeat: 'player1',
+    }
+    // Seed storage as the /join handoff would have left it, so a prune would be observable.
+    store.setItem('sc-console:connection', JSON.stringify(conn))
+
+    await restoreConnection(f.session, conn, store)
+
+    expect(JSON.parse(store.getItem('sc-console:connection')!).seats).toEqual([
+      { token: 't1', player: 'player1' },
+    ])
+    expect(useConsoleStore.getState().notices.some((n) => /cross-origin|not reachable/i.test(n))).toBe(true)
   })
 
   it('is a no-op with no saved seats, but still restores the open flag into the store', async () => {

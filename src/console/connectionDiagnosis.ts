@@ -1,19 +1,23 @@
 /**
  * connectionDiagnosis — turns a raw connect/add-seat failure into a PRECISE, ACTIONABLE notice.
  *
- * The console's transport architecture is same-origin by design (doc 01 §1.3): the browser issues
- * RELATIVE `/api/...` requests (`baseUrl = ''`) and a proxy — Vite in dev, a reverse proxy in prod
- * — same-origins the API. The game server sends NO CORS headers, so pointing the browser at a
- * different origin (an absolute `baseUrl`) is refused by the browser itself: `fetch` rejects with a
- * `TypeError` ("Failed to fetch" / CORS), which core wraps as `ServerUnreachableError`.
- *
  * Core's `ServerUnreachableError` message is the near-useless "cannot reach <url> — is the server
  * running?". This module replaces it with a diagnosis that depends on what the user configured:
- *   - an absolute, cross-origin baseUrl → the browser blocked a cross-origin call (no CORS);
- *     leave the field BLANK to use the same-origin proxy.
+ *   - an absolute, cross-origin baseUrl → the request never reached the server, or reached it and
+ *     was blocked by CORS (the browser gives JavaScript no way to tell those apart);
  *   - a blank (or same-origin) baseUrl whose relative `/api` still fails → the origin serving the
  *     page has no `/api` proxy (a stale dev server started before the proxy was added, `vite
- *     preview` without `preview.proxy`, or a prod deploy missing its reverse proxy).
+ *     preview` without `preview.proxy`, or a local dev setup missing its reverse proxy).
+ *
+ * **The cross-origin message used to say "leave the base URL blank to use the same-origin proxy".
+ * It no longer does, and must not go back to saying it.** Cross-origin is the primary
+ * architecture now (connectionConfig.ts's `baseUrl`, deploy/README.md): one shared `ui-browser`
+ * talks to a per-game Route, and the game server implements CORS (contracts.md §2.3). Blanking
+ * the base URL on the deployed SPA points the console at an origin that serves no `/api` at all —
+ * so the old advice would turn "this game's allow-list is wrong" into "the console is completely
+ * broken", which is a strictly worse place to debug from. The most common real cause on a
+ * cluster-hosted game is now an `SCBG_CORS_ALLOWED_ORIGINS` that does not list THIS page's origin,
+ * so the message names the page origin the game has to allow.
  *
  * Pure and unit-tested. Uses `URL`/`location` where available and stays robust when `location` is
  * absent (Node tests), so `ConnectBar`/`sessionActions` just render its output.
@@ -55,20 +59,22 @@ function absoluteHttpOrigin(value: string): string | null {
   }
 }
 
-function crossOriginMessage(origin: string): string {
+function crossOriginMessage(origin: string, here: string | undefined): string {
+  const allow = here === undefined ? 'this page’s origin' : here
   return (
-    `Cross-origin request to ${origin} was blocked by the browser — the game server sends no CORS ` +
-    `headers. Leave the base URL BLANK to use the built-in same-origin proxy (recommended), or ` +
-    `enable server-side CORS (Access-Control-Allow-Origin).`
+    `Cross-origin request to ${origin} failed: either the game server is not reachable, or it ` +
+    `refused this origin. The browser deliberately hides which. Most likely its CORS allow-list ` +
+    `(SCBG_CORS_ALLOWED_ORIGINS / the chart's cors.allowedOrigins) does not include ${allow} — ` +
+    `check the browser console for the CORS error, and check the game is up.`
   )
 }
 
 function sameOriginMessage(): string {
   return (
-    `Same-origin /api is not reachable. In dev, the server may be running WITHOUT the API proxy — ` +
-    `restart it with 'npm run dev' and open the URL it prints (a stale dev server started before ` +
-    `the proxy was added, or 'vite preview', won't have it). In production, a reverse proxy must ` +
-    `front /api (see deploy/).`
+    `Same-origin /api is not reachable. This origin serves the SPA only — set the base URL to the ` +
+    `game server's own origin (or join through the game browser, which fills it in for you). ` +
+    `Running locally, 'npm run dev' proxies /api to the server it was configured with; a stale ` +
+    `dev server started before that proxy existed, or 'vite preview', will not have it.`
   )
 }
 
@@ -91,5 +97,5 @@ export function diagnoseConnectionError(baseUrl: string, err: unknown): string {
   // would fail the same way, so the proxy — not CORS — is the problem.
   if (origin !== null && here !== undefined && origin === here) return sameOriginMessage()
 
-  return crossOriginMessage(origin ?? trimmed)
+  return crossOriginMessage(origin ?? trimmed, here)
 }

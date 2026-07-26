@@ -54,13 +54,17 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     server: {
-      // Same-origin transport (hookup Phase 2 §1.3, doc 01): the console panel issues
-      // RELATIVE requests (`ServerClient.baseUrl = ''`), and this proxy same-origins the API
-      // in dev exactly as a reverse proxy does in prod (see `deploy/` for the nginx/Caddy
-      // reference incl. the mandatory SSE un-buffering). The game server sends no CORS headers
-      // and never answers the preflight an `Authorization` header triggers, so cross-origin
-      // browser calls are impossible — same-origin via a proxy is the PERMANENT architecture,
-      // not a dev hack. SSE (`GET /api/events`) streams through Vite's http-proxy un-buffered
+      // Same-origin transport for DEV. The console panel issues RELATIVE requests
+      // (`ServerClient.baseUrl = ''`) and this proxy same-origins the API, so a scratch server on
+      // :7070 is usable from `npm run dev` on :5173 without configuring CORS on it.
+      //
+      // This used to say same-origin was the PERMANENT architecture, because the game server sent
+      // no CORS headers and never answered an `Authorization` preflight. Both halves are stale:
+      // the server implements CORS (contracts.md §2.3), and the deployment is one shared
+      // `ui-browser` talking to a per-game Route whose host does not exist until the manager
+      // provisions the game — so no proxy baked into the image could reach it. Cross-origin is the
+      // primary path now (`src/console/connectionConfig.ts`, `deploy/README.md`); this is a dev
+      // convenience. SSE (`GET /api/events`) streams through Vite's http-proxy un-buffered
       // (proven by the Stream-A spike), and `changeOrigin` rewrites the Host to the target.
       // `apiProxy` adds the mandatory SSE header-flush (see its comment) so an idle event stream
       // does not leave the browser fetch (and the connection indicator) stuck in "connecting".
@@ -73,8 +77,9 @@ export default defineConfig(({ mode }) => {
       // `vite preview` (a production-like static serve of `dist/`) uses its OWN proxy key — it does
       // NOT inherit `server.proxy`. Without this, a `preview` origin has no `/api` proxy, so the
       // same-origin console (blank baseUrl) would hit a dead `/api` and report "same-origin /api not
-      // reachable". Mirror `server.proxy` so a preview build same-origins the API exactly as dev and
-      // a prod reverse proxy do.
+      // reachable". Mirror `server.proxy` so a preview build same-origins the API exactly as dev
+      // does. (Note this is NOT what the deployed container does — see `deploy/nginx/default.conf`,
+      // which serves static files only and 404s `/api` on purpose.)
       proxy: {
         '/api': apiProxy(serverTarget),
         '/admin': { target: serverTarget, changeOrigin: true },

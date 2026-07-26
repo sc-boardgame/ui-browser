@@ -44,17 +44,34 @@ describe('isConnectionError', () => {
 })
 
 describe('diagnoseConnectionError', () => {
-  it('cross-origin absolute baseUrl → explains CORS + points at the blank/same-origin proxy, naming the origin', () => {
+  it('cross-origin absolute baseUrl → names the game origin and points at its CORS allow-list', () => {
     const msg = diagnoseConnectionError(
       'http://localhost:7070',
       new ServerUnreachableError('http://localhost:7070'),
     )
     expect(msg).toMatch(/cross-origin/i)
     expect(msg).toMatch(/CORS/i)
-    expect(msg).toMatch(/blank/i)
+    expect(msg).toContain('SCBG_CORS_ALLOWED_ORIGINS')
     expect(msg).toContain('http://localhost:7070')
     // NOT the useless core message.
     expect(msg).not.toMatch(/is the server running\?/)
+    // And NOT the pre-handoff advice: cross-origin is the primary architecture now, so telling a
+    // player to blank the base URL points them at an origin that serves no /api at all.
+    expect(msg).not.toMatch(/blank/i)
+  })
+
+  it('names THIS page’s origin as the one the game has to allow, when there is a location', () => {
+    const restore = stubLocation('https://ui-browser.apps.example.com')
+    try {
+      const msg = diagnoseConnectionError(
+        'https://game-af6f0fee.apps.example.com',
+        new TypeError('Failed to fetch'),
+      )
+      expect(msg).toContain('https://ui-browser.apps.example.com')
+      expect(msg).toContain('https://game-af6f0fee.apps.example.com')
+    } finally {
+      restore()
+    }
   })
 
   it('a raw CORS TypeError with an absolute baseUrl is diagnosed as cross-origin too', () => {

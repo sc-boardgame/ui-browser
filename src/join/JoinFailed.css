@@ -1,0 +1,49 @@
+/* The `/join` rejection screen. Deliberately plain: it replaces the whole app (no HUD, no
+   canvas), so it borrows only the chrome tokens from index.css and owns nothing else. */
+
+.join-failed {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-2);
+  background: var(--chrome-bg);
+  color: #d6e2e0;
+}
+
+.join-failed__card {
+  max-width: 46rem;
+  padding: 24px 28px;
+  background: var(--chrome-bg-alt);
+  border: 1px solid color-mix(in srgb, var(--panel-accent) 30%, transparent);
+  border-radius: var(--radius-md);
+}
+
+.join-failed__title {
+  margin: 0 0 12px;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--panel-accent);
+}
+
+.join-failed__body {
+  margin: 0 0 20px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.join-failed__link {
+  display: inline-block;
+  padding: 6px 14px;
+  font-size: 13px;
+  color: var(--chrome-bg);
+  background: var(--panel-accent);
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+}
+
+.join-failed__link:hover,
+.join-failed__link:focus-visible {
+  filter: brightness(1.15);
+}

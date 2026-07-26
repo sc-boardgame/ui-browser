@@ -6,8 +6,13 @@
 // lives in Stream C; this module is only the pure load/save/redact helpers (unit-tested).
 //
 // Tokens are secrets: nothing here logs them, and `redactConnection` produces a safe-to-log
-// shape. localStorage is the pragmatic DEV store — production token issuance is an open upstream
-// dependency (the server has no login endpoint today; doc 01 §1.3, "Production identity").
+// shape. Use it — it is what the `/join` handoff (src/join/) logs through, and the only sanctioned
+// way to put a connection anywhere a human can read it.
+//
+// Token issuance is no longer an open dependency: the manager mints seat tokens, keeps them in a
+// Kubernetes Secret, and hands one to a player through the `/join` URL fragment (contracts.md §3,
+// src/join/joinHandoff.ts). Manual paste-a-token into the connect bar remains for a locally-run
+// server. localStorage is still where a token lands either way.
 
 import type { LoggedEvent } from 'sc-console/core'
 
@@ -27,12 +32,33 @@ export interface ConsoleSeat {
 }
 
 export interface ConsoleConnection {
-  // TODO(phase-prod): baseUrl defaults to '' = SAME-ORIGIN via a proxy (Vite in dev, a reverse
-  // proxy/gateway in prod — see vite.config.ts and deploy/). This is the PERMANENT transport
-  // architecture. Pointing the browser at a genuinely different API origin is the documented
-  // escape hatch and requires adding CORS to the server (OPTIONS preflight; Access-Control-Allow
-  // -Origin/-Headers incl. Authorization + Last-Event-ID) — upstream server work, not preferred.
-  // See docs/agents/tasks/hookup1-plan/hookup1-phase2/01-core-consumption-and-transport.md §1.3.
+  /**
+   * The game server's API origin. **Cross-origin is now the PRIMARY architecture**, not an escape
+   * hatch.
+   *
+   * This used to carry a `TODO(phase-prod)` saying the opposite — that same-origin-via-a-proxy
+   * was permanent and that pointing the browser at a different API origin was a documented
+   * fallback needing upstream server work. Both halves of that have been overtaken, so the note
+   * is resolved rather than left to mislead the next reader:
+   *
+   *   - **The topology changed.** One shared `ui-browser` deployment serves every game, and each
+   *     game gets its own Route (`game-<shortId>.apps.<cluster-domain>`) created per-game by the
+   *     manager. A reverse proxy in front of `ui-browser` cannot same-origin an API whose host is
+   *     not known until a game is provisioned — so the SPA calls the game's own origin, and
+   *     `deploy/nginx/default.conf` is a plain static file server with no `/api` upstream.
+   *   - **The upstream work landed.** The server implements CORS (contracts.md §2.3): preflight
+   *     on `/api/*`, the request `Origin` echoed only when it is in `SCBG_CORS_ALLOWED_ORIGINS`,
+   *     `Authorization` + `Last-Event-ID` allowed, `Last-Event-ID` exposed, and `/admin/*`
+   *     deliberately excluded. The manager passes each game its allow-list at provision time.
+   *
+   * `''` still means same-origin and is still what a hand-run `npm run dev` uses (Vite's proxy —
+   * see vite.config.ts): a local server on `localhost:7070` and a local SPA on `localhost:5173`
+   * are two origins, and the dev proxy is the cheapest way to skip CORS setup on a scratch
+   * server. It is a DEV CONVENIENCE now, not the destination.
+   *
+   * Set from three places: the connect bar (manual), the `/join` handoff (`src/join/`, the normal
+   * path for a manager-launched game), and whatever was persisted last.
+   */
   baseUrl: string
   seats: ConsoleSeat[]
   adminToken?: string
