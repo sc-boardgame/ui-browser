@@ -156,15 +156,20 @@ const planets: PlanetState[] = [
       { id: 'tarsonis-slot1', ownerId: QUEEN_OF_BLADES, kind: 'unknown' },
       { id: 'tarsonis-slot2', ownerId: ALDARIS, kind: 'research' },
     ],
-    // Two groups seeded in DIFFERENT areas (0 and 2) of the SAME planet — directly
+    // Two groups seeded in DIFFERENT areas (0 and 1) of the SAME planet — directly
     // exercises the per-area membership / same-planet area→area move fix.
+    // [Cosmetic, doc .../iteration5/07 §B1 cross-check (b)] ug4's areaIndex was 2 (rendering
+    // bottom-right under the OLD, buggy anticlockwise CENTROIDS[3]); the B1 fix makes index 1 the
+    // clockwise bottom-right, so this is now 1 to keep depicting the same bottom-right position
+    // rather than silently flipping to bottom-left — no behavior here depends on which specific
+    // area is used, only that it differs from ug3's.
     unitGroups: [
       { id: 'ug3', ownerId: ARCTURUS, count: 2, areaIndex: 0, unitDefId: unitDefId('siegetank') },
       {
         id: 'ug4',
         ownerId: QUEEN_OF_BLADES,
         count: 1,
-        areaIndex: 2,
+        areaIndex: 1,
         unitDefId: unitDefId('hydralisk'),
       },
     ],
@@ -185,13 +190,18 @@ const planets: PlanetState[] = [
       { id: 'bhekarro-slot1', ownerId: QUEEN_OF_BLADES, kind: 'build' },
     ],
     // Two groups in different areas (1 and 2) of Bhekar Ro (areaCount 3).
+    // [Cosmetic, doc .../iteration5/07 §B1 cross-check (b)] the B1 fix swaps what indices 1/2
+    // mean for a 3-area planet (bottom-right/bottom-left, now clockwise not anticlockwise) — ug5
+    // and ug6 swap their areaIndex values too, so each still renders on the same visual side as
+    // before (firebat stays bottom-left, zergling stays bottom-right); the SET of areas used
+    // ({1, 2}) is unchanged.
     unitGroups: [
-      { id: 'ug5', ownerId: JIM_RAYNOR, count: 2, areaIndex: 1, unitDefId: unitDefId('firebat') },
+      { id: 'ug5', ownerId: JIM_RAYNOR, count: 2, areaIndex: 2, unitDefId: unitDefId('firebat') },
       {
         id: 'ug6',
         ownerId: QUEEN_OF_BLADES,
         count: 3,
-        areaIndex: 2,
+        areaIndex: 1,
         unitDefId: unitDefId('zergling'),
       },
     ],

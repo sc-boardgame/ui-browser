@@ -41,8 +41,8 @@ describe('2 areas — vertical split (left | right)', () => {
   })
 })
 
-describe('3 areas — "Y" with the stem DOWN (top wedge, two bottoms)', () => {
-  const [top, bl, br] = areaSnappoints(3, R)
+describe('3 areas — "Y" with the stem DOWN (top wedge, two bottoms), clockwise from top', () => {
+  const [top, br, bl] = areaSnappoints(3, R)
   it('the single top area is on the center X line (x ≈ 0)', () => {
     expect(Math.abs(top.local.x)).toBeLessThan(EPS)
   })
@@ -53,10 +53,10 @@ describe('3 areas — "Y" with the stem DOWN (top wedge, two bottoms)', () => {
     expect(br.local.z).toBeGreaterThan(0)
     expect(Math.sign(top.local.z)).toBe(-Math.sign(bl.local.z))
   })
-  it('the two bottom areas are X-mirror images at the same z', () => {
+  it('the two bottom areas are X-mirror images at the same z, clockwise from the top (index 1 = bottom-right, index 2 = bottom-left)', () => {
     expect(bl.local.x).toBeCloseTo(-br.local.x, 9)
-    expect(bl.local.x).toBeLessThan(0) // index 1 = bottom-left
-    expect(br.local.x).toBeGreaterThan(0) // index 2 = bottom-right
+    expect(br.local.x).toBeGreaterThan(0) // index 1 is on the right
+    expect(bl.local.x).toBeLessThan(0) // index 2 is on the left
     expect(bl.local.z).toBeCloseTo(br.local.z, 9)
   })
 })
@@ -64,11 +64,11 @@ describe('3 areas — "Y" with the stem DOWN (top wedge, two bottoms)', () => {
 describe('3-area centroids raised on the face (iteration 3, A3)', () => {
   const scale = R * AREA_SNAP_RADIUS_FRAC
   // Pre-iteration-3 reference values (the CENTROIDS[3] this replaced): top {u:0,v:1},
-  // bottom-left {u:-1,v:-1}, bottom-right {u:1,v:-1}. artToLocal's z = -v·scale, so a
+  // bottom-right {u:1,v:-1}, bottom-left {u:-1,v:-1}. artToLocal's z = -v·scale, so a
   // LARGER v means a MORE NEGATIVE (higher/"back") z — "raised" in local-z terms.
   const oldTopZ = -1 * scale
   const oldBottomZ = -(-1) * scale // = scale
-  const [top, bl, br] = areaSnappoints(3, R)
+  const [top, br, bl] = areaSnappoints(3, R)
 
   it('the top wedge moved further toward the back/top of the face (new v > old v => more negative z)', () => {
     expect(top.local.z).toBeLessThan(oldTopZ)
@@ -90,7 +90,7 @@ describe('3-area centroids raised on the face (iteration 3, A3)', () => {
   })
 })
 
-describe('2- and 4-area centroids are unchanged by the A3 raise', () => {
+describe('2- and 4-area centroids are unchanged in magnitude by the A3 raise', () => {
   it('2-area centroids match the original ±x, z=0 layout', () => {
     const snaps = areaSnappoints(2, R)
     const scale = R * AREA_SNAP_RADIUS_FRAC
@@ -99,28 +99,32 @@ describe('2- and 4-area centroids are unchanged by the A3 raise', () => {
     expect(snaps[1].local.x).toBeCloseTo(scale, 9)
     expect(snaps[1].local.z).toBeCloseTo(0, 9)
   })
-  it('4-area centroids match the original quadrant layout', () => {
+  it('4-area centroids are still the four quadrant corners, at the same scale (indices 2/3 fixed to be clockwise — see the dedicated describe block below)', () => {
     const snaps = areaSnappoints(4, R)
     const s = R * AREA_SNAP_RADIUS_FRAC
-    expect(snaps.map((sn) => sn.local)).toEqual([
-      { x: -s, z: -s },
-      { x: s, z: -s },
-      { x: -s, z: s },
-      { x: s, z: s },
-    ])
+    for (const sn of snaps) {
+      expect(Math.abs(sn.local.x)).toBeCloseTo(s, 9)
+      expect(Math.abs(sn.local.z)).toBeCloseTo(s, 9)
+    }
   })
 })
 
-describe('4 areas — quadrants (the four sign combinations)', () => {
+describe('4 areas — quadrants, clockwise from top-left (doc .../iteration5/07 §B1)', () => {
   const snaps = areaSnappoints(4, R)
-  it('produces exactly the four (±x, ±z) sign pairs in TL,TR,BL,BR order', () => {
+  it('produces exactly the four (±x, ±z) sign pairs in TL,TR,BR,BL order — "index 2 is on the right" (bottom-right), "index 3 is on the left" (bottom-left)', () => {
     const signs = snaps.map((s) => [Math.sign(s.local.x), Math.sign(s.local.z)])
     expect(signs).toEqual([
-      [-1, -1], // top-left  (v>0 => z<0)
-      [1, -1], // top-right
-      [-1, 1], // bottom-left
-      [1, 1], // bottom-right
+      [-1, -1], // 0 — top-left    (v>0 => z<0)
+      [1, -1], // 1 — top-right
+      [1, 1], // 2 — bottom-right (clockwise, NOT reading order)
+      [-1, 1], // 3 — bottom-left
     ])
+  })
+  it('index 2 is on the right (bottom-right, clockwise from top-left)', () => {
+    expect(snaps[2]!.local.x).toBeGreaterThan(0)
+  })
+  it('index 3 is on the left (bottom-left, clockwise from top-left)', () => {
+    expect(snaps[3]!.local.x).toBeLessThan(0)
   })
   it('all four are equidistant from center', () => {
     const d2 = snaps.map((s) => s.local.x ** 2 + s.local.z ** 2)

@@ -38,6 +38,16 @@
  *   overlay replacing the normal deposit readout); the naming is uniform, so `resourceArtPath`
  *   derives it rather than recording it per entry.
  *
+ * [Cross-check, doc .../iteration5/07 §B1 cross-check (a)] This manifest is NOT affected by the
+ * `src/scene/map/areas.ts` `CENTROIDS` index-transposition bug fixed alongside it. That bug is a
+ * pure SCREEN-GEOMETRY error (which on-disc wedge an `areaIndex` renders at); this manifest never
+ * touches screen geometry at all — every entry above was resolved by matching a card image's own
+ * printed (type, capacity) directly against `rulesEngine`'s `CatalogFixtures.resourceCards()` (a
+ * `(planetId, areaIndex, type, capacity)` table keyed the same way the ENGINE keys `areaIndex`,
+ * independent of how the UI happens to draw that area). Re-verified 2026-07-26 for Torus and
+ * Pridewater (the two planets with the most area-index churn in this file's history) against
+ * `docs/data/planets.csv` — both still match. No entry needed changing.
+ *
  * Public layout (a NEW namespace, deliberately not reusing the mock catalog's flat
  * `public/assets/resources/<slug>.jpg` files — those stay untouched, see `scripts/prep-assets.mjs`'s
  * pre-existing `RESOURCE_FILES`): `/assets/resources/cards/<slug>.jpg` /
