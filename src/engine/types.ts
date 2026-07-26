@@ -87,10 +87,13 @@ export interface ResourceCost {
  * matched against `legal-commands` (`useBuildableNow`, `matchBuildUnitDrop`) all the way to
  * submission. It is deliberately NOT the model-registry id — a consumer that needs to resolve a
  * 3D model (`src/scene/map/tokens/unitModels.ts`'s `UNIT_MODEL_DEFS`) strips it via
- * `wireUnitTypeToDefId` at the point of lookup (`buildModels.tsx`'s `ModelView`), never earlier:
- * carrying the stripped id this far was a live bug (a unit parked via the Building modal could
- * never be dragged to the map, because its legality/placement gates compared a stripped id
- * against the raw wire ids in `legal`).
+ * `unitModelFor`/`wireUnitTypeToDefId` at the point of lookup (`buildModels.tsx`'s `ModelView`,
+ * `BuildPlacementLayer.tsx`, `PendingUnitTokens.tsx` — see `unitModelFor`'s own header for why
+ * it's one shared helper), never earlier: carrying the stripped id this far was a live bug (a
+ * unit parked via the Building modal could never be dragged to the map, because its
+ * legality/placement gates compared a stripped id against the raw wire ids in `legal`). Skipping
+ * the strip at a lookup site is the INVERSE bug (the parking→map drag ghost / provisional model
+ * silently falling back to the race default) — both are now guarded by `unitModelFor.test.ts`.
  */
 export interface BuildableUnitDef {
   unitDefId: UnitDefId

@@ -29,7 +29,7 @@ import { usePlacementStore, getPlacementGround } from '../../state/placementStor
 import { DRAG_LIFT_Y, DROP_HIGHLIGHT_COLOR } from '../sceneConstants'
 import { makeOwnerVisuals } from './ownerColor'
 import { UnitModel } from './tokens/UnitModel'
-import { unitModelScale, unitModelUrl } from './tokens/unitModels'
+import { unitModelFor } from './tokens/unitModelFor'
 
 export function BuildPlacementLayer() {
   const drag = usePlacementStore((s) => s.drag) // discrete: mount/unmount only
@@ -53,12 +53,20 @@ export function BuildPlacementLayer() {
 
   // The placement is always the local player's own build, so the visuals come from their faction.
   const visuals = ownerVisuals(localPlayerId)
+  // `drag.unitDefId` is the WIRE-CONTRACT id (`PlacedItem.unitDefId` — see its doc comment), a
+  // raw race-prefixed catalog id in live mode (`terran_marine`), NOT the bare model-registry id
+  // `unitModelUrl`/`unitModelScale` key on. `unitModelFor` strips it at this point of lookup
+  // (mirroring `hud/build/buildModels.tsx`'s `ModelView`) — passing `drag.unitDefId` straight
+  // through here was the exact bug where the in-flight drag ghost always rendered the race's
+  // default unit. If a fifth model-lookup call site is ever added, route it through
+  // `unitModelFor` too rather than open-coding the strip again.
+  const { url, scale } = unitModelFor(drag.unitDefId, visuals.race)
   return (
     <UnitModel
       ref={floatRef}
-      modelUrl={unitModelUrl(drag.unitDefId, visuals.race)}
+      modelUrl={url}
       color={visuals.color}
-      scale={unitModelScale(drag.unitDefId)}
+      scale={scale}
       emissive={DROP_HIGHLIGHT_COLOR}
       emissiveIntensity={0.35}
     />

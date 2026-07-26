@@ -30,8 +30,7 @@ import type { Race } from '../../engine/types'
 import type { LeaderSlug } from '../../state/factions'
 import { UnitModel } from '../../scene/map/tokens/UnitModel'
 import { RouteMarkerToken } from '../../scene/map/tokens/RouteMarkerToken'
-import { unitModelScale, unitModelUrl } from '../../scene/map/tokens/unitModels'
-import { wireUnitTypeToDefId } from '../../live/projection/unitTypeDefId'
+import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
 import { UNIT_MODEL_HEIGHT } from '../../scene/sceneConstants'
 import { factionWorkerIconArt } from './buildAssets'
 import type { PlacedItemKind } from './buildComposition'
@@ -115,12 +114,15 @@ export function BuildLights() {
  * `unitDefId` arrives in the WIRE-CONTRACT id space (a `BuildableUnitDef.unitDefId` /
  * `PlacedItem.unitDefId` — see their docs in `engine/types.ts`/`buildComposition.ts`): the raw,
  * race-prefixed catalog id in live mode (`terran_marine`), or a mock fixture's single bare id
- * space. This is the ONE place that id gets stripped to the bare model-registry id
- * (`wireUnitTypeToDefId`, e.g. `terran_marine` -> `marine`) before resolving a model — deliberately
- * at the point of lookup, not earlier, so every other consumer of `unitDefId` (legality checks,
- * drop-target matching, the submitted `BuildUnit`) keeps comparing wire ids against wire ids.
- * `wireUnitTypeToDefId` is idempotent on an already-bare id (no recognized race prefix, no
- * underscores), so this is a no-op in mock mode — mock mode's rendering is unaffected. */
+ * space. Resolving a model here goes through `unitModelFor` (`scene/map/tokens/unitModelFor.ts`),
+ * which strips to the bare model-registry id (`wireUnitTypeToDefId`, e.g. `terran_marine` ->
+ * `marine`) at the point of lookup, not earlier, so every other consumer of `unitDefId` (legality
+ * checks, drop-target matching, the submitted `BuildUnit`) keeps comparing wire ids against wire
+ * ids. `unitModelFor`'s stripping is idempotent on an already-bare id (no recognized race prefix,
+ * no underscores), so this is a no-op in mock mode — mock mode's rendering is unaffected.
+ * `scene/map/BuildPlacementLayer.tsx` and `scene/map/tokens/PendingUnitTokens.tsx` resolve the
+ * same wire ids through the same helper, for the same reason — see `unitModelFor`'s own header for
+ * why it's shared rather than open-coded a third and fourth time. */
 export function ModelView({
   kind,
   unitDefId,
@@ -156,16 +158,10 @@ export function ModelView({
       </Suspense>
     )
   }
-  const modelDefId = unitDefId ? wireUnitTypeToDefId(unitDefId) : undefined
+  const { url, scale } = unitModelFor(unitDefId, race)
   return (
     <Suspense fallback={null}>
-      <UnitModel
-        modelUrl={unitModelUrl(modelDefId, race)}
-        color={color}
-        scale={unitModelScale(modelDefId)}
-        position={position}
-        opacity={opacity}
-      />
+      <UnitModel modelUrl={url} color={color} scale={scale} position={position} opacity={opacity} />
     </Suspense>
   )
 }
