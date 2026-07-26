@@ -9,6 +9,7 @@
  *    processed output), so this test also documents+guards the `barracks2.jpg` resolution outlier
  *    (arcturusmengsk's copy is 4267x4267; jimraynor's, same printed card, is 1024x1024).
  */
+import { existsSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
@@ -40,6 +41,24 @@ import {
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ASSETS_SRC = resolve(__dirname, '..', '..', 'assets')
+
+// `../assets` is the ~4 GB art SOURCE repo (raw scans), a separate checkout from this repo's
+// committed `public/assets`. Per `ce68d9c` (which skips the analogous manifest cross-checks —
+// `cardArtManifest.test.ts` / `eventCardArtManifest.test.ts` / `resourceArtManifest.test.ts` /
+// `planetManifest.test.ts` — at the CI-workflow level when `assets/` is absent): it is
+// deliberately NOT cloned in CI, because it would dominate every run's wall clock and the image
+// build doesn't need it. The cases below that read real source JPGs out of it (the full
+// leader x file sweep that cross-checks crop geometry against actual scans, incl. the
+// barracks2.jpg resolution-outlier check) are skipped — loudly — when it's missing; every
+// pure-math case above (synthetic seam profiles, scaleToHeight, BUILDING_FRONT_BAND, the
+// override-table consistency check, crop-rect geometry) needs no files on disk and always runs.
+const HAS_ASSETS_SRC = existsSync(ASSETS_SRC)
+if (!HAS_ASSETS_SRC) {
+  console.warn(
+    `::warning::art-source repo (${ASSETS_SRC}) not checked out — skipping the real-scan `
+    + 'sweep in scripts/buildArtCrop.test.ts (pure-math cases still run)',
+  )
+}
 
 describe('BUILDING_FRONT_BAND', () => {
   it('is one of the two valid values (a typo here silently breaks every track tab)', () => {
@@ -228,37 +247,46 @@ describe('BUILDING_FRONT_OVERRIDE guards drift against RACE_BUILDING_MARKER_FILE
 // --- real-asset sweep: every RACE_BUILDING_MARKER_FILES entry, every leader, must resolve ---
 
 describe('frontBandRect against the real source scans — full coverage sweep', () => {
-  async function rowMeansOfSourceFile(relPath) {
-    const fsPath = resolve(ASSETS_SRC, relPath)
-    const meta = await sharp(fsPath).metadata()
-    // Shrink width only (height held exactly to the source) — row means don't need full
-    // horizontal resolution, and this keeps the sweep fast across ~40 x 6-leader files.
-    const { data, info } = await sharp(fsPath)
-      .resize({ width: 64, height: meta.height, fit: 'fill' })
-      .removeAlpha()
-      .raw()
-      .toBuffer({ resolveWithObject: true })
-    return rowLuminanceMeans(data, info.width, info.height, info.channels)
-  }
-
-  for (const leader of LEADER_SLUGS) {
-    for (const file of buildingMarkerFilesForLeader(leader)) {
-      it(`${leader}/${file}: detects a seam or has an override, and yields a non-empty landscape band`, async () => {
-        const rowMeans = await rowMeansOfSourceFile(buildingMarkerSourceFile(leader, file))
-        const seamOrOverride = detectSeam(rowMeans) !== null || Object.prototype.hasOwnProperty.call(BUILDING_FRONT_OVERRIDE, file)
-        expect(seamOrOverride, `${leader}/${file}: no seam detected and no override entry`).toBe(true)
-
-        const band = frontBandRect(file, rowMeans)
-        expect(band.height, `${leader}/${file}: empty front band`).toBeGreaterThan(0)
-        // A full-width, front-only band should already read landscape before .trim() even runs —
-        // the strict aspect > 1.4 check (post-trim, on the processed PNG) lives in
-        // scripts/assetDimensions.test.ts; this is the pre-trim sanity floor.
-        const meta = await sharp(resolve(ASSETS_SRC, buildingMarkerSourceFile(leader, file))).metadata()
-        expect(meta.width / band.height).toBeGreaterThan(1)
-      })
+  // Source-reading only: needs every leader's real building-marker JPGs present under
+  // `../assets` (see the `HAS_ASSETS_SRC` comment above `ASSETS_SRC` for why that's skipped,
+  // loudly, when the ~4 GB art-source repo isn't checked out — e.g. in CI). A developer with
+  // `../assets` on disk still gets the full 42-case leader x file sweep; nothing here is weakened
+  // for them.
+  describe.skipIf(!HAS_ASSETS_SRC)('per-file sweep (requires ../assets)', () => {
+    async function rowMeansOfSourceFile(relPath) {
+      const fsPath = resolve(ASSETS_SRC, relPath)
+      const meta = await sharp(fsPath).metadata()
+      // Shrink width only (height held exactly to the source) — row means don't need full
+      // horizontal resolution, and this keeps the sweep fast across ~40 x 6-leader files.
+      const { data, info } = await sharp(fsPath)
+        .resize({ width: 64, height: meta.height, fit: 'fill' })
+        .removeAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true })
+      return rowLuminanceMeans(data, info.width, info.height, info.channels)
     }
-  }
 
+    for (const leader of LEADER_SLUGS) {
+      for (const file of buildingMarkerFilesForLeader(leader)) {
+        it(`${leader}/${file}: detects a seam or has an override, and yields a non-empty landscape band`, async () => {
+          const rowMeans = await rowMeansOfSourceFile(buildingMarkerSourceFile(leader, file))
+          const seamOrOverride = detectSeam(rowMeans) !== null || Object.prototype.hasOwnProperty.call(BUILDING_FRONT_OVERRIDE, file)
+          expect(seamOrOverride, `${leader}/${file}: no seam detected and no override entry`).toBe(true)
+
+          const band = frontBandRect(file, rowMeans)
+          expect(band.height, `${leader}/${file}: empty front band`).toBeGreaterThan(0)
+          // A full-width, front-only band should already read landscape before .trim() even runs —
+          // the strict aspect > 1.4 check (post-trim, on the processed PNG) lives in
+          // scripts/assetDimensions.test.ts; this is the pre-trim sanity floor.
+          const meta = await sharp(resolve(ASSETS_SRC, buildingMarkerSourceFile(leader, file))).metadata()
+          expect(meta.width / band.height).toBeGreaterThan(1)
+        })
+      }
+    }
+  })
+
+  // Pure lookup-table check — no files on disk needed — so it keeps running unconditionally
+  // even when the sweep above is skipped.
   it('BUILD_ASSET_LEADER_DIR covers the exact same leaders LEADER_SLUGS does (sweep completeness)', () => {
     for (const leader of LEADER_SLUGS) {
       expect(BUILD_ASSET_LEADER_DIR[leader]).toBeTruthy()
