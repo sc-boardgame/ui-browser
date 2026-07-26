@@ -150,6 +150,49 @@ export interface RaceBuildCosts {
   base: ResourceCost
 }
 
+/**
+ * One purchasable BUILDING option's catalog data (doc `09-build-overlay-step-flow.md` §3.1/§5) —
+ * keyed in `Catalog.buildings` by its `BuildingDefId` (the SAME wire id
+ * `PurchaseBuildingOrModule.upgrade.id`/`Upgrade.Building.id` carries), so a Buildings-page tile
+ * built from a `legal-commands` offer can look up its printed name / level / cost with no
+ * client-side derivation. Deliberately NOT derived from `Catalog.buildTracks` (that roster is the
+ * STATIC, unfiltered, catalog-wide list — see `BuildingTrack`'s own doc comment) — the Buildings
+ * page's source of truth is `legal`, never the catalog, per doc 09 §3.1; this map only resolves
+ * DISPLAY facts (name/level/cost) for whatever id `legal` already offered, the same "catalog
+ * supplies naming/pricing, never legality" role `Catalog.units` plays for `BuildableUnits`.
+ */
+export interface BuildingCatalogEntry {
+  id: string
+  race: Race
+  /** e.g. 'Barracks' — matches `BuildingTrack.buildingName` / `buildingMarkerFileForLevel`'s
+   *  `buildingName` parameter (both ultimately come from the same wire `printedName`). */
+  printedName: string
+  level: number
+  cost: ResourceCost
+}
+
+/**
+ * One purchasable MODULE option's catalog data. A `ModuleDefId` is the composite `{race, type}`
+ * the wire `Upgrade.Module.id` carries (never a single scalar) — `Catalog.modules` is keyed by
+ * `moduleCatalogKey(race, type)` (below) rather than a bare `type` string, since `type` alone
+ * collides across races. `type` is kept a bare `string` here (not a narrowed union) so this
+ * frozen, universally-importable contract doesn't need its own copy of the wire `ModuleType`
+ * enum — `hud/build/moduleMarkerIcons.ts`'s `ModuleType` is the validated, race-scoped local
+ * mirror callers narrow against before/after touching this map.
+ */
+export interface ModuleCatalogEntry {
+  race: Race
+  type: string
+  cost: ResourceCost
+}
+
+/** `(race, type)` -> the composite key `Catalog.modules` is indexed by — the ONE place this
+ *  format is spelled out, used both by the live projection (`projectCatalog.ts`, which builds the
+ *  map) and by `hud/build/buildCost.ts` (which looks it up), so the two can never drift apart. */
+export function moduleCatalogKey(race: Race, type: string): string {
+  return `${race}:${type}`
+}
+
 export interface Catalog {
   units: Record<UnitDefId, UnitDef> // buildable units (name only for the prototype)
   cards: Record<CardId, CardDef> // combat + event cards: id -> { name, art }
@@ -166,6 +209,15 @@ export interface Catalog {
   /** The build modal's per-race flat costs (worker/transport/base). Same live-vs-mock split as
    *  `buildTracks`. */
   raceBuildCosts: Record<Race, RaceBuildCosts>
+  /** Every currently-known purchasable building's display data, keyed by `BuildingDefId` — see
+   *  `BuildingCatalogEntry`'s own doc comment. LIVE from the rulesEngine catalog
+   *  (`projectCatalog.ts`); empty in mock mode (doc 09 §8 — the Buildings/Modules/Base pages are
+   *  live-only, so mock mode has nothing truthful to look up). */
+  buildings: Record<string, BuildingCatalogEntry>
+  /** Every currently-known purchasable module's display data, keyed by `moduleCatalogKey(race,
+   *  type)` — see `ModuleCatalogEntry`'s own doc comment. LIVE from the rulesEngine catalog; empty
+   *  in mock mode (same reason as `buildings` above). */
+  modules: Record<string, ModuleCatalogEntry>
 }
 
 // --- player-view subset (per-player redacted snapshot, GET /api/view) ---

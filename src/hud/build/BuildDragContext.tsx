@@ -88,7 +88,7 @@ export function BuildDragProvider({ children }: { children: ReactNode }) {
         if (!rect) return // no parking modal mounted → snap-back
         const pos = dropPositionInRect(rect, ev.clientX, ev.clientY)
         if (!pos) return // released outside the parking area → snap-back
-        addItem(active.kind, active.unitDefId, pos.x, pos.y)
+        addItem(active.kind, active.unitDefId, pos.x, pos.y, active.buildingDefId, active.moduleDefId)
       }
       window.addEventListener('pointermove', onMove)
       window.addEventListener('pointerup', onUp)

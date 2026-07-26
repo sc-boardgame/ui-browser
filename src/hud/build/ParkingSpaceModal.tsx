@@ -128,6 +128,8 @@ export function ParkingSpaceModal({
   const items = useBuildStore((s) => s.items)
   const clearItems = useBuildStore((s) => s.clearItems)
   const resourceCards = useGameStore((s) => s.localPlayer.resourceCards)
+  const buildings = useGameStore((s) => s.catalog.buildings)
+  const modules = useGameStore((s) => s.catalog.modules)
   const staged = useBuildStagingStore((s) => s.staged)
   const dropRef = useRef<HTMLDivElement | null>(null)
   const [hoveredItemId, setHoveredItemId] = useState<string | null>(null)
@@ -144,14 +146,14 @@ export function ParkingSpaceModal({
   }, [])
 
   const requested = useMemo(
-    () => totalCost(placedItemsToBuildItems(items), tracks, raceCosts),
-    [items, tracks, raceCosts],
+    () => totalCost(placedItemsToBuildItems(items), tracks, raceCosts, buildings, modules),
+    [items, tracks, raceCosts, buildings, modules],
   )
   const available = useMemo(() => availableFromStaging(staged, resourceCards), [staged, resourceCards])
 
   const hoveredItem = hoveredItemId ? items.find((it) => it.id === hoveredItemId) : undefined
   const hoveredCost = hoveredItem
-    ? itemCost(placedItemsToBuildItems([hoveredItem])[0]!, tracks, raceCosts)
+    ? itemCost(placedItemsToBuildItems([hoveredItem])[0]!, tracks, raceCosts, buildings, modules)
     : undefined
 
   return (

@@ -51,6 +51,15 @@ const MODULE_MARKER_FILE: Readonly<Record<ModuleType, string>> = {
   RESEARCH_AND_DEVELOPMENT: 'goldmodule.jpg',
 }
 
+/** `ModuleType` -> a printed display label for the Modules page tile (doc 09 §3.1's "printed
+ *  name" requirement — the wire contract carries no printed name for a module type at all, only
+ *  the bare enum, so this is the one place a human-readable label is spelled out). */
+export const MODULE_DISPLAY_NAME: Readonly<Record<ModuleType, string>> = {
+  SUPPLY: 'Supply Module',
+  AIR_SUPPORT: 'Air Support Module',
+  RESEARCH_AND_DEVELOPMENT: 'Research & Development Module',
+}
+
 /** `(race, moduleType)` pairs with NO marker art on disk — currently just Zerg's Supply module
  *  (`MOD-BG-020`: Zerg have no Supply module at all, so no marker was ever printed for it). Kept
  *  as an explicit exception set (rather than, say, a per-race copy of `MODULE_MARKER_FILE`) so the
@@ -108,4 +117,23 @@ export function moduleMarkerFile(race: Race, moduleType: ModuleType): string {
  * so whoever wires an actual `<ImageTile>`/`<ModelTile>` for the Modules or Base page does NOT
  * point it at the raw two-sided jpg — that would repeat the exact doubled-image defect this
  * codebase has already fixed three times.
+ *
+ * **UPDATE (Iteration 5, Stream 8 part C — doc 09 §3/§4/§11.2 known-item, resolved).** The warning
+ * above turned out to only apply to a FLAT `<img>`/`<ImageTile>` — a 3D MODEL is a different case,
+ * and this codebase already had the correct answer for it, just for a sibling asset: `base.jpg`
+ * (this exact two-sided-scan shape) is already painted onto `square.obj` for the map's `BaseMarker`
+ * (`scene/map/tokens/BaseMarker.tsx`/`useBaseMarkerModel.ts`), because `square.obj` is AUTHORED
+ * with a packed UV that maps its top (+Y) and bottom (−Y) REAL geometric faces onto the two halves
+ * of exactly this kind of image — trusting that authored UV (not reassigning a full-bleed one) is
+ * the fix, proven working there already. `hud/build/buildModels.tsx`'s `PackedMarker` (doc 09 §3.4)
+ * reuses that exact approach — `useBaseMarkerModel` verbatim — for `square.obj` (modules AND base)
+ * and, independently verified by inspecting `Trapezoid.obj`'s own `vt` coordinates, for
+ * `Trapezoid.obj` (buildings) too: a ~9%-of-height band near v=1 is excluded from BOTH its real
+ * faces' UV, matching this file's own measured colour-bar height (`rows ~16-64 of 1024` here;
+ * `COLOR_BAR_REFERENCE_ROWS = 85/1024` for buildings) almost exactly. So the PARKING-CANVAS 3D
+ * MODEL for all three families now paints the RAW scan correctly — see `buildModels.tsx`'s own
+ * header for the full account. The warning above still stands for exactly what it always meant: a
+ * FLAT tile (`ImageTile`, no packed-UV geometry to exploit) still shows the raw, uncropped,
+ * doubled-looking scan for modules/base (buildings alone have a real crop, `buildingMarkerFrontArt`)
+ * — an accepted, documented visual gap, not a defect, tracked in `10-known-limitations.md`.
  */

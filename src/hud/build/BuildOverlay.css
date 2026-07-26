@@ -254,6 +254,22 @@
   text-overflow: ellipsis;
 }
 
+/* ---- Iteration 5 (doc .../iteration5/09 §3/§4): Buildings/Modules/Base purchase tiles ---- */
+/* Wraps an <ImageTile> with its printed cost — the same `.build-modal__unit-grid` layout the
+   Units page's unit tiles already use, so all three pages read as one grid vocabulary. */
+
+.build-purchase-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.build-purchase-tile__cost {
+  font-size: 10px;
+  color: #9aa3b5;
+}
+
 /* ---- parking modal ---- */
 
 .parking-modal__header {

@@ -54,6 +54,7 @@ import type { Race, RaceBuildCosts } from '../../engine/types'
 import { useBuildableNow, useBuildableTransportNow, useBuildableWorkersNow, useIsLiveMode } from '../../live/liveReact'
 import { usePlacementStore } from '../../state/placementStore'
 import type { LeaderSlug } from '../../state/factions'
+import { useGameStore } from '../../state/gameStore'
 import { BuildLights, ModelView } from './buildModels'
 import type { BuildDragApi } from './buildDragApi'
 import { useBuildStore } from './buildStore'
@@ -112,17 +113,30 @@ function ParkedItem({
   const buildableUnitNow = useBuildableNow(item.unitDefId ?? '')
   const buildableWorkersNowValue = useBuildableWorkersNow()
   const buildableTransportNowValue = useBuildableTransportNow()
+  // [Iteration 5, Stream 8 part C] `building`/`module`/`base` deliberately have NO presence-check
+  // here (unlike the three pre-existing kinds) — a per-item "is this SPECIFIC upgrade/base legal
+  // right now" hook was judged not worth the extra surface for a purely cosmetic inert-tint; these
+  // three kinds always render at full opacity. This is a scope trim, not a legality shortcut: the
+  // drag is always allowed either way (`parkingUnitDraggability`'s `kind`-independent rule), and
+  // the server remains the sole legality authority at submit time regardless of this tint.
   const buildableNow =
     item.kind === 'unit'
       ? buildableUnitNow
       : item.kind === 'worker'
         ? buildableWorkersNowValue
-        : buildableTransportNowValue
+        : item.kind === 'transport'
+          ? buildableTransportNowValue
+          : true
   const { draggable, legalNow } = parkingUnitDraggability({ live, kind: item.kind, buildableNow })
   // "Always allow, but show it's illegal": a draggable item with no legal command right now dims
   // to the SAME opacity `BuildableUnits.css`'s `.hud-buildable-units__tile--inert` uses, so the
   // vocabulary reads as one system rather than a second invented affordance.
   const opacity = draggable && !legalNow ? INERT_OPACITY : 1
+
+  // `kind: 'building'` needs its track's printed name + the level actually on offer to resolve a
+  // marker file (`buildingMarkerFileForLevel`) — both live only in the catalog, keyed by the
+  // `BuildingDefId` this item carries; a stale/unknown id degrades to no marker (text/color only).
+  const buildingEntry = useGameStore((s) => (item.buildingDefId ? s.catalog.buildings[item.buildingDefId] : undefined))
 
   const onPointerDown = useParkingItemPress({
     item,
@@ -156,6 +170,9 @@ function ParkedItem({
         leaderSlug={leaderSlug}
         position={toWorld(item)}
         opacity={opacity}
+        buildingName={buildingEntry?.printedName}
+        level={buildingEntry?.level}
+        moduleType={item.moduleDefId?.type}
       />
     </group>
   )

@@ -620,6 +620,145 @@ content + drag-to-purchase (§3.1/§3.5), the Base tile + drag-to-area `BuildBas
 data-model additions for the two new `PlacedItemKind`s (§5), `isSubmitRelease` (§6), and payment
 composition for the new gestures (§7, unchanged — reuses the existing staging store as-is).
 
+### 13.12 Iteration 5, Stream 8 part C — Buildings/Modules/Base tile content, purchase/placement, and `isSubmitRelease`
+
+Finishes doc 09: everything part B's own "not built here" list named, plus the two extra items
+handed to this pass (the `order.owner` concern, and the two-sided art follow-up).
+
+**§3.1 — tile lists sourced from `legal`, never the catalog.** `commandBridge.ts` gained two
+enumerations, mirroring `buildableUnitDefIds`'s existing shape: `purchasableBuildingsFromLegal(legal)`
+(distinct `BuildingDefId`s with a legal `PurchaseBuildingOrModule` right now) and
+`purchasableModulesFromLegal(legal)` (distinct `{race, type}` `ModuleDefId`s). Both are pure
+enumerations over `legal` — no level/race/space-cap check anywhere in either function, which is the
+whole point: `BLG-BG-030/040`'s "one level above current, own race only" and `MOD-BG-010`'s module-
+space cap are enforced entirely by what the server chooses to put in `legal`. `live/liveReact.ts`'s
+`useBuildingsOnOffer()`/`useModulesOnOffer()` wrap them reactively (live-only, `[]` in mock mode);
+`hud/build/BuildingModal.tsx`'s `BuildingsModulesPage` renders one `<ImageTile>` per entry (§11.1's
+decision — flat art in the modal, a real model in the parking canvas) with its catalog-sourced
+printed name/level/cost (`Catalog.buildings`/`Catalog.modules`, new maps — see §5 below) for DISPLAY
+only, and the doc's required empty states ("no buildings/modules available this order") when a
+section is empty. The mandatory test ("a track at max level and a full module space both render as
+absent, no client-side filtering") is exactly this: those cases produce an empty `legal` slice, and
+the enumeration functions have no code path that could special-case them even if it wanted to.
+
+**§3.4/§4 — the two-sided art, resolved differently for the model vs. the flat tile.** Part A's
+`moduleMarkerIcons.ts` flagged module/base marker jpgs as confirmed two-sided with no verified crop,
+and warned against painting them onto a model "as if it were correct." Investigating further found
+this codebase already has the right technique for exactly this shape: `scene/map/tokens/
+BaseMarker.tsx`/`useBaseMarkerModel.ts` already paint the same two-sided `base.jpg` onto `square.obj`
+correctly, because `square.obj` is AUTHORED with a packed UV — its top/bottom REAL geometric faces
+each point at one half of a front/back-stacked image already. The defect the warning was guarding
+against (a doubled/squished image) only happens when code REASSIGNS a naive full-bleed UV onto a
+packed asset (`useZAxisMarkerModel.ts`'s own fix for a genuinely single-faced family) — trusting the
+authored UV, as `useBaseMarkerModel` already does, is the correct fix, not a repeat of the mistake.
+`hud/build/buildModels.tsx`'s new `PackedMarker` component reuses `useBaseMarkerModel` VERBATIM
+(its name is a historical artifact of its first caller, not a restriction on what it may texture)
+for `square.obj` (modules and base) and for `Trapezoid.obj` (buildings) — the latter independently
+verified by inspecting `Trapezoid.obj`'s own `vt` coordinates: a ~9%-of-height band near v=1 is
+excluded from BOTH its real faces' UV, matching this codebase's own measured building-marker
+colour-bar height almost exactly, strong evidence the model was authored for this exact source
+family. So the parking-canvas 3D model for all three kinds now correctly uses the RAW, uncropped
+scan (`buildingMarkerArt`, NOT `buildingMarkerFrontArt` — that processed crop is for the flat
+tile only, see below).
+
+The FLAT modal tile (buildings/modules/base — §11.1's `<ImageTile>`) has no packed-UV geometry to
+exploit, so this pass did NOT attempt a new, unverified crop for modules/base there (the effort/risk
+of a rushed hand-measurement pass across six leaders was judged not worth it, and doc 09 itself
+offers "render honestly" as the alternative to a hand-verified crop table). Buildings alone have a
+real, already-shipped crop (`buildingMarkerFrontArt`, Iteration 4) and use it. Modules/base show the
+RAW, uncropped, two-sided scan on the flat tile — a real, visible imperfection (an "off"-looking
+tall image in the tile), honestly documented rather than covered by a guessed-and-possibly-wrong
+crop. See `10-known-limitations.md` for the tracked entry, and `moduleMarkerIcons.ts`'s own trailing
+doc comment for the full account.
+
+**§4 — the Base page.** One tile, `base.jpg` (`marker/modules/`, via the pre-existing
+`scene/map/tokens/baseMarkerAssets.ts`) on `square.obj`. Unlike buildings/modules, a base has a map
+target: `live/buildDrop.ts` gained `resolveBasePlacementTarget` — a thin, honestly-named wrapper
+around the SAME shared search `resolveBuildPlacementTarget` uses (`findBuildDropTarget(..., false)`;
+the `unitDefId` parameter that search takes is only ever read on the `requireAccepts: true` branch
+neither base nor unit-placement's `false` branch takes, so passing `''` there is genuinely inert).
+`live/liveGestures.ts` gained `submitBuildBasePlacement`, unit-shaped exactly like
+`submitBuildPlacement`. The Base page tile itself carries no `legal`-presence gate of its own — like
+every other parked kind, the drag is "always allow, but show it's illegal" (the established
+`parkingDraggability.ts` rule), and the engine is the sole legality authority at submit time
+(`NoFriendlyUnitInArea`/`BaseAlreadyOnPlanet`/`BaseAlreadyBuiltThisOrder`/`AreaOccupiedByEnemy`).
+
+**§5 — the data model: a discriminated payload, not a stringified id.** `buildComposition.ts`'s
+`PlacedItemKind` gained `'building' | 'module' | 'base'`; `PlacedItem` gained `buildingDefId?:
+string` and `moduleDefId?: {race, type}` — kept as REAL typed fields (mirroring the pre-existing
+`unitDefId?` convention on the same interface), never a stringified composite id, which is the
+doc's actual concern about a `ModuleDefId` (a `{race, type}` composite — stringifying it invites
+exactly the id-space split a previous iteration postmortemed). `state/placementStore.ts`'s
+`PlacementDrag` — already a true discriminated union — gained matching `'building'/'module'/'base'`
+variants, each capturing its printed cost at drag-start (mirrors the pre-existing `worker`/
+`transport` convention). `engine/types.ts` gained `BuildingCatalogEntry`/`ModuleCatalogEntry` and
+`Catalog.buildings`/`Catalog.modules` (keyed by `BuildingDefId`/`moduleCatalogKey(race, type)`) —
+LIVE-projected by `projectCatalog.ts`'s two new functions, empty `{}` in mock mode (doc 09 §8).
+`buildCost.ts`'s `itemCost`/`totalCost` gained the two new `BuildItem` kinds and two new required
+params (`buildings`, `modules`) to resolve them — `base`'s cost needed no new lookup at all
+(`RaceBuildCosts.base` already existed). `placementDrag.ts` gained `releaseBuildingPlacement`/
+`releaseModulePlacement` (worker-shaped — no map target) and `releaseBasePlacement` (unit-shaped —
+raycast); `commandBridge.ts` gained `matchPurchaseBuildingOrModule`/`matchBuildBase`, both
+presence-only structural filters with no legality logic, following every other matcher's shape.
+
+**§6 — `isSubmitRelease`, and the decision taken.** Doc 09 flagged a real inconsistency: the
+maintainer's decision for the two new kinds ("only a release over the map submits; over another
+modal snaps back") is stricter than the shipped worker/transport rule (fires on ANY release outside
+the parking rect, including one over the Resources or Building modal). **The recommendation was
+taken: align them.** `buildComposition.ts`'s new `isSubmitRelease(parkingRect, otherModalRects, x,
+y)` is the one pure predicate (colocated-tested); `placementDrag.ts`'s `isSubmitReleaseNow` is its
+impure DOM-reading wrapper (finds the parking modal's own `.hud-modal` ancestor to exclude, guarded
+for the `node` vitest environment where `document` doesn't exist at all). It now gates `worker`,
+`transport` (a NEW gate — that release previously ran its raycast unconditionally, and a ground
+raycast doesn't consult the DOM at all, so a release visually over another modal could still hit
+whatever scene target happened to sit underneath it), `building`, and `module`. `unit`/`base` are
+UNCHANGED (still pure raycast, no rect gate) — doc 09 §6 names only the four; a raycast-resolved
+area drop already requires landing on a real registered target, which a DOM modal essentially never
+overlaps for those two. **This is a small, strictly-safer behaviour change to two shipped paths**
+(fewer releases fire, never more) — called out here and in `10-known-limitations.md`, per the doc's
+own instruction, rather than slipping it in silently.
+
+**§7 — payment, unchanged.** Both new submit functions (`submitPurchaseBuildingOrModulePlacement`,
+`submitBuildBasePlacement`) follow the exact `stagedToPaymentWire` → `withPayment` → `submitDirect`
+→ `buildStagingStore.consume(spent)` sequence every other placement gesture already uses, and submit
+the offered command VERBATIM (never hand-building the field list) — so the M10.4 `useSpecialDiscount`
+sequencing hazard doc 09 flags is a non-issue in either landing order.
+
+**The `order.owner` concern (handed over by part B, resolved here).** `flow.stack` is GLOBAL game
+state — `topFrame(view)` returning a `BuildFrame` does not mean it is the VIEWER's own. Confirmed
+reachable: `BuildableUnits.tsx`'s "Build" button opens the overlay with no gate at all (not on whose
+turn it is), so a player can have their own idle overlay open while a DIFFERENT player's Execution
+turn is actively resolving that player's own Build order — every client shares one re-seeded
+`wireView`, so the bystander's overlay would otherwise silently walk that other player's steps in
+lockstep. Fixed in `buildStepFlow.ts`'s `buildPageForStep`: it now also requires `top.order.owner
+=== view.player` (both public, un-redacted fields — only which PLANET a face-down order sits on is
+withheld, an unrelated memory element) before returning a page, mirroring `commandBridge.ts`'s own
+`viewerOwnsTopOrder` shape. One extra `if`, no client-side rulebook — reading a public field the
+wire already provides. Tested in `buildStepFlow.test.ts`.
+
+**Known limitation, not fixed here.** The parked `building`/`module`/`base` items in the parking
+canvas do NOT get the inert/warning-tint presence check unit/worker/transport items have
+(`useBuildableNow`/`useBuildableWorkersNow`/`useBuildableTransportNow`'s per-kind equivalent) — a
+deliberate scope trim (a purely cosmetic hint, not a correctness gap: the drag is always allowed
+either way, and the server remains the sole legality authority at submit time regardless). See
+`10-known-limitations.md`.
+
+**Tests**: `buildComposition.test.ts` (`isSubmitRelease`, the new `PlacedItemKind`s'
+`placedItemsToBuildItems` projection), `buildCost.test.ts` (`buildingCost`/`moduleCost`, the grown
+`itemCost`/`totalCost`), `commandBridge.test.ts` (`matchPurchaseBuildingOrModule`, `matchBuildBase`,
+`purchasableBuildingsFromLegal`/`purchasableModulesFromLegal`), `liveGestures.test.ts`
+(`submitPurchaseBuildingOrModulePlacement`, `submitBuildBasePlacement`), `buildDrop.test.ts`
+(`resolveBasePlacementTarget`), `placementDrag.test.ts` (the three new release rules, plus the
+worker/transport tests updated for the `isSubmitReleaseNow` gate), `projectCatalog.test.ts`
+(`projectBuildingCatalog`/`projectModuleCatalog` via the new `Catalog.buildings`/`Catalog.modules`,
+`uiRaceToWireRace`/`wireRaceToUiRace`), and `buildStepFlow.test.ts` (the `order.owner` guard).
+
+**Could not verify without a running server**: which of a `PackedMarker`'s two real geometric faces
+ends up visibly "up" in the parking canvas (the model's own authored UV was inspected/reasoned about
+statically, not confirmed by looking at a rendered frame) — a cosmetic follow-up if wrong (a
+one-line rotation), not a data-integrity issue; and the whole flow's actual look/feel, which doc
+09 §9 itself says only a screenshot pass against a real server can confirm.
+
 ---
 
 [← 12 · The live map](./12-live-map.md) · [Overview](../ui-design.md)

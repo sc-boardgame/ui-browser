@@ -141,7 +141,7 @@ export function BuildOverlay() {
         dismissOnEscape={false}
         className={dragClass}
       >
-        <BuildingModal race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} />
+        <BuildingModal race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} raceCosts={raceCosts} />
       </Modal>
 
       <Modal

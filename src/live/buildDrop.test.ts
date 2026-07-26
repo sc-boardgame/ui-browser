@@ -5,6 +5,7 @@ import { setLiveCameraController } from './cameraRegistry'
 import {
   BUILD_DROP_RADIUS,
   handleBuildUnitDrop,
+  resolveBasePlacementTarget,
   resolveBuildPlacementTarget,
   resolveTransportPlacementTarget,
 } from './buildDrop'
@@ -215,6 +216,103 @@ describe('resolveBuildPlacementTarget', () => {
     expect(resolveBuildPlacementTarget('marine', 10, 20)?.targetId).toBe('tarsonis#area0')
     handleBuildUnitDrop('marine', 10, 20)
     expect(near).toHaveBeenCalledWith({ kind: 'buildUnit', id: 'marine' })
+  })
+})
+
+// ── Iteration 5, Stream 8 part C (doc 09 §4): parked-base release → planet area ────────────────
+//
+// `resolveBasePlacementTarget` is a thin, honestly-named wrapper around the SAME shared search
+// `resolveBuildPlacementTarget` uses (`findBuildDropTarget(..., false)`) — a base has no
+// `unitDefId` to pass, but that parameter is only ever read on the `requireAccepts: true` branch
+// neither caller here takes. These pin: it finds the same kind of target (structural, area-only,
+// never `accepts()`), and it agrees with `resolveBuildPlacementTarget` about which target wins
+// when both would resolve the exact same release.
+
+describe('resolveBasePlacementTarget', () => {
+  beforeEach(() => {
+    useUiStore.setState({ dropTargets: {} })
+    setLiveCameraController(null)
+  })
+  afterEach(() => {
+    setLiveCameraController(null)
+  })
+
+  const area = (over: Partial<DropTarget> & { id: string }): DropTarget =>
+    makeTarget({ planetId: 'tarsonis', areaIndex: 0, ...over })
+
+  it('returns null when no camera controller is registered', () => {
+    useUiStore.getState().registerDropTarget(area({ id: 'tarsonis#area0' }))
+    expect(resolveBasePlacementTarget(10, 20)).toBeNull()
+  })
+
+  it('returns null when the ground raycast misses (off-map)', () => {
+    setLiveCameraController({ groundHitFromClient: () => null })
+    useUiStore.getState().registerDropTarget(area({ id: 'tarsonis#area0' }))
+    expect(resolveBasePlacementTarget(10, 20)).toBeNull()
+  })
+
+  it('reports the nearest area target, its planet/area, and the raw ground hit', () => {
+    setLiveCameraController({ groundHitFromClient: () => ({ x: 1.5, z: -2.5 }) })
+    useUiStore.getState().registerDropTarget(
+      area({ id: 'tarsonis#area0', worldAnchor: { x: 1.5, y: 0, z: -3.4 }, areaIndex: 0 }),
+    )
+    useUiStore.getState().registerDropTarget(
+      area({ id: 'tarsonis#area1', worldAnchor: { x: 1.5, y: 0, z: -2.6 }, areaIndex: 1 }),
+    )
+
+    expect(resolveBasePlacementTarget(10, 20)).toEqual({
+      targetId: 'tarsonis#area1',
+      uiPlanetId: 'tarsonis',
+      areaIndex: 1,
+      ground: { x: 1.5, z: -2.5 },
+    })
+  })
+
+  it('resolves even when accepts() would reject the payload — legality is deferred to submitBuildBasePlacement', () => {
+    setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
+    useUiStore.getState().registerDropTarget(
+      area({ id: 'tarsonis#area0', worldAnchor: { x: 0.1, y: 0, z: 0 }, accepts: () => false }),
+    )
+    expect(resolveBasePlacementTarget(10, 20)).toEqual({
+      targetId: 'tarsonis#area0',
+      uiPlanetId: 'tarsonis',
+      areaIndex: 0,
+      ground: { x: 0, z: 0 },
+    })
+  })
+
+  it('never calls accepts() at all', () => {
+    setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
+    const accepts = vi.fn(() => false)
+    useUiStore.getState().registerDropTarget(area({ id: 'tarsonis#area0', accepts }))
+    resolveBasePlacementTarget(10, 20)
+    expect(accepts).not.toHaveBeenCalled()
+  })
+
+  it('returns null for a non-area target (a route snappoint) rather than guessing', () => {
+    setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
+    useUiStore.getState().registerDropTarget(
+      makeTarget({ id: 'route-tarsonis-braken', worldAnchor: { x: 0, y: 0, z: 0 } }),
+    )
+    expect(resolveBasePlacementTarget(10, 20)).toBeNull()
+  })
+
+  it('returns null on genuinely empty space', () => {
+    setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
+    expect(resolveBasePlacementTarget(10, 20)).toBeNull()
+  })
+
+  it('agrees with resolveBuildPlacementTarget about which target wins — the shared search, two callers', () => {
+    setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
+    useUiStore.getState().registerDropTarget(
+      area({ id: 'tarsonis#area0', worldAnchor: { x: 1, y: 0, z: 0 } }),
+    )
+    useUiStore.getState().registerDropTarget(
+      area({ id: 'braken#area0', worldAnchor: { x: 2.4, y: 0, z: 0 }, planetId: 'braken' }),
+    )
+
+    expect(resolveBasePlacementTarget(10, 20)?.targetId).toBe('tarsonis#area0')
+    expect(resolveBuildPlacementTarget('marine', 10, 20)?.targetId).toBe('tarsonis#area0')
   })
 })
 

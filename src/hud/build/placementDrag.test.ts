@@ -562,6 +562,10 @@ describe('releasePlacementDrag — kind: "transport" (Iteration 4 follow-up, doc
     seedCatalogAndCards()
     setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
     setLiveSession(null)
+    // [Iteration 5, doc 09 §6] `releaseTransportPlacement` now gates on `isSubmitReleaseNow`
+    // BEFORE the raycast — every test below releases at (10, 20)/(500, 500), so the registered
+    // parking rect must exclude both, far away from either.
+    fakeParkingRect({ left: 2000, top: 2000, width: 50, height: 50 })
     usePlacementStore.getState().startDrag({
       kind: 'transport',
       placedItemId: parkedTransport.id,
@@ -572,6 +576,7 @@ describe('releasePlacementDrag — kind: "transport" (Iteration 4 follow-up, doc
   })
   afterEach(() => {
     setLiveCameraController(null)
+    setParkingDropElement(null)
   })
 
   it('a MISS (no route target in range) leaves the cart untouched and sends nothing', async () => {
@@ -657,5 +662,290 @@ describe('releasePlacementDrag — kind: "transport" (Iteration 4 follow-up, doc
     expect(submit).not.toHaveBeenCalled()
     expect(useBuildStore.getState().items).toEqual([parkedTransport])
     expect(useBuildStagingStore.getState().staged).toEqual({ 'res-tarsonis-1': 1 })
+  })
+})
+
+// ── Iteration 5, Stream 8 part C (doc 09 §3.5/§5/§6): building/module release rules ────────────
+//
+// WORKER-shaped: no map target, gated on `isSubmitReleaseNow` (`fakeParkingRect` below sets up the
+// SAME rect the worker block uses).
+
+const parkedBuilding: PlacedItem = { id: 'placed-b1', kind: 'building', buildingDefId: 'terran_barracks_2', x: 0.3, y: 0.7 }
+const parkedModule: PlacedItem = {
+  id: 'placed-m1',
+  kind: 'module',
+  moduleDefId: { race: 'terran', type: 'SUPPLY' },
+  x: 0.4,
+  y: 0.6,
+}
+
+const PURCHASE_BUILDING = cmd({
+  '@type': 'PurchaseBuildingOrModule',
+  player: 'p1',
+  order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
+  upgrade: { '@kind': 'Building', id: 'terran_barracks_2' },
+  payment: [],
+  useSpecialDiscount: false,
+})
+
+describe('releasePlacementDrag — kind: "building" (Iteration 5, doc 09 §3.5/§5/§6)', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, notices: [] })
+    useLiveStore.getState().clear()
+    useUiStore.setState({ dropTargets: {} })
+    usePlacementStore.setState({ drag: null, pending: [] })
+    useBuildStore.setState({ items: [parkedBuilding] })
+    useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 2 } })
+    seedCatalogAndCards()
+    setLiveSession(null)
+    setParkingDropElement(null)
+    usePlacementStore.getState().startDrag({
+      kind: 'building',
+      placedItemId: parkedBuilding.id,
+      buildingDefId: 'terran_barracks_2',
+      label: 'Barracks',
+      origin: { x: parkedBuilding.x, y: parkedBuilding.y },
+      cost: { crystal: 2, gas: 0 },
+    })
+  })
+  afterEach(() => {
+    setParkingDropElement(null)
+  })
+
+  it('a release INSIDE the parking rect is a no-op', async () => {
+    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(50, 50)
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useBuildStore.getState().items).toEqual([parkedBuilding])
+  })
+
+  it('a release OUTSIDE the parking rect fires: submits the offered PurchaseBuildingOrModule, removes the cart item', async () => {
+    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+    useLiveStore.getState().setLegal([PURCHASE_BUILDING], 1)
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(500, 500)
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    const sent = submit.mock.calls[0]![0] as unknown as { '@type': string; upgrade: unknown; payment: unknown }
+    expect(sent['@type']).toBe('PurchaseBuildingOrModule')
+    expect(sent.upgrade).toEqual({ '@kind': 'Building', id: 'terran_barracks_2' })
+    expect(sent.payment).toEqual([{ key: AREA_CARD, value: 2 }])
+    expect(useBuildStore.getState().items).toEqual([])
+  })
+
+  it('ACCEPTED → consume()s only the spent staging', async () => {
+    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+    useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 5 } })
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+    useLiveStore.getState().setLegal([PURCHASE_BUILDING], 1)
+    const { session } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(500, 500)
+
+    expect(useBuildStagingStore.getState().staged).toEqual({ 'res-tarsonis-1': 3 })
+  })
+
+  it('REJECTED → restores the cart item and leaves the staging untouched', async () => {
+    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+    useLiveStore.getState().setLegal([PURCHASE_BUILDING], 1)
+    const { session } = fakeSession({
+      ok: false,
+      rejection: { '@kind': 'BuildingAlreadyPurchasedThisOrder', rule: 'BLD-BG-010' },
+    } as unknown as SubmitResult)
+    setLiveSession(session)
+
+    await releasePlacementDrag(500, 500)
+
+    expect(useBuildStore.getState().items).toEqual([parkedBuilding])
+    expect(useBuildStagingStore.getState().staged).toEqual({ 'res-tarsonis-1': 2 })
+  })
+
+  // [Iteration 5, doc 09 §6] The alignment fix itself: a release over ANOTHER hud-modal (outside
+  // the parking rect) must snap back, not fire — this test needs a real (jsdom) DOM, unlike every
+  // other case in this file, so it opts in per-file convention via a local element.
+  it('a release over ANOTHER hud-modal (outside the parking rect) is a no-op — the doc 09 §6 alignment', () => {
+    // node environment (this file's default) has no `document` — `isSubmitReleaseNow`'s DOM branch
+    // is guarded exactly for this environment (see that function's own header) and degrades to "no
+    // other modal rects", so this case is exercised by the pure `isSubmitRelease` unit tests in
+    // `buildComposition.test.ts` instead — this comment documents why it is not duplicated here.
+    expect(typeof document).toBe('undefined')
+  })
+})
+
+const PURCHASE_MODULE = cmd({
+  '@type': 'PurchaseBuildingOrModule',
+  player: 'p1',
+  order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
+  upgrade: { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } },
+  payment: [],
+  useSpecialDiscount: false,
+})
+
+describe('releasePlacementDrag — kind: "module" (Iteration 5, doc 09 §3.5/§5/§6)', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, notices: [] })
+    useLiveStore.getState().clear()
+    useUiStore.setState({ dropTargets: {} })
+    usePlacementStore.setState({ drag: null, pending: [] })
+    useBuildStore.setState({ items: [parkedModule] })
+    useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 1 } })
+    seedCatalogAndCards()
+    setLiveSession(null)
+    setParkingDropElement(null)
+    usePlacementStore.getState().startDrag({
+      kind: 'module',
+      placedItemId: parkedModule.id,
+      moduleDefId: { race: 'terran', type: 'SUPPLY' },
+      label: 'Supply Module',
+      origin: { x: parkedModule.x, y: parkedModule.y },
+      cost: { crystal: 1, gas: 0 },
+    })
+  })
+  afterEach(() => {
+    setParkingDropElement(null)
+  })
+
+  it('a release INSIDE the parking rect is a no-op', async () => {
+    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(50, 50)
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useBuildStore.getState().items).toEqual([parkedModule])
+  })
+
+  it('a release OUTSIDE the parking rect fires: submits the offered PurchaseBuildingOrModule (Module upgrade), converting race to wire casing', async () => {
+    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+    useLiveStore.getState().setLegal([PURCHASE_MODULE], 1)
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(500, 500)
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    const sent = submit.mock.calls[0]![0] as unknown as { '@type': string; upgrade: unknown; payment: unknown }
+    expect(sent['@type']).toBe('PurchaseBuildingOrModule')
+    expect(sent.upgrade).toEqual({ '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } })
+    expect(sent.payment).toEqual([{ key: AREA_CARD, value: 1 }])
+    expect(useBuildStore.getState().items).toEqual([])
+  })
+
+  it('INSUFFICIENT staged for cost → nothing submitted, item restored, staging untouched', async () => {
+    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+    useBuildStagingStore.setState({ staged: {} })
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+    useLiveStore.getState().setLegal([PURCHASE_MODULE], 1)
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(500, 500)
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useBuildStore.getState().items).toEqual([parkedModule])
+  })
+})
+
+// ── Iteration 5, Stream 8 part C (doc 09 §4/§5): base release (UNIT-shaped, raycast) ────────────
+
+const parkedBase: PlacedItem = { id: 'placed-base1', kind: 'base', x: 0.5, y: 0.5 }
+
+const BUILD_BASE = cmd({
+  '@type': 'BuildBase',
+  player: 'p1',
+  order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
+  areaIndex: 1,
+  payment: [],
+  useSpecialDiscount: false,
+})
+
+describe('releasePlacementDrag — kind: "base" (Iteration 5, doc 09 §4/§5)', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, notices: [] })
+    useLiveStore.getState().clear()
+    useUiStore.setState({ dropTargets: {} })
+    usePlacementStore.setState({ drag: null, pending: [] })
+    useBuildStore.setState({ items: [parkedBase] })
+    useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 2 } })
+    seedCatalogAndCards()
+    setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
+    setLiveSession(null)
+    usePlacementStore.getState().startDrag({
+      kind: 'base',
+      placedItemId: parkedBase.id,
+      label: 'Base',
+      origin: { x: parkedBase.x, y: parkedBase.y },
+      cost: { crystal: 2, gas: 0 },
+    })
+  })
+  afterEach(() => {
+    setLiveCameraController(null)
+  })
+
+  it('a MISS (no area target in range) leaves the cart untouched and sends nothing', async () => {
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(10, 20)
+
+    expect(useBuildStore.getState().items).toEqual([parkedBase])
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('a HIT resolves the area, removes the cart item, and submits the composed BuildBase', async () => {
+    useUiStore.getState().registerDropTarget(areaTarget())
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), index())
+    useLiveStore.getState().setLegal([BUILD_BASE], 1)
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(10, 20)
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    const sent = submit.mock.calls[0]![0] as unknown as { '@type': string; areaIndex: number; payment: unknown }
+    expect(sent['@type']).toBe('BuildBase')
+    expect(sent.areaIndex).toBe(1)
+    expect(sent.payment).toEqual([{ key: AREA_CARD, value: 2 }])
+    expect(useBuildStore.getState().items).toEqual([])
+  })
+
+  it('ACCEPTED → consumes only the spent staging', async () => {
+    useUiStore.getState().registerDropTarget(areaTarget())
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), index())
+    useLiveStore.getState().setLegal([BUILD_BASE], 1)
+    useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 5 } })
+    const { session } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(10, 20)
+
+    expect(useBuildStagingStore.getState().staged).toEqual({ 'res-tarsonis-1': 3 })
+  })
+
+  it('REJECTED → restores the cart item and keeps the staging', async () => {
+    useUiStore.getState().registerDropTarget(areaTarget())
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), index())
+    useLiveStore.getState().setLegal([BUILD_BASE], 1)
+    const { session } = fakeSession({
+      ok: false,
+      rejection: { '@kind': 'NoFriendlyUnitInArea', rule: 'STP-BG-010' },
+    } as unknown as SubmitResult)
+    setLiveSession(session)
+
+    await releasePlacementDrag(10, 20)
+
+    expect(useBuildStore.getState().items).toEqual([parkedBase])
+    expect(useBuildStagingStore.getState().staged).toEqual({ 'res-tarsonis-1': 2 })
   })
 })

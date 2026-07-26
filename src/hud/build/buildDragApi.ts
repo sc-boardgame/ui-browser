@@ -5,13 +5,20 @@
  * provider. See `BuildDragContext.tsx` for the full rationale of the shared-controller design.
  */
 import { createContext, useContext } from 'react'
+import type { Race } from '../../engine/types'
 import type { PlacedItemKind } from './buildComposition'
+import type { ModuleType } from './moduleMarkerIcons'
 
-/** What a drag carries: the kind to place, an optional unit id (for `kind: 'unit'`), plus purely
- *  presentational hints for the floating ghost (a text label and the faction color swatch). */
+/** What a drag carries: the kind to place, an optional per-kind id (`unitDefId` for `kind:
+ *  'unit'`, `buildingDefId` for `kind: 'building'`, `moduleDefId` for `kind: 'module'` — `kind:
+ *  'base'`/`'worker'`/`'transport'` carry none, matching `PlacedItem`'s own per-kind optional
+ *  fields), plus purely presentational hints for the floating ghost (a text label and the faction
+ *  color swatch). */
 export interface BuildDragPayload {
   kind: PlacedItemKind
   unitDefId?: string
+  buildingDefId?: string
+  moduleDefId?: { race: Race; type: ModuleType }
   label: string
   color: string
   /**

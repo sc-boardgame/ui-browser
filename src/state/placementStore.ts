@@ -24,15 +24,31 @@
  * That is the honest, architecture-consistent behaviour. Do NOT close it with a `gameStore.seed` /
  * `viewSeq` subscription that guesses which new `UnitGroup` corresponds to our command — that
  * would be a second update path of exactly the kind §2.4 forbids.
+ *
+ * [Iteration 5, Stream 8 part C — doc 09 §5] `PlacementDrag` gained `'building' | 'module' |
+ * 'base'` — the Buildings/Modules/Base pages' own parking→map (or parking→anywhere-outside, for
+ * building/module) placement gestures, alongside the pre-existing `'unit'`/`'worker'`/
+ * `'transport'`. Each captures its printed cost at drag-START (`buildCost.ts`'s `buildingCost`/
+ * `moduleCost`, resolved once by `placementDrag.ts`'s `useParkingItemPress` from the
+ * `Catalog.buildings`/`Catalog.modules` maps already threaded down) — the SAME "capture once at
+ * start, don't re-derive at release" convention `worker`/`transport`'s own `cost` field already
+ * uses, for the same reason (see this union's pre-existing header note on `worker`/`transport`).
  */
 import { create } from 'zustand'
-import type { ResourceCost } from '../engine/types'
+import type { Race, ResourceCost } from '../engine/types'
+
+/** Local mirror of `hud/build/moduleMarkerIcons.ts`'s `ModuleType` (itself a local mirror of the
+ *  wire `sc-console/core` type) — kept in sync manually. `state/**` stays free of a `hud/**`
+ *  import (this file must be readable from `scene/**` too, and there is no established `hud <->
+ *  scene` edge — see this module's own header), the same reason that file gives for not importing
+ *  the wire type directly. */
+export type ModuleType = 'SUPPLY' | 'AIR_SUPPORT' | 'RESEARCH_AND_DEVELOPMENT'
 
 /** Mirrors `hud/build/buildComposition.ts`'s `PlacedItemKind` — kept in sync manually, the same
  *  convention `state/uiStore.ts`'s `DragKind` mirror already uses, since `state/**` stays free of
  *  a `hud/**` import (this file must be readable from `scene/**` too, and there is no established
  *  `hud ↔ scene` edge — see this module's own header). */
-export type PlacementDragKind = 'unit' | 'worker' | 'transport'
+export type PlacementDragKind = 'unit' | 'worker' | 'transport' | 'building' | 'module' | 'base'
 
 /**
  * The parking-cart item currently in flight over the map. A discriminated union on `kind`
@@ -75,6 +91,37 @@ export type PlacementDrag =
       origin: { x: number; y: number }
       /** The printed cost for this race's transport build — see the union's own header for why
        *  this is captured here rather than re-derived at release time. */
+      cost: ResourceCost
+    }
+  | {
+      kind: 'building'
+      placedItemId: string
+      /** The `BuildingDefId` (`PurchaseBuildingOrModule.upgrade.id` when the upgrade is a
+       *  Building) — the same wire id `matchPurchaseBuildingOrModule` structurally filters on. */
+      buildingDefId: string
+      label: string
+      origin: { x: number; y: number }
+      /** Captured at drag-start from `Catalog.buildings` — see this union's own header. */
+      cost: ResourceCost
+    }
+  | {
+      kind: 'module'
+      placedItemId: string
+      /** The composite `ModuleDefId` (`PurchaseBuildingOrModule.upgrade.id` when the upgrade is a
+       *  Module) — never stringified (see `buildComposition.ts`'s header on this same point). */
+      moduleDefId: { race: Race; type: ModuleType }
+      label: string
+      origin: { x: number; y: number }
+      /** Captured at drag-start from `Catalog.modules`. */
+      cost: ResourceCost
+    }
+  | {
+      kind: 'base'
+      placedItemId: string
+      label: string
+      origin: { x: number; y: number }
+      /** Captured at drag-start from `Catalog.raceBuildCosts[race].base` — same field the Units
+       *  page's `worker`/`transport` costs already come from, no new lookup needed. */
       cost: ResourceCost
     }
 

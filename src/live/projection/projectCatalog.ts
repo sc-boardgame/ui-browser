@@ -22,12 +22,14 @@
  * separately-landable follow-up — see docs/design/ui-design/10-known-limitations.md.
  */
 import type { CatalogIndex, Faction, Race as WireRace } from 'sc-console/core'
-import { cardId, planetId, unitDefId } from '../../engine/types'
+import { cardId, moduleCatalogKey, planetId, unitDefId } from '../../engine/types'
 import type {
   BuildableUnitDef,
+  BuildingCatalogEntry,
   BuildingTrack,
   Catalog,
   CardDef,
+  ModuleCatalogEntry,
   PlanetMeta,
   Race,
   RaceBuildCosts,
@@ -97,8 +99,25 @@ function combatCardArtById(catalog: CatalogIndex): ReadonlyMap<number, string> {
  *  `Record<Race, ...>` below so all three keys are always present (never a partial record). */
 const WIRE_RACES: WireRace[] = ['TERRAN', 'PROTOSS', 'ZERG']
 
-/** Wire `Race` ('TERRAN'/'PROTOSS'/'ZERG') -> UI `Race` ('terran'/'protoss'/'zerg'). */
+/** Wire `Race` ('TERRAN'/'PROTOSS'/'ZERG') -> UI `Race` ('terran'/'protoss'/'zerg'). Exported (in
+ *  addition to the private table this wraps) because `live/liveReact.ts`'s `useModulesOnOffer`
+ *  needs the same conversion `projectModuleCatalog` uses below, converting `legal`'s wire-shaped
+ *  `ModuleDefId`s into the UI-shaped race `hud/build/**` compares against — kept as one function
+ *  here (the one place the wire<->UI race mapping already lives) rather than a second copy. */
+export function wireRaceToUiRace(race: WireRace): Race {
+  return WIRE_RACE_TO_UI[race]
+}
+
 const WIRE_RACE_TO_UI: Record<WireRace, Race> = { TERRAN: 'terran', PROTOSS: 'protoss', ZERG: 'zerg' }
+
+/** The reverse of `WIRE_RACE_TO_UI` — UI `Race` -> wire `Race`. Exported (unlike its sibling)
+ *  because a caller outside this file needs it: `live/liveGestures.ts`'s
+ *  `submitPurchaseBuildingOrModulePlacement` converts a `PlacementDrag`'s UI-side `moduleDefId.race`
+ *  back to the wire shape `matchPurchaseBuildingOrModule` structurally compares against. Kept here
+ *  (the one place the wire<->UI race mapping already lives) rather than a second copy. */
+export function uiRaceToWireRace(race: Race): WireRace {
+  return race === 'terran' ? 'TERRAN' : race === 'protoss' ? 'PROTOSS' : 'ZERG'
+}
 
 const ZERO_COST: ResourceCost = { crystal: 0, gas: 0 }
 
@@ -186,6 +205,40 @@ function projectRaceBuildCosts(catalog: CatalogIndex): Record<Race, RaceBuildCos
   return result
 }
 
+/**
+ * The Buildings-page display map (doc 09 §3.1/§5): every catalog `BuildingDefJson`, keyed by its
+ * own wire id — the SAME id `PurchaseBuildingOrModule.upgrade.id` carries, so a Buildings-page
+ * tile built from a `legal` offer can look its printed name/level/cost up with one map read, no
+ * derivation. Unlike `projectBuildTracks` (grouped by track, filtered to a resolvable
+ * `unlocksUnit`), this is a flat, total re-keying of `catalog.raw.buildings` — every entry is kept
+ * (including a level-1 starting building, never offered by `legal` but harmless to carry).
+ */
+function projectBuildingCatalog(catalog: CatalogIndex): Record<string, BuildingCatalogEntry> {
+  const result: Record<string, BuildingCatalogEntry> = {}
+  for (const b of catalog.raw.buildings ?? []) {
+    result[b.id] = {
+      id: b.id,
+      race: WIRE_RACE_TO_UI[b.race],
+      printedName: b.printedName,
+      level: b.level,
+      cost: toResourceCost(b.cost),
+    }
+  }
+  return result
+}
+
+/** The Modules-page display map (doc 09 §3.1/§5): every catalog `ModuleDefJson`, keyed by
+ *  `moduleCatalogKey(race, type)` — a `ModuleDefId` is the composite `{race, type}` the wire
+ *  `Upgrade.Module.id` carries, so a bare `type` key would collide across races. */
+function projectModuleCatalog(catalog: CatalogIndex): Record<string, ModuleCatalogEntry> {
+  const result: Record<string, ModuleCatalogEntry> = {}
+  for (const m of catalog.raw.modules ?? []) {
+    const race = WIRE_RACE_TO_UI[m.id.race]
+    result[moduleCatalogKey(race, m.id.type)] = { race, type: m.id.type, cost: toResourceCost(m.cost) }
+  }
+  return result
+}
+
 export function projectCatalog(catalog: CatalogIndex): Catalog {
   const units: Record<string, UnitDef> = {}
   for (const u of catalog.raw.units ?? []) {
@@ -236,5 +289,7 @@ export function projectCatalog(catalog: CatalogIndex): Catalog {
     resourceHeaders: { ...RESOURCE_HEADERS },
     buildTracks: projectBuildTracks(catalog),
     raceBuildCosts: projectRaceBuildCosts(catalog),
+    buildings: projectBuildingCatalog(catalog),
+    modules: projectModuleCatalog(catalog),
   }
 }

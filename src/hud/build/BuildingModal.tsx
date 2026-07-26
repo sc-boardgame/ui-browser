@@ -25,13 +25,29 @@
  * — mock mode has no `BuildFrame`/`legal` list at all, so it renders exactly what it always has,
  * with no button.
  */
-import type { Race } from '../../engine/types'
+import type { Race, RaceBuildCosts } from '../../engine/types'
 import type { BuildingTrack } from '../../engine/types'
 import type { LeaderSlug } from '../../state/factions'
-import { useIsLiveMode, useBuildPage, useCanPassBuildStep } from '../../live/liveReact'
+import { useGameStore } from '../../state/gameStore'
+import {
+  useIsLiveMode,
+  useBuildPage,
+  useBuildingsOnOffer,
+  useCanPassBuildStep,
+  useModulesOnOffer,
+} from '../../live/liveReact'
 import { submitPassBuildStep } from '../../live/liveGestures'
-import { buildingMarkerFrontArt, factionWorkerIconArt, transportIconArt } from './buildAssets'
-import { buildingMarkerFile } from './buildTrackIcons'
+import { baseMarkerArt } from '../../scene/map/tokens/baseMarkerAssets'
+import {
+  buildingMarkerFrontArt,
+  factionWorkerIconArt,
+  moduleMarkerArt,
+  transportIconArt,
+} from './buildAssets'
+import { buildingMarkerFile, buildingMarkerFileForLevel } from './buildTrackIcons'
+import { buildingCost, moduleCost } from './buildCost'
+import { MODULE_DISPLAY_NAME, moduleMarkerFile } from './moduleMarkerIcons'
+import type { ModuleType } from './moduleMarkerIcons'
 import { ImageTile } from './ImageTile'
 import { ModelTile } from './ModelTile'
 import { useBuildStore } from './buildStore'
@@ -164,33 +180,134 @@ function UnitsPage({
   )
 }
 
-/** Page 2 — Buildings (top) and Modules (below). [PLACEHOLDER] — the tile content (from
- *  `liveStore.legal`'s `PurchaseBuildingOrModule` offers, never the catalog) and the drag-to-
- *  purchase gesture are doc 09 §3's scope, owned by a different stream. This body only carries the
- *  page router here so that page 2 renders SOMETHING truthful (not the Units content, which would
- *  misleadingly suggest units are still purchasable at this step) while that work lands. */
-function BuildingsModulesPage() {
+/** A small `◆N ▲N` cost readout — the same symbol vocabulary `ParkingSpaceModal.tsx`'s per-item
+ *  hover chip already uses (no new arithmetic, no new icon set). */
+function CostReadout({ cost }: { cost: { crystal: number; gas: number } }) {
   return (
-    <div className="build-modal__units">
-      <h3 className="build-modal__subtitle">Buildings &amp; Modules</h3>
-      <p className="build-modal__empty">
-        TODO(doc 09 §3): buildings/modules tile content + drag-to-purchase, sourced from{' '}
-        <code>legal-commands</code>&apos; offered <code>PurchaseBuildingOrModule</code>s.
-      </p>
+    <span className="build-purchase-tile__cost">
+      {cost.crystal}◆ {cost.gas}▲
+    </span>
+  )
+}
+
+/** One purchasable tile (building or module): the flat `<ImageTile>` (doc 09 §11.1 — flat art in
+ *  the modal, the real model lives in the parking canvas) plus its printed name/cost. */
+function PurchaseTile({
+  label,
+  cost,
+  src,
+  kind,
+  buildingDefId,
+  moduleDefId,
+  color,
+}: {
+  label: string
+  cost: { crystal: number; gas: number }
+  src: string
+  kind: 'building' | 'module' | 'base'
+  buildingDefId?: string
+  moduleDefId?: { race: Race; type: ModuleType }
+  color: string
+}) {
+  return (
+    <div className="build-purchase-tile">
+      <ImageTile kind={kind} label={label} color={color} src={src} buildingDefId={buildingDefId} moduleDefId={moduleDefId} />
+      <CostReadout cost={cost} />
     </div>
   )
 }
 
-/** Page 3 — Base. [PLACEHOLDER] — the tile content and drag-to-area placement are doc 09 §4's
- *  scope, owned by a different stream. See `BuildingsModulesPage`'s own comment for why this is a
- *  distinct honest page rather than falling back to page 1's content. */
-function BasePage() {
+/**
+ * Page 2 — Buildings (top) and Modules (below). Doc 09 §3.1's whole point: the tile list is
+ * `legal`'s currently-offered `PurchaseBuildingOrModule`s (`useBuildingsOnOffer`/
+ * `useModulesOnOffer`, `live/liveReact.ts`), NEVER the catalog — a track already at its own max
+ * level, a full module space, or a wrong-race option simply never appears here, because the
+ * server never offered it; there is no client-side filter anywhere in this component. `Catalog.
+ * buildings`/`Catalog.modules` (live-projected) are consulted ONLY for DISPLAY data (printed
+ * name/level/cost) for an id `legal` already named — never to decide whether to show it.
+ */
+function BuildingsModulesPage({ color, leaderSlug }: { color: string; leaderSlug: LeaderSlug }) {
+  const buildingIds = useBuildingsOnOffer()
+  const moduleOffers = useModulesOnOffer()
+  const buildingsCatalog = useGameStore((s) => s.catalog.buildings)
+  const modulesCatalog = useGameStore((s) => s.catalog.modules)
+
+  return (
+    <>
+      <div className="build-modal__units">
+        <h3 className="build-modal__subtitle">Buildings</h3>
+        <div className="build-modal__unit-grid">
+          {buildingIds.map((id) => {
+            const entry = buildingsCatalog[id]
+            const printedName = entry?.printedName ?? id
+            const level = entry?.level
+            const file = level !== undefined ? buildingMarkerFileForLevel(printedName, level) : ''
+            // Processed FRONT-FACE crop (`buildingMarkerFrontArt`) — this is the flat 2D tile, the
+            // same art family `TrackTab` already uses for the same reason (see that component's
+            // own header on why the raw two-sided scan looks broken here).
+            const src = file ? buildingMarkerFrontArt(leaderSlug, file) : ''
+            return (
+              <PurchaseTile
+                key={id}
+                kind="building"
+                buildingDefId={id}
+                label={printedName}
+                cost={buildingCost(id, buildingsCatalog)}
+                src={src}
+                color={color}
+              />
+            )
+          })}
+          {buildingIds.length === 0 && <p className="build-modal__empty">no buildings available this order</p>}
+        </div>
+      </div>
+
+      <div className="build-modal__divider" />
+
+      <div className="build-modal__units">
+        <h3 className="build-modal__subtitle">Modules</h3>
+        <div className="build-modal__unit-grid">
+          {moduleOffers.map((offer) => {
+            const key = `${offer.race}:${offer.type}`
+            const file = moduleMarkerFile(offer.race, offer.type)
+            // RAW two-sided scan — no processed front-face crop exists yet for this family (see
+            // `moduleMarkerIcons.ts`'s trailing doc comment and `10-known-limitations.md`); the
+            // flat tile shows the whole two-sided scan rather than a guessed/wrong crop.
+            const src = file ? moduleMarkerArt(leaderSlug, file) : ''
+            return (
+              <PurchaseTile
+                key={key}
+                kind="module"
+                moduleDefId={offer}
+                label={MODULE_DISPLAY_NAME[offer.type]}
+                cost={moduleCost(offer, modulesCatalog)}
+                src={src}
+                color={color}
+              />
+            )
+          })}
+          {moduleOffers.length === 0 && <p className="build-modal__empty">no modules available this order</p>}
+        </div>
+      </div>
+    </>
+  )
+}
+
+/**
+ * Page 3 — Base (doc 09 §4). Shown whenever the derived page is `BASE` (`BuildingModal`'s own
+ * router, below) — one tile, `base.jpg` (`marker/modules/`, the RAW two-sided scan — same reason
+ * as the module tiles above), no `legal` gate of its own: like every other parked kind, the drag
+ * is "always allow, but show it's illegal" (`parkingDraggability.ts`'s established rule) and the
+ * engine is the sole legality authority at submit time (`NoFriendlyUnitInArea`/
+ * `BaseAlreadyOnPlanet`/`BaseAlreadyBuiltThisOrder`/`AreaOccupiedByEnemy`).
+ */
+function BasePage({ color, leaderSlug, raceCosts }: { color: string; leaderSlug: LeaderSlug; raceCosts: RaceBuildCosts }) {
   return (
     <div className="build-modal__units">
       <h3 className="build-modal__subtitle">Base</h3>
-      <p className="build-modal__empty">
-        TODO(doc 09 §4): the base tile + drag-to-area placement (<code>BuildBase</code>).
-      </p>
+      <div className="build-modal__unit-grid">
+        <PurchaseTile kind="base" label="Base" cost={raceCosts.base} src={baseMarkerArt(leaderSlug)} color={color} />
+      </div>
     </div>
   )
 }
@@ -200,11 +317,13 @@ export function BuildingModal({
   color,
   leaderSlug,
   tracks,
+  raceCosts,
 }: {
   race: Race
   color: string
   leaderSlug: LeaderSlug
   tracks: BuildingTrack[]
+  raceCosts: RaceBuildCosts
 }) {
   const live = useIsLiveMode()
   const page = useBuildPage()
@@ -223,8 +342,8 @@ export function BuildingModal({
       {effectivePage === 'UNITS' && (
         <UnitsPage race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} />
       )}
-      {effectivePage === 'UPGRADES' && <BuildingsModulesPage />}
-      {effectivePage === 'BASE' && <BasePage />}
+      {effectivePage === 'UPGRADES' && <BuildingsModulesPage color={color} leaderSlug={leaderSlug} />}
+      {effectivePage === 'BASE' && <BasePage color={color} leaderSlug={leaderSlug} raceCosts={raceCosts} />}
 
       {/* [Iteration 5, doc 09 §2] Live-only (§8) — mock mode has no PassBuildStep to submit, so no
           button exists there at all, gated on `live` here at the component entry rather than on

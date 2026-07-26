@@ -26,6 +26,33 @@
  * plain object so this module never needs to import anything from `hud/**` (forbidden — `live/**`
  * must never import `hud/**`, `src/live/importBoundary.test.ts` rule 2) or `state/**` stores
  * directly; dependency injection keeps the trigger condition testable with no store/React at all.
+ *
+ * ## The `order.owner` guard (Iteration 5, Stream 8 part C — flagged by part B, resolved here)
+ *
+ * `wire.state.flow.stack` (`view.state.flow.stack`, per `view.ts`'s own doc comment) is GLOBAL
+ * game state, not scoped to the viewer — it is whichever frame the WHOLE GAME is currently
+ * resolving, regardless of who is looking. `topFrame(view)` returning a `BuildFrame` therefore
+ * does NOT mean it's YOUR `BuildFrame`.
+ *
+ * Is this reachable? Yes: `hud/bottom/BuildableUnits.tsx`'s "Build" button opens the overlay
+ * unconditionally (`useBuildStore.getState().openOverlay`, no gate at all — not on whose turn it
+ * is, not on whether the local player has an order of their own in flight). So a player can open
+ * their OWN idle Build overlay while a DIFFERENT player's Execution turn is actively resolving that
+ * other player's own Build order. Every client shares one re-seeded `wireView` (`liveWiring.ts`'s
+ * "one coalesced re-seed", hookup guide §2.4) — so the moment the acting player's `flow.stack`
+ * head becomes THEIR `BuildFrame`, every OTHER player's idle overlay would, without this guard,
+ * derive that SAME step and silently walk its own page through UNITS → UPGRADES → BASE in lockstep
+ * with a game it has no part in — an observed player's build order paging a bystander's own modal.
+ *
+ * `OrderId.owner` (`ids.ts`) is the fact that closes this: `BuildFrame.order.owner` is public (an
+ * `OrderId`'s owner/type/index identity is never redacted — only which PLANET a face-down order
+ * sits on is withheld, per `PLAN-BG-060`/`docs/architecture.md §6`, an entirely different
+ * memory element). `buildPageForStep` now requires `top.order.owner === view.player` (`view.player`
+ * is the VIEWER's own id, always present and un-redacted) before returning a page at all — a
+ * `BuildFrame` open for anyone else's order derives `null`, the same "no page" result as no
+ * `BuildFrame` being open at all. This costs one extra `if`, mirrors `viewerOwnsTopOrder`'s own
+ * "compare against `view.player`" shape in `commandBridge.ts`, and needs no client-side rulebook —
+ * it's reading a public field the wire already provides, never guessing intent.
  */
 import { topFrame } from 'sc-console/core'
 import type { PlayerView as WirePlayerView } from 'sc-console/core'
@@ -46,6 +73,9 @@ export type BuildPage = 'UNITS' | 'UPGRADES' | 'BASE'
 export function buildPageForStep(view: WirePlayerView): BuildPage | null {
   const top = topFrame(view)
   if (!top || top['@kind'] !== 'BuildFrame') return null
+  // See this module's header: `flow.stack` is global, so a `BuildFrame` at the top of the stack
+  // may belong to a DIFFERENT player's own Build order. Only ever derive a page for YOUR OWN.
+  if (top.order.owner !== view.player) return null
   return top.step
 }
 

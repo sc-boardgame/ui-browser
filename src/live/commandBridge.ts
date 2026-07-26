@@ -26,6 +26,7 @@ import {
   topFrame,
 } from 'sc-console/core'
 import type {
+  BuildBase,
   BuildTransport,
   BuildUnit,
   BuildWorkers,
@@ -33,11 +34,14 @@ import type {
   CommandType,
   DeclineBasePlacement,
   ExecuteOrder,
+  ModuleType,
   MoveUnit,
   PassBuildStep,
   PlaceBase,
   PlaceOrder,
   PlayerView as WirePlayerView,
+  PurchaseBuildingOrModule,
+  Race,
   RevealOrder,
   Rejection,
   RouteId,
@@ -330,6 +334,107 @@ export function buildableTransportRoutesNow(legal: readonly Command[]): Readonly
  *  (one open `BuildFrame` per acting player); `>1` is defensive, not expected. */
 export function matchPassBuildStep(legal: readonly Command[]): GestureMatch {
   return match(legal.filter((c): c is PassBuildStep => c['@type'] === 'PassBuildStep'))
+}
+
+// ── Buildings/Modules page: PurchaseBuildingOrModule (Iteration 5, doc 09 §3/§5/§6) ─────────
+//
+// A parked building/module release (outside the parking rect AND not over another modal —
+// `isSubmitRelease`, `buildComposition.ts`) has no map target either, exactly like `BuildWorkers`
+// — so this matcher needs only the legal set + which specific upgrade the gesture names, never a
+// `(uiPlanetId, areaIndex)` shape. Presence-only, structural filter on the `Upgrade` union's own
+// `@kind` tag — no legality logic (doc 09's own "presence-only matchers" instruction): `BLG-BG-
+// 030/040`'s "next level only" rule and `MOD-BG-010`'s module-space cap are entirely the server's
+// to enforce; this only asks "did the server offer exactly this upgrade."
+
+/** A parked building/module release → the legal `PurchaseBuildingOrModule` for that SPECIFIC
+ *  upgrade, if any. At most one candidate is ever legal for one upgrade id (a building level or a
+ *  module type+race names one thing), so `>1` is defensive, not expected. */
+export function matchPurchaseBuildingOrModule(
+  legal: readonly Command[],
+  gesture:
+    | { kind: 'building'; buildingDefId: string }
+    | { kind: 'module'; moduleDefId: { race: Race; type: ModuleType } },
+): GestureMatch {
+  const candidates = legal.filter((c): c is PurchaseBuildingOrModule => {
+    if (c['@type'] !== 'PurchaseBuildingOrModule') return false
+    const upgrade = c.upgrade
+    if (gesture.kind === 'building') {
+      return upgrade['@kind'] === 'Building' && upgrade.id === gesture.buildingDefId
+    }
+    return (
+      upgrade['@kind'] === 'Module' &&
+      upgrade.id.race === gesture.moduleDefId.race &&
+      upgrade.id.type === gesture.moduleDefId.type
+    )
+  })
+  return match(candidates)
+}
+
+/**
+ * Distinct `BuildingDefId`s currently on offer via a legal `PurchaseBuildingOrModule` — the
+ * Buildings section's ENTIRE source of truth (doc 09 §3.1): `legal`, never the catalog. Rendering
+ * the catalog and filtering client-side would re-implement `BLG-BG-030/040`'s "one level above
+ * current" rule and its own-race-only restriction; enumerating `legal` implements none of that —
+ * it just reports what the server already decided. A track already at its max level, or a
+ * different race's building, simply never appears here because the server never offers it — no
+ * `if` anywhere checks a level or a race. Preserves `legal`'s own order; de-duplicates (though the
+ * server is not expected to ever repeat one id).
+ */
+export function purchasableBuildingsFromLegal(legal: readonly Command[]): string[] {
+  const seen = new Set<string>()
+  const ids: string[] = []
+  for (const c of legal) {
+    if (c['@type'] !== 'PurchaseBuildingOrModule' || c.upgrade['@kind'] !== 'Building') continue
+    if (seen.has(c.upgrade.id)) continue
+    seen.add(c.upgrade.id)
+    ids.push(c.upgrade.id)
+  }
+  return ids
+}
+
+/** Distinct `ModuleDefId`s (`{race, type}`) currently on offer — the Modules section's entire
+ *  source of truth, mirroring `purchasableBuildingsFromLegal` exactly (see that function's own
+ *  doc). A race's module-space cap (`MOD-BG-010`) or Zerg's absent Supply module (`MOD-BG-020`)
+ *  are enforced entirely by what the server chooses to include here — nothing here re-derives
+ *  either rule. */
+export function purchasableModulesFromLegal(legal: readonly Command[]): { race: Race; type: ModuleType }[] {
+  const seen = new Set<string>()
+  const result: { race: Race; type: ModuleType }[] = []
+  for (const c of legal) {
+    if (c['@type'] !== 'PurchaseBuildingOrModule' || c.upgrade['@kind'] !== 'Module') continue
+    const { race, type } = c.upgrade.id
+    const key = `${race}:${type}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    result.push({ race, type })
+  }
+  return result
+}
+
+// ── Base page: BuildBase (Iteration 5, doc 09 §4) ────────────────────────────────────────────
+//
+// Unlike buildings/modules, a base HAS a map target (an area) — so this mirrors `matchBuildUnitDrop`
+// exactly: `BuildBase` carries only `areaIndex` (no `planet` field, `rulesEngine/docs/
+// api-reference.md` §3.4), meaningful only for whichever planet the active `BuildFrame` names, so
+// the drop planet must first be confirmed to BE the frame's planet before filtering by area.
+
+/** A parked-base release on a planet area → the legal `BuildBase` for that area, if any. Mirrors
+ *  `matchBuildUnitDrop`'s "confirm drop planet == active BuildFrame planet, then filter by area"
+ *  shape (see that matcher's own doc comment for the false-positive risk this guards against). */
+export function matchBuildBase(
+  legal: readonly Command[],
+  wireView: WirePlayerView,
+  gesture: { toUiPlanetId: string; toAreaIndex: number },
+): GestureMatch {
+  const top = topFrame(wireView)
+  const framePlanet = top && top['@kind'] === 'BuildFrame' ? top.planet : undefined
+  if (framePlanet === undefined || engineToUiPlanetId(framePlanet) !== gesture.toUiPlanetId) {
+    return match([])
+  }
+  const candidates = legal.filter(
+    (c): c is BuildBase => c['@type'] === 'BuildBase' && c.areaIndex === gesture.toAreaIndex,
+  )
+  return match(candidates)
 }
 
 // ── the one submit path ────────────────────────────────────────────────────────────────────

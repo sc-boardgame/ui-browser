@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import { CatalogIndex } from 'sc-console/core'
 import type { CatalogJson } from 'sc-console/core'
-import { cardId, planetId, unitDefId } from '../../engine/types'
+import { cardId, moduleCatalogKey, planetId, unitDefId } from '../../engine/types'
 import type { Race } from '../../engine/types'
-import { projectCatalog, EVENT_CARD_ID_OFFSET, uiEventCardId } from './projectCatalog'
+import { projectCatalog, EVENT_CARD_ID_OFFSET, uiEventCardId, uiRaceToWireRace, wireRaceToUiRace } from './projectCatalog'
 import { sampleCatalog } from './__fixtures__/sampleWireView'
 import { mockCatalog } from '../../engine/fixtures/catalog'
 import { UNIT_MODEL_DEFS } from '../../scene/map/tokens/unitModels'
@@ -339,5 +339,102 @@ describe('projectCatalog buildTracks / raceBuildCosts', () => {
         }
       }
     }
+  })
+
+  // ── Iteration 5, Stream 8 part C (doc 09 §3.1/§5): the Buildings-page display map ────────────
+
+  it('projects a flat buildings map keyed by BuildingDefId, carrying printedName/level/cost', () => {
+    // buildTracksCatalog() below mints ids `${race}_${track}_${index+1}` — the FIRST track's
+    // 3rd (last) unit is Ghost, unlocked by Barracks level 3.
+    expect(projected.buildings['terran_first_3']).toEqual({
+      id: 'terran_first_3',
+      race: 'terran',
+      printedName: 'Barracks',
+      level: 3,
+      cost: { crystal: 1, gas: 0 }, // buildTracksCatalog()'s fixed building cost, see that helper
+    })
+  })
+
+  it('projects one buildings entry per catalog building, across every race', () => {
+    const ids = Object.keys(projected.buildings)
+    // 3 races x 3 tracks x 3 levels each (BUILD_TRACK_TABLE, this file's own fixture table).
+    expect(ids.length).toBeGreaterThanOrEqual(9)
+    expect(projected.buildings['protoss_first_1']?.race).toBe('protoss')
+    expect(projected.buildings['zerg_first_1']?.race).toBe('zerg')
+  })
+})
+
+// ── Iteration 5, Stream 8 part C (doc 09 §3.1/§5): the Modules-page display map ─────────────────
+
+function moduleCatalog(): CatalogIndex {
+  const modules: CatalogJson['modules'] = [
+    { id: { race: 'TERRAN', type: 'SUPPLY' }, cost: { mineral: 1, gas: 0 }, componentCount: 4, abilities: [] },
+    { id: { race: 'PROTOSS', type: 'SUPPLY' }, cost: { mineral: 1, gas: 0 }, componentCount: 3, abilities: [] },
+    // Zerg has NO Supply module entry at all (MOD-BG-020) — the fixture deliberately omits it,
+    // mirroring the real catalog rather than special-casing an empty cost.
+  ]
+  const raw: CatalogJson = {
+    schemaVersion: 16,
+    cards: [],
+    units: [],
+    planets: [],
+    normalOrderTokenCounts: [],
+    specialOrderTokenCounts: [],
+    buildings: [],
+    workers: [],
+    transports: [],
+    bases: [],
+    modules,
+    resourceCards: [],
+    permanentResources: [],
+    eventCards: [],
+    combatCardHandLimit: [],
+    ordersPerRound: 0,
+    factionCardPool: [],
+    startingUnits: [],
+    startingWorkers: [],
+    startingTransports: [],
+    eventDeckRemovalCounts: [],
+    moduleSpaceLimit: [],
+    specialVictoryObjectives: [],
+  }
+  return new CatalogIndex(raw)
+}
+
+describe('projectCatalog modules', () => {
+  const projected = projectCatalog(moduleCatalog())
+
+  it('projects a modules map keyed by moduleCatalogKey(race, type), carrying cost', () => {
+    expect(projected.modules[moduleCatalogKey('terran', 'SUPPLY')]).toEqual({
+      race: 'terran',
+      type: 'SUPPLY',
+      cost: { crystal: 1, gas: 0 },
+    })
+    expect(projected.modules[moduleCatalogKey('protoss', 'SUPPLY')]).toEqual({
+      race: 'protoss',
+      type: 'SUPPLY',
+      cost: { crystal: 1, gas: 0 },
+    })
+  })
+
+  it('Zerg has no SUPPLY entry at all (MOD-BG-020) — an absence, not a zero-cost stand-in', () => {
+    expect(projected.modules[moduleCatalogKey('zerg', 'SUPPLY')]).toBeUndefined()
+  })
+})
+
+// ── uiRaceToWireRace / wireRaceToUiRace ──────────────────────────────────────────────────────
+
+describe('uiRaceToWireRace / wireRaceToUiRace', () => {
+  it('round-trips every race both directions', () => {
+    const races: Race[] = ['terran', 'protoss', 'zerg']
+    for (const race of races) {
+      expect(wireRaceToUiRace(uiRaceToWireRace(race))).toBe(race)
+    }
+  })
+
+  it('maps to the expected wire spelling', () => {
+    expect(uiRaceToWireRace('terran')).toBe('TERRAN')
+    expect(uiRaceToWireRace('protoss')).toBe('PROTOSS')
+    expect(uiRaceToWireRace('zerg')).toBe('ZERG')
   })
 })

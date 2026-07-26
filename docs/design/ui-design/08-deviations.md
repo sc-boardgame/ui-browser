@@ -380,6 +380,44 @@ does not by itself make an accidental few-pixel slip any more or less likely to 
 If click-vs-remove still reads as too easy to trigger once live testing resumes, that is a follow-up
 tuning question, not something this fix changed.
 
+### Iteration 5, Stream 8 part C — `isSubmitRelease`: a deliberate, strictly-safer change to two SHIPPED release paths
+
+Doc `09-build-overlay-step-flow.md` §6 named a real inconsistency, not a bug in either path taken
+alone: the maintainer's decision for the two NEW gestures this pass adds (building/module purchase)
+is *"only a release over the map submits; a release over another modal snaps back."* The shipped
+worker release rule (Iteration 4 follow-up) is looser — it fires on ANY release outside the parking
+rect, including one over the Resources or Building modal. Doc 09 §6 explicitly offered two options
+("align them" vs. "leave worker/transport alone, document the divergence") and recommended the
+former; **the recommendation was taken.**
+
+**What changed, concretely:**
+- `hud/build/buildComposition.ts` gained one pure predicate, `isSubmitRelease(parkingRect,
+  otherModalRects, clientX, clientY)` — outside the parking rect AND not over any other
+  `.hud-modal`. Colocated-tested (`buildComposition.test.ts`).
+- `hud/build/placementDrag.ts`'s `releaseWorkerPlacement` now uses it in place of the old inverted
+  rect-only check.
+- `releaseTransportPlacement` GAINS a check it never had at all: its raycast used to run
+  unconditionally on every release. A ground raycast (`live/cameraRegistry.ts`) does not consult the
+  DOM at all, so a release visually over another modal could previously still resolve to whatever
+  scene target happened to sit underneath that modal.
+- The two new gestures (`releaseBuildingPlacement`/`releaseModulePlacement`) use the same predicate
+  from the start — no divergence to reconcile for them.
+- `unit`/`base` placement are UNCHANGED (still pure raycast, no rect gate) — doc 09 §6 names only
+  the four worker/transport/building/module gestures.
+
+**Why this is safe to fold into a "part C" pass rather than a separate fix:** the change is
+STRICTLY SAFER in both directions it touches — some releases that used to fire now snap back
+instead (a mis-aimed drag over another modal no longer spends resources); none that used to snap
+back now fire. No existing, passing test asserted the OLD (looser) behaviour as a requirement;
+`placementDrag.test.ts`'s pre-existing worker/transport test fixtures needed only a parking-rect
+registration added to their `beforeEach` (they previously exercised no-DOM releases that happened
+to already sit outside any hud-modal, since none was ever registered) — not a behavioural
+contradiction to resolve.
+
+See [`13-build-modal.md`](./13-build-modal.md) §13.12 and
+[`10-known-limitations.md`](./10-known-limitations.md) for the user-facing framing of the same
+change.
+
 ### Iteration 2 / 2.1 summaries
 
 | Area | Plan | As-built | Where |

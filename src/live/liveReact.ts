@@ -9,13 +9,18 @@
 import { useConsoleStore } from '../console/consoleStore'
 import { useLiveStore } from './liveStore'
 import { isLiveMode } from './liveMode'
+import type { ModuleType } from 'sc-console/core'
+import type { Race } from '../engine/types'
 import { orderStackActionable, liveAcceptsBuildDrop } from './liveGestures'
 import {
   buildableUnitDefIds,
   buildableWorkersNow,
   buildableTransportRoutesNow,
   matchPassBuildStep,
+  purchasableBuildingsFromLegal,
+  purchasableModulesFromLegal,
 } from './commandBridge'
+import { wireRaceToUiRace } from './projection/projectCatalog'
 import { buildPageForStep, type BuildPage } from './buildStepFlow'
 import { useBuildDragStore } from './buildDragStore'
 
@@ -118,4 +123,28 @@ export function useCanPassBuildStep(): boolean {
   const legal = useLiveStore((s) => s.legal)
   if (!live || !legal) return false
   return matchPassBuildStep(legal).candidates.length > 0
+}
+
+/**
+ * The Buildings page's entire tile list (doc 09 §3.1): distinct `BuildingDefId`s currently on
+ * offer, straight off `legal` — never the catalog, never client-filtered. Empty (`[]`) in mock
+ * mode (doc 09 §8) — there is no `legal` list to enumerate there.
+ */
+export function useBuildingsOnOffer(): string[] {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  if (!live || !legal) return []
+  return purchasableBuildingsFromLegal(legal)
+}
+
+/** The Modules page's entire tile list — the `purchasableModulesFromLegal` mirror of
+ *  `useBuildingsOnOffer` above. Converts each offer's WIRE-shaped race (uppercase, matching what
+ *  `legal`'s `Upgrade.Module.id` carries) to the UI-shaped `Race` (`engine/types.ts`, lowercase)
+ *  `hud/build/**` compares against — the one boundary crossing from `live/**`'s wire types into
+ *  the UI-facing shape, mirroring `projectCatalog.ts`'s own wire<->UI race conversion. */
+export function useModulesOnOffer(): { race: Race; type: ModuleType }[] {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  if (!live || !legal) return []
+  return purchasableModulesFromLegal(legal).map((o) => ({ race: wireRaceToUiRace(o.race), type: o.type }))
 }

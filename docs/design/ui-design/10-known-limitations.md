@@ -457,18 +457,49 @@ server — see `docs/agents/tasks/iteration5/07-live-defects.md`):
   `padding-right: calc(...)` instead of guessing a hard-coded pixel offset. `Modal.tsx` itself
   stays feature-free (no `headerActions` slot) — see doc 07 §B5 for why that slot was rejected.
 
-**Flagged in Iteration 5, Stream 8 (doc 09 §3.4) — module/base marker art needs its own crop pass.**
-Module and base marker jpgs (`marker/modules/*.jpg`) are confirmed two-sided, like the building
-markers `buildArtCrop.mjs` already crops — but their seam is the leader's own colour-bar hue
-rather than the buildings' near-black gap, so the existing seam-detector doesn't fire on them, and
-an experimental higher-threshold retry produced unreliable, wildly different band heights per
-leader (76-314px, and two leaders with no detected seam at all). Rather than guess (the exact
-failure mode the order-marker work hit three times), this pass ships only the RAW two-sided copy
-(`buildAssets.ts`'s `moduleMarkerFilesForLeader`/`moduleMarkerArt`) and leaves a processed
-front-face icon (a `moduleMarkerFrontArt` sibling to `buildingMarkerFrontArt`) as follow-up —
-real, per-leader visual measurement in the shape of `BUILDING_FRONT_OVERRIDE`, needed **before**
-any flat tile/model textures a Modules-page or Base-page tile with this art. See
-`src/hud/build/moduleMarkerIcons.ts`'s trailing doc comment for the full measurement.
+**Flagged in Iteration 5, Stream 8 part A (doc 09 §3.4) — module/base marker art needs its own crop
+pass — PARTIALLY RESOLVED in part C.** Module and base marker jpgs (`marker/modules/*.jpg`) are
+confirmed two-sided, like the building markers `buildArtCrop.mjs` already crops — but their seam is
+the leader's own colour-bar hue rather than the buildings' near-black gap, so the existing
+seam-detector doesn't fire on them, and an experimental higher-threshold retry produced unreliable,
+wildly different band heights per leader (76-314px, and two leaders with no detected seam at all).
+Part C investigated further and found this only mattered for a FLAT tile: `square.obj`/
+`Trapezoid.obj` are AUTHORED with a packed UV that already maps their two real geometric faces onto
+exactly this two-sided layout (the same technique `BaseMarker.tsx`/`useBaseMarkerModel.ts` already
+use, correctly, for `base.jpg`) — so the PARKING-CANVAS 3D MODEL for buildings/modules/base
+(`hud/build/buildModels.tsx`'s `PackedMarker`) now correctly paints the RAW scan, no crop needed.
+**Still open**: the FLAT modal tile (`<ImageTile>`, doc 09 §11.1's picker) has no packed-UV geometry
+to lean on, so modules/base still show the raw, uncropped, two-sided scan there — a real, visible
+imperfection (an "off"-looking tall image in the tile), same family as the pre-crop building tabs
+used to look (`TrackTab`'s own header). A processed front-face icon (a `moduleMarkerFrontArt`
+sibling) remains real, per-leader visual-measurement work in the shape of `BUILDING_FRONT_OVERRIDE`
+— not attempted in part C (judged not worth the risk of a rushed, unverified crop; doc 09 itself
+names "render honestly" as the accepted alternative). See
+`src/hud/build/moduleMarkerIcons.ts`'s trailing doc comment for the full measurement + the part C
+update, and [`13-build-modal.md`](./13-build-modal.md) §13.12.
+
+**Iteration 5, Stream 8 part C — no inert/warning tint for parked buildings/modules/base.** Every
+OTHER parked kind (unit/worker/transport) dims to a warning opacity when no matching legal command
+currently exists (`useBuildableNow`/`useBuildableWorkersNow`/`useBuildableTransportNow`,
+`parkingUnitDraggability`'s "always allow, but show it's illegal" rule). Buildings/modules/base
+don't get an equivalent presence-check — a deliberate scope trim (purely cosmetic; the drag is
+allowed either way, and the server is still the sole legality authority at submit time), not
+implemented for this pass. See `src/hud/build/ParkingCanvas.tsx`'s `ParkedItem`.
+
+**Iteration 5, Stream 8 part C — `isSubmitRelease` is a deliberate, strictly-safer behaviour change
+to two SHIPPED paths (doc 09 §6).** The maintainer's decision for the new building/module gestures
+("only a release over the map submits; over another modal snaps back") was stricter than the
+shipped worker/transport release rule, which fired on ANY release outside the parking rect,
+INCLUDING one over the Resources or Building modal. Per doc 09 §6's own recommendation, this was
+aligned rather than left as two rules in one overlay: `worker` and `transport` (a NEW gate for
+transport — its raycast previously ran on every release unconditionally, and a ground raycast
+doesn't consult the DOM, so a release visually over another modal could still hit whatever scene
+target happened to sit underneath it) now share the same `isSubmitRelease` predicate as
+`building`/`module`. This is STRICTLY SAFER (some releases that used to fire now snap back instead;
+none that used to snap back now fire) but is a real, user-visible behaviour change to two paths that
+already shipped — flagged here explicitly per doc 09 §6's own instruction, not silently folded in.
+See [`13-build-modal.md`](./13-build-modal.md) §13.12 and `src/hud/build/buildComposition.ts`'s
+`isSubmitRelease`.
 
 **Other known gaps, consistent with the plan's explicit out-of-scope list**
 ([`08-open-questions-and-risks.md`](../../agents/tasks/implementation-init/08-open-questions-and-risks.md) §4): no responsive/mobile layout (desktop-landscape only,
