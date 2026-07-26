@@ -38,7 +38,6 @@ import { engineToUiPlanetId } from './planetIdMap'
 import { combatCardArt, isCombatCardLeader } from './cardArtManifest'
 import type { CombatCardLeader } from './cardArtManifest'
 import { eventCardArt } from './eventCardArtManifest'
-import { wireUnitTypeToDefId } from './unitTypeDefId'
 
 /**
  * Wire `EventCardId`s and combat/tech `CardId`s are SEPARATE integer namespaces on the wire
@@ -115,9 +114,11 @@ function toResourceCost(cost: { mineral: number; gas: number } | undefined): Res
  * race, then by track (`FIRST`/`SECOND`/`THIRD`), ordered by building `level` (`BLG-BG-050`'s "a
  * higher-level building's own unlock stacks with the lower level's" — the whole reason a track
  * lists more than one unit). Each building's `unlocksUnit` (a wire unit id) resolves to a
- * self-contained `BuildableUnitDef` — bare model-registry id (`wireUnitTypeToDefId`), printed
- * name, and cost (mineral -> crystal) — so the modal never has to cross-look-up `Catalog.units`
- * (see `BuildingTrack`'s own doc comment in `engine/types.ts` for why that matters). Degrades
+ * self-contained `BuildableUnitDef` — the RAW wire unit id (e.g. `terran_marine`; see this file's
+ * `units` loop below and `BuildableUnitDef`'s doc in `engine/types.ts` for why this must be the
+ * wire id, not `wireUnitTypeToDefId`'s stripped model-registry id), printed name, and cost
+ * (mineral -> crystal) — so the modal never has to cross-look-up `Catalog.units` (see
+ * `BuildingTrack`'s own doc comment in `engine/types.ts` for why that matters). Degrades
  * gracefully: a building whose `unlocksUnit` doesn't resolve to a known catalog unit is skipped,
  * and a race with no buildings for a given track simply omits that track, rather than throwing.
  */
@@ -143,7 +144,15 @@ function projectBuildTracks(catalog: CatalogIndex): Record<Race, BuildingTrack[]
         const unit = catalog.unit(building.unlocksUnit)
         if (!unit) continue
         units.push({
-          unitDefId: unitDefId(wireUnitTypeToDefId(unit.id)),
+          // RAW wire id (`terran_marine`), matching `Catalog.units` (below) and the wire
+          // `BuildUnit.unit`/`legal-commands` id space `useBuildableNow`/`matchBuildUnitDrop`
+          // compare against. Stripping to the bare model-registry id (`wireUnitTypeToDefId`)
+          // happens ONLY at the point of model lookup (`buildModels.tsx`'s `ModelView`), never
+          // here — carrying the stripped id this far was the root cause of a live bug where a
+          // unit parked via the Building modal could never be dragged to the map (its
+          // `useBuildableNow`/`matchBuildUnitDrop` gate compared a stripped id against the raw
+          // wire ids in `legal`, so it never matched).
+          unitDefId: unitDefId(unit.id),
           name: unit.printedName,
           cost: toResourceCost(unit.cost),
         })

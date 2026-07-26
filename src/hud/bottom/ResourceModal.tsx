@@ -7,10 +7,21 @@
  *  - a worker-pool region: a single draggable worker token + the `workers.available` count;
  *  - each card as a drop target with a snappoint (the DOM DnD from common/dnd/*).
  *
- * Dropping a pool worker on a card calls `gameStore.placeWorkerOnResource(cardId, +1)`;
- * dragging a card's worker back onto the pool calls it with `-1`. NOTHING here computes a
- * total — it moves whole worker tokens and lets the (mock) store adjust the already
- * server-provided numbers. TODO: reconcile with server events (the store marks the seam).
+ * Iteration 4 (doc .../iteration4/03 §4) gives the modal a THIRD mode, computed by the pure
+ * `resourceModalMode(isLive, buildOpen)`:
+ *  - `'mock'`    — the Iteration-3 behaviour below, BYTE-IDENTICAL: dropping a pool worker on a
+ *    card calls `gameStore.placeWorkerOnResource(cardId, +1)`; dragging a card's worker back onto
+ *    the pool calls it with `-1`. NOTHING here computes a total — it moves whole worker tokens and
+ *    lets the (mock) store adjust the already server-provided numbers.
+ *  - `'staging'` — live AND the build overlay is open. The SAME drag gesture instead mutates
+ *    `buildStagingStore` (never `gameStore` — hookup guide §3.4's no-optimism rule for live mode).
+ *    Every card/header renders TWO visually distinct worker badges: **fixed**
+ *    (`card.workersPlaced`, projected from `workerPool.working` — never draggable, same as
+ *    `'readonly'`) and **staged** (`buildStagingStore.staged[card.id]` — draggable back to the
+ *    pool). The pool's own count shows `workers.available − Σ staged` (a display subtraction, not
+ *    a rule — the server still validates the real payment).
+ *  - `'readonly'` — live, no build overlay: no drag source, no snap registration (pre-Iteration-4
+ *    live behaviour, unchanged).
  *
  * Iteration 3.1 fix pass (item 6):
  *  - 6A: the worker icon is rendered at `--worker-icon-size-detail` (ResourceModal.css),
@@ -38,20 +49,28 @@
  * there). Each header is backed by a synthetic `ResourceCardState` entry in the fixture
  * (`isDefault: true` — see types.ts) purely so `placeWorkerOnResource` (which looks a card up
  * by id in `resourceCards`) works on it completely unchanged. `CardSnapOverlay` below factors
- * the snap-anchor + orange worker-badge markup out of `DetailCard` so `HeaderCard` can reuse
+ * the snap-anchor + worker-badge markup out of `DetailCard` so `HeaderCard` can reuse
  * the identical DnD/badge logic instead of duplicating it. Default cards are filtered OUT of
  * the per-planet grid (`groupResources` input) so they render exactly once, as a header only.
  */
 import { useMemo, useState } from 'react'
 import type { ResourceType } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
+import { useBuildStagingStore } from '../../state/buildStagingStore'
+import { useBuildStore } from '../build/buildStore'
 import { CARD_ASPECT } from '../common/cardGeometry'
 import { SnapRegistry } from '../common/dnd/snapRegistry'
 import { useDomDrag, useSnapTarget } from '../common/dnd/useDomDrag'
+import { RESOURCE_LABEL } from '../common/resourceLabels'
 import type { ResourceCardState } from '../../engine/types'
 import { useIsLiveMode } from '../../live/liveReact'
 import { groupResources, resourceFieldHeightPx, stackOffset } from './resourceLayout'
-import { RESOURCE_MODAL_LIVE_HINT, resourceModalDndDisabled } from './resourceModalPolicy'
+import {
+  RESOURCE_MODAL_LIVE_HINT,
+  RESOURCE_MODAL_STAGING_HINT,
+  resourceModalMode,
+} from './resourceModalPolicy'
+import type { ResourceModalMode } from './resourceModalPolicy'
 import './ResourceModal.css'
 
 const WORKER_ICON = '/assets/markers/special/worker.png'
@@ -77,8 +96,8 @@ function DraggableWorker(props: {
   label: string
   onDrop: (targetId: string | null) => void
   onActiveTargetChange: (targetId: string | null) => void
-  /** hookup Phase 3, M4, doc 04 §4.3: true in live mode — no drag source. Default false (mock,
-   *  untouched). */
+  /** hookup Phase 3, M4, doc 04 §4.3: true whenever this token must not be a drag source
+   *  (live `'readonly'` mode, or a `'staging'`-mode FIXED badge). Default false (mock, untouched). */
   disabled?: boolean
 }) {
   const { registry, count, label, onDrop, onActiveTargetChange, disabled = false } = props
@@ -111,39 +130,51 @@ function DraggableWorker(props: {
   )
 }
 
-/** The snap-target anchor + orange worker-count badge shared by every drop target in this
- *  modal — both a per-planet `DetailCard` and a default-header `HeaderCard`. Registers the
- *  anchor at the caller's TOP-LEFT corner (item 6C) sized `anchorWidthPx` x `anchorHeightPx`
- *  (the parent must be `position: relative` and this rendered as its first absolutely
- *  positioned child), and — when workers sit on the card — a draggable worker cluster
- *  vertically centered on that same anchor that returns a worker to the pool on drop.
- *  Factored out so headers get IDENTICAL DnD/badge behavior to a planet card, not a
- *  reimplementation of it. */
+/** The snap-target anchor + worker-count badge(s) shared by every drop target in this modal —
+ *  both a per-planet `DetailCard` and a default-header `HeaderCard`. Registers the anchor at the
+ *  caller's TOP-LEFT corner (item 6C) sized `anchorWidthPx` x `anchorHeightPx` (the parent must be
+ *  `position: relative` and this rendered as its first absolutely positioned child), and — when
+ *  workers sit on the card — one or two draggable worker clusters vertically centered on that
+ *  same anchor. Factored out so headers get IDENTICAL DnD/badge behavior to a planet card, not a
+ *  reimplementation of it.
+ *
+ * Iteration 4 (doc 03 §4.1): in `'staging'` mode this renders TWO visually distinct badges — the
+ * FIXED count (`workersPlaced`, never draggable — "workers that are already fixed on resource
+ * cards by gamestate need to stay fixed there") and the STAGED count
+ * (`buildStagingStore.staged[cardId]`, draggable back to the pool, its own accent class
+ * `resource-modal__card-workers--staged`). The snap-target anchor itself stays ENABLED in
+ * `'staging'` (dropping a new pool worker here must still work) — only `'readonly'` disables the
+ * anchor outright. */
 function CardSnapOverlay(props: {
   cardId: string
   cardType: ResourceType
   cardValue: number
   workersPlaced: number
+  mode: ResourceModalMode
   registry: SnapRegistry
   anchorWidthPx: number
   anchorHeightPx: number
   onActiveTargetChange: (targetId: string | null) => void
-  /** hookup Phase 3, M4, doc 04 §4.3: true in live mode — no snap registration, no drag source. */
-  disabled?: boolean
 }) {
   const {
     cardId,
     cardType,
     cardValue,
     workersPlaced,
+    mode,
     registry,
     anchorWidthPx,
     anchorHeightPx,
     onActiveTargetChange,
-    disabled = false,
   } = props
-  const snapRef = useSnapTarget(registry, cardId, disabled)
+  // 'readonly' disables the anchor entirely (no drop target at all); 'staging' keeps it enabled
+  // (a new pool worker can still land here — it just mutates buildStagingStore, not gameStore).
+  const anchorDisabled = mode === 'readonly'
+  const snapRef = useSnapTarget(registry, cardId, anchorDisabled)
   const placeWorkerOnResource = useGameStore((s) => s.placeWorkerOnResource)
+  const stagePlace = useBuildStagingStore((s) => s.place)
+  // Narrow selector: only this card's own staged count.
+  const staged = useBuildStagingStore((s) => s.staged[cardId] ?? 0)
 
   return (
     <>
@@ -165,12 +196,29 @@ function CardSnapOverlay(props: {
           <DraggableWorker
             registry={registry}
             count={workersPlaced}
-            label={`Return a worker from ${cardType} (value ${cardValue}) to the pool`}
+            label={`${workersPlaced} worker(s) fixed on ${RESOURCE_LABEL[cardType]} (value ${cardValue})`}
             onActiveTargetChange={onActiveTargetChange}
-            disabled={disabled}
+            // FIXED badge is only ever draggable in mock mode — in 'staging' and 'readonly' a
+            // gamestate-fixed worker "needs to stay fixed there" (doc 03 §4.1).
+            disabled={mode !== 'mock'}
             onDrop={(targetId) => {
-              // Dragging a card's worker back onto the pool returns it (-1).
-              if (targetId === POOL_TARGET_ID) placeWorkerOnResource(cardId, -1)
+              if (mode === 'mock' && targetId === POOL_TARGET_ID) placeWorkerOnResource(cardId, -1)
+            }}
+          />
+        </div>
+      )}
+      {mode === 'staging' && staged > 0 && (
+        <div
+          className="resource-modal__card-workers resource-modal__card-workers--staged"
+          style={{ top: anchorHeightPx / 2 }}
+        >
+          <DraggableWorker
+            registry={registry}
+            count={staged}
+            label={`Return a staged worker from ${RESOURCE_LABEL[cardType]} (value ${cardValue}) to the pool`}
+            onActiveTargetChange={onActiveTargetChange}
+            onDrop={(targetId) => {
+              if (targetId === POOL_TARGET_ID) stagePlace(cardId, -1)
             }}
           />
         </div>
@@ -180,8 +228,8 @@ function CardSnapOverlay(props: {
 }
 
 /** One resource card in detail: the full art plus the shared `CardSnapOverlay` (snap target +
- *  worker badge). NO value overlay in the modal (item 6B) — the compact panel keeps the
- *  value; here only the ORANGE worker-count overlay is shown. */
+ *  worker badge(s)). NO value overlay in the modal (item 6B) — the compact panel keeps the
+ *  value; here only the worker-count overlay(s) are shown. */
 function DetailCard(props: {
   card: ResourceCardState
   registry: SnapRegistry
@@ -189,10 +237,10 @@ function DetailCard(props: {
   zIndex: number
   active: boolean
   stripHeightPx: number
+  mode: ResourceModalMode
   onActiveTargetChange: (targetId: string | null) => void
-  disabled?: boolean
 }) {
-  const { card, registry, offsetTop, zIndex, active, stripHeightPx, onActiveTargetChange, disabled } = props
+  const { card, registry, offsetTop, zIndex, active, stripHeightPx, mode, onActiveTargetChange } = props
 
   return (
     <div
@@ -209,7 +257,7 @@ function DetailCard(props: {
       <img
         className="resource-modal__card-art"
         src={card.art}
-        alt={`${card.type === 'crystal' ? 'Crystal' : 'Gas'} resource`}
+        alt={`${RESOURCE_LABEL[card.type]} resource`}
         draggable={false}
       />
       <CardSnapOverlay
@@ -217,11 +265,11 @@ function DetailCard(props: {
         cardType={card.type}
         cardValue={card.value}
         workersPlaced={card.workersPlaced}
+        mode={mode}
         registry={registry}
         anchorWidthPx={DETAIL_CARD_WIDTH_PX}
         anchorHeightPx={stripHeightPx}
         onActiveTargetChange={onActiveTargetChange}
-        disabled={disabled}
       />
     </div>
   )
@@ -241,10 +289,10 @@ function HeaderCard(props: {
   active: boolean
   widthPx: number
   heightPx: number
+  mode: ResourceModalMode
   onActiveTargetChange: (targetId: string | null) => void
-  disabled?: boolean
 }) {
-  const { card, src, alt, registry, active, widthPx, heightPx, onActiveTargetChange, disabled } = props
+  const { card, src, alt, registry, active, widthPx, heightPx, mode, onActiveTargetChange } = props
 
   return (
     <div
@@ -264,11 +312,11 @@ function HeaderCard(props: {
           cardType={card.type}
           cardValue={card.value}
           workersPlaced={card.workersPlaced}
+          mode={mode}
           registry={registry}
           anchorWidthPx={widthPx}
           anchorHeightPx={heightPx}
           onActiveTargetChange={onActiveTargetChange}
-          disabled={disabled}
         />
       )}
     </div>
@@ -280,14 +328,16 @@ export function ResourceModal() {
   const workers = useGameStore((s) => s.localPlayer.workers)
   const resourceHeaders = useGameStore((s) => s.catalog.resourceHeaders)
   const placeWorkerOnResource = useGameStore((s) => s.placeWorkerOnResource)
+  const stagePlace = useBuildStagingStore((s) => s.place)
+  const staged = useBuildStagingStore((s) => s.staged)
 
-  // Live-mode policy (hookup Phase 3, M4, doc 04 §4.3): no standalone worker-placement command
-  // exists server-side, so this mock-only DnD prototype becomes read-only in live mode — no drag
-  // source, no snap registration (see `useSnapTarget`'s `disabled` param + `DraggableWorker`'s).
-  // Mock path (`live === false`) is entirely untouched (`dndDisabled` is `false`, same as before
-  // this change existed).
+  // Iteration 4 (doc 03 §4): the modal's mode is now 3-way, not a boolean. Mock mode
+  // (`live === false`) is entirely untouched — `resourceModalMode` returns `'mock'` regardless of
+  // `buildOpen`, so every existing mock-mode test keeps passing unmodified.
   const live = useIsLiveMode()
-  const dndDisabled = resourceModalDndDisabled(live)
+  const buildOpen = useBuildStore((s) => s.open)
+  const mode = resourceModalMode(live, buildOpen)
+  const dndDisabled = mode === 'readonly'
 
   // One registry per open modal instance (stable across re-renders).
   const registry = useMemo(() => new SnapRegistry(), [])
@@ -296,12 +346,18 @@ export function ResourceModal() {
   // Item 6B follow-up: the two default header cards are looked up by id, not rendered via
   // `groupResources`/the per-planet grid — see the `rows` filter below and the file header
   // comment. `find` (not a Map) is fine at this size (2 cards among a handful).
-  const defaultCrystalCard = resourceCards.find((c) => c.id === DEFAULT_CRYSTAL_CARD_ID)
-  const defaultGasCard = resourceCards.find((c) => c.id === DEFAULT_GAS_CARD_ID)
+  const crystalHeaderCard = resourceCards.find((c) => c.id === DEFAULT_CRYSTAL_CARD_ID)
+  const gasHeaderCard = resourceCards.find((c) => c.id === DEFAULT_GAS_CARD_ID)
   // Default cards are excluded from the per-planet grid — they render ONLY as the two
   // headers above (item 6B), never duplicated as a planet-row card.
   const rows = groupResources(resourceCards.filter((c) => !c.isDefault))
   const poolRef = useSnapTarget(registry, POOL_TARGET_ID, dndDisabled)
+
+  // Iteration 4 (doc 03 §4.1): the pool's own count is `workers.available − Σ staged` — a
+  // DISPLAY subtraction (not a rule; the server validates the real payment), only relevant in
+  // 'staging' mode (staged is always empty otherwise).
+  const stagedTotal = Object.values(staged).reduce((sum, n) => sum + n, 0)
+  const poolCount = mode === 'staging' ? workers.available - stagedTotal : workers.available
 
   return (
     <div className="resource-modal">
@@ -316,19 +372,22 @@ export function ResourceModal() {
         <span className="resource-modal__pool-label">Worker Pool</span>
         <DraggableWorker
           registry={registry}
-          count={workers.available}
+          count={poolCount}
           label="Drag a worker from the pool onto a resource"
           onActiveTargetChange={setActiveTarget}
           disabled={dndDisabled}
           onDrop={(targetId) => {
             // Dropping a pool worker on a resource card places it there (+1). A drop on the
             // pool itself (or a miss) is a no-op snap-back.
-            if (targetId && targetId !== POOL_TARGET_ID) placeWorkerOnResource(targetId, +1)
+            if (!targetId || targetId === POOL_TARGET_ID) return
+            if (mode === 'staging') stagePlace(targetId, +1)
+            else if (mode === 'mock') placeWorkerOnResource(targetId, +1)
           }}
         />
       </div>
 
-      {dndDisabled && <p className="resource-modal__live-hint">{RESOURCE_MODAL_LIVE_HINT}</p>}
+      {mode === 'readonly' && <p className="resource-modal__live-hint">{RESOURCE_MODAL_LIVE_HINT}</p>}
+      {mode === 'staging' && <p className="resource-modal__live-hint">{RESOURCE_MODAL_STAGING_HINT}</p>}
 
       <div className="resource-modal__grid">
         {/* Item 6B: the default crystal/gas headers — the resource everyone always has,
@@ -337,26 +396,26 @@ export function ResourceModal() {
             (see the file header comment + HeaderCard/CardSnapOverlay above). */}
         <div className="resource-modal__header-row">
           <HeaderCard
-            card={defaultCrystalCard}
+            card={crystalHeaderCard}
             src={resourceHeaders.crystal}
-            alt="Crystal (default resource)"
+            alt={`${RESOURCE_LABEL.crystal} (default resource)`}
             registry={registry}
             active={activeTarget === DEFAULT_CRYSTAL_CARD_ID}
             widthPx={DETAIL_CARD_WIDTH_PX}
             heightPx={resourceFieldHeightPx('crystal', DETAIL_CARD_WIDTH_PX)}
+            mode={mode}
             onActiveTargetChange={setActiveTarget}
-            disabled={dndDisabled}
           />
           <HeaderCard
-            card={defaultGasCard}
+            card={gasHeaderCard}
             src={resourceHeaders.gas}
-            alt="Gas (default resource)"
+            alt={`${RESOURCE_LABEL.gas} (default resource)`}
             registry={registry}
             active={activeTarget === DEFAULT_GAS_CARD_ID}
             widthPx={DETAIL_CARD_WIDTH_PX}
             heightPx={resourceFieldHeightPx('gas', DETAIL_CARD_WIDTH_PX)}
+            mode={mode}
             onActiveTargetChange={setActiveTarget}
-            disabled={dndDisabled}
           />
         </div>
 
@@ -369,8 +428,8 @@ export function ResourceModal() {
                 cards={column.cards}
                 registry={registry}
                 activeTarget={activeTarget}
+                mode={mode}
                 onActiveTargetChange={setActiveTarget}
-                disabled={dndDisabled}
               />
             ))}
           </div>
@@ -387,10 +446,10 @@ function DetailColumn(props: {
   cards: ResourceCardState[]
   registry: SnapRegistry
   activeTarget: string | null
+  mode: ResourceModalMode
   onActiveTargetChange: (targetId: string | null) => void
-  disabled?: boolean
 }) {
-  const { type, cards, registry, activeTarget, onActiveTargetChange, disabled } = props
+  const { type, cards, registry, activeTarget, mode, onActiveTargetChange } = props
   const stripHeight = resourceFieldHeightPx(type, DETAIL_CARD_WIDTH_PX)
   const stackHeight =
     cards.length === 0
@@ -408,8 +467,8 @@ function DetailColumn(props: {
           zIndex={i + 1}
           active={activeTarget === card.id}
           stripHeightPx={stripHeight}
+          mode={mode}
           onActiveTargetChange={onActiveTargetChange}
-          disabled={disabled}
         />
       ))}
     </div>

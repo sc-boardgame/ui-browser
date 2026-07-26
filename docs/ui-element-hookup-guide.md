@@ -371,6 +371,35 @@ This is deliberately **not** built as a shared abstraction over both DnD systems
 didn't justify it. If you're adding a second DOM→scene drop, that's the point to reconsider whether
 generalizing `buildDrop.ts` is now worth it (a design decision, not a mechanical copy-paste).
 
+**Update (Iteration 4, item 5) — the second drop landed, and here's the decision actually taken.**
+The parking-space → map unit-placement gesture (a `src/hud/build/` cart item dragged out of a
+modal-hosted `<Canvas>` onto the map `<Canvas>` behind it) is that second DOM→scene drop. The
+decision was **not** to build a full shared abstraction over both DnD systems — the two gestures'
+shapes still diverge too much for that (one is fire-and-forget with `onDrop: (payload) => void`;
+the other has to compose a payment and `await` an outcome so it can roll a cart back on rejection).
+Instead: factor the ONE part that actually was identical — the raycast + nearest-accepting-target
+search — into one private function (`findBuildDropTarget` in `src/live/buildDrop.ts`) with **two
+public callers**:
+
+- `handleBuildUnitDrop(id, x, y)` — the original shape, invokes the winning target's `onDrop`
+  directly. Unchanged.
+- `resolveBuildPlacementTarget(id, x, y)` — **RETURNS** the resolution (`{ uiPlanetId, areaIndex,
+  ground }`) instead of invoking anything. The caller (`hud/build/placementDrag.ts`) commits the
+  drop itself: it stages a pending unit, awaits `submitBuildPlacement`, and restores the cart item
+  on rejection — entirely outside `DropTarget.onDrop`. This is itself a documented deviation (a
+  scene drop resolved but committed outside `onDrop` — see
+  [`08-deviations.md`](./design/ui-design/08-deviations.md)), traded off deliberately: changing
+  `onDrop`'s signature to support `await`/rollback for every existing caller (unit-group drops, the
+  original build-tile drop) wasn't justified by the needs of one new caller.
+
+Both callers build the same `{ kind: 'buildUnit', id: unitDefId }` payload for the `accepts()` test,
+so `AreaMarkers`' `accepts`/`onDrop` contract needed **no change** and **no new `DragKind`** was
+introduced — the shared half stayed a search, not a commit. If you're adding a THIRD DOM→scene
+drop, re-examine whether even this two-function split still holds, or whether a real shared
+abstraction (with an `await`-capable `onDrop` variant) is finally worth it — three data points is a
+better basis for that generalization than two. See
+[`12-live-map.md`](./design/ui-design/12-live-map.md) §12.4.6 for the full as-built account.
+
 ---
 
 ## 4. Boundaries & conventions

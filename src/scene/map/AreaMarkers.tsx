@@ -17,6 +17,7 @@ import { TOKEN_Y, AREA_ANCHOR_RADIUS, DROP_HIGHLIGHT_COLOR, SNAP_ANCHOR_COLOR } 
 import { useRegisterDropTarget } from '../dnd/registry'
 import type { DropTarget, DragPayload } from '../dnd/types'
 import type { AreaSnap } from './areas'
+import { planetLocalToWorld, worldToPlanetLocal } from './areas'
 import {
   handleSetupAreaClick,
   liveAcceptsBuildDrop,
@@ -27,14 +28,6 @@ import {
 } from '../../live/liveGestures'
 import { useBuildDropHighlight, useIsLiveMode } from '../../live/liveReact'
 import type { ThreeEvent } from '@react-three/fiber'
-
-/** Rotate a planet-local {x,z} about Y by `phi` (three RotationY convention). */
-function rotateY(p: { x: number; z: number }, phi: number): { x: number; z: number } {
-  if (!phi) return p
-  const c = Math.cos(phi)
-  const s = Math.sin(phi)
-  return { x: p.x * c + p.z * s, z: -p.x * s + p.z * c }
-}
 
 /** One area: a visual anchor ring + a registered drop target at that area's centroid. */
 function AreaDropTarget({
@@ -59,11 +52,15 @@ function AreaDropTarget({
   const buildHighlight = useBuildDropHighlight(planetId, area.index)
 
   const target = useMemo<DropTarget>(() => {
-    const r = rotateY(area.local, rotationY)
+    const anchor = planetLocalToWorld(area.local, { x: world.x, z: world.z }, rotationY)
     return {
       id: `${planetId}#area${area.index}`,
       kind: 'planet',
-      worldAnchor: new THREE.Vector3(world.x + r.x, TOKEN_Y, world.z + r.z),
+      worldAnchor: new THREE.Vector3(anchor.x, TOKEN_Y, anchor.z),
+      // [Iteration 4, item 5] Descriptive destination fields — `live/buildDrop.ts`'s placement
+      // resolver reports (planet, area) from these rather than parsing `id` above.
+      planetId,
+      areaIndex: area.index,
       // Live mode: only areas the bridge has a legal Move/Transport (or, for a 'buildUnit' DOM
       // drag, a legal BuildUnit) accept (highlight); mock: any unitGroup, byte-identical to
       // before. Read synchronously from the cached legal set — never a fetch in the hot path.
@@ -86,15 +83,15 @@ function AreaDropTarget({
         }
         // Mock (prototype): optimistic local move into THIS area of this planet.
         // [Free-drop] When the release carried a real ground position, convert it from
-        // world space into THIS planet's local frame (inverse of the same world+rotationY
-        // transform `target.worldAnchor` applies above: subtract the planet's world offset,
-        // then rotate by -rotationY) and pass it through as the group's new drop-point
-        // anchor; a drag with no ground position (shouldn't normally happen) falls back to
-        // the old re-center-on-area behavior.
+        // world space into THIS planet's local frame — `areas.ts`'s `worldToPlanetLocal`, the
+        // exact inverse of the `planetLocalToWorld` transform `target.worldAnchor` applies
+        // above (Iteration 4 extracted it there so `PendingUnitTokens` shares one copy) — and
+        // pass it through as the group's new drop-point anchor; a drag with no ground position
+        // (shouldn't normally happen) falls back to the old re-center-on-area behavior.
         // TODO: reconcile with server events.
         if (p.from) {
           const dropLocal = p.groundPos
-            ? rotateY({ x: p.groundPos.x - world.x, z: p.groundPos.z - world.z }, -rotationY)
+            ? worldToPlanetLocal(p.groundPos, { x: world.x, z: world.z }, rotationY)
             : undefined
           moveUnitGroup(p.id, p.from as PlanetId, planetId, area.index, dropLocal)
         }

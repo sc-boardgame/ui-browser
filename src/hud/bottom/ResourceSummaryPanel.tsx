@@ -1,7 +1,7 @@
 /**
  * Compact resource summary panel (Iteration 3, 03 §3) — replaces Iteration 2's read-only
  * per-planet resource-card strip (the old ResourceCards.tsx). Shows FOUR fields:
- *   1 Unavailable Workers · 2 Worker Pool (available) · 3 Crystal · 4 Gas
+ *   1 Unavailable Workers · 2 Worker Pool (available) · 3 Minerals · 4 Gas
  * driven entirely by SERVER-PROVIDED numbers (localPlayer.workers + resourceSummary) — the
  * UI never computes a total (cardinal rule). Fields 1 & 2 share ONE worker-pool image (its
  * two labelled halves); fields 3 & 4 draw a value + a placed-worker count over the blank
@@ -25,9 +25,19 @@
  *
  * The whole panel is a single click target: clicking (or Enter/Space) anywhere opens the
  * reusable resource <Modal> hosting <ResourceModal> (the cards in detail + worker DnD).
+ *
+ * Iteration 4, item 1 (docs .../iteration4/01): the modal's open flag was lifted out of local
+ * `useState` into `uiStore` so the build overlay can open it too (its payment staging happens
+ * INSIDE this modal — see doc 03). Reads narrow `uiStore` selectors, never the whole store. While
+ * the build overlay is open, the modal is repositioned via `RESOURCE_BUILD_PLACEMENT` (doc 01 §5)
+ * so the three panels tile without overlap; closed, it keeps its original default placement.
  */
-import { useState } from 'react'
 import { useGameStore } from '../../state/gameStore'
+import { useUiStore } from '../../state/uiStore'
+import { usePlacementStore } from '../../state/placementStore'
+import { useBuildStore } from '../build/buildStore'
+import { RESOURCE_BUILD_PLACEMENT } from '../build/buildLayout'
+import { PLACEMENT_DRAG_MODAL_CLASS } from '../build/placementModalClass'
 import { Modal } from '../common/Modal'
 import { ResourceModal } from './ResourceModal'
 import {
@@ -93,11 +103,18 @@ function ResourceField({
 export function ResourceSummaryPanel() {
   const workers = useGameStore((s) => s.localPlayer.workers)
   const summary = useGameStore((s) => s.localPlayer.resourceSummary)
-  const [open, setOpen] = useState(false)
+  const open = useUiStore((s) => s.resourceModalOpen)
+  const openResourceModal = useUiStore((s) => s.openResourceModal)
+  const closeResourceModal = useUiStore((s) => s.closeResourceModal)
+  const buildOpen = useBuildStore((s) => s.open)
+  // [Iteration 4, item 5 — doc .../iteration4/04 §4.2] Fade this panel back while a parked unit is
+  // being dragged onto the map, so the real model on the board shows through. Discrete
+  // subscription: drag start/end only, never per-move.
+  const placementDragging = usePlacementStore((s) => s.drag !== null)
 
   const workerPoolHeight = workerPoolHeightPx(WORKERPOOL_FIELD_WIDTH_PX)
 
-  const openModal = () => setOpen(true)
+  const openModal = () => openResourceModal('user')
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
@@ -166,10 +183,12 @@ export function ResourceSummaryPanel() {
 
       <Modal
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={closeResourceModal}
         ariaLabel="Resources detail"
+        placement={buildOpen ? RESOURCE_BUILD_PLACEMENT : undefined}
         dismissOnClickAway={false}
         dismissOnEscape={false}
+        className={placementDragging ? PLACEMENT_DRAG_MODAL_CLASS : undefined}
       >
         <ResourceModal />
       </Modal>

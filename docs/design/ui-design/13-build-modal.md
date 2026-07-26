@@ -1,14 +1,24 @@
 *Part of [UI Design — As-Built](../ui-design.md).*
 
 
-## 13. The build modal (3D build prototype)
+## 13. The build modal
 
-A client-only prototype of a "compose a Build order" UI: a bottom-bar **Build** button opens two
-coordinated modals — a right-side **Building modal** (browse/drag buildable things) and a
-center-top **Parking-space modal** (a free-drop staging area with a live cost total). Nothing here
-sends a command to the server; it exists to prove out the interaction and 3D-model plumbing ahead
-of a real `BuildUnit`/`BuildWorkers`/`BuildTransport` wiring. All source lives under
-`src/hud/build/`.
+A bottom-bar **Build** button opens two coordinated modals — a right-side **Building modal**
+(browse/drag buildable things) and a center-top **Parking-space modal** (a free-drop staging area
+with a live cost total). All source lives under `src/hud/build/`.
+
+**As of Iteration 4** (five commits wiring this overlay to a real command — see
+[`08-deviations.md`](./08-deviations.md) for the full account), dragging a **unit** (`kind:
+'unit'`) out of the parking space onto a map area submits a real `BuildUnit`, its payment composed
+from workers staged onto resource cards while the overlay is open (§13.4, §13.8). **Worker and
+transport cart items are still UI-only** — `BuildWorkers`/`BuildTransport`/
+`PurchaseBuildingOrModule` are not produced by this feature; composing a worker/transport/building
+purchase in the parking space stages it in the client-only `buildStore` cart with no map target and
+no submission path (see §13.8/[`10-known-limitations.md`](./10-known-limitations.md)). Before
+Iteration 4, none of this sent anything to the server — the whole overlay was a prototype proving
+out the interaction and 3D-model plumbing ahead of any real wiring; that history is preserved below
+where it's still accurate (asset pipeline, model resolution, drag-and-drop mechanics are largely
+unchanged by Iteration 4 except where noted).
 
 ### 13.1 Data model — live build data in the catalog
 
@@ -19,7 +29,7 @@ the map's unit hover tooltip — see [§4.4](./04-map-viewport.md)):
 interface ResourceCost { crystal: number; gas: number }
 
 interface BuildableUnitDef {   // one unit a building track can build — SELF-CONTAINED
-  unitDefId: UnitDefId         // bare model-registry id, e.g. 'siegetank' (not the wire id)
+  unitDefId: UnitDefId         // the WIRE-CONTRACT id (see the id-space note below)
   name: string                 // printed name, e.g. 'Siege Tank'
   cost: ResourceCost
 }
@@ -40,19 +50,39 @@ interface Catalog {
 ```
 
 `BuildingTrack`/`BuildableUnitDef` are deliberately **self-contained** (name + cost live on the
-unit entry itself, not just an id to cross-look-up) because the two id spaces disagree: live
-mode's `Catalog.units` is keyed by the raw wire unit id (`'terran_siege_tank'`), while
-`BuildableUnitDef.unitDefId` is the bare model-registry id (`'siegetank'`) — the same id space
-`src/scene/map/tokens/unitModels.ts`'s `UNIT_MODEL_DEFS` keys on, so the modal can resolve a 3D
-model directly with no reconciliation step.
+unit entry itself, not just an id to cross-look-up) so the modal never has to cross-look-up
+`Catalog.units` for a name/cost — but the id itself IS the same id space as `Catalog.units`.
+
+**The id space, corrected in Iteration 4 (`b8ae652`) — read this before touching either side.**
+`BuildableUnitDef.unitDefId` is the WIRE-CONTRACT id: in live mode the same RAW, race-prefixed id
+`Catalog.units` is keyed by and `legal-commands`' `BuildUnit.unit` carries (e.g.
+`'terran_siege_tank'`, **not** the stripped `'siegetank'`); in mock mode there is only one id
+space. This id is carried unchanged through the build-modal cart (`PlacedItem.unitDefId`) and the
+parking→map placement gesture (§13.8) so it can be matched against `legal-commands`
+(`useBuildableNow`, `matchBuildUnitDrop`) all the way to submission. It is deliberately **NOT** the
+model-registry id (`'siegetank'`, the id `src/scene/map/tokens/unitModels.ts`'s `UNIT_MODEL_DEFS`
+keys on) — a consumer that needs to resolve a 3D model strips it via `wireUnitTypeToDefId` at the
+**single point of lookup** (`buildModels.tsx`'s `ModelView`, §13.5), never earlier.
+
+A prior version of this contract had it backwards — `BuildableUnitDef.unitDefId` was the bare
+model-registry id, stripped too early — which silently diverged from `Catalog.units`/
+`buildableUnits` (both always the raw wire id) and made a unit parked via the Building modal
+permanently undraggable to the map: its `useBuildableNow`/`matchBuildUnitDrop` legality gate
+compared a stripped id against the raw wire ids in `legal`, so it never matched, in the committed
+code, while every unit test passed. Two `projectCatalog.test.ts` assertions had encoded the wrong
+(stripped-id) expectation, and this very doc comment baked the wrong contract in as though
+intentional — see [`06-data-contracts.md`](./06-data-contracts.md) and
+[`08-deviations.md`](./08-deviations.md) for the full postmortem, and
+`src/live/projection/unitDefSpaces.test.ts` (new) for the regression guard.
 
 **Live projection** (`src/live/projection/projectCatalog.ts`):
 - `projectBuildTracks(catalog)` groups `catalog.raw.buildings` by race, then by track, sorted by
-  building `level`; each building's `unlocksUnit` resolves to a `BuildableUnitDef` via
-  `wireUnitTypeToDefId` + the unit's printed name/cost. A track's own tab label is its
-  lowest-level building's printed name (e.g. Terran FIRST is always "Barracks" regardless of how
-  many levels are actually built). Degrades gracefully: an unresolvable `unlocksUnit` is skipped,
-  a race with nothing on a track omits that track — never throws.
+  building `level`; each building's `unlocksUnit` resolves to a `BuildableUnitDef` carrying the RAW
+  wire unit id (never `wireUnitTypeToDefId`-stripped — see the id-space note above) plus the
+  unit's printed name/cost. A track's own tab label is its lowest-level building's printed name
+  (e.g. Terran FIRST is always "Barracks" regardless of how many levels are actually built).
+  Degrades gracefully: an unresolvable `unlocksUnit` is skipped, a race with nothing on a track
+  omits that track — never throws.
 - `projectRaceBuildCosts(catalog)` reads each race's worker/transport/base cost straight off the
   catalog's `RaceDefJson` accessors.
 - Both funnel wire `{mineral, gas}` costs through `toResourceCost` — **`mineral` → `crystal`**,
@@ -78,31 +108,62 @@ of the tile grid and renders nothing while `buildStore.open` is `false`.
 
 | Modal | Placement | Content |
 |---|---|---|
-| Building modal (`BuildingModal.tsx`) | far-right, `top: 7vh; right: 1.5vw; width: 26vw; height: 85vh` | Two flat-purchase tiles (Worker, Transport) up top, then a Units section: a three-way track-tab selector (one tab per building type) with the selected track's units below as draggable 3D tiles |
-| Parking-space modal (`ParkingSpaceModal.tsx`) | center-top, `top: 2.5vh; left: 31vw; width: 38vw; height: 42vh` | A free-drop area (`<ParkingCanvas>`) where dragged tiles land at their exact release position, plus a live crystal/gas cost strip below it |
+| Building modal (`BuildingModal.tsx`) | far-right, `top: 7vh; right: 1.5vw; width: 26vw; height: 85vh` | Two flat-purchase tiles (Worker, Transport — flat `<ImageTile>`s as of Iteration 4, §13.3/§13.5) up top, then a Units section: a three-way track-tab selector (one tab per building type) with the selected track's units below as draggable 3D `<ModelTile>`s |
+| Parking-space modal (`ParkingSpaceModal.tsx`) | center-top, `top: 2.5vh; left: 31vw; width: 38vw; height: 42vh` | A free-drop area (`<ParkingCanvas>`) where dragged tiles land at their exact release position, a hover cost chip, and (as of Iteration 4, item 4) a two-area **Requested**/**Available** cost readout below it, replacing the old single cost strip |
 
 Both `<Modal>`s pass `dismissOnClickAway={false}` and `dismissOnEscape={false}` (§3's new opt-out
 props, §13.6) — clicking the map behind them, or clicking one modal while the other is open, never
 closes either; only each modal's own `×` (which calls the same `buildStore.closeOverlay`) does.
+**As of Iteration 4, item 1**, opening the Build overlay ALSO opens the resource detail modal
+(`ResourceModal`, §3) via `uiStore.openResourceModal('build')` — see §13.8.
 
 **Building modal** (`BuildingModal.tsx`): the local player's race (`RACE_BY_SLUG[leaderSlug]`,
 resolved from their own `heroArt`) selects which of `catalog.buildTracks[race]`'s three tracks are
 shown. `buildStore.selectedTrackIndex` (reset to `0` on every open) picks the active tab; the
 other two tracks' tabs render smaller and greyed, each clickable to switch. A track tab shows its
-building's marker jpg (`buildingMarkerArt(leaderSlug, file)`, resolved via
-`buildTrackIcons.ts`'s `buildingMarkerFile(buildingName)`) alongside a text label — the label is
-always shown regardless of whether the art decodes, since `base.jpg`/marker jpgs are git-lfs
-placeholders in this dev environment (§13.7). Every buildable thing — the two flat tiles and each
-track's units — renders as a `<ModelTile>` (§13.5).
+building's marker art alongside a text label naming the track (three buildings can look similar at
+a glance, so the label stays regardless of the art — **not** a placeholder fallback, see the note
+below). **As of Iteration 4 (item 3)**, that art is the PROCESSED front-face-only icon
+(`buildingMarkerFrontArt(leaderSlug, file)`, via `buildTrackIcons.ts`'s `buildingMarkerFile
+(buildingName)`) — rendering the raw two-sided scan used to show a doubled trapezoid (front+back
+stacked) at a tiny, letterboxed size; see §13.5/§13.7 and [`08-deviations.md`](./08-deviations.md).
+The two flat purchases (Worker, Transport) render as `<ImageTile>` (a plain draggable `<img>` of
+the processed marker icon, **new in Iteration 4** — replacing a `<ModelTile>` that used to render
+a workaround model, §13.5); each track's units still render as `<ModelTile>` (one mini `<Canvas>`
+each) — units genuinely have models, worker/transport markers genuinely have flat art.
+
+**Note, corrected in Iteration 4**: earlier documentation of this section claimed the building
+marker jpgs (and `base.jpg`) were git-lfs placeholders that don't decode in this dev environment.
+**That was never true** — see §13.5's load-bearing correction and
+[`08-deviations.md`](./08-deviations.md).
 
 **Parking-space modal** (`ParkingSpaceModal.tsx`): `<ParkingCanvas>` is the one shared `<Canvas>`
-rendering every `buildStore.items` entry as its real 3D model at its exact normalized `(x, y)`
+rendering every `buildStore.items` entry via `ModelView` (§13.5) at its exact normalized `(x, y)`
 drop position (no snapping) — `x` maps across world X, `y` (screen-vertical) maps onto world Z
 depth so drops read as laid out on a receding ground plane. Clicking a placed model removes it
 (`buildStore.removeItem`); the modal's own **Clear** button empties the whole cart
-(`buildStore.clearItems`, disabled when empty). Below the canvas, a cost strip shows the shared
-`resourcemarkers.jpg` art plus the live `crystal`/`gas` totals from `buildCost.totalCost` — see
-§13.4.
+(`buildStore.clearItems`, disabled when empty). Hovering a parked piece shows its OWN cost in a
+small chip (`itemCost`, `buildCost.ts` — no new arithmetic). **As of Iteration 4, item 4**, below
+the canvas sit two labelled readout areas, replacing the old single `crystal N gas N` cost strip
+(which used to show the shared `resourcemarkers.jpg` art alongside the numbers — real art, not a
+git-lfs placeholder, see §13.7's header):
+
+- **Requested** — the whole cart's cost, unchanged arithmetic
+  (`totalCost(placedItemsToBuildItems(items), tracks, raceCosts)`, §13.4) — only the label changed
+  (the blue resource is called **Minerals** now, via `resourceLabels.ts`'s `RESOURCE_LABEL`).
+- **Available** — what the player has actually staged so far, by dragging workers onto resource
+  cards in the resource modal (`availableFromStaging`, `src/hud/build/buildResources.ts`, reading
+  `buildStagingStore`). A shortfall (Available < Requested, per type) is TINTED — a display
+  comparison only, never a legality check; the server is still the only authority on whether a
+  payment is accepted.
+
+Requested vs. Available is **not** "how much is left to pay" — the engine builds exactly ONE unit
+per `BuildUnit` command, so Requested is the cart total while a single placement pays whatever is
+staged **at that moment**. If the whole cart's cost is staged and only one item is placed, the
+server answers `IncorrectResourcePayment` and the drop rolls back (§13.8) — honest, and free of any
+client-side partitioning rule (`docs/agents/tasks/iteration4/03-minerals-requested-available.md`
+§6). In mock mode (no live session), a footer hint says the parking→map placement gesture doesn't
+exist there — see §13.8.
 
 ### 13.4 State, composition, and cost — the pure/reactive split
 
@@ -111,7 +172,9 @@ is a thin wrapper around pure, unit-tested functions.
 
 - **`buildStore.ts`** (zustand): `open`, `selectedTrackIndex`, and `items: PlacedItem[]` (the
   cart). `openOverlay` always resets the tab to track 0 for a predictable initial view but
-  deliberately does **not** clear `items`, so reopening keeps whatever was composed.
+  deliberately does **not** clear `items`, so reopening keeps whatever was composed. **Iteration 4,
+  item 5**: gained `restoreItem(item)`, which re-inserts a captured `PlacedItem` at its exact
+  original id/position — the placement-rejection rollback (§13.8).
 - **`buildComposition.ts`** (pure, unit-tested): `PlacedItem { id; kind: 'worker'|'transport'|
   'unit'; unitDefId?; x; y }` with `x`/`y` normalized `0..1` within the parking area (resolution-
   independent). Immutable mutators (`addPlacedItem`/`removePlacedItem`/`movePlacedItem`, each
@@ -123,26 +186,58 @@ is a thin wrapper around pure, unit-tested functions.
   track (an unrecognized id degrades to `{0, 0}`, never throws); `itemCost`/`totalCost` resolve and
   sum a cart's cost against `RaceBuildCosts`/`BuildingTrack[]` — agnostic to whether that data came
   from the live projection or the mock fixture.
+- **`src/state/buildStagingStore.ts` + `buildStaging.ts`** (Iteration 4, item 4, NEW) — the
+  client-local, uncommitted build-PAYMENT staging map, separate from the cart above: which ui
+  resource-card id has how many workers staged onto it. `place(cardId, delta)` is a thin zustand
+  wrapper over the pure `stageWorker` reducer (clamped at 0, deliberately **no upper clamp** — the
+  server validates the payment). Must **not** touch `gameStore` — mutated only by the resource
+  modal's new `'staging'` mode (`resourceModalPolicy.ts`'s `resourceModalMode(isLive, buildOpen)`,
+  a 3-way `mock`/`staging`/`readonly`), never `gameStore.placeWorkerOnResource`. `clear()` is called
+  from `BuildOverlay`'s unmount effect (§13.8) so closing and reopening the overlay never
+  resurrects stale staged workers.
+- **`src/hud/common/resourceLabels.ts`** (Iteration 4, item 4, NEW) — `RESOURCE_LABEL: Record
+  <ResourceType, string> = { crystal: 'Minerals', gas: 'Gas' }`, the ONE place the wire's `MINERAL`
+  and the ui's internal `'crystal'` id meet. Every user-visible resource-name string routes through
+  it; the internal `crystal` identifier rename itself is deliberately DEFERRED (297 occurrences
+  across 29 files — see [`10-known-limitations.md`](./10-known-limitations.md)).
 
 ### 13.5 3D model resolution
 
 `buildModels.tsx`'s `ModelView` is the single place a "thing to build" (`worker` / `transport` /
-a specific unit) maps onto a rendered mesh, shared by both the draggable source tiles
-(`ModelTile.tsx`, one tile = one mini `<Canvas>`) and the parking-space pieces
-(`ParkingCanvas.tsx`) — so the same model renders for the same thing in both places:
+a specific unit) maps onto a rendered mesh — used by the parking-space pieces (`ParkingCanvas.tsx`,
+every kind) and, **as of Iteration 4**, only by the unit source tiles (`ModelTile.tsx`, one tile =
+one mini `<Canvas>`); the worker/transport source tiles are now `ImageTile.tsx` (§13.3), a flat
+`<img>`, since the brief names image assets for those two and a mini `<Canvas>` per tile was
+unnecessary GPU/context overhead. `unitDefId` arrives in the WIRE-CONTRACT id space (§13.1's
+id-space note); `ModelView` is the ONE place it gets stripped to the bare model-registry id
+(`wireUnitTypeToDefId`) before resolving a model, deliberately at the point of lookup rather than
+earlier:
 
 - **Units**: the per-unit `.obj` via `unitModelUrl`/`unitModelScale` (the exact resolver the map's
   unit tokens use, §4.4), painted the owner's faction color by the shared `<UnitModel>` component.
-- **Workers**: rendered as the race's own builder unit (`scv`/`probe`/`drone`) via the same
-  `<UnitModel>` path, with a corrective `WORKER_MODEL_SCALE = 0.074` — the worker `.obj`s are flat
-  marker discs (~1.9 wide × 0.1 tall), not standing figures, so `useUnitModel`'s height
-  normalization would otherwise inflate their width ~19×; the correction brings a worker back to a
-  unit-token-sized flat coin on the ground.
-- **Transport**: the shared `coin8.obj` transport coin (`useTransportModel`), painted a **solid**
-  faction-color material rather than textured — the per-leader `transport.jpg` is a git-lfs
-  placeholder in this environment and a solid coin needs no texture load. Stood upright (on its
-  edge) rather than lying flat, since flat it would read as an indistinguishable sliver next to the
-  flat worker marker.
+- **Workers (Iteration 4, corrected)**: a flat, alpha-keyed textured quad (`WorkerMarker`) using the
+  SAME processed icon (`factionWorkerIconArt`, §13.7) the building modal's flat `<ImageTile>` shows
+  — lying on the ground like the real marker disc it represents, sized to the loaded texture's own
+  aspect so its true (non-square) silhouette isn't stretched. This **replaces** the previous
+  workaround: the race's own builder `.obj` (`scv`/`probe`/`drone`) with its UVs stripped, painted
+  solid, and a corrective `WORKER_MODEL_SCALE = 0.074` undoing `useUnitModel`'s height
+  normalization (which otherwise inflated the flat worker `.obj`'s ~1.9-wide × 0.1-tall disc ~19×).
+  That workaround existed only because the marker art was believed undecodable — see the note
+  below — and is now gone entirely, not just unused.
+- **Transport (Iteration 4, corrected)**: `RouteMarkerToken` (`src/scene/map/tokens/
+  RouteMarkerToken.tsx`) reused **as-is** — the SAME real, textured coin component the map's route
+  snappoints render (§4.4), lying flat like it does on the map. This **replaces** the previous
+  `TransportCoin`: a solid faction-color material on the same `coin8.obj` geometry, stood upright
+  specifically because an untextured flat coin would have read as an indistinguishable sliver next
+  to the flat worker marker — now moot, since the real texture distinguishes the two faces.
+
+**The load-bearing correction (Stream A, Iteration 4)**: both workarounds above existed because
+several comments asserted `marker/special/{worker,transport}.jpg` were git-lfs placeholders that
+"won't decode." **That was never true** — both decode fine and are real, full-quality progressive
+JPEGs (1024×1024 workers, 672×280 transports, verified across all six leaders). See §13.7 and
+[`08-deviations.md`](./08-deviations.md) for the full account, including the offline
+`scripts/buildArtCrop.mjs` processing step that turns these scans into the flat icons `WorkerMarker`
+and the building-track tabs (§13.3) actually render.
 
 `BuildLights` (ambient fill + one key directional + a weaker fill) is a small shared light rig used
 by every modal `<Canvas>` so all three model families read consistently.
@@ -156,19 +251,25 @@ of a mesh). Rather than a per-source hook, one shared controller owns it:
 
 - **`buildDragApi.ts`**: the `BuildDragContext`/`useBuildDrag()` context — `startDrag(payload,
   clientX, clientY)` is the whole surface every source calls (a DOM `onPointerDown` or an R3F
-  mesh's).
+  mesh's). **Iteration 4, item 5**: `BuildDragPayload` gained a `target: 'toParking' | 'toMap'`
+  discriminator.
 - **`BuildDragContext.tsx`** (`<BuildDragProvider>`): owns the one floating DOM ghost and the one
   set of `window` pointermove/pointerup listeners. The continuous pointer position is written
   imperatively to the ghost's `style.transform` (never per-move React state, per the repo's
   continuous-values-in-refs rule); only the discrete `dragging` boolean is React state. On release
   it hit-tests against the parking drop area's **live** rect and, on a hit, calls
   `buildStore.addItem` with the normalized position; a miss (or no parking modal mounted) just
-  snaps back — nothing is placed.
+  snaps back — nothing is placed. **As of Iteration 4, item 5, the provider runs TWO gestures**,
+  discriminated by `target` above, rather than a fourth drag controller being added beside it: the
+  original building-modal→parking drag described in this bullet (`target: 'toParking'`, unchanged)
+  and the new parking→map placement (`target: 'toMap'`) — see §13.8, which has no DOM ghost of its
+  own (the real 3D model IS the drag ghost, rendered on the map).
 - **`parkingDropTarget.ts`**: a tiny module-singleton bridging the two portals — the parking modal
   registers its drop `<div>` on mount (`setParkingDropElement`); the drag controller reads its
   current `getBoundingClientRect()` on release (`getParkingDropRect`). A reduced, single-target
   analog of `common/dnd/snapRegistry.ts`'s live-rect-at-resolve approach — a full registry would be
-  over-engineering for the one drop area this prototype needs.
+  over-engineering for the one drop area this prototype needs. Serves the ORIGINAL `'toParking'`
+  drag only; the new `'toMap'` drag (§13.8) targets the map's own registered `DropTarget`s instead.
 
 ### 13.7 Asset pipeline additions
 
@@ -178,8 +279,8 @@ also [§4.4](./04-map-viewport.md) for the base-marker asset, which is the same 
 | Asset | Source | Public path | Manifest |
 |---|---|---|---|
 | Base marker | `main/<race>/<leader>/marker/modules/base.jpg` | `markers/bases/<leader>.jpg` | `src/scene/map/tokens/baseMarkerAssets.ts` |
-| Faction worker icon | `main/<race>/<leader>/marker/special/worker.jpg` | `markers/workers/<leader>.jpg` | `src/hud/build/buildAssets.ts` |
-| Building-type marker | `main/<race>/<leader>/marker/buildings/<file>.jpg` | `markers/buildings/<leader>/<file>.jpg` | `src/hud/build/buildAssets.ts` |
+| Faction worker icon (raw scan) | `main/<race>/<leader>/marker/special/worker.jpg` | `markers/workers/<leader>.jpg` | `src/hud/build/buildAssets.ts` |
+| Building-type marker (raw scan) | `main/<race>/<leader>/marker/buildings/<file>.jpg` | `markers/buildings/<leader>/<file>.jpg` | `src/hud/build/buildAssets.ts` |
 | Resource-cost strip | `main/shared/marker/planetary/resources/resourcemarkers.jpg` | `markers/planetary/resources/resourcemarkers.jpg` | `src/hud/build/buildAssets.ts` |
 
 The faction-worker namespace is deliberately **new** (`markers/workers/`), distinct from the
@@ -190,22 +291,106 @@ copied **per leader** rather than deduped to one shared file, so `buildingMarker
 stays keyed the same way every other per-faction asset family in this codebase is
 (`<leader>/<file>`).
 
-### 13.8 Known limitations / not yet real
+**Iteration 4 (Stream A, items 2/3, NEW)**: `scripts/buildArtCrop.mjs` derives three PROCESSED,
+front-face-only, background-keyed icon families from the raw scans above — copied BESIDE the raw
+originals, never replacing them, so every resolver/copy-step above keeps working untouched:
 
-- **Prototype only — no server commands.** Nothing in this feature calls `EngineClient.sendCommand`
-  or produces a `BuildUnit`/`BuildWorkers`/`BuildTransport`/`PurchaseBuildingOrModule` command; the
-  cart lives entirely in the client-only `buildStore` and is discarded on close/reload. Wiring a
-  real command is future work — see [§10](./10-known-limitations.md).
-  See [§10](./10-known-limitations.md) for the standing note.
-- **No per-item reposition UI.** A placed item can be removed (click) but not dragged again to a
-  new position within the parking space once dropped — only the initial drop position is settable.
+| Asset | Derived from | Public path | Resolver |
+|---|---|---|---|
+| Faction worker icon (processed) | the raw worker scan, trimmed + alpha-keyed, resized to fit 256×256 | `markers/workers/<leader>-icon.png` | `factionWorkerIconArt` (`buildAssets.ts`) |
+| Transport icon (processed) | the raw transport scan's LEFT coin face only, alpha-keyed, resized to fit 256×256 | `markers/special/transport/<leader>-icon.png` | `transportIconArt` (`buildAssets.ts`) |
+| Building-front icon (processed) | the raw building scan, colour bar dropped + back face cropped away, alpha-keyed, resized to fit 512×512 | `markers/buildings/<leader>/<stem>-front.png` | `buildingMarkerFrontArt` (`buildAssets.ts`) |
+
+Front = the upper trapezoid band (both faces carry the level badge; the upper one additionally
+carries the unlocked-unit silhouettes, the lower one the cost badges — confirmed by eye across all
+three races). Crop-geometry row constants are defined at `REFERENCE_HEIGHT = 1024` and scaled by
+`actualHeight/REFERENCE_HEIGHT` — not literal pixel offsets — because
+`arcturusmengsk/barracks2.jpg` is 4267×4267 while every other building scan (including
+`jimraynor`'s copy of the SAME printed card) is 1024×1024. Six files needed a hand-verified seam
+override rather than the automatically band-detected one (their seam never crosses even a lenient
+darkness threshold). `scripts/assetDimensions.test.ts` asserts real dimensions/alpha/aspect for all
+three families (`aspect > 1.4` on building fronts is the regression guard against "not actually
+cropped"). See [`07-design-tokens.md`](./07-design-tokens.md) and
+[`08-deviations.md`](./08-deviations.md) for the full account, including the load-bearing
+correction this processing step depends on: the raw scans decode fine and were never git-lfs
+placeholders (§13.5).
+
+### 13.8 Iteration 4, item 5 — parking space → map placement, a real `BuildUnit`
+
+Dragging a parked **unit** out of `<ParkingCanvas>` onto a planet area in the map's own `<Canvas>`
+crosses a portal boundary (a `<Canvas>` inside a `position: fixed` modal, sitting on top of the map
+`<Canvas>`), a z-index, and a renderer — a genuinely different kind of drag from §13.6's
+modal-to-modal one. Full as-built detail lives in
+[`12-live-map.md`](./12-live-map.md) §12.4.6 and [`08-deviations.md`](./08-deviations.md); this
+section is the build-modal-side summary.
+
+- **Why a plain `window` listener can drive a world position at all**:
+  `CameraController.groundHitFromClient` (reached from outside the R3F tree via
+  `live/cameraRegistry.ts`) is pure math over the camera and the ground plane — it doesn't care
+  which DOM element is under the pointer. So the drag crosses the modal/canvas/z-index boundary
+  without any of them being involved, and the real unit model can render on the map from the first
+  frame while the cursor is still over the parking modal.
+- **`src/hud/build/placementDrag.ts`** is the hud-side glue: `isClickNotDrag` (a parked model's
+  press now serves both "click to remove" and "drag to place," discriminated by a `DRAG_THRESHOLD_PX
+  = 4` travel threshold), `trackPlacementGround`/`releasePlacementDrag` (the drag's two
+  `window`-event bodies), and `useParkingItemPress` (the per-item orchestration hook
+  `ParkingCanvas` binds). The release sequence, in order: resolve the target
+  (`resolveBuildPlacementTarget`, §12.4.6) → on a MISS, done (snap-back, the item never left the
+  cart) → on a HIT, capture the cart item BEFORE removing it, add a `PendingUnit` (the provisional
+  model rendered on the board), remove it from the cart, `await submitBuildPlacement(...)`, then
+  either clear the staging store (success) or `buildStore.restoreItem` the captured item back
+  (rejected/errored).
+- **`src/state/placementStore.ts`** (new) holds the gesture's state: `drag`/`pending` (discrete,
+  zustand) plus a module-level ground ref OUTSIDE zustand (written every `pointermove`, read in
+  `useFrame` — this repo's no-`setState`-in-`useFrame`/per-pointermove rule). Lives in `state/`, not
+  `hud/`/`live/`, because both `scene/**` and `hud/**` need it and there's no established `hud ↔
+  scene` edge.
+- **`src/scene/map/BuildPlacementLayer.tsx`** (new, mounted in `Scene.tsx` beside `<DragLayer/>`)
+  renders the in-flight placement as the REAL unit model, positioned every frame from
+  `placementStore`'s ground ref — the model IS the drag ghost; no DOM ghost is drawn for this
+  gesture. **`src/scene/map/tokens/PendingUnitTokens.tsx`** (new) renders each `PendingUnit`,
+  world→planet-local via `src/scene/map/areas.ts`'s new `worldToPlanetLocal` (the exact inverse of
+  the existing world+rotationY transform, shared with `AreaMarkers`' own unit-group drop so there is
+  one implementation, not two), visually distinct (emissive) so a not-yet-confirmed placement never
+  reads as a committed unit.
+- **The submit itself** (`src/live/liveGestures.ts`'s `submitBuildPlacement`) composes the wire
+  payment from `buildStagingStore` (via `live/buildPayment.ts`'s `stagedToPaymentWire`) and submits
+  directly — see the two deliberate deviations this creates
+  ([`08-deviations.md`](./08-deviations.md)): it bypasses `openConfirmFor` (the payment was already
+  composed on the map), and it is resolved but committed OUTSIDE `DropTarget.onDrop` (the gesture
+  must `await` an outcome to support the rollback above).
+- **Lifecycle honesty**: a `PendingUnit` is removed the moment its `BuildUnit` submit RESOLVES, not
+  when the re-seeded view is observed to contain it — there may be a one-frame gap where neither the
+  pending token nor the real unit is on the board. That is the architecture-consistent behaviour,
+  not a bug — see [`10-known-limitations.md`](./10-known-limitations.md).
+- **Verified against a real server end-to-end**, including the rejection path: a deliberately wrong
+  payment returns `IncorrectResourcePayment`, the provisional model disappears, and the unit returns
+  to its exact parking position. That run also surfaced two real defects invisible to every unit
+  test and screenshot — see [`10-known-limitations.md`](./10-known-limitations.md) and
+  [`08-deviations.md`](./08-deviations.md) for the full account (a `flow.stack` head/tail inversion,
+  fixed cross-repo in `sc-console/core`; an id-space split between `projectCatalog`'s build-track
+  units and `buildableUnits`/`Catalog.units`, fixed in this repo — §13.1).
+
+### 13.9 Known limitations / not yet real
+
+- **Worker/transport cart items cannot be dragged to the map** (item 5's deliberate scope
+  boundary, not an oversight). `kind: 'unit'` items are the only ones item 5 covers — `worker` and
+  `transport` are different commands (`BuildWorkers(count, payment)` has no map target at all, and
+  `BuildTransport(route, payment)` targets a route, not a planet area); dragging either onto the
+  map is a no-op snap-back, and the parking modal's own header says so in mock mode. See
+  [`10-known-limitations.md`](./10-known-limitations.md) for the follow-up sketch.
 - **No per-track building-purchase affordance.** The modal drags *units* out of a track; there is
-  no tile for purchasing the building itself (`PurchaseBuildingOrModule`) or its module slots.
-- **Marker/base art needs a real LFS checkout.** In this dev environment `base.jpg` and the other
-  per-leader marker jpgs referenced above are git-lfs placeholder text files that don't decode —
-  every token that uses them (`BaseMarker`, `TrackTab`, the parking cost strip) has an explicit
-  text/color fallback (§4.4, §13.3) so the prototype still reads correctly with placeholder art;
-  real art requires an LFS-populated `prep-assets` run.
+  no tile for purchasing the building itself (`PurchaseBuildingOrModule`) or its module slots —
+  unaffected by Iteration 4.
+- **No per-item reposition UI.** A placed item can be removed (click) but not dragged again to a
+  new position within the parking space once dropped — only the initial drop position is settable;
+  unaffected by Iteration 4.
+- **The one-frame pending→real gap** (item 5, §13.8) — architecture-consistent, not a defect; see
+  [`10-known-limitations.md`](./10-known-limitations.md).
+- **The internal `crystal` → `mineral` identifier rename is deferred** (item 4) — every
+  user-visible string says "Minerals" (`resourceLabels.ts`), but the internal `ResourceType` id,
+  CSS classes, asset paths, and fixtures still say `crystal` (297 occurrences across 29 files),
+  deliberately deferred as pure churn — see [`10-known-limitations.md`](./10-known-limitations.md).
 
 ---
 

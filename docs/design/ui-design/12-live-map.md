@@ -17,7 +17,13 @@ grew from Phase 2's 407 tests/34 files to **721 tests / 55 files** at Phase 3 la
 `npm run build`/`lint`/`test` all clean. Two live-testing bug-fix passes followed Phase 3 (see
 [`10-known-limitations.md`](./10-known-limitations.md)): the first removed z-axis markers and
 re-keyed order markers per-leader (55 files / 697 tests); the second closed the planet/combat-card/
-resource-card art-coverage gaps §12.2.4 used to describe (**57 files / 789 tests**, current).
+resource-card art-coverage gaps §12.2.4 used to describe (57 files / 789 tests). **Iteration 4**
+(the Build overlay wired to a real `BuildUnit` command, see [`13-build-modal.md`](./13-build-modal.md))
+then added a second gesture that reuses this bridge — §12.4's matcher table and §12.4.6 — landing
+at **96 files / 1614 tests**, current; that iteration also fixed a `flow.stack` head/tail read this
+bridge's `topFrame` gate depends on (a cross-repo fix, `sc-console/core` commit `512b40c`) and an
+id-space split between the build catalog and the live legality gate — see
+[`10-known-limitations.md`](./10-known-limitations.md) and [`08-deviations.md`](./08-deviations.md).
 
 The plan lives in
 [`../../agents/tasks/hookup1-plan/hookup1-phase3/`](../../agents/tasks/hookup1-plan/hookup1-phase3/README.md)
@@ -384,9 +390,10 @@ export interface GestureMatch {
 | `matchRevealOrder` | Top order-stack token click | The legal `RevealOrder` whose order sits on that planet's stack, via `resolveRevealOrderPlanet` |
 | `matchRevealedFollowUp` | Same stack, post-reveal | Every legal `ExecuteOrder`/`TakeEventCardOption` (the legal set only ever contains the current reveal's follow-ups) |
 | `matchPlaceBase` / `matchDeclineBase` | Setup area click | The legal `PlaceBase` for that planet+area, plus `DeclineBasePlacement` where legal |
-| `matchBuildUnitDrop` | Buildable-unit tile dropped on an area (DOM→scene) | The legal `BuildUnit` for that unit type + area, gated on the drop planet being the open `BuildFrame`'s planet |
+| `matchBuildUnitDrop` | Buildable-unit tile dropped on an area (DOM→scene) — **[Iteration 4]** also reused verbatim, unchanged, by the parking-space → map unit placement below (its `topFrame(wireView)` gate already IS the "only during an actual building command" restriction that gesture needs) | The legal `BuildUnit` for that unit type + area, gated on the drop planet being the open `BuildFrame`'s planet |
 | `buildableUnitDefIds` | (not a gesture) | Presence-check set driving `BuildableUnits`' draggable-vs-inert affordance |
 | `submitDirect(session, cmd)` | (the one impure function) | Wraps `session.submit()`, classifies into `{kind:'ok'}` / `{kind:'rejected', rejection}` / `{kind:'error', message}` |
+| `submitBuildPlacement` (`liveGestures.ts`, **Iteration 4, item 5, NEW**) | Parking-space cart item (`kind: 'unit'`) dropped on an area, the SECOND DOM→scene drop this repo builds | Matches via `matchBuildUnitDrop` (above) exactly like the `BuildableUnits` tile drop, but **deviates** from every other gesture in this file: it AWAITS the outcome and returns it to its caller (`hud/build/placementDrag.ts`) instead of fire-and-forget, so the caller can roll the parking cart back on rejection; and it composes the wire payment itself from the build overlay's staged workers (`live/buildPayment.ts`'s `stagedToPaymentWire` + core's `withPayment`) and calls `submitDirect` directly, rather than routing an editable `BuildUnit` through `openConfirmFor` (§12.5) the way `submitBuildDrop` still does — see §12.10/[`08-deviations.md`](./08-deviations.md) for why (the player already composed the payment on the map, so routing through the console would ask the same question twice) |
 
 `resolveRevealOrderPlanet` reimplements the orderStacks-flattening convention `core`'s own
 `labels.ts` (`orderPlanetName`) uses — see §12.10 for why it's a local reimplementation rather than
@@ -468,9 +475,22 @@ sibling inside `HudOverlay`'s `<PopLayerProvider>`.
 
 #### 12.4.6 The BuildUnit DOM→scene drop (the one cross-boundary drag this phase builds)
 
+**[Iteration 4 update]** This was "the one cross-boundary drag this phase builds" at Phase-3
+landing; Iteration 4, item 5 added a SECOND one — a parking-space cart item dragged out of the
+Build overlay's `<ParkingCanvas>` onto a planet area. Rather than generalize both DnD systems into
+one abstraction (the point the hookup guide §3.7 explicitly named for reconsidering that), the
+decision taken was smaller: the shared raycast + nearest-accepting-target search below (originally
+private to this section's `handleBuildUnitDrop`) is now factored into one private function with a
+second public entry point, `resolveBuildPlacementTarget`, that RETURNS the resolution instead of
+invoking `onDrop` — because the parking→map placement has to compose a payment and await an
+outcome, neither of which fits `onDrop: (payload) => void`. See §12.4 (the matcher table above),
+§12.10, and [`08-deviations.md`](./08-deviations.md) for the full account, including the deliberate
+deviation this creates (a scene drop resolved but committed OUTSIDE `DropTarget.onDrop`) and
+[`13-build-modal.md`](./13-build-modal.md) for the feature this drop belongs to.
+
 Dragging a tile off `BuildableUnits` (a DOM HUD component) onto a planet area in the `<Canvas>`
-scene is the one DOM→scene drop the plan's own §3.5/§4.1 call for. It needed two things `src/live/`
-cannot reach directly:
+scene is the ORIGINAL DOM→scene drop the plan's own §3.5/§4.1 called for. It needed two things
+`src/live/` cannot reach directly:
 
 - **A ground-plane raycast**: `CameraControlProvider`'s context lives *inside* the R3F tree, out of
   reach for a plain DOM component. `src/live/cameraRegistry.ts` mirrors `sessionRegistry.ts`'s
@@ -500,6 +520,29 @@ cannot reach directly:
 Because `BuildUnit` always carries a payment, `matchBuildUnitDrop`'s result always has
 `needsConfirm: true` — every build-tile drop lands in the confirm handoff (§12.5), never a direct
 submit.
+
+**[Iteration 4, item 5] The second drop — parking-space cart item → map area, with an already-
+composed payment.** Same shared search (`findBuildDropTarget` in `buildDrop.ts`, exposed here as
+`resolveBuildPlacementTarget` instead of `handleBuildUnitDrop`), same `AreaMarkers` targets, same
+`matchBuildUnitDrop` legality gate — but this drop DOESN'T land in the confirm handoff, because the
+payment is already composed. Three differences from the original build-tile drop worth naming:
+
+- **`DropTarget` gained `planetId?`/`areaIndex?`** (`state/uiStore.ts` / `scene/dnd/types.ts`,
+  registered by `AreaMarkers.tsx`) so `resolveBuildPlacementTarget` can report the destination
+  WITHOUT parsing the (deliberately not delimiter-safe) target id — see §12.2.3's id-format table
+  and [`06-data-contracts.md`](./06-data-contracts.md).
+- **The commit does NOT go through `AreaMarkers`' `onDrop` at all.** `resolveBuildPlacementTarget`
+  only resolves the target and returns it; `hud/build/placementDrag.ts`'s `releasePlacementDrag`
+  stages the pending unit, calls `submitBuildPlacement` (§12.4's table), and rolls back on
+  rejection — all outside the registered `onDrop`. This is a deliberate, documented deviation (the
+  gesture needs to `await` an outcome, which `onDrop: (payload) => void` cannot express) — see
+  §12.10 and [`08-deviations.md`](./08-deviations.md).
+- **The payment is composed on the map itself**, not edited in the console: the player drags workers
+  onto resource cards while the build overlay is open (`state/buildStagingStore.ts`, gated to a new
+  `resourceModalMode === 'staging'`, see [`13-build-modal.md`](./13-build-modal.md)), and
+  `live/buildPayment.ts`'s `stagedToPaymentWire` turns that into the wire `PaymentWire` `withPayment`
+  substitutes onto the matched candidate before `submitDirect`. `openConfirmFor` (§12.5) is
+  deliberately bypassed for this one gesture — see §12.10.
 
 **Engine M10.1 note:** `BuildUnit` later gained a trailing `destroys` field (the friendly units a
 tech-required unit's build sacrifices; empty for an ordinary unit, pre-filled by the server's
@@ -629,9 +672,9 @@ Small, targeted touches so live data renders honestly on existing chrome — non
 | `src/live/SessionEngineClient.test.ts` | `getCatalog`/`getView` project correctly against a fake session and feed `liveStore`; the three vestigial members are inert |
 | `src/live/liveWiring.test.ts` | Initial pickup of an already-live session; the ongoing re-seed loop (viewSeq-triggered, coalesced); the legal-command cache refresh |
 | `src/live/liveStore.test.ts` | Initial shape; `setProjection`/`setLegal`/`clear` |
-| `src/live/commandBridge.test.ts` | Every matcher against hand-built legal sets + a `ProjectionIndex` fixture; `resolveRevealOrderPlanet`; `buildableUnitDefIds`; `commandTypeNeedsConfirm`; `submitDirect`'s three outcomes |
-| `src/live/liveGestures.test.ts` | The live-mode gate; `liveAcceptsUnitDrop`'s hot-path (no fetch); `liveAcceptsBuildDrop`/`submitBuildDrop`; `submitChosen` routing a `needsConfirm` command to the mailbox |
-| `src/live/buildDrop.test.ts` | `handleBuildUnitDrop`'s release hit-test against registered drop targets |
+| `src/live/commandBridge.test.ts` | Every matcher against hand-built legal sets + a `ProjectionIndex` fixture; `resolveRevealOrderPlanet`; `buildableUnitDefIds`; `commandTypeNeedsConfirm`; `submitDirect`'s three outcomes; **(Iteration 4)** a `withPayment`-substituted `BuildUnit` differs from the offered candidate ONLY in `payment` — the "select, never construct" proof |
+| `src/live/liveGestures.test.ts` | The live-mode gate; `liveAcceptsUnitDrop`'s hot-path (no fetch); `liveAcceptsBuildDrop`/`submitBuildDrop`; `submitChosen` routing a `needsConfirm` command to the mailbox; **(Iteration 4, item 5)** `submitBuildPlacement` — 0 candidates → error without submitting; exactly 1 → submits `withPayment(candidate, staged)`; a rejection is both returned to the caller AND toasted |
+| `src/live/buildDrop.test.ts` | `handleBuildUnitDrop`'s release hit-test against registered drop targets; **(Iteration 4, item 5)** `resolveBuildPlacementTarget` — nearest accepting target, a radius miss, no camera mounted, and the returned target's descriptive `uiPlanetId`/`areaIndex`/`ground` fields |
 | `src/live/confirmHandoff.test.ts` | `openConfirmFor` sets the mailbox + opens the panel |
 | `src/live/hud/chooserStore.test.ts` | Open/close request-state transitions |
 | `src/live/hud/liveToasts.test.ts` | `toastLinesForOutcome`'s three branches; the capped toast queue |
@@ -640,7 +683,7 @@ Small, targeted touches so live data renders honestly on existing chrome — non
 | `src/console/sessionWiring.test.ts` (extended) | The widened view-refresh gate (panel ∨ live map) |
 | `src/console/connectionConfig.test.ts` (extended) | `mapLive?` tolerant load/save |
 | `src/hud/common/cardFace.test.ts` | Art-present vs. placeholder-face decision |
-| `src/hud/bottom/resourceModalPolicy.test.ts` | `resourceModalDndDisabled`'s gate; the hint string |
+| `src/hud/bottom/resourceModalPolicy.test.ts` | Originally `resourceModalDndDisabled`'s gate + hint string; **(Iteration 4, item 1)** superseded by `resourceModalMode(isLive, buildOpen)`'s full 4-cell `mock`/`staging`/`readonly` table + both hint strings — see [`13-build-modal.md`](./13-build-modal.md) and [`08-deviations.md`](./08-deviations.md) |
 
 Every existing scene/DnD/console suite from Phase 2 stays green, unmodified except where a test's
 own "extends" note above applies — the strongest regression net for mock mode.
@@ -677,9 +720,11 @@ own "extends" note above applies — the strongest regression net for mock mode.
 | `CommandChooser` reuses `common/Modal.tsx` conventions/pop layer | Self-contained popover under `src/live/hud/`, not reusing `Modal` | The `live → hud` import edge is forbidden by the boundary (§12.6); `Modal` also auto-closes on any outside click/Escape, which the chooser does want (unlike the console panel), so the divergence is intentional either way |
 | A generic `useLiveAccepts()` hook from `src/live/` | Split into plain `getState()`-reading functions (`liveGestures.ts`, no React) plus separate reactive hooks (`liveReact.ts`) | Keeps the hot-path `accepts` predicate allocation-free and Fast-Refresh-clean (a file that exports only hooks) |
 | Multi-unit drag batching | Not built — the documented one-unit-per-drag baseline stands | Marked stretch (§12.4.1); see [`10-known-limitations.md`](./10-known-limitations.md) |
-| Resource-modal DnD as a live `PaymentEditor` front-end | Not built — the modal is read-only in live mode instead | Needs `PaymentEditor`'s state lifted out of its component scope; the confirm-handoff mailbox (§12.5) leaves room for it later |
+| Resource-modal DnD as a live `PaymentEditor` front-end | **Partially addressed, Iteration 4** — read-only remains the mode when no build is being composed; a NEW third mode (`'staging'`, `resourceModalPolicy.ts`) lets the modal drive `buildStagingStore` (a client-local staged-worker map) whenever the build overlay is open, and the parking→map placement's payment is composed from it. This is NOT the originally-sketched "front-end for a live `PaymentEditor`" — it's a separate staging map, not `PaymentEditor`'s own state, and it feeds only the ONE parking→map gesture (§12.4.6), not the console's general editable-command flow | Building the originally-sketched version still needs `PaymentEditor`'s state lifted out of its component scope; the confirm-handoff mailbox (§12.5) still leaves room for that later. See [`13-build-modal.md`](./13-build-modal.md) and [`08-deviations.md`](./08-deviations.md) |
 | DoMenu's legal-cache and `liveStore.legal` unified into one cache | Kept as two separate caches | `DoMenu` must keep working with the map in mock mode; unifying is a noted, cheap, deliberately-deferred cleanup |
 | `resourceSummary` server-computed | Computed in the projection (`projectView.ts`), documented inline as a deviation from "the UI never computes aggregates" | The wire view has no server-side summary yet; the projection is the one client-side stand-in until it does |
+| **[Iteration 4]** A `BuildUnit` with an editable payment always routes through `openConfirmFor` | The parking→map placement (§12.4.6) submits directly via `submitDirect`, bypassing `openConfirmFor` for this ONE gesture | The player already composed the payment on the map (dragging workers onto resource cards); routing through the console would ask the same question twice. Every OTHER editable command, including the original `BuildableUnits`-tile drop, is unaffected — see [`08-deviations.md`](./08-deviations.md) |
+| **[Iteration 4]** Every area drop commits through the target's own `DropTarget.onDrop` | The parking→map placement resolves via `resolveBuildPlacementTarget` (returns the resolution) instead of `handleBuildUnitDrop` (invokes `onDrop`) — committed by `hud/build/placementDrag.ts`, outside `AreaMarkers`' `onDrop` entirely | The gesture must `await` an outcome and roll back on rejection, which `onDrop: (payload) => void` cannot express; changing that signature for every existing caller wasn't justified by one new one — see §12.4.6, [`08-deviations.md`](./08-deviations.md), and the hookup guide §3.7 |
 
 ---
 

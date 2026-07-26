@@ -40,6 +40,7 @@ import { areaSnappoints } from './areas'
 import { AreaMarkers } from './AreaMarkers'
 import { OrderMarkerStack } from './tokens/OrderSlots'
 import { UnitGroupTokens } from './tokens/UnitGroupTokens'
+import { PendingUnitTokens } from './tokens/PendingUnitTokens'
 import { DebugUnitTokens } from './tokens/DebugUnitTokens'
 import { ZAxisMarkers } from './tokens/ZAxisMarkers'
 import { BaseMarker } from './tokens/BaseMarker'
@@ -179,6 +180,16 @@ export function Planet({
           ownerVisuals={ownerVisuals}
         />
       )}
+      {/* [Iteration 4, item 5] Provisionally-placed units: a BuildUnit has been submitted for
+          each and its outcome isn't known yet. Rendered here (not in a top-level layer) so the
+          world→planet-local conversion is free — this group already carries the same `world` +
+          `rotationY` the pending entry's raw world ground hit must be inverted against. */}
+      <PendingUnitTokens
+        planetId={planet.id}
+        world={world}
+        rotationY={rotationY}
+        ownerVisuals={ownerVisuals}
+      />
       {/* Client-only visual debug overlay (Console panel's Debug tab) — never derived from
           gameStore, rendered as an additional, non-interactive layer on top of real units. */}
       <DebugUnitTokens planetId={planet.id} areas={areas} />

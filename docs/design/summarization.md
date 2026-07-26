@@ -42,6 +42,30 @@ seat is connected. See the plan in
 the as-built detail in [`ui-design/12-live-map.md`](./ui-design/12-live-map.md), and the
 developer guide [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md).
 
+**Iteration 4** landed on top of Hookup Phase 3 (plus its two live-testing bug-fix passes): the
+Build overlay (`src/hud/build/**`, previously a client-only prototype — see
+[`ui-design/13-build-modal.md`](./ui-design/13-build-modal.md)) is now wired to a real `BuildUnit`
+command, in five commits. The resource detail modal now opens together with the build overlay (an
+open/ownership bit lifted into `uiStore`); the per-leader worker/transport/building marker scans —
+long documented in this codebase as git-lfs placeholders that "won't decode," which turned out to
+be false — are offline-processed (`scripts/buildArtCrop.mjs`) into real front-face-only,
+background-keyed icons; the parking modal's cost strip splits into **Requested**/**Available** and
+the blue resource is called **Minerals** everywhere the player sees it
+(`src/hud/common/resourceLabels.ts`), backed by a new client-local `buildStagingStore`; and
+dragging a parked unit across the parking-modal/map portal boundary now submits a real `BuildUnit`,
+its payment composed from workers staged onto resource cards while the overlay is open. A live
+end-to-end run against a real server (not just mock fixtures/screenshots) surfaced two real defects
+invisible to every unit test and screenshot: a `flow.stack` head/tail inversion (fixed in the
+sibling `sc-console/core`, commit `512b40c` — a cross-repo dependency of this iteration, not a
+change in this repo) and an id-space split between `projectCatalog`'s build-track units and
+`buildableUnits`/`Catalog.units` that made item 5 dead through its only user-facing path while
+every unit test passed (fixed by making the wire id canonical everywhere but the point of model
+lookup). See the plan in
+[`../agents/tasks/iteration4/README.md`](../agents/tasks/iteration4/README.md), the as-built detail
+woven through this file plus [`ui-design/13-build-modal.md`](./ui-design/13-build-modal.md), and
+[`ui-design/08-deviations.md`](./ui-design/08-deviations.md) for the two deliberate deviations and
+the id-space/`flow.stack` postmortems.
+
 ## What this project is
 
 `ui-browser` is a **visual + interaction prototype of the main screen** of a digital
@@ -67,15 +91,19 @@ npm install
 npm run dev          # Vite dev server
 npm run build         # tsc -b && vite build — must be clean (no type errors)
 npm run lint           # oxlint — should print nothing on success
-npm test                # vitest run — 57 files, 796 tests, all should pass (post-hookup-Phase-3,
+npm test                # vitest run — 96 files, 1614 tests, all should pass (post-Iteration-4;
                          # after several live-testing bug-fix passes: z-axis-removal/per-leader-
                          # order-marker (55 files/697 tests), planet/combat-card/resource-card art
                          # coverage (57 files/789 tests), then THREE order-marker REGRESSION
                          # fixes — wrong-shaped defend.jpg, a Mengsk-only fallback that broke
                          # ownership again, then a rotation shipped backwards (revealed orders
                          # showed the generic back, face-down orders showed the icon) — landing
-                         # at 57 files/796 tests; see 10-known-limitations.md; Phase 3 itself
-                         # landed at 721 tests)
+                         # at 57 files/796 tests (Phase 3 itself landed at 721 tests); the build
+                         # overlay (`src/hud/build/**`) then landed on top, pre-Iteration-4, taking
+                         # the suite to 87 files/1369 tests (Iteration 4's measured baseline); its
+                         # five commits — art processing, modal coupling, Minerals/staging,
+                         # parking→map placement, and the merge that fixed a real id-space bug —
+                         # land at 96 files/1614 tests; see 09-testing.md / 10-known-limitations.md)
 ```
 
 Toolchain (from `package.json`, `"version": "0.0.0"`, no `engines` pin): React 19.2, `three` 0.185,
@@ -106,10 +134,35 @@ src/
                                    hand-verified against on-disk marker filenames (the source of
                                    truth for both — see fixtures.test.ts / planetManifest.test.ts)
 
-  state/                  — [STATE] two zustand stores, no middleware
+  state/                  — [STATE] zustand stores, no middleware
     gameStore.ts             — server-owned snapshot (players/planets/hand/etc); seed() + moveUnitGroup()
-    uiStore.ts                — client-local interaction state (focus, hover, drag, drop registry)
+    uiStore.ts                — client-local interaction state (focus, hover, drag, drop registry);
+                                 [Iter. 4, item 5] `DropTarget` gained optional `planetId`/
+                                 `areaIndex` fields (see the frozen-contracts section below);
+                                 [Iter. 4, item 1] gained the resource-modal open/ownership trio
+                                 (`resourceModalOpen`/`resourceModalOpenedByBuild`/
+                                 `openResourceModal`/`closeResourceModal`/
+                                 `closeResourceModalIfBuildOwned`)
     palette.ts                 — PLAYER_COLORS + playerColor()/raceColor() — the one color source
+    placementStore.ts           — [Iter. 4, item 5, NEW] the parking→map placement gesture's state:
+                                 zustand `drag`/`pending` (discrete, mount/unmount-frequency) PLUS a
+                                 module-level ground ref (`setPlacementGround`/`getPlacementGround`,
+                                 OUTSIDE zustand — written every `pointermove`, read in `useFrame`,
+                                 per the repo's no-`setState`-in-`useFrame`/per-pointermove rule).
+                                 Lives in `state/` (not `hud/` or `live/`) because both `scene/**`
+                                 and `hud/**` need it and there is no established `hud ↔ scene` edge
+                                 — the same reason `uiStore`'s `DropTarget` mirror exists there.
+                                 `PendingUnit`s are removed the moment their `BuildUnit` submit
+                                 RESOLVES, not when the re-seed is observed to contain the new unit
+                                 — a documented one-frame gap, see 10-known-limitations.md
+    buildStagingStore.ts          — [Iter. 4, item 4, NEW] the client-local, uncommitted build-
+                                 PAYMENT staging map (ui resource-card id → staged worker count);
+                                 thin zustand wrapper over the pure `buildStaging.ts` reducer. Must
+                                 NOT touch `gameStore` — mutated only by the resource modal's new
+                                 `'staging'` mode, never `gameStore.placeWorkerOnResource`
+    buildStaging.ts                — [Iter. 4, NEW] pure `stageWorker(staged, cardId, delta)` —
+                                 clamped at 0, NO upper clamp (the server validates the payment;
+                                 see resourceLabels.ts's neighbor doc comment and hookup guide §3.1)
 
   scene/                  — [SCENE] everything inside the one <Canvas>
     MapViewport.tsx           — the <Canvas>; Scene.tsx — camera/lights/layers
@@ -132,7 +185,12 @@ src/
                                    ([Iter. 3] switch(drag.kind) — floating UnitChip or
                                    RouteMarkerToken), ConnectionsLayer.tsx (debug, off)
     map/areas.ts                 — [Iter. 2] artToLocal transform (x=u, z=-v) + areaSnappoints
-                                    (2/3/4-area centroids); [Iter. 3] CENTROIDS[3] raised
+                                    (2/3/4-area centroids); [Iter. 3] CENTROIDS[3] raised; [Iter. 4,
+                                    item 5, NEW] worldToPlanetLocal(ground, world, rotationY) — the
+                                    exact inverse of the world+rotationY transform, unit-tested for
+                                    all four rotations; shared by AreaMarkers' unit-group drop
+                                    (existing) and PendingUnitTokens' render-time world→local
+                                    conversion (new) so there is one implementation, not two
     map/routes.ts                 — [Iter. 2] routeSnappoints — world-space midpoint per real
                                     connection; [Iter. 3] routeMarkerWorldPosition (pure lookup);
                                     [live-testing bug fix] a marker whose routeId doesn't resolve
@@ -140,6 +198,22 @@ src/
                                     "render nothing" via this function's null return — no change
                                     needed here when the z-axis marker was removed (see map/tokens/)
     map/AreaMarkers.tsx             — [Iter. 2] per-area anchor ring + per-area DropTarget registration
+                                     (registers the target's `planetId`/`areaIndex`, [Iter. 4, item
+                                     5]); `accepts`/`onDrop` still branch on `payload.kind` between
+                                     unit-group and 'buildUnit' drops, unchanged in shape by
+                                     Iteration 4 — the parking→map placement does NOT go through
+                                     this `onDrop` at all (see 08-deviations.md)
+    map/BuildPlacementLayer.tsx        — [Iter. 4, item 5, NEW] the in-flight parking→map placement,
+                                     rendered as the REAL unit model on the board — a `<UnitModel>`
+                                     positioned every frame from `placementStore`'s ground ref, same
+                                     shape as `DragLayer`'s floating token but driven by a DOM
+                                     pointer stream (the drag starts inside a `position:fixed` modal,
+                                     so the map canvas never sees the pointer). Mounted in
+                                     `Scene.tsx` beside `<DragLayer/>`
+    map/tokens/PendingUnitTokens.tsx     — [Iter. 4, item 5, NEW] one provisional token per
+                                     `placementStore.pending` entry, world→planet-local via
+                                     `worldToPlanetLocal` (above); visually distinct (emissive) so a
+                                     not-yet-confirmed placement never reads as a committed unit
     map/RouteMarkers.tsx             — [Iter. 2] world-space route-midpoint anchors (sibling of
                                        PlanetsLayer); [Iter. 3] registers a 'routeMarker' DropTarget
                                        per snap + renders draggable RouteMarkerToken placeholders
@@ -188,7 +262,11 @@ src/
                                         (zAxisMarkerTransform/zAxisSnappoints/zAxisHalfDiscUVs) — see
                                         [`10-known-limitations.md`](./ui-design/10-known-limitations.md)
     dnd/                          — registry.ts, hitTest.ts, types.ts — the DropTarget abstraction
-                                     ([Iter. 3] DragKind gained 'routeMarker')
+                                     ([Iter. 3] DragKind gained 'routeMarker'; [Hookup Phase 3]
+                                     gained 'buildUnit'; [Iter. 4, item 5] `DropTarget` gained
+                                     optional `planetId`/`areaIndex` — see the frozen-contracts
+                                     section below — `registry.ts` mirrors them into `uiStore.ts`'s
+                                     three-independent `DropTarget` on registration)
     lib/                          — pure, three-independent math: ground.ts, mapBounds.ts, panZoom.ts
     PlayBoundary.tsx              — in-scene frame, present but DISABLED (see hud/PlayBoundary.tsx)
     GroundPlane.tsx                — invisible y=0 raycast target for pan + drop
@@ -279,6 +357,60 @@ src/
                                        snappoints — the DOM sibling of scene/dnd/*; continuous
                                        pointer position via refs/CSS transform, not per-frame
                                        setState; snapRegistry's pure nearestSnap is unit-tested
+
+  build/                  — [pre-Iteration-4, then wired to a real command BY Iteration 4] the
+                             Build overlay: a bottom-bar Build button opens a coordinated pair of
+                             modals (Building modal + Parking-space modal); see
+                             [ui-design/13-build-modal.md](./ui-design/13-build-modal.md)
+    BuildOverlay.tsx           — the mount point; [Iter. 4, item 1] its own mount/unmount effect
+                                  now also opens/closes the resource detail modal in lockstep
+                                  (`uiStore.openResourceModal('build')` /
+                                  `closeResourceModalIfBuildOwned`) and clears
+                                  `buildStagingStore`/`placementStore.pending` on unmount
+    buildStore.ts               — zustand cart (`open`, `selectedTrackIndex`, `items`); [Iter. 4]
+                                  gained `restoreItem` for the placement-rejection rollback
+    buildComposition.ts, buildCost.ts — pure cart math (immutable mutators, cost summing),
+                                  untouched by Iteration 4
+    buildLayout.ts                — [Iter. 4, item 1, NEW] the three-modal placement constants that
+                                  tile Resources/Parking/Build without overlap, leaving a
+                                  contiguous map band for Stream D's drop
+    BuildingModal.tsx, ParkingSpaceModal.tsx, ParkingCanvas.tsx — the two modals' content;
+                                  [Iter. 4] track tabs + worker/transport tiles now render the
+                                  PROCESSED front-face-only icons (below), not the raw two-sided
+                                  scans; `ParkingCanvas`/`ParkingSpaceModal` thread a `leaderSlug`
+                                  for real marker art and drive the parking→map drag
+    ImageTile.tsx                 — [Iter. 4, NEW] a plain draggable `<img>` tile (worker/transport
+                                  flat purchases) — the DOM sibling of `ModelTile`, which still
+                                  renders actual units (a mini `<Canvas>` per tile)
+    buildModels.tsx                — `ModelView`, the one place a build-thing resolves to a mesh;
+                                  [Iter. 4] worker renders the real processed icon as a flat
+                                  alpha-keyed quad (`WorkerMarker`, replacing a `.obj` model plus the
+                                  `WORKER_MODEL_SCALE` fudge), transport reuses the map's own
+                                  textured `RouteMarkerToken` (replacing a solid-color coin); THIS is
+                                  also the ONE point a unit's wire id is stripped to the bare
+                                  model-registry id (`wireUnitTypeToDefId`) — see the frozen-
+                                  contracts note below on the id-space bug this fixed
+    buildAssets.ts                  — per-leader worker/building/resource-cost-strip asset paths;
+                                  [Iter. 4, NEW] gained the three PROCESSED-icon resolvers
+                                  (`factionWorkerIconArt`/`transportIconArt`/`buildingMarkerFrontArt`)
+                                  alongside the pre-existing raw-scan resolvers (kept — nothing this
+                                  iteration removed the raw two-sided-scan copy step)
+    buildTrackIcons.ts               — building-name → marker filename table (unchanged)
+    buildDragApi.ts, BuildDragContext.tsx — the cross-portal free-placement drag controller;
+                                  [Iter. 4] `BuildDragPayload` gained a `target: 'toParking' |
+                                  'toMap'` discriminator so ONE provider runs both the original
+                                  building-modal→parking drag and the new parking→map drag, instead
+                                  of a fourth drag controller being added beside it
+    placementDrag.ts                  — [Iter. 4, item 5, NEW] the parking→map gesture's hud-side
+                                  glue: `isClickNotDrag` (pure click-vs-drag threshold),
+                                  `trackPlacementGround`/`releasePlacementDrag` (the drag's two
+                                  window-event bodies — release resolves the target, stages the
+                                  pending unit, submits, and rolls back on rejection),
+                                  `useParkingItemPress` (per-item press orchestration)
+    placementModalClass.ts             — [Iter. 4, NEW] the `hud-modal--placement-drag` fade class
+                                  applied to all three modals while a parking→map drag is in flight
+    parkingDropTarget.ts                 — module-singleton bridging the building-modal/parking
+                                  portals for the original toParking drag (unchanged)
 
   console/                — [Hookup Phase 2, NEW] a self-contained real-server console panel —
                              a browser visualization of the sibling `ui-console` app — mounted
@@ -385,11 +517,21 @@ src/
                                      deviation); id conventions ug-/order-/tr-…; [live-testing bug
                                      fix] per-planet resource-card `art` now resolves via
                                      resourceArtManifest.ts (honoring `depleted`), replacing the old
-                                     6-key RESOURCE_ART_KEYS allowlist
+                                     6-key RESOURCE_ART_KEYS allowlist; [Iter. 4, item 4/5]
+                                     `ProjectionIndex` gained `resourceCardIdByUiId` (ui resource-
+                                     card id → the wire id it was projected from), populated in the
+                                     same push loops that already build `resourceCards` — see the
+                                     frozen-contracts section below
       projectCatalog.ts            — wire catalog → ui Catalog; EVENT_CARD_ID_OFFSET namespacing;
                                       [live-testing bug fix] combat-card `art` now resolves via
                                       factionCardPool → leader → cardArtManifest.ts; Technology/
-                                      Event cards still render placeholder faces (art unset)
+                                      Event cards still render placeholder faces (art unset);
+                                      [Iter. 4, the id-space bug — see the frozen-contracts section
+                                      below] `buildTracks`' units now carry the RAW wire unit id
+                                      (matching `buildableUnits`/`Catalog.units`), not the race-
+                                      stripped bare id a prior version minted — the strip
+                                      (`wireUnitTypeToDefId`) moved to the single point of model
+                                      lookup in `hud/build/buildModels.tsx`'s `ModelView`
       cardArtManifest.ts            — [live-testing bug fix, NEW] hand-verified per-leader combat
                                        card ordinal → printedName/art table (mirrors
                                        planetManifest.ts's precedent) + cardArtManifest.test.ts's
@@ -413,7 +555,22 @@ src/
     liveGestures.ts, liveReact.ts — the scene/hud-facing surface (getState actions + hooks)
     confirmHandoff.ts              — openConfirmFor(cmd): consoleStore.pendingConfirm mailbox →
                                       console ConfirmSend/editors (payment etc.)
-    buildDrop.ts, buildDragStore.ts — the one DOM→scene drop (BuildableUnits tile → area target)
+    buildDrop.ts, buildDragStore.ts — [Iter. 4, item 5] now TWO DOM→scene drops share this file:
+                                      the original `BuildableUnits` tile → area target
+                                      (`handleBuildUnitDrop`, invokes `onDrop`) and the parking-
+                                      space → map unit placement (`resolveBuildPlacementTarget`,
+                                      RETURNS the resolution instead — it must compose a payment and
+                                      await an outcome, which doesn't fit `onDrop: (p) => void`). The
+                                      shared raycast + nearest-accepting-target search is factored
+                                      into one private function with two public callers, rather than
+                                      generalizing both DnD systems into one abstraction (the hookup
+                                      guide §3.7 decision this iteration made — see
+                                      ui-element-hookup-guide.md and 08-deviations.md)
+    buildPayment.ts                    — [Iter. 4, item 4/5, NEW] stagedToPaymentWire(staged, index)
+                                      — the client-staged worker counts → the wire `PaymentWire` a
+                                      `BuildUnit` carries, via `ProjectionIndex.
+                                      resourceCardIdByUiId` (below). Lives in `live/`, not `hud/`
+                                      (hud/** may not import sc-console/core)
     hud/                       — CommandChooser (N-candidate popover + "open in console ▸"),
                                   LiveToasts (formatRejection toasts, also fed to notices),
                                   LiveHud (mounts both, live mode only) — self-contained,
@@ -506,6 +663,43 @@ lives in `CardHand.tsx`'s local component state.
   `'card'`; `DragState` gained an optional `fromRoute?: string | null` (a route-marker drag
   originates at a route/z-axis snappoint, not a planet, so it needs its own origin field alongside
   the pre-existing `fromPlanet`).
+- `dropTargets` / **`DropTarget`** (**[Iter. 4, item 5]**) — `DropTarget` (both here and its scene-
+  side richer mirror, `src/scene/dnd/types.ts`) gained optional `planetId?: string` /
+  `areaIndex?: number`: for an AREA target, which planet/area it is, so a resolver
+  (`live/buildDrop.ts`'s `resolveBuildPlacementTarget`) can report the destination WITHOUT parsing
+  `id` (target ids, `${planetId}#area${index}`, are deliberately not delimiter-safe — same reasoning
+  as `commandBridge.ts`'s `sourceUiPlanetOf`). Non-area targets (route snappoints) leave them unset.
+  `AreaMarkers.tsx` populates them on registration; `scene/dnd/registry.ts` mirrors them from the
+  scene-side `DropTarget` into this three-independent one.
+- **[Iter. 4, item 1]** gained the resource-detail-modal open/ownership trio: `resourceModalOpen`,
+  `resourceModalOpenedByBuild`, `openResourceModal(source?: 'user' | 'build')`,
+  `closeResourceModal()`, `closeResourceModalIfBuildOwned()` — lifted out of
+  `ResourceSummaryPanel`'s local `useState` so the build overlay's own mount/unmount effect can open
+  the modal too, with an ownership bit so a modal the user opened themselves survives the build
+  overlay closing (full transition table: `docs/agents/tasks/iteration4/01-resource-modal-coupling.md`
+  §2; pinned by `src/state/uiStore.test.ts`).
+
+**`ProjectionIndex`** (`src/live/projection/projectView.ts`, frozen-but-growable — see the hookup
+guide §2.2): **[Iter. 4, item 4/5]** gained `resourceCardIdByUiId: ReadonlyMap<string,
+ResourceCardId>` — ui resource-card id (`res-<uiPlanet>-<n>`, `default-crystal`, `default-gas`) →
+the wire id it was projected from (an `AreaResourceCardId` for a planet card, a `PermanentResourceId`
+for a default header). Populated in the same two loops that already build `resourceCards` — no new
+traversal. The one reverse lookup a composed `BuildUnit` payment needs
+(`src/live/buildPayment.ts`'s `stagedToPaymentWire`).
+
+**The id-space bug, fixed in `b8ae652`** (Iteration 4's merge commit — see
+[`08-deviations.md`](./ui-design/08-deviations.md) for the full account): `Catalog.buildTracks`'
+units and `LocalPlayerState.buildableUnits`/`Catalog.units` must key on the SAME id space — the RAW
+wire unit id (`terran_marine` in live mode) — never a race-stripped bare id. A prior version of
+`projectCatalog.ts` minted the stripped id (`marine`) for `buildTracks` only, which silently
+diverged from every other consumer and made a unit parked via the Building modal undraggable to the
+map (its draggable gate was unconditionally false) while every unit test passed. The bare
+model-registry id (`wireUnitTypeToDefId`'s output, e.g. `marine` — the id `scene/map/tokens/
+unitModels.ts`'s `UNIT_MODEL_DEFS` keys on) still exists, but is now stripped at exactly ONE point:
+`hud/build/buildModels.tsx`'s `ModelView`, the single function both the building-modal tiles and the
+parking space render through. `src/live/projection/unitDefSpaces.test.ts` (new) pins that
+`Catalog.units`' key and `BuildingTrack.units[].unitDefId` are the same string for the same unit, so
+the two spaces cannot drift apart again.
 
 **`palette`** (`src/state/palette.ts`): `PLAYER_COLORS` (6 fixed colors), `playerColor(colorIndex)`,
 `raceColor(race)` — the only place a player/race color is decided.
@@ -536,6 +730,11 @@ camera constants (`CAMERA_FOV_DEG=40`, `CAMERA_TILT_DEG=60`, min/max distance `4
   component before assuming an icon/badge/chip is real art.
 - **Terminology: "conquest", never "siege"** (per-player victory counter). This is called out
   explicitly in `types.ts` and fixture comments.
+- **Terminology (Iteration 4): the blue resource is "Minerals", never the old capitalized name.**
+  The wire already calls it `MINERAL`; only the UI layer's internal `ResourceType` id stays
+  `'crystal'` (a deferred mechanical rename — see `docs/agents/tasks/iteration4/03-minerals-requested-available.md`
+  §2). Every user-visible string routes through `src/hud/common/resourceLabels.ts`'s
+  `RESOURCE_LABEL` — the one place the two spellings meet.
 - **Central constants over magic numbers.** World/camera/chrome numbers go in `scene/constants.ts`
   (frozen, cross-cutting); scene-implementation-only numbers (pan/zoom feel, token sizes, debug
   flags) go in `scene/sceneConstants.ts`. Layout/chrome CSS values are `:root` custom properties in
@@ -577,6 +776,10 @@ camera constants (`CAMERA_FOV_DEG=40`, `CAMERA_TILT_DEG=60`, min/max distance `4
 | Change live-mode switching, the re-seed loop, or the shared-session plumbing (Phase 3) | `src/live/{liveMode,liveWiring,SessionEngineClient,liveStore}.ts` + `src/engine/EngineProvider.tsx` (client selection) + `src/console/sessionWiring.ts` (`liveMapWantsView` refresh gate) + `ConnectBar.tsx` ("Map: live/mock" toggle, persisted `mapLive`) |
 | Add/change a map gesture that issues a real command (Phase 3) | `src/live/commandBridge.ts` (pure matchers + `submitDirect`) + `src/live/{liveGestures,liveReact}.ts` (the scene/hud-facing surface) + the gesture site (`AreaMarkers`/`OrderSlots`/`Planet` click/`BuildableUnits`) + `src/live/hud/CommandChooser.tsx` (ambiguity) — and read [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) first |
 | Route a map gesture through the console's confirm/payment flow (Phase 3) | `src/live/confirmHandoff.ts` (`openConfirmFor`) + `consoleStore.pendingConfirm` + `DoMenu.tsx`'s mailbox-sourced confirm |
+| Change the Build overlay (Building modal / Parking-space modal), its cart, or its 3D model resolution (Iteration 4) | `src/hud/build/` (see [ui-design/13-build-modal.md](./ui-design/13-build-modal.md)) — `BuildOverlay.tsx` (mount point + resource-modal coupling), `buildStore.ts`/`buildComposition.ts`/`buildCost.ts` (the cart), `BuildingModal.tsx`/`ParkingSpaceModal.tsx`/`ParkingCanvas.tsx`/`ImageTile.tsx`/`ModelTile.tsx`/`buildModels.tsx` (rendering), `buildAssets.ts` (asset paths, incl. the processed-icon resolvers) |
+| Change the build-payment staging (Requested/Available, Minerals terminology) | `src/hud/common/resourceLabels.ts` (`RESOURCE_LABEL`), `src/state/{buildStagingStore,buildStaging}.ts` (the staging map), `src/hud/bottom/resourceModalPolicy.ts` (`mock`/`staging`/`readonly` mode), `src/hud/build/buildResources.ts` (`availableFromStaging`), `src/live/buildPayment.ts` (`stagedToPaymentWire`) — see [ui-design/08-deviations.md](./ui-design/08-deviations.md) |
+| Change the parking-space → map unit-placement drag, or add a second DOM→scene drop (Iteration 4, item 5) | `src/state/placementStore.ts` (state), `src/hud/build/placementDrag.ts` (hud-side glue) + `BuildDragContext.tsx`'s `target` discriminator, `src/live/buildDrop.ts`'s `resolveBuildPlacementTarget` + `src/live/liveGestures.ts`'s `submitBuildPlacement`, `src/scene/map/BuildPlacementLayer.tsx` + `tokens/PendingUnitTokens.tsx` (render) — read [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) §3.7 first, which now records the decision this drop made |
+| Process a new per-leader marker scan into a UI-ready icon (Iteration 4) | `scripts/buildArtCrop.mjs` (`sharp`-based front-face-only, background-keyed crop) + `scripts/prep-assets.mjs`'s wiring + `src/hud/build/buildAssets.ts`'s processed-icon resolvers + `scripts/assetDimensions.test.ts` (dimension/alpha/aspect regression guards) |
 | Add a test | Prefer a pure module + `*.test.ts` next to it (see `src/scene/lib/*.test.ts` for the pattern) over a component/DOM test |
 
 ## Current state & TODO seams
@@ -632,6 +835,14 @@ toasts, and the `pendingConfirm` console handoff — growing the suite from 449 
 [`ui-design.md`](./ui-design.md) (§1) and its [`ui-design/`](./ui-design/) files (§2–7) for the
 full breakdown — [`ui-design/08-deviations.md`](./ui-design/08-deviations.md) has the Iteration 2,
 2.1, 3, and 3.1 one-paragraph summaries.
+
+Two live-testing bug-fix passes followed Hookup Phase 3 (721/55 → 697/55 → 789/57, see above and
+[`10-known-limitations.md`](./ui-design/10-known-limitations.md)), then the Build overlay
+(`src/hud/build/**`) landed as a client-only prototype (§13 of `ui-design/`), taking the suite to
+**1369 tests / 87 files** — the measured baseline **Iteration 4** started from. Iteration 4's five
+commits wire that overlay to a real `BuildUnit` command (summarized at the top of this file, full
+detail in [`ui-design/13-build-modal.md`](./ui-design/13-build-modal.md) and
+[`ui-design/08-deviations.md`](./ui-design/08-deviations.md)), landing at **1614 tests / 96 files**.
 
 **TODO seams** (each marked with a `TODO` comment in source — grep for `TODO` in `src/`):
 
@@ -768,6 +979,9 @@ app — mounted as one extra sibling inside `HudOverlay.tsx`, independent of `En
   - [`ui-design/12-live-map.md`](./ui-design/12-live-map.md) — the hookup-Phase-3 live map:
     projection + galaxy layout, session unification/live mode, the gesture→command bridge, the
     confirm handoff, boundaries, tests, deviations from the plan.
+  - [`ui-design/13-build-modal.md`](./ui-design/13-build-modal.md) — the Build overlay: the
+    Building/Parking-space modals, the cart's pure/reactive split, 3D model resolution, the
+    processed-icon asset pipeline, and (as of Iteration 4) the real `BuildUnit` wiring.
 - [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) — **the developer guide** for
   building a new UI element and hooking it to real gameplay (mock-first render → live data via the
   projection → acting via the bridge → boundaries/tests), with a worked example and checklist.
@@ -782,6 +996,13 @@ app — mounted as one extra sibling inside `HudOverlay.tsx`, independent of `En
   disagrees with the code, [`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md)'s
   §11.8 documents the one deviation (a tabbed panel, not the plan's stacked layout) and the code
   wins.
+- [`../agents/tasks/iteration4/README.md`](../agents/tasks/iteration4/README.md) — the **Iteration 4
+  plan** (five items across four streams: marker-art processing, resource-modal coupling, Minerals/
+  Requested-Available, parking→map placement). Read it for rationale/scope boundaries; where it
+  disagrees with the code — including its own baseline claim about this file
+  (`docs/design/summarization.md` §5) — the code wins, and [`ui-design/08-deviations.md`](./ui-design/08-deviations.md)'s
+  Iteration 4 section documents the difference, including the two deviations the plan didn't
+  anticipate (a live `flow.stack` bug in the sibling `rulesEngine`, and the id-space split).
 - [`../agents/tasks/iteration3.1/README.md`](../agents/tasks/iteration3.1/README.md) — the
   **Iteration 3.1 plan** (a short fix pass, three streams: resource-panel relocation + worker art +
   modal detail, z-axis marker sizing, enlarged-card top-anchor). Read it for rationale/screenshot

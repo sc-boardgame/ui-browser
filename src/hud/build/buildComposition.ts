@@ -14,14 +14,17 @@
 import type { BuildItem } from './buildCost'
 
 /** The three kinds of thing this phase of the build command can place. `worker`/`transport` are
- *  the two flat (non-track) purchases; `unit` names a specific buildable unit by its BARE
- *  model-registry id (a `BuildableUnitDef.unitDefId`, e.g. `'siegetank'`). */
+ *  the two flat (non-track) purchases; `unit` names a specific buildable unit by its
+ *  `BuildableUnitDef.unitDefId` — the wire-contract id (e.g. `'terran_siege_tank'` in live mode),
+ *  not a model-registry id; see that field's doc in `engine/types.ts` for why. */
 export type PlacedItemKind = 'worker' | 'transport' | 'unit'
 
 /** One thing dropped into the free-placement parking space. `x`/`y` are NORMALIZED (0..1) within
  *  the parking drop area — resolution-independent, so the same composition renders identically at
  *  any modal size (the parking Canvas maps them to world coordinates at render time). `unitDefId`
- *  is present only for `kind: 'unit'`. */
+ *  is present only for `kind: 'unit'`, and stays in the wire-contract id space end to end (see
+ *  `PlacedItemKind`'s doc above) — any 3D-model lookup strips it separately, at the point of
+ *  lookup. */
 export interface PlacedItem {
   id: string
   kind: PlacedItemKind
@@ -62,6 +65,21 @@ export function addPlacedItem(items: PlacedItem[], item: PlacedItem): PlacedItem
 /** Remove the item with `id` (returns a new array; a no-match id yields an equal-content copy). */
 export function removePlacedItem(items: PlacedItem[], id: string): PlacedItem[] {
   return items.filter((it) => it.id !== id)
+}
+
+/**
+ * Re-insert a previously-removed item VERBATIM — its original id and its original normalized
+ * `(x, y)` — which is why it takes no separate position argument (`PlacedItem` already carries
+ * both). [Iteration 4, item 5 — doc .../iteration4/04 §5.3] The rollback half of the parking→map
+ * placement: the record is captured BEFORE `removePlacedItem` runs, so a server rejection can put
+ * the piece back exactly where the player dragged it from, not at a fresh id/position.
+ *
+ * Re-inserting an id that is still present is a no-op copy (never a duplicate) — the cart is a
+ * list, and a double-restore must not double the piece.
+ */
+export function restorePlacedItem(items: PlacedItem[], item: PlacedItem): PlacedItem[] {
+  if (items.some((it) => it.id === item.id)) return [...items]
+  return [...items, item]
 }
 
 /** Reposition the item with `id` to the new normalized `(x, y)` (returns a new array; other items

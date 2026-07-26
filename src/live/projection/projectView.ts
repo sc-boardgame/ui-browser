@@ -23,6 +23,7 @@ import type {
   Planet as WirePlanet,
   Player as WirePlayer,
   PlayerView as WirePlayerView,
+  ResourceCardId,
   ResourceType as WireResourceType,
   RouteId,
   UnitId,
@@ -63,6 +64,12 @@ export interface ProjectionIndex {
   planetIdMap: PlanetIdMapping
   /** per-planet derived placement, for anyone needing world math beyond `PlanetState`. */
   layout: GalaxyLayout
+  /** [Iteration 4, doc 03 §7] ui resource-card id (`res-<uiPlanet>-<n>`, `default-crystal`,
+   *  `default-gas`) → the wire id it was projected from — an `AreaResourceCardId` for a planet
+   *  card, a `PermanentResourceId` for a default header. The reverse lookup a composed
+   *  `BuildUnit` payment needs (`src/live/buildPayment.ts`'s `stagedToPaymentWire`). Populated in
+   *  the same two loops that already build `resourceCards` — no new traversal. */
+  resourceCardIdByUiId: ReadonlyMap<string, ResourceCardId>
 }
 
 export interface ProjectionResult {
@@ -417,7 +424,7 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     ([a, b]) => [planetId(a), planetId(b)] as [ReturnType<typeof planetId>, ReturnType<typeof planetId>],
   )
 
-  const localPlayer = projectLocalPlayer(wire, catalog, playersById, planetsById)
+  const { localPlayer, resourceCardIdByUiId } = projectLocalPlayer(wire, catalog, playersById, planetsById)
 
   const view: UiPlayerView = {
     phase: phaseOf(wire),
@@ -436,18 +443,44 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     uiRouteByRouteId: layout.uiRouteByRouteId,
     planetIdMap: PLANET_ID_MAPPING,
     layout,
+    resourceCardIdByUiId,
   }
 
   return { view, index }
 }
 
-/** Project the bottom-bar local-player state (doc 01 §1.5) for `wire.player`. */
+/** `wire.player`'s two synthetic default-header ui ids → the `PermanentResourceId` they were
+ *  projected from — Iteration 4, doc 03 §7's reverse lookup, default-header half. Constructed
+ *  from the catalog's `permanentResources` list directly (not from `workerPool.working`, which
+ *  may have NO entry at all for a type nobody has staged/worked yet) so the mapping exists
+ *  unconditionally, the same way the default header ui cards themselves always render. Assumes
+ *  (verified against the fixture + `permanentCapacity`'s own comment) at most one permanent
+ *  resource entry per type — the first match wins, mirroring `permanentCapacity`'s own summation
+ *  order. */
+function permanentResourceIdFor(
+  catalog: CatalogIndex,
+  type: UiResourceType,
+  owner: string,
+): ResourceCardId | undefined {
+  const list = catalog.raw.permanentResources ?? []
+  for (let index = 0; index < list.length; index += 1) {
+    if (wireResourceTypeToUi(list[index]!.type) === type) {
+      return { '@kind': 'PermanentResourceId', owner, index }
+    }
+  }
+  return undefined
+}
+
+/** Project the bottom-bar local-player state (doc 01 §1.5) for `wire.player`, plus (Iteration 4,
+ *  doc 03 §7) the `resourceCardIdByUiId` reverse lookup built alongside the SAME `resourceCards`
+ *  push loops — no separate traversal. */
 function projectLocalPlayer(
   wire: WirePlayerView,
   catalog: CatalogIndex,
   playersById: ReadonlyMap<string, WirePlayer>,
   planetsById: ReadonlyMap<string, WirePlanet>,
-): LocalPlayerState {
+): { localPlayer: LocalPlayerState; resourceCardIdByUiId: Map<string, ResourceCardId> } {
+  const resourceCardIdByUiId = new Map<string, ResourceCardId>()
   const me = playersById.get(wire.player)
   const state = wire.state
 
@@ -502,6 +535,9 @@ function projectLocalPlayer(
       depleted: isDepleted,
       workersPlaced: areaWorkers.get(`${areaId.planet}|${areaId.areaIndex}`) ?? 0,
     })
+    // [Iteration 4, doc 03 §7] `rc.id` IS the wire `AreaResourceCardId` this card came from —
+    // the reverse lookup, populated in the SAME push, zero new traversal.
+    resourceCardIdByUiId.set(`res-${uiPlanet}-${n}`, rc.id)
   }
 
   // ── the two synthetic default-crystal/default-gas header cards (ResourceModal contract) ──
@@ -531,6 +567,15 @@ function projectLocalPlayer(
       isDefault: true,
     },
   )
+  // [Iteration 4, doc 03 §7] The default headers' reverse lookup — populated in this SAME push,
+  // from the catalog directly (see `permanentResourceIdFor`'s header comment for why not from
+  // `workerPool.working`). Skipped (not set) if the catalog carries no matching permanent
+  // resource at all — `stagedToPaymentWire` drops entries with no index match rather than
+  // emitting a broken payment.
+  const crystalPermId = permanentResourceIdFor(catalog, 'crystal', wire.player)
+  if (crystalPermId) resourceCardIdByUiId.set('default-crystal', crystalPermId)
+  const gasPermId = permanentResourceIdFor(catalog, 'gas', wire.player)
+  if (gasPermId) resourceCardIdByUiId.set('default-gas', gasPermId)
 
   // ── resourceSummary: COMPUTED here (doc 01 §1.5). This deliberately deviates from the
   // "the UI never computes aggregates" rule (engine/types.ts ResourceSummary): the wire view has
@@ -571,7 +616,7 @@ function projectLocalPlayer(
     })
     .map((c) => cardId(uiEventCardId(c.id)))
 
-  return {
+  const localPlayer: LocalPlayerState = {
     buildableUnits,
     moduleSlots,
     resourceCards,
@@ -594,6 +639,8 @@ function projectLocalPlayer(
     },
     resourceSummary,
   }
+
+  return { localPlayer, resourceCardIdByUiId }
 }
 
 /** Total permanent-resource capacity of a UI resource type (cosmetic default-header `value`). */

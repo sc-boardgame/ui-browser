@@ -79,10 +79,18 @@ export interface ResourceCost {
 
 /**
  * One unit a building track can build, SELF-CONTAINED (name + cost live here, not just an id) —
- * see `BuildingTrack` for why. `unitDefId` is the BARE model-registry id (via
- * `wireUnitTypeToDefId` in the live projection, e.g. `'siegetank'`, not `'terran_siege_tank'`),
- * the same id space `src/scene/map/tokens/unitModels.ts`'s `UNIT_MODEL_DEFS` keys on, so the
- * build modal can resolve a 3D model for it directly.
+ * see `BuildingTrack` for why. `unitDefId` is the WIRE-CONTRACT id: in live mode the same RAW,
+ * race-prefixed id `Catalog.units` is keyed by and `legal-commands`' `BuildUnit.unit` carries
+ * (e.g. `'terran_siege_tank'`, NOT the stripped `'siegetank'`); in mock mode there is only one id
+ * space, so it's just the fixture's bare name. This id is carried unchanged through the
+ * build-modal cart (`PlacedItem.unitDefId`) and the parking→map placement gesture so it can be
+ * matched against `legal-commands` (`useBuildableNow`, `matchBuildUnitDrop`) all the way to
+ * submission. It is deliberately NOT the model-registry id — a consumer that needs to resolve a
+ * 3D model (`src/scene/map/tokens/unitModels.ts`'s `UNIT_MODEL_DEFS`) strips it via
+ * `wireUnitTypeToDefId` at the point of lookup (`buildModels.tsx`'s `ModelView`), never earlier:
+ * carrying the stripped id this far was a live bug (a unit parked via the Building modal could
+ * never be dragged to the map, because its legality/placement gates compared a stripped id
+ * against the raw wire ids in `legal`).
  */
 export interface BuildableUnitDef {
   unitDefId: UnitDefId
@@ -98,11 +106,10 @@ export interface BuildableUnitDef {
  * `docs/rules.md` `BLG-BG-050`).
  *
  * Deliberately self-contained (`BuildableUnitDef` carries its own name/cost) rather than a bare
- * list of unit ids the modal would have to cross-look-up in `Catalog.units`: the live projection's
- * `Catalog.units` is keyed by the RAW wire unit id (e.g. `'terran_siege_tank'`), while a
- * `BuildableUnitDef.unitDefId` here is the BARE model-registry id (`'siegetank'`) — two different
- * id spaces in mock vs. live mode. Carrying name/cost directly on each `BuildableUnitDef` means
- * the modal never has to reconcile them.
+ * list of unit ids the modal would have to cross-look-up in `Catalog.units`: even though both are
+ * now the same RAW wire id space (see `BuildableUnitDef`'s own doc above), `Catalog.units` is
+ * keyed by ALL catalog units while a track only unlocks a subset, and carrying name/cost directly
+ * on each `BuildableUnitDef` means the modal never has to perform that lookup at all.
  */
 export interface BuildingTrack {
   track: 'FIRST' | 'SECOND' | 'THIRD'

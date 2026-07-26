@@ -339,10 +339,13 @@ instead of letting the other, correctly-UV'd face show through the underside).
 **Color fallback**: the material's base `color` starts at the owning player's FACTION color
 (`FACTION_COLOR_BY_SLUG[leaderSlug]`, resolved from the base's `ownerId` via
 `baseMarkerOwner.ts`'s `resolveBaseMarkerLeaderSlug` → `heroArt` → `leaderSlugFromHeroArt`) rather
-than `MeshStandardMaterial`'s default white — a missing/slow/undecodable texture (the real
-`base.jpg` is a git-lfs placeholder in this dev environment) then reads as "a colored base token
-for this faction" instead of a jarring white square. Once the real texture loads, `color` resets to
-white so the art shows its own true colors un-tinted.
+than `MeshStandardMaterial`'s default white — while the texture is still loading (or on any
+load failure), this reads as "a colored base token for this faction" instead of a jarring white
+square. `base.jpg` is real art (a full-quality JPEG, per-leader — see
+[`13-build-modal.md`](./13-build-modal.md) §13.5 for the sibling correction to the same false
+"git-lfs placeholder" belief, which this asset never actually was), so in practice the fallback is
+visible only for one frame while the texture loads. Once it loads, `color` resets to white so the
+art shows its own true colors un-tinted.
 
 ### 4.5 Pan & zoom
 

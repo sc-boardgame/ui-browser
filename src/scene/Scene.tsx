@@ -9,6 +9,7 @@ import { GroundPlane } from './GroundPlane'
 import { PlanetsLayer } from './map/PlanetsLayer'
 import { RouteMarkers } from './map/RouteMarkers'
 import { DragLayer } from './map/DragLayer'
+import { BuildPlacementLayer } from './map/BuildPlacementLayer'
 import { ConnectionsLayer } from './map/ConnectionsLayer'
 import { PlayBoundary } from './PlayBoundary'
 import { DEBUG_CONNECTIONS, SHOW_IN_SCENE_PLAY_BOUNDARY } from './sceneConstants'
@@ -31,6 +32,9 @@ export function Scene() {
           <PlanetsLayer />
           <RouteMarkers />
           <DragLayer />
+          {/* [Iteration 4, item 5] The in-flight parking→map placement's real unit model. Renders
+              nothing unless a placement drag is running. */}
+          <BuildPlacementLayer />
           {DEBUG_CONNECTIONS && <ConnectionsLayer />}
           {SHOW_IN_SCENE_PLAY_BOUNDARY && <PlayBoundary />}
         </group>

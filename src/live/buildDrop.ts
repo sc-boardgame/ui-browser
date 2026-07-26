@@ -24,6 +24,18 @@
  * resolves to (`AreaMarkers`' registered target, extended for the `'buildUnit'` kind — see that
  * file) rather than constructing a command here itself, so there is exactly one place area drops
  * are committed from, live or mock, build or unit-group.
+ *
+ * [Iteration 4, item 5 — docs .../iteration4/04 §5.1] There are now TWO DOM→scene build drops: the
+ * original `BuildableUnits` tile drop (above) and the parking-space→map unit placement. The latter
+ * has to compose a payment and AWAIT an outcome (so it can roll the parking cart back on a
+ * rejection), neither of which fits `DropTarget.onDrop: (p) => void`. Rather than generalize both
+ * DnD systems into one abstraction (hookup guide §3.7 explicitly names this second drop as the
+ * point to reconsider that), the decision taken was the smaller one: factor the shared raycast +
+ * nearest-accepting-target search into ONE private function, and give it TWO public callers —
+ * `handleBuildUnitDrop` (invokes `onDrop`) and `resolveBuildPlacementTarget` (RETURNS the
+ * resolution). Both build the same `{ kind: 'buildUnit', id: unitDefId }` payload for the
+ * `accepts()` test, so `AreaMarkers`' `accepts`/`onDrop` need no change and no new `DragKind` is
+ * introduced.
  */
 import { useUiStore } from '../state/uiStore'
 import { getLiveCameraController } from './cameraRegistry'
@@ -32,22 +44,34 @@ import { getLiveCameraController } from './cameraRegistry'
  *  manually since `live/**` cannot import `scene/**`. */
 export const BUILD_DROP_RADIUS = 2.5
 
-/**
- * Resolve a build-tile release at `(clientX, clientY)` against the registered scene drop targets
- * and, on a hit, invoke that target's `onDrop` with a `'buildUnit'` payload (id = `unitDefId`).
- * A miss (off-map, no camera mounted yet, or no accepting target in range) is a silent no-op — the
- * floating chip simply disappears, mirroring the scene's own "no valid target → snap back".
- */
-export function handleBuildUnitDrop(unitDefId: string, clientX: number, clientY: number): void {
+/** Where a parking-space unit placement resolved to (doc 04 §5.1). */
+export interface PlacementTarget {
+  /** The registered `DropTarget.id` that won the search (diagnostic / de-dup only). */
+  targetId: string
+  uiPlanetId: string
+  areaIndex: number
+  /** The raw WORLD ground hit, for the planet-local free-drop position of the pending unit. */
+  ground: { x: number; z: number }
+}
+
+/** The shared half of both public entry points: raycast the ground, then find the nearest
+ *  registered target that accepts a `'buildUnit'` payload within `BUILD_DROP_RADIUS`. Returns the
+ *  winning target's id + descriptive fields + the ground hit, or `null` on any miss (no camera
+ *  mounted, off-map, nothing accepting in range). */
+function findBuildDropTarget(
+  unitDefId: string,
+  clientX: number,
+  clientY: number,
+): { targetId: string; ground: { x: number; z: number }; planetId?: string; areaIndex?: number } | null {
   const ctrl = getLiveCameraController()
-  if (!ctrl) return
+  if (!ctrl) return null
   const ground = ctrl.groundHitFromClient(clientX, clientY)
-  if (!ground) return
+  if (!ground) return null
 
   const payload = { kind: 'buildUnit' as const, id: unitDefId }
   const targets = useUiStore.getState().dropTargets
   const maxSq = BUILD_DROP_RADIUS * BUILD_DROP_RADIUS
-  let bestId: string | null = null
+  let best: (typeof targets)[string] | null = null
   let bestSq = Infinity
   for (const t of Object.values(targets)) {
     if (!t.accepts(payload)) continue
@@ -56,9 +80,45 @@ export function handleBuildUnitDrop(unitDefId: string, clientX: number, clientY:
     const sq = dx * dx + dz * dz
     if (sq <= maxSq && sq < bestSq) {
       bestSq = sq
-      bestId = t.id
+      best = t
     }
   }
-  if (bestId === null) return
-  targets[bestId]?.onDrop(payload)
+  if (!best) return null
+  return { targetId: best.id, ground, planetId: best.planetId, areaIndex: best.areaIndex }
+}
+
+/**
+ * Resolve a build-tile release at `(clientX, clientY)` against the registered scene drop targets
+ * and, on a hit, invoke that target's `onDrop` with a `'buildUnit'` payload (id = `unitDefId`).
+ * A miss (off-map, no camera mounted yet, or no accepting target in range) is a silent no-op — the
+ * floating chip simply disappears, mirroring the scene's own "no valid target → snap back".
+ */
+export function handleBuildUnitDrop(unitDefId: string, clientX: number, clientY: number): void {
+  const hit = findBuildDropTarget(unitDefId, clientX, clientY)
+  if (!hit) return
+  useUiStore.getState().dropTargets[hit.targetId]?.onDrop({ kind: 'buildUnit', id: unitDefId })
+}
+
+/**
+ * Same raycast + nearest-accepting-target search as `handleBuildUnitDrop`, but RETURNS the
+ * resolution instead of invoking `onDrop` — see the file header for why the parking→map placement
+ * cannot go through `onDrop`.
+ *
+ * A target that accepts the payload but carries no `planetId`/`areaIndex` (i.e. not an area target
+ * — a route snappoint) resolves to `null`: this gesture only ever places into a planet area, and
+ * reporting a destination we can't name would be worse than a snap-back.
+ */
+export function resolveBuildPlacementTarget(
+  unitDefId: string,
+  clientX: number,
+  clientY: number,
+): PlacementTarget | null {
+  const hit = findBuildDropTarget(unitDefId, clientX, clientY)
+  if (!hit || hit.planetId === undefined || hit.areaIndex === undefined) return null
+  return {
+    targetId: hit.targetId,
+    uiPlanetId: hit.planetId,
+    areaIndex: hit.areaIndex,
+    ground: hit.ground,
+  }
 }

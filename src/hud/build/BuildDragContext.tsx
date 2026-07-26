@@ -17,6 +17,18 @@
  * normalized position, a miss snaps back (nothing placed). No server calls — this is the prototype
  * cart only.
  *
+ * [Iteration 4, item 5 — doc .../iteration4/04 §4.3, "Decided"] The provider now runs TWO
+ * gestures, discriminated by `BuildDragPayload.target`, rather than a fourth drag controller being
+ * added beside it (that would contradict this file's whole reason for existing):
+ *  - `'toParking'` — the original building-modal → parking-space drag. Unchanged: DOM ghost,
+ *    parking-rect hit-test, `addItem`.
+ *  - `'toMap'` — a parked unit dragged onto the board. NO DOM ghost is rendered (the real 3D model
+ *    in `scene/map/BuildPlacementLayer.tsx` is the ghost); every move refreshes the world ground
+ *    position, and the release runs `placementDrag.ts`'s sequence (scene hit-test → composed
+ *    `BuildUnit` → cart rollback on rejection).
+ * Both branches stay in this one `onUp`, which is also where the "released outside anything →
+ * snap back" rule already lived.
+ *
  * The context/API itself lives in `buildDragApi.ts` (so this file exports only a component); this
  * file owns the provider + the ghost render + the window-listener lifecycle.
  */
@@ -25,6 +37,7 @@ import type { ReactNode } from 'react'
 import { useBuildStore } from './buildStore'
 import { dropPositionInRect } from './buildComposition'
 import { getParkingDropRect } from './parkingDropTarget'
+import { releasePlacementDrag, trackPlacementGround } from './placementDrag'
 import { BuildDragContext } from './buildDragApi'
 import type { BuildDragPayload } from './buildDragApi'
 
@@ -47,9 +60,16 @@ export function BuildDragProvider({ children }: { children: ReactNode }) {
       payloadRef.current = payload
       setGhost(payload)
       setDragging(true)
-      moveGhostTo(ghostRef.current, clientX, clientY)
+      if (payload.target === 'toParking') moveGhostTo(ghostRef.current, clientX, clientY)
 
-      const onMove = (ev: PointerEvent) => moveGhostTo(ghostRef.current, ev.clientX, ev.clientY)
+      const onMove = (ev: PointerEvent) => {
+        if (payloadRef.current?.target === 'toMap') {
+          // No ghost to move — the 3D model follows this ground position instead.
+          trackPlacementGround(ev.clientX, ev.clientY)
+          return
+        }
+        moveGhostTo(ghostRef.current, ev.clientX, ev.clientY)
+      }
       const onUp = (ev: PointerEvent) => {
         window.removeEventListener('pointermove', onMove)
         window.removeEventListener('pointerup', onUp)
@@ -58,6 +78,12 @@ export function BuildDragProvider({ children }: { children: ReactNode }) {
         const active = payloadRef.current
         payloadRef.current = null
         if (!active) return
+        if (active.target === 'toMap') {
+          // Fire-and-forget from the listener's point of view; the sequence itself awaits the
+          // submit and owns the pending-unit + cart rollback (placementDrag.ts §5.3).
+          void releasePlacementDrag(ev.clientX, ev.clientY)
+          return
+        }
         const rect = getParkingDropRect()
         if (!rect) return // no parking modal mounted → snap-back
         const pos = dropPositionInRect(rect, ev.clientX, ev.clientY)
@@ -73,7 +99,7 @@ export function BuildDragProvider({ children }: { children: ReactNode }) {
   return (
     <BuildDragContext.Provider value={{ startDrag }}>
       {children}
-      {dragging && ghost && (
+      {dragging && ghost && ghost.target === 'toParking' && (
         <div ref={ghostRef} className="build-drag-ghost" aria-hidden="true">
           <span className="build-drag-ghost__swatch" style={{ background: ghost.color }} />
           <span className="build-drag-ghost__label">{ghost.label}</span>

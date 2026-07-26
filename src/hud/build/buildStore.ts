@@ -15,6 +15,7 @@ import {
   movePlacedItem,
   nextPlacedItemId,
   removePlacedItem,
+  restorePlacedItem,
 } from './buildComposition'
 import type { PlacedItem, PlacedItemKind } from './buildComposition'
 
@@ -32,6 +33,9 @@ export interface BuildStore {
   /** Place a new item at a normalized parking position (id generated here via the module counter). */
   addItem: (kind: PlacedItemKind, unitDefId: string | undefined, x: number, y: number) => void
   removeItem: (id: string) => void
+  /** [Iteration 4, item 5] Put a captured item back with its ORIGINAL id and position — the
+   *  rollback when a parking→map placement's `BuildUnit` is rejected (doc 04 §5.3). */
+  restoreItem: (item: PlacedItem) => void
   moveItem: (id: string, x: number, y: number) => void
   /** Empty the cart (leaves the modal open) — the parking space's "clear" affordance. */
   clearItems: () => void
@@ -53,6 +57,7 @@ export const useBuildStore = create<BuildStore>((set) => ({
       items: addPlacedItem(s.items, { id: nextPlacedItemId(), kind, unitDefId, x, y }),
     })),
   removeItem: (id) => set((s) => ({ items: removePlacedItem(s.items, id) })),
+  restoreItem: (item) => set((s) => ({ items: restorePlacedItem(s.items, item) })),
   moveItem: (id, x, y) => set((s) => ({ items: movePlacedItem(s.items, id, x, y) })),
   clearItems: () => set({ items: [] }),
 }))

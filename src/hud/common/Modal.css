@@ -21,6 +21,22 @@
   border-radius: var(--radius-md);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
   outline: none;
+  /* Declared on the base so the placement-drag fade animates BOTH ways (out on drag start, back
+     in on release) rather than only on the way out. */
+  transition: opacity 120ms ease;
+}
+
+/* [Iteration 4, item 5 — doc .../iteration4/04 §4.2] While a parked unit is being dragged onto the
+   map, every panel fades back so the real 3D model (rendered in the map canvas BEHIND them) is
+   visible under the cursor. This IS the transition: press a parked unit, start moving, and the
+   three panels recede while the model emerges over the board. `pointer-events: none` is not
+   strictly required (the drag runs on `window` listeners) but stops a panel's own hover/click
+   handlers firing mid-drag. Applied via `Modal`'s additive `className` prop — the modal itself
+   stays feature-free, the caller decides. */
+.hud-modal--placement-drag {
+  opacity: 0.18;
+  pointer-events: none;
+  transition: opacity 120ms ease;
 }
 
 .hud-modal__close {

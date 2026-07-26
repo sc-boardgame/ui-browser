@@ -9,7 +9,7 @@
   needed — none currently is. `globals: false`, so every test file imports `describe`/`it`/`expect`
   from `'vitest'` explicitly.
 - **Run**: `npm test` (→ `vitest run`) or `npm run test:watch`.
-- **Current status** (verified by running the suite, post-Iteration-3.1): **23 test files, 309
+- **Current status** (verified by running the suite, post-Iteration-4): **96 test files, 1614
   tests, all passing.** (Iteration 1 was 14 files / 97 tests — Iteration 2 added 7 files: 6 new
   pure-logic suites plus `scripts/assetDimensions.test.ts`, which lives outside `src/` since it
   checks copied `public/assets/` files rather than app logic. Iteration 2.1 is a fix pass on
@@ -28,7 +28,25 @@
   `STUB_BRIDGE_HALF_WIDTH` and exceeds the old, too-small value (B2) — netting 298 → 308 tests,
   still 23 files. A 3.1 follow-up (resource panel swapped left of the event cards + restacked
   vertically; the default crystal/gas modal headers made worker drop targets) added one more
-  `gameStore.test.ts` case for `placeWorkerOnResource('default-crystal', ±1)`, → **309 tests**.)
+  `gameStore.test.ts` case for `placeWorkerOnResource('default-crystal', ±1)`, → **309 tests**.
+  Hookup Phase 2 then added 11 new files under `src/console/` (→ **407 tests / 34 files** — see
+  [`11-console-panel.md`](./11-console-panel.md) §11.7 for that file-by-file table) and Hookup
+  Phase 3 added the `src/live/` suites (→ **721 tests / 55 files** — see
+  [`12-live-map.md`](./12-live-map.md) §12.8), followed by two live-testing bug-fix passes
+  (→ 697/55, then → **789 tests / 57 files**). The Build overlay (`src/hud/build/**`) then landed
+  as a client-only prototype, pre-Iteration-4, taking the suite to **1369 tests / 87 files** —
+  Iteration 4's own measured baseline (this file's table below covers `src/`-rooted suites through
+  Iteration 3.1 plus everything Iteration 4 itself touches; the console/live suites have their own
+  file-by-file tables in §11.7/§12.8 rather than being duplicated here). **Iteration 4** (wiring
+  that overlay to a real `BuildUnit` command) added 9 new pure-module test files
+  (`buildResources.test.ts`, `placementDrag.test.ts`, `resourceLabels.test.ts`,
+  `buildPayment.test.ts`, `unitDefSpaces.test.ts`, `buildStaging.test.ts`, `placementStore.test.ts`,
+  `uiStore.test.ts`, `scripts/buildArtCrop.test.ts`) and extended 11 existing ones
+  (`screenSelection.test.ts`, `resourceModalPolicy.test.ts`, `buildAssets.test.ts`,
+  `buildComposition.test.ts`, `buildDrop.test.ts`, `commandBridge.test.ts`, `liveGestures.test.ts`,
+  `projectCatalog.test.ts`, `projectView.test.ts`, `areas.test.ts`, `assetDimensions.test.ts`)
+  across its five commits, landing at **1614 tests / 96 files** — see the table below and
+  [`08-deviations.md`](./08-deviations.md) for the per-milestone test-count progression.)
 
 | File | Covers |
 |---|---|
@@ -47,14 +65,37 @@
 | `src/scene/lib/ground.test.ts` | `screenToNdc`, `rayGroundIntersection` |
 | `src/scene/lib/mapBounds.test.ts` | `computeMapBounds`, `clampTarget`, `boundsCenter` |
 | `src/scene/lib/panZoom.test.ts` | `panDelta`, `zoomedDistance`, `zoomTargetShift` |
-| `src/scene/map/areas.test.ts` | (Iter. 2) `artToLocal` transform, `areaSnappoints` for 2/3/4-area layouts; **(Iteration 3, A3)** the raised `CENTROIDS[3]` values sit higher (each new `v` > the old `v`) than the pre-Iteration-3 positions, while `CENTROIDS[2]`/`CENTROIDS[4]` are unchanged |
+| `src/scene/map/areas.test.ts` | (Iter. 2) `artToLocal` transform, `areaSnappoints` for 2/3/4-area layouts; **(Iteration 3, A3)** the raised `CENTROIDS[3]` values sit higher (each new `v` > the old `v`) than the pre-Iteration-3 positions, while `CENTROIDS[2]`/`CENTROIDS[4]` are unchanged; **(Iteration 4, item 5)** `worldToPlanetLocal` is the exact inverse of the world+rotationY transform, for all four rotations |
 | `src/scene/map/routes.test.ts` | (Iter. 2) `routeSnappoints` midpoints + axis, excluded-endpoint handling; **(Iteration 3, A5)** `routeMarkerWorldPosition` — resolves a route marker's world position from its `routeId`, returns `null` for an unknown route, and is a pure non-mutating lookup |
 | `src/scene/map/tokens/clusterLayout.test.ts` | **NEW (Iteration 3, A4.2)** `clusterOffsets(n, step)` — exact die-pip layout for n=1..6 (2=row, 3=triangle, 4=square-no-center, 5=dice-5, 6=2×3), the n≥7 row-major grid fallback, every pattern centered at mean≈(0,0), and offsets scaling linearly with `step` |
 | `src/scene/map/z-axis.test.ts` | (Iter. 2) `zAxisMarkerTransform` (arc-faces-away-from-planet), `zAxisSnappoints`; **(Iteration 3)** the marker's flat edge lands exactly at world `STUB_REACH` along `DIRECTION_AXIS[d]` (B2), `zAxisSnappoints` returns one WORLD-space snap per flagged stub at the corrected seam (B3), and `zAxisHalfDiscUVs` lands entirely inside the painted region of the texture (B1); **(Iteration 3.1, B2)** `Z_AXIS_MARKER_RADIUS` equals the new `STUB_BRIDGE_HALF_WIDTH` (so the diameter equals the stub bridge width) and the resulting diameter is asserted `> 1.6` as a regression guard against the old, too-small ~1.22 value |
 | `src/scene/map/tokens/layout.test.ts` | `orderStackY` exact-pile math; **(Iteration 3)** `rowOffsets` and its test coverage were retired along with the row-layout it drove — see `clusterLayout.test.ts` above for its replacement |
 | `src/state/gameStore.test.ts` | `seed`, `moveUnitGroup`; **(Iteration 3)** `moveRouteMarker` (optimistic route-marker move) and `placeWorkerOnResource` (moves a worker between pool and card, adjusts `workersPlaced`/`available`/`unavailable`/`resourceSummary`, clamped at 0/pool-max) |
 | `src/state/palette.test.ts` | `playerColor` wraparound (including negative indices), `raceColor` |
-| `scripts/assetDimensions.test.ts` | (Iter. 2, outside `src/`) asserts copied `public/assets/` files (planet markers, z-axis marker, resource headers/cards, hero logos, event cards) actually have the measured pixel dimensions/aspect the layout math assumes — the guardrail against a re-export silently changing a size; **(Iteration 3)** extended with the four new worker/resource assets — `resources/workerpool.png` (1415×501, RGBA), `resources/crystal-blank.png` (592×208, RGBA), `resources/gas-blank.png` (592×223, RGBA), and `markers/special/worker.png` (6000×9000, RGBA — see [§10](./10-known-limitations.md) for the oversized-source-asset note) |
+| `scripts/assetDimensions.test.ts` | (Iter. 2, outside `src/`) asserts copied `public/assets/` files (planet markers, z-axis marker, resource headers/cards, hero logos, event cards) actually have the measured pixel dimensions/aspect the layout math assumes — the guardrail against a re-export silently changing a size; **(Iteration 3)** extended with the four new worker/resource assets — `resources/workerpool.png` (1415×501, RGBA), `resources/crystal-blank.png` (592×208, RGBA), `resources/gas-blank.png` (592×223, RGBA), and `markers/special/worker.png` (6000×9000, RGBA — see [§10](./10-known-limitations.md) for the oversized-source-asset note); **(Iteration 4, upgraded from existence-only to real dimensions, items 2/3)** the three PROCESSED-icon families — worker icons (fit 256×256), transport icons (fit 256×256), building fronts (fit 512×512, `aspect > 1.4` regression guard against "not actually cropped") — plus the raw two-sided scans' own dimensions (1024², and 4267² for the one oversized `arcturusmengsk/barracks2.jpg` exception) |
+
+### Iteration 4 — new/extended test files (items 1–5)
+
+| File | Covers |
+|---|---|
+| `scripts/buildArtCrop.test.ts` | **NEW** — band detection on the measured row profiles for every building marker file; every file either detects two bands or has an explicit override; no orphan override entries (an override for a file that isn't actually exceptional) |
+| `src/hud/common/resourceLabels.test.ts` | **NEW** — `RESOURCE_LABEL.crystal === 'Minerals'`, `.gas === 'Gas'` — the terminology guardrail pinning "Minerals, never Crystal" |
+| `src/state/buildStaging.test.ts` | **NEW** — `stageWorker` add/remove, clamp at 0 (never negative), no upper clamp, immutability (returns a new object, a 0-count entry is removed rather than kept) |
+| `src/state/uiStore.test.ts` | **NEW** — the resource-modal open/ownership transition table in full (`openResourceModal('user'|'build')`/`closeResourceModal`/`closeResourceModalIfBuildOwned`, doc 01 §2) |
+| `src/state/placementStore.test.ts` | **NEW** — the parking→map drag lifecycle (`startDrag`/`endDrag`), pending add/remove, and `nextPendingId`'s monotonic (never RNG) id generation |
+| `src/hud/bottom/resourceModalPolicy.test.ts` (extended) | The pre-existing boolean gate is now a 3-way `resourceModalMode(isLive, buildOpen)` — all four `(isLive, buildOpen)` cells (`mock`/`staging`/`readonly`), plus the staging-mode hint string |
+| `src/hud/build/buildResources.test.ts` | **NEW** — `availableFromStaging` sums per resource type from the staged map + projected cards; unknown/stale card ids are ignored, not thrown on; an empty staged map yields `{crystal: 0, gas: 0}` |
+| `src/hud/build/buildComposition.test.ts` (extended) | The pre-existing cart mutators, plus (Iteration 4) `buildStore.restoreItem`'s re-insertion of a captured `PlacedItem` at its exact original id/position, for the placement-rejection rollback |
+| `src/hud/build/buildAssets.test.ts` (extended) | The pre-existing raw-scan path resolvers, plus the three new PROCESSED-icon resolvers (`factionWorkerIconArt`/`transportIconArt`/`buildingMarkerFrontArt`), including the unknown-leader → `DEFAULT_LEADER_SLUG` fallback |
+| `src/hud/build/placementDrag.test.ts` | **NEW** — `isClickNotDrag` at/around the `DRAG_THRESHOLD_PX` boundary (the boundary itself counts as a click) |
+| `src/live/buildPayment.test.ts` | **NEW** — `stagedToPaymentWire` drops non-positive amounts and ui ids absent from `ProjectionIndex.resourceCardIdByUiId` (a stale id after a re-seed); round-trips a hand-built `ProjectionIndex` |
+| `src/live/buildDrop.test.ts` (extended) | The pre-existing `handleBuildUnitDrop` coverage, plus `resolveBuildPlacementTarget` — nearest accepting target, a radius miss, no camera mounted, and that the returned target carries the descriptive `uiPlanetId`/`areaIndex`/`ground` fields |
+| `src/live/liveGestures.test.ts` (extended) | The pre-existing gesture-matcher coverage, plus `submitBuildPlacement` — 0 candidates → error without submitting; exactly 1 → submits `withPayment(candidate, staged)`; a rejection is both returned to the caller (for the cart rollback) AND toasted |
+| `src/live/commandBridge.test.ts` (extended) | The pre-existing matcher coverage, plus a proof that a `withPayment`-substituted `BuildUnit` differs from the offered candidate ONLY in `payment` — the "select, never construct" guarantee |
+| `src/live/projection/projectView.test.ts` (extended) | The pre-existing field-by-field coverage, plus `resourceCardIdByUiId` agreeing with every emitted `resourceCards[i].id`, for planet cards AND the two synthetic default headers |
+| `src/live/projection/projectCatalog.test.ts` (extended) | The pre-existing mapping coverage; **(the id-space fix, `b8ae652`)** two assertions that had encoded the WRONG (stripped-id) expectation are corrected to assert `BuildingTrack.units[].unitDefId` carries the raw wire id, matching `buildableUnits`/`Catalog.units` |
+| `src/live/projection/unitDefSpaces.test.ts` | **NEW (the id-space fix, `b8ae652`)** pins that `Catalog.units`' key and `BuildingTrack.units[].unitDefId` are the same string for the same unit, across all races/leaders — the regression guard against the two id spaces drifting apart again |
+| `src/console/screenSelection.test.ts` (extended) | **(the `flow.stack` fix, `b8ae652`)** the two order-stack fixtures now list the active frame at the HEAD of `flow.stack`, matching the corrected convention (see [`08-deviations.md`](./08-deviations.md) and the sibling `sc-console/core` fix, commit `512b40c`) — was inverted before this fix, invisible because the pre-fix fixtures happened to be single-frame |
 
 The pattern throughout: anything that can be pure (coordinate math, layout math, fixture
 invariants, store reducers) is factored out of components/hooks into a plain-TS module and tested

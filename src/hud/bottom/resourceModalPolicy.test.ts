@@ -1,13 +1,25 @@
 import { describe, expect, it } from 'vitest'
-import { RESOURCE_MODAL_LIVE_HINT, resourceModalDndDisabled } from './resourceModalPolicy'
+import {
+  RESOURCE_MODAL_LIVE_HINT,
+  RESOURCE_MODAL_STAGING_HINT,
+  resourceModalMode,
+} from './resourceModalPolicy'
 
-describe('resourceModalDndDisabled', () => {
-  it('is disabled in live mode', () => {
-    expect(resourceModalDndDisabled(true)).toBe(true)
+describe('resourceModalMode — doc 03 §4 table, all four cells', () => {
+  it('isLive=false, buildOpen=false → mock', () => {
+    expect(resourceModalMode(false, false)).toBe('mock')
   })
 
-  it('is enabled (not disabled) in mock mode — the modal is untouched', () => {
-    expect(resourceModalDndDisabled(false)).toBe(false)
+  it('isLive=false, buildOpen=true → mock (mock mode is untouched by the build overlay)', () => {
+    expect(resourceModalMode(false, true)).toBe('mock')
+  })
+
+  it('isLive=true, buildOpen=false → readonly', () => {
+    expect(resourceModalMode(true, false)).toBe('readonly')
+  })
+
+  it('isLive=true, buildOpen=true → staging', () => {
+    expect(resourceModalMode(true, true)).toBe('staging')
   })
 })
 
@@ -16,5 +28,11 @@ describe('RESOURCE_MODAL_LIVE_HINT', () => {
     expect(RESOURCE_MODAL_LIVE_HINT).toBe(
       "workers are assigned when paying for builds — see the console's payment step",
     )
+  })
+})
+
+describe('RESOURCE_MODAL_STAGING_HINT', () => {
+  it('is the exact doc 03 §4 wording', () => {
+    expect(RESOURCE_MODAL_STAGING_HINT).toBe('drag workers onto resources to pay for this build')
   })
 })

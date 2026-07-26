@@ -84,7 +84,10 @@
   justify-content: center;
   gap: var(--space-2);
   margin-bottom: var(--space-2);
-  min-height: 92px;
+  /* Iteration 4: the icon box below grew from a 64x64 square (which letterboxed a full two-face
+     scan into an unreadable sliver) to a ~2.1-aspect landscape box matching a trimmed front band
+     (~900x430 source). The strip needs the extra height to fit it without clipping. */
+  min-height: 116px;
 }
 
 .build-track-tab {
@@ -117,8 +120,12 @@
 }
 
 .build-track-tab__icon {
-  width: 64px;
-  height: 64px;
+  /* Iteration 4: was 64x64 (square) — `object-fit: contain` on a two-face two-sided scan crammed
+     a doubled trapezoid into a tiny box (item 3). Now sized for the PROCESSED front-face-only
+     icon's real aspect (a trimmed front band is ≈900x430 ≈ 2.1), so the single trapezoid actually
+     reads at a reasonable size instead of shrinking to fit a square it was never shaped for. */
+  width: 148px;
+  height: 68px;
   object-fit: contain;
   border-radius: var(--radius-sm);
   background: rgba(255, 255, 255, 0.04);
@@ -188,6 +195,15 @@
   height: 64px;
 }
 
+/* `<ImageTile>`'s art (worker/transport processed icons) sits in the same box a `<ModelTile>`'s
+   mini `<Canvas>` would — sized/positioned identically so both tile kinds sit flush in the
+   `build-modal__flat` grid. */
+.build-model-tile__image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
 .build-model-tile__label {
   font-size: 10px;
   color: #c3ccdb;
@@ -238,6 +254,17 @@
   overflow: hidden;
 }
 
+/* [Iteration 4, item 5 — doc .../iteration4/04 §7] Mock-mode footer: the parking→map placement
+   gesture is live-only. Same treatment as `.resource-modal__live-hint`. */
+.parking-modal__placement-hint {
+  margin: 0;
+  padding-top: var(--space-1);
+  flex-shrink: 0;
+  font-size: 11px;
+  font-style: italic;
+  color: #9aa3b5;
+}
+
 .parking-modal__hint {
   position: absolute;
   inset: 0;
@@ -248,43 +275,6 @@
   color: #7c869a;
   font-style: italic;
   pointer-events: none;
-}
-
-.parking-modal__cost {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-shrink: 0;
-  padding-top: var(--space-1);
-}
-
-.parking-modal__cost-art {
-  height: 32px;
-  object-fit: contain;
-  opacity: 0.9;
-}
-
-.parking-modal__cost-values {
-  display: flex;
-  gap: var(--space-3);
-}
-
-.parking-modal__cost-item {
-  font-size: 14px;
-  color: #c3ccdb;
-}
-
-.parking-modal__cost-item strong {
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.parking-modal__cost-item--crystal strong {
-  color: #6fb7ff;
-}
-
-.parking-modal__cost-item--gas strong {
-  color: #6fe0a0;
 }
 
 /* ---- floating drag ghost ---- */
@@ -312,4 +302,99 @@
   height: 14px;
   border-radius: 3px;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2) inset;
+}
+
+/* =========================================================================================
+ * Iteration 4, Stream C (doc .../iteration4/03 §5/§6) — Requested/Available resource areas +
+ * the per-item hover cost chip. Appended as its own section (not interleaved with the rules
+ * above) — this replaces the old `.parking-modal__cost*` single-strip block, which stood
+ * immediately after `.parking-modal__hint` above.
+ * ========================================================================================= */
+
+.parking-modal__resources {
+  display: flex;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  padding-top: var(--space-1);
+}
+
+.parking-modal__resource-area {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius-sm);
+}
+
+.parking-modal__resource-area-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9aa3b5;
+}
+
+.parking-modal__resource-values {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.parking-modal__resource-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: #c3ccdb;
+}
+
+.parking-modal__resource-item strong {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.parking-modal__resource-icon {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
+.parking-modal__resource-item--crystal strong {
+  color: #6fb7ff;
+}
+
+.parking-modal__resource-item--gas strong {
+  color: #6fe0a0;
+}
+
+/* Shortfall (doc 03 §5): Available's number for a type reads below Requested's — a DISPLAY
+   comparison only, never a legality check (the server still decides). */
+.parking-modal__resource-item--shortfall strong {
+  color: #ff7a7a;
+}
+
+/* Per-item hover cost chip (doc 03 §6) — the parked piece the pointer is currently over. */
+.parking-modal__item-cost-chip {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  display: flex;
+  gap: 10px;
+  padding: 3px 9px;
+  background: rgba(11, 14, 20, 0.85);
+  border: 1px solid rgba(58, 208, 176, 0.5);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 700;
+  color: #eaf3f1;
+}
+
+.parking-modal__item-cost-chip-value--crystal {
+  color: #6fb7ff;
+}
+
+.parking-modal__item-cost-chip-value--gas {
+  color: #6fe0a0;
 }

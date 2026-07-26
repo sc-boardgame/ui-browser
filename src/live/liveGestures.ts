@@ -18,7 +18,7 @@
  * toast explains. The mock optimistic path (`gameStore.moveUnitGroup`) is untouched and only runs
  * when NOT live — the mode check lives here at the gesture entry point, never inside `gameStore`.
  */
-import { topFrame } from 'sc-console/core'
+import { topFrame, withPayment } from 'sc-console/core'
 import type { Command, FmtCtx, LabelCtx } from 'sc-console/core'
 import { useConsoleStore } from '../console/consoleStore'
 import { isLiveMode } from './liveMode'
@@ -26,6 +26,7 @@ import { useLiveStore } from './liveStore'
 import { getLiveSession } from './sessionRegistry'
 import { uiToEnginePlanetId } from './projection/planetIdMap'
 import { openConfirmFor } from './confirmHandoff'
+import { stagedToPaymentWire } from './buildPayment'
 import {
   commandTypeNeedsConfirm,
   matchBuildUnitDrop,
@@ -277,6 +278,65 @@ export function submitBuildDrop(unitDefId: string, toUiPlanetId: string, toAreaI
     return
   }
   openChooser(candidates)
+}
+
+// ── parking space → map placement: one composed BuildUnit (Iteration 4, doc 04 §5.2) ──────────
+
+/**
+ * Submit ONE composed `BuildUnit` for a parking-space → map unit placement, and REPORT THE OUTCOME
+ * TO THE CALLER — unlike every other gesture in this file, which is fire-and-forget. The caller
+ * (`hud/build/placementDrag.ts`) owns the parking cart and must put the dragged item back on a
+ * rejection, so it needs the answer, not just the toast.
+ *
+ * DEVIATION, deliberate (hookup guide §3.3, recorded in docs/design/ui-design/08-deviations.md):
+ * a `BuildUnit` has an `editable: ['payment']` aspect, so the established path is `openConfirmFor`
+ * → the console's own PaymentEditor (that is exactly what `submitBuildDrop` above still does for
+ * the `BuildableUnits` tile drop). Here the payment has ALREADY been composed by the player, on
+ * the map, by dragging workers onto resource cards while the build overlay is open — the resource
+ * modal IS this gesture's payment editor. Routing it through the console would ask the same
+ * question twice. No second editor is built: the composition goes through core's own pure
+ * `withPayment`, so the command that reaches the wire is still the server-OFFERED candidate with
+ * one field substituted — select, never construct — and every other editable command keeps using
+ * the console mailbox.
+ *
+ * `matchBuildUnitDrop` is unchanged and does the legality work: its `topFrame(wireView)` gate
+ * already requires an open `BuildFrame` ON THE DROPPED-ON PLANET, which IS the brief's "only
+ * during an actual building command" restriction — there is no client-side check to write.
+ */
+export async function submitBuildPlacement(
+  unitDefId: string,
+  toUiPlanetId: string,
+  toAreaIndex: number,
+  staged: Readonly<Record<string, number>>,
+): Promise<SubmitOutcome> {
+  const session = getLiveSession()
+  const { legal, wireView, index } = useLiveStore.getState()
+  if (!session || !legal || !wireView || !index) return { kind: 'error', message: 'not connected' }
+
+  const { candidates } = matchBuildUnitDrop(legal, wireView, { unitDefId, toUiPlanetId, toAreaIndex })
+  if (candidates.length === 0) return { kind: 'error', message: 'no legal BuildUnit here' }
+  if (candidates.length > 1) {
+    // §5.4: `matchBuildUnitDrop` filters on unit AND areaIndex within the frame's planet, so >1 is
+    // only reachable for a tech-required unit with alternative `destroys` sets (Guardian/Archon).
+    // Offer the existing chooser rather than picking one (hookup guide §3.5). The cart rollback
+    // stays attached to THIS call: the item goes back now, and the chooser's own row runs the
+    // normal `submitAndReport` path (console confirm/editor) from there.
+    openChooser(candidates)
+    return { kind: 'error', message: 'several legal builds here — choose one' }
+  }
+
+  // `GestureMatch.candidates` is typed `Command[]` (the shared match shape), but `withPayment` is
+  // `<T extends Command & { payment: PaymentWire }>`. Narrow EXPLICITLY — never cast: widening
+  // `GestureMatch` or casting would both be worse than one guard at the single call site that
+  // needs the field.
+  const chosen = candidates[0]
+  if (chosen?.['@type'] !== 'BuildUnit') return { kind: 'error', message: 'unexpected candidate' }
+
+  // `chosen` is now narrowed to `BuildUnit` by the discriminant guard above — no cast anywhere.
+  const cmd = withPayment(chosen, stagedToPaymentWire(staged, index))
+  const outcome = await submitDirect(session, cmd)
+  reportOutcome(outcome)
+  return outcome
 }
 
 // ── Setup area click → PlaceBase / DeclineBasePlacement (§3.5) ────────────────────────────────
