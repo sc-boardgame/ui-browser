@@ -66,16 +66,47 @@ woven through this file plus [`ui-design/13-build-modal.md`](./ui-design/13-buil
 [`ui-design/08-deviations.md`](./ui-design/08-deviations.md) for the two deliberate deviations and
 the id-space/`flow.stack` postmortems.
 
+**Iteration 5** caught both consoles up to engine **M10 (research/special orders) + M11
+(event-card effects)**, absorbed a late-landing engine change, fixed five defects found in live
+play, and added two new map/HUD features. Because this repo's console panel consumes
+`sc-console/core` directly, most of the wire-contract work landed in the sibling `ui-console`
+repo and reached here for free; this repo's own iteration-5 work is the console panel's React
+surface (a fifth editor, `ResolutionEditor.tsx`; two new Overview screens, `research`/
+`eventcards`) plus five independent streams: **B1–B5** (07-live-defects.md) — a 4-/3-area planet
+`areaIndex`→wedge transposition fix (`src/scene/map/areas.ts`), the console's DoMenu now
+refreshing itself on incoming events and after its own sends, a Retreat destination-planet fix
+(`ui-console`-side), an honest "reveal one of your face-down orders" warning that engine `bf6039b`
+then made moot (see below), and a parking-modal CSS collision fix; **right-drag camera azimuth
+rotation** (`src/scene/lib/orbit.ts`, `usePanZoom.ts`, doc 08) with a double-right-click reset;
+and the **Build overlay step-flow rework** (doc 09) — the overlay's page is now derived from
+`BuildFrame.step` (no local counter), a Next-step button, `legal`-sourced Buildings/Modules tiles,
+a new Base page, the module/base front-face crop table, and an aligned `isSubmitRelease`
+predicate (a deliberate, strictly-safer behaviour change to two already-shipped paths). A
+**late-landing engine change**, `bf6039b` (`Command.RevealOrder(player, planet)` replacing
+`(player, order)`), resolved B2's limitation outright: the console can now express "reveal the
+order on this planet" directly, so the honest-warning workaround above was retired
+(`f3d82ce`) rather than kept as a permanent known limitation. A real two-seat game was then driven
+live over HTTP from Setup to `GAME_OVER`, exercising `PassResearchStep`, `PlayEventCard` with a
+`GainUnitsChoice` resolution, and the planet-scoped `RevealOrder` for real — see
+`../agents/tasks/iteration5/live-verification.md`. Full plan:
+[`../agents/tasks/iteration5/README.md`](../agents/tasks/iteration5/README.md); as-built detail is
+woven through this file, [`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md) (the
+console panel), and [`ui-design/10-known-limitations.md`](./ui-design/10-known-limitations.md).
+
 ## What this project is
 
 `ui-browser` is a **visual + interaction prototype of the main screen** of a digital
-*StarCraft: The Board Game* client: one full-screen React-Three-Fiber map + a DOM HUD overlay,
-driven entirely by hard-coded mock data. No real gameplay, no real backend — it's the shell,
-built against the shape of contracts two sibling projects will eventually expose:
+*StarCraft: The Board Game* client: one full-screen React-Three-Fiber map + a DOM HUD overlay. It
+started as a pure mock — driven entirely by hard-coded fixture data, talking to neither sibling
+project — built against the shape of contracts two sibling projects would eventually expose:
 `../rulesEngine/` (a pure Java rules engine — `reduce`/`viewFor`/`legalCommands`) and `../server/`
-(a design-draft HTTP/SSE server wrapping it; **no server code exists yet**). This repo talks to
-neither — it renders from a typed `EngineClient` seam backed by a local mock, shaped so swapping in
-the real transport later touches one file.
+(an HTTP/SSE server wrapping it). **That is no longer the whole story**: `../server/` is now a
+real, running, tested service (see `server/docs/design/README.md`), and Hookup Phases 2 and 3
+(below) connect this repo to it for real — first the console panel, then the map/HUD itself via a
+**live mode**. The mock-driven path still exists and is still the default with no seat connected
+(`EngineClient` backed by `MockEngineClient`), byte-identical to before; live mode swaps in a
+`SessionEngineClient` over the same seam. Everything renders from the one typed `EngineClient`
+interface, mock or live, so the render tree never has to know which it's talking to.
 
 Alongside that mock-driven prototype, **Hookup Phase 2** added `src/console/`: a real-server
 console panel that *is* a browser visualization of the separate `../ui-console/` terminal app,
@@ -91,9 +122,9 @@ npm install
 npm run dev          # Vite dev server
 npm run build         # tsc -b && vite build — must be clean (no type errors)
 npm run lint           # oxlint — should print nothing on success
-npm test                # vitest run — 107 files, 1873 tests, all should pass (post-Iteration-5
-                         # Stream 5; post-Iteration-4: z-axis-removal/per-leader-order-marker (55
-                         # files/697 tests), planet/combat-card/resource-card art coverage (57
+npm test                # vitest run — 109 files, 1998 tests, all should pass (measured on
+                         # feat/iteration5; post-Iteration-4: z-axis-removal/per-leader-order-marker
+                         # (55 files/697 tests), planet/combat-card/resource-card art coverage (57
                          # files/789 tests), then THREE order-marker REGRESSION fixes — wrong-
                          # shaped defend.jpg, a Mengsk-only fallback that broke ownership again,
                          # then a rotation shipped backwards (revealed orders showed the generic
@@ -103,14 +134,20 @@ npm test                # vitest run — 107 files, 1873 tests, all should pass 
                          # suite to 87 files/1369 tests (Iteration 4's measured baseline); its five
                          # commits — art processing, modal coupling, Minerals/staging, parking→map
                          # placement, and the merge that fixed a real id-space bug — land at 96
-                         # files/1614 tests; Iteration 5 Stream 5 (the console panel's M10/M11
+                         # files/1614 tests. Iteration 5's own streams (the console panel's M10/M11
                          # catch-up — the fifth editor `ResolutionEditor.tsx`, two new Overview
-                         # screens, `contextBanner`/`screenSelection` M10/M11 branches) adds 2 test
-                         # files (`resolutionSteps.test.ts`, new) and extends 4 more
-                         # (`menuNav.test.ts` — the M9 hoisted-leaf assertion fix,
-                         # `screenBuilders.test.ts`, `screenSelection.test.ts`,
-                         # `contextBanner.test.ts`), landing at 107 files/1873 tests; see
-                         # 09-testing.md / 10-known-limitations.md)
+                         # screens; B1-B5's live-defect fixes; right-drag camera rotation, `src/scene/
+                         # lib/orbit.ts` new; the Build overlay step-flow rework, `src/live/
+                         # buildStepFlow.ts`/`src/hud/build/moduleBaseFrontCrop.ts`/
+                         # `moduleMarkerIcons.ts` new) plus interim fixes merged in between (join
+                         # handoff, build-payment/parking follow-ups) add 6 wholly-new test files
+                         # (`refreshPolicy.test.ts`, `resolutionSteps.test.ts`, `orbit.test.ts`,
+                         # `buildStepFlow.test.ts`, `moduleBaseFrontCrop.test.ts`,
+                         # `moduleMarkerIcons.test.ts`) and extend roughly 20 more (incl.
+                         # `areas.test.ts` for B1, `menuNav.test.ts`/`screenBuilders.test.ts`/
+                         # `screenSelection.test.ts`/`contextBanner.test.ts`, `commandBridge.test.ts`,
+                         # `liveGestures.test.ts`) — landing at the measured **109 files/1998 tests**
+                         # above; see 09-testing.md / 10-known-limitations.md)
 ```
 
 Toolchain (from `package.json`, `"version": "0.0.0"`, no `engines` pin): React 19.2, `three` 0.185,
@@ -208,7 +245,17 @@ src/
                                     exact inverse of the world+rotationY transform, unit-tested for
                                     all four rotations; shared by AreaMarkers' unit-group drop
                                     (existing) and PendingUnitTokens' render-time world→local
-                                    conversion (new) so there is one implementation, not two
+                                    conversion (new) so there is one implementation, not two;
+                                    [Iter. 5, B1, 07-live-defects.md] `CENTROIDS[4]` indices 2/3
+                                    were transposed against the printed board's clockwise
+                                    convention (a data error in the table, not a transform bug —
+                                    `artToLocal`/`worldToPlanetLocal` were untouched); fixed, and
+                                    the doc comment now states "clockwise from top-left" so the
+                                    convention doesn't get re-broken. Every area-targeted command
+                                    inherited the fix (`MoveUnit`/`TransportUnit`'s
+                                    `destAreaIndex`, `BuildUnit`/`BuildBase`'s `areaIndex`, Setup's
+                                    `PlaceBase`, the parking→map placement, M11's
+                                    `GainUnitsChoice` destination) — one table, one fix
     map/routes.ts                 — [Iter. 2] routeSnappoints — world-space midpoint per real
                                     connection; [Iter. 3] routeMarkerWorldPosition (pure lookup);
                                     [live-testing bug fix] a marker whose routeId doesn't resolve
@@ -891,7 +938,9 @@ camera constants (`CAMERA_FOV_DEG=40`, `CAMERA_TILT_DEG=60`, min/max distance `4
 | Change the resource summary panel or its detail modal (iter. 2, rewritten iter. 3, relocated + polished iter. 3.1) | `src/hud/bottom/ResourceSummaryPanel.tsx` (compact 4 fields — now mounted inline in `BottomBar.tsx`, no "MODULES" stub) + `src/hud/bottom/ResourceModal.tsx` (detail + worker DnD — no per-card value overlay, `catalog.resourceHeaders` column headers, top-left-anchored snap targets) + `resourceLayout.ts` (`groupResources`/`stackOffset` for the modal, `workerPoolHeightPx`/`resourceFieldHeightPx`/`workerPoolHalfCenters`/`RESOURCE_FIELD_ANCHORS`/`unavailableWorkerYOffsetPx` [iter. 3.1] for the compact panel) + `gameStore.placeWorkerOnResource` + `--worker-icon-size`/`--worker-icon-size-detail` (`index.css`, iter. 3.1) |
 | Add a new reusable modal (iter. 3) | `src/hud/common/Modal.tsx` — generic, feature-free; pass `placement` to reposition/resize |
 | Add a new DOM (non-scene) drag-and-drop interaction (iter. 3) | `src/hud/common/dnd/{useDomDrag.ts, snapRegistry.ts}` — the DOM sibling of `scene/dnd/*` |
-| Change the console panel (hookup Phase 2) — tabs, connect bar, event feed, command menu/editors, or the `sc-console/core` consumption seam | `src/console/` (see [ui-design/11-console-panel.md](./ui-design/11-console-panel.md)) — `ConsolePanel.tsx` (tabs/toggle), `ConnectBar.tsx`/`EventFeed.tsx`/`ScreenView.tsx` (chrome), `DoMenu.tsx`/`ConfirmSend.tsx`/the four `*Editor.tsx` files (Stream D), `ConsoleProvider.tsx`/`consoleStore.ts` (session/state — frozen shape, independent of `gameStore`/`MockEngineClient`); the package boundary itself is `ui-console/package.json`'s `exports["./core"]` + `ui-browser/vite.config.ts`'s dev proxy + `ui-browser/deploy/` (prod reverse-proxy reference configs) |
+| Change the console panel (hookup Phase 2) — tabs, connect bar, event feed, command menu/editors, or the `sc-console/core` consumption seam | `src/console/` (see [ui-design/11-console-panel.md](./ui-design/11-console-panel.md)) — `ConsolePanel.tsx` (tabs/toggle), `ConnectBar.tsx`/`EventFeed.tsx`/`ScreenView.tsx` (chrome), `DoMenu.tsx`/`ConfirmSend.tsx`/the five `*Editor.tsx` files (Stream D, plus [Iter. 5] `ResolutionEditor.tsx`), `ConsoleProvider.tsx`/`consoleStore.ts` (session/state — frozen shape, independent of `gameStore`/`MockEngineClient`); the package boundary itself is `ui-console/package.json`'s `exports["./core"]` + `ui-browser/vite.config.ts`'s dev proxy + `ui-browser/deploy/` (prod reverse-proxy reference configs) |
+| Change the M10/M11 Overview screens (`research`/`eventcards`), the resolution editor, or the console's own refresh behavior (Iteration 5) | `src/console/screenBuilders.ts`/`screenSelection.ts` (the two new screens), `src/console/ResolutionEditor.tsx` + `resolutionSteps.ts` (the M11 event-card wizard), `src/console/refreshPolicy.ts` (B4's auto-refresh/re-root logic, extracted pure) — see [ui-design/11-console-panel.md](./ui-design/11-console-panel.md) and `docs/agents/tasks/iteration5/05-ui-browser-console-panel.md` |
+| Change the Build overlay's step flow, or add a new Build sub-step page (Iteration 5) | `src/live/buildStepFlow.ts` (pure `BuildFrame.step` → page derivation), `src/hud/build/moduleBaseFrontCrop.ts`/`moduleMarkerIcons.ts` (the module/base front-face crop table) — see [ui-design/13-build-modal.md](./ui-design/13-build-modal.md) and `docs/agents/tasks/iteration5/09-build-overlay-step-flow.md` |
 | Change how the live map projects the real game (hookup Phase 3) — galaxy layout, field mapping, id conventions | `src/live/projection/` (`galaxyLayout.ts`, `projectView.ts`, `projectCatalog.ts`, `planetIdMap.ts`) — pure + golden-tested; see [ui-design/12-live-map.md](./ui-design/12-live-map.md) |
 | Change live-mode switching, the re-seed loop, or the shared-session plumbing (Phase 3) | `src/live/{liveMode,liveWiring,SessionEngineClient,liveStore}.ts` + `src/engine/EngineProvider.tsx` (client selection) + `src/console/sessionWiring.ts` (`liveMapWantsView` refresh gate) + `ConnectBar.tsx` ("Map: live/mock" toggle, persisted `mapLive`) |
 | Add/change a map gesture that issues a real command (Phase 3) | `src/live/commandBridge.ts` (pure matchers + `submitDirect`) + `src/live/{liveGestures,liveReact}.ts` (the scene/hud-facing surface) + the gesture site (`AreaMarkers`/`OrderSlots`/`Planet` click/`BuildableUnits`) + `src/live/hud/CommandChooser.tsx` (ambiguity) — and read [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) first |
@@ -963,6 +1012,11 @@ Two live-testing bug-fix passes followed Hookup Phase 3 (721/55 → 697/55 → 7
 commits wire that overlay to a real `BuildUnit` command (summarized at the top of this file, full
 detail in [`ui-design/13-build-modal.md`](./ui-design/13-build-modal.md) and
 [`ui-design/08-deviations.md`](./ui-design/08-deviations.md)), landing at **1614 tests / 96 files**.
+**Iteration 5** (the console-panel M10/M11 catch-up, five live-defect fixes B1–B5, right-drag
+camera rotation, and the Build overlay step-flow rework — summarized at the top of this file, full
+detail in [`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md),
+[`ui-design/10-known-limitations.md`](./ui-design/10-known-limitations.md), and doc 09) lands, as
+measured on `feat/iteration5`, at **1998 tests / 109 files**.
 
 **TODO seams** (each marked with a `TODO` comment in source — grep for `TODO` in `src/`):
 
@@ -1010,6 +1064,25 @@ of the four; Iteration 3.1 itself was verified against two ad hoc defect screens
 (`../agents/tasks/iteration3/current-2.png`, `.../cards.png`) and the figma, not a fresh capture
 of `../agents/verification/`.
 
+**Resolved in Iteration 5**: five defects found in live play (07-live-defects.md) —
+**B1** the 4-area *and* 3-area planet `areaIndex`→wedge tables in `src/scene/map/areas.ts` were
+transposed (both render *and* drop targets inherited the bug; fixed together, one table); **B2**
+the reveal-order chooser could not tell which planet it was revealing on — the console-side fix
+was an honest "reveal one of your face-down orders" warning, and the *engine* fix that made the
+warning unnecessary (`Command.RevealOrder(player, planet)`, `bf6039b`) landed in the same
+iteration, so the warning was retired again (`f3d82ce`) rather than kept as a live known
+limitation; **B3** Retreat's menu (`ui-console`-side `groupBy`) now shows the destination planet,
+not just a bare area number, before collapsing into the unit-subset editor; **B4** the console's
+`DoMenu` now refreshes itself both when it becomes your turn (was stuck on "Nothing to do") and
+after your own accepted command (was stuck on the sub-menu you drilled into), plus a
+newly-confirmed defect fixed alongside it — opening the panel after a quiet period never refetched
+the view; **B5** the parking-modal `×` no longer overlaps the `Clear` button (a shared
+`--hud-modal-close-*` CSS custom property, `Modal.css`, published for any future modal header to
+consume). Also new: **right-drag camera azimuth rotation** with a double-right-click reset
+(`src/scene/lib/orbit.ts`, doc 08), and the **Build overlay step-flow rework** (doc 09) — the
+overlay is now driven by `BuildFrame.step` instead of a local counter, gained a Next-step button,
+`legal`-sourced Buildings/Modules tiles, a Base page, and the module/base front-face crop table.
+
 ## The console panel (hookup Phase 2)
 
 Landed on top of everything above, as an addition rather than a modification: `src/console/`, a
@@ -1045,22 +1118,30 @@ app — mounted as one extra sibling inside `HudOverlay.tsx`, independent of `En
   too. Fully independent of the map side's stores.
 - **Panel IA**: a right-edge toggle opens a persistent floating top-right panel (bespoke, not
   `common/Modal.tsx` — it must survive clicking the map) organized as three tabs: **Log**
-  (`EventFeed`, default) and **Actions** (`DoMenu`) are primary; **Overview** (all seven
-  `ui-console` screens via `ScreenTabs`/`ScreenView`) is demoted to one optional tab — a deliberate
-  deviation from the plan's stacked single-column layout, made per user direction during the build
+  (`EventFeed`, default) and **Actions** (`DoMenu`) are primary; **Overview** (all `ui-console`
+  screens via `ScreenTabs`/`ScreenView` — seven at Phase 2's landing, nine as of Iteration 5's
+  `research`/`eventcards` additions, the tab strip wrapping onto a second row) is demoted to one
+  optional tab — a deliberate deviation from the plan's stacked single-column layout, made per user
+  direction during the build
   (see [§11.8](./ui-design/11-console-panel.md#118-deviation-from-the-plan-tabbed-not-stacked)).
   `ConnectBar` + a status line are persistent chrome across all tabs.
-- **Command menu & editors**: `DoMenu.tsx`'s legal-command drill-down (`buildMenuTree`, now also
-  passed `view.orderStacks` so a reveal-order leaf names the order's planet, a pure `menuNav.ts`
-  reducer) → `ConfirmSend.tsx` (label + wire preview + Send/Edit/Back, a pure `submit.ts` outcome
-  classifier) → four thin editor drivers (`PaymentEditor`/`CardSetEditor`/`RetreatEditor`/
-  `StartingForcesEditor`) over `sc-console/core`'s pure editors — `PaymentEditor` also renders a
-  worker-availability line and cost "need" hints via core's `buildCostOf`/`workerAvailabilityLine`.
-  No client-side rulebook anywhere. The manual-compose/raw-send stretch was deferred (a disabled
-  `[manual compose]` placeholder marks it).
-- **Tests**: grew the suite from 309 tests (23 files) to **407 tests (34 files)** — 11 new files
-  under `src/console/`, including `importBoundary.test.ts` (guards the `sc-console/core`-only
-  import boundary) and pure-logic suites for the reducer/classifier/selection helpers above.
+- **Command menu & editors**: `DoMenu.tsx`'s legal-command drill-down (`buildMenuTree`, a pure
+  `menuNav.ts` reducer) → `ConfirmSend.tsx` (label + wire preview + Send/Edit/Back, a pure
+  `submit.ts` outcome classifier) → editor drivers (`PaymentEditor`/`CardSetEditor`/`RetreatEditor`/
+  `StartingForcesEditor`, plus [Iter. 5, NEW] `ResolutionEditor` for `PlayEventCard`) over
+  `sc-console/core`'s pure editors — `PaymentEditor` also renders a worker-availability line and
+  cost "need" hints via core's `buildCostOf`/`workerAvailabilityLine`. No client-side rulebook
+  anywhere. The manual-compose/raw-send stretch was deferred (a disabled `[manual compose]`
+  placeholder marks it). **Historical note, now moot:** an earlier plan to pass `view.orderStacks`
+  into `buildMenuTree` so a reveal-order leaf could name its planet was never needed — engine
+  `bf6039b` (Iteration 5) changed `RevealOrder` to carry the planet directly
+  (`ui-console`'s `catalogOfCommands.ts` now groups it by `planet`), so no client-side
+  reconstruction from `orderStacks` was ever required.
+- **Tests**: grew the suite from 309 tests (23 files) to 407 tests (34 files) at Phase 2's own
+  landing — 11 new files under `src/console/`, including `importBoundary.test.ts` (guards the
+  `sc-console/core`-only import boundary) and pure-logic suites for the reducer/classifier/
+  selection helpers above. See the top of this file for the current, Iteration-5 total
+  (1998 tests / 109 files).
 - **Phase-3 seam — now LANDED**: `ConsoleProvider` is hoisted to the App root and its
   `GameSession` is shared with the map side: `EngineProvider` swaps in a `SessionEngineClient`
   (view/catalog seam over the session + `src/live/projection/`) whenever live mode is on, and map
@@ -1116,6 +1197,15 @@ app — mounted as one extra sibling inside `HudOverlay.tsx`, independent of `En
   disagrees with the code, [`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md)'s
   §11.8 documents the one deviation (a tabbed panel, not the plan's stacked layout) and the code
   wins.
+- [`../agents/tasks/iteration5/README.md`](../agents/tasks/iteration5/README.md) — the
+  **Iteration 5 plan** (docs 00–09: server/engine re-pin, wire-contract catch-up, M10 command
+  layer, M11 event cards, screens/narration, the browser console panel, milestones/acceptance,
+  five live defects B1–B5, camera rotation, the Build overlay step-flow rework). Read it for
+  rationale/scope boundaries and the measured wire-roster deltas; where it disagrees with the
+  code, [`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md) and
+  [`ui-design/10-known-limitations.md`](./ui-design/10-known-limitations.md) document the
+  difference and the code wins. Live end-to-end verification against a running server:
+  [`../agents/tasks/iteration5/live-verification.md`](../agents/tasks/iteration5/live-verification.md).
 - [`../agents/tasks/iteration4/README.md`](../agents/tasks/iteration4/README.md) — the **Iteration 4
   plan** (five items across four streams: marker-art processing, resource-modal coupling, Minerals/
   Requested-Available, parking→map placement). Read it for rationale/scope boundaries; where it

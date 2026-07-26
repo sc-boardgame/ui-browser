@@ -441,7 +441,10 @@ asserted the old "always wrap in a group" shape and started failing when the sib
 picked up the change; its assertion was updated to the new, intended shape rather than weakened.
 
 Test count: **106 files / 1848 tests** (1 known-failing, the `menuNav.test.ts` case above) →
-**107 files / 1873 tests**, 0 failures.
+**107 files / 1873 tests**, 0 failures. (This is Stream 5's own landing point, not the
+iteration's final total — Streams 6–8, below and in `10-known-limitations.md`, add more on top;
+the measured total as of `feat/iteration5` is **109 files / 1998 tests**, see
+`docs/design/summarization.md`.)
 
 ### Iteration 2 / 2.1 summaries
 

@@ -279,16 +279,19 @@ New `:root` CSS custom properties in `src/index.css`: `--console-panel-w` (`min(
 `--console-tabbar-h` (`26px`) — following the repo's "central constants over magic numbers"
 convention (§ frozen contracts, `ui-design.md`).
 
-### 11.6 Command menu & editors (`DoMenu` / `ConfirmSend` / the four editors)
+### 11.6 Command menu & editors (`DoMenu` / `ConfirmSend` / the editors)
 
 **`DoMenu.tsx`** is a "do ▸ open command menu" affordance and legal-command drill-down — the React
 re-expression of the terminal's `doMenu.ts`. On open it fetches `session.legalCommands()` (empty
 ⇒ a "Nothing to do — waiting for …" line built from `session.status()`), builds the lazy
-`buildMenuTree(legal, { catalog, routes, orderStacks: view.orderStacks })` — `orderStacks` lets a
-`RevealOrder` leaf's label name the order's planet (core's `labels.ts`, "reveal your face-down
-order (#N) on \<Planet\>" instead of a bare `(#N)`) — derives a presentation-only **context banner**
+`buildMenuTree(legal, { catalog, routes })` (`view.state.routes` only — **historical note, now
+moot**: an earlier plan to also pass `orderStacks` so a `RevealOrder` leaf's label could name the
+order's planet was never needed; engine `bf6039b` [Iteration 5] changed `RevealOrder` to carry the
+planet directly, so `ui-console`'s `catalogOfCommands.ts` groups it by `planet` and no client-side
+`orderStacks` reconstruction was ever required) — derives a presentation-only **context banner**
 from the view's top frame (`SetupFrame`/`PlanningFrame`/`ExecutionFrame`/`BuildFrame`/
-`MobilizeFrame`/`BattleFrame`/`RegroupingFrame`/`GameOverFrame`, each phrased as "why these commands
+`MobilizeFrame`/`BattleFrame`/`RegroupingFrame`/`GameOverFrame`, plus [Iteration 5] `ResearchFrame`
+and pending-roster facets on `PlanningFrame`/`RegroupingFrame`, each phrased as "why these commands
 are on offer"), and renders the current level as a clickable list. Whenever `consoleStore.lastSeq`
 advances past the seq the tree was built at, the menu re-fetches and rebuilds, preserving the
 navigation path where the same group labels still exist and otherwise resetting toward the root
@@ -540,8 +543,17 @@ throwaway, uncommitted harness — fixture `PlayerView`/`CatalogIndex`/candidate
 server) to confirm its `gainUnits` sub-form paints correctly and, with 250 fabricated candidates,
 that the cap notice renders exactly as `core` computes it
 ("showing 200 of 250 offered routes — any legal value may be entered directly", `chooseRoute`
-kind). That is a component-level render check, not an end-to-end server-driven one — the harness
-was deleted before this stream's commit and never shipped.
+kind). That is a component-level render check, not an end-to-end server-driven one. **Correction:**
+the throwaway harness's *code* was not committed, but two screenshots of it running were —
+`docs/agents/tasks/iteration5/screenshots/06-resolution-editor-gainUnits.png` and
+`07-resolution-editor-cap-notice.png`, each self-labeled in the rendered UI itself
+("[preview-only harness — ResolutionEditor mounted with fabricated data, no real server]") so a
+reader can't mistake them for a real-server capture. Iteration 5's later, separate live-verification
+pass (`docs/agents/tasks/iteration5/live-verification.md`) did drive a real server to Regrouping
+Step 8 and submit a real `PlayEventCard` with a `GainUnitsChoice` resolution — but over raw HTTP
+from a Node driver script, not through this panel's `ResolutionEditor` component. **So the
+component itself remains unverified end-to-end against a real server-driven Regrouping Step 8** —
+that gap is still open, not closed by the later live-verification pass.
 
 ---
 
