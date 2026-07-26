@@ -175,10 +175,21 @@ src/
                                    3.1 added there are gone too — the z-axis marker render path
                                    they served was removed entirely, see map/ below)
     camera/                    — CameraRig (mounts PerspectiveCamera), cameraController.ts
-                                  (imperative pan/zoom/focus, refs not state), CameraControlProvider
-    controls/                   — usePanZoom.ts (drag-pan/wheel-zoom), useDragToken.ts (token DnD,
-                                   [Iter. 3] origin-anchor resolution generalized for 'routeMarker'
-                                   drags via drag.fromRoute)
+                                  (imperative pan/zoom/focus/rotate, refs not state),
+                                  CameraControlProvider. [Iter. 5, doc 08] azimuth (compass
+                                  direction) is now user-controlled via rotateBy/resetView; tilt
+                                  (CAMERA_TILT_DEG) and dolly distance behavior are unchanged —
+                                  see cameraController.ts's header for the fixed-angle contract as
+                                  it now reads.
+    controls/                   — usePanZoom.ts (drag-pan/wheel-zoom/right-drag-rotate),
+                                   useDragToken.ts (token DnD, [Iter. 3] origin-anchor resolution
+                                   generalized for 'routeMarker' drags via drag.fromRoute). [Iter.
+                                   5, doc 08] usePanZoom.ts also installs a right-button
+                                   (button===2) drag-to-orbit listener + contextmenu suppression
+                                   directly on gl.domElement (not an R3F prop — some meshes above
+                                   GroundPlane stop propagation on pointerdown for any button).
+    lib/orbit.ts                — [Iter. 5, NEW] pure azimuth math (wrapAzimuth, rotateOffsetDir,
+                                   azimuthDelta), unit-tested without a live camera/pointer.
     map/                        — PlanetsLayer/Planet (OBJ load+texture, no more client-drawn name
                                    label as of Iter. 2, no more <BaseMarker/> as of Iter. 3),
                                    useWorldModel.ts (split+cache), ownerColor.ts, DragLayer.tsx
@@ -752,13 +763,14 @@ camera constants (`CAMERA_FOV_DEG=40`, `CAMERA_TILT_DEG=60`, min/max distance `4
 | I want to... | Look at |
 |---|---|
 | Change the map camera (FOV, tilt, zoom limits, focus distance) | `src/scene/constants.ts` (values) + `src/scene/camera/cameraController.ts` (behavior) |
+| Change the right-drag camera rotation (azimuth only, tilt fixed) | `src/scene/controls/usePanZoom.ts` (gesture) + `src/scene/lib/orbit.ts` (pure math) + `ROTATE_DRAG_SENSITIVITY`/`DOUBLE_RIGHT_CLICK_MS` in `src/scene/sceneConstants.ts` |
 | Add/change a HUD panel | `src/hud/{top,left,bottom}/` — follow an existing sibling's file for the pointer-events pattern |
 | Change mock data (planets, players, hand, catalog) | `src/engine/fixtures/{playerView.ts,catalog.ts}` — keep `directions` ↔ `connections` consistent (see `fixtures.test.ts`) |
 | Add a new card-bearing UI spot | Reuse `<Card id width />` from `src/hud/common/Card.tsx` — do not build a second preview/enlarge/load path |
 | Change how cards load (concurrency, prefetch) | `src/hud/common/useCardImage.ts` + `loadQueue.ts` |
 | Add a new draggable token type | `src/scene/dnd/types.ts` (`DragKind`), `src/scene/controls/useDragToken.ts`, register a `DropTarget` via `src/scene/dnd/registry.ts` |
 | Change planet model/texture logic | `src/scene/map/Planet.tsx` (texturing) + `useWorldModel.ts` (OBJ split/cache) + `constants.ts` (`worldModelUrl`) |
-| Change pan/zoom feel | `src/scene/sceneConstants.ts` (sensitivity/margins) + `src/scene/lib/panZoom.ts` (pure math, tested) |
+| Change pan/zoom/rotate feel | `src/scene/sceneConstants.ts` (sensitivity/margins) + `src/scene/lib/panZoom.ts` / `src/scene/lib/orbit.ts` (pure math, tested) |
 | Toggle the in-scene vs. CSS play boundary | `SHOW_IN_SCENE_PLAY_BOUNDARY` in `src/scene/sceneConstants.ts` (CSS version in `src/hud/PlayBoundary.tsx` is active by default) |
 | Change planet area subdivision / marker snappoints (iter. 2) | `src/scene/map/areas.ts` (`areaSnappoints`, `artToLocal`) + `src/scene/map/AreaMarkers.tsx` (anchors + per-area drop targets) + `src/scene/sceneConstants.ts` (`AREA_SNAP_RADIUS_FRAC`, `ORDER_HEX_LOCAL`) |
 | Change per-area unit membership (iter. 2.1 — now real data, not display-only) | `UnitGroup.areaIndex` (`src/engine/types.ts`) + `src/scene/map/tokens/UnitGroupTokens.tsx` + `gameStore.moveUnitGroup` (`src/state/gameStore.ts`, gained `toAreaIndex`) |

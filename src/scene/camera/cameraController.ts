@@ -1,12 +1,22 @@
 /**
  * Imperative camera controller shared by CameraRig, usePanZoom, useDragToken, and the
- * planet-click focus. It owns the camera's look-at target and dolly distance in refs
- * (NOT React state) so pan/zoom/drag never trigger a per-frame re-render (doc 02 §2).
+ * planet-click focus. It owns the camera's look-at target, dolly distance, and azimuth
+ * in refs (NOT React state) so pan/zoom/drag/rotate never trigger a per-frame re-render
+ * (doc 02 §2).
  *
- * Fixed-angle contract: the camera orientation NEVER changes. The offset from the
- * look-at target to the eye is a constant direction (from the frozen CAMERA_OFFSET,
- * which encodes CAMERA_TILT_DEG); only its length (the dolly distance) varies with zoom.
- * Panning translates the target across XZ; the eye follows by the same delta.
+ * Fixed-angle contract [UPDATED, iteration5 doc 08 — right-drag rotation]: the camera's
+ * TILT and dolly distance behavior are unchanged by this feature — panning/zooming never
+ * alter the eye's angle above the ground, exactly as before. What changed: AZIMUTH (the
+ * compass direction you look from) is now user-controlled via `rotateBy`/`resetView`. The
+ * eye still orbits the same cone around the look-at target (radius = `distance`, half-angle
+ * fixed by `CAMERA_TILT_DEG`) — `azimuth` just picks WHICH point on that cone the eye sits
+ * at. `offsetDir` is no longer a construction-time constant: it is derived by rotating the
+ * frozen base direction (from `CAMERA_OFFSET`, still encoding the tilt) about world Y by
+ * `azimuth`, recomputed in `rotateBy`/`resetView` (cheap — per pointermove, not per frame)
+ * rather than in `update()`, so it stays a plain readable vector for every existing
+ * consumer (`update`, `focusOn`, `panGrab`, `zoomAt`) and no per-frame work is added.
+ * Panning still translates the target across XZ; the eye still follows by the same delta,
+ * at whatever azimuth is currently set.
  */
 import * as THREE from 'three'
 import {
@@ -18,6 +28,7 @@ import {
 import { CAMERA_FOCUS_LERP, FOCUS_ARRIVED_EPS_SQ, ZOOM_WHEEL_SENSITIVITY } from '../sceneConstants'
 import { screenToNdc, rayGroundIntersection, type Ground } from '../lib/ground'
 import { panDelta, zoomedDistance, zoomTargetShift } from '../lib/panZoom'
+import { wrapAzimuth, rotateOffsetDir } from '../lib/orbit'
 import { clampTarget, type MapBounds } from '../lib/mapBounds'
 
 const GROUND_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
@@ -25,6 +36,8 @@ const GROUND_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
 export interface CameraController {
   target: THREE.Vector3
   readonly offsetDir: THREE.Vector3
+  /** Radians, wrapped into [-π, π). 0 = today's fixed view (looking from +Z). */
+  azimuth: number
   distance: number
   bounds: MapBounds
   camera: THREE.PerspectiveCamera | null
@@ -40,6 +53,11 @@ export interface CameraController {
   zoomAt(clientX: number, clientY: number, deltaY: number): void
   /** Request an eased focus onto a world point, inset-adjusted to the visible region. */
   focusOn(point: Ground): void
+  /** Add `deltaRadians` to `azimuth` (wrapping) and re-derive `offsetDir`. Tilt/distance
+   *  untouched — see the module header's fixed-angle contract. */
+  rotateBy(deltaRadians: number): void
+  /** Snap azimuth back to 0 (today's view) — the right-drag gesture's reset affordance. */
+  resetView(): void
   /** Per-frame: ease toward focus (if any) and write the eye transform. Call in useFrame. */
   update(): void
 }
@@ -52,13 +70,16 @@ function readInset(name: string): number {
 }
 
 export function createCameraController(initialTarget: Ground, bounds: MapBounds): CameraController {
-  // Fixed eye direction from the frozen CAMERA_OFFSET (encodes the tilt); only its
-  // length (dolly distance) varies. Camera sits above (+Y) and toward the front (+Z).
-  const offsetDir = new THREE.Vector3(0, CAMERA_OFFSET.y, CAMERA_OFFSET.z).normalize()
+  // Frozen BASE eye direction from CAMERA_OFFSET (encodes the tilt) — never mutated.
+  // Camera sits above (+Y) and, at azimuth 0, toward the front (+Z). `ctrl.offsetDir`
+  // starts as a copy and is re-derived (rotated about Y by `azimuth`) in rotateBy/
+  // resetView; its length (dolly distance) still varies separately via `distance`.
+  const baseOffsetDir = new THREE.Vector3(0, CAMERA_OFFSET.y, CAMERA_OFFSET.z).normalize()
 
   const ctrl: CameraController = {
     target: new THREE.Vector3(initialTarget.x, 0, initialTarget.z),
-    offsetDir,
+    offsetDir: baseOffsetDir.clone(),
+    azimuth: 0,
     distance: CAMERA_DEFAULT_FOCUS_DISTANCE,
     bounds,
     camera: null,
@@ -106,6 +127,17 @@ export function createCameraController(initialTarget: Ground, bounds: MapBounds)
 
     focusOn(point) {
       ctrl.focus = insetAdjustedTarget(ctrl, point)
+    },
+
+    rotateBy(deltaRadians) {
+      ctrl.azimuth = wrapAzimuth(ctrl.azimuth + deltaRadians)
+      const r = rotateOffsetDir(baseOffsetDir, ctrl.azimuth)
+      ctrl.offsetDir.set(r.x, r.y, r.z)
+    },
+
+    resetView() {
+      ctrl.azimuth = 0
+      ctrl.offsetDir.copy(baseOffsetDir)
     },
 
     update() {

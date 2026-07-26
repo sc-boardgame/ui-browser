@@ -10,18 +10,38 @@
 | Constant | Value | Meaning |
 |---|---|---|
 | `CAMERA_FOV_DEG` | `40` | Vertical FOV |
-| `CAMERA_TILT_DEG` | `60` | Fixed downward tilt from horizontal — **never changes**, no orbit/rotate control exists |
-| `CAMERA_OFFSET` | `{ y: 9, z: 5.2 }` | Eye offset direction from the look-at target (normalized in the controller; encodes the tilt) |
+| `CAMERA_TILT_DEG` | `60` | Fixed downward tilt from horizontal — **never changes**, no tilt/pitch control exists |
+| `CAMERA_OFFSET` | `{ y: 9, z: 5.2 }` | Base eye offset direction from the look-at target at azimuth 0 (normalized in the controller; encodes the tilt) |
 | `CAMERA_MIN_DISTANCE` / `CAMERA_MAX_DISTANCE` | `4` / `22` | Dolly clamp |
 | `CAMERA_DEFAULT_FOCUS_DISTANCE` | `15` | Both the bootstrap distance and the distance eased to on planet-click focus (tuned during Phase 7 — see §8) |
 
 All camera math is imperative, in `src/scene/camera/cameraController.ts`'s
 `createCameraController(initialTarget, bounds)`, which returns a `CameraController` object holding
-`target: THREE.Vector3` and `distance: number` as mutable fields (not React state). `CameraRig`
-computes the `<PerspectiveCamera>`'s `position` prop directly from `ctrl.target` + `ctrl.offsetDir * ctrl.distance`
-every render, and re-applies it imperatively every frame via `useFrame(() => ctrl.update())`.
-Because `offsetDir` is a fixed unit vector, only `distance` (zoom) and `target` (pan) ever change —
-the orientation is structurally incapable of rotating.
+`target: THREE.Vector3`, `distance: number`, and `azimuth: number` as mutable fields (not React
+state). `CameraRig` computes the `<PerspectiveCamera>`'s `position` prop directly from
+`ctrl.target + ctrl.offsetDir * ctrl.distance` every render, and re-applies it imperatively every
+frame via `useFrame(() => ctrl.update())`. `distance` (zoom) and `target` (pan) change as before;
+`offsetDir` is no longer a fixed unit vector — see **right-drag rotation** below.
+
+**Right-drag rotation** (iteration5 doc 08): press-and-hold the **right** mouse button and drag
+horizontally to orbit the camera around the map — azimuth (compass direction) only, **tilt stays
+fixed**. `src/scene/controls/usePanZoom.ts` installs a `pointerdown` listener (filtered to
+`e.button === 2`) directly on `gl.domElement` — not an R3F prop on `<GroundPlane>` — because some
+meshes above it (`OrderSlots.tsx`) call `stopPropagation()` on pointerdown for any button; `window`
+`pointermove`/`pointerup` drive the drag itself, mirroring the left-button pan. Horizontal travel
+only: `dx * ROTATE_DRAG_SENSITIVITY` (`sceneConstants.ts`) becomes an azimuth delta
+(`scene/lib/orbit.ts`'s `azimuthDelta`); vertical travel is ignored (that would be tilt). The
+canvas's native `contextmenu` is suppressed so right-click doesn't pop the browser menu (scoped to
+the canvas element — the DOM HUD keeps its normal right-click). `cameraController.ts`'s
+`rotateBy(deltaRadians)` adds to `azimuth` (wrapped into `[-π, π)` via `orbit.ts`'s `wrapAzimuth`)
+and re-derives `offsetDir` by rotating the frozen base direction about world Y
+(`orbit.ts`'s `rotateOffsetDir`, Y component invariant by construction — the actual code-level
+statement that tilt never changes). A double-right-click on (near-)empty travel calls
+`resetView()`, snapping azimuth back to 0 — not persisted (a page reload always starts square-on;
+see doc 08 §5.2). Pan, zoom-toward-cursor, and click-to-focus all keep working at any azimuth
+unchanged (they raycast through the LIVE camera, no screen-axis assumption); planet face art and
+map tokens rotate WITH the board, which is intended — see `cameraController.ts`'s header for the
+full "fixed-angle contract" as it stands after this change.
 
 **Focus easing**: setting `uiStore.focusTarget = { x, z }` drives a camera pan-to-point.
 `CameraRig` consumes it in a `useEffect`, calls `ctrl.focusOn(point)`, and clears the store field
