@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { buildBattle, buildBoard, buildHand, buildPlanetDetail, buildPlayer } from 'sc-console/core'
+import {
+  buildBattle,
+  buildBoard,
+  buildEventCards,
+  buildHand,
+  buildPlanetDetail,
+  buildPlayer,
+  buildResearch,
+} from 'sc-console/core'
 import type { Frame, PlayerView } from 'sc-console/core'
 import { buildScreenLines } from './screenBuilders'
 
@@ -148,6 +156,30 @@ describe('buildScreenLines', () => {
     const battleView = makeBattleView()
     expect(buildScreenLines('battle', battleView, undefined, undefined, 'player1')).toEqual(
       buildBattle(battleView, undefined),
+    )
+  })
+
+  // Iteration 5 (doc 05 §4, doc 04 §4.4/§4.5's Option A — separate screens, not folded into 'player').
+  it("dispatches 'research' to buildResearch", () => {
+    const researchFrame: Frame = {
+      '@kind': 'ResearchFrame',
+      order: { owner: 'player1', type: 'RESEARCH', special: false, index: 0 },
+      planet: 'char',
+      step: 'COMBAT_CARDS' as never,
+      purchasedCombatDeckCards: [],
+    }
+    const researchView: PlayerView = {
+      ...view,
+      state: { ...view.state, flow: { ...view.state.flow, stack: [researchFrame] } },
+    }
+    expect(buildScreenLines('research', researchView, undefined, undefined, 'player1')).toEqual(
+      buildResearch(researchView, undefined),
+    )
+  })
+
+  it("dispatches 'eventcards' to buildEventCards", () => {
+    expect(buildScreenLines('eventcards', view, undefined, undefined, 'player1')).toEqual(
+      buildEventCards(view, undefined),
     )
   })
 

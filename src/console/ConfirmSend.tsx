@@ -22,6 +22,7 @@ import { PaymentEditor } from './PaymentEditor'
 import { CardSetEditor } from './CardSetEditor'
 import { RetreatEditor } from './RetreatEditor'
 import { StartingForcesEditor } from './StartingForcesEditor'
+import { ResolutionEditor } from './ResolutionEditor'
 import type { EditorProps } from './editorTypes'
 
 interface ConfirmSendProps {
@@ -29,6 +30,11 @@ interface ConfirmSendProps {
   /** True for a collapsed-count leaf: open the editor before any confirm screen. */
   autoEdit: boolean
   view: PlayerView | undefined
+  /** The full legal-commands list `DoMenu` already fetched to build the menu tree — threaded down
+   *  for `ResolutionEditor`'s exclusive use (see `editorTypes.ts`'s `EditorProps.candidates`
+   *  header comment for why). `undefined` on the mailbox-sourced confirm path, which never carries
+   *  a `PlayEventCard` this iteration (doc 05 §5: no map affordance plays an Event card). */
+  candidates?: Command[]
   /** Return to the menu after a successful send. */
   onSent: () => void
   /** Return to the menu; `sticky` (a rejection / transport-error block) is shown above its next render. */
@@ -47,10 +53,12 @@ function editorFor(aspect: EditableAspect, props: EditorProps) {
       return <RetreatEditor {...props} />
     case 'areaList':
       return <StartingForcesEditor {...props} />
+    case 'eventCardResolution':
+      return <ResolutionEditor {...props} />
   }
 }
 
-export function ConfirmSend({ command, autoEdit, view, onSent, onBack }: ConfirmSendProps) {
+export function ConfirmSend({ command, autoEdit, view, candidates, onSent, onBack }: ConfirmSendProps) {
   const { session } = useConsole()
   const catalog = session.catalog
   const editable = editableAspects(command)
@@ -94,6 +102,7 @@ export function ConfirmSend({ command, autoEdit, view, onSent, onBack }: Confirm
       command: current,
       view,
       catalog,
+      candidates,
       onConfirm: (edited) => {
         setCurrent(edited)
         setMode({ kind: 'confirm' })

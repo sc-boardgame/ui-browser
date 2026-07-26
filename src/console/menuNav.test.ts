@@ -239,19 +239,24 @@ describe('M9 combat-ability commands — menu tree + editable aspects', () => {
     },
   ]
 
-  it('builds a menu tree — one group per type, one leaf each — without throwing', () => {
+  it('builds a menu tree — one type per leaf (each has exactly one candidate here) — without throwing', () => {
+    // Iteration 5 (Stream 3, doc 03 §5.3) deliberately changed `buildMenuTree`'s top-level
+    // grouping: a command type with exactly ONE legal candidate now hoists straight to a
+    // top-level LEAF instead of a one-child GROUP — `decline event cards (1)` → enter →
+    // `decline event cards` was two keystrokes for no information lost, and it's what keeps
+    // `DeclineEventCards` maximally visible per doc 03 §5.3 (it's refused with
+    // `EndDrawsNearCardMustBePlayedFirst` exactly when a user needs to see why it's missing, and a
+    // leaf is the most visible form of that). Every one of these 8 M9 combat-ability types has
+    // exactly one candidate in `m9Commands`, so every top-level node here is a LEAF, not a group —
+    // this pins that behavior instead of the pre-iteration-5 "always wrap in a group" shape.
     const root = buildMenuTree(m9Commands, ctx)
     expect(root).toHaveLength(m9Commands.length)
-    expect(root.every((n) => n.kind === 'group')).toBe(true)
+    expect(root.every((n) => n.kind === 'leaf')).toBe(true)
 
     const seenTypes = new Set<string>()
-    for (const group of root) {
-      if (group.kind !== 'group') continue
-      const children = group.children()
-      expect(children).toHaveLength(1)
-      const leaf = children[0]!
-      expect(leaf.kind).toBe('leaf')
-      if (leaf.kind === 'leaf') seenTypes.add(leaf.command['@type'])
+    for (const node of root) {
+      if (node.kind !== 'leaf') continue
+      seenTypes.add(node.command['@type'])
     }
     expect(seenTypes).toEqual(new Set(m9Commands.map((c) => c['@type'])))
   })
@@ -268,11 +273,13 @@ describe('M9 combat-ability commands — menu tree + editable aspects', () => {
   })
 
   it('none of the 8 open an editor as a collapsed leaf (no combinatorial list aspect)', () => {
+    // Every top-level node is now a plain leaf (see the hoisting test above) — none of them carry
+    // `collapsedCount`, since none of these 8 types declares a collapsible editable aspect.
     const root = buildMenuTree(m9Commands, ctx)
-    for (const group of root) {
-      if (group.kind !== 'group') continue
-      const leaf = group.children()[0]!
-      expect(leafOpensEditor(leaf)).toBe(false)
+    expect(root.length).toBeGreaterThan(0)
+    for (const node of root) {
+      expect(node.kind).toBe('leaf')
+      expect(leafOpensEditor(node)).toBe(false)
     }
   })
 })

@@ -429,6 +429,120 @@ tests cover the banner's M9 branches, `buildBattle` on the reshaped frame, the 8
 building menu leaves, and `destroys` riding through `matchBuildUnitDrop` and the payment-edit path
 untouched. The suite grew accordingly (Phase-3's ~789 → 1214).
 
+### 11.12 Iteration 5: the M10/M11 catch-up (event-card resolution editor, two new screens)
+
+Streams 1–4 (all in the sibling `sc-console/core`) caught the isomorphic core up to engine M10
+(Research/modules/buildings/special orders) and M11 (Event-card effects: 37 designs, 13
+`EventCardResolution` wire variants). Almost all of that reaches this panel **for free** — new
+commands appear as menu leaves, new events/rejections narrate, because the panel renders `core`'s
+`buildMenuTree`/`formatEvent`/`formatRejection` verbatim (§11.6/§11.5 above). This stream (doc 05)
+is the React surface that had no `core` equivalent:
+
+- **The fifth editor — `ResolutionEditor.tsx`.** `PlayEventCard` gained a new editable aspect,
+  `eventCardResolution`, registered in `ConfirmSend.tsx`'s `editorFor` switch alongside the
+  original four. A `PlayEventCard` can name more than one card (Versatile Strategy raises the
+  per-turn execution limit), so the editor is a small wizard — one step per card in `cmd.cards`
+  that actually needs a resolution (`resolutionSteps.ts`'s `buildResolutionSteps`, mirroring
+  `ui-console/src/tui/editors.ts`'s `runResolutionEditor` loop, skips any card whose effect needs
+  none). Two designs (Invasion Preparation, Emergency Rerouting) print an OR between two
+  differently-shaped branches, so a step can offer more than one `ResolutionModel`; the user picks
+  the branch first. Every one of the 12 `ResolutionModel` kinds gets its own small sub-form, all
+  seed-then-deviate (a "— enter manually —" fallback beside every `<select>`, exactly
+  `PaymentEditor`'s existing "the user may submit something the server never offered" contract —
+  §11.6's "no client-side rulebook" holds here too: the component renders what `core`'s
+  `resolutionModelsFor` says, decides nothing). The cap notice (`core`'s `capNoticeLine`, "showing
+  200 of 3,412 offered placements — any legal value may be entered directly") renders verbatim
+  wherever an `OptionList` appears — never re-derived, never silently dropped. The two purchase
+  kinds (`purchaseBuildingOrModule`, `purchaseTechnology`) nest a payment; rather than wrap the
+  existing `PaymentEditor.tsx` component (which is keyed to a full top-level `Command` — it reads
+  `cmd.player` and hands `cmd as BuildCommand` to `buildCostOf`, which for those two cases also
+  expects `order`/`useSpecialDiscount` fields an embedded resolution doesn't carry), a small
+  `InlinePaymentStep` drives the exact same PURE core functions `PaymentEditor.tsx` wraps
+  (`buildPaymentOptions`/`createPaymentState`/`inc`/`dec`/`reset`/`clearAll`/`toWire`/`tallyLine`)
+  as a second step within the sub-form — no payment LOGIC is duplicated, only the (short)
+  rendering, and the file's header comment records the reasoning.
+
+  **The one plumbing decision (doc 05 §4.1), adapted.** `resolutionModelsFor` needs the offered
+  candidates for the card being resolved — `core`'s `candidateResolutionsFor(commands, cards,
+  card)` does that filtering, given the full `legal-commands` list. Doc 05's literal
+  recommendation was to carry that list on `sc-console`'s `MenuNode` (a `collapsedCommands` field
+  alongside the existing `collapsedCount`) and thread it through `menuNav`. This stream's
+  `ui-console` checkout is a **read-only reference** (its Iteration-5 work is already landed and
+  owned elsewhere), so that extension wasn't available to make. Instead, `DoMenu.tsx` keeps the raw
+  `legal` array it already fetched to build the menu tree in local state (`legalCommands`) and
+  threads it straight through `ConfirmSend` into `EditorProps.candidates?: Command[]` — the same
+  "no second `legalCommands()` fetch, no race with `consoleStore.lastSeq`" property doc 05 asks
+  for, without touching the sibling repo. `editorTypes.ts`'s header comment records this as a
+  deliberate deviation from the doc's exact wording, not a shortcut around its intent.
+
+- **Two new Overview screens — `research` / `eventcards`.** Doc 04 chose Option A (separate
+  screens, not folded into `player`); `ScreenKey` (`consoleStore.ts`) and `ScreenTabs`
+  (`ScreenView.tsx`) both grew to match, dispatching to `core`'s new `buildResearch`/
+  `buildEventCards`. Nine tabs now — the strip already wraps onto a second row
+  (`.console-tabs{flex-wrap:wrap}`, pre-existing CSS), so no layout change was needed.
+  `screenSelection.ts`'s `defaultScreen` gained two more top-frame branches, same shape as the
+  existing `battle`/`setup` cases: a `ResearchFrame` on top selects `research` (it's the CURRENT
+  frame exactly while a Research order is open, same proxy reasoning as `battle`); a
+  `RegroupingFrame` on top selects `eventcards` at step `PLAY_EVENT_CARDS` or while
+  `pendingStrategyChoices` is non-empty (every other Regrouping step — discard, resource
+  loss/gain, worker retrieval, conquest points, victory checks — has nothing screen-worthy here
+  and falls through to `board`).
+
+- **The context banner.** `contextBanner.ts` gained a `ResearchFrame` case (`"Research order on
+  <planet> — step <step>"`), and both `PlanningFrame` and `RegroupingFrame` now name a pending
+  roster when one exists — M11.6's Preemptive/Unexpected Action choices on `PlanningFrame`,
+  M11.2/M11.6's Strategy-card choice and hand-limit-discard rosters on `RegroupingFrame` — the
+  same "who's this waiting on" pattern `battleBanner`'s `pending`/`awaiting` already used.
+  `battleBanner` itself gained two more independent facets — M11.1's `mustPlayCardsFirstFaceUp`
+  (an Event card constraining a side to reveal combat cards face-up) and M11.2's
+  `pendingAdaptiveDraw` (Adaptive Strategy's two-candidate draw) — appended after whichever
+  step/pending banner it already computed, so every pre-iteration-5 fixture (both fields `null`)
+  renders byte-identical to before.
+
+- **`CardSetEditor.tsx`'s one branch.** `UseSpecializedStrategy` reuses the `cardSet` aspect with a
+  different source list — the player's own discard pile + own combat-card draw pile, never the
+  hand (doc 03 §2.2). The component switches on `command['@type']` to call `core`'s
+  `recoverableCardChoices` instead of `cardSetChoices`; both return the same `CardChoice[]` shape
+  with the row's source already baked into `.label` ("· discard" / "· draw pile"), so nothing else
+  in the component changed.
+
+- **A `menuNav.ts`/`buildMenuTree` shape change, absorbed.** Iteration 5's `sc-console/core`
+  (Stream 3) changed `buildMenuTree`'s top-level grouping: a command type with exactly one legal
+  candidate now hoists straight to a top-level LEAF instead of a one-child GROUP (`decline event
+  cards (1)` → enter → `decline event cards` was two keystrokes for no information, and it's what
+  keeps `DeclineEventCards` maximally visible per doc 03 §5.3 — it's refused with
+  `EndDrawsNearCardMustBePlayedFirst` exactly when a user needs to see why it's missing, and a leaf
+  is the most visible form of that). `leafOpensEditor`/`menuReducer` needed no code change (they
+  already treat every top-level node uniformly), but `menuNav.test.ts`'s M9 combat-ability fixture
+  — 8 command types, one candidate each — asserted the OLD "always a group" shape and started
+  failing; its assertion was updated to the new, intended one (pinned by a comment explaining why).
+
+Tests: `resolutionSteps.test.ts` (new — step-building/skip-'none' logic, the cap notice
+present/absent, and a redaction test pinning that a `DrawnUnread` event card is never named by
+`labelEventCardForViewer`, the exact call `ResolutionEditor.tsx` makes for its step header);
+`screenBuilders.test.ts`/`screenSelection.test.ts`/`contextBanner.test.ts` extended with the cases
+above. `ResolutionEditor.tsx` itself has no dedicated DOM test file — per this repo's stated
+preference (a pure module + colocated test over a DOM test, and no other editor driver has one
+either), its logic lives in `resolutionSteps.ts` and the component is thin enough that rendering
+the right sub-form per `ResolutionModel.kind` is a direct, one-line dispatch off already-tested
+data.
+
+**Screenshot verification.** A real server driven to Regrouping Step 8 with an Event card in hand
+was not reachable from this sandbox (no `server`/`rulesEngine` instance available to run against —
+see the iteration plan's own §7 acknowledging this is likely). What WAS verified with a real
+headless-Chromium pass against `npx vite` (bypassing `predev`, which would have rebuilt the
+read-only `ui-console` sibling): the app loads with no console errors; the console panel opens; the
+Overview tab's `ScreenTabs` strip shows all 9 tabs, wraps onto two rows, and the new `research`/
+`eventcards` tabs are clickable and become active (rendering "no view yet — add a seat to connect",
+correctly, since nothing is connected); the Actions tab renders its disabled "do ▸ open command
+menu" button with no seat. Separately, `ResolutionEditor` itself was mounted directly (a
+throwaway, uncommitted harness — fixture `PlayerView`/`CatalogIndex`/candidate data, no real
+server) to confirm its `gainUnits` sub-form paints correctly and, with 250 fabricated candidates,
+that the cap notice renders exactly as `core` computes it
+("showing 200 of 250 offered routes — any legal value may be entered directly", `chooseRoute`
+kind). That is a component-level render check, not an end-to-end server-driven one — the harness
+was deleted before this stream's commit and never shipped.
+
 ---
 
 [← 10 · Known limitations](./10-known-limitations.md) · [Overview](../ui-design.md)
