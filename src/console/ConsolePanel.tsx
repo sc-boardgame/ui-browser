@@ -115,10 +115,30 @@ export function ConsolePanel() {
     }
   }, [session, baseUrl])
 
+  // B4c (doc .../iteration5/07): opening the panel after a quiet period must not show a stale
+  // view. `sessionWiring.ts`'s `scheduleViewRefresh` only ever fires from an INCOMING EVENT (its
+  // gate is "is the panel open right now", never "did the panel just open") — so a panel that was
+  // closed for the whole quiet period never refetches on its own, and opening it later shows
+  // whatever `view` happened to be (possibly `undefined`, possibly stale). Best-effort, same
+  // degrade-gracefully pattern as this component's own catalog-load effect above: a failure just
+  // leaves the existing (stale) view in place, surfaced elsewhere via connection-state/notices.
+  const handleToggleOpen = () => {
+    const wasOpen = useConsoleStore.getState().open
+    toggleOpen()
+    if (!wasOpen) {
+      void session
+        .view()
+        .then(({ seq, view }) => useConsoleStore.getState().setView(view, seq))
+        .catch(() => {
+          /* best-effort — see comment above */
+        })
+    }
+  }
+
   const onToggleKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
-      toggleOpen()
+      handleToggleOpen()
     }
   }
 
@@ -133,7 +153,7 @@ export function ConsolePanel() {
         tabIndex={0}
         aria-pressed={open}
         aria-label={open ? 'Close console' : 'Open console'}
-        onClick={toggleOpen}
+        onClick={handleToggleOpen}
         onKeyDown={onToggleKeyDown}
       >
         Console

@@ -36,6 +36,7 @@ import {
   menuReducer,
   seatChangeForcesMenuRebuild,
 } from './menuNav'
+import { shouldAutoRefresh } from './refreshPolicy'
 import { contextBanner } from './contextBanner'
 import { ConfirmSend } from './ConfirmSend'
 import './DoMenu.css'
@@ -45,7 +46,11 @@ const NAV_HINT = '(menu navigation is local — nothing reaches the game until y
 type Screen =
   | { kind: 'button' }
   | { kind: 'loading' }
-  | { kind: 'empty'; message: string }
+  /** `seq` (B4a, doc .../iteration5/07): the seq this "Nothing to do" screen was produced at —
+   *  `shouldAutoRefresh` compares it against `consoleStore.lastSeq` so the staleness effect can
+   *  react on THIS screen too (re-opening from the root when the game moves on) without
+   *  re-firing on every subsequent event once it's already caught up. */
+  | { kind: 'empty'; message: string; seq: number | undefined }
   | { kind: 'menu' }
   /** `source` (M4, doc 04 §4.1): 'menu' for a node picked from this component's own drill-down
    *  (resolves back to 'menu'); 'mailbox' for a command handed in via `consoleStore.pendingConfirm`
@@ -53,7 +58,7 @@ type Screen =
   | { kind: 'confirm'; command: Command; autoEdit: boolean; source: 'menu' | 'mailbox' }
 
 type BuildResult =
-  | { empty: string }
+  | { empty: string; seq: number | undefined }
   | { root: MenuNode[]; view: PlayerView; banner: string; seq: number | undefined }
 
 export function DoMenu() {
@@ -76,6 +81,7 @@ export function DoMenu() {
       const status = await session.status()
       return {
         empty: `Nothing to do — waiting for ${status.currentPlayer ?? 'the game'} (round ${status.round}, ${status.phase})`,
+        seq: session.lastSeq,
       }
     }
     const { view } = await session.view()
@@ -92,7 +98,7 @@ export function DoMenu() {
     try {
       const r = await fetchAndBuild()
       if ('empty' in r) {
-        setScreen({ kind: 'empty', message: r.empty })
+        setScreen({ kind: 'empty', message: r.empty, seq: r.seq })
         return
       }
       setMenuView(r.view)
@@ -100,24 +106,33 @@ export function DoMenu() {
       dispatch({ type: 'open', root: r.root, seq: r.seq })
       setScreen({ kind: 'menu' })
     } catch (err) {
-      setScreen({ kind: 'empty', message: `✗ ${(err as Error).message}` })
+      setScreen({ kind: 'empty', message: `✗ ${(err as Error).message}`, seq: lastSeq })
     }
   }
 
-  /** Reset-to-root rebuild (the `[refresh]` control). */
-  async function refreshMenu() {
+  /** Reset-to-root rebuild (the `[refresh]` control, and — B4b, doc .../iteration5/07 — the
+   *  after-send path for a menu-sourced command). Returns whether it succeeded, so a caller that
+   *  needs a guaranteed-fresh tree (unlike the manual `[refresh]` button, which is content to
+   *  leave the old one in place on a transient failure) can fall back to `openMenu()`. */
+  async function refreshMenu(): Promise<boolean> {
     try {
       const r = await fetchAndBuild()
       if ('empty' in r) {
-        setScreen({ kind: 'empty', message: r.empty })
-        return
+        setScreen({ kind: 'empty', message: r.empty, seq: r.seq })
+        return true
       }
       setMenuView(r.view)
       setBanner(r.banner)
       dispatch({ type: 'open', root: r.root, seq: r.seq })
+      // Explicit even though the `[refresh]` button call site is already on 'menu' (a no-op
+      // there): the B4b after-send call site is on 'confirm', and must land back on 'menu'.
+      setScreen({ kind: 'menu' })
       setNotice([])
+      return true
     } catch {
-      /* leave the current menu in place; a later event retriggers a rebuild */
+      /* leave the current menu in place; a later event retriggers a rebuild — EXCEPT right after
+       * a send, where the caller (onSent) treats `false` as "fall back to openMenu()" instead. */
+      return false
     }
   }
 
@@ -126,7 +141,7 @@ export function DoMenu() {
     try {
       const r = await fetchAndBuild()
       if ('empty' in r) {
-        setScreen({ kind: 'empty', message: r.empty })
+        setScreen({ kind: 'empty', message: r.empty, seq: r.seq })
         return
       }
       setMenuView(r.view)
@@ -137,16 +152,21 @@ export function DoMenu() {
     }
   }
 
-  // Event-driven auto-refresh: rebuild whenever the stream has advanced past the tree we're showing.
+  // Event-driven auto-refresh (B4a, doc .../iteration5/07): react whenever the stream has
+  // advanced past the screen we're showing. 'menu' rebuilds in place (preserving the drilled-down
+  // path); 'empty' — the "Nothing to do" screen, which used to ignore every event — re-opens from
+  // the root instead (there's no path to preserve). Every other screen ('button'/'loading'/
+  // 'confirm') is excluded on purpose; see `shouldAutoRefresh`'s own header for why.
+  const builtAtSeq = screen.kind === 'empty' ? screen.seq : menuState.builtAtSeq
   useEffect(() => {
-    if (screen.kind !== 'menu') return
-    if (menuState.builtAtSeq === undefined || lastSeq === undefined) return
-    if (lastSeq === menuState.builtAtSeq) return
-    void refreshStale()
-    // deps intentionally minimal (exhaustive-deps not enforced here); refreshStale reads the latest
-    // session/reducer state at call time, and the seq guard prevents re-entry loops.
+    if (!shouldAutoRefresh(screen.kind, lastSeq, builtAtSeq)) return
+    if (screen.kind === 'empty') void openMenu()
+    else void refreshStale()
+    // deps intentionally minimal (exhaustive-deps not enforced here); refreshStale/openMenu read
+    // the latest session/reducer state at call time, and shouldAutoRefresh's seq guard (recording
+    // its own seq on both 'menu' and 'empty') prevents re-entry loops.
     // eslint-disable-next-line
-  }, [lastSeq, screen.kind, menuState.builtAtSeq])
+  }, [lastSeq, screen.kind, builtAtSeq])
 
   // Active-seat change (manual switchSeat OR hotseat auto-switch): the open menu shows the PREVIOUS
   // seat's per-seat-redacted commands, and `lastSeq` does not change across a seat switch, so the
@@ -265,8 +285,18 @@ export function DoMenu() {
             setScreen({ kind: 'button' })
             return
           }
-          setScreen({ kind: 'menu' })
-          setNotice(['✓ command accepted'])
+          // B4b (doc .../iteration5/07): after YOUR OWN accepted command, reset to the root —
+          // not `setScreen({kind:'menu'})`, which left the tree on whatever sub-level you'd
+          // drilled into (the subsequent `lastSeq` staleness effect then only path-preserving
+          // `rebuild`s, which is correct for SOMEONE ELSE's action but wrong for your own).
+          // `refreshMenu` is the same reset-to-root `{type:'open'}` path the `[refresh]` button
+          // uses; on its failure (which swallows errors and would otherwise leave the
+          // definitely-stale old tree in place) fall back to `openMenu()` instead.
+          void (async () => {
+            const ok = await refreshMenu()
+            if (!ok) await openMenu()
+            setNotice(['✓ command accepted'])
+          })()
         }}
         onBack={(sticky) => {
           if (source === 'mailbox') {
