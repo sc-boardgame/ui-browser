@@ -128,7 +128,10 @@ export function ConsoleProvider({ children, client, streamFactory }: ConsoleProv
           // diagnosis immediately — the user doesn't need a valid seat token to learn the problem.
           void actions.preflightConnection(sessionRef.current, baseUrl)
         },
-        addSeat: (token: string) => actions.addSeat(sessionRef.current!, token),
+        // The `SeatOutcome` is dropped here on purpose: it exists for `restoreConnection`'s
+        // "did the SERVER refuse this, or was it just unreachable?" decision, and the UI already
+        // learns about either failure through the notices strip.
+        addSeat: async (token: string) => void (await actions.addSeat(sessionRef.current!, token)),
         switchSeat: (player: string) => actions.switchSeat(sessionRef.current!, player),
         setHotseat: (on: boolean) => actions.setHotseat(sessionRef.current!, on),
         resync: () => actions.resync(sessionRef.current!),

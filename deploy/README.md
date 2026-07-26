@@ -28,26 +28,50 @@ deploy/
 
 One pod runs nginx serving static files. It does **not** proxy the game server.
 
-## Cross-origin, not same-origin
+## Cross-origin is the architecture
 
 An earlier version of this deployment made nginx reverse-proxy `/api` + `/admin` so the browser
-reached the game server same-origin. The reason was that the server sent **no CORS headers** and
-never answered the preflight an `Authorization` header triggers, so a browser could not call it
-cross-origin at all.
+reached the game server same-origin, and this file described cross-origin as an escape hatch that
+was "not preferred". **That is no longer true, and the reasoning has been overtaken twice over.**
 
-That is now being fixed where it belongs — **in the server** — so the workaround is gone:
+- **The topology settled on one shared `ui-browser` and one Route per game.** The manager
+  provisions a game server per session and gives it its own Route
+  (`game-<shortId>.apps.<cluster-domain>`). That host does not exist until the game is created,
+  so no proxy baked into *this* image could ever same-origin it. Cross-origin is not a fallback
+  here; it is the only shape the topology admits.
+- **The server implements CORS** (`manager/docs/implementation/contracts.md` §2.3): preflight on
+  `/api/*`, the request `Origin` echoed only when it appears in `SCBG_CORS_ALLOWED_ORIGINS`,
+  `Authorization`/`Content-Type`/`Last-Event-ID` allowed, `Last-Event-ID` exposed for the SSE
+  resume path, and `/admin/*` deliberately excluded — the admin token never enters a browser.
 
-- the SPA calls the game server's **own origin**, at whatever base URL the console panel's
-  connect bar is pointed at (`src/console/connectionConfig.ts`);
-- this container knows nothing about the server: no upstream, no env var, no coupling between a
-  front-end rollout and where the back end happens to live;
-- the server owns its CORS posture (allowed origins, the `Authorization` preflight, and the
-  `Last-Event-ID` header the SSE resume path depends on) — get those wrong and the console fails
-  to connect while the rest of the app carries on in mock mode.
+So:
 
-**Consequence to keep in mind:** a blank base URL now resolves to *this* origin, which serves no
+- the SPA calls the game server's **own origin**, either from the console panel's connect bar or —
+  the normal path — from the manager's `/join` handoff, which writes it into
+  `sc-console:connection` (`src/join/`, `src/console/connectionConfig.ts`);
+- this container knows nothing about any server: no upstream, no env var, no coupling between a
+  front-end rollout and where a back end happens to live;
+- **each game must list this deployment's origin in its allow-list.** The manager passes
+  `cors.allowedOrigins` into the chart at provision time, so the value is baked in when the game
+  is created and does not follow a later rename. A game whose allow-list names an origin this SPA
+  is not served from fails with a browser CORS error while the manager still reports the game
+  `READY` — the asymmetry m5 warns about.
+
+**Consequence to keep in mind:** a blank base URL resolves to *this* origin, which serves no
 `/api`. Until the console is pointed at a real server, the deployment is the SPA in mock mode —
 which is fully functional, just not a real game.
+
+### `/join` — the connection handoff
+
+`https://<this origin>/join#b=<base64url(baseUrl)>&t=<seatToken>&p=<playerId>` is what the manager
+sends a player to. Two things this deployment has to keep true:
+
+- **The SPA history fallback must answer `/join` with `index.html`** (`location /` in
+  `nginx/default.conf`; the `helm test` pod asserts the fallback). There is no router in the app —
+  `src/main.tsx` checks `location.pathname` — so `/join` is served by the same shell as `/`.
+- **Nothing may be added that logs or forwards the fragment.** It never reaches this server (a
+  fragment is not sent in a request), which is the entire reason the seat token travels that way.
+  The app reads it once and `history.replaceState`s it away.
 
 **SSE still must not be buffered** — that requirement moved rather than disappeared. Whatever
 fronts the *server* (its own Route, an ingress, a gateway) must not buffer `text/event-stream`,
@@ -211,13 +235,18 @@ exist there. Giving `ui-console` the same `.github/workflows/push-to-gitea.yml` 
 `REPO_PATH: gitea_admin/ui-console`) is the least-surprising way to keep it current. Without it,
 `build` fails at the second checkout.
 
-## Open upstream dependencies
+## Upstream dependencies — both closed
 
-Two things live in the **server** repo, not here, and both gate a real (non-mock) game in the
-cluster:
+Both of these used to be listed here as open and blocking a real (non-mock) game. They shipped:
 
-1. **CORS** — allowed origins, the `Authorization` preflight, and `Last-Event-ID` on
-   `/api/events`. Without it the console panel cannot connect to anything.
-2. **Production identity** — seat tokens are printed at server startup / returned by
-   `POST /admin/bootstrap`; there is no login or token-issuance endpoint yet. Manual token entry
-   + localStorage (`src/console/connectionConfig.ts`) is the dev stand-in.
+1. **CORS** — implemented in the server (contracts §2.3) and driven per game by
+   `SCBG_CORS_ALLOWED_ORIGINS`. Verified on the cluster: preflight answered on `/api/*` including
+   `/api/events`, the `Origin` echoed only for allow-listed origins, `Last-Event-ID` allowed and
+   exposed, and `/admin/*` carrying no CORS headers at all.
+2. **Identity** — the manager mints seat tokens, holds them in a per-game Kubernetes Secret, and
+   hands one to a player through the `/join` fragment. Manual token entry into the connect bar
+   survives for a locally-run server; it is no longer the only way in.
+
+What is left is operational, not architectural: **the origin each game trusts is fixed at
+provision time**, so this deployment's hostname and the manager's `UI_BROWSER_ORIGIN` must agree
+before a game is created. They are two separate deployments and nothing enforces the agreement.

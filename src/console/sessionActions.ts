@@ -74,16 +74,34 @@ async function refreshViewFresh(session: GameSession): Promise<void> {
 }
 
 /**
+ * How an `addSeat` attempt ended. The distinction exists for `restoreConnection`, which must
+ * decide whether to DROP a persisted token: a server that said "401" has answered the question,
+ * a server the browser could not reach has not. Before this existed, a CORS misconfiguration or a
+ * pod restart during page load erased the seat a player had just been handed by the manager, and
+ * the only symptom was an empty console.
+ */
+export type SeatOutcome =
+  /** The server resolved the token to a player. */
+  | 'added'
+  /** The server answered, and refused (401/403/version mismatch/bad request). The token is dead. */
+  | 'rejected'
+  /** The server could not be reached at all (network down, CORS, pod restarting). Say nothing
+   *  about the token's validity — it may well work on the next try. */
+  | 'unreachable'
+
+/**
  * Register a seat token. On success: persists it (with the resolved player name) to
  * `connectionConfig` (§01.5), syncs seat meta, and — ONLY if this was the first seat (the session
  * auto-bootstrapped and activated it) — resets the view and forces a fresh one. Adding a
  * second/third seat while another stays active does not touch the current view/feed.
+ *
+ * Never throws: a failure becomes a store notice and a `SeatOutcome` the caller may ignore.
  */
 export async function addSeat(
   session: GameSession,
   token: string,
   store?: KeyValueStore,
-): Promise<void> {
+): Promise<SeatOutcome> {
   const wasFirstSeat = session.activeSeat === null
   try {
     const player = await session.addSeat(token)
@@ -99,8 +117,10 @@ export async function addSeat(
       resetViewForSeatChange()
       await refreshViewFresh(session)
     }
+    return 'added'
   } catch (err) {
     useConsoleStore.getState().pushNotice(noticeForError(err, 'failed to add seat'))
+    return isConnectionError(err) ? 'unreachable' : 'rejected'
   }
 }
 
@@ -174,12 +194,19 @@ export async function resync(session: GameSession): Promise<void> {
  * (idempotent, no transport call). `open`/`mapLive` have no session dependency and are restored
  * immediately (mirroring each other — hookup Phase 3 doc 02 §2.2's "Map: live/mock" toggle).
  *
- * Resilience: a seat token that no longer resolves (server restarted / token rotated) rejects
- * inside `addSeat`, which already turns that into a notice instead of throwing — this function
- * additionally detects the failure (the token doesn't show up bound to any resolved seat
- * afterwards) and drops it from the persisted seat list, so a stale token doesn't keep silently
- * failing on every future reload. The loop is sequential and never aborts early: one bad token
- * does not stop the remaining seats from being restored.
+ * Resilience: a seat token the server REFUSES (401/403 — rotated, or a game that was rebuilt)
+ * rejects inside `addSeat`, which already turns that into a notice instead of throwing; this
+ * function drops it from the persisted seat list so a dead token doesn't keep silently failing on
+ * every future reload. The loop is sequential and never aborts early: one bad token does not stop
+ * the remaining seats from being restored.
+ *
+ * **A seat is dropped only when the SERVER refused it, never when the server could not be
+ * reached** (`SeatOutcome` makes the two distinguishable). The difference is the whole ballgame
+ * for a player arriving from the manager's `/join` handoff: their seat has just been written to
+ * storage and has never been used, so a game pod that is still rolling, a momentary network
+ * failure, or a wrong CORS allow-list on the game would otherwise ERASE the credential they were
+ * handed — turning a transient, self-healing condition into "go back to the game browser and
+ * claim again", with an empty console and no explanation in between.
  */
 export async function restoreConnection(
   session: GameSession,
@@ -193,17 +220,14 @@ export async function restoreConnection(
 
   const survivingSeats: ConsoleConnection['seats'] = []
   for (const seat of conn.seats) {
-    await addSeat(session, seat.token, store)
-    // addSeat() swallows a failed token into a notice rather than throwing/rejecting, so success
-    // is detected the same way GameSession itself would answer "do I hold this token": does any
-    // registered seat resolve back to it?
-    const resolved = session.seatPlayers.some((p) => session.seatToken(p) === seat.token)
-    if (resolved) survivingSeats.push(seat)
+    // Keep the seat unless the server itself refused it: 'unreachable' says nothing about the
+    // token, so the persisted copy is the player's only way back once the server returns.
+    if ((await addSeat(session, seat.token, store)) !== 'rejected') survivingSeats.push(seat)
   }
   if (survivingSeats.length !== conn.seats.length) {
-    // Prune the seat(s) that failed to resolve — addSeat's own failure path deliberately leaves
-    // storage untouched (it never had a resolved player to persist), so this is the one place that
-    // removes a dead token.
+    // Prune the refused seat(s) — addSeat's own failure path deliberately leaves storage untouched
+    // (it never had a resolved player to persist), so this is the one place that removes a dead
+    // token.
     saveConnection({ ...loadConnection(store), seats: survivingSeats }, store)
   }
 
