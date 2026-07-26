@@ -37,15 +37,17 @@ import {
   useModulesOnOffer,
 } from '../../live/liveReact'
 import { submitPassBuildStep } from '../../live/liveGestures'
-import { baseMarkerArt } from '../../scene/map/tokens/baseMarkerAssets'
+import { baseMarkerArt, baseMarkerFrontArt } from '../../scene/map/tokens/baseMarkerAssets'
 import {
   buildingMarkerFrontArt,
   factionWorkerIconArt,
   moduleMarkerArt,
+  moduleMarkerFrontArt,
   transportIconArt,
 } from './buildAssets'
 import { buildingMarkerFile, buildingMarkerFileForLevel } from './buildTrackIcons'
 import { buildingCost, moduleCost } from './buildCost'
+import { moduleBaseFrontCropRect } from './moduleBaseFrontCrop'
 import { MODULE_DISPLAY_NAME, moduleMarkerFile } from './moduleMarkerIcons'
 import type { ModuleType } from './moduleMarkerIcons'
 import { ImageTile } from './ImageTile'
@@ -270,10 +272,18 @@ function BuildingsModulesPage({ color, leaderSlug }: { color: string; leaderSlug
           {moduleOffers.map((offer) => {
             const key = `${offer.race}:${offer.type}`
             const file = moduleMarkerFile(offer.race, offer.type)
-            // RAW two-sided scan — no processed front-face crop exists yet for this family (see
-            // `moduleMarkerIcons.ts`'s trailing doc comment and `10-known-limitations.md`); the
-            // flat tile shows the whole two-sided scan rather than a guessed/wrong crop.
-            const src = file ? moduleMarkerArt(leaderSlug, file) : ''
+            // Processed FRONT-FACE crop (`moduleMarkerFrontArt`, hand-verified table in
+            // `moduleBaseFrontCrop.ts`) — same reason `TrackTab`/the buildings grid above use
+            // `buildingMarkerFrontArt`, not the raw scan. Degrades to the raw two-sided scan (never
+            // a guessed crop) if this exact (leader, file) pair somehow isn't in that table — every
+            // file this codebase currently ships module art for IS covered, so this fallback should
+            // never actually fire; it exists for a hypothetical future file added without a fresh
+            // measurement pass.
+            const src = file
+              ? moduleBaseFrontCropRect(leaderSlug, file)
+                ? moduleMarkerFrontArt(leaderSlug, file)
+                : moduleMarkerArt(leaderSlug, file)
+              : ''
             return (
               <PurchaseTile
                 key={key}
@@ -295,18 +305,24 @@ function BuildingsModulesPage({ color, leaderSlug }: { color: string; leaderSlug
 
 /**
  * Page 3 — Base (doc 09 §4). Shown whenever the derived page is `BASE` (`BuildingModal`'s own
- * router, below) — one tile, `base.jpg` (`marker/modules/`, the RAW two-sided scan — same reason
- * as the module tiles above), no `legal` gate of its own: like every other parked kind, the drag
- * is "always allow, but show it's illegal" (`parkingDraggability.ts`'s established rule) and the
- * engine is the sole legality authority at submit time (`NoFriendlyUnitInArea`/
- * `BaseAlreadyOnPlanet`/`BaseAlreadyBuiltThisOrder`/`AreaOccupiedByEnemy`).
+ * router, below) — one tile, `base.jpg` (`marker/modules/`), no `legal` gate of its own: like
+ * every other parked kind, the drag is "always allow, but show it's illegal"
+ * (`parkingDraggability.ts`'s established rule) and the engine is the sole legality authority at
+ * submit time (`NoFriendlyUnitInArea`/`BaseAlreadyOnPlanet`/`BaseAlreadyBuiltThisOrder`/
+ * `AreaOccupiedByEnemy`). The tile shows the processed FRONT-FACE crop (`baseMarkerFrontArt`,
+ * `moduleBaseFrontCrop.ts`'s hand-verified table), same reason as the module tiles above —
+ * degrading to the raw two-sided scan only if this leader's `base.jpg` somehow isn't in that
+ * table (never true today: all six leaders are covered).
  */
 function BasePage({ color, leaderSlug, raceCosts }: { color: string; leaderSlug: LeaderSlug; raceCosts: RaceBuildCosts }) {
+  const src = moduleBaseFrontCropRect(leaderSlug, 'base.jpg')
+    ? baseMarkerFrontArt(leaderSlug)
+    : baseMarkerArt(leaderSlug)
   return (
     <div className="build-modal__units">
       <h3 className="build-modal__subtitle">Base</h3>
       <div className="build-modal__unit-grid">
-        <PurchaseTile kind="base" label="Base" cost={raceCosts.base} src={baseMarkerArt(leaderSlug)} color={color} />
+        <PurchaseTile kind="base" label="Base" cost={raceCosts.base} src={src} color={color} />
       </div>
     </div>
   )

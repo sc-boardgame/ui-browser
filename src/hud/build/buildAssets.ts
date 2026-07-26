@@ -189,6 +189,22 @@ export function moduleMarkerArt(leaderSlug: string | undefined, fileName: string
   return `/assets/markers/modules/${resolveLeaderSlug(leaderSlug)}/${fileName}`
 }
 
+/** `(leaderSlug, fileName)` -> the public path of that module marker's PROCESSED front-face-only
+ *  icon (doc `10-known-limitations.md`'s "module/base marker art needs its own crop pass", closed
+ *  by `moduleBaseFrontCrop.ts`'s hand-verified crop table — see that module's header for the full
+ *  measurement). Mirrors `buildingMarkerFrontArt` exactly: back face + colour bar dropped, trimmed
+ *  to content bbox, background-keyed to alpha, resized to fit 512x512 — e.g.
+ *  `moduleMarkerFrontArt('aldaris', 'goldmodule.jpg')` ->
+ *  `/assets/markers/modules/aldaris/goldmodule-front.png`. Never throws (falls back to
+ *  `DEFAULT_LEADER_SLUG`), but this resolver alone does NOT guarantee the processed file actually
+ *  exists — a caller that needs to know that should check `moduleBaseFrontCropRect(leader,
+ *  fileName)` first (`undefined` there means `prep-assets.mjs` never produced this path, and the
+ *  caller should fall back to `moduleMarkerArt`'s raw scan instead — see `BuildingModal.tsx`). */
+export function moduleMarkerFrontArt(leaderSlug: string | undefined, fileName: string): string {
+  const stem = fileName.replace(/\.[^./]+$/, '')
+  return `/assets/markers/modules/${resolveLeaderSlug(leaderSlug)}/${stem}-front.png`
+}
+
 // --- shared resource-cost marker (no per-leader/per-race variant) ---
 
 /** The source file `scripts/prep-assets.mjs` copies for the shared resource-cost marker strip. */
