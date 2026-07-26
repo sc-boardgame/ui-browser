@@ -286,6 +286,7 @@ describe('projectCatalog buildTracks / raceBuildCosts', () => {
       unitDefId: unitDefId('terran_siege_tank'),
       name: 'Siege Tank',
       cost: { crystal: 1, gas: 1 },
+      level: 3, // Factory's third (last) entry — Vulture(1)/Goliath(2)/Siege Tank(3)
     })
     // The 3D model registry only recognizes the STRIPPED id — confirms `wireUnitTypeToDefId`
     // (applied at lookup time, e.g. `buildModels.tsx`'s `ModelView`) still resolves a real model.

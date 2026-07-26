@@ -4,9 +4,13 @@ import type { Command, RedactedOrder, MapEntry, PlayerView as WirePlayerView, Re
 import type { ProjectionIndex } from './projection/projectView'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
 import {
+  buildableTransportRoutesNow,
   buildableUnitDefIds,
+  buildableWorkersNow,
   commandTypeNeedsConfirm,
+  matchBuildTransport,
   matchBuildUnitDrop,
+  matchBuildWorkers,
   matchDeclineBase,
   matchPlaceBase,
   matchPlaceOrder,
@@ -391,5 +395,83 @@ describe('withPayment substitution keeps the SELECTED command (no construction)'
     const before = offered.payment
     withPayment(offered, [{ key: AREA_CARD, value: 5 }])
     expect(offered.payment).toBe(before)
+  })
+})
+
+// ── Iteration 4 follow-up (doc 04 §8): BuildWorkers / BuildTransport ────────────────────────────
+//
+// Neither matcher takes a location gesture — `matchBuildWorkers` needs only the legal set (a
+// parked worker's release rule is a DOM-rect check, not a scene resolve, so there is no
+// (uiPlanetId, areaIndex) to filter on); `matchBuildTransport` takes the wire `RouteId` the caller
+// already resolved (`live/buildDrop.ts`'s `resolveTransportPlacementTarget` + `routeIdByUiRoute`).
+
+describe('matchBuildWorkers', () => {
+  it('matches the legal BuildWorkers for the open order', () => {
+    const legal = [
+      cmd({ '@type': 'BuildWorkers', player: 'p1', order: order('p1', 0), count: 1, payment: [] }),
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
+    ]
+    const m = matchBuildWorkers(legal)
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toEqual(legal[0])
+    expect(m.needsConfirm).toBe(true) // BuildWorkers is payment-editable
+  })
+
+  it('is empty when no legal BuildWorkers exists', () => {
+    const legal = [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
+    expect(matchBuildWorkers(legal).candidates).toEqual([])
+  })
+
+  it('is empty on an empty legal set', () => {
+    expect(matchBuildWorkers([]).candidates).toEqual([])
+  })
+})
+
+describe('matchBuildTransport', () => {
+  it('matches the legal BuildTransport for the given route only', () => {
+    const onRoute = cmd({ '@type': 'BuildTransport', player: 'p1', order: order('p1', 0), route: 10, payment: [] })
+    const otherRoute = cmd({ '@type': 'BuildTransport', player: 'p1', order: order('p1', 0), route: 11, payment: [] })
+    const m = matchBuildTransport([onRoute, otherRoute], { route: 10 })
+    expect(m.candidates).toEqual([onRoute])
+    expect(m.needsConfirm).toBe(true)
+  })
+
+  it('is empty when no BuildTransport targets that route', () => {
+    const otherRoute = cmd({ '@type': 'BuildTransport', player: 'p1', order: order('p1', 0), route: 11, payment: [] })
+    expect(matchBuildTransport([otherRoute], { route: 10 }).candidates).toEqual([])
+  })
+
+  it('ignores other command types entirely', () => {
+    const legal = [cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: [] })]
+    expect(matchBuildTransport(legal, { route: 10 }).candidates).toEqual([])
+  })
+})
+
+describe('buildableWorkersNow', () => {
+  it('true when at least one legal BuildWorkers exists', () => {
+    const legal = [cmd({ '@type': 'BuildWorkers', player: 'p1', order: order('p1', 0), count: 1, payment: [] })]
+    expect(buildableWorkersNow(legal)).toBe(true)
+  })
+
+  it('false when none exists', () => {
+    expect(buildableWorkersNow([cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })])).toBe(
+      false,
+    )
+    expect(buildableWorkersNow([])).toBe(false)
+  })
+})
+
+describe('buildableTransportRoutesNow', () => {
+  it('collects every route with a legal BuildTransport', () => {
+    const legal = [
+      cmd({ '@type': 'BuildTransport', player: 'p1', order: order('p1', 0), route: 10, payment: [] }),
+      cmd({ '@type': 'BuildTransport', player: 'p1', order: order('p1', 0), route: 11, payment: [] }),
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
+    ]
+    expect(buildableTransportRoutesNow(legal)).toEqual(new Set([10, 11]))
+  })
+
+  it('is empty when no legal BuildTransport exists', () => {
+    expect(buildableTransportRoutesNow([]).size).toBe(0)
   })
 })

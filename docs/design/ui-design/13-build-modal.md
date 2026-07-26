@@ -10,15 +10,22 @@ with a live cost total). All source lives under `src/hud/build/`.
 **As of Iteration 4** (five commits wiring this overlay to a real command — see
 [`08-deviations.md`](./08-deviations.md) for the full account), dragging a **unit** (`kind:
 'unit'`) out of the parking space onto a map area submits a real `BuildUnit`, its payment composed
-from workers staged onto resource cards while the overlay is open (§13.4, §13.8). **Worker and
-transport cart items are still UI-only** — `BuildWorkers`/`BuildTransport`/
-`PurchaseBuildingOrModule` are not produced by this feature; composing a worker/transport/building
-purchase in the parking space stages it in the client-only `buildStore` cart with no map target and
-no submission path (see §13.8/[`10-known-limitations.md`](./10-known-limitations.md)). Before
-Iteration 4, none of this sent anything to the server — the whole overlay was a prototype proving
-out the interaction and 3D-model plumbing ahead of any real wiring; that history is preserved below
-where it's still accurate (asset pipeline, model resolution, drag-and-drop mechanics are largely
-unchanged by Iteration 4 except where noted).
+from workers staged onto resource cards while the overlay is open (§13.4, §13.8).
+
+**Iteration 4 follow-up** (doc `.../iteration4/04-parking-to-map-placement.md` §8, originally
+deferred): parked **worker** and **transport** cart items are ALSO real now. Dragging a `kind:
+'worker'` item **anywhere outside the parking space** submits a real `BuildWorkers(order, count,
+payment)` — there is no map target at all, so the release rule is a DOM-rect check against the
+parking modal's own drop area rather than a scene raycast; `count` is always `1` (the engine's
+`legalBuildWorkers` never offers any other count, so one dragged cart item maps to exactly one
+submitted command, verbatim). Dragging a `kind: 'transport'` item onto a route or z-axis snappoint
+submits a real `BuildTransport(order, route, payment)`, resolved against the SAME registered
+route/z-axis `DropTarget`s `RouteMarkers.tsx` already exposes. `PurchaseBuildingOrModule` is still
+not produced by this feature — there is no tile for it at all (§13.9). See §13.8 for the full
+account of all three gestures. Before Iteration 4, none of this sent anything to the server — the
+whole overlay was a prototype proving out the interaction and 3D-model plumbing ahead of any real
+wiring; that history is preserved below where it's still accurate (asset pipeline, model
+resolution, drag-and-drop mechanics are largely unchanged by Iteration 4 except where noted).
 
 ### 13.1 Data model — live build data in the catalog
 
@@ -315,7 +322,7 @@ cropped"). See [`07-design-tokens.md`](./07-design-tokens.md) and
 correction this processing step depends on: the raw scans decode fine and were never git-lfs
 placeholders (§13.5).
 
-### 13.8 Iteration 4, item 5 — parking space → map placement, a real `BuildUnit`
+### 13.8 Iteration 4, item 5 (+ follow-up) — parking space → map placement, real commands
 
 Dragging a parked **unit** out of `<ParkingCanvas>` onto a planet area in the map's own `<Canvas>`
 crosses a portal boundary (a `<Canvas>` inside a `position: fixed` modal, sitting on top of the map
@@ -359,6 +366,29 @@ section is the build-modal-side summary.
   ([`08-deviations.md`](./08-deviations.md)): it bypasses `openConfirmFor` (the payment was already
   composed on the map), and it is resolved but committed OUTSIDE `DropTarget.onDrop` (the gesture
   must `await` an outcome to support the rollback above).
+- **Follow-up fix, post-merge — the drag-affordance gate was reversed.** Iteration 4 shipped this
+  gate as all-or-nothing: `ParkingCanvas`'s `draggable` required `useIsLiveMode() && kind === 'unit'
+  && useBuildableNow(unitDefId)` (doc `.../iteration4/04` §7's recommendation), so with no active
+  Build order (e.g. it isn't your turn) NOTHING in the parking space was ever draggable — a press
+  always fell through to the pre-existing click-to-remove path. Reported from live use as "units
+  cannot be dragged from the parking space (probably because left click is bound to remove unit)" —
+  the click binding was never the cause; the all-or-nothing gate was. **Decision: "always allow, but
+  show it's illegal"** (over a dev-only toggle, and over silently ungating) — a parked `kind: 'unit'`
+  item is now draggable in live mode UNCONDITIONALLY; `buildableNow` no longer gates the drag at all,
+  only whether the model reads as inert (dimmed to the same opacity `BuildableUnits.css`'s
+  `.hud-buildable-units__tile--inert` uses — the repo's existing disabled vocabulary, not a new one).
+  The decision is pinned as a pure function, `src/hud/build/parkingDraggability.ts`'s
+  `parkingUnitDraggability` (colocated test). The server remains the sole legality authority either
+  way: a drop with no matching legal command still fails cleanly through `submitBuildPlacement`'s
+  existing `{kind:'error', ...}` + cart-rollback path — see [`08-deviations.md`](./08-deviations.md)
+  for the full account, including the reworded toast message. **Correction:** that record originally
+  claimed the reworded message was now reachable for "no active Build order at all"; live
+  verification found it wasn't — the shared target search filtered candidates through the same
+  `accepts()` check `submitBuildPlacement` itself uses for legality, so an illegal drop never
+  reached `submitBuildPlacement` at all. See [`08-deviations.md`](./08-deviations.md)'s "correction:
+  the reworded branch was unreachable" entry for the fix (`src/live/buildDrop.ts`'s
+  `findBuildDropTarget` now takes a `requireAccepts` flag; the placement path defers legality
+  entirely to `submitBuildPlacement`'s own check).
 - **Lifecycle honesty**: a `PendingUnit` is removed the moment its `BuildUnit` submit RESOLVES, not
   when the re-seeded view is observed to contain it — there may be a one-frame gap where neither the
   pending token nor the real unit is on the board. That is the architecture-consistent behaviour,
@@ -371,14 +401,65 @@ section is the build-modal-side summary.
   fixed cross-repo in `sc-console/core`; an id-space split between `projectCatalog`'s build-track
   units and `buildableUnits`/`Catalog.units`, fixed in this repo — §13.1).
 
+### 13.8.1 Iteration 4 follow-up — worker/transport placement, the deferred item now built
+
+Doc `.../iteration4/04` §8 deliberately scoped `BuildWorkers`/`BuildTransport` out of item 5,
+reasoning that neither targets a planet area the way `BuildUnit` does. This follow-up builds both,
+reusing every mechanism item 5 established rather than adding a second placement system:
+
+- **`state/placementStore.ts`'s `PlacementDrag`** is now a discriminated union on `kind: 'unit' |
+  'worker' | 'transport'`. The `'worker'`/`'transport'` variants carry a `cost: ResourceCost`
+  captured at drag-**start** (from the `raceCosts` prop `ParkingSpaceModal` already resolves once
+  for the local player's race) instead of a `unitDefId` — there is no globally-unique id to key a
+  cost lookup on the way `BuildUnit`'s wire unit id provides for free.
+- **`hud/build/parkingDraggability.ts`**'s `draggable` decision drops its `kind === 'unit'` clause
+  entirely: EVERY parked item is draggable in live mode now, on the same "always allow, but show
+  it's illegal" rule item 5's own follow-up established. `ParkingCanvas.tsx` picks the right
+  presence-check per kind for the inert/warning tint (`useBuildableNow`/`useBuildableWorkersNow`/
+  `useBuildableTransportNow`, `live/liveReact.ts`) — never gating the drag itself.
+- **Worker release rule** (`hud/build/placementDrag.ts`'s `releaseWorkerPlacement`): `BuildWorkers`
+  has no map target, so there is nothing to raycast. The maintainer's rule — "dragging them
+  anywhere outside the parking space results in payment and the build command being fired" — is a
+  DOM-rect check against the SAME parking drop area `getParkingDropRect()`/`dropPositionInRect`
+  already hit-test the building-modal→parking drag against, inverted: a position that resolves
+  INSIDE the rect (or the rect can't be read at all) is a no-op; only a genuine miss fires the
+  build. This can never fire from a release that is still, functionally, "inside the modal
+  fiddling with the item" — nor does it interfere with click-to-remove, which is decided entirely
+  by `isClickNotDrag`'s pixel-threshold BEFORE this rule is ever consulted.
+  **Count derivation**: `BuildWorkers(order, count, payment)` is submitted VERBATIM as the server
+  offers it — `count` is never constructed client-side. The engine's `legalBuildWorkers` always
+  offers exactly `count: 1` (`rulesEngine`'s `LegalCommandGenerator.legalBuildWorkers` javadoc:
+  "count = 1 is the one representative quantity offered"), so one dragged `PlacedItem` of `kind:
+  'worker'` maps to exactly one submitted `BuildWorkers` — the natural "one worker per dragged
+  item" reading falls straight out of the data, not an assumption.
+- **Transport release rule** (`releaseTransportPlacement` + `live/buildDrop.ts`'s new
+  `resolveTransportPlacementTarget`): resolves against the SAME registered route/z-axis snappoint
+  `DropTarget`s `scene/map/RouteMarkers.tsx` already exposes for the route-marker placeholder drag
+  (`kind: 'slot'`) — extended with one new optional field, `routeId` (mirroring `planetId`/
+  `areaIndex` on an area target), populated from the snap's own id (`route-<a>-<b>` or
+  `zaxis-<planet>-<direction>`, `live/projection/galaxyLayout.ts`'s established convention).
+  Structural filter, never `accepts()` — the SAME "always allow, but show it's illegal" property
+  `resolveBuildPlacementTarget` has for units, so an illegal drop still reaches
+  `submitBuildTransportPlacement` and gets a real toast rather than a silent snap-back. The ui
+  route id is converted to a wire `RouteId` via `ProjectionIndex.routeIdByUiRoute` — the same map
+  every other ui↔wire route lookup in `live/**` already uses; no ad hoc re-derivation.
+- **Payment, for both** (`live/liveGestures.ts`'s new `submitBuildWorkersPlacement`/
+  `submitBuildTransportPlacement`): identical composition/rollback discipline to
+  `submitBuildPlacement` — `live/buildPayment.ts`'s `stagedToPaymentWire` composes the EXACT
+  printed cost, `insufficient` short-circuits with a toast and no submit, and an accepted build
+  `consume()`s only the spent staging (never `clear()`s the rest). Neither routes through
+  `openConfirmFor` — the same deliberate deviation `submitBuildPlacement`'s header documents,
+  since the payment was already composed on the map before the drag.
+- **Not built, by deliberate choice given a light-verification budget**: no in-flight 3D ghost or
+  route ring-highlight for a worker/transport drag (`scene/map/BuildPlacementLayer.tsx` stays
+  `kind: 'unit'`-only; the route/z-axis anchor rings `RouteMarkers.tsx` already draws
+  unconditionally are the only on-map affordance during a transport drag), and no
+  `PendingUnit`-equivalent provisional token for a pending transport (there is no `UnitModel` it
+  would represent). Both are plausible follow-ups, not defects — see
+  [`10-known-limitations.md`](./10-known-limitations.md).
+
 ### 13.9 Known limitations / not yet real
 
-- **Worker/transport cart items cannot be dragged to the map** (item 5's deliberate scope
-  boundary, not an oversight). `kind: 'unit'` items are the only ones item 5 covers — `worker` and
-  `transport` are different commands (`BuildWorkers(count, payment)` has no map target at all, and
-  `BuildTransport(route, payment)` targets a route, not a planet area); dragging either onto the
-  map is a no-op snap-back, and the parking modal's own header says so in mock mode. See
-  [`10-known-limitations.md`](./10-known-limitations.md) for the follow-up sketch.
 - **No per-track building-purchase affordance.** The modal drags *units* out of a track; there is
   no tile for purchasing the building itself (`PurchaseBuildingOrModule`) or its module slots —
   unaffected by Iteration 4.

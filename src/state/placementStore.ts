@@ -26,19 +26,57 @@
  * would be a second update path of exactly the kind §2.4 forbids.
  */
 import { create } from 'zustand'
+import type { ResourceCost } from '../engine/types'
 
-/** The parking-cart item currently in flight over the map. `unit` kind only — `worker` and
- *  `transport` cart items are different commands with no planet-area target (doc 04 §8). */
-export interface PlacementDrag {
-  /** The `buildStore` cart item in flight (`PlacedItem.id`). */
-  placedItemId: string
-  unitDefId: string
-  label: string
-  /** Where it sat in the parking space (normalized 0..1), so a miss/rejection can put it back
-   *  exactly there. Note the actual restore goes through `buildStore.restoreItem(item)` with the
-   *  captured `PlacedItem` — this field is the in-flight snap-back affordance's copy. */
-  origin: { x: number; y: number }
-}
+/** Mirrors `hud/build/buildComposition.ts`'s `PlacedItemKind` — kept in sync manually, the same
+ *  convention `state/uiStore.ts`'s `DragKind` mirror already uses, since `state/**` stays free of
+ *  a `hud/**` import (this file must be readable from `scene/**` too, and there is no established
+ *  `hud ↔ scene` edge — see this module's own header). */
+export type PlacementDragKind = 'unit' | 'worker' | 'transport'
+
+/**
+ * The parking-cart item currently in flight over the map. A discriminated union on `kind`
+ * (Iteration 4 follow-up, doc 04 §8 — worker/transport placement, previously out of scope):
+ *  - `'unit'` targets a planet area (`live/buildDrop.ts`'s `resolveBuildPlacementTarget`); its cost
+ *    is looked up at RELEASE time from the full flattened catalog (`placementDrag.ts`'s
+ *    `costOfUnit`) since `unitDefId` is a globally-unique wire id and needs no race lookup.
+ *  - `'worker'`/`'transport'` have no such globally-unique id to key a cost lookup on — a race's
+ *    flat build costs are keyed `Record<Race, RaceBuildCosts>`. Rather than re-derive "which race
+ *    is the local player" a second time inside `placementDrag.ts` (the exact
+ *    `RACE_BY_SLUG`/`leaderSlugFromHeroArt` dance `BuildOverlay.tsx` already does once), `cost` is
+ *    captured HERE, at drag-START, from the `raceCosts` prop already threaded down to
+ *    `ParkingCanvas` — one derivation, reused.
+ */
+export type PlacementDrag =
+  | {
+      kind: 'unit'
+      /** The `buildStore` cart item in flight (`PlacedItem.id`). */
+      placedItemId: string
+      unitDefId: string
+      label: string
+      /** Where it sat in the parking space (normalized 0..1) — the in-flight snap-back
+       *  affordance's copy; the actual restore goes through `buildStore.restoreItem(item)` with
+       *  the captured `PlacedItem`, not this field. */
+      origin: { x: number; y: number }
+    }
+  | {
+      kind: 'worker'
+      placedItemId: string
+      label: string
+      origin: { x: number; y: number }
+      /** The printed cost for this race's worker build — see the union's own header for why this
+       *  is captured here rather than re-derived at release time. */
+      cost: ResourceCost
+    }
+  | {
+      kind: 'transport'
+      placedItemId: string
+      label: string
+      origin: { x: number; y: number }
+      /** The printed cost for this race's transport build — see the union's own header for why
+       *  this is captured here rather than re-derived at release time. */
+      cost: ResourceCost
+    }
 
 /** One provisionally-placed unit: dropped on a legal area, its `BuildUnit` submitted, outcome not
  *  yet known. Rendered visibly provisional by `scene/map/tokens/PendingUnitTokens.tsx`. */

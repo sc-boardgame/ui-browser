@@ -12,14 +12,14 @@ const tracks: BuildingTrack[] = [
     track: 'FIRST',
     buildingName: 'Barracks',
     units: [
-      { unitDefId: unitDefId('marine'), name: 'Marine', cost: { crystal: 0, gas: 0 } },
-      { unitDefId: unitDefId('firebat'), name: 'Firebat', cost: { crystal: 1, gas: 1 } },
+      { unitDefId: unitDefId('marine'), name: 'Marine', cost: { crystal: 0, gas: 0 }, level: 1 },
+      { unitDefId: unitDefId('firebat'), name: 'Firebat', cost: { crystal: 1, gas: 1 }, level: 2 },
     ],
   },
   {
     track: 'SECOND',
     buildingName: 'Factory',
-    units: [{ unitDefId: unitDefId('siegetank'), name: 'Siege Tank', cost: { crystal: 1, gas: 1 } }],
+    units: [{ unitDefId: unitDefId('siegetank'), name: 'Siege Tank', cost: { crystal: 1, gas: 1 }, level: 1 }],
   },
 ]
 

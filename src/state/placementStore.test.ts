@@ -27,6 +27,7 @@ describe('placementStore drag lifecycle', () => {
 
   it('startDrag records the whole in-flight descriptor; endDrag clears it', () => {
     const drag = {
+      kind: 'unit' as const,
       placedItemId: 'placed-7',
       unitDefId: 'siegetank',
       label: 'Siege Tank',
@@ -41,18 +42,33 @@ describe('placementStore drag lifecycle', () => {
 
   it('a second startDrag replaces the first (one placement in flight at a time)', () => {
     usePlacementStore.getState().startDrag({
+      kind: 'unit',
       placedItemId: 'a',
       unitDefId: 'marine',
       label: 'Marine',
       origin: { x: 0, y: 0 },
     })
     usePlacementStore.getState().startDrag({
+      kind: 'unit',
       placedItemId: 'b',
       unitDefId: 'ghost',
       label: 'Ghost',
       origin: { x: 1, y: 1 },
     })
     expect(usePlacementStore.getState().drag?.placedItemId).toBe('b')
+  })
+
+  it('a worker/transport drag carries a captured cost instead of a unitDefId', () => {
+    usePlacementStore.getState().startDrag({
+      kind: 'worker',
+      placedItemId: 'placed-9',
+      label: 'Worker',
+      origin: { x: 0.1, y: 0.2 },
+      cost: { crystal: 1, gas: 0 },
+    })
+    const drag = usePlacementStore.getState().drag
+    expect(drag?.kind).toBe('worker')
+    expect(drag && 'cost' in drag ? drag.cost : undefined).toEqual({ crystal: 1, gas: 0 })
   })
 })
 

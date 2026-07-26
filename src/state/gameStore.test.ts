@@ -78,6 +78,7 @@ beforeEach(() => {
         discardCount: 0,
         workers: { available: 0, unavailable: 0 },
         resourceSummary: { crystal: { value: 0, workers: 0 }, gas: { value: 0, workers: 0 } },
+        buildingLevels: {},
       },
     },
     {
@@ -225,6 +226,7 @@ describe('placeWorkerOnResource', () => {
         discardCount: 0,
         workers: { available: 3, unavailable: 2 },
         resourceSummary: { crystal: { value: 5, workers: 1 }, gas: { value: 6, workers: 3 } },
+        buildingLevels: {},
       },
     })
   })

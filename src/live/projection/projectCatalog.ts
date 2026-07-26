@@ -155,6 +155,11 @@ function projectBuildTracks(catalog: CatalogIndex): Record<Race, BuildingTrack[]
           unitDefId: unitDefId(unit.id),
           name: unit.printedName,
           cost: toResourceCost(unit.cost),
+          // The unlocking building's own level (1-based) — carried through so
+          // `availableBuildTracks` (`src/hud/build/buildAvailability.ts`) can filter this
+          // STATIC, catalog-wide roster down to what one player has actually built, without
+          // re-deriving level from array position.
+          level: building.level,
         })
       }
       // The track's own tab label is its (lowest-level, i.e. first-listed) building's printed

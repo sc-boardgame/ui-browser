@@ -48,6 +48,7 @@ beforeEach(() => {
         discardCount: 0,
         workers: { available: 0, unavailable: 0 },
         resourceSummary: { crystal: { value: 0, workers: 0 }, gas: { value: 0, workers: 0 } },
+        buildingLevels: {},
       },
     },
     {
@@ -217,6 +218,7 @@ describe('debugStore', () => {
           discardCount: 0,
           workers: { available: 0, unavailable: 0 },
           resourceSummary: { crystal: { value: 0, workers: 0 }, gas: { value: 0, workers: 0 } },
+          buildingLevels: {},
         },
       },
       {

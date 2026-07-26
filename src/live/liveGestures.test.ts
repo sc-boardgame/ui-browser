@@ -8,6 +8,9 @@ import type {
   UnitId,
 } from 'sc-console/core'
 import { useConsoleStore } from '../console/consoleStore'
+import { useGameStore } from '../state/gameStore'
+import { planetId } from '../engine/types'
+import type { ResourceCardState, ResourceCost } from '../engine/types'
 import { useLiveStore } from './liveStore'
 import { setLiveSession } from './sessionRegistry'
 import type { ProjectionIndex } from './projection/projectView'
@@ -19,6 +22,8 @@ import {
   routeMarkerDraggable,
   submitBuildDrop,
   submitBuildPlacement,
+  submitBuildTransportPlacement,
+  submitBuildWorkersPlacement,
   submitChosen,
 } from './liveGestures'
 import { useChooserStore } from './hud/chooserStore'
@@ -183,11 +188,36 @@ describe('submitChosen routes a needsConfirm command (e.g. a chosen BuildUnit) t
 // the parking cart and must put the dragged item back on a rejection. It is also the one
 // deliberate deviation from `openConfirmFor` for an editable command — the payment was already
 // composed on the map, so it goes straight out with core's own `withPayment` substitution.
+//
+// [Live-defect fix, `live/buildPayment.ts`'s header] `submitBuildPlacement` now takes a `cost`
+// (the unit's printed cost) and composes the payment to match it EXACTLY, rather than sending
+// every staged worker verbatim — that surplus is what the server was rejecting with
+// `IncorrectResourcePayment` in real play. Most tests below pass a ZERO cost (`{crystal:0,gas:0}`)
+// when they aren't exercising the composition itself, since a zero cost is trivially "sufficient"
+// regardless of what's staged and composes an empty wire either way — this keeps every
+// candidate-matching/error-path test focused on what it actually checks.
 
 const AREA_CARD: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 }
+const ZERO_COST: ResourceCost = { crystal: 0, gas: 0 }
 
 function indexWithCard(): ProjectionIndex {
   return { ...index(), resourceCardIdByUiId: new Map<string, ResourceCardId>([['res-tarsonis-1', AREA_CARD]]) }
+}
+
+/** A single crystal card at `res-tarsonis-1`, matching `indexWithCard()`'s wire mapping — seeded
+ *  into `gameStore.localPlayer.resourceCards` so `stagedToPaymentWire` can resolve its TYPE (the
+ *  index alone only carries the wire id, not the resource type). */
+function seedResourceCard(): void {
+  const card: ResourceCardState = {
+    id: 'res-tarsonis-1',
+    planetId: planetId('tarsonis'),
+    areaIndex: 0,
+    type: 'crystal',
+    value: 0,
+    art: '',
+    workersPlaced: 0,
+  }
+  useGameStore.setState((s) => ({ localPlayer: { ...s.localPlayer, resourceCards: [card] } }))
 }
 
 /** A session recording every submit and answering with a fixed result. */
@@ -203,12 +233,13 @@ describe('submitBuildPlacement (M4, parking space → map)', () => {
     useLiveStore.getState().clear()
     useLiveToastStore.setState({ toasts: [] })
     setLiveSession(null)
+    seedResourceCard()
   })
 
   it('errors without submitting when there is no session', async () => {
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
     useLiveStore.getState().setLegal([], 1)
-    const out = await submitBuildPlacement('marine', 'tarsonis', 1, {})
+    const out = await submitBuildPlacement('marine', 'tarsonis', 1, {}, ZERO_COST)
     expect(out.kind).toBe('error')
   })
 
@@ -218,10 +249,35 @@ describe('submitBuildPlacement (M4, parking space → map)', () => {
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
     useLiveStore.getState().setLegal([], 1)
 
-    const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 2 })
+    const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 2 }, ZERO_COST)
 
-    expect(out).toEqual({ kind: 'error', message: 'no legal BuildUnit here' })
+    expect(out).toEqual({
+      kind: 'error',
+      message: "can't build this here right now — no legal build order accepts it",
+    })
     expect(submit).not.toHaveBeenCalled()
+  })
+
+  // [Iteration 4 follow-up bug fix] Unlike every OTHER early return in this function, this branch
+  // is now genuinely reachable in real play (a parked unit is always draggable, so
+  // `resolveBuildPlacementTarget` can resolve a target that turns out illegal at submit time — see
+  // `buildDrop.ts`). Before the fix, this branch returned its `SubmitOutcome` WITHOUT calling
+  // `reportOutcome`, so even a caller that DID reach it got zero feedback: no toast, no notice —
+  // the exact symptom reported live. This pins that the toast now actually fires.
+  it('REGRESSION: 0 candidates also PUSHES the toast + notice, not just the returned outcome', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
+    useLiveStore.getState().setLegal([], 1)
+
+    await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 2 }, ZERO_COST)
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+    expect(useLiveToastStore.getState().toasts[0]!.lines.join(' ')).toContain(
+      "can't build this here right now",
+    )
+    expect(useConsoleStore.getState().notices.length).toBeGreaterThan(0)
   })
 
   it('with no BuildFrame open there are no candidates at all — the frame gate is the matcher\'s', async () => {
@@ -233,13 +289,14 @@ describe('submitBuildPlacement (M4, parking space → map)', () => {
       .getState()
       .setLegal([cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })], 1)
 
-    const out = await submitBuildPlacement('marine', 'tarsonis', 1, {})
+    const out = await submitBuildPlacement('marine', 'tarsonis', 1, {}, ZERO_COST)
 
     expect(out.kind).toBe('error')
     expect(submit).not.toHaveBeenCalled()
   })
 
-  it('1 candidate → submits withPayment(candidate, staged) DIRECTLY (not via the confirm mailbox)', async () => {
+  // ── the reported bug: staged EXCEEDS the printed cost ────────────────────────────────────────
+  it('1 candidate, staged EXCEEDS cost → sends ONLY the cost, never the whole staged set', async () => {
     const offered = cmd({
       '@type': 'BuildUnit',
       player: 'p1',
@@ -253,13 +310,52 @@ describe('submitBuildPlacement (M4, parking space → map)', () => {
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
     useLiveStore.getState().setLegal([offered], 1)
 
-    const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 2 })
+    // 5 staged, but the unit only costs 2 — this is exactly the live-reported defect.
+    const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 5 }, {
+      crystal: 2,
+      gas: 0,
+    })
 
     expect(out).toEqual({ kind: 'ok' })
     expect(submit).toHaveBeenCalledTimes(1)
     expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 2 }] })
     // The deliberate deviation: this gesture does NOT open the console's payment editor.
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  it('1 candidate, staged EXACTLY equals cost → the whole staged amount is sent', async () => {
+    const offered = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [], destroys: [] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
+    useLiveStore.getState().setLegal([offered], 1)
+
+    const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 2 }, {
+      crystal: 2,
+      gas: 0,
+    })
+
+    expect(out).toEqual({ kind: 'ok' })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 2 }] })
+  })
+
+  // ── staged insufficient for cost: reported, never a short payment ──────────────────────────
+  it('staged INSUFFICIENT for cost → errors + toasts WITHOUT submitting (no fabricated short payment)', async () => {
+    const offered = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [], destroys: [] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
+    useLiveStore.getState().setLegal([offered], 1)
+
+    const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 1 }, {
+      crystal: 3,
+      gas: 0,
+    })
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+    expect(useConsoleStore.getState().notices.length).toBeGreaterThan(0)
   })
 
   it('a rejection is RETURNED to the caller and also toasted', async () => {
@@ -270,21 +366,24 @@ describe('submitBuildPlacement (M4, parking space → map)', () => {
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
     useLiveStore.getState().setLegal([offered], 1)
 
-    const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 1 })
+    const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 1 }, {
+      crystal: 1,
+      gas: 0,
+    })
 
     expect(out.kind).toBe('rejected')
     expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
     expect(useConsoleStore.getState().notices.length).toBeGreaterThan(0)
   })
 
-  it('an unmapped/empty staging still submits — an empty payment is a legitimate wire value', async () => {
+  it('an unmapped/empty staging against a zero cost still submits — an empty payment is legitimate', async () => {
     const offered = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
     useLiveStore.getState().setLegal([offered], 1)
 
-    await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-nowhere-9': 3 })
+    await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-nowhere-9': 3 }, ZERO_COST)
 
     const sent = submit.mock.calls[0]![0] as unknown as { payment: unknown }
     expect(sent.payment).toEqual([])
@@ -298,10 +397,215 @@ describe('submitBuildPlacement (M4, parking space → map)', () => {
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
     useLiveStore.getState().setLegal([a, b], 1)
 
-    const out = await submitBuildPlacement('archon', 'tarsonis', 1, {})
+    const out = await submitBuildPlacement('archon', 'tarsonis', 1, {}, ZERO_COST)
 
     expect(out.kind).toBe('error')
     expect(submit).not.toHaveBeenCalled()
     expect(useChooserStore.getState().request?.candidates).toEqual([a, b])
+  })
+})
+
+// ── Iteration 4 follow-up (doc 04 §8): submitBuildWorkersPlacement / submitBuildTransportPlacement
+//
+// Both gestures reuse `submitBuildPlacement`'s composition/rollback discipline exactly — a
+// composed-exact-cost payment, `insufficient` short-circuits with a toast and no submit, a
+// rejection is returned AND toasted. Neither routes through `openConfirmFor` (same deliberate
+// deviation `submitBuildPlacement`'s header documents), and neither resolves a location itself —
+// that's `hud/build/placementDrag.ts`'s job (a DOM-rect check for workers, a route resolve for
+// transports).
+
+describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+    seedResourceCard()
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, indexWithCard())
+  })
+
+  it('errors without submitting when there is no session', async () => {
+    useLiveStore.getState().setLegal([], 1)
+    const out = await submitBuildWorkersPlacement({}, ZERO_COST)
+    expect(out.kind).toBe('error')
+  })
+
+  it('0 candidates → error + toast, and NOTHING is submitted', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([], 1)
+
+    const out = await submitBuildWorkersPlacement({ 'res-tarsonis-1': 2 }, ZERO_COST)
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('1 candidate, staged EXACTLY equals cost → submits the offered BuildWorkers verbatim (count untouched)', async () => {
+    const offered = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, count: 1, payment: [] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1)
+
+    const out = await submitBuildWorkersPlacement({ 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
+
+    expect(out).toEqual({ kind: 'ok' })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 2 }] })
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull() // no console confirm/editor
+  })
+
+  it('staged EXCEEDS cost → sends only the cost, never the whole staged set', async () => {
+    const offered = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, count: 1, payment: [] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1)
+
+    await submitBuildWorkersPlacement({ 'res-tarsonis-1': 5 }, { crystal: 2, gas: 0 })
+
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 2 }] })
+  })
+
+  it('staged INSUFFICIENT for cost → errors + toasts WITHOUT submitting', async () => {
+    const offered = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, count: 1, payment: [] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1)
+
+    const out = await submitBuildWorkersPlacement({ 'res-tarsonis-1': 1 }, { crystal: 3, gas: 0 })
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('a rejection is RETURNED to the caller and also toasted', async () => {
+    const offered = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, count: 1, payment: [] })
+    const rejection = { '@kind': 'InsufficientWorkers', rule: 'BLD-BG-020' } as unknown as Rejection
+    const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1)
+
+    const out = await submitBuildWorkersPlacement({ 'res-tarsonis-1': 1 }, { crystal: 1, gas: 0 })
+
+    expect(out.kind).toBe('rejected')
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+})
+
+describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', () => {
+  function indexWithRoute(): ProjectionIndex {
+    return { ...indexWithCard(), routeIdByUiRoute: new Map([['route-tarsonis-braken', 10]]) }
+  }
+
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+    seedResourceCard()
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, indexWithRoute())
+  })
+
+  it('errors without submitting when there is no session', async () => {
+    useLiveStore.getState().setLegal([], 1)
+    const out = await submitBuildTransportPlacement('route-tarsonis-braken', {}, ZERO_COST)
+    expect(out.kind).toBe('error')
+  })
+
+  it('an unknown ui route id (no entry in routeIdByUiRoute) errors without submitting', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([], 1)
+
+    const out = await submitBuildTransportPlacement('route-nowhere', {}, ZERO_COST)
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('0 candidates for the resolved route → error + toast, nothing submitted', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([], 1)
+
+    const out = await submitBuildTransportPlacement('route-tarsonis-braken', { 'res-tarsonis-1': 2 }, ZERO_COST)
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('a BuildTransport legal on a DIFFERENT route is not a candidate', async () => {
+    const otherRoute = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 11, payment: [] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([otherRoute], 1)
+
+    const out = await submitBuildTransportPlacement('route-tarsonis-braken', {}, ZERO_COST)
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('1 candidate, staged EXACTLY equals cost → submits the offered BuildTransport verbatim (route untouched)', async () => {
+    const offered = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 10, payment: [] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1)
+
+    const out = await submitBuildTransportPlacement('route-tarsonis-braken', { 'res-tarsonis-1': 3 }, {
+      crystal: 3,
+      gas: 0,
+    })
+
+    expect(out).toEqual({ kind: 'ok' })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 3 }] })
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  it('staged EXCEEDS cost → sends only the cost', async () => {
+    const offered = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 10, payment: [] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1)
+
+    await submitBuildTransportPlacement('route-tarsonis-braken', { 'res-tarsonis-1': 9 }, { crystal: 3, gas: 0 })
+
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 3 }] })
+  })
+
+  it('staged INSUFFICIENT for cost → errors + toasts WITHOUT submitting', async () => {
+    const offered = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 10, payment: [] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1)
+
+    const out = await submitBuildTransportPlacement('route-tarsonis-braken', { 'res-tarsonis-1': 1 }, {
+      crystal: 4,
+      gas: 0,
+    })
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('a rejection is RETURNED to the caller and also toasted', async () => {
+    const offered = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 10, payment: [] })
+    const rejection = { '@kind': 'TransportAlreadyOnRoute', rule: 'BLD-BG-030' } as unknown as Rejection
+    const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1)
+
+    const out = await submitBuildTransportPlacement('route-tarsonis-braken', { 'res-tarsonis-1': 1 }, {
+      crystal: 1,
+      gas: 0,
+    })
+
+    expect(out.kind).toBe('rejected')
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
   })
 })

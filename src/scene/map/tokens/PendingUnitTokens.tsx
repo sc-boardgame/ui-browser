@@ -34,7 +34,7 @@ import { DROP_HIGHLIGHT_COLOR, TOKEN_Y } from '../../sceneConstants'
 import { worldToPlanetLocal } from '../areas'
 import type { OwnerVisuals } from '../ownerColor'
 import { UnitModel } from './UnitModel'
-import { unitModelScale, unitModelUrl } from './unitModels'
+import { unitModelFor } from './unitModelFor'
 
 /** How see-through a provisional unit is, and the emissive pulse it rides. Local to this file —
  *  nothing else renders a provisional token. */
@@ -81,12 +81,18 @@ function PendingUnitToken({
     prepared.current = true
   })
 
+  // `entry.unitDefId` is the same WIRE-CONTRACT id the build cart carried (`PendingUnit.unitDefId`
+  // — see its doc comment), NOT the bare model-registry id. `unitModelFor` strips it at this
+  // point of lookup — the identical bug/fix as `BuildPlacementLayer.tsx`'s in-flight drag ghost,
+  // one step later in the same parking→map gesture. Route any future model-lookup site through
+  // `unitModelFor` rather than open-coding the strip again.
+  const { url, scale } = unitModelFor(entry.unitDefId, visuals.race)
   return (
     <UnitModel
       ref={ref}
-      modelUrl={unitModelUrl(entry.unitDefId, visuals.race)}
+      modelUrl={url}
       color={visuals.color}
-      scale={unitModelScale(entry.unitDefId)}
+      scale={scale}
       emissive={DROP_HIGHLIGHT_COLOR}
       position={[local.x, TOKEN_Y, local.z]}
     />

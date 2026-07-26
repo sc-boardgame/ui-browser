@@ -257,6 +257,129 @@ alone, fixed in the same merge:
 
 See [`09-testing.md`](./09-testing.md) for the file-by-file breakdown.
 
+### Iteration 4 follow-up (post-merge fix) — the parking-space drag gate, reversed
+
+A defect reported from live use, on top of the merged Iteration 4 tree above: **"units cannot be
+dragged from the parking space (probably because left click is bound to remove unit)."** The click
+binding was never the cause. `ParkingCanvas.tsx`'s drag affordance (§13.8's `doc .../iteration4/04`
+§7 recommendation, followed as shipped) gated on `useIsLiveMode() && kind === 'unit' &&
+useBuildableNow(unitDefId)` — **all-or-nothing**. With no active Build order (e.g. it isn't your
+turn), `useBuildableNow` is false for every unit, so `draggable` was false for the whole parking
+space and every press fell through to the pre-existing click-to-remove path — which is exactly what
+the reported symptom looks like from the outside, even though the actual cause is the gate, not the
+click/drag split (`placementDrag.ts`'s `isClickNotDrag`, unchanged and still a comfortable 4px
+threshold — re-checked as part of this fix and left alone, see below).
+
+**Maintainer decision: "always allow, but show it's illegal."** Considered and rejected: a dev-only
+toggle (doesn't help exercise the real flow against a real server) and silently ungating with no
+visual cue (the drag would still fail server-side with no explanation of why it looked available).
+What shipped:
+
+| Area | Before | After |
+|---|---|---|
+| Drag gate | `live && kind === 'unit' && buildableNow` | `live && kind === 'unit'` — `buildableNow` no longer gates the drag at all |
+| Visual | none (an ungated unit and a gated-off unit looked identical — there was no "gated-off but visible" state to render) | a draggable-but-not-currently-legal unit dims to `INERT_OPACITY = 0.45`, the SAME value `BuildableUnits.css`'s `.hud-buildable-units__tile--inert` already uses (no new visual language) |
+| Decision, pinned | inline boolean expression in `ParkingCanvas.tsx` | extracted to `src/hud/build/parkingDraggability.ts`'s `parkingUnitDraggability` (pure, colocated `*.test.ts`) |
+| Worker/transport | not map-draggable (doc 04 §8) | **unchanged** — still not map-draggable, regardless of `live`/`buildableNow`; out of scope both before and after this fix |
+
+**No client-side rule was added.** `parkingUnitDraggability` only decides whether the affordance is
+*offered* (a presentational fact, driven by the SAME presence-check `useBuildableNow` already did)
+and whether to tint it — it does not decide, guess, or duplicate *why* a `BuildUnit` is or isn't
+legal. The server remains the sole legality authority: a drop with no matching legal command still
+runs through the SAME rollback path this drag always had — `submitBuildPlacement`
+(`src/live/liveGestures.ts`) returns `{kind: 'error', ...}`, and `placementDrag.ts`'s
+`releasePlacementDrag` puts the item back in the cart at its original id/position exactly as it
+already did for the pre-existing "dropped in the wrong area" case (pinned by
+`placementDrag.test.ts`'s "an ERROR (nothing legal here) rolls the cart back exactly like a
+rejection" case, unmodified by this fix — the rollback behavior was already correct and already
+tested; only the affordance gate above it changed).
+
+**The error toast, message reworded — but, as filed, NOT actually reachable through this gesture
+(corrected below).** Before this fix, `submitBuildPlacement`'s 0-candidates branch was reachable
+only for a wrong-AREA drop (the old gate already required a legal `BuildUnit` to exist SOMEWHERE
+before a drag could start). With the gate reversed, the intent was for the same branch to also
+become the outcome for "no active Build order at all" — a much more common case in practice — so
+its message was reworded from `'no legal BuildUnit here'` (leaking the internal command name, and
+phrased for the rarer case) to `"can't build this here right now — no legal build order accepts
+it"`: a fact, not a guessed cause (never "it isn't your turn" or "wrong area" — legality is the
+server's call alone, hookup guide §3.1). **This record was wrong about the branch actually being
+reachable — see the correction immediately below, filed after live verification caught the drop
+producing zero feedback.**
+
+### Iteration 4 follow-up — correction: the reworded branch was unreachable (live-verification bug fix)
+
+Live verification of the fix above found a real defect: dropping an illegal parked unit onto the
+map produced **zero feedback** — no toast, no console notice, the unit just silently returned to
+its parking space. Three drops at different coordinates, same result. The paragraph above,
+written when the drag gate was reversed, claimed the reworded 0-candidates message was "now also
+the outcome for 'no active Build order at all'." **That claim was false** — the branch was
+structurally unreachable through this gesture, for a reason the drag-gate fix didn't touch:
+
+- `placementDrag.ts`'s `releasePlacementDrag` resolves a drop target via
+  `src/live/buildDrop.ts`'s `resolveBuildPlacementTarget` and returns immediately (silent
+  snap-back) if it comes back `null` — `submitBuildPlacement` is never even called on a miss.
+- `resolveBuildPlacementTarget` (before this correction) shared its target search with
+  `handleBuildUnitDrop` (the unrelated `BuildableUnits` tile drop) and BOTH callers filtered
+  candidates through `t.accepts(payload)`.
+- For an `AreaMarkers` target, `accepts()` for a `'buildUnit'` payload routes through
+  `liveAcceptsBuildDrop` → `matchBuildUnitDrop` — **the exact same legality check**
+  `submitBuildPlacement` runs afterwards.
+
+So a non-null target already implied `matchBuildUnitDrop` had found at least one candidate. An
+illegal drop never resolved to a target at all: it missed at the `resolveBuildPlacementTarget`
+stage, silently, before `submitBuildPlacement` — and its 0-candidates branch — ever ran. The
+branch's message was correctly reworded for a case it could never actually be reached for.
+
+**A second, independent gap made the branch's toast a no-op even when reached in a test:**
+`submitBuildPlacement`'s 0-candidates branch returned its `{kind: 'error', ...}` outcome directly,
+without calling the module's own `reportOutcome` (the function that pushes to `LiveToasts` and
+`consoleStore.notices`) — unlike its final `submitDirect` outcome, which does. Every OTHER early
+return in `submitBuildPlacement` gets away with the same omission harmlessly, because each one was
+*also* unreachable in practice (belt-and-braces guards). Once the branch above becomes genuinely
+reachable, that stops being harmless.
+
+**The fix, in `src/live/buildDrop.ts`:** the shared private search, `findBuildDropTarget`, now
+takes a `requireAccepts: boolean` parameter — one search, still two callers, no forked copy.
+`handleBuildUnitDrop` passes `true` and is **unchanged**: it must still refuse a target whose
+`accepts()` rejects the payload, since it invokes that target's `onDrop` directly (pinned by
+`buildDrop.test.ts`'s `'never drops on a target whose accepts() rejects the payload, even if
+nearest'`, untouched by this fix). `resolveBuildPlacementTarget` now passes `false`: it never calls
+`accepts()` at all, filtering candidates only STRUCTURALLY (must be a real area target —
+`planetId`/`areaIndex` both defined, so a route snappoint still resolves to `null`, unchanged).
+Legality moves entirely to `submitBuildPlacement`'s own `matchBuildUnitDrop` check at submit time —
+which is what this record, and `13-build-modal.md`, had wrongly assumed was already happening.
+
+**And in `src/live/liveGestures.ts`:** `submitBuildPlacement`'s 0-candidates branch now calls
+`reportOutcome` before returning, so the toast and the console notice actually fire.
+
+Together: dropping an illegal parked unit now resolves a target → reaches `submitBuildPlacement` →
+hits the `candidates.length === 0` branch → pushes the toast (`"can't build this here right now —
+no legal build order accepts it"`) and a console notice → rolls the cart back, restoring the unit
+to its exact parking position (the rollback path itself was already correct and untouched).
+Dropping on genuinely empty space (no area under the cursor) is still a silent snap-back — that was
+always correct behavior, not the bug.
+
+Regression tests: `buildDrop.test.ts` (`resolveBuildPlacementTarget` resolving a target even when
+its `accepts()` rejects the payload, and even when every registered target rejects it — the "no
+active Build order at all" case by name; `accepts()` is asserted never called at all for this
+caller; `handleBuildUnitDrop` still refusing a non-accepting target, proving the other caller is
+unchanged; genuinely empty space still resolving `null`), `liveGestures.test.ts` (0 candidates now
+also pushes the toast + notice, not just the returned outcome), and `placementDrag.test.ts` (the
+full release sequence, with a target whose `accepts()` mirrors the real rejecting case, still
+reaching `submitBuildPlacement`, toasting, and restoring the cart item).
+
+**Click-vs-drag threshold, re-checked, not retuned.** The maintainer's own diagnosis flagged the
+click/drag split as a plausible second source of confusion once every unit is draggable: a slightly
+imprecise click meaning "remove" could now start a drag instead. `isClickNotDrag`'s `4px` threshold
+(`placementDrag.ts`) was re-examined, not changed — it is deliberately tighter than the scene's own
+`CLICK_TRAVEL_THRESHOLD_PX = 5` (planet click-vs-pan) precisely because this press begins inside a
+small modal canvas where a few pixels of slip already reads as an intentional move, and it was
+already exercised by `placementDrag.test.ts`'s Euclidean-distance cases before this fix. The
+all-or-nothing GATE, not the threshold, was the reported defect's actual cause — reversing the gate
+does not by itself make an accidental few-pixel slip any more or less likely to cross a 4px radius.
+If click-vs-remove still reads as too easy to trigger once live testing resumes, that is a follow-up
+tuning question, not something this fix changed.
+
 ### Iteration 2 / 2.1 summaries
 
 | Area | Plan | As-built | Where |

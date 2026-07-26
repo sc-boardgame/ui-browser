@@ -53,11 +53,16 @@ export interface UnitModelProps {
   /** Display name shown in a small pill tooltip while this instance is hovered. Omit to skip
    *  the hover affordance entirely (no pointer handlers attached, no tooltip ever rendered). */
   name?: string
+  /** Material opacity, 0..1. Defaults to 1 (fully opaque — every existing caller is unaffected).
+   *  [Iteration 4 follow-up] `ParkingCanvas`'s inert/warning tint for a draggable-but-not-legal
+   *  parked unit is the one caller passing < 1; `transparent` is derived from this rather than a
+   *  separate prop so a caller can't set one without the other. */
+  opacity?: number
 }
 
 export const UnitModel = forwardRef<Group, UnitModelProps & { position?: [number, number, number] }>(
   function UnitModel(
-    { modelUrl, color, emissive = '#000000', emissiveIntensity = 0, scale = 1, name, position },
+    { modelUrl, color, emissive = '#000000', emissiveIntensity = 0, scale = 1, name, position, opacity = 1 },
     ref,
   ) {
     const geometry = useUnitModel(modelUrl)
@@ -86,6 +91,8 @@ export const UnitModel = forwardRef<Group, UnitModelProps & { position?: [number
               emissiveIntensity={emissiveIntensity}
               roughness={0.5}
               metalness={0.15}
+              transparent={opacity < 1}
+              opacity={opacity}
             />
           </mesh>
         </group>

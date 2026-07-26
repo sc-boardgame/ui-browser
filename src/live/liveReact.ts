@@ -10,7 +10,7 @@ import { useConsoleStore } from '../console/consoleStore'
 import { useLiveStore } from './liveStore'
 import { isLiveMode } from './liveMode'
 import { orderStackActionable, liveAcceptsBuildDrop } from './liveGestures'
-import { buildableUnitDefIds } from './commandBridge'
+import { buildableUnitDefIds, buildableWorkersNow, buildableTransportRoutesNow } from './commandBridge'
 import { useBuildDragStore } from './buildDragStore'
 
 /** True when the map is in live mode — a reactive subscription for scene components that need to
@@ -42,6 +42,33 @@ export function useBuildableNow(unitDefId: string): boolean {
   const legal = useLiveStore((s) => s.legal)
   if (!live || !legal) return false
   return buildableUnitDefIds(legal).has(unitDefId)
+}
+
+/**
+ * Whether at least one legal `BuildWorkers` currently exists — the inert/warning-tint presence
+ * check for a parked `worker` cart item (Iteration 4 follow-up, doc 04 §8), mirroring
+ * `useBuildableNow`'s role for `kind: 'unit'` items. Never gates the drag itself — see
+ * `hud/build/parkingDraggability.ts`.
+ */
+export function useBuildableWorkersNow(): boolean {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  if (!live || !legal) return false
+  return buildableWorkersNow(legal)
+}
+
+/**
+ * Whether at least one legal `BuildTransport` currently exists, on ANY route — the inert/warning-
+ * tint presence check for a parked `transport` cart item (Iteration 4 follow-up, doc 04 §8). A
+ * per-route highlight would need the specific target route, which isn't known until release, so —
+ * like `useBuildableNow`'s "any area" check for units — this only answers "is a build offered
+ * somewhere", not "is it legal HERE".
+ */
+export function useBuildableTransportNow(): boolean {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  if (!live || !legal) return false
+  return buildableTransportRoutesNow(legal).size > 0
 }
 
 /**

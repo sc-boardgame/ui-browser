@@ -133,6 +133,14 @@
   pointer-events: none;
 }
 
+/* FAR-LEFT (not centered, not right) is deliberate: every resource card's own printed value
+   digit is baked into the art itself at the TOP-RIGHT corner (see the card jpgs in
+   public/assets/resources/ — checked directly against bhekarro-1.jpg / tarsonis-1.jpg), inside
+   the same top strip a covered/stacked card exposes (`stripHeightPx`, see the .tsx file header
+   comment's item 6C). At `--worker-icon-size-detail` (60px, item 6A) on a 116px-wide detail
+   card, one worker cluster (icon + count) is already ~65% of the card's own width, so anchoring
+   it at the LEFT edge is what keeps its right edge clear of that printed digit — anywhere
+   further right runs into it (see the `--staged` bugfix comment below, which did exactly that). */
 .resource-modal__card-workers {
   position: absolute;
   left: 6%;
@@ -140,13 +148,23 @@
   transform: translateY(-50%);
 }
 
-/* Iteration 4 (doc .../iteration4/03 §4.1) — the STAGED badge sits further right than the FIXED
-   badge above so both can render at once without overlapping, with its own accent color so the
-   two are unmistakable at a glance: fixed workers (orange, unchanged) are gamestate-committed and
-   never draggable; staged workers (teal, matching the panel's own accent) are this build's
-   in-progress payment and drag back to the pool. */
+/* Bugfix ("worker snapping on the resource cards is now wrong", reported from live use of the
+   build overlay's staging mode): this used to sit at `left: 46%` — further right than the FIXED
+   badge above, reasoned only as "so both can render at once without overlapping" — but a badge
+   this wide (see the comment above) starting that far right lands squarely on the card's own
+   printed value digit at the top-right corner. That IS the reported defect: a freshly-staged
+   worker visually snaps onto the printed number instead of landing clear of it.
+   Horizontally CENTERED instead (`left: 50%`, plus a `translateX(-50%)` added alongside the base
+   class's `translateY(-50%)`): centering moves the bulk of the badge away from that corner. The
+   trade-off is more overlap with the FIXED badge on a card that has both fixed AND staged
+   workers at once (the old `left: 46%` already overlapped FIXED across roughly the same range —
+   this is a pre-existing rough edge, not one introduced here) — accepted because covering the
+   game's own printed value is the reported, worse defect. `top` is untouched, so this stays
+   vertically centered on the SAME anchor as the FIXED badge and is still exposed on a
+   covered/stacked card exactly as item 6C intends — only the horizontal axis changed. */
 .resource-modal__card-workers--staged {
-  left: 46%;
+  left: 50%;
+  transform: translate(-50%, -50%);
 }
 
 .resource-modal__card-workers--staged .resource-modal__worker-count {
@@ -170,6 +188,20 @@
 
 .resource-modal__worker--source:active {
   cursor: grabbing;
+}
+
+/* Iteration 4 follow-up ("infinite workers" defect) — the pool source once it is drained to 0
+   (`ResourceModal`'s `poolExhausted`). Dim only (same idiom as BuildOverlay.css's
+   `.parking-modal__clear:disabled`, minus the cursor change) so an out-of-workers pool reads as
+   unavailable up front, instead of a drag that would silently snap back.
+
+   2nd follow-up — "always allow, but show it's illegal": this token stays a REAL drag source even
+   exhausted (see DraggableWorker's `exhausted` prop doc comment), so it deliberately does NOT
+   override the grab/grabbing cursor above — a `cursor: default` here would misleadingly read as
+   "you cannot pick this up," which is no longer true. Dimmed opacity alone carries the "this may
+   not do anything" signal without implying the gesture itself is blocked. */
+.resource-modal__worker--exhausted {
+  opacity: 0.4;
 }
 
 /* Item 6A (iteration 3.1 fix pass): doubled via the shared `--worker-icon-size-detail`

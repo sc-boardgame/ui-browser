@@ -58,6 +58,12 @@ function RouteDropTarget({ snap }: { snap: RouteSnap }) {
       id: snap.id,
       kind: 'slot',
       worldAnchor: new THREE.Vector3(snap.world.x, TOKEN_Y, snap.world.z),
+      // [Iteration 4 follow-up — parking→map transport placement, docs .../iteration4/04 §8]
+      // `snap.id` IS the ui route/snap id (`route-<a>-<b>` or `zaxis-<planet>-<direction>`) —
+      // the same convention `live/projection/galaxyLayout.ts`'s `uiRouteByRouteId` map keys on —
+      // so `live/buildDrop.ts`'s `resolveTransportPlacementTarget` can report which route a
+      // parked transport was released near without parsing this target's own `id`.
+      routeId: snap.id,
       accepts: (p: DragPayload) => p.kind === 'routeMarker',
       onDrop: (p: DragPayload) => {
         // Optimistic local move onto this route snappoint (prototype).

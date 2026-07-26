@@ -86,7 +86,9 @@ describe('unit-def id space consistency (live projection)', () => {
 
     // BuildingTrack.units[].unitDefId — must be the SAME string, not the stripped model id.
     const barracks = projected.buildTracks.terran.find((t) => t.track === 'FIRST')
-    expect(barracks?.units).toEqual([{ unitDefId: unitDefId('terran_marine'), name: 'Marine', cost: { crystal: 0, gas: 0 } }])
+    expect(barracks?.units).toEqual([
+      { unitDefId: unitDefId('terran_marine'), name: 'Marine', cost: { crystal: 0, gas: 0 }, level: 1 },
+    ])
 
     // The actual contract: whatever id names this unit in Catalog.units (and hence in
     // buildableUnits/legal-commands' wire space) is EXACTLY the id a BuildableUnitDef carries

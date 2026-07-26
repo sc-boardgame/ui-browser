@@ -26,7 +26,9 @@ import {
   topFrame,
 } from 'sc-console/core'
 import type {
+  BuildTransport,
   BuildUnit,
+  BuildWorkers,
   Command,
   CommandType,
   DeclineBasePlacement,
@@ -37,6 +39,7 @@ import type {
   PlayerView as WirePlayerView,
   RevealOrder,
   Rejection,
+  RouteId,
   SubmitResult,
   TakeEventCardOption,
   TransportUnit,
@@ -261,6 +264,53 @@ export function buildableUnitDefIds(legal: readonly Command[]): ReadonlySet<stri
   const ids = new Set<string>()
   for (const c of legal) {
     if (c['@type'] === 'BuildUnit') ids.add(c.unit)
+  }
+  return ids
+}
+
+// ── parking space → map: BuildWorkers / BuildTransport (Iteration 4 follow-up, doc 04 §8) ────
+//
+// Neither gesture has a location to match against: `BuildWorkers` carries no map target at all
+// (`legalBuildWorkers` in the engine offers at most ONE candidate per open BuildFrame, its `count`
+// ALWAYS `1` — see `rulesEngine`'s `LegalCommandGenerator.legalBuildWorkers` javadoc, "count = 1 is
+// the one representative quantity offered"), and `BuildTransport` targets a route rather than a
+// planet area. So, unlike every area-gesture matcher above, these take no `(uiPlanetId,
+// areaIndex)` gesture shape — `matchBuildWorkers` needs only the legal set; `matchBuildTransport`
+// needs the wire `RouteId` the release resolved to (`live/buildDrop.ts`'s
+// `resolveTransportPlacementTarget`, converted via `ProjectionIndex.routeIdByUiRoute`).
+
+/** A parked-worker release (anywhere outside the parking space) → the legal `BuildWorkers` for the
+ *  player's open Build order, if any. At most one candidate ever exists (one order, `count` fixed
+ *  at 1 by the engine) — `>1` is defensive, not expected. */
+export function matchBuildWorkers(legal: readonly Command[]): GestureMatch {
+  return match(legal.filter((c): c is BuildWorkers => c['@type'] === 'BuildWorkers'))
+}
+
+/** A parked-transport release on a route/z-axis snappoint → the legal `BuildTransport` for that
+ *  route, if any. `route` is the WIRE `RouteId` the caller already resolved via
+ *  `ProjectionIndex.routeIdByUiRoute` — this matcher does no ui↔wire translation itself. */
+export function matchBuildTransport(
+  legal: readonly Command[],
+  gesture: { route: RouteId },
+): GestureMatch {
+  const candidates = legal.filter(
+    (c): c is BuildTransport => c['@type'] === 'BuildTransport' && c.route === gesture.route,
+  )
+  return match(candidates)
+}
+
+/** Whether at least one legal `BuildWorkers` currently exists — the presence-check driving a
+ *  parked `worker` item's inert/warning tint, mirroring `buildableUnitDefIds` for units. */
+export function buildableWorkersNow(legal: readonly Command[]): boolean {
+  return legal.some((c) => c['@type'] === 'BuildWorkers')
+}
+
+/** Every wire `RouteId` with at least one legal `BuildTransport` right now — the presence-check
+ *  driving a parked `transport` item's inert/warning tint, mirroring `buildableUnitDefIds`. */
+export function buildableTransportRoutesNow(legal: readonly Command[]): ReadonlySet<RouteId> {
+  const ids = new Set<RouteId>()
+  for (const c of legal) {
+    if (c['@type'] === 'BuildTransport') ids.add(c.route)
   }
   return ids
 }

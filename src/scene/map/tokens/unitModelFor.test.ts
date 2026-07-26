@@ -1,0 +1,60 @@
+/**
+ * Regression coverage for the "parking→map drag always shows the default unit" bug: a WIRE id
+ * (`terran_marine`) must resolve the SAME model as its bare form (`marine`), never the race
+ * fallback that a raw, unstripped wire id would silently fall back to (`unitModelUrl`/
+ * `unitModelScale` never throw on an unrecognized id — that's exactly how this bug hid: it
+ * degraded to a default model instead of erroring).
+ */
+import { describe, expect, it } from 'vitest'
+import { UNIT_MODEL_BY_RACE } from '../../../state/factions'
+import { unitModelFor } from './unitModelFor'
+
+describe('unitModelFor', () => {
+  it('resolves a wire id to the SAME model as its bare form, not the race default', () => {
+    const wire = unitModelFor('terran_marine', 'terran')
+    const bare = unitModelFor('marine', 'terran')
+    expect(wire).toEqual(bare)
+    expect(wire.url).toBe('/assets/models/units/marine.obj')
+    // The race default for terran IS marine.obj, so this alone wouldn't catch a raw pass-through
+    // regression — the compound-name case below is the one that would fail loudly.
+    expect(wire.url).not.toBe(UNIT_MODEL_BY_RACE.zerg)
+  })
+
+  it('resolves a wire id whose bare model clearly differs from the race default (loud failure case)', () => {
+    // If a future regression re-introduces a raw pass-through (skipping wireUnitTypeToDefId),
+    // this falls back to UNIT_MODEL_BY_RACE.terran ('marine.obj') instead — a wrong-but-plausible
+    // result the compound-name check below catches unambiguously.
+    const wire = unitModelFor('terran_siege_tank', 'terran')
+    expect(wire.url).toBe('/assets/models/units/siegetank.obj')
+    expect(wire.url).not.toBe(UNIT_MODEL_BY_RACE.terran)
+    expect(wire.scale).toBe(1)
+
+    const protoss = unitModelFor('protoss_high_templar', 'protoss')
+    expect(protoss.url).toBe('/assets/models/units/hightemplar.obj')
+    expect(protoss.url).not.toBe(UNIT_MODEL_BY_RACE.protoss)
+
+    const zerg = unitModelFor('zerg_ultralisk', 'zerg')
+    expect(zerg.url).toBe('/assets/models/units/ultralisk.obj')
+    expect(zerg.scale).toBe(2)
+    expect(zerg.url).not.toBe(UNIT_MODEL_BY_RACE.zerg)
+  })
+
+  it('resolves a per-unit scale multiplier through the wire id too, not just the url', () => {
+    expect(unitModelFor('terran_vulture', 'terran').scale).toBe(0.5)
+    expect(unitModelFor('vulture', 'terran').scale).toBe(0.5)
+  })
+
+  it('a bare id still resolves unchanged (mock-mode guarantee: no recognized race prefix, no-op)', () => {
+    expect(unitModelFor('marine', 'terran')).toEqual({ url: '/assets/models/units/marine.obj', scale: 1 })
+    expect(unitModelFor('zergling', 'zerg')).toEqual({ url: '/assets/models/units/zergling.obj', scale: 0.5 })
+  })
+
+  it('an undefined unitDefId falls back to the race representative, exactly like unitModelUrl/unitModelScale', () => {
+    expect(unitModelFor(undefined, 'terran')).toEqual({ url: UNIT_MODEL_BY_RACE.terran, scale: 1 })
+    expect(unitModelFor(undefined, 'protoss')).toEqual({ url: UNIT_MODEL_BY_RACE.protoss, scale: 1 })
+  })
+
+  it('never throws for an unrecognized id, falling back to the race default', () => {
+    expect(unitModelFor('not-a-real-unit', 'zerg')).toEqual({ url: UNIT_MODEL_BY_RACE.zerg, scale: 1 })
+  })
+})
