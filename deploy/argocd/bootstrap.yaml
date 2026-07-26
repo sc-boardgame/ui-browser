@@ -50,3 +50,63 @@ subjects:
 # GID 0, so it starts under whatever UID `restricted-v2` assigns from the namespace range. If a
 # future change pins runAsUser in the chart, that stops being true and a
 # `system:openshift:scc:nonroot-v2` RoleBinding becomes necessary — prefer removing the pin.
+---
+# ── `admin` can CREATE a Route with a custom host, and can never CHANGE one ──────────────────
+# The `admin` ClusterRole bound above grants exactly one verb on the subresource that governs
+# custom hostnames:
+#
+#   apiGroups: ["", route.openshift.io]  resources: [routes/custom-host]  verbs: [create]
+#
+# So the first sync of this app's Route succeeds, and every later host change is refused mid-sync
+# with an error that names neither RBAC nor the missing verb:
+#
+#   Route.route.openshift.io "ui-browser" is invalid: spec.host: Invalid value:
+#   "game.starcraft.copjo.de": you do not have permission to set the host field of the route
+#
+# Hit on 2026-07-26 moving this app to game.starcraft.copjo.de, and hit the same day in sc-manager
+# and sc-games. The rest of the sync applies normally, so the ConfigMap and Deployment carry the
+# new value while the Route still serves the old host — which is why it reads as "the change did
+# not take" rather than as a permission problem, and why patching the Route by hand appears to fix
+# it while leaving the cluster ahead of Git and the next host change to fail identically.
+#
+# **Do not diagnose this with `oc auth can-i update routes/custom-host`.** The CLI reads that as
+# "update the *route named* custom-host" and answers `yes`, because `admin` does grant update on
+# routes themselves. The check that tells the truth names the subresource on its own:
+#
+#   oc auth can-i --list -n sc-boardgame \
+#     --as=system:serviceaccount:openshift-gitops:openshift-gitops-argocd-application-controller \
+#     | grep custom-host      # [create] before this Role, [create update patch] after
+#
+# Applied by hand with the rest of this file because Argo CD **cannot** create it: RBAC forbids
+# granting a permission the grantor does not itself hold, so the controller applying this Role
+# would fail with "attempt to grant extra privileges".
+#
+# The manager repo carries the identical grant for sc-manager and sc-games
+# (`manager/deploy/argocd/bootstrap.yaml`). Kept per namespace, deliberately: aggregating the verb
+# into `admin` cluster-wide would let any namespace admin re-host a Route onto someone else's
+# hostname, which is precisely what OpenShift withholds this subresource to prevent.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: argocd-route-host-admin
+  namespace: sc-boardgame
+rules:
+  - apiGroups: ["route.openshift.io"]
+    resources: [routes/custom-host]
+    # `create` is already granted by `admin`; restated so this Role is complete on its own and
+    # survives someone dropping the argocd-admin binding.
+    verbs: [create, update, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: argocd-route-host-admin
+  namespace: sc-boardgame
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: argocd-route-host-admin
+subjects:
+  - kind: ServiceAccount
+    name: openshift-gitops-argocd-application-controller
+    namespace: openshift-gitops
