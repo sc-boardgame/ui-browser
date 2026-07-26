@@ -128,9 +128,34 @@ export function submitChosen(cmd: Command): void {
   void submitAndReport(cmd)
 }
 
-function openChooser(candidates: Command[], anchor?: ScreenAnchor, extraRows?: ChooserExtraRow[]): void {
+function openChooser(
+  candidates: Command[],
+  anchor?: ScreenAnchor,
+  extraRows?: ChooserExtraRow[],
+  heading?: { title: string; explanation: string },
+): void {
   const a = anchorOr(anchor)
-  useChooserStore.getState().open({ candidates, screenX: a.x, screenY: a.y, extraRows })
+  useChooserStore.getState().open({
+    candidates,
+    screenX: a.x,
+    screenY: a.y,
+    extraRows,
+    title: heading?.title,
+    explanation: heading?.explanation,
+  })
+}
+
+/**
+ * B2 (doc .../iteration5/07): the honest heading for the `RevealOrder` chooser, shown whenever
+ * more than one reveal is legal at once. This is NOT a planet-scoped picker pretending to be one
+ * — the engine withholds which planet a face-down order sits on from every viewer, including its
+ * own owner (`PLAN-BG-060`), so the list really is "all of yours," not "pick the one on this
+ * planet." Exported so `CommandChooser`-adjacent tests can assert the exact copy without
+ * duplicating it.
+ */
+export const REVEAL_ORDER_CHOOSER_HEADING = {
+  title: 'reveal one of your face-down orders',
+  explanation: 'the game hides which planet each face-down order sits on — this list is all of yours.',
 }
 
 // ── unit-group drag → MoveUnit / TransportUnit (§3.2/§3.3) ───────────────────────────────────
@@ -229,7 +254,7 @@ export function handleOrderStackClick(uiPlanetId: string, anchor?: ScreenAnchor)
     // client can't bind a specific reveal to the clicked planet (the face-down type↔planet join
     // is withheld, PLAN-BG-060), so it offers the legal set — the game's own memory element.
     if (candidates.length === 1) void submitAndReport(candidates[0]!)
-    else openChooser(candidates, anchor)
+    else openChooser(candidates, anchor, undefined, REVEAL_ORDER_CHOOSER_HEADING)
     return true
   }
   // follow-up: Execute / TakeEventCard for the revealed order

@@ -408,6 +408,53 @@ nested `flow.stack`; a wire-vs-model id divergence) that only a real server's re
 Budget for a live run on any future item whose correctness depends on real server-shaped data, not
 just on the shapes this repo's own fixtures happen to construct.
 
+**Resolved in Iteration 5, Stream 6** (four defects reported from live play against a running
+server — see `docs/agents/tasks/iteration5/07-live-defects.md`):
+
+- **B1 — 4- and 3-area planet `areaIndex` transposition, fixed.** `src/scene/map/areas.ts`'s
+  `CENTROIDS[4]` had indices 2/3 transposed (the file's own doc comment described reading order,
+  Z-order; the printed board — and the engine's own `areaIndex` — reads **clockwise from
+  top-left**). Verified against `rulesEngine`'s `docs/data/planets.csv` (`conquest_points`/
+  `mineral`/`gas`, index-aligned to `areaIndex`) cross-checked by eye against the real printed tile
+  art. `CENTROIDS[3]`'s own doc comment ("1 = bottom-left, 2 = bottom-right") turned out to be
+  wrong in the same (anticlockwise) direction and is fixed in the same commit. This was a *drop*
+  fix, not just a render fix — `AreaMarkers.tsx` builds its per-area `DropTarget`s from the same
+  `areaSnappoints()`, so every area-targeted command (`MoveUnit`/`TransportUnit`'s
+  `destAreaIndex`, `BuildUnit`/`BuildBase`'s `areaIndex`, Setup's `PlaceBase`, parking→map
+  placement, `GainUnitsChoice`) inherited the transposition and is fixed by the one table.
+- **B2 — the RevealOrder chooser is now honest about what it can't tell you.** Clicking a
+  face-down order stack, when more than one reveal is legal, used to open a plain-looking command
+  list — indistinguishable from a planet-scoped picker, when it is actually every revealable order
+  across every planet the viewer owns. **This is an engine contract limit, not a client bug**: a
+  face-down order's type (and therefore its whole `OrderId`) is hidden from every viewer, including
+  its own owner (`PLAN-BG-060`), so the client cannot reconstruct which order sits on which planet
+  — see doc 07 §B2 for the full argument and the recommended (not yet landed) engine-side fix
+  (`RevealOrder(player, planet)`, naming only public facts). Two heuristic client-side
+  workarounds were already tried and reverted before this pass; this pass adds no third. The
+  console-side fix is honesty, not a guess: the popover is titled "reveal one of your face-down
+  orders" with a one-line explanation ("the game hides which planet each face-down order sits on —
+  this list is all of yours"), via an optional `title`/`explanation` on `ChooserRequest`
+  (`src/live/hud/chooserStore.ts`, rendered by `src/live/hud/CommandChooser.tsx`). The existing
+  direct-submit when exactly one reveal is legal is unchanged (one legal reveal really does mean
+  one revealable planet — no ambiguity there). **This entry is itself the tracked pointer** doc 07
+  §B2 asks for: the day the engine grows a planet-scoped `RevealOrder`, whoever removes this
+  warning should read that section first.
+- **B4 — the console now refreshes itself.** Three parts, `src/console/DoMenu.tsx`/
+  `ConsolePanel.tsx`: (a) the "Nothing to do" screen used to ignore every incoming event (the
+  staleness effect returned early for every screen except the open menu) — it now re-opens itself
+  from the root the moment the game moves on, via a new pure `shouldAutoRefresh` guard
+  (`src/console/refreshPolicy.ts`); (b) after the player's OWN accepted command, the menu used to
+  stay on whatever sub-level had been drilled into (the path-preserving rebuild is correct for
+  someone *else's* action, wrong for your own) — it now resets to the root; (c) opening the panel
+  after a quiet period used to show a stale (or undefined) view, since nothing refetched at the
+  moment of opening (`sessionWiring.ts`'s refresh gate only reacts to incoming events) — fixed with
+  a one-line refetch on the panel's closed→open transition.
+- **B5 — the parking modal's `×` no longer overlaps `Clear`.** CSS-only: `Modal.css` now publishes
+  its close-button geometry as `--hud-modal-close-size`/`--hud-modal-close-inset` custom
+  properties, and `BuildOverlay.css`'s `.parking-modal__header` reserves that same width via
+  `padding-right: calc(...)` instead of guessing a hard-coded pixel offset. `Modal.tsx` itself
+  stays feature-free (no `headerActions` slot) — see doc 07 §B5 for why that slot was rejected.
+
 **Other known gaps, consistent with the plan's explicit out-of-scope list**
 ([`08-open-questions-and-risks.md`](../../agents/tasks/implementation-init/08-open-questions-and-risks.md) §4): no responsive/mobile layout (desktop-landscape only,
 target minimum ~1280×720); no accessibility investment beyond basic `aria-label`s/roles; no

@@ -16,9 +16,11 @@ import { setLiveSession } from './sessionRegistry'
 import type { ProjectionIndex } from './projection/projectView'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
 import {
+  handleOrderStackClick,
   liveAcceptsBuildDrop,
   liveAcceptsUnitDrop,
   liveModeActive,
+  REVEAL_ORDER_CHOOSER_HEADING,
   routeMarkerDraggable,
   submitBuildDrop,
   submitBuildPlacement,
@@ -607,5 +609,59 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
 
     expect(out.kind).toBe('rejected')
     expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+})
+
+// ── B2 (doc .../iteration5/07): the RevealOrder chooser's honest, non-planet-scoped heading ─────
+describe('handleOrderStackClick — RevealOrder chooser heading (B2)', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
+    useLiveStore.getState().clear()
+    useChooserStore.getState().close()
+  })
+
+  const reveal = (type: string): Command =>
+    cmd({ '@type': 'RevealOrder', player: 'p1', order: { owner: 'p1', type, special: false, index: 0 } })
+
+  it('opens the chooser with the honest title/explanation when >1 reveal is legal', () => {
+    // p1 owns the top token on both braken and pridewater — clicking either offers BOTH reveals,
+    // since the client cannot bind a specific reveal to the clicked planet (PLAN-BG-060).
+    const wireView = {
+      player: 'p1',
+      orderStacks: [
+        { key: 'braken', value: [{ owner: 'p1' }] },
+        { key: 'pridewater', value: [{ owner: 'p1' }] },
+      ],
+    } as unknown as WirePlayerView
+    const legal = [reveal('BUILD'), reveal('MOBILIZE')]
+    useLiveStore.getState().setProjection(wireView, index())
+    useLiveStore.getState().setLegal(legal, 1)
+
+    const acted = handleOrderStackClick('braken')
+
+    expect(acted).toBe(true)
+    const req = useChooserStore.getState().request
+    expect(req?.candidates).toEqual(legal)
+    expect(req?.title).toBe(REVEAL_ORDER_CHOOSER_HEADING.title)
+    expect(req?.explanation).toBe(REVEAL_ORDER_CHOOSER_HEADING.explanation)
+  })
+
+  it('submits directly with NO chooser (and no heading) when exactly one reveal is legal', async () => {
+    const wireView = {
+      player: 'p1',
+      orderStacks: [{ key: 'braken', value: [{ owner: 'p1' }] }],
+    } as unknown as WirePlayerView
+    const legal = [reveal('BUILD')]
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireView, index())
+    useLiveStore.getState().setLegal(legal, 1)
+
+    const acted = handleOrderStackClick('braken')
+    expect(acted).toBe(true)
+    await Promise.resolve() // submitAndReport's fire-and-forget
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(useChooserStore.getState().request).toBeNull()
   })
 })
