@@ -120,6 +120,7 @@ describe('projectView — planets / orders / units / base', () => {
         baseBuilt: false,
         buildingPurchased: false,
         modulePurchased: false,
+        specialDiscountUsed: false,
       },
     ]
     const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
@@ -439,6 +440,19 @@ describe('projectView — phase mapping & degradation', () => {
     expect(projectView(withStack('GameOverFrame'), catalog).view.phase).toBe('GAME_OVER')
   })
 
+  it('does not throw when a ResearchFrame (M10.2, new in this iteration) sits on the stack', () => {
+    // ResearchFrame isn't a case `frameToPhase`/`activePlayerOf` special-case (it's not this
+    // stream's job to project a Research sub-screen — doc 09/README §5) — this just pins that the
+    // wire-shape addition degrades gracefully (defensive default) rather than throwing.
+    const view = sampleWireView()
+    view.state.flow.stack = [
+      { '@kind': 'ResearchFrame', order: { owner: 'raynor', type: 'RESEARCH', special: false, index: 0 }, planet: 'tarsonis', step: 'COMBAT_CARDS', purchasedCombatDeckCards: [] },
+    ]
+    expect(() => projectView(view, catalog)).not.toThrow()
+    const result = projectView(view, catalog)
+    expect(result.view.phase).toBe('EXECUTION') // falls back to the loop's EXECUTION default
+  })
+
   it('does not throw and records a diagnostic for an unknown placed planet', () => {
     const view = sampleWireView()
     view.state.planets.push({ key: 'zzz_unknown', value: { id: 'zzz_unknown', inPlayerHand: null, depletion: [] } })
@@ -462,9 +476,14 @@ function frameOf(kind: string): PlayerView['state']['flow']['stack'][number] {
     case 'SetupFrame':
       return { '@kind': 'SetupFrame', step: 'PLACE_STARTING_FORCES', pendingBaseDecision: null, pendingZAxisRoutePlacement: [] }
     case 'PlanningFrame':
-      return { '@kind': 'PlanningFrame', pending: ['raynor'] }
+      return {
+        '@kind': 'PlanningFrame',
+        pending: ['raynor'],
+        pendingPreemptiveActionChoices: [],
+        pendingUnexpectedActionChoices: [],
+      }
     case 'RegroupingFrame':
-      return { '@kind': 'RegroupingFrame', step: 'RETRIEVE_WORKERS' }
+      return { '@kind': 'RegroupingFrame', step: 'RETRIEVE_WORKERS', owesDiscard: [], pendingStrategyChoices: [] }
     case 'GameOverFrame':
       return { '@kind': 'GameOverFrame', kind: 'NORMAL', winners: ['raynor'] }
     default:

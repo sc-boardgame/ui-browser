@@ -45,6 +45,9 @@ const baseFrame: BattleFrame = {
   pending: null,
   battleWideDetector: [],
   triggeredSplash: [],
+  battleWideBonus: [],
+  mustPlayCardsFirstFaceUp: null,
+  pendingAdaptiveDraw: null,
 }
 
 // Regression coverage for M9's reshaped `Frame.BattleFrame` — the five separate M8.5-M9.4

@@ -45,6 +45,9 @@ const battleFrame: Frame = {
   pending: null,
   battleWideDetector: [],
   triggeredSplash: [],
+  battleWideBonus: [],
+  mustPlayCardsFirstFaceUp: null,
+  pendingAdaptiveDraw: null,
 }
 
 const setupFrame: Frame = {
@@ -54,7 +57,12 @@ const setupFrame: Frame = {
   pendingZAxisRoutePlacement: [],
 }
 
-const planningFrame: Frame = { '@kind': 'PlanningFrame', pending: [] }
+const planningFrame: Frame = {
+  '@kind': 'PlanningFrame',
+  pending: [],
+  pendingPreemptiveActionChoices: [],
+  pendingUnexpectedActionChoices: [],
+}
 
 describe('defaultScreen', () => {
   it('returns board when there is no view yet', () => {

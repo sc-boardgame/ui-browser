@@ -263,6 +263,8 @@ function buildTracksCatalog(): CatalogIndex {
     startingWorkers: [],
     startingTransports: [],
     eventDeckRemovalCounts: [],
+    moduleSpaceLimit: [],
+    specialVictoryObjectives: [],
   }
   return new CatalogIndex(raw)
 }

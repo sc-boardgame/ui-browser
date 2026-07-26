@@ -91,6 +91,9 @@ function makeBattleView(): PlayerView {
     },
     battleWideDetector: ['ATTACKER'],
     triggeredSplash: [{ '@kind': 'CardTriggered', side: 'ATTACKER', card: 12 }],
+    battleWideBonus: [],
+    mustPlayCardsFirstFaceUp: null,
+    pendingAdaptiveDraw: null,
   }
   return {
     ...base,

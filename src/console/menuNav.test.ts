@@ -13,7 +13,7 @@ import {
 
 // Reuse the fixture shapes from ui-console/src/core/commands/grouping.test.ts.
 function order(type: 'BUILD' | 'MOBILIZE', planet: string): PlaceOrder {
-  return { '@type': 'PlaceOrder', player: 'player1', type, planet }
+  return { '@type': 'PlaceOrder', player: 'player1', type, planet, special: false }
 }
 
 const ctx: LabelCtx = {}
