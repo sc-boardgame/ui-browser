@@ -110,12 +110,9 @@ describe('matchPlaceOrder', () => {
   })
 })
 
-/** A RevealOrder wire command with an explicit order type (index defaults to 0 — the reported
- *  bug is exactly a cross-TYPE collision where distinct orders share `index:0`). */
-const reveal = (owner: string, type: string, index = 0): Command =>
-  ({ '@type': 'RevealOrder', player: owner, order: { owner, type, special: false, index } }) as unknown as Command
-
-// p1 owns the TOP token on braken + pridewater; on tarsonis p1 is BLOCKED (p2 sits on top).
+// p1 owns the TOP token on braken + pridewater; on tarsonis p1 is BLOCKED (p2 sits on top). Kept
+// for `viewerOwnsTopOrder`, which is still used by `orderStackActionable`'s post-reveal follow-up
+// branch (see that function's own doc comment) — just no longer by `matchRevealOrder` itself.
 const revealStacks: MapEntry<string, RedactedOrder[]>[] = [
   { key: 'braken', value: [{ owner: 'p1' }] },
   { key: 'tarsonis', value: [{ owner: 'p1' }, { owner: 'p2' }] },
@@ -141,31 +138,56 @@ describe('viewerOwnsTopOrder', () => {
   })
 })
 
+// Engine commit bf6039b (doc .../iteration5/07 §B2): `RevealOrder` now names only the (public)
+// `planet` — no `order`/`OrderId` field at all — so a fixture candidate carries `planet` and
+// nothing that could identify the face-down order's type.
+const reveal = (owner: string, planet: string): Command =>
+  ({ '@type': 'RevealOrder', player: owner, planet }) as unknown as Command
+
 describe('matchRevealOrder', () => {
-  const wireView = { player: 'p1', orderStacks: revealStacks } as unknown as WirePlayerView
-  // The reported bug: two DIFFERENT order types, both `index:0`, on two different planets. The old
-  // flatten mapped both to the same wrong planet (and offered reveals on the blocked one). The fix
-  // keys purely off owner + top-of-stack, which the engine deliberately makes public (PLAN-BG-060).
-  const legal = [reveal('p1', 'BUILD'), reveal('p1', 'MOBILIZE')]
+  // The whole point of the engine fix: revealable orders on SEVERAL different planets at once, and
+  // a click on one planet must yield ONLY that planet's command.
+  const legal = [reveal('p1', 'braken'), reveal('p1', 'pridewater'), reveal('p1', 'tarsonis')]
 
-  it('offers the legal reveals on EVERY planet whose top token is the viewer’s own', () => {
-    expect(matchRevealOrder(legal, wireView, { uiPlanetId: 'braken' }).candidates).toHaveLength(2)
-    expect(matchRevealOrder(legal, wireView, { uiPlanetId: 'pridewater' }).candidates).toHaveLength(2)
+  it('matches ONLY the clicked planet’s RevealOrder, not the others, with several revealable planets legal', () => {
+    const braken = matchRevealOrder(legal, { uiPlanetId: 'braken' })
+    expect(braken.candidates).toEqual([legal[0]])
+    const pridewater = matchRevealOrder(legal, { uiPlanetId: 'pridewater' })
+    expect(pridewater.candidates).toEqual([legal[1]])
+    const tarsonis = matchRevealOrder(legal, { uiPlanetId: 'tarsonis' })
+    expect(tarsonis.candidates).toEqual([legal[2]])
   })
 
-  it('offers NO reveal on a planet where the viewer is blocked (top token is an opponent’s)', () => {
-    expect(matchRevealOrder(legal, wireView, { uiPlanetId: 'tarsonis' }).candidates).toHaveLength(0)
-  })
-
-  it('yields exactly one candidate when there is a single legal reveal (single revealable planet)', () => {
-    const single = { player: 'p1', orderStacks: [{ key: 'braken', value: [{ owner: 'p1' }] }] } as unknown as WirePlayerView
-    const m = matchRevealOrder([reveal('p1', 'BUILD')], single, { uiPlanetId: 'braken' })
+  it('is the single-match direct-submit shape: exactly one candidate, needsConfirm false', () => {
+    const m = matchRevealOrder(legal, { uiPlanetId: 'braken' })
     expect(m.candidates).toHaveLength(1)
     expect(m.needsConfirm).toBe(false)
   })
 
+  it('is empty (nothing to submit) for a planet with no legal reveal offered', () => {
+    const legal2 = [reveal('p1', 'braken')]
+    expect(matchRevealOrder(legal2, { uiPlanetId: 'tarsonis' }).candidates).toHaveLength(0)
+  })
+
   it('is empty for an unknown ui planet id', () => {
-    expect(matchRevealOrder(legal, wireView, { uiPlanetId: 'no-such-planet' }).candidates).toHaveLength(0)
+    expect(matchRevealOrder(legal, { uiPlanetId: 'no-such-planet' }).candidates).toHaveLength(0)
+  })
+
+  it('returns the offered candidate verbatim — same object identity, no reconstruction', () => {
+    const m = matchRevealOrder(legal, { uiPlanetId: 'braken' })
+    expect(m.candidates[0]).toBe(legal[0])
+  })
+
+  // PLAN-BG-060: a face-down order's TYPE stays hidden until it flips. `RevealOrder` no longer has
+  // an `order`/`OrderId` field to leak it through in the first place — pin that shape so a later
+  // reader doesn't "helpfully" add a type/order field back onto the command or its fixture.
+  it('never carries the order’s type — RevealOrder only ever names player + planet', () => {
+    const m = matchRevealOrder(legal, { uiPlanetId: 'braken' })
+    expect(m.candidates).toHaveLength(1)
+    const keys = Object.keys(m.candidates[0] as unknown as Record<string, unknown>).sort()
+    expect(keys).toEqual(['@type', 'planet', 'player'])
+    expect((m.candidates[0] as unknown as Record<string, unknown>)['order']).toBeUndefined()
+    expect((m.candidates[0] as unknown as Record<string, unknown>)['type']).toBeUndefined()
   })
 })
 

@@ -1,7 +1,9 @@
 /**
  * ConfirmSend — the leaf confirmation + submit screen (hookup Phase 2, Stream D — 04 §4.2), the
  * React re-expression of the terminal's `confirmAndSend`. Shows `labelCommand` + the exact
- * `toWireJson` (via `wireForDisplay`, which masks a face-down RevealOrder preview), offers
+ * `toWireJson` (via `wireForDisplay`, a masking hook currently a no-op identity function — engine
+ * commit bf6039b removed the one wire value it used to mask, `RevealOrder`'s face-down `order` id;
+ * see `sc-console`'s `serialize.ts` for the full history), offers
  * Send / Edit (only when the spec declares editable aspects) / Back, and drives the pure submit
  * classification (`runSubmit`):
  *  - accepted   → ✓ and return to the menu (events narrate via the EventFeed — never re-printed here)

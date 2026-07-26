@@ -132,34 +132,9 @@ export function submitChosen(cmd: Command): void {
   void submitAndReport(cmd)
 }
 
-function openChooser(
-  candidates: Command[],
-  anchor?: ScreenAnchor,
-  extraRows?: ChooserExtraRow[],
-  heading?: { title: string; explanation: string },
-): void {
+function openChooser(candidates: Command[], anchor?: ScreenAnchor, extraRows?: ChooserExtraRow[]): void {
   const a = anchorOr(anchor)
-  useChooserStore.getState().open({
-    candidates,
-    screenX: a.x,
-    screenY: a.y,
-    extraRows,
-    title: heading?.title,
-    explanation: heading?.explanation,
-  })
-}
-
-/**
- * B2 (doc .../iteration5/07): the honest heading for the `RevealOrder` chooser, shown whenever
- * more than one reveal is legal at once. This is NOT a planet-scoped picker pretending to be one
- * — the engine withholds which planet a face-down order sits on from every viewer, including its
- * own owner (`PLAN-BG-060`), so the list really is "all of yours," not "pick the one on this
- * planet." Exported so `CommandChooser`-adjacent tests can assert the exact copy without
- * duplicating it.
- */
-export const REVEAL_ORDER_CHOOSER_HEADING = {
-  title: 'reveal one of your face-down orders',
-  explanation: 'the game hides which planet each face-down order sits on — this list is all of yours.',
+  useChooserStore.getState().open({ candidates, screenX: a.x, screenY: a.y, extraRows })
 }
 
 // ── unit-group drag → MoveUnit / TransportUnit (§3.2/§3.3) ───────────────────────────────────
@@ -220,19 +195,23 @@ function revealPending(wireView: ReturnType<typeof useLiveStore.getState>['wireV
 }
 
 /** What (if anything) clicking this planet's order stack would do right now (drives the scene
- *  affordance and the click handler). `reveal` = a legal RevealOrder targets it; `follow` = a
- *  reveal is pending and its single revealed order has legal Execute/TakeEventCard follow-ups.
+ *  affordance and the click handler). `reveal` = a legal RevealOrder targets THIS planet (engine
+ *  commit bf6039b — `matchRevealOrder` is now a plain planet-keyed filter, see its own doc
+ *  comment); `follow` = a reveal is pending and its single revealed order has legal Execute/
+ *  TakeEventCard follow-ups.
  *
- *  The follow-up is anchored to the viewer's OWN top tokens rather than to the specific revealed
- *  planet: the engine deliberately never tells a client which face-down order sits on which planet
- *  (`PLAN-BG-060`, `docs/architecture.md §6`), so the revealed order cannot be located on the board
- *  from the redacted view. There is only ever one revealed order, and `matchRevealedFollowUp`
- *  offers its follow-ups regardless of which token the viewer clicks. */
+ *  The follow-up (unlike the reveal) is still anchored to the viewer's OWN top tokens rather than
+ *  to the specific revealed planet: `ExecuteOrder`/`TakeEventCardOption` name the order by
+ *  `OrderId`, not by planet, and the engine deliberately never tells a client which face-down
+ *  order sits on which planet (`PLAN-BG-060`, `docs/architecture.md §6`), so the revealed order
+ *  still cannot be located on the board from the redacted view. There is only ever one revealed
+ *  order, and `matchRevealedFollowUp` offers its follow-ups regardless of which token the viewer
+ *  clicks. */
 export function orderStackActionable(uiPlanetId: string): 'reveal' | 'follow' | null {
   if (!liveModeActive()) return null
   const { legal, wireView } = useLiveStore.getState()
   if (!legal || !wireView) return null
-  if (matchRevealOrder(legal, wireView, { uiPlanetId }).candidates.length > 0) return 'reveal'
+  if (matchRevealOrder(legal, { uiPlanetId }).candidates.length > 0) return 'reveal'
   const engineId = uiToEnginePlanetId(uiPlanetId)
   if (
     revealPending(wireView) &&
@@ -250,15 +229,17 @@ export function orderStackActionable(uiPlanetId: string): 'reveal' | 'follow' | 
 export function handleOrderStackClick(uiPlanetId: string, anchor?: ScreenAnchor): boolean {
   const kind = orderStackActionable(uiPlanetId)
   if (kind === null) return false
-  const { legal, wireView } = useLiveStore.getState()
-  if (!legal || !wireView) return false
+  const { legal } = useLiveStore.getState()
+  if (!legal) return false
   if (kind === 'reveal') {
-    const { candidates } = matchRevealOrder(legal, wireView, { uiPlanetId })
-    // Exactly one legal reveal ⇒ exactly one revealable planet ⇒ submit it. With several the
-    // client can't bind a specific reveal to the clicked planet (the face-down type↔planet join
-    // is withheld, PLAN-BG-060), so it offers the legal set — the game's own memory element.
+    const { candidates } = matchRevealOrder(legal, { uiPlanetId })
+    // The click named a planet, and `matchRevealOrder` now matches on planet directly (bf6039b),
+    // so the common case is exactly one candidate: THIS planet's own `RevealOrder`, submitted
+    // verbatim. Two-or-more for a single planet is not expected — `legalRevealOrders` offers at
+    // most one per revealable planet — but if it ever happened, guessing which to submit would be
+    // irreversible, so it falls back to the plain chooser instead (never a client-side pick).
     if (candidates.length === 1) void submitAndReport(candidates[0]!)
-    else openChooser(candidates, anchor, undefined, REVEAL_ORDER_CHOOSER_HEADING)
+    else openChooser(candidates, anchor)
     return true
   }
   // follow-up: Execute / TakeEventCard for the revealed order

@@ -424,23 +424,29 @@ server — see `docs/agents/tasks/iteration5/07-live-defects.md`):
   `areaSnappoints()`, so every area-targeted command (`MoveUnit`/`TransportUnit`'s
   `destAreaIndex`, `BuildUnit`/`BuildBase`'s `areaIndex`, Setup's `PlaceBase`, parking→map
   placement, `GainUnitsChoice`) inherited the transposition and is fixed by the one table.
-- **B2 — the RevealOrder chooser is now honest about what it can't tell you.** Clicking a
-  face-down order stack, when more than one reveal is legal, used to open a plain-looking command
-  list — indistinguishable from a planet-scoped picker, when it is actually every revealable order
-  across every planet the viewer owns. **This is an engine contract limit, not a client bug**: a
-  face-down order's type (and therefore its whole `OrderId`) is hidden from every viewer, including
-  its own owner (`PLAN-BG-060`), so the client cannot reconstruct which order sits on which planet
-  — see doc 07 §B2 for the full argument and the recommended (not yet landed) engine-side fix
-  (`RevealOrder(player, planet)`, naming only public facts). Two heuristic client-side
-  workarounds were already tried and reverted before this pass; this pass adds no third. The
-  console-side fix is honesty, not a guess: the popover is titled "reveal one of your face-down
-  orders" with a one-line explanation ("the game hides which planet each face-down order sits on —
-  this list is all of yours"), via an optional `title`/`explanation` on `ChooserRequest`
-  (`src/live/hud/chooserStore.ts`, rendered by `src/live/hud/CommandChooser.tsx`). The existing
-  direct-submit when exactly one reveal is legal is unchanged (one legal reveal really does mean
-  one revealable planet — no ambiguity there). **This entry is itself the tracked pointer** doc 07
-  §B2 asks for: the day the engine grows a planet-scoped `RevealOrder`, whoever removes this
-  warning should read that section first.
+- **B2 — the order-stack click now means what it looks like: RESOLVED.** Clicking a face-down
+  order stack used to open a chooser listing every revealable order across every planet the viewer
+  owns — picking the wrong row revealed a *different* planet's order, irreversibly. **This was an
+  engine contract limit, not a client bug**: `Command.RevealOrder(player, order: OrderId)` named
+  the order by `OrderId`, which bakes in the order's type, and a face-down order's type is hidden
+  from every viewer, including its own owner (`PLAN-BG-060`) — so no client could ever construct
+  the join between a planet and the `OrderId` sitting on it. Two heuristic client-side
+  reconstructions were tried and reverted before Iteration 5, Stream 6 landed an honest-but-still-
+  unscoped interim fix: a `title`/`explanation` on the chooser popover saying plainly "reveal one
+  of your face-down orders — the game hides which planet each face-down order sits on, this list is
+  all of yours," rather than let a plain row list read as though it were planet-scoped.
+  **Engine commit `bf6039b`** (this iteration's follow-up, tracked in
+  `docs/agents/tasks/iteration5/07-live-defects.md` §B2) landed the recommended fix: `RevealOrder`
+  now names only the (public) `planet`, and the engine resolves the top-of-stack order itself
+  (`EXEC-BG-020` — always unambiguous). `matchRevealOrder`
+  (`src/live/commandBridge.ts`) now filters the legal set structurally on `planet`, exactly like
+  `matchPlaceOrder`/`matchPlaceBase` — a click on one planet's stack submits THAT planet's own
+  `RevealOrder` directly, with no chooser in the common case. The honest-warning popover is gone:
+  the `title`/`explanation` mechanism it introduced on `ChooserRequest` had exactly one caller, so
+  it was reverted along with it rather than kept as unused generality (see `12-live-map.md` §12.4
+  for the as-built detail and §12.10 for that call). `PLAN-BG-060` is untouched — a face-down
+  order's TYPE is still hidden until it flips; only the *planet* it sits on was ever public, and
+  that's all this fix exposes.
 - **B4 — the console now refreshes itself.** Three parts, `src/console/DoMenu.tsx`/
   `ConsolePanel.tsx`: (a) the "Nothing to do" screen used to ignore every incoming event (the
   staleness effect returned early for every screen except the open menu) — it now re-opens itself

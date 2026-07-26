@@ -20,7 +20,6 @@ import {
   liveAcceptsBuildDrop,
   liveAcceptsUnitDrop,
   liveModeActive,
-  REVEAL_ORDER_CHOOSER_HEADING,
   routeMarkerDraggable,
   submitBuildBasePlacement,
   submitBuildDrop,
@@ -891,20 +890,21 @@ describe('submitBuildBasePlacement (doc 09 §4/§5/§7)', () => {
   })
 })
 
-// ── B2 (doc .../iteration5/07): the RevealOrder chooser's honest, non-planet-scoped heading ─────
-describe('handleOrderStackClick — RevealOrder chooser heading (B2)', () => {
+// ── B2 (doc .../iteration5/07), engine commit bf6039b: a per-planet click submits THAT planet's ──
+// own RevealOrder directly — no more "every revealable order across every planet" chooser.
+describe('handleOrderStackClick — per-planet RevealOrder (B2, bf6039b)', () => {
   beforeEach(() => {
     useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
     useLiveStore.getState().clear()
     useChooserStore.getState().close()
   })
 
-  const reveal = (type: string): Command =>
-    cmd({ '@type': 'RevealOrder', player: 'p1', order: { owner: 'p1', type, special: false, index: 0 } })
+  // `RevealOrder` now names only the (public) `planet` — no `order`/`OrderId` field at all.
+  const reveal = (planet: string): Command => cmd({ '@type': 'RevealOrder', player: 'p1', planet })
 
-  it('opens the chooser with the honest title/explanation when >1 reveal is legal', () => {
-    // p1 owns the top token on both braken and pridewater — clicking either offers BOTH reveals,
-    // since the client cannot bind a specific reveal to the clicked planet (PLAN-BG-060).
+  it('a click on planet X submits planet X’s RevealOrder directly, with revealable orders on SEVERAL planets legal', async () => {
+    // p1 owns the top token on both braken and pridewater — before bf6039b this would have opened
+    // a chooser listing both; now each planet's own click resolves to its own command.
     const wireView = {
       player: 'p1',
       orderStacks: [
@@ -912,25 +912,68 @@ describe('handleOrderStackClick — RevealOrder chooser heading (B2)', () => {
         { key: 'pridewater', value: [{ owner: 'p1' }] },
       ],
     } as unknown as WirePlayerView
-    const legal = [reveal('BUILD'), reveal('MOBILIZE')]
+    const brakenReveal = reveal('braken')
+    const pridewaterReveal = reveal('pridewater')
+    const legal = [brakenReveal, pridewaterReveal]
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireView, index())
+    useLiveStore.getState().setLegal(legal, 1)
+
+    const acted = handleOrderStackClick('braken')
+    expect(acted).toBe(true)
+    await Promise.resolve() // submitAndReport's fire-and-forget
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit).toHaveBeenCalledWith(brakenReveal) // planet X's own command, submitted verbatim
+    expect(useChooserStore.getState().request).toBeNull() // no chooser — direct submit
+  })
+
+  it('a click on planet X still resolves to X when clicking the OTHER revealable planet first', async () => {
+    const wireView = {
+      player: 'p1',
+      orderStacks: [
+        { key: 'braken', value: [{ owner: 'p1' }] },
+        { key: 'pridewater', value: [{ owner: 'p1' }] },
+      ],
+    } as unknown as WirePlayerView
+    const pridewaterReveal = reveal('pridewater')
+    const legal = [reveal('braken'), pridewaterReveal]
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireView, index())
+    useLiveStore.getState().setLegal(legal, 1)
+
+    const acted = handleOrderStackClick('pridewater')
+    expect(acted).toBe(true)
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit).toHaveBeenCalledWith(pridewaterReveal)
+  })
+
+  it('falls back to the chooser (nothing submitted) when a planet has no RevealOrder offer', () => {
+    const wireView = {
+      player: 'p1',
+      orderStacks: [{ key: 'braken', value: [{ owner: 'p2' }] }], // p1 does not own the top token
+      state: { flow: { stack: [] } },
+    } as unknown as WirePlayerView
+    const legal: Command[] = [] // nothing legal at all
     useLiveStore.getState().setProjection(wireView, index())
     useLiveStore.getState().setLegal(legal, 1)
 
     const acted = handleOrderStackClick('braken')
 
-    expect(acted).toBe(true)
-    const req = useChooserStore.getState().request
-    expect(req?.candidates).toEqual(legal)
-    expect(req?.title).toBe(REVEAL_ORDER_CHOOSER_HEADING.title)
-    expect(req?.explanation).toBe(REVEAL_ORDER_CHOOSER_HEADING.explanation)
+    expect(acted).toBe(false) // orderStackActionable returns null — nothing to do here
+    expect(useChooserStore.getState().request).toBeNull()
   })
 
-  it('submits directly with NO chooser (and no heading) when exactly one reveal is legal', async () => {
+  it('submits directly with no chooser when exactly one reveal is legal (single revealable planet)', async () => {
     const wireView = {
       player: 'p1',
       orderStacks: [{ key: 'braken', value: [{ owner: 'p1' }] }],
     } as unknown as WirePlayerView
-    const legal = [reveal('BUILD')]
+    const legal = [reveal('braken')]
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireView, index())
@@ -942,5 +985,28 @@ describe('handleOrderStackClick — RevealOrder chooser heading (B2)', () => {
 
     expect(submit).toHaveBeenCalledTimes(1)
     expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  // PLAN-BG-060: the order's TYPE stays hidden until it flips. Prove the whole click→submit path
+  // never surfaces it — the submitted command carries only `@type`/`player`/`planet`.
+  it('never surfaces the order’s type anywhere on the reveal path', async () => {
+    const wireView = {
+      player: 'p1',
+      orderStacks: [{ key: 'braken', value: [{ owner: 'p1' }] }],
+    } as unknown as WirePlayerView
+    const legal = [reveal('braken')]
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireView, index())
+    useLiveStore.getState().setLegal(legal, 1)
+
+    handleOrderStackClick('braken')
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    const submitted = submit.mock.calls[0]![0] as unknown as Record<string, unknown>
+    expect(Object.keys(submitted).sort()).toEqual(['@type', 'planet', 'player'])
+    expect(submitted['order']).toBeUndefined()
+    expect(submitted['type']).toBeUndefined()
   })
 })

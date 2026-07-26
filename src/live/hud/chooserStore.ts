@@ -28,17 +28,6 @@ export interface ChooserRequest {
   screenY: number
   /** Optional extra rows (non-command actions) rendered above the "open in console" row. */
   extraRows?: ChooserExtraRow[]
-  /**
-   * Optional heading + one-line explanation, rendered above the candidate rows. Plain
-   * gesture-driven choosers (a multi-route transport, PlaceOrder's type list, …) leave both
-   * `undefined` and render exactly as before. Introduced for `RevealOrder` (doc
-   * .../iteration5/07 §B2): that chooser must not read as "pick which planet to reveal" — it
-   * cannot express that at all, since the engine withholds the face-down type↔planet join from
-   * every viewer, including the order's own owner (`PLAN-BG-060`) — so it says so instead of
-   * presenting a plain, misleadingly planet-scoped-looking list.
-   */
-  title?: string
-  explanation?: string
 }
 
 export interface ChooserStore {

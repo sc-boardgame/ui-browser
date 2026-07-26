@@ -149,22 +149,25 @@ export function matchPlaceOrder(
 /**
  * Whether the VIEWER (`wireView.player`) owns the **top** token of `enginePlanetId`'s order stack.
  *
- * This is the only public fact `PLAN-BG-060` allows a client to key a reveal off: a token's back
- * (its `owner`) and its position in the stack are public — inspectable by every viewer, including
- * the order's own owner — but its face (its type, and therefore its whole `OrderId`) is never
- * exposed to anyone until it is executed (`docs/architecture.md §6`; the view projector's own
- * `RedactedOrder` doc: *"the token's type — and its `OrderId` entirely — is never included, for
- * any viewer, not even the order's own owner"*). `orderStacks` is bottom-to-top, so the top token
- * is the last entry — the one a `RevealOrder`/`ExecuteOrder` acts on (`EXEC-BG-020`).
+ * Used by `orderStackActionable`'s post-reveal follow-up branch (§3.4): the revealed order's own
+ * planet cannot be read off `matchRevealedFollowUp`'s candidates — `ExecuteOrder`/
+ * `TakeEventCardOption` carry only the redacted `OrderId`, never a planet — so the follow-up
+ * affordance is anchored to "does the viewer own the top token here" instead, which is true for
+ * exactly the one planet that was just revealed (a reveal only ever exposes the viewer's own top
+ * token).
  *
- * We deliberately do NOT — and cannot — recover which *specific* face-down `OrderId` sits on a
- * planet: that type↔planet join is the memory element the engine withholds by design. An earlier
- * `resolveRevealOrderPlanet` reconstruction treated `OrderId.index` as a global per-owner counter,
- * but the engine mints it per `(owner, type, special)` (`PlanningDecider.placedCount`) — so a
- * player's first BUILD and first MOBILIZE are both `index:0` and flattened to the same (wrong)
- * planet. rulesEngine PR #4 tried to fix that by adding an `OrderId → PlanetId` map to the view;
- * it was rejected because `OrderId` bakes in the type, so that map leaks a face-down order's type
- * to its own owner. Hence: `orderStacks` owner + position only.
+ * A token's back (its `owner`) and its position in the stack are public — inspectable by every
+ * viewer, including the order's own owner — but its face (its type, and therefore its whole
+ * `OrderId`) is never exposed to anyone until it is executed (`PLAN-BG-060`; `docs/architecture.md
+ * §6`; the view projector's own `RedactedOrder` doc: *"the token's type — and its `OrderId`
+ * entirely — is never included, for any viewer, not even the order's own owner"*). `orderStacks`
+ * is bottom-to-top, so the top token is the last entry — the one a `RevealOrder`/`ExecuteOrder`
+ * acts on (`EXEC-BG-020`).
+ *
+ * `matchRevealOrder` below no longer needs this: engine commit `bf6039b` changed `RevealOrder` to
+ * name only the (public) `planet`, so that matcher can now filter `legal` on planet directly, the
+ * same structural match every other planet-targeted matcher in this file already used. See that
+ * function's doc comment for what changed and why this one predates it.
  */
 export function viewerOwnsTopOrder(wireView: WirePlayerView, enginePlanetId: string): boolean {
   const stack = wireView.orderStacks.find((e) => e.key === enginePlanetId)?.value
@@ -173,25 +176,39 @@ export function viewerOwnsTopOrder(wireView: WirePlayerView, enginePlanetId: str
 }
 
 /**
- * An order-stack (top-token) click → the legal `RevealOrder`s it could mean (see §3.4). A planet
- * is a reveal target iff its top token is the viewer's own (`viewerOwnsTopOrder`) and a reveal is
- * currently legal; the candidates are the server-offered `RevealOrder`s verbatim.
+ * An order-stack (top-token) click → the legal `RevealOrder` for THAT planet, if any (see §3.4).
  *
- * The client cannot bind a *specific* legal `RevealOrder` to the clicked planet — the face-down
- * type↔planet join is deliberately hidden (`PLAN-BG-060`) — so when the viewer has more than one
- * revealable top token every one of those clicks offers the whole legal reveal set (a chooser),
- * rather than fabricating a planet mapping. When there is exactly one legal reveal there is exactly
- * one revealable planet, and the click submits it directly (see `handleOrderStackClick`).
+ * Engine commit `bf6039b` (doc .../iteration5/07 §B2) changed `Command.RevealOrder` from naming
+ * the order by `OrderId` (which bakes in the order's type — hidden from every viewer, including
+ * its own owner, `PLAN-BG-060`) to naming only the (public) `planet`; the engine now resolves the
+ * top-of-stack order itself (`EXEC-BG-020` — always unambiguous). That is what makes this a
+ * structural, planet-keyed filter, exactly like `matchPlaceOrder`/`matchPlaceBase` above: no
+ * client-side legality logic, just "does `legal` contain a `RevealOrder` for this planet".
+ *
+ * Before that engine change, `RevealOrder` could not be bound to a clicked planet at all — the
+ * face-down type↔planet join is a memory element the engine withheld by design, so every legal
+ * reveal had to be offered as one undifferentiated chooser (two attempts to reconstruct the join
+ * client-side were tried and reverted; see doc .../iteration5/07 §B2 for the full history). That
+ * limitation is gone; this matcher no longer works around it.
+ *
+ * `PLAN-BG-060` is otherwise untouched: a face-down order's TYPE remains hidden until it flips,
+ * and `RevealOrder` never carries that field, so there is nothing here to leak — do not
+ * "helpfully" add a type label to a face-down order anywhere downstream of this match.
+ *
+ * More than one legal `RevealOrder` for the SAME planet is not expected (`legalRevealOrders`
+ * offers at most one per revealable planet) but is not assumed away either: if it ever happened,
+ * every match is still returned, and the caller (`handleOrderStackClick`) falls back to the
+ * chooser rather than guessing which one to submit.
  */
 export function matchRevealOrder(
   legal: readonly Command[],
-  wireView: WirePlayerView,
   gesture: { uiPlanetId: string },
 ): GestureMatch {
   const engineId = uiToEnginePlanetId(gesture.uiPlanetId)
   if (engineId === undefined) return match([])
-  if (!viewerOwnsTopOrder(wireView, engineId)) return match([])
-  const candidates = legal.filter((c): c is RevealOrder => c['@type'] === 'RevealOrder')
+  const candidates = legal.filter(
+    (c): c is RevealOrder => c['@type'] === 'RevealOrder' && c.planet === engineId,
+  )
   return match(candidates)
 }
 

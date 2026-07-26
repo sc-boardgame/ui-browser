@@ -10,11 +10,6 @@
  * viewport, closes on outside-click/Escape) — smaller than Modal and self-contained under
  * `src/live/`.
  *
- * An optional `title`/`explanation` (doc .../iteration5/07 §B2) renders above the rows when the
- * request carries one — currently only the `RevealOrder` chooser does, to say plainly that the
- * list is NOT planet-scoped (the engine withholds which planet a face-down order sits on from
- * every viewer, `PLAN-BG-060`) rather than let a plain row list read as though it were.
- *
  * Row click → `submitChosen` (direct-submit types go straight to the wire; a payment/editable
  * candidate — e.g. `BuildUnit` — routes through `openConfirmFor` inside `submitAndReport` itself,
  * so this component doesn't need to know which). "open in console ▸" (doc 04 §4.1): when the
@@ -78,8 +73,6 @@ export function CommandChooser() {
 
   return (
     <div className="live-chooser" ref={ref} style={{ left, top }} role="menu">
-      {request.title && <div className="live-chooser__title">{request.title}</div>}
-      {request.explanation && <div className="live-chooser__explanation">{request.explanation}</div>}
       {request.candidates.map((cmd, i) => (
         <button
           key={`cmd-${i}`}

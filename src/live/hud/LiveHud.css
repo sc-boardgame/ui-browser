@@ -26,20 +26,6 @@
   font: 12px/1.4 system-ui, sans-serif;
 }
 
-/* [Doc .../iteration5/07 §B2] Optional heading/explanation for a chooser that isn't planet-scoped
-   even though it looks like a plain list (currently only RevealOrder, when >1 reveal is legal). */
-.live-chooser__title {
-  padding: 6px 8px 2px;
-  font-weight: 600;
-  color: #e8edf2;
-}
-.live-chooser__explanation {
-  padding: 0 8px 6px;
-  color: #9fb0c2;
-  font-size: 11px;
-  line-height: 1.35;
-}
-
 .live-chooser__row {
   display: block;
   width: 100%;
