@@ -33,17 +33,32 @@ import { getLiveCameraController } from '../../live/cameraRegistry'
 import { useBuildDragStore } from '../../live/buildDragStore'
 import { resolveBuildPlacementTarget } from '../../live/buildDrop'
 import { submitBuildPlacement } from '../../live/liveGestures'
+import { stagedToPaymentWire } from '../../live/buildPayment'
+import { useLiveStore } from '../../live/liveStore'
+import { useGameStore } from '../../state/gameStore'
 import { useBuildStagingStore } from '../../state/buildStagingStore'
 import { setPlacementGround, usePlacementStore } from '../../state/placementStore'
 import type { BuildDragApi } from './buildDragApi'
 import { useBuildStore } from './buildStore'
 import type { PlacedItem } from './buildComposition'
+import { unitCostFromTracks } from './buildCost'
+import type { ResourceCost } from '../../engine/types'
 
 /** A release within this many CSS pixels of the press reads as a click, not a drag. Matches the
  *  spirit of `sceneConstants.CLICK_TRAVEL_THRESHOLD_PX` (the planet click-vs-pan discriminator)
  *  but is deliberately its own, tighter constant: this press begins inside a small modal canvas
  *  where a 4px slip is already an intentional movement. */
 export const DRAG_THRESHOLD_PX = 4
+
+/** `unitDefId`'s printed cost, straight off the FULL catalog — every race's tracks flattened
+ *  together rather than filtered to the local player's own race first. Safe because
+ *  `BuildableUnitDef.unitDefId` is the wire-contract id and globally unique across races (no two
+ *  races share one); this sidesteps re-deriving "which race is the local player" (`BuildOverlay.tsx`'s
+ *  `RACE_BY_SLUG`/`leaderSlugFromHeroArt` dance) just to answer a lookup that doesn't need it. */
+function costOfUnit(unitDefId: string): ResourceCost {
+  const { terran, protoss, zerg } = useGameStore.getState().catalog.buildTracks
+  return unitCostFromTracks(unitDefId, [...terran, ...protoss, ...zerg])
+}
 
 /** True when a press→release travel of `(dx, dy)` CSS pixels should be treated as a CLICK (remove
  *  the parked item) rather than a DRAG. Pure; the boundary itself counts as a click. */
@@ -67,13 +82,23 @@ export function trackPlacementGround(clientX: number, clientY: number): void {
  *      ├─ capture the cart item BEFORE removing it (so restoreItem gets its original id + x/y)
  *      ├─ addPending(...)              → the provisional model on the board
  *      ├─ removeItem(...)              → it leaves the parking space
- *      ├─ await submitBuildPlacement(...)
- *      ├─ ok       → removePending; buildStagingStore.clear()
+ *      ├─ await submitBuildPlacement(..., cost)
+ *      ├─ ok       → removePending; buildStagingStore.consume(spent) — NOT clear() (see below)
  *      └─ rejected/error → removePending; buildStore.restoreItem(captured item)
  * ```
  *
  * The pending entry is created and destroyed inside this one awaited call, which is why no
  * re-seed subscription is needed to reap it (doc 04 §6).
+ *
+ * **Live-defect fix (reported from real use — full story in `live/buildPayment.ts`'s header):**
+ * an accepted build used to `buildStagingStore.clear()` unconditionally, wiping every staged
+ * worker even when the payment only needed some of them. Now it `consume`s exactly the
+ * `spent` map `stagedToPaymentWire` drew on for THIS submission — the remaining staged workers
+ * (and the minerals/gas they represent) stay right where the player left them, ready for the next
+ * placement in the same cart. `cost` is computed here (not in `live/**`, which may not import
+ * `hud/build/buildCost.ts`) from the FULL catalog — every race's tracks flattened together, since
+ * `unitDefId` strings are globally unique — so no race/leaderSlug derivation is duplicated from
+ * `BuildOverlay.tsx`.
  */
 export async function releasePlacementDrag(clientX: number, clientY: number): Promise<void> {
   const drag = usePlacementStore.getState().drag
@@ -97,17 +122,26 @@ export async function releasePlacementDrag(clientX: number, clientY: number): Pr
   })
   useBuildStore.getState().removeItem(drag.placedItemId)
 
-  const outcome = await submitBuildPlacement(
-    drag.unitDefId,
-    target.uiPlanetId,
-    target.areaIndex,
-    useBuildStagingStore.getState().staged,
-  )
+  // Captured in this same synchronous tick, before the await — guaranteed to be exactly what
+  // `submitBuildPlacement` itself reads/uses for the composition, so recomputing `spent` from
+  // them below (a pure, total function) is safe even if a re-seed lands mid-await.
+  const staged = useBuildStagingStore.getState().staged
+  const cost = costOfUnit(drag.unitDefId)
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const index = useLiveStore.getState().index
+
+  const outcome = await submitBuildPlacement(drag.unitDefId, target.uiPlanetId, target.areaIndex, staged, cost)
 
   usePlacementStore.getState().removePending(pendingId)
   if (outcome.kind === 'ok') {
     // The staged workers are now fixed by gamestate; the next re-seed renders them as placed.
-    useBuildStagingStore.getState().clear()
+    // Live-defect fix (see this file's + `live/buildPayment.ts`'s header): remove ONLY what was
+    // actually SPENT on the accepted payment — never `clear()` here, which would also wipe every
+    // surplus worker the player staged but didn't need for this one unit.
+    if (index) {
+      const composition = stagedToPaymentWire(staged, cards, cost, index)
+      if (composition.kind === 'ok') useBuildStagingStore.getState().consume(composition.spent)
+    }
     return
   }
   // Rejected or errored: the toast already named the reason (`submitBuildPlacement` reports it).

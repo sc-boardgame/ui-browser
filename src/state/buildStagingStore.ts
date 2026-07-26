@@ -18,9 +18,16 @@
  * through so `stageWorker` can refuse to stage past the pool. It is read on every call rather than
  * captured once because it can change under this store (e.g. a live snapshot update) independent
  * of `staged` itself.
+ *
+ * `consume(spent)` (Iteration 4 live-defect fix — `live/buildPayment.ts`'s header has the full
+ * story): called ONCE, from `hud/build/placementDrag.ts`'s `releasePlacementDrag`, after a
+ * `BuildUnit` is ACCEPTED, with the `spent` map `stagedToPaymentWire` composed the payment from.
+ * Removes only those workers; everything staged beyond what the cost needed stays put. `clear()`
+ * remains for the genuine reset case — the build overlay closing (doc 03 §9) — never for a
+ * successful build.
  */
 import { create } from 'zustand'
-import { stageWorker } from './buildStaging'
+import { consumeStaged, stageWorker } from './buildStaging'
 
 export interface BuildStagingStore {
   /** ui resource-card id (`res-<planet>-<n>` | `default-crystal` | `default-gas`) → staged
@@ -29,6 +36,9 @@ export interface BuildStagingStore {
   /** `available` = the pool's total worker count (`localPlayer.workers.available`) — only
    *  consulted for a positive `delta` (see `stageWorker`); pass it on every call, even a `-1`. */
   place: (cardId: string, delta: 1 | -1, available: number) => void
+  /** Remove exactly `spent` (ui-card id → amount) from `staged` — an accepted build's actual
+   *  payment, never the whole map. See the module header. */
+  consume: (spent: Readonly<Record<string, number>>) => void
   clear: () => void
 }
 
@@ -36,5 +46,6 @@ export const useBuildStagingStore = create<BuildStagingStore>((set) => ({
   staged: {},
   place: (cardId, delta, available) =>
     set((s) => ({ staged: stageWorker(s.staged, cardId, delta, available) })),
+  consume: (spent) => set((s) => ({ staged: consumeStaged(s.staged, spent) })),
   clear: () => set({ staged: {} }),
 }))

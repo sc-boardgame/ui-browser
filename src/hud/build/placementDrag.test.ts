@@ -14,6 +14,9 @@ import { useLiveStore } from '../../live/liveStore'
 import { setLiveSession } from '../../live/sessionRegistry'
 import type { ProjectionIndex } from '../../live/projection/projectView'
 import { PLANET_ID_MAPPING } from '../../live/projection/planetIdMap'
+import { useGameStore } from '../../state/gameStore'
+import { planetId, unitDefId } from '../../engine/types'
+import type { BuildingTrack, ResourceCardState } from '../../engine/types'
 import { useBuildStagingStore } from '../../state/buildStagingStore'
 import { getPlacementGround, setPlacementGround, usePlacementStore } from '../../state/placementStore'
 import { useUiStore } from '../../state/uiStore'
@@ -106,7 +109,10 @@ function index(): ProjectionIndex {
     routeIdByUiRoute: new Map(),
     planetIdMap: PLANET_ID_MAPPING,
     layout: {} as ProjectionIndex['layout'],
-    resourceCardIdByUiId: new Map<string, ResourceCardId>([['res-tarsonis-1', AREA_CARD]]),
+    resourceCardIdByUiId: new Map<string, ResourceCardId>([
+      ['res-tarsonis-1', AREA_CARD],
+      ['res-tarsonis-2', AREA_CARD_2],
+    ]),
   }
 }
 
@@ -132,8 +138,34 @@ function wireViewWithBuildFrame(planet: string): WirePlayerView {
 }
 
 const AREA_CARD: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 }
+const AREA_CARD_2: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 1 }
 
 const parked: PlacedItem = { id: 'placed-1', kind: 'unit', unitDefId: 'marine', x: 0.3, y: 0.7 }
+
+/** Marine costs 2 crystal — seeded into `gameStore.catalog.buildTracks` so `releasePlacementDrag`'s
+ *  `costOfUnit` (which flattens every race's tracks) resolves a real cost, exactly as it would from
+ *  a live-projected catalog (Iteration 4 live-defect fix, `live/buildPayment.ts`'s header). */
+const MARINE_TRACKS: BuildingTrack[] = [
+  {
+    track: 'FIRST',
+    buildingName: 'Barracks',
+    units: [{ unitDefId: unitDefId('marine'), name: 'Marine', cost: { crystal: 2, gas: 0 }, level: 1 }],
+  },
+]
+
+/** `res-tarsonis-1`/`res-tarsonis-2` as crystal cards — `stagedToPaymentWire` needs the TYPE
+ *  (`gameStore.localPlayer.resourceCards`), not just the wire mapping the `index()` below carries. */
+const CRYSTAL_CARDS: ResourceCardState[] = [
+  { id: 'res-tarsonis-1', planetId: planetId('tarsonis'), areaIndex: 0, type: 'crystal', value: 0, art: '', workersPlaced: 0 },
+  { id: 'res-tarsonis-2', planetId: planetId('tarsonis'), areaIndex: 1, type: 'crystal', value: 0, art: '', workersPlaced: 0 },
+]
+
+function seedCatalogAndCards(): void {
+  useGameStore.setState((s) => ({
+    catalog: { ...s.catalog, buildTracks: { ...s.catalog.buildTracks, terran: MARINE_TRACKS } },
+    localPlayer: { ...s.localPlayer, resourceCards: CRYSTAL_CARDS },
+  }))
+}
 
 function areaTarget(over: Partial<DropTarget> = {}): DropTarget {
   return {
@@ -163,6 +195,7 @@ describe('releasePlacementDrag', () => {
     usePlacementStore.setState({ drag: null, pending: [] })
     useBuildStore.setState({ items: [parked] })
     useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 2 } })
+    seedCatalogAndCards()
     useBuildDragStore.getState().setActive('marine')
     setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
     setLiveSession(null)
@@ -219,7 +252,67 @@ describe('releasePlacementDrag', () => {
     expect(sent.payment).toEqual([{ key: AREA_CARD, value: 2 }])
     expect(useBuildStore.getState().items).toEqual([]) // left the parking space
     expect(usePlacementStore.getState().pending).toEqual([]) // reaped on resolve
-    expect(useBuildStagingStore.getState().staged).toEqual({}) // accepted ⇒ staging cleared
+    expect(useBuildStagingStore.getState().staged).toEqual({}) // fully spent ⇒ nothing left staged
+  })
+
+  // ── Iteration 4 live-defect fix: the maintainer-reported bug ────────────────────────────────
+  //
+  // "When there is more resources available than a unit actually costs, the server rejects with
+  // IncorrectResourcePayment... the remaining workers should STAY on their resource cards and the
+  // available minerals should stay as well." Marine costs 2 crystal (`seedCatalogAndCards`); this
+  // stages 5 on ONE card so 3 must remain after an accepted build.
+  it('LIVE-DEFECT FIX: staged EXCEEDS cost → sends only the cost, and the surplus stays staged', async () => {
+    useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 5 } })
+    useUiStore.getState().registerDropTarget(areaTarget())
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), index())
+    useLiveStore
+      .getState()
+      .setLegal([cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })], 1)
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(10, 20)
+
+    const sent = submit.mock.calls[0]![0] as unknown as { payment: unknown }
+    expect(sent.payment).toEqual([{ key: AREA_CARD, value: 2 }]) // NOT all 5
+    // The 3 surplus workers (and the minerals they represent) stay exactly where they were staged.
+    expect(useBuildStagingStore.getState().staged).toEqual({ 'res-tarsonis-1': 3 })
+  })
+
+  it('LIVE-DEFECT FIX: staged spans two cards beyond the cost → only what was drawn on leaves staging', async () => {
+    // res-tarsonis-1 sorts before res-tarsonis-2, so the deterministic draw takes 2 from the first
+    // card and leaves the second (and any of the first's surplus, here none) untouched.
+    useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 2, 'res-tarsonis-2': 4 } })
+    useUiStore.getState().registerDropTarget(areaTarget())
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), index())
+    useLiveStore
+      .getState()
+      .setLegal([cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })], 1)
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(10, 20)
+
+    const sent = submit.mock.calls[0]![0] as unknown as { payment: unknown }
+    expect(sent.payment).toEqual([{ key: AREA_CARD, value: 2 }])
+    expect(useBuildStagingStore.getState().staged).toEqual({ 'res-tarsonis-2': 4 })
+  })
+
+  it('LIVE-DEFECT FIX: staged INSUFFICIENT for cost → the item is restored and staging is untouched', async () => {
+    useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 1 } }) // marine needs 2
+    useUiStore.getState().registerDropTarget(areaTarget())
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), index())
+    useLiveStore
+      .getState()
+      .setLegal([cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })], 1)
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(10, 20)
+
+    expect(submit).not.toHaveBeenCalled() // no fabricated short payment sent to the server
+    expect(useBuildStore.getState().items).toEqual([parked]) // rolled back, same id/position
+    expect(useBuildStagingStore.getState().staged).toEqual({ 'res-tarsonis-1': 1 }) // untouched
   })
 
   it('a REJECTION puts the item back with its ORIGINAL id and position, and keeps the staging', async () => {

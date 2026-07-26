@@ -55,3 +55,34 @@ export function stageWorker(
 function totalStaged(staged: Readonly<Record<string, number>>): number {
   return Object.values(staged).reduce((sum, n) => sum + n, 0)
 }
+
+/**
+ * `staged` minus exactly `spent` per card (Iteration 4 live-defect fix — docs .../iteration4/03
+ * §6's original reasoning is superseded, see `live/buildPayment.ts`'s header for the full story).
+ * The counterpart to `stageWorker`'s per-drag inc/dec, run ONCE after a build's payment has been
+ * ACCEPTED. `spent` is `buildPayment.ts`'s `stagedToPaymentWire`'s own `spent` map — exactly the
+ * ui-card ids/amounts the composed payment drew on, always a subset of `staged` by construction.
+ * Removes only those; every worker staged beyond what the cost needed is left exactly where the
+ * player put it — this is the maintainer's fix for "the server rejects because we pay more than
+ * the unit actually costs."
+ *
+ * Deliberately NOT `clear()`: that stays reserved for the genuine reset cases (the build overlay
+ * closing — doc 03 §9's "closing and reopening the build overlay does not resurrect stale staged
+ * workers"). This reducer is total even if a caller ever passed a `spent` entry bigger than what's
+ * actually staged (shouldn't happen — `spent` is a subset of `staged` by construction — but this
+ * stays fact-in/fact-out rather than trusting the caller): clamped at 0, same "no lingering zero
+ * entries" convention as `stageWorker`. Returns a NEW object; never mutates `staged`.
+ */
+export function consumeStaged(
+  staged: Readonly<Record<string, number>>,
+  spent: Readonly<Record<string, number>>,
+): Record<string, number> {
+  const result: Record<string, number> = { ...staged }
+  for (const [cardId, amount] of Object.entries(spent)) {
+    if (amount <= 0) continue
+    const next = Math.max(0, (result[cardId] ?? 0) - amount)
+    if (next === 0) delete result[cardId]
+    else result[cardId] = next
+  }
+  return result
+}

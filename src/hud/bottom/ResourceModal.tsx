@@ -188,7 +188,18 @@ function DraggableWorker(props: {
  * (`buildStagingStore.staged[cardId]`, draggable back to the pool, its own accent class
  * `resource-modal__card-workers--staged`). The snap-target anchor itself stays ENABLED in
  * `'staging'` (dropping a new pool worker here must still work) — only `'readonly'` disables the
- * anchor outright. */
+ * anchor outright.
+ *
+ * Bugfix ("worker snapping on the resource cards is now wrong", reported from live use of the
+ * build overlay's staging mode): `resource-modal__card-workers--staged` used to sit at `left: 46%`
+ * (ResourceModal.css) — further right than the FIXED badge, to keep the two from overlapping each
+ * other. But every resource card's printed value digit is baked into the art at the TOP-RIGHT
+ * corner, inside the same top strip a covered card exposes; a badge that wide (one worker cluster
+ * is ~65% of a 116px detail card's width at the doubled `--worker-icon-size-detail`) starting 46%
+ * in lands right on top of it — the reported defect. It is now horizontally CENTERED instead (see
+ * ResourceModal.css's comment on the class for the full reasoning and the accepted trade-off
+ * against the FIXED badge) — `top` is untouched, so it stays vertically centered on the same
+ * anchor as the FIXED badge and reachable/visible on a covered card exactly as item 6C intends. */
 function CardSnapOverlay(props: {
   cardId: string
   cardType: ResourceType

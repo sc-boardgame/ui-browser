@@ -21,6 +21,8 @@
 import { topFrame, withPayment } from 'sc-console/core'
 import type { Command, FmtCtx, LabelCtx } from 'sc-console/core'
 import { useConsoleStore } from '../console/consoleStore'
+import { useGameStore } from '../state/gameStore'
+import type { ResourceCost } from '../engine/types'
 import { isLiveMode } from './liveMode'
 import { useLiveStore } from './liveStore'
 import { getLiveSession } from './sessionRegistry'
@@ -302,12 +304,23 @@ export function submitBuildDrop(unitDefId: string, toUiPlanetId: string, toAreaI
  * `matchBuildUnitDrop` is unchanged and does the legality work: its `topFrame(wireView)` gate
  * already requires an open `BuildFrame` ON THE DROPPED-ON PLANET, which IS the brief's "only
  * during an actual building command" restriction — there is no client-side check to write.
+ *
+ * `cost` (Iteration 4 live-defect fix — full story in `buildPayment.ts`'s header): the unit's
+ * PRINTED cost, so `stagedToPaymentWire` composes a payment matching it exactly instead of sending
+ * every staged worker (the bug reported from live play — surplus staged resources made the server
+ * reject with `IncorrectResourcePayment`). Passed IN rather than looked up here because computing
+ * it needs `hud/build/buildCost.ts`'s `itemCost`, and `live/**` may not import `hud/**` (the import
+ * boundary is one-directional the other way) — the caller (`placementDrag.ts`) already has the
+ * live-projected `BuildingTrack[]`/`RaceBuildCosts` this needs. The staged workers' TYPES, on the
+ * other hand, come straight from `gameStore.localPlayer.resourceCards` (`state/**` is a boundary
+ * `live/**` may read) — no extra parameter needed for those.
  */
 export async function submitBuildPlacement(
   unitDefId: string,
   toUiPlanetId: string,
   toAreaIndex: number,
   staged: Readonly<Record<string, number>>,
+  cost: ResourceCost,
 ): Promise<SubmitOutcome> {
   const session = getLiveSession()
   const { legal, wireView, index } = useLiveStore.getState()
@@ -353,8 +366,26 @@ export async function submitBuildPlacement(
   const chosen = candidates[0]
   if (chosen?.['@type'] !== 'BuildUnit') return { kind: 'error', message: 'unexpected candidate' }
 
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const composition = stagedToPaymentWire(staged, cards, cost, index)
+  if (composition.kind === 'insufficient') {
+    // Reported live-defect fix's OTHER half: don't fabricate a short payment the server will
+    // reject anyway — this is a fact already knowable client-side (the same numbers the parking
+    // modal's "Available" readout already shows), not a legality judgement, so it's honest to
+    // short-circuit here rather than spend a round trip proving it.
+    const { needed, available } = composition
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message:
+        `not enough staged workers to pay for this build — needs ${needed.crystal} minerals/` +
+        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+
   // `chosen` is now narrowed to `BuildUnit` by the discriminant guard above — no cast anywhere.
-  const cmd = withPayment(chosen, stagedToPaymentWire(staged, index))
+  const cmd = withPayment(chosen, composition.wire)
   const outcome = await submitDirect(session, cmd)
   reportOutcome(outcome)
   return outcome

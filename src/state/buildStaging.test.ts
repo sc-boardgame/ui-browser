@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { stageWorker } from './buildStaging'
+import { consumeStaged, stageWorker } from './buildStaging'
 
 describe('stageWorker — Iteration 4, doc 03 §3', () => {
   it('adds a first worker to an empty map', () => {
@@ -82,6 +82,55 @@ describe('stageWorker — Iteration 4, doc 03 §3', () => {
 
     it('the clamp never lets the total go negative regardless of `available`', () => {
       expect(stageWorker({}, 'res-tarsonis-1', -1, 0)).toEqual({})
+    })
+  })
+})
+
+describe('consumeStaged — Iteration 4 live-defect fix (partial consumption, buildPayment.ts §*)', () => {
+  it('removes exactly the spent amount, leaving the surplus staged', () => {
+    expect(consumeStaged({ 'res-tarsonis-1': 5 }, { 'res-tarsonis-1': 2 })).toEqual({
+      'res-tarsonis-1': 3,
+    })
+  })
+
+  it('a card fully spent is removed entirely, not left at 0', () => {
+    expect(consumeStaged({ 'res-tarsonis-1': 2 }, { 'res-tarsonis-1': 2 })).toEqual({})
+  })
+
+  it('leaves cards not present in `spent` completely untouched', () => {
+    const staged = { 'res-tarsonis-1': 3, 'res-tarsonis-2': 4 }
+    expect(consumeStaged(staged, { 'res-tarsonis-1': 1 })).toEqual({
+      'res-tarsonis-1': 2,
+      'res-tarsonis-2': 4,
+    })
+  })
+
+  it('handles several cards spent at once (multi-type payment)', () => {
+    const staged = { 'res-tarsonis-1': 3, 'res-braken-1': 2, 'default-crystal': 1 }
+    const spent = { 'res-tarsonis-1': 3, 'res-braken-1': 1 }
+    expect(consumeStaged(staged, spent)).toEqual({ 'res-braken-1': 1, 'default-crystal': 1 })
+  })
+
+  it('an empty `spent` map is a no-op (still a new object)', () => {
+    const staged = { 'res-tarsonis-1': 3 }
+    const result = consumeStaged(staged, {})
+    expect(result).toEqual(staged)
+    expect(result).not.toBe(staged)
+  })
+
+  it('never mutates the input `staged` map', () => {
+    const staged = Object.freeze({ 'res-tarsonis-1': 5 })
+    consumeStaged(staged, { 'res-tarsonis-1': 2 })
+    expect(staged).toEqual({ 'res-tarsonis-1': 5 })
+  })
+
+  it('is total against an over-large spend: clamps at 0 rather than going negative', () => {
+    expect(consumeStaged({ 'res-tarsonis-1': 2 }, { 'res-tarsonis-1': 9 })).toEqual({})
+  })
+
+  it('ignores a non-positive spent entry', () => {
+    expect(consumeStaged({ 'res-tarsonis-1': 3 }, { 'res-tarsonis-1': 0 })).toEqual({
+      'res-tarsonis-1': 3,
     })
   })
 })
