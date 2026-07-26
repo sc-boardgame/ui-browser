@@ -52,9 +52,9 @@ route:
   host: game.starcraft.copjo.de
   # `edge` terminates TLS at the router with the default wildcard cert — the same posture every
   # other app on this cluster uses.
-  tls:
-    termination: edge
-    insecureEdgeTerminationPolicy: Redirect
+  # tls:
+  #  termination: edge
+  #  insecureEdgeTerminationPolicy: Redirect
   annotations: {}
   labels: {}
 
