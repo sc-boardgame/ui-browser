@@ -222,6 +222,16 @@
   justify-content: space-between;
   gap: var(--space-2);
   flex-shrink: 0;
+  /* [Doc .../iteration5/07 §B5] Modal.tsx renders the shared `.hud-modal__close` × as an
+     out-of-flow sibling of this content, positioned by Modal.css's own
+     `--hud-modal-close-size`/`--hud-modal-close-inset` custom properties — so it reserves NO
+     space in this in-flow flex row, and `justify-content: space-between` used to push `Clear`
+     flush against the content's right edge, exactly where the × floats above it. Reserve the ×'s
+     footprint here, in the ONE header that has its own right-aligned control, rather than
+     hard-coding a copy of Modal.css's geometry (which would silently rot the moment the close
+     button is resized) or giving `Modal.tsx` a `headerActions` slot (rejected — it would change
+     the shared modal's API for one consumer; see doc 07 §B5's "Rejected alternative"). */
+  padding-right: calc(var(--hud-modal-close-inset) + var(--hud-modal-close-size) + var(--space-2));
 }
 
 .parking-modal__clear {

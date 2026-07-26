@@ -39,12 +39,23 @@
   transition: opacity 120ms ease;
 }
 
+/* [Doc .../iteration5/07 §B5] Published as custom properties (not just literals baked into
+   `.hud-modal__close` below) so a caller whose OWN in-flow content also wants the top-right
+   corner (e.g. BuildOverlay.css's `.parking-modal__header`) can reserve exactly this much space
+   via `padding-right: calc(...)` instead of silently copying `24px`/`6px` — this file stays the
+   single source of truth for the close button's geometry, so a future resize here can't quietly
+   put a sibling control back underneath it. */
+.hud-modal {
+  --hud-modal-close-size: 24px;
+  --hud-modal-close-inset: 6px;
+}
+
 .hud-modal__close {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 24px;
-  height: 24px;
+  top: var(--hud-modal-close-inset);
+  right: var(--hud-modal-close-inset);
+  width: var(--hud-modal-close-size);
+  height: var(--hud-modal-close-size);
   display: flex;
   align-items: center;
   justify-content: center;
