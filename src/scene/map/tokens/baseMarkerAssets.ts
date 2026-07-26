@@ -38,3 +38,17 @@ export function baseMarkerArtSourceFile(leader: LeaderSlug): string {
 export function baseMarkerArt(leaderSlug: LeaderSlug): string {
   return `/assets/markers/bases/${leaderSlug}.jpg`
 }
+
+/** `leaderSlug` -> the public path of that leader's PROCESSED front-face-only `base.jpg` icon —
+ *  the Build modal's flat Base-page tile (`BuildingModal.tsx`'s `BasePage`) uses this, NOT
+ *  `baseMarkerArt`'s raw two-sided scan; the map's 3D `BaseMarker` keeps using the raw art
+ *  unchanged (`useBaseMarkerModel.ts` already trusts `square.obj`'s authored packed UV for that
+ *  case — see that hook's header — so it never needed a crop). Same recipe as
+ *  `buildAssets.ts`'s `moduleMarkerFrontArt` / `buildingMarkerFrontArt`: back face + border
+ *  dropped (crop rect from `moduleBaseFrontCrop.ts`'s hand-verified table), trimmed, alpha-keyed,
+ *  resized to fit 512x512. Pure, total, never throws — but, like `moduleMarkerFrontArt`, doesn't
+ *  itself guarantee the processed file exists; check `moduleBaseFrontCropRect(leaderSlug,
+ *  'base.jpg')` first if that matters (see `BuildingModal.tsx`'s `BasePage`). */
+export function baseMarkerFrontArt(leaderSlug: LeaderSlug): string {
+  return `/assets/markers/bases/${leaderSlug}-front.png`
+}

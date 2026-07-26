@@ -662,14 +662,25 @@ scan (`buildingMarkerArt`, NOT `buildingMarkerFrontArt` — that processed crop 
 tile only, see below).
 
 The FLAT modal tile (buildings/modules/base — §11.1's `<ImageTile>`) has no packed-UV geometry to
-exploit, so this pass did NOT attempt a new, unverified crop for modules/base there (the effort/risk
+exploit, so THIS pass did NOT attempt a new, unverified crop for modules/base there (the effort/risk
 of a rushed hand-measurement pass across six leaders was judged not worth it, and doc 09 itself
-offers "render honestly" as the alternative to a hand-verified crop table). Buildings alone have a
-real, already-shipped crop (`buildingMarkerFrontArt`, Iteration 4) and use it. Modules/base show the
-RAW, uncropped, two-sided scan on the flat tile — a real, visible imperfection (an "off"-looking
-tall image in the tile), honestly documented rather than covered by a guessed-and-possibly-wrong
-crop. See `10-known-limitations.md` for the tracked entry, and `moduleMarkerIcons.ts`'s own trailing
-doc comment for the full account.
+offers "render honestly" as the alternative to a hand-verified crop table). Buildings alone had a
+real, already-shipped crop (`buildingMarkerFrontArt`, Iteration 4) and used it; modules/base showed
+the RAW, uncropped, two-sided scan on the flat tile — a real, visible imperfection, honestly
+documented rather than covered by a guessed-and-possibly-wrong crop.
+
+**UPDATE (Iteration 5 follow-up).** The hand-measurement pass this section deferred is done.
+`src/hud/build/moduleBaseFrontCrop.ts` records a hand-verified per-(leader, file) front-band crop
+for all 22 real module/base files, measured the same way as `BUILDING_FRONT_OVERRIDE` — and, unlike
+the earlier failed higher-threshold detector retry (§3.4/§4's opening paragraph above), the
+measurement turned out reliable: every file has a pair of flat, matching-luminance border bands
+bounding the front face, visually spot-checked one file per race plus the one resolution outlier
+(`jimraynor/airsupportmodule.jpg`, 2048×2048). `buildAssets.ts`'s `moduleMarkerFrontArt` /
+`baseMarkerAssets.ts`'s `baseMarkerFrontArt` mirror `buildingMarkerFrontArt` exactly (crop, trim,
+alpha-key, resize, wired into `scripts/prep-assets.mjs`), and `BuildingModal.tsx` now renders those
+instead of the raw scan for modules/base too — degrading to the raw scan only if a future file were
+ever added without a fresh measurement pass (none exists today). See `10-known-limitations.md` for
+the resolved entry, and `moduleBaseFrontCrop.ts`'s own header for the full account.
 
 **§4 — the Base page.** One tile, `base.jpg` (`marker/modules/`, via the pre-existing
 `scene/map/tokens/baseMarkerAssets.ts`) on `square.obj`. Unlike buildings/modules, a base has a map

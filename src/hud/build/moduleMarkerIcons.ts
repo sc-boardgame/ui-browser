@@ -109,14 +109,21 @@ export function moduleMarkerFile(race: Race, moduleType: ModuleType): string {
  * the RAW two-sided module-marker scans are copied per leader (`moduleMarkerFilesForLeader`/
  * `moduleMarkerSourceFile`/`moduleMarkerArt` in `buildAssets.ts`, wired into
  * `scripts/prep-assets.mjs` beside the building-marker copy step), exactly like
- * `buildingMarkerArt`'s own raw copy predates `buildingMarkerFrontArt`'s processed one. Producing
- * a `moduleMarkerFrontArt`-equivalent PROCESSED front-face icon is deliberately NOT done in this
- * pass — it needs the same kind of per-leader hand-measurement pass that produced
- * `BUILDING_FRONT_OVERRIDE` (doc `iteration4/02-marker-art-processing.md`), which is real,
- * per-file visual-inspection work, not a mechanical port of the building thresholds. Flagged here
- * so whoever wires an actual `<ImageTile>`/`<ModelTile>` for the Modules or Base page does NOT
- * point it at the raw two-sided jpg — that would repeat the exact doubled-image defect this
- * codebase has already fixed three times.
+ * `buildingMarkerArt`'s own raw copy predates `buildingMarkerFrontArt`'s processed one.
+ *
+ * **UPDATE (Iteration 5 follow-up to Stream 8 — the flat-tile gap flagged below, resolved).** The
+ * hand-measurement pass this comment used to flag as future work is done:
+ * `src/hud/build/moduleBaseFrontCrop.ts` records a hand-verified per-(leader, file) front-band
+ * crop for every module marker AND `base.jpg` (22 files total), measured the same way
+ * `BUILDING_FRONT_OVERRIDE` was — see that module's header for the full account, including why the
+ * result is a checked-in table rather than a live detector even though (surprisingly) this
+ * family's border-band seam turned out MORE reliably measurable than the buildings' near-black
+ * one, not less. `buildAssets.ts`'s `moduleMarkerFrontArt` / `baseMarkerAssets.ts`'s
+ * `baseMarkerFrontArt` are the processed-icon path resolvers (mirroring `buildingMarkerFrontArt`
+ * exactly), wired into `scripts/prep-assets.mjs`'s own "Module/base front-face icons" step, and
+ * `BuildingModal.tsx`'s `BuildingsModulesPage`/`BasePage` now render those instead of the raw
+ * two-sided scan (falling back to the raw scan only if a future file is ever added without a
+ * fresh measurement pass — see `BuildingModal.tsx`'s own comments at each call site).
  *
  * **UPDATE (Iteration 5, Stream 8 part C — doc 09 §3/§4/§11.2 known-item, resolved).** The warning
  * above turned out to only apply to a FLAT `<img>`/`<ImageTile>` — a 3D MODEL is a different case,

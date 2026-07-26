@@ -90,12 +90,16 @@
  *     each leader's race-appropriate `marker/modules/*.jpg` — the three base-game `ModuleType`s
  *     (src/hud/build/moduleMarkerIcons.ts's `moduleMarkerFile`, resolved per leader by
  *     `buildAssets.ts`'s `moduleMarkerFilesForLeader`), skipping Zerg's absent Supply module
- *     (`MOD-BG-020`). Copied to `markers/modules/<leader>/<file>.jpg`. RAW copy only — like the
+ *     (`MOD-BG-020`). Copied to `markers/modules/<leader>/<file>.jpg`. RAW copy — like the
  *     building markers, these are confirmed TWO-SIDED scans (measured, see
- *     `moduleMarkerIcons.ts`'s trailing doc comment), but this family's seam is the leader's own
+ *     `moduleMarkerIcons.ts`'s trailing doc comment); this family's seam is the leader's own
  *     colour-bar hue rather than the building markers' near-black gap, so the existing
- *     `buildArtCrop.mjs` detector doesn't fire on it — no processed front-face icon is produced
- *     for this family yet (flagged as follow-up, not silently guessed at).
+ *     `buildArtCrop.mjs` detector doesn't fire on it. **Resolved, Iteration 5 follow-up**: see
+ *     "Module/base front-face icons" below — a hand-verified crop table
+ *     (`src/hud/build/moduleBaseFrontCrop.ts`) now produces a processed front-face icon for this
+ *     family too, same shape as the building markers' `-front.png` siblings. This raw copy stays —
+ *     the parking-canvas 3D model's `PackedMarker` still needs the untouched two-sided original
+ *     (see `buildModels.tsx`), only the flat tile switched to the processed icon.
  *   - PROCESSED marker icons (iteration 4, Stream A — docs/agents/tasks/iteration4/
  *     02-marker-art-processing.md): the three raw scans just above are physical, TWO-SIDED
  *     cardboard-token photographs, not icons — rendered raw they show a doubled trapezoid
@@ -146,7 +150,11 @@ import {
 } from '../src/live/projection/eventCardArtManifest.ts'
 import { CARD_BACK_SOURCE_DIR, CARD_BACK_SOURCE_EXT, LEADER_SLUGS } from '../src/state/cardBackArt.ts'
 import { transportArt, transportArtSourceFile } from '../src/scene/map/tokens/transportArt.ts'
-import { baseMarkerArt, baseMarkerArtSourceFile } from '../src/scene/map/tokens/baseMarkerAssets.ts'
+import {
+  baseMarkerArt,
+  baseMarkerArtSourceFile,
+  baseMarkerFrontArt,
+} from '../src/scene/map/tokens/baseMarkerAssets.ts'
 import {
   RESOURCE_COST_MARKERS_ART,
   RESOURCE_COST_MARKERS_SOURCE_FILE,
@@ -159,9 +167,11 @@ import {
   factionWorkerIconArt,
   moduleMarkerArt,
   moduleMarkerFilesForLeader,
+  moduleMarkerFrontArt,
   moduleMarkerSourceFile,
   transportIconArt,
 } from '../src/hud/build/buildAssets.ts'
+import { moduleBaseFrontCropRect } from '../src/hud/build/moduleBaseFrontCrop.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const __filename = fileURLToPath(import.meta.url)
@@ -549,6 +559,44 @@ async function processBuildingFrontIcon(srcPath, destPath, fileName) {
     .toFile(destPath)
 }
 
+/**
+ * Module/base front-face recipe (`src/hud/build/moduleBaseFrontCrop.ts`'s hand-verified table —
+ * see that module's header for the full measurement and why it's a checked-in table, not a live
+ * detector): crop the given `rect` (already the actual front band — no seam DETECTION here, unlike
+ * `processBuildingFrontIcon`), trim to content bbox, key the black-ish border field to alpha,
+ * resize to fit `BUILDING_ICON_MAX_SIZE`, write PNG. Reuses the SAME trim/alpha-key/resize
+ * constants as the building recipe (same underlying two-sided-scan-with-a-border-band shape, just
+ * a hand-measured rect instead of a detected one) rather than inventing a parallel set. Asserts
+ * the real source image's height matches `rect.sourceHeight` FIRST — a source-asset change (a
+ * re-scan, a different crop) must fail loudly here, not silently apply a now-wrong rectangle.
+ */
+async function processModuleBaseFrontIcon(srcPath, destPath, rect) {
+  const meta = await sharp(srcPath).metadata()
+  if (meta.height !== rect.sourceHeight) {
+    throw new Error(
+      `prep-assets: ${srcPath} is ${meta.height}px tall, but moduleBaseFrontCrop.ts's entry for `
+      + `${rect.leader}/${rect.fileName} was measured against ${rect.sourceHeight}px — re-measure `
+      + 'that entry before shipping (see moduleBaseFrontCrop.ts\'s header).',
+    )
+  }
+  // Materialize the extract to a real buffer before `.trim()` — chaining `.extract().trim()`
+  // directly (fine for `processBuildingFrontIcon`'s crops) throws libvips's "bad extract area" on
+  // at least one of this family's rects (reproduced against `arcturusmengsk/supplymodule.jpg`);
+  // forcing the extract to resolve first, then re-opening it as its own sharp pipeline for the
+  // trim step, sidesteps whatever vips-internal coordinate confusion causes that.
+  const extracted = await sharp(srcPath)
+    .extract({ left: 0, top: rect.top, width: meta.width, height: rect.height })
+    .png()
+    .toBuffer()
+  const img = sharp(extracted).trim({ threshold: BUILDING_TRIM_THRESHOLD })
+  const keyed = await keyToAlphaSharp(img, BUILDING_ALPHA_THRESHOLD)
+  await mkdir(dirname(destPath), { recursive: true })
+  await keyed
+    .resize({ width: BUILDING_ICON_MAX_SIZE, height: BUILDING_ICON_MAX_SIZE, fit: 'inside' })
+    .png()
+    .toFile(destPath)
+}
+
 async function main() {
   console.log(`Source: ${ASSETS_SRC}`)
   console.log(`Dest:   ${PUBLIC_ASSETS}\n`)
@@ -731,10 +779,11 @@ async function main() {
 
   // --- Module markers, per LEADER x per FILE (doc 09 §3.3/§3.4) — the three base-game
   // ModuleTypes' marker jpgs (src/hud/build/moduleMarkerIcons.ts's moduleMarkerFile /
-  // buildAssets.ts's moduleMarkerFilesForLeader), skipping Zerg's absent Supply module. RAW copy
-  // only — confirmed TWO-SIDED scans (same family as the building markers, see
-  // moduleMarkerIcons.ts's trailing doc comment), but the front-face crop isn't wired for this
-  // family yet, so nothing here should be painted onto a flat tile as-is. ---
+  // buildAssets.ts's moduleMarkerFilesForLeader), skipping Zerg's absent Supply module. RAW copy —
+  // confirmed TWO-SIDED scans (same family as the building markers, see moduleMarkerIcons.ts's
+  // trailing doc comment). The parking-canvas 3D model's PackedMarker (buildModels.tsx) still
+  // paints this untouched original; the flat tile now uses the PROCESSED front-face icon produced
+  // by the "Module/base front-face icons" step further down instead. ---
   console.log('\nModule markers — per-LEADER x per-FILE (untouched, RAW two-sided scan — see moduleMarkerIcons.ts):')
   for (const leader of LEADER_SLUGS) {
     for (const file of moduleMarkerFilesForLeader(leader)) {
@@ -780,6 +829,46 @@ async function main() {
       console.log(
         `  [building-front] ${leader}/${file} -> public/assets/${buildingMarkerFrontArt(leader, file).replace(/^\/assets\//, '')}`,
       )
+    }
+  }
+
+  // --- Module/base front-face icons — processed (doc 09 §3.4/§11.2 known-item, resolved: see
+  // src/hud/build/moduleBaseFrontCrop.ts's header for the full measurement). Uses a HAND-VERIFIED
+  // crop rect per (leader, file) — not detected at copy time — because this family's seam is a
+  // leader-colored border band, not the buildings' near-black gap, and an earlier detector retry
+  // against it produced unreliable per-leader results (see that module's header). Every module
+  // file `moduleMarkerFilesForLeader` names, plus every leader's `base.jpg`, has an entry; a
+  // (leader, file) pair without one is skipped here (logged, not thrown) and stays on the raw
+  // two-sided scan — `BuildingModal.tsx`'s tiles already degrade to that path for exactly this
+  // case, matching the "never guess a crop" rule this table's header explains. ---
+  console.log('\nModule/base front-face icons — processed (hand-verified crop, trimmed, alpha-keyed):')
+  for (const leader of LEADER_SLUGS) {
+    const jobs = [
+      ...moduleMarkerFilesForLeader(leader).map((file) => ({
+        fileName: file,
+        srcRel: moduleMarkerSourceFile(leader, file),
+        destUrl: moduleMarkerFrontArt(leader, file),
+      })),
+      {
+        fileName: 'base.jpg',
+        srcRel: baseMarkerArtSourceFile(leader),
+        destUrl: baseMarkerFrontArt(leader),
+      },
+    ]
+    for (const { fileName, srcRel, destUrl } of jobs) {
+      const rect = moduleBaseFrontCropRect(leader, fileName)
+      const destRel = destUrl.replace(/^\/assets\//, '')
+      if (!rect) {
+        console.warn(
+          `  [module-base-front] SKIPPED (no moduleBaseFrontCrop.ts entry yet): ${leader}/${fileName} — `
+          + 'flat tile falls back to the raw scan',
+        )
+        continue
+      }
+      const src = resolve(ASSETS_SRC, srcRel)
+      const dest = resolve(PUBLIC_ASSETS, destRel)
+      await processModuleBaseFrontIcon(src, dest, rect)
+      console.log(`  [module-base-front] ${leader}/${fileName} -> public/assets/${destRel}`)
     }
   }
 

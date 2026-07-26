@@ -458,25 +458,38 @@ server — see `docs/agents/tasks/iteration5/07-live-defects.md`):
   stays feature-free (no `headerActions` slot) — see doc 07 §B5 for why that slot was rejected.
 
 **Flagged in Iteration 5, Stream 8 part A (doc 09 §3.4) — module/base marker art needs its own crop
-pass — PARTIALLY RESOLVED in part C.** Module and base marker jpgs (`marker/modules/*.jpg`) are
-confirmed two-sided, like the building markers `buildArtCrop.mjs` already crops — but their seam is
-the leader's own colour-bar hue rather than the buildings' near-black gap, so the existing
-seam-detector doesn't fire on them, and an experimental higher-threshold retry produced unreliable,
-wildly different band heights per leader (76-314px, and two leaders with no detected seam at all).
-Part C investigated further and found this only mattered for a FLAT tile: `square.obj`/
-`Trapezoid.obj` are AUTHORED with a packed UV that already maps their two real geometric faces onto
-exactly this two-sided layout (the same technique `BaseMarker.tsx`/`useBaseMarkerModel.ts` already
-use, correctly, for `base.jpg`) — so the PARKING-CANVAS 3D MODEL for buildings/modules/base
-(`hud/build/buildModels.tsx`'s `PackedMarker`) now correctly paints the RAW scan, no crop needed.
-**Still open**: the FLAT modal tile (`<ImageTile>`, doc 09 §11.1's picker) has no packed-UV geometry
-to lean on, so modules/base still show the raw, uncropped, two-sided scan there — a real, visible
-imperfection (an "off"-looking tall image in the tile), same family as the pre-crop building tabs
-used to look (`TrackTab`'s own header). A processed front-face icon (a `moduleMarkerFrontArt`
-sibling) remains real, per-leader visual-measurement work in the shape of `BUILDING_FRONT_OVERRIDE`
-— not attempted in part C (judged not worth the risk of a rushed, unverified crop; doc 09 itself
-names "render honestly" as the accepted alternative). See
-`src/hud/build/moduleMarkerIcons.ts`'s trailing doc comment for the full measurement + the part C
-update, and [`13-build-modal.md`](./13-build-modal.md) §13.12.
+pass — RESOLVED (part C resolved the 3D case; a later follow-up resolved the flat-tile case too).**
+Module and base marker jpgs (`marker/modules/*.jpg`) are confirmed two-sided, like the building
+markers `buildArtCrop.mjs` already crops — but their seam is the leader's own colour-bar hue rather
+than the buildings' near-black gap, so the existing seam-detector doesn't fire on them, and an
+experimental higher-threshold retry produced unreliable, wildly different band heights per leader
+(76-314px, and two leaders with no detected seam at all). Part C investigated further and found
+this only mattered for a FLAT tile: `square.obj`/`Trapezoid.obj` are AUTHORED with a packed UV
+that already maps their two real geometric faces onto exactly this two-sided layout (the same
+technique `BaseMarker.tsx`/`useBaseMarkerModel.ts` already use, correctly, for `base.jpg`) — so the
+PARKING-CANVAS 3D MODEL for buildings/modules/base (`hud/build/buildModels.tsx`'s `PackedMarker`)
+correctly paints the RAW scan, no crop needed. **The flat modal tile (`<ImageTile>`, doc 09 §11.1's
+picker) is now resolved too.** A follow-up pass hand-measured all 22 real module/base files
+(`rowLuminanceMeans`, the same pure tool `buildArtCrop.mjs` exports, used only to MEASURE, not as a
+shipped detector) and found — somewhat surprisingly, given the failed threshold retry above — that
+this family's border-band seam is in fact very reliably locatable: every file has a pair of flat,
+matching-luminance row-runs (within 0.02-0.15 luminance units of each other) bounding the front
+face, visually confirmed for one file per race plus the one resolution outlier
+(`jimraynor/airsupportmodule.jpg`, 2048×2048 not 1024×1024). The result is a hand-verified,
+checked-in crop table — `src/hud/build/moduleBaseFrontCrop.ts`, mirroring
+`BUILDING_FRONT_OVERRIDE`'s precedent, with a colocated test (`moduleBaseFrontCrop.test.ts`) that
+re-derives each entry's border-luminance match from the real source scans whenever `../assets` is
+checked out, so the table can't silently drift from what's actually on disk. `buildAssets.ts`'s
+`moduleMarkerFrontArt` / `baseMarkerAssets.ts`'s `baseMarkerFrontArt` are the new processed-icon
+path resolvers (same recipe as `buildingMarkerFrontArt`: crop, trim, alpha-key, resize),
+wired into `scripts/prep-assets.mjs`'s "Module/base front-face icons" step, and
+`BuildingModal.tsx`'s `BuildingsModulesPage`/`BasePage` now render those instead of the raw
+two-sided scan (degrading to the raw scan only for a hypothetical future file added without a
+fresh measurement pass — none exists today; all 22 real files are covered). See
+`src/hud/build/moduleMarkerIcons.ts`'s trailing doc comment and `moduleBaseFrontCrop.ts`'s own
+header for the full account, and [`13-build-modal.md`](./13-build-modal.md) §13.12. Before/after
+crop comparison (4 files spanning all three races plus the 2048 resolution outlier):
+[`09b-module-base-flat-tile-crop-before-after.png`](../../agents/tasks/iteration5/09b-module-base-flat-tile-crop-before-after.png).
 
 **Iteration 5, Stream 8 part C — no inert/warning tint for parked buildings/modules/base.** Every
 OTHER parked kind (unit/worker/transport) dims to a warning opacity when no matching legal command
