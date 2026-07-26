@@ -227,6 +227,25 @@ Every one of these cost a failed pipeline run on `gitea.apps.example.com`:
 - **Only one runner, single-slot.** A hung job blocks everything behind it, and this Gitea
   version has no run-cancel API endpoint — kill the step's process in the job container, or
   restart the runner pod.
+- **Argo CD can create this Route's host and never change it.** Moving the app to
+  `game.starcraft.copjo.de` failed on the Route alone, with
+  `spec.host: ... you do not have permission to set the host field of the route` — the `admin`
+  ClusterRole grants only `create` on the `routes/custom-host` subresource, never `update`. The
+  rest of the sync applies, so the Deployment and ConfigMap carry the new value while the Route
+  still serves the old host, and it reads as "the change did not take". `bootstrap.yaml` now
+  carries the `argocd-route-host-admin` Role that closes it; re-apply that file once:
+
+  ```sh
+  oc apply -f deploy/argocd/bootstrap.yaml
+  oc auth can-i --list -n sc-boardgame \
+    --as=system:serviceaccount:openshift-gitops:openshift-gitops-argocd-application-controller \
+    | grep custom-host                    # -> [create update patch]
+  ```
+
+  Before that grant exists, `oc delete route ui-browser -n sc-boardgame` and let the next sync
+  recreate it — creating with a custom host *is* permitted. And note that
+  `oc auth can-i update routes/custom-host` answers `yes` either way: the CLI reads it as "update
+  the *route named* custom-host". Only the `--list` form above names the subresource.
 
 ### Prerequisite: mirror `ui-console` to Gitea too
 
