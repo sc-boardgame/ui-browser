@@ -59,7 +59,7 @@ type Screen =
 
 type BuildResult =
   | { empty: string; seq: number | undefined }
-  | { root: MenuNode[]; view: PlayerView; banner: string; seq: number | undefined }
+  | { root: MenuNode[]; view: PlayerView; banner: string; seq: number | undefined; legal: Command[] }
 
 export function DoMenu() {
   const { session } = useConsole()
@@ -73,6 +73,10 @@ export function DoMenu() {
   const [menuView, setMenuView] = useState<PlayerView | undefined>(undefined)
   const [banner, setBanner] = useState('')
   const [notice, setNotice] = useState<string[]>([])
+  // iteration 5 (doc 05 §4.1): the raw `legal-commands` list this menu was built from, threaded
+  // through to `ConfirmSend`/`ResolutionEditor` as `EditorProps.candidates` — see that module's
+  // header comment for why this (not a `MenuNode.collapsedCommands` extension) is the plumbing.
+  const [legalCommands, setLegalCommands] = useState<Command[]>([])
   const prevSeatRef = useRef(activeSeat)
 
   async function fetchAndBuild(): Promise<BuildResult> {
@@ -89,7 +93,7 @@ export function DoMenu() {
       catalog: session.catalog,
       routes: view.state.routes.map((r) => r.value),
     })
-    return { root, view, banner: contextBanner(view, session.catalog), seq: session.lastSeq }
+    return { root, view, banner: contextBanner(view, session.catalog), seq: session.lastSeq, legal }
   }
 
   async function openMenu() {
@@ -102,6 +106,7 @@ export function DoMenu() {
         return
       }
       setMenuView(r.view)
+      setLegalCommands(r.legal)
       setBanner(r.banner)
       dispatch({ type: 'open', root: r.root, seq: r.seq })
       setScreen({ kind: 'menu' })
@@ -122,6 +127,7 @@ export function DoMenu() {
         return true
       }
       setMenuView(r.view)
+      setLegalCommands(r.legal)
       setBanner(r.banner)
       dispatch({ type: 'open', root: r.root, seq: r.seq })
       // Explicit even though the `[refresh]` button call site is already on 'menu' (a no-op
@@ -145,6 +151,7 @@ export function DoMenu() {
         return
       }
       setMenuView(r.view)
+      setLegalCommands(r.legal)
       setBanner(r.banner)
       dispatch({ type: 'rebuild', root: r.root, seq: r.seq })
     } catch {
@@ -279,6 +286,7 @@ export function DoMenu() {
         command={screen.command}
         autoEdit={screen.autoEdit}
         view={menuView}
+        candidates={legalCommands}
         onSent={() => {
           if (source === 'mailbox') {
             setPendingConfirm(null)

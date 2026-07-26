@@ -380,6 +380,32 @@ does not by itself make an accidental few-pixel slip any more or less likely to 
 If click-vs-remove still reads as too easy to trigger once live testing resumes, that is a follow-up
 tuning question, not something this fix changed.
 
+### Iteration 5 summary (Stream 5 — console panel M10/M11 catch-up)
+
+[`../../agents/tasks/iteration5/README.md`](../../agents/tasks/iteration5/README.md) catches the
+console panel up to engine M10 (Research/modules/buildings/special orders) and M11 (Event-card
+effects). Streams 1–4 land the wire/command/formatting work in the sibling `sc-console/core`;
+Stream 5 (doc 05) is the React surface with no `core` equivalent — a fifth editor
+(`ResolutionEditor.tsx`) for the new `eventCardResolution` aspect, two new Overview screens
+(`research`/`eventcards`), and `contextBanner`/`screenSelection` M10/M11 branches. Full as-built
+detail: [`11-console-panel.md` §11.12](./11-console-panel.md#1112-iteration-5-the-m1011-catch-up-event-card-resolution-editor-two-new-screens).
+
+One deviation from doc 05's literal wording:
+
+| Deviation | What | Why |
+|---|---|---|
+| Candidate-list plumbing (doc 05 §4.1) | Doc 05's "recommended" approach: extend `sc-console`'s `MenuNode` with a `collapsedCommands` field at collapse time, threaded through `menuNav`'s confirm screen into `EditorProps.candidates`. | This stream's `ui-console` checkout is a **read-only reference** (its Iteration-5 work is already landed and owned elsewhere) — extending a sibling-repo type wasn't available. Shipped instead: `DoMenu.tsx` keeps the raw `legal` array it already fetched via `session.legalCommands()` to build the menu tree in local state, threaded straight through `ConfirmSend` into `EditorProps.candidates?: Command[]`. `ResolutionEditor` calls the already-exported `candidateResolutionsFor(candidates, cmd.cards, card)` to filter it — the same "no second fetch, no `legalSeq` race" property the doc's recommendation was after, without a sibling-repo edit. Recorded in `editorTypes.ts`'s header comment. |
+
+Also absorbed, not a deviation but worth recording: Stream 3 (sibling repo) changed `buildMenuTree`
+so a command type with exactly one legal candidate hoists to a top-level LEAF instead of a
+one-child GROUP (`decline event cards (1)` → enter → `decline event cards` was two keystrokes for
+no information). `menuNav.test.ts`'s pre-existing M9 fixture (8 command types, one candidate each)
+asserted the old "always wrap in a group" shape and started failing when the sibling's `dist/`
+picked up the change; its assertion was updated to the new, intended shape rather than weakened.
+
+Test count: **106 files / 1848 tests** (1 known-failing, the `menuNav.test.ts` case above) →
+**107 files / 1873 tests**, 0 failures.
+
 ### Iteration 2 / 2.1 summaries
 
 | Area | Plan | As-built | Where |

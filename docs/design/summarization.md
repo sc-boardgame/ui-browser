@@ -91,19 +91,26 @@ npm install
 npm run dev          # Vite dev server
 npm run build         # tsc -b && vite build — must be clean (no type errors)
 npm run lint           # oxlint — should print nothing on success
-npm test                # vitest run — 96 files, 1614 tests, all should pass (post-Iteration-4;
-                         # after several live-testing bug-fix passes: z-axis-removal/per-leader-
-                         # order-marker (55 files/697 tests), planet/combat-card/resource-card art
-                         # coverage (57 files/789 tests), then THREE order-marker REGRESSION
-                         # fixes — wrong-shaped defend.jpg, a Mengsk-only fallback that broke
-                         # ownership again, then a rotation shipped backwards (revealed orders
-                         # showed the generic back, face-down orders showed the icon) — landing
-                         # at 57 files/796 tests (Phase 3 itself landed at 721 tests); the build
-                         # overlay (`src/hud/build/**`) then landed on top, pre-Iteration-4, taking
-                         # the suite to 87 files/1369 tests (Iteration 4's measured baseline); its
-                         # five commits — art processing, modal coupling, Minerals/staging,
-                         # parking→map placement, and the merge that fixed a real id-space bug —
-                         # land at 96 files/1614 tests; see 09-testing.md / 10-known-limitations.md)
+npm test                # vitest run — 107 files, 1873 tests, all should pass (post-Iteration-5
+                         # Stream 5; post-Iteration-4: z-axis-removal/per-leader-order-marker (55
+                         # files/697 tests), planet/combat-card/resource-card art coverage (57
+                         # files/789 tests), then THREE order-marker REGRESSION fixes — wrong-
+                         # shaped defend.jpg, a Mengsk-only fallback that broke ownership again,
+                         # then a rotation shipped backwards (revealed orders showed the generic
+                         # back, face-down orders showed the icon) — landing at 57 files/796 tests
+                         # (Phase 3 itself landed at 721 tests); the build overlay
+                         # (`src/hud/build/**`) then landed on top, pre-Iteration-4, taking the
+                         # suite to 87 files/1369 tests (Iteration 4's measured baseline); its five
+                         # commits — art processing, modal coupling, Minerals/staging, parking→map
+                         # placement, and the merge that fixed a real id-space bug — land at 96
+                         # files/1614 tests; Iteration 5 Stream 5 (the console panel's M10/M11
+                         # catch-up — the fifth editor `ResolutionEditor.tsx`, two new Overview
+                         # screens, `contextBanner`/`screenSelection` M10/M11 branches) adds 2 test
+                         # files (`resolutionSteps.test.ts`, new) and extends 4 more
+                         # (`menuNav.test.ts` — the M9 hoisted-leaf assertion fix,
+                         # `screenBuilders.test.ts`, `screenSelection.test.ts`,
+                         # `contextBanner.test.ts`), landing at 107 files/1873 tests; see
+                         # 09-testing.md / 10-known-limitations.md)
 ```
 
 Toolchain (from `package.json`, `"version": "0.0.0"`, no `engines` pin): React 19.2, `three` 0.185,
@@ -460,14 +467,35 @@ src/
     EventFeed.tsx + .css                  — live event narration via `formatEvent`, dimmed seq
                                             prefix (browserAnsi.padSeq), auto-scroll-unless-
                                             scrolled-up
-    ScreenView.tsx + .css, ScreenTabs        — the 7 ui-console screens rendered via
-                                              screenBuilders.ts, raw-JSON toggle, context-aware
-                                              default screen
-    screenSelection.ts, useScreenAutoSelect.ts — pure `defaultScreen(view)` (battle/setup/board)
-                                                 + the "stop auto-selecting once user picks a tab"
-                                                 policy
+    ScreenView.tsx + .css, ScreenTabs        — [Iter. 5, doc 05 §4] now the 9 `sc-console`
+                                              screens rendered via screenBuilders.ts (the M10/M11
+                                              catch-up's `research`/`eventcards` joined the
+                                              pre-existing 7 — Option A, doc 04 §4.4/§4.5: separate
+                                              screens, not folded into `player`), raw-JSON toggle,
+                                              context-aware default screen; the tab strip already
+                                              wraps onto a 2nd row at 9 tabs
+                                              (`.console-tabs{flex-wrap:wrap}`, no CSS change needed)
+    screenSelection.ts, useScreenAutoSelect.ts — pure `defaultScreen(view)` (battle/research/
+                                                 eventcards/setup/board — [Iter. 5] gained the
+                                                 ResearchFrame/RegroupingFrame branches) + the "stop
+                                                 auto-selecting once user picks a tab" policy
     screenBuilders.ts                          — pure ScreenKey → `sc-console/core` build*
-                                                 dispatch table
+                                                 dispatch table ([Iter. 5] + `buildResearch`/
+                                                 `buildEventCards` cases)
+    contextBanner.ts                             — pure "why these commands are on offer" banner
+                                                   `DoMenu.tsx` derives from the view's top frame
+                                                   (extracted during the M9 catch-up so `DoMenu.tsx`
+                                                   stays components-only); `battleBanner` is its own
+                                                   export, tested separately. [Iter. 5, doc 05 §4]
+                                                   gained a `ResearchFrame` case, pending-roster
+                                                   facets on `PlanningFrame`/`RegroupingFrame`
+                                                   (`pendingPreemptiveActionChoices`/
+                                                   `pendingUnexpectedActionChoices`/
+                                                   `pendingStrategyChoices`/`owesDiscard`), and two
+                                                   more `battleBanner` facets —
+                                                   `mustPlayCardsFirstFaceUp`/`pendingAdaptiveDraw`
+                                                   — appended additively so every pre-iteration-5
+                                                   fixture (both null) renders unchanged
     connectionLabel.ts                           — StreamState → live/reconnecting/resyncing/
                                                    offline label
     browserAnsi.ts                                — padSeq + colorForPlayer (playerColor reuse) —
@@ -476,18 +504,45 @@ src/
                                                       incl. orderStacks for planet-named reveal-
                                                       order labels, lazy children, context banner,
                                                       rebuilds whenever lastSeq advances — incl.
-                                                      after your own accepted command)
+                                                      after your own accepted command); [Iter. 5]
+                                                      also keeps the raw `legal` list it fetched in
+                                                      local state (`legalCommands`), threaded to
+                                                      `ConfirmSend`/`ResolutionEditor` as
+                                                      `EditorProps.candidates` — see
+                                                      `editorTypes.ts`/`resolutionSteps.ts` below
     menuNav.ts                                        — pure `menuReducer` (open/push/pop/rebuild)
                                                         — component-local nav state, never in
-                                                        consoleStore
+                                                        consoleStore. [Iter. 5] `buildMenuTree`
+                                                        (sibling `sc-console/core`) changed so a
+                                                        command type with exactly one legal
+                                                        candidate hoists to a top-level LEAF instead
+                                                        of a one-child GROUP — `menuNav.test.ts`'s
+                                                        M9 fixture updated to assert the new shape
     ConfirmSend.tsx                                     — labelCommand + toWireJson preview +
                                                           Send/Edit/Back; ApiVersionError →
-                                                          blocking banner
+                                                          blocking banner; [Iter. 5] threads
+                                                          `candidates` through to the active
+                                                          editor's `EditorProps` and registers
+                                                          `ResolutionEditor` under the new
+                                                          `'eventCardResolution'` aspect
     submit.ts                                            — pure runSubmit outcome classifier
                                                            (sent/reject-editable/reject-sticky/
                                                            error/fatal)
-    editorTypes.ts                                        — shared `EditorProps` for the four
-                                                            editors below
+    editorTypes.ts                                        — shared `EditorProps` for the five
+                                                            editors below. [Iter. 5] gained
+                                                            `candidates?: Command[]` — the raw
+                                                            `legal-commands` list `DoMenu` already
+                                                            fetched, `ResolutionEditor`'s exclusive
+                                                            use (doc 05 §4.1's plumbing decision,
+                                                            adapted: the doc's literal
+                                                            recommendation was a `MenuNode.
+                                                            collapsedCommands` extension in
+                                                            `sc-console`, but that sibling is a
+                                                            READ-ONLY reference checkout for this
+                                                            stream, so the already-fetched list is
+                                                            threaded through props instead — same
+                                                            "no second fetch, no `legalSeq` race"
+                                                            property, no sibling-repo edit)
     PaymentEditor.tsx, CardSetEditor.tsx,
     RetreatEditor.tsx, StartingForcesEditor.tsx              — thin React drivers over
                                                                `sc-console/core`'s pure payment/
@@ -499,14 +554,67 @@ src/
                                                                deferred manual-compose/raw-send
                                                                stretch is a disabled
                                                                `[manual compose]` placeholder in
-                                                               DoMenu.tsx
+                                                               DoMenu.tsx. [Iter. 5] `CardSetEditor`
+                                                               now switches on `command['@type']`
+                                                               to pick `recoverableCardChoices`
+                                                               (`UseSpecializedStrategy` — own
+                                                               discard pile + own combat-card draw
+                                                               pile) vs. the pre-existing
+                                                               `cardSetChoices` (`DiscardCombatCards`
+                                                               — hand); both return the same
+                                                               `CardChoice[]` shape with the source
+                                                               already baked into `.label`
+    ResolutionEditor.tsx                                      — [Iter. 5, NEW — doc 05 §3] the
+                                                               fifth editor, for the new
+                                                               `eventCardResolution` aspect
+                                                               (`PlayEventCard`): a small wizard,
+                                                               one step per card in `cmd.cards` that
+                                                               actually needs a resolution (a
+                                                               two-card Versatile-Strategy play can
+                                                               mix one that does with one that
+                                                               doesn't), branch-select for the two
+                                                               printed-OR designs, then one sub-form
+                                                               per of the 12 `ResolutionModel` kinds
+                                                               — all driven by `sc-console/core`'s
+                                                               `resolutionModelsFor`/`toResolution`
+                                                               via the colocated `resolutionSteps.ts`
+                                                               (kept components-only per this repo's
+                                                               react-refresh convention). Every
+                                                               option list is seed-then-deviate (a
+                                                               "— enter manually —" fallback
+                                                               alongside every `<select>`, same
+                                                               contract as `PaymentEditor`); the two
+                                                               purchase kinds nest a payment via a
+                                                               small `InlinePaymentStep` that reuses
+                                                               `PaymentEditor`'s underlying PURE core
+                                                               functions (not the component itself —
+                                                               see the file's header comment for why)
+    resolutionSteps.ts                                        — [Iter. 5, NEW] pure "which cards
+                                                               need a resolution editor, and what
+                                                               model(s) each needs" computation
+                                                               `ResolutionEditor.tsx` drives —
+                                                               mirrors `ui-console/src/tui/
+                                                               editors.ts`'s `runResolutionEditor`
+                                                               loop, minus its re-fetch (see
+                                                               `editorTypes.ts` above)
     connectionConfig.test.ts, importBoundary.test.ts,
     consoleStore.test.ts, sessionWiring.test.ts,
     sessionActions.test.ts, menuNav.test.ts, submit.test.ts,
     screenSelection.test.ts, connectionLabel.test.ts,
-    browserAnsi.test.ts, screenBuilders.test.ts                — 11 new test files (see below);
-                                                                  importBoundary.test.ts guards
-                                                                  that console/** imports only
+    browserAnsi.test.ts, screenBuilders.test.ts,
+    resolutionSteps.test.ts                                     — 11 Phase-2 test files + [Iter. 5,
+                                                                  NEW] `resolutionSteps.test.ts`
+                                                                  (step-building, the cap notice
+                                                                  present/absent, and a redaction
+                                                                  test pinning that a `DrawnUnread`
+                                                                  event card is never named — see
+                                                                  below); `contextBanner.test.ts`
+                                                                  (pre-existing, from the M9
+                                                                  catch-up) and `screenBuilders.
+                                                                  test.ts`/`screenSelection.test.ts`
+                                                                  extended with the Iter. 5 cases
+                                                                  above; `importBoundary.test.ts`
+                                                                  guards that console/** imports only
                                                                   `sc-console/core`, never
                                                                   ui-console/src/tui, core test
                                                                   files, or node:*

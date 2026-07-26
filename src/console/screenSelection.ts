@@ -13,6 +13,13 @@
  *
  * Pure function of `PlayerView | undefined` only, so it's trivially unit-testable against a
  * minimal fake view (only `state.flow.stack` matters here) with no session/network involved.
+ *
+ * Iteration 5 (doc 05 §4): two more top-frame branches, same pattern as `battle` — a `ResearchFrame`
+ * is the CURRENT frame exactly while a Research order is open, so its presence on top is a direct
+ * proxy, no extra fetch needed; a `RegroupingFrame` picks `eventcards` only at `PLAY_EVENT_CARDS` or
+ * while a Strategy-card roster (`pendingStrategyChoices`) is still open — every other Regrouping
+ * step (discard, resource loss/gain, worker retrieval, conquest points, victory checks) has nothing
+ * screen-worthy to show here and falls through to `board`.
  */
 import { findFrame, topFrame } from 'sc-console/core'
 import type { PlayerView } from 'sc-console/core'
@@ -21,7 +28,17 @@ import type { ScreenKey } from './consoleStore'
 export function defaultScreen(view: PlayerView | undefined): ScreenKey {
   if (!view) return 'board'
   const top = topFrame(view)
-  if (top?.['@kind'] === 'BattleFrame') return 'battle'
+  switch (top?.['@kind']) {
+    case 'BattleFrame':
+      return 'battle'
+    case 'ResearchFrame':
+      return 'research'
+    case 'RegroupingFrame':
+      if (top.step === 'PLAY_EVENT_CARDS' || top.pendingStrategyChoices.length > 0) return 'eventcards'
+      break
+    default:
+      break
+  }
   if (findFrame(view, 'SetupFrame')) return 'setup'
   return 'board'
 }

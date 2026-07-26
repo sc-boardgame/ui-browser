@@ -26,8 +26,19 @@ import { clearEventTail, loadConnection, loadEventTail, saveConnection, saveEven
 
 /** Which panel screen is currently showing (Stream C renders each via the matching `core`
  *  `build*` function). 'status' needs no view — it renders from the connection/notices/status
- *  fields directly; every other screen is view-backed (re-rendered from `view` on refresh). */
-export type ScreenKey = 'status' | 'board' | 'planet' | 'player' | 'hand' | 'battle' | 'setup'
+ *  fields directly; every other screen is view-backed (re-rendered from `view` on refresh).
+ *  `'research'`/`'eventcards'` (iteration 5, doc 04 §4.4/§4.5's Option A — separate screens, NOT
+ *  folded into `'player'`) dispatch to `core`'s new `buildResearch`/`buildEventCards`. */
+export type ScreenKey =
+  | 'status'
+  | 'board'
+  | 'planet'
+  | 'player'
+  | 'hand'
+  | 'battle'
+  | 'setup'
+  | 'research'
+  | 'eventcards'
 
 /** Ring-buffer caps — keep the store from growing unbounded across a long game. */
 export const EVENT_TAIL_CAP = 200

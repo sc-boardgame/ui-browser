@@ -24,7 +24,20 @@ import { buildScreenLines } from './screenBuilders'
 import { useStatusLine } from './useStatusLine'
 import './ScreenView.css'
 
-const SCREENS: ScreenKey[] = ['status', 'board', 'planet', 'player', 'hand', 'battle', 'setup']
+// Iteration 5 (doc 05 §4): 'research'/'eventcards' join the tab strip — nine tabs now. The strip
+// already wraps onto a second row (`.console-tabs { flex-wrap: wrap }`, ScreenView.css) rather than
+// overflowing or clipping, so no CSS change was needed for the two new entries.
+const SCREENS: ScreenKey[] = [
+  'status',
+  'board',
+  'planet',
+  'player',
+  'hand',
+  'battle',
+  'setup',
+  'research',
+  'eventcards',
+]
 
 export function ScreenTabs({ onManualSelect }: { onManualSelect: () => void }) {
   const screen = useConsoleStore((s) => s.screen)
