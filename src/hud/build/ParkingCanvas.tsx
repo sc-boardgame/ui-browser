@@ -21,6 +21,19 @@
  * The item being dragged hides here for the duration, exactly as `UnitGroupTokens` hides the unit
  * group being dragged on the map.
  *
+ * Iteration 4 FOLLOW-UP (a live-use defect report + maintainer decision — see
+ * `parkingDraggability.ts`'s header and `docs/design/ui-design/08-deviations.md`): the item-5 gate
+ * used to be all-or-nothing (`live && kind === 'unit' && buildableNow`) — with no active Build
+ * order, NOTHING was ever draggable, so a press always fell through to click-to-remove, which
+ * reads exactly like the reported symptom ("left click is bound to remove unit"). The gate is now
+ * "always allow, but show it's illegal": `draggable` no longer depends on `buildableNow` at all
+ * (`parkingUnitDraggability`), so the flow can be exercised without an active order; `legalNow`
+ * still reports the presence-check and drives an inert/warning tint ON THE MODEL ITSELF (below) —
+ * the same `opacity`-based vocabulary `BuildableUnits.css`'s `--inert` tile already uses, not a new
+ * visual language. The server is still the only legality authority: a drop with no matching legal
+ * command fails cleanly through `submitBuildPlacement`/`releasePlacementDrag`'s existing rollback,
+ * exactly as it already did for a drop in the wrong area.
+ *
  * `startDrag` arrives as a PROP rather than via `useBuildDrag()` inside this canvas: these models
  * live in a separate R3F reconciler, so the context is read once in `ParkingSpaceModal` (plain
  * DOM, unambiguously under `<BuildDragProvider>`) and threaded down — the same shape `onHoverItem`
@@ -37,12 +50,18 @@ import { BuildLights, ModelView } from './buildModels'
 import type { BuildDragApi } from './buildDragApi'
 import { useBuildStore } from './buildStore'
 import { useParkingItemPress } from './placementDrag'
+import { parkingUnitDraggability } from './parkingDraggability'
 import type { PlacedItem } from './buildComposition'
 
 /** World extent the normalized (0..1) parking area maps onto (world units — models are ~0.4 tall,
  *  see `UNIT_MODEL_HEIGHT`). Width across X, depth across Z. */
 const PARKING_WORLD_WIDTH = 3.0
 const PARKING_WORLD_DEPTH = 1.6
+
+/** Opacity for a draggable-but-not-currently-legal parked unit — matches
+ *  `BuildableUnits.css`'s `.hud-buildable-units__tile--inert` value exactly (the repo's existing
+ *  disabled/hint vocabulary), not a new number tuned for this canvas. */
+const INERT_OPACITY = 0.45
 
 /** Normalized (x, y) in [0,1] -> world [x, 0, z]: centered on the area, y (screen-vertical) mapped
  *  to Z depth so the bottom of the drop area sits nearer the camera. */
@@ -74,11 +93,16 @@ function ParkedItem({
   const removeItem = useBuildStore((s) => s.removeItem)
   const draggedId = usePlacementStore((s) => s.drag?.placedItemId ?? null)
   const live = useIsLiveMode()
-  // Presence check only — no client-side rulebook. Same gate `BuildableUnits` uses for its tiles
-  // (doc 04 §7): a parked unit is map-draggable only while the server offers a `BuildUnit` for it
-  // SOMEWHERE; per-area legality stays with `AreaMarkers`' `accepts` highlighting.
+  // Presence check only — no client-side rulebook (hookup guide §3.1). `buildableNow` no longer
+  // GATES the drag (see this file's header + `parkingDraggability.ts`) — it only drives whether
+  // the model reads as inert/illegal below. Per-area legality stays with `AreaMarkers`' `accepts`
+  // highlighting.
   const buildableNow = useBuildableNow(item.unitDefId ?? '')
-  const draggable = live && item.kind === 'unit' && buildableNow
+  const { draggable, legalNow } = parkingUnitDraggability({ live, kind: item.kind, buildableNow })
+  // "Always allow, but show it's illegal": a draggable unit with no legal BuildUnit right now
+  // dims to the SAME opacity `BuildableUnits.css`'s `.hud-buildable-units__tile--inert` uses, so
+  // the vocabulary reads as one system rather than a second invented affordance.
+  const opacity = draggable && !legalNow ? INERT_OPACITY : 1
 
   const onPointerDown = useParkingItemPress({
     item,
@@ -110,6 +134,7 @@ function ParkedItem({
         color={color}
         leaderSlug={leaderSlug}
         position={toWorld(item)}
+        opacity={opacity}
       />
     </group>
   )

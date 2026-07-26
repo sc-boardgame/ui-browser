@@ -96,7 +96,22 @@ export interface BuildableUnitDef {
   unitDefId: UnitDefId
   name: string // printed name, e.g. 'Siege Tank'
   cost: ResourceCost
+  // The building LEVEL that unlocks this unit (1-based, matches the wire `BuildingDef.level`
+  // that produced it — see `projectBuildTracks` in `projectCatalog.ts`). NOT a UI-computed
+  // guess: carried straight through from the catalog so `availableBuildTracks`
+  // (`src/hud/build/buildAvailability.ts`) can filter a track's units down to what the player
+  // has actually built, without re-deriving level from array position.
+  level: number
 }
+
+/** One of a race's three Build-order track ids (`BLG-BG-*`'s FIRST/SECOND/THIRD). Also the key
+ *  space of `LocalPlayerState.buildingLevels` (the player's own real per-track building level) —
+ *  shared so the two line up without a second string-literal union drifting out of sync. */
+export type BuildingTrackId = 'FIRST' | 'SECOND' | 'THIRD'
+
+/** One player's real per-track building level (absent = 0 = not built yet) — see
+ *  `LocalPlayerState.buildingLevels`'s own doc comment for where this comes from on the wire. */
+export type BuildingLevels = Partial<Record<BuildingTrackId, number>>
 
 /**
  * One of a race's three Build-order tabs (`BLG-BG-*`'s FIRST/SECOND/THIRD building track —
@@ -110,9 +125,16 @@ export interface BuildableUnitDef {
  * now the same RAW wire id space (see `BuildableUnitDef`'s own doc above), `Catalog.units` is
  * keyed by ALL catalog units while a track only unlocks a subset, and carrying name/cost directly
  * on each `BuildableUnitDef` means the modal never has to perform that lookup at all.
+ *
+ * `units` here is the STATIC, catalog-wide roster (every level's unlock, for every player of that
+ * race) — it is NOT gated by any one player's actual progress. A consumer that needs "what THIS
+ * player can currently build" must run this through `availableBuildTracks`
+ * (`src/hud/build/buildAvailability.ts`) against that player's own `LocalPlayerState
+ * .buildingLevels` first — see that module's header for why this split exists (a live defect
+ * fixed in Iteration 4's follow-up: the modal used to render this static roster directly).
  */
 export interface BuildingTrack {
-  track: 'FIRST' | 'SECOND' | 'THIRD'
+  track: BuildingTrackId
   buildingName: string // the track's own building's printed name, e.g. 'Barracks'
   units: BuildableUnitDef[] // ordered by the unlocking building's level
 }
@@ -306,6 +328,15 @@ export interface LocalPlayerState {
   // compact summary panel (03 §2). Both are shown verbatim; the UI never computes totals.
   workers: WorkerPoolState
   resourceSummary: { crystal: ResourceSummary; gas: ResourceSummary }
+  // NEW (Iteration 4 follow-up, live-defect fix) — the player's own REAL per-track building
+  // level, straight off the wire `Player.buildingLevels` (`PMap<BuildingType, Integer>`, present
+  // verbatim on your own player record per `rulesEngine/docs/api-reference.md` §7/§8.3 — never
+  // redacted). A track absent from this map means level 0 (not built at all yet) — the engine
+  // only ever seeds `FIRST: 1` at `ChooseFaction` (the free starting building); SECOND/THIRD stay
+  // absent until purchased. This is the one authority `availableBuildTracks`
+  // (`src/hud/build/buildAvailability.ts`) filters `Catalog.buildTracks[race]` against — it is
+  // never inferred/guessed client-side.
+  buildingLevels: BuildingLevels
 }
 
 // prototype shape, real schema owned by rulesEngine/server — iteration 3 (Stream A/B): a

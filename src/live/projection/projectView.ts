@@ -30,6 +30,7 @@ import type {
 } from 'sc-console/core'
 import { cardId, planetId, playerId, unitDefId } from '../../engine/types'
 import type {
+  BuildingLevels,
   Direction,
   LocalPlayerState,
   OrderSlot,
@@ -588,6 +589,17 @@ function projectLocalPlayer(
     resourceSummary[c.type].workers += c.workersPlaced
   }
 
+  // ── building levels: the player's own REAL per-track level, straight off the wire
+  // `Player.buildingLevels` (never redacted for your own player — api-reference.md §7/§8.3). A
+  // track absent here means level 0 (not built yet); this is the one authority
+  // `availableBuildTracks` (`src/hud/build/buildAvailability.ts`) filters `Catalog.buildTracks`
+  // against — fixes a live defect where the build modal showed every unit on every track as
+  // though it were built to its max level, because this per-player data was never projected.
+  const buildingLevels: BuildingLevels = {}
+  for (const entry of me?.buildingLevels ?? []) {
+    buildingLevels[entry.key] = entry.value
+  }
+
   // ── module slots: one filled/empty indicator per module track (doc 01 §1.5). The wire view /
   // catalog carry no true per-track slot capacity, so a track collapses to filled = (count > 0).
   const moduleCountByType = new Map((me?.moduleCounts ?? []).map((e) => [e.key, e.value]))
@@ -638,6 +650,7 @@ function projectLocalPlayer(
       unavailable: me?.workerPool.unavailable ?? 0,
     },
     resourceSummary,
+    buildingLevels,
   }
 
   return { localPlayer, resourceCardIdByUiId }

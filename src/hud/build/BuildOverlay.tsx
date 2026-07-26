@@ -43,6 +43,7 @@ import { usePlacementStore } from '../../state/placementStore'
 import { PLACEMENT_DRAG_MODAL_CLASS } from './placementModalClass'
 import { factionColorFromHeroArt, leaderSlugFromHeroArt, RACE_BY_SLUG } from '../../state/factions'
 import { useBuildStore } from './buildStore'
+import { availableBuildTracks } from './buildAvailability'
 import { BuildDragProvider } from './BuildDragContext'
 import { BuildingModal } from './BuildingModal'
 import { ParkingSpaceModal } from './ParkingSpaceModal'
@@ -56,6 +57,7 @@ export function BuildOverlay() {
   const players = useGameStore((s) => s.players)
   const localPlayerId = useGameStore((s) => s.localPlayerId)
   const catalog = useGameStore((s) => s.catalog)
+  const buildingLevels = useGameStore((s) => s.localPlayer.buildingLevels)
 
   const me = players.find((p) => p.id === localPlayerId)
   const leaderSlug = leaderSlugFromHeroArt(me?.heroArt)
@@ -66,7 +68,11 @@ export function BuildOverlay() {
   const placementDragging = usePlacementStore((s) => s.drag !== null)
   const dragClass = placementDragging ? PLACEMENT_DRAG_MODAL_CLASS : undefined
 
-  const tracks = catalog.buildTracks[race] ?? []
+  // The STATIC per-race roster, filtered down to what THIS player has actually built
+  // (`localPlayer.buildingLevels`, real wire data — see `buildAvailability.ts`'s header for the
+  // live defect this fixes: the modal used to render `catalog.buildTracks[race]` unfiltered,
+  // showing every unit on every track as though every building were at its max level).
+  const tracks = availableBuildTracks(catalog.buildTracks[race] ?? [], buildingLevels)
   const raceCosts = catalog.raceBuildCosts[race] ?? {
     worker: { crystal: 0, gas: 0 },
     transport: { crystal: 0, gas: 0 },

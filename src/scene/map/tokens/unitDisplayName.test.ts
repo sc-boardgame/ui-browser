@@ -7,7 +7,7 @@ function track(buildingName: string, units: { unitDefId: string; name: string }[
   return {
     track: 'FIRST',
     buildingName,
-    units: units.map((u) => ({ ...u, unitDefId: unitDefId(u.unitDefId), cost: { crystal: 0, gas: 0 } })),
+    units: units.map((u) => ({ ...u, unitDefId: unitDefId(u.unitDefId), cost: { crystal: 0, gas: 0 }, level: 1 })),
   }
 }
 

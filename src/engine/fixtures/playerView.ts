@@ -376,5 +376,13 @@ export const mockPlayerView: PlayerView = {
       crystal: { value: 5, workers: 1 },
       gas: { value: 6, workers: 3 },
     },
+    // Mock/dev mode has no live game progressing turn-by-turn, so this hand-authored fixture
+    // represents a player who has fully built every one of their (terran) tracks — Barracks/
+    // Factory/Starport all at their max level 3 — so the build modal's mock-mode showcase keeps
+    // exercising its full unit roster, exactly as it did before `buildingLevels` existed (see
+    // `src/hud/build/buildAvailability.ts`, which now filters `catalog.buildTracks` against this
+    // field in BOTH live and mock mode — this fixture's value is what keeps mock mode's rendered
+    // output unchanged rather than a special-cased mock-only code path).
+    buildingLevels: { FIRST: 3, SECOND: 3, THIRD: 3 },
   },
 }

@@ -294,6 +294,30 @@ describe('projectView — local player (bottom bar)', () => {
     ])
   })
 
+  // Live-defect fix: the build modal used to render every track as though fully built (see
+  // `src/hud/build/buildAvailability.ts`'s header). The fixture's raynor carries
+  // `buildingLevels: [entry('FIRST', 1)]` (only the free starting building, per `ChooseFaction`)
+  // — this pins that the projection surfaces that REAL, partial state verbatim, not a guess.
+  it("projects the local player's real per-track building levels from the wire (never redacted for your own player)", () => {
+    expect(local().buildingLevels).toEqual({ FIRST: 1 })
+  })
+
+  it('projects an empty buildingLevels map for a player who has built nothing yet (SECOND/THIRD absent, never defaulted to built)', () => {
+    const view = sampleWireView()
+    const raynor = view.state.players.find((e) => e.key === 'raynor')!.value
+    raynor.buildingLevels = []
+    const { view: projected } = run(view)
+    expect(projected.localPlayer.buildingLevels).toEqual({})
+  })
+
+  it('reflects a purchased SECOND-track level alongside the starting FIRST level', () => {
+    const view = sampleWireView()
+    const raynor = view.state.players.find((e) => e.key === 'raynor')!.value
+    raynor.buildingLevels = [{ key: 'FIRST', value: 1 }, { key: 'SECOND', value: 1 }]
+    const { view: projected } = run(view)
+    expect(projected.localPlayer.buildingLevels).toEqual({ FIRST: 1, SECOND: 1 })
+  })
+
   it('projects event cards in play (InPlayArea me + InCommonPlayArea) under namespaced ids', () => {
     expect(local().eventCardsInPlay).toEqual([EVENT_CARD_ID_OFFSET + 5, EVENT_CARD_ID_OFFSET + 20])
   })

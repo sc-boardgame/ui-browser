@@ -314,7 +314,14 @@ export async function submitBuildPlacement(
   if (!session || !legal || !wireView || !index) return { kind: 'error', message: 'not connected' }
 
   const { candidates } = matchBuildUnitDrop(legal, wireView, { unitDefId, toUiPlanetId, toAreaIndex })
-  if (candidates.length === 0) return { kind: 'error', message: 'no legal BuildUnit here' }
+  // [Iteration 4 follow-up] This branch used to be reachable only for a WRONG-AREA drop (the old
+  // parking-space gate already required `useBuildableNow` to be true SOMEWHERE before a drag could
+  // start at all — see `parkingDraggability.ts`). Now that a parked unit is always draggable
+  // (`docs/design/ui-design/08-deviations.md`'s Iteration 4 follow-up), this is also the outcome
+  // for "no active Build order at all" — a much more common case in practice — so the message is
+  // phrased as a fact ("no legal build"), not a guess at the cause (never "it isn't your turn" or
+  // "wrong area": legality is the server's call alone, hookup guide §3.1).
+  if (candidates.length === 0) return { kind: 'error', message: "can't build this here right now — no legal build order accepts it" }
   if (candidates.length > 1) {
     // §5.4: `matchBuildUnitDrop` filters on unit AND areaIndex within the frame's planet, so >1 is
     // only reachable for a tech-required unit with alternative `destroys` sets (Guardian/Archon).

@@ -54,6 +54,7 @@
  * the per-planet grid (`groupResources` input) so they render exactly once, as a header only.
  */
 import { useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { ResourceType } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
 import { useBuildStagingStore } from '../../state/buildStagingStore'
@@ -89,7 +90,19 @@ const DETAIL_CARD_HEIGHT_PX = Math.round(DETAIL_CARD_WIDTH_PX * CARD_ASPECT)
 
 /** A worker token that can be dragged onto a snap target. Renders a resting token plus a
  *  floating clone (position:fixed, moved imperatively by the hook) while dragging. Generic
- *  over its drop behavior — the parent supplies `onDrop`. */
+ *  over its drop behavior — the parent supplies `onDrop`.
+ *
+ * Bugfix (iteration 4 follow-up, "dragging FROM a card back to the pool has a huge offset"): the
+ * floating clone is `position: fixed`, which is normally relative to the viewport — but CSS gives
+ * ANY ancestor with a non-`none` `transform` a new containing block for `position: fixed`
+ * descendants. A card's worker badge (`.resource-modal__card-workers`) carries exactly such a
+ * transform (`translateY(-50%)`, to vertically center it on the snap anchor); the pool region does
+ * not. So a card-sourced floating clone was rendered relative to that badge's own box instead of
+ * the viewport, while a pool-sourced one (no transformed ancestor) tracked the cursor correctly —
+ * the asymmetry the maintainer reported. `createPortal`ing the floating clone straight to
+ * `document.body` (which has no transformed ancestor of its own) makes its containing block the
+ * true viewport regardless of where the resting token lives, fixing the root cause for every
+ * caller instead of nudging one call site. */
 function DraggableWorker(props: {
   registry: SnapRegistry
   count: number
@@ -99,8 +112,34 @@ function DraggableWorker(props: {
   /** hookup Phase 3, M4, doc 04 §4.3: true whenever this token must not be a drag source
    *  (live `'readonly'` mode, or a `'staging'`-mode FIXED badge). Default false (mock, untouched). */
   disabled?: boolean
+  /** Iteration 4 follow-up ("infinite workers" defect): true only for the worker-POOL source when
+   *  it has been drained to 0 (`workers.available` minus whatever is already staged) — purely a
+   *  visual cue (dim + default cursor, same idiom as `BuildOverlay.css`'s
+   *  `.parking-modal__clear:disabled`) so the new `stageWorker` pool clamp (buildStaging.ts) is
+   *  something the player can SEE coming, instead of a drag that silently snaps back.
+   *
+   *  Deliberately NEVER folded into `disabled` (2nd follow-up — the maintainer's "always allow,
+   *  but show it's illegal" decision): an exhausted pool must stay a real drag source, not become
+   *  inert, exactly like the parking→map placement gesture stays draggable with no active
+   *  `BuildFrame`. `stageWorker`'s own clamp already refuses the RESULT on drop; this prop only
+   *  dims the SOURCE so the player sees that coming — it must never also block the gesture, or a
+   *  transient/legitimate 0-available reading would silently brick staging the same way the
+   *  reported defect did.
+   *
+   *  Also deliberately a separate flag from `disabled`: a `'staging'`-mode FIXED badge is also
+   *  `disabled` for an unrelated, non-legality reason (it is gamestate-committed, not draggable at
+   *  all, in any mode) and must not read as "out of workers" too. Default false. */
+  exhausted?: boolean
 }) {
-  const { registry, count, label, onDrop, onActiveTargetChange, disabled = false } = props
+  const {
+    registry,
+    count,
+    label,
+    onDrop,
+    onActiveTargetChange,
+    disabled = false,
+    exhausted = false,
+  } = props
   const { floatRef, dragging, startDrag } = useDomDrag({
     registry,
     radius: SNAP_RADIUS_PX,
@@ -111,21 +150,26 @@ function DraggableWorker(props: {
   return (
     <>
       <div
-        className="resource-modal__worker resource-modal__worker--source"
+        className={`resource-modal__worker resource-modal__worker--source${
+          exhausted ? ' resource-modal__worker--exhausted' : ''
+        }`}
         role="button"
         tabIndex={0}
         aria-label={label}
-        style={{ opacity: dragging ? 0.3 : 1 }}
+        aria-disabled={disabled || undefined}
+        style={dragging ? { opacity: 0.3 } : undefined}
         onPointerDown={disabled ? undefined : startDrag}
       >
         <img className="resource-modal__worker-icon" src={WORKER_ICON} alt="" draggable={false} />
         <span className="resource-modal__worker-count">{count}</span>
       </div>
-      {dragging && (
-        <div ref={floatRef} className="resource-modal__worker resource-modal__worker--floating">
-          <img className="resource-modal__worker-icon" src={WORKER_ICON} alt="" draggable={false} />
-        </div>
-      )}
+      {dragging &&
+        createPortal(
+          <div ref={floatRef} className="resource-modal__worker resource-modal__worker--floating">
+            <img className="resource-modal__worker-icon" src={WORKER_ICON} alt="" draggable={false} />
+          </div>,
+          document.body,
+        )}
     </>
   )
 }
@@ -175,6 +219,10 @@ function CardSnapOverlay(props: {
   const stagePlace = useBuildStagingStore((s) => s.place)
   // Narrow selector: only this card's own staged count.
   const staged = useBuildStagingStore((s) => s.staged[cardId] ?? 0)
+  // `stageWorker`'s pool clamp only matters for a positive delta (staging OUT of the pool), never
+  // for the `-1` (return-to-pool) call below — but `place` always takes `available`, so read it
+  // here too rather than special-casing the signature.
+  const workersAvailable = useGameStore((s) => s.localPlayer.workers.available)
 
   return (
     <>
@@ -218,7 +266,7 @@ function CardSnapOverlay(props: {
             label={`Return a staged worker from ${RESOURCE_LABEL[cardType]} (value ${cardValue}) to the pool`}
             onActiveTargetChange={onActiveTargetChange}
             onDrop={(targetId) => {
-              if (targetId === POOL_TARGET_ID) stagePlace(cardId, -1)
+              if (targetId === POOL_TARGET_ID) stagePlace(cardId, -1, workersAvailable)
             }}
           />
         </div>
@@ -354,10 +402,28 @@ export function ResourceModal() {
   const poolRef = useSnapTarget(registry, POOL_TARGET_ID, dndDisabled)
 
   // Iteration 4 (doc 03 §4.1): the pool's own count is `workers.available − Σ staged` — a
-  // DISPLAY subtraction (not a rule; the server validates the real payment), only relevant in
-  // 'staging' mode (staged is always empty otherwise).
+  // DISPLAY subtraction, only relevant in 'staging' mode (staged is always empty otherwise). It is
+  // NOT where the pool limit is enforced (that's `stageWorker`, buildStaging.ts, working from the
+  // raw `workers.available` — see its module header for the iteration-4 reversal); `poolCount`
+  // here only needs to agree with that reducer's own arithmetic so the badge and the enforced
+  // limit read as one number to the player.
   const stagedTotal = Object.values(staged).reduce((sum, n) => sum + n, 0)
   const poolCount = mode === 'staging' ? workers.available - stagedTotal : workers.available
+  // Iteration 4 follow-up ("infinite workers" defect): once the pool is drained the drag source
+  // should READ as unavailable rather than silently no-op on drop (see DraggableWorker's
+  // `exhausted` doc comment). Meaningless in 'readonly' (no drag source exists there at all,
+  // `dndDisabled` already covers it), so gated to the two modes where dragging is otherwise live.
+  //
+  // VISUAL ONLY — deliberately NOT folded into `disabled` below (2nd follow-up, the maintainer's
+  // "always allow, but show it's illegal" decision, which also governs the parking→map placement
+  // gesture another agent implements): staging must stay draggable regardless of whether this
+  // particular drag would currently be refused, exactly like a legality check never gates a
+  // gesture start elsewhere in this codebase (hookup guide §3.1 — no client-side rulebook, and a
+  // quantity limit read from already-known client state is the same kind of thing). The actual
+  // refusal is `stageWorker`'s job (buildStaging.ts's pool clamp, on the DROP) — this flag only
+  // dims the source so the player sees the limit coming, same as before, just no longer also
+  // preventing the gesture from starting.
+  const poolExhausted = mode !== 'readonly' && poolCount <= 0
 
   return (
     <div className="resource-modal">
@@ -376,11 +442,12 @@ export function ResourceModal() {
           label="Drag a worker from the pool onto a resource"
           onActiveTargetChange={setActiveTarget}
           disabled={dndDisabled}
+          exhausted={poolExhausted}
           onDrop={(targetId) => {
             // Dropping a pool worker on a resource card places it there (+1). A drop on the
             // pool itself (or a miss) is a no-op snap-back.
             if (!targetId || targetId === POOL_TARGET_ID) return
-            if (mode === 'staging') stagePlace(targetId, +1)
+            if (mode === 'staging') stagePlace(targetId, +1, workers.available)
             else if (mode === 'mock') placeWorkerOnResource(targetId, +1)
           }}
         />

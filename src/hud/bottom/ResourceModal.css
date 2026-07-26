@@ -172,6 +172,20 @@
   cursor: grabbing;
 }
 
+/* Iteration 4 follow-up ("infinite workers" defect) — the pool source once it is drained to 0
+   (`ResourceModal`'s `poolExhausted`). Dim only (same idiom as BuildOverlay.css's
+   `.parking-modal__clear:disabled`, minus the cursor change) so an out-of-workers pool reads as
+   unavailable up front, instead of a drag that would silently snap back.
+
+   2nd follow-up — "always allow, but show it's illegal": this token stays a REAL drag source even
+   exhausted (see DraggableWorker's `exhausted` prop doc comment), so it deliberately does NOT
+   override the grab/grabbing cursor above — a `cursor: default` here would misleadingly read as
+   "you cannot pick this up," which is no longer true. Dimmed opacity alone carries the "this may
+   not do anything" signal without implying the gesture itself is blocked. */
+.resource-modal__worker--exhausted {
+  opacity: 0.4;
+}
+
 /* Item 6A (iteration 3.1 fix pass): doubled via the shared `--worker-icon-size-detail`
    custom property (index.css — was 30px, now 60px), not an inline literal. */
 .resource-modal__worker-icon {

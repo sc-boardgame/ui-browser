@@ -220,7 +220,10 @@ describe('submitBuildPlacement (M4, parking space → map)', () => {
 
     const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 2 })
 
-    expect(out).toEqual({ kind: 'error', message: 'no legal BuildUnit here' })
+    expect(out).toEqual({
+      kind: 'error',
+      message: "can't build this here right now — no legal build order accepts it",
+    })
     expect(submit).not.toHaveBeenCalled()
   })
 

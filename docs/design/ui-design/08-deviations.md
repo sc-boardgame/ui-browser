@@ -257,6 +257,64 @@ alone, fixed in the same merge:
 
 See [`09-testing.md`](./09-testing.md) for the file-by-file breakdown.
 
+### Iteration 4 follow-up (post-merge fix) — the parking-space drag gate, reversed
+
+A defect reported from live use, on top of the merged Iteration 4 tree above: **"units cannot be
+dragged from the parking space (probably because left click is bound to remove unit)."** The click
+binding was never the cause. `ParkingCanvas.tsx`'s drag affordance (§13.8's `doc .../iteration4/04`
+§7 recommendation, followed as shipped) gated on `useIsLiveMode() && kind === 'unit' &&
+useBuildableNow(unitDefId)` — **all-or-nothing**. With no active Build order (e.g. it isn't your
+turn), `useBuildableNow` is false for every unit, so `draggable` was false for the whole parking
+space and every press fell through to the pre-existing click-to-remove path — which is exactly what
+the reported symptom looks like from the outside, even though the actual cause is the gate, not the
+click/drag split (`placementDrag.ts`'s `isClickNotDrag`, unchanged and still a comfortable 4px
+threshold — re-checked as part of this fix and left alone, see below).
+
+**Maintainer decision: "always allow, but show it's illegal."** Considered and rejected: a dev-only
+toggle (doesn't help exercise the real flow against a real server) and silently ungating with no
+visual cue (the drag would still fail server-side with no explanation of why it looked available).
+What shipped:
+
+| Area | Before | After |
+|---|---|---|
+| Drag gate | `live && kind === 'unit' && buildableNow` | `live && kind === 'unit'` — `buildableNow` no longer gates the drag at all |
+| Visual | none (an ungated unit and a gated-off unit looked identical — there was no "gated-off but visible" state to render) | a draggable-but-not-currently-legal unit dims to `INERT_OPACITY = 0.45`, the SAME value `BuildableUnits.css`'s `.hud-buildable-units__tile--inert` already uses (no new visual language) |
+| Decision, pinned | inline boolean expression in `ParkingCanvas.tsx` | extracted to `src/hud/build/parkingDraggability.ts`'s `parkingUnitDraggability` (pure, colocated `*.test.ts`) |
+| Worker/transport | not map-draggable (doc 04 §8) | **unchanged** — still not map-draggable, regardless of `live`/`buildableNow`; out of scope both before and after this fix |
+
+**No client-side rule was added.** `parkingUnitDraggability` only decides whether the affordance is
+*offered* (a presentational fact, driven by the SAME presence-check `useBuildableNow` already did)
+and whether to tint it — it does not decide, guess, or duplicate *why* a `BuildUnit` is or isn't
+legal. The server remains the sole legality authority: a drop with no matching legal command still
+runs through the SAME rollback path this drag always had — `submitBuildPlacement`
+(`src/live/liveGestures.ts`) returns `{kind: 'error', ...}`, and `placementDrag.ts`'s
+`releasePlacementDrag` puts the item back in the cart at its original id/position exactly as it
+already did for the pre-existing "dropped in the wrong area" case (pinned by
+`placementDrag.test.ts`'s "an ERROR (nothing legal here) rolls the cart back exactly like a
+rejection" case, unmodified by this fix — the rollback behavior was already correct and already
+tested; only the affordance gate above it changed).
+
+**The error toast, made legible for a now-far-more-reachable case.** Before this fix,
+`submitBuildPlacement`'s 0-candidates branch was reachable only for a wrong-AREA drop (the old gate
+already required a legal `BuildUnit` to exist SOMEWHERE before a drag could start). With the gate
+reversed, the same branch is now also the outcome for "no active Build order at all" — a much more
+common case in practice — so its message was reworded from `'no legal BuildUnit here'` (leaking the
+internal command name, and phrased for the rarer case) to `"can't build this here right now — no
+legal build order accepts it"`: a fact, not a guessed cause (never "it isn't your turn" or "wrong
+area" — legality is the server's call alone, hookup guide §3.1).
+
+**Click-vs-drag threshold, re-checked, not retuned.** The maintainer's own diagnosis flagged the
+click/drag split as a plausible second source of confusion once every unit is draggable: a slightly
+imprecise click meaning "remove" could now start a drag instead. `isClickNotDrag`'s `4px` threshold
+(`placementDrag.ts`) was re-examined, not changed — it is deliberately tighter than the scene's own
+`CLICK_TRAVEL_THRESHOLD_PX = 5` (planet click-vs-pan) precisely because this press begins inside a
+small modal canvas where a few pixels of slip already reads as an intentional move, and it was
+already exercised by `placementDrag.test.ts`'s Euclidean-distance cases before this fix. The
+all-or-nothing GATE, not the threshold, was the reported defect's actual cause — reversing the gate
+does not by itself make an accidental few-pixel slip any more or less likely to cross a 4px radius.
+If click-vs-remove still reads as too easy to trigger once live testing resumes, that is a follow-up
+tuning question, not something this fix changed.
+
 ### Iteration 2 / 2.1 summaries
 
 | Area | Plan | As-built | Where |

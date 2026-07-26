@@ -89,8 +89,12 @@ const planetsMeta: Record<string, PlanetMeta> = Object.fromEntries(
 // so these values are hand-transcribed from the same source of truth the live projection
 // (`src/live/projection/projectCatalog.ts`) derives its `buildTracks`/`raceBuildCosts` from at
 // runtime. Keep in sync if the rulesEngine catalog's costs/tracks ever change.
-function bu(unitDefIdStr: string, name: string, crystal: number, gas: number): BuildableUnitDef {
-  return { unitDefId: unitDefId(unitDefIdStr), name, cost: { crystal, gas } }
+// `level` is the unlocking building's own level (1-based) — see `BuildableUnitDef.level`'s own
+// doc comment in `engine/types.ts`. Every track below lists its units in ascending level order
+// with no gaps (mirroring the real rulesEngine catalog per race — verified against
+// `CatalogFixtures.buildings()`), so `level` is always the unit's 1-based position in its track.
+function bu(unitDefIdStr: string, name: string, crystal: number, gas: number, level: number): BuildableUnitDef {
+  return { unitDefId: unitDefId(unitDefIdStr), name, cost: { crystal, gas }, level }
 }
 
 const buildTracks: Record<Race, BuildingTrack[]> = {
@@ -98,20 +102,28 @@ const buildTracks: Record<Race, BuildingTrack[]> = {
     {
       track: 'FIRST',
       buildingName: 'Barracks',
-      units: [bu('marine', 'Marine', 0, 0), bu('firebat', 'Firebat', 1, 1), bu('ghost', 'Ghost', 1, 0)],
+      units: [
+        bu('marine', 'Marine', 0, 0, 1),
+        bu('firebat', 'Firebat', 1, 1, 2),
+        bu('ghost', 'Ghost', 1, 0, 3),
+      ],
     },
     {
       track: 'SECOND',
       buildingName: 'Factory',
-      units: [bu('vulture', 'Vulture', 2, 0), bu('goliath', 'Goliath', 1, 1), bu('siegetank', 'Siege Tank', 1, 1)],
+      units: [
+        bu('vulture', 'Vulture', 2, 0, 1),
+        bu('goliath', 'Goliath', 1, 1, 2),
+        bu('siegetank', 'Siege Tank', 1, 1, 3),
+      ],
     },
     {
       track: 'THIRD',
       buildingName: 'Starport',
       units: [
-        bu('wraith', 'Wraith', 1, 1),
-        bu('sciencevessel', 'Science Vessel', 1, 1),
-        bu('battlecruiser', 'Battlecruiser', 1, 1),
+        bu('wraith', 'Wraith', 1, 1, 1),
+        bu('sciencevessel', 'Science Vessel', 1, 1, 2),
+        bu('battlecruiser', 'Battlecruiser', 1, 1, 3),
       ],
     },
   ],
@@ -119,17 +131,25 @@ const buildTracks: Record<Race, BuildingTrack[]> = {
     {
       track: 'FIRST',
       buildingName: 'Gateway',
-      units: [bu('zealot', 'Zealot', 0, 0), bu('dragoon', 'Dragoon', 1, 0), bu('hightemplar', 'High Templar', 2, 0)],
+      units: [
+        bu('zealot', 'Zealot', 0, 0, 1),
+        bu('dragoon', 'Dragoon', 1, 0, 2),
+        bu('hightemplar', 'High Templar', 2, 0, 3),
+      ],
     },
     {
       track: 'SECOND',
       buildingName: 'Robotics Bay',
-      units: [bu('reaver', 'Reaver', 1, 1)],
+      units: [bu('reaver', 'Reaver', 1, 1, 1)],
     },
     {
       track: 'THIRD',
       buildingName: 'Stargate',
-      units: [bu('scout', 'Scout', 1, 1), bu('arbiter', 'Arbiter', 1, 1), bu('carrier', 'Carrier', 1, 1)],
+      units: [
+        bu('scout', 'Scout', 1, 1, 1),
+        bu('arbiter', 'Arbiter', 1, 1, 2),
+        bu('carrier', 'Carrier', 1, 1, 3),
+      ],
     },
   ],
   zerg: [
@@ -137,20 +157,20 @@ const buildTracks: Record<Race, BuildingTrack[]> = {
       track: 'FIRST',
       buildingName: 'Spawning Pool',
       units: [
-        bu('zergling', 'Zergling', 0, 0),
-        bu('hydralisk', 'Hydralisk', 1, 0),
-        bu('ultralisk', 'Ultralisk', 2, 0),
+        bu('zergling', 'Zergling', 0, 0, 1),
+        bu('hydralisk', 'Hydralisk', 1, 0, 2),
+        bu('ultralisk', 'Ultralisk', 2, 0, 3),
       ],
     },
     {
       track: 'SECOND',
       buildingName: "Queen's Nest",
-      units: [bu('queen', 'Queen', 0, 1), bu('defiler', 'Defiler', 0, 2)],
+      units: [bu('queen', 'Queen', 0, 1, 1), bu('defiler', 'Defiler', 0, 2, 2)],
     },
     {
       track: 'THIRD',
       buildingName: 'Spire',
-      units: [bu('scourge', 'Scourge', 2, 0), bu('mutalisk', 'Mutalisk', 1, 1)],
+      units: [bu('scourge', 'Scourge', 2, 0, 1), bu('mutalisk', 'Mutalisk', 1, 1, 2)],
     },
   ],
 }

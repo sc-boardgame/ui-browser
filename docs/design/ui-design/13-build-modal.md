@@ -359,6 +359,22 @@ section is the build-modal-side summary.
   ([`08-deviations.md`](./08-deviations.md)): it bypasses `openConfirmFor` (the payment was already
   composed on the map), and it is resolved but committed OUTSIDE `DropTarget.onDrop` (the gesture
   must `await` an outcome to support the rollback above).
+- **Follow-up fix, post-merge — the drag-affordance gate was reversed.** Iteration 4 shipped this
+  gate as all-or-nothing: `ParkingCanvas`'s `draggable` required `useIsLiveMode() && kind === 'unit'
+  && useBuildableNow(unitDefId)` (doc `.../iteration4/04` §7's recommendation), so with no active
+  Build order (e.g. it isn't your turn) NOTHING in the parking space was ever draggable — a press
+  always fell through to the pre-existing click-to-remove path. Reported from live use as "units
+  cannot be dragged from the parking space (probably because left click is bound to remove unit)" —
+  the click binding was never the cause; the all-or-nothing gate was. **Decision: "always allow, but
+  show it's illegal"** (over a dev-only toggle, and over silently ungating) — a parked `kind: 'unit'`
+  item is now draggable in live mode UNCONDITIONALLY; `buildableNow` no longer gates the drag at all,
+  only whether the model reads as inert (dimmed to the same opacity `BuildableUnits.css`'s
+  `.hud-buildable-units__tile--inert` uses — the repo's existing disabled vocabulary, not a new one).
+  The decision is pinned as a pure function, `src/hud/build/parkingDraggability.ts`'s
+  `parkingUnitDraggability` (colocated test). The server remains the sole legality authority either
+  way: a drop with no matching legal command still fails cleanly through `submitBuildPlacement`'s
+  existing `{kind:'error', ...}` + cart-rollback path — see [`08-deviations.md`](./08-deviations.md)
+  for the full account, including the improved toast wording for that now-more-reachable case.
 - **Lifecycle honesty**: a `PendingUnit` is removed the moment its `BuildUnit` submit RESOLVES, not
   when the re-seeded view is observed to contain it — there may be a one-frame gap where neither the
   pending token nor the real unit is on the board. That is the architecture-consistent behaviour,

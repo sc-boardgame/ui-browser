@@ -128,6 +128,7 @@ export function ModelView({
   color,
   leaderSlug,
   position,
+  opacity,
 }: {
   kind: PlacedItemKind
   unitDefId?: string
@@ -135,6 +136,11 @@ export function ModelView({
   color: string
   leaderSlug: LeaderSlug
   position?: [number, number, number]
+  /** [Iteration 4 follow-up] Forwarded to `<UnitModel>` for the `unit` branch only — worker/
+   *  transport pieces are never gated by the parking→map placement legality this drives (doc 04
+   *  §8: neither is map-draggable), so they ignore it. Defaults to fully opaque (`UnitModel`'s own
+   *  default) when omitted. */
+  opacity?: number
 }) {
   if (kind === 'transport') {
     return (
@@ -158,6 +164,7 @@ export function ModelView({
         color={color}
         scale={unitModelScale(modelDefId)}
         position={position}
+        opacity={opacity}
       />
     </Suspense>
   )
