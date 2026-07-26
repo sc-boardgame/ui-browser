@@ -57,6 +57,12 @@ export interface DropTarget {
    *  non-area targets (route snappoints) leave them unset. */
   planetId?: string
   areaIndex?: number
+  /** [Iteration 4 follow-up — parking→map transport placement, docs .../iteration4/04 §8] For
+   *  ROUTE targets (`RouteMarkers.tsx`): the ui route/snap id (`route-<a>-<b>` or
+   *  `zaxis-<planet>-<direction>`), mirroring `planetId`/`areaIndex` above for area targets — so
+   *  `live/buildDrop.ts`'s `resolveTransportPlacementTarget` can report a destination without
+   *  parsing `id`. Optional — non-route targets leave it unset. */
+  routeId?: string
   /** Prototype: always true for compatible kinds. */
   accepts: (payload: { kind: DragKind; id: string }) => boolean
   /** Mutate gameStore (+ future: dispatch command). `groundPos` (free-drop, see

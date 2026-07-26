@@ -42,6 +42,13 @@ export interface DropTarget {
    *  resolver must be able to report planet+area without parsing the non-delimiter-safe `id`). */
   planetId?: string
   areaIndex?: number
+  /** [Iteration 4 follow-up — parking→map transport placement, docs .../iteration4/04 §8] For
+   *  ROUTE targets (`RouteMarkers.tsx`'s per-snappoint `DropTarget`, both normal routes and z-axis
+   *  connectors): the ui route/snap id (`route-<a>-<b>` or `zaxis-<planet>-<direction>`), so
+   *  `live/buildDrop.ts`'s `resolveTransportPlacementTarget` can report a destination without
+   *  parsing `id`, mirroring `planetId`/`areaIndex` above for area targets. Optional — non-route
+   *  targets (planet areas) leave it unset; a target never sets both this and `planetId`. */
+  routeId?: string
   /** Prototype: true for any compatible kind. */
   accepts(payload: DragPayload): boolean
   /** Commit the drop: mutate gameStore (+ future: dispatch a command). */

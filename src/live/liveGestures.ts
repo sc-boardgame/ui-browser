@@ -31,7 +31,9 @@ import { openConfirmFor } from './confirmHandoff'
 import { stagedToPaymentWire } from './buildPayment'
 import {
   commandTypeNeedsConfirm,
+  matchBuildTransport,
   matchBuildUnitDrop,
+  matchBuildWorkers,
   matchDeclineBase,
   matchPlaceBase,
   matchPlaceOrder,
@@ -385,6 +387,130 @@ export async function submitBuildPlacement(
   }
 
   // `chosen` is now narrowed to `BuildUnit` by the discriminant guard above — no cast anywhere.
+  const cmd = withPayment(chosen, composition.wire)
+  const outcome = await submitDirect(session, cmd)
+  reportOutcome(outcome)
+  return outcome
+}
+
+// ── parking space → map: BuildWorkers / BuildTransport (Iteration 4 follow-up, doc 04 §8) ─────
+//
+// Both gestures REPORT THE OUTCOME to the caller, exactly like `submitBuildPlacement` above and
+// for the same reason: `hud/build/placementDrag.ts` owns the parking cart and must restore the
+// dragged item on a rejection. Both also skip `openConfirmFor` for the same deliberate deviation
+// `submitBuildPlacement`'s header documents — the payment was already composed on the map by
+// staging workers onto resource cards, so the resource modal IS the payment editor for these
+// gestures too; core's own `withPayment` substitutes the one field, never constructing a command.
+
+/**
+ * Submit the legal `BuildWorkers` for the player's currently open Build order (there is at most
+ * one — the engine's `legalBuildWorkers` offers a single candidate, `count` always `1`), carrying
+ * `cost`'s worth of the currently staged workers as payment. Called when a parked `worker` cart
+ * item is released anywhere OUTSIDE the parking space (`placementDrag.ts`'s DOM-rect check) — the
+ * gesture that fires the build has no map target of its own, so unlike `submitBuildPlacement`
+ * there is no `(uiPlanetId, areaIndex)` to resolve first.
+ */
+export async function submitBuildWorkersPlacement(
+  staged: Readonly<Record<string, number>>,
+  cost: ResourceCost,
+): Promise<SubmitOutcome> {
+  const session = getLiveSession()
+  const { legal, index } = useLiveStore.getState()
+  if (!session || !legal || !index) return { kind: 'error', message: 'not connected' }
+
+  const { candidates } = matchBuildWorkers(legal)
+  if (candidates.length === 0) {
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message: "can't build a worker right now — no legal build order accepts it",
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+  if (candidates.length > 1) {
+    // Defensive only: `legalBuildWorkers` offers at most one candidate per open BuildFrame, and a
+    // player has at most one open at a time (a sub-frame of their own single Execution turn).
+    openChooser(candidates)
+    return { kind: 'error', message: 'several legal builds here — choose one' }
+  }
+  const chosen = candidates[0]
+  if (chosen?.['@type'] !== 'BuildWorkers') return { kind: 'error', message: 'unexpected candidate' }
+
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const composition = stagedToPaymentWire(staged, cards, cost, index)
+  if (composition.kind === 'insufficient') {
+    const { needed, available } = composition
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message:
+        `not enough staged workers to pay for this build — needs ${needed.crystal} minerals/` +
+        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+
+  const cmd = withPayment(chosen, composition.wire)
+  const outcome = await submitDirect(session, cmd)
+  reportOutcome(outcome)
+  return outcome
+}
+
+/**
+ * Submit the legal `BuildTransport` for `uiRouteId` (a route or z-axis snappoint, resolved by
+ * `live/buildDrop.ts`'s `resolveTransportPlacementTarget`), carrying `cost`'s worth of the
+ * currently staged workers as payment. `uiRouteId` is translated to the wire `RouteId` via
+ * `ProjectionIndex.routeIdByUiRoute` — the same map/direction `live/liveGestures.ts` and
+ * `live/projection/galaxyLayout.ts` already use everywhere else a ui route id needs to become a
+ * wire one.
+ */
+export async function submitBuildTransportPlacement(
+  uiRouteId: string,
+  staged: Readonly<Record<string, number>>,
+  cost: ResourceCost,
+): Promise<SubmitOutcome> {
+  const session = getLiveSession()
+  const { legal, index } = useLiveStore.getState()
+  if (!session || !legal || !index) return { kind: 'error', message: 'not connected' }
+
+  const route = index.routeIdByUiRoute.get(uiRouteId)
+  if (route === undefined) {
+    const outcome: SubmitOutcome = { kind: 'error', message: 'unknown route' }
+    reportOutcome(outcome)
+    return outcome
+  }
+
+  const { candidates } = matchBuildTransport(legal, { route })
+  if (candidates.length === 0) {
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message: "can't build a transport on this route right now — no legal build order accepts it",
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+  if (candidates.length > 1) {
+    // Defensive only: `legalBuildTransport` filters to one candidate per RouteId.
+    openChooser(candidates)
+    return { kind: 'error', message: 'several legal builds here — choose one' }
+  }
+  const chosen = candidates[0]
+  if (chosen?.['@type'] !== 'BuildTransport') return { kind: 'error', message: 'unexpected candidate' }
+
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const composition = stagedToPaymentWire(staged, cards, cost, index)
+  if (composition.kind === 'insufficient') {
+    const { needed, available } = composition
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message:
+        `not enough staged workers to pay for this build — needs ${needed.crystal} minerals/` +
+        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+
   const cmd = withPayment(chosen, composition.wire)
   const outcome = await submitDirect(session, cmd)
   reportOutcome(outcome)

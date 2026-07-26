@@ -37,13 +37,21 @@
  * `startDrag` arrives as a PROP rather than via `useBuildDrag()` inside this canvas: these models
  * live in a separate R3F reconciler, so the context is read once in `ParkingSpaceModal` (plain
  * DOM, unambiguously under `<BuildDragProvider>`) and threaded down — the same shape `onHoverItem`
- * already uses. Only `kind: 'unit'` items are map-draggable (doc 04 §8: `worker`/`transport` are
- * different commands with no planet-area target; dragging either to the map is a deliberate no-op
- * snap-back this iteration, NOT a bug).
+ * already uses.
+ *
+ * **Iteration 4 follow-up (doc 04 §8, now built)**: EVERY `PlacedItemKind` is map-draggable in live
+ * mode — `worker`/`transport` were originally excluded here (`kind === 'unit'` gate) because they
+ * target different commands with no planet-area drop (`BuildWorkers` has no map target at all;
+ * `BuildTransport` targets a route). Both gestures now exist
+ * (`hud/build/placementDrag.ts`'s `releaseWorkerPlacement`/`releaseTransportPlacement`), so the
+ * per-kind gate is gone; `raceCosts` (threaded down from `ParkingSpaceModal`, which already
+ * resolves the local player's race once) is the one new prop this canvas needs, to capture a
+ * worker/transport drag's printed cost at drag-start (see `state/placementStore.ts`'s
+ * `PlacementDrag` header for why here rather than re-derived at release time).
  */
 import { Canvas } from '@react-three/fiber'
-import type { Race } from '../../engine/types'
-import { useBuildableNow, useIsLiveMode } from '../../live/liveReact'
+import type { Race, RaceBuildCosts } from '../../engine/types'
+import { useBuildableNow, useBuildableTransportNow, useBuildableWorkersNow, useIsLiveMode } from '../../live/liveReact'
 import { usePlacementStore } from '../../state/placementStore'
 import type { LeaderSlug } from '../../state/factions'
 import { BuildLights, ModelView } from './buildModels'
@@ -79,6 +87,7 @@ function ParkedItem({
   color,
   leaderSlug,
   label,
+  raceCosts,
   startDrag,
   onHoverItem,
 }: {
@@ -87,6 +96,7 @@ function ParkedItem({
   color: string
   leaderSlug: LeaderSlug
   label: string
+  raceCosts: RaceBuildCosts
   startDrag: BuildDragApi['startDrag']
   onHoverItem?: (id: string | null) => void
 }) {
@@ -95,13 +105,23 @@ function ParkedItem({
   const live = useIsLiveMode()
   // Presence check only — no client-side rulebook (hookup guide §3.1). `buildableNow` no longer
   // GATES the drag (see this file's header + `parkingDraggability.ts`) — it only drives whether
-  // the model reads as inert/illegal below. Per-area legality stays with `AreaMarkers`' `accepts`
-  // highlighting.
-  const buildableNow = useBuildableNow(item.unitDefId ?? '')
+  // the model reads as inert/illegal below. Per-area/order/route legality stays with the map's own
+  // `accepts`/legality checks at submit time. Every hook is called unconditionally (one per kind)
+  // regardless of `item.kind` — the Rules of Hooks require a stable call order, and picking the
+  // one this item actually needs is cheap enough not to warrant a conditional-hook workaround.
+  const buildableUnitNow = useBuildableNow(item.unitDefId ?? '')
+  const buildableWorkersNowValue = useBuildableWorkersNow()
+  const buildableTransportNowValue = useBuildableTransportNow()
+  const buildableNow =
+    item.kind === 'unit'
+      ? buildableUnitNow
+      : item.kind === 'worker'
+        ? buildableWorkersNowValue
+        : buildableTransportNowValue
   const { draggable, legalNow } = parkingUnitDraggability({ live, kind: item.kind, buildableNow })
-  // "Always allow, but show it's illegal": a draggable unit with no legal BuildUnit right now
-  // dims to the SAME opacity `BuildableUnits.css`'s `.hud-buildable-units__tile--inert` uses, so
-  // the vocabulary reads as one system rather than a second invented affordance.
+  // "Always allow, but show it's illegal": a draggable item with no legal command right now dims
+  // to the SAME opacity `BuildableUnits.css`'s `.hud-buildable-units__tile--inert` uses, so the
+  // vocabulary reads as one system rather than a second invented affordance.
   const opacity = draggable && !legalNow ? INERT_OPACITY : 1
 
   const onPointerDown = useParkingItemPress({
@@ -109,6 +129,7 @@ function ParkedItem({
     draggable,
     label,
     color,
+    raceCosts,
     startDrag,
     onClick: removeItem,
   })
@@ -145,6 +166,7 @@ export function ParkingCanvas({
   race,
   color,
   leaderSlug,
+  raceCosts,
   startDrag,
   onHoverItem,
 }: {
@@ -152,6 +174,9 @@ export function ParkingCanvas({
   race: Race
   color: string
   leaderSlug: LeaderSlug
+  /** The local player's race's flat build costs — needed to capture a worker/transport drag's
+   *  printed cost at drag-start (Iteration 4 follow-up, doc 04 §8; see `ParkedItem`'s header). */
+  raceCosts: RaceBuildCosts
   /** The build overlay's shared drag controller, read from context by `ParkingSpaceModal` — see
    *  this file's header for why it is a prop and not a `useBuildDrag()` call in here. */
   startDrag: BuildDragApi['startDrag']
@@ -174,6 +199,7 @@ export function ParkingCanvas({
           color={color}
           leaderSlug={leaderSlug}
           label={item.unitDefId ?? item.kind}
+          raceCosts={raceCosts}
           startDrag={startDrag}
           onHoverItem={onHoverItem}
         />

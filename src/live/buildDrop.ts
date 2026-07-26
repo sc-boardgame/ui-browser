@@ -48,6 +48,16 @@
  * filtered structurally — must be a real area target — but `accepts()` is never consulted; legality
  * is left entirely to `submitBuildPlacement`'s own check at submit time). See `findBuildDropTarget`'s
  * own header for the full reasoning.
+ *
+ * [Iteration 4 follow-up — parking→map worker/transport placement, docs .../iteration4/04 §8]
+ * `resolveTransportPlacementTarget` (below) is a THIRD public entry point, added once doc 04 §8's
+ * deferred worker/transport gestures were built: a parked TRANSPORT targets a route/z-axis
+ * snappoint, not a planet area, so it needs its own structural search over `RouteMarkers.tsx`'s
+ * `routeId`-carrying targets rather than `findBuildDropTarget`'s `planetId`/`areaIndex` ones — same
+ * "structural filter, never `accepts()`" property, same reasoning, a different target shape. A
+ * parked WORKER has no map target at all (`BuildWorkers` carries no location), so it has no
+ * resolver here at all — its release rule lives entirely in `hud/build/placementDrag.ts` as a
+ * DOM-rect ("outside the parking space") check instead.
  */
 import { useUiStore } from '../state/uiStore'
 import { getLiveCameraController } from './cameraRegistry'
@@ -162,4 +172,62 @@ export function resolveBuildPlacementTarget(
     areaIndex: hit.areaIndex,
     ground: hit.ground,
   }
+}
+
+/**
+ * [Iteration 4 follow-up — parking→map transport placement, docs .../iteration4/04 §8] Where a
+ * parked-transport release resolved to: the ui route/z-axis snappoint id, for the caller
+ * (`hud/build/placementDrag.ts`) to convert to a wire `RouteId` via
+ * `ProjectionIndex.routeIdByUiRoute` before matching/submitting `BuildTransport`.
+ */
+export interface TransportPlacementTarget {
+  /** The registered `DropTarget.id` that won the search (diagnostic / de-dup only). */
+  targetId: string
+  /** The ui route/snap id (`route-<a>-<b>` or `zaxis-<planet>-<direction>`) — NOT yet a wire
+   *  `RouteId`; the caller maps it via `ProjectionIndex.routeIdByUiRoute` (`live/**` code does its
+   *  own ui↔wire lookups, this resolver stays scene-target-agnostic about what a route "is"). */
+  uiRouteId: string
+  /** The raw WORLD ground hit — carried for symmetry with `PlacementTarget`, unused by the
+   *  transport submit path today (a `BuildTransport` has no free-drop position to record). */
+  ground: { x: number; z: number }
+}
+
+/**
+ * Resolve a parked-**transport** release against the registered route/z-axis snappoint targets
+ * (`scene/map/RouteMarkers.tsx`'s `RouteDropTarget`, `kind: 'slot'`, `routeId` set — see that
+ * file's header for how a z-axis connector merges into the same snap set a normal route uses).
+ * Same snap-radius search as `findBuildDropTarget`, but keyed on `routeId` instead of
+ * `planetId`/`areaIndex`, and — mirroring `resolveBuildPlacementTarget`'s "always allow, but show
+ * it's illegal" precedent (the Iteration 4 follow-up recorded above) — filtered STRUCTURALLY
+ * (`routeId !== undefined`), never through `accepts()`: a parked transport is always draggable
+ * regardless of legality (see `hud/build/parkingDraggability.ts`), so legality is deferred
+ * entirely to `submitBuildTransportPlacement`'s own `matchBuildTransport` check at submit time,
+ * exactly the property doc 04's follow-up preserved for units. A planet-area target (no `routeId`)
+ * is never a candidate — this gesture only ever targets a route.
+ */
+export function resolveTransportPlacementTarget(
+  clientX: number,
+  clientY: number,
+): TransportPlacementTarget | null {
+  const ctrl = getLiveCameraController()
+  if (!ctrl) return null
+  const ground = ctrl.groundHitFromClient(clientX, clientY)
+  if (!ground) return null
+
+  const targets = useUiStore.getState().dropTargets
+  const maxSq = BUILD_DROP_RADIUS * BUILD_DROP_RADIUS
+  let best: (typeof targets)[string] | null = null
+  let bestSq = Infinity
+  for (const t of Object.values(targets)) {
+    if (t.routeId === undefined) continue
+    const dx = ground.x - t.worldAnchor.x
+    const dz = ground.z - t.worldAnchor.z
+    const sq = dx * dx + dz * dz
+    if (sq <= maxSq && sq < bestSq) {
+      bestSq = sq
+      best = t
+    }
+  }
+  if (!best || best.routeId === undefined) return null
+  return { targetId: best.id, uiRouteId: best.routeId, ground }
 }

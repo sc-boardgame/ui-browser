@@ -39,8 +39,12 @@ export function ImageTile({
 
   const onPointerDown = (e: ReactPointerEvent) => {
     e.preventDefault()
-    // `target: 'toParking'` — the only gesture this tile supports (doc 04 §8: `worker`/
-    // `transport` are never map-draggable), matching `ModelTile`'s own drag-start call.
+    // `target: 'toParking'` — the only gesture THIS TILE supports: it only ever drags a fresh
+    // worker/transport from the building modal INTO the parking space, matching `ModelTile`'s own
+    // drag-start call. (A worker/transport item ALREADY IN the parking space is a different drag
+    // source entirely — `ParkingCanvas.tsx`'s parked models, via `hud/build/placementDrag.ts`'s
+    // `useParkingItemPress` — and, as of the Iteration 4 follow-up (doc 04 §8), IS map-draggable;
+    // this tile itself never becomes that source.)
     startDrag({ kind, label, color, target: 'toParking' }, e.clientX, e.clientY)
   }
 

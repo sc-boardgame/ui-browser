@@ -12,6 +12,14 @@
  *
  * Together with the modals' `hud-modal--placement-drag` fade (doc 04 §4.2) this IS the transition:
  * the panels recede and the model emerges over the board under the cursor.
+ *
+ * **Iteration 4 follow-up (doc 04 §8)**: `placementStore.drag` now also carries `kind: 'worker'`/
+ * `'transport'` in-flight descriptors (the parking→map gesture now covers all three cart kinds),
+ * neither of which has a `unitDefId` to resolve a `UnitModel` for. This layer stays `'unit'`-only
+ * — it renders nothing for the other two kinds (no ghost at all during those drags; the route/
+ * z-axis snap rings `RouteMarkers.tsx` already draws unconditionally are the only on-map affordance
+ * for a transport drag today). A richer ghost for those two kinds is a plausible follow-up, not
+ * built here — out of scope for a best-effort pass with no live-verification budget.
  */
 import { useMemo, useRef } from 'react'
 import type { Group } from 'three'
@@ -41,7 +49,7 @@ export function BuildPlacementLayer() {
     if (p) g.position.set(p.x, DRAG_LIFT_Y, p.z)
   })
 
-  if (!drag || !localPlayerId) return null
+  if (!drag || !localPlayerId || drag.kind !== 'unit') return null
 
   // The placement is always the local player's own build, so the visuals come from their faction.
   const visuals = ownerVisuals(localPlayerId)

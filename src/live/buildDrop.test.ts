@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useUiStore } from '../state/uiStore'
 import type { DropTarget } from '../state/uiStore'
 import { setLiveCameraController } from './cameraRegistry'
-import { BUILD_DROP_RADIUS, handleBuildUnitDrop, resolveBuildPlacementTarget } from './buildDrop'
+import {
+  BUILD_DROP_RADIUS,
+  handleBuildUnitDrop,
+  resolveBuildPlacementTarget,
+  resolveTransportPlacementTarget,
+} from './buildDrop'
 
 function makeTarget(over: Partial<DropTarget> & { id: string }): DropTarget {
   return {
@@ -210,5 +215,92 @@ describe('resolveBuildPlacementTarget', () => {
     expect(resolveBuildPlacementTarget('marine', 10, 20)?.targetId).toBe('tarsonis#area0')
     handleBuildUnitDrop('marine', 10, 20)
     expect(near).toHaveBeenCalledWith({ kind: 'buildUnit', id: 'marine' })
+  })
+})
+
+// ── Iteration 4 follow-up (doc 04 §8): parked-transport release → route/z-axis snappoint ───────
+//
+// `resolveTransportPlacementTarget` mirrors `resolveBuildPlacementTarget`'s "structural filter,
+// never accepts()" property, but keys candidacy on `routeId` (RouteMarkers.tsx's snappoint
+// targets) instead of `planetId`/`areaIndex` (AreaMarkers.tsx's area targets).
+
+describe('resolveTransportPlacementTarget', () => {
+  beforeEach(() => {
+    useUiStore.setState({ dropTargets: {} })
+    setLiveCameraController(null)
+  })
+  afterEach(() => {
+    setLiveCameraController(null)
+  })
+
+  const route = (over: Partial<DropTarget> & { id: string }): DropTarget =>
+    makeTarget({ routeId: over.id, ...over })
+
+  it('returns null when no camera controller is registered', () => {
+    useUiStore.getState().registerDropTarget(route({ id: 'route-tarsonis-braken' }))
+    expect(resolveTransportPlacementTarget(10, 20)).toBeNull()
+  })
+
+  it('returns null when the ground raycast misses (off-map)', () => {
+    setLiveCameraController({ groundHitFromClient: () => null })
+    useUiStore.getState().registerDropTarget(route({ id: 'route-tarsonis-braken' }))
+    expect(resolveTransportPlacementTarget(10, 20)).toBeNull()
+  })
+
+  it('reports the nearest route target’s ui route id and the raw ground hit', () => {
+    setLiveCameraController({ groundHitFromClient: () => ({ x: 1.5, z: -2.5 }) })
+    useUiStore.getState().registerDropTarget(
+      route({ id: 'route-tarsonis-braken', worldAnchor: { x: 1.5, y: 0, z: -3.4 } }),
+    )
+    useUiStore.getState().registerDropTarget(
+      route({ id: 'route-tarsonis-halcyon', worldAnchor: { x: 1.5, y: 0, z: -2.6 } }),
+    )
+
+    expect(resolveTransportPlacementTarget(10, 20)).toEqual({
+      targetId: 'route-tarsonis-halcyon',
+      uiRouteId: 'route-tarsonis-halcyon',
+      ground: { x: 1.5, z: -2.5 },
+    })
+  })
+
+  it('resolves a Z-AXIS snappoint identically to a normal route (same routeId contract)', () => {
+    setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
+    useUiStore.getState().registerDropTarget(
+      route({ id: 'zaxis-tarsonis-U', worldAnchor: { x: 0.1, y: 0, z: 0 } }),
+    )
+    expect(resolveTransportPlacementTarget(10, 20)).toEqual({
+      targetId: 'zaxis-tarsonis-U',
+      uiRouteId: 'zaxis-tarsonis-U',
+      ground: { x: 0, z: 0 },
+    })
+  })
+
+  it('never calls accepts() at all — nearest-by-distance wins regardless of what it would answer', () => {
+    setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
+    const accepts = vi.fn(() => false)
+    useUiStore.getState().registerDropTarget(route({ id: 'route-tarsonis-braken', accepts }))
+    resolveTransportPlacementTarget(10, 20)
+    expect(accepts).not.toHaveBeenCalled()
+  })
+
+  it('returns null for a target with no routeId (a planet area) rather than guessing', () => {
+    setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
+    useUiStore.getState().registerDropTarget(
+      makeTarget({ id: 'tarsonis#area0', planetId: 'tarsonis', areaIndex: 0 }),
+    )
+    expect(resolveTransportPlacementTarget(10, 20)).toBeNull()
+  })
+
+  it('returns null when every route target is outside the snap radius', () => {
+    setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
+    useUiStore.getState().registerDropTarget(
+      route({ id: 'route-tarsonis-braken', worldAnchor: { x: BUILD_DROP_RADIUS * 10, y: 0, z: 0 } }),
+    )
+    expect(resolveTransportPlacementTarget(10, 20)).toBeNull()
+  })
+
+  it('returns null on genuinely empty space — no drop target registered at all', () => {
+    setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
+    expect(resolveTransportPlacementTarget(10, 20)).toBeNull()
   })
 })

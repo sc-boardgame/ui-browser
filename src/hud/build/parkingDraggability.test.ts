@@ -25,13 +25,23 @@ describe('parkingUnitDraggability (the "always allow, but show it\'s illegal" re
     })
   })
 
-  it('worker/transport items are still not map-draggable (doc 04 §8 — still out of scope)', () => {
+  // ── Iteration 4 follow-up (doc 04 §8, now built): worker/transport share the SAME rule ────────
+  it('worker/transport items are draggable in live mode too, on the same "always allow" rule', () => {
     for (const kind of ['worker', 'transport'] as const) {
       expect(parkingUnitDraggability({ live: true, kind, buildableNow: true })).toEqual({
-        draggable: false,
-        legalNow: false,
+        draggable: true,
+        legalNow: true,
       })
       expect(parkingUnitDraggability({ live: true, kind, buildableNow: false })).toEqual({
+        draggable: true,
+        legalNow: false,
+      })
+    }
+  })
+
+  it('worker/transport items still refuse the drag entirely in mock mode', () => {
+    for (const kind of ['worker', 'transport'] as const) {
+      expect(parkingUnitDraggability({ live: false, kind, buildableNow: true })).toEqual({
         draggable: false,
         legalNow: false,
       })
@@ -41,8 +51,8 @@ describe('parkingUnitDraggability (the "always allow, but show it\'s illegal" re
   it('legalNow is never true when draggable is false (nothing to warn about on a non-drag-source)', () => {
     const combos = [
       { live: false, kind: 'unit' as const, buildableNow: true },
-      { live: true, kind: 'worker' as const, buildableNow: true },
-      { live: true, kind: 'transport' as const, buildableNow: true },
+      { live: false, kind: 'worker' as const, buildableNow: true },
+      { live: false, kind: 'transport' as const, buildableNow: true },
     ]
     for (const c of combos) {
       const result = parkingUnitDraggability(c)

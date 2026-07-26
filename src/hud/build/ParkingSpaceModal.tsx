@@ -31,18 +31,22 @@
  * (`buildStagingStore`) fed by the resource modal's `'staging'` mode — nothing here computes
  * worker placement, it only reads the same store.
  *
- * [Iteration 4, item 5 — doc .../iteration4/04] A parked **unit** can now be dragged out of this
- * modal onto the map, which sends a real `BuildUnit` carrying the staged payment. Two scope facts
- * a future reader should not file as bugs:
- *  - **`worker` and `transport` cart items are NOT map-draggable** (doc 04 §8). They are different
- *    commands and neither has a planet-area target: `BuildWorkers(count, payment)` has no map
- *    target at all, and `BuildTransport(route, payment)` targets a ROUTE. Dragging either onto the
- *    map is a deliberate no-op snap-back this iteration; the route-target follow-up is sketched in
- *    doc 04 §8.
- *  - **The gesture is live-only** (doc 04 §7). In mock mode a parked unit is not draggable to the
- *    map at all and the footer says so, rather than a second optimistic `gameStore` mutation being
- *    added for a command that has a real path (`12-live-map.md` §12.4.2's no-optimism decision).
- *    Click-to-remove is unchanged in both modes.
+ * [Iteration 4, item 5 — doc .../iteration4/04] A parked **unit** can be dragged out of this modal
+ * onto the map, which sends a real `BuildUnit` carrying the staged payment.
+ *
+ * **Iteration 4 follow-up (doc 04 §8, now built)**: parked **worker** and **transport** items are
+ * ALSO map-draggable in live mode now — they were originally excluded because they're different
+ * commands with no planet-area target: `BuildWorkers(order, count, payment)` has no map target at
+ * all (dragging one anywhere OUTSIDE this modal's own drop area fires it, count always `1` per
+ * dragged item), and `BuildTransport(order, route, payment)` targets a route/z-axis snappoint
+ * instead of a planet area. Both gestures reuse the exact same payment-composition and cart-
+ * rollback discipline the unit gesture already established — see `hud/build/placementDrag.ts`'s
+ * `releaseWorkerPlacement`/`releaseTransportPlacement`.
+ *
+ * **The gesture is live-only in every case** (doc 04 §7). In mock mode no parked item is draggable
+ * to the map at all and the footer says so, rather than a second optimistic `gameStore` mutation
+ * being added for commands that have a real path (`12-live-map.md` §12.4.2's no-optimism
+ * decision). Click-to-remove is unchanged in both modes.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BuildingTrack, RaceBuildCosts, Race, ResourceCost } from '../../engine/types'
@@ -63,8 +67,10 @@ const CRYSTAL_ICON = '/assets/resources/crystal-blank.png'
 const GAS_ICON = '/assets/resources/gas-blank.png'
 
 /** The one-line footer shown in mock mode, where the parking→map placement gesture doesn't exist
- *  (doc .../iteration4/04 §7). Mirrors `resourceModalPolicy.ts`'s live-hint convention. */
-const PARKING_PLACEMENT_HINT = 'unit placement needs a live Build order'
+ *  (doc .../iteration4/04 §7). Mirrors `resourceModalPolicy.ts`'s live-hint convention. Generic
+ *  "placement" (not "unit placement") since the Iteration 4 follow-up extended this to
+ *  worker/transport items too — doc 04 §8. */
+const PARKING_PLACEMENT_HINT = 'placement needs a live Build order'
 
 /** One Requested/Available area: a labelled box holding the two type numbers. `shortfall` tints
  *  the numbers that fall short of `compareTo` (Available vs. Requested) — cosmetic only. */
@@ -168,6 +174,7 @@ export function ParkingSpaceModal({
           race={race}
           color={color}
           leaderSlug={leaderSlug}
+          raceCosts={raceCosts}
           startDrag={startDrag}
           onHoverItem={setHoveredItemId}
         />
