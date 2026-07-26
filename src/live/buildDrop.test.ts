@@ -136,30 +136,56 @@ describe('resolveBuildPlacementTarget', () => {
     })
   })
 
-  it('never resolves to a target whose accepts() rejects the buildUnit payload', () => {
+  // ── Iteration 4 follow-up bug fix (docs .../iteration4/`08-deviations.md`) ─────────────────
+  //
+  // A parked unit is now always draggable regardless of legality. `accepts()` for an area target
+  // routes through `liveAcceptsBuildDrop` → `matchBuildUnitDrop` — the SAME legality check
+  // `submitBuildPlacement` runs afterwards — so filtering candidates through `accepts()` here made
+  // an illegal drop resolve to `null` BEFORE `submitBuildPlacement` ever ran, which is exactly why
+  // its `candidates.length === 0` toast could never fire. These are the regression guard.
+
+  it('REGRESSION: resolves the nearest area target even when its accepts() rejects the payload — legality is deferred to submitBuildPlacement', () => {
+    setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
+    useUiStore.getState().registerDropTarget(
+      area({ id: 'tarsonis#area0', worldAnchor: { x: 0.1, y: 0, z: 0 }, accepts: () => false }),
+    )
+    expect(resolveBuildPlacementTarget('marine', 10, 20)).toEqual({
+      targetId: 'tarsonis#area0',
+      uiPlanetId: 'tarsonis',
+      areaIndex: 0,
+      ground: { x: 0, z: 0 },
+    })
+  })
+
+  it('REGRESSION: resolves even when EVERY registered target rejects the payload (no active Build order at all)', () => {
     setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
     useUiStore.getState().registerDropTarget(
       area({ id: 'tarsonis#area0', worldAnchor: { x: 0.1, y: 0, z: 0 }, accepts: () => false }),
     )
     useUiStore.getState().registerDropTarget(
-      area({ id: 'tarsonis#area1', worldAnchor: { x: 0.5, y: 0, z: 0 }, areaIndex: 1 }),
+      area({ id: 'tarsonis#area1', worldAnchor: { x: 0.5, y: 0, z: 0 }, areaIndex: 1, accepts: () => false }),
     )
-    expect(resolveBuildPlacementTarget('marine', 10, 20)?.targetId).toBe('tarsonis#area1')
+    expect(resolveBuildPlacementTarget('marine', 10, 20)?.targetId).toBe('tarsonis#area0')
   })
 
-  it('passes the unitDefId to accepts() (per-unit legality, not a blanket accept)', () => {
+  it('never calls accepts() at all — nearest-by-distance wins regardless of what it would have answered', () => {
     setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
-    const accepts = vi.fn(() => true)
+    const accepts = vi.fn(() => false)
     useUiStore.getState().registerDropTarget(area({ id: 'tarsonis#area0', accepts }))
     resolveBuildPlacementTarget('siegetank', 10, 20)
-    expect(accepts).toHaveBeenCalledWith({ kind: 'buildUnit', id: 'siegetank' })
+    expect(accepts).not.toHaveBeenCalled()
   })
 
-  it('returns null when every accepting target is outside the snap radius', () => {
+  it('returns null when every target is outside the snap radius (accepting or not — distance still gates)', () => {
     setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
     useUiStore.getState().registerDropTarget(
       area({ id: 'tarsonis#area0', worldAnchor: { x: BUILD_DROP_RADIUS * 10, y: 0, z: 0 } }),
     )
+    expect(resolveBuildPlacementTarget('marine', 10, 20)).toBeNull()
+  })
+
+  it('returns null on genuinely empty space — no drop target registered at all is still a silent snap-back', () => {
+    setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
     expect(resolveBuildPlacementTarget('marine', 10, 20)).toBeNull()
   })
 

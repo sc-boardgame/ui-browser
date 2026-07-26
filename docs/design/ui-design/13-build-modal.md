@@ -374,7 +374,14 @@ section is the build-modal-side summary.
   `parkingUnitDraggability` (colocated test). The server remains the sole legality authority either
   way: a drop with no matching legal command still fails cleanly through `submitBuildPlacement`'s
   existing `{kind:'error', ...}` + cart-rollback path — see [`08-deviations.md`](./08-deviations.md)
-  for the full account, including the improved toast wording for that now-more-reachable case.
+  for the full account, including the reworded toast message. **Correction:** that record originally
+  claimed the reworded message was now reachable for "no active Build order at all"; live
+  verification found it wasn't — the shared target search filtered candidates through the same
+  `accepts()` check `submitBuildPlacement` itself uses for legality, so an illegal drop never
+  reached `submitBuildPlacement` at all. See [`08-deviations.md`](./08-deviations.md)'s "correction:
+  the reworded branch was unreachable" entry for the fix (`src/live/buildDrop.ts`'s
+  `findBuildDropTarget` now takes a `requireAccepts` flag; the placement path defers legality
+  entirely to `submitBuildPlacement`'s own check).
 - **Lifecycle honesty**: a `PendingUnit` is removed the moment its `BuildUnit` submit RESOLVES, not
   when the re-seeded view is observed to contain it — there may be a one-frame gap where neither the
   pending token nor the real unit is on the board. That is the architecture-consistent behaviour,

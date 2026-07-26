@@ -294,14 +294,79 @@ already did for the pre-existing "dropped in the wrong area" case (pinned by
 rejection" case, unmodified by this fix — the rollback behavior was already correct and already
 tested; only the affordance gate above it changed).
 
-**The error toast, made legible for a now-far-more-reachable case.** Before this fix,
-`submitBuildPlacement`'s 0-candidates branch was reachable only for a wrong-AREA drop (the old gate
-already required a legal `BuildUnit` to exist SOMEWHERE before a drag could start). With the gate
-reversed, the same branch is now also the outcome for "no active Build order at all" — a much more
-common case in practice — so its message was reworded from `'no legal BuildUnit here'` (leaking the
-internal command name, and phrased for the rarer case) to `"can't build this here right now — no
-legal build order accepts it"`: a fact, not a guessed cause (never "it isn't your turn" or "wrong
-area" — legality is the server's call alone, hookup guide §3.1).
+**The error toast, message reworded — but, as filed, NOT actually reachable through this gesture
+(corrected below).** Before this fix, `submitBuildPlacement`'s 0-candidates branch was reachable
+only for a wrong-AREA drop (the old gate already required a legal `BuildUnit` to exist SOMEWHERE
+before a drag could start). With the gate reversed, the intent was for the same branch to also
+become the outcome for "no active Build order at all" — a much more common case in practice — so
+its message was reworded from `'no legal BuildUnit here'` (leaking the internal command name, and
+phrased for the rarer case) to `"can't build this here right now — no legal build order accepts
+it"`: a fact, not a guessed cause (never "it isn't your turn" or "wrong area" — legality is the
+server's call alone, hookup guide §3.1). **This record was wrong about the branch actually being
+reachable — see the correction immediately below, filed after live verification caught the drop
+producing zero feedback.**
+
+### Iteration 4 follow-up — correction: the reworded branch was unreachable (live-verification bug fix)
+
+Live verification of the fix above found a real defect: dropping an illegal parked unit onto the
+map produced **zero feedback** — no toast, no console notice, the unit just silently returned to
+its parking space. Three drops at different coordinates, same result. The paragraph above,
+written when the drag gate was reversed, claimed the reworded 0-candidates message was "now also
+the outcome for 'no active Build order at all'." **That claim was false** — the branch was
+structurally unreachable through this gesture, for a reason the drag-gate fix didn't touch:
+
+- `placementDrag.ts`'s `releasePlacementDrag` resolves a drop target via
+  `src/live/buildDrop.ts`'s `resolveBuildPlacementTarget` and returns immediately (silent
+  snap-back) if it comes back `null` — `submitBuildPlacement` is never even called on a miss.
+- `resolveBuildPlacementTarget` (before this correction) shared its target search with
+  `handleBuildUnitDrop` (the unrelated `BuildableUnits` tile drop) and BOTH callers filtered
+  candidates through `t.accepts(payload)`.
+- For an `AreaMarkers` target, `accepts()` for a `'buildUnit'` payload routes through
+  `liveAcceptsBuildDrop` → `matchBuildUnitDrop` — **the exact same legality check**
+  `submitBuildPlacement` runs afterwards.
+
+So a non-null target already implied `matchBuildUnitDrop` had found at least one candidate. An
+illegal drop never resolved to a target at all: it missed at the `resolveBuildPlacementTarget`
+stage, silently, before `submitBuildPlacement` — and its 0-candidates branch — ever ran. The
+branch's message was correctly reworded for a case it could never actually be reached for.
+
+**A second, independent gap made the branch's toast a no-op even when reached in a test:**
+`submitBuildPlacement`'s 0-candidates branch returned its `{kind: 'error', ...}` outcome directly,
+without calling the module's own `reportOutcome` (the function that pushes to `LiveToasts` and
+`consoleStore.notices`) — unlike its final `submitDirect` outcome, which does. Every OTHER early
+return in `submitBuildPlacement` gets away with the same omission harmlessly, because each one was
+*also* unreachable in practice (belt-and-braces guards). Once the branch above becomes genuinely
+reachable, that stops being harmless.
+
+**The fix, in `src/live/buildDrop.ts`:** the shared private search, `findBuildDropTarget`, now
+takes a `requireAccepts: boolean` parameter — one search, still two callers, no forked copy.
+`handleBuildUnitDrop` passes `true` and is **unchanged**: it must still refuse a target whose
+`accepts()` rejects the payload, since it invokes that target's `onDrop` directly (pinned by
+`buildDrop.test.ts`'s `'never drops on a target whose accepts() rejects the payload, even if
+nearest'`, untouched by this fix). `resolveBuildPlacementTarget` now passes `false`: it never calls
+`accepts()` at all, filtering candidates only STRUCTURALLY (must be a real area target —
+`planetId`/`areaIndex` both defined, so a route snappoint still resolves to `null`, unchanged).
+Legality moves entirely to `submitBuildPlacement`'s own `matchBuildUnitDrop` check at submit time —
+which is what this record, and `13-build-modal.md`, had wrongly assumed was already happening.
+
+**And in `src/live/liveGestures.ts`:** `submitBuildPlacement`'s 0-candidates branch now calls
+`reportOutcome` before returning, so the toast and the console notice actually fire.
+
+Together: dropping an illegal parked unit now resolves a target → reaches `submitBuildPlacement` →
+hits the `candidates.length === 0` branch → pushes the toast (`"can't build this here right now —
+no legal build order accepts it"`) and a console notice → rolls the cart back, restoring the unit
+to its exact parking position (the rollback path itself was already correct and untouched).
+Dropping on genuinely empty space (no area under the cursor) is still a silent snap-back — that was
+always correct behavior, not the bug.
+
+Regression tests: `buildDrop.test.ts` (`resolveBuildPlacementTarget` resolving a target even when
+its `accepts()` rejects the payload, and even when every registered target rejects it — the "no
+active Build order at all" case by name; `accepts()` is asserted never called at all for this
+caller; `handleBuildUnitDrop` still refusing a non-accepting target, proving the other caller is
+unchanged; genuinely empty space still resolving `null`), `liveGestures.test.ts` (0 candidates now
+also pushes the toast + notice, not just the returned outcome), and `placementDrag.test.ts` (the
+full release sequence, with a target whose `accepts()` mirrors the real rejecting case, still
+reaching `submitBuildPlacement`, toasting, and restoring the cart item).
 
 **Click-vs-drag threshold, re-checked, not retuned.** The maintainer's own diagnosis flagged the
 click/drag split as a plausible second source of confusion once every unit is draggable: a slightly

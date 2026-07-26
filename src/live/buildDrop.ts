@@ -31,11 +31,23 @@
  * rejection), neither of which fits `DropTarget.onDrop: (p) => void`. Rather than generalize both
  * DnD systems into one abstraction (hookup guide §3.7 explicitly names this second drop as the
  * point to reconsider that), the decision taken was the smaller one: factor the shared raycast +
- * nearest-accepting-target search into ONE private function, and give it TWO public callers —
- * `handleBuildUnitDrop` (invokes `onDrop`) and `resolveBuildPlacementTarget` (RETURNS the
- * resolution). Both build the same `{ kind: 'buildUnit', id: unitDefId }` payload for the
- * `accepts()` test, so `AreaMarkers`' `accepts`/`onDrop` need no change and no new `DragKind` is
- * introduced.
+ * nearest-target search into ONE private function (`findBuildDropTarget`), and give it TWO public
+ * callers — `handleBuildUnitDrop` (invokes `onDrop`) and `resolveBuildPlacementTarget` (RETURNS the
+ * resolution). Both build the same `{ kind: 'buildUnit', id: unitDefId }` payload, so `AreaMarkers`'
+ * `accepts`/`onDrop` need no change and no new `DragKind` is introduced.
+ *
+ * [Iteration 4 follow-up bug fix] The two callers no longer share the SAME filter, though — only
+ * `handleBuildUnitDrop` still requires `accepts()`. `resolveBuildPlacementTarget` was found to be
+ * making `submitBuildPlacement`'s own `candidates.length === 0` error branch structurally
+ * unreachable: since parked units are now always draggable regardless of legality, but `accepts()`
+ * for an `AreaMarkers` target IS the legality check (`liveAcceptsBuildDrop` → `matchBuildUnitDrop`,
+ * the exact same call `submitBuildPlacement` makes afterwards), an illegal drop never resolved to
+ * a target at all — it silently missed before `submitBuildPlacement` ever ran, so its toast never
+ * had a chance to fire. `findBuildDropTarget` now takes a `requireAccepts` flag: `true` for
+ * `handleBuildUnitDrop` (unchanged), `false` for `resolveBuildPlacementTarget` (candidates are
+ * filtered structurally — must be a real area target — but `accepts()` is never consulted; legality
+ * is left entirely to `submitBuildPlacement`'s own check at submit time). See `findBuildDropTarget`'s
+ * own header for the full reasoning.
  */
 import { useUiStore } from '../state/uiStore'
 import { getLiveCameraController } from './cameraRegistry'
@@ -54,14 +66,34 @@ export interface PlacementTarget {
   ground: { x: number; z: number }
 }
 
-/** The shared half of both public entry points: raycast the ground, then find the nearest
- *  registered target that accepts a `'buildUnit'` payload within `BUILD_DROP_RADIUS`. Returns the
- *  winning target's id + descriptive fields + the ground hit, or `null` on any miss (no camera
- *  mounted, off-map, nothing accepting in range). */
+/**
+ * The shared half of both public entry points: raycast the ground, then find the nearest
+ * registered target within `BUILD_DROP_RADIUS`, or `null` on any miss (no camera mounted,
+ * off-map, nothing in range).
+ *
+ * `requireAccepts` controls WHICH targets are even candidates:
+ *  - `true` (`handleBuildUnitDrop`): a candidate must pass `t.accepts(payload)`, exactly as
+ *    before — that gesture's `onDrop` is invoked directly, so a non-accepting target must never
+ *    win.
+ *  - `false` (`resolveBuildPlacementTarget`): `accepts()` is not consulted at all — a candidate
+ *    only has to be STRUCTURALLY an area target (`planetId`/`areaIndex` both defined). [Iteration
+ *    4 follow-up bug fix, docs .../iteration4/`08-deviations.md`] A parked unit is now always
+ *    draggable regardless of legality (the maintainer's "always allow, but show it's illegal"
+ *    decision), so `accepts()` — which for `AreaMarkers` routes through `liveAcceptsBuildDrop` →
+ *    `matchBuildUnitDrop`, the SAME legality check `submitBuildPlacement` runs afterwards — can no
+ *    longer be trusted to pre-filter here: an illegal drop would find zero candidates and resolve
+ *    to `null`, and `submitBuildPlacement`'s own `candidates.length === 0` toast would never be
+ *    reached. Legality for this gesture is deferred entirely to `submitBuildPlacement`'s own
+ *    `matchBuildUnitDrop` check at submit time; this resolver only answers "is there a real area
+ *    under the cursor", never "is it legal to build there". A route snappoint (no `planetId`/
+ *    `areaIndex`) is still never a candidate under either flag — this gesture only ever places
+ *    into a planet area.
+ */
 function findBuildDropTarget(
   unitDefId: string,
   clientX: number,
   clientY: number,
+  requireAccepts: boolean,
 ): { targetId: string; ground: { x: number; z: number }; planetId?: string; areaIndex?: number } | null {
   const ctrl = getLiveCameraController()
   if (!ctrl) return null
@@ -74,7 +106,11 @@ function findBuildDropTarget(
   let best: (typeof targets)[string] | null = null
   let bestSq = Infinity
   for (const t of Object.values(targets)) {
-    if (!t.accepts(payload)) continue
+    if (requireAccepts) {
+      if (!t.accepts(payload)) continue
+    } else if (t.planetId === undefined || t.areaIndex === undefined) {
+      continue
+    }
     const dx = ground.x - t.worldAnchor.x
     const dz = ground.z - t.worldAnchor.z
     const sq = dx * dx + dz * dz
@@ -94,26 +130,31 @@ function findBuildDropTarget(
  * floating chip simply disappears, mirroring the scene's own "no valid target → snap back".
  */
 export function handleBuildUnitDrop(unitDefId: string, clientX: number, clientY: number): void {
-  const hit = findBuildDropTarget(unitDefId, clientX, clientY)
+  const hit = findBuildDropTarget(unitDefId, clientX, clientY, true)
   if (!hit) return
   useUiStore.getState().dropTargets[hit.targetId]?.onDrop({ kind: 'buildUnit', id: unitDefId })
 }
 
 /**
- * Same raycast + nearest-accepting-target search as `handleBuildUnitDrop`, but RETURNS the
- * resolution instead of invoking `onDrop` — see the file header for why the parking→map placement
- * cannot go through `onDrop`.
+ * Same raycast + nearest-target search as `handleBuildUnitDrop`, but RETURNS the resolution
+ * instead of invoking `onDrop` — see the file header for why the parking→map placement cannot go
+ * through `onDrop` — and, UNLIKE `handleBuildUnitDrop`, does NOT filter candidates through
+ * `accepts()` (see `findBuildDropTarget`'s header for why: this gesture's units are always
+ * draggable now, so `accepts()` can no longer double as a legality pre-filter here — legality is
+ * deferred to `submitBuildPlacement`'s own check at submit time).
  *
- * A target that accepts the payload but carries no `planetId`/`areaIndex` (i.e. not an area target
- * — a route snappoint) resolves to `null`: this gesture only ever places into a planet area, and
- * reporting a destination we can't name would be worse than a snap-back.
+ * A target with no `planetId`/`areaIndex` (i.e. not an area target — a route snappoint) still
+ * resolves to `null`: this gesture only ever places into a planet area, and reporting a
+ * destination we can't name would be worse than a snap-back. (`findBuildDropTarget` already
+ * excludes non-area targets from candidacy when `requireAccepts` is `false`, so this check is a
+ * belt-and-braces restatement of that guarantee at the public boundary.)
  */
 export function resolveBuildPlacementTarget(
   unitDefId: string,
   clientX: number,
   clientY: number,
 ): PlacementTarget | null {
-  const hit = findBuildDropTarget(unitDefId, clientX, clientY)
+  const hit = findBuildDropTarget(unitDefId, clientX, clientY, false)
   if (!hit || hit.planetId === undefined || hit.areaIndex === undefined) return null
   return {
     targetId: hit.targetId,

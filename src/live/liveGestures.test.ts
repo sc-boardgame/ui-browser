@@ -227,6 +227,28 @@ describe('submitBuildPlacement (M4, parking space → map)', () => {
     expect(submit).not.toHaveBeenCalled()
   })
 
+  // [Iteration 4 follow-up bug fix] Unlike every OTHER early return in this function, this branch
+  // is now genuinely reachable in real play (a parked unit is always draggable, so
+  // `resolveBuildPlacementTarget` can resolve a target that turns out illegal at submit time — see
+  // `buildDrop.ts`). Before the fix, this branch returned its `SubmitOutcome` WITHOUT calling
+  // `reportOutcome`, so even a caller that DID reach it got zero feedback: no toast, no notice —
+  // the exact symptom reported live. This pins that the toast now actually fires.
+  it('REGRESSION: 0 candidates also PUSHES the toast + notice, not just the returned outcome', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
+    useLiveStore.getState().setLegal([], 1)
+
+    await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 2 })
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+    expect(useLiveToastStore.getState().toasts[0]!.lines.join(' ')).toContain(
+      "can't build this here right now",
+    )
+    expect(useConsoleStore.getState().notices.length).toBeGreaterThan(0)
+  })
+
   it('with no BuildFrame open there are no candidates at all — the frame gate is the matcher\'s', async () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)

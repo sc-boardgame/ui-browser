@@ -9,6 +9,7 @@ import type {
 import { useConsoleStore } from '../../console/consoleStore'
 import { setLiveCameraController } from '../../live/cameraRegistry'
 import { useBuildDragStore } from '../../live/buildDragStore'
+import { useLiveToastStore } from '../../live/hud/liveToasts'
 import { useLiveStore } from '../../live/liveStore'
 import { setLiveSession } from '../../live/sessionRegistry'
 import type { ProjectionIndex } from '../../live/projection/projectView'
@@ -251,6 +252,42 @@ describe('releasePlacementDrag', () => {
     await releasePlacementDrag(10, 20)
 
     expect(submit).not.toHaveBeenCalled()
+    expect(useBuildStore.getState().items).toEqual([parked])
+    expect(usePlacementStore.getState().pending).toEqual([])
+  })
+
+  // ── Iteration 4 follow-up bug fix (docs .../iteration4/`08-deviations.md`) ───────────────────
+  //
+  // The bug, reproduced end-to-end: a parked unit is now always draggable, so the registered
+  // `AreaMarkers` target's `accepts()` — which in real live play routes through
+  // `liveAcceptsBuildDrop` → `matchBuildUnitDrop`, exactly `submitBuildPlacement`'s own legality
+  // check — answers `false` for an illegal drop. Before the fix, `resolveBuildPlacementTarget`
+  // filtered candidates through that SAME `accepts()`, so the release never found a target at all
+  // and returned silently: no toast, no submit, no restore-with-feedback — just an unexplained
+  // snap-back. This target's `accepts: () => false` mirrors that real rejecting target directly
+  // (unlike the test above, whose stub `accepts` defaults to `() => true` and so never actually
+  // exercised the broken filter). The fix must still resolve a target, still reach
+  // `submitBuildPlacement`, still hit its `candidates.length === 0` branch, and this time surface
+  // the toast AND restore the cart item.
+  it('REGRESSION: an illegal-per-accepts() area target still resolves, reaches submitBuildPlacement, toasts, and restores the item', async () => {
+    useUiStore.getState().registerDropTarget(areaTarget({ accepts: () => false }))
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), index())
+    useLiveStore.getState().setLegal([], 1) // no legal BuildUnit at all ⇒ 0 candidates at submit
+    useLiveToastStore.setState({ toasts: [] })
+    useConsoleStore.setState({ notices: [] })
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(10, 20)
+
+    expect(submit).not.toHaveBeenCalled()
+    // the toast is the whole point of this fix — silently returning is the bug
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+    expect(useLiveToastStore.getState().toasts[0]!.lines.join(' ')).toContain(
+      "can't build this here right now",
+    )
+    expect(useConsoleStore.getState().notices.length).toBeGreaterThan(0)
+    // and the unit returns to its exact parking position
     expect(useBuildStore.getState().items).toEqual([parked])
     expect(usePlacementStore.getState().pending).toEqual([])
   })
