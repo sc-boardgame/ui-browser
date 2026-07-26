@@ -86,6 +86,16 @@
  *     `markers/buildings/<leader>/<file>.jpg`); and the one shared
  *     `main/shared/marker/planetary/resources/resourcemarkers.jpg` crystal/gas cost-icon strip,
  *     copied to `markers/planetary/resources/resourcemarkers.jpg`.
+ *   - Module markers, per LEADER x per FILE (doc 09 §3.3/§3.4, build-overlay-step-flow task):
+ *     each leader's race-appropriate `marker/modules/*.jpg` — the three base-game `ModuleType`s
+ *     (src/hud/build/moduleMarkerIcons.ts's `moduleMarkerFile`, resolved per leader by
+ *     `buildAssets.ts`'s `moduleMarkerFilesForLeader`), skipping Zerg's absent Supply module
+ *     (`MOD-BG-020`). Copied to `markers/modules/<leader>/<file>.jpg`. RAW copy only — like the
+ *     building markers, these are confirmed TWO-SIDED scans (measured, see
+ *     `moduleMarkerIcons.ts`'s trailing doc comment), but this family's seam is the leader's own
+ *     colour-bar hue rather than the building markers' near-black gap, so the existing
+ *     `buildArtCrop.mjs` detector doesn't fire on it — no processed front-face icon is produced
+ *     for this family yet (flagged as follow-up, not silently guessed at).
  *   - PROCESSED marker icons (iteration 4, Stream A — docs/agents/tasks/iteration4/
  *     02-marker-art-processing.md): the three raw scans just above are physical, TWO-SIDED
  *     cardboard-token photographs, not icons — rendered raw they show a doubled trapezoid
@@ -147,6 +157,9 @@ import {
   factionWorkerArt,
   factionWorkerArtSourceFile,
   factionWorkerIconArt,
+  moduleMarkerArt,
+  moduleMarkerFilesForLeader,
+  moduleMarkerSourceFile,
   transportIconArt,
 } from '../src/hud/build/buildAssets.ts'
 
@@ -197,6 +210,7 @@ const MODEL_FILES = [
   //   vyctorv->LRD) — this list is derived from worldModelUrl(directions) in src/scene/constants.ts
   'hexagon.obj', // iteration 2 FIX 2: the real order-marker hexagon prism (authored UVs)
   'square.obj', // z-axis route marker task: the flat tile textured with the z-axis color art
+  'Trapezoid.obj', // doc 09 §3.4: the building-marker model — not yet copied before this pass
 ]
 
 // Z-axis route marker color art (z-axis route marker task) — the six real color jpgs, copied
@@ -712,6 +726,20 @@ async function main() {
     for (const file of buildingMarkerFilesForLeader(leader)) {
       const dest = buildingMarkerArt(leader, file).replace(/^\/assets\//, '')
       await copyOne(buildingMarkerSourceFile(leader, file), dest, 'building-marker')
+    }
+  }
+
+  // --- Module markers, per LEADER x per FILE (doc 09 §3.3/§3.4) — the three base-game
+  // ModuleTypes' marker jpgs (src/hud/build/moduleMarkerIcons.ts's moduleMarkerFile /
+  // buildAssets.ts's moduleMarkerFilesForLeader), skipping Zerg's absent Supply module. RAW copy
+  // only — confirmed TWO-SIDED scans (same family as the building markers, see
+  // moduleMarkerIcons.ts's trailing doc comment), but the front-face crop isn't wired for this
+  // family yet, so nothing here should be painted onto a flat tile as-is. ---
+  console.log('\nModule markers — per-LEADER x per-FILE (untouched, RAW two-sided scan — see moduleMarkerIcons.ts):')
+  for (const leader of LEADER_SLUGS) {
+    for (const file of moduleMarkerFilesForLeader(leader)) {
+      const dest = moduleMarkerArt(leader, file).replace(/^\/assets\//, '')
+      await copyOne(moduleMarkerSourceFile(leader, file), dest, 'module-marker')
     }
   }
 

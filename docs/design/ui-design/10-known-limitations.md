@@ -455,6 +455,19 @@ server — see `docs/agents/tasks/iteration5/07-live-defects.md`):
   `padding-right: calc(...)` instead of guessing a hard-coded pixel offset. `Modal.tsx` itself
   stays feature-free (no `headerActions` slot) — see doc 07 §B5 for why that slot was rejected.
 
+**Flagged in Iteration 5, Stream 8 (doc 09 §3.4) — module/base marker art needs its own crop pass.**
+Module and base marker jpgs (`marker/modules/*.jpg`) are confirmed two-sided, like the building
+markers `buildArtCrop.mjs` already crops — but their seam is the leader's own colour-bar hue
+rather than the buildings' near-black gap, so the existing seam-detector doesn't fire on them, and
+an experimental higher-threshold retry produced unreliable, wildly different band heights per
+leader (76-314px, and two leaders with no detected seam at all). Rather than guess (the exact
+failure mode the order-marker work hit three times), this pass ships only the RAW two-sided copy
+(`buildAssets.ts`'s `moduleMarkerFilesForLeader`/`moduleMarkerArt`) and leaves a processed
+front-face icon (a `moduleMarkerFrontArt` sibling to `buildingMarkerFrontArt`) as follow-up —
+real, per-leader visual measurement in the shape of `BUILDING_FRONT_OVERRIDE`, needed **before**
+any flat tile/model textures a Modules-page or Base-page tile with this art. See
+`src/hud/build/moduleMarkerIcons.ts`'s trailing doc comment for the full measurement.
+
 **Other known gaps, consistent with the plan's explicit out-of-scope list**
 ([`08-open-questions-and-risks.md`](../../agents/tasks/implementation-init/08-open-questions-and-risks.md) §4): no responsive/mobile layout (desktop-landscape only,
 target minimum ~1280×720); no accessibility investment beyond basic `aria-label`s/roles; no

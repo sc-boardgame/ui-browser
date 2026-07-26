@@ -473,6 +473,62 @@ reusing every mechanism item 5 established rather than adding a second placement
   CSS classes, asset paths, and fixtures still say `crystal` (297 occurrences across 29 files),
   deliberately deferred as pure churn — see [`10-known-limitations.md`](./10-known-limitations.md).
 
+### 13.10 Iteration 5 — per-level building marker art, module art, and two more asset-pipeline findings
+
+Ground laid for the Build overlay's step-driven Units → Buildings/Modules → Base flow (doc
+`09-build-overlay-step-flow.md` §3.2-§3.4) — the step flow itself, the drag/placement paths, and
+the Base page are separate work; this covers only the art lookups and the pipeline additions they
+needed.
+
+**Per-(building, level) marker art.** `buildTrackIcons.ts`'s `buildingMarkerFile` only ever
+resolved a track to its highest-level marker (`Barracks -> barracks3.jpg`); the Buildings page
+needs the level actually on offer (`legal-commands`' `PurchaseBuildingOrModule`). New
+`buildingMarkerFileForLevel(buildingName, level)` (same file) adds a hand-verified
+`BUILDING_MARKER_STEM` table (printed name -> `{race, stem}` — none of the nine stems is a
+mechanical transform of the printed name: `Robotics Bay -> robo`, `Queen's Nest -> queensnest`,
+`Spawning Pool -> spawningpool`, `Gateway -> gate`) and cross-checks the resulting `stem+level`
+filename against `buildAssets.ts`'s existing `RACE_BUILDING_MARKER_FILES`. Returns `''` for a
+`BuildingType.FIRST`-track level 1 (Barracks/Gateway/Spawning Pool) — pre-installed free at faction
+choice, never purchased, so no marker art was ever printed for it — matching every other
+degrade-gracefully resolver in this file. `buildTrackIcons.test.ts` cross-checks every (building,
+level) the real base-game catalog (`CatalogFixtures.buildings()`) can offer against the on-disk
+files under one leader's `marker/buildings/` per race, both directions (every resolved file exists
+on disk, and every on-disk file is reachable from some (buildingName, level) pair).
+
+**Module art.** New `src/hud/build/moduleMarkerIcons.ts`: the three base-game `ModuleType`s'
+marker filenames (`SUPPLY -> supplymodule.jpg`, `AIR_SUPPORT -> airsupportmodule.jpg`,
+`RESEARCH_AND_DEVELOPMENT -> goldmodule.jpg`, maintainer-confirmed) via `moduleMarkerFile(race,
+moduleType)`. `assistmodule`/`offensivemodule`/`defensivemodule` on disk are Brood War
+(`MOD-BW-*`, engine M12) and have no `ModuleDefId` this (M11.6) engine would ever offer, so they
+are deliberately absent from the table. Zerg ships no `supplymodule.jpg` at all (verified with
+`ls` against both Zerg leader dirs) — matching `MOD-BG-020` (Zerg have no Supply module) — so
+`moduleMarkerFile('zerg', 'SUPPLY')` returns `''` as a real signal, and
+`moduleMarkerIcons.test.ts` asserts that directly rather than skipping the case. `buildAssets.ts`
+gained the matching raw-copy resolvers (`moduleMarkerFilesForLeader`/`moduleMarkerSourceFile`/
+`moduleMarkerArt`, wired into `prep-assets.mjs` beside the building-marker copy step) — RAW copy
+only, see the next item for why.
+
+**Asset-pipeline findings (§3.4).**
+- `Trapezoid.obj` (the building-marker model) was not yet in `prep-assets.mjs`'s `MODEL_FILES` —
+  added; `square.obj` (module/base) was already present.
+- **Module and base marker jpgs are confirmed TWO-SIDED**, like the building markers — measured by
+  decoding pixels (`sharp` + `rowLuminanceMeans`), not assumed from the "1024×1024" size. Same
+  visual convention as the buildings (a top SQUARE face, a bottom HEXAGONAL face, a colour-bar
+  border) but a DIFFERENT seam signature: the gap between the two faces is the leader's own
+  colour-bar hue (measured luminance 28.3 for one leader's blue), not the buildings' near-black
+  gap, so `buildArtCrop.mjs`'s existing `detectSeam` (tuned for `SEAM_LUMINANCE_THRESHOLD = 16`)
+  does not fire on it, and a naive higher threshold produced wildly different, unreliable band
+  heights per leader/race when tried experimentally (76px to 314px, and null for two of six
+  leaders) — exactly the failure mode the order-marker work hit three times. Rather than guess,
+  this pass copies the RAW two-sided scans only (`moduleMarkerFilesForLeader` above; `base.jpg`'s
+  raw copy already existed via `baseMarkerAssets.ts` and is untouched) and leaves a processed
+  `moduleMarkerFrontArt`-equivalent as flagged follow-up work — real, per-leader visual measurement
+  in the shape of `buildArtCrop.mjs`'s own `BUILDING_FRONT_OVERRIDE` table, not a mechanical port of
+  the building thresholds. See `moduleMarkerIcons.ts`'s trailing doc comment for the full
+  measurement. **Whoever wires an actual tile/model for the Modules or Base page must not point it
+  at these raw files directly** — that would repeat the doubled-image defect this codebase has
+  already fixed three times for buildings.
+
 ---
 
 [← 12 · The live map](./12-live-map.md) · [Overview](../ui-design.md)
