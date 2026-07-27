@@ -29,11 +29,21 @@
  * **Iteration 6, Stream H1 (doc `.../iteration6/10-technology-purchase.md` §2)**: `useBuildPage()`
  * was renamed to `useOverlayPage()` and its return type widened to `OverlayPage`, which can now
  * also be `'TECHNOLOGY'` (derived from a Research order's own step, never from a `BuildFrame`).
- * This component's `effectivePage` routing below only ever matches `'UNITS'`/`'UPGRADES'`/`'BASE'`
- * — a `'TECHNOLOGY'` page renders none of the three bodies (title + Next-step button only), which
- * is the correct placeholder seam for the sibling stream that builds the Technology page body
- * (doc 10 §3). Mock mode and every existing Build order never produce `'TECHNOLOGY'`, so this is
- * additive: the three Build pages render byte-identically to before this widening.
+ *
+ * **Iteration 6, Stream H2 (doc 10 §3/§5/§7)**: that placeholder seam is now filled — a
+ * `'TECHNOLOGY'` page renders `TechnologyPage`, and THREE things about it differ from the three
+ * Build pages, each for an engine reason rather than a style one:
+ *   - the modal's title reads **Research**, because this page belongs to a Research order;
+ *   - the Next-step button submits **`PassResearchStep`**, not `PassBuildStep` (doc 10 §7), and is
+ *     labelled *"Skip and finish"* — passing at `TECHNOLOGY` ENDS the order exactly as buying does,
+ *     so "Next step" would be actively misleading here;
+ *   - the tile list comes from `legal` (`useTechnologiesOnOffer`) and its prices come from each
+ *     offer's OWN payment, never from a `techName → cost` catalog lookup (doc 10 §5 — a name does
+ *     not determine a price). **There is no discount affordance on this page** and no arithmetic
+ *     anywhere subtracts from a technology's cost: `PurchaseTechnology` carries no
+ *     `useSpecialDiscount` field at all (doc 10 §5.0).
+ * Every Build-page branch below is untouched by this addition — no Build order can ever derive
+ * `'TECHNOLOGY'`, and mock mode derives no page at all.
  */
 import type { Race, RaceBuildCosts } from '../../engine/types'
 import type { BuildingTrack } from '../../engine/types'
@@ -45,9 +55,11 @@ import {
   useBuildingsOnOffer,
   useBuildSpecialOrderInfo,
   useCanPassBuildStep,
+  useCanPassResearchStep,
   useModulesOnOffer,
+  useTechnologiesOnOffer,
 } from '../../live/liveReact'
-import { submitPassBuildStep } from '../../live/liveGestures'
+import { submitPassBuildStep, submitPassResearchStep } from '../../live/liveGestures'
 import { baseMarkerArt, baseMarkerFrontArt } from '../../scene/map/tokens/baseMarkerAssets'
 import {
   buildingMarkerFrontArt,
@@ -63,6 +75,7 @@ import { MODULE_DISPLAY_NAME, moduleMarkerFile } from './moduleMarkerIcons'
 import type { ModuleType } from './moduleMarkerIcons'
 import { ImageTile } from './ImageTile'
 import { ModelTile } from './ModelTile'
+import { TechnologyTile } from './TechnologyTile'
 import { useBuildStore } from './buildStore'
 
 /** One track's marker in the tab strip. The selected marker renders large/highlighted; the two
@@ -339,6 +352,53 @@ function BasePage({ color, leaderSlug, raceCosts }: { color: string; leaderSlug:
   )
 }
 
+/**
+ * Page 4 — Technology (Iteration 6, doc 10 §3). Reached only from a Research order's own
+ * `TECHNOLOGY` step (`overlayPageForFrame`), never from a Build order.
+ *
+ * **The tile list is `legal`, and nothing else.** `useTechnologiesOnOffer()` enumerates the
+ * currently-offered `PurchaseTechnology`s; there is no catalog roster and no client-side filter
+ * anywhere in this component. An already-purchased technology, or one whose prerequisites aren't
+ * met, simply never appears — because the server never offered it. That is not merely the right
+ * pattern here, it is the ONLY possible one: `Player.technologyDeck` is redacted to empty for every
+ * viewer including its own owner, so no catalog-plus-view path to "what can I buy" exists at all
+ * (doc 10 §3.1). `Catalog.technologyCardIds` is consulted by `TechnologyTile` for the card FACE of a
+ * name `legal` already gave us — never to decide whether to show it.
+ *
+ * **Each price is its own offer's payment** (`TechnologyOffer.cost`, from `live/technologyCost.ts`)
+ * — never a `techName → cost` catalog lookup, which would be *wrong* rather than merely indirect:
+ * the shipped catalog carries two `Cloaking Field` designs at different costs. A cost the offered
+ * payment couldn't be typed into (`undefined`) renders NO readout rather than a wrong one — a false
+ * cost reads as fact.
+ *
+ * **No discount affordance, deliberately** (doc 10 §5.0): `PurchaseTechnology` has no
+ * `useSpecialDiscount` field, and `ResearchDecider` prices it through the no-discount
+ * `classifyPayment` overload, so `SPO-BG-060`'s special-order discount does not apply even on a
+ * special Research order. The card-funded *discounted* purchase that does exist in the game is a
+ * different command entirely (doc 11 §5), not this one.
+ */
+function TechnologyPage({ color }: { color: string }) {
+  const offers = useTechnologiesOnOffer()
+  return (
+    <div className="build-modal__units">
+      <h3 className="build-modal__subtitle">Technology</h3>
+      <p className="build-modal__hint-line">
+        Drag one into the parking space, pay for it by staging workers on your resource cards, then
+        drag it out. Buying one ends this Research order.
+      </p>
+      <div className="build-modal__unit-grid build-modal__unit-grid--cards">
+        {offers.map((offer) => (
+          <div className="build-purchase-tile" key={offer.techName}>
+            <TechnologyTile techName={offer.techName} color={color} />
+            {offer.cost && <CostReadout cost={offer.cost} />}
+          </div>
+        ))}
+        {offers.length === 0 && <p className="build-modal__empty">no technologies available this order</p>}
+      </div>
+    </div>
+  )
+}
+
 export function BuildingModal({
   race,
   color,
@@ -354,7 +414,8 @@ export function BuildingModal({
 }) {
   const live = useIsLiveMode()
   const page = useOverlayPage()
-  const canPass = useCanPassBuildStep()
+  const canPassBuild = useCanPassBuildStep()
+  const canPassResearch = useCanPassResearchStep()
   const specialOrderInfo = useBuildSpecialOrderInfo()
 
   // Mock mode, and live mode with no page derived yet (never opened a BuildFrame, or one just
@@ -362,12 +423,15 @@ export function BuildingModal({
   // cart is a client-only action unaffected by legality either way (doc 09 §1's derivation only
   // decides which of the THREE real Build steps is showing; it never invents a fourth "no order"
   // page). A derived `'TECHNOLOGY'` page (Iteration 6, doc 10 §2) also falls through the three
-  // `effectivePage === …` checks below untouched — see this file's header.
+  // page (Iteration 6, doc 10 §2/§3) routes to `TechnologyPage` below — see this file's header.
   const effectivePage = live && page !== null ? page : 'UNITS'
+  const technologyPage = effectivePage === 'TECHNOLOGY'
 
   return (
     <div className="build-modal">
-      <h2 className="build-modal__title">Build</h2>
+      {/* The overlay is shared between a Build order and a Research order's TECHNOLOGY step, so
+          the title names whichever one is actually driving it. Every Build page keeps 'Build'. */}
+      <h2 className="build-modal__title">{technologyPage ? 'Research' : 'Build'}</h2>
 
       {/* [sc-boardgame/ui-browser#9] Additive, live-only: an ordinary (non-special) Build order
           renders exactly as before this fix — no note at all. `specialOrderInfo` shares
@@ -391,24 +455,34 @@ export function BuildingModal({
       )}
       {effectivePage === 'UPGRADES' && <BuildingsModulesPage color={color} leaderSlug={leaderSlug} />}
       {effectivePage === 'BASE' && <BasePage color={color} leaderSlug={leaderSlug} raceCosts={raceCosts} />}
+      {technologyPage && <TechnologyPage color={color} />}
 
       {/* [Iteration 5, doc 09 §2] Live-only (§8) — mock mode has no PassBuildStep to submit, so no
           button exists there at all, gated on `live` here at the component entry rather than on
           `canPass` alone (a disabled-but-present button is the doc's own "disabled, not hidden"
-          rule — but that rule is scoped to LIVE mode; mock mode never had a step to pass). */}
+          rule — but that rule is scoped to LIVE mode; mock mode never had a step to pass).
+
+          [Iteration 6, doc 10 §7] Which COMMAND this button submits depends on the page, and so do
+          its label and hint. On the Technology page it is `PassResearchStep` — a different command,
+          gated on its own presence check (`useCanPassResearchStep`), never on an assumption that
+          "the pass for the current frame" is legal. And passing at `TECHNOLOGY` ENDS the Research
+          order exactly as buying does (it never advances to a fourth purchasing page), so the
+          Build overlay's "Next step" wording would be actively misleading there. The three Build
+          pages keep the shipped command, label and hint verbatim. */}
       {live && (
         <div className="build-modal__next-step">
           <p className="build-modal__next-step-hint">
-            Advancing clears the parking space and un-stages any workers — nothing carries between
-            Build steps.
+            {technologyPage
+              ? 'Skipping ends this Research order, and clears the parking space and any staged workers.'
+              : 'Advancing clears the parking space and un-stages any workers — nothing carries between Build steps.'}
           </p>
           <button
             type="button"
             className="build-modal__next-step-button"
-            disabled={!canPass}
-            onClick={() => submitPassBuildStep()}
+            disabled={technologyPage ? !canPassResearch : !canPassBuild}
+            onClick={() => (technologyPage ? submitPassResearchStep() : submitPassBuildStep())}
           >
-            Next step
+            {technologyPage ? 'Skip and finish' : 'Next step'}
           </button>
         </div>
       )}

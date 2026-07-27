@@ -270,6 +270,52 @@
   color: #9aa3b5;
 }
 
+/* ---- Iteration 6 (doc .../iteration6/10 §3): the Technology page ---- */
+/* A technology tile is a real <Card>, not a marker icon — so its box is card-shaped rather than
+   the 64px-high square the marker tiles use, and the grid column is wider to match. Everything
+   else (the drag affordance, the label, the cost chip) is the shipped tile vocabulary unchanged. */
+
+.build-modal__hint-line {
+  margin: 0 0 var(--space-1);
+  font-size: 11px;
+  color: #9aa3b5;
+  flex-shrink: 0;
+}
+
+.build-modal__unit-grid--cards {
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+}
+
+.build-model-tile--card {
+  cursor: grab;
+}
+
+.build-model-tile__canvas--card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: auto;
+}
+
+/* A technology with no `CardId` in the projected catalog (mock mode, or a catalog that doesn't
+   carry the design). A named box — never a guessed <img> — mirroring <Card>'s own placeholder
+   face without a CardDef to build one from. */
+.build-technology-tile__no-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 92px;
+  /* The standard card aspect (see hud/common/cardGeometry.ts's CARD_ASPECT). */
+  height: 129px;
+  padding: 4px;
+  text-align: center;
+  font-size: 10px;
+  color: #c3ccdb;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px dashed rgba(255, 255, 255, 0.22);
+  border-radius: var(--radius-sm);
+}
+
 /* ---- parking modal ---- */
 
 .parking-modal__header {
