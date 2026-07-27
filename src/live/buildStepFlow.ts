@@ -79,6 +79,28 @@ export function buildPageForStep(view: WirePlayerView): BuildPage | null {
   return top.step
 }
 
+/**
+ * Whether the currently open `BuildFrame` (the viewer's OWN, same ownership guard as
+ * `buildPageForStep`) is a SPECIAL Build order, and whether its one-resource `SPO-BG-060` discount
+ * has already been claimed this order — sc-boardgame/ui-browser#9: nothing in the Build overlay
+ * told the player a special order was even in play, let alone whether the discount was still
+ * available. Both fields (`order.special`, `specialDiscountUsed`) are already on the wire
+ * `BuildFrame` (M10.4) — this is purely a read, no client-side rule. `null` under the exact same
+ * conditions `buildPageForStep` returns `null` (no open frame, or it isn't the viewer's own), so a
+ * caller can gate rendering on `page !== null` and this together without them ever disagreeing.
+ */
+export interface BuildSpecialOrderInfo {
+  special: boolean
+  discountUsed: boolean
+}
+
+export function buildSpecialOrderInfo(view: WirePlayerView): BuildSpecialOrderInfo | null {
+  const top = topFrame(view)
+  if (!top || top['@kind'] !== 'BuildFrame') return null
+  if (top.order.owner !== view.player) return null
+  return { special: top.order.special, discountUsed: top.specialDiscountUsed }
+}
+
 /** What the §2.1 clearing effect needs to invoke — supplied by the caller so this module stays
  *  free of any `hud/**`/`state/**` store import (see the module header). */
 export interface BuildStepClearActions {

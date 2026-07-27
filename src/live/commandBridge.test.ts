@@ -296,6 +296,35 @@ describe('matchBuildUnitDrop', () => {
     expect(m.candidates).toEqual([offered])
     expect((m.candidates[0] as unknown as { destroys: unknown[] }).destroys).toEqual([])
   })
+
+  // sc-boardgame/ui-browser#9 verification: this matcher is purely structural (unit/area/planet) —
+  // it must never read `payment`/`useSpecialDiscount` at all, so a genuinely EMPTY payment (the
+  // SPO-BG-060 fully-discounted case) matches exactly the same as any other candidate, and BOTH a
+  // discounted and non-discounted candidate for the same unit+area are returned together (never
+  // silently deduped or filtered by payment shape).
+  it('matches a candidate with an EMPTY payment and useSpecialDiscount:true identically to an ordinary one (issue #9)', () => {
+    const wire = wireViewWithBuildFrame('tarsonis')
+    const discounted = cmd({
+      '@type': 'BuildUnit',
+      player: 'p1',
+      unit: 'marine',
+      areaIndex: 1,
+      payment: [],
+      destroys: [],
+      useSpecialDiscount: true,
+    })
+    const m = matchBuildUnitDrop([discounted], wire, { unitDefId: 'marine', toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    expect(m.candidates).toEqual([discounted])
+    expect(m.needsConfirm).toBe(true)
+  })
+
+  it('returns BOTH a discounted and non-discounted candidate for the same unit+area together (never deduped)', () => {
+    const wire = wireViewWithBuildFrame('tarsonis')
+    const plain = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [], destroys: [], useSpecialDiscount: false })
+    const discounted = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [], destroys: [], useSpecialDiscount: true })
+    const m = matchBuildUnitDrop([plain, discounted], wire, { unitDefId: 'marine', toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    expect(m.candidates).toEqual([plain, discounted])
+  })
 })
 
 describe('buildableUnitDefIds', () => {
@@ -311,6 +340,17 @@ describe('buildableUnitDefIds', () => {
 
   it('is empty for a legal set with no BuildUnit', () => {
     expect(buildableUnitDefIds([]).size).toBe(0)
+  })
+
+  // sc-boardgame/ui-browser#9 verification: presence-only — a legal BuildUnit whose ONLY
+  // affordable payment is EMPTY (the fully-discounted, zero-mineral case) must still mark the unit
+  // buildable. Nothing here may read `payment`/`useSpecialDiscount`/cost at all: a zero-cost-after-
+  // discount item must present as buildable, never inert.
+  it('a candidate with an EMPTY payment (fully discounted) still marks the unit buildable (issue #9)', () => {
+    const legal = [
+      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [], useSpecialDiscount: true }),
+    ]
+    expect(buildableUnitDefIds(legal)).toEqual(new Set(['marine']))
   })
 })
 

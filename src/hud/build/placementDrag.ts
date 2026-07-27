@@ -80,8 +80,6 @@ import {
   submitBuildWorkersPlacement,
   submitPurchaseBuildingOrModulePlacement,
 } from '../../live/liveGestures'
-import { stagedToPaymentWire } from '../../live/buildPayment'
-import { useLiveStore } from '../../live/liveStore'
 import { useGameStore } from '../../state/gameStore'
 import { useBuildStagingStore } from '../../state/buildStagingStore'
 import { setPlacementGround, usePlacementStore } from '../../state/placementStore'
@@ -243,9 +241,23 @@ export async function releasePlacementDrag(clientX: number, clientY: number): Pr
  *
  * **Live-defect fix (reported from real use — full story in `live/buildPayment.ts`'s header):**
  * an accepted build used to `buildStagingStore.clear()` unconditionally, wiping every staged
- * worker even when the payment only needed some of them. Now it `consume`s exactly the `spent`
- * map `stagedToPaymentWire` drew on for THIS submission — the remaining staged workers (and the
- * minerals/gas they represent) stay right where the player left them.
+ * worker even when the payment only needed some of them. Now it `consume`s exactly `outcome.spent`
+ * — the map `live/liveGestures.ts`'s `submitBuildPlacement` itself drew the ACCEPTED payment from
+ * (via `selectConstructionPayment`) — so the remaining staged workers (and the minerals/gas they
+ * represent) stay right where the player left them.
+ *
+ * **sc-boardgame/ui-browser#9 follow-up:** this used to RECOMPUTE `spent` here, independently,
+ * via a second `stagedToPaymentWire(staged, cards, cost, index)` call against the unit's FULL
+ * printed cost. That was safe only as long as `submitBuildPlacement` always composed against that
+ * exact same full cost — once a special order's `SPO-BG-060` discount candidate could be chosen
+ * instead (composing a SMALLER, sometimes genuinely EMPTY, payment), the recompute would silently
+ * diverge from what was actually submitted: for a fully-discounted build (e.g. a 1-mineral unit
+ * paid for free) the recompute would report `insufficient` against the untouched staging map
+ * (nothing was ever staged) and skip `consume` entirely — harmless there only because there was
+ * nothing to consume, but for a PARTIALLY discounted build (one resource genuinely staged and
+ * spent) it would silently leave that spent worker marked as still-staged, corrupting every later
+ * payment composed against the same staging map this Build order. Reading `outcome.spent` directly
+ * (populated by the submit function that actually chose and composed the payment) cannot diverge.
  */
 async function releaseUnitPlacement(
   drag: Extract<PlacementDrag, { kind: 'unit' }>,
@@ -267,22 +279,14 @@ async function releaseUnitPlacement(
   })
   useBuildStore.getState().removeItem(drag.placedItemId)
 
-  // Captured in this same synchronous tick, before the await — guaranteed to be exactly what
-  // `submitBuildPlacement` itself reads/uses for the composition, so recomputing `spent` from
-  // them below (a pure, total function) is safe even if a re-seed lands mid-await.
   const staged = useBuildStagingStore.getState().staged
   const cost = costOfUnit(drag.unitDefId)
-  const cards = useGameStore.getState().localPlayer.resourceCards
-  const index = useLiveStore.getState().index
 
   const outcome = await submitBuildPlacement(drag.unitDefId, target.uiPlanetId, target.areaIndex, staged, cost)
 
   usePlacementStore.getState().removePending(pendingId)
   if (outcome.kind === 'ok') {
-    if (index) {
-      const composition = stagedToPaymentWire(staged, cards, cost, index)
-      if (composition.kind === 'ok') useBuildStagingStore.getState().consume(composition.spent)
-    }
+    if (outcome.spent) useBuildStagingStore.getState().consume(outcome.spent)
     return
   }
   useBuildStore.getState().restoreItem(item)
@@ -321,16 +325,10 @@ async function releaseWorkerPlacement(
   useBuildStore.getState().removeItem(drag.placedItemId)
 
   const staged = useBuildStagingStore.getState().staged
-  const cards = useGameStore.getState().localPlayer.resourceCards
-  const index = useLiveStore.getState().index
-
   const outcome = await submitBuildWorkersPlacement(staged, drag.cost)
 
   if (outcome.kind === 'ok') {
-    if (index) {
-      const composition = stagedToPaymentWire(staged, cards, drag.cost, index)
-      if (composition.kind === 'ok') useBuildStagingStore.getState().consume(composition.spent)
-    }
+    if (outcome.spent) useBuildStagingStore.getState().consume(outcome.spent)
     return
   }
   useBuildStore.getState().restoreItem(item)
@@ -368,16 +366,10 @@ async function releaseTransportPlacement(
   useBuildStore.getState().removeItem(drag.placedItemId)
 
   const staged = useBuildStagingStore.getState().staged
-  const cards = useGameStore.getState().localPlayer.resourceCards
-  const index = useLiveStore.getState().index
-
   const outcome = await submitBuildTransportPlacement(target.uiRouteId, staged, drag.cost)
 
   if (outcome.kind === 'ok') {
-    if (index) {
-      const composition = stagedToPaymentWire(staged, cards, drag.cost, index)
-      if (composition.kind === 'ok') useBuildStagingStore.getState().consume(composition.spent)
-    }
+    if (outcome.spent) useBuildStagingStore.getState().consume(outcome.spent)
     return
   }
   useBuildStore.getState().restoreItem(item)
@@ -401,9 +393,6 @@ async function releaseBuildingPlacement(
   useBuildStore.getState().removeItem(drag.placedItemId)
 
   const staged = useBuildStagingStore.getState().staged
-  const cards = useGameStore.getState().localPlayer.resourceCards
-  const index = useLiveStore.getState().index
-
   const outcome = await submitPurchaseBuildingOrModulePlacement(
     { kind: 'building', buildingDefId: drag.buildingDefId },
     staged,
@@ -411,10 +400,7 @@ async function releaseBuildingPlacement(
   )
 
   if (outcome.kind === 'ok') {
-    if (index) {
-      const composition = stagedToPaymentWire(staged, cards, drag.cost, index)
-      if (composition.kind === 'ok') useBuildStagingStore.getState().consume(composition.spent)
-    }
+    if (outcome.spent) useBuildStagingStore.getState().consume(outcome.spent)
     return
   }
   useBuildStore.getState().restoreItem(item)
@@ -435,9 +421,6 @@ async function releaseModulePlacement(
   useBuildStore.getState().removeItem(drag.placedItemId)
 
   const staged = useBuildStagingStore.getState().staged
-  const cards = useGameStore.getState().localPlayer.resourceCards
-  const index = useLiveStore.getState().index
-
   const outcome = await submitPurchaseBuildingOrModulePlacement(
     { kind: 'module', moduleDefId: drag.moduleDefId },
     staged,
@@ -445,10 +428,7 @@ async function releaseModulePlacement(
   )
 
   if (outcome.kind === 'ok') {
-    if (index) {
-      const composition = stagedToPaymentWire(staged, cards, drag.cost, index)
-      if (composition.kind === 'ok') useBuildStagingStore.getState().consume(composition.spent)
-    }
+    if (outcome.spent) useBuildStagingStore.getState().consume(outcome.spent)
     return
   }
   useBuildStore.getState().restoreItem(item)
@@ -476,16 +456,10 @@ async function releaseBasePlacement(
   useBuildStore.getState().removeItem(drag.placedItemId)
 
   const staged = useBuildStagingStore.getState().staged
-  const cards = useGameStore.getState().localPlayer.resourceCards
-  const index = useLiveStore.getState().index
-
   const outcome = await submitBuildBasePlacement(target.uiPlanetId, target.areaIndex, staged, drag.cost)
 
   if (outcome.kind === 'ok') {
-    if (index) {
-      const composition = stagedToPaymentWire(staged, cards, drag.cost, index)
-      if (composition.kind === 'ok') useBuildStagingStore.getState().consume(composition.spent)
-    }
+    if (outcome.spent) useBuildStagingStore.getState().consume(outcome.spent)
     return
   }
   useBuildStore.getState().restoreItem(item)

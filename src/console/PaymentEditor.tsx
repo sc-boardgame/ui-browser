@@ -21,6 +21,7 @@ import {
 } from 'sc-console/core'
 import type { BuildCommand, Command, PaymentState, PaymentWire } from 'sc-console/core'
 import type { EditorProps } from './editorTypes'
+import { discountHintLine } from './paymentEditorHint'
 
 type Payable = Command & { payment: PaymentWire }
 
@@ -36,6 +37,11 @@ export function PaymentEditor({ command, view, catalog, onConfirm, onCancel }: E
   // cleanly from the catalog/view, and the availability line is omitted the same way.
   const cost = view && catalog ? buildCostOf(cmd as BuildCommand, catalog, view) : undefined
   const availability = view ? workerAvailabilityLine(view, cmd.player) : undefined
+  // SPO-BG-060 (sc-boardgame/ui-browser#9): the special Build order's one-resource discount, when
+  // `cmd.useSpecialDiscount` claims it — mirrors the terminal client's own hint placement (ABOVE
+  // the tally, `ui-console/src/tui/editors.ts`'s `runPaymentEditor`), reusing `costHintLine`
+  // verbatim via `discountHintLine` rather than reimplementing the wording here.
+  const hint = discountHintLine(cmd, cost)
 
   // The pure helpers mutate `state` in place; clone the amounts map to a fresh state identity so
   // React re-renders.
@@ -60,6 +66,7 @@ export function PaymentEditor({ command, view, catalog, onConfirm, onCancel }: E
   return (
     <div className="dm-editor">
       {availability && <div className="dm-workers">{availability}</div>}
+      {hint && <div className="dm-hint">{hint}</div>}
       <div className="dm-tally">{tallyLine(state, cost)}</div>
       {state.options.map((o) => {
         const paying = state.amounts.get(o.key) ?? 0

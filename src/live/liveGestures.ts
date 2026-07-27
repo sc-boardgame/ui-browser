@@ -29,7 +29,7 @@ import { getLiveSession } from './sessionRegistry'
 import { uiToEnginePlanetId } from './projection/planetIdMap'
 import { uiRaceToWireRace } from './projection/projectCatalog'
 import { openConfirmFor } from './confirmHandoff'
-import { stagedToPaymentWire } from './buildPayment'
+import { selectConstructionPayment } from './buildPayment'
 import {
   commandTypeNeedsConfirm,
   matchBuildBase,
@@ -375,12 +375,18 @@ export async function submitBuildPlacement(
     reportOutcome(outcome)
     return outcome
   }
-  if (candidates.length > 1) {
-    // §5.4: `matchBuildUnitDrop` filters on unit AND areaIndex within the frame's planet, so >1 is
-    // only reachable for a tech-required unit with alternative `destroys` sets (Guardian/Archon).
-    // Offer the existing chooser rather than picking one (hookup guide §3.5). The cart rollback
-    // stays attached to THIS call: the item goes back now, and the chooser's own row runs the
-    // normal `submitAndReport` path (console confirm/editor) from there.
+  // §5.4/(#9): `matchBuildUnitDrop` filters on unit AND areaIndex within the frame's planet, so >1
+  // is reachable for two reasons now — a tech-required unit's alternative `destroys` sets
+  // (Guardian/Archon), OR a special Build order's discounted/non-discounted pair of the SAME build
+  // (`SPO-BG-060`, sc-boardgame/ui-browser#9). `selectConstructionPayment` (`buildPayment.ts`)
+  // resolves the latter deterministically from the staged payment; `chosen === undefined` means it
+  // couldn't (the former case, or any other multi-way ambiguity), so fall back to the existing
+  // chooser exactly as before. The cart rollback stays attached to THIS call: the item goes back
+  // now, and the chooser's own row runs the normal `submitAndReport` path (console confirm/editor)
+  // from there.
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const selection = selectConstructionPayment(candidates, staged, cards, cost, index)
+  if (selection.chosen === undefined) {
     openChooser(candidates)
     return { kind: 'error', message: 'several legal builds here — choose one' }
   }
@@ -389,11 +395,10 @@ export async function submitBuildPlacement(
   // `<T extends Command & { payment: PaymentWire }>`. Narrow EXPLICITLY — never cast: widening
   // `GestureMatch` or casting would both be worse than one guard at the single call site that
   // needs the field.
-  const chosen = candidates[0]
-  if (chosen?.['@type'] !== 'BuildUnit') return { kind: 'error', message: 'unexpected candidate' }
+  const chosen = selection.chosen
+  if (chosen['@type'] !== 'BuildUnit') return { kind: 'error', message: 'unexpected candidate' }
 
-  const cards = useGameStore.getState().localPlayer.resourceCards
-  const composition = stagedToPaymentWire(staged, cards, cost, index)
+  const composition = selection.composition
   if (composition.kind === 'insufficient') {
     // Reported live-defect fix's OTHER half: don't fabricate a short payment the server will
     // reject anyway — this is a fact already knowable client-side (the same numbers the parking
@@ -413,8 +418,14 @@ export async function submitBuildPlacement(
   // `chosen` is now narrowed to `BuildUnit` by the discriminant guard above — no cast anywhere.
   const cmd = withPayment(chosen, composition.wire)
   const outcome = await submitDirect(session, cmd)
-  reportOutcome(outcome)
-  return outcome
+  // (#9 follow-up) Attach exactly what was spent — including a legitimately EMPTY map for a
+  // fully-discounted zero-payment build — so the caller (`placementDrag.ts`) consumes the staging
+  // store against what was actually submitted, never a second, independently recomputed
+  // `stagedToPaymentWire` call that could diverge once a discount is in play (see
+  // `SubmitOutcome.spent`'s own doc comment).
+  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  reportOutcome(reported)
+  return reported
 }
 
 // ── parking space → map: BuildWorkers / BuildTransport (Iteration 4 follow-up, doc 04 §8) ─────
@@ -451,17 +462,22 @@ export async function submitBuildWorkersPlacement(
     reportOutcome(outcome)
     return outcome
   }
-  if (candidates.length > 1) {
-    // Defensive only: `legalBuildWorkers` offers at most one candidate per open BuildFrame, and a
-    // player has at most one open at a time (a sub-frame of their own single Execution turn).
+  // >1 previously meant only a defensive belt-and-braces case (`legalBuildWorkers` offers at most
+  // one candidate per open BuildFrame); it is now also reachable for a special order's discounted/
+  // non-discounted pair (`SPO-BG-060`, sc-boardgame/ui-browser#9) — `selectConstructionPayment`
+  // resolves that deterministically from the staged payment (see its header). `chosen ===
+  // undefined` means it couldn't (a genuine, otherwise-unexplained multi-way case), so fall back
+  // to the chooser exactly as before.
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const selection = selectConstructionPayment(candidates, staged, cards, cost, index)
+  if (selection.chosen === undefined) {
     openChooser(candidates)
     return { kind: 'error', message: 'several legal builds here — choose one' }
   }
-  const chosen = candidates[0]
-  if (chosen?.['@type'] !== 'BuildWorkers') return { kind: 'error', message: 'unexpected candidate' }
+  const chosen = selection.chosen
+  if (chosen['@type'] !== 'BuildWorkers') return { kind: 'error', message: 'unexpected candidate' }
 
-  const cards = useGameStore.getState().localPlayer.resourceCards
-  const composition = stagedToPaymentWire(staged, cards, cost, index)
+  const composition = selection.composition
   if (composition.kind === 'insufficient') {
     const { needed, available } = composition
     const outcome: SubmitOutcome = {
@@ -476,8 +492,14 @@ export async function submitBuildWorkersPlacement(
 
   const cmd = withPayment(chosen, composition.wire)
   const outcome = await submitDirect(session, cmd)
-  reportOutcome(outcome)
-  return outcome
+  // (#9 follow-up) Attach exactly what was spent — including a legitimately EMPTY map for a
+  // fully-discounted zero-payment build — so the caller (`placementDrag.ts`) consumes the staging
+  // store against what was actually submitted, never a second, independently recomputed
+  // `stagedToPaymentWire` call that could diverge once a discount is in play (see
+  // `SubmitOutcome.spent`'s own doc comment).
+  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  reportOutcome(reported)
+  return reported
 }
 
 /**
@@ -513,16 +535,20 @@ export async function submitBuildTransportPlacement(
     reportOutcome(outcome)
     return outcome
   }
-  if (candidates.length > 1) {
-    // Defensive only: `legalBuildTransport` filters to one candidate per RouteId.
+  // >1 previously meant only a defensive belt-and-braces case (`legalBuildTransport` filters to one
+  // candidate per RouteId); it is now also reachable for a special order's discounted/non-
+  // discounted pair (`SPO-BG-060`, sc-boardgame/ui-browser#9) — resolved deterministically by
+  // `selectConstructionPayment` (see its header); `chosen === undefined` falls back to the chooser.
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const selection = selectConstructionPayment(candidates, staged, cards, cost, index)
+  if (selection.chosen === undefined) {
     openChooser(candidates)
     return { kind: 'error', message: 'several legal builds here — choose one' }
   }
-  const chosen = candidates[0]
-  if (chosen?.['@type'] !== 'BuildTransport') return { kind: 'error', message: 'unexpected candidate' }
+  const chosen = selection.chosen
+  if (chosen['@type'] !== 'BuildTransport') return { kind: 'error', message: 'unexpected candidate' }
 
-  const cards = useGameStore.getState().localPlayer.resourceCards
-  const composition = stagedToPaymentWire(staged, cards, cost, index)
+  const composition = selection.composition
   if (composition.kind === 'insufficient') {
     const { needed, available } = composition
     const outcome: SubmitOutcome = {
@@ -537,8 +563,14 @@ export async function submitBuildTransportPlacement(
 
   const cmd = withPayment(chosen, composition.wire)
   const outcome = await submitDirect(session, cmd)
-  reportOutcome(outcome)
-  return outcome
+  // (#9 follow-up) Attach exactly what was spent — including a legitimately EMPTY map for a
+  // fully-discounted zero-payment build — so the caller (`placementDrag.ts`) consumes the staging
+  // store against what was actually submitted, never a second, independently recomputed
+  // `stagedToPaymentWire` call that could diverge once a discount is in play (see
+  // `SubmitOutcome.spent`'s own doc comment).
+  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  reportOutcome(reported)
+  return reported
 }
 
 // ── Setup area click → PlaceBase / DeclineBasePlacement (§3.5) ────────────────────────────────
@@ -632,17 +664,22 @@ export async function submitPurchaseBuildingOrModulePlacement(
     reportOutcome(outcome)
     return outcome
   }
-  if (candidates.length > 1) {
-    // Defensive only: one upgrade id names exactly one thing (`BLG-BG-030`/`040` allow exactly
-    // one level above the current one; a module type+race is a single ModuleDefId).
+  // >1 previously meant only a defensive belt-and-braces case (one upgrade id names exactly one
+  // thing — `BLG-BG-030`/`040` allow exactly one level above the current one; a module type+race
+  // is a single ModuleDefId); it is now also reachable for a special order's discounted/non-
+  // discounted pair of the SAME upgrade (`SPO-BG-060`, sc-boardgame/ui-browser#9) — resolved
+  // deterministically by `selectConstructionPayment` (see its header); `chosen === undefined`
+  // falls back to the chooser.
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const selection = selectConstructionPayment(candidates, staged, cards, cost, index)
+  if (selection.chosen === undefined) {
     openChooser(candidates)
     return { kind: 'error', message: 'several legal purchases here — choose one' }
   }
-  const chosen = candidates[0]
-  if (chosen?.['@type'] !== 'PurchaseBuildingOrModule') return { kind: 'error', message: 'unexpected candidate' }
+  const chosen = selection.chosen
+  if (chosen['@type'] !== 'PurchaseBuildingOrModule') return { kind: 'error', message: 'unexpected candidate' }
 
-  const cards = useGameStore.getState().localPlayer.resourceCards
-  const composition = stagedToPaymentWire(staged, cards, cost, index)
+  const composition = selection.composition
   if (composition.kind === 'insufficient') {
     const { needed, available } = composition
     const outcome: SubmitOutcome = {
@@ -657,8 +694,14 @@ export async function submitPurchaseBuildingOrModulePlacement(
 
   const cmd = withPayment(chosen, composition.wire)
   const outcome = await submitDirect(session, cmd)
-  reportOutcome(outcome)
-  return outcome
+  // (#9 follow-up) Attach exactly what was spent — including a legitimately EMPTY map for a
+  // fully-discounted zero-payment build — so the caller (`placementDrag.ts`) consumes the staging
+  // store against what was actually submitted, never a second, independently recomputed
+  // `stagedToPaymentWire` call that could diverge once a discount is in play (see
+  // `SubmitOutcome.spent`'s own doc comment).
+  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  reportOutcome(reported)
+  return reported
 }
 
 // ── Base page: parking → map area (Iteration 5, doc 09 §4) ──────────────────────────────────
@@ -693,17 +736,21 @@ export async function submitBuildBasePlacement(
     reportOutcome(outcome)
     return outcome
   }
-  if (candidates.length > 1) {
-    // Defensive only: `matchBuildBase` filters on areaIndex within the frame's own planet — one
-    // Base order names at most one legal area per drop.
+  // >1 previously meant only a defensive belt-and-braces case (`matchBuildBase` filters on
+  // areaIndex within the frame's own planet — one Base order names at most one legal area per
+  // drop); it is now also reachable for a special order's discounted/non-discounted pair of the
+  // SAME area (`SPO-BG-060`, sc-boardgame/ui-browser#9) — resolved deterministically by
+  // `selectConstructionPayment` (see its header); `chosen === undefined` falls back to the chooser.
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const selection = selectConstructionPayment(candidates, staged, cards, cost, index)
+  if (selection.chosen === undefined) {
     openChooser(candidates)
     return { kind: 'error', message: 'several legal builds here — choose one' }
   }
-  const chosen = candidates[0]
-  if (chosen?.['@type'] !== 'BuildBase') return { kind: 'error', message: 'unexpected candidate' }
+  const chosen = selection.chosen
+  if (chosen['@type'] !== 'BuildBase') return { kind: 'error', message: 'unexpected candidate' }
 
-  const cards = useGameStore.getState().localPlayer.resourceCards
-  const composition = stagedToPaymentWire(staged, cards, cost, index)
+  const composition = selection.composition
   if (composition.kind === 'insufficient') {
     const { needed, available } = composition
     const outcome: SubmitOutcome = {
@@ -718,6 +765,12 @@ export async function submitBuildBasePlacement(
 
   const cmd = withPayment(chosen, composition.wire)
   const outcome = await submitDirect(session, cmd)
-  reportOutcome(outcome)
-  return outcome
+  // (#9 follow-up) Attach exactly what was spent — including a legitimately EMPTY map for a
+  // fully-discounted zero-payment build — so the caller (`placementDrag.ts`) consumes the staging
+  // store against what was actually submitted, never a second, independently recomputed
+  // `stagedToPaymentWire` call that could diverge once a discount is in play (see
+  // `SubmitOutcome.spent`'s own doc comment).
+  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  reportOutcome(reported)
+  return reported
 }

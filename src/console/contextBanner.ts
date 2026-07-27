@@ -88,8 +88,19 @@ export function contextBanner(view: PlayerView, catalog: CatalogIndex | undefine
       return frame.revealed
         ? `Order revealed: ${labelOrder(frame.revealed)} — execute it or take an event card`
         : 'Your execution turn — reveal an order first'
-    case 'BuildFrame':
-      return `Build order on ${planetName(catalog, frame.planet)} — step ${frame.step} (built ${frame.unitsBuilt}) · pass advances`
+    case 'BuildFrame': {
+      // sc-boardgame/ui-browser#9: name a SPECIAL Build order and whether its one-resource
+      // `SPO-BG-060` discount is still available — additive only (an ordinary, non-special order's
+      // banner is byte-identical to before this fix): `frame.order.special` and
+      // `frame.specialDiscountUsed` are both already on the wire `BuildFrame` (M10.4), just never
+      // surfaced here.
+      const base = `Build order on ${planetName(catalog, frame.planet)} — step ${frame.step} (built ${frame.unitsBuilt}) · pass advances`
+      if (!frame.order.special) return base
+      const discount = frame.specialDiscountUsed
+        ? 'special order — one-resource discount already used'
+        : 'special order — one resource (mineral or gas) may be paid one less, once, this order'
+      return `${base} · ${discount}`
+    }
     case 'ResearchFrame':
       return `Research order on ${planetName(catalog, frame.planet)} — step ${frame.step}`
     case 'MobilizeFrame':
