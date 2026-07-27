@@ -66,7 +66,13 @@ import { RESOURCE_LABEL } from '../common/resourceLabels'
 import type { ResourceCardState } from '../../engine/types'
 import { useIsLiveMode } from '../../live/liveReact'
 import { classifyStaging } from '../../live/paymentClassification'
-import { depletionLabel, groupResources, resourceFieldHeightPx, stackOffset } from './resourceLayout'
+import {
+  DETAIL_CARD_WIDTH_PX,
+  depletionLabel,
+  groupResources,
+  resourceFieldHeightPx,
+  stackOffset,
+} from './resourceLayout'
 import {
   isSevereForceMineOutcome,
   RESOURCE_MODAL_LIVE_HINT,
@@ -87,8 +93,9 @@ const DEFAULT_CRYSTAL_CARD_ID = 'default-crystal'
 const DEFAULT_GAS_CARD_ID = 'default-gas'
 /** Snap radius (px) — generous, since detail cards are large. */
 const SNAP_RADIUS_PX = 90
-/** Detail cards are large/readable (this is the "in detail" view), unlike the compact panel. */
-const DETAIL_CARD_WIDTH_PX = 116
+/** Detail cards are large/readable (this is the "in detail" view), unlike the compact panel.
+ *  [Iteration 6, Stream J2] `DETAIL_CARD_WIDTH_PX` itself now lives in `resourceLayout.ts` — see
+ *  that constant's own doc comment. */
 const DETAIL_CARD_HEIGHT_PX = Math.round(DETAIL_CARD_WIDTH_PX * CARD_ASPECT)
 
 /** A worker token that can be dragged onto a snap target. Renders a resting token plus a

@@ -68,6 +68,20 @@ export function stackOffset(index: number, stripHeightPx: number): number {
  *  src/hud/common/cardSizes.ts's header comment. */
 export const RESOURCE_CARD_WIDTH_PX = 56
 
+/** Detail-view card width (px) — the size `ResourceModal`'s `DetailCard`/`HeaderCard`/
+ *  `DetailColumn` actually render at (docs .../iteration3/03 §4.2). Distinct from
+ *  `RESOURCE_CARD_WIDTH_PX` above, which is the COMPACT summary panel's (much smaller) card
+ *  width; the detail modal is "in detail" and deliberately larger.
+ *
+ *  [Iteration 6, Stream J2, doc .../iteration6/12-inventory-overlay.md §2.1] Moved here from
+ *  `ResourceModal.tsx` (where it used to be a private, unexported constant) so it has exactly
+ *  ONE source of truth: `ResourceModal.tsx` still renders at this width, and
+ *  `hud/build/buildLayout.ts`'s `RESOURCE_BUILD_PLACEMENT` now derives the Resources modal's own
+ *  outer WIDTH from it too (two of these columns side by side, doc 12 §2.1's "set the width from
+ *  the two columns plus gaps rather than a guessed vw") — a duplicated literal here would let the
+ *  two silently drift apart. */
+export const DETAIL_CARD_WIDTH_PX = 116
+
 /** Measured header pixel dimensions (docs .../iteration2/01 §4.6,
  *  scripts/assetDimensions.test.ts) — the two types differ (crystal 592x208, gas
  *  592x223), so the resource-field strip height must be derived per type from the
