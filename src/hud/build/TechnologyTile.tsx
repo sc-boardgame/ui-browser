@@ -42,6 +42,17 @@
  * here or anywhere else on this page**: `PurchaseTechnology` carries no `useSpecialDiscount` field
  * and `ResearchDecider` prices it with the no-discount overload, so `SPO-BG-060` simply does not
  * reach a technology purchase (doc 10 §5.0). Nothing in this file subtracts from a cost.
+ *
+ * **Iteration 6, Stream J6 (doc `.../iteration6/12-inventory-overlay.md` §7)**: gained an optional
+ * `locked`/`hint` pair, additive and defaulting to `false`/unset so every pre-J6 call site
+ * (`TechnologyPage`, `CardFundedTechnologyPage`) renders byte-identically — the exact `ModelTile`
+ * precedent from Stream J3 (doc 12 §3.3): a locked tile has no pointer handler at all (not a
+ * disabled one), is `aria-disabled` and out of the tab order, and reuses the SAME
+ * `.build-model-tile--locked`/`.build-model-tile__hint` CSS `ModelTile` already established rather
+ * than a second visual language for "nothing to do here." The Inventory's own two locked cases —
+ * an already-owned technology (nothing left to buy) and one this player doesn't hold at all (never
+ * offered by any command) — both use it; see `hud/build/technologyInventory.ts`'s
+ * `technologyRosterDraggability` for the only place that decision is made.
  */
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { CardId } from '../../engine/types'
@@ -57,16 +68,36 @@ const TECHNOLOGY_CARD_WIDTH = 92
 export function TechnologyTile({
   techName,
   color,
+  locked = false,
+  hint,
+  cardId,
 }: {
   /** The `techName` the offering `legal` `PurchaseTechnology` carried — carried VERBATIM into the
    *  cart and back out to `matchPurchaseTechnology` at submit time. */
   techName: string
   color: string
+  /** [J6, doc 12 §7] Structurally non-interactive — greyed and not a drag source. Defaults to
+   *  `false`, so every pre-J6 call site is unchanged. */
+  locked?: boolean
+  /** [J6, doc 12 §7] The printed reason a LOCKED tile is locked (e.g. "Already in your play
+   *  area"). Ignored when `locked` is false. */
+  hint?: string
+  /**
+   * [J6, doc 12 §7.2] The EXACT `CardId` to render, when the caller already has one — the
+   * Inventory Technology page always does, because it reads real `CardId`s straight off
+   * `LocalPlayerState.technologyDeck`/`playAreaTechnologies`/`Catalog.factionTechnologyCardIds`.
+   * Overrides the name-based `Catalog.technologyCardIds` lookup below, and MUST: that lookup picks
+   * the LOWEST `CardId` sharing a name (doc 10 §5.1's display-only bridge), which is the WRONG
+   * card face for a caller that owns the OTHER same-named design — the exact `Cloaking Field`
+   * two-designs trap doc 13 §2 is about. `TechnologyPage`/`CardFundedTechnologyPage` never pass
+   * this (they only ever have a bare `techName` from `legal`, never a specific owned `CardId`), so
+   * they are unaffected and keep resolving by name exactly as before.
+   */
+  cardId?: CardId
 }) {
   const { startDrag } = useBuildDrag()
-  const cardIdForTech: CardId | undefined = useGameStore(
-    (s) => s.catalog.technologyCardIds?.[techName],
-  )
+  const technologyCardIds = useGameStore((s) => s.catalog.technologyCardIds)
+  const cardIdForTech: CardId | undefined = cardId ?? technologyCardIds?.[techName]
 
   const onPointerDown = (e: ReactPointerEvent) => {
     e.preventDefault()
@@ -80,12 +111,13 @@ export function TechnologyTile({
 
   return (
     <div
-      className="build-model-tile build-model-tile--card"
+      className={`build-model-tile build-model-tile--card${locked ? ' build-model-tile--locked' : ''}`}
       role="button"
-      tabIndex={0}
-      aria-label={`Drag ${techName} into the staging`}
-      title={techName}
-      onPointerDown={onPointerDown}
+      tabIndex={locked ? -1 : 0}
+      aria-disabled={locked || undefined}
+      aria-label={locked ? `${techName} — ${hint ?? 'not draggable'}`.trim() : `Drag ${techName} into the staging`}
+      title={locked ? (hint ? `${techName} — ${hint}` : techName) : techName}
+      onPointerDown={locked ? undefined : onPointerDown}
     >
       <div className="build-model-tile__canvas build-model-tile__canvas--card">
         {cardIdForTech !== undefined ? (
@@ -98,6 +130,7 @@ export function TechnologyTile({
         )}
       </div>
       <span className="build-model-tile__label">{techName}</span>
+      {locked && hint && <span className="build-model-tile__hint">{hint}</span>}
     </div>
   )
 }

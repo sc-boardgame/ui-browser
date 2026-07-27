@@ -1984,4 +1984,150 @@ this milestone's counting survives the `UnitId` mirror-fix transition doc 13 §1
 
 ---
 
+### 13.24 Iteration 6, Stream J6 — the Inventory's page 3, Technology, and the un-redaction it depends on
+
+Doc `.../iteration6/12-inventory-overlay.md` §7 (M23). The engine PR that unblocks this page
+(`.../iteration6/13-upstream-and-mirror-work.md` §2 — un-redact `Player.technologyDeck`) **merged**
+during this milestone (`sc-boardgame/rulesEngine#13`, commit `270457c`) — but `server/.engine-ref`
+still pins an ancestor commit (`3298dac`) that predates it, verified directly
+(`git merge-base --is-ancestor 270457c 3298dac` fails). **So this page was built fully against the
+un-redacted shape, and it degrades honestly on every connection today**, because that is the actual
+state of the wire right now, not a hypothetical for later.
+
+**The `ui-console` mirror needed no change.** `view.ts`'s `Player.technologyDeck: CardId[]` was
+already a field on the wire-mirror type before this PR — only its runtime VALUES were redacted to
+`[]`. The one thing this stream added on the `ui-browser` side is the projection of that
+already-typed field (`projectView.ts`'s `projectLocalPlayer`) plus two new catalog projections
+(`projectCatalog.ts`): `CardDef.cost` (a technology's printed cost, keyed by `CardId`) and
+`Catalog.factionTechnologyCardIds` (a faction's full technology roster, for the page's "Available"
+area) — both additive, optional fields, following the same "real producer always populates it,
+optional purely so a pre-existing hand-built `Catalog`/`LocalPlayerState` literal keeps compiling"
+convention `technologyCardIds`/`unitComponentCounts` already established.
+
+#### A genuinely separate surface from the existing `TechnologyPage` (§13.17) — not a replacement
+
+The two answer different questions and must coexist, because one pre-existing pinned test
+(`BuildingModal.technology.test.tsx`) fixes `TechnologyPage`'s exact roster/shape — it asserts the
+tile list is `legal`'s offers and ONLY `legal`'s offers, with an exact `.build-modal__subtitle`
+list of `['Technology']`. Doc 12 §1.1's reversal (roster from the catalog, not `legal`) is the
+OPPOSITE rule, so folding the new content into that component would have broken the pin outright.
+
+|  | `TechnologyPage` (§13.17, unchanged) | `TechnologyInventoryPage` (new, this milestone) |
+|---|---|---|
+| Answers | "What can I buy RIGHT NOW" | "What do I own, and what else exists for my faction" |
+| Roster source | `legal` only | The catalog: `technologyDeck ∪ playAreaTechnologies` ("In Deck"), `factionTechnologyCardIds` minus that ("Available") |
+| Reachable | Only during the viewer's own active Research order's `TECHNOLOGY` step | Any time (doc 12 §6: "the Inventory is browsable with no order open") |
+| Price | Each offer's own payment, by `techName` (doc 10 §5) | `Catalog.cards[cardId].cost`, by `CardId` (doc 13 §2) |
+
+A technology can appear on both at once with no contradiction: still in the deck (so `owned:
+false`, draggable) on the new page, and also offered by `legal` (so listed) on the old one — they
+are different slices of the same truth, not two answers to the same question.
+
+#### Reused verbatim, once again
+
+The thesis that held for §13.17 ("this is a generalization, not a subsystem") held again here: no
+new cart kind, no new matcher, no new payment path. A not-yet-bought "In Deck" tile is
+`TechnologyTile` with the SAME `target: 'toStaging'` drag, staged into the SAME cart slot, paid and
+submitted through the SAME `submitPurchaseTechnologyPlacement` — Staging and submit resolve against
+`legal` exactly as before (doc 12 §1.1.1: staging is unconditional, for pre-calculation; the
+drop-out submit is where `legal` has always actually lived). This page adds a roster and a price,
+nothing about the payment/submit machinery.
+
+**One real correctness fix was needed in `TechnologyTile` for this reuse to be right.** The
+component's existing `techName → CardId` resolution (`Catalog.technologyCardIds`, doc 10 §5.1) picks
+the LOWEST `CardId` sharing a name — the right choice for `TechnologyPage`, which only ever has a
+bare `techName` from `legal` and no way to know which specific copy. This page always DOES know the
+specific copy (it reads real `CardId`s off `technologyDeck`/`playAreaTechnologies` directly), so
+`TechnologyTile` gained an optional `cardId` prop that overrides the name lookup when the caller
+already has one — otherwise the two-`Cloaking-Field`-designs case would silently show this player
+the WRONG design's face whenever they held the higher-id copy. `locked`/`hint` were added the same
+way `ModelTile` gained them in Stream J3 (doc 12 §3.3): additive, defaulting to unset, so
+`TechnologyPage`/`CardFundedTechnologyPage` render byte-identically.
+
+#### The two areas, and the two lock reasons
+
+**In Deck** (`technologyDeck ∪ playAreaTechnologies`): a deck entry (not yet bought) is a real drag
+source; a play-area entry (already bought) is locked — nothing left to buy, the technology
+equivalent of a maxed building's "Max Level". **Available** (this faction's printed roster minus
+everything owned) is always locked — there is no command that lets a player acquire a technology
+outside their own dealt deck, so it is informational, not a purchase surface. Both locked cases
+reuse the exact same `.build-model-tile--locked`/`.build-model-tile__hint` visual language Stream
+J3 established, rather than inventing a second one.
+
+`technologyRosterDraggability({ owned })` (`hud/build/technologyInventory.ts`) is the one-argument
+pure predicate that decides it — mirroring `inventoryUnitDraggability`'s own signature-as-guard
+shape from doc 12 §3.3: it cannot see `legal` because it has no parameter for it, so a future
+"just add a legality check" edit has to widen the signature, which shows up in review.
+
+#### Pricing by `CardId` — what the un-redaction is actually for (doc 13 §2)
+
+A technology's printed NAME does not determine its price: the shipped catalog carries two
+`Cloaking Field` designs at different costs, and the engine prices a purchase from the
+lowest-`CardId` copy in the player's OWN deck. With the deck genuinely visible, this player's
+specific `CardId` is known, and `Catalog.cards[cardId].cost` is exact — no name, no ambiguity.
+`technologyCatalogCost` (`hud/build/technologyInventory.ts`) is the one place this lookup happens,
+folded into `buildTechnologyInventoryRoster`'s own entries. Pinned by both a pure test with two
+hand-built same-named designs at different costs, and a component test asserting the tile actually
+shown is the one the player's OWN deck holds, not the catalog's lowest-id stand-in.
+
+#### The degraded path — honest, not papered over
+
+`buildTechnologyInventoryRoster` returns `degraded: true` whenever `technologyDeck` is empty or
+absent — the case that is true on EVERY live connection today, since the wire still redacts it.
+This is deliberately not an attempt to distinguish "genuinely empty" (every design purchased) from
+"redacted empty": both produce the identical `[]`, and guessing which one is true would be exactly
+the kind of client-side inference the hookup guide's honest-absence rule forbids.
+
+What degrades, precisely:
+
+- **"In Deck" still shows `playAreaTechnologies`** — that field has never been redacted for any
+  viewer, so it stays exactly as accurate as it always was. Only the still-in-deck portion is
+  missing, and the page says so in plain language rather than showing nothing with no explanation.
+- **"Available" is suppressed entirely, not partially computed.** With the deck's true contents
+  invisible, `factionPool − owned` would show almost the WHOLE faction roster as "available to
+  research" — a fabricated list wearing an honest label, worse than an explanatory note. The page
+  shows the note instead.
+- **No price is ever guessed by name as a fallback.** This is doc 13 §2's entire argument: pricing
+  by `techName` is ambiguous by construction, which is precisely what the un-redaction exists to
+  fix. An entry the roster can't resolve renders no cost at all, never a `techName`-keyed guess.
+
+**The exact condition under which the notice disappears, everywhere:** `server/.engine-ref`
+re-pins to a `rulesEngine` revision descending from `270457c`. No further `ui-browser` change is
+required — `LocalPlayerState.technologyDeck` is already projected unconditionally today, it is
+simply empty. Recorded in `docs/design/ui-design/10-known-limitations.md`'s own row for this.
+
+#### The page's home: an interim toggle, not doc 12 §6's navigator
+
+Doc 12 §6 describes a free-browsing 3-page navigator (arrows) shared by all three Inventory pages,
+with the engine step still auto-selecting a page on change. That navigator is sibling milestone
+J5's job (Inventory page 2's catalog-rostered Buildings/Modules/Base merge) and had not landed when
+this milestone was built. Inventing the FULL 3-page navigator here would have meant redoing J5's
+own page-2 restructuring work twice. Instead, `BuildingModal.tsx` gained a small, self-contained
+local toggle (`browseTechnologyInventory` state, `.build-modal__inventory-nav-button`) that:
+
+- is available whenever nothing else already owns this modal's slot for a real pending decision
+  (hidden during the engine-derived `TECHNOLOGY`/`STRATEGY` pages and the card-funded purchase page
+  — all three keep their shipped, pinned behaviour completely untouched);
+- resets to the default page whenever the ENGINE-derived page actually changes — the same "seed
+  then let the user deviate" policy doc 12 §1.2 describes for the real navigator, applied in
+  miniature so a fresh order is never left hidden behind a stale manual browse state.
+
+**Recorded as a known follow-up, not silently left as the final shape**: when J5's real navigator
+lands, this toggle should fold into it as the third page-arrow position rather than surviving
+alongside it — see `docs/design/ui-design/10-known-limitations.md`.
+
+**Tests**: `src/hud/build/technologyInventory.test.ts` (15 cases — pricing by `CardId` including
+the two-Cloaking-Field-designs case, the roster derivation for both areas, the degraded-empty-deck
+path including the "In Deck still shows the play area" and "Available is suppressed, not
+partially computed" rules, and the one-argument `technologyRosterDraggability` signature);
+`src/hud/build/BuildingModal.technologyInventory.test.tsx` (12 cases — the toggle's default/open/
+closed states, the roster actually on screen including the correct same-named-design tile, the
+locked states and their hints, the degraded notice and its "Available" replacement text, and that
+the toggle is absent — never displacing `TechnologyPage` — during a real active Research order's
+`TECHNOLOGY` step); `projectCatalog.test.ts` and `projectView.test.ts` each gained a handful of new
+cases (additive only, no pre-existing case touched) for `CardDef.cost`, `factionTechnologyCardIds`
+and the `technologyDeck` projection.
+
+---
+
 [← 12 · The live map](./12-live-map.md) · [Overview](../ui-design.md)

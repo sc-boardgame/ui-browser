@@ -172,6 +172,29 @@ function technologyCardIdsByTechName(catalog: CatalogIndex): Record<string, Card
   return byName
 }
 
+/**
+ * Iteration 6, Stream J6 (doc `.../iteration6/12-inventory-overlay.md` §7.3, doc 13 §2) — every
+ * faction's own TECHNOLOGY-card roster, `Faction` -> `CardId[]`. The sibling walk to
+ * `combatCardArtById`/`technologyCardArtById` above: same `catalog.raw.factionCardPool` scan (a
+ * faction's pool interleaves its combat cards with its technology cards), just collecting ids
+ * instead of resolving art, filtered to `kind === 'TechnologyCard'` so a combat/event card sharing
+ * the same pool entry never leaks in. This is the Inventory Technology page's "Available" roster
+ * (`engine/types.ts`'s `Catalog.factionTechnologyCardIds` — see that field's own doc comment for
+ * why, unlike `technologyCardIdsByTechName` above, THESE ids may be priced by `CardId`).
+ */
+function factionTechnologyCardIds(catalog: CatalogIndex): Partial<Record<string, CardId[]>> {
+  const byFaction: Partial<Record<string, CardId[]>> = {}
+  for (const entry of catalog.raw.factionCardPool ?? []) {
+    const ids: CardId[] = []
+    for (const id of entry.value) {
+      const def = catalog.card(id)
+      if (def?.kind === 'TechnologyCard') ids.push(cardId(id))
+    }
+    byFaction[entry.id] = ids
+  }
+  return byFaction
+}
+
 /** The three playable races, wire-side, in a stable iteration order — used to build every
  *  `Record<Race, ...>` below so all three keys are always present (never a partial record). */
 const WIRE_RACES: WireRace[] = ['TERRAN', 'PROTOSS', 'ZERG']
@@ -408,6 +431,10 @@ export function projectCatalog(catalog: CatalogIndex): Catalog {
       attack: isStandard ? c.majorAttack : undefined,
       defense: isStandard ? c.majorHealth : undefined,
       art: artByCardId.get(c.id) ?? technologyArtByCardId.get(c.id),
+      // [Iteration 6, Stream J6, doc 13 §2] Keyed by THIS CardId, never by name — see
+      // `CardDef.cost`'s own doc comment for why a name-keyed cost would be wrong here. `undefined`
+      // for every non-technology card (they carry no printed resource cost at all).
+      cost: c.kind === 'TechnologyCard' ? toResourceCost(c.cost) : undefined,
     }
   }
   // Event cards share the single `cards` map under their NAMESPACED ids (see uiEventCardId).
@@ -445,5 +472,6 @@ export function projectCatalog(catalog: CatalogIndex): Catalog {
     moduleSpaceLimit: projectModuleSpaceLimit(catalog),
     raceBuildComponentCounts: projectRaceBuildComponentCounts(catalog),
     technologyCardIds: technologyCardIdsByTechName(catalog),
+    factionTechnologyCardIds: factionTechnologyCardIds(catalog),
   }
 }

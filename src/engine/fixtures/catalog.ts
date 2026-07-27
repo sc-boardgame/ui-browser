@@ -260,4 +260,9 @@ export const mockCatalog: Catalog = {
   // Doc 10 §10, same reason one line up: the Technology page is live-only (no `legal` list and no
   // `ResearchFrame` without a seat), so mock mode has no technology to name a card for.
   technologyCardIds: {},
+  // [Iteration 6, Stream J6, doc 12 §7/§8] Same reasoning, and the same explicit-empty-object
+  // shape as `technologyCardIds` right above (not simply left absent): the Inventory Technology
+  // page is live-only — mock mode has no `Player.technologyDeck`/`playAreaTechnologies` and no real
+  // faction identity to key this by, so there is nothing truthful for it to hold.
+  factionTechnologyCardIds: {},
 }

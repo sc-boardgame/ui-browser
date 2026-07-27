@@ -67,10 +67,30 @@ work, or that work will be written twice.
 
 ## 2. Un-redact `Player.technologyDeck` — a rulesEngine PR
 
+**Status (updated during Stream J6/M23): MERGED to `rulesEngine`'s `main`** —
+`sc-boardgame/rulesEngine#13`, squash-merged as commit `270457c` (*"Merge pull request #13 from
+sc-boardgame/feat/un-redact-technology-deck"*), the un-redaction itself landing one commit earlier
+as `3998c37` (*"Un-redact Player.technologyDeck in PlayerView"*). **But `server/.engine-ref` still
+pins `3298dac0490c3a96f6d193c484f3336b520986e1`, an ANCESTOR of `270457c`** (verified directly:
+`git merge-base --is-ancestor 270457c 3298dac` fails, i.e. the pin predates the PR) — so **today's
+live wire still redacts `Player.technologyDeck` to an empty array for every viewer, including its
+own owner.** This is not a hypothetical for planning purposes; it is the exact, measured reason
+Stream J6's Inventory Technology page (doc 12 §7) had to be built against a genuinely empty deck
+rather than a hypothetical one.
+
+The `ui-console` wire-mirror needed **no PR of its own**: `Player.technologyDeck: CardId[]` was
+already a field on its `view.ts` `Player` interface before this PR (it always mirrored the wire
+shape; only the wire's VALUES were redacted). So the only outstanding step to make the Inventory
+Technology page fully live is moving `server/.engine-ref` to a `rulesEngine` commit that is a
+descendant of `270457c` — no further `ui-browser` or `ui-console` change is required for real
+`CardId`s to start flowing through `LocalPlayerState.technologyDeck` (`projectView.ts`'s
+`projectLocalPlayer`, and `hud/build/technologyInventory.ts`'s degraded-mode check) the moment that
+happens.
+
 **Maintainer decision:** *"`Player.technologyDeck` should NEVER be redacted — actually for no
 player. Every player should always be able to see the technology deck of every player."*
 
-Today (`PlayerView.java:204-221`, `withoutHiddenCards`):
+Before the PR (`PlayerView.java:204-221`, `withoutHiddenCards`):
 
 ```java
 TreePVector.empty(),               // combatCardDrawPile — blanked for ALL viewers
@@ -105,7 +125,13 @@ lowest-`CardId` copy **in the player's own deck**). With the deck visible, the c
 and `CardId → cost` is unambiguous. **The un-redaction is what makes catalog pricing correct**, not
 merely convenient.
 
-Until it lands, the page falls back to doc 12 §7's degraded mode.
+**Built against the un-redacted shape, degrading honestly until the server re-pins** (Stream J6,
+M23): `hud/build/technologyInventory.ts` treats an empty `technologyDeck` as the degraded state
+doc 12 §7 describes — it still shows `playAreaTechnologies` (never redacted, so always accurate)
+but shows no "Available" roster and prices nothing by name as a fallback, since that is precisely
+the ambiguity the un-redaction exists to remove. See that module's own header for the exact
+degrade/undegrade contract, and `docs/design/ui-design/10-known-limitations.md`'s Technology-deck
+row for the player-facing summary.
 
 ---
 

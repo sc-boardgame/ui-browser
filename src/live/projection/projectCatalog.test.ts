@@ -778,3 +778,52 @@ describe('projectCatalog — play-area technology CardIds (doc 10 §9.2 item 3)'
     expect(31).toBeLessThan(EVENT_CARD_ID_OFFSET) // distinct namespace from any event-card id
   })
 })
+
+// ── Iteration 6, Stream J6 (doc `.../iteration6/12-inventory-overlay.md` §7.2, doc
+// `.../iteration6/13-upstream-and-mirror-work.md` §2) — CardId-exact technology pricing, and the
+// per-faction technology roster the Inventory's "Available" area reads.
+
+describe('projectCatalog — CardDef.cost, keyed by CardId not name (doc 13 §2)', () => {
+  it('projects a technology card`s printed cost onto CardDef.cost', () => {
+    const c = projectCatalog(catalog)
+    // id 31 = 'Bunker', cost {mineral: 1, gas: 0} in the sample catalog.
+    expect(c.cards[cardId(31)]!.cost).toEqual({ crystal: 1, gas: 0 })
+  })
+
+  it('leaves cost undefined for combat/reinforcement cards — they carry no printed resource cost', () => {
+    const c = projectCatalog(catalog)
+    expect(c.cards[cardId(5)]!.cost).toBeUndefined() // 'Assault', a Standard combat card
+    expect(c.cards[cardId(8)]!.cost).toBeUndefined() // 'Backup', a Reinforcement card
+  })
+
+  it('prices two SAME-NAMED technology designs DIFFERENTLY, by their own CardId — the Cloaking Field trap', () => {
+    const c = projectCatalog(technologyCatalog([techCard(42, 'Cloaking Field', 0, 1), techCard(77, 'Cloaking Field', 0, 2)]))
+    expect(c.cards[cardId(42)]!.cost).toEqual({ crystal: 0, gas: 1 })
+    expect(c.cards[cardId(77)]!.cost).toEqual({ crystal: 0, gas: 2 })
+    // Unlike `technologyCardIds` (display-only, lowest-id-per-name), THIS field disagrees between
+    // the two ids on purpose — that disagreement is the whole point.
+    expect(c.cards[cardId(42)]!.cost).not.toEqual(c.cards[cardId(77)]!.cost)
+  })
+})
+
+describe('projectCatalog — factionTechnologyCardIds (doc 12 §7.3)', () => {
+  it('lists RAYNOR`s own technology CardIds — a scan of factionCardPool filtered to TechnologyCard', () => {
+    const c = projectCatalog(catalog)
+    // RAYNOR's pool is [30 (combat), 31 (Bunker, technology)] in the sample catalog.
+    expect(c.factionTechnologyCardIds?.RAYNOR).toEqual([cardId(31)])
+  })
+
+  it('never includes a combat card id, even though it shares the same pool entry', () => {
+    const c = projectCatalog(catalog)
+    expect(c.factionTechnologyCardIds?.RAYNOR).not.toContain(cardId(30))
+  })
+
+  it('a faction absent from factionCardPool is simply absent from the map — never a guessed empty array', () => {
+    const c = projectCatalog(catalog)
+    expect(c.factionTechnologyCardIds?.KERRIGAN).toBeUndefined()
+  })
+
+  it('mock mode carries an empty map (the Inventory Technology page is live-only, doc 12 §8)', () => {
+    expect(mockCatalog.factionTechnologyCardIds).toEqual({})
+  })
+})

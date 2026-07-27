@@ -744,6 +744,14 @@ function projectLocalPlayer(
   // event-card namespace `uiEventCardId` exists for.
   const playAreaTechnologies = (me?.playAreaTechnologies ?? []).map((c) => cardId(c))
 
+  // ── technologyDeck (Iteration 6, Stream J6, doc 13 §2): the player's OWN real technology deck,
+  // mapped straight through — verbatim order, no dedup, same shape as `playAreaTechnologies` above.
+  // Today's wire still redacts `Player.technologyDeck` to `[]` for every viewer including its own
+  // owner (`server/.engine-ref` predates the merged un-redaction PR — see `LocalPlayerState.
+  // technologyDeck`'s own doc comment for the exact commits), so this is `[]` on every real
+  // connection right now; `hud/build/technologyInventory.ts` is the one place that degrades for it.
+  const technologyDeck = (me?.technologyDeck ?? []).map((c) => cardId(c))
+
   // ── unitCounts (Iteration 6, Stream J4, doc 12 §5.2 / doc 13 §1): per-unit-type IN-PLAY counts
   // — how many of each unit type this player currently has on the board, counted directly off the
   // full `state.units` list (not the per-planet grouping above, which only needs a per-planet
@@ -780,6 +788,7 @@ function projectLocalPlayer(
     hand: (me?.hand ?? []).map((c) => cardId(c)), // own hand full; others' zeroed server-side
     eventCardsInPlay,
     playAreaTechnologies,
+    technologyDeck,
     drawCount: combatCardDrawPileSizes.get(wire.player) ?? 0,
     // discardCount: the discard pile IS public/face-up (unlike the draw pile above), so its wire
     // `discardPile` array is the real, un-redacted contents for every viewer — `.length` is correct.

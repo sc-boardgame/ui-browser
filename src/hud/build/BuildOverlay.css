@@ -382,6 +382,39 @@
   border-radius: var(--radius-sm);
 }
 
+/* ---- Iteration 6, Stream J6 (doc .../iteration6/12 §7): the Technology inventory toggle ---- */
+/* A stand-in for doc 12 §6's page-arrows navigator, which is the sibling milestone (J5) that
+   builds the free-browsing 3-page Inventory cursor. Until it lands, this is the one manual way to
+   reach the Inventory's browsable Technology page outside an active Research order's own
+   TECHNOLOGY step (which keeps its own, unchanged, `TechnologyPage` — see BuildingModal.tsx's
+   header for why the two are deliberately separate surfaces). */
+.build-modal__inventory-nav {
+  flex-shrink: 0;
+  margin-bottom: var(--space-2);
+}
+
+.build-modal__inventory-nav-button {
+  width: 100%;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #c3ccdb;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.build-modal__inventory-nav-button:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+/* The degraded-deck notice (doc 12 §7.1 / doc 13 §2) — a warmer tone than the ordinary hint-line
+   grey so it reads as "temporarily missing", not just informational. */
+.build-modal__technology-degraded {
+  color: #e0c26a;
+}
+
 /* ---- staging modal ---- */
 
 .staging-modal__header {
