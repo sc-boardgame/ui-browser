@@ -26,7 +26,7 @@ import {
   submitBuildDrop,
   submitUnitDrop,
 } from '../../live/liveGestures'
-import { useBuildDropHighlight, useIsLiveMode } from '../../live/liveReact'
+import { useBuildDropHighlight, useIsLiveMode, useUnitDropHighlight } from '../../live/liveReact'
 import type { ThreeEvent } from '@react-three/fiber'
 
 /** One area: a visual anchor ring + a registered drop target at that area's centroid. */
@@ -50,6 +50,13 @@ function AreaDropTarget({
   // progress AND this area is a legal destination for the dragged unit type — independent of the
   // scene-native `useUiStore.drag`/`highlightId` machinery (a DOM drag never touches that store).
   const buildHighlight = useBuildDropHighlight(planetId, area.index)
+  // [Iter. 6, A3] The unit-drag sibling: highlights every area the CURRENTLY DRAGGED unit
+  // (`drag.memberIndex`) may legally enter, the moment it is picked up — not just the one area
+  // under the cursor. `buildHighlight` and `unitHighlight` can never both be true at once (a DOM
+  // build drag and a scene unit drag are mutually exclusive gestures), so sharing
+  // DROP_HIGHLIGHT_COLOR between them below is safe.
+  const unitHighlight = useUnitDropHighlight(planetId, area.index)
+  const highlight = buildHighlight || unitHighlight
 
   const target = useMemo<DropTarget>(() => {
     const anchor = planetLocalToWorld(area.local, { x: world.x, z: world.z }, rotationY)
@@ -116,9 +123,9 @@ function AreaDropTarget({
     >
       <ringGeometry args={[AREA_ANCHOR_RADIUS * 0.62, AREA_ANCHOR_RADIUS, 32]} />
       <meshBasicMaterial
-        color={buildHighlight ? DROP_HIGHLIGHT_COLOR : SNAP_ANCHOR_COLOR}
+        color={highlight ? DROP_HIGHLIGHT_COLOR : SNAP_ANCHOR_COLOR}
         transparent
-        opacity={buildHighlight ? 0.8 : 0.5}
+        opacity={highlight ? 0.8 : 0.5}
       />
     </mesh>
   )

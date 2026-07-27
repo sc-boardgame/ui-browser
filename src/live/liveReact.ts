@@ -9,10 +9,11 @@
 import { useMemo } from 'react'
 import { useConsoleStore } from '../console/consoleStore'
 import { useLiveStore } from './liveStore'
+import { useUiStore } from '../state/uiStore'
 import { isLiveMode } from './liveMode'
 import type { LoggedEvent, ModuleType } from 'sc-console/core'
 import type { Race } from '../engine/types'
-import { orderStackActionable, liveAcceptsBuildDrop } from './liveGestures'
+import { orderStackActionable, liveAcceptsBuildDrop, liveAcceptsUnitDrop } from './liveGestures'
 import {
   buildableUnitDefIds,
   buildableWorkersNow,
@@ -101,6 +102,43 @@ export function useBuildDropHighlight(uiPlanetId: string, areaIndex: number): bo
   useLiveLegalSeq()
   if (!activeUnitDefId) return false
   return liveAcceptsBuildDrop(activeUnitDefId, uiPlanetId, areaIndex)
+}
+
+/**
+ * [Iter. 6, A3 — docs .../iteration6/02-mobilize-drag.md §4] Whether this planet area should
+ * ring-highlight during an in-progress live UNIT drag — the `useUiStore.drag`-native sibling of
+ * `useBuildDropHighlight` above (that one is keyed off `buildDragStore`, a DOM->scene build-tile
+ * drag; this one off the scene's own `DragState`, a `'unitGroup'` token drag). Legal-driven only:
+ * the whole answer is `liveAcceptsUnitDrop`'s presence-check over the cached `legal` set for the
+ * SPECIFIC dragged member (`drag.memberIndex`) — never a movement-range or capacity calculation
+ * (hookup guide §3.1). `AreaMarkers.tsx` ORs this with `useBuildDropHighlight` and shares
+ * `DROP_HIGHLIGHT_COLOR` between them — safe, because a DOM build drag and a scene unit drag can
+ * never be in progress at the same time.
+ *
+ * `false` unconditionally in mock mode (`!live`) and whenever no `'unitGroup'` drag is active —
+ * mock keeps rendering byte-identically to before this hook existed (it never sets `memberIndex`,
+ * so even if this hook were reached it would fall to `matchUnitDrop`'s whole-group path; the mode
+ * gate makes that moot by never calling the bridge from mock at all).
+ *
+ * Recomputes on drag start/end (a `useUiStore.drag` change) AND on a legal-cache refresh mid-drag
+ * — the `useLiveLegalSeq()` subscription is load-bearing, not decorative. That second trigger is
+ * what makes the highlight track `movedThisOrder`: after a `MoveUnit` lands, the re-seed advances
+ * `legalSeq`, `legal` no longer offers a move for that unit, and picking the SAME marine up again
+ * highlights nothing anywhere — the single strongest proof this is legality-driven, not cosmetic
+ * (doc 05 §4 step 4). `movedThisOrder` itself is not readable client-side at all (`sc-console/
+ * core`'s `MobilizeFrame` mirror omits it, doc 02 §4) — which is exactly why the affordance reads
+ * `legal` instead of trying to reconstruct the rule.
+ */
+export function useUnitDropHighlight(uiPlanetId: string, areaIndex: number): boolean {
+  const drag = useUiStore((s) => s.drag)
+  const live = useIsLiveMode()
+  useLiveLegalSeq()
+  if (!live || drag?.kind !== 'unitGroup') return false
+  return liveAcceptsUnitDrop(
+    { kind: drag.kind, id: drag.entityId, memberIndex: drag.memberIndex },
+    uiPlanetId,
+    areaIndex,
+  )
 }
 
 // ── Overlay step flow (Iteration 5, doc 09 §1/§2/§8; widened Iteration 6, doc
