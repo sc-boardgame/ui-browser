@@ -491,6 +491,38 @@ mapped message. `LiveToasts.tsx` is a thin, `pointer-events: none`, top-center, 
 in `consoleStore.notices` (the existing cap-20 path, via `pushNotice`) so the panel's Log-adjacent
 history agrees with what flashed by on the map.
 
+**[Iteration 6, A2] An illegal unit drop used to fail silently, and now doesn't.** Before this
+change, `useDragToken`'s pointer-up only ever called a target's `onDrop` when
+`nearestValidTarget` (accepts-*aware*, `src/scene/dnd/hitTest.ts`) found one; anything else — no
+target within snap range, or one that rejected the payload — snapped the token back with no
+report of any kind, and no way to tell "not your turn" from "you missed by 2px" from "that area is
+full." As-built: the same reversal already made for parking drags
+([`10-known-limitations.md`](./10-known-limitations.md)'s parking row, `hud/build/
+parkingDraggability.ts` — "always allow the drag, but show it's illegal") now applies to unit
+drags too. On a miss, `hitTest.ts`'s new `nearestTarget` re-resolves the release point *ignoring*
+`accepts()`, so the target the player actually aimed at can still be named; `src/live/
+liveGestures.ts`'s new `reportUnitDropMiss` toasts it (live mode only — mock's `accepts` is always
+true for a `unitGroup`, so this path structurally can't fire there) with a message that states
+only what's true (`"no legal move for this unit into <planet> area <n>"`), never a guessed cause —
+`movedThisOrder`, the order-scoped one-enemy-area allowance, and per-area unit limits are all
+server-only facts (doc 01 §4.4), so the message never claims one.
+
+The one case this must NOT toast: dropping a unit back onto its own starting area. That release
+also resolves to "nothing accepted it" (a same-area `MoveUnit` isn't offered as legal, so
+`accepts()` rejects it — and `nearestValidTarget`'s origin-skip can't rescue it here, because a
+unit drag's origin id is a bare planet while area targets are compound `planet#areaN` ids), so
+without an explicit guard it would read as a miss and toast an error for what is really just
+picking the unit back up. `useDragToken.ts`'s pure `resolveUnitDropMiss` carries the drag's own
+starting `(planet, area)` (`DragState.fromAreaIndex`, new) and suppresses the report when the
+resolved miss target IS that origin — a cancel, not an error.
+
+This lands the **two-way** version of the pointer-up split (commit / drag-missed-so-toast). Doc
+.../iteration6/08-destroy-targeting.md §4.1 adds a third outcome later — a plain click (release ≈
+press point) opening the destroy chooser instead of toasting — and notes that the drop-in-place
+guard above already protects a click from a false toast, since a click's release resolves to the
+same origin area; the click/drag split proper (`isClickNotDrag`/`DRAG_THRESHOLD_PX`) is that
+stream's addition on top.
+
 #### 12.4.5 The chooser popover (`src/live/hud/CommandChooser.tsx` + `chooserStore.ts`)
 
 The one shared UI for "this gesture means one of N commands": a small anchored popover listing one

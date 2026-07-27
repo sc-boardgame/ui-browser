@@ -197,6 +197,27 @@ export function routeMarkerDraggable(): boolean {
   return !liveModeActive()
 }
 
+/** [Iter. 6, A2 — docs .../iteration6/02-mobilize-drag.md §3.2(c)] Report a unit drag's release
+ *  that no drop target accepted. Live mode only — mock's `accepts` is always true for a
+ *  unitGroup, so a release near any area target commits instead of missing, and this is a no-op
+ *  there (also true structurally: mock never calls this at all, since `useDragToken`'s caller
+ *  only resolves a miss target when live's `nearestValidTarget` found nothing).
+ *
+ *  Says WHAT is true ("no legal move…"), never WHY. The cause (not your turn, no Mobilize order
+ *  open, the area is full, `movedThisOrder`, the order-scoped one-enemy-area allowance — doc 01
+ *  §4.4) is the server's to know; guessing it here would be a client-side rulebook by the back
+ *  door (hookup guide §3.1). The caller (`useDragToken.ts`'s `resolveUnitDropMiss`) has already
+ *  excluded a drop back onto the drag's own starting area — that is a cancel, not a miss, and
+ *  never reaches this function.
+ *
+ *  `_payload` is unused today (the message names only the destination) but kept in the
+ *  signature — every other gesture reporter in this file takes the drag/gesture payload, and a
+ *  future refinement (e.g. naming the unit) would need it without a signature change. */
+export function reportUnitDropMiss(_payload: LiveDragPayload, toUiPlanetId: string, toAreaIndex: number): void {
+  if (!liveModeActive()) return
+  reportOutcome({ kind: 'error', message: `no legal move for this unit into ${toUiPlanetId} area ${toAreaIndex + 1}` })
+}
+
 // ── order-stack click → RevealOrder → follow-up (§3.4) ───────────────────────────────────────
 
 /** Whether a reveal is currently pending (top frame is an ExecutionFrame with a revealed order).

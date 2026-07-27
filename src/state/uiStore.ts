@@ -40,11 +40,15 @@ export interface DragState {
    *  mode (mock has no per-unit command and must keep its whole-group move/hide behaviour,
    *  doc 02 §2.3). */
   memberIndex?: number
-  /** [Iter. 6, A1] The area the drag STARTED in, for a 'unitGroup' drag. `fromPlanet` alone
-   *  cannot express this — A2 needs it to tell a drop-back-where-it-started (a cancel) from a
-   *  genuinely illegal drop (an error), doc 02 §3.2's drop-in-place rule. Set for 'unitGroup'
-   *  drags in both modes; it is inert in mock, which never reaches A2's branch. Unlike
-   *  `memberIndex` it is NOT live-gated — it describes the gesture, not the command. */
+  /** [Iter. 6, A1+A2 — docs .../iteration6/02-mobilize-drag.md §2.2b/§3.2.1] The AREA a
+   *  'unitGroup' drag STARTED in, within `fromPlanet`. `useDragToken`'s illegal-drop-miss
+   *  branch needs this to tell a drop back onto the unit's own starting area (a cancel) from a
+   *  genuinely illegal drop (an error) — `fromPlanet` alone can't express that distinction,
+   *  because area drop-target ids are `${planetId}#area${index}`, not the bare planet id
+   *  `fromPlanet` carries. Set by A1 in `UnitGroupTokens.tsx` at pointer-down, for 'unitGroup'
+   *  drags in BOTH modes; unlike `memberIndex` it is NOT live-gated, because it describes the
+   *  gesture rather than the command. Inert in mock, which never reaches A2's branch, and
+   *  `undefined` for every other drag kind. */
   fromAreaIndex?: number
 }
 
