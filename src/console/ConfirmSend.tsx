@@ -78,6 +78,10 @@ export function ConfirmSend({ command, autoEdit, view, candidates, onSent, onBac
   const labelCtx: LabelCtx = {
     catalog,
     routes: view?.state.routes.map((r) => r.value),
+    // Without this, a unit's label on the confirm screen loses its `a<N>` area suffix — see
+    // `DoMenu.tsx`'s `fetchAndBuild` for the sibling fix and
+    // docs/agents/tasks/iteration5/label-verification.md.
+    view,
   }
   const fmtCtx: FmtCtx = { viewer: session.activeSeat, catalog }
 

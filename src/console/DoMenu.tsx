@@ -92,6 +92,11 @@ export function DoMenu() {
     const root = buildMenuTree(legal, {
       catalog: session.catalog,
       routes: view.state.routes.map((r) => r.value),
+      // Without this, a unit offered as a Mobilize/skirmish/etc. choice loses its `a<N>` area
+      // suffix (`unitLabel` in sc-console's labels.ts reads the unit's CURRENT area off
+      // `ctx.view.state.units` — never `destAreaIndex`, which is where it's going) — see
+      // docs/agents/tasks/iteration5/label-verification.md.
+      view,
     })
     return { root, view, banner: contextBanner(view, session.catalog), seq: session.lastSeq, legal }
   }

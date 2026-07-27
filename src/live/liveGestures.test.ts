@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest'
+import { labelCommand } from 'sc-console/core'
 import type {
   Command,
   PlayerView as WirePlayerView,
@@ -19,6 +20,7 @@ import {
   handleOrderStackClick,
   liveAcceptsBuildDrop,
   liveAcceptsUnitDrop,
+  liveLabelCtx,
   liveModeActive,
   routeMarkerDraggable,
   submitBuildBasePlacement,
@@ -1129,5 +1131,79 @@ describe('handleOrderStackClick — the post-reveal follow-up chooser (defect #6
     expect(handleOrderStackClick('bhekarro')).toBe(true)
     expect(useChooserStore.getState().request).toBeNull()
     expect(submit).toHaveBeenCalledWith(revealHere)
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// liveLabelCtx — the chooser popover's LabelCtx must carry `view`
+//
+// Live defect (label-verification, iteration 5): the console-core fix (sc-console commit
+// `1f6c0ae`) makes `labelCommand` print a unit's CURRENT area — `Zergling #1 a1` — by reading
+// `ctx.view.state.units`, never the command's own `destAreaIndex` (that's where the unit is
+// GOING, not where it is). But `liveLabelCtx()` here built its `LabelCtx` from `catalog` +
+// `routes` only — `wireView` sat right there in `useLiveStore` and was never threaded through as
+// `view`, so the fix was silently inert for every `CommandChooser` popover row: the area suffix
+// the user asked for never actually rendered in the browser, no matter how correct sc-console's
+// own fix was. Verified end-to-end against a real server before this test was written — see
+// docs/agents/tasks/iteration5/label-verification.md.
+// ─────────────────────────────────────────────────────────────────────────────
+describe('liveLabelCtx threads the live view through — unit labels get their `a<N>` area suffix', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'player1', mapLive: true })
+    useLiveStore.getState().clear()
+    setLiveSession(null)
+  })
+
+  function wireViewWithUnits(): WirePlayerView {
+    return {
+      state: {
+        routes: [],
+        units: [
+          {
+            key: { type: 'zerg_hydralisk', index: 1 },
+            value: { id: { type: 'zerg_hydralisk', index: 1 }, controller: 'player1', planet: 'braken', areaIndex: 0 },
+          },
+          {
+            key: { type: 'zerg_hydralisk', index: 2 },
+            value: { id: { type: 'zerg_hydralisk', index: 2 }, controller: 'player1', planet: 'helios', areaIndex: 1 },
+          },
+        ],
+      },
+    } as unknown as WirePlayerView
+  }
+
+  it('carries the projected wireView as `LabelCtx.view`', () => {
+    const wire = wireViewWithUnits()
+    useLiveStore.getState().setProjection(wire, index())
+
+    expect(liveLabelCtx().view).toBe(wire)
+  })
+
+  it('`view` is `undefined` (not `null`) before any projection lands', () => {
+    expect(useLiveStore.getState().wireView).toBeNull()
+    expect(liveLabelCtx().view).toBeUndefined()
+  })
+
+  it('REGRESSION: labelCommand, given liveLabelCtx(), names the area the unit is CURRENTLY in — never the destination', () => {
+    useLiveStore.getState().setProjection(wireViewWithUnits(), index())
+    const ctx = liveLabelCtx()
+
+    // hydralisk #1 stands in area 0 right now; this MoveUnit is sending it to area 2. The label
+    // must say `a0` (current), never `a2` (destination) and never omit the suffix entirely.
+    const move = cmd({ '@type': 'MoveUnit', player: 'player1', unit: u('zerg_hydralisk', 1), destAreaIndex: 2 })
+    const label = labelCommand(move, ctx)
+    expect(label).toContain('a0')
+    expect(label).not.toContain('a2')
+
+    // hydralisk #2 stands in area 1.
+    const transport = cmd({
+      '@type': 'TransportUnit',
+      player: 'player1',
+      order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 1 },
+      unit: u('zerg_hydralisk', 2),
+      route: 0,
+      destAreaIndex: 0,
+    })
+    expect(labelCommand(transport, ctx)).toContain('a1')
   })
 })

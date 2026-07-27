@@ -90,15 +90,21 @@ function buildFmtCtx(): FmtCtx {
   return { viewer: session?.activeSeat ?? null, catalog: session?.catalog }
 }
 
-/** The `LabelCtx` the chooser rows need (catalog + routes). A face-down `RevealOrder` is never
- *  labeled with its planet — that type↔planet binding is withheld from every viewer by design
- *  (`PLAN-BG-060`, `docs/architecture.md §6`), so no `orderStacks`/`orderLocations` is threaded. */
+/** The `LabelCtx` the chooser rows need (catalog + routes + view). A face-down `RevealOrder` is
+ *  never labeled with its planet — that type↔planet binding is withheld from every viewer by
+ *  design (`PLAN-BG-060`, `docs/architecture.md §6`), so no `orderStacks`/`orderLocations` is
+ *  threaded. */
 export function liveLabelCtx(): LabelCtx {
   const session = getLiveSession()
   const wire = useLiveStore.getState().wireView
   return {
     catalog: session?.catalog,
     routes: wire?.state.routes.map((r) => r.value),
+    // Without this, a unit's label in the chooser popover loses its `a<N>` area suffix — the same
+    // gap `DoMenu.tsx`'s `fetchAndBuild` had; see
+    // docs/agents/tasks/iteration5/label-verification.md. `wireView` IS a `PlayerView` (just
+    // `| null` here instead of `| undefined`), so this is a bare rename, not a lookup.
+    view: wire ?? undefined,
   }
 }
 
