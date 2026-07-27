@@ -16,6 +16,13 @@
  * `projectCatalog.ts`) rather than `tracks`/`raceCosts` — so `itemCost`/`totalCost` now take those
  * two maps as extra parameters. `base`'s cost was ALREADY modeled (`RaceBuildCosts.base`), so it
  * needs no new lookup at all.
+ *
+ * [Iteration 6, Stream H2 — doc `.../iteration6/10-technology-purchase.md` §5] A seventh kind,
+ * `technology`, with the one cost source in this file that is NOT catalog data: it reads a
+ * `techName → ResourceCost` map derived from the OFFERED `PurchaseTechnology` commands' own
+ * payments. See {@link technologyCost} for why a catalog-by-name lookup would be wrong here rather
+ * than merely indirect. The map is a TRAILING OPTIONAL parameter on `itemCost`/`totalCost`
+ * (defaulting to `{}`), so every pre-existing call site and test compiles and behaves unchanged.
  */
 import type {
   BuildingCatalogEntry,
@@ -41,6 +48,7 @@ export type BuildItem =
   | { kind: 'building'; buildingDefId: string }
   | { kind: 'module'; moduleDefId: { race: Race; type: string } }
   | { kind: 'base' }
+  | { kind: 'technology'; technologyId: string }
 
 const ZERO_COST: ResourceCost = { crystal: 0, gas: 0 }
 
@@ -60,6 +68,32 @@ export function moduleCost(
   modules: Readonly<Record<string, ModuleCatalogEntry>>,
 ): ResourceCost {
   return modules[moduleCatalogKey(moduleDefId.race, moduleDefId.type)]?.cost ?? ZERO_COST
+}
+
+/**
+ * A technology's cost — read out of `technologies`, the `techName → ResourceCost` map derived from
+ * the OFFERED `PurchaseTechnology` commands' own payments (`live/technologyCost.ts`, threaded in by
+ * `live/liveReact.ts`'s `useTechnologyCosts()`). `{0, 0}` for a name not currently on offer (or one
+ * whose offered payment couldn't be typed), never a throw — this module's house rule.
+ *
+ * **This is deliberately NOT a catalog lookup by name, and that is the single most
+ * counter-intuitive fact in the stream** (doc 10 §5). A technology's NAME does not determine its
+ * price: the shipped catalog contains two distinct `Cloaking Field` designs at different costs, and
+ * the engine prices from the lowest-`CardId` copy in the player's own — redacted — deck. A
+ * `techName → cost` catalog lookup would therefore be *wrong*, not merely indirect. The map handed
+ * in here holds the engine's own published answer for each offer; see `live/technologyCost.ts`'s
+ * header for the full argument and the `{mineral} → {crystal}` naming bridge.
+ *
+ * There is also **no discount to model here**: `PurchaseTechnology` carries no `useSpecialDiscount`
+ * field at all, and `ResearchDecider` prices it through the no-discount `classifyPayment` overload,
+ * so `SPO-BG-060` never applies (doc 10 §5.0). Nothing in this file subtracts from a technology's
+ * cost, and nothing should.
+ */
+export function technologyCost(
+  technologyId: string,
+  technologies: Readonly<Record<string, ResourceCost>>,
+): ResourceCost {
+  return technologies[technologyId] ?? ZERO_COST
 }
 
 /**
@@ -87,6 +121,7 @@ export function itemCost(
   raceCosts: RaceBuildCosts,
   buildings: Readonly<Record<string, BuildingCatalogEntry>>,
   modules: Readonly<Record<string, ModuleCatalogEntry>>,
+  technologies: Readonly<Record<string, ResourceCost>> = {},
 ): ResourceCost {
   switch (item.kind) {
     case 'worker':
@@ -101,6 +136,8 @@ export function itemCost(
       return moduleCost(item.moduleDefId, modules)
     case 'base':
       return raceCosts.base
+    case 'technology':
+      return technologyCost(item.technologyId, technologies)
   }
 }
 
@@ -116,11 +153,12 @@ export function totalCost(
   raceCosts: RaceBuildCosts,
   buildings: Readonly<Record<string, BuildingCatalogEntry>>,
   modules: Readonly<Record<string, ModuleCatalogEntry>>,
+  technologies: Readonly<Record<string, ResourceCost>> = {},
 ): ResourceCost {
   let crystal = 0
   let gas = 0
   for (const item of items) {
-    const cost = itemCost(item, tracks, raceCosts, buildings, modules)
+    const cost = itemCost(item, tracks, raceCosts, buildings, modules, technologies)
     crystal += cost.crystal
     gas += cost.gas
   }

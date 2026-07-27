@@ -19,6 +19,10 @@ export interface BuildDragPayload {
   unitDefId?: string
   buildingDefId?: string
   moduleDefId?: { race: Race; type: ModuleType }
+  /** `kind: 'technology'` only (Iteration 6, doc 10 §4) — the `techName` the offering `legal`
+   *  `PurchaseTechnology` named, carried through the drag so the release can compose the right cart
+   *  item (`buildStore.addItem`'s trailing param). */
+  technologyId?: string
   label: string
   color: string
   /**

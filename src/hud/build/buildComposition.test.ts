@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   addPlacedItem,
+  addPlacedItemRespectingSingleSlot,
   blockingModalRects,
   dropPositionInRect,
   isSubmitRelease,
@@ -302,5 +303,85 @@ describe('blockingModalRects (the real-geometry regression)', () => {
     const b: PlacementModalRect = { left: 20, top: 0, width: 10, height: 10, fadedForPlacementDrag: true }
     const c: PlacementModalRect = { left: 40, top: 0, width: 10, height: 10, fadedForPlacementDrag: false }
     expect(blockingModalRects([a, b, c])).toEqual([a, c])
+  })
+})
+
+// ── Iteration 6, Stream H2 (doc `.../iteration6/10-technology-purchase.md` §3.3/§4) ────────────
+//
+// The Technology cart slot is SINGLE — a successful `PurchaseTechnology` closes the Research order
+// ("a single, all-or-nothing action"; `ResearchFrame` has no counter and no limit field), so
+// parking a second technology replaces the first BY CONSTRUCTION rather than by a rule check.
+
+describe('addPlacedItemRespectingSingleSlot (doc 10 §3.3)', () => {
+  const tech = (id: string, technologyId: string): PlacedItem =>
+    item({ id, kind: 'technology', technologyId })
+
+  it('parking a second technology REPLACES the first rather than appending', () => {
+    const first = tech('t1', 'Stim Packs')
+    const second = tech('t2', 'Siege Mode')
+    const after = addPlacedItemRespectingSingleSlot([first], second)
+    expect(after).toEqual([second])
+    expect(after).toHaveLength(1)
+  })
+
+  it('replaces even when the SAME technology is parked twice (no duplicate slot)', () => {
+    const after = addPlacedItemRespectingSingleSlot([tech('t1', 'Ghost')], tech('t2', 'Ghost'))
+    expect(after.map((i) => i.id)).toEqual(['t2'])
+  })
+
+  it('leaves every OTHER kind in place when a technology replaces a technology', () => {
+    const worker = item({ id: 'w1', kind: 'worker' })
+    const unit = item({ id: 'u1', kind: 'unit', unitDefId: 'marine' })
+    const after = addPlacedItemRespectingSingleSlot([worker, tech('t1', 'Burrow'), unit], tech('t2', 'Ghost'))
+    expect(after.map((i) => i.id)).toEqual(['w1', 'u1', 't2'])
+  })
+
+  it('every non-technology kind still APPENDS — the shipped cart behaviour is untouched', () => {
+    const a = item({ id: 'a', kind: 'worker' })
+    const b = item({ id: 'b', kind: 'worker' })
+    expect(addPlacedItemRespectingSingleSlot([a], b)).toEqual([a, b])
+    // …and identical to the plain append it delegates to.
+    expect(addPlacedItemRespectingSingleSlot([a], b)).toEqual(addPlacedItem([a], b))
+  })
+
+  it('does not mutate the input array', () => {
+    const items = [tech('t1', 'Burrow')]
+    addPlacedItemRespectingSingleSlot(items, tech('t2', 'Ghost'))
+    expect(items.map((i) => i.id)).toEqual(['t1'])
+  })
+})
+
+describe('placedItemsToBuildItems — kind: technology', () => {
+  it('carries technologyId through verbatim (never re-derived from anything else)', () => {
+    expect(placedItemsToBuildItems([item({ kind: 'technology', technologyId: 'Stim Packs' })])).toEqual([
+      { kind: 'technology', technologyId: 'Stim Packs' },
+    ])
+  })
+
+  it('degrades a technology with no id to the empty-string id (a zero cost, never a throw)', () => {
+    expect(placedItemsToBuildItems([item({ kind: 'technology' })])).toEqual([
+      { kind: 'technology', technologyId: '' },
+    ])
+  })
+})
+
+describe('buildStore.addItem — the single-slot rule reaches the reactive cart', () => {
+  it('a second parked technology replaces the first in the store', () => {
+    useBuildStore.getState().clearItems()
+    useBuildStore.getState().addItem('technology', undefined, 0.1, 0.1, undefined, undefined, 'Stim Packs')
+    useBuildStore.getState().addItem('technology', undefined, 0.9, 0.9, undefined, undefined, 'Siege Mode')
+    const items = useBuildStore.getState().items
+    expect(items).toHaveLength(1)
+    expect(items[0]!.technologyId).toBe('Siege Mode')
+    expect(items[0]!.x).toBe(0.9) // the NEW item's position, not the replaced one's
+    useBuildStore.getState().clearItems()
+  })
+
+  it('two parked workers still both stay (no accidental single-slotting of other kinds)', () => {
+    useBuildStore.getState().clearItems()
+    useBuildStore.getState().addItem('worker', undefined, 0.1, 0.1)
+    useBuildStore.getState().addItem('worker', undefined, 0.2, 0.2)
+    expect(useBuildStore.getState().items).toHaveLength(2)
+    useBuildStore.getState().clearItems()
   })
 })

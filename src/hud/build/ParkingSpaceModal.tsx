@@ -53,7 +53,7 @@ import type { BuildingTrack, RaceBuildCosts, Race, ResourceCost } from '../../en
 import type { LeaderSlug } from '../../state/factions'
 import { useGameStore } from '../../state/gameStore'
 import { useBuildStagingStore } from '../../state/buildStagingStore'
-import { useIsLiveMode } from '../../live/liveReact'
+import { useIsLiveMode, useTechnologyCosts } from '../../live/liveReact'
 import { RESOURCE_LABEL } from '../common/resourceLabels'
 import { useBuildDrag } from './buildDragApi'
 import { itemCost, totalCost } from './buildCost'
@@ -145,15 +145,29 @@ export function ParkingSpaceModal({
     return () => setParkingDropElement(null)
   }, [])
 
+  // [Iteration 6, doc 10 §5] A parked technology is priced from the OFFERED `PurchaseTechnology`'s
+  // own payment (never a catalog lookup by name — see `buildCost.technologyCost`), so both readouts
+  // below take the offered-cost map alongside the three catalog maps. `{}` in mock mode and
+  // whenever nothing is on offer, which is exactly the zero-cost degrade `itemCost` already has for
+  // every unrecognized id.
+  const technologyCosts = useTechnologyCosts()
+
   const requested = useMemo(
-    () => totalCost(placedItemsToBuildItems(items), tracks, raceCosts, buildings, modules),
-    [items, tracks, raceCosts, buildings, modules],
+    () => totalCost(placedItemsToBuildItems(items), tracks, raceCosts, buildings, modules, technologyCosts),
+    [items, tracks, raceCosts, buildings, modules, technologyCosts],
   )
   const available = useMemo(() => availableFromStaging(staged, resourceCards), [staged, resourceCards])
 
   const hoveredItem = hoveredItemId ? items.find((it) => it.id === hoveredItemId) : undefined
   const hoveredCost = hoveredItem
-    ? itemCost(placedItemsToBuildItems([hoveredItem])[0]!, tracks, raceCosts, buildings, modules)
+    ? itemCost(
+        placedItemsToBuildItems([hoveredItem])[0]!,
+        tracks,
+        raceCosts,
+        buildings,
+        modules,
+        technologyCosts,
+      )
     : undefined
 
   return (

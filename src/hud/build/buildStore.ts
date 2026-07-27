@@ -12,7 +12,7 @@
 import { create } from 'zustand'
 import type { Race } from '../../engine/types'
 import {
-  addPlacedItem,
+  addPlacedItemRespectingSingleSlot,
   movePlacedItem,
   nextPlacedItemId,
   removePlacedItem,
@@ -33,9 +33,13 @@ export interface BuildStore {
   closeOverlay: () => void
   selectTrack: (index: number) => void
   /** Place a new item at a normalized parking position (id generated here via the module counter).
-   *  `buildingDefId`/`moduleDefId` (Iteration 5, Stream 8 part C) are additive trailing params —
-   *  only ever set for `kind: 'building'`/`'module'` respectively, mirroring `PlacedItem`'s own
-   *  per-kind optional fields. */
+   *  `buildingDefId`/`moduleDefId` (Iteration 5, Stream 8 part C) and `technologyId` (Iteration 6,
+   *  doc 10 §4) are additive trailing params — only ever set for their own `kind`, mirroring
+   *  `PlacedItem`'s per-kind optional fields.
+   *
+   *  A `kind: 'technology'` item REPLACES any technology already parked rather than appending — the
+   *  single-slot rule (`addPlacedItemRespectingSingleSlot`, doc 10 §3.3), applied here so every
+   *  caller gets it without having to know about it. Every other kind still appends. */
   addItem: (
     kind: PlacedItemKind,
     unitDefId: string | undefined,
@@ -43,6 +47,7 @@ export interface BuildStore {
     y: number,
     buildingDefId?: string,
     moduleDefId?: { race: Race; type: ModuleType },
+    technologyId?: string,
   ) => void
   removeItem: (id: string) => void
   /** [Iteration 4, item 5] Put a captured item back with its ORIGINAL id and position — the
@@ -64,9 +69,18 @@ export const useBuildStore = create<BuildStore>((set) => ({
   closeOverlay: () => set({ open: false }),
   selectTrack: (index) => set({ selectedTrackIndex: index }),
 
-  addItem: (kind, unitDefId, x, y, buildingDefId, moduleDefId) =>
+  addItem: (kind, unitDefId, x, y, buildingDefId, moduleDefId, technologyId) =>
     set((s) => ({
-      items: addPlacedItem(s.items, { id: nextPlacedItemId(), kind, unitDefId, buildingDefId, moduleDefId, x, y }),
+      items: addPlacedItemRespectingSingleSlot(s.items, {
+        id: nextPlacedItemId(),
+        kind,
+        unitDefId,
+        buildingDefId,
+        moduleDefId,
+        technologyId,
+        x,
+        y,
+      }),
     })),
   removeItem: (id) => set((s) => ({ items: removePlacedItem(s.items, id) })),
   restoreItem: (item) => set((s) => ({ items: restorePlacedItem(s.items, item) })),

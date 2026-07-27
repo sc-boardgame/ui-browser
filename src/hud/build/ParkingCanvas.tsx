@@ -215,7 +215,10 @@ export function ParkingCanvas({
           race={race}
           color={color}
           leaderSlug={leaderSlug}
-          label={item.unitDefId ?? item.kind}
+          // A technology's own label is its printed design name (`techName`) — the only identity it
+          // has. Ordering keeps every pre-existing kind on exactly the label it already had
+          // (`unitDefId` is only ever set for `kind: 'unit'`).
+          label={item.unitDefId ?? item.technologyId ?? item.kind}
           raceCosts={raceCosts}
           startDrag={startDrag}
           onHoverItem={onHoverItem}

@@ -64,6 +64,14 @@
  *    no rect gate) — the doc's own §6 recommendation names only workers/transports/buildings/
  *    modules, and a raycast-resolved area drop already requires landing ON a real registered
  *    target, which a DOM modal essentially never overlaps in practice for those two.
+ *
+ * [Iteration 6, Stream H2 — doc `.../iteration6/10-technology-purchase.md` §6] A SEVENTH release
+ * rule, and the first driven by a RESEARCH order rather than a Build one:
+ *  - `kind: 'technology'` → `PurchaseTechnology(order, techName, payment)` — WORKER-shaped (no map
+ *    target at all, just the shared `isSubmitReleaseNow` gate). No new drag controller, no new
+ *    payment editor, no new modal: it is `releaseBuildingPlacement`'s sequence with a different
+ *    matcher and a different cost source (`costOfTechnology` — the OFFERED command's own payment,
+ *    never a catalog lookup by name; see that helper and `live/technologyCost.ts`).
  */
 import { useCallback, useRef } from 'react'
 import { getLiveCameraController } from '../../live/cameraRegistry'
@@ -79,7 +87,9 @@ import {
   submitBuildTransportPlacement,
   submitBuildWorkersPlacement,
   submitPurchaseBuildingOrModulePlacement,
+  submitPurchaseTechnologyPlacement,
 } from '../../live/liveGestures'
+import { offeredTechnologyCost } from '../../live/technologyCost'
 import { useGameStore } from '../../state/gameStore'
 import { useBuildStagingStore } from '../../state/buildStagingStore'
 import { setPlacementGround, usePlacementStore } from '../../state/placementStore'
@@ -127,6 +137,14 @@ function costOfBuilding(buildingDefId: string): ResourceCost {
 /** `moduleDefId`'s printed cost, straight off the live-projected `Catalog.modules` map. */
 function costOfModule(moduleDefId: { race: Race; type: ModuleType }): ResourceCost {
   return moduleCost(moduleDefId, useGameStore.getState().catalog.modules)
+}
+
+/** A technology's cost — the ONE cost on this page that is NOT a catalog read (doc 10 §5): it comes
+ *  from the currently-offered `PurchaseTechnology`'s own payment (`live/technologyCost.ts`), because
+ *  a technology's NAME does not determine its price. Same "captured at drag-START" convention as
+ *  the two above; `{0,0}` for a name not on offer, never a throw. */
+function costOfTechnology(technologyId: string): ResourceCost {
+  return offeredTechnologyCost(technologyId)
 }
 
 /** True when a press→release travel of `(dx, dy)` CSS pixels should be treated as a CLICK (remove
@@ -229,6 +247,10 @@ export async function releasePlacementDrag(clientX: number, clientY: number): Pr
   }
   if (drag.kind === 'module') {
     await releaseModulePlacement(drag, clientX, clientY)
+    return
+  }
+  if (drag.kind === 'technology') {
+    await releaseTechnologyPlacement(drag, clientX, clientY)
     return
   }
   await releaseBasePlacement(drag, clientX, clientY)
@@ -435,6 +457,41 @@ async function releaseModulePlacement(
 }
 
 /**
+ * `kind: 'technology'` release (Iteration 6, doc 10 §6): WORKER-shaped — `PurchaseTechnology` has
+ * no map target at all, so this is the shared `isSubmitReleaseNow` gate (outside the Staging rect
+ * AND not over another modal) plus the same capture-remove-submit-or-restore sequence the four
+ * kinds above use, byte for byte. The one thing worth saying out loud: an UNDER-STAGED release is
+ * answered by `submitPurchaseTechnologyPlacement` itself, before any network call, so the item
+ * comes back into the cart on an honest toast rather than on a server round-trip (doc 05's
+ * acceptance line for step 19).
+ *
+ * A SUCCESSFUL purchase ends the Research order. Nothing here acts on that: the cart entry is
+ * already gone (removed before the submit), and the overlay closes only when the next re-seed
+ * carries no `ResearchFrame` and `handleBuildStepChange`/`buildOverlayLifecycleAction` observe the
+ * page transition — never because this function decided the order was over.
+ */
+async function releaseTechnologyPlacement(
+  drag: Extract<PlacementDrag, { kind: 'technology' }>,
+  clientX: number,
+  clientY: number,
+): Promise<void> {
+  if (!isSubmitReleaseNow(clientX, clientY)) return
+
+  const item = useBuildStore.getState().items.find((it) => it.id === drag.placedItemId)
+  if (!item) return
+  useBuildStore.getState().removeItem(drag.placedItemId)
+
+  const staged = useBuildStagingStore.getState().staged
+  const outcome = await submitPurchaseTechnologyPlacement(drag.technologyId, staged, drag.cost)
+
+  if (outcome.kind === 'ok') {
+    if (outcome.spent) useBuildStagingStore.getState().consume(outcome.spent)
+    return
+  }
+  useBuildStore.getState().restoreItem(item)
+}
+
+/**
  * `kind: 'base'` release (Iteration 5, doc 09 §4/§5): UNIT-shaped — unlike buildings/modules, a
  * base HAS a map target, so this resolves an area under the cursor
  * (`resolveBasePlacementTarget`, a thin reuse of `resolveBuildPlacementTarget`'s raycast — see
@@ -534,6 +591,7 @@ export function useParkingItemPress(opts: {
         if (current.item.kind === 'unit' && !current.item.unitDefId) return
         if (current.item.kind === 'building' && !current.item.buildingDefId) return
         if (current.item.kind === 'module' && !current.item.moduleDefId) return
+        if (current.item.kind === 'technology' && !current.item.technologyId) return
         if (isClickNotDrag(ev.clientX - origin.x, ev.clientY - origin.y)) return
         started = true
         detach() // BuildDragProvider owns the pointer from here
@@ -575,6 +633,15 @@ export function useParkingItemPress(opts: {
             origin: { x: current.item.x, y: current.item.y },
             cost: costOfModule(current.item.moduleDefId),
           })
+        } else if (current.item.kind === 'technology' && current.item.technologyId) {
+          usePlacementStore.getState().startDrag({
+            kind: 'technology',
+            placedItemId: current.item.id,
+            technologyId: current.item.technologyId,
+            label: current.label,
+            origin: { x: current.item.x, y: current.item.y },
+            cost: costOfTechnology(current.item.technologyId),
+          })
         } else if (current.item.kind === 'base') {
           usePlacementStore.getState().startDrag({
             kind: 'base',
@@ -589,6 +656,7 @@ export function useParkingItemPress(opts: {
           {
             kind: current.item.kind,
             unitDefId: current.item.unitDefId,
+            technologyId: current.item.technologyId,
             label: current.label,
             color: current.color,
             target: 'toMap',
