@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { PlayerView as WirePlayerView } from 'sc-console/core'
-import { buildPageForStep, buildSpecialOrderInfo, handleBuildStepChange } from './buildStepFlow'
+import {
+  buildOverlayLifecycleAction,
+  buildPageForStep,
+  buildSpecialOrderInfo,
+  handleBuildStepChange,
+} from './buildStepFlow'
 
 const order = (owner: string, index: number) => ({ owner, type: 'BUILD' as const, special: false, index })
 
@@ -266,5 +271,74 @@ describe('buildPageForStep: the owner guard against real server ids', () => {
     for (const step of ['UNITS', 'UPGRADES', 'BASE'] as const) {
       expect(buildPageForStep(wireViewWithFrame(serverBuildFrame('player1', step), 'player1'))).toBe(step)
     }
+  })
+})
+
+// ── buildOverlayLifecycleAction (Iteration 6, Stream D1, docs .../iteration6/06 §1.2) ───────────
+//
+// The pure extraction of "when does the Build overlay auto-open/auto-close", pinned separately
+// from `handleBuildStepChange` (which decides when to CLEAR, a related but different question —
+// e.g. it fires `true` on every UNITS<->UPGRADES<->BASE hop, none of which should open or close
+// the overlay at all). `changed` is passed in exactly as `handleBuildStepChange` would report it,
+// so these tests model the real call-site shape without needing the component.
+describe('buildOverlayLifecycleAction', () => {
+  it("opens on a real null -> 'UNITS' transition (doc 06 §1.2, the D1 mirror image)", () => {
+    expect(buildOverlayLifecycleAction(null, 'UNITS', true)).toBe('open')
+  })
+
+  it('opens on a real transition from null into ANY page, not just UNITS', () => {
+    expect(buildOverlayLifecycleAction(null, 'UPGRADES', true)).toBe('open')
+    expect(buildOverlayLifecycleAction(null, 'BASE', true)).toBe('open')
+  })
+
+  it('does NOT open on steady state — the same non-null page observed again, unchanged', () => {
+    // Mirrors dismissing the overlay's own `×` while the Build order stays open: `page` hasn't
+    // moved, so `changed` is false before this function is ever called. This is the regression an
+    // auto-open most invites (doc 06 §1.2) — getting it wrong makes the overlay impossible to
+    // dismiss.
+    expect(buildOverlayLifecycleAction('UNITS', 'UNITS', false)).toBe('none')
+  })
+
+  it('does NOT open on a page-to-page transition (the Next-step button, not a fresh order)', () => {
+    expect(buildOverlayLifecycleAction('UNITS', 'UPGRADES', true)).toBe('none')
+    expect(buildOverlayLifecycleAction('UPGRADES', 'BASE', true)).toBe('none')
+  })
+
+  it("still closes on a real 'UNITS' -> null transition (doc 09 §1, existing behaviour unregressed)", () => {
+    expect(buildOverlayLifecycleAction('UNITS', null, true)).toBe('close')
+    expect(buildOverlayLifecycleAction('BASE', null, true)).toBe('close')
+  })
+
+  it('does NOT close on steady state — no page, observed again, still no page', () => {
+    expect(buildOverlayLifecycleAction(null, null, false)).toBe('none')
+  })
+
+  it('does nothing at all when changed is false, regardless of what prev/next happen to be', () => {
+    // `changed` is the caller's own report of whether a transition actually occurred; this
+    // function trusts it rather than re-deriving `prevPage === nextPage` itself, so a caller that
+    // (incorrectly) passed changed:false with differing pages still gets 'none', not a guess.
+    expect(buildOverlayLifecycleAction(null, 'UNITS', false)).toBe('none')
+    expect(buildOverlayLifecycleAction('UNITS', null, false)).toBe('none')
+  })
+
+  // Mock mode (doc 06 §3): `useBuildPage()` returns `null` unconditionally there (gated at the
+  // hook's own entry via `useIsLiveMode()`), so BOTH `prevPageRef`'s seed and every subsequent
+  // observed `page` are `null` — prev and next never differ, so `handleBuildStepChange` always
+  // reports `changed: false` and this function is only ever asked about the null/null/false case,
+  // which the "steady state — no page" test above already pins to 'none'. Restated here under its
+  // own name so "mock mode never auto-opens" is a named, findable test rather than an inference.
+  it('mock mode never auto-opens: page is permanently null, so this is always the null/null/false case', () => {
+    expect(buildOverlayLifecycleAction(null, null, false)).toBe('none')
+  })
+
+  // doc 06 §1.3: `prevPageRef` is seeded with the FIRST observed page (not `null`), specifically so
+  // mounting onto an ALREADY-open Build step — e.g. a browser reload mid-order — never reads as a
+  // transition. That is a documented, deliberate trade-off (no auto-open on reload; the Build
+  // button still works), pinned here so a future reader can't "fix" the seeding into `null` and
+  // reintroduce the doc 06 §1.2 spring-back bug (the ref would then see null -> 'UNITS' on mount
+  // and reopen an overlay the player may have just closed).
+  it('does not auto-open when mounting onto an already-open step (prevPageRef seeded with the first observed page)', () => {
+    expect(buildOverlayLifecycleAction('UNITS', 'UNITS', false)).toBe('none')
+    expect(buildOverlayLifecycleAction('BASE', 'BASE', false)).toBe('none')
   })
 })

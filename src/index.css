@@ -14,6 +14,17 @@
   --z-hud: 10;
   --z-hud-pop: 40; /* expanded hand, tooltips */
 
+  /* --- bar-aware modal bottom edge (Iteration 6, Stream D, docs .../iteration6/06 §2.2) --- the
+     one shared var every modal that must clear the bottom bar anchors its `bottom` inset to,
+     rather than each guessing its own height: bar height + a small breathing gap, so a future
+     change to `--bottom-h` propagates to every consumer automatically. Consumed by
+     `hud/build/buildLayout.ts`'s `BUILDING_PLACEMENT`/`RESOURCE_BUILD_PLACEMENT` (as an explicit
+     `bottom` placement field) and by this file's own `--modal-h` below (the STANDALONE resource
+     modal, which has no `placement` override at all). Deliberately NOT applied to
+     `PARKING_PLACEMENT` — Stream D leaves the Parking/Staging modal's height and drag band
+     untouched; Stream J (doc 12 §2.2) re-tiles it deliberately, later. */
+  --hud-safe-bottom: calc(var(--bottom-h) + 8px);
+
   /* --- playfield card sizes (Iteration 2, docs .../iteration2/03-cards-and-hand.md §1)
      --- documentation/consistency mirror of src/hud/common/cardSizes.ts, which is the
      runtime source of truth (Card/CardBack's `width` prop is a plain px number, not a
@@ -55,11 +66,15 @@
   --space-2: 8px;
 
   /* --- reusable modal (Iteration 3, docs .../iteration3/03 §4.1) --- default placement is
-     the resource one: ~80vh tall × 25vw wide, anchored far-left / far-top (the `--modal-*`
-     values Modal.css reads; a caller can override per-instance via the `placement` prop). */
+     the resource one: ~25vw wide, anchored far-left / far-top (the `--modal-*` values Modal.css
+     reads; a caller can override per-instance via the `placement` prop). `--modal-h` used to be
+     a flat `80vh`, which cleared the bottom bar with no margin at common viewport heights and
+     overlapped it outright on a short window; it is now bar-aware (Iteration 6, Stream D, docs
+     .../iteration6/06 §2.2/assumption 3) — this is a deliberate behaviour change for every
+     `Modal` with no `placement` override (today, only the standalone resource modal). */
   --modal-inset: 16px;
   --modal-w: 25vw;
-  --modal-h: 80vh;
+  --modal-h: calc(100vh - var(--modal-inset) - var(--hud-safe-bottom));
 
   /* --- resource accent colors (Iteration 3, 03 §3) --- the crystal (blue) / gas (green)
      value numbers and the worker (orange) counts, matching resource-overview.png. Numbers

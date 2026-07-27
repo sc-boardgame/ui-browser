@@ -46,6 +46,22 @@
  * effect, not a second one. Mock mode is untouched: `useBuildPage()` returns `null` unconditionally
  * there (gated at the hook's own entry via `useIsLiveMode()`, per hookup guide §3.4), so
  * `handleBuildStepChange(null, null, ...)` is always a no-op and this effect never fires.
+ *
+ * [Iteration 6, Stream D1 — docs .../iteration6/06-build-resource-modal-fixes.md §1] The SAME
+ * effect now also OPENS the overlay: `buildOverlayLifecycleAction(prev, page, changed)` is the
+ * mirror image of the close rule above — a real transition FROM no page TO a page (a fresh Build
+ * order just opened for this viewer) calls `openOverlay()`, and the resource detail modal comes
+ * along for free via the effect just above (it reacts to `open` becoming `true`). This component
+ * is mounted unconditionally by its parent (`hud/bottom/BuildableUnits.tsx` renders `<BuildOverlay
+ * />` as a plain sibling, never behind an `if`), which is what lets this effect run and observe a
+ * step CHANGE even while the overlay itself is currently closed — the precondition an auto-*open*
+ * needs that an auto-*close* (already open, by definition) never had to worry about. Steady state
+ * never re-fires either branch: dismissing the overlay with its own `×` while the order stays open
+ * does not change `page`, so `changed` stays `false` — this is the property that keeps the `×`
+ * able to actually dismiss the overlay instead of having it spring back on the next render. See
+ * `buildOverlayLifecycleAction`'s own doc comment (`buildStepFlow.ts`) for the full account,
+ * including the documented, deliberate non-firing on a browser reload mid-Build-order (the
+ * `prevPageRef` seeding above already covers why).
  */
 import { useEffect, useRef } from 'react'
 import { Modal } from '../common/Modal'
@@ -58,7 +74,7 @@ import { factionColorFromHeroArt, leaderSlugFromHeroArt, RACE_BY_SLUG } from '..
 import { useBuildStore } from './buildStore'
 import { availableBuildTracks } from './buildAvailability'
 import { useBuildPage } from '../../live/liveReact'
-import { handleBuildStepChange } from '../../live/buildStepFlow'
+import { buildOverlayLifecycleAction, handleBuildStepChange } from '../../live/buildStepFlow'
 import { BuildDragProvider } from './BuildDragContext'
 import { BuildingModal } from './BuildingModal'
 import { ParkingSpaceModal } from './ParkingSpaceModal'
@@ -68,6 +84,7 @@ import './BuildOverlay.css'
 export function BuildOverlay() {
   const open = useBuildStore((s) => s.open)
   const closeOverlay = useBuildStore((s) => s.closeOverlay)
+  const openOverlay = useBuildStore((s) => s.openOverlay)
 
   const players = useGameStore((s) => s.players)
   const localPlayerId = useGameStore((s) => s.localPlayerId)
@@ -122,11 +139,17 @@ export function BuildOverlay() {
       clearPending: () => usePlacementStore.getState().clearPending(),
       clearStaging: () => useBuildStagingStore.getState().clear(),
     })
-    // doc 09 §1: no BuildFrame came back after a real transition ⇒ the order closed ⇒ close the
-    // overlay too. Only on an ACTUAL transition (`changed`), never on the steady-state "never had
-    // a page" case (`handleBuildStepChange` already treats `null === null` as a no-op).
-    if (changed && page === null) closeOverlay()
-  }, [page, closeOverlay])
+    // doc 09 §1 / doc 06 §1.2 (Iteration 6, Stream D1): `buildOverlayLifecycleAction` derives both
+    // halves from the same (prev, next, changed) observation — 'close' when a real transition
+    // lands on "no BuildFrame" (the order closed), 'open' when a real transition moves FROM no
+    // page TO a page (a fresh Build order just opened for this viewer; the resource modal comes
+    // along for free via the effect above, which reacts to `open`). Neither ever fires on steady
+    // state, which is what keeps the overlay dismissible: closing it with its own `×` while the
+    // order stays open does not change `page`, so `changed` is false and nothing re-fires.
+    const action = buildOverlayLifecycleAction(prev, page, changed)
+    if (action === 'close') closeOverlay()
+    if (action === 'open') openOverlay()
+  }, [page, closeOverlay, openOverlay])
 
   if (!open) return null
 

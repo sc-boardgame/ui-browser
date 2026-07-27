@@ -128,3 +128,43 @@ export function handleBuildStepChange(
   actions.clearStaging()
   return true
 }
+
+/**
+ * The Build overlay's open/close reaction to a step transition (Iteration 6, Stream D1, docs
+ * `.../iteration6/06-build-resource-modal-fixes.md` §1.2) — a pure function of the previous/next
+ * derived page plus whether `handleBuildStepChange` reports a REAL transition (`changed`), so
+ * `hud/build/BuildOverlay.tsx` can derive both halves of the lifecycle from the exact same two
+ * observations without a second, differently-shaped condition:
+ *
+ *  - `'close'` — a real transition landed on "no page" (the order closed). This is doc 09 §1's
+ *    existing rule, unchanged by this addition — just given a name here so both halves read the
+ *    same way at the call site.
+ *  - `'open'`  — a real transition moved FROM "no page" TO some page: a fresh Build order just
+ *    opened for this viewer. **Steady state never returns `'open'`** — dismissing the overlay with
+ *    its own `×` while the order stays open does not change `nextPage` (it is still whatever step
+ *    the frame is on), so `changed` is `false` and this returns `'none'`. That is the property that
+ *    keeps the overlay dismissible: an auto-open must fire only on the transition itself, never on
+ *    every render while the order remains open, or the `×` would be unable to keep it closed.
+ *  - `'none'`  — anything else: a page-to-page transition (e.g. `UNITS` → `UPGRADES`, which the
+ *    Next-step button already drives without needing the overlay to reopen), or no transition at
+ *    all — including the case `prevPageRef` exists to prevent: mounting onto an ALREADY-open Build
+ *    step. `prevPageRef` is seeded with the first observed page (not `null`), so on that first
+ *    render `prevPage === nextPage` and `changed` is `false` before this function ever sees it. One
+ *    documented consequence: a player who reloads the browser mid-Build-order will NOT get an
+ *    auto-open (the reload's first render has nothing to compare against). That is an accepted
+ *    trade-off, not an oversight — the Build button still opens the overlay manually, and
+ *    reopening a modal out from under someone mid-reload would be its own annoyance — and it is
+ *    pinned by a test here rather than left for the next reader to "fix" into a spring-back bug.
+ */
+export type BuildOverlayLifecycleAction = 'open' | 'close' | 'none'
+
+export function buildOverlayLifecycleAction(
+  prevPage: BuildPage | null,
+  nextPage: BuildPage | null,
+  changed: boolean,
+): BuildOverlayLifecycleAction {
+  if (!changed) return 'none'
+  if (nextPage === null) return 'close'
+  if (prevPage === null) return 'open'
+  return 'none'
+}

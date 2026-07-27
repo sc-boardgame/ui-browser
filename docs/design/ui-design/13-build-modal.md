@@ -134,8 +134,8 @@ of the tile grid and renders nothing while `buildStore.open` is `false`.
 
 | Modal | Placement | Content |
 |---|---|---|
-| Building modal (`BuildingModal.tsx`) | far-right, `top: 7vh; right: 1.5vw; width: 26vw; height: 85vh` | Two flat-purchase tiles (Worker, Transport — flat `<ImageTile>`s as of Iteration 4, §13.3/§13.5) up top, then a Units section: a three-way track-tab selector (one tab per building type) with the selected track's units below as draggable 3D `<ModelTile>`s |
-| Parking-space modal (`ParkingSpaceModal.tsx`) | center-top, `top: 2.5vh; left: 31vw; width: 38vw; height: 42vh` | A free-drop area (`<ParkingCanvas>`) where dragged tiles land at their exact release position, a hover cost chip, and (as of Iteration 4, item 4) a two-area **Requested**/**Available** cost readout below it, replacing the old single cost strip |
+| Building modal (`BuildingModal.tsx`) | far-right, `top: 2.5vh; right: 1.5vw; width: 26vw; bottom: var(--hud-safe-bottom); height: auto` (Iteration 6, Stream D — §13.13; corrected here from a long-stale `top: 7vh; height: 85vh` this table had drifted to) | Two flat-purchase tiles (Worker, Transport — flat `<ImageTile>`s as of Iteration 4, §13.3/§13.5) up top, then a Units section: a three-way track-tab selector (one tab per building type) with the selected track's units below as draggable 3D `<ModelTile>`s |
+| Parking-space modal (`ParkingSpaceModal.tsx`) | center-top, `top: 2.5vh; left: 30vw; width: 38vw; height: 42vh` — **unchanged by Iteration 6, Stream D on purpose** (§13.13) | A free-drop area (`<ParkingCanvas>`) where dragged tiles land at their exact release position, a hover cost chip, and (as of Iteration 4, item 4) a two-area **Requested**/**Available** cost readout below it, replacing the old single cost strip |
 
 Both `<Modal>`s pass `dismissOnClickAway={false}` and `dismissOnEscape={false}` (§3's new opt-out
 props, §13.6) — clicking the map behind them, or clicking one modal while the other is open, never
@@ -887,6 +887,132 @@ ends up visibly "up" in the parking canvas (the model's own authored UV was insp
 statically, not confirmed by looking at a rendered frame) — a cosmetic follow-up if wrong (a
 one-line rotation), not a data-integrity issue; and the whole flow's actual look/feel, which doc
 09 §9 itself says only a screenshot pass against a real server can confirm.
+
+### 13.13 Iteration 6, Stream D2 — the modals no longer overlap the bottom bar
+
+Docs `.../iteration6/06-build-resource-modal-fixes.md` §2. Two small, independent fixes, both
+file-disjoint from D1 (§13.14) and from every other Iteration-6 stream — a two-constant edit plus
+one new CSS var, with no component change (`ModalPlacement` already had a `bottom` field; `Modal.tsx`
+already spread it into the inline style).
+
+**The measured problem.** The bottom bar sits `position: fixed; bottom: 0; height: var(--bottom-h)`
+(`--bottom-h: clamp(120px, 16.5vh, 200px)`), so its own top edge sits at `100vh - var(--bottom-h)` ≈
+83.5vh in the clamp's linear range. `BUILDING_PLACEMENT` and `RESOURCE_BUILD_PLACEMENT` used to
+specify a flat `top: 2.5vh; height: 92vh`, putting their bottom edge at 94.5vh — roughly 11vh past
+the bar's top edge, overlapping the hand, draw/discard piles, faction logo and compact resource
+summary exactly as reported. `PARKING_PLACEMENT` (the Parking-space/Staging modal, `top: 2.5vh;
+height: 42vh` ⇒ bottom edge 44.5vh) was already clear of the bar and is **deliberately untouched by
+this fix** — Stream J (doc 12 §2.2) re-tiles and renames it later, on purpose, and D2 must not
+pre-empt that. The standalone resource modal (`Modal`'s own default placement, no `placement`
+override — reached only when the build overlay is closed) used `top: var(--modal-inset)` (16px) +
+`height: var(--modal-h)` (a flat `80vh`), which *just* cleared the bar at common viewport heights but
+had no margin at all and would overlap it outright on a short window.
+
+**The fix: anchor the bottom edge to the bar, don't guess a height.** The brief is explicit that only
+the bottom was wrong, so `top: 2.5vh` stays unchanged for both fixed-side panels. A new shared CSS var
+(`src/index.css`) computes a bar-aware safe bottom inset once, so every consumer can't drift apart and
+a future change to `--bottom-h` propagates automatically:
+
+```css
+--hud-safe-bottom: calc(var(--bottom-h) + 8px);   /* bar height + a small breathing gap */
+```
+
+`buildLayout.ts`'s `BUILDING_PLACEMENT`/`RESOURCE_BUILD_PLACEMENT` each drop their fixed `height` and
+instead set:
+
+```ts
+bottom: 'var(--hud-safe-bottom)',
+height: 'auto',   // REQUIRED — see the trap below
+```
+
+**The trap, and why `height: 'auto'` is not optional.** `.hud-modal` (`Modal.css`) hard-codes
+`height: var(--modal-h)`. A placement that supplies `bottom` but leaves `height` undefined produces
+`style.height === undefined`, so the CSS height silently wins and, with `top` also set, `bottom` is
+simply ignored — the modal would render exactly as tall as before and the fix would look like it
+silently didn't work. `height: 'auto'` in the placement object is what actually hands control to
+`top`/`bottom`. `src/hud/build/buildLayout.test.ts` (new) pins both placements against this trap
+directly, plus a negative check that `PARKING_PLACEMENT` carries no `bottom` field and keeps its
+original fixed `42vh` height.
+
+**The standalone resource modal, deliberately included (open assumption 3, docs .../iteration6/
+README.md §5).** `index.css`'s `--modal-h` — the default height a `Modal` renders at when its caller
+passes no `placement` at all — is now bar-aware too, for the same reason: `--modal-h: calc(100vh -
+var(--modal-inset) - var(--hud-safe-bottom))`. **This is a real behaviour change beyond the literal
+ask**, and it affects every `Modal` consumer with no `placement` override — today that is only the
+standalone resource modal (`ResourceSummaryPanel.tsx` passes `RESOURCE_BUILD_PLACEMENT` only while
+the build overlay is open, and no placement — hence the default — otherwise). It is the correct fix
+for a modal that had no bottom margin at all and would visibly overlap the bar on a short window;
+recorded here explicitly rather than landing silently, per the plan's own instruction.
+
+**Content still fits — reasoned, not yet screen-verified here.** `.hud-modal__content` is already
+`flex: 1 1 auto; min-height: 0; overflow: auto`, so the ~11vh of lost height scrolls rather than
+clips if it doesn't fit; that is a regression in its own right for a panel the player drags *out of*,
+per doc 06 §2.4. This pass changed only layout constants, touched no content, and did not drive a
+real/dev server to confirm on screen — the on-screen check (Building modal's track tabs + unit tiles,
+Resource modal's card grid + worker pool, at 16:9 and on a short window) is folded into the
+iteration's own live-verification pass (doc 05 §4, step 10), not repeated here as a separate claim.
+The parking→map drag band (`buildLayout.ts`'s header comment, roughly `x ∈ [30vw, 68vw] × y ∈ [45vh,
+100vh]`) is unaffected by a height change — shortening the two side panels only *widens* it.
+
+**Tests**: `src/hud/build/buildLayout.test.ts` (new — the `bottom`/`height: 'auto'` pair on the two
+fixed placements, `top` left unchanged, and the `PARKING_PLACEMENT` negative check).
+
+### 13.14 Iteration 6, Stream D1 — the overlay opens itself when a Build order executes
+
+Docs `.../iteration6/06-build-resource-modal-fixes.md` §1. Independent of D2 (§13.13); a one-line
+addition to an existing effect, the cheapest item in the iteration.
+
+**Before this.** The overlay opened only from the bottom-bar **Build** button
+(`hud/bottom/BuildableUnits.tsx`'s `openBuildOverlay = useBuildStore((s) => s.openOverlay)`).
+Executing a Build order on the map opened nothing — the player had to go find and click the button
+themselves, even though §13.11 already derives the overlay's visible PAGE from the live wire view's
+`Frame.BuildFrame.step` the moment a Build order is open.
+
+**The fix: make the existing step-change effect symmetric.** `BuildOverlay.tsx`'s effect (§13.11
+§2.1) already ran `handleBuildStepChange(prev, page, ...)` on every derived-page change and, on a
+real transition landing at `page === null`, closed the overlay (the order closed). The new
+`buildStepFlow.ts` function `buildOverlayLifecycleAction(prevPage, nextPage, changed):
+'open'|'close'|'none'` names both halves of that same decision from one (prev, next, changed)
+observation: `'close'` on a real transition into "no page" (unchanged behaviour), and `'open'` on a
+real transition FROM "no page" TO some page — a fresh Build order just opened for this viewer. The
+component now calls `openOverlay()` on `'open'` exactly as it already called `closeOverlay()` on
+`'close'`.
+
+**Three properties fall out for free, mirroring doc 06 §1.2:**
+
+1. **It fires on a real transition only** (`changed`), never on steady state. Dismissing the
+   overlay with its own `×` while the Build order stays open does not change the derived `page`, so
+   `changed` is `false` and neither branch fires — the overlay does not spring back. This is the
+   regression an auto-open most invites, and it is pinned by
+   `buildOverlayLifecycleAction`'s own tests (below), not left to be discovered live.
+2. **The resource modal comes along automatically, no second change needed.** `BuildOverlay.tsx`'s
+   OTHER effect (Iteration 4, item 1) already opens the resource detail modal
+   (`uiStore.openResourceModal('build')`) whenever `open` becomes `true` and closes it on cleanup —
+   so `openOverlay()` alone satisfies both halves of "build and resource overview modal open
+   automatically."
+3. **Mock mode is untouched.** `useBuildPage()` returns `null` unconditionally in mock mode (gated
+   at the hook's own entry via `useIsLiveMode()`), so `prevPage`/`nextPage` are always both `null`,
+   `changed` is always `false`, and `buildOverlayLifecycleAction` never returns anything but
+   `'none'` there.
+
+**The mount-time ordering caveat, made explicit.** `prevPageRef` (§13.11 §2.1) is seeded with the
+FIRST observed page, not `null`, so mounting onto an already-open Build step is never mistaken for a
+transition — this is what makes property 1 above hold on every render, including the first. One
+documented consequence: **a player who reloads the browser mid-Build-order does not get an
+auto-open**, because from this component's first render there is nothing to compare against. That is
+an accepted trade-off (the Build button still opens the overlay manually; auto-reopening a modal
+under a player who just reloaded would be its own annoyance), not an oversight, and it is pinned by
+a test rather than left for a future reader to "fix" back into the spring-back bug property 1 avoids.
+
+`<BuildOverlay/>` is confirmed mounted unconditionally by its parent
+(`hud/bottom/BuildableUnits.tsx` renders it as a plain sibling of the tile grid, never behind an
+`if`) — required for this effect to observe a step change while the overlay is currently closed,
+which an auto-*open* needs and an auto-*close* (already open, by definition) never had to.
+
+**Tests**: `src/live/buildStepFlow.test.ts`'s new `describe('buildOverlayLifecycleAction', ...)` —
+the `null → 'UNITS'` (and other pages) open case, steady-state non-open, page-to-page transitions
+staying `'none'`, the `'UNITS' → null` close case unregressed, the mock-mode always-`null/null/false`
+case named explicitly, and the mount-with-a-page-already-open (`prevPageRef` seeding) case.
 
 ---
 
