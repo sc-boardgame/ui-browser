@@ -18,10 +18,11 @@
  * toast explains. The mock optimistic path (`gameStore.moveUnitGroup`) is untouched and only runs
  * when NOT live — the mode check lives here at the gesture entry point, never inside `gameStore`.
  */
-import { topFrame, withPayment } from 'sc-console/core'
+import { labelCommand, topFrame, withPayment } from 'sc-console/core'
 import type { Command, FmtCtx, LabelCtx, ModuleType } from 'sc-console/core'
 import { useConsoleStore } from '../console/consoleStore'
 import { useGameStore } from '../state/gameStore'
+import { requestConfirm } from '../state/confirmStore'
 import type { Race, ResourceCost } from '../engine/types'
 import { isLiveMode } from './liveMode'
 import { useLiveStore } from './liveStore'
@@ -37,6 +38,9 @@ import {
   matchBuildUnitDrop,
   matchBuildWorkers,
   matchDeclineBase,
+  matchDestroyBase,
+  matchDestroyTransport,
+  matchDestroyUnit,
   matchPassBuildStep,
   matchPlaceBase,
   matchPlaceOrder,
@@ -216,6 +220,90 @@ export function routeMarkerDraggable(): boolean {
 export function reportUnitDropMiss(_payload: LiveDragPayload, toUiPlanetId: string, toAreaIndex: number): void {
   if (!liveModeActive()) return
   reportOutcome({ kind: 'error', message: `no legal move for this unit into ${toUiPlanetId} area ${toAreaIndex + 1}` })
+}
+
+// ── entity click → Destroy chooser (Iteration 6, Stream F, doc 08) ──────────────────────────
+//
+// Reuses the SAME `useChooserStore`/`CommandChooser` popover planets and order stacks already
+// open (doc 08 §4.3) — never a second popover, never a targeting mode (README §5, decision 1).
+// Each destroy candidate becomes a `ChooserExtraRow` rather than a plain `candidates` row,
+// because its `onPick` must AWAIT the confirm modal (doc 09) before submitting, instead of the
+// default row's fire-and-forget `submitChosen` (doc 08 §4.4): none of the three `Destroy*`
+// command types carries an `editable` aspect (`commandTypeNeedsConfirm` is always `false` for
+// them), so `submitAndReport` would otherwise direct-submit with NO confirmation at all. The
+// confirmation here is OURS — a UI safety gate for an irreversible voluntary action (doc 08 §1.3:
+// nothing in the game ever asks for this) — never the console's editor mailbox.
+
+/** One destroy candidate → a chooser row that awaits `requestConfirm` before submitting. Labeled
+ *  via the SAME `labelCommand` every other chooser row already uses, so a destroy row reads
+ *  identically to the rest of the popover (e.g. "destroy Marine (raynor) area 1"). */
+function destroyRow(cmd: Command): ChooserExtraRow {
+  return {
+    label: labelCommand(cmd, liveLabelCtx()),
+    onPick: () => {
+      void (async () => {
+        const detail = labelCommand(cmd, liveLabelCtx())
+        if (!(await requestConfirm({ title: 'Destroy this?', detail }))) return // Deny → nothing sent
+        await submitAndReport(cmd) // Confirm → submit exactly once
+      })()
+    },
+  }
+}
+
+/** Open the destroy chooser for `candidates`, or do nothing at all when there are none (doc 08
+ *  §4.3: an entity with no legal action has no menu — silent, exactly like clicking empty
+ *  space). `candidates: []` on the request itself — every row is an `extraRows` destroy row, not
+ *  a plain command row, so `CommandChooser` (unchanged) renders only the destroy list + the
+ *  persistent "open in console" row. */
+function openDestroyChooser(candidates: Command[], anchor?: ScreenAnchor): void {
+  if (candidates.length === 0) return
+  openChooser([], anchor, candidates.map(destroyRow))
+}
+
+/**
+ * A unit-token CLICK — the third branch of `useDragToken.ts`'s pointer-up split (doc 08 §4.1):
+ * a release within the click threshold of the press, which never reaches here for a genuine
+ * commit or a genuine drag-miss. Resolves the ONE pressed instance's wire `UnitId` via per-unit
+ * drag identity (doc 02/A1's `memberIndex`) and offers its destroy, if any.
+ *
+ * `memberIndex` is unset in mock mode (doc 02 §2.3), so the `undefined` guard below makes this a
+ * silent no-op there too — mock mode never opens a chooser from a unit click (mirrors
+ * `reportUnitDropMiss`'s own mode gate).
+ */
+export function handleUnitEntityClick(payload: LiveDragPayload, anchor?: ScreenAnchor): void {
+  if (!liveModeActive()) return
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index || payload.memberIndex === undefined) return
+  const unit = index.unitsByGroup.get(payload.id)?.[payload.memberIndex]
+  if (!unit) return // a stale index (e.g. the unit moved/died since press) — no unit to destroy
+  openDestroyChooser(matchDestroyUnit(legal, unit).candidates, anchor)
+}
+
+/** A base marker CLICK (doc 08 §4.2 — a plain click, no drag involved at all). Returns true when
+ *  it had a candidate to offer, mirroring `handleSetupAreaClick`/`handleOrderStackClick`'s own
+ *  "did I act" return convention (the caller uses it to decide whether to `e.stopPropagation()`);
+ *  per §4.3 the click itself stays silent either way when there is nothing to offer. */
+export function handleBaseClick(uiPlanetId: string, anchor?: ScreenAnchor): boolean {
+  if (!liveModeActive()) return false
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) return false
+  const base = index.baseIdByUiPlanet.get(uiPlanetId)
+  if (!base) return false
+  const { candidates } = matchDestroyBase(legal, base)
+  openDestroyChooser(candidates, anchor)
+  return candidates.length > 0
+}
+
+/** A transport (route marker) CLICK (doc 08 §4.2). Same shape as `handleBaseClick` above. */
+export function handleTransportClick(uiMarkerId: string, anchor?: ScreenAnchor): boolean {
+  if (!liveModeActive()) return false
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) return false
+  const transport = index.transportIdByUiMarker.get(uiMarkerId)
+  if (!transport) return false
+  const { candidates } = matchDestroyTransport(legal, transport)
+  openDestroyChooser(candidates, anchor)
+  return candidates.length > 0
 }
 
 // ── order-stack click → RevealOrder → follow-up (§3.4) ───────────────────────────────────────

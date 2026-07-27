@@ -46,7 +46,8 @@ import type { DropTarget, DragPayload } from '../dnd/types'
 import { routeSnappoints, zAxisSnappoints, routeMarkerWorldPosition, type RouteSnap } from './routes'
 import { clusterOffsets } from './tokens/clusterLayout'
 import { RouteMarkerToken } from './tokens/RouteMarkerToken'
-import { routeMarkerDraggable } from '../../live/liveGestures'
+import { handleTransportClick, routeMarkerDraggable } from '../../live/liveGestures'
+import { useIsLiveMode } from '../../live/liveReact'
 
 /** One route snappoint's drop target — mirrors AreaMarkers' AreaDropTarget. Renders nothing
  *  itself; the visual anchor ring is drawn once per snap by the parent (below). */
@@ -84,6 +85,7 @@ export function RouteMarkers() {
   const routeMarkers = useGameStore((s) => s.routeMarkers)
   const drag = useUiStore((s) => s.drag)
   const setDrag = useUiStore((s) => s.setDrag)
+  const live = useIsLiveMode()
 
   const snaps = useMemo(() => {
     const worlds = planets.map((p) => ({ id: p.id as string, world: gridToWorld(p.pos.x, p.pos.z) }))
@@ -152,11 +154,23 @@ export function RouteMarkers() {
           if (!routeMarkerDraggable()) return
           setDrag({ entityId: marker.id, kind: 'routeMarker', fromPlanet: null, fromRoute: marker.routeId })
         }
+        // [Iter. 6, Stream F, doc 08 §4.2] Live-mode-only click → the destroy chooser. A plain
+        // click, no drag: `routeMarkerDraggable()` is already `false` in live mode (see the
+        // `onPointerDown` guard above), so there is no competing drag gesture here to conflict
+        // with — only the mock pointer-down path is affected by that guard.
+        const onClick = live
+          ? (e: ThreeEvent<PointerEvent>) => {
+              if (handleTransportClick(marker.id, { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY })) {
+                e.stopPropagation()
+              }
+            }
+          : undefined
         return (
           <group
             key={marker.id}
             position={[world.x + offset.x, TOKEN_Y, world.z + offset.z]}
             onPointerDown={onPointerDown}
+            onClick={onClick}
           >
             <RouteMarkerToken leaderSlug={leaderSlugFromHeroArt(marker.heroArt)} />
           </group>

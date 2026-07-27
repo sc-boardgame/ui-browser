@@ -13,6 +13,9 @@ import {
   matchBuildUnitDrop,
   matchBuildWorkers,
   matchDeclineBase,
+  matchDestroyBase,
+  matchDestroyTransport,
+  matchDestroyUnit,
   matchPassBuildStep,
   matchPlaceBase,
   matchPlaceOrder,
@@ -43,6 +46,8 @@ function makeIndex(over: Partial<ProjectionIndex> = {}): ProjectionIndex {
     planetIdMap: PLANET_ID_MAPPING,
     layout: {} as ProjectionIndex['layout'],
     resourceCardIdByUiId: new Map(),
+    baseIdByUiPlanet: new Map(),
+    transportIdByUiMarker: new Map(),
     ...over,
   }
 }
@@ -285,6 +290,71 @@ describe('matchPlaceBase / matchDeclineBase', () => {
   it('surfaces the legal DeclineBasePlacement separately', () => {
     expect(matchDeclineBase(legal).candidates).toHaveLength(1)
     expect(matchDeclineBase([]).candidates).toHaveLength(0)
+  })
+})
+
+// [Iter. 6, Stream F, doc 08 §2/§6] The three `matchDestroy*` matchers: a plain `idKey` equality
+// filter over `legal`, never an ownership comparison — see the "no ownerId ===" review check
+// this block pins alongside the functional cases.
+describe('matchDestroyUnit / matchDestroyBase / matchDestroyTransport', () => {
+  it('matchDestroyUnit selects the legal DestroyUnit naming exactly this unit, needsConfirm false', () => {
+    const legal = [
+      cmd({ '@type': 'DestroyUnit', player: 'p1', unit: u('marine', 0) }),
+      cmd({ '@type': 'DestroyUnit', player: 'p1', unit: u('marine', 1) }),
+    ]
+    const m = matchDestroyUnit(legal, u('marine', 0))
+    expect(m.candidates).toEqual([cmd({ '@type': 'DestroyUnit', player: 'p1', unit: u('marine', 0) })])
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('matchDestroyBase selects the legal DestroyBase naming exactly this base, needsConfirm false', () => {
+    const base = { owner: 'raynor', index: 0 }
+    const otherBase = { owner: 'raynor', index: 1 }
+    const legal = [
+      cmd({ '@type': 'DestroyBase', player: 'raynor', base }),
+      cmd({ '@type': 'DestroyBase', player: 'raynor', base: otherBase }),
+    ]
+    const m = matchDestroyBase(legal, base)
+    expect(m.candidates).toEqual([cmd({ '@type': 'DestroyBase', player: 'raynor', base })])
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('matchDestroyTransport selects the legal DestroyTransport naming exactly this transport, needsConfirm false', () => {
+    const transport = { owner: 'raynor', index: 0 }
+    const otherTransport = { owner: 'kerrigan', index: 0 }
+    const legal = [
+      cmd({ '@type': 'DestroyTransport', player: 'raynor', transport }),
+      cmd({ '@type': 'DestroyTransport', player: 'kerrigan', transport: otherTransport }),
+    ]
+    const m = matchDestroyTransport(legal, transport)
+    expect(m.candidates).toEqual([cmd({ '@type': 'DestroyTransport', player: 'raynor', transport })])
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  // §4.3: "0 candidates ⇒ do nothing at all (no chooser, no toast)" — the silent case.
+  it('returns 0 candidates for an entity with no legal destroy command at all', () => {
+    expect(matchDestroyUnit([], u('marine', 0)).candidates).toHaveLength(0)
+    expect(matchDestroyBase([], { owner: 'raynor', index: 0 }).candidates).toHaveLength(0)
+    expect(matchDestroyTransport([], { owner: 'raynor', index: 0 }).candidates).toHaveLength(0)
+  })
+
+  // doc 08 §6's negative case: "Nothing offers a destroy during a battle
+  // (CannotDestroyDuringBattle)." The matcher never evaluates the rule itself — it comes for free
+  // from `legal` simply not containing the command while a BattleFrame is open. Simulated here by
+  // a `legal` set that (as the real engine would produce mid-battle) omits the player's own
+  // DestroyUnit even though the SAME unit is named by an unrelated legal command — proving the
+  // matcher doesn't fall back to any other signal (e.g. mere unit existence) to manufacture one.
+  it('offers nothing for a unit mid-battle — legal simply omits its DestroyUnit (CannotDestroyDuringBattle)', () => {
+    const legal = [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
+    expect(matchDestroyUnit(legal, u('marine', 0)).candidates).toHaveLength(0)
+  })
+
+  // doc 08 §2: a presence check, never an ownership comparison — an opponent's unit with no
+  // matching legal command offers nothing, exactly like the battle case; there is no separate
+  // "is it mine" branch to test because none exists in the implementation.
+  it('offers nothing for an entity legal simply never names (no ownership check anywhere)', () => {
+    const legal = [cmd({ '@type': 'DestroyUnit', player: 'p1', unit: u('marine', 0) })]
+    expect(matchDestroyUnit(legal, u('ghost', 9)).candidates).toHaveLength(0)
   })
 })
 

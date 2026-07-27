@@ -50,6 +50,15 @@ export interface DragState {
    *  gesture rather than the command. Inert in mock, which never reaches A2's branch, and
    *  `undefined` for every other drag kind. */
   fromAreaIndex?: number
+  /** [Iter. 6, F — docs .../iteration6/08-destroy-targeting.md §4.1] The press-time screen
+   *  (`clientX`, `clientY`) of a 'unitGroup' drag's ORIGINATING pointer-down, set by
+   *  `UnitGroupTokens.tsx`. `useDragToken`'s pointer-up reads it to tell a plain CLICK (release
+   *  within `isClickNotDrag`'s threshold of this point — open the destroy chooser) from a
+   *  genuine drag MISS (further away — the honest illegal-drop toast, doc 02 §3.2) — the
+   *  three-way split doc 08 §4.1 describes. Set in BOTH modes (harmless in mock: the click
+   *  branch's handler is itself live-gated, so mock stays byte-identical); `undefined` for every
+   *  other drag kind, which never reads it. */
+  pressScreen?: { x: number; y: number }
 }
 
 export type DropTargetId = string

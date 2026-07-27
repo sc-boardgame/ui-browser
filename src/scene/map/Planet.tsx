@@ -43,9 +43,10 @@ import { UnitGroupTokens } from './tokens/UnitGroupTokens'
 import { PendingUnitTokens } from './tokens/PendingUnitTokens'
 import { DebugUnitTokens } from './tokens/DebugUnitTokens'
 import { ZAxisMarkers } from './tokens/ZAxisMarkers'
+import { useIsLiveMode } from '../../live/liveReact'
 import { BaseMarker } from './tokens/BaseMarker'
 import { resolveBaseMarkerLeaderSlug } from './tokens/baseMarkerOwner'
-import { handlePlanetClick } from '../../live/liveGestures'
+import { handleBaseClick, handlePlanetClick } from '../../live/liveGestures'
 
 export function Planet({
   planet,
@@ -73,6 +74,7 @@ export function Planet({
   )
   const [hovered, setHovered] = useState(false)
   useCursor(hovered)
+  const live = useIsLiveMode()
 
   const rotationY = planet.rotationY ?? 0
   // Area centroids (planet-local). Shared by the area anchors/drop targets and the units.
@@ -163,10 +165,25 @@ export function Planet({
           `Math.min(..., areas.length - 1)` defensively clamps a stale/out-of-range index rather
           than indexing past the current layout's area count. */}
       {planet.base && baseLeaderSlug && (
-        <BaseMarker
-          leaderSlug={baseLeaderSlug}
-          position={areas[Math.min(planet.base.areaIndex ?? 0, areas.length - 1)].local}
-        />
+        // [Iter. 6, Stream F, doc 08 §4.2] Live-mode-only click → the destroy chooser (a plain
+        // click, no drag involved — unlike the unit-token gesture). `e.stopPropagation()` so it
+        // never also reaches the planet-click `PlaceOrder` handler or the camera pan.
+        <group
+          onClick={
+            live
+              ? (e: ThreeEvent<PointerEvent>) => {
+                  if (handleBaseClick(planet.id, { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY })) {
+                    e.stopPropagation()
+                  }
+                }
+              : undefined
+          }
+        >
+          <BaseMarker
+            leaderSlug={baseLeaderSlug}
+            position={areas[Math.min(planet.base.areaIndex ?? 0, areas.length - 1)].local}
+          />
+        </group>
       )}
 
       {planet.orderSlots.length > 0 && (

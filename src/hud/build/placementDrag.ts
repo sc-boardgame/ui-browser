@@ -93,12 +93,15 @@ import { PLACEMENT_DRAG_MODAL_CLASS } from './placementModalClass'
 import { buildingCost, moduleCost, unitCostFromTracks } from './buildCost'
 import type { ModuleType } from './moduleMarkerIcons'
 import type { Race, RaceBuildCosts, ResourceCost } from '../../engine/types'
+import { DRAG_THRESHOLD_PX, isClickNotDrag } from '../../scene/dnd/clickVsDrag'
 
-/** A release within this many CSS pixels of the press reads as a click, not a drag. Matches the
- *  spirit of `sceneConstants.CLICK_TRAVEL_THRESHOLD_PX` (the planet click-vs-pan discriminator)
- *  but is deliberately its own, tighter constant: this press begins inside a small modal canvas
- *  where a 4px slip is already an intentional movement. */
-export const DRAG_THRESHOLD_PX = 4
+// [Iter. 6, Stream F, doc 08 §4.1] `DRAG_THRESHOLD_PX`/`isClickNotDrag` now live in
+// `scene/dnd/clickVsDrag.ts` (re-exported here so every existing import of this module keeps
+// working unmodified) — `scene/controls/useDragToken.ts`'s unit-drag pointer-up needs the exact
+// SAME threshold for its own click-vs-drag split, and `scene/**` cannot import `hud/**`. See that
+// module's header for the full rationale; the doc comment below still describes the constant
+// itself.
+export { DRAG_THRESHOLD_PX, isClickNotDrag }
 
 /** `unitDefId`'s printed cost, straight off the FULL catalog — every race's tracks flattened
  *  together rather than filtered to the local player's own race first. Safe because
@@ -127,12 +130,6 @@ function costOfBuilding(buildingDefId: string): ResourceCost {
 /** `moduleDefId`'s printed cost, straight off the live-projected `Catalog.modules` map. */
 function costOfModule(moduleDefId: { race: Race; type: ModuleType }): ResourceCost {
   return moduleCost(moduleDefId, useGameStore.getState().catalog.modules)
-}
-
-/** True when a press→release travel of `(dx, dy)` CSS pixels should be treated as a CLICK (remove
- *  the parked item) rather than a DRAG. Pure; the boundary itself counts as a click. */
-export function isClickNotDrag(dx: number, dy: number): boolean {
-  return Math.hypot(dx, dy) <= DRAG_THRESHOLD_PX
 }
 
 /**

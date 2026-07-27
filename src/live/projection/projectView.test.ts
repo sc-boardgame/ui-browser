@@ -312,6 +312,29 @@ describe('projectView — route markers from transports', () => {
       { id: 'tr-raynor-0', routeId: uiRoute, heroArt: '/assets/heroes/jimraynor.png' },
     ])
   })
+
+  // [Iter. 6, doc 08 §3] The reverse lookup `matchDestroyTransport` needs to turn a clicked route
+  // marker back into the wire `TransportId` `DestroyTransport.transport` names.
+  it('records the wire TransportId a ui route-marker id was projected from', () => {
+    const { index } = run()
+    expect(index.transportIdByUiMarker.get('tr-raynor-0')).toEqual({ owner: 'raynor', index: 0 })
+  })
+})
+
+// [Iter. 6, doc 08 §3] The reverse lookup `matchDestroyBase` needs to turn a clicked base marker
+// back into the wire `BaseId` `DestroyBase.base` names — populated in the SAME per-planet loop
+// that already projects `PlanetState.base` (see "projects the base owner + areaIndex" above).
+describe('projectView — ProjectionIndex.baseIdByUiPlanet', () => {
+  it('records the wire BaseId of the base on a planet that has one', () => {
+    const { index } = run()
+    expect(index.baseIdByUiPlanet.get('tarsonis')).toEqual({ owner: 'raynor', index: 0 })
+  })
+
+  it('has no entry for a planet with no base', () => {
+    const { index } = run()
+    expect(index.baseIdByUiPlanet.has('bhekarro')).toBe(false)
+    expect(index.baseIdByUiPlanet.has('vyctorv')).toBe(false)
+  })
 })
 
 describe('projectView — local player (bottom bar)', () => {

@@ -21,9 +21,10 @@ import { useUiStore } from '../../state/uiStore'
 import type { DropTarget as UiDropTarget, DropTargetId } from '../../state/uiStore'
 import { nearestTarget, nearestValidTarget, type HitTestTarget } from '../dnd/hitTest'
 import type { DragPayload } from '../dnd/types'
+import { isClickNotDrag } from '../dnd/clickVsDrag'
 import { DROP_SNAP_RADIUS } from '../sceneConstants'
 import type { Ground } from '../lib/ground'
-import { reportUnitDropMiss } from '../../live/liveGestures'
+import { handleUnitEntityClick, reportUnitDropMiss } from '../../live/liveGestures'
 
 export interface DragTokenState {
   active: boolean
@@ -47,6 +48,28 @@ function toHitTargets(registry: Record<DropTargetId, UiDropTarget>): HitTestTarg
 export interface UnitDropOrigin {
   planetId?: string
   areaIndex?: number
+}
+
+/** [Iter. 6, Stream F — docs .../iteration6/08-destroy-targeting.md §4.1] The FIRST fork of the
+ *  three-way pointer-up split, consulted only once a 'unitGroup' release has already failed to
+ *  land on a valid drop target (a hit always commits — checked by the caller before either fork
+ *  below is ever reached): a release within `isClickNotDrag`'s screen-pixel threshold of the
+ *  drag's own press point (`DragState.pressScreen`) is a plain CLICK — the caller opens the
+ *  destroy chooser instead of evaluating a miss at all. Anything further away is a genuine drag
+ *  MISS, still subject to `resolveUnitDropMiss`'s own drop-in-place guard below (a drop back onto
+ *  the drag's own starting area is a CANCEL, not an error).
+ *
+ *  Pure — screen-pixel arithmetic only, no store reads — so the highest-risk fork in this stream
+ *  ("clicking a unit must never toast") is pinned directly, the same reason `resolveUnitDropMiss`
+ *  itself is extracted below. `pressScreen` is `undefined` only defensively (every 'unitGroup'
+ *  drag sets it at pointer-down, `UnitGroupTokens.tsx`) — that case degrades to MISS, never to a
+ *  spurious click. */
+export function classifyUnitDragRelease(
+  pressScreen: { x: number; y: number } | undefined,
+  releaseScreen: { x: number; y: number },
+): 'click' | 'miss' {
+  if (!pressScreen) return 'miss'
+  return isClickNotDrag(releaseScreen.x - pressScreen.x, releaseScreen.y - pressScreen.y) ? 'click' : 'miss'
 }
 
 /** [Iter. 6, A2] What a `'unitGroup'` drag's failed release (no target's `accepts` matched)
@@ -151,23 +174,28 @@ export function useDragToken(): DragTokenState {
           fromAreaIndex: payload.fromAreaIndex,
         })
       } else if (payload.kind === 'unitGroup') {
-        // [Iter. 6, A2 — docs .../iteration6/02-mobilize-drag.md §3.2] Nothing accepted the
-        // release. Resolve where the player AIMED, accepts-blind, so live mode can say so
-        // instead of the token just snapping back mutely — UNLESS that's the drag's own
-        // starting area, which is a cancel, not an error (§3.2.1's drop-in-place trap:
-        // `nearestValidTarget`'s origin-skip can't fire for a unit drag, since a bare planet id
-        // never equals a compound `planet#areaN` target id).
-        //
-        // This is the TWO-way version of the split (commit / drag-missed-so-toast). Doc 08
-        // §4.1 adds a THIRD outcome later (a plain click, release ≈ press point, opens the
-        // destroy chooser instead of toasting) — for now a click is protected from a false toast
-        // only by the drop-in-place guard below, since a click's release resolves to this same
-        // origin area. Whichever of A2 (this) and Stream F lands second owns making that
-        // three-way split explicit (`isClickNotDrag`/`DRAG_THRESHOLD_PX`) — this branch is where
-        // it goes.
-        const g = groundRef.current
-        const miss = g ? resolveUnitDropMiss(g, useUiStore.getState().dropTargets, dragOrigin, DROP_SNAP_RADIUS) : null
-        if (miss) reportUnitDropMiss(payload, miss.toPlanetId, miss.toAreaIndex)
+        // [Iter. 6, A2 + Stream F — docs .../iteration6/02-mobilize-drag.md §3.2,
+        // .../iteration6/08-destroy-targeting.md §4.1] Nothing accepted the release. THREE-way
+        // split now that both streams have landed (doc 08 §4.1's diagram):
+        //  - a release ≈ the press point (`classifyUnitDragRelease` — screen-pixel, matches
+        //    `hud/build/placementDrag.ts`'s `isClickNotDrag`/`DRAG_THRESHOLD_PX`) is a plain
+        //    CLICK: open the destroy chooser, never a toast;
+        //  - anything further away is a genuine drag MISS: resolve where the player AIMED,
+        //    accepts-blind, so live mode can say so instead of the token just snapping back
+        //    mutely — UNLESS that's the drag's own starting area, which is a CANCEL, not an
+        //    error (§3.2.1's drop-in-place trap: `nearestValidTarget`'s origin-skip can't fire
+        //    for a unit drag, since a bare planet id never equals a compound `planet#areaN`
+        //    target id, so `resolveUnitDropMiss` re-checks it explicitly).
+        // The click fork is checked FIRST and unconditionally opens the chooser (or silently
+        // no-ops, doc 08 §4.3) — it never falls through to the drop-in-place guard, which stays
+        // only for a genuine drag that happens to end up back over its own origin.
+        if (classifyUnitDragRelease(drag.pressScreen, { x: ev.clientX, y: ev.clientY }) === 'click') {
+          handleUnitEntityClick(payload, { x: ev.clientX, y: ev.clientY })
+        } else {
+          const g = groundRef.current
+          const miss = g ? resolveUnitDropMiss(g, useUiStore.getState().dropTargets, dragOrigin, DROP_SNAP_RADIUS) : null
+          if (miss) reportUnitDropMiss(payload, miss.toPlanetId, miss.toAreaIndex)
+        }
       }
       // Invalid drop -> no onDrop -> token snaps back (its on-planet chip re-appears).
       useUiStore.getState().setDrag(null)
