@@ -57,6 +57,9 @@ export interface LiveDragPayload {
   kind: string
   id: string
   from?: string
+  /** [Iter. 6, A1] Mirrors `scene/dnd/types.ts`'s `DragPayload.memberIndex` — see that field's
+   *  doc comment. Unset outside live mode (doc 02 §2.3). */
+  memberIndex?: number
 }
 
 /** Screen anchor for a chooser popover (clamped by the component). */
@@ -158,8 +161,12 @@ export function liveAcceptsUnitDrop(
   const { legal, index } = useLiveStore.getState()
   if (!legal || !index) return false
   return (
-    matchUnitDrop(legal, index, { groupId: payload.id, toUiPlanetId, toAreaIndex }).candidates
-      .length > 0
+    matchUnitDrop(legal, index, {
+      groupId: payload.id,
+      toUiPlanetId,
+      toAreaIndex,
+      memberIndex: payload.memberIndex,
+    }).candidates.length > 0
   )
 }
 
@@ -175,6 +182,7 @@ export function submitUnitDrop(
     groupId: payload.id,
     toUiPlanetId,
     toAreaIndex,
+    memberIndex: payload.memberIndex,
   })
   if (candidates.length === 0) return
   if (candidates.length === 1) {

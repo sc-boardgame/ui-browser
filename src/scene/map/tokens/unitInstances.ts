@@ -14,6 +14,11 @@ export interface UnitInstance {
   groupId: string
   ownerId: PlayerId
   unitDefId: UnitGroup['unitDefId']
+  /** [Iter. 6, A1] 0-based position of this unit WITHIN ITS OWN GROUP — the index into
+   *  `ProjectionIndex.unitsByGroup.get(groupId)`, which `projectView.ts` emits in the same
+   *  deterministic (type, index) order this function preserves. Not the index in the returned
+   *  flat list: that interleaves groups. */
+  indexInGroup: number
 }
 
 /** Expands `groups` into one `UnitInstance` per unit (a group with `count: 3` yields 3
@@ -22,7 +27,7 @@ export function expandUnitInstances(groups: UnitGroup[]): UnitInstance[] {
   const out: UnitInstance[] = []
   for (const g of groups) {
     for (let i = 0; i < g.count; i++) {
-      out.push({ groupId: g.id, ownerId: g.ownerId, unitDefId: g.unitDefId })
+      out.push({ groupId: g.id, ownerId: g.ownerId, unitDefId: g.unitDefId, indexInGroup: i })
     }
   }
   return out

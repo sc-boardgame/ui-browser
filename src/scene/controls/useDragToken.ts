@@ -58,6 +58,11 @@ export function useDragToken(): DragTokenState {
       kind: drag.kind,
       id: drag.entityId,
       from: originId ?? undefined,
+      // [Iter. 6, A1] Threaded through unmodified from `DragState` — see that field's doc
+      // comment in `state/uiStore.ts`. `memberIndex` is unset outside live mode; `fromAreaIndex`
+      // is set for both modes but only consumed by A2's illegal-drop branch.
+      memberIndex: drag.memberIndex,
+      fromAreaIndex: drag.fromAreaIndex,
     }
     // Start the floating token at the source anchor. Planet-area drop targets are
     // compound (`<planetId>#area<i>`), so fall back to the first area target of the source
@@ -98,6 +103,10 @@ export function useDragToken(): DragTokenState {
           id: payload.id,
           from: payload.from,
           groundPos: g ? { x: g.x, z: g.z } : undefined,
+          // [Iter. 6, A1] Forwarded so `AreaMarkers.tsx`'s onDrop → `submitUnitDrop` can read
+          // `memberIndex` — see the payload construction above.
+          memberIndex: payload.memberIndex,
+          fromAreaIndex: payload.fromAreaIndex,
         })
       }
       // Invalid drop -> no onDrop -> token snaps back (its on-planet chip re-appears).
