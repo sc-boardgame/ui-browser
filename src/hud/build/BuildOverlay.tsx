@@ -96,7 +96,7 @@ import { buildOverlayLifecycleAction, handleBuildStepChange } from '../../live/b
 import { BuildDragProvider } from './BuildDragContext'
 import { BuildingModal } from './BuildingModal'
 import { StagingModal } from './StagingModal'
-import { BUILDING_PLACEMENT, STAGING_PLACEMENT } from './buildLayout'
+import { INVENTORY_PLACEMENT, STAGING_PLACEMENT } from './buildLayout'
 import './BuildOverlay.css'
 
 export function BuildOverlay() {
@@ -181,7 +181,7 @@ export function BuildOverlay() {
         open
         onClose={closeOverlay}
         ariaLabel={isStrategy ? 'Build — strategy' : 'Build — buildings'}
-        placement={BUILDING_PLACEMENT}
+        placement={INVENTORY_PLACEMENT}
         dismissOnClickAway={false}
         dismissOnEscape={false}
         className={dragClass}
