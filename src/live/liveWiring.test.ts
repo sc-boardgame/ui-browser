@@ -203,6 +203,34 @@ describe('wireLive: ongoing re-seed loop', () => {
     unsubscribe()
   })
 
+  it('rejects a REGRESSED viewSeq instead of clobbering gameStore with stale data (regression test: '
+    + '"a newly placed planet doesn\'t show up until another placement" — GameSession.view() has no '
+    + 'in-flight de-dup, so a slower, older-viewSeq response can land in consoleStore AFTER a newer '
+    + 'one and silently overwrite it; gameStore must stay monotonic in viewSeq regardless)', async () => {
+    const { session } = makeSession()
+    useConsoleStore.setState({ activeSeat: 'raynor', mapLive: true, view: wireView(2), viewSeq: 1 })
+    const unsubscribe = wireLive(session)
+    await flushMicrotasks()
+    expect(seedSpy).toHaveBeenCalledTimes(1)
+
+    // A genuine advance: the fresh, correct view lands (e.g. right after placing a planet).
+    useConsoleStore.setState({ view: wireView(10), viewSeq: 5 })
+    await flushMicrotasks()
+    expect(seedSpy).toHaveBeenCalledTimes(2)
+    expect(useGameStore.getState().round).toBe(10)
+
+    // The race: a slower, STALE response (an older viewSeq, from a refresh that was already
+    // in flight before the one above even started) finally resolves and lands in consoleStore
+    // afterward — a reachable ordering, not a contrived one (see liveWiring.ts's header comment).
+    useConsoleStore.setState({ view: wireView(2), viewSeq: 3 })
+    await flushMicrotasks()
+
+    // Must NOT reseed gameStore with the stale data — it should still reflect the fresher view.
+    expect(seedSpy).toHaveBeenCalledTimes(2)
+    expect(useGameStore.getState().round).toBe(10)
+    unsubscribe()
+  })
+
   it('seeds when live mode itself turns on, even though viewSeq does not change (no double-seed per burst)', async () => {
     const { session } = makeSession()
     useConsoleStore.setState({ activeSeat: null, mapLive: true, view: wireView(2), viewSeq: 1 })
