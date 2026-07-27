@@ -103,7 +103,8 @@
  * see that function's own doc comment for the full account. `useBuildingsOnOffer`/
  * `useModulesOnOffer` (`live/liveReact.ts`) are no longer read here; the submit boundary they used
  * to gate was never theirs to begin with (`placementDrag.ts` already resolves straight against
- * `liveStore.legal`), so nothing about submission changes.
+ * `liveStore.legal`), so nothing about submission changes. This milestone also closes the `[M21
+ * seam]` `UnitRosterGroup` was left with — see that function's own doc comment.
  */
 import type { Race, RaceBuildCosts, ResourceCost } from '../../engine/types'
 import type { BuildingTrack } from '../../engine/types'
@@ -157,7 +158,7 @@ import { buildBuildingRoster, buildModuleRoster, inventoryBuildingDraggability }
 // see `InventoryReadout.tsx`'s header for why `CostReadout` here is a DIFFERENT component from
 // this file's own `LegacyCostReadout`.
 import { CostReadout, InPlayCount } from './InventoryReadout'
-import { moduleInPlayTotal, raceBuildInPlayTotal } from './inPlayCount'
+import { moduleInPlayTotal, raceBuildInPlayTotal, unitInPlayTotal } from './inPlayCount'
 import type { InPlayTotal } from './inPlayCount'
 
 /** One labelled roster section on the Units page — a building track (heading: that track's own
@@ -169,12 +170,15 @@ import type { InPlayTotal } from './inPlayCount'
  *  decorative here — the printed heading text names the track, which the art alone doesn't — and is
  *  simply omitted (no placeholder box) for the technology group, which has no building to depict.
  *
- *  **The M21 seam.** Doc 12 §5's shared `<inPlay>/<total>` + cost readout mounts INSIDE the
- *  `.build-purchase-tile` wrapper below, one per unit — the count above the tile, the cost below —
- *  exactly as `PurchaseTile` already composes `<ImageTile> + <CostReadout>` on page 2. Every fact it
- *  needs is already threaded to this point: `unit.unitDefId` (its `Catalog.unitComponentCounts` key
- *  and its `state.units` filter key) and `unit.cost` (the catalog's own printed cost, or `undefined`
- *  for a technology-unlocked unit that has no catalog entry — render nothing rather than a `0/0`). */
+ *  **The M21 seam, closed (Iteration 6, Stream J5, doc 12 §4/§5.2).** Every unit tile is now wrapped
+ *  in a `.build-purchase-tile` div carrying the shared `<inPlay>/<total>` + cost readout — the count
+ *  above the tile, the cost below — exactly as `PurchaseTile` already composes
+ *  `<ImageTile> + <CostReadout>` on page 2. `unit.unitDefId` keys `unitInPlayTotal`'s
+ *  `Catalog.unitComponentCounts` lookup and its `LocalPlayerState.unitCounts` filter; `unit.cost`
+ *  (the catalog's own printed cost) renders via `<CostReadout>` ONLY when present — a
+ *  technology-unlocked unit has no `BuildableUnitDef` anywhere to carry one, so its `cost` arrives
+ *  `undefined` and this renders nothing rather than a false `0/0` (§1's honesty rule, restated in
+ *  `RosteredUnit.cost`'s own doc comment). */
 function UnitRosterGroup({
   group,
   race,
@@ -186,6 +190,8 @@ function UnitRosterGroup({
   color: string
   leaderSlug: LeaderSlug
 }) {
+  const catalog = useGameStore((s) => s.catalog)
+  const localPlayer = useGameStore((s) => s.localPlayer)
   const file = group.key === TECHNOLOGY_UNLOCK_GROUP ? '' : buildingMarkerFile(group.heading)
   return (
     <section className="build-modal__roster-group">
@@ -202,22 +208,23 @@ function UnitRosterGroup({
       </h4>
       <div className="build-modal__unit-grid">
         {group.units.map((unit) => (
-          // [M21 seam] wrap in `.build-purchase-tile` + the shared readout — see this component's
-          // own doc comment. The tile itself needs no change for that.
-          <ModelTile
-            key={unit.unitDefId}
-            kind="unit"
-            unitDefId={unit.unitDefId}
-            label={unit.name}
-            race={race}
-            color={color}
-            leaderSlug={leaderSlug}
-            // The ONLY thing that withholds the drag affordance (doc 12 §1.1.1/§3.3) — a structural
-            // lock, never `legal`. `inventoryUnitDraggability` is a pure predicate that cannot see
-            // `legal` at all; see its own doc comment.
-            locked={!inventoryUnitDraggability({ unlocked: unit.unlocked }).draggable}
-            hint={unit.requires}
-          />
+          <div className="build-purchase-tile" key={unit.unitDefId}>
+            <InPlayCount count={unitInPlayTotal(catalog, localPlayer, unit.unitDefId)} />
+            <ModelTile
+              kind="unit"
+              unitDefId={unit.unitDefId}
+              label={unit.name}
+              race={race}
+              color={color}
+              leaderSlug={leaderSlug}
+              // The ONLY thing that withholds the drag affordance (doc 12 §1.1.1/§3.3) — a
+              // structural lock, never `legal`. `inventoryUnitDraggability` is a pure predicate
+              // that cannot see `legal` at all; see its own doc comment.
+              locked={!inventoryUnitDraggability({ unlocked: unit.unlocked }).draggable}
+              hint={unit.requires}
+            />
+            {unit.cost && <CostReadout cost={unit.cost} />}
+          </div>
         ))}
         {group.units.length === 0 && <p className="build-modal__empty">This building unlocks no units.</p>}
       </div>
