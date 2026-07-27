@@ -151,6 +151,22 @@ export interface RaceBuildCosts {
 }
 
 /**
+ * A race's flat (non-track) component-count MAXIMUMS — the stock cap ("how many figures exist in
+ * the box") for workers, transports, and bases (wire `WorkerDef`/`TransportDef`/`BaseDef
+ * .componentCount`; `UNIT-BG-050`'s stock-cap rule, the same one `unitComponentCounts` answers for
+ * ordinary units). Identical across all three races on the real catalog (15 / 7 / 6) but read live
+ * rather than hard-coded — see `projectRaceBuildComponentCounts` in `projectCatalog.ts`. Kept as a
+ * SIBLING of `RaceBuildCosts` (never folded into it) so the existing `RaceBuildCosts` shape — and
+ * every test pinned against its exact `{worker, transport, base}` cost literal — stays untouched
+ * (doc 13 §4 / iteration 6 U2).
+ */
+export interface RaceBuildComponentCounts {
+  worker: number
+  transport: number
+  base: number
+}
+
+/**
  * One purchasable BUILDING option's catalog data (doc `09-build-overlay-step-flow.md` §3.1/§5) —
  * keyed in `Catalog.buildings` by its `BuildingDefId` (the SAME wire id
  * `PurchaseBuildingOrModule.upgrade.id`/`Upgrade.Building.id` carries), so a Buildings-page tile
@@ -218,6 +234,39 @@ export interface Catalog {
    *  type)` — see `ModuleCatalogEntry`'s own doc comment. LIVE from the rulesEngine catalog; empty
    *  in mock mode (same reason as `buildings` above). */
   modules: Record<string, ModuleCatalogEntry>
+
+  // ── Iteration 6, Stream U2 (doc 13 §4 / doc 12 §5.2): the `<inPlay>/<total>` maximums the
+  // Inventory overlay annotates every tile with. Every one of these is a real wire number the
+  // projection previously dropped — see each field's own doc comment for its wire source. Added as
+  // NEW, OPTIONAL, SIBLING fields/maps (never folded into `units`/`buildTracks`/`modules`/
+  // `raceBuildCosts` themselves) so every existing exact-shape assertion pinned against those maps'
+  // entries stays byte-identical — this is purely additive. `undefined`/absent means "the running
+  // catalog didn't carry it" (never a fabricated 0/default — see this file's own "never throw,
+  // never guess" convention).
+
+  /** Per-unit-type maximum ("how many figures of this type exist in the box" — `UNIT-BG-050`, wire
+   *  `UnitDef.componentCount`), per unit type, per player, NOT race-pooled (e.g. Zergling 9,
+   *  Marine 6, most others 3). Keyed by the SAME `UnitDefId` space `units` and every
+   *  `BuildableUnitDef.unitDefId` already use, so a consumer holding either can look this up with
+   *  one read — see `projectCatalog.ts`'s `projectUnitComponentCounts`. NOT the same number as
+   *  `UnitBuildLimitExceeded`'s per-Build-order allowance — see doc 12 §5.2's explicit warning
+   *  against conflating the two. */
+  unitComponentCounts?: Record<UnitDefId, number>
+  /** Per-module-type maximum (wire `ModuleDef.componentCount` — R&D 3, Air Support 1, Supply
+   *  Terran 4 / Protoss 3), keyed by `moduleCatalogKey(race, type)` — the SAME key space `modules`
+   *  uses, so a Modules-page tile can look up cost and cap with the same key. Empty in mock mode,
+   *  same reason as `modules` (doc 09 §8: nothing truthful to show without a live `legal` list). */
+  moduleComponentCounts?: Record<string, number>
+  /** Each race's COMBINED module-space cap across all types (`MOD-BG-010`; wire top-level
+   *  `Catalog.moduleSpaceLimit` — Protoss 5, Terran 5, Zerg 3), the maximum the `<inPlay>/<total>`
+   *  "Modules" race headline (doc 12 §5.2) compares Σ `LocalPlayerState.moduleCounts` against.
+   *  `Partial` (not a full `Record`) because a race missing an entry on the wire is recorded as
+   *  absent, never guessed as 0 — see `BuildingLevels`'s identical `Partial` rationale above. */
+  moduleSpaceLimit?: Partial<Record<Race, number>>
+  /** Worker/transport/base maximums (wire `WorkerDef`/`TransportDef`/`BaseDef.componentCount` — 15
+   *  / 7 / 6, identical across races but read live) — see `RaceBuildComponentCounts`'s own doc
+   *  comment for why this is a sibling of `raceBuildCosts` rather than folded into it. */
+  raceBuildComponentCounts?: Record<Race, RaceBuildComponentCounts>
 }
 
 // --- player-view subset (per-player redacted snapshot, GET /api/view) ---
@@ -417,6 +466,29 @@ export interface LocalPlayerState {
   // (`src/hud/build/buildAvailability.ts`) filters `Catalog.buildTracks[race]` against — it is
   // never inferred/guessed client-side.
   buildingLevels: BuildingLevels
+  // NEW (Iteration 6, Stream U2, doc 13 §4) — the player's own REAL per-type module counts, off
+  // the wire `Player.moduleCounts` verbatim, keyed by the bare module-type string (the SAME key
+  // space `ModuleCatalogEntry.type`/`moduleCatalogKey` use — 'SUPPLY' / 'RESEARCH_AND_DEVELOPMENT'
+  // / 'AIR_SUPPORT'). This is the true per-track count `moduleSlots` above (a UI-only
+  // filled/empty placeholder grid, kept unchanged — see its own construction site in
+  // `projectView.ts` for why it stays a boolean) has never carried. OPTIONAL and a SIBLING field
+  // (never folded into `moduleSlots`) so `moduleSlots`'s own pinned exact-shape tests stay
+  // byte-identical. Doc 12 §5.2's `<inPlay>` annotation sums this client-side, beside
+  // `resourceSummary` — the established precedent for a UI-shaped aggregate — never inside a
+  // component.
+  moduleCounts?: Record<string, number>
+  // NEW (Iteration 6, Stream U2, doc 13 §4) — unit types the player can currently build via a
+  // TECHNOLOGY unlock rather than a building level. Zerg Guardian and Protoss Archon appear in NO
+  // `BuildingDef.unlocksUnit` at all (`BLG-BG-070`/`080`) — the engine's own
+  // `ConstructionQuery.unitTypeUnlocked` falls through to a SECOND, independent check
+  // (`technologyUnlockFor`) over `Player.playAreaTechnologies` for exactly these two. This field is
+  // that second check's result, pre-computed here from the same public `playAreaTechnologies` data
+  // (never redacted for your own player) so a building-level-only lock rule doesn't mark either
+  // unit permanently locked (doc 12 §3.3's documented correctness trap). Deliberately a plain SET
+  // of unlocked unit ids — not a boolean, not a comparison against anything — the actual
+  // `unlocked` verdict (this OR the building-level check) is still `availableBuildTracks`
+  // (`src/hud/build/buildAvailability.ts`)'s job, not the projection's.
+  technologyUnlockedUnits?: UnitDefId[]
 }
 
 // prototype shape, real schema owned by rulesEngine/server — iteration 3 (Stream A/B): a

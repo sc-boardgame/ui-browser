@@ -12,6 +12,7 @@ import type {
   CardDef,
   PlanetMeta,
   Race,
+  RaceBuildComponentCounts,
   RaceBuildCosts,
   ResourceCost,
   UnitDef,
@@ -182,6 +183,44 @@ const raceBuildCosts: Record<Race, RaceBuildCosts> = {
   zerg: { worker: WORKER_TRANSPORT_COST, transport: WORKER_TRANSPORT_COST, base: { crystal: 1, gas: 0 } },
 }
 
+// --- Iteration 6, Stream U2 (doc 13 §4): componentCount / moduleSpaceLimit ---
+// MIRRORS the real rulesEngine wire catalog, same convention as buildTracks/raceBuildCosts above
+// (hand-transcribed from the same golden values doc 12 §5.2 cites) — these are static rule
+// constants, not gated on any per-game `legal` list, so (unlike `buildings`/`modules` below, doc
+// 09 §8) mock mode has real, truthful numbers to show.
+
+/** UNIT-BG-050's real per-type stock caps: Zergling 9, Marine 6, Zealot 6, Hydralisk 6, every
+ *  other unit 3 (doc 13 §4's own summary of the golden values). */
+const UNIT_COMPONENT_COUNT_OVERRIDES: Partial<Record<string, number>> = {
+  marine: 6,
+  zealot: 6,
+  zergling: 9,
+  hydralisk: 6,
+}
+const DEFAULT_UNIT_COMPONENT_COUNT = 3
+function unitComponentCount(id: string): number {
+  return UNIT_COMPONENT_COUNT_OVERRIDES[id] ?? DEFAULT_UNIT_COMPONENT_COUNT
+}
+// Every unit id this fixture references, across the top-level `units` map (terran-only) and every
+// race's `buildTracks` roster — the same id space `Catalog.unitComponentCounts` is keyed by.
+const allUnitIds = new Set<string>([
+  ...Object.keys(units),
+  ...Object.values(buildTracks).flatMap((tracks) => tracks.flatMap((t) => t.units.map((u) => u.unitDefId as string))),
+])
+const unitComponentCounts: Record<string, number> = Object.fromEntries(
+  [...allUnitIds].map((id) => [id, unitComponentCount(id)]),
+)
+
+/** Worker/transport/base stock caps — 15/7/6, identical across races (doc 13 §4). */
+const raceBuildComponentCounts: Record<Race, RaceBuildComponentCounts> = {
+  terran: { worker: 15, transport: 7, base: 6 },
+  protoss: { worker: 15, transport: 7, base: 6 },
+  zerg: { worker: 15, transport: 7, base: 6 },
+}
+
+/** MOD-BG-010's race-wide module-space cap — Protoss 5, Terran 5, Zerg 3 (doc 13 §4). */
+const moduleSpaceLimit: Record<Race, number> = { terran: 5, protoss: 5, zerg: 3 }
+
 export const mockCatalog: Catalog = {
   units,
   cards,
@@ -197,4 +236,11 @@ export const mockCatalog: Catalog = {
   // build a tile from in the first place, so there is nothing truthful for these maps to hold.
   buildings: {},
   modules: {},
+  unitComponentCounts,
+  // Same "nothing truthful" reasoning as `modules` above — `moduleComponentCounts` is
+  // `modules`'s direct sibling (same `moduleCatalogKey` space), so it stays empty for the same
+  // reason, unlike `moduleSpaceLimit` below (a flat race constant, not gated on `legal`).
+  moduleComponentCounts: {},
+  moduleSpaceLimit,
+  raceBuildComponentCounts,
 }

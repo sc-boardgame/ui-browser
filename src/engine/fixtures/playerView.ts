@@ -394,5 +394,13 @@ export const mockPlayerView: PlayerView = {
     // field in BOTH live and mock mode — this fixture's value is what keeps mock mode's rendered
     // output unchanged rather than a special-cased mock-only code path).
     buildingLevels: { FIRST: 3, SECOND: 3, THIRD: 3 },
+    // Iteration 6, Stream U2 (doc 13 §4): mock/dev mode has no real per-type module data (the
+    // decorative `moduleSlots` grid above predates any per-type count and doesn't model one either
+    // — see its own comment) — left empty rather than inventing numbers, per this fixture file's
+    // "never guess" convention.
+    moduleCounts: {},
+    // Mock/dev mode's roster is terran-only (see `buildableUnits` above) and models no technology
+    // system, so there is nothing truthful to unlock via a play-area technology.
+    technologyUnlockedUnits: [],
   },
 }

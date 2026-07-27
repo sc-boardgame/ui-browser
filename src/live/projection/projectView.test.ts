@@ -407,6 +407,66 @@ describe('projectView — local player (bottom bar)', () => {
   it('projects event cards in play (InPlayArea me + InCommonPlayArea) under namespaced ids', () => {
     expect(local().eventCardsInPlay).toEqual([EVENT_CARD_ID_OFFSET + 5, EVENT_CARD_ID_OFFSET + 20])
   })
+
+  // ── Iteration 6, Stream U2 (doc 13 §4): the real per-type module counts `moduleSlots` above
+  // collapses to a boolean. A NEW sibling field — proven against the SAME fixture data
+  // (`moduleCounts: [entry('SUPPLY', 1), entry('AIR_SUPPORT', 2)]`) the `moduleSlots` test above
+  // reads, so both fields are pinned to be consistent with one another.
+
+  it('projects the real per-type module counts from Player.moduleCounts (moduleCounts), independent of the moduleSlots boolean', () => {
+    expect(local().moduleCounts).toEqual({ SUPPLY: 1, RESEARCH_AND_DEVELOPMENT: 0, AIR_SUPPORT: 2 })
+  })
+
+  it('defaults an absent module type to 0, never omits it', () => {
+    const view = sampleWireView()
+    const raynor = view.state.players.find((e) => e.key === 'raynor')!.value
+    raynor.moduleCounts = []
+    const { view: projected } = run(view)
+    expect(projected.localPlayer.moduleCounts).toEqual({ SUPPLY: 0, RESEARCH_AND_DEVELOPMENT: 0, AIR_SUPPORT: 0 })
+  })
+
+  // ── Iteration 6, Stream U2 (doc 13 §4 / doc 12 §3.3): Zerg Guardian and Protoss Archon have NO
+  // unlocking building — `technologyUnlockedUnits` is the projection of the engine's second,
+  // technology-sourced unlock check (`ConstructionQuery.technologyUnlockFor`) over the player's own
+  // `playAreaTechnologies`, proven against the two real designs the fixture carries (ids 40/41 —
+  // see sampleWireView.ts). A lock rule that only ever compares building levels would mark both
+  // permanently locked — this field is what lets a later milestone avoid that trap.
+
+  it('defaults to an empty array when the player owns no play-area technologies', () => {
+    expect(local().technologyUnlockedUnits).toEqual([])
+  })
+
+  it('projects Protoss Archon as technology-unlocked from a PermanentPlayAreaEffect.unlock carrying it', () => {
+    const view = sampleWireView()
+    const raynor = view.state.players.find((e) => e.key === 'raynor')!.value
+    raynor.playAreaTechnologies = [40] // 'Khaydarin Amulet' → unlock.unit = 'protoss_archon'
+    const { view: projected } = run(view)
+    expect(projected.localPlayer.technologyUnlockedUnits).toEqual(['protoss_archon'])
+  })
+
+  it('projects Zerg Guardian as technology-unlocked from a PermanentPlayAreaEffect.unlock carrying it', () => {
+    const view = sampleWireView()
+    const raynor = view.state.players.find((e) => e.key === 'raynor')!.value
+    raynor.playAreaTechnologies = [41] // 'Anabolic Synthesis' → unlock.unit = 'zerg_guardian'
+    const { view: projected } = run(view)
+    expect(projected.localPlayer.technologyUnlockedUnits).toEqual(['zerg_guardian'])
+  })
+
+  it('projects BOTH when the player owns both technologies, deduplicated and independent of order', () => {
+    const view = sampleWireView()
+    const raynor = view.state.players.find((e) => e.key === 'raynor')!.value
+    raynor.playAreaTechnologies = [40, 41, 40] // duplicate 40 proves dedup
+    const { view: projected } = run(view)
+    expect([...projected.localPlayer.technologyUnlockedUnits!].sort()).toEqual(['protoss_archon', 'zerg_guardian'])
+  })
+
+  it('does NOT unlock anything for a PermanentPlayAreaEffect technology with no unit unlock (Bunker, id 31)', () => {
+    const view = sampleWireView()
+    const raynor = view.state.players.find((e) => e.key === 'raynor')!.value
+    raynor.playAreaTechnologies = [31]
+    const { view: projected } = run(view)
+    expect(projected.localPlayer.technologyUnlockedUnits).toEqual([])
+  })
 })
 
 describe('projectView — resource cards', () => {

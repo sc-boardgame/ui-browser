@@ -32,9 +32,11 @@ import type {
   ModuleCatalogEntry,
   PlanetMeta,
   Race,
+  RaceBuildComponentCounts,
   RaceBuildCosts,
   ResourceCost,
   UnitDef,
+  UnitDefId,
 } from '../../engine/types'
 import { engineToUiPlanetId } from './planetIdMap'
 import { combatCardArt, isCombatCardLeader } from './cardArtManifest'
@@ -239,6 +241,73 @@ function projectModuleCatalog(catalog: CatalogIndex): Record<string, ModuleCatal
   return result
 }
 
+/**
+ * Iteration 6, Stream U2 (doc 13 §4): per-unit-type stock-cap maximums (`UNIT-BG-050`'s
+ * `UnitDef.componentCount`) — a NEW sibling map, keyed by the same `UnitDefId` space `units`
+ * (above) and every `BuildTracks` `BuildableUnitDef.unitDefId` already use, rather than a field
+ * added to either of those (which would perturb their existing pinned exact-shape tests). Every
+ * `catalog.raw.units` entry always carries `componentCount` on the wire, so no degrade branch is
+ * needed here — a unit id simply absent from the returned map was itself absent from the catalog.
+ */
+function projectUnitComponentCounts(catalog: CatalogIndex): Record<UnitDefId, number> {
+  const result: Record<UnitDefId, number> = {}
+  for (const u of catalog.raw.units ?? []) {
+    result[unitDefId(u.id)] = u.componentCount
+  }
+  return result
+}
+
+/**
+ * Iteration 6, Stream U2 (doc 13 §4): per-module-type stock-cap maximums (wire
+ * `ModuleDef.componentCount`), keyed by `moduleCatalogKey(race, type)` — the SAME key
+ * `projectModuleCatalog` (above) uses for `modules`, so a Modules-page tile can read cost and cap
+ * off the one key. A NEW sibling map (not folded into `ModuleCatalogEntry`) for the same
+ * pinned-shape reason as `projectUnitComponentCounts`.
+ */
+function projectModuleComponentCounts(catalog: CatalogIndex): Record<string, number> {
+  const result: Record<string, number> = {}
+  for (const m of catalog.raw.modules ?? []) {
+    result[moduleCatalogKey(WIRE_RACE_TO_UI[m.id.race], m.id.type)] = m.componentCount
+  }
+  return result
+}
+
+/**
+ * Iteration 6, Stream U2 (doc 13 §4): each race's combined module-space cap (`MOD-BG-010`, wire
+ * top-level `Catalog.moduleSpaceLimit` — Protoss 5, Terran 5, Zerg 3), read live via
+ * `CatalogIndex.moduleSpaceLimit(race)` rather than hard-coded. `Partial` — a race the running
+ * catalog omits is left absent, never guessed as 0 (this file's "never throw, never invent a
+ * default" convention).
+ */
+function projectModuleSpaceLimit(catalog: CatalogIndex): Partial<Record<Race, number>> {
+  const result: Partial<Record<Race, number>> = {}
+  for (const wireRace of WIRE_RACES) {
+    const limit = catalog.moduleSpaceLimit(wireRace)
+    if (limit !== undefined) result[WIRE_RACE_TO_UI[wireRace]] = limit
+  }
+  return result
+}
+
+/**
+ * Iteration 6, Stream U2 (doc 13 §4): the per-race worker/transport/base stock-cap maximums (wire
+ * `WorkerDef`/`TransportDef`/`BaseDef.componentCount` — 15 / 7 / 6, identical across races but read
+ * live, never hard-coded), the `RaceBuildComponentCounts` sibling of `projectRaceBuildCosts` above
+ * — see that type's own doc comment in `engine/types.ts` for why it is a sibling rather than a
+ * field folded into `RaceBuildCosts`. Same degrade-to-0 convention as `projectRaceBuildCosts`
+ * (a race missing one of the three "should not happen for a real catalog").
+ */
+function projectRaceBuildComponentCounts(catalog: CatalogIndex): Record<Race, RaceBuildComponentCounts> {
+  const result = {} as Record<Race, RaceBuildComponentCounts>
+  for (const wireRace of WIRE_RACES) {
+    result[WIRE_RACE_TO_UI[wireRace]] = {
+      worker: catalog.workerDef(wireRace)?.componentCount ?? 0,
+      transport: catalog.transportDef(wireRace)?.componentCount ?? 0,
+      base: catalog.baseDef(wireRace)?.componentCount ?? 0,
+    }
+  }
+  return result
+}
+
 export function projectCatalog(catalog: CatalogIndex): Catalog {
   const units: Record<string, UnitDef> = {}
   for (const u of catalog.raw.units ?? []) {
@@ -291,5 +360,9 @@ export function projectCatalog(catalog: CatalogIndex): Catalog {
     raceBuildCosts: projectRaceBuildCosts(catalog),
     buildings: projectBuildingCatalog(catalog),
     modules: projectModuleCatalog(catalog),
+    unitComponentCounts: projectUnitComponentCounts(catalog),
+    moduleComponentCounts: projectModuleComponentCounts(catalog),
+    moduleSpaceLimit: projectModuleSpaceLimit(catalog),
+    raceBuildComponentCounts: projectRaceBuildComponentCounts(catalog),
   }
 }

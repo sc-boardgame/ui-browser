@@ -945,7 +945,12 @@ src/
                                      frozen-contracts section below; [sc-boardgame/ui-browser#9] each
                                      resource card also carries the raw `depletionState` (the fine-
                                      grained sibling of the pre-existing `depleted` boolean — same
-                                     `cell` read, not collapsed) alongside it
+                                     `cell` read, not collapsed) alongside it; [Iter. 6, Stream U2 —
+                                     doc 13 §4] `localPlayer` now also carries `moduleCounts` (the
+                                     real per-type module count, a NEW sibling of the still-boolean
+                                     `moduleSlots`) and `technologyUnlockedUnits` (Guardian/Archon's
+                                     technology-sourced unlock, off `playAreaTechnologies` — see
+                                     doc 06's Iteration 6 section)
       projectCatalog.ts            — wire catalog → ui Catalog; EVENT_CARD_ID_OFFSET namespacing;
                                       [live-testing bug fix] combat-card `art` now resolves via
                                       factionCardPool → leader → cardArtManifest.ts; Technology/
@@ -955,7 +960,12 @@ src/
                                       (matching `buildableUnits`/`Catalog.units`), not the race-
                                       stripped bare id a prior version minted — the strip
                                       (`wireUnitTypeToDefId`) moved to the single point of model
-                                      lookup in `hud/build/buildModels.tsx`'s `ModelView`
+                                      lookup in `hud/build/buildModels.tsx`'s `ModelView`; [Iter. 6,
+                                      Stream U2 — doc 13 §4] `Catalog` now also carries
+                                      `unitComponentCounts`/`moduleComponentCounts`/
+                                      `moduleSpaceLimit`/`raceBuildComponentCounts` — NEW sibling
+                                      maps (never folded into `units`/`modules`/`raceBuildCosts`) for
+                                      the Inventory overlay's `<inPlay>/<total>` maximums
       cardArtManifest.ts            — [live-testing bug fix, NEW] hand-verified per-leader combat
                                        card ordinal → printedName/art table (mirrors
                                        planetManifest.ts's precedent) + cardArtManifest.test.ts's
