@@ -26,6 +26,7 @@ import type {
   ResourceCardId,
   ResourceType as WireResourceType,
   RouteId,
+  Unit,
   UnitId,
 } from 'sc-console/core'
 import { cardId, planetId, playerId, unitDefId } from '../../engine/types'
@@ -113,6 +114,30 @@ const RESOURCE_HEADER_ART: Record<UiResourceType, string> = {
  */
 function wireResourceTypeToUi(t: WireResourceType): UiResourceType {
   return t === 'MINERAL' ? 'crystal' : 'gas'
+}
+
+/**
+ * TRANSITIONAL — reads a wire `Unit`'s owning player, tolerating BOTH `UnitId` shapes while the
+ * `ui-console` mirror catches up to the engine (doc 13 §1; rulesEngine `aaee8ec`, "Gap-fix plan
+ * Step 0: give UnitId a real, permanent owner", 2026-07-27 13:48).
+ *
+ * - OLD wire shape (today — `server/.engine-ref` still pins `3298dac`, an ancestor of `aaee8ec`):
+ *   `Unit.controller: PlayerId`; `UnitId` carries no owner. This is also the shape the
+ *   `sc-console` TS types this file compiles against still declare, since the mirror PR
+ *   (github.com/sc-boardgame/ui-console/pull/4) hasn't merged — hence the widening casts below
+ *   rather than a plain `unit.id.owner` read.
+ * - NEW wire shape (the moment `server/.engine-ref` re-pins past `aaee8ec`): `Unit.controller` is
+ *   gone; `UnitId.owner: PlayerId` is the permanent, mint-time owner (`UnitId.java:15`).
+ *
+ * DELETE this helper — and read `unit.id.owner` directly at its one call site in the unit-group
+ * loop below — once BOTH: (1) ui-console PR #4 is merged (so the imported `Unit`/`UnitId` types
+ * carry the new shape) AND (2) the server has re-pinned past `aaee8ec` (so the wire actually sends
+ * it). Until both are true, either shape may arrive and must be read correctly.
+ */
+function unitOwner(unit: Unit): string {
+  const modern = (unit.id as UnitId & { owner?: string }).owner
+  const legacy = (unit as Unit & { controller?: string }).controller
+  return modern ?? legacy ?? ''
 }
 
 /** Map the wire flow's bottom-most phase-bearing frame to the UI `Phase` (doc 01 §1.4). */
@@ -325,22 +350,22 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       kind: revealedSlots?.get(i) ?? ('unknown' as const),
     }))
 
-    // Unit groups: group this planet's units by (areaIndex, controller, unit TYPE) so each
-    // distinct unit type in an area/controller becomes its own group carrying the right
+    // Unit groups: group this planet's units by (areaIndex, owner, unit TYPE) so each
+    // distinct unit type in an area/owner becomes its own group carrying the right
     // `unitDefId` -- otherwise every group would collapse onto the scene's race-fallback model
     // (see this file's header + `wireUnitTypeToDefId`'s doc comment). Members recorded in
-    // ProjectionIndex.unitsByGroup in stable order (unit type then index).
-    const groups = new Map<
-      string,
-      { areaIndex: number; controller: string; type: string; members: UnitId[] }
-    >()
+    // ProjectionIndex.unitsByGroup in stable order (unit type then index). Owner comes from
+    // `unitOwner` (above), not a bare `unit.controller`/`unit.id.owner` read, because the wire
+    // shape is mid-transition — see that helper's doc comment.
+    const groups = new Map<string, { areaIndex: number; owner: string; type: string; members: UnitId[] }>()
     for (const ue of state.units) {
       const unit = ue.value
       if (unit.planet !== engineId) continue
-      const key = `${unit.areaIndex} ${unit.controller} ${unit.id.type}`
+      const owner = unitOwner(unit)
+      const key = `${unit.areaIndex} ${owner} ${unit.id.type}`
       let g = groups.get(key)
       if (!g) {
-        g = { areaIndex: unit.areaIndex, controller: unit.controller, type: unit.id.type, members: [] }
+        g = { areaIndex: unit.areaIndex, owner, type: unit.id.type, members: [] }
         groups.set(key, g)
       }
       g.members.push(unit.id)
@@ -349,7 +374,7 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       .sort(
         (a, b) =>
           a.areaIndex - b.areaIndex ||
-          (a.controller < b.controller ? -1 : a.controller > b.controller ? 1 : 0) ||
+          (a.owner < b.owner ? -1 : a.owner > b.owner ? 1 : 0) ||
           (a.type < b.type ? -1 : a.type > b.type ? 1 : 0),
       )
       .map((g) => {
@@ -357,11 +382,11 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
           (x, y) => (x.type < y.type ? -1 : x.type > y.type ? 1 : x.index - y.index),
         )
         const defId = wireUnitTypeToDefId(g.type)
-        const id = `ug-${uiId}-a${g.areaIndex}-${g.controller}-${defId}`
+        const id = `ug-${uiId}-a${g.areaIndex}-${g.owner}-${defId}`
         unitsByGroup.set(id, members)
         return {
           id,
-          ownerId: playerId(g.controller),
+          ownerId: playerId(g.owner),
           count: members.length,
           areaIndex: g.areaIndex,
           unitDefId: unitDefId(defId),

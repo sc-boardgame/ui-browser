@@ -223,6 +223,58 @@ describe('projectView — planets / orders / units / base', () => {
   })
 })
 
+// doc 13 §1 / rulesEngine `aaee8ec` ("Gap-fix plan Step 0: give UnitId a real, permanent owner",
+// 2026-07-27 13:48): the engine's `UnitId` now carries `owner`, and `Unit` drops `controller`.
+// `server/.engine-ref` still pins an ancestor of that commit, so today's wire — and the
+// `sc-console` types this file compiles against — still use the OLD shape (asserted throughout
+// this file's other tests, which must keep passing unmodified as the regression proof). This
+// block proves `projectView`'s transitional `unitOwner` helper (projectView.ts) also reads the
+// NEW shape correctly, so unit ownership survives the day the server re-pins past `aaee8ec` even
+// though the `ui-console` mirror PR (github.com/sc-boardgame/ui-console/pull/4) hasn't merged yet.
+describe('projectView — unit ownership reads both UnitId shapes (doc 13 §1 transition)', () => {
+  /** Reshapes `sampleWireView()`'s units from today's wire shape (`Unit.controller`, bare
+   *  `UnitId { type, index }`) to the shape the wire will send once the server re-pins past
+   *  `aaee8ec` (`UnitId { owner, type, index }`, no `Unit.controller`) — simulating the future
+   *  JSON payload directly, since the `sc-console` TS types don't declare it yet. */
+  function newUnitIdShapeView(): PlayerView {
+    const view = sampleWireView()
+    view.state.units = view.state.units.map((entry) => {
+      const old = entry.value as unknown as {
+        id: { type: string; index: number }
+        controller: string
+        planet: string
+        areaIndex: number
+      }
+      const newId = { owner: old.controller, type: old.id.type, index: old.id.index }
+      const newUnit = { id: newId, planet: old.planet, areaIndex: old.areaIndex }
+      return { key: newId, value: newUnit } as unknown as (typeof view.state.units)[number]
+    })
+    return view
+  }
+
+  it('OLD shape (Unit.controller, no UnitId.owner) — today\'s wire; same assertion as the main fixture', () => {
+    const { view } = run() // sampleWireView() default: old shape
+    const p = view.planets.find((pl) => pl.id === 'tarsonis')!
+    expect(p.unitGroups).toEqual([
+      { id: 'ug-tarsonis-a0-raynor-firebat', ownerId: 'raynor', count: 1, areaIndex: 0, unitDefId: 'firebat' },
+      { id: 'ug-tarsonis-a0-raynor-marine', ownerId: 'raynor', count: 2, areaIndex: 0, unitDefId: 'marine' },
+      { id: 'ug-tarsonis-a1-kerrigan-zergling', ownerId: 'kerrigan', count: 1, areaIndex: 1, unitDefId: 'zergling' },
+    ])
+  })
+
+  it('NEW shape (UnitId.owner, no Unit.controller) — the shape the wire sends after the re-pin', () => {
+    const { view } = run(newUnitIdShapeView())
+    const p = view.planets.find((pl) => pl.id === 'tarsonis')!
+    // Identical result to the OLD-shape test above: same owners, same group ids/counts/defIds —
+    // proving `unitOwner` makes the wire-shape switch invisible to the projection's output.
+    expect(p.unitGroups).toEqual([
+      { id: 'ug-tarsonis-a0-raynor-firebat', ownerId: 'raynor', count: 1, areaIndex: 0, unitDefId: 'firebat' },
+      { id: 'ug-tarsonis-a0-raynor-marine', ownerId: 'raynor', count: 2, areaIndex: 0, unitDefId: 'marine' },
+      { id: 'ug-tarsonis-a1-kerrigan-zergling', ownerId: 'kerrigan', count: 1, areaIndex: 1, unitDefId: 'zergling' },
+    ])
+  })
+})
+
 describe('projectView — ProjectionIndex', () => {
   it('records group members in stable order (unit type then index)', () => {
     const { index } = run()
