@@ -4,14 +4,18 @@
  * from a `techName → cost` lookup. The `Cloaking Field` case below is the shipped-data proof that
  * the distinction is a correctness one, not a stylistic one.
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { Command, PaymentWire, ResourceCardId } from 'sc-console/core'
 import { planetId } from '../engine/types'
 import type { ResourceCardState } from '../engine/types'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
 import type { ProjectionIndex } from './projection/projectView'
+import { useGameStore } from '../state/gameStore'
+import { useLiveStore } from './liveStore'
 import {
   costFromOfferedPayment,
+  currentTechnologyOffers,
+  offeredTechnologyCost,
   resourceTypeByWireCardKey,
   technologyCostMap,
   technologyOffersFromLegal,
@@ -153,5 +157,61 @@ describe('technologyCostMap', () => {
       { techName: 'Ghost', cost: undefined },
     ])
     expect(map).toEqual({ 'Stim Packs': { crystal: 1, gas: 0 } })
+  })
+})
+
+// ── the impure store reads (Iteration 6 test audit) ───────────────────────────────────────────
+//
+// `currentTechnologyOffers`/`offeredTechnologyCost` are what `hud/build/placementDrag.ts` actually
+// calls at drag-START to stamp a price onto the `PlacementDrag`. `releasePlacementDrag` is already
+// tested against a drag whose `cost` was handed in; nothing tested where that number comes FROM.
+// The failure mode is the dangerous kind: a technology that silently prices as free (`{0,0}`) still
+// renders a perfectly plausible chip and still submits — the player simply pays the wrong thing.
+
+describe('currentTechnologyOffers / offeredTechnologyCost — the drag-start store reads', () => {
+  const STIM_PACKS = purchase('Stim Packs', [
+    { key: MINERAL_CARD, value: 2 },
+    { key: GAS_CARD, value: 1 },
+  ])
+
+  function seed(legal: Command[]): void {
+    useLiveStore.getState().setProjection({ player: 'p1' } as never, index())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useGameStore.setState((s) => ({ localPlayer: { ...s.localPlayer, resourceCards: CARDS } }))
+  }
+
+  afterEach(() => {
+    useLiveStore.getState().clear()
+  })
+
+  it('reads the offer straight off the live legal set', () => {
+    seed([STIM_PACKS])
+    expect(currentTechnologyOffers()).toEqual([{ techName: 'Stim Packs', cost: { crystal: 2, gas: 1 } }])
+    expect(offeredTechnologyCost('Stim Packs')).toEqual({ crystal: 2, gas: 1 })
+  })
+
+  it('degrades a name that is NOT on offer to {0,0} rather than throwing (the drag-start contract)', () => {
+    seed([STIM_PACKS])
+    expect(offeredTechnologyCost('Yamato Gun')).toEqual({ crystal: 0, gas: 0 })
+  })
+
+  it('degrades an offer whose payment cannot be TYPED to {0,0}, never to a partial sum', () => {
+    seed([purchase('Ghost', [{ key: UNKNOWN_CARD, value: 3 }])])
+    // The offer is present but its cost is undefined (pinned above) — the store read must not turn
+    // that into 3-of-something.
+    expect(currentTechnologyOffers()).toEqual([{ techName: 'Ghost', cost: undefined }])
+    expect(offeredTechnologyCost('Ghost')).toEqual({ crystal: 0, gas: 0 })
+  })
+
+  it('is empty with no legal set at all — mock mode never populates one (doc 10 §10)', () => {
+    useLiveStore.getState().clear()
+    expect(currentTechnologyOffers()).toEqual([])
+    expect(offeredTechnologyCost('Stim Packs')).toEqual({ crystal: 0, gas: 0 })
+  })
+
+  it('is empty when a legal set has arrived but no projection index has (the pre-first-re-seed window)', () => {
+    useLiveStore.getState().clear()
+    useLiveStore.getState().setLegal([STIM_PACKS], 1, 'p1')
+    expect(currentTechnologyOffers()).toEqual([])
   })
 })
