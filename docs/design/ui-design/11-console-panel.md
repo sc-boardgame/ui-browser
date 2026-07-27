@@ -68,14 +68,31 @@ side — see §11.7's `importBoundary.test.ts`.
 Every `src/console/*` import of a wire/model/session/format symbol comes from `sc-console/core`;
 none re-declares a wire shape.
 
-### 11.3 Transport: same-origin via proxy, not CORS
+### 11.3 Transport: same-origin via proxy, not CORS — **superseded, see the correction below**
+
+**Correction (interim fix, `2a973c3`/`134e945`, landed after this section was written): this is no
+longer the primary architecture.** At the time this section was written the game server sent no
+CORS headers at all, so a browser could not call it cross-origin — full stop — and same-origin via
+a proxy was the only option, permanent rather than a dev-only hack. Both premises are now dead: the
+server implements CORS (manager `contracts.md` §2.3 — preflight on `/api/*`, the request `Origin`
+echoed only when it is in `SCBG_CORS_ALLOWED_ORIGINS`, `Authorization` + `Last-Event-ID` allowed and
+exposed), and the deployment topology changed so that no proxy baked into this image could reach the
+server even if it wanted to: one shared `ui-browser` deployment now serves every game, and each game
+gets its own Route (`game-<shortId>.apps.<cluster-domain>`) provisioned by the manager per-game — a
+reverse proxy in front of `ui-browser` cannot same-origin an API whose host doesn't exist until a
+game is provisioned. **Cross-origin is now the primary transport**; same-origin-via-proxy (below) is
+a dev convenience, not the destination — see §11.14 for the `/join` handoff this travels alongside,
+and `src/console/connectionConfig.ts`'s own header comment, which now records this correction in
+place of the `TODO(phase-prod)` it used to carry. The rest of this section describes the
+architecture as it stood at Iteration 5's own landing, kept for its dev-proxy detail (still accurate
+for `npm run dev`) and as a record of what changed and why:
 
 The game server sends **no CORS headers** and never answers the OPTIONS preflight an
 `Authorization` header triggers, so a browser cannot call it cross-origin — full stop. The
 console therefore issues **relative requests**: `GameSession`/`ServerClient` are constructed with
 `baseUrl = ''` (the default, see `connectionConfig.ts` below), and something in front of the app
-must same-origin the API. This is a **permanent architecture with two implementations of one
-pattern**, not a dev-only hack:
+must same-origin the API. This was a **permanent architecture with two implementations of one
+pattern**, not a dev-only hack, at the time it was written:
 
 - **Dev**: `ui-browser/vite.config.ts`'s `server.proxy` maps `/api` and `/admin` to the game
   server (`VITE_SC_SERVER` env override, default `http://localhost:7070`), `changeOrigin: true`.
@@ -92,13 +109,20 @@ pattern**, not a dev-only hack:
 **Escape hatch, not preferred:** if a deployment ever needs a genuinely cross-origin API, that
 requires adding CORS to the *server* (OPTIONS preflight, `Access-Control-Allow-Origin`/`-Headers`
 including `Authorization` + `Last-Event-ID`) — upstream server work, out of scope for this repo,
-and weakens the posture same-origin gives for free. See `deploy/README.md`.
+and weakens the posture same-origin gives for free. See `deploy/README.md`. **This "if a deployment
+ever needs" is no longer hypothetical — see the correction at the top of §11.3: the upstream CORS
+work landed, the deployment topology now requires it, and this is the shipped architecture, not an
+escape hatch.**
 
-**Open upstream dependency — production identity:** seat tokens today are printed at server
-startup or returned by `POST /admin/bootstrap`; there is no login/token-issuance endpoint. Manual
-token entry into `src/console/connectionConfig.ts`'s localStorage-backed store is the dev
-stand-in — a real deployment needs a login/gateway that hands the browser its seat token, which is
-server/identity territory beyond Phase 2. Marked `TODO(phase-prod)` at the connection-config seam.
+**Open upstream dependency — production identity — RESOLVED, see §11.14.** seat tokens today are
+printed at server startup or returned by `POST /admin/bootstrap`; there is no login/token-issuance
+endpoint. Manual token entry into `src/console/connectionConfig.ts`'s localStorage-backed store is
+the dev stand-in — a real deployment needs a login/gateway that hands the browser its seat token,
+which is server/identity territory beyond Phase 2. Marked `TODO(phase-prod)` at the
+connection-config seam. **This is what the `/join` handoff (§11.14) resolves**: the manager mints
+seat tokens and hands one to a player through a URL fragment, so the gateway this paragraph asked
+for exists now, upstream of this repo — manual paste-a-token remains only for a locally-run server
+with no manager in front of it.
 
 `src/console/connectionConfig.ts` holds `{ baseUrl, seats: {token, player?}[], adminToken?,
 activeSeat?, hotseat?, open? }` under one localStorage key (`sc-console:connection`), with
@@ -411,9 +435,10 @@ that session's wire view/catalog into the exact `gameStore`-shaped data the rend
 consumes, and a pure gesture→command bridge (`src/live/commandBridge.ts`) lets map gestures submit
 the same wire commands this panel's `DoMenu` produces — including handing payment-bearing commands
 (e.g. `BuildUnit`) straight into this panel's own `ConfirmSend`/editor flow via a small
-`consoleStore.pendingConfirm` mailbox. `connectionConfig.ts`'s `baseUrl` `TODO(phase-prod)` is the
-only marker left from this section — production identity/token issuance is still an open upstream
-dependency, unrelated to the map/console unification. See
+`consoleStore.pendingConfirm` mailbox. `connectionConfig.ts`'s `baseUrl` `TODO(phase-prod)` **was**
+the only marker left from this section — production identity/token issuance was, at Iteration 5's
+landing, still an open upstream dependency, unrelated to the map/console unification. **Resolved by
+the `/join` handoff, §11.14**: the marker and the TODO are gone from the source. See
 [`12-live-map.md`](./12-live-map.md) for the full as-built detail.
 
 ### 11.11 Engine M9 / M10.1 catch-up (via `core`, mostly free)
@@ -662,6 +687,111 @@ green with the new files in place — none of them reach outside the `sc-console
 legalcmd.ts`) while this task was in progress — a genuine import from the moment it appeared (this
 checkout's `node_modules/sc-console` is a `file:` symlink to the live sibling checkout, so no
 reinstall was needed), not a local stand-in that had to be reconciled afterward.
+
+### 11.14 The `/join` connection handoff (`src/join/`)
+
+Interim feature (branch `feat/join-handoff`), landed alongside the deploy-side cross-origin change
+§11.3's correction describes. Before this, a player joining a real game had to manually paste a
+base URL and a seat token into `ConnectBar`. Now, pressing Play in the manager lands a player in
+the game **already connected, holding their seat**, with nothing typed or pasted:
+
+```
+https://<ui-browser origin>/join#b=<base64url(baseUrl)>&t=<seatToken>&p=<playerId>
+```
+
+sent with an **empty query string**, which must stay empty — a fragment is never sent to a server,
+so the seat token appears in no access log, no `Referer`, and no OpenShift Route log. That property
+is the entire reason the handoff is a fragment and not a query parameter or a path segment.
+
+`src/join/` is a small, self-contained subsystem, independent of `src/console/` and `src/live/`
+except for the one place it writes into (`connectionConfig.ts`'s persisted shape):
+
+- **`joinHandoff.ts`** — pure, DOM-free: `parseJoinFragment` validates the three fields (a
+  base64url-decoded, `http(s)`-only `baseUrl`; a token matching the base64url alphabet with
+  generous, deliberately un-tight length bounds — pinning an exact size would couple this repo to
+  the manager's current key size; a `playerN`-shaped player id) and returns a typed rejection
+  (`'absent'` — no fragment at all, e.g. a reload after the fragment was already stripped —  vs.
+  `'malformed'` — present but unusable) rather than throwing. `mergeJoinHandoff(conn, handoff)`
+  merges a validated handoff into the persisted `ConsoleConnection`: **seats belong to a
+  `baseUrl`** — joining a *different* game drops the previous game's seats and admin token (bearer
+  credentials for a server this connection no longer points at), while rejoining the *same* game
+  keeps the other seats (the hotseat case, one browser legitimately holding several of a game's
+  seats). Replaying an already-consumed fragment is therefore idempotent, since the manager's own
+  `/seat` endpoint hands back the SAME token for a seat a player already holds — "one-time"
+  describes the URL's exposure, not the credential's life.
+- **`consumeJoin.ts`** — the one-shot effect: parses `location.hash`, merges + persists via
+  `connectionConfig.ts`, and **strips the fragment in a `finally`** — the single most important
+  line in the module, since a parse failure, a full `localStorage`, or any other thrown error must
+  never leave a bearer token sitting in the address bar, the back-stack, or a pasted-into-a-bug-
+  report URL. Uses `history.replaceState`, never a navigation (a navigation would push a *second*
+  history entry and leave the token-bearing one — fragment intact — one Back press away). A
+  different `baseUrl` also clears the persisted event tail (§11.15's `clearEventTail`) so a
+  previous game's narration doesn't linger in storage until some later `connect()` happens to drop
+  it. Nothing here logs the token; the one sanctioned log line goes through `redactConnection`.
+- **`bootstrap.ts`** — binds `consumeJoin` to the real browser globals and runs it exactly once, at
+  **module-evaluation time**, before `./App` is even imported. This ordering is load-bearing, not
+  cosmetic: `ConsoleProvider` reads the persisted connection during its first RENDER to build the
+  one `GameSession`, and `consoleStore` reads it at MODULE scope to rehydrate the event tail — a
+  later write (e.g. from a `useEffect`) would already be too late for both. `entryOrder.test.ts`
+  asserts the import ordering in `main.tsx` directly, so a tidied-up import block fails a test
+  instead of silently regressing the handoff. Deliberately **no router**: the app has no routes at
+  all, and adding one for this single path would both be dishonest about what this app is and mount
+  too late to satisfy the ordering above — a `location.pathname` check in the entry point is the
+  honest expression of "there is exactly one non-root URL in this application."
+- **`JoinFailed.tsx`** — rendered instead of the normal app when `consumeJoin` returns `{kind:
+  'failed'}` (an absent or malformed fragment): a plain-language explanation ("this link carries
+  your seat once and only once... go back to the game browser and press Play") rather than an
+  empty console with no clue why.
+
+**Also changed, as part of the same fix:** `sessionActions.ts`'s `restoreConnection` no longer
+deletes a persisted seat just because the server was UNREACHABLE — only when it actually refused
+the token (a new `SeatOutcome` distinguishes the two). Before, a game pod still rolling out, or a
+momentarily wrong CORS allow-list, erased the credential a player had just been handed by a join
+link, and the only visible symptom was an empty console.
+
+Tests: `joinHandoff.test.ts`, `consumeJoin.test.ts` (186 lines — parse/merge/persist/strip, the
+different-game-drops-seats vs. same-game-keeps-seats distinction, the `finally`-strips-even-on-
+failure guarantee), `entryOrder.test.ts` (the import-order guard). All pure/DOM-free per this
+repo's convention.
+
+### 11.15 Interim fix: the persisted event feed keyed on the GAME, not the base URL
+
+Two defects reported from real play, one root cause: "the console log does not [any] longer get
+any events," and, separately, "it is also not cleared when a new game is started." `consoleStore.
+eventTail` is write-through persisted to `localStorage` and rehydrated at store-creation time so a
+page reload restores the Log tab (§11.4). That persisted blob was guarded by `baseUrl` alone —
+which answers "is this the same SERVER," not "is this the same GAME." One server serves many games
+over its life at one base URL: every bootstrap and every process restart mints a new `gameId` whose
+event journal starts again at `seq 1`. So a second game's first page load rehydrated the FIRST
+game's tail, and `appendEvent`'s monotonic seq guard (§11.4 — correct and unchanged in itself, since
+it's what makes one tail safe to accumulate across every seat's stream) then compared every
+incoming `seq 1, 2, 3…` against the previous game's stale `lastSeq` and dropped all of them — the
+feed was wedged shut for the whole life of the new game.
+
+The fix gives the persisted feed the game identity it was missing, and settles it before the seq
+guard can ever run against stale state:
+
+- **`feedGameIdentity.ts`** (new) — the pure rule, `reconcileFeedGame` → `keep` | `adopt` | `clear`.
+  No store, no session, no network. The identity tracked is the GAME, never the seat: a seat
+  switch/hotseat-auto-switch/resync leaves `gameId` alone and resolves to `keep`, preserving the
+  documented cross-seat accumulation (§11.4) — only an actually different `gameId` clears anything.
+- `PersistedEventTail` (`connectionConfig.ts`) carries an optional `gameId`; `consoleStore` gained a
+  matching `gameId` field and a `syncGameId` action that, on a genuinely different game, wipes the
+  tail, `lastSeq`, the persisted blob, and the state derived from them that would otherwise mislead
+  (`view`/`viewSeq`, `pendingConfirm`).
+- `sessionWiring.ts`'s new `syncGameIdentity(session)` reads the server's public `GET /api/meta` and
+  applies the reconciliation. `ConsoleProvider` **awaits** it before `restoreConnection` re-adds any
+  persisted seat token, and `sessionActions.addSeat` awaits it before the very first seat — adding a
+  seat is what bootstraps the event stream, so there is no window in which a new game's sequence
+  numbers get judged against an old game's `lastSeq`.
+
+Tests: `feedGameIdentity.test.ts` (the rule in isolation), `consoleStore.test.ts` (the store effect,
+including `seq 1` passing the guard cleanly right after a clear), and `eventFeedGameChange.test.ts`
+(the real end-to-end flow: a fake `localStorage` seeded as a previous game left it, a re-imported
+store, a real `GameSession` over a fake client/stream factory, and the genuine `addSeat`/
+`wireSession` wiring) — seven cases that fail before this change and pass after. Live-verified with
+a headless-Chromium driver against a real server, with a matched pre-fix control run reproducing
+both symptoms: `docs/agents/tasks/iteration5/10-event-feed-defects.md`.
 
 ---
 

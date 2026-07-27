@@ -107,6 +107,17 @@ intentional — see [`06-data-contracts.md`](./06-data-contracts.md) and
 **Mock fixture** (`src/engine/fixtures/catalog.ts`) mirrors the same shape by hand, so mock mode
 exercises the identical modal code path with hand-authored data instead of a live catalog.
 
+**Follow-up fix (post-Iteration-4, live use) — a track showed every level's units regardless of
+what was actually built.** `projectBuildTracks` above projected `catalog.raw.buildings` as static
+reference data and concatenated every level's units without consulting any player state at all — a
+wiring gap, not a regression: the overlay began as a client-only prototype, and Iteration 4 wired
+the cart→command path without ever touching per-player availability. `Player.buildingLevels` had
+been on the wire the whole time (never redacted, already typed on `ui-console`'s model, already
+seeded in the projection fixture) and simply went unread. It is now projected onto
+`LocalPlayerState` and applied by a new pure `availableBuildTracks()`, which filters each track's
+units down to the ones its actually-built level unlocks — a display filter over real server facts;
+drag/drop legality still comes only from `liveStore.legal`, unchanged.
+
 ### 13.2 Opening the modal — the bottom-bar Build button
 
 `src/hud/bottom/BuildableUnits.tsx` (§3) gained a dedicated **Build** button, sitting alongside
@@ -256,6 +267,24 @@ and the building-track tabs (§13.3) actually render.
 
 `BuildLights` (ambient fill + one key directional + a weaker fill) is a small shared light rig used
 by every modal `<Canvas>` so all three model families read consistently.
+
+**Correction (post-Iteration-4, live use) — `ModelView` was not actually the only place the strip
+happened.** This section's claim above ("the ONE place `unitDefId` gets stripped... before
+resolving a model") held for the parking-space/building-modal rendering `ModelView` covers, but not
+for the board itself: dragging a parked unit onto the map rendered the race's DEFAULT unit
+(marine/zergling/zealot) instead of the one actually being dragged. Root cause: `scene/map/
+BuildPlacementLayer.tsx` (the in-flight ghost, §13.8) and `scene/map/tokens/PendingUnitTokens.tsx`
+(the provisional token after a drop, §13.8) each did their own model lookup and were passing the
+RAW wire id (e.g. `terran_marine`) straight into `unitModelUrl`, which keys on the bare id and
+silently falls back to the race default on a miss — the exact reported symptom, and only the first
+of the two call sites had actually been reported at the time. Rather than open-code the strip a
+third and fourth time, both now go through one shared `unitModelFor(unitDefId, race)` (in
+`scene/map/tokens/`, its own file — `unitModels.ts`'s header requires it stay free of any
+`live/`/projection import, and this wrapper is precisely where that `scene → live` edge belongs).
+Deliberately **not** routed through the helper: `DragLayer`, `UnitGroupTokens`, and
+`DebugUnitTokens` read `UnitGroup.unitDefId`, which `projectView` already strips at projection
+time — sending those through a second strip would blur the "already bare here" invariant even
+though the function is idempotent.
 
 ### 13.6 Drag-and-drop — the cross-portal free-placement drag
 
@@ -465,6 +494,60 @@ reusing every mechanism item 5 established rather than adding a second placement
   `PendingUnit`-equivalent provisional token for a pending transport (there is no `UnitModel` it
   would represent). Both are plausible follow-ups, not defects — see
   [`10-known-limitations.md`](./10-known-limitations.md).
+
+### 13.8.2 Follow-up fixes — payment overshoot, a covered card value, a swallowed release, and a bad drag clone
+
+Four more defects from the same live-testing round as §13.8/§13.8.1 (branch `fix/build-payment-
+parking`), none of which happened to touch this doc at the time:
+
+- **Overpayment was rejected.** `stagedToPaymentWire` sent every staged worker verbatim, so staging
+  more than a unit's printed cost produced a server-side `IncorrectResourcePayment` instead of the
+  build going through. It now composes a payment matching the cost EXACTLY: per resource type it
+  draws from staged cards of that type until that type's cost is met, ascending by ui card id (so
+  the same staging always composes the same wire payment) — cost still comes from the
+  server-projected catalog and `withPayment` still does the substitution; nothing is invented or
+  hand-built client-side. Surplus workers now **stay on their cards** rather than being wiped: the
+  accepted-build path used to call `buildStagingStore.clear()` unconditionally, and now
+  `consume()`s only the amounts actually drawn via a new pure `consumeStaged` reducer (the
+  overlay-**close** path still calls `clear()` — doc 03 §9 requires that reopening the overlay not
+  resurrect stale staged workers). Insufficient staging short-circuits before submit with the
+  existing "need X / staged Y" toast, rather than sending a payment known to bounce.
+- **The staged-worker badge covered the resource card's own printed value.**
+  `.resource-modal__card-workers--staged { left: 46% }` (added alongside the staging badge itself,
+  M3/Stream C) pushes the badge's bulk into the card's top-right at the detail modal's icon size —
+  exactly where the printed value digit is baked into the card art (`x ∈ [0.785, 0.844]` of the
+  card, verified against the real assets). Only the STAGED badge was affected (the fixed,
+  gamestate-committed badge stays far-left), which is why mock mode looked fine and it took live
+  use to surface. Recentred to `x ∈ [0.178, 0.822]`, clear of the printed value; horizontal-only,
+  so the top-left-anchored stacked-card reachability (§9) is untouched.
+- **A faded, "click-through" build/parking panel was still swallowing a placement release meant for
+  the map underneath it.** Doc 09 §6's rule for the worker/transport/building/module releases —
+  "outside the parking rect AND not over any other `.hud-modal`" — was correct in principle but
+  wrong against the real screen geometry: the three panels mounted during a placement drag are the
+  only three `<Modal>` instances in the app, and ALL of them take `hud-modal--placement-drag`
+  (`opacity: 0.18` + `pointer-events: none`) for the gesture's duration specifically so the player
+  can see and aim at the board underneath — but the release-target check still measured against
+  their (unfaded) DOM rects, so a release that looked like it landed on the map could still resolve
+  against the panel sitting invisibly-but-still-hit-tested on top of it. Fixed in
+  `hud/build/buildComposition.ts`'s `isSubmitRelease` (§13.12), which now also treats a panel
+  wearing `hud-modal--placement-drag` as not-actually-there for this check.
+- **The card→pool drag clone tracked the cursor with a visible offset, only in that one direction.**
+  The floating clone is `position: fixed`, but any ancestor with a CSS `transform` becomes its
+  containing block — and the card's badge wrapper carries `translateY(-50%)` while the worker pool
+  does not, hence the one-directional asymmetry. The clone is now portaled to `document.body`, so
+  its containing block is always the viewport regardless of which direction the drag started from
+  — the root cause, not a compensating pixel offset.
+
+Two smaller notes from the same round: the worker-staging pool gained an upper clamp it had
+deliberately lacked since Iteration 4 (staging more workers than `workers.available` is now refused
+at the UI layer — "you don't physically have this worker" is an affordance limit, not a rules
+judgement the server needs to adjudicate, and `ResourceCardState` carries no per-card capacity to
+clamp against, so only the pool total is enforced); and a report that staging didn't count with no
+active Build order could not be reproduced as a data-flow bug (every gate in the chain is
+turn-agnostic by construction) — the one real contributor found and fixed was the pool-exhausted
+state having been folded into the tile's functional `disabled` prop, which could brick the whole
+drag gesture rather than merely refuse its result, the same "always allow, but show it's illegal"
+violation as §13.8's drag-gate fix. Exhaustion is now purely visual.
 
 ### 13.9 Known limitations / not yet real
 
