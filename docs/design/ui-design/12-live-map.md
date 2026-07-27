@@ -630,12 +630,120 @@ spread), so `destroys` survives the confirm/edit round-trip untouched — proven
 guard is unchanged); the console panel's own `buildBattle` screen absorbed the M9 reshape via `core`
 (see [`11-console-panel.md`](./11-console-panel.md) §11.11).
 
+#### 12.4.7 Retreat as a map gesture, and the shared unit-drop resolver (Iteration 6, Stream B)
+
+Before Iteration 6, `Retreat` — the ask's own second half — had **no map gesture at all**. It was
+reached only through the console panel: `DoMenu` → drill by route → drill by area → a collapsed
+leaf → `ConfirmSend` → `RetreatEditor`. As-built: **drag a unit out of the contested area onto the
+destination area, and the retreat resolves in the map/HUD, with the console panel closed.**
+
+**One `onDrop`, several possible meanings.** `AreaMarkers.tsx`'s per-area `DropTarget.onDrop` did
+not grow a branch. Instead `liveGestures.ts`'s `submitUnitDrop` — same name, same signature —
+became a **multi-matcher resolver**: it builds one `UnitDropGesture` (the legal set, the projection
+index, the wire view, the drop planet/area, plus the dragged `UnitId` and source planet resolved
+*once* via `commandBridge`'s `draggedUnitOf`/`sourceUiPlanetOf`) and hands it to every entry of
+`UNIT_DROP_MATCHERS` in turn, offering the **union** of what they select. Today that list is
+Move/Transport + Retreat; `UseRecall`/`LiftBase` (doc 04) append to it without touching
+`src/scene/**` at all. Two properties keep the union safe and every new entry must preserve them:
+matchers are **disjoint by command `@type`** (so no candidate can appear twice and no
+de-duplication is needed) and **pure, presence-only, order-independent** (ordering between them is
+presentation, never precedence). `liveAcceptsUnitDrop` calls the same `unitDropCandidates`
+function, so the hover highlight can never disagree with what the drop does.
+
+**0 → no-op** (the miss is reported by A2's `reportUnitDropMiss` path); **1 → `submitAndReport`**;
+**>1 → the chooser** — which, now that a drop can mean "move here" *or* "retreat here", is a
+genuine choice between different actions rather than the near-identical rows §12.4.1 removed.
+
+**The match is asymmetric, and deliberately so.** `matchRetreatDrop` resolves its destination
+exactly like `matchUnitDrop` (`route === null` ⇒ the drop planet must BE the source planet;
+a numeric `route` ⇒ that route must reach the drop planet, via the same `routeTouchesPlanet` /
+`uiRouteByRouteId` lookup) — but it keys on the **destination, not on which unit was dragged**.
+`Retreat` carries `units: List<UnitId>`, chosen afterwards, so the grabbed unit does not determine
+what is submitted; it only expresses "retreat, that way". The dragged unit is used for exactly one
+thing: **deciding whether the gesture means a retreat at all**, by requiring it to appear in a
+candidate's own server-offered `units` list. That keeps the affordance off an opponent's token and
+off a unit not in the battle, without evaluating a rule. When the dragged unit can't be resolved
+(mock mode, or a stale `memberIndex`), the filter is *skipped* — degrade toward offering, never
+toward an inert map, the same posture as §12.4.1's whole-group fallback.
+
+**The candidates are collapsed before they are offered, and this is load-bearing.** The engine
+enumerates `combinations(ownUnits, requiredCount) × destinations`, so five units owing a two-unit
+retreat with three destinations is `C(5,2) × 3 = 30` legal `Retreat`s — all one `@type`, most
+differing only in `units`. Offered raw, that is a 30-row popover of near-identical labels: exactly
+the defect this iteration exists to remove, at ten times the scale. `matchRetreatDrop` therefore
+collapses by the command's own `groupBy` key, `['route', 'destAreaIndex']`, keeping the **first**
+candidate per key. Discarding the rest loses nothing — the picker rewrites `units` wholesale
+through core's `withRetreatUnits`, so any representative for a given (route, area) reaches the same
+submittable set; the siblings differ only in the one field about to be overwritten. The console
+performs the same collapse for the same command (`grouping.ts`/`menuNav.ts`); the **key** is
+reproduced here, not the code, because `grouping.ts` sits outside the `live → console` import
+allowance. A ~30-candidate test in `commandBridge.test.ts` pins it with **real numeric routes** —
+a `route` keyed as an object rather than a scalar would stringify to `[object Object]` and silently
+collapse every route into one row, and no small fixture would catch it.
+
+**Where the unit selection happens: `live/hud/RetreatPicker.tsx`, not the console.** `Retreat`
+declares `editable: ['unitList']`, so `commandTypeNeedsConfirm('Retreat')` is `true` and the
+zero-new-code path was `submitAndReport` → `openConfirmFor` → the console's `RetreatEditor`. That
+path is **ruled out** by the maintainer decision recorded in the Iteration 6 README §5, decision 5
+— *"the console should not be required anymore in a finished game"* — because `openConfirmFor`
+opens the console panel, making a map gesture pop the console. `submitAndReport` therefore
+intercepts `Retreat` **before** its `needsConfirm` branch and opens the in-HUD picker instead. The
+interception lives in `submitAndReport` rather than in `submitUnitDrop` on purpose: the chooser's
+row click lands in the same function, so a retreat chosen out of a Move-vs-Retreat chooser takes
+the same hop — one interception point, not two.
+
+The picker is **a second surface, not a second implementation**: it is a checkbox list plus a tally
+driven by `sc-console/core`'s pure `retreatUnitChoices` / `withRetreatUnits` — *the exact two
+functions the console's `RetreatEditor` is itself a thin driver over* — so no rule is duplicated,
+only JSX, on a surface `live/**` is allowed to mount. (Precedent: `ResolutionEditor`'s
+`InlinePaymentStep` reuses `PaymentEditor`'s pure core functions rather than the component.) It
+does not reuse `hud/common/ConfirmModal`/`Modal`: `live/**` may not import `hud/**`
+(`live/importBoundary.test.ts` rule 2) — the same constraint that made `CommandChooser`
+re-implement its own popover — so it renders its own centred panel inside `live-hud-root`, with its
+own request slice (`live/hud/retreatPickerStore.ts`) shaped after `chooserStore`. Confirm goes
+through `submitRetreatFromPicker`, which submits **directly** rather than back through
+`submitAndReport` (which would loop straight back into the picker). Cancel/Escape submit nothing
+and leave the command still legal.
+
+**No count validation anywhere in the picker.** `Retreat` requires exactly `requiredCount` units
+and the engine enforces it; re-deriving that client-side would be a client-side rulebook, so
+Confirm is always enabled and an under-selection is answered by the server's rejection toast.
+
+**The overflow hazard, and the honest absence.** The engine does **not** reject an over-capacity
+retreat destination — it accepts it and silently destroys the excess, in the client-supplied
+`units` order. The picker therefore carries a **static, always-shown caution** ("units beyond the
+destination's capacity are destroyed, in the order listed above — the list is a priority order"),
+which costs one line of copy and cannot be wrong. Computing the overflow count was considered and
+**rejected**: what counts against a destination's limit is not a static number (`MOB-BG-090`'s
+`+2` enemy-area allowance is order-scoped and derived from board state), so any client count would
+be a rulebook re-implementation, and a wrong one would be worse than silence — a confident wrong
+number. The fix is upstream, and is recorded as an ask in
+[`10-known-limitations.md`](./10-known-limitations.md).
+
+**Nothing here decides *when* a retreat is available** — `legal` does. Two engine behaviours worth
+knowing while testing: `Retreat` is never offered when no legal destination exists (the engine
+destroys the required units the instant Step 9 opens), so "I can't drag anywhere" is a faithful
+rendering of a real state; and the retreating side may be the **defender** under `BTL-BG-290`'s
+Assist exception, so no attacker/defender assumption is written anywhere. The battle screen itself
+stays console-only (§12.1's scope guard): Retreat earns a gesture because its destination is an
+*area* the map can name — skirmish pairing, support assignment and target choice move no units
+between areas and are unchanged.
+
 ### 12.5 The confirm handoff (`src/live/confirmHandoff.ts`)
 
 A map gesture that resolves to an editable-aspect command (currently only `BuildUnit`) has nowhere
 honest to go except the console's existing `ConfirmSend` + editor stack (`PaymentEditor` et al.) —
 duplicating that flow client-side would be exactly the kind of second implementation the repo
 avoids.
+
+> **Narrowed by Iteration 6, Stream B.** `Retreat` also carries an editable aspect
+> (`editable: ['unitList']`) and used to be the second command that would have arrived here — but
+> a *console redirect* is now against the direction (Iteration 6 README §5, decision 5), so
+> `submitAndReport` intercepts `Retreat` ahead of this handoff and opens the in-HUD
+> `live/hud/RetreatPicker` instead (§12.4.7). This mailbox is unchanged and still serves
+> `BuildUnit`; the general principle it encodes — *never build a second payment/set editor* — is
+> also unchanged, because the picker reuses core's own pure editor functions rather than
+> re-implementing them.
 
 - **The mailbox**: `consoleStore` gained one field at the extension point Phase 2's own frozen-shape
   comment marked — `pendingConfirm: Command | null` + `setPendingConfirm` — deliberately **not**

@@ -8,6 +8,7 @@ import {
   buildableUnitDefIds,
   buildableWorkersNow,
   commandTypeNeedsConfirm,
+  draggedUnitOf,
   matchBuildBase,
   matchBuildTransport,
   matchBuildUnitDrop,
@@ -17,11 +18,13 @@ import {
   matchPlaceBase,
   matchPlaceOrder,
   matchPurchaseBuildingOrModule,
+  matchRetreatDrop,
   matchRevealOrder,
   matchRevealedFollowUp,
   matchUnitDrop,
   purchasableBuildingsFromLegal,
   purchasableModulesFromLegal,
+  sourceUiPlanetOf,
   viewerOwnsTopOrder,
   submitDirect,
   type SubmitSessionLike,
@@ -156,6 +159,209 @@ describe('matchUnitDrop', () => {
     })
     expect(m.candidates).toHaveLength(2)
     expect(m.candidates.every((c) => (c as { unit: UnitId }).unit.type === 'marine' && (c as { unit: UnitId }).unit.index === 0)).toBe(true)
+  })
+})
+
+// ── Retreat (Iteration 6, Stream B — docs .../iteration6/03-retreat-drag.md §2, doc 05 §2) ────
+
+describe('matchRetreatDrop', () => {
+  const index = makeIndex()
+
+  /** A legal `Retreat`. `route: null` ⇒ same planet; a numeric `route` ⇒ across it. */
+  const retreat = (units: UnitId[], route: number | null, destAreaIndex: number) =>
+    cmd({ '@type': 'Retreat', player: 'p1', order: order('p1', 0), units, route, destAreaIndex })
+
+  const gesture = (over: Partial<Parameters<typeof matchRetreatDrop>[2]> = {}) => ({
+    draggedUnit: u('marine', 0) as UnitId | undefined,
+    sourceUiPlanetId: 'tarsonis' as string | undefined,
+    toUiPlanetId: 'tarsonis',
+    toAreaIndex: 1,
+    ...over,
+  })
+
+  it('same-planet retreat (route == null) matches only when the drop planet IS the source planet', () => {
+    const legal = [retreat([u('marine', 0)], null, 1)]
+
+    expect(matchRetreatDrop(legal, index, gesture()).candidates).toHaveLength(1)
+    // Same command, dropped on a DIFFERENT planet — a null route cannot cross one.
+    expect(
+      matchRetreatDrop(legal, index, gesture({ toUiPlanetId: 'braken' })).candidates,
+    ).toHaveLength(0)
+    // An unresolvable source planet is not a licence to match a same-planet retreat either.
+    expect(
+      matchRetreatDrop(legal, index, gesture({ sourceUiPlanetId: undefined })).candidates,
+    ).toHaveLength(0)
+  })
+
+  it('does not match when the destination AREA differs', () => {
+    const legal = [retreat([u('marine', 0)], null, 1)]
+    expect(matchRetreatDrop(legal, index, gesture({ toAreaIndex: 2 })).candidates).toHaveLength(0)
+  })
+
+  it('cross-route retreat matches only when the route actually reaches the drop planet', () => {
+    // Route 10 is `route-tarsonis-braken`; route 11 is `route-tarsonis-halcyon` (see makeIndex).
+    const legal = [retreat([u('marine', 0)], 10, 1), retreat([u('marine', 0)], 11, 1)]
+    const m = matchRetreatDrop(legal, index, gesture({ toUiPlanetId: 'braken' }))
+    expect(m.candidates).toHaveLength(1)
+    expect((m.candidates[0] as { route: number }).route).toBe(10)
+  })
+
+  it('does not match a route id the projection has no ui route for', () => {
+    const legal = [retreat([u('marine', 0)], 99, 1)] // 99 is absent from uiRouteByRouteId
+    expect(
+      matchRetreatDrop(legal, index, gesture({ toUiPlanetId: 'braken' })).candidates,
+    ).toHaveLength(0)
+  })
+
+  // Pins §2.2: the dragged unit decides WHETHER the gesture means a retreat, never which units go.
+  it('yields no candidate when the dragged unit is absent from every candidate\'s units list', () => {
+    const legal = [retreat([u('marine', 1), u('marine', 2)], null, 1)]
+    // marine 0 is not offered as retreat-eligible by the server — e.g. an opponent's token, or a
+    // unit not in the battle.
+    expect(matchRetreatDrop(legal, index, gesture()).candidates).toHaveLength(0)
+    // …and the SAME legal set matches for a unit that IS in the list.
+    expect(
+      matchRetreatDrop(legal, index, gesture({ draggedUnit: u('marine', 2) })).candidates,
+    ).toHaveLength(1)
+  })
+
+  // Pins §2.2's degrade rule: an unresolvable draggedUnit (mock mode, or a stale memberIndex)
+  // must still OFFER the retreat — degrade toward offering, never toward an inert map.
+  it('still offers the retreat when draggedUnit cannot be resolved (degrade, do not go inert)', () => {
+    const legal = [retreat([u('marine', 1), u('marine', 2)], null, 1)]
+    const m = matchRetreatDrop(legal, index, gesture({ draggedUnit: undefined }))
+    expect(m.candidates).toHaveLength(1)
+  })
+
+  it('reports needsConfirm — Retreat carries the `unitList` editable aspect', () => {
+    const m = matchRetreatDrop([retreat([u('marine', 0)], null, 1)], index, gesture())
+    expect(m.needsConfirm).toBe(true)
+  })
+
+  // ── the load-bearing one (doc 03 §2.3, named in doc 05 §2) ──────────────────────────────────
+  //
+  // The engine enumerates `combinations(ownUnits, requiredCount) × destinations`
+  // (`LegalCommandGenerator.java:1612-1663`). This reproduces the doc's exact worked example: 5
+  // units owing a 2-unit retreat over 3 destinations = C(5,2) × 3 = 30 legal `Retreat`s, all the
+  // same `@type`, differing only in `units` and the destination. It never fires in a small
+  // fixture, which is precisely why it is written by hand here.
+  describe('the candidate collapse', () => {
+    const units = [0, 1, 2, 3, 4].map((i) => u('marine', i))
+    /** All C(5,2) = 10 two-unit subsets, in a stable order. */
+    const pairs: UnitId[][] = []
+    for (let a = 0; a < units.length; a++) {
+      for (let b = a + 1; b < units.length; b++) pairs.push([units[a]!, units[b]!])
+    }
+
+    /** Three DISTINCT destinations for the same drop, deliberately mixing a same-planet retreat
+     *  with two genuinely NUMERIC routes — doc 05 §6 predicts the subtle bug here is a `route`
+     *  compared/keyed as an object rather than a scalar, so a string stand-in would not catch it. */
+    const destinations: { route: number | null; destAreaIndex: number }[] = [
+      { route: null, destAreaIndex: 1 }, // same-planet, area 1
+      { route: 10, destAreaIndex: 1 }, // across route-tarsonis-braken into area 1
+      { route: 11, destAreaIndex: 1 }, // across route-tarsonis-halcyon into area 1
+    ]
+
+    const thirtyCandidates = destinations.flatMap((d) =>
+      pairs.map((p) => retreat(p, d.route, d.destAreaIndex)),
+    )
+
+    it('builds the 30-candidate fixture the doc describes', () => {
+      expect(pairs).toHaveLength(10)
+      expect(thirtyCandidates).toHaveLength(30)
+    })
+
+    it('collapses 30 candidates over 3 destinations to 3 — one row per (route, destArea)', () => {
+      // A drop that all three destinations reach: dropping on `tarsonis` area 1 matches the
+      // same-planet retreat, and both routes touch `tarsonis` as an endpoint.
+      const m = matchRetreatDrop(thirtyCandidates, index, {
+        draggedUnit: undefined, // no membership filter — every one of the 30 is a candidate
+        sourceUiPlanetId: 'tarsonis',
+        toUiPlanetId: 'tarsonis',
+        toAreaIndex: 1,
+      })
+      expect(m.candidates).toHaveLength(3)
+      // Exactly one representative per distinct route, with `route` still a real scalar (a route
+      // keyed as an object would have collapsed all three into ONE row).
+      const routes = m.candidates.map((c) => (c as { route: number | null }).route)
+      expect(routes).toEqual([null, 10, 11])
+      expect(typeof routes[1]).toBe('number')
+    })
+
+    it('keeps the FIRST candidate per key as the representative', () => {
+      const m = matchRetreatDrop(thirtyCandidates, index, {
+        draggedUnit: undefined,
+        sourceUiPlanetId: 'tarsonis',
+        toUiPlanetId: 'tarsonis',
+        toAreaIndex: 1,
+      })
+      // The first same-planet candidate built above is the first PAIR, [marine 0, marine 1].
+      expect((m.candidates[0] as { units: UnitId[] }).units).toEqual([u('marine', 0), u('marine', 1)])
+    })
+
+    it('collapses per (route, destArea) — two areas on the same route stay two rows', () => {
+      const twoAreas = [
+        ...pairs.map((p) => retreat(p, 10, 1)),
+        ...pairs.map((p) => retreat(p, 10, 2)),
+      ]
+      expect(
+        matchRetreatDrop(twoAreas, index, {
+          draggedUnit: undefined,
+          sourceUiPlanetId: 'tarsonis',
+          toUiPlanetId: 'braken',
+          toAreaIndex: 1,
+        }).candidates,
+      ).toHaveLength(1)
+      expect(
+        matchRetreatDrop(twoAreas, index, {
+          draggedUnit: undefined,
+          sourceUiPlanetId: 'tarsonis',
+          toUiPlanetId: 'braken',
+          toAreaIndex: 2,
+        }).candidates,
+      ).toHaveLength(1)
+    })
+
+    it('collapses AFTER the dragged-unit filter — a filtered-out subset never becomes a representative', () => {
+      // Only the 10 same-planet candidates are in play; marine 4 appears in just 4 of the pairs.
+      const samePlanet = pairs.map((p) => retreat(p, null, 1))
+      const m = matchRetreatDrop(samePlanet, index, {
+        draggedUnit: u('marine', 4),
+        sourceUiPlanetId: 'tarsonis',
+        toUiPlanetId: 'tarsonis',
+        toAreaIndex: 1,
+      })
+      expect(m.candidates).toHaveLength(1)
+      // The representative must be one of the subsets that actually contains marine 4.
+      const kept = (m.candidates[0] as { units: UnitId[] }).units
+      expect(kept.some((x) => x.type === 'marine' && x.index === 4)).toBe(true)
+    })
+  })
+})
+
+describe('draggedUnitOf', () => {
+  const index = makeIndex() // 'ug-tarsonis-a0-p1' → [marine 0, marine 1]
+
+  it('resolves the member at memberIndex', () => {
+    expect(draggedUnitOf(index, 'ug-tarsonis-a0-p1', 1)).toEqual(u('marine', 1))
+  })
+
+  it('is undefined for an absent, out-of-range, or unknown-group index (all degrade the same way)', () => {
+    expect(draggedUnitOf(index, 'ug-tarsonis-a0-p1', undefined)).toBeUndefined()
+    expect(draggedUnitOf(index, 'ug-tarsonis-a0-p1', 99)).toBeUndefined()
+    expect(draggedUnitOf(index, 'ug-nope-a0-p1', 0)).toBeUndefined()
+  })
+})
+
+describe('sourceUiPlanetOf', () => {
+  const index = makeIndex()
+
+  it('recovers the ui planet from a `ug-<uiPlanet>-a<area>-…` group id', () => {
+    expect(sourceUiPlanetOf(index, 'ug-tarsonis-a0-p1')).toBe('tarsonis')
+  })
+
+  it('is undefined for an unrecognised group id', () => {
+    expect(sourceUiPlanetOf(index, 'ug-nowhere-a0-p1')).toBeUndefined()
   })
 })
 
