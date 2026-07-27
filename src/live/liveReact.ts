@@ -6,6 +6,7 @@
  * the pure bridge via `liveGestures`' getState-based predicates — these hooks only provide the
  * re-render trigger + the mode gate.
  */
+import { useMemo } from 'react'
 import { useConsoleStore } from '../console/consoleStore'
 import { useLiveStore } from './liveStore'
 import { isLiveMode } from './liveMode'
@@ -23,6 +24,8 @@ import {
 import { wireRaceToUiRace } from './projection/projectCatalog'
 import { buildPageForStep, type BuildPage } from './buildStepFlow'
 import { useBuildDragStore } from './buildDragStore'
+import { latestOrderRevealByUiPlanet } from './projection/orderRevealSignal'
+import type { OrderRevealSignal } from './projection/orderRevealSignal'
 
 /** True when the map is in live mode — a reactive subscription for scene components that need to
  *  switch behavior/affordances (mock renders identically when this is false). */
@@ -147,4 +150,20 @@ export function useModulesOnOffer(): { race: Race; type: ModuleType }[] {
   const legal = useLiveStore((s) => s.legal)
   if (!live || !legal) return []
   return purchasableModulesFromLegal(legal).map((o) => ({ race: wireRaceToUiRace(o.race), type: o.type }))
+}
+
+/**
+ * The newest `OrderRevealed` redacted-event signal for `uiPlanetId`, if any — the authoritative
+ * per-planet reveal signal `projection/orderRevealSignal.ts`'s header describes in full. Reads
+ * `consoleStore.eventTail` (populated by `sessionWiring.ts`'s SSE/command-response event feed) —
+ * mock mode's `eventTail` is always `[]` (no live session), so this is always `undefined` there,
+ * unchanged from before. `OrderSlots.tsx` combines this with the wire *view*'s own `kind` via
+ * `effectiveOrderKind` so the reveal-FLIP animation plays at the real reveal moment rather than
+ * waiting for execute in the (ordinary, not edge-case) situation where the view alone can't tell
+ * WHICH of a player's several order stacks was just revealed.
+ */
+export function useLatestOrderReveal(uiPlanetId: string): OrderRevealSignal | undefined {
+  const events = useConsoleStore((s) => s.eventTail)
+  const byPlanet = useMemo(() => latestOrderRevealByUiPlanet(events), [events])
+  return byPlanet.get(uiPlanetId)
 }

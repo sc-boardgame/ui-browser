@@ -61,6 +61,23 @@
  * (repo rule; same idiom as `DragLayer.tsx`/`CameraRig.tsx`). Static (non-revealing) and
  * already-revealed markers render at their rest pose with no animation, exactly as before.
  *
+ * [Live-testing bug fix, defect #4 — "reveal doesn't play the flip, execute does"] The `kind`
+ * this flip keys off used to come ONLY from `projectView.ts`'s `revealedSlotKinds`, whose
+ * pre-execute attribution (`ExecutionFrame.revealed`, a bare `OrderId` with no `planet` field) is
+ * ambiguous whenever the revealing owner has more than one order stack topped by their own token
+ * — the ordinary case, not an edge case. In that (common) case the view-derived `kind` stays
+ * `'unknown'` straight through reveal and only resolves once `Command.ExecuteOrder` pushes an
+ * unambiguous `BuildFrame`/`MobilizeFrame` — so the flip, keyed on `kind` leaving `'unknown'`,
+ * visibly fired at EXECUTE, never at reveal. `OrderMarkerStack` below now computes `kind` via
+ * `effectiveOrderKind` (`live/projection/orderRevealSignal.ts`), which prefers the view's own
+ * kind once resolved but, for the top slot only, falls back to the AUTHORITATIVE
+ * `RedactedEvent.OrderRevealed` signal (carries `planet` directly) while the view is still
+ * catching up — so this component's own transition-detection now fires at the true reveal moment.
+ * `ExecuteOrder` deliberately gets no special handling here: it emits no `OrderRevealed` of its
+ * own, so by the time it lands, `kind` has already resolved and stays exactly the same value —
+ * no second flip, no other visual change. That is the deliberate choice for what execute does
+ * INSTEAD of flipping: nothing — the order was already shown revealed the moment it truly was.
+ *
  * [Face-down orientation fix — user request #2] The face-down rest pose is now leader-aware: see
  * `orderMarkerPose`/`orderMarkerFaceDownSpinY` in `orderMarkerAssets.ts`. Leaders with an
  * asymmetric back cap (e.g. the Overmind's zerg face) get an in-plane 180° spin that rights it;
@@ -98,7 +115,8 @@ import type { ThreeEvent } from '@react-three/fiber'
 import type { OrderSlot, PlanetId } from '../../../engine/types'
 import { useGameStore } from '../../../state/gameStore'
 import { handleOrderStackClick } from '../../../live/liveGestures'
-import { useOrderStackClickable } from '../../../live/liveReact'
+import { useLatestOrderReveal, useOrderStackClickable } from '../../../live/liveReact'
+import { effectiveOrderKind } from '../../../live/projection/orderRevealSignal'
 import {
   TOKEN_Y,
   ORDER_MARKER_STACK_DY,
@@ -177,6 +195,10 @@ export function OrderMarkerStack({
   const clickable = useOrderStackClickable(planetId)
   const topIndex = slots.length - 1
   const players = useGameStore((s) => s.players)
+  // [Live-testing bug fix, defect #4] The authoritative per-planet reveal signal (see
+  // `live/projection/orderRevealSignal.ts`'s header for the full mechanism) — only ever
+  // meaningful for the TOP slot (`RuleId EXEC_BG_020`: only a top-of-stack order reveals).
+  const topReveal = useLatestOrderReveal(planetId)
 
   // Each slot's owner -> leader slug (via heroArt, see header comment). A stack can (rarely)
   // hold orders from more than one owner, so this is a per-owner map, not one fixed leader.
@@ -227,7 +249,13 @@ export function OrderMarkerStack({
       {slots.map((slot, i) => {
         const isTopClickable = i === topIndex && clickable
         const leader = leaderByOwner.get(slot.ownerId) ?? DEFAULT_ORDER_MARKER_LEADER
-        const kind = slot.kind ?? 'unknown'
+        const viewKind = slot.kind ?? 'unknown'
+        // [Live-testing bug fix, defect #4] Prefer the view's own kind once it has resolved;
+        // otherwise, for the top slot only, fall back to the authoritative reveal-event signal
+        // (owner-matched) so the reveal-FLIP animation (keyed off THIS value transitioning away
+        // from 'unknown' below, in `OrderMarker`) fires at the real reveal moment instead of
+        // waiting for the later execute moment `viewKind` alone would resolve at.
+        const kind = effectiveOrderKind(viewKind, slot.ownerId, i === topIndex ? topReveal : undefined)
         const kinds = texByLeaderKind.get(leader)
         return (
           <OrderMarker
