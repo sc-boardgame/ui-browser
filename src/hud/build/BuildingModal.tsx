@@ -97,6 +97,14 @@
  *     `BuildOverlay.css` plus three sibling pages would bury the one thing this diff is about. The
  *     name is a follow-up, and the panel's exported placement constant already reads
  *     `INVENTORY_PLACEMENT`.
+ *
+ * **Iteration 6, Stream J5 (doc `.../iteration6/12-inventory-overlay.md` §4, milestone M22)**: page
+ * 2 (`BuildingsModulesPage`) gets the SAME catalog-not-`legal` reversal `UnitsPage` got from M20 —
+ * see that function's own doc comment for the full account. `useBuildingsOnOffer`/
+ * `useModulesOnOffer` (`live/liveReact.ts`) are no longer read here; the submit boundary they used
+ * to gate was never theirs to begin with (`placementDrag.ts` already resolves straight against
+ * `liveStore.legal`), so nothing about submission changes. This milestone also closes the `[M21
+ * seam]` `UnitRosterGroup` was left with — see that function's own doc comment.
  */
 import type { Race, RaceBuildCosts, ResourceCost } from '../../engine/types'
 import type { BuildingTrack } from '../../engine/types'
@@ -105,14 +113,12 @@ import { useGameStore } from '../../state/gameStore'
 import {
   useIsLiveMode,
   useOverlayPage,
-  useBuildingsOnOffer,
   useBuildSpecialOrderInfo,
   useCardFundedTechnologiesOnOffer,
   useCanDeclineStrategyChoice,
   useCanPassBuildStep,
   useCanPassResearchStep,
   useIndustrialStrategyPayment,
-  useModulesOnOffer,
   useTechnologiesOnOffer,
 } from '../../live/liveReact'
 import {
@@ -131,7 +137,6 @@ import {
   transportIconArt,
 } from './buildAssets'
 import { buildingMarkerFile, buildingMarkerFileForLevel } from './buildTrackIcons'
-import { buildingCost, moduleCost } from './buildCost'
 import { moduleBaseFrontCropRect } from './moduleBaseFrontCrop'
 import { MODULE_DISPLAY_NAME, moduleMarkerFile } from './moduleMarkerIcons'
 import type { ModuleType } from './moduleMarkerIcons'
@@ -144,11 +149,16 @@ import {
   TECHNOLOGY_UNLOCK_GROUP,
 } from './buildAvailability'
 import type { RosteredUnitGroup } from './buildAvailability'
+// [Iteration 6, Stream J5, doc 12 §4] Page 2's own catalog-not-`legal` roster — the sibling of
+// `buildAvailability`'s page-1 roster, kept in its own module per that file's own convention (one
+// concern per file: `buildAvailability` for unit availability, `buildCost` for pricing, this for
+// page-2 rostering).
+import { buildBuildingRoster, buildModuleRoster, inventoryBuildingDraggability } from './buildingsModulesRoster'
 // [Iteration 6, Stream J4, doc 12 §5] The shared `<inPlay>/<total>` + icon-based cost readout —
 // see `InventoryReadout.tsx`'s header for why `CostReadout` here is a DIFFERENT component from
 // this file's own `LegacyCostReadout`.
 import { CostReadout, InPlayCount } from './InventoryReadout'
-import { moduleInPlayTotal, raceBuildInPlayTotal } from './inPlayCount'
+import { moduleInPlayTotal, raceBuildInPlayTotal, unitInPlayTotal } from './inPlayCount'
 import type { InPlayTotal } from './inPlayCount'
 
 /** One labelled roster section on the Units page — a building track (heading: that track's own
@@ -160,12 +170,15 @@ import type { InPlayTotal } from './inPlayCount'
  *  decorative here — the printed heading text names the track, which the art alone doesn't — and is
  *  simply omitted (no placeholder box) for the technology group, which has no building to depict.
  *
- *  **The M21 seam.** Doc 12 §5's shared `<inPlay>/<total>` + cost readout mounts INSIDE the
- *  `.build-purchase-tile` wrapper below, one per unit — the count above the tile, the cost below —
- *  exactly as `PurchaseTile` already composes `<ImageTile> + <CostReadout>` on page 2. Every fact it
- *  needs is already threaded to this point: `unit.unitDefId` (its `Catalog.unitComponentCounts` key
- *  and its `state.units` filter key) and `unit.cost` (the catalog's own printed cost, or `undefined`
- *  for a technology-unlocked unit that has no catalog entry — render nothing rather than a `0/0`). */
+ *  **The M21 seam, closed (Iteration 6, Stream J5, doc 12 §4/§5.2).** Every unit tile is now wrapped
+ *  in a `.build-purchase-tile` div carrying the shared `<inPlay>/<total>` + cost readout — the count
+ *  above the tile, the cost below — exactly as `PurchaseTile` already composes
+ *  `<ImageTile> + <CostReadout>` on page 2. `unit.unitDefId` keys `unitInPlayTotal`'s
+ *  `Catalog.unitComponentCounts` lookup and its `LocalPlayerState.unitCounts` filter; `unit.cost`
+ *  (the catalog's own printed cost) renders via `<CostReadout>` ONLY when present — a
+ *  technology-unlocked unit has no `BuildableUnitDef` anywhere to carry one, so its `cost` arrives
+ *  `undefined` and this renders nothing rather than a false `0/0` (§1's honesty rule, restated in
+ *  `RosteredUnit.cost`'s own doc comment). */
 function UnitRosterGroup({
   group,
   race,
@@ -177,6 +190,8 @@ function UnitRosterGroup({
   color: string
   leaderSlug: LeaderSlug
 }) {
+  const catalog = useGameStore((s) => s.catalog)
+  const localPlayer = useGameStore((s) => s.localPlayer)
   const file = group.key === TECHNOLOGY_UNLOCK_GROUP ? '' : buildingMarkerFile(group.heading)
   return (
     <section className="build-modal__roster-group">
@@ -193,22 +208,23 @@ function UnitRosterGroup({
       </h4>
       <div className="build-modal__unit-grid">
         {group.units.map((unit) => (
-          // [M21 seam] wrap in `.build-purchase-tile` + the shared readout — see this component's
-          // own doc comment. The tile itself needs no change for that.
-          <ModelTile
-            key={unit.unitDefId}
-            kind="unit"
-            unitDefId={unit.unitDefId}
-            label={unit.name}
-            race={race}
-            color={color}
-            leaderSlug={leaderSlug}
-            // The ONLY thing that withholds the drag affordance (doc 12 §1.1.1/§3.3) — a structural
-            // lock, never `legal`. `inventoryUnitDraggability` is a pure predicate that cannot see
-            // `legal` at all; see its own doc comment.
-            locked={!inventoryUnitDraggability({ unlocked: unit.unlocked }).draggable}
-            hint={unit.requires}
-          />
+          <div className="build-purchase-tile" key={unit.unitDefId}>
+            <InPlayCount count={unitInPlayTotal(catalog, localPlayer, unit.unitDefId)} />
+            <ModelTile
+              kind="unit"
+              unitDefId={unit.unitDefId}
+              label={unit.name}
+              race={race}
+              color={color}
+              leaderSlug={leaderSlug}
+              // The ONLY thing that withholds the drag affordance (doc 12 §1.1.1/§3.3) — a
+              // structural lock, never `legal`. `inventoryUnitDraggability` is a pure predicate
+              // that cannot see `legal` at all; see its own doc comment.
+              locked={!inventoryUnitDraggability({ unlocked: unit.unlocked }).draggable}
+              hint={unit.requires}
+            />
+            {unit.cost && <CostReadout cost={unit.cost} />}
+          </div>
         ))}
         {group.units.length === 0 && <p className="build-modal__empty">This building unlocks no units.</p>}
       </div>
@@ -310,8 +326,14 @@ function LegacyCostReadout({ cost }: { cost: { crystal: number; gas: number } })
 /** One purchasable tile (building, module, or base): the flat `<ImageTile>` (doc 09 §11.1 — flat
  *  art in the modal, the real model lives in the parking canvas) plus its printed name/cost, and
  *  (Iteration 6, Stream J4, doc 12 §5.2) its `<inPlay>/<total>` — modules and base carry one;
- *  buildings don't (they show "Max Level" instead, a different, later milestone's concern), so
- *  callers simply omit `inPlay` there and `<InPlayCount>` renders nothing. */
+ *  buildings don't, so callers simply omit `inPlay` there and `<InPlayCount>` renders nothing.
+ *
+ *  **Iteration 6, Stream J5 (doc 12 §4)**: `maxed`, additive and defaulting to `false` — every
+ *  pre-J5 call site (module, base, and every unmaxed building) is unaffected. A maxed tile has no
+ *  `cost` to show (the caller passes `undefined` — never a fabricated `0/0`) and is not a drag
+ *  source (`ImageTile`'s own `locked`), showing `'Max Level'` where the cost would otherwise sit —
+ *  the SAME `.build-model-tile__hint` slot page 1's locked units print their catalog hint through,
+ *  reused rather than inventing a second "small text under a tile" convention. */
 function PurchaseTile({
   label,
   cost,
@@ -321,72 +343,106 @@ function PurchaseTile({
   moduleDefId,
   color,
   inPlay,
+  maxed = false,
 }: {
   label: string
-  cost: { crystal: number; gas: number }
+  cost?: ResourceCost
   src: string
   kind: 'building' | 'module' | 'base'
   buildingDefId?: string
   moduleDefId?: { race: Race; type: ModuleType }
   color: string
   inPlay?: InPlayTotal
+  /** [J5, doc 12 §4] `kind: 'building'` only — no next level exists to buy. The page-2 equivalent
+   *  of page 1's structural "locked", decided by `inventoryBuildingDraggability`, never `legal`. */
+  maxed?: boolean
 }) {
   return (
     <div className="build-purchase-tile">
       <InPlayCount count={inPlay} />
-      <ImageTile kind={kind} label={label} color={color} src={src} buildingDefId={buildingDefId} moduleDefId={moduleDefId} />
-      <CostReadout cost={cost} />
+      <ImageTile
+        kind={kind}
+        label={label}
+        color={color}
+        src={src}
+        buildingDefId={buildingDefId}
+        moduleDefId={moduleDefId}
+        locked={maxed}
+        hint={maxed ? 'Max Level' : undefined}
+      />
+      {!maxed && cost && <CostReadout cost={cost} />}
     </div>
   )
 }
 
 /**
- * Page 2 — Buildings (top) and Modules (below). Doc 09 §3.1's whole point: the tile list is
- * `legal`'s currently-offered `PurchaseBuildingOrModule`s (`useBuildingsOnOffer`/
- * `useModulesOnOffer`, `live/liveReact.ts`), NEVER the catalog — a track already at its own max
- * level, a full module space, or a wrong-race option simply never appears here, because the
- * server never offered it; there is no client-side filter anywhere in this component. `Catalog.
- * buildings`/`Catalog.modules` (live-projected) are consulted ONLY for DISPLAY data (printed
- * name/level/cost) for an id `legal` already named — never to decide whether to show it.
+ * Page 2 — Buildings (top) and Modules (below) (Iteration 6, Stream J5 — doc
+ * `.../iteration6/12-inventory-overlay.md` §4, milestone M22).
+ *
+ * **Reverses Iteration 5 doc 09 §3.1's rule on purpose, the SAME reversal `UnitsPage` (M20)
+ * already performed for page 1.** The old rule — "the tile list is `legal`'s currently-offered
+ * `PurchaseBuildingOrModule`s, NEVER the catalog" — meant a maxed building track, or a module type
+ * with none currently purchasable, simply never appeared. The Inventory's whole point (doc 12 §1)
+ * is a browsable catalogue of everything the race could ever build, so both rosters below are now
+ * `buildingsModulesRoster.ts`'s pure catalog classifications (`buildBuildingRoster`/
+ * `buildModuleRoster`), not `useBuildingsOnOffer`/`useModulesOnOffer`. Nothing here reads `legal`
+ * at all — the submit boundary those two hooks used to gate was never actually theirs:
+ * `placementDrag.ts`'s `matchPurchaseBuildingOrModule` already resolves straight against
+ * `liveStore.legal` at drag-OUT time, independent of how the tile got onto the page.
+ *
+ * **Buildings** show the NEXT purchasable level's cost, or `'Max Level'` (via `PurchaseTile`'s
+ * `maxed`) instead of a cost when there is none — the max level is whatever `Catalog.buildings`
+ * actually carries for that building (2 for Robotics Bay/Queen's Nest/Spire, 3 for the rest), never
+ * a hard-coded 3 (doc 12 §4). **Modules** show every module type the race's catalog carries, each
+ * with its own `<inPlay>/<total>` (`moduleInPlayTotal`, unchanged since M21) and cost — Zerg's
+ * absent Supply module needs no special case; it simply isn't in `Catalog.modules` for `zerg` at
+ * all (`buildModuleRoster`'s own doc comment).
  */
-function BuildingsModulesPage({ color, leaderSlug }: { color: string; leaderSlug: LeaderSlug }) {
-  const buildingIds = useBuildingsOnOffer()
-  const moduleOffers = useModulesOnOffer()
+function BuildingsModulesPage({
+  race,
+  color,
+  leaderSlug,
+  tracks,
+}: {
+  race: Race
+  color: string
+  leaderSlug: LeaderSlug
+  tracks: BuildingTrack[]
+}) {
+  const buildingLevels = useGameStore((s) => s.localPlayer.buildingLevels)
   const buildingsCatalog = useGameStore((s) => s.catalog.buildings)
   const modulesCatalog = useGameStore((s) => s.catalog.modules)
-  // [Iteration 6, Stream J4, doc 12 §5.2] Modules carry a real `<inPlay>/<total>` — buildings
-  // don't (doc 12 §4: a maxed building shows "Max Level" instead, a later milestone's concern), so
-  // only the module tile below is passed an `inPlay` prop.
   const catalog = useGameStore((s) => s.catalog)
   const localPlayer = useGameStore((s) => s.localPlayer)
+
+  const buildingRoster = buildBuildingRoster(buildingsCatalog, tracks, buildingLevels, race)
+  const moduleRoster = buildModuleRoster(modulesCatalog, race)
 
   return (
     <>
       <div className="build-modal__units">
         <h3 className="build-modal__subtitle">Buildings</h3>
         <div className="build-modal__unit-grid">
-          {buildingIds.map((id) => {
-            const entry = buildingsCatalog[id]
-            const printedName = entry?.printedName ?? id
-            const level = entry?.level
-            const file = level !== undefined ? buildingMarkerFileForLevel(printedName, level) : ''
+          {buildingRoster.map((building) => {
+            const file = buildingMarkerFileForLevel(building.printedName, building.level)
             // Processed FRONT-FACE crop (`buildingMarkerFrontArt`) — this is the flat 2D tile, the
             // same art family `TrackTab` already uses for the same reason (see that component's
             // own header on why the raw two-sided scan looks broken here).
             const src = file ? buildingMarkerFrontArt(leaderSlug, file) : ''
             return (
               <PurchaseTile
-                key={id}
+                key={building.printedName}
                 kind="building"
-                buildingDefId={id}
-                label={printedName}
-                cost={buildingCost(id, buildingsCatalog)}
+                buildingDefId={building.buildingDefId}
+                label={building.printedName}
+                cost={building.cost}
+                maxed={!inventoryBuildingDraggability({ maxed: building.maxed }).draggable}
                 src={src}
                 color={color}
               />
             )
           })}
-          {buildingIds.length === 0 && <p className="build-modal__empty">no buildings available this order</p>}
+          {buildingRoster.length === 0 && <p className="build-modal__empty">no buildings known for this race</p>}
         </div>
       </div>
 
@@ -395,7 +451,7 @@ function BuildingsModulesPage({ color, leaderSlug }: { color: string; leaderSlug
       <div className="build-modal__units">
         <h3 className="build-modal__subtitle">Modules</h3>
         <div className="build-modal__unit-grid">
-          {moduleOffers.map((offer) => {
+          {moduleRoster.map((offer) => {
             const key = `${offer.race}:${offer.type}`
             const file = moduleMarkerFile(offer.race, offer.type)
             // Processed FRONT-FACE crop (`moduleMarkerFrontArt`, hand-verified table in
@@ -416,14 +472,14 @@ function BuildingsModulesPage({ color, leaderSlug }: { color: string; leaderSlug
                 kind="module"
                 moduleDefId={offer}
                 label={MODULE_DISPLAY_NAME[offer.type]}
-                cost={moduleCost(offer, modulesCatalog)}
+                cost={offer.cost}
                 src={src}
                 color={color}
                 inPlay={moduleInPlayTotal(catalog, localPlayer, offer.race, offer.type)}
               />
             )
           })}
-          {moduleOffers.length === 0 && <p className="build-modal__empty">no modules available this order</p>}
+          {moduleRoster.length === 0 && <p className="build-modal__empty">no modules known for this race</p>}
         </div>
       </div>
     </>
@@ -712,7 +768,9 @@ export function BuildingModal({
         <UnitsPage race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} />
       )}
       {cardFundedPage && <CardFundedTechnologyPage color={color} />}
-      {effectivePage === 'UPGRADES' && <BuildingsModulesPage color={color} leaderSlug={leaderSlug} />}
+      {effectivePage === 'UPGRADES' && (
+        <BuildingsModulesPage race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} />
+      )}
       {effectivePage === 'BASE' && <BasePage race={race} color={color} leaderSlug={leaderSlug} raceCosts={raceCosts} />}
       {isStrategy && <StrategyPage />}
       {technologyPage && <TechnologyPage color={color} />}

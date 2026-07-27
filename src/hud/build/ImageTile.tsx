@@ -20,8 +20,19 @@
  * `kind: 'unit'` is intentionally NOT supported here (no `unitDefId` prop) — units always render
  * via `ModelTile`; this component covers `'worker'`/`'transport'` and (Iteration 5, Stream 8 part
  * C, doc 09 §3.5/§11.1) `'building'`/`'module'`/`'base'` — the Buildings/Modules/Base pages' own
- * purchasable tiles, sourced from `legal` (never the catalog) and dragged into the staging
- * through this SAME `target: 'toStaging'` path, no new drag controller.
+ * purchasable tiles, dragged into the staging through this SAME `target: 'toStaging'` path, no new
+ * drag controller. (Iteration 6, Stream J5 — doc `.../iteration6/12-inventory-overlay.md` §4: the
+ * roster these tiles come from is now the catalog, not `legal` — see `BuildingModal.tsx`'s
+ * `BuildingsModulesPage`.)
+ *
+ * **Iteration 6, Stream J5 (doc 12 §4)**: gained a `locked` state, additive and defaulting to
+ * `false` — every pre-J5 call site (worker, transport, and every unmaxed building/module/base)
+ * renders byte-identically. Mirrors `ModelTile`'s identical `locked`/`hint` pair (doc 12 §3.3)
+ * exactly, for the SAME reason and the same DOM/class vocabulary — the only consumer that ever sets
+ * it is the Buildings page's MAXED tile (`BuildingModal.tsx`'s `PurchaseTile`, `maxed` prop):
+ * greyed, not a drag source, `hint` reading `'Max Level'` instead of a printed catalog rule. It is a
+ * STRUCTURAL fact ("there is no next level to buy"), never a `legal` read — see
+ * `buildingsModulesRoster.inventoryBuildingDraggability`'s own doc comment.
  */
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { Race } from '../../engine/types'
@@ -36,6 +47,8 @@ export function ImageTile({
   src,
   buildingDefId,
   moduleDefId,
+  locked = false,
+  hint,
 }: {
   kind: Exclude<PlacedItemKind, 'unit'>
   label: string
@@ -48,6 +61,12 @@ export function ImageTile({
   /** `kind: 'module'` only — the composite `ModuleDefId` (`{race, type}`, never stringified — see
    *  `buildComposition.ts`'s header on this point). */
   moduleDefId?: { race: Race; type: ModuleType }
+  /** [J5, doc 12 §4] Structurally locked — greyed and not a drag source. Defaults to `false`, so
+   *  every pre-J5 call site is unchanged. */
+  locked?: boolean
+  /** [J5, doc 12 §4] The printed reason a locked tile is locked (`'Max Level'` for a maxed
+   *  building). Ignored when `locked` is false. */
+  hint?: string
 }) {
   const { startDrag } = useBuildDrag()
 
@@ -65,17 +84,20 @@ export function ImageTile({
 
   return (
     <div
-      className="build-model-tile"
+      className={`build-model-tile${locked ? ' build-model-tile--locked' : ''}`}
       role="button"
-      tabIndex={0}
-      aria-label={`Drag ${label} into the staging`}
-      title={label}
-      onPointerDown={onPointerDown}
+      tabIndex={locked ? -1 : 0}
+      aria-disabled={locked || undefined}
+      aria-label={locked ? `${label} — locked. ${hint ?? ''}`.trim() : `Drag ${label} into the staging`}
+      title={locked ? (hint ? `${label} — ${hint}` : label) : label}
+      // No handler at all when locked — not a disabled one, mirroring `ModelTile`'s identical rule.
+      onPointerDown={locked ? undefined : onPointerDown}
     >
       <div className="build-model-tile__canvas">
         <img className="build-model-tile__image" src={src} alt="" draggable={false} />
       </div>
       <span className="build-model-tile__label">{label}</span>
+      {locked && hint && <span className="build-model-tile__hint">{hint}</span>}
     </div>
   )
 }
