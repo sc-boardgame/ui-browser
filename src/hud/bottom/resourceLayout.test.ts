@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { planetId } from '../../engine/types'
 import type { ResourceCardState } from '../../engine/types'
 import {
+  depletionLabel,
   groupResources,
   RESOURCE_BLANK_ASSET_PX,
   RESOURCE_FIELD_ANCHORS,
@@ -13,6 +14,7 @@ import {
   WORKERPOOL_ASSET_PX,
   workerPoolHalfCenters,
   workerPoolHeightPx,
+  worstDepletionOfType,
 } from './resourceLayout'
 
 function card(
@@ -213,5 +215,59 @@ describe('unavailableWorkerYOffsetPx', () => {
   it('is a modest fraction of the strip height (a "small" offset, not a large one)', () => {
     expect(UNAVAILABLE_WORKER_Y_OFFSET_FRACTION).toBeGreaterThan(0)
     expect(UNAVAILABLE_WORKER_Y_OFFSET_FRACTION).toBeLessThan(0.5)
+  })
+})
+
+// --- depletion indicators (sc-boardgame/ui-browser#9) ---
+describe('depletionLabel', () => {
+  it('is undefined for NONE — nothing to show, additive-only', () => {
+    expect(depletionLabel('NONE')).toBeUndefined()
+  })
+
+  it('is undefined for undefined — same as NONE', () => {
+    expect(depletionLabel(undefined)).toBeUndefined()
+  })
+
+  it('has a distinct label for PARTIALLY_DEPLETED', () => {
+    expect(depletionLabel('PARTIALLY_DEPLETED')).toBe('Partially depleted')
+  })
+
+  it('has a distinct label for FULLY_DEPLETED', () => {
+    expect(depletionLabel('FULLY_DEPLETED')).toBe('Fully depleted')
+  })
+})
+
+describe('worstDepletionOfType', () => {
+  it('is NONE for an empty card list', () => {
+    expect(worstDepletionOfType([], 'crystal')).toBe('NONE')
+  })
+
+  it('is NONE when every card of that type is undepleted', () => {
+    const cards = [
+      card({ id: 'a', planetId: planetId('tarsonis'), type: 'crystal', depletionState: 'NONE' }),
+      card({ id: 'b', planetId: planetId('tarsonis'), type: 'crystal' }), // depletionState absent
+    ]
+    expect(worstDepletionOfType(cards, 'crystal')).toBe('NONE')
+  })
+
+  it('reduces several same-type cards to the single worst state present', () => {
+    const cards = [
+      card({ id: 'a', planetId: planetId('tarsonis'), type: 'crystal', depletionState: 'NONE' }),
+      card({ id: 'b', planetId: planetId('tarsonis'), type: 'crystal', depletionState: 'PARTIALLY_DEPLETED' }),
+      card({ id: 'c', planetId: planetId('vyctorv'), type: 'crystal', depletionState: 'FULLY_DEPLETED' }),
+    ]
+    expect(worstDepletionOfType(cards, 'crystal')).toBe('FULLY_DEPLETED')
+  })
+
+  it('ignores cards of the other type', () => {
+    const cards = [card({ id: 'a', planetId: planetId('tarsonis'), type: 'gas', depletionState: 'FULLY_DEPLETED' })]
+    expect(worstDepletionOfType(cards, 'crystal')).toBe('NONE')
+  })
+
+  it('ignores isDefault (permanent-resource header) cards regardless of their own depletionState', () => {
+    const cards = [
+      card({ id: 'default-crystal', planetId: planetId(''), type: 'crystal', isDefault: true, depletionState: 'FULLY_DEPLETED' }),
+    ]
+    expect(worstDepletionOfType(cards, 'crystal')).toBe('NONE')
   })
 })

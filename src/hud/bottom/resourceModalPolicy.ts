@@ -7,7 +7,14 @@
  * modal gains a THIRD mode rather than staying a boolean. Kept as a pure module (the repo's "pure
  * module + test over a component test" convention) so the gating seam is unit-testable without
  * mounting `ResourceModal`.
+ *
+ * (sc-boardgame/ui-browser#9) Also home to `stagingForceMineHint` — the pure text-formatting half
+ * of surfacing a staged card's force-mine consequence, split out from `classifyStaging`
+ * (`live/paymentClassification.ts`, which does the actual classification and is the one place
+ * allowed to touch `sc-console/core`) purely so this module's own convention — pure, unit-tested,
+ * no `sc-console/core` import — holds for the formatting half too.
  */
+import type { ForceMineOutcome } from '../../live/paymentClassification'
 
 export type ResourceModalMode = 'mock' | 'staging' | 'readonly'
 
@@ -29,3 +36,32 @@ export const RESOURCE_MODAL_LIVE_HINT =
 
 /** The one-line footer hint shown in `'staging'` mode (doc 03 §4's exact wording). */
 export const RESOURCE_MODAL_STAGING_HINT = 'drag workers onto resources to pay for this build'
+
+/**
+ * The terse per-card tail shown next to a staged card in `'staging'` mode ONLY (`undefined` in
+ * every other mode, and for `'NORMAL'`/`undefined` outcomes — nothing special to say). Mirrors
+ * `sc-console/core`'s own `optionLine`/`forceMineLabel` wording closely enough that a player
+ * switching between this HUD and the console sees the same consequence described the same way,
+ * without importing that (non-exported) formatter — this repo's own short-form instead.
+ */
+export function stagingForceMineHint(mode: ResourceModalMode, outcome: ForceMineOutcome | undefined): string | undefined {
+  if (mode !== 'staging') return undefined
+  switch (outcome) {
+    case 'SINGLE_FORCE_MINE':
+      return 'force mine — card will be partially depleted'
+    case 'DOUBLE_FORCE_MINE_FULL_DEPLETE':
+      return 'force mine — FULL DEPLETE (card destroyed)'
+    case 'ILLEGAL':
+      return 'illegal — will be rejected'
+    default:
+      return undefined // 'NORMAL', or undefined (capacity unknown) — nothing to show
+  }
+}
+
+/** True for the two outcomes severe enough to warrant the "full depletion" red rather than the
+ *  milder "single force mine" amber — destroying the card (`DOUBLE_FORCE_MINE_FULL_DEPLETE`) or
+ *  an assignment the server will reject outright (`ILLEGAL`). `false` for `'SINGLE_FORCE_MINE'`
+ *  and for `undefined`/`'NORMAL'` (nothing severe to flag either way). */
+export function isSevereForceMineOutcome(outcome: ForceMineOutcome | undefined): boolean {
+  return outcome === 'DOUBLE_FORCE_MINE_FULL_DEPLETE' || outcome === 'ILLEGAL'
+}
