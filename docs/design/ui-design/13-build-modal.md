@@ -957,6 +957,63 @@ The parking→map drag band (`buildLayout.ts`'s header comment, roughly `x ∈ [
 **Tests**: `src/hud/build/buildLayout.test.ts` (new — the `bottom`/`height: 'auto'` pair on the two
 fixed placements, `top` left unchanged, and the `PARKING_PLACEMENT` negative check).
 
+### 13.14 Iteration 6, Stream D1 — the overlay opens itself when a Build order executes
+
+Docs `.../iteration6/06-build-resource-modal-fixes.md` §1. Independent of D2 (§13.13); a one-line
+addition to an existing effect, the cheapest item in the iteration.
+
+**Before this.** The overlay opened only from the bottom-bar **Build** button
+(`hud/bottom/BuildableUnits.tsx`'s `openBuildOverlay = useBuildStore((s) => s.openOverlay)`).
+Executing a Build order on the map opened nothing — the player had to go find and click the button
+themselves, even though §13.11 already derives the overlay's visible PAGE from the live wire view's
+`Frame.BuildFrame.step` the moment a Build order is open.
+
+**The fix: make the existing step-change effect symmetric.** `BuildOverlay.tsx`'s effect (§13.11
+§2.1) already ran `handleBuildStepChange(prev, page, ...)` on every derived-page change and, on a
+real transition landing at `page === null`, closed the overlay (the order closed). The new
+`buildStepFlow.ts` function `buildOverlayLifecycleAction(prevPage, nextPage, changed):
+'open'|'close'|'none'` names both halves of that same decision from one (prev, next, changed)
+observation: `'close'` on a real transition into "no page" (unchanged behaviour), and `'open'` on a
+real transition FROM "no page" TO some page — a fresh Build order just opened for this viewer. The
+component now calls `openOverlay()` on `'open'` exactly as it already called `closeOverlay()` on
+`'close'`.
+
+**Three properties fall out for free, mirroring doc 06 §1.2:**
+
+1. **It fires on a real transition only** (`changed`), never on steady state. Dismissing the
+   overlay with its own `×` while the Build order stays open does not change the derived `page`, so
+   `changed` is `false` and neither branch fires — the overlay does not spring back. This is the
+   regression an auto-open most invites, and it is pinned by
+   `buildOverlayLifecycleAction`'s own tests (below), not left to be discovered live.
+2. **The resource modal comes along automatically, no second change needed.** `BuildOverlay.tsx`'s
+   OTHER effect (Iteration 4, item 1) already opens the resource detail modal
+   (`uiStore.openResourceModal('build')`) whenever `open` becomes `true` and closes it on cleanup —
+   so `openOverlay()` alone satisfies both halves of "build and resource overview modal open
+   automatically."
+3. **Mock mode is untouched.** `useBuildPage()` returns `null` unconditionally in mock mode (gated
+   at the hook's own entry via `useIsLiveMode()`), so `prevPage`/`nextPage` are always both `null`,
+   `changed` is always `false`, and `buildOverlayLifecycleAction` never returns anything but
+   `'none'` there.
+
+**The mount-time ordering caveat, made explicit.** `prevPageRef` (§13.11 §2.1) is seeded with the
+FIRST observed page, not `null`, so mounting onto an already-open Build step is never mistaken for a
+transition — this is what makes property 1 above hold on every render, including the first. One
+documented consequence: **a player who reloads the browser mid-Build-order does not get an
+auto-open**, because from this component's first render there is nothing to compare against. That is
+an accepted trade-off (the Build button still opens the overlay manually; auto-reopening a modal
+under a player who just reloaded would be its own annoyance), not an oversight, and it is pinned by
+a test rather than left for a future reader to "fix" back into the spring-back bug property 1 avoids.
+
+`<BuildOverlay/>` is confirmed mounted unconditionally by its parent
+(`hud/bottom/BuildableUnits.tsx` renders it as a plain sibling of the tile grid, never behind an
+`if`) — required for this effect to observe a step change while the overlay is currently closed,
+which an auto-*open* needs and an auto-*close* (already open, by definition) never had to.
+
+**Tests**: `src/live/buildStepFlow.test.ts`'s new `describe('buildOverlayLifecycleAction', ...)` —
+the `null → 'UNITS'` (and other pages) open case, steady-state non-open, page-to-page transitions
+staying `'none'`, the `'UNITS' → null` close case unregressed, the mock-mode always-`null/null/false`
+case named explicitly, and the mount-with-a-page-already-open (`prevPageRef` seeding) case.
+
 ---
 
 [← 12 · The live map](./12-live-map.md) · [Overview](../ui-design.md)
