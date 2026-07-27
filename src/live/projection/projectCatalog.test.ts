@@ -438,3 +438,110 @@ describe('uiRaceToWireRace / wireRaceToUiRace', () => {
     expect(uiRaceToWireRace('zerg')).toBe('ZERG')
   })
 })
+
+// ── Iteration 6, Stream H2 (doc `.../iteration6/10-technology-purchase.md` §5.1) ────────────────
+//
+// The id-space bridge, and the two pins the doc asks for by name. A `PurchaseTechnology` gives the
+// client ONLY a `techName` (space 1); `<Card>` needs a `CardId` (space 2); the art manifest resolves
+// by printed name (space 3). The Iteration-4 postmortem's bug — one consumer keyed on a stripped id
+// while everyone else used the raw one — survived a fully green suite, so these are deliberate.
+
+function technologyCatalog(cards: CatalogJson['cards']): CatalogIndex {
+  const raw: CatalogJson = {
+    schemaVersion: 16,
+    cards,
+    units: [],
+    planets: [],
+    normalOrderTokenCounts: [],
+    specialOrderTokenCounts: [],
+    buildings: [],
+    workers: [],
+    transports: [],
+    bases: [],
+    modules: [],
+    resourceCards: [],
+    permanentResources: [],
+    eventCards: [],
+    combatCardHandLimit: [],
+    ordersPerRound: 0,
+    factionCardPool: [],
+    startingUnits: [],
+    startingWorkers: [],
+    startingTransports: [],
+    eventDeckRemovalCounts: [],
+    moduleSpaceLimit: [],
+    specialVictoryObjectives: [],
+  }
+  return new CatalogIndex(raw)
+}
+
+const techCard = (id: number, name: string, mineral: number, gas: number): CatalogJson['cards'][number] => ({
+  kind: 'TechnologyCard',
+  id,
+  printedName: name,
+  techName: name,
+  cost: { mineral, gas },
+  outcome: { kind: 'PermanentPlayAreaEffect' },
+  cardText: '',
+})
+
+describe('projectCatalog technologyCardIds (doc 10 §5.1)', () => {
+  it('maps a technology card`s techName to its CardId', () => {
+    const c = projectCatalog(catalog)
+    // The sample catalog's one TechnologyCard: 'Bunker', id 31, riding in RAYNOR's own pool.
+    expect(c.technologyCardIds?.['Bunker']).toBe(cardId(31))
+  })
+
+  it('names only TECHNOLOGY cards — a Standard/Reinforcement card never enters this map', () => {
+    const c = projectCatalog(catalog)
+    expect(Object.keys(c.technologyCardIds ?? {})).toEqual(['Bunker'])
+    expect(c.technologyCardIds?.['Assault']).toBeUndefined() // a Standard card in the same catalog
+  })
+
+  /**
+   * §5.1's identity assumption, pinned: `printedName === techName` for every technology card
+   * (`CatalogFixtures` builds each as `new CardDef.TechnologyCard(id, spec.name(), spec.name(), …)`).
+   * The art manifest resolves BY PRINTED NAME while `legal` names technologies BY techName — the day
+   * those diverge, art silently mis-resolves, so this must fail loudly instead.
+   */
+  it('pins printedName === techName for every technology card in the catalog', () => {
+    for (const card of catalog.raw.cards ?? []) {
+      if (card.kind !== 'TechnologyCard') continue
+      expect(card.printedName).toBe(card.techName)
+    }
+  })
+
+  /**
+   * Id-space pin (1 → 2): a `techName` resolves to exactly ONE `CardDef`, and that `CardDef` is the
+   * one the map names. Mirrors `unitDefSpaces.test.ts`'s role for the unit id spaces.
+   */
+  it('id-space pin: every named CardId resolves to exactly one CardDef, with the matching name', () => {
+    const c = projectCatalog(catalog)
+    for (const [techName, id] of Object.entries(c.technologyCardIds ?? {})) {
+      const matching = Object.values(c.cards).filter((def) => def.id === id)
+      expect(matching).toHaveLength(1)
+      expect(matching[0]!.name).toBe(techName)
+    }
+  })
+
+  /**
+   * Doc 10 §5's ambiguity, from the id side: the shipped catalog carries several cards for one
+   * printed name at DIFFERENT costs. The map picks the LOWEST id — mirroring the engine's own choice
+   * of representative copy — so the face shown is the design the engine would price.
+   *
+   * **This map is display-only.** Nothing reads a cost through it; that is exactly why two designs
+   * disagreeing on price is harmless here (the cost comes from the offered command's own payment,
+   * `live/technologyCost.ts`). If a future change starts pricing through this map, this comment and
+   * `technologyCost`'s own tests are the two places that say why it must not.
+   */
+  it('picks the LOWEST CardId when one techName has several copies at different costs', () => {
+    const projected = projectCatalog(
+      technologyCatalog([techCard(77, 'Cloaking Field', 0, 2), techCard(42, 'Cloaking Field', 0, 1)]),
+    )
+    expect(projected.technologyCardIds?.['Cloaking Field']).toBe(cardId(42))
+  })
+
+  it('mock mode carries an empty map (the Technology page is live-only, doc 10 §10)', () => {
+    expect(mockCatalog.technologyCardIds).toEqual({})
+  })
+})

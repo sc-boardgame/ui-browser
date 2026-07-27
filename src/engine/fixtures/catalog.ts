@@ -197,4 +197,7 @@ export const mockCatalog: Catalog = {
   // build a tile from in the first place, so there is nothing truthful for these maps to hold.
   buildings: {},
   modules: {},
+  // Doc 10 §10, same reason one line up: the Technology page is live-only (no `legal` list and no
+  // `ResearchFrame` without a seat), so mock mode has no technology to name a card for.
+  technologyCardIds: {},
 }

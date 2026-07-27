@@ -29,6 +29,7 @@ import type {
   BuildingTrack,
   Catalog,
   CardDef,
+  CardId,
   ModuleCatalogEntry,
   PlanetMeta,
   Race,
@@ -93,6 +94,42 @@ function combatCardArtById(catalog: CatalogIndex): ReadonlyMap<number, string> {
     }
   }
   return byId
+}
+
+/**
+ * `techName` → the `CardId` of that design's LOWEST-id copy in the catalog (Iteration 6, Stream H2
+ * — doc 10 §5.1's id-space bridge, spaces 1 → 2).
+ *
+ * **What this is for, and what it must never be used for.** An offered `PurchaseTechnology` gives
+ * the client ONLY a `techName` — a bare printed design name (space 1). `<Card>` needs a `CardId`
+ * (space 2), and there is no `technologyByName()` accessor on `CatalogIndex`, so the only route is
+ * a scan of `catalog.raw.cards` for a `TechnologyCard` with a matching `techName`. Doing it once
+ * here, rather than per component, is doc 10 §5.1's own instruction — the Iteration-4 id-space
+ * postmortem is what that instruction is defending against.
+ *
+ * **DISPLAY ONLY. Never read `.cost` through this map.** A technology's price is *not* determined
+ * by its name — the shipped catalog carries two `Cloaking Field` designs at different costs and the
+ * engine prices from the lowest-`CardId` copy in the player's own (redacted) deck. The cost the UI
+ * shows and pays comes from the offered command's own payment (`live/technologyCost.ts`, doc 10
+ * §5); nothing anywhere resolves a cost through this map, and a reviewer should treat any
+ * `technologyCardIds[...]`-then-`.cost` as a defect.
+ *
+ * Lowest id wins for a name with several copies, mirroring the engine's own choice of representative
+ * copy — so the card face shown is the design the engine would price, not an arbitrary sibling.
+ * `printedName === techName` in the shipped data (`CatalogFixtures` constructs every technology card
+ * as `new CardDef.TechnologyCard(id, spec.name(), spec.name(), …)`), which is what lets the art
+ * manifest (doc 10 §8, a sibling stream) resolve by printed name against the SAME `CardDef` this
+ * map points at — pinned by `projectCatalog.test.ts` so the day that stops being true it fails
+ * loudly rather than silently mis-resolving art.
+ */
+function technologyCardIdsByTechName(catalog: CatalogIndex): Record<string, CardId> {
+  const byName: Record<string, CardId> = {}
+  for (const c of catalog.raw.cards ?? []) {
+    if (c.kind !== 'TechnologyCard') continue
+    const existing = byName[c.techName]
+    if (existing === undefined || c.id < existing) byName[c.techName] = cardId(c.id)
+  }
+  return byName
 }
 
 /** The three playable races, wire-side, in a stable iteration order — used to build every
@@ -291,5 +328,6 @@ export function projectCatalog(catalog: CatalogIndex): Catalog {
     raceBuildCosts: projectRaceBuildCosts(catalog),
     buildings: projectBuildingCatalog(catalog),
     modules: projectModuleCatalog(catalog),
+    technologyCardIds: technologyCardIdsByTechName(catalog),
   }
 }
