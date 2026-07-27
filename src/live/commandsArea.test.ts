@@ -40,13 +40,17 @@ describe('COMMANDS_AREA_TIERS / EXCLUDED_COMMAND_TYPES — the drift alarm (doc 
     }
   })
 
-  // [M11] The Strategy family bend (doc 07 §4(b), README §5 decision 4) means the "no editable
-  // aspect" rule is no longer exceptionless — it now has EXACTLY two named exceptions. Asserting
-  // the exception set by name (not just "some entries may be editable") keeps this a drift alarm
-  // rather than a rule that quietly stopped meaning anything.
-  const STRATEGY_BEND_EXCEPTIONS = new Set<CommandType>(['UseIndustrialStrategy', 'UseSpecializedStrategy'])
+  // [M11, narrowed by the iteration6 integration fix — two-surfaces defect, commandsArea.ts's
+  // header CORRECTION] The Strategy family bend (doc 07 §4(b), README §5 decision 4) means the "no
+  // editable aspect" rule is no longer exceptionless — but it now has EXACTLY ONE named exception,
+  // not two: `UseIndustrialStrategy` moved back out to `EXCLUDED_COMMAND_TYPES` (its editable
+  // aspect is a PAYMENT, which belongs on the overlay's Strategy page, doc 11 §2–§4 — see
+  // commandsArea.ts's header for the full account of the two-Decline-buttons/two-submit-paths
+  // defect this fixes). Asserting the exception set by name (not just "some entries may be
+  // editable") keeps this a drift alarm rather than a rule that quietly stopped meaning anything.
+  const STRATEGY_BEND_EXCEPTIONS = new Set<CommandType>(['UseSpecializedStrategy'])
 
-  it('no COMMANDS_AREA_TIERS entry carries an editable aspect, EXCEPT the two named Strategy-bend exceptions (doc 07 §1\'s rule, M11)', () => {
+  it('no COMMANDS_AREA_TIERS entry carries an editable aspect, EXCEPT the one named Strategy-bend exception (doc 07 §1\'s rule, M11, narrowed by the integration fix)', () => {
     for (const type of Object.keys(COMMANDS_AREA_TIERS)) {
       const needsConfirm = commandTypeNeedsConfirm(type as CommandType)
       if (STRATEGY_BEND_EXCEPTIONS.has(type as CommandType)) {
@@ -57,9 +61,19 @@ describe('COMMANDS_AREA_TIERS / EXCLUDED_COMMAND_TYPES — the drift alarm (doc 
     }
   })
 
-  it('UseIndustrialStrategy/UseSpecializedStrategy are classified prompted — the Strategy-family bend (M11, doc 07 §4(b))', () => {
-    expect(COMMANDS_AREA_TIERS.UseIndustrialStrategy).toBe('prompted')
+  // [integration fix, commandsArea.ts's header CORRECTION] Deliberately changed from the M11
+  // version of this test, which asserted BOTH `UseIndustrialStrategy` and `UseSpecializedStrategy`
+  // were classified `'prompted'`. `UseIndustrialStrategy` moved to `EXCLUDED_COMMAND_TYPES` — its
+  // payment belongs on the overlay's Strategy page (doc 11 §2–§4), and offering it as a bar button
+  // too was a second, independent submit path for the same command plus a duplicate Decline button
+  // (see this file's own "each Strategy command exactly one surface" describe block below for the
+  // full pin).
+  it('UseSpecializedStrategy is classified prompted — the Strategy-family bend (M11, doc 07 §4(b)); UseIndustrialStrategy/DeclineStrategyChoice are NOT (integration fix)', () => {
     expect(COMMANDS_AREA_TIERS.UseSpecializedStrategy).toBe('prompted')
+    expect(Object.hasOwn(COMMANDS_AREA_TIERS, 'UseIndustrialStrategy')).toBe(false)
+    expect(Object.hasOwn(COMMANDS_AREA_TIERS, 'DeclineStrategyChoice')).toBe(false)
+    expect(Object.hasOwn(EXCLUDED_COMMAND_TYPES, 'UseIndustrialStrategy')).toBe(true)
+    expect(Object.hasOwn(EXCLUDED_COMMAND_TYPES, 'DeclineStrategyChoice')).toBe(true)
   })
 
   it('DiscardCombatCards is excluded, never admitted alongside its Strategy siblings (decision 4 names it as the exception)', () => {
@@ -159,7 +173,12 @@ describe('promptedCommandTypes — the seat-aware read (doc 07 §3.3)', () => {
     expect(promptedCommandTypes(wireViewWithFrame(otherStep), 'p1').has('DeclineEventCards')).toBe(false)
   })
 
-  it('RegroupingFrame: DeclineStrategyChoice/UseProgressiveStrategy share pendingStrategyChoices', () => {
+  // [integration fix, commandsArea.ts's header CORRECTION] Deliberately changed from the M11
+  // version of this test, which also asserted `DeclineStrategyChoice` was prompted off this same
+  // roster. `DeclineStrategyChoice` no longer is — it duplicated the overlay Strategy page's own
+  // Decline button (doc 11 §3); that page is now its one surface. `UseProgressiveStrategy` needs
+  // no editable aspect and keeps its bar button unchanged.
+  it('RegroupingFrame: UseProgressiveStrategy is prompted off pendingStrategyChoices; DeclineStrategyChoice is NOT (integration fix)', () => {
     const frame = {
       '@kind': 'RegroupingFrame',
       step: 'PLAY_EVENT_CARDS',
@@ -167,15 +186,19 @@ describe('promptedCommandTypes — the seat-aware read (doc 07 §3.3)', () => {
       pendingStrategyChoices: ['p1'],
     }
     const mine = promptedCommandTypes(wireViewWithFrame(frame), 'p1')
-    expect(mine.has('DeclineStrategyChoice')).toBe(true)
     expect(mine.has('UseProgressiveStrategy')).toBe(true)
-    expect(promptedCommandTypes(wireViewWithFrame(frame), 'p2').has('DeclineStrategyChoice')).toBe(false)
+    expect(mine.has('DeclineStrategyChoice')).toBe(false)
+    expect(promptedCommandTypes(wireViewWithFrame(frame), 'p2').has('UseProgressiveStrategy')).toBe(false)
   })
 
-  // [M11, doc 07 §4(b)] UseIndustrialStrategy/UseSpecializedStrategy share the SAME roster as
-  // DeclineStrategyChoice/UseProgressiveStrategy — pendingStrategyChoices names the player who
-  // owes the whole 4-way choice, not a per-command field.
-  it('RegroupingFrame: UseIndustrialStrategy/UseSpecializedStrategy are prompted off the SAME pendingStrategyChoices roster (M11)', () => {
+  // [M11, doc 07 §4(b), narrowed by the integration fix] UseSpecializedStrategy shares the SAME
+  // roster as UseProgressiveStrategy — pendingStrategyChoices names the player who owes SOME
+  // Strategy decision, not a per-command field. UseIndustrialStrategy no longer shares this
+  // treatment (see this file's own "each Strategy command exactly one surface" describe block
+  // below): it moved to the overlay's Strategy page, whose OWN gate additionally checks presence
+  // in `legal` (`buildStepFlow.overlayPageForFrame`) because this roster alone can't tell the
+  // Industrial sub-case apart from Specialized/Progressive.
+  it('RegroupingFrame: UseSpecializedStrategy is prompted off the pendingStrategyChoices roster; UseIndustrialStrategy is NOT (integration fix)', () => {
     const frame = {
       '@kind': 'RegroupingFrame',
       step: 'PLAY_EVENT_CARDS',
@@ -183,7 +206,7 @@ describe('promptedCommandTypes — the seat-aware read (doc 07 §3.3)', () => {
       pendingStrategyChoices: ['p1'],
     }
     const mine = promptedCommandTypes(wireViewWithFrame(frame), 'p1')
-    expect(mine.has('UseIndustrialStrategy')).toBe(true)
+    expect(mine.has('UseIndustrialStrategy')).toBe(false)
     expect(mine.has('UseSpecializedStrategy')).toBe(true)
 
     const theirs = promptedCommandTypes(wireViewWithFrame(frame), 'p2')
@@ -264,11 +287,31 @@ describe('commandsAreaEntries — filtering `legal` (doc 07 §5/§7)', () => {
     })
   })
 
-  it('two DeclineStrategyChoice candidates (different cards) yield two entries, not one', () => {
-    const a = cmd({ '@type': 'DeclineStrategyChoice', player: 'p1', card: 'ec-1' })
-    const b = cmd({ '@type': 'DeclineStrategyChoice', player: 'p1', card: 'ec-2' })
-    const prompted = new Set<CommandType>(['DeclineStrategyChoice'])
+  // [integration fix, commandsArea.ts's header CORRECTION] Deliberately changed from the M11
+  // version of this test, which used two `DeclineStrategyChoice` candidates as the "one button per
+  // candidate" example. `DeclineStrategyChoice` is excluded from the bar now (its own Decline
+  // button lives on the overlay's Strategy page, doc 11 §3), so it can no longer demonstrate this
+  // property; `ChooseSpecialResearchCapability`'s two-candidate closed enum (doc 07 §4's own "no
+  // pass" note) still can and is still Tier-1 'prompted', unaffected by this fix.
+  it('two ChooseSpecialResearchCapability candidates (different choices) yield two entries, not one', () => {
+    const order = { owner: 'p1' }
+    const a = cmd({ '@type': 'ChooseSpecialResearchCapability', player: 'p1', order, choice: 'DRAW_EVENT_CARD' })
+    const b = cmd({ '@type': 'ChooseSpecialResearchCapability', player: 'p1', order, choice: 'TECH_CARD_TO_HAND' })
+    const prompted = new Set<CommandType>(['ChooseSpecialResearchCapability'])
     expect(commandsAreaEntries([a, b], prompted)).toEqual({ prompted: [a, b], common: [] })
+  })
+
+  // [integration fix] DeclineStrategyChoice is now excluded from COMMANDS_AREA_TIERS entirely
+  // (commandsArea.ts's header CORRECTION) — a stray/forced-true prompted flag naming it must still
+  // never surface it, the same table-membership-gates-everything property §1's own drift alarm
+  // relies on (mirrors the "editable-aspect command never returned, even forced prompted" case
+  // above).
+  it('DeclineStrategyChoice is never returned even when promptedTypes forces it (integration fix — moved to the overlay Strategy page)', () => {
+    const legal = [cmd({ '@type': 'DeclineStrategyChoice', player: 'p1', card: 'ec-1' })]
+    expect(commandsAreaEntries(legal, new Set<CommandType>(['DeclineStrategyChoice']))).toEqual({
+      prompted: [],
+      common: [],
+    })
   })
 
   it('a Tier-2 (common) type is kept unconditionally whenever legal — not gated by promptedTypes', () => {
@@ -276,10 +319,13 @@ describe('commandsAreaEntries — filtering `legal` (doc 07 §5/§7)', () => {
     expect(commandsAreaEntries(legal, new Set())).toEqual({ prompted: [], common: legal })
   })
 
-  // [M11] The bar's two new command types derive their entries from `legal` exactly like every
-  // other Tier-1 type — the classification table change is the only thing that made this possible,
-  // `commandsAreaEntries` itself needed no new branch.
-  it('UseIndustrialStrategy/UseSpecializedStrategy are only kept when promptedTypes names them (M11)', () => {
+  // [M11, narrowed by the integration fix — commandsArea.ts's header CORRECTION] Deliberately
+  // changed from the version of this test that also asserted `UseIndustrialStrategy` was kept when
+  // forced-prompted. It is excluded now (`Object.hasOwn(COMMANDS_AREA_TIERS, 'UseIndustrialStrategy')
+  // === false`, pinned above), so even naming it in `promptedTypes` can never surface it —
+  // `UseSpecializedStrategy` alone derives its entry from `legal` exactly like every other Tier-1
+  // type.
+  it('UseSpecializedStrategy is only kept when promptedTypes names it; UseIndustrialStrategy never is, even forced (integration fix)', () => {
     const industrial = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 'ec-1', payment: [] })
     const specialized = cmd({ '@type': 'UseSpecializedStrategy', player: 'p1', card: 'ec-2', cards: [1, 2] })
     const legal = [industrial, specialized]
@@ -287,13 +333,65 @@ describe('commandsAreaEntries — filtering `legal` (doc 07 §5/§7)', () => {
     expect(commandsAreaEntries(legal, new Set())).toEqual({ prompted: [], common: [] })
     expect(
       commandsAreaEntries(legal, new Set<CommandType>(['UseIndustrialStrategy', 'UseSpecializedStrategy'])),
-    ).toEqual({ prompted: legal, common: [] })
+    ).toEqual({ prompted: [specialized], common: [] })
   })
 
   it('a destroy command is NEVER promoted to the prompted tier, even when 30 are legal (doc 07 §4)', () => {
     const legal = Array.from({ length: 30 }, (_, i) => cmd({ '@type': 'DestroyUnit', player: 'p1', unit: `u${i}` }))
     const maximal = new Set<CommandType>(ALL_COMMAND_TYPES) // as generous as promptedTypes can be
     expect(commandsAreaEntries(legal, maximal)).toEqual({ prompted: [], common: [] })
+  })
+})
+
+// ── Each Strategy command has exactly ONE surface (iteration6 integration fix) ─────────────────
+//
+// The defect this fix closes: `UseIndustrialStrategy` and `DeclineStrategyChoice` used to be
+// offered BOTH by this bar (`COMMANDS_AREA_TIERS`) AND by the overlay's Strategy page
+// (`hud/build/BuildingModal.tsx`'s `StrategyPage`, doc 11 §2–§4) at the same time — two Decline
+// buttons on screen, two independent submit paths for the payment command. This describe block
+// pins the bar's half of the fix directly: of the four Strategy-choice command types, exactly two
+// belong here (`UseProgressiveStrategy`, `UseSpecializedStrategy` — no `editable` payment, or an
+// `editable` cardSet an in-bar menu can compose) and exactly two do not
+// (`UseIndustrialStrategy`, `DeclineStrategyChoice` — the overlay's Strategy page is their one
+// surface, verified from that page's side by `buildStepFlow.test.ts`'s own presence-check tests).
+describe('each Strategy-choice command type has exactly one surface (iteration6 integration fix)', () => {
+  const STRATEGY_FAMILY: CommandType[] = [
+    'UseIndustrialStrategy',
+    'UseProgressiveStrategy',
+    'UseSpecializedStrategy',
+    'DeclineStrategyChoice',
+  ]
+  const BAR_SURFACE = new Set<CommandType>(['UseProgressiveStrategy', 'UseSpecializedStrategy'])
+  const OVERLAY_SURFACE = new Set<CommandType>(['UseIndustrialStrategy', 'DeclineStrategyChoice'])
+
+  it('the bar and the overlay partition the Strategy family — no overlap, no gap', () => {
+    for (const type of STRATEGY_FAMILY) {
+      const inBar = Object.hasOwn(COMMANDS_AREA_TIERS, type)
+      const inOverlayOnly = Object.hasOwn(EXCLUDED_COMMAND_TYPES, type)
+      expect(inBar, `${type} bar membership`).toBe(BAR_SURFACE.has(type))
+      expect(inOverlayOnly, `${type} excluded-from-bar membership`).toBe(OVERLAY_SURFACE.has(type))
+      // Every command type is in exactly one of the two tables (the drift alarm above already
+      // proves this generally); restated here per-type for the Strategy family specifically, since
+      // that is the exact defect being fixed.
+      expect(inBar !== inOverlayOnly, `${type} must be in exactly one of the two tables`).toBe(true)
+    }
+  })
+
+  it("the overlay's two commands carry a NAMED reason pointing at doc 11's Strategy page, not a generic editable-aspect reason", () => {
+    expect(EXCLUDED_COMMAND_TYPES.UseIndustrialStrategy).toMatch(/doc 11/)
+    expect(EXCLUDED_COMMAND_TYPES.DeclineStrategyChoice).toMatch(/doc 11|overlay/)
+  })
+
+  it('promptedCommandTypes never adds either overlay-owned type, even when the roster names the viewer', () => {
+    const frame = {
+      '@kind': 'RegroupingFrame',
+      step: 'PLAY_EVENT_CARDS',
+      owesDiscard: [],
+      pendingStrategyChoices: ['p1'],
+    }
+    const mine = promptedCommandTypes(wireViewWithFrame(frame), 'p1')
+    for (const type of OVERLAY_SURFACE) expect(mine.has(type)).toBe(false)
+    for (const type of BAR_SURFACE) expect(mine.has(type)).toBe(true)
   })
 })
 

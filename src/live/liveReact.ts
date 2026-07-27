@@ -163,12 +163,18 @@ export function useUnitDropHighlight(uiPlanetId: string, areaIndex: number): boo
  * previous live session (`liveStore.clear()` is not yet called on every live-mode exit — see
  * `liveStore.ts`'s own header). Gating at this hook's entry, rather than inside `liveStore`,
  * follows the hookup guide §3.4 rule.
+ *
+ * **Integration-fix correction** (`buildStepFlow.ts`'s own header): `overlayPageForFrame` now also
+ * takes `legal`, because the `'STRATEGY'` page's gate needs a presence-check over it (roster
+ * membership on `pendingStrategyChoices` alone can't distinguish an Industrial-Strategy choice from
+ * a Specialized/Progressive one). This hook always has the real `legal` list, so it always passes it.
  */
 export function useOverlayPage(): OverlayPage | null {
   const live = useIsLiveMode()
   const wireView = useLiveStore((s) => s.wireView)
+  const legal = useLiveStore((s) => s.legal)
   if (!live || !wireView) return null
-  return overlayPageForFrame(wireView)
+  return overlayPageForFrame(wireView, legal ?? [])
 }
 
 /**

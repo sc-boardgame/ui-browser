@@ -2002,30 +2002,23 @@ describe('submitAndReport (exported for live/hud/CommandsArea.tsx, doc 07 §7)',
   })
 })
 
-// ── Iteration 6, M11 (doc 07 §4(b), README §5 decision 4): the Strategy-family bend's own submit
-// path — exported for `live/hud/CommandsArea.tsx`'s two Strategy rows. Unlike `submitAndReport`,
-// this must NEVER touch `consoleStore.pendingConfirm`/`open` for either command type, even though
-// both carry an `editable` aspect — that is the whole point of the bend (doc 07 §1, README §5
-// decision 5: no gesture in this iteration may open the console panel).
-describe('submitStrategyChoice (M11, doc 07 §4(b)) — the Strategy-family console-bypass', () => {
+// ── Iteration 6, M11 (doc 07 §4(b), README §5 decision 4), NARROWED by the iteration6
+//    integration fix (two-surfaces defect — see this function's own doc comment and
+//    commandsArea.ts's header CORRECTION): the Strategy-family bend's own submit path — exported
+//    for `live/hud/CommandsArea.tsx`'s `StrategyCardSetRow`. Unlike `submitAndReport`, this must
+//    NEVER touch `consoleStore.pendingConfirm`/`open`, even though `UseSpecializedStrategy` carries
+//    an `editable` aspect — that is the whole point of the bend (doc 07 §1, README §5 decision 5:
+//    no gesture in this iteration may open the console panel). `UseIndustrialStrategy` used to be
+//    accepted here too (M11); it moved to the overlay's Strategy page
+//    (`submitUseIndustrialStrategyPayment`, tested below) and this function now REJECTS it — see
+//    the dedicated test for that rejection, deliberately changed from the old "submits it verbatim"
+//    expectation.
+describe('submitStrategyChoice (M11, doc 07 §4(b), narrowed by the integration fix) — the Strategy-family console-bypass', () => {
   beforeEach(() => {
     useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
     useLiveStore.getState().clear()
     useLiveToastStore.setState({ toasts: [] })
     setLiveSession(null)
-  })
-
-  it('submits UseIndustrialStrategy verbatim, exactly once, WITHOUT touching the confirm mailbox', async () => {
-    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 'ec-1', payment: [{ key: 'mineral', value: 3 }] })
-    const { session, submit } = recordingSession({ ok: true, events: [] })
-    setLiveSession(session)
-
-    await submitStrategyChoice(offered)
-
-    expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toBe(offered) // same object identity — never reconstructed
-    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
-    expect(useConsoleStore.getState().open).toBe(false)
   })
 
   it('submits a narrowed UseSpecializedStrategy (post-menu withCards) verbatim, exactly once, WITHOUT touching the confirm mailbox', async () => {
@@ -2042,8 +2035,8 @@ describe('submitStrategyChoice (M11, doc 07 §4(b)) — the Strategy-family cons
   })
 
   it('a rejection surfaces through the usual LiveToasts path, same as submitAndReport\'s direct branch', async () => {
-    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 'ec-1', payment: [] })
-    const rejection = { '@kind': 'InsufficientPayment', rule: 'RGP-BG-010' } as unknown as Rejection
+    const offered = cmd({ '@type': 'UseSpecializedStrategy', player: 'p1', card: 'ec-2', cards: [1] })
+    const rejection = { '@kind': 'InvalidCardSet', rule: 'RGP-BG-020' } as unknown as Rejection
     const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
     setLiveSession(session)
 
@@ -2055,15 +2048,27 @@ describe('submitStrategyChoice (M11, doc 07 §4(b)) — the Strategy-family cons
   })
 
   it('is a no-op (no throw, no submit) when there is no session at all', async () => {
-    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 'ec-1', payment: [] })
+    const offered = cmd({ '@type': 'UseSpecializedStrategy', player: 'p1', card: 'ec-2', cards: [1] })
     await expect(submitStrategyChoice(offered)).resolves.toBeUndefined()
   })
 
-  // Deliberately narrow (doc 07 §4(b) bends the rule for the Strategy family ONLY): this must
-  // refuse any other command type, so a future caller can't casually reuse it to bypass the
-  // console confirm flow for an unrelated editable command — DiscardCombatCards above all, which
-  // README §5 decision 4 names explicitly as the one that stays out.
-  it('throws for any command type outside the two named Strategy-bend exceptions', async () => {
+  // [integration fix] Deliberately changed from the M11 version of this test, which named
+  // `UseIndustrialStrategy` as one of TWO accepted exceptions and asserted it submitted verbatim
+  // (see the first `it` above, before this edit). `UseIndustrialStrategy` now belongs to the
+  // overlay's Strategy page (`submitUseIndustrialStrategyPayment`) — offering it a second submit
+  // path here was exactly the two-independent-paths half of the defect this fix closes. This
+  // function must now REJECT it just like any other non-`UseSpecializedStrategy` type.
+  it('throws for UseIndustrialStrategy — it moved to the overlay Strategy page (integration fix)', async () => {
+    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 'ec-1', payment: [] })
+    await expect(submitStrategyChoice(offered)).rejects.toThrow(/UseIndustrialStrategy/)
+  })
+
+  // Deliberately narrow (doc 07 §4(b) bends the rule for the Strategy family ONLY, and now for
+  // UseSpecializedStrategy alone within that family): this must refuse any other command type, so
+  // a future caller can't casually reuse it to bypass the console confirm flow for an unrelated
+  // editable command — DiscardCombatCards above all, which README §5 decision 4 names explicitly
+  // as the one that stays out.
+  it('throws for any command type outside the one named Strategy-bend exception', async () => {
     const discard = cmd({ '@type': 'DiscardCombatCards', player: 'p1', cards: [1] })
     await expect(submitStrategyChoice(discard)).rejects.toThrow(/DiscardCombatCards/)
 

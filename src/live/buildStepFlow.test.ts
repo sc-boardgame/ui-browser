@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { PlayerView as WirePlayerView } from 'sc-console/core'
+import type { Command, PlayerView as WirePlayerView } from 'sc-console/core'
 import {
   buildOverlayLifecycleAction,
   buildPageForStep,
@@ -10,6 +10,13 @@ import {
 // derivation. Imported separately, additively, so the line above (which every pre-existing case in
 // this file depends on) stays byte-for-byte untouched.
 import { overlayPageForFrame } from './buildStepFlow'
+
+/** A legal `UseIndustrialStrategy`, exactly the shape `matchUseIndustrialStrategy`
+ *  (`commandBridge.ts`) selects on — mirrors that module's own test fixtures. Used only by the
+ *  RegroupingFrame -> STRATEGY tests below (integration fix, this module's header CORRECTION): the
+ *  page's gate now needs `legal` to contain this, on top of roster membership. */
+const industrialStrategyLegal = (player = 'p1'): Command[] =>
+  [{ '@type': 'UseIndustrialStrategy', player, card: 5, payment: [] }] as unknown as Command[]
 
 const order = (owner: string, index: number) => ({ owner, type: 'BUILD' as const, special: false, index })
 
@@ -426,12 +433,15 @@ describe('overlayPageForFrame', () => {
 })
 
 // ── overlayPageForFrame: RegroupingFrame -> 'STRATEGY' (Iteration 6, Stream I-a — doc
-//    `.../iteration6/11-strategy-payment.md` §4) ────────────────────────────────────────────────
+//    `.../iteration6/11-strategy-payment.md` §4; TIGHTENED by the iteration6 integration fix,
+//    this module's header CORRECTION) ───────────────────────────────────────────────────────────
 //
 // A THIRD frame kind, with a guard shaped differently from the other two: `RegroupingFrame` has no
 // `order` field at all, so the check is roster MEMBERSHIP (`pendingStrategyChoices.includes
-// (view.player)`), never `top.order.owner === view.player`. These cases are purely ADDITIVE —
-// nothing above this line is touched.
+// (view.player)`), never `top.order.owner === view.player` — PLUS, since that discovery (the
+// integration fix), a presence-check over `legal` for `UseIndustrialStrategy` specifically, because
+// the roster is shared by all three Strategy-choice commands and does NOT by itself mean the
+// Industrial one is offered (this module's header CORRECTION explains why in full).
 
 /** A `RegroupingFrame` fixture. `pendingStrategyChoices` defaults to naming the default viewer
  *  ('p1'), mirroring every other frame fixture's "my own frame" default in this file. */
@@ -446,21 +456,39 @@ function regroupingFrame(step: string, over: Record<string, unknown> = {}) {
 }
 
 describe('overlayPageForFrame: RegroupingFrame -> STRATEGY (Iteration 6, Stream I-a)', () => {
-  it("returns STRATEGY at DESTROY_BASES_AND_TRANSPORTS when the roster names the viewer", () => {
-    expect(overlayPageForFrame(wireViewWithFrame(regroupingFrame('DESTROY_BASES_AND_TRANSPORTS')))).toBe('STRATEGY')
+  // [integration fix] Deliberately changed from the M11/pre-integration version of this test,
+  // which called `overlayPageForFrame(view)` with NO `legal` argument and still expected
+  // `'STRATEGY'` — roster membership alone used to be sufficient. It no longer is: the second
+  // argument is now required to actually observe `'STRATEGY'`, proven by the paired test right
+  // below it (same roster, no `legal` ⇒ `null`).
+  it('returns STRATEGY at DESTROY_BASES_AND_TRANSPORTS when the roster names the viewer AND UseIndustrialStrategy is legal', () => {
+    const view = wireViewWithFrame(regroupingFrame('DESTROY_BASES_AND_TRANSPORTS'))
+    expect(overlayPageForFrame(view, industrialStrategyLegal())).toBe('STRATEGY')
   })
 
-  it('returns null when the roster does NOT name the viewer (the reachable bystander case)', () => {
+  // [integration fix, this module's header CORRECTION — the two-surfaces defect's root cause] The
+  // roster names the viewer, but `legal` carries no `UseIndustrialStrategy` — the reachable case of
+  // a player whose only pending Strategy card is Specialized (or Progressive). Before the fix this
+  // returned `'STRATEGY'` and the page auto-opened with nothing on it
+  // (`useIndustrialStrategyPayment()` resolving to `null`, `StrategyPage`'s own "no Strategy choice
+  // owed right now" branch) while the player's REAL pending choice sat in the Commands-area bar.
+  it('returns null when the roster names the viewer but NO UseIndustrialStrategy is legal (Specialized/Progressive-only case — the empty-auto-open defect)', () => {
+    const view = wireViewWithFrame(regroupingFrame('DESTROY_BASES_AND_TRANSPORTS'))
+    expect(overlayPageForFrame(view, [])).toBeNull()
+    expect(overlayPageForFrame(view)).toBeNull() // `legal` omitted entirely ⇒ same as `[]`
+  })
+
+  it('returns null when the roster does NOT name the viewer (the reachable bystander case), even with UseIndustrialStrategy legal', () => {
     const frame = regroupingFrame('DESTROY_BASES_AND_TRANSPORTS', { pendingStrategyChoices: ['p2'] })
-    expect(overlayPageForFrame(wireViewWithFrame(frame, 'p1'))).toBeNull()
+    expect(overlayPageForFrame(wireViewWithFrame(frame, 'p1'), industrialStrategyLegal('p1'))).toBeNull()
   })
 
   it('returns null when the roster is empty (nobody owes a Strategy choice this phase)', () => {
     const frame = regroupingFrame('DESTROY_BASES_AND_TRANSPORTS', { pendingStrategyChoices: [] })
-    expect(overlayPageForFrame(wireViewWithFrame(frame))).toBeNull()
+    expect(overlayPageForFrame(wireViewWithFrame(frame), industrialStrategyLegal())).toBeNull()
   })
 
-  it('returns null for every OTHER RegroupingStep, even when the roster names the viewer', () => {
+  it('returns null for every OTHER RegroupingStep, even when the roster names the viewer and UseIndustrialStrategy is legal', () => {
     const otherSteps = [
       'LOSE_RESOURCE_CARDS',
       'GAIN_RESOURCE_CARDS',
@@ -473,15 +501,15 @@ describe('overlayPageForFrame: RegroupingFrame -> STRATEGY (Iteration 6, Stream 
       'PASS_FIRST_PLAYER_TOKEN',
     ]
     for (const step of otherSteps) {
-      expect(overlayPageForFrame(wireViewWithFrame(regroupingFrame(step)))).toBeNull()
+      expect(overlayPageForFrame(wireViewWithFrame(regroupingFrame(step)), industrialStrategyLegal())).toBeNull()
     }
   })
 
-  it('a RegroupingFrame naming several players opens the page for each of them, independently', () => {
+  it('a RegroupingFrame naming several players opens the page for each of them, independently, when each has UseIndustrialStrategy legal', () => {
     const frame = regroupingFrame('DESTROY_BASES_AND_TRANSPORTS', { pendingStrategyChoices: ['p1', 'p2'] })
-    expect(overlayPageForFrame(wireViewWithFrame(frame, 'p1'))).toBe('STRATEGY')
-    expect(overlayPageForFrame(wireViewWithFrame(frame, 'p2'))).toBe('STRATEGY')
-    expect(overlayPageForFrame(wireViewWithFrame(frame, 'p3'))).toBeNull()
+    expect(overlayPageForFrame(wireViewWithFrame(frame, 'p1'), industrialStrategyLegal('p1'))).toBe('STRATEGY')
+    expect(overlayPageForFrame(wireViewWithFrame(frame, 'p2'), industrialStrategyLegal('p2'))).toBe('STRATEGY')
+    expect(overlayPageForFrame(wireViewWithFrame(frame, 'p3'), industrialStrategyLegal('p3'))).toBeNull()
   })
 
   it('the deprecated alias agrees with the widened function on every RegroupingFrame case above', () => {
@@ -490,7 +518,7 @@ describe('overlayPageForFrame: RegroupingFrame -> STRATEGY (Iteration 6, Stream 
     const wrongStep = regroupingFrame('GAIN_CONQUEST_POINTS')
     for (const frame of [named, unnamed, wrongStep]) {
       const view = wireViewWithFrame(frame)
-      expect(buildPageForStep(view)).toBe(overlayPageForFrame(view))
+      expect(buildPageForStep(view, industrialStrategyLegal())).toBe(overlayPageForFrame(view, industrialStrategyLegal()))
     }
   })
 })

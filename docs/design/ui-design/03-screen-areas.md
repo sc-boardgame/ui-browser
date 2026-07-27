@@ -244,19 +244,33 @@ mounts nothing new here — it is hosted by `<LiveHud>`, which already gates its
   exceptions below, via `submitStrategyChoice`. Neither path is a second submit MECHANISM in the
   no-client-side-rulebook sense — both still only ever select from `legal` and submit it unmodified
   — and neither is ever a hand-off to the console panel.
-- **The Strategy-family exception (Iteration 6, M11, doc 07 §4(b)).** `UseIndustrialStrategy` and
-  `UseSpecializedStrategy` both carry an `editable` aspect, which would normally exclude them from
-  this bar entirely (§1's rule) and route them to the console's confirm/editor flow if submitted
-  through `submitAndReport`. The maintainer decision bends that rule for this family alone — never
-  `DiscardCombatCards`, which keeps its own console editor — and keeps the refinement **in the
-  bar**: `UseIndustrialStrategy` renders as an ordinary row and submits the engine's canonical
-  payment as offered; `UseSpecializedStrategy` opens a small checkbox menu **in the bar itself**
-  (never a popover, never the console) listing the viewer's own discard pile + combat-card draw
-  pile (`sc-console/core`'s pure `recoverableCardChoices`, the same helper `CardSetEditor.tsx`
-  drives), Confirm submits the edited set via `withCards`, Cancel sends nothing. Both submit through
-  `liveGestures.submitStrategyChoice` — a submit path deliberately scoped to only these two command
-  types, so that neither this bend nor `submitAndReport`'s ordinary console hand-off has to change
-  for any other editable command.
+- **The Strategy-family exception (Iteration 6, M11, doc 07 §4(b); narrowed by the iteration6
+  integration fix — see below).** `UseSpecializedStrategy` carries an `editable` aspect, which would
+  normally exclude it from this bar entirely (§1's rule) and route it to the console's
+  confirm/editor flow if submitted through `submitAndReport`. The maintainer decision bends that
+  rule for the Strategy family alone — never `DiscardCombatCards`, which keeps its own console
+  editor — and keeps the refinement **in the bar**: `UseSpecializedStrategy` opens a small checkbox
+  menu **in the bar itself** (never a popover, never the console) listing the viewer's own discard
+  pile + combat-card draw pile (`sc-console/core`'s pure `recoverableCardChoices`, the same helper
+  `CardSetEditor.tsx` drives), Confirm submits the edited set via `withCards`, Cancel sends nothing.
+  It submits through `liveGestures.submitStrategyChoice` — a submit path deliberately scoped to only
+  this one command type, so that neither this bend nor `submitAndReport`'s ordinary console hand-off
+  has to change for any other editable command. `UseProgressiveStrategy` needs no such menu (a plain
+  Tier-1 row — it carries no `editable` aspect at all) and shares this bullet's roster but not its
+  bend.
+- **Correction (iteration6 integration fix — a two-surfaces defect): `UseIndustrialStrategy` used to
+  bend the same rule, exactly like `UseSpecializedStrategy` above — a plain row submitting the
+  engine's canonical payment verbatim.** It moved OUT of this bar entirely, because the overlay's
+  Strategy page ([§13.16](./13-build-modal.md)) renders its own Pay button for the SAME command,
+  composed from staged workers, and its own Decline button for `DeclineStrategyChoice` — and doc
+  05's acceptance checklist pins that overlay page, not this bar, as the one offering "Pay and
+  Decline." Both `UseIndustrialStrategy` and `DeclineStrategyChoice` now live in this bar's
+  `EXCLUDED_COMMAND_TYPES`, each with a named reason pointing at the overlay page; the bar renders
+  nothing for either even when they are legal. **The rule, stated once for this section,
+  [`12-live-map.md`](./12-live-map.md) §12.4.7 and [`13-build-modal.md`](./13-build-modal.md)
+  §13.16: every command has exactly one surface, and for the Strategy family that surface is either
+  this bar (`UseProgressiveStrategy`, `UseSpecializedStrategy`) or the overlay's Strategy page
+  (`UseIndustrialStrategy`, `DeclineStrategyChoice`) — never both.**
 
 ### Area 3 — Main map (3D viewport)
 

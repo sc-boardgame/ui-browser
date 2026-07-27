@@ -666,8 +666,8 @@ instead — including destroy, which was originally scoped for this bar and was 
 entity-click chooser row during review (doc 08) once that principle was named.
 
 **The classification is hand-maintained, not derived from `COMMAND_SPECS.phase`.**
-`commandsArea.ts`'s `COMMANDS_AREA_TIERS` is an allowlist of the ~13 command types this bar ever
-shows (twelve "prompted"/Tier-1 types, auto-expanded — including the M11 Strategy-family exceptions
+`commandsArea.ts`'s `COMMANDS_AREA_TIERS` is an allowlist of the command types this bar ever
+shows (ten "prompted"/Tier-1 types, auto-expanded — including the M11 Strategy-family exception
 below — plus one "common"/Tier-2 type, `UseDoubleTime`, behind a click) and `EXCLUDED_COMMAND_TYPES`
 documents, by name, why every other command type stays
 out — never by `spec.phase === 'combat'` or similar, because that field lies for at least one
@@ -712,29 +712,38 @@ never downward, so it never encroaches on the bottom bar beneath it.
 normally stay excluded like any other payment/cardSet command (§1's rule). The maintainer decision
 bends that rule for this family alone — explicitly **not** `DiscardCombatCards`, which stands apart
 and keeps its own console editor (`CardSetEditor`) — and requires the refinement UI to stay **in the
-bar**, never a console hand-off. Both moved from `EXCLUDED_COMMAND_TYPES` to `COMMANDS_AREA_TIERS`
-(tier `'prompted'`), sharing `DeclineStrategyChoice`/`UseProgressiveStrategy`'s existing
-`pendingStrategyChoices.includes(seat)` predicate. `UseIndustrialStrategy` renders as an ordinary
-row and submits the engine's canonical payment as offered — the payment editor doc 11/M16 will give
-it its own overlay hookup later, but that overlay does not exist yet in this milestone, so the plain
-button is the whole affordance for now. `UseSpecializedStrategy` gets `CommandsArea.tsx`'s small
+bar**, never a console hand-off. `UseSpecializedStrategy` gets `CommandsArea.tsx`'s small
 `StrategyCardSetRow`: collapsed, it looks like any other row; clicking it opens a checkbox menu
 listing the viewer's own discard pile + combat-card draw pile via `sc-console/core`'s pure
 `recoverableCardChoices` (the same helper `CardSetEditor.tsx` drives, never the component itself);
 Confirm narrows the offered command's `cards` field with the pure `withCards` and submits; Cancel
-closes the menu with nothing sent.
+closes the menu with nothing sent. It submits through a new, deliberately narrow
+`liveGestures.submitStrategyChoice` rather than the ordinary `submitAndReport` — that function
+treats ANY `editable`-aspect command as a candidate for `openConfirmFor`'s console confirm/editor
+hand-off, which would silently reopen the console panel this whole iteration exists to close
+(README §5 decision 5). `submitStrategyChoice` calls `submitDirect` + the shared `reportOutcome`
+directly — the same two steps `submitAndReport`'s own non-editable branch takes — and throws if
+handed any command type outside this one, so the bypass cannot be casually reused for an unrelated
+editable command later.
 
-Neither type submits through the ordinary `submitAndReport` — that function treats ANY
-`editable`-aspect command as a candidate for `openConfirmFor`'s console confirm/editor hand-off,
-which would silently reopen the console panel this whole iteration exists to close (README §5
-decision 5). Both instead go through a new, deliberately narrow `liveGestures.submitStrategyChoice`,
-which calls `submitDirect` + the shared `reportOutcome` directly — the same two steps
-`submitAndReport`'s own non-editable branch takes — and throws if handed any command type outside
-these two, so the bypass cannot be casually reused for an unrelated editable command later. This is
-the one place M9's own seam note (this section's prior revision) turned out incomplete: it assumed
-routing these two through `CommandsArea.tsx`'s existing `submitAndReport` call would already be
-console-free, which is true for every OTHER command in the bar but not for these two, since they are
-the only entries that carry an `editable` aspect at all.
+**Correction (iteration6 integration fix — a two-surfaces defect found only once part two's Commands
+area and part three's build overlay were integrated together): `UseIndustrialStrategy` originally
+shipped in M11 exactly like `UseSpecializedStrategy` above — a plain bar row submitting the engine's
+canonical payment verbatim through `submitStrategyChoice` — but that turned out to be wrong, not
+merely provisional.** The overlay's own Strategy page (`hud/build/BuildingModal.tsx`'s
+`StrategyPage`, [`13-build-modal.md`](./13-build-modal.md) §13.16) renders a Pay button for the
+SAME command, composing its payment from staged workers, and a Decline button for
+`DeclineStrategyChoice` — and doc 05's acceptance checklist pins that overlay page, not this bar, as
+the surface offering "Pay and Decline." Shipping both meant two Decline buttons on screen at once
+and two independent submit paths for `UseIndustrialStrategy`. Both command types moved OUT of this
+bar's `COMMANDS_AREA_TIERS` and into `EXCLUDED_COMMAND_TYPES`, each with a named reason pointing at
+the overlay's Strategy page; `liveGestures.submitStrategyChoice` was narrowed to accept only
+`UseSpecializedStrategy` (and still throws on everything else, including `UseIndustrialStrategy`
+now). `UseSpecializedStrategy` is unaffected — its editable aspect is a card SET, which an in-bar
+menu can compose, unlike a payment, which cannot be composed without the worker-staging surface the
+overlay alone provides. **The rule, stated once for both this section and
+[`13-build-modal.md`](./13-build-modal.md) §13.16: every command has exactly one surface. The
+Commands area and the overlay's Strategy page never both offer the same command type.**
 
 #### 12.4.8 Retreat as a map gesture, and the shared unit-drop resolver (Iteration 6, Stream B)
 
