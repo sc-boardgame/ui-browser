@@ -84,9 +84,39 @@
  * the overlay auto-opening for `'STRATEGY'` (via the SAME `buildOverlayLifecycleAction` machinery
  * below) is therefore not merely a convenience, it is the ONLY surface that can unblock the phase
  * once the console redirect option was ruled out (README §5, decision 5).
+ *
+ * ### CORRECTION (iteration6 integration fix — two-surfaces defect) — roster membership alone is
+ * NOT enough to gate this page
+ *
+ * The paragraph above is half right and half wrong, found only once part two's Commands area
+ * (doc 07 §4(b)) and this page were integrated together. `pendingStrategyChoices` is a SINGLE
+ * roster shared by all three Strategy-choice commands (`EventCardDecider.strategyChoiceRoster`
+ * OR's together `OffersConquestPointForResourceCostAtRegroupingOpen` (Industrial),
+ * `OffersEventCardDrawAtRegroupingOpen` (Progressive) and `OffersCombatCardRecoveryAtRegroupingOpen`
+ * (Specialized)) — it means "this player owes *some* Strategy decision," never "owes the Industrial
+ * one specifically." A player holding only a Specialized Strategy card IS on the roster, yet
+ * `legalUseIndustrialStrategy` for them returns nothing (`LegalCommandGenerator.java:2390-2415`
+ * requires the effect-specific match too). Gating `'STRATEGY'` on roster membership alone therefore
+ * used to auto-open this page for that player with `useIndustrialStrategyPayment()` (`liveReact.ts`)
+ * resolving to `null` — a page that opens itself and has nothing on it (`StrategyPage`'s own
+ * "no Strategy choice owed right now" branch, `hud/build/BuildingModal.tsx`), while their REAL
+ * pending decision (`UseSpecializedStrategy`) sat in the Commands-area bar the whole time.
+ *
+ * `overlayPageForFrame` now takes a second, OPTIONAL `legal` parameter and — for the `'STRATEGY'`
+ * branch only — additionally requires `matchUseIndustrialStrategy(legal).candidates.length > 0`:
+ * a presence-check over `legal` (README §4's standing rule), reusing `commandBridge.ts`'s own
+ * matcher rather than re-deriving which Strategy kind is pending from the roster or the card's
+ * effect type. `legal` defaults to `[]` so every pre-existing `BuildFrame`/`ResearchFrame` call site
+ * (none of which reads `legal` at all) is unaffected; `useOverlayPage()` (`liveReact.ts`) always
+ * passes the real one.
  */
 import { topFrame } from 'sc-console/core'
-import type { PlayerView as WirePlayerView } from 'sc-console/core'
+import type { Command, PlayerView as WirePlayerView } from 'sc-console/core'
+// integration-fix CORRECTION (this module's header): the `'STRATEGY'` page's gate needs a
+// presence-check over `legal` for `UseIndustrialStrategy` specifically, on top of the roster
+// membership test — reusing `commandBridge.ts`'s own matcher rather than re-deriving which
+// Strategy kind is pending.
+import { matchUseIndustrialStrategy } from './commandBridge'
 
 /**
  * The overlay's page. `UNITS`/`UPGRADES`/`BASE` are verbatim the engine's own `BuildStep` enum
@@ -123,12 +153,21 @@ export type BuildPage = OverlayPage
  *  3. **`COMBAT_CARDS` and `SPECIAL_CAPABILITY` return `null`.** Neither Research step has
  *     purchasing UI: `COMBAT_CARDS` is the Commands-area prompt (doc 07 §4) and
  *     `SPECIAL_CAPABILITY` is a mandatory two-way choice. The overlay must never open for them.
- *  4. **`RegroupingFrame` uses a ROSTER MEMBERSHIP guard, not `order.owner`** — it has no `order`
- *     field at all. `'STRATEGY'` is returned only when `step === 'DESTROY_BASES_AND_TRANSPORTS'`
- *     AND `pendingStrategyChoices` names `view.player`; every other Regrouping step, and every
- *     `RegroupingFrame` that doesn't name this player, returns `null`.
+ *  4. **`RegroupingFrame` uses a ROSTER MEMBERSHIP guard, not `order.owner`, PLUS a presence-check
+ *     over `legal`.** It has no `order` field at all. `'STRATEGY'` is returned only when
+ *     `step === 'DESTROY_BASES_AND_TRANSPORTS'`, `pendingStrategyChoices` names `view.player`, AND
+ *     a legal `UseIndustrialStrategy` is actually offered — the roster alone only proves the player
+ *     owes *some* Strategy decision, not that it's the Industrial one (this module's header,
+ *     "CORRECTION" section). Every other Regrouping step, every `RegroupingFrame` that doesn't name
+ *     this player, and a named player whose only pending card is Specialized/Progressive all return
+ *     `null`.
+ *
+ * @param legal The viewer's current legal commands. OPTIONAL, defaulting to `[]`, purely so every
+ *   pre-existing `BuildFrame`/`ResearchFrame` call site (which never needed `legal`) keeps compiling
+ *   unmodified. `useOverlayPage()` (`liveReact.ts`) always passes the real list; omitting it for a
+ *   `RegroupingFrame` degrades `'STRATEGY'` to `null`, never to a false positive.
  */
-export function overlayPageForFrame(view: WirePlayerView): OverlayPage | null {
+export function overlayPageForFrame(view: WirePlayerView, legal: readonly Command[] = []): OverlayPage | null {
   const top = topFrame(view)
   if (!top) return null
   // See this module's header: `flow.stack` is global, so the top frame may belong to a DIFFERENT
@@ -137,12 +176,16 @@ export function overlayPageForFrame(view: WirePlayerView): OverlayPage | null {
   if (top['@kind'] === 'ResearchFrame' && top.order.owner === view.player) {
     return top.step === 'TECHNOLOGY' ? 'TECHNOLOGY' : null
   }
-  // [Iteration 6, Stream I-a] RegroupingFrame carries no `order` — the guard is roster membership
-  // (`pendingStrategyChoices`, computed once at Regrouping-Phase-open) rather than ownership.
+  // [Iteration 6, Stream I-a; tightened by the integration fix, this module's header] RegroupingFrame
+  // carries no `order` — the guard is roster membership (`pendingStrategyChoices`, computed once at
+  // Regrouping-Phase-open) rather than ownership, AND — since that roster is shared by all three
+  // Strategy-choice commands — a presence-check over `legal` for `UseIndustrialStrategy` specifically,
+  // so this page never auto-opens empty for a player whose only pending card is Specialized/Progressive.
   if (top['@kind'] === 'RegroupingFrame') {
-    return top.step === 'DESTROY_BASES_AND_TRANSPORTS' && top.pendingStrategyChoices.includes(view.player)
-      ? 'STRATEGY'
-      : null
+    if (top.step !== 'DESTROY_BASES_AND_TRANSPORTS' || !top.pendingStrategyChoices.includes(view.player)) {
+      return null
+    }
+    return matchUseIndustrialStrategy(legal).candidates.length > 0 ? 'STRATEGY' : null
   }
   return null
 }

@@ -1102,6 +1102,28 @@ Regrouping Steps 1–7 themselves wait on this choice, so — unlike the Build/R
 are conveniences — this page's auto-open is the **only** surface that can unblock the phase at all,
 now that a console redirect was ruled out (README §5, decision 5).
 
+**Correction (iteration6 integration fix): roster membership alone is not a sufficient gate.**
+`pendingStrategyChoices` is ONE roster shared by all three Strategy-choice commands
+(`EventCardDecider.strategyChoiceRoster` OR's together the Industrial/Progressive/Specialized
+effect matches) — it means "this player owes *some* Strategy decision," never "owes the Industrial
+one specifically." A player holding only a Specialized Strategy card is on the roster too, and
+`legalUseIndustrialStrategy` for them returns nothing. Gating `'STRATEGY'` on the roster alone used
+to auto-open this page for that player with nothing on it (`useIndustrialStrategyPayment()`
+resolving to `null`, the "no Strategy choice owed right now" branch below) while their real pending
+decision — `UseSpecializedStrategy` — sat in the Commands area the whole time. `overlayPageForFrame`
+(`buildStepFlow.ts`) now takes an additional, optional `legal` parameter and, for the `'STRATEGY'`
+branch only, also requires `matchUseIndustrialStrategy(legal).candidates.length > 0` — a
+presence-check over `legal` reusing `commandBridge.ts`'s own matcher, never a re-derivation of which
+Strategy kind is pending from the roster or the card's effect type. `useOverlayPage()`
+(`live/liveReact.ts`) always passes the real `legal` list.
+
+**The single-surface rule, stated once for this section, [`12-live-map.md`](./12-live-map.md)
+§12.4.7 and [`03-screen-areas.md`](./03-screen-areas.md): every Strategy-choice command has exactly
+one surface.** `UseIndustrialStrategy` and `DeclineStrategyChoice` are this page's alone — the
+Commands area never offers them (an earlier, M11 version of the bar did, which is the two-surfaces
+defect this correction and §12.4.7's own correction both record). `UseProgressiveStrategy` and
+`UseSpecializedStrategy` are the Commands area's alone; this page never offers them.
+
 **A premise correction, carried over from doc 11 §1.** The original brief describing this feature
 ("the same payment mechanism as during a building command … adding the potential discount an event
 card may provide") in fact describes TWO different cards, only one of which is a Strategy: the
@@ -1167,13 +1189,19 @@ that path always direct-submits).
 
 **Tests**: `buildStepFlow.test.ts` (`overlayPageForFrame`'s `RegroupingFrame` branch — the roster-
 membership guard, every other `RegroupingStep` returning `null`, several players named
-independently), `strategyPayment.test.ts` (the cost resolver reading the typed effect, never a
+independently, AND — the integration fix — the roster naming the viewer with no legal
+`UseIndustrialStrategy` returning `null` rather than `'STRATEGY'`, pinning the empty-auto-open
+defect closed), `strategyPayment.test.ts` (the cost resolver reading the typed effect, never a
 literal, degrading to `null` rather than guessing), `commandBridge.test.ts`
-(`matchUseIndustrialStrategy`/`matchDeclineStrategyChoice`, presence-only), and
-`liveGestures.test.ts` (`submitUseIndustrialStrategyPayment` — exact-cost composition, surplus
-staged never oversent, insufficient staging short-circuits, a rejection is returned and toasted,
-no console confirm/editor opens despite `editable: ['payment']`; `submitDeclineStrategyChoice` —
-exactly one verbatim submit, no console confirm/editor).
+(`matchUseIndustrialStrategy`/`matchDeclineStrategyChoice`, presence-only), `commandsArea.test.ts`
+(the single-surface partition: `UseIndustrialStrategy`/`DeclineStrategyChoice` excluded from the
+bar's tables, `UseProgressiveStrategy`/`UseSpecializedStrategy` the only two the bar prompts off
+this roster), and `liveGestures.test.ts` (`submitUseIndustrialStrategyPayment` — exact-cost
+composition, surplus staged never oversent, insufficient staging short-circuits, a rejection is
+returned and toasted, no console confirm/editor opens despite `editable: ['payment']`;
+`submitDeclineStrategyChoice` — exactly one verbatim submit, no console confirm/editor;
+`submitStrategyChoice` — narrowed to `UseSpecializedStrategy` only, now throwing on
+`UseIndustrialStrategy` too).
 
 **Not built here** (deferred as its own, larger milestone — doc 11 §5, M17): the card-funded
 *discounted* technology purchase (`Technological Advance`/`Technological Breakthrough`/`Base

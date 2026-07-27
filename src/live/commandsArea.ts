@@ -32,27 +32,44 @@
  * an upstream change to `sc-console/core` — not attempted here (doc 07 §3.3).
  *
  * BUILT IN M11 (doc 07 §4(b), README §5 decision 4): `UseIndustrialStrategy` and
- * `UseSpecializedStrategy` are two of the four Strategy-choice commands, and under a strict
- * reading of §1's "no `editable` aspect" rule both would be excluded like any other payment/
- * cardSet command. The maintainer decision was to bend that rule for the Strategy family ONLY —
- * explicitly NOT `DiscardCombatCards`, which stands alone and keeps its own console editor — and
- * to put whatever refinement UI each needs IN THE BAR, never behind a console hand-off (doc 07 §1,
- * README §5's governing principle). Concretely: both moved from `EXCLUDED_COMMAND_TYPES` to
- * `COMMANDS_AREA_TIERS` (tier `'prompted'`); their `promptedCommandTypes` predicates live under
- * `RegroupingFrame`, on the SAME `pendingStrategyChoices.includes(seat)` roster
- * `DeclineStrategyChoice`/`UseProgressiveStrategy` already used. `UseIndustrialStrategy` renders as
- * a plain button — the engine supplies a canonical payment, so a plain click submits it verbatim —
- * while `live/hud/CommandsArea.tsx` gives `UseSpecializedStrategy` a small in-bar card-set menu
- * (reusing `sc-console/core`'s pure `recoverableCardChoices`/`withCards`, the same helpers
- * `CardSetEditor.tsx` drives). Neither path ever calls `openConfirmFor`/opens the console panel:
- * both submit through `liveGestures.submitStrategyChoice`, a verbatim-submit path that — unlike
- * the general `submitAndReport` — does NOT redirect an editable-aspect command to the console
- * confirm/editor flow, deliberately scoped to only these two command types (see that function's
- * own doc comment for why `submitAndReport` itself could not be reused unmodified: M9's own seam
- * note assumed a plain `CommandRow` click would stay console-free automatically, but
- * `submitAndReport` treats ANY `editable`-aspect command, including these two, as a
- * `openConfirmFor` candidate — bending the tier-table rule without a matching submit-path bend
- * would have silently reopened the console this whole iteration exists to close).
+ * `UseSpecializedStrategy` were originally BOTH admitted here as the one deliberate bend of §1's
+ * "no `editable` aspect" rule for the Strategy family — see the CORRECTION below for why
+ * `UseIndustrialStrategy` moved back out. `UseSpecializedStrategy` keeps the bend: it gets a small
+ * in-bar card-set menu (`live/hud/CommandsArea.tsx`'s `StrategyCardSetRow`, reusing
+ * `sc-console/core`'s pure `recoverableCardChoices`/`withCards`, the same helpers `CardSetEditor.tsx`
+ * drives) and submits through `liveGestures.submitStrategyChoice`, a verbatim-submit path that —
+ * unlike the general `submitAndReport` — does NOT redirect an editable-aspect command to the console
+ * confirm/editor flow (see that function's own doc comment for why `submitAndReport` itself could
+ * not be reused unmodified).
+ *
+ * ### CORRECTION (iteration6 integration fix — two-surfaces defect) — `UseIndustrialStrategy` and
+ * `DeclineStrategyChoice` moved back OUT of this bar
+ *
+ * M11 landed before part three's Stream I (doc 11) was integrated alongside it, and the two turned
+ * out to disagree about who owns `UseIndustrialStrategy`/`DeclineStrategyChoice`:
+ *  - `hud/build/BuildingModal.tsx`'s `'STRATEGY'` page (doc 11 §2–§4) ALSO renders a Pay button
+ *    (`submitUseIndustrialStrategyPayment`, which composes an exact payment from staged workers)
+ *    and a Decline button for the SAME two command types, and doc 05's acceptance checklist pins
+ *    that page as offering "Pay and Decline" — so the bar's copies were pure duplicates: two
+ *    Decline buttons on screen at once, and two independent submit paths for
+ *    `UseIndustrialStrategy` (this bar's bare verbatim submit of the engine's canonical payment vs.
+ *    the overlay's composed one — the former happens to be legal too, since the offered candidate's
+ *    canonical payment already equals the printed cost exactly, but shipping two live paths to the
+ *    same command is the defect regardless of whether both happen to work).
+ *  - `UseIndustrialStrategy` genuinely NEEDS worker-payment staging that a bar button cannot
+ *    provide in the general case (the canonical payment is a convenience, not a guarantee once a
+ *    future card's cost isn't exactly what's already staged) — a payment command belongs on the
+ *    overlay's Strategy page, the same surface every OTHER payment command uses, not as a special
+ *    case in this bar.
+ *  - `DeclineStrategyChoice` has no `editable` aspect at all and never needed the Strategy-family
+ *    bend in the first place; it only ever landed here because it was surfaced alongside its three
+ *    siblings. It belongs wherever `UseIndustrialStrategy`'s Pay button lives, so the player has
+ *    exactly one Decline to click, per doc 11 §3's "a way to say no" being the overlay's job.
+ *
+ * Resolution: both moved to {@link EXCLUDED_COMMAND_TYPES}. `UseSpecializedStrategy` is now the
+ * ONLY Strategy-family member still bending §1's rule — its editable aspect is a card SET, not a
+ * payment, which is exactly what an in-bar menu (not a payment-staging surface) can compose.
+ * `liveGestures.submitStrategyChoice` was narrowed to match (see that function's own doc comment).
  */
 import { topFrame } from 'sc-console/core'
 import type { Command, CommandType, Frame, PlayerId, PlayerView as WirePlayerView } from 'sc-console/core'
@@ -69,13 +86,14 @@ export type CommandTier = 'prompted' | 'common'
  * an allowlist, not a denylist, so a command type the engine adds tomorrow cannot silently appear
  * in a bar that has no idea how to render it (doc 07 §3.4).
  *
- * Twelve Tier-1 entries, five of them literally zero-field beyond the injected `player` (doc 07
+ * Ten Tier-1 entries, five of them literally zero-field beyond the injected `player` (doc 07
  * §4); one Tier-2 entry — `UseDoubleTime` is the only survivor of the original Tier-2 roster now
  * that `DestroyUnit`/`DestroyBase`/`DestroyTransport` moved to entity clicks (review decision 1,
- * doc 08). Two of the twelve — `UseIndustrialStrategy`/`UseSpecializedStrategy` — carry an
- * `editable` aspect and are here ONLY because of the Strategy-family rule bend (doc 07 §4(b),
- * README §5 decision 4, M11); every other entry is genuinely zero-`editable`, and
- * `commandsArea.test.ts` asserts the exception is exactly those two, never a third.
+ * doc 08). One of the ten — `UseSpecializedStrategy` — carries an `editable` aspect and is here
+ * ONLY because of the Strategy-family rule bend (doc 07 §4(b), README §5 decision 4, M11); every
+ * other entry is genuinely zero-`editable`, and `commandsArea.test.ts` asserts the exception is
+ * exactly that one, never a second (see this file's header CORRECTION for why
+ * `UseIndustrialStrategy` no longer shares the exception).
  */
 export const COMMANDS_AREA_TIERS: Readonly<Record<string, CommandTier>> = {
   // Research order sub-steps (ResearchFrame; `PassResearchStep` is refused, not merely hidden, at
@@ -87,17 +105,17 @@ export const COMMANDS_AREA_TIERS: Readonly<Record<string, CommandTier>> = {
   PassMobilizeStep: 'prompted',
   // Regrouping (RegroupingFrame).
   DeclineEventCards: 'prompted',
-  DeclineStrategyChoice: 'prompted',
   UseProgressiveStrategy: 'prompted',
-  // The Strategy family's other two members (M11, doc 07 §4(b), README §5 decision 4) — the ONE
-  // deliberate bend of §1's "no editable aspect" rule, scoped to this family alone.
-  // `DiscardCombatCards` is NOT admitted here; it keeps its own console editor (decision 4 names
-  // it explicitly as the exception that does not get this treatment — see EXCLUDED_COMMAND_TYPES
-  // below). `UseIndustrialStrategy` renders as a plain button (canonical payment, submitted
-  // verbatim); `UseSpecializedStrategy` gets `CommandsArea.tsx`'s small in-bar card-set menu. Both
-  // submit through `liveGestures.submitStrategyChoice`, never `submitAndReport`'s
-  // `openConfirmFor`/console path (see this file's header comment).
-  UseIndustrialStrategy: 'prompted',
+  // The Strategy family's remaining bend (M11, doc 07 §4(b), README §5 decision 4; narrowed by the
+  // integration fix, this file's header CORRECTION) — the ONE deliberate bend of §1's "no editable
+  // aspect" rule, scoped to this family alone. `DiscardCombatCards` is NOT admitted here; it keeps
+  // its own console editor (decision 4 names it explicitly as the exception that does not get this
+  // treatment — see EXCLUDED_COMMAND_TYPES below). `UseSpecializedStrategy` gets
+  // `CommandsArea.tsx`'s small in-bar card-set menu and submits through
+  // `liveGestures.submitStrategyChoice`, never `submitAndReport`'s `openConfirmFor`/console path
+  // (see this file's header comment). `UseIndustrialStrategy`/`DeclineStrategyChoice` used to be
+  // here too (pre-integration-fix) but now live in `EXCLUDED_COMMAND_TYPES` — the overlay's Strategy
+  // page (doc 11 §2–§4) is their one surface.
   UseSpecializedStrategy: 'prompted',
   // Planning (PlanningFrame) — Preemptive/Unexpected Action roster declines.
   DeclinePreemptiveAction: 'prompted',
@@ -152,9 +170,9 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
   BuildBase: 'Build overlay owns it',
   PurchaseBuildingOrModule: 'Build overlay owns it',
 
-  // Editable-aspect commands (doc 07 §1's rule). `UseIndustrialStrategy`/`UseSpecializedStrategy`
-  // used to be listed here too (pre-M11) but are NOT exceptions to this rule staying general —
-  // they are the ONE named, deliberate bend (doc 07 §4(b), README §5 decision 4) and now live in
+  // Editable-aspect commands (doc 07 §1's rule). `UseSpecializedStrategy` used to be listed here
+  // too (pre-M11) but is NOT an exception to this rule staying general — it is the ONE remaining
+  // named, deliberate bend (doc 07 §4(b), README §5 decision 4) and now lives in
   // `COMMANDS_AREA_TIERS` instead. `DiscardCombatCards` is explicitly NOT part of that bend — the
   // decision names it by name as the one that stands alone, still routed through its own console
   // editor (`CardSetEditor`) via the ordinary `openConfirmFor` path.
@@ -164,6 +182,20 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
   DiscardCombatCards: "editable aspect ('cardSet') — has its own editor (CardSetEditor); named "
     + 'explicitly (README §5 decision 4) as the exception that does NOT get the Strategy-family '
     + 'bend, unlike its sibling UseSpecializedStrategy',
+  // [integration fix, this file's header CORRECTION] `UseIndustrialStrategy` briefly lived in
+  // `COMMANDS_AREA_TIERS` (M11) alongside `UseSpecializedStrategy`, under the same Strategy-family
+  // bend — but unlike `UseSpecializedStrategy`'s cardSet, its editable aspect IS a payment, and a
+  // payment belongs on the overlay's Strategy page like every other payment command (doc 11 §2–§4),
+  // not as a second bend of this bar's own rule.
+  UseIndustrialStrategy: "has an editable payment; staged and submitted on the overlay's Strategy "
+    + 'page, doc 11 §2–§4',
+  // [integration fix, this file's header CORRECTION] No `editable` aspect at all — it only ever
+  // landed in Tier 1 alongside its three Strategy-family siblings. The overlay's Strategy page
+  // (doc 11 §2–§4, doc 05's acceptance checklist) renders its own Decline button next to
+  // `UseIndustrialStrategy`'s Pay button; a bar entry here would be a second, duplicate Decline for
+  // the same choice.
+  DeclineStrategyChoice: "duplicate of the overlay's Strategy page Decline button, doc 11 §3 — one "
+    + 'Decline surface, not two',
 
   // Moved to entity clicks (review decision 1, doc 08) — no destroy buttons anywhere in this bar.
   DestroyUnit: 'moved to entity clicks (doc 08) — clicking the unit opens the chooser with a Destroy row',
@@ -256,13 +288,14 @@ export function promptedCommandTypes(view: WirePlayerView, seat: PlayerId): Read
       // still owes the decision.
       if (frame.step === 'PLAY_EVENT_CARDS') result.add('DeclineEventCards')
       if (frame.pendingStrategyChoices.includes(seat)) {
-        result.add('DeclineStrategyChoice')
         result.add('UseProgressiveStrategy')
-        // M11 (doc 07 §4(b)): the Strategy family's other two members share this SAME roster —
-        // `pendingStrategyChoices` names the player who owes the whole 4-way choice, not a
-        // per-command field, so all four add together here. `DiscardCombatCards` is a different
-        // frame field (`owesDiscard`) entirely and is never added by this branch.
-        result.add('UseIndustrialStrategy')
+        // M11 (doc 07 §4(b)), narrowed by the integration fix (this file's header CORRECTION):
+        // `UseIndustrialStrategy` and `DeclineStrategyChoice` used to be added alongside
+        // `UseProgressiveStrategy`/`UseSpecializedStrategy` here — same roster, same reasoning —
+        // but both moved to the overlay's Strategy page (doc 11 §2–§4), so this branch no longer
+        // prompts them in the bar at all (they're not in `COMMANDS_AREA_TIERS`, so
+        // `commandsAreaEntries` would drop them regardless — this comment records WHY, not merely
+        // that it does).
         result.add('UseSpecializedStrategy')
       }
       break

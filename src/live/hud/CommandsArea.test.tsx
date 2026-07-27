@@ -1,17 +1,20 @@
 // @vitest-environment jsdom
 /**
- * Component-level render test for `<CommandsArea>` (Iteration 6, M11, doc 07 §4(b)). Everything
- * about WHICH commands appear and in which tier is pinned as PURE logic in `../commandsArea.test.ts`
- * and the submit-path bypass is pinned in `../liveGestures.test.ts`'s `submitStrategyChoice`
- * describe block — this file only checks that the two Strategy-family rows wire those pieces to
- * the DOM correctly:
+ * Component-level render test for `<CommandsArea>` (Iteration 6, M11, doc 07 §4(b); NARROWED by
+ * the iteration6 integration fix — the two-surfaces defect, `commandsArea.ts`'s header
+ * CORRECTION). Everything about WHICH commands appear and in which tier is pinned as PURE logic in
+ * `../commandsArea.test.ts` and the submit-path bypass is pinned in `../liveGestures.test.ts`'s
+ * `submitStrategyChoice` describe block — this file only checks that the bar's one remaining
+ * Strategy-family row wires those pieces to the DOM correctly, plus the negative case the
+ * integration fix exists to guarantee:
  *
- *  - `UseIndustrialStrategy` renders as an ordinary row and submits its canonical payment verbatim
- *    on click, WITHOUT ever touching `consoleStore.pendingConfirm`/`open` (the hard rule this whole
- *    milestone exists to satisfy — README §5 decision 5, doc 05 §4 step 16).
  *  - `UseSpecializedStrategy` opens a small in-bar menu (never a popover, never the console) whose
  *    checkboxes come from the viewer's own discard/draw pile; Confirm submits the edited command
  *    EXACTLY ONCE; Cancel sends nothing at all.
+ *  - `UseIndustrialStrategy`/`DeclineStrategyChoice` render NO row in this bar at all, even when
+ *    legal — they moved to the overlay's Strategy page (doc 11 §2–§4). This is the DOM-level pin
+ *    of the defect fix: before it, this same fixture rendered a plain `UseIndustrialStrategy` row
+ *    that submitted its canonical payment verbatim, duplicating the overlay's own Pay button.
  *
  * Uses `react-dom/client` + `react`'s own `act` directly against a real `jsdom` DOM, mirroring
  * `hud/common/ConfirmModal.test.tsx` (no testing-library — not a repo dependency).
@@ -95,33 +98,28 @@ describe('<CommandsArea> — the Strategy-family rows (M11, doc 07 §4(b))', () 
     expect(container.querySelector('.live-commands')).toBeNull()
   })
 
-  it('UseIndustrialStrategy: a plain row that submits the canonical payment verbatim, exactly once, and NEVER opens the console', async () => {
-    const offered = cmd({
+  // [integration fix, this file's header CORRECTION] Deliberately changed from the M11 version of
+  // this test, which asserted `UseIndustrialStrategy` rendered a plain row here and submitted its
+  // canonical payment verbatim through `submitStrategyChoice`. It no longer does: the bar renders
+  // NOTHING for it now (the overlay's Strategy page — `hud/build/BuildingModal.tsx`'s
+  // `StrategyPage` — is its one surface), which is the DOM-level half of the two-surfaces defect
+  // fix. `DeclineStrategyChoice` is pinned alongside it for the same reason (the overlay's own
+  // Decline button is now its one surface too).
+  it('UseIndustrialStrategy/DeclineStrategyChoice: NO row renders in the bar, even when legal (integration fix — moved to the overlay Strategy page)', () => {
+    const industrial = cmd({
       '@type': 'UseIndustrialStrategy',
       player: 'p1',
       card: 'ec-1',
       payment: [{ key: 'mineral', value: 3 }],
     })
-    const { session, submit } = recordingSession({ ok: true, events: [] })
-    setLiveSession(session)
+    const decline = cmd({ '@type': 'DeclineStrategyChoice', player: 'p1', card: 'ec-1' })
     useLiveStore.getState().setProjection(regroupingWireView(), {} as never)
-    useLiveStore.getState().setLegal([offered], 1, 'p1')
+    useLiveStore.getState().setLegal([industrial, decline], 1, 'p1')
 
     render()
 
-    const row = container.querySelector<HTMLButtonElement>('.live-commands__row')
-    expect(row).not.toBeNull()
-
-    await act(async () => {
-      row?.click()
-    })
-
-    expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toBe(offered) // verbatim — same object identity
-    // The hard rule this milestone exists to satisfy (README §5 decision 5): no Strategy gesture
-    // may open the console panel, even though this command carries an `editable` aspect.
-    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
-    expect(useConsoleStore.getState().open).toBe(false)
+    // Neither command has a row — with nothing else legal, the bar renders nothing at all.
+    expect(container.querySelector('.live-commands')).toBeNull()
   })
 
   it('UseSpecializedStrategy: collapsed by default — clicking opens the in-bar menu, never the console', () => {

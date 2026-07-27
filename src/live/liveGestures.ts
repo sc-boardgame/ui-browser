@@ -185,18 +185,28 @@ export function submitChosen(cmd: Command): void {
 /**
  * Submit a Strategy-family command verbatim, bypassing `submitAndReport`'s editable-aspect →
  * `openConfirmFor` branch (Iteration 6, M11, doc 07 §4(b), README §5 decision 4). `commandsArea.ts`
- * bends the "no editable aspect" rule for exactly two command types — `UseIndustrialStrategy`
- * (canonical payment, submitted as offered) and `UseSpecializedStrategy` (after
- * `live/hud/CommandsArea.tsx`'s in-bar card-set menu narrows `cards` via the pure `withCards`) —
- * and both need a submit path that does NOT hand off to the console the way every other
- * `editable`-aspect command does. Reusing `submitAndReport` unmodified was the M9 seam's original
- * assumption and turned out to be wrong: it treats ANY editable-aspect command as a console-confirm
- * candidate, which would silently reopen the console panel this whole iteration exists to close
- * (README §5 decision 5). This mirrors the already-established precedent for skipping
- * `openConfirmFor` on a single, deliberately-scoped gesture — `submitBuildPlacement`'s
+ * bends the "no editable aspect" rule for exactly one command type — `UseSpecializedStrategy`,
+ * after `live/hud/CommandsArea.tsx`'s in-bar card-set menu narrows `cards` via the pure
+ * `withCards` — which needs a submit path that does NOT hand off to the console the way every
+ * other `editable`-aspect command does. Reusing `submitAndReport` unmodified was the M9 seam's
+ * original assumption and turned out to be wrong: it treats ANY editable-aspect command as a
+ * console-confirm candidate, which would silently reopen the console panel this whole iteration
+ * exists to close (README §5 decision 5). This mirrors the already-established precedent for
+ * skipping `openConfirmFor` on a single, deliberately-scoped gesture — `submitBuildPlacement`'s
  * staging→map placement (doc 12-live-map.md §12.10's deviations table) — by calling `submitDirect`
  * + `reportOutcome` directly, the same two steps `submitAndReport` takes on its own non-editable
  * branch.
+ *
+ * **NARROWED by the iteration6 integration fix (two-surfaces defect, `commandsArea.ts`'s header
+ * CORRECTION): `UseIndustrialStrategy` no longer goes through here.** M11 originally admitted it
+ * too — a plain bar button submitting the engine's canonical payment verbatim — but that shipped
+ * a SECOND, independent submit path for the same command alongside
+ * `submitUseIndustrialStrategyPayment` below (the overlay Strategy page's composed-payment path),
+ * and put a duplicate Decline button in the bar next to the overlay's own. `UseIndustrialStrategy`
+ * carries an editable PAYMENT — unlike `UseSpecializedStrategy`'s cardSet, that belongs on the
+ * overlay's Strategy page (doc 11 §2–§4) like every other payment command, not as a second bend of
+ * this bar's rule. `commandsArea.ts` no longer offers it in the bar at all, so this function
+ * throwing on it now is a real guard, not defensive dead code.
  *
  * Deliberately narrow: throws on any other command type rather than silently accepting one, so a
  * future caller can't casually reuse this to skip the console confirm flow for an unrelated
@@ -204,7 +214,7 @@ export function submitChosen(cmd: Command): void {
  * mechanism, and specifically NOT `DiscardCombatCards`, which keeps its own console editor).
  */
 export async function submitStrategyChoice(cmd: Command): Promise<void> {
-  if (cmd['@type'] !== 'UseIndustrialStrategy' && cmd['@type'] !== 'UseSpecializedStrategy') {
+  if (cmd['@type'] !== 'UseSpecializedStrategy') {
     throw new Error(`submitStrategyChoice: not a Strategy-family bend command: ${cmd['@type']}`)
   }
   const session = getLiveSession()

@@ -21,20 +21,28 @@
  * console hand-off. `liveLabelCtx()`/`labelCommand` are the same label source `CommandChooser` and
  * `contextBanner` use, never a hand-written string.
  *
- * BUILT IN M11 (doc 07 §4(b), README §5 decision 4) — the Strategy family's other two members,
- * bending the "no editable aspect" rule for this family only (never `DiscardCombatCards`):
- *  - `UseIndustrialStrategy` renders through the same `CommandRow` as every plain button — the
- *    engine's canonical payment is submitted as offered — but via `submitStrategyChoice`, not
- *    `submitAndReport`: the latter treats ANY `editable`-aspect command as an
- *    `openConfirmFor`/console-confirm candidate, which would silently reopen the console this
- *    iteration exists to close (README §5 decision 5). See `liveGestures.submitStrategyChoice`'s
- *    own doc comment for why this bypass exists and why it is deliberately narrow.
+ * BUILT IN M11 (doc 07 §4(b), README §5 decision 4) — the Strategy family's remaining bend of the
+ * "no editable aspect" rule (this family only, never `DiscardCombatCards`):
  *  - `UseSpecializedStrategy` gets `StrategyCardSetRow` below: a small menu that opens IN THE BAR
  *    (never a popover, never the console) offering the player's own recoverable combat cards
  *    (`sc-console/core`'s pure `recoverableCardChoices` — the same helper `CardSetEditor.tsx`
  *    drives, reused here per doc 07 §4(b) — never the component). Confirm narrows the offered
- *    command's `cards` field via the pure `withCards` and submits through the same
- *    `submitStrategyChoice`; Cancel closes the menu with no command sent at all.
+ *    command's `cards` field via the pure `withCards` and submits through
+ *    `submitStrategyChoice`, not `submitAndReport`: the latter treats ANY `editable`-aspect
+ *    command as an `openConfirmFor`/console-confirm candidate, which would silently reopen the
+ *    console this iteration exists to close (README §5 decision 5). See
+ *    `liveGestures.submitStrategyChoice`'s own doc comment for why this bypass exists and why it
+ *    is deliberately narrow. Cancel closes the menu with no command sent at all.
+ *
+ * **CORRECTION (iteration6 integration fix — two-surfaces defect):** `UseIndustrialStrategy` used
+ * to render here too, as a plain `CommandRow` submitting the engine's canonical payment verbatim
+ * through `submitStrategyChoice`. It moved OUT — `commandsArea.ts`'s `COMMANDS_AREA_TIERS` no
+ * longer offers it in the bar at all, because it duplicated the overlay's Strategy page
+ * (`hud/build/BuildingModal.tsx`'s `StrategyPage`, doc 11 §2–§4), which composes its payment from
+ * staged workers and is the one surface doc 05's acceptance checklist pins for "Pay and Decline."
+ * `DeclineStrategyChoice` moved out alongside it for the same reason — the overlay's Strategy page
+ * has its own Decline button, and two Decline buttons on screen for the same choice was the
+ * defect. See `commandsArea.ts`'s header for the full account.
  */
 import { useEffect, useState } from 'react'
 import { labelCommand, recoverableCardChoices, withCards } from 'sc-console/core'
@@ -48,17 +56,17 @@ function CommandRow({ cmd }: { cmd: Command }) {
   // Built fresh per render (only rendered while the bar is visible) — mirrors CommandChooser.tsx's
   // own `liveLabelCtx()` call site.
   const labelCtx = liveLabelCtx()
-  // [M11] `UseIndustrialStrategy` is the one plain-button type that carries an `editable` aspect
-  // (doc 07 §4(b)'s bend) — `submitAndReport` would hand it to the console, so it goes through
-  // `submitStrategyChoice` instead. Every other type here has no `editable` aspect at all (pinned
-  // by `commandsArea.test.ts`), so `submitAndReport`'s direct-submit branch is always the one that
-  // actually runs for them.
-  const submit = cmd['@type'] === 'UseIndustrialStrategy' ? submitStrategyChoice : submitAndReport
+  // Every type this row renders has no `editable` aspect at all (pinned by `commandsArea.test.ts`
+  // — `UseSpecializedStrategy`, the one exception, is dispatched to `StrategyCardSetRow` instead,
+  // never to this component; see `CommandsAreaRow` below), so `submitAndReport`'s direct-submit
+  // branch is always the one that actually runs. [integration fix, this file's header CORRECTION]
+  // `UseIndustrialStrategy` used to be the one plain-button exception routed through
+  // `submitStrategyChoice` here; it no longer reaches this bar at all.
   return (
     <button
       type="button"
       className="live-commands__row"
-      onClick={() => void submit(cmd)}
+      onClick={() => void submitAndReport(cmd)}
     >
       {labelCommand(cmd, labelCtx)}
     </button>
