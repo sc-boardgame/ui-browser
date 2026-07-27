@@ -7,9 +7,12 @@ import {
   buildableTransportRoutesNow,
   buildableUnitDefIds,
   buildableWorkersNow,
+  cardFundedTechnologiesFromLegal,
+  cardFundedTechnologyChoiceIn,
   commandTypeNeedsConfirm,
   draggedUnitOf,
   matchBuildBase,
+  matchCardFundedTechnologyPurchase,
   matchBuildTransport,
   matchBuildUnitDrop,
   matchBuildWorkers,
@@ -35,6 +38,7 @@ import {
   sourceUiPlanetOf,
   viewerOwnsTopOrder,
   submitDirect,
+  withResolutionPayment,
   type SubmitSessionLike,
 } from './commandBridge'
 
@@ -1229,5 +1233,171 @@ describe('matchPassResearchStep (doc 10 §7)', () => {
 
   it('is empty when no pass is offered (the button stays disabled)', () => {
     expect(matchPassResearchStep([]).candidates).toHaveLength(0)
+  })
+})
+
+// ── Iteration 6, Stream I-b: the CARD-FUNDED technology purchase (doc 11 §5) ────────────────────
+
+const AC = (areaIndex: number): ResourceCardId => ({ '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex })
+
+/** One `PlayEventCard` offering to fund `techName`. `addOneToHand` defaults to `false` — the branch
+ *  a drag-out-of-Staging gesture names (see the matcher's own section header). */
+const playCard = (
+  card: number,
+  techName: string,
+  payment: unknown[] = [],
+  addOneToHand = false,
+  extraResolutions: unknown[] = [],
+): Command =>
+  cmd({
+    '@type': 'PlayEventCard',
+    player: 'p1',
+    cards: [card],
+    resolutions: [
+      ...extraResolutions,
+      { key: card, value: { '@kind': 'PurchaseTechnologyChoice', techName, payment, addOneToHand } },
+    ],
+  })
+
+describe('cardFundedTechnologiesFromLegal (doc 11 §5)', () => {
+  it('enumerates legal only, preserves order, de-duplicates', () => {
+    const legal = [
+      playCard(7, 'Stim Packs'),
+      playCard(7, 'Siege Mode'),
+      playCard(9, 'Stim Packs'), // a second batch funding the same design
+    ]
+    expect(cardFundedTechnologiesFromLegal(legal)).toEqual(['Stim Packs', 'Siege Mode'])
+  })
+
+  it('ignores the addOneToHand: true branch the engine also enumerates', () => {
+    // `LegalCommandGenerator.grantsTechnologyChoices` emits BOTH values per design. Only the
+    // `false` branch is what a Staging drag means (the gesture carries no "…and add to hand").
+    const legal = [playCard(7, 'Ghost', [], true)]
+    expect(cardFundedTechnologiesFromLegal(legal)).toEqual([])
+    expect(cardFundedTechnologiesFromLegal([...legal, playCard(7, 'Ghost')])).toEqual(['Ghost'])
+  })
+
+  it('ignores PlayEventCards whose resolutions are some OTHER effect', () => {
+    const other = cmd({
+      '@type': 'PlayEventCard',
+      player: 'p1',
+      cards: [3],
+      resolutions: [{ key: 3, value: { '@kind': 'GainConquestPointChoice' } }],
+    })
+    expect(cardFundedTechnologiesFromLegal([other])).toEqual([])
+  })
+
+  it('is empty for a plain PurchaseTechnology — the two commands never bleed into each other', () => {
+    expect(cardFundedTechnologiesFromLegal([purchaseTech('Stim Packs')])).toEqual([])
+  })
+})
+
+describe('matchCardFundedTechnologyPurchase (doc 11 §5)', () => {
+  it('selects the offered PlayEventCard for that technology, never constructs one', () => {
+    const offered = playCard(7, 'Stim Packs')
+    const m = matchCardFundedTechnologyPurchase([offered, playCard(7, 'Siege Mode')], {
+      technologyId: 'Stim Packs',
+    })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(offered) // same object identity
+  })
+
+  /**
+   * The resolver's stated invariant: matchers stay DISJOINT by command `@type`. The card-funded
+   * purchase selects `PlayEventCard`; M13's plain purchase selects `PurchaseTechnology`. Neither
+   * can ever see the other's command, which is what keeps M13's page byte-identical.
+   */
+  it('is disjoint from matchPurchaseTechnology by command @type — in both directions', () => {
+    const plain = purchaseTech('Stim Packs')
+    const funded = playCard(7, 'Stim Packs')
+    expect(matchCardFundedTechnologyPurchase([plain], { technologyId: 'Stim Packs' }).candidates).toHaveLength(0)
+    expect(matchPurchaseTechnology([funded], { technologyId: 'Stim Packs' }).candidates).toHaveLength(0)
+    // …and in a mixed set each finds only its own.
+    expect(matchCardFundedTechnologyPurchase([plain, funded], { technologyId: 'Stim Packs' }).candidates).toEqual([funded])
+    expect(matchPurchaseTechnology([plain, funded], { technologyId: 'Stim Packs' }).candidates).toEqual([plain])
+  })
+
+  it('does not match the addOneToHand: true branch', () => {
+    expect(
+      matchCardFundedTechnologyPurchase([playCard(7, 'Ghost', [], true)], { technologyId: 'Ghost' }).candidates,
+    ).toHaveLength(0)
+  })
+
+  it('reports needsConfirm === true (PlayEventCard has an eventCardResolution aspect)', () => {
+    // Honestly true — and the submit path deliberately does NOT act on it. Routing here through
+    // `openConfirmFor` would hand the gesture to the console `ResolutionEditor` this milestone
+    // exists to stop being the only surface (README §5, decision 5).
+    expect(
+      matchCardFundedTechnologyPurchase([playCard(7, 'Ghost')], { technologyId: 'Ghost' }).needsConfirm,
+    ).toBe(true)
+  })
+
+  it('returns BOTH batches when two distinct PlayEventCards could fund the same technology', () => {
+    const a = playCard(7, 'Ghost')
+    const b = playCard(9, 'Ghost')
+    expect(matchCardFundedTechnologyPurchase([a, b], { technologyId: 'Ghost' }).candidates).toEqual([a, b])
+  })
+})
+
+describe('cardFundedTechnologyChoiceIn (doc 11 §5)', () => {
+  it('returns the card id the resolution is filed under, and the choice itself', () => {
+    const found = cardFundedTechnologyChoiceIn(playCard(42, 'Ghost', [{ key: AC(0), value: 1 }]), 'Ghost')
+    expect(found?.card).toBe(42)
+    expect(found?.choice.techName).toBe('Ghost')
+    expect(found?.choice.payment).toEqual([{ key: AC(0), value: 1 }])
+  })
+
+  it('is undefined for a non-PlayEventCard, an unknown name, and the addOneToHand branch', () => {
+    expect(cardFundedTechnologyChoiceIn(purchaseTech('Ghost'), 'Ghost')).toBeUndefined()
+    expect(cardFundedTechnologyChoiceIn(playCard(1, 'Ghost'), 'Stim Packs')).toBeUndefined()
+    expect(cardFundedTechnologyChoiceIn(playCard(1, 'Ghost', [], true), 'Ghost')).toBeUndefined()
+  })
+})
+
+describe('withResolutionPayment (doc 11 §5) — substitution, never construction', () => {
+  it('replaces ONLY the matched resolution entry payment; every other field survives verbatim', () => {
+    const offered = playCard(7, 'Ghost', [{ key: AC(0), value: 1 }], false, [
+      { key: 7, value: { '@kind': 'GainConquestPointChoice' } },
+    ]) as unknown as Parameters<typeof withResolutionPayment>[0]
+
+    const edited = withResolutionPayment(offered, 7, 'Ghost', [{ key: AC(3), value: 2 }])
+
+    expect(edited['@type']).toBe('PlayEventCard')
+    expect(edited.player).toBe('p1')
+    expect(edited.cards).toEqual([7])
+    // The unrelated resolution entry is untouched, and still first.
+    expect(edited.resolutions[0]).toBe(offered.resolutions[0])
+    expect(edited.resolutions[1]!.value).toEqual({
+      '@kind': 'PurchaseTechnologyChoice',
+      techName: 'Ghost',
+      payment: [{ key: AC(3), value: 2 }],
+      addOneToHand: false,
+    })
+  })
+
+  it('does not mutate the offered command', () => {
+    const offered = playCard(7, 'Ghost', [{ key: AC(0), value: 1 }]) as unknown as Parameters<
+      typeof withResolutionPayment
+    >[0]
+    withResolutionPayment(offered, 7, 'Ghost', [])
+    const value = offered.resolutions[0]!.value as { payment: unknown }
+    expect(value.payment).toEqual([{ key: AC(0), value: 1 }])
+  })
+
+  it('substitutes exactly one entry even when two entries name the same technology', () => {
+    const offered = playCard(7, 'Ghost', [], false, [
+      { key: 7, value: { '@kind': 'PurchaseTechnologyChoice', techName: 'Ghost', payment: [], addOneToHand: false } },
+    ]) as unknown as Parameters<typeof withResolutionPayment>[0]
+
+    const edited = withResolutionPayment(offered, 7, 'Ghost', [{ key: AC(1), value: 5 }])
+
+    const payments = edited.resolutions.map((e) => (e.value as { payment?: unknown }).payment)
+    expect(payments).toEqual([[{ key: AC(1), value: 5 }], []])
+  })
+
+  it('leaves a command carrying no such entry untouched rather than throwing', () => {
+    const offered = playCard(7, 'Ghost') as unknown as Parameters<typeof withResolutionPayment>[0]
+    expect(withResolutionPayment(offered, 99, 'Ghost', [{ key: AC(0), value: 1 }])).toEqual(offered)
+    expect(withResolutionPayment(offered, 7, 'Siege Mode', [{ key: AC(0), value: 1 }])).toEqual(offered)
   })
 })

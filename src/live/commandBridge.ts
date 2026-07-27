@@ -38,13 +38,17 @@ import type {
   DestroyBase,
   DestroyTransport,
   DestroyUnit,
+  EventCardId,
+  EventCardResolution,
   ExecuteOrder,
   ModuleType,
   MoveUnit,
   PassBuildStep,
   PassResearchStep,
+  PaymentWire,
   PlaceBase,
   PlaceOrder,
+  PlayEventCard,
   PlayerView as WirePlayerView,
   PurchaseBuildingOrModule,
   PurchaseTechnology,
@@ -705,6 +709,138 @@ export function matchUseIndustrialStrategy(legal: readonly Command[]): GestureMa
  *  player is on `pendingStrategyChoices`' roster (doc 11 §3's "a way to say no"). */
 export function matchDeclineStrategyChoice(legal: readonly Command[]): GestureMatch {
   return match(legal.filter((c): c is DeclineStrategyChoice => c['@type'] === 'DeclineStrategyChoice'))
+}
+
+// ── Regrouping: the CARD-FUNDED technology purchase (Iteration 6, Stream I-b, doc
+//    `.../iteration6/11-strategy-payment.md` §5) ──────────────────────────────────────────────
+//
+// Technological Advance / Technological Breakthrough — *"immediately purchase the technology of
+// your choice at a discount of 1 resource"* — reach the wire as **`PlayEventCard` +
+// `EventCardResolution.PurchaseTechnologyChoice(techName, payment, addOneToHand)`**, NOT as
+// `PurchaseTechnology`. So this is a different command from the Research order's own purchase
+// (§`matchPurchaseTechnology` above), and it gets its own matcher: the two select on DISJOINT
+// command `@type`s (`PlayEventCard` here, `PurchaseTechnology` there), which is the resolver's
+// stated invariant and the reason M13's plain-purchase path is untouched by anything below.
+//
+// **Where the discount is, and who is allowed to know.** `BuildDecider.paysCost` accepts a payment
+// totalling the printed cost exactly OR — only when a discount is in force — exactly one mineral
+// OR one gas less. There is NO flag for it on this wire: `EventCardDecider` passes `!effect.free()`
+// straight into `classifyPayment`. The engine publishes its answer as the offered resolution's own
+// `payment`, pre-filled by `LegalCommandGenerator.canonicalDiscountedPayment` (full price when the
+// player can afford it, already one resource short when he cannot; `effect.free()` ⇒ an EMPTY map).
+// **Nothing in this repo subtracts from a price, reads `effect.free`, or restates `paysCost`.** The
+// price is whatever the offered payment sums to — see `live/cardFundedPurchase.ts`, which is the
+// only module that sums it, and `docs/design/ui-design/10-known-limitations.md` for the one thing
+// that costs us.
+//
+// **`addOneToHand`.** The engine enumerates each purchasable design TWICE, once per value of that
+// flag (`LegalCommandGenerator.grantsTechnologyChoices`). A drag out of the Staging area expresses
+// no "…and also move a copy into my Combat hand" intent, so the gesture names the `false` branch.
+// That is what the GESTURE means, not a legality judgement — the `true` branch stays perfectly
+// legal for the console's `ResolutionEditor`, which is still the only surface that offers it.
+
+/** The `PurchaseTechnologyChoice` a legal `PlayEventCard` carries for one specific technology, plus
+ *  the `EventCardId` it is filed under — `undefined` when this command is not a `PlayEventCard`, or
+ *  carries no such resolution. Exported so the cost resolver, the matcher and the submit all read
+ *  the same one function and can never disagree about which resolution entry a `techName` names. */
+export interface CardFundedTechnologyChoice {
+  card: EventCardId
+  choice: Extract<EventCardResolution, { '@kind': 'PurchaseTechnologyChoice' }>
+}
+
+export function cardFundedTechnologyChoiceIn(
+  cmd: Command,
+  technologyId: string,
+): CardFundedTechnologyChoice | undefined {
+  if (cmd['@type'] !== 'PlayEventCard') return undefined
+  for (const entry of cmd.resolutions ?? []) {
+    const value = entry.value
+    if (value['@kind'] !== 'PurchaseTechnologyChoice') continue
+    if (value.techName !== technologyId) continue
+    if (value.addOneToHand) continue // see this section's header — the drag names the `false` branch
+    return { card: entry.key, choice: value }
+  }
+  return undefined
+}
+
+/**
+ * Distinct technologies a legal `PlayEventCard` is currently offering to fund — the card-funded
+ * page's ENTIRE source of truth, the exact `purchasableTechnologiesFromLegal` shape one command
+ * over. `legal`'s own order, de-duplicated, `addOneToHand: false` branches only.
+ *
+ * The same "enumerate `legal`, never the catalog" argument applies here verbatim and for the same
+ * hard reason: the engine derives these names from `Player.technologyDeck`, which is redacted to
+ * empty for every viewer including its owner, so no catalog-plus-view path to "which technologies
+ * may this card buy me" exists at all.
+ */
+export function cardFundedTechnologiesFromLegal(legal: readonly Command[]): string[] {
+  const seen = new Set<string>()
+  const names: string[] = []
+  for (const c of legal) {
+    if (c['@type'] !== 'PlayEventCard') continue
+    for (const entry of c.resolutions ?? []) {
+      const value = entry.value
+      if (value['@kind'] !== 'PurchaseTechnologyChoice') continue
+      if (value.addOneToHand) continue
+      if (seen.has(value.techName)) continue
+      seen.add(value.techName)
+      names.push(value.techName)
+    }
+  }
+  return names
+}
+
+/**
+ * A parked-technology release during a card-funded purchase → the legal `PlayEventCard`s whose
+ * resolutions buy that SPECIFIC technology. Structural selection only; `needsConfirm` is honestly
+ * `true` (`PlayEventCard` declares `editable: ['eventCardResolution']`) and the caller deliberately
+ * does NOT route it through `openConfirmFor` — same documented deviation `submitBuildPlacement`'s
+ * header records (the resource modal IS this gesture's payment editor) and the same no-console-
+ * redirect rule (README §5, decision 5).
+ *
+ * `>1` is reachable in a way `matchPurchaseTechnology`'s is not: `PlayEventCard.cards` is a BATCH
+ * (Versatile Strategy can raise the per-turn execution limit above one), so several distinct
+ * batches may each carry a resolution for the same technology. The caller falls back to the shared
+ * chooser rather than picking one, exactly as it does for every other ambiguous match.
+ */
+export function matchCardFundedTechnologyPurchase(
+  legal: readonly Command[],
+  gesture: { technologyId: string },
+): GestureMatch {
+  return match(legal.filter((c) => cardFundedTechnologyChoiceIn(c, gesture.technologyId) !== undefined))
+}
+
+/**
+ * The offered `PlayEventCard` with ONE resolution entry's `payment` substituted — the nested-field
+ * analogue of `sc-console/core`'s own `withPayment`, which can only reach a command's TOP-LEVEL
+ * `payment` field and therefore cannot express this edit at all.
+ *
+ * Selection, not construction, in the same sense every matcher above is: `cards`, every other
+ * resolution entry, and every other field of the substituted resolution (`techName`,
+ * `addOneToHand`) are carried through VERBATIM from the command the server offered. Exactly one
+ * entry changes — the first `PurchaseTechnologyChoice` filed under `card` for `technologyId` with
+ * `addOneToHand: false`, i.e. precisely the entry `cardFundedTechnologyChoiceIn` selected. A
+ * command that carries no such entry comes back untouched rather than throwing (this file's
+ * standing degrade-gracefully rule); the caller has already matched, so that is unreachable.
+ */
+export function withResolutionPayment(
+  cmd: PlayEventCard,
+  card: EventCardId,
+  technologyId: string,
+  payment: PaymentWire,
+): PlayEventCard {
+  let substituted = false
+  return {
+    ...cmd,
+    resolutions: cmd.resolutions.map((entry) => {
+      if (substituted || entry.key !== card) return entry
+      const value = entry.value
+      if (value['@kind'] !== 'PurchaseTechnologyChoice') return entry
+      if (value.techName !== technologyId || value.addOneToHand) return entry
+      substituted = true
+      return { key: entry.key, value: { ...value, payment } }
+    }),
+  }
 }
 
 // ── the one submit path ────────────────────────────────────────────────────────────────────
