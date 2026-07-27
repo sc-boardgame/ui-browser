@@ -597,7 +597,7 @@ was closed, not the underlying permissiveness.
 
 **Iteration 6, Stream I-b — the card-funded technology purchase: three recorded gaps.** The
 purchase itself is complete on the map (tiles → Staging → worker payment → drag out → a real
-`PlayEventCard` submitted; see [`13-build-modal.md`](./13-build-modal.md) §13.18). Three things were
+`PlayEventCard` submitted; see [`13-build-modal.md`](./13-build-modal.md) §13.19). Three things were
 deliberately **not** built, each with what still depends on the console:
 
 1. **The overlay does not auto-open for this page.** Every other page opens itself on an
@@ -619,7 +619,7 @@ deliberately **not** built, each with what still depends on the console:
    cannot. This surface pays *that payment*. So a player who can afford full price pays full price
    here, where `ui-console`'s `discountPayment()` would have claimed the discount for him. That is a
    real UX shortfall and it is taken on purpose: claiming it means computing a reduced price
-   client-side, which is the one thing this repo does not do (`13-build-modal.md` §13.18, and the
+   client-side, which is the one thing this repo does not do (`13-build-modal.md` §13.19, and the
    hookup guide's no-client-side-rulebook rule). **A player who wants the discount on an affordable
    purchase uses the console's `ResolutionEditor`.** If this is to be closed later, the honest fix
    is upstream — have `LegalCommandGenerator` offer the discounted candidate *alongside* the full

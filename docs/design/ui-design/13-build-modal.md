@@ -1419,7 +1419,7 @@ one for it — the same `technologyCardArtById` wiring §13.17's "art seam" poin
 alongside this section (doc 10 §8.0, `ui-design/05-card-display-model.md`'s Technology-card art
 section). A design with no verified art still renders `<Card>`'s placeholder face, live or mock.
 
-### 13.18 Iteration 6, Stream I-b — the card-funded *discounted* technology purchase
+### 13.19 Iteration 6, Stream I-b — the card-funded *discounted* technology purchase
 
 **The flow the original brief actually described** (doc
 [`11-strategy-payment.md`](../../agents/tasks/iteration6/11-strategy-payment.md) §5): *"the same
