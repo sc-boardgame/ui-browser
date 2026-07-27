@@ -23,6 +23,7 @@
 import { create } from 'zustand'
 import type { Command, GameSession, LoggedEvent, PlayerView, StreamState } from 'sc-console/core'
 import { clearEventTail, loadConnection, loadEventTail, saveConnection, saveEventTail } from './connectionConfig'
+import { reconcileFeedGame } from './feedGameIdentity'
 
 /** Which panel screen is currently showing (Stream C renders each via the matching `core`
  *  `build*` function). 'status' needs no view — it renders from the connection/notices/status
@@ -91,6 +92,18 @@ export interface ConsoleStore {
    *  genuine `connect()` to a different (or the same) base URL still starts empty, same as
    *  before this fix. */
   eventTail: LoggedEvent[]
+  /**
+   * Which GAME `eventTail` belongs to (`GET /api/meta`'s `gameId`), or `undefined` when the feed
+   * has never been attributed. Set by `syncGameId`, which the provider calls once per constructed
+   * session BEFORE any seat stream starts.
+   *
+   * One server serves many games over its life, all at the same `baseUrl`, and each game's journal
+   * restarts at seq 1 — so without this the rehydrated tail of a PREVIOUS game both showed stale
+   * narration and wedged `appendEvent`'s monotonic guard shut against every event of the new one.
+   * See `feedGameIdentity.ts`. Deliberately keyed on the game, not the seat: a hotseat/seat switch
+   * stays inside one game and must keep the accumulating feed (bug #2).
+   */
+  gameId: string | undefined
 
   // ---- which screen the panel shows ----
   screen: ScreenKey
@@ -131,6 +144,22 @@ export interface ConsoleStore {
    * reload rehydrates `lastSeq` from storage.
    */
   appendEvent: (e: LoggedEvent) => void
+  /**
+   * Reconcile the feed against the game the server says it is actually serving (`session.meta()`'s
+   * `gameId`) — `feedGameIdentity.ts`'s `reconcileFeedGame` is the rule, this is the effect.
+   *
+   * A DIFFERENT game (or a tail from before this field existed, which cannot be proven to be this
+   * game's) wipes `eventTail`, `lastSeq`, the persisted blob, and the state derived from them that
+   * would otherwise be misleading: `view`/`viewSeq` (the previous game's board) and
+   * `pendingConfirm` (a command built against a game that no longer exists — sending it would be
+   * rejected at best). The SAME game is a no-op, which is what makes this safe to call on every
+   * session construction and every first `addSeat`.
+   *
+   * This is NOT a seat-change hook: a hotseat switch or `switchSeat` leaves `gameId` alone and so
+   * resolves to `'keep'`, preserving the cross-seat accumulation the feed is documented to have
+   * (bug #2). Only a new GAME clears it.
+   */
+  syncGameId: (gameId: string) => void
   setView: (view: PlayerView, seq: number) => void
   pushNotice: (line: string) => void
   setCurrentPlayer: (player: string | null) => void
@@ -145,11 +174,13 @@ export interface ConsoleStore {
    * cleared or reloaded from the new seat's own (gappy) per-seat history.
    */
   resetView: () => void
-  /** Clears `view`/`viewSeq`/`eventTail` — called ONLY by `connect()` (a new base URL / fresh
-   *  session starts a fresh feed). NOT used for seat switch/resync/hotseat — see `resetView`. Also
-   *  clears the persisted tail (`connectionConfig`'s `clearEventTail`, best-effort) so a reload
-   *  after this point — or a future reconnect back to the SAME base URL — doesn't resurrect the
-   *  old feed. */
+  /** Clears `view`/`viewSeq`/`eventTail`/`lastSeq`/`gameId` — called ONLY by `connect()` (a new
+   *  base URL / fresh session starts a fresh feed). NOT used for seat switch/resync/hotseat — see
+   *  `resetView`. Also clears the persisted tail (`connectionConfig`'s `clearEventTail`,
+   *  best-effort) so a reload after this point — or a future reconnect back to the SAME base URL —
+   *  doesn't resurrect the old feed. `lastSeq`/`gameId` go with it: a `lastSeq` left over from the
+   *  previous connection is the same wedge `syncGameId` exists to prevent, and an unreset `gameId`
+   *  would make the next `syncGameId` answer `'keep'` for a feed that no longer exists. */
   resetSeatProjection: () => void
   setScreen: (screen: ScreenKey, arg?: string) => void
 }
@@ -179,6 +210,7 @@ export const useConsoleStore = create<ConsoleStore>((set) => {
     view: undefined,
     viewSeq: undefined,
     eventTail: persistedTail?.eventTail ?? [],
+    gameId: persistedTail?.gameId,
     screen: 'status',
     screenArg: undefined,
     pendingConfirm: null,
@@ -214,8 +246,30 @@ export const useConsoleStore = create<ConsoleStore>((set) => {
         // `baseUrl` so a later reload restores exactly this feed, and `lastSeq` is persisted
         // alongside so a reload's dedup guard picks up right where this one left off even though
         // the cap may have already dropped the event that seq belonged to.
-        saveEventTail({ baseUrl: s.baseUrl, lastSeq: e.seq, eventTail })
+        // `gameId` rides along so a later page load can tell whether this tail belongs to the game
+        // the server is then serving (see `syncGameId` / `feedGameIdentity.ts`).
+        saveEventTail({ baseUrl: s.baseUrl, gameId: s.gameId, lastSeq: e.seq, eventTail })
         return { eventTail, lastSeq: e.seq }
+      }),
+
+    syncGameId: (gameId) =>
+      set((s) => {
+        switch (reconcileFeedGame({ gameId: s.gameId, hasEvents: s.eventTail.length > 0 }, gameId)) {
+          case 'keep':
+            return {}
+          case 'adopt':
+            return { gameId }
+          case 'clear':
+            clearEventTail() // best-effort; the stale blob must not outlive the game it came from.
+            return {
+              gameId,
+              eventTail: [],
+              lastSeq: undefined,
+              view: undefined,
+              viewSeq: undefined,
+              pendingConfirm: null,
+            }
+        }
       }),
 
     setView: (view, seq) => set({ view, viewSeq: seq }),
@@ -242,7 +296,13 @@ export const useConsoleStore = create<ConsoleStore>((set) => {
     resetSeatProjection: () =>
       set(() => {
         clearEventTail() // best-effort; see `resetSeatProjection`'s own doc comment above.
-        return { view: undefined, viewSeq: undefined, eventTail: [] }
+        return {
+          view: undefined,
+          viewSeq: undefined,
+          eventTail: [],
+          lastSeq: undefined,
+          gameId: undefined,
+        }
       }),
 
     setScreen: (screen, arg) => set({ screen, screenArg: arg }),

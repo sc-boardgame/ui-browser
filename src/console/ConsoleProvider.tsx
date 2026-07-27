@@ -38,7 +38,7 @@ import { GameSession } from 'sc-console/core'
 import type { EventStreamLike, ServerClientLike, StreamFactoryOptions } from 'sc-console/core'
 import { useConsoleStore } from './consoleStore'
 import { loadConnection, saveConnection, type ConsoleConnection } from './connectionConfig'
-import { wireSession } from './sessionWiring'
+import { syncGameIdentity, wireSession } from './sessionWiring'
 import * as actions from './sessionActions'
 import { ConsoleContext, type ConsoleContextValue } from './ConsoleContext'
 
@@ -97,11 +97,24 @@ export function ConsoleProvider({ children, client, streamFactory }: ConsoleProv
   // would re-issue every `addSeat` network call a second time. The ref persists across that
   // double-invoke (only the effect body re-runs, not the component), so the second setup sees
   // `restoredRef.current === true` and skips — exactly one restore per real mount.
+  //
+  // `syncGameIdentity` runs FIRST and is awaited. `consoleStore` rehydrated the persisted event
+  // feed synchronously at module scope, keyed on `baseUrl` alone — but one server serves many
+  // games at one base URL and every game's journal restarts at seq 1, so a feed left over from a
+  // PREVIOUS game would both be shown and (via `appendEvent`'s monotonic seq guard) swallow every
+  // event of the current one. Restoring a seat token is what starts the event stream, so settling
+  // the game's identity before that is what keeps the guard from ever judging a new game's seqs
+  // against an old game's `lastSeq`. It is best-effort and never throws — an unreachable server
+  // just leaves the feed alone and the seats are restored regardless.
   const restoredRef = useRef(false)
   useEffect(() => {
     if (restoredRef.current) return
     restoredRef.current = true
-    if (initialConnRef.current) void actions.restoreConnection(sessionRef.current!, initialConnRef.current)
+    const conn = initialConnRef.current
+    if (!conn) return
+    void syncGameIdentity(sessionRef.current!).then(() =>
+      actions.restoreConnection(sessionRef.current!, conn),
+    )
   }, [])
 
   const contextValue = useMemo<ConsoleContextValue>(
@@ -127,6 +140,12 @@ export function ConsoleProvider({ children, client, streamFactory }: ConsoleProv
           // no CORS, or a same-origin page whose /api proxy is missing), surface an ACTIONABLE
           // diagnosis immediately — the user doesn't need a valid seat token to learn the problem.
           void actions.preflightConnection(sessionRef.current, baseUrl)
+          // `resetSeatProjection` above already emptied the feed AND its `gameId`; this re-attributes
+          // it to whatever game the new base URL is serving, so the tail this connection persists
+          // can be recognized (or correctly discarded) on the next page load. Fire-and-forget: with
+          // an empty feed it can only ever 'adopt', and an unreachable server is already diagnosed
+          // by the preflight above.
+          void syncGameIdentity(sessionRef.current)
         },
         // The `SeatOutcome` is dropped here on purpose: it exists for `restoreConnection`'s
         // "did the SERVER refuse this, or was it just unreachable?" decision, and the UI already
