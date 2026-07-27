@@ -323,7 +323,7 @@ describe('submitBuildPlacement (M4, parking space → map)', () => {
       gas: 0,
     })
 
-    expect(out).toEqual({ kind: 'ok' })
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
     expect(submit).toHaveBeenCalledTimes(1)
     expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 2 }] })
     // The deliberate deviation: this gesture does NOT open the console's payment editor.
@@ -342,7 +342,7 @@ describe('submitBuildPlacement (M4, parking space → map)', () => {
       gas: 0,
     })
 
-    expect(out).toEqual({ kind: 'ok' })
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
     expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 2 }] })
   })
 
@@ -429,7 +429,7 @@ describe('submitBuildPlacement (M4, parking space → map)', () => {
 
     const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
 
-    expect(out).toEqual({ kind: 'ok' })
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
     expect(submit).toHaveBeenCalledTimes(1)
     expect(submit.mock.calls[0]![0]).toEqual({ ...plainMarine, payment: [{ key: AREA_CARD, value: 2 }] })
     expect(useChooserStore.getState().request).toBeNull()
@@ -444,7 +444,7 @@ describe('submitBuildPlacement (M4, parking space → map)', () => {
     // cost is 2 crystal, only 1 staged — one short, exactly what the discount covers.
     const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 1 }, { crystal: 2, gas: 0 })
 
-    expect(out).toEqual({ kind: 'ok' })
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 1 } })
     expect(submit).toHaveBeenCalledTimes(1)
     expect(submit.mock.calls[0]![0]).toEqual({ ...discountedMarine, payment: [{ key: AREA_CARD, value: 1 }] })
     expect(useChooserStore.getState().request).toBeNull()
@@ -458,8 +458,27 @@ describe('submitBuildPlacement (M4, parking space → map)', () => {
 
     const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
 
-    expect(out).toEqual({ kind: 'ok' })
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
     expect(submit.mock.calls[0]![0]).toEqual({ ...discountedMarine, payment: [{ key: AREA_CARD, value: 2 }] })
+  })
+
+  // issue #9's OWN reported scenario: a 1-mineral unit (Marine), staged ZERO, made free by the
+  // discount. The engine's discounted payment here is a genuinely EMPTY wire array — a valid
+  // payment, not a missing/falsy field a client-side heuristic might mistake for "not ready".
+  it('issue #9 regression: cost is 1 mineral, staged is ZERO → submits the DISCOUNTED candidate with an EMPTY payment, not blocked', async () => {
+    const oneMineralPlain = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [], destroys: [], useSpecialDiscount: false })
+    const oneMineralDiscounted = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [], destroys: [], useSpecialDiscount: true })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
+    useLiveStore.getState().setLegal([oneMineralPlain, oneMineralDiscounted], 1, 'p1')
+
+    const out = await submitBuildPlacement('marine', 'tarsonis', 1, {}, { crystal: 1, gas: 0 })
+
+    expect(out).toEqual({ kind: 'ok', spent: {} })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toEqual({ ...oneMineralDiscounted, payment: [] })
+    expect(useChooserStore.getState().request).toBeNull()
   })
 })
 
@@ -509,7 +528,7 @@ describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () =
 
     const out = await submitBuildWorkersPlacement({ 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
 
-    expect(out).toEqual({ kind: 'ok' })
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
     expect(submit).toHaveBeenCalledTimes(1)
     expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 2 }] })
     expect(useConsoleStore.getState().pendingConfirm).toBeNull() // no console confirm/editor
@@ -563,7 +582,7 @@ describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () =
 
     const out = await submitBuildWorkersPlacement({ 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
 
-    expect(out).toEqual({ kind: 'ok' })
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
     expect(submit.mock.calls[0]![0]).toEqual({ ...plainWorkers, payment: [{ key: AREA_CARD, value: 2 }] })
     expect(useChooserStore.getState().request).toBeNull()
   })
@@ -575,8 +594,24 @@ describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () =
 
     const out = await submitBuildWorkersPlacement({ 'res-tarsonis-1': 1 }, { crystal: 2, gas: 0 })
 
-    expect(out).toEqual({ kind: 'ok' })
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 1 } })
     expect(submit.mock.calls[0]![0]).toEqual({ ...discountedWorkers, payment: [{ key: AREA_CARD, value: 1 }] })
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  // issue #9's OWN reported scenario: a 1-mineral build, staged ZERO, made free by the discount.
+  it('issue #9 regression: cost is 1 mineral, staged is ZERO → submits the DISCOUNTED candidate with an EMPTY payment, not blocked', async () => {
+    const oneMineralPlain = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, count: 1, payment: [], useSpecialDiscount: false })
+    const oneMineralDiscounted = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, count: 1, payment: [], useSpecialDiscount: true })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([oneMineralPlain, oneMineralDiscounted], 1, 'p1')
+
+    const out = await submitBuildWorkersPlacement({}, { crystal: 1, gas: 0 })
+
+    expect(out).toEqual({ kind: 'ok', spent: {} })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toEqual({ ...oneMineralDiscounted, payment: [] })
     expect(useChooserStore.getState().request).toBeNull()
   })
 })
@@ -648,7 +683,7 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
       gas: 0,
     })
 
-    expect(out).toEqual({ kind: 'ok' })
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 3 } })
     expect(submit).toHaveBeenCalledTimes(1)
     expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 3 }] })
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()
@@ -708,7 +743,7 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
 
     const out = await submitBuildTransportPlacement('route-tarsonis-braken', { 'res-tarsonis-1': 3 }, { crystal: 3, gas: 0 })
 
-    expect(out).toEqual({ kind: 'ok' })
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 3 } })
     expect(submit.mock.calls[0]![0]).toEqual({ ...plainTransport, payment: [{ key: AREA_CARD, value: 3 }] })
     expect(useChooserStore.getState().request).toBeNull()
   })
@@ -720,8 +755,24 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
 
     const out = await submitBuildTransportPlacement('route-tarsonis-braken', { 'res-tarsonis-1': 2 }, { crystal: 3, gas: 0 })
 
-    expect(out).toEqual({ kind: 'ok' })
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
     expect(submit.mock.calls[0]![0]).toEqual({ ...discountedTransport, payment: [{ key: AREA_CARD, value: 2 }] })
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  // issue #9's OWN reported scenario: a 1-mineral build, staged ZERO, made free by the discount.
+  it('issue #9 regression: cost is 1 mineral, staged is ZERO → submits the DISCOUNTED candidate with an EMPTY payment, not blocked', async () => {
+    const oneMineralPlain = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, route: 10, payment: [], useSpecialDiscount: false })
+    const oneMineralDiscounted = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, route: 10, payment: [], useSpecialDiscount: true })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([oneMineralPlain, oneMineralDiscounted], 1, 'p1')
+
+    const out = await submitBuildTransportPlacement('route-tarsonis-braken', {}, { crystal: 1, gas: 0 })
+
+    expect(out).toEqual({ kind: 'ok', spent: {} })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toEqual({ ...oneMineralDiscounted, payment: [] })
     expect(useChooserStore.getState().request).toBeNull()
   })
 })
@@ -855,7 +906,7 @@ describe('submitPurchaseBuildingOrModulePlacement (doc 09 §3/§5/§6/§7)', () 
       { crystal: 2, gas: 0 },
     )
 
-    expect(out).toEqual({ kind: 'ok' })
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
     expect(submit).toHaveBeenCalledTimes(1)
     expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 2 }] })
     expect(useConsoleStore.getState().pendingConfirm).toBeNull() // the deliberate deviation
@@ -880,7 +931,7 @@ describe('submitPurchaseBuildingOrModulePlacement (doc 09 §3/§5/§6/§7)', () 
       { crystal: 1, gas: 0 },
     )
 
-    expect(out).toEqual({ kind: 'ok' })
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 1 } })
     expect(submit).toHaveBeenCalledTimes(1)
   })
 
@@ -960,7 +1011,7 @@ describe('submitPurchaseBuildingOrModulePlacement (doc 09 §3/§5/§6/§7)', () 
       { crystal: 2, gas: 0 },
     )
 
-    expect(out).toEqual({ kind: 'ok' })
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
     expect(submit.mock.calls[0]![0]).toEqual({ ...plainPurchase, payment: [{ key: AREA_CARD, value: 2 }] })
     expect(useChooserStore.getState().request).toBeNull()
   })
@@ -976,8 +1027,42 @@ describe('submitPurchaseBuildingOrModulePlacement (doc 09 §3/§5/§6/§7)', () 
       { crystal: 2, gas: 0 },
     )
 
-    expect(out).toEqual({ kind: 'ok' })
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 1 } })
     expect(submit.mock.calls[0]![0]).toEqual({ ...discountedPurchase, payment: [{ key: AREA_CARD, value: 1 }] })
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  // issue #9's OWN reported scenario: a 1-mineral purchase, staged ZERO, made free by the discount.
+  it('issue #9 regression: cost is 1 mineral, staged is ZERO → submits the DISCOUNTED candidate with an EMPTY payment, not blocked', async () => {
+    const oneMineralPlain = cmd({
+      '@type': 'PurchaseBuildingOrModule',
+      player: 'p1',
+      order: buildOrder,
+      upgrade: { '@kind': 'Building', id: 'terran_barracks_2' },
+      payment: [],
+      useSpecialDiscount: false,
+    })
+    const oneMineralDiscounted = cmd({
+      '@type': 'PurchaseBuildingOrModule',
+      player: 'p1',
+      order: buildOrder,
+      upgrade: { '@kind': 'Building', id: 'terran_barracks_2' },
+      payment: [],
+      useSpecialDiscount: true,
+    })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([oneMineralPlain, oneMineralDiscounted], 1, 'p1')
+
+    const out = await submitPurchaseBuildingOrModulePlacement(
+      { kind: 'building', buildingDefId: 'terran_barracks_2' },
+      {},
+      { crystal: 1, gas: 0 },
+    )
+
+    expect(out).toEqual({ kind: 'ok', spent: {} })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toEqual({ ...oneMineralDiscounted, payment: [] })
     expect(useChooserStore.getState().request).toBeNull()
   })
 })
@@ -1028,7 +1113,7 @@ describe('submitBuildBasePlacement (doc 09 §4/§5/§7)', () => {
 
     const out = await submitBuildBasePlacement('tarsonis', 1, { 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
 
-    expect(out).toEqual({ kind: 'ok' })
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
     expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 2 }] })
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()
   })
@@ -1066,7 +1151,7 @@ describe('submitBuildBasePlacement (doc 09 §4/§5/§7)', () => {
 
     const out = await submitBuildBasePlacement('tarsonis', 1, { 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
 
-    expect(out).toEqual({ kind: 'ok' })
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
     expect(submit.mock.calls[0]![0]).toEqual({ ...plainBase, payment: [{ key: AREA_CARD, value: 2 }] })
     expect(useChooserStore.getState().request).toBeNull()
   })
@@ -1079,8 +1164,25 @@ describe('submitBuildBasePlacement (doc 09 §4/§5/§7)', () => {
 
     const out = await submitBuildBasePlacement('tarsonis', 1, { 'res-tarsonis-1': 1 }, { crystal: 2, gas: 0 })
 
-    expect(out).toEqual({ kind: 'ok' })
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 1 } })
     expect(submit.mock.calls[0]![0]).toEqual({ ...discountedBase, payment: [{ key: AREA_CARD, value: 1 }] })
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  // issue #9's OWN reported scenario: a 1-mineral base, staged ZERO, made free by the discount.
+  it('issue #9 regression: cost is 1 mineral, staged is ZERO → submits the DISCOUNTED candidate with an EMPTY payment, not blocked', async () => {
+    const oneMineralPlain = cmd({ '@type': 'BuildBase', player: 'p1', order: buildOrder, areaIndex: 1, payment: [], useSpecialDiscount: false })
+    const oneMineralDiscounted = cmd({ '@type': 'BuildBase', player: 'p1', order: buildOrder, areaIndex: 1, payment: [], useSpecialDiscount: true })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
+    useLiveStore.getState().setLegal([oneMineralPlain, oneMineralDiscounted], 1, 'p1')
+
+    const out = await submitBuildBasePlacement('tarsonis', 1, {}, { crystal: 1, gas: 0 })
+
+    expect(out).toEqual({ kind: 'ok', spent: {} })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toEqual({ ...oneMineralDiscounted, payment: [] })
     expect(useChooserStore.getState().request).toBeNull()
   })
 })

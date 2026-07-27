@@ -456,9 +456,24 @@ export function matchBuildBase(
 
 // ── the one submit path ────────────────────────────────────────────────────────────────────
 
-/** The three outcomes a map-initiated direct submit resolves to (doc 03 §3.1). */
+/**
+ * The three outcomes a map-initiated direct submit resolves to (doc 03 §3.1).
+ *
+ * `spent` (sc-boardgame/ui-browser#9 follow-up): optional, populated ONLY by the five
+ * parking-space submit functions in `liveGestures.ts` that compose a payment from
+ * `buildStagingStore` (`submitBuildPlacement`/`submitBuildWorkersPlacement`/
+ * `submitBuildTransportPlacement`/`submitPurchaseBuildingOrModulePlacement`/
+ * `submitBuildBasePlacement`) — the EXACT ui-card-id→amount map `selectConstructionPayment`
+ * actually drew the accepted payment from. `hud/build/placementDrag.ts`'s release handlers consume
+ * THIS map, never a second, independently recomputed `stagedToPaymentWire` call: once the
+ * discount/non-discount candidate selection could diverge the actual submitted payment from a
+ * naive re-derivation against the FULL printed cost, a caller-side recompute would silently
+ * mis-consume (or under-consume, in the empty-payment discount case) the staging store. Every
+ * other gesture in this file (`MoveUnit`/`PlaceOrder`/etc., via the plain `submitAndReport` path)
+ * simply never sets this field — `undefined` there is not a degrade, just "not applicable."
+ */
 export type SubmitOutcome =
-  | { kind: 'ok' }
+  | { kind: 'ok'; spent?: Readonly<Record<string, number>> }
   | { kind: 'rejected'; rejection: Rejection }
   | { kind: 'error'; message: string }
 

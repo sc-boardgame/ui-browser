@@ -418,8 +418,14 @@ export async function submitBuildPlacement(
   // `chosen` is now narrowed to `BuildUnit` by the discriminant guard above — no cast anywhere.
   const cmd = withPayment(chosen, composition.wire)
   const outcome = await submitDirect(session, cmd)
-  reportOutcome(outcome)
-  return outcome
+  // (#9 follow-up) Attach exactly what was spent — including a legitimately EMPTY map for a
+  // fully-discounted zero-payment build — so the caller (`placementDrag.ts`) consumes the staging
+  // store against what was actually submitted, never a second, independently recomputed
+  // `stagedToPaymentWire` call that could diverge once a discount is in play (see
+  // `SubmitOutcome.spent`'s own doc comment).
+  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  reportOutcome(reported)
+  return reported
 }
 
 // ── parking space → map: BuildWorkers / BuildTransport (Iteration 4 follow-up, doc 04 §8) ─────
@@ -486,8 +492,14 @@ export async function submitBuildWorkersPlacement(
 
   const cmd = withPayment(chosen, composition.wire)
   const outcome = await submitDirect(session, cmd)
-  reportOutcome(outcome)
-  return outcome
+  // (#9 follow-up) Attach exactly what was spent — including a legitimately EMPTY map for a
+  // fully-discounted zero-payment build — so the caller (`placementDrag.ts`) consumes the staging
+  // store against what was actually submitted, never a second, independently recomputed
+  // `stagedToPaymentWire` call that could diverge once a discount is in play (see
+  // `SubmitOutcome.spent`'s own doc comment).
+  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  reportOutcome(reported)
+  return reported
 }
 
 /**
@@ -551,8 +563,14 @@ export async function submitBuildTransportPlacement(
 
   const cmd = withPayment(chosen, composition.wire)
   const outcome = await submitDirect(session, cmd)
-  reportOutcome(outcome)
-  return outcome
+  // (#9 follow-up) Attach exactly what was spent — including a legitimately EMPTY map for a
+  // fully-discounted zero-payment build — so the caller (`placementDrag.ts`) consumes the staging
+  // store against what was actually submitted, never a second, independently recomputed
+  // `stagedToPaymentWire` call that could diverge once a discount is in play (see
+  // `SubmitOutcome.spent`'s own doc comment).
+  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  reportOutcome(reported)
+  return reported
 }
 
 // ── Setup area click → PlaceBase / DeclineBasePlacement (§3.5) ────────────────────────────────
@@ -676,8 +694,14 @@ export async function submitPurchaseBuildingOrModulePlacement(
 
   const cmd = withPayment(chosen, composition.wire)
   const outcome = await submitDirect(session, cmd)
-  reportOutcome(outcome)
-  return outcome
+  // (#9 follow-up) Attach exactly what was spent — including a legitimately EMPTY map for a
+  // fully-discounted zero-payment build — so the caller (`placementDrag.ts`) consumes the staging
+  // store against what was actually submitted, never a second, independently recomputed
+  // `stagedToPaymentWire` call that could diverge once a discount is in play (see
+  // `SubmitOutcome.spent`'s own doc comment).
+  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  reportOutcome(reported)
+  return reported
 }
 
 // ── Base page: parking → map area (Iteration 5, doc 09 §4) ──────────────────────────────────
@@ -741,6 +765,12 @@ export async function submitBuildBasePlacement(
 
   const cmd = withPayment(chosen, composition.wire)
   const outcome = await submitDirect(session, cmd)
-  reportOutcome(outcome)
-  return outcome
+  // (#9 follow-up) Attach exactly what was spent — including a legitimately EMPTY map for a
+  // fully-discounted zero-payment build — so the caller (`placementDrag.ts`) consumes the staging
+  // store against what was actually submitted, never a second, independently recomputed
+  // `stagedToPaymentWire` call that could diverge once a discount is in play (see
+  // `SubmitOutcome.spent`'s own doc comment).
+  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  reportOutcome(reported)
+  return reported
 }
