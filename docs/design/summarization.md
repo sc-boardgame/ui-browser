@@ -948,8 +948,13 @@ src/
                                      `cell` read, not collapsed) alongside it
       projectCatalog.ts            — wire catalog → ui Catalog; EVENT_CARD_ID_OFFSET namespacing;
                                       [live-testing bug fix] combat-card `art` now resolves via
-                                      factionCardPool → leader → cardArtManifest.ts; Technology/
-                                      Event cards still render placeholder faces (art unset);
+                                      factionCardPool → leader → cardArtManifest.ts; event-card
+                                      `art` resolves via eventCardArtManifest.ts (event-card-art-
+                                      mapping task); Technology cards still render placeholder
+                                      faces here — the art itself is now verified (Iter. 6, H4 —
+                                      technologyArtManifest.ts below) but not yet wired into this
+                                      file's `art` lookup, left to whichever stream lands the
+                                      Technology page / play-area rendering;
                                       [Iter. 4, the id-space bug — see the frozen-contracts section
                                       below] `buildTracks`' units now carry the RAW wire unit id
                                       (matching `buildableUnits`/`Catalog.units`), not the race-
@@ -964,6 +969,18 @@ src/
                                        resource-card → art/depleted-art table (26 real cards across
                                        all 12 live-mode planets) + resourceArtManifest.test.ts's
                                        on-disk cross-check
+      technologyArtManifest.ts      — [Iteration 6, Stream H4, NEW] hand-verified per-(race,
+                                       printedName) Technology-card → art table, all 36 base-game
+                                       designs (11 protoss/12 terran/13 zerg — TechCardFixtures.java's
+                                       exact per-race counts); one leader picked per race as sole
+                                       art source (arcturusmengsk has no technology/ dir at all);
+                                       race-keyed public path (not leader-keyed — technologies are
+                                       race-level); technologyArtManifest.test.ts's on-disk
+                                       cross-check self-skips without ../assets (5faa30f's
+                                       convention). Lookup API (`technologyArt(leader,
+                                       printedName)`) built and tested; NOT yet merged into
+                                       projectCatalog.ts's `art` resolution — see that file's row
+                                       above and ui-design/05-card-display-model.md
     liveMode.ts               — isLiveMode = mapLive && activeSeat (cross-checked by test against
                                  sessionWiring's local liveMapWantsView predicate)
     liveStore.ts               — zustand: {wireView, index, legal, legalSeq} for the bridge

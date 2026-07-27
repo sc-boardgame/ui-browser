@@ -115,6 +115,14 @@
  *         per `BUILDING_FRONT_BAND`, ≤512²)
  *     All three are deterministic (no randomness, no embedded timestamps) — re-running this
  *     script produces byte-identical output every time.
+ *   - Technology cards, per RACE (Iteration 6, Stream H4 — docs/agents/tasks/iteration6/
+ *     10-technology-purchase.md §8): all 36 hand-verified base-game Technology-card designs (11
+ *     protoss + 12 terran + 13 zerg — src/live/projection/technologyArtManifest.ts, the single
+ *     source of truth for the source file per (race, printedName); see that file's header for the
+ *     full verification pass, including the one-leader-per-race source decision, the numeric-
+ *     suffix combat-value-variant handling, and the two combined-printing scans). Copied RACE-keyed
+ *     (not leader-keyed — technologies are race-level; both of a race's leaders share one file) to
+ *     `cards/technology/<race>/<slug>.jpg`, full quality, untouched.
  */
 import { mkdir, copyFile, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
@@ -148,6 +156,11 @@ import {
   EVENT_CARD_STAGE_DIR,
   eventCardArtSlug,
 } from '../src/live/projection/eventCardArtManifest.ts'
+import {
+  TECHNOLOGY_ART_ENTRIES,
+  technologyArtSlug,
+  technologySourceDir,
+} from '../src/live/projection/technologyArtManifest.ts'
 import { CARD_BACK_SOURCE_DIR, CARD_BACK_SOURCE_EXT, LEADER_SLUGS } from '../src/state/cardBackArt.ts'
 import { transportArt, transportArtSourceFile } from '../src/scene/map/tokens/transportArt.ts'
 import {
@@ -711,6 +724,17 @@ async function main() {
         'combat-card',
       )
     }
+  }
+
+  console.log('\nTechnology cards — real per-RACE art, all 36 base-game designs (Iteration 6, Stream H4):')
+  for (const entry of TECHNOLOGY_ART_ENTRIES) {
+    const dir = technologySourceDir(entry.race)
+    const slug = technologyArtSlug(entry.printedName)
+    await copyOne(
+      `main/${dir}/${entry.sourceFile}`,
+      `cards/technology/${entry.race}/${slug}.jpg`,
+      'technology-card',
+    )
   }
 
   console.log('\nResource cards — per-(planet, area) real art + depleted variants (Bug C):')
