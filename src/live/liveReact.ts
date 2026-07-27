@@ -10,7 +10,7 @@ import { useMemo } from 'react'
 import { useConsoleStore } from '../console/consoleStore'
 import { useLiveStore } from './liveStore'
 import { isLiveMode } from './liveMode'
-import type { LoggedEvent, ModuleType } from 'sc-console/core'
+import type { CommandType, LoggedEvent, ModuleType } from 'sc-console/core'
 import type { Race } from '../engine/types'
 import { orderStackActionable, liveAcceptsBuildDrop } from './liveGestures'
 import {
@@ -26,6 +26,7 @@ import { buildPageForStep, buildSpecialOrderInfo, type BuildPage, type BuildSpec
 import { useBuildDragStore } from './buildDragStore'
 import { liveOrderRevealSignals, pendingRevealFromView } from './projection/orderRevealSignal'
 import type { OrderRevealSignal, PendingOrderReveal } from './projection/orderRevealSignal'
+import { commandsAreaEntries, promptedCommandTypes, type CommandsAreaEntries } from './commandsArea'
 
 /** True when the map is in live mode — a reactive subscription for scene components that need to
  *  switch behavior/affordances (mock renders identically when this is false). */
@@ -211,4 +212,26 @@ export function useLiveOrderReveal(uiPlanetId: string): OrderRevealSignal | unde
 export function usePendingOrderReveal(): PendingOrderReveal | null {
   const view = useConsoleStore((s) => s.view)
   return useMemo(() => pendingRevealFromView(view), [view])
+}
+
+// ── Commands area (Iteration 6, Stream E, doc 07) ────────────────────────────────────────────
+
+const EMPTY_COMMANDS_AREA_ENTRIES: CommandsAreaEntries = { prompted: [], common: [] }
+const EMPTY_PROMPTED_TYPES: ReadonlySet<CommandType> = new Set()
+
+/**
+ * The Commands area's current `{prompted, common}` entries (doc 07 §5/§6) — unconditionally empty
+ * outside live mode, the same `null`/empty-in-mock contract every other live-only hook in this
+ * file uses (e.g. `useBuildPage`), so mock mode needs no gating of its own anywhere downstream.
+ * Recomputes on every `legal`/`wireView`/`activeSeat` change via the narrow-selector convention —
+ * no caching, no fetch (doc 07 §5).
+ */
+export function useCommandsAreaEntries(): CommandsAreaEntries {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  const wireView = useLiveStore((s) => s.wireView)
+  const seat = useConsoleStore((s) => s.activeSeat)
+  if (!live || !legal) return EMPTY_COMMANDS_AREA_ENTRIES
+  const prompted = wireView && seat ? promptedCommandTypes(wireView, seat) : EMPTY_PROMPTED_TYPES
+  return commandsAreaEntries(legal, prompted)
 }

@@ -208,6 +208,41 @@ space. This is a **client-only prototype**: nothing it does is sent to the serve
 including the live catalog data (`Catalog.buildTracks`/`raceBuildCosts`) it's built on: see
 [§13 · The build modal](./13-build-modal.md).
 
+### Live-only: the Commands area (Iteration 6, Stream E)
+
+A fourth, **live-only** overlay sits just above the bottom bar, horizontally centred — the
+**Commands** strip (`src/live/hud/CommandsArea.tsx` + `.css`, classification logic in
+`src/live/commandsArea.ts`). It shows, as plain buttons, the legal commands that need no board
+target at all: "pass mobilize step," "draw research combat cards," "decline event cards." Mock mode
+mounts nothing new here — it is hosted by `<LiveHud>`, which already gates its whole tree on
+`useIsLiveMode()`.
+
+- **Geometry**: `position: fixed; bottom: var(--hud-safe-bottom, calc(var(--bottom-h) + 8px)); left:
+  50%; transform: translateX(-50%)`, `pointer-events: auto` on itself (like every interactive HUD
+  panel). Anchored to the same `--hud-safe-bottom` token the build/resource modals use for their own
+  bottom inset (§13), so the two can never drift apart — the fallback above is byte-identical to
+  that token's own definition, so this renders correctly whether or not the token has landed yet in
+  a given checkout. It grows upward from that fixed bottom edge as rows are added, never downward,
+  so it never encroaches on the bottom bar beneath it.
+- **The governing rule**: if a command acts on a thing drawn on the board, clicking that thing is
+  the interaction — this bar is only for commands with no board target at all. Destroying a unit,
+  for instance, is a click on the unit (a chooser row, §8/`08-destroy-targeting.md`), never a button
+  here.
+- **Two tiers**: Tier 1 ("prompted") auto-expands whenever the engine is waiting on the *viewed*
+  seat specifically — a seat-aware read of the view's top frame (`commandsArea.ts`'s
+  `promptedCommandTypes`), since there is no wire-level "awaiting your answer" flag. Tier 2
+  ("common but rare," today just `UseDoubleTime` — the three destroy commands moved to entity clicks
+  during review) sits behind a "Commands ▲" toggle that is itself **absent** whenever Tier 2 is
+  empty. **The whole bar renders nothing at all** the moment neither tier has anything to show — the
+  one behaviour worth stating twice, since a bar that never disappears is the most likely way this
+  feature ships wrong.
+- **Classification is a hand-maintained allowlist**, not derived from any `COMMAND_SPECS` field —
+  `commandsArea.ts`'s header comment and `12-live-map.md` §12.4.7 have the full account, including
+  the drift-alarm test that keeps the table honest as the engine's command roster grows.
+- Every button submits the offered command **verbatim** via the shared `submitAndReport` (also used
+  by the chooser popover and every scene gesture) — never a second submit path, never a hand-off to
+  the console panel.
+
 ### Area 3 — Main map (3D viewport)
 
 Covered in full in §4. Geometry: `position: fixed; inset: 0; z-index: var(--z-canvas)` — it is the

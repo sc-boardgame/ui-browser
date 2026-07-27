@@ -28,6 +28,7 @@ import {
   submitBuildPlacement,
   submitBuildTransportPlacement,
   submitBuildWorkersPlacement,
+  submitAndReport,
   submitChosen,
   submitPassBuildStep,
   submitPurchaseBuildingOrModulePlacement,
@@ -1500,5 +1501,65 @@ describe('liveLabelCtx threads the live view through — unit labels get their `
       destAreaIndex: 0,
     })
     expect(labelCommand(transport, ctx)).toContain('a1')
+  })
+})
+
+// ── Iteration 6, Stream E (doc 07 §7): the Commands area's shared submit path ─────────────────
+//
+// `CommandsArea.tsx`'s buttons call `submitAndReport` directly (now exported for exactly that
+// caller — every other caller lives inside this module already). These pin the "submit-exactly-
+// once, verbatim" contract the doc's interaction section requires, mirroring
+// `submitPassBuildStep`'s own "same object identity — no reconstruction" test above.
+describe('submitAndReport (exported for live/hud/CommandsArea.tsx, doc 07 §7)', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+  })
+
+  it('submits a no-editable-aspect command exactly once, verbatim (no session round-trip beyond the one call)', async () => {
+    const offered = cmd({
+      '@type': 'PassMobilizeStep',
+      player: 'p1',
+      order: { owner: 'p1', type: 'MOBILIZE', special: false, index: 0 },
+    })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await submitAndReport(offered)
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(offered) // same object identity — never reconstructed
+  })
+
+  it('an editable-aspect command (e.g. BuildUnit) never touches the session — routes to the confirm mailbox instead, exactly once', async () => {
+    const built = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })
+    setLiveSession(null) // proves no session is needed on this branch at all
+
+    await submitAndReport(built)
+
+    expect(useConsoleStore.getState().pendingConfirm).toBe(built)
+  })
+
+  it('calling it twice for two different commands submits each exactly once, not the other one twice', async () => {
+    const first = cmd({
+      '@type': 'PassMobilizeStep',
+      player: 'p1',
+      order: { owner: 'p1', type: 'MOBILIZE', special: false, index: 0 },
+    })
+    const second = cmd({
+      '@type': 'DeclineEventCards',
+      player: 'p1',
+    })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await submitAndReport(first)
+    await submitAndReport(second)
+
+    expect(submit).toHaveBeenCalledTimes(2)
+    expect(submit.mock.calls[0]![0]).toBe(first)
+    expect(submit.mock.calls[1]![0]).toBe(second)
   })
 })
