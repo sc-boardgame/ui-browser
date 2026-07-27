@@ -46,6 +46,7 @@ import type {
   ResourceType as UiResourceType,
   RouteMarkerState,
   Phase as UiPhase,
+  UnitDefId,
 } from '../../engine/types'
 import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
 import { deriveGalaxyLayout } from './galaxyLayout'
@@ -743,6 +744,35 @@ function projectLocalPlayer(
   // event-card namespace `uiEventCardId` exists for.
   const playAreaTechnologies = (me?.playAreaTechnologies ?? []).map((c) => cardId(c))
 
+  // ── unitCounts (Iteration 6, Stream J4, doc 12 §5.2 / doc 13 §1): per-unit-type IN-PLAY counts
+  // — how many of each unit type this player currently has on the board, counted directly off the
+  // full `state.units` list (not the per-planet grouping above, which only needs a per-planet
+  // subset) and keyed by the RAW wire `UnitDefId` (`unit.id.type`, e.g. 'terran_marine') — the
+  // SAME id space `Catalog.unitComponentCounts` uses, NOT the stripped model-registry id the
+  // `unitGroups` loop above computes via `wireUnitTypeToDefId` for a completely different purpose
+  // (selecting a 3D model). Ownership goes through `unitOwner` (this file's transitional dual-shape
+  // helper, doc 13 §1) — the SAME helper the unit-group loop above already uses — so counting
+  // survives the `UnitId.owner` mirror-fix re-pin with no second owner comparison anywhere.
+  const unitCounts: Record<UnitDefId, number> = {}
+  for (const ue of state.units) {
+    const unit = ue.value
+    if (unitOwner(unit) !== wire.player) continue
+    const id = unitDefId(unit.id.type)
+    unitCounts[id] = (unitCounts[id] ?? 0) + 1
+  }
+
+  // ── raceBuildCounts (doc 12 §5.2's third table row): worker/transport/base IN-PLAY counts, the
+  // counterpart to `Catalog.raceBuildComponentCounts`'s maximums (doc 13 §4). `worker` is the FULL
+  // pool (available + unavailable — the stock cap counts every worker, not just placed ones);
+  // `transport`/`base` are counted by real wire ownership. Neither `TransportId` nor `BaseId` has
+  // the `UnitId` mirror gap (doc 13 §1) — both ALREADY carry a real `owner` on today's wire — so
+  // no `unitOwner`-style transitional helper is needed for either.
+  const raceBuildCounts = {
+    worker: (me?.workerPool.available ?? 0) + (me?.workerPool.unavailable ?? 0),
+    transport: state.transports.filter((t) => t.value.id.owner === wire.player).length,
+    base: state.bases.filter((b) => b.value.id.owner === wire.player).length,
+  }
+
   const localPlayer: LocalPlayerState = {
     buildableUnits,
     moduleSlots,
@@ -769,6 +799,8 @@ function projectLocalPlayer(
     buildingLevels,
     moduleCounts,
     technologyUnlockedUnits,
+    unitCounts,
+    raceBuildCounts,
   }
 
   return { localPlayer, resourceCardIdByUiId }

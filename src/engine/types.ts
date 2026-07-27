@@ -523,6 +523,28 @@ export interface LocalPlayerState {
   // `unlocked` verdict (this OR the building-level check) is still `availableBuildTracks`
   // (`src/hud/build/buildAvailability.ts`)'s job, not the projection's.
   technologyUnlockedUnits?: UnitDefId[]
+  // NEW (Iteration 6, Stream J4, doc 12 §5.2 / doc 13 §1) — the player's own REAL in-play count of
+  // each unit type currently on the board, counted directly off the wire `state.units` list and
+  // keyed by the SAME raw, race-prefixed `UnitDefId` space `Catalog.unitComponentCounts` and
+  // `BuildableUnitDef.unitDefId` use (e.g. 'terran_marine') — deliberately NOT the stripped
+  // model-registry id `PlanetState.unitGroups[].unitDefId` carries (see
+  // `wireUnitTypeToDefId`'s own doc comment for why those are different id spaces). Ownership is
+  // read through `projectView.ts`'s transitional `unitOwner` helper (doc 13 §1) — the SAME one the
+  // per-planet unit-group loop already uses — so this survives the `UnitId.owner` mirror-fix
+  // re-pin with no second dual-shape read anywhere. OPTIONAL and left absent (never a fabricated
+  // `{}`) in mock mode, which has no wire `state.units` to count (doc 12 §8: "ignore mock mode").
+  // A consumer pairs this with `Catalog.unitComponentCounts` via `hud/build/inPlayCount.ts`'s
+  // `unitInPlayTotal`, which renders nothing rather than a false 0 when this whole map is absent
+  // — see that module's own doc comment for the absence-vs-real-zero distinction.
+  unitCounts?: Record<UnitDefId, number>
+  // NEW (Iteration 6, Stream J4, doc 12 §5.2) — the player's own REAL in-play worker/transport/base
+  // counts, the counterpart to `Catalog.raceBuildComponentCounts`'s maximums (doc 13 §4). `worker`
+  // is the FULL pool (`workers.available + workers.unavailable` — `UNIT-BG-050`'s stock cap counts
+  // every worker, not just ones currently placed on a resource card); `transport`/`base` are
+  // counted by real wire ownership (`TransportId`/`BaseId.owner`, which ALREADY carry a real owner
+  // today, unlike `UnitId` — no dual-shape transition needed for either). Same "OPTIONAL, absent
+  // (never fabricated) in mock, paired via `hud/build/inPlayCount.ts`" contract as `unitCounts`.
+  raceBuildCounts?: RaceBuildComponentCounts
 }
 
 // prototype shape, real schema owned by rulesEngine/server — iteration 3 (Stream A/B): a

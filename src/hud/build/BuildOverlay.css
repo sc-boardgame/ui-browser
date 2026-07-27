@@ -563,3 +563,42 @@
 .staging-modal__item-cost-chip-value--gas {
   color: #6fe0a0;
 }
+
+/* ---- Iteration 6, Stream J4 (doc .../iteration6/12-inventory-overlay.md §5) ---- */
+/* The two shared Inventory-tile annotations (`InventoryReadout.tsx`): `<inPlay>/<total>` above a
+   tile, the icon-based cost readout below. Reuses the Staging area's own resource icons/accent
+   vars (`--resource-crystal-accent`/`--resource-gas-accent`) — no new assets, no new colours. */
+
+.inventory-readout__inplay {
+  font-size: 10px;
+  font-weight: 700;
+  color: #9aa3b5;
+}
+
+.inventory-readout__cost {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inventory-readout__cost-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.inventory-readout__cost-item--crystal {
+  color: var(--resource-crystal-accent);
+}
+
+.inventory-readout__cost-item--gas {
+  color: var(--resource-gas-accent);
+}
+
+.inventory-readout__cost-icon {
+  width: 11px;
+  height: 11px;
+  object-fit: contain;
+}

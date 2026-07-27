@@ -509,6 +509,65 @@ describe('projectView — local player (bottom bar)', () => {
   })
 })
 
+// Iteration 6, Stream J4 (doc 12 §5.2 / doc 13 §1). The fixture's raynor owns 2 marines + 1
+// firebat on tarsonis (sampleWireView.ts's `units`), a worker pool of 4 available + 2 unavailable,
+// one base, and one transport — see that fixture's own comments.
+describe('projectView — localPlayer in-play counts (doc 12 §5.2)', () => {
+  it('counts state.units by (owner, RAW wire UnitDefId) — not the stripped model-registry id', () => {
+    const { view } = run()
+    // Raw, race-prefixed ids ('terran_marine'/'terran_firebat') — the SAME space
+    // `Catalog.unitComponentCounts` and `BuildableUnitDef.unitDefId` use, deliberately NOT the
+    // stripped ids ('marine'/'firebat') `PlanetState.unitGroups[].unitDefId` carries.
+    expect(view.localPlayer.unitCounts).toEqual({ terran_marine: 2, terran_firebat: 1 })
+  })
+
+  it("excludes other players' units from the count", () => {
+    const { view } = run()
+    // kerrigan's zergling must not leak into raynor's (the viewer's) unitCounts.
+    expect(Object.keys(view.localPlayer.unitCounts ?? {})).not.toContain('zerg_zergling')
+  })
+
+  it('projects raceBuildCounts: worker = the FULL pool (available + unavailable), transport/base by real wire ownership', () => {
+    const { view } = run()
+    expect(view.localPlayer.raceBuildCounts).toEqual({ worker: 6, transport: 1, base: 1 })
+  })
+})
+
+// doc 13 §1's transition, mirrored for `unitCounts` (the same reshape this file's own
+// `newUnitIdShapeView` helper above performs for `unitGroups`, duplicated here rather than shared
+// so this block stays self-contained and the pre-existing block above stays untouched): proves the
+// per-type in-play count is identical under BOTH wire shapes, because it is counted through the
+// SAME `unitOwner` helper the per-planet unit-group loop already uses.
+describe('projectView — unitCounts reads both UnitId shapes (doc 13 §1 transition)', () => {
+  function newUnitIdShapeView(): PlayerView {
+    const view = sampleWireView()
+    view.state.units = view.state.units.map((entry) => {
+      const old = entry.value as unknown as {
+        id: { type: string; index: number }
+        controller: string
+        planet: string
+        areaIndex: number
+      }
+      const newId = { owner: old.controller, type: old.id.type, index: old.id.index }
+      const newUnit = { id: newId, planet: old.planet, areaIndex: old.areaIndex }
+      return { key: newId, value: newUnit } as unknown as (typeof view.state.units)[number]
+    })
+    return view
+  }
+
+  it("OLD shape (Unit.controller, no UnitId.owner) — today's wire", () => {
+    const { view } = run() // sampleWireView() default: old shape
+    expect(view.localPlayer.unitCounts).toEqual({ terran_marine: 2, terran_firebat: 1 })
+  })
+
+  it('NEW shape (UnitId.owner, no Unit.controller) — the shape the wire sends after the re-pin', () => {
+    const { view } = run(newUnitIdShapeView())
+    // Identical result to the OLD-shape test above — proving `unitOwner` makes the wire-shape
+    // switch invisible to this derivation's output too.
+    expect(view.localPlayer.unitCounts).toEqual({ terran_marine: 2, terran_firebat: 1 })
+  })
+})
+
 describe('projectView — resource cards', () => {
   const cards = () => run().view.localPlayer.resourceCards
 
