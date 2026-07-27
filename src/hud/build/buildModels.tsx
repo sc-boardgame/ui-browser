@@ -234,6 +234,7 @@ export function ModelView({
   buildingName,
   level,
   moduleType,
+  technologyArt,
 }: {
   kind: PlacedItemKind
   unitDefId?: string
@@ -255,6 +256,12 @@ export function ModelView({
   level?: number
   /** `kind: 'module'` only — which of the three base-game module types. */
   moduleType?: ModuleType
+  /** `kind: 'technology'` only (Iteration 6, doc 10 §4/§8) — the resolved on-disk card art, when a
+   *  verified one exists. **Nothing supplies it today**: the technology art manifest is a sibling
+   *  stream's deliverable, and until it lands the parked technology renders the untextured
+   *  faction-colored model rather than a guessed (possibly broken) image. This prop IS that stream's
+   *  drop-in point — see the `technology` branch below. */
+  technologyArt?: string
 }) {
   if (kind === 'transport') {
     return (
@@ -296,6 +303,28 @@ export function ModelView({
         <PackedMarker
           modelUrl={SQUARE_MODEL_URL}
           textureUrl={baseMarkerArt(leaderSlug)}
+          fallbackColor={color}
+          position={position}
+        />
+      </Suspense>
+    )
+  }
+  if (kind === 'technology') {
+    // [Iteration 6, Stream H2 — doc 10 §4] A parked technology renders the same flat quad shape as
+    // the three marker families above, on the square model.
+    //
+    // **ART SEAM (doc 10 §8, a sibling stream).** `textureUrl` is `technologyArt ?? null`, and no
+    // caller passes `technologyArt` yet: this repo has no verified technology-card art on disk, and
+    // `PackedMarker`'s `null` branch renders the faction-colored model with NO texture load
+    // attempted at all — never a broken image (hookup guide §1.4). When the technology art manifest
+    // lands, its lookup is the ONLY change needed here: resolve it in `StagingCanvas`'s `ParkedItem`
+    // (which already reads the catalog per item) and thread it in as `technologyArt`. Nothing else
+    // in this branch, or in any caller, has to move.
+    return (
+      <Suspense fallback={null}>
+        <PackedMarker
+          modelUrl={SQUARE_MODEL_URL}
+          textureUrl={technologyArt ?? null}
           fallbackColor={color}
           position={position}
         />

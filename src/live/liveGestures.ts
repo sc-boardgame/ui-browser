@@ -52,9 +52,11 @@ import {
   matchDestroyTransport,
   matchDestroyUnit,
   matchPassBuildStep,
+  matchPassResearchStep,
   matchPlaceBase,
   matchPlaceOrder,
   matchPurchaseBuildingOrModule,
+  matchPurchaseTechnology,
   matchRetreatDrop,
   matchRevealOrder,
   matchRevealedFollowUp,
@@ -997,6 +999,108 @@ export async function submitPurchaseBuildingOrModulePlacement(
   const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
   reportOutcome(reported)
   return reported
+}
+
+// ── Technology page: staging → anywhere-outside (Iteration 6, doc 10 §6/§7) ─────────────────
+//
+// Structurally the `PurchaseBuildingOrModule` path one command over — no map target, a payment
+// composed from staged workers before the release, the outcome REPORTED to the caller so
+// `hud/build/placementDrag.ts` can roll the cart item back, and `openConfirmFor` deliberately
+// skipped (`PurchaseTechnology` has `editable: ['payment']`, so `commandTypeNeedsConfirm` is true
+// and `submitAndReport` would hand it to the console panel — the wrong flow AND a console redirect,
+// README §5 decision 5; the same documented deviation `submitBuildPlacement`'s header records:
+// "the resource modal IS this gesture's payment editor").
+//
+// ONE DELIBERATE DIFFERENCE from its five siblings: it does NOT go through
+// `selectConstructionPayment`. That function exists solely to choose between a discounted and a
+// non-discounted variant of the SAME build (`SPO-BG-060`, sc-boardgame/ui-browser#9) — and
+// `PurchaseTechnology` has no `useSpecialDiscount` field at all. `ResearchDecider` calls the
+// no-discount `classifyPayment` overload, so a special Research order's discount does not apply to
+// a technology purchase and there is never a pair to choose between (doc 10 §5.0). Composing
+// straight through `stagedToPaymentWire` keeps that fact visible instead of routing an
+// inapplicable rule around it; `BuildDecider.paysCost` is an equality here, so OVERPAYING is
+// rejected exactly as underpaying is, and there is nothing for a discount heuristic to help with.
+
+/**
+ * Submit the legal `PurchaseTechnology` for one specific technology (by the `techName` the offering
+ * command itself carried — never re-derived), paying `cost`'s worth of the currently staged
+ * workers. Called when a parked `technology` cart item is released via `isSubmitRelease` (outside
+ * the Staging rect AND not over another modal — `placementDrag.ts`'s `releaseTechnologyPlacement`).
+ *
+ * Under-staged is answered HERE, with an honest toast and no round trip (`buildPayment.ts`'s
+ * standing rule: never fabricate a short payment the server would only bounce). A successful
+ * purchase ENDS the Research order — the overlay closes because the next re-seed carries no
+ * `ResearchFrame`, never because this function decided it (`buildStepFlow`'s derived page).
+ */
+export async function submitPurchaseTechnologyPlacement(
+  technologyId: string,
+  staged: Readonly<Record<string, number>>,
+  cost: ResourceCost,
+): Promise<SubmitOutcome> {
+  const session = getLiveSession()
+  const { legal, index } = useLiveStore.getState()
+  if (!session || !legal || !index) return { kind: 'error', message: 'not connected' }
+
+  const { candidates } = matchPurchaseTechnology(legal, { technologyId })
+  if (candidates.length === 0) {
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message: "can't buy this technology right now — no legal research order offers it",
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+  // >1 is defensive only: one `techName` names one purchasable design, and there is no
+  // discounted/non-discounted pair to disambiguate (see this section's header). Fall back to the
+  // shared chooser rather than picking one silently.
+  if (candidates.length > 1) {
+    openChooser(candidates)
+    return { kind: 'error', message: 'several legal technology purchases here — choose one' }
+  }
+  const chosen = candidates[0]!
+  if (chosen['@type'] !== 'PurchaseTechnology') return { kind: 'error', message: 'unexpected candidate' }
+
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const composition = stagedToPaymentWire(staged, cards, cost, index)
+  if (composition.kind === 'insufficient') {
+    const { needed, available } = composition
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message:
+        `not enough staged workers to pay for this technology — needs ${needed.crystal} minerals/` +
+        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+
+  const cmd = withPayment(chosen, composition.wire)
+  const outcome = await submitDirect(session, cmd)
+  // Same `spent` contract as the five construction submits — the caller consumes the staging store
+  // against what was ACTUALLY submitted, never a second recomputation (see `SubmitOutcome.spent`).
+  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  reportOutcome(reported)
+  return reported
+}
+
+/**
+ * Submit the legal `PassResearchStep` for the current Research order, VERBATIM — the Technology
+ * page's own Next-step button (doc 10 §7), the exact `submitPassBuildStep` shape one command over.
+ * `PassResearchStep` carries no `editable` aspect, so `submitAndReport` always takes the
+ * direct-submit branch.
+ *
+ * Passing at `TECHNOLOGY` ENDS the order (ordinary) or advances it to `SPECIAL_CAPABILITY`
+ * (special) — either way the page vanishes because the re-seeded frame says so, never because this
+ * click decided it. As with `submitPassBuildStep`, the cart/pending/staging clear is the derived-
+ * step effect's job (`handleBuildStepChange`), not this function's.
+ */
+export function submitPassResearchStep(): void {
+  const { legal } = useLiveStore.getState()
+  if (!legal) return
+  const { candidates } = matchPassResearchStep(legal)
+  if (candidates.length === 0) return // belt-and-braces: the button is disabled in this case
+  // At most one `PassResearchStep` is ever legal — one open ResearchFrame per acting player.
+  void submitAndReport(candidates[0]!)
 }
 
 // ── Base page: parking → map area (Iteration 5, doc 09 §4) ──────────────────────────────────

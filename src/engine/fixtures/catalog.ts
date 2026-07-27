@@ -243,4 +243,7 @@ export const mockCatalog: Catalog = {
   moduleComponentCounts: {},
   moduleSpaceLimit,
   raceBuildComponentCounts,
+  // Doc 10 §10, same reason one line up: the Technology page is live-only (no `legal` list and no
+  // `ResearchFrame` without a seat), so mock mode has no technology to name a card for.
+  technologyCardIds: {},
 }

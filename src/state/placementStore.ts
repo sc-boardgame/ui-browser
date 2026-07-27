@@ -48,7 +48,14 @@ export type ModuleType = 'SUPPLY' | 'AIR_SUPPORT' | 'RESEARCH_AND_DEVELOPMENT'
  *  convention `state/uiStore.ts`'s `DragKind` mirror already uses, since `state/**` stays free of
  *  a `hud/**` import (this file must be readable from `scene/**` too, and there is no established
  *  `hud ↔ scene` edge — see this module's own header). */
-export type PlacementDragKind = 'unit' | 'worker' | 'transport' | 'building' | 'module' | 'base'
+export type PlacementDragKind =
+  | 'unit'
+  | 'worker'
+  | 'transport'
+  | 'building'
+  | 'module'
+  | 'base'
+  | 'technology'
 
 /**
  * The parking-cart item currently in flight over the map. A discriminated union on `kind`
@@ -122,6 +129,20 @@ export type PlacementDrag =
       origin: { x: number; y: number }
       /** Captured at drag-start from `Catalog.raceBuildCosts[race].base` — same field the Units
        *  page's `worker`/`transport` costs already come from, no new lookup needed. */
+      cost: ResourceCost
+    }
+  | {
+      kind: 'technology'
+      placedItemId: string
+      /** The `techName` the offering `PurchaseTechnology` carried — the same string
+       *  `matchPurchaseTechnology` structurally filters on, never re-derived (doc 10 §5.1). */
+      technologyId: string
+      label: string
+      origin: { x: number; y: number }
+      /** [Iteration 6, doc 10 §5] Captured at drag-start from the CURRENTLY OFFERED command's own
+       *  payment (`live/technologyCost.ts`'s `offeredTechnologyCost`) — NOT from a catalog lookup by
+       *  name, which would be wrong rather than merely indirect (two shipped `Cloaking Field`
+       *  designs disagree on price). Same "capture once at start" convention as every cost above. */
       cost: ResourceCost
     }
 

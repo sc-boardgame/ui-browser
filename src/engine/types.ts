@@ -267,6 +267,29 @@ export interface Catalog {
    *  / 7 / 6, identical across races but read live) — see `RaceBuildComponentCounts`'s own doc
    *  comment for why this is a sibling of `raceBuildCosts` rather than folded into it. */
   raceBuildComponentCounts?: Record<Race, RaceBuildComponentCounts>
+  /**
+   * [Iteration 6, Stream H2 — doc `.../iteration6/10-technology-purchase.md` §5.1] `techName` (the
+   * bare printed design name a `PurchaseTechnology` carries — the ONLY identity an offered
+   * technology gives the client) → the `CardId` of that design's lowest-id copy, so the Technology
+   * page can render a real `<Card>` (its printed name over the data-driven placeholder face today,
+   * its real art once the technology art manifest lands — doc 10 §8) instead of a guessed `<img>`.
+   *
+   * **Display only — a technology's COST is never read through this map.** A name does not
+   * determine a price (two shipped `Cloaking Field` designs disagree); the cost comes from the
+   * offered command's own payment (`live/technologyCost.ts`). See
+   * `projectCatalog.ts`'s `technologyCardIdsByTechName` for the full argument.
+   *
+   * LIVE from the rulesEngine catalog; `{}` in mock mode (same reason as `buildings`/`modules`
+   * above — the Technology page is live-only, doc 10 §10, so mock has nothing truthful to look up).
+   *
+   * **Optional purely so pre-existing tests keep compiling unedited**, not because absence is a
+   * meaningful state: both real producers (`projectCatalog.ts`, `engine/fixtures/catalog.ts`) always
+   * populate it, in the same lockstep the hookup guide §1.2 requires. Several tests predating this
+   * field hand-build a whole `Catalog` literal to pass to `gameStore.seed(...)`, and Iteration 6's
+   * own bar (doc 05 §2) forbids editing a pre-existing test to accommodate a change — a required
+   * field would have forced exactly that. Read it as `catalog.technologyCardIds ?? {}`.
+   */
+  technologyCardIds?: Record<string, CardId>
 }
 
 // --- player-view subset (per-player redacted snapshot, GET /api/view) ---

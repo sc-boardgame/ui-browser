@@ -19,9 +19,11 @@ import {
   matchDestroyTransport,
   matchDestroyUnit,
   matchPassBuildStep,
+  matchPassResearchStep,
   matchPlaceBase,
   matchPlaceOrder,
   matchPurchaseBuildingOrModule,
+  matchPurchaseTechnology,
   matchRetreatDrop,
   matchRevealOrder,
   matchRevealedFollowUp,
@@ -29,6 +31,7 @@ import {
   matchUseIndustrialStrategy,
   purchasableBuildingsFromLegal,
   purchasableModulesFromLegal,
+  purchasableTechnologiesFromLegal,
   sourceUiPlanetOf,
   viewerOwnsTopOrder,
   submitDirect,
@@ -1136,5 +1139,95 @@ describe('matchBuildBase', () => {
     const m = matchBuildBase([offered], wire, { toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
     expect(m.candidates[0]).toBe(offered)
     expect((m.candidates[0] as unknown as { useSpecialDiscount: boolean }).useSpecialDiscount).toBe(true)
+  })
+})
+
+// ── Technology page (Iteration 6, Stream H2 — doc `.../iteration6/10-technology-purchase.md`
+//    §3.1/§6/§7) ────────────────────────────────────────────────────────────────────────────────
+
+const researchOrder = { owner: 'p1', type: 'RESEARCH' as const, special: false, index: 0 }
+
+const purchaseTech = (techName: string, payment: unknown[] = []): Command =>
+  cmd({ '@type': 'PurchaseTechnology', player: 'p1', order: researchOrder, techName, payment })
+
+describe('purchasableTechnologiesFromLegal (doc 10 §3.1)', () => {
+  it('enumerates ONLY the legal PurchaseTechnology commands, in legal order', () => {
+    const legal = [
+      cmd({ '@type': 'PassResearchStep', player: 'p1', order: researchOrder }),
+      purchaseTech('Stim Packs'),
+      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: [], destroys: [] }),
+      purchaseTech('Siege Mode'),
+    ]
+    expect(purchasableTechnologiesFromLegal(legal)).toEqual(['Stim Packs', 'Siege Mode'])
+  })
+
+  it('de-duplicates a repeated name while preserving first-seen order', () => {
+    const legal = [purchaseTech('Burrow'), purchaseTech('Ghost'), purchaseTech('Burrow')]
+    expect(purchasableTechnologiesFromLegal(legal)).toEqual(['Burrow', 'Ghost'])
+  })
+
+  // The acceptance line: an already-purchased technology never appears, and NO code filters a
+  // catalog to achieve that. The proof is negative and structural — the only input is `legal`, so
+  // a technology the server stops offering simply stops being enumerated, with no `if` involved.
+  it('is empty for a legal set with no PurchaseTechnology — no catalog roster leaks in', () => {
+    const legal = [
+      cmd({ '@type': 'PassResearchStep', player: 'p1', order: researchOrder }),
+      cmd({ '@type': 'DrawResearchCombatCards', player: 'p1', order: researchOrder }),
+    ]
+    expect(purchasableTechnologiesFromLegal(legal)).toEqual([])
+    expect(purchasableTechnologiesFromLegal([])).toEqual([])
+  })
+})
+
+describe('matchPurchaseTechnology (doc 10 §6)', () => {
+  it('selects the offered command for exactly that techName, by identity — never reconstructed', () => {
+    const wanted = purchaseTech('Stim Packs', [{ key: { '@kind': 'PermanentResourceId', index: 0 }, value: 1 }])
+    const other = purchaseTech('Siege Mode')
+    const m = matchPurchaseTechnology([other, wanted], { technologyId: 'Stim Packs' })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(wanted) // same object — the payment rides along untouched
+  })
+
+  it('is empty for a technology the server is not offering', () => {
+    const m = matchPurchaseTechnology([purchaseTech('Siege Mode')], { technologyId: 'Stim Packs' })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('never matches a different command type that happens to carry a techName-shaped field', () => {
+    const decoy = cmd({ '@type': 'ChooseSpecialResearchCapability', player: 'p1', order: researchOrder, techName: 'Stim Packs' })
+    expect(matchPurchaseTechnology([decoy], { technologyId: 'Stim Packs' }).candidates).toHaveLength(0)
+  })
+
+  // `PurchaseTechnology` declares `editable: ['payment']`, so this is honestly true — and the
+  // submit path deliberately does NOT act on it (see `submitPurchaseTechnologyPlacement`'s header:
+  // the resource modal IS this gesture's payment editor).
+  it('reports needsConfirm === true (it has a payment aspect)', () => {
+    expect(matchPurchaseTechnology([purchaseTech('Ghost')], { technologyId: 'Ghost' }).needsConfirm).toBe(true)
+  })
+})
+
+describe('matchPassResearchStep (doc 10 §7)', () => {
+  it('selects the offered PassResearchStep verbatim', () => {
+    const offered = cmd({ '@type': 'PassResearchStep', player: 'p1', order: researchOrder })
+    const m = matchPassResearchStep([offered, purchaseTech('Ghost')])
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(offered)
+    expect(m.needsConfirm).toBe(false) // no editable aspect — a plain direct submit
+  })
+
+  // The two pass commands are NOT interchangeable: the Next-step button picks its matcher by page
+  // (doc 10 §7), and each matcher must ignore the other's command entirely.
+  it('never matches a PassBuildStep, and matchPassBuildStep never matches a PassResearchStep', () => {
+    const passBuild = cmd({ '@type': 'PassBuildStep', player: 'p1', order: order('p1', 0) })
+    const passResearch = cmd({ '@type': 'PassResearchStep', player: 'p1', order: researchOrder })
+    expect(matchPassResearchStep([passBuild]).candidates).toHaveLength(0)
+    expect(matchPassBuildStep([passResearch]).candidates).toHaveLength(0)
+    // …and each finds its own in a mixed set.
+    expect(matchPassResearchStep([passBuild, passResearch]).candidates).toEqual([passResearch])
+    expect(matchPassBuildStep([passBuild, passResearch]).candidates).toEqual([passBuild])
+  })
+
+  it('is empty when no pass is offered (the button stays disabled)', () => {
+    expect(matchPassResearchStep([]).candidates).toHaveLength(0)
   })
 })

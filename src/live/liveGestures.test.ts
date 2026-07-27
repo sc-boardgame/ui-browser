@@ -38,7 +38,9 @@ import {
   submitChosen,
   submitDeclineStrategyChoice,
   submitPassBuildStep,
+  submitPassResearchStep,
   submitPurchaseBuildingOrModulePlacement,
+  submitPurchaseTechnologyPlacement,
   submitRetreatFromPicker,
   submitStrategyChoice,
   submitUnitDrop,
@@ -2211,5 +2213,176 @@ describe('submitDeclineStrategyChoice (Iteration 6, Stream I-a)', () => {
     const offered = cmd({ '@type': 'DeclineStrategyChoice', player: 'p1', card: 5 })
     useLiveStore.getState().setLegal([offered], 1, 'p1')
     expect(() => submitDeclineStrategyChoice()).not.toThrow()
+  })
+})
+
+
+// ── Iteration 6, Stream H2 (doc `.../iteration6/10-technology-purchase.md` §6/§7) ───────────────
+
+const researchOrder = { owner: 'p1', type: 'RESEARCH' as const, special: false, index: 0 }
+
+const offeredTech = (techName: string) =>
+  cmd({ '@type': 'PurchaseTechnology', player: 'p1', order: researchOrder, techName, payment: [] })
+
+describe('submitPurchaseTechnologyPlacement (doc 10 §6)', () => {
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+    seedResourceCard()
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, indexWithCard())
+  })
+
+  it('errors without submitting when there is no session', async () => {
+    useLiveStore.getState().setLegal([], 1, 'p1')
+    const out = await submitPurchaseTechnologyPlacement('Stim Packs', {}, ZERO_COST)
+    expect(out.kind).toBe('error')
+  })
+
+  it('0 candidates → an honest toast, and NOTHING submitted', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offeredTech('Siege Mode')], 1, 'p1')
+
+    const out = await submitPurchaseTechnologyPlacement('Stim Packs', {}, ZERO_COST)
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+    // Says WHAT, never WHY — no rule the server didn't give.
+    const message = useLiveToastStore.getState().toasts[0]!.lines.join(' ').toLowerCase()
+    expect(message).not.toMatch(/afford|prerequisite|already|turn/)
+  })
+
+  it('1 candidate, EXACT staged cost → submits the offered command verbatim, substituting only payment', async () => {
+    const offered = offeredTech('Stim Packs')
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    const out = await submitPurchaseTechnologyPlacement('Stim Packs', { 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
+
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 2 }] })
+    // The deliberate deviation (doc 10 §6): `PurchaseTechnology` HAS an editable payment aspect,
+    // yet this gesture never hands it to the console panel — the resource modal is its editor.
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  /**
+   * Doc 05 §4 step 19's second half, and an acceptance line: too few staged workers must produce an
+   * honest toast and leave the item recoverable — **not** a server round-trip. Proven here by the
+   * session never being touched.
+   */
+  it('UNDER-staged → honest toast, no submit, no round-trip (the acceptance line for step 19)', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offeredTech('Stim Packs')], 1, 'p1')
+
+    const out = await submitPurchaseTechnologyPlacement('Stim Packs', { 'res-tarsonis-1': 1 }, { crystal: 3, gas: 0 })
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+    expect(useConsoleStore.getState().notices.length).toBeGreaterThan(0)
+  })
+
+  it('a rejection is RETURNED to the caller (so the cart can roll the item back) and also toasted', async () => {
+    const rejection = { '@kind': 'IncorrectResourcePayment', rule: 'RES-BG-020' } as unknown as Rejection
+    const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offeredTech('Stim Packs')], 1, 'p1')
+
+    const out = await submitPurchaseTechnologyPlacement('Stim Packs', {}, ZERO_COST)
+
+    expect(out.kind).toBe('rejected')
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  // Doc 10 §5.0: there is no discounted/non-discounted pair to choose between, so a genuine
+  // multiplicity is a real ambiguity — the shared chooser, never a silent pick.
+  it('>1 candidate for one name → the chooser, and nothing submitted', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offeredTech('Stim Packs'), offeredTech('Stim Packs')], 1, 'p1')
+
+    const out = await submitPurchaseTechnologyPlacement('Stim Packs', {}, ZERO_COST)
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useChooserStore.getState().request).not.toBeNull()
+  })
+
+  // Doc 10 §5.0: nothing on this path may subtract from the cost. A 1-mineral technology with
+  // nothing staged is INSUFFICIENT here — unlike a special Build order, where the discount branch
+  // would compose an empty payment for exactly this shape.
+  it('never claims a discount: a 1-mineral technology with nothing staged is insufficient, not free', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offeredTech('Stim Packs')], 1, 'p1')
+
+    const out = await submitPurchaseTechnologyPlacement('Stim Packs', {}, { crystal: 1, gas: 0 })
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+  })
+})
+
+describe('submitPassResearchStep (doc 10 §7)', () => {
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+  })
+
+  it('is a no-op (no submit) when there is no legal PassResearchStep', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([], 1, 'p1')
+
+    submitPassResearchStep()
+    await Promise.resolve()
+
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('submits the offered PassResearchStep VERBATIM — never constructs it', async () => {
+    const offered = cmd({ '@type': 'PassResearchStep', player: 'p1', order: researchOrder })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    submitPassResearchStep()
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(offered)
+    // No editable aspect → the direct-submit branch, never the console confirm panel.
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  // The two pass commands are not interchangeable — each submit function must ignore the other's.
+  it('does not submit a PassBuildStep, and submitPassBuildStep does not submit a PassResearchStep', async () => {
+    const passBuild = cmd({ '@type': 'PassBuildStep', player: 'p1', order: buildOrder })
+    const passResearch = cmd({ '@type': 'PassResearchStep', player: 'p1', order: researchOrder })
+
+    const a = recordingSession({ ok: true, events: [] })
+    setLiveSession(a.session)
+    useLiveStore.getState().setLegal([passBuild], 1, 'p1')
+    submitPassResearchStep()
+    await Promise.resolve()
+    expect(a.submit).not.toHaveBeenCalled()
+
+    const b = recordingSession({ ok: true, events: [] })
+    setLiveSession(b.session)
+    useLiveStore.getState().setLegal([passResearch], 2, 'p1')
+    submitPassBuildStep()
+    await Promise.resolve()
+    expect(b.submit).not.toHaveBeenCalled()
   })
 })
