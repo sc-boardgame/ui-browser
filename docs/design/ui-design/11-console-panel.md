@@ -247,8 +247,13 @@ has no "lose my place" state worth preserving.
 
 **`ScreenView.tsx` / `ScreenTabs`** render each `core` screen builder's `string[]` into a
 monospace `<pre>` (horizontal scroll inside its own container so wide board rows don't blow out
-the panel), plus a `raw` toggle that dumps `JSON.stringify(view, null, 2)` (mirrors the terminal's
-`--raw`). The default screen is **context-aware**: `screenSelection.ts`'s `defaultScreen(view)` is
+the panel), plus a `raw` toggle whose payload is screen-dependent (`rawPayload.ts`'s
+`buildRawPayload`, factored out for unit testing without a DOM): every screen dumps
+`JSON.stringify(view, null, 2)` EXCEPT `legalcmd`, which dumps the legal commands' wire JSON
+(`legal.map(toWireJson)`) — mirroring the terminal's `showLegalCmd --raw`, since `legalcmd`'s data
+comes from `liveStore`'s `legal` array, not `view`. No truncation (this project's standing rule):
+a mid-game `legal` set can be large, but `raw` is a debug affordance and hiding entries would
+defeat its purpose. The default screen is **context-aware**: `screenSelection.ts`'s `defaultScreen(view)` is
 a pure function of the view's frame stack — `battle` when the top frame is a `BattleFrame`,
 `setup` if a `SetupFrame` is anywhere on the stack (a pure-view proxy for `phase === 'SETUP'`, no
 extra status fetch needed), else `board` — applied by `useScreenAutoSelect.ts` on every view
