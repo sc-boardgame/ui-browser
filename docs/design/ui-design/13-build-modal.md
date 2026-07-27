@@ -1984,4 +1984,130 @@ this milestone's counting survives the `UnitId` mirror-fix transition doc 13 §1
 
 ---
 
+### 13.23 Iteration 6, Stream J5 — Inventory page 2 (Buildings, Modules): "Max Level" and the module caps, plus closing page 1's M21 seam
+
+Doc `.../iteration6/12-inventory-overlay.md` §4 (M22), built inside §13.20's re-tiled geometry and
+on top of §13.21 (M20)/§13.22 (M21). Two pieces: page 2's own content, and a small wiring job M20
+deliberately left open for whoever landed after M21.
+
+**Page 2 gets the SAME reversal `UnitsPage` (M20/§13.21) already got, applied to
+`BuildingsModulesPage`.** Iteration 5 doc 09 §3.1's rule — *"the tile list is `legal`'s
+currently-offered `PurchaseBuildingOrModule`s, **NEVER** the catalog"* — meant a building track
+already at its own max level, or a module type nothing currently offers, simply never rendered. The
+Inventory's whole premise (doc 12 §1) is a browsable catalogue of everything the race could ever
+build, so both areas below are now pure catalog classifications, read from `useGameStore`, never
+from `legal`. `useBuildingsOnOffer`/`useModulesOnOffer` (`live/liveReact.ts`) are no longer imported
+by `BuildingModal.tsx` as of this milestone — and, per doc 12 §4's own prediction that "what remains
+of their role is supplying the `legal` set the submit resolves against", that role turns out to
+already belong to someone else: `placementDrag.ts`'s `matchPurchaseBuildingOrModule` resolves
+straight against `liveStore.legal` at drag-OUT time and never read either hook to begin with, so
+removing them from this file changes nothing about submission. The two hooks are left defined
+(genuinely unused after this milestone, in exactly the state doc 12 §4 anticipated) rather than
+deleted — a later cleanup pass's call, not this diff's.
+
+**The new pure module, `src/hud/build/buildingsModulesRoster.ts`** — kept separate from
+`buildAvailability.ts` (page 1's classification module) for the same one-concern-per-file reason
+`buildCost.ts`/`inPlayCount.ts` are already split out:
+
+```ts
+export interface RosteredBuilding {
+  printedName: string
+  buildingDefId: string   // the level THIS TILE represents
+  level: number
+  cost?: ResourceCost      // absent exactly when `maxed`
+  maxed: boolean
+}
+export function buildBuildingRoster(buildings, tracks, buildingLevels, race): RosteredBuilding[]
+export function inventoryBuildingDraggability(args: { maxed: boolean }): { draggable: boolean }
+
+export interface RosteredModule { race: Race; type: ModuleType; cost: ResourceCost }
+export function buildModuleRoster(modules, race): RosteredModule[]
+```
+
+**"Max Level" is the highest level `Catalog.buildings` actually carries for that building, never a
+hard-coded 3.** `buildBuildingRoster` groups `Catalog.buildings` (already catalog-wide —
+`projectBuildingCatalog`'s own header: *"a flat, total re-keying of `catalog.raw.buildings` — every
+entry is kept"*) by `(race, printedName)`, one group per `tracks` entry (so the tile inherits its
+`BuildingTrackId` for the `buildingLevels` lookup without needing a `track` field on
+`BuildingCatalogEntry` itself). `builtLevel + 1` selects the tile shown; when no such level exists
+in the group, the tile shows the group's own highest level instead, `maxed: true`, `cost: undefined`
+— never a fabricated `0/0`. Robotics Bay/Queen's Nest/Spire max at 2, everything else at 3, and the
+function never assumes otherwise; a `builtLevel` already past the highest known level (should not
+happen for a real catalog) degrades to `maxed` against that highest level rather than throwing.
+
+**Modules need no per-race special-casing at all.** `buildModuleRoster` filters `Catalog.modules` to
+`race`, full stop. Zerg's absent Supply module (`MOD-BG-020`) falls out automatically, because the
+real catalog never defines one for Zerg in the first place — `catalog.modules` simply has no
+`'zerg:SUPPLY'` entry to iterate. Writing a "skip Zerg Supply" branch would have been exactly the
+client-side special case doc 12 §4 rules out; the fix is that there is no branch.
+
+**The draggability rule mirrors page 1's `inventoryUnitDraggability` on purpose, including the
+one-argument-key trick.** `inventoryBuildingDraggability({ maxed })` cannot see `legal` — there is no
+parameter for it to smuggle one through, so re-adding a `legal` gate later has to widen the
+signature, which shows up in review, exactly as doc 12 §3.3's remark about page 1's sibling predicate
+intended. The one structural non-draggable case on this page is a maxed building; modules and base
+are never maxed and are always draggable.
+
+**`ImageTile` gained `locked`/`hint`, mirroring `ModelTile`'s identical pair from M20 byte-for-byte**
+(same class (`build-model-tile--locked`), same `aria-disabled`/tab-order treatment, same "no pointer
+handler at all when locked, not a disabled one"). The ONLY caller that ever sets it is
+`PurchaseTile`'s new `maxed` prop, for a maxed building: `hint="Max Level"` renders through the SAME
+`.build-model-tile__hint` slot page 1's locked units print their catalog hint through — reusing that
+slot rather than inventing a second "small text under a tile" convention, and incidentally giving
+"Max Level" the exact small-italic-grey styling doc 12 §4 asked for with zero new CSS. `PurchaseTile`'s
+`cost` prop became optional (`ResourceCost | undefined`) to carry the "no cost when maxed" case; every
+other caller (module, base) still always passes a real cost.
+
+**Base needed no change at all.** Doc 12 §4's third bullet — *"Base — a single tile, same
+annotations. Cost from `raceBuildCosts.base`"* — was already true before this milestone:
+`BasePage` was never `legal`-sourced (it renders one fixed tile, unconditionally), and its
+`<inPlay>/<total>` was already wired by M21 (§13.22). Confirmed, not touched.
+
+**The `[M21 seam]` on page 1 is closed.** M20 left `UnitRosterGroup`'s `<ModelTile>` un-wrapped on
+purpose, because M21's shared readout was landing in parallel and page 1 wasn't M21's to touch; M21
+then wired the readout into every page it safely could (page 2's module/base tiles) but explicitly
+left page 1 alone, recording the seam in `13-build-modal.md` §13.22 verbatim: *"a different
+implementer is rebuilding it in parallel … and was told to leave a seam for this readout rather than
+build its own."* Both M20 and M21 have since landed, so this milestone closes it: each unit tile in
+`UnitRosterGroup` is now wrapped in a `.build-purchase-tile` div carrying `<InPlayCount
+count={unitInPlayTotal(catalog, localPlayer, unit.unitDefId)} />` above the tile and
+`{unit.cost && <CostReadout cost={unit.cost} />}` below it — the exact composition `PurchaseTile`
+already used on page 2, and the exact honesty rule `RosteredUnit.cost`'s own doc comment calls for:
+a technology-unlocked unit (Guardian/Archon) has no `BuildableUnitDef` anywhere to carry a cost, so
+its `cost` arrives `undefined` and the readout renders nothing rather than a false `0/0`. Locked
+units keep showing their catalog hint (`unit.requires`) exactly as before — the count/cost readout
+is additive, not a replacement for that.
+
+**The hard rule this milestone was warned it could break, and didn't.** Neither `buildBuildingRoster`
+nor `buildModuleRoster` nor either draggability predicate reads `inPlay`, `total`, `legal`, or any
+comparison between them. "Max Level" is printed catalog information (the highest level the catalog
+itself carries), exactly the same category of fact page 1's "Requires Barracks 2" hint already is —
+never a legality verdict. A module at its cap (`inPlay === total`) stays a real, unconditional drag
+source; the component test bar below pins that explicitly rather than leaving it as a review check.
+
+**Not built here, deferred per doc 12's own split**: the page navigator (§6 — arrows, local page
+state, the conditional Next Step) and page 3/Technology (§7, blocked on the doc 13 §2 engine PR,
+tracked as M23/J6). This milestone's own page router is unchanged — page 2 is still reached only
+through the derived `OverlayPage` (`effectivePage === 'UPGRADES'`), exactly as before.
+
+**Tests**: `src/hud/build/buildingsModulesRoster.test.ts` (14 cases, pure) — the next-level/cost
+pairing, "Max Level" against an UNEVEN per-building max (Barracks/Starport to 3, a short track to
+2), an already-past-max `builtLevel` degrading rather than throwing, an empty/absent catalog
+degrading to an empty roster, race-scoping for both buildings and modules, Zerg's absent Supply
+module needing no branch, an unrecognized module `type` string being skipped rather than rendered
+broken, and `inventoryBuildingDraggability`'s two cases plus its one-argument signature.
+`src/hud/build/BuildingModal.buildingsModules.test.tsx` (13 cases, jsdom, no `@react-three/fiber`
+mock needed — this page renders `<ImageTile>`, never a `<Canvas>`) — the full roster rendering with
+an EMPTY `legal`, the next-level cost line, "Max Level" replacing it with the tile greyed and
+undraggable, the uneven-max case seen from the component, real pointer-driven drag-start on an
+unmaxed building and its absence on a maxed one, a module's `<inPlay>/<total>` absent/present/AT-CAP
+(pinning the no-gating rule as real render+drag behaviour, not just the pure predicate's return
+value), and the mock-mode empty-catalog case rendering honest empty-state text rather than throwing
+or inventing a roster. `BuildingModal.units.test.tsx` (page 1, pre-existing) required **no edits** —
+it selects tiles by `.build-model-tile`, unaffected by the new `.build-purchase-tile` wrapper — and
+still passes verbatim, which is this milestone's own proof that closing the M21 seam didn't disturb
+page 1's shipped behaviour.
+
+---
+
 [← 12 · The live map](./12-live-map.md) · [Overview](../ui-design.md)
