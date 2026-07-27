@@ -66,6 +66,12 @@ player's faction via `--faction-accent`; console/card/resource chrome deliberate
 |---|---|---|
 | Worker icon size | `--worker-icon-size: 52px` (compact panel, was a 26px inline literal), `--worker-icon-size-detail: 60px` (modal, was a 30px inline literal) | `index.css`, consumed by `ResourceSummary.css`'s `.resource-summary__worker-icon` and `ResourceModal.css`'s `.resource-modal__worker-icon` respectively — items 2/6A, doubled after the worker symbol read too small in both contexts; two separate tokens since the two contexts render at different overall scales |
 
+### New design tokens (Iteration 6, Stream D)
+
+| Category | Values | Source |
+|---|---|---|
+| Bar-aware modal bottom edge | `--hud-safe-bottom: calc(var(--bottom-h) + 8px)` (bar height + a small breathing gap) | `index.css`, consumed by `hud/build/buildLayout.ts`'s `BUILDING_PLACEMENT`/`RESOURCE_BUILD_PLACEMENT` (`bottom: var(--hud-safe-bottom); height: auto`) and by `index.css`'s own bar-aware `--modal-h` (docs `.../iteration6/06-build-resource-modal-fixes.md` §2.2) — the one shared var so the two fixed side panels and the standalone-modal default can't drift apart, and a future change to `--bottom-h` propagates automatically. Deliberately **not** applied to `PARKING_PLACEMENT` (the Parking-space/Staging modal) — see [`13-build-modal.md`](./13-build-modal.md) §13.13 |
+
 ---
 
 [← 6 · Data & contracts](./06-data-contracts.md) · [Overview](../ui-design.md) · [8 · Deviations from the original plan →](./08-deviations.md)
