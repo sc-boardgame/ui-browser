@@ -1,8 +1,18 @@
-import { readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 import { buildingMarkerFile, buildingMarkerFileForLevel } from './buildTrackIcons'
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
+const ASSETS_MAIN = resolve(__dirname, '..', '..', '..', '..', 'assets', 'main')
+const HAS_ASSETS_MAIN = existsSync(ASSETS_MAIN)
+if (!HAS_ASSETS_MAIN) {
+  console.warn(
+    `::warning::art-source repo (${ASSETS_MAIN}) not checked out — skipping the on-disk cross-check `
+    + 'in src/hud/build/buildTrackIcons.test.ts (resolver-table checks still run)',
+  )
+}
 
 describe('buildingMarkerFile', () => {
   it('maps every base-game track building to its marker jpg', () => {
@@ -86,23 +96,31 @@ describe('buildingMarkerFileForLevel', () => {
  *  `buildAssets.ts`'s own header). Also independently walks every stem+level file actually on
  *  disk and confirms the resolver produces it for the printed name that owns that stem, so a
  *  future on-disk addition (e.g. a real Robotics Bay level 2) can't silently go unmapped. */
-describe('buildingMarkerFileForLevel — on-disk cross-check', () => {
-  const __dirname = dirname(fileURLToPath(import.meta.url))
-  const ASSETS_MAIN = resolve(__dirname, '..', '..', '..', '..', 'assets', 'main')
+describe.skipIf(!HAS_ASSETS_MAIN)('buildingMarkerFileForLevel — on-disk cross-check (requires ../assets)', () => {
   const RACE_LEADER_DIR: Record<'terran' | 'protoss' | 'zerg', string> = {
     terran: 'terran/jimraynor',
     protoss: 'protoss/aldaris',
     zerg: 'zerg/theovermind',
   }
-  const onDiskByRace = Object.fromEntries(
-    (Object.entries(RACE_LEADER_DIR) as [keyof typeof RACE_LEADER_DIR, string][]).map(([race, dir]) => [
-      race,
-      new Set(readdirSync(resolve(ASSETS_MAIN, dir, 'marker', 'buildings'))),
-    ]),
-  ) as Record<keyof typeof RACE_LEADER_DIR, Set<string>>
+  // Lazily computed (and memoized) rather than at describe-body scope: `describe.skipIf` still
+  // calls this callback during collection to register its skipped children, so a `readdirSync`
+  // here would throw even when assets are absent. Deferring it into `it()` bodies means it only
+  // ever runs when the suite is actually going to execute.
+  let onDiskByRaceCache: Record<keyof typeof RACE_LEADER_DIR, Set<string>> | undefined
+  function onDiskByRace(): Record<keyof typeof RACE_LEADER_DIR, Set<string>> {
+    if (!onDiskByRaceCache) {
+      onDiskByRaceCache = Object.fromEntries(
+        (Object.entries(RACE_LEADER_DIR) as [keyof typeof RACE_LEADER_DIR, string][]).map(([race, dir]) => [
+          race,
+          new Set(readdirSync(resolve(ASSETS_MAIN, dir, 'marker', 'buildings'))),
+        ]),
+      ) as Record<keyof typeof RACE_LEADER_DIR, Set<string>>
+    }
+    return onDiskByRaceCache
+  }
 
   it('finds files on disk (sanity — catches a bad path silently returning empty)', () => {
-    for (const files of Object.values(onDiskByRace)) expect(files.size).toBeGreaterThan(0)
+    for (const files of Object.values(onDiskByRace())) expect(files.size).toBeGreaterThan(0)
   })
 
   const BUILDING_RACE: Record<string, keyof typeof RACE_LEADER_DIR> = {
@@ -122,13 +140,13 @@ describe('buildingMarkerFileForLevel — on-disk cross-check', () => {
       const file = buildingMarkerFileForLevel(buildingName, level)
       if (!file) continue
       it(`${buildingName} level ${level}: "${file}" exists on disk`, () => {
-        expect(onDiskByRace[race].has(file), `missing ${race}/.../marker/buildings/${file}`).toBe(true)
+        expect(onDiskByRace()[race].has(file), `missing ${race}/.../marker/buildings/${file}`).toBe(true)
       })
     }
   }
 
   it('every on-disk building-marker file is reachable via some (buildingName, level) in the table', () => {
-    for (const [race, files] of Object.entries(onDiskByRace) as [keyof typeof RACE_LEADER_DIR, Set<string>][]) {
+    for (const [race, files] of Object.entries(onDiskByRace()) as [keyof typeof RACE_LEADER_DIR, Set<string>][]) {
       const buildingsForRace = Object.entries(BUILDING_RACE)
         .filter(([, r]) => r === race)
         .map(([name]) => name)
