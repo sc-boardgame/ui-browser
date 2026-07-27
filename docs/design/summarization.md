@@ -106,7 +106,7 @@ own comments/messaging to match), correcting
 [`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md) §11.3's Iteration-5-era claim
 that the proxy was permanent architecture. Five defects found by actually using the Build overlay
 against a live server (branch `fix/build-payment-parking`) are already folded into
-[`ui-design/13-build-modal.md`](./ui-design/13-build-modal.md) §13.8/§13.8.1 and
+[`ui-design/13-build-modal.md`](./ui-design/13-build-modal.md) §13.1/§13.8/§13.8.1 and
 [`ui-design/08-deviations.md`](./ui-design/08-deviations.md) by the same commits that made them
 (per-player `buildingLevels` now gates which units a track offers; the staging-drag gate was
 reversed to "always allow, but show it's illegal"; an illegal parking→map drop now actually toasts
@@ -221,6 +221,68 @@ branch before merging `main`). See
 [`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md), and
 [`ui-design/12-live-map.md`](./ui-design/12-live-map.md) for the full as-built detail.
 
+**Iteration 6** — "doing it on the map, not in the console" — landed on the 120-files/2241-tests
+baseline above. 24 milestones (M1–M23 plus four upstream/mirror items, U0–U3) across three parts,
+all retiring places the player still had to fall back on the console panel.
+
+**Part one** (Streams A–C) fixed the shipped-but-unusable Mobilize drag rather than building a new
+one — the load-bearing discovery was that `matchUnitDrop`→`submitUnitDrop`→`AreaMarkers.onDrop` had
+submitted real commands since hookup Phase 3; it just wasn't usable enough to reach for over the
+console. Per-unit drag identity (`DragState`/`DragPayload` gained `memberIndex`; dropping one marine
+out of a 3-marine stack now submits one `MoveUnit`, no chooser, the other two stay rendered mid-drag)
+retired the loudest defect; an honest illegal-drop toast replaced a silent snap-back
+(`useDragToken`'s pointer-up); legal destinations highlight on pickup; Retreat became a map gesture
+via a new in-HUD `RetreatPicker` (`live/hud/RetreatPicker.tsx` + `retreatPickerStore.ts`) over
+`sc-console/core`'s pure `retreatUnitChoices`/`withRetreatUnits` — **not** a console redirect, the
+maintainer directive ("the console should not be required anymore in a finished game") that also
+shaped part two; and `UseRecall`/`LiftBase` followed. All four movers share one extension point,
+`liveGestures.ts`'s `UNIT_DROP_MATCHERS` — an ordered, disjoint-by-`@type` list of pure matchers a
+new mover appends to, consulted by both the drop resolver and the hover-time highlight so the two
+can never disagree (see [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) §5.2).
+
+**Part two** (Streams D–G) closed the HUD gaps around it: the build/resource modals now auto-open on
+a Build order and stop overlapping the bottom bar (a new `--hud-safe-bottom` token); a bottom-centre
+**Commands** area (`live/commandsArea.ts` + `live/hud/CommandsArea.tsx`) surfaces the small,
+hand-classified set of commands with no board target at all (pass/draw/decline), auto-expanding a
+prompted one and vanishing entirely when nothing is legal; a reusable `ConfirmModal`
+(`state/confirmStore.ts` + `hud/common/ConfirmModal.tsx` — the store-in-`state/`, component-in-
+`hud/` split that lets `live/**` open it without importing `hud/**` at all, now the guide's own
+reference pattern for that boundary problem); and entity-click destroy — clicking a unit/base/
+transport opens the SAME chooser popover planets and order stacks already use, with a Destroy row,
+no separate targeting mode, nothing offered mid-battle.
+
+**Part three** (Streams H–J) turned the Build overlay into one purchase overlay for everything: its
+page cursor widened from `BuildPage` to `OverlayPage` (the three Build pages, plus a new Technology
+page and Industrial Strategy's payment page); `PurchaseTechnology` now runs through the exact same
+tiles→Staging→worker-payment→drag-out-to-submit flow a unit purchase does, backed by a hand-verified
+36/36 technology art manifest (11 protoss/12 terran/13 zerg); Industrial Strategy's flat conquest-
+point payment and the card-funded *discounted* technology purchase both landed; the Parking Space
+was renamed **Staging** (a pure, isolated rename commit, zero behaviour change); the three HUD panels
+were re-tiled (Resources narrower, Staging shorter/left, the renamed **Inventory** panel wider); and
+that right-hand modal was rebuilt as a browsable 3-page **Inventory** (Units / Buildings & Modules /
+Technology) with a shared `<inPlay>/<total>` + cost readout on every tile
+(`hud/build/inPlayCount.ts`/`InventoryReadout.tsx`), plus a free-browsing page navigator
+(`hud/build/inventoryNav.ts`) that closed a gap all three page milestones (M20/M22/M23) had
+individually deferred — retiring M23's own interim single-toggle browse mechanism outright rather
+than leaving it beside the real one.
+
+**Upstream/mirror** (doc 13): **U0** fixed a latent `UnitId.owner` correctness regression
+(`projectView.ts`'s dual-shape `unitOwner()` read + a `ui-console` PR, #4, not yet merged) that M21's
+`<inPlay>` counts depend on; **U2** added six previously wire-dropped projection fields
+(per-type `componentCount`s, `moduleSpaceLimit`, real `moduleCounts`, technology-unlocked units) that
+M20/M21/M22 then became the first real consumers of; **U1** raised a `rulesEngine` PR to un-redact
+`Player.technologyDeck` for M23 — **merged** (`rulesEngine#13`), but `server/.engine-ref` has not
+re-pinned past it as of this writing, so the live wire still redacts `technologyDeck` to `[]`; M23
+built Inventory page 3 fully against the un-redacted shape and degrades honestly (a plain notice, no
+guessed roster) for as long as that remains true.
+
+Measured on this branch: **144 files / 2897 tests, all passing**; `npm run build` exit 0; `npm run
+lint` silent. See [`ui-design/12-live-map.md`](./ui-design/12-live-map.md) §12.4.7–§12.4.11,
+[`ui-design/13-build-modal.md`](./ui-design/13-build-modal.md) §13.13 onward, and
+[`ui-design/10-known-limitations.md`](./ui-design/10-known-limitations.md) for the full as-built
+detail and remaining deferrals; the plan is
+[`../agents/tasks/iteration6/README.md`](../agents/tasks/iteration6/README.md).
+
 ## What this project is
 
 `ui-browser` is a **visual + interaction prototype of the main screen** of a digital
@@ -250,9 +312,34 @@ npm install
 npm run dev          # Vite dev server
 npm run build         # tsc -b && vite build — must be clean (no type errors)
 npm run lint           # oxlint — should print nothing on success
-npm test                # vitest run — 120 files, 2241 tests, all should pass (measured on
-                         # `feat/issue9-depletion-visibility` after merging `main`, i.e. with issue
-                         # #9's PR #10 already landed; the seat-join branch measured 118 files/2151
+npm test                # vitest run — 144 files, 2897 tests, all should pass (measured on this
+                         # Iteration-6 branch, feat/i6-docs-sync off the fully-integrated
+                         # feat/iteration6; see the Iteration-6 paragraph above). Iteration 6's OWN
+                         # plan (docs/agents/tasks/iteration6/05-milestones-testing-acceptance.md
+                         # §2) recorded a "measured baseline at plan time" of 118 files/2151 tests on
+                         # `main` at `493716d` — that baseline was ALREADY STALE when written: the
+                         # real state of `main` at plan time was 120 files/2241 tests (the
+                         # issue-9/depletion-visibility measurement immediately below), which is what
+                         # this file itself already recorded before Iteration 6 started. The
+                         # discrepancy is the plan doc measuring `feat/issue9-depletion-visibility`'s
+                         # own PRE-merge branch number (119/2220, see the parenthetical at the very
+                         # end of this note) rather than `main` post-merge. 24 milestones' worth of
+                         # new/extended test files (one wholly-new file per new pure module —
+                         # `confirmStore.test.ts`, `commandsArea.test.ts`, `CommandsArea.test.tsx`,
+                         # `RetreatPicker.test.tsx`, `retreatPickerStore.test.ts`,
+                         # `ConfirmModal.test.tsx`, `technologyArtManifest.test.ts`,
+                         # `technologyCost.test.ts`, `cardFundedPurchase.test.ts`,
+                         # `strategyPayment.test.ts`, `inPlayCount.test.ts`,
+                         # `InventoryReadout.test.tsx`, `buildingsModulesRoster.test.ts`,
+                         # `technologyInventory.test.ts`, `inventoryNav.test.ts`,
+                         # `dragKindSync.test.ts`, `useDragToken.test.ts` (also covering the
+                         # extracted `clickVsDrag.ts`, alongside `placementDrag.test.ts`'s existing
+                         # coverage), `buildLayout.test.ts`, plus six new `BuildingModal.*.test.tsx`
+                         # split files — among others — see `09-testing.md`
+                         # if it narrates the full bridge) plus extensive extension of
+                         # `commandBridge.test.ts`/`liveGestures.test.ts` (the `UNIT_DROP_MATCHERS`
+                         # cases) land the real 120/2241 → 144/2897 growth. The seat-join branch
+                         # measured 118 files/2151
                          # tests; `main`'s pre-seat-join baseline is
                          # 117 files/2130 tests at 5b4b1af; 109 files/1998 tests was the prior
                          # measurement, on feat/iteration5 when this file's own Iteration-5 docs pass,
@@ -382,6 +469,18 @@ src/
                                  still not clamp is now the real one (staging past capacity is a
                                  LEGAL, consequential force-mine up to two steps over, not always
                                  illegal — see resourceModalPolicy.ts/paymentClassification.ts above)
+    confirmStore.ts               — [Iter. 6, Stream G, NEW] the reusable confirm-dialog request
+                                 mailbox: `requestConfirm({title, detail?, confirmLabel?,
+                                 denyLabel?})` returns a Promise resolving true/false, never a stored
+                                 callback; one request at a time (a second call while one is pending
+                                 resolves false immediately, the first untouched); Escape/×/unmount
+                                 all resolve false (deny is the safe default). Lives in `state/`, not
+                                 `hud/`, so a `live/**` caller (destroy, doc 08) can open the
+                                 `hud/common/ConfirmModal.tsx` it backs without either side crossing
+                                 the live→hud import boundary — the same store-in-state/component-in-
+                                 hud split `placementStore.ts` already established. Knows nothing
+                                 about *what* is being confirmed — see
+                                 [ui-element-hookup-guide.md](../ui-element-hookup-guide.md) §1.6
 
   scene/                  — [SCENE] everything inside the one <Canvas>
     MapViewport.tsx           — the <Canvas>; Scene.tsx — camera/lights/layers
@@ -407,6 +506,16 @@ src/
                                    (button===2) drag-to-orbit listener + contextmenu suppression
                                    directly on gl.domElement (not an R3F prop — some meshes above
                                    GroundPlane stop propagation on pointerdown for any button).
+                                   [Iter. 6, Stream A/F] useDragToken.ts's pointer-up gained the
+                                   three-way unit-drop split: a legal-target release commits as
+                                   before, a near-zero-movement release opens the entity chooser
+                                   (`handleUnitEntityClick`, doc 08) via `clickVsDrag.ts`'s shared
+                                   threshold, and a genuine miss now calls the new
+                                   `reportUnitDropMiss` (A2's honest toast) instead of silently
+                                   snapping back — a drop back on the drag's own starting area is
+                                   still a no-op, deliberately excluded from the miss report (doc 02
+                                   §3.2.1); new colocated `useDragToken.test.ts` pins all three
+                                   branches
     lib/orbit.ts                — [Iter. 5, NEW] pure azimuth math (wrapAzimuth, rotateOffsetDir,
                                    azimuthDelta), unit-tested without a live camera/pointer.
     map/                        — PlanetsLayer/Planet (OBJ load+texture, no more client-drawn name
@@ -506,7 +615,16 @@ src/
                                      gained 'buildUnit'; [Iter. 4, item 5] `DropTarget` gained
                                      optional `planetId`/`areaIndex` — see the frozen-contracts
                                      section below — `registry.ts` mirrors them into `uiStore.ts`'s
-                                     three-independent `DropTarget` on registration)
+                                     three-independent `DropTarget` on registration); [Iter. 6,
+                                     Stream F, NEW] clickVsDrag.ts — the shared click-vs-drag
+                                     screen-pixel threshold (`DRAG_THRESHOLD_PX = 4`,
+                                     `isClickNotDrag`), extracted from `hud/build/placementDrag.ts`'s
+                                     own prior copy so `scene/controls/useDragToken.ts` can reuse the
+                                     identical predicate for the unit-token pointer-up three-way
+                                     split (commit / click-opens-chooser / drag-missed-so-toast, doc
+                                     08 §4.1) without crossing the forbidden `scene → hud` edge;
+                                     `placementDrag.ts` now re-exports from here instead of declaring
+                                     a second copy
     lib/                          — pure, three-independent math: ground.ts, mapBounds.ts, panZoom.ts
     PlayBoundary.tsx              — in-scene frame, present but DISABLED (see hud/PlayBoundary.tsx)
     GroundPlane.tsx                — invisible y=0 raycast target for pan + drop
@@ -587,6 +705,14 @@ src/
                                         stagingForceMineHint (outcome -> the per-card 'staging'-mode
                                         text) + isSevereForceMineOutcome (DOUBLE_FORCE_MINE_FULL_DEPLETE/
                                         ILLEGAL -> true, drives the red-vs-amber styling)
+    bottom/TechnologiesInPlay.tsx (+ .css) — [Iter. 6, Stream H3, NEW] the bottom bar's read-only
+                                        technology-in-play strip, sitting beside
+                                        `<EventCardsInPlay>` — display + hover-enlarge via `<Card>`
+                                        only, a new sibling component rather than widening
+                                        `EventCardsInPlay` (the two lists have unrelated semantics).
+                                        Renders `localPlayer.playAreaTechnologies` verbatim, never
+                                        inspecting a technology's outcome to decide inclusion — that
+                                        is a purely server-side fact (doc 10 §9.1)
     common/                        — Card.tsx + useCardImage.ts (THE card model — preview/enlarge/
                                       load, reused everywhere; Card gained an additive
                                       `enlargeOnHover?` prop [Iter. 2] and a `forceEnlarged?` prop
@@ -616,6 +742,20 @@ src/
                                        shared pop layer; default placement ~80vh×25vw far-left/
                                        far-top via --modal-* CSS vars) — ZERO resource-specific code,
                                        first consumed by ResourceSummaryPanel/ResourceModal
+    common/ConfirmModal.tsx (+ .css) — [Iter. 6, Stream G, NEW] the reusable centred red/dotted
+                                       confirm dialog (Confirm/Deny), a `<Modal>` consumer mounted
+                                       once/unconditionally and driven entirely by
+                                       `state/confirmStore.ts`'s mailbox — the reference pattern for
+                                       "a Modal consumer that must be openable from `live/**`" (which
+                                       may not import `hud/**` at all): split the REQUEST (the
+                                       zustand store, in `state/`) from the RENDERING (this
+                                       component, in `hud/common/`), so `live/**` reaches it through
+                                       the allowed `live → state` edge instead of building a second
+                                       bespoke popover the way `CommandChooser` had to — see
+                                       [ui-element-hookup-guide.md](../ui-element-hookup-guide.md)
+                                       §1.6. `--confirm-danger` is its one new design token (doc 09
+                                       §4). First (and, as of this writing, only) consumer: entity-
+                                       click destroy (doc 08)
     common/dnd/{useDomDrag,snapRegistry}.ts — [Iter. 3, NEW] reusable DOM drag-and-drop-with-
                                        snappoints — the DOM sibling of scene/dnd/*; continuous
                                        pointer position via refs/CSS transform, not per-frame
@@ -624,7 +764,17 @@ src/
   build/                  — [pre-Iteration-4, then wired to a real command BY Iteration 4] the
                              Build overlay: a bottom-bar Build button opens a coordinated pair of
                              modals (Building modal + Parking-space modal); see
-                             [ui-design/13-build-modal.md](./ui-design/13-build-modal.md)
+                             [ui-design/13-build-modal.md](./ui-design/13-build-modal.md).
+                             [Iteration 6] the overlay stops being Build-only — its page cursor
+                             widened to `OverlayPage` (`BuildPage`'s three pages + a Technology page
+                             + Industrial Strategy's payment page, doc 10 §2), Parking Space was
+                             renamed **Staging** (a mechanical rename, Stream J1), and the bottom-bar
+                             button/right-hand modal is now a browsable 3-page **Inventory**
+                             (Units / Buildings & Modules / Technology, Stream J) rather than a
+                             build-order-only surface — see
+                             [ui-design/13-build-modal.md](./ui-design/13-build-modal.md) §13.13
+                             onward and [ui-design/12-live-map.md](./ui-design/12-live-map.md)
+                             §12.4.7 for the bridge side
     BuildOverlay.tsx           — the mount point; [Iter. 4, item 1] its own mount/unmount effect
                                   now also opens/closes the resource detail modal in lockstep
                                   (`uiStore.openResourceModal('build')` /
@@ -636,18 +786,43 @@ src/
                                   untouched by Iteration 4
     buildLayout.ts                — [Iter. 4, item 1, NEW] the three-modal placement constants that
                                   tile Resources/Parking/Build without overlap, leaving a
-                                  contiguous map band for Stream D's drop
-    BuildingModal.tsx, ParkingSpaceModal.tsx, ParkingCanvas.tsx — the two modals' content;
+                                  contiguous map band for Stream D's drop. [Iter. 6, Stream D, M6]
+                                  `RESOURCE_BUILD_PLACEMENT`/`INVENTORY_PLACEMENT` stopped using a
+                                  flat guessed height and now anchor their bottom edge to the
+                                  bar-aware `--hud-safe-bottom` var so they can never overlap the
+                                  bottom bar. [Iter. 6, Stream J2, M19] the three-panel re-tile:
+                                  Resources narrows to its actual two-column content width
+                                  (`RESOURCES_FIXED_PX`, a `calc()`, not a guessed vw), Staging
+                                  shortens (42vh→30vh) and moves left flush against Resources, and
+                                  the renamed `INVENTORY_PLACEMENT` (aliased from the deprecated
+                                  `BUILDING_PLACEMENT`) widens to take the remaining space via
+                                  `width: 'auto'`. New pure `stagingRectPx`/`inventoryLeftEdgePx`/
+                                  `mapDropBandPx` band-geometry helpers let `buildLayout.test.ts` pin
+                                  the free map-drop band's size by calculation, not a screenshot
+    BuildingModal.tsx, StagingModal.tsx, StagingCanvas.tsx — [renamed from ParkingSpaceModal.tsx/
+                                  ParkingCanvas.tsx, Iter. 6, Stream J1, M18 — a pure, isolated rename
+                                  commit, zero behaviour change: also `parkingDropTarget.ts` →
+                                  `stagingDropTarget.ts`, `parkingDraggability.ts` →
+                                  `stagingDraggability.ts`, the `'toParking'` → `'toStaging'` drag
+                                  discriminator, every `parking-modal__*` class] the modals' content;
                                   [Iter. 4] track tabs + worker/transport tiles now render the
                                   PROCESSED front-face-only icons (below), not the raw two-sided
-                                  scans; `ParkingCanvas`/`ParkingSpaceModal` thread a `leaderSlug`
-                                  for real marker art and drive the parking→map drag;
+                                  scans; `StagingCanvas`/`StagingModal` thread a `leaderSlug`
+                                  for real marker art and drive the staging→map drag;
                                   [sc-boardgame/ui-browser#9] `BuildingModal` renders a one-line
                                   special-Build-order note (special vs. discount-already-used
                                   wording) when `live/liveReact.ts`'s `useBuildSpecialOrderInfo`
                                   (backed by `live/buildStepFlow.ts`'s `buildSpecialOrderInfo`, same
                                   own-order-only guard as `useBuildPage`) says the open `BuildFrame`
-                                  is special — additive, absent entirely for an ordinary order
+                                  is special — additive, absent entirely for an ordinary order.
+                                  [Iteration 6] `BuildingModal.tsx` also now renders, off the same
+                                  `OverlayPage`-derived page: the Technology page (Stream H2, cart +
+                                  cost + `PurchaseTechnology` submit), the Industrial Strategy page
+                                  (Stream I-a) and the card-funded discounted-purchase page (Stream
+                                  I-b), and — off a SEPARATE, locally-reconciled `InventoryPage` —
+                                  the three Inventory pages (Units/Buildings & Modules/Technology,
+                                  Stream J); see `inventoryNav.ts` below for how the two page
+                                  cursors (one engine-derived, one locally browsable) coexist
     ImageTile.tsx                 — [Iter. 4, NEW] a plain draggable `<img>` tile (worker/transport
                                   flat purchases) — the DOM sibling of `ModelTile`, which still
                                   renders actual units (a mini `<Canvas>` per tile)
@@ -678,10 +853,11 @@ src/
                                   building-modal→parking drag and the new parking→map drag, instead
                                   of a fourth drag controller being added beside it
     placementDrag.ts                  — [Iter. 4, item 5, NEW] the parking→map gesture's hud-side
-                                  glue: `isClickNotDrag` (pure click-vs-drag threshold),
-                                  `trackPlacementGround`/`releasePlacementDrag` (the drag's two
-                                  window-event bodies — release resolves the target, stages the
-                                  pending unit, submits, and rolls back on rejection),
+                                  glue: `isClickNotDrag` ([Iter. 6, Stream F] now re-exported from
+                                  `scene/dnd/clickVsDrag.ts` rather than declared here — see that
+                                  entry above), `trackPlacementGround`/`releasePlacementDrag` (the
+                                  drag's two window-event bodies — release resolves the target,
+                                  stages the pending unit, submits, and rolls back on rejection),
                                   `useParkingItemPress` (per-item press orchestration).
                                   [sc-boardgame/ui-browser#9] all six release handlers now `consume()`
                                   `outcome.spent` — the exact map `liveGestures.ts`'s submit function
@@ -693,8 +869,75 @@ src/
                                   marked as still-staged
     placementModalClass.ts             — [Iter. 4, NEW] the `hud-modal--placement-drag` fade class
                                   applied to all three modals while a parking→map drag is in flight
-    parkingDropTarget.ts                 — module-singleton bridging the building-modal/parking
-                                  portals for the original toParking drag (unchanged)
+    stagingDropTarget.ts (renamed from parkingDropTarget.ts) — module-singleton bridging the
+                                  building-modal/staging portals for the original toStaging drag
+                                  (unchanged in substance by the Iter. 6 rename)
+    stagingDraggability.ts (renamed from parkingDraggability.ts) — the pure parked-item drag/
+                                  legality decision ("always allow the drag, show inert/warning if no
+                                  legal command exists" — the same reversal precedent doc 10's
+                                  "Multi-unit drag batching"/staging rows record); unchanged in
+                                  substance by the Iter. 6 rename
+    TechnologyTile.tsx                — [Iter. 6, Stream H2, NEW; extended Stream J6] one draggable
+                                  source tile on the Technology page — a real `<Card>` (not
+                                  `ImageTile`'s flat image), reusing its placeholder-face/hover-
+                                  enlarge/art-seam machinery for free. Resolves `techName` → `CardId`
+                                  via `Catalog.technologyCardIds` (or an explicit `cardId` prop the
+                                  Inventory page passes, which must win over the name lookup for a
+                                  same-named-design ambiguity — the two `Cloaking Field` designs).
+                                  Gained an optional `locked`/`hint` pair (Stream J6) for the
+                                  Inventory's two locked cases (already-owned, never-offered),
+                                  mirroring `ModelTile`'s locked-tile CSS/a11y contract
+    inPlayCount.ts                    — [Iter. 6, Stream J4, NEW] pure `<inPlay>/<total>` pairing — a
+                                  projection READOUT, never a legality check — combining a real
+                                  per-game count off `LocalPlayerState` with a real catalog maximum
+                                  (`unitInPlayTotal`/`moduleInPlayTotal`/`moduleRaceInPlayTotal`/
+                                  `raceBuildInPlayTotal`). Each renders nothing (not a fabricated
+                                  `0`) when the catalog total or the whole source map is absent (e.g.
+                                  mock mode) — see doc 13 §4's own warning against conflating this
+                                  with `UnitBuildLimitExceeded`'s per-order allowance
+    InventoryReadout.tsx              — [Iter. 6, Stream J4, NEW] the two shared Inventory-tile
+                                  annotations: `<CostReadout>` (icon + number, mineral/gas) and
+                                  `<InPlayCount>` (renders `inPlayCount.ts`'s pairing, or nothing
+                                  when undefined). Used by every new/newly-wired Inventory consumer;
+                                  `BuildingModal.tsx`'s own pre-existing glyph-text `CostReadout`
+                                  stays scoped to the two pinned Technology pages whose tests assert
+                                  the old text verbatim
+    buildingsModulesRoster.ts         — [Iter. 6, Stream J5, NEW] the Inventory's Buildings/Modules
+                                  page 2 roster — pure, CATALOG-driven (not `legal`, the same doc 12
+                                  §1.1 reversal already applied to page 1): `buildBuildingRoster`
+                                  returns one tile per building track showing the next purchasable
+                                  level (or "Max Level"); `buildModuleRoster` lists every module type
+                                  the race can field. `inventoryBuildingDraggability` is the
+                                  structural (never `legal`-based) "there's a next level to buy"
+                                  predicate
+    technologyInventory.ts            — [Iter. 6, Stream J6, NEW] the Inventory's Technology page 3
+                                  roster + exact-by-`CardId` pricing, built against the un-redacted
+                                  `Player.technologyDeck` shape from the merged-but-not-yet-repinned
+                                  `rulesEngine` PR #13. `buildTechnologyInventoryRoster` returns
+                                  `{owned, available, degraded}`; while `technologyDeck` is empty
+                                  (today's real wire state, pending a server re-pin) it renders
+                                  `degraded: true` and suppresses `available` entirely rather than
+                                  showing a fabricated near-whole-roster guess — "In Deck" still
+                                  shows the always-public `playAreaTechnologies`, and no price is
+                                  ever guessed by name as a fallback. `technologyRosterDraggability`
+                                  is the "already owned = not draggable" structural predicate
+    inventoryNav.ts                   — [Iter. 6, Stream J, NEW — the page-navigator milestone that
+                                  closed a gap all three Inventory page milestones (J3/J5/J6)
+                                  deferred] the Inventory's free-browsing page navigator: reconciles
+                                  a locally-browsable `InventoryPage` (`UNITS`/`UPGRADES`/
+                                  `TECHNOLOGY_INVENTORY`) against the engine-derived `OverlayPage`,
+                                  mirroring `useScreenAutoSelect`'s seed-then-deviate-then-reseed
+                                  policy (`console/screenSelection.ts`) but scoped per-derived-value
+                                  rather than for the panel's whole lifetime, since the derived page
+                                  can legitimately change several times while the modal stays open (a
+                                  Build order walks UNITS→UPGRADES→BASE one `PassBuildStep` at a
+                                  time). `reconcileInventoryPage` is the pure decision
+                                  `BuildingModal.tsx` calls from a `useEffect`; the engine's `BASE`
+                                  step folds into the same local `UPGRADES` page as Buildings/Modules
+                                  (doc 12 titles its own page 2 "Buildings, Modules, Base" — one
+                                  browsable page, three areas, not a fourth arrow position).
+                                  Retired M23's own interim single-toggle browse mechanism outright
+                                  — see [`13-build-modal.md`](./ui-design/13-build-modal.md) §13.25
 
   console/                — [Hookup Phase 2, NEW] a self-contained real-server console panel —
                              a browser visualization of the sibling `ui-console` app — mounted
@@ -1022,6 +1265,53 @@ src/
                                      sets) still falls back to the existing chooser
     confirmHandoff.ts              — openConfirmFor(cmd): consoleStore.pendingConfirm mailbox →
                                       console ConfirmSend/editors (payment etc.)
+    commandsArea.ts                — [Iter. 6, Stream E, NEW] pure classification behind the
+                                      bottom-centre Commands strip: a hand-maintained allowlist
+                                      (`COMMANDS_AREA_TIERS` — Tier 1 "prompted", Tier 2 "common") of
+                                      the command types with NO board target at all (pass-step/
+                                      decline/draw-combat-cards buttons), plus a deliberate-absence
+                                      table (`EXCLUDED_COMMAND_TYPES`) so `commandsArea.test.ts`'s
+                                      drift-alarm test catches any engine command neither table has
+                                      ever classified. `promptedCommandTypes(view, seat)` is the one
+                                      new decision (which Tier-1 types auto-expand right now, from
+                                      `topFrame(view)` + a seat comparison — no wire-level "awaiting
+                                      your answer" flag exists, README §5's assumption 4);
+                                      `commandsAreaEntries`/`commandsAreaVisibility` narrow `legal`
+                                      to what renders, never construct a command. `Correction
+                                      (integration fix):` `UseIndustrialStrategy`/
+                                      `DeclineStrategyChoice` briefly classified here (M11) moved to
+                                      `EXCLUDED_COMMAND_TYPES` once Stream I's overlay Strategy page
+                                      (doc 11) turned out to own the same commands — one surface per
+                                      command, never two (doc 12 §4.7's "single-surface rule")
+    technologyCost.ts              — [Iter. 6, Stream H2, NEW] what an offered `PurchaseTechnology`
+                                      costs, read off the offered command's own `canonicalPayment` —
+                                      never a `techName → cost` catalog lookup (two same-named
+                                      designs can price differently, and the player's own
+                                      `technologyDeck` is redacted regardless). Houses the one
+                                      `{mineral,gas}` → `{crystal,gas}` conversion point for this
+                                      stream (`costFromOfferedPayment`/`resourceTypeByWireCardKey`,
+                                      also reused by `cardFundedPurchase.ts`);
+                                      `technologyOffersFromLegal`/`currentTechnologyOffers`/
+                                      `offeredTechnologyCost` are the Technology page's tile list +
+                                      cost source, `legal`-only, never the catalog
+    cardFundedPurchase.ts          — [Iter. 6, Stream I-b, NEW] prices the `PurchaseTechnologyChoice`
+                                      a `PlayEventCard` (Technological Advance/Breakthrough) carries,
+                                      reusing `technologyCost.ts`'s two pure helpers verbatim.
+                                      Deliberately named `price`, not `cost` — the server may
+                                      pre-fill a discounted (one-resource-short) or fully-free
+                                      payment when the player can't afford full price, and this
+                                      module never subtracts a discount client-side; it only sums
+                                      whatever the server already offered
+    strategyPayment.ts             — [Iter. 6, Stream I-a, NEW] the Industrial Strategy event card's
+                                      cost, read straight off the card's own typed catalog effect
+                                      (`OffersConquestPointForResourceCostAtRegroupingOpen`) rather
+                                      than a literal or a name lookup, so a future differently-priced
+                                      design renders correctly with zero code changes here.
+                                      `industrialStrategyCost(catalog, card)` degrades to `null`,
+                                      never a guess, when the catalog/effect is unavailable —
+                                      consumed only through `liveReact.ts`'s
+                                      `useIndustrialStrategyPayment` by `BuildingModal.tsx`'s
+                                      `StrategyPage`
     buildDrop.ts, buildDragStore.ts — [Iter. 4, item 5] now TWO DOM→scene drops share this file:
                                       the original `BuildableUnits` tile → area target
                                       (`handleBuildUnitDrop`, invokes `onDrop`) and the parking-
@@ -1059,7 +1349,33 @@ src/
                                   LiveToasts (formatRejection toasts, also fed to notices),
                                   LiveHud (mounts both, live mode only) — self-contained,
                                   deliberately NOT reusing common/Modal.tsx (live→hud imports are
-                                  forbidden by the boundary tests)
+                                  forbidden by the boundary tests). [Iter. 6, Stream B, NEW]
+                                  CommandsArea.tsx (+ .css) — renders `commandsArea.ts`'s output:
+                                  Tier 1 auto-expanded above a Tier 2 "Commands ▲" toggle, rendering
+                                  nothing at all when both tiers are empty (the doc-flagged "most
+                                  likely way this ships wrong" case); mounted by LiveHud. Most
+                                  buttons submit verbatim through `submitAndReport`; the one
+                                  exception is `UseSpecializedStrategy`'s `StrategyCardSetRow`, a
+                                  small in-bar checkbox menu over `sc-console/core`'s
+                                  `recoverableCardChoices`/`withCards`, submitted through the
+                                  narrower `submitStrategyChoice` — the sole remaining bend of the
+                                  bar's "no editable-aspect commands" rule (README §5, decision 4).
+                                  RetreatPicker.tsx, retreatPickerStore.ts — the in-HUD "which units
+                                  retreat?" panel, opened by `submitAndReport` whenever a drag/
+                                  gesture resolves to a `Retreat`: a checkbox list + tally, driven by
+                                  the SAME pure `sc-console/core` functions
+                                  (`retreatUnitChoices`/`withRetreatUnits`) the console's own
+                                  `RetreatEditor` is itself a thin driver over — a second *surface*,
+                                  not a second rules implementation, built specifically because
+                                  README §5 decision 5 forbids redirecting a map gesture into the
+                                  console. Renders a static (never computed) overflow-destruction
+                                  caution copy, since the engine silently destroys excess retreating
+                                  units in list order and no client-side count of "how many die"
+                                  would be honest (doc 03 §5). `retreatPickerStore.ts` holds the
+                                  tiny zustand `pending`/`open`/`close` state plus
+                                  `retreatForSelection` (selection → command, via
+                                  `withRetreatUnits`, never hand-assembled) and
+                                  `initialRetreatSelection`
     importBoundary.test.ts + colocated *.test.ts per module — boundary: scene/hud→live→
                                   console(store)/core; nothing outside console/ + live/ imports
                                   `sc-console/core`
@@ -1276,13 +1592,20 @@ camera constants (`CAMERA_FOV_DEG=40`, `CAMERA_TILT_DEG=60`, min/max distance `4
 | Change live-mode switching, the re-seed loop, or the shared-session plumbing (Phase 3) | `src/live/{liveMode,liveWiring,SessionEngineClient,liveStore}.ts` + `src/engine/EngineProvider.tsx` (client selection) + `src/console/sessionWiring.ts` (`liveMapWantsView` refresh gate) + `ConnectBar.tsx` ("Map: live/mock" toggle, persisted `mapLive`) |
 | Add/change a map gesture that issues a real command (Phase 3) | `src/live/commandBridge.ts` (pure matchers + `submitDirect`) + `src/live/{liveGestures,liveReact}.ts` (the scene/hud-facing surface) + the gesture site (`AreaMarkers`/`OrderSlots`/`Planet` click/`BuildableUnits`) + `src/live/hud/CommandChooser.tsx` (ambiguity) — and read [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) first |
 | Route a map gesture through the console's confirm/payment flow (Phase 3) | `src/live/confirmHandoff.ts` (`openConfirmFor`) + `consoleStore.pendingConfirm` + `DoMenu.tsx`'s mailbox-sourced confirm |
-| Change the Build overlay (Building modal / Parking-space modal), its cart, or its 3D model resolution (Iteration 4) | `src/hud/build/` (see [ui-design/13-build-modal.md](./ui-design/13-build-modal.md)) — `BuildOverlay.tsx` (mount point + resource-modal coupling), `buildStore.ts`/`buildComposition.ts`/`buildCost.ts` (the cart), `BuildingModal.tsx`/`ParkingSpaceModal.tsx`/`ParkingCanvas.tsx`/`ImageTile.tsx`/`ModelTile.tsx`/`buildModels.tsx` (rendering), `buildAssets.ts` (asset paths, incl. the processed-icon resolvers) |
+| Change the Build/purchase overlay (Building modal / Staging modal, renamed from Parking-space modal in Iteration 6), its cart, or its 3D model resolution (Iteration 4, renamed Iteration 6) | `src/hud/build/` (see [ui-design/13-build-modal.md](./ui-design/13-build-modal.md)) — `BuildOverlay.tsx` (mount point + resource-modal coupling), `buildStore.ts`/`buildComposition.ts`/`buildCost.ts` (the cart), `BuildingModal.tsx`/`StagingModal.tsx`/`StagingCanvas.tsx`/`ImageTile.tsx`/`ModelTile.tsx`/`buildModels.tsx` (rendering), `buildAssets.ts` (asset paths, incl. the processed-icon resolvers) |
 | Change the build-payment staging (Requested/Available, Minerals terminology) | `src/hud/common/resourceLabels.ts` (`RESOURCE_LABEL`), `src/state/{buildStagingStore,buildStaging}.ts` (the staging map), `src/hud/bottom/resourceModalPolicy.ts` (`mock`/`staging`/`readonly` mode), `src/hud/build/buildResources.ts` (`availableFromStaging`), `src/live/buildPayment.ts` (`stagedToPaymentWire`) — see [ui-design/08-deviations.md](./ui-design/08-deviations.md) |
 | Change the staging → map unit-placement drag, or add a second DOM→scene drop (Iteration 4, item 5) | `src/state/placementStore.ts` (state), `src/hud/build/placementDrag.ts` (hud-side glue) + `BuildDragContext.tsx`'s `target` discriminator, `src/live/buildDrop.ts`'s `resolveBuildPlacementTarget` + `src/live/liveGestures.ts`'s `submitBuildPlacement`, `src/scene/map/BuildPlacementLayer.tsx` + `tokens/PendingUnitTokens.tsx` (render) — read [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) §3.7 first, which now records the decision this drop made |
 | Process a new per-leader marker scan into a UI-ready icon (Iteration 4) | `scripts/buildArtCrop.mjs` (`sharp`-based front-face-only, background-keyed crop) + `scripts/prep-assets.mjs`'s wiring + `src/hud/build/buildAssets.ts`'s processed-icon resolvers + `scripts/assetDimensions.test.ts` (dimension/alpha/aspect regression guards) |
 | Change how the browser picks up a manager-issued `/join` link (seat handoff), interim work | `src/join/` — `joinHandoff.ts` (pure parse/merge), `consumeJoin.ts` (the one-shot effect), `bootstrap.ts` (module-eval-time wiring, import order guarded by `entryOrder.test.ts`) — see [ui-design/11-console-panel.md](./ui-design/11-console-panel.md) §11.14 |
 | Change which construction payment gets submitted when a special Build order's `SPO-BG-060` discount is on offer (sc-boardgame/ui-browser#9) | `src/live/buildPayment.ts`'s `selectConstructionPayment` (the rule + `rulesEngine` citations live in its header) + its five call sites in `src/live/liveGestures.ts` + `src/hud/build/placementDrag.ts` (must `consume()` `outcome.spent`, never recompute) — see [ui-design/08-deviations.md](./ui-design/08-deviations.md) |
 | Change how depletion/force-mine consequences are shown (sc-boardgame/ui-browser#9) | `src/engine/types.ts`'s `ResourceDepletionState`, `src/live/paymentClassification.ts` (`classifyStaging`, bridges `sc-console/core`'s `classifyPayment`), `src/hud/bottom/resourceModalPolicy.ts` (`stagingForceMineHint`/`isSevereForceMineOutcome`), `src/hud/bottom/resourceLayout.ts` (`depletionLabel`/`worstDepletionOfType`), `src/hud/bottom/ResourceModal.tsx`'s `CardSnapOverlay` — see [ui-design/06-data-contracts.md](./ui-design/06-data-contracts.md) |
+| Add a new unit-drop mover (a gesture that resolves a unit drag to a real command), or change the retreat/recall/lift-base gestures (Iteration 6) | `src/live/liveGestures.ts`'s `UNIT_DROP_MATCHERS` (append a matcher) + the matching pure matcher in `src/live/commandBridge.ts` — see [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) §5.2, [ui-design/12-live-map.md](./ui-design/12-live-map.md) §12.4.8–§12.4.11; `src/live/hud/RetreatPicker.tsx`/`retreatPickerStore.ts` for the Retreat picker itself |
+| Change the bottom-centre Commands area (prompted pass/draw/decline commands, Iteration 6) | `src/live/commandsArea.ts` (`COMMANDS_AREA_TIERS`/`EXCLUDED_COMMAND_TYPES`, the classification) + `src/live/hud/CommandsArea.tsx` (rendering) — see [ui-design/12-live-map.md](./ui-design/12-live-map.md) §12.4.7 |
+| Add a new confirm-gated destructive action, or reuse the reusable confirm dialog (Iteration 6) | `src/state/confirmStore.ts` (`requestConfirm`, the mailbox) + `src/hud/common/ConfirmModal.tsx` (rendering) — see [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) §1.6 |
+| Change entity-click destroy (unit/base/transport → chooser → confirm → `Destroy*`, Iteration 6) | `src/scene/controls/useDragToken.ts` (click-vs-drag split, via `scene/dnd/clickVsDrag.ts`) + `src/live/liveGestures.ts` (`handleUnitEntityClick`) + `src/live/commandBridge.ts` (the `Destroy*` matchers) + `src/state/confirmStore.ts` — see [ui-design/12-live-map.md](./ui-design/12-live-map.md) §12.4.9 |
+| Change the Technology page, its cart/cost/art, or a technology's play-area rendering (Iteration 6) | `src/live/technologyCost.ts` (cost, from the offered command's own payment), `src/live/projection/technologyArtManifest.ts` (the 36/36 art table), `src/hud/build/TechnologyTile.tsx` (the tile), `src/hud/bottom/TechnologiesInPlay.tsx` (play-area rendering) — see [ui-design/13-build-modal.md](./ui-design/13-build-modal.md) |
+| Change Industrial Strategy's payment or the card-funded discounted technology purchase (Iteration 6) | `src/live/strategyPayment.ts` (Industrial Strategy's cost, off the card's own catalog effect) / `src/live/cardFundedPurchase.ts` (the `PlayEventCard` resolution's price) — see [ui-design/13-build-modal.md](./ui-design/13-build-modal.md) |
+| Change the Inventory overlay (Units / Buildings & Modules / Technology pages), its `<inPlay>/<total>` readouts, or its page navigator (Iteration 6) | `src/hud/build/inPlayCount.ts` + `InventoryReadout.tsx` (the shared readout), `src/hud/build/buildingsModulesRoster.ts` (page 2), `src/hud/build/technologyInventory.ts` (page 3, degrades honestly while `technologyDeck` stays redacted), `src/hud/build/inventoryNav.ts` (the free-browsing navigator reconciling the local page against the engine-derived one) — see [ui-design/13-build-modal.md](./ui-design/13-build-modal.md) §13.13 onward and [ui-design/12-live-map.md](./ui-design/12-live-map.md) §12.4.7 |
 | Add a test | Prefer a pure module + `*.test.ts` next to it (see `src/scene/lib/*.test.ts` for the pattern) over a component/DOM test |
 
 ## Current state & TODO seams

@@ -129,7 +129,7 @@ of the tile grid and renders nothing while `buildStore.open` is `false`.
 ### 13.3 The two modals
 
 `BuildOverlay.tsx` is the single mount point: when open, it renders **both** modals together
-(they open/close as a pair) inside one `<BuildDragProvider>` (§13.4), each hosted in its own
+(they open/close as a pair) inside one `<BuildDragProvider>` (§13.6), each hosted in its own
 `<Modal>` (§3's reusable modal) with an explicit placement override — **with one exception, added
 in Iteration 6, Stream I-a (§13.16): the staging modal is not mounted at all on the Strategy
 page**, since there is nothing to stage there. That page is otherwise the odd one out throughout
@@ -1063,7 +1063,8 @@ innermost `topFrame`, never a `findFrame` scan; and returning `null` — never a
 `SPECIAL_CAPABILITY` (a mandatory two-way choice with its own UI, not a purchase).
 
 **What this widening gets for free**, with zero code beyond the derivation above: the auto-open
-lifecycle (§13.11's `useOverlayPage()`-keyed effect in `BuildOverlay.tsx`) opens the overlay the
+lifecycle (§13.14's `useOverlayPage()`-keyed effect in `BuildOverlay.tsx` — the open half; §13.11
+built the page-cursor derivation and the auto-close half it extends) opens the overlay the
 moment a Research order reaches `TECHNOLOGY`, alongside the resource modal, exactly like a Build
 order; `handleBuildStepChange` clears the cart/pending placement/staged workers on ANY page
 transition, including into or out of `'TECHNOLOGY'`, with no new lifecycle code; and the "page is
