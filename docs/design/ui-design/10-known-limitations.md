@@ -291,11 +291,37 @@ against the landed code):
   only Setup's base-placement decision (`PlaceBase`/`DeclineBasePlacement`) reached a map affordance
   (an area click), per [`12-live-map.md`](./12-live-map.md) §12.1/§12.4.
 - ~~**Hand-verified combat/event card-art manifest is outstanding.**~~ **Resolved for combat cards**
-  in a second live-testing bug-fix pass (Bug B) — see below. Technology and Event cards remain
-  unmapped, still rendering `<Card>`'s data-driven `[PLACEHOLDER]` face — `src/live/projection/
-  projectCatalog.ts`, `src/hud/common/cardFace.ts`.
+  in a second live-testing bug-fix pass (Bug B) — see below. **Also resolved for Event cards**
+  (event-card-art-mapping task, `src/live/projection/eventCardArtManifest.ts` — this row was stale
+  and had not been updated when that landed). **The Technology-card art itself is now also
+  verified** (Iteration 6, Stream H4 — `src/live/projection/technologyArtManifest.ts`, all 36
+  base-game designs), but it is **not yet wired into `projectCatalog.ts`'s `art` resolution** —
+  `projectCatalog.test.ts` currently pins "a Technology card never resolves art via this path" as
+  the regression proof for Bug B, so Technology cards still render `<Card>`'s data-driven
+  `[PLACEHOLDER]` face today. That wiring (`technologyCardArtById`, merged in the same shape as
+  `combatCardArtById`/`eventCardArt`) is left to whichever stream lands the Technology page /
+  play-area rendering — see `docs/agents/tasks/iteration6/10-technology-purchase.md` §8.0 and
+  `ui-design/05-card-display-model.md`'s Technology-card art section.
 - ~~**Planet face art covers only 3 of the 12 live-mode planets.**~~ **Resolved** in the same pass
   (Bug A) — all 12 live-mode planets now have real face art — see below.
+- **Technology-card art verification result (Iteration 6, Stream H4) — the explicit list.**
+  `technologyArtManifest.ts` verifies all **36 of 36** base-game Technology designs (11 protoss /
+  12 terran / 13 zerg — `rulesEngine`'s `TechCardFixtures.techCards(Race)`'s exact per-race
+  counts). **Unverified technologies: none** — every base-game design has a real, hand-opened,
+  correctly-named source file. Two entries carry a documented imperfection worth listing
+  explicitly rather than folding into a "some art is imperfect" sentence, since both still render
+  real, correctly-titled art (not a placeholder) and both were a considered choice, not an
+  oversight:
+
+  | Technology | Race | Source file used | Imperfection |
+  |---|---|---|---|
+  | Summon Archon | protoss | `Summon Archon and Dark Archon.jpg` | Depicts BOTH the base-game Archon unlock this catalog implements and a Brood War Dark Archon unlock it does not. No base-game-only file exists in the source pack; the base-game ability text is a verbatim subset of the printed card |
+  | Guardian Aspect | zerg | `Guardian and Devourer Aspect.jpg` | Same shape: depicts BOTH the base-game Guardian unlock and a Brood War Devourer unlock. No base-game-only file exists; the base-game ability text is a verbatim subset of the printed card |
+
+  Both were opened and read in full to confirm the base-game text is genuinely present, not
+  merely implied by the title. A future Brood War expansion (out of this engine's scope per
+  `CLAUDE.md`) would need its own art pass regardless, so this is not expected to need revisiting
+  for the base game.
 - **Multi-unit drag batching is deferred.** One drag submits one unit (`MoveUnit`/`TransportUnit`
   names a single `UnitId`); moving a whole group is N drags. A modifier/gesture that repeats the
   submit until illegal is a marked stretch, not built — `src/live/commandBridge.ts`,

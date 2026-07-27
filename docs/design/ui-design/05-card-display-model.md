@@ -186,6 +186,58 @@ out-of-base-game, two rulesEngine↔filename spelling mismatches reconciled by c
 correctly treated as two distinct designs — one at stage I, one at stage II — via the
 stage-qualified key). Technology-card art stays a separate future follow-up.
 
+### Technology-card art (Iteration 6, Stream H4 — `src/live/projection/technologyArtManifest.ts`)
+
+The gap the previous paragraph called out is now closed for Technology cards too. All **36
+distinct base-game Technology designs** (11 protoss + 12 terran + 13 zerg —
+`rulesEngine`'s `TechCardFixtures.techCards(Race)`, one list per race, shared by both of that
+race's leaders) resolve to real source files via `src/live/projection/technologyArtManifest.ts`,
+a hand-verified table in the same shape as `cardArtManifest.ts`/`eventCardArtManifest.ts` above,
+cross-checked on disk by `technologyArtManifest.test.ts` (self-skips without `../assets`, per
+commit `5faa30f`'s established convention).
+
+The source pack made this the messiest of the three manifests (docs/agents/tasks/iteration6/
+10-technology-purchase.md §8, budgeted as the largest single item in that stream):
+
+- **Technologies are race-level, but the art is filed per LEADER**, in three different filename
+  conventions (`aldaris`'s `Title Case With Spaces.jpg`, `tassadar`'s `squashedlowercase.jpg`,
+  and a Title Case convention shared by the other four leaders) — and **one leader,
+  `terran/arcturusmengsk`, has no `technology/` directory on disk at all**. The manifest picks
+  exactly **one leader per race as the sole source** for both of that race's leaders
+  (`aldaris`/protoss, `jimraynor`/terran — the only option — `theovermind`/zerg), so
+  `arcturusmengsk`'s missing directory is simply never read, and the manifest's own header
+  records why each leader was picked over its same-race sibling.
+- **Numeric-suffix files are printed-combat-value variants of one design**, not different
+  technologies (e.g. `Yamato Gun 10-8.jpg` vs `Yamato Gun 9-9.jpg` are two printed copies of the
+  same Terran technology with different footer values). Since art resolves by printed name only
+  (cost never comes from name or art — see doc 10 §5), exactly one variant ships per name; opening
+  a sample per race confirmed each depicts its named technology correctly regardless of the
+  specific footer values.
+- **Two entries are combined-printing scans**: `Summon Archon and Dark Archon.jpg` (protoss) and
+  `Guardian and Devourer Aspect.jpg` (zerg) each depict the base-game unlock this catalog
+  implements PLUS a Brood War unlock it does not. No base-game-only file exists for either design
+  in the source pack; both were opened and read in full — the base-game ability text appears
+  verbatim as a strict subset of the printed card. Recorded as a known limitation (see
+  [`10-known-limitations.md`](./10-known-limitations.md)), not silently shipped.
+- Every Brood War-only file (`Charon Boosters`, `Khaydarin Core`, `Lurker Aspect`, and 12 others
+  across the three races) was excluded — none of them appear in `TechCardFixtures.java`'s
+  base-game lists.
+
+**Coverage: all 36 base-game technologies are verified — there is no unverified technology to
+report.** Public path: `/assets/cards/technology/<race>/<slug>.jpg`, **race-keyed rather than
+leader-keyed** (both of a race's leaders share one copied file), which is also what keeps the two
+same-named-but-different designs (`Cloaking Field`: protoss 0m/1g, terran 0m/2g — doc 10 §5's own
+example) from colliding on disk.
+
+**Not wired into `projectCatalog.ts` in this milestone.** The lookup API —
+`technologyArt(leader, printedName)`, deliberately the same `(leader, printedName) -> path |
+undefined` shape as `combatCardArt` — is built and fully tested, ready for a future
+`technologyCardArtById(catalog)` sibling to merge into the `art` lookup the same way
+`combatCardArtById`/`eventCardArt` already do (doc 10 §8.0's own description of that seam).
+`projectCatalog.test.ts` currently pins "a Technology card never resolves art via this path" as
+the regression proof for Bug B's combat-card resolution, so that wiring belongs to whichever
+stream lands the Technology page / play-area rendering, not this one.
+
 ### Draw & discard piles — per-faction back, face-up discard (`src/hud/bottom/DrawDiscardPiles.tsx`)
 
 Two corrections to the far-right piles:
