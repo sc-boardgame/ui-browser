@@ -590,6 +590,37 @@ was added — deliberate, per this repo's standing "the client never enforces le
 the previous silence (no indication a staged assignment was about to force-mine or destroy a card)
 was closed, not the underlying permissiveness.
 
+**Iteration 6, Stream I-b — the card-funded technology purchase: three recorded gaps.** The
+purchase itself is complete on the map (tiles → Staging → worker payment → drag out → a real
+`PlayEventCard` submitted; see [`13-build-modal.md`](./13-build-modal.md) §13.18). Three things were
+deliberately **not** built, each with what still depends on the console:
+
+1. **The overlay does not auto-open for this page.** Every other page opens itself on an
+   `OverlayPage` transition (§13.14), but this page is selected from `legal` rather than from the
+   wire view — the Regrouping `PLAY_EVENT_CARDS` step is open for every player every round and
+   carries no roster saying who holds a technology-granting card, so the view alone cannot derive
+   it. Widening `overlayPageForFrame` to read `legal` is a change to a shared, contended derivation
+   (docs 10 §2 / 11 §4 / 12 §1.2 all key off it) that this milestone chose not to make on its own.
+   **Consequence:** the player must open the Build overlay themselves; nothing else about the flow
+   differs, and no command is unreachable. *Not console-dependent.*
+2. **`addOneToHand` is console-only.** The engine offers each design twice, with and without *"also
+   move one gained copy into the Combat hand"* (`SPO-BG-110`). A drag out of the Staging area
+   expresses no such intent, so the map gesture always names the `addOneToHand: false` branch.
+   **A player who wants the card in hand still uses the console's `ResolutionEditor`** — the one
+   thing about this flow that genuinely still routes through the panel.
+3. **The one-resource discount is claimed only when the server already claimed it.** The discount is
+   implicit — there is no flag on the wire — and the engine expresses it by pre-filling the offered
+   resolution's payment: full price when the player can afford it, one resource short when he
+   cannot. This surface pays *that payment*. So a player who can afford full price pays full price
+   here, where `ui-console`'s `discountPayment()` would have claimed the discount for him. That is a
+   real UX shortfall and it is taken on purpose: claiming it means computing a reduced price
+   client-side, which is the one thing this repo does not do (`13-build-modal.md` §13.18, and the
+   hookup guide's no-client-side-rulebook rule). **A player who wants the discount on an affordable
+   purchase uses the console's `ResolutionEditor`.** If this is to be closed later, the honest fix
+   is upstream — have `LegalCommandGenerator` offer the discounted candidate *alongside* the full
+   one, exactly as `SPO-BG-060`'s construction commands already do (`rulesEngine` PR #5's shape) —
+   not a subtraction added here.
+
 **Other known gaps, consistent with the plan's explicit out-of-scope list**
 ([`08-open-questions-and-risks.md`](../../agents/tasks/implementation-init/08-open-questions-and-risks.md) §4): no responsive/mobile layout (desktop-landscape only,
 target minimum ~1280×720); no accessibility investment beyond basic `aria-label`s/roles; no

@@ -27,6 +27,11 @@ import {
 } from './commandBridge'
 import { technologyCostMap, technologyOffersFromLegal } from './technologyCost'
 import type { TechnologyOffer } from './technologyCost'
+import {
+  cardFundedTechnologyOffersFromLegal,
+  cardFundedTechnologyPriceMap,
+} from './cardFundedPurchase'
+import type { CardFundedTechnologyOffer } from './cardFundedPurchase'
 import { useGameStore } from '../state/gameStore'
 import { wireRaceToUiRace } from './projection/projectCatalog'
 import {
@@ -282,13 +287,44 @@ export function useTechnologiesOnOffer(): TechnologyOffer[] {
   )
 }
 
-/** The same offers flattened to the `techName → ResourceCost` map `hud/build/buildCost.ts`'s
- *  `itemCost`/`totalCost` take for a parked `kind: 'technology'` item — so the Staging modal's
- *  Requested total and per-item chip price a technology from the SAME offered payment the submit
- *  will pay with, never from a second source. `{}` in mock mode. */
+/**
+ * The card-funded page's tile list and price column (Iteration 6, Stream I-b, doc 11 §5): every
+ * technology a legal `PlayEventCard` is offering to fund, with the price read off that same
+ * offer's own resolution payment. Exactly `useTechnologiesOnOffer`'s shape and gating, over a
+ * DIFFERENT command — see `cardFundedPurchase.ts` for why the number is called a price rather than
+ * a cost, and why nothing anywhere subtracts a discount to arrive at it. `[]` in mock mode.
+ */
+export function useCardFundedTechnologiesOnOffer(): CardFundedTechnologyOffer[] {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  const index = useLiveStore((s) => s.index)
+  const cards = useGameStore((s) => s.localPlayer.resourceCards)
+  return useMemo(
+    () => (!live || !legal || !index ? [] : cardFundedTechnologyOffersFromLegal(legal, cards, index)),
+    [live, legal, index, cards],
+  )
+}
+
+/**
+ * The offers flattened to the `techName → ResourceCost` map `hud/build/buildCost.ts`'s
+ * `itemCost`/`totalCost` take for a parked `kind: 'technology'` item — so the Staging modal's
+ * Requested total and per-item chip price a technology from the SAME offered payment the submit
+ * will pay with, never from a second source. `{}` in mock mode.
+ *
+ * [Iteration 6, Stream I-b] Both technology purchase paths feed this one map, because both park the
+ * same `kind: 'technology'` cart item and the Staging modal must price whichever one is actually in
+ * flight. The two are never on offer at the same time (one needs an open Research order, the other
+ * a Regrouping Event-card step), so the merge is not a precedence question in practice — but the
+ * plain `PurchaseTechnology` offers are applied LAST regardless, so M13's page prices identically
+ * to before this addition under every input.
+ */
 export function useTechnologyCosts(): Readonly<Record<string, ResourceCost>> {
   const offers = useTechnologiesOnOffer()
-  return useMemo(() => technologyCostMap(offers), [offers])
+  const cardFunded = useCardFundedTechnologiesOnOffer()
+  return useMemo(
+    () => ({ ...cardFundedTechnologyPriceMap(cardFunded), ...technologyCostMap(offers) }),
+    [offers, cardFunded],
+  )
 }
 
 /** Whether the Technology page's Next-step button may be clicked right now — the

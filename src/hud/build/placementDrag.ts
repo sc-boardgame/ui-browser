@@ -72,6 +72,21 @@
  *    payment editor, no new modal: it is `releaseBuildingPlacement`'s sequence with a different
  *    matcher and a different cost source (`costOfTechnology` — the OFFERED command's own payment,
  *    never a catalog lookup by name; see that helper and `live/technologyCost.ts`).
+ *
+ * [Iteration 6, Stream I-b — doc `.../iteration6/11-strategy-payment.md` §5] That seventh rule
+ * FORKS, and this is the only place the fork exists. An Event card's grant (Technological Advance /
+ * Breakthrough) parks the identical `kind: 'technology'` cart item but submits a completely
+ * different command — `PlayEventCard` + `PurchaseTechnologyChoice`, not `PurchaseTechnology`. Which
+ * one a release means is decided at drag-START, by asking `legal` which of the two the server is
+ * actually offering for this `techName` (`cardFundedTechnologyOnOffer`), and recorded on the
+ * `PlacementDrag` as `funding`. Three things about that shape are deliberate:
+ *  - **It is a presence check over `legal`, not a rule.** No phase test, no frame test, no
+ *    "am I in Regrouping" — the same "did the server offer this" question every matcher asks.
+ *  - **It is captured at drag-start, with the price.** A drag that began against one offer submits
+ *    against that offer, or fails honestly; the price and the command can never drift apart.
+ *  - **`'order'` is the default and the fallback**, so with no card-funded offer present (i.e.
+ *    every Research order that has ever run through this file) the path below is byte-identical to
+ *    M13's.
  */
 import { useCallback, useRef } from 'react'
 import { getLiveCameraController } from '../../live/cameraRegistry'
@@ -86,10 +101,15 @@ import {
   submitBuildPlacement,
   submitBuildTransportPlacement,
   submitBuildWorkersPlacement,
+  submitCardFundedTechnologyPurchase,
   submitPurchaseBuildingOrModulePlacement,
   submitPurchaseTechnologyPlacement,
 } from '../../live/liveGestures'
 import { offeredTechnologyCost } from '../../live/technologyCost'
+import {
+  cardFundedTechnologyOnOffer,
+  offeredCardFundedTechnologyPrice,
+} from '../../live/cardFundedPurchase'
 import { useGameStore } from '../../state/gameStore'
 import { useBuildStagingStore } from '../../state/buildStagingStore'
 import { setPlacementGround, usePlacementStore } from '../../state/placementStore'
@@ -148,6 +168,16 @@ function costOfModule(moduleDefId: { race: Race; type: ModuleType }): ResourceCo
  *  the two above; `{0,0}` for a name not on offer, never a throw. */
 function costOfTechnology(technologyId: string): ResourceCost {
   return offeredTechnologyCost(technologyId)
+}
+
+/** [Iteration 6, Stream I-b] Which of the two technology commands a drag of `technologyId` means,
+ *  and what it costs — resolved together, at drag-START, from the SAME `legal` read, so the price
+ *  can never belong to the other offer. `'order'` unless an Event card is currently offering to
+ *  fund this exact technology; see this file's header for why that fork lives only here. */
+function technologyFunding(technologyId: string): { funding: 'order' | 'eventCard'; cost: ResourceCost } {
+  return cardFundedTechnologyOnOffer(technologyId)
+    ? { funding: 'eventCard', cost: offeredCardFundedTechnologyPrice(technologyId) }
+    : { funding: 'order', cost: costOfTechnology(technologyId) }
 }
 
 /**
@@ -466,6 +496,12 @@ async function releaseModulePlacement(
  * already gone (removed before the submit), and the overlay closes only when the next re-seed
  * carries no `ResearchFrame` and `handleBuildStepChange`/`buildOverlayLifecycleAction` observe the
  * page transition — never because this function decided the order was over.
+ *
+ * [Iteration 6, Stream I-b] `drag.funding` — captured at drag-start, see this file's header —
+ * picks which of the two technology commands this release submits. Everything around that one
+ * ternary (the release gate, the cart capture/restore, the `spent` consume) is shared, because both
+ * commands are the same gesture with the same payment composed the same way. `undefined`/`'order'`
+ * takes the M13 branch unchanged.
  */
 async function releaseTechnologyPlacement(
   drag: Extract<PlacementDrag, { kind: 'technology' }>,
@@ -479,7 +515,10 @@ async function releaseTechnologyPlacement(
   useBuildStore.getState().removeItem(drag.placedItemId)
 
   const staged = useBuildStagingStore.getState().staged
-  const outcome = await submitPurchaseTechnologyPlacement(drag.technologyId, staged, drag.cost)
+  const outcome =
+    drag.funding === 'eventCard'
+      ? await submitCardFundedTechnologyPurchase(drag.technologyId, staged, drag.cost)
+      : await submitPurchaseTechnologyPlacement(drag.technologyId, staged, drag.cost)
 
   if (outcome.kind === 'ok') {
     if (outcome.spent) useBuildStagingStore.getState().consume(outcome.spent)
@@ -631,13 +670,17 @@ export function useStagingItemPress(opts: {
             cost: costOfModule(current.item.moduleDefId),
           })
         } else if (current.item.kind === 'technology' && current.item.technologyId) {
+          // [Iteration 6, Stream I-b] `funding` and `cost` come from one resolution, so the price
+          // always belongs to the command this drag will actually submit (see this file's header).
+          const technology = technologyFunding(current.item.technologyId)
           usePlacementStore.getState().startDrag({
             kind: 'technology',
             placedItemId: current.item.id,
             technologyId: current.item.technologyId,
             label: current.label,
             origin: { x: current.item.x, y: current.item.y },
-            cost: costOfTechnology(current.item.technologyId),
+            cost: technology.cost,
+            funding: technology.funding,
           })
         } else if (current.item.kind === 'base') {
           usePlacementStore.getState().startDrag({

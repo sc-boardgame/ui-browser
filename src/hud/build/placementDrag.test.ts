@@ -1206,3 +1206,143 @@ describe('releasePlacementDrag — kind: "technology" (Iteration 6, doc 10 §6)'
     expect(useBuildStore.getState().items).toEqual([parkedTechnology])
   })
 })
+
+// ── Iteration 6, Stream I-b (doc `.../iteration6/11-strategy-payment.md` §5) ────────────────────
+//
+// The SAME parked item and the SAME release path, forking on `PlacementDrag.funding` — the value
+// `usePlacedItemDrag` captured at drag-start from a `legal` presence check. These pin the fork
+// itself: which command actually goes to the wire, and that the default/absent value is still
+// M13's.
+
+const FUNDED_TECHNOLOGY = cmd({
+  '@type': 'PlayEventCard',
+  player: 'p1',
+  cards: [7],
+  resolutions: [
+    {
+      key: 7,
+      value: { '@kind': 'PurchaseTechnologyChoice', techName: 'Stim Packs', payment: [], addOneToHand: false },
+    },
+  ],
+})
+
+describe('releasePlacementDrag — kind: "technology", funding: "eventCard" (doc 11 §5)', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, notices: [] })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    useUiStore.setState({ dropTargets: {} })
+    usePlacementStore.setState({ drag: null, pending: [] })
+    useBuildStore.setState({ items: [parkedTechnology] })
+    useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 2 } })
+    seedCatalogAndCards()
+    setLiveSession(null)
+    setStagingDropElement(null)
+    usePlacementStore.getState().startDrag({
+      kind: 'technology',
+      placedItemId: parkedTechnology.id,
+      technologyId: 'Stim Packs',
+      label: 'Stim Packs',
+      origin: { x: parkedTechnology.x, y: parkedTechnology.y },
+      cost: { crystal: 2, gas: 0 },
+      funding: 'eventCard',
+    })
+  })
+  afterEach(() => {
+    setStagingDropElement(null)
+  })
+
+  it('submits the PlayEventCard, with the payment substituted INSIDE the resolution', async () => {
+    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+    useLiveStore.getState().setLegal([FUNDED_TECHNOLOGY], 1, 'p1')
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(500, 500)
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    const sent = submit.mock.calls[0]![0] as unknown as {
+      '@type': string
+      resolutions: { value: { techName: string; payment: unknown; addOneToHand: boolean } }[]
+    }
+    expect(sent['@type']).toBe('PlayEventCard')
+    expect(sent.resolutions[0]!.value.techName).toBe('Stim Packs') // verbatim from the offer
+    expect(sent.resolutions[0]!.value.addOneToHand).toBe(false)
+    expect(sent.resolutions[0]!.value.payment).toEqual([{ key: AREA_CARD, value: 2 }])
+    expect(useBuildStore.getState().items).toEqual([])
+  })
+
+  /**
+   * The fork is the ONLY difference: everything around it — the release gate, the cart
+   * capture/restore, the no-round-trip under-staged answer — is the shared code path.
+   */
+  it('UNDER-staged → toast, item RESTORED, and no round trip (same shared path as M13)', async () => {
+    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+    useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 1 } }) // the drag's cost is 2
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+    useLiveStore.getState().setLegal([FUNDED_TECHNOLOGY], 1, 'p1')
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(500, 500)
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+    expect(useBuildStore.getState().items).toEqual([parkedTechnology])
+  })
+
+  it('never falls back to the plain PurchaseTechnology when only THAT one is legal', async () => {
+    // The matchers are disjoint by `@type`, so a legal set carrying only the PLAIN command offers
+    // this drag nothing at all — it must toast, not silently submit the other command.
+    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+    useLiveStore.getState().setLegal([PURCHASE_TECHNOLOGY], 1, 'p1')
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(500, 500)
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useBuildStore.getState().items).toEqual([parkedTechnology])
+  })
+})
+
+describe('releasePlacementDrag — kind: "technology" with NO funding field (M13 regression)', () => {
+  /**
+   * `funding` is optional, and its absence must mean exactly what M13 always did. This is the
+   * byte-identical guard for every technology drag that predates Stream I-b: with BOTH commands
+   * legal at once, an absent `funding` must still send the plain `PurchaseTechnology`, so a wrong
+   * default would be visible here rather than inert.
+   */
+  it('defaults to the Research order path — an absent funding field is M13, unchanged', async () => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, notices: [] })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    useUiStore.setState({ dropTargets: {} })
+    usePlacementStore.setState({ drag: null, pending: [] })
+    useBuildStore.setState({ items: [parkedTechnology] })
+    useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 2 } })
+    seedCatalogAndCards()
+    setStagingDropElement(null)
+    usePlacementStore.getState().startDrag({
+      kind: 'technology',
+      placedItemId: parkedTechnology.id,
+      technologyId: 'Stim Packs',
+      label: 'Stim Packs',
+      origin: { x: parkedTechnology.x, y: parkedTechnology.y },
+      cost: { crystal: 2, gas: 0 },
+      // no `funding` — exactly the shape every drag had before Stream I-b
+    })
+    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+    useLiveStore.getState().setLegal([PURCHASE_TECHNOLOGY, FUNDED_TECHNOLOGY], 1, 'p1')
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(500, 500)
+
+    expect((submit.mock.calls[0]![0] as unknown as { '@type': string })['@type']).toBe('PurchaseTechnology')
+    setStagingDropElement(null)
+  })
+})
