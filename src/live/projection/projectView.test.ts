@@ -448,6 +448,27 @@ describe('projectView — local player (bottom bar)', () => {
     expect(projected.localPlayer.playAreaTechnologies).toEqual([31, 40, 41, 40])
   })
 
+  // ── Iteration 6, Stream J6 (doc `.../iteration6/12-inventory-overlay.md` §7, doc
+  // `.../iteration6/13-upstream-and-mirror-work.md` §2): `Player.technologyDeck`, mapped straight
+  // through exactly like `playAreaTechnologies` above — the SAME shape, one field over. The
+  // fixture's own `raynor.technologyDeck` is `[]` (today's real, wire-redacted value; see
+  // `sampleWireView.ts`'s own comment), so the base `local()` read below pins the redacted-today
+  // case for free; the second test proves the projection carries real ids through unchanged once
+  // the wire stops redacting it — `hud/build/technologyInventory.ts` is the one place that treats
+  // an empty result as the documented degraded state, not this projection.
+
+  it('defaults to an empty array when technologyDeck is redacted (today`s real wire value)', () => {
+    expect(local().technologyDeck).toEqual([])
+  })
+
+  it('projects technologyDeck straight through, verbatim order, no dedup, once the wire carries real ids', () => {
+    const view = sampleWireView()
+    const raynor = view.state.players.find((e) => e.key === 'raynor')!.value
+    raynor.technologyDeck = [31, 42, 77, 42] // duplicate 42 proves NO dedup at this field
+    const { view: projected } = run(view)
+    expect(projected.localPlayer.technologyDeck).toEqual([31, 42, 77, 42])
+  })
+
   // ── Iteration 6, Stream U2 (doc 13 §4): the real per-type module counts `moduleSlots` above
   // collapses to a boolean. A NEW sibling field — proven against the SAME fixture data
   // (`moduleCounts: [entry('SUPPLY', 1), entry('AIR_SUPPORT', 2)]`) the `moduleSlots` test above

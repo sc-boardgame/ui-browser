@@ -58,6 +58,28 @@ export interface CardDef {
   art?: string
   attack?: number
   defense?: number
+  /**
+   * [Iteration 6, Stream J6 — doc `.../iteration6/12-inventory-overlay.md` §7.2 / doc 13 §2] A
+   * TECHNOLOGY card's printed cost (`CardDef.TechnologyCard.cost`, wire `{mineral,gas}` ->
+   * `{crystal,gas}`), keyed by this exact `CardId` — never by `name`. `undefined` for every
+   * combat/event card (they have no printed resource cost) and for a technology the running
+   * catalog didn't carry a cost for.
+   *
+   * **This is the field doc 13 §2's un-redaction argument is actually about.** A technology's
+   * printed NAME does not determine its price — the shipped catalog carries two `Cloaking Field`
+   * designs at different costs, and the engine prices a purchase from the lowest-`CardId` copy in
+   * the player's OWN `technologyDeck`. A `techName -> cost` lookup (`Catalog.technologyCardIds`,
+   * which this field is deliberately NOT folded into) is therefore ambiguous by construction; a
+   * `CardId -> cost` lookup is exact, because a `CardId` names one physical design. This field is
+   * populated for EVERY technology card in the catalog (not just the viewer's own), so once
+   * `LocalPlayerState.technologyDeck` carries real `CardId`s (post the doc 13 §2 un-redaction),
+   * `hud/build/technologyInventory.ts`'s roster can price each owned copy exactly, with no name
+   * involved anywhere in the lookup.
+   *
+   * See `Catalog.technologyCardIds`'s own doc comment for the sibling, display-only `name ->
+   * CardId` bridge this field must never be reached through in the other direction.
+   */
+  cost?: ResourceCost
 }
 
 export interface PlanetMeta {
@@ -290,6 +312,29 @@ export interface Catalog {
    * field would have forced exactly that. Read it as `catalog.technologyCardIds ?? {}`.
    */
   technologyCardIds?: Record<string, CardId>
+  /**
+   * [Iteration 6, Stream J6 — doc `.../iteration6/12-inventory-overlay.md` §7.3] The local
+   * player's own FACTION's full printed technology roster — the source for the Inventory
+   * Technology page's "Available" area (every design the faction prints, whether or not this
+   * player currently owns a copy). Wire `Catalog.factionCardPool[myFaction]`, filtered to
+   * `kind === 'TechnologyCard'` — the SAME `catalog.raw.factionCardPool` walk
+   * `projectCatalog.ts`'s `technologyCardArtById`/`combatCardArtById` already perform, just
+   * collecting ids instead of resolving art. Keyed by the WIRE `Faction` string (`'RAYNOR'`,
+   * `'MENGSK'`, …) — the exact literal values `state/factions.ts`'s own `Faction` type uses, so a
+   * caller holding a `LeaderSlug` reaches this via `FACTION_BY_SLUG[leaderSlug]` with no second
+   * enum. `string`-keyed (not the app-side `Faction` type) so this file — the wire-shape module —
+   * never has to import from `state/**`, the same boundary `Race` already respects.
+   *
+   * **Unlike `technologyCardIds`, THIS map's ids may be priced** — every id in it is a real
+   * `CardId`, and `Catalog.cards[id].cost` (this file's own `CardDef.cost`) is keyed by `CardId`,
+   * never by name, so there is no ambiguity to inherit here.
+   *
+   * `Partial` because a faction absent from a running (possibly stub/partial) catalog is recorded
+   * as absent, never guessed as an empty roster that would misreport "you have nothing left to
+   * research". Optional for the same pre-existing-test-compiles-unedited reason `technologyCardIds`
+   * documents; both real producers always populate it in lockstep.
+   */
+  factionTechnologyCardIds?: Partial<Record<string, CardId[]>>
 }
 
 // --- player-view subset (per-player redacted snapshot, GET /api/view) ---
@@ -481,6 +526,35 @@ export interface LocalPlayerState {
   // be a client-side rulebook (hookup guide §3.1) that breaks the day an effect moves a card for a
   // reason the client can't see.
   playAreaTechnologies: CardId[]
+  /**
+   * [Iteration 6, Stream J6 — doc `.../iteration6/12-inventory-overlay.md` §7, doc 13 §2] The
+   * local player's own REAL technology deck — CardIds still available to purchase (not yet moved
+   * to `playAreaTechnologies` or the still-blanked `combatCardDrawPile`, doc 12 §7.4) — straight
+   * off the wire `Player.technologyDeck`, mapped verbatim by `projectView.ts`'s
+   * `projectLocalPlayer`, right beside `playAreaTechnologies` above.
+   *
+   * **Today's wire still redacts this to an empty array for every viewer, including its own
+   * owner** — `rulesEngine` PR #13 (`sc-boardgame/rulesEngine` commit `270457c`) un-redacts it,
+   * and is MERGED to `rulesEngine`'s `main`, but `server/.engine-ref` still pins an ancestor
+   * commit (`3298dac`) that predates it, so the live wire has not picked it up yet. The `ui-console`
+   * mirror's `Player.technologyDeck: CardId[]` type already carries the field (it always has —
+   * only its VALUES were empty); no mirror change was needed, only this projection field and its
+   * consumer, `hud/build/technologyInventory.ts`.
+   *
+   * **Degrades honestly, never guesses.** `technologyInventory.ts`'s roster treats an empty (or
+   * absent, e.g. mock mode — doc 12 §8) deck as the documented DEGRADED state: it shows
+   * `playAreaTechnologies` (never redacted, so still accurate) but renders no "Available" roster
+   * and no price for a design it cannot see, with UI copy that says so plainly rather than
+   * fabricating a `techName`-keyed guess (doc 13 §2's whole argument against pricing by name).
+   * The degraded state disappears the moment BOTH halves are true: `server/.engine-ref` re-pins
+   * past `270457c`, AND this field keeps being projected (it already is, unconditionally) — no
+   * further `ui-browser` change is needed for it to start carrying real `CardId`s.
+   *
+   * Optional for the same pre-existing-test-compiles-unedited reason `moduleCounts`/`unitCounts`
+   * document (Iteration 6's own bar forbids editing a pre-existing hand-built `LocalPlayerState`
+   * literal) — the one real producer (`projectLocalPlayer`) always populates it, live or not.
+   */
+  technologyDeck?: CardId[]
   drawCount: number
   discardCount: number
   /** Optional: id of the top discard card, if the engine exposes one (it may not — a

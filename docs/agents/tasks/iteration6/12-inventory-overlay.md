@@ -319,13 +319,19 @@ overlay by itself is additive to being able to open it yourself.
 
 ### 7.1 It depends on an engine PR — which is the decided path
 
-`Player.technologyDeck` is currently **redacted to empty for every viewer, including its own
-owner** (`PlayerView.java:204-221`), leaving only the opaque `technologyDeckSizes`.
+**Updated during Stream J6/M23, which built this page.** The `rulesEngine` PR is **MERGED**
+(`sc-boardgame/rulesEngine#13`, commit `270457c`) — but `server/.engine-ref` still pins an ancestor
+commit that predates it, so `Player.technologyDeck` is **still redacted to empty on today's live
+wire**, for every viewer including its own owner (`PlayerView.java`), leaving only the opaque
+`technologyDeckSizes`. See [doc 13](./13-upstream-and-mirror-work.md) §2 for the exact commits and
+the un-redact/re-pin distinction.
 
 **Maintainer decision:** *"`Player.technologyDeck` should NEVER be redacted — actually for no
-player. Every player should always be able to see the technology deck of every player."*
-That is [doc 13](./13-upstream-and-mirror-work.md) §2 — a `rulesEngine` PR, and **this page is
-blocked on it**.
+player. Every player should always be able to see the technology deck of every player."* That
+decision is now shipped upstream; **this page is built fully against the un-redacted shape and
+degrades honestly** (§7.1's own honest-absence copy, `hud/build/technologyInventory.ts`) for as
+long as `server/.engine-ref` keeps predating `270457c` — it is no longer blocked in the sense of
+"cannot be built," only in the sense of "cannot show real deck contents until the server re-pins."
 
 ### 7.2 Costs come from the catalog — and the PR is what makes that correct
 

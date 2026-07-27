@@ -105,10 +105,23 @@
  * to gate was never theirs to begin with (`placementDrag.ts` already resolves straight against
  * `liveStore.legal`), so nothing about submission changes. This milestone also closes the `[M21
  * seam]` `UnitRosterGroup` was left with — see that function's own doc comment.
+ *
+ * **Iteration 6, Stream J6 (doc `.../iteration6/12-inventory-overlay.md` §7, milestone M23)**: the
+ * Inventory's third page — Technology, `TechnologyInventoryPage` below. Reuses `TechnologyTile`
+ * and the shared Staging/payment/submit machinery H2 already built (no new cart kind, no new
+ * matcher); what this stream adds is the roster (`hud/build/technologyInventory.ts`, sourced from
+ * the now-un-redacted `LocalPlayerState.technologyDeck` — doc 13 §2), `CardId`-exact pricing, and
+ * an HONEST degraded state for the deck being empty on today's wire (`server/.engine-ref` still
+ * predates the merged un-redaction PR). Deliberately a SEPARATE surface from the existing,
+ * unchanged `TechnologyPage` (see that component's own doc comment above) and reached through an
+ * interim manual toggle rather than doc 12 §6's real page-arrows navigator, which is sibling
+ * milestone J5's job — see the `browseTechnologyInventory` state below for the full account.
  */
+import { useEffect, useState } from 'react'
 import type { Race, RaceBuildCosts, ResourceCost } from '../../engine/types'
 import type { BuildingTrack } from '../../engine/types'
 import type { LeaderSlug } from '../../state/factions'
+import { FACTION_BY_SLUG } from '../../state/factions'
 import { useGameStore } from '../../state/gameStore'
 import {
   useIsLiveMode,
@@ -160,6 +173,10 @@ import { buildBuildingRoster, buildModuleRoster, inventoryBuildingDraggability }
 import { CostReadout, InPlayCount } from './InventoryReadout'
 import { moduleInPlayTotal, raceBuildInPlayTotal, unitInPlayTotal } from './inPlayCount'
 import type { InPlayTotal } from './inPlayCount'
+// [Iteration 6, Stream J6, doc 12 §7] Page 3 — Technology: the roster/pricing/degraded-mode pure
+// logic. See `TechnologyInventoryPage`'s own doc comment, below, for how this differs from the
+// engine-driven `TechnologyPage` above.
+import { buildTechnologyInventoryRoster, technologyRosterDraggability } from './technologyInventory'
 
 /** One labelled roster section on the Units page — a building track (heading: that track's own
  *  building's printed name) or the technology group (`buildAvailability.TECHNOLOGY_UNLOCK_GROUP`).
@@ -694,6 +711,124 @@ function CardFundedTechnologyPage({ color }: { color: string }) {
   )
 }
 
+/**
+ * Page 3 — Technology, the Inventory's browsable catalogue (Iteration 6, Stream J6 — doc
+ * `.../iteration6/12-inventory-overlay.md` §7). **Deliberately a SEPARATE surface from
+ * `TechnologyPage` above, not a replacement of it** — the two answer different questions and one
+ * pinned test (`BuildingModal.technology.test.tsx`) fixes `TechnologyPage`'s exact roster/shape:
+ *
+ *  - `TechnologyPage` (existing, unchanged): "what can I buy RIGHT NOW" — `legal`'s offers only,
+ *    priced from each offer's own payment, shown only during the viewer's own active Research
+ *    order's `TECHNOLOGY` step.
+ *  - `TechnologyInventoryPage` (this component): "what do I own, and what else exists for my
+ *    faction" — the catalog roster doc 12 §1.1 asks the Inventory to show everywhere else, browsable
+ *    at any time, per doc 12 §1.1's "roster from the catalog, affordance from `legal`" split. A
+ *    technology already offered by `legal` also appears here (still in the deck, so `owned: false`,
+ *    still draggable) — the two pages can be open one after another and never disagree about
+ *    what's true, they just show different SLICES of it.
+ *
+ * ## The two areas (doc 12 §7.3)
+ *
+ * **In Deck** — `technologyDeck ∪ playAreaTechnologies`. A not-yet-bought entry is a real drag
+ * source (`TechnologyTile`, unconditionally — doc 12 §1.1.1, the SAME "unlocked, always draggable"
+ * rule pages 1/2 already follow: staging is for pre-calculation and is never gated on `legal`; only
+ * the eventual drop-out-of-Staging submit is, unchanged). An already-bought entry is locked —
+ * nothing left to buy, the technology equivalent of a maxed building's "Max Level".
+ *
+ * **Available** — this faction's printed roster minus everything owned. Always locked (there is no
+ * command that lets a player acquire a technology outside their own dealt deck) — informational,
+ * not a purchase surface.
+ *
+ * ## Pricing — CardId, not name (doc 13 §2)
+ *
+ * Every tile's cost is `Catalog.cards[cardId].cost` (`technologyCatalogCost`, folded into
+ * `buildTechnologyInventoryRoster`) — an EXACT lookup, because a `CardId` names one physical
+ * design, unlike `TechnologyPage`'s `techName`-keyed offer payment. `TechnologyTile`'s `cardId`
+ * prop (Stream J6's own addition to that component) is passed explicitly here so the tile renders
+ * the SPECIFIC owned copy's face, not `Catalog.technologyCardIds`' lowest-id-per-name stand-in —
+ * see that prop's own doc comment for why conflating the two would silently show the wrong design
+ * whenever a name has more than one (the `Cloaking Field` trap doc 13 §2 is entirely about).
+ *
+ * ## The degraded path
+ *
+ * `roster.degraded` (`hud/build/technologyInventory.ts`) is `true` on every connection today —
+ * `Player.technologyDeck` is still redacted to empty because `server/.engine-ref` predates the
+ * merged un-redaction PR (see that module's header for the exact commits). This renders an honest
+ * notice instead of a guessed roster: `playAreaTechnologies` (never redacted) still shows in "In
+ * Deck", but nothing beyond it is claimed, and "Available" is replaced by a note rather than the
+ * wildly-wrong "almost my whole faction roster" list computing it against an empty deck would
+ * produce. The notice disappears on its own once the roster stops being degraded — no further
+ * change to this component is needed for that day.
+ */
+function TechnologyInventoryPage({ color, leaderSlug }: { color: string; leaderSlug: LeaderSlug }) {
+  const catalog = useGameStore((s) => s.catalog)
+  const technologyDeck = useGameStore((s) => s.localPlayer.technologyDeck)
+  const playAreaTechnologies = useGameStore((s) => s.localPlayer.playAreaTechnologies)
+  const faction = FACTION_BY_SLUG[leaderSlug]
+  const roster = buildTechnologyInventoryRoster(catalog, faction, technologyDeck, playAreaTechnologies)
+
+  return (
+    <>
+      <div className="build-modal__units">
+        <h3 className="build-modal__subtitle">In Deck</h3>
+        {roster.degraded && (
+          <p className="build-modal__hint-line build-modal__technology-degraded">
+            Your technology deck isn&apos;t visible on this connection yet, so it can&apos;t be
+            listed here. Technologies you&apos;ve already researched (below) are unaffected — that
+            part of the game state has never been hidden.
+          </p>
+        )}
+        <div className="build-modal__unit-grid build-modal__unit-grid--cards">
+          {roster.owned.map((entry) => (
+            <div className="build-purchase-tile" key={entry.cardId}>
+              <TechnologyTile
+                techName={entry.techName}
+                cardId={entry.cardId}
+                color={color}
+                locked={!technologyRosterDraggability(entry).draggable}
+                hint={entry.owned ? 'Already in your play area' : undefined}
+              />
+              {entry.cost && <CostReadout cost={entry.cost} />}
+            </div>
+          ))}
+          {roster.owned.length === 0 && (
+            <p className="build-modal__empty">
+              {roster.degraded ? 'nothing purchased yet' : 'no technologies in your deck or play area'}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="build-modal__divider" />
+
+      <div className="build-modal__units">
+        <h3 className="build-modal__subtitle">Available</h3>
+        {roster.degraded ? (
+          <p className="build-modal__empty">not shown while your technology deck is hidden — see above</p>
+        ) : (
+          <div className="build-modal__unit-grid build-modal__unit-grid--cards">
+            {roster.available.map((entry) => (
+              <div className="build-purchase-tile" key={entry.cardId}>
+                <TechnologyTile
+                  techName={entry.techName}
+                  cardId={entry.cardId}
+                  color={color}
+                  locked
+                  hint="Not in your technology deck"
+                />
+                {entry.cost && <CostReadout cost={entry.cost} />}
+              </div>
+            ))}
+            {roster.available.length === 0 && (
+              <p className="build-modal__empty">nothing else in your faction&apos;s technology roster</p>
+            )}
+          </div>
+        )}
+      </div>
+    </>
+  )
+}
+
 export function BuildingModal({
   race,
   color,
@@ -732,6 +867,25 @@ export function BuildingModal({
   const cardFundedOffers = useCardFundedTechnologiesOnOffer()
   const cardFundedPage = live && page === null && cardFundedOffers.length > 0
 
+  // [Iteration 6, Stream J6, doc 12 §7/§1.2] The Inventory Technology page has no engine step of
+  // its own to derive from — it is browsable at any time, per doc 12 §6's "the Inventory is
+  // browsable with no order open". Doc 12's own answer to this is a free-browsing 3-page
+  // navigator (§6), which is the sibling milestone J5's job (still unbuilt in this tree); this is
+  // the interim, deliberately minimal manual toggle described in `BuildOverlay.css`'s own comment
+  // on `.build-modal__inventory-nav`. "Seed then let the user deviate" (doc 12 §1.2) still applies
+  // in miniature: whenever the ENGINE-derived page actually changes (a fresh order opened, or the
+  // active one advanced/closed), the toggle resets so a real order's own page is never left hidden
+  // behind a stale manual browse — the same policy `useScreenAutoSelect` already uses elsewhere.
+  const [browseTechnologyInventory, setBrowseTechnologyInventory] = useState(false)
+  useEffect(() => {
+    setBrowseTechnologyInventory(false)
+  }, [page])
+  // Never available on top of a page that already owns this exact modal slot for a REAL pending
+  // decision (`technologyPage`/`isStrategy`) or the card-funded purchase (`cardFundedPage`) — all
+  // three keep their own shipped, pinned behaviour untouched by this toggle existing.
+  const canBrowseTechnologyInventory = live && !technologyPage && !isStrategy && !cardFundedPage
+  const inventoryTechnologyPage = canBrowseTechnologyInventory && browseTechnologyInventory
+
   return (
     <div className="build-modal">
       {/* The overlay is shared between a Build order, a Research order's TECHNOLOGY step and the
@@ -742,10 +896,26 @@ export function BuildingModal({
           ? 'Strategy'
           : technologyPage
             ? 'Research'
-            : cardFundedPage
-              ? 'Event card'
-              : 'Build'}
+            : inventoryTechnologyPage
+              ? 'Technology'
+              : cardFundedPage
+                ? 'Event card'
+                : 'Build'}
       </h2>
+
+      {/* [Iteration 6, Stream J6] The interim manual entry point to the Inventory's Technology page
+          — see the state comment above for why this exists instead of doc 12 §6's real navigator. */}
+      {canBrowseTechnologyInventory && (
+        <div className="build-modal__inventory-nav">
+          <button
+            type="button"
+            className="build-modal__inventory-nav-button"
+            onClick={() => setBrowseTechnologyInventory((v) => !v)}
+          >
+            {inventoryTechnologyPage ? '← Back' : 'Technology inventory →'}
+          </button>
+        </div>
+      )}
 
       {/* [sc-boardgame/ui-browser#9] Additive, live-only: an ordinary (non-special) Build order
           renders exactly as before this fix — no note at all. `specialOrderInfo` shares
@@ -764,16 +934,19 @@ export function BuildingModal({
         </p>
       )}
 
-      {effectivePage === 'UNITS' && !cardFundedPage && (
+      {effectivePage === 'UNITS' && !cardFundedPage && !inventoryTechnologyPage && (
         <UnitsPage race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} />
       )}
       {cardFundedPage && <CardFundedTechnologyPage color={color} />}
-      {effectivePage === 'UPGRADES' && (
+      {effectivePage === 'UPGRADES' && !inventoryTechnologyPage && (
         <BuildingsModulesPage race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} />
       )}
-      {effectivePage === 'BASE' && <BasePage race={race} color={color} leaderSlug={leaderSlug} raceCosts={raceCosts} />}
+      {effectivePage === 'BASE' && !inventoryTechnologyPage && (
+        <BasePage race={race} color={color} leaderSlug={leaderSlug} raceCosts={raceCosts} />
+      )}
       {isStrategy && <StrategyPage />}
       {technologyPage && <TechnologyPage color={color} />}
+      {inventoryTechnologyPage && <TechnologyInventoryPage color={color} leaderSlug={leaderSlug} />}
 
       {/* [Iteration 5, doc 09 §2] Live-only (§8) — mock mode has no PassBuildStep to submit, so no
           button exists there at all, gated on `live` here at the component entry rather than on
@@ -794,7 +967,9 @@ export function BuildingModal({
           `PassBuildStep`/`PassResearchStep` to submit during a Regrouping Event-card step, and
           declining to play the card is `DeclineEventCards` — a Commands-area command (doc 07), not
           a page button. Rendering the Build "Next step" button here would submit the wrong pass. */}
-      {live && !isStrategy && !cardFundedPage && (
+      {/* [Iteration 6, Stream J6] Also absent while browsing the Technology inventory — nothing on
+          that page is a step to advance; the toggle button above is its own return path. */}
+      {live && !isStrategy && !cardFundedPage && !inventoryTechnologyPage && (
         <div className="build-modal__next-step">
           <p className="build-modal__next-step-hint">
             {technologyPage

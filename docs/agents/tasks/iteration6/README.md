@@ -163,7 +163,7 @@ H4 technology art manifest (doc 10 §8) ── independent; the flow ships witho
 J1 Staging rename (mechanical) ──► J2 re-tile ──┬──► J3 Inventory page 1 (Units)
    (doc 12 §2.2)                   (doc 12 §2)  ├──► J4 the shared count + cost readout
         D2 (doc 06 §2) ───────────────►         ├──► J5 Inventory page 2
-                                                └──► J6 Inventory page 3 ✋ BLOCKED (doc 12 §7)
+                                                └──► J6 Inventory page 3 (doc 12 §7) — built, M23
 ```
 
 - **J1 is a pure rename and must be its own commit** — `ParkingSpaceModal` → `StagingModal`, `ParkingCanvas` → `StagingCanvas`,
@@ -171,10 +171,14 @@ J1 Staging rename (mechanical) ──► J2 re-tile ──┬──► J3 Invent
   `'toParking'` → `'toStaging'` drag discriminator and every `parking-modal__*` → `staging-modal__*` class. Completed: a rename tangled into a
   redesign would be unreviewable.
 - **D2 before J2.** Get the bottom edge right in the two-constant fix, then re-tile on top of it.
-- **J6 is blocked on an engine PR**, not merely last: `Player.technologyDeck` is currently redacted
-  from every viewer including its owner, and the decision is to **un-redact it upstream**
-  ([doc 13](./13-upstream-and-mirror-work.md) §2) rather than work around it. That PR also makes
-  catalog pricing exact, so it is a prerequisite, not a nicety.
+- **J6 was blocked on an engine PR, not merely last — updated, no longer a build blocker.**
+  `Player.technologyDeck` was redacted from every viewer including its owner; the decision was to
+  **un-redact it upstream** ([doc 13](./13-upstream-and-mirror-work.md) §2) rather than work around
+  it, and that PR is now **merged** (`sc-boardgame/rulesEngine#13`). `server/.engine-ref` has not
+  re-pinned past it yet, so the live wire still redacts the field today — M23 built the page fully
+  against the un-redacted shape and degrades honestly for as long as that remains true (doc 12 §7.1,
+  `hud/build/technologyInventory.ts`). Catalog pricing by `CardId` is exact once the deck is
+  visible, per doc 13 §2's own argument.
 
 ### Before any of part three: doc 13 §1
 
