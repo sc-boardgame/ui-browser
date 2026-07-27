@@ -82,6 +82,7 @@ Scoped, with the exact edit list, in
 | 07 | [`07-live-defects.md`](./07-live-defects.md) | **Five defects from live play**: 4-area index transposition, the reveal-order chooser, retreat's missing planet level, the console not self-refreshing, the parking modal's × overlapping Clear |
 | 08 | [`08-camera-rotation.md`](./08-camera-rotation.md) | **New feature**: right-drag orbits the camera (azimuth only — tilt stays fixed) |
 | 09 | [`09-build-overlay-step-flow.md`](./09-build-overlay-step-flow.md) | **New feature**: the Build overlay becomes the Build order's three sub-steps — a Next-step button, then Buildings/Modules, then Base |
+| 10 | [`10-event-feed-defects.md`](./10-event-feed-defects.md) | **Two more defects from live play**: the console log stopped receiving events, and was not cleared when a new game started — one root cause (the persisted feed keyed on `baseUrl`, never on `gameId`), with a matched before/after live browser run |
 
 Read first, in this order: `rulesEngine/docs/api-reference.md` §3 (commands), §4 (rejections),
 §5 (events), §8.2 (frames), §9 (catalog); then

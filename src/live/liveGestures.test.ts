@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest'
+import { labelCommand } from 'sc-console/core'
 import type {
   Command,
   PlayerView as WirePlayerView,
@@ -16,15 +17,20 @@ import { setLiveSession } from './sessionRegistry'
 import type { ProjectionIndex } from './projection/projectView'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
 import {
+  handleOrderStackClick,
   liveAcceptsBuildDrop,
   liveAcceptsUnitDrop,
+  liveLabelCtx,
   liveModeActive,
   routeMarkerDraggable,
+  submitBuildBasePlacement,
   submitBuildDrop,
   submitBuildPlacement,
   submitBuildTransportPlacement,
   submitBuildWorkersPlacement,
   submitChosen,
+  submitPassBuildStep,
+  submitPurchaseBuildingOrModulePlacement,
 } from './liveGestures'
 import { useChooserStore } from './hud/chooserStore'
 import { useLiveToastStore } from './hud/liveToasts'
@@ -94,7 +100,7 @@ describe('liveAcceptsUnitDrop (hot path)', () => {
     useConsoleStore.setState({ activeSeat: 'p1' })
     const legal = [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
     useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
-    useLiveStore.getState().setLegal(legal, 1)
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
 
     expect(liveAcceptsUnitDrop(unit, 'tarsonis', 1)).toBe(true) // legal MoveUnit into area 1
     expect(liveAcceptsUnitDrop(unit, 'tarsonis', 0)).toBe(false) // no legal move into area 0
@@ -136,7 +142,7 @@ describe('liveAcceptsBuildDrop / submitBuildDrop (M4, BuildUnit DOM->scene drop)
   it('accepts only where the cached legal set has a matching BuildUnit for that planet+area', () => {
     const legal = [cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })]
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), index())
-    useLiveStore.getState().setLegal(legal, 1)
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
 
     expect(liveAcceptsBuildDrop('marine', 'tarsonis', 1)).toBe(true)
     expect(liveAcceptsBuildDrop('marine', 'tarsonis', 0)).toBe(false)
@@ -150,7 +156,7 @@ describe('liveAcceptsBuildDrop / submitBuildDrop (M4, BuildUnit DOM->scene drop)
   it('submitBuildDrop routes the single candidate through the confirm mailbox (BuildUnit needsConfirm)', () => {
     const built = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [{ key: 'x', value: 2 }] })
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), index())
-    useLiveStore.getState().setLegal([built], 1)
+    useLiveStore.getState().setLegal([built], 1, 'p1')
 
     submitBuildDrop('marine', 'tarsonis', 1)
 
@@ -160,7 +166,7 @@ describe('liveAcceptsBuildDrop / submitBuildDrop (M4, BuildUnit DOM->scene drop)
 
   it('submitBuildDrop is a no-op when there is no matching candidate', () => {
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), index())
-    useLiveStore.getState().setLegal([], 1)
+    useLiveStore.getState().setLegal([], 1, 'p1')
 
     submitBuildDrop('marine', 'tarsonis', 1)
 
@@ -238,7 +244,7 @@ describe('submitBuildPlacement (M4, parking space → map)', () => {
 
   it('errors without submitting when there is no session', async () => {
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
-    useLiveStore.getState().setLegal([], 1)
+    useLiveStore.getState().setLegal([], 1, 'p1')
     const out = await submitBuildPlacement('marine', 'tarsonis', 1, {}, ZERO_COST)
     expect(out.kind).toBe('error')
   })
@@ -247,7 +253,7 @@ describe('submitBuildPlacement (M4, parking space → map)', () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
-    useLiveStore.getState().setLegal([], 1)
+    useLiveStore.getState().setLegal([], 1, 'p1')
 
     const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 2 }, ZERO_COST)
 
@@ -268,7 +274,7 @@ describe('submitBuildPlacement (M4, parking space → map)', () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
-    useLiveStore.getState().setLegal([], 1)
+    useLiveStore.getState().setLegal([], 1, 'p1')
 
     await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 2 }, ZERO_COST)
 
@@ -287,7 +293,7 @@ describe('submitBuildPlacement (M4, parking space → map)', () => {
     useLiveStore.getState().setProjection({ state: { flow: { stack: [] } } } as unknown as WirePlayerView, indexWithCard())
     useLiveStore
       .getState()
-      .setLegal([cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })], 1)
+      .setLegal([cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })], 1, 'p1')
 
     const out = await submitBuildPlacement('marine', 'tarsonis', 1, {}, ZERO_COST)
 
@@ -308,7 +314,7 @@ describe('submitBuildPlacement (M4, parking space → map)', () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
-    useLiveStore.getState().setLegal([offered], 1)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
 
     // 5 staged, but the unit only costs 2 — this is exactly the live-reported defect.
     const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 5 }, {
@@ -328,7 +334,7 @@ describe('submitBuildPlacement (M4, parking space → map)', () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
-    useLiveStore.getState().setLegal([offered], 1)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
 
     const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 2 }, {
       crystal: 2,
@@ -345,7 +351,7 @@ describe('submitBuildPlacement (M4, parking space → map)', () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
-    useLiveStore.getState().setLegal([offered], 1)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
 
     const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 1 }, {
       crystal: 3,
@@ -364,7 +370,7 @@ describe('submitBuildPlacement (M4, parking space → map)', () => {
     const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
-    useLiveStore.getState().setLegal([offered], 1)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
 
     const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 1 }, {
       crystal: 1,
@@ -381,7 +387,7 @@ describe('submitBuildPlacement (M4, parking space → map)', () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
-    useLiveStore.getState().setLegal([offered], 1)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
 
     await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-nowhere-9': 3 }, ZERO_COST)
 
@@ -395,7 +401,7 @@ describe('submitBuildPlacement (M4, parking space → map)', () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
-    useLiveStore.getState().setLegal([a, b], 1)
+    useLiveStore.getState().setLegal([a, b], 1, 'p1')
 
     const out = await submitBuildPlacement('archon', 'tarsonis', 1, {}, ZERO_COST)
 
@@ -425,7 +431,7 @@ describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () =
   })
 
   it('errors without submitting when there is no session', async () => {
-    useLiveStore.getState().setLegal([], 1)
+    useLiveStore.getState().setLegal([], 1, 'p1')
     const out = await submitBuildWorkersPlacement({}, ZERO_COST)
     expect(out.kind).toBe('error')
   })
@@ -433,7 +439,7 @@ describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () =
   it('0 candidates → error + toast, and NOTHING is submitted', async () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
-    useLiveStore.getState().setLegal([], 1)
+    useLiveStore.getState().setLegal([], 1, 'p1')
 
     const out = await submitBuildWorkersPlacement({ 'res-tarsonis-1': 2 }, ZERO_COST)
 
@@ -446,7 +452,7 @@ describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () =
     const offered = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, count: 1, payment: [] })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
-    useLiveStore.getState().setLegal([offered], 1)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
 
     const out = await submitBuildWorkersPlacement({ 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
 
@@ -460,7 +466,7 @@ describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () =
     const offered = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, count: 1, payment: [] })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
-    useLiveStore.getState().setLegal([offered], 1)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
 
     await submitBuildWorkersPlacement({ 'res-tarsonis-1': 5 }, { crystal: 2, gas: 0 })
 
@@ -471,7 +477,7 @@ describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () =
     const offered = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, count: 1, payment: [] })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
-    useLiveStore.getState().setLegal([offered], 1)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
 
     const out = await submitBuildWorkersPlacement({ 'res-tarsonis-1': 1 }, { crystal: 3, gas: 0 })
 
@@ -485,7 +491,7 @@ describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () =
     const rejection = { '@kind': 'InsufficientWorkers', rule: 'BLD-BG-020' } as unknown as Rejection
     const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
     setLiveSession(session)
-    useLiveStore.getState().setLegal([offered], 1)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
 
     const out = await submitBuildWorkersPlacement({ 'res-tarsonis-1': 1 }, { crystal: 1, gas: 0 })
 
@@ -509,7 +515,7 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
   })
 
   it('errors without submitting when there is no session', async () => {
-    useLiveStore.getState().setLegal([], 1)
+    useLiveStore.getState().setLegal([], 1, 'p1')
     const out = await submitBuildTransportPlacement('route-tarsonis-braken', {}, ZERO_COST)
     expect(out.kind).toBe('error')
   })
@@ -517,7 +523,7 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
   it('an unknown ui route id (no entry in routeIdByUiRoute) errors without submitting', async () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
-    useLiveStore.getState().setLegal([], 1)
+    useLiveStore.getState().setLegal([], 1, 'p1')
 
     const out = await submitBuildTransportPlacement('route-nowhere', {}, ZERO_COST)
 
@@ -528,7 +534,7 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
   it('0 candidates for the resolved route → error + toast, nothing submitted', async () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
-    useLiveStore.getState().setLegal([], 1)
+    useLiveStore.getState().setLegal([], 1, 'p1')
 
     const out = await submitBuildTransportPlacement('route-tarsonis-braken', { 'res-tarsonis-1': 2 }, ZERO_COST)
 
@@ -541,7 +547,7 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
     const otherRoute = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 11, payment: [] })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
-    useLiveStore.getState().setLegal([otherRoute], 1)
+    useLiveStore.getState().setLegal([otherRoute], 1, 'p1')
 
     const out = await submitBuildTransportPlacement('route-tarsonis-braken', {}, ZERO_COST)
 
@@ -553,7 +559,7 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
     const offered = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 10, payment: [] })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
-    useLiveStore.getState().setLegal([offered], 1)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
 
     const out = await submitBuildTransportPlacement('route-tarsonis-braken', { 'res-tarsonis-1': 3 }, {
       crystal: 3,
@@ -570,7 +576,7 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
     const offered = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 10, payment: [] })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
-    useLiveStore.getState().setLegal([offered], 1)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
 
     await submitBuildTransportPlacement('route-tarsonis-braken', { 'res-tarsonis-1': 9 }, { crystal: 3, gas: 0 })
 
@@ -581,7 +587,7 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
     const offered = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 10, payment: [] })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
-    useLiveStore.getState().setLegal([offered], 1)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
 
     const out = await submitBuildTransportPlacement('route-tarsonis-braken', { 'res-tarsonis-1': 1 }, {
       crystal: 4,
@@ -598,7 +604,7 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
     const rejection = { '@kind': 'TransportAlreadyOnRoute', rule: 'BLD-BG-030' } as unknown as Rejection
     const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
     setLiveSession(session)
-    useLiveStore.getState().setLegal([offered], 1)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
 
     const out = await submitBuildTransportPlacement('route-tarsonis-braken', { 'res-tarsonis-1': 1 }, {
       crystal: 1,
@@ -607,5 +613,597 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
 
     expect(out.kind).toBe('rejected')
     expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+})
+
+/** Flushes both microtasks AND the macrotask queue — needed here because `submitPassBuildStep`'s
+ *  fire-and-forget chain (`submitAndReport` → `await submitDirect` → `await session.submit`) is
+ *  several `await` hops deep; a single `await Promise.resolve()` doesn't reliably drain it (mirrors
+ *  `liveWiring.test.ts`'s own `flushMicrotasks` helper). */
+function flushMicrotasks(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+// ── Iteration 5, doc 09 §2: the Build overlay's Next-step button ─────────────────────────────
+describe('submitPassBuildStep', () => {
+  const order = { owner: 'p1', type: 'BUILD' as const, special: false, index: 0 }
+
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+  })
+
+  it('is a no-op (no submit) when there is no legal PassBuildStep', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([], 1, 'p1')
+
+    submitPassBuildStep()
+    await Promise.resolve()
+
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('submits the offered PassBuildStep VERBATIM — never constructs it', async () => {
+    const offered = cmd({ '@type': 'PassBuildStep', player: 'p1', order })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    submitPassBuildStep()
+    await Promise.resolve() // submitAndReport's fire-and-forget
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(offered) // same object identity — no reconstruction
+  })
+
+  it('a rejection surfaces through the LiveToasts/formatRejection path — page derivation is untouched here', async () => {
+    const offered = cmd({ '@type': 'PassBuildStep', player: 'p1', order })
+    const rejection = { '@kind': 'NotYourBuildOrder', rule: 'BLD-BG-030' } as unknown as Rejection
+    const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    submitPassBuildStep()
+    await flushMicrotasks()
+
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+    expect(useConsoleStore.getState().notices.length).toBeGreaterThan(0)
+  })
+
+  it('does not throw when there is no session at all (defensive — the button is disabled otherwise)', () => {
+    const offered = cmd({ '@type': 'PassBuildStep', player: 'p1', order })
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+    expect(() => submitPassBuildStep()).not.toThrow()
+  })
+})
+
+// ── Iteration 5, Stream 8 part C (doc 09 §3/§5/§6/§7): Buildings/Modules & Base placement ──────
+//
+// Both gestures reuse `submitBuildWorkersPlacement`'s composition/rollback discipline exactly
+// (composed-exact-cost payment, `insufficient` short-circuits, a rejection is returned AND
+// toasted) and neither routes through `openConfirmFor` — same deliberate deviation.
+
+const buildOrder = { owner: 'p1', type: 'BUILD' as const, special: false, index: 0 }
+
+describe('submitPurchaseBuildingOrModulePlacement (doc 09 §3/§5/§6/§7)', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+    seedResourceCard()
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, indexWithCard())
+  })
+
+  it('errors without submitting when there is no session', async () => {
+    useLiveStore.getState().setLegal([], 1, 'p1')
+    const out = await submitPurchaseBuildingOrModulePlacement(
+      { kind: 'building', buildingDefId: 'terran_barracks_2' },
+      {},
+      ZERO_COST,
+    )
+    expect(out.kind).toBe('error')
+  })
+
+  it('0 candidates → error, toasted, and nothing submitted', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([], 1, 'p1')
+
+    const out = await submitPurchaseBuildingOrModulePlacement(
+      { kind: 'building', buildingDefId: 'terran_barracks_2' },
+      {},
+      ZERO_COST,
+    )
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('a building purchase: 1 candidate, EXACT staged cost → submits the offered command verbatim, substituting only payment', async () => {
+    const offered = cmd({
+      '@type': 'PurchaseBuildingOrModule',
+      player: 'p1',
+      order: buildOrder,
+      upgrade: { '@kind': 'Building', id: 'terran_barracks_2' },
+      payment: [],
+      useSpecialDiscount: false,
+    })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    const out = await submitPurchaseBuildingOrModulePlacement(
+      { kind: 'building', buildingDefId: 'terran_barracks_2' },
+      { 'res-tarsonis-1': 2 },
+      { crystal: 2, gas: 0 },
+    )
+
+    expect(out).toEqual({ kind: 'ok' })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 2 }] })
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull() // the deliberate deviation
+  })
+
+  it('a module purchase converts the UI-side (lowercase) race to the WIRE (uppercase) race before matching', async () => {
+    const offered = cmd({
+      '@type': 'PurchaseBuildingOrModule',
+      player: 'p1',
+      order: buildOrder,
+      upgrade: { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } },
+      payment: [],
+      useSpecialDiscount: false,
+    })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    const out = await submitPurchaseBuildingOrModulePlacement(
+      { kind: 'module', moduleDefId: { race: 'terran', type: 'SUPPLY' } },
+      { 'res-tarsonis-1': 1 },
+      { crystal: 1, gas: 0 },
+    )
+
+    expect(out).toEqual({ kind: 'ok' })
+    expect(submit).toHaveBeenCalledTimes(1)
+  })
+
+  it('staged INSUFFICIENT for cost → errors + toasts WITHOUT submitting', async () => {
+    const offered = cmd({
+      '@type': 'PurchaseBuildingOrModule',
+      player: 'p1',
+      order: buildOrder,
+      upgrade: { '@kind': 'Building', id: 'terran_barracks_2' },
+      payment: [],
+      useSpecialDiscount: false,
+    })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    const out = await submitPurchaseBuildingOrModulePlacement(
+      { kind: 'building', buildingDefId: 'terran_barracks_2' },
+      { 'res-tarsonis-1': 1 },
+      { crystal: 3, gas: 0 },
+    )
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('a rejection is RETURNED to the caller and also toasted', async () => {
+    const offered = cmd({
+      '@type': 'PurchaseBuildingOrModule',
+      player: 'p1',
+      order: buildOrder,
+      upgrade: { '@kind': 'Building', id: 'terran_barracks_2' },
+      payment: [],
+      useSpecialDiscount: false,
+    })
+    const rejection = { '@kind': 'BuildingAlreadyPurchasedThisOrder', rule: 'BLD-BG-010' } as unknown as Rejection
+    const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    const out = await submitPurchaseBuildingOrModulePlacement(
+      { kind: 'building', buildingDefId: 'terran_barracks_2' },
+      { 'res-tarsonis-1': 2 },
+      { crystal: 2, gas: 0 },
+    )
+
+    expect(out.kind).toBe('rejected')
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+})
+
+describe('submitBuildBasePlacement (doc 09 §4/§5/§7)', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+    seedResourceCard()
+  })
+
+  it('errors without submitting when there is no session', async () => {
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
+    useLiveStore.getState().setLegal([], 1, 'p1')
+    const out = await submitBuildBasePlacement('tarsonis', 1, {}, ZERO_COST)
+    expect(out.kind).toBe('error')
+  })
+
+  it('0 candidates → error, toasted, and nothing submitted', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
+    useLiveStore.getState().setLegal([], 1, 'p1')
+
+    const out = await submitBuildBasePlacement('tarsonis', 1, { 'res-tarsonis-1': 2 }, ZERO_COST)
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('1 candidate, EXACT staged cost → submits the offered BuildBase verbatim, substituting only payment', async () => {
+    const offered = cmd({
+      '@type': 'BuildBase',
+      player: 'p1',
+      order: buildOrder,
+      areaIndex: 1,
+      payment: [],
+      useSpecialDiscount: false,
+    })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    const out = await submitBuildBasePlacement('tarsonis', 1, { 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
+
+    expect(out).toEqual({ kind: 'ok' })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 2 }] })
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  it('a rejection is RETURNED to the caller and also toasted (e.g. NoFriendlyUnitInArea)', async () => {
+    const offered = cmd({
+      '@type': 'BuildBase',
+      player: 'p1',
+      order: buildOrder,
+      areaIndex: 1,
+      payment: [],
+      useSpecialDiscount: false,
+    })
+    const rejection = { '@kind': 'NoFriendlyUnitInArea', rule: 'STP-BG-010' } as unknown as Rejection
+    const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    const out = await submitBuildBasePlacement('tarsonis', 1, { 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
+
+    expect(out.kind).toBe('rejected')
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+})
+
+// ── B2 (doc .../iteration5/07), engine commit bf6039b: a per-planet click submits THAT planet's ──
+// own RevealOrder directly — no more "every revealable order across every planet" chooser.
+describe('handleOrderStackClick — per-planet RevealOrder (B2, bf6039b)', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
+    useLiveStore.getState().clear()
+    useChooserStore.getState().close()
+  })
+
+  // `RevealOrder` now names only the (public) `planet` — no `order`/`OrderId` field at all.
+  const reveal = (planet: string): Command => cmd({ '@type': 'RevealOrder', player: 'p1', planet })
+
+  it('a click on planet X submits planet X’s RevealOrder directly, with revealable orders on SEVERAL planets legal', async () => {
+    // p1 owns the top token on both braken and pridewater — before bf6039b this would have opened
+    // a chooser listing both; now each planet's own click resolves to its own command.
+    const wireView = {
+      player: 'p1',
+      orderStacks: [
+        { key: 'braken', value: [{ owner: 'p1' }] },
+        { key: 'pridewater', value: [{ owner: 'p1' }] },
+      ],
+    } as unknown as WirePlayerView
+    const brakenReveal = reveal('braken')
+    const pridewaterReveal = reveal('pridewater')
+    const legal = [brakenReveal, pridewaterReveal]
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireView, index())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+
+    const acted = handleOrderStackClick('braken')
+    expect(acted).toBe(true)
+    await Promise.resolve() // submitAndReport's fire-and-forget
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit).toHaveBeenCalledWith(brakenReveal) // planet X's own command, submitted verbatim
+    expect(useChooserStore.getState().request).toBeNull() // no chooser — direct submit
+  })
+
+  it('a click on planet X still resolves to X when clicking the OTHER revealable planet first', async () => {
+    const wireView = {
+      player: 'p1',
+      orderStacks: [
+        { key: 'braken', value: [{ owner: 'p1' }] },
+        { key: 'pridewater', value: [{ owner: 'p1' }] },
+      ],
+    } as unknown as WirePlayerView
+    const pridewaterReveal = reveal('pridewater')
+    const legal = [reveal('braken'), pridewaterReveal]
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireView, index())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+
+    const acted = handleOrderStackClick('pridewater')
+    expect(acted).toBe(true)
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit).toHaveBeenCalledWith(pridewaterReveal)
+  })
+
+  it('falls back to the chooser (nothing submitted) when a planet has no RevealOrder offer', () => {
+    const wireView = {
+      player: 'p1',
+      orderStacks: [{ key: 'braken', value: [{ owner: 'p2' }] }], // p1 does not own the top token
+      state: { flow: { stack: [] } },
+    } as unknown as WirePlayerView
+    const legal: Command[] = [] // nothing legal at all
+    useLiveStore.getState().setProjection(wireView, index())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+
+    const acted = handleOrderStackClick('braken')
+
+    expect(acted).toBe(false) // orderStackActionable returns null — nothing to do here
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  it('submits directly with no chooser when exactly one reveal is legal (single revealable planet)', async () => {
+    const wireView = {
+      player: 'p1',
+      orderStacks: [{ key: 'braken', value: [{ owner: 'p1' }] }],
+    } as unknown as WirePlayerView
+    const legal = [reveal('braken')]
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireView, index())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+
+    const acted = handleOrderStackClick('braken')
+    expect(acted).toBe(true)
+    await Promise.resolve() // submitAndReport's fire-and-forget
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  // PLAN-BG-060: the order's TYPE stays hidden until it flips. Prove the whole click→submit path
+  // never surfaces it — the submitted command carries only `@type`/`player`/`planet`.
+  it('never surfaces the order’s type anywhere on the reveal path', async () => {
+    const wireView = {
+      player: 'p1',
+      orderStacks: [{ key: 'braken', value: [{ owner: 'p1' }] }],
+    } as unknown as WirePlayerView
+    const legal = [reveal('braken')]
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireView, index())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+
+    handleOrderStackClick('braken')
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    const submitted = submit.mock.calls[0]![0] as unknown as Record<string, unknown>
+    expect(Object.keys(submitted).sort()).toEqual(['@type', 'planet', 'player'])
+    expect(submitted['order']).toBeUndefined()
+    expect(submitted['type']).toBeUndefined()
+  })
+})
+
+// ── Defect #6 (reported from real play): "after an order has been revealed, clicking it again ──
+// should show a dropdown modal with execute or take event card options."
+//
+// The wire data below is VERBATIM from a running server (schemaVersion 31, engine bf6039b),
+// captured immediately after a `RevealOrder` was accepted:
+//
+//   flow.stack head : {"@kind":"ExecutionFrame","current":"player2",
+//                      "revealed":{"owner":"player2","type":"MOBILIZE","special":false,"index":1}}
+//   orderStacks     : [{"key":"bhekar_ro","value":[…,{"owner":"player2"}]}]   ← token still there
+//   legal-commands  : ExecuteOrder + TakeEventCardOption, both naming that same OrderId
+//
+// Two facts this pins, both of which the affordance depends on and neither of which is obvious:
+//  1. the revealed order's token is NOT popped from `orderStacks` by the reveal, so
+//     `viewerOwnsTopOrder` still anchors the follow-up to the planet the player just clicked;
+//  2. `RevealOrder` is gone from `legal` once used, so `orderStackActionable` falls through its
+//     `reveal` branch to `follow` rather than re-submitting a reveal the engine would refuse.
+describe('handleOrderStackClick — the post-reveal follow-up chooser (defect #6)', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'player2', mapLive: true, pendingConfirm: null })
+    useLiveStore.getState().clear()
+    useChooserStore.getState().close()
+  })
+
+  const REVEALED_ORDER = { owner: 'player2', type: 'MOBILIZE', special: false, index: 1 }
+
+  /** The wire view exactly as the server renders it to the revealing seat, post-reveal. */
+  function postRevealView(): WirePlayerView {
+    return {
+      player: 'player2',
+      orderStacks: [
+        {
+          key: 'bhekar_ro',
+          value: [{ owner: 'player1' }, { owner: 'player2' }, { owner: 'player1' }, { owner: 'player2' }],
+        },
+      ],
+      state: {
+        flow: {
+          stack: [{ '@kind': 'ExecutionFrame', current: 'player2', revealed: REVEALED_ORDER }],
+        },
+      },
+    } as unknown as WirePlayerView
+  }
+
+  const EXECUTE = cmd({ '@type': 'ExecuteOrder', player: 'player2', order: REVEALED_ORDER })
+  const TAKE_EVENT_CARD = cmd({
+    '@type': 'TakeEventCardOption',
+    player: 'player2',
+    order: REVEALED_ORDER,
+  })
+
+  it('offers BOTH execute and take-event-card in the chooser, verbatim', () => {
+    useLiveStore.getState().setProjection(postRevealView(), index())
+    useLiveStore.getState().setLegal([EXECUTE, TAKE_EVENT_CARD], 1, 'player2')
+
+    const acted = handleOrderStackClick('bhekarro', { x: 120, y: 240 })
+
+    expect(acted).toBe(true)
+    const request = useChooserStore.getState().request
+    expect(request?.candidates).toEqual([EXECUTE, TAKE_EVENT_CARD])
+    // Select, never construct: the very objects the server offered.
+    expect(request?.candidates[0]).toBe(EXECUTE)
+    expect(request?.candidates[1]).toBe(TAKE_EVENT_CARD)
+    expect(request?.screenX).toBe(120)
+    expect(request?.screenY).toBe(240)
+  })
+
+  it('direct-submits when only ONE follow-up is legal — the same rule the reveal branch uses', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(postRevealView(), index())
+    useLiveStore.getState().setLegal([EXECUTE], 1, 'player2')
+
+    const acted = handleOrderStackClick('bhekarro')
+    expect(acted).toBe(true)
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit).toHaveBeenCalledWith(EXECUTE)
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  it('is inert on a planet whose top token the viewer does not own', () => {
+    const view = postRevealView() as unknown as { orderStacks: { key: string; value: unknown[] }[] }
+    view.orderStacks[0]!.value = [{ owner: 'player1' }] // p1's token on top now
+    useLiveStore.getState().setProjection(view as unknown as WirePlayerView, index())
+    useLiveStore.getState().setLegal([EXECUTE, TAKE_EVENT_CARD], 1, 'player2')
+
+    expect(handleOrderStackClick('bhekarro')).toBe(false)
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  it('is inert once the reveal is no longer pending (the frame moved on)', () => {
+    const view = postRevealView() as unknown as {
+      state: { flow: { stack: Record<string, unknown>[] } }
+    }
+    // A MobilizeFrame now sits above the ExecutionFrame — the follow-up moment has passed.
+    view.state.flow.stack = [
+      { '@kind': 'MobilizeFrame', order: REVEALED_ORDER, planet: 'bhekar_ro', recallUsed: false },
+      { '@kind': 'ExecutionFrame', current: 'player2', revealed: REVEALED_ORDER },
+    ]
+    useLiveStore.getState().setProjection(view as unknown as WirePlayerView, index())
+    useLiveStore.getState().setLegal([EXECUTE, TAKE_EVENT_CARD], 1, 'player2')
+
+    expect(handleOrderStackClick('bhekarro')).toBe(false)
+  })
+
+  it('a still-legal RevealOrder for the SAME planet wins over the follow-up branch', () => {
+    // Ordering guard: the reveal branch is checked first on purpose (a planet with an un-revealed
+    // top token must still reveal, even while some other order is mid-follow-up).
+    const revealHere = cmd({ '@type': 'RevealOrder', player: 'player2', planet: 'bhekar_ro' })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(postRevealView(), index())
+    useLiveStore.getState().setLegal([revealHere, EXECUTE, TAKE_EVENT_CARD], 1, 'player2')
+
+    expect(handleOrderStackClick('bhekarro')).toBe(true)
+    expect(useChooserStore.getState().request).toBeNull()
+    expect(submit).toHaveBeenCalledWith(revealHere)
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// liveLabelCtx — the chooser popover's LabelCtx must carry `view`
+//
+// Live defect (label-verification, iteration 5): the console-core fix (sc-console commit
+// `1f6c0ae`) makes `labelCommand` print a unit's CURRENT area — `Zergling #1 a1` — by reading
+// `ctx.view.state.units`, never the command's own `destAreaIndex` (that's where the unit is
+// GOING, not where it is). But `liveLabelCtx()` here built its `LabelCtx` from `catalog` +
+// `routes` only — `wireView` sat right there in `useLiveStore` and was never threaded through as
+// `view`, so the fix was silently inert for every `CommandChooser` popover row: the area suffix
+// the user asked for never actually rendered in the browser, no matter how correct sc-console's
+// own fix was. Verified end-to-end against a real server before this test was written — see
+// docs/agents/tasks/iteration5/label-verification.md.
+// ─────────────────────────────────────────────────────────────────────────────
+describe('liveLabelCtx threads the live view through — unit labels get their `a<N>` area suffix', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'player1', mapLive: true })
+    useLiveStore.getState().clear()
+    setLiveSession(null)
+  })
+
+  function wireViewWithUnits(): WirePlayerView {
+    return {
+      state: {
+        routes: [],
+        units: [
+          {
+            key: { type: 'zerg_hydralisk', index: 1 },
+            value: { id: { type: 'zerg_hydralisk', index: 1 }, controller: 'player1', planet: 'braken', areaIndex: 0 },
+          },
+          {
+            key: { type: 'zerg_hydralisk', index: 2 },
+            value: { id: { type: 'zerg_hydralisk', index: 2 }, controller: 'player1', planet: 'helios', areaIndex: 1 },
+          },
+        ],
+      },
+    } as unknown as WirePlayerView
+  }
+
+  it('carries the projected wireView as `LabelCtx.view`', () => {
+    const wire = wireViewWithUnits()
+    useLiveStore.getState().setProjection(wire, index())
+
+    expect(liveLabelCtx().view).toBe(wire)
+  })
+
+  it('`view` is `undefined` (not `null`) before any projection lands', () => {
+    expect(useLiveStore.getState().wireView).toBeNull()
+    expect(liveLabelCtx().view).toBeUndefined()
+  })
+
+  it('REGRESSION: labelCommand, given liveLabelCtx(), names the area the unit is CURRENTLY in — never the destination', () => {
+    useLiveStore.getState().setProjection(wireViewWithUnits(), index())
+    const ctx = liveLabelCtx()
+
+    // hydralisk #1 stands in area 0 right now; this MoveUnit is sending it to area 2. The label
+    // must say `a0` (current), never `a2` (destination) and never omit the suffix entirely.
+    const move = cmd({ '@type': 'MoveUnit', player: 'player1', unit: u('zerg_hydralisk', 1), destAreaIndex: 2 })
+    const label = labelCommand(move, ctx)
+    expect(label).toContain('a0')
+    expect(label).not.toContain('a2')
+
+    // hydralisk #2 stands in area 1.
+    const transport = cmd({
+      '@type': 'TransportUnit',
+      player: 'player1',
+      order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 1 },
+      unit: u('zerg_hydralisk', 2),
+      route: 0,
+      destAreaIndex: 0,
+    })
+    expect(labelCommand(transport, ctx)).toContain('a1')
   })
 })

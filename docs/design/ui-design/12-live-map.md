@@ -66,8 +66,13 @@ payment-confirm flow for `BuildUnit`. Rejections render the server's own explana
 **What's still console-only** (the prompt's own scope guard — "where the UI already supports it"):
 combat/battle UI, Setup's `PlacePlanet`/`PlaceZAxisRoute`/`PlaceStartingForces` gestures (the map
 *renders* the growing galaxy live; placing it stays console-driven), tech purchase
-(`PurchaseBuildingOrModule`), and `PassBuildStep`/`PassMobilizeStep` (no map affordance for "pass").
-See [`10-known-limitations.md`](./10-known-limitations.md) for the full open-items list.
+(`PurchaseBuildingOrModule`), and `PassMobilizeStep` (no map affordance for "pass"). **Update,
+Iteration 5** (doc `.../iteration5/09-build-overlay-step-flow.md`, [§13.11](./13-build-modal.md)):
+`PassBuildStep` is no longer console-only — the Build overlay's Next-step button submits it
+directly, and the overlay's own PAGE is now derived from the same `BuildFrame.step` the console
+reads, so the two never disagree about which sub-step is showing. `PurchaseBuildingOrModule` itself
+(the Buildings/Modules tile content) remains console-only for now — see §13.11's placeholder-seam
+note. See [`10-known-limitations.md`](./10-known-limitations.md) for the full open-items list.
 
 ### 12.2 The projection layer (`src/live/projection/`)
 
@@ -387,7 +392,7 @@ export interface GestureMatch {
 |---|---|---|
 | `matchUnitDrop` | Unit-group token dropped on an area | Same planet ⇒ `MoveUnit` (unit ∈ group, `destAreaIndex` match); different planet ⇒ `TransportUnit` whose route reaches the drop planet (several legal routes ⇒ chooser) |
 | `matchPlaceOrder` | Planet click (Planning) | The ≤3 legal `PlaceOrder` variants for that planet |
-| `matchRevealOrder` | Top order-stack token click | The legal `RevealOrder` whose order sits on that planet's stack, via `resolveRevealOrderPlanet` |
+| `matchRevealOrder` | Top order-stack token click | The legal `RevealOrder` for that planet, filtered structurally on `c.planet` (engine commit `bf6039b`, doc .../iteration5/07 §B2 — see below) |
 | `matchRevealedFollowUp` | Same stack, post-reveal | Every legal `ExecuteOrder`/`TakeEventCardOption` (the legal set only ever contains the current reveal's follow-ups) |
 | `matchPlaceBase` / `matchDeclineBase` | Setup area click | The legal `PlaceBase` for that planet+area, plus `DeclineBasePlacement` where legal |
 | `matchBuildUnitDrop` | Buildable-unit tile dropped on an area (DOM→scene) — **[Iteration 4]** also reused verbatim, unchanged, by the parking-space → map unit placement below (its `topFrame(wireView)` gate already IS the "only during an actual building command" restriction that gesture needs) | The legal `BuildUnit` for that unit type + area, gated on the drop planet being the open `BuildFrame`'s planet |
@@ -395,9 +400,16 @@ export interface GestureMatch {
 | `submitDirect(session, cmd)` | (the one impure function) | Wraps `session.submit()`, classifies into `{kind:'ok'}` / `{kind:'rejected', rejection}` / `{kind:'error', message}` |
 | `submitBuildPlacement` (`liveGestures.ts`, **Iteration 4, item 5, NEW**) | Parking-space cart item (`kind: 'unit'`) dropped on an area, the SECOND DOM→scene drop this repo builds | Matches via `matchBuildUnitDrop` (above) exactly like the `BuildableUnits` tile drop, but **deviates** from every other gesture in this file: it AWAITS the outcome and returns it to its caller (`hud/build/placementDrag.ts`) instead of fire-and-forget, so the caller can roll the parking cart back on rejection; and it composes the wire payment itself from the build overlay's staged workers (`live/buildPayment.ts`'s `stagedToPaymentWire` + core's `withPayment`) and calls `submitDirect` directly, rather than routing an editable `BuildUnit` through `openConfirmFor` (§12.5) the way `submitBuildDrop` still does — see §12.10/[`08-deviations.md`](./08-deviations.md) for why (the player already composed the payment on the map, so routing through the console would ask the same question twice) |
 
-`resolveRevealOrderPlanet` reimplements the orderStacks-flattening convention `core`'s own
-`labels.ts` (`orderPlanetName`) uses — see §12.10 for why it's a local reimplementation rather than
-a barrel addition. `matchBuildUnitDrop` deviates from the plan's sketched `(legal, index, gesture)`
+**Historical note, now resolved:** `matchRevealOrder` originally could not match a click to a
+planet at all — `RevealOrder` named the order by `OrderId`, which bakes in the face-down order's
+type (hidden from every viewer including its own owner, `PLAN-BG-060`), so every legal reveal had
+to be offered as one undifferentiated chooser regardless of which planet was clicked. A planned
+`core`-barrel helper (`resolveRevealOrderPlanet`) to reconstruct the join was never built — two
+attempts at a local reimplementation were tried and reverted instead (doc .../iteration5/07 §B2 has
+the full history; [`10-known-limitations.md`](./10-known-limitations.md) tracks it). Engine commit
+`bf6039b` removed the limitation at its root: `RevealOrder` now names only the (public) `planet`,
+so `matchRevealOrder` filters `legal` on `c.planet === engineId` directly — a plain structural
+match, no reconstruction, no barrel addition needed. `matchBuildUnitDrop` deviates from the plan's sketched `(legal, index, gesture)`
 signature: `BuildUnit`'s wire shape carries no `planet` field, only `areaIndex` — meaningless without
 knowing *which* planet's `BuildFrame` is currently open — so it takes the wire `WirePlayerView`
 instead of `ProjectionIndex` and checks `topFrame(view).planet` before filtering by unit+area
@@ -715,7 +727,7 @@ own "extends" note above applies — the strongest regression net for mock mode.
 |---|---|---|
 | A real `EngineClient` backed by the session, routing commands through `sendCommand`/`getLegalCommands` | `EngineClient` stays the view/catalog seam **only**; commands go through `commandBridge.ts`, which talks `core` types directly | The ui `Command` envelope is a lossy placeholder; forcing typed wire commands through it would add translation for zero benefit (§12.3.2) |
 | `matchBuildUnitDrop(legal, index, gesture)` | `matchBuildUnitDrop(legal, wireView, gesture)` | `BuildUnit` carries no `planet` field; only `topFrame(view).planet` (the open `BuildFrame`) disambiguates which planet's area-indices apply (§12.4) |
-| A small hand-authored table for `resolveRevealOrderPlanet`, preferring a `core` barrel addition | Implemented locally in `commandBridge.ts`, never added to the barrel | The barrel wasn't touched this milestone — confirmed by `ui-console`'s own git history, which shows no `src/core/index.ts` commits after the Phase-2 merge; the local reimplementation is tested against the same fixtures `core`'s own `labels.ts` uses |
+| A small hand-authored table for `resolveRevealOrderPlanet`, preferring a `core` barrel addition | **Superseded, engine commit `bf6039b`.** Never built as a table at all — two attempts at a local reconstruction were tried and reverted (doc .../iteration5/07 §B2), and the interim console-side answer was an honest "this list isn't planet-scoped" chooser warning, not a resolver. The engine later removed the need for any join: `RevealOrder` now names only the `planet`, so `matchRevealOrder` is a plain structural filter, same shape as every other planet-targeted matcher | The barrel question is moot — there is no type↔planet join left to resolve, client-side or barrel-side |
 | One-drag-semantics and optimistic-vs-reseed left as "implementer's choice, pick one" | One drag = one unit; **no optimism** — submit and let the re-seed move the token | A documented decision, not a gap — see §12.4.1/§12.4.2 |
 | `CommandChooser` reuses `common/Modal.tsx` conventions/pop layer | Self-contained popover under `src/live/hud/`, not reusing `Modal` | The `live → hud` import edge is forbidden by the boundary (§12.6); `Modal` also auto-closes on any outside click/Escape, which the chooser does want (unlike the console panel), so the divergence is intentional either way |
 | A generic `useLiveAccepts()` hook from `src/live/` | Split into plain `getState()`-reading functions (`liveGestures.ts`, no React) plus separate reactive hooks (`liveReact.ts`) | Keeps the hot-path `accepts` predicate allocation-free and Fast-Refresh-clean (a file that exports only hooks) |

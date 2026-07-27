@@ -3,7 +3,7 @@
  * module only resolves paths (+ supplies the source lists `scripts/prep-assets.mjs` copies
  * from) — the modal component itself is built separately.
  *
- * Covers three art families, all sourced from `../assets/main/<race>/<leader>/marker/`:
+ * Covers four art families, all sourced from `../assets/main/<race>/<leader>/marker/`:
  *   - the per-leader worker-marker jpg (`special/worker.jpg`) — a DIFFERENT file/namespace from
  *     the pre-existing shared `markers/special/worker.png` (`WORKER_RESOURCE_FILES` in
  *     `scripts/prep-assets.mjs`, Arcturus's own worker art reused as a race-generic compact-panel
@@ -20,7 +20,14 @@
  *   - the shared resource-cost marker jpg (`main/shared/marker/planetary/resources/
  *     resourcemarkers.jpg`) — one file, no per-leader/per-race variant, the printed
  *     crystal/gas-cost icon strip used to show a buildable's price.
+ *   - the per-race module-marker jpgs (`modules/<file>.jpg`, doc 09 §3.3/§3.4) — the three
+ *     base-game `ModuleType`s' filenames (`moduleMarkerIcons.ts`'s `moduleMarkerFile`), skipping
+ *     Zerg's absent Supply module. RAW copy only (see `moduleMarkerIcons.ts`'s trailing doc
+ *     comment for why a processed front-face icon isn't produced yet — these are confirmed
+ *     TWO-SIDED scans, same as the building markers, just with per-leader colour-bar hues the
+ *     existing crop's black-seam detector doesn't fire on).
  *
+
  * Mirrors `src/scene/map/tokens/transportArt.ts` / `baseMarkerAssets.ts`'s shape: hand-maintained
  * source-dir/file tables plus pure resolvers. Unlike those two (which take an already-validated
  * `LeaderSlug`), `factionWorkerArt`/`buildingMarkerArt` accept a plain `string` and validate
@@ -32,6 +39,7 @@
 import { DEFAULT_LEADER_SLUG, LEADER_SLUGS, RACE_BY_SLUG } from '../../state/factions.ts'
 import type { LeaderSlug } from '../../state/factions.ts'
 import type { Race } from '../../engine/types'
+import { MODULE_TYPES, moduleMarkerFile } from './moduleMarkerIcons.ts'
 
 const LEADER_SLUG_SET: ReadonlySet<string> = new Set(LEADER_SLUGS)
 
@@ -147,6 +155,54 @@ export function transportIconArt(leaderSlug: string | undefined): string {
 export function buildingMarkerFrontArt(leaderSlug: string | undefined, fileName: string): string {
   const stem = fileName.replace(/\.[^./]+$/, '')
   return `/assets/markers/buildings/${resolveLeaderSlug(leaderSlug)}/${stem}-front.png`
+}
+
+// --- module markers, copied per leader (doc 09 §3.3/§3.4) ---
+//
+// RAW two-sided scans, same `main/<race>/<leader>/marker/modules/*.jpg` family `base.jpg`
+// (`baseMarkerAssets.ts`) already comes from — confirmed two-sided by actually decoding pixels,
+// NOT assumed from the file size (see `moduleMarkerIcons.ts`'s trailing doc comment for the full
+// measurement). Unlike the building markers, no processed `-front.png` is produced yet for this
+// family (that needs its own per-leader hand-measurement pass, flagged in that same comment) —
+// these resolvers only cover the raw copy, mirroring `buildingMarkerArt`'s own raw-copy-first
+// history (its `buildingMarkerFrontArt` sibling was added in a LATER pass, iteration 4 Stream A).
+
+/** `leader`'s race-appropriate module-marker filenames, in `MODULE_TYPES` order, skipping any
+ *  type that race prints no art for (currently only Zerg's Supply module — `moduleMarkerFile`'s
+ *  own `MOD-BG-020` exception, not duplicated here). */
+export function moduleMarkerFilesForLeader(leader: LeaderSlug): readonly string[] {
+  const race = RACE_BY_SLUG[leader]
+  return MODULE_TYPES.map((type) => moduleMarkerFile(race, type)).filter((file) => file !== '')
+}
+
+/** The source file `scripts/prep-assets.mjs` copies for `leader`'s `fileName` module marker
+ *  (e.g. `moduleMarkerSourceFile('aldaris', 'goldmodule.jpg')`). */
+export function moduleMarkerSourceFile(leader: LeaderSlug, fileName: string): string {
+  return `main/${BUILD_ASSET_LEADER_DIR[leader]}/marker/modules/${fileName}`
+}
+
+/** `(leaderSlug, fileName)` -> the public asset path `scripts/prep-assets.mjs` copies that module
+ *  marker to (e.g. `moduleMarkerArt('aldaris', 'goldmodule.jpg')` ->
+ *  `/assets/markers/modules/aldaris/goldmodule.jpg`). Never throws (see header — an unrecognized/
+ *  empty `leaderSlug` falls back to `DEFAULT_LEADER_SLUG`; `fileName` is passed through as-is). */
+export function moduleMarkerArt(leaderSlug: string | undefined, fileName: string): string {
+  return `/assets/markers/modules/${resolveLeaderSlug(leaderSlug)}/${fileName}`
+}
+
+/** `(leaderSlug, fileName)` -> the public path of that module marker's PROCESSED front-face-only
+ *  icon (doc `10-known-limitations.md`'s "module/base marker art needs its own crop pass", closed
+ *  by `moduleBaseFrontCrop.ts`'s hand-verified crop table — see that module's header for the full
+ *  measurement). Mirrors `buildingMarkerFrontArt` exactly: back face + colour bar dropped, trimmed
+ *  to content bbox, background-keyed to alpha, resized to fit 512x512 — e.g.
+ *  `moduleMarkerFrontArt('aldaris', 'goldmodule.jpg')` ->
+ *  `/assets/markers/modules/aldaris/goldmodule-front.png`. Never throws (falls back to
+ *  `DEFAULT_LEADER_SLUG`), but this resolver alone does NOT guarantee the processed file actually
+ *  exists — a caller that needs to know that should check `moduleBaseFrontCropRect(leader,
+ *  fileName)` first (`undefined` there means `prep-assets.mjs` never produced this path, and the
+ *  caller should fall back to `moduleMarkerArt`'s raw scan instead — see `BuildingModal.tsx`). */
+export function moduleMarkerFrontArt(leaderSlug: string | undefined, fileName: string): string {
+  const stem = fileName.replace(/\.[^./]+$/, '')
+  return `/assets/markers/modules/${resolveLeaderSlug(leaderSlug)}/${stem}-front.png`
 }
 
 // --- shared resource-cost marker (no per-leader/per-race variant) ---

@@ -1,14 +1,17 @@
 import { describe, it, expect } from 'vitest'
 import {
   addPlacedItem,
+  blockingModalRects,
   dropPositionInRect,
+  isSubmitRelease,
   movePlacedItem,
   nextPlacedItemId,
   placedItemsToBuildItems,
   removePlacedItem,
   restorePlacedItem,
 } from './buildComposition'
-import type { PlacedItem } from './buildComposition'
+import type { DropRect, PlacedItem, PlacementModalRect } from './buildComposition'
+import { BUILDING_PLACEMENT, PARKING_PLACEMENT, RESOURCE_BUILD_PLACEMENT } from './buildLayout'
 import { useBuildStore } from './buildStore'
 
 const item = (over: Partial<PlacedItem> = {}): PlacedItem => ({
@@ -94,6 +97,71 @@ describe('placedItemsToBuildItems', () => {
   it('maps an empty cart to an empty BuildItem list', () => {
     expect(placedItemsToBuildItems([])).toEqual([])
   })
+
+  // ── Iteration 5, Stream 8 part C (doc 09 §5) ─────────────────────────────────────────────────
+
+  it('projects building/module/base, preserving the composite moduleDefId (never stringified)', () => {
+    const items: PlacedItem[] = [
+      item({ id: '4', kind: 'building', buildingDefId: 'terran_barracks_2' }),
+      item({ id: '5', kind: 'module', moduleDefId: { race: 'terran', type: 'SUPPLY' } }),
+      item({ id: '6', kind: 'base' }),
+    ]
+    expect(placedItemsToBuildItems(items)).toEqual([
+      { kind: 'building', buildingDefId: 'terran_barracks_2' },
+      { kind: 'module', moduleDefId: { race: 'terran', type: 'SUPPLY' } },
+      { kind: 'base' },
+    ])
+  })
+
+  it('degrades a building with a missing buildingDefId to the empty-string id (no throw)', () => {
+    expect(placedItemsToBuildItems([item({ kind: 'building' })])).toEqual([
+      { kind: 'building', buildingDefId: '' },
+    ])
+  })
+
+  it('degrades a module with a missing moduleDefId (no throw)', () => {
+    expect(placedItemsToBuildItems([item({ kind: 'module' })])).toEqual([
+      { kind: 'module', moduleDefId: { race: 'terran', type: '' } },
+    ])
+  })
+})
+
+// ── §6 drop semantics: isSubmitRelease (doc 09 §6) ─────────────────────────────────────────────
+
+describe('isSubmitRelease', () => {
+  const parkingRect: DropRect = { left: 0, top: 0, width: 100, height: 100 }
+  const otherModal: DropRect = { left: 200, top: 200, width: 100, height: 100 }
+
+  it('is false when the release is inside the parking rect', () => {
+    expect(isSubmitRelease(parkingRect, [], 50, 50)).toBe(false)
+  })
+
+  it('is false when the release is over another hud-modal (outside the parking rect)', () => {
+    expect(isSubmitRelease(parkingRect, [otherModal], 250, 250)).toBe(false)
+  })
+
+  it('is true when the release is outside the parking rect and outside every other modal — "over the map"', () => {
+    expect(isSubmitRelease(parkingRect, [otherModal], 500, 500)).toBe(true)
+  })
+
+  it('checks every modal in the list, not just the first', () => {
+    const modalA: DropRect = { left: 200, top: 200, width: 50, height: 50 }
+    const modalB: DropRect = { left: 400, top: 400, width: 50, height: 50 }
+    expect(isSubmitRelease(parkingRect, [modalA, modalB], 420, 420)).toBe(false) // inside modalB
+    expect(isSubmitRelease(parkingRect, [modalA, modalB], 500, 500)).toBe(true) // outside both
+  })
+
+  it('a null parkingRect (no parking modal mounted) degrades to "cannot tell, never fire"', () => {
+    expect(isSubmitRelease(null, [], 500, 500)).toBe(false)
+  })
+
+  it('the parking rect boundary itself still counts as inside (matches dropPositionInRect\'s inclusive edges)', () => {
+    expect(isSubmitRelease(parkingRect, [], 100, 100)).toBe(false)
+  })
+
+  it('an empty modals list never blocks a release that is already outside the parking rect', () => {
+    expect(isSubmitRelease(parkingRect, [], 9999, 9999)).toBe(true)
+  })
 })
 
 describe('dropPositionInRect', () => {
@@ -160,5 +228,79 @@ describe('buildStore.restoreItem', () => {
     expect(useBuildStore.getState().items).toEqual([])
     useBuildStore.getState().restoreItem(captured)
     expect(useBuildStore.getState().items).toEqual([captured])
+  })
+})
+
+
+// ── §6 drop semantics, corrected: the REAL screen geometry (live defect after Iteration 5) ─────
+//
+// Doc 09 §6's "not over any other `.hud-modal`" was applied to every mounted panel — including the
+// three that fade to `opacity: 0.18` + `pointer-events: none` for the duration of the drag so the
+// player can see and aim at the board through them (`hud-modal--placement-drag`, doc 04 §4.2).
+// The rects below are the SHIPPED placements from `buildLayout.ts`, resolved at a 1600×900
+// viewport: between them they leave only a narrow centre-bottom band, so a well-aimed drop onto a
+// planet anywhere else was discarded silently — no toast, no message, nothing.
+
+const VW = 1600 / 100
+const VH = 900 / 100
+
+/** Resolve a `ModalPlacement`'s vw/vh strings to a screen rect at 1600×900. */
+function rectOf(p: { top: string; left: string; right: string; width: string; height: string }): DropRect {
+  const num = (s: string) => Number.parseFloat(s)
+  const width = num(p.width) * VW
+  const left = p.left === 'auto' ? 1600 - num(p.right) * VW - width : num(p.left) * VW
+  return { left, top: num(p.top) * VH, width, height: num(p.height) * VH }
+}
+
+const RESOURCES_RECT = rectOf(RESOURCE_BUILD_PLACEMENT as never)
+const BUILDING_RECT = rectOf(BUILDING_PLACEMENT as never)
+const PARKING_RECT = rectOf(PARKING_PLACEMENT as never)
+
+function faded(rect: DropRect): PlacementModalRect {
+  return { ...rect, fadedForPlacementDrag: true }
+}
+function opaque(rect: DropRect): PlacementModalRect {
+  return { ...rect, fadedForPlacementDrag: false }
+}
+
+describe('blockingModalRects (the real-geometry regression)', () => {
+  it('a release over the faded Resources panel — a planet at 20vw/60vh — SUBMITS', () => {
+    const x = 20 * VW
+    const y = 60 * VH
+    // Sanity: that point really is inside the shipped Resources placement.
+    expect(dropPositionInRect(RESOURCES_RECT, x, y)).not.toBeNull()
+
+    const modals = [faded(RESOURCES_RECT), faded(BUILDING_RECT)]
+    expect(isSubmitRelease(PARKING_RECT, blockingModalRects(modals), x, y)).toBe(true)
+  })
+
+  it('a release over the faded Building panel — a planet at 85vw/70vh — SUBMITS', () => {
+    const x = 85 * VW
+    const y = 70 * VH
+    expect(dropPositionInRect(BUILDING_RECT, x, y)).not.toBeNull()
+
+    const modals = [faded(RESOURCES_RECT), faded(BUILDING_RECT)]
+    expect(isSubmitRelease(PARKING_RECT, blockingModalRects(modals), x, y)).toBe(true)
+  })
+
+  it('an OPAQUE modal still swallows the release — doc 09 §6\'s intent is intact', () => {
+    const x = 20 * VW
+    const y = 60 * VH
+    const modals = [opaque(RESOURCES_RECT), faded(BUILDING_RECT)]
+    expect(isSubmitRelease(PARKING_RECT, blockingModalRects(modals), x, y)).toBe(false)
+  })
+
+  it('the parking rect itself still snaps back, faded or not — a release back into the cart', () => {
+    const x = PARKING_RECT.left + PARKING_RECT.width / 2
+    const y = PARKING_RECT.top + PARKING_RECT.height / 2
+    const modals = [faded(RESOURCES_RECT), faded(BUILDING_RECT)]
+    expect(isSubmitRelease(PARKING_RECT, blockingModalRects(modals), x, y)).toBe(false)
+  })
+
+  it('keeps every non-faded rect and drops every faded one, order preserved', () => {
+    const a: PlacementModalRect = { left: 0, top: 0, width: 10, height: 10, fadedForPlacementDrag: false }
+    const b: PlacementModalRect = { left: 20, top: 0, width: 10, height: 10, fadedForPlacementDrag: true }
+    const c: PlacementModalRect = { left: 40, top: 0, width: 10, height: 10, fadedForPlacementDrag: false }
+    expect(blockingModalRects([a, b, c])).toEqual([a, c])
   })
 })

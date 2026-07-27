@@ -175,6 +175,30 @@ export function resolveBuildPlacementTarget(
 }
 
 /**
+ * [Iteration 5, Stream 8 part C — doc 09 §4] A parked BASE release's raycast — doc 09 §4 names
+ * this explicitly: "reuse `resolveBuildPlacementTarget`'s raycast." A base has no `unitDefId`
+ * (there's exactly one purchasable base per order, no per-thing id to compare), but
+ * `findBuildDropTarget`'s `unitDefId` parameter is only ever read for the `requireAccepts: true`
+ * branch (`handleBuildUnitDrop`'s `{kind:'buildUnit', id: unitDefId}` payload, fed to `t.accepts`)
+ * — with `requireAccepts: false` (this call), candidates are filtered STRUCTURALLY on
+ * `planetId`/`areaIndex` alone and the id is never read at all. So this is a thin, honestly-named
+ * wrapper around the exact same shared search `resolveBuildPlacementTarget` uses, not a
+ * reimplementation — a real empty string would be just as inert here as any other value, but
+ * naming the parameter away entirely reads better at this call site than passing one that means
+ * nothing.
+ */
+export function resolveBasePlacementTarget(clientX: number, clientY: number): PlacementTarget | null {
+  const hit = findBuildDropTarget('', clientX, clientY, false)
+  if (!hit || hit.planetId === undefined || hit.areaIndex === undefined) return null
+  return {
+    targetId: hit.targetId,
+    uiPlanetId: hit.planetId,
+    areaIndex: hit.areaIndex,
+    ground: hit.ground,
+  }
+}
+
+/**
  * [Iteration 4 follow-up — parking→map transport placement, docs .../iteration4/04 §8] Where a
  * parked-transport release resolved to: the ui route/z-axis snappoint id, for the caller
  * (`hud/build/placementDrag.ts`) to convert to a wire `RouteId` via

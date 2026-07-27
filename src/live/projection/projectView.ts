@@ -179,14 +179,25 @@ function uniqueTopTokenPlanet(wire: WirePlayerView, owner: string): string | und
  *
  * Locating the token WITHOUT rulesEngine PR #4's rejected `orderLocations` field (which would have
  * leaked a face-down order's type↔planet binding, `PLAN-BG-060`):
- *  - `BuildFrame` / `MobilizeFrame` carry their `planet` directly — the executing order's slot is
- *    the top of that planet's stack, always correct, no `OrderId`→planet guess.
- *  - `ExecutionFrame.revealed` (an order revealed but not yet executing — the brief pre-Execute
- *    window, or an immediate-return Research order) carries no planet. Its planet is public (it's
- *    face-up), but the redacted view doesn't expose which planet and we must not fabricate the
- *    binding. It's the acting player's top-of-stack token, so we resolve it only when that player
- *    owns a UNIQUE top token, else leave it face-down until execution. During execution a sub-frame
- *    already covers the same order, so this branch is skipped entirely then.
+ *  - `BuildFrame` / `MobilizeFrame` / `ResearchFrame` each carry their `planet` directly — the
+ *    executing order's slot is the top of that planet's stack, always correct, no `OrderId`→planet
+ *    guess. (`ResearchFrame` was missing here until the defect-#4 regression pass; the engine does
+ *    push one — `engine/reduce/applier/ResearchApplier.java` on `Event.ResearchStarted`, shape
+ *    `Frame.ResearchFrame(OrderId order, PlanetId planet, ResearchStep step, …)` — so a Research
+ *    order's execution is exactly as unambiguous as a Build's, and leaving it out was what made a
+ *    revealed Research order fall through to the guess below and stay face-down all the way to
+ *    `OrderReturned`.)
+ *  - `ExecutionFrame.revealed` (an order revealed but not yet executing — the pre-Execute window)
+ *    carries no planet. Its planet is public (it's face-up), but the redacted view doesn't expose
+ *    which planet and we must not fabricate the binding. It's the acting player's top-of-stack
+ *    token, so we resolve it only when that player owns a UNIQUE top token, else leave it
+ *    face-down until execution. During execution a sub-frame already covers the same order, so
+ *    this branch is skipped entirely then.
+ *
+ * When the guess above stays ambiguous — the ordinary case, since a player usually has several
+ * order stacks topped by their own token — the slot is left `'unknown'` HERE and the missing
+ * planet is supplied downstream by the redacted event log, gated on this same
+ * `ExecutionFrame.revealed`: see `orderRevealSignal.ts` and `OrderSlots.tsx`.
  */
 function revealedSlotKinds(wire: WirePlayerView): Map<string, Map<number, RevealedKind>> {
   const byPlanet = new Map<string, Map<number, RevealedKind>>()
@@ -202,7 +213,11 @@ function revealedSlotKinds(wire: WirePlayerView): Map<string, Map<number, Reveal
   const stack = wire.state.flow.stack
   let executing = false
   for (const frame of stack) {
-    if (frame['@kind'] === 'BuildFrame' || frame['@kind'] === 'MobilizeFrame') {
+    if (
+      frame['@kind'] === 'BuildFrame' ||
+      frame['@kind'] === 'MobilizeFrame' ||
+      frame['@kind'] === 'ResearchFrame'
+    ) {
       markTop(frame.planet, frame.order.type)
       executing = true
     }

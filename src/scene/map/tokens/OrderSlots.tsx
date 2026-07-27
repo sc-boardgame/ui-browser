@@ -61,6 +61,36 @@
  * (repo rule; same idiom as `DragLayer.tsx`/`CameraRig.tsx`). Static (non-revealing) and
  * already-revealed markers render at their rest pose with no animation, exactly as before.
  *
+ * [Live-testing bug fix, defect #4 — "reveal doesn't play the flip, execute does"] The `kind`
+ * this flip keys off used to come ONLY from `projectView.ts`'s `revealedSlotKinds`, whose
+ * pre-execute attribution (`ExecutionFrame.revealed`, a bare `OrderId` with no `planet` field) is
+ * ambiguous whenever the revealing owner has more than one order stack topped by their own token
+ * — the ordinary case, not an edge case. In that (common) case the view-derived `kind` stays
+ * `'unknown'` straight through reveal and only resolves once `Command.ExecuteOrder` pushes an
+ * unambiguous `BuildFrame`/`MobilizeFrame`/`ResearchFrame` — so the flip, keyed on `kind` leaving
+ * `'unknown'`, visibly fired at EXECUTE, never at reveal.
+ *
+ * [Regression fix #4 — "I placed an order in the planning phase and it was immediately revealed,
+ * as a build order even though it was a research order… on some planets"] The first fix for
+ * defect #4 let a per-planet `RedactedEvent.OrderRevealed` signal, scanned out of the growing
+ * event tail, ASSERT revealed-ness on its own whenever the view's `kind` was `'unknown'`. That
+ * signal was never retired, so any planet with an earlier reveal kept it forever and the NEXT
+ * face-down order placed there rendered instantly revealed wearing the PREVIOUS order's type —
+ * and, because the kind then resolved at PLACEMENT, the `'unknown'`→known transition was spent
+ * before the player ever clicked reveal, so the flip regressed to firing at execute again. One
+ * bug, both reported symptoms. `OrderMarkerStack` below now computes `kind` via the re-polarized
+ * `effectiveOrderKind` (`live/projection/orderRevealSignal.ts`): the VIEW decides whether anything
+ * is revealed (`ExecutionFrame.revealed`, via `usePendingOrderReveal` — `null` outside the
+ * Execution Phase, so nothing can render revealed during Planning), and the event log only
+ * supplies WHICH PLANET that view-reported reveal landed on. Signals are additionally retired from
+ * the tail by `OrderPlaced`/`OrderReturned`/a new round. See that module's header for the full
+ * rule.
+ *
+ * `ExecuteOrder` deliberately gets no special handling here: it emits no `OrderRevealed` of its
+ * own, so by the time it lands, `kind` has already resolved and stays exactly the same value —
+ * no second flip, no other visual change. That is the deliberate choice for what execute does
+ * INSTEAD of flipping: nothing — the order was already shown revealed the moment it truly was.
+ *
  * [Face-down orientation fix — user request #2] The face-down rest pose is now leader-aware: see
  * `orderMarkerPose`/`orderMarkerFaceDownSpinY` in `orderMarkerAssets.ts`. Leaders with an
  * asymmetric back cap (e.g. the Overmind's zerg face) get an in-plane 180° spin that rights it;
@@ -98,7 +128,8 @@ import type { ThreeEvent } from '@react-three/fiber'
 import type { OrderSlot, PlanetId } from '../../../engine/types'
 import { useGameStore } from '../../../state/gameStore'
 import { handleOrderStackClick } from '../../../live/liveGestures'
-import { useOrderStackClickable } from '../../../live/liveReact'
+import { useLiveOrderReveal, useOrderStackClickable, usePendingOrderReveal } from '../../../live/liveReact'
+import { effectiveOrderKind } from '../../../live/projection/orderRevealSignal'
 import {
   TOKEN_Y,
   ORDER_MARKER_STACK_DY,
@@ -177,6 +208,15 @@ export function OrderMarkerStack({
   const clickable = useOrderStackClickable(planetId)
   const topIndex = slots.length - 1
   const players = useGameStore((s) => s.players)
+  // [Live-testing bug fix, defect #4 + its regression] The reveal JOIN (see
+  // `live/projection/orderRevealSignal.ts`'s header for the full mechanism). `pendingReveal` is
+  // the VIEW's own "an order is revealed and awaiting resolution right now" — the authority for
+  // WHETHER anything is revealed, and `null` outside the Execution Phase. `topSignal` is the
+  // redacted event log's "the reveal happened at THIS planet" — the one fact the view cannot
+  // carry, and never a claim of revealed-ness by itself. Only meaningful for the TOP slot
+  // (`RuleId EXEC_BG_020`: only a top-of-stack order reveals).
+  const pendingReveal = usePendingOrderReveal()
+  const topSignal = useLiveOrderReveal(planetId)
 
   // Each slot's owner -> leader slug (via heroArt, see header comment). A stack can (rarely)
   // hold orders from more than one owner, so this is a per-owner map, not one fixed leader.
@@ -227,7 +267,21 @@ export function OrderMarkerStack({
       {slots.map((slot, i) => {
         const isTopClickable = i === topIndex && clickable
         const leader = leaderByOwner.get(slot.ownerId) ?? DEFAULT_ORDER_MARKER_LEADER
-        const kind = slot.kind ?? 'unknown'
+        const viewKind = slot.kind ?? 'unknown'
+        // [Live-testing bug fix, defect #4 + its regression] Prefer the view's own kind once it
+        // has resolved; otherwise, for the top slot only, grant the reveal when the view's own
+        // pending reveal and this planet's live event signal AGREE with each other and with this
+        // slot's owner. The kind rendered is always the VIEW's — the event only pins the planet —
+        // so nothing can be shown revealed that the view doesn't independently call revealed
+        // (notably: nothing at all during Planning). That makes the reveal-FLIP animation (keyed
+        // off THIS value leaving 'unknown', in `OrderMarker` below) fire at the real reveal
+        // moment, and only then.
+        const kind = effectiveOrderKind(
+          viewKind,
+          slot.ownerId,
+          pendingReveal,
+          i === topIndex ? topSignal : undefined,
+        )
         const kinds = texByLeaderKind.get(leader)
         return (
           <OrderMarker

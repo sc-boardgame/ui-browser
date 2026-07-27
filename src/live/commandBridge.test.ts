@@ -8,15 +8,20 @@ import {
   buildableUnitDefIds,
   buildableWorkersNow,
   commandTypeNeedsConfirm,
+  matchBuildBase,
   matchBuildTransport,
   matchBuildUnitDrop,
   matchBuildWorkers,
   matchDeclineBase,
+  matchPassBuildStep,
   matchPlaceBase,
   matchPlaceOrder,
+  matchPurchaseBuildingOrModule,
   matchRevealOrder,
   matchRevealedFollowUp,
   matchUnitDrop,
+  purchasableBuildingsFromLegal,
+  purchasableModulesFromLegal,
   viewerOwnsTopOrder,
   submitDirect,
   type SubmitSessionLike,
@@ -105,12 +110,9 @@ describe('matchPlaceOrder', () => {
   })
 })
 
-/** A RevealOrder wire command with an explicit order type (index defaults to 0 — the reported
- *  bug is exactly a cross-TYPE collision where distinct orders share `index:0`). */
-const reveal = (owner: string, type: string, index = 0): Command =>
-  ({ '@type': 'RevealOrder', player: owner, order: { owner, type, special: false, index } }) as unknown as Command
-
-// p1 owns the TOP token on braken + pridewater; on tarsonis p1 is BLOCKED (p2 sits on top).
+// p1 owns the TOP token on braken + pridewater; on tarsonis p1 is BLOCKED (p2 sits on top). Kept
+// for `viewerOwnsTopOrder`, which is still used by `orderStackActionable`'s post-reveal follow-up
+// branch (see that function's own doc comment) — just no longer by `matchRevealOrder` itself.
 const revealStacks: MapEntry<string, RedactedOrder[]>[] = [
   { key: 'braken', value: [{ owner: 'p1' }] },
   { key: 'tarsonis', value: [{ owner: 'p1' }, { owner: 'p2' }] },
@@ -136,31 +138,56 @@ describe('viewerOwnsTopOrder', () => {
   })
 })
 
+// Engine commit bf6039b (doc .../iteration5/07 §B2): `RevealOrder` now names only the (public)
+// `planet` — no `order`/`OrderId` field at all — so a fixture candidate carries `planet` and
+// nothing that could identify the face-down order's type.
+const reveal = (owner: string, planet: string): Command =>
+  ({ '@type': 'RevealOrder', player: owner, planet }) as unknown as Command
+
 describe('matchRevealOrder', () => {
-  const wireView = { player: 'p1', orderStacks: revealStacks } as unknown as WirePlayerView
-  // The reported bug: two DIFFERENT order types, both `index:0`, on two different planets. The old
-  // flatten mapped both to the same wrong planet (and offered reveals on the blocked one). The fix
-  // keys purely off owner + top-of-stack, which the engine deliberately makes public (PLAN-BG-060).
-  const legal = [reveal('p1', 'BUILD'), reveal('p1', 'MOBILIZE')]
+  // The whole point of the engine fix: revealable orders on SEVERAL different planets at once, and
+  // a click on one planet must yield ONLY that planet's command.
+  const legal = [reveal('p1', 'braken'), reveal('p1', 'pridewater'), reveal('p1', 'tarsonis')]
 
-  it('offers the legal reveals on EVERY planet whose top token is the viewer’s own', () => {
-    expect(matchRevealOrder(legal, wireView, { uiPlanetId: 'braken' }).candidates).toHaveLength(2)
-    expect(matchRevealOrder(legal, wireView, { uiPlanetId: 'pridewater' }).candidates).toHaveLength(2)
+  it('matches ONLY the clicked planet’s RevealOrder, not the others, with several revealable planets legal', () => {
+    const braken = matchRevealOrder(legal, { uiPlanetId: 'braken' })
+    expect(braken.candidates).toEqual([legal[0]])
+    const pridewater = matchRevealOrder(legal, { uiPlanetId: 'pridewater' })
+    expect(pridewater.candidates).toEqual([legal[1]])
+    const tarsonis = matchRevealOrder(legal, { uiPlanetId: 'tarsonis' })
+    expect(tarsonis.candidates).toEqual([legal[2]])
   })
 
-  it('offers NO reveal on a planet where the viewer is blocked (top token is an opponent’s)', () => {
-    expect(matchRevealOrder(legal, wireView, { uiPlanetId: 'tarsonis' }).candidates).toHaveLength(0)
-  })
-
-  it('yields exactly one candidate when there is a single legal reveal (single revealable planet)', () => {
-    const single = { player: 'p1', orderStacks: [{ key: 'braken', value: [{ owner: 'p1' }] }] } as unknown as WirePlayerView
-    const m = matchRevealOrder([reveal('p1', 'BUILD')], single, { uiPlanetId: 'braken' })
+  it('is the single-match direct-submit shape: exactly one candidate, needsConfirm false', () => {
+    const m = matchRevealOrder(legal, { uiPlanetId: 'braken' })
     expect(m.candidates).toHaveLength(1)
     expect(m.needsConfirm).toBe(false)
   })
 
+  it('is empty (nothing to submit) for a planet with no legal reveal offered', () => {
+    const legal2 = [reveal('p1', 'braken')]
+    expect(matchRevealOrder(legal2, { uiPlanetId: 'tarsonis' }).candidates).toHaveLength(0)
+  })
+
   it('is empty for an unknown ui planet id', () => {
-    expect(matchRevealOrder(legal, wireView, { uiPlanetId: 'no-such-planet' }).candidates).toHaveLength(0)
+    expect(matchRevealOrder(legal, { uiPlanetId: 'no-such-planet' }).candidates).toHaveLength(0)
+  })
+
+  it('returns the offered candidate verbatim — same object identity, no reconstruction', () => {
+    const m = matchRevealOrder(legal, { uiPlanetId: 'braken' })
+    expect(m.candidates[0]).toBe(legal[0])
+  })
+
+  // PLAN-BG-060: a face-down order's TYPE stays hidden until it flips. `RevealOrder` no longer has
+  // an `order`/`OrderId` field to leak it through in the first place — pin that shape so a later
+  // reader doesn't "helpfully" add a type/order field back onto the command or its fixture.
+  it('never carries the order’s type — RevealOrder only ever names player + planet', () => {
+    const m = matchRevealOrder(legal, { uiPlanetId: 'braken' })
+    expect(m.candidates).toHaveLength(1)
+    const keys = Object.keys(m.candidates[0] as unknown as Record<string, unknown>).sort()
+    expect(keys).toEqual(['@type', 'planet', 'player'])
+    expect((m.candidates[0] as unknown as Record<string, unknown>)['order']).toBeUndefined()
+    expect((m.candidates[0] as unknown as Record<string, unknown>)['type']).toBeUndefined()
   })
 })
 
@@ -473,5 +500,211 @@ describe('buildableTransportRoutesNow', () => {
 
   it('is empty when no legal BuildTransport exists', () => {
     expect(buildableTransportRoutesNow([]).size).toBe(0)
+  })
+})
+
+// Iteration 5, doc 09 §2 — the Build overlay's Next-step button. Presence-only, like every other
+// matcher in this file: no field of `PassBuildStep` is inspected beyond `@type`, so a fixture
+// candidate is returned VERBATIM (asserted via `toBe`, not `toEqual`) — proving the matcher never
+// reconstructs the command (doc 09 §7's whole point: a field the server adds/removes later, e.g.
+// M10.4's `useSpecialDiscount`, can never desync a matcher that only ever selects).
+describe('matchPassBuildStep', () => {
+  it('matches the legal PassBuildStep for the open order', () => {
+    const offered = cmd({ '@type': 'PassBuildStep', player: 'p1', order: order('p1', 0) })
+    const legal = [offered, cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
+    const m = matchPassBuildStep(legal)
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(offered) // same object identity — no reconstruction
+    expect(m.needsConfirm).toBe(false) // PassBuildStep has no editable aspect
+  })
+
+  it('is empty when no legal PassBuildStep exists (not your turn / no open BuildFrame)', () => {
+    const legal = [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
+    expect(matchPassBuildStep(legal).candidates).toEqual([])
+  })
+
+  it('is empty on an empty legal set', () => {
+    expect(matchPassBuildStep([]).candidates).toEqual([])
+  })
+})
+
+// ── Buildings/Modules page: PurchaseBuildingOrModule (Iteration 5, Stream 8 part C, doc 09 §3/§5/§6) ──
+
+const purchaseBuilding = (buildingDefId: string) =>
+  cmd({
+    '@type': 'PurchaseBuildingOrModule',
+    player: 'p1',
+    order: order('p1', 0),
+    upgrade: { '@kind': 'Building', id: buildingDefId },
+    payment: [],
+    useSpecialDiscount: false,
+  })
+
+const purchaseModule = (race: string, type: string) =>
+  cmd({
+    '@type': 'PurchaseBuildingOrModule',
+    player: 'p1',
+    order: order('p1', 0),
+    upgrade: { '@kind': 'Module', id: { race, type } },
+    payment: [],
+    useSpecialDiscount: false,
+  })
+
+describe('matchPurchaseBuildingOrModule', () => {
+  it('matches the legal PurchaseBuildingOrModule for a specific BuildingDefId', () => {
+    const offered = purchaseBuilding('terran_barracks_2')
+    const legal = [offered, purchaseBuilding('terran_factory_1')]
+    const m = matchPurchaseBuildingOrModule(legal, { kind: 'building', buildingDefId: 'terran_barracks_2' })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(offered) // same object identity — no reconstruction
+    // `PurchaseBuildingOrModule` carries a payment `editable` aspect (same shape as `BuildUnit`) —
+    // this matcher is never the one that routes it, but `needsConfirm` is still computed honestly.
+    expect(m.needsConfirm).toBe(true)
+  })
+
+  it('is empty for a building id not currently offered — e.g. a track already at max level (BLG-BG-030/040)', () => {
+    // Only level 2 is offered (one level above current); the matcher never re-derives that rule —
+    // it's simply not IN `legal`, so a level-3 gesture structurally finds nothing.
+    const legal = [purchaseBuilding('terran_barracks_2')]
+    const m = matchPurchaseBuildingOrModule(legal, { kind: 'building', buildingDefId: 'terran_barracks_3' })
+    expect(m.candidates).toEqual([])
+  })
+
+  it('matches the legal PurchaseBuildingOrModule for a specific ModuleDefId (race + type)', () => {
+    const offered = purchaseModule('TERRAN', 'SUPPLY')
+    const legal = [offered, purchaseModule('TERRAN', 'AIR_SUPPORT')]
+    const m = matchPurchaseBuildingOrModule(legal, {
+      kind: 'module',
+      moduleDefId: { race: 'TERRAN', type: 'SUPPLY' },
+    })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(offered)
+  })
+
+  it('is empty for a module race that never appears — e.g. Zerg SUPPLY (MOD-BG-020, no ModuleDefId offered at all)', () => {
+    const legal = [purchaseModule('TERRAN', 'SUPPLY'), purchaseModule('PROTOSS', 'SUPPLY')]
+    const m = matchPurchaseBuildingOrModule(legal, { kind: 'module', moduleDefId: { race: 'ZERG', type: 'SUPPLY' } })
+    expect(m.candidates).toEqual([])
+  })
+
+  it('a Module upgrade never matches a building gesture and vice versa (the @kind discriminates)', () => {
+    const legal = [purchaseBuilding('terran_barracks_2'), purchaseModule('TERRAN', 'SUPPLY')]
+    expect(
+      matchPurchaseBuildingOrModule(legal, { kind: 'module', moduleDefId: { race: 'TERRAN', type: 'SUPPLY' } })
+        .candidates,
+    ).toHaveLength(1)
+    expect(
+      matchPurchaseBuildingOrModule(legal, { kind: 'building', buildingDefId: 'terran_barracks_2' }).candidates,
+    ).toHaveLength(1)
+  })
+
+  it('is empty on an empty legal set', () => {
+    expect(
+      matchPurchaseBuildingOrModule([], { kind: 'building', buildingDefId: 'terran_barracks_2' }).candidates,
+    ).toEqual([])
+  })
+})
+
+describe('purchasableBuildingsFromLegal / purchasableModulesFromLegal (doc 09 §3.1 — sourced from legal, never the catalog)', () => {
+  it('lists distinct BuildingDefIds currently offered, de-duplicated, preserving legal\'s order', () => {
+    const legal = [
+      purchaseBuilding('terran_barracks_2'),
+      purchaseBuilding('terran_barracks_2'), // defensive dup — never expected, still de-duplicated
+      purchaseModule('TERRAN', 'SUPPLY'), // never mistaken for a building offer
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
+    ]
+    expect(purchasableBuildingsFromLegal(legal)).toEqual(['terran_barracks_2'])
+  })
+
+  it('a track already at its max level offers no further PurchaseBuildingOrModule at all — renders as ABSENT, not filtered client-side', () => {
+    // No client-side "is this the max level" check anywhere — the list is simply whatever `legal`
+    // contains, and here that is nothing for this track.
+    const legal = [purchaseModule('TERRAN', 'SUPPLY')] // some other legal offer, no building at all
+    expect(purchasableBuildingsFromLegal(legal)).toEqual([])
+  })
+
+  it('lists distinct ModuleDefIds (race+type) currently offered, de-duplicated', () => {
+    const legal = [
+      purchaseModule('TERRAN', 'SUPPLY'),
+      purchaseModule('TERRAN', 'SUPPLY'), // defensive dup
+      purchaseModule('PROTOSS', 'SUPPLY'), // same type, different race — NOT a duplicate
+      purchaseBuilding('terran_barracks_2'),
+    ]
+    expect(purchasableModulesFromLegal(legal)).toEqual([
+      { race: 'TERRAN', type: 'SUPPLY' },
+      { race: 'PROTOSS', type: 'SUPPLY' },
+    ])
+  })
+
+  it('a full module space (MOD-BG-010) or Zerg\'s absent Supply (MOD-BG-020) offer no matching PurchaseBuildingOrModule — renders as ABSENT, not filtered client-side', () => {
+    const legal = [purchaseBuilding('terran_barracks_2')] // no module offers at all this order
+    expect(purchasableModulesFromLegal(legal)).toEqual([])
+  })
+
+  it('both are empty on an empty legal set', () => {
+    expect(purchasableBuildingsFromLegal([])).toEqual([])
+    expect(purchasableModulesFromLegal([])).toEqual([])
+  })
+})
+
+// ── Base page: BuildBase (Iteration 5, Stream 8 part C, doc 09 §4) ───────────────────────────
+
+describe('matchBuildBase', () => {
+  function wireViewWithBuildFrame(planet: string | undefined): WirePlayerView {
+    const stack = planet
+      ? [{ '@kind': 'BuildFrame', step: 'BASE', order: order('p1', 0), planet, unitsBuilt: 0, baseBuilt: false, buildingPurchased: false, modulePurchased: false }]
+      : []
+    return { state: { flow: { stack } } } as unknown as WirePlayerView
+  }
+
+  const buildBase = (areaIndex: number) =>
+    cmd({ '@type': 'BuildBase', player: 'p1', order: order('p1', 0), areaIndex, payment: [], useSpecialDiscount: false })
+
+  it('matches a BuildBase for the area on the active BuildFrame planet', () => {
+    const wire = wireViewWithBuildFrame('tarsonis')
+    const legal = [buildBase(1), buildBase(2)]
+    const m = matchBuildBase(legal, wire, { toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(legal[0]) // same object identity — no reconstruction
+    // `BuildBase` carries a payment `editable` aspect (same shape as `BuildUnit`) — this matcher
+    // is never the one that routes it (§3's deliberate deviation, `liveGestures.ts`'s header), but
+    // `needsConfirm` is still computed honestly.
+    expect(m.needsConfirm).toBe(true)
+  })
+
+  it('is empty when dropped on a planet other than the active BuildFrame planet (false-positive guard)', () => {
+    const wire = wireViewWithBuildFrame('tarsonis')
+    const legal = [buildBase(0)]
+    const m = matchBuildBase(legal, wire, { toUiPlanetId: 'braken', toAreaIndex: 0 })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('is empty when there is no open BuildFrame', () => {
+    const wire = wireViewWithBuildFrame(undefined)
+    const legal = [buildBase(0)]
+    const m = matchBuildBase(legal, wire, { toUiPlanetId: 'tarsonis', toAreaIndex: 0 })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('is empty when the area does not match', () => {
+    const wire = wireViewWithBuildFrame('tarsonis')
+    const legal = [buildBase(0)]
+    const m = matchBuildBase(legal, wire, { toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('returns the offered candidate verbatim, including useSpecialDiscount (doc 09 §7 — never reconstructed)', () => {
+    const wire = wireViewWithBuildFrame('tarsonis')
+    const offered = cmd({
+      '@type': 'BuildBase',
+      player: 'p1',
+      order: order('p1', 0),
+      areaIndex: 1,
+      payment: [],
+      useSpecialDiscount: true,
+    })
+    const m = matchBuildBase([offered], wire, { toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    expect(m.candidates[0]).toBe(offered)
+    expect((m.candidates[0] as unknown as { useSpecialDiscount: boolean }).useSpecialDiscount).toBe(true)
   })
 })

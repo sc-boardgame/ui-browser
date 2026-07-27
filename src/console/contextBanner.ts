@@ -16,30 +16,49 @@ function planetName(catalog: CatalogIndex | undefined, id: string): string {
  * (the one `PendingBattleDecision` a battle can be paused on — Step 7's four concurrent facets, or
  * Step 9's retreat) and `triggeredSplash` (Step 8's accumulated splash-casualty queue). Mirrors
  * `ui-console`'s own `tui/doMenu.ts` banner for the same frame — presentation only, no rule logic.
+ *
+ * Iteration 5 (doc 05 §4): `mustPlayCardsFirstFaceUp` (M11.1, an Event card constraining a side to
+ * reveal combat cards face-up) and `pendingAdaptiveDraw` (M11.2, Adaptive Strategy's two-candidate
+ * draw awaiting `ChooseAdaptiveStrategyCard`) are appended as extra facets alongside whatever the
+ * step/pending banner above already says — both are independent of `pending`/`step`, so they're
+ * additive rather than another branch of the same switch. Both default to `null` in every existing
+ * fixture, so this is purely additive: none of the pre-iteration-5 `battleBanner` tests change.
  */
 export function battleBanner(frame: BattleFrame, catalog: CatalogIndex | undefined): string {
   const base = `Battle on ${planetName(catalog, frame.planet)} area ${frame.areaIndex} — step ${frame.step}${frame.awaiting ? ` (${frame.awaiting} to act)` : ''}`
+  let body: string
   if (!frame.pending) {
     if (frame.step === 'RESOLVE_SPLASH_DAMAGE' && frame.triggeredSplash.length > 0)
-      return `${base} — ${frame.triggeredSplash.length} splash casualty/casualties owed`
-    if (frame.step === 'START_OF_BATTLE_ABILITIES') return `${base} — use a start-of-battle ability or pass`
-    return base
+      body = `${base} — ${frame.triggeredSplash.length} splash casualty/casualties owed`
+    else if (frame.step === 'START_OF_BATTLE_ABILITIES') body = `${base} — use a start-of-battle ability or pass`
+    else body = base
+  } else if (frame.pending['@kind'] === 'Retreat') {
+    body = `${base} — ${frame.pending.side} owes a retreat of ${frame.pending.requiredCount} unit(s)`
+  } else {
+    const p = frame.pending
+    const facets: string[] = []
+    if (p.awaitingTargetChoice.length > 0)
+      facets.push(`target choice from ${p.awaitingTargetChoice.join(', ')}`)
+    if (p.awaitingCancelReplacement.length > 0)
+      facets.push(`Cancel replacement from ${p.awaitingCancelReplacement.join(', ')}`)
+    if (p.awaitingCloakWithdrawal.length > 0)
+      facets.push(`cloak withdrawal decision from ${p.awaitingCloakWithdrawal.map((e) => e.key).join(', ')}`)
+    if (p.awaitingEndOfDestroyChoice != null)
+      facets.push(`forced casualty from ${p.awaitingEndOfDestroyChoice}`)
+    body =
+      facets.length > 0
+        ? `${base} — skirmish ${p.skirmishIndex} awaits: ${facets.join('; ')}`
+        : `${base} — skirmish ${p.skirmishIndex} resolution pending`
   }
-  if (frame.pending['@kind'] === 'Retreat')
-    return `${base} — ${frame.pending.side} owes a retreat of ${frame.pending.requiredCount} unit(s)`
-  const p = frame.pending
-  const facets: string[] = []
-  if (p.awaitingTargetChoice.length > 0)
-    facets.push(`target choice from ${p.awaitingTargetChoice.join(', ')}`)
-  if (p.awaitingCancelReplacement.length > 0)
-    facets.push(`Cancel replacement from ${p.awaitingCancelReplacement.join(', ')}`)
-  if (p.awaitingCloakWithdrawal.length > 0)
-    facets.push(`cloak withdrawal decision from ${p.awaitingCloakWithdrawal.map((e) => e.key).join(', ')}`)
-  if (p.awaitingEndOfDestroyChoice != null)
-    facets.push(`forced casualty from ${p.awaitingEndOfDestroyChoice}`)
-  return facets.length > 0
-    ? `${base} — skirmish ${p.skirmishIndex} awaits: ${facets.join('; ')}`
-    : `${base} — skirmish ${p.skirmishIndex} resolution pending`
+
+  const extras: string[] = []
+  if (frame.mustPlayCardsFirstFaceUp)
+    extras.push(`${frame.mustPlayCardsFirstFaceUp} must play combat cards face-up first`)
+  if (frame.pendingAdaptiveDraw) {
+    const d = frame.pendingAdaptiveDraw
+    extras.push(`${d.side} awaits an Adaptive Strategy card choice (skirmish ${d.skirmishIndex})`)
+  }
+  return extras.length > 0 ? `${body} · ${extras.join(' · ')}` : body
 }
 
 /** Presentation-only "why these commands are on offer" banner from the view's top frame (§4.1). */
@@ -53,20 +72,42 @@ export function contextBanner(view: PlayerView, catalog: CatalogIndex | undefine
       if (frame.pendingZAxisRoutePlacement.length > 0)
         return `Setup — z-axis route placement (${frame.pendingZAxisRoutePlacement.join(', ')} to act)`
       return `Setup — step ${frame.step}`
-    case 'PlanningFrame':
-      return 'Planning — place an order'
+    case 'PlanningFrame': {
+      // M11.6 (iteration 5, doc 05 §4): the Preemptive/Unexpected Action rosters are pending
+      // DECISIONS from specific players, worth naming the same way `awaiting`/`pending` name one
+      // on a BattleFrame — additive, the plain "place an order" banner is unchanged when both are
+      // empty (the pre-iteration-5 case).
+      const extras: string[] = []
+      if (frame.pendingPreemptiveActionChoices.length > 0)
+        extras.push(`Preemptive Action choice owed from ${frame.pendingPreemptiveActionChoices.join(', ')}`)
+      if (frame.pendingUnexpectedActionChoices.length > 0)
+        extras.push(`Unexpected Action choice owed from ${frame.pendingUnexpectedActionChoices.join(', ')}`)
+      return extras.length > 0 ? `Planning — place an order — ${extras.join('; ')}` : 'Planning — place an order'
+    }
     case 'ExecutionFrame':
       return frame.revealed
         ? `Order revealed: ${labelOrder(frame.revealed)} — execute it or take an event card`
         : 'Your execution turn — reveal an order first'
     case 'BuildFrame':
       return `Build order on ${planetName(catalog, frame.planet)} — step ${frame.step} (built ${frame.unitsBuilt}) · pass advances`
+    case 'ResearchFrame':
+      return `Research order on ${planetName(catalog, frame.planet)} — step ${frame.step}`
     case 'MobilizeFrame':
       return `Mobilize on ${planetName(catalog, frame.planet)} — move/transport units, or pass to close`
     case 'BattleFrame':
       return battleBanner(frame, catalog)
-    case 'RegroupingFrame':
-      return 'Regrouping — play event cards / discard to hand limit'
+    case 'RegroupingFrame': {
+      // M11.2/M11.6 (iteration 5, doc 05 §4): `pendingStrategyChoices`/`owesDiscard` are seating-
+      // order rosters of players a decision is still owed from — named the same way the Planning
+      // rosters above are.
+      const base = `Regrouping — step ${frame.step}`
+      const extras: string[] = []
+      if (frame.pendingStrategyChoices.length > 0)
+        extras.push(`Strategy card choice owed from ${frame.pendingStrategyChoices.join(', ')}`)
+      if (frame.owesDiscard.length > 0)
+        extras.push(`hand-limit discard owed from ${frame.owesDiscard.join(', ')}`)
+      return extras.length > 0 ? `${base} — ${extras.join('; ')}` : base
+    }
     case 'GameOverFrame':
       return `Game over — ${frame.kind} victory: ${frame.winners.join(', ')}`
     default:

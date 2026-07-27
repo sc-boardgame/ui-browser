@@ -171,6 +171,7 @@ export function sampleCatalog(): CatalogIndex {
         minorHealth: 1,
         matchingUnits: { kind: 'Any' },
         cardText: '',
+        abilities: [],
       },
       {
         kind: 'Reinforcement',
@@ -179,6 +180,7 @@ export function sampleCatalog(): CatalogIndex {
         matchingUnits: { kind: 'Any' },
         matchesSupportUnits: false,
         cardText: '',
+        abilities: [],
       },
       // A real combat-card printed name (RAYNOR/jimraynor's own ordinal-1 design) — proves
       // projectCatalog resolves `art` via the factionCardPool -> leader -> cardArtManifest chain
@@ -195,6 +197,7 @@ export function sampleCatalog(): CatalogIndex {
         minorHealth: 5,
         matchingUnits: { kind: 'Any' },
         cardText: '',
+        abilities: [],
       },
       // A Technology card sharing RAYNOR's pool — proves a non-combat printed name never
       // resolves art even though it rides in the same factionCardPool entry.
@@ -236,8 +239,9 @@ export function sampleCatalog(): CatalogIndex {
       { type: 'GAS', capacity: 2 }, // index 1 → gas
     ],
     eventCards: [
-      { id: 5, printedName: 'Aggressive Strategy', kind: 'NORMAL', stage: 'I', keepInPlayArea: true, cardText: '' },
-      { id: 20, printedName: 'Air Support', kind: 'NORMAL', stage: 'II', keepInPlayArea: false, cardText: '' },
+      // 'Aggressive Strategy' is one of the 8 Strategy designs (M11.2) → strategy: true.
+      { id: 5, printedName: 'Aggressive Strategy', kind: 'NORMAL', stage: 'I', keepInPlayArea: true, cardText: '', abilities: [], strategy: true, effects: [] },
+      { id: 20, printedName: 'Air Support', kind: 'NORMAL', stage: 'II', keepInPlayArea: false, cardText: '', abilities: [], strategy: false, effects: [] },
     ],
     combatCardHandLimit: [],
     ordersPerRound: 0,
@@ -249,6 +253,8 @@ export function sampleCatalog(): CatalogIndex {
     startingWorkers: [],
     startingTransports: [],
     eventDeckRemovalCounts: [],
+    moduleSpaceLimit: [{ id: 'TERRAN', value: 5 }],
+    specialVictoryObjectives: [],
   }
   return new CatalogIndex(raw)
 }

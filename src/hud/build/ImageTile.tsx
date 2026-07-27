@@ -18,34 +18,49 @@
  *    models; worker/transport markers genuinely have flat art.
  *
  * `kind: 'unit'` is intentionally NOT supported here (no `unitDefId` prop) — units always render
- * via `ModelTile`; this component only ever receives `'worker'`/`'transport'`.
+ * via `ModelTile`; this component covers `'worker'`/`'transport'` and (Iteration 5, Stream 8 part
+ * C, doc 09 §3.5/§11.1) `'building'`/`'module'`/`'base'` — the Buildings/Modules/Base pages' own
+ * purchasable tiles, sourced from `legal` (never the catalog) and dragged into the parking space
+ * through this SAME `target: 'toParking'` path, no new drag controller.
  */
 import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { Race } from '../../engine/types'
 import { useBuildDrag } from './buildDragApi'
 import type { PlacedItemKind } from './buildComposition'
+import type { ModuleType } from './moduleMarkerIcons'
 
 export function ImageTile({
   kind,
   label,
   color,
   src,
+  buildingDefId,
+  moduleDefId,
 }: {
   kind: Exclude<PlacedItemKind, 'unit'>
   label: string
   color: string
   src: string
+  /** `kind: 'building'` only — the `BuildingDefId` the offering `legal` `PurchaseBuildingOrModule`
+   *  names, carried through the drag so `BuildDragContext`'s release can compose the right cart
+   *  item (`buildStore.addItem`'s trailing param). */
+  buildingDefId?: string
+  /** `kind: 'module'` only — the composite `ModuleDefId` (`{race, type}`, never stringified — see
+   *  `buildComposition.ts`'s header on this point). */
+  moduleDefId?: { race: Race; type: ModuleType }
 }) {
   const { startDrag } = useBuildDrag()
 
   const onPointerDown = (e: ReactPointerEvent) => {
     e.preventDefault()
     // `target: 'toParking'` — the only gesture THIS TILE supports: it only ever drags a fresh
-    // worker/transport from the building modal INTO the parking space, matching `ModelTile`'s own
-    // drag-start call. (A worker/transport item ALREADY IN the parking space is a different drag
-    // source entirely — `ParkingCanvas.tsx`'s parked models, via `hud/build/placementDrag.ts`'s
-    // `useParkingItemPress` — and, as of the Iteration 4 follow-up (doc 04 §8), IS map-draggable;
-    // this tile itself never becomes that source.)
-    startDrag({ kind, label, color, target: 'toParking' }, e.clientX, e.clientY)
+    // worker/transport/building/module/base from the building modal INTO the parking space,
+    // matching `ModelTile`'s own drag-start call. (An item ALREADY IN the parking space is a
+    // different drag source entirely — `ParkingCanvas.tsx`'s parked models, via
+    // `hud/build/placementDrag.ts`'s `useParkingItemPress` — and, as of the Iteration 4 follow-up
+    // (doc 04 §8) / this stream (doc 09 §3.5), every kind IS map-draggable; this tile itself never
+    // becomes that source.)
+    startDrag({ kind, buildingDefId, moduleDefId, label, color, target: 'toParking' }, e.clientX, e.clientY)
   }
 
   return (

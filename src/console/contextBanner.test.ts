@@ -45,6 +45,9 @@ const baseFrame: BattleFrame = {
   pending: null,
   battleWideDetector: [],
   triggeredSplash: [],
+  battleWideBonus: [],
+  mustPlayCardsFirstFaceUp: null,
+  pendingAdaptiveDraw: null,
 }
 
 // Regression coverage for M9's reshaped `Frame.BattleFrame` — the five separate M8.5-M9.4
@@ -128,5 +131,106 @@ describe('contextBanner — BattleFrame dispatch', () => {
   it('routes a top BattleFrame through battleBanner', () => {
     const frame: BattleFrame = { ...baseFrame, awaiting: 'ATTACKER' }
     expect(contextBanner(makeView([frame]), undefined)).toBe(battleBanner(frame, undefined))
+  })
+})
+
+// Iteration 5 (doc 05 §4): `battleBanner` gains two independent extra facets, additive to
+// whichever step/pending banner it already computed.
+describe('battleBanner — M11 additions (mustPlayCardsFirstFaceUp / pendingAdaptiveDraw)', () => {
+  it('is unchanged when both are null (every pre-iteration-5 fixture)', () => {
+    const frame: BattleFrame = { ...baseFrame, awaiting: 'ATTACKER' }
+    expect(battleBanner(frame, undefined)).toBe(
+      'Battle on char area 0 — step ESTABLISH_SKIRMISHES (ATTACKER to act)',
+    )
+  })
+
+  it('appends the mustPlayCardsFirstFaceUp facet when set', () => {
+    const frame: BattleFrame = { ...baseFrame, mustPlayCardsFirstFaceUp: 'DEFENDER' }
+    expect(battleBanner(frame, undefined)).toBe(
+      'Battle on char area 0 — step ESTABLISH_SKIRMISHES · DEFENDER must play combat cards face-up first',
+    )
+  })
+
+  it('appends the pendingAdaptiveDraw facet when set', () => {
+    const frame: BattleFrame = {
+      ...baseFrame,
+      pendingAdaptiveDraw: { side: 'ATTACKER', skirmishIndex: 2, candidateA: 10, candidateB: 11 },
+    }
+    expect(battleBanner(frame, undefined)).toBe(
+      'Battle on char area 0 — step ESTABLISH_SKIRMISHES · ATTACKER awaits an Adaptive Strategy card choice (skirmish 2)',
+    )
+  })
+
+  it('appends both facets alongside a pending decision', () => {
+    const frame: BattleFrame = {
+      ...baseFrame,
+      pending: { '@kind': 'Retreat', side: 'DEFENDER', requiredCount: 1 },
+      mustPlayCardsFirstFaceUp: 'ATTACKER',
+      pendingAdaptiveDraw: { side: 'DEFENDER', skirmishIndex: 0, candidateA: 1, candidateB: 2 },
+    }
+    expect(battleBanner(frame, undefined)).toBe(
+      'Battle on char area 0 — step ESTABLISH_SKIRMISHES — DEFENDER owes a retreat of 1 unit(s)' +
+        ' · ATTACKER must play combat cards face-up first' +
+        ' · DEFENDER awaits an Adaptive Strategy card choice (skirmish 0)',
+    )
+  })
+})
+
+describe('contextBanner — iteration 5 additions', () => {
+  it('renders a ResearchFrame banner', () => {
+    const frame: Frame = {
+      '@kind': 'ResearchFrame',
+      order: { owner: 'player1', type: 'RESEARCH', special: false, index: 0 },
+      planet: 'char',
+      step: 'TECHNOLOGY' as never,
+      purchasedCombatDeckCards: [],
+    }
+    expect(contextBanner(makeView([frame]), undefined)).toBe('Research order on char — step TECHNOLOGY')
+  })
+
+  it('renders the plain PlanningFrame banner with no pending rosters', () => {
+    const frame: Frame = {
+      '@kind': 'PlanningFrame',
+      pending: ['player1'],
+      pendingPreemptiveActionChoices: [],
+      pendingUnexpectedActionChoices: [],
+    }
+    expect(contextBanner(makeView([frame]), undefined)).toBe('Planning — place an order')
+  })
+
+  it('surfaces a pending Preemptive/Unexpected Action roster on PlanningFrame', () => {
+    const frame: Frame = {
+      '@kind': 'PlanningFrame',
+      pending: [],
+      pendingPreemptiveActionChoices: ['player1'],
+      pendingUnexpectedActionChoices: ['player2'],
+    }
+    expect(contextBanner(makeView([frame]), undefined)).toBe(
+      'Planning — place an order — Preemptive Action choice owed from player1; ' +
+        'Unexpected Action choice owed from player2',
+    )
+  })
+
+  it('renders the plain RegroupingFrame banner with no pending rosters', () => {
+    const frame: Frame = {
+      '@kind': 'RegroupingFrame',
+      step: 'RETRIEVE_WORKERS' as never,
+      owesDiscard: [],
+      pendingStrategyChoices: [],
+    }
+    expect(contextBanner(makeView([frame]), undefined)).toBe('Regrouping — step RETRIEVE_WORKERS')
+  })
+
+  it('surfaces a pending Strategy-card choice / hand-limit discard roster on RegroupingFrame', () => {
+    const frame: Frame = {
+      '@kind': 'RegroupingFrame',
+      step: 'PLAY_EVENT_CARDS' as never,
+      owesDiscard: ['player2'],
+      pendingStrategyChoices: ['player1'],
+    }
+    expect(contextBanner(makeView([frame]), undefined)).toBe(
+      'Regrouping — step PLAY_EVENT_CARDS — Strategy card choice owed from player1; ' +
+        'hand-limit discard owed from player2',
+    )
   })
 })

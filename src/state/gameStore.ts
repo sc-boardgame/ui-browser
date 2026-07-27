@@ -32,6 +32,8 @@ const emptyCatalog: Catalog = {
     protoss: { worker: { crystal: 0, gas: 0 }, transport: { crystal: 0, gas: 0 }, base: { crystal: 0, gas: 0 } },
     zerg: { worker: { crystal: 0, gas: 0 }, transport: { crystal: 0, gas: 0 }, base: { crystal: 0, gas: 0 } },
   },
+  buildings: {},
+  modules: {},
 }
 
 const emptyLocalPlayer: LocalPlayerState = {

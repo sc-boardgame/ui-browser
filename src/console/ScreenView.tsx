@@ -4,9 +4,12 @@
  * `playLoop.ts`'s frame header: an always-on status-line header (fetched independently via
  * `session.status()`, NOT from `store.view` — `formatStatusLine` is "used standalone (`status`)
  * and as the header of most other screens", per `core/format/status.ts`) followed by the
- * selected screen's body, or the raw `JSON.stringify(view, null, 2)` when the `raw` toggle is on
- * (mirrors the terminal's `--raw`, which dumps the same view for every screen — see
- * `tui/screens.ts`'s `showBoard`/`showPlanet`/etc., all `if (isRaw) return raw(ctx, view)`).
+ * selected screen's body, or a raw JSON dump when the `raw` toggle is on. The raw payload is
+ * screen-dependent, not a blanket `JSON.stringify(view, null, 2)`: every screen dumps `view`
+ * EXCEPT 'legalcmd', which dumps the legal commands' wire JSON (mirrors the terminal's
+ * `showLegalCmd` — `if (isRaw) return raw(ctx, commands.map((c) => toWireJson(c)))` — since
+ * `legalcmd`'s data source is `liveStore`'s `legal` array, not `view`; see `rawPayload.ts` for
+ * the full mapping and rationale).
  *
  * The context-aware default screen (doc 03 §3.3) is applied here, not in the store: while the
  * user hasn't manually picked a tab (`ScreenTabs`' onClick flips a local ref via `markManual`),
@@ -19,12 +22,12 @@ import { useState } from 'react'
 import { indexView } from 'sc-console/core'
 import { useConsole } from './useConsole'
 import { useConsoleStore } from './consoleStore'
-import type { ScreenKey } from './consoleStore'
 import { buildScreenLines } from './screenBuilders'
+import { buildRawPayload } from './rawPayload'
 import { useStatusLine } from './useStatusLine'
+import { useLiveStore } from '../live/liveStore'
+import { SCREENS } from './screenList'
 import './ScreenView.css'
-
-const SCREENS: ScreenKey[] = ['status', 'board', 'planet', 'player', 'hand', 'battle', 'setup']
 
 export function ScreenTabs({ onManualSelect }: { onManualSelect: () => void }) {
   const screen = useConsoleStore((s) => s.screen)
@@ -60,6 +63,11 @@ export function ScreenView() {
   const setScreen = useConsoleStore((s) => s.setScreen)
   const view = useConsoleStore((s) => s.view)
   const activeSeat = useConsoleStore((s) => s.activeSeat)
+  // 'legalcmd' needs the active seat's legal-command set, which lives in `liveStore` (the
+  // map-bridge's coalesced cache — see consoleStore.ts's `ScreenKey` doc), not `view`. Narrow
+  // selector, same convention as every other store read here — read even when the current screen
+  // isn't 'legalcmd' so switching TO it doesn't need an extra render to catch up.
+  const legal = useLiveStore((s) => s.legal)
   const [raw, setRaw] = useState(false)
   const statusLine = useStatusLine()
 
@@ -67,9 +75,9 @@ export function ScreenView() {
   if (!view) {
     body = screen === 'status' ? '' : '(no view yet — add a seat to connect)'
   } else if (raw) {
-    body = JSON.stringify(view, null, 2)
+    body = buildRawPayload(screen, view, legal)
   } else {
-    body = buildScreenLines(screen, view, session.catalog, screenArg, activeSeat).join('\n')
+    body = buildScreenLines(screen, view, session.catalog, screenArg, activeSeat, legal).join('\n')
   }
 
   const planetIds =

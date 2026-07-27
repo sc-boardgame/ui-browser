@@ -23,6 +23,22 @@
  *    faction-color material on the same `coin8.obj` geometry, stood upright specifically to avoid
  *    looking like a flat disc without a texture to distinguish its two faces) — now that the real
  *    `transport.jpg` texture is available, the coin can just lie flat like it does on the map.
+ *  - building/module/base (Iteration 5, Stream 8 part C — doc 09 §3.4/§4/§11.2 known-item): a
+ *    `PackedMarker` — see that component's own header for the full reasoning, but in short: these
+ *    three families are RAW, two-sided marker scans (a front view stacked over a back view in one
+ *    JPG), and `Trapezoid.obj`/`square.obj` are AUTHORED with a matching packed UV — their top and
+ *    bottom real geometric faces each already point at one half of exactly that layout (confirmed
+ *    for `square.obj` by `BaseMarker.tsx`'s own header/`useBaseMarkerModel.ts`, and independently
+ *    verified for `Trapezoid.obj` by inspecting its own `vt` coordinates: a ~9%-of-height band
+ *    near v=1 is excluded from BOTH faces' UV, matching `buildArtCrop.mjs`'s own measured
+ *    building-marker colour-bar height almost exactly). So the RAW scan is the CORRECT texture —
+ *    trusting the model's own authored UV, exactly as `BaseMarker`/`useBaseMarkerModel` already do
+ *    for `base.jpg`, not a new guess. This is the resolution to the two-sided-art follow-up doc
+ *    09 §3.4/`moduleMarkerIcons.ts` flagged: painting a two-sided scan onto a model's UVs is only
+ *    the known defect when the UV is REASSIGNED to a naive full-bleed mapping (`useZAxisMarkerModel
+ *    .ts`'s own fix for a genuinely single-faced family) — here the UV is left untouched, which is
+ *    the fix, not the bug. See `10-known-limitations.md` for what's still NOT verified here (which
+ *    of the two faces ends up visibly "up" was not confirmed against a running renderer).
  */
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import * as THREE from 'three'
@@ -30,10 +46,18 @@ import type { Race } from '../../engine/types'
 import type { LeaderSlug } from '../../state/factions'
 import { UnitModel } from '../../scene/map/tokens/UnitModel'
 import { RouteMarkerToken } from '../../scene/map/tokens/RouteMarkerToken'
+import { baseMarkerArt } from '../../scene/map/tokens/baseMarkerAssets'
+import { useBaseMarkerModel } from '../../scene/map/tokens/useBaseMarkerModel'
 import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
 import { UNIT_MODEL_HEIGHT } from '../../scene/sceneConstants'
-import { factionWorkerIconArt } from './buildAssets'
+import { factionWorkerIconArt, buildingMarkerArt, moduleMarkerArt } from './buildAssets'
+import { buildingMarkerFileForLevel } from './buildTrackIcons'
+import { moduleMarkerFile } from './moduleMarkerIcons'
+import type { ModuleType } from './moduleMarkerIcons'
 import type { PlacedItemKind } from './buildComposition'
+
+const TRAPEZOID_MODEL_URL = '/assets/models/Trapezoid.obj'
+const SQUARE_MODEL_URL = '/assets/models/square.obj'
 
 /** The flat worker marker's on-screen WIDTH (world units) — sized to read at roughly the same
  *  visual weight as a unit token (`UNIT_MODEL_HEIGHT`) in the same parking-space camera. Height
@@ -94,6 +118,82 @@ function WorkerMarker({ leaderSlug, position }: { leaderSlug: LeaderSlug; positi
   )
 }
 
+/**
+ * A "packed two-face marker" — building/module/base's shared parking-canvas renderer (see this
+ * file's header for why painting the RAW two-sided scan onto `Trapezoid.obj`/`square.obj` is
+ * correct here, not the doubled-image defect). Geometry via `useBaseMarkerModel` — REUSED
+ * VERBATIM, not re-derived: that hook already does exactly the right thing for this shape (load +
+ * center + scale an obj's geometry while leaving its authored `uv` completely untouched), and its
+ * name is a historical artifact of its first caller (`BaseMarker.tsx`), not a restriction on what
+ * it may be pointed at. Material/texture-loading mirrors `BaseMarker.tsx`'s own effect (opaque
+ * `FrontSide`, `color` starts at `fallbackColor` and swaps to white once the real texture loads,
+ * swaps back on unmount/url-change — StrictMode-safe). `textureUrl: null` (an unresolved marker —
+ * e.g. no on-disk file for this building's level) renders the fallback-colored model with no
+ * texture load attempted at all, the same "recognizable placeholder, never a broken image" shape
+ * `ModelView`'s existing kinds already have.
+ */
+function PackedMarker({
+  modelUrl,
+  textureUrl,
+  fallbackColor,
+  position,
+}: {
+  modelUrl: string
+  textureUrl: string | null
+  fallbackColor: string
+  position?: [number, number, number]
+}) {
+  const geometry = useBaseMarkerModel(modelUrl)
+  const material = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        roughness: 0.85,
+        metalness: 0.0,
+        side: THREE.FrontSide, // real geometric top/bottom faces carry the 2 sides — see header
+        color: fallbackColor,
+      }),
+    // Deliberately not re-created when `fallbackColor` changes after mount — mirrors
+    // `BaseMarker.tsx`'s own identical choice (a faction-color swap on an existing token is not a
+    // real scenario here either).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
+  useEffect(() => {
+    if (!textureUrl) return
+    let disposed = false
+    let texture: THREE.Texture | null = null
+    const loader = new THREE.TextureLoader()
+    loader.load(textureUrl, (tex) => {
+      if (disposed) {
+        tex.dispose()
+        return
+      }
+      tex.colorSpace = THREE.SRGBColorSpace
+      tex.anisotropy = 4
+      texture = tex
+      material.map = tex
+      material.color.set('#ffffff')
+      material.needsUpdate = true
+    })
+    return () => {
+      disposed = true
+      if (texture) {
+        material.map = null
+        texture.dispose()
+      }
+      material.color.set(fallbackColor)
+      material.needsUpdate = true
+    }
+  }, [textureUrl, material, fallbackColor])
+  useEffect(() => () => material.dispose(), [material])
+
+  return (
+    <group position={position}>
+      <mesh geometry={geometry} material={material} />
+    </group>
+  )
+}
+
 /** A consistent light rig for the modal canvases (an ambient fill + one key directional), matching
  *  the emphasis `<UnitModel>`'s solid material needs to read its silhouette. */
 export function BuildLights() {
@@ -131,6 +231,9 @@ export function ModelView({
   leaderSlug,
   position,
   opacity,
+  buildingName,
+  level,
+  moduleType,
 }: {
   kind: PlacedItemKind
   unitDefId?: string
@@ -143,6 +246,15 @@ export function ModelView({
    *  §8: neither is map-draggable), so they ignore it. Defaults to fully opaque (`UnitModel`'s own
    *  default) when omitted. */
   opacity?: number
+  /** `kind: 'building'` only — the track's printed name (`BuildingTrack.buildingName`, e.g.
+   *  'Barracks'), resolved together with `level` into a marker file via
+   *  `buildingMarkerFileForLevel`. */
+  buildingName?: string
+  /** `kind: 'building'` only — the level actually on offer (from the `legal` upgrade, never
+   *  guessed — doc 09 §3.1). */
+  level?: number
+  /** `kind: 'module'` only — which of the three base-game module types. */
+  moduleType?: ModuleType
 }) {
   if (kind === 'transport') {
     return (
@@ -155,6 +267,38 @@ export function ModelView({
     return (
       <Suspense fallback={null}>
         <WorkerMarker leaderSlug={leaderSlug} position={position} />
+      </Suspense>
+    )
+  }
+  if (kind === 'building') {
+    const file = buildingName && level !== undefined ? buildingMarkerFileForLevel(buildingName, level) : ''
+    // RAW two-sided source (NOT `buildingMarkerFrontArt`'s processed crop) — see this file's
+    // header for why the raw scan is the correct texture for a model with authored packed UV.
+    const url = file ? buildingMarkerArt(leaderSlug, file) : null
+    return (
+      <Suspense fallback={null}>
+        <PackedMarker modelUrl={TRAPEZOID_MODEL_URL} textureUrl={url} fallbackColor={color} position={position} />
+      </Suspense>
+    )
+  }
+  if (kind === 'module') {
+    const file = moduleType ? moduleMarkerFile(race, moduleType) : ''
+    const url = file ? moduleMarkerArt(leaderSlug, file) : null
+    return (
+      <Suspense fallback={null}>
+        <PackedMarker modelUrl={SQUARE_MODEL_URL} textureUrl={url} fallbackColor={color} position={position} />
+      </Suspense>
+    )
+  }
+  if (kind === 'base') {
+    return (
+      <Suspense fallback={null}>
+        <PackedMarker
+          modelUrl={SQUARE_MODEL_URL}
+          textureUrl={baseMarkerArt(leaderSlug)}
+          fallbackColor={color}
+          position={position}
+        />
       </Suspense>
     )
   }

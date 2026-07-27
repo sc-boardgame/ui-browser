@@ -10,6 +10,7 @@
  * between `resourceLayout.ts` and its component.
  */
 import { create } from 'zustand'
+import type { Race } from '../../engine/types'
 import {
   addPlacedItem,
   movePlacedItem,
@@ -18,6 +19,7 @@ import {
   restorePlacedItem,
 } from './buildComposition'
 import type { PlacedItem, PlacedItemKind } from './buildComposition'
+import type { ModuleType } from './moduleMarkerIcons'
 
 export interface BuildStore {
   /** Whether the coordinated building + parking-space modals are open. */
@@ -30,8 +32,18 @@ export interface BuildStore {
   openOverlay: () => void
   closeOverlay: () => void
   selectTrack: (index: number) => void
-  /** Place a new item at a normalized parking position (id generated here via the module counter). */
-  addItem: (kind: PlacedItemKind, unitDefId: string | undefined, x: number, y: number) => void
+  /** Place a new item at a normalized parking position (id generated here via the module counter).
+   *  `buildingDefId`/`moduleDefId` (Iteration 5, Stream 8 part C) are additive trailing params —
+   *  only ever set for `kind: 'building'`/`'module'` respectively, mirroring `PlacedItem`'s own
+   *  per-kind optional fields. */
+  addItem: (
+    kind: PlacedItemKind,
+    unitDefId: string | undefined,
+    x: number,
+    y: number,
+    buildingDefId?: string,
+    moduleDefId?: { race: Race; type: ModuleType },
+  ) => void
   removeItem: (id: string) => void
   /** [Iteration 4, item 5] Put a captured item back with its ORIGINAL id and position — the
    *  rollback when a parking→map placement's `BuildUnit` is rejected (doc 04 §5.3). */
@@ -52,9 +64,9 @@ export const useBuildStore = create<BuildStore>((set) => ({
   closeOverlay: () => set({ open: false }),
   selectTrack: (index) => set({ selectedTrackIndex: index }),
 
-  addItem: (kind, unitDefId, x, y) =>
+  addItem: (kind, unitDefId, x, y, buildingDefId, moduleDefId) =>
     set((s) => ({
-      items: addPlacedItem(s.items, { id: nextPlacedItemId(), kind, unitDefId, x, y }),
+      items: addPlacedItem(s.items, { id: nextPlacedItemId(), kind, unitDefId, buildingDefId, moduleDefId, x, y }),
     })),
   removeItem: (id) => set((s) => ({ items: removePlacedItem(s.items, id) })),
   restoreItem: (item) => set((s) => ({ items: restorePlacedItem(s.items, item) })),

@@ -9,8 +9,11 @@
   needed — none currently is. `globals: false`, so every test file imports `describe`/`it`/`expect`
   from `'vitest'` explicitly.
 - **Run**: `npm test` (→ `vitest run`) or `npm run test:watch`.
-- **Current status** (verified by running the suite, post-Iteration-4): **96 test files, 1614
-  tests, all passing.** (Iteration 1 was 14 files / 97 tests — Iteration 2 added 7 files: 6 new
+- **Current status** (verified by running the suite as of Iteration 5, `feat/iteration5`):
+  **109 test files, 1998 tests, all passing.** The growth chain below stops narrating in detail at
+  Iteration 4's **96 files / 1614 tests** landing; see the Iteration 5 paragraph immediately after
+  it, and `docs/design/summarization.md`, for what closed the gap to the current total. (Iteration
+  1 was 14 files / 97 tests — Iteration 2 added 7 files: 6 new
   pure-logic suites plus `scripts/assetDimensions.test.ts`, which lives outside `src/` since it
   checks copied `public/assets/` files rather than app logic. Iteration 2.1 is a fix pass on
   existing files — no new test files, but `gameStore.test.ts`, `z-axis.test.ts`, and
@@ -47,6 +50,20 @@
   `projectCatalog.test.ts`, `projectView.test.ts`, `areas.test.ts`, `assetDimensions.test.ts`)
   across its five commits, landing at **1614 tests / 96 files** — see the table below and
   [`08-deviations.md`](./08-deviations.md) for the per-milestone test-count progression.)
+  **Iteration 5** (the console panel's M10/M11 catch-up, five live-defect fixes B1–B5, right-drag
+  camera rotation, and the Build overlay step-flow rework — see
+  `docs/design/summarization.md`'s Iteration 5 paragraph for the full narrative) adds six wholly-new
+  test files — `refreshPolicy.test.ts` (B4's extracted pure auto-refresh/re-root logic),
+  `resolutionSteps.test.ts` (the `PlayEventCard` resolution-wizard step computation),
+  `orbit.test.ts` (doc 08's pure azimuth math), `buildStepFlow.test.ts` (doc 09's pure
+  `BuildFrame.step` → page derivation), `moduleBaseFrontCrop.test.ts`/`moduleMarkerIcons.test.ts`
+  (the module/base front-face crop table) — and extends roughly twenty more, including
+  `areas.test.ts` (B1's corrected clockwise `CENTROIDS[4]`/`CENTROIDS[3]` convention, asserted by
+  name rather than by literal), `menuNav.test.ts`/`screenBuilders.test.ts`/
+  `screenSelection.test.ts`/`contextBanner.test.ts` (the console panel's M10/M11 branches),
+  `commandBridge.test.ts`/`liveGestures.test.ts` (the new map/HUD gestures S8 adds), landing at
+  the measured **1998 tests / 109 files** — re-verify with `npm test` rather than trusting this
+  count as it ages further.)
 
 | File | Covers |
 |---|---|

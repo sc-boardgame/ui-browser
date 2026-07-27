@@ -27,6 +27,14 @@ whole overlay was a prototype proving out the interaction and 3D-model plumbing 
 wiring; that history is preserved below where it's still accurate (asset pipeline, model
 resolution, drag-and-drop mechanics are largely unchanged by Iteration 4 except where noted).
 
+**As of Iteration 5** (Stream 8 part B — §13.11), the Building modal is no longer a single fixed
+page in live mode: it now walks the Build order's own `UNITS → UPGRADES → BASE` sub-steps, driven
+by a live-only **Next step** button that submits the server-offered `PassBuildStep`. The page shown
+is derived straight from `Frame.BuildFrame.step` (never a local counter), and advancing a step
+clears the parking cart and un-stages any workers. Mock mode is completely unaffected — see §13.11
+for the full account, including the two placeholder page bodies (Buildings/Modules, Base) left for
+a sibling stream to fill in.
+
 ### 13.1 Data model — live build data in the catalog
 
 The UI `Catalog` (`src/engine/types.ts`) gained two fields feeding this modal (and, incidentally,
@@ -472,6 +480,295 @@ reusing every mechanism item 5 established rather than adding a second placement
   user-visible string says "Minerals" (`resourceLabels.ts`), but the internal `ResourceType` id,
   CSS classes, asset paths, and fixtures still say `crystal` (297 occurrences across 29 files),
   deliberately deferred as pure churn — see [`10-known-limitations.md`](./10-known-limitations.md).
+
+### 13.10 Iteration 5 — per-level building marker art, module art, and two more asset-pipeline findings
+
+Ground laid for the Build overlay's step-driven Units → Buildings/Modules → Base flow (doc
+`09-build-overlay-step-flow.md` §3.2-§3.4) — the step flow itself, the drag/placement paths, and
+the Base page are separate work; this covers only the art lookups and the pipeline additions they
+needed.
+
+**Per-(building, level) marker art.** `buildTrackIcons.ts`'s `buildingMarkerFile` only ever
+resolved a track to its highest-level marker (`Barracks -> barracks3.jpg`); the Buildings page
+needs the level actually on offer (`legal-commands`' `PurchaseBuildingOrModule`). New
+`buildingMarkerFileForLevel(buildingName, level)` (same file) adds a hand-verified
+`BUILDING_MARKER_STEM` table (printed name -> `{race, stem}` — none of the nine stems is a
+mechanical transform of the printed name: `Robotics Bay -> robo`, `Queen's Nest -> queensnest`,
+`Spawning Pool -> spawningpool`, `Gateway -> gate`) and cross-checks the resulting `stem+level`
+filename against `buildAssets.ts`'s existing `RACE_BUILDING_MARKER_FILES`. Returns `''` for a
+`BuildingType.FIRST`-track level 1 (Barracks/Gateway/Spawning Pool) — pre-installed free at faction
+choice, never purchased, so no marker art was ever printed for it — matching every other
+degrade-gracefully resolver in this file. `buildTrackIcons.test.ts` cross-checks every (building,
+level) the real base-game catalog (`CatalogFixtures.buildings()`) can offer against the on-disk
+files under one leader's `marker/buildings/` per race, both directions (every resolved file exists
+on disk, and every on-disk file is reachable from some (buildingName, level) pair).
+
+**Module art.** New `src/hud/build/moduleMarkerIcons.ts`: the three base-game `ModuleType`s'
+marker filenames (`SUPPLY -> supplymodule.jpg`, `AIR_SUPPORT -> airsupportmodule.jpg`,
+`RESEARCH_AND_DEVELOPMENT -> goldmodule.jpg`, maintainer-confirmed) via `moduleMarkerFile(race,
+moduleType)`. `assistmodule`/`offensivemodule`/`defensivemodule` on disk are Brood War
+(`MOD-BW-*`, engine M12) and have no `ModuleDefId` this (M11.6) engine would ever offer, so they
+are deliberately absent from the table. Zerg ships no `supplymodule.jpg` at all (verified with
+`ls` against both Zerg leader dirs) — matching `MOD-BG-020` (Zerg have no Supply module) — so
+`moduleMarkerFile('zerg', 'SUPPLY')` returns `''` as a real signal, and
+`moduleMarkerIcons.test.ts` asserts that directly rather than skipping the case. `buildAssets.ts`
+gained the matching raw-copy resolvers (`moduleMarkerFilesForLeader`/`moduleMarkerSourceFile`/
+`moduleMarkerArt`, wired into `prep-assets.mjs` beside the building-marker copy step) — RAW copy
+only, see the next item for why.
+
+**Asset-pipeline findings (§3.4).**
+- `Trapezoid.obj` (the building-marker model) was not yet in `prep-assets.mjs`'s `MODEL_FILES` —
+  added; `square.obj` (module/base) was already present.
+- **Module and base marker jpgs are confirmed TWO-SIDED**, like the building markers — measured by
+  decoding pixels (`sharp` + `rowLuminanceMeans`), not assumed from the "1024×1024" size. Same
+  visual convention as the buildings (a top SQUARE face, a bottom HEXAGONAL face, a colour-bar
+  border) but a DIFFERENT seam signature: the gap between the two faces is the leader's own
+  colour-bar hue (measured luminance 28.3 for one leader's blue), not the buildings' near-black
+  gap, so `buildArtCrop.mjs`'s existing `detectSeam` (tuned for `SEAM_LUMINANCE_THRESHOLD = 16`)
+  does not fire on it, and a naive higher threshold produced wildly different, unreliable band
+  heights per leader/race when tried experimentally (76px to 314px, and null for two of six
+  leaders) — exactly the failure mode the order-marker work hit three times. Rather than guess,
+  this pass copies the RAW two-sided scans only (`moduleMarkerFilesForLeader` above; `base.jpg`'s
+  raw copy already existed via `baseMarkerAssets.ts` and is untouched) and leaves a processed
+  `moduleMarkerFrontArt`-equivalent as flagged follow-up work — real, per-leader visual measurement
+  in the shape of `buildArtCrop.mjs`'s own `BUILDING_FRONT_OVERRIDE` table, not a mechanical port of
+  the building thresholds. See `moduleMarkerIcons.ts`'s trailing doc comment for the full
+  measurement. **Whoever wires an actual tile/model for the Modules or Base page must not point it
+  at these raw files directly** — that would repeat the doubled-image defect this codebase has
+  already fixed three times for buildings.
+
+### 13.11 Iteration 5, Stream 8 part B — the step-driven flow (Units → Buildings/Modules → Base)
+
+Builds on §13.10's art groundwork with the actual page machinery (doc
+`09-build-overlay-step-flow.md` §1/§2/§8). **Live-only** (§8 below) — mock mode is untouched.
+
+**§1 — the page IS `Frame.BuildFrame.step`, never a local counter.** `src/live/buildStepFlow.ts`'s
+`buildPageForStep(view: WirePlayerView): BuildPage | null` reads `topFrame(view)` and returns its
+`step` when the top frame is a `BuildFrame`, else `null`. No page state is kept anywhere else. Three
+things fall out for free, exactly as the doc predicts:
+
+- **`BLD-BG-070`'s skip.** A player with no base on the active planet gets a `BuildFrame` that opens
+  directly at `UPGRADES` — the derived page is `UPGRADES` from the first render, no special case.
+- **"Is a base allowed?"** is never predicted. The Next-step button (below) just submits whatever
+  `PassBuildStep` is legal and lets the next re-seed answer: a `BuildFrame` still open at `BASE` ⇒
+  the Base page renders; no `BuildFrame` at all ⇒ the order closed.
+- **The console and this overlay can't disagree** — both read the same wire frame.
+
+`BuildingModal.tsx` renders one of three page bodies off this value (falling back to the Units page
+when `page` is `null` — composing the cart is a client-only action either way, unaffected by
+legality, so there's no reason to invent a fourth "no order" page for that specific case):
+`UnitsPage` (the pre-existing content, unchanged), `BuildingsModulesPage`, and `BasePage`. The
+latter two are **deliberate placeholder seams** — a `TODO(doc 09 §3)` / `TODO(doc 09 §4)` body,
+nothing more — for the sibling stream that owns the Buildings/Modules tile content + drag (§3.1/3.5,
+not built here) and the Base tile + drag-to-area `BuildBase` (§4, not built here).
+
+**§2 — the Next-step button.** Rendered at the bottom of the Building modal's right panel, on every
+page, live-mode-only:
+
+- **Matcher** (`matchPassBuildStep`, `src/live/commandBridge.ts`): presence-only, exactly like
+  `matchBuildWorkers` — filters `legal` to `@type === 'PassBuildStep'` and nothing else. No field of
+  the command is inspected or reconstructed, which is what makes the M10.4 `useSpecialDiscount`
+  sequencing hazard (doc 09 §7 — a codec that 400s on a missing OR extra field) a non-issue for this
+  path in either direction.
+- **Submit** (`submitPassBuildStep`, `src/live/liveGestures.ts`): fire-and-forget, mirroring every
+  other map gesture in that file — `PassBuildStep` has no `editable` aspect, so `submitAndReport`
+  always takes the direct-submit branch.
+- **Gating**: `useCanPassBuildStep()` (`src/live/liveReact.ts`) is a presence-check over
+  `matchPassBuildStep(legal).candidates` — the button is `disabled`, never removed from the DOM,
+  when nothing is legal (not your turn, no open `BuildFrame`).
+- **On resolution**: nothing here advances the page — that's §1's re-derivation once the next
+  re-seed lands. A rejection surfaces through the existing `LiveToasts`/`formatRejection` path
+  (`reportOutcome`, already wired into `submitAndReport`) with the page exactly where it was; there
+  is no optimistic advance to roll back.
+
+**§2.1 — clearing between steps.** `handleBuildStepChange(prevPage, nextPage, actions): boolean`
+(`buildStepFlow.ts`) is the pure trigger: it compares the two derived pages and, on any difference —
+including `null` on either side — calls `clearItems`/`clearPending`/`clearStaging` and returns
+`true`. It is **deliberately blind to where the change came from**: the same function fires
+identically whether the transition was this session's own Next-step click, a step passed from the
+console, or another of the player's own seats moving the same order — there is no click-handler
+dependency to prove. `BuildOverlay.tsx` wires it up as an effect keyed on `page` (from
+`useBuildPage()`), not on the button's `onClick`, seeded with the FIRST observed page (not `null`)
+so mounting on an already-open step never fires a spurious clear — `buildStore.openOverlay`'s own
+"cart deliberately NOT cleared on open" contract (§13.4) stays true. The third clear
+(`buildStagingStore.clear()`) is the one worth calling out explicitly: a staged-but-uncommitted
+worker is an unspent payment, and carrying it across a step boundary would silently fund whatever
+gets built next with resources the player staged for something else. The modal says so in a
+one-line note next to the button ("Advancing clears the parking space and un-stages any workers —
+nothing carries between Build steps") rather than letting it happen silently. A transition INTO "no
+`BuildFrame` at all" also closes the whole overlay (`BuildOverlay.tsx`'s same effect, not a second
+one) — §1's "the order closed" case.
+
+**§8 — mock mode gate.** `useBuildPage()`/`useCanPassBuildStep()` both check `useIsLiveMode()` at
+their own entry (hookup guide §3.4) and return `null`/`false` unconditionally when not live — NOT
+inferred from `wireView`/`legal` being absent, because `liveStore.clear()` is not yet called on
+every live-mode exit (`liveStore.ts`'s own header), so a stale `wireView` could otherwise leak a
+false page into mock mode. `BuildingModal.tsx` ALSO checks `useIsLiveMode()` directly at its own
+component entry to decide whether the Next-step button exists in the DOM at all (not merely whether
+it's `disabled`) — mock mode never had a step to pass, so there is no button to disable there, only
+one to omit.
+
+**Tests**: `src/live/buildStepFlow.test.ts` (`buildPageForStep` against every `BuildPage` value plus
+the no-frame-open and BLD-BG-070-skip cases; `handleBuildStepChange`'s trigger condition, including
+a transition modeling a change with no button click anywhere in the call), `matchPassBuildStep`'s
+cases in `src/live/commandBridge.test.ts`, and `submitPassBuildStep`'s cases in
+`src/live/liveGestures.test.ts`.
+
+**Not built here** (left for the sibling stream, per doc 09's split): the Buildings/Modules tile
+content + drag-to-purchase (§3.1/§3.5), the Base tile + drag-to-area `BuildBase` (§4), the
+`buildComposition.ts`/`buildCost.ts`/`placementStore.ts`/`placementDrag.ts`/`liveGestures.ts`
+data-model additions for the two new `PlacedItemKind`s (§5), `isSubmitRelease` (§6), and payment
+composition for the new gestures (§7, unchanged — reuses the existing staging store as-is).
+
+### 13.12 Iteration 5, Stream 8 part C — Buildings/Modules/Base tile content, purchase/placement, and `isSubmitRelease`
+
+Finishes doc 09: everything part B's own "not built here" list named, plus the two extra items
+handed to this pass (the `order.owner` concern, and the two-sided art follow-up).
+
+**§3.1 — tile lists sourced from `legal`, never the catalog.** `commandBridge.ts` gained two
+enumerations, mirroring `buildableUnitDefIds`'s existing shape: `purchasableBuildingsFromLegal(legal)`
+(distinct `BuildingDefId`s with a legal `PurchaseBuildingOrModule` right now) and
+`purchasableModulesFromLegal(legal)` (distinct `{race, type}` `ModuleDefId`s). Both are pure
+enumerations over `legal` — no level/race/space-cap check anywhere in either function, which is the
+whole point: `BLG-BG-030/040`'s "one level above current, own race only" and `MOD-BG-010`'s module-
+space cap are enforced entirely by what the server chooses to put in `legal`. `live/liveReact.ts`'s
+`useBuildingsOnOffer()`/`useModulesOnOffer()` wrap them reactively (live-only, `[]` in mock mode);
+`hud/build/BuildingModal.tsx`'s `BuildingsModulesPage` renders one `<ImageTile>` per entry (§11.1's
+decision — flat art in the modal, a real model in the parking canvas) with its catalog-sourced
+printed name/level/cost (`Catalog.buildings`/`Catalog.modules`, new maps — see §5 below) for DISPLAY
+only, and the doc's required empty states ("no buildings/modules available this order") when a
+section is empty. The mandatory test ("a track at max level and a full module space both render as
+absent, no client-side filtering") is exactly this: those cases produce an empty `legal` slice, and
+the enumeration functions have no code path that could special-case them even if it wanted to.
+
+**§3.4/§4 — the two-sided art, resolved differently for the model vs. the flat tile.** Part A's
+`moduleMarkerIcons.ts` flagged module/base marker jpgs as confirmed two-sided with no verified crop,
+and warned against painting them onto a model "as if it were correct." Investigating further found
+this codebase already has the right technique for exactly this shape: `scene/map/tokens/
+BaseMarker.tsx`/`useBaseMarkerModel.ts` already paint the same two-sided `base.jpg` onto `square.obj`
+correctly, because `square.obj` is AUTHORED with a packed UV — its top/bottom REAL geometric faces
+each point at one half of a front/back-stacked image already. The defect the warning was guarding
+against (a doubled/squished image) only happens when code REASSIGNS a naive full-bleed UV onto a
+packed asset (`useZAxisMarkerModel.ts`'s own fix for a genuinely single-faced family) — trusting the
+authored UV, as `useBaseMarkerModel` already does, is the correct fix, not a repeat of the mistake.
+`hud/build/buildModels.tsx`'s new `PackedMarker` component reuses `useBaseMarkerModel` VERBATIM
+(its name is a historical artifact of its first caller, not a restriction on what it may texture)
+for `square.obj` (modules and base) and for `Trapezoid.obj` (buildings) — the latter independently
+verified by inspecting `Trapezoid.obj`'s own `vt` coordinates: a ~9%-of-height band near v=1 is
+excluded from BOTH its real faces' UV, matching this codebase's own measured building-marker
+colour-bar height almost exactly, strong evidence the model was authored for this exact source
+family. So the parking-canvas 3D model for all three kinds now correctly uses the RAW, uncropped
+scan (`buildingMarkerArt`, NOT `buildingMarkerFrontArt` — that processed crop is for the flat
+tile only, see below).
+
+The FLAT modal tile (buildings/modules/base — §11.1's `<ImageTile>`) has no packed-UV geometry to
+exploit, so THIS pass did NOT attempt a new, unverified crop for modules/base there (the effort/risk
+of a rushed hand-measurement pass across six leaders was judged not worth it, and doc 09 itself
+offers "render honestly" as the alternative to a hand-verified crop table). Buildings alone had a
+real, already-shipped crop (`buildingMarkerFrontArt`, Iteration 4) and used it; modules/base showed
+the RAW, uncropped, two-sided scan on the flat tile — a real, visible imperfection, honestly
+documented rather than covered by a guessed-and-possibly-wrong crop.
+
+**UPDATE (Iteration 5 follow-up).** The hand-measurement pass this section deferred is done.
+`src/hud/build/moduleBaseFrontCrop.ts` records a hand-verified per-(leader, file) front-band crop
+for all 22 real module/base files, measured the same way as `BUILDING_FRONT_OVERRIDE` — and, unlike
+the earlier failed higher-threshold detector retry (§3.4/§4's opening paragraph above), the
+measurement turned out reliable: every file has a pair of flat, matching-luminance border bands
+bounding the front face, visually spot-checked one file per race plus the one resolution outlier
+(`jimraynor/airsupportmodule.jpg`, 2048×2048). `buildAssets.ts`'s `moduleMarkerFrontArt` /
+`baseMarkerAssets.ts`'s `baseMarkerFrontArt` mirror `buildingMarkerFrontArt` exactly (crop, trim,
+alpha-key, resize, wired into `scripts/prep-assets.mjs`), and `BuildingModal.tsx` now renders those
+instead of the raw scan for modules/base too — degrading to the raw scan only if a future file were
+ever added without a fresh measurement pass (none exists today). See `10-known-limitations.md` for
+the resolved entry, and `moduleBaseFrontCrop.ts`'s own header for the full account.
+
+**§4 — the Base page.** One tile, `base.jpg` (`marker/modules/`, via the pre-existing
+`scene/map/tokens/baseMarkerAssets.ts`) on `square.obj`. Unlike buildings/modules, a base has a map
+target: `live/buildDrop.ts` gained `resolveBasePlacementTarget` — a thin, honestly-named wrapper
+around the SAME shared search `resolveBuildPlacementTarget` uses (`findBuildDropTarget(..., false)`;
+the `unitDefId` parameter that search takes is only ever read on the `requireAccepts: true` branch
+neither base nor unit-placement's `false` branch takes, so passing `''` there is genuinely inert).
+`live/liveGestures.ts` gained `submitBuildBasePlacement`, unit-shaped exactly like
+`submitBuildPlacement`. The Base page tile itself carries no `legal`-presence gate of its own — like
+every other parked kind, the drag is "always allow, but show it's illegal" (the established
+`parkingDraggability.ts` rule), and the engine is the sole legality authority at submit time
+(`NoFriendlyUnitInArea`/`BaseAlreadyOnPlanet`/`BaseAlreadyBuiltThisOrder`/`AreaOccupiedByEnemy`).
+
+**§5 — the data model: a discriminated payload, not a stringified id.** `buildComposition.ts`'s
+`PlacedItemKind` gained `'building' | 'module' | 'base'`; `PlacedItem` gained `buildingDefId?:
+string` and `moduleDefId?: {race, type}` — kept as REAL typed fields (mirroring the pre-existing
+`unitDefId?` convention on the same interface), never a stringified composite id, which is the
+doc's actual concern about a `ModuleDefId` (a `{race, type}` composite — stringifying it invites
+exactly the id-space split a previous iteration postmortemed). `state/placementStore.ts`'s
+`PlacementDrag` — already a true discriminated union — gained matching `'building'/'module'/'base'`
+variants, each capturing its printed cost at drag-start (mirrors the pre-existing `worker`/
+`transport` convention). `engine/types.ts` gained `BuildingCatalogEntry`/`ModuleCatalogEntry` and
+`Catalog.buildings`/`Catalog.modules` (keyed by `BuildingDefId`/`moduleCatalogKey(race, type)`) —
+LIVE-projected by `projectCatalog.ts`'s two new functions, empty `{}` in mock mode (doc 09 §8).
+`buildCost.ts`'s `itemCost`/`totalCost` gained the two new `BuildItem` kinds and two new required
+params (`buildings`, `modules`) to resolve them — `base`'s cost needed no new lookup at all
+(`RaceBuildCosts.base` already existed). `placementDrag.ts` gained `releaseBuildingPlacement`/
+`releaseModulePlacement` (worker-shaped — no map target) and `releaseBasePlacement` (unit-shaped —
+raycast); `commandBridge.ts` gained `matchPurchaseBuildingOrModule`/`matchBuildBase`, both
+presence-only structural filters with no legality logic, following every other matcher's shape.
+
+**§6 — `isSubmitRelease`, and the decision taken.** Doc 09 flagged a real inconsistency: the
+maintainer's decision for the two new kinds ("only a release over the map submits; over another
+modal snaps back") is stricter than the shipped worker/transport rule (fires on ANY release outside
+the parking rect, including one over the Resources or Building modal). **The recommendation was
+taken: align them.** `buildComposition.ts`'s new `isSubmitRelease(parkingRect, otherModalRects, x,
+y)` is the one pure predicate (colocated-tested); `placementDrag.ts`'s `isSubmitReleaseNow` is its
+impure DOM-reading wrapper (finds the parking modal's own `.hud-modal` ancestor to exclude, guarded
+for the `node` vitest environment where `document` doesn't exist at all). It now gates `worker`,
+`transport` (a NEW gate — that release previously ran its raycast unconditionally, and a ground
+raycast doesn't consult the DOM at all, so a release visually over another modal could still hit
+whatever scene target happened to sit underneath it), `building`, and `module`. `unit`/`base` are
+UNCHANGED (still pure raycast, no rect gate) — doc 09 §6 names only the four; a raycast-resolved
+area drop already requires landing on a real registered target, which a DOM modal essentially never
+overlaps for those two. **This is a small, strictly-safer behaviour change to two shipped paths**
+(fewer releases fire, never more) — called out here and in `10-known-limitations.md`, per the doc's
+own instruction, rather than slipping it in silently.
+
+**§7 — payment, unchanged.** Both new submit functions (`submitPurchaseBuildingOrModulePlacement`,
+`submitBuildBasePlacement`) follow the exact `stagedToPaymentWire` → `withPayment` → `submitDirect`
+→ `buildStagingStore.consume(spent)` sequence every other placement gesture already uses, and submit
+the offered command VERBATIM (never hand-building the field list) — so the M10.4 `useSpecialDiscount`
+sequencing hazard doc 09 flags is a non-issue in either landing order.
+
+**The `order.owner` concern (handed over by part B, resolved here).** `flow.stack` is GLOBAL game
+state — `topFrame(view)` returning a `BuildFrame` does not mean it is the VIEWER's own. Confirmed
+reachable: `BuildableUnits.tsx`'s "Build" button opens the overlay with no gate at all (not on whose
+turn it is), so a player can have their own idle overlay open while a DIFFERENT player's Execution
+turn is actively resolving that player's own Build order — every client shares one re-seeded
+`wireView`, so the bystander's overlay would otherwise silently walk that other player's steps in
+lockstep. Fixed in `buildStepFlow.ts`'s `buildPageForStep`: it now also requires `top.order.owner
+=== view.player` (both public, un-redacted fields — only which PLANET a face-down order sits on is
+withheld, an unrelated memory element) before returning a page, mirroring `commandBridge.ts`'s own
+`viewerOwnsTopOrder` shape. One extra `if`, no client-side rulebook — reading a public field the
+wire already provides. Tested in `buildStepFlow.test.ts`.
+
+**Known limitation, not fixed here.** The parked `building`/`module`/`base` items in the parking
+canvas do NOT get the inert/warning-tint presence check unit/worker/transport items have
+(`useBuildableNow`/`useBuildableWorkersNow`/`useBuildableTransportNow`'s per-kind equivalent) — a
+deliberate scope trim (a purely cosmetic hint, not a correctness gap: the drag is always allowed
+either way, and the server remains the sole legality authority at submit time regardless). See
+`10-known-limitations.md`.
+
+**Tests**: `buildComposition.test.ts` (`isSubmitRelease`, the new `PlacedItemKind`s'
+`placedItemsToBuildItems` projection), `buildCost.test.ts` (`buildingCost`/`moduleCost`, the grown
+`itemCost`/`totalCost`), `commandBridge.test.ts` (`matchPurchaseBuildingOrModule`, `matchBuildBase`,
+`purchasableBuildingsFromLegal`/`purchasableModulesFromLegal`), `liveGestures.test.ts`
+(`submitPurchaseBuildingOrModulePlacement`, `submitBuildBasePlacement`), `buildDrop.test.ts`
+(`resolveBasePlacementTarget`), `placementDrag.test.ts` (the three new release rules, plus the
+worker/transport tests updated for the `isSubmitReleaseNow` gate), `projectCatalog.test.ts`
+(`projectBuildingCatalog`/`projectModuleCatalog` via the new `Catalog.buildings`/`Catalog.modules`,
+`uiRaceToWireRace`/`wireRaceToUiRace`), and `buildStepFlow.test.ts` (the `order.owner` guard).
+
+**Could not verify without a running server**: which of a `PackedMarker`'s two real geometric faces
+ends up visibly "up" in the parking canvas (the model's own authored UV was inspected/reasoned about
+statically, not confirmed by looking at a rendered frame) — a cosmetic follow-up if wrong (a
+one-line rotation), not a data-integrity issue; and the whole flow's actual look/feel, which doc
+09 §9 itself says only a screenshot pass against a real server can confirm.
 
 ---
 

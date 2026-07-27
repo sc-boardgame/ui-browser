@@ -1,7 +1,34 @@
 import { describe, expect, it } from 'vitest'
-import { buildBattle, buildBoard, buildHand, buildPlanetDetail, buildPlayer } from 'sc-console/core'
-import type { Frame, PlayerView } from 'sc-console/core'
+import {
+  CatalogIndex,
+  buildBattle,
+  buildBoard,
+  buildEventCards,
+  buildHand,
+  buildLegalCommands,
+  buildPlanetDetail,
+  buildPlayer,
+  buildResearch,
+} from 'sc-console/core'
+import type { CatalogJson, Command, Frame, PlayerView } from 'sc-console/core'
 import { buildScreenLines } from './screenBuilders'
+
+/** A minimal, empty catalog — enough for `buildLegalCommands` to run without needing real
+ *  card/unit/planet data (same `as unknown as CatalogJson` shortcut `resolutionSteps.test.ts`
+ *  uses for its own minimal fixture). */
+function makeEmptyCatalog(): CatalogIndex {
+  return new CatalogIndex({
+    schemaVersion: 1,
+    cards: [],
+    units: [],
+    planets: [],
+    buildings: [],
+    modules: [],
+    resourceCards: [],
+    permanentResources: [],
+    eventCards: [],
+  } as unknown as CatalogJson)
+}
 
 /** Mirrors consoleStore.test.ts's `makeView` fixture shape — a minimal but structurally
  *  complete view, enough for every `core` builder to run without throwing. */
@@ -91,6 +118,9 @@ function makeBattleView(): PlayerView {
     },
     battleWideDetector: ['ATTACKER'],
     triggeredSplash: [{ '@kind': 'CardTriggered', side: 'ATTACKER', card: 12 }],
+    battleWideBonus: [],
+    mustPlayCardsFirstFaceUp: null,
+    pendingAdaptiveDraw: null,
   }
   return {
     ...base,
@@ -148,6 +178,30 @@ describe('buildScreenLines', () => {
     )
   })
 
+  // Iteration 5 (doc 05 §4, doc 04 §4.4/§4.5's Option A — separate screens, not folded into 'player').
+  it("dispatches 'research' to buildResearch", () => {
+    const researchFrame: Frame = {
+      '@kind': 'ResearchFrame',
+      order: { owner: 'player1', type: 'RESEARCH', special: false, index: 0 },
+      planet: 'char',
+      step: 'COMBAT_CARDS' as never,
+      purchasedCombatDeckCards: [],
+    }
+    const researchView: PlayerView = {
+      ...view,
+      state: { ...view.state, flow: { ...view.state.flow, stack: [researchFrame] } },
+    }
+    expect(buildScreenLines('research', researchView, undefined, undefined, 'player1')).toEqual(
+      buildResearch(researchView, undefined),
+    )
+  })
+
+  it("dispatches 'eventcards' to buildEventCards", () => {
+    expect(buildScreenLines('eventcards', view, undefined, undefined, 'player1')).toEqual(
+      buildEventCards(view, undefined),
+    )
+  })
+
   it("renders the reshaped M9 BattleFrame (consolidated 'pending' + 'triggeredSplash') without a client rulebook", () => {
     const lines = buildScreenLines('battle', makeBattleView(), undefined, undefined, 'player1')
     // Step/side banner from the (unchanged) core BattleFrame fields.
@@ -162,5 +216,48 @@ describe('buildScreenLines', () => {
     )
     // triggeredSplash (new in M9.7) — no catalog, so the card falls back to `#<id>`.
     expect(lines).toContainEqual('splash-damage casualties owed (in order): ATTACKER/#12')
+  })
+
+  // console-tabs task: 'legalcmd' dispatches to buildLegalCommands(legal, view, catalog) — the
+  // one screen whose input isn't reachable from `view` alone (see consoleStore.ts's ScreenKey doc
+  // and legalCommandsFallback.ts).
+  it("dispatches 'legalcmd' to buildLegalCommands, passing the threaded legal array through untouched", () => {
+    const catalog = makeEmptyCatalog()
+    const legal: Command[] = [
+      { '@type': 'DeclineEventCards', player: 'player1' } as unknown as Command,
+      { '@type': 'EndTurn', player: 'player1' } as unknown as Command,
+    ]
+    expect(buildScreenLines('legalcmd', view, catalog, undefined, 'player1', legal)).toEqual(
+      buildLegalCommands(legal, view, catalog),
+    )
+  })
+
+  it("'legalcmd' renders one group header + one line per command, grouped by @type", () => {
+    const catalog = makeEmptyCatalog()
+    const legal: Command[] = [{ '@type': 'EndTurn', player: 'player1' } as unknown as Command]
+    const lines = buildScreenLines('legalcmd', view, catalog, undefined, 'player1', legal)
+    expect(lines[0]).toBe('1 legal command(s):')
+    expect(lines).toContainEqual('EndTurn — 1')
+    expect(lines.some((l) => l.includes('EndTurn'))).toBe(true)
+  })
+
+  it("'legalcmd' shows an explicit hint instead of throwing when the catalog hasn't loaded yet (never a client-side rulebook fallback)", () => {
+    expect(buildScreenLines('legalcmd', view, undefined, undefined, 'player1', [])).toEqual([
+      '(catalog not loaded yet)',
+    ])
+  })
+
+  it("'legalcmd' shows the empty-set message when there is nothing legal to do (never fabricates commands)", () => {
+    const catalog = makeEmptyCatalog()
+    expect(buildScreenLines('legalcmd', view, catalog, undefined, 'player1', [])).toEqual([
+      'no legal commands right now',
+    ])
+  })
+
+  it("'legalcmd' defaults to an empty legal set when the caller passes no `legal` argument at all", () => {
+    const catalog = makeEmptyCatalog()
+    expect(buildScreenLines('legalcmd', view, catalog, undefined, 'player1')).toEqual([
+      'no legal commands right now',
+    ])
   })
 })

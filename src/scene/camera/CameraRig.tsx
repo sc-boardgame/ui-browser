@@ -1,8 +1,11 @@
 /**
- * Fixed-angle perspective camera. The tilt NEVER changes (no OrbitControls, no rotate).
- * The controller (createCameraController) owns the look-at target + dolly distance in
- * refs; this component just wires the live camera into the controller and drives it once
- * per frame in useFrame — no setState per frame (doc 02 §2).
+ * Fixed-TILT perspective camera (no OrbitControls). The tilt (`CAMERA_TILT_DEG`) and dolly
+ * distance behavior never change; azimuth (compass direction) IS user-controllable via the
+ * controller's `rotateBy`/`resetView` (right-drag, `usePanZoom`, doc 08) — see
+ * `cameraController.ts`'s header for the full contract. The controller
+ * (createCameraController) owns the look-at target, dolly distance, and azimuth in refs;
+ * this component just wires the live camera into the controller and drives it once per
+ * frame in useFrame — no setState per frame (doc 02 §2).
  *
  * A pending planet-click focus (uiStore.focusTarget) is handed to the controller here
  * and eased on the ground plane; we clear it from the store once consumed so a repeat
@@ -53,7 +56,7 @@ export function CameraRig() {
       near={0.1}
       far={200}
       position={[
-        ctrl.target.x,
+        ctrl.target.x + ctrl.offsetDir.x * ctrl.distance,
         ctrl.offsetDir.y * ctrl.distance,
         ctrl.target.z + ctrl.offsetDir.z * ctrl.distance,
       ]}

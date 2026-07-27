@@ -8,16 +8,29 @@
  * 'status' has no body here: `ScreenView` renders the always-on status-line header itself (see
  * its `useStatusLine` hook), and the terminal's own `showStatus` prints only that one line too
  * (`ui-console/src/tui/screens.ts`) — there is nothing further for the 'status' screen to add.
+ *
+ * 'research'/'eventcards' (iteration 5, doc 04 §4.4/§4.5's Option A) are new Overview sub-tabs —
+ * NOT folded into 'player' — dispatching straight to `core`'s `buildResearch`/`buildEventCards`,
+ * same shape as every other screen here.
+ *
+ * 'legalcmd' (console-tabs task) dispatches to `core`'s `buildLegalCommands(legal, view, catalog)`.
+ * Unlike every other screen, its command list isn't reachable from `view` alone, so
+ * `buildScreenLines` takes an extra `legal` argument threaded by `ScreenView` from `useLiveStore`
+ * — nothing here eagerly maps/flattens it; the builder gets the raw array and decides what to
+ * render (keep it lazy: this payload can be large — `buildLegalCommands` itself groups/caps it).
  */
 import {
   buildBattle,
   buildBoard,
+  buildEventCards,
   buildHand,
+  buildLegalCommands,
   buildPlanetDetail,
   buildPlayer,
+  buildResearch,
   buildSetup,
 } from 'sc-console/core'
-import type { CatalogIndex, PlayerView } from 'sc-console/core'
+import type { CatalogIndex, Command, PlayerView } from 'sc-console/core'
 import type { ScreenKey } from './consoleStore'
 
 export function buildScreenLines(
@@ -26,6 +39,7 @@ export function buildScreenLines(
   catalog: CatalogIndex | undefined,
   screenArg: string | undefined,
   activeSeat: string | null,
+  legal: Command[] | null = null,
 ): string[] {
   switch (screen) {
     case 'status':
@@ -45,6 +59,15 @@ export function buildScreenLines(
       return buildBattle(view, catalog)
     case 'setup':
       return buildSetup(view, catalog)
+    case 'research':
+      return buildResearch(view, catalog)
+    case 'eventcards':
+      return buildEventCards(view, catalog)
+    case 'legalcmd':
+      // `catalog` can still be `undefined` here (not yet loaded — see ConsolePanel's best-effort
+      // `session.loadCatalog()`), but the contracted `buildLegalCommands` wants a `CatalogIndex`,
+      // not `| undefined` — degrade with a hint instead of passing a value out of contract.
+      return catalog ? buildLegalCommands(legal ?? [], view, catalog) : ['(catalog not loaded yet)']
     default:
       return []
   }

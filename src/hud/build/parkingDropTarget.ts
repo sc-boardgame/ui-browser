@@ -23,3 +23,11 @@ export function setParkingDropElement(el: HTMLElement | null): void {
 export function getParkingDropRect(): DOMRect | null {
   return dropEl?.getBoundingClientRect() ?? null
 }
+
+/** The raw registered element itself (not just its rect) — needed by `isSubmitRelease`'s DOM
+ *  wrapper (`placementDrag.ts`) to find the parking modal's own `.hud-modal` ancestor and exclude
+ *  it from the "released over another modal" scan (doc 09 §6). `getParkingDropRect` stays the
+ *  simpler, pre-existing accessor for every caller that only needs the rect. */
+export function getParkingDropElement(): HTMLElement | null {
+  return dropEl
+}

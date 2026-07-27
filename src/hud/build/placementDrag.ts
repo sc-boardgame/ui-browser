@@ -37,18 +37,48 @@
  * relevant `useBuildableNow`/`useBuildableWorkersNow`/`useBuildableTransportNow` presence check for
  * the inert/warning tint only — never the drag itself, hookup guide §3.4), never inside a store. In
  * mock mode a parked item is not draggable to the map at all and the parking modal says so.
+ *
+ * [Iteration 5, Stream 8 part C — doc 09 §3.5/§4/§5/§6] THREE more release rules, plus a shared
+ * gate change to two of the pre-existing ones:
+ *  - `kind: 'building'` / `kind: 'module'` → `PurchaseBuildingOrModule(order, upgrade, payment,
+ *    useSpecialDiscount)` — WORKER-shaped: no map target at all (`releaseBuildingPlacement`/
+ *    `releaseModulePlacement`), just the shared `isSubmitReleaseNow` gate below.
+ *  - `kind: 'base'` → `BuildBase(order, areaIndex, payment, useSpecialDiscount)` — UNIT-shaped:
+ *    resolved against a planet AREA (`resolveBasePlacementTarget`, `live/buildDrop.ts` — a thin
+ *    reuse of `resolveBuildPlacementTarget`'s raycast, doc 09 §4).
+ *  - **§6 — the shared `isSubmitReleaseNow` gate.** Doc 09 §6 is a real behaviour decision, not a
+ *    silent tweak: "outside the parking rect AND not over any other `hud-modal`" replaces the
+ *    worker release's old rule ("outside the parking rect", full stop) for `worker`/`transport`/
+ *    `building`/`module` — the four gestures the doc names explicitly. `transport` gains a check
+ *    it never had at all before (its raycast previously ran unconditionally on release — and a
+ *    ground raycast does not consult the DOM at all, so a release visually over the Resources or
+ *    Building modal could still hit whatever scene target happens to sit underneath it); `worker`
+ *    swaps its inverted-rect-only check for the same shared predicate. Both changes are STRICTLY
+ *    SAFER (fewer releases fire, never more) — see the pure `isSubmitRelease` in
+ *    `buildComposition.ts` for the tested logic. **Corrected after a live defect report:** it was
+ *    "strictly safer" and also strictly WRONG for the real geometry — the three panels that can be
+ *    mounted during a placement drag all fade to `opacity: 0.18` + `pointer-events: none` for the
+ *    duration of the gesture (so the player can aim at the board through them) and between them
+ *    cover most of the viewport, so a well-aimed drop was silently discarded. `blockingModalRects`
+ *    now excludes the faded panels; see its doc comment. `unit`/`base` are UNCHANGED (still pure raycast,
+ *    no rect gate) — the doc's own §6 recommendation names only workers/transports/buildings/
+ *    modules, and a raycast-resolved area drop already requires landing ON a real registered
+ *    target, which a DOM modal essentially never overlaps in practice for those two.
  */
 import { useCallback, useRef } from 'react'
 import { getLiveCameraController } from '../../live/cameraRegistry'
 import { useBuildDragStore } from '../../live/buildDragStore'
 import {
+  resolveBasePlacementTarget,
   resolveBuildPlacementTarget,
   resolveTransportPlacementTarget,
 } from '../../live/buildDrop'
 import {
+  submitBuildBasePlacement,
   submitBuildPlacement,
   submitBuildTransportPlacement,
   submitBuildWorkersPlacement,
+  submitPurchaseBuildingOrModulePlacement,
 } from '../../live/liveGestures'
 import { stagedToPaymentWire } from '../../live/buildPayment'
 import { useLiveStore } from '../../live/liveStore'
@@ -58,11 +88,13 @@ import { setPlacementGround, usePlacementStore } from '../../state/placementStor
 import type { PlacementDrag } from '../../state/placementStore'
 import type { BuildDragApi } from './buildDragApi'
 import { useBuildStore } from './buildStore'
-import { dropPositionInRect } from './buildComposition'
-import type { PlacedItem } from './buildComposition'
-import { getParkingDropRect } from './parkingDropTarget'
-import { unitCostFromTracks } from './buildCost'
-import type { RaceBuildCosts, ResourceCost } from '../../engine/types'
+import { blockingModalRects, isSubmitRelease } from './buildComposition'
+import type { DropRect, PlacedItem, PlacementModalRect } from './buildComposition'
+import { getParkingDropElement } from './parkingDropTarget'
+import { PLACEMENT_DRAG_MODAL_CLASS } from './placementModalClass'
+import { buildingCost, moduleCost, unitCostFromTracks } from './buildCost'
+import type { ModuleType } from './moduleMarkerIcons'
+import type { Race, RaceBuildCosts, ResourceCost } from '../../engine/types'
 
 /** A release within this many CSS pixels of the press reads as a click, not a drag. Matches the
  *  spirit of `sceneConstants.CLICK_TRAVEL_THRESHOLD_PX` (the planet click-vs-pan discriminator)
@@ -86,10 +118,69 @@ function costOfUnit(unitDefId: string): ResourceCost {
   return unitCostFromTracks(unitDefId, [...terran, ...protoss, ...zerg])
 }
 
+/** `buildingDefId`'s printed cost, straight off the live-projected `Catalog.buildings` map —
+ *  mirrors `costOfUnit`'s "read the full catalog, no race-filter needed" shape: a `BuildingDefId`
+ *  is globally unique too. Captured at drag-START (`useParkingItemPress`), the same convention
+ *  `worker`/`transport`/`base` costs already follow — see `PlacementDrag`'s header. */
+function costOfBuilding(buildingDefId: string): ResourceCost {
+  return buildingCost(buildingDefId, useGameStore.getState().catalog.buildings)
+}
+
+/** `moduleDefId`'s printed cost, straight off the live-projected `Catalog.modules` map. */
+function costOfModule(moduleDefId: { race: Race; type: ModuleType }): ResourceCost {
+  return moduleCost(moduleDefId, useGameStore.getState().catalog.modules)
+}
+
 /** True when a press→release travel of `(dx, dy)` CSS pixels should be treated as a CLICK (remove
  *  the parked item) rather than a DRAG. Pure; the boundary itself counts as a click. */
 export function isClickNotDrag(dx: number, dy: number): boolean {
   return Math.hypot(dx, dy) <= DRAG_THRESHOLD_PX
+}
+
+/**
+ * [Iteration 5, Stream 8 part C — doc 09 §6] The DOM-reading half of `isSubmitRelease` (the pure
+ * half lives in `buildComposition.ts`, directly unit-tested there): reads the parking drop
+ * element's LIVE rect (mirrors `getParkingDropRect`'s own "read live, not cached" convention) and
+ * every OTHER currently-mounted `.hud-modal` panel's rect, excluding the parking modal's own
+ * ancestor (so being over the parking modal's own chrome — outside its inner drop rect but still
+ * inside its outer panel — is judged the SAME way it always was, by the drop-rect test alone; only
+ * a genuinely DIFFERENT modal counts as "another modal").
+ *
+ * [LIVE DEFECT FIX, reported after Iteration 5] Each collected panel now carries whether it is
+ * FADED BACK for the drag in flight (`PLACEMENT_DRAG_MODAL_CLASS`), and `blockingModalRects`
+ * drops those before the rect test — a panel at `opacity: 0.18` with `pointer-events: none`, put
+ * there so the player can aim at the board through it, must not then swallow the aimed release.
+ * See `blockingModalRects`' own doc comment in `buildComposition.ts` for the full story and for
+ * why doc 09 §6's intent survives intact.
+ *
+ * Guarded for two environments this file's tests exercise, neither of which has a real DOM:
+ *  - the default `node` vitest environment (`document` doesn't exist at all) — early-returns no
+ *    modal rects, matching every pre-existing `releaseWorkerPlacement` test's expectations exactly
+ *    (they register a fake parking element via `setParkingDropElement`, never a real `.hud-modal`).
+ *  - a fake parking element (`{ getBoundingClientRect: () => rect }`, no real `Element` methods) —
+ *    `.closest` is read defensively rather than called unconditionally, so a fake with no
+ *    `.closest` method degrades to "no parking-modal ancestor to exclude" rather than throwing.
+ */
+function isSubmitReleaseNow(clientX: number, clientY: number): boolean {
+  const parkingEl = getParkingDropElement()
+  const parkingRect: DropRect | null = parkingEl?.getBoundingClientRect() ?? null
+  const otherModals: PlacementModalRect[] = []
+  if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+    const parkingModalEl =
+      parkingEl && typeof parkingEl.closest === 'function' ? parkingEl.closest('.hud-modal') : null
+    document.querySelectorAll('.hud-modal').forEach((el) => {
+      if (el === parkingModalEl) return
+      const rect = el.getBoundingClientRect()
+      otherModals.push({
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+        fadedForPlacementDrag: el.classList.contains(PLACEMENT_DRAG_MODAL_CLASS),
+      })
+    })
+  }
+  return isSubmitRelease(parkingRect, blockingModalRects(otherModals), clientX, clientY)
 }
 
 /** `pointermove` body: refresh the module-level ground ref the scene's `BuildPlacementLayer` reads
@@ -130,7 +221,19 @@ export async function releasePlacementDrag(clientX: number, clientY: number): Pr
     await releaseWorkerPlacement(drag, clientX, clientY)
     return
   }
-  await releaseTransportPlacement(drag, clientX, clientY)
+  if (drag.kind === 'transport') {
+    await releaseTransportPlacement(drag, clientX, clientY)
+    return
+  }
+  if (drag.kind === 'building') {
+    await releaseBuildingPlacement(drag, clientX, clientY)
+    return
+  }
+  if (drag.kind === 'module') {
+    await releaseModulePlacement(drag, clientX, clientY)
+    return
+  }
+  await releaseBasePlacement(drag, clientX, clientY)
 }
 
 /**
@@ -202,17 +305,16 @@ async function releaseUnitPlacement(
  * offered"). One `PlacedItem` of `kind: 'worker'` therefore maps to exactly one submitted
  * `BuildWorkers`, and the natural reading — each parked worker item IS one worker — falls straight
  * out of the data: there is no other count the server would ever hand back to select.
+ *
+ * [Iteration 5, doc 09 §6] The gate is now `isSubmitReleaseNow` (outside the parking rect AND not
+ * over another `.hud-modal`), not a bare inverted rect test — see this file's header for why.
  */
 async function releaseWorkerPlacement(
   drag: Extract<PlacementDrag, { kind: 'worker' }>,
   clientX: number,
   clientY: number,
 ): Promise<void> {
-  const rect = getParkingDropRect()
-  // Inside the rect, or no rect to test against at all (defensive — the modal is mounted for the
-  // whole duration of this drag), is a NO-OP: never fire a real payment+build from a release the
-  // player experiences as still being over the parking space.
-  if (!rect || dropPositionInRect(rect, clientX, clientY)) return
+  if (!isSubmitReleaseNow(clientX, clientY)) return
 
   const item = useBuildStore.getState().items.find((it) => it.id === drag.placedItemId)
   if (!item) return
@@ -243,12 +345,21 @@ async function releaseWorkerPlacement(
  * composed `BuildTransport`. No `PendingUnit`-equivalent provisional token is rendered on the map
  * for a pending transport placement — unlike a unit, there is no `UnitModel` this represents, and
  * the ~1-RTT re-seed lands the real route marker just as promptly either way.
+ *
+ * [Iteration 5, doc 09 §6] Gains an `isSubmitReleaseNow` gate BEFORE the raycast — the gesture
+ * previously ran `resolveTransportPlacementTarget` unconditionally on every release. A ground
+ * raycast does not consult the DOM at all (`live/cameraRegistry.ts`'s whole reason for existing —
+ * see `placementDrag.ts`'s file header), so a release visually over the Resources or Building
+ * modal could still resolve to whatever scene target happened to sit underneath it. This gate
+ * closes that: STRICTLY SAFER (some releases that used to attempt a raycast now snap back before
+ * ever reaching one; none that used to snap back now fire).
  */
 async function releaseTransportPlacement(
   drag: Extract<PlacementDrag, { kind: 'transport' }>,
   clientX: number,
   clientY: number,
 ): Promise<void> {
+  if (!isSubmitReleaseNow(clientX, clientY)) return
   const target = resolveTransportPlacementTarget(clientX, clientY)
   if (!target) return // miss → snap-back; the item never left the cart
 
@@ -261,6 +372,114 @@ async function releaseTransportPlacement(
   const index = useLiveStore.getState().index
 
   const outcome = await submitBuildTransportPlacement(target.uiRouteId, staged, drag.cost)
+
+  if (outcome.kind === 'ok') {
+    if (index) {
+      const composition = stagedToPaymentWire(staged, cards, drag.cost, index)
+      if (composition.kind === 'ok') useBuildStagingStore.getState().consume(composition.spent)
+    }
+    return
+  }
+  useBuildStore.getState().restoreItem(item)
+}
+
+/**
+ * `kind: 'building'` release (Iteration 5, doc 09 §3.5/§5/§6): WORKER-shaped — no map target at
+ * all, `PurchaseBuildingOrModule` for a Building upgrade is matched purely on the `BuildingDefId`
+ * (`matchPurchaseBuildingOrModule`, `commandBridge.ts`) — gated on the shared `isSubmitReleaseNow`
+ * (outside the parking rect AND not over another modal).
+ */
+async function releaseBuildingPlacement(
+  drag: Extract<PlacementDrag, { kind: 'building' }>,
+  clientX: number,
+  clientY: number,
+): Promise<void> {
+  if (!isSubmitReleaseNow(clientX, clientY)) return
+
+  const item = useBuildStore.getState().items.find((it) => it.id === drag.placedItemId)
+  if (!item) return
+  useBuildStore.getState().removeItem(drag.placedItemId)
+
+  const staged = useBuildStagingStore.getState().staged
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const index = useLiveStore.getState().index
+
+  const outcome = await submitPurchaseBuildingOrModulePlacement(
+    { kind: 'building', buildingDefId: drag.buildingDefId },
+    staged,
+    drag.cost,
+  )
+
+  if (outcome.kind === 'ok') {
+    if (index) {
+      const composition = stagedToPaymentWire(staged, cards, drag.cost, index)
+      if (composition.kind === 'ok') useBuildStagingStore.getState().consume(composition.spent)
+    }
+    return
+  }
+  useBuildStore.getState().restoreItem(item)
+}
+
+/** `kind: 'module'` release (Iteration 5, doc 09 §3.5/§5/§6): same WORKER-shaped rule as
+ *  buildings above, matched on the composite `ModuleDefId` (`{race, type}`) instead of a bare
+ *  `BuildingDefId`. */
+async function releaseModulePlacement(
+  drag: Extract<PlacementDrag, { kind: 'module' }>,
+  clientX: number,
+  clientY: number,
+): Promise<void> {
+  if (!isSubmitReleaseNow(clientX, clientY)) return
+
+  const item = useBuildStore.getState().items.find((it) => it.id === drag.placedItemId)
+  if (!item) return
+  useBuildStore.getState().removeItem(drag.placedItemId)
+
+  const staged = useBuildStagingStore.getState().staged
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const index = useLiveStore.getState().index
+
+  const outcome = await submitPurchaseBuildingOrModulePlacement(
+    { kind: 'module', moduleDefId: drag.moduleDefId },
+    staged,
+    drag.cost,
+  )
+
+  if (outcome.kind === 'ok') {
+    if (index) {
+      const composition = stagedToPaymentWire(staged, cards, drag.cost, index)
+      if (composition.kind === 'ok') useBuildStagingStore.getState().consume(composition.spent)
+    }
+    return
+  }
+  useBuildStore.getState().restoreItem(item)
+}
+
+/**
+ * `kind: 'base'` release (Iteration 5, doc 09 §4/§5): UNIT-shaped — unlike buildings/modules, a
+ * base HAS a map target, so this resolves an area under the cursor
+ * (`resolveBasePlacementTarget`, a thin reuse of `resolveBuildPlacementTarget`'s raycast — see
+ * that resolver's own header) and submits the composed `BuildBase`. No `isSubmitReleaseNow` gate
+ * (doc 09 §6 names only workers/transports/buildings/modules — see this file's header) and no
+ * `PendingUnit`-equivalent provisional token, mirroring `releaseTransportPlacement`'s own reasoning
+ * (no `UnitModel` this represents; the ~1-RTT re-seed lands the real base marker just as promptly).
+ */
+async function releaseBasePlacement(
+  drag: Extract<PlacementDrag, { kind: 'base' }>,
+  clientX: number,
+  clientY: number,
+): Promise<void> {
+  const target = resolveBasePlacementTarget(clientX, clientY)
+  if (!target) return // miss → snap-back; the item never left the cart
+
+  const item = useBuildStore.getState().items.find((it) => it.id === drag.placedItemId)
+  if (!item) return
+  useBuildStore.getState().removeItem(drag.placedItemId)
+
+  const staged = useBuildStagingStore.getState().staged
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const index = useLiveStore.getState().index
+
+  const outcome = await submitBuildBasePlacement(target.uiPlanetId, target.areaIndex, staged, drag.cost)
 
   if (outcome.kind === 'ok') {
     if (index) {
@@ -307,7 +526,9 @@ export function useParkingItemPress(opts: {
   draggable: boolean
   label: string
   color: string
-  /** The local player's race's flat build costs — only read for `kind: 'worker'`/`'transport'`. */
+  /** The local player's race's flat build costs — read for `kind: 'worker'`/`'transport'`/`'base'`
+   *  (buildings/modules instead read `Catalog.buildings`/`Catalog.modules` via `costOfBuilding`/
+   *  `costOfModule`, since a building/module cost isn't a flat per-race number). */
   raceCosts: RaceBuildCosts
   startDrag: BuildDragApi['startDrag']
   onClick: (id: string) => void
@@ -333,9 +554,12 @@ export function useParkingItemPress(opts: {
         if (started) return
         const current = optsRef.current
         if (!current.draggable) return
-        // A 'unit' item with no unitDefId can't be placed (shouldn't happen — see
-        // `PlacedItem.unitDefId`'s own doc) — every other kind has no such precondition.
+        // A 'unit' item with no unitDefId, a 'building' with no buildingDefId, or a 'module' with
+        // no moduleDefId can't be placed (shouldn't happen — see each field's own doc) — every
+        // other kind has no such precondition.
         if (current.item.kind === 'unit' && !current.item.unitDefId) return
+        if (current.item.kind === 'building' && !current.item.buildingDefId) return
+        if (current.item.kind === 'module' && !current.item.moduleDefId) return
         if (isClickNotDrag(ev.clientX - origin.x, ev.clientY - origin.y)) return
         started = true
         detach() // BuildDragProvider owns the pointer from here
@@ -358,6 +582,32 @@ export function useParkingItemPress(opts: {
             label: current.label,
             origin: { x: current.item.x, y: current.item.y },
             cost: current.item.kind === 'worker' ? current.raceCosts.worker : current.raceCosts.transport,
+          })
+        } else if (current.item.kind === 'building' && current.item.buildingDefId) {
+          usePlacementStore.getState().startDrag({
+            kind: 'building',
+            placedItemId: current.item.id,
+            buildingDefId: current.item.buildingDefId,
+            label: current.label,
+            origin: { x: current.item.x, y: current.item.y },
+            cost: costOfBuilding(current.item.buildingDefId),
+          })
+        } else if (current.item.kind === 'module' && current.item.moduleDefId) {
+          usePlacementStore.getState().startDrag({
+            kind: 'module',
+            placedItemId: current.item.id,
+            moduleDefId: current.item.moduleDefId,
+            label: current.label,
+            origin: { x: current.item.x, y: current.item.y },
+            cost: costOfModule(current.item.moduleDefId),
+          })
+        } else if (current.item.kind === 'base') {
+          usePlacementStore.getState().startDrag({
+            kind: 'base',
+            placedItemId: current.item.id,
+            label: current.label,
+            origin: { x: current.item.x, y: current.item.y },
+            cost: current.raceCosts.base,
           })
         }
         trackPlacementGround(ev.clientX, ev.clientY)

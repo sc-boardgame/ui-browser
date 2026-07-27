@@ -72,6 +72,8 @@ function minimalCatalog(): CatalogIndex {
     startingWorkers: [],
     startingTransports: [],
     eventDeckRemovalCounts: [],
+    moduleSpaceLimit: [],
+    specialVictoryObjectives: [],
   }
   return new CatalogIndex(raw)
 }

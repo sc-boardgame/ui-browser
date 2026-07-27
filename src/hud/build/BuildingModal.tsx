@@ -1,25 +1,55 @@
 /**
  * Right-anchored building modal content (rendered inside a reusable `<Modal>` by `BuildOverlay`).
- * Two sections, per the feature brief:
- *   TOP  — the two flat purchases, worker + transport, as side-by-side draggable 3D tiles.
- *   BODY — Units, with a three-way TRACK selector (one tab per building type): the selected
- *          track's building marker shown BIG in the middle, the other two SMALLER + greyed to its
- *          sides (click a side marker to select that track), and below it the selected track's
- *          buildable units as draggable 3D model tiles.
  *
- * The worker/transport tiles are `<ImageTile>`s (a plain, draggable `<img>` of the processed
- * marker icon) — the brief names the *image assets* for those two, and a mini 3D `<Canvas>` per
- * tile is unnecessary GPU/context overhead in a modal that also hosts the parking `<Canvas>` and
- * sits over the map `<Canvas>`. The unit grid below keeps `<ModelTile>` — units genuinely have
- * models; worker/transport markers genuinely have flat art (see `ImageTile.tsx`'s own header).
- * This is a client-only prototype: selecting a track and dragging a tile mutates only the local
- * `buildStore`, never the game state or the server.
+ * **Mock mode** (unchanged from before Iteration 5): a single page — the two flat purchases
+ * (worker/transport) up top, then Units with a three-way TRACK selector below. Selecting a track
+ * and dragging a tile mutates only the local `buildStore`, never the game state or the server — a
+ * client-only prototype.
+ *
+ * **Live mode (Iteration 5, Stream 8 part B — doc 09 §1/§2)**: the SAME modal now walks the Build
+ * order's three sub-steps, one page at a time, driven by `useBuildPage()` (`Frame.BuildFrame.step`,
+ * never a local counter — see `BuildOverlay.tsx`'s header):
+ *   - `UNITS` (or no page derived yet — see below) → the content above, unchanged.
+ *   - `UPGRADES` → `BuildingsModulesPage`, a placeholder seam for doc 09 §3 (owned by a different
+ *     stream: the Buildings/Modules tile content + drag-out-to-purchase gesture).
+ *   - `BASE` → `BasePage`, a placeholder seam for doc 09 §4 (owned by a different stream: the Base
+ *     tile + drag-to-area placement).
+ * A `Next step` button sits at the bottom of every page (§2): it submits whatever `PassBuildStep`
+ * `legal-commands` currently offers, VERBATIM, via `submitPassBuildStep` — never constructed here.
+ * Disabled (not hidden) when none is offered (`useCanPassBuildStep`). Clicking it does NOT advance
+ * this component's own state — the page moves only once the next re-seed lands and `useBuildPage()`
+ * recomputes; a rejection surfaces through the usual `LiveToasts` path with the page unchanged.
+ *
+ * **Mock mode gate (doc 09 §8)**: the Next-step button and the page router both key off `live`
+ * (`useIsLiveMode()`, checked HERE at the component entry, not inferred from `page` being non-null)
+ * — mock mode has no `BuildFrame`/`legal` list at all, so it renders exactly what it always has,
+ * with no button.
  */
-import type { Race } from '../../engine/types'
+import type { Race, RaceBuildCosts } from '../../engine/types'
 import type { BuildingTrack } from '../../engine/types'
 import type { LeaderSlug } from '../../state/factions'
-import { buildingMarkerFrontArt, factionWorkerIconArt, transportIconArt } from './buildAssets'
-import { buildingMarkerFile } from './buildTrackIcons'
+import { useGameStore } from '../../state/gameStore'
+import {
+  useIsLiveMode,
+  useBuildPage,
+  useBuildingsOnOffer,
+  useCanPassBuildStep,
+  useModulesOnOffer,
+} from '../../live/liveReact'
+import { submitPassBuildStep } from '../../live/liveGestures'
+import { baseMarkerArt, baseMarkerFrontArt } from '../../scene/map/tokens/baseMarkerAssets'
+import {
+  buildingMarkerFrontArt,
+  factionWorkerIconArt,
+  moduleMarkerArt,
+  moduleMarkerFrontArt,
+  transportIconArt,
+} from './buildAssets'
+import { buildingMarkerFile, buildingMarkerFileForLevel } from './buildTrackIcons'
+import { buildingCost, moduleCost } from './buildCost'
+import { moduleBaseFrontCropRect } from './moduleBaseFrontCrop'
+import { MODULE_DISPLAY_NAME, moduleMarkerFile } from './moduleMarkerIcons'
+import type { ModuleType } from './moduleMarkerIcons'
 import { ImageTile } from './ImageTile'
 import { ModelTile } from './ModelTile'
 import { useBuildStore } from './buildStore'
@@ -65,7 +95,11 @@ function TrackTab({
   )
 }
 
-export function BuildingModal({
+/** Page 1 — Units: the two flat purchases (worker/transport) up top, then the three-way
+ *  track-tab selector with the selected track's buildable units below. Rendered in mock mode
+ *  ALWAYS, and in live mode whenever the derived page is `UNITS` (or no page has been derived yet
+ *  — see `BuildingModal`'s own body for why that's the safe default rather than a special state). */
+function UnitsPage({
   race,
   color,
   leaderSlug,
@@ -86,9 +120,7 @@ export function BuildingModal({
   const [leftIdx, rightIdx] = [others[0], others[1]]
 
   return (
-    <div className="build-modal">
-      <h2 className="build-modal__title">Build</h2>
-
+    <>
       {/* TOP: worker + transport flat purchases — processed marker icons, not 3D models. */}
       <div className="build-modal__flat">
         <ImageTile kind="worker" label="Worker" color={color} src={factionWorkerIconArt(leaderSlug)} />
@@ -146,6 +178,209 @@ export function BuildingModal({
           )}
         </div>
       </div>
+    </>
+  )
+}
+
+/** A small `◆N ▲N` cost readout — the same symbol vocabulary `ParkingSpaceModal.tsx`'s per-item
+ *  hover chip already uses (no new arithmetic, no new icon set). */
+function CostReadout({ cost }: { cost: { crystal: number; gas: number } }) {
+  return (
+    <span className="build-purchase-tile__cost">
+      {cost.crystal}◆ {cost.gas}▲
+    </span>
+  )
+}
+
+/** One purchasable tile (building or module): the flat `<ImageTile>` (doc 09 §11.1 — flat art in
+ *  the modal, the real model lives in the parking canvas) plus its printed name/cost. */
+function PurchaseTile({
+  label,
+  cost,
+  src,
+  kind,
+  buildingDefId,
+  moduleDefId,
+  color,
+}: {
+  label: string
+  cost: { crystal: number; gas: number }
+  src: string
+  kind: 'building' | 'module' | 'base'
+  buildingDefId?: string
+  moduleDefId?: { race: Race; type: ModuleType }
+  color: string
+}) {
+  return (
+    <div className="build-purchase-tile">
+      <ImageTile kind={kind} label={label} color={color} src={src} buildingDefId={buildingDefId} moduleDefId={moduleDefId} />
+      <CostReadout cost={cost} />
+    </div>
+  )
+}
+
+/**
+ * Page 2 — Buildings (top) and Modules (below). Doc 09 §3.1's whole point: the tile list is
+ * `legal`'s currently-offered `PurchaseBuildingOrModule`s (`useBuildingsOnOffer`/
+ * `useModulesOnOffer`, `live/liveReact.ts`), NEVER the catalog — a track already at its own max
+ * level, a full module space, or a wrong-race option simply never appears here, because the
+ * server never offered it; there is no client-side filter anywhere in this component. `Catalog.
+ * buildings`/`Catalog.modules` (live-projected) are consulted ONLY for DISPLAY data (printed
+ * name/level/cost) for an id `legal` already named — never to decide whether to show it.
+ */
+function BuildingsModulesPage({ color, leaderSlug }: { color: string; leaderSlug: LeaderSlug }) {
+  const buildingIds = useBuildingsOnOffer()
+  const moduleOffers = useModulesOnOffer()
+  const buildingsCatalog = useGameStore((s) => s.catalog.buildings)
+  const modulesCatalog = useGameStore((s) => s.catalog.modules)
+
+  return (
+    <>
+      <div className="build-modal__units">
+        <h3 className="build-modal__subtitle">Buildings</h3>
+        <div className="build-modal__unit-grid">
+          {buildingIds.map((id) => {
+            const entry = buildingsCatalog[id]
+            const printedName = entry?.printedName ?? id
+            const level = entry?.level
+            const file = level !== undefined ? buildingMarkerFileForLevel(printedName, level) : ''
+            // Processed FRONT-FACE crop (`buildingMarkerFrontArt`) — this is the flat 2D tile, the
+            // same art family `TrackTab` already uses for the same reason (see that component's
+            // own header on why the raw two-sided scan looks broken here).
+            const src = file ? buildingMarkerFrontArt(leaderSlug, file) : ''
+            return (
+              <PurchaseTile
+                key={id}
+                kind="building"
+                buildingDefId={id}
+                label={printedName}
+                cost={buildingCost(id, buildingsCatalog)}
+                src={src}
+                color={color}
+              />
+            )
+          })}
+          {buildingIds.length === 0 && <p className="build-modal__empty">no buildings available this order</p>}
+        </div>
+      </div>
+
+      <div className="build-modal__divider" />
+
+      <div className="build-modal__units">
+        <h3 className="build-modal__subtitle">Modules</h3>
+        <div className="build-modal__unit-grid">
+          {moduleOffers.map((offer) => {
+            const key = `${offer.race}:${offer.type}`
+            const file = moduleMarkerFile(offer.race, offer.type)
+            // Processed FRONT-FACE crop (`moduleMarkerFrontArt`, hand-verified table in
+            // `moduleBaseFrontCrop.ts`) — same reason `TrackTab`/the buildings grid above use
+            // `buildingMarkerFrontArt`, not the raw scan. Degrades to the raw two-sided scan (never
+            // a guessed crop) if this exact (leader, file) pair somehow isn't in that table — every
+            // file this codebase currently ships module art for IS covered, so this fallback should
+            // never actually fire; it exists for a hypothetical future file added without a fresh
+            // measurement pass.
+            const src = file
+              ? moduleBaseFrontCropRect(leaderSlug, file)
+                ? moduleMarkerFrontArt(leaderSlug, file)
+                : moduleMarkerArt(leaderSlug, file)
+              : ''
+            return (
+              <PurchaseTile
+                key={key}
+                kind="module"
+                moduleDefId={offer}
+                label={MODULE_DISPLAY_NAME[offer.type]}
+                cost={moduleCost(offer, modulesCatalog)}
+                src={src}
+                color={color}
+              />
+            )
+          })}
+          {moduleOffers.length === 0 && <p className="build-modal__empty">no modules available this order</p>}
+        </div>
+      </div>
+    </>
+  )
+}
+
+/**
+ * Page 3 — Base (doc 09 §4). Shown whenever the derived page is `BASE` (`BuildingModal`'s own
+ * router, below) — one tile, `base.jpg` (`marker/modules/`), no `legal` gate of its own: like
+ * every other parked kind, the drag is "always allow, but show it's illegal"
+ * (`parkingDraggability.ts`'s established rule) and the engine is the sole legality authority at
+ * submit time (`NoFriendlyUnitInArea`/`BaseAlreadyOnPlanet`/`BaseAlreadyBuiltThisOrder`/
+ * `AreaOccupiedByEnemy`). The tile shows the processed FRONT-FACE crop (`baseMarkerFrontArt`,
+ * `moduleBaseFrontCrop.ts`'s hand-verified table), same reason as the module tiles above —
+ * degrading to the raw two-sided scan only if this leader's `base.jpg` somehow isn't in that
+ * table (never true today: all six leaders are covered).
+ */
+function BasePage({ color, leaderSlug, raceCosts }: { color: string; leaderSlug: LeaderSlug; raceCosts: RaceBuildCosts }) {
+  const src = moduleBaseFrontCropRect(leaderSlug, 'base.jpg')
+    ? baseMarkerFrontArt(leaderSlug)
+    : baseMarkerArt(leaderSlug)
+  return (
+    <div className="build-modal__units">
+      <h3 className="build-modal__subtitle">Base</h3>
+      <div className="build-modal__unit-grid">
+        <PurchaseTile kind="base" label="Base" cost={raceCosts.base} src={src} color={color} />
+      </div>
+    </div>
+  )
+}
+
+export function BuildingModal({
+  race,
+  color,
+  leaderSlug,
+  tracks,
+  raceCosts,
+}: {
+  race: Race
+  color: string
+  leaderSlug: LeaderSlug
+  tracks: BuildingTrack[]
+  raceCosts: RaceBuildCosts
+}) {
+  const live = useIsLiveMode()
+  const page = useBuildPage()
+  const canPass = useCanPassBuildStep()
+
+  // Mock mode, and live mode with no page derived yet (never opened a BuildFrame, or one just
+  // closed and the overlay hasn't re-rendered as closed yet) both render page 1 — composing the
+  // cart is a client-only action unaffected by legality either way (doc 09 §1's derivation only
+  // decides which of the THREE real steps is showing; it never invents a fourth "no order" page).
+  const effectivePage = live && page !== null ? page : 'UNITS'
+
+  return (
+    <div className="build-modal">
+      <h2 className="build-modal__title">Build</h2>
+
+      {effectivePage === 'UNITS' && (
+        <UnitsPage race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} />
+      )}
+      {effectivePage === 'UPGRADES' && <BuildingsModulesPage color={color} leaderSlug={leaderSlug} />}
+      {effectivePage === 'BASE' && <BasePage color={color} leaderSlug={leaderSlug} raceCosts={raceCosts} />}
+
+      {/* [Iteration 5, doc 09 §2] Live-only (§8) — mock mode has no PassBuildStep to submit, so no
+          button exists there at all, gated on `live` here at the component entry rather than on
+          `canPass` alone (a disabled-but-present button is the doc's own "disabled, not hidden"
+          rule — but that rule is scoped to LIVE mode; mock mode never had a step to pass). */}
+      {live && (
+        <div className="build-modal__next-step">
+          <p className="build-modal__next-step-hint">
+            Advancing clears the parking space and un-stages any workers — nothing carries between
+            Build steps.
+          </p>
+          <button
+            type="button"
+            className="build-modal__next-step-button"
+            disabled={!canPass}
+            onClick={() => submitPassBuildStep()}
+          >
+            Next step
+          </button>
+        </div>
+      )}
     </div>
   )
 }

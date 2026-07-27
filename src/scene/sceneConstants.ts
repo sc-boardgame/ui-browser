@@ -21,6 +21,15 @@ export const FOCUS_ARRIVED_EPS_SQ = 0.0004
 /** Pointer travel (px) under which a pointerup counts as a click, not a pan/drag. */
 export const CLICK_TRAVEL_THRESHOLD_PX = 5
 
+// --- camera rotation (right-drag orbit, docs .../iteration5/08-camera-rotation.md) ---
+/** Radians of azimuth per pixel of horizontal right-drag travel. Tuned so a ~full-width
+ *  drag (~1200px on a typical viewport) is roughly a half-turn (~180°): π / 1200 ≈ 0.0026. */
+export const ROTATE_DRAG_SENSITIVITY = 0.0026
+/** Max gap (ms) between two right-button clicks (each under CLICK_TRAVEL_THRESHOLD_PX of
+ *  travel) for the pair to count as the "reset view" double-right-click affordance, rather
+ *  than two independent clicks. Matches the OS-standard double-click window ballpark. */
+export const DOUBLE_RIGHT_CLICK_MS = 400
+
 // --- drag / drop ---
 /** Height (world units) the dragged token floats above the board. */
 export const DRAG_LIFT_Y = 1.2

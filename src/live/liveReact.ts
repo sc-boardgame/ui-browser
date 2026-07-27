@@ -6,12 +6,26 @@
  * the pure bridge via `liveGestures`' getState-based predicates — these hooks only provide the
  * re-render trigger + the mode gate.
  */
+import { useMemo } from 'react'
 import { useConsoleStore } from '../console/consoleStore'
 import { useLiveStore } from './liveStore'
 import { isLiveMode } from './liveMode'
+import type { LoggedEvent, ModuleType } from 'sc-console/core'
+import type { Race } from '../engine/types'
 import { orderStackActionable, liveAcceptsBuildDrop } from './liveGestures'
-import { buildableUnitDefIds, buildableWorkersNow, buildableTransportRoutesNow } from './commandBridge'
+import {
+  buildableUnitDefIds,
+  buildableWorkersNow,
+  buildableTransportRoutesNow,
+  matchPassBuildStep,
+  purchasableBuildingsFromLegal,
+  purchasableModulesFromLegal,
+} from './commandBridge'
+import { wireRaceToUiRace } from './projection/projectCatalog'
+import { buildPageForStep, type BuildPage } from './buildStepFlow'
 import { useBuildDragStore } from './buildDragStore'
+import { liveOrderRevealSignals, pendingRevealFromView } from './projection/orderRevealSignal'
+import type { OrderRevealSignal, PendingOrderReveal } from './projection/orderRevealSignal'
 
 /** True when the map is in live mode — a reactive subscription for scene components that need to
  *  switch behavior/affordances (mock renders identically when this is false). */
@@ -82,4 +96,106 @@ export function useBuildDropHighlight(uiPlanetId: string, areaIndex: number): bo
   useLiveLegalSeq()
   if (!activeUnitDefId) return false
   return liveAcceptsBuildDrop(activeUnitDefId, uiPlanetId, areaIndex)
+}
+
+// ── Build overlay step flow (Iteration 5, doc 09 §1/§2/§8) ──────────────────────────────────
+
+/**
+ * The Build overlay's current page, derived from the live wire view (`buildStepFlow.
+ * buildPageForStep` — the pure §1 derivation). `null` in mock mode UNCONDITIONALLY (the
+ * `useIsLiveMode()` gate here, not an absent `wireView`) — doc 09 §8's live-only decision: there is
+ * no `BuildFrame` and no `legal` list without a seat, and gating on data-presence alone would be
+ * fooled by a STALE `wireView` left over from a previous live session (`liveStore.clear()` is not
+ * yet called on every live-mode exit — see `liveStore.ts`'s own header). Gating at this hook's
+ * entry, rather than inside `liveStore`, follows the hookup guide §3.4 rule.
+ */
+export function useBuildPage(): BuildPage | null {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  if (!live || !wireView) return null
+  return buildPageForStep(wireView)
+}
+
+/** Whether the Build overlay's Next-step button may be clicked right now — a presence-check over
+ *  `matchPassBuildStep`, mirroring `useBuildableNow`'s role for the unit-drop affordance. `false`
+ *  unconditionally in mock mode (doc 09 §8 — the button doesn't exist there at all; the component
+ *  still calls this hook so mock/live share one code path, but its component-level `live` check is
+ *  what actually removes the button from the DOM, not this returning `false`). */
+export function useCanPassBuildStep(): boolean {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  if (!live || !legal) return false
+  return matchPassBuildStep(legal).candidates.length > 0
+}
+
+/**
+ * The Buildings page's entire tile list (doc 09 §3.1): distinct `BuildingDefId`s currently on
+ * offer, straight off `legal` — never the catalog, never client-filtered. Empty (`[]`) in mock
+ * mode (doc 09 §8) — there is no `legal` list to enumerate there.
+ */
+export function useBuildingsOnOffer(): string[] {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  if (!live || !legal) return []
+  return purchasableBuildingsFromLegal(legal)
+}
+
+/** The Modules page's entire tile list — the `purchasableModulesFromLegal` mirror of
+ *  `useBuildingsOnOffer` above. Converts each offer's WIRE-shaped race (uppercase, matching what
+ *  `legal`'s `Upgrade.Module.id` carries) to the UI-shaped `Race` (`engine/types.ts`, lowercase)
+ *  `hud/build/**` compares against — the one boundary crossing from `live/**`'s wire types into
+ *  the UI-facing shape, mirroring `projectCatalog.ts`'s own wire<->UI race conversion. */
+export function useModulesOnOffer(): { race: Race; type: ModuleType }[] {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  if (!live || !legal) return []
+  return purchasableModulesFromLegal(legal).map((o) => ({ race: wireRaceToUiRace(o.race), type: o.type }))
+}
+
+/**
+ * The whole-map reveal-signal map, memoized ONCE per `eventTail` identity across every planet that
+ * asks for it. `useLiveOrderReveal` is called from every `OrderMarkerStack` on the board (a dozen
+ * or more), and a per-component `useMemo` would rescan the entire event tail once per stack per
+ * re-seed. The tail is append-mostly and replaced by identity on every change, so a single-entry
+ * identity cache collapses that to one scan per change.
+ */
+let revealSignalCache: {
+  events: readonly LoggedEvent[]
+  signals: ReadonlyMap<string, OrderRevealSignal>
+} | null = null
+
+function revealSignalsFor(events: readonly LoggedEvent[]): ReadonlyMap<string, OrderRevealSignal> {
+  if (revealSignalCache?.events === events) return revealSignalCache.signals
+  const signals = liveOrderRevealSignals(events)
+  revealSignalCache = { events, signals }
+  return signals
+}
+
+/**
+ * The LIVE (non-retired) `OrderRevealed` redacted-event signal for `uiPlanetId`, if any — see
+ * `projection/orderRevealSignal.ts`'s header. Reads `consoleStore.eventTail` (populated by
+ * `sessionWiring.ts`'s SSE/command-response event feed); mock mode's `eventTail` is always `[]`,
+ * so this is always `undefined` there.
+ *
+ * On its own this signal means NOTHING — it can never assert that an order is revealed. It is only
+ * ever combined, via `effectiveOrderKind`, with `usePendingOrderReveal()` below, which is the view
+ * saying a reveal is genuinely open right now; the signal's sole job is to say WHICH PLANET that
+ * view-reported reveal belongs to (the one fact `ExecutionFrame.revealed` cannot carry).
+ */
+export function useLiveOrderReveal(uiPlanetId: string): OrderRevealSignal | undefined {
+  const events = useConsoleStore((s) => s.eventTail)
+  return revealSignalsFor(events).get(uiPlanetId)
+}
+
+/**
+ * The reveal the wire VIEW currently reports as open (`ExecutionFrame.revealed`), or `null`.
+ *
+ * This is the authority for *whether* anything is revealed — `null` throughout Setup, Planning and
+ * Regrouping, so no order can ever render revealed outside the Execution Phase. Mock mode has no
+ * `consoleStore.view` at all, so it is `null` there too and mock rendering is unchanged (mock
+ * slots carry their kind on the fixture directly).
+ */
+export function usePendingOrderReveal(): PendingOrderReveal | null {
+  const view = useConsoleStore((s) => s.view)
+  return useMemo(() => pendingRevealFromView(view), [view])
 }

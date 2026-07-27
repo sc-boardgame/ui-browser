@@ -16,7 +16,9 @@ Every deliberate seam is marked in source with a `TODO` comment; the significant
 | Opponent-card interaction | Clicking a `<PlayerOverviewCard>` does nothing (by design — out of scope per the plan's maintainer answer, not a bug) | `src/hud/left/PlayerOverviewCard.tsx` |
 | Dead code: event-card sprite-sheet slicing (iter. 2) | `eventCardGrid.ts`/`eventCardGrid.test.ts` are no longer called from anywhere (the sprite sheet they sliced was removed upstream) — a candidate for deletion rather than a seam to build on | `src/engine/eventCardGrid.ts` |
 | Build modal → command dispatch (building-modal task) | **Resolved, Iteration 4 item 5 + its follow-up.** Dragging ANY parked cart item out of the parking space now submits a real command: `kind: 'unit'` → `BuildUnit` on a map area (§13.8); `kind: 'worker'` → `BuildWorkers`, released anywhere OUTSIDE the parking space (no map target — see the row below); `kind: 'transport'` → `BuildTransport`, released on a route/z-axis snappoint. See [`13-build-modal.md`](./13-build-modal.md) §13.8/§13.8.1, [`12-live-map.md`](./12-live-map.md). There is still no affordance for purchasing a building itself (`PurchaseBuildingOrModule`) or its module slots — see the row below. See the "crystal→mineral rename deferred" entry below for the other Iteration-4 deferral | `src/hud/build/buildStore.ts`, `src/hud/build/BuildOverlay.tsx`, `src/hud/build/placementDrag.ts`, `src/live/liveGestures.ts` (`submitBuildPlacement`/`submitBuildWorkersPlacement`/`submitBuildTransportPlacement`) |
-| No per-track building-purchase affordance | The modal drags *units* out of a track; there is no tile for purchasing the building itself (`PurchaseBuildingOrModule`) or its module slots — unaffected by Iteration 4 or its follow-up | `src/hud/build/BuildingModal.tsx` |
+| No per-track building-purchase affordance | The modal drags *units* out of a track; there is no tile for purchasing the building itself (`PurchaseBuildingOrModule`) or its module slots — unaffected by Iteration 4 or its follow-up. **Iteration 5, Stream 8 part B**: the Build overlay now has a real page for this step (`UPGRADES`, doc `.../iteration5/09` §1), but its BODY is still a placeholder (`BuildingsModulesPage` in `BuildingModal.tsx`, a `TODO(doc 09 §3)`) — the tile content/drag gesture are a different stream's scope, not yet landed | `src/hud/build/BuildingModal.tsx` |
+| No Base-page tile/placement | Same shape as the row above, for the Build order's third sub-step. **Iteration 5, Stream 8 part B**: the page exists (`BASE`) and is shown iff the engine's `BuildFrame.step` says so, but its body is a placeholder (`BasePage`, `TODO(doc 09 §4)`) — the tile + drag-to-area `BuildBase` placement are a different stream's scope | `src/hud/build/BuildingModal.tsx` |
+| Build overlay step flow | **Resolved, Iteration 5, Stream 8 part B** (doc `.../iteration5/09-build-overlay-step-flow.md` §1/§2). The Build overlay's visible page IS `Frame.BuildFrame.step` (`buildPageForStep`, no local page counter) — `BLD-BG-070`'s skip-to-`UPGRADES` and "is a base allowed" both fall out for free. A `Next step` button at the bottom of the Building modal (live-only, doc 09 §8) submits whatever `PassBuildStep` is legal, VERBATIM (`matchPassBuildStep`); disabled, not hidden, when none is offered. A step CHANGE (from any source — this session's own click, the console, another seat) clears the parking cart, any pending placement, and any staged-but-uncommitted workers (`buildStepFlow.handleBuildStepChange`) — the modal says so in a one-line note next to the button. Mock mode is untouched: no page derivation, no button | `src/live/buildStepFlow.ts`, `src/live/commandBridge.ts` (`matchPassBuildStep`), `src/live/liveGestures.ts` (`submitPassBuildStep`), `src/live/liveReact.ts` (`useBuildPage`/`useCanPassBuildStep`), `src/hud/build/BuildOverlay.tsx`, `src/hud/build/BuildingModal.tsx` |
 | ~~Worker/transport parking→map placement is out of scope (Iteration 4, item 5)~~ — **Resolved, Iteration 4 follow-up.** | Item 5 originally covered `kind: 'unit'` cart items only; `worker`/`transport` items dragged onto the map used to snap back with no command, by design. Now built: `BuildWorkers` (no map target — released anywhere outside the parking space's own drop area fires it, a DOM-rect check via `getParkingDropRect`/`dropPositionInRect`, `count` always `1` per dragged item since the engine's `legalBuildWorkers` never offers any other count) and `BuildTransport` (resolved against a route/z-axis snappoint via a new `resolveTransportPlacementTarget`, mirroring `resolveBuildPlacementTarget`'s "structural filter, never `accepts()`" property so an illegal drop still toasts). Both reuse the exact same payment-composition/rollback discipline the unit gesture established (`stagedToPaymentWire` + `consume`, never `clear`). See [`13-build-modal.md`](./13-build-modal.md) §13.8.1 for the full account, including two deliberately UNBUILT pieces given a light-verification budget: no in-flight 3D ghost or route ring-highlight for these two drags (the unit case's `BuildPlacementLayer`/`AreaMarkers` ring-highlight stay `kind: 'unit'`-only), and no `PendingUnit`-equivalent provisional token for a pending transport | `src/hud/build/placementDrag.ts` (`releaseWorkerPlacement`/`releaseTransportPlacement`), `src/live/buildDrop.ts` (`resolveTransportPlacementTarget`), `src/live/liveGestures.ts` (`submitBuildWorkersPlacement`/`submitBuildTransportPlacement`), `src/live/commandBridge.ts` (`matchBuildWorkers`/`matchBuildTransport`), `src/scene/map/RouteMarkers.tsx` (`routeId` on its `DropTarget`) |
 | The one-frame pending→real gap (Iteration 4, item 5) | A `PendingUnit` (the provisional, visually-distinct token rendered on the board while a `BuildUnit` submit is in flight) is removed the moment its submit RESOLVES, not when the re-seeded view is OBSERVED to contain the new unit. Since this repo does no client-side event folding (the re-seed is a full `gameStore.seed()` overwrite that lands roughly one RTT later), there may be a one-frame gap where neither the pending token nor the real unit is on the board. This is the architecture-consistent behaviour, not a bug to fix — closing it would need a second update path (a `viewSeq` subscription that guesses which new `UnitGroup` corresponds to the just-submitted command), which is exactly what the hookup guide §2.4 forbids | `src/state/placementStore.ts` (module header), `src/hud/build/placementDrag.ts` (`releasePlacementDrag`) |
 | Internal `crystal` → `mineral` identifier rename deferred (Iteration 4, item 4) | Every USER-VISIBLE string was renamed to "Minerals" immediately (`src/hud/common/resourceLabels.ts`'s `RESOURCE_LABEL`, the "Minerals, never Crystal" guardrail in `docs/design/summarization.md`'s Conventions & guardrails). The INTERNAL ui `ResourceType` id, CSS class names, asset paths, mock fixtures, and roughly 297 occurrences across 29 files (including eight test files) still say `crystal` — deliberately deferred as a mechanical, purely-internal rename with no visible effect, so it wouldn't collide with every other Iteration-4 stream's diff. See `docs/agents/tasks/iteration4/03-minerals-requested-available.md` §2 for the recommendation/counter-argument and [`08-deviations.md`](./08-deviations.md) for the Iteration 4 summary | `src/engine/types.ts` (`ResourceType`), CSS files under `src/hud/bottom/`, `src/engine/fixtures/` |
@@ -407,6 +409,116 @@ to mock fixtures and hand-built test data, which never happened to encode the sp
 nested `flow.stack`; a wire-vs-model id divergence) that only a real server's real data exposes.
 Budget for a live run on any future item whose correctness depends on real server-shaped data, not
 just on the shapes this repo's own fixtures happen to construct.
+
+**Resolved in Iteration 5, Stream 6** (four defects reported from live play against a running
+server — see `docs/agents/tasks/iteration5/07-live-defects.md`):
+
+- **B1 — 4- and 3-area planet `areaIndex` transposition, fixed.** `src/scene/map/areas.ts`'s
+  `CENTROIDS[4]` had indices 2/3 transposed (the file's own doc comment described reading order,
+  Z-order; the printed board — and the engine's own `areaIndex` — reads **clockwise from
+  top-left**). Verified against `rulesEngine`'s `docs/data/planets.csv` (`conquest_points`/
+  `mineral`/`gas`, index-aligned to `areaIndex`) cross-checked by eye against the real printed tile
+  art. `CENTROIDS[3]`'s own doc comment ("1 = bottom-left, 2 = bottom-right") turned out to be
+  wrong in the same (anticlockwise) direction and is fixed in the same commit. This was a *drop*
+  fix, not just a render fix — `AreaMarkers.tsx` builds its per-area `DropTarget`s from the same
+  `areaSnappoints()`, so every area-targeted command (`MoveUnit`/`TransportUnit`'s
+  `destAreaIndex`, `BuildUnit`/`BuildBase`'s `areaIndex`, Setup's `PlaceBase`, parking→map
+  placement, `GainUnitsChoice`) inherited the transposition and is fixed by the one table.
+- **B2 — the order-stack click now means what it looks like: RESOLVED.** Clicking a face-down
+  order stack used to open a chooser listing every revealable order across every planet the viewer
+  owns — picking the wrong row revealed a *different* planet's order, irreversibly. **This was an
+  engine contract limit, not a client bug**: `Command.RevealOrder(player, order: OrderId)` named
+  the order by `OrderId`, which bakes in the order's type, and a face-down order's type is hidden
+  from every viewer, including its own owner (`PLAN-BG-060`) — so no client could ever construct
+  the join between a planet and the `OrderId` sitting on it. Two heuristic client-side
+  reconstructions were tried and reverted before Iteration 5, Stream 6 landed an honest-but-still-
+  unscoped interim fix: a `title`/`explanation` on the chooser popover saying plainly "reveal one
+  of your face-down orders — the game hides which planet each face-down order sits on, this list is
+  all of yours," rather than let a plain row list read as though it were planet-scoped.
+  **Engine commit `bf6039b`** (this iteration's follow-up, tracked in
+  `docs/agents/tasks/iteration5/07-live-defects.md` §B2) landed the recommended fix: `RevealOrder`
+  now names only the (public) `planet`, and the engine resolves the top-of-stack order itself
+  (`EXEC-BG-020` — always unambiguous). `matchRevealOrder`
+  (`src/live/commandBridge.ts`) now filters the legal set structurally on `planet`, exactly like
+  `matchPlaceOrder`/`matchPlaceBase` — a click on one planet's stack submits THAT planet's own
+  `RevealOrder` directly, with no chooser in the common case. The honest-warning popover is gone:
+  the `title`/`explanation` mechanism it introduced on `ChooserRequest` had exactly one caller, so
+  it was reverted along with it rather than kept as unused generality (see `12-live-map.md` §12.4
+  for the as-built detail and §12.10 for that call). `PLAN-BG-060` is untouched — a face-down
+  order's TYPE is still hidden until it flips; only the *planet* it sits on was ever public, and
+  that's all this fix exposes.
+- **B4 — the console now refreshes itself.** Three parts, `src/console/DoMenu.tsx`/
+  `ConsolePanel.tsx`: (a) the "Nothing to do" screen used to ignore every incoming event (the
+  staleness effect returned early for every screen except the open menu) — it now re-opens itself
+  from the root the moment the game moves on, via a new pure `shouldAutoRefresh` guard
+  (`src/console/refreshPolicy.ts`); (b) after the player's OWN accepted command, the menu used to
+  stay on whatever sub-level had been drilled into (the path-preserving rebuild is correct for
+  someone *else's* action, wrong for your own) — it now resets to the root; (c) opening the panel
+  after a quiet period used to show a stale (or undefined) view, since nothing refetched at the
+  moment of opening (`sessionWiring.ts`'s refresh gate only reacts to incoming events) — fixed with
+  a one-line refetch on the panel's closed→open transition.
+- **B5 — the parking modal's `×` no longer overlaps `Clear`.** CSS-only: `Modal.css` now publishes
+  its close-button geometry as `--hud-modal-close-size`/`--hud-modal-close-inset` custom
+  properties, and `BuildOverlay.css`'s `.parking-modal__header` reserves that same width via
+  `padding-right: calc(...)` instead of guessing a hard-coded pixel offset. `Modal.tsx` itself
+  stays feature-free (no `headerActions` slot) — see doc 07 §B5 for why that slot was rejected.
+
+**Flagged in Iteration 5, Stream 8 part A (doc 09 §3.4) — module/base marker art needs its own crop
+pass — RESOLVED (part C resolved the 3D case; a later follow-up resolved the flat-tile case too).**
+Module and base marker jpgs (`marker/modules/*.jpg`) are confirmed two-sided, like the building
+markers `buildArtCrop.mjs` already crops — but their seam is the leader's own colour-bar hue rather
+than the buildings' near-black gap, so the existing seam-detector doesn't fire on them, and an
+experimental higher-threshold retry produced unreliable, wildly different band heights per leader
+(76-314px, and two leaders with no detected seam at all). Part C investigated further and found
+this only mattered for a FLAT tile: `square.obj`/`Trapezoid.obj` are AUTHORED with a packed UV
+that already maps their two real geometric faces onto exactly this two-sided layout (the same
+technique `BaseMarker.tsx`/`useBaseMarkerModel.ts` already use, correctly, for `base.jpg`) — so the
+PARKING-CANVAS 3D MODEL for buildings/modules/base (`hud/build/buildModels.tsx`'s `PackedMarker`)
+correctly paints the RAW scan, no crop needed. **The flat modal tile (`<ImageTile>`, doc 09 §11.1's
+picker) is now resolved too.** A follow-up pass hand-measured all 22 real module/base files
+(`rowLuminanceMeans`, the same pure tool `buildArtCrop.mjs` exports, used only to MEASURE, not as a
+shipped detector) and found — somewhat surprisingly, given the failed threshold retry above — that
+this family's border-band seam is in fact very reliably locatable: every file has a pair of flat,
+matching-luminance row-runs (within 0.02-0.15 luminance units of each other) bounding the front
+face, visually confirmed for one file per race plus the one resolution outlier
+(`jimraynor/airsupportmodule.jpg`, 2048×2048 not 1024×1024). The result is a hand-verified,
+checked-in crop table — `src/hud/build/moduleBaseFrontCrop.ts`, mirroring
+`BUILDING_FRONT_OVERRIDE`'s precedent, with a colocated test (`moduleBaseFrontCrop.test.ts`) that
+re-derives each entry's border-luminance match from the real source scans whenever `../assets` is
+checked out, so the table can't silently drift from what's actually on disk. `buildAssets.ts`'s
+`moduleMarkerFrontArt` / `baseMarkerAssets.ts`'s `baseMarkerFrontArt` are the new processed-icon
+path resolvers (same recipe as `buildingMarkerFrontArt`: crop, trim, alpha-key, resize),
+wired into `scripts/prep-assets.mjs`'s "Module/base front-face icons" step, and
+`BuildingModal.tsx`'s `BuildingsModulesPage`/`BasePage` now render those instead of the raw
+two-sided scan (degrading to the raw scan only for a hypothetical future file added without a
+fresh measurement pass — none exists today; all 22 real files are covered). See
+`src/hud/build/moduleMarkerIcons.ts`'s trailing doc comment and `moduleBaseFrontCrop.ts`'s own
+header for the full account, and [`13-build-modal.md`](./13-build-modal.md) §13.12. Before/after
+crop comparison (4 files spanning all three races plus the 2048 resolution outlier):
+[`09b-module-base-flat-tile-crop-before-after.png`](../../agents/tasks/iteration5/09b-module-base-flat-tile-crop-before-after.png).
+
+**Iteration 5, Stream 8 part C — no inert/warning tint for parked buildings/modules/base.** Every
+OTHER parked kind (unit/worker/transport) dims to a warning opacity when no matching legal command
+currently exists (`useBuildableNow`/`useBuildableWorkersNow`/`useBuildableTransportNow`,
+`parkingUnitDraggability`'s "always allow, but show it's illegal" rule). Buildings/modules/base
+don't get an equivalent presence-check — a deliberate scope trim (purely cosmetic; the drag is
+allowed either way, and the server is still the sole legality authority at submit time), not
+implemented for this pass. See `src/hud/build/ParkingCanvas.tsx`'s `ParkedItem`.
+
+**Iteration 5, Stream 8 part C — `isSubmitRelease` is a deliberate, strictly-safer behaviour change
+to two SHIPPED paths (doc 09 §6).** The maintainer's decision for the new building/module gestures
+("only a release over the map submits; over another modal snaps back") was stricter than the
+shipped worker/transport release rule, which fired on ANY release outside the parking rect,
+INCLUDING one over the Resources or Building modal. Per doc 09 §6's own recommendation, this was
+aligned rather than left as two rules in one overlay: `worker` and `transport` (a NEW gate for
+transport — its raycast previously ran on every release unconditionally, and a ground raycast
+doesn't consult the DOM, so a release visually over another modal could still hit whatever scene
+target happened to sit underneath it) now share the same `isSubmitRelease` predicate as
+`building`/`module`. This is STRICTLY SAFER (some releases that used to fire now snap back instead;
+none that used to snap back now fire) but is a real, user-visible behaviour change to two paths that
+already shipped — flagged here explicitly per doc 09 §6's own instruction, not silently folded in.
+See [`13-build-modal.md`](./13-build-modal.md) §13.12 and `src/hud/build/buildComposition.ts`'s
+`isSubmitRelease`.
 
 **Other known gaps, consistent with the plan's explicit out-of-scope list**
 ([`08-open-questions-and-risks.md`](../../agents/tasks/implementation-init/08-open-questions-and-risks.md) §4): no responsive/mobile layout (desktop-landscape only,

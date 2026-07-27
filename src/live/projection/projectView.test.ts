@@ -120,10 +120,44 @@ describe('projectView — planets / orders / units / base', () => {
         baseBuilt: false,
         buildingPurchased: false,
         modulePurchased: false,
+        specialDiscountUsed: false,
       },
     ]
     const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
     expect(p.orderSlots[0]).toEqual({ id: 'order-tarsonis-0', ownerId: 'raynor', kind: 'build' })
+  })
+
+  it('surfaces a revealed order type from a ResearchFrame sub-frame via the frame planet (raynor, research)', () => {
+    // REGRESSION: `ResearchFrame` was missing from `revealedSlotKinds`, so an executing Research
+    // order fell through to the ambiguous `ExecutionFrame.revealed` guess and stayed face-down all
+    // the way to `OrderReturned` — the one order type the view could never resolve on its own,
+    // even though the engine pushes an equally unambiguous frame for it
+    // (`engine/reduce/applier/ResearchApplier.java`).
+    const view = sampleWireView()
+    // raynor tops TWO planets, so the ExecutionFrame guess below is deliberately ambiguous: only
+    // the ResearchFrame's own `planet` can resolve this.
+    view.orderStacks = [
+      { key: 'tarsonis', value: [{ owner: 'raynor' }] },
+      { key: 'bhekar_ro', value: [{ owner: 'raynor' }] },
+    ]
+    view.state.flow.stack = [
+      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'RESEARCH', special: false, index: 0 } },
+      {
+        '@kind': 'ResearchFrame',
+        order: { owner: 'raynor', type: 'RESEARCH', special: false, index: 0 },
+        planet: 'tarsonis',
+        step: 'COMBAT_CARDS',
+        purchasedCombatDeckCards: [],
+      },
+    ]
+    const planets = run(view).view.planets
+    expect(planets.find((pl) => pl.id === 'tarsonis')!.orderSlots[0]).toEqual({
+      id: 'order-tarsonis-0',
+      ownerId: 'raynor',
+      kind: 'research',
+    })
+    // …and only that planet: the sub-frame's planet supersedes the guess entirely.
+    expect(planets.find((pl) => pl.id === 'bhekarro')!.orderSlots[0]!.kind).toBe('unknown')
   })
 
   it('leaves every slot unknown when no order is currently revealed', () => {
@@ -439,6 +473,19 @@ describe('projectView — phase mapping & degradation', () => {
     expect(projectView(withStack('GameOverFrame'), catalog).view.phase).toBe('GAME_OVER')
   })
 
+  it('does not throw when a ResearchFrame (M10.2, new in this iteration) sits on the stack', () => {
+    // ResearchFrame isn't a case `frameToPhase`/`activePlayerOf` special-case (it's not this
+    // stream's job to project a Research sub-screen — doc 09/README §5) — this just pins that the
+    // wire-shape addition degrades gracefully (defensive default) rather than throwing.
+    const view = sampleWireView()
+    view.state.flow.stack = [
+      { '@kind': 'ResearchFrame', order: { owner: 'raynor', type: 'RESEARCH', special: false, index: 0 }, planet: 'tarsonis', step: 'COMBAT_CARDS', purchasedCombatDeckCards: [] },
+    ]
+    expect(() => projectView(view, catalog)).not.toThrow()
+    const result = projectView(view, catalog)
+    expect(result.view.phase).toBe('EXECUTION') // falls back to the loop's EXECUTION default
+  })
+
   it('does not throw and records a diagnostic for an unknown placed planet', () => {
     const view = sampleWireView()
     view.state.planets.push({ key: 'zzz_unknown', value: { id: 'zzz_unknown', inPlayerHand: null, depletion: [] } })
@@ -462,9 +509,14 @@ function frameOf(kind: string): PlayerView['state']['flow']['stack'][number] {
     case 'SetupFrame':
       return { '@kind': 'SetupFrame', step: 'PLACE_STARTING_FORCES', pendingBaseDecision: null, pendingZAxisRoutePlacement: [] }
     case 'PlanningFrame':
-      return { '@kind': 'PlanningFrame', pending: ['raynor'] }
+      return {
+        '@kind': 'PlanningFrame',
+        pending: ['raynor'],
+        pendingPreemptiveActionChoices: [],
+        pendingUnexpectedActionChoices: [],
+      }
     case 'RegroupingFrame':
-      return { '@kind': 'RegroupingFrame', step: 'RETRIEVE_WORKERS' }
+      return { '@kind': 'RegroupingFrame', step: 'RETRIEVE_WORKERS', owesDiscard: [], pendingStrategyChoices: [] }
     case 'GameOverFrame':
       return { '@kind': 'GameOverFrame', kind: 'NORMAL', winners: ['raynor'] }
     default:

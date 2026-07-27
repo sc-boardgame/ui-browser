@@ -45,6 +45,9 @@ const battleFrame: Frame = {
   pending: null,
   battleWideDetector: [],
   triggeredSplash: [],
+  battleWideBonus: [],
+  mustPlayCardsFirstFaceUp: null,
+  pendingAdaptiveDraw: null,
 }
 
 const setupFrame: Frame = {
@@ -54,7 +57,29 @@ const setupFrame: Frame = {
   pendingZAxisRoutePlacement: [],
 }
 
-const planningFrame: Frame = { '@kind': 'PlanningFrame', pending: [] }
+const planningFrame: Frame = {
+  '@kind': 'PlanningFrame',
+  pending: [],
+  pendingPreemptiveActionChoices: [],
+  pendingUnexpectedActionChoices: [],
+}
+
+const researchFrame: Frame = {
+  '@kind': 'ResearchFrame',
+  order: 'o1' as never,
+  planet: 'p1' as never,
+  step: 'COMBAT_CARDS' as never,
+  purchasedCombatDeckCards: [],
+}
+
+function regroupingFrame(step: string, pendingStrategyChoices: string[] = []): Frame {
+  return {
+    '@kind': 'RegroupingFrame',
+    step: step as never,
+    owesDiscard: [],
+    pendingStrategyChoices,
+  }
+}
 
 describe('defaultScreen', () => {
   it('returns board when there is no view yet', () => {
@@ -84,5 +109,26 @@ describe('defaultScreen', () => {
     // Same head = current-frame convention as above — battleFrame first means battleFrame is on
     // top.
     expect(defaultScreen(makeView([battleFrame, setupFrame]))).toBe('battle')
+  })
+
+  // Iteration 5 (doc 05 §4): the two new screens.
+  it('returns research when the top frame is a ResearchFrame', () => {
+    expect(defaultScreen(makeView([researchFrame, planningFrame]))).toBe('research')
+  })
+
+  it('returns eventcards when the top frame is a RegroupingFrame at PLAY_EVENT_CARDS', () => {
+    expect(defaultScreen(makeView([regroupingFrame('PLAY_EVENT_CARDS')]))).toBe('eventcards')
+  })
+
+  it('returns eventcards when a RegroupingFrame still has a pending Strategy-card roster, even at a different step', () => {
+    expect(defaultScreen(makeView([regroupingFrame('GAIN_CONQUEST_POINTS', ['player2'])]))).toBe('eventcards')
+  })
+
+  it('returns board for a RegroupingFrame at a step with no pending roster (e.g. discard/resource steps)', () => {
+    expect(defaultScreen(makeView([regroupingFrame('RETRIEVE_WORKERS')]))).toBe('board')
+  })
+
+  it('prefers battle over research when both are on the stack (battle is topmost)', () => {
+    expect(defaultScreen(makeView([battleFrame, researchFrame]))).toBe('battle')
   })
 })

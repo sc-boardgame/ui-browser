@@ -26,6 +26,7 @@ import {
   topFrame,
 } from 'sc-console/core'
 import type {
+  BuildBase,
   BuildTransport,
   BuildUnit,
   BuildWorkers,
@@ -33,10 +34,14 @@ import type {
   CommandType,
   DeclineBasePlacement,
   ExecuteOrder,
+  ModuleType,
   MoveUnit,
+  PassBuildStep,
   PlaceBase,
   PlaceOrder,
   PlayerView as WirePlayerView,
+  PurchaseBuildingOrModule,
+  Race,
   RevealOrder,
   Rejection,
   RouteId,
@@ -144,22 +149,25 @@ export function matchPlaceOrder(
 /**
  * Whether the VIEWER (`wireView.player`) owns the **top** token of `enginePlanetId`'s order stack.
  *
- * This is the only public fact `PLAN-BG-060` allows a client to key a reveal off: a token's back
- * (its `owner`) and its position in the stack are public — inspectable by every viewer, including
- * the order's own owner — but its face (its type, and therefore its whole `OrderId`) is never
- * exposed to anyone until it is executed (`docs/architecture.md §6`; the view projector's own
- * `RedactedOrder` doc: *"the token's type — and its `OrderId` entirely — is never included, for
- * any viewer, not even the order's own owner"*). `orderStacks` is bottom-to-top, so the top token
- * is the last entry — the one a `RevealOrder`/`ExecuteOrder` acts on (`EXEC-BG-020`).
+ * Used by `orderStackActionable`'s post-reveal follow-up branch (§3.4): the revealed order's own
+ * planet cannot be read off `matchRevealedFollowUp`'s candidates — `ExecuteOrder`/
+ * `TakeEventCardOption` carry only the redacted `OrderId`, never a planet — so the follow-up
+ * affordance is anchored to "does the viewer own the top token here" instead, which is true for
+ * exactly the one planet that was just revealed (a reveal only ever exposes the viewer's own top
+ * token).
  *
- * We deliberately do NOT — and cannot — recover which *specific* face-down `OrderId` sits on a
- * planet: that type↔planet join is the memory element the engine withholds by design. An earlier
- * `resolveRevealOrderPlanet` reconstruction treated `OrderId.index` as a global per-owner counter,
- * but the engine mints it per `(owner, type, special)` (`PlanningDecider.placedCount`) — so a
- * player's first BUILD and first MOBILIZE are both `index:0` and flattened to the same (wrong)
- * planet. rulesEngine PR #4 tried to fix that by adding an `OrderId → PlanetId` map to the view;
- * it was rejected because `OrderId` bakes in the type, so that map leaks a face-down order's type
- * to its own owner. Hence: `orderStacks` owner + position only.
+ * A token's back (its `owner`) and its position in the stack are public — inspectable by every
+ * viewer, including the order's own owner — but its face (its type, and therefore its whole
+ * `OrderId`) is never exposed to anyone until it is executed (`PLAN-BG-060`; `docs/architecture.md
+ * §6`; the view projector's own `RedactedOrder` doc: *"the token's type — and its `OrderId`
+ * entirely — is never included, for any viewer, not even the order's own owner"*). `orderStacks`
+ * is bottom-to-top, so the top token is the last entry — the one a `RevealOrder`/`ExecuteOrder`
+ * acts on (`EXEC-BG-020`).
+ *
+ * `matchRevealOrder` below no longer needs this: engine commit `bf6039b` changed `RevealOrder` to
+ * name only the (public) `planet`, so that matcher can now filter `legal` on planet directly, the
+ * same structural match every other planet-targeted matcher in this file already used. See that
+ * function's doc comment for what changed and why this one predates it.
  */
 export function viewerOwnsTopOrder(wireView: WirePlayerView, enginePlanetId: string): boolean {
   const stack = wireView.orderStacks.find((e) => e.key === enginePlanetId)?.value
@@ -168,25 +176,39 @@ export function viewerOwnsTopOrder(wireView: WirePlayerView, enginePlanetId: str
 }
 
 /**
- * An order-stack (top-token) click → the legal `RevealOrder`s it could mean (see §3.4). A planet
- * is a reveal target iff its top token is the viewer's own (`viewerOwnsTopOrder`) and a reveal is
- * currently legal; the candidates are the server-offered `RevealOrder`s verbatim.
+ * An order-stack (top-token) click → the legal `RevealOrder` for THAT planet, if any (see §3.4).
  *
- * The client cannot bind a *specific* legal `RevealOrder` to the clicked planet — the face-down
- * type↔planet join is deliberately hidden (`PLAN-BG-060`) — so when the viewer has more than one
- * revealable top token every one of those clicks offers the whole legal reveal set (a chooser),
- * rather than fabricating a planet mapping. When there is exactly one legal reveal there is exactly
- * one revealable planet, and the click submits it directly (see `handleOrderStackClick`).
+ * Engine commit `bf6039b` (doc .../iteration5/07 §B2) changed `Command.RevealOrder` from naming
+ * the order by `OrderId` (which bakes in the order's type — hidden from every viewer, including
+ * its own owner, `PLAN-BG-060`) to naming only the (public) `planet`; the engine now resolves the
+ * top-of-stack order itself (`EXEC-BG-020` — always unambiguous). That is what makes this a
+ * structural, planet-keyed filter, exactly like `matchPlaceOrder`/`matchPlaceBase` above: no
+ * client-side legality logic, just "does `legal` contain a `RevealOrder` for this planet".
+ *
+ * Before that engine change, `RevealOrder` could not be bound to a clicked planet at all — the
+ * face-down type↔planet join is a memory element the engine withheld by design, so every legal
+ * reveal had to be offered as one undifferentiated chooser (two attempts to reconstruct the join
+ * client-side were tried and reverted; see doc .../iteration5/07 §B2 for the full history). That
+ * limitation is gone; this matcher no longer works around it.
+ *
+ * `PLAN-BG-060` is otherwise untouched: a face-down order's TYPE remains hidden until it flips,
+ * and `RevealOrder` never carries that field, so there is nothing here to leak — do not
+ * "helpfully" add a type label to a face-down order anywhere downstream of this match.
+ *
+ * More than one legal `RevealOrder` for the SAME planet is not expected (`legalRevealOrders`
+ * offers at most one per revealable planet) but is not assumed away either: if it ever happened,
+ * every match is still returned, and the caller (`handleOrderStackClick`) falls back to the
+ * chooser rather than guessing which one to submit.
  */
 export function matchRevealOrder(
   legal: readonly Command[],
-  wireView: WirePlayerView,
   gesture: { uiPlanetId: string },
 ): GestureMatch {
   const engineId = uiToEnginePlanetId(gesture.uiPlanetId)
   if (engineId === undefined) return match([])
-  if (!viewerOwnsTopOrder(wireView, engineId)) return match([])
-  const candidates = legal.filter((c): c is RevealOrder => c['@type'] === 'RevealOrder')
+  const candidates = legal.filter(
+    (c): c is RevealOrder => c['@type'] === 'RevealOrder' && c.planet === engineId,
+  )
   return match(candidates)
 }
 
@@ -313,6 +335,123 @@ export function buildableTransportRoutesNow(legal: readonly Command[]): Readonly
     if (c['@type'] === 'BuildTransport') ids.add(c.route)
   }
   return ids
+}
+
+// ── Build overlay Next-step button: PassBuildStep (Iteration 5, doc 09 §2) ──────────────────
+//
+// Presence-only, exactly like `matchBuildWorkers` — no `(uiPlanetId, areaIndex)` gesture shape at
+// all, since `PassBuildStep` carries only `order` and there is at most one open `BuildFrame` (the
+// acting player's own Build order) at a time. The Next-step button submits whichever candidate
+// this returns VERBATIM (never constructs `PassBuildStep` itself) — see doc 09 §7 for why that
+// matters (the M10.4 `useSpecialDiscount` sequencing hazard doesn't apply to this specific command
+// today, but the discipline is the same one every matcher in this file follows).
+
+/** The legal `PassBuildStep` for the player's currently open Build order, if any — drives both the
+ *  Next-step button's `disabled` state and its click handler. At most one candidate is ever legal
+ *  (one open `BuildFrame` per acting player); `>1` is defensive, not expected. */
+export function matchPassBuildStep(legal: readonly Command[]): GestureMatch {
+  return match(legal.filter((c): c is PassBuildStep => c['@type'] === 'PassBuildStep'))
+}
+
+// ── Buildings/Modules page: PurchaseBuildingOrModule (Iteration 5, doc 09 §3/§5/§6) ─────────
+//
+// A parked building/module release (outside the parking rect AND not over another modal —
+// `isSubmitRelease`, `buildComposition.ts`) has no map target either, exactly like `BuildWorkers`
+// — so this matcher needs only the legal set + which specific upgrade the gesture names, never a
+// `(uiPlanetId, areaIndex)` shape. Presence-only, structural filter on the `Upgrade` union's own
+// `@kind` tag — no legality logic (doc 09's own "presence-only matchers" instruction): `BLG-BG-
+// 030/040`'s "next level only" rule and `MOD-BG-010`'s module-space cap are entirely the server's
+// to enforce; this only asks "did the server offer exactly this upgrade."
+
+/** A parked building/module release → the legal `PurchaseBuildingOrModule` for that SPECIFIC
+ *  upgrade, if any. At most one candidate is ever legal for one upgrade id (a building level or a
+ *  module type+race names one thing), so `>1` is defensive, not expected. */
+export function matchPurchaseBuildingOrModule(
+  legal: readonly Command[],
+  gesture:
+    | { kind: 'building'; buildingDefId: string }
+    | { kind: 'module'; moduleDefId: { race: Race; type: ModuleType } },
+): GestureMatch {
+  const candidates = legal.filter((c): c is PurchaseBuildingOrModule => {
+    if (c['@type'] !== 'PurchaseBuildingOrModule') return false
+    const upgrade = c.upgrade
+    if (gesture.kind === 'building') {
+      return upgrade['@kind'] === 'Building' && upgrade.id === gesture.buildingDefId
+    }
+    return (
+      upgrade['@kind'] === 'Module' &&
+      upgrade.id.race === gesture.moduleDefId.race &&
+      upgrade.id.type === gesture.moduleDefId.type
+    )
+  })
+  return match(candidates)
+}
+
+/**
+ * Distinct `BuildingDefId`s currently on offer via a legal `PurchaseBuildingOrModule` — the
+ * Buildings section's ENTIRE source of truth (doc 09 §3.1): `legal`, never the catalog. Rendering
+ * the catalog and filtering client-side would re-implement `BLG-BG-030/040`'s "one level above
+ * current" rule and its own-race-only restriction; enumerating `legal` implements none of that —
+ * it just reports what the server already decided. A track already at its max level, or a
+ * different race's building, simply never appears here because the server never offers it — no
+ * `if` anywhere checks a level or a race. Preserves `legal`'s own order; de-duplicates (though the
+ * server is not expected to ever repeat one id).
+ */
+export function purchasableBuildingsFromLegal(legal: readonly Command[]): string[] {
+  const seen = new Set<string>()
+  const ids: string[] = []
+  for (const c of legal) {
+    if (c['@type'] !== 'PurchaseBuildingOrModule' || c.upgrade['@kind'] !== 'Building') continue
+    if (seen.has(c.upgrade.id)) continue
+    seen.add(c.upgrade.id)
+    ids.push(c.upgrade.id)
+  }
+  return ids
+}
+
+/** Distinct `ModuleDefId`s (`{race, type}`) currently on offer — the Modules section's entire
+ *  source of truth, mirroring `purchasableBuildingsFromLegal` exactly (see that function's own
+ *  doc). A race's module-space cap (`MOD-BG-010`) or Zerg's absent Supply module (`MOD-BG-020`)
+ *  are enforced entirely by what the server chooses to include here — nothing here re-derives
+ *  either rule. */
+export function purchasableModulesFromLegal(legal: readonly Command[]): { race: Race; type: ModuleType }[] {
+  const seen = new Set<string>()
+  const result: { race: Race; type: ModuleType }[] = []
+  for (const c of legal) {
+    if (c['@type'] !== 'PurchaseBuildingOrModule' || c.upgrade['@kind'] !== 'Module') continue
+    const { race, type } = c.upgrade.id
+    const key = `${race}:${type}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    result.push({ race, type })
+  }
+  return result
+}
+
+// ── Base page: BuildBase (Iteration 5, doc 09 §4) ────────────────────────────────────────────
+//
+// Unlike buildings/modules, a base HAS a map target (an area) — so this mirrors `matchBuildUnitDrop`
+// exactly: `BuildBase` carries only `areaIndex` (no `planet` field, `rulesEngine/docs/
+// api-reference.md` §3.4), meaningful only for whichever planet the active `BuildFrame` names, so
+// the drop planet must first be confirmed to BE the frame's planet before filtering by area.
+
+/** A parked-base release on a planet area → the legal `BuildBase` for that area, if any. Mirrors
+ *  `matchBuildUnitDrop`'s "confirm drop planet == active BuildFrame planet, then filter by area"
+ *  shape (see that matcher's own doc comment for the false-positive risk this guards against). */
+export function matchBuildBase(
+  legal: readonly Command[],
+  wireView: WirePlayerView,
+  gesture: { toUiPlanetId: string; toAreaIndex: number },
+): GestureMatch {
+  const top = topFrame(wireView)
+  const framePlanet = top && top['@kind'] === 'BuildFrame' ? top.planet : undefined
+  if (framePlanet === undefined || engineToUiPlanetId(framePlanet) !== gesture.toUiPlanetId) {
+    return match([])
+  }
+  const candidates = legal.filter(
+    (c): c is BuildBase => c['@type'] === 'BuildBase' && c.areaIndex === gesture.toAreaIndex,
+  )
+  return match(candidates)
 }
 
 // ── the one submit path ────────────────────────────────────────────────────────────────────

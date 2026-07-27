@@ -19,24 +19,28 @@
  * when NOT live — the mode check lives here at the gesture entry point, never inside `gameStore`.
  */
 import { topFrame, withPayment } from 'sc-console/core'
-import type { Command, FmtCtx, LabelCtx } from 'sc-console/core'
+import type { Command, FmtCtx, LabelCtx, ModuleType } from 'sc-console/core'
 import { useConsoleStore } from '../console/consoleStore'
 import { useGameStore } from '../state/gameStore'
-import type { ResourceCost } from '../engine/types'
+import type { Race, ResourceCost } from '../engine/types'
 import { isLiveMode } from './liveMode'
 import { useLiveStore } from './liveStore'
 import { getLiveSession } from './sessionRegistry'
 import { uiToEnginePlanetId } from './projection/planetIdMap'
+import { uiRaceToWireRace } from './projection/projectCatalog'
 import { openConfirmFor } from './confirmHandoff'
 import { stagedToPaymentWire } from './buildPayment'
 import {
   commandTypeNeedsConfirm,
+  matchBuildBase,
   matchBuildTransport,
   matchBuildUnitDrop,
   matchBuildWorkers,
   matchDeclineBase,
+  matchPassBuildStep,
   matchPlaceBase,
   matchPlaceOrder,
+  matchPurchaseBuildingOrModule,
   matchRevealOrder,
   matchRevealedFollowUp,
   matchUnitDrop,
@@ -86,15 +90,21 @@ function buildFmtCtx(): FmtCtx {
   return { viewer: session?.activeSeat ?? null, catalog: session?.catalog }
 }
 
-/** The `LabelCtx` the chooser rows need (catalog + routes). A face-down `RevealOrder` is never
- *  labeled with its planet — that type↔planet binding is withheld from every viewer by design
- *  (`PLAN-BG-060`, `docs/architecture.md §6`), so no `orderStacks`/`orderLocations` is threaded. */
+/** The `LabelCtx` the chooser rows need (catalog + routes + view). A face-down `RevealOrder` is
+ *  never labeled with its planet — that type↔planet binding is withheld from every viewer by
+ *  design (`PLAN-BG-060`, `docs/architecture.md §6`), so no `orderStacks`/`orderLocations` is
+ *  threaded. */
 export function liveLabelCtx(): LabelCtx {
   const session = getLiveSession()
   const wire = useLiveStore.getState().wireView
   return {
     catalog: session?.catalog,
     routes: wire?.state.routes.map((r) => r.value),
+    // Without this, a unit's label in the chooser popover loses its `a<N>` area suffix — the same
+    // gap `DoMenu.tsx`'s `fetchAndBuild` had; see
+    // docs/agents/tasks/iteration5/label-verification.md. `wireView` IS a `PlayerView` (just
+    // `| null` here instead of `| undefined`), so this is a bare rename, not a lookup.
+    view: wire ?? undefined,
   }
 }
 
@@ -191,19 +201,23 @@ function revealPending(wireView: ReturnType<typeof useLiveStore.getState>['wireV
 }
 
 /** What (if anything) clicking this planet's order stack would do right now (drives the scene
- *  affordance and the click handler). `reveal` = a legal RevealOrder targets it; `follow` = a
- *  reveal is pending and its single revealed order has legal Execute/TakeEventCard follow-ups.
+ *  affordance and the click handler). `reveal` = a legal RevealOrder targets THIS planet (engine
+ *  commit bf6039b — `matchRevealOrder` is now a plain planet-keyed filter, see its own doc
+ *  comment); `follow` = a reveal is pending and its single revealed order has legal Execute/
+ *  TakeEventCard follow-ups.
  *
- *  The follow-up is anchored to the viewer's OWN top tokens rather than to the specific revealed
- *  planet: the engine deliberately never tells a client which face-down order sits on which planet
- *  (`PLAN-BG-060`, `docs/architecture.md §6`), so the revealed order cannot be located on the board
- *  from the redacted view. There is only ever one revealed order, and `matchRevealedFollowUp`
- *  offers its follow-ups regardless of which token the viewer clicks. */
+ *  The follow-up (unlike the reveal) is still anchored to the viewer's OWN top tokens rather than
+ *  to the specific revealed planet: `ExecuteOrder`/`TakeEventCardOption` name the order by
+ *  `OrderId`, not by planet, and the engine deliberately never tells a client which face-down
+ *  order sits on which planet (`PLAN-BG-060`, `docs/architecture.md §6`), so the revealed order
+ *  still cannot be located on the board from the redacted view. There is only ever one revealed
+ *  order, and `matchRevealedFollowUp` offers its follow-ups regardless of which token the viewer
+ *  clicks. */
 export function orderStackActionable(uiPlanetId: string): 'reveal' | 'follow' | null {
   if (!liveModeActive()) return null
   const { legal, wireView } = useLiveStore.getState()
   if (!legal || !wireView) return null
-  if (matchRevealOrder(legal, wireView, { uiPlanetId }).candidates.length > 0) return 'reveal'
+  if (matchRevealOrder(legal, { uiPlanetId }).candidates.length > 0) return 'reveal'
   const engineId = uiToEnginePlanetId(uiPlanetId)
   if (
     revealPending(wireView) &&
@@ -221,19 +235,29 @@ export function orderStackActionable(uiPlanetId: string): 'reveal' | 'follow' | 
 export function handleOrderStackClick(uiPlanetId: string, anchor?: ScreenAnchor): boolean {
   const kind = orderStackActionable(uiPlanetId)
   if (kind === null) return false
-  const { legal, wireView } = useLiveStore.getState()
-  if (!legal || !wireView) return false
+  const { legal } = useLiveStore.getState()
+  if (!legal) return false
   if (kind === 'reveal') {
-    const { candidates } = matchRevealOrder(legal, wireView, { uiPlanetId })
-    // Exactly one legal reveal ⇒ exactly one revealable planet ⇒ submit it. With several the
-    // client can't bind a specific reveal to the clicked planet (the face-down type↔planet join
-    // is withheld, PLAN-BG-060), so it offers the legal set — the game's own memory element.
+    const { candidates } = matchRevealOrder(legal, { uiPlanetId })
+    // The click named a planet, and `matchRevealOrder` now matches on planet directly (bf6039b),
+    // so the common case is exactly one candidate: THIS planet's own `RevealOrder`, submitted
+    // verbatim. Two-or-more for a single planet is not expected — `legalRevealOrders` offers at
+    // most one per revealable planet — but if it ever happened, guessing which to submit would be
+    // irreversible, so it falls back to the plain chooser instead (never a client-side pick).
     if (candidates.length === 1) void submitAndReport(candidates[0]!)
     else openChooser(candidates, anchor)
     return true
   }
-  // follow-up: Execute / TakeEventCard for the revealed order
-  openChooser(matchRevealedFollowUp(legal).candidates, anchor)
+  // Follow-up (§3.4, and the reported defect "after an order has been revealed, clicking it again
+  // should show a dropdown with execute or take event card options"): the revealed order's two
+  // legal follow-ups. `EXEC-BG-040` normally offers BOTH `ExecuteOrder` and `TakeEventCardOption`
+  // for a revealed order, which is the chooser case the report asks for; the single-candidate case
+  // (only one of the two legal — e.g. an empty event deck) direct-submits, exactly as the reveal
+  // branch above does for its own single candidate, rather than popping a one-row menu the player
+  // must click twice through. Either way the command submitted is the server's own offer, verbatim.
+  const { candidates } = matchRevealedFollowUp(legal)
+  if (candidates.length === 1) void submitAndReport(candidates[0]!)
+  else openChooser(candidates, anchor)
   return true
 }
 
@@ -535,4 +559,165 @@ export function handleSetupAreaClick(uiPlanetId: string, areaIndex: number, anch
   }
   openChooser(candidates, anchor)
   return true
+}
+
+// ── Build overlay Next-step button → PassBuildStep (Iteration 5, doc 09 §2) ──────────────────
+
+/**
+ * Submit the legal `PassBuildStep` for the current Build order, VERBATIM (never constructed here
+ * — `matchPassBuildStep` is presence-only, doc 09 §2). Fire-and-forget, like every other map
+ * gesture in this file: `PassBuildStep` has no `editable` aspect, so `submitAndReport` always takes
+ * the direct-submit branch, never `openConfirmFor`.
+ *
+ * Deliberately does NOT touch the cart/pending/staging clear, and does NOT advance the overlay's
+ * page itself — both are the derived-step effect's job (`buildStepFlow.handleBuildStepChange`,
+ * wired up by `hud/build/BuildOverlay.tsx`), keyed on the NEXT re-seeded `BuildFrame.step` (or its
+ * absence), never on this click. A rejection surfaces through the usual `LiveToasts`/
+ * `formatRejection` path (`reportOutcome`, inside `submitAndReport`) with the page left exactly
+ * where it was — there is no optimistic advance to roll back.
+ */
+export function submitPassBuildStep(): void {
+  const { legal } = useLiveStore.getState()
+  if (!legal) return
+  const { candidates } = matchPassBuildStep(legal)
+  if (candidates.length === 0) return // belt-and-braces: the button is disabled in this case
+  // At most one `PassBuildStep` is ever legal — one open BuildFrame per acting player.
+  void submitAndReport(candidates[0]!)
+}
+
+// ── Buildings/Modules page: parking → map/anywhere-outside (Iteration 5, doc 09 §3/§5/§6) ───
+//
+// Same shape as `submitBuildWorkersPlacement`/`submitBuildTransportPlacement` above: REPORTS THE
+// OUTCOME to the caller (`hud/build/placementDrag.ts`, which owns the parking cart and must
+// restore the item on rejection), skips `openConfirmFor` for the SAME deliberate deviation those
+// two document (the payment was already composed on the map by staging workers onto resource
+// cards before this release — the resource modal IS the payment editor here too), and submits the
+// legal command VERBATIM via `withPayment` (never hand-building `PurchaseBuildingOrModule`'s field
+// list — doc 09 §7's `useSpecialDiscount` sequencing hazard is a non-issue for exactly this reason).
+
+/**
+ * Submit the legal `PurchaseBuildingOrModule` for one specific upgrade (a building level or a
+ * module type+race), carrying `cost`'s worth of the currently staged workers as payment. Called
+ * when a parked `building`/`module` cart item is released via `isSubmitRelease` (outside the
+ * parking rect AND not over another modal — `placementDrag.ts`'s `releaseBuildingPlacement`/
+ * `releaseModulePlacement`).
+ */
+export async function submitPurchaseBuildingOrModulePlacement(
+  gesture:
+    | { kind: 'building'; buildingDefId: string }
+    | { kind: 'module'; moduleDefId: { race: Race; type: ModuleType } },
+  staged: Readonly<Record<string, number>>,
+  cost: ResourceCost,
+): Promise<SubmitOutcome> {
+  const session = getLiveSession()
+  const { legal, index } = useLiveStore.getState()
+  if (!session || !legal || !index) return { kind: 'error', message: 'not connected' }
+
+  // The gesture arrives in the UI-side `Race` casing (`PlacementDrag.moduleDefId`, `engine/types.
+  // ts`'s lowercase enum); `matchPurchaseBuildingOrModule` compares against the WIRE upgrade shape
+  // (uppercase) — convert here, the one place a UI-facing gesture crosses into the bridge.
+  const wireGesture: Parameters<typeof matchPurchaseBuildingOrModule>[1] =
+    gesture.kind === 'building'
+      ? gesture
+      : {
+          kind: 'module',
+          moduleDefId: { race: uiRaceToWireRace(gesture.moduleDefId.race), type: gesture.moduleDefId.type },
+        }
+  const { candidates } = matchPurchaseBuildingOrModule(legal, wireGesture)
+  if (candidates.length === 0) {
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message: "can't purchase this right now — no legal build order offers it",
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+  if (candidates.length > 1) {
+    // Defensive only: one upgrade id names exactly one thing (`BLG-BG-030`/`040` allow exactly
+    // one level above the current one; a module type+race is a single ModuleDefId).
+    openChooser(candidates)
+    return { kind: 'error', message: 'several legal purchases here — choose one' }
+  }
+  const chosen = candidates[0]
+  if (chosen?.['@type'] !== 'PurchaseBuildingOrModule') return { kind: 'error', message: 'unexpected candidate' }
+
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const composition = stagedToPaymentWire(staged, cards, cost, index)
+  if (composition.kind === 'insufficient') {
+    const { needed, available } = composition
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message:
+        `not enough staged workers to pay for this purchase — needs ${needed.crystal} minerals/` +
+        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+
+  const cmd = withPayment(chosen, composition.wire)
+  const outcome = await submitDirect(session, cmd)
+  reportOutcome(outcome)
+  return outcome
+}
+
+// ── Base page: parking → map area (Iteration 5, doc 09 §4) ──────────────────────────────────
+//
+// Unlike buildings/modules, a base HAS a map target — so this is the UNIT-shaped path (mirrors
+// `submitBuildPlacement` above), not the worker-shaped one: the caller has already raycast the
+// area under the release (`live/buildDrop.ts`'s `resolveBasePlacementTarget`, reusing
+// `resolveBuildPlacementTarget`'s raycast per doc 09 §4) before calling this.
+
+/**
+ * Submit the legal `BuildBase` for `(toUiPlanetId, toAreaIndex)`, carrying `cost`'s worth of the
+ * currently staged workers as payment. The engine enforces the rest (`NoFriendlyUnitInArea`,
+ * `BaseAlreadyOnPlanet`, `BaseAlreadyBuiltThisOrder`, `AreaOccupiedByEnemy`) — this only offers the
+ * drag and renders whatever comes back.
+ */
+export async function submitBuildBasePlacement(
+  toUiPlanetId: string,
+  toAreaIndex: number,
+  staged: Readonly<Record<string, number>>,
+  cost: ResourceCost,
+): Promise<SubmitOutcome> {
+  const session = getLiveSession()
+  const { legal, wireView, index } = useLiveStore.getState()
+  if (!session || !legal || !wireView || !index) return { kind: 'error', message: 'not connected' }
+
+  const { candidates } = matchBuildBase(legal, wireView, { toUiPlanetId, toAreaIndex })
+  if (candidates.length === 0) {
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message: "can't build a base here right now — no legal build order accepts it",
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+  if (candidates.length > 1) {
+    // Defensive only: `matchBuildBase` filters on areaIndex within the frame's own planet — one
+    // Base order names at most one legal area per drop.
+    openChooser(candidates)
+    return { kind: 'error', message: 'several legal builds here — choose one' }
+  }
+  const chosen = candidates[0]
+  if (chosen?.['@type'] !== 'BuildBase') return { kind: 'error', message: 'unexpected candidate' }
+
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const composition = stagedToPaymentWire(staged, cards, cost, index)
+  if (composition.kind === 'insufficient') {
+    const { needed, available } = composition
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message:
+        `not enough staged workers to pay for this build — needs ${needed.crystal} minerals/` +
+        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+
+  const cmd = withPayment(chosen, composition.wire)
+  const outcome = await submitDirect(session, cmd)
+  reportOutcome(outcome)
+  return outcome
 }

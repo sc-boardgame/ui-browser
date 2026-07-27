@@ -21,6 +21,7 @@ function resetStore(): void {
     screen: 'status',
     screenArg: undefined,
     pendingConfirm: null,
+    gameId: undefined,
   })
 }
 
@@ -360,6 +361,67 @@ describe('consoleStore: appendEvent — lastSeq advances + dedup (bug #3 / bug #
     expect(s.eventTail.map((e) => e.seq)).toEqual([1, 2])
     expect(s.eventTail.map((e) => e.event['@kind'])).toEqual(['OrderPlaced', 'OrderPlaced'])
     expect(s.lastSeq).toBe(2)
+  })
+})
+
+// The store-level half of the B1/B2 fix (the end-to-end half lives in eventFeedGameChange.test.ts,
+// the rule itself in feedGameIdentity.test.ts). `syncGameId` is what stops a PREVIOUS game's
+// persisted tail — and, crucially, its `lastSeq` high-water mark — from surviving into a new game
+// on the same server and silently swallowing every event the new game delivers.
+describe('consoleStore: syncGameId (new-game feed reset)', () => {
+  it('clears the tail, lastSeq and the derived view when a DIFFERENT game is being served', () => {
+    useConsoleStore.setState({ gameId: 'game-A' })
+    useConsoleStore.getState().appendEvent({ seq: 416, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
+    useConsoleStore.getState().setView(makeView('player1'), 417)
+    useConsoleStore.getState().setPendingConfirm({ '@type': 'PlaceOrder' } as unknown as Command)
+
+    useConsoleStore.getState().syncGameId('game-B')
+
+    const s = useConsoleStore.getState()
+    expect(s.eventTail).toEqual([])
+    expect(s.lastSeq).toBeUndefined()
+    expect(s.view).toBeUndefined()
+    expect(s.viewSeq).toBeUndefined()
+    expect(s.pendingConfirm).toBeNull()
+    expect(s.gameId).toBe('game-B')
+  })
+
+  it('the cleared lastSeq lets the new game\'s seq 1 through the monotonic guard (defect B1)', () => {
+    useConsoleStore.setState({ gameId: 'game-A' })
+    useConsoleStore.getState().appendEvent({ seq: 417, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
+
+    useConsoleStore.getState().syncGameId('game-B')
+    useConsoleStore.getState().appendEvent({ seq: 1, event: { '@kind': 'FirstPlayerDetermined' }, receivedAt: 2 })
+
+    expect(useConsoleStore.getState().eventTail.map((e) => e.seq)).toEqual([1])
+    expect(useConsoleStore.getState().lastSeq).toBe(1)
+  })
+
+  it('is a no-op for the SAME game — a seat switch/resync must never cost the feed (bug #2)', () => {
+    useConsoleStore.setState({ gameId: 'game-A' })
+    useConsoleStore.getState().appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
+    const view = makeView('player1')
+    useConsoleStore.getState().setView(view, 1)
+
+    useConsoleStore.getState().syncGameId('game-A')
+
+    const s = useConsoleStore.getState()
+    expect(s.eventTail.map((e) => e.seq)).toEqual([1])
+    expect(s.lastSeq).toBe(1)
+    expect(s.view).toBe(view)
+  })
+
+  it('adopts a fresh empty feed without clearing anything', () => {
+    useConsoleStore.getState().syncGameId('game-A')
+    expect(useConsoleStore.getState().gameId).toBe('game-A')
+    expect(useConsoleStore.getState().eventTail).toEqual([])
+  })
+
+  it('is idempotent: a second call for the same game changes nothing', () => {
+    useConsoleStore.getState().syncGameId('game-A')
+    useConsoleStore.getState().appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
+    useConsoleStore.getState().syncGameId('game-A')
+    expect(useConsoleStore.getState().eventTail.map((e) => e.seq)).toEqual([1])
   })
 })
 

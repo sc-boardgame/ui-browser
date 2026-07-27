@@ -33,8 +33,21 @@
  * While a placement drag is in flight both modals get the `hud-modal--placement-drag` modifier so
  * they fade back and let the real model on the board show through (doc 04 §4.2); the resource
  * modal does the same from `ResourceSummaryPanel`, which owns its own `<Modal>`.
+ *
+ * [Iteration 5, Stream 8 part B — docs .../iteration5/09 §1/§2.1] **Live mode only** (§8): the
+ * overlay's visible PAGE is derived from the live wire view's `Frame.BuildFrame.step`
+ * (`useBuildPage()`, never a local page counter), and a step CHANGE — from anywhere, not just this
+ * session's own Next-step click — clears the cart/pending placement/staged workers
+ * (`buildStepFlow.handleBuildStepChange`). `prevPageRef` is seeded with the FIRST observed page (at
+ * mount) rather than `null`, so mounting on an already-open step never fires a spurious clear —
+ * `buildStore.openOverlay`'s own "cart deliberately NOT cleared on open" contract (above) stays
+ * true in live mode too; only a REAL transition clears. A transition INTO "no BuildFrame at all"
+ * (the order closed, doc 09 §1's "no BuildFrame came back") also closes the overlay — the same
+ * effect, not a second one. Mock mode is untouched: `useBuildPage()` returns `null` unconditionally
+ * there (gated at the hook's own entry via `useIsLiveMode()`, per hookup guide §3.4), so
+ * `handleBuildStepChange(null, null, ...)` is always a no-op and this effect never fires.
  */
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Modal } from '../common/Modal'
 import { useGameStore } from '../../state/gameStore'
 import { useUiStore } from '../../state/uiStore'
@@ -44,6 +57,8 @@ import { PLACEMENT_DRAG_MODAL_CLASS } from './placementModalClass'
 import { factionColorFromHeroArt, leaderSlugFromHeroArt, RACE_BY_SLUG } from '../../state/factions'
 import { useBuildStore } from './buildStore'
 import { availableBuildTracks } from './buildAvailability'
+import { useBuildPage } from '../../live/liveReact'
+import { handleBuildStepChange } from '../../live/buildStepFlow'
 import { BuildDragProvider } from './BuildDragContext'
 import { BuildingModal } from './BuildingModal'
 import { ParkingSpaceModal } from './ParkingSpaceModal'
@@ -68,6 +83,11 @@ export function BuildOverlay() {
   const placementDragging = usePlacementStore((s) => s.drag !== null)
   const dragClass = placementDragging ? PLACEMENT_DRAG_MODAL_CLASS : undefined
 
+  // [Iteration 5, doc 09 §1/§2.1] `null` unconditionally in mock mode (§8) or when there is no
+  // open BuildFrame right now — see this file's header for the full derivation story.
+  const page = useBuildPage()
+  const prevPageRef = useRef(page) // seeded with the FIRST observed page — see header comment
+
   // The STATIC per-race roster, filtered down to what THIS player has actually built
   // (`localPlayer.buildingLevels`, real wire data — see `buildAvailability.ts`'s header for the
   // live defect this fixes: the modal used to render `catalog.buildTracks[race]` unfiltered,
@@ -89,6 +109,25 @@ export function BuildOverlay() {
     }
   }, [open])
 
+  // [Iteration 5, doc 09 §2.1] Keyed on the DERIVED STEP, not the Next-step button's click handler
+  // — see the header comment for why. Runs whether or not the overlay is currently open (the ref
+  // must stay live so a step change while CLOSED doesn't get misread as a change on the next
+  // reopen); the clearing calls themselves are harmless no-ops against an already-empty
+  // cart/pending/staging.
+  useEffect(() => {
+    const prev = prevPageRef.current
+    prevPageRef.current = page
+    const changed = handleBuildStepChange(prev, page, {
+      clearItems: () => useBuildStore.getState().clearItems(),
+      clearPending: () => usePlacementStore.getState().clearPending(),
+      clearStaging: () => useBuildStagingStore.getState().clear(),
+    })
+    // doc 09 §1: no BuildFrame came back after a real transition ⇒ the order closed ⇒ close the
+    // overlay too. Only on an ACTUAL transition (`changed`), never on the steady-state "never had
+    // a page" case (`handleBuildStepChange` already treats `null === null` as a no-op).
+    if (changed && page === null) closeOverlay()
+  }, [page, closeOverlay])
+
   if (!open) return null
 
   return (
@@ -102,7 +141,7 @@ export function BuildOverlay() {
         dismissOnEscape={false}
         className={dragClass}
       >
-        <BuildingModal race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} />
+        <BuildingModal race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} raceCosts={raceCosts} />
       </Modal>
 
       <Modal

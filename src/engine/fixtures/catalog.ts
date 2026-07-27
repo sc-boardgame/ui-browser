@@ -193,4 +193,8 @@ export const mockCatalog: Catalog = {
   },
   buildTracks,
   raceBuildCosts,
+  // Doc 09 §8: the Buildings/Modules/Base pages are LIVE-ONLY — mock mode has no `legal` list to
+  // build a tile from in the first place, so there is nothing truthful for these maps to hold.
+  buildings: {},
+  modules: {},
 }

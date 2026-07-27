@@ -31,6 +31,34 @@ export function liveMapWantsView(s: Pick<ConsoleStore, 'mapLive' | 'activeSeat'>
   return s.mapLive && s.activeSeat !== null
 }
 
+/**
+ * Ask the server which game it is actually serving (`GET /api/meta`, public — no seat token
+ * needed) and reconcile the console's event feed against the answer (`consoleStore.syncGameId` →
+ * `feedGameIdentity.ts`). A different game than the persisted feed's wipes it; the same game is a
+ * no-op.
+ *
+ * **Call this before a seat stream can start.** `eventTail`/`lastSeq` are rehydrated from
+ * `localStorage` synchronously at store-creation time, keyed on `baseUrl` alone — and one server
+ * serves many games at one base URL, each restarting its journal at seq 1. Until this resolves,
+ * `appendEvent`'s monotonic guard is holding a previous game's `lastSeq` and will drop every event
+ * the new game delivers. `ConsoleProvider` therefore AWAITS this before `restoreConnection` re-adds
+ * any seat token (an `addSeat` is what bootstraps the stream), and `sessionActions.addSeat` awaits
+ * it again before adding the FIRST seat, which covers a token pasted into the connect bar against
+ * a session that has none yet.
+ *
+ * Never throws: an unreachable/erroring server leaves the feed exactly as it was (the connection
+ * state and notice callbacks already report the outage), so a transient failure degrades to
+ * today's behaviour rather than to a wiped log.
+ */
+export async function syncGameIdentity(session: GameSession): Promise<void> {
+  try {
+    const { gameId } = await session.meta()
+    useConsoleStore.getState().syncGameId(gameId)
+  } catch {
+    // Best-effort — see above.
+  }
+}
+
 /** Wires one `GameSession`'s callbacks into `consoleStore`. Call once per constructed session
  *  (`ConsoleProvider` calls this at mount and again after every `connect()` reconstruction). */
 export function wireSession(session: GameSession): void {

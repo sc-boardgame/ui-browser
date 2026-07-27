@@ -205,16 +205,19 @@ the Phase-3 seam, §11.9): this panel closes **only** via its own toggle/close b
 handlers, and does not itself portal into the shared `.hud-pop-layer` node (optional per the plan;
 skipped so it doesn't compete with `Card`'s hover-enlarge popups for one shared DOM node).
 
-**The panel is four top-level tabs** (`activeTab` is local `useState`, deliberately **not** added
+**The panel is five top-level tabs** (`activeTab` is local `useState`, deliberately **not** added
 to `consoleStore` — which tab is showing is pure chrome-local UI state):
 
 - **Log** (default) — `EventFeed.tsx`. Primary.
 - **Actions** — `DoMenu.tsx` (Stream D, §11.6). Primary.
-- **Overview** — all seven of `ui-console`'s visualization screens (status/board/planet/player/
-  hand/battle/setup), **demoted to optional**, grouped as one tab: `ScreenTabs` (sub-navigation) +
-  `ScreenView.tsx` (the renderer) + a raw-JSON toggle.
+- **Overview** — all of `ui-console`'s visualization screens (status/board/planet/player/hand/
+  battle/setup/research/eventcards/legalcmd — ten as of §11.13), **demoted to optional**, grouped
+  as one tab: `ScreenTabs` (sub-navigation) + `ScreenView.tsx` (the renderer) + a raw-JSON toggle.
 - **Debug** — `DebugPanel.tsx`, a **UI-only, non-state-changing** developer helper (§11.10). Stays
   mounted like Log/Actions.
+- **Bugreport** (§11.13) — `BugReportPanel.tsx`, next to Debug. Freetext + Submit, posting to the
+  server's own `/api/bug-report`. Stays mounted like Log/Actions/Debug — of every tab here, this is
+  the one where losing the user's in-progress text on a tab switch would be worst.
 
 ### 11.10 The Debug tab (UI-only unit placement)
 
@@ -244,8 +247,13 @@ has no "lose my place" state worth preserving.
 
 **`ScreenView.tsx` / `ScreenTabs`** render each `core` screen builder's `string[]` into a
 monospace `<pre>` (horizontal scroll inside its own container so wide board rows don't blow out
-the panel), plus a `raw` toggle that dumps `JSON.stringify(view, null, 2)` (mirrors the terminal's
-`--raw`). The default screen is **context-aware**: `screenSelection.ts`'s `defaultScreen(view)` is
+the panel), plus a `raw` toggle whose payload is screen-dependent (`rawPayload.ts`'s
+`buildRawPayload`, factored out for unit testing without a DOM): every screen dumps
+`JSON.stringify(view, null, 2)` EXCEPT `legalcmd`, which dumps the legal commands' wire JSON
+(`legal.map(toWireJson)`) — mirroring the terminal's `showLegalCmd --raw`, since `legalcmd`'s data
+comes from `liveStore`'s `legal` array, not `view`. No truncation (this project's standing rule):
+a mid-game `legal` set can be large, but `raw` is a debug affordance and hiding entries would
+defeat its purpose. The default screen is **context-aware**: `screenSelection.ts`'s `defaultScreen(view)` is
 a pure function of the view's frame stack — `battle` when the top frame is a `BattleFrame`,
 `setup` if a `SetupFrame` is anywhere on the stack (a pure-view proxy for `phase === 'SETUP'`, no
 extra status fetch needed), else `board` — applied by `useScreenAutoSelect.ts` on every view
@@ -279,16 +287,19 @@ New `:root` CSS custom properties in `src/index.css`: `--console-panel-w` (`min(
 `--console-tabbar-h` (`26px`) — following the repo's "central constants over magic numbers"
 convention (§ frozen contracts, `ui-design.md`).
 
-### 11.6 Command menu & editors (`DoMenu` / `ConfirmSend` / the four editors)
+### 11.6 Command menu & editors (`DoMenu` / `ConfirmSend` / the editors)
 
 **`DoMenu.tsx`** is a "do ▸ open command menu" affordance and legal-command drill-down — the React
 re-expression of the terminal's `doMenu.ts`. On open it fetches `session.legalCommands()` (empty
 ⇒ a "Nothing to do — waiting for …" line built from `session.status()`), builds the lazy
-`buildMenuTree(legal, { catalog, routes, orderStacks: view.orderStacks })` — `orderStacks` lets a
-`RevealOrder` leaf's label name the order's planet (core's `labels.ts`, "reveal your face-down
-order (#N) on \<Planet\>" instead of a bare `(#N)`) — derives a presentation-only **context banner**
+`buildMenuTree(legal, { catalog, routes })` (`view.state.routes` only — **historical note, now
+moot**: an earlier plan to also pass `orderStacks` so a `RevealOrder` leaf's label could name the
+order's planet was never needed; engine `bf6039b` [Iteration 5] changed `RevealOrder` to carry the
+planet directly, so `ui-console`'s `catalogOfCommands.ts` groups it by `planet` and no client-side
+`orderStacks` reconstruction was ever required) — derives a presentation-only **context banner**
 from the view's top frame (`SetupFrame`/`PlanningFrame`/`ExecutionFrame`/`BuildFrame`/
-`MobilizeFrame`/`BattleFrame`/`RegroupingFrame`/`GameOverFrame`, each phrased as "why these commands
+`MobilizeFrame`/`BattleFrame`/`RegroupingFrame`/`GameOverFrame`, plus [Iteration 5] `ResearchFrame`
+and pending-roster facets on `PlanningFrame`/`RegroupingFrame`, each phrased as "why these commands
 are on offer"), and renders the current level as a clickable list. Whenever `consoleStore.lastSeq`
 advances past the seq the tree was built at, the menu re-fetches and rebuilds, preserving the
 navigation path where the same group labels still exist and otherwise resetting toward the root
@@ -428,6 +439,229 @@ convention) for testability and to keep `DoMenu.tsx` a components-only file for 
 tests cover the banner's M9 branches, `buildBattle` on the reshaped frame, the 8 M9 commands
 building menu leaves, and `destroys` riding through `matchBuildUnitDrop` and the payment-edit path
 untouched. The suite grew accordingly (Phase-3's ~789 → 1214).
+
+### 11.12 Iteration 5: the M10/M11 catch-up (event-card resolution editor, two new screens)
+
+Streams 1–4 (all in the sibling `sc-console/core`) caught the isomorphic core up to engine M10
+(Research/modules/buildings/special orders) and M11 (Event-card effects: 37 designs, 13
+`EventCardResolution` wire variants). Almost all of that reaches this panel **for free** — new
+commands appear as menu leaves, new events/rejections narrate, because the panel renders `core`'s
+`buildMenuTree`/`formatEvent`/`formatRejection` verbatim (§11.6/§11.5 above). This stream (doc 05)
+is the React surface that had no `core` equivalent:
+
+- **The fifth editor — `ResolutionEditor.tsx`.** `PlayEventCard` gained a new editable aspect,
+  `eventCardResolution`, registered in `ConfirmSend.tsx`'s `editorFor` switch alongside the
+  original four. A `PlayEventCard` can name more than one card (Versatile Strategy raises the
+  per-turn execution limit), so the editor is a small wizard — one step per card in `cmd.cards`
+  that actually needs a resolution (`resolutionSteps.ts`'s `buildResolutionSteps`, mirroring
+  `ui-console/src/tui/editors.ts`'s `runResolutionEditor` loop, skips any card whose effect needs
+  none). Two designs (Invasion Preparation, Emergency Rerouting) print an OR between two
+  differently-shaped branches, so a step can offer more than one `ResolutionModel`; the user picks
+  the branch first. Every one of the 12 `ResolutionModel` kinds gets its own small sub-form, all
+  seed-then-deviate (a "— enter manually —" fallback beside every `<select>`, exactly
+  `PaymentEditor`'s existing "the user may submit something the server never offered" contract —
+  §11.6's "no client-side rulebook" holds here too: the component renders what `core`'s
+  `resolutionModelsFor` says, decides nothing). The cap notice (`core`'s `capNoticeLine`, "showing
+  200 of 3,412 offered placements — any legal value may be entered directly") renders verbatim
+  wherever an `OptionList` appears — never re-derived, never silently dropped. The two purchase
+  kinds (`purchaseBuildingOrModule`, `purchaseTechnology`) nest a payment; rather than wrap the
+  existing `PaymentEditor.tsx` component (which is keyed to a full top-level `Command` — it reads
+  `cmd.player` and hands `cmd as BuildCommand` to `buildCostOf`, which for those two cases also
+  expects `order`/`useSpecialDiscount` fields an embedded resolution doesn't carry), a small
+  `InlinePaymentStep` drives the exact same PURE core functions `PaymentEditor.tsx` wraps
+  (`buildPaymentOptions`/`createPaymentState`/`inc`/`dec`/`reset`/`clearAll`/`toWire`/`tallyLine`)
+  as a second step within the sub-form — no payment LOGIC is duplicated, only the (short)
+  rendering, and the file's header comment records the reasoning.
+
+  **The one plumbing decision (doc 05 §4.1), adapted.** `resolutionModelsFor` needs the offered
+  candidates for the card being resolved — `core`'s `candidateResolutionsFor(commands, cards,
+  card)` does that filtering, given the full `legal-commands` list. Doc 05's literal
+  recommendation was to carry that list on `sc-console`'s `MenuNode` (a `collapsedCommands` field
+  alongside the existing `collapsedCount`) and thread it through `menuNav`. This stream's
+  `ui-console` checkout is a **read-only reference** (its Iteration-5 work is already landed and
+  owned elsewhere), so that extension wasn't available to make. Instead, `DoMenu.tsx` keeps the raw
+  `legal` array it already fetched to build the menu tree in local state (`legalCommands`) and
+  threads it straight through `ConfirmSend` into `EditorProps.candidates?: Command[]` — the same
+  "no second `legalCommands()` fetch, no race with `consoleStore.lastSeq`" property doc 05 asks
+  for, without touching the sibling repo. `editorTypes.ts`'s header comment records this as a
+  deliberate deviation from the doc's exact wording, not a shortcut around its intent.
+
+- **Two new Overview screens — `research` / `eventcards`.** Doc 04 chose Option A (separate
+  screens, not folded into `player`); `ScreenKey` (`consoleStore.ts`) and `ScreenTabs`
+  (`ScreenView.tsx`) both grew to match, dispatching to `core`'s new `buildResearch`/
+  `buildEventCards`. Nine tabs now — the strip already wraps onto a second row
+  (`.console-tabs{flex-wrap:wrap}`, pre-existing CSS), so no layout change was needed.
+  `screenSelection.ts`'s `defaultScreen` gained two more top-frame branches, same shape as the
+  existing `battle`/`setup` cases: a `ResearchFrame` on top selects `research` (it's the CURRENT
+  frame exactly while a Research order is open, same proxy reasoning as `battle`); a
+  `RegroupingFrame` on top selects `eventcards` at step `PLAY_EVENT_CARDS` or while
+  `pendingStrategyChoices` is non-empty (every other Regrouping step — discard, resource
+  loss/gain, worker retrieval, conquest points, victory checks — has nothing screen-worthy here
+  and falls through to `board`).
+
+- **The context banner.** `contextBanner.ts` gained a `ResearchFrame` case (`"Research order on
+  <planet> — step <step>"`), and both `PlanningFrame` and `RegroupingFrame` now name a pending
+  roster when one exists — M11.6's Preemptive/Unexpected Action choices on `PlanningFrame`,
+  M11.2/M11.6's Strategy-card choice and hand-limit-discard rosters on `RegroupingFrame` — the
+  same "who's this waiting on" pattern `battleBanner`'s `pending`/`awaiting` already used.
+  `battleBanner` itself gained two more independent facets — M11.1's `mustPlayCardsFirstFaceUp`
+  (an Event card constraining a side to reveal combat cards face-up) and M11.2's
+  `pendingAdaptiveDraw` (Adaptive Strategy's two-candidate draw) — appended after whichever
+  step/pending banner it already computed, so every pre-iteration-5 fixture (both fields `null`)
+  renders byte-identical to before.
+
+- **`CardSetEditor.tsx`'s one branch.** `UseSpecializedStrategy` reuses the `cardSet` aspect with a
+  different source list — the player's own discard pile + own combat-card draw pile, never the
+  hand (doc 03 §2.2). The component switches on `command['@type']` to call `core`'s
+  `recoverableCardChoices` instead of `cardSetChoices`; both return the same `CardChoice[]` shape
+  with the row's source already baked into `.label` ("· discard" / "· draw pile"), so nothing else
+  in the component changed.
+
+- **A `menuNav.ts`/`buildMenuTree` shape change, absorbed.** Iteration 5's `sc-console/core`
+  (Stream 3) changed `buildMenuTree`'s top-level grouping: a command type with exactly one legal
+  candidate now hoists straight to a top-level LEAF instead of a one-child GROUP (`decline event
+  cards (1)` → enter → `decline event cards` was two keystrokes for no information, and it's what
+  keeps `DeclineEventCards` maximally visible per doc 03 §5.3 — it's refused with
+  `EndDrawsNearCardMustBePlayedFirst` exactly when a user needs to see why it's missing, and a leaf
+  is the most visible form of that). `leafOpensEditor`/`menuReducer` needed no code change (they
+  already treat every top-level node uniformly), but `menuNav.test.ts`'s M9 combat-ability fixture
+  — 8 command types, one candidate each — asserted the OLD "always a group" shape and started
+  failing; its assertion was updated to the new, intended one (pinned by a comment explaining why).
+
+Tests: `resolutionSteps.test.ts` (new — step-building/skip-'none' logic, the cap notice
+present/absent, and a redaction test pinning that a `DrawnUnread` event card is never named by
+`labelEventCardForViewer`, the exact call `ResolutionEditor.tsx` makes for its step header);
+`screenBuilders.test.ts`/`screenSelection.test.ts`/`contextBanner.test.ts` extended with the cases
+above. `ResolutionEditor.tsx` itself has no dedicated DOM test file — per this repo's stated
+preference (a pure module + colocated test over a DOM test, and no other editor driver has one
+either), its logic lives in `resolutionSteps.ts` and the component is thin enough that rendering
+the right sub-form per `ResolutionModel.kind` is a direct, one-line dispatch off already-tested
+data.
+
+**Screenshot verification.** A real server driven to Regrouping Step 8 with an Event card in hand
+was not reachable from this sandbox (no `server`/`rulesEngine` instance available to run against —
+see the iteration plan's own §7 acknowledging this is likely). What WAS verified with a real
+headless-Chromium pass against `npx vite` (bypassing `predev`, which would have rebuilt the
+read-only `ui-console` sibling): the app loads with no console errors; the console panel opens; the
+Overview tab's `ScreenTabs` strip shows all 9 tabs, wraps onto two rows, and the new `research`/
+`eventcards` tabs are clickable and become active (rendering "no view yet — add a seat to connect",
+correctly, since nothing is connected); the Actions tab renders its disabled "do ▸ open command
+menu" button with no seat. Separately, `ResolutionEditor` itself was mounted directly (a
+throwaway, uncommitted harness — fixture `PlayerView`/`CatalogIndex`/candidate data, no real
+server) to confirm its `gainUnits` sub-form paints correctly and, with 250 fabricated candidates,
+that the cap notice renders exactly as `core` computes it
+("showing 200 of 250 offered routes — any legal value may be entered directly", `chooseRoute`
+kind). That is a component-level render check, not an end-to-end server-driven one. **Correction:**
+the throwaway harness's *code* was not committed, but two screenshots of it running were —
+`docs/agents/tasks/iteration5/screenshots/06-resolution-editor-gainUnits.png` and
+`07-resolution-editor-cap-notice.png`, each self-labeled in the rendered UI itself
+("[preview-only harness — ResolutionEditor mounted with fabricated data, no real server]") so a
+reader can't mistake them for a real-server capture. Iteration 5's later, separate live-verification
+pass (`docs/agents/tasks/iteration5/live-verification.md`) did drive a real server to Regrouping
+Step 8 and submit a real `PlayEventCard` with a `GainUnitsChoice` resolution — but over raw HTTP
+from a Node driver script, not through this panel's `ResolutionEditor` component. **So the
+component itself remains unverified end-to-end against a real server-driven Regrouping Step 8** —
+that gap is still open, not closed by the later live-verification pass.
+
+### 11.13 `legalcmd` Overview screen + the Bugreport tab
+
+Two independent additions, built against fixed contracts from two concurrently-edited sibling
+repos (`ui-console`'s `sc-console/core` and the game `server`), landed on `feat/console-tabs`.
+
+**`legalcmd` — a tenth Overview screen.** Shows the currently legal commands for whatever
+situation the game is in, following the exact `research`/`eventcards` pattern (§11.12): `ScreenKey`
+(`consoleStore.ts`) gained `'legalcmd'`, `screenList.ts`'s `SCREENS` (see below) gained the tab, and
+`screenBuilders.ts` dispatches it to `core`'s `buildLegalCommands(legal, view, catalog)`. The one
+real difference from every other screen: `buildLegalCommands`'s input isn't reachable from `view`
+alone — the legal-command set lives in `useLiveStore` (`src/live/liveStore.ts`, the map-bridge's own
+coalesced legal-command cache, §11.9), not `consoleStore`. `buildScreenLines` therefore grew one
+more (optional, defaulted to `null`) argument, `legal: Command[] | null`, and `ScreenView.tsx` reads
+`useLiveStore(s => s.legal)` and threads it straight through alongside `view`/`catalog`/`screenArg`/
+`activeSeat` — nothing new was added to `consoleStore` (its shape stays frozen, §11.4) or to
+`liveStore` (its shape was already frozen for Stream C, §11.9's doc, and `legal` was already there).
+No eager client-side flattening: the raw array crosses into `core`'s builder untouched, which
+already groups by `@type` and caps per group (`buildLegalCommands`'s own header comment — reusing
+`resolutionEditor.ts`'s `RESOLUTION_LIST_CAP`/`capNoticeLine` convention, §11.6) — this screen
+renders exactly what the builder returns, never re-deriving or judging legality itself (the
+standing "no client-side rulebook" rule, §11.6).
+
+`screenList.ts` is a new, tiny pure module: the `SCREENS: ScreenKey[]` tab-order array used to live
+as a private `const` inside `ScreenView.tsx`, but a `.tsx` file exporting both a plain constant and
+components (`ScreenTabs`, `ScreenView`) trips oxlint's `react(only-export-components)` fast-refresh
+rule — pulled out to sidestep that outright, and as a side effect makes "legalcmd is in the tab
+strip" directly unit-testable (`screenTabs.test.ts`) without a DOM, matching this repo's all-pure-
+logic test convention (no jsdom/`@testing-library` dependency is in `package.json` — every existing
+`.test.ts` in `src/console/` tests a plain function, never a rendered component; `bugReport.ts`
+below follows the same discipline).
+
+**The Bugreport tab.** `BugReportPanel.tsx`, next to Debug (§11.5). A textarea (capped client-side
+at `BUG_REPORT_TEXT_MAX` — 4000 characters, stated next to the control; the server also caps,
+independently) + a Submit button, disabled while the text is empty, a submit is in flight, or the
+server has said the feature isn't configured. The server owns the actual GitHub call and holds the
+Personal Access Token needed to make it (`GET /api/bug-report/config` → `{"enabled": bool}`,
+`POST /api/bug-report` → `201 {"url","number"}` / `400` / `503 "bug reporting is not configured"` /
+`502`) — the browser side is deliberately thin and never token-shaped: `bugReport.ts` builds and
+sends `{text, client: {userAgent, appVersion?, seat, screen}, eventLog: string[]}` and nothing else,
+no `Authorization` header, no `token`/`secret`/`apiKey`/`bearer` field anywhere in the request.
+`bugReportSecurity.test.ts` pins this at the SOURCE level (both `bugReport.ts` and
+`BugReportPanel.tsx` are scanned for any credential-shaped identifier outside a comment, and for a
+stray `localStorage`/`sessionStorage` read) in addition to `bugReport.test.ts`'s request-level
+assertion (no `Authorization` header, no matching substring in the sent JSON) — the same
+belt-and-suspenders the task's "no token ever leaves the client" requirement asked for.
+
+`eventLog` is the console feed's own already-redacted lines — `buildEventLogLines(eventTail,
+fmtCtx)` renders `consoleStore.eventTail` through the exact `padSeq` + `formatEvent(event, fmtCtx)`
+pipeline `EventFeed.tsx` uses (§11.5), so a report always carries what the reporter actually SAW,
+never a re-derived or unredacted version of it. `client.screen` is computed by `ConsolePanel.tsx`
+(the only place that knows both the active top-level tab and, when it's Overview, which Overview
+sub-screen — e.g. `"overview:battle"` vs. plain `"debug"`) and passed down as a prop, alongside
+`active` (whether the Bugreport tab is the one currently showing). `client.appVersion` is left
+optional and unset: `ui-browser` has no build-time version stamp wired up anywhere yet, and this
+task didn't add one rather than fabricate a value for an "if available" field.
+
+Every HTTP call (`fetchBugReportConfig`/`submitBugReport` in `bugReport.ts`) takes an injectable
+`fetchImpl` defaulting to the ambient `fetch`, mirroring `ui-console/src/core/transport/http.ts`'s
+own `ServerClient` testing convention (a recording fake `fetch`, no real network) — deliberately
+**not** layered onto `sc-console`'s `ServerClient`, since the bug-report endpoints have no
+`sc-console/core` wire type at all (server-only, `ui-browser`↔server concern, out of the cross-repo
+wire contract). Two pure, directly-tested pieces carry the tab's must-not-regress behavior:
+
+- `fetchBugReportConfig` fails **closed**: a network error, a non-2xx, or an unparseable body all
+  become `{status: 'unknown', error}` — NOT the same as the server's genuine `{enabled: false}`
+  (`{status: 'disabled'}`). The panel blocks submit for both, but only shows the "not configured on
+  this server" message for the latter; `'unknown'` gets its own "couldn't confirm — you can still
+  try to submit" message plus the actual check error, and does **not** block submit (the real POST
+  will report the true state either way, and a submit failure never discards the typed text — see
+  next). Re-run every time the tab becomes active (`active` prop flips true), not just once on
+  mount, since the pane stays permanently mounted (so an in-progress report survives switching
+  tabs) and the task explicitly asks the config check to happen "when the tab opens."
+- `applySubmitResult(text, result)` is the pure state transition pinned by
+  `bugReport.test.ts`: on success it clears the text and carries the created issue's `url`/`number`
+  forward; on **any** failure it returns `text` completely unchanged. `BugReportPanel.tsx` calls
+  this once per submit and nothing else decides what happens to the typed text — "never lose the
+  user's report to a failed submit" (the task's stated worst failure mode) is therefore a property
+  of one pure function, not scattered across the component.
+
+On success the panel renders the created issue's URL as a clickable link (`target="_blank"`) plus
+its number; on failure it renders the server's `error` message plainly (styled as an error, except
+a `503`'s `unconfigured` case, styled as a neutral notice instead — same message either way, since
+the server's own 503 body text already reads exactly "bug reporting is not configured").
+
+**Tests** (all pure-logic, per this repo's convention — no rendered `BugReportPanel`/`ScreenTabs`):
+`screenBuilders.test.ts` (5 new cases — `legalcmd` dispatch, the catalog-not-loaded-yet degrade, the
+empty-set message, the default-`legal`-argument case), `screenTabs.test.ts` (new — `legalcmd`
+membership, no duplicates, `status` stays first), `bugReport.test.ts` (new, 20 cases — body shape,
+`buildEventLogLines`' seq-padding, both endpoints' full response-code matrix including the network-
+failure and malformed-body paths, and `applySubmitResult`'s success/failure/unconfigured cases), and
+`bugReportSecurity.test.ts` (new, 4 cases — source-level credential-identifier scan of both
+bug-report files, no `localStorage`/`sessionStorage` read, and a header-allowlist assertion that
+the POST sends `Content-Type` and nothing else). `importBoundary.test.ts` and `tsc -b` both stay
+green with the new files in place — none of them reach outside the `sc-console/core` boundary.
+
+`buildLegalCommands` landed in the sibling `sc-console/core` (`ui-console`'s `src/core/format/
+legalcmd.ts`) while this task was in progress — a genuine import from the moment it appeared (this
+checkout's `node_modules/sc-console` is a `file:` symlink to the live sibling checkout, so no
+reinstall was needed), not a local stand-in that had to be reconciled afterward.
 
 ---
 
