@@ -35,6 +35,17 @@ export interface DragState {
    *  RouteMarkerToken.tsx's header comment for the full contract). Null/undefined for
    *  other drag kinds. */
   fromRoute?: string | null
+  /** [Iter. 6, A1] For a 'unitGroup' drag: WHICH member of the group is being dragged — an
+   *  index into `ProjectionIndex.unitsByGroup`'s member list for `entityId`. Set only in LIVE
+   *  mode (mock has no per-unit command and must keep its whole-group move/hide behaviour,
+   *  doc 02 §2.3). */
+  memberIndex?: number
+  /** [Iter. 6, A1] The area the drag STARTED in, for a 'unitGroup' drag. `fromPlanet` alone
+   *  cannot express this — A2 needs it to tell a drop-back-where-it-started (a cancel) from a
+   *  genuinely illegal drop (an error), doc 02 §3.2's drop-in-place rule. Set for 'unitGroup'
+   *  drags in both modes; it is inert in mock, which never reaches A2's branch. Unlike
+   *  `memberIndex` it is NOT live-gated — it describes the gesture, not the command. */
+  fromAreaIndex?: number
 }
 
 export type DropTargetId = string
@@ -73,6 +84,10 @@ export interface DropTarget {
     id: string
     from?: DropTargetId
     groundPos?: { x: number; z: number }
+    /** [Iter. 6, A1] Mirrors `DragState.memberIndex` — see that field's doc comment above. */
+    memberIndex?: number
+    /** [Iter. 6, A1] Mirrors `DragState.fromAreaIndex` — see that field's doc comment above. */
+    fromAreaIndex?: number
   }) => void
 }
 

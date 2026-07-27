@@ -296,10 +296,20 @@ against the landed code):
   projectCatalog.ts`, `src/hud/common/cardFace.ts`.
 - ~~**Planet face art covers only 3 of the 12 live-mode planets.**~~ **Resolved** in the same pass
   (Bug A) — all 12 live-mode planets now have real face art — see below.
-- **Multi-unit drag batching is deferred.** One drag submits one unit (`MoveUnit`/`TransportUnit`
-  names a single `UnitId`); moving a whole group is N drags. A modifier/gesture that repeats the
-  submit until illegal is a marked stretch, not built — `src/live/commandBridge.ts`,
-  [`12-live-map.md`](./12-live-map.md) §12.4.1.
+- **Multi-unit drag batching is deferred — narrowed in Iteration 6, Stream A1.** Before Iteration
+  6, one unit-group drag was itself group-granular (it matched every member's legal move, so a
+  3-unit stack opened a 3-row chooser) — batching a "move the whole stack" gesture on top of that
+  would have meant building it on a broken primitive. **A1 fixed the primitive**: a drag now names
+  the one dragged unit (`DragState.memberIndex` → `commandBridge.ts`'s `matchUnitDrop`,
+  [`12-live-map.md`](./12-live-map.md) §12.4.1) and submits its `MoveUnit`/`TransportUnit` alone —
+  moving a whole group is still N individual drags, but each one is now correct rather than
+  ambiguous. The reason batching stays deferred has therefore **changed**: it is no longer "the
+  gesture is group-granular," it is that a modifier/gesture repeating the submit until illegal
+  needs a **sequenced submit loop** with legality re-fetched between iterations (each accepted
+  `MoveUnit` changes `movedThisOrder` and the destination area's remaining capacity — firing N
+  moves from one `legal` snapshot would send moves the server may since have stopped offering) plus
+  a partial-failure story the current fire-and-forget toast path has no shape for. Revisit only
+  after A1's single-unit drag has been used in a real game — `src/live/commandBridge.ts`.
 - **The resource modal as a live `PaymentEditor` front-end is deferred.** No standalone
   worker-placement command exists server-side, so `<ResourceModal>` is read-only in live mode
   (`src/hud/bottom/resourceModalPolicy.ts`) rather than becoming a visual driver for an open

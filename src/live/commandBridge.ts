@@ -101,15 +101,24 @@ function routeTouchesPlanet(uiRouteId: string, uiPlanetId: string): boolean {
  *  - a different planet ⇒ `TransportUnit` candidates whose route actually reaches the drop planet
  *    (several legal routes for one unit ⇒ several candidates → the chooser).
  * Equality on the composite `UnitId` is via `idKey`. Ui↔engine planet mapping via `index`.
+ *
+ * [Iter. 6, A1] `gesture.memberIndex`, when present, narrows the candidate set to the ONE
+ * dragged unit — `index.unitsByGroup.get(groupId)![memberIndex]` — instead of every member of
+ * the group. An absent or OUT-OF-RANGE index falls back to the whole group deliberately: a stale
+ * index must degrade to the pre-Iteration-6 chooser behaviour, never to a map where nothing can
+ * be dragged. `memberIndex` is unset in mock mode (doc 02 §2.3), so mock always takes the
+ * whole-group path here — unchanged from before this stream.
  */
 export function matchUnitDrop(
   legal: readonly Command[],
   index: ProjectionIndex,
-  gesture: { groupId: string; toUiPlanetId: string; toAreaIndex: number },
+  gesture: { groupId: string; toUiPlanetId: string; toAreaIndex: number; memberIndex?: number },
 ): GestureMatch {
   const members = index.unitsByGroup.get(gesture.groupId) ?? []
   if (members.length === 0) return match([])
-  const memberKeys = new Set(members.map((u) => idKey(u)))
+  const dragged =
+    gesture.memberIndex !== undefined ? members[gesture.memberIndex] : undefined
+  const memberKeys = new Set((dragged ? [dragged] : members).map((u) => idKey(u)))
   const source = sourceUiPlanetOf(index, gesture.groupId)
 
   if (source !== undefined && source === gesture.toUiPlanetId) {

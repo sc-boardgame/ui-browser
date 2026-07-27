@@ -417,13 +417,45 @@ instead of `ProjectionIndex` and checks `topFrame(view).planet` before filtering
 
 #### 12.4.1 The one-drag-one-unit decision
 
-The engine moves exactly one unit per `MoveUnit`/`TransportUnit` command; the map drags a whole
-unit-group token. The plan left the semantics as an implementer's choice ("pick one and test it").
-**As-built: one drag submits one unit** — the first group member the server offers a legal move for
-— and the group's displayed count decrements only when the re-seeded view arrives. Moving five
-units is five drags, exactly like the physical game moving a stack piece by piece under the area
-limit. Batching ("drag with a modifier = repeat until illegal") is a documented, deliberate stretch,
-not built (§12.10).
+**Correction (Iteration 6, Stream A):** this subsection previously stated that one drag submits
+"the first group member the server offers a legal move for." **That was never what the code did.**
+From Phase 3 through Iteration 5, `UnitGroupTokens` dragged the whole group token and
+`matchUnitDrop` matched every group member's legal `MoveUnit`/`TransportUnit`, so dropping a stack
+of *N* units produced *N* legal candidates and opened the chooser popover — an *N*-row list of
+near-identical `labelCommand` rows the player had to pick through blind, once per unit. The text
+below describes the pre-Iteration-6 intent, not the pre-Iteration-6 behaviour; the as-built
+behaviour, fixed in Iteration 6 Stream A1, follows the "As-built" paragraph.
+
+The engine moves exactly one unit per `MoveUnit`/`TransportUnit` command; the map used to drag a
+whole unit-group token regardless. The plan left the semantics as an implementer's choice ("pick
+one and test it"), and the choice actually taken — before Iteration 6 — silently fell through to
+the chooser rather than resolving the ambiguity itself.
+
+**As-built (Iteration 6 Stream A1): one drag names, and submits, the DRAGGED unit — not
+"the first member," the actual instance the player picked up.** `UnitGroupTokens` renders one
+`<UnitModel>` per unit (`unitInstances.ts`'s `expandUnitInstances`); a pointer-down now threads
+that instance's `indexInGroup` into `uiStore`'s `DragState.memberIndex` (live mode only — see
+below), and `commandBridge.ts`'s `matchUnitDrop` uses it to look up
+`index.unitsByGroup.get(groupId)![memberIndex]` and narrow its candidate filter to that one unit's
+`UnitId`. The chooser now opens only for genuine ambiguity: several legal routes for the same
+dragged unit (`TransportUnit`), or a drop for which both a Move and a Retreat (or a Move and a
+Recall) are legal — never for "which of these identical marines did you mean." Moving five units is
+still five drags — exactly like the physical game moving a stack piece by piece under the area
+limit — but each drag now visibly picks up and moves one token instead of collapsing into a blind
+chooser; the other members of the stack stay rendered on the board throughout. The group's
+displayed layout catches up to the real per-unit position only when the re-seeded view arrives
+(§12.4.2).
+
+`memberIndex` is deliberately left **unset in mock mode**, so mock's whole-group drag/hide/move
+path (`gameStore.moveUnitGroup`) is completely unchanged — the live/mock branch lives at the
+gesture entry point, as everywhere else in this bridge. An absent or out-of-range `memberIndex`
+(e.g. a stale index after the group shrank) falls back to matching the WHOLE group, deliberately:
+degrading to the pre-Iteration-6 chooser is safe, degrading to zero candidates would silently make
+a unit undraggable.
+
+Batching ("drag with a modifier = repeat until illegal") is a documented, deliberate stretch, not
+built (§12.10) — and, after A1, a *cheaper* stretch than before, since a single drag is now
+correct; see `10-known-limitations.md`.
 
 #### 12.4.2 The no-optimism decision
 

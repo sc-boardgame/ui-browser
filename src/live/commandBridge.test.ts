@@ -93,6 +93,70 @@ describe('matchUnitDrop', () => {
     const m = matchUnitDrop([], index, { groupId: 'ug-nope-a0-p1', toUiPlanetId: 'tarsonis', toAreaIndex: 0 })
     expect(m.candidates).toHaveLength(0)
   })
+
+  // [Iter. 6, A1] memberIndex narrows the candidate set to the ONE dragged unit.
+  it('with a valid memberIndex, selects exactly the ONE dragged unit\'s MoveUnit — no chooser', () => {
+    const legal = [
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 1), destAreaIndex: 1 }),
+    ]
+    // index's 'ug-tarsonis-a0-p1' group members are [marine 0, marine 1] — memberIndex 1 is the
+    // SECOND member.
+    const m = matchUnitDrop(legal, index, {
+      groupId: 'ug-tarsonis-a0-p1',
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 1,
+      memberIndex: 1,
+    })
+    expect(m.candidates).toHaveLength(1)
+    expect((m.candidates[0] as { unit: UnitId }).unit).toEqual(u('marine', 1))
+  })
+
+  // Load-bearing (doc 02 §7 / doc 05 §2): a stale/out-of-range memberIndex must degrade to the
+  // pre-Iteration-6 whole-group chooser behaviour, never to a map where nothing can be dragged.
+  it('with an OUT-OF-RANGE memberIndex, falls back to the whole group (the pre-Iteration-6 chooser)', () => {
+    const legal = [
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 1), destAreaIndex: 1 }),
+    ]
+    const m = matchUnitDrop(legal, index, {
+      groupId: 'ug-tarsonis-a0-p1',
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 1,
+      memberIndex: 99, // out of range — the group only has 2 members
+    })
+    expect(m.candidates).toHaveLength(2)
+  })
+
+  // Pins doc 02 §2.4 case 1: a per-unit drag must still surface a genuine multi-route ambiguity
+  // for THAT unit — memberIndex narrows WHICH unit, not how many routes it might take.
+  it('with memberIndex, still returns >1 candidate for a genuine multi-route transport (the legitimate chooser)', () => {
+    const legal = [
+      cmd({ '@type': 'TransportUnit', player: 'p1', unit: u('marine', 0), route: 10, destAreaIndex: 0 }),
+      cmd({ '@type': 'TransportUnit', player: 'p1', unit: u('marine', 1), route: 10, destAreaIndex: 0 }), // other member, filtered out
+    ]
+    // Give unit marine-0 a SECOND route to braken, distinct from route 10, so memberIndex: 0
+    // still has two legal routes for the SAME dragged unit.
+    const legalWithSecondRoute = [
+      ...legal,
+      cmd({ '@type': 'TransportUnit', player: 'p1', unit: u('marine', 0), route: 12, destAreaIndex: 0 }),
+    ]
+    const indexWithSecondRoute = makeIndex({
+      uiRouteByRouteId: new Map<number, string>([
+        [10, 'route-tarsonis-braken'],
+        [11, 'route-tarsonis-halcyon'],
+        [12, 'route-tarsonis-braken'],
+      ]),
+    })
+    const m = matchUnitDrop(legalWithSecondRoute, indexWithSecondRoute, {
+      groupId: 'ug-tarsonis-a0-p1',
+      toUiPlanetId: 'braken',
+      toAreaIndex: 0,
+      memberIndex: 0,
+    })
+    expect(m.candidates).toHaveLength(2)
+    expect(m.candidates.every((c) => (c as { unit: UnitId }).unit.type === 'marine' && (c as { unit: UnitId }).unit.index === 0)).toBe(true)
+  })
 })
 
 describe('matchPlaceOrder', () => {

@@ -16,7 +16,12 @@ describe('expandUnitInstances', () => {
     const out = expandUnitInstances([g])
     expect(out).toHaveLength(3)
     for (const inst of out) {
-      expect(inst).toEqual({ groupId: 'g1', ownerId: g.ownerId, unitDefId: g.unitDefId })
+      expect(inst).toEqual({
+        groupId: 'g1',
+        ownerId: g.ownerId,
+        unitDefId: g.unitDefId,
+        indexInGroup: inst.indexInGroup,
+      })
     }
   })
 
@@ -36,5 +41,16 @@ describe('expandUnitInstances', () => {
 
   it('returns [] for an empty group list', () => {
     expect(expandUnitInstances([])).toEqual([])
+  })
+
+  // [Iter. 6, A1] indexInGroup is the per-group position (`indexInGroup:
+  // ProjectionIndex.unitsByGroup.get(groupId)`'s index), NOT the flat list position — it must
+  // restart at 0 for every group, contiguous within that group.
+  it("indexInGroup restarts at 0 for each group and is contiguous within a group", () => {
+    const g1 = group({ id: 'g1', count: 2 })
+    const g2 = group({ id: 'g2', count: 3, ownerId: playerId('p2') })
+    const out = expandUnitInstances([g1, g2])
+    expect(out.filter((i) => i.groupId === 'g1').map((i) => i.indexInGroup)).toEqual([0, 1])
+    expect(out.filter((i) => i.groupId === 'g2').map((i) => i.indexInGroup)).toEqual([0, 1, 2])
   })
 })

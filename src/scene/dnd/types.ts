@@ -31,6 +31,12 @@ export interface DragPayload {
    *  target area instead of just re-centering it on the area's centroid. Undefined for drag
    *  kinds/paths that don't need it (e.g. the live-mode command path, which never reads it). */
   groundPos?: { x: number; z: number }
+  /** [Iter. 6, A1] Mirrors `state/uiStore.ts`'s `DragState.memberIndex` — see that field's doc
+   *  comment. Kept in sync by hand, same as `DragKind` (this file's header note). */
+  memberIndex?: number
+  /** [Iter. 6, A1] Mirrors `state/uiStore.ts`'s `DragState.fromAreaIndex` — see that field's doc
+   *  comment. */
+  fromAreaIndex?: number
 }
 
 export interface DropTarget {
