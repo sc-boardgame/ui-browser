@@ -42,6 +42,28 @@ export function wireLive(session: GameSession): () => void {
   // `live → console` import boundary (see sessionRegistry.ts).
   setLiveSession(session)
 
+  // [Live-testing bug fix — "a newly placed planet doesn't show up until another placement"]
+  // `consoleStore.view`/`viewSeq` can REGRESS: `GameSession.view()` (sc-console/core) has no
+  // in-flight de-dup, so two overlapping refreshes — an ordinary occurrence, since Setup permits
+  // concurrent seat actions over one shared broadcast SSE stream, `sessionWiring.ts`'s own
+  // `scheduleViewRefresh` resets its in-flight guard before its network call resolves, and
+  // `DoMenu.tsx` independently calls `session.view()` against the very same cache — can each fire
+  // a real network fetch, and whichever HTTP response lands last wins, regardless of which one
+  // reflects newer server state. A slower response for an OLDER `viewSeq` can land after a faster
+  // one for a NEWER `viewSeq` and silently clobber `consoleStore.view` back to the stale snapshot
+  // (missing the planet just placed). `evaluate` used to key only on "did `viewSeq` change since
+  // the last call", which treats a regression exactly like a genuine advance and re-seeds
+  // `gameStore` with the stale data — until the NEXT placement's own (now uncontested) refresh
+  // finally lands the true current state, which reads as "shows up only after another placement".
+  // Fixing the race itself is out of this stream's territory (`sessionWiring.ts`/`GameSession` are
+  // not `src/scene/**`/`src/live/projection/**`), so instead `gameStore` is made monotonic here:
+  // only ever re-project/seed a `viewSeq` STRICTLY GREATER than the highest one already applied,
+  // tracked synchronously in this closure. Because the check runs synchronously inside `evaluate`
+  // (before `projectAndSeed`'s own async catalog/seed work even starts), a late-arriving stale
+  // call is rejected the moment it fires — independent of how the two `projectAndSeed` promises
+  // themselves happen to interleave or resolve.
+  let appliedViewSeq: number | undefined
+
   const evaluate = (state: ConsoleStore, prev?: ConsoleStore): void => {
     if (!isLiveMode({ activeSeat: state.activeSeat, mapLive: state.mapLive })) return
 
@@ -55,6 +77,15 @@ export function wireLive(session: GameSession): () => void {
     if (wasLive && !viewSeqAdvanced) return
 
     if (state.view === undefined) return
+
+    // Monotonic guard (see header comment above) — reject a `viewSeq` at or below one already
+    // applied. `undefined` (no seq info at all) is never gated; only a genuinely comparable,
+    // regressed seq is rejected.
+    if (state.viewSeq !== undefined) {
+      if (appliedViewSeq !== undefined && state.viewSeq <= appliedViewSeq) return
+      appliedViewSeq = state.viewSeq
+    }
+
     void projectAndSeed(session, state.view)
 
     const { legalSeq } = useLiveStore.getState()
