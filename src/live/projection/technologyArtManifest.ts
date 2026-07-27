@@ -83,15 +83,17 @@
  * the race segment in the path is exactly what keeps those two files from colliding.
  *
  * Lookup API (what a tile renderer calls): `technologyArt(leader, printedName)` mirrors
- * `combatCardArt(leader, printedName)`'s exact signature shape so a future
- * `technologyCardArtById(catalog)` sibling in `projectCatalog.ts` (doc 10 §8.0) can walk
- * `catalog.raw.factionCardPool` and merge results in with zero API friction — **not built in this
- * milestone** (see docs/agents/tasks/iteration6/10-technology-purchase.md's scope note: `projectCatalog.ts`
- * wiring is left to whichever stream lands the Technology page / play-area rendering, since
- * `projectCatalog.test.ts` currently PINS "a Technology card never resolves art via this path" as
- * the pre-existing, un-editable regression proof for Bug B's combat-card resolution). An
- * unrecognized (leader, printedName) pair — including every technology until the caller wires this
- * in — degrades to `undefined`, so `<Card>` renders its placeholder face. Never guess.
+ * `combatCardArt(leader, printedName)`'s exact signature shape, which is what let a
+ * `technologyCardArtById(catalog)` sibling in `projectCatalog.ts` (doc 10 §8.0) walk
+ * `catalog.raw.factionCardPool` and merge its results into `Catalog.cards[...].art` with zero API
+ * friction — **now wired in** (Iteration 6, Stream H3, doc 10 §9). The pre-existing
+ * `projectCatalog.test.ts` case that used to pin "a Technology card never resolves art via this
+ * path" was updated in the same change: it now asserts the technology DOES resolve real art
+ * through this manifest while a SEPARATE, still-passing `cardArtManifest.test.ts` case
+ * (`combatCardArt('jimraynor', 'Bunker')` → `undefined`) keeps pinning the original guarantee —
+ * a technology card never inherits a COMBAT card's art via the shared `factionCardPool` entry
+ * (Bug B's original bug). An unrecognized (leader, printedName) pair still degrades to
+ * `undefined`, so `<Card>` renders its placeholder face. Never guess.
  */
 import type { Race } from '../../engine/types.ts'
 import { COMBAT_CARD_SOURCE_DIR } from './cardArtManifest.ts'

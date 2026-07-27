@@ -1328,7 +1328,11 @@ on this page for the same reason. Everything else about the three Build pages is
 
 The technology art manifest and the `prep-assets` copy step (doc 10 §8), and play-area technologies
 (doc 10 §9) — both separate milestones, both landable after this one, and the purchase flow is
-complete and demoable without either.
+complete and demoable without either. **Both have since landed**: the manifest itself in Stream H4
+(all 36 base-game designs verified), then wired into `projectCatalog.ts`'s `art` resolution and
+play-area rendering built in Stream H3 — see §13.18 below and `ui-design/05-card-display-model.md`'s
+Technology-card art section for what changed once the seam described in point 2 above stopped being
+a no-op.
 
 ### 13.18 Iteration 6, Stream H3 — play-area technologies render after purchase
 
@@ -1380,6 +1384,12 @@ provably rendering something real, not silently empty; `projectCatalog.test.ts` 
 play-area technology's `CardId` resolves to exactly one `CardDef` sharing the ordinary flat `cards`
 map, with no collision against the namespaced event-card range — the id-space pin doc 10 §9.2 item 3
 asks for, this stream's version of the Iteration-4 id-space postmortem's defence.
+
+**Art.** Since `<TechnologiesInPlay>` reuses `<Card>` (like `<EventCardsInPlay>`), a play-area
+technology automatically shows real card art wherever `projectCatalog.ts`'s `art` resolution finds
+one for it — the same `technologyCardArtById` wiring §13.17's "art seam" pointed at, landed
+alongside this section (doc 10 §8.0, `ui-design/05-card-display-model.md`'s Technology-card art
+section). A design with no verified art still renders `<Card>`'s placeholder face, live or mock.
 
 ---
 

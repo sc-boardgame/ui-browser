@@ -296,15 +296,16 @@ against the landed code):
 - ~~**Hand-verified combat/event card-art manifest is outstanding.**~~ **Resolved for combat cards**
   in a second live-testing bug-fix pass (Bug B) — see below. **Also resolved for Event cards**
   (event-card-art-mapping task, `src/live/projection/eventCardArtManifest.ts` — this row was stale
-  and had not been updated when that landed). **The Technology-card art itself is now also
-  verified** (Iteration 6, Stream H4 — `src/live/projection/technologyArtManifest.ts`, all 36
-  base-game designs), but it is **not yet wired into `projectCatalog.ts`'s `art` resolution** —
-  `projectCatalog.test.ts` currently pins "a Technology card never resolves art via this path" as
-  the regression proof for Bug B, so Technology cards still render `<Card>`'s data-driven
-  `[PLACEHOLDER]` face today. That wiring (`technologyCardArtById`, merged in the same shape as
-  `combatCardArtById`/`eventCardArt`) is left to whichever stream lands the Technology page /
-  play-area rendering — see `docs/agents/tasks/iteration6/10-technology-purchase.md` §8.0 and
-  `ui-design/05-card-display-model.md`'s Technology-card art section.
+  and had not been updated when that landed). ~~**The Technology-card art itself is now also
+  verified** … but it is not yet wired into `projectCatalog.ts`'s `art` resolution~~ **Also now
+  wired in** (Iteration 6, Stream H3, doc `.../iteration6/10-technology-purchase.md` §8.0/§9): a
+  `technologyCardArtById(catalog)` sibling to `combatCardArtById`, merged into the same `art`
+  lookup. Technology cards render their real card art wherever `<Card>` is used for one — the
+  Technology page's tiles and the staging canvas's parked model both picked it up with no further
+  changes, exactly as doc 10 §8.0 predicted. The `projectCatalog.test.ts` case that used to pin "a
+  Technology card never resolves art via this path" was updated (not dropped) — see
+  `ui-design/05-card-display-model.md`'s Technology-card art section for exactly what changed and
+  what still doesn't (the original Bug B guarantee, re-pinned independently).
 - ~~**Planet face art covers only 3 of the 12 live-mode planets.**~~ **Resolved** in the same pass
   (Bug A) — all 12 live-mode planets now have real face art — see below.
 - **Multi-unit drag batching is deferred — narrowed in Iteration 6, Stream A1.** Before Iteration

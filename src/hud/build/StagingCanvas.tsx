@@ -138,6 +138,20 @@ function ParkedItem({
   // `BuildingDefId` this item carries; a stale/unknown id degrades to no marker (text/color only).
   const buildingEntry = useGameStore((s) => (item.buildingDefId ? s.catalog.buildings[item.buildingDefId] : undefined))
 
+  // `kind: 'technology'` — the art seam `buildModels.tsx`'s `ModelView` header pointed at (Iteration
+  // 6, Stream H4, doc 10 §8.0): resolve `item.technologyId` (a `techName`) to a `CardId` via
+  // `catalog.technologyCardIds` (the SAME bridge `TechnologyTile.tsx` uses for the source tile),
+  // then that `CardId`'s `art` off the ordinary `catalog.cards` map `technologyCardArtById`
+  // populates. Two degrade steps, both silent: an unresolved `techName` (mock mode, or a design
+  // the catalog doesn't carry) or a resolved `CardId` with no verified manifest entry both yield
+  // `undefined`, and `ModelView`'s `technology` branch already renders the untextured
+  // faction-coloured model for `textureUrl={null}` — never a guessed, possibly-broken texture.
+  const technologyArt = useGameStore((s) => {
+    if (!item.technologyId) return undefined
+    const techCardId = s.catalog.technologyCardIds?.[item.technologyId]
+    return techCardId !== undefined ? s.catalog.cards[techCardId]?.art : undefined
+  })
+
   const onPointerDown = useStagingItemPress({
     item,
     draggable,
@@ -173,6 +187,7 @@ function ParkedItem({
         buildingName={buildingEntry?.printedName}
         level={buildingEntry?.level}
         moduleType={item.moduleDefId?.type}
+        technologyArt={technologyArt}
       />
     </group>
   )

@@ -229,14 +229,31 @@ leader-keyed** (both of a race's leaders share one copied file), which is also w
 same-named-but-different designs (`Cloaking Field`: protoss 0m/1g, terran 0m/2g — doc 10 §5's own
 example) from colliding on disk.
 
-**Not wired into `projectCatalog.ts` in this milestone.** The lookup API —
-`technologyArt(leader, printedName)`, deliberately the same `(leader, printedName) -> path |
-undefined` shape as `combatCardArt` — is built and fully tested, ready for a future
-`technologyCardArtById(catalog)` sibling to merge into the `art` lookup the same way
-`combatCardArtById`/`eventCardArt` already do (doc 10 §8.0's own description of that seam).
-`projectCatalog.test.ts` currently pins "a Technology card never resolves art via this path" as
-the regression proof for Bug B's combat-card resolution, so that wiring belongs to whichever
-stream lands the Technology page / play-area rendering, not this one.
+**Now wired into `projectCatalog.ts`** (Iteration 6, Stream H3, doc 10 §8.0/§9). A sibling
+`technologyCardArtById(catalog)` walks `catalog.raw.factionCardPool` — the exact same walk
+`combatCardArtById` (above) already does — and matches by printed name against
+`technologyArt(leader, printedName)` instead of `combatCardArt`. Its results merge into the same
+`Catalog.cards[...].art` field: `art: artByCardId.get(c.id) ?? technologyArtByCardId.get(c.id)`.
+The two never overlap on a real id (a card is either a real combat design or a real technology
+design, never both), so the fallback order is immaterial. `TechnologyTile.tsx` and the staging
+canvas's parked model both start showing real technology art with **zero** further changes — the
+tile because it already rendered through `<Card id={cardIdForTech}>`, the parked model because
+`buildModels.tsx`'s `ModelView` already had a `technologyArt` prop waiting to be threaded in
+(`StagingCanvas.tsx`'s `ParkedItem` now resolves it via `catalog.technologyCardIds` → `catalog.cards[...].art`,
+the same bridge the tile uses).
+
+**The pre-existing `projectCatalog.test.ts` case this legitimately changed.** That file used to pin
+"a Technology card never resolves art via this path" using id 31 ('Bunker') as its example — which,
+it turns out, IS one of the 36 verified base-game technologies, so it now resolves real art rather
+than staying undefined. The test was updated, not silently dropped: it now asserts (a) the
+technology DOES resolve real art through the technology manifest, and (b) the ORIGINAL guarantee
+that test protected — a technology card never inheriting a COMBAT card's art via the shared
+`factionCardPool` entry (Bug B's original bug) — still holds, re-pinned inline via
+`combatCardArt('jimraynor', 'Bunker')` staying `undefined`, and independently guaranteed by a
+`cardArtManifest.test.ts` case that exercises the combat manifest directly and has nothing to do
+with the technology manifest's existence. A second new test proves the negative case doc 10 §8.2
+requires: a technology whose printed name has no manifest entry still degrades to `art: undefined`,
+even when it rides a real `factionCardPool` entry the resolver walks — never a guessed path.
 
 ### Draw & discard piles — per-faction back, face-up discard (`src/hud/bottom/DrawDiscardPiles.tsx`)
 

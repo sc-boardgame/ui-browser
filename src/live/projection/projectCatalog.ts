@@ -18,8 +18,15 @@
  * The art gap is ALSO closed for Event cards (event-card-art-mapping task):
  * `eventCardArtManifest.ts`'s hand-verified table maps a wire Event card's (`printedName`,
  * `stage`) pair directly to a real on-disk file (no per-faction resolution needed — Event cards
- * are a single shared neutral deck, not per-faction copies). Technology-card art remains a
- * separately-landable follow-up — see docs/design/ui-design/10-known-limitations.md.
+ * are a single shared neutral deck, not per-faction copies).
+ *
+ * The art gap is ALSO closed for Technology cards (Iteration 6, Stream H3/H4, doc
+ * `.../iteration6/10-technology-purchase.md` §8.0): `technologyArtManifest.ts`'s hand-verified
+ * table maps a technology's PRINTED NAME, resolved to its race via the SAME
+ * `catalog.raw.factionCardPool` walk `combatCardArtById` (below) already does, to a real on-disk
+ * file. This is a sibling resolver, not a second strategy — same by-printed-name shape,
+ * same file. A technology whose printed name isn't one of the 36 hand-verified base-game designs
+ * gets `art: undefined`, same placeholder-face fallback as everything else here.
  */
 import type { CatalogIndex, Faction, Race as WireRace } from 'sc-console/core'
 import { cardId, moduleCatalogKey, planetId, unitDefId } from '../../engine/types'
@@ -43,6 +50,7 @@ import { engineToUiPlanetId } from './planetIdMap'
 import { combatCardArt, isCombatCardLeader } from './cardArtManifest'
 import type { CombatCardLeader } from './cardArtManifest'
 import { eventCardArt } from './eventCardArtManifest'
+import { technologyArt } from './technologyArtManifest'
 
 /**
  * Wire `EventCardId`s and combat/tech `CardId`s are SEPARATE integer namespaces on the wire
@@ -92,6 +100,36 @@ function combatCardArtById(catalog: CatalogIndex): ReadonlyMap<number, string> {
       const def = catalog.card(id)
       if (!def) continue
       const art = combatCardArt(leaderSlug, def.printedName)
+      if (art) byId.set(id, art)
+    }
+  }
+  return byId
+}
+
+/**
+ * Every real Technology `CardId` -> its resolved art path (Iteration 6, Stream H3/H4, doc 10 §8.0)
+ * — the sibling `combatCardArtById` above describes: same `catalog.raw.factionCardPool` walk (a
+ * faction's pool carries its combat cards FIRST, then that faction's technology cards — this loop
+ * doesn't need to care which is which, because resolution is by printed name), same leader
+ * resolution, same "degrade to no entry rather than guess" shape. Resolution is BY PRINTED NAME
+ * against `TECHNOLOGY_ART_ENTRIES` (`technologyArt(leader, printedName)`), so a combat/event/other
+ * card sharing the same pool entry can never collide with a technology-art path — it only ever
+ * matches one of the 36 hand-verified base-game technology designs (`technologyArtManifest.ts`'s
+ * header for the verification pass). The pre-existing guarantee this must never break — a
+ * technology card silently inheriting a COMBAT card's art via this shared pool entry (Bug B's
+ * original bug) — stays pinned by `cardArtManifest.test.ts`'s own
+ * `combatCardArt('jimraynor', 'Bunker')` case, unaffected by this function existing: that test
+ * exercises the COMBAT manifest directly and has nothing to do with this one.
+ */
+function technologyCardArtById(catalog: CatalogIndex): ReadonlyMap<number, string> {
+  const byId = new Map<number, string>()
+  for (const entry of catalog.raw.factionCardPool ?? []) {
+    const leaderSlug = FACTION_TO_COMBAT_CARD_LEADER[entry.id]
+    if (!leaderSlug || !isCombatCardLeader(leaderSlug)) continue
+    for (const id of entry.value) {
+      const def = catalog.card(id)
+      if (!def) continue
+      const art = technologyArt(leaderSlug, def.printedName)
       if (art) byId.set(id, art)
     }
   }
@@ -353,18 +391,23 @@ export function projectCatalog(catalog: CatalogIndex): Catalog {
   }
 
   const artByCardId = combatCardArtById(catalog)
+  const technologyArtByCardId = technologyCardArtById(catalog)
   const cards: Record<number, CardDef> = {}
   for (const c of catalog.raw.cards ?? []) {
     // attack/defense come from a Standard card's MAJOR values; Reinforcement/Technology cards
-    // have no such values (left undefined). `art` resolves via the combat-card manifest (Bug B);
-    // Technology/Event cards (no factionCardPool printed-name match) stay undefined (see header).
+    // have no such values (left undefined). `art` resolves via the combat-card manifest (Bug B)
+    // first, then the technology-card manifest (Stream H3/H4, doc 10 §8.0) — the two never
+    // overlap on the same id (a card is either a real combat design or a real technology design,
+    // never both), so the fallback order is immaterial; either finds it or neither does. A card
+    // matching neither (an Event card — always undefined here; a Reinforcement/unrecognized
+    // Standard/Technology design) stays `undefined`, `<Card>`'s placeholder face.
     const isStandard = c.kind === 'Standard'
     cards[c.id] = {
       id: cardId(c.id),
       name: c.printedName,
       attack: isStandard ? c.majorAttack : undefined,
       defense: isStandard ? c.majorHealth : undefined,
-      art: artByCardId.get(c.id),
+      art: artByCardId.get(c.id) ?? technologyArtByCardId.get(c.id),
     }
   }
   // Event cards share the single `cards` map under their NAMESPACED ids (see uiEventCardId).
