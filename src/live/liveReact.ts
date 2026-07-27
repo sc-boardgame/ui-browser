@@ -10,7 +10,7 @@ import { useMemo } from 'react'
 import { useConsoleStore } from '../console/consoleStore'
 import { useLiveStore } from './liveStore'
 import { isLiveMode } from './liveMode'
-import type { ModuleType } from 'sc-console/core'
+import type { LoggedEvent, ModuleType } from 'sc-console/core'
 import type { Race } from '../engine/types'
 import { orderStackActionable, liveAcceptsBuildDrop } from './liveGestures'
 import {
@@ -24,8 +24,8 @@ import {
 import { wireRaceToUiRace } from './projection/projectCatalog'
 import { buildPageForStep, type BuildPage } from './buildStepFlow'
 import { useBuildDragStore } from './buildDragStore'
-import { latestOrderRevealByUiPlanet } from './projection/orderRevealSignal'
-import type { OrderRevealSignal } from './projection/orderRevealSignal'
+import { liveOrderRevealSignals, pendingRevealFromView } from './projection/orderRevealSignal'
+import type { OrderRevealSignal, PendingOrderReveal } from './projection/orderRevealSignal'
 
 /** True when the map is in live mode — a reactive subscription for scene components that need to
  *  switch behavior/affordances (mock renders identically when this is false). */
@@ -153,17 +153,49 @@ export function useModulesOnOffer(): { race: Race; type: ModuleType }[] {
 }
 
 /**
- * The newest `OrderRevealed` redacted-event signal for `uiPlanetId`, if any — the authoritative
- * per-planet reveal signal `projection/orderRevealSignal.ts`'s header describes in full. Reads
- * `consoleStore.eventTail` (populated by `sessionWiring.ts`'s SSE/command-response event feed) —
- * mock mode's `eventTail` is always `[]` (no live session), so this is always `undefined` there,
- * unchanged from before. `OrderSlots.tsx` combines this with the wire *view*'s own `kind` via
- * `effectiveOrderKind` so the reveal-FLIP animation plays at the real reveal moment rather than
- * waiting for execute in the (ordinary, not edge-case) situation where the view alone can't tell
- * WHICH of a player's several order stacks was just revealed.
+ * The whole-map reveal-signal map, memoized ONCE per `eventTail` identity across every planet that
+ * asks for it. `useLiveOrderReveal` is called from every `OrderMarkerStack` on the board (a dozen
+ * or more), and a per-component `useMemo` would rescan the entire event tail once per stack per
+ * re-seed. The tail is append-mostly and replaced by identity on every change, so a single-entry
+ * identity cache collapses that to one scan per change.
  */
-export function useLatestOrderReveal(uiPlanetId: string): OrderRevealSignal | undefined {
+let revealSignalCache: {
+  events: readonly LoggedEvent[]
+  signals: ReadonlyMap<string, OrderRevealSignal>
+} | null = null
+
+function revealSignalsFor(events: readonly LoggedEvent[]): ReadonlyMap<string, OrderRevealSignal> {
+  if (revealSignalCache?.events === events) return revealSignalCache.signals
+  const signals = liveOrderRevealSignals(events)
+  revealSignalCache = { events, signals }
+  return signals
+}
+
+/**
+ * The LIVE (non-retired) `OrderRevealed` redacted-event signal for `uiPlanetId`, if any — see
+ * `projection/orderRevealSignal.ts`'s header. Reads `consoleStore.eventTail` (populated by
+ * `sessionWiring.ts`'s SSE/command-response event feed); mock mode's `eventTail` is always `[]`,
+ * so this is always `undefined` there.
+ *
+ * On its own this signal means NOTHING — it can never assert that an order is revealed. It is only
+ * ever combined, via `effectiveOrderKind`, with `usePendingOrderReveal()` below, which is the view
+ * saying a reveal is genuinely open right now; the signal's sole job is to say WHICH PLANET that
+ * view-reported reveal belongs to (the one fact `ExecutionFrame.revealed` cannot carry).
+ */
+export function useLiveOrderReveal(uiPlanetId: string): OrderRevealSignal | undefined {
   const events = useConsoleStore((s) => s.eventTail)
-  const byPlanet = useMemo(() => latestOrderRevealByUiPlanet(events), [events])
-  return byPlanet.get(uiPlanetId)
+  return revealSignalsFor(events).get(uiPlanetId)
+}
+
+/**
+ * The reveal the wire VIEW currently reports as open (`ExecutionFrame.revealed`), or `null`.
+ *
+ * This is the authority for *whether* anything is revealed — `null` throughout Setup, Planning and
+ * Regrouping, so no order can ever render revealed outside the Execution Phase. Mock mode has no
+ * `consoleStore.view` at all, so it is `null` there too and mock rendering is unchanged (mock
+ * slots carry their kind on the fixture directly).
+ */
+export function usePendingOrderReveal(): PendingOrderReveal | null {
+  const view = useConsoleStore((s) => s.view)
+  return useMemo(() => pendingRevealFromView(view), [view])
 }

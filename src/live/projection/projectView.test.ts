@@ -127,6 +127,39 @@ describe('projectView — planets / orders / units / base', () => {
     expect(p.orderSlots[0]).toEqual({ id: 'order-tarsonis-0', ownerId: 'raynor', kind: 'build' })
   })
 
+  it('surfaces a revealed order type from a ResearchFrame sub-frame via the frame planet (raynor, research)', () => {
+    // REGRESSION: `ResearchFrame` was missing from `revealedSlotKinds`, so an executing Research
+    // order fell through to the ambiguous `ExecutionFrame.revealed` guess and stayed face-down all
+    // the way to `OrderReturned` — the one order type the view could never resolve on its own,
+    // even though the engine pushes an equally unambiguous frame for it
+    // (`engine/reduce/applier/ResearchApplier.java`).
+    const view = sampleWireView()
+    // raynor tops TWO planets, so the ExecutionFrame guess below is deliberately ambiguous: only
+    // the ResearchFrame's own `planet` can resolve this.
+    view.orderStacks = [
+      { key: 'tarsonis', value: [{ owner: 'raynor' }] },
+      { key: 'bhekar_ro', value: [{ owner: 'raynor' }] },
+    ]
+    view.state.flow.stack = [
+      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'RESEARCH', special: false, index: 0 } },
+      {
+        '@kind': 'ResearchFrame',
+        order: { owner: 'raynor', type: 'RESEARCH', special: false, index: 0 },
+        planet: 'tarsonis',
+        step: 'COMBAT_CARDS',
+        purchasedCombatDeckCards: [],
+      },
+    ]
+    const planets = run(view).view.planets
+    expect(planets.find((pl) => pl.id === 'tarsonis')!.orderSlots[0]).toEqual({
+      id: 'order-tarsonis-0',
+      ownerId: 'raynor',
+      kind: 'research',
+    })
+    // …and only that planet: the sub-frame's planet supersedes the guess entirely.
+    expect(planets.find((pl) => pl.id === 'bhekarro')!.orderSlots[0]!.kind).toBe('unknown')
+  })
+
   it('leaves every slot unknown when no order is currently revealed', () => {
     const p = tarsonis()
     expect(p.orderSlots.every((s) => s.kind === 'unknown')).toBe(true)
