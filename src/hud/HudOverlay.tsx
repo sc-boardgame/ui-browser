@@ -33,12 +33,19 @@
  * provider, rather than wrapping it in its own. Mounted as a sibling AFTER <BottomBar>, inside
  * <PopLayerProvider> per doc 03's mount-point note (it may, but does not currently, use the
  * shared pop-layer portal — see ConsolePanel.tsx).
+ *
+ * <ConfirmModal> (Iteration 6, Stream G, docs .../iteration6/09-confirm-modal.md §2) is the
+ * reusable red/dotted confirmation dialog — mounted here unconditionally (see the inline comment
+ * below for why it is NOT gated by live mode like <LiveHud>), driven by `state/confirmStore.ts`'s
+ * `requestConfirm()` from anywhere (first caller: doc 08's entity-click destroy, from
+ * `src/live/**`).
  */
 import { TopBar } from './top/TopBar'
 import { LeftRail } from './left/LeftRail'
 import { BottomBar } from './bottom/BottomBar'
 import { PlayBoundary } from './PlayBoundary'
 import { PopLayerProvider } from './common/PopLayer'
+import { ConfirmModal } from './common/ConfirmModal'
 import { ConsolePanel } from '../console/ConsolePanel'
 import { LiveHud } from '../live/hud/LiveHud'
 
@@ -55,6 +62,10 @@ export function HudOverlay() {
         <ConsolePanel />
         {/* Live-mode overlays (chooser popover + rejection toasts) — mounts nothing in mock. */}
         <LiveHud />
+        {/* [Iteration 6, Stream G, doc 09 §2] Generic confirm modal — NOT gated by live mode
+            (unlike <LiveHud>); mounted unconditionally, renders nothing while confirmStore has no
+            pending request. */}
+        <ConfirmModal />
       </PopLayerProvider>
     </div>
   )

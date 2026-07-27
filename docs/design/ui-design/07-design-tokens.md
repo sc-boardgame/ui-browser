@@ -66,6 +66,12 @@ player's faction via `--faction-accent`; console/card/resource chrome deliberate
 |---|---|---|
 | Worker icon size | `--worker-icon-size: 52px` (compact panel, was a 26px inline literal), `--worker-icon-size-detail: 60px` (modal, was a 30px inline literal) | `index.css`, consumed by `ResourceSummary.css`'s `.resource-summary__worker-icon` and `ResourceModal.css`'s `.resource-modal__worker-icon` respectively — items 2/6A, doubled after the worker symbol read too small in both contexts; two separate tokens since the two contexts render at different overall scales |
 
+### New design tokens (Iteration 6)
+
+| Category | Values | Source |
+|---|---|---|
+| Confirm-modal danger accent | `--confirm-danger: #e6453a` | `index.css`, consumed by `src/hud/common/ConfirmModal.css`'s `.hud-modal--confirm` (the "red, dotted border, immediately grasping attention" destructive-confirmation treatment, docs .../iteration6/09-confirm-modal.md §4). Intended to be reused by doc 08's (future) entity-hover affordance for a destroyable unit/base/transport, so the two read as one action |
+
 ---
 
 [← 6 · Data & contracts](./06-data-contracts.md) · [Overview](../ui-design.md) · [8 · Deviations from the original plan →](./08-deviations.md)
