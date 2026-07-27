@@ -12,16 +12,22 @@
  *     that most invites a special branch — arrives as an EMPTY payment and must resolve to
  *     `{0, 0}` with no flag read and no branch.
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { Command, PaymentWire, ResourceCardId } from 'sc-console/core'
 import { planetId } from '../engine/types'
 import type { ResourceCardState } from '../engine/types'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
 import type { ProjectionIndex } from './projection/projectView'
+import { useGameStore } from '../state/gameStore'
+import { useLiveStore } from './liveStore'
+import { offeredTechnologyCost } from './technologyCost'
 import {
   asPlayEventCard,
   cardFundedTechnologyOffersFromLegal,
+  cardFundedTechnologyOnOffer,
   cardFundedTechnologyPriceMap,
+  currentCardFundedTechnologyOffers,
+  offeredCardFundedTechnologyPrice,
 } from './cardFundedPurchase'
 
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
@@ -171,5 +177,85 @@ describe('asPlayEventCard', () => {
     const play = playCard(7, 'Ghost', [])
     expect(asPlayEventCard(play)).toBe(play)
     expect(asPlayEventCard(cmd({ '@type': 'PassBuildStep', player: 'p1' }))).toBeUndefined()
+  })
+})
+
+// ── the fork (Iteration 6 test audit) ────────────────────────────────────────────────────────
+//
+// `cardFundedTechnologyOnOffer` is the single boolean that decides WHICH of the two technology
+// commands a Staging release submits (`hud/build/placementDrag.ts`'s `technologyFunding`), and
+// `offeredCardFundedTechnologyPrice`/`offeredTechnologyCost` decide what price is stamped onto the
+// drag beside it. `placementDrag.test.ts` covers both release paths thoroughly — but it injects a
+// `PlacementDrag` whose `funding` and `cost` are already set, so nothing anywhere exercised the
+// code that CHOOSES them. That is the highest-risk shape of untested logic in this iteration: a
+// wrong answer renders a perfectly plausible price chip and submits a perfectly legal command —
+// just the other one, at the other price.
+describe('the funding fork — currentCardFundedTechnologyOffers / cardFundedTechnologyOnOffer / offeredCardFundedTechnologyPrice', () => {
+  /** The Research order's own purchase of the same technology, at a DIFFERENT price, so a test
+   *  that reads the wrong one cannot accidentally agree with the right one. */
+  const ORDER_PURCHASE = cmd({
+    '@type': 'PurchaseTechnology',
+    player: 'p1',
+    order: { owner: 'p1', type: 'RESEARCH', special: false, index: 0 },
+    techName: 'Stim Packs',
+    payment: [
+      { key: MINERAL_CARD, value: 2 },
+      { key: GAS_CARD, value: 1 },
+    ] satisfies PaymentWire,
+  })
+  /** The Event-card funding of the same technology — one resource cheaper, as the server offers it. */
+  const CARD_FUNDED = playCard(7, 'Stim Packs', [
+    { key: MINERAL_CARD, value: 2 },
+  ])
+
+  function seed(legal: Command[]): void {
+    useLiveStore.getState().setProjection({ player: 'p1' } as never, index())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useGameStore.setState((s) => ({ localPlayer: { ...s.localPlayer, resourceCards: CARDS } }))
+  }
+
+  afterEach(() => {
+    useLiveStore.getState().clear()
+  })
+
+  it('is false when ONLY the Research-order purchase is legal — M13\'s path, byte-identical', () => {
+    seed([ORDER_PURCHASE])
+    expect(currentCardFundedTechnologyOffers()).toEqual([])
+    expect(cardFundedTechnologyOnOffer('Stim Packs')).toBe(false)
+  })
+
+  it('is true when an Event card is offering to fund that exact technology', () => {
+    seed([CARD_FUNDED])
+    expect(cardFundedTechnologyOnOffer('Stim Packs')).toBe(true)
+    expect(offeredCardFundedTechnologyPrice('Stim Packs')).toEqual({ crystal: 2, gas: 0 })
+  })
+
+  // The case the fork exists for. Both commands legal at once for the same name: the fork must
+  // pick the card-funded one AND the price must come from that same offer, not the other.
+  it('with BOTH legal for the same name, picks the card-funded offer AND its own (cheaper) price', () => {
+    seed([ORDER_PURCHASE, CARD_FUNDED])
+    expect(cardFundedTechnologyOnOffer('Stim Packs')).toBe(true)
+    expect(offeredCardFundedTechnologyPrice('Stim Packs')).toEqual({ crystal: 2, gas: 0 })
+    // …and the order-funded reader still reports the order's own, dearer payment for the same
+    // name — the two prices never cross over.
+    expect(offeredTechnologyCost('Stim Packs')).toEqual({ crystal: 2, gas: 1 })
+  })
+
+  it('names are matched EXACTLY — a card funding a different technology never forks this one', () => {
+    seed([playCard(7, 'Yamato Gun', [{ key: MINERAL_CARD, value: 1 }])])
+    expect(cardFundedTechnologyOnOffer('Stim Packs')).toBe(false)
+    expect(offeredCardFundedTechnologyPrice('Stim Packs')).toEqual({ crystal: 0, gas: 0 })
+  })
+
+  it('degrades an untypeable card-funded payment to {0,0}, never to a partial sum', () => {
+    seed([playCard(7, 'Stim Packs', [{ key: UNKNOWN_CARD, value: 4 }])])
+    expect(cardFundedTechnologyOnOffer('Stim Packs')).toBe(true) // still on offer…
+    expect(offeredCardFundedTechnologyPrice('Stim Packs')).toEqual({ crystal: 0, gas: 0 }) // …at an unknown price
+  })
+
+  it('is false with no legal set at all — mock mode never populates one', () => {
+    useLiveStore.getState().clear()
+    expect(currentCardFundedTechnologyOffers()).toEqual([])
+    expect(cardFundedTechnologyOnOffer('Stim Packs')).toBe(false)
   })
 })

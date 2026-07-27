@@ -167,3 +167,65 @@ describe('Inventory never overlaps Staging, by construction, at any viewport wid
     },
   )
 })
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// [Iteration 6 test audit] The seam between the two halves of this module.
+//
+// `STAGING_PLACEMENT` is the CSS the browser actually lays the Staging modal out with;
+// `stagingRectPx`/`mapDropBandPx` are a SECOND, independent model of the same rectangle in
+// pixels, and the map drop band is derived from the second one. Every test above pins one half
+// or the other — the placement against its own strings, the band against hand-computed numbers —
+// and nothing joined them. So `STAGING_PLACEMENT.height` could be changed to `'50vh'` and the
+// whole file would stay green apart from one string echo, while `mapDropBandPx` went on claiming
+// a band that the taller modal now covers: a placement release aimed at the map would land on the
+// Staging modal and snap back with no message at all (`isSubmitRelease`'s "released over another
+// modal" arm). That is exactly doc 12 §2.2's "verify the map drop band survives" caution, and it
+// is the failure mode this iteration's re-tile most invites.
+//
+// These tests bind the two models together: the vh/vw numbers in the shipped CSS must be the
+// numbers `stagingRectPx` resolves. They fail if either half moves without the other.
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+describe("stagingRectPx resolves STAGING_PLACEMENT's own CSS, not a parallel copy of it", () => {
+  /** The numeric part of a `<n>vh`/`<n>vw` placement value. Throws on any other form, so a
+   *  placement that switches to `calc(...)` fails loudly here rather than silently skipping. */
+  function viewportUnits(value: string, unit: 'vh' | 'vw'): number {
+    const m = new RegExp(`^(\\d+(?:\\.\\d+)?)${unit}$`).exec(value)
+    if (!m) throw new Error(`expected a plain <n>${unit} value, got: ${value}`)
+    return Number(m[1])
+  }
+
+  it.each([
+    [1920, 1080],
+    [1280, 800],
+    [1366, 768],
+  ])('at %d×%d the resolved rect matches top/height/width from the CSS', (w, h) => {
+    const rect = stagingRectPx(w, h)
+    expect(rect.top).toBeCloseTo((viewportUnits(STAGING_PLACEMENT.top!, 'vh') / 100) * h, 5)
+    expect(rect.bottom - rect.top).toBeCloseTo((viewportUnits(STAGING_PLACEMENT.height!, 'vh') / 100) * h, 5)
+    expect(rect.right - rect.left).toBeCloseTo((viewportUnits(STAGING_PLACEMENT.width!, 'vw') / 100) * w, 5)
+  })
+
+  // The `left` edge is a `calc(<n>vw + <px>px + <n> * var(--space-2))`, so it is checked by its
+  // parts rather than by a single unit parse — same binding, one level down.
+  it.each([
+    [1920, 1080],
+    [1280, 800],
+  ])("at %d×%d the resolved left edge matches the CSS calc()'s own three terms", (w, h) => {
+    const m = /^calc\((\d+(?:\.\d+)?)vw \+ (\d+)px \+ (\d+) \* var\(--space-2\)\)$/.exec(
+      STAGING_PLACEMENT.left!,
+    )
+    expect(m, `STAGING_PLACEMENT.left changed shape: ${STAGING_PLACEMENT.left}`).not.toBeNull()
+    const [vw, px, gaps] = [Number(m![1]), Number(m![2]), Number(m![3])]
+    // `--space-2: 8px` (index.css) — the same literal buildLayout.ts mirrors as SPACE_2_PX.
+    expect(stagingRectPx(w, h).left).toBeCloseTo((vw / 100) * w + px + gaps * 8, 5)
+  })
+
+  // The band's top edge IS the modal's bottom edge, so the same binding protects the band itself.
+  it('the map drop band starts exactly where the CSS puts the bottom of the Staging modal', () => {
+    const bandTop = mapDropBandPx(1920, 1080).top
+    const cssBottomVh =
+      viewportUnits(STAGING_PLACEMENT.top!, 'vh') + viewportUnits(STAGING_PLACEMENT.height!, 'vh')
+    expect(bandTop).toBeCloseTo((cssBottomVh / 100) * 1080, 5)
+  })
+})
