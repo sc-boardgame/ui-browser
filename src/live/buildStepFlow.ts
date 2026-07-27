@@ -47,47 +47,98 @@
  * `OrderId.owner` (`ids.ts`) is the fact that closes this: `BuildFrame.order.owner` is public (an
  * `OrderId`'s owner/type/index identity is never redacted — only which PLANET a face-down order
  * sits on is withheld, per `PLAN-BG-060`/`docs/architecture.md §6`, an entirely different
- * memory element). `buildPageForStep` now requires `top.order.owner === view.player` (`view.player`
+ * memory element). `overlayPageForFrame` requires `top.order.owner === view.player` (`view.player`
  * is the VIEWER's own id, always present and un-redacted) before returning a page at all — a
- * `BuildFrame` open for anyone else's order derives `null`, the same "no page" result as no
- * `BuildFrame` being open at all. This costs one extra `if`, mirrors `viewerOwnsTopOrder`'s own
- * "compare against `view.player`" shape in `commandBridge.ts`, and needs no client-side rulebook —
- * it's reading a public field the wire already provides, never guessing intent.
+ * `BuildFrame`/`ResearchFrame` open for anyone else's order derives `null`, the same "no page"
+ * result as no such frame being open at all. This costs one extra `if` per frame kind, mirrors
+ * `viewerOwnsTopOrder`'s own "compare against `view.player`" shape in `commandBridge.ts`, and needs
+ * no client-side rulebook — it's reading a public field the wire already provides, never guessing
+ * intent.
+ *
+ * ## Iteration 6, Stream H1 (doc `.../iteration6/10-technology-purchase.md` §2) — `BuildPage` widens
+ * to `OverlayPage`
+ *
+ * The overlay stopped being Build-only: a Research order's own `TECHNOLOGY` step drives the same
+ * overlay through the same page-cursor mechanism. `overlayPageForFrame` is the generalization of
+ * the function above this section used to be — it now reads EITHER a `BuildFrame` (verbatim, same
+ * three steps, same owner guard) OR a `ResearchFrame` (new: only its `TECHNOLOGY` step maps to a
+ * page; `COMBAT_CARDS` and `SPECIAL_CAPABILITY` have no purchasing UI and must keep deriving `null`
+ * — see doc 10 §2.2's three preserved invariants). `BuildPage`/`buildPageForStep` are kept as
+ * byte-identical deprecated aliases SOLELY so `buildStepFlow.test.ts`'s pre-existing, pinned cases
+ * (doc `.../iteration6/05-milestones-testing-acceptance.md` §1's "own reviewable commit with the
+ * existing cases untouched") keep compiling and passing with zero edits — every new call site
+ * (`liveReact.useOverlayPage`, `BuildOverlay.tsx`, `BuildingModal.tsx`) uses the new names. Do not
+ * add further consumers of the deprecated names.
  */
 import { topFrame } from 'sc-console/core'
 import type { PlayerView as WirePlayerView } from 'sc-console/core'
 
-/** The Build overlay's three sub-step pages — verbatim the engine's own `BuildStep` enum values
- *  (`UNITS` → `UPGRADES` → `BASE`, `BLD-BG-020`/`BLD-BG-030`). No fourth "no page" member: absence
- *  of a page is represented by `buildPageForStep` returning `null`, not a member of this type — so
- *  a component reading `BuildPage` can never treat "no frame" as if it were a real page. */
-export type BuildPage = 'UNITS' | 'UPGRADES' | 'BASE'
+/**
+ * The overlay's page. `UNITS`/`UPGRADES`/`BASE` are verbatim the engine's own `BuildStep` enum
+ * values (`BLD-BG-020`/`BLD-BG-030`); `TECHNOLOGY` is the Research order's own purchasing step
+ * (`ResearchStep`, Iteration 6 Stream H). No fifth "no page" member: absence of a page is
+ * represented by `overlayPageForFrame` returning `null`, never a member of this union — so a
+ * component reading `OverlayPage` can never treat "no frame" as if it were a real page.
+ */
+export type OverlayPage = 'UNITS' | 'UPGRADES' | 'BASE' | 'TECHNOLOGY'
+
+/** @deprecated Byte-identical alias for `OverlayPage`, kept only so `buildStepFlow.test.ts`'s
+ *  pre-existing cases compile unmodified (see this module's header, Iteration 6 Stream H1). New
+ *  code should reference `OverlayPage` directly. */
+export type BuildPage = OverlayPage
 
 /**
- * The Build overlay's current page, derived from the live wire view — `null` when there is no
- * open `BuildFrame` right now (either the player never opened one, or the last `PassBuildStep`
- * closed the order). `topFrame` is used rather than a `findFrame` scan because only the innermost,
- * currently-resolving frame can ever be a `BuildFrame` awaiting THIS player's next Build command
- * (mirrors `matchBuildUnitDrop`'s own `topFrame` read).
+ * The overlay's current page, derived from the live wire view — `null` when there is no open
+ * `BuildFrame`/`ResearchFrame` awaiting this player's next command right now (the player never
+ * opened one, the last `PassBuildStep`/`PassResearchStep`/purchase closed the order, or the open
+ * frame belongs to someone else — see the owner guard below). `topFrame` is used rather than a
+ * `findFrame` scan because only the innermost, currently-resolving frame can ever be awaiting THIS
+ * player's next command (mirrors `matchBuildUnitDrop`'s own `topFrame` read).
+ *
+ * Three invariants, each load-bearing (doc `.../iteration6/10-technology-purchase.md` §2.2):
+ *  1. **The `order.owner === view.player` guard applies to BOTH frame kinds.** `flow.stack` is
+ *     global — a frame on top may belong to a DIFFERENT player's order. Skipping this guard for
+ *     `ResearchFrame` would open the overlay on an opponent's research turn.
+ *  2. **`topFrame`, not `findFrame`** — see above.
+ *  3. **`COMBAT_CARDS` and `SPECIAL_CAPABILITY` return `null`.** Neither Research step has
+ *     purchasing UI: `COMBAT_CARDS` is the Commands-area prompt (doc 07 §4) and
+ *     `SPECIAL_CAPABILITY` is a mandatory two-way choice. The overlay must never open for them.
  */
-export function buildPageForStep(view: WirePlayerView): BuildPage | null {
+export function overlayPageForFrame(view: WirePlayerView): OverlayPage | null {
   const top = topFrame(view)
-  if (!top || top['@kind'] !== 'BuildFrame') return null
-  // See this module's header: `flow.stack` is global, so a `BuildFrame` at the top of the stack
-  // may belong to a DIFFERENT player's own Build order. Only ever derive a page for YOUR OWN.
-  if (top.order.owner !== view.player) return null
-  return top.step
+  if (!top) return null
+  // See this module's header: `flow.stack` is global, so the top frame may belong to a DIFFERENT
+  // player's own order. Only ever derive a page for YOUR OWN.
+  if (top['@kind'] === 'BuildFrame' && top.order.owner === view.player) return top.step
+  if (top['@kind'] === 'ResearchFrame' && top.order.owner === view.player) {
+    return top.step === 'TECHNOLOGY' ? 'TECHNOLOGY' : null
+  }
+  return null
 }
+
+/** @deprecated Byte-identical alias for `overlayPageForFrame`, kept only so
+ *  `buildStepFlow.test.ts`'s pre-existing, pinned cases (Iteration 6 doc 05 §1's "existing cases
+ *  untouched") keep calling a function named `buildPageForStep` without modification. New call
+ *  sites must use `overlayPageForFrame` — see this module's header. */
+export const buildPageForStep = overlayPageForFrame
 
 /**
  * Whether the currently open `BuildFrame` (the viewer's OWN, same ownership guard as
- * `buildPageForStep`) is a SPECIAL Build order, and whether its one-resource `SPO-BG-060` discount
- * has already been claimed this order — sc-boardgame/ui-browser#9: nothing in the Build overlay
- * told the player a special order was even in play, let alone whether the discount was still
- * available. Both fields (`order.special`, `specialDiscountUsed`) are already on the wire
- * `BuildFrame` (M10.4) — this is purely a read, no client-side rule. `null` under the exact same
- * conditions `buildPageForStep` returns `null` (no open frame, or it isn't the viewer's own), so a
- * caller can gate rendering on `page !== null` and this together without them ever disagreeing.
+ * `overlayPageForFrame`) is a SPECIAL Build order, and whether its one-resource `SPO-BG-060`
+ * discount has already been claimed this order — sc-boardgame/ui-browser#9: nothing in the Build
+ * overlay told the player a special order was even in play, let alone whether the discount was
+ * still available. Both fields (`order.special`, `specialDiscountUsed`) are already on the wire
+ * `BuildFrame` (M10.4) — this is purely a read, no client-side rule.
+ *
+ * **Contract, made explicit (Iteration 6 doc `.../iteration6/10-technology-purchase.md` §2.2.1):
+ * non-null ONLY for a `BuildFrame`; `null` on every other page, including `TECHNOLOGY`.** Before
+ * `overlayPageForFrame` widened to also derive a page from a `ResearchFrame`, this function's `null`
+ * conditions were identical to the page function's — a caller could gate on `page !== null` and
+ * this together and the two could never disagree. That is NO LONGER true: on a `ResearchFrame` the
+ * page is `'TECHNOLOGY'` (non-null) while this function is still `null` (there is no special-order
+ * concept on a Research order). **A caller must gate this function's own rendering on
+ * `buildSpecialOrderInfo(...) !== null`, never on `page !== null`** — see `BuildingModal.tsx`'s
+ * consumer, which already does (`specialOrderInfo?.special`, not `page !== null && ...`).
  */
 export interface BuildSpecialOrderInfo {
   special: boolean
@@ -118,8 +169,8 @@ export interface BuildStepClearActions {
  * (`buildStore.openOverlay`'s own "cart deliberately NOT cleared on open" contract).
  */
 export function handleBuildStepChange(
-  prevPage: BuildPage | null,
-  nextPage: BuildPage | null,
+  prevPage: OverlayPage | null,
+  nextPage: OverlayPage | null,
   actions: BuildStepClearActions,
 ): boolean {
   if (prevPage === nextPage) return false

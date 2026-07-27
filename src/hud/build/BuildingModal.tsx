@@ -7,7 +7,7 @@
  * client-only prototype.
  *
  * **Live mode (Iteration 5, Stream 8 part B — doc 09 §1/§2)**: the SAME modal now walks the Build
- * order's three sub-steps, one page at a time, driven by `useBuildPage()` (`Frame.BuildFrame.step`,
+ * order's three sub-steps, one page at a time, driven by `useOverlayPage()` (`Frame.BuildFrame.step`,
  * never a local counter — see `BuildOverlay.tsx`'s header):
  *   - `UNITS` (or no page derived yet — see below) → the content above, unchanged.
  *   - `UPGRADES` → `BuildingsModulesPage`, a placeholder seam for doc 09 §3 (owned by a different
@@ -17,13 +17,23 @@
  * A `Next step` button sits at the bottom of every page (§2): it submits whatever `PassBuildStep`
  * `legal-commands` currently offers, VERBATIM, via `submitPassBuildStep` — never constructed here.
  * Disabled (not hidden) when none is offered (`useCanPassBuildStep`). Clicking it does NOT advance
- * this component's own state — the page moves only once the next re-seed lands and `useBuildPage()`
- * recomputes; a rejection surfaces through the usual `LiveToasts` path with the page unchanged.
+ * this component's own state — the page moves only once the next re-seed lands and
+ * `useOverlayPage()` recomputes; a rejection surfaces through the usual `LiveToasts` path with the
+ * page unchanged.
  *
  * **Mock mode gate (doc 09 §8)**: the Next-step button and the page router both key off `live`
  * (`useIsLiveMode()`, checked HERE at the component entry, not inferred from `page` being non-null)
  * — mock mode has no `BuildFrame`/`legal` list at all, so it renders exactly what it always has,
  * with no button.
+ *
+ * **Iteration 6, Stream H1 (doc `.../iteration6/10-technology-purchase.md` §2)**: `useBuildPage()`
+ * was renamed to `useOverlayPage()` and its return type widened to `OverlayPage`, which can now
+ * also be `'TECHNOLOGY'` (derived from a Research order's own step, never from a `BuildFrame`).
+ * This component's `effectivePage` routing below only ever matches `'UNITS'`/`'UPGRADES'`/`'BASE'`
+ * — a `'TECHNOLOGY'` page renders none of the three bodies (title + Next-step button only), which
+ * is the correct placeholder seam for the sibling stream that builds the Technology page body
+ * (doc 10 §3). Mock mode and every existing Build order never produce `'TECHNOLOGY'`, so this is
+ * additive: the three Build pages render byte-identically to before this widening.
  */
 import type { Race, RaceBuildCosts } from '../../engine/types'
 import type { BuildingTrack } from '../../engine/types'
@@ -31,7 +41,7 @@ import type { LeaderSlug } from '../../state/factions'
 import { useGameStore } from '../../state/gameStore'
 import {
   useIsLiveMode,
-  useBuildPage,
+  useOverlayPage,
   useBuildingsOnOffer,
   useBuildSpecialOrderInfo,
   useCanPassBuildStep,
@@ -343,14 +353,16 @@ export function BuildingModal({
   raceCosts: RaceBuildCosts
 }) {
   const live = useIsLiveMode()
-  const page = useBuildPage()
+  const page = useOverlayPage()
   const canPass = useCanPassBuildStep()
   const specialOrderInfo = useBuildSpecialOrderInfo()
 
   // Mock mode, and live mode with no page derived yet (never opened a BuildFrame, or one just
   // closed and the overlay hasn't re-rendered as closed yet) both render page 1 — composing the
   // cart is a client-only action unaffected by legality either way (doc 09 §1's derivation only
-  // decides which of the THREE real steps is showing; it never invents a fourth "no order" page).
+  // decides which of the THREE real Build steps is showing; it never invents a fourth "no order"
+  // page). A derived `'TECHNOLOGY'` page (Iteration 6, doc 10 §2) also falls through the three
+  // `effectivePage === …` checks below untouched — see this file's header.
   const effectivePage = live && page !== null ? page : 'UNITS'
 
   return (
@@ -359,8 +371,12 @@ export function BuildingModal({
 
       {/* [sc-boardgame/ui-browser#9] Additive, live-only: an ordinary (non-special) Build order
           renders exactly as before this fix — no note at all. `specialOrderInfo` shares
-          `useBuildPage`'s own "own order only" guard (`buildStepFlow.ts`'s `buildSpecialOrderInfo`),
-          so this can never disagree with which BuildFrame the rest of the overlay is reading. */}
+          `useOverlayPage`'s own "own order only" guard (`buildStepFlow.ts`'s `buildSpecialOrderInfo`),
+          so this can never disagree with which BuildFrame the rest of the overlay is reading.
+          [Iteration 6, doc 10 §2.2.1] Gated on `specialOrderInfo?.special` (non-null check baked
+          into the optional chain), NEVER on `page !== null` — the two can now disagree on the
+          Technology page, since `buildSpecialOrderInfo` stays `null` there. See
+          `buildStepFlow.ts`'s `BuildSpecialOrderInfo` doc comment for the full invariant. */}
       {live && specialOrderInfo?.special && (
         <p className="build-modal__special-order-hint">
           Special Build order —{' '}

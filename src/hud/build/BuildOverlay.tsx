@@ -36,16 +36,16 @@
  *
  * [Iteration 5, Stream 8 part B — docs .../iteration5/09 §1/§2.1] **Live mode only** (§8): the
  * overlay's visible PAGE is derived from the live wire view's `Frame.BuildFrame.step`
- * (`useBuildPage()`, never a local page counter), and a step CHANGE — from anywhere, not just this
- * session's own Next-step click — clears the cart/pending placement/staged workers
+ * (`useOverlayPage()`, never a local page counter), and a step CHANGE — from anywhere, not just
+ * this session's own Next-step click — clears the cart/pending placement/staged workers
  * (`buildStepFlow.handleBuildStepChange`). `prevPageRef` is seeded with the FIRST observed page (at
  * mount) rather than `null`, so mounting on an already-open step never fires a spurious clear —
  * `buildStore.openOverlay`'s own "cart deliberately NOT cleared on open" contract (above) stays
  * true in live mode too; only a REAL transition clears. A transition INTO "no BuildFrame at all"
  * (the order closed, doc 09 §1's "no BuildFrame came back") also closes the overlay — the same
- * effect, not a second one. Mock mode is untouched: `useBuildPage()` returns `null` unconditionally
- * there (gated at the hook's own entry via `useIsLiveMode()`, per hookup guide §3.4), so
- * `handleBuildStepChange(null, null, ...)` is always a no-op and this effect never fires.
+ * effect, not a second one. Mock mode is untouched: `useOverlayPage()` returns `null`
+ * unconditionally there (gated at the hook's own entry via `useIsLiveMode()`, per hookup guide
+ * §3.4), so `handleBuildStepChange(null, null, ...)` is always a no-op and this effect never fires.
  *
  * [Iteration 6, Stream D1 — docs .../iteration6/06-build-resource-modal-fixes.md §1] The SAME
  * effect now also OPENS the overlay: `buildOverlayLifecycleAction(prev, page, changed)` is the
@@ -62,6 +62,13 @@
  * `buildOverlayLifecycleAction`'s own doc comment (`buildStepFlow.ts`) for the full account,
  * including the documented, deliberate non-firing on a browser reload mid-Build-order (the
  * `prevPageRef` seeding above already covers why).
+ *
+ * [Iteration 6, Stream H1 — docs .../iteration6/10-technology-purchase.md §2] `useOverlayPage()`
+ * (renamed from `useBuildPage()`) now ALSO derives a page from a Research order's own `TECHNOLOGY`
+ * step, so this same auto-open/clear-on-change machinery opens/closes the overlay for a Research
+ * order with no changes needed here — the effects above are keyed purely on the derived `page`
+ * value, never on which frame kind produced it. This file renders only `BuildingModal`'s three
+ * Build-page bodies; the Technology page body is a sibling stream's addition (doc 10 §3).
  */
 import { useEffect, useRef } from 'react'
 import { Modal } from '../common/Modal'
@@ -73,7 +80,7 @@ import { PLACEMENT_DRAG_MODAL_CLASS } from './placementModalClass'
 import { factionColorFromHeroArt, leaderSlugFromHeroArt, RACE_BY_SLUG } from '../../state/factions'
 import { useBuildStore } from './buildStore'
 import { availableBuildTracks } from './buildAvailability'
-import { useBuildPage } from '../../live/liveReact'
+import { useOverlayPage } from '../../live/liveReact'
 import { buildOverlayLifecycleAction, handleBuildStepChange } from '../../live/buildStepFlow'
 import { BuildDragProvider } from './BuildDragContext'
 import { BuildingModal } from './BuildingModal'
@@ -100,9 +107,10 @@ export function BuildOverlay() {
   const placementDragging = usePlacementStore((s) => s.drag !== null)
   const dragClass = placementDragging ? PLACEMENT_DRAG_MODAL_CLASS : undefined
 
-  // [Iteration 5, doc 09 §1/§2.1] `null` unconditionally in mock mode (§8) or when there is no
-  // open BuildFrame right now — see this file's header for the full derivation story.
-  const page = useBuildPage()
+  // [Iteration 5, doc 09 §1/§2.1; widened Iteration 6 doc 10 §2] `null` unconditionally in mock
+  // mode (§8) or when there is no open BuildFrame/ResearchFrame right now — see this file's header
+  // for the full derivation story.
+  const page = useOverlayPage()
   const prevPageRef = useRef(page) // seeded with the FIRST observed page — see header comment
 
   // The STATIC per-race roster, filtered down to what THIS player has actually built

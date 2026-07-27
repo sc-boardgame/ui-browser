@@ -6,6 +6,10 @@ import {
   buildSpecialOrderInfo,
   handleBuildStepChange,
 } from './buildStepFlow'
+// Iteration 6, Stream H1 (doc `.../iteration6/10-technology-purchase.md` §2) — the widened page
+// derivation. Imported separately, additively, so the line above (which every pre-existing case in
+// this file depends on) stays byte-for-byte untouched.
+import { overlayPageForFrame } from './buildStepFlow'
 
 const order = (owner: string, index: number) => ({ owner, type: 'BUILD' as const, special: false, index })
 
@@ -340,5 +344,99 @@ describe('buildOverlayLifecycleAction', () => {
   it('does not auto-open when mounting onto an already-open step (prevPageRef seeded with the first observed page)', () => {
     expect(buildOverlayLifecycleAction('UNITS', 'UNITS', false)).toBe('none')
     expect(buildOverlayLifecycleAction('BASE', 'BASE', false)).toBe('none')
+  })
+})
+
+// ── overlayPageForFrame (Iteration 6, Stream H1 — doc `.../iteration6/10-technology-purchase.md`
+//    §2) ─────────────────────────────────────────────────────────────────────────────────────────
+//
+// `BuildPage` widens to `OverlayPage`: the overlay's page cursor now ALSO derives from a Research
+// order's own `ResearchFrame.step`, not only a Build order's `BuildFrame.step`. These cases are
+// purely ADDITIVE — every `it` above this line is untouched, per doc 05 §1's "own reviewable commit
+// with the existing cases untouched." `overlayPageForFrame` is the new, non-deprecated entry point;
+// `buildPageForStep` (exercised exclusively above) is kept only as its byte-identical alias.
+
+/** A `ResearchFrame` fixture, mirroring `buildFrame`'s shape one level up. `viewer` defaults to
+ *  `'p1'`, matching `order('p1', 0)` — the "my own frame" default every pre-existing `BuildFrame`
+ *  fixture in this file also uses. */
+function researchFrame(step: string, over: Record<string, unknown> = {}) {
+  return {
+    '@kind': 'ResearchFrame',
+    order: order('p1', 0),
+    planet: 'tarsonis',
+    step,
+    purchasedCombatDeckCards: [],
+    ...over,
+  }
+}
+
+describe('overlayPageForFrame', () => {
+  // Regression proof (doc 10 §2.2's demand, and the mandatory test-bar row): every pre-existing
+  // BuildFrame case above must still resolve identically through the new, widened function.
+  it('every existing BuildFrame case still returns its old value through the widened function', () => {
+    expect(overlayPageForFrame(wireViewWithFrame(buildFrame('UNITS')))).toBe('UNITS')
+    expect(overlayPageForFrame(wireViewWithFrame(buildFrame('UPGRADES')))).toBe('UPGRADES')
+    expect(overlayPageForFrame(wireViewWithFrame(buildFrame('BASE')))).toBe('BASE')
+    expect(overlayPageForFrame(wireViewWithFrame(undefined))).toBeNull()
+    const exec = { '@kind': 'ExecutionFrame', current: 'p1', revealed: null }
+    expect(overlayPageForFrame(wireViewWithFrame(exec))).toBeNull()
+    const skipped = buildFrame('UPGRADES', { baseBuilt: false, buildingPurchased: false })
+    expect(overlayPageForFrame(wireViewWithFrame(skipped))).toBe('UPGRADES')
+    const othersFrame = buildFrame('UPGRADES')
+    expect(overlayPageForFrame(wireViewWithFrame(othersFrame, 'p2'))).toBeNull()
+  })
+
+  it('returns TECHNOLOGY for a ResearchFrame at step TECHNOLOGY, owned by the viewer', () => {
+    expect(overlayPageForFrame(wireViewWithFrame(researchFrame('TECHNOLOGY')))).toBe('TECHNOLOGY')
+  })
+
+  it('returns null for a ResearchFrame at step COMBAT_CARDS — no purchasing UI, doc 2.2 rule 3', () => {
+    expect(overlayPageForFrame(wireViewWithFrame(researchFrame('COMBAT_CARDS')))).toBeNull()
+  })
+
+  it('returns null for a ResearchFrame at step SPECIAL_CAPABILITY — mandatory two-way choice, doc 2.2 rule 3', () => {
+    expect(overlayPageForFrame(wireViewWithFrame(researchFrame('SPECIAL_CAPABILITY')))).toBeNull()
+  })
+
+  it('returns null for a ResearchFrame owned by a DIFFERENT player — doc 2.2 rule 1, the one most likely to be dropped', () => {
+    const othersResearch = researchFrame('TECHNOLOGY') // order('p1', 0) by default
+    expect(overlayPageForFrame(wireViewWithFrame(othersResearch, 'p2'))).toBeNull()
+  })
+
+  it('still returns TECHNOLOGY for the viewer\'s OWN ResearchFrame (unaffected by the owner guard)', () => {
+    expect(overlayPageForFrame(wireViewWithFrame(researchFrame('TECHNOLOGY'), 'p1'))).toBe('TECHNOLOGY')
+  })
+
+  it('reads the innermost (head) ResearchFrame when nested under something else, same as BuildFrame', () => {
+    const view = {
+      player: 'p1',
+      state: {
+        flow: {
+          stack: [researchFrame('TECHNOLOGY'), { '@kind': 'ExecutionFrame', current: 'p1', revealed: null }],
+        },
+      },
+    } as unknown as WirePlayerView
+    expect(overlayPageForFrame(view)).toBe('TECHNOLOGY')
+  })
+
+  it('is not confused by a non-BuildFrame, non-ResearchFrame top frame', () => {
+    const mobilize = { '@kind': 'MobilizeFrame', order: order('p1', 0), planet: 'tarsonis', recallUsed: false }
+    expect(overlayPageForFrame(wireViewWithFrame(mobilize))).toBeNull()
+  })
+})
+
+describe('buildPageForStep (deprecated alias): stays byte-identical to overlayPageForFrame', () => {
+  it('agrees with overlayPageForFrame on every BuildFrame and ResearchFrame case exercised above', () => {
+    const cases: Array<[Record<string, unknown> | undefined, string]> = [
+      [buildFrame('UNITS'), 'p1'],
+      [buildFrame('UPGRADES'), 'p2'],
+      [researchFrame('TECHNOLOGY'), 'p1'],
+      [researchFrame('COMBAT_CARDS'), 'p1'],
+      [undefined, 'p1'],
+    ].map(([frame, viewer]) => [frame as Record<string, unknown> | undefined, viewer as string])
+    for (const [frame, viewer] of cases) {
+      const view = wireViewWithFrame(frame, viewer)
+      expect(buildPageForStep(view)).toBe(overlayPageForFrame(view))
+    }
   })
 })
