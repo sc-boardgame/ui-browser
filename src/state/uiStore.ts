@@ -35,6 +35,14 @@ export interface DragState {
    *  RouteMarkerToken.tsx's header comment for the full contract). Null/undefined for
    *  other drag kinds. */
   fromRoute?: string | null
+  /** [Iter. 6, A2 — docs .../iteration6/02-mobilize-drag.md §2.2b/§3.2.1] The AREA a
+   *  'unitGroup' drag started in, within `fromPlanet`. `useDragToken`'s illegal-drop-miss
+   *  branch needs this to tell a drop back onto the unit's own starting area (a cancel) from a
+   *  genuinely illegal drop (an error) — `fromPlanet` alone can't express that distinction
+   *  because area drop-target ids are `${planetId}#area${index}`, not the bare planet id
+   *  `fromPlanet` carries. Set by the per-unit drag-identity work (`UnitGroupTokens.tsx`) at
+   *  pointer-down; left `undefined` for every other drag kind, where it is inert. */
+  fromAreaIndex?: number
 }
 
 export type DropTargetId = string

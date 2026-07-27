@@ -7,7 +7,10 @@
  *   - hit-tests the drop-target registry for the nearest VALID target and exposes its id
  *     (discrete state; only changes when crossing a target boundary),
  *   - on pointer-up, commits via the target's onDrop (optimistic gameStore.moveUnitGroup)
- *     or snaps back when there's no valid target.
+ *     or, when nothing accepted the release, snaps back — SILENTLY for every drag kind except
+ *     `'unitGroup'`, where [Iter. 6, A2] the miss is reported (an honest toast in live mode)
+ *     unless the release resolves back onto the drag's own starting area (a cancel, not an
+ *     error — docs .../iteration6/02-mobilize-drag.md §3.2/§3.2.1).
  *
  * The screen->ground raycast goes through the shared CameraController helper, which is the
  * same reusable path a future DOM->Canvas card drop (doc 04 §5.4) will call.
@@ -16,10 +19,11 @@ import { useEffect, useRef, useState } from 'react'
 import { useCameraControl } from '../camera/cameraControlContext'
 import { useUiStore } from '../../state/uiStore'
 import type { DropTarget as UiDropTarget, DropTargetId } from '../../state/uiStore'
-import { nearestValidTarget, type HitTestTarget } from '../dnd/hitTest'
+import { nearestTarget, nearestValidTarget, type HitTestTarget } from '../dnd/hitTest'
 import type { DragPayload } from '../dnd/types'
 import { DROP_SNAP_RADIUS } from '../sceneConstants'
 import type { Ground } from '../lib/ground'
+import { reportUnitDropMiss } from '../../live/liveGestures'
 
 export interface DragTokenState {
   active: boolean
@@ -35,6 +39,38 @@ function toHitTargets(registry: Record<DropTargetId, UiDropTarget>): HitTestTarg
     anchor: { x: t.worldAnchor.x, z: t.worldAnchor.z },
     accepts: t.accepts,
   }))
+}
+
+/** [Iter. 6, A2 — docs .../iteration6/02-mobilize-drag.md §3.2] Where a `'unitGroup'` drag's
+ *  starting position is, for the ONE thing that position is used for here: telling a drop back
+ *  onto the unit's own area (a cancel) from a genuinely illegal drop (an error). */
+export interface UnitDropOrigin {
+  planetId?: string
+  areaIndex?: number
+}
+
+/** [Iter. 6, A2] What a `'unitGroup'` drag's failed release (no target's `accepts` matched)
+ *  should report. Resolves the nearest target within `maxDist` IGNORING `accepts`
+ *  (`hitTest.ts`'s `nearestTarget`) — so the player can be told where they aimed — then applies
+ *  the drop-in-place exception (doc 02 §3.2.1): if that target IS the drag's own `origin`
+ *  (planet AND area), the release is a cancel and this returns `null`. Also `null` when nothing
+ *  is close enough to name, or the nearest miss isn't a planet-area target at all (e.g. a route
+ *  snap has no `areaIndex`).
+ *
+ *  Pure — reads no store, touches nothing live — so the drop-in-place regression (the one this
+ *  change most invites) can be pinned directly, without mounting `useDragToken` (this repo has
+ *  no React Testing Library / hook-rendering harness). */
+export function resolveUnitDropMiss(
+  point: Ground,
+  registry: Record<DropTargetId, UiDropTarget>,
+  origin: UnitDropOrigin,
+  maxDist: number,
+): { toPlanetId: string; toAreaIndex: number } | null {
+  const missId = nearestTarget(point, toHitTargets(registry), maxDist)
+  const t = missId ? registry[missId] : undefined
+  if (t?.planetId === undefined || t.areaIndex === undefined) return null
+  if (t.planetId === origin.planetId && t.areaIndex === origin.areaIndex) return null
+  return { toPlanetId: t.planetId, toAreaIndex: t.areaIndex }
 }
 
 export function useDragToken(): DragTokenState {
@@ -59,6 +95,12 @@ export function useDragToken(): DragTokenState {
       id: drag.entityId,
       from: originId ?? undefined,
     }
+    // [Iter. 6, A2] The unit's OWN starting (planet, area) — used only by the drop-miss branch
+    // below to tell a drop back where the unit started (a cancel) from a genuinely illegal drop
+    // (an error). `fromAreaIndex` is set at pointer-down by the per-unit drag-identity work
+    // (`UnitGroupTokens.tsx`); inert (both fields `undefined`) for any other drag kind, where
+    // this branch never fires anyway (`payload.kind !== 'unitGroup'`).
+    const dragOrigin: UnitDropOrigin = { planetId: drag.fromPlanet ?? undefined, areaIndex: drag.fromAreaIndex }
     // Start the floating token at the source anchor. Planet-area drop targets are
     // compound (`<planetId>#area<i>`), so fall back to the first area target of the source
     // planet when there's no exact match; route drop targets ARE their own id, so the
@@ -99,6 +141,24 @@ export function useDragToken(): DragTokenState {
           from: payload.from,
           groundPos: g ? { x: g.x, z: g.z } : undefined,
         })
+      } else if (payload.kind === 'unitGroup') {
+        // [Iter. 6, A2 — docs .../iteration6/02-mobilize-drag.md §3.2] Nothing accepted the
+        // release. Resolve where the player AIMED, accepts-blind, so live mode can say so
+        // instead of the token just snapping back mutely — UNLESS that's the drag's own
+        // starting area, which is a cancel, not an error (§3.2.1's drop-in-place trap:
+        // `nearestValidTarget`'s origin-skip can't fire for a unit drag, since a bare planet id
+        // never equals a compound `planet#areaN` target id).
+        //
+        // This is the TWO-way version of the split (commit / drag-missed-so-toast). Doc 08
+        // §4.1 adds a THIRD outcome later (a plain click, release ≈ press point, opens the
+        // destroy chooser instead of toasting) — for now a click is protected from a false toast
+        // only by the drop-in-place guard below, since a click's release resolves to this same
+        // origin area. Whichever of A2 (this) and Stream F lands second owns making that
+        // three-way split explicit (`isClickNotDrag`/`DRAG_THRESHOLD_PX`) — this branch is where
+        // it goes.
+        const g = groundRef.current
+        const miss = g ? resolveUnitDropMiss(g, useUiStore.getState().dropTargets, dragOrigin, DROP_SNAP_RADIUS) : null
+        if (miss) reportUnitDropMiss(payload, miss.toPlanetId, miss.toAreaIndex)
       }
       // Invalid drop -> no onDrop -> token snaps back (its on-planet chip re-appears).
       useUiStore.getState().setDrag(null)

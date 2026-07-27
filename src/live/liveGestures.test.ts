@@ -22,6 +22,7 @@ import {
   liveAcceptsUnitDrop,
   liveLabelCtx,
   liveModeActive,
+  reportUnitDropMiss,
   routeMarkerDraggable,
   submitBuildBasePlacement,
   submitBuildDrop,
@@ -80,6 +81,43 @@ describe('liveGestures live-mode gate', () => {
     expect(routeMarkerDraggable()).toBe(true)
     useConsoleStore.setState({ activeSeat: 'p1' })
     expect(routeMarkerDraggable()).toBe(false)
+  })
+})
+
+// [Iter. 6, A2 — docs .../iteration6/02-mobilize-drag.md §3.2(c)] `reportUnitDropMiss` — the ONE
+// new reporter function this stream adds. `useDragToken.ts`'s pure `resolveUnitDropMiss` already
+// pins the drop-in-place exception (never calling this function for that case); these tests pin
+// the reporter's own two responsibilities: gate on live mode, and say WHAT (never WHY).
+describe('reportUnitDropMiss (Iter. 6, A2)', () => {
+  const payload = { kind: 'unitGroup', id: 'ug-tarsonis-a0-p1' }
+
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: null, mapLive: true, notices: [] })
+    useLiveToastStore.setState({ toasts: [] })
+  })
+
+  it('is a no-op in mock mode — no toast, no notice', () => {
+    reportUnitDropMiss(payload, 'braken', 2)
+    expect(useLiveToastStore.getState().toasts).toEqual([])
+    expect(useConsoleStore.getState().notices).toEqual([])
+  })
+
+  it('pushes exactly one toast + notice in live mode', () => {
+    useConsoleStore.setState({ activeSeat: 'p1' })
+    reportUnitDropMiss(payload, 'braken', 2)
+    expect(useLiveToastStore.getState().toasts.length).toBe(1)
+    expect(useConsoleStore.getState().notices.length).toBe(1)
+  })
+
+  it('states WHAT happened (destination named) and asserts no cause the server did not give', () => {
+    useConsoleStore.setState({ activeSeat: 'p1' })
+    reportUnitDropMiss(payload, 'braken', 2)
+    const message = useLiveToastStore.getState().toasts[0]!.lines.join(' ')
+    expect(message).toContain('braken')
+    expect(message).toContain('area 3') // toAreaIndex 2 -> 1-based "area 3" for the player
+    // Never guesses a cause the server didn't give (hookup guide §3.1) — no turn/order/capacity
+    // language anywhere in the message.
+    expect(message.toLowerCase()).not.toMatch(/turn|order|full|capacity/)
   })
 })
 
