@@ -1857,4 +1857,131 @@ classification the live one gets — an honest empty page where the mock catalog
 
 ---
 
+### 13.22 Iteration 6, Stream J4 — the shared `<inPlay>/<total>` + cost readout
+
+Doc `.../iteration6/12-inventory-overlay.md` §5 (M21). This milestone had two hard prerequisites,
+both landed just before it (doc `.../iteration6/13-upstream-and-mirror-work.md` §1/§4): `UnitId`
+gaining a real `owner` (still transitional — see below) and the projection carrying the catalog
+maximums (`Catalog.unitComponentCounts`/`moduleComponentCounts`/`moduleSpaceLimit`/
+`raceBuildComponentCounts`, `LocalPlayerState.moduleCounts`). What was still missing, and what this
+milestone adds, is the OTHER half of every pair — the real, per-game **in-play** counts — plus the
+shared component that renders both annotations.
+
+**The projection addition (`src/live/projection/projectView.ts`, `projectLocalPlayer`).** Two new
+`LocalPlayerState` fields, both OPTIONAL and left genuinely absent (never a fabricated `{}`/`0`) in
+mock mode, which has no wire `state.units`/`state.transports`/`state.bases` to count (doc 12 §8):
+
+```ts
+// engine/types.ts, LocalPlayerState
+unitCounts?: Record<UnitDefId, number>              // per unit type, RAW wire id (e.g. 'terran_marine')
+raceBuildCounts?: RaceBuildComponentCounts           // { worker, transport, base }
+```
+
+`unitCounts` is counted directly off the full `state.units` list — doc 12 §5.2's own instruction,
+*"count `state.units` where `id.owner === me && id.type === X`"* — keyed by the SAME raw,
+race-prefixed id `Catalog.unitComponentCounts`/`BuildableUnitDef.unitDefId` use, **not** the
+stripped model-registry id `PlanetState.unitGroups[].unitDefId` carries (`wireUnitTypeToDefId`'s
+own doc comment explains why those are two different id spaces — conflating them would key every
+lookup wrong). Ownership is read through `unitOwner`, `projectView.ts`'s existing TRANSITIONAL
+dual-shape helper for the doc 13 §1 `UnitId.owner` mirror gap — the SAME helper the per-planet
+unit-group loop already used, reused rather than duplicated, so this milestone adds no second
+owner comparison anywhere. `raceBuildCounts.worker` is the full pool (`available + unavailable` —
+the stock cap counts every worker, not just placed ones); `.transport`/`.base` are counted by real
+wire ownership (`TransportId`/`BaseId.owner`, which — unlike `UnitId` — already carry a real owner
+on today's wire, so neither needs a transitional helper at all).
+
+**The pure derivation layer (`src/hud/build/inPlayCount.ts`) — the API two later milestones
+consume, verbatim:**
+
+```ts
+export interface InPlayTotal {
+  inPlay: number
+  total: number
+}
+
+export function unitInPlayTotal(catalog: Catalog, localPlayer: LocalPlayerState, id: UnitDefId): InPlayTotal | undefined
+export function moduleInPlayTotal(catalog: Catalog, localPlayer: LocalPlayerState, race: Race, type: string): InPlayTotal | undefined
+export function moduleRaceInPlayTotal(catalog: Catalog, localPlayer: LocalPlayerState, race: Race): InPlayTotal | undefined
+
+export type RaceBuildKind = 'worker' | 'transport' | 'base'
+export function raceBuildInPlayTotal(catalog: Catalog, localPlayer: LocalPlayerState, race: Race, kind: RaceBuildKind): InPlayTotal | undefined
+```
+
+Every function is pure, total, and returns `undefined` — never a guessed number — whenever either
+half of the pair is genuinely unknown. Two DIFFERENT absence rules coexist on purpose, and both are
+pinned in `inPlayCount.test.ts`:
+
+- **`total` absent from the catalog** (several pre-existing tests hand-build a whole `Catalog`
+  literal without these Iteration-6 fields, and this iteration's own bar forbids editing them) →
+  `undefined`, always.
+- **`unitCounts`/`raceBuildCounts` absent as a WHOLE MAP** (mock mode, which never projects
+  either) → ALSO `undefined`, even if the catalog max is known — showing `0/6` there would
+  contradict the mock map's own real unit tokens. This is stricter than the already-shipped
+  `moduleCounts` (Stream U2): an entry simply missing from a PRESENT map is treated as a real,
+  server-sourced zero (`moduleInPlayTotal` keeps that looser rule, since mock already populates
+  `moduleCounts` as an honest `{}` — changing that convention wasn't this milestone's to make).
+
+**The component layer (`src/hud/build/InventoryReadout.tsx`):**
+
+```tsx
+export function CostReadout({ cost }: { cost: ResourceCost }): JSX.Element
+export function InPlayCount({ count }: { count: InPlayTotal | undefined }): JSX.Element | null
+```
+
+`<CostReadout>` is `<mineralIcon><cost> <gasIcon><cost>`, built from the Staging area's own
+`crystal-blank.png`/`gas-blank.png` icons and the pinned `--resource-crystal-accent`/
+`--resource-gas-accent` CSS vars — no new assets, no new colours, per doc 12 §5.1. Each value
+carries a `title` built from `RESOURCE_LABEL` (*"Minerals"*, never *"Crystal"*) for the wording
+guardrail, without cluttering the compact tile visually with full text labels. `<InPlayCount>`
+renders `{inPlay}/{total}`, or literally nothing (`null` — not an empty wrapper) when handed
+`undefined`.
+
+**A documented deviation from doc 12 §5.1's literal wording.** The doc asks to *"promote
+`CostReadout` out of `BuildingModal.tsx` … into a shared component used by all three pages, switched
+to the icon images. One implementation, one place to change."* Two of `BuildingModal.tsx`'s existing
+consumers — `TechnologyPage` and the card-funded `CardFundedTechnologyPage` — have PRE-EXISTING
+pinned tests (`BuildingModal.technology.test.tsx`, `BuildingModal.cardFundedTechnology.test.tsx`)
+that assert the OLD glyph `textContent` verbatim (`'1◆ 0▲'`, via the `.build-purchase-tile__cost`
+class), and this iteration's own bar forbids editing a pre-existing test. Full unification would
+require touching both. Resolution: `BuildingModal.tsx` keeps its old glyph component, renamed
+`LegacyCostReadout` and scoped to exactly those two Technology-page call sites (unchanged DOM,
+pinned tests untouched); every OTHER consumer — `PurchaseTile` (buildings/modules/base, a
+completely separate render path with no such pin) and, going forward, Inventory page 1's unit
+tiles — uses `InventoryReadout.tsx`'s icon-based `CostReadout` instead. **Not** the "one
+implementation" the doc asked for; recorded here rather than silently left inconsistent, and worth
+finishing once a later milestone is free to touch those two test files.
+
+**Wired in, minimally, on the two page-2 areas this milestone safely owns.** Doc 12 §4 names
+`<inPlay>/<total>` for Modules and Base (not Buildings — a maxed building shows *"Max Level"*
+instead, a different, later concern). `BuildingsModulesPage`'s module tiles now pass
+`moduleInPlayTotal(catalog, localPlayer, offer.race, offer.type)`; `BasePage`'s tile now passes
+`raceBuildInPlayTotal(catalog, localPlayer, race, 'base')`. **Inventory page 1 (Units) is
+deliberately NOT touched here** — a different implementer is rebuilding it in parallel (doc
+`.../iteration6/README.md`'s M20) and was told to leave a seam for this readout rather than build
+its own; `unitInPlayTotal`/`raceBuildInPlayTotal('worker'|'transport')` plus `<InPlayCount>` are
+that seam, ready to import.
+
+**The hard rule this milestone was warned it could break, and didn't.** `<inPlay>/<total>` is a
+projection readout, never a legality check: nothing in `inPlayCount.ts` or `InventoryReadout.tsx`
+compares `inPlay` to `total` to decide anything, greys anything out, or reads `legal`. Draggability
+stays exactly what §1.1.1 (§13.20's reversal #2) already established — unconditional except for the
+structurally-locked case, decided entirely elsewhere.
+
+**Mind Control** (the documented exception to `UnitId.owner` being a mint-time fact, doc 13 §1) is
+not special-cased anywhere in this milestone's code — `unitCounts` simply counts whatever
+`unitOwner` says each `state.units` entry belongs to on the CURRENT snapshot, so a Mind-Controlled
+unit is counted for its current, not original, owner automatically, with no extra logic.
+
+**Tests**: `src/hud/build/inPlayCount.test.ts` (13 cases — the pairing logic, both absence rules,
+per-type and race-headline module sums, all three `raceBuildInPlayTotal` kinds);
+`src/hud/build/InventoryReadout.test.tsx` (5 cases — `<InPlayCount>` renders nothing for `undefined`
+and a real element for a genuine zero, `<CostReadout>`'s icon markup and `RESOURCE_LABEL` wording);
+`src/live/projection/projectView.test.ts` gained a `unitCounts`/`raceBuildCounts` block against the
+shared fixture, PLUS a dual-shape pair mirroring the existing `unitOwner` block exactly — one test
+against today's wire (`Unit.controller`), one against a hand-reshaped payload simulating the
+post-re-pin wire (`UnitId.owner`), both asserting the identical `unitCounts` output, pinning that
+this milestone's counting survives the `UnitId` mirror-fix transition doc 13 §1 describes.
+
+---
+
 [← 12 · The live map](./12-live-map.md) · [Overview](../ui-design.md)

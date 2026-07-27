@@ -144,6 +144,12 @@ import {
   TECHNOLOGY_UNLOCK_GROUP,
 } from './buildAvailability'
 import type { RosteredUnitGroup } from './buildAvailability'
+// [Iteration 6, Stream J4, doc 12 §5] The shared `<inPlay>/<total>` + icon-based cost readout —
+// see `InventoryReadout.tsx`'s header for why `CostReadout` here is a DIFFERENT component from
+// this file's own `LegacyCostReadout`.
+import { CostReadout, InPlayCount } from './InventoryReadout'
+import { moduleInPlayTotal, raceBuildInPlayTotal } from './inPlayCount'
+import type { InPlayTotal } from './inPlayCount'
 
 /** One labelled roster section on the Units page — a building track (heading: that track's own
  *  building's printed name) or the technology group (`buildAvailability.TECHNOLOGY_UNLOCK_GROUP`).
@@ -281,9 +287,19 @@ function UnitsPage({
   )
 }
 
-/** A small `◆N ▲N` cost readout — the same symbol vocabulary `StagingModal.tsx`'s per-item
- *  hover chip already uses (no new arithmetic, no new icon set). */
-function CostReadout({ cost }: { cost: { crystal: number; gas: number } }) {
+/**
+ * A small `◆N ▲N` cost readout — the same symbol vocabulary `StagingModal.tsx`'s per-item hover
+ * chip already uses. **Deliberately NOT unified with `InventoryReadout.tsx`'s icon-based
+ * `CostReadout`** (Iteration 6, Stream J4, doc 12 §5.1's "one implementation" ask): the two
+ * consumers left below (`TechnologyPage`/`CardFundedTechnologyPage`) have PRE-EXISTING pinned
+ * tests (`BuildingModal.technology.test.tsx`, `BuildingModal.cardFundedTechnology.test.tsx`) that
+ * assert this exact glyph `textContent` (`'1◆ 0▲'`, etc.) via the `.build-purchase-tile__cost`
+ * class, and this milestone's own bar forbids editing a pre-existing test. Kept, scoped to exactly
+ * those two pages; `PurchaseTile` below (buildings/modules/base — a SEPARATE render path with no
+ * such pin) uses the shared icon-based component instead. See `InventoryReadout.tsx`'s header for
+ * the full story.
+ */
+function LegacyCostReadout({ cost }: { cost: { crystal: number; gas: number } }) {
   return (
     <span className="build-purchase-tile__cost">
       {cost.crystal}◆ {cost.gas}▲
@@ -291,8 +307,11 @@ function CostReadout({ cost }: { cost: { crystal: number; gas: number } }) {
   )
 }
 
-/** One purchasable tile (building or module): the flat `<ImageTile>` (doc 09 §11.1 — flat art in
- *  the modal, the real model lives in the parking canvas) plus its printed name/cost. */
+/** One purchasable tile (building, module, or base): the flat `<ImageTile>` (doc 09 §11.1 — flat
+ *  art in the modal, the real model lives in the parking canvas) plus its printed name/cost, and
+ *  (Iteration 6, Stream J4, doc 12 §5.2) its `<inPlay>/<total>` — modules and base carry one;
+ *  buildings don't (they show "Max Level" instead, a different, later milestone's concern), so
+ *  callers simply omit `inPlay` there and `<InPlayCount>` renders nothing. */
 function PurchaseTile({
   label,
   cost,
@@ -301,6 +320,7 @@ function PurchaseTile({
   buildingDefId,
   moduleDefId,
   color,
+  inPlay,
 }: {
   label: string
   cost: { crystal: number; gas: number }
@@ -309,9 +329,11 @@ function PurchaseTile({
   buildingDefId?: string
   moduleDefId?: { race: Race; type: ModuleType }
   color: string
+  inPlay?: InPlayTotal
 }) {
   return (
     <div className="build-purchase-tile">
+      <InPlayCount count={inPlay} />
       <ImageTile kind={kind} label={label} color={color} src={src} buildingDefId={buildingDefId} moduleDefId={moduleDefId} />
       <CostReadout cost={cost} />
     </div>
@@ -332,6 +354,11 @@ function BuildingsModulesPage({ color, leaderSlug }: { color: string; leaderSlug
   const moduleOffers = useModulesOnOffer()
   const buildingsCatalog = useGameStore((s) => s.catalog.buildings)
   const modulesCatalog = useGameStore((s) => s.catalog.modules)
+  // [Iteration 6, Stream J4, doc 12 §5.2] Modules carry a real `<inPlay>/<total>` — buildings
+  // don't (doc 12 §4: a maxed building shows "Max Level" instead, a later milestone's concern), so
+  // only the module tile below is passed an `inPlay` prop.
+  const catalog = useGameStore((s) => s.catalog)
+  const localPlayer = useGameStore((s) => s.localPlayer)
 
   return (
     <>
@@ -392,6 +419,7 @@ function BuildingsModulesPage({ color, leaderSlug }: { color: string; leaderSlug
                 cost={moduleCost(offer, modulesCatalog)}
                 src={src}
                 color={color}
+                inPlay={moduleInPlayTotal(catalog, localPlayer, offer.race, offer.type)}
               />
             )
           })}
@@ -413,23 +441,46 @@ function BuildingsModulesPage({ color, leaderSlug }: { color: string; leaderSlug
  * degrading to the raw two-sided scan only if this leader's `base.jpg` somehow isn't in that
  * table (never true today: all six leaders are covered).
  */
-function BasePage({ color, leaderSlug, raceCosts }: { color: string; leaderSlug: LeaderSlug; raceCosts: RaceBuildCosts }) {
+function BasePage({
+  race,
+  color,
+  leaderSlug,
+  raceCosts,
+}: {
+  race: Race
+  color: string
+  leaderSlug: LeaderSlug
+  raceCosts: RaceBuildCosts
+}) {
   const src = moduleBaseFrontCropRect(leaderSlug, 'base.jpg')
     ? baseMarkerFrontArt(leaderSlug)
     : baseMarkerArt(leaderSlug)
+  // [Iteration 6, Stream J4, doc 12 §5.2] Base's `<inPlay>/<total>` — the worker/transport/base
+  // maximums live in `Catalog.raceBuildComponentCounts`, the in-play counterpart in
+  // `LocalPlayerState.raceBuildCounts` (see `projectView.ts`'s derivation for exactly what each
+  // counts).
+  const catalog = useGameStore((s) => s.catalog)
+  const localPlayer = useGameStore((s) => s.localPlayer)
   return (
     <div className="build-modal__units">
       <h3 className="build-modal__subtitle">Base</h3>
       <div className="build-modal__unit-grid">
-        <PurchaseTile kind="base" label="Base" cost={raceCosts.base} src={src} color={color} />
+        <PurchaseTile
+          kind="base"
+          label="Base"
+          cost={raceCosts.base}
+          src={src}
+          color={color}
+          inPlay={raceBuildInPlayTotal(catalog, localPlayer, race, 'base')}
+        />
       </div>
     </div>
   )
 }
 
 /** A resource-cost readout matching the doc's exact wording (§3's "Recommended shape") —
- *  "N conquest point(s) — M mineral(s), K gas". Deliberately plain text, not `CostReadout`'s
- *  ◆/▲ glyphs: those live inside a purchasable tile's cost line, and this isn't one (doc 11 §3 —
+ *  "N conquest point(s) — M mineral(s), K gas". Deliberately plain text, not a purchasable tile's
+ *  cost-line glyphs/icons: those live inside a tile's cost line, and this isn't one (doc 11 §3 —
  *  "the right-hand modal has no tile list to render: nothing is being bought"). */
 function strategyCostLine(cost: ResourceCost, conquestPoints: number): string {
   const cp = `${conquestPoints} conquest point${conquestPoints === 1 ? '' : 's'}`
@@ -539,7 +590,7 @@ function TechnologyPage({ color }: { color: string }) {
         {offers.map((offer) => (
           <div className="build-purchase-tile" key={offer.techName}>
             <TechnologyTile techName={offer.techName} color={color} />
-            {offer.cost && <CostReadout cost={offer.cost} />}
+            {offer.cost && <LegacyCostReadout cost={offer.cost} />}
           </div>
         ))}
         {offers.length === 0 && <p className="build-modal__empty">no technologies available this order</p>}
@@ -579,7 +630,7 @@ function CardFundedTechnologyPage({ color }: { color: string }) {
         {offers.map((offer) => (
           <div className="build-purchase-tile" key={offer.techName}>
             <TechnologyTile techName={offer.techName} color={color} />
-            {offer.price && <CostReadout cost={offer.price} />}
+            {offer.price && <LegacyCostReadout cost={offer.price} />}
           </div>
         ))}
       </div>
@@ -662,7 +713,7 @@ export function BuildingModal({
       )}
       {cardFundedPage && <CardFundedTechnologyPage color={color} />}
       {effectivePage === 'UPGRADES' && <BuildingsModulesPage color={color} leaderSlug={leaderSlug} />}
-      {effectivePage === 'BASE' && <BasePage color={color} leaderSlug={leaderSlug} raceCosts={raceCosts} />}
+      {effectivePage === 'BASE' && <BasePage race={race} color={color} leaderSlug={leaderSlug} raceCosts={raceCosts} />}
       {isStrategy && <StrategyPage />}
       {technologyPage && <TechnologyPage color={color} />}
 
