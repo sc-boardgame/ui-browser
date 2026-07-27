@@ -749,8 +749,12 @@ became a **multi-matcher resolver**: it builds one `UnitDropGesture` (the legal 
 index, the wire view, the drop planet/area, plus the dragged `UnitId` and source planet resolved
 *once* via `commandBridge`'s `draggedUnitOf`/`sourceUiPlanetOf`) and hands it to every entry of
 `UNIT_DROP_MATCHERS` in turn, offering the **union** of what they select. Today that list is
-Move/Transport + Retreat; `UseRecall`/`LiftBase` (doc 04) append to it without touching
-`src/scene/**` at all. Two properties keep the union safe and every new entry must preserve them:
+Move/Transport + Retreat + `UseRecall` (doc 04 §2, §12.4.10) — the third entry appends to it
+without touching `src/scene/**` at all, the whole point of routing every unit-drop gesture through
+one resolver. `LiftBase` (doc 04 §3, §12.4.11) does NOT append here — its token is a separate
+`DragKind` ('base', not 'unitGroup'), so it is resolved by its own pair of functions outside this
+list, and does touch `src/scene/**` (a new draggable token). Two properties keep the union safe and
+every new `UNIT_DROP_MATCHERS` entry must preserve them:
 matchers are **disjoint by command `@type`** (so no candidate can appear twice and no
 de-duplication is needed) and **pure, presence-only, order-independent** (ordering between them is
 presentation, never precedence). `liveAcceptsUnitDrop` calls the same `unitDropCandidates`
@@ -926,6 +930,124 @@ console's editor mailbox that non-`editable` commands otherwise skip entirely.
 console ▸" row (§12.4.5) still renders on the destroy chooser, exactly like every other chooser —
 the maintainer's stated direction is that the console should not be required in a finished game, so
 this is a legacy escape hatch to retire deliberately later, not a gap in this feature.
+
+#### 12.4.10 `UseRecall` — a third entry in the shared unit-drop resolver (Iteration 6, Stream C, doc .../iteration6/04-other-movers.md §2)
+
+`UseRecall`'s wire fields are byte-identical to `MoveUnit`'s (`player, order, unit, destAreaIndex`)
+— a trap, not a shortcut. Recall's own source planet is **unconstrained**
+(`LegalCommandGenerator.java` offers it for a unit on *any* planet the player controls), so
+`matchUnitDrop`'s same-planet-as-source branch (§12.4.1) would silently exclude the interesting
+case: recalling a unit from across the galaxy. `matchRecallDrop` is therefore **not** a copy of
+`matchUnitDrop` — it mirrors `matchBuildUnitDrop` (§12.4.6) instead: it takes the wire
+`WirePlayerView`, not `ProjectionIndex`, confirms the drop planet **is** the currently-open
+`MobilizeFrame`'s planet (`top['@kind'] === 'MobilizeFrame'`, `top.planet`), and only then filters
+`legal` by the dragged unit's identity (`idKey`) and `destAreaIndex`. The frame gate is the same
+false-positive guard `matchBuildUnitDrop` uses for `BuildUnit` — area indices are not globally
+unique, so "destAreaIndex matches" alone would happily match the wrong planet's area 1.
+
+`matchRecallDrop` is a **fourth** — sorry, **third** — entry in `UNIT_DROP_MATCHERS` (§12.4.8),
+appended after Move/Transport and Retreat with no change to `AreaMarkers.tsx`'s `onDrop`. When both
+a `MoveUnit` and a `UseRecall` are legal for the same drop, the resolver correctly opens the
+chooser — a real ambiguity ("move here" vs. "recall here"), never a duplicate: the two commands
+consume different resources (`MobilizeFrame.recallUsed` caps Recall at once per order; nothing here
+reads that field, since the presence check over `legal` already reflects it — an already-used
+Recall is simply absent from `legal`).
+
+**`MobilizeFrame`'s field names were verified, not assumed.** Doc 04 §2 explicitly warned that the
+`@kind`/`planet` names sketched there might drift from `sc-console/core`'s actual frame types (the
+same risk class `matchBuildUnitDrop`'s `'BuildFrame'` string once carried) — they were read from
+`view.d.ts` before this matcher was written and matched the sketch exactly (`'@kind':
+'MobilizeFrame'`, `planet: PlanetId`); no drift found.
+
+**Unreachable in live testing, by design of the ability itself — not a gap in this feature.**
+`UseRecall` needs a Protoss Arbiter on the board plus the Recall technology researched, a
+combination this repo's live-verification passes have not reached. Following the precedent already
+set for `ConnectBar`'s cross-server reconnect path (§12.11): `matchRecallDrop` is **unit-tested
+only, not live-verified** — pure tests in `commandBridge.test.ts` pin the false-positive guard, the
+"no open frame", "no dragged unit", and "wrong area" empty cases, and the cross-planet case
+`matchUnitDrop` would have dropped; `liveGestures.test.ts` pins the resolver offering Move + Recall
+together. No live-play claim is made anywhere for this specific gesture.
+
+A defensive note worth recording: `matchRecallDrop`/`matchLiftBase` (§12.4.11) both read the open
+frame through `safeTopFrame`, a one-line wrapper around `sc-console/core`'s `topFrame` that
+tolerates a `wireView` whose `state.flow` isn't populated (`topFrame` itself indexes straight into
+`view.state.flow.stack` with no guard). A real projected view always has this; the wrapper exists
+because `matchRecallDrop` runs on **every** unit drop (it is now permanently in
+`UNIT_DROP_MATCHERS`), including test fixtures written before any matcher read `wireView` at all —
+an incomplete precondition degrades to "found nothing", the same posture every other matcher in
+this file takes toward a precondition it cannot verify.
+
+#### 12.4.11 `LiftBase` — the one new draggable token (Iteration 6, Stream C, doc .../iteration6/04-other-movers.md §3)
+
+The base marker (`scene/map/tokens/BaseMarker.tsx`, rendered by `Planet.tsx` snapped to its own
+area centroid, exactly like a unit token) existed since Iteration 2 but was never draggable — the
+same starting position `BuildableUnits` tiles were in before hookup Phase 3 M4. This stream makes it
+draggable in live mode, for `LiftBase` (Terran only; same planet; destination must be *genuinely
+friendly*, a distinction the client never evaluates, only renders).
+
+**A new `DragKind`, not a `UNIT_DROP_MATCHERS` entry.** Unlike Recall, a base token drag is
+**scene-native** (`useUiStore.drag`/`useDragToken`, the same machinery as a unit-group drag) but
+carries a *different* kind, `'base'`, because the dragged thing is never a `'unitGroup'` — so it
+never reaches `unitDropCandidates`/`submitUnitDrop` at all. `DragKind` gained the member in **both**
+of its hand-synced homes, `scene/dnd/types.ts` and `state/uiStore.ts` (each file's own header
+already says they are kept in sync manually) — the pair is now guarded by a runtime test
+(`scene/dnd/dragKindSync.test.ts`) that fails if either union gains or loses a member the other
+doesn't also carry, doc 04 §5's third named load-bearing test for this iteration.
+
+**No `BaseId` is ever named, and that is the design, not a gap.** `projectView.ts` projects a
+planet's base as `{ownerId, areaIndex}` — no id — and the obvious fix (a `baseIdByUiPlanet` lookup,
+the same shape §12.4.9 added for destroy) turns out to be unnecessary: at most one base exists per
+planet (`BaseAlreadyOnPlanet`), and `matchLiftBase` is already gated on the open `MobilizeFrame`'s
+own planet, so filtering `legal` by `destAreaIndex` alone can never cross-match a different planet's
+base. The drag's own `entityId` is simply the **ui planet id** — a base has no identity of its own
+to drag, only a planet to drag *from*.
+
+**The five edits, and where each one lives:**
+
+```
+scene/dnd/types.ts, state/uiStore.ts   DragKind gains 'base' (hand-synced, now test-guarded)
+BaseMarker.tsx                          pointer-down → setDrag({entityId: planetId, kind: 'base',
+                                         fromPlanet: planetId}) — live mode only; mirrors
+                                         UnitGroupTokens.tsx's handler (button guard,
+                                         stopPropagation); coexists with Planet.tsx's existing
+                                         onClick destroy wrapper (§12.4.9) the same way
+                                         OrderSlots.tsx already combines a stop-propagation-only
+                                         onPointerDown with an onClick on one element
+DragLayer.tsx                           case 'base': floats a look-alike <BaseMarker> for the
+                                         origin planet's owner — no ref/emissive highlight (that
+                                         prop shape belongs to UnitModel/RouteMarkerToken, not
+                                         BaseMarker), a deliberate scope call
+AreaMarkers.tsx                         accepts/onDrop grows a 'base' branch alongside 'buildUnit',
+                                         routing to matchLiftBase / submitLiftBaseDrop
+commandBridge.ts, liveGestures.ts       matchLiftBase (frame-gated, mirrors matchRecallDrop
+                                         exactly) + liveAcceptsLiftBaseDrop/submitLiftBaseDrop
+                                         (mirrors liveAcceptsBuildDrop/submitBuildDrop's shape —
+                                         hot-path predicate + resolve-and-act, no confirm hop:
+                                         LiftBase carries no editable aspect)
+```
+
+**Coexisting with the destroy click, verified by construction, not by a component test.** Planet.tsx
+already wraps `<BaseMarker>` in a live-mode-only `<group onClick={...}>` for destroy (§12.4.9); this
+stream adds a pointer-down *inside* `BaseMarker.tsx` on the same rendered mesh. The two do not
+conflict for the same reason `OrderSlots.tsx`'s top order token already combines both on one
+element: the browser's `click` event and this repo's own `window.pointermove`/`pointerup` drag
+listeners are independent systems reacting to the same underlying pointer events, so a genuine click
+(press, release, no meaningful travel) still fires `onClick` even though the pointer-down also armed
+`uiStore.drag`. This repo has no react-three-fiber component-render test harness (confirmed while
+building this stream — every existing `scene/**` test exercises pure, three-independent logic, never
+a mounted `<mesh>`), so this claim is verified by the established pattern, not by a new test; the
+regression proof for "mock mode stays inert" is the existing `baseMarkerAssets`/`baseMarkerGeometry`/
+`baseMarkerOwner` test files passing **unmodified**.
+
+**No pre-drop highlight ring specific to LiftBase, and that is a deliberate scope call, not an
+oversight.** `AreaMarkers.tsx`'s per-area glow (§12.4.3) is driven by two precomputed hooks,
+`useBuildDropHighlight`/`useUnitDropHighlight`; a third, `useLiftBaseDropHighlight`, was not added.
+A base drag still gets baseline feedback for free: `DragLayer.tsx`'s own single-nearest-target ring
+(`highlightId`, computed by `useDragToken`'s hit-test, kind-agnostic) already renders under the
+cursor for **any** scene-native drag, including `'base'` — the same level of feedback a `'unitGroup'`
+drag had before A3 added the all-legal-areas-at-once highlight. Given `LiftBase`'s own documented low
+value (doc 04 §3.4: "Terran-only and rare … the lowest value of the four built ones"), matching A3's
+richer highlight was judged not worth a fourth hook for this iteration.
 
 ### 12.5 The confirm handoff (`src/live/confirmHandoff.ts`)
 
