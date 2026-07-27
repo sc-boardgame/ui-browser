@@ -9,6 +9,13 @@
  * looks up the group and renders a `UnitModel` (the real per-race model, [B2]); 'routeMarker'
  * looks up the placeholder route marker and renders a `RouteMarkerToken` look-alike instead —
  * see RouteMarkerToken.tsx's header comment for the full shared A5/B3 contract.
+ *
+ * [Iter. 6, Stream C, doc 04 §3.3] 'base' looks up the ORIGIN planet (`drag.entityId` — a base
+ * has no id of its own, see `BaseMarker.tsx`'s header) and renders a look-alike `<BaseMarker>`
+ * with no `planetId` prop (the floating copy is never itself draggable), wrapped in the plain
+ * `<group ref={floatRef}>` `useFrame` above already updates — `BaseMarker` doesn't accept a ref or
+ * an emissive prop the way `UnitModel`/`RouteMarkerToken` do, so this case doesn't route through
+ * the `emissiveIntensity` highlight the other two cases share (a scope call, not an oversight).
  */
 import { useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
@@ -24,6 +31,8 @@ import { makeOwnerVisuals } from './ownerColor'
 import { UnitModel } from './tokens/UnitModel'
 import { unitModelScale, unitModelUrl } from './tokens/unitModels'
 import { RouteMarkerToken } from './tokens/RouteMarkerToken'
+import { BaseMarker } from './tokens/BaseMarker'
+import { resolveBaseMarkerLeaderSlug } from './tokens/baseMarkerOwner'
 
 export function DragLayer() {
   const { active, groundRef, highlightId } = useDragToken()
@@ -78,6 +87,17 @@ export function DragLayer() {
           emissive={DROP_HIGHLIGHT_COLOR}
           emissiveIntensity={emissiveIntensity}
         />
+      )
+      break
+    }
+    case 'base': {
+      const planet = planets.find((p) => p.id === drag.entityId)
+      if (!planet?.base) return null
+      const leaderSlug = resolveBaseMarkerLeaderSlug(players, planet.base.ownerId)
+      floatingToken = (
+        <group ref={floatRef}>
+          <BaseMarker leaderSlug={leaderSlug} position={{ x: 0, z: 0 }} />
+        </group>
       )
       break
     }

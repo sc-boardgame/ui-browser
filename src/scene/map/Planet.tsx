@@ -182,6 +182,7 @@ export function Planet({
           <BaseMarker
             leaderSlug={baseLeaderSlug}
             position={areas[Math.min(planet.base.areaIndex ?? 0, areas.length - 1)].local}
+            planetId={planet.id}
           />
         </group>
       )}

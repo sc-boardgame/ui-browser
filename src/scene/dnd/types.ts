@@ -16,8 +16,13 @@ import type * as THREE from 'three'
  *  `BuildableUnits` tile dragged onto a planet area. Unlike the other kinds it never flows through
  *  `useUiStore.drag`/`useDragToken` (that's the scene-native token-drag orchestrator; the DOM drag
  *  lives in `hud/bottom/BuildableUnits.tsx` + `live/buildDrop.ts`) — it only ever appears as an
- *  `AreaDropTarget.accepts`/`onDrop` payload kind, mirrored in `state/uiStore.ts`'s `DragKind`. */
-export type DragKind = 'unitGroup' | 'order' | 'card' | 'routeMarker' | 'buildUnit'
+ *  `AreaDropTarget.accepts`/`onDrop` payload kind, mirrored in `state/uiStore.ts`'s `DragKind`.
+ *  'base' (Iteration 6, Stream C, doc 04 §3.3) — the planet's `BaseMarker` token, draggable in
+ *  live mode only (`LiftBase`). A scene-native drag like 'unitGroup', so it DOES flow through
+ *  `useUiStore.drag`/`useDragToken`; `AreaMarkers.tsx`'s `accepts`/`onDrop` branch on it exactly
+ *  as they already do for 'buildUnit', routing to `matchLiftBase` instead of `matchUnitDrop`'s
+ *  `UNIT_DROP_MATCHERS`. */
+export type DragKind = 'unitGroup' | 'order' | 'card' | 'routeMarker' | 'buildUnit' | 'base'
 
 export type DropTargetId = string
 

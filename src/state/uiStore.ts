@@ -22,8 +22,11 @@ import type { CardId, PlanetId } from '../engine/types'
  *  'buildUnit' (hookup Phase 3, M4, doc 03 §3.5): the ONE DOM->scene drop this phase adds — a
  *  `BuildableUnits` tile dragged onto a planet area. Never carried by `DragState` (that's a
  *  scene-native drag concept; the DOM drag lives entirely in `hud/bottom/BuildableUnits.tsx` +
- *  `live/buildDrop.ts`), only by the `{kind,id}` payload shape `DropTarget.accepts`/`onDrop` see. */
-export type DragKind = 'unitGroup' | 'order' | 'card' | 'routeMarker' | 'buildUnit'
+ *  `live/buildDrop.ts`), only by the `{kind,id}` payload shape `DropTarget.accepts`/`onDrop` see.
+ *  'base' (Iteration 6, Stream C, doc 04 §3.3): the planet's `BaseMarker` token, draggable in live
+ *  mode only. UNLIKE 'buildUnit' it IS carried by `DragState` — a scene-native drag started by
+ *  `BaseMarker.tsx`'s pointer-down, exactly like 'unitGroup' — for `LiftBase`. */
+export type DragKind = 'unitGroup' | 'order' | 'card' | 'routeMarker' | 'buildUnit' | 'base'
 
 export interface DragState {
   entityId: string

@@ -1,0 +1,52 @@
+/**
+ * Guards the hand-sync between `scene/dnd/types.ts`'s `DragKind` and its mirror in
+ * `state/uiStore.ts` (Iteration 6, Stream C, doc 04 §5's third named load-bearing test — the
+ * other two, the `memberIndex` fallback and the retreat collapse, belong to Streams A/B). Both
+ * files' own module headers say the two unions are kept in sync BY HAND because `state/uiStore.ts`
+ * is deliberately kept "three-independent" (no `three`/scene import) — nothing in the type system
+ * enforces that they agree, so a future entry appended to one and forgotten in the other would
+ * silently compile.
+ *
+ * The two `Record<DragKind, true>` object literals below are what actually catches that: if
+ * either `DragKind` union gains or loses a member, the CORRESPONDING literal fails to compile
+ * (TypeScript enforces a `Record<K, V>` literal is neither missing a key nor carrying an excess
+ * one) — so keeping this file green already forces both literals to track their own type exactly.
+ * `Object.keys(...)` then turns each literal into the actual runtime member list, and the test
+ * below is the one thing the type system CAN'T do on its own: prove the two lists — sourced from
+ * two independently-maintained literals — are the same SET. A test is cheaper than the next drift.
+ */
+import { describe, expect, it } from 'vitest'
+import type { DragKind as SceneDragKind } from './types'
+import type { DragKind as UiStoreDragKind } from '../../state/uiStore'
+
+// Exhaustive by construction (see header): missing or extra keys fail `tsc`, not just this test.
+const SCENE_DRAG_KINDS: Record<SceneDragKind, true> = {
+  unitGroup: true,
+  order: true,
+  card: true,
+  routeMarker: true,
+  buildUnit: true,
+  base: true,
+}
+
+const UI_STORE_DRAG_KINDS: Record<UiStoreDragKind, true> = {
+  unitGroup: true,
+  order: true,
+  card: true,
+  routeMarker: true,
+  buildUnit: true,
+  base: true,
+}
+
+describe('DragKind — scene/dnd/types.ts and state/uiStore.ts stay hand-synced (doc 04 §5)', () => {
+  it('both unions list exactly the same members', () => {
+    const sceneKinds = Object.keys(SCENE_DRAG_KINDS).sort()
+    const uiStoreKinds = Object.keys(UI_STORE_DRAG_KINDS).sort()
+    expect(uiStoreKinds).toEqual(sceneKinds)
+  })
+
+  it('includes the Iteration 6 addition, base, on both sides', () => {
+    expect(Object.keys(SCENE_DRAG_KINDS)).toContain('base')
+    expect(Object.keys(UI_STORE_DRAG_KINDS)).toContain('base')
+  })
+})
