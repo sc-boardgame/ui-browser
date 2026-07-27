@@ -520,6 +520,31 @@ already shipped — flagged here explicitly per doc 09 §6's own instruction, no
 See [`13-build-modal.md`](./13-build-modal.md) §13.12 and `src/hud/build/buildComposition.ts`'s
 `isSubmitRelease`.
 
+**Resolved by [sc-boardgame/ui-browser#9](https://github.com/sc-boardgame/ui-browser/issues/9)'s
+fix — two real defects reported from live play, both rooted in the sibling `rulesEngine`.** "The
+special build order does not allow to build something with one less resources": `rulesEngine`'s
+`LegalCommandGenerator` hardcoded `useSpecialDiscount=false` on every construction command, so
+`SPO-BG-060`'s discount was structurally unreachable by any client even though `BuildDecider`
+implemented it correctly all along (`rulesEngine` PR #5); this repo's own half,
+`src/live/buildPayment.ts`'s `selectConstructionPayment`, is what a client now needs to choose
+between the discounted/non-discounted candidate pair `legal-commands` can carry once that lands —
+see [`08-deviations.md`](./08-deviations.md) for the full account, including two bugs found while
+verifying it (a lone discounted candidate, and a `placementDrag.ts` `consume()` recompute bug that
+could permanently strand a spent worker as staged). "Resource depletion is not yet implemented /
+doesn't work on console or ui side — it doesn't give the option to build things": `canonicalPayment`
+never offered a force-mining payment, so no player could force-mine through any offered candidate
+(`rulesEngine` PR #6); and depletion itself was collapsed to a boolean client-side with no indicator
+anywhere. Now: `ResourceCardState.depletionState` (the fine-grained `NONE`/`PARTIALLY_DEPLETED`/
+`FULLY_DEPLETED`), a persistent per-card depletion badge in `ResourceModal`, a per-type worst-state
+badge in `ResourceSummaryPanel`, and a staging-mode force-mine consequence line
+(`live/paymentClassification.ts`'s `classifyStaging`, bridging the sibling `ui-console`'s new
+`classifyPayment`). **All three sibling-repo PRs this depends on (`rulesEngine` #5, #6; `ui-console`
+#3) are open and unmerged as of this writing** — see
+[`06-data-contracts.md`](./06-data-contracts.md)'s Issue #9 section. No client-side capacity clamp
+was added — deliberate, per this repo's standing "the client never enforces legality" policy; only
+the previous silence (no indication a staged assignment was about to force-mine or destroy a card)
+was closed, not the underlying permissiveness.
+
 **Other known gaps, consistent with the plan's explicit out-of-scope list**
 ([`08-open-questions-and-risks.md`](../../agents/tasks/implementation-init/08-open-questions-and-risks.md) §4): no responsive/mobile layout (desktop-landscape only,
 target minimum ~1280×720); no accessibility investment beyond basic `aria-label`s/roles; no

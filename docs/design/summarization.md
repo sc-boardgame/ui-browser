@@ -93,6 +93,53 @@ live over HTTP from Setup to `GAME_OVER`, exercising `PassResearchStep`, `PlayEv
 woven through this file, [`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md) (the
 console panel), and [`ui-design/10-known-limitations.md`](./ui-design/10-known-limitations.md).
 
+**Issue [sc-boardgame/ui-browser#9](https://github.com/sc-boardgame/ui-browser/issues/9)** — user
+report: "the special build order does not allow to build something with one less resources" and
+"resource depletion is not yet implemented / doesn't work on console or ui side." Both halves were
+real, and both root causes were in the sibling `rulesEngine`, not this repo: `LegalCommandGenerator`
+hardcoded `useSpecialDiscount=false` on all five construction commands and priced only at full
+`canonicalPayment`, so rule `SPO-BG-060`'s one-resource discount — correctly implemented in
+`BuildDecider` all along — was structurally unreachable by any client (rulesEngine PR #5); and
+`canonicalPayment` never offered a force-mining payment, so no player could ever force-mine through
+any "submit the offered candidate" path (rulesEngine PR #6). Sibling `ui-console`'s isomorphic core
+gained matching client-visible support in PR #3: `optionLine`/`tallyLine` stop clamping the
+overdraft away and now label the consequence (partial deplete / FULL DEPLETE / ILLEGAL), plus new
+additive exports `classifyPayment`/`PaymentOutcome`/`PaymentOption.depletion`. **As of this writing
+all three sibling-repo PRs (rulesEngine #5, #6; ui-console #3) are open, unmerged** — this repo's
+own fixes below depend on them landing (or at least being present in the sibling checkouts this
+repo's `prebuild` rebuilds `sc-console/core` from).
+
+This repo's own fix landed in two stacked PRs. **PR #10** (`fix/issue9-special-build-discount`):
+`src/live/buildPayment.ts` gained `selectConstructionPayment`, which every construction submit path
+in `liveGestures.ts` now routes through — prefer the non-discounted candidate at full staged price,
+fall to the discounted one only when staged is exactly one resource (mineral, then gas) short,
+because `BuildDecider.paysCost` accepts a full payment under `useSpecialDiscount:true` but
+`BuildApplier` burns the order's one-time discount from the raw request flag regardless of whether
+it was needed — submitting the discounted variant at full price would silently waste it. Two bugs
+turned up while verifying the empty-payment case (a 1-mineral item made FREE — issue #9's own
+scenario): `selectConstructionPayment` only tried the discount with exactly two candidates, missing
+a lone discounted candidate; and all six release handlers in `src/hud/build/placementDrag.ts`
+independently recomputed the payment against the FULL printed cost to decide what to `consume()`,
+which — once a smaller discounted payment existed — diverged, reported `insufficient`, skipped
+`consume()`, and left an already-spent worker permanently marked as staged. Fixed by threading the
+real `spent` map through `SubmitOutcome.ok.spent`. Also added: a `costHintLine` discount hint in the
+console's `PaymentEditor` (`paymentEditorHint.ts`, new) and matching wording in `contextBanner.ts`'s
+`BuildFrame` case, plus a `buildSpecialOrderInfo` note in the Build overlay
+(`buildStepFlow.ts`/`liveReact.ts`/`BuildingModal.tsx`) — all additive, byte-identical for a
+non-special order. Took the suite from 117 files/2130 tests to 118 files/2183 tests. **PR #13**
+(`feat/issue9-depletion-visibility`, stacked on PR #10): the raw `ResourceDepletionState` is now
+projected (`engine/types.ts`, `projectView.ts`) instead of collapsing to a boolean —
+`ResourceModal` shows a persistent per-card depletion badge plus a force-mine consequence line in
+staging mode (bridging the core's new `classifyPayment` via `live/paymentClassification.ts`, new),
+and `ResourceSummaryPanel` shows a per-type worst-state badge. `state/buildStaging.ts`'s header
+comment claiming no client-side capacity field existed was corrected (`projectView.ts` has mapped
+`value: def.capacity` all along) — no clamping was added, deliberately, per this repo's
+never-enforce-legality-client-side policy. Took the suite to **119 files/2220 tests**. See
+[`ui-design/06-data-contracts.md`](./ui-design/06-data-contracts.md),
+[`ui-design/08-deviations.md`](./ui-design/08-deviations.md),
+[`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md), and
+[`ui-design/12-live-map.md`](./ui-design/12-live-map.md) for the full as-built detail.
+
 ## What this project is
 
 `ui-browser` is a **visual + interaction prototype of the main screen** of a digital
@@ -147,7 +194,17 @@ npm test                # vitest run — 109 files, 1998 tests, all should pass 
                          # `areas.test.ts` for B1, `menuNav.test.ts`/`screenBuilders.test.ts`/
                          # `screenSelection.test.ts`/`contextBanner.test.ts`, `commandBridge.test.ts`,
                          # `liveGestures.test.ts`) — landing at the measured **109 files/1998 tests**
-                         # above; see 09-testing.md / 10-known-limitations.md)
+                         # above; see 09-testing.md / 10-known-limitations.md). Undocumented interim
+                         # work landed on `main` between that measurement and issue #9's fix (not
+                         # narrated here — this file wasn't kept current for it): this repo's own
+                         # pre-issue-9 baseline, measured directly on `main`, is **117 files/2130
+                         # tests**. Issue sc-boardgame/ui-browser#9's fix (see the top-of-file
+                         # paragraph) then took it to 118 files/2183 tests (PR #10,
+                         # `fix/issue9-special-build-discount`) and on to **119 files/2220 tests**
+                         # (PR #13, `feat/issue9-depletion-visibility`, measured on that branch) —
+                         # one wholly-new test file per PR (`paymentEditorHint.test.ts`,
+                         # `paymentClassification.test.ts`) plus roughly a dozen extended; see
+                         # 08-deviations.md / 09-testing.md.
 ```
 
 Toolchain (from `package.json`, `"version": "0.0.0"`, no `engines` pin): React 19.2, `three` 0.185,
@@ -206,7 +263,13 @@ src/
                                  `'staging'` mode, never `gameStore.placeWorkerOnResource`
     buildStaging.ts                — [Iter. 4, NEW] pure `stageWorker(staged, cardId, delta)` —
                                  clamped at 0, NO upper clamp (the server validates the payment;
-                                 see resourceLabels.ts's neighbor doc comment and hookup guide §3.1)
+                                 see resourceLabels.ts's neighbor doc comment and hookup guide §3.1).
+                                 [sc-boardgame/ui-browser#9] the module header's old "no capacity
+                                 field exists client-side" premise was stale — projectView.ts has
+                                 mapped `value: def.capacity` all along — corrected; the reason to
+                                 still not clamp is now the real one (staging past capacity is a
+                                 LEGAL, consequential force-mine up to two steps over, not always
+                                 illegal — see resourceModalPolicy.ts/paymentClassification.ts above)
 
   scene/                  — [SCENE] everything inside the one <Canvas>
     MapViewport.tsx           — the <Canvas>; Scene.tsx — camera/lights/layers
@@ -370,7 +433,11 @@ src/
                                       flex-direction: column); the duplicate "MODULES" placeholder stub
                                       is REMOVED; [Iter. 3.1, item 3] unavailableWorkerYOffsetPx nudges
                                       the "Unavailable Workers" number lower than "Worker Pool"; single
-                                      click target opening <Modal><ResourceModal/></Modal>; see resourceLayout.ts
+                                      click target opening <Modal><ResourceModal/></Modal>; see resourceLayout.ts;
+                                      [sc-boardgame/ui-browser#9] each of the crystal/gas fields now
+                                      shows a per-type worst-depletion badge (resourceLayout.ts's
+                                      worstDepletionOfType, reduced over the player's own real cards
+                                      of that type — additive, nothing renders when none are depleted)
     bottom/ResourceModal.tsx        — [Iter. 3, NEW] the resource cards in detail (reuses
                                       groupResources/stackOffset) + a worker-pool region; workers
                                       drag onto per-card snappoints via the common/dnd/* DOM DnD,
@@ -382,13 +449,32 @@ src/
                                       default headers are themselves worker drop targets, backed by
                                       `default-crystal`/`default-gas` ResourceCardState (isDefault:true,
                                       filtered out of the per-planet grid) via the unchanged
-                                      placeWorkerOnResource reducer + shared CardSnapOverlay
+                                      placeWorkerOnResource reducer + shared CardSnapOverlay;
+                                      [sc-boardgame/ui-browser#9] CardSnapOverlay now takes the WHOLE
+                                      card (not scattered id/type/value/workersPlaced fields) and
+                                      renders, in every mode, a depletion badge
+                                      (resourceLayout.ts's depletionLabel) when the card's own
+                                      depletionState isn't NONE, plus, in 'staging' mode only, a
+                                      force-mine consequence line (live/paymentClassification.ts's
+                                      classifyStaging, bridging the core's classifyPayment, +
+                                      resourceModalPolicy.ts's stagingForceMineHint/
+                                      isSevereForceMineOutcome) — surfaced, never enforced (see
+                                      state/buildStaging.ts below)
     bottom/resourceLayout.ts          — [Iter. 2] groupResources (per-planet crystal/gas grouping),
                                         stackOffset, STRIP_HEIGHT_PX (per-type, measured-aspect-derived)
                                         — now used by ResourceModal only; [Iter. 3, NEW] the compact
                                         panel's own field-geometry helpers: workerPoolHeightPx,
                                         resourceFieldHeightPx, workerPoolHalfCenters,
-                                        RESOURCE_FIELD_ANCHORS
+                                        RESOURCE_FIELD_ANCHORS; [sc-boardgame/ui-browser#9, NEW]
+                                        worstDepletionOfType (severity-ranked reduction over a
+                                        type's real, non-default cards) + depletionLabel
+                                        (ResourceDepletionState -> short label, undefined for NONE)
+    bottom/resourceModalPolicy.ts     — [Hookup Phase 3, NEW] the resource modal's live-mode/
+                                        build-overlay DnD gate (mock/staging/readonly — see
+                                        13-build-modal.md); [sc-boardgame/ui-browser#9, NEW]
+                                        stagingForceMineHint (outcome -> the per-card 'staging'-mode
+                                        text) + isSevereForceMineOutcome (DOUBLE_FORCE_MINE_FULL_DEPLETE/
+                                        ILLEGAL -> true, drives the red-vs-amber styling)
     common/                        — Card.tsx + useCardImage.ts (THE card model — preview/enlarge/
                                       load, reused everywhere; Card gained an additive
                                       `enlargeOnHover?` prop [Iter. 2] and a `forceEnlarged?` prop
@@ -443,7 +529,13 @@ src/
                                   [Iter. 4] track tabs + worker/transport tiles now render the
                                   PROCESSED front-face-only icons (below), not the raw two-sided
                                   scans; `ParkingCanvas`/`ParkingSpaceModal` thread a `leaderSlug`
-                                  for real marker art and drive the parking→map drag
+                                  for real marker art and drive the parking→map drag;
+                                  [sc-boardgame/ui-browser#9] `BuildingModal` renders a one-line
+                                  special-Build-order note (special vs. discount-already-used
+                                  wording) when `live/liveReact.ts`'s `useBuildSpecialOrderInfo`
+                                  (backed by `live/buildStepFlow.ts`'s `buildSpecialOrderInfo`, same
+                                  own-order-only guard as `useBuildPage`) says the open `BuildFrame`
+                                  is special — additive, absent entirely for an ordinary order
     ImageTile.tsx                 — [Iter. 4, NEW] a plain draggable `<img>` tile (worker/transport
                                   flat purchases) — the DOM sibling of `ModelTile`, which still
                                   renders actual units (a mini `<Canvas>` per tile)
@@ -471,7 +563,15 @@ src/
                                   `trackPlacementGround`/`releasePlacementDrag` (the drag's two
                                   window-event bodies — release resolves the target, stages the
                                   pending unit, submits, and rolls back on rejection),
-                                  `useParkingItemPress` (per-item press orchestration)
+                                  `useParkingItemPress` (per-item press orchestration).
+                                  [sc-boardgame/ui-browser#9] all six release handlers now `consume()`
+                                  `outcome.spent` — the exact map `liveGestures.ts`'s submit function
+                                  drew the ACCEPTED payment from — instead of independently
+                                  recomputing it here via a second `stagedToPaymentWire` call against
+                                  the unit's FULL printed cost; once a special order's discount
+                                  candidate could compose a smaller (sometimes empty) payment, that
+                                  recompute would silently diverge and leave an already-spent worker
+                                  marked as still-staged
     placementModalClass.ts             — [Iter. 4, NEW] the `hud-modal--placement-drag` fade class
                                   applied to all three modals while a parking→map drag is in flight
     parkingDropTarget.ts                 — module-singleton bridging the building-modal/parking
@@ -542,7 +642,15 @@ src/
                                                    more `battleBanner` facets —
                                                    `mustPlayCardsFirstFaceUp`/`pendingAdaptiveDraw`
                                                    — appended additively so every pre-iteration-5
-                                                   fixture (both null) renders unchanged
+                                                   fixture (both null) renders unchanged.
+                                                   [sc-boardgame/ui-browser#9] `BuildFrame`'s case
+                                                   now names a SPECIAL order and whether its
+                                                   `SPO-BG-060` one-resource discount is still
+                                                   available (`frame.order.special`/
+                                                   `frame.specialDiscountUsed`, both already on the
+                                                   wire since M10.4, just never surfaced) —
+                                                   additive, byte-identical banner for a non-special
+                                                   order
     connectionLabel.ts                           — StreamState → live/reconnecting/resyncing/
                                                    offline label
     browserAnsi.ts                                — padSeq + colorForPlayer (playerColor reuse) —
@@ -610,7 +718,18 @@ src/
                                                                `cardSetChoices` (`DiscardCombatCards`
                                                                — hand); both return the same
                                                                `CardChoice[]` shape with the source
-                                                               already baked into `.label`
+                                                               already baked into `.label`.
+                                                               [sc-boardgame/ui-browser#9]
+                                                               `PaymentEditor` also renders a
+                                                               `costHintLine` discount hint (via new
+                                                               pure `paymentEditorHint.ts`'s
+                                                               `discountHintLine`, mirroring
+                                                               `ui-console/src/tui/editors.ts`'s
+                                                               `runPaymentEditor` exactly) whenever
+                                                               the command itself claims
+                                                               `useSpecialDiscount` — `undefined`
+                                                               (nothing rendered) for every
+                                                               non-special command, unchanged
     ResolutionEditor.tsx                                      — [Iter. 5, NEW — doc 05 §3] the
                                                                fifth editor, for the new
                                                                `eventCardResolution` aspect
@@ -687,7 +806,10 @@ src/
                                      `ProjectionIndex` gained `resourceCardIdByUiId` (ui resource-
                                      card id → the wire id it was projected from), populated in the
                                      same push loops that already build `resourceCards` — see the
-                                     frozen-contracts section below
+                                     frozen-contracts section below; [sc-boardgame/ui-browser#9] each
+                                     resource card also carries the raw `depletionState` (the fine-
+                                     grained sibling of the pre-existing `depleted` boolean — same
+                                     `cell` read, not collapsed) alongside it
       projectCatalog.ts            — wire catalog → ui Catalog; EVENT_CARD_ID_OFFSET namespacing;
                                       [live-testing bug fix] combat-card `art` now resolves via
                                       factionCardPool → leader → cardArtManifest.ts; Technology/
@@ -717,8 +839,24 @@ src/
                                    session / CameraController without forbidden import edges
     commandBridge.ts              — PURE gesture matchers (unit drop / place order / reveal /
                                      follow-up / place base / build-unit drop) + submitDirect
-                                     outcome classifier; presence-of-legal-command ONLY
-    liveGestures.ts, liveReact.ts — the scene/hud-facing surface (getState actions + hooks)
+                                     outcome classifier; presence-of-legal-command ONLY.
+                                     [sc-boardgame/ui-browser#9] `SubmitOutcome` gained an optional
+                                     `spent`, populated ONLY by the five parking-space submit
+                                     functions below that compose a payment from
+                                     `buildStagingStore` — the exact ui-card-id→amount map
+                                     `selectConstructionPayment` drew the accepted payment from, so
+                                     `placementDrag.ts` never has to (and can't safely) recompute it
+    liveGestures.ts, liveReact.ts — the scene/hud-facing surface (getState actions + hooks).
+                                     [sc-boardgame/ui-browser#9] the five parking-space submit
+                                     functions (`submitBuildPlacement`/`submitBuildWorkersPlacement`/
+                                     `submitBuildTransportPlacement`/
+                                     `submitPurchaseBuildingOrModulePlacement`/
+                                     `submitBuildBasePlacement`) now route their >1-candidate case
+                                     through `buildPayment.ts`'s `selectConstructionPayment` first —
+                                     a special order's discounted/non-discounted pair of the SAME
+                                     build is resolved deterministically from the staged payment;
+                                     only a genuine multi-way ambiguity (e.g. alternate `destroys`
+                                     sets) still falls back to the existing chooser
     confirmHandoff.ts              — openConfirmFor(cmd): consoleStore.pendingConfirm mailbox →
                                       console ConfirmSend/editors (payment etc.)
     buildDrop.ts, buildDragStore.ts — [Iter. 4, item 5] now TWO DOM→scene drops share this file:
@@ -736,7 +874,24 @@ src/
                                       — the client-staged worker counts → the wire `PaymentWire` a
                                       `BuildUnit` carries, via `ProjectionIndex.
                                       resourceCardIdByUiId` (below). Lives in `live/`, not `hud/`
-                                      (hud/** may not import sc-console/core)
+                                      (hud/** may not import sc-console/core).
+                                      [sc-boardgame/ui-browser#9, NEW] `selectConstructionPayment` —
+                                      given 1-2 same-build candidates, prefers the non-discounted
+                                      one at full staged price (never spend `SPO-BG-060`'s discount
+                                      for nothing — `BuildApplier` burns it from the raw request
+                                      flag even when the full price was paid), falls to the
+                                      discounted candidate only when staged is exactly one resource
+                                      (mineral, then gas) short, and treats a genuinely EMPTY
+                                      composed payment (a 1-mineral item made free) as `'ok'`, never
+                                      `'insufficient'` — issue #9's own reported scenario
+    paymentClassification.ts             — [sc-boardgame/ui-browser#9, NEW] `classifyStaging(card,
+                                      paying)` bridges `sc-console/core`'s new `classifyPayment` so
+                                      `hud/**` (which may not import `sc-console/core` directly) can
+                                      ask what staging `paying` more workers onto `card` would DO to
+                                      it (`NORMAL`/`SINGLE_FORCE_MINE`/
+                                      `DOUBLE_FORCE_MINE_FULL_DEPLETE`/`ILLEGAL`) — the same
+                                      classification the console's own payment editor now shows
+                                      (ui-console PR #3, open as of this writing)
     hud/                       — CommandChooser (N-candidate popover + "open in console ▸"),
                                   LiveToasts (formatRejection toasts, also fed to notices),
                                   LiveHud (mounts both, live mode only) — self-contained,
@@ -810,6 +965,19 @@ placeWorkerOnResource(resourceId: string, delta: number): void
   exact contract, which is what let the whole render tree go live unchanged. In live mode the
   snapshot is re-seeded from projected real views; the optimistic mutations below run only in
   mock mode (gated at the gesture call sites, never inside the store).
+- **[sc-boardgame/ui-browser#9]** new `ResourceDepletionState = 'NONE' | 'PARTIALLY_DEPLETED' |
+  'FULLY_DEPLETED'` (its own UI-local type, same convention as `ResourceType` — this file never
+  needs to import `sc-console/core`); `ResourceCardState` gained `depletionState?:
+  ResourceDepletionState` alongside the pre-existing coarse `depleted?: boolean` flag (now also
+  read directly by `ResourceModal`/`ResourceSummaryPanel`/`worstDepletionOfType`, not just the art
+  variant it always picked). `undefined` for the two synthetic default-resource header cards (a
+  permanent resource can never deplete, `RES-BG-060`) and for any real card the projection couldn't
+  read a cell for — never guessed worse than `undefined`. See
+  [`06-data-contracts.md`](./ui-design/06-data-contracts.md) for the full account, including the
+  client-visible consequence of the two *sibling-repo* engine fixes this issue also required: a
+  construction command can now appear TWICE in `legal-commands` (once per `useSpecialDiscount`
+  value), and a discounted one-mineral item's payment can legitimately be an EMPTY payment map, not
+  a missing field.
 
 **`uiStore`** (`src/state/uiStore.ts`) — client-local, three-independent (no `THREE.Vector3` in its
 types — plain `{x,y,z}`). Continuous per-frame values (drag position, camera damping) live in
@@ -949,6 +1117,8 @@ camera constants (`CAMERA_FOV_DEG=40`, `CAMERA_TILT_DEG=60`, min/max distance `4
 | Change the build-payment staging (Requested/Available, Minerals terminology) | `src/hud/common/resourceLabels.ts` (`RESOURCE_LABEL`), `src/state/{buildStagingStore,buildStaging}.ts` (the staging map), `src/hud/bottom/resourceModalPolicy.ts` (`mock`/`staging`/`readonly` mode), `src/hud/build/buildResources.ts` (`availableFromStaging`), `src/live/buildPayment.ts` (`stagedToPaymentWire`) — see [ui-design/08-deviations.md](./ui-design/08-deviations.md) |
 | Change the parking-space → map unit-placement drag, or add a second DOM→scene drop (Iteration 4, item 5) | `src/state/placementStore.ts` (state), `src/hud/build/placementDrag.ts` (hud-side glue) + `BuildDragContext.tsx`'s `target` discriminator, `src/live/buildDrop.ts`'s `resolveBuildPlacementTarget` + `src/live/liveGestures.ts`'s `submitBuildPlacement`, `src/scene/map/BuildPlacementLayer.tsx` + `tokens/PendingUnitTokens.tsx` (render) — read [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) §3.7 first, which now records the decision this drop made |
 | Process a new per-leader marker scan into a UI-ready icon (Iteration 4) | `scripts/buildArtCrop.mjs` (`sharp`-based front-face-only, background-keyed crop) + `scripts/prep-assets.mjs`'s wiring + `src/hud/build/buildAssets.ts`'s processed-icon resolvers + `scripts/assetDimensions.test.ts` (dimension/alpha/aspect regression guards) |
+| Change which construction payment gets submitted when a special Build order's `SPO-BG-060` discount is on offer (sc-boardgame/ui-browser#9) | `src/live/buildPayment.ts`'s `selectConstructionPayment` (the rule + `rulesEngine` citations live in its header) + its five call sites in `src/live/liveGestures.ts` + `src/hud/build/placementDrag.ts` (must `consume()` `outcome.spent`, never recompute) — see [ui-design/08-deviations.md](./ui-design/08-deviations.md) |
+| Change how depletion/force-mine consequences are shown (sc-boardgame/ui-browser#9) | `src/engine/types.ts`'s `ResourceDepletionState`, `src/live/paymentClassification.ts` (`classifyStaging`, bridges `sc-console/core`'s `classifyPayment`), `src/hud/bottom/resourceModalPolicy.ts` (`stagingForceMineHint`/`isSevereForceMineOutcome`), `src/hud/bottom/resourceLayout.ts` (`depletionLabel`/`worstDepletionOfType`), `src/hud/bottom/ResourceModal.tsx`'s `CardSnapOverlay` — see [ui-design/06-data-contracts.md](./ui-design/06-data-contracts.md) |
 | Add a test | Prefer a pure module + `*.test.ts` next to it (see `src/scene/lib/*.test.ts` for the pattern) over a component/DOM test |
 
 ## Current state & TODO seams
@@ -1016,7 +1186,13 @@ detail in [`ui-design/13-build-modal.md`](./ui-design/13-build-modal.md) and
 camera rotation, and the Build overlay step-flow rework — summarized at the top of this file, full
 detail in [`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md),
 [`ui-design/10-known-limitations.md`](./ui-design/10-known-limitations.md), and doc 09) lands, as
-measured on `feat/iteration5`, at **1998 tests / 109 files**.
+measured on `feat/iteration5`, at **1998 tests / 109 files**. Undocumented interim work then landed
+on `main` before issue #9's fix branched off it — measured directly, `main`'s own pre-issue-9
+baseline is **2130 tests / 117 files**, not narrated in this section. **Issue #9**'s fix (summarized
+at the top of this file, full detail in [`ui-design/08-deviations.md`](./ui-design/08-deviations.md)
+and [`ui-design/06-data-contracts.md`](./ui-design/06-data-contracts.md)) took that to 2183 tests /
+118 files (PR #10) and then, measured on `feat/issue9-depletion-visibility`, to **2220 tests / 119
+files** (PR #13).
 
 **TODO seams** (each marked with a `TODO` comment in source — grep for `TODO` in `src/`):
 

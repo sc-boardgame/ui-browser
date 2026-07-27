@@ -170,6 +170,27 @@ resource card in full at the top of the play area; **relocated in Iteration 3.1*
     badge on a covered card is repositioned to the same always-exposed strip for the same reason.
   - **6A — same worker-icon 2× fix** as the compact panel, via `--worker-icon-size-detail`.
 
+  **Depletion indicators and a staging force-mine hint, added for
+  [sc-boardgame/ui-browser#9](https://github.com/sc-boardgame/ui-browser/issues/9).** Until this
+  fix, depletion was communicated ONLY implicitly — which jpg `resourceArtManifest.ts` picked (the
+  baked-in "PARTIALLY DEPLETED RESOURCE" banner) — and a staged assignment about to force-mine or
+  destroy a card gave no indication at all. `CardSnapOverlay` now takes the whole
+  `ResourceCardState` (rather than four scattered `cardId`/`cardType`/`cardValue`/`workersPlaced`
+  props) and renders, in EVERY mode, a depletion badge (`resourceLayout.ts`'s `depletionLabel`,
+  `undefined`/nothing for a non-depleted card) bottom-anchored beneath the item-6C snap
+  anchor/worker badges; and, in `'staging'` mode only (the mode gate this modal already had, §13),
+  a force-mine consequence line (`live/paymentClassification.ts`'s `classifyStaging`, bridging the
+  sibling `ui-console` core's new `classifyPayment` — `hud/**` never imports `sc-console/core`
+  directly) styled amber for a single force mine and red (`resourceModalPolicy.ts`'s
+  `isSevereForceMineOutcome`) for a full depletion or an outright-illegal assignment. Both are
+  additive: a card with nothing depleted and a `NORMAL`/no outcome renders neither line, unchanged
+  from before this fix. `ResourceSummaryPanel`'s compact crystal/gas fields gained a matching
+  per-type WORST-state badge (`resourceLayout.ts`'s `worstDepletionOfType`, reduced over the
+  player's own real, non-default cards of that type). No client-side clamp was added anywhere by
+  this fix — see [`13-build-modal.md`](./13-build-modal.md) §13.4 and
+  [`06-data-contracts.md`](./06-data-contracts.md) for the full account, including the
+  `state/buildStaging.ts` header-comment correction this fix made along the way.
+
 **The hand — inline again as of Iteration 2.1** (`src/hud/bottom/CardHand.tsx` + `.css`): Iteration
 2 briefly made the hand its own fixed, horizontally-centered, screen-protruding MTG-Arena overlay
 (`position: fixed; left: 50%; bottom: 0`, protruding past the viewport at rest, full-reveal on

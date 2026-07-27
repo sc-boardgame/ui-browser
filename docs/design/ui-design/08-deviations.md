@@ -446,6 +446,113 @@ iteration's final total — Streams 6–8, below and in `10-known-limitations.md
 the measured total as of `feat/iteration5` is **109 files / 1998 tests**, see
 `docs/design/summarization.md`.)
 
+### Issue #9 (sc-boardgame/ui-browser#9) — the special-order discount, and depletion visibility
+
+Reported bug: "the special build order does not allow to build something with one less resources"
+and "resource depletion is not yet implemented / doesn't work on console or ui side — it doesn't
+give the option to build things." Both halves were real, and both root causes were in the sibling
+`rulesEngine` — this repo's own fix is client-visible plumbing for contracts the engine now offers,
+not a rules fix of its own. Landed in two stacked PRs on top of `main`'s then-current **117 files /
+2130 tests** baseline (untouched by anything narrated in this file up to here — see
+`docs/design/summarization.md`'s `npm test` comment for the honest gap).
+
+**Root cause, sibling repos (not a change in this repo):** `rulesEngine`'s `LegalCommandGenerator`
+hardcoded `useSpecialDiscount=false` on all five construction commands and priced only at full
+`canonicalPayment` — rule `SPO-BG-060`'s one-resource discount, correctly implemented in
+`BuildDecider` all along, was structurally unreachable by any client (`rulesEngine` PR #5); and
+`canonicalPayment` never offered a force-mining payment, so no player could ever force-mine through
+any "submit the offered candidate" path (`rulesEngine` PR #6, stacked on #5). Sibling `ui-console`'s
+isomorphic core (PR #3) stopped its `optionLine`/`tallyLine` clamping the overdraft away and now
+labels the consequence, plus gained additive `classifyPayment`/`PaymentOutcome`/
+`PaymentOption.depletion` exports. **All three PRs are open and unmerged as of this writing** — see
+[`06-data-contracts.md`](./06-data-contracts.md)'s Issue #9 section for the client-visible contract
+consequences (a construction command can now appear twice in `legal-commands`; a composed payment
+can legitimately be an empty wire map) and for why that dependency is recorded differently from
+this file's other sibling-repo dependencies (those had already landed; these have not).
+
+**PR #10, `fix/issue9-special-build-discount`** (six commits, branched off `main`):
+`src/live/buildPayment.ts` gained `selectConstructionPayment`, and all five construction submit
+paths in `src/live/liveGestures.ts` route their >1-candidate case through it before falling back to
+the existing chooser. **The rule** (the full citation trail lives in the function's own header
+comment, quoting `BuildDecider.paysCost`/`BuildApplier.markDiscountUsed` line numbers): prefer the
+non-discounted candidate whenever the staged payment covers the full printed price; fall to the
+discounted candidate only when staged is exactly one resource (mineral, then gas — a deterministic
+tie-break) short of the full price. The asymmetry is deliberate, not a style choice —
+`BuildDecider.paysCost` accepts an exact-match payment REGARDLESS of `useSpecialDiscount`, so a
+discounted candidate's own check is a strict superset of a plain candidate's, but `BuildApplier`
+still sets `Frame.BuildFrame.specialDiscountUsed` from the raw request flag (`event.discountUsed()`)
+whenever a discounted candidate is accepted — paying it in full would silently burn the order's
+one-time discount for nothing, which is worse than the bug this fix closes.
+
+Two bugs were found while verifying the empty-payment case (a 1-mineral item made FREE — issue #9's
+own reported scenario), both fixed in the same PR:
+
+1. `selectConstructionPayment` only attempted the discount arithmetic when it saw exactly TWO
+   candidates (the ordinary discounted/non-discounted pair). A LONE discounted candidate — the
+   shape a fully-discounted, zero-priced build's `legal-commands` entry can actually take — fell
+   through to reporting `insufficient` against the untouched staging map instead of composing the
+   genuinely empty payment. Fixed: a lone candidate that itself claims the discount now gets the
+   same arithmetic, defensively (the engine is expected to always offer both variants together, so
+   a solitary discounted candidate "shouldn't" arise, but nothing in the function relies on that).
+2. All six release handlers in `src/hud/build/placementDrag.ts` independently RECOMPUTED the
+   payment — via a second `stagedToPaymentWire` call against the unit's FULL printed cost — to
+   decide what to `consume()` from the staging store, rather than reading what was actually
+   submitted. That recompute was safe only as long as every submission was priced at the full cost;
+   once a discount candidate could compose a smaller (sometimes empty) payment, the recompute
+   diverged, reported `insufficient`, **skipped `consume()` entirely, and permanently left an
+   already-spent worker marked as still staged** — a real, silent state-corruption bug, not merely
+   a display glitch. Fixed by threading the real `spent` map the chosen composition drew from all
+   the way out through `SubmitOutcome.ok.spent` (`commandBridge.ts`, new optional field); every
+   release handler now `consume()`s that map directly and never recomputes.
+
+Also in PR #10, all additive and byte-identical for a non-special order: `src/console/
+paymentEditorHint.ts` (new, pure) renders a `costHintLine` discount hint in the console's
+`PaymentEditor` when the command itself claims the discount, mirroring `ui-console/src/tui/
+editors.ts`'s `runPaymentEditor` derivation exactly; `contextBanner.ts`'s `BuildFrame` case gained
+wording naming a special order and whether its discount is still available; and
+`buildStepFlow.ts`'s new pure `buildSpecialOrderInfo` → a `liveReact.ts` hook →
+`BuildingModal.tsx`'s one-line note surfaces the same fact in the map-side Build overlay.
+**Verified correct and pinned, not changed:** `matchBuildUnitDrop`/`buildableUnitDefIds`/parking
+draggability are all structural and never read cost, so a zero-cost item already presented as
+buildable before this fix; console Send is never disabled by an empty payment. **No `ui-console`
+change was needed for menu rendering**: `useSpecialDiscount` is deliberately absent from every
+command's `groupBy` and from the collapsible editable aspects, so `buildMenuTree` already renders
+the discounted/non-discounted pair as two separate leaves, distinguished by `labelCommand`'s
+existing `discountSuffix`.
+
+Test count: **117 files / 2130 tests → 118 files / 2183 tests** (one wholly-new file,
+`paymentEditorHint.test.ts`).
+
+**PR #13, `feat/issue9-depletion-visibility`** (five commits, stacked on PR #10): the raw
+`ResourceDepletionState` is now projected (`src/engine/types.ts`, `projectView.ts`) instead of
+collapsing to a boolean. `ResourceModal` shows a persistent depletion badge per card, in every
+mode, via the shared `CardSnapOverlay` (refactored to take the whole `ResourceCardState` rather
+than four scattered fields, so it has what the classification needs), plus a force-mine consequence
+line in `'staging'` mode only (`live/paymentClassification.ts`'s new `classifyStaging`, bridging
+`ui-console`'s `classifyPayment`); `ResourceSummaryPanel` shows a per-type worst-state badge
+(`resourceLayout.ts`'s new `worstDepletionOfType`, severity-ranked over the player's own real,
+non-default cards). Both additive — a non-depleted card with a `NORMAL`/no outcome renders neither
+line, unchanged from before this fix.
+
+`src/state/buildStaging.ts`'s module header used to claim `ResourceCardState` carries no
+per-card-capacity field client-side, and reasoned from that premise that a capacity clamp couldn't
+be written even if wanted. **That premise was stale, and was factually wrong even for the live
+case**: `projectView.ts` maps `value: def.capacity`, so `ResourceCardState.value` IS the card's
+printed capacity and always has been readable from here. The comment is corrected; the real reason
+to still not clamp is the one this issue's engine fix settled — staging past printed capacity is a
+LEGAL, consequential force-mine up to two steps over (`SINGLE_FORCE_MINE` then
+`DOUBLE_FORCE_MINE_FULL_DEPLETE`), not always illegal, and which band a given staged count falls
+into is the SERVER's rules judgement to enforce via rejection — the same reasoning the pool clamp
+above it already established. **No clamping was added** — deliberate, per this repo's repeated
+"the client never enforces legality" policy — but the previous genuine gap, silence (a staged
+assignment about to force-mine or destroy a card gave no indication at all), is now closed by
+surfacing the classification, never enforcing it.
+
+Test count: **118 files / 2183 tests → 119 files / 2220 tests** (one more wholly-new file,
+`paymentClassification.test.ts`), measured on `feat/issue9-depletion-visibility`. See
+[`09-testing.md`](./09-testing.md) for the file-by-file additions and
+[`06-data-contracts.md`](./06-data-contracts.md) for the type/contract detail.
+
 ### Iteration 2 / 2.1 summaries
 
 | Area | Plan | As-built | Where |

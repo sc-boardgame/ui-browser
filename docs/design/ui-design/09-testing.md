@@ -9,8 +9,18 @@
   needed — none currently is. `globals: false`, so every test file imports `describe`/`it`/`expect`
   from `'vitest'` explicitly.
 - **Run**: `npm test` (→ `vitest run`) or `npm run test:watch`.
-- **Current status** (verified by running the suite as of Iteration 5, `feat/iteration5`):
-  **109 test files, 1998 tests, all passing.** The growth chain below stops narrating in detail at
+- **Current status** (verified by running the suite on `feat/issue9-depletion-visibility`, the
+  branch [sc-boardgame/ui-browser#9](https://github.com/sc-boardgame/ui-browser/issues/9)'s fix
+  landed on): **119 test files, 2220 tests, all passing.** Undocumented interim work landed on
+  `main` between the Iteration-5 measurement below and this issue's fix branching off it — measured
+  directly, `main`'s own pre-issue-9 baseline is 117 files / 2130 tests, not narrated in the growth
+  chain (this file wasn't kept current for that interim work). Issue #9's fix (see
+  [`08-deviations.md`](./08-deviations.md) for the full account) took that to 118 files / 2183
+  tests (PR #10, `fix/issue9-special-build-discount`, one wholly-new file:
+  `paymentEditorHint.test.ts`) and then to the measured **119 files / 2220 tests** above (PR #13,
+  `feat/issue9-depletion-visibility`, one more wholly-new file: `paymentClassification.test.ts`) —
+  see the table after the Iteration 4 one below. The growth chain immediately below stops narrating
+  in detail at
   Iteration 4's **96 files / 1614 tests** landing; see the Iteration 5 paragraph immediately after
   it, and `docs/design/summarization.md`, for what closed the gap to the current total. (Iteration
   1 was 14 files / 97 tests — Iteration 2 added 7 files: 6 new
@@ -113,6 +123,28 @@
 | `src/live/projection/projectCatalog.test.ts` (extended) | The pre-existing mapping coverage; **(the id-space fix, `b8ae652`)** two assertions that had encoded the WRONG (stripped-id) expectation are corrected to assert `BuildingTrack.units[].unitDefId` carries the raw wire id, matching `buildableUnits`/`Catalog.units` |
 | `src/live/projection/unitDefSpaces.test.ts` | **NEW (the id-space fix, `b8ae652`)** pins that `Catalog.units`' key and `BuildingTrack.units[].unitDefId` are the same string for the same unit, across all races/leaders — the regression guard against the two id spaces drifting apart again |
 | `src/console/screenSelection.test.ts` (extended) | **(the `flow.stack` fix, `b8ae652`)** the two order-stack fixtures now list the active frame at the HEAD of `flow.stack`, matching the corrected convention (see [`08-deviations.md`](./08-deviations.md) and the sibling `sc-console/core` fix, commit `512b40c`) — was inverted before this fix, invisible because the pre-fix fixtures happened to be single-frame |
+
+### Issue #9 (sc-boardgame/ui-browser#9) — new/extended test files
+
+PR #10 (`fix/issue9-special-build-discount`) took the suite from 117 files / 2130 tests to 118
+files / 2183 tests; PR #13 (`feat/issue9-depletion-visibility`, stacked on it) took it to the
+measured **119 files / 2220 tests**. See [`08-deviations.md`](./08-deviations.md) for the full
+narrative.
+
+| File | Covers |
+|---|---|
+| `src/console/paymentEditorHint.test.ts` | **NEW (PR #10)** — `discountHintLine` renders `costHintLine(cost, true)` only when the command itself claims `useSpecialDiscount`, and `undefined` (nothing to show) for every ordinary command and for an unresolvable cost; the verification pass (`17503aa`) adds a genuinely empty canonical payment round-tripping through `createPaymentState`/`toWire` (the exact core functions `PaymentEditor.tsx` calls) back to an empty wire array |
+| `src/console/contextBanner.test.ts` (extended) | **(PR #10)** `BuildFrame`'s case now asserts the special/discount wording — special+discount-used, special+discount-available, and the byte-identical non-special banner |
+| `src/hud/build/placementDrag.test.ts` (extended) | **(PR #10)** all six release handlers now `consume()` `outcome.spent` rather than recomputing `stagedToPaymentWire` against the full cost — pinned with a discount-composed (smaller, including empty) `spent` map that would have diverged from the old recompute |
+| `src/live/buildPayment.test.ts` (extended) | **(PR #10)** `selectConstructionPayment`'s full rule: prefers the non-discounted candidate when the full price is affordable; falls to the discounted candidate only exactly-one-resource short (mineral then gas); a LONE discounted candidate still gets the discount arithmetic, including composing a genuinely empty payment for a fully-discounted 1-mineral item; falls back to `chosen: undefined` for a multiplicity the discount flag alone doesn't explain |
+| `src/live/buildStepFlow.test.ts` (extended) | **(PR #10)** `buildSpecialOrderInfo` — special/discount-used reads off the open `BuildFrame`, `null` under the same conditions `buildPageForStep` returns `null` (no open frame, or not the viewer's own) |
+| `src/live/commandBridge.test.ts` (extended) | **(PR #10)** `SubmitOutcome.ok` carries an optional `spent`, absent (not a degrade) for every non-construction gesture; the verification pass (`17503aa`) pins that `matchBuildUnitDrop`/`buildableUnitDefIds` report a zero-cost-after-discount `BuildUnit` candidate as buildable, identically to an ordinary candidate — cost-agnostic, never gated on payment length |
+| `src/live/liveGestures.test.ts` (extended) | **(PR #10)** the five parking-space submit functions route a >1-candidate case through `selectConstructionPayment` first, falling back to the chooser only for a genuine multi-way ambiguity |
+| `src/live/paymentClassification.test.ts` | **NEW (PR #13)** — `classifyStaging` maps a card + a staged amount to `sc-console/core`'s `classifyPayment` outcome; the `isDefault` → `PermanentResourceId` stand-in is exercised for both default header cards |
+| `src/hud/bottom/resourceLayout.test.ts` (extended) | **(PR #13)** `worstDepletionOfType` — severity-ranked reduction (`NONE < PARTIALLY_DEPLETED < FULLY_DEPLETED`), excludes `isDefault` cards, `'NONE'` when none are depleted; `depletionLabel` — a short label per state, `undefined` for `NONE`/`undefined` |
+| `src/hud/bottom/resourceModalPolicy.test.ts` (extended) | **(PR #13)** `stagingForceMineHint` — the four outcome→text cases, `undefined` outside `'staging'` mode; `isSevereForceMineOutcome` — true only for `DOUBLE_FORCE_MINE_FULL_DEPLETE`/`ILLEGAL` |
+| `src/live/projection/projectView.test.ts` (extended) | **(PR #13)** each projected resource card's `depletionState` matches the wire depletion cell it was read from, `undefined` when the planet's depletion array has no entry for that area |
+| `src/state/buildStaging.test.ts` (extended) | **(PR #13)** the module header's corrected premise doesn't change `stageWorker`'s behavior — same clamp-at-0/no-upper-clamp cases, now documented against the real reason (force-mine is legal, not "no capacity field exists") |
 
 The pattern throughout: anything that can be pure (coordinate math, layout math, fixture
 invariants, store reducers) is factored out of components/hooks into a plain-TS module and tested
