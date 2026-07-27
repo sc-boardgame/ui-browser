@@ -222,6 +222,30 @@ describe('selectConstructionPayment — SPO-BG-060 candidate selection (issue #9
     expect(result.composition).toEqual({ kind: 'ok', wire: [{ key: AREA_1, value: 2 }], spent: { 'res-tarsonis-1': 2 } })
   })
 
+  // ── issue #9's OWN reported scenario: a 1-mineral item, ZERO staged, made free by the discount.
+  // The engine's discounted payment for a one-mineral item is an EMPTY payment map — a valid wire
+  // value, not a missing field. Zero-staged is the boundary case most likely to be mistaken for
+  // "nothing staged yet / not ready" by a naive client-side heuristic; this pins that it is not.
+  it('issue #9 regression: cost is 1 mineral, staged is ZERO → selects the discounted candidate and composes a genuinely EMPTY payment (never "insufficient")', () => {
+    const oneMineral: ResourceCost = { crystal: 1, gas: 0 }
+    const result = selectConstructionPayment([plain, discounted], {}, CARDS, oneMineral, makeIndex())
+    expect(result.chosen).toBe(discounted)
+    expect(result.composition).toEqual({ kind: 'ok', wire: [], spent: {} })
+    // Explicit, since an easy mistake here is treating an empty array/object as falsy/"nothing":
+    expect(result.composition.kind).toBe('ok')
+    if (result.composition.kind === 'ok') {
+      expect(result.composition.wire).toHaveLength(0)
+      expect(Object.keys(result.composition.spent)).toHaveLength(0)
+    }
+  })
+
+  it('issue #9 regression: the same 1-mineral/zero-staged case with ONLY the discounted variant legal still composes the empty payment', () => {
+    const oneMineral: ResourceCost = { crystal: 1, gas: 0 }
+    const result = selectConstructionPayment([discounted], {}, CARDS, oneMineral, makeIndex())
+    expect(result.chosen).toBe(discounted)
+    expect(result.composition).toEqual({ kind: 'ok', wire: [], spent: {} })
+  })
+
   it('both variants present, staged is exactly ONE MINERAL short → selects the discounted candidate, paying cost.crystal-1', () => {
     const staged = { 'res-tarsonis-1': 1 } // cost.crystal is 2 — exactly one short
     const result = selectConstructionPayment([plain, discounted], staged, CARDS, COST, makeIndex())

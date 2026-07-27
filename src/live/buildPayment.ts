@@ -151,8 +151,18 @@ export function stagedToPaymentWire(
 //    break) short of the full price, which the non-discounted candidate's own `paysCost` branch
 //    would reject outright.
 //  - When only one variant is legal (today, and forever whenever a Build order isn't special, or
-//    its discount is already used) this changes nothing: `candidates.length <= 1` short-circuits
-//    to the exact `stagedToPaymentWire` call every call site already made.
+//    its discount is already used) the non-discount path is unaffected: a lone `useSpecialDiscount:
+//    false` candidate is paid at the full cost exactly as every call site already did.
+//  - **Verified end-to-end (2nd pass, prompted by a review that the empty-payment case — a
+//    1-mineral item made FREE, sc-boardgame/ui-browser#9's own reported scenario — is the single
+//    most important one here):** a LONE candidate is not assumed to be the ordinary, non-discount
+//    case. If it claims the discount itself (`useSpecialDiscount:true`, defensive — the engine is
+//    expected to always offer BOTH variants together whenever an order is special and the discount
+//    is unused, so a solitary discounted candidate should not arise in practice, but nothing here
+//    relies on that), the same discount arithmetic below still applies to it. Zero-staged is the
+//    boundary this exists for: a 1-mineral item with nothing staged composes a genuinely EMPTY wire
+//    payment (`{kind:'ok', wire:[], spent:{}}`), never `insufficient` — an empty payment is a VALID
+//    wire value here, not a missing one, and nothing in this function treats it as "not ready."
 
 /** The result of {@link selectConstructionPayment}: which candidate (if any) to submit, and the
  *  wire payment to submit alongside it. */
@@ -188,38 +198,53 @@ export function selectConstructionPayment<T extends Command>(
   cost: ResourceCost,
   index: ProjectionIndex,
 ): ConstructionPaymentSelection<T> {
-  if (candidates.length <= 1) {
-    return { chosen: candidates[0], composition: stagedToPaymentWire(staged, cards, cost, index) }
+  if (candidates.length === 0) {
+    // Defensive only — every real call site already checks `candidates.length === 0` itself
+    // before ever calling this. Kept total (never throws) rather than assuming a caller's guard.
+    return { chosen: undefined, composition: stagedToPaymentWire(staged, cards, cost, index) }
   }
 
   const plain = candidates.filter((c) => !claimsSpecialDiscount(c))
   const discounted = candidates.filter((c) => claimsSpecialDiscount(c))
 
-  if (plain.length !== 1 || discounted.length !== 1) {
+  if (candidates.length > 1 && (plain.length !== 1 || discounted.length !== 1)) {
     // Not explained by the discount flag alone — signal "no selection made" so the caller falls
     // back to its own chooser over the untouched `candidates` list (never reachable here for the
-    // ordinary discount-pair case; belt-and-braces for a genuine multi-way ambiguity).
+    // ordinary discount-pair case; belt-and-braces for a genuine multi-way ambiguity, e.g.
+    // alternate `destroys` sets).
     return {
       chosen: undefined,
       composition: { kind: 'insufficient', needed: cost, available: { crystal: 0, gas: 0 } },
     }
   }
 
+  // Either exactly one candidate (of EITHER discount flag — see the header's 2nd-pass note) or a
+  // clean discounted/non-discounted pair. Try the full price first regardless of which shape this
+  // is: it's the correct answer for a lone non-discounted candidate, and — per `paysCost`'s own
+  // unconditional first branch — also a legal way to pay a lone (or paired) discounted one.
   const full = stagedToPaymentWire(staged, cards, cost, index)
-  if (full.kind === 'ok') return { chosen: plain[0], composition: full }
-
-  if (cost.crystal > 0) {
-    const mineralDiscount = stagedToPaymentWire(staged, cards, { crystal: cost.crystal - 1, gas: cost.gas }, index)
-    if (mineralDiscount.kind === 'ok') return { chosen: discounted[0], composition: mineralDiscount }
-  }
-  if (cost.gas > 0) {
-    const gasDiscount = stagedToPaymentWire(staged, cards, { crystal: cost.crystal, gas: cost.gas - 1 }, index)
-    if (gasDiscount.kind === 'ok') return { chosen: discounted[0], composition: gasDiscount }
+  if (full.kind === 'ok') {
+    // Prefer a non-discounted candidate when one exists (never spend the discount for nothing);
+    // a lone discounted candidate paid in full is still submitted, not blocked.
+    return { chosen: plain[0] ?? discounted[0], composition: full }
   }
 
-  // Neither the full price nor a valid one-resource discount is affordable — genuinely
-  // insufficient. Report against the printed (full) cost, exactly as the single-variant path
-  // always has; which candidate is nominally "chosen" here is inert (submission never reaches an
-  // `insufficient` composition).
-  return { chosen: plain[0], composition: full }
+  // Full price isn't affordable. Only a discounted candidate can ever accept less — if none is
+  // present (a lone non-discounted candidate), there is nothing further to try.
+  if (discounted.length === 1) {
+    if (cost.crystal > 0) {
+      const mineralDiscount = stagedToPaymentWire(staged, cards, { crystal: cost.crystal - 1, gas: cost.gas }, index)
+      if (mineralDiscount.kind === 'ok') return { chosen: discounted[0], composition: mineralDiscount }
+    }
+    if (cost.gas > 0) {
+      const gasDiscount = stagedToPaymentWire(staged, cards, { crystal: cost.crystal, gas: cost.gas - 1 }, index)
+      if (gasDiscount.kind === 'ok') return { chosen: discounted[0], composition: gasDiscount }
+    }
+  }
+
+  // Genuinely insufficient (no affordable full price, and either no discount candidate exists or
+  // even the discount doesn't cover it). Report against the printed (full) cost, exactly as the
+  // single-variant path always has; which candidate is nominally "chosen" here is inert
+  // (submission never reaches an `insufficient` composition).
+  return { chosen: plain[0] ?? discounted[0], composition: full }
 }
