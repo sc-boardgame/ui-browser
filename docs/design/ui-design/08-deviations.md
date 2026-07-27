@@ -443,8 +443,30 @@ picked up the change; its assertion was updated to the new, intended shape rathe
 Test count: **106 files / 1848 tests** (1 known-failing, the `menuNav.test.ts` case above) →
 **107 files / 1873 tests**, 0 failures. (This is Stream 5's own landing point, not the
 iteration's final total — Streams 6–8, below and in `10-known-limitations.md`, add more on top;
-the measured total as of `feat/iteration5` is **109 files / 1998 tests**, see
-`docs/design/summarization.md`.)
+the measured total as of `feat/iteration5` when this file's own Iteration-5 docs pass (`b706bb3`)
+was written is **109 files / 1998 tests**, see `docs/design/summarization.md`.)
+
+### Interim fixes after the Iteration 5 docs pass (not a numbered iteration)
+
+Real defect fixes landed on `main` after `b706bb3` — some on the same `feat/iteration5` branch
+before it even merged, some afterward — that this doc pass didn't narrate at the time. Rather than
+duplicate the detail here, this is a pointer to where each one is written up, since most of them are
+scoped to one specific subsystem's own chapter: **five (plus four smaller, later-added) live
+defects found by actually using the Build overlay** against a real server
+(`fix/build-payment-parking` — building-level gating, the parking-drag gate reversed, an illegal
+drop now toasting, `BuildWorkers`/`BuildTransport` from the parking space, exact-cost payment
+composition, a covered card value, a swallowed release, and a wrong drag model) —
+[`13-build-modal.md`](./13-build-modal.md) §13.1/§13.5/§13.8/§13.8.1/§13.8.2; **the `/join`
+connection handoff** and the accompanying **cross-origin transport correction** (superseding this
+doc's own Iteration-5-era same-origin-proxy framing at §11.3) —
+[`11-console-panel.md`](./11-console-panel.md) §11.3/§11.14; **five more live-map defect fixes**
+(a seat-blind legal-command cache, reveal-flip timing, a stale-view race, a missing post-reveal
+chooser, a labels fix, and a regression in the reveal-flip fix) —
+[`12-live-map.md`](./12-live-map.md) §12.11; **the event feed re-keyed on the game, not the base
+URL** — [`11-console-panel.md`](./11-console-panel.md) §11.15; and **a new `legalcmd` Overview
+screen + Bugreport tab**, which — unlike everything else in this list — documented itself in the
+same commits: [`11-console-panel.md`](./11-console-panel.md) §11.13. Test-count bridge from
+109/1998 to the current 117/2130 (measured on `main`): [`09-testing.md`](./09-testing.md).
 
 ### Issue #9 (sc-boardgame/ui-browser#9) — the special-order discount, and depletion visibility
 
@@ -464,11 +486,10 @@ hardcoded `useSpecialDiscount=false` on all five construction commands and price
 any "submit the offered candidate" path (`rulesEngine` PR #6, stacked on #5). Sibling `ui-console`'s
 isomorphic core (PR #3) stopped its `optionLine`/`tallyLine` clamping the overdraft away and now
 labels the consequence, plus gained additive `classifyPayment`/`PaymentOutcome`/
-`PaymentOption.depletion` exports. **All three PRs are open and unmerged as of this writing** — see
-[`06-data-contracts.md`](./06-data-contracts.md)'s Issue #9 section for the client-visible contract
-consequences (a construction command can now appear twice in `legal-commands`; a composed payment
-can legitimately be an empty wire map) and for why that dependency is recorded differently from
-this file's other sibling-repo dependencies (those had already landed; these have not).
+`PaymentOption.depletion` exports. **All three PRs have since merged**, ahead of this repo's own
+fix — see [`06-data-contracts.md`](./06-data-contracts.md)'s Issue #9 section for the
+client-visible contract consequences (a construction command can now appear twice in
+`legal-commands`; a composed payment can legitimately be an empty wire map).
 
 **PR #10, `fix/issue9-special-build-discount`** (six commits, branched off `main`):
 `src/live/buildPayment.ts` gained `selectConstructionPayment`, and all five construction submit

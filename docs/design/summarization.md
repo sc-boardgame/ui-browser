@@ -93,6 +93,85 @@ live over HTTP from Setup to `GAME_OVER`, exercising `PassResearchStep`, `PlayEv
 woven through this file, [`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md) (the
 console panel), and [`ui-design/10-known-limitations.md`](./ui-design/10-known-limitations.md).
 
+**Interim work landed on `main`, not folded into a numbered iteration** — some of it alongside
+Iteration 5 (the `feat/iteration5` branch had already forked before this file's own Iteration-5 docs
+pass, commit `b706bb3`, so several of its own later commits are exactly as undocumented as the ones
+that landed after `b706bb3` merged): the **`/join` connection handoff** (`src/join/`, new — see the
+folder map below and [`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md) §11.14) lets
+a player land in a game already connected, holding their seat, via a URL fragment the manager sends
+them to; alongside it, `src/console/connectionConfig.ts`'s long-standing `TODO(phase-prod)` was
+resolved — **cross-origin is now the primary transport, not same-origin-via-proxy** (the server now
+implements CORS; deploy commit `134e945` dropped the reverse proxy, `2a973c3` updated the client's
+own comments/messaging to match), correcting
+[`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md) §11.3's Iteration-5-era claim
+that the proxy was permanent architecture. Five defects found by actually using the Build overlay
+against a live server (branch `fix/build-payment-parking`) are already folded into
+[`ui-design/13-build-modal.md`](./ui-design/13-build-modal.md) §13.8/§13.8.1 and
+[`ui-design/08-deviations.md`](./ui-design/08-deviations.md) by the same commits that made them
+(per-player `buildingLevels` now gates which units a track offers; the parking-drag gate was
+reversed to "always allow, but show it's illegal"; an illegal parking→map drop now actually toasts
+instead of failing silently; `BuildWorkers`/`BuildTransport` are real parking-space gestures too);
+four smaller defects from the same branch — an overpaid `BuildUnit` that used to bounce server-side,
+a staged-worker badge covering a resource card's own printed value, a faded-but-still-hit-tested
+build/parking panel swallowing a placement release meant for the map underneath it, and a dragged
+unit rendering its race's DEFAULT model instead of its own — were not written up at the time and are
+added now, same two files, §13.8.2/§13.5. Then, on the `feat/iteration5` branch itself, after
+`b706bb3`: three more live-testing defects (a legal-command cache that didn't know which SEAT it was
+cached for — the root cause behind several reports that looked unrelated; a faded-but-still-
+clickable panel swallowing a placement release; a missing post-reveal "execute or take an event
+card" chooser, which turned out to need no fix of its own once the cache above was fixed) plus two
+render-timing fixes (the reveal-flip animation playing on execute instead of reveal; a stale-HTTP-
+response race that could vanish a just-placed planet) and a labels fix (`view` never reached three
+of this repo's own `LabelCtx` construction sites, so a unit's area suffix — fixed upstream in
+`sc-console/core` — stayed silently inert here) — see
+[`ui-design/12-live-map.md`](./ui-design/12-live-map.md) §12.11 for the full account of all five.
+Once merged to `main`: the console's persisted event feed was re-keyed on the **game**, not the base
+URL (one server serves many games over its life; the old key rehydrated a previous game's tail and
+then wedged the new game's feed shut) —
+[`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md) §11.15 — and a regression in the
+reveal-flip-timing fix above was found and fixed (a stale per-planet reveal signal that never
+retired, so a NEW order placed on a planet that had *ever* had any order revealed rendered instantly
+revealed, wearing the previous order's type) —
+[`ui-design/12-live-map.md`](./ui-design/12-live-map.md) §12.11.5. A tenth Overview screen
+(`legalcmd`) and a new Bugreport tab landed too, and — unlike everything else in this paragraph —
+documented themselves in the same commits:
+[`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md) §11.13 has the full account.
+Measured on `main` at commit `5b4b1af`: **2130 tests / 117 files** — see the `npm test` note and
+[`ui-design/09-testing.md`](./ui-design/09-testing.md) for the bridging detail.
+
+**Seat joining** (`ConnectBar.tsx`'s seat-token box, PR #11, since merged to `main` on top of the
+baseline
+above) now accepts the sibling `manager`'s full join link, not just a bare bearer token — enabling
+"prepare a second seat in the manager without joining it, then add it in the already-open browser
+window by pasting its key." The second-seat machinery itself was already correct:
+`sessionActions.ts`'s `addSeat` (§11.4) skips `resetView`/`refreshViewFresh` for a non-first seat
+but still calls `syncSeatMeta`, and both `SeatOutcome` failure paths already push a notice
+`ConnectBar` renders — none of that changed. The actual defect: the box's input field only ever
+accepted a bare token, while the manager's `buildPlayUrl` — the only artifact it can hand a player,
+including its new owner-only "reveal join link" — only ever produces a full `/join#b=…&t=…&p=…` URL;
+pasting it sent the whole URL as the credential, the server 401'd, and the user saw a misleading
+"auth error: token rejected" with no seat added. New `src/console/seatInputParse.ts` classifies a
+paste as token / link / invalidLink / empty, reusing the `/join` handoff's own
+`src/join/joinHandoff.ts`'s `parseJoinFragment` (§11.14 above) rather than adding a second parser;
+`connectSubmit.ts`'s new `planSeatLinkSubmit` decides whether the link's decoded `baseUrl` needs a
+`connect()` first, comparing both sides with trailing-slash normalization (without it, a typed
+`http://host` vs. a link's decoded `http://host/` would reconnect and silently wipe seat 1 on
+exactly the same-game-second-seat case this exists for). `ConnectBar.tsx` wires both and clears the
+input after every attempt. Verified live against a real Java server + Vite dev server + headless
+Chromium, including reproducing the original failure with the fix reverted; NOT verified live: the
+manager's own reveal UI, or the cross-server reconnect path (unit-tested only). The sibling
+`manager` repo has since merged the other half of this flow: the Join
+button now opens the client in a new tab (PR #7) and a seat picker plus an owner-only "reveal join
+link" for an unclaimed seat were added (PR #9, the recreated successor of the closed PR #8 — see
+the merge guide's stacked-PR warning) — the seat stays unclaimed when
+revealed, which is what makes it "prepared, not joined" (picking up an already-picked seat via
+"Take seat" is open to any player, not owner-gated; only the reveal itself is owner-only). The
+manager also emits a copyable `sc-console --base … --token …` command for the terminal client. Test
+count: 117 files/2130 tests → **118 files/2151 tests**, unchanged by merging the docs-only backfill
+above (re-measured on the merged branch). See
+[`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md) §11.16 for the full as-built
+detail.
+
 **Issue [sc-boardgame/ui-browser#9](https://github.com/sc-boardgame/ui-browser/issues/9)** — user
 report: "the special build order does not allow to build something with one less resources" and
 "resource depletion is not yet implemented / doesn't work on console or ui side." Both halves were
@@ -105,9 +184,9 @@ any "submit the offered candidate" path (rulesEngine PR #6). Sibling `ui-console
 gained matching client-visible support in PR #3: `optionLine`/`tallyLine` stop clamping the
 overdraft away and now label the consequence (partial deplete / FULL DEPLETE / ILLEGAL), plus new
 additive exports `classifyPayment`/`PaymentOutcome`/`PaymentOption.depletion`. **As of this writing
-all three sibling-repo PRs (rulesEngine #5, #6; ui-console #3) are open, unmerged** — this repo's
-own fixes below depend on them landing (or at least being present in the sibling checkouts this
-repo's `prebuild` rebuilds `sc-console/core` from).
+all three sibling-repo PRs have since merged** (rulesEngine #5 and #6 to `main`, ui-console #3 to
+`main`), which is what unblocked this repo's own fixes below — without them the client work here is
+inert, since `sc-console/core` is rebuilt from the sibling checkout by this repo's `prebuild`.
 
 This repo's own fix landed in two stacked PRs. **PR #10** (`fix/issue9-special-build-discount`):
 `src/live/buildPayment.ts` gained `selectConstructionPayment`, which every construction submit path
@@ -126,7 +205,8 @@ real `spent` map through `SubmitOutcome.ok.spent`. Also added: a `costHintLine` 
 console's `PaymentEditor` (`paymentEditorHint.ts`, new) and matching wording in `contextBanner.ts`'s
 `BuildFrame` case, plus a `buildSpecialOrderInfo` note in the Build overlay
 (`buildStepFlow.ts`/`liveReact.ts`/`BuildingModal.tsx`) — all additive, byte-identical for a
-non-special order. Took the suite from 117 files/2130 tests to 118 files/2183 tests. **PR #13**
+non-special order. Took the suite from 118 files/2151 tests to 119 files/2204 tests (as merged to
+`main`; 117/2130 → 118/2183 measured on the branch, which forked before PR #11). **PR #13**
 (`feat/issue9-depletion-visibility`, stacked on PR #10): the raw `ResourceDepletionState` is now
 projected (`engine/types.ts`, `projectView.ts`) instead of collapsing to a boolean —
 `ResourceModal` shows a persistent per-card depletion badge plus a force-mine consequence line in
@@ -134,7 +214,8 @@ staging mode (bridging the core's new `classifyPayment` via `live/paymentClassif
 and `ResourceSummaryPanel` shows a per-type worst-state badge. `state/buildStaging.ts`'s header
 comment claiming no client-side capacity field existed was corrected (`projectView.ts` has mapped
 `value: def.capacity` all along) — no clamping was added, deliberately, per this repo's
-never-enforce-legality-client-side policy. Took the suite to **119 files/2220 tests**. See
+never-enforce-legality-client-side policy. Took the suite to **120 files/2241 tests** (2220 on the
+branch before merging `main`). See
 [`ui-design/06-data-contracts.md`](./ui-design/06-data-contracts.md),
 [`ui-design/08-deviations.md`](./ui-design/08-deviations.md),
 [`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md), and
@@ -169,8 +250,15 @@ npm install
 npm run dev          # Vite dev server
 npm run build         # tsc -b && vite build — must be clean (no type errors)
 npm run lint           # oxlint — should print nothing on success
-npm test                # vitest run — 109 files, 1998 tests, all should pass (measured on
-                         # feat/iteration5; post-Iteration-4: z-axis-removal/per-leader-order-marker
+npm test                # vitest run — 120 files, 2241 tests, all should pass (measured on
+                         # `feat/issue9-depletion-visibility` after merging `main`, i.e. with issue
+                         # #9's PR #10 already landed; the seat-join branch measured 118 files/2151
+                         # tests; `main`'s pre-seat-join baseline is
+                         # 117 files/2130 tests at 5b4b1af; 109 files/1998 tests was the prior
+                         # measurement, on feat/iteration5 when this file's own Iteration-5 docs pass,
+                         # b706bb3, was written — see the interim-work paragraph above and
+                         # 09-testing.md for the 1998→2130 bridge; post-Iteration-4:
+                         # z-axis-removal/per-leader-order-marker
                          # (55 files/697 tests), planet/combat-card/resource-card art coverage (57
                          # files/789 tests), then THREE order-marker REGRESSION fixes — wrong-
                          # shaped defend.jpg, a Mengsk-only fallback that broke ownership again,
@@ -193,18 +281,26 @@ npm test                # vitest run — 109 files, 1998 tests, all should pass 
                          # `moduleMarkerIcons.test.ts`) and extend roughly 20 more (incl.
                          # `areas.test.ts` for B1, `menuNav.test.ts`/`screenBuilders.test.ts`/
                          # `screenSelection.test.ts`/`contextBanner.test.ts`, `commandBridge.test.ts`,
-                         # `liveGestures.test.ts`) — landing at the measured **109 files/1998 tests**
-                         # above; see 09-testing.md / 10-known-limitations.md). Undocumented interim
-                         # work landed on `main` between that measurement and issue #9's fix (not
-                         # narrated here — this file wasn't kept current for it): this repo's own
-                         # pre-issue-9 baseline, measured directly on `main`, is **117 files/2130
-                         # tests**. Issue sc-boardgame/ui-browser#9's fix (see the top-of-file
-                         # paragraph) then took it to 118 files/2183 tests (PR #10,
-                         # `fix/issue9-special-build-discount`) and on to **119 files/2220 tests**
-                         # (PR #13, `feat/issue9-depletion-visibility`, measured on that branch) —
-                         # one wholly-new test file per PR (`paymentEditorHint.test.ts`,
-                         # `paymentClassification.test.ts`) plus roughly a dozen extended; see
-                         # 08-deviations.md / 09-testing.md.
+                         # `liveGestures.test.ts`) — landing at 109 files/1998 tests, this file's
+                         # own prior measurement (see 09-testing.md / 10-known-limitations.md).
+                         # Interim fixes since then (three more live-defect fixes and two
+                         # render-timing fixes on the SAME feat/iteration5 branch after this file's
+                         # own docs pass, a labels fix, the event feed re-keyed on the game, an
+                         # order-reveal regression fix, and a new legalcmd Overview screen +
+                         # Bugreport tab — see this file's interim-work paragraph above and
+                         # 09-testing.md) land at 117 files/2130 tests. The seat-joining fix
+                         # (PR #11 — see the interim-work paragraph above and 11-console-panel.md
+                         # §11.16) then adds one wholly-new test file (`seatInputParse.test.ts`)
+                         # plus `connectSubmit.test.ts`/`sessionActions.test.ts` extended, landing
+                         # at 118 files/2151 tests. Issue sc-boardgame/ui-browser#9's fix (see the
+                         # top-of-file paragraph) took that to 119 files/2204 tests (PR #10,
+                         # `fix/issue9-special-build-discount`) and on to the measured
+                         # **120 files/2241 tests** above (PR #13,
+                         # `feat/issue9-depletion-visibility`) — one wholly-new test file per PR
+                         # (`paymentEditorHint.test.ts`, `paymentClassification.test.ts`) plus
+                         # roughly a dozen extended; see 08-deviations.md / 09-testing.md. (Both
+                         # issue-9 PRs forked before #11 merged, so their own branch measurements
+                         # were 118/2183 and 119/2220 — 21 tests lower.)
 ```
 
 Toolchain (from `package.json`, `"version": "0.0.0"`, no `engines` pin): React 19.2, `three` 0.185,
@@ -218,6 +314,22 @@ reports all passing.
 src/
   App.tsx                 — composes EngineProvider → MapViewport + HudOverlay. The whole tree.
   main.tsx, index.css      — entry + global layout/chrome CSS custom properties (--rail-w etc.)
+
+  join/                   — [interim work, NEW, independent of console/live] the manager's `/join`
+                             connection handoff — see
+                             [ui-design/11-console-panel.md](./ui-design/11-console-panel.md) §11.14
+    joinHandoff.ts            — PURE: parses/validates the `#b=<base64url baseUrl>&t=<token>&
+                             p=<playerId>` fragment, `mergeJoinHandoff` into `ConsoleConnection`
+                             (seats belong to a baseUrl: a different game drops them, the same game
+                             keeps them — hotseat)
+    consumeJoin.ts             — the one-shot effect: parse → persist → strip the fragment via
+                             `history.replaceState`, in a `finally` so the token never survives a
+                             thrown error
+    bootstrap.ts                — binds `consumeJoin` to real `location`/`localStorage`/`history`
+                             and runs it at MODULE-EVALUATION TIME, imported before `./App` in
+                             `main.tsx` — load-bearing ordering, guarded by `entryOrder.test.ts`
+    JoinFailed.tsx, JoinFailed.css — rendered instead of the app when the fragment is absent/malformed
+    consumeJoin.test.ts, joinHandoff.test.ts, entryOrder.test.ts — all pure/DOM-free
 
   engine/                 — [ENGINE SEAM] contract layer; the only thing the rest of the app
                              should treat as "the server"
@@ -539,14 +651,21 @@ src/
     ImageTile.tsx                 — [Iter. 4, NEW] a plain draggable `<img>` tile (worker/transport
                                   flat purchases) — the DOM sibling of `ModelTile`, which still
                                   renders actual units (a mini `<Canvas>` per tile)
-    buildModels.tsx                — `ModelView`, the one place a build-thing resolves to a mesh;
+    buildModels.tsx                — `ModelView`, the one place a build-thing resolves to a mesh
+                                  FOR THE PARKING-SPACE/BUILDING-MODAL RENDERING specifically;
                                   [Iter. 4] worker renders the real processed icon as a flat
                                   alpha-keyed quad (`WorkerMarker`, replacing a `.obj` model plus the
                                   `WORKER_MODEL_SCALE` fudge), transport reuses the map's own
                                   textured `RouteMarkerToken` (replacing a solid-color coin); THIS is
-                                  also the ONE point a unit's wire id is stripped to the bare
+                                  also A point a unit's wire id is stripped to the bare
                                   model-registry id (`wireUnitTypeToDefId`) — see the frozen-
-                                  contracts note below on the id-space bug this fixed
+                                  contracts note below on the id-space bug this fixed. **Correction
+                                  (interim fix, `51f4e76`): this was not the ONLY such point** — the
+                                  on-map `BuildPlacementLayer.tsx`/`tokens/PendingUnitTokens.tsx`
+                                  (§13.8) each did their own unstripped lookup and silently rendered
+                                  the race's DEFAULT unit for any dragged unit; both now go through
+                                  a shared `scene/map/tokens/unitModelFor(unitDefId, race)` instead
+                                  — see [`ui-design/13-build-modal.md`](./ui-design/13-build-modal.md) §13.5
     buildAssets.ts                  — per-leader worker/building/resource-cost-strip asset paths;
                                   [Iter. 4, NEW] gained the three PROCESSED-icon resolvers
                                   (`factionWorkerIconArt`/`transportIconArt`/`buildingMarkerFrontArt`)
@@ -608,7 +727,24 @@ src/
                                        Overview (ScreenTabs+ScreenView, demoted); ConnectBar +
                                        useStatusLine are persistent chrome across all tabs
     ConnectBar.tsx + .css              — base URL / add-seat / seat switch / hotseat / connection
-                                         indicator / resync / notices
+                                         indicator / resync / notices. The seat-token box now
+                                         accepts three shapes of paste (a bare token, the manager's
+                                         full `/join` link, or a bare fragment) via new
+                                         `seatInputParse.ts`; `connectSubmit.ts`'s new
+                                         `planSeatLinkSubmit` decides whether a link's own baseUrl
+                                         needs a `connect()` first — see below and
+                                         [ui-design/11-console-panel.md](./ui-design/11-console-panel.md)
+                                         §11.16
+    seatInputParse.ts                     — [NEW] classifies a seat-token-box paste as
+                                         token/link/invalidLink/empty, reusing
+                                         `../join/joinHandoff.ts`'s `parseJoinFragment` (one place
+                                         that decides what a valid handoff looks like, not two)
+    connectSubmit.ts                      — pure `planSeatSubmit` (pre-existing: re-commits the URL
+                                         field before an "add seat" click when it differs from the
+                                         committed baseUrl); gained `planSeatLinkSubmit` — the
+                                         link-paste counterpart, comparing the link's own decoded
+                                         `baseUrl` against the CURRENTLY committed one with
+                                         trailing-slash normalization on both sides
     useStatusLine.ts                    — shared live status-line header (round/phase/turn/seat/
                                           connection), independent of `store.view`
     EventFeed.tsx + .css                  — live event narration via `formatEvent`, dimmed seq
@@ -1117,6 +1253,7 @@ camera constants (`CAMERA_FOV_DEG=40`, `CAMERA_TILT_DEG=60`, min/max distance `4
 | Change the build-payment staging (Requested/Available, Minerals terminology) | `src/hud/common/resourceLabels.ts` (`RESOURCE_LABEL`), `src/state/{buildStagingStore,buildStaging}.ts` (the staging map), `src/hud/bottom/resourceModalPolicy.ts` (`mock`/`staging`/`readonly` mode), `src/hud/build/buildResources.ts` (`availableFromStaging`), `src/live/buildPayment.ts` (`stagedToPaymentWire`) — see [ui-design/08-deviations.md](./ui-design/08-deviations.md) |
 | Change the parking-space → map unit-placement drag, or add a second DOM→scene drop (Iteration 4, item 5) | `src/state/placementStore.ts` (state), `src/hud/build/placementDrag.ts` (hud-side glue) + `BuildDragContext.tsx`'s `target` discriminator, `src/live/buildDrop.ts`'s `resolveBuildPlacementTarget` + `src/live/liveGestures.ts`'s `submitBuildPlacement`, `src/scene/map/BuildPlacementLayer.tsx` + `tokens/PendingUnitTokens.tsx` (render) — read [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) §3.7 first, which now records the decision this drop made |
 | Process a new per-leader marker scan into a UI-ready icon (Iteration 4) | `scripts/buildArtCrop.mjs` (`sharp`-based front-face-only, background-keyed crop) + `scripts/prep-assets.mjs`'s wiring + `src/hud/build/buildAssets.ts`'s processed-icon resolvers + `scripts/assetDimensions.test.ts` (dimension/alpha/aspect regression guards) |
+| Change how the browser picks up a manager-issued `/join` link (seat handoff), interim work | `src/join/` — `joinHandoff.ts` (pure parse/merge), `consumeJoin.ts` (the one-shot effect), `bootstrap.ts` (module-eval-time wiring, import order guarded by `entryOrder.test.ts`) — see [ui-design/11-console-panel.md](./ui-design/11-console-panel.md) §11.14 |
 | Change which construction payment gets submitted when a special Build order's `SPO-BG-060` discount is on offer (sc-boardgame/ui-browser#9) | `src/live/buildPayment.ts`'s `selectConstructionPayment` (the rule + `rulesEngine` citations live in its header) + its five call sites in `src/live/liveGestures.ts` + `src/hud/build/placementDrag.ts` (must `consume()` `outcome.spent`, never recompute) — see [ui-design/08-deviations.md](./ui-design/08-deviations.md) |
 | Change how depletion/force-mine consequences are shown (sc-boardgame/ui-browser#9) | `src/engine/types.ts`'s `ResourceDepletionState`, `src/live/paymentClassification.ts` (`classifyStaging`, bridges `sc-console/core`'s `classifyPayment`), `src/hud/bottom/resourceModalPolicy.ts` (`stagingForceMineHint`/`isSevereForceMineOutcome`), `src/hud/bottom/resourceLayout.ts` (`depletionLabel`/`worstDepletionOfType`), `src/hud/bottom/ResourceModal.tsx`'s `CardSnapOverlay` — see [ui-design/06-data-contracts.md](./ui-design/06-data-contracts.md) |
 | Add a test | Prefer a pure module + `*.test.ts` next to it (see `src/scene/lib/*.test.ts` for the pattern) over a component/DOM test |
@@ -1186,13 +1323,18 @@ detail in [`ui-design/13-build-modal.md`](./ui-design/13-build-modal.md) and
 camera rotation, and the Build overlay step-flow rework — summarized at the top of this file, full
 detail in [`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md),
 [`ui-design/10-known-limitations.md`](./ui-design/10-known-limitations.md), and doc 09) lands, as
-measured on `feat/iteration5`, at **1998 tests / 109 files**. Undocumented interim work then landed
-on `main` before issue #9's fix branched off it — measured directly, `main`'s own pre-issue-9
-baseline is **2130 tests / 117 files**, not narrated in this section. **Issue #9**'s fix (summarized
-at the top of this file, full detail in [`ui-design/08-deviations.md`](./ui-design/08-deviations.md)
-and [`ui-design/06-data-contracts.md`](./ui-design/06-data-contracts.md)) took that to 2183 tests /
-118 files (PR #10) and then, measured on `feat/issue9-depletion-visibility`, to **2220 tests / 119
-files** (PR #13).
+measured on `feat/iteration5` when this file's own docs pass (`b706bb3`) was written, at
+**1998 tests / 109 files**. Interim fixes since then — on the same branch, and after it merged to
+`main` (see this file's interim-work paragraph near the top, and
+[`ui-design/12-live-map.md`](./ui-design/12-live-map.md) §12.11,
+[`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md) §11.13–§11.15,
+[`ui-design/13-build-modal.md`](./ui-design/13-build-modal.md) §13.8.2 for the full account) — land
+at 2130 tests / 117 files, measured on `main` at `5b4b1af`, and the seat-join fix (PR #11, §11.16)
+takes that to 2151 tests / 118 files. **Issue #9**'s fix (summarized at the top of this file, full
+detail in [`ui-design/08-deviations.md`](./ui-design/08-deviations.md) and
+[`ui-design/06-data-contracts.md`](./ui-design/06-data-contracts.md)) then took it to 2204 tests /
+119 files (PR #10) and on to **2241 tests / 120 files** (PR #13), both measured after merging
+`main`.
 
 **TODO seams** (each marked with a `TODO` comment in source — grep for `TODO` in `src/`):
 
@@ -1259,6 +1401,27 @@ consume). Also new: **right-drag camera azimuth rotation** with a double-right-c
 overlay is now driven by `BuildFrame.step` instead of a local counter, gained a Next-step button,
 `legal`-sourced Buildings/Modules tiles, a Base page, and the module/base front-face crop table.
 
+**Resolved after Iteration 5** (interim fixes, not a numbered iteration — see this file's
+interim-work paragraph near the top): the map's legal-command cache is now keyed on the SEAT, not
+just the event sequence — a hotseat turn change used to leave the cache holding the *previous*
+seat's (often empty) legal set, which was the root cause behind planet clicks, parking-space drags,
+the Build overlay's Next-step button, and the Buildings/Modules pages all going inert at once
+(`src/live/legalCache.ts`); the order reveal-flip animation now plays on `RevealOrder`, not
+`ExecuteOrder` (it had regressed to firing on execute); a stale-HTTP-response race that could make a
+just-placed planet vanish until an unrelated later placement nudged the view again is fixed
+(`liveWiring.ts` is now monotonic in `viewSeq`); the post-reveal "execute or take an event card"
+chooser now actually appears (it needed no gesture-matching fix of its own — the legal-cache fix
+above was the whole cause); a labels fix threads `view` into all three of this repo's `LabelCtx`
+construction sites, so a unit's area suffix (already fixed in `sc-console/core`) actually renders
+here too; and a regression IN the reveal-flip fix above — a stale per-planet reveal signal that
+never retired, so a brand-new order placed on a planet that had *ever* had any order revealed
+rendered instantly revealed, wearing the wrong (previous) order's type — is fixed by having the
+signal retire itself on `OrderPlaced`/`OrderReturned`/a new round/a new game. Full account:
+[`ui-design/12-live-map.md`](./ui-design/12-live-map.md) §12.11. Separately, the console's persisted
+event feed is now keyed on the GAME, not the base URL (one server serves many games over its life at
+one base URL, and the old key let a new game's feed rehydrate — and then get wedged shut by — the
+previous game's tail): [`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md) §11.15.
+
 ## The console panel (hookup Phase 2)
 
 Landed on top of everything above, as an addition rather than a modification: `src/console/`, a
@@ -1274,13 +1437,17 @@ app — mounted as one extra sibling inside `HudOverlay.tsx`, independent of `En
   `declaration`/`declarationMap` emit) — no `core` game/session logic changed. `ui-browser` never
   recompiles `ui-console`'s source, and inherits the cross-repo wire-contract drift alarm
   automatically by consuming `core`'s types (no second mirror added here).
-- **Transport**: the game server has no CORS and can't be reached cross-origin from a browser, so
-  the console issues relative requests (`baseUrl = ''`) and a same-origin proxy fronts it — Vite's
-  dev proxy (`vite.config.ts`, `/api`+`/admin` → `:7070`, `VITE_SC_SERVER` override) and a committed
-  prod reverse-proxy reference config (`deploy/nginx.conf.example`, `deploy/Caddyfile.example`,
-  with the mandatory SSE un-buffering). Production identity/token-issuance is an open upstream
-  dependency (the server has no login endpoint yet); manual token entry into
-  `connectionConfig.ts`'s localStorage is the dev stand-in.
+- **Transport — superseded, see [`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md) §11.3**:
+  at Iteration 5's landing the game server had no CORS and couldn't be reached cross-origin from a
+  browser, so the console issued relative requests (`baseUrl = ''`) behind a same-origin proxy —
+  Vite's dev proxy (`vite.config.ts`) and a committed prod reverse-proxy reference config.
+  **Interim fix**: the server now implements CORS and the deployment topology gives every game its
+  own Route, so cross-origin is now the PRIMARY transport (`134e945`/`2a973c3`) — the dev proxy
+  remains, as a dev convenience only. Production identity/token-issuance, an open upstream
+  dependency at Iteration 5's landing, is also resolved — the manager's `/join` handoff (see this
+  file's interim-work paragraph near the top, and [`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md) §11.14)
+  hands the browser its seat token; manual paste-a-token into `connectionConfig.ts`'s localStorage
+  remains only for a locally-run server with no manager in front of it.
 - **Session & state**: `ConsoleProvider.tsx` owns the one `GameSession`, StrictMode-safe with a
   deferred one-way `close()`, and — on mount — replays the full persisted connection (seats,
   active seat, hotseat, panel-open; previously only `baseUrl` survived a reload) via a StrictMode-
@@ -1316,8 +1483,8 @@ app — mounted as one extra sibling inside `HudOverlay.tsx`, independent of `En
 - **Tests**: grew the suite from 309 tests (23 files) to 407 tests (34 files) at Phase 2's own
   landing — 11 new files under `src/console/`, including `importBoundary.test.ts` (guards the
   `sc-console/core`-only import boundary) and pure-logic suites for the reducer/classifier/
-  selection helpers above. See the top of this file for the current, Iteration-5 total
-  (1998 tests / 109 files).
+  selection helpers above. See the top of this file for the current total
+  (2130 tests / 117 files, measured on `main`).
 - **Phase-3 seam — now LANDED**: `ConsoleProvider` is hoisted to the App root and its
   `GameSession` is shared with the map side: `EngineProvider` swaps in a `SessionEngineClient`
   (view/catalog seam over the session + `src/live/projection/`) whenever live mode is on, and map

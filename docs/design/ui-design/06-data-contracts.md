@@ -256,8 +256,8 @@ composed payment needs to know about them:
   `LegalCommandGenerator` used to hardcode `useSpecialDiscount=false` on all five construction
   commands (`BuildUnit`/`BuildWorkers`/`BuildTransport`/`BuildBase`/`PurchaseBuildingOrModule`), so
   rule `SPO-BG-060`'s one-resource special-order discount — correctly implemented in `BuildDecider`
-  all along — was structurally unreachable by any client. As of `rulesEngine` PR #5 (open, unmerged
-  as of this writing), whenever a special order's discount is still unused, the SAME build (same
+  all along — was structurally unreachable by any client. As of `rulesEngine` PR #5 (since merged to
+  `rulesEngine`'s `main`), whenever a special order's discount is still unused, the SAME build (same
   `unit`/`areaIndex`/`route`/`upgrade`/order) is offered TWICE: once at `useSpecialDiscount:false`
   (full price) and once at `useSpecialDiscount:true` (one resource cheaper). Every gesture matcher
   in `commandBridge.ts` is structural — none of them dedupe between the two — so
@@ -265,7 +265,7 @@ composed payment needs to know about them:
   [`08-deviations.md`](./08-deviations.md) for the full rule and why preferring the discount
   whenever it's merely affordable, rather than only when needed, would be wrong).
 - **A composed construction payment can legitimately be an EMPTY wire payment.** `rulesEngine`'s
-  `canonicalPayment` never offered a force-mining payment (`rulesEngine` PR #6, same open/unmerged
+  `canonicalPayment` never offered a force-mining payment (`rulesEngine` PR #6, same since-merged
   status), so — separately from the discount above — no client could ever force-mine through any
   "submit the offered candidate" path; it now falls back to a force-mining payment only when
   nothing else is affordable. Combined with the discount: a 1-mineral item's `useSpecialDiscount:
@@ -279,17 +279,16 @@ composed payment needs to know about them:
   (`'NONE' | 'PARTIALLY_DEPLETED' | 'FULLY_DEPLETED'`, added to `ResourceCardState.depletionState`
   above). `src/live/paymentClassification.ts`'s `classifyStaging` bridges the sibling `ui-console`
   repo's new, additive `classifyPayment`/`PaymentOutcome`/`PaymentOption.depletion` exports (`core`
-  PR #3, also open/unmerged as of this writing) so `hud/**` never has to import `sc-console/core`
+  PR #3, also since merged) so `hud/**` never has to import `sc-console/core`
   directly to answer "what would staging this many more workers onto this card actually DO to it."
 
-**Cross-repo dependency, not yet landed as of this writing:** all three sibling-repo PRs this
-section depends on — `rulesEngine` #5, `rulesEngine` #6, `ui-console` #3 — are open and unmerged.
-This repo's own fix (this branch) is written against their contracts and exercised against a local
-sibling checkout with those branches present; it has not been exercised against a deployment where
-those PRs are absent. `08-deviations.md` has precedent for recording a sibling-repo dependency this
-way (the SPO-BG-060 fix's `sc-console/core` commit `512b40c` dependency, Iteration 4) — the
-difference here is that dependency had already landed by the time it was documented; these three
-have not.
+**Cross-repo dependency, since landed:** all three sibling-repo PRs this section depends on —
+`rulesEngine` #5, `rulesEngine` #6, `ui-console` #3 — have merged to their repos' default branches,
+and this repo's fix merged only afterwards, in that order. It was written against their contracts
+and exercised against a local sibling checkout with those branches present; it has still not been
+exercised against a deployment built from released sibling artifacts rather than local checkouts.
+`08-deviations.md` has precedent for recording a sibling-repo dependency this way (the SPO-BG-060
+fix's `sc-console/core` commit `512b40c` dependency, Iteration 4).
 
 ### `src/engine/fixtures/planetManifest.ts` — the planet directions/areaCount source of truth (Iteration 2)
 
