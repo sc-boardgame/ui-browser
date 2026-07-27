@@ -7,6 +7,16 @@
  * surface from the existing `TechnologyPage` (never rendered together, never displacing its
  * pinned behaviour), and that the degraded state renders honestly with today's empty deck.
  *
+ * **Updated for the J-navigator (doc 12 §6, milestone M24, `13-build-modal.md` §13.25).** M23
+ * shipped this page behind a small interim manual toggle (`.build-modal__inventory-nav-button`,
+ * "Technology inventory →" / "← Back") and said so explicitly, both in its own doc comment and in
+ * `10-known-limitations.md`. That toggle is now GONE — replaced by the real free-browsing 3-page
+ * navigator (`.build-modal__inventory-nav-arrow`, `← ` / `→`) that also drives the Units and
+ * Buildings/Modules pages. This file is rewritten, not merely patched, because its entire subject
+ * (the toggle) no longer exists; every CONTENT-level assertion below (the roster, the locked
+ * states, the degraded path) is preserved from M23 with only the navigation trigger changed from a
+ * toggle click to arrow clicks — none of the page's own rendered output changed.
+ *
  * Uses `react-dom/client` + `react`'s own `act` against real `jsdom`, exactly like
  * `BuildingModal.units.test.tsx` (its own header explains why no `<Canvas>` stub is needed here:
  * `TechnologyTile` renders a plain `<Card>`, no R3F).
@@ -80,12 +90,20 @@ function render(): void {
   })
 }
 
-const toggleButton = () =>
-  container.querySelector('.build-modal__inventory-nav-button') as HTMLButtonElement | null
+const nextPageButton = () =>
+  container.querySelector('[aria-label="Next Inventory page"]') as HTMLButtonElement | null
+const previousPageButton = () =>
+  container.querySelector('[aria-label="Previous Inventory page"]') as HTMLButtonElement | null
+const navLabel = () => container.querySelector('.build-modal__inventory-nav-label')?.textContent
 
+/** Units → Buildings & Modules → Technology, via the real navigator's own arrows — the
+ *  `nextInventoryPage` cycle order pinned in `inventoryNav.test.ts`. */
 function openTechnologyInventory(): void {
   act(() => {
-    toggleButton()!.click()
+    nextPageButton()!.click()
+  })
+  act(() => {
+    nextPageButton()!.click()
   })
 }
 
@@ -105,36 +123,60 @@ afterEach(() => {
   container.remove()
 })
 
-describe('BuildingModal — the Technology inventory toggle (doc 12 §7)', () => {
-  it('renders the toggle with no order open, and Build page 1 stays the default', () => {
+describe('BuildingModal — the Inventory navigator reaches the Technology page (doc 12 §6/§7, milestone M24)', () => {
+  it('renders the navigator with no order open, and Units stays the default page', () => {
     render()
-    expect(toggleButton()).not.toBeNull()
-    expect(toggleButton()!.textContent).toBe('Technology inventory →')
+    expect(nextPageButton()).not.toBeNull()
+    expect(previousPageButton()).not.toBeNull()
+    expect(navLabel()).toBe('Units')
     expect(container.querySelector('.build-modal__title')!.textContent).toBe('Build')
   })
 
-  it('clicking the toggle swaps to the Technology inventory page, title and all', () => {
+  it('arrowing forward twice reaches the Technology inventory page, title and all', () => {
     render()
     openTechnologyInventory()
     expect(container.querySelector('.build-modal__title')!.textContent).toBe('Technology')
+    expect(navLabel()).toBe('Technology')
     const subtitles = [...container.querySelectorAll('.build-modal__subtitle')].map((el) => el.textContent)
     expect(subtitles).toEqual(['In Deck', 'Available'])
-    expect(toggleButton()!.textContent).toBe('← Back')
   })
 
-  it('clicking it again returns to the default Build page 1', () => {
+  it('arrowing forward once more wraps back to the default Units page', () => {
     render()
     openTechnologyInventory()
-    openTechnologyInventory()
+    act(() => {
+      nextPageButton()!.click()
+    })
     expect(container.querySelector('.build-modal__title')!.textContent).toBe('Build')
+    expect(navLabel()).toBe('Units')
     const subtitles = [...container.querySelectorAll('.build-modal__subtitle')].map((el) => el.textContent)
     expect(subtitles).toEqual(['Units'])
   })
 
-  it('renders no Next-step button while browsing — there is no step to advance', () => {
+  it('arrowing backward from Units reaches the Technology inventory page directly (the cycle wraps both ways)', () => {
+    render()
+    act(() => {
+      previousPageButton()!.click()
+    })
+    expect(navLabel()).toBe('Technology')
+    const subtitles = [...container.querySelectorAll('.build-modal__subtitle')].map((el) => el.textContent)
+    expect(subtitles).toEqual(['In Deck', 'Available'])
+  })
+
+  it('renders no Next-step button while browsing with no order open — nothing to advance (doc 12 §6\'s "conditional Next Step")', () => {
     render()
     openTechnologyInventory()
     expect(container.querySelector('.build-modal__next-step')).toBeNull()
+  })
+
+  it('navigating pages issues no command and does not touch buildStore (doc 12 §1.2 — navigation is local)', () => {
+    render()
+    const itemsBefore = useBuildStore.getState().items
+    openTechnologyInventory()
+    act(() => {
+      previousPageButton()!.click()
+    })
+    expect(useBuildStore.getState().items).toBe(itemsBefore)
   })
 })
 
@@ -252,13 +294,50 @@ describe('BuildingModal — Technology inventory degraded path (doc 13 §2, the 
   })
 })
 
-describe('BuildingModal — the toggle never displaces a real pending page (doc 12 §7 vs the shipped Technology page)', () => {
+describe('BuildingModal — the Inventory navigator never displaces a real pending page (doc 12 §7 vs the shipped Technology page)', () => {
   it('is absent during an active Research order`s own TECHNOLOGY step', () => {
     useLiveStore.getState().setProjection(researchView('TECHNOLOGY'), index())
     useLiveStore.getState().setLegal([], 1, 'p1')
     render()
 
-    expect(toggleButton()).toBeNull()
+    expect(nextPageButton()).toBeNull()
+    expect(previousPageButton()).toBeNull()
     expect(container.querySelector('.build-modal__title')!.textContent).toBe('Research')
+  })
+})
+
+describe('BuildingModal — Next Step acts on the engine`s step, never on the Inventory page being viewed (doc 12 §6)', () => {
+  /** A wire view whose top frame is the viewer's OWN Build order at `UNITS` — real enough that
+   *  `PassBuildStep` is legal, unlike every test above (which never seeds a projection at all). */
+  function buildView(): WirePlayerView {
+    const frame = {
+      '@kind': 'BuildFrame',
+      step: 'UNITS',
+      order: { owner: 'p1', type: 'BUILD' as const, special: false, index: 0 },
+      planet: 'tarsonis',
+      unitsBuilt: 0,
+      baseBuilt: false,
+      buildingPurchased: false,
+      modulePurchased: false,
+      specialDiscountUsed: false,
+    }
+    return { player: 'p1', state: { flow: { stack: [frame] } } } as unknown as WirePlayerView
+  }
+
+  it('stays visible (and still "Next step") while browsing the Technology inventory page mid an active Build order', () => {
+    useLiveStore.getState().setProjection(buildView(), index())
+    useLiveStore.getState().setLegal(
+      [{ '@type': 'PassBuildStep', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 } }] as never,
+      1,
+      'p1',
+    )
+    render()
+    openTechnologyInventory()
+
+    expect(navLabel()).toBe('Technology')
+    const button = container.querySelector('.build-modal__next-step-button') as HTMLButtonElement
+    expect(button).not.toBeNull()
+    expect(button.textContent).toBe('Next step')
+    expect(button.disabled).toBe(false)
   })
 })

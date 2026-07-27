@@ -2224,6 +2224,13 @@ simply empty. Recorded in `docs/design/ui-design/10-known-limitations.md`'s own 
 
 #### The page's home: an interim toggle, not doc 12 §6's navigator
 
+**Note, corrected in the J-navigator milestone (§13.25).** Everything below this note describes the
+toggle exactly as it shipped in M23 — kept for the historical record of why it was built this way —
+but it no longer exists in the current tree. Doc 12 §6's real navigator has landed and REPLACED it
+outright, folding this page into the same three-page arrows every other Inventory page now uses.
+See §13.25 for the current shape; do not use `browseTechnologyInventory` or
+`.build-modal__inventory-nav-button` as a reference for new code — both are gone.
+
 Doc 12 §6 describes a free-browsing 3-page navigator (arrows) shared by all three Inventory pages,
 with the engine step still auto-selecting a page on change. That navigator is sibling milestone
 J5's job (Inventory page 2's catalog-rostered Buildings/Modules/Base merge) and had not landed when
@@ -2240,19 +2247,172 @@ local toggle (`browseTechnologyInventory` state, `.build-modal__inventory-nav-bu
 
 **Recorded as a known follow-up, not silently left as the final shape**: when J5's real navigator
 lands, this toggle should fold into it as the third page-arrow position rather than surviving
-alongside it — see `docs/design/ui-design/10-known-limitations.md`.
+alongside it — see `docs/design/ui-design/10-known-limitations.md`. **Done — §13.25.**
 
-**Tests**: `src/hud/build/technologyInventory.test.ts` (15 cases — pricing by `CardId` including
+**Tests, as they shipped in M23 (superseded — see §13.25 for the current test file).**
+`src/hud/build/technologyInventory.test.ts` (15 cases — pricing by `CardId` including
 the two-Cloaking-Field-designs case, the roster derivation for both areas, the degraded-empty-deck
 path including the "In Deck still shows the play area" and "Available is suppressed, not
-partially computed" rules, and the one-argument `technologyRosterDraggability` signature);
+partially computed" rules, and the one-argument `technologyRosterDraggability` signature) is
+UNCHANGED and still current — it pins pure logic the navigator never touched.
 `src/hud/build/BuildingModal.technologyInventory.test.tsx` (12 cases — the toggle's default/open/
 closed states, the roster actually on screen including the correct same-named-design tile, the
 locked states and their hints, the degraded notice and its "Available" replacement text, and that
 the toggle is absent — never displacing `TechnologyPage` — during a real active Research order's
-`TECHNOLOGY` step); `projectCatalog.test.ts` and `projectView.test.ts` each gained a handful of new
-cases (additive only, no pre-existing case touched) for `CardDef.cost`, `factionTechnologyCardIds`
-and the `technologyDeck` projection.
+`TECHNOLOGY` step) was REWRITTEN by the J-navigator milestone, not merely edited: its entire subject
+(the toggle) no longer exists, so a byte-for-byte pin of it can't be kept — but every CONTENT-level
+assertion (the roster, the locked states, the degraded path) carried forward unchanged, only the
+navigation trigger changed from a toggle click to arrow clicks. `projectCatalog.test.ts` and
+`projectView.test.ts` each gained a handful of new cases (additive only, no pre-existing case
+touched) for `CardDef.cost`, `factionTechnologyCardIds` and the `technologyDeck` projection —
+untouched by the navigator.
+
+---
+
+### 13.25 Iteration 6 — the J-navigator: the Inventory's real page-arrows, and the derived/local reconciliation
+
+Doc `.../iteration6/12-inventory-overlay.md` §6, plus the local-page-navigation reversal §1.2
+describes. This is the piece every milestone that touched the Inventory deferred out of its own
+scope, each for a locally sound reason — M20 (§13.21) left it "untouched", M22 (§13.23) deferred it
+explicitly as "the page navigator (doc 12 §6)", and M23 (§13.24) built a small interim toggle and
+said so. All three pages (Units — §13.21, Buildings/Modules/Base — §13.23, Technology — §13.24) were
+finished before this milestone; this is the piece that lets a player move between them freely, and
+it retires M23's toggle rather than letting a second mechanism survive beside it.
+
+#### The reconciliation, decided explicitly (doc 12 §1.2's own instruction: "reconcile, don't choose")
+
+Doc 12 §1.2's tension is real: §13.11/§13.15 established the overlay's page as **derived**, never a
+local counter, specifically so the console and the map overlay can never disagree and so a step
+advancing (or `BLD-BG-070`'s base-skip) just works with zero prediction code. The new Inventory
+wants **local, free-browsing** navigation between three fixed pages. Both stay true, reconciled the
+same way `useScreenAutoSelect` already reconciles the console's Overview tabs against
+`defaultScreen` — **the derived value seeds the local one; the player may deviate; a further real
+derived change reseeds, overriding the deviation.**
+
+Concretely (`src/hud/build/inventoryNav.ts`, consumed by `BuildingModal.tsx`'s own local
+`inventoryPage` state):
+
+- **Local pages**: `'UNITS' | 'UPGRADES' | 'TECHNOLOGY_INVENTORY'` — three, matching doc 12 §6's own
+  count ("the Inventory always has three pages, whatever the game state"). Deliberately named
+  `TECHNOLOGY_INVENTORY`, distinct from `OverlayPage`'s own `'TECHNOLOGY'` member (the Research
+  order's engine-driven page, `TechnologyPage` — a full takeover, not part of this navigator at
+  all): conflating the two names was exactly the trap M23's own doc comment had to hand-write
+  around ("a genuinely separate surface... not a replacement"); a distinct name removes the need to.
+- **Seeding** (`inventorySeedForOverlayPage`): a derived `OverlayPage` of `'UNITS'` seeds the local
+  `'UNITS'` page; `'UPGRADES'` **or** `'BASE'` both seed `'UPGRADES'` — see "Why Base folds in"
+  below; `'TECHNOLOGY'` (Research), `'STRATEGY'`, and `null` (no order) seed nothing, because none
+  of them are part of the Inventory's own domain (they're full takeovers, or there's simply no
+  Inventory content to seed).
+- **Reseed policy** (`reconcileInventoryPage`, a pure function of `(prevOverlayPage, nextOverlayPage,
+  currentLocalPage)`): a REAL transition (`prev !== next`) whose new value seeds something
+  overrides the local page unconditionally; a real transition whose new value seeds nothing (into a
+  full takeover, or into "no order") leaves the local page exactly where it was, so the player's
+  place in the Inventory is preserved for whenever they return to browsing it; no transition at all
+  is always a no-op — this is the half that lets the player deviate and stay deviated.
+- **One deliberate difference from `useScreenAutoSelect`'s own policy, spelled out because the doc
+  explicitly says to "reuse that policy's structure, including its stop-auto-selecting behaviour."**
+  `useScreenAutoSelect`'s `manualRef` never resets — once the console player picks a tab, auto-
+  selection stops for that panel's ENTIRE LIFETIME. The Inventory's derived page can legitimately
+  change SEVERAL times while the modal stays open (a Build order walks `UNITS → UPGRADES → BASE` one
+  `PassBuildStep` at a time), and doc 12 §1.2 is explicit that each of those real transitions should
+  re-show the new step's page: *"when the order advances to `UPGRADES`, the player is shown
+  Buildings & Modules. After that they may navigate away."* So "stop auto-selecting" here is scoped
+  to ONE derived value, re-armed on every subsequent real change, rather than locked for the panel's
+  lifetime — precisely the shape M23's interim toggle already used in miniature
+  (`useEffect(() => setBrowse(false), [page])`), now generalized from a boolean to three pages and
+  factored into a named, independently-tested policy function instead of living inline.
+
+**Why Base folds into the same local page as Buildings/Modules, rather than getting a fourth slot.**
+The engine's own `BuildFrame.step` genuinely has three values (`UNITS`, `UPGRADES`, `BASE`) because
+a Build order walks three separate sub-steps, each its own `PassBuildStep` — that machinery is
+untouched. But doc 12 titles its OWN page 2 **"Buildings, Modules, Base"** (§4) — one browsable page,
+three areas — and this repo's milestone plan names it the same way (`05-milestones-testing-
+acceptance.md` M22: "Inventory page 2 (Buildings/Modules/Base)"). The task that commissioned this
+milestone names the Inventory's pages the same way doc 12 does: "Units / Buildings & Modules /
+Technology" — three, not four. `BuildingModal.tsx`'s `'UPGRADES'` local page therefore now renders
+`BuildingsModulesPage` AND `BasePage` together (a divider between them, matching the visual seam
+already used between Buildings and Modules within the first of those two); the engine's real `BASE`
+step still exists, still drives the Next-step button and the special-order hint exactly as before,
+and still seeds this SAME local page — it simply doesn't need a fourth arrow position of its own.
+This was verified safe against every pre-existing pinned test before landing: no test asserts Base's
+ABSENCE from the `'UPGRADES'` page's rendered output (`BuildingModal.buildingsModules.test.tsx`
+selects its Buildings/Modules grids by fixed index, `[0]`/`[1]`, unaffected by a third
+`.build-modal__units` block appended after them), and no test exercised `BASE`'s OWN rendering in
+isolation at all (`BasePage` had no dedicated component test — only pure `buildStepFlow.test.ts`
+cases referenced the `'BASE'` `OverlayPage` value, unrelated to what renders).
+
+#### The conditional Next Step (doc 12 §6)
+
+Doc 12 §6: *"Next Step renders only when there is an active order whose step the button can
+advance... Its `disabled`/presence is a presence-check over `legal`... never a frame inspection."*
+Before this milestone the Next-step block was unconditionally rendered (disabled-but-visible when
+not legal) whenever live mode showed a Build-flavoured page — harmless while the overlay only ever
+existed during an active order, but the Inventory is now openable and browsable with **no** order at
+all (the bottom-bar Build button is renamed **Inventory**, doc 12 §6's own "explicit open
+affordance" — `BuildableUnits.tsx`), which would otherwise leave a permanently-disabled dead button
+on every such visit. So PRESENCE — not merely `disabled` — is now itself the presence-check on the
+Inventory's three local pages: the block renders only when `useCanPassBuildStep()` is true, and it
+renders IDENTICALLY regardless of which local page is currently viewed, because (doc 12 §6) "it acts
+on the engine's current step, not the page being viewed." Browsing to the Technology-inventory page
+mid an active Build order no longer hides the button the way M23's interim toggle did — that hiding
+was never actually asked for by doc 12, only a side effect of the toggle's own narrower scope.
+
+**One page keeps the OLD, unconditional-presence rule verbatim, and that is deliberate, not an
+inconsistency.** The engine Research order's own `'TECHNOLOGY'` page (`TechnologyPage`, a full
+takeover, unrelated to the Inventory's local navigator) still renders its Next-step variant
+UNCONDITIONALLY whenever that page is showing, `disabled` exactly when `useCanPassResearchStep()` is
+false — `BuildingModal.technology.test.tsx`'s pre-existing, pinned cases (*"is DISABLED on the
+Technology page when no PassResearchStep is offered (presence-gated, not assumed)"*) assert exactly
+that rendered-but-disabled shape, and this iteration's own bar forbids editing a pre-existing test.
+The two rules can coexist without contradiction: a real Research order's `TECHNOLOGY` step is by
+definition an order that IS open (there is always something to potentially pass, even in the rare
+moment `PassResearchStep` itself isn't currently legal), which is exactly the case the OLD rule was
+written for; the NEW conditional rule exists specifically for the Inventory's browse-with-no-order
+case the old rule never had to handle, because that case did not exist before this milestone.
+
+#### What's gone, what's new
+
+| | Before (M23 interim) | After (this milestone) |
+|---|---|---|
+| Mechanism | One boolean toggle (`browseTechnologyInventory`), one button | Local `inventoryPage` state (3 values), two arrows + a label |
+| Reachable pages | Units (default) ⇄ Technology inventory | Units ⇄ Buildings & Modules (+ Base) ⇄ Technology inventory, freely, either direction |
+| Seed policy | Resets to Units on every derived-page change | Seeds to the derived page's own local page (§ above) on every REAL derived-page change |
+| Next Step while browsing | Hidden on the one local page the toggle owned | Present/absent uniformly across all three, keyed only to `legal` |
+| Open affordance | Bottom-bar **Build** button | Bottom-bar **Inventory** button (renamed, doc 12 §6) |
+
+`src/hud/build/inventoryNav.ts`'s own header carries the same reconciliation account for a reader
+who lands there directly; this section is the narrative version for a reader working through the
+file top-to-bottom.
+
+**Tests**: `src/hud/build/inventoryNav.test.ts` (20 cases, pure) — the cycle order and its wrap in
+both directions, every `OverlayPage → local page` seeding case including `'BASE' → 'UPGRADES'` and
+the two full-takeover/no-order cases seeding nothing, and `reconcileInventoryPage`'s full policy:
+no-op on no transition, reseed-wins on a real transition, reseed re-armed on a SECOND real
+transition (the property that distinguishes this from `useScreenAutoSelect`'s permanent lock), and
+preservation across a transition into/through a full-takeover page.
+`src/hud/build/BuildingModal.inventoryNav.test.tsx` (14 cases, jsdom) — the derived seed for all
+three `OverlayPage` values including Base's own tile rendering alongside Buildings/Modules on the
+shared page, a real derived transition overriding a manual browse and the override being re-armed a
+second time, a transition to "no order" preserving the last-browsed page, the conditional Next
+Step's full absent/present/re-hidden lifecycle across all three local pages, that the OLD toggle
+class (`.build-modal__inventory-nav-button`) is gone and exactly one `.build-modal__inventory-nav`
+block ever renders, and that mock mode renders no arrows and always the Units page regardless of
+interaction. `src/hud/build/BuildingModal.technologyInventory.test.tsx` (15 cases — up from M23's
+12) was REWRITTEN, not merely edited, because its entire subject (the toggle) no longer exists —
+see §13.24's correction note for the full account of what changed and what didn't. Every OTHER
+pre-existing test file in `src/hud/build/` and `src/live/buildStepFlow.test.ts` passes UNMODIFIED —
+in particular `BuildingModal.buildingsModules.test.tsx` and `BuildingModal.units.test.tsx`, whose
+continued passing is this milestone's own proof that folding Base into the shared page and
+switching page routing from the derived `effectivePage` to the local `inventoryContentPage`
+disturbed neither page's previously-shipped rendering.
+
+**Not built here**: the "Buildings & Modules" local page's INTERNAL layout is unchanged beyond the
+Base tile's addition (still `BuildingsModulesPage` then `BasePage`, not re-flowed into one merged
+grid) — doc 12 §4 asks only that the three areas share one browsable page, not that their existing
+per-area layouts be redesigned. `BuildableUnits.tsx`'s CSS class (`hud-buildable-units__open-build`)
+and its container comment predating Iteration 6 are left as they were beyond the visible label and
+title text — a class/comment rename touching an unrelated component was judged not worth bundling
+into this diff.
 
 ---
 
