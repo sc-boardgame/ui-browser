@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { PlayerView as WirePlayerView } from 'sc-console/core'
-import { buildPageForStep, handleBuildStepChange } from './buildStepFlow'
+import { buildPageForStep, buildSpecialOrderInfo, handleBuildStepChange } from './buildStepFlow'
 
 const order = (owner: string, index: number) => ({ owner, type: 'BUILD' as const, special: false, index })
 
@@ -104,6 +104,47 @@ describe('buildPageForStep', () => {
       },
     } as unknown as WirePlayerView
     expect(buildPageForStep(view)).toBe('UNITS')
+  })
+})
+
+// ── buildSpecialOrderInfo (sc-boardgame/ui-browser#9) ────────────────────────────────────────
+//
+// Shares `buildPageForStep`'s "own order only" guard exactly — see that function's own tests for
+// the full owner-guard account; these focus on the special/discount facts themselves.
+describe('buildSpecialOrderInfo', () => {
+  it('returns null when there is no open BuildFrame at all', () => {
+    expect(buildSpecialOrderInfo(wireViewWithFrame(undefined))).toBeNull()
+  })
+
+  it('returns null when the top frame is open but is not a BuildFrame', () => {
+    const exec = { '@kind': 'ExecutionFrame', current: 'p1', revealed: null }
+    expect(buildSpecialOrderInfo(wireViewWithFrame(exec))).toBeNull()
+  })
+
+  it('returns null for a BuildFrame belonging to a DIFFERENT player (same owner guard as buildPageForStep)', () => {
+    const othersFrame = buildFrame('UNITS') // order('p1', 0) by default
+    expect(buildSpecialOrderInfo(wireViewWithFrame(othersFrame, 'p2'))).toBeNull()
+  })
+
+  it('an ORDINARY (non-special) order reports special:false regardless of step/discount fields', () => {
+    const frame = buildFrame('UPGRADES', { order: order('p1', 0), specialDiscountUsed: false })
+    expect(buildSpecialOrderInfo(wireViewWithFrame(frame))).toEqual({ special: false, discountUsed: false })
+  })
+
+  it('a SPECIAL order with the discount still unused reports both facts', () => {
+    const frame = buildFrame('UNITS', {
+      order: { owner: 'p1', type: 'BUILD' as const, special: true, index: 0 },
+      specialDiscountUsed: false,
+    })
+    expect(buildSpecialOrderInfo(wireViewWithFrame(frame))).toEqual({ special: true, discountUsed: false })
+  })
+
+  it('a SPECIAL order whose discount was already claimed reports discountUsed:true', () => {
+    const frame = buildFrame('BASE', {
+      order: { owner: 'p1', type: 'BUILD' as const, special: true, index: 0 },
+      specialDiscountUsed: true,
+    })
+    expect(buildSpecialOrderInfo(wireViewWithFrame(frame))).toEqual({ special: true, discountUsed: true })
   })
 })
 

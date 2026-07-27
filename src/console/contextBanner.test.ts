@@ -234,3 +234,57 @@ describe('contextBanner — iteration 5 additions', () => {
     )
   })
 })
+
+// ── BuildFrame: naming a special order + its SPO-BG-060 discount (sc-boardgame/ui-browser#9) ──
+describe('contextBanner — BuildFrame (issue #9: special order / discount visibility)', () => {
+  function buildFrame(over: Partial<Frame & { '@kind': 'BuildFrame' }> = {}): Frame {
+    return {
+      '@kind': 'BuildFrame',
+      step: 'UNITS' as never,
+      order: { owner: 'player1', type: 'BUILD', special: false, index: 0 },
+      planet: 'char',
+      unitsBuilt: 0,
+      baseBuilt: false,
+      buildingPurchased: false,
+      modulePurchased: false,
+      specialDiscountUsed: false,
+      ...over,
+    } as Frame
+  }
+
+  it('an ORDINARY (non-special) Build order renders exactly as before this fix — no discount wording', () => {
+    const frame = buildFrame()
+    expect(contextBanner(makeView([frame]), undefined)).toBe(
+      'Build order on char — step UNITS (built 0) · pass advances',
+    )
+  })
+
+  it('an ordinary order with units already built still omits any special/discount wording', () => {
+    const frame = buildFrame({ unitsBuilt: 2 })
+    expect(contextBanner(makeView([frame]), undefined)).toBe(
+      'Build order on char — step UNITS (built 2) · pass advances',
+    )
+  })
+
+  it('a SPECIAL order with the discount still unused names both facts', () => {
+    const frame = buildFrame({
+      order: { owner: 'player1', type: 'BUILD', special: true, index: 0 },
+      specialDiscountUsed: false,
+    })
+    expect(contextBanner(makeView([frame]), undefined)).toBe(
+      'Build order on char — step UNITS (built 0) · pass advances · ' +
+        'special order — one resource (mineral or gas) may be paid one less, once, this order',
+    )
+  })
+
+  it('a SPECIAL order whose discount was already claimed says so instead', () => {
+    const frame = buildFrame({
+      order: { owner: 'player1', type: 'BUILD', special: true, index: 0 },
+      specialDiscountUsed: true,
+    })
+    expect(contextBanner(makeView([frame]), undefined)).toBe(
+      'Build order on char — step UNITS (built 0) · pass advances · ' +
+        'special order — one-resource discount already used',
+    )
+  })
+})

@@ -33,6 +33,7 @@ import {
   useIsLiveMode,
   useBuildPage,
   useBuildingsOnOffer,
+  useBuildSpecialOrderInfo,
   useCanPassBuildStep,
   useModulesOnOffer,
 } from '../../live/liveReact'
@@ -344,6 +345,7 @@ export function BuildingModal({
   const live = useIsLiveMode()
   const page = useBuildPage()
   const canPass = useCanPassBuildStep()
+  const specialOrderInfo = useBuildSpecialOrderInfo()
 
   // Mock mode, and live mode with no page derived yet (never opened a BuildFrame, or one just
   // closed and the overlay hasn't re-rendered as closed yet) both render page 1 — composing the
@@ -354,6 +356,19 @@ export function BuildingModal({
   return (
     <div className="build-modal">
       <h2 className="build-modal__title">Build</h2>
+
+      {/* [sc-boardgame/ui-browser#9] Additive, live-only: an ordinary (non-special) Build order
+          renders exactly as before this fix — no note at all. `specialOrderInfo` shares
+          `useBuildPage`'s own "own order only" guard (`buildStepFlow.ts`'s `buildSpecialOrderInfo`),
+          so this can never disagree with which BuildFrame the rest of the overlay is reading. */}
+      {live && specialOrderInfo?.special && (
+        <p className="build-modal__special-order-hint">
+          Special Build order —{' '}
+          {specialOrderInfo.discountUsed
+            ? 'the one-resource discount for this order has already been used.'
+            : 'one resource (mineral or gas) may be paid one less, once, for a single build this order.'}
+        </p>
+      )}
 
       {effectivePage === 'UNITS' && (
         <UnitsPage race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} />

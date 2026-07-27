@@ -22,7 +22,7 @@ import {
   purchasableModulesFromLegal,
 } from './commandBridge'
 import { wireRaceToUiRace } from './projection/projectCatalog'
-import { buildPageForStep, type BuildPage } from './buildStepFlow'
+import { buildPageForStep, buildSpecialOrderInfo, type BuildPage, type BuildSpecialOrderInfo } from './buildStepFlow'
 import { useBuildDragStore } from './buildDragStore'
 import { liveOrderRevealSignals, pendingRevealFromView } from './projection/orderRevealSignal'
 import type { OrderRevealSignal, PendingOrderReveal } from './projection/orderRevealSignal'
@@ -114,6 +114,19 @@ export function useBuildPage(): BuildPage | null {
   const wireView = useLiveStore((s) => s.wireView)
   if (!live || !wireView) return null
   return buildPageForStep(wireView)
+}
+
+/**
+ * Whether the Build overlay's currently open `BuildFrame` is a SPECIAL order, and whether its
+ * one-resource discount is still available (sc-boardgame/ui-browser#9) — same live-mode gate and
+ * same `null`-in-mock-mode contract as `useBuildPage` (see that hook's own doc comment for why the
+ * gate lives here rather than being inferred from data presence).
+ */
+export function useBuildSpecialOrderInfo(): BuildSpecialOrderInfo | null {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  if (!live || !wireView) return null
+  return buildSpecialOrderInfo(wireView)
 }
 
 /** Whether the Build overlay's Next-step button may be clicked right now — a presence-check over
