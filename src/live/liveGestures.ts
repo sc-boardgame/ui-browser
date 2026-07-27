@@ -121,7 +121,14 @@ function reportOutcome(outcome: SubmitOutcome): void {
   useConsoleStore.getState().pushNotice(lines.join(' — '))
 }
 
-async function submitAndReport(cmd: Command): Promise<void> {
+/**
+ * Submit `cmd` verbatim and report the outcome — the one shared submit path every fire-and-forget
+ * gesture in this file funnels through (`submitChosen` below, the unit-drop/order-stack/planet-
+ * click handlers, and — Iteration 6, Stream E — `live/hud/CommandsArea.tsx`'s plain-button clicks,
+ * doc 07 §7: "plain button click → submitAndReport(cmd) // verbatim; no editable aspect ⇒ direct
+ * submit"). Exported for that last caller; every other caller here is already in this module.
+ */
+export async function submitAndReport(cmd: Command): Promise<void> {
   if (commandTypeNeedsConfirm(cmd['@type'])) {
     // Editable/payment-bearing commands (e.g. BuildUnit) never go straight to the wire — hand
     // them to the console's existing confirm/editor flow instead (doc 04 §4.1), pre-loaded with

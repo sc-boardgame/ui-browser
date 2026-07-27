@@ -546,8 +546,8 @@ anchored-popover behavior (fixed position, viewport-clamped, closes on outside-c
 locally, smaller than `Modal` and fully self-contained under `src/live/hud/`.
 
 `LiveHud.tsx` is the mount point: active only when `useIsLiveMode()` is true (mock mode mounts
-nothing new — no listeners, no overlays), hosting `<CommandChooser/>` and `<LiveToasts/>` as a
-sibling inside `HudOverlay`'s `<PopLayerProvider>`.
+nothing new — no listeners, no overlays), hosting `<CommandChooser/>`, `<LiveToasts/>`, and (Iteration
+6 Stream E, §12.4.7) `<CommandsArea/>` as siblings inside `HudOverlay`'s `<PopLayerProvider>`.
 
 #### 12.4.6 The BuildUnit DOM→scene drop (the one cross-boundary drag this phase builds)
 
@@ -629,6 +629,64 @@ spread), so `destroys` survives the confirm/edit round-trip untouched — proven
 `commandBridge.test.ts`. Combat/battle UI likewise remains console-only after M9 (§12.1's scope
 guard is unchanged); the console panel's own `buildBattle` screen absorbed the M9 reshape via `core`
 (see [`11-console-panel.md`](./11-console-panel.md) §11.11).
+
+#### 12.4.7 The Commands area (`src/live/commandsArea.ts` + `src/live/hud/CommandsArea.tsx`, Iteration 6 Stream E)
+
+A third live-only overlay, alongside `CommandChooser`/`LiveToasts` (§12.4.5): a slim, bottom-centre
+strip of plain buttons for the commands that have **no board target at all** — "pass mobilize
+step", "draw research combat cards", "decline event cards." The governing rule, stated once because
+it also explains why so much stays OUT of this bar: *if a command acts on a thing drawn on the
+board, clicking that thing is the interaction; this bar is only for commands with no board target
+at all.* Anything with a target (a unit, a base, an order stack, a planet) is a click on that thing
+instead — including destroy, which was originally scoped for this bar and was moved to an
+entity-click chooser row during review (doc 08) once that principle was named.
+
+**The classification is hand-maintained, not derived from `COMMAND_SPECS.phase`.**
+`commandsArea.ts`'s `COMMANDS_AREA_TIERS` is an allowlist of the ~11 command types this bar ever
+shows (ten "prompted"/Tier-1 types, auto-expanded, plus one "common"/Tier-2 type, `UseDoubleTime`,
+behind a click) and `EXCLUDED_COMMAND_TYPES` documents, by name, why every other command type stays
+out — never by `spec.phase === 'combat'` or similar, because that field lies for at least one
+command (`UseRecall` is declared `phase: 'combat'` but is genuinely gated on a live `MobilizeFrame`
+— keying an exclusion filter on `phase` would silently misclassify it). A colocated drift-alarm test
+(`commandsArea.test.ts`) asserts every one of `sc-console/core`'s `ALL_COMMAND_TYPES` is accounted
+for by one table or the other, so an engine command neither table has ever seen fails a test instead
+of silently doing nothing (or silently appearing in a bar with no idea how to render it).
+
+**`promptedCommandTypes(view, seat)` is the one genuinely new piece of logic.** There is no
+wire-level "awaiting your answer" flag — `src/console/contextBanner.ts` already reads every frame
+field this needs for its own human-readable banner, but never compares any of them to the viewer's
+own seat. `commandsArea.ts` does that comparison (a `switch` on `topFrame(view)['@kind']`, reading
+e.g. `MobilizeFrame.order.owner === seat` or `PlanningFrame.pendingPreemptiveActionChoices.
+includes(seat)`) to decide which Tier-1 types are prompted *right now*. This is presentation, not
+legality: every command the bar ultimately renders still comes straight out of `liveStore.legal` and
+is submitted verbatim (`commandsAreaEntries(legal, promptedTypes)` only ever narrows `legal`, never
+constructs a candidate) — `promptedCommandTypes` only decides whether a command the server already
+offered renders above the fold (Tier 1) or stays hidden behind the toggle's absence. It cannot live
+beside `contextBanner.ts`: `console/**` may not import `live/**` at all, and `live/**` may import
+`console/**` only for `consoleStore`/`connectionConfig` — so the two frame-reading functions
+duplicate a handful of field reads for two different purposes rather than share a home.
+
+**Visibility (doc 07 §5): the whole bar renders `null` the moment neither tier has anything to
+show.** `commandsAreaVisibility(entries)` is the pure extraction of that rule (mirroring
+`resourceModalPolicy.ts`'s "pure policy function, untested component" split, hookup guide §4.4);
+`CommandsArea.tsx` itself owns only the Tier-2-expanded flag as component-local `useState` (not a
+store — the same reasoning that keeps `menuNav`'s state out of `consoleStore`), and collapses it
+automatically the moment Tier 2 goes empty so a later unrelated re-appearance never starts
+pre-expanded. The "Commands ▲" toggle itself is absent whenever Tier 2 is empty — in practice, today,
+always, since Tier 2's only remaining member (`UseDoubleTime`) is rare and every destroy command
+moved out (doc 08) — so the shipped bar is a prompts-only strip in normal play.
+
+**Layout**: `position: fixed`, horizontally centred, anchored to `bottom: var(--hud-safe-bottom, calc(var(--bottom-h) + 8px))` — the same token doc 06 §2.2 introduces for the build/resource modals'
+bottom inset, with a fallback identical to that token's own definition so the two streams landing in
+parallel this iteration wave can never collide on one `:root` declaration (`CommandsArea.css` does
+not declare the token itself). The bar grows upward from that fixed bottom edge as rows are added,
+never downward, so it never encroaches on the bottom bar beneath it.
+
+**Not built here — the seam for a later milestone (M11, doc 07 §4(b)):** the Strategy family's other
+two members, `UseIndustrialStrategy` (whose payment routes through the build/resource overlay) and
+`UseSpecializedStrategy` (which needs a small inline card-set-picker menu, opened *in the bar*, never
+by handing off to the console), both stay in `EXCLUDED_COMMAND_TYPES` for now. `commandsArea.ts`'s
+header comment states the exact two-file change that plugs them in.
 
 ### 12.5 The confirm handoff (`src/live/confirmHandoff.ts`)
 

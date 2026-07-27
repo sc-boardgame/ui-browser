@@ -1,0 +1,72 @@
+/**
+ * CommandsArea — bottom-centre "Commands" strip (Iteration 6, Stream E, doc 07 §2).
+ *
+ * Anchored to `--hud-safe-bottom` (doc 06 §2.2, introduced by a sibling stream in this same
+ * iteration wave) so this bar and the build/resource modals' bottom inset can never drift apart —
+ * if the bottom bar's height ever changes, both follow from the one token. That token may not be
+ * declared yet in every worktree this lands in; the fallback below (`--bottom-h` + the same 8px
+ * breathing gap doc 06 §2.2 specifies) is BYTE-IDENTICAL to `--hud-safe-bottom`'s own definition,
+ * so this renders correctly either way and needs no follow-up edit once the two land together —
+ * only the (harmless) fallback becomes dead weight. This file does not declare `--hud-safe-bottom`
+ * itself (that stays doc 06's token to own — see `07-design-tokens.md`), precisely so the two
+ * streams landing in parallel can never collide on one `:root` declaration.
+ *
+ * `.hud-overlay` is `pointer-events: none` (src/index.css) — like every other interactive HUD
+ * piece, this re-enables pointer events on itself, never the container.
+ */
+
+.live-commands {
+  position: fixed;
+  bottom: var(--hud-safe-bottom, calc(var(--bottom-h) + 8px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  pointer-events: auto;
+  z-index: 60; /* matches .live-hud-root, the shared live-only-overlay layer */
+}
+
+.live-commands__tier {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: rgba(18, 22, 28, 0.97);
+  border: 1px solid rgba(120, 140, 160, 0.4);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  padding: 4px;
+}
+
+.live-commands__row {
+  display: block;
+  width: 100%;
+  min-width: 220px;
+  text-align: left;
+  background: transparent;
+  color: #e8edf2;
+  border: none;
+  border-radius: 4px;
+  padding: 8px 12px;
+  font: 12px/1.4 system-ui, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.live-commands__row:hover {
+  background: rgba(90, 130, 170, 0.35);
+}
+
+.live-commands__toggle {
+  align-self: center;
+  background: rgba(18, 22, 28, 0.97);
+  color: #9fd0ff;
+  border: 1px solid rgba(120, 140, 160, 0.4);
+  border-radius: 6px;
+  padding: 4px 14px;
+  font: 12px/1.4 system-ui, sans-serif;
+  cursor: pointer;
+}
+.live-commands__toggle:hover {
+  background: rgba(90, 130, 170, 0.25);
+}

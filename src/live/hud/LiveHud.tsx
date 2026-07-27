@@ -1,15 +1,17 @@
 /**
  * LiveHud — the live-mode DOM overlay host (hookup Phase 3, Streams C/D). Mounted once by
  * `HudOverlay` and active ONLY in live mode, so mock mode mounts nothing new (no listeners, no
- * overlays — byte-identical). Hosts the shared `CommandChooser` popover and the `LiveToasts`
- * layer, and installs the window pointer tracker that anchors a chooser opened from a gesture
- * (a unit-group drop) that carries no coordinates of its own (`liveGestures.notePointer`).
+ * overlays — byte-identical). Hosts the shared `CommandChooser` popover, the `LiveToasts` layer,
+ * and (Iteration 6, Stream E) the bottom-centre `CommandsArea` strip, and installs the window
+ * pointer tracker that anchors a chooser opened from a gesture (a unit-group drop) that carries no
+ * coordinates of its own (`liveGestures.notePointer`).
  */
 import { useEffect } from 'react'
 import { useIsLiveMode } from '../liveReact'
 import { notePointer } from '../liveGestures'
 import { CommandChooser } from './CommandChooser'
 import { LiveToasts } from './LiveToasts'
+import { CommandsArea } from './CommandsArea'
 import './LiveHud.css'
 
 export function LiveHud() {
@@ -32,6 +34,7 @@ export function LiveHud() {
     <div className="live-hud-root">
       <CommandChooser />
       <LiveToasts />
+      <CommandsArea />
     </div>
   )
 }
