@@ -898,6 +898,13 @@ file-disjoint from D1 (§13.14) and from every other Iteration-6 stream — a tw
 one new CSS var, with no component change (`ModalPlacement` already had a `bottom` field; `Modal.tsx`
 already spread it into the inline style).
 
+**Superseded, on purpose, by §13.18 below (Iteration 6, Stream J2).** Everything in THIS section
+about `RESOURCE_BUILD_PLACEMENT`'s and `BUILDING_PLACEMENT`'s exact numbers stays historically
+accurate for what D2 shipped, but the widths/positions have since moved again — `BUILDING_PLACEMENT`
+is also renamed `INVENTORY_PLACEMENT`. §13.18 is the current as-built account of all three panels'
+geometry; read this section for the bar-aware-bottom-edge MECHANISM (still unchanged), not for the
+current numbers.
+
 **The measured problem.** The bottom bar sits `position: fixed; bottom: 0; height: var(--bottom-h)`
 (`--bottom-h: clamp(120px, 16.5vh, 200px)`), so its own top edge sits at `100vh - var(--bottom-h)` ≈
 83.5vh in the clamp's linear range. `BUILDING_PLACEMENT` and `RESOURCE_BUILD_PLACEMENT` used to
@@ -1329,6 +1336,171 @@ on this page for the same reason. Everything else about the three Build pages is
 The technology art manifest and the `prep-assets` copy step (doc 10 §8), and play-area technologies
 (doc 10 §9) — both separate milestones, both landable after this one, and the purchase flow is
 complete and demoable without either.
+
+### 13.18 Iteration 6, Stream J2 — the three-panel re-tile: Resources narrower, Staging shorter/left, Inventory wider
+
+Docs `.../iteration6/12-inventory-overlay.md` §2 (M19). Builds directly on top of §13.13's D2 fix
+(the plan's own ordering: "D2 before J2. Get the bottom edge right in the two-constant fix, then
+re-tile on top of it.") and is itself the layout foundation the three Inventory content pages
+(§3–§7 of doc 12, milestones M20–M22) build on. **Geometry only** — no page content changed here;
+`BuildingModal.tsx`'s own component name, CSS classes (`build-modal__*`) and page bodies are
+untouched, even though doc 12 calls the panel **Inventory** from here on. Only the exported
+placement constant is renamed, for the three sibling streams that read it next; the rename of the
+component/classes themselves is left for whichever of M20–M22 actually restructures the panel's
+CONTENT, so a name change isn't tangled with a page redesign in the same diff (the same discipline
+doc 12 §2.2 itself required for the Parking→Staging rename, M18).
+
+**The three placements, verbatim** (`src/hud/build/buildLayout.ts`; `--space-2` is `index.css`'s
+existing 8px spacing token, `DETAIL_CARD_WIDTH_PX` is `resourceLayout.ts`'s existing 116px
+detail-card width, moved there from a private `ResourceModal.tsx` constant so both consumers share
+one source of truth):
+
+```ts
+export const RESOURCE_BUILD_PLACEMENT: ModalPlacement = {
+  top: '2.5vh',
+  left: '1vw',
+  right: 'auto',
+  width: 'calc(234px + 3 * var(--space-2))',
+  bottom: 'var(--hud-safe-bottom)',
+  height: 'auto',
+}
+
+export const STAGING_PLACEMENT: ModalPlacement = {
+  top: '2.5vh',
+  left: 'calc(1vw + 234px + 4 * var(--space-2))',
+  right: 'auto',
+  width: '38vw',
+  height: '30vh',
+}
+
+export const INVENTORY_PLACEMENT: ModalPlacement = {
+  top: '2.5vh',
+  left: 'calc(39vw + 234px + 5 * var(--space-2))',
+  right: '1.5vw',
+  width: 'auto',
+  bottom: 'var(--hud-safe-bottom)',
+  height: 'auto',
+}
+
+/** @deprecated byte-identical alias — see below. */
+export const BUILDING_PLACEMENT = INVENTORY_PLACEMENT
+```
+
+At the shipped `--space-2: 8px` this resolves to: Resources 258px wide at `left: 1vw`; Staging
+starting at `calc(1vw + 266px)`, unchanged `38vw` width, now `30vh` tall (was `42vh`); Inventory
+starting at `calc(39vw + 274px)`, `right: 1.5vw`, its width computed by the browser as whatever
+space remains between the two (≈45vw at a 1920px-wide viewport, ≈38vw at 1280px, narrowing
+gracefully — never overlapping — as the window narrows further).
+
+**§2.1 — Resources, narrower, and *why* it's `calc()` instead of a vw literal.** The old `27vw` was
+a guess; `ResourceModal.tsx` actually renders exactly two `DETAIL_CARD_WIDTH_PX` (116px) detail
+columns side by side (`.resource-modal__row`'s own `gap`, `var(--space-2)`) inside `.hud-modal`'s
+own padding (`var(--space-2)` each side) and 1px border (each side) — 234px of fixed content plus
+three `--space-2` gaps, **258px total, not a percentage of the viewport at all.** A `vw` width was
+rejected on purpose: the content it holds is fixed-px (real card art, not a responsive layout), so
+any single vw number either clips that content on a narrow window or wastes space on a wide one —
+exactly the "27vw is far more than that needs" problem, just restated at a different width. The
+placement still references `var(--space-2)` symbolically (never a bare `8`), so a future edit to
+that token propagates automatically, the same discipline `--hud-safe-bottom` already established.
+
+**§2.2 — Staging, shorter and moved left.** `top` and `width` are unchanged (the doc asks only for
+a shorter height and a leftward move, not a resize); `left` now reads `calc(1vw + 234px + 4 *
+var(--space-2))` — Resources' own left edge, plus Resources' own resolved width, plus **one more**
+`var(--space-2)` panel-to-panel gap so Staging sits flush *against*, not *on top of*, Resources.
+`height` drops from `42vh` to **`30vh`**, a deliberate ~29% reduction. Unlike Resources' width,
+nothing here is derived from fixed content — `<StagingCanvas>` is a genuinely free-drop area with
+no intrinsic size, and `.staging-modal__drop` is already `flex: 1 1 auto; min-height: 0`, so it
+absorbs whatever height it's given. `30vh` is a deliberate, documented choice sized to keep visible
+room for the canvas plus the Requested/Available readout rows below it, while meaningfully growing
+the map band beneath it (below).
+
+**This is the geometry D2's own negative test pinned as *unchanged*, and this milestone is the one
+that changes it, on purpose.** `buildLayout.test.ts`'s `'STAGING_PLACEMENT is untouched: no bottom
+field, its original fixed 42vh height'` case (added by M6/D2, doc 06 §2.2's own instruction: *"D2
+must NOT touch the Parking/Staging modal … Stream J re-tiles it later, on purpose"*) is **rewritten
+here, not deleted** — the new cases pin the SAME fields (`height`, `left`, `width`, `top`) against
+the NEW values with the same rigour the old test had against the old ones, so an *accidental* future
+drift is still caught, just against the geometry this milestone actually shipped.
+
+**§2.3 — Inventory, wider, taking the remaining width — literally, via `left`/`right`/`width:
+'auto'`, not a guessed vw.** `right: 1.5vw` is unchanged; `left` is built the same way Staging's is
+— Staging's own resolved right edge plus one more `var(--space-2)` gap — so Inventory can never
+overlap Staging **at any viewport width, by construction**, not merely at one checked screenshot
+size (pinned by a parameterized test across six widths from 1920px down to 800px). `width: 'auto'`
+is required alongside both `left` and `right` being set — `.hud-modal` hard-codes `width:
+var(--modal-w)` in CSS, so a placement that sets `left`/`right` but leaves `width` undefined would
+have the CSS width silently win, exactly the `height: 'auto'` trap §13.13 already documents for the
+vertical axis, now hit on the horizontal one. With `width: 'auto'`, the browser computes the width
+as precisely the space between `left` and `right` — genuinely "takes the remaining width" (doc 12
+§2.3), self-adjusting at every window size, rather than a single vw number tuned to fit one
+reference width and either overlapping Staging on a narrow window or wasting space on a wide one.
+
+**The rename, and why only the constant moved.** `BUILDING_PLACEMENT` → `INVENTORY_PLACEMENT`
+matches doc 12's own terminology for the panel from here on. The OLD name is kept as a
+byte-identical, `@deprecated`-tagged alias — mirroring §13.15's `BuildPage`/`buildPageForStep`
+precedent exactly — because one pre-existing test (`buildComposition.test.ts`'s `isSubmitRelease`
+real-geometry regression suite) imports it by the old name and, per this iteration's own rule, no
+pre-existing test may be edited to accommodate a change other than D2's own pinned negative test.
+Every real call site (`BuildOverlay.tsx`) and every new test uses the new name.
+
+**The map drop band survives — with real numbers, not an eyeballed screenshot.** New pure functions
+in `buildLayout.ts` (`stagingRectPx`, `mapDropBandPx`, `inventoryLeftEdgePx`) resolve the placements
+above to actual pixel rects at a given viewport, so `buildLayout.test.ts` can pin the band's size
+directly. The band is defined the same conservative way this file's own header comment has since
+Iteration 4 — the x-range Staging itself occupies, from Staging's own (now higher, since Staging is
+shorter) bottom edge down to the bottom bar's own top edge — a lower bound that ignores the (also
+free, usually larger) gaps either side of Staging:
+
+| Viewport | Band width (unchanged — Staging's own width) | Band height, before J2 | Band height, after J2 |
+|---|---|---|---|
+| 1920×1080 (16:9) | 729.6px (38vw) | 421.2px | **550.8px (+30.8%)** |
+| 1280×800 (the iteration4 narrow-window screenshot's own size) | 486.4px (38vw) | 312px | **408px (+30.8%)** |
+
+The band's WIDTH is unchanged (Staging's own width, `38vw`, wasn't touched by this milestone) but
+its HEIGHT grows by the same ~31% at both reference sizes — purely a consequence of Staging's
+`12vh` reduction landing above a bottom-bar edge that doesn't move. **The band survives; it does
+not merely survive, it grows.** A second, structural test (not just these two screenshots) proves
+Inventory's widening never eats into it: at six viewport widths from 1920px down to 800px,
+Inventory's resolved left edge is checked directly against Staging's own resolved right edge and is
+always exactly one `var(--space-2)` gap past it — by construction, not by coincidence at whichever
+size happened to get checked.
+
+**Tests**: `src/hud/build/buildLayout.test.ts` — every placement field on all three constants
+pinned verbatim (including the rewritten Staging case above and the `BUILDING_PLACEMENT ===
+INVENTORY_PLACEMENT` alias-identity check), the map-band-growth table above pinned at both
+reference viewports, and the six-viewport "Inventory never overlaps Staging" structural check.
+`resourceLayout.ts` gained no new tests of its own (`DETAIL_CARD_WIDTH_PX`'s move is a pure
+relocation, already covered by `ResourceModal`'s existing rendering behaviour being unaffected).
+
+**The three Iteration-5 reversals doc 12 documents, recorded here so a later reader doesn't "fix"
+them back** — none of the three is implemented by THIS milestone (J2 is geometry-only); they belong
+to the Inventory content pages doc 12 §3–§7 describe (M20–M23) and are noted here only because doc
+12 as a whole supersedes the layout/page-structure docs this file's earlier sections point to, and
+this is the first as-built section written against it:
+
+1. **The tile roster comes from the catalog, not `legal`** (doc 12 §1.1) — reversing Iteration 5
+   doc 09 §3.1's *"the tile list is `legal`'s currently-offered commands, **never** the catalog"*.
+   The Inventory needs to show maxed/locked/unavailable tiles too, which `legal` alone can never
+   enumerate (it only ever offers what's currently purchasable). `legal` still governs what may
+   ever actually be *submitted* — only the roster's SOURCE changes.
+2. **Staging (not just the drag start) is unconditional, never gated on `legal`** (doc 12 §1.1.1)
+   — extending the Iteration-4 follow-up's *"always allow the drag start, but show it's illegal"*
+   reversal (`10-known-limitations.md`) one step further, to *"always allow the drag start **and**
+   the staging"*, so a player may pre-calculate a purchase's cost during Planning without an active
+   order. The submit boundary (drag *out* of Staging) is unchanged and still resolves against
+   `legal` alone.
+3. **Page navigation is local, manual, and free-browsing** (doc 12 §1.2) — reversing Iteration 5
+   doc 09's central decision that the overlay's page is **derived**, never a local counter. The new
+   Inventory has three FIXED pages with manual arrows; the engine step still auto-*selects* a page
+   on change (the "seed then let the user deviate" policy `useScreenAutoSelect` already uses
+   elsewhere), but the player may navigate away afterward — safe because a tile on a non-active step
+   simply has no matching `legal` command and so isn't submittable, not because navigation itself is
+   restricted.
+
+**Not built here** (left for the sibling milestones, per doc 12's own split): the three Inventory
+pages' actual content (Units — §3, M20; Buildings/Modules/Base — §4, M22; Technology — §7, M23),
+the shared `<inPlay>/<total>` + cost readout (§5, M21), and the three reversals above (which live
+inside that content work, not in this geometry milestone).
 
 ---
 

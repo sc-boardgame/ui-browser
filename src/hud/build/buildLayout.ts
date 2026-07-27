@@ -183,6 +183,14 @@ export const INVENTORY_PLACEMENT: ModalPlacement = {
   height: 'auto',
 }
 
+/** @deprecated Byte-identical alias of `INVENTORY_PLACEMENT`, kept SOLELY so
+ *  `buildComposition.test.ts` (a pre-existing test this milestone must not edit — every
+ *  pre-existing test passes unmodified except D2's own deliberately-updated pin, see
+ *  `buildLayout.test.ts`) keeps compiling against the old name. Mirrors `buildStepFlow.ts`'s own
+ *  `BuildPage`/`buildPageForStep` `@deprecated` alias precedent (doc .../iteration6/13-build-
+ *  modal.md §13.15) — new code must use `INVENTORY_PLACEMENT`. */
+export const BUILDING_PLACEMENT = INVENTORY_PLACEMENT
+
 // ---------------------------------------------------------------------------------------------
 // Pure map-band geometry (Iteration 6, Stream J2, doc 12 §2.2's "check the map band before
 // committing the numbers" / "verify the map drop band survives" caution). Resolves the
@@ -229,8 +237,10 @@ function resourcesRightEdgePx(viewportWidthPx: number): number {
   return left + width
 }
 
-/** Staging's own resolved rect (px) at a given viewport. */
-function stagingRectPx(viewportWidthPx: number, viewportHeightPx: number): EdgeRect {
+/** Staging's own resolved rect (px) at a given viewport. Exported so a test can check Inventory's
+ *  resolved left edge (`inventoryLeftEdgePx`) against Staging's own resolved right edge directly,
+ *  at any viewport width — the actual "no overlap" claim, not just the band's own lower bound. */
+export function stagingRectPx(viewportWidthPx: number, viewportHeightPx: number): EdgeRect {
   const left = resourcesRightEdgePx(viewportWidthPx) + PANEL_GAP_SPACE2_COUNT * SPACE_2_PX
   const top = 0.025 * viewportHeightPx // 2.5vh
   const right = left + (STAGING_WIDTH_VW / 100) * viewportWidthPx
