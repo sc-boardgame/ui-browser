@@ -113,11 +113,46 @@
  * the now-un-redacted `LocalPlayerState.technologyDeck` — doc 13 §2), `CardId`-exact pricing, and
  * an HONEST degraded state for the deck being empty on today's wire (`server/.engine-ref` still
  * predates the merged un-redaction PR). Deliberately a SEPARATE surface from the existing,
- * unchanged `TechnologyPage` (see that component's own doc comment above) and reached through an
- * interim manual toggle rather than doc 12 §6's real page-arrows navigator, which is sibling
- * milestone J5's job — see the `browseTechnologyInventory` state below for the full account.
+ * unchanged `TechnologyPage` (see that component's own doc comment above).
+ *
+ * **The J-navigator (doc 12 §6, milestone M24) — the real page-arrows navigator, replacing M23's
+ * interim toggle.** The Inventory now has exactly the three fixed, freely-browsable pages doc 12 §6
+ * describes — `UNITS`, `UPGRADES` (Buildings, Modules AND Base together — see below for why Base
+ * folds in), `TECHNOLOGY_INVENTORY` — cycled by `← `/`→` arrows at the BOTTOM of every page
+ * (`inventoryPage` state, `hud/build/inventoryNav.ts`'s pure cycling/seeding logic). M23's
+ * `browseTechnologyInventory` boolean toggle is GONE, not duplicated alongside this: there is
+ * exactly one navigation mechanism for the Inventory now, matching `13-build-modal.md` §13.25's
+ * correction to §13.24's "interim" framing.
+ *
+ * **The derived/local reconciliation, decided explicitly (doc 12 §1.2, `13-build-modal.md` §13.25):**
+ * the engine's own derived `OverlayPage` (`useOverlayPage()`) still SEEDS `inventoryPage` on every
+ * REAL transition into the Inventory's 3-page domain — `UNITS`, `UPGRADES`, or `BASE` (which folds
+ * into the SAME local `UPGRADES` page as Buildings/Modules, per doc 12 §4's "Page 2 — Buildings,
+ * Modules, Base"). Once seeded, the player may freely browse away (arrows), and nothing overrides
+ * that UNTIL the next real derived transition — this is `inventoryNav.reconcileInventoryPage`,
+ * structurally the same "seed then let the user deviate" policy `useScreenAutoSelect` uses for the
+ * console's Overview tabs, re-armed on every subsequent step change rather than locked forever after
+ * the first manual pick (see that module's header for exactly why that one difference is needed). A
+ * transition into `'TECHNOLOGY'`/`'STRATEGY'`/no-order-at-all touches nothing — those remain full
+ * takeovers of the modal (`technologyPage`/`isStrategy`/`cardFundedPage`, all unchanged), so there is
+ * no local Inventory page to reseed FROM or TO; the Inventory's own last-browsed page is simply
+ * preserved underneath, ready for whenever the player returns to browsing it.
+ *
+ * **The "conditional Next Step" (doc 12 §6).** With the Inventory now openable and browsable with NO
+ * order active at all, the Next-step block would otherwise be a permanently-disabled dead button on
+ * every such visit. So its PRESENCE — not merely its `disabled` attribute — is now itself the
+ * presence-check over `legal` doc 12 §6 asks for: on the three local Inventory pages it renders only
+ * when `useCanPassBuildStep()` is true (a real Build order's step really is passable right now),
+ * appearing/disappearing with the order rather than sitting there disabled. The engine Research
+ * `'TECHNOLOGY'` page's OWN Next-step variant is UNCHANGED by this — it keeps the pre-existing
+ * "always rendered while that page is showing, disabled when `useCanPassResearchStep()` is false"
+ * rule verbatim, because `BuildingModal.technology.test.tsx`'s pre-existing, pinned cases assert
+ * exactly that shape and this iteration's bar forbids editing them. The button also no longer
+ * disappears while browsing the local Technology-inventory page specifically (M23's interim
+ * behaviour) — doc 12 §6 is explicit that the button acts on the ENGINE's step, never on the page
+ * being viewed, so hiding it behind one particular local page was never actually correct.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Race, RaceBuildCosts, ResourceCost } from '../../engine/types'
 import type { BuildingTrack } from '../../engine/types'
 import type { LeaderSlug } from '../../state/factions'
@@ -177,6 +212,17 @@ import type { InPlayTotal } from './inPlayCount'
 // logic. See `TechnologyInventoryPage`'s own doc comment, below, for how this differs from the
 // engine-driven `TechnologyPage` above.
 import { buildTechnologyInventoryRoster, technologyRosterDraggability } from './technologyInventory'
+// [Iteration 6, doc 12 §6, milestone M24] The Inventory's own free-browsing page navigator — see
+// this file's header ("The J-navigator") and `inventoryNav.ts`'s own header for the full
+// derived/local reconciliation story.
+import {
+  INVENTORY_PAGE_LABEL,
+  inventorySeedForOverlayPage,
+  nextInventoryPage,
+  previousInventoryPage,
+  reconcileInventoryPage,
+} from './inventoryNav'
+import type { InventoryPage } from './inventoryNav'
 
 /** One labelled roster section on the Units page — a building track (heading: that track's own
  *  building's printed name) or the technology group (`buildAvailability.TECHNOLOGY_UNLOCK_GROUP`).
@@ -867,24 +913,31 @@ export function BuildingModal({
   const cardFundedOffers = useCardFundedTechnologiesOnOffer()
   const cardFundedPage = live && page === null && cardFundedOffers.length > 0
 
-  // [Iteration 6, Stream J6, doc 12 §7/§1.2] The Inventory Technology page has no engine step of
-  // its own to derive from — it is browsable at any time, per doc 12 §6's "the Inventory is
-  // browsable with no order open". Doc 12's own answer to this is a free-browsing 3-page
-  // navigator (§6), which is the sibling milestone J5's job (still unbuilt in this tree); this is
-  // the interim, deliberately minimal manual toggle described in `BuildOverlay.css`'s own comment
-  // on `.build-modal__inventory-nav`. "Seed then let the user deviate" (doc 12 §1.2) still applies
-  // in miniature: whenever the ENGINE-derived page actually changes (a fresh order opened, or the
-  // active one advanced/closed), the toggle resets so a real order's own page is never left hidden
-  // behind a stale manual browse — the same policy `useScreenAutoSelect` already uses elsewhere.
-  const [browseTechnologyInventory, setBrowseTechnologyInventory] = useState(false)
+  // [Iteration 6, doc 12 §6/§1.2, milestone M24 — the J-navigator] The Inventory's own three fixed,
+  // freely-browsable pages (`hud/build/inventoryNav.ts`). Seeded from the derived `OverlayPage` on
+  // mount, then RESEEDED on every REAL derived transition into the Inventory's own domain
+  // (`UNITS`/`UPGRADES`/`BASE`) — `reconcileInventoryPage` — and otherwise left exactly where the
+  // player last browsed it, including across a transition into a full-takeover page
+  // (`'TECHNOLOGY'`/`'STRATEGY'`/no order) that has nothing to do with the Inventory at all. See
+  // this file's header ("The J-navigator") and `inventoryNav.ts`'s own header for the full policy
+  // and why it differs from `useScreenAutoSelect`'s permanent-once-manual lock.
+  const [inventoryPage, setInventoryPage] = useState<InventoryPage>(() => inventorySeedForOverlayPage(page) ?? 'UNITS')
+  const prevOverlayPageRef = useRef(page)
   useEffect(() => {
-    setBrowseTechnologyInventory(false)
+    const prev = prevOverlayPageRef.current
+    prevOverlayPageRef.current = page
+    setInventoryPage((current) => reconcileInventoryPage(prev, page, current))
   }, [page])
-  // Never available on top of a page that already owns this exact modal slot for a REAL pending
-  // decision (`technologyPage`/`isStrategy`) or the card-funded purchase (`cardFundedPage`) — all
-  // three keep their own shipped, pinned behaviour untouched by this toggle existing.
-  const canBrowseTechnologyInventory = live && !technologyPage && !isStrategy && !cardFundedPage
-  const inventoryTechnologyPage = canBrowseTechnologyInventory && browseTechnologyInventory
+  // Mock mode always shows the Units page, exactly as before this milestone (doc 12 §8 / this
+  // iteration's own "mock mode byte-identical" bar) — mock has no derived page to seed FROM at all
+  // (`useOverlayPage()` returns `null` unconditionally there), so `inventoryPage` state is simply
+  // never surfaced in mock; only `live` mode reads it.
+  const inventoryContentPage: InventoryPage = live ? inventoryPage : 'UNITS'
+  // The Inventory's 3-page content (and its arrows) render only where none of the THREE full
+  // takeovers already own this modal slot for a real pending decision — unchanged carve-out from
+  // the interim toggle, just no longer entangled with which local page is showing.
+  const showInventory = !isStrategy && !technologyPage && !cardFundedPage
+  const showingTechnologyInventory = showInventory && inventoryContentPage === 'TECHNOLOGY_INVENTORY'
 
   return (
     <div className="build-modal">
@@ -896,26 +949,12 @@ export function BuildingModal({
           ? 'Strategy'
           : technologyPage
             ? 'Research'
-            : inventoryTechnologyPage
+            : showingTechnologyInventory
               ? 'Technology'
               : cardFundedPage
                 ? 'Event card'
                 : 'Build'}
       </h2>
-
-      {/* [Iteration 6, Stream J6] The interim manual entry point to the Inventory's Technology page
-          — see the state comment above for why this exists instead of doc 12 §6's real navigator. */}
-      {canBrowseTechnologyInventory && (
-        <div className="build-modal__inventory-nav">
-          <button
-            type="button"
-            className="build-modal__inventory-nav-button"
-            onClick={() => setBrowseTechnologyInventory((v) => !v)}
-          >
-            {inventoryTechnologyPage ? '← Back' : 'Technology inventory →'}
-          </button>
-        </div>
-      )}
 
       {/* [sc-boardgame/ui-browser#9] Additive, live-only: an ordinary (non-special) Build order
           renders exactly as before this fix — no note at all. `specialOrderInfo` shares
@@ -934,42 +973,85 @@ export function BuildingModal({
         </p>
       )}
 
-      {effectivePage === 'UNITS' && !cardFundedPage && !inventoryTechnologyPage && (
-        <UnitsPage race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} />
-      )}
       {cardFundedPage && <CardFundedTechnologyPage color={color} />}
-      {effectivePage === 'UPGRADES' && !inventoryTechnologyPage && (
-        <BuildingsModulesPage race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} />
-      )}
-      {effectivePage === 'BASE' && !inventoryTechnologyPage && (
-        <BasePage race={race} color={color} leaderSlug={leaderSlug} raceCosts={raceCosts} />
-      )}
       {isStrategy && <StrategyPage />}
       {technologyPage && <TechnologyPage color={color} />}
-      {inventoryTechnologyPage && <TechnologyInventoryPage color={color} leaderSlug={leaderSlug} />}
+      {/* [Iteration 6, doc 12 §1/§3/§4/§7] The Inventory's three fixed pages, routed by LOCAL state
+          (`inventoryContentPage`), not the derived `effectivePage` directly — see this file's header
+          ("The J-navigator") for the seed/deviate/reseed policy that keeps them in sync with the
+          engine when it's actually driving. `UPGRADES` renders Buildings, Modules AND Base together
+          — doc 12 §4 groups all three as one page ("Page 2 — Buildings, Modules, Base"); the engine's
+          own `BASE` step still exists and still seeds this SAME local page (`inventoryNav.ts`'s
+          `inventorySeedForOverlayPage`), it just doesn't need a fourth slot of its own. */}
+      {showInventory && inventoryContentPage === 'UNITS' && (
+        <UnitsPage race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} />
+      )}
+      {showInventory && inventoryContentPage === 'UPGRADES' && (
+        <>
+          <BuildingsModulesPage race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} />
+          <div className="build-modal__divider" />
+          <BasePage race={race} color={color} leaderSlug={leaderSlug} raceCosts={raceCosts} />
+        </>
+      )}
+      {showingTechnologyInventory && <TechnologyInventoryPage color={color} leaderSlug={leaderSlug} />}
 
-      {/* [Iteration 5, doc 09 §2] Live-only (§8) — mock mode has no PassBuildStep to submit, so no
-          button exists there at all, gated on `live` here at the component entry rather than on
-          `canPass` alone (a disabled-but-present button is the doc's own "disabled, not hidden"
-          rule — but that rule is scoped to LIVE mode; mock mode never had a step to pass).
+      {/* [Iteration 6, doc 12 §6, milestone M24] The Inventory's own page-arrows navigator — "At the
+          bottom of every page: ← page arrows →". Live-only (mock mode never derives a page to seed
+          from, and this iteration's own bar requires mock mode byte-identical), and absent on all
+          three full-takeover surfaces (Strategy/Research-Technology/card-funded), exactly like the
+          interim toggle it replaces. Cycling touches only this component's own `inventoryPage`
+          state — no command is submitted and `buildStore`/`buildStagingStore` are untouched, per doc
+          12 §1.2's "navigation is local" rule (pinned in `inventoryNav.test.ts`). */}
+      {live && showInventory && (
+        <div className="build-modal__inventory-nav">
+          <button
+            type="button"
+            className="build-modal__inventory-nav-arrow"
+            aria-label="Previous Inventory page"
+            onClick={() => setInventoryPage(previousInventoryPage)}
+          >
+            ←
+          </button>
+          <span className="build-modal__inventory-nav-label">{INVENTORY_PAGE_LABEL[inventoryContentPage]}</span>
+          <button
+            type="button"
+            className="build-modal__inventory-nav-arrow"
+            aria-label="Next Inventory page"
+            onClick={() => setInventoryPage(nextInventoryPage)}
+          >
+            →
+          </button>
+        </div>
+      )}
+
+      {/* [Iteration 5, doc 09 §2; conditional presence added Iteration 6 doc 12 §6, milestone M24]
+          Live-only (§8) — mock mode has no PassBuildStep to submit, so no button exists there at all.
           [Iteration 6, Stream I-a] ALSO absent on the Strategy page — Regrouping has no
           PassBuildStep/PassResearchStep equivalent for this button to submit; Pay/Decline
           (`StrategyPage`, above) are this page's own terminal actions.
-
-          [Iteration 6, doc 10 §7] Which COMMAND this button submits depends on the page, and so do
-          its label and hint. On the Technology page it is `PassResearchStep` — a different command,
-          gated on its own presence check (`useCanPassResearchStep`), never on an assumption that
-          "the pass for the current frame" is legal. And passing at `TECHNOLOGY` ENDS the Research
-          order exactly as buying does (it never advances to a fourth purchasing page), so the
-          Build overlay's "Next step" wording would be actively misleading there. The three Build
-          pages keep the shipped command, label and hint verbatim. */}
-      {/* [Iteration 6, Stream I-b] Also absent on the card-funded page: there is no
+          [Iteration 6, Stream I-b] Also absent on the card-funded page: there is no
           `PassBuildStep`/`PassResearchStep` to submit during a Regrouping Event-card step, and
           declining to play the card is `DeclineEventCards` — a Commands-area command (doc 07), not
-          a page button. Rendering the Build "Next step" button here would submit the wrong pass. */}
-      {/* [Iteration 6, Stream J6] Also absent while browsing the Technology inventory — nothing on
-          that page is a step to advance; the toggle button above is its own return path. */}
-      {live && !isStrategy && !cardFundedPage && !inventoryTechnologyPage && (
+          a page button.
+
+          [Iteration 6, doc 10 §7] Which COMMAND this button submits depends on the page, and so do
+          its label and hint. On the engine Research `'TECHNOLOGY'` page it is `PassResearchStep` —
+          rendered UNCONDITIONALLY whenever that page is showing, `disabled` exactly when
+          `useCanPassResearchStep()` is false — the pre-Iteration-6-J6 "disabled, not hidden" rule,
+          kept byte-identical here because `BuildingModal.technology.test.tsx`'s pre-existing, pinned
+          cases assert precisely that shape (rendered-but-disabled when no `PassResearchStep` is
+          offered) and this iteration's bar forbids editing them.
+
+          On the Inventory's three local pages, by contrast, doc 12 §6 asks for a genuinely
+          CONDITIONAL button: "the Inventory is browsable with no order open... that is what makes
+          the conditional Next Step meaningful." A disabled-forever button on every no-order browse
+          would be exactly the dead affordance that sentence warns against, so PRESENCE itself (not
+          just `disabled`) is the presence-check here — `useCanPassBuildStep()` — and it renders
+          identically regardless of which of the three local pages is currently viewed, because (per
+          doc 12 §6) "it acts on the engine's current step, not the page being viewed." This is also
+          the one behavioural difference from M23's interim toggle: that toggle hid the button
+          outright while browsing its one local page, which doc 12 §6 never actually asked for. */}
+      {live && !isStrategy && !cardFundedPage && (technologyPage || canPassBuild) && (
         <div className="build-modal__next-step">
           <p className="build-modal__next-step-hint">
             {technologyPage

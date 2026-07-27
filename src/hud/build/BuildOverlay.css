@@ -382,21 +382,26 @@
   border-radius: var(--radius-sm);
 }
 
-/* ---- Iteration 6, Stream J6 (doc .../iteration6/12 §7): the Technology inventory toggle ---- */
-/* A stand-in for doc 12 §6's page-arrows navigator, which is the sibling milestone (J5) that
-   builds the free-browsing 3-page Inventory cursor. Until it lands, this is the one manual way to
-   reach the Inventory's browsable Technology page outside an active Research order's own
-   TECHNOLOGY step (which keeps its own, unchanged, `TechnologyPage` — see BuildingModal.tsx's
-   header for why the two are deliberately separate surfaces). */
+/* ---- Iteration 6, doc .../iteration6/12 §6 (milestone M24): the Inventory's page-arrows navigator */
+/* "At the bottom of every page: ← page arrows →" — cycles the Inventory's three fixed pages
+   (Units / Buildings & Modules / Technology, `hud/build/inventoryNav.ts`). Replaces M23's interim
+   `.build-modal__inventory-nav-button` toggle (single button, "Technology inventory →" / "← Back")
+   outright — there is exactly one navigation mechanism for the Inventory now, not two. Absent on
+   the three full-takeover surfaces (Strategy, a Research order's own TECHNOLOGY step, the
+   card-funded purchase page) — see `BuildingModal.tsx`'s header for why those stay separate. */
 .build-modal__inventory-nav {
   flex-shrink: 0;
-  margin-bottom: var(--space-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
-.build-modal__inventory-nav-button {
-  width: 100%;
+.build-modal__inventory-nav-arrow {
+  flex-shrink: 0;
   padding: 5px 10px;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   color: #c3ccdb;
   background: rgba(255, 255, 255, 0.04);
@@ -405,8 +410,18 @@
   cursor: pointer;
 }
 
-.build-modal__inventory-nav-button:hover {
+.build-modal__inventory-nav-arrow:hover {
   background: rgba(255, 255, 255, 0.09);
+}
+
+.build-modal__inventory-nav-label {
+  flex: 1 1 auto;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: #c3ccdb;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 /* The degraded-deck notice (doc 12 §7.1 / doc 13 §2) — a warmer tone than the ordinary hint-line
