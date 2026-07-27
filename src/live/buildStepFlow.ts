@@ -69,6 +69,21 @@
  * existing cases untouched") keep compiling and passing with zero edits — every new call site
  * (`liveReact.useOverlayPage`, `BuildOverlay.tsx`, `BuildingModal.tsx`) uses the new names. Do not
  * add further consumers of the deprecated names.
+ *
+ * ## Iteration 6, Stream I-a (doc `.../iteration6/11-strategy-payment.md` §2–§4) — the Industrial
+ * Strategy payment: a THIRD frame kind, and a guard shaped differently from the other two
+ *
+ * A `RegroupingFrame` at `step === 'DESTROY_BASES_AND_TRANSPORTS'` drives its own page,
+ * `'STRATEGY'`, whenever `pendingStrategyChoices` (a roster of players who still owe their
+ * Strategy-card choice this Regrouping Phase, computed once at phase-open) names the viewer. This
+ * is deliberately a **roster membership test, not an `order.owner` test** — a `RegroupingFrame`
+ * carries no `order` field at all (it isn't driven by any one player's order the way a
+ * `BuildFrame`/`ResearchFrame` is; every player with a pending Strategy card gets asked in
+ * sequence), so `top.order.owner === view.player` cannot even be written here. Per
+ * `api-reference.md:373-374`, Regrouping Steps 1–7 themselves wait on this choice being answered —
+ * the overlay auto-opening for `'STRATEGY'` (via the SAME `buildOverlayLifecycleAction` machinery
+ * below) is therefore not merely a convenience, it is the ONLY surface that can unblock the phase
+ * once the console redirect option was ruled out (README §5, decision 5).
  */
 import { topFrame } from 'sc-console/core'
 import type { PlayerView as WirePlayerView } from 'sc-console/core'
@@ -76,11 +91,15 @@ import type { PlayerView as WirePlayerView } from 'sc-console/core'
 /**
  * The overlay's page. `UNITS`/`UPGRADES`/`BASE` are verbatim the engine's own `BuildStep` enum
  * values (`BLD-BG-020`/`BLD-BG-030`); `TECHNOLOGY` is the Research order's own purchasing step
- * (`ResearchStep`, Iteration 6 Stream H). No fifth "no page" member: absence of a page is
- * represented by `overlayPageForFrame` returning `null`, never a member of this union — so a
- * component reading `OverlayPage` can never treat "no frame" as if it were a real page.
+ * (`ResearchStep`, Iteration 6 Stream H). `STRATEGY` is the Industrial Strategy card's payment,
+ * driven by a `RegroupingFrame` rather than any player's own order (Iteration 6 Stream I-a, doc
+ * `.../iteration6/11-strategy-payment.md` §4) — see this module's header for the roster-membership
+ * guard that page uses instead of the `order.owner` check the other three share. No fifth "no
+ * page" member: absence of a page is represented by `overlayPageForFrame` returning `null`, never a
+ * member of this union — so a component reading `OverlayPage` can never treat "no frame" as if it
+ * were a real page.
  */
-export type OverlayPage = 'UNITS' | 'UPGRADES' | 'BASE' | 'TECHNOLOGY'
+export type OverlayPage = 'UNITS' | 'UPGRADES' | 'BASE' | 'TECHNOLOGY' | 'STRATEGY'
 
 /** @deprecated Byte-identical alias for `OverlayPage`, kept only so `buildStepFlow.test.ts`'s
  *  pre-existing cases compile unmodified (see this module's header, Iteration 6 Stream H1). New
@@ -95,14 +114,19 @@ export type BuildPage = OverlayPage
  * `findFrame` scan because only the innermost, currently-resolving frame can ever be awaiting THIS
  * player's next command (mirrors `matchBuildUnitDrop`'s own `topFrame` read).
  *
- * Three invariants, each load-bearing (doc `.../iteration6/10-technology-purchase.md` §2.2):
- *  1. **The `order.owner === view.player` guard applies to BOTH frame kinds.** `flow.stack` is
- *     global — a frame on top may belong to a DIFFERENT player's order. Skipping this guard for
- *     `ResearchFrame` would open the overlay on an opponent's research turn.
+ * Four invariants, each load-bearing (doc `.../iteration6/10-technology-purchase.md` §2.2; the
+ * fourth added by doc `.../iteration6/11-strategy-payment.md` §4):
+ *  1. **The `order.owner === view.player` guard applies to `BuildFrame`/`ResearchFrame`.**
+ *     `flow.stack` is global — a frame on top may belong to a DIFFERENT player's order. Skipping
+ *     this guard for `ResearchFrame` would open the overlay on an opponent's research turn.
  *  2. **`topFrame`, not `findFrame`** — see above.
  *  3. **`COMBAT_CARDS` and `SPECIAL_CAPABILITY` return `null`.** Neither Research step has
  *     purchasing UI: `COMBAT_CARDS` is the Commands-area prompt (doc 07 §4) and
  *     `SPECIAL_CAPABILITY` is a mandatory two-way choice. The overlay must never open for them.
+ *  4. **`RegroupingFrame` uses a ROSTER MEMBERSHIP guard, not `order.owner`** — it has no `order`
+ *     field at all. `'STRATEGY'` is returned only when `step === 'DESTROY_BASES_AND_TRANSPORTS'`
+ *     AND `pendingStrategyChoices` names `view.player`; every other Regrouping step, and every
+ *     `RegroupingFrame` that doesn't name this player, returns `null`.
  */
 export function overlayPageForFrame(view: WirePlayerView): OverlayPage | null {
   const top = topFrame(view)
@@ -112,6 +136,13 @@ export function overlayPageForFrame(view: WirePlayerView): OverlayPage | null {
   if (top['@kind'] === 'BuildFrame' && top.order.owner === view.player) return top.step
   if (top['@kind'] === 'ResearchFrame' && top.order.owner === view.player) {
     return top.step === 'TECHNOLOGY' ? 'TECHNOLOGY' : null
+  }
+  // [Iteration 6, Stream I-a] RegroupingFrame carries no `order` — the guard is roster membership
+  // (`pendingStrategyChoices`, computed once at Regrouping-Phase-open) rather than ownership.
+  if (top['@kind'] === 'RegroupingFrame') {
+    return top.step === 'DESTROY_BASES_AND_TRANSPORTS' && top.pendingStrategyChoices.includes(view.player)
+      ? 'STRATEGY'
+      : null
   }
   return null
 }

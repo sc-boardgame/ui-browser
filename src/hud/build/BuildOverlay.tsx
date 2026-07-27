@@ -69,6 +69,17 @@
  * order with no changes needed here — the effects above are keyed purely on the derived `page`
  * value, never on which frame kind produced it. This file renders only `BuildingModal`'s three
  * Build-page bodies; the Technology page body is a sibling stream's addition (doc 10 §3).
+ *
+ * [Iteration 6, Stream I-a — docs .../iteration6/11-strategy-payment.md §2–§4] `useOverlayPage()`
+ * widens a THIRD time, to `'STRATEGY'` (derived from a `RegroupingFrame`, not any order — see
+ * `buildStepFlow.ts`'s header) — the SAME auto-open/auto-close/clear-on-change machinery above
+ * fires identically for it, with zero new lifecycle code. The one thing this component DOES
+ * special-case: the parking-space modal is NOT mounted for `'STRATEGY'` (below) — Industrial
+ * Strategy buys nothing, so there is no cart to park in it, and its own Requested/Available cost
+ * readout would show a misleading `0/0` (it sums `buildStore.items`, which stays empty on this
+ * page) rather than the card's actual printed cost. The resource modal still opens automatically
+ * via the effect above (unconditional on which page), which is the ONLY modal doc 11 §3's
+ * recommended shape actually needs beside the Building modal's own cost readout.
  */
 import { useEffect, useRef } from 'react'
 import { Modal } from '../common/Modal'
@@ -161,12 +172,15 @@ export function BuildOverlay() {
 
   if (!open) return null
 
+  // [Iteration 6, Stream I-a] The Strategy page has nothing to park — see this file's header.
+  const isStrategy = page === 'STRATEGY'
+
   return (
     <BuildDragProvider>
       <Modal
         open
         onClose={closeOverlay}
-        ariaLabel="Build — buildings"
+        ariaLabel={isStrategy ? 'Build — strategy' : 'Build — buildings'}
         placement={BUILDING_PLACEMENT}
         dismissOnClickAway={false}
         dismissOnEscape={false}
@@ -175,23 +189,25 @@ export function BuildOverlay() {
         <BuildingModal race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} raceCosts={raceCosts} />
       </Modal>
 
-      <Modal
-        open
-        onClose={closeOverlay}
-        ariaLabel="Build — parking space"
-        placement={PARKING_PLACEMENT}
-        dismissOnClickAway={false}
-        dismissOnEscape={false}
-        className={dragClass}
-      >
-        <ParkingSpaceModal
-          race={race}
-          color={color}
-          leaderSlug={leaderSlug}
-          tracks={tracks}
-          raceCosts={raceCosts}
-        />
-      </Modal>
+      {!isStrategy && (
+        <Modal
+          open
+          onClose={closeOverlay}
+          ariaLabel="Build — parking space"
+          placement={PARKING_PLACEMENT}
+          dismissOnClickAway={false}
+          dismissOnEscape={false}
+          className={dragClass}
+        >
+          <ParkingSpaceModal
+            race={race}
+            color={color}
+            leaderSlug={leaderSlug}
+            tracks={tracks}
+            raceCosts={raceCosts}
+          />
+        </Modal>
+      )}
     </BuildDragProvider>
   )
 }

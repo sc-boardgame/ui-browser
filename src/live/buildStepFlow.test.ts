@@ -425,6 +425,76 @@ describe('overlayPageForFrame', () => {
   })
 })
 
+// ── overlayPageForFrame: RegroupingFrame -> 'STRATEGY' (Iteration 6, Stream I-a — doc
+//    `.../iteration6/11-strategy-payment.md` §4) ────────────────────────────────────────────────
+//
+// A THIRD frame kind, with a guard shaped differently from the other two: `RegroupingFrame` has no
+// `order` field at all, so the check is roster MEMBERSHIP (`pendingStrategyChoices.includes
+// (view.player)`), never `top.order.owner === view.player`. These cases are purely ADDITIVE —
+// nothing above this line is touched.
+
+/** A `RegroupingFrame` fixture. `pendingStrategyChoices` defaults to naming the default viewer
+ *  ('p1'), mirroring every other frame fixture's "my own frame" default in this file. */
+function regroupingFrame(step: string, over: Record<string, unknown> = {}) {
+  return {
+    '@kind': 'RegroupingFrame',
+    step,
+    owesDiscard: [],
+    pendingStrategyChoices: ['p1'],
+    ...over,
+  }
+}
+
+describe('overlayPageForFrame: RegroupingFrame -> STRATEGY (Iteration 6, Stream I-a)', () => {
+  it("returns STRATEGY at DESTROY_BASES_AND_TRANSPORTS when the roster names the viewer", () => {
+    expect(overlayPageForFrame(wireViewWithFrame(regroupingFrame('DESTROY_BASES_AND_TRANSPORTS')))).toBe('STRATEGY')
+  })
+
+  it('returns null when the roster does NOT name the viewer (the reachable bystander case)', () => {
+    const frame = regroupingFrame('DESTROY_BASES_AND_TRANSPORTS', { pendingStrategyChoices: ['p2'] })
+    expect(overlayPageForFrame(wireViewWithFrame(frame, 'p1'))).toBeNull()
+  })
+
+  it('returns null when the roster is empty (nobody owes a Strategy choice this phase)', () => {
+    const frame = regroupingFrame('DESTROY_BASES_AND_TRANSPORTS', { pendingStrategyChoices: [] })
+    expect(overlayPageForFrame(wireViewWithFrame(frame))).toBeNull()
+  })
+
+  it('returns null for every OTHER RegroupingStep, even when the roster names the viewer', () => {
+    const otherSteps = [
+      'LOSE_RESOURCE_CARDS',
+      'GAIN_RESOURCE_CARDS',
+      'RETRIEVE_WORKERS',
+      'GAIN_CONQUEST_POINTS',
+      'CHECK_NORMAL_VICTORY',
+      'CHECK_SPECIAL_VICTORY',
+      'PLAY_EVENT_CARDS',
+      'DISCARD_COMBAT_CARDS',
+      'PASS_FIRST_PLAYER_TOKEN',
+    ]
+    for (const step of otherSteps) {
+      expect(overlayPageForFrame(wireViewWithFrame(regroupingFrame(step)))).toBeNull()
+    }
+  })
+
+  it('a RegroupingFrame naming several players opens the page for each of them, independently', () => {
+    const frame = regroupingFrame('DESTROY_BASES_AND_TRANSPORTS', { pendingStrategyChoices: ['p1', 'p2'] })
+    expect(overlayPageForFrame(wireViewWithFrame(frame, 'p1'))).toBe('STRATEGY')
+    expect(overlayPageForFrame(wireViewWithFrame(frame, 'p2'))).toBe('STRATEGY')
+    expect(overlayPageForFrame(wireViewWithFrame(frame, 'p3'))).toBeNull()
+  })
+
+  it('the deprecated alias agrees with the widened function on every RegroupingFrame case above', () => {
+    const named = regroupingFrame('DESTROY_BASES_AND_TRANSPORTS')
+    const unnamed = regroupingFrame('DESTROY_BASES_AND_TRANSPORTS', { pendingStrategyChoices: ['p2'] })
+    const wrongStep = regroupingFrame('GAIN_CONQUEST_POINTS')
+    for (const frame of [named, unnamed, wrongStep]) {
+      const view = wireViewWithFrame(frame)
+      expect(buildPageForStep(view)).toBe(overlayPageForFrame(view))
+    }
+  })
+})
+
 describe('buildPageForStep (deprecated alias): stays byte-identical to overlayPageForFrame', () => {
   it('agrees with overlayPageForFrame on every BuildFrame and ResearchFrame case exercised above', () => {
     const cases: Array<[Record<string, unknown> | undefined, string]> = [

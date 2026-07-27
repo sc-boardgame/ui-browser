@@ -17,7 +17,9 @@ import {
   buildableUnitDefIds,
   buildableWorkersNow,
   buildableTransportRoutesNow,
+  matchDeclineStrategyChoice,
   matchPassBuildStep,
+  matchUseIndustrialStrategy,
   purchasableBuildingsFromLegal,
   purchasableModulesFromLegal,
 } from './commandBridge'
@@ -28,6 +30,8 @@ import {
   type OverlayPage,
   type BuildSpecialOrderInfo,
 } from './buildStepFlow'
+import { industrialStrategyCost, type IndustrialStrategyCost } from './strategyPayment'
+import { getLiveSession } from './sessionRegistry'
 import { useBuildDragStore } from './buildDragStore'
 import { liveOrderRevealSignals, pendingRevealFromView } from './projection/orderRevealSignal'
 import type { OrderRevealSignal, PendingOrderReveal } from './projection/orderRevealSignal'
@@ -174,6 +178,36 @@ export function useModulesOnOffer(): { race: Race; type: ModuleType }[] {
   const legal = useLiveStore((s) => s.legal)
   if (!live || !legal) return []
   return purchasableModulesFromLegal(legal).map((o) => ({ race: wireRaceToUiRace(o.race), type: o.type }))
+}
+
+// ── Strategy page (Iteration 6, Stream I-a, doc `.../iteration6/11-strategy-payment.md` §2–§4) ──
+
+/**
+ * The Strategy page's whole cost readout: the offered `UseIndustrialStrategy` candidate's own
+ * `card` id, plus the cost/conquestPoints read straight off that card's typed catalog effect
+ * (`strategyPayment.industrialStrategyCost` — never a literal, never a name→cost lookup). `null`
+ * in mock mode (the same `useIsLiveMode()` gate every overlay hook in this file uses) and whenever
+ * no Strategy choice is currently owed (no legal `UseIndustrialStrategy`, or the catalog hasn't
+ * resolved the offered card yet).
+ */
+export function useIndustrialStrategyPayment(): (IndustrialStrategyCost & { card: number }) | null {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  if (!live || !legal) return null
+  const { candidates } = matchUseIndustrialStrategy(legal)
+  const offered = candidates[0]
+  if (!offered || offered['@type'] !== 'UseIndustrialStrategy') return null
+  const resolved = industrialStrategyCost(getLiveSession()?.catalog, offered.card)
+  return resolved ? { ...resolved, card: offered.card } : null
+}
+
+/** Whether the Strategy page's Decline button may be clicked right now — a presence-check over
+ *  `matchDeclineStrategyChoice`, mirroring `useCanPassBuildStep`'s role for the Next-step button. */
+export function useCanDeclineStrategyChoice(): boolean {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  if (!live || !legal) return false
+  return matchDeclineStrategyChoice(legal).candidates.length > 0
 }
 
 /**
