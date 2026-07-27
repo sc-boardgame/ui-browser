@@ -314,8 +314,14 @@ against the landed code):
 - **`DoMenu`'s legal-command cache and `liveStore.legal` are two separate caches**, not unified — a
   noted, cheap, deliberately-deferred cleanup (`src/live/liveStore.ts`'s header comment): `DoMenu`
   must keep working with the map in mock mode, so it keeps its own fetch.
-- **Production identity/token issuance is unchanged** — still the same `TODO(phase-prod)` upstream
-  dependency §11.3 already describes; Phase 3 doesn't touch transport/identity.
+- **Production identity/token issuance — RESOLVED, interim fix.** This row used to say "unchanged,
+  still the same `TODO(phase-prod)` upstream dependency §11.3 already describes." That dependency
+  is now closed: the manager's `/join` connection handoff (`src/join/`, see
+  [`11-console-panel.md`](./11-console-panel.md) §11.14) hands the browser its seat token via a URL
+  fragment, and the same interim work resolved the matching "same-origin proxy is permanent"
+  framing at §11.3 — cross-origin is now the primary transport, since the server implements CORS
+  and each game gets its own Route. Manual token entry remains only for a locally-run server with
+  no manager in front of it.
 
 **New Iteration 2 items** (still relevant post-2.1/3/3.1 except where noted):
 

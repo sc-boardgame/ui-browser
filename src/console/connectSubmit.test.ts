@@ -3,7 +3,7 @@
 // the add-seat that follows, so a stale persisted baseUrl can't silently win (the reported footgun).
 
 import { describe, expect, it } from 'vitest'
-import { planSeatSubmit } from './connectSubmit'
+import { planSeatLinkSubmit, planSeatSubmit } from './connectSubmit'
 
 describe('planSeatSubmit', () => {
   it('does nothing when the token is empty or whitespace', () => {
@@ -32,5 +32,39 @@ describe('planSeatSubmit', () => {
     expect(plan.submit).toBe(true)
     expect(plan.connectTo).toBe('')
     expect(plan.token).toBe('tok')
+  })
+})
+
+// planSeatLinkSubmit — the planner for a validated join-link/fragment handoff
+// (seatInputParse.ts's `{ kind: 'link' }`). Covers the exact scenario the task exists for: a
+// window that already holds seat 1 (so its committed baseUrl is the game's own origin), pasting
+// seat 2's manager-revealed join link for the SAME game.
+describe('planSeatLinkSubmit', () => {
+  const BASE = 'https://game-af6f0fee.apps.example.com'
+
+  it('adds the seat with no reconnect when the link is for the ALREADY-committed game', () => {
+    const plan = planSeatLinkSubmit(BASE, { baseUrl: BASE, token: 'tok2' })
+    expect(plan).toEqual({ token: 'tok2' })
+    expect(plan.connectTo).toBeUndefined()
+  })
+
+  it('does not treat a trailing-slash difference as a different server (would wipe seat 1 for nothing)', () => {
+    // A baseUrl committed by TYPING into the URL field is never normalized (unlike a link's, which
+    // already ran through joinHandoff's normalizeBaseUrl) — comparing the two raw strings would
+    // treat these as different origins and trigger a needless, seat-1-destroying reconnect.
+    const plan = planSeatLinkSubmit(`${BASE}/`, { baseUrl: BASE, token: 'tok2' })
+    expect(plan.connectTo).toBeUndefined()
+  })
+
+  it('reconnects when the link really does point at a DIFFERENT server', () => {
+    const otherBase = 'https://game-other.apps.example.com'
+    const plan = planSeatLinkSubmit(BASE, { baseUrl: otherBase, token: 'tok2' })
+    expect(plan.connectTo).toBe(otherBase)
+    expect(plan.token).toBe('tok2')
+  })
+
+  it('reconnects on first use, when nothing is committed yet', () => {
+    const plan = planSeatLinkSubmit('', { baseUrl: BASE, token: 'tok1' })
+    expect(plan.connectTo).toBe(BASE)
   })
 })

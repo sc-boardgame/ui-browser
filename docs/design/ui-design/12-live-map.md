@@ -738,6 +738,129 @@ own "extends" note above applies — the strongest regression net for mock mode.
 | **[Iteration 4]** A `BuildUnit` with an editable payment always routes through `openConfirmFor` | The parking→map placement (§12.4.6) submits directly via `submitDirect`, bypassing `openConfirmFor` for this ONE gesture | The player already composed the payment on the map (dragging workers onto resource cards); routing through the console would ask the same question twice. Every OTHER editable command, including the original `BuildableUnits`-tile drop, is unaffected — see [`08-deviations.md`](./08-deviations.md) |
 | **[Iteration 4]** Every area drop commits through the target's own `DropTarget.onDrop` | The parking→map placement resolves via `resolveBuildPlacementTarget` (returns the resolution) instead of `handleBuildUnitDrop` (invokes `onDrop`) — committed by `hud/build/placementDrag.ts`, outside `AreaMarkers`' `onDrop` entirely | The gesture must `await` an outcome and roll back on rejection, which `onDrop: (payload) => void` cannot express; changing that signature for every existing caller wasn't justified by one new one — see §12.4.6, [`08-deviations.md`](./08-deviations.md), and the hookup guide §3.7 |
 
+### 12.11 Live-testing defect fixes found after Iteration 5's own live-verification pass
+
+Not a numbered iteration — interim fixes on the same `feat/iteration5` branch (some landing before,
+some after `docs: bring summarization.md and the as-built docs current with Iteration 5`, `b706bb3`,
+narrated together here since none of them made it into that doc pass). Every one below was reported
+from, or independently found by, driving a real two-seat game against a real server.
+
+#### 12.11.1 The legal-command cache didn't know which SEAT it was cached for
+
+Reported as: "now completely unable to click planets to place orders", drag-and-drop from the
+parking space not working ("via the console it works"), "'Next step' is greyed out", the Building
+modal showing no buildings/modules. One root cause: `legal-commands` is answered **per seat** — the
+server redacts it to the bearer token's seat, and in a turn-based phase exactly one seat is offered
+anything at all. `liveStore`'s cache (`legal`/`legalSeq`) refreshed only when `consoleStore.lastSeq
+> legalSeq` — keyed on the event sequence ALONE, with no record of *which seat* the cached set had
+been fetched for. In a hotseat session this fails in the most damaging way: a seat submits a command
+at `seq 94`, the cache refetches `legal` **as that seat** and caches `[]` (it's no longer their
+turn) at `legalSeq = 94`; hotseat then switches the active seat; the view re-fetches and
+`viewSeq` moves, but `lastSeq (94) > legalSeq (94)` is now false, so nothing ever refetches `legal`
+for the NEW seat — the map is the new seat's, but `liveStore.legal` is still the empty set fetched
+for the old one, and stays that way until some unrelated later event happens to push `lastSeq` past
+94 while the right seat is active. The console panel's own `DoMenu` — a separate fetch, re-run on
+every seat change — was unaffected, which is why "via the console it works" was the reported shape
+of the bug.
+
+Fix: a new pure module, `src/live/legalCache.ts`, adds the missing dimension — the cache now also
+records the seat it was fetched for, and a seat change is a refetch trigger in its own right, never
+something a sequence number alone can stand in for. `liveStore` gained `legalSeat`; `liveWiring.ts`
+consults `legalCache.ts`'s rule instead of a bare seq comparison, and discards a late response for a
+seat that is no longer active.
+
+#### 12.11.2 Order reveal-flip timing, and a stale-response race that could vanish a placed planet
+
+Two independent render-timing defects, fixed together (branch `fix/iter5-render`):
+
+- **The reveal-flip animation played on execute, not on reveal** — backwards from intent (revealing
+  a face-down order is the moment it turns face-up; executing an already-revealed order shouldn't
+  flip it again). `OrderSlots.tsx`'s flip fires on a slot's `kind` transitioning from `'unknown'` to
+  a revealed kind, and that kind used to come only from `projectView.ts`'s `revealedSlotKinds()`,
+  which had exactly one way to learn a face-down order's type pre-execute:
+  `ExecutionFrame.revealed` — a bare `OrderId` with no planet field, so it couldn't be matched to a
+  slot at reveal time and only resolved once `BuildFrame`/`MobilizeFrame` appeared post-execute. New
+  `src/live/projection/orderRevealSignal.ts` derives a per-planet reveal signal from the event
+  stream itself (the `OrderRevealed` event does carry the planet) so the reveal — not the execute —
+  is the moment the kind becomes knowable.
+- **A newly placed planet could vanish until another placement nudged the view again.**
+  `GameSession.view()` has no in-flight de-dup, and `sessionWiring.ts`'s `scheduleViewRefresh` reset
+  its in-flight guard before its own network call resolved — so two overlapping refreshes (an
+  ordinary occurrence; Setup permits concurrent seat actions over one shared broadcast SSE stream)
+  could each fire a real fetch, and whichever HTTP response landed LAST won, regardless of which one
+  reflected newer server state. A slower response for an older `viewSeq` could silently overwrite
+  `consoleStore.view`/`viewSeq` back to a snapshot missing the planet just placed. Fixed by making
+  `liveWiring.ts`'s `wireLive` monotonic in `viewSeq`: it now only ever re-projects/re-seeds a
+  `viewSeq` strictly greater than the highest one already applied, tracked synchronously inside its
+  own closure, so a late-arriving stale response is rejected the instant it lands rather than
+  clobbering `gameStore`.
+
+#### 12.11.3 The post-reveal execute / take-event-card chooser (also referred to in its own commit as "defect #6" — an informal live-testing tally not otherwise committed to this repo)
+
+Reported as: "after an order has been revealed, clicking it again should show a dropdown modal with
+execute or take event card options." `orderStackActionable`'s `follow` branch and
+`matchRevealedFollowUp` already existed and were already correct — what stopped the affordance from
+appearing at all was §12.11.1's seat-blind legal cache: with a stale or foreign `legal` set,
+`matchRevealedFollowUp` found nothing to offer, so the top token was never even marked clickable.
+Once the cache fix above landed, this "defect" turned out to need no further gesture-matching work —
+verified against a running server that the branch's two preconditions really do hold post-reveal
+(the revealed order's token is not popped from `orderStacks`, and `RevealOrder` is gone from `legal`
+once used, so the `reveal` branch correctly falls through to `follow` instead of re-submitting a
+reveal). `src/live/liveGestures.ts` gained the direct test coverage this path had been missing:
+both follow-ups legal → the chooser carries both, exactly as the server offered them; exactly one
+legal → direct submit, no chooser; inert on a planet the viewer's top token doesn't own or once the
+reveal is no longer pending; a still-legal `RevealOrder` for the same planet wins over the follow-up.
+
+#### 12.11.4 Unit-area labels went silently inert — `view` never reached three `LabelCtx` call sites
+
+A verification pass (prompted by a bug report that turned out to be three commits stale) drove a
+real game to check whether two previously-reported "still broken" defects were actually still
+broken. One, a `PlacePlanet` attach-side label bug, was confirmed genuinely fixed. The other — unit
+labels should name their own area (`Zergling #1 a1`) — was fixed in the sibling `sc-console/core`
+but was **still broken here**: every one of this repo's three `LabelCtx` construction sites —
+`console/DoMenu.tsx`'s `fetchAndBuild`, `console/ConfirmSend.tsx`'s confirm screen, and
+`live/liveGestures.ts`'s `liveLabelCtx` — omitted the optional `view` field `labelCommand` needs to
+resolve a unit's area, so the suffix silently never rendered at any of the three real call sites
+even though the underlying `core` function had already been fixed to produce it. All three now
+thread `view` through.
+
+#### 12.11.5 A stale reveal signal painting a freshly placed order — a regression in §12.11.2's own fix
+
+Reported from real play: an order placed in the Planning phase on a planet that had, at some past
+point, had a DIFFERENT order revealed on it rendered as *already revealed*, and wearing the wrong
+(previous) order's type — "I was just placing an order on abaddon in the planning phase and it was
+immediately revealed (as build order, even though it was a research order)... this is specific to
+some planets." A second symptom from the same session — clicking an order to reveal it still didn't
+play the flip, only executing it did — was the same bug from the other side.
+
+Root cause: §12.11.2's `orderRevealSignal.ts` derived a per-planet map of the newest
+`OrderRevealed` event and let it ASSERT revealed-ness whenever the wire view's own `kind` was still
+`'unknown'`. The event tail only ever grows and nothing ever retired an entry, so a planet that had
+EVER had an order revealed on it kept that signal forever — a brand-new face-down order placed
+there inherited the stale signal (and the stale order's type), and because the kind then resolved at
+PLACEMENT instead of reveal, `OrderSlots.tsx`'s "unknown → revealed" flip trigger was already spent
+by the time the player actually clicked reveal, regressing the flip back to firing at execute.
+
+The fix inverts the polarity: the event's only job is to name WHICH PLANET a reveal happened on;
+whether anything is currently revealed is decided by the VIEW alone.
+`pendingRevealFromView(wire)` reads the view's own open reveal (`ExecutionFrame.revealed`, or
+`null` — there is no `ExecutionFrame` outside the Execution Phase, so nothing can render revealed
+during Planning by construction, not by a check that could be wrong). `effectiveOrderKind` grants a
+reveal only when the view's pending reveal AND the planet's live signal agree with each other and
+with the slot's owner, re-evaluated against the live view every time — so a signal cannot outlive
+its order. `liveOrderRevealSignals` also now RETIRES a planet's signal on `OrderPlaced` (the
+reported gesture), `PreemptiveActionUsed`/`UnexpectedActionUsed` (M11.6's bonus placements),
+`OrderReturned`, and a whole-map clear on `PlanningPhaseBegan` (a new round, and a new game's first
+round over a persisted event tail) and `GameEnded`. Separately, `projectView.ts` had resolved an
+executing order's planet from `BuildFrame`/`MobilizeFrame` only; it now also recognizes
+`ResearchFrame` (the engine does push one, via `ResearchApplier`), which is what makes "execute does
+not re-flip" hold for a Research order specifically, not just Build/Mobilize.
+
+Live-verified against a real two-player game over HTTP (screenshots and a 34-frame, 53fps CDP
+screencast of the reveal flip under `docs/agents/tasks/iteration5/order-reveal-regression/`): a
+Research order placed on a planet whose event tail still held a revealed Build order stays
+FACE-DOWN through Planning, flips on reveal, and does not re-flip on execute.
+
 ---
 
 [← 11 · Console panel](./11-console-panel.md) · [Overview](../ui-design.md)
