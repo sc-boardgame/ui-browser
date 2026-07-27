@@ -1089,6 +1089,154 @@ tile list/cart kind/cost resolution/submit (doc 10 §3–§7), play-area technol
 the technology art manifest (doc 10 §8). This section covers only the page-cursor type and its three
 renamed call sites — the seam those streams build on.
 
+### 13.16 Iteration 6, Stream H2 — the Technology page: one overlay, one cart, one payment system
+
+§13.15 widened the page cursor and left `'TECHNOLOGY'` rendering nothing but the modal's title and
+button — the deliberate seam. This section fills it (doc
+`.../iteration6/10-technology-purchase.md` §3–§7): during a Research order's `TECHNOLOGY` step the
+right-hand modal lists the technologies on offer, one is dragged into the parking space, paid for by
+staging workers onto resource cards exactly as a unit is, and dragged back out to submit a real
+`PurchaseTechnology`.
+
+**The thesis held: this is a generalization, not a subsystem.** No new drag controller, no new
+payment editor, no new modal, no new lifecycle. The overlay already had a page cursor derived from
+the engine, a drag-to-park cart, a worker-staging payment composer, a "drag out of parking =
+submit" release rule and a Next-step button; technology adds a seventh cart kind, a seventh release
+rule and a second `Pass*` command. Everything reused is reused verbatim — `BuildDragContext`'s
+`target: 'toParking'`, `isSubmitRelease`, `stagedToPaymentWire`, `withPayment`, `buildStore.
+restoreItem`, `handleBuildStepChange`, and doc 06 D1's auto-open (a Research order opens the
+overlay and the resource modal by itself, with zero new code, purely because §13.15's derivation
+already reports the page).
+
+#### The tile list is `legal`, and there is no alternative
+
+`commandBridge.ts` gains `purchasableTechnologiesFromLegal(legal): string[]` — the exact
+`purchasableBuildingsFromLegal` mirror — plus `matchPurchaseTechnology(legal, {technologyId})` and
+`matchPassResearchStep(legal)`. `liveReact.ts` gains `useTechnologiesOnOffer()`,
+`useTechnologyCosts()` and `useCanPassResearchStep()`.
+
+An already-purchased technology never appears, and **no code filters a catalog to achieve that** —
+the only input is `legal`, so a technology the server stops offering simply stops being enumerated,
+with no `if` involved. Here that is not merely the right pattern but the only possible one:
+`Player.technologyDeck` is redacted to empty for **every viewer including its own owner**, leaving
+only the opaque `technologyDeckSizes`, so no catalog-plus-view path to "what can I buy" exists at
+all. (`ui-console`'s own `playerTechnologyDeck` helper says so in its doc comment: *"expect
+`undefined` against a real server … production must not depend on it."*)
+
+#### Cost — the single most counter-intuitive rule in the stream
+
+**A technology's NAME does not determine its price.** `PurchaseTechnology.techName` is a bare
+printed design name shared by every physical copy of that design; the shipped catalog carries two
+distinct `Cloaking Field` designs at different costs (0m/1g and 0m/2g), and the engine prices from
+the **lowest-`CardId` matching copy in the player's own deck** — the deck that is redacted. A
+`techName → cost` catalog lookup is therefore **wrong**, not merely indirect, and the data it would
+need to disambiguate against does not exist client-side.
+
+So the cost comes from **the offered command's own payment**: `legalPurchaseTechnology` pre-fills a
+`canonicalPayment` for exactly this technology's cost, so summing that payment *is* the cost. New
+module `src/live/technologyCost.ts` owns this, mirroring `ui-console`'s
+`technologyCostFor(techName, catalog, {offeredPayment})` precedence, and owns two smaller decisions
+with it:
+
+- **Typing a payment entry with no `CatalogIndex`.** A `PaymentWire` entry is
+  `{key: ResourceCardId, value}` with no resource type on it, and `ui-browser` never keeps a
+  `CatalogIndex` around. The join is `ProjectionIndex.resourceCardIdByUiId` (ui id → wire id, added
+  in Iteration 4 for `stagedToPaymentWire`) inverted against `localPlayer.resourceCards` (ui id →
+  type), keyed by `idKey`. No new store field, no new wire dependency.
+- **An entry that cannot be typed makes the whole cost `undefined`, never a partial sum** — and the
+  tile then renders **no** cost readout rather than a wrong one (`buildCostOf`'s standing rule: a
+  false cost reads as fact). An EMPTY offered payment, by contrast, is a real `{0, 0}`.
+
+`buildCost.ts` gains `technologyCost(technologyId, technologies)` and a `'technology'` case on
+`itemCost`/`totalCost`, taking the `techName → ResourceCost` map as a **trailing optional**
+parameter — so every pre-existing call site and test compiles and behaves unchanged. The engine's
+`{mineral, gas}` → this repo's `{crystal, gas}` conversion happens at exactly one point, inside
+`live/**`, per the doc's instruction.
+
+**There is no discount affordance on this page, deliberately.** `PurchaseTechnology` carries no
+`useSpecialDiscount` field at all — unlike the five construction commands — and `ResearchDecider`
+calls the **no-discount** `classifyPayment` overload, so `SPO-BG-060`'s special-order discount does
+not reach a technology purchase even on a special Research order. Consequently
+`submitPurchaseTechnologyPlacement` is the one parking submit that does **not** route through
+`selectConstructionPayment` (that function exists solely to choose between a discounted and a
+non-discounted variant of the same build; there is never a pair here). It composes straight through
+`stagedToPaymentWire`, which keeps the fact visible rather than routing an inapplicable rule around
+it. `BuildDecider.paysCost` is an equality here, so **overpaying is rejected exactly as underpaying
+is** — there is nothing a discount heuristic could help with. A card-funded *discounted* technology
+purchase does exist in the game; it is a different command and a different stream (doc 11 §5).
+
+#### The cart slot is SINGLE, by construction
+
+A successful `PurchaseTechnology` **closes the Research order** — `ResearchStep`'s own javadoc calls
+it *"a single, all-or-nothing action"*, and `ResearchFrame` carries no counter and no limit field,
+so the step cursor *is* the limit. `buildComposition.ts` therefore gains
+`addPlacedItemRespectingSingleSlot`: a `kind: 'technology'` item **replaces** any technology already
+parked; every other kind still appends, byte-identically. This is a cart-shape decision, not a
+legality judgement — nothing consults `legal`, asks whose turn it is, or predicts an outcome. The
+server would reject a second purchase anyway; letting the player park two and discover only at
+release that one can never be bought is simply a bad gesture.
+
+#### The tile is a `<Card>`, and that is the whole art seam
+
+Doc 10 §3.3's recommendation, taken. A technology is a card, not a marker: its art is a whole card
+image with the standard aspect, and its rules text is what the player most needs to read before
+spending. `hud/build/TechnologyTile.tsx` wraps `<Card>` in the shipped `build-model-tile` drag
+source (the same `target: 'toParking'` pointer-down every other tile uses; `<Card>`'s drag
+ergonomics did **not** fight `BuildDragContext`, so the `ImageTile` fallback was not needed). Three
+things fall out:
+
+1. **Honest absence, for free.** This repo ships no verified technology-card art yet, so every
+   technology's `CardDef.art` is `undefined` and `<Card>` renders its data-driven **placeholder
+   face** — and, crucially, enqueues no image load at all. Never a broken `<img>` (hookup guide
+   §1.4). Pinned by a render test that asserts zero `<img>` elements on the page.
+2. **The art seam is a no-op here.** When the technology art manifest lands (doc 10 §8, a separate
+   milestone) it sets `art` on those same `CardDef`s through `projectCatalog.ts`'s existing lookup —
+   and **this component does not change**. There is no technology-art path, prop or fallback
+   anywhere in `hud/**` to update. The parking-canvas model has the same shape: `ModelView`'s new
+   `technology` branch takes an optional `technologyArt`, renders the untextured faction-coloured
+   model when it is absent, and is the manifest's only other drop-in point.
+3. **Hover-enlarge**, so a technology the player has never seen is readable before they buy it. The
+   enlarge is collapsed on pointer-down so the portal never sits in the way of the drag.
+
+**The `techName → CardId` bridge (doc 10 §5.1's id-space trap).** An offered command gives the
+client only a `techName`; `<Card>` needs a `CardId`; `CatalogIndex` has no `technologyByName()`
+accessor. `projectCatalog.ts` scans `catalog.raw.cards` **once** and emits
+`Catalog.technologyCardIds`, lowest id per name (mirroring the engine's own choice of representative
+copy). Three tests pin it: `printedName === techName` for every technology card, every named
+`CardId` resolving to exactly one `CardDef`, and the lowest-id rule against a two-design fixture.
+**The map is display-only — nothing reads a cost through it**, which is exactly why two designs
+disagreeing on price is harmless there. The field is optional on `Catalog` purely so pre-existing
+tests that hand-build a whole catalog literal keep compiling unedited; both real producers always
+populate it, and the mock fixture moves in the same commit (`{}` — the page is live-only).
+
+#### Submit, and the Next-step button
+
+`submitPurchaseTechnologyPlacement(technologyId, staged, cost)` is
+`submitPurchaseBuildingOrModulePlacement`'s shape one command over: match → compose → `withPayment`
+→ `submitDirect` → report, with the outcome returned so `placementDrag.ts` can restore the cart
+item. It deliberately skips `openConfirmFor` even though `PurchaseTechnology` declares
+`editable: ['payment']` — the same documented deviation `submitBuildPlacement`'s header records
+(*"the resource modal IS this gesture's payment editor"*), and handing it to the console panel would
+also be a console redirect (README §5, decision 5).
+
+**Under-staging is answered client-side, with an honest toast and no round trip.**
+`stagedToPaymentWire` reports `insufficient` before any network call, the item goes straight back
+into the cart with its original id and parking position, and the session is never touched — pinned
+by a test that asserts `submit` was not called.
+
+The Next-step button now picks its command **by page**: `PassResearchStep` on Technology,
+`PassBuildStep` on the three Build pages, each gated on its own presence check (a legal
+`PassBuildStep` does not enable the Technology page's button, and vice versa). Its label changes
+with it — **"Skip and finish"**, not "Next step", because passing at `TECHNOLOGY` *ends* the order
+exactly as buying does rather than advancing to another page. The modal's title reads **Research**
+on this page for the same reason. Everything else about the three Build pages is untouched.
+
+#### Not built here
+
+The technology art manifest and the `prep-assets` copy step (doc 10 §8), and play-area technologies
+(doc 10 §9) — both separate milestones, both landable after this one, and the purchase flow is
+complete and demoable without either.
+
 ---
 
 [← 12 · The live map](./12-live-map.md) · [Overview](../ui-design.md)
