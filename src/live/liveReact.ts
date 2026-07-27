@@ -11,16 +11,20 @@ import { useConsoleStore } from '../console/consoleStore'
 import { useLiveStore } from './liveStore'
 import { isLiveMode } from './liveMode'
 import type { LoggedEvent, ModuleType } from 'sc-console/core'
-import type { Race } from '../engine/types'
+import type { Race, ResourceCost } from '../engine/types'
 import { orderStackActionable, liveAcceptsBuildDrop } from './liveGestures'
 import {
   buildableUnitDefIds,
   buildableWorkersNow,
   buildableTransportRoutesNow,
   matchPassBuildStep,
+  matchPassResearchStep,
   purchasableBuildingsFromLegal,
   purchasableModulesFromLegal,
 } from './commandBridge'
+import { technologyCostMap, technologyOffersFromLegal } from './technologyCost'
+import type { TechnologyOffer } from './technologyCost'
+import { useGameStore } from '../state/gameStore'
 import { wireRaceToUiRace } from './projection/projectCatalog'
 import {
   overlayPageForFrame,
@@ -174,6 +178,54 @@ export function useModulesOnOffer(): { race: Race; type: ModuleType }[] {
   const legal = useLiveStore((s) => s.legal)
   if (!live || !legal) return []
   return purchasableModulesFromLegal(legal).map((o) => ({ race: wireRaceToUiRace(o.race), type: o.type }))
+}
+
+// ── Technology page (Iteration 6, Stream H2 — doc 10 §3.1/§5) ───────────────────────────────
+
+/**
+ * The Technology page's entire tile list AND its price column: every technology currently offered
+ * by a legal `PurchaseTechnology`, with the cost read off that same offer's own payment
+ * (`technologyCost.ts` — never a `techName → cost` catalog lookup; see that module's header for
+ * why such a lookup is *wrong* rather than merely indirect). `[]` in mock mode (doc 10 §10, the
+ * same live-only rule the Buildings/Modules pages already follow: there is no `legal` list and no
+ * `ResearchFrame` without a seat), so the page renders empty there and never crashes.
+ *
+ * Subscribes to `localPlayer.resourceCards` as well as `legal`, because typing an offered payment's
+ * entries needs the viewer's own cards (again, see `technologyCost.ts`'s header) — a card list that
+ * changes mid-order (a depleted card leaving) must re-derive the readout rather than keep a stale
+ * one.
+ */
+export function useTechnologiesOnOffer(): TechnologyOffer[] {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  const index = useLiveStore((s) => s.index)
+  const cards = useGameStore((s) => s.localPlayer.resourceCards)
+  // Memoized on the four inputs (unlike `useBuildingsOnOffer`'s plain re-derivation) because the
+  // RESULT is itself a `useMemo` dependency downstream — `ParkingSpaceModal` feeds the derived cost
+  // map into `totalCost`'s memo, and a fresh array identity every render would silently defeat it.
+  return useMemo(
+    () => (!live || !legal || !index ? [] : technologyOffersFromLegal(legal, cards, index)),
+    [live, legal, index, cards],
+  )
+}
+
+/** The same offers flattened to the `techName → ResourceCost` map `hud/build/buildCost.ts`'s
+ *  `itemCost`/`totalCost` take for a parked `kind: 'technology'` item — so the Staging modal's
+ *  Requested total and per-item chip price a technology from the SAME offered payment the submit
+ *  will pay with, never from a second source. `{}` in mock mode. */
+export function useTechnologyCosts(): Readonly<Record<string, ResourceCost>> {
+  const offers = useTechnologiesOnOffer()
+  return useMemo(() => technologyCostMap(offers), [offers])
+}
+
+/** Whether the Technology page's Next-step button may be clicked right now — the
+ *  `useCanPassBuildStep` mirror over `matchPassResearchStep` (doc 10 §7). `false` unconditionally
+ *  in mock mode, same gate and same reason. */
+export function useCanPassResearchStep(): boolean {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  if (!live || !legal) return false
+  return matchPassResearchStep(legal).candidates.length > 0
 }
 
 /**

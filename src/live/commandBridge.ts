@@ -37,10 +37,12 @@ import type {
   ModuleType,
   MoveUnit,
   PassBuildStep,
+  PassResearchStep,
   PlaceBase,
   PlaceOrder,
   PlayerView as WirePlayerView,
   PurchaseBuildingOrModule,
+  PurchaseTechnology,
   Race,
   RevealOrder,
   Rejection,
@@ -435,6 +437,81 @@ export function purchasableModulesFromLegal(legal: readonly Command[]): { race: 
     result.push({ race, type })
   }
   return result
+}
+
+// ── Technology page: PurchaseTechnology + PassResearchStep (Iteration 6, doc 10 §3.1/§6/§7) ──
+//
+// A parked technology release has no map target either — same shape as `BuildWorkers` and
+// `PurchaseBuildingOrModule` — so these matchers need only the legal set plus which technology the
+// gesture names. Presence-only and structural, like every matcher above: `RCH-BG-050`'s "buying a
+// name buys every copy of it in your deck, paying once", the prerequisite rules, and "which
+// technologies has this player not already bought" are entirely the server's to enforce. Nothing
+// here asks anything but "did the server offer exactly this."
+
+/**
+ * Distinct technologies currently on offer via a legal `PurchaseTechnology` — the Technology
+ * page's ENTIRE source of truth (doc 10 §3.1), mirroring `purchasableBuildingsFromLegal` exactly.
+ * Rendering a catalog roster and filtering client-side would re-implement the engine's own "which
+ * technologies has this player not yet bought, and are their prerequisites met" logic; enumerating
+ * `legal` implements none of it — an already-purchased technology simply never appears, because
+ * the server never offers it, and no `if` anywhere in this repo checks for one.
+ *
+ * **Here that is not merely the right pattern — it is the only possible one.** `Player.
+ * technologyDeck` is redacted to empty for EVERY viewer including its own owner
+ * (`PlayerView.withoutHiddenCards`; only the opaque `technologyDeckSizes` survives), so there is no
+ * catalog-plus-view path to "which technologies can I buy" even for someone who wanted one.
+ *
+ * Preserves `legal`'s own order; de-duplicates. `techName` is a bare printed design NAME, not an
+ * id (`catalogOfCommands.ts` declares it an open catalog-driven enum with no `enumValues` and
+ * warns *"do NOT invent a `techNameId` kind"*) — it is carried verbatim from here through the cart
+ * to the submit, so nothing ever re-derives it.
+ */
+export function purchasableTechnologiesFromLegal(legal: readonly Command[]): string[] {
+  const seen = new Set<string>()
+  const names: string[] = []
+  for (const c of legal) {
+    if (c['@type'] !== 'PurchaseTechnology') continue
+    if (seen.has(c.techName)) continue
+    seen.add(c.techName)
+    names.push(c.techName)
+  }
+  return names
+}
+
+/** A parked-technology release → the legal `PurchaseTechnology` for that SPECIFIC technology, if
+ *  any. `needsConfirm` is honestly `true` (the command declares an `editable: ['payment']` aspect)
+ *  — the caller deliberately does NOT route it through `openConfirmFor` for the same documented
+ *  reason `submitBuildPlacement`'s header already records: the resource modal IS this gesture's
+ *  payment editor, so handing it to the console panel would be both the wrong flow and a console
+ *  redirect (README §5, decision 5). At most one candidate is ever legal for one technology name;
+ *  `>1` is defensive, not expected. */
+export function matchPurchaseTechnology(
+  legal: readonly Command[],
+  gesture: { technologyId: string },
+): GestureMatch {
+  return match(
+    legal.filter(
+      (c): c is PurchaseTechnology =>
+        c['@type'] === 'PurchaseTechnology' && c.techName === gesture.technologyId,
+    ),
+  )
+}
+
+/**
+ * The legal `PassResearchStep` for the player's currently open Research order, if any — the
+ * Technology page's Next-step button, the exact `matchPassBuildStep` shape one command over
+ * (doc 10 §7). Presence-only; the button submits whichever candidate this returns VERBATIM.
+ *
+ * Two engine facts worth knowing at the call site: `PassResearchStep` is REFUSED at
+ * `ResearchStep.SPECIAL_CAPABILITY` (`WrongResearchStep` — that choice is mandatory, not
+ * declinable), which is unreachable here because the overlay never opens for that step
+ * (`overlayPageForFrame`); and passing at `TECHNOLOGY` ENDS the order exactly as buying does. So on
+ * that page the button means "skip the purchase and finish", not "next page" — see
+ * `BuildingModal`'s own labelling. Gated on this presence check regardless, never on an assumption
+ * about legality, exactly as the Build button already is.
+ */
+export function matchPassResearchStep(legal: readonly Command[]): GestureMatch {
+  return match(legal.filter((c): c is PassResearchStep => c['@type'] === 'PassResearchStep'))
 }
 
 // ── Base page: BuildBase (Iteration 5, doc 09 §4) ────────────────────────────────────────────
