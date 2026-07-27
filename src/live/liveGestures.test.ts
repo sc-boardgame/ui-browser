@@ -35,6 +35,7 @@ import {
   submitBuildPlacement,
   submitBuildTransportPlacement,
   submitBuildWorkersPlacement,
+  submitCardFundedTechnologyPurchase,
   submitAndReport,
   submitChosen,
   submitDeclineStrategyChoice,
@@ -2489,5 +2490,219 @@ describe('submitPassResearchStep (doc 10 §7)', () => {
     submitPassBuildStep()
     await Promise.resolve()
     expect(b.submit).not.toHaveBeenCalled()
+  })
+})
+
+// ── Iteration 6, Stream I-b: the CARD-FUNDED technology purchase (doc 11 §5) ────────────────────
+
+/** One `PlayEventCard` offering to fund `techName`. `addOneToHand: false` — the branch a
+ *  drag-out-of-Staging gesture names. */
+const fundedTech = (card: number, techName: string, payment: unknown[] = [], addOneToHand = false) =>
+  cmd({
+    '@type': 'PlayEventCard',
+    player: 'p1',
+    cards: [card],
+    resolutions: [{ key: card, value: { '@kind': 'PurchaseTechnologyChoice', techName, payment, addOneToHand } }],
+  })
+
+describe('submitCardFundedTechnologyPurchase (doc 11 §5)', () => {
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+    seedResourceCard()
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, indexWithCard())
+  })
+
+  it('errors without submitting when there is no session', async () => {
+    useLiveStore.getState().setLegal([], 1, 'p1')
+    expect((await submitCardFundedTechnologyPurchase('Stim Packs', {}, ZERO_COST)).kind).toBe('error')
+  })
+
+  it('0 candidates → an honest toast, and NOTHING submitted', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedTech(7, 'Siege Mode')], 1, 'p1')
+
+    const out = await submitCardFundedTechnologyPurchase('Stim Packs', {}, ZERO_COST)
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    // Says WHAT, never WHY — no rule the server didn't give.
+    const message = useLiveToastStore.getState().toasts[0]!.lines.join(' ').toLowerCase()
+    expect(message).not.toMatch(/afford|prerequisite|already|discount|turn/)
+  })
+
+  /**
+   * The submit shape, and the whole nesting difference from M13's: `PlayEventCard` has no
+   * top-level `payment`, so the substitution reaches INSIDE the matched resolution entry. Every
+   * other field of the offered command — `cards`, `techName`, `addOneToHand` — survives verbatim.
+   */
+  it('submits the offered PlayEventCard with only the resolution payment substituted', async () => {
+    const offered = fundedTech(7, 'Stim Packs', [{ key: AREA_CARD, value: 9 }])
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    const out = await submitCardFundedTechnologyPurchase('Stim Packs', { 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
+
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toEqual({
+      '@type': 'PlayEventCard',
+      player: 'p1',
+      cards: [7],
+      resolutions: [
+        {
+          key: 7,
+          value: {
+            '@kind': 'PurchaseTechnologyChoice',
+            techName: 'Stim Packs',
+            payment: [{ key: AREA_CARD, value: 2 }],
+            addOneToHand: false,
+          },
+        },
+      ],
+    })
+  })
+
+  /**
+   * README §5 decision 5, at its sharpest. `PlayEventCard` declares `editable:
+   * ['eventCardResolution']`, so the ordinary `submitAndReport` path would hand this to the
+   * console's `ResolutionEditor` — the very surface this milestone exists so the player no longer
+   * has to reach for.
+   */
+  it('never routes through the console confirm/editor despite the editable resolution aspect', async () => {
+    expect(commandTypeNeedsConfirm('PlayEventCard')).toBe(true)
+    const { session } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedTech(7, 'Stim Packs')], 1, 'p1')
+
+    await submitCardFundedTechnologyPurchase('Stim Packs', { 'res-tarsonis-1': 1 }, { crystal: 1, gas: 0 })
+
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  /**
+   * **The specific trap this milestone was warned about.** The offered payment may legitimately be
+   * one resource short of the printed cost (the discount is implicit and the server pre-fills it),
+   * so the price must be the one the CALLER captured at drag-start — never re-read off the offered
+   * command here. Proven by handing over a price that disagrees with the offered payment in both
+   * directions and watching the submitted payment follow the ARGUMENT every time.
+   */
+  it('pays the price passed IN, never a price re-read from the offered payment', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    // The offer names 5 minerals; the caller captured 2. The submitted payment must be 2.
+    useLiveStore.getState().setLegal([fundedTech(7, 'Ghost', [{ key: AREA_CARD, value: 5 }])], 1, 'p1')
+
+    await submitCardFundedTechnologyPurchase('Ghost', { 'res-tarsonis-1': 4 }, { crystal: 2, gas: 0 })
+
+    const sent = submit.mock.calls[0]![0] as { resolutions: { value: { payment: unknown } }[] }
+    expect(sent.resolutions[0]!.value.payment).toEqual([{ key: AREA_CARD, value: 2 }])
+  })
+
+  it('a free grant (price {0,0}) submits an EMPTY payment and consumes nothing', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedTech(7, 'Ghost', [])], 1, 'p1')
+
+    const out = await submitCardFundedTechnologyPurchase('Ghost', { 'res-tarsonis-1': 3 }, ZERO_COST)
+
+    expect(out).toEqual({ kind: 'ok', spent: {} })
+    const sent = submit.mock.calls[0]![0] as { resolutions: { value: { payment: unknown } }[] }
+    expect(sent.resolutions[0]!.value.payment).toEqual([])
+  })
+
+  it('UNDER-staged → honest toast, no submit, no round-trip', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedTech(7, 'Ghost')], 1, 'p1')
+
+    const out = await submitCardFundedTechnologyPurchase('Ghost', { 'res-tarsonis-1': 1 }, { crystal: 3, gas: 0 })
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  /**
+   * Nothing on this path claims the card's discount on the player's behalf: a price of 1 mineral
+   * with nothing staged is INSUFFICIENT, not free. Claiming it would mean computing a reduced
+   * price client-side, which is exactly what this repo does not do — the server already expressed
+   * whatever discount it is granting in the payment it offered.
+   */
+  it('never claims the discount itself: price 1 mineral with nothing staged is insufficient', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedTech(7, 'Ghost')], 1, 'p1')
+
+    expect((await submitCardFundedTechnologyPurchase('Ghost', {}, { crystal: 1, gas: 0 })).kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('a rejection is RETURNED to the caller (so the cart can roll back) and also toasted', async () => {
+    const rejection = { '@kind': 'IncorrectResourcePayment', rule: 'RES-BG-020' } as unknown as Rejection
+    const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedTech(7, 'Ghost')], 1, 'p1')
+
+    expect((await submitCardFundedTechnologyPurchase('Ghost', {}, ZERO_COST)).kind).toBe('rejected')
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('>1 funding batch → the chooser, and nothing submitted', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedTech(7, 'Ghost'), fundedTech(9, 'Ghost')], 1, 'p1')
+
+    const out = await submitCardFundedTechnologyPurchase('Ghost', {}, ZERO_COST)
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useChooserStore.getState().request).not.toBeNull()
+  })
+
+  /**
+   * The two submits are disjoint by command `@type` in BOTH directions — the property that keeps
+   * M13's plain-purchase path byte-identical. Neither can see, select, or submit the other's
+   * command even when both are in the same legal set.
+   */
+  it('is disjoint from submitPurchaseTechnologyPlacement in both directions', async () => {
+    const plain = offeredTech('Ghost')
+    const funded = fundedTech(7, 'Ghost')
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([plain, funded], 1, 'p1')
+
+    await submitCardFundedTechnologyPurchase('Ghost', { 'res-tarsonis-1': 1 }, { crystal: 1, gas: 0 })
+    expect((submit.mock.calls[0]![0] as { '@type': string })['@type']).toBe('PlayEventCard')
+
+    await submitPurchaseTechnologyPlacement('Ghost', { 'res-tarsonis-1': 1 }, { crystal: 1, gas: 0 })
+    expect((submit.mock.calls[1]![0] as { '@type': string })['@type']).toBe('PurchaseTechnology')
+  })
+
+  /**
+   * The regression guard doc 10 §10 asks for in one line: with ONLY a card-funded offer present,
+   * M13's plain submit still finds nothing and still submits nothing.
+   */
+  it('a card-funded offer alone never makes the PLAIN purchase submittable', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedTech(7, 'Ghost')], 1, 'p1')
+
+    expect((await submitPurchaseTechnologyPlacement('Ghost', {}, ZERO_COST)).kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('does not match the addOneToHand: true branch (the gesture never means "…and add to hand")', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedTech(7, 'Ghost', [], true)], 1, 'p1')
+
+    expect((await submitCardFundedTechnologyPurchase('Ghost', {}, ZERO_COST)).kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
   })
 })

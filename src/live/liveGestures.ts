@@ -40,9 +40,11 @@ import { uiRaceToWireRace } from './projection/projectCatalog'
 import { openConfirmFor } from './confirmHandoff'
 import { selectConstructionPayment, stagedToPaymentWire } from './buildPayment'
 import {
+  cardFundedTechnologyChoiceIn,
   commandTypeNeedsConfirm,
   draggedUnitOf,
   matchBuildBase,
+  matchCardFundedTechnologyPurchase,
   matchBuildTransport,
   matchBuildUnitDrop,
   matchBuildWorkers,
@@ -67,8 +69,10 @@ import {
   sourceUiPlanetOf,
   viewerOwnsTopOrder,
   submitDirect,
+  withResolutionPayment,
   type SubmitOutcome,
 } from './commandBridge'
+import { asPlayEventCard } from './cardFundedPurchase'
 import type { ProjectionIndex } from './projection/projectView'
 import { useChooserStore, type ChooserExtraRow } from './hud/chooserStore'
 import { useRetreatPickerStore } from './hud/retreatPickerStore'
@@ -1161,6 +1165,97 @@ export function submitPassResearchStep(): void {
   if (candidates.length === 0) return // belt-and-braces: the button is disabled in this case
   // At most one `PassResearchStep` is ever legal — one open ResearchFrame per acting player.
   void submitAndReport(candidates[0]!)
+}
+
+// ── The CARD-FUNDED technology purchase: staging → anywhere-outside (Iteration 6, Stream I-b,
+//    doc `.../iteration6/11-strategy-payment.md` §5) ─────────────────────────────────────────
+//
+// Structurally `submitPurchaseTechnologyPlacement` directly above — same worker-shaped release,
+// same compose-or-toast, same `spent` contract, same deliberate `openConfirmFor` skip. **A
+// DIFFERENT COMMAND, though**, and that is the whole reason this is its own milestone: an Event
+// card's grant reaches the wire as `PlayEventCard` + `EventCardResolution.PurchaseTechnologyChoice`,
+// never as `PurchaseTechnology`. Three consequences, each visible below:
+//
+//  1. **Its own matcher**, disjoint by `@type` from the plain purchase's — so nothing here can
+//     select, or be selected by, M13's path.
+//  2. **Its own payment substitution.** `sc-console/core`'s `withPayment` reaches a command's
+//     top-level `payment` field, which `PlayEventCard` does not have; the payment lives one level
+//     down, inside a resolution entry. `withResolutionPayment` (commandBridge) is that edit, and it
+//     is still selection: every other field of the offered command survives verbatim.
+//  3. **The price is passed IN, never read off the offered payment here.** That payment may
+//     legitimately be one resource short of the printed cost (the discount is implicit and the
+//     server pre-fills it), so re-deriving a number from it at release time would silently redefine
+//     the price mid-gesture. The caller captured it at drag-START from
+//     `cardFundedPurchase.offeredCardFundedTechnologyPrice` and hands it over explicitly — the same
+//     "capture once at start" rule every other placement cost follows, with a sharper reason.
+//
+// `openConfirmFor` is skipped for the third time in this file and, here, most pointedly:
+// `PlayEventCard` carries `editable: ['eventCardResolution']`, so `submitAndReport` would hand the
+// whole thing to the console's `ResolutionEditor` — which is exactly the surface this milestone
+// exists to stop being the only way to do this (README §5, decision 5).
+
+/**
+ * Submit the legal `PlayEventCard` whose resolution buys `technologyId`, paying `price`'s worth of
+ * the currently staged workers. Called when a parked `technology` cart item is released outside the
+ * Staging rect during a card-funded purchase (`placementDrag.ts`'s `releaseTechnologyPlacement`,
+ * which picks this submit over the plain one purely on which of the two the server is offering).
+ *
+ * `price` is **the price the server is offering**, not necessarily the printed cost — see
+ * `cardFundedPurchase.ts`'s header. A `free: true` grant arrives here as `{crystal: 0, gas: 0}` and
+ * needs no special case: `stagedToPaymentWire` composes the empty payment the engine requires, with
+ * no branch and no flag read anywhere in this repo.
+ *
+ * Under-staged is answered HERE, with an honest toast and no round trip, exactly as its sibling
+ * does. Nothing in this function subtracts from a cost or restates `BuildDecider.paysCost`.
+ */
+export async function submitCardFundedTechnologyPurchase(
+  technologyId: string,
+  staged: Readonly<Record<string, number>>,
+  price: ResourceCost,
+): Promise<SubmitOutcome> {
+  const session = getLiveSession()
+  const { legal, index } = useLiveStore.getState()
+  if (!session || !legal || !index) return { kind: 'error', message: 'not connected' }
+
+  const { candidates } = matchCardFundedTechnologyPurchase(legal, { technologyId })
+  if (candidates.length === 0) {
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message: "can't buy this technology right now — no Event card in play offers to fund it",
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+  // `PlayEventCard.cards` is a BATCH, so two distinct batches may each fund the same technology.
+  // Defer to the shared chooser rather than picking a batch on the player's behalf.
+  if (candidates.length > 1) {
+    openChooser(candidates)
+    return { kind: 'error', message: 'several Event cards could fund this purchase — choose one' }
+  }
+  const chosen = asPlayEventCard(candidates[0]!)
+  const found = chosen && cardFundedTechnologyChoiceIn(chosen, technologyId)
+  if (!chosen || !found) return { kind: 'error', message: 'unexpected candidate' }
+
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const composition = stagedToPaymentWire(staged, cards, price, index)
+  if (composition.kind === 'insufficient') {
+    const { needed, available } = composition
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message:
+        `not enough staged workers to pay for this technology — needs ${needed.crystal} minerals/` +
+        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+
+  const cmd = withResolutionPayment(chosen, found.card, technologyId, composition.wire)
+  const outcome = await submitDirect(session, cmd)
+  // Same `spent` contract as every other composed-payment submit in this file.
+  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  reportOutcome(reported)
+  return reported
 }
 
 // ── Base page: parking → map area (Iteration 5, doc 09 §4) ──────────────────────────────────

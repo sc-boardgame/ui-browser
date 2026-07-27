@@ -1419,6 +1419,112 @@ one for it — the same `technologyCardArtById` wiring §13.17's "art seam" poin
 alongside this section (doc 10 §8.0, `ui-design/05-card-display-model.md`'s Technology-card art
 section). A design with no verified art still renders `<Card>`'s placeholder face, live or mock.
 
+### 13.18 Iteration 6, Stream I-b — the card-funded *discounted* technology purchase
+
+**The flow the original brief actually described** (doc
+[`11-strategy-payment.md`](../../agents/tasks/iteration6/11-strategy-payment.md) §5): *"the same
+payment mechanism as during a building command — adding the potential discount that an event card
+may provide."* Technological Advance and its family (`GrantsTechnology`, `GrantsBuildingOrModule`,
+each with a `free` variant) let a player buy a technology **out of turn and at a discount**, funded
+by the card rather than by a Research order.
+
+It reuses §13.17's Technology page whole — the same `<Card>` tiles, the same Staging area, the same
+worker-staging payment, the same drag-out-to-submit release. What differs is entirely underneath:
+**it is a different command.**
+
+| | Research order (§13.17) | Card-funded (this section) |
+|---|---|---|
+| Command | `PurchaseTechnology` | `PlayEventCard` |
+| Where the payment lives | top-level `payment` | inside `resolutions[].value.payment` |
+| `editable` aspect | `['payment']` | `['eventCardResolution']` |
+| Discount | none exists on this command | real, and **implicit — no flag on the wire** |
+| Ends | the Research order | the Event-card play |
+
+#### The discount is the server's, and this repo never computes one
+
+This is the one rule the whole section exists to hold, so it is worth stating in the negative:
+**there is no subtraction anywhere in the diff.** No `free` flag is read, no printed cost is reduced
+by one, and nothing restates `BuildDecider.paysCost`'s *"exactly one mineral OR one gas less, never
+both"*.
+
+What the engine does instead is publish its answer. `LegalCommandGenerator.canonicalDiscountedPayment`
+pre-fills each offered resolution with a payment: **full price when the player can afford it, already
+one resource short when he cannot**, and an **empty map** when the effect is `free`. So the price
+this surface shows and pays is simply *that payment, summed* — `live/cardFundedPurchase.ts`, the only
+module that sums it.
+
+Two consequences fall out for free, both of which would otherwise have been branches:
+
+- **`free: true` needs no special case at all.** Its offered payment is empty ⇒ the price is
+  `{0, 0}` ⇒ `stagedToPaymentWire` composes the empty payment the engine requires. Doc 11 §5.2 asked
+  for a "no payment required" state; the arithmetic produces it.
+- **A player who cannot afford full price is automatically offered the discounted price**, because
+  that is the payment the server put in front of him.
+
+The cost of the rule is recorded honestly in
+[`10-known-limitations.md`](./10-known-limitations.md): when the player *can* afford full price the
+server offers full price, so this surface pays full price. Claiming the discount anyway — which the
+engine permits, and which `ui-console`'s `discountPayment()` does — would mean computing a reduced
+price client-side. That line is not crossed here.
+
+#### Selecting, not constructing, one level deeper
+
+`sc-console/core`'s `withPayment` reaches a command's **top-level** `payment` field, which
+`PlayEventCard` does not have. `commandBridge.withResolutionPayment(cmd, card, technologyId, payment)`
+is the nested analogue: it returns the offered command with **exactly one** resolution entry's
+payment substituted and every other field — `cards`, the other resolution entries, `techName`,
+`addOneToHand` — carried through verbatim. It is still selection in the sense every matcher in that
+file is; it never builds a command the server did not offer.
+
+`matchCardFundedTechnologyPurchase` selects on `@type === 'PlayEventCard'`, and the plain purchase's
+matcher on `@type === 'PurchaseTechnology'`. **The two are disjoint by command type in both
+directions**, which is the resolver's stated invariant and the mechanical reason §13.17's page is
+unaffected by any of this — pinned by tests that put both commands in one legal set and assert each
+matcher sees only its own.
+
+**`addOneToHand`.** The engine enumerates each purchasable design *twice*, once per value of that
+flag. A drag out of the Staging area expresses no *"…and also move a copy into my Combat hand"*
+intent, so the gesture names the `false` branch — a statement about what the **gesture** means, not
+a legality judgement. The `true` branch remains legal and remains the console `ResolutionEditor`'s.
+
+#### The fork, and where it lives
+
+Both purchases park the identical `kind: 'technology'` cart item, so exactly one place decides which
+command a release means: **drag-start**, in `placementDrag.ts`. It asks `legal` which of the two the
+server is offering for this `techName` (`cardFundedTechnologyOnOffer`) and records the answer as
+`PlacementDrag.funding`, alongside the price captured from the *same* read — so the price can never
+belong to the other offer. `'order'` is the default and the value whenever the field is absent, so
+every technology drag that predates this stream behaves exactly as it did.
+
+That is the entire fork. The release gate, the cart capture/restore, the `spent` consume and the
+honest under-staged toast are all shared code.
+
+#### The page, and why it is not an `OverlayPage`
+
+This is the one page in the overlay **not** selected by `overlayPageForFrame`, and that is a
+deliberate answer rather than an omission. The Regrouping step that offers this purchase
+(`PLAY_EVENT_CARDS`) is open for every player every round whether or not anyone holds a card that
+grants a technology, and the frame carries no roster naming who does — so the wire *view alone
+genuinely cannot say* whether the page has anything on it. The honest source is the one the rest of
+the modal already uses for every tile list: **ask `legal`.** The page renders exactly while the
+server is offering the purchase, and only where the derivation produced no page (`page === null`),
+so it can never displace a real Build or Research order's own — pinned by a test that seeds both at
+once.
+
+The modal titles itself **Event card** there, and renders **no Next-step button**: there is no
+`PassBuildStep`/`PassResearchStep` to submit during a Regrouping Event step, and declining to play
+the card is `DeclineEventCards`, a Commands-area command (doc 07).
+
+**`openConfirmFor` is skipped here for the third time in the codebase, and most pointedly.**
+`PlayEventCard` carries `editable: ['eventCardResolution']`, so the ordinary `submitAndReport` path
+would hand the whole gesture to the console's `ResolutionEditor` — the very surface this milestone
+exists so the player no longer has to reach for (README §5, decision 5).
+
+#### Not built here
+
+The auto-open, and the `addOneToHand` variant — both recorded in
+[`10-known-limitations.md`](./10-known-limitations.md) with what still depends on the console.
+
 ---
 
 [← 12 · The live map](./12-live-map.md) · [Overview](../ui-design.md)

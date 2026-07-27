@@ -56,6 +56,30 @@
  * explicit that building a drag-to-staging gesture here "would be ceremony, not consistency"), so
  * this file's own `build-modal__special-order-hint` block staying silent here (`specialOrderInfo`
  * is `null` on a `RegroupingFrame`, per `buildSpecialOrderInfo`'s own contract) needed no new code.
+ *
+ * **Iteration 6, Stream I-b (doc 11 §5)**: the card-funded technology purchase — Technological
+ * Advance / Breakthrough — reuses `TechnologyPage`'s whole shape but is a DIFFERENT command
+ * (`PlayEventCard` + `PurchaseTechnologyChoice`). It is the one page here that is **not** selected
+ * by `OverlayPage`, and that is deliberate rather than an omission:
+ *
+ *   - `overlayPageForFrame` is a pure function of the wire VIEW. The Regrouping step that offers
+ *     this (`PLAY_EVENT_CARDS`) is open for every player every round whether or not anyone holds a
+ *     card that grants a technology, and the frame carries no roster naming who does — so the view
+ *     alone genuinely cannot say whether this page has anything on it. The only honest answer is
+ *     the one the rest of this file already uses for every tile list: **ask `legal`**. So this page
+ *     shows exactly when the server is offering the purchase, via
+ *     `useCardFundedTechnologiesOnOffer()`, and it never competes with a derived page (it renders
+ *     only where `page === null`, i.e. in place of the default Units page).
+ *   - **The consequence, recorded rather than hidden** (`10-known-limitations.md`): the overlay
+ *     does NOT auto-open for this page — `BuildOverlay.tsx`'s auto-open keys on an `OverlayPage`
+ *     transition, and widening that to a `legal` read is a change to a shared, contended derivation
+ *     this milestone chose not to make. The player opens the overlay themselves; nothing else about
+ *     the flow differs.
+ *
+ * There is **no discount affordance here either**, for a stronger reason than on the plain page:
+ * the discount is real on this command but it is entirely the server's, already expressed in the
+ * offered resolution's own payment. This page shows that payment as the price and pays exactly it.
+ * Nothing in this file, or anywhere downstream of it, subtracts a resource from a cost.
  */
 import type { Race, RaceBuildCosts, ResourceCost } from '../../engine/types'
 import type { BuildingTrack } from '../../engine/types'
@@ -66,6 +90,7 @@ import {
   useOverlayPage,
   useBuildingsOnOffer,
   useBuildSpecialOrderInfo,
+  useCardFundedTechnologiesOnOffer,
   useCanDeclineStrategyChoice,
   useCanPassBuildStep,
   useCanPassResearchStep,
@@ -493,6 +518,45 @@ function TechnologyPage({ color }: { color: string }) {
   )
 }
 
+/**
+ * The card-funded technology purchase (Iteration 6, Stream I-b, doc 11 §5) — Technological Advance
+ * and its family. Visually `TechnologyPage`, deliberately: it is the same tiles, the same Staging
+ * area, the same worker payment and the same drag-out-to-submit release. What differs is entirely
+ * underneath — a `PlayEventCard` carrying a `PurchaseTechnologyChoice` goes to the wire instead of
+ * a `PurchaseTechnology` — and the fork that picks it lives in `placementDrag.ts`, decided from
+ * `legal` at drag-start. Nothing in this component knows which command it will end up submitting.
+ *
+ * **The tile list is `legal`, and nothing else**, exactly as on the plain page and for exactly the
+ * same hard reason (the technology deck these names come from is redacted from every viewer,
+ * including its owner). The price beside each tile is that offer's own resolution payment — see
+ * `live/cardFundedPurchase.ts` for why it is called a price rather than a cost, and why claiming
+ * the card's one-resource discount any more aggressively than the server already has would mean
+ * computing a price client-side.
+ *
+ * No "Skip and finish" button: declining to play an Event card is `DeclineEventCards`, a plain
+ * no-target command that belongs to the Commands area (doc 07), not a page button here.
+ */
+function CardFundedTechnologyPage({ color }: { color: string }) {
+  const offers = useCardFundedTechnologiesOnOffer()
+  return (
+    <div className="build-modal__units">
+      <h3 className="build-modal__subtitle">Technology</h3>
+      <p className="build-modal__hint-line">
+        An Event card is paying for this. Drag one into the staging, stage workers on your resource
+        cards to cover the price shown, then drag it out.
+      </p>
+      <div className="build-modal__unit-grid build-modal__unit-grid--cards">
+        {offers.map((offer) => (
+          <div className="build-purchase-tile" key={offer.techName}>
+            <TechnologyTile techName={offer.techName} color={color} />
+            {offer.price && <CostReadout cost={offer.price} />}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export function BuildingModal({
   race,
   color,
@@ -524,6 +588,12 @@ export function BuildingModal({
   // title, so it's special-cased here rather than falling through the generic Build chrome below.
   const isStrategy = effectivePage === 'STRATEGY'
   const technologyPage = effectivePage === 'TECHNOLOGY'
+  // [Iteration 6, Stream I-b] The one page not selected by `OverlayPage` — see this file's header.
+  // It takes the place of the default Units page (`page === null`) exactly while the server is
+  // offering a card-funded purchase, so it can never displace a real derived page, and with no such
+  // offer every branch below is byte-identical to before this addition.
+  const cardFundedOffers = useCardFundedTechnologiesOnOffer()
+  const cardFundedPage = live && page === null && cardFundedOffers.length > 0
 
   return (
     <div className="build-modal">
@@ -531,7 +601,13 @@ export function BuildingModal({
           Regrouping Strategy choice, so the title names whichever one is actually driving it.
           Every Build page keeps 'Build'. */}
       <h2 className="build-modal__title">
-        {isStrategy ? 'Strategy' : technologyPage ? 'Research' : 'Build'}
+        {isStrategy
+          ? 'Strategy'
+          : technologyPage
+            ? 'Research'
+            : cardFundedPage
+              ? 'Event card'
+              : 'Build'}
       </h2>
 
       {/* [sc-boardgame/ui-browser#9] Additive, live-only: an ordinary (non-special) Build order
@@ -551,9 +627,10 @@ export function BuildingModal({
         </p>
       )}
 
-      {effectivePage === 'UNITS' && (
+      {effectivePage === 'UNITS' && !cardFundedPage && (
         <UnitsPage race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} />
       )}
+      {cardFundedPage && <CardFundedTechnologyPage color={color} />}
       {effectivePage === 'UPGRADES' && <BuildingsModulesPage color={color} leaderSlug={leaderSlug} />}
       {effectivePage === 'BASE' && <BasePage color={color} leaderSlug={leaderSlug} raceCosts={raceCosts} />}
       {isStrategy && <StrategyPage />}
@@ -574,7 +651,11 @@ export function BuildingModal({
           order exactly as buying does (it never advances to a fourth purchasing page), so the
           Build overlay's "Next step" wording would be actively misleading there. The three Build
           pages keep the shipped command, label and hint verbatim. */}
-      {live && !isStrategy && (
+      {/* [Iteration 6, Stream I-b] Also absent on the card-funded page: there is no
+          `PassBuildStep`/`PassResearchStep` to submit during a Regrouping Event-card step, and
+          declining to play the card is `DeclineEventCards` — a Commands-area command (doc 07), not
+          a page button. Rendering the Build "Next step" button here would submit the wrong pass. */}
+      {live && !isStrategy && !cardFundedPage && (
         <div className="build-modal__next-step">
           <p className="build-modal__next-step-hint">
             {technologyPage

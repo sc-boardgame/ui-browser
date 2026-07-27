@@ -142,8 +142,26 @@ export type PlacementDrag =
       /** [Iteration 6, doc 10 §5] Captured at drag-start from the CURRENTLY OFFERED command's own
        *  payment (`live/technologyCost.ts`'s `offeredTechnologyCost`) — NOT from a catalog lookup by
        *  name, which would be wrong rather than merely indirect (two shipped `Cloaking Field`
-       *  designs disagree on price). Same "capture once at start" convention as every cost above. */
+       *  designs disagree on price). Same "capture once at start" convention as every cost above.
+       *
+       *  [Iteration 6, Stream I-b] For `funding: 'eventCard'` this is the price the SERVER is
+       *  offering (which may legitimately be one resource below the printed cost — the discount is
+       *  implicit and pre-filled), not a printed cost. Captured at drag-start for the same reason,
+       *  with a sharper one on top: re-deriving it at release time would redefine the price
+       *  mid-gesture. See `live/cardFundedPurchase.ts`. */
       cost: ResourceCost
+      /**
+       * [Iteration 6, Stream I-b, doc 11 §5] WHICH command this release submits — the two
+       * technology purchases are different commands that park the identical cart item:
+       *  - `'order'` (default, and the value whenever this field is absent) — the Research order's
+       *    own `PurchaseTechnology`, M13's path, byte-identical to before this field existed.
+       *  - `'eventCard'` — a `PlayEventCard` carrying a `PurchaseTechnologyChoice`, funded by
+       *    Technological Advance/Breakthrough.
+       * Decided at drag-START by a presence check over `legal`
+       * (`cardFundedPurchase.cardFundedTechnologyOnOffer`) — "did the server offer this", never a
+       * phase, frame or rule test — and read back at release to pick the submit.
+       */
+      funding?: 'order' | 'eventCard'
     }
 
 /** One provisionally-placed unit: dropped on a legal area, its `BuildUnit` submitted, outcome not
