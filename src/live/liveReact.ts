@@ -22,7 +22,12 @@ import {
   purchasableModulesFromLegal,
 } from './commandBridge'
 import { wireRaceToUiRace } from './projection/projectCatalog'
-import { buildPageForStep, buildSpecialOrderInfo, type BuildPage, type BuildSpecialOrderInfo } from './buildStepFlow'
+import {
+  overlayPageForFrame,
+  buildSpecialOrderInfo,
+  type OverlayPage,
+  type BuildSpecialOrderInfo,
+} from './buildStepFlow'
 import { useBuildDragStore } from './buildDragStore'
 import { liveOrderRevealSignals, pendingRevealFromView } from './projection/orderRevealSignal'
 import type { OrderRevealSignal, PendingOrderReveal } from './projection/orderRevealSignal'
@@ -98,29 +103,35 @@ export function useBuildDropHighlight(uiPlanetId: string, areaIndex: number): bo
   return liveAcceptsBuildDrop(activeUnitDefId, uiPlanetId, areaIndex)
 }
 
-// ── Build overlay step flow (Iteration 5, doc 09 §1/§2/§8) ──────────────────────────────────
+// ── Overlay step flow (Iteration 5, doc 09 §1/§2/§8; widened Iteration 6, doc
+//    .../iteration6/10-technology-purchase.md §2) ─────────────────────────────────────────────
 
 /**
- * The Build overlay's current page, derived from the live wire view (`buildStepFlow.
- * buildPageForStep` — the pure §1 derivation). `null` in mock mode UNCONDITIONALLY (the
- * `useIsLiveMode()` gate here, not an absent `wireView`) — doc 09 §8's live-only decision: there is
- * no `BuildFrame` and no `legal` list without a seat, and gating on data-presence alone would be
- * fooled by a STALE `wireView` left over from a previous live session (`liveStore.clear()` is not
- * yet called on every live-mode exit — see `liveStore.ts`'s own header). Gating at this hook's
- * entry, rather than inside `liveStore`, follows the hookup guide §3.4 rule.
+ * The overlay's current page, derived from the live wire view (`buildStepFlow.
+ * overlayPageForFrame` — the pure derivation, generalized in Iteration 6 Stream H1 from a
+ * Build-only `buildPageForStep` to also read a Research order's own `TECHNOLOGY` step). `null` in
+ * mock mode UNCONDITIONALLY (the `useIsLiveMode()` gate here, not an absent `wireView`) — doc 09
+ * §8's live-only decision: there is no `BuildFrame`/`ResearchFrame` and no `legal` list without a
+ * seat, and gating on data-presence alone would be fooled by a STALE `wireView` left over from a
+ * previous live session (`liveStore.clear()` is not yet called on every live-mode exit — see
+ * `liveStore.ts`'s own header). Gating at this hook's entry, rather than inside `liveStore`,
+ * follows the hookup guide §3.4 rule.
  */
-export function useBuildPage(): BuildPage | null {
+export function useOverlayPage(): OverlayPage | null {
   const live = useIsLiveMode()
   const wireView = useLiveStore((s) => s.wireView)
   if (!live || !wireView) return null
-  return buildPageForStep(wireView)
+  return overlayPageForFrame(wireView)
 }
 
 /**
  * Whether the Build overlay's currently open `BuildFrame` is a SPECIAL order, and whether its
  * one-resource discount is still available (sc-boardgame/ui-browser#9) — same live-mode gate and
- * same `null`-in-mock-mode contract as `useBuildPage` (see that hook's own doc comment for why the
- * gate lives here rather than being inferred from data presence).
+ * same `null`-in-mock-mode contract as `useOverlayPage` (see that hook's own doc comment for why
+ * the gate lives here rather than being inferred from data presence). **Non-null only when the
+ * current page came from a `BuildFrame`** — see `buildSpecialOrderInfo`'s own doc comment
+ * (`buildStepFlow.ts`) for the invariant this no longer shares with `useOverlayPage` after the
+ * Iteration 6 widening.
  */
 export function useBuildSpecialOrderInfo(): BuildSpecialOrderInfo | null {
   const live = useIsLiveMode()

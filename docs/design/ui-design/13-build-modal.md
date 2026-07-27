@@ -888,6 +888,81 @@ statically, not confirmed by looking at a rendered frame) — a cosmetic follow-
 one-line rotation), not a data-integrity issue; and the whole flow's actual look/feel, which doc
 09 §9 itself says only a screenshot pass against a real server can confirm.
 
+### 13.13 Iteration 6, Stream H1 — the page cursor generalizes: `BuildPage` → `OverlayPage`
+
+The overlay stops being Build-only (doc `.../iteration6/10-technology-purchase.md` §2). A Research
+order's own `TECHNOLOGY` step (`ResearchStep`, M10.2) now drives the SAME overlay through the SAME
+page-cursor machinery §13.11 built for the Build order's three sub-steps — no new subsystem, one
+more page.
+
+**The type.** `src/live/buildStepFlow.ts`'s `BuildPage` (`'UNITS' | 'UPGRADES' | 'BASE'`) widens to
+`OverlayPage` (`'UNITS' | 'UPGRADES' | 'BASE' | 'TECHNOLOGY'`). `buildPageForStep(view)` widens to
+`overlayPageForFrame(view)`, whose derivation now branches on the top frame's `@kind`:
+
+```ts
+export type OverlayPage = 'UNITS' | 'UPGRADES' | 'BASE' | 'TECHNOLOGY'
+
+export function overlayPageForFrame(view: WirePlayerView): OverlayPage | null {
+  const top = topFrame(view)
+  if (!top) return null
+  if (top['@kind'] === 'BuildFrame' && top.order.owner === view.player) return top.step
+  if (top['@kind'] === 'ResearchFrame' && top.order.owner === view.player) {
+    return top.step === 'TECHNOLOGY' ? 'TECHNOLOGY' : null
+  }
+  return null
+}
+```
+
+Three invariants carried over unchanged from §13.12's `BuildFrame`-only version, now proven for
+BOTH frame kinds by `buildStepFlow.test.ts`'s additive Iteration 6 cases: the `order.owner ===
+view.player` guard (§13.12's "bystander" concern, replicated for `ResearchFrame`); reading only the
+innermost `topFrame`, never a `findFrame` scan; and returning `null` — never a page — for
+`ResearchStep.COMBAT_CARDS` (the Commands-area prompt, a sibling Iteration-6 stream) and
+`SPECIAL_CAPABILITY` (a mandatory two-way choice with its own UI, not a purchase).
+
+**What this widening gets for free**, with zero code beyond the derivation above: the auto-open
+lifecycle (§13.11's `useOverlayPage()`-keyed effect in `BuildOverlay.tsx`) opens the overlay the
+moment a Research order reaches `TECHNOLOGY`, alongside the resource modal, exactly like a Build
+order; `handleBuildStepChange` clears the cart/pending placement/staged workers on ANY page
+transition, including into or out of `'TECHNOLOGY'`, with no new lifecycle code; and the "page is
+never a local counter" discipline (§13.11 §1) extends to Research automatically.
+
+**Renamed call sites (three, per the plan doc, done wholesale in this commit)**: `liveReact.
+useBuildPage` → `useOverlayPage`; its two consumers, `BuildOverlay.tsx` and
+`BuildingModal.tsx:346`. `BuildingModal`'s own page router only ever matches
+`'UNITS'`/`'UPGRADES'`/`'BASE'` — a derived `'TECHNOLOGY'` page renders the modal's title and
+Next-step button but none of the three page bodies, which is the correct placeholder seam for the
+sibling stream that builds the Technology page content (doc 10 §3); no Build-order path can ever
+produce `'TECHNOLOGY'`, so all three Build pages render byte-identically to before this widening.
+
+**One deliberate deviation from the plan doc, recorded rather than silently taken.** Doc 10 §2.2
+recommends renaming `buildPageForStep`/`BuildPage` wholesale, with no old name left behind. This
+repo's own iteration-6 milestone plan (doc `.../iteration6/05-milestones-testing-acceptance.md`
+§1.1/M12) requires `buildStepFlow.test.ts`'s **pre-existing** cases to keep passing **unmodified** —
+and dozens of those cases call `buildPageForStep(...)` by name in their assertion bodies, so a
+wholesale rename would force editing every one of them. Reconciled by keeping `BuildPage` and
+`buildPageForStep` as byte-identical, `@deprecated`-tagged aliases of `OverlayPage`/
+`overlayPageForFrame` — used SOLELY by the pinned pre-existing test cases; every real call site
+(`liveReact.ts`, `BuildOverlay.tsx`, `BuildingModal.tsx`) and every new test case added this
+iteration uses the new names. `buildStepFlow.test.ts` gained one additive check that the alias and
+the real function agree on every case, so the two can never silently drift apart.
+
+**The `buildSpecialOrderInfo`/page invariant, preserved explicitly (doc 10 §2.2.1).**
+`buildSpecialOrderInfo` (§13.11's `sc-boardgame/ui-browser#9` addition) stays `BuildFrame`-only and
+un-widened — a technology purchase has no special-order/discount concept. Before this widening, its
+`null` conditions were identical to the page function's, so `BuildingModal` could gate on
+`page !== null` and `specialOrderInfo` together without them ever disagreeing; on the Technology
+page that is no longer true (`page` is `'TECHNOLOGY'`, non-null; `specialOrderInfo` is `null`). The
+doc comment on `BuildSpecialOrderInfo` now states the narrower contract explicitly, and
+`BuildingModal`'s special-order banner already gated on `specialOrderInfo?.special` rather than on
+`page !== null` — so no behavior changed here, only the invariant's documentation caught up with
+what the code already did.
+
+**Not built here** (left for the streams doc 10/12 hand this to next): the Technology page's own
+tile list/cart kind/cost resolution/submit (doc 10 §3–§7), play-area technologies (doc 10 §9), and
+the technology art manifest (doc 10 §8). This section covers only the page-cursor type and its three
+renamed call sites — the seam those streams build on.
+
 ---
 
 [← 12 · The live map](./12-live-map.md) · [Overview](../ui-design.md)
