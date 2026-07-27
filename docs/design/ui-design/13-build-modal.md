@@ -898,10 +898,10 @@ file-disjoint from D1 (§13.14) and from every other Iteration-6 stream — a tw
 one new CSS var, with no component change (`ModalPlacement` already had a `bottom` field; `Modal.tsx`
 already spread it into the inline style).
 
-**Superseded, on purpose, by §13.18 below (Iteration 6, Stream J2).** Everything in THIS section
+**Superseded, on purpose, by §13.20 below (Iteration 6, Stream J2).** Everything in THIS section
 about `RESOURCE_BUILD_PLACEMENT`'s and `BUILDING_PLACEMENT`'s exact numbers stays historically
 accurate for what D2 shipped, but the widths/positions have since moved again — `BUILDING_PLACEMENT`
-is also renamed `INVENTORY_PLACEMENT`. §13.18 is the current as-built account of all three panels'
+is also renamed `INVENTORY_PLACEMENT`. §13.20 is the current as-built account of all three panels'
 geometry; read this section for the bar-aware-bottom-edge MECHANISM (still unchanged), not for the
 current numbers.
 
@@ -1532,7 +1532,7 @@ exists so the player no longer has to reach for (README §5, decision 5).
 The auto-open, and the `addOneToHand` variant — both recorded in
 [`10-known-limitations.md`](./10-known-limitations.md) with what still depends on the console.
 
-### 13.18 Iteration 6, Stream J2 — the three-panel re-tile: Resources narrower, Staging shorter/left, Inventory wider
+### 13.20 Iteration 6, Stream J2 — the three-panel re-tile: Resources narrower, Staging shorter/left, Inventory wider
 
 Docs `.../iteration6/12-inventory-overlay.md` §2 (M19). Builds directly on top of §13.13's D2 fix
 (the plan's own ordering: "D2 before J2. Get the bottom edge right in the two-constant fix, then
