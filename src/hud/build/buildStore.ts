@@ -24,14 +24,11 @@ import type { ModuleType } from './moduleMarkerIcons'
 export interface BuildStore {
   /** Whether the coordinated building + parking-space modals are open. */
   open: boolean
-  /** Which of the local race's three building tracks (tabs) is selected in the building modal. */
-  selectedTrackIndex: number
   /** The free-placement cart: everything dragged into the staging, with normalized (x,y). */
   items: PlacedItem[]
 
   openOverlay: () => void
   closeOverlay: () => void
-  selectTrack: (index: number) => void
   /** Place a new item at a normalized parking position (id generated here via the module counter).
    *  `buildingDefId`/`moduleDefId` (Iteration 5, Stream 8 part C) and `technologyId` (Iteration 6,
    *  doc 10 §4) are additive trailing params — only ever set for their own `kind`, mirroring
@@ -60,14 +57,18 @@ export interface BuildStore {
 
 export const useBuildStore = create<BuildStore>((set) => ({
   open: false,
-  selectedTrackIndex: 0,
   items: [],
 
-  // Opening always resets the tab to the first track for a predictable initial view; the cart is
-  // deliberately NOT cleared on open, so a player can reopen and keep composing.
-  openOverlay: () => set({ open: true, selectedTrackIndex: 0 }),
+  // The cart is deliberately NOT cleared on open, so a player can reopen and keep composing.
+  //
+  // [Iteration 6, Stream J3 — doc `.../iteration6/12-inventory-overlay.md` §3.2] `selectedTrackIndex`
+  // / `selectTrack` used to live here (and `openOverlay` used to reset the former to 0, "for a
+  // predictable initial view"). The Inventory's Units page shows ALL three tracks at once now, so
+  // there is no selection to keep — the fields are REMOVED rather than left dormant, deliberately,
+  // so there is no orphan page state for a later reader to wire a tab strip back onto. This is one
+  // of the Iteration-5 reversals recorded in `13-build-modal.md` §13.21.
+  openOverlay: () => set({ open: true }),
   closeOverlay: () => set({ open: false }),
-  selectTrack: (index) => set({ selectedTrackIndex: index }),
 
   addItem: (kind, unitDefId, x, y, buildingDefId, moduleDefId, technologyId) =>
     set((s) => ({

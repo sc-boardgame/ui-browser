@@ -80,6 +80,23 @@
  * the discount is real on this command but it is entirely the server's, already expressed in the
  * offered resolution's own payment. This page shows that payment as the price and pays exactly it.
  * Nothing in this file, or anywhere downstream of it, subtracts a resource from a cost.
+ *
+ * **Iteration 6, Stream J3 (doc `.../iteration6/12-inventory-overlay.md` §3, milestone M20)**: the
+ * right-hand panel is now the **Inventory**, and its first page was restructured — see `UnitsPage`
+ * below for the full account. Three things about that are worth knowing at this level:
+ *   - the **track tabs are gone** (`TrackTab`, `buildStore.selectedTrackIndex`, `selectTrack`, all
+ *     removed), replaced by the full per-race roster as one vertical list of per-building sections
+ *     with a locked/unlocked state per unit. This REVERSES an Iteration-5 decision on purpose —
+ *     recorded in `13-build-modal.md` §13.21 so a later reader doesn't restore it;
+ *   - **`UnitsPage`'s roster is the CATALOG, not `legal`**, which is the second deliberate
+ *     Iteration-5 reversal (doc 12 §1.1). Every OTHER page in this file is unchanged and still
+ *     sources its tiles from `legal` — page 2's catalog rostering is M22's, not this milestone's;
+ *   - **this file's component and CSS-class names are still `BuildingModal` / `build-modal__*`.**
+ *     M19 (§13.20) deliberately left them for whichever milestone restructured the CONTENT, and
+ *     this one deliberately declines too: a wholesale rename touching every `build-*` class in
+ *     `BuildOverlay.css` plus three sibling pages would bury the one thing this diff is about. The
+ *     name is a follow-up, and the panel's exported placement constant already reads
+ *     `INVENTORY_PLACEMENT`.
  */
 import type { Race, RaceBuildCosts, ResourceCost } from '../../engine/types'
 import type { BuildingTrack } from '../../engine/types'
@@ -121,53 +138,106 @@ import type { ModuleType } from './moduleMarkerIcons'
 import { ImageTile } from './ImageTile'
 import { ModelTile } from './ModelTile'
 import { TechnologyTile } from './TechnologyTile'
-import { useBuildStore } from './buildStore'
+import {
+  buildUnitRoster,
+  inventoryUnitDraggability,
+  TECHNOLOGY_UNLOCK_GROUP,
+} from './buildAvailability'
+import type { RosteredUnitGroup } from './buildAvailability'
 
-/** One track's marker in the tab strip. The selected marker renders large/highlighted; the two
- *  others render small + greyed and select their track on click. The image is the PROCESSED
- *  front-face-only icon (`buildingMarkerFrontArt` — see `scripts/buildArtCrop.mjs`), not the raw
- *  two-sided scan: rendering the raw jpg here used to show a doubled trapezoid (front+back
- *  stacked) at a tiny, letterboxed size (item 3). The text label is kept regardless — it names
- *  the track, which the art alone doesn't (three buildings can look similar at a glance). */
-function TrackTab({
-  track,
+/** One labelled roster section on the Units page — a building track (heading: that track's own
+ *  building's printed name) or the technology group (`buildAvailability.TECHNOLOGY_UNLOCK_GROUP`).
+ *
+ *  The heading carries the same PROCESSED front-face-only building icon (`buildingMarkerFrontArt`
+ *  — see `scripts/buildArtCrop.mjs`) the removed `TrackTab` used, for exactly the reason that
+ *  component's own header gave: the raw two-sided scan renders as a doubled trapezoid. It is
+ *  decorative here — the printed heading text names the track, which the art alone doesn't — and is
+ *  simply omitted (no placeholder box) for the technology group, which has no building to depict.
+ *
+ *  **The M21 seam.** Doc 12 §5's shared `<inPlay>/<total>` + cost readout mounts INSIDE the
+ *  `.build-purchase-tile` wrapper below, one per unit — the count above the tile, the cost below —
+ *  exactly as `PurchaseTile` already composes `<ImageTile> + <CostReadout>` on page 2. Every fact it
+ *  needs is already threaded to this point: `unit.unitDefId` (its `Catalog.unitComponentCounts` key
+ *  and its `state.units` filter key) and `unit.cost` (the catalog's own printed cost, or `undefined`
+ *  for a technology-unlocked unit that has no catalog entry — render nothing rather than a `0/0`). */
+function UnitRosterGroup({
+  group,
+  race,
+  color,
   leaderSlug,
-  selected,
-  onSelect,
 }: {
-  track: BuildingTrack
+  group: RosteredUnitGroup
+  race: Race
+  color: string
   leaderSlug: LeaderSlug
-  selected: boolean
-  onSelect: () => void
 }) {
-  const file = buildingMarkerFile(track.buildingName)
+  const file = group.key === TECHNOLOGY_UNLOCK_GROUP ? '' : buildingMarkerFile(group.heading)
   return (
-    <button
-      type="button"
-      className={`build-track-tab${selected ? ' build-track-tab--selected' : ''}`}
-      aria-pressed={selected}
-      onClick={onSelect}
-      title={track.buildingName}
-    >
-      {file ? (
-        <img
-          className="build-track-tab__icon"
-          src={buildingMarkerFrontArt(leaderSlug, file)}
-          alt=""
-          draggable={false}
-        />
-      ) : (
-        <span className="build-track-tab__icon build-track-tab__icon--placeholder" aria-hidden="true" />
-      )}
-      <span className="build-track-tab__name">{track.buildingName}</span>
-    </button>
+    <section className="build-modal__roster-group">
+      <h4 className="build-modal__roster-heading">
+        {file && (
+          <img
+            className="build-modal__roster-icon"
+            src={buildingMarkerFrontArt(leaderSlug, file)}
+            alt=""
+            draggable={false}
+          />
+        )}
+        <span className="build-modal__roster-name">{group.heading}</span>
+      </h4>
+      <div className="build-modal__unit-grid">
+        {group.units.map((unit) => (
+          // [M21 seam] wrap in `.build-purchase-tile` + the shared readout — see this component's
+          // own doc comment. The tile itself needs no change for that.
+          <ModelTile
+            key={unit.unitDefId}
+            kind="unit"
+            unitDefId={unit.unitDefId}
+            label={unit.name}
+            race={race}
+            color={color}
+            leaderSlug={leaderSlug}
+            // The ONLY thing that withholds the drag affordance (doc 12 §1.1.1/§3.3) — a structural
+            // lock, never `legal`. `inventoryUnitDraggability` is a pure predicate that cannot see
+            // `legal` at all; see its own doc comment.
+            locked={!inventoryUnitDraggability({ unlocked: unit.unlocked }).draggable}
+            hint={unit.requires}
+          />
+        ))}
+        {group.units.length === 0 && <p className="build-modal__empty">This building unlocks no units.</p>}
+      </div>
+    </section>
   )
 }
 
-/** Page 1 — Units: the two flat purchases (worker/transport) up top, then the three-way
- *  track-tab selector with the selected track's buildable units below. Rendered in mock mode
- *  ALWAYS, and in live mode whenever the derived page is `UNITS` (or no page has been derived yet
- *  — see `BuildingModal`'s own body for why that's the safe default rather than a special state). */
+/**
+ * Page 1 — Units (Iteration 6, Stream J3 — doc `.../iteration6/12-inventory-overlay.md` §3,
+ * milestone M20). The two flat purchases (worker/transport) up top, then the FULL per-race unit
+ * roster below, as one vertical list of labelled per-building sections. Rendered in mock mode
+ * ALWAYS, and in live mode whenever the derived page is `UNITS` (or no page has been derived yet —
+ * see `BuildingModal`'s own body for why that's the safe default rather than a special state).
+ *
+ * **The track-tab selector is gone, and that is a deliberate reversal, not a regression.** Doc 12
+ * §1's governing principle: the Inventory is a browsable CATALOGUE of everything the player could
+ * ever buy, annotated with what they have and what they may act on — three tabs showing one track
+ * at a time is the opposite shape. `TrackTab`, `buildStore.selectedTrackIndex` and
+ * `buildStore.selectTrack` are removed outright rather than left dormant; there is no hidden page
+ * state left to resurrect. See `13-build-modal.md` §13.21.
+ *
+ * **The roster is the CATALOG, and the affordance is the roster's own `unlocked` flag — neither is
+ * `legal`** (doc 12 §1.1/§1.1.1). This component does not read `legal` at all, and nothing in it
+ * decides whether a command may be sent: dragging a tile into Staging mutates only the client-local
+ * `buildStore` and sends nothing, so a player mid-Planning may stage three Marines purely to read
+ * their total cost. The submit boundary is unchanged — dragging back OUT of Staging resolves against
+ * `legal` in `placementDrag.ts`, and a no-candidate release still produces `liveGestures.ts`'s
+ * established honest toast.
+ *
+ * `tracks` is now the STATIC per-race catalog roster (`Catalog.buildTracks[race]`, unfiltered) —
+ * `BuildOverlay` stopped pre-filtering it for this component when this milestone landed, because a
+ * filtered roster cannot render a locked tile. The per-player facts that classify it
+ * (`buildingLevels`, `technologyUnlockedUnits`) are read here from the game store, the same way
+ * `BuildingsModulesPage` reads its own catalog maps, so the component's prop signature is unchanged.
+ */
 function UnitsPage({
   race,
   color,
@@ -179,14 +249,13 @@ function UnitsPage({
   leaderSlug: LeaderSlug
   tracks: BuildingTrack[]
 }) {
-  const selectedTrackIndex = useBuildStore((s) => s.selectedTrackIndex)
-  const selectTrack = useBuildStore((s) => s.selectTrack)
+  // Real server-provided per-player facts, both projected verbatim — never inferred here. See
+  // `buildUnitRoster`'s header for why BOTH are needed and what breaks with only the first.
+  const buildingLevels = useGameStore((s) => s.localPlayer.buildingLevels)
+  const technologyUnlockedUnits = useGameStore((s) => s.localPlayer.technologyUnlockedUnits)
+  const unitNames = useGameStore((s) => s.catalog.units)
 
-  const selected = Math.min(selectedTrackIndex, Math.max(tracks.length - 1, 0))
-  const selectedTrack = tracks[selected]
-  // The two OTHER tracks, in index order, flanking the selected one (left, then right).
-  const others = tracks.map((_, i) => i).filter((i) => i !== selected)
-  const [leftIdx, rightIdx] = [others[0], others[1]]
+  const roster = buildUnitRoster(tracks, buildingLevels, technologyUnlockedUnits, unitNames)
 
   return (
     <>
@@ -198,53 +267,14 @@ function UnitsPage({
 
       <div className="build-modal__divider" />
 
-      {/* BODY: units, with the three-way track selector on top. */}
+      {/* BODY: every unit of the race, grouped by its unlocking building. */}
       <div className="build-modal__units">
         <h3 className="build-modal__subtitle">Units</h3>
-
-        <div className="build-track-tabs">
-          {leftIdx !== undefined && tracks[leftIdx] ? (
-            <TrackTab
-              track={tracks[leftIdx]}
-              leaderSlug={leaderSlug}
-              selected={false}
-              onSelect={() => selectTrack(leftIdx)}
-            />
-          ) : (
-            <span className="build-track-tab build-track-tab--empty" aria-hidden="true" />
-          )}
-
-          {selectedTrack && (
-            <TrackTab track={selectedTrack} leaderSlug={leaderSlug} selected onSelect={() => selectTrack(selected)} />
-          )}
-
-          {rightIdx !== undefined && tracks[rightIdx] ? (
-            <TrackTab
-              track={tracks[rightIdx]}
-              leaderSlug={leaderSlug}
-              selected={false}
-              onSelect={() => selectTrack(rightIdx)}
-            />
-          ) : (
-            <span className="build-track-tab build-track-tab--empty" aria-hidden="true" />
-          )}
-        </div>
-
-        <div className="build-modal__unit-grid">
-          {selectedTrack?.units.map((unit) => (
-            <ModelTile
-              key={unit.unitDefId}
-              kind="unit"
-              unitDefId={unit.unitDefId}
-              label={unit.name}
-              race={race}
-              color={color}
-              leaderSlug={leaderSlug}
-            />
+        <div className="build-modal__roster">
+          {roster.map((group) => (
+            <UnitRosterGroup key={group.key} group={group} race={race} color={color} leaderSlug={leaderSlug} />
           ))}
-          {selectedTrack && selectedTrack.units.length === 0 && (
-            <p className="build-modal__empty">This track builds no units.</p>
-          )}
+          {roster.length === 0 && <p className="build-modal__empty">No unit roster for this race.</p>}
         </div>
       </div>
     </>
