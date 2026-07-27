@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { ResourceCardId, UnitId } from 'sc-console/core'
+import type { Command, ResourceCardId, UnitId } from 'sc-console/core'
 import { planetId } from '../engine/types'
 import type { ResourceCardState, ResourceCost } from '../engine/types'
 import type { ProjectionIndex } from './projection/projectView'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
-import { stagedToPaymentWire } from './buildPayment'
+import { selectConstructionPayment, stagedToPaymentWire } from './buildPayment'
 
 const AREA_1: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 }
 const AREA_2: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 1 }
@@ -182,5 +182,95 @@ describe('stagedToPaymentWire — doc 03 §7, live defect fix (surplus payment r
       needed: cost,
       available: { crystal: 0, gas: 0 },
     })
+  })
+})
+
+// ── selectConstructionPayment (sc-boardgame/ui-browser#9, SPO-BG-060) ─────────────────────────
+//
+// The candidate-selection rule this module's header derives from `rulesEngine`'s
+// `BuildDecider.paysCost`/`BuildApplier.markDiscountUsed` (read-only): prefer the non-discounted
+// candidate whenever the staged payment can pay the FULL price (a discounted candidate would
+// also accept it, per `paysCost`'s own unconditional first branch, but accepting it still burns
+// the order's one-time discount for nothing); use the discounted candidate only when staged is
+// exactly one resource short of the full price.
+
+const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
+
+describe('selectConstructionPayment — SPO-BG-060 candidate selection (issue #9)', () => {
+  const COST: ResourceCost = { crystal: 2, gas: 0 }
+  const plain = cmd({ '@type': 'BuildUnit', player: 'raynor', unit: 'marine', areaIndex: 0, payment: [], useSpecialDiscount: false })
+  const discounted = cmd({ '@type': 'BuildUnit', player: 'raynor', unit: 'marine', areaIndex: 0, payment: [], useSpecialDiscount: true })
+
+  it('a single candidate (today\'s only case, or a non-special order) behaves exactly like a direct stagedToPaymentWire call', () => {
+    const staged = { 'res-tarsonis-1': 2 }
+    const result = selectConstructionPayment([plain], staged, CARDS, COST, makeIndex())
+    expect(result.chosen).toBe(plain)
+    expect(result.composition).toEqual(stagedToPaymentWire(staged, CARDS, COST, makeIndex()))
+  })
+
+  it('a single DISCOUNTED-only candidate is still selected and paid in full when staged covers the full price', () => {
+    const staged = { 'res-tarsonis-1': 2 }
+    const result = selectConstructionPayment([discounted], staged, CARDS, COST, makeIndex())
+    expect(result.chosen).toBe(discounted)
+    expect(result.composition).toEqual({ kind: 'ok', wire: [{ key: AREA_1, value: 2 }], spent: { 'res-tarsonis-1': 2 } })
+  })
+
+  it('both variants present, staged pays the FULL price → prefers the NON-discounted candidate (never burns the discount for nothing)', () => {
+    const staged = { 'res-tarsonis-1': 2 }
+    const result = selectConstructionPayment([plain, discounted], staged, CARDS, COST, makeIndex())
+    expect(result.chosen).toBe(plain)
+    expect(result.composition).toEqual({ kind: 'ok', wire: [{ key: AREA_1, value: 2 }], spent: { 'res-tarsonis-1': 2 } })
+  })
+
+  it('both variants present, staged is exactly ONE MINERAL short → selects the discounted candidate, paying cost.crystal-1', () => {
+    const staged = { 'res-tarsonis-1': 1 } // cost.crystal is 2 — exactly one short
+    const result = selectConstructionPayment([plain, discounted], staged, CARDS, COST, makeIndex())
+    expect(result.chosen).toBe(discounted)
+    expect(result.composition).toEqual({ kind: 'ok', wire: [{ key: AREA_1, value: 1 }], spent: { 'res-tarsonis-1': 1 } })
+  })
+
+  it('both variants present, staged is exactly ONE GAS short → selects the discounted candidate, paying cost.gas-1', () => {
+    const gasCost: ResourceCost = { crystal: 1, gas: 2 }
+    const staged = { 'res-tarsonis-1': 1, 'res-braken-1': 1 } // gas is one short (1 staged, needs 2)
+    const result = selectConstructionPayment([plain, discounted], staged, CARDS, gasCost, makeIndex())
+    expect(result.chosen).toBe(discounted)
+    expect(result.composition).toEqual({
+      kind: 'ok',
+      wire: expect.arrayContaining([
+        { key: AREA_1, value: 1 },
+        { key: AREA_GAS, value: 1 },
+      ]),
+      spent: { 'res-tarsonis-1': 1, 'res-braken-1': 1 },
+    })
+  })
+
+  it('both variants present, staged is genuinely insufficient (short by more than the discount covers) → reports insufficient against the FULL cost', () => {
+    const staged = { 'res-tarsonis-1': 0 }
+    const result = selectConstructionPayment([plain, discounted], staged, CARDS, COST, makeIndex())
+    // `chosen` is inert here (submission never reaches an insufficient composition) but must still
+    // be a real candidate, never `undefined` — that would misroute into the ambiguous-chooser path.
+    expect(result.chosen).toBeDefined()
+    expect(result.composition).toEqual({ kind: 'insufficient', needed: COST, available: { crystal: 0, gas: 0 } })
+  })
+
+  it('a cost of zero in a type has nothing to discount there — falls through to the other type only', () => {
+    const zeroGasCost: ResourceCost = { crystal: 2, gas: 0 }
+    const staged = { 'res-tarsonis-1': 1 } // one short on crystal; gas has nothing to discount (already 0)
+    const result = selectConstructionPayment([plain, discounted], staged, CARDS, zeroGasCost, makeIndex())
+    expect(result.chosen).toBe(discounted)
+    expect(result.composition).toEqual({ kind: 'ok', wire: [{ key: AREA_1, value: 1 }], spent: { 'res-tarsonis-1': 1 } })
+  })
+
+  it('candidates differing by more than useSpecialDiscount (e.g. destroys) are NOT resolved here — chosen is undefined', () => {
+    const a = cmd({ '@type': 'BuildUnit', player: 'raynor', unit: 'archon', areaIndex: 0, payment: [], destroys: [] })
+    const b = cmd({ '@type': 'BuildUnit', player: 'raynor', unit: 'archon', areaIndex: 0, payment: [], destroys: [1] })
+    const result = selectConstructionPayment([a, b], {}, CARDS, COST, makeIndex())
+    expect(result.chosen).toBeUndefined()
+  })
+
+  it('three candidates (not a clean discounted/non-discounted pair) are left unresolved — chosen is undefined', () => {
+    const extra = cmd({ '@type': 'BuildUnit', player: 'raynor', unit: 'marine', areaIndex: 0, payment: [], useSpecialDiscount: false })
+    const result = selectConstructionPayment([plain, extra, discounted], {}, CARDS, COST, makeIndex())
+    expect(result.chosen).toBeUndefined()
   })
 })

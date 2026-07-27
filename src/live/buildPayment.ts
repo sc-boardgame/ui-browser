@@ -43,7 +43,7 @@
  * from the usable pool, rather than emitting a broken payment — mirroring every other
  * degrade-gracefully resolver in this codebase (`buildCost.ts`'s house style) instead of throwing.
  */
-import type { PaymentWire } from 'sc-console/core'
+import type { Command, PaymentWire } from 'sc-console/core'
 import type { ProjectionIndex } from './projection/projectView'
 import type { ResourceCardState, ResourceCost, ResourceType } from '../engine/types'
 
@@ -119,4 +119,107 @@ export function stagedToPaymentWire(
   }
 
   return { kind: 'ok', wire, spent }
+}
+
+// ── SPO-BG-060 candidate selection: which of a discounted/non-discounted pair to submit ──────
+//
+// (sc-boardgame/ui-browser#9) `LegalCommandGenerator` hardcoded `useSpecialDiscount=false` on all
+// five construction commands, so a special Build order's one-resource discount was never actually
+// offered to any client — the server-side half of this fix, landing in the sibling `rulesEngine`
+// repo. Once it lands, `legal-commands` can carry BOTH variants of the same build at once (same
+// `unit`/`areaIndex`/`route`/`upgrade`/order, differing only in `useSpecialDiscount`) whenever a
+// special order's discount is still unused. Every matcher in `commandBridge.ts` is structural —
+// none of them dedupe or choose between the two — so something downstream must.
+//
+// **THE RULE, and why it's the only safe one** — confirmed by reading `rulesEngine`'s
+// `BuildDecider` (read-only, this repo never touches it):
+//  - `BuildDecider.paysCost` (~:591-601) accepts an EXACT match to `cost` REGARDLESS of the
+//    `useSpecialDiscount` flag — its first branch has no discount gate at all. So a
+//    `useSpecialDiscount:true` candidate's payment check is a STRICT SUPERSET of a `:false`
+//    candidate's: it accepts everything the plain candidate does, PLUS the one-resource-short case.
+//  - But accepting a `:true` candidate — even paid in full — still burns the order's one-time
+//    discount: `BuildApplier`'s `markDiscountUsed` (and every one of `decideBuildUnit`/
+//    `decideBuildWorkers`/`decideBuildTransport`/`decideBuildBase`/`decidePurchaseBuildingOrModule`'s
+//    own event construction) sets `Frame.BuildFrame.specialDiscountUsed` from `event.discountUsed()`,
+//    which is the RAW REQUEST FLAG (`build.useSpecialDiscount()`), never a derived "was a discount
+//    actually granted" fact. Submitting the discounted variant with a full payment would silently
+//    waste the discount for nothing — worse than the bug this fix closes.
+//  - So: prefer the NON-discounted candidate whenever the staged payment can pay the FULL price.
+//    Only fall to the discounted candidate when the staged payment is exactly one resource
+//    (mineral, checked first, then gas — `paysCost`'s own "mineral or gas, the player's own
+//    implicit choice" ordering has no preference between them, so this pins a deterministic tie-
+//    break) short of the full price, which the non-discounted candidate's own `paysCost` branch
+//    would reject outright.
+//  - When only one variant is legal (today, and forever whenever a Build order isn't special, or
+//    its discount is already used) this changes nothing: `candidates.length <= 1` short-circuits
+//    to the exact `stagedToPaymentWire` call every call site already made.
+
+/** The result of {@link selectConstructionPayment}: which candidate (if any) to submit, and the
+ *  wire payment to submit alongside it. */
+export interface ConstructionPaymentSelection<T> {
+  /**
+   * The one candidate to submit. `undefined` only when `candidates.length > 1` and the
+   * multiplicity ISN'T explained by `useSpecialDiscount` alone (a genuine ambiguity elsewhere —
+   * e.g. a tech-required unit's alternate `destroys` sets, doc `13-build-modal.md` §5.4) — the
+   * caller should fall back to its own chooser over the ORIGINAL, untouched candidate list in
+   * that case; this function makes no attempt to resolve an ambiguity it isn't confident about.
+   */
+  chosen: T | undefined
+  /** The wire payment to submit alongside `chosen` (meaningless when `chosen` is `undefined`). */
+  composition: PaymentComposition
+}
+
+function claimsSpecialDiscount(c: unknown): boolean {
+  return (c as { useSpecialDiscount?: boolean }).useSpecialDiscount === true
+}
+
+/**
+ * Choose which of 1–2 same-build candidates to submit (see this section's header for the full
+ * rule and the `rulesEngine` citations backing it), and compose the wire payment for it out of the
+ * currently staged workers. `candidates` must already be narrowed to ONE structural match (same
+ * `unit`+`areaIndex`, same `route`, same `upgrade`, same Base area — whatever `commandBridge.ts`'s
+ * matcher for that command type filters on) — this function only ever discriminates on
+ * `useSpecialDiscount`, never on any other field.
+ */
+export function selectConstructionPayment<T extends Command>(
+  candidates: readonly T[],
+  staged: Readonly<Record<string, number>>,
+  cards: readonly ResourceCardState[],
+  cost: ResourceCost,
+  index: ProjectionIndex,
+): ConstructionPaymentSelection<T> {
+  if (candidates.length <= 1) {
+    return { chosen: candidates[0], composition: stagedToPaymentWire(staged, cards, cost, index) }
+  }
+
+  const plain = candidates.filter((c) => !claimsSpecialDiscount(c))
+  const discounted = candidates.filter((c) => claimsSpecialDiscount(c))
+
+  if (plain.length !== 1 || discounted.length !== 1) {
+    // Not explained by the discount flag alone — signal "no selection made" so the caller falls
+    // back to its own chooser over the untouched `candidates` list (never reachable here for the
+    // ordinary discount-pair case; belt-and-braces for a genuine multi-way ambiguity).
+    return {
+      chosen: undefined,
+      composition: { kind: 'insufficient', needed: cost, available: { crystal: 0, gas: 0 } },
+    }
+  }
+
+  const full = stagedToPaymentWire(staged, cards, cost, index)
+  if (full.kind === 'ok') return { chosen: plain[0], composition: full }
+
+  if (cost.crystal > 0) {
+    const mineralDiscount = stagedToPaymentWire(staged, cards, { crystal: cost.crystal - 1, gas: cost.gas }, index)
+    if (mineralDiscount.kind === 'ok') return { chosen: discounted[0], composition: mineralDiscount }
+  }
+  if (cost.gas > 0) {
+    const gasDiscount = stagedToPaymentWire(staged, cards, { crystal: cost.crystal, gas: cost.gas - 1 }, index)
+    if (gasDiscount.kind === 'ok') return { chosen: discounted[0], composition: gasDiscount }
+  }
+
+  // Neither the full price nor a valid one-resource discount is affordable — genuinely
+  // insufficient. Report against the printed (full) cost, exactly as the single-variant path
+  // always has; which candidate is nominally "chosen" here is inert (submission never reaches an
+  // `insufficient` composition).
+  return { chosen: plain[0], composition: full }
 }
