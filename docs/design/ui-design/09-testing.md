@@ -9,15 +9,18 @@
   needed — none currently is. `globals: false`, so every test file imports `describe`/`it`/`expect`
   from `'vitest'` explicitly.
 - **Run**: `npm test` (→ `vitest run`) or `npm run test:watch`.
-- **Current status** (verified by running the suite on `fix/connectbar-seat-join`, the branch the
-  seat-joining fix (§11.14) landed on): **118 test files, 2151 tests, all passing.** Undocumented
-  interim work landed on `main` between the Iteration-5 measurement below and this branch — measured
-  directly, `main`'s own pre-seat-join baseline is 117 files / 2130 tests, not narrated in the
-  growth chain (this file wasn't kept current for that interim work). The seat-joining fix (see
-  [`11-console-panel.md`](./11-console-panel.md) §11.14) added one wholly-new file
-  (`seatInputParse.test.ts`) and extended `connectSubmit.test.ts`/`sessionActions.test.ts`, landing
-  at the measured **118 files / 2151 tests** above. The growth chain immediately below stops
-  narrating in detail at
+- **Current status** (verified by running the suite on `fix/connectbar-seat-join` after merging
+  `main`'s post-Iteration-5 docs backfill, PR #17): **118 test files, 2151 tests, all passing.**
+  `main`'s own baseline — unchanged by that backfill, which was documentation-only — is measured at
+  commit `5b4b1af` as **117 test files, 2130 tests**; the prior measurement, **109 test files, 1998
+  tests**, was taken on `feat/iteration5` when this file's own Iteration-5 pass (`b706bb3`) was
+  written; see the end of this section for the bridging detail on how the count grew from there to
+  that 117/2130 total, none of it folded into a numbered iteration. This branch's own seat-joining
+  fix (see [`11-console-panel.md`](./11-console-panel.md) §11.16) then added one wholly-new file
+  (`seatInputParse.test.ts`) and extended `connectSubmit.test.ts`/`sessionActions.test.ts` on top of
+  that 117/2130 baseline, landing at the measured **118 files / 2151 tests** above — re-verified
+  unchanged after merging `main`'s docs-only backfill, since it touched no test file. The growth
+  chain immediately below stops narrating in detail at
   Iteration 4's **96 files / 1614 tests** landing; see the Iteration 5 paragraph immediately after
   it, and `docs/design/summarization.md`, for what closed the gap to the current total. (Iteration
   1 was 14 files / 97 tests — Iteration 2 added 7 files: 6 new
@@ -69,8 +72,31 @@
   name rather than by literal), `menuNav.test.ts`/`screenBuilders.test.ts`/
   `screenSelection.test.ts`/`contextBanner.test.ts` (the console panel's M10/M11 branches),
   `commandBridge.test.ts`/`liveGestures.test.ts` (the new map/HUD gestures S8 adds), landing at
-  the measured **1998 tests / 109 files** — re-verify with `npm test` rather than trusting this
-  count as it ages further.)
+  **1998 tests / 109 files** — this file's own prior measurement, taken when `b706bb3` (the
+  Iteration-5 docs pass) was written.
+
+  **Interim fixes since then, not folded into a numbered iteration** (full narrative:
+  `docs/design/summarization.md`'s interim-work paragraph, [`12-live-map.md`](./12-live-map.md)
+  §12.11, [`11-console-panel.md`](./11-console-panel.md) §11.13–§11.15,
+  [`13-build-modal.md`](./13-build-modal.md) §13.8.2) grew the suite further, each commit citing
+  its own before/after count: the legal-command-cache/render-timing/post-reveal-chooser fixes
+  (new `src/live/legalCache.ts` + its test, extended `orderRevealSignal.test.ts`/
+  `projectView.test.ts`/`liveGestures.test.ts`/`buildStepFlow.test.ts`) land at **2043 tests /
+  111 files**; a labels fix extending `liveGestures.test.ts` lands at **2046 tests / 111 files**;
+  the event-feed game-keying fix (new `feedGameIdentity.ts`/`feedGameIdentity.test.ts`/
+  `eventFeedGameChange.test.ts`) and the stale-reveal-signal regression fix (extending
+  `orderRevealSignal.test.ts`/`projectView.test.ts` again) each grow the suite independently from
+  that same 2043 baseline (to 2063 and 2065 tests respectively, per their own commit messages) and
+  land together at **2088 tests / 113 files**; the new `legalcmd` Overview screen + Bugreport tab
+  (new `screenList.ts`/`screenTabs.test.ts`, `bugReport.ts`/`bugReport.test.ts`,
+  `bugReportSecurity.test.ts`, `rawPayload.ts`/`rawPayload.test.ts` — §11.13) land at **2123 tests
+  / 116 files**, then **2130 tests / 117 files** — the measured total on `main` at `5b4b1af` above.
+  Not part of this chain, verified separately: `5faa30f` reworked six on-disk asset cross-check
+  test files (`planetManifest`/`buildTrackIcons`/`moduleMarkerIcons`/`cardArtManifest`/
+  `eventCardArtManifest`/`resourceArtManifest`) to self-skip cleanly in an environment with no
+  sibling `../assets` checkout — CI's `verify` job previously worked around two of them (and still
+  carries a now-redundant hardcoded exclude list for the other four) — without changing the total
+  test/file count either way.
 
 | File | Covers |
 |---|---|
