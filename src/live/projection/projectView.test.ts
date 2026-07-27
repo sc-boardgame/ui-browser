@@ -398,6 +398,37 @@ describe('projectView — resource cards', () => {
   })
 })
 
+// (sc-boardgame/ui-browser#9) `depletionState` — the fine-grained sibling of `depleted` (which
+// only collapses the wire cell to a boolean, losing the "which force-mine step" information
+// `classifyStaging`/`worstDepletionOfType` need). Same `cell` read, just not collapsed.
+describe('projectView — resource card depletionState (sc-boardgame/ui-browser#9)', () => {
+  const cards = () => run().view.localPlayer.resourceCards
+
+  it('is NONE for an undepleted card (res-tarsonis-1)', () => {
+    const byId = new Map(cards().map((c) => [c.id, c]))
+    expect(byId.get('res-tarsonis-1')).toMatchObject({ depletionState: 'NONE' })
+  })
+
+  it('is FULLY_DEPLETED for a card whose wire depletion cell says so (res-tarsonis-2)', () => {
+    const byId = new Map(cards().map((c) => [c.id, c]))
+    expect(byId.get('res-tarsonis-2')).toMatchObject({ depletionState: 'FULLY_DEPLETED' })
+  })
+
+  it('is PARTIALLY_DEPLETED for a card whose wire depletion cell says so', () => {
+    const view = sampleWireView()
+    const tarsonis = view.state.planets.find((p) => p.key === 'tarsonis')!.value
+    tarsonis.depletion = ['NONE', 'PARTIALLY_DEPLETED', 'NONE']
+    const byId = new Map(run(view).view.localPlayer.resourceCards.map((c) => [c.id, c]))
+    expect(byId.get('res-tarsonis-2')).toMatchObject({ depletionState: 'PARTIALLY_DEPLETED' })
+  })
+
+  it('is undefined for the two synthetic default header cards — a permanent resource never depletes (RES-BG-060), so there is no wire cell to read', () => {
+    const byId = new Map(cards().map((c) => [c.id, c]))
+    expect(byId.get('default-crystal')?.depletionState).toBeUndefined()
+    expect(byId.get('default-gas')?.depletionState).toBeUndefined()
+  })
+})
+
 describe('projectView — resourceCardIdByUiId (Iteration 4, doc 03 §7)', () => {
   it('agrees with every emitted resourceCards[i].id, for planet cards and the two default headers', () => {
     const { view, index } = run()

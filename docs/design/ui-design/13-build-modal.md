@@ -221,6 +221,27 @@ is a thin wrapper around pure, unit-tested functions.
   a 3-way `mock`/`staging`/`readonly`), never `gameStore.placeWorkerOnResource`. `clear()` is called
   from `BuildOverlay`'s unmount effect (§13.8) so closing and reopening the overlay never
   resurrects stale staged workers.
+  **[sc-boardgame/ui-browser#9]** the module header's old reason for the no-upper-clamp rule —
+  "`ResourceCardState` carries no per-card capacity field to check against" — was stale, and
+  factually wrong even for the live case (`projectView.ts` maps `value: def.capacity`, so
+  `.value` IS the capacity and always has been readable here); the comment is corrected. The real
+  reason to still not clamp is what this issue's engine fix settled: staging past printed capacity
+  is a LEGAL, consequential move up to two steps over (a force mine — one step
+  `PARTIALLY_DEPLETED`s the card, a second `FULLY_DEPLETED`s and removes it), not always illegal, so
+  which band a staged count falls into remains the SERVER's rules judgement. New
+  `src/live/paymentClassification.ts`'s `classifyStaging(card, paying)` answers "what would
+  committing the currently staged count do to this card" by bridging the sibling `ui-console`
+  core's new `classifyPayment` (`NORMAL`/`SINGLE_FORCE_MINE`/`DOUBLE_FORCE_MINE_FULL_DEPLETE`/
+  `ILLEGAL`) — `hud/**` may not import `sc-console/core` directly, so this bridge lives in `live/`
+  alongside `buildPayment.ts`'s existing precedent. `resourceModalPolicy.ts` gained
+  `stagingForceMineHint`/`isSevereForceMineOutcome`, the pure text/severity halves;
+  `ResourceModal.tsx`'s `CardSnapOverlay` (now taking the whole `ResourceCardState` rather than four
+  scattered fields) renders the resulting consequence line in `'staging'` mode only, plus a
+  depletion badge (`resourceLayout.ts`'s `depletionLabel`, driven by the newly-projected
+  `ResourceCardState.depletionState`) in every mode. **No clamp was added** — surfaced, never
+  enforced, per this repo's standing policy. See [`06-data-contracts.md`](./06-data-contracts.md)
+  and [`08-deviations.md`](./08-deviations.md) for the full account, including the depended-on
+  sibling `ui-console`/`rulesEngine` PRs, all merged ahead of this repo's fix.
 - **`src/hud/common/resourceLabels.ts`** (Iteration 4, item 4, NEW) — `RESOURCE_LABEL: Record
   <ResourceType, string> = { crystal: 'Minerals', gas: 'Gas' }`, the ONE place the wire's `MINERAL`
   and the ui's internal `'crystal'` id meet. Every user-visible resource-name string routes through
@@ -702,6 +723,20 @@ content + drag-to-purchase (§3.1/§3.5), the Base tile + drag-to-area `BuildBas
 `buildComposition.ts`/`buildCost.ts`/`placementStore.ts`/`placementDrag.ts`/`liveGestures.ts`
 data-model additions for the two new `PlacedItemKind`s (§5), `isSubmitRelease` (§6), and payment
 composition for the new gestures (§7, unchanged — reuses the existing staging store as-is).
+
+**[sc-boardgame/ui-browser#9] `buildSpecialOrderInfo`, a small addition on top of this step-flow
+machinery.** `buildStepFlow.ts` gained a second pure query alongside `buildPageForStep`,
+`buildSpecialOrderInfo(view)`: whether the currently open `BuildFrame` is a SPECIAL order and
+whether its `SPO-BG-060` one-resource discount has already been claimed this order
+(`frame.order.special`/`frame.specialDiscountUsed`, both already on the wire since M10.4, just
+never read here before). It shares `buildPageForStep`'s exact "own order only" guard
+(`top.order.owner === view.player`) and returns `null` under the identical conditions, so a caller
+gating on `page !== null` and this together can never disagree. `liveReact.ts`'s
+`useBuildSpecialOrderInfo` hook wraps it with the same live-mode gate `useBuildPage` uses;
+`BuildingModal.tsx` renders a one-line note ("special order — one resource ... may be paid one
+less, once" / "the one-resource discount for this order has already been used") right below the
+modal's title whenever it's non-null and `special`. Additive and live-only: an ordinary
+(non-special) order, or mock mode, renders nothing new at all.
 
 ### 13.12 Iteration 5, Stream 8 part C — Buildings/Modules/Base tile content, purchase/placement, and `isSubmitRelease`
 

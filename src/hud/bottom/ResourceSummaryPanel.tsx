@@ -31,6 +31,13 @@
  * INSIDE this modal — see doc 03). Reads narrow `uiStore` selectors, never the whole store. While
  * the build overlay is open, the modal is repositioned via `RESOURCE_BUILD_PLACEMENT` (doc 01 §5)
  * so the three panels tile without overlap; closed, it keeps its original default placement.
+ *
+ * (sc-boardgame/ui-browser#9) Each `ResourceField` also shows a small depletion badge whenever
+ * ANY of the player's own real (non-`isDefault`) cards of that type is depleted —
+ * `worstDepletionOfType` reduces however many same-type cards exist down to the single worst
+ * state this compact layout has room for; the resource MODAL (opened by clicking this panel)
+ * still shows every card's own exact state. Additive: `depletionLabel` returns `undefined` for
+ * `'NONE'`, so a player with no depleted cards sees this panel exactly as before.
  */
 import { useGameStore } from '../../state/gameStore'
 import { useUiStore } from '../../state/uiStore'
@@ -39,13 +46,17 @@ import { useBuildStore } from '../build/buildStore'
 import { RESOURCE_BUILD_PLACEMENT } from '../build/buildLayout'
 import { PLACEMENT_DRAG_MODAL_CLASS } from '../build/placementModalClass'
 import { Modal } from '../common/Modal'
+import { RESOURCE_LABEL } from '../common/resourceLabels'
 import { ResourceModal } from './ResourceModal'
+import type { ResourceDepletionState } from '../../engine/types'
 import {
+  depletionLabel,
   RESOURCE_FIELD_ANCHORS,
   resourceFieldHeightPx,
   unavailableWorkerYOffsetPx,
   workerPoolHalfCenters,
   workerPoolHeightPx,
+  worstDepletionOfType,
 } from './resourceLayout'
 import './ResourceSummary.css'
 
@@ -73,13 +84,18 @@ function ResourceField({
   img,
   value,
   workers,
+  depletion,
 }: {
   type: 'crystal' | 'gas'
   img: string
   value: number
   workers: number
+  /** (sc-boardgame/ui-browser#9) Worst depletion state among this type's own cards — see
+   *  `worstDepletionOfType`. `'NONE'` renders no badge at all (additive-only). */
+  depletion: ResourceDepletionState
 }) {
   const height = resourceFieldHeightPx(type, RESOURCE_FIELD_WIDTH_PX)
+  const depletionText = depletionLabel(depletion)
   return (
     <div
       className={`resource-summary__field resource-summary__field--${type}`}
@@ -96,6 +112,15 @@ function ResourceField({
       <span className="resource-summary__value" style={{ left: pct(RESOURCE_FIELD_ANCHORS.value) }}>
         {value}
       </span>
+      {depletionText !== undefined && (
+        <span
+          className={`resource-summary__depletion-badge resource-summary__depletion-badge--${depletion.toLowerCase()}`}
+          title={depletionText}
+          aria-label={`${RESOURCE_LABEL[type]}: ${depletionText.toLowerCase()}`}
+        >
+          {depletion === 'FULLY_DEPLETED' ? '⚑' : '⚠'}
+        </span>
+      )}
     </div>
   )
 }
@@ -103,6 +128,7 @@ function ResourceField({
 export function ResourceSummaryPanel() {
   const workers = useGameStore((s) => s.localPlayer.workers)
   const summary = useGameStore((s) => s.localPlayer.resourceSummary)
+  const resourceCards = useGameStore((s) => s.localPlayer.resourceCards)
   const open = useUiStore((s) => s.resourceModalOpen)
   const openResourceModal = useUiStore((s) => s.openResourceModal)
   const closeResourceModal = useUiStore((s) => s.closeResourceModal)
@@ -171,12 +197,14 @@ export function ResourceSummaryPanel() {
             img={CRYSTAL_BLANK_IMG}
             value={summary.crystal.value}
             workers={summary.crystal.workers}
+            depletion={worstDepletionOfType(resourceCards, 'crystal')}
           />
           <ResourceField
             type="gas"
             img={GAS_BLANK_IMG}
             value={summary.gas.value}
             workers={summary.gas.workers}
+            depletion={worstDepletionOfType(resourceCards, 'gas')}
           />
         </div>
       </div>

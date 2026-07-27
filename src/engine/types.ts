@@ -324,6 +324,17 @@ export interface PlanetState {
 // prototype shape, real schema owned by rulesEngine/server.
 export type ResourceType = 'crystal' | 'gas'
 
+// (sc-boardgame/ui-browser#9) The raw per-card depletion state read off the wire
+// (`planet.depletion[areaIndex]`), mirrored here as its OWN UI-local type — same convention as
+// `ResourceType` above being its own enum rather than importing the wire one — so this file never
+// needs `sc-console/core` (hud/scene, which read `ResourceCardState`, must never import it
+// directly; see docs/ui-element-hookup-guide.md §4.1). Value set is intentionally identical to
+// `sc-console/core`'s `Depletion` (`'NONE' | 'PARTIALLY_DEPLETED' | 'FULLY_DEPLETED'`): one force
+// mine partially depletes a card (it survives), a second fully depletes it (removed from the
+// game); a permanent resource can never reach either state and a `FULLY_DEPLETED` card can never
+// be mined further (rulesEngine PR #6).
+export type ResourceDepletionState = 'NONE' | 'PARTIALLY_DEPLETED' | 'FULLY_DEPLETED'
+
 // NEW (iteration 3) — the worker pool (the top strip of the compact panel). BOTH numbers
 // are SERVER-PROVIDED; the UI never computes them (see 03 §2, cardinal rule). The prototype
 // modal's optimistic worker DnD (gameStore.placeWorkerOnResource) shuffles them between the
@@ -350,7 +361,21 @@ export interface ResourceCardState {
   type: ResourceType // crystal | gas — drives grouping + which default header it sits under
   value: number // the number printed on the card's resource field
   art: string // '/assets/resources/bhekarro-1.jpg' (full card)
-  depleted?: boolean // depleted variant exists on disk; unused this iteration, modeled anyway
+  // Coarse "is this in ANY depleted state at all" flag — drives which art variant renders (the
+  // `_depleted` jpg vs the normal one). Was genuinely unused beyond that for a while ("unused this
+  // iteration, modeled anyway"); as of sc-boardgame/ui-browser#9 it's also read directly by
+  // `ResourceModal`/`ResourceSummaryPanel` to decide whether to show a depletion indicator at all,
+  // and by `resourceLayout.ts`'s `worstDepletionOfType`. `depletionState` (below) is the
+  // fine-grained sibling this coarse flag can't express (partial vs full).
+  depleted?: boolean
+  // (sc-boardgame/ui-browser#9) The raw depletion state this flag was collapsed from — see
+  // `ResourceDepletionState`'s own doc comment. `undefined` for the two synthetic default-resource
+  // header cards (`isDefault: true`, backed by a permanent resource, which per rulesEngine RES-BG-060
+  // can never deplete — there is no wire depletion cell to read for them) and for any real card the
+  // projection couldn't read a depletion cell for. Never guessed worse than `undefined` — callers
+  // needing a concrete state (`classifyStaging`, `worstDepletionOfType`) default it to `'NONE'`
+  // themselves, the same "false fact reads as true" rule the rest of this codebase follows.
+  depletionState?: ResourceDepletionState
   // NEW (iteration 3) — how many workers sit on THIS specific card (for the modal detail).
   // Server-provided; 0 when none. The modal's optimistic DnD adjusts it locally (TODO:
   // reconcile with server events).

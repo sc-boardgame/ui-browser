@@ -119,10 +119,33 @@ interface UnitGroup {
 // iter. 2 — crystal | gas
 type ResourceType = 'crystal' | 'gas'
 
+// (sc-boardgame/ui-browser#9) The raw per-card depletion state read off the wire, mirrored here as
+// its OWN ui-local type — same convention as `ResourceType` above being its own enum rather than
+// importing the wire one, so this file never needs `sc-console/core` (hud/scene, which read
+// `ResourceCardState`, must never import it directly — see the hookup guide §4.1). Value set is
+// intentionally identical to `sc-console/core`'s `Depletion`: one force mine partially depletes a
+// card (it survives), a second fully depletes it (removed from the game); a permanent resource can
+// never reach either state (`RES-BG-060`) and a fully-depleted card can never be mined further
+// (`CORE-BG-130`).
+type ResourceDepletionState = 'NONE' | 'PARTIALLY_DEPLETED' | 'FULLY_DEPLETED'
+
 // iter. 2 — replaces the old bare `{ id, value }` resource placeholder.
 interface ResourceCardState {
   id: string; planetId: PlanetId; areaIndex: number
-  type: ResourceType; value: number; art: string; depleted?: boolean
+  type: ResourceType; value: number; art: string
+  depleted?: boolean                       // coarse "is this in ANY depleted state" flag — drives which
+                                           //   art variant renders; as of sc-boardgame/ui-browser#9 also
+                                           //   read directly by ResourceModal/ResourceSummaryPanel to
+                                           //   decide whether to show a depletion indicator at all
+  depletionState?: ResourceDepletionState  // (sc-boardgame/ui-browser#9) the fine-grained sibling `depleted`
+                                           //   can't express (partial vs full). `undefined` for the two
+                                           //   synthetic default-resource header cards (isDefault: true,
+                                           //   backed by a permanent resource, which per RES-BG-060 can
+                                           //   never deplete) and for any real card the projection
+                                           //   couldn't read a depletion cell for — never guessed worse
+                                           //   than undefined; callers needing a concrete state
+                                           //   (classifyStaging, worstDepletionOfType) default it to
+                                           //   'NONE' themselves.
   workersPlaced: number                    // iter. 3 — how many workers sit on THIS card (modal detail)
   isDefault?: boolean                      // iter. 3.1 follow-up — the default crystal/gas card everyone
                                            //   has (`default-crystal`/`default-gas`, planetId '');
@@ -221,6 +244,51 @@ point, `hud/build/buildModels.tsx`'s `ModelView` — the single function both th
 tiles and the parking space render through. `src/live/projection/unitDefSpaces.test.ts` (new) pins
 that `Catalog.units`' key and `BuildingTrack.units[].unitDefId` are the same string for the same
 unit, so the two spaces cannot drift apart again.
+
+### Issue #9 additions — the `legal-commands` two-variant contract, the empty-payment map, and depletion state
+
+Two client-visible contract changes, both consequences of sibling-repo fixes to
+[sc-boardgame/ui-browser#9](https://github.com/sc-boardgame/ui-browser/issues/9) rather than a
+change to `engine/types.ts` itself — recorded here because the next reader of `legal-commands` or a
+composed payment needs to know about them:
+
+- **A construction command can now appear TWICE in `legal-commands`.** `rulesEngine`'s
+  `LegalCommandGenerator` used to hardcode `useSpecialDiscount=false` on all five construction
+  commands (`BuildUnit`/`BuildWorkers`/`BuildTransport`/`BuildBase`/`PurchaseBuildingOrModule`), so
+  rule `SPO-BG-060`'s one-resource special-order discount — correctly implemented in `BuildDecider`
+  all along — was structurally unreachable by any client. As of `rulesEngine` PR #5 (since merged to
+  `rulesEngine`'s `main`), whenever a special order's discount is still unused, the SAME build (same
+  `unit`/`areaIndex`/`route`/`upgrade`/order) is offered TWICE: once at `useSpecialDiscount:false`
+  (full price) and once at `useSpecialDiscount:true` (one resource cheaper). Every gesture matcher
+  in `commandBridge.ts` is structural — none of them dedupe between the two — so
+  `src/live/buildPayment.ts`'s `selectConstructionPayment` is the one place that chooses (see
+  [`08-deviations.md`](./08-deviations.md) for the full rule and why preferring the discount
+  whenever it's merely affordable, rather than only when needed, would be wrong).
+- **A composed construction payment can legitimately be an EMPTY wire payment.** `rulesEngine`'s
+  `canonicalPayment` never offered a force-mining payment (`rulesEngine` PR #6, same since-merged
+  status), so — separately from the discount above — no client could ever force-mine through any
+  "submit the offered candidate" path; it now falls back to a force-mining payment only when
+  nothing else is affordable. Combined with the discount: a 1-mineral item's `useSpecialDiscount:
+  true` candidate can have a printed cost of ZERO once the discount is applied, so
+  `selectConstructionPayment`/`stagedToPaymentWire` composing `{kind: 'ok', wire: [], spent: {}}` is
+  a valid, intentional result — not a bug, and not distinguishable from "not ready" by an empty
+  check alone. `SubmitOutcome` (`commandBridge.ts`) gained an optional `spent`, the exact map the
+  chosen composition drew from, precisely so a caller never has to re-derive (and risk diverging
+  from) this fact — see `08-deviations.md`'s account of the `placementDrag.ts` bug this closes.
+- **Depletion, previously collapsed to a boolean, is now the fine-grained `ResourceDepletionState`**
+  (`'NONE' | 'PARTIALLY_DEPLETED' | 'FULLY_DEPLETED'`, added to `ResourceCardState.depletionState`
+  above). `src/live/paymentClassification.ts`'s `classifyStaging` bridges the sibling `ui-console`
+  repo's new, additive `classifyPayment`/`PaymentOutcome`/`PaymentOption.depletion` exports (`core`
+  PR #3, also since merged) so `hud/**` never has to import `sc-console/core`
+  directly to answer "what would staging this many more workers onto this card actually DO to it."
+
+**Cross-repo dependency, since landed:** all three sibling-repo PRs this section depends on —
+`rulesEngine` #5, `rulesEngine` #6, `ui-console` #3 — have merged to their repos' default branches,
+and this repo's fix merged only afterwards, in that order. It was written against their contracts
+and exercised against a local sibling checkout with those branches present; it has still not been
+exercised against a deployment built from released sibling artifacts rather than local checkouts.
+`08-deviations.md` has precedent for recording a sibling-repo dependency this way (the SPO-BG-060
+fix's `sc-console/core` commit `512b40c` dependency, Iteration 4).
 
 ### `src/engine/fixtures/planetManifest.ts` — the planet directions/areaCount source of truth (Iteration 2)
 

@@ -549,6 +549,11 @@ function projectLocalPlayer(
       // (station/manifest-only planets, or a future planet the manifest hasn't covered yet).
       art: resourceCardArt(uiPlanet, areaId.areaIndex, isDepleted) ?? RESOURCE_BLANK_ART[type],
       depleted: isDepleted,
+      // (sc-boardgame/ui-browser#9) The fine-grained sibling of `depleted` above — same `cell`
+      // read, just not collapsed to a boolean, so a partial deplete can be told apart from a full
+      // one (see `ResourceDepletionState`'s doc comment, engine/types.ts). `undefined` only when
+      // the planet's depletion array didn't have an entry for this area at all.
+      depletionState: cell,
       workersPlaced: areaWorkers.get(`${areaId.planet}|${areaId.areaIndex}`) ?? 0,
     })
     // [Iteration 4, doc 03 §7] `rc.id` IS the wire `AreaResourceCardId` this card came from —

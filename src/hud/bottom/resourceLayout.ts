@@ -12,7 +12,7 @@
  * planet-by-planet (bhekarro, vyctorv, tarsonis; see 01 §5.2), so this naturally
  * matches the acceptance-list order without needing a second planet-ordering source.
  */
-import type { PlanetId, ResourceCardState, ResourceType } from '../../engine/types'
+import type { PlanetId, ResourceCardState, ResourceDepletionState, ResourceType } from '../../engine/types'
 
 export interface ResourceColumn {
   type: ResourceType
@@ -156,4 +156,49 @@ export const UNAVAILABLE_WORKER_Y_OFFSET_FRACTION = 0.15
  *  worker-pool strip height — see `UNAVAILABLE_WORKER_Y_OFFSET_FRACTION`. */
 export function unavailableWorkerYOffsetPx(stripHeightPx: number): number {
   return stripHeightPx * UNAVAILABLE_WORKER_Y_OFFSET_FRACTION
+}
+
+// ---------------------------------------------------------------------------
+// Depletion indicators (sc-boardgame/ui-browser#9) — until this fix, depletion was communicated
+// ONLY implicitly, by which jpg `resourceArtManifest.ts` picked (the `_depleted` variant, baked-in
+// banner). Shared by both the compact summary panel (one badge per type, reduced from however
+// many cards of that type exist) and the resource detail modal (one badge per card, exact state).
+// ---------------------------------------------------------------------------
+
+/** Severity ranking used to reduce several same-type cards down to the single worst state the
+ *  compact panel has room to show — `'NONE' < 'PARTIALLY_DEPLETED' < 'FULLY_DEPLETED'`. */
+const DEPLETION_SEVERITY: Record<ResourceDepletionState, number> = {
+  NONE: 0,
+  PARTIALLY_DEPLETED: 1,
+  FULLY_DEPLETED: 2,
+}
+
+/** The worst depletion state among the local player's own (non-`isDefault`, i.e. real per-planet)
+ *  cards of `type` — `'NONE'` when there are none or none are depleted. A permanent resource
+ *  (`isDefault: true`) never depletes (RES-BG-060) so it's excluded regardless of `type`, matching
+ *  `classifyStaging`'s own "isDefault stands in for permanent" convention
+ *  (`live/paymentClassification.ts`). Used by `ResourceSummaryPanel`, which aggregates by type and
+ *  has no room to show every card's own state individually. */
+export function worstDepletionOfType(cards: readonly ResourceCardState[], type: ResourceType): ResourceDepletionState {
+  let worst: ResourceDepletionState = 'NONE'
+  for (const c of cards) {
+    if (c.isDefault || c.type !== type) continue
+    const state = c.depletionState ?? 'NONE'
+    if (DEPLETION_SEVERITY[state] > DEPLETION_SEVERITY[worst]) worst = state
+  }
+  return worst
+}
+
+/** Short, human label for a depletion state — `undefined` for `'NONE'`/`undefined` (nothing to
+ *  show), so every caller's "only render a badge when this is defined" check is the same
+ *  additive-only pattern `classifyStaging`'s force-mine hint already uses. */
+export function depletionLabel(state: ResourceDepletionState | undefined): string | undefined {
+  switch (state ?? 'NONE') {
+    case 'PARTIALLY_DEPLETED':
+      return 'Partially depleted'
+    case 'FULLY_DEPLETED':
+      return 'Fully depleted'
+    default:
+      return undefined
+  }
 }

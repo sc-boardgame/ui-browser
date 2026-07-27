@@ -221,6 +221,64 @@
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
 }
 
+/* --- depletion / force-mine status (sc-boardgame/ui-browser#9) ---
+   Bottom-anchored (not top, where the card art bakes in its own printed value digit at the
+   top-right corner — see `.resource-modal__card-workers`'s comment above — and not vertically
+   centered, where the item 6C snap anchor + worker badges already sit). Two short lines at most:
+   the persistent depletion state (any mode, whenever the card actually is depleted) and, only in
+   'staging' mode, what committing the currently staged count would additionally DO to the card. */
+.resource-modal__card-status {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 0 4px;
+  pointer-events: none;
+  text-align: center;
+}
+
+.resource-modal__depletion-badge {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  padding: 1px 4px;
+  border-radius: var(--radius-sm);
+  background: rgba(11, 14, 20, 0.75);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+.resource-modal__depletion-badge--partially_depleted {
+  color: var(--depletion-partial-accent);
+}
+
+.resource-modal__depletion-badge--fully_depleted {
+  color: var(--depletion-full-accent);
+}
+
+.resource-modal__force-mine-hint {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--depletion-partial-accent);
+  background: rgba(11, 14, 20, 0.75);
+  border-radius: var(--radius-sm);
+  padding: 1px 4px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+/* The two more severe outcomes (`DOUBLE_FORCE_MINE_FULL_DEPLETE`/`ILLEGAL`) get the same "full
+   depletion" red as the persistent badge above — a single force mine (amber, the base rule
+   above) is the mild case; destroying the card or an outright server rejection are not. */
+.resource-modal__force-mine-hint--severe {
+  color: var(--depletion-full-accent);
+}
+
 /* The floating clone tracks the pointer (transform set imperatively by useDomDrag). */
 .resource-modal__worker--floating {
   position: fixed;

@@ -364,6 +364,12 @@ Four thin React **editor drivers**, each a component over a pure `core` editor m
   build command's cost can be derived from the catalog (core's `buildCostOf` — falls back to
   `undefined`, never a false zero, when it can't), passes that `Cost` into `tallyLine` so the "(need
   X mineral / Y gas)" hints render alongside the running tally while spending.
+  [sc-boardgame/ui-browser#9] also renders a `costHintLine` discount hint (new pure
+  `src/console/paymentEditorHint.ts`'s `discountHintLine`, mirroring `ui-console/src/tui/editors.ts`'s
+  `runPaymentEditor` derivation verbatim — no wording reimplemented) whenever the command itself
+  claims `useSpecialDiscount`; `undefined`, and nothing rendered, for every ordinary command. This
+  is possible only once `rulesEngine`'s `LegalCommandGenerator` actually offers the discounted
+  variant — see §11.17.
 - **`CardSetEditor.tsx`** — a checkbox list of the viewer's hand for `DiscardCombatCards`,
   preselected from the canonical set; over `cardSetChoices`/`withCards`.
 - **`RetreatEditor.tsx`** — a checkbox list of the viewer's units in the open battle's area for
@@ -855,8 +861,8 @@ manager reveal screen — and the cross-server reconnect path (a link pointing a
 different server), which is unit-tested only (`connectSubmit.test.ts`'s "reconnects when the link
 really does point at a DIFFERENT server" case).
 
-**Sibling `manager` context** (two PRs, both **open and unmerged** as of this writing — PR #8
-stacked on PR #7): the Join button now opens the client in a new tab (`window.open(url, '_blank',
+**Sibling `manager` context** (two PRs, both **since merged** — PR #7, and PR #9, the recreated
+successor of the closed stacked PR #8): the Join button now opens the client in a new tab (`window.open(url, '_blank',
 'noopener,noreferrer')`, replacing a same-tab `location.replace`) rather than navigating the
 manager's own tab away, so preparing a second seat doesn't lose the manager page; and a seat picker
 was added alongside an owner-only "Reveal join link" action for an unclaimed seat — **the seat
@@ -875,6 +881,36 @@ reconnect on a trailing-slash-only difference, reconnect for a genuinely differe
 `src/console/sessionActions.test.ts` (extended) — the `'unreachable'` outcome's notice, pinned
 alongside the pre-existing `'rejected'` case (verification-only, no behavior change). Suite:
 **117 files/2130 tests → 118 files/2151 tests** (one wholly-new file).
+
+
+### 11.17 Issue #9 (sc-boardgame/ui-browser#9) — the special-order discount hint and its `BuildFrame` banner
+
+Two small, additive console-panel changes, both client-visible plumbing for a `rulesEngine` fix
+rather than a rules fix of their own — full account, including the two sibling `rulesEngine` PRs
+this depends on, in [`08-deviations.md`](./08-deviations.md) and
+[`06-data-contracts.md`](./06-data-contracts.md).
+
+- **`PaymentEditor.tsx`'s discount hint** (§11.6 above). Before this fix, `rulesEngine`'s
+  `LegalCommandGenerator` hardcoded `useSpecialDiscount: false` on every construction command, so a
+  special Build order's `SPO-BG-060` one-resource discount could never be claimed by any command
+  this console ever built, and the hint had nothing to key off. New pure `src/console/
+  paymentEditorHint.ts` reads the command's own `useSpecialDiscount` field (never a client-side
+  guess) and, when it's `true`, renders `sc-console/core`'s `costHintLine(cost, true)` verbatim —
+  the identical wording `ui-console`'s own terminal `runPaymentEditor` shows for the same case, so a
+  player switching between this panel and the terminal sees the same thing worded the same way.
+- **`contextBanner.ts`'s `BuildFrame` case** now names a SPECIAL order and whether its discount is
+  still available (`frame.order.special`/`frame.specialDiscountUsed` — both already on the wire
+  since M10.4, just never surfaced here): `"... · special order — one resource (mineral or gas) may
+  be paid one less, once, this order"` or `"... · special order — one-resource discount already
+  used"`. An ordinary (non-special) order's banner is byte-identical to before this fix — the new
+  wording is appended only when `frame.order.special` is true.
+
+Both are read-only surfacing of a fact the wire already carries; neither adds a rule or a client-
+side judgement about legality. **Depends on `rulesEngine` PR #5** actually offering the discounted
+variant for the hint to ever have anything to key off of — that PR has since merged to
+`rulesEngine`'s `main`, which is what made this section's work live (see the cross-repo dependency
+note in `06-data-contracts.md`).
+
 ---
 
 [← 10 · Known limitations](./10-known-limitations.md) · [Overview](../ui-design.md)

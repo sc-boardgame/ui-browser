@@ -65,11 +65,14 @@ import { useDomDrag, useSnapTarget } from '../common/dnd/useDomDrag'
 import { RESOURCE_LABEL } from '../common/resourceLabels'
 import type { ResourceCardState } from '../../engine/types'
 import { useIsLiveMode } from '../../live/liveReact'
-import { groupResources, resourceFieldHeightPx, stackOffset } from './resourceLayout'
+import { classifyStaging } from '../../live/paymentClassification'
+import { depletionLabel, groupResources, resourceFieldHeightPx, stackOffset } from './resourceLayout'
 import {
+  isSevereForceMineOutcome,
   RESOURCE_MODAL_LIVE_HINT,
   RESOURCE_MODAL_STAGING_HINT,
   resourceModalMode,
+  stagingForceMineHint,
 } from './resourceModalPolicy'
 import type { ResourceModalMode } from './resourceModalPolicy'
 import './ResourceModal.css'
@@ -199,29 +202,23 @@ function DraggableWorker(props: {
  * in lands right on top of it — the reported defect. It is now horizontally CENTERED instead (see
  * ResourceModal.css's comment on the class for the full reasoning and the accepted trade-off
  * against the FIXED badge) — `top` is untouched, so it stays vertically centered on the same
- * anchor as the FIXED badge and reachable/visible on a covered card exactly as item 6C intends. */
+ * anchor as the FIXED badge and reachable/visible on a covered card exactly as item 6C intends.
+ *
+ * (sc-boardgame/ui-browser#9) Takes the WHOLE `card`, not scattered `cardId`/`cardType`/
+ * `cardValue`/`workersPlaced` fields, so it also has what `classifyStaging` needs (`card.value` =
+ * capacity, `card.workersPlaced`, `card.depletionState`, `card.isDefault`) without a longer prop
+ * list — `HeaderCard` only ever renders this when its own `card` is defined, so the prop stays
+ * non-optional here. */
 function CardSnapOverlay(props: {
-  cardId: string
-  cardType: ResourceType
-  cardValue: number
-  workersPlaced: number
+  card: ResourceCardState
   mode: ResourceModalMode
   registry: SnapRegistry
   anchorWidthPx: number
   anchorHeightPx: number
   onActiveTargetChange: (targetId: string | null) => void
 }) {
-  const {
-    cardId,
-    cardType,
-    cardValue,
-    workersPlaced,
-    mode,
-    registry,
-    anchorWidthPx,
-    anchorHeightPx,
-    onActiveTargetChange,
-  } = props
+  const { card, mode, registry, anchorWidthPx, anchorHeightPx, onActiveTargetChange } = props
+  const { id: cardId, type: cardType, value: cardValue, workersPlaced } = card
   // 'readonly' disables the anchor entirely (no drop target at all); 'staging' keeps it enabled
   // (a new pool worker can still land here — it just mutates buildStagingStore, not gameStore).
   const anchorDisabled = mode === 'readonly'
@@ -234,6 +231,11 @@ function CardSnapOverlay(props: {
   // for the `-1` (return-to-pool) call below — but `place` always takes `available`, so read it
   // here too rather than special-casing the signature.
   const workersAvailable = useGameStore((s) => s.localPlayer.workers.available)
+  // (sc-boardgame/ui-browser#9) What committing the CURRENTLY staged count would do to this card —
+  // only meaningful in 'staging' mode (every other mode never stages anything against this card).
+  // See `state/buildStaging.ts`'s header for why this is surfaced here rather than clamped there.
+  const forceMineOutcome = mode === 'staging' ? classifyStaging(card, staged) : undefined
+  const forceMineHint = stagingForceMineHint(mode, forceMineOutcome)
 
   return (
     <>
@@ -282,6 +284,37 @@ function CardSnapOverlay(props: {
           />
         </div>
       )}
+      {/* (sc-boardgame/ui-browser#9) An honest, explicit depletion indicator — until this fix,
+          depletion was communicated ONLY implicitly by which jpg `resourceArtManifest.ts` picked
+          (the baked-in "PARTIALLY DEPLETED RESOURCE" banner). Shown in EVERY mode (a depleted card
+          is depleted regardless of whether a build is being staged); the force-mine consequence
+          line below it is 'staging'-mode only, since only staging can DO anything to the card.
+          Additive: a non-depleted card with a NORMAL/no outcome renders neither line, exactly as
+          before this fix. Bottom-anchored, not top — the printed value digit is baked into the
+          card art at the top-right corner (see ResourceModal.css's `.resource-modal__card-workers`
+          comment) and the item 6C snap anchor + worker badges already occupy the vertical center. */}
+      {(depletionLabel(card.depletionState) !== undefined || forceMineHint !== undefined) && (
+        <div className="resource-modal__card-status">
+          {depletionLabel(card.depletionState) !== undefined && (
+            <span
+              className={`resource-modal__depletion-badge resource-modal__depletion-badge--${(
+                card.depletionState ?? 'NONE'
+              ).toLowerCase()}`}
+            >
+              {depletionLabel(card.depletionState)}
+            </span>
+          )}
+          {forceMineHint !== undefined && (
+            <span
+              className={`resource-modal__force-mine-hint${
+                isSevereForceMineOutcome(forceMineOutcome) ? ' resource-modal__force-mine-hint--severe' : ''
+              }`}
+            >
+              {forceMineHint}
+            </span>
+          )}
+        </div>
+      )}
     </>
   )
 }
@@ -320,10 +353,7 @@ function DetailCard(props: {
         draggable={false}
       />
       <CardSnapOverlay
-        cardId={card.id}
-        cardType={card.type}
-        cardValue={card.value}
-        workersPlaced={card.workersPlaced}
+        card={card}
         mode={mode}
         registry={registry}
         anchorWidthPx={DETAIL_CARD_WIDTH_PX}
@@ -367,10 +397,7 @@ function HeaderCard(props: {
       />
       {card && (
         <CardSnapOverlay
-          cardId={card.id}
-          cardType={card.type}
-          cardValue={card.value}
-          workersPlaced={card.workersPlaced}
+          card={card}
           mode={mode}
           registry={registry}
           anchorWidthPx={widthPx}
