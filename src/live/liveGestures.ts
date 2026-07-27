@@ -242,8 +242,16 @@ export function handleOrderStackClick(uiPlanetId: string, anchor?: ScreenAnchor)
     else openChooser(candidates, anchor)
     return true
   }
-  // follow-up: Execute / TakeEventCard for the revealed order
-  openChooser(matchRevealedFollowUp(legal).candidates, anchor)
+  // Follow-up (§3.4, and the reported defect "after an order has been revealed, clicking it again
+  // should show a dropdown with execute or take event card options"): the revealed order's two
+  // legal follow-ups. `EXEC-BG-040` normally offers BOTH `ExecuteOrder` and `TakeEventCardOption`
+  // for a revealed order, which is the chooser case the report asks for; the single-candidate case
+  // (only one of the two legal — e.g. an empty event deck) direct-submits, exactly as the reveal
+  // branch above does for its own single candidate, rather than popping a one-row menu the player
+  // must click twice through. Either way the command submitted is the server's own offer, verbatim.
+  const { candidates } = matchRevealedFollowUp(legal)
+  if (candidates.length === 1) void submitAndReport(candidates[0]!)
+  else openChooser(candidates, anchor)
   return true
 }
 

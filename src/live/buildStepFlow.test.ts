@@ -164,3 +164,66 @@ describe('handleBuildStepChange', () => {
     expect(a.clearStaging).toHaveBeenCalledTimes(1)
   })
 })
+
+// ── The owner guard against REAL wire values (live-defect triage, after Iteration 5) ───────────
+//
+// The guard `top.order.owner === view.player` was a prime suspect for the reported "the building
+// modal shows no buildings and no modules": if `OrderId.owner` and `PlayerView.player` were not
+// the same id-space, or if the seat were not what the guard assumes, the page would blank out
+// silently. These pin the answer with data captured VERBATIM from a running server
+// (schemaVersion 31, engine bf6039b) rather than from this file's abstract `'p1'`/`'p2'`:
+//
+//   GET /api/view  (seat "player2")  → "player": "player2"
+//   …its flow.stack head             → {"@kind":"MobilizeFrame",
+//                                        "order":{"owner":"player2","type":"MOBILIZE",
+//                                                 "special":false,"index":1}, …}
+//   GET /api/view  (seat "player1")  → the SAME stack, verbatim  ← `flow.stack` is GLOBAL
+//
+// So: one id-space (the leader string is both the seat name and `OrderId.owner`), and the stack
+// really is shared, which is what makes the guard necessary rather than merely defensive. The
+// modal blanking had a different cause entirely (the seat-blind legal-command cache — see
+// `live/legalCache.ts`); these tests exist so that conclusion cannot silently rot.
+describe('buildPageForStep: the owner guard against real server ids', () => {
+  /** A `BuildFrame` in the exact wire shape the server emits, owned by `owner`. */
+  function serverBuildFrame(owner: string, step: string) {
+    return {
+      '@kind': 'BuildFrame',
+      step,
+      order: { owner, type: 'BUILD', special: false, index: 1 },
+      planet: 'bhekar_ro',
+      unitsBuilt: 0,
+      baseBuilt: false,
+      buildingPurchased: false,
+      modulePurchased: false,
+      specialDiscountUsed: false,
+    }
+  }
+
+  it('derives the page for the acting seat — the leader string is one id-space', () => {
+    const view = wireViewWithFrame(serverBuildFrame('player2', 'UPGRADES'), 'player2')
+    expect(buildPageForStep(view)).toBe('UPGRADES')
+  })
+
+  it('blanks the page for the bystander seat looking at the SAME global stack', () => {
+    // Both seats' views carry this identical stack; only the owner may derive a page from it.
+    const frame = serverBuildFrame('player2', 'UPGRADES')
+    expect(buildPageForStep(wireViewWithFrame(frame, 'player2'))).toBe('UPGRADES')
+    expect(buildPageForStep(wireViewWithFrame(frame, 'player1'))).toBeNull()
+  })
+
+  it('is case- and spelling-exact — a near-miss seat id blanks the page (the failure mode)', () => {
+    // The case that WOULD have blanked a legitimate page had the two ids drifted: nothing here
+    // normalises, and nothing should. If this ever starts passing as a match, the guard has been
+    // loosened into a guess.
+    const frame = serverBuildFrame('player2', 'BASE')
+    expect(buildPageForStep(wireViewWithFrame(frame, 'Player2'))).toBeNull()
+    expect(buildPageForStep(wireViewWithFrame(frame, 'player_2'))).toBeNull()
+    expect(buildPageForStep(wireViewWithFrame(frame, 'player2'))).toBe('BASE')
+  })
+
+  it('walks all three real steps for the owning seat', () => {
+    for (const step of ['UNITS', 'UPGRADES', 'BASE'] as const) {
+      expect(buildPageForStep(wireViewWithFrame(serverBuildFrame('player1', step), 'player1'))).toBe(step)
+    }
+  })
+})

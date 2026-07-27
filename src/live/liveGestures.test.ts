@@ -1010,3 +1010,124 @@ describe('handleOrderStackClick — per-planet RevealOrder (B2, bf6039b)', () =>
     expect(submitted['type']).toBeUndefined()
   })
 })
+
+// ── Defect #6 (reported from real play): "after an order has been revealed, clicking it again ──
+// should show a dropdown modal with execute or take event card options."
+//
+// The wire data below is VERBATIM from a running server (schemaVersion 31, engine bf6039b),
+// captured immediately after a `RevealOrder` was accepted:
+//
+//   flow.stack head : {"@kind":"ExecutionFrame","current":"player2",
+//                      "revealed":{"owner":"player2","type":"MOBILIZE","special":false,"index":1}}
+//   orderStacks     : [{"key":"bhekar_ro","value":[…,{"owner":"player2"}]}]   ← token still there
+//   legal-commands  : ExecuteOrder + TakeEventCardOption, both naming that same OrderId
+//
+// Two facts this pins, both of which the affordance depends on and neither of which is obvious:
+//  1. the revealed order's token is NOT popped from `orderStacks` by the reveal, so
+//     `viewerOwnsTopOrder` still anchors the follow-up to the planet the player just clicked;
+//  2. `RevealOrder` is gone from `legal` once used, so `orderStackActionable` falls through its
+//     `reveal` branch to `follow` rather than re-submitting a reveal the engine would refuse.
+describe('handleOrderStackClick — the post-reveal follow-up chooser (defect #6)', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'player2', mapLive: true, pendingConfirm: null })
+    useLiveStore.getState().clear()
+    useChooserStore.getState().close()
+  })
+
+  const REVEALED_ORDER = { owner: 'player2', type: 'MOBILIZE', special: false, index: 1 }
+
+  /** The wire view exactly as the server renders it to the revealing seat, post-reveal. */
+  function postRevealView(): WirePlayerView {
+    return {
+      player: 'player2',
+      orderStacks: [
+        {
+          key: 'bhekar_ro',
+          value: [{ owner: 'player1' }, { owner: 'player2' }, { owner: 'player1' }, { owner: 'player2' }],
+        },
+      ],
+      state: {
+        flow: {
+          stack: [{ '@kind': 'ExecutionFrame', current: 'player2', revealed: REVEALED_ORDER }],
+        },
+      },
+    } as unknown as WirePlayerView
+  }
+
+  const EXECUTE = cmd({ '@type': 'ExecuteOrder', player: 'player2', order: REVEALED_ORDER })
+  const TAKE_EVENT_CARD = cmd({
+    '@type': 'TakeEventCardOption',
+    player: 'player2',
+    order: REVEALED_ORDER,
+  })
+
+  it('offers BOTH execute and take-event-card in the chooser, verbatim', () => {
+    useLiveStore.getState().setProjection(postRevealView(), index())
+    useLiveStore.getState().setLegal([EXECUTE, TAKE_EVENT_CARD], 1, 'player2')
+
+    const acted = handleOrderStackClick('bhekarro', { x: 120, y: 240 })
+
+    expect(acted).toBe(true)
+    const request = useChooserStore.getState().request
+    expect(request?.candidates).toEqual([EXECUTE, TAKE_EVENT_CARD])
+    // Select, never construct: the very objects the server offered.
+    expect(request?.candidates[0]).toBe(EXECUTE)
+    expect(request?.candidates[1]).toBe(TAKE_EVENT_CARD)
+    expect(request?.screenX).toBe(120)
+    expect(request?.screenY).toBe(240)
+  })
+
+  it('direct-submits when only ONE follow-up is legal — the same rule the reveal branch uses', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(postRevealView(), index())
+    useLiveStore.getState().setLegal([EXECUTE], 1, 'player2')
+
+    const acted = handleOrderStackClick('bhekarro')
+    expect(acted).toBe(true)
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit).toHaveBeenCalledWith(EXECUTE)
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  it('is inert on a planet whose top token the viewer does not own', () => {
+    const view = postRevealView() as unknown as { orderStacks: { key: string; value: unknown[] }[] }
+    view.orderStacks[0]!.value = [{ owner: 'player1' }] // p1's token on top now
+    useLiveStore.getState().setProjection(view as unknown as WirePlayerView, index())
+    useLiveStore.getState().setLegal([EXECUTE, TAKE_EVENT_CARD], 1, 'player2')
+
+    expect(handleOrderStackClick('bhekarro')).toBe(false)
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  it('is inert once the reveal is no longer pending (the frame moved on)', () => {
+    const view = postRevealView() as unknown as {
+      state: { flow: { stack: Record<string, unknown>[] } }
+    }
+    // A MobilizeFrame now sits above the ExecutionFrame — the follow-up moment has passed.
+    view.state.flow.stack = [
+      { '@kind': 'MobilizeFrame', order: REVEALED_ORDER, planet: 'bhekar_ro', recallUsed: false },
+      { '@kind': 'ExecutionFrame', current: 'player2', revealed: REVEALED_ORDER },
+    ]
+    useLiveStore.getState().setProjection(view as unknown as WirePlayerView, index())
+    useLiveStore.getState().setLegal([EXECUTE, TAKE_EVENT_CARD], 1, 'player2')
+
+    expect(handleOrderStackClick('bhekarro')).toBe(false)
+  })
+
+  it('a still-legal RevealOrder for the SAME planet wins over the follow-up branch', () => {
+    // Ordering guard: the reveal branch is checked first on purpose (a planet with an un-revealed
+    // top token must still reveal, even while some other order is mid-follow-up).
+    const revealHere = cmd({ '@type': 'RevealOrder', player: 'player2', planet: 'bhekar_ro' })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(postRevealView(), index())
+    useLiveStore.getState().setLegal([revealHere, EXECUTE, TAKE_EVENT_CARD], 1, 'player2')
+
+    expect(handleOrderStackClick('bhekarro')).toBe(true)
+    expect(useChooserStore.getState().request).toBeNull()
+    expect(submit).toHaveBeenCalledWith(revealHere)
+  })
+})
