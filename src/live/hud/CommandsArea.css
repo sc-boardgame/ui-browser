@@ -70,3 +70,48 @@
 .live-commands__toggle:hover {
   background: rgba(90, 130, 170, 0.25);
 }
+
+/**
+ * StrategyCardSetRow's open state (M11, doc 07 §4(b)) — the small in-bar menu that replaces
+ * `UseSpecializedStrategy`'s collapsed row while the player edits which combat cards to recover.
+ * Deliberately reuses `.live-commands__row`'s own button styling for Confirm/Cancel (below)
+ * instead of the console's `dm-*` classes (`DoMenu.css`) — this bar is its own self-contained
+ * stylesheet, never borrowing a console skin, the same reasoning `.live-commands__tier` already
+ * follows for its own background/border.
+ */
+.live-commands__strategy-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 220px;
+  padding: 4px 8px;
+}
+
+.live-commands__strategy-menu-hint {
+  color: #9aa7b2;
+  font: 12px/1.4 system-ui, sans-serif;
+  padding: 4px 4px;
+}
+
+.live-commands__strategy-menu-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #e8edf2;
+  font: 12px/1.4 system-ui, sans-serif;
+  padding: 4px 4px;
+  cursor: pointer;
+}
+
+.live-commands__strategy-menu-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 2px;
+}
+.live-commands__strategy-menu-actions .live-commands__row {
+  width: auto;
+  flex: 1;
+  text-align: center;
+  border: 1px solid rgba(120, 140, 160, 0.4);
+  border-radius: 4px;
+}

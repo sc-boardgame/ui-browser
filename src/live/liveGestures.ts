@@ -174,6 +174,36 @@ export function submitChosen(cmd: Command): void {
   void submitAndReport(cmd)
 }
 
+/**
+ * Submit a Strategy-family command verbatim, bypassing `submitAndReport`'s editable-aspect →
+ * `openConfirmFor` branch (Iteration 6, M11, doc 07 §4(b), README §5 decision 4). `commandsArea.ts`
+ * bends the "no editable aspect" rule for exactly two command types — `UseIndustrialStrategy`
+ * (canonical payment, submitted as offered) and `UseSpecializedStrategy` (after
+ * `live/hud/CommandsArea.tsx`'s in-bar card-set menu narrows `cards` via the pure `withCards`) —
+ * and both need a submit path that does NOT hand off to the console the way every other
+ * `editable`-aspect command does. Reusing `submitAndReport` unmodified was the M9 seam's original
+ * assumption and turned out to be wrong: it treats ANY editable-aspect command as a console-confirm
+ * candidate, which would silently reopen the console panel this whole iteration exists to close
+ * (README §5 decision 5). This mirrors the already-established precedent for skipping
+ * `openConfirmFor` on a single, deliberately-scoped gesture — `submitBuildPlacement`'s
+ * parking→map placement (doc 12-live-map.md §12.10's deviations table) — by calling `submitDirect`
+ * + `reportOutcome` directly, the same two steps `submitAndReport` takes on its own non-editable
+ * branch.
+ *
+ * Deliberately narrow: throws on any other command type rather than silently accepting one, so a
+ * future caller can't casually reuse this to skip the console confirm flow for an unrelated
+ * editable command (doc 07 §4(b) bends the rule for the Strategy family ONLY — not a general
+ * mechanism, and specifically NOT `DiscardCombatCards`, which keeps its own console editor).
+ */
+export async function submitStrategyChoice(cmd: Command): Promise<void> {
+  if (cmd['@type'] !== 'UseIndustrialStrategy' && cmd['@type'] !== 'UseSpecializedStrategy') {
+    throw new Error(`submitStrategyChoice: not a Strategy-family bend command: ${cmd['@type']}`)
+  }
+  const session = getLiveSession()
+  if (!session) return
+  reportOutcome(await submitDirect(session, cmd))
+}
+
 function openChooser(candidates: Command[], anchor?: ScreenAnchor, extraRows?: ChooserExtraRow[]): void {
   const a = anchorOr(anchor)
   useChooserStore.getState().open({ candidates, screenX: a.x, screenY: a.y, extraRows })
