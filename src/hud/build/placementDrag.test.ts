@@ -769,17 +769,76 @@ describe('releasePlacementDrag — kind: "building" (Iteration 5, doc 09 §3.5/�
     expect(useBuildStagingStore.getState().staged).toEqual({ 'res-tarsonis-1': 2 })
   })
 
-  // [Iteration 5, doc 09 §6] The alignment fix itself: a release over ANOTHER hud-modal (outside
-  // the parking rect) must snap back, not fire — this test needs a real (jsdom) DOM, unlike every
-  // other case in this file, so it opts in per-file convention via a local element.
-  it('a release over ANOTHER hud-modal (outside the parking rect) is a no-op — the doc 09 §6 alignment', () => {
-    // node environment (this file's default) has no `document` — `isSubmitReleaseNow`'s DOM branch
-    // is guarded exactly for this environment (see that function's own header) and degrades to "no
-    // other modal rects", so this case is exercised by the pure `isSubmitRelease` unit tests in
-    // `buildComposition.test.ts` instead — this comment documents why it is not duplicated here.
-    expect(typeof document).toBe('undefined')
+  // [Iteration 5, doc 09 §6 + the live defect that corrected it] The DOM half of
+  // `isSubmitReleaseNow`. This file's environment is `node` (no `document`), so the branch is
+  // driven with a minimal stub — only `querySelectorAll` and the two element members the function
+  // actually reads. That is enough to pin the one thing the pure `isSubmitRelease` tests cannot:
+  // that the FADED-BACK panels are excluded from the blocking set and the opaque ones are not.
+  describe('the .hud-modal DOM read', () => {
+    /** Install a `document` stub exposing exactly the `.hud-modal` panels described. */
+    function fakeModals(modals: { rect: DropRectLike; faded: boolean }[]): () => void {
+      const elements = modals.map((m) => ({
+        getBoundingClientRect: () => m.rect,
+        classList: { contains: (c: string) => m.faded && c === 'hud-modal--placement-drag' },
+      }))
+      const stub = { querySelectorAll: () => elements }
+      ;(globalThis as { document?: unknown }).document = stub
+      return () => {
+        delete (globalThis as { document?: unknown }).document
+      }
+    }
+
+    // The shipped Resources placement at a 1600×900 viewport (`buildLayout.ts`): left 1vw, width
+    // 27vw, top 2.5vh, height 92vh — i.e. it covers the left quarter of the MAP for almost its
+    // whole height. A planet drawn under it is a perfectly ordinary drop target.
+    const RESOURCES = { left: 16, top: 22.5, width: 432, height: 828 }
+    const OVER_RESOURCES = { x: 320, y: 540 }
+
+    it('a release over a FADED panel still fires — it is transparent and click-through', async () => {
+      const restore = fakeModals([{ rect: RESOURCES, faded: true }])
+      try {
+        fakeParkingRect({ left: 480, top: 22.5, width: 608, height: 378 })
+        useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+        useLiveStore.getState().setLegal([PURCHASE_BUILDING], 1, 'p1')
+        const { session, submit } = fakeSession({ ok: true, events: [] })
+        setLiveSession(session)
+
+        await releasePlacementDrag(OVER_RESOURCES.x, OVER_RESOURCES.y)
+
+        expect(submit).toHaveBeenCalledTimes(1)
+        expect(useBuildStore.getState().items).toEqual([])
+      } finally {
+        restore()
+      }
+    })
+
+    it('a release over an OPAQUE panel still snaps back — doc 09 §6 is intact', async () => {
+      const restore = fakeModals([{ rect: RESOURCES, faded: false }])
+      try {
+        fakeParkingRect({ left: 480, top: 22.5, width: 608, height: 378 })
+        useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+        useLiveStore.getState().setLegal([PURCHASE_BUILDING], 1, 'p1')
+        const { session, submit } = fakeSession({ ok: true, events: [] })
+        setLiveSession(session)
+
+        await releasePlacementDrag(OVER_RESOURCES.x, OVER_RESOURCES.y)
+
+        expect(submit).not.toHaveBeenCalled()
+        expect(useBuildStore.getState().items).toEqual([parkedBuilding])
+      } finally {
+        restore()
+      }
+    })
   })
 })
+
+/** The shape `isSubmitReleaseNow` reads off a `.hud-modal` element (a `DOMRect` subset). */
+interface DropRectLike {
+  left: number
+  top: number
+  width: number
+  height: number
+}
 
 const PURCHASE_MODULE = cmd({
   '@type': 'PurchaseBuildingOrModule',

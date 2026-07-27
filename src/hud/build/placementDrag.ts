@@ -55,7 +55,12 @@
  *    Building modal could still hit whatever scene target happens to sit underneath it); `worker`
  *    swaps its inverted-rect-only check for the same shared predicate. Both changes are STRICTLY
  *    SAFER (fewer releases fire, never more) — see the pure `isSubmitRelease` in
- *    `buildComposition.ts` for the tested logic. `unit`/`base` are UNCHANGED (still pure raycast,
+ *    `buildComposition.ts` for the tested logic. **Corrected after a live defect report:** it was
+ *    "strictly safer" and also strictly WRONG for the real geometry — the three panels that can be
+ *    mounted during a placement drag all fade to `opacity: 0.18` + `pointer-events: none` for the
+ *    duration of the gesture (so the player can aim at the board through them) and between them
+ *    cover most of the viewport, so a well-aimed drop was silently discarded. `blockingModalRects`
+ *    now excludes the faded panels; see its doc comment. `unit`/`base` are UNCHANGED (still pure raycast,
  *    no rect gate) — the doc's own §6 recommendation names only workers/transports/buildings/
  *    modules, and a raycast-resolved area drop already requires landing ON a real registered
  *    target, which a DOM modal essentially never overlaps in practice for those two.
@@ -83,9 +88,10 @@ import { setPlacementGround, usePlacementStore } from '../../state/placementStor
 import type { PlacementDrag } from '../../state/placementStore'
 import type { BuildDragApi } from './buildDragApi'
 import { useBuildStore } from './buildStore'
-import { isSubmitRelease } from './buildComposition'
-import type { DropRect, PlacedItem } from './buildComposition'
+import { blockingModalRects, isSubmitRelease } from './buildComposition'
+import type { DropRect, PlacedItem, PlacementModalRect } from './buildComposition'
 import { getParkingDropElement } from './parkingDropTarget'
+import { PLACEMENT_DRAG_MODAL_CLASS } from './placementModalClass'
 import { buildingCost, moduleCost, unitCostFromTracks } from './buildCost'
 import type { ModuleType } from './moduleMarkerIcons'
 import type { Race, RaceBuildCosts, ResourceCost } from '../../engine/types'
@@ -140,6 +146,13 @@ export function isClickNotDrag(dx: number, dy: number): boolean {
  * inside its outer panel — is judged the SAME way it always was, by the drop-rect test alone; only
  * a genuinely DIFFERENT modal counts as "another modal").
  *
+ * [LIVE DEFECT FIX, reported after Iteration 5] Each collected panel now carries whether it is
+ * FADED BACK for the drag in flight (`PLACEMENT_DRAG_MODAL_CLASS`), and `blockingModalRects`
+ * drops those before the rect test — a panel at `opacity: 0.18` with `pointer-events: none`, put
+ * there so the player can aim at the board through it, must not then swallow the aimed release.
+ * See `blockingModalRects`' own doc comment in `buildComposition.ts` for the full story and for
+ * why doc 09 §6's intent survives intact.
+ *
  * Guarded for two environments this file's tests exercise, neither of which has a real DOM:
  *  - the default `node` vitest environment (`document` doesn't exist at all) — early-returns no
  *    modal rects, matching every pre-existing `releaseWorkerPlacement` test's expectations exactly
@@ -151,15 +164,23 @@ export function isClickNotDrag(dx: number, dy: number): boolean {
 function isSubmitReleaseNow(clientX: number, clientY: number): boolean {
   const parkingEl = getParkingDropElement()
   const parkingRect: DropRect | null = parkingEl?.getBoundingClientRect() ?? null
-  const otherModalRects: DropRect[] = []
+  const otherModals: PlacementModalRect[] = []
   if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
     const parkingModalEl =
       parkingEl && typeof parkingEl.closest === 'function' ? parkingEl.closest('.hud-modal') : null
     document.querySelectorAll('.hud-modal').forEach((el) => {
-      if (el !== parkingModalEl) otherModalRects.push(el.getBoundingClientRect())
+      if (el === parkingModalEl) return
+      const rect = el.getBoundingClientRect()
+      otherModals.push({
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+        fadedForPlacementDrag: el.classList.contains(PLACEMENT_DRAG_MODAL_CLASS),
+      })
     })
   }
-  return isSubmitRelease(parkingRect, otherModalRects, clientX, clientY)
+  return isSubmitRelease(parkingRect, blockingModalRects(otherModals), clientX, clientY)
 }
 
 /** `pointermove` body: refresh the module-level ground ref the scene's `BuildPlacementLayer` reads

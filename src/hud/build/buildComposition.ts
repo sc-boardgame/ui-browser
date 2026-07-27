@@ -151,8 +151,48 @@ export function placedItemsToBuildItems(items: PlacedItem[]): BuildItem[] {
 // out explicitly in the commit message and `10-known-limitations.md`, per the doc's own
 // instruction, rather than slipping it in silently.
 
+/**
+ * One currently-mounted `.hud-modal` panel, as `isSubmitReleaseNow` (`placementDrag.ts`) reads it
+ * off the DOM: its screen rect plus whether it is FADED BACK for the placement drag in flight
+ * (i.e. carries `PLACEMENT_DRAG_MODAL_CLASS`).
+ */
+export interface PlacementModalRect extends DropRect {
+  /** True while this panel carries `hud-modal--placement-drag` — `opacity: 0.18` AND
+   *  `pointer-events: none` for the duration of exactly this gesture (`Modal.css`). */
+  fadedForPlacementDrag: boolean
+}
+
+/**
+ * The modal rects that may legitimately SWALLOW a placement release — every mounted panel EXCEPT
+ * the ones faded back for the drag in flight.
+ *
+ * [Live defect, reported after Iteration 5 — the correction to doc 09 §6] §6's rule ("a release
+ * over another modal snaps back") was written to protect against a mis-aimed drag overshooting
+ * onto a neighbouring panel, which is right — but it was applied to EVERY mounted `.hud-modal`,
+ * and during a placement drag all three panels that can be mounted (Resources, Parking, Building)
+ * apply `PLACEMENT_DRAG_MODAL_CLASS` and become transparent and click-through *precisely so the
+ * player can see and aim at the board underneath them* (doc 04 §4.2 — "the three panels recede
+ * while the model emerges over the board"). Their placements (`buildLayout.ts`) tile ~27vw of the
+ * left edge and ~26vw of the right edge at 92vh each, plus 38vw × 42vh across the centre-top: with
+ * them counted as blockers, the surface that could actually fire a build shrank to the narrow
+ * centre-bottom band, and a perfectly-aimed drop onto a planet anywhere else was discarded
+ * SILENTLY — no toast, no snap-back message, nothing (`releaseWorkerPlacement` and friends return
+ * before they reach any reporting path).
+ *
+ * A panel that is invisible and non-interactive for the whole gesture is not something the drag
+ * can "overshoot onto"; it is a window onto the map. §6's intent is preserved exactly for any
+ * panel that is NOT faded — an ordinary opaque modal still snaps the release back.
+ */
+export function blockingModalRects(
+  modals: readonly PlacementModalRect[],
+): DropRect[] {
+  return modals.filter((m) => !m.fadedForPlacementDrag)
+}
+
 /** True when `(clientX, clientY)` should SUBMIT a parked item's placement (fire the build): the
- *  point is outside `parkingRect` AND not inside any of `otherModalRects`. `parkingRect === null`
+ *  point is outside `parkingRect` AND not inside any of `otherModalRects` (which the caller has
+ *  already narrowed to the genuinely blocking ones — see {@link blockingModalRects}).
+ *  `parkingRect === null`
  *  (no parking modal mounted right now — defensive; the modal is mounted for the whole duration of
  *  a placement drag) degrades to "cannot tell, so never fire" — the same conservative fallback
  *  `releaseWorkerPlacement`'s pre-existing `!rect` check already had. Pure: both rect lists are
