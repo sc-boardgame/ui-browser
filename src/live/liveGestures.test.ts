@@ -345,6 +345,8 @@ describe('liveAcceptsUnitDrop drives useUnitDropHighlight\'s per-member legal-de
       planetIdMap: PLANET_ID_MAPPING,
       layout: {} as ProjectionIndex['layout'],
       resourceCardIdByUiId: new Map(),
+      baseIdByUiPlanet: new Map(),
+      transportIdByUiMarker: new Map(),
     }
   }
 
