@@ -139,6 +139,37 @@ documented themselves in the same commits:
 Measured on `main` at commit `5b4b1af`: **2130 tests / 117 files** — see the `npm test` note and
 [`ui-design/09-testing.md`](./ui-design/09-testing.md) for the bridging detail.
 
+**Seat joining** (`ConnectBar.tsx`'s seat-token box, this branch, on top of the `main` baseline
+above) now accepts the sibling `manager`'s full join link, not just a bare bearer token — enabling
+"prepare a second seat in the manager without joining it, then add it in the already-open browser
+window by pasting its key." The second-seat machinery itself was already correct:
+`sessionActions.ts`'s `addSeat` (§11.4) skips `resetView`/`refreshViewFresh` for a non-first seat
+but still calls `syncSeatMeta`, and both `SeatOutcome` failure paths already push a notice
+`ConnectBar` renders — none of that changed. The actual defect: the box's input field only ever
+accepted a bare token, while the manager's `buildPlayUrl` — the only artifact it can hand a player,
+including its new owner-only "reveal join link" — only ever produces a full `/join#b=…&t=…&p=…` URL;
+pasting it sent the whole URL as the credential, the server 401'd, and the user saw a misleading
+"auth error: token rejected" with no seat added. New `src/console/seatInputParse.ts` classifies a
+paste as token / link / invalidLink / empty, reusing the `/join` handoff's own
+`src/join/joinHandoff.ts`'s `parseJoinFragment` (§11.14 above) rather than adding a second parser;
+`connectSubmit.ts`'s new `planSeatLinkSubmit` decides whether the link's decoded `baseUrl` needs a
+`connect()` first, comparing both sides with trailing-slash normalization (without it, a typed
+`http://host` vs. a link's decoded `http://host/` would reconnect and silently wipe seat 1 on
+exactly the same-game-second-seat case this exists for). `ConnectBar.tsx` wires both and clears the
+input after every attempt. Verified live against a real Java server + Vite dev server + headless
+Chromium, including reproducing the original failure with the fix reverted; NOT verified live: the
+manager's own reveal UI, or the cross-server reconnect path (unit-tested only). The sibling
+`manager` repo has two OPEN, not-yet-merged PRs providing the other half of this flow: the Join
+button now opens the client in a new tab (PR #7) and a seat picker plus an owner-only "reveal join
+link" for an unclaimed seat were added (PR #8, stacked on #7) — the seat stays unclaimed when
+revealed, which is what makes it "prepared, not joined" (picking up an already-picked seat via
+"Take seat" is open to any player, not owner-gated; only the reveal itself is owner-only). The
+manager also emits a copyable `sc-console --base … --token …` command for the terminal client. Test
+count: 117 files/2130 tests → **118 files/2151 tests**, unchanged by merging the docs-only backfill
+above (re-measured on the merged branch). See
+[`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md) §11.16 for the full as-built
+detail.
+
 ## What this project is
 
 `ui-browser` is a **visual + interaction prototype of the main screen** of a digital
@@ -168,11 +199,14 @@ npm install
 npm run dev          # Vite dev server
 npm run build         # tsc -b && vite build — must be clean (no type errors)
 npm run lint           # oxlint — should print nothing on success
-npm test                # vitest run — 117 files, 2130 tests, all should pass (measured on
-                         # `main` at 5b4b1af; 109 files/1998 tests was the prior measurement, on
-                         # feat/iteration5 when this file's own Iteration-5 docs pass, b706bb3, was
-                         # written — see the interim-work paragraph above and 09-testing.md for the
-                         # 1998→2130 bridge; post-Iteration-4: z-axis-removal/per-leader-order-marker
+npm test                # vitest run — 118 files, 2151 tests, all should pass (measured on
+                         # `fix/connectbar-seat-join` after merging `main`'s post-Iteration-5 docs
+                         # backfill; `main`'s own baseline, unchanged by that docs-only merge, is
+                         # 117 files/2130 tests at 5b4b1af; 109 files/1998 tests was the prior
+                         # measurement, on feat/iteration5 when this file's own Iteration-5 docs pass,
+                         # b706bb3, was written — see the interim-work paragraph above and
+                         # 09-testing.md for the 1998→2130 bridge; post-Iteration-4:
+                         # z-axis-removal/per-leader-order-marker
                          # (55 files/697 tests), planet/combat-card/resource-card art coverage (57
                          # files/789 tests), then THREE order-marker REGRESSION fixes — wrong-
                          # shaped defend.jpg, a Mengsk-only fallback that broke ownership again,
@@ -202,7 +236,13 @@ npm test                # vitest run — 117 files, 2130 tests, all should pass 
                          # own docs pass, a labels fix, the event feed re-keyed on the game, an
                          # order-reveal regression fix, and a new legalcmd Overview screen +
                          # Bugreport tab — see this file's interim-work paragraph above and
-                         # 09-testing.md) land at the measured **117 files/2130 tests** above)
+                         # 09-testing.md) land at the measured **117 files/2130 tests** above.
+                         # This branch's seat-joining fix (see the interim-work paragraph above and
+                         # 11-console-panel.md §11.16) then adds one wholly-new test file
+                         # (`seatInputParse.test.ts`) plus `connectSubmit.test.ts`/
+                         # `sessionActions.test.ts` extended, landing at the measured
+                         # **118 files/2151 tests** above — re-verified unchanged after merging
+                         # `main`'s docs-only backfill.
 ```
 
 Toolchain (from `package.json`, `"version": "0.0.0"`, no `engines` pin): React 19.2, `three` 0.185,
@@ -586,7 +626,24 @@ src/
                                        Overview (ScreenTabs+ScreenView, demoted); ConnectBar +
                                        useStatusLine are persistent chrome across all tabs
     ConnectBar.tsx + .css              — base URL / add-seat / seat switch / hotseat / connection
-                                         indicator / resync / notices
+                                         indicator / resync / notices. The seat-token box now
+                                         accepts three shapes of paste (a bare token, the manager's
+                                         full `/join` link, or a bare fragment) via new
+                                         `seatInputParse.ts`; `connectSubmit.ts`'s new
+                                         `planSeatLinkSubmit` decides whether a link's own baseUrl
+                                         needs a `connect()` first — see below and
+                                         [ui-design/11-console-panel.md](./ui-design/11-console-panel.md)
+                                         §11.16
+    seatInputParse.ts                     — [NEW] classifies a seat-token-box paste as
+                                         token/link/invalidLink/empty, reusing
+                                         `../join/joinHandoff.ts`'s `parseJoinFragment` (one place
+                                         that decides what a valid handoff looks like, not two)
+    connectSubmit.ts                      — pure `planSeatSubmit` (pre-existing: re-commits the URL
+                                         field before an "add seat" click when it differs from the
+                                         committed baseUrl); gained `planSeatLinkSubmit` — the
+                                         link-paste counterpart, comparing the link's own decoded
+                                         `baseUrl` against the CURRENTLY committed one with
+                                         trailing-slash normalization on both sides
     useStatusLine.ts                    — shared live status-line header (round/phase/turn/seat/
                                           connection), independent of `store.view`
     EventFeed.tsx + .css                  — live event narration via `formatEvent`, dimmed seq

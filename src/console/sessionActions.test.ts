@@ -161,11 +161,18 @@ describe('sessionActions.addSeat', () => {
     expect(useConsoleStore.getState().notices.at(-1)).toMatch(/auth error/)
   })
 
-  it('reports "unreachable" — NOT "rejected" — when the server could not be reached at all', async () => {
+  it('reports "unreachable" — NOT "rejected" — when the server could not be reached at all, and '
+    + 'still surfaces a notice (never a silent failure)', async () => {
     // The distinction is what stops restoreConnection from erasing a freshly-handed-off seat on a
     // CORS failure or a pod restart. See sessionActions.restoreConnection below.
     const f = makeFakes({ t1: 'player1' }, undefined, 't1')
     await expect(addSeat(f.session, 't1')).resolves.toBe('unreachable')
+    // Every SeatOutcome branch pushes a notice via the same noticeForError/pushNotice call, so a
+    // rejected OR unreachable add-seat is always visible in the console's notices strip, never a
+    // silent no-op — this pins that for 'unreachable' specifically (the 'rejected' case is pinned
+    // by the "maps an unresolvable token..." test just above).
+    expect(useConsoleStore.getState().notices).toHaveLength(1)
+    expect(useConsoleStore.getState().notices.at(-1)).toBeTruthy()
   })
 })
 

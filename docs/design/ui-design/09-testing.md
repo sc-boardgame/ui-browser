@@ -9,12 +9,18 @@
   needed — none currently is. `globals: false`, so every test file imports `describe`/`it`/`expect`
   from `'vitest'` explicitly.
 - **Run**: `npm test` (→ `vitest run`) or `npm run test:watch`.
-- **Current status** (verified by running the suite on `main` at commit `5b4b1af`):
-  **117 test files, 2130 tests, all passing.** The prior measurement, **109 test files, 1998
+- **Current status** (verified by running the suite on `fix/connectbar-seat-join` after merging
+  `main`'s post-Iteration-5 docs backfill, PR #17): **118 test files, 2151 tests, all passing.**
+  `main`'s own baseline — unchanged by that backfill, which was documentation-only — is measured at
+  commit `5b4b1af` as **117 test files, 2130 tests**; the prior measurement, **109 test files, 1998
   tests**, was taken on `feat/iteration5` when this file's own Iteration-5 pass (`b706bb3`) was
-  written; see the end of this section for the bridging detail on how the count grew from there
-  to the current total, none of it folded into a numbered iteration. The growth chain below stops
-  narrating in detail at
+  written; see the end of this section for the bridging detail on how the count grew from there to
+  that 117/2130 total, none of it folded into a numbered iteration. This branch's own seat-joining
+  fix (see [`11-console-panel.md`](./11-console-panel.md) §11.16) then added one wholly-new file
+  (`seatInputParse.test.ts`) and extended `connectSubmit.test.ts`/`sessionActions.test.ts` on top of
+  that 117/2130 baseline, landing at the measured **118 files / 2151 tests** above — re-verified
+  unchanged after merging `main`'s docs-only backfill, since it touched no test file. The growth
+  chain immediately below stops narrating in detail at
   Iteration 4's **96 files / 1614 tests** landing; see the Iteration 5 paragraph immediately after
   it, and `docs/design/summarization.md`, for what closed the gap to the current total. (Iteration
   1 was 14 files / 97 tests — Iteration 2 added 7 files: 6 new
