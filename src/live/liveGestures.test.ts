@@ -271,7 +271,7 @@ function recordingSession(result: SubmitResult) {
   return { session: { submit } as never, submit }
 }
 
-describe('submitBuildPlacement (M4, parking space → map)', () => {
+describe('submitBuildPlacement (M4, staging → map)', () => {
   beforeEach(() => {
     useChooserStore.getState().close()
     useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })

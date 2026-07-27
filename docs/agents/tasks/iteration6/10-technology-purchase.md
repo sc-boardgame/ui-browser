@@ -1,8 +1,8 @@
 # 10 — Stream H: technology purchase through the build overlay
 
 **Goal.** During a Research order's `TECHNOLOGY` step, the right-hand modal lists the technology
-cards on offer. Drag one into the parking space, pay for it by staging workers onto resource cards
-exactly as for a unit, drag it out of the parking space, and a real `PurchaseTechnology` is
+cards on offer. Drag one into the staging area, pay for it by staging workers onto resource cards
+exactly as for a unit, drag it out of the staging area, and a real `PurchaseTechnology` is
 submitted. One overlay, one cart, one payment system — for builds *and* research.
 
 **The thesis:** this is mostly a **generalization**, not a new subsystem. The overlay already
@@ -23,7 +23,7 @@ adds a seventh kind and a second frame that can drive the page. The genuinely ne
 | Draggable source tile with flat art | `hud/build/ImageTile.tsx` | **Yes** — it already accepts every non-`unit` kind plus a `src` |
 | Parked-item rendering | `buildModels.tsx`'s `ModelView` | One new early-return branch, same shape as `'building'` |
 | Worker staging → payment | `state/buildStagingStore.ts`, `live/buildPayment.ts`'s `stagedToPaymentWire` | **Yes, unchanged** |
-| "Released outside the parking rect ⇒ submit" | `hud/build/placementDrag.ts`'s `isSubmitRelease` | **Yes** — technology has no map target, so it is the `BuildWorkers`/building/module shape, not the unit/base one |
+| "Released outside the staging rect ⇒ submit" | `hud/build/placementDrag.ts`'s `isSubmitRelease` | **Yes** — technology has no map target, so it is the `BuildWorkers`/building/module shape, not the unit/base one |
 | Cart rollback on rejection | `buildStore.restoreItem` | **Yes** |
 | Page-change clearing | `live/buildStepFlow.ts`'s `handleBuildStepChange` | **Yes**, once the page type widens |
 
@@ -329,7 +329,7 @@ copied from `submitPurchaseBuildingOrModulePlacement` — which is already the "
 composed payment, reports the outcome to the caller so the cart can roll back" shape:
 
 ```
-release outside the parking rect (isSubmitRelease)
+release outside the staging rect (isSubmitRelease)
   → matchPurchaseTechnology(legal, { technologyId })     // select, never construct
   → 0  ⇒ honest toast, item restored
   → >1 ⇒ chooser (defensive only — one id names one technology)
@@ -558,7 +558,7 @@ Technologies are `CardId`s, so they fit the existing card model with no new comp
 | `itemCost` for a `technology` sums the **offered command's payment**, not a name→cost lookup | `buildCost.test.ts` | pure, extend — pins §5's counter-intuitive rule |
 | Two same-named technologies at different costs resolve to their **own** offered costs | `buildCost.test.ts` | pure, new — the shipped `Cloaking Field` case |
 | `printedName === techName` for every technology card in the catalog | `projectCatalog`-adjacent | new — pins §5.1's identity assumption |
-| Parking a second technology **replaces** the first rather than appending | `buildComposition.test.ts` | pure, new — pins §3.3 |
+| Staging a second technology **replaces** the first rather than appending | `buildComposition.test.ts` | pure, new — pins §3.3 |
 | No discount affordance renders on the Technology page; no arithmetic subtracts from a cost | review check | pins §5.0 |
 | **Id-space pin (1→2)**: a technology offered by `legal` resolves to exactly one `CardDef` | new, mirroring `unitDefSpaces.test.ts` | pure — §5.1's trap |
 | **Id-space pin (2→3)**: that `CardDef`'s printed name matches exactly one art-manifest entry | same file | pure — §5.1 |

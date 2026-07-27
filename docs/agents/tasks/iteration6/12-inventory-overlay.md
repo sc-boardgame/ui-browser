@@ -10,7 +10,7 @@ Three panels, renamed and re-tiled:
 | Was | Now | Change |
 |---|---|---|
 | Resources modal (left, 27vw) | **Resources** | Narrower — it only ever needs two cards' width |
-| Parking Space (centre-top, 38vw × 42vh) | **Staging** | Renamed, shorter, moved left against Resources |
+| Staging (centre-top, 38vw × 42vh) | **Staging** | Renamed, shorter, moved left against Resources |
 | Building modal (right, 26vw) | **Inventory** | Widened, and completely restructured into 3 fixed pages |
 
 ---
@@ -51,8 +51,8 @@ total cost against their resources. This is a genuinely useful planning tool and
 to allow.
 
 This **extends** the Iteration-4 follow-up's *"always allow, but show it's illegal"* reversal
-(`10-known-limitations.md`, the parking row) from "always allow the drag start" to "always allow the
-drag start **and** the parking". The submit boundary is unchanged and is where legality has always
+(`10-known-limitations.md`, the staging row) from "always allow the drag start" to "always allow the
+drag start **and** the staging". The submit boundary is unchanged and is where legality has always
 actually lived:
 
 - **Drag into Staging** — allowed for any unlocked tile, any time. Mutates only client-local
@@ -119,11 +119,11 @@ bar-aware bottom.
 
 ### 2.2 Staging — renamed, shorter, moved left
 
-**A rename with real reach.** `ParkingSpaceModal.tsx`, `ParkingCanvas.tsx`, `parkingDropTarget.ts`,
-`parkingDraggability.ts`, `getParkingDropRect`, `PARKING_PLACEMENT`, every `parking-modal__*` CSS
-class, and the `'toParking'` drag-target discriminator in `buildDragApi.ts`. Do it as **one
-mechanical commit with no behaviour change**, before the structural work — a rename tangled into a
-redesign is unreviewable.
+**A rename with real reach.** `ParkingSpaceModal.tsx` → `StagingModal.tsx`, `ParkingCanvas.tsx` → `StagingCanvas.tsx`, `parkingDropTarget.ts` → `stagingDropTarget.ts`,
+`parkingDraggability.ts` → `stagingDraggability.ts`, function/variable names (`getParkingDropRect` → `getStagingDropRect`, `PARKING_PLACEMENT` → `STAGING_PLACEMENT`, etc.), every `parking-modal__*` CSS
+class → `staging-modal__*`, and the `'toParking'` drag-target discriminator → `'toStaging'`. Rename completed as **one
+mechanical commit with no behaviour change** — a rename tangled into a
+redesign would be unreviewable.
 
 Then: reduce the height (42vh today) and move it left so it sits against Resources.
 
@@ -246,7 +246,7 @@ why the tile shows *"Max Level"* instead of a cost.
 
 Everything needed exists and must be reused rather than reinvented:
 
-- Icons: `ParkingSpaceModal.tsx:66-67`'s `/assets/resources/crystal-blank.png` and
+- Icons: `StagingModal.tsx:66-67`'s `/assets/resources/crystal-blank.png` and
   `gas-blank.png` — the "small resource icons from the Staging area".
 - Colours: `--resource-crystal-accent` (`#35c7e6`) and `--resource-gas-accent` (`#3fbf5a`)
   (`index.css`). Not new literals.

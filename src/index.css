@@ -21,7 +21,7 @@
      `hud/build/buildLayout.ts`'s `BUILDING_PLACEMENT`/`RESOURCE_BUILD_PLACEMENT` (as an explicit
      `bottom` placement field) and by this file's own `--modal-h` below (the STANDALONE resource
      modal, which has no `placement` override at all). Deliberately NOT applied to
-     `PARKING_PLACEMENT` — Stream D leaves the Parking/Staging modal's height and drag band
+     `STAGING_PLACEMENT` — Stream D leaves the Parking/Staging modal's height and drag band
      untouched; Stream J (doc 12 §2.2) re-tiles it deliberately, later. */
   --hud-safe-bottom: calc(var(--bottom-h) + 8px);
 

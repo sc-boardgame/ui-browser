@@ -49,10 +49,10 @@ command, in five commits. The resource detail modal now opens together with the 
 open/ownership bit lifted into `uiStore`); the per-leader worker/transport/building marker scans —
 long documented in this codebase as git-lfs placeholders that "won't decode," which turned out to
 be false — are offline-processed (`scripts/buildArtCrop.mjs`) into real front-face-only,
-background-keyed icons; the parking modal's cost strip splits into **Requested**/**Available** and
+background-keyed icons; the staging modal's cost strip splits into **Requested**/**Available** and
 the blue resource is called **Minerals** everywhere the player sees it
 (`src/hud/common/resourceLabels.ts`), backed by a new client-local `buildStagingStore`; and
-dragging a parked unit across the parking-modal/map portal boundary now submits a real `BuildUnit`,
+dragging a staged unit across the parking-modal/map portal boundary now submits a real `BuildUnit`,
 its payment composed from workers staged onto resource cards while the overlay is open. A live
 end-to-end run against a real server (not just mock fixtures/screenshots) surfaced two real defects
 invisible to every unit test and screenshot: a `flow.stack` head/tail inversion (fixed in the
@@ -108,9 +108,9 @@ that the proxy was permanent architecture. Five defects found by actually using 
 against a live server (branch `fix/build-payment-parking`) are already folded into
 [`ui-design/13-build-modal.md`](./ui-design/13-build-modal.md) §13.8/§13.8.1 and
 [`ui-design/08-deviations.md`](./ui-design/08-deviations.md) by the same commits that made them
-(per-player `buildingLevels` now gates which units a track offers; the parking-drag gate was
+(per-player `buildingLevels` now gates which units a track offers; the staging-drag gate was
 reversed to "always allow, but show it's illegal"; an illegal parking→map drop now actually toasts
-instead of failing silently; `BuildWorkers`/`BuildTransport` are real parking-space gestures too);
+instead of failing silently; `BuildWorkers`/`BuildTransport` are real staging gestures too);
 four smaller defects from the same branch — an overpaid `BuildUnit` that used to bounce server-side,
 a staged-worker badge covering a resource card's own printed value, a faded-but-still-hit-tested
 build/parking panel swallowing a placement release meant for the map underneath it, and a dragged
@@ -977,13 +977,13 @@ src/
                                      follow-up / place base / build-unit drop) + submitDirect
                                      outcome classifier; presence-of-legal-command ONLY.
                                      [sc-boardgame/ui-browser#9] `SubmitOutcome` gained an optional
-                                     `spent`, populated ONLY by the five parking-space submit
+                                     `spent`, populated ONLY by the five staging submit
                                      functions below that compose a payment from
                                      `buildStagingStore` — the exact ui-card-id→amount map
                                      `selectConstructionPayment` drew the accepted payment from, so
                                      `placementDrag.ts` never has to (and can't safely) recompute it
     liveGestures.ts, liveReact.ts — the scene/hud-facing surface (getState actions + hooks).
-                                     [sc-boardgame/ui-browser#9] the five parking-space submit
+                                     [sc-boardgame/ui-browser#9] the five staging submit
                                      functions (`submitBuildPlacement`/`submitBuildWorkersPlacement`/
                                      `submitBuildTransportPlacement`/
                                      `submitPurchaseBuildingOrModulePlacement`/
@@ -1162,7 +1162,7 @@ traversal. The one reverse lookup a composed `BuildUnit` payment needs
 units and `LocalPlayerState.buildableUnits`/`Catalog.units` must key on the SAME id space — the RAW
 wire unit id (`terran_marine` in live mode) — never a race-stripped bare id. A prior version of
 `projectCatalog.ts` minted the stripped id (`marine`) for `buildTracks` only, which silently
-diverged from every other consumer and made a unit parked via the Building modal undraggable to the
+diverged from every other consumer and made a unit staged via the Building modal undraggable to the
 map (its draggable gate was unconditionally false) while every unit test passed. The bare
 model-registry id (`wireUnitTypeToDefId`'s output, e.g. `marine` — the id `scene/map/tokens/
 unitModels.ts`'s `UNIT_MODEL_DEFS` keys on) still exists, but is now stripped at exactly ONE point:
@@ -1251,7 +1251,7 @@ camera constants (`CAMERA_FOV_DEG=40`, `CAMERA_TILT_DEG=60`, min/max distance `4
 | Route a map gesture through the console's confirm/payment flow (Phase 3) | `src/live/confirmHandoff.ts` (`openConfirmFor`) + `consoleStore.pendingConfirm` + `DoMenu.tsx`'s mailbox-sourced confirm |
 | Change the Build overlay (Building modal / Parking-space modal), its cart, or its 3D model resolution (Iteration 4) | `src/hud/build/` (see [ui-design/13-build-modal.md](./ui-design/13-build-modal.md)) — `BuildOverlay.tsx` (mount point + resource-modal coupling), `buildStore.ts`/`buildComposition.ts`/`buildCost.ts` (the cart), `BuildingModal.tsx`/`ParkingSpaceModal.tsx`/`ParkingCanvas.tsx`/`ImageTile.tsx`/`ModelTile.tsx`/`buildModels.tsx` (rendering), `buildAssets.ts` (asset paths, incl. the processed-icon resolvers) |
 | Change the build-payment staging (Requested/Available, Minerals terminology) | `src/hud/common/resourceLabels.ts` (`RESOURCE_LABEL`), `src/state/{buildStagingStore,buildStaging}.ts` (the staging map), `src/hud/bottom/resourceModalPolicy.ts` (`mock`/`staging`/`readonly` mode), `src/hud/build/buildResources.ts` (`availableFromStaging`), `src/live/buildPayment.ts` (`stagedToPaymentWire`) — see [ui-design/08-deviations.md](./ui-design/08-deviations.md) |
-| Change the parking-space → map unit-placement drag, or add a second DOM→scene drop (Iteration 4, item 5) | `src/state/placementStore.ts` (state), `src/hud/build/placementDrag.ts` (hud-side glue) + `BuildDragContext.tsx`'s `target` discriminator, `src/live/buildDrop.ts`'s `resolveBuildPlacementTarget` + `src/live/liveGestures.ts`'s `submitBuildPlacement`, `src/scene/map/BuildPlacementLayer.tsx` + `tokens/PendingUnitTokens.tsx` (render) — read [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) §3.7 first, which now records the decision this drop made |
+| Change the staging → map unit-placement drag, or add a second DOM→scene drop (Iteration 4, item 5) | `src/state/placementStore.ts` (state), `src/hud/build/placementDrag.ts` (hud-side glue) + `BuildDragContext.tsx`'s `target` discriminator, `src/live/buildDrop.ts`'s `resolveBuildPlacementTarget` + `src/live/liveGestures.ts`'s `submitBuildPlacement`, `src/scene/map/BuildPlacementLayer.tsx` + `tokens/PendingUnitTokens.tsx` (render) — read [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) §3.7 first, which now records the decision this drop made |
 | Process a new per-leader marker scan into a UI-ready icon (Iteration 4) | `scripts/buildArtCrop.mjs` (`sharp`-based front-face-only, background-keyed crop) + `scripts/prep-assets.mjs`'s wiring + `src/hud/build/buildAssets.ts`'s processed-icon resolvers + `scripts/assetDimensions.test.ts` (dimension/alpha/aspect regression guards) |
 | Change how the browser picks up a manager-issued `/join` link (seat handoff), interim work | `src/join/` — `joinHandoff.ts` (pure parse/merge), `consumeJoin.ts` (the one-shot effect), `bootstrap.ts` (module-eval-time wiring, import order guarded by `entryOrder.test.ts`) — see [ui-design/11-console-panel.md](./ui-design/11-console-panel.md) §11.14 |
 | Change which construction payment gets submitted when a special Build order's `SPO-BG-060` discount is on offer (sc-boardgame/ui-browser#9) | `src/live/buildPayment.ts`'s `selectConstructionPayment` (the rule + `rulesEngine` citations live in its header) + its five call sites in `src/live/liveGestures.ts` + `src/hud/build/placementDrag.ts` (must `consume()` `outcome.spent`, never recompute) — see [ui-design/08-deviations.md](./ui-design/08-deviations.md) |
@@ -1404,7 +1404,7 @@ overlay is now driven by `BuildFrame.step` instead of a local counter, gained a 
 **Resolved after Iteration 5** (interim fixes, not a numbered iteration — see this file's
 interim-work paragraph near the top): the map's legal-command cache is now keyed on the SEAT, not
 just the event sequence — a hotseat turn change used to leave the cache holding the *previous*
-seat's (often empty) legal set, which was the root cause behind planet clicks, parking-space drags,
+seat's (often empty) legal set, which was the root cause behind planet clicks, staging drags,
 the Build overlay's Next-step button, and the Buildings/Modules pages all going inert at once
 (`src/live/legalCache.ts`); the order reveal-flip animation now plays on `RevealOrder`, not
 `ExecuteOrder` (it had regressed to firing on execute); a stale-HTTP-response race that could make a

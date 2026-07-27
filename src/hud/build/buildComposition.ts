@@ -1,7 +1,7 @@
 /**
  * Pure composition logic for the client-only build-command PROTOTYPE (the "phase 1" workers/
  * transports/units cart). NOTHING here talks to the server, the game store, or the rulebook — it
- * only manipulates the in-modal list of things the player has dragged into the parking space, and
+ * only manipulates the in-modal list of things the player has dragged into the staging, and
  * projects that list onto the `BuildItem[]` shape `buildCost.ts` already sums. Kept separate from
  * `buildStore.ts` (the reactive zustand wrapper) so every rule of this cart — id generation, the
  * immutable add/remove/move, the drop hit-test, the cost projection — is unit-testable as plain
@@ -36,7 +36,7 @@ import type { ModuleType } from './moduleMarkerIcons'
  */
 export type PlacedItemKind = 'worker' | 'transport' | 'unit' | 'building' | 'module' | 'base'
 
-/** One thing dropped into the free-placement parking space. `x`/`y` are NORMALIZED (0..1) within
+/** One thing dropped into the free-placement staging. `x`/`y` are NORMALIZED (0..1) within
  *  the parking drop area — resolution-independent, so the same composition renders identically at
  *  any modal size (the parking Canvas maps them to world coordinates at render time). `unitDefId`/
  *  `buildingDefId`/`moduleDefId` are present only for their matching `kind` — any 3D-model or
@@ -190,21 +190,21 @@ export function blockingModalRects(
 }
 
 /** True when `(clientX, clientY)` should SUBMIT a parked item's placement (fire the build): the
- *  point is outside `parkingRect` AND not inside any of `otherModalRects` (which the caller has
+ *  point is outside `stagingRect` AND not inside any of `otherModalRects` (which the caller has
  *  already narrowed to the genuinely blocking ones — see {@link blockingModalRects}).
- *  `parkingRect === null`
+ *  `stagingRect === null`
  *  (no parking modal mounted right now — defensive; the modal is mounted for the whole duration of
  *  a placement drag) degrades to "cannot tell, so never fire" — the same conservative fallback
  *  `releaseWorkerPlacement`'s pre-existing `!rect` check already had. Pure: both rect lists are
  *  handed in by the caller (`placementDrag.ts`'s impure wrapper reads the live DOM); this function
  *  itself does no DOM/global reads, so it's directly unit-testable against plain rect literals. */
 export function isSubmitRelease(
-  parkingRect: DropRect | null,
+  stagingRect: DropRect | null,
   otherModalRects: readonly DropRect[],
   clientX: number,
   clientY: number,
 ): boolean {
-  if (!parkingRect || dropPositionInRect(parkingRect, clientX, clientY)) return false
+  if (!stagingRect || dropPositionInRect(stagingRect, clientX, clientY)) return false
   return !otherModalRects.some((rect) => dropPositionInRect(rect, clientX, clientY))
 }
 

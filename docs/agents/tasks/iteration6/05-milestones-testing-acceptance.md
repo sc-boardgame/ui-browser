@@ -257,7 +257,7 @@ wrong on screen. Write the run up as `live-verification.md` in this folder, foll
       `×` does **not** make them spring back while the order is still open
 - [ ] Neither modal overlaps the bottom bar at 16:9 **or** on a short window; the hand, draw/discard
       piles, faction logo and compact resource summary are all fully visible and clickable
-- [ ] **D2 only**: the Staging (ex-Parking) modal's height is **unchanged** and the drag band is no
+- [ ] **D2 only**: the Staging (ex-Parking (now Staging)) modal's height is **unchanged** and the drag band is no
       smaller. Stream J (doc 12 §2.2) changes both deliberately later — check this against D2's commit
 - [ ] The Commands area is **absent** when it has nothing to show — verified at a moment when it is
       genuinely empty, not merely assumed
@@ -284,7 +284,7 @@ wrong on screen. Write the run up as `live-verification.md` in this folder, foll
 - [ ] The overlay does **not** open on another player's Research order (the `order.owner` guard)
 - [ ] Technology tiles come from `legal` only — an already-purchased technology never appears, and
       no code filters the catalog to achieve that
-- [ ] A technology dragged to the parking space and paid for with staged workers submits one real
+- [ ] A technology dragged to the staging area and paid for with staged workers submits one real
       `PurchaseTechnology`; an underpaid one toasts honestly and the item returns to the cart
 - [ ] The Next-step button submits `PassResearchStep` on the Technology page, `PassBuildStep` on the
       Build pages
@@ -294,7 +294,7 @@ wrong on screen. Write the run up as `live-verification.md` in this folder, foll
 - [ ] The technology art manifest's on-disk test **self-skips** without `../assets` (commit `5faa30f`)
 - [ ] A technology's cost comes from its **offered command's payment**, not a name→cost lookup
       (doc 10 §5) — verified against the two same-named `Cloaking Field` designs if they are reachable
-- [ ] Parking a second technology **replaces** the first; buying one **ends** the Research order
+- [ ] Staging a second technology **replaces** the first; buying one **ends** the Research order
 - [ ] **No discount affordance** anywhere on the Technology page (doc 10 §5.0)
 - [ ] Reaching Regrouping with an Industrial Strategy card opens the overlay automatically, shows the
       cost read from the card's own effect (not a literal), and offers **Pay** and **Decline**

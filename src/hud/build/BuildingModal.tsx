@@ -193,7 +193,7 @@ function UnitsPage({
   )
 }
 
-/** A small `◆N ▲N` cost readout — the same symbol vocabulary `ParkingSpaceModal.tsx`'s per-item
+/** A small `◆N ▲N` cost readout — the same symbol vocabulary `StagingModal.tsx`'s per-item
  *  hover chip already uses (no new arithmetic, no new icon set). */
 function CostReadout({ cost }: { cost: { crystal: number; gas: number } }) {
   return (
@@ -318,7 +318,7 @@ function BuildingsModulesPage({ color, leaderSlug }: { color: string; leaderSlug
  * Page 3 — Base (doc 09 §4). Shown whenever the derived page is `BASE` (`BuildingModal`'s own
  * router, below) — one tile, `base.jpg` (`marker/modules/`), no `legal` gate of its own: like
  * every other parked kind, the drag is "always allow, but show it's illegal"
- * (`parkingDraggability.ts`'s established rule) and the engine is the sole legality authority at
+ * (`stagingDraggability.ts`'s established rule) and the engine is the sole legality authority at
  * submit time (`NoFriendlyUnitInArea`/`BaseAlreadyOnPlanet`/`BaseAlreadyBuiltThisOrder`/
  * `AreaOccupiedByEnemy`). The tile shows the processed FRONT-FACE crop (`baseMarkerFrontArt`,
  * `moduleBaseFrontCrop.ts`'s hand-verified table), same reason as the module tiles above —
@@ -399,7 +399,7 @@ export function BuildingModal({
       {live && (
         <div className="build-modal__next-step">
           <p className="build-modal__next-step-hint">
-            Advancing clears the parking space and un-stages any workers — nothing carries between
+            Advancing clears the staging and un-stages any workers — nothing carries between
             Build steps.
           </p>
           <button

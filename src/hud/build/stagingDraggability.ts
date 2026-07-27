@@ -1,6 +1,6 @@
 /**
  * The parked-item drag/legality DECISION — pure, extracted so the reversal below is pinned by a
- * test rather than living only as inline boolean algebra inside `ParkingCanvas.tsx`.
+ * test rather than living only as inline boolean algebra inside `StagingCanvas.tsx`.
  *
  * Iteration 4 shipped this gate as all-or-nothing (doc .../iteration4/04 §7): a parked `kind:
  * 'unit'` item was draggable to the map ONLY while `useBuildableNow` found a legal `BuildUnit` for
@@ -16,7 +16,7 @@
  *    flow be exercised (and the composed command submitted, and rejected by the server) without an
  *    active Build order, which is exactly what this fix is for.
  *  - `legalNow` still reports the presence-check exactly as before, so a CONSUMER (here,
- *    `ParkingCanvas`'s inert/warning tint) can show the player the drag will not succeed, without
+ *    `StagingCanvas`'s inert/warning tint) can show the player the drag will not succeed, without
  *    the affordance itself being withheld. This is a presentational fact, never a rule: legality
  *    is still decided SOLELY by whether the server currently offers a matching command (hookup
  *    guide §3.1) — nothing here evaluates why it's missing.
@@ -27,7 +27,7 @@
  * targets a route). Now that both gestures exist (`hud/build/placementDrag.ts`'s
  * `releaseWorkerPlacement`/`releaseTransportPlacement`), all three kinds share the same
  * "always allow, but show it's illegal" rule — `kind` no longer changes the decision at all. The
- * caller (`ParkingCanvas.tsx`) is still responsible for passing the RIGHT `buildableNow` presence
+ * caller (`StagingCanvas.tsx`) is still responsible for passing the RIGHT `buildableNow` presence
  * check per kind (`useBuildableNow(unitDefId)` for `'unit'`, `useBuildableWorkersNow()`/
  * `useBuildableTransportNow()` for the other two, `src/live/liveReact.ts`).
  *
@@ -39,7 +39,7 @@
  */
 import type { PlacedItemKind } from './buildComposition'
 
-export interface ParkingItemLegality {
+export interface StagingItemLegality {
   /** Whether a press on this parked item may become a placement drag at all. */
   draggable: boolean
   /** Whether a legal command currently exists for this item SOMEWHERE (any area/order/route) —
@@ -48,15 +48,15 @@ export interface ParkingItemLegality {
   legalNow: boolean
 }
 
-/** The pure decision `ParkingCanvas` reads per parked item. See this module's header for the
+/** The pure decision `StagingCanvas` reads per parked item. See this module's header for the
  *  Iteration 4 follow-up this reverses (and its own later follow-up, extending it to
  *  worker/transport) and why. `kind` is accepted for a stable call shape / possible future
  *  per-kind refinement, but no longer changes the outcome — see the header. */
-export function parkingUnitDraggability(args: {
+export function stagingUnitDraggability(args: {
   live: boolean
   kind: PlacedItemKind
   buildableNow: boolean
-}): ParkingItemLegality {
+}): StagingItemLegality {
   const draggable = args.live
   return { draggable, legalNow: draggable && args.buildableNow }
 }

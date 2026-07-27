@@ -1,9 +1,9 @@
 /**
  * Center-top parking-space modal content (rendered inside a reusable `<Modal>` by `BuildOverlay`,
  * opened together with the building modal). Two parts, per the feature brief:
- *   - a FREE-DROP area (no snapping): the `<ParkingCanvas>` where worker/transport/unit models
+ *   - a FREE-DROP area (no snapping): the `<StagingCanvas>` where worker/transport/unit models
  *     dragged from the building modal land at their exact drop position. The area's DOM element is
- *     registered as the drag drop target (`parkingDropTarget.ts`) so `BuildDragContext` can
+ *     registered as the drag drop target (`stagingDropTarget.ts`) so `BuildDragContext` can
  *     hit-test releases against it.
  *   - TWO labelled readout areas below it (Iteration 4, doc .../iteration4/03 §5 — replaces the
  *     old single `crystal N gas N` cost strip, which used to show the resource-cost marker art
@@ -24,7 +24,7 @@
  * `IncorrectResourcePayment` and the drop rolls back (Stream D) — honest, and free of any
  * client-side partitioning rule (doc 03 §6). To make that legible rather than surprising, hovering
  * a parked piece shows its OWN cost in a small chip (`itemCost`, `buildCost.ts` — no new
- * arithmetic), via `ParkingCanvas`'s `onHoverItem`.
+ * arithmetic), via `StagingCanvas`'s `onHoverItem`.
  *
  * Client-only prototype for the CART shape itself: composing items is still local (`buildStore`).
  * The PAYMENT half (Available, and the submitted command) is real staged-worker state
@@ -59,9 +59,9 @@ import { useBuildDrag } from './buildDragApi'
 import { itemCost, totalCost } from './buildCost'
 import { placedItemsToBuildItems } from './buildComposition'
 import { availableFromStaging } from './buildResources'
-import { ParkingCanvas } from './ParkingCanvas'
+import { StagingCanvas } from './StagingCanvas'
 import { useBuildStore } from './buildStore'
-import { setParkingDropElement } from './parkingDropTarget'
+import { setStagingDropElement } from './stagingDropTarget'
 
 const CRYSTAL_ICON = '/assets/resources/crystal-blank.png'
 const GAS_ICON = '/assets/resources/gas-blank.png'
@@ -70,7 +70,7 @@ const GAS_ICON = '/assets/resources/gas-blank.png'
  *  (doc .../iteration4/04 §7). Mirrors `resourceModalPolicy.ts`'s live-hint convention. Generic
  *  "placement" (not "unit placement") since the Iteration 4 follow-up extended this to
  *  worker/transport items too — doc 04 §8. */
-const PARKING_PLACEMENT_HINT = 'placement needs a live Build order'
+const STAGING_PLACEMENT_HINT = 'placement needs a live Build order'
 
 /** One Requested/Available area: a labelled box holding the two type numbers. `shortfall` tints
  *  the numbers that fall short of `compareTo` (Available vs. Requested) — cosmetic only. */
@@ -86,25 +86,25 @@ function ResourceArea({
   shortfallAgainst?: ResourceCost
 }) {
   return (
-    <div className="parking-modal__resource-area">
-      <span className="parking-modal__resource-area-label">{label}</span>
-      <div className="parking-modal__resource-values">
+    <div className="staging-modal__resource-area">
+      <span className="staging-modal__resource-area-label">{label}</span>
+      <div className="staging-modal__resource-values">
         <span
-          className={`parking-modal__resource-item parking-modal__resource-item--crystal${
+          className={`staging-modal__resource-item staging-modal__resource-item--crystal${
             shortfallAgainst && cost.crystal < shortfallAgainst.crystal
-              ? ' parking-modal__resource-item--shortfall'
+              ? ' staging-modal__resource-item--shortfall'
               : ''
           }`}
         >
-          <img className="parking-modal__resource-icon" src={CRYSTAL_ICON} alt="" draggable={false} />
+          <img className="staging-modal__resource-icon" src={CRYSTAL_ICON} alt="" draggable={false} />
           {RESOURCE_LABEL.crystal} <strong>{cost.crystal}</strong>
         </span>
         <span
-          className={`parking-modal__resource-item parking-modal__resource-item--gas${
-            shortfallAgainst && cost.gas < shortfallAgainst.gas ? ' parking-modal__resource-item--shortfall' : ''
+          className={`staging-modal__resource-item staging-modal__resource-item--gas${
+            shortfallAgainst && cost.gas < shortfallAgainst.gas ? ' staging-modal__resource-item--shortfall' : ''
           }`}
         >
-          <img className="parking-modal__resource-icon" src={GAS_ICON} alt="" draggable={false} />
+          <img className="staging-modal__resource-icon" src={GAS_ICON} alt="" draggable={false} />
           {RESOURCE_LABEL.gas} <strong>{cost.gas}</strong>
         </span>
       </div>
@@ -112,7 +112,7 @@ function ResourceArea({
   )
 }
 
-export function ParkingSpaceModal({
+export function StagingModal({
   race,
   color,
   leaderSlug,
@@ -135,14 +135,14 @@ export function ParkingSpaceModal({
   const [hoveredItemId, setHoveredItemId] = useState<string | null>(null)
   const live = useIsLiveMode()
   // Read here, in DOM-land under `<BuildDragProvider>`, and threaded into the parking `<Canvas>` —
-  // see `ParkingCanvas`'s header for why the context is not read inside the canvas itself.
+  // see `StagingCanvas`'s header for why the context is not read inside the canvas itself.
   const { startDrag } = useBuildDrag()
 
   // Register the free-drop area as the drag drop target for its mounted lifetime (see
-  // parkingDropTarget.ts — the building modal's drag hook reads its live rect on release).
+  // stagingDropTarget.ts — the building modal's drag hook reads its live rect on release).
   useEffect(() => {
-    setParkingDropElement(dropRef.current)
-    return () => setParkingDropElement(null)
+    setStagingDropElement(dropRef.current)
+    return () => setStagingDropElement(null)
   }, [])
 
   const requested = useMemo(
@@ -157,12 +157,12 @@ export function ParkingSpaceModal({
     : undefined
 
   return (
-    <div className="parking-modal">
-      <div className="parking-modal__header">
-        <h2 className="parking-modal__title">Parking Space</h2>
+    <div className="staging-modal">
+      <div className="staging-modal__header">
+        <h2 className="staging-modal__title">Staging</h2>
         <button
           type="button"
-          className="parking-modal__clear"
+          className="staging-modal__clear"
           onClick={clearItems}
           disabled={items.length === 0}
         >
@@ -170,8 +170,8 @@ export function ParkingSpaceModal({
         </button>
       </div>
 
-      <div ref={dropRef} className="parking-modal__drop" aria-label="Parking space free-drop area">
-        <ParkingCanvas
+      <div ref={dropRef} className="staging-modal__drop" aria-label="Parking space free-drop area">
+        <StagingCanvas
           items={items}
           race={race}
           color={color}
@@ -181,30 +181,30 @@ export function ParkingSpaceModal({
           onHoverItem={setHoveredItemId}
         />
         {items.length === 0 && (
-          <p className="parking-modal__hint">Drag workers, transports and units here</p>
+          <p className="staging-modal__hint">Drag workers, transports and units here</p>
         )}
         {hoveredCost && (
           // doc 03 §6's "a small `2◆ 1▲` chip" — one extra readout, no new arithmetic
           // (`itemCost`, already pure + tested).
-          <div className="parking-modal__item-cost-chip" aria-hidden="true">
-            <span className="parking-modal__item-cost-chip-value parking-modal__item-cost-chip-value--crystal">
+          <div className="staging-modal__item-cost-chip" aria-hidden="true">
+            <span className="staging-modal__item-cost-chip-value staging-modal__item-cost-chip-value--crystal">
               {hoveredCost.crystal}◆
             </span>
-            <span className="parking-modal__item-cost-chip-value parking-modal__item-cost-chip-value--gas">
+            <span className="staging-modal__item-cost-chip-value staging-modal__item-cost-chip-value--gas">
               {hoveredCost.gas}▲
             </span>
           </div>
         )}
       </div>
 
-      <div className="parking-modal__resources">
+      <div className="staging-modal__resources">
         <ResourceArea label="Requested" cost={requested} />
         <ResourceArea label="Available" cost={available} shortfallAgainst={requested} />
       </div>
 
       {/* Mock mode: the map placement gesture doesn't exist (doc 04 §7). Same hint style the
           resource modal uses for its own live-mode gating. */}
-      {!live && <p className="parking-modal__placement-hint">{PARKING_PLACEMENT_HINT}</p>}
+      {!live && <p className="staging-modal__placement-hint">{STAGING_PLACEMENT_HINT}</p>}
     </div>
   )
 }

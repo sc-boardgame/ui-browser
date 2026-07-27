@@ -2,7 +2,7 @@
  * One draggable source tile in the building modal: a mini `<Canvas>` framing a single 3D model
  * (worker, transport, or a track unit) plus its name label. The WHOLE tile is the drag source —
  * pointer-down anywhere on it starts a free-placement drag via `BuildDragContext` (a DOM drag, the
- * `useUnitBuildDrag` idiom), so the tile drops a matching model into the parking space.
+ * `useUnitBuildDrag` idiom), so the tile drops a matching model into the staging.
  *
  * Dragging is handled at the DOM tile level rather than via R3F mesh `onPointerDown`: the tile is a
  * plain DOM element, so a single consistent per-tile canvas frames every model identically and the
@@ -36,9 +36,9 @@ export function ModelTile({
 
   const onPointerDown = (e: ReactPointerEvent) => {
     e.preventDefault()
-    // `target: 'toParking'` — the original gesture (DOM ghost + parking-rect release). Iteration 4
+    // `target: 'toStaging'` — the original gesture (DOM ghost + parking-rect release). Iteration 4
     // added the discriminator; this call site's behaviour is unchanged.
-    startDrag({ kind, unitDefId, label, color, target: 'toParking' }, e.clientX, e.clientY)
+    startDrag({ kind, unitDefId, label, color, target: 'toStaging' }, e.clientX, e.clientY)
   }
 
   return (
@@ -46,7 +46,7 @@ export function ModelTile({
       className="build-model-tile"
       role="button"
       tabIndex={0}
-      aria-label={`Drag ${label} into the parking space`}
+      aria-label={`Drag ${label} into the staging`}
       title={label}
       onPointerDown={onPointerDown}
     >

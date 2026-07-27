@@ -1,5 +1,5 @@
 /**
- * Styling for the two coordinated build modals (BuildingModal + ParkingSpaceModal), their
+ * Styling for the two coordinated build modals (BuildingModal + StagingModal), their
  * draggable 3D tiles (ModelTile), and the floating drag ghost (BuildDragContext). Reuses the
  * shared modal chrome's dark/teal palette (see Modal.css) so it reads as one system.
  */
@@ -7,7 +7,7 @@
 /* ---- shared bits ---- */
 
 .build-modal,
-.parking-modal {
+.staging-modal {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -17,7 +17,7 @@
 }
 
 .build-modal__title,
-.parking-modal__title {
+.staging-modal__title {
   margin: 0 0 var(--space-2);
   font-size: 15px;
   font-weight: 600;
@@ -270,9 +270,9 @@
   color: #9aa3b5;
 }
 
-/* ---- parking modal ---- */
+/* ---- staging modal ---- */
 
-.parking-modal__header {
+.staging-modal__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -290,7 +290,7 @@
   padding-right: calc(var(--hud-modal-close-inset) + var(--hud-modal-close-size) + var(--space-2));
 }
 
-.parking-modal__clear {
+.staging-modal__clear {
   padding: 3px 10px;
   font-size: 11px;
   color: #d6e2e0;
@@ -300,16 +300,16 @@
   cursor: pointer;
 }
 
-.parking-modal__clear:hover:not(:disabled) {
+.staging-modal__clear:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.14);
 }
 
-.parking-modal__clear:disabled {
+.staging-modal__clear:disabled {
   opacity: 0.4;
   cursor: default;
 }
 
-.parking-modal__drop {
+.staging-modal__drop {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
@@ -322,7 +322,7 @@
 
 /* [Iteration 4, item 5 — doc .../iteration4/04 §7] Mock-mode footer: the parking→map placement
    gesture is live-only. Same treatment as `.resource-modal__live-hint`. */
-.parking-modal__placement-hint {
+.staging-modal__placement-hint {
   margin: 0;
   padding-top: var(--space-1);
   flex-shrink: 0;
@@ -331,7 +331,7 @@
   color: #9aa3b5;
 }
 
-.parking-modal__hint {
+.staging-modal__hint {
   position: absolute;
   inset: 0;
   display: flex;
@@ -373,18 +373,18 @@
 /* =========================================================================================
  * Iteration 4, Stream C (doc .../iteration4/03 §5/§6) — Requested/Available resource areas +
  * the per-item hover cost chip. Appended as its own section (not interleaved with the rules
- * above) — this replaces the old `.parking-modal__cost*` single-strip block, which stood
- * immediately after `.parking-modal__hint` above.
+ * above) — this replaces the old `.staging-modal__cost*` single-strip block, which stood
+ * immediately after `.staging-modal__hint` above.
  * ========================================================================================= */
 
-.parking-modal__resources {
+.staging-modal__resources {
   display: flex;
   gap: var(--space-2);
   flex-shrink: 0;
   padding-top: var(--space-1);
 }
 
-.parking-modal__resource-area {
+.staging-modal__resource-area {
   flex: 1 1 0;
   display: flex;
   flex-direction: column;
@@ -395,7 +395,7 @@
   border-radius: var(--radius-sm);
 }
 
-.parking-modal__resource-area-label {
+.staging-modal__resource-area-label {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -403,12 +403,12 @@
   color: #9aa3b5;
 }
 
-.parking-modal__resource-values {
+.staging-modal__resource-values {
   display: flex;
   gap: var(--space-3);
 }
 
-.parking-modal__resource-item {
+.staging-modal__resource-item {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -416,33 +416,33 @@
   color: #c3ccdb;
 }
 
-.parking-modal__resource-item strong {
+.staging-modal__resource-item strong {
   font-size: 16px;
   font-weight: 700;
 }
 
-.parking-modal__resource-icon {
+.staging-modal__resource-icon {
   width: 18px;
   height: 18px;
   object-fit: contain;
 }
 
-.parking-modal__resource-item--crystal strong {
+.staging-modal__resource-item--crystal strong {
   color: #6fb7ff;
 }
 
-.parking-modal__resource-item--gas strong {
+.staging-modal__resource-item--gas strong {
   color: #6fe0a0;
 }
 
 /* Shortfall (doc 03 §5): Available's number for a type reads below Requested's — a DISPLAY
    comparison only, never a legality check (the server still decides). */
-.parking-modal__resource-item--shortfall strong {
+.staging-modal__resource-item--shortfall strong {
   color: #ff7a7a;
 }
 
 /* Per-item hover cost chip (doc 03 §6) — the parked piece the pointer is currently over. */
-.parking-modal__item-cost-chip {
+.staging-modal__item-cost-chip {
   position: absolute;
   top: var(--space-1);
   right: var(--space-1);
@@ -457,10 +457,10 @@
   color: #eaf3f1;
 }
 
-.parking-modal__item-cost-chip-value--crystal {
+.staging-modal__item-cost-chip-value--crystal {
   color: #6fb7ff;
 }
 
-.parking-modal__item-cost-chip-value--gas {
+.staging-modal__item-cost-chip-value--gas {
   color: #6fe0a0;
 }

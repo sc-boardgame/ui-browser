@@ -70,7 +70,7 @@ exact payment* — plus a way to say no.
 the resource modal beside it for staging, and two buttons: **Pay** and **Decline**
 (`DeclineStrategyChoice`, which the server offers alongside whenever the player is on the roster).
 
-- **Do not** build a drag-to-parking gesture for it. There is no item to park, and inventing one to
+- **Do not** build a drag-to-staging gesture for it. There is no item to park, and inventing one to
   force symmetry with the Build flow would be ceremony, not consistency.
 - **Do not** hard-code the tile's text. Derive the cost per §2.3 so a future card with a different
   cost renders correctly.

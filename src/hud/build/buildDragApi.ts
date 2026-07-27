@@ -24,7 +24,7 @@ export interface BuildDragPayload {
   /**
    * [Iteration 4, item 5 — doc .../iteration4/04 §4.3, "Decided"] Which of the two gestures this
    * controller is running. One provider, one set of window listeners, two release rules:
-   *  - `'toParking'` — a building-modal tile dragged into the parking space (the original
+   *  - `'toStaging'` — a building-modal tile dragged into the staging (the original
    *    gesture): renders the floating DOM ghost, hit-tests the parking rect on release.
    *  - `'toMap'` — a parked unit dragged onto the board (Iteration 4): renders NO DOM ghost —
    *    the real 3D model in `scene/map/BuildPlacementLayer.tsx` IS the ghost — tracks the ground
@@ -32,7 +32,7 @@ export interface BuildDragPayload {
    * A fourth drag controller was considered and rejected: this provider exists precisely so every
    * heterogeneous source (DOM tile or R3F mesh) shares one ghost and one listener set.
    */
-  target: 'toParking' | 'toMap'
+  target: 'toStaging' | 'toMap'
 }
 
 export interface BuildDragApi {

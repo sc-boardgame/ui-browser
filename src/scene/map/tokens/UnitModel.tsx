@@ -54,7 +54,7 @@ export interface UnitModelProps {
    *  the hover affordance entirely (no pointer handlers attached, no tooltip ever rendered). */
   name?: string
   /** Material opacity, 0..1. Defaults to 1 (fully opaque — every existing caller is unaffected).
-   *  [Iteration 4 follow-up] `ParkingCanvas`'s inert/warning tint for a draggable-but-not-legal
+   *  [Iteration 4 follow-up] `StagingCanvas`'s inert/warning tint for a draggable-but-not-legal
    *  parked unit is the one caller passing < 1; `transparent` is derived from this rather than a
    *  separate prop so a caller can't set one without the other. */
   opacity?: number

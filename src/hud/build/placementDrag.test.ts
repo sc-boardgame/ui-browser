@@ -23,7 +23,7 @@ import { useUiStore } from '../../state/uiStore'
 import type { DropTarget } from '../../state/uiStore'
 import { useBuildStore } from './buildStore'
 import type { PlacedItem } from './buildComposition'
-import { setParkingDropElement } from './parkingDropTarget'
+import { setStagingDropElement } from './stagingDropTarget'
 import { DRAG_THRESHOLD_PX, isClickNotDrag, releasePlacementDrag, trackPlacementGround } from './placementDrag'
 
 // ── the pure half ────────────────────────────────────────────────────────────────────────────
@@ -252,7 +252,7 @@ describe('releasePlacementDrag', () => {
     const sent = submit.mock.calls[0]![0] as unknown as { '@type': string; payment: unknown }
     expect(sent['@type']).toBe('BuildUnit')
     expect(sent.payment).toEqual([{ key: AREA_CARD, value: 2 }])
-    expect(useBuildStore.getState().items).toEqual([]) // left the parking space
+    expect(useBuildStore.getState().items).toEqual([]) // left the staging
     expect(usePlacementStore.getState().pending).toEqual([]) // reaped on resolve
     expect(useBuildStagingStore.getState().staged).toEqual({}) // fully spent ⇒ nothing left staged
   })
@@ -408,9 +408,9 @@ const parkedWorker: PlacedItem = { id: 'placed-w1', kind: 'worker', x: 0.3, y: 0
 const parkedTransport: PlacedItem = { id: 'placed-t1', kind: 'transport', x: 0.4, y: 0.6 }
 
 /** Registers a fake parking-drop element whose `getBoundingClientRect()` returns `rect` — enough
- *  for `getParkingDropRect()`/`dropPositionInRect` to hit-test against, with no real DOM. */
+ *  for `getStagingDropRect()`/`dropPositionInRect` to hit-test against, with no real DOM. */
 function fakeParkingRect(rect: { left: number; top: number; width: number; height: number }): void {
-  setParkingDropElement({ getBoundingClientRect: () => rect } as unknown as HTMLElement)
+  setStagingDropElement({ getBoundingClientRect: () => rect } as unknown as HTMLElement)
 }
 
 const BUILD_WORKERS = cmd({
@@ -431,7 +431,7 @@ describe('releasePlacementDrag — kind: "worker" (Iteration 4 follow-up, doc 04
     useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 2 } })
     seedCatalogAndCards()
     setLiveSession(null)
-    setParkingDropElement(null)
+    setStagingDropElement(null)
     usePlacementStore.getState().startDrag({
       kind: 'worker',
       placedItemId: parkedWorker.id,
@@ -441,7 +441,7 @@ describe('releasePlacementDrag — kind: "worker" (Iteration 4 follow-up, doc 04
     })
   })
   afterEach(() => {
-    setParkingDropElement(null)
+    setStagingDropElement(null)
   })
 
   it('a release INSIDE the parking rect is a no-op — no build fires, the item stays', async () => {
@@ -632,7 +632,7 @@ describe('releasePlacementDrag — kind: "transport" (Iteration 4 follow-up, doc
   })
   afterEach(() => {
     setLiveCameraController(null)
-    setParkingDropElement(null)
+    setStagingDropElement(null)
   })
 
   it('a MISS (no route target in range) leaves the cart untouched and sends nothing', async () => {
@@ -754,7 +754,7 @@ describe('releasePlacementDrag — kind: "building" (Iteration 5, doc 09 §3.5/�
     useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 2 } })
     seedCatalogAndCards()
     setLiveSession(null)
-    setParkingDropElement(null)
+    setStagingDropElement(null)
     usePlacementStore.getState().startDrag({
       kind: 'building',
       placedItemId: parkedBuilding.id,
@@ -765,7 +765,7 @@ describe('releasePlacementDrag — kind: "building" (Iteration 5, doc 09 §3.5/�
     })
   })
   afterEach(() => {
-    setParkingDropElement(null)
+    setStagingDropElement(null)
   })
 
   it('a release INSIDE the parking rect is a no-op', async () => {
@@ -915,7 +915,7 @@ describe('releasePlacementDrag — kind: "module" (Iteration 5, doc 09 §3.5/§5
     useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 1 } })
     seedCatalogAndCards()
     setLiveSession(null)
-    setParkingDropElement(null)
+    setStagingDropElement(null)
     usePlacementStore.getState().startDrag({
       kind: 'module',
       placedItemId: parkedModule.id,
@@ -926,7 +926,7 @@ describe('releasePlacementDrag — kind: "module" (Iteration 5, doc 09 §3.5/§5
     })
   })
   afterEach(() => {
-    setParkingDropElement(null)
+    setStagingDropElement(null)
   })
 
   it('a release INSIDE the parking rect is a no-op', async () => {

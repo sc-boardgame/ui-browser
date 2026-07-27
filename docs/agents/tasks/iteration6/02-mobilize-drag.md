@@ -150,8 +150,8 @@ must keep working:
 
 ### 3.1 The precedent this follows
 
-This is the *same reversal* the Iteration-4 follow-up already made for parking drags: **"always
-allow, but show it's illegal"** (`10-known-limitations.md`, the parking row). The mechanism is also
+This is the *same reversal* the Iteration-4 follow-up already made for staging drags: **"always
+allow, but show it's illegal"** (`10-known-limitations.md`, the staging row). The mechanism is also
 already established — `live/buildDrop.ts`'s `resolveBuildPlacementTarget` resolves a release with a
 **structural filter, never `accepts()`**, precisely so an illegal drop can still be reported. Unit
 drags are the one gesture that never got that treatment.

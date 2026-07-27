@@ -97,7 +97,7 @@ export function BuildableUnits() {
   const localPlayerId = useGameStore((s) => s.localPlayerId)
   const local = players.find((p) => p.id === localPlayerId)
   const color = factionColorFromHeroArt(local?.heroArt)
-  // Trigger for the build-command PROTOTYPE overlay (workers/transports/units + parking space).
+  // Trigger for the build-command PROTOTYPE overlay (workers/transports/units + staging).
   // A dedicated button is used rather than a panel-background click so the per-tile live-mode drag
   // (useUnitBuildDrag) is never intercepted — the button sits alongside the tile grid and only
   // opens the client-only overlay; it sends nothing to the server. See src/hud/build/.

@@ -83,7 +83,7 @@ pin it with a test, or the next reader will "fix" it and reintroduce the spring-
 | `--bottom-h` | `clamp(120px, 16.5vh, 200px)` | `src/index.css:10` |
 | Building modal | `top: 2.5vh`, `height: 92vh` ⇒ bottom edge at **94.5vh** | `hud/build/buildLayout.ts` `BUILDING_PLACEMENT` |
 | Resource modal (build context) | `top: 2.5vh`, `height: 92vh` ⇒ bottom edge at **94.5vh** | `buildLayout.ts` `RESOURCE_BUILD_PLACEMENT` |
-| Parking modal | `top: 2.5vh`, `height: 42vh` ⇒ bottom edge at 44.5vh | `buildLayout.ts` `PARKING_PLACEMENT` |
+| Staging modal | `top: 2.5vh`, `height: 42vh` ⇒ bottom edge at 44.5vh | `buildLayout.ts` `STAGING_PLACEMENT` |
 | Resource modal (standalone) | `top: var(--modal-inset)` (16px), `height: var(--modal-h)` = `80vh` | `hud/common/Modal.css`, `index.css:60-62` |
 
 The bottom bar's top edge sits at `100vh - var(--bottom-h)` ≈ **83.5vh** in the clamp's linear
