@@ -31,6 +31,7 @@ import {
   type KeyValueStore,
 } from './connectionConfig'
 import { diagnoseConnectionError, isConnectionError } from './connectionDiagnosis'
+import { syncGameIdentity } from './sessionWiring'
 
 /** Map a typed transport error (or anything else) to a human-readable notice line. Never
  *  throws — used at every action wrapper's catch site. */
@@ -104,6 +105,12 @@ export async function addSeat(
 ): Promise<SeatOutcome> {
   const wasFirstSeat = session.activeSeat === null
   try {
+    // The first seat is what BOOTSTRAPS the event stream (GameSession.addSeat auto-activates it),
+    // so this is the last moment at which the feed can still be reconciled against the game the
+    // server is actually serving before `appendEvent`'s monotonic guard starts judging incoming
+    // seqs against a possibly-previous game's `lastSeq`. Awaited, and a no-op when the feed already
+    // belongs to this game — see `syncGameIdentity`.
+    if (wasFirstSeat) await syncGameIdentity(session)
     const player = await session.addSeat(token)
     const conn = loadConnection(store)
     const seats = [...conn.seats.filter((s) => s.token !== token), { token, player }]

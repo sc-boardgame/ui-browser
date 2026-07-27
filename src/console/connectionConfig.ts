@@ -219,11 +219,29 @@ function mask(secret: string): string {
 export const CONSOLE_EVENT_TAIL_KEY = 'sc-console:eventTail'
 
 /** The persisted shape of the event feed tail: which connection it belongs to (the bleed guard),
- *  the newest seq seen (mirrors `consoleStore`'s `lastSeq`, so the dedup/monotonic invariant in
- *  `appendEvent` survives a reload even though the tail itself is capped and may have dropped the
- *  event that seq belonged to), and the capped tail itself. */
+ *  which GAME it belongs to (the second half of that guard — see `gameId`), the newest seq seen
+ *  (mirrors `consoleStore`'s `lastSeq`, so the dedup/monotonic invariant in `appendEvent` survives
+ *  a reload even though the tail itself is capped and may have dropped the event that seq belonged
+ *  to), and the capped tail itself. */
 export interface PersistedEventTail {
   baseUrl: string
+  /**
+   * The `GET /api/meta` `gameId` this tail was recorded under, or `undefined` for a blob written
+   * before this field existed.
+   *
+   * `baseUrl` alone was never a sufficient guard: **one server serves many games over its life**
+   * (every `POST /admin/bootstrap` or restart provisions a fresh one), and each game's event
+   * journal starts again at seq 1. Rehydrating a previous game's tail therefore both showed stale
+   * narration AND — because `appendEvent`'s monotonic guard then compared the new game's seq 1
+   * against the old game's seq 417 — silently dropped every event of the new game. See
+   * `feedGameIdentity.ts` for the reconciliation rule and the full defect write-up.
+   *
+   * `loadEventTail` deliberately does NOT filter on this field: `gameId` is only knowable
+   * asynchronously (a round-trip to the server), while rehydration happens synchronously at
+   * store-creation time. The value is carried here so `consoleStore.syncGameId` can settle the
+   * question the moment `session.meta()` answers, before any seat stream starts.
+   */
+  gameId?: string
   lastSeq: number | undefined
   eventTail: LoggedEvent[]
 }
@@ -246,7 +264,11 @@ function coerceEventTail(raw: unknown): PersistedEventTail | null {
       typeof (e as { event?: unknown }).event === 'object',
   )
   const lastSeq = typeof obj.lastSeq === 'number' ? obj.lastSeq : undefined
-  return { baseUrl: obj.baseUrl, lastSeq, eventTail }
+  const out: PersistedEventTail = { baseUrl: obj.baseUrl, lastSeq, eventTail }
+  // Absent (a pre-fix blob) or garbage → left `undefined`, which `reconcileFeedGame` treats as
+  // "cannot be proven to be this game's" rather than as a match.
+  if (typeof obj.gameId === 'string' && obj.gameId.length > 0) out.gameId = obj.gameId
+  return out
 }
 
 /**
