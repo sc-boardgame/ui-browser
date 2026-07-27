@@ -151,6 +151,80 @@ describe('liveAcceptsUnitDrop (hot path)', () => {
   })
 })
 
+// [Iter. 6, A3 — docs .../iteration6/02-mobilize-drag.md §4] `liveReact.useUnitDropHighlight` is a
+// thin hook wrapper (mode gate + `useUiStore.drag`/`useLiveLegalSeq` subscriptions — untestable
+// here, this repo has no hook-rendering harness, see `useDragToken.ts`'s `resolveUnitDropMiss`
+// doc comment for the established workaround) around exactly `liveAcceptsUnitDrop` above, called
+// with `{ kind: drag.kind, id: drag.entityId, memberIndex: drag.memberIndex }`. These tests pin
+// its actual decision surface — the legal-destination SET derivation per dragged member, and the
+// movedThisOrder/no-legal-destination case — directly through that already-hot-path-tested
+// function, which is exactly what the hook calls per area.
+describe('liveAcceptsUnitDrop drives useUnitDropHighlight\'s per-member legal-destination SET (Iter. 6, A3)', () => {
+  function twoMemberIndex(): ProjectionIndex {
+    return {
+      unitsByGroup: new Map<string, UnitId[]>([['ug-tarsonis-a0-p1', [u('marine', 0), u('marine', 1)]]]),
+      uiRouteByRouteId: new Map(),
+      routeIdByUiRoute: new Map(),
+      planetIdMap: PLANET_ID_MAPPING,
+      layout: {} as ProjectionIndex['layout'],
+      resourceCardIdByUiId: new Map(),
+    }
+  }
+
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
+    useLiveStore.getState().clear()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    setLiveSession(explodingSession as any)
+  })
+
+  it('the highlight set is PER DRAGGED MEMBER, not per group: two members of the same group can have different legal areas', () => {
+    const legal = [
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 1), destAreaIndex: 2 }),
+    ]
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, twoMemberIndex())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+
+    const member0 = { kind: 'unitGroup', id: 'ug-tarsonis-a0-p1', memberIndex: 0 }
+    const member1 = { kind: 'unitGroup', id: 'ug-tarsonis-a0-p1', memberIndex: 1 }
+    // member 0's legal destination set is {area 1} only
+    expect(liveAcceptsUnitDrop(member0, 'tarsonis', 1)).toBe(true)
+    expect(liveAcceptsUnitDrop(member0, 'tarsonis', 2)).toBe(false)
+    // member 1's legal destination set is {area 2} only — the two sets do not leak into each other
+    expect(liveAcceptsUnitDrop(member1, 'tarsonis', 2)).toBe(true)
+    expect(liveAcceptsUnitDrop(member1, 'tarsonis', 1)).toBe(false)
+  })
+
+  // The doc 05 §4 step 4 acceptance, as a unit test: dragging the SAME marine a second time after
+  // it has already moved this order must highlight NOTHING. `movedThisOrder` itself is invisible
+  // client-side (doc 02 §4) — this is exactly why the presence-check over `legal` is the right
+  // affordance: once the server stops offering a MoveUnit for this member, every area answers
+  // false, with no rule ever evaluated locally.
+  it('movedThisOrder: once `legal` stops offering a MoveUnit for the dragged member, EVERY area stops highlighting for it', () => {
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, twoMemberIndex())
+    useLiveStore.getState().setLegal(
+      [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })],
+      1,
+      'p1',
+    )
+    const member0 = { kind: 'unitGroup', id: 'ug-tarsonis-a0-p1', memberIndex: 0 }
+    expect(liveAcceptsUnitDrop(member0, 'tarsonis', 1)).toBe(true)
+
+    // The unit moves; the next re-seed's legal cache (post movedThisOrder) offers nothing for it.
+    useLiveStore.getState().setLegal([], 2, 'p1')
+    for (let area = 0; area < 4; area++) {
+      expect(liveAcceptsUnitDrop(member0, 'tarsonis', area)).toBe(false)
+    }
+  })
+
+  it('no drag / non-unitGroup kind: the hook itself short-circuits before reaching the bridge — pinned at the payload level', () => {
+    // liveAcceptsUnitDrop's own kind guard (shared by the hook's `drag?.kind !== 'unitGroup'`
+    // check) — a non-unitGroup payload never consults `legal`.
+    expect(liveAcceptsUnitDrop({ kind: 'routeMarker', id: 'route-tarsonis-braken' }, 'tarsonis', 1)).toBe(false)
+  })
+})
+
 function wireViewWithBuildFrame(planet: string): WirePlayerView {
   return {
     state: {

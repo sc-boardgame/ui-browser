@@ -477,6 +477,29 @@ unconditionally true). The scene never imports `sc-console/core` to do this: `li
 the reactive `liveReact.ts` hooks are the **only** surface `src/scene/**`/`src/hud/**` touch — see
 §12.6's boundary diagram.
 
+**[Iteration 6, A3] Before this, that machinery only ever lit up the ONE area under the cursor**
+(`DragLayer.tsx`'s `highlightId` ring, driven by `useDragToken`'s hit-test) — there was no
+affordance for "these are the areas I may go to" *before* the player started aiming. `AreaMarkers`'
+own ring per area now also calls a second, independent hook, `liveReact.useUnitDropHighlight
+(uiPlanetId, areaIndex)`: it reads the scene's own `useUiStore.drag` (a `'unitGroup'` drag, not
+`buildDragStore`'s DOM drag), and — live mode only, unconditionally `false` in mock — asks
+`liveAcceptsUnitDrop` the exact same presence-check `accepts()` already used, but for the
+*specific dragged member* (`drag.memberIndex`), against *every* area, not just the one nearest the
+pointer. The two ring-highlight sources are OR'd (`buildHighlight || unitHighlight`) and share
+`DROP_HIGHLIGHT_COLOR`/opacity — safe, since a DOM `BuildUnit` tile drag and a scene-native unit
+drag are mutually exclusive gestures and can never both be in progress. `DragLayer`'s single
+under-cursor ring is untouched and still fires alongside this — one shows "I may land here," the
+other (now) shows "I may land in any of these."
+
+The hook re-subscribes to `useLiveLegalSeq()`, the same legal-cache sequence counter every other
+legality-driven affordance in this file reads — so the highlight set updates on every re-seed
+mid-drag, not just at pick-up. That is what makes it track `movedThisOrder` correctly even though
+that flag is not itself readable client-side (`sc-console/core`'s `MobilizeFrame` mirror carries
+only `order`/`planet`/`recallUsed` — doc .../iteration6/02-mobilize-drag.md §4 flags the gap
+upstream): once a unit's `MoveUnit` drops out of `legal` after it moves, picking the SAME marine up
+again highlights nothing anywhere, purely because the presence-check now finds no candidate — no
+rule is evaluated, only re-asked.
+
 #### 12.4.4 Submission, rejections, and toasts
 
 `submitAndReport` (`liveGestures.ts`) is the shared submit path every gesture handler funnels
