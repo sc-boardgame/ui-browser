@@ -18,17 +18,39 @@
  * stops the player from staging more workers than the pool contains, which is a fact of the
  * client's own already-known state, not a rules question.
  *
- * Deliberately NOT enforced: a per-card capacity. `ResourceCardState` (engine/types.ts) carries no
- * "how many worker slots does this card have" field — only `workersPlaced` (workers already
- * committed by the server) — so there is no real capacity to check here. Inventing one would be
- * exactly the kind of rules judgement the original module header warned against; if the engine
- * ever exposes a real per-card slot count, clamp against it here too, but not before.
+ * **Still deliberately NOT enforced: a per-card capacity clamp — but NOT for the reason this
+ * comment used to give.** The old claim here was that `ResourceCardState` carries no capacity
+ * field to check against. That premise is now STALE and was factually wrong even when written for
+ * the live case: `projectView.ts` maps `value: def?.capacity ?? 0`, i.e. `ResourceCardState.value`
+ * IS the card's printed capacity, and `workersPlaced` is already the server-committed count on
+ * that specific card — both have been readable from here the whole time.
+ *
+ * The real reason to still not clamp is the one rulesEngine PR #6 (sc-boardgame/ui-browser#9)
+ * settled: staging past printed capacity is not always illegal. It's a LEGAL, consequential move
+ * up to two steps over (`FORCE MINE`, `sc-console/core`'s `classifyPayment` — one step
+ * PARTIALLY_DEPLETEs the card, a second FULLY_DEPLETEs and removes it) and only becomes illegal
+ * beyond that, or immediately for a permanent resource (RES-BG-060, which can never be force
+ * mined), or on a card already FULLY_DEPLETED (CORE-BG-130). Which of those bands a given staged
+ * count falls into is the SERVER's rules judgement to enforce via rejection, exactly the pool-clamp
+ * reasoning above already establishes for `available` — clamping it here would be inventing a
+ * client-side rulebook, the one thing this module (and the sibling console payment editor) is
+ * built to avoid.
+ *
+ * What WAS a genuine gap — not the clamp, the SILENCE — is now fixed: the old code left the player
+ * with zero indication that a staged assignment was about to force-mine or destroy a card,
+ * including a force mine caused purely by server-side `workersPlaced` this module never looked at.
+ * `ResourceModal`'s `'staging'` mode now calls `live/paymentClassification.ts`'s `classifyStaging`
+ * (which reads exactly `value`/`workersPlaced`/`depletionState` off the same `ResourceCardState`)
+ * and renders the consequence via `resourceModalPolicy.ts`'s `stagingForceMineHint` — surfaced,
+ * never enforced. If the engine ever needs a HARDER limit than "show it and let the server
+ * reject," add it here explicitly; today it doesn't.
  *
  * 2nd follow-up — "always allow, but show it's illegal" (the maintainer's decision, also governing
- * the parking→map placement gesture): this clamp refuses the RESULT of a stage attempt that would
- * overdraw the pool — it never gates the GESTURE. `ResourceModal`'s pool token stays a real drag
- * source regardless of `available` (only dimmed when exhausted, see `DraggableWorker`'s
- * `exhausted` prop); this is the one place the refusal actually happens, on drop.
+ * the parking→map placement gesture): the pool clamp above refuses the RESULT of a stage attempt
+ * that would overdraw the pool — it never gates the GESTURE. `ResourceModal`'s pool token stays a
+ * real drag source regardless of `available` (only dimmed when exhausted, see `DraggableWorker`'s
+ * `exhausted` prop); this is the one place THAT refusal actually happens, on drop. The very same
+ * principle is why a force-mine/illegal staged assignment is now surfaced rather than blocked.
  */
 
 /** `staged[cardId] + delta`, clamped at 0 (can't stage a negative worker count) and, only for a

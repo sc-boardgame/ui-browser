@@ -134,3 +134,23 @@ describe('consumeStaged — Iteration 4 live-defect fix (partial consumption, bu
     })
   })
 })
+
+describe('stageWorker — deliberately no per-card capacity clamp (sc-boardgame/ui-browser#9, see the module header)', () => {
+  it('permits staging a count that would force-mine or fully deplete a card — this reducer knows nothing about capacity at all, by design', () => {
+    // A hypothetical 3-capacity card, already at capacity server-side, staged 2 MORE on top —
+    // a real caller would go on to surface this via `classifyStaging`/`stagingForceMineHint`
+    // (ResourceModal's staging mode), never refuse the stage itself here.
+    let staged: Record<string, number> = {}
+    staged = stageWorker(staged, 'res-tarsonis-1', 1, 5)
+    staged = stageWorker(staged, 'res-tarsonis-1', 1, 5)
+    expect(staged).toEqual({ 'res-tarsonis-1': 2 })
+  })
+
+  it('the only limit this module enforces is the pool total (`available`) — never a per-card cap', () => {
+    // 5 workers staged onto ONE card, all within the pool's own `available` of 5 — no per-card
+    // capacity check exists to refuse this, however small that card's real printed capacity is.
+    let staged: Record<string, number> = {}
+    for (let i = 0; i < 5; i += 1) staged = stageWorker(staged, 'res-tarsonis-1', 1, 5)
+    expect(staged).toEqual({ 'res-tarsonis-1': 5 })
+  })
+})
