@@ -15,14 +15,14 @@ describe('expandUnitInstances', () => {
     const g = group({ id: 'g1', count: 3, unitDefId: unitDefId('marine') })
     const out = expandUnitInstances([g])
     expect(out).toHaveLength(3)
-    for (const inst of out) {
+    out.forEach((inst, i) => {
       expect(inst).toEqual({
         groupId: 'g1',
         ownerId: g.ownerId,
         unitDefId: g.unitDefId,
-        indexInGroup: inst.indexInGroup,
+        indexInGroup: i,
       })
-    }
+    })
   })
 
   it('count 0 yields no instances', () => {

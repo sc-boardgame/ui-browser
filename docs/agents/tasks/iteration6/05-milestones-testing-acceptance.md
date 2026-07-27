@@ -243,12 +243,53 @@ wrong on screen. Write the run up as `live-verification.md` in this folder, foll
 - [ ] Legal destinations highlight on pick-up and stop highlighting once the unit has moved
 - [ ] An illegal drop toasts, and the message asserts no cause the server didn't give
 - [ ] Dropping a unit back on its own starting area does **nothing** — no toast, no command
-- [ ] A retreat drag opens `RetreatEditor` through the confirm mailbox — **no new editor exists**
+- [ ] **Correction (post-acceptance-audit):** this box previously read *"A retreat drag opens
+      `RetreatEditor` through the confirm mailbox — no new editor exists."* That was written before
+      the review decisions below it in this same plan, and README §5 **decision 5** — *"No console
+      redirects anywhere. This retroactively affects Retreat (doc 03), whose cheapest path was
+      `openConfirmFor` → the console's `RetreatEditor`"* — reversed it, requiring `live/hud/RetreatPicker`
+      instead. The shipped code follows decision 5, not the stale box: a retreat drag opens the new
+      `live/hud/RetreatPicker` (backed by `retreatPickerStore.ts`, mounted at `LiveHud.tsx`), and
+      `submitAndReport` intercepts `@type === 'Retreat'` *before* the `commandTypeNeedsConfirm` /
+      `openConfirmFor` branch specifically so it never reaches the console's `RetreatEditor`. As-built:
+      **a retreat drag opens `live/hud/RetreatPicker` directly — never the console mailbox, and never
+      the console's `RetreatEditor`** — and the picker drives core's pure `retreatUnitChoices` /
+      `withRetreatUnits`, the same functions the console editor drives, so it is not a second rules
+      implementation.
 - [ ] The retreat chooser never shows more than one row per (route, destination area)
 - [ ] Mock mode: every pre-existing scene/DnD test passes **unmodified**
 - [ ] `importBoundary.test.ts` (both `live/` and `console/`) pass unmodified
-- [ ] No boolean expression anywhere restates a rule from `rulesEngine/` (grep the diff for
-      `capacity`, `limit`, `turn`, `owner ===` before calling it done)
+- [ ] **Correction (post-acceptance-audit):** this box previously read *"No boolean expression
+      anywhere restates a rule from `rulesEngine/` (grep the diff for `capacity`, `limit`, `turn`,
+      `owner ===` before calling it done)"*, unqualified. The audit ran that grep over the added
+      lines of the whole diff (29 hits) and found every hit is a **readout** — displayed, never
+      consulted — or a legitimate ownership presentation check, with **one genuine exception**:
+      `src/hud/build/buildAvailability.ts`'s `rosteredTrackUnit` —
+      `` `const unlocked = unit.level <= builtLevel || techUnlocked.has(unit.unitDefId)` `` — plus its
+      supporting read in `src/live/projection/projectView.ts`
+      (`outcome.kind === 'PermanentPlayAreaEffect' && outcome.unlock`). Together these restate the
+      engine's `ConstructionQuery.unitTypeUnlocked`, and `inventoryUnitDraggability` returns
+      `{ draggable: args.unlocked }`, so the comparison **withholds an affordance** (a locked
+      Inventory tile is not draggable) — but it decides nothing about whether a command may be
+      *sent*: `placementDrag.ts`'s submit path still resolves straight against `liveStore.legal`.
+      This exception is deliberate, not smuggled in: doc 12 §3.2 specifies the comparison verbatim
+      and §3.3 mandates the locked non-draggable state, and the implementer correctly built **both**
+      unlock paths (building level *and* the technology-unlock projection field) so that Zerg
+      Guardian and Protoss Archon are not permanently greyed — the single-path version would have
+      looked plausible while being wrong in every Zerg/Protoss game. It is recorded as a named
+      exception in `10-known-limitations.md` rather than left implicit. **As-built, the box is:** no
+      boolean expression anywhere decides whether a command may be **sent** (grep the diff for
+      `capacity`, `limit`, `turn`, `owner ===` before calling it done) — **except** the
+      `buildAvailability.ts` / `projectView.ts` unlock check above, which gates a build affordance's
+      *draggability*, not submission, and is recorded in `10-known-limitations.md`.
+
+      Near-miss worth naming so it isn't mistaken for another instance: `buildingsModulesRoster.ts`'s
+      `buildBuildingRoster` computes `maxed = next === undefined` (`next = levels.find(b => b.level
+      === builtLevel + 1)`) — an **existence** check (the catalog has no entry for the next level),
+      not a hard-coded cap comparison, so a two-level building maxes at 2 without a literal `3`. It
+      stays on the readout side of the line. `b.level === builtLevel + 1` does encode "one level at a
+      time," which is a rule about catalog shape rather than about what the player may do; it sits one
+      step from the line but does not cross it.
 - [ ] All four doc 04 §4 deferrals recorded in `10-known-limitations.md`
 - [ ] The retreat-overflow upstream ask recorded, with the reason a client-side count was rejected
 ### Part two
