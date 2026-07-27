@@ -130,3 +130,25 @@
 .resource-summary__field--gas .resource-summary__value {
   color: var(--resource-gas-accent);
 }
+
+/* (sc-boardgame/ui-browser#9) A small, explicit depletion badge — bottom-left corner, clear of
+   the worker cluster (left, vertical center) and the value number (right, vertical center). Only
+   rendered when `worstDepletionOfType` finds at least one depleted card of that type
+   (`depletionLabel` returns `undefined` for `'NONE'`), so a non-depleted panel is unchanged. */
+.resource-summary__depletion-badge {
+  position: absolute;
+  left: 4%;
+  bottom: 4%;
+  font-size: 13px;
+  line-height: 1;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
+  cursor: help;
+}
+
+.resource-summary__depletion-badge--partially_depleted {
+  color: var(--depletion-partial-accent);
+}
+
+.resource-summary__depletion-badge--fully_depleted {
+  color: var(--depletion-full-accent);
+}

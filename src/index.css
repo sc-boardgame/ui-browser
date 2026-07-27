@@ -68,6 +68,14 @@
   --resource-gas-accent: #3fbf5a;
   --worker-count-accent: #f0902a;
 
+  /* --- depletion indicators (sc-boardgame/ui-browser#9) --- an explicit, honest signal of a
+     resource card's raw depletion state, shown in the compact summary panel and the resource
+     detail modal — previously communicated ONLY implicitly by which card-art variant got picked.
+     Amber = partially depleted (a single force mine; the card survives). Red = fully depleted
+     (the second force mine; the card is destroyed) or an outright illegal staged assignment. */
+  --depletion-partial-accent: #f0a83a;
+  --depletion-full-accent: #e6453a;
+
   /* --- worker icon size (Iteration 3.1 fix pass, items 2/6A) --- the worker-symbol icon
      read too small everywhere it rendered; both call sites double their previous size here
      instead of an inline/scattered literal. The compact panel (ResourceSummary.css) and the
