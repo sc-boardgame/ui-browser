@@ -93,6 +93,35 @@ live over HTTP from Setup to `GAME_OVER`, exercising `PassResearchStep`, `PlayEv
 woven through this file, [`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md) (the
 console panel), and [`ui-design/10-known-limitations.md`](./ui-design/10-known-limitations.md).
 
+**Seat joining** (`ConnectBar.tsx`'s seat-token box) now accepts the sibling `manager`'s full join
+link, not just a bare bearer token — enabling "prepare a second seat in the manager without joining
+it, then add it in the already-open browser window by pasting its key." The second-seat machinery
+itself was already correct: `sessionActions.ts`'s `addSeat` (§11.4) skips `resetView`/
+`refreshViewFresh` for a non-first seat but still calls `syncSeatMeta`, and both `SeatOutcome`
+failure paths already push a notice `ConnectBar` renders — none of that changed. The actual defect:
+the box's input field only ever accepted a bare token, while the manager's `buildPlayUrl` — the
+only artifact it can hand a player, including its new owner-only "reveal join link" — only ever
+produces a full `/join#b=…&t=…&p=…` URL; pasting it sent the whole URL as the credential, the
+server 401'd, and the user saw a misleading "auth error: token rejected" with no seat added. New
+`src/console/seatInputParse.ts` classifies a paste as token / link / invalidLink / empty, reusing
+`src/join/joinHandoff.ts`'s existing `parseJoinFragment` rather than adding a second parser;
+`connectSubmit.ts`'s new `planSeatLinkSubmit` decides whether the link's decoded `baseUrl` needs a
+`connect()` first, comparing both sides with trailing-slash normalization (without it, a typed
+`http://host` vs. a link's decoded `http://host/` would reconnect and silently wipe seat 1 on
+exactly the same-game-second-seat case this exists for). `ConnectBar.tsx` wires both and clears the
+input after every attempt. Verified live against a real Java server + Vite dev server + headless
+Chromium, including reproducing the original failure with the fix reverted; NOT verified live: the
+manager's own reveal UI, or the cross-server reconnect path (unit-tested only). The sibling
+`manager` repo has two OPEN, not-yet-merged PRs providing the other half of this flow: the Join
+button now opens the client in a new tab (PR #7) and a seat picker plus an owner-only "reveal join
+link" for an unclaimed seat were added (PR #8, stacked on #7) — the seat stays unclaimed when
+revealed, which is what makes it "prepared, not joined" (picking up an already-picked seat via
+"Take seat" is open to any player, not owner-gated; only the reveal itself is owner-only). The
+manager also emits a copyable `sc-console --base … --token …` command for the terminal client. Test
+count: 117 files/2130 tests → **118 files/2151 tests**. See
+[`ui-design/11-console-panel.md`](./ui-design/11-console-panel.md) §11.14 for the full as-built
+detail.
+
 ## What this project is
 
 `ui-browser` is a **visual + interaction prototype of the main screen** of a digital
@@ -147,7 +176,14 @@ npm test                # vitest run — 109 files, 1998 tests, all should pass 
                          # `areas.test.ts` for B1, `menuNav.test.ts`/`screenBuilders.test.ts`/
                          # `screenSelection.test.ts`/`contextBanner.test.ts`, `commandBridge.test.ts`,
                          # `liveGestures.test.ts`) — landing at the measured **109 files/1998 tests**
-                         # above; see 09-testing.md / 10-known-limitations.md)
+                         # above; see 09-testing.md / 10-known-limitations.md). Undocumented interim
+                         # work landed on `main` between that measurement and this repo's current
+                         # state (not narrated here — this file wasn't kept current for it): the
+                         # pre-seat-join baseline, measured directly on `main`, is **117 files/2130
+                         # tests**. The seat-joining fix (see the top-of-file paragraph) then took
+                         # it to the measured **118 files/2151 tests** above — one wholly-new test
+                         # file (`seatInputParse.test.ts`) plus `connectSubmit.test.ts`/
+                         # `sessionActions.test.ts` extended; see 11-console-panel.md §11.14.
 ```
 
 Toolchain (from `package.json`, `"version": "0.0.0"`, no `engines` pin): React 19.2, `three` 0.185,
@@ -508,7 +544,24 @@ src/
                                        Overview (ScreenTabs+ScreenView, demoted); ConnectBar +
                                        useStatusLine are persistent chrome across all tabs
     ConnectBar.tsx + .css              — base URL / add-seat / seat switch / hotseat / connection
-                                         indicator / resync / notices
+                                         indicator / resync / notices. The seat-token box now
+                                         accepts three shapes of paste (a bare token, the manager's
+                                         full `/join` link, or a bare fragment) via new
+                                         `seatInputParse.ts`; `connectSubmit.ts`'s new
+                                         `planSeatLinkSubmit` decides whether a link's own baseUrl
+                                         needs a `connect()` first — see below and
+                                         [ui-design/11-console-panel.md](./ui-design/11-console-panel.md)
+                                         §11.14
+    seatInputParse.ts                     — [NEW] classifies a seat-token-box paste as
+                                         token/link/invalidLink/empty, reusing
+                                         `../join/joinHandoff.ts`'s `parseJoinFragment` (one place
+                                         that decides what a valid handoff looks like, not two)
+    connectSubmit.ts                      — pure `planSeatSubmit` (pre-existing: re-commits the URL
+                                         field before an "add seat" click when it differs from the
+                                         committed baseUrl); gained `planSeatLinkSubmit` — the
+                                         link-paste counterpart, comparing the link's own decoded
+                                         `baseUrl` against the CURRENTLY committed one with
+                                         trailing-slash normalization on both sides
     useStatusLine.ts                    — shared live status-line header (round/phase/turn/seat/
                                           connection), independent of `store.view`
     EventFeed.tsx + .css                  — live event narration via `formatEvent`, dimmed seq

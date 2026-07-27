@@ -9,8 +9,15 @@
   needed — none currently is. `globals: false`, so every test file imports `describe`/`it`/`expect`
   from `'vitest'` explicitly.
 - **Run**: `npm test` (→ `vitest run`) or `npm run test:watch`.
-- **Current status** (verified by running the suite as of Iteration 5, `feat/iteration5`):
-  **109 test files, 1998 tests, all passing.** The growth chain below stops narrating in detail at
+- **Current status** (verified by running the suite on `fix/connectbar-seat-join`, the branch the
+  seat-joining fix (§11.14) landed on): **118 test files, 2151 tests, all passing.** Undocumented
+  interim work landed on `main` between the Iteration-5 measurement below and this branch — measured
+  directly, `main`'s own pre-seat-join baseline is 117 files / 2130 tests, not narrated in the
+  growth chain (this file wasn't kept current for that interim work). The seat-joining fix (see
+  [`11-console-panel.md`](./11-console-panel.md) §11.14) added one wholly-new file
+  (`seatInputParse.test.ts`) and extended `connectSubmit.test.ts`/`sessionActions.test.ts`, landing
+  at the measured **118 files / 2151 tests** above. The growth chain immediately below stops
+  narrating in detail at
   Iteration 4's **96 files / 1614 tests** landing; see the Iteration 5 paragraph immediately after
   it, and `docs/design/summarization.md`, for what closed the gap to the current total. (Iteration
   1 was 14 files / 97 tests — Iteration 2 added 7 files: 6 new

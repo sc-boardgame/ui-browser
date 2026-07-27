@@ -663,6 +663,87 @@ legalcmd.ts`) while this task was in progress — a genuine import from the mome
 checkout's `node_modules/sc-console` is a `file:` symlink to the live sibling checkout, so no
 reinstall was needed), not a local stand-in that had to be reconciled afterward.
 
+### 11.14 Seat joining — `ConnectBar`'s seat-token box accepts a manager join link
+
+Enables the flow: prepare a second seat in the sibling `manager` without joining it, then add it in
+the **already-open** browser window by pasting its key — no navigating away, no losing seat 1.
+
+**Diagnosis first.** The second-seat machinery in `sessionActions.ts` (§11.4) was already correct:
+`addSeat`'s non-first-seat branch skips `resetViewForSeatChange`/`refreshViewFresh` (a second seat
+must not disturb the view/feed the first seat is already showing) but still calls
+`syncSeatMeta` unconditionally, and both `SeatOutcome` failure branches (`'rejected'`/
+`'unreachable'`) already push a notice `ConnectBar` renders — none of that changed, and a
+verification-only commit (`627c200`) added a regression test pinning the `'unreachable'` case's
+notice specifically, alongside the pre-existing `'rejected'` one. **The real defect** was narrower:
+`ConnectBar.tsx`'s seat-token `<input>` accepted only a bare bearer token, while the sibling
+`manager`'s `buildPlayUrl` (`manager/server/lib/handoff.ts`) — the only artifact it can hand a
+player, including its new owner-only "reveal join link" (see below) — only ever produces a full
+`https://<host>/join#b=<base64url(baseUrl)>&t=<seatToken>&p=<playerId>` URL. Pasting that URL into
+the token box sent the WHOLE thing as the bearer credential; the server 401'd; the user saw a
+misleading `auth error: token rejected` and no seat was added.
+
+**The fix, two new/extended pure modules plus the wiring:**
+
+- **`src/console/seatInputParse.ts`** (new) — `parseSeatInput(raw)` classifies a raw paste into
+  `'empty' | 'token' | 'link' | 'invalidLink'`. A bare token is the box's original contract,
+  unchanged; a full link or a bare fragment (copied without the `https://<host>/join` prefix) is
+  detected by a fragment-shape heuristic (`&`-joined `key=value` pairs, or anything containing a
+  `#`, since a real token's base64url alphabet never contains either) and handed to
+  **`src/join/joinHandoff.ts`'s existing `parseJoinFragment`** — the SAME token regex and the same
+  absolute-http(s)-only `baseUrl` guard against `javascript:`/`data:` schemes the `/join`
+  page-load path already enforces, reused rather than re-validated a second time. A
+  fragment-shaped paste that fails validation (a mangled or truncated link, or one carrying a
+  rejected `baseUrl` scheme) classifies as `'invalidLink'`, reported distinctly from a plain
+  rejected token so the user learns "this link is unreadable," not "wrong token."
+- **`src/console/connectSubmit.ts`** gained `planSeatLinkSubmit(committedBaseUrl, handoff)` —
+  the link-paste counterpart of the pre-existing `planSeatSubmit` (which re-commits the URL FIELD's
+  current value before an "add seat" click, when it differs from the committed `baseUrl`). A link
+  carries its own `baseUrl`, so `planSeatLinkSubmit` compares it against the CURRENTLY committed
+  one instead, with **trailing-slash normalization on both sides**: a `baseUrl` committed by typing
+  into the URL field is never normalized, but a link's `baseUrl` already ran through
+  `joinHandoff.ts`'s `normalizeBaseUrl` (trailing slash stripped) — comparing the two raw strings
+  would treat `http://host` and `http://host/` as different servers and trigger a needless
+  `connect()`, which for the EXACT scenario this feature exists for (pasting a second seat's link
+  into a window that already holds the first) would silently wipe that first seat. Absent
+  `connectTo` means "same game" — the common case.
+- **`ConnectBar.tsx`** wires both: `submitToken()` now classifies the paste first; `'invalidLink'`
+  pushes a specific notice and clears the box; `'link'` re-commits the base URL (if
+  `planSeatLinkSubmit` says so), updates the URL field to match so it isn't left stale, and calls
+  `addSeat` with the link's token; the plain `'token'` path is unchanged. The box's placeholder/
+  title now say "seat token or join link." **The input clears after every attempt — success or
+  failure** — so a pasted credential (bare or embedded in a link) never lingers in the DOM.
+
+**Verified live** against a real Java server + Vite dev server + headless Chromium: pasting a
+second seat's manager-revealed join link into a window already holding seat 1 adds the seat, leaves
+seat 1 active, and the seat switcher immediately offers both; the original failure (seat never
+added, misleading "auth error" notice) was reproduced against the pre-fix code on the same server/
+browser for comparison. **NOT verified live**: the manager's own reveal UI itself — the link used
+for live testing was hand-built to `buildPlayUrl`'s documented format, not copied from a running
+manager reveal screen — and the cross-server reconnect path (a link pointing at a genuinely
+different server), which is unit-tested only (`connectSubmit.test.ts`'s "reconnects when the link
+really does point at a DIFFERENT server" case).
+
+**Sibling `manager` context** (two PRs, both **open and unmerged** as of this writing — PR #8
+stacked on PR #7): the Join button now opens the client in a new tab (`window.open(url, '_blank',
+'noopener,noreferrer')`, replacing a same-tab `location.replace`) rather than navigating the
+manager's own tab away, so preparing a second seat doesn't lose the manager page; and a seat picker
+was added alongside an owner-only "Reveal join link" action for an unclaimed seat — **the seat
+stays unclaimed when revealed** (the server-side `revealSeat` never touches `claimed_by_hash`, only
+audits the reveal), which is what makes it "prepared, not joined." (One nuance: "Take seat" itself —
+claiming a still-open seat — is open to any unseated player, not owner-gated; only the *reveal*
+action is owner-only.) The manager also emits a copyable `sc-console --base <url> --token <token>`
+command for the terminal client (`sc-console`, a different sibling app, out of scope for this repo).
+
+**Tests**: `src/console/seatInputParse.test.ts` (new) — the four-way classification, including a
+bare fragment without its URL prefix, a `#`-containing string that isn't valid fragment-shape
+(never silently sent as a literal token because of the `#`), and every `parseJoinFragment` failure
+mode surfacing as `'invalidLink'` with its own detail string. `src/console/connectSubmit.test.ts`
+(extended) — `planSeatLinkSubmit`'s three cases: no reconnect for the already-committed game, no
+reconnect on a trailing-slash-only difference, reconnect for a genuinely different server.
+`src/console/sessionActions.test.ts` (extended) — the `'unreachable'` outcome's notice, pinned
+alongside the pre-existing `'rejected'` case (verification-only, no behavior change). Suite:
+**117 files/2130 tests → 118 files/2151 tests** (one wholly-new file).
+
 ---
 
 [← 10 · Known limitations](./10-known-limitations.md) · [Overview](../ui-design.md)
