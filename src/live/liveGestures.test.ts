@@ -16,6 +16,7 @@ import { useLiveStore } from './liveStore'
 import { setLiveSession } from './sessionRegistry'
 import type { ProjectionIndex } from './projection/projectView'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
+import { commandTypeNeedsConfirm } from './commandBridge'
 import {
   handleOrderStackClick,
   liveAcceptsBuildDrop,
@@ -33,8 +34,12 @@ import {
   submitChosen,
   submitPassBuildStep,
   submitPurchaseBuildingOrModulePlacement,
+  submitRetreatFromPicker,
+  submitUnitDrop,
+  unitDropCandidates,
 } from './liveGestures'
 import { useChooserStore } from './hud/chooserStore'
+import { useRetreatPickerStore } from './hud/retreatPickerStore'
 import { useLiveToastStore } from './hud/liveToasts'
 
 const u = (type: string, index: number): UnitId => ({ type, index })
@@ -284,6 +289,151 @@ describe('liveAcceptsBuildDrop / submitBuildDrop (M4, BuildUnit DOM->scene drop)
     submitBuildDrop('marine', 'tarsonis', 1)
 
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+})
+
+// ── Iteration 6, M4: the shared unit-drop resolver + the retreat hop (doc 03 §1.1/§3) ────────
+
+describe('submitUnitDrop — the shared multi-matcher resolver (Iter. 6, M4)', () => {
+  const order = { owner: 'p1', type: 'MOBILIZE' as const, special: false, index: 0 }
+  const move = cmd({ '@type': 'MoveUnit', player: 'p1', order, unit: u('marine', 0), destAreaIndex: 1 })
+  const retreat = cmd({
+    '@type': 'Retreat',
+    player: 'p1',
+    order,
+    units: [u('marine', 0)],
+    route: null,
+    destAreaIndex: 1,
+  })
+
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useRetreatPickerStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    setLiveSession(null)
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+  })
+
+  it('offers Move AND Retreat as 2 candidates when both are legal for the same drop (§3)', () => {
+    useLiveStore.getState().setLegal([move, retreat], 1, 'p1')
+
+    submitUnitDrop(unit, 'tarsonis', 1)
+
+    const request = useChooserStore.getState().request
+    expect(request?.candidates).toHaveLength(2)
+    expect(request?.candidates.map((c) => c['@type'])).toEqual(['MoveUnit', 'Retreat'])
+    // Neither branch acted on its own — nothing submitted, no picker, no console.
+    expect(useRetreatPickerStore.getState().pending).toBeNull()
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  it('a lone Retreat candidate goes STRAIGHT to the in-HUD picker — never the console (§1.1)', () => {
+    useLiveStore.getState().setLegal([retreat], 1, 'p1')
+
+    submitUnitDrop(unit, 'tarsonis', 1)
+
+    expect(useRetreatPickerStore.getState().pending).toBe(retreat)
+    // Decision 5 (README §5): no console redirect. `openConfirmFor` would have set BOTH of these.
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+    expect(useConsoleStore.getState().open).toBe(false)
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  it('a Retreat picked from the chooser takes the same hop (one interception point, not two)', () => {
+    submitChosen(retreat)
+    expect(useRetreatPickerStore.getState().pending).toBe(retreat)
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  it('Retreat is a needsConfirm type — so it can never have reached submitDirect unedited', () => {
+    // Pins the premise of the branch above: `Retreat` declares `editable: ['unitList']`, so
+    // WITHOUT the retreat hop `submitAndReport` would have routed it to `openConfirmFor`.
+    expect(commandTypeNeedsConfirm('Retreat')).toBe(true)
+  })
+
+  it('a lone MoveUnit still direct-submits, unchanged by the resolver conversion', async () => {
+    const { session, submit } = recordingSession({ ok: true } as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([move], 1, 'p1')
+
+    submitUnitDrop(unit, 'tarsonis', 1)
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(move)
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  it('is a no-op with no candidates, and with an empty legal/index cache', () => {
+    useLiveStore.getState().setLegal([], 1, 'p1')
+    submitUnitDrop(unit, 'tarsonis', 1)
+    expect(useChooserStore.getState().request).toBeNull()
+    expect(useRetreatPickerStore.getState().pending).toBeNull()
+
+    useLiveStore.getState().clear()
+    submitUnitDrop(unit, 'tarsonis', 1)
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  // `accepts` and the drop MUST agree — they call the same `unitDropCandidates` (doc 03 §3), so a
+  // retreat-only destination has to highlight as well as act.
+  it('liveAcceptsUnitDrop accepts a retreat-only destination (highlight agrees with the drop)', () => {
+    useLiveStore.getState().setLegal([retreat], 1, 'p1')
+    expect(liveAcceptsUnitDrop(unit, 'tarsonis', 1)).toBe(true)
+    expect(liveAcceptsUnitDrop(unit, 'tarsonis', 2)).toBe(false)
+    expect(unitDropCandidates(unit, 'tarsonis', 1)).toHaveLength(1)
+  })
+
+  it('mock mode never reaches the resolver — accepts stays unconditionally true for a unitGroup', () => {
+    useConsoleStore.setState({ activeSeat: null })
+    useLiveStore.getState().setLegal([], 1, 'p1')
+    expect(liveAcceptsUnitDrop(unit, 'braken', 3)).toBe(true)
+  })
+})
+
+describe('submitRetreatFromPicker (Iter. 6, M4)', () => {
+  const order = { owner: 'p1', type: 'MOBILIZE' as const, special: false, index: 0 }
+  const retreat = cmd({
+    '@type': 'Retreat',
+    player: 'p1',
+    order,
+    units: [u('marine', 0)],
+    route: null,
+    destAreaIndex: 1,
+  })
+
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+  })
+
+  it('submits the picker\'s command DIRECTLY — it must not loop back into the picker', async () => {
+    const { session, submit } = recordingSession({ ok: true } as SubmitResult)
+    setLiveSession(session)
+
+    await submitRetreatFromPicker(retreat as never)
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(retreat)
+    expect(useRetreatPickerStore.getState().pending).toBeNull()
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  it('reports a rejection through the usual toast/notice path', async () => {
+    const rejection = { '@type': 'NotYourTurn' } as unknown as Rejection
+    const { session } = recordingSession({ ok: false, rejection } as SubmitResult)
+    setLiveSession(session)
+
+    await submitRetreatFromPicker(retreat as never)
+
+    expect(useLiveToastStore.getState().toasts.length).toBe(1)
+    expect(useConsoleStore.getState().notices.length).toBe(1)
+  })
+
+  it('is a no-op without a session', async () => {
+    await expect(submitRetreatFromPicker(retreat as never)).resolves.toBeUndefined()
   })
 })
 

@@ -42,12 +42,14 @@ import type {
   PlayerView as WirePlayerView,
   PurchaseBuildingOrModule,
   Race,
+  Retreat,
   RevealOrder,
   Rejection,
   RouteId,
   SubmitResult,
   TakeEventCardOption,
   TransportUnit,
+  UnitId,
 } from 'sc-console/core'
 import type { ProjectionIndex } from './projection/projectView'
 import { engineToUiPlanetId, uiToEnginePlanetId } from './projection/planetIdMap'
@@ -81,11 +83,33 @@ function match(candidates: Command[]): GestureMatch {
  * (the id format `projectView` emits). Rather than parse the delimiter-ambiguous id, match it
  * against the known ui planet ids — robust regardless of what a controller/player id contains.
  */
-function sourceUiPlanetOf(index: ProjectionIndex, groupId: string): string | undefined {
+export function sourceUiPlanetOf(index: ProjectionIndex, groupId: string): string | undefined {
   for (const uiId of index.planetIdMap.uiIds) {
     if (groupId.startsWith(`ug-${uiId}-a`)) return uiId
   }
   return undefined
+}
+
+/**
+ * [Iter. 6, M4] The ONE unit a `(groupId, memberIndex)` drag names, when it can be resolved —
+ * `index.unitsByGroup.get(groupId)![memberIndex]`. Exported because the shared unit-drop resolver
+ * (`liveGestures.submitUnitDrop`) resolves it ONCE and hands the same value to every matcher, so
+ * two matchers can never disagree about which unit was picked up.
+ *
+ * `undefined` for three distinct reasons, all of which every caller must treat identically as
+ * "the gesture doesn't name a specific unit": no `memberIndex` at all (mock mode never sets one —
+ * doc 02 §2.3), an unknown group id, or an OUT-OF-RANGE index (a stale index after the group
+ * shrank). Each matcher decides for itself what that means — `matchUnitDrop` widens back to the
+ * whole group, `matchRetreatDrop` skips its membership filter (doc 03 §2.2) — and in both cases
+ * the degrade is toward OFFERING more, never toward an inert map.
+ */
+export function draggedUnitOf(
+  index: ProjectionIndex,
+  groupId: string,
+  memberIndex: number | undefined,
+): UnitId | undefined {
+  if (memberIndex === undefined) return undefined
+  return index.unitsByGroup.get(groupId)?.[memberIndex]
 }
 
 /** Whether a ui route id (`route-<a>-<b>` or a z-axis snap id) names `uiPlanetId` as an endpoint.
@@ -139,6 +163,89 @@ export function matchUnitDrop(
     return uiRoute !== undefined && routeTouchesPlanet(uiRoute, gesture.toUiPlanetId)
   })
   return match(candidates)
+}
+
+// ── Retreat (Iteration 6, Stream B — docs .../iteration6/03-retreat-drag.md) ─────────────────
+
+/**
+ * A unit drop during a pending retreat → the legal `Retreat` commands it could mean.
+ *
+ * Destination resolution mirrors `matchUnitDrop`'s exactly:
+ *  - `route` absent (wire `null`) ⇒ a same-planet retreat: the drop planet must BE the dragged
+ *    unit's own planet.
+ *  - `route` present ⇒ a cross-route retreat: the route must actually reach the drop planet (same
+ *    `routeTouchesPlanet` helper, same `uiRouteByRouteId` lookup).
+ *
+ * TWO things make it differ from every other matcher in this file. Both are deliberate; a reader
+ * who assumes `matchUnitDrop`'s shape here will read each of them as a bug.
+ *
+ * **1 — the drag names the DESTINATION, not the units (doc 03 §2.2).** `Retreat` carries
+ * `units: List<UnitId>` (doc 01 §4.3), chosen afterwards in the picker. So *which* unit the player
+ * grabbed does not determine what is submitted — it only expresses "retreat, that way". The
+ * dragged unit is used for exactly one thing: deciding whether the gesture means a retreat AT ALL.
+ * A legal `Retreat`'s own `units` list is a server-offered field, so filtering on membership is a
+ * structural selection, not a rule — without it, dragging an *opponent's* token, or a unit not in
+ * the battle, would offer a retreat. If `draggedUnit` can't be resolved (mock mode, or a stale
+ * `memberIndex` — see `draggedUnitOf`), the filter is SKIPPED: degrade to offering the retreat,
+ * never to an inert map (the same defensive posture as `matchUnitDrop`'s whole-group fallback).
+ *
+ * **2 — the candidates are COLLAPSED before they are offered (doc 03 §2.3).** The engine
+ * enumerates `combinations(ownUnits, requiredCount) × destinations`
+ * (`LegalCommandGenerator.java:1612-1663`), so 5 units owing a 2-unit retreat with 3 destinations
+ * is `C(5,2) × 3 = 30` legal `Retreat`s — all the same `@type`, most differing only in `units`.
+ * Offering those raw would produce a 30-row chooser of near-identical labels. This collapses by
+ * the command's own `groupBy` key, `['route', 'destAreaIndex']` (doc 01 §2), keeping the FIRST
+ * candidate per key as the representative. The console does the same collapse for the same command
+ * (`grouping.ts` / `menuNav.ts:52` — a collapsed-count leaf standing in for N candidates); the KEY
+ * is reproduced here, not the code, because `grouping.ts` is a console-internal module outside the
+ * `live → console` import allowance (which permits only `consoleStore`/`connectionConfig`).
+ *
+ * **Discarding the other candidates loses nothing, and that is not an assumption.** The picker
+ * rewrites `units` wholesale through core's own `withRetreatUnits`, so ANY representative for a
+ * given (route, destArea) reaches the same submittable command set — the discarded siblings differ
+ * from the kept one only in the one field the picker is about to overwrite.
+ *
+ * After collapsing, a drop on one area normally yields EXACTLY ONE candidate → straight to the
+ * picker. Two only when the same area is reachable both directly and across a route, which is a
+ * real ambiguity and correctly goes to the chooser.
+ */
+export function matchRetreatDrop(
+  legal: readonly Command[],
+  index: ProjectionIndex,
+  gesture: {
+    /** Resolved from `(groupId, memberIndex)` by the caller via `draggedUnitOf`. */
+    draggedUnit: UnitId | undefined
+    sourceUiPlanetId: string | undefined
+    toUiPlanetId: string
+    toAreaIndex: number
+  },
+): GestureMatch {
+  const draggedKey = gesture.draggedUnit ? idKey(gesture.draggedUnit) : undefined
+
+  const matching = legal.filter((c): c is Retreat => {
+    if (c['@type'] !== 'Retreat') return false
+    if (c.destAreaIndex !== gesture.toAreaIndex) return false
+    // Difference 1 — membership, not identity: skipped entirely when the drag names no unit.
+    if (draggedKey !== undefined && !c.units.some((u) => idKey(u) === draggedKey)) return false
+    if (c.route === null || c.route === undefined) {
+      return (
+        gesture.sourceUiPlanetId !== undefined && gesture.sourceUiPlanetId === gesture.toUiPlanetId
+      )
+    }
+    const uiRoute = index.uiRouteByRouteId.get(c.route)
+    return uiRoute !== undefined && routeTouchesPlanet(uiRoute, gesture.toUiPlanetId)
+  })
+
+  // Difference 2 — the collapse. `RouteId` is a bare integer on the wire (doc 01 §6), so `route`
+  // interpolates as a scalar and this key is safe; a composite/object route would silently
+  // stringify to `[object Object]` and collapse EVERY route into one row (doc 05 §6's predicted
+  // subtle bug). `?? 'same'` distinguishes a same-planet retreat (`route: null`) from route 0.
+  const byDest = new Map<string, Retreat>()
+  for (const c of matching) {
+    const key = `${c.route ?? 'same'}|${c.destAreaIndex}`
+    if (!byDest.has(key)) byDest.set(key, c)
+  }
+  return match([...byDest.values()])
 }
 
 /** A Planning planet click → the legal `PlaceOrder` variants (≤3 order types) for that planet. */

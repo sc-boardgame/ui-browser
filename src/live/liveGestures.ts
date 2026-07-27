@@ -19,7 +19,15 @@
  * when NOT live — the mode check lives here at the gesture entry point, never inside `gameStore`.
  */
 import { topFrame, withPayment } from 'sc-console/core'
-import type { Command, FmtCtx, LabelCtx, ModuleType } from 'sc-console/core'
+import type {
+  Command,
+  FmtCtx,
+  LabelCtx,
+  ModuleType,
+  PlayerView as WirePlayerView,
+  Retreat,
+  UnitId,
+} from 'sc-console/core'
 import { useConsoleStore } from '../console/consoleStore'
 import { useGameStore } from '../state/gameStore'
 import type { Race, ResourceCost } from '../engine/types'
@@ -32,6 +40,7 @@ import { openConfirmFor } from './confirmHandoff'
 import { selectConstructionPayment } from './buildPayment'
 import {
   commandTypeNeedsConfirm,
+  draggedUnitOf,
   matchBuildBase,
   matchBuildTransport,
   matchBuildUnitDrop,
@@ -41,14 +50,18 @@ import {
   matchPlaceBase,
   matchPlaceOrder,
   matchPurchaseBuildingOrModule,
+  matchRetreatDrop,
   matchRevealOrder,
   matchRevealedFollowUp,
   matchUnitDrop,
+  sourceUiPlanetOf,
   viewerOwnsTopOrder,
   submitDirect,
   type SubmitOutcome,
 } from './commandBridge'
+import type { ProjectionIndex } from './projection/projectView'
 import { useChooserStore, type ChooserExtraRow } from './hud/chooserStore'
+import { useRetreatPickerStore } from './hud/retreatPickerStore'
 import { toastLinesForOutcome, useLiveToastStore } from './hud/liveToasts'
 
 /** Structural drag payload — typed here (not imported from `scene/dnd/types`) to keep the import
@@ -129,6 +142,19 @@ function reportOutcome(outcome: SubmitOutcome): void {
  * submit"). Exported for that last caller; every other caller here is already in this module.
  */
 export async function submitAndReport(cmd: Command): Promise<void> {
+  if (cmd['@type'] === 'Retreat') {
+    // [Iter. 6, M4] `Retreat` also `needsConfirm` (`editable: ['unitList']`), so WITHOUT this
+    // branch it would fall into `openConfirmFor` below and pop the console panel open on top of
+    // the map — the console redirect README §5 decision 5 forbids. It goes to the in-HUD picker
+    // instead (`live/hud/RetreatPicker`), which drives the SAME pure core functions the console's
+    // `RetreatEditor` drives (see `retreatPickerStore.ts`'s header).
+    //
+    // Placed here rather than in `submitUnitDrop` deliberately: the chooser's row click also lands
+    // in this function (`submitChosen`), so a retreat picked out of a Move-vs-Retreat chooser
+    // takes the same hop. One interception point, not two.
+    useRetreatPickerStore.getState().open(cmd as Retreat)
+    return
+  }
   if (commandTypeNeedsConfirm(cmd['@type'])) {
     // Editable/payment-bearing commands (e.g. BuildUnit) never go straight to the wire — hand
     // them to the console's existing confirm/editor flow instead (doc 04 §4.1), pre-loaded with
@@ -153,11 +179,108 @@ function openChooser(candidates: Command[], anchor?: ScreenAnchor, extraRows?: C
   useChooserStore.getState().open({ candidates, screenX: a.x, screenY: a.y, extraRows })
 }
 
-// ── unit-group drag → MoveUnit / TransportUnit (§3.2/§3.3) ───────────────────────────────────
+// ── unit drop: the one shared resolver (Iteration 6, M4 — doc 03 §3) ─────────────────────────
+//
+// A unit drop no longer means one thing. `AreaMarkers.tsx`'s single `onDrop` must be able to mean
+// Move/Transport (doc 02), Retreat (doc 03) and — later — Recall/LiftBase (doc 04) without growing
+// a parallel branch per command, so the dispatch lives HERE, in one resolver the drop target calls
+// by its original name and signature. Streams C and F extend it by appending to
+// `UNIT_DROP_MATCHERS`; nothing in `src/scene/**` changes when they do. That is the point of
+// routing every scene gesture through `liveGestures`.
+
+/**
+ * Everything a unit-drop matcher may consult, resolved ONCE per gesture.
+ *
+ * `draggedUnit` and `sourceUiPlanetId` are derived here rather than inside each matcher so two
+ * matchers can never disagree about which unit was picked up or where it came from. `wireView` is
+ * carried (unused by the two matchers registered today) because the frame-gated matchers Stream C
+ * needs — `UseRecall`'s source planet is unconstrained, so it must check the open `MobilizeFrame`
+ * the way `matchBuildUnitDrop` checks the open `BuildFrame` (doc 04 §2) — will read it, and adding
+ * it later would change this type for every matcher at once.
+ */
+export interface UnitDropGesture {
+  payload: LiveDragPayload
+  legal: readonly Command[]
+  index: ProjectionIndex
+  wireView: WirePlayerView | null
+  toUiPlanetId: string
+  toAreaIndex: number
+  /** The one unit the drag names, or `undefined` — see `commandBridge.draggedUnitOf` for the
+   *  three reasons it can be absent and why every matcher must degrade toward OFFERING. */
+  draggedUnit: UnitId | undefined
+  /** The ui planet the dragged group sits on, or `undefined` for an unrecognised group id. */
+  sourceUiPlanetId: string | undefined
+}
+
+/** One reading of a unit drop. Returns the legal commands IT could explain — never filters or
+ *  reorders another matcher's, never submits. */
+type UnitDropMatcher = (g: UnitDropGesture) => readonly Command[]
+
+/**
+ * Every matcher whose command could explain a unit drop, consulted in order; the resolver offers
+ * the UNION. Appending is the whole extension mechanism — a new mover adds one entry here and one
+ * pure matcher in `commandBridge.ts`, and touches nothing else.
+ *
+ * Two properties make the union safe, and a new entry must preserve both:
+ *  1. **Disjoint by `@type`.** Each matcher selects a different command type, so no candidate can
+ *     appear twice and the union needs no de-duplication.
+ *  2. **Pure and presence-only.** Every matcher is a structural filter over `legal`; ordering
+ *     between them is presentation, never precedence — a matcher must not assume an earlier one
+ *     found nothing.
+ */
+const UNIT_DROP_MATCHERS: readonly UnitDropMatcher[] = [
+  // Mobilize: MoveUnit (same planet) / TransportUnit (across an owned route) — doc 02.
+  (g) =>
+    matchUnitDrop(g.legal, g.index, {
+      groupId: g.payload.id,
+      toUiPlanetId: g.toUiPlanetId,
+      toAreaIndex: g.toAreaIndex,
+      memberIndex: g.payload.memberIndex,
+    }).candidates,
+  // Combat Step 9: Retreat — keyed on the DESTINATION, not on which unit was dragged, and
+  // collapsed to one candidate per (route, destArea) — doc 03 §2.2/§2.3.
+  (g) =>
+    matchRetreatDrop(g.legal, g.index, {
+      draggedUnit: g.draggedUnit,
+      sourceUiPlanetId: g.sourceUiPlanetId,
+      toUiPlanetId: g.toUiPlanetId,
+      toAreaIndex: g.toAreaIndex,
+    }).candidates,
+]
+
+/**
+ * The shared candidate computation behind BOTH `liveAcceptsUnitDrop` (the hover hit-test
+ * predicate) and `submitUnitDrop` (the drop resolver) — one function, so the highlight can never
+ * disagree with what the drop actually does (doc 03 §3). Pure `getState()` reads, no fetch: this
+ * runs during hover hit-testing.
+ *
+ * Exported for tests only; the scene calls the two functions below, never this.
+ */
+export function unitDropCandidates(
+  payload: LiveDragPayload,
+  toUiPlanetId: string,
+  toAreaIndex: number,
+): Command[] {
+  const { legal, index, wireView } = useLiveStore.getState()
+  if (!legal || !index) return []
+  const gesture: UnitDropGesture = {
+    payload,
+    legal,
+    index,
+    wireView,
+    toUiPlanetId,
+    toAreaIndex,
+    draggedUnit: draggedUnitOf(index, payload.id, payload.memberIndex),
+    sourceUiPlanetId: sourceUiPlanetOf(index, payload.id),
+  }
+  const candidates: Command[] = []
+  for (const matcher of UNIT_DROP_MATCHERS) candidates.push(...matcher(gesture))
+  return candidates
+}
 
 /** Hot-path drop-target predicate. Mock mode: any `unitGroup` (byte-identical to the old
- *  `p.kind === 'unitGroup'`). Live mode: accept only where the bridge has ≥1 candidate — read
- *  synchronously from the cached legal set, never a fetch. */
+ *  `p.kind === 'unitGroup'`). Live mode: accept only where the bridge has ≥1 candidate from ANY
+ *  matcher — read synchronously from the cached legal set, never a fetch. */
 export function liveAcceptsUnitDrop(
   payload: LiveDragPayload,
   toUiPlanetId: string,
@@ -165,38 +288,54 @@ export function liveAcceptsUnitDrop(
 ): boolean {
   if (payload.kind !== 'unitGroup') return false
   if (!liveModeActive()) return true
-  const { legal, index } = useLiveStore.getState()
-  if (!legal || !index) return false
-  return (
-    matchUnitDrop(legal, index, {
-      groupId: payload.id,
-      toUiPlanetId,
-      toAreaIndex,
-      memberIndex: payload.memberIndex,
-    }).candidates.length > 0
-  )
+  return unitDropCandidates(payload, toUiPlanetId, toAreaIndex).length > 0
 }
 
-/** Live drop handler: 0 candidates → no-op; 1 → submit; >1 (multi-route transport) → chooser. */
+/**
+ * [Iter. 6] The single live resolution of a unit drop. Consults every matcher whose command could
+ * explain this gesture and offers the union: Move/Transport (doc 02), Retreat (doc 03), and later
+ * Recall / LiftBase (doc 04 §2/§3).
+ *
+ *  - **0** → no-op (the miss is reported by `useDragToken`'s own `reportUnitDropMiss` path, A2).
+ *  - **1** → `submitAndReport`, which routes a `Retreat` to the in-HUD picker and any other
+ *            editable command to the confirm mailbox by itself — this function stays ignorant of
+ *            which is which.
+ *  - **>1** → the chooser, because the alternatives are now genuinely DIFFERENT actions ("move
+ *            here" vs. "retreat here"), not the near-duplicate rows Iteration 6 exists to remove.
+ *            `labelCommand` prefixes each row by command type and `liveLabelCtx()` threads `view`
+ *            so unit labels carry their area suffix, so the rows read distinguishably.
+ *
+ * The name and signature are unchanged from Phase 3 on purpose: `AreaMarkers.tsx`'s `onDrop` is
+ * untouched by this stream and by the streams that extend the matcher list after it.
+ */
 export function submitUnitDrop(
   payload: LiveDragPayload,
   toUiPlanetId: string,
   toAreaIndex: number,
 ): void {
-  const { legal, index } = useLiveStore.getState()
-  if (!legal || !index) return
-  const { candidates } = matchUnitDrop(legal, index, {
-    groupId: payload.id,
-    toUiPlanetId,
-    toAreaIndex,
-    memberIndex: payload.memberIndex,
-  })
+  const candidates = unitDropCandidates(payload, toUiPlanetId, toAreaIndex)
   if (candidates.length === 0) return
   if (candidates.length === 1) {
     void submitAndReport(candidates[0]!)
     return
   }
   openChooser(candidates)
+}
+
+/**
+ * Submit the `Retreat` the in-HUD picker composed (Iteration 6, M4). Straight to `submitDirect`,
+ * NOT through `submitAndReport` — that function intercepts every `Retreat` and hands it back to
+ * the picker, which is exactly right for a gesture-originated command and exactly wrong here: this
+ * IS the picker's answer, and routing it back would loop.
+ *
+ * The command arrives already built by core's `withRetreatUnits` over the server-offered candidate
+ * (`retreatPickerStore.retreatForSelection`), so nothing is constructed on this path either — the
+ * opaque `order`, the `route` and the `destAreaIndex` are the server's own values, carried through.
+ */
+export async function submitRetreatFromPicker(cmd: Retreat): Promise<void> {
+  const session = getLiveSession()
+  if (!session) return
+  reportOutcome(await submitDirect(session, cmd))
 }
 
 /** Whether a `routeMarker` drag may START — never in live mode (no move-transport command; §3.6). */
