@@ -26,6 +26,7 @@ import {
   topFrame,
 } from 'sc-console/core'
 import type {
+  BaseId,
   BuildBase,
   BuildTransport,
   BuildUnit,
@@ -34,6 +35,9 @@ import type {
   CommandType,
   DeclineBasePlacement,
   DeclineStrategyChoice,
+  DestroyBase,
+  DestroyTransport,
+  DestroyUnit,
   ExecuteOrder,
   ModuleType,
   MoveUnit,
@@ -49,6 +53,7 @@ import type {
   RouteId,
   SubmitResult,
   TakeEventCardOption,
+  TransportId,
   TransportUnit,
   UnitId,
   UseIndustrialStrategy,
@@ -365,6 +370,38 @@ export function matchDeclineBase(legal: readonly Command[]): GestureMatch {
     (c): c is DeclineBasePlacement => c['@type'] === 'DeclineBasePlacement',
   )
   return match(candidates)
+}
+
+// ── entity click → Destroy (Iteration 6, Stream F, doc 08 §2) ───────────────────────────────
+//
+// A presence check over `legal`, never an ownership comparison — no `ownerId === localPlayerId`
+// anywhere below (doc 08 §2). An entity offers a destroy IFF a legal `Destroy*` command already
+// names it: that is strictly MORE correct than an ownership test, since it also excludes the
+// player's OWN entities during a battle (`CannotDestroyDuringBattle`) and anything else the
+// engine decides, with no rule restated client-side. `idKey` compares the composite ids
+// structurally (`UnitId`/`BaseId`/`TransportId` are all plain objects on the wire), exactly like
+// `matchUnitDrop`'s member-key filter above. None of the three `Destroy*` types carries an
+// `editable` aspect, so `needsConfirm` is always `false` here — the confirmation the player sees
+// (doc 09) is a UI safety gate `liveGestures.ts` adds on top, never the console's editor mailbox.
+
+/** A clicked unit → the legal `DestroyUnit` naming it, if any. */
+export function matchDestroyUnit(legal: readonly Command[], unit: UnitId): GestureMatch {
+  const key = idKey(unit)
+  return match(legal.filter((c): c is DestroyUnit => c['@type'] === 'DestroyUnit' && idKey(c.unit) === key))
+}
+
+/** A clicked base marker → the legal `DestroyBase` naming it, if any. */
+export function matchDestroyBase(legal: readonly Command[], base: BaseId): GestureMatch {
+  const key = idKey(base)
+  return match(legal.filter((c): c is DestroyBase => c['@type'] === 'DestroyBase' && idKey(c.base) === key))
+}
+
+/** A clicked transport (route marker) → the legal `DestroyTransport` naming it, if any. */
+export function matchDestroyTransport(legal: readonly Command[], transport: TransportId): GestureMatch {
+  const key = idKey(transport)
+  return match(
+    legal.filter((c): c is DestroyTransport => c['@type'] === 'DestroyTransport' && idKey(c.transport) === key),
+  )
 }
 
 /**

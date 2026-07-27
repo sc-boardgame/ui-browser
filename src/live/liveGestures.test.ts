@@ -10,6 +10,7 @@ import type {
 } from 'sc-console/core'
 import { useConsoleStore } from '../console/consoleStore'
 import { useGameStore } from '../state/gameStore'
+import { useConfirmStore } from '../state/confirmStore'
 import { planetId } from '../engine/types'
 import type { ResourceCardState, ResourceCost } from '../engine/types'
 import { useLiveStore } from './liveStore'
@@ -18,7 +19,10 @@ import type { ProjectionIndex } from './projection/projectView'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
 import { commandTypeNeedsConfirm } from './commandBridge'
 import {
+  handleBaseClick,
   handleOrderStackClick,
+  handleTransportClick,
+  handleUnitEntityClick,
   liveAcceptsBuildDrop,
   liveAcceptsUnitDrop,
   liveLabelCtx,
@@ -48,7 +52,7 @@ import { useLiveToastStore } from './hud/liveToasts'
 const u = (type: string, index: number): UnitId => ({ type, index })
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 
-function index(): ProjectionIndex {
+function index(over: Partial<ProjectionIndex> = {}): ProjectionIndex {
   return {
     unitsByGroup: new Map<string, UnitId[]>([['ug-tarsonis-a0-p1', [u('marine', 0)]]]),
     uiRouteByRouteId: new Map(),
@@ -56,6 +60,9 @@ function index(): ProjectionIndex {
     planetIdMap: PLANET_ID_MAPPING,
     layout: {} as ProjectionIndex['layout'],
     resourceCardIdByUiId: new Map(),
+    baseIdByUiPlanet: new Map(),
+    transportIdByUiMarker: new Map(),
+    ...over,
   }
 }
 
@@ -127,6 +134,168 @@ describe('reportUnitDropMiss (Iter. 6, A2)', () => {
     // Never guesses a cause the server didn't give (hookup guide §3.1) — no turn/order/capacity
     // language anywhere in the message.
     expect(message.toLowerCase()).not.toMatch(/turn|order|full|capacity/)
+  })
+})
+
+// [Iter. 6, Stream F — docs .../iteration6/08-destroy-targeting.md] `handleUnitEntityClick` /
+// `handleBaseClick` / `handleTransportClick`: resolve the clicked entity's wire id, match its
+// legal Destroy*, and open the SAME `useChooserStore`/`CommandChooser` popover other clicks use —
+// via `extraRows` (not `candidates`), because each row must await the confirm modal (doc 08 §4.4)
+// before submitting rather than firing `submitChosen` directly.
+// A minimal wire view sufficient for `liveLabelCtx()` (destroy rows are labeled via
+// `labelCommand`, which reads `ctx.routes` off `wireView.state.routes` — see the
+// `liveLabelCtx threads the live view through` block below for the full story).
+const WIRE_VIEW_STUB = { state: { routes: [] } } as unknown as WirePlayerView
+
+describe('handleUnitEntityClick / handleBaseClick / handleTransportClick — the destroy chooser', () => {
+  const destroyUnit = cmd({ '@type': 'DestroyUnit', player: 'p1', unit: u('marine', 0) })
+  const destroyBase = cmd({ '@type': 'DestroyBase', player: 'p1', base: { owner: 'p1', index: 0 } })
+  const destroyTransport = cmd({
+    '@type': 'DestroyTransport',
+    player: 'p1',
+    transport: { owner: 'p1', index: 0 },
+  })
+  const unitPayload = { kind: 'unitGroup', id: 'ug-tarsonis-a0-p1', memberIndex: 0 }
+
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: null, mapLive: true })
+    useLiveStore.getState().clear()
+    useChooserStore.getState().close()
+    useConfirmStore.setState({ pending: null })
+  })
+
+  it('mock mode: a unit click opens no chooser at all (byte-identical regression proof)', () => {
+    useLiveStore.getState().setProjection(WIRE_VIEW_STUB, index())
+    useLiveStore.getState().setLegal([destroyUnit], 1, 'p1')
+    handleUnitEntityClick(unitPayload)
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  it('live mode: a unit with a legal DestroyUnit opens the chooser with exactly one destroy row', () => {
+    useConsoleStore.setState({ activeSeat: 'p1' })
+    useLiveStore.getState().setProjection(WIRE_VIEW_STUB, index())
+    useLiveStore.getState().setLegal([destroyUnit], 1, 'p1')
+    handleUnitEntityClick(unitPayload, { x: 10, y: 20 })
+    const request = useChooserStore.getState().request
+    expect(request).not.toBeNull()
+    expect(request!.candidates).toEqual([]) // never a plain command row — always extraRows (§4.4)
+    expect(request!.extraRows).toHaveLength(1)
+    expect(request!.screenX).toBe(10)
+    expect(request!.screenY).toBe(20)
+  })
+
+  it('live mode: an entity with no legal destroy opens nothing at all — silent, no chooser (§4.3)', () => {
+    useConsoleStore.setState({ activeSeat: 'p1' })
+    useLiveStore.getState().setProjection(WIRE_VIEW_STUB, index())
+    useLiveStore.getState().setLegal([], 1, 'p1') // e.g. an opponent's unit, or CannotDestroyDuringBattle
+    handleUnitEntityClick(unitPayload)
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  it('live mode: an out-of-range/unset memberIndex is a silent no-op, never a crash', () => {
+    useConsoleStore.setState({ activeSeat: 'p1' })
+    useLiveStore.getState().setProjection(WIRE_VIEW_STUB, index())
+    useLiveStore.getState().setLegal([destroyUnit], 1, 'p1')
+    handleUnitEntityClick({ kind: 'unitGroup', id: 'ug-tarsonis-a0-p1' }) // no memberIndex at all
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  it('handleBaseClick: resolves the base via baseIdByUiPlanet and opens one destroy row; returns true', () => {
+    useConsoleStore.setState({ activeSeat: 'p1' })
+    const idx = index({ baseIdByUiPlanet: new Map([['tarsonis', { owner: 'p1', index: 0 }]]) })
+    useLiveStore.getState().setProjection(WIRE_VIEW_STUB, idx)
+    useLiveStore.getState().setLegal([destroyBase], 1, 'p1')
+    expect(handleBaseClick('tarsonis')).toBe(true)
+    expect(useChooserStore.getState().request?.extraRows).toHaveLength(1)
+  })
+
+  it('handleBaseClick: a planet with no base entry, or no legal destroy, returns false and opens nothing', () => {
+    useConsoleStore.setState({ activeSeat: 'p1' })
+    useLiveStore.getState().setProjection(WIRE_VIEW_STUB, index())
+    useLiveStore.getState().setLegal([], 1, 'p1')
+    expect(handleBaseClick('tarsonis')).toBe(false)
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  it('handleTransportClick: resolves the transport via transportIdByUiMarker and opens one destroy row; returns true', () => {
+    useConsoleStore.setState({ activeSeat: 'p1' })
+    const idx = index({ transportIdByUiMarker: new Map([['tr-p1-0', { owner: 'p1', index: 0 }]]) })
+    useLiveStore.getState().setProjection(WIRE_VIEW_STUB, idx)
+    useLiveStore.getState().setLegal([destroyTransport], 1, 'p1')
+    expect(handleTransportClick('tr-p1-0')).toBe(true)
+    expect(useChooserStore.getState().request?.extraRows).toHaveLength(1)
+  })
+
+  it('handleTransportClick: an unresolvable marker id, or no legal destroy, returns false and opens nothing', () => {
+    useConsoleStore.setState({ activeSeat: 'p1' })
+    useLiveStore.getState().setProjection(WIRE_VIEW_STUB, index())
+    useLiveStore.getState().setLegal([], 1, 'p1')
+    expect(handleTransportClick('tr-p1-0')).toBe(false)
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+})
+
+// [Iter. 6, Stream F, doc 08 §4.4 / doc 09] The destroy chooser row's `onPick` awaits the confirm
+// modal before submitting. This is the load-bearing pair the acceptance checklist names verbatim:
+// "Picking Destroy opens the confirm modal; Deny sends nothing; Confirm sends exactly once."
+describe('destroy chooser row onPick — Deny sends nothing, Confirm sends exactly once', () => {
+  const destroyUnit = cmd({ '@type': 'DestroyUnit', player: 'p1', unit: u('marine', 0) })
+  const unitPayload = { kind: 'unitGroup', id: 'ug-tarsonis-a0-p1', memberIndex: 0 }
+
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
+    useLiveStore.getState().clear()
+    useChooserStore.getState().close()
+    useConfirmStore.setState({ pending: null })
+  })
+
+  /** Opens the destroy chooser for the one fixture unit and returns its single row's `onPick`. */
+  function openAndPick(session: ReturnType<typeof recordingSession>['session']): () => void {
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(WIRE_VIEW_STUB, index())
+    useLiveStore.getState().setLegal([destroyUnit], 1, 'p1')
+    handleUnitEntityClick(unitPayload)
+    const row = useChooserStore.getState().request!.extraRows![0]!
+    return row.onPick
+  }
+
+  it('Deny: sends nothing — session.submit is never called', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    const onPick = openAndPick(session)
+
+    onPick()
+    // requestConfirm's Promise executor runs synchronously, so `pending` is set immediately.
+    expect(useConfirmStore.getState().pending).not.toBeNull()
+
+    useConfirmStore.getState().deny()
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('Confirm: submits the destroy command exactly once', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    const onPick = openAndPick(session)
+
+    onPick()
+    expect(useConfirmStore.getState().pending).not.toBeNull()
+
+    useConfirmStore.getState().confirm()
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit).toHaveBeenCalledWith(destroyUnit)
+  })
+
+  it('picking the chooser row does NOT submit before the confirm modal is answered', () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    const onPick = openAndPick(session)
+    onPick()
+    expect(submit).not.toHaveBeenCalled()
   })
 })
 

@@ -152,6 +152,10 @@ export function UnitGroupTokens({
               kind: 'unitGroup',
               fromPlanet: planetId,
               fromAreaIndex: area.index,
+              // [Iter. 6, F] The press point `useDragToken`'s pointer-up compares a release
+              // against for the click-vs-drag-miss split — see `DragState.pressScreen`'s doc
+              // comment (uiStore.ts).
+              pressScreen: { x: e.clientX, y: e.clientY },
               ...(live ? { memberIndex: inst.indexInGroup } : {}),
             })
           }

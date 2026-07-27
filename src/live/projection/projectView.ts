@@ -15,6 +15,7 @@
  */
 import { FACTION_RACE, topFrame } from 'sc-console/core'
 import type {
+  BaseId,
   CatalogIndex,
   Faction,
   Frame,
@@ -26,6 +27,7 @@ import type {
   ResourceCardId,
   ResourceType as WireResourceType,
   RouteId,
+  TransportId,
   Unit,
   UnitId,
 } from 'sc-console/core'
@@ -72,6 +74,17 @@ export interface ProjectionIndex {
    *  `BuildUnit` payment needs (`src/live/buildPayment.ts`'s `stagedToPaymentWire`). Populated in
    *  the same two loops that already build `resourceCards` — no new traversal. */
   resourceCardIdByUiId: ReadonlyMap<string, ResourceCardId>
+  /** [Iter. 6, doc 08 §3] ui planet id → the wire `BaseId` of the base on it, when there is one.
+   *  Populated in the SAME per-planet loop that already reads `baseEntry` for `PlanetState.base`
+   *  — no new traversal. The reverse lookup `matchDestroyBase` needs to turn a clicked base
+   *  marker into the wire id `DestroyBase.base` names (`commandBridge.ts`). */
+  baseIdByUiPlanet: ReadonlyMap<string, BaseId>
+  /** [Iter. 6, doc 08 §3] ui route-marker id (`tr-<owner>-<index>`) → the wire `TransportId` it
+   *  was projected from. Mirrors `resourceCardIdByUiId` (Iteration 4): the ui id ENCODES the
+   *  parts but is not delimiter-safe (a `PlayerId` may contain a `-`), so it is never parsed back
+   *  — same reasoning as `commandBridge.ts`'s `sourceUiPlanetOf`. Populated in the SAME
+   *  `state.transports` loop that already builds `routeMarkers` — no new traversal. */
+  transportIdByUiMarker: ReadonlyMap<string, TransportId>
 }
 
 export interface ProjectionResult {
@@ -314,6 +327,9 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
 
   // ── planets, orders, units, bases ────────────────────────────────────────────
   const unitsByGroup = new Map<string, UnitId[]>()
+  // [Iter. 6, doc 08 §3] Populated below in the SAME per-planet loop that already reads
+  // `baseEntry` — see `ProjectionIndex.baseIdByUiPlanet`'s own doc comment.
+  const baseIdByUiPlanet = new Map<string, BaseId>()
   const planets: PlanetState[] = []
 
   for (const entry of state.planets) {
@@ -401,6 +417,8 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     const base = baseEntry
       ? { ownerId: playerId(baseEntry.value.id.owner), areaIndex: baseEntry.value.areaIndex }
       : undefined
+    // [Iter. 6, doc 08 §3] The reverse lookup, populated in this SAME branch — no new traversal.
+    if (baseEntry) baseIdByUiPlanet.set(uiId, baseEntry.value.id)
 
     planets.push({
       id: planetId(uiId),
@@ -430,6 +448,9 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
 
   // ── route markers from transports (NOT draggable in live mode — Stream C gates that) ─────
   const routeMarkers: RouteMarkerState[] = []
+  // [Iter. 6, doc 08 §3] ui route-marker id → the wire `TransportId` it was projected from,
+  // populated in this SAME loop — see `ProjectionIndex.transportIdByUiMarker`'s own doc comment.
+  const transportIdByUiMarker = new Map<string, TransportId>()
   for (const te of state.transports) {
     const t = te.value
     const uiRoute = layout.uiRouteByRouteId.get(t.route)
@@ -440,7 +461,9 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     // player ordering.
     const ownerFaction = playersById.get(t.id.owner)?.faction
     const heroArt = ownerFaction ? HERO_ART_BY_FACTION[ownerFaction] : undefined
-    routeMarkers.push({ id: `tr-${t.id.owner}-${t.id.index}`, routeId: uiRoute, heroArt })
+    const uiMarkerId = `tr-${t.id.owner}-${t.id.index}`
+    routeMarkers.push({ id: uiMarkerId, routeId: uiRoute, heroArt })
+    transportIdByUiMarker.set(uiMarkerId, t.id)
   }
 
   // ── players, ordered by turn order ───────────────────────────────────────────
@@ -485,6 +508,8 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     planetIdMap: PLANET_ID_MAPPING,
     layout,
     resourceCardIdByUiId,
+    baseIdByUiPlanet,
+    transportIdByUiMarker,
   }
 
   return { view, index }

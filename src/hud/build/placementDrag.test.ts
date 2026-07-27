@@ -114,6 +114,8 @@ function index(): ProjectionIndex {
       ['res-tarsonis-1', AREA_CARD],
       ['res-tarsonis-2', AREA_CARD_2],
     ]),
+    baseIdByUiPlanet: new Map(),
+    transportIdByUiMarker: new Map(),
   }
 }
 

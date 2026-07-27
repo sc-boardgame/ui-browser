@@ -397,6 +397,7 @@ export interface GestureMatch {
 | `matchPlaceBase` / `matchDeclineBase` | Setup area click | The legal `PlaceBase` for that planet+area, plus `DeclineBasePlacement` where legal |
 | `matchBuildUnitDrop` | Buildable-unit tile dropped on an area (DOM→scene) — **[Iteration 4]** also reused verbatim, unchanged, by the parking-space → map unit placement below (its `topFrame(wireView)` gate already IS the "only during an actual building command" restriction that gesture needs) | The legal `BuildUnit` for that unit type + area, gated on the drop planet being the open `BuildFrame`'s planet |
 | `buildableUnitDefIds` | (not a gesture) | Presence-check set driving `BuildableUnits`' draggable-vs-inert affordance |
+| `matchDestroyUnit` / `matchDestroyBase` / `matchDestroyTransport` (**Iteration 6, Stream F**) | Entity click (unit token / base marker / route marker) | The legal `DestroyUnit`/`DestroyBase`/`DestroyTransport` naming exactly that entity, by `idKey` equality over `legal` — a presence check, never an ownership comparison (§12.4.9) |
 | `submitDirect(session, cmd)` | (the one impure function) | Wraps `session.submit()`, classifies into `{kind:'ok'}` / `{kind:'rejected', rejection}` / `{kind:'error', message}` — **[sc-boardgame/ui-browser#9]** the `'ok'` case gained an optional `spent: Readonly<Record<string, number>>`, populated only by the five parking-space submit functions below (see the row after this one and 08-deviations.md); every other gesture's `submitAndReport` path simply never sets it |
 | `submitBuildPlacement` (`liveGestures.ts`, **Iteration 4, item 5, NEW**) | Parking-space cart item (`kind: 'unit'`) dropped on an area, the SECOND DOM→scene drop this repo builds | Matches via `matchBuildUnitDrop` (above) exactly like the `BuildableUnits` tile drop, but **deviates** from every other gesture in this file: it AWAITS the outcome and returns it to its caller (`hud/build/placementDrag.ts`) instead of fire-and-forget, so the caller can roll the parking cart back on rejection; and it composes the wire payment itself from the build overlay's staged workers (`live/buildPayment.ts`'s `stagedToPaymentWire` + core's `withPayment`) and calls `submitDirect` directly, rather than routing an editable `BuildUnit` through `openConfirmFor` (§12.5) the way `submitBuildDrop` still does — see §12.10/[`08-deviations.md`](./08-deviations.md) for why (the player already composed the payment on the map, so routing through the console would ask the same question twice). **[sc-boardgame/ui-browser#9]** its (and the four sibling `submitBuild*Placement` functions') `>1`-candidate branch no longer always means an unrelated ambiguity (a tech-required unit's alternate `destroys` sets): it's also reachable for a special Build order's discounted/non-discounted `SPO-BG-060` pair of the SAME build, which `buildPayment.ts`'s `selectConstructionPayment` resolves deterministically from the staged payment before falling back to the existing chooser for a genuine multi-way case — see 06-data-contracts.md/08-deviations.md |
 
@@ -833,6 +834,98 @@ Assist exception, so no attacker/defender assumption is written anywhere. The ba
 stays console-only (§12.1's scope guard): Retreat earns a gesture because its destination is an
 *area* the map can name — skirmish pairing, support assignment and target choice move no units
 between areas and are unchanged.
+
+#### 12.4.9 Entity-click destroy (Iteration 6, Stream F, doc .../iteration6/08-destroy-targeting.md)
+
+Clicking a unit token, a base marker, or a route marker (transport) offers the SAME chooser
+popover a planet or an order-stack click already opens, listing the legal `Destroy*` commands that
+name that entity. Today that is exactly one candidate per entity — *Destroy* — but the mechanism
+is the general chooser, not a bespoke one. **An earlier design sketched a "Destroy a unit" mode
+button in a Commands area, everything destroyable highlighting red until clicked; that was dropped
+during review** — the map already has an entity-click-opens-a-dropdown idiom, and destroy is the
+same shape, so there is no targeting mode, no mode store, and no red hover state anywhere in this
+feature. Red belongs exclusively to the confirmation modal (§12.5's sibling, the reusable
+`ConfirmModal`, doc .../iteration6/09-confirm-modal.md).
+
+**Which entities offer the action — a presence check, never an ownership check.** An entity offers
+a destroy *iff* a legal `Destroy*` command already names it (`matchDestroyUnit`/`matchDestroyBase`/
+`matchDestroyTransport`, §12.4's table) — no `ownerId === localPlayerId` comparison anywhere. This
+is strictly *more* correct than an ownership test: it also excludes the player's own units mid-
+battle (`CannotDestroyDuringBattle`) with no rule restated client-side, and it degrades silently —
+clicking an entity with 0 matching candidates does nothing at all, exactly like clicking empty
+space (no chooser, no toast).
+
+**The identity gap this stream closed.** Turning a clicked marker into the wire id `Destroy*`
+needs is old news for units (`ProjectionIndex.unitsByGroup` + the per-unit `memberIndex`, §12.4.1)
+but was missing for bases and transports — `projectView.ts` read a base's/transport's wire id and
+then discarded it. Two reverse-lookup fields were added to `ProjectionIndex`, populated in the SAME
+per-planet/per-transport loops that already existed (no new traversal), mirroring the
+`resourceCardIdByUiId` precedent (§12.2.3):
+
+```ts
+baseIdByUiPlanet: ReadonlyMap<string, BaseId>          // ui planet id -> the BaseId on it, if any
+transportIdByUiMarker: ReadonlyMap<string, TransportId> // ui route-marker id -> the TransportId
+```
+
+**Units: distinguishing a click from a drag.** A unit token's pointer-down already starts a scene-
+native drag (`UnitGroupTokens.tsx`, §12.4.1); a click must not become a zero-distance move, and a
+drag must not open a chooser. `useDragToken.ts`'s pointer-up — already a two-way split after A2
+(commit / drag-missed-so-toast, §12.4.4) — is now a **three-way** split:
+
+```
+pointer-up
+ ├─ a valid drop target accepted     → commit the move                    (unchanged)
+ ├─ no target, release ≈ press point → a plain CLICK  → open the destroy chooser
+ └─ no target, release moved away    → a genuine drag MISS → the honest toast
+```
+
+The click fork reuses `hud/build/placementDrag.ts`'s existing click-vs-drag discriminator
+(`isClickNotDrag`/`DRAG_THRESHOLD_PX`, a `Math.hypot` screen-pixel threshold) rather than inventing
+a second one — but that module lives in `hud/**`, and a `scene → hud` import edge does not exist,
+so the predicate + its constant were extracted into a small pure module,
+`src/scene/dnd/clickVsDrag.ts`, that both `placementDrag.ts` (`hud → scene` is allowed) and
+`useDragToken.ts` (`scene → scene`) import — one threshold, not two that drift.
+`DragState`/`DragPayload` gained one more field for this, `pressScreen?: {x, y}`, set at the unit
+token's own pointer-down (`UnitGroupTokens.tsx`) and compared against the release point at pointer-
+up (`classifyUnitDragRelease`, a pure function pinned directly in `useDragToken.test.ts` — this
+repo has no React Testing Library, so the highest-risk fork in this stream is tested the same way
+the pre-existing drop-in-place guard (`resolveUnitDropMiss`) already was). **The acceptance line is
+blunt: clicking a unit must never toast** — the click fork is checked *before* the miss/drop-in-
+place logic, never falls through to it.
+
+**Bases and transports: a plain click, no drag involved.** Neither was interactive before this
+stream. `Planet.tsx` wraps its `<BaseMarker>` in a `<group onClick={...}>` (live mode only,
+`e.stopPropagation()` so it never also reaches the planet-click `PlaceOrder` handler); `RouteMarkers.tsx`
+adds the same `onClick` to a route marker's wrapping `<group>`. Neither conflicts with the existing
+`onPointerDown` drag start on that same group: `routeMarkerDraggable()` already returns `false` in
+live mode (§12.3.3-adjacent gate, doc .../iteration3/05 §3.6), so a transport has no competing drag
+gesture there — only the mock pointer-down path is unaffected, and it is untouched.
+
+**The chooser, then the confirmation — and the one wrinkle.** `submitAndReport`'s normal routing
+(`commandTypeNeedsConfirm`, §12.4.4) is `false` for all three `Destroy*` types (none carries an
+`editable` aspect), so the destroy path must NOT go through `submitChosen`'s default fire-and-
+forget, or it would direct-submit with no confirmation at all. Each destroy candidate becomes a
+`ChooserExtraRow` (label built via the same `labelCommand` every other chooser row uses) whose
+`onPick` `await`s `requestConfirm` (§12.5's sibling reusable confirm modal — doc .../iteration6/
+09-confirm-modal.md) before calling `submitAndReport`:
+
+```
+click an entity → resolve its wire id → match its legal Destroy* command
+  0 candidates ⇒ nothing at all (no chooser, no toast)
+  ≥1 candidates ⇒ open the SAME chooser popover, candidates: [], one destroy ChooserExtraRow each
+  row picked ⇒ await requestConfirm(...)
+      Deny  ⇒ nothing sent
+      Confirm ⇒ submitAndReport(cmd) — exactly once
+```
+
+The confirmation here is a UI safety gate this stream adds on top for an irreversible voluntary
+action (nothing in the game ever forces or prompts a destroy — rule `UNIT_BG_070`), never the
+console's editor mailbox that non-`editable` commands otherwise skip entirely.
+
+**Known limitation carried forward, not fixed here.** `CommandChooser`'s persistent "open in
+console ▸" row (§12.4.5) still renders on the destroy chooser, exactly like every other chooser —
+the maintainer's stated direction is that the console should not be required in a finished game, so
+this is a legacy escape hatch to retire deliberately later, not a gap in this feature.
 
 ### 12.5 The confirm handoff (`src/live/confirmHandoff.ts`)
 
