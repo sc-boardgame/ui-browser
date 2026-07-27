@@ -4,19 +4,19 @@
 ## 13. The build modal
 
 A bottom-bar **Build** button opens two coordinated modals — a right-side **Building modal**
-(browse/drag buildable things) and a center-top **Parking-space modal** (a free-drop staging area
+(browse/drag buildable things) and a center-top **Staging modal** (a free-drop staging area
 with a live cost total). All source lives under `src/hud/build/`.
 
 **As of Iteration 4** (five commits wiring this overlay to a real command — see
 [`08-deviations.md`](./08-deviations.md) for the full account), dragging a **unit** (`kind:
-'unit'`) out of the parking space onto a map area submits a real `BuildUnit`, its payment composed
+'unit'`) out of the staging onto a map area submits a real `BuildUnit`, its payment composed
 from workers staged onto resource cards while the overlay is open (§13.4, §13.8).
 
 **Iteration 4 follow-up** (doc `.../iteration4/04-parking-to-map-placement.md` §8, originally
 deferred): parked **worker** and **transport** cart items are ALSO real now. Dragging a `kind:
-'worker'` item **anywhere outside the parking space** submits a real `BuildWorkers(order, count,
+'worker'` item **anywhere outside the staging** submits a real `BuildWorkers(order, count,
 payment)` — there is no map target at all, so the release rule is a DOM-rect check against the
-parking modal's own drop area rather than a scene raycast; `count` is always `1` (the engine's
+staging modal's own drop area rather than a scene raycast; `count` is always `1` (the engine's
 `legalBuildWorkers` never offers any other count, so one dragged cart item maps to exactly one
 submitted command, verbatim). Dragging a `kind: 'transport'` item onto a route or z-axis snappoint
 submits a real `BuildTransport(order, route, payment)`, resolved against the SAME registered
@@ -73,7 +73,7 @@ unit entry itself, not just an id to cross-look-up) so the modal never has to cr
 `Catalog.units` is keyed by and `legal-commands`' `BuildUnit.unit` carries (e.g.
 `'terran_siege_tank'`, **not** the stripped `'siegetank'`); in mock mode there is only one id
 space. This id is carried unchanged through the build-modal cart (`PlacedItem.unitDefId`) and the
-parking→map placement gesture (§13.8) so it can be matched against `legal-commands`
+staging→map placement gesture (§13.8) so it can be matched against `legal-commands`
 (`useBuildableNow`, `matchBuildUnitDrop`) all the way to submission. It is deliberately **NOT** the
 model-registry id (`'siegetank'`, the id `src/scene/map/tokens/unitModels.ts`'s `UNIT_MODEL_DEFS`
 keys on) — a consumer that needs to resolve a 3D model strips it via `wireUnitTypeToDefId` at the
@@ -131,14 +131,14 @@ of the tile grid and renders nothing while `buildStore.open` is `false`.
 `BuildOverlay.tsx` is the single mount point: when open, it renders **both** modals together
 (they open/close as a pair) inside one `<BuildDragProvider>` (§13.4), each hosted in its own
 `<Modal>` (§3's reusable modal) with an explicit placement override — **with one exception, added
-in Iteration 6, Stream I-a (§13.16): the parking-space modal is not mounted at all on the Strategy
-page**, since there is nothing to park there. That page is otherwise the odd one out throughout
+in Iteration 6, Stream I-a (§13.16): the staging modal is not mounted at all on the Strategy
+page**, since there is nothing to stage there. That page is otherwise the odd one out throughout
 this section — see §13.16 for its own account rather than assuming it follows the pattern below.
 
 | Modal | Placement | Content |
 |---|---|---|
 | Building modal (`BuildingModal.tsx`) | far-right, `top: 2.5vh; right: 1.5vw; width: 26vw; bottom: var(--hud-safe-bottom); height: auto` (Iteration 6, Stream D — §13.13; corrected here from a long-stale `top: 7vh; height: 85vh` this table had drifted to) | Two flat-purchase tiles (Worker, Transport — flat `<ImageTile>`s as of Iteration 4, §13.3/§13.5) up top, then a Units section: a three-way track-tab selector (one tab per building type) with the selected track's units below as draggable 3D `<ModelTile>`s |
-| Parking-space modal (`ParkingSpaceModal.tsx`) | center-top, `top: 2.5vh; left: 30vw; width: 38vw; height: 42vh` — **unchanged by Iteration 6, Stream D on purpose** (§13.13) | A free-drop area (`<ParkingCanvas>`) where dragged tiles land at their exact release position, a hover cost chip, and (as of Iteration 4, item 4) a two-area **Requested**/**Available** cost readout below it, replacing the old single cost strip |
+| Staging modal (`StagingModal.tsx`) | center-top, `top: 2.5vh; left: 30vw; width: 38vw; height: 42vh` — **unchanged by Iteration 6, Stream D on purpose** (§13.13) | A free-drop area (`<StagingCanvas>`) where dragged tiles land at their exact release position, a hover cost chip, and (as of Iteration 4, item 4) a two-area **Requested**/**Available** cost readout below it, replacing the old single cost strip |
 
 Both `<Modal>`s pass `dismissOnClickAway={false}` and `dismissOnEscape={false}` (§3's new opt-out
 props, §13.6) — clicking the map behind them, or clicking one modal while the other is open, never
@@ -166,7 +166,7 @@ marker jpgs (and `base.jpg`) were git-lfs placeholders that don't decode in this
 **That was never true** — see §13.5's load-bearing correction and
 [`08-deviations.md`](./08-deviations.md).
 
-**Parking-space modal** (`ParkingSpaceModal.tsx`): `<ParkingCanvas>` is the one shared `<Canvas>`
+**Parking-space modal** (`StagingModal.tsx`): `<StagingCanvas>` is the one shared `<Canvas>`
 rendering every `buildStore.items` entry via `ModelView` (§13.5) at its exact normalized `(x, y)`
 drop position (no snapping) — `x` maps across world X, `y` (screen-vertical) maps onto world Z
 depth so drops read as laid out on a receding ground plane. Clicking a placed model removes it
@@ -191,7 +191,7 @@ per `BuildUnit` command, so Requested is the cart total while a single placement
 staged **at that moment**. If the whole cart's cost is staged and only one item is placed, the
 server answers `IncorrectResourcePayment` and the drop rolls back (§13.8) — honest, and free of any
 client-side partitioning rule (`docs/agents/tasks/iteration4/03-minerals-requested-available.md`
-§6). In mock mode (no live session), a footer hint says the parking→map placement gesture doesn't
+§6). In mock mode (no live session), a footer hint says the staging→map placement gesture doesn't
 exist there — see §13.8.
 
 ### 13.4 State, composition, and cost — the pure/reactive split
@@ -254,7 +254,7 @@ is a thin wrapper around pure, unit-tested functions.
 ### 13.5 3D model resolution
 
 `buildModels.tsx`'s `ModelView` is the single place a "thing to build" (`worker` / `transport` /
-a specific unit) maps onto a rendered mesh — used by the parking-space pieces (`ParkingCanvas.tsx`,
+a specific unit) maps onto a rendered mesh — used by the parking-space pieces (`StagingCanvas.tsx`,
 every kind) and, **as of Iteration 4**, only by the unit source tiles (`ModelTile.tsx`, one tile =
 one mini `<Canvas>`); the worker/transport source tiles are now `ImageTile.tsx` (§13.3), a flat
 `<img>`, since the brief names image assets for those two and a mini `<Canvas>` per tile was
@@ -312,31 +312,31 @@ though the function is idempotent.
 
 ### 13.6 Drag-and-drop — the cross-portal free-placement drag
 
-The building modal's tiles and the parking modal's drop area live in **separate** `<Modal>`
+The building modal's tiles and the staging modal's drop area live in **separate** `<Modal>`
 portals, and the drag sources themselves are heterogeneous — the worker/transport tiles are plain
 DOM, but a unit tile's model renders inside its own R3F `<Canvas>` (no DOM ghost can be a sibling
 of a mesh). Rather than a per-source hook, one shared controller owns it:
 
 - **`buildDragApi.ts`**: the `BuildDragContext`/`useBuildDrag()` context — `startDrag(payload,
   clientX, clientY)` is the whole surface every source calls (a DOM `onPointerDown` or an R3F
-  mesh's). **Iteration 4, item 5**: `BuildDragPayload` gained a `target: 'toParking' | 'toMap'`
+  mesh's). **Iteration 4, item 5**: `BuildDragPayload` gained a `target: 'toStaging' | 'toMap'`
   discriminator.
 - **`BuildDragContext.tsx`** (`<BuildDragProvider>`): owns the one floating DOM ghost and the one
   set of `window` pointermove/pointerup listeners. The continuous pointer position is written
   imperatively to the ghost's `style.transform` (never per-move React state, per the repo's
   continuous-values-in-refs rule); only the discrete `dragging` boolean is React state. On release
   it hit-tests against the parking drop area's **live** rect and, on a hit, calls
-  `buildStore.addItem` with the normalized position; a miss (or no parking modal mounted) just
+  `buildStore.addItem` with the normalized position; a miss (or no staging modal mounted) just
   snaps back — nothing is placed. **As of Iteration 4, item 5, the provider runs TWO gestures**,
   discriminated by `target` above, rather than a fourth drag controller being added beside it: the
-  original building-modal→parking drag described in this bullet (`target: 'toParking'`, unchanged)
-  and the new parking→map placement (`target: 'toMap'`) — see §13.8, which has no DOM ghost of its
+  original building-modal→parking drag described in this bullet (`target: 'toStaging'`, unchanged)
+  and the new staging→map placement (`target: 'toMap'`) — see §13.8, which has no DOM ghost of its
   own (the real 3D model IS the drag ghost, rendered on the map).
-- **`parkingDropTarget.ts`**: a tiny module-singleton bridging the two portals — the parking modal
-  registers its drop `<div>` on mount (`setParkingDropElement`); the drag controller reads its
-  current `getBoundingClientRect()` on release (`getParkingDropRect`). A reduced, single-target
+- **`stagingDropTarget.ts`**: a tiny module-singleton bridging the two portals — the staging modal
+  registers its drop `<div>` on mount (`setStagingDropElement`); the drag controller reads its
+  current `getBoundingClientRect()` on release (`getStagingDropRect`). A reduced, single-target
   analog of `common/dnd/snapRegistry.ts`'s live-rect-at-resolve approach — a full registry would be
-  over-engineering for the one drop area this prototype needs. Serves the ORIGINAL `'toParking'`
+  over-engineering for the one drop area this prototype needs. Serves the ORIGINAL `'toStaging'`
   drag only; the new `'toMap'` drag (§13.8) targets the map's own registered `DropTarget`s instead.
 
 ### 13.7 Asset pipeline additions
@@ -383,9 +383,9 @@ cropped"). See [`07-design-tokens.md`](./07-design-tokens.md) and
 correction this processing step depends on: the raw scans decode fine and were never git-lfs
 placeholders (§13.5).
 
-### 13.8 Iteration 4, item 5 (+ follow-up) — parking space → map placement, real commands
+### 13.8 Iteration 4, item 5 (+ follow-up) — staging → map placement, real commands
 
-Dragging a parked **unit** out of `<ParkingCanvas>` onto a planet area in the map's own `<Canvas>`
+Dragging a parked **unit** out of `<StagingCanvas>` onto a planet area in the map's own `<Canvas>`
 crosses a portal boundary (a `<Canvas>` inside a `position: fixed` modal, sitting on top of the map
 `<Canvas>`), a z-index, and a renderer — a genuinely different kind of drag from §13.6's
 modal-to-modal one. Full as-built detail lives in
@@ -397,12 +397,12 @@ section is the build-modal-side summary.
   `live/cameraRegistry.ts`) is pure math over the camera and the ground plane — it doesn't care
   which DOM element is under the pointer. So the drag crosses the modal/canvas/z-index boundary
   without any of them being involved, and the real unit model can render on the map from the first
-  frame while the cursor is still over the parking modal.
+  frame while the cursor is still over the staging modal.
 - **`src/hud/build/placementDrag.ts`** is the hud-side glue: `isClickNotDrag` (a parked model's
   press now serves both "click to remove" and "drag to place," discriminated by a `DRAG_THRESHOLD_PX
   = 4` travel threshold), `trackPlacementGround`/`releasePlacementDrag` (the drag's two
-  `window`-event bodies), and `useParkingItemPress` (the per-item orchestration hook
-  `ParkingCanvas` binds). The release sequence, in order: resolve the target
+  `window`-event bodies), and `useStagingItemPress` (the per-item orchestration hook
+  `StagingCanvas` binds). The release sequence, in order: resolve the target
   (`resolveBuildPlacementTarget`, §12.4.6) → on a MISS, done (snap-back, the item never left the
   cart) → on a HIT, capture the cart item BEFORE removing it, add a `PendingUnit` (the provisional
   model rendered on the board), remove it from the cart, `await submitBuildPlacement(...)`, then
@@ -428,11 +428,11 @@ section is the build-modal-side summary.
   composed on the map), and it is resolved but committed OUTSIDE `DropTarget.onDrop` (the gesture
   must `await` an outcome to support the rollback above).
 - **Follow-up fix, post-merge — the drag-affordance gate was reversed.** Iteration 4 shipped this
-  gate as all-or-nothing: `ParkingCanvas`'s `draggable` required `useIsLiveMode() && kind === 'unit'
+  gate as all-or-nothing: `StagingCanvas`'s `draggable` required `useIsLiveMode() && kind === 'unit'
   && useBuildableNow(unitDefId)` (doc `.../iteration4/04` §7's recommendation), so with no active
-  Build order (e.g. it isn't your turn) NOTHING in the parking space was ever draggable — a press
+  Build order (e.g. it isn't your turn) NOTHING in the staging was ever draggable — a press
   always fell through to the pre-existing click-to-remove path. Reported from live use as "units
-  cannot be dragged from the parking space (probably because left click is bound to remove unit)" —
+  cannot be dragged from the staging (probably because left click is bound to remove unit)" —
   the click binding was never the cause; the all-or-nothing gate was. **Decision: "always allow, but
   show it's illegal"** (over a dev-only toggle, and over silently ungating) — a parked `kind: 'unit'`
   item is now draggable in live mode UNCONDITIONALLY; `buildableNow` no longer gates the drag at all,
@@ -470,18 +470,18 @@ reusing every mechanism item 5 established rather than adding a second placement
 
 - **`state/placementStore.ts`'s `PlacementDrag`** is now a discriminated union on `kind: 'unit' |
   'worker' | 'transport'`. The `'worker'`/`'transport'` variants carry a `cost: ResourceCost`
-  captured at drag-**start** (from the `raceCosts` prop `ParkingSpaceModal` already resolves once
+  captured at drag-**start** (from the `raceCosts` prop `StagingModal` already resolves once
   for the local player's race) instead of a `unitDefId` — there is no globally-unique id to key a
   cost lookup on the way `BuildUnit`'s wire unit id provides for free.
 - **`hud/build/parkingDraggability.ts`**'s `draggable` decision drops its `kind === 'unit'` clause
   entirely: EVERY parked item is draggable in live mode now, on the same "always allow, but show
-  it's illegal" rule item 5's own follow-up established. `ParkingCanvas.tsx` picks the right
+  it's illegal" rule item 5's own follow-up established. `StagingCanvas.tsx` picks the right
   presence-check per kind for the inert/warning tint (`useBuildableNow`/`useBuildableWorkersNow`/
   `useBuildableTransportNow`, `live/liveReact.ts`) — never gating the drag itself.
 - **Worker release rule** (`hud/build/placementDrag.ts`'s `releaseWorkerPlacement`): `BuildWorkers`
   has no map target, so there is nothing to raycast. The maintainer's rule — "dragging them
-  anywhere outside the parking space results in payment and the build command being fired" — is a
-  DOM-rect check against the SAME parking drop area `getParkingDropRect()`/`dropPositionInRect`
+  anywhere outside the staging results in payment and the build command being fired" — is a
+  DOM-rect check against the SAME parking drop area `getStagingDropRect()`/`dropPositionInRect`
   already hit-test the building-modal→parking drag against, inverted: a position that resolves
   INSIDE the rect (or the rect can't be read at all) is a no-op; only a genuine miss fires the
   build. This can never fire from a release that is still, functionally, "inside the modal
@@ -579,7 +579,7 @@ violation as §13.8's drag-gate fix. Exhaustion is now purely visual.
   no tile for purchasing the building itself (`PurchaseBuildingOrModule`) or its module slots —
   unaffected by Iteration 4.
 - **No per-item reposition UI.** A placed item can be removed (click) but not dragged again to a
-  new position within the parking space once dropped — only the initial drop position is settable;
+  new position within the staging once dropped — only the initial drop position is settable;
   unaffected by Iteration 4.
 - **The one-frame pending→real gap** (item 5, §13.8) — architecture-consistent, not a defect; see
   [`10-known-limitations.md`](./10-known-limitations.md).
@@ -701,7 +701,7 @@ so mounting on an already-open step never fires a spurious clear — `buildStore
 (`buildStagingStore.clear()`) is the one worth calling out explicitly: a staged-but-uncommitted
 worker is an unspent payment, and carrying it across a step boundary would silently fund whatever
 gets built next with resources the player staged for something else. The modal says so in a
-one-line note next to the button ("Advancing clears the parking space and un-stages any workers —
+one-line note next to the button ("Advancing clears the staging and un-stages any workers —
 nothing carries between Build steps") rather than letting it happen silently. A transition INTO "no
 `BuildFrame` at all" also closes the whole overlay (`BuildOverlay.tsx`'s same effect, not a second
 one) — §1's "the order closed" case.
@@ -839,7 +839,7 @@ modal snaps back") is stricter than the shipped worker/transport rule (fires on 
 the parking rect, including one over the Resources or Building modal). **The recommendation was
 taken: align them.** `buildComposition.ts`'s new `isSubmitRelease(parkingRect, otherModalRects, x,
 y)` is the one pure predicate (colocated-tested); `placementDrag.ts`'s `isSubmitReleaseNow` is its
-impure DOM-reading wrapper (finds the parking modal's own `.hud-modal` ancestor to exclude, guarded
+impure DOM-reading wrapper (finds the staging modal's own `.hud-modal` ancestor to exclude, guarded
 for the `node` vitest environment where `document` doesn't exist at all). It now gates `worker`,
 `transport` (a NEW gate — that release previously ran its raycast unconditionally, and a ground
 raycast doesn't consult the DOM at all, so a release visually over another modal could still hit
@@ -954,7 +954,7 @@ per doc 06 §2.4. This pass changed only layout constants, touched no content, a
 real/dev server to confirm on screen — the on-screen check (Building modal's track tabs + unit tiles,
 Resource modal's card grid + worker pool, at 16:9 and on a short window) is folded into the
 iteration's own live-verification pass (doc 05 §4, step 10), not repeated here as a separate claim.
-The parking→map drag band (`buildLayout.ts`'s header comment, roughly `x ∈ [30vw, 68vw] × y ∈ [45vh,
+The staging→map drag band (`buildLayout.ts`'s header comment, roughly `x ∈ [30vw, 68vw] × y ∈ [45vh,
 100vh]`) is unaffected by a height change — shortening the two side panels only *widens* it.
 
 **Tests**: `src/hud/build/buildLayout.test.ts` (new — the `bottom`/`height: 'auto'` pair on the two
@@ -1116,7 +1116,7 @@ right-hand modal normally lists purchasable tiles; here there is nothing to list
 bought. `hud/build/BuildingModal.tsx`'s `StrategyPage` renders a single non-draggable cost line
 ("N conquest point(s) — M mineral(s), K gas") plus two buttons, **Pay** and **Decline**. No item
 picker, no cart entry, no discount affordance: doc 11 §3 is explicit that inventing a drag-to-
-parking gesture for a card with no item would be "ceremony, not consistency."
+staging gesture for a card with no item would be "ceremony, not consistency."
 
 **The cost is read from the card's own typed catalog effect, never a literal or a name→cost
 lookup** — `live/strategyPayment.ts`'s `industrialStrategyCost(catalog, card)` reads
@@ -1132,7 +1132,7 @@ doc 10 §5's rule for technology costs and `paymentEditor.ts:416-423`'s own prec
 effect.
 
 **One exception to §13.3's "both modals open as a pair."** `BuildOverlay.tsx` does NOT mount the
-parking-space modal at all when the derived page is `'STRATEGY'`. Its Requested/Available cost
+staging modal at all when the derived page is `'STRATEGY'`. Its Requested/Available cost
 readout sums `buildStore.items` (the cart), which stays permanently empty on this page — showing it
 anyway would read as "Requested: 0 minerals, 0 gas" beside a tile plainly stating the printed cost
 is 1-and-1, a self-contradiction worth avoiding rather than a faithful "nothing parked yet" state.

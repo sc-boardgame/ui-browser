@@ -1,7 +1,7 @@
 /**
  * Shared placement constants for the three panels that appear together while the build overlay
  * is open (Iteration 4, Stream B — docs .../iteration4/01-resource-modal-coupling.md §5): the
- * Resources modal (left), the Parking Space modal (centre-top), and the Build modal (right).
+ * Resources modal (left), the Staging modal (centre-top), and the Build modal (right).
  *
  * Lives in its own module, outside `BuildOverlay.tsx`, so `ResourceSummaryPanel` (a sibling
  * three levels away in `hud/bottom/`) can read the resource-modal placement without importing a
@@ -18,7 +18,7 @@
  * 94.5vh — well past the bottom bar's own top edge (`100vh - var(--bottom-h)` ≈ 83.5vh) and
  * overlapping the hand, draw/discard piles, faction logo and compact resource summary by ~11vh.
  * Both now anchor their bottom edge to the bar-aware `--hud-safe-bottom` var (index.css) instead
- * of guessing a height — see each constant's own doc comment. `PARKING_PLACEMENT` is deliberately
+ * of guessing a height — see each constant's own doc comment. `STAGING_PLACEMENT` is deliberately
  * untouched (already clear of the bar at 44.5vh; Stream J re-tiles it later, on purpose).
  * Shortening the two side panels only WIDENS the centre-bottom map band above, never shrinks it.
  */
@@ -46,8 +46,8 @@ export const RESOURCE_BUILD_PLACEMENT: ModalPlacement = {
 
 /** [Iteration 6, Stream D, docs .../iteration6/06 §2.2] Deliberately UNCHANGED by Stream D — its
  *  height and drag band must stay exactly as they were; Stream J (doc 12 §2.2) re-tiles and
- *  renames this modal (Parking Space → Staging) later, on purpose, and D2 must not pre-empt it. */
-export const PARKING_PLACEMENT: ModalPlacement = {
+ *  renames this modal (Staging → Staging) later, on purpose, and D2 must not pre-empt it. */
+export const STAGING_PLACEMENT: ModalPlacement = {
   top: '2.5vh',
   left: '30vw',
   right: 'auto',

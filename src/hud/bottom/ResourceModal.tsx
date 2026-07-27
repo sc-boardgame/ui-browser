@@ -118,7 +118,7 @@ function DraggableWorker(props: {
   /** Iteration 4 follow-up ("infinite workers" defect): true only for the worker-POOL source when
    *  it has been drained to 0 (`workers.available` minus whatever is already staged) — purely a
    *  visual cue (dim + default cursor, same idiom as `BuildOverlay.css`'s
-   *  `.parking-modal__clear:disabled`) so the new `stageWorker` pool clamp (buildStaging.ts) is
+   *  `.staging-modal__clear:disabled`) so the new `stageWorker` pool clamp (buildStaging.ts) is
    *  something the player can SEE coming, instead of a drag that silently snaps back.
    *
    *  Deliberately NEVER folded into `disabled` (2nd follow-up — the maintainer's "always allow,

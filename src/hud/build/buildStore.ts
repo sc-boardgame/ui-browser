@@ -26,7 +26,7 @@ export interface BuildStore {
   open: boolean
   /** Which of the local race's three building tracks (tabs) is selected in the building modal. */
   selectedTrackIndex: number
-  /** The free-placement cart: everything dragged into the parking space, with normalized (x,y). */
+  /** The free-placement cart: everything dragged into the staging, with normalized (x,y). */
   items: PlacedItem[]
 
   openOverlay: () => void
@@ -49,7 +49,7 @@ export interface BuildStore {
    *  rollback when a parking→map placement's `BuildUnit` is rejected (doc 04 §5.3). */
   restoreItem: (item: PlacedItem) => void
   moveItem: (id: string, x: number, y: number) => void
-  /** Empty the cart (leaves the modal open) — the parking space's "clear" affordance. */
+  /** Empty the cart (leaves the modal open) — the staging's "clear" affordance. */
   clearItems: () => void
 }
 

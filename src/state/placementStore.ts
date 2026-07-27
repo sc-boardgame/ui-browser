@@ -29,7 +29,7 @@
  * 'base'` — the Buildings/Modules/Base pages' own parking→map (or parking→anywhere-outside, for
  * building/module) placement gestures, alongside the pre-existing `'unit'`/`'worker'`/
  * `'transport'`. Each captures its printed cost at drag-START (`buildCost.ts`'s `buildingCost`/
- * `moduleCost`, resolved once by `placementDrag.ts`'s `useParkingItemPress` from the
+ * `moduleCost`, resolved once by `placementDrag.ts`'s `useStagingItemPress` from the
  * `Catalog.buildings`/`Catalog.modules` maps already threaded down) — the SAME "capture once at
  * start, don't re-derive at release" convention `worker`/`transport`'s own `cost` field already
  * uses, for the same reason (see this union's pre-existing header note on `worker`/`transport`).
@@ -61,7 +61,7 @@ export type PlacementDragKind = 'unit' | 'worker' | 'transport' | 'building' | '
  *    is the local player" a second time inside `placementDrag.ts` (the exact
  *    `RACE_BY_SLUG`/`leaderSlugFromHeroArt` dance `BuildOverlay.tsx` already does once), `cost` is
  *    captured HERE, at drag-START, from the `raceCosts` prop already threaded down to
- *    `ParkingCanvas` — one derivation, reused.
+ *    `StagingCanvas` — one derivation, reused.
  */
 export type PlacementDrag =
   | {
@@ -70,7 +70,7 @@ export type PlacementDrag =
       placedItemId: string
       unitDefId: string
       label: string
-      /** Where it sat in the parking space (normalized 0..1) — the in-flight snap-back
+      /** Where it sat in the staging (normalized 0..1) — the in-flight snap-back
        *  affordance's copy; the actual restore goes through `buildStore.restoreItem(item)` with
        *  the captured `PlacedItem`, not this field. */
       origin: { x: number; y: number }

@@ -192,7 +192,7 @@ export function submitChosen(cmd: Command): void {
  * candidate, which would silently reopen the console panel this whole iteration exists to close
  * (README §5 decision 5). This mirrors the already-established precedent for skipping
  * `openConfirmFor` on a single, deliberately-scoped gesture — `submitBuildPlacement`'s
- * parking→map placement (doc 12-live-map.md §12.10's deviations table) — by calling `submitDirect`
+ * staging→map placement (doc 12-live-map.md §12.10's deviations table) — by calling `submitDirect`
  * + `reportOutcome` directly, the same two steps `submitAndReport` takes on its own non-editable
  * branch.
  *
@@ -603,7 +603,7 @@ export function submitBuildDrop(unitDefId: string, toUiPlanetId: string, toAreaI
   openChooser(candidates)
 }
 
-// ── parking space → map placement: one composed BuildUnit (Iteration 4, doc 04 §5.2) ──────────
+// ── staging → map placement: one composed BuildUnit (Iteration 4, doc 04 §5.2) ──────────
 
 /**
  * Submit ONE composed `BuildUnit` for a parking-space → map unit placement, and REPORT THE OUTCOME
@@ -650,7 +650,7 @@ export async function submitBuildPlacement(
   const { candidates } = matchBuildUnitDrop(legal, wireView, { unitDefId, toUiPlanetId, toAreaIndex })
   // [Iteration 4 follow-up] This branch used to be reachable only for a WRONG-AREA drop (the old
   // parking-space gate already required `useBuildableNow` to be true SOMEWHERE before a drag could
-  // start at all — see `parkingDraggability.ts`). Now that a parked unit is always draggable
+  // start at all — see `stagingDraggability.ts`). Now that a parked unit is always draggable
   // (`docs/design/ui-design/08-deviations.md`'s Iteration 4 follow-up), this is also the outcome
   // for "no active Build order at all" — a much more common case in practice — so the message is
   // phrased as a fact ("no legal build"), not a guess at the cause (never "it isn't your turn" or
@@ -723,7 +723,7 @@ export async function submitBuildPlacement(
   return reported
 }
 
-// ── parking space → map: BuildWorkers / BuildTransport (Iteration 4 follow-up, doc 04 §8) ─────
+// ── staging → map: BuildWorkers / BuildTransport (Iteration 4 follow-up, doc 04 §8) ─────
 //
 // Both gestures REPORT THE OUTCOME to the caller, exactly like `submitBuildPlacement` above and
 // for the same reason: `hud/build/placementDrag.ts` owns the parking cart and must restore the
@@ -736,7 +736,7 @@ export async function submitBuildPlacement(
  * Submit the legal `BuildWorkers` for the player's currently open Build order (there is at most
  * one — the engine's `legalBuildWorkers` offers a single candidate, `count` always `1`), carrying
  * `cost`'s worth of the currently staged workers as payment. Called when a parked `worker` cart
- * item is released anywhere OUTSIDE the parking space (`placementDrag.ts`'s DOM-rect check) — the
+ * item is released anywhere OUTSIDE the staging (`placementDrag.ts`'s DOM-rect check) — the
  * gesture that fires the build has no map target of its own, so unlike `submitBuildPlacement`
  * there is no `(uiPlanetId, areaIndex)` to resolve first.
  */

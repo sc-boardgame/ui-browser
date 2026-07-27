@@ -42,8 +42,8 @@
  * (`StrategyPage`, below). It also has no Next-step button (Regrouping has no `PassBuildStep`/
  * `PassResearchStep` equivalent to submit) — the page router and the Next-step button's own render
  * guard both special-case `'STRATEGY'` for this reason. `BuildOverlay.tsx` additionally does not
- * mount the parking-space modal at all for this page (there is nothing to park — doc 11 §3 is
- * explicit that building a drag-to-parking gesture here "would be ceremony, not consistency"), so
+ * mount the staging modal at all for this page (there is nothing to stage — doc 11 §3 is
+ * explicit that building a drag-to-staging gesture here "would be ceremony, not consistency"), so
  * this file's own `build-modal__special-order-hint` block staying silent here (`specialOrderInfo`
  * is `null` on a `RegroupingFrame`, per `buildSpecialOrderInfo`'s own contract) needed no new code.
  */
@@ -212,7 +212,7 @@ function UnitsPage({
   )
 }
 
-/** A small `◆N ▲N` cost readout — the same symbol vocabulary `ParkingSpaceModal.tsx`'s per-item
+/** A small `◆N ▲N` cost readout — the same symbol vocabulary `StagingModal.tsx`'s per-item
  *  hover chip already uses (no new arithmetic, no new icon set). */
 function CostReadout({ cost }: { cost: { crystal: number; gas: number } }) {
   return (
@@ -337,7 +337,7 @@ function BuildingsModulesPage({ color, leaderSlug }: { color: string; leaderSlug
  * Page 3 — Base (doc 09 §4). Shown whenever the derived page is `BASE` (`BuildingModal`'s own
  * router, below) — one tile, `base.jpg` (`marker/modules/`), no `legal` gate of its own: like
  * every other parked kind, the drag is "always allow, but show it's illegal"
- * (`parkingDraggability.ts`'s established rule) and the engine is the sole legality authority at
+ * (`stagingDraggability.ts`'s established rule) and the engine is the sole legality authority at
  * submit time (`NoFriendlyUnitInArea`/`BaseAlreadyOnPlanet`/`BaseAlreadyBuiltThisOrder`/
  * `AreaOccupiedByEnemy`). The tile shows the processed FRONT-FACE crop (`baseMarkerFrontArt`,
  * `moduleBaseFrontCrop.ts`'s hand-verified table), same reason as the module tiles above —
@@ -386,8 +386,8 @@ function strategyCostLine(cost: ResourceCost, conquestPoints: number): string {
  * (`hud/build/placementDrag.ts`'s own `if (outcome.spent) consume(outcome.spent)` precedent).
  * `Decline` submits the server-offered `DeclineStrategyChoice` verbatim, no payment involved.
  *
- * Neither button is a drag — doc 11 §3 is explicit that inventing a drag-to-parking gesture here
- * "would be ceremony, not consistency" (there is no item to park), so this page never touches
+ * Neither button is a drag — doc 11 §3 is explicit that inventing a drag-to-staging gesture here
+ * "would be ceremony, not consistency" (there is no item to stage), so this page never touches
  * `buildStore`'s cart at all.
  */
 function StrategyPage() {
@@ -500,7 +500,7 @@ export function BuildingModal({
       {live && !isStrategy && (
         <div className="build-modal__next-step">
           <p className="build-modal__next-step-hint">
-            Advancing clears the parking space and un-stages any workers — nothing carries between
+            Advancing clears the staging and un-stages any workers — nothing carries between
             Build steps.
           </p>
           <button

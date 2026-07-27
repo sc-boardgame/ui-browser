@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BUILDING_PLACEMENT, PARKING_PLACEMENT, RESOURCE_BUILD_PLACEMENT } from './buildLayout'
+import { BUILDING_PLACEMENT, STAGING_PLACEMENT, RESOURCE_BUILD_PLACEMENT } from './buildLayout'
 
 // Iteration 6, Stream D (docs .../iteration6/06 §2.3): a placement that sets `bottom` but leaves
 // `height` unset is a SILENT no-op — `.hud-modal` hard-codes `height: var(--modal-h)` in CSS, so
@@ -24,11 +24,11 @@ describe('buildLayout: bar-aware bottom edge (doc 06 §2.2)', () => {
   // The load-bearing negative check: D2 must NOT touch the Parking/Staging modal (doc 06 §2.1's
   // header note; doc 05 §5's acceptance item "D2 only: the Staging (ex-Parking) modal's height is
   // unchanged and the drag band is no smaller"). Stream J re-tiles it later, deliberately.
-  it('PARKING_PLACEMENT is untouched: no bottom field, its original fixed 42vh height', () => {
-    expect(PARKING_PLACEMENT.bottom).toBeUndefined()
-    expect(PARKING_PLACEMENT.height).toBe('42vh')
-    expect(PARKING_PLACEMENT.top).toBe('2.5vh')
-    expect(PARKING_PLACEMENT.left).toBe('30vw')
-    expect(PARKING_PLACEMENT.width).toBe('38vw')
+  it('STAGING_PLACEMENT is untouched: no bottom field, its original fixed 42vh height', () => {
+    expect(STAGING_PLACEMENT.bottom).toBeUndefined()
+    expect(STAGING_PLACEMENT.height).toBe('42vh')
+    expect(STAGING_PLACEMENT.top).toBe('2.5vh')
+    expect(STAGING_PLACEMENT.left).toBe('30vw')
+    expect(STAGING_PLACEMENT.width).toBe('38vw')
   })
 })

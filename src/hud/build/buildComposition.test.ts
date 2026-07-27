@@ -11,7 +11,7 @@ import {
   restorePlacedItem,
 } from './buildComposition'
 import type { DropRect, PlacedItem, PlacementModalRect } from './buildComposition'
-import { BUILDING_PLACEMENT, PARKING_PLACEMENT, RESOURCE_BUILD_PLACEMENT } from './buildLayout'
+import { BUILDING_PLACEMENT, STAGING_PLACEMENT, RESOURCE_BUILD_PLACEMENT } from './buildLayout'
 import { useBuildStore } from './buildStore'
 
 const item = (over: Partial<PlacedItem> = {}): PlacedItem => ({
@@ -129,38 +129,38 @@ describe('placedItemsToBuildItems', () => {
 // ── §6 drop semantics: isSubmitRelease (doc 09 §6) ─────────────────────────────────────────────
 
 describe('isSubmitRelease', () => {
-  const parkingRect: DropRect = { left: 0, top: 0, width: 100, height: 100 }
+  const stagingRect: DropRect = { left: 0, top: 0, width: 100, height: 100 }
   const otherModal: DropRect = { left: 200, top: 200, width: 100, height: 100 }
 
-  it('is false when the release is inside the parking rect', () => {
-    expect(isSubmitRelease(parkingRect, [], 50, 50)).toBe(false)
+  it('is false when the release is inside the staging rect', () => {
+    expect(isSubmitRelease(stagingRect, [], 50, 50)).toBe(false)
   })
 
-  it('is false when the release is over another hud-modal (outside the parking rect)', () => {
-    expect(isSubmitRelease(parkingRect, [otherModal], 250, 250)).toBe(false)
+  it('is false when the release is over another hud-modal (outside the staging rect)', () => {
+    expect(isSubmitRelease(stagingRect, [otherModal], 250, 250)).toBe(false)
   })
 
-  it('is true when the release is outside the parking rect and outside every other modal — "over the map"', () => {
-    expect(isSubmitRelease(parkingRect, [otherModal], 500, 500)).toBe(true)
+  it('is true when the release is outside the staging rect and outside every other modal — "over the map"', () => {
+    expect(isSubmitRelease(stagingRect, [otherModal], 500, 500)).toBe(true)
   })
 
   it('checks every modal in the list, not just the first', () => {
     const modalA: DropRect = { left: 200, top: 200, width: 50, height: 50 }
     const modalB: DropRect = { left: 400, top: 400, width: 50, height: 50 }
-    expect(isSubmitRelease(parkingRect, [modalA, modalB], 420, 420)).toBe(false) // inside modalB
-    expect(isSubmitRelease(parkingRect, [modalA, modalB], 500, 500)).toBe(true) // outside both
+    expect(isSubmitRelease(stagingRect, [modalA, modalB], 420, 420)).toBe(false) // inside modalB
+    expect(isSubmitRelease(stagingRect, [modalA, modalB], 500, 500)).toBe(true) // outside both
   })
 
-  it('a null parkingRect (no parking modal mounted) degrades to "cannot tell, never fire"', () => {
+  it('a null stagingRect (no staging modal mounted) degrades to "cannot tell, never fire"', () => {
     expect(isSubmitRelease(null, [], 500, 500)).toBe(false)
   })
 
-  it('the parking rect boundary itself still counts as inside (matches dropPositionInRect\'s inclusive edges)', () => {
-    expect(isSubmitRelease(parkingRect, [], 100, 100)).toBe(false)
+  it('the staging rect boundary itself still counts as inside (matches dropPositionInRect\'s inclusive edges)', () => {
+    expect(isSubmitRelease(stagingRect, [], 100, 100)).toBe(false)
   })
 
-  it('an empty modals list never blocks a release that is already outside the parking rect', () => {
-    expect(isSubmitRelease(parkingRect, [], 9999, 9999)).toBe(true)
+  it('an empty modals list never blocks a release that is already outside the staging rect', () => {
+    expect(isSubmitRelease(stagingRect, [], 9999, 9999)).toBe(true)
   })
 })
 
@@ -254,7 +254,7 @@ function rectOf(p: { top: string; left: string; right: string; width: string; he
 
 const RESOURCES_RECT = rectOf(RESOURCE_BUILD_PLACEMENT as never)
 const BUILDING_RECT = rectOf(BUILDING_PLACEMENT as never)
-const PARKING_RECT = rectOf(PARKING_PLACEMENT as never)
+const STAGING_RECT = rectOf(STAGING_PLACEMENT as never)
 
 function faded(rect: DropRect): PlacementModalRect {
   return { ...rect, fadedForPlacementDrag: true }
@@ -271,7 +271,7 @@ describe('blockingModalRects (the real-geometry regression)', () => {
     expect(dropPositionInRect(RESOURCES_RECT, x, y)).not.toBeNull()
 
     const modals = [faded(RESOURCES_RECT), faded(BUILDING_RECT)]
-    expect(isSubmitRelease(PARKING_RECT, blockingModalRects(modals), x, y)).toBe(true)
+    expect(isSubmitRelease(STAGING_RECT, blockingModalRects(modals), x, y)).toBe(true)
   })
 
   it('a release over the faded Building panel — a planet at 85vw/70vh — SUBMITS', () => {
@@ -280,21 +280,21 @@ describe('blockingModalRects (the real-geometry regression)', () => {
     expect(dropPositionInRect(BUILDING_RECT, x, y)).not.toBeNull()
 
     const modals = [faded(RESOURCES_RECT), faded(BUILDING_RECT)]
-    expect(isSubmitRelease(PARKING_RECT, blockingModalRects(modals), x, y)).toBe(true)
+    expect(isSubmitRelease(STAGING_RECT, blockingModalRects(modals), x, y)).toBe(true)
   })
 
   it('an OPAQUE modal still swallows the release — doc 09 §6\'s intent is intact', () => {
     const x = 20 * VW
     const y = 60 * VH
     const modals = [opaque(RESOURCES_RECT), faded(BUILDING_RECT)]
-    expect(isSubmitRelease(PARKING_RECT, blockingModalRects(modals), x, y)).toBe(false)
+    expect(isSubmitRelease(STAGING_RECT, blockingModalRects(modals), x, y)).toBe(false)
   })
 
-  it('the parking rect itself still snaps back, faded or not — a release back into the cart', () => {
-    const x = PARKING_RECT.left + PARKING_RECT.width / 2
-    const y = PARKING_RECT.top + PARKING_RECT.height / 2
+  it('the staging rect itself still snaps back, faded or not — a release back into the cart', () => {
+    const x = STAGING_RECT.left + STAGING_RECT.width / 2
+    const y = STAGING_RECT.top + STAGING_RECT.height / 2
     const modals = [faded(RESOURCES_RECT), faded(BUILDING_RECT)]
-    expect(isSubmitRelease(PARKING_RECT, blockingModalRects(modals), x, y)).toBe(false)
+    expect(isSubmitRelease(STAGING_RECT, blockingModalRects(modals), x, y)).toBe(false)
   })
 
   it('keeps every non-faded rect and drops every faded one, order preserved', () => {

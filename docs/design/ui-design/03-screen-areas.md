@@ -202,7 +202,7 @@ current interaction model.
 **The build modal (building-modal task)** — `<BuildableUnits>` renders a dedicated **Build**
 button (`src/hud/bottom/BuildableUnits.css`'s `.hud-buildable-units__open-build`) alongside its
 tile grid, calling `buildStore.openOverlay()`. It opens `<BuildOverlay>` — a **coordinated pair**
-of `<Modal>`s (a right-side Building modal + a center-top Parking-space modal) that render/close
+of `<Modal>`s (a right-side Building modal + a center-top Staging modal) that render/close
 together, drag-linked so a tile dragged out of the Building modal can be dropped into the Parking
 space. This is a **client-only prototype**: nothing it does is sent to the server. Full detail,
 including the live catalog data (`Catalog.buildTracks`/`raceBuildCosts`) it's built on: see

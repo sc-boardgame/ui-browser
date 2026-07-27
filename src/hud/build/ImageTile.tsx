@@ -20,8 +20,8 @@
  * `kind: 'unit'` is intentionally NOT supported here (no `unitDefId` prop) — units always render
  * via `ModelTile`; this component covers `'worker'`/`'transport'` and (Iteration 5, Stream 8 part
  * C, doc 09 §3.5/§11.1) `'building'`/`'module'`/`'base'` — the Buildings/Modules/Base pages' own
- * purchasable tiles, sourced from `legal` (never the catalog) and dragged into the parking space
- * through this SAME `target: 'toParking'` path, no new drag controller.
+ * purchasable tiles, sourced from `legal` (never the catalog) and dragged into the staging
+ * through this SAME `target: 'toStaging'` path, no new drag controller.
  */
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { Race } from '../../engine/types'
@@ -53,14 +53,14 @@ export function ImageTile({
 
   const onPointerDown = (e: ReactPointerEvent) => {
     e.preventDefault()
-    // `target: 'toParking'` — the only gesture THIS TILE supports: it only ever drags a fresh
-    // worker/transport/building/module/base from the building modal INTO the parking space,
-    // matching `ModelTile`'s own drag-start call. (An item ALREADY IN the parking space is a
-    // different drag source entirely — `ParkingCanvas.tsx`'s parked models, via
-    // `hud/build/placementDrag.ts`'s `useParkingItemPress` — and, as of the Iteration 4 follow-up
+    // `target: 'toStaging'` — the only gesture THIS TILE supports: it only ever drags a fresh
+    // worker/transport/building/module/base from the building modal INTO the staging,
+    // matching `ModelTile`'s own drag-start call. (An item ALREADY IN the staging is a
+    // different drag source entirely — `StagingCanvas.tsx`'s parked models, via
+    // `hud/build/placementDrag.ts`'s `useStagingItemPress` — and, as of the Iteration 4 follow-up
     // (doc 04 §8) / this stream (doc 09 §3.5), every kind IS map-draggable; this tile itself never
     // becomes that source.)
-    startDrag({ kind, buildingDefId, moduleDefId, label, color, target: 'toParking' }, e.clientX, e.clientY)
+    startDrag({ kind, buildingDefId, moduleDefId, label, color, target: 'toStaging' }, e.clientX, e.clientY)
   }
 
   return (
@@ -68,7 +68,7 @@ export function ImageTile({
       className="build-model-tile"
       role="button"
       tabIndex={0}
-      aria-label={`Drag ${label} into the parking space`}
+      aria-label={`Drag ${label} into the staging`}
       title={label}
       onPointerDown={onPointerDown}
     >

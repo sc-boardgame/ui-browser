@@ -445,7 +445,7 @@ export function buildableUnitDefIds(legal: readonly Command[]): ReadonlySet<stri
   return ids
 }
 
-// ── parking space → map: BuildWorkers / BuildTransport (Iteration 4 follow-up, doc 04 §8) ────
+// ── staging → map: BuildWorkers / BuildTransport (Iteration 4 follow-up, doc 04 §8) ────
 //
 // Neither gesture has a location to match against: `BuildWorkers` carries no map target at all
 // (`legalBuildWorkers` in the engine offers at most ONE candidate per open BuildFrame, its `count`
@@ -456,7 +456,7 @@ export function buildableUnitDefIds(legal: readonly Command[]): ReadonlySet<stri
 // needs the wire `RouteId` the release resolved to (`live/buildDrop.ts`'s
 // `resolveTransportPlacementTarget`, converted via `ProjectionIndex.routeIdByUiRoute`).
 
-/** A parked-worker release (anywhere outside the parking space) → the legal `BuildWorkers` for the
+/** A parked-worker release (anywhere outside the staging) → the legal `BuildWorkers` for the
  *  player's open Build order, if any. At most one candidate ever exists (one order, `count` fixed
  *  at 1 by the engine) — `>1` is defensive, not expected. */
 export function matchBuildWorkers(legal: readonly Command[]): GestureMatch {

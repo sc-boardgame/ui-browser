@@ -58,9 +58,9 @@ explicit about why the other half cannot be built.**
 
 - **Sound, and adopted:** never gate which token the player may *pick up*. A drag start is not a
   command; refusing it teaches the player nothing. This is already the repo's own decided precedent
-  — the Iteration-4 follow-up deliberately **reversed** the parking-space drag gate to *"always
-  allow, but show it's illegal"* (`ui-design/10-known-limitations.md`, the parking row;
-  `hud/build/parkingDraggability.ts`). Item **A2** applies the same reversal to unit drags, whose
+  — the Iteration-4 follow-up deliberately **reversed** the staging drag gate to *"always
+  allow, but show it's illegal"* (`ui-design/10-known-limitations.md`, the staging row;
+  `hud/build/stagingDraggability.ts`). Item **A2** applies the same reversal to unit drags, whose
   release path is the one that still fails silently.
 
 - **Not buildable, and this is not a style preference:** the client cannot *send* an arbitrary
@@ -94,7 +94,7 @@ brief is actually asking for, without inventing commands.
 | 09 | [`09-confirm-modal.md`](./09-confirm-modal.md) | **Stream G** — a reusable centred red/dotted confirmation modal with Confirm/Deny, first used by Stream F |
 | 10 | [`10-technology-purchase.md`](./10-technology-purchase.md) | **Stream H** — `PurchaseTechnology` through the build overlay: technology cards as tiles → Staging → worker payment → drag out to submit. Includes the overlay's page-cursor generalization, the technology art manifest, and rendering play-area technologies |
 | 11 | [`11-strategy-payment.md`](./11-strategy-payment.md) | **Stream I** — event-card payments through the same overlay: Industrial Strategy (small — a flat cost for a conquest point, **no item and no discount**), and the card-funded *discounted* purchases the brief actually described. **Opens with a premise correction** |
-| 12 | [`12-inventory-overlay.md`](./12-inventory-overlay.md) | **Stream J** — the overlay redesign: Resources narrower, Parking Space renamed **Staging**, and the right-hand modal becomes a browsable 3-page **Inventory** (Units / Buildings & Modules / Technology) with per-tile `<inPlay>/<total>` and cost readouts. **Supersedes the layout and page structure in docs 06 §2, 10 §2–§3 and 11 §3**, and carries three documented reversals of Iteration 5 decisions |
+| 12 | [`12-inventory-overlay.md`](./12-inventory-overlay.md) | **Stream J** — the overlay redesign: Resources narrower, Staging modal (renamed from Parking Space) **Staging**, and the right-hand modal becomes a browsable 3-page **Inventory** (Units / Buildings & Modules / Technology) with per-tile `<inPlay>/<total>` and cost readouts. **Supersedes the layout and page structure in docs 06 §2, 10 §2–§3 and 11 §3**, and carries three documented reversals of Iteration 5 decisions |
 | 13 | [`13-upstream-and-mirror-work.md`](./13-upstream-and-mirror-work.md) | **The work that isn't in this repo**: a `rulesEngine` PR to un-redact `technologyDeck`, the stale `ui-console` wire mirror, and our own projection gaps. **§1 is a latent breaking change already merged upstream — read it first** |
 
 Read first, in this order: [`../../../ui-element-hookup-guide.md`](../../../ui-element-hookup-guide.md)
@@ -166,10 +166,10 @@ J1 Staging rename (mechanical) ──► J2 re-tile ──┬──► J3 Invent
                                                 └──► J6 Inventory page 3 ✋ BLOCKED (doc 12 §7)
 ```
 
-- **J1 is a pure rename and must be its own commit** — `ParkingSpaceModal`, `ParkingCanvas`,
-  `parkingDropTarget`, `parkingDraggability`, `getParkingDropRect`, `PARKING_PLACEMENT`, the
-  `'toParking'` drag discriminator and every `parking-modal__*` class. A rename tangled into a
-  redesign is unreviewable.
+- **J1 is a pure rename and must be its own commit** — `ParkingSpaceModal` → `StagingModal`, `ParkingCanvas` → `StagingCanvas`,
+  `parkingDropTarget` → `stagingDropTarget`, `parkingDraggability` → `stagingDraggability`, `getParkingDropRect` → `getStagingDropRect`, `PARKING_PLACEMENT` → `STAGING_PLACEMENT`, the
+  `'toParking'` → `'toStaging'` drag discriminator and every `parking-modal__*` → `staging-modal__*` class. Completed: a rename tangled into a
+  redesign would be unreviewable.
 - **D2 before J2.** Get the bottom edge right in the two-constant fix, then re-tile on top of it.
 - **J6 is blocked on an engine PR**, not merely last: `Player.technologyDeck` is currently redacted
   from every viewer including its owner, and the decision is to **un-redact it upstream**

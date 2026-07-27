@@ -10,7 +10,7 @@
  *     drag onto the map.
  *  2. `trackPlacementGround` / `releasePlacementDrag` — the drag's two window-event bodies, driven
  *     by `BuildDragContext`'s single set of listeners (§4.3: one provider, two release rules).
- *  3. `useParkingItemPress` — the per-item orchestration hook `ParkingCanvas` binds.
+ *  3. `useStagingItemPress` — the per-item orchestration hook `StagingCanvas` binds.
  *
  * WHY A `window` LISTENER CAN DRIVE A WORLD POSITION AT ALL (doc 04 §1, the insight the whole
  * stream rests on): `CameraController.groundHitFromClient(x, y)` — reached from outside the R3F
@@ -20,13 +20,13 @@
  * z-index and the renderer without any of them being involved.
  *
  * THREE COMMANDS, THREE RELEASE RULES (doc 04 §8, now built — originally deferred): all three
- * `PlacedItemKind`s are draggable out of the parking space in live mode, but each resolves and
+ * `PlacedItemKind`s are draggable out of the staging in live mode, but each resolves and
  * submits differently, because each targets something different:
  *  - `kind: 'unit'` → `BuildUnit(order, unit, areaIndex, payment, destroys)` — resolved against a
  *    planet AREA (`resolveBuildPlacementTarget`, unchanged from the original Stream D).
  *  - `kind: 'worker'` → `BuildWorkers(order, count, payment)` — no map target at all (`count` is
  *    always `1` here — see `submitBuildWorkersPlacement`'s header). The release rule is instead a
- *    DOM-rect check: released ANYWHERE OUTSIDE the parking space's own drop area fires the build;
+ *    DOM-rect check: released ANYWHERE OUTSIDE the staging's own drop area fires the build;
  *    released inside it (or the rect can't be read) is a no-op, so this never fires from what
  *    reads, to the player, as "still fiddling inside the modal."
  *  - `kind: 'transport'` → `BuildTransport(order, route, payment)` — resolved against a route/
@@ -88,7 +88,7 @@ import type { BuildDragApi } from './buildDragApi'
 import { useBuildStore } from './buildStore'
 import { blockingModalRects, isSubmitRelease } from './buildComposition'
 import type { DropRect, PlacedItem, PlacementModalRect } from './buildComposition'
-import { getParkingDropElement } from './parkingDropTarget'
+import { getStagingDropElement } from './stagingDropTarget'
 import { PLACEMENT_DRAG_MODAL_CLASS } from './placementModalClass'
 import { buildingCost, moduleCost, unitCostFromTracks } from './buildCost'
 import type { ModuleType } from './moduleMarkerIcons'
@@ -112,7 +112,7 @@ export { DRAG_THRESHOLD_PX, isClickNotDrag }
  *  `worker`/`transport` costs, by contrast, do need the local player's race (`RaceBuildCosts` is
  *  keyed `Record<Race, RaceBuildCosts>`, and worker/transport ids aren't globally unique the way a
  *  `unitDefId` is) — rather than re-derive it a second time here, that cost is captured at
- *  drag-START, in `useParkingItemPress`, from the `raceCosts` prop `ParkingSpaceModal` already
+ *  drag-START, in `useStagingItemPress`, from the `raceCosts` prop `StagingModal` already
  *  resolves once (see `PlacementDrag`'s own header in `state/placementStore.ts`). */
 function costOfUnit(unitDefId: string): ResourceCost {
   const { terran, protoss, zerg } = useGameStore.getState().catalog.buildTracks
@@ -121,7 +121,7 @@ function costOfUnit(unitDefId: string): ResourceCost {
 
 /** `buildingDefId`'s printed cost, straight off the live-projected `Catalog.buildings` map —
  *  mirrors `costOfUnit`'s "read the full catalog, no race-filter needed" shape: a `BuildingDefId`
- *  is globally unique too. Captured at drag-START (`useParkingItemPress`), the same convention
+ *  is globally unique too. Captured at drag-START (`useStagingItemPress`), the same convention
  *  `worker`/`transport`/`base` costs already follow — see `PlacementDrag`'s header. */
 function costOfBuilding(buildingDefId: string): ResourceCost {
   return buildingCost(buildingDefId, useGameStore.getState().catalog.buildings)
@@ -135,7 +135,7 @@ function costOfModule(moduleDefId: { race: Race; type: ModuleType }): ResourceCo
 /**
  * [Iteration 5, Stream 8 part C — doc 09 §6] The DOM-reading half of `isSubmitRelease` (the pure
  * half lives in `buildComposition.ts`, directly unit-tested there): reads the parking drop
- * element's LIVE rect (mirrors `getParkingDropRect`'s own "read live, not cached" convention) and
+ * element's LIVE rect (mirrors `getStagingDropRect`'s own "read live, not cached" convention) and
  * every OTHER currently-mounted `.hud-modal` panel's rect, excluding the parking modal's own
  * ancestor (so being over the parking modal's own chrome — outside its inner drop rect but still
  * inside its outer panel — is judged the SAME way it always was, by the drop-rect test alone; only
@@ -151,14 +151,14 @@ function costOfModule(moduleDefId: { race: Race; type: ModuleType }): ResourceCo
  * Guarded for two environments this file's tests exercise, neither of which has a real DOM:
  *  - the default `node` vitest environment (`document` doesn't exist at all) — early-returns no
  *    modal rects, matching every pre-existing `releaseWorkerPlacement` test's expectations exactly
- *    (they register a fake parking element via `setParkingDropElement`, never a real `.hud-modal`).
+ *    (they register a fake parking element via `setStagingDropElement`, never a real `.hud-modal`).
  *  - a fake parking element (`{ getBoundingClientRect: () => rect }`, no real `Element` methods) —
  *    `.closest` is read defensively rather than called unconditionally, so a fake with no
  *    `.closest` method degrades to "no parking-modal ancestor to exclude" rather than throwing.
  */
 function isSubmitReleaseNow(clientX: number, clientY: number): boolean {
-  const parkingEl = getParkingDropElement()
-  const parkingRect: DropRect | null = parkingEl?.getBoundingClientRect() ?? null
+  const parkingEl = getStagingDropElement()
+  const stagingRect: DropRect | null = parkingEl?.getBoundingClientRect() ?? null
   const otherModals: PlacementModalRect[] = []
   if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
     const parkingModalEl =
@@ -175,7 +175,7 @@ function isSubmitReleaseNow(clientX: number, clientY: number): boolean {
       })
     })
   }
-  return isSubmitRelease(parkingRect, blockingModalRects(otherModals), clientX, clientY)
+  return isSubmitRelease(stagingRect, blockingModalRects(otherModals), clientX, clientY)
 }
 
 /** `pointermove` body: refresh the module-level ground ref the scene's `BuildPlacementLayer` reads
@@ -292,9 +292,9 @@ async function releaseUnitPlacement(
 /**
  * `kind: 'worker'` release (Iteration 4 follow-up, doc 04 §8). `BuildWorkers` has no map target at
  * all, so there is nothing to raycast — the maintainer's rule ("dragging them anywhere outside the
- * parking space results in payment and the actual build command being fired") is a DOM-rect check
- * against the SAME parking drop area `buildComposition.dropPositionInRect`/`getParkingDropRect`
- * already hit-test the `'toParking'` gesture against, just inverted: a position that resolves
+ * staging results in payment and the actual build command being fired") is a DOM-rect check
+ * against the SAME parking drop area `buildComposition.dropPositionInRect`/`getStagingDropRect`
+ * already hit-test the `'toStaging'` gesture against, just inverted: a position that resolves
  * INSIDE the rect (or the rect can't be read at all) is the no-op; only a genuine miss — outside —
  * fires the build. This must never fire from a release that is still, functionally, "inside the
  * modal fiddling with the item," which the DOM-rect check guarantees for free.
@@ -477,7 +477,7 @@ export interface PressEventLike {
  *
  * `startDrag` is passed IN rather than pulled from `useBuildDrag()` inside the caller: the parked
  * models live inside the parking `<Canvas>` (a separate R3F reconciler), so the context is read
- * once in `ParkingSpaceModal` — plain DOM, unambiguously under the provider — and threaded down as
+ * once in `StagingModal` — plain DOM, unambiguously under the provider — and threaded down as
  * a prop, exactly as `onHoverItem` already is. No reliance on context crossing the renderer.
  *
  * On press: record the origin and bind window listeners. On the first move past the threshold the
@@ -490,10 +490,10 @@ export interface PressEventLike {
  * — the printed cost is captured into the `PlacementDrag` at drag-start (see that type's own
  * header in `state/placementStore.ts` for why here rather than re-derived at release time).
  */
-export function useParkingItemPress(opts: {
+export function useStagingItemPress(opts: {
   item: PlacedItem
   /** Whether this item may be dragged onto the map at all (live mode — see
-   *  `parkingDraggability.ts`; no longer gated on any per-item legality check). */
+   *  `stagingDraggability.ts`; no longer gated on any per-item legality check). */
   draggable: boolean
   label: string
   color: string

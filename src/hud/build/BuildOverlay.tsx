@@ -1,10 +1,10 @@
 /**
  * Parent of the two coordinated build modals — the single component a trigger mounts. When
  * `buildStore.open` is true it renders BOTH modals together (per the brief they open as a pair):
- * the building modal far-RIGHT and the parking-space modal CENTER-TOP, wrapped in a
- * `<BuildDragProvider>` so a tile dragged out of the building modal can be dropped into the parking
- * space (they live in separate `<Modal>` portals, bridged by the drag controller + the
- * `parkingDropTarget` singleton).
+ * the building modal far-RIGHT and the staging modal CENTER-TOP, wrapped in a
+ * `<BuildDragProvider>` so a tile dragged out of the building modal can be dropped into the staging
+ * area (they live in separate `<Modal>` portals, bridged by the drag controller + the
+ * `stagingDropTarget` singleton).
  *
  * Both `<Modal>`s use `dismissOnClickAway={false}` + `dismissOnEscape={false}` (brief requirement)
  * so neither closes the other, and interacting with the map behind them doesn't close them — only
@@ -74,7 +74,7 @@
  * widens a THIRD time, to `'STRATEGY'` (derived from a `RegroupingFrame`, not any order — see
  * `buildStepFlow.ts`'s header) — the SAME auto-open/auto-close/clear-on-change machinery above
  * fires identically for it, with zero new lifecycle code. The one thing this component DOES
- * special-case: the parking-space modal is NOT mounted for `'STRATEGY'` (below) — Industrial
+ * special-case: the staging modal is NOT mounted for `'STRATEGY'` (below) — Industrial
  * Strategy buys nothing, so there is no cart to park in it, and its own Requested/Available cost
  * readout would show a misleading `0/0` (it sums `buildStore.items`, which stays empty on this
  * page) rather than the card's actual printed cost. The resource modal still opens automatically
@@ -95,8 +95,8 @@ import { useOverlayPage } from '../../live/liveReact'
 import { buildOverlayLifecycleAction, handleBuildStepChange } from '../../live/buildStepFlow'
 import { BuildDragProvider } from './BuildDragContext'
 import { BuildingModal } from './BuildingModal'
-import { ParkingSpaceModal } from './ParkingSpaceModal'
-import { BUILDING_PLACEMENT, PARKING_PLACEMENT } from './buildLayout'
+import { StagingModal } from './StagingModal'
+import { BUILDING_PLACEMENT, STAGING_PLACEMENT } from './buildLayout'
 import './BuildOverlay.css'
 
 export function BuildOverlay() {
@@ -193,13 +193,13 @@ export function BuildOverlay() {
         <Modal
           open
           onClose={closeOverlay}
-          ariaLabel="Build — parking space"
-          placement={PARKING_PLACEMENT}
+          ariaLabel="Build — staging"
+          placement={STAGING_PLACEMENT}
           dismissOnClickAway={false}
           dismissOnEscape={false}
           className={dragClass}
         >
-          <ParkingSpaceModal
+          <StagingModal
             race={race}
             color={color}
             leaderSlug={leaderSlug}

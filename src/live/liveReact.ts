@@ -73,7 +73,7 @@ export function useBuildableNow(unitDefId: string): boolean {
  * Whether at least one legal `BuildWorkers` currently exists — the inert/warning-tint presence
  * check for a parked `worker` cart item (Iteration 4 follow-up, doc 04 §8), mirroring
  * `useBuildableNow`'s role for `kind: 'unit'` items. Never gates the drag itself — see
- * `hud/build/parkingDraggability.ts`.
+ * `hud/build/stagingDraggability.ts`.
  */
 export function useBuildableWorkersNow(): boolean {
   const live = useIsLiveMode()
