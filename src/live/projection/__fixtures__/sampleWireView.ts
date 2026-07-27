@@ -210,6 +210,41 @@ export function sampleCatalog(): CatalogIndex {
         outcome: { kind: 'PermanentPlayAreaEffect' },
         cardText: '',
       },
+      // Iteration 6, Stream U2 (doc 13 §4 / doc 12 §3.3): two REAL tech-required-unit-unlock
+      // designs. Zerg Guardian and Protoss Archon have NO unlocking BUILDING at all
+      // (`BLG-BG-070`/`080`) — a technology's `PermanentPlayAreaEffect.unlock` is the ONLY way
+      // either is ever buildable, mirroring `ConstructionQuery.technologyUnlockFor`. `id 31`
+      // ('Bunker', above) is a `PermanentPlayAreaEffect` tech WITHOUT a unit unlock — the negative
+      // case proving not every `PermanentPlayAreaEffect` grants a build permission.
+      {
+        kind: 'TechnologyCard',
+        id: 40,
+        printedName: 'Khaydarin Amulet',
+        techName: 'Khaydarin Amulet',
+        cost: { mineral: 2, gas: 2 },
+        outcome: {
+          kind: 'PermanentPlayAreaEffect',
+          unlock: {
+            unit: 'protoss_archon',
+            cost: { mineral: 0, gas: 0 },
+            destroys: 'protoss_high_templar',
+            destroyCount: 2,
+          },
+        },
+        cardText: '',
+      },
+      {
+        kind: 'TechnologyCard',
+        id: 41,
+        printedName: 'Anabolic Synthesis',
+        techName: 'Anabolic Synthesis',
+        cost: { mineral: 2, gas: 2 },
+        outcome: {
+          kind: 'PermanentPlayAreaEffect',
+          unlock: { unit: 'zerg_guardian', cost: { mineral: 0, gas: 0 }, destroys: 'zerg_mutalisk', destroyCount: 1 },
+        },
+        cardText: '',
+      },
     ],
     units: [
       unit('terran_marine', 'TERRAN', 'Marine'),

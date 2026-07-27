@@ -670,13 +670,49 @@ function projectLocalPlayer(
     buildingLevels[entry.key] = entry.value
   }
 
-  // ── module slots: one filled/empty indicator per module track (doc 01 §1.5). The wire view /
-  // catalog carry no true per-track slot capacity, so a track collapses to filled = (count > 0).
+  // ── technology-unlocked units (Iteration 6, Stream U2, doc 13 §4 / doc 12 §3.3): Zerg Guardian
+  // and Protoss Archon have NO unlocking building at all (`BLG-BG-070`/`080`) — the engine's own
+  // `ConstructionQuery.unitTypeUnlocked` falls through to a second, independent check
+  // (`technologyUnlockFor`) over the player's OWN `playAreaTechnologies` (already public — never
+  // redacted, api-reference.md §7/§8.3) for exactly these two. Mirrors that same scan client-side:
+  // for each technology card the player owns, `catalog.technologyOutcome` resolves its `outcome`;
+  // when it is a `'PermanentPlayAreaEffect'` carrying a present `unlock` (a `TechRequiredUnitUnlock`
+  // — `null` means "no tech-required unlock", not every `PermanentPlayAreaEffect` has one), that
+  // unlock's `.unit` is a wire unit id this player may build regardless of building level. A plain
+  // deduplicated SET of unlocked unit ids — never a boolean/comparison; the actual `unlocked`
+  // verdict (this OR the building-level check) stays `availableBuildTracks`
+  // (`src/hud/build/buildAvailability.ts`)'s job, not the projection's (doc 12 §3.3).
+  const technologyUnlockedUnitsSet = new Set<string>()
+  for (const techCardId of me?.playAreaTechnologies ?? []) {
+    const outcome = catalog.technologyOutcome(techCardId)
+    if (outcome?.kind === 'PermanentPlayAreaEffect' && outcome.unlock) {
+      technologyUnlockedUnitsSet.add(outcome.unlock.unit)
+    }
+  }
+  const technologyUnlockedUnits = Array.from(technologyUnlockedUnitsSet, unitDefId)
+
+  // ── module slots: one filled/empty indicator per module track (doc 01 §1.5). `moduleSlots`
+  // itself stays a boolean UI placeholder grid on purpose (it predates any per-type max and no
+  // consumer needs more than filled/empty from it yet — see `ModuleSlots.tsx`'s own
+  // `[PLACEHOLDER]` marker). The comment that used to justify the boolean collapse here —
+  // "the wire view / catalog carry no true per-track slot capacity" — is FALSE as of Iteration 6
+  // Stream U2 (doc 13 §4): `Player.moduleCounts` carries the real per-type count, and
+  // `ModuleDef.componentCount`/`Catalog.moduleSpaceLimit` now project the true maximums (see
+  // `projectCatalog.ts`'s `projectModuleComponentCounts`/`projectModuleSpaceLimit`). The real count
+  // is projected below, as `moduleCounts` — a NEW sibling field, not folded into `moduleSlots`, so
+  // `moduleSlots`'s own pinned exact-shape test stays byte-identical.
   const moduleCountByType = new Map((me?.moduleCounts ?? []).map((e) => [e.key, e.value]))
   const moduleSlots = MODULE_TYPES.map((t) => ({
     id: `module-${t.toLowerCase()}`,
     filled: (moduleCountByType.get(t) ?? 0) > 0,
   }))
+  // ── moduleCounts: the REAL per-type counts `moduleSlots` above collapses away, off the wire
+  // `Player.moduleCounts` verbatim (doc 13 §4). Keyed by the bare module-type string — the SAME key
+  // `ModuleCatalogEntry.type`/`moduleCatalogKey` use. Doc 12 §5.2's `<inPlay>` annotation sums this
+  // (Σ moduleCounts) in the projection layer of a LATER milestone, beside `resourceSummary` — never
+  // here, and never in a component.
+  const moduleCounts: Record<string, number> = {}
+  for (const t of MODULE_TYPES) moduleCounts[t] = moduleCountByType.get(t) ?? 0
 
   // ── buildable units: my race's units, in catalog order (true buildability is Stream C's
   // legality overlay, not projection data — doc 01 §1.5).
@@ -721,6 +757,8 @@ function projectLocalPlayer(
     },
     resourceSummary,
     buildingLevels,
+    moduleCounts,
+    technologyUnlockedUnits,
   }
 
   return { localPlayer, resourceCardIdByUiId }

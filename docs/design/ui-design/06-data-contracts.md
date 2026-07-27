@@ -290,6 +290,96 @@ exercised against a deployment built from released sibling artifacts rather than
 `08-deviations.md` has precedent for recording a sibling-repo dependency this way (the SPO-BG-060
 fix's `sc-console/core` commit `512b40c` dependency, Iteration 4).
 
+### Iteration 6, Stream U2 additions — the projection gaps (doc 13 §4)
+
+Six wire numbers the projection carried in `sc-console`'s `CatalogIndex`/`PlayerView` but dropped on
+the floor between there and `engine/types.ts` — the `<inPlay>/<total>` maximums doc 12 §5.2's
+Inventory overlay annotates every tile with, plus the Guardian/Archon technology-unlock path doc 12
+§3.3 depends on. Every addition below is a NEW, OPTIONAL field — never folded into an existing
+`units`/`buildTracks`/`modules`/`raceBuildCosts`/`moduleSlots` shape — so every pre-existing
+exact-shape test pinned against those stays byte-identical; `undefined`/absent means "the running
+catalog/view didn't carry it," never a fabricated default.
+
+```ts
+interface Catalog {
+  // ...units, cards, cardBackArt, planetsMeta, resourceHeaders, buildTracks, raceBuildCosts,
+  // buildings, modules (pre-existing, unchanged — see above)...
+
+  // NEW — per-unit-type stock-cap maximum (UNIT-BG-050's wire UnitDef.componentCount): "how many
+  // figures of this type exist in the box," per unit type, per player, NOT race-pooled (Zergling 9,
+  // Marine 6, most others 3). Keyed by the SAME UnitDefId space `units`/every
+  // `BuildableUnitDef.unitDefId` already use. NOT the same number as `UnitBuildLimitExceeded`'s
+  // per-Build-order allowance (doc 12 §5.2's explicit warning against conflating the two).
+  unitComponentCounts?: Record<UnitDefId, number>
+  // NEW — per-module-type stock-cap maximum (wire ModuleDef.componentCount — R&D 3, Air Support 1,
+  // Supply Terran 4 / Protoss 3), keyed by moduleCatalogKey(race, type) — the SAME key `modules`
+  // uses. Empty in mock mode, same reason as `modules` (doc 09 §8: nothing truthful without a live
+  // `legal` list).
+  moduleComponentCounts?: Record<string, number>
+  // NEW — each race's COMBINED module-space cap across all types (MOD-BG-010; wire top-level
+  // Catalog.moduleSpaceLimit — Protoss 5, Terran 5, Zerg 3), the maximum the "Modules" race-headline
+  // annotation compares Σ LocalPlayerState.moduleCounts against. Partial (not a full Record) — a
+  // race missing an entry on the wire is recorded as absent, never guessed as 0.
+  moduleSpaceLimit?: Partial<Record<Race, number>>
+  // NEW — worker/transport/base stock-cap maximums (wire WorkerDef/TransportDef/BaseDef
+  // .componentCount — 15 / 7 / 6, identical across races but read live, never hard-coded). A
+  // sibling of `raceBuildCosts` (same {worker, transport, base} shape, maximums instead of costs),
+  // never folded into it.
+  raceBuildComponentCounts?: Record<Race, RaceBuildComponentCounts>
+}
+
+// NEW — RaceBuildCosts' component-count sibling.
+interface RaceBuildComponentCounts {
+  worker: number
+  transport: number
+  base: number
+}
+
+interface LocalPlayerState {
+  // ...buildableUnits, moduleSlots, resourceCards, hand, eventCardsInPlay, drawCount,
+  // discardCount, discardTopId?, workers, resourceSummary, buildingLevels (pre-existing,
+  // unchanged — `moduleSlots` STAYS a boolean placeholder grid; see below)...
+
+  // NEW — the player's own REAL per-type module counts, off wire Player.moduleCounts verbatim,
+  // keyed by the bare module-type string ('SUPPLY' / 'RESEARCH_AND_DEVELOPMENT' / 'AIR_SUPPORT' —
+  // the SAME key space `ModuleCatalogEntry.type`/`moduleCatalogKey` use). `moduleSlots` above is
+  // UNCHANGED (still `{id, filled: boolean}[]`, a UI-only placeholder grid `ModuleSlots.tsx` reads)
+  // — this is a NEW sibling field, not a replacement, so `moduleSlots`'s own pinned exact-shape test
+  // stays byte-identical. A later milestone sums this (Σ moduleCounts) against
+  // `Catalog.moduleSpaceLimit` for the "Modules" race headline, beside `resourceSummary` — the
+  // established precedent for a UI-shaped aggregate, never inside a component.
+  moduleCounts?: Record<string, number>
+  // NEW — unit types the player can currently build via a TECHNOLOGY unlock rather than a building
+  // level. Zerg Guardian and Protoss Archon appear in NO `BuildingDef.unlocksUnit` at all
+  // (BLG-BG-070/080) — the engine's own `ConstructionQuery.unitTypeUnlocked` falls through to a
+  // SECOND, independent check (`technologyUnlockFor`) over the player's own `playAreaTechnologies`
+  // (already public, never redacted) for exactly these two. A plain deduplicated SET of unlocked
+  // unit ids — never a boolean, never a comparison against anything; the actual `unlocked` verdict
+  // (this OR the building-level check) is still `availableBuildTracks`'s job, not the projection's.
+  technologyUnlockedUnits?: UnitDefId[]
+}
+```
+
+**Why every one of these is a sibling field, not a field added to an existing shape.** The obvious
+place for e.g. `componentCount` is right on `UnitDef`/`BuildableUnitDef`, and for the real module
+counts, right on `moduleSlots`'s own entries — but several existing tests
+(`projectCatalog.test.ts`'s unit/track/module/raceBuildCosts assertions, `projectView.test.ts`'s
+`moduleSlots` assertion) pin those shapes with an exact `toEqual`, and this iteration's hard rule is
+that no pre-existing test may be edited. A new field folded into an already-pinned object would
+still break that object's exact-shape assertion even though the *field* is new and additive — so
+every U2 addition is a genuinely new top-level `Catalog`/`LocalPlayerState` key instead. Consumers
+look the value up by the same id/key the existing sibling map already uses (`UnitDefId`,
+`moduleCatalogKey(race, type)`, the bare module-type string).
+
+**Mock/dev mode**: `unitComponentCounts` and `raceBuildComponentCounts` are populated with the same
+real golden-value constants as `buildTracks`/`raceBuildCosts` (doc 13 §4's own numbers).
+`moduleSpaceLimit` likewise (a flat race constant, not gated on a live `legal` list). `moduleCounts`
+and `technologyUnlockedUnits` are left empty (`{}`/`[]`) — mock/dev mode has no real per-type module
+data or technology system to draw them from, and this file's convention is to record an absence
+rather than invent one. `moduleComponentCounts` stays empty for the same reason `modules` does (doc
+09 §8): it is that map's direct sibling (same `moduleCatalogKey` space) and mock has no live `legal`
+list to make either truthful.
+
 ### `src/engine/fixtures/planetManifest.ts` — the planet directions/areaCount source of truth (Iteration 2)
 
 A hand-authored, typed table (`PLANET_MANIFEST` / `PLANET_MANIFEST_BY_ID`) verified against the

@@ -422,6 +422,145 @@ describe('projectCatalog modules', () => {
   })
 })
 
+// ── Iteration 6, Stream U2 (doc 13 §4): componentCount / moduleSpaceLimit projections ──────────
+// Every one of these is a NEW field the wire catalog already carries and the projection used to
+// drop entirely. Each is added as a SIBLING map/field (`unitComponentCounts`,
+// `moduleComponentCounts`, `moduleSpaceLimit`, `raceBuildComponentCounts`) rather than folded into
+// `units`/`modules`/`raceBuildCosts` themselves, so every exact-shape `toEqual` pinned against
+// those maps above stays untouched — see the last test in this block for a direct check of that.
+
+function componentCountsCatalog(): CatalogIndex {
+  const units: CatalogJson['units'] = [
+    {
+      id: 'zerg_zergling',
+      race: 'ZERG',
+      printedName: 'Zergling',
+      cost: { mineral: 0, gas: 0 },
+      componentCount: 9, // UNIT-BG-050's real Zergling count — proves this isn't hard-coded to 1
+      type: 'GROUND',
+      canTargetGround: true,
+      canTargetFlying: false,
+      supportValue: null,
+    },
+    {
+      id: 'terran_marine',
+      race: 'TERRAN',
+      printedName: 'Marine',
+      cost: { mineral: 0, gas: 0 },
+      componentCount: 6,
+      type: 'GROUND',
+      canTargetGround: true,
+      canTargetFlying: false,
+      supportValue: null,
+    },
+    {
+      id: 'protoss_carrier',
+      race: 'PROTOSS',
+      printedName: 'Carrier',
+      cost: { mineral: 1, gas: 1 },
+      componentCount: 3,
+      type: 'FLYING',
+      canTargetGround: false,
+      canTargetFlying: true,
+      supportValue: null,
+    },
+  ]
+  const modules: CatalogJson['modules'] = [
+    { id: { race: 'TERRAN', type: 'SUPPLY' }, cost: { mineral: 1, gas: 0 }, componentCount: 4, abilities: [] },
+    { id: { race: 'PROTOSS', type: 'SUPPLY' }, cost: { mineral: 1, gas: 0 }, componentCount: 3, abilities: [] },
+    { id: { race: 'ZERG', type: 'RESEARCH_AND_DEVELOPMENT' }, cost: { mineral: 1, gas: 0 }, componentCount: 3, abilities: [] },
+  ]
+  const raceDef = (race: 'TERRAN' | 'PROTOSS' | 'ZERG', mineral: number, componentCount: number) => ({
+    id: race,
+    race,
+    cost: { mineral, gas: 0 },
+    componentCount,
+  })
+  const workers: CatalogJson['workers'] = [raceDef('TERRAN', 1, 15), raceDef('PROTOSS', 1, 15), raceDef('ZERG', 1, 15)]
+  const transports: CatalogJson['transports'] = [
+    raceDef('TERRAN', 1, 7),
+    raceDef('PROTOSS', 1, 7),
+    raceDef('ZERG', 1, 7),
+  ]
+  const bases: CatalogJson['bases'] = [raceDef('TERRAN', 2, 6), raceDef('PROTOSS', 2, 6), raceDef('ZERG', 1, 6)]
+
+  const raw: CatalogJson = {
+    schemaVersion: 16,
+    cards: [],
+    units,
+    planets: [],
+    normalOrderTokenCounts: [],
+    specialOrderTokenCounts: [],
+    buildings: [],
+    workers,
+    transports,
+    bases,
+    modules,
+    resourceCards: [],
+    permanentResources: [],
+    eventCards: [],
+    combatCardHandLimit: [],
+    ordersPerRound: 0,
+    factionCardPool: [],
+    startingUnits: [],
+    startingWorkers: [],
+    startingTransports: [],
+    eventDeckRemovalCounts: [],
+    // Deliberately omits ZERG — proves `moduleSpaceLimit` records an absence rather than a
+    // guessed 0 for a race the wire catalog didn't carry an entry for.
+    moduleSpaceLimit: [
+      { id: 'TERRAN', value: 5 },
+      { id: 'PROTOSS', value: 5 },
+    ],
+    specialVictoryObjectives: [],
+  }
+  return new CatalogIndex(raw)
+}
+
+describe('projectCatalog componentCount / moduleSpaceLimit projections (Iteration 6, U2, doc 13 §4)', () => {
+  const projected = projectCatalog(componentCountsCatalog())
+
+  it("projects per-unit-type stock-cap maximums (UNIT-BG-050's componentCount), keyed by the same UnitDefId space as `units`", () => {
+    expect(projected.unitComponentCounts).toEqual({
+      zerg_zergling: 9,
+      terran_marine: 6,
+      protoss_carrier: 3,
+    })
+  })
+
+  it('projects per-module-type stock-cap maximums, keyed by moduleCatalogKey(race, type) — the same key `modules` uses', () => {
+    expect(projected.moduleComponentCounts).toEqual({
+      [moduleCatalogKey('terran', 'SUPPLY')]: 4,
+      [moduleCatalogKey('protoss', 'SUPPLY')]: 3,
+      [moduleCatalogKey('zerg', 'RESEARCH_AND_DEVELOPMENT')]: 3,
+    })
+  })
+
+  it('projects the race-wide module-space cap (MOD-BG-010) live from the catalog, not hard-coded', () => {
+    expect(projected.moduleSpaceLimit).toEqual({ terran: 5, protoss: 5 })
+  })
+
+  it('records a race missing from the wire moduleSpaceLimit as ABSENT, never a guessed 0', () => {
+    expect(projected.moduleSpaceLimit?.zerg).toBeUndefined()
+    expect(Object.keys(projected.moduleSpaceLimit ?? {}).sort()).toEqual(['protoss', 'terran'])
+  })
+
+  it('projects worker/transport/base stock-cap maximums (15/7/6), identical across races, read live', () => {
+    expect(projected.raceBuildComponentCounts).toEqual({
+      terran: { worker: 15, transport: 7, base: 6 },
+      protoss: { worker: 15, transport: 7, base: 6 },
+      zerg: { worker: 15, transport: 7, base: 6 },
+    })
+  })
+
+  it('never folds componentCount into the existing units map — the pinned {id, name} shape stays untouched', () => {
+    for (const u of Object.values(projected.units)) {
+      expect(u).not.toHaveProperty('componentCount')
+      expect(Object.keys(u).sort()).toEqual(['id', 'name'])
+    }
+  })
+})
+
 // ── uiRaceToWireRace / wireRaceToUiRace ──────────────────────────────────────────────────────
 
 describe('uiRaceToWireRace / wireRaceToUiRace', () => {
