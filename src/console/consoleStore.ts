@@ -29,7 +29,14 @@ import { reconcileFeedGame } from './feedGameIdentity'
  *  `build*` function). 'status' needs no view — it renders from the connection/notices/status
  *  fields directly; every other screen is view-backed (re-rendered from `view` on refresh).
  *  `'research'`/`'eventcards'` (iteration 5, doc 04 §4.4/§4.5's Option A — separate screens, NOT
- *  folded into `'player'`) dispatch to `core`'s new `buildResearch`/`buildEventCards`. */
+ *  folded into `'player'`) dispatch to `core`'s new `buildResearch`/`buildEventCards`.
+ *
+ *  `'legalcmd'` (console-tabs task): shows the currently-legal commands for the active seat, via
+ *  `core`'s `buildLegalCommands(legal, view, catalog)`. Unlike every screen above, its input isn't
+ *  reachable from `view` alone — `legal` lives in `useLiveStore` (the map-bridge's coalesced
+ *  legal-command cache), so `ScreenView` threads it through as an extra argument to
+ *  `buildScreenLines` rather than this store growing a `legal` field of its own (this store stays
+ *  the frozen Stream B shape; `legal` already has a documented home in `liveStore.ts`). */
 export type ScreenKey =
   | 'status'
   | 'board'
@@ -40,6 +47,7 @@ export type ScreenKey =
   | 'setup'
   | 'research'
   | 'eventcards'
+  | 'legalcmd'
 
 /** Ring-buffer caps — keep the store from growing unbounded across a long game. */
 export const EVENT_TAIL_CAP = 200

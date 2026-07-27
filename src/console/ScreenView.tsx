@@ -19,25 +19,11 @@ import { useState } from 'react'
 import { indexView } from 'sc-console/core'
 import { useConsole } from './useConsole'
 import { useConsoleStore } from './consoleStore'
-import type { ScreenKey } from './consoleStore'
 import { buildScreenLines } from './screenBuilders'
 import { useStatusLine } from './useStatusLine'
+import { useLiveStore } from '../live/liveStore'
+import { SCREENS } from './screenList'
 import './ScreenView.css'
-
-// Iteration 5 (doc 05 §4): 'research'/'eventcards' join the tab strip — nine tabs now. The strip
-// already wraps onto a second row (`.console-tabs { flex-wrap: wrap }`, ScreenView.css) rather than
-// overflowing or clipping, so no CSS change was needed for the two new entries.
-const SCREENS: ScreenKey[] = [
-  'status',
-  'board',
-  'planet',
-  'player',
-  'hand',
-  'battle',
-  'setup',
-  'research',
-  'eventcards',
-]
 
 export function ScreenTabs({ onManualSelect }: { onManualSelect: () => void }) {
   const screen = useConsoleStore((s) => s.screen)
@@ -73,6 +59,11 @@ export function ScreenView() {
   const setScreen = useConsoleStore((s) => s.setScreen)
   const view = useConsoleStore((s) => s.view)
   const activeSeat = useConsoleStore((s) => s.activeSeat)
+  // 'legalcmd' needs the active seat's legal-command set, which lives in `liveStore` (the
+  // map-bridge's coalesced cache — see consoleStore.ts's `ScreenKey` doc), not `view`. Narrow
+  // selector, same convention as every other store read here — read even when the current screen
+  // isn't 'legalcmd' so switching TO it doesn't need an extra render to catch up.
+  const legal = useLiveStore((s) => s.legal)
   const [raw, setRaw] = useState(false)
   const statusLine = useStatusLine()
 
@@ -82,7 +73,7 @@ export function ScreenView() {
   } else if (raw) {
     body = JSON.stringify(view, null, 2)
   } else {
-    body = buildScreenLines(screen, view, session.catalog, screenArg, activeSeat).join('\n')
+    body = buildScreenLines(screen, view, session.catalog, screenArg, activeSeat, legal).join('\n')
   }
 
   const planetIds =

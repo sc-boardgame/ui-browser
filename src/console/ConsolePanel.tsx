@@ -64,15 +64,18 @@ import { useStatusLine } from './useStatusLine'
 import { EventFeed } from './EventFeed'
 import { DoMenu } from './DoMenu'
 import { DebugPanel } from './DebugPanel'
+import { BugReportPanel } from './BugReportPanel'
 import './ConsolePanel.css'
 
-type PanelTab = 'log' | 'actions' | 'overview' | 'debug'
+type PanelTab = 'log' | 'actions' | 'overview' | 'debug' | 'bugreport'
 
 const TABS: { key: PanelTab; label: string }[] = [
   { key: 'log', label: 'Log' },
   { key: 'actions', label: 'Actions' },
   { key: 'overview', label: 'Overview' },
   { key: 'debug', label: 'Debug' },
+  // console-tabs task: sits next to Debug, same tab-bar styling/structure as every entry above.
+  { key: 'bugreport', label: 'Bugreport' },
 ]
 
 export function ConsolePanel() {
@@ -85,6 +88,11 @@ export function ConsolePanel() {
   const statusLine = useStatusLine()
   const [activeTab, setActiveTab] = useState<PanelTab>('log')
   const pendingConfirm = useConsoleStore((s) => s.pendingConfirm)
+  const overviewScreen = useConsoleStore((s) => s.screen)
+  // "current screen" for a bug report's client context (Contract 2): the top-level tab, plus —
+  // when it's Overview — which Overview sub-screen, since "Overview" alone wouldn't say whether
+  // they were looking at the board or the legal-command list.
+  const currentScreenForReport = activeTab === 'overview' ? `overview:${overviewScreen}` : activeTab
 
   // hookup Phase 3, M4 (doc 04 §4.1): a map gesture (or the chooser's "open in console") set the
   // confirm mailbox — jump to Actions so `DoMenu` (which renders it) is visible. Narrow selector;
@@ -227,6 +235,17 @@ export function ConsolePanel() {
               }
             >
               <DebugPanel />
+            </div>
+            {/* Bugreport stays mounted too, for the strongest reason of any tab here: switching
+                away must never lose a carefully-typed report the user hasn't submitted yet. */}
+            <div
+              className={
+                activeTab === 'bugreport'
+                  ? 'console-tabpane console-tabpane--active'
+                  : 'console-tabpane'
+              }
+            >
+              <BugReportPanel active={activeTab === 'bugreport'} currentScreen={currentScreenForReport} />
             </div>
             {/* Overview has no equivalent "lose my place" state worth preserving — mount/unmount
                 freely instead of paying for an always-mounted (rarely used) screen renderer. */}

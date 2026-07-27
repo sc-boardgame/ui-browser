@@ -205,16 +205,19 @@ the Phase-3 seam, §11.9): this panel closes **only** via its own toggle/close b
 handlers, and does not itself portal into the shared `.hud-pop-layer` node (optional per the plan;
 skipped so it doesn't compete with `Card`'s hover-enlarge popups for one shared DOM node).
 
-**The panel is four top-level tabs** (`activeTab` is local `useState`, deliberately **not** added
+**The panel is five top-level tabs** (`activeTab` is local `useState`, deliberately **not** added
 to `consoleStore` — which tab is showing is pure chrome-local UI state):
 
 - **Log** (default) — `EventFeed.tsx`. Primary.
 - **Actions** — `DoMenu.tsx` (Stream D, §11.6). Primary.
-- **Overview** — all seven of `ui-console`'s visualization screens (status/board/planet/player/
-  hand/battle/setup), **demoted to optional**, grouped as one tab: `ScreenTabs` (sub-navigation) +
-  `ScreenView.tsx` (the renderer) + a raw-JSON toggle.
+- **Overview** — all of `ui-console`'s visualization screens (status/board/planet/player/hand/
+  battle/setup/research/eventcards/legalcmd — ten as of §11.13), **demoted to optional**, grouped
+  as one tab: `ScreenTabs` (sub-navigation) + `ScreenView.tsx` (the renderer) + a raw-JSON toggle.
 - **Debug** — `DebugPanel.tsx`, a **UI-only, non-state-changing** developer helper (§11.10). Stays
   mounted like Log/Actions.
+- **Bugreport** (§11.13) — `BugReportPanel.tsx`, next to Debug. Freetext + Submit, posting to the
+  server's own `/api/bug-report`. Stays mounted like Log/Actions/Debug — of every tab here, this is
+  the one where losing the user's in-progress text on a tab switch would be worst.
 
 ### 11.10 The Debug tab (UI-only unit placement)
 
@@ -554,6 +557,106 @@ Step 8 and submit a real `PlayEventCard` with a `GainUnitsChoice` resolution —
 from a Node driver script, not through this panel's `ResolutionEditor` component. **So the
 component itself remains unverified end-to-end against a real server-driven Regrouping Step 8** —
 that gap is still open, not closed by the later live-verification pass.
+
+### 11.13 `legalcmd` Overview screen + the Bugreport tab
+
+Two independent additions, built against fixed contracts from two concurrently-edited sibling
+repos (`ui-console`'s `sc-console/core` and the game `server`), landed on `feat/console-tabs`.
+
+**`legalcmd` — a tenth Overview screen.** Shows the currently legal commands for whatever
+situation the game is in, following the exact `research`/`eventcards` pattern (§11.12): `ScreenKey`
+(`consoleStore.ts`) gained `'legalcmd'`, `screenList.ts`'s `SCREENS` (see below) gained the tab, and
+`screenBuilders.ts` dispatches it to `core`'s `buildLegalCommands(legal, view, catalog)`. The one
+real difference from every other screen: `buildLegalCommands`'s input isn't reachable from `view`
+alone — the legal-command set lives in `useLiveStore` (`src/live/liveStore.ts`, the map-bridge's own
+coalesced legal-command cache, §11.9), not `consoleStore`. `buildScreenLines` therefore grew one
+more (optional, defaulted to `null`) argument, `legal: Command[] | null`, and `ScreenView.tsx` reads
+`useLiveStore(s => s.legal)` and threads it straight through alongside `view`/`catalog`/`screenArg`/
+`activeSeat` — nothing new was added to `consoleStore` (its shape stays frozen, §11.4) or to
+`liveStore` (its shape was already frozen for Stream C, §11.9's doc, and `legal` was already there).
+No eager client-side flattening: the raw array crosses into `core`'s builder untouched, which
+already groups by `@type` and caps per group (`buildLegalCommands`'s own header comment — reusing
+`resolutionEditor.ts`'s `RESOLUTION_LIST_CAP`/`capNoticeLine` convention, §11.6) — this screen
+renders exactly what the builder returns, never re-deriving or judging legality itself (the
+standing "no client-side rulebook" rule, §11.6).
+
+`screenList.ts` is a new, tiny pure module: the `SCREENS: ScreenKey[]` tab-order array used to live
+as a private `const` inside `ScreenView.tsx`, but a `.tsx` file exporting both a plain constant and
+components (`ScreenTabs`, `ScreenView`) trips oxlint's `react(only-export-components)` fast-refresh
+rule — pulled out to sidestep that outright, and as a side effect makes "legalcmd is in the tab
+strip" directly unit-testable (`screenTabs.test.ts`) without a DOM, matching this repo's all-pure-
+logic test convention (no jsdom/`@testing-library` dependency is in `package.json` — every existing
+`.test.ts` in `src/console/` tests a plain function, never a rendered component; `bugReport.ts`
+below follows the same discipline).
+
+**The Bugreport tab.** `BugReportPanel.tsx`, next to Debug (§11.5). A textarea (capped client-side
+at `BUG_REPORT_TEXT_MAX` — 4000 characters, stated next to the control; the server also caps,
+independently) + a Submit button, disabled while the text is empty, a submit is in flight, or the
+server has said the feature isn't configured. The server owns the actual GitHub call and holds the
+Personal Access Token needed to make it (`GET /api/bug-report/config` → `{"enabled": bool}`,
+`POST /api/bug-report` → `201 {"url","number"}` / `400` / `503 "bug reporting is not configured"` /
+`502`) — the browser side is deliberately thin and never token-shaped: `bugReport.ts` builds and
+sends `{text, client: {userAgent, appVersion?, seat, screen}, eventLog: string[]}` and nothing else,
+no `Authorization` header, no `token`/`secret`/`apiKey`/`bearer` field anywhere in the request.
+`bugReportSecurity.test.ts` pins this at the SOURCE level (both `bugReport.ts` and
+`BugReportPanel.tsx` are scanned for any credential-shaped identifier outside a comment, and for a
+stray `localStorage`/`sessionStorage` read) in addition to `bugReport.test.ts`'s request-level
+assertion (no `Authorization` header, no matching substring in the sent JSON) — the same
+belt-and-suspenders the task's "no token ever leaves the client" requirement asked for.
+
+`eventLog` is the console feed's own already-redacted lines — `buildEventLogLines(eventTail,
+fmtCtx)` renders `consoleStore.eventTail` through the exact `padSeq` + `formatEvent(event, fmtCtx)`
+pipeline `EventFeed.tsx` uses (§11.5), so a report always carries what the reporter actually SAW,
+never a re-derived or unredacted version of it. `client.screen` is computed by `ConsolePanel.tsx`
+(the only place that knows both the active top-level tab and, when it's Overview, which Overview
+sub-screen — e.g. `"overview:battle"` vs. plain `"debug"`) and passed down as a prop, alongside
+`active` (whether the Bugreport tab is the one currently showing). `client.appVersion` is left
+optional and unset: `ui-browser` has no build-time version stamp wired up anywhere yet, and this
+task didn't add one rather than fabricate a value for an "if available" field.
+
+Every HTTP call (`fetchBugReportConfig`/`submitBugReport` in `bugReport.ts`) takes an injectable
+`fetchImpl` defaulting to the ambient `fetch`, mirroring `ui-console/src/core/transport/http.ts`'s
+own `ServerClient` testing convention (a recording fake `fetch`, no real network) — deliberately
+**not** layered onto `sc-console`'s `ServerClient`, since the bug-report endpoints have no
+`sc-console/core` wire type at all (server-only, `ui-browser`↔server concern, out of the cross-repo
+wire contract). Two pure, directly-tested pieces carry the tab's must-not-regress behavior:
+
+- `fetchBugReportConfig` fails **closed**: a network error, a non-2xx, or an unparseable body all
+  become `{status: 'unknown', error}` — NOT the same as the server's genuine `{enabled: false}`
+  (`{status: 'disabled'}`). The panel blocks submit for both, but only shows the "not configured on
+  this server" message for the latter; `'unknown'` gets its own "couldn't confirm — you can still
+  try to submit" message plus the actual check error, and does **not** block submit (the real POST
+  will report the true state either way, and a submit failure never discards the typed text — see
+  next). Re-run every time the tab becomes active (`active` prop flips true), not just once on
+  mount, since the pane stays permanently mounted (so an in-progress report survives switching
+  tabs) and the task explicitly asks the config check to happen "when the tab opens."
+- `applySubmitResult(text, result)` is the pure state transition pinned by
+  `bugReport.test.ts`: on success it clears the text and carries the created issue's `url`/`number`
+  forward; on **any** failure it returns `text` completely unchanged. `BugReportPanel.tsx` calls
+  this once per submit and nothing else decides what happens to the typed text — "never lose the
+  user's report to a failed submit" (the task's stated worst failure mode) is therefore a property
+  of one pure function, not scattered across the component.
+
+On success the panel renders the created issue's URL as a clickable link (`target="_blank"`) plus
+its number; on failure it renders the server's `error` message plainly (styled as an error, except
+a `503`'s `unconfigured` case, styled as a neutral notice instead — same message either way, since
+the server's own 503 body text already reads exactly "bug reporting is not configured").
+
+**Tests** (all pure-logic, per this repo's convention — no rendered `BugReportPanel`/`ScreenTabs`):
+`screenBuilders.test.ts` (5 new cases — `legalcmd` dispatch, the catalog-not-loaded-yet degrade, the
+empty-set message, the default-`legal`-argument case), `screenTabs.test.ts` (new — `legalcmd`
+membership, no duplicates, `status` stays first), `bugReport.test.ts` (new, 20 cases — body shape,
+`buildEventLogLines`' seq-padding, both endpoints' full response-code matrix including the network-
+failure and malformed-body paths, and `applySubmitResult`'s success/failure/unconfigured cases), and
+`bugReportSecurity.test.ts` (new, 4 cases — source-level credential-identifier scan of both
+bug-report files, no `localStorage`/`sessionStorage` read, and a header-allowlist assertion that
+the POST sends `Content-Type` and nothing else). `importBoundary.test.ts` and `tsc -b` both stay
+green with the new files in place — none of them reach outside the `sc-console/core` boundary.
+
+`buildLegalCommands` landed in the sibling `sc-console/core` (`ui-console`'s `src/core/format/
+legalcmd.ts`) while this task was in progress — a genuine import from the moment it appeared (this
+checkout's `node_modules/sc-console` is a `file:` symlink to the live sibling checkout, so no
+reinstall was needed), not a local stand-in that had to be reconciled afterward.
 
 ---
 
