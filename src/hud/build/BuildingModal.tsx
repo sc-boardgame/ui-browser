@@ -34,8 +34,20 @@
  * is the correct placeholder seam for the sibling stream that builds the Technology page body
  * (doc 10 §3). Mock mode and every existing Build order never produce `'TECHNOLOGY'`, so this is
  * additive: the three Build pages render byte-identically to before this widening.
+ *
+ * **Iteration 6, Stream I-a (doc `.../iteration6/11-strategy-payment.md` §2–§4)**: `OverlayPage`
+ * widened again, to `'STRATEGY'` — the Industrial Strategy card's payment, driven by a
+ * `RegroupingFrame` rather than any order. Unlike the other three pages it buys nothing, so it
+ * renders no tile GRID at all: a single non-draggable cost readout plus **Pay** / **Decline**
+ * (`StrategyPage`, below). It also has no Next-step button (Regrouping has no `PassBuildStep`/
+ * `PassResearchStep` equivalent to submit) — the page router and the Next-step button's own render
+ * guard both special-case `'STRATEGY'` for this reason. `BuildOverlay.tsx` additionally does not
+ * mount the parking-space modal at all for this page (there is nothing to park — doc 11 §3 is
+ * explicit that building a drag-to-parking gesture here "would be ceremony, not consistency"), so
+ * this file's own `build-modal__special-order-hint` block staying silent here (`specialOrderInfo`
+ * is `null` on a `RegroupingFrame`, per `buildSpecialOrderInfo`'s own contract) needed no new code.
  */
-import type { Race, RaceBuildCosts } from '../../engine/types'
+import type { Race, RaceBuildCosts, ResourceCost } from '../../engine/types'
 import type { BuildingTrack } from '../../engine/types'
 import type { LeaderSlug } from '../../state/factions'
 import { useGameStore } from '../../state/gameStore'
@@ -44,10 +56,17 @@ import {
   useOverlayPage,
   useBuildingsOnOffer,
   useBuildSpecialOrderInfo,
+  useCanDeclineStrategyChoice,
   useCanPassBuildStep,
+  useIndustrialStrategyPayment,
   useModulesOnOffer,
 } from '../../live/liveReact'
-import { submitPassBuildStep } from '../../live/liveGestures'
+import {
+  submitDeclineStrategyChoice,
+  submitPassBuildStep,
+  submitUseIndustrialStrategyPayment,
+} from '../../live/liveGestures'
+import { useBuildStagingStore } from '../../state/buildStagingStore'
 import { baseMarkerArt, baseMarkerFrontArt } from '../../scene/map/tokens/baseMarkerAssets'
 import {
   buildingMarkerFrontArt,
@@ -339,6 +358,80 @@ function BasePage({ color, leaderSlug, raceCosts }: { color: string; leaderSlug:
   )
 }
 
+/** A resource-cost readout matching the doc's exact wording (§3's "Recommended shape") —
+ *  "N conquest point(s) — M mineral(s), K gas". Deliberately plain text, not `CostReadout`'s
+ *  ◆/▲ glyphs: those live inside a purchasable tile's cost line, and this isn't one (doc 11 §3 —
+ *  "the right-hand modal has no tile list to render: nothing is being bought"). */
+function strategyCostLine(cost: ResourceCost, conquestPoints: number): string {
+  const cp = `${conquestPoints} conquest point${conquestPoints === 1 ? '' : 's'}`
+  const mineral = `${cost.crystal} mineral${cost.crystal === 1 ? '' : 's'}`
+  const gas = `${cost.gas} gas`
+  return `${cp} — ${mineral}, ${gas}`
+}
+
+/**
+ * The Strategy page (Iteration 6, Stream I-a, doc `.../iteration6/11-strategy-payment.md` §2–§4):
+ * Industrial Strategy buys nothing and has no discount — a flat cost for one conquest point. Per
+ * doc 11 §3, the right-hand modal has no tile list to render here; this is a single non-draggable
+ * cost readout plus **Pay** / **Decline**. The actual payment is composed elsewhere — by staging
+ * workers onto resource cards in the resource modal, which is already showing beside this one
+ * (`BuildOverlay.tsx`'s existing auto-open effect opens it whenever the build overlay is open, for
+ * ANY page, via `resourceModalPolicy.ts`'s `'staging'` mode — the SAME mechanism every other
+ * Build-overlay payment already uses; nothing new was needed to make it appear here).
+ *
+ * `Pay` composes `buildStagingStore`'s currently staged workers into the exact printed payment
+ * (`submitUseIndustrialStrategyPayment`, `live/liveGestures.ts`) and, on an accepted payment,
+ * consumes exactly what was spent — leaving any surplus staged worker exactly where the player put
+ * it, mirroring every other construction gesture's `SubmitOutcome.spent` handling
+ * (`hud/build/placementDrag.ts`'s own `if (outcome.spent) consume(outcome.spent)` precedent).
+ * `Decline` submits the server-offered `DeclineStrategyChoice` verbatim, no payment involved.
+ *
+ * Neither button is a drag — doc 11 §3 is explicit that inventing a drag-to-parking gesture here
+ * "would be ceremony, not consistency" (there is no item to park), so this page never touches
+ * `buildStore`'s cart at all.
+ */
+function StrategyPage() {
+  const payment = useIndustrialStrategyPayment()
+  const canDecline = useCanDeclineStrategyChoice()
+  const staged = useBuildStagingStore((s) => s.staged)
+
+  if (!payment) {
+    return (
+      <div className="build-modal__units">
+        <h3 className="build-modal__subtitle">Strategy</h3>
+        <p className="build-modal__empty">no Strategy choice owed right now</p>
+      </div>
+    )
+  }
+
+  const { cost, conquestPoints } = payment
+
+  async function handlePay() {
+    const outcome = await submitUseIndustrialStrategyPayment(staged, cost)
+    if (outcome.kind === 'ok' && outcome.spent) useBuildStagingStore.getState().consume(outcome.spent)
+  }
+
+  return (
+    <div className="build-modal__units">
+      <h3 className="build-modal__subtitle">Strategy</h3>
+      <p className="build-modal__strategy-tile">{strategyCostLine(cost, conquestPoints)}</p>
+      <div className="build-modal__strategy-actions">
+        <button type="button" className="build-modal__strategy-pay" onClick={() => void handlePay()}>
+          Pay
+        </button>
+        <button
+          type="button"
+          className="build-modal__strategy-decline"
+          disabled={!canDecline}
+          onClick={() => submitDeclineStrategyChoice()}
+        >
+          Decline
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export function BuildingModal({
   race,
   color,
@@ -364,10 +457,14 @@ export function BuildingModal({
   // page). A derived `'TECHNOLOGY'` page (Iteration 6, doc 10 §2) also falls through the three
   // `effectivePage === …` checks below untouched — see this file's header.
   const effectivePage = live && page !== null ? page : 'UNITS'
+  // [Iteration 6, Stream I-a] The Strategy page isn't a Build/Research step at all — it has no
+  // Next-step button (Regrouping has no PassBuildStep/PassResearchStep equivalent) and its own
+  // title, so it's special-cased here rather than falling through the generic Build chrome below.
+  const isStrategy = effectivePage === 'STRATEGY'
 
   return (
     <div className="build-modal">
-      <h2 className="build-modal__title">Build</h2>
+      <h2 className="build-modal__title">{isStrategy ? 'Strategy' : 'Build'}</h2>
 
       {/* [sc-boardgame/ui-browser#9] Additive, live-only: an ordinary (non-special) Build order
           renders exactly as before this fix — no note at all. `specialOrderInfo` shares
@@ -375,7 +472,7 @@ export function BuildingModal({
           so this can never disagree with which BuildFrame the rest of the overlay is reading.
           [Iteration 6, doc 10 §2.2.1] Gated on `specialOrderInfo?.special` (non-null check baked
           into the optional chain), NEVER on `page !== null` — the two can now disagree on the
-          Technology page, since `buildSpecialOrderInfo` stays `null` there. See
+          Technology/Strategy pages, since `buildSpecialOrderInfo` stays `null` there. See
           `buildStepFlow.ts`'s `BuildSpecialOrderInfo` doc comment for the full invariant. */}
       {live && specialOrderInfo?.special && (
         <p className="build-modal__special-order-hint">
@@ -391,12 +488,16 @@ export function BuildingModal({
       )}
       {effectivePage === 'UPGRADES' && <BuildingsModulesPage color={color} leaderSlug={leaderSlug} />}
       {effectivePage === 'BASE' && <BasePage color={color} leaderSlug={leaderSlug} raceCosts={raceCosts} />}
+      {isStrategy && <StrategyPage />}
 
       {/* [Iteration 5, doc 09 §2] Live-only (§8) — mock mode has no PassBuildStep to submit, so no
           button exists there at all, gated on `live` here at the component entry rather than on
           `canPass` alone (a disabled-but-present button is the doc's own "disabled, not hidden"
-          rule — but that rule is scoped to LIVE mode; mock mode never had a step to pass). */}
-      {live && (
+          rule — but that rule is scoped to LIVE mode; mock mode never had a step to pass).
+          [Iteration 6, Stream I-a] ALSO absent on the Strategy page — Regrouping has no
+          PassBuildStep/PassResearchStep equivalent for this button to submit; Pay/Decline
+          (`StrategyPage`, above) are this page's own terminal actions. */}
+      {live && !isStrategy && (
         <div className="build-modal__next-step">
           <p className="build-modal__next-step-hint">
             Advancing clears the parking space and un-stages any workers — nothing carries between

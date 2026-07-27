@@ -33,6 +33,7 @@ import type {
   Command,
   CommandType,
   DeclineBasePlacement,
+  DeclineStrategyChoice,
   ExecuteOrder,
   ModuleType,
   MoveUnit,
@@ -50,6 +51,7 @@ import type {
   TakeEventCardOption,
   TransportUnit,
   UnitId,
+  UseIndustrialStrategy,
 } from 'sc-console/core'
 import type { ProjectionIndex } from './projection/projectView'
 import { engineToUiPlanetId, uiToEnginePlanetId } from './projection/planetIdMap'
@@ -568,6 +570,27 @@ export function matchBuildBase(
     (c): c is BuildBase => c['@type'] === 'BuildBase' && c.areaIndex === gesture.toAreaIndex,
   )
   return match(candidates)
+}
+
+// ── Regrouping: Industrial Strategy payment (Iteration 6, Stream I-a, doc
+//    `.../iteration6/11-strategy-payment.md` §2/§4/§6) ───────────────────────────────────────
+//
+// Presence-only, exactly like `matchPassBuildStep`/`matchBuildWorkers` — no gesture shape at all.
+// `EventCardTurnQuery.activeStrategyCard` yields AT MOST ONE card per player, so
+// `legalUseIndustrialStrategy` offers exactly one candidate with a canonical payment (doc 11 §2,
+// point 1); this matcher does no selection of its own, and there is no discount to account for
+// (point 2 — unlike the five construction commands, this never carries a `useSpecialDiscount` pair).
+
+/** The legal `UseIndustrialStrategy` for the player's currently owed Strategy choice, if any. At
+ *  most one candidate is ever legal (one active Strategy card per player, doc 11 §2). */
+export function matchUseIndustrialStrategy(legal: readonly Command[]): GestureMatch {
+  return match(legal.filter((c): c is UseIndustrialStrategy => c['@type'] === 'UseIndustrialStrategy'))
+}
+
+/** The legal `DeclineStrategyChoice`, offered alongside `UseIndustrialStrategy` whenever the
+ *  player is on `pendingStrategyChoices`' roster (doc 11 §3's "a way to say no"). */
+export function matchDeclineStrategyChoice(legal: readonly Command[]): GestureMatch {
+  return match(legal.filter((c): c is DeclineStrategyChoice => c['@type'] === 'DeclineStrategyChoice'))
 }
 
 // ── the one submit path ────────────────────────────────────────────────────────────────────

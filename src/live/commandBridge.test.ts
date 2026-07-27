@@ -14,6 +14,7 @@ import {
   matchBuildUnitDrop,
   matchBuildWorkers,
   matchDeclineBase,
+  matchDeclineStrategyChoice,
   matchPassBuildStep,
   matchPlaceBase,
   matchPlaceOrder,
@@ -22,6 +23,7 @@ import {
   matchRevealOrder,
   matchRevealedFollowUp,
   matchUnitDrop,
+  matchUseIndustrialStrategy,
   purchasableBuildingsFromLegal,
   purchasableModulesFromLegal,
   sourceUiPlanetOf,
@@ -835,6 +837,54 @@ describe('matchPassBuildStep', () => {
 
   it('is empty on an empty legal set', () => {
     expect(matchPassBuildStep([]).candidates).toEqual([])
+  })
+})
+
+// ── Regrouping: Industrial Strategy payment (Iteration 6, Stream I-a, doc
+//    `.../iteration6/11-strategy-payment.md` §2/§4/§6) ───────────────────────────────────────
+//
+// Both matchers are presence-only, exactly like `matchPassBuildStep`/`matchBuildWorkers` above —
+// no gesture shape, no selection logic. `matchUseIndustrialStrategy`'s single candidate is asserted
+// via `toBe` (same object identity), pinning that it SELECTS the server's offer rather than
+// reconstructing it.
+
+describe('matchUseIndustrialStrategy', () => {
+  it('matches the legal UseIndustrialStrategy for the owed choice', () => {
+    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: [] })
+    const legal = [offered, cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
+    const m = matchUseIndustrialStrategy(legal)
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(offered) // same object identity — no reconstruction
+    expect(m.needsConfirm).toBe(true) // UseIndustrialStrategy is payment-editable
+  })
+
+  it('is empty when no legal UseIndustrialStrategy exists (no Strategy choice owed)', () => {
+    const legal = [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
+    expect(matchUseIndustrialStrategy(legal).candidates).toEqual([])
+  })
+
+  it('is empty on an empty legal set', () => {
+    expect(matchUseIndustrialStrategy([]).candidates).toEqual([])
+  })
+})
+
+describe('matchDeclineStrategyChoice', () => {
+  it('matches the legal DeclineStrategyChoice for the owed choice', () => {
+    const offered = cmd({ '@type': 'DeclineStrategyChoice', player: 'p1', card: 5 })
+    const legal = [offered, cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: [] })]
+    const m = matchDeclineStrategyChoice(legal)
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(offered)
+    expect(m.needsConfirm).toBe(false) // DeclineStrategyChoice has no editable aspect
+  })
+
+  it('is empty when no legal DeclineStrategyChoice exists', () => {
+    const legal = [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
+    expect(matchDeclineStrategyChoice(legal).candidates).toEqual([])
+  })
+
+  it('is empty on an empty legal set', () => {
+    expect(matchDeclineStrategyChoice([]).candidates).toEqual([])
   })
 })
 

@@ -32,11 +32,13 @@ import {
   submitBuildWorkersPlacement,
   submitAndReport,
   submitChosen,
+  submitDeclineStrategyChoice,
   submitPassBuildStep,
   submitPurchaseBuildingOrModulePlacement,
   submitRetreatFromPicker,
   submitStrategyChoice,
   submitUnitDrop,
+  submitUseIndustrialStrategyPayment,
   unitDropCandidates,
 } from './liveGestures'
 import { useChooserStore } from './hud/chooserStore'
@@ -1894,5 +1896,149 @@ describe('submitStrategyChoice (M11, doc 07 §4(b)) — the Strategy-family cons
 
     const built = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })
     await expect(submitStrategyChoice(built)).rejects.toThrow(/BuildUnit/)
+  })
+})
+
+// ── Iteration 6, Stream I-a (doc `.../iteration6/11-strategy-payment.md` §2–§4/§6): Industrial
+//    Strategy payment ──────────────────────────────────────────────────────────────────────────
+//
+// Same composition/rollback discipline as `submitBuildWorkersPlacement` (composed-EXACT-cost
+// payment, `insufficient` short-circuits with a toast and no submit, a rejection is returned AND
+// toasted) but with NO `selectConstructionPayment` discount-pair resolution — Industrial Strategy
+// never carries a `useSpecialDiscount` pair (doc 11 §2, point 2), and at most one candidate is
+// ever legal (point 1).
+
+describe('submitUseIndustrialStrategyPayment (Iteration 6, Stream I-a)', () => {
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+    seedResourceCard()
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, indexWithCard())
+  })
+
+  it('errors without submitting when there is no session', async () => {
+    useLiveStore.getState().setLegal([], 1, 'p1')
+    const out = await submitUseIndustrialStrategyPayment({}, ZERO_COST)
+    expect(out.kind).toBe('error')
+  })
+
+  it('0 candidates -> error + toast, and NOTHING is submitted (no Strategy choice owed)', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([], 1, 'p1')
+
+    const out = await submitUseIndustrialStrategyPayment({ 'res-tarsonis-1': 2 }, { crystal: 1, gas: 1 })
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('1 candidate, staged EXACTLY equals cost -> submits the offered UseIndustrialStrategy with ONLY payment substituted', async () => {
+    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: [] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    const out = await submitUseIndustrialStrategyPayment({ 'res-tarsonis-1': 1 }, { crystal: 1, gas: 0 })
+
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 1 } })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 1 }] })
+    // card + every other field is untouched — only `payment` was substituted.
+    expect((submit.mock.calls[0]![0] as { card: number }).card).toBe(5)
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull() // no console confirm/editor, despite editable:['payment']
+  })
+
+  it('staged EXCEEDS cost -> sends only the printed cost, never the whole staged set (no discount, must match exactly)', async () => {
+    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: [] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    await submitUseIndustrialStrategyPayment({ 'res-tarsonis-1': 5 }, { crystal: 1, gas: 0 })
+
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 1 }] })
+  })
+
+  it('staged INSUFFICIENT for cost -> errors + toasts WITHOUT submitting', async () => {
+    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: [] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    const out = await submitUseIndustrialStrategyPayment({ 'res-tarsonis-1': 0 }, { crystal: 1, gas: 0 })
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('a rejection is RETURNED to the caller and also toasted', async () => {
+    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: [] })
+    const rejection = { '@kind': 'IncorrectResourcePayment', rule: 'SOME-RULE' } as unknown as Rejection
+    const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    const out = await submitUseIndustrialStrategyPayment({ 'res-tarsonis-1': 1 }, { crystal: 1, gas: 0 })
+
+    expect(out.kind).toBe('rejected')
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+})
+
+describe('submitDeclineStrategyChoice (Iteration 6, Stream I-a)', () => {
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+  })
+
+  it('is a no-op (no submit) when there is no legal DeclineStrategyChoice', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([], 1, 'p1')
+
+    submitDeclineStrategyChoice()
+    await Promise.resolve()
+
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('submits the offered DeclineStrategyChoice VERBATIM — exactly one command, never constructed', async () => {
+    const offered = cmd({ '@type': 'DeclineStrategyChoice', player: 'p1', card: 5 })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    submitDeclineStrategyChoice()
+    await Promise.resolve() // submitAndReport's fire-and-forget
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(offered) // same object identity — no reconstruction
+  })
+
+  it('does not go through the console confirm/editor (DeclineStrategyChoice has no editable aspect)', async () => {
+    const offered = cmd({ '@type': 'DeclineStrategyChoice', player: 'p1', card: 5 })
+    const { session } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    submitDeclineStrategyChoice()
+    await Promise.resolve()
+
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  it('does not throw when there is no session at all (defensive — the button is disabled otherwise)', () => {
+    const offered = cmd({ '@type': 'DeclineStrategyChoice', player: 'p1', card: 5 })
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+    expect(() => submitDeclineStrategyChoice()).not.toThrow()
   })
 })

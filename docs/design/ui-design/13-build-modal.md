@@ -130,7 +130,10 @@ of the tile grid and renders nothing while `buildStore.open` is `false`.
 
 `BuildOverlay.tsx` is the single mount point: when open, it renders **both** modals together
 (they open/close as a pair) inside one `<BuildDragProvider>` (§13.4), each hosted in its own
-`<Modal>` (§3's reusable modal) with an explicit placement override:
+`<Modal>` (§3's reusable modal) with an explicit placement override — **with one exception, added
+in Iteration 6, Stream I-a (§13.16): the parking-space modal is not mounted at all on the Strategy
+page**, since there is nothing to park there. That page is otherwise the odd one out throughout
+this section — see §13.16 for its own account rather than assuming it follows the pattern below.
 
 | Modal | Placement | Content |
 |---|---|---|
@@ -1088,6 +1091,96 @@ what the code already did.
 tile list/cart kind/cost resolution/submit (doc 10 §3–§7), play-area technologies (doc 10 §9), and
 the technology art manifest (doc 10 §8). This section covers only the page-cursor type and its three
 renamed call sites — the seam those streams build on.
+
+### 13.16 Iteration 6, Stream I-a — the Strategy page: Industrial Strategy's payment
+
+Docs `.../iteration6/11-strategy-payment.md` §2–§4 (M16). `OverlayPage` widens a THIRD time, to
+`'STRATEGY'` — the Industrial Strategy card's payment, driven not by any player's own order but by
+a `RegroupingFrame` at `step === 'DESTROY_BASES_AND_TRANSPORTS'` whenever `pendingStrategyChoices`
+(a roster computed once at Regrouping-Phase-open) names the viewer. Per `api-reference.md:373-374`
+Regrouping Steps 1–7 themselves wait on this choice, so — unlike the Build/Research pages, which
+are conveniences — this page's auto-open is the **only** surface that can unblock the phase at all,
+now that a console redirect was ruled out (README §5, decision 5).
+
+**A premise correction, carried over from doc 11 §1.** The original brief describing this feature
+("the same payment mechanism as during a building command … adding the potential discount an event
+card may provide") in fact describes TWO different cards, only one of which is a Strategy: the
+*Technological Advance* family's card-funded, *discounted* purchase (doc 11 §5, scoped as its own
+later milestone, M17) is the one with build options and a discount. **Industrial Strategy — the
+subject of this section — buys nothing and has no discount.** It is a flat cost for one conquest
+point. This section documents that smaller, actually-shipped page; do not read the "discount"
+language elsewhere in this file as applying to it.
+
+**Why the page is degenerate, and that this is the correct answer, not a truncation.** The
+right-hand modal normally lists purchasable tiles; here there is nothing to list — nothing is being
+bought. `hud/build/BuildingModal.tsx`'s `StrategyPage` renders a single non-draggable cost line
+("N conquest point(s) — M mineral(s), K gas") plus two buttons, **Pay** and **Decline**. No item
+picker, no cart entry, no discount affordance: doc 11 §3 is explicit that inventing a drag-to-
+parking gesture for a card with no item would be "ceremony, not consistency."
+
+**The cost is read from the card's own typed catalog effect, never a literal or a name→cost
+lookup** — `live/strategyPayment.ts`'s `industrialStrategyCost(catalog, card)` reads
+`catalog.eventCardDef(card).effects.find(e => e.kind ===
+'OffersConquestPointForResourceCostAtRegroupingOpen')?.cost`, converting the wire `{mineral, gas}`
+shape to the UI `{crystal, gas}` shape the rest of this file uses (`toResourceCost`'s convention,
+inlined here since the raw `CatalogIndex` — not the live-projected `Catalog` — is what carries
+`eventCardDef`). `card` itself comes from the offered `UseIndustrialStrategy` candidate's own
+`card` field (`live/liveReact.ts`'s `useIndustrialStrategyPayment`, wrapping
+`commandBridge.ts`'s presence-only `matchUseIndustrialStrategy`) — never hard-coded, so a future
+Strategy card with a different printed cost renders correctly with zero code changes. This mirrors
+doc 10 §5's rule for technology costs and `paymentEditor.ts:416-423`'s own precedent for this exact
+effect.
+
+**One exception to §13.3's "both modals open as a pair."** `BuildOverlay.tsx` does NOT mount the
+parking-space modal at all when the derived page is `'STRATEGY'`. Its Requested/Available cost
+readout sums `buildStore.items` (the cart), which stays permanently empty on this page — showing it
+anyway would read as "Requested: 0 minerals, 0 gas" beside a tile plainly stating the printed cost
+is 1-and-1, a self-contradiction worth avoiding rather than a faithful "nothing parked yet" state.
+The Building modal (retitled "Strategy" instead of "Build" for this page) and the standalone
+resource modal are the only two surfaces this page needs — and the resource modal needed no new
+code to appear here: `BuildOverlay.tsx`'s existing auto-open effect (§13.14) opens it whenever the
+overlay is open, for ANY page, and `resourceModalPolicy.ts`'s `'staging'` mode is gated on
+`buildOpen` alone, never on which page is showing. Staging workers onto resource cards there IS
+this gesture's payment editor, exactly as it already is for `BuildUnit`/`BuildWorkers`/etc.
+
+**No Next-step button.** Regrouping has no `PassBuildStep`/`PassResearchStep` equivalent for this
+page to submit — Pay/Decline are its own terminal actions, and `BuildingModal.tsx`'s page router
+omits the button entirely (not merely disables it) whenever the derived page is `'STRATEGY'`,
+mirroring the existing "mock mode omits it outright" precedent (§13.11 §8) for a different reason
+(here, the command simply doesn't exist for this phase).
+
+**Submit** (`live/liveGestures.ts`): `submitUseIndustrialStrategyPayment(staged, cost)` composes
+the currently staged workers into a payment matching `cost` EXACTLY via `buildPayment.ts`'s
+`stagedToPaymentWire` (no `selectConstructionPayment` discount-pair resolution — Industrial
+Strategy never carries a `useSpecialDiscount` pair, and at most one candidate is ever legal), then
+`withPayment(chosen, wire)` → `submitDirect` → reports the outcome, and — on success — the caller
+(`StrategyPage`'s Pay handler) consumes exactly `outcome.spent` from `buildStagingStore`, leaving
+any surplus staged worker exactly where the player put it (mirrors every other construction
+gesture's `SubmitOutcome.spent` handling, e.g. `placementDrag.ts`). **Not `openConfirmFor`** —
+`UseIndustrialStrategy` carries `editable: ['payment']`, so the ordinary `submitAndReport` path
+would otherwise hand it to the console's own payment editor; this is the same deliberate deviation
+`submitBuildPlacement`'s header records, doubly justified here since Industrial Strategy has no
+console editor of its own to redirect to in the first place (README §5, decision 5).
+`submitDeclineStrategyChoice()` submits the server-offered `DeclineStrategyChoice` verbatim,
+fire-and-forget through the ordinary `submitAndReport` path (it carries no `editable` aspect, so
+that path always direct-submits).
+
+**Tests**: `buildStepFlow.test.ts` (`overlayPageForFrame`'s `RegroupingFrame` branch — the roster-
+membership guard, every other `RegroupingStep` returning `null`, several players named
+independently), `strategyPayment.test.ts` (the cost resolver reading the typed effect, never a
+literal, degrading to `null` rather than guessing), `commandBridge.test.ts`
+(`matchUseIndustrialStrategy`/`matchDeclineStrategyChoice`, presence-only), and
+`liveGestures.test.ts` (`submitUseIndustrialStrategyPayment` — exact-cost composition, surplus
+staged never oversent, insufficient staging short-circuits, a rejection is returned and toasted,
+no console confirm/editor opens despite `editable: ['payment']`; `submitDeclineStrategyChoice` —
+exactly one verbatim submit, no console confirm/editor).
+
+**Not built here** (deferred as its own, larger milestone — doc 11 §5, M17): the card-funded
+*discounted* technology purchase (`Technological Advance`/`Technological Breakthrough`/`Base
+Construction`/`Brilliant Engineering`), which reuses the Technology page (doc 10) and submits an
+`EventCardResolution.PurchaseTechnologyChoice` inside a `PlayEventCard` — a genuinely different,
+larger shape (it must hand a completed resolution back into `ResolutionEditor`'s combinatorial-
+collapse machinery, Iteration 5 doc 03) than this section's flat, discount-free payment.
 
 ---
 

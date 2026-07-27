@@ -37,7 +37,7 @@ import { getLiveSession } from './sessionRegistry'
 import { uiToEnginePlanetId } from './projection/planetIdMap'
 import { uiRaceToWireRace } from './projection/projectCatalog'
 import { openConfirmFor } from './confirmHandoff'
-import { selectConstructionPayment } from './buildPayment'
+import { selectConstructionPayment, stagedToPaymentWire } from './buildPayment'
 import {
   commandTypeNeedsConfirm,
   draggedUnitOf,
@@ -46,6 +46,7 @@ import {
   matchBuildUnitDrop,
   matchBuildWorkers,
   matchDeclineBase,
+  matchDeclineStrategyChoice,
   matchPassBuildStep,
   matchPlaceBase,
   matchPlaceOrder,
@@ -54,6 +55,7 @@ import {
   matchRevealOrder,
   matchRevealedFollowUp,
   matchUnitDrop,
+  matchUseIndustrialStrategy,
   sourceUiPlanetOf,
   viewerOwnsTopOrder,
   submitDirect,
@@ -978,4 +980,90 @@ export async function submitBuildBasePlacement(
   const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
   reportOutcome(reported)
   return reported
+}
+
+// ── Regrouping: Industrial Strategy payment (Iteration 6, Stream I-a, doc
+//    `.../iteration6/11-strategy-payment.md` §2–§4/§6) ──────────────────────────────────────
+//
+// Fires from the Build overlay's Strategy page (`hud/build/BuildingModal.tsx`'s `StrategyPage`).
+// Same deliberate deviation `submitBuildPlacement`'s header records — `UseIndustrialStrategy`
+// carries `editable: ['payment']`, so the ordinary `submitAndReport` path would hand it to
+// `openConfirmFor` (the console's own payment editor). Here the payment is ALREADY composed by
+// staging workers onto resource cards in the resource modal (`resourceModalPolicy.ts`'s
+// `'staging'` mode, opened automatically the moment the Build overlay opens for ANY page —
+// `BuildOverlay.tsx`'s existing effect is page-agnostic) — the resource modal IS this gesture's
+// payment editor, exactly as it already is for `BuildUnit`/`BuildWorkers`/etc. Routing through the
+// console would ask the same question twice, and README §5 decision 5 forbids it outright: this
+// page exists BECAUSE Industrial Strategy has no console editor of its own to hand off to at all.
+//
+// Unlike every construction command in this file, there is no `selectConstructionPayment`
+// discount-pair resolution here — Industrial Strategy has no discount (doc 11 §2, point 2) and at
+// most one candidate is ever legal (point 1), so `stagedToPaymentWire` is called directly.
+
+/**
+ * Submit the legal `UseIndustrialStrategy` for the player's owed Strategy choice, carrying `cost`'s
+ * worth of the currently staged workers as payment — `EventCardDecider` classifies this payment
+ * with the NO-discount `classifyPayment` overload (doc 11 §2, point 2), so `stagedToPaymentWire`
+ * must compose a payment matching `cost` EXACTLY, same as every other construction payment in this
+ * file. Reports the outcome to the caller (mirrors `submitBuildWorkersPlacement`'s shape) so
+ * `hud/build/BuildingModal.tsx`'s Pay handler can `consume()` exactly what was spent from
+ * `buildStagingStore` on success.
+ */
+export async function submitUseIndustrialStrategyPayment(
+  staged: Readonly<Record<string, number>>,
+  cost: ResourceCost,
+): Promise<SubmitOutcome> {
+  const session = getLiveSession()
+  const { legal, index } = useLiveStore.getState()
+  if (!session || !legal || !index) return { kind: 'error', message: 'not connected' }
+
+  const { candidates } = matchUseIndustrialStrategy(legal)
+  if (candidates.length === 0) {
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message: "can't pay the Strategy cost right now — no legal choice is offered",
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+  // At most one candidate is ever legal (doc 11 §2, point 1 — `EventCardTurnQuery.
+  // activeStrategyCard` yields at most one card) — no chooser needed. `>1` is defensive only.
+  const chosen = candidates[0]!
+  if (chosen['@type'] !== 'UseIndustrialStrategy') return { kind: 'error', message: 'unexpected candidate' }
+
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const composition = stagedToPaymentWire(staged, cards, cost, index)
+  if (composition.kind === 'insufficient') {
+    const { needed, available } = composition
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message:
+        `not enough staged workers to pay the Strategy cost — needs ${needed.crystal} minerals/` +
+        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+
+  const cmd = withPayment(chosen, composition.wire)
+  const outcome = await submitDirect(session, cmd)
+  // Attach exactly what was spent so the caller consumes the staging store against what was
+  // actually submitted (mirrors every other construction gesture's `SubmitOutcome.spent` use).
+  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  reportOutcome(reported)
+  return reported
+}
+
+/**
+ * Submit the legal `DeclineStrategyChoice` for the player's owed Strategy choice, VERBATIM — no
+ * payment, nothing to compose. Fire-and-forget like `submitPassBuildStep`:
+ * `DeclineStrategyChoice` carries no `editable` aspect, so `submitAndReport` always takes the
+ * direct-submit branch, never `openConfirmFor`.
+ */
+export function submitDeclineStrategyChoice(): void {
+  const { legal } = useLiveStore.getState()
+  if (!legal) return
+  const { candidates } = matchDeclineStrategyChoice(legal)
+  if (candidates.length === 0) return // belt-and-braces: the button is disabled in this case
+  void submitAndReport(candidates[0]!)
 }
