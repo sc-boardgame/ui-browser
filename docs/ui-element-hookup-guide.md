@@ -495,7 +495,14 @@ don't adjust the test to match the regression.
 
 ---
 
-## 5. A worked checklist — the BuildUnit tile drag, mapped to steps 1–4
+## 5. Two worked checklists, mapped to steps 1–4
+
+Two complete, real examples, kept side by side on purpose: the first crosses from a HUD panel onto
+the board (a *DOM→scene* drop); the second starts and ends entirely inside the `<Canvas>` (a
+*scene-native* drag) and — as of Iteration 6 — is the better reference for a gesture that can
+resolve to **more than one** command type. Skim §5.3 below before picking which one to copy.
+
+### 5.1 DOM→scene: the BuildUnit tile drag
 
 The shipped `BuildableUnits` → planet-area drag (hookup Phase 3, M4) is a complete, real example of
 every step above. Recap, with the actual files:
@@ -536,6 +543,82 @@ phase-wide "scene/hud never imports `sc-console/core`" rule because they only ev
 
 **Tests added:** `src/live/buildDrop.test.ts`, and `matchBuildUnitDrop`'s cases inside
 `src/live/commandBridge.test.ts`.
+
+### 5.2 Scene-native: the unit drag, and its multi-matcher resolver (Iteration 6, A1/M4)
+
+The per-unit drag-and-drop (`UnitGroupTokens`/`UnitChip` → an `AreaMarkers` area target) never
+leaves the scene — no DOM crossing, no `cameraRegistry`. What makes it the more instructive example
+now is that the SAME gesture can resolve to **several different command types** depending on frame
+state, none of it decidable client-side: `MoveUnit`, `TransportUnit`, `Retreat`, or (once M5's
+`UseRecall` landed) a fourth. Recap, with the actual files:
+
+**Step 1 — render it (mock-first, already existed):** `UnitGroupTokens`/`UnitChip` already rendered
+one draggable token per unit-group member. Iteration 6's A1 (doc 02 §2) split what had been one
+drag payload per whole group into one `memberIndex`-carrying payload per individual unit, so the
+other members of a stack stay rendered on the board — visibly undragged — during and after the
+drag, instead of collapsing into an N-row chooser.
+
+**Step 2 — feed it live data:** `draggedUnitOf(index, groupId, memberIndex)`
+(`src/live/commandBridge.ts`) resolves the ONE wire `UnitId` a drag names — once, from
+`ProjectionIndex.unitsByGroup` — and hands that same value to every matcher below, so two matchers
+can never disagree about which unit was picked up. An absent or out-of-range `memberIndex` widens
+back to the whole group rather than degrading to nothing (doc 02 §7's load-bearing fallback test).
+
+**Step 3 — make it act, with more than one possible meaning:** this is the part §5.1's single-
+purpose `matchBuildUnitDrop` doesn't need to show. `src/live/liveGestures.ts`'s
+`UNIT_DROP_MATCHERS` is the resolver every mover appends to:
+
+```ts
+type UnitDropMatcher = (g: UnitDropGesture) => readonly Command[]
+
+const UNIT_DROP_MATCHERS: readonly UnitDropMatcher[] = [
+  (g) => matchUnitDrop(g.legal, g.index, { ... }).candidates,           // MoveUnit/TransportUnit — doc 02
+  (g) => matchRetreatDrop(g.legal, g.index, { ... }).candidates,        // Retreat — doc 03
+  (g) => (g.wireView ? matchRecallDrop(g.legal, g.wireView, { ... }).candidates : []), // UseRecall — doc 04
+]
+```
+
+Adding a new mover is the whole extension mechanism: **append one matcher here, and one pure
+matcher function in `commandBridge.ts` — touch nothing else** (this is also doc 05 §1.1's collision
+map: `commandBridge.ts` and this function are the two files every movement stream shares, and both
+stay conflict-free only because the extension is additive). Two properties every entry must
+preserve:
+
+1. **Disjoint by `@type`.** Each matcher selects a different command type, so `unitDropCandidates`
+   — which runs every matcher and concatenates the results — is a plain union, never needing to
+   de-duplicate.
+2. **Pure and order-independent.** Every matcher is a structural filter over the SAME `legal`/
+   `index`/`wireView` snapshot handed to all of them; none reads outside state, awaits, or assumes
+   an earlier matcher already ran. Ordering in the array is presentation order in the chooser, never
+   precedence.
+
+`unitDropCandidates` is the single computation behind BOTH the hover-time legality highlight (A3 —
+`liveAcceptsUnitDrop` and the reactive `useUnitDropHighlight` hook in `liveReact.ts`) and the actual
+drop resolver (`submitUnitDrop`) — one function, so the highlight can never promise a destination
+the drop then refuses (doc 03 §3). `submitUnitDrop` branches only on candidate COUNT, staying
+ignorant of which command type won: 0 is a miss (`reportUnitDropMiss`, A2's honest toast — never a
+silent snap-back), 1 goes to `submitAndReport` (which itself routes a payment-bearing command to
+the confirm mailbox and a `Retreat` to the in-HUD `RetreatPicker`, §1.6/§3.3), and >1 opens the
+shared chooser — `labelCommand`'s per-type prefix is what keeps "move here" and "retreat here"
+distinguishable rows instead of near-duplicates.
+
+**Step 4 — boundaries:** unchanged shape from §5.1 — every matcher in `commandBridge.ts` only reads
+`sc-console/core` types plus the wire view/`ProjectionIndex`; `AreaMarkers.tsx`'s `onDrop`/`accepts`
+only ever call `liveGestures`/`liveReact`, never `core` directly. All pass
+`src/live/importBoundary.test.ts` unmodified.
+
+**Tests added:** one colocated case-set per matcher in `commandBridge.test.ts` (`matchUnitDrop`'s
+member-index narrowing/out-of-range fallback, `matchRetreatDrop`'s route/destination collapse,
+`matchRecallDrop`'s frame gate); `liveGestures.test.ts` covers the resolver itself — the union
+property, the 0/1/>1 branch, and that no matcher's candidates leak into another's.
+
+### 5.3 Which one to copy
+
+For a gesture that starts and ends inside the `<Canvas>`, and especially one that could resolve to
+more than one command type depending on server state — start from §5.2. `UNIT_DROP_MATCHERS` is the
+extension point (append a matcher), not `matchBuildUnitDrop`'s single-purpose shape. For a gesture
+that crosses from a HUD panel onto the board, §5.1/§3.7 is still the reference — the two DnD
+systems stay genuinely different (§1.7), and this is the one case that needs both.
 
 ### Common mistakes to avoid
 
