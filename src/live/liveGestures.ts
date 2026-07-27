@@ -51,12 +51,14 @@ import {
   matchDestroyBase,
   matchDestroyTransport,
   matchDestroyUnit,
+  matchLiftBase,
   matchPassBuildStep,
   matchPassResearchStep,
   matchPlaceBase,
   matchPlaceOrder,
   matchPurchaseBuildingOrModule,
   matchPurchaseTechnology,
+  matchRecallDrop,
   matchRetreatDrop,
   matchRevealOrder,
   matchRevealedFollowUp,
@@ -220,10 +222,12 @@ function openChooser(candidates: Command[], anchor?: ScreenAnchor, extraRows?: C
 // ── unit drop: the one shared resolver (Iteration 6, M4 — doc 03 §3) ─────────────────────────
 //
 // A unit drop no longer means one thing. `AreaMarkers.tsx`'s single `onDrop` must be able to mean
-// Move/Transport (doc 02), Retreat (doc 03) and — later — Recall/LiftBase (doc 04) without growing
-// a parallel branch per command, so the dispatch lives HERE, in one resolver the drop target calls
-// by its original name and signature. Streams C and F extend it by appending to
-// `UNIT_DROP_MATCHERS`; nothing in `src/scene/**` changes when they do. That is the point of
+// Move/Transport (doc 02), Retreat (doc 03) and Recall (doc 04 §2) without growing a parallel
+// branch per command, so the dispatch lives HERE, in one resolver the drop target calls by its
+// original name and signature. `LiftBase` (doc 04 §3) is a SEPARATE `DragKind` ('base', not
+// 'unitGroup') and so is resolved outside this list entirely — see `liveAcceptsLiftBaseDrop`/
+// `submitLiftBaseDrop` below. Stream F (destroy) extends the click side of the same gesture, not
+// this list. Nothing in `src/scene/**` changes when a matcher is appended — that is the point of
 // routing every scene gesture through `liveGestures`.
 
 /**
@@ -231,10 +235,9 @@ function openChooser(candidates: Command[], anchor?: ScreenAnchor, extraRows?: C
  *
  * `draggedUnit` and `sourceUiPlanetId` are derived here rather than inside each matcher so two
  * matchers can never disagree about which unit was picked up or where it came from. `wireView` is
- * carried (unused by the two matchers registered today) because the frame-gated matchers Stream C
- * needs — `UseRecall`'s source planet is unconstrained, so it must check the open `MobilizeFrame`
- * the way `matchBuildUnitDrop` checks the open `BuildFrame` (doc 04 §2) — will read it, and adding
- * it later would change this type for every matcher at once.
+ * carried for the one frame-gated matcher registered below (`matchRecallDrop`, doc 04 §2):
+ * `UseRecall`'s source planet is unconstrained, so it must check the open `MobilizeFrame` the way
+ * `matchBuildUnitDrop` checks the open `BuildFrame`, which `ProjectionIndex` alone can't answer.
  */
 export interface UnitDropGesture {
   payload: LiveDragPayload
@@ -284,6 +287,19 @@ const UNIT_DROP_MATCHERS: readonly UnitDropMatcher[] = [
       toUiPlanetId: g.toUiPlanetId,
       toAreaIndex: g.toAreaIndex,
     }).candidates,
+  // Mobilize: UseRecall — frame-gated on the open MobilizeFrame, source planet UNCONSTRAINED
+  // (doc 04 §2), so this is the one matcher here that reads `g.wireView` rather than `g.index`.
+  // `g.wireView` is only `null` when no live view has been projected yet, in which case there is
+  // no open frame either — degrades to no candidates, same as every other matcher's absent
+  // precondition.
+  (g) =>
+    g.wireView
+      ? matchRecallDrop(g.legal, g.wireView, {
+          draggedUnit: g.draggedUnit,
+          toUiPlanetId: g.toUiPlanetId,
+          toAreaIndex: g.toAreaIndex,
+        }).candidates
+      : [],
 ]
 
 /**
@@ -400,6 +416,40 @@ export function routeMarkerDraggable(): boolean {
 export function reportUnitDropMiss(_payload: LiveDragPayload, toUiPlanetId: string, toAreaIndex: number): void {
   if (!liveModeActive()) return
   reportOutcome({ kind: 'error', message: `no legal move for this unit into ${toUiPlanetId} area ${toAreaIndex + 1}` })
+}
+
+// ── LiftBase: base-token drop (Iteration 6, Stream C, doc 04 §3) ────────────────────────────
+//
+// A SEPARATE `DragKind` ('base'), not a `UNIT_DROP_MATCHERS` entry — the dragged token is never a
+// 'unitGroup', so it never reaches `unitDropCandidates` at all. Mirrors `liveAcceptsBuildDrop`/
+// `submitBuildDrop`'s shape exactly (hot-path predicate + resolve-and-act, both reading the
+// cached legal set + last projected wire view, never a fetch); `LiftBase` carries no `editable`
+// aspect, so — like `MoveUnit`/`TransportUnit` — a single candidate goes straight to
+// `submitAndReport`, never `openConfirmFor`.
+
+/** Hot-path predicate for a base-token drop onto a specific area — read synchronously from the
+ *  cached legal set + last projected wire view, never a fetch. Used by `AreaMarkers.tsx`'s
+ *  extended `accepts` for the `'base'` kind. */
+export function liveAcceptsLiftBaseDrop(toUiPlanetId: string, toAreaIndex: number): boolean {
+  const { legal, wireView } = useLiveStore.getState()
+  if (!legal || !wireView) return false
+  return matchLiftBase(legal, wireView, { toUiPlanetId, toAreaIndex }).candidates.length > 0
+}
+
+/** Resolve + act on a base-token drop onto a specific area: 0 candidates → no-op (belt and
+ *  braces — the target wouldn't have accepted the drop otherwise); 1 → `submitAndReport`
+ *  (direct submit, no confirm); >1 is not expected (`matchLiftBase` filters to one planet's own
+ *  base) but falls back to the chooser like every other matcher here. */
+export function submitLiftBaseDrop(toUiPlanetId: string, toAreaIndex: number): void {
+  const { legal, wireView } = useLiveStore.getState()
+  if (!legal || !wireView) return
+  const { candidates } = matchLiftBase(legal, wireView, { toUiPlanetId, toAreaIndex })
+  if (candidates.length === 0) return
+  if (candidates.length === 1) {
+    void submitAndReport(candidates[0]!)
+    return
+  }
+  openChooser(candidates)
 }
 
 // ── entity click → Destroy chooser (Iteration 6, Stream F, doc 08) ──────────────────────────

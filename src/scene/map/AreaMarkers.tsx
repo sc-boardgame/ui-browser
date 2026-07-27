@@ -21,9 +21,11 @@ import { planetLocalToWorld, worldToPlanetLocal } from './areas'
 import {
   handleSetupAreaClick,
   liveAcceptsBuildDrop,
+  liveAcceptsLiftBaseDrop,
   liveAcceptsUnitDrop,
   liveModeActive,
   submitBuildDrop,
+  submitLiftBaseDrop,
   submitUnitDrop,
 } from '../../live/liveGestures'
 import { useBuildDropHighlight, useIsLiveMode, useUnitDropHighlight } from '../../live/liveReact'
@@ -68,18 +70,27 @@ function AreaDropTarget({
       // resolver reports (planet, area) from these rather than parsing `id` above.
       planetId,
       areaIndex: area.index,
-      // Live mode: only areas the bridge has a legal Move/Transport (or, for a 'buildUnit' DOM
-      // drag, a legal BuildUnit) accept (highlight); mock: any unitGroup, byte-identical to
-      // before. Read synchronously from the cached legal set — never a fetch in the hot path.
-      accepts: (p: DragPayload) =>
-        p.kind === 'buildUnit'
-          ? liveAcceptsBuildDrop(p.id, planetId, area.index)
-          : liveAcceptsUnitDrop(p, planetId, area.index),
+      // Live mode: only areas the bridge has a legal Move/Transport/Recall (or, for a 'buildUnit'
+      // DOM drag, a legal BuildUnit; or, for a 'base' scene drag, a legal LiftBase — Iteration 6,
+      // Stream C, doc 04 §3) accept (highlight); mock: any unitGroup, byte-identical to before.
+      // Read synchronously from the cached legal set — never a fetch in the hot path.
+      accepts: (p: DragPayload) => {
+        if (p.kind === 'buildUnit') return liveAcceptsBuildDrop(p.id, planetId, area.index)
+        if (p.kind === 'base') return liveAcceptsLiftBaseDrop(planetId, area.index)
+        return liveAcceptsUnitDrop(p, planetId, area.index)
+      },
       onDrop: (p: DragPayload) => {
         if (p.kind === 'buildUnit') {
           // A build-tile drop only ever exists in live mode (BuildableUnits gates draggability
           // off mapLive) — `liveModeActive()` here is belt-and-braces, mirroring the unit path.
           if (liveModeActive()) submitBuildDrop(p.id, planetId, area.index)
+          return
+        }
+        if (p.kind === 'base') {
+          // A 'base' scene drag only ever exists in live mode (`BaseMarker.tsx` gates
+          // draggability off live mode) — `liveModeActive()` here is belt-and-braces, mirroring
+          // the 'buildUnit' branch above.
+          if (liveModeActive()) submitLiftBaseDrop(planetId, area.index)
           return
         }
         if (liveModeActive()) {

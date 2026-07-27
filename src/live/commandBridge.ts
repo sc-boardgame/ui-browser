@@ -39,6 +39,7 @@ import type {
   DestroyTransport,
   DestroyUnit,
   ExecuteOrder,
+  LiftBase,
   ModuleType,
   MoveUnit,
   PassBuildStep,
@@ -59,6 +60,7 @@ import type {
   TransportUnit,
   UnitId,
   UseIndustrialStrategy,
+  UseRecall,
 } from 'sc-console/core'
 import type { ProjectionIndex } from './projection/projectView'
 import { engineToUiPlanetId, uiToEnginePlanetId } from './projection/planetIdMap'
@@ -255,6 +257,88 @@ export function matchRetreatDrop(
     if (!byDest.has(key)) byDest.set(key, c)
   }
   return match([...byDest.values()])
+}
+
+// ── Recall / LiftBase (Iteration 6, Stream C — docs .../iteration6/04-other-movers.md) ───────
+//
+// Both frame-gated on the open `MobilizeFrame`, exactly like `matchBuildUnitDrop` gates on the
+// open `BuildFrame` — NOT `matchUnitDrop`'s same-planet-as-source shape. `UseRecall`'s wire fields
+// are byte-identical to `MoveUnit`'s (`player, order, unit, destAreaIndex`), which is the trap doc
+// 04 §2 calls out: unlike `MoveUnit`, `UseRecall`'s SOURCE planet is unconstrained
+// (`LegalCommandGenerator.java:1101-1124` offers it for a unit on ANY planet the player controls),
+// so `matchUnitDrop`'s same-planet branch would silently exclude the interesting case — recalling
+// a unit from across the galaxy. With the source unconstrained, `destAreaIndex` alone is not
+// enough either (area indices are not globally unique), so both matchers below confirm the DROP
+// planet IS the open frame's planet before filtering by area — the same false-positive guard
+// `matchBuildUnitDrop` already uses for `BuildUnit`.
+//
+// `MobilizeFrame['@kind']`/`.planet` were read from `sc-console/core`'s own `view.d.ts` before
+// writing this guard (doc 04 §2's own instruction, doc 05 §6's named risk) rather than copied from
+// the doc's sketch — they matched it exactly (`'@kind': 'MobilizeFrame'`, `planet: PlanetId`), so
+// no drift was found here.
+
+/**
+ * `topFrame(wireView)`, but tolerant of a `wireView` whose `state.flow` isn't populated —
+ * `topFrame` itself indexes straight into `view.state.flow.stack` with no guard. A REAL projected
+ * view always has this (`state`/`flow` are non-optional on the wire type); this exists for the
+ * same reason `draggedUnitOf`/`matchUnitDrop`'s fallbacks exist — an incomplete precondition
+ * degrades to "found nothing" rather than throwing, here specifically because `matchRecallDrop`
+ * is invoked on EVERY unit drop (via `UNIT_DROP_MATCHERS`), including call sites/fixtures built
+ * before any matcher read `wireView` at all (doc 04 §2's `wireView` was carried unused until this
+ * stream — see `liveGestures.ts`'s `UnitDropGesture` doc comment).
+ */
+function safeTopFrame(wireView: WirePlayerView) {
+  return wireView.state?.flow ? topFrame(wireView) : undefined
+}
+
+/**
+ * A unit drop while a `MobilizeFrame` is open → the legal `UseRecall` for that unit + area, if any
+ * (doc 04 §2). Takes `WirePlayerView` (not `ProjectionIndex`) for the same reason
+ * `matchBuildUnitDrop` does: only the open frame knows which planet a `destAreaIndex` is an index
+ * INTO. Registered in `liveGestures.ts`'s `UNIT_DROP_MATCHERS` alongside `matchUnitDrop`/
+ * `matchRetreatDrop` — when both a Move and a Recall are legal for one drop the chooser shows
+ * both, which is correct: they consume different resources (`MobilizeFrame.recallUsed` is once
+ * per order, never read here — the presence check over `legal` is all this needs).
+ */
+export function matchRecallDrop(
+  legal: readonly Command[],
+  wireView: WirePlayerView,
+  gesture: { draggedUnit: UnitId | undefined; toUiPlanetId: string; toAreaIndex: number },
+): GestureMatch {
+  const top = safeTopFrame(wireView)
+  const framePlanet = top && top['@kind'] === 'MobilizeFrame' ? top.planet : undefined
+  if (framePlanet === undefined || engineToUiPlanetId(framePlanet) !== gesture.toUiPlanetId) return match([])
+  if (!gesture.draggedUnit) return match([])
+  const key = idKey(gesture.draggedUnit)
+  return match(
+    legal.filter(
+      (c): c is UseRecall =>
+        c['@type'] === 'UseRecall' && idKey(c.unit) === key && c.destAreaIndex === gesture.toAreaIndex,
+    ),
+  )
+}
+
+/**
+ * A `'base'` token drop while a `MobilizeFrame` is open → the legal `LiftBase` for that area, if
+ * any (doc 04 §3). No `BaseId` identity check is needed or possible: `BaseId` is not projected
+ * today (`projectView.ts`'s `PlanetState.base` carries only `{ownerId, areaIndex}`, doc 04 §3.2),
+ * and it doesn't need to be — at most one base exists per planet (`BaseAlreadyOnPlanet`), and this
+ * matcher is already gated on the open frame's OWN planet, so filtering by `destAreaIndex` alone
+ * can never cross-match a different planet's base. Whether the destination is "genuinely
+ * friendly" (`Command.java:182-186`) and not merely empty is the server's alone to decide — this
+ * only asks whether a matching `LiftBase` was already offered.
+ */
+export function matchLiftBase(
+  legal: readonly Command[],
+  wireView: WirePlayerView,
+  gesture: { toUiPlanetId: string; toAreaIndex: number },
+): GestureMatch {
+  const top = safeTopFrame(wireView)
+  const framePlanet = top && top['@kind'] === 'MobilizeFrame' ? top.planet : undefined
+  if (framePlanet === undefined || engineToUiPlanetId(framePlanet) !== gesture.toUiPlanetId) return match([])
+  return match(
+    legal.filter((c): c is LiftBase => c['@type'] === 'LiftBase' && c.destAreaIndex === gesture.toAreaIndex),
+  )
 }
 
 /** A Planning planet click → the legal `PlaceOrder` variants (≤3 order types) for that planet. */

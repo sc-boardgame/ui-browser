@@ -24,6 +24,7 @@ import {
   handleTransportClick,
   handleUnitEntityClick,
   liveAcceptsBuildDrop,
+  liveAcceptsLiftBaseDrop,
   liveAcceptsUnitDrop,
   liveLabelCtx,
   liveModeActive,
@@ -39,6 +40,7 @@ import {
   submitDeclineStrategyChoice,
   submitPassBuildStep,
   submitPassResearchStep,
+  submitLiftBaseDrop,
   submitPurchaseBuildingOrModulePlacement,
   submitPurchaseTechnologyPlacement,
   submitRetreatFromPicker,
@@ -468,6 +470,76 @@ describe('liveAcceptsBuildDrop / submitBuildDrop (M4, BuildUnit DOM->scene drop)
   })
 })
 
+function wireViewWithMobilizeFrame(planet: string): WirePlayerView {
+  return {
+    state: {
+      flow: {
+        stack: [
+          {
+            '@kind': 'MobilizeFrame',
+            order: { owner: 'p1', type: 'MOBILIZE', special: false, index: 0 },
+            planet,
+            recallUsed: false,
+          },
+        ],
+      },
+    },
+  } as unknown as WirePlayerView
+}
+
+// ── Iteration 6, Stream C: LiftBase — a SEPARATE DragKind, not a UNIT_DROP_MATCHERS entry
+//    (doc 04 §3) ────────────────────────────────────────────────────────────────────────────
+
+describe('liveAcceptsLiftBaseDrop / submitLiftBaseDrop (Iter. 6, Stream C, doc 04 §3)', () => {
+  const order = { owner: 'p1', type: 'MOBILIZE' as const, special: false, index: 0 }
+  const liftBase = (destAreaIndex: number) =>
+    cmd({ '@type': 'LiftBase', player: 'p1', order, base: { owner: 'p1', index: 0 }, destAreaIndex })
+
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    setLiveSession(null)
+  })
+
+  it('accepts only where the cached legal set has a matching LiftBase for that planet+area', () => {
+    useLiveStore.getState().setProjection(wireViewWithMobilizeFrame('tarsonis'), index())
+    useLiveStore.getState().setLegal([liftBase(1)], 1, 'p1')
+
+    expect(liveAcceptsLiftBaseDrop('tarsonis', 1)).toBe(true)
+    expect(liveAcceptsLiftBaseDrop('tarsonis', 0)).toBe(false)
+    expect(liveAcceptsLiftBaseDrop('braken', 1)).toBe(false) // wrong planet
+  })
+
+  it('rejects when the legal/wire cache is empty', () => {
+    expect(liveAcceptsLiftBaseDrop('tarsonis', 1)).toBe(false)
+  })
+
+  it('submitLiftBaseDrop direct-submits the single candidate — LiftBase carries no editable aspect', async () => {
+    const { session, submit } = recordingSession({ ok: true } as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireViewWithMobilizeFrame('tarsonis'), index())
+    const lifted = liftBase(1)
+    useLiveStore.getState().setLegal([lifted], 1, 'p1')
+
+    submitLiftBaseDrop('tarsonis', 1)
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(lifted)
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull() // never the console mailbox
+  })
+
+  it('submitLiftBaseDrop is a no-op when there is no matching candidate', () => {
+    useLiveStore.getState().setProjection(wireViewWithMobilizeFrame('tarsonis'), index())
+    useLiveStore.getState().setLegal([], 1, 'p1')
+
+    submitLiftBaseDrop('tarsonis', 1)
+
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+})
+
 // ── Iteration 6, M4: the shared unit-drop resolver + the retreat hop (doc 03 §1.1/§3) ────────
 
 describe('submitUnitDrop — the shared multi-matcher resolver (Iter. 6, M4)', () => {
@@ -499,6 +571,34 @@ describe('submitUnitDrop — the shared multi-matcher resolver (Iter. 6, M4)', (
     const request = useChooserStore.getState().request
     expect(request?.candidates).toHaveLength(2)
     expect(request?.candidates.map((c) => c['@type'])).toEqual(['MoveUnit', 'Retreat'])
+    // Neither branch acted on its own — nothing submitted, no picker, no console.
+    expect(useRetreatPickerStore.getState().pending).toBeNull()
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  // doc 04 §5's resolver test: Move and Recall consume different resources (Recall is once per
+  // order, `MobilizeFrame.recallUsed`) so both being legal for one drop is a real ambiguity, not a
+  // duplicate — the chooser is correct here, unlike the old N-row-per-group-member chooser M1 fixed.
+  it('offers Move AND Recall as 2 candidates when both are legal for the same drop (doc 04 §2)', () => {
+    const wireView = {
+      state: {
+        flow: {
+          stack: [{ '@kind': 'MobilizeFrame', order, planet: 'tarsonis', recallUsed: false }],
+        },
+      },
+    } as unknown as WirePlayerView
+    useLiveStore.getState().setProjection(wireView, index())
+    const recall = cmd({ '@type': 'UseRecall', player: 'p1', order, unit: u('marine', 0), destAreaIndex: 1 })
+    useLiveStore.getState().setLegal([move, recall], 1, 'p1')
+
+    // `matchRecallDrop` (unlike `matchUnitDrop`'s whole-group fallback and `matchRetreatDrop`'s
+    // skip-the-filter fallback) needs a resolved unit identity — it can't offer "recall one of
+    // these" — so this drag carries `memberIndex: 0` to name the one member `index()` provides.
+    submitUnitDrop({ ...unit, memberIndex: 0 }, 'tarsonis', 1)
+
+    const request = useChooserStore.getState().request
+    expect(request?.candidates).toHaveLength(2)
+    expect(request?.candidates.map((c) => c['@type'])).toEqual(['MoveUnit', 'UseRecall'])
     // Neither branch acted on its own — nothing submitted, no picker, no console.
     expect(useRetreatPickerStore.getState().pending).toBeNull()
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()

@@ -18,12 +18,14 @@ import {
   matchDestroyBase,
   matchDestroyTransport,
   matchDestroyUnit,
+  matchLiftBase,
   matchPassBuildStep,
   matchPassResearchStep,
   matchPlaceBase,
   matchPlaceOrder,
   matchPurchaseBuildingOrModule,
   matchPurchaseTechnology,
+  matchRecallDrop,
   matchRetreatDrop,
   matchRevealOrder,
   matchRevealedFollowUp,
@@ -346,6 +348,148 @@ describe('matchRetreatDrop', () => {
       const kept = (m.candidates[0] as { units: UnitId[] }).units
       expect(kept.some((x) => x.type === 'marine' && x.index === 4)).toBe(true)
     })
+  })
+})
+
+// ── Stream C: UseRecall / LiftBase (Iteration 6, doc `.../iteration6/04-other-movers.md`) ────
+
+describe('matchRecallDrop', () => {
+  function wireViewWithMobilizeFrame(planet: string | undefined): WirePlayerView {
+    const stack = planet ? [{ '@kind': 'MobilizeFrame', order: order('p1', 0), planet, recallUsed: false }] : []
+    return { state: { flow: { stack } } } as unknown as WirePlayerView
+  }
+
+  const recall = (unit: UnitId, destAreaIndex: number) =>
+    cmd({ '@type': 'UseRecall', player: 'p1', order: order('p1', 0), unit, destAreaIndex })
+
+  it('matches a UseRecall for the dragged unit + area on the active MobilizeFrame planet', () => {
+    const wire = wireViewWithMobilizeFrame('tarsonis')
+    const legal = [recall(u('marine', 0), 1), recall(u('ghost', 0), 1)]
+    const m = matchRecallDrop(legal, wire, { draggedUnit: u('marine', 0), toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(legal[0]) // same object identity — no reconstruction
+  })
+
+  it('is empty when dropped on a planet other than the active MobilizeFrame planet (§2 false-positive guard)', () => {
+    const wire = wireViewWithMobilizeFrame('tarsonis')
+    const legal = [recall(u('marine', 0), 0)]
+    const m = matchRecallDrop(legal, wire, { draggedUnit: u('marine', 0), toUiPlanetId: 'braken', toAreaIndex: 0 })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('is empty when there is no open MobilizeFrame', () => {
+    const wire = wireViewWithMobilizeFrame(undefined)
+    const legal = [recall(u('marine', 0), 0)]
+    const m = matchRecallDrop(legal, wire, { draggedUnit: u('marine', 0), toUiPlanetId: 'tarsonis', toAreaIndex: 0 })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('is empty when the drag names no unit', () => {
+    const wire = wireViewWithMobilizeFrame('tarsonis')
+    const legal = [recall(u('marine', 0), 1)]
+    const m = matchRecallDrop(legal, wire, { draggedUnit: undefined, toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('is empty when the area does not match', () => {
+    const wire = wireViewWithMobilizeFrame('tarsonis')
+    const legal = [recall(u('marine', 0), 0)]
+    const m = matchRecallDrop(legal, wire, { draggedUnit: u('marine', 0), toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  // doc 04 §2 / doc 05 §2's named risk: `UseRecall`'s fields are byte-identical to `MoveUnit`'s,
+  // which tempts a same-planet-as-source gate like `matchUnitDrop`'s. `matchRecallDrop`'s own
+  // signature carries NO source-planet field at all — unlike `matchUnitDrop`, which derives one
+  // from the dragged group via `sourceUiPlanetOf` — so a unit whose GROUP sits on one planet still
+  // matches a Recall legally offered for a drop on a completely different planet: exactly the
+  // "recall from across the galaxy" case a same-planet gate would silently have excluded.
+  it('matches a unit recalled onto a planet DIFFERENT from its own group\'s planet — the case matchUnitDrop would drop (§2.1)', () => {
+    const index = makeIndex() // 'ug-tarsonis-a0-p1' → [marine 0, marine 1], i.e. the group is on tarsonis
+    const wire = wireViewWithMobilizeFrame('braken') // the active MobilizeFrame's planet — NOT tarsonis
+    const legal = [recall(u('marine', 0), 2)]
+
+    const recalled = matchRecallDrop(legal, wire, {
+      draggedUnit: u('marine', 0),
+      toUiPlanetId: 'braken',
+      toAreaIndex: 2,
+    })
+    expect(recalled.candidates).toHaveLength(1)
+
+    // Contrast: `matchUnitDrop` only ever selects `MoveUnit`/`TransportUnit` candidates — it
+    // structurally cannot offer a `UseRecall` regardless of planet, which is exactly why Recall
+    // needed its own matcher rather than an extra branch inside `matchUnitDrop`.
+    const asMoveAttempt = matchUnitDrop(legal, index, {
+      groupId: 'ug-tarsonis-a0-p1',
+      toUiPlanetId: 'braken',
+      toAreaIndex: 2,
+    })
+    expect(asMoveAttempt.candidates).toHaveLength(0)
+  })
+
+  it('needsConfirm is false — UseRecall carries no editable aspect', () => {
+    const wire = wireViewWithMobilizeFrame('tarsonis')
+    const m = matchRecallDrop([recall(u('marine', 0), 1)], wire, {
+      draggedUnit: u('marine', 0),
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 1,
+    })
+    expect(m.needsConfirm).toBe(false)
+  })
+})
+
+describe('matchLiftBase', () => {
+  function wireViewWithMobilizeFrame(planet: string | undefined): WirePlayerView {
+    const stack = planet ? [{ '@kind': 'MobilizeFrame', order: order('p1', 0), planet, recallUsed: false }] : []
+    return { state: { flow: { stack } } } as unknown as WirePlayerView
+  }
+
+  const liftBase = (destAreaIndex: number) =>
+    cmd({ '@type': 'LiftBase', player: 'p1', order: order('p1', 0), base: { owner: 'p1', index: 0 }, destAreaIndex })
+
+  it('matches the legal LiftBase for the area on the active MobilizeFrame planet', () => {
+    const wire = wireViewWithMobilizeFrame('tarsonis')
+    const legal = [liftBase(1), liftBase(2)]
+    const m = matchLiftBase(legal, wire, { toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(legal[0]) // same object identity — no reconstruction
+  })
+
+  it('is empty when dropped on a planet other than the active MobilizeFrame planet (false-positive guard)', () => {
+    const wire = wireViewWithMobilizeFrame('tarsonis')
+    const legal = [liftBase(0)]
+    const m = matchLiftBase(legal, wire, { toUiPlanetId: 'braken', toAreaIndex: 0 })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('is empty when there is no open MobilizeFrame', () => {
+    const wire = wireViewWithMobilizeFrame(undefined)
+    const legal = [liftBase(0)]
+    const m = matchLiftBase(legal, wire, { toUiPlanetId: 'tarsonis', toAreaIndex: 0 })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('is empty when the area does not match', () => {
+    const wire = wireViewWithMobilizeFrame('tarsonis')
+    const legal = [liftBase(0)]
+    const m = matchLiftBase(legal, wire, { toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  // >1 is not expected in practice (at most one base per planet — `BaseAlreadyOnPlanet`) but the
+  // matcher makes no such assumption; a pathological duplicate falls back to the chooser like
+  // every other matcher in this file, never silently picking one.
+  it('falls back to the chooser (>1 candidate) if the server ever offers more than one — defensive, not expected', () => {
+    const wire = wireViewWithMobilizeFrame('tarsonis')
+    const legal = [liftBase(1), liftBase(1)]
+    const m = matchLiftBase(legal, wire, { toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    expect(m.candidates).toHaveLength(2)
+  })
+
+  it('needsConfirm is false — LiftBase carries no editable aspect', () => {
+    const wire = wireViewWithMobilizeFrame('tarsonis')
+    const m = matchLiftBase([liftBase(1)], wire, { toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    expect(m.needsConfirm).toBe(false)
   })
 })
 
