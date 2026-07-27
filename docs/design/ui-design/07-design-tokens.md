@@ -66,11 +66,12 @@ player's faction via `--faction-accent`; console/card/resource chrome deliberate
 |---|---|---|
 | Worker icon size | `--worker-icon-size: 52px` (compact panel, was a 26px inline literal), `--worker-icon-size-detail: 60px` (modal, was a 30px inline literal) | `index.css`, consumed by `ResourceSummary.css`'s `.resource-summary__worker-icon` and `ResourceModal.css`'s `.resource-modal__worker-icon` respectively — items 2/6A, doubled after the worker symbol read too small in both contexts; two separate tokens since the two contexts render at different overall scales |
 
-### New design tokens (Iteration 6, Stream D)
+### New design tokens (Iteration 6)
 
 | Category | Values | Source |
 |---|---|---|
-| Bar-aware modal bottom edge | `--hud-safe-bottom: calc(var(--bottom-h) + 8px)` (bar height + a small breathing gap) | `index.css`, consumed by `hud/build/buildLayout.ts`'s `BUILDING_PLACEMENT`/`RESOURCE_BUILD_PLACEMENT` (`bottom: var(--hud-safe-bottom); height: auto`) and by `index.css`'s own bar-aware `--modal-h` (docs `.../iteration6/06-build-resource-modal-fixes.md` §2.2) — the one shared var so the two fixed side panels and the standalone-modal default can't drift apart, and a future change to `--bottom-h` propagates automatically. Deliberately **not** applied to `PARKING_PLACEMENT` (the Parking-space/Staging modal) — see [`13-build-modal.md`](./13-build-modal.md) §13.13 |
+| Bar-aware modal bottom edge (Stream D) | `--hud-safe-bottom: calc(var(--bottom-h) + 8px)` (bar height + a small breathing gap) | `index.css`, consumed by `hud/build/buildLayout.ts`'s `BUILDING_PLACEMENT`/`RESOURCE_BUILD_PLACEMENT` (`bottom: var(--hud-safe-bottom); height: auto`) and by `index.css`'s own bar-aware `--modal-h` (docs `.../iteration6/06-build-resource-modal-fixes.md` §2.2) — the one shared var so the two fixed side panels and the standalone-modal default can't drift apart, and a future change to `--bottom-h` propagates automatically. Deliberately **not** applied to `PARKING_PLACEMENT` (the Parking-space/Staging modal) — see [`13-build-modal.md`](./13-build-modal.md) §13.13 |
+| Confirm-modal danger accent (Stream G) | `--confirm-danger: #e6453a` | `index.css`, consumed by `src/hud/common/ConfirmModal.css`'s `.hud-modal--confirm` (the "red, dotted border, immediately grasping attention" destructive-confirmation treatment, docs .../iteration6/09-confirm-modal.md §4). Intended to be reused by doc 08's (future) entity-hover affordance for a destroyable unit/base/transport, so the two read as one action |
 
 ---
 

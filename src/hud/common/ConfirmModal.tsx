@@ -1,0 +1,90 @@
+/**
+ * ConfirmModal — the reusable, centred, red/dotted "are you sure?" overlay (Iteration 6, Stream G,
+ * docs .../iteration6/09-confirm-modal.md). A thin wrapper over `hud/common/Modal.tsx` — the SAME
+ * relationship `ResourceModal` has to `Modal` (hookup guide §1.6) — so it stays generic/
+ * feature-free: it renders whatever `confirmStore`'s pending `ConfirmRequest` carries (a title, an
+ * optional detail line, and Confirm/Deny labels) and nothing else. No command types, no entity
+ * ids, nothing destroy-specific live here — that knowledge stays with the caller.
+ *
+ * First consumer: doc 08's entity-click destroy flow, which `await`s `requestConfirm()`
+ * (`state/confirmStore.ts`) from `src/live/**`. See that store's header for why the REQUEST lives
+ * in `state/` while the RENDERING lives here in `hud/` (the `state/placementStore.ts` boundary
+ * precedent).
+ *
+ * Mounts ONCE, unconditionally, in `HudOverlay.tsx` beside the other pop-layer consumers (doc 09
+ * §2), and renders nothing (`Modal`'s own `open=false` early return) whenever nothing is pending.
+ *
+ * Two `Modal` behaviours configured here, not inherited blindly (doc 09 §1):
+ *  - `dismissOnClickAway={false}` — a destructive confirmation must not be dismissable by a stray
+ *    click on the map.
+ *  - `Modal`'s `x` close button (rendered unconditionally) is treated as DENY: `onClose` is wired
+ *    straight to `deny()`, the same action Escape uses (`dismissOnEscape` stays the default
+ *    `true`). Chosen over CSS-hiding the button — it needs no extra CSS, and gives `x` the same
+ *    safe-default meaning as every other non-Confirm exit instead of leaving a third, undefined
+ *    one (doc 09 §1's "pick one and say which").
+ *
+ * Centred via `CONFIRM_PLACEMENT`, using the additive `transform` field `Modal.tsx`'s
+ * `ModalPlacement` gained for exactly this. `height: 'auto'` is required so the dialog doesn't
+ * inherit `--modal-h`'s 80vh default (doc 09 §4's trap).
+ *
+ * Focuses the DENY button on open, not Confirm (doc 09 §5) — a stray Enter must not destroy a
+ * unit. `Modal` itself focuses the PANEL on open (its own a11y contract, `Modal.tsx`'s effect);
+ * this additionally moves focus one step further once the panel — and therefore the button — has
+ * mounted.
+ *
+ * Confirm double-submit is guarded by `confirmStore` itself (`confirm()`/`deny()` are no-ops once
+ * `pending` is already `null`), not by anything here — see that store's header.
+ */
+import { useEffect, useRef } from 'react'
+import { Modal } from './Modal'
+import type { ModalPlacement } from './Modal'
+import { useConfirmStore } from '../../state/confirmStore'
+import './ConfirmModal.css'
+
+const CONFIRM_PLACEMENT: ModalPlacement = {
+  top: '50%',
+  left: '50%',
+  transform: 'translate(-50%, -50%)',
+  width: 'min(440px, 34vw)',
+  height: 'auto',
+}
+
+export function ConfirmModal() {
+  const pending = useConfirmStore((s) => s.pending)
+  const confirm = useConfirmStore((s) => s.confirm)
+  const deny = useConfirmStore((s) => s.deny)
+  const denyRef = useRef<HTMLButtonElement>(null)
+
+  // Doc 09 §5: focus DENY, not Confirm, whenever a request opens.
+  useEffect(() => {
+    if (pending) denyRef.current?.focus()
+  }, [pending])
+
+  return (
+    <Modal
+      open={pending !== null}
+      onClose={deny}
+      ariaLabel={pending?.request.title ?? 'Confirm'}
+      placement={CONFIRM_PLACEMENT}
+      dismissOnClickAway={false}
+      className="hud-modal--confirm"
+    >
+      {pending && (
+        <div className="confirm-modal">
+          <p className="confirm-modal__title">{pending.request.title}</p>
+          {pending.request.detail !== undefined && (
+            <p className="confirm-modal__detail">{pending.request.detail}</p>
+          )}
+          <div className="confirm-modal__actions">
+            <button type="button" className="confirm-modal__deny" ref={denyRef} onClick={deny}>
+              {pending.request.denyLabel ?? 'Deny'}
+            </button>
+            <button type="button" className="confirm-modal__confirm" onClick={confirm}>
+              {pending.request.confirmLabel ?? 'Confirm'}
+            </button>
+          </div>
+        </div>
+      )}
+    </Modal>
+  )
+}

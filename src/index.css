@@ -91,6 +91,13 @@
   --depletion-partial-accent: #f0a83a;
   --depletion-full-accent: #e6453a;
 
+  /* --- confirm modal (Iteration 6, docs .../iteration6/09-confirm-modal.md §4) --- the red/
+     dotted border of the reusable destructive-confirmation modal ("red, dotted border,
+     immediately grasping attention" per the brief). Doc 08's (future) entity-hover affordance for
+     a destroyable unit/base/transport is meant to share this SAME red so the two read as one
+     action — see doc 09 §4. */
+  --confirm-danger: #e6453a;
+
   /* --- worker icon size (Iteration 3.1 fix pass, items 2/6A) --- the worker-symbol icon
      read too small everywhere it rendered; both call sites double their previous size here
      instead of an inline/scattered literal. The compact panel (ResourceSummary.css) and the

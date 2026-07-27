@@ -116,6 +116,15 @@ to use `Modal` — and if you do (the console panel, the live chooser popover bo
 deliberately), document *why* in the component's header comment, the way `ConsolePanel.tsx` and
 `src/live/hud/CommandChooser.tsx` do.
 
+**A `Modal` consumer that must be openable from `live/**`** (which may not import `hud/**` at all,
+§4.1) can't just call a `hud/**` component directly. `src/hud/common/ConfirmModal.tsx` (Iteration 6,
+Stream G, docs .../iteration6/09-confirm-modal.md §2) is the reference pattern: split the REQUEST
+(a tiny zustand mailbox in `state/`, e.g. `state/confirmStore.ts`'s `requestConfirm()`) from the
+RENDERING (the `Modal`-wrapping component in `hud/common/`), mount the component once/
+unconditionally, and let `live/**` reach it through the allowed `live -> state` edge instead of
+re-implementing a second popover the way `CommandChooser` had to (the very deviation this section
+warns about).
+
 ### 1.7 The two drag-and-drop systems
 
 There are **two independent** DnD systems — pick the one matching your element's space, and don't
