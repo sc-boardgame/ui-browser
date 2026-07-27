@@ -40,10 +40,31 @@ describe('COMMANDS_AREA_TIERS / EXCLUDED_COMMAND_TYPES — the drift alarm (doc 
     }
   })
 
-  it('no COMMANDS_AREA_TIERS entry carries an editable aspect (doc 07 §1\'s rule)', () => {
+  // [M11] The Strategy family bend (doc 07 §4(b), README §5 decision 4) means the "no editable
+  // aspect" rule is no longer exceptionless — it now has EXACTLY two named exceptions. Asserting
+  // the exception set by name (not just "some entries may be editable") keeps this a drift alarm
+  // rather than a rule that quietly stopped meaning anything.
+  const STRATEGY_BEND_EXCEPTIONS = new Set<CommandType>(['UseIndustrialStrategy', 'UseSpecializedStrategy'])
+
+  it('no COMMANDS_AREA_TIERS entry carries an editable aspect, EXCEPT the two named Strategy-bend exceptions (doc 07 §1\'s rule, M11)', () => {
     for (const type of Object.keys(COMMANDS_AREA_TIERS)) {
-      expect(commandTypeNeedsConfirm(type as CommandType), `${type} has an editable aspect but is in the bar`).toBe(false)
+      const needsConfirm = commandTypeNeedsConfirm(type as CommandType)
+      if (STRATEGY_BEND_EXCEPTIONS.has(type as CommandType)) {
+        expect(needsConfirm, `${type} was expected to carry an editable aspect (it's the M11 bend) — spec drifted?`).toBe(true)
+      } else {
+        expect(needsConfirm, `${type} has an editable aspect but is in the bar`).toBe(false)
+      }
     }
+  })
+
+  it('UseIndustrialStrategy/UseSpecializedStrategy are classified prompted — the Strategy-family bend (M11, doc 07 §4(b))', () => {
+    expect(COMMANDS_AREA_TIERS.UseIndustrialStrategy).toBe('prompted')
+    expect(COMMANDS_AREA_TIERS.UseSpecializedStrategy).toBe('prompted')
+  })
+
+  it('DiscardCombatCards is excluded, never admitted alongside its Strategy siblings (decision 4 names it as the exception)', () => {
+    expect(Object.hasOwn(COMMANDS_AREA_TIERS, 'DiscardCombatCards')).toBe(false)
+    expect(Object.hasOwn(EXCLUDED_COMMAND_TYPES, 'DiscardCombatCards')).toBe(true)
   })
 
   it('UseRecall is excluded, never classified — and not via spec.phase (doc 07 §3.4)', () => {
@@ -151,6 +172,39 @@ describe('promptedCommandTypes — the seat-aware read (doc 07 §3.3)', () => {
     expect(promptedCommandTypes(wireViewWithFrame(frame), 'p2').has('DeclineStrategyChoice')).toBe(false)
   })
 
+  // [M11, doc 07 §4(b)] UseIndustrialStrategy/UseSpecializedStrategy share the SAME roster as
+  // DeclineStrategyChoice/UseProgressiveStrategy — pendingStrategyChoices names the player who
+  // owes the whole 4-way choice, not a per-command field.
+  it('RegroupingFrame: UseIndustrialStrategy/UseSpecializedStrategy are prompted off the SAME pendingStrategyChoices roster (M11)', () => {
+    const frame = {
+      '@kind': 'RegroupingFrame',
+      step: 'PLAY_EVENT_CARDS',
+      owesDiscard: [],
+      pendingStrategyChoices: ['p1'],
+    }
+    const mine = promptedCommandTypes(wireViewWithFrame(frame), 'p1')
+    expect(mine.has('UseIndustrialStrategy')).toBe(true)
+    expect(mine.has('UseSpecializedStrategy')).toBe(true)
+
+    const theirs = promptedCommandTypes(wireViewWithFrame(frame), 'p2')
+    expect(theirs.has('UseIndustrialStrategy')).toBe(false)
+    expect(theirs.has('UseSpecializedStrategy')).toBe(false)
+  })
+
+  it('RegroupingFrame: an empty pendingStrategyChoices prompts none of the four Strategy commands, even for the owesDiscard player', () => {
+    const frame = {
+      '@kind': 'RegroupingFrame',
+      step: 'PLAY_EVENT_CARDS',
+      owesDiscard: ['p1'], // DiscardCombatCards' OWN roster — a different field entirely
+      pendingStrategyChoices: [],
+    }
+    const mine = promptedCommandTypes(wireViewWithFrame(frame), 'p1')
+    expect(mine.has('UseIndustrialStrategy')).toBe(false)
+    expect(mine.has('UseSpecializedStrategy')).toBe(false)
+    expect(mine.has('DeclineStrategyChoice')).toBe(false)
+    expect(mine.has('UseProgressiveStrategy')).toBe(false)
+  })
+
   it('never classifies UseRecall under any frame kind (doc 07 §3.4\'s drift trap)', () => {
     const frames = [
       { '@kind': 'SetupFrame', step: 'PLACE_PLANETS_ROUND_1', pendingBaseDecision: { player: 'p1', planet: 'x' }, pendingZAxisRoutePlacement: [] },
@@ -220,6 +274,20 @@ describe('commandsAreaEntries — filtering `legal` (doc 07 §5/§7)', () => {
   it('a Tier-2 (common) type is kept unconditionally whenever legal — not gated by promptedTypes', () => {
     const legal = [cmd({ '@type': 'UseDoubleTime', player: 'p1', order: { owner: 'p1' }, card: 'ec-9' })]
     expect(commandsAreaEntries(legal, new Set())).toEqual({ prompted: [], common: legal })
+  })
+
+  // [M11] The bar's two new command types derive their entries from `legal` exactly like every
+  // other Tier-1 type — the classification table change is the only thing that made this possible,
+  // `commandsAreaEntries` itself needed no new branch.
+  it('UseIndustrialStrategy/UseSpecializedStrategy are only kept when promptedTypes names them (M11)', () => {
+    const industrial = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 'ec-1', payment: [] })
+    const specialized = cmd({ '@type': 'UseSpecializedStrategy', player: 'p1', card: 'ec-2', cards: [1, 2] })
+    const legal = [industrial, specialized]
+
+    expect(commandsAreaEntries(legal, new Set())).toEqual({ prompted: [], common: [] })
+    expect(
+      commandsAreaEntries(legal, new Set<CommandType>(['UseIndustrialStrategy', 'UseSpecializedStrategy'])),
+    ).toEqual({ prompted: legal, common: [] })
   })
 
   it('a destroy command is NEVER promoted to the prompted tier, even when 30 are legal (doc 07 §4)', () => {

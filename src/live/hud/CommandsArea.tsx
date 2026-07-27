@@ -12,26 +12,35 @@
  * no listeners, no DOM.
  *
  * All classification/filtering logic lives in the pure `../commandsArea.ts` — this component only
- * renders its output and owns the one piece of genuinely-local UI state, whether Tier 2 is
- * expanded (component-local `useState`, not a store — doc 07 §5, the same reasoning that keeps
- * `menuNav`'s state out of `consoleStore`).
+ * renders its output and owns the genuinely-local UI state: whether Tier 2 is expanded, and
+ * (M11) whether a `UseSpecializedStrategy` row's own inline menu is open (component-local
+ * `useState`, not a store — doc 07 §5, the same reasoning that keeps `menuNav`'s state out of
+ * `consoleStore`).
  *
- * Every button submits verbatim through `submitAndReport` (doc 07 §7) — never a chooser, never a
+ * Most buttons submit verbatim through `submitAndReport` (doc 07 §7) — never a chooser, never a
  * console hand-off. `liveLabelCtx()`/`labelCommand` are the same label source `CommandChooser` and
  * `contextBanner` use, never a hand-written string.
  *
- * NOT BUILT HERE — the seam for M11 (doc 07 §4(b)), a later milestone: an inline refinement menu
- * on `UseSpecializedStrategy` (a card-set picker), and a plain button for `UseIndustrialStrategy`
- * that opens the build/resource overlay. Both command types stay out of `COMMANDS_AREA_TIERS`
- * entirely for now (`../commandsArea.ts`'s `EXCLUDED_COMMAND_TYPES`), so neither can appear here
- * yet — see that file's header comment for the exact two-step change that plugs M11 in. Every
- * other button in this component stays exactly as-is when that lands.
+ * BUILT IN M11 (doc 07 §4(b), README §5 decision 4) — the Strategy family's other two members,
+ * bending the "no editable aspect" rule for this family only (never `DiscardCombatCards`):
+ *  - `UseIndustrialStrategy` renders through the same `CommandRow` as every plain button — the
+ *    engine's canonical payment is submitted as offered — but via `submitStrategyChoice`, not
+ *    `submitAndReport`: the latter treats ANY `editable`-aspect command as an
+ *    `openConfirmFor`/console-confirm candidate, which would silently reopen the console this
+ *    iteration exists to close (README §5 decision 5). See `liveGestures.submitStrategyChoice`'s
+ *    own doc comment for why this bypass exists and why it is deliberately narrow.
+ *  - `UseSpecializedStrategy` gets `StrategyCardSetRow` below: a small menu that opens IN THE BAR
+ *    (never a popover, never the console) offering the player's own recoverable combat cards
+ *    (`sc-console/core`'s pure `recoverableCardChoices` — the same helper `CardSetEditor.tsx`
+ *    drives, reused here per doc 07 §4(b) — never the component). Confirm narrows the offered
+ *    command's `cards` field via the pure `withCards` and submits through the same
+ *    `submitStrategyChoice`; Cancel closes the menu with no command sent at all.
  */
 import { useEffect, useState } from 'react'
-import { labelCommand } from 'sc-console/core'
-import type { Command } from 'sc-console/core'
+import { labelCommand, recoverableCardChoices, withCards } from 'sc-console/core'
+import type { CardId, Command, UseSpecializedStrategy } from 'sc-console/core'
 import { useCommandsAreaEntries } from '../liveReact'
-import { liveLabelCtx, submitAndReport } from '../liveGestures'
+import { liveLabelCtx, submitAndReport, submitStrategyChoice } from '../liveGestures'
 import { commandsAreaVisibility } from '../commandsArea'
 import './CommandsArea.css'
 
@@ -39,15 +48,96 @@ function CommandRow({ cmd }: { cmd: Command }) {
   // Built fresh per render (only rendered while the bar is visible) — mirrors CommandChooser.tsx's
   // own `liveLabelCtx()` call site.
   const labelCtx = liveLabelCtx()
+  // [M11] `UseIndustrialStrategy` is the one plain-button type that carries an `editable` aspect
+  // (doc 07 §4(b)'s bend) — `submitAndReport` would hand it to the console, so it goes through
+  // `submitStrategyChoice` instead. Every other type here has no `editable` aspect at all (pinned
+  // by `commandsArea.test.ts`), so `submitAndReport`'s direct-submit branch is always the one that
+  // actually runs for them.
+  const submit = cmd['@type'] === 'UseIndustrialStrategy' ? submitStrategyChoice : submitAndReport
   return (
     <button
       type="button"
       className="live-commands__row"
-      onClick={() => void submitAndReport(cmd)}
+      onClick={() => void submit(cmd)}
     >
       {labelCommand(cmd, labelCtx)}
     </button>
   )
+}
+
+/**
+ * StrategyCardSetRow — the M11 inline menu for `UseSpecializedStrategy` (doc 07 §4(b)). Collapsed,
+ * it is an ordinary-looking row (`labelCommand`'s own "recover N combat card(s)" text). Clicking it
+ * opens a small checkbox list, sourced from `recoverableCardChoices(view, cmd.cards, catalog)` —
+ * the viewer's own discard pile + combat-card draw pile, never the hand (that's
+ * `DiscardCombatCards`'s different source, and `DiscardCombatCards` never reaches this component at
+ * all — it stays excluded, doc 07 §4(b)). Confirm submits `withCards(cmd, [...selected])` through
+ * `submitStrategyChoice`; Cancel closes the menu without sending anything. Never a popover, never a
+ * console hand-off — the menu's DOM lives directly inside `.live-commands`.
+ */
+function StrategyCardSetRow({ cmd }: { cmd: UseSpecializedStrategy }) {
+  const labelCtx = liveLabelCtx()
+  const [open, setOpen] = useState(false)
+  const choices = labelCtx.view ? recoverableCardChoices(labelCtx.view, cmd.cards, labelCtx.catalog) : []
+  // Lazy-initialized from the offered command's OWN canonical set (mirrors `CardSetEditor.tsx`'s
+  // identical pattern) — the player starts from what the engine suggested and edits from there,
+  // never from an empty selection.
+  const [selected, setSelected] = useState<Set<CardId>>(
+    () => new Set(choices.filter((c) => c.checked).map((c) => c.value)),
+  )
+
+  function toggle(value: CardId) {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(value)) next.delete(value)
+      else next.add(value)
+      return next
+    })
+  }
+
+  function confirm() {
+    void submitStrategyChoice(withCards(cmd, [...selected]))
+    setOpen(false)
+  }
+
+  if (!open) {
+    return (
+      <button type="button" className="live-commands__row" onClick={() => setOpen(true)}>
+        {labelCommand(cmd, labelCtx)}
+      </button>
+    )
+  }
+
+  return (
+    <div className="live-commands__strategy-menu">
+      {choices.length === 0 ? (
+        <div className="live-commands__strategy-menu-hint">(no recoverable cards in discard/draw pile)</div>
+      ) : (
+        choices.map((c) => (
+          <label className="live-commands__strategy-menu-check" key={c.value}>
+            <input type="checkbox" checked={selected.has(c.value)} onChange={() => toggle(c.value)} />
+            <span>{c.label}</span>
+          </label>
+        ))
+      )}
+      <div className="live-commands__strategy-menu-actions">
+        <button type="button" className="live-commands__row" onClick={confirm}>
+          Confirm
+        </button>
+        <button type="button" className="live-commands__row" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Dispatch a `legal` entry to its row component — every type except `UseSpecializedStrategy` is
+ *  the plain `CommandRow` shape (doc 07 §7's "there is no third shape"); `UseSpecializedStrategy`
+ *  is the one exception the Strategy-family bend introduces (M11). */
+function CommandsAreaRow({ cmd }: { cmd: Command }) {
+  if (cmd['@type'] === 'UseSpecializedStrategy') return <StrategyCardSetRow cmd={cmd as UseSpecializedStrategy} />
+  return <CommandRow cmd={cmd} />
 }
 
 export function CommandsArea() {
@@ -70,14 +160,14 @@ export function CommandsArea() {
       {prompted.length > 0 && (
         <div className="live-commands__tier live-commands__tier--prompted">
           {prompted.map((cmd, i) => (
-            <CommandRow key={`prompted-${i}`} cmd={cmd} />
+            <CommandsAreaRow key={`prompted-${i}`} cmd={cmd} />
           ))}
         </div>
       )}
       {expanded && common.length > 0 && (
         <div className="live-commands__tier live-commands__tier--common">
           {common.map((cmd, i) => (
-            <CommandRow key={`common-${i}`} cmd={cmd} />
+            <CommandsAreaRow key={`common-${i}`} cmd={cmd} />
           ))}
         </div>
       )}

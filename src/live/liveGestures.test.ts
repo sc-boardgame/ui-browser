@@ -33,6 +33,7 @@ import {
   submitChosen,
   submitPassBuildStep,
   submitPurchaseBuildingOrModulePlacement,
+  submitStrategyChoice,
 } from './liveGestures'
 import { useChooserStore } from './hud/chooserStore'
 import { useLiveToastStore } from './hud/liveToasts'
@@ -1599,5 +1600,75 @@ describe('submitAndReport (exported for live/hud/CommandsArea.tsx, doc 07 §7)',
     expect(submit).toHaveBeenCalledTimes(2)
     expect(submit.mock.calls[0]![0]).toBe(first)
     expect(submit.mock.calls[1]![0]).toBe(second)
+  })
+})
+
+// ── Iteration 6, M11 (doc 07 §4(b), README §5 decision 4): the Strategy-family bend's own submit
+// path — exported for `live/hud/CommandsArea.tsx`'s two Strategy rows. Unlike `submitAndReport`,
+// this must NEVER touch `consoleStore.pendingConfirm`/`open` for either command type, even though
+// both carry an `editable` aspect — that is the whole point of the bend (doc 07 §1, README §5
+// decision 5: no gesture in this iteration may open the console panel).
+describe('submitStrategyChoice (M11, doc 07 §4(b)) — the Strategy-family console-bypass', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+  })
+
+  it('submits UseIndustrialStrategy verbatim, exactly once, WITHOUT touching the confirm mailbox', async () => {
+    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 'ec-1', payment: [{ key: 'mineral', value: 3 }] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await submitStrategyChoice(offered)
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(offered) // same object identity — never reconstructed
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+    expect(useConsoleStore.getState().open).toBe(false)
+  })
+
+  it('submits a narrowed UseSpecializedStrategy (post-menu withCards) verbatim, exactly once, WITHOUT touching the confirm mailbox', async () => {
+    const offered = cmd({ '@type': 'UseSpecializedStrategy', player: 'p1', card: 'ec-2', cards: [1] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await submitStrategyChoice(offered)
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(offered)
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+    expect(useConsoleStore.getState().open).toBe(false)
+  })
+
+  it('a rejection surfaces through the usual LiveToasts path, same as submitAndReport\'s direct branch', async () => {
+    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 'ec-1', payment: [] })
+    const rejection = { '@kind': 'InsufficientPayment', rule: 'RGP-BG-010' } as unknown as Rejection
+    const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
+    setLiveSession(session)
+
+    await submitStrategyChoice(offered)
+
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+    expect(useConsoleStore.getState().notices.length).toBeGreaterThan(0)
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull() // still never the console
+  })
+
+  it('is a no-op (no throw, no submit) when there is no session at all', async () => {
+    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 'ec-1', payment: [] })
+    await expect(submitStrategyChoice(offered)).resolves.toBeUndefined()
+  })
+
+  // Deliberately narrow (doc 07 §4(b) bends the rule for the Strategy family ONLY): this must
+  // refuse any other command type, so a future caller can't casually reuse it to bypass the
+  // console confirm flow for an unrelated editable command — DiscardCombatCards above all, which
+  // README §5 decision 4 names explicitly as the one that stays out.
+  it('throws for any command type outside the two named Strategy-bend exceptions', async () => {
+    const discard = cmd({ '@type': 'DiscardCombatCards', player: 'p1', cards: [1] })
+    await expect(submitStrategyChoice(discard)).rejects.toThrow(/DiscardCombatCards/)
+
+    const built = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })
+    await expect(submitStrategyChoice(built)).rejects.toThrow(/BuildUnit/)
   })
 })

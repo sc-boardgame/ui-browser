@@ -239,9 +239,24 @@ mounts nothing new here — it is hosted by `<LiveHud>`, which already gates its
 - **Classification is a hand-maintained allowlist**, not derived from any `COMMAND_SPECS` field —
   `commandsArea.ts`'s header comment and `12-live-map.md` §12.4.7 have the full account, including
   the drift-alarm test that keeps the table honest as the engine's command roster grows.
-- Every button submits the offered command **verbatim** via the shared `submitAndReport` (also used
-  by the chooser popover and every scene gesture) — never a second submit path, never a hand-off to
-  the console panel.
+- Every button submits the offered command **verbatim** — either via the shared `submitAndReport`
+  (also used by the chooser popover and every scene gesture) or, for the two Strategy-family
+  exceptions below, via `submitStrategyChoice`. Neither path is a second submit MECHANISM in the
+  no-client-side-rulebook sense — both still only ever select from `legal` and submit it unmodified
+  — and neither is ever a hand-off to the console panel.
+- **The Strategy-family exception (Iteration 6, M11, doc 07 §4(b)).** `UseIndustrialStrategy` and
+  `UseSpecializedStrategy` both carry an `editable` aspect, which would normally exclude them from
+  this bar entirely (§1's rule) and route them to the console's confirm/editor flow if submitted
+  through `submitAndReport`. The maintainer decision bends that rule for this family alone — never
+  `DiscardCombatCards`, which keeps its own console editor — and keeps the refinement **in the
+  bar**: `UseIndustrialStrategy` renders as an ordinary row and submits the engine's canonical
+  payment as offered; `UseSpecializedStrategy` opens a small checkbox menu **in the bar itself**
+  (never a popover, never the console) listing the viewer's own discard pile + combat-card draw
+  pile (`sc-console/core`'s pure `recoverableCardChoices`, the same helper `CardSetEditor.tsx`
+  drives), Confirm submits the edited set via `withCards`, Cancel sends nothing. Both submit through
+  `liveGestures.submitStrategyChoice` — a submit path deliberately scoped to only these two command
+  types, so that neither this bend nor `submitAndReport`'s ordinary console hand-off has to change
+  for any other editable command.
 
 ### Area 3 — Main map (3D viewport)
 

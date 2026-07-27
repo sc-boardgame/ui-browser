@@ -642,9 +642,10 @@ instead — including destroy, which was originally scoped for this bar and was 
 entity-click chooser row during review (doc 08) once that principle was named.
 
 **The classification is hand-maintained, not derived from `COMMAND_SPECS.phase`.**
-`commandsArea.ts`'s `COMMANDS_AREA_TIERS` is an allowlist of the ~11 command types this bar ever
-shows (ten "prompted"/Tier-1 types, auto-expanded, plus one "common"/Tier-2 type, `UseDoubleTime`,
-behind a click) and `EXCLUDED_COMMAND_TYPES` documents, by name, why every other command type stays
+`commandsArea.ts`'s `COMMANDS_AREA_TIERS` is an allowlist of the ~13 command types this bar ever
+shows (twelve "prompted"/Tier-1 types, auto-expanded — including the M11 Strategy-family exceptions
+below — plus one "common"/Tier-2 type, `UseDoubleTime`, behind a click) and `EXCLUDED_COMMAND_TYPES`
+documents, by name, why every other command type stays
 out — never by `spec.phase === 'combat'` or similar, because that field lies for at least one
 command (`UseRecall` is declared `phase: 'combat'` but is genuinely gated on a live `MobilizeFrame`
 — keying an exclusion filter on `phase` would silently misclassify it). A colocated drift-alarm test
@@ -682,11 +683,34 @@ parallel this iteration wave can never collide on one `:root` declaration (`Comm
 not declare the token itself). The bar grows upward from that fixed bottom edge as rows are added,
 never downward, so it never encroaches on the bottom bar beneath it.
 
-**Not built here — the seam for a later milestone (M11, doc 07 §4(b)):** the Strategy family's other
-two members, `UseIndustrialStrategy` (whose payment routes through the build/resource overlay) and
-`UseSpecializedStrategy` (which needs a small inline card-set-picker menu, opened *in the bar*, never
-by handing off to the console), both stay in `EXCLUDED_COMMAND_TYPES` for now. `commandsArea.ts`'s
-header comment states the exact two-file change that plugs them in.
+**Built in M11 (doc 07 §4(b), README §5 decision 4):** the Strategy family's other two members,
+`UseIndustrialStrategy` and `UseSpecializedStrategy`, both carry an `editable` aspect and would
+normally stay excluded like any other payment/cardSet command (§1's rule). The maintainer decision
+bends that rule for this family alone — explicitly **not** `DiscardCombatCards`, which stands apart
+and keeps its own console editor (`CardSetEditor`) — and requires the refinement UI to stay **in the
+bar**, never a console hand-off. Both moved from `EXCLUDED_COMMAND_TYPES` to `COMMANDS_AREA_TIERS`
+(tier `'prompted'`), sharing `DeclineStrategyChoice`/`UseProgressiveStrategy`'s existing
+`pendingStrategyChoices.includes(seat)` predicate. `UseIndustrialStrategy` renders as an ordinary
+row and submits the engine's canonical payment as offered — the payment editor doc 11/M16 will give
+it its own overlay hookup later, but that overlay does not exist yet in this milestone, so the plain
+button is the whole affordance for now. `UseSpecializedStrategy` gets `CommandsArea.tsx`'s small
+`StrategyCardSetRow`: collapsed, it looks like any other row; clicking it opens a checkbox menu
+listing the viewer's own discard pile + combat-card draw pile via `sc-console/core`'s pure
+`recoverableCardChoices` (the same helper `CardSetEditor.tsx` drives, never the component itself);
+Confirm narrows the offered command's `cards` field with the pure `withCards` and submits; Cancel
+closes the menu with nothing sent.
+
+Neither type submits through the ordinary `submitAndReport` — that function treats ANY
+`editable`-aspect command as a candidate for `openConfirmFor`'s console confirm/editor hand-off,
+which would silently reopen the console panel this whole iteration exists to close (README §5
+decision 5). Both instead go through a new, deliberately narrow `liveGestures.submitStrategyChoice`,
+which calls `submitDirect` + the shared `reportOutcome` directly — the same two steps
+`submitAndReport`'s own non-editable branch takes — and throws if handed any command type outside
+these two, so the bypass cannot be casually reused for an unrelated editable command later. This is
+the one place M9's own seam note (this section's prior revision) turned out incomplete: it assumed
+routing these two through `CommandsArea.tsx`'s existing `submitAndReport` call would already be
+console-free, which is true for every OTHER command in the bar but not for these two, since they are
+the only entries that carry an `editable` aspect at all.
 
 ### 12.5 The confirm handoff (`src/live/confirmHandoff.ts`)
 
