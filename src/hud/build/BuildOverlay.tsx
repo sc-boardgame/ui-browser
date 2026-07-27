@@ -124,11 +124,26 @@ export function BuildOverlay() {
   const page = useOverlayPage()
   const prevPageRef = useRef(page) // seeded with the FIRST observed page — see header comment
 
-  // The STATIC per-race roster, filtered down to what THIS player has actually built
-  // (`localPlayer.buildingLevels`, real wire data — see `buildAvailability.ts`'s header for the
-  // live defect this fixes: the modal used to render `catalog.buildTracks[race]` unfiltered,
-  // showing every unit on every track as though every building were at its max level).
-  const tracks = availableBuildTracks(catalog.buildTracks[race] ?? [], buildingLevels)
+  // [Iteration 6, Stream J3 — doc `.../iteration6/12-inventory-overlay.md` §3] The two modals now
+  // want DIFFERENT shapes of the same roster, so it is resolved twice rather than once:
+  //
+  //  - `catalogTracks` — the STATIC, unfiltered per-race roster, straight to the Inventory. Its
+  //    Units page is a browsable catalogue that must be able to render a NOT-yet-unlocked unit
+  //    (greyed, "Requires Barracks 2"), which a pre-filtered list can never do. It classifies the
+  //    roster itself via `buildUnitRoster` — same `buildingLevels`, same comparison, different
+  //    answer shape. See `buildAvailability.ts`'s header.
+  //  - `tracks` — the same roster filtered by `availableBuildTracks` to what THIS player has
+  //    actually built, threaded into `StagingModal` purely as `buildCost.unitCostFromTracks`'s
+  //    unit→cost lookup table. Unchanged, byte for byte, by this milestone: only an unlocked unit
+  //    can ever be staged, so the filter can never lose a row that readout needs.
+  //
+  // (`availableBuildTracks`'s header records the live defect the filter closed: the modal used to
+  // render `catalog.buildTracks[race]` unfiltered, showing every unit on every track as though
+  // every building were at its max level. The Inventory does NOT reopen it — it renders the same
+  // per-player fact as an explicit locked STATE instead of a filter, which is what the original
+  // complaint ("the available units are not correct") actually asked for.)
+  const catalogTracks = catalog.buildTracks[race] ?? []
+  const tracks = availableBuildTracks(catalogTracks, buildingLevels)
   const raceCosts = catalog.raceBuildCosts[race] ?? {
     worker: { crystal: 0, gas: 0 },
     transport: { crystal: 0, gas: 0 },
@@ -186,7 +201,13 @@ export function BuildOverlay() {
         dismissOnEscape={false}
         className={dragClass}
       >
-        <BuildingModal race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} raceCosts={raceCosts} />
+        <BuildingModal
+          race={race}
+          color={color}
+          leaderSlug={leaderSlug}
+          tracks={catalogTracks}
+          raceCosts={raceCosts}
+        />
       </Modal>
 
       {!isStrategy && (

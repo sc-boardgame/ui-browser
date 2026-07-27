@@ -8,6 +8,17 @@
  * plain DOM element, so a single consistent per-tile canvas frames every model identically and the
  * drag needs no scene-space raycast — the release is hit-tested against the parking rect in screen
  * space (`BuildDragContext`). No server calls.
+ *
+ * **Iteration 6, Stream J3 (doc `.../iteration6/12-inventory-overlay.md` §3.3)**: the tile gained a
+ * `locked` state, additive and defaulting to `false` — every pre-existing call site renders
+ * byte-identically. A locked tile is the Inventory's STRUCTURAL "you have not built the building
+ * this unit hangs off" state: greyed, not a drag source, and carrying a `hint` that is printed
+ * CATALOG information ("Requires Barracks 2"), never a legality verdict. It is emphatically NOT
+ * "you can't build this right now" — `legal` is never consulted here or by the caller's
+ * draggability decision (`buildAvailability.inventoryUnitDraggability`); an unlocked tile is a drag
+ * source unconditionally, even with an empty `legal`, so the Inventory works as a between-turns
+ * planning surface (doc 12 §1.1.1). The submit boundary is unchanged and still resolves against
+ * `legal` at drag-OUT time.
  */
 import { Canvas } from '@react-three/fiber'
 import type { PointerEvent as ReactPointerEvent } from 'react'
@@ -24,6 +35,8 @@ export function ModelTile({
   race,
   color,
   leaderSlug,
+  locked = false,
+  hint,
 }: {
   kind: PlacedItemKind
   unitDefId?: string
@@ -31,6 +44,13 @@ export function ModelTile({
   race: Race
   color: string
   leaderSlug: LeaderSlug
+  /** [J3, doc 12 §3.3] Structurally locked — greyed and not a drag source. Defaults to `false`,
+   *  so every pre-J3 call site is unchanged. */
+  locked?: boolean
+  /** [J3, doc 12 §3.3] The printed-catalog reason a LOCKED tile is locked ("Requires Barracks 2").
+   *  Ignored when `locked` is false — an unlocked tile never explains itself, because the only
+   *  thing left to say would be a rule the server declined to explain. */
+  hint?: string
 }) {
   const { startDrag } = useBuildDrag()
 
@@ -43,12 +63,16 @@ export function ModelTile({
 
   return (
     <div
-      className="build-model-tile"
+      className={`build-model-tile${locked ? ' build-model-tile--locked' : ''}`}
       role="button"
-      tabIndex={0}
-      aria-label={`Drag ${label} into the staging`}
-      title={label}
-      onPointerDown={onPointerDown}
+      tabIndex={locked ? -1 : 0}
+      aria-disabled={locked || undefined}
+      aria-label={locked ? `${label} — locked. ${hint ?? ''}`.trim() : `Drag ${label} into the staging`}
+      title={locked ? (hint ? `${label} — ${hint}` : label) : label}
+      // No handler at all when locked — not a disabled one. There is no drag to start, so there is
+      // nothing for a pointer-down to swallow either (the Inventory has no click-to-do-anything
+      // binding on a tile).
+      onPointerDown={locked ? undefined : onPointerDown}
     >
       <div className="build-model-tile__canvas">
         <Canvas
@@ -61,6 +85,7 @@ export function ModelTile({
         </Canvas>
       </div>
       <span className="build-model-tile__label">{label}</span>
+      {locked && hint && <span className="build-model-tile__hint">{hint}</span>}
     </div>
   )
 }

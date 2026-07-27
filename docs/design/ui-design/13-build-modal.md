@@ -661,6 +661,12 @@ things fall out for free, exactly as the doc predicts:
   the Base page renders; no `BuildFrame` at all ⇒ the order closed.
 - **The console and this overlay can't disagree** — both read the same wire frame.
 
+**Partially superseded, on purpose, by §13.21 below (Iteration 6, Stream J3).** The page
+DERIVATION described here is unchanged and still current (as widened by §13.15); what has since
+changed is the Units page's own CONTENT — its three-way track-tab selector was removed and replaced
+by the full per-race roster with a locked/unlocked state per unit. Read this section for the
+step-driven page machinery, §13.21 for what page 1 now contains.
+
 `BuildingModal.tsx` renders one of three page bodies off this value (falling back to the Units page
 when `page` is `null` — composing the cart is a client-only action either way, unaffected by
 legality, so there's no reason to invent a fourth "no order" page for that specific case):
@@ -1696,6 +1702,158 @@ this is the first as-built section written against it:
 pages' actual content (Units — §3, M20; Buildings/Modules/Base — §4, M22; Technology — §7, M23),
 the shared `<inPlay>/<total>` + cost readout (§5, M21), and the three reversals above (which live
 inside that content work, not in this geometry milestone).
+
+### 13.21 Iteration 6, Stream J3 — Inventory page 1 (Units): the whole roster, locked and unlocked
+
+Doc `.../iteration6/12-inventory-overlay.md` §3 (M20), built inside §13.20's re-tiled geometry. The
+right-hand panel's first page stops being "the three units you can build from the track you have
+selected" and becomes what doc 12 §1 asks for: **a browsable catalogue of every unit the race has,
+grouped by its unlocking building, annotated with what you have unlocked.**
+
+**§3.2 — the track tabs are gone.** `TrackTab` (the three-way marker strip), `buildStore
+.selectedTrackIndex`, `buildStore.selectTrack` and the whole `.build-track-tab*` CSS block are
+**removed**, not left dormant — `openOverlay` no longer resets a selection either. In their place
+`UnitsPage` renders a vertical list of labelled sections (`.build-modal__roster-group`), one per
+building track, each headed by that track's printed building name plus the same PROCESSED
+front-face-only marker icon the tabs used (`buildingMarkerFrontArt` — §13.10's art; the raw
+two-sided scan renders as a doubled trapezoid, which is why neither ever used it). The scroll moved
+with the structure: it used to sit on the single visible track's `.build-modal__unit-grid`, and now
+sits on the enclosing `.build-modal__roster`, so headings scroll *with* their units instead of the
+grids scrolling independently underneath fixed headings. Page 2 and page 3 keep the shipped
+scrolling grid untouched — only a grid nested inside a roster group is overridden.
+
+**§3.2/§3.3 — the roster classification, and why `availableBuildTracks` was NOT rewritten.**
+`buildAvailability.ts` gained `buildUnitRoster(tracks, buildingLevels, technologyUnlockedUnits,
+unitNames)`: the **same** inputs and the **same** comparison the shipped filter performs, returning
+the full roster with a per-unit `unlocked` flag instead of a cut-down list. Doc 12 §9's test bar
+calls for that function to *replace* the filter; it does not, deliberately, for one concrete reason
+— `availableBuildTracks` still has a real caller that wants the filter and not the classification:
+`BuildOverlay` threads it into `StagingModal` purely as `buildCost.unitCostFromTracks`'s unit→cost
+lookup table. Rewriting the shared function would have reached into the staging cost readout for no
+benefit, and would have meant editing that module's nine pre-existing tests. So `BuildOverlay` now
+resolves the roster twice — `catalogTracks` (unfiltered → Inventory) and `tracks` (filtered →
+Staging) — and both functions keep their own tests.
+
+**The two-path unlock rule, which is the one thing on this page that is easy to get plausibly
+wrong.** A unit is unlocked when **either**:
+
+1. `buildingLevels[track] >= unit.level` — the building path, the comparison the shipped filter has
+   always performed, and the one that covers all but two units in the game; **or**
+2. `technologyUnlockedUnits` contains its id — the technology path, `projectView.ts`'s projection
+   (Stream U2, doc 13 §4) of the engine's **own** second check: `ConstructionQuery.unitTypeUnlocked`
+   falls through to `technologyUnlockFor` over `Player.playAreaTechnologies`.
+
+**Zerg Guardian and Protoss Archon appear in NO `BuildingDef.unlocksUnit` at all** (`BLG-BG-070`/
+`080`). Path 1 alone therefore gets both units wrong in every Zerg and Protoss game, while looking
+entirely correct on screen — which is why both are tested **by name**, in
+`buildAvailability.test.ts` and again in `BuildingModal.units.test.tsx`, including the negative case
+that shows exactly what the one-path bug renders.
+
+Path 2 has a **roster** consequence as well as a flag one, and this is the part doc 12 §3.2 does not
+anticipate: because those two units hang off no building, `projectBuildTracks` (which walks
+`unlocksUnit`) cannot place them in any track — they are absent from `Catalog.buildTracks`
+*entirely*, so no per-track `unlocked` flag could ever describe them. `buildUnitRoster` therefore
+appends any technology-unlocked id that matched no track unit as its own trailing **Technology**
+section (`TECHNOLOGY_UNLOCK_GROUP`), named from `Catalog.units`. **Documented limit:** that section
+appears only once the unlocking technology is actually in play — the two units are not shown in a
+*locked* state beforehand, because nothing the client currently holds enumerates "the units this
+race *could* unlock by technology" ahead of owning the card (`Catalog.factionCardPool` is not
+projected — doc 13 §3). Inventing the roster entry to fill the gap would be the "shows everything at
+level 3" defect in a new costume. If the gap is worth closing, the fix is upstream, in doc 13 §3's
+`factionCardPool` accessor, not here.
+
+**§3.3 — the two greys, and the third one that deliberately does not exist.**
+
+| State | Source | Draggable? | Renders |
+|---|---|---|---|
+| **Locked** | `buildingLevels` vs `unit.level`, OR'd with `technologyUnlockedUnits` | **No** | `.build-model-tile--locked` — greyed + desaturated (the model included), hover highlight and grab cursor withheld, and a `.build-model-tile__hint` reading *"Requires Barracks 3"* |
+| **Unlocked** | same | **Yes, always** | Exactly as before — a normal tile |
+
+`ModelTile` gained `locked`/`hint`, both additive and defaulting to unset, so every pre-J3 call site
+renders byte-identically. A locked tile gets **no pointer handler at all** (not a disabled one), is
+`aria-disabled` and is out of the tab order. The hint is **printed catalog information** — the level
+the catalog itself says this unit hangs off — never a legality verdict; nothing anywhere on this
+page writes a hint derived from `legal`'s absence, because "you can't afford this" and "it isn't your
+turn" are rules the server declined to explain (hookup guide §3.1). And there is deliberately **no
+third "unlocked but not right now" grey**: the tile looks normal, the player may stage it, and the
+honest message arrives only if they try to submit.
+
+**§1.1.1 — draggability does not consult `legal`, and the predicate's signature is the guard.**
+`inventoryUnitDraggability({ unlocked })` (`buildAvailability.ts`) is extracted as a pure predicate
+rather than left as inline boolean algebra precisely so this decision is pinned by a test. It takes
+**one** argument key and has no `legal`/`buildableNow` parameter to pass — so re-adding a `legal`
+gate cannot be a one-line change, it has to widen the signature, which shows up in review. The
+component-level test presses a real pointer on a tile inside a real `BuildDragProvider` **with
+`legal` empty** and asserts the drag ghost appears for an unlocked unit and does not for a locked
+one. The submit boundary is untouched: dragging back *out* of Staging still resolves against `legal`
+in `placementDrag.ts`, and a no-candidate release still produces `liveGestures.ts`'s established
+honest toast.
+
+#### The Iteration-5 reversals this milestone actually performs
+
+§13.20 recorded all three of doc 12's reversals but implemented none of them (it was geometry only).
+Two of the three are **now built, on this page**, and are restated here in as-built terms so a later
+reader does not "fix" either back:
+
+1. **The track tabs are gone (`TrackTab`, `selectedTrackIndex`, `selectTrack` deleted).** Iteration
+   5's Units page showed one track at a time behind a three-way selector. The Inventory's whole
+   purpose is that you can *see what exists and what you have not unlocked*, which a one-track-at-a-
+   time view cannot express. The store fields are removed rather than left unused so there is no
+   orphan page state for a future reader to wire a tab strip back onto.
+2. **This page's roster comes from the catalog, not `legal`** — reversing Iteration 5 doc 09 §3.1's
+   *"the tile list is `legal`'s currently-offered commands, **never** the catalog."* That rule
+   remains correct and remains in force for every OTHER page in `BuildingModal.tsx`: pages 2 and 3
+   still source their tiles from `legal` (page 2's catalog rostering is M22's job, not this
+   milestone's). **This is not a return to the defect `buildAvailability.ts`'s header records.**
+   That live complaint was *"the available units are not correct, it always shows ALL units and all
+   buildings at level 3"* — i.e. *the player could not tell what they could build*. The fix's own
+   data (`Player.buildingLevels`) still answers that question here; it just drives an explicit
+   **locked state** instead of a filter, which is what the complaint actually asked for. The module
+   changed from **filtering** to *also* **classifying**, squarely within the charter its header
+   already claims.
+
+The third reversal (doc 12 §1.2 — local, manual page navigation) is **not** built here: this page
+is still reached through the derived `OverlayPage`, exactly as §13.15 describes. The page arrows,
+the local navigation state and the conditional Next Step of doc 12 §6 belong to the milestone that
+introduces the three-page navigator.
+
+**Not built here** (left for the sibling milestones, per doc 12's own split): the shared
+`<inPlay>/<total>` + cost readout (§5, M21) — the seam is the `.build-purchase-tile` wrapper around
+each `<ModelTile>` inside `UnitRosterGroup`, which is exactly how `PurchaseTile` already composes
+`<ImageTile> + <CostReadout>` on page 2, and every fact that readout needs (`unit.unitDefId` for its
+`Catalog.unitComponentCounts` key and its `state.units` filter, `unit.cost` for the price) is
+already threaded to that point; page 2's catalog rostering and "Max Level" (§4, M22); page 3 (§7,
+M23); the page navigator (§6); and the `BuildingModal` → `InventoryPanel` / `build-modal__*` →
+`inventory__*` rename, declined here for the same reason §13.20 declined it — a wholesale rename
+touching four page bodies and every class in `BuildOverlay.css` would bury the one thing this diff
+is about.
+
+**One thing to watch, recorded rather than fixed.** Showing the whole roster at once means one R3F
+`<Canvas>` per unit tile — up to 9 for a full three-track race, plus the Staging canvas and the map,
+where the old single-track view mounted at most 3. That is within the browser's live-WebGL-context
+budget today and nothing regressed in use, but it is the page's one scaling risk, and `ModelTile` is
+the single place a static thumbnail would swap in if it ever bites.
+
+**Tests**: `src/hud/build/buildAvailability.test.ts` — 23 new pure cases beside the nine pre-existing
+`availableBuildTracks` ones (untouched): full-roster shape and grouping, both unlock paths
+independently, Guardian and Archon by name in three configurations plus the one-path negative, the
+`Requires <building> <level>` hint's exact text, the honest-absence of a cost for a
+technology-unlocked unit, and `inventoryUnitDraggability`'s two cases plus its one-argument
+signature. `src/hud/build/BuildingModal.units.test.tsx` (new, jsdom) — 12 render cases: all three
+sections present with no tab control anywhere, the full roster rendering with an **empty** `legal`,
+the greyed set and its hints, the locked tile's `aria-disabled`/tab-order, real pointer-driven
+drag-start on an unlocked tile and its absence on a locked one, and Guardian rendering unlocked from
+`technologyUnlockedUnits` alone. It stubs `@react-three/fiber`'s `<Canvas>` at the module boundary —
+jsdom has no WebGL context, which is exactly why the two pre-existing `BuildingModal` render tests
+pass an empty `tracks` array and never exercise this page; every element asserted on is
+`ModelTile`'s own plain DOM, outside the canvas, and nothing in the drag path is mocked.
+
+**Mock mode**: unchanged in kind. It has no `technologyUnlockedUnits` and its `buildingLevels` is
+whatever the mock seed carries, so the page renders the mock roster with the same locked/unlocked
+classification the live one gets — an honest empty page where the mock catalog is empty, per doc 12
+§8. No mock fixture was hand-authored to fill it.
+
+---
 
 ---
 
