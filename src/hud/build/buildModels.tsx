@@ -257,10 +257,13 @@ export function ModelView({
   /** `kind: 'module'` only — which of the three base-game module types. */
   moduleType?: ModuleType
   /** `kind: 'technology'` only (Iteration 6, doc 10 §4/§8) — the resolved on-disk card art, when a
-   *  verified one exists. **Nothing supplies it today**: the technology art manifest is a sibling
-   *  stream's deliverable, and until it lands the parked technology renders the untextured
-   *  faction-colored model rather than a guessed (possibly broken) image. This prop IS that stream's
-   *  drop-in point — see the `technology` branch below. */
+   *  verified one exists. Supplied by `StagingCanvas`'s `ParkedItem` (Stream H4, doc 10 §8.0),
+   *  which resolves `item.technologyId` (a `techName`) through `catalog.technologyCardIds` to a
+   *  `CardId`, then that id's `art` off `catalog.cards` — the same `technologyCardArtById` lookup
+   *  `projectCatalog.ts` merges into every card's `art`. A design with no verified manifest entry,
+   *  or mock mode (which has no live catalog scan), still resolves to `undefined` here, and the
+   *  `technology` branch below renders the untextured faction-colored model rather than a guessed
+   *  (possibly broken) image — never a regression, only ever an upgrade over the placeholder. */
   technologyArt?: string
 }) {
   if (kind === 'transport') {
@@ -313,13 +316,12 @@ export function ModelView({
     // [Iteration 6, Stream H2 — doc 10 §4] A parked technology renders the same flat quad shape as
     // the three marker families above, on the square model.
     //
-    // **ART SEAM (doc 10 §8, a sibling stream).** `textureUrl` is `technologyArt ?? null`, and no
-    // caller passes `technologyArt` yet: this repo has no verified technology-card art on disk, and
+    // **ART SEAM, now filled (Stream H4, doc 10 §8.0).** `textureUrl` is `technologyArt ?? null` —
+    // `StagingCanvas`'s `ParkedItem` resolves and threads it through (see this prop's own doc
+    // comment above). A design with no verified art (or mock mode) still passes `undefined`, and
     // `PackedMarker`'s `null` branch renders the faction-colored model with NO texture load
-    // attempted at all — never a broken image (hookup guide §1.4). When the technology art manifest
-    // lands, its lookup is the ONLY change needed here: resolve it in `StagingCanvas`'s `ParkedItem`
-    // (which already reads the catalog per item) and thread it in as `technologyArt`. Nothing else
-    // in this branch, or in any caller, has to move.
+    // attempted at all — never a broken image (hookup guide §1.4). This branch itself did not
+    // change; only its caller now has something real to pass.
     return (
       <Suspense fallback={null}>
         <PackedMarker

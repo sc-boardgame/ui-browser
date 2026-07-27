@@ -6,6 +6,7 @@ import type { Race } from '../../engine/types'
 import { projectCatalog, EVENT_CARD_ID_OFFSET, uiEventCardId, uiRaceToWireRace, wireRaceToUiRace } from './projectCatalog'
 import { sampleCatalog } from './__fixtures__/sampleWireView'
 import { mockCatalog } from '../../engine/fixtures/catalog'
+import { combatCardArt } from './cardArtManifest'
 import { UNIT_MODEL_DEFS } from '../../scene/map/tokens/unitModels'
 import { wireUnitTypeToDefId } from './unitTypeDefId'
 
@@ -56,9 +57,73 @@ describe('projectCatalog', () => {
     })
   })
 
-  it('never resolves art for a Technology card sharing the same factionCardPool entry', () => {
+  /**
+   * Iteration 6, Stream H3/H4 (doc `.../iteration6/10-technology-purchase.md` §8.0) wired
+   * `technologyCardArtById` in, merged into the SAME `art` field `combatCardArtById` (Bug B, above)
+   * populates. That legitimately changes this test's outcome: id 31 ('Bunker') is a real base-game
+   * technology, and `jimraynor` (RAYNOR's own leader) is the terran source leader
+   * `technologyArtManifest.ts` verified 'Bunker' against, so it now resolves real technology art.
+   *
+   * **What must NOT change, and is re-pinned here rather than merely asserted away**: the ORIGINAL
+   * bug this test guarded (a technology card silently inheriting a COMBAT card's art because both
+   * ride the same `factionCardPool` entry) is a property of `combatCardArtById`/`combatCardArt`
+   * specifically, not of "does this card have art at all". That guarantee is independently pinned by
+   * `cardArtManifest.test.ts`'s own `combatCardArt('jimraynor', 'Bunker')` → `undefined` case
+   * ("degrades to undefined for a non-combat printed name (Technology/Event cards)") — a test this
+   * change does not touch, proven not to depend on `technologyCardArtById` existing at all (it calls
+   * the combat manifest directly). This test re-asserts that same fact inline, plus proves the art
+   * that DOES resolve is the technology path, never the combat one.
+   */
+  it('resolves a Technology card via the technology-art manifest, never the combat-card manifest, even though it shares a factionCardPool entry with a combat card', () => {
     const c = projectCatalog(catalog)
-    expect(c.cards[cardId(31)].art).toBeUndefined()
+    // The original Bug B guarantee, unaffected by this stream's wiring: 'Bunker' is not one of
+    // jimraynor's 18 real combat-card designs, so the COMBAT resolution path still yields nothing
+    // for it.
+    expect(combatCardArt('jimraynor', 'Bunker')).toBeUndefined()
+    // The NEW, deliberate resolution: id 31 = 'Bunker', a TechnologyCard riding in RAYNOR's
+    // factionCardPool right behind combat card 30 — now resolves via the SEPARATE technology-art
+    // manifest (doc 10 §8.0), matched by printed name against TECHNOLOGY_ART_ENTRIES.
+    expect(c.cards[cardId(31)].art).toBe('/assets/cards/technology/terran/bunker.jpg')
+    expect(c.cards[cardId(31)].art).not.toMatch(/\/cards\/combat\//)
+  })
+
+  /**
+   * The negative case doc 10 §8.2 requires: a technology whose printed name is NOT one of the 36
+   * hand-verified base-game designs must still degrade to `art: undefined` — never a guessed,
+   * possibly-broken path — even though it rides in a real `factionCardPool` entry the resolver
+   * walks. Pins the SAME "never guess" contract `combatCardArtById` already has, now for the
+   * technology sibling.
+   */
+  it('leaves art undefined for a Technology card whose printed name has no manifest entry, even when it rides a real factionCardPool entry', () => {
+    const raw: CatalogJson = {
+      schemaVersion: 16,
+      cards: [
+        { kind: 'TechnologyCard', id: 99, printedName: 'Not A Real Technology', techName: 'Not A Real Technology', cost: { mineral: 0, gas: 0 }, outcome: { kind: 'PermanentPlayAreaEffect' }, cardText: '' },
+      ],
+      units: [],
+      planets: [],
+      normalOrderTokenCounts: [],
+      specialOrderTokenCounts: [],
+      buildings: [],
+      workers: [],
+      transports: [],
+      bases: [],
+      modules: [],
+      resourceCards: [],
+      permanentResources: [],
+      eventCards: [],
+      combatCardHandLimit: [],
+      ordersPerRound: 0,
+      factionCardPool: [{ id: 'RAYNOR', value: [99] }],
+      startingUnits: [],
+      startingWorkers: [],
+      startingTransports: [],
+      eventDeckRemovalCounts: [],
+      moduleSpaceLimit: [],
+      specialVictoryObjectives: [],
+    }
+    const c = projectCatalog(new CatalogIndex(raw))
+    expect(c.cards[cardId(99)].art).toBeUndefined()
   })
 
   it('namespaces event cards so they never collide with a real combat CardId', () => {
@@ -690,5 +755,26 @@ describe('projectCatalog technologyCardIds (doc 10 §5.1)', () => {
 
   it('mock mode carries an empty map (the Technology page is live-only, doc 10 §10)', () => {
     expect(mockCatalog.technologyCardIds).toEqual({})
+  })
+})
+
+describe('projectCatalog — play-area technology CardIds (doc 10 §9.2 item 3)', () => {
+  /**
+   * `LocalPlayerState.playAreaTechnologies` (a NEW field, Stream H3) carries `CardId`s straight
+   * off the wire — `<TechnologiesInPlay>` feeds them directly into `<Card id={…}>`, reading through
+   * the SAME `Catalog.cards` map every other card kind already shares. Unlike event cards
+   * (`uiEventCardId`/`EVENT_CARD_ID_OFFSET`), a technology `CardId` needs no namespacing: it
+   * arrives in the same `catalog.raw.cards` list as combat cards, with its own native id, so this
+   * pins that a play-area technology's id (a) resolves to a real `CardDef` and (b) can never
+   * collide with the namespaced event range.
+   */
+  it('a technology CardId resolves to exactly one CardDef, with no collision against combat/event ids', () => {
+    const c = projectCatalog(catalog)
+    // id 31 = 'Bunker', a TechnologyCard riding in RAYNOR's factionCardPool right behind combat
+    // card 30 — the same shared pool entry, but a completely distinct CardId, resolving to its
+    // own CardDef through the ordinary flat `cards` map (no offset, no second lookup).
+    expect(c.cards[cardId(31)]).toMatchObject({ id: 31, name: 'Bunker' })
+    expect(cardId(31)).not.toBe(cardId(30)) // distinct from the combat card sharing its pool entry
+    expect(31).toBeLessThan(EVENT_CARD_ID_OFFSET) // distinct namespace from any event-card id
   })
 })

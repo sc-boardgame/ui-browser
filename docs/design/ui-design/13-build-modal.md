@@ -1356,7 +1356,68 @@ on this page for the same reason. Everything else about the three Build pages is
 
 The technology art manifest and the `prep-assets` copy step (doc 10 §8), and play-area technologies
 (doc 10 §9) — both separate milestones, both landable after this one, and the purchase flow is
-complete and demoable without either.
+complete and demoable without either. **Both have since landed**: the manifest itself in Stream H4
+(all 36 base-game designs verified), then wired into `projectCatalog.ts`'s `art` resolution and
+play-area rendering built in Stream H3 — see §13.18 below and `ui-design/05-card-display-model.md`'s
+Technology-card art section for what changed once the seam described in point 2 above stopped being
+a no-op.
+
+### 13.18 Iteration 6, Stream H3 — play-area technologies render after purchase
+
+§13.17 built the purchase flow end to end but explicitly left the *consequence* of a permanent-
+effect purchase unbuilt (see that section's "Not built here"). This section closes it (doc
+`.../iteration6/10-technology-purchase.md` §9): a purchased technology whose outcome is a permanent
+play-area effect appears next to the event cards in the bottom bar, on the next re-seed, with no
+placement gesture to build — buying it (§13.17) is the whole interaction.
+
+**The contract, straight through, with no classification anywhere in the client.**
+`LocalPlayerState` gains `playAreaTechnologies: CardId[]`, sitting beside `eventCardsInPlay`
+(`src/engine/types.ts`). `projectView.ts`'s `projectLocalPlayer` maps the wire
+`Player.playAreaTechnologies` through **verbatim** — same order, no dedup, no filter — right next to
+where it already builds `eventCardsInPlay`. This is deliberately the ENTIRE derivation:
+
+> The engine already decided which cards live in the play area. The client's only job is to render
+> the list it is handed. `catalog.raw.cards`' `TechnologyCard.outcome` DOES carry a
+> `PermanentPlayAreaEffect` kind — and a sibling derivation two lines above this one
+> (`technologyUnlockedUnits`) already reads that same `outcome` for an unrelated question (which
+> UNITS a technology unlocks to build). It would be easy to reach for the same field here to decide
+> *placement* instead of reading `playAreaTechnologies` — that is exactly the client-side rulebook
+> doc 10 §9.1 rules out by name, and it would silently break the day an effect moves a card for a
+> reason the client can't see. Nothing in this stream's diff inspects `outcome`/`TechnologyOutcome`
+> to decide where a card is rendered; the acceptance line is literally "no client-side reading of
+> `TechnologyOutcome` to decide that."
+
+Because this widens the frozen `PlayerView` contract, the mock fixtures move in the **same commit**
+per the hookup guide's lockstep rule: `engine/fixtures/playerView.ts` seeds two technology-in-play
+ids (200-range, distinct from the combat/event ranges already in that file), and
+`engine/fixtures/catalog.ts` gains matching `CardDef` entries (no `art` — mock has no live catalog
+scan or manifest wiring, so these correctly render `<Card>`'s placeholder face, the same
+honest-absence fallback every other art-less mock card already uses).
+
+**Render — a new sibling, not a widened `EventCardsInPlay`.** `src/hud/bottom/TechnologiesInPlay.tsx`
+is `EventCardsInPlay.tsx`'s shape exactly (`<Card width={CARD_W_INPLAY}>` per id, same read-only,
+hover-enlarge-via-`<Card>` contract) reading `localPlayer.playAreaTechnologies` instead. It is a new
+file rather than a `kind` prop on `EventCardsInPlay` because that component's name, `aria-label` and
+doc comment are event-specific — two lists with different semantics reading through one component is
+exactly how a display grows a prop it shouldn't need. `BottomBar.tsx` mounts it immediately to the
+right of `<EventCardsInPlay>`, across a divider — "next to the cards already shown there", the
+nearest existing system to what the brief described (there is no other technology-in-play display in
+this repo). `<EventCardsInPlay>` keeps the growing flex-spacer role; `<TechnologiesInPlay>` is
+fixed-width so the two don't compete for the same space.
+
+**Tests**: `projectView.test.ts` pins verbatim pass-through (including a duplicate-id case proving
+there is deliberately no dedup, unlike `technologyUnlockedUnits`); `fixtures.test.ts` extends its
+"every `<kind>` id resolves in the catalog" pattern to `playAreaTechnologies`, so mock mode is
+provably rendering something real, not silently empty; `projectCatalog.test.ts` pins that a
+play-area technology's `CardId` resolves to exactly one `CardDef` sharing the ordinary flat `cards`
+map, with no collision against the namespaced event-card range — the id-space pin doc 10 §9.2 item 3
+asks for, this stream's version of the Iteration-4 id-space postmortem's defence.
+
+**Art.** Since `<TechnologiesInPlay>` reuses `<Card>` (like `<EventCardsInPlay>`), a play-area
+technology automatically shows real card art wherever `projectCatalog.ts`'s `art` resolution finds
+one for it — the same `technologyCardArtById` wiring §13.17's "art seam" pointed at, landed
+alongside this section (doc 10 §8.0, `ui-design/05-card-display-model.md`'s Technology-card art
+section). A design with no verified art still renders `<Card>`'s placeholder face, live or mock.
 
 ---
 

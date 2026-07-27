@@ -470,6 +470,17 @@ export interface LocalPlayerState {
   resourceCards: ResourceCardState[]
   hand: CardId[] // face-up to the local player (combat-card art)
   eventCardsInPlay: CardId[]
+  // NEW (Iteration 6, Stream H3, doc `.../iteration6/10-technology-purchase.md` §9) — CardIds of
+  // purchased technologies with a permanent play-area effect, currently sitting on the table.
+  // Straight off the wire `Player.playAreaTechnologies` (never redacted for the owning player,
+  // unlike the sibling `technologyDeck` — api-reference.md §7/§8.3), mapped through verbatim by
+  // `projectView.ts`'s `projectLocalPlayer`, right beside `eventCardsInPlay` above. Rendered by
+  // `hud/bottom/TechnologiesInPlay.tsx`. **The client never inspects a technology's `outcome`/
+  // `TechnologyOutcome` to decide whether it belongs here** — doc 10 §9.1 is explicit that this
+  // field IS the placement decision, already made server-side; classifying by outcome kind would
+  // be a client-side rulebook (hookup guide §3.1) that breaks the day an effect moves a card for a
+  // reason the client can't see.
+  playAreaTechnologies: CardId[]
   drawCount: number
   discardCount: number
   /** Optional: id of the top discard card, if the engine exposes one (it may not — a

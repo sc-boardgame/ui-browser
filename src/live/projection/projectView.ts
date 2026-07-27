@@ -734,12 +734,22 @@ function projectLocalPlayer(
     })
     .map((c) => cardId(uiEventCardId(c.id)))
 
+  // ── play-area technologies (Iteration 6, Stream H3, doc 10 §9): the wire `Player.
+  // playAreaTechnologies` mapped straight through — verbatim order, no dedup, no filtering. This
+  // projection NEVER reads `catalog.technologyOutcome` to decide whether an id belongs here; the
+  // sibling `technologyUnlockedUnitsSet` derivation above also reads `playAreaTechnologies`, but
+  // for a different question entirely (which UNITS are buildable), not placement. Card ids here
+  // share the ordinary `catalog.cards` id space (§9.2 item 3) — no offset, unlike the separate
+  // event-card namespace `uiEventCardId` exists for.
+  const playAreaTechnologies = (me?.playAreaTechnologies ?? []).map((c) => cardId(c))
+
   const localPlayer: LocalPlayerState = {
     buildableUnits,
     moduleSlots,
     resourceCards,
     hand: (me?.hand ?? []).map((c) => cardId(c)), // own hand full; others' zeroed server-side
     eventCardsInPlay,
+    playAreaTechnologies,
     drawCount: combatCardDrawPileSizes.get(wire.player) ?? 0,
     // discardCount: the discard pile IS public/face-up (unlike the draw pile above), so its wire
     // `discardPile` array is the real, un-redacted contents for every viewer — `.length` is correct.
