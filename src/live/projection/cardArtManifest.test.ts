@@ -27,6 +27,14 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 const UI_BROWSER_ROOT = resolve(__dirname, '..', '..', '..')
 const ASSETS_SRC = resolve(UI_BROWSER_ROOT, '..', 'assets', 'main')
 const PUBLIC_ASSETS = resolve(UI_BROWSER_ROOT, 'public', 'assets')
+const HAS_ASSETS_SRC = existsSync(ASSETS_SRC)
+if (!HAS_ASSETS_SRC) {
+  console.warn(
+    `::warning::art-source repo (${ASSETS_SRC}) not checked out — skipping the on-disk source-dir `
+    + 'cross-check in src/live/projection/cardArtManifest.test.ts (manifest-shape and public-path '
+    + 'checks still run)',
+  )
+}
 
 describe('isCombatCardLeader', () => {
   it('accepts every real leader slug', () => {
@@ -50,15 +58,20 @@ describe('combatCardArt', () => {
   })
 })
 
-describe('COMBAT_CARD_ART_MANIFEST matches the on-disk source directory', () => {
+describe.skipIf(!HAS_ASSETS_SRC)('COMBAT_CARD_ART_MANIFEST matches the on-disk source directory (requires ../assets)', () => {
   for (const leader of COMBAT_CARD_LEADERS) {
     const dir = resolve(ASSETS_SRC, ...COMBAT_CARD_SOURCE_DIR[leader].split('/'), 'cards', 'combat')
-    const onDiskFiles = new Set(readdirSync(dir))
+    // Lazily computed (and memoized) rather than at describe-body scope: `describe.skipIf` still
+    // calls this callback during collection to register its skipped children, so a `readdirSync`
+    // here would throw even when assets are absent. Deferring it into the `it()` body means it
+    // only ever runs when the suite is actually going to execute.
+    let onDiskFilesCache: Set<string> | undefined
+    const onDiskFiles = () => (onDiskFilesCache ??= new Set(readdirSync(dir)))
 
     it(`${leader}: source dir has at least the ${COMBAT_CARDS_PER_RACE} real ordinals on disk`, () => {
       for (let n = 1; n <= COMBAT_CARDS_PER_RACE; n++) {
         const file = combatCardSourceFile(leader, n)
-        expect(onDiskFiles.has(file), `${leader}: missing source file ${file}`).toBe(true)
+        expect(onDiskFiles().has(file), `${leader}: missing source file ${file}`).toBe(true)
       }
     })
 

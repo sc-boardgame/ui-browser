@@ -19,6 +19,14 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 const UI_BROWSER_ROOT = resolve(__dirname, '..', '..', '..')
 const RESOURCES_DIR = resolve(UI_BROWSER_ROOT, '..', 'assets', 'main', 'shared', 'cards', 'Resources')
 const PUBLIC_ASSETS = resolve(UI_BROWSER_ROOT, 'public', 'assets')
+const HAS_ASSETS_SRC = existsSync(RESOURCES_DIR)
+if (!HAS_ASSETS_SRC) {
+  console.warn(
+    `::warning::art-source repo (${RESOURCES_DIR}) not checked out — skipping the on-disk `
+    + 'source-file cross-check in src/live/projection/resourceArtManifest.test.ts (manifest-shape '
+    + 'and public-path checks still run)',
+  )
+}
 
 describe('resourceArtSlug', () => {
   it('lowercases and hyphenates spaces', () => {
@@ -77,20 +85,28 @@ describe('RESOURCE_ART_ENTRIES', () => {
   })
 })
 
-describe('RESOURCE_ART_ENTRIES source files exist on disk', () => {
-  const onDiskFiles = new Set(readdirSync(RESOURCES_DIR))
+describe.skipIf(!HAS_ASSETS_SRC)('RESOURCE_ART_ENTRIES source files exist on disk (requires ../assets)', () => {
+  // Lazily computed (and memoized) rather than at describe-body scope: `describe.skipIf` still
+  // calls this callback during collection to register its skipped children, so a `readdirSync`
+  // here would throw even when assets are absent. Deferring it into `it()` bodies means it only
+  // ever runs when the suite is actually going to execute.
+  let onDiskFilesCache: Set<string> | undefined
+  function onDiskFiles(): Set<string> {
+    if (!onDiskFilesCache) onDiskFilesCache = new Set(readdirSync(RESOURCES_DIR))
+    return onDiskFilesCache
+  }
 
   it('finds files on disk (sanity — catches a bad path silently returning empty)', () => {
-    expect(onDiskFiles.size).toBeGreaterThan(0)
+    expect(onDiskFiles().size).toBeGreaterThan(0)
   })
 
   for (const entry of RESOURCE_ART_ENTRIES) {
     it(`${entry.uiPlanetId} area${entry.areaIndex}: "${entry.sourceBaseName}.jpg" (+ _depleted) exist`, () => {
-      expect(onDiskFiles.has(`${entry.sourceBaseName}.jpg`), `missing ${entry.sourceBaseName}.jpg`).toBe(
+      expect(onDiskFiles().has(`${entry.sourceBaseName}.jpg`), `missing ${entry.sourceBaseName}.jpg`).toBe(
         true,
       )
       expect(
-        onDiskFiles.has(`${entry.sourceBaseName}_depleted.jpg`),
+        onDiskFiles().has(`${entry.sourceBaseName}_depleted.jpg`),
         `missing ${entry.sourceBaseName}_depleted.jpg`,
       ).toBe(true)
     })
