@@ -42,6 +42,7 @@ const emptyLocalPlayer: LocalPlayerState = {
   resourceCards: [],
   hand: [],
   eventCardsInPlay: [],
+  playAreaTechnologies: [],
   drawCount: 0,
   discardCount: 0,
   workers: { available: 0, unavailable: 0 },

@@ -371,6 +371,13 @@ export const mockPlayerView: PlayerView = {
     resourceCards,
     hand: [0, 1, 2, 3, 4, 5, 6].map(cardId),
     eventCardsInPlay: [101, 102, 103].map(cardId),
+    // Iteration 6, Stream H3 (doc 10 §9.2): a couple of hand-authored technology-in-play entries
+    // so mock mode actually renders the region (`TechnologiesInPlay.tsx`) rather than leaving it
+    // permanently empty and untested visually — hookup guide §1.2's frozen-contract lockstep rule
+    // ("extend the fixtures in the same commit, or mock mode renders an empty region forever").
+    // Ids live in their own small range (200+), distinct from the combat (0-6) and event (101-103)
+    // ranges above — see `fixtures/catalog.ts`'s matching `TECHNOLOGY_CARD_NAMES` entries.
+    playAreaTechnologies: [201, 202].map(cardId),
     drawCount: 9,
     discardCount: 3,
     // Mockup shows a reference card face on the discard pile — reuse a combat card art

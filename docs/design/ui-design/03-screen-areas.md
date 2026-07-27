@@ -43,8 +43,8 @@ necessity — once in CSS, once in TS — kept in sync by convention, not by a s
 - **Geometry**: `position: fixed; left: 0; bottom: 0; width: 100vw; height: var(--bottom-h)`, `pointer-events: auto`.
 - **Layout** (`src/hud/bottom/BottomBar.tsx`): a flex row —
   `[FactionPanel][BuildableUnits][ModuleSlots]` (left cluster) → flex spacer →
-  `[ResourceSummaryPanel][divider][EventCardsInPlay]` → `[CardHand][DrawDiscardPiles]` (right
-  cluster). **Iteration
+  `[ResourceSummaryPanel][divider][EventCardsInPlay][divider][TechnologiesInPlay]` →
+  `[CardHand][DrawDiscardPiles]` (right cluster). **Iteration
   2** pulled `ResourceCards` and `CardHand` out of this row entirely (see below) — the bar shrank
   and lost the divider that used to separate `ResourceCards` from `ModuleSlots`. **Iteration 2.1
   moved `CardHand` back into this row** — a compact inline slot in the right cluster, between
@@ -53,7 +53,11 @@ necessity — once in CSS, once in TS — kept in sync by convention, not by a s
   `ResourceSummaryPanel` back into this row too** — reversing Iteration 3's choice to make it a
   fixed top-of-map overlay; a **follow-up placed it to the LEFT of `EventCardsInPlay`** (panel,
   then its divider, then the event cards) per maintainer feedback (see "Resource summary panel"
-  below for why and what changed).
+  below for why and what changed). **Iteration 6, Stream H3** (doc
+  `.../iteration6/10-technology-purchase.md` §9) added `TechnologiesInPlay` immediately to the
+  RIGHT of `EventCardsInPlay`, across its own divider — a purchased technology with a permanent
+  play-area effect, rendered read-only exactly like an event card (see §13.18 of "The build
+  modal").
 - **Segments and files**:
 
   | Segment | File | Renders |
@@ -62,6 +66,7 @@ necessity — once in CSS, once in TS — kept in sync by convention, not by a s
   | Buildable units | `src/hud/bottom/BuildableUnits.tsx` | `[PLACEHOLDER]` tiles, one per `localPlayer.buildableUnits`, resolved through `catalog.units`; non-interactive in mock mode (live mode adds a drag-to-build affordance per tile, unrelated to the Build button below — see [`12-live-map.md`](./12-live-map.md) §12.4.6). Also renders the **Build** button (building-modal task) — see "The build modal" below |
   | Module slots | `src/hud/bottom/ModuleSlots.tsx` | `[PLACEHOLDER]` `<SlotBox filled?>` grid from `localPlayer.moduleSlots` |
   | Event cards in play | `src/hud/bottom/EventCardsInPlay.tsx` | `<Card>` (real card model) per `localPlayer.eventCardsInPlay`, width `CARD_W_INPLAY = 72`px (iter. 2 bump, was 56) |
+  | Technologies in play | `src/hud/bottom/TechnologiesInPlay.tsx` | (Iteration 6, Stream H3) `<Card>` per `localPlayer.playAreaTechnologies` — the server's own list; the client never inspects a technology's `outcome` to decide placement (doc 10 §9.1). Same width as event cards in play, fixed-width (not the flex spacer) |
   | Resource summary panel | `src/hud/bottom/ResourceSummaryPanel.tsx` | (iter. 3.1, moved inline — see below) compact 4-field summary (unavailable workers / worker pool / crystal / gas); click opens the detail `<Modal>` |
   | Hand | `src/hud/bottom/CardHand.tsx` | (iter. 2.1, back inline) compact, heavily-overlapped fan of `<Card>`s for `localPlayer.hand`, capped to ~8vw wide at rest; click a card to persistently enlarge it — see §5 "The hand" |
   | Draw/discard piles | `src/hud/bottom/DrawDiscardPiles.tsx` | `<CardBack count={drawCount}>`; discard is `<Card>` if `discardTopId` is set, else `<CardBack count={discardCount}>`; width `CARD_W_DRAW_DISCARD = 68`px (iter. 2 bump, was 54) |

@@ -431,6 +431,23 @@ describe('projectView — local player (bottom bar)', () => {
     expect(local().eventCardsInPlay).toEqual([EVENT_CARD_ID_OFFSET + 5, EVENT_CARD_ID_OFFSET + 20])
   })
 
+  // ── Iteration 6, Stream H3 (doc `.../iteration6/10-technology-purchase.md` §9.2 item 2): the
+  // wire `Player.playAreaTechnologies` mapped straight through, right beside `eventCardsInPlay`
+  // above — a one-field addition, no new traversal, no dedup (unlike `technologyUnlockedUnits`
+  // below, which asks a DIFFERENT question over the same wire field).
+
+  it('defaults to an empty array when the player owns no play-area technologies', () => {
+    expect(local().playAreaTechnologies).toEqual([])
+  })
+
+  it('projects playAreaTechnologies straight through, verbatim order, no dedup', () => {
+    const view = sampleWireView()
+    const raynor = view.state.players.find((e) => e.key === 'raynor')!.value
+    raynor.playAreaTechnologies = [31, 40, 41, 40] // duplicate 40 proves NO dedup at this field
+    const { view: projected } = run(view)
+    expect(projected.localPlayer.playAreaTechnologies).toEqual([31, 40, 41, 40])
+  })
+
   // ── Iteration 6, Stream U2 (doc 13 §4): the real per-type module counts `moduleSlots` above
   // collapses to a boolean. A NEW sibling field — proven against the SAME fixture data
   // (`moduleCounts: [entry('SUPPLY', 1), entry('AIR_SUPPORT', 2)]`) the `moduleSlots` test above

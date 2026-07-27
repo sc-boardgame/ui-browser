@@ -61,6 +61,16 @@ const EVENT_CARD_NAMES: Record<number, string> = {
   103: 'Air Support', // phase 2
 }
 
+// --- technology cards (play area) — Iteration 6, Stream H3 (doc 10 §9.2). Mock mode has no
+// live catalog scan and no art manifest wiring (that's `projectCatalog.ts`'s job, live-only), so
+// these render `<Card>`'s data-driven placeholder face (`art` left unset) — the same honest
+// fallback every other art-less card in this fixture already uses. Ids in their own 200+ range,
+// matching `fixtures/playerView.ts`'s `playAreaTechnologies` entries.
+const TECHNOLOGY_CARD_NAMES: Record<number, string> = {
+  201: 'Bunker',
+  202: 'Siege Mode',
+}
+
 const cards: Record<number, CardDef> = {}
 for (const [idStr, name] of Object.entries(COMBAT_CARD_NAMES)) {
   const id = Number(idStr)
@@ -69,6 +79,10 @@ for (const [idStr, name] of Object.entries(COMBAT_CARD_NAMES)) {
 for (const [idStr, name] of Object.entries(EVENT_CARD_NAMES)) {
   const id = Number(idStr)
   cards[id] = { id: cardId(id), name, art: `/assets/cards/event/${id}.jpg` }
+}
+for (const [idStr, name] of Object.entries(TECHNOLOGY_CARD_NAMES)) {
+  const id = Number(idStr)
+  cards[id] = { id: cardId(id), name }
 }
 
 // --- planets meta (name + 2D face texture; model is derived from directions, see scene/constants.ts) ---

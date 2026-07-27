@@ -692,3 +692,24 @@ describe('projectCatalog technologyCardIds (doc 10 §5.1)', () => {
     expect(mockCatalog.technologyCardIds).toEqual({})
   })
 })
+
+describe('projectCatalog — play-area technology CardIds (doc 10 §9.2 item 3)', () => {
+  /**
+   * `LocalPlayerState.playAreaTechnologies` (a NEW field, Stream H3) carries `CardId`s straight
+   * off the wire — `<TechnologiesInPlay>` feeds them directly into `<Card id={…}>`, reading through
+   * the SAME `Catalog.cards` map every other card kind already shares. Unlike event cards
+   * (`uiEventCardId`/`EVENT_CARD_ID_OFFSET`), a technology `CardId` needs no namespacing: it
+   * arrives in the same `catalog.raw.cards` list as combat cards, with its own native id, so this
+   * pins that a play-area technology's id (a) resolves to a real `CardDef` and (b) can never
+   * collide with the namespaced event range.
+   */
+  it('a technology CardId resolves to exactly one CardDef, with no collision against combat/event ids', () => {
+    const c = projectCatalog(catalog)
+    // id 31 = 'Bunker', a TechnologyCard riding in RAYNOR's factionCardPool right behind combat
+    // card 30 — the same shared pool entry, but a completely distinct CardId, resolving to its
+    // own CardDef through the ordinary flat `cards` map (no offset, no second lookup).
+    expect(c.cards[cardId(31)]).toMatchObject({ id: 31, name: 'Bunker' })
+    expect(cardId(31)).not.toBe(cardId(30)) // distinct from the combat card sharing its pool entry
+    expect(31).toBeLessThan(EVENT_CARD_ID_OFFSET) // distinct namespace from any event-card id
+  })
+})

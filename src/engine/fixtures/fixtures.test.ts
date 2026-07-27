@@ -223,6 +223,16 @@ describe('CardId references resolve in the catalog', () => {
     }
   })
 
+  // Iteration 6, Stream H3 (doc `.../iteration6/10-technology-purchase.md` §9.3): the frozen-
+  // contract lockstep rule — a `playAreaTechnologies` entry with no matching `mockCatalog.cards`
+  // entry would render `TechnologiesInPlay.tsx`'s region with a card `<Card>` can't resolve,
+  // silently doing nothing rather than proving the region actually renders in mock mode.
+  it('every play-area-technology id resolves', () => {
+    for (const id of mockPlayerView.localPlayer.playAreaTechnologies) {
+      expect(mockCatalog.cards[id], `play-area technology ${id} has no catalog entry`).toBeDefined()
+    }
+  })
+
   it('discardTopId, if present, resolves in the catalog', () => {
     // LocalPlayerState.discardTopId is optional (Phase 7 addition) — the engine may
     // legitimately expose only a `discardCount` and no top-card id, in which case

@@ -2,8 +2,14 @@
  * Area 2 — Bottom bar (docs .../05-component-specs.md §2, .../03-layout-system.md §1).
  * Full width, `--bottom-h` tall, `pointer-events: auto`, dark chrome. Horizontal flex
  * row left->right: [FactionPanel][BuildableUnits][ModuleSlots] (left cluster) ...
- * [ResourceSummaryPanel] ... flex spacer / [EventCardsInPlay] ... [CardHand]
+ * [ResourceSummaryPanel] ... flex spacer / [EventCardsInPlay] [TechnologiesInPlay] ... [CardHand]
  * [DrawDiscardPiles] (right cluster).
+ *
+ * `<TechnologiesInPlay>` (Iteration 6, Stream H3, doc `.../iteration6/10-technology-purchase.md`
+ * §9) sits immediately right of `<EventCardsInPlay>` — "next to the cards already shown there",
+ * the nearest existing system to what the brief asked for (that doc's own assumption note).
+ * `<EventCardsInPlay>` keeps the growing flex-spacer role (`flex: 1 1 auto`);
+ * `<TechnologiesInPlay>` is fixed-width (`flex: 0 0 auto`) so the two don't compete for space.
  *
  * Iteration 2 (docs .../iteration2/04-resources-and-faction-ui.md §1): `<ResourceCards>`
  * moved out of this left cluster (superseded by `<ResourceSummaryPanel>` below).
@@ -27,6 +33,7 @@ import { FactionPanel } from './FactionPanel'
 import { BuildableUnits } from './BuildableUnits'
 import { ModuleSlots } from './ModuleSlots'
 import { EventCardsInPlay } from './EventCardsInPlay'
+import { TechnologiesInPlay } from './TechnologiesInPlay'
 import { ResourceSummaryPanel } from './ResourceSummaryPanel'
 import { CardHand } from './CardHand'
 import { DrawDiscardPiles } from './DrawDiscardPiles'
@@ -47,6 +54,8 @@ export function BottomBar() {
 
       <div className="hud-bottom-bar__divider" />
       <EventCardsInPlay />
+      <div className="hud-bottom-bar__divider" />
+      <TechnologiesInPlay />
 
       <div className="hud-bottom-bar__right-cluster">
         <div className="hud-bottom-bar__divider" />
