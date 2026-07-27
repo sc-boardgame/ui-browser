@@ -11,13 +11,25 @@
  * "keep console/** free of any live/** import" boundary the phase's docs call for (the arrow is
  * `live → console`, never the reverse; see `src/live/importBoundary.test.ts`).
  *
- * Piggy-backed on the SAME subscription: the legal-command cache (`liveStore.legal`/`legalSeq`)
- * refetches `session.legalCommands()` whenever `consoleStore.lastSeq` advances past `legalSeq`
- * while live — coalesced with the view refresh (both run from the same trigger, so a burst of
- * events that produces one `viewSeq` bump produces exactly one legal-command refetch too, never
- * one per event). `DoMenu` keeps its own separate legal-command fetch (it must keep working with
- * the map in mock mode); unifying the two caches is a cheap later cleanup, deliberately not done
- * here (doc 02 §2.5).
+ * Piggy-backed on the SAME subscription: the legal-command cache (`liveStore.legal`/`legalSeq`/
+ * `legalSeat`) refetches `session.legalCommands()` whenever the pure rule in `./legalCache.ts`
+ * says the cached set no longer answers the question the map is asking — either `consoleStore.
+ * lastSeq` has advanced past `legalSeq` (the original coalescing: one refetch per burst of events,
+ * never one per event) OR the ACTIVE SEAT has changed. `DoMenu` keeps its own separate legal-
+ * command fetch (it must keep working with the map in mock mode); unifying the two caches is a
+ * cheap later cleanup, deliberately not done here (doc 02 §2.5).
+ *
+ * **The seat half is load-bearing, not defensive** (live defect, reported after Iteration 5 —
+ * the full derivation is in `legalCache.ts`'s header). Two consequences shape the code below:
+ *
+ *  1. The legal-cache decision runs on EVERY `consoleStore` change, BEFORE the `viewSeq`-advanced
+ *     gate that guards the re-projection. That gate exists to stop redundant `projectView` work,
+ *     and a hotseat seat switch does not necessarily move `viewSeq` in a way it can see — so
+ *     leaving the legal refresh behind it is what let the map keep serving the previous seat's
+ *     (usually empty) command set indefinitely.
+ *  2. A refetch triggered by a SEAT CHANGE discards the old set first (`invalidateLegal`). The
+ *     ~1 RTT of "no affordances" that costs is the correct answer: the previous seat's commands
+ *     name the previous seat in their `player` field, and the server rejects those with `403`.
  *
  * `EngineProvider` calls `wireLive(session)` once per session instance (mirrors `wireSession`'s
  * one-call-per-session contract) and disposes it on cleanup. Re-seeding is idempotent-by-overwrite
@@ -32,6 +44,7 @@ import { useGameStore } from '../state/gameStore'
 import { useLiveStore } from './liveStore'
 import { getLiveSession, setLiveSession } from './sessionRegistry'
 import { isLiveMode } from './liveMode'
+import { legalCacheBelongsToAnotherSeat, shouldRefetchLegal } from './legalCache'
 import { projectCatalog } from './projection/projectCatalog'
 import { projectView } from './projection/projectView'
 
@@ -42,10 +55,52 @@ export function wireLive(session: GameSession): () => void {
   // `live → console` import boundary (see sessionRegistry.ts).
   setLiveSession(session)
 
+  /** The one in-flight `legalCommands()` request, so the "refetch until the cache matches"
+   *  condition (which stays true for the whole round trip) can't fan out into one request per
+   *  intervening store update. Keyed by (seat, seq) so a genuinely NEWER trigger still wins. */
+  let legalInFlight: { seat: string; seq: number } | null = null
+
+  const refreshLegal = async (seat: string, seq: number): Promise<void> => {
+    legalInFlight = { seat, seq }
+    try {
+      const legal = await session.legalCommands()
+      // The seat can move under a request in flight (a hotseat auto-switch is debounced ~25ms,
+      // comfortably inside one round trip). Recording THIS answer against the NEW seat would
+      // re-create the very defect this whole path exists to fix, so drop it — the seat change
+      // itself has already queued (or will queue) its own fetch.
+      if (session.activeSeat !== seat) return
+      useLiveStore.getState().setLegal(legal, seq, seat)
+    } catch {
+      // Best-effort: a transient failure surfaces via consoleStore's own connection-state/notice
+      // plumbing already (sessionWiring/sessionActions) — not re-reported here. The cache is left
+      // as it was, and the next store update re-evaluates the same (still-true) condition.
+    } finally {
+      if (legalInFlight?.seat === seat && legalInFlight.seq === seq) legalInFlight = null
+    }
+  }
+
+  /** The legal-cache half of `evaluate` — see this module's header for why it runs unconditionally
+   *  (ahead of the re-projection's `viewSeq` gate) rather than as a tail of the re-seed. */
+  const evaluateLegalCache = (state: ConsoleStore): void => {
+    const seat = state.activeSeat
+    // Only ever fetch as a seat the SESSION actually holds: `consoleStore.activeSeat` is a
+    // projection of `session.activeSeat` and normally agrees, but a test (or a torn-down session)
+    // can hold a seat name the session does not, and `legalCommands()` throws for that.
+    if (seat === null || session.activeSeat !== seat) return
+    const cache = useLiveStore.getState()
+    if (!shouldRefetchLegal(cache, state)) return
+    if (legalCacheBelongsToAnotherSeat(cache, state)) useLiveStore.getState().invalidateLegal()
+    const seq = state.lastSeq ?? 0
+    if (legalInFlight && legalInFlight.seat === seat && legalInFlight.seq === seq) return
+    void refreshLegal(seat, seq)
+  }
+
   const evaluate = (state: ConsoleStore, prev?: ConsoleStore): void => {
     if (!isLiveMode({ activeSeat: state.activeSeat, mapLive: state.mapLive })) return
 
-    // Only act on an actual trigger: the view just advanced (sessionWiring's own coalesced
+    evaluateLegalCache(state)
+
+    // Only re-project on an actual trigger: the view just advanced (sessionWiring's own coalesced
     // refetch landed), OR live mode itself just turned on (first seat resolved / toggle flipped
     // on) with a view already present from a previous fetch. `prev === undefined` is the initial
     // call at wiring time — treat it as "just turned on" so an already-live session with an
@@ -56,11 +111,6 @@ export function wireLive(session: GameSession): () => void {
 
     if (state.view === undefined) return
     void projectAndSeed(session, state.view)
-
-    const { legalSeq } = useLiveStore.getState()
-    if (state.lastSeq !== undefined && state.lastSeq > legalSeq) {
-      void refreshLegal(session, state.lastSeq)
-    }
   }
 
   const unsubscribe = useConsoleStore.subscribe(evaluate)
@@ -85,11 +135,3 @@ async function projectAndSeed(session: GameSession, wireView: ConsoleStore['view
   }
 }
 
-async function refreshLegal(session: GameSession, seq: number): Promise<void> {
-  try {
-    const legal = await session.legalCommands()
-    useLiveStore.getState().setLegal(legal, seq)
-  } catch {
-    // Best-effort — see above.
-  }
-}

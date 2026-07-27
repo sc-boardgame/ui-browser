@@ -31,7 +31,7 @@ function makeSession(): GameSession {
 }
 
 beforeEach(() => {
-  useLiveStore.setState({ wireView: null, index: null, legal: null, legalSeq: 0 })
+  useLiveStore.setState({ wireView: null, index: null, legal: null, legalSeq: 0, legalSeat: null })
 })
 
 describe('SessionEngineClient.getCatalog', () => {
