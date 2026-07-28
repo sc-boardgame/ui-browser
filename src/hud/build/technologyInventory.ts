@@ -22,27 +22,58 @@
  * two `Cloaking Field` designs at different costs) — pricing by `CardId` is what removes that
  * ambiguity, and it is only possible once the deck itself is visible.
  *
- * ## The degraded path — the state that actually ships today
+ * ## Correction — the In Deck / Available split was backwards (`fix/i6-fix-tech-roster`)
+ *
+ * M23 built `owned` ("In Deck") as `technologyDeck ∪ playAreaTechnologies` and `available` as the
+ * faction's printed roster minus that union. **That is backwards.** The maintainer's own words:
+ * *"'In Deck' should only show what was already bought from the technology pile. 'Available'
+ * should be what is still in the technology pile, available to be bought."*
+ *
+ * Reading `rulesEngine` settles what `Player.technologyDeck` actually is, rather than guessing
+ * from its name: `SetupDecider.splitFactionDecks` (`SET_BG_090`) partitions this player's ENTIRE
+ * `Catalog.factionCardPool` into `technologyDeck` (every `TechnologyCard`) and a combat draw
+ * pile — so `technologyDeck` starts as this player's own complete, personal, not-yet-purchased
+ * technology pile, not a shared market. `ResearchApplier.applyTechnologyPurchased` then REMOVES
+ * the bought `CardId` from `technologyDeck` on every purchase (`ResearchDecider` computes
+ * `player.technologyDeck().minusAll(...)`) and adds it to `playAreaTechnologies` (a
+ * `PLAY_AREA`-destined purchase) or `combatCardDrawPile` (a `COMBAT_DECK`-destined one).
+ * `LegalCommandGenerator` generates every offered `PurchaseTechnology` straight off this same
+ * `player.technologyDeck()`. So `technologyDeck` **is** "the technology pile, available to be
+ * bought" in the maintainer's own phrasing — literally the set `legal` draws its offers from —
+ * and `playAreaTechnologies` **is** "what was already bought from the pile" (the
+ * permanent-play-area-effect subset of it; see the residual gap below for the other subset).
+ * There is no larger "still exists somewhere, not yet in my deck" pool to diff against —
+ * `factionTechnologyCardIds` (the printed faction roster) was the wrong source for "Available"
+ * all along, because every design in it is ALREADY in one of this player's own piles from the
+ * moment Setup finishes.
+ *
+ * **The corrected split:**
+ *  - `owned` ("In Deck") = `playAreaTechnologies` only — already bought, nothing left to do.
+ *  - `available` ("Available") = `technologyDeck` only — still in the pile, purchasable.
+ *
+ * `faction`/`Catalog.factionTechnologyCardIds` are no longer read by this module at all — the
+ * roster no longer needs the printed faction pool, only this player's own two piles.
+ *
+ * ## The degraded path — the state that actually ships today, and how the fix reshapes it
  *
  * `server/.engine-ref` still pins an ancestor of the merged PR (`3298dac`, which predates
  * `270457c`), so `LocalPlayerState.technologyDeck` is `[]` on every live connection right now —
  * not a bug in this repo, the current truth of the wire. This module does not try to distinguish
  * "genuinely empty" (every design purchased or otherwise gone) from "redacted empty" — it cannot,
  * from data alone, and guessing would be exactly the kind of client-side inference the hookup
- * guide's honest-absence rule forbids. Instead: an empty deck is treated as DEGRADED uniformly,
- * `degraded: true` on the returned roster, and the caller (`BuildingModal.tsx`'s
+ * guide's honest-absence rule forbids. An empty `technologyDeck` is treated as DEGRADED
+ * uniformly, `degraded: true` on the returned roster, and the caller (`BuildingModal.tsx`'s
  * `TechnologyInventoryPage`) renders plain copy saying so rather than a filled-in guess.
  *
- * **What degrades, specifically:**
- *  - `owned` (the "In Deck" area, doc 12 §7.3) still shows `playAreaTechnologies` — that field is
- *    NEVER redacted, for any viewer, so it stays exactly as accurate as it always was. Only the
- *    still-in-deck (not yet purchased) portion is missing.
- *  - `available` (the "Available" area) is suppressed ENTIRELY while degraded, not merely
- *    incomplete: `available` is defined as "this faction's printed roster minus what you own", and
- *    with the deck's true contents invisible, computing that difference would show almost the
- *    WHOLE faction roster as "available to research" when in reality most of it is sitting,
- *    hidden, in the player's own deck already. That would be a fabricated list wearing an honest
- *    label — worse than showing nothing.
+ * **What degrades, specifically — and this is now the OPPOSITE side from before the fix:**
+ *  - `owned` ("In Deck") is `playAreaTechnologies` — that field is NEVER redacted, for any
+ *    viewer, so "In Deck" is now accurate on every connection, degraded or not. It no longer has
+ *    a degraded state at all.
+ *  - `available` ("Available") is `technologyDeck` itself — the exact field that is redacted to
+ *    `[]` on today's wire. While degraded, `available` is suppressed ENTIRELY rather than shown
+ *    as an (incorrectly) empty list: an honestly-empty `available` reads as "nothing left to buy",
+ *    which would be just as fabricated a claim as the old bug's "almost my whole faction roster"
+ *    was — both dress up a data gap as a fact. The page shows a plain notice instead.
  *
  * **The exact condition under which `degraded` stops being true on every real connection:** BOTH
  * (a) `server/.engine-ref` re-pins to a `rulesEngine` revision that is a descendant of `270457c`,
@@ -50,6 +81,12 @@
  * (it already is, unconditionally — `projectView.ts`'s `projectLocalPlayer`, no further
  * `ui-browser` change needed). The `ui-console` wire-mirror type (`Player.technologyDeck:
  * CardId[]`) already carries the field today — only its VALUES are empty; no mirror PR is needed.
+ *
+ * **One residual gap, unaffected by this fix (doc 12 §7.4):** a technology purchased to the
+ * `COMBAT_DECK` destination moves to `Player.combatCardDrawPile`, which stays blanked for every
+ * viewer by a separate redaction path. That purchase is real and already bought, but it appears
+ * in neither `owned` nor `available` — the same gap M23 already documented, now simply restated
+ * against `owned`'s corrected source (`playAreaTechnologies`) instead of the old union.
  */
 import type { Catalog, CardId, ResourceCost } from '../../engine/types'
 
@@ -69,15 +106,17 @@ export interface TechnologyRosterEntry {
 }
 
 export interface TechnologyInventoryRoster {
-  /** doc 12 §7.3's "In Deck" area: `technologyDeck ∪ playAreaTechnologies`, in that order (deck
-   *  entries — purchasable — before play-area entries — already bought). */
+  /** doc 12 §7.3's "In Deck" area, corrected: `playAreaTechnologies` only — technologies already
+   *  bought from the pile. Every entry here has `owned: true`. NEVER degrades — that field is
+   *  never redacted, for any viewer. */
   owned: TechnologyRosterEntry[]
-  /** doc 12 §7.3's "Available" area: this faction's printed technology roster minus everything in
-   *  `owned` above. ALWAYS `[]` while `degraded` — see this module's header. */
+  /** doc 12 §7.3's "Available" area, corrected: `technologyDeck` only — technologies still in the
+   *  pile, available to be bought. Every entry here has `owned: false`. ALWAYS `[]` while
+   *  `degraded` — see this module's header. */
   available: TechnologyRosterEntry[]
   /** `true` exactly when `technologyDeck` is absent or empty — today's wire-redacted state (see
    *  this module's header for why this is the only honest signal available, and why `available`
-   *  is suppressed rather than partially computed while this is `true`). */
+   *  is suppressed rather than shown as a false empty list while this is `true`). */
   degraded: boolean
 }
 
@@ -100,37 +139,32 @@ function rosterEntry(catalog: Catalog, id: CardId, owned: boolean): TechnologyRo
 }
 
 /**
- * The Inventory Technology page's whole roster: `owned` (In Deck) + `available` + the `degraded`
- * flag the page's copy branches on. Pure and total — no React, no store access, mirroring
- * `buildAvailability.ts`'s `buildUnitRoster` in shape (real server-provided facts in, a
- * classified roster out, no `legal` involved anywhere — doc 12 §1.1's roster/affordance split
- * applies here exactly as it does on pages 1 and 2).
+ * The Inventory Technology page's whole roster: `owned` (In Deck — already bought) + `available`
+ * (still in the pile, purchasable) + the `degraded` flag the page's copy branches on. Pure and
+ * total — no React, no store access, mirroring `buildAvailability.ts`'s `buildUnitRoster` in shape
+ * (real server-provided facts in, a classified roster out, no `legal` involved anywhere — doc 12
+ * §1.1's roster/affordance split applies here exactly as it does on pages 1 and 2).
  *
- * @param faction This player's OWN faction, WIRE-spelled (`'RAYNOR'`, `'MENGSK'`, …) — the exact
- *   key `Catalog.factionTechnologyCardIds` uses. Callers hold a `LeaderSlug`
- *   (`state/factions.ts`) and resolve it via `FACTION_BY_SLUG` before calling; this module takes
- *   the already-resolved string so it needs no `state/**` import of its own.
- * @param technologyDeck The player's own `LocalPlayerState.technologyDeck` — `undefined`
- *   (never projected, e.g. mock mode) is treated identically to an empty array.
- * @param playAreaTechnologies The player's own `LocalPlayerState.playAreaTechnologies` — never
- *   redacted, always a real array.
+ * No `faction`/`Catalog` faction-pool parameter — see this module's header "Correction" section
+ * for why the corrected `available` no longer needs the printed faction roster at all, only this
+ * player's own `technologyDeck`.
+ *
+ * @param technologyDeck The player's own `LocalPlayerState.technologyDeck` — still-in-the-pile,
+ *   not-yet-bought technologies. `undefined` (never projected, e.g. mock mode) is treated
+ *   identically to an empty array; either shape is indistinguishable from "redacted empty" on
+ *   today's wire, hence `degraded`.
+ * @param playAreaTechnologies The player's own `LocalPlayerState.playAreaTechnologies` — already
+ *   bought. Never redacted, always a real array.
  */
 export function buildTechnologyInventoryRoster(
   catalog: Catalog,
-  faction: string,
   technologyDeck: readonly CardId[] | undefined,
   playAreaTechnologies: readonly CardId[],
 ): TechnologyInventoryRoster {
   const deck = technologyDeck ?? []
   const degraded = deck.length === 0
 
-  const ownedIds = new Set<CardId>([...deck, ...playAreaTechnologies])
-
   const owned: TechnologyRosterEntry[] = []
-  for (const id of deck) {
-    const entry = rosterEntry(catalog, id, false)
-    if (entry) owned.push(entry)
-  }
   for (const id of playAreaTechnologies) {
     const entry = rosterEntry(catalog, id, true)
     if (entry) owned.push(entry)
@@ -138,8 +172,7 @@ export function buildTechnologyInventoryRoster(
 
   const available: TechnologyRosterEntry[] = []
   if (!degraded) {
-    for (const id of catalog.factionTechnologyCardIds?.[faction] ?? []) {
-      if (ownedIds.has(id)) continue
+    for (const id of deck) {
       const entry = rosterEntry(catalog, id, false)
       if (entry) available.push(entry)
     }

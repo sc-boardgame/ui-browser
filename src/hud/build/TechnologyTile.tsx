@@ -85,7 +85,9 @@ export function TechnologyTile({
   /**
    * [J6, doc 12 §7.2] The EXACT `CardId` to render, when the caller already has one — the
    * Inventory Technology page always does, because it reads real `CardId`s straight off
-   * `LocalPlayerState.technologyDeck`/`playAreaTechnologies`/`Catalog.factionTechnologyCardIds`.
+   * `LocalPlayerState.technologyDeck`/`playAreaTechnologies` (`hud/build/technologyInventory.ts`'s
+   * `buildTechnologyInventoryRoster` — see its header for why it no longer reads any faction-pool
+   * catalog field).
    * Overrides the name-based `Catalog.technologyCardIds` lookup below, and MUST: that lookup picks
    * the LOWEST `CardId` sharing a name (doc 10 §5.1's display-only bridge), which is the WRONG
    * card face for a caller that owns the OTHER same-named design — the exact `Cloaking Field`
