@@ -130,7 +130,13 @@ export function TechnologyTile({
         )}
       </div>
       <span className="build-model-tile__label">{techName}</span>
-      {locked && hint && <span className="build-model-tile__hint">{hint}</span>}
+      {/* [fix(hud): "requires X" text is hover-only] Same treatment as `ModelTile`/`ImageTile` —
+          see either of their own comments on this block for the full rationale. */}
+      {locked && hint && (
+        <span className="build-model-tile__hint" aria-hidden="true">
+          {hint}
+        </span>
+      )}
     </div>
   )
 }

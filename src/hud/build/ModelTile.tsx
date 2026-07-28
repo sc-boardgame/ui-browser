@@ -85,7 +85,17 @@ export function ModelTile({
         </Canvas>
       </div>
       <span className="build-model-tile__label">{label}</span>
-      {locked && hint && <span className="build-model-tile__hint">{hint}</span>}
+      {/* [fix(hud): "requires X" text is hover-only] Stays in the DOM with the same text (a
+          pre-existing test pins it verbatim) — only its VISUAL presentation moved to a
+          hover-revealed tooltip (`BuildOverlay.css`). `aria-hidden` keeps this decorative copy out
+          of the accessibility tree; the always-on `aria-label`/`title` above already carry the
+          same words for keyboard/assistive users, so nothing about this tile's information is
+          hover-only for THEM. */}
+      {locked && hint && (
+        <span className="build-model-tile__hint" aria-hidden="true">
+          {hint}
+        </span>
+      )}
     </div>
   )
 }

@@ -294,3 +294,60 @@ describe('Inventory page 2 — mock mode (doc 12 §8)', () => {
     expect(modulesGrid().textContent).toContain('no modules known for this race')
   })
 })
+
+/** [fix(hud): make building tiles larger] Buildings get their own, wider grid + taller-canvas
+ *  tile — Modules keep the shared sizing. See `BuildOverlay.tileOverflow.test.ts` for the CSS side
+ *  of this (the actual pixel values); this only pins that the RIGHT elements get the RIGHT classes. */
+describe('Inventory page 2 — building tiles are marked for the larger size, modules are not (fix(hud))', () => {
+  it('the buildings grid carries the --buildings size modifier; the modules grid does not', () => {
+    seed({ buildingLevels: { FIRST: 1 } })
+    render()
+    expect(buildingsGrid().querySelector('.build-modal__unit-grid')!.classList.contains('build-modal__unit-grid--buildings')).toBe(true)
+    expect(modulesGrid().querySelector('.build-modal__unit-grid')!.classList.contains('build-modal__unit-grid--buildings')).toBe(false)
+  })
+
+  it('a building tile carries the --building size modifier; a module tile does not', () => {
+    seed({ buildingLevels: { FIRST: 1 } })
+    render()
+    expect(tileFor(buildingsGrid(), 'Barracks').classList.contains('build-model-tile--building')).toBe(true)
+    expect(tileFor(modulesGrid(), 'Supply Module').classList.contains('build-model-tile--building')).toBe(false)
+  })
+})
+
+/**
+ * [fix(hud): module names sometimes long ... overlapping tiles, same issue as with units] A long
+ * printed module name ("Research & Development Module") is the concrete case the maintainer's
+ * report named. This pins that it renders as ONE roster entry with the full, un-truncated name in
+ * the DOM (truncation is CSS-only — `text-overflow: ellipsis`, pinned at the CSS level by
+ * `BuildOverlay.tileOverflow.test.ts` — never a JS string cut, which would lose information a
+ * hover/hint can't recover).
+ */
+describe('Inventory page 2 — a long module name renders as one tile among its siblings, not a JS-truncated string (fix(hud))', () => {
+  it('renders "Research & Development Module" verbatim alongside its siblings, none dropped', () => {
+    seed({
+      modules: {
+        ...MODULES,
+        'terran:RESEARCH_AND_DEVELOPMENT': { race: 'terran', type: 'RESEARCH_AND_DEVELOPMENT', cost: { crystal: 2, gas: 2 } },
+      },
+    })
+    render()
+    expect(labelsIn(modulesGrid())).toEqual(['Supply Module', 'Air Support Module', 'Research & Development Module'])
+  })
+})
+
+/** [fix(hud): "requires X" text is hover-only] Page 2's maxed-building hint reuses the SAME
+ *  `.build-model-tile__hint` slot page 1's locked units print through (`PurchaseTile`'s own doc
+ *  comment) — so it inherited the same hover-only CSS treatment for free. Pinned here too, on this
+ *  page's own "Max Level" case, rather than assumed from page 1's coverage alone. */
+describe('Inventory page 2 — a maxed building\'s "Max Level" hint is hover-only too (fix(hud))', () => {
+  it('marks the maxed-building hint span aria-hidden, with the same text always on title/aria-label', () => {
+    seed({ buildingLevels: { FIRST: 3 } }) // Barracks tops out at level 3 in this file's own BUILDINGS fixture
+    render()
+    const tile = tileFor(buildingsGrid(), 'Barracks')
+    expect(tile.classList.contains('build-model-tile--locked')).toBe(true)
+    const hint = tile.querySelector('.build-model-tile__hint')!
+    expect(hint.textContent).toBe('Max Level')
+    expect(hint.getAttribute('aria-hidden')).toBe('true')
+    expect(tile.getAttribute('title')).toBe('Barracks — Max Level')
+  })
+})

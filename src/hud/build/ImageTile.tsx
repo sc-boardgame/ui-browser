@@ -82,9 +82,14 @@ export function ImageTile({
     startDrag({ kind, buildingDefId, moduleDefId, label, color, target: 'toStaging' }, e.clientX, e.clientY)
   }
 
+  // [fix(hud): make building tiles larger] `kind === 'building'` only — see `BuildOverlay.css`'s
+  // `.build-model-tile--building` for what this unlocks. Modules/base/worker/transport are
+  // unaffected, keeping the shipped sizing the maintainer's report didn't ask to change.
+  const sizeClass = kind === 'building' ? ' build-model-tile--building' : ''
+
   return (
     <div
-      className={`build-model-tile${locked ? ' build-model-tile--locked' : ''}`}
+      className={`build-model-tile${sizeClass}${locked ? ' build-model-tile--locked' : ''}`}
       role="button"
       tabIndex={locked ? -1 : 0}
       aria-disabled={locked || undefined}
@@ -97,7 +102,17 @@ export function ImageTile({
         <img className="build-model-tile__image" src={src} alt="" draggable={false} />
       </div>
       <span className="build-model-tile__label">{label}</span>
-      {locked && hint && <span className="build-model-tile__hint">{hint}</span>}
+      {/* [fix(hud): "requires X" text is hover-only] Stays in the DOM with the same text (a
+          pre-existing test pins it verbatim) — only its VISUAL presentation moved to a
+          hover-revealed tooltip (`BuildOverlay.css`). `aria-hidden` keeps this decorative copy out
+          of the accessibility tree; the always-on `aria-label`/`title` above already carry the
+          same words for keyboard/assistive users, so nothing about this tile's information is
+          hover-only for THEM. */}
+      {locked && hint && (
+        <span className="build-model-tile__hint" aria-hidden="true">
+          {hint}
+        </span>
+      )}
     </div>
   )
 }

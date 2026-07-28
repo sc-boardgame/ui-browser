@@ -44,7 +44,7 @@ import { setLiveSession } from '../../live/sessionRegistry'
 import { PLANET_ID_MAPPING } from '../../live/projection/planetIdMap'
 import type { ProjectionIndex } from '../../live/projection/projectView'
 import { unitDefId } from '../../engine/types'
-import type { BuildingTrack, RaceBuildCosts, UnitDefId } from '../../engine/types'
+import type { BuildingTrack, Race, RaceBuildComponentCounts, RaceBuildCosts, UnitDefId } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
 import { PopLayerProvider } from '../common/PopLayer'
 import { BuildDragProvider } from './BuildDragContext'
@@ -143,21 +143,30 @@ function render(): void {
 
 /** Seed the two per-player facts the page classifies the roster against, plus an EMPTY legal set —
  *  the default in every case below, which is what makes "nothing is hidden / unlocked tiles are
- *  still draggable" mean something. */
+ *  still draggable" mean something.
+ *
+ *  [fix(hud): Worker/Transport were missing their `<inPlay>/<total>` and cost indicators]
+ *  `raceBuildComponentCounts`/`raceBuildCounts`, both additive and optional — every pre-existing
+ *  call site (which never passes either) seeds neither field, so `raceBuildInPlayTotal` still
+ *  returns `undefined` for those cases exactly as before this fix. */
 function seed(opts: {
   buildingLevels?: Record<string, number>
   technologyUnlockedUnits?: UnitDefId[]
   legal?: Command[]
+  raceBuildComponentCounts?: Record<Race, RaceBuildComponentCounts>
+  raceBuildCounts?: RaceBuildComponentCounts
 }): void {
   useGameStore.setState((s) => ({
     localPlayer: {
       ...s.localPlayer,
       buildingLevels: opts.buildingLevels ?? {},
       technologyUnlockedUnits: opts.technologyUnlockedUnits ?? [],
+      raceBuildCounts: opts.raceBuildCounts,
     },
     catalog: {
       ...s.catalog,
       units: { ...s.catalog.units, [GUARDIAN]: { id: GUARDIAN, name: 'Guardian' } },
+      raceBuildComponentCounts: opts.raceBuildComponentCounts,
     },
   }))
   useLiveStore.getState().setProjection(buildView(), index())
@@ -319,5 +328,71 @@ describe('Inventory page 1 — the technology unlock path, by name (doc 12 §3.3
 
     expect(headings()).toEqual(['Barracks', 'Factory', 'Starport'])
     expect(container.textContent).not.toContain('Guardian')
+  })
+})
+
+/**
+ * [fix(hud): remove the "requires X" text from greyed-out units, show only on hover] The hint
+ * DOM node and its exact text stay pinned by the pre-existing
+ * "prints the catalog hint under a locked tile" case above (unedited — its assertion is DOM
+ * text-content, unaffected by the CSS-only hover mechanism this fix adds). What's new here is the
+ * accessibility split the maintainer's report specifically asked for: the hover-revealed node
+ * itself is decorative (`aria-hidden`), and the SAME words are always present, hover or not, on
+ * the tile's own `title`/`aria-label` — so a keyboard/assistive-tech user never depends on hover
+ * state to learn why a tile is locked.
+ */
+describe('Inventory page 1 — the locked hint is hover-only, and stays reachable without hover', () => {
+  it('marks the visible hint span aria-hidden — it is a decorative duplicate, not the accessible copy', () => {
+    seed({ buildingLevels: { FIRST: 2 } })
+    render()
+    const hint = tileFor('Ghost').querySelector('.build-model-tile__hint')!
+    expect(hint.getAttribute('aria-hidden')).toBe('true')
+  })
+
+  it('carries the SAME hint text on title and aria-label regardless of hover', () => {
+    seed({ buildingLevels: { FIRST: 2 } })
+    render()
+    const tile = tileFor('Ghost')
+    expect(tile.getAttribute('title')).toBe('Ghost — Requires Barracks 3')
+    expect(tile.getAttribute('aria-label')).toBe('Ghost — locked. Requires Barracks 3')
+  })
+})
+
+/**
+ * [fix(hud): Worker/Transport were missing their <inPlay>/<total> and cost indicators] `UnitsPage`'s
+ * top two flat purchases now compose the SAME `.build-purchase-tile` (`<InPlayCount>` + tile +
+ * `<CostReadout>`) every other Inventory tile already uses — closing the seam M21 (doc 12 §5)
+ * deliberately left open on this page (`13-build-modal.md` §13.22).
+ */
+describe('Inventory page 1 — Worker/Transport gain the shared <inPlay>/<total> + cost readout', () => {
+  it('always shows a cost readout for Worker and Transport — RaceBuildCosts is never optional', () => {
+    seed({ buildingLevels: {} })
+    render()
+    const flat = container.querySelector('.build-modal__flat')!
+    const costs = [...flat.querySelectorAll('.inventory-readout__cost')]
+    expect(costs).toHaveLength(2)
+    // RACE_COSTS: worker { crystal: 1, gas: 0 }, transport { crystal: 1, gas: 0 } — see this file's
+    // own fixture above.
+    expect(flat.textContent).toContain('1')
+  })
+
+  it('renders no <inPlay>/<total> for Worker/Transport when raceBuildCounts/raceBuildComponentCounts are absent — mock-shaped honesty', () => {
+    seed({ buildingLevels: {} })
+    render()
+    const flat = container.querySelector('.build-modal__flat')!
+    expect(flat.querySelectorAll('.inventory-readout__inplay')).toHaveLength(0)
+  })
+
+  it('shows a real <inPlay>/<total> for Worker and Transport once both halves are projected', () => {
+    const raceBuildComponentCounts: Record<Race, RaceBuildComponentCounts> = {
+      terran: { worker: 15, transport: 7, base: 6 },
+      protoss: { worker: 15, transport: 7, base: 6 },
+      zerg: { worker: 15, transport: 7, base: 6 },
+    }
+    seed({ buildingLevels: {}, raceBuildComponentCounts, raceBuildCounts: { worker: 9, transport: 2, base: 1 } })
+    render()
+    const flat = container.querySelector('.build-modal__flat')!
+    const inplay = [...flat.querySelectorAll('.inventory-readout__inplay')].map((el) => el.textContent)
+    expect(inplay).toEqual(['9/15', '2/7'])
   })
 })
