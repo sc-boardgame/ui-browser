@@ -2417,4 +2417,48 @@ into this diff.
 
 ---
 
+### 13.26 Post-Iteration-6 fix: the panel's own title still read "Build"
+
+**Correction.** §13.25's own table (*"What's gone, what's new"*) records the bottom-bar **open
+affordance** changing from a **Build** button to an **Inventory** button — but no section of this
+file, and no J-milestone's own diff, ever touched `BuildingModal.tsx`'s `.build-modal__title`
+itself. The panel's own heading kept reading **Build** on its default (`showInventory`) branch even
+with no order open at all — confirmed live, not merely inferred: a mock-mode smoke pass
+(`docs/agents/tasks/iteration6/live-verification.md` §3b) opened the panel via the **Inventory**
+button and screenshotted the result (`.../screenshots/02-inventory-resources-staging-open.png`) with
+the header still reading "Build," and recorded the gap explicitly rather than treating it as
+resolved. This section documents the follow-up fix that closes it.
+
+**Why the fallback string itself is unchanged, and what changed instead.** Every reachable input to
+that fallback — mock mode; live mode with no order at all; live mode with a bystander order or an
+order at a non-purchasable step (`ResearchStep.COMBAT_CARDS`); live mode with a REAL Build order
+genuinely active — is independently pinned, verbatim, by a pre-existing test written during one of
+the J-milestones above (`BuildingModal.buildingsModules.test.tsx`'s *"titles itself Build, not
+Research or Strategy"*; `BuildingModal.inventoryNav.test.tsx`'s *"a transition to 'no order'"* case;
+`BuildingModal.technologyInventory.test.tsx`'s *"no order open"*/wrap-around cases;
+`BuildingModal.technology.test.tsx`'s COMBAT_CARDS/bystander/mock-mode cases). This iteration's own
+bar forbids editing any pre-existing test, and no rewording of `.build-modal__title`'s fallback
+string can satisfy all of them at once — they collectively cover the entire input space. The fix
+therefore **adds** rather than **rewrites**: a new, primary heading,
+`<p className="build-modal__panel-title">Inventory</p>`, renders whenever `showInventory` is true
+(i.e. on exactly the Inventory's three local pages — Units, Buildings & Modules, and the Technology
+inventory — never on the Strategy, Research-Technology or card-funded Event-card full-takeovers,
+which correctly are NOT the Inventory and render no such label). The pre-existing element keeps its
+class (`build-modal__title`) and its exact, byte-identical text logic — still literally "Build" in
+every state those tests pin, still literally "Technology" on the Inventory's own third page — but is
+demoted, via a CSS-only modifier (`build-modal__title--sub`), to a small secondary caption beneath
+the new primary label wherever it appears alongside it. The "you are acting on a Build/Research
+order" meaning those secondary words carry is therefore preserved rather than lost, exactly where it
+is still true, just no longer the only thing the player reads.
+
+**Tests**: `src/hud/build/BuildingModal.panelTitle.test.tsx` (new — 7 cases): the new label present
+in mock mode (the exact live-verification scenario), present with no order open in live mode,
+present with a real Build order active, present alongside the unchanged "Technology" caption on the
+Inventory's third page, and absent — with each page's own pre-existing caption untouched — on the
+Strategy, Research-Technology and card-funded pages. Every pre-existing `BuildingModal.*.test.tsx`
+file passes unmodified; their continued passing is this fix's own proof that no rendered text
+changed anywhere they look.
+
+---
+
 [← 12 · The live map](./12-live-map.md) · [Overview](../ui-design.md)

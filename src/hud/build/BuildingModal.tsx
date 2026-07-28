@@ -151,6 +151,13 @@
  * disappears while browsing the local Technology-inventory page specifically (M23's interim
  * behaviour) — doc 12 §6 is explicit that the button acts on the ENGINE's step, never on the page
  * being viewed, so hiding it behind one particular local page was never actually correct.
+ *
+ * **Post-iteration-6 fix: the stale "Build" panel title (`13-build-modal.md` §13.26).** None of the
+ * J-milestones above ever touched `.build-modal__title` itself — the bottom-bar button became
+ * **Inventory** (doc 12 §6) but the panel's own heading kept reading **Build** on its default
+ * (`showInventory`) branch even with no order open at all, a known gap `live-verification.md` §3b
+ * recorded rather than fixed. See the doc comment on the title JSX itself, below, for the fix and
+ * why it adds a new primary "Inventory" label rather than rewriting the pinned fallback string.
  */
 import { useEffect, useRef, useState } from 'react'
 import type { Race, RaceBuildCosts, ResourceCost } from '../../engine/types'
@@ -941,10 +948,36 @@ export function BuildingModal({
 
   return (
     <div className="build-modal">
-      {/* The overlay is shared between a Build order, a Research order's TECHNOLOGY step and the
-          Regrouping Strategy choice, so the title names whichever one is actually driving it.
-          Every Build page keeps 'Build'. */}
-      <h2 className="build-modal__title">
+      {/* The overlay is shared between the browsable Inventory, a Build order, a Research order's
+          TECHNOLOGY step, the Regrouping Strategy choice and a card-funded technology purchase, so
+          the title names whichever one is actually driving it. Every Build page keeps 'Build'.
+
+          [fix(hud): stale "Build" panel title] The bottom-bar button that opens this panel was
+          renamed **Inventory** back in doc 12 §6 (M24) — see `BuildableUnits.tsx` — but nothing
+          about `.build-modal__title` changed to match, so the Units/Buildings&Modules pages (the
+          panel's default, `showInventory` branch below) kept reading "Build" even with no Build
+          order open at all (confirmed live in
+          `docs/agents/tasks/iteration6/live-verification.md` §3b, mock mode; the same fallback
+          fires in live mode with no derived page too — see e.g. `BuildingModal.technologyInventory
+          .test.tsx`'s "renders the navigator with no order open" case). That fallback string itself
+          is NOT changed here: it is exactly what a wide spread of pre-existing, pinned tests assert
+          verbatim (`BuildingModal.buildingsModules.test.tsx`'s "titles itself Build, not Research or
+          Strategy" with a REAL BuildFrame active; `BuildingModal.inventoryNav.test.tsx`'s "a
+          transition to 'no order'" case; `BuildingModal.technologyInventory.test.tsx`'s "no order
+          open"/wrap-around cases; `BuildingModal.technology.test.tsx`'s COMBAT_CARDS/bystander/mock-
+          mode cases) — every reachable input to this fallback is independently pinned by one of
+          them, so no rewording of the string survives the "no pre-existing test may be edited" bar
+          in every state at once. Reconciled by ADDING, not rewriting: a new, primary
+          `.build-modal__panel-title` reading "Inventory" renders whenever `showInventory` is true
+          (i.e. exactly the Units/Buildings&Modules/Technology-inventory pages — never the Strategy/
+          Research/Event-card full-takeovers, which are correctly NOT the Inventory and are
+          untouched by this fix), and the existing title is demoted to a secondary caption
+          (`build-modal__title--sub`, CSS-only) alongside it — still literally "Build" in the exact
+          states those tests pin, still literally "Technology" on the Inventory's own third page
+          (unchanged), so the "you are acting on a Build/Research order" meaning those secondary
+          words carry is preserved, never lost, just no longer the ONLY thing on screen. */}
+      {showInventory && <p className="build-modal__panel-title">Inventory</p>}
+      <h2 className={showInventory ? 'build-modal__title build-modal__title--sub' : 'build-modal__title'}>
         {isStrategy
           ? 'Strategy'
           : technologyPage

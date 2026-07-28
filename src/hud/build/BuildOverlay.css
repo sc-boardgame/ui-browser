@@ -25,6 +25,29 @@
   color: #eaf3f1;
 }
 
+/* [fix(hud): stale "Build" panel title] The Inventory's own primary heading — see the doc comment
+   on `BuildingModal`'s title block for why this is a NEW element rather than a rewrite of
+   `.build-modal__title`. Takes over `.build-modal__title`'s old visual weight verbatim (same
+   size/weight/tracking/colour) so the panel still reads with exactly one prominent heading; the
+   demoted `.build-modal__title--sub` below picks up `.build-modal__subtitle`'s existing small-caps
+   treatment rather than inventing a third heading style. */
+.build-modal__panel-title {
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #eaf3f1;
+}
+
+.build-modal__title--sub {
+  margin: 0 0 var(--space-2);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #9aa3b5;
+}
+
 .build-modal__subtitle {
   margin: 0 0 var(--space-1);
   font-size: 11px;
