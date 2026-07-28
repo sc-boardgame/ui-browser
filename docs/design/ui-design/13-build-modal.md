@@ -2139,10 +2139,13 @@ tile list is `legal`'s offers and ONLY `legal`'s offers, with an exact `.build-m
 list of `['Technology']`. Doc 12 §1.1's reversal (roster from the catalog, not `legal`) is the
 OPPOSITE rule, so folding the new content into that component would have broken the pin outright.
 
+**Correction (§13.27): the "Roster source" row below describes the split as M23 built it, which
+was backwards — see §13.27 for the corrected split and why.**
+
 |  | `TechnologyPage` (§13.17, unchanged) | `TechnologyInventoryPage` (new, this milestone) |
 |---|---|---|
-| Answers | "What can I buy RIGHT NOW" | "What do I own, and what else exists for my faction" |
-| Roster source | `legal` only | The catalog: `technologyDeck ∪ playAreaTechnologies` ("In Deck"), `factionTechnologyCardIds` minus that ("Available") |
+| Answers | "What can I buy RIGHT NOW" | "What have I already bought, and what's still in my pile to buy" |
+| Roster source (as M23 shipped it — **superseded, §13.27**) | `legal` only | The catalog: `technologyDeck ∪ playAreaTechnologies` ("In Deck"), `factionTechnologyCardIds` minus that ("Available") |
 | Reachable | Only during the viewer's own active Research order's `TECHNOLOGY` step | Any time (doc 12 §6: "the Inventory is browsable with no order open") |
 | Price | Each offer's own payment, by `techName` (doc 10 §5) | `Catalog.cards[cardId].cost`, by `CardId` (doc 13 §2) |
 
@@ -2173,6 +2176,10 @@ way `ModelTile` gained them in Stream J3 (doc 12 §3.3): additive, defaulting to
 
 #### The two areas, and the two lock reasons
 
+**Correction (§13.27): this subsection describes M23's shipped split, which the maintainer
+reported backwards and which §13.27 corrects. Kept for the historical record; do not use it as a
+reference for the current behaviour.**
+
 **In Deck** (`technologyDeck ∪ playAreaTechnologies`): a deck entry (not yet bought) is a real drag
 source; a play-area entry (already bought) is locked — nothing left to buy, the technology
 equivalent of a maxed building's "Max Level". **Available** (this faction's printed roster minus
@@ -2199,13 +2206,16 @@ shown is the one the player's OWN deck holds, not the catalog's lowest-id stand-
 
 #### The degraded path — honest, not papered over
 
+**Correction (§13.27): the "what degrades" list below describes M23's shipped split — which side
+degraded is now the OPPOSITE of what's written here. See §13.27.**
+
 `buildTechnologyInventoryRoster` returns `degraded: true` whenever `technologyDeck` is empty or
 absent — the case that is true on EVERY live connection today, since the wire still redacts it.
 This is deliberately not an attempt to distinguish "genuinely empty" (every design purchased) from
 "redacted empty": both produce the identical `[]`, and guessing which one is true would be exactly
 the kind of client-side inference the hookup guide's honest-absence rule forbids.
 
-What degrades, precisely:
+What degrades, precisely (as M23 shipped it — **superseded, §13.27**):
 
 - **"In Deck" still shows `playAreaTechnologies`** — that field has never been redacted for any
   viewer, so it stays exactly as accurate as it always was. Only the still-in-deck portion is
@@ -2250,7 +2260,9 @@ local toggle (`browseTechnologyInventory` state, `.build-modal__inventory-nav-bu
 lands, this toggle should fold into it as the third page-arrow position rather than surviving
 alongside it — see `docs/design/ui-design/10-known-limitations.md`. **Done — §13.25.**
 
-**Tests, as they shipped in M23 (superseded — see §13.25 for the current test file).**
+**Tests, as they shipped in M23 (superseded twice — see §13.25 for the navigator rewrite and
+§13.27 for the roster-content fix; neither test file's M23 assertions described below are current
+any more).**
 `src/hud/build/technologyInventory.test.ts` (15 cases — pricing by `CardId` including
 the two-Cloaking-Field-designs case, the roster derivation for both areas, the degraded-empty-deck
 path including the "In Deck still shows the play area" and "Available is suppressed, not
@@ -2458,6 +2470,101 @@ Inventory's third page, and absent — with each page's own pre-existing caption
 Strategy, Research-Technology and card-funded pages. Every pre-existing `BuildingModal.*.test.tsx`
 file passes unmodified; their continued passing is this fix's own proof that no rendered text
 changed anywhere they look.
+
+---
+
+### 13.27 Post-Iteration-6 fix: the Technology inventory's "In Deck"/"Available" split was backwards
+
+**Correction.** §13.24 built "In Deck" as `technologyDeck ∪ playAreaTechnologies` and "Available"
+as this faction's printed roster minus that union. The maintainer reported this backwards, in
+their own words: *"'In Deck' should only show what was already bought from the technology pile.
+'Available' should be what is still in the technology pile, available to be bought."* This section
+documents the fix (`fix/i6-fix-tech-roster`) that corrects it — a semantics fix only, no layout,
+no new command, no new field.
+
+**What `Player.technologyDeck` actually is, verified against `rulesEngine` rather than assumed
+from its name.** `SetupDecider.splitFactionDecks` (`SET_BG_090`) partitions this player's ENTIRE
+`Catalog.factionCardPool` into `technologyDeck` (every `TechnologyCard`) and a combat draw pile —
+so `technologyDeck` starts as this player's own complete, personal, not-yet-purchased technology
+pile, never a shared market to diff a faction-wide roster against.
+`ResearchApplier.applyTechnologyPurchased` REMOVES the bought `CardId` from `technologyDeck` on
+every purchase and adds it to `playAreaTechnologies` (a `PLAY_AREA`-destined purchase) or
+`combatCardDrawPile` (a `COMBAT_DECK`-destined one; see the residual gap below).
+`LegalCommandGenerator` generates every offered `PurchaseTechnology` straight off this same
+`player.technologyDeck()`. So `technologyDeck` **is** "the technology pile, available to be
+bought," in the maintainer's own phrasing, and `playAreaTechnologies` **is** "what was already
+bought from the pile" — §13.24's `owned`/`available` sources were exactly reversed, and
+`Catalog.factionTechnologyCardIds` (the printed faction roster §13.24 diffed "Available" against)
+was never the right source at all: every design in it is ALREADY in one of this player's own two
+piles from the moment Setup finishes, so a faction-pool diff can only ever compute "the whole
+roster minus what I hold" — which is not "available to buy" under any correct reading, redacted
+deck or not.
+
+**The corrected split** (`hud/build/technologyInventory.ts`'s `buildTechnologyInventoryRoster`,
+now with no `faction`/catalog-pool parameter at all — it needs only this player's own two piles):
+
+| Area | Contents | Source |
+|---|---|---|
+| **In Deck** | Technologies already bought | `Player.playAreaTechnologies` only |
+| **Available** | Technologies still in the pile, purchasable | `Player.technologyDeck` only |
+
+`technologyRosterDraggability({ owned })` (unchanged — its semantics were always correct; only
+which array fed it as `owned: true` vs. `owned: false` was wrong) now applies uniformly to BOTH
+grids: an "In Deck" tile is always locked (`owned: true`, hint "Already in your play area"), an
+"Available" tile is always a real, unlocked drag source (`owned: false`). §13.24's "Available" grid
+had hard-coded `locked` rather than consulting the predicate at all — a smell in hindsight, now
+resolved as a side effect of the correction rather than a separate cleanup.
+
+#### The degraded path flips sides, and gets strictly better
+
+§13.24's degraded state suppressed "Available" while showing "In Deck" (`playAreaTechnologies`)
+normally, because that was the only field the old split's "In Deck" read that was never redacted.
+The corrected split makes this simpler, not just relabelled: **"In Deck" no longer reads
+`technologyDeck` at all**, so it has no degraded state whatsoever any more — it renders accurately
+on every connection, today's included. Only "Available" (which now literally IS `technologyDeck`)
+can degrade, and does, for the identical reason and by the identical mechanism §13.24 already used:
+`degraded: true` whenever `technologyDeck` is empty or absent, not attempting to distinguish
+"genuinely empty" from "redacted empty" (both produce `[]`, and guessing which is which would be
+the client-side inference the hookup guide's honest-absence rule forbids). While degraded,
+"Available" is suppressed and replaced with a plain notice — an empty "Available" grid would
+silently claim "nothing left to buy," which is exactly as fabricated a claim as §13.24's original
+"almost my whole faction roster" bug was, just wearing the opposite face.
+
+**This is a strict improvement in what ships today.** `server/.engine-ref` still pins an ancestor
+of the merged un-redaction PR (`3298dac`, predating `270457c` — unchanged since §13.24), so
+`technologyDeck` is still `[]` on every live connection. Under §13.24's split that meant "In Deck"
+was the only accurate area and "Available" was always a notice. Under the corrected split, "In
+Deck" is STILL always accurate (it never depended on the redacted field to begin with) and
+"Available" is STILL always a notice — but now the area that degrades is the one the maintainer's
+model actually calls "Available," and the area that never degrades is the one they call "In Deck,"
+which is the intuitively-expected direction: a player can always see what they've bought, and the
+gap is honestly confined to "what's still purchasable," which is precisely the piece the wire
+cannot yet supply.
+
+**One residual gap, unaffected by this fix (doc 12 §7.4, unchanged from §13.24):** a technology
+purchased to the `COMBAT_DECK` destination moves to `Player.combatCardDrawPile`, which stays
+blanked for every viewer by a separate redaction path. That purchase is real and already bought,
+but it appears in neither area — the same gap §13.24 already recorded, now simply restated against
+`owned`'s corrected source (`playAreaTechnologies`) instead of the old union.
+
+**Tests.** `src/hud/build/technologyInventory.test.ts` — the pure roster/degraded-path cases were
+REPLACED, not merely relabelled: the roster derivation tests now assert `owned` is
+`playAreaTechnologies`-only and `available` is `technologyDeck`-only, and the degraded-path tests
+now assert "In Deck" is identical whether the roster is degraded or not (a case that could not
+exist under §13.24's split, where "In Deck" itself partly depended on the redacted field).
+`src/hud/build/BuildingModal.technologyInventory.test.tsx` — same treatment: the roster/locked-state
+assertions now check the OPPOSITE grid for draggability and lock hints, and the degraded-path
+assertions now check that the notice guards "Available," not "In Deck." Both files' navigation,
+pricing-by-`CardId`, and Cloaking-Field-two-designs assertions are unaffected — this is a roster-
+composition fix, not a pricing or navigation one. No other pre-existing test file in the repo
+references either area's copy or composition, so no other file needed a change; the full suite
+(146 files / 2939 tests) passes, `npm run build` and `npm run lint` are clean, and mock mode is
+unaffected beyond the same generic degraded-path rendering every live-redacted connection also
+gets — no mock-specific branch was added or removed.
+
+`docs/design/ui-design/10-known-limitations.md`'s Technology-inventory row is updated in place to
+describe the corrected split and the flipped degraded side, rather than adding a second row for the
+same page.
 
 ---
 

@@ -17,6 +17,15 @@
  * states, the degraded path) is preserved from M23 with only the navigation trigger changed from a
  * toggle click to arrow clicks — none of the page's own rendered output changed.
  *
+ * **Updated again for the In Deck / Available fix (`fix/i6-fix-tech-roster`,
+ * `13-build-modal.md` §13.27).** M23's roster/lock assertions below are REPLACED, not merely
+ * relabelled: "In Deck" is now `playAreaTechnologies` only (bought, locked) and "Available" is now
+ * `technologyDeck` only (still in the pile, draggable) — the exact opposite of what each area
+ * used to show. The degraded-path assertions move with it: "In Deck" no longer has a degraded
+ * state at all (it never read `technologyDeck`), and the honest notice now guards "Available"
+ * instead. See `technologyInventory.ts`'s header for the full account, including why
+ * `Player.technologyDeck` turned out to mean "not yet purchased," verified against `rulesEngine`.
+ *
  * Uses `react-dom/client` + `react`'s own `act` against real `jsdom`, exactly like
  * `BuildingModal.units.test.tsx` (its own header explains why no `<Canvas>` stub is needed here:
  * `TechnologyTile` renders a plain `<Card>`, no R3F).
@@ -180,13 +189,10 @@ describe('BuildingModal — the Inventory navigator reaches the Technology page 
   })
 })
 
-/** Seeds the projected catalog/localPlayer for the roster tests below. `leaderSlug="jimraynor"`
- *  (the render() default) maps to Faction 'RAYNOR' (`state/factions.ts`'s `FACTION_BY_SLUG`). */
-function seedRoster(opts: {
-  technologyDeck?: number[]
-  playAreaTechnologies?: number[]
-  factionPool?: number[]
-}): void {
+/** Seeds the projected catalog/localPlayer for the roster tests below. No faction pool is seeded
+ *  any more — the CORRECTED roster (see `technologyInventory.ts`'s header) reads only this
+ *  player's own `technologyDeck`/`playAreaTechnologies`, never a faction-wide catalog pool. */
+function seedRoster(opts: { technologyDeck?: number[]; playAreaTechnologies?: number[] }): void {
   useGameStore.setState((s) => ({
     catalog: {
       ...s.catalog,
@@ -199,10 +205,6 @@ function seedRoster(opts: {
         [77]: { id: cardId(77), name: 'Cloaking Field', cost: { crystal: 0, gas: 2 } },
         [40]: { id: cardId(40), name: 'Khaydarin Amulet', cost: { crystal: 2, gas: 2 } },
       },
-      factionTechnologyCardIds: {
-        ...s.catalog.factionTechnologyCardIds,
-        RAYNOR: (opts.factionPool ?? [31, 42, 77, 40]).map(cardId),
-      },
     },
     localPlayer: {
       ...s.localPlayer,
@@ -213,24 +215,42 @@ function seedRoster(opts: {
 }
 
 const tiles = () => [...container.querySelectorAll('.build-model-tile--card')] as HTMLElement[]
-const labels = () => tiles().map((el) => el.querySelector('.build-model-tile__label')!.textContent)
+const grids = () => container.querySelectorAll('.build-modal__unit-grid--cards')
 
-describe('BuildingModal — Technology inventory roster (doc 12 §7.3)', () => {
-  it('"In Deck" lists the deck (not-yet-bought) then the play area (bought), each priced by CardId', () => {
+/**
+ * Doc 12 §7.3, CORRECTED (see this file's own header and `technologyInventory.ts`'s header for
+ * the full account): "In Deck" is now `playAreaTechnologies` only (already bought, locked),
+ * "Available" is now `technologyDeck` only (still in the pile, draggable). Both come straight off
+ * this player's own two piles — no faction-pool catalog lookup is involved any more.
+ */
+describe('BuildingModal — Technology inventory roster (doc 12 §7.3, corrected)', () => {
+  it('"In Deck" lists only playAreaTechnologies (bought), each priced by CardId', () => {
     seedRoster({ technologyDeck: [31, 77], playAreaTechnologies: [40] })
     render()
     openTechnologyInventory()
 
-    expect(labels()).toEqual(['Bunker', 'Cloaking Field', 'Khaydarin Amulet', 'Cloaking Field'])
+    const inDeckGrid = grids()[0]!
+    const inDeckLabels = [...inDeckGrid.querySelectorAll('.build-model-tile__label')].map((el) => el.textContent)
+    expect(inDeckLabels).toEqual(['Khaydarin Amulet'])
+  })
+
+  it('"Available" lists only technologyDeck (still in the pile), each priced by its own CardId', () => {
+    seedRoster({ technologyDeck: [31, 77], playAreaTechnologies: [40] })
+    render()
+    openTechnologyInventory()
+
+    const availableGrid = grids()[1]!
+    const availableLabels = [...availableGrid.querySelectorAll('.build-model-tile__label')].map((el) => el.textContent)
+    expect(availableLabels).toEqual(['Bunker', 'Cloaking Field'])
     // The id-77 Cloaking Field (0/2) is the one actually in this player's deck — not the id-42
     // design (0/1) `Catalog.technologyCardIds`' lowest-id bridge would have shown instead.
-    const cloakingTile = tiles().find(
-      (el, i) => el.querySelector('.build-model-tile__label')!.textContent === 'Cloaking Field' && i < 4,
+    const cloakingTile = [...availableGrid.querySelectorAll('.build-model-tile--card')].find(
+      (el) => el.querySelector('.build-model-tile__label')!.textContent === 'Cloaking Field',
     )!
     expect(cloakingTile.getAttribute('title')).toBe('Cloaking Field')
   })
 
-  it('an already-owned (play-area) tile is locked: no drag source, aria-disabled, with a hint', () => {
+  it('an "In Deck" (already-bought) tile is locked: no drag source, aria-disabled, with a hint', () => {
     seedRoster({ technologyDeck: [31], playAreaTechnologies: [40] })
     render()
     openTechnologyInventory()
@@ -238,50 +258,58 @@ describe('BuildingModal — Technology inventory roster (doc 12 §7.3)', () => {
     const amulet = tiles().find((el) => el.querySelector('.build-model-tile__label')!.textContent === 'Khaydarin Amulet')!
     expect(amulet.classList.contains('build-model-tile--locked')).toBe(true)
     expect(amulet.getAttribute('aria-disabled')).toBe('true')
-    expect(amulet.getAttribute('tabIndex') ?? amulet.tabIndex).toBeDefined()
-
-    const bunker = tiles().find((el) => el.querySelector('.build-model-tile__label')!.textContent === 'Bunker')!
-    expect(bunker.classList.contains('build-model-tile--locked')).toBe(false)
+    expect(amulet.getAttribute('title')).toBe('Khaydarin Amulet — Already in your play area')
   })
 
-  it('"Available" lists the faction roster minus everything owned, always locked', () => {
+  it('an "Available" (still-in-deck) tile is a real, unlocked drag source', () => {
     seedRoster({ technologyDeck: [31], playAreaTechnologies: [40] })
     render()
     openTechnologyInventory()
 
-    const grids = container.querySelectorAll('.build-modal__unit-grid--cards')
-    const availableGrid = grids[1]!
-    const availableLabels = [...availableGrid.querySelectorAll('.build-model-tile__label')].map((el) => el.textContent)
-    expect(availableLabels).toEqual(['Cloaking Field', 'Cloaking Field'])
-    expect([...availableGrid.querySelectorAll('.build-model-tile')].every((el) => el.classList.contains('build-model-tile--locked'))).toBe(true)
+    const bunker = tiles().find((el) => el.querySelector('.build-model-tile__label')!.textContent === 'Bunker')!
+    expect(bunker.classList.contains('build-model-tile--locked')).toBe(false)
+    expect(bunker.getAttribute('aria-disabled')).toBeNull()
   })
 
-  it('shows an empty-state line, not a blank grid, when a section has nothing', () => {
-    seedRoster({ technologyDeck: [31, 42, 77, 40], playAreaTechnologies: [], factionPool: [31, 42, 77, 40] })
+  it('shows an empty-state line, not a blank grid, when "In Deck" has nothing bought yet', () => {
+    seedRoster({ technologyDeck: [31, 42, 77, 40], playAreaTechnologies: [] })
     render()
     openTechnologyInventory()
-    expect(container.textContent).toContain('nothing else in your faction')
+    expect(container.textContent).toContain('nothing purchased yet')
+  })
+
+  it('shows an empty-state line, not a blank grid, when "Available" is non-degraded but empty', () => {
+    // A non-empty technologyDeck (so `degraded` is false) whose only entry the catalog can't
+    // resolve — not the `deck.length === 0` degraded case, a genuinely empty roster instead.
+    seedRoster({ technologyDeck: [999], playAreaTechnologies: [] })
+    render()
+    openTechnologyInventory()
+    expect(container.textContent).toContain('nothing left in your technology deck to buy')
   })
 })
 
 describe('BuildingModal — Technology inventory degraded path (doc 13 §2, the state that ships today)', () => {
-  it('an empty technologyDeck renders an honest notice, and still shows playAreaTechnologies', () => {
+  it('an empty technologyDeck renders an honest notice on "Available", and "In Deck" is unaffected', () => {
     seedRoster({ technologyDeck: [], playAreaTechnologies: [40] })
     render()
     openTechnologyInventory()
 
     expect(container.textContent).toContain("Your technology deck isn't visible on this connection yet")
-    expect(labels()).toEqual(['Khaydarin Amulet'])
+    // "In Deck" (playAreaTechnologies) renders normally — it never degrades.
+    const inDeckGrid = grids()[0]!
+    const inDeckLabels = [...inDeckGrid.querySelectorAll('.build-model-tile__label')].map((el) => el.textContent)
+    expect(inDeckLabels).toEqual(['Khaydarin Amulet'])
   })
 
-  it('replaces "Available" with a plain notice instead of a fabricated near-full roster', () => {
+  it('replaces "Available" with a plain notice instead of a falsely-empty grid', () => {
     seedRoster({ technologyDeck: [], playAreaTechnologies: [] })
     render()
     openTechnologyInventory()
 
     expect(container.textContent).toContain('not shown while your technology deck is hidden')
-    // None of the OTHER three faction designs are wrongly listed as "available".
+    // None of the OTHER faction designs are wrongly listed as "available".
     expect(container.textContent).not.toContain('Cloaking Field')
+    expect(container.textContent).not.toContain('Bunker')
   })
 
   it('a non-empty deck is NOT degraded — no notice, and a real "Available" grid renders', () => {
@@ -291,6 +319,9 @@ describe('BuildingModal — Technology inventory degraded path (doc 13 §2, the 
 
     expect(container.textContent).not.toContain("isn't visible on this connection")
     expect(container.textContent).not.toContain('not shown while your technology deck is hidden')
+    const availableGrid = grids()[1]!
+    const availableLabels = [...availableGrid.querySelectorAll('.build-model-tile__label')].map((el) => el.textContent)
+    expect(availableLabels).toEqual(['Bunker'])
   })
 })
 
