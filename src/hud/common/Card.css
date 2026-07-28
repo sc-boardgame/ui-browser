@@ -99,8 +99,18 @@
   color: #d2e2ff;
 }
 
+/* Portals into the shared z-hud-pop layer (hud/common/PopLayer.tsx) alongside the Inventory/
+   Staging/Resources `<Modal>` panels (Modal.css's `.hud-modal`, z-index: var(--z-hud-pop)).
+   Without its OWN explicit z-index here, this element painted in the z-index:auto layer of that
+   shared stacking context, which CSS always ranks BELOW any sibling with a numeric z-index like
+   `.hud-modal` — regardless of DOM/mount order — so the enlarged card rendered behind whichever
+   panel was open (the reported "highlights behind the inventory" defect). `--z-pop-raised`
+   (index.css) puts it in the tier reserved for transient/non-blocking pop-layer overlays: above
+   every panel, but still below `--z-pop-blocking` (ConfirmModal.css `.hud-modal--confirm`) so an
+   enlarged card can never cover the destructive-confirm dialog. */
 .hud-card-enlarged {
   position: fixed;
+  z-index: var(--z-pop-raised);
   pointer-events: auto;
   border-radius: var(--radius-md);
   overflow: hidden;

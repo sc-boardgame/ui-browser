@@ -532,7 +532,11 @@
   position: fixed;
   top: 0;
   left: 0;
-  z-index: calc(var(--z-hud-pop, 40) + 5);
+  /* Same "transient overlay above the panels" tier as `<Card>`'s enlarge portal
+     (Card.css's `.hud-card-enlarged`) — see index.css's `--z-pop-raised` for the shared
+     rationale. Was a locally-computed `calc(var(--z-hud-pop, 40) + 5)`; named here so this
+     and the card-enlarge tier can't silently drift apart. */
+  z-index: var(--z-pop-raised);
   display: flex;
   align-items: center;
   gap: 6px;
