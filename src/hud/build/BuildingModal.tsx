@@ -328,23 +328,41 @@ function UnitRosterGroup({
  * filtered roster cannot render a locked tile. The per-player facts that classify it
  * (`buildingLevels`, `technologyUnlockedUnits`) are read here from the game store, the same way
  * `BuildingsModulesPage` reads its own catalog maps, so the component's prop signature is unchanged.
+ *
+ * **[fix(hud): Worker/Transport were missing their `<inPlay>/<total>` and cost indicators]** The
+ * two flat purchases at the top of this page predate M21's shared `<inPlay>/<total>` + cost readout
+ * (§13.22) — that milestone wired the seam into every OTHER tile on the Inventory's three pages but
+ * explicitly left these two untouched (a different stream was rebuilding this page in parallel; see
+ * that milestone's own doc comment). Closed here: both tiles are now wrapped in the same
+ * `.build-purchase-tile` composition `UnitRosterGroup`/`PurchaseTile` already use, reading their
+ * count from `raceBuildInPlayTotal(catalog, localPlayer, race, 'worker' | 'transport')` (already
+ * projected and tested — `inPlayCount.ts`) and their cost from `raceCosts.worker`/`.transport`
+ * (`RaceBuildCosts`, already threaded to this component's sibling `BasePage` for the exact same
+ * `'base'` kind — `raceCosts` is now threaded to `UnitsPage` too, closing the one asymmetry). Both
+ * costs are unconditional, non-optional fields on `RaceBuildCosts` (unlike a unit's own optional
+ * `cost`), so — mirroring `BasePage`'s `cost={raceCosts.base}` — neither render is gated on
+ * presence.
  */
 function UnitsPage({
   race,
   color,
   leaderSlug,
   tracks,
+  raceCosts,
 }: {
   race: Race
   color: string
   leaderSlug: LeaderSlug
   tracks: BuildingTrack[]
+  raceCosts: RaceBuildCosts
 }) {
   // Real server-provided per-player facts, both projected verbatim — never inferred here. See
   // `buildUnitRoster`'s header for why BOTH are needed and what breaks with only the first.
   const buildingLevels = useGameStore((s) => s.localPlayer.buildingLevels)
   const technologyUnlockedUnits = useGameStore((s) => s.localPlayer.technologyUnlockedUnits)
   const unitNames = useGameStore((s) => s.catalog.units)
+  const catalog = useGameStore((s) => s.catalog)
+  const localPlayer = useGameStore((s) => s.localPlayer)
 
   const roster = buildUnitRoster(tracks, buildingLevels, technologyUnlockedUnits, unitNames)
 
@@ -352,8 +370,16 @@ function UnitsPage({
     <>
       {/* TOP: worker + transport flat purchases — processed marker icons, not 3D models. */}
       <div className="build-modal__flat">
-        <ImageTile kind="worker" label="Worker" color={color} src={factionWorkerIconArt(leaderSlug)} />
-        <ImageTile kind="transport" label="Transport" color={color} src={transportIconArt(leaderSlug)} />
+        <div className="build-purchase-tile">
+          <InPlayCount count={raceBuildInPlayTotal(catalog, localPlayer, race, 'worker')} />
+          <ImageTile kind="worker" label="Worker" color={color} src={factionWorkerIconArt(leaderSlug)} />
+          <CostReadout cost={raceCosts.worker} />
+        </div>
+        <div className="build-purchase-tile">
+          <InPlayCount count={raceBuildInPlayTotal(catalog, localPlayer, race, 'transport')} />
+          <ImageTile kind="transport" label="Transport" color={color} src={transportIconArt(leaderSlug)} />
+          <CostReadout cost={raceCosts.transport} />
+        </div>
       </div>
 
       <div className="build-modal__divider" />
@@ -491,7 +517,10 @@ function BuildingsModulesPage({
     <>
       <div className="build-modal__units">
         <h3 className="build-modal__subtitle">Buildings</h3>
-        <div className="build-modal__unit-grid">
+        {/* [fix(hud): make building tiles larger] `--buildings` widens this section's grid columns
+            only — Modules/Base below keep the plain `.build-modal__unit-grid`. See
+            `BuildOverlay.css`'s own comment on `.build-modal__unit-grid--buildings`. */}
+        <div className="build-modal__unit-grid build-modal__unit-grid--buildings">
           {buildingRoster.map((building) => {
             const file = buildingMarkerFileForLevel(building.printedName, building.level)
             // Processed FRONT-FACE crop (`buildingMarkerFrontArt`) — this is the flat 2D tile, the
@@ -1018,7 +1047,7 @@ export function BuildingModal({
           own `BASE` step still exists and still seeds this SAME local page (`inventoryNav.ts`'s
           `inventorySeedForOverlayPage`), it just doesn't need a fourth slot of its own. */}
       {showInventory && inventoryContentPage === 'UNITS' && (
-        <UnitsPage race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} />
+        <UnitsPage race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} raceCosts={raceCosts} />
       )}
       {showInventory && inventoryContentPage === 'UPGRADES' && (
         <>

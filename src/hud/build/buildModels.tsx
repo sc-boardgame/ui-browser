@@ -37,8 +37,15 @@
  *    09 §3.4/`moduleMarkerIcons.ts` flagged: painting a two-sided scan onto a model's UVs is only
  *    the known defect when the UV is REASSIGNED to a naive full-bleed mapping (`useZAxisMarkerModel
  *    .ts`'s own fix for a genuinely single-faced family) — here the UV is left untouched, which is
- *    the fix, not the bug. See `10-known-limitations.md` for what's still NOT verified here (which
- *    of the two faces ends up visibly "up" was not confirmed against a running renderer).
+ *    the fix, not the bug.
+ *
+ *    **[fix(hud): module/base art rendered upside down]** `13-build-modal.md` §13.12 flagged this
+ *    exact spot as unverified against a running renderer ("a cosmetic follow-up if wrong (a
+ *    one-line rotation)") — confirmed live: the SQUARE model's front face (module/base — see
+ *    `packedMarkerOrientation.ts`'s `packedMarkerYRotation`) renders rotated 180° from upright.
+ *    Buildings (the TRAPEZOID model) are deliberately UNCHANGED — a different model/UV, and not
+ *    part of the report. Kept in its own module rather than defined here — see that file's own
+ *    header for why (this file's Fast-Refresh-only-exports-components convention).
  */
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import * as THREE from 'three'
@@ -55,6 +62,7 @@ import { buildingMarkerFileForLevel } from './buildTrackIcons'
 import { moduleMarkerFile } from './moduleMarkerIcons'
 import type { ModuleType } from './moduleMarkerIcons'
 import type { PlacedItemKind } from './buildComposition'
+import { packedMarkerYRotation } from './packedMarkerOrientation'
 
 const TRAPEZOID_MODEL_URL = '/assets/models/Trapezoid.obj'
 const SQUARE_MODEL_URL = '/assets/models/square.obj'
@@ -137,11 +145,16 @@ function PackedMarker({
   textureUrl,
   fallbackColor,
   position,
+  rotationY = 0,
 }: {
   modelUrl: string
   textureUrl: string | null
   fallbackColor: string
   position?: [number, number, number]
+  /** [fix(hud): module/base art rendered upside down] Radians around Y — see `packedMarkerYRotation`
+   *  above. Defaults to `0` (the shipped, unrotated orientation), so a caller that never passes it
+   *  is unaffected. */
+  rotationY?: number
 }) {
   const geometry = useBaseMarkerModel(modelUrl)
   const material = useMemo(
@@ -188,7 +201,7 @@ function PackedMarker({
   useEffect(() => () => material.dispose(), [material])
 
   return (
-    <group position={position}>
+    <group position={position} rotation={[0, rotationY, 0]}>
       <mesh geometry={geometry} material={material} />
     </group>
   )
@@ -287,7 +300,13 @@ export function ModelView({
     const url = file ? buildingMarkerArt(leaderSlug, file) : null
     return (
       <Suspense fallback={null}>
-        <PackedMarker modelUrl={TRAPEZOID_MODEL_URL} textureUrl={url} fallbackColor={color} position={position} />
+        <PackedMarker
+          modelUrl={TRAPEZOID_MODEL_URL}
+          textureUrl={url}
+          fallbackColor={color}
+          position={position}
+          rotationY={packedMarkerYRotation('building')}
+        />
       </Suspense>
     )
   }
@@ -296,7 +315,13 @@ export function ModelView({
     const url = file ? moduleMarkerArt(leaderSlug, file) : null
     return (
       <Suspense fallback={null}>
-        <PackedMarker modelUrl={SQUARE_MODEL_URL} textureUrl={url} fallbackColor={color} position={position} />
+        <PackedMarker
+          modelUrl={SQUARE_MODEL_URL}
+          textureUrl={url}
+          fallbackColor={color}
+          position={position}
+          rotationY={packedMarkerYRotation('module')}
+        />
       </Suspense>
     )
   }
@@ -307,6 +332,7 @@ export function ModelView({
           modelUrl={SQUARE_MODEL_URL}
           textureUrl={baseMarkerArt(leaderSlug)}
           fallbackColor={color}
+          rotationY={packedMarkerYRotation('base')}
           position={position}
         />
       </Suspense>

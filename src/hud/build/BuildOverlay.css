@@ -266,8 +266,13 @@
   gap: 2px;
   padding: 4px;
   /* The R3F <canvas> has a 300px intrinsic min-content width; without this a `1fr` grid column
-     (min-width: auto) refuses to shrink below it, overflowing the modal. */
+     (min-width: auto) refuses to shrink below it, overflowing the modal. Only takes effect once
+     this tile's own WIDTH is actually definite — see `.build-purchase-tile`'s `align-items:
+     stretch` below, which is the other half of the fix (fix(hud): unit/module tile overlap). */
   min-width: 0;
+  /* Anchors `.build-model-tile__hint`'s hover-reveal tooltip (fix(hud): hint text is hover-only) —
+     an ordinary in-flow ancestor for absolute positioning, no effect on the flow layout itself. */
+  position: relative;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: var(--radius-sm);
@@ -332,31 +337,100 @@
   background: rgba(255, 255, 255, 0.03);
 }
 
-/* The printed-catalog reason ("Requires Barracks 2") — shown ONLY under a locked tile. Wraps
-   rather than ellipsing: an unread hint is the same as no hint. */
+/* [fix(hud): "requires X" text is hover-only] The printed-catalog reason ("Requires Barracks 2")
+   for a locked tile. Used to sit permanently in-flow under the tile, competing with every other
+   tile below it for vertical space — the maintainer's own report ("remove the text, show only on
+   hover"). It stays in the DOM with the exact same text a pre-existing test
+   (`BuildingModal.units.test.tsx`) pins verbatim — only its VISUAL presentation moves off the
+   normal flow, into an absolutely-positioned tooltip revealed by `.build-model-tile--locked:hover`
+   below. `aria-hidden="true"` (set by `ModelTile`/`ImageTile`/`TechnologyTile`) keeps it out of the
+   accessibility tree entirely — the SAME information already lives, always-on, in the tile's own
+   `title`/`aria-label` (doc's own "keep it reachable for keyboard/assistive users" requirement), so
+   a screen reader never depends on this decorative duplicate or on hover state. */
 .build-model-tile__hint {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  z-index: 3;
+  margin-top: 4px;
+  padding: 3px 6px;
+  width: max-content;
+  max-width: 140px;
+  transform: translateX(-50%);
   font-size: 9px;
   font-style: italic;
   line-height: 1.2;
-  color: #9aa3b5;
+  color: #eaf3f1;
   text-align: center;
-  max-width: 100%;
+  background: rgba(11, 14, 20, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: var(--radius-sm);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.12s ease,
+    visibility 0.12s ease;
+}
+
+.build-model-tile--locked:hover .build-model-tile__hint {
+  opacity: 1;
+  visibility: visible;
 }
 
 /* ---- Iteration 5 (doc .../iteration5/09 §3/§4): Buildings/Modules/Base purchase tiles ---- */
 /* Wraps an <ImageTile> with its printed cost — the same `.build-modal__unit-grid` layout the
    Units page's unit tiles already use, so all three pages read as one grid vocabulary. */
 
+/* [fix(hud): unit/module tile overlap] `align-items: stretch` (was `center`) — the actual root
+   cause of the "tiles are too large and overlapping" / "long module names overlap" reports. A
+   `center`-aligned flex child sizes itself to its OWN content's preferred width, ignoring this
+   wrapper's real (grid-track-constrained) width entirely — invisible for a short label/plain image,
+   but the R3F `<canvas>` inside a `<ModelTile>` has a ~300px intrinsic min-content width with
+   nothing here to shrink it, so it rendered at ~300px regardless of an ~87px grid column and spilled
+   over both neighbours (`overflow: visible` is the default — nothing clips it). `stretch` forces
+   the immediate child (`.build-model-tile`) to the wrapper's own width, which — because THIS
+   wrapper is itself a CSS Grid item under `.build-modal__unit-grid`'s `minmax(_, 1fr)` tracks —
+   is always exactly its track's width, so `.build-model-tile`'s existing `min-width: 0` can finally
+   do its job and the canvas shrinks to fit. The same fixed-width chain is what makes
+   `.build-model-tile__label`'s `max-width: 100%` resolve to a real pixel value instead of `none`
+   (a percentage against an indefinite/auto ancestor width resolves to `none` per spec) — which is
+   the "module names sometimes long" half of the same bug: without a definite ancestor width, the
+   nowrap label's own ellipsis/overflow-hidden rules had nothing to clip against and it simply grew
+   the tile wider than its column. Grid tracks are separated by `gap: var(--space-2)` (`.build-modal
+   __unit-grid`) with no negative margin/absolute positioning anywhere in this chain, so two
+   same-row tiles now can never occupy the same pixel — see `BuildOverlay.tileOverflow.test.ts`,
+   which pins this whole chain's CSS properties by construction rather than one screenshot's numbers. */
 .build-purchase-tile {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   gap: 2px;
 }
 
 .build-purchase-tile__cost {
   font-size: 10px;
   color: #9aa3b5;
+  text-align: center;
+}
+
+/* [fix(hud): make building tiles larger] Buildings-only modifiers — the maintainer's report was
+   specific to buildings ("make building tiles overall larger"), not modules/base/units, which keep
+   the shipped 78px/64px sizing. A building's own printed art (`buildingMarkerFrontArt`) is a WIDE
+   trimmed band (≈900x430px, ≈2.1 aspect — see `.build-model-tile__canvas`'s own note below) shown
+   `object-fit: contain` inside the same near-square box every other kind uses, so it rendered small
+   and letterboxed relative to its own detail. Wider column + taller canvas gives it room to read at
+   a size closer to its native aspect, without touching the shared `.build-modal__unit-grid`/
+   `.build-model-tile__canvas` sizing every other page still relies on. `BuildingsModulesPage` adds
+   `build-modal__unit-grid--buildings` to the buildings section's own grid only (Modules/Base below
+   it keep the plain `.build-modal__unit-grid`), and `ImageTile` adds `build-model-tile--building`
+   to a tile's class list exactly when `kind === 'building'`. */
+.build-modal__unit-grid--buildings {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+
+.build-model-tile--building .build-model-tile__canvas {
+  height: 92px;
 }
 
 /* ---- Iteration 6 (doc .../iteration6/10 §3): the Technology page ---- */
@@ -658,14 +732,17 @@
    vars (`--resource-crystal-accent`/`--resource-gas-accent`) — no new assets, no new colours. */
 
 .inventory-readout__inplay {
+  display: block;
   font-size: 10px;
   font-weight: 700;
   color: #9aa3b5;
+  text-align: center;
 }
 
 .inventory-readout__cost {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
 }
 
