@@ -10,7 +10,7 @@
  * looks up the placeholder route marker and renders a `RouteMarkerToken` look-alike instead —
  * see RouteMarkerToken.tsx's header comment for the full shared A5/B3 contract.
  *
- * [Iter. 6, Stream C, doc 04 §3.3] 'base' looks up the ORIGIN planet (`drag.entityId` — a base
+ * [Iter. 6, Stream C, doc 04 §3.3] 'base' looks up the dragged base by its own ui id (`drag.entityId` — a base
  * has no id of its own, see `BaseMarker.tsx`'s header) and renders a look-alike `<BaseMarker>`
  * with no `planetId` prop (the floating copy is never itself draggable), wrapped in the plain
  * `<group ref={floatRef}>` `useFrame` above already updates — `BaseMarker` doesn't accept a ref or
@@ -91,9 +91,12 @@ export function DragLayer() {
       break
     }
     case 'base': {
-      const planet = planets.find((p) => p.id === drag.entityId)
-      if (!planet?.base) return null
-      const leaderSlug = resolveBaseMarkerLeaderSlug(players, planet.base.ownerId)
+      // [sc-boardgame/ui-browser#32] `drag.entityId` is the BASE's own ui id now, not its
+      // planet's — a planet can hold one base per area, so a planet id could not say which one is
+      // in flight. Scan every planet's bases for it.
+      const base = planets.flatMap((p) => p.bases).find((b) => b.id === drag.entityId)
+      if (!base) return null
+      const leaderSlug = resolveBaseMarkerLeaderSlug(players, base.ownerId)
       floatingToken = (
         <group ref={floatRef}>
           <BaseMarker leaderSlug={leaderSlug} position={{ x: 0, z: 0 }} />

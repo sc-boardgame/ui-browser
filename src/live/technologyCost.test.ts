@@ -47,7 +47,7 @@ function index(): ProjectionIndex {
     ]),
     // [merge M13←M10/M11] `ProjectionIndex` grew these two tables for the destroy handlers after
     // this stream branched; empty here — nothing in this file reads them.
-    baseIdByUiPlanet: new Map(),
+    baseIdByUiBase: new Map(),
     transportIdByUiMarker: new Map(),
   }
 }

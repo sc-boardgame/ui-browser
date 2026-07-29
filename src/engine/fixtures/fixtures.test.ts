@@ -275,10 +275,10 @@ describe('unit group / order slot owners are real players', () => {
 
   it('every base owner is a player in the view', () => {
     for (const planet of mockPlayerView.planets) {
-      if (planet.base) {
+      for (const base of planet.bases) {
         expect(
-          playerIds.has(planet.base.ownerId),
-          `base on ${planet.id} has unknown owner ${planet.base.ownerId}`,
+          playerIds.has(base.ownerId),
+          `base on ${planet.id} has unknown owner ${base.ownerId}`,
         ).toBe(true)
       }
     }

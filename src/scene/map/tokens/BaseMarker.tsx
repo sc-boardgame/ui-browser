@@ -41,7 +41,7 @@
  * (`e.button !== 0` guard, `e.stopPropagation()` so it never starts a camera pan or reaches
  * `Planet.tsx`'s planet-click handler). Mock mode never attaches the handler at all, so the base
  * marker stays inert there — byte-identical to before this stream. `planetId` doubles as the
- * drag's `entityId`: a base has no addressable id of its own (`BaseId` isn't projected — see
+ * drag's `entityId`: a base has no addressable id of its own (`BaseId` was not projected — see
  * `commandBridge.matchLiftBase`'s doc comment), and at most one base exists per planet, so naming
  * the PLANET is enough to name the drag. Coexists with `Planet.tsx`'s own `onClick` wrapper (the
  * Stream F destroy affordance) the same way `OrderSlots.tsx`'s top-token mesh already combines an
@@ -75,24 +75,28 @@ export interface BaseMarkerProps {
   /** Planet-local `{x, z}` to snap the marker to — the base's own area centroid, looked up by
    *  `Planet.tsx` from the shared `areaSnappoints` array (see this file's header). */
   position: { x: number; z: number }
-  /** [Iter. 6, Stream C, doc 04 §3.3] The planet this base sits on — both the drag's `fromPlanet`
-   *  origin AND its `entityId` (see this file's header). Optional: `<DragLayer/>`'s floating
-   *  look-alike copy renders a bare `BaseMarker` with no planet of its own to drag FROM, so it
-   *  omits this prop and gets no pointer-down handler — harmless, since nothing ever presses on
-   *  the floating copy. */
+  /** [Iter. 6, Stream C, doc 04 §3.3] The planet this base sits on — the drag's `fromPlanet`
+   *  origin. Optional: `<DragLayer/>`'s floating look-alike copy renders a bare `BaseMarker` with
+   *  no planet of its own to drag FROM, so it omits this prop and gets no pointer-down handler —
+   *  harmless, since nothing ever presses on the floating copy. */
   planetId?: PlanetId
+  /** [sc-boardgame/ui-browser#32] THIS base's own ui id (`PlanetBase.id`) — the drag's `entityId`.
+   *  It used to be the planet id, which could not distinguish two bases on one planet; `DragLayer`
+   *  resolves the floating copy through it. Optional for the same reason as `planetId`, and both
+   *  are required together before a drag starts. */
+  baseUiId?: string
 }
 
-export function BaseMarker({ leaderSlug, position, planetId }: BaseMarkerProps) {
+export function BaseMarker({ leaderSlug, position, planetId, baseUiId }: BaseMarkerProps) {
   const geometry = useBaseMarkerModel(SQUARE_MODEL_URL)
   const live = useIsLiveMode()
   const setDrag = useUiStore((s) => s.setDrag)
   const onPointerDown =
-    live && planetId
+    live && planetId && baseUiId
       ? (e: ThreeEvent<PointerEvent>) => {
           if (e.button !== 0) return
           e.stopPropagation() // do not start a pan / planet focus
-          setDrag({ entityId: planetId, kind: 'base', fromPlanet: planetId })
+          setDrag({ entityId: baseUiId, kind: 'base', fromPlanet: planetId })
         }
       : undefined
   const url = baseMarkerArt(leaderSlug)

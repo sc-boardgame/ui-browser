@@ -18,6 +18,7 @@
  * resolves to a real World*.obj file: {L,R} (WorldLR.obj), {L,R,D} (WorldLRD.obj),
  * {U,L,D} (WorldULD.obj), {U,D} (WorldUD.obj).
  */
+import { uiBaseId } from '../../live/projection/baseUiId'
 import { cardId, planetId, playerId, unitDefId } from '../types'
 import type {
   PlanetArea,
@@ -122,7 +123,7 @@ const planets: PlanetState[] = [
     unitGroups: [
       { id: 'ug1', ownerId: ARCTURUS, count: 2, areaIndex: 0, unitDefId: unitDefId('marine') },
     ], // area 0 (of 2)
-    base: { ownerId: ARCTURUS },
+    bases: [{ id: uiBaseId('erebusstation', 0), ownerId: ARCTURUS }],
     areaCount: EREBUSSTATION.areaCount,
     areas: areasFor('erebusstation', EREBUSSTATION.areaCount),
     zAxisStubs: ['L'],
@@ -138,7 +139,7 @@ const planets: PlanetState[] = [
     unitGroups: [
       { id: 'ug2', ownerId: ALDARIS, count: 1, areaIndex: 1, unitDefId: unitDefId('dragoon') },
     ], // area 1 (of 2)
-    base: { ownerId: ALDARIS },
+    bases: [{ id: uiBaseId('vyctorv', 0), ownerId: ALDARIS }],
     areaCount: VYCTORV.areaCount,
     areas: areasFor('vyctorv', VYCTORV.areaCount),
     zAxisStubs: ['D'], // mockup's yellow half-circle below Vyctor V
@@ -173,7 +174,7 @@ const planets: PlanetState[] = [
         unitDefId: unitDefId('hydralisk'),
       },
     ],
-    base: { ownerId: ARCTURUS },
+    bases: [{ id: uiBaseId('tarsonis', 0), ownerId: ARCTURUS }],
     areaCount: TARSONIS.areaCount,
     areas: areasFor('tarsonis', TARSONIS.areaCount),
     zAxisStubs: ['U'], // mockup's yellow half-circle above Tarsonis
@@ -205,7 +206,7 @@ const planets: PlanetState[] = [
         unitDefId: unitDefId('zergling'),
       },
     ],
-    base: { ownerId: JIM_RAYNOR },
+    bases: [{ id: uiBaseId('bhekarro', 0), ownerId: JIM_RAYNOR }],
     areaCount: BHEKARRO.areaCount,
     areas: areasFor('bhekarro', BHEKARRO.areaCount),
     zAxisStubs: ['D'],

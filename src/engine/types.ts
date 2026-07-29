@@ -396,6 +396,30 @@ export interface PlanetArea {
   unitCategory: UnitCategory // which units may be placed here
 }
 
+/**
+ * One base marker on a planet [sc-boardgame/ui-browser#32].
+ *
+ * `areaIndex` is OPTIONAL: the wire `BaseEntity` (sc-console core/model/view.ts) carries a real
+ * one and `projectView.ts` projects it, but the mock fixtures (`fixtures/playerView.ts`) seed
+ * bare bases with no area. A consumer with no `areaIndex` (mock mode) should treat the base as
+ * sitting in area 0 — "a specific area, still snapped like a unit" — rather than picking a
+ * planet-level anchor; see `Planet.tsx`'s own `?? 0` fallback at the render call site.
+ */
+export interface PlanetBase {
+  /**
+   * This base's own ui id (`live/projection/baseUiId.ts`'s `uiBaseId`) — what a click or drag
+   * names so a specific base can be addressed on a planet that holds more than one, and the key
+   * `ProjectionIndex.baseIdByUiBase` resolves back to a wire `BaseId`.
+   *
+   * Like every other ui id in this projection (`resourceCardIdByUiId`, the route-marker id) it
+   * ENCODES its parts but is never parsed back — a `PlayerId` may contain a `-`, so the string is
+   * not delimiter-safe. Go through the index, never a split.
+   */
+  id: string
+  ownerId: PlayerId
+  areaIndex?: number
+}
+
 export interface PlanetState {
   id: PlanetId
   pos: { x: number; z: number } // grid/map coords (coarse grid — see scene/constants.ts gridToWorld)
@@ -404,14 +428,17 @@ export interface PlanetState {
   rotationY?: number // optional extra yaw if the chosen model must be spun to align routes
   orderSlots: OrderSlot[] // 0..3
   unitGroups: UnitGroup[] // colored count tokens (draggable)
-  // base marker. `areaIndex` is OPTIONAL: the wire `BaseEntity` (sc-console core/model/view.ts)
-  // carries a real `areaIndex`, and `projectView.ts` projects it — but the mock fixtures
-  // (`fixtures/playerView.ts`) still seed bare `{ ownerId }` literals with no area, so the field
-  // stays optional rather than forcing every mock fixture entry to grow one. A consumer with no
-  // `areaIndex` (mock mode) should treat the base as sitting in area 0 — "a specific area, still
-  // snapped like a unit" — rather than picking a planet-level anchor; see `Planet.tsx`'s own
-  // `?? 0` fallback at the render call site.
-  base?: { ownerId: PlayerId; areaIndex?: number } // base marker
+  /**
+   * Every base marker on this planet — one per base, NOT one per planet.
+   *
+   * [sc-boardgame/ui-browser#32] This was `base?: { ownerId, areaIndex? }`, a single optional
+   * base, and `projectView.ts` filled it with `state.bases.find(b => b.value.planet === engineId)`
+   * — the FIRST base the wire happened to list for that planet. A planet holds one base per AREA,
+   * so two players contesting one planet each have their own: the reported case had player1 on
+   * Antiga Prime area 1 and player2 on area 2, and player2's simply never rendered. The reporter's
+   * own guess ("maybe because we already have a base on a1 of the zerg player") was exactly right.
+   */
+  bases: PlanetBase[]
   // Deprecated by iteration 2: the yellow 'N' half-circle this drove is re-cast as the
   // z-axis route marker (see zAxisStubs below / docs/agents/tasks/iteration2/02 §5).
   // Field kept for now (a real conquest chip may return later) but fixtures no longer

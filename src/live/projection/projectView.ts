@@ -52,6 +52,7 @@ import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
 import { deriveGalaxyLayout } from './galaxyLayout'
 import type { GalaxyLayout } from './galaxyLayout'
 import { PLANET_ID_MAPPING, engineToUiPlanetId } from './planetIdMap'
+import { uiBaseId } from './baseUiId'
 import type { PlanetIdMapping } from './planetIdMap'
 import { uiEventCardId } from './projectCatalog'
 import { resourceCardArt } from './resourceArtManifest'
@@ -76,10 +77,12 @@ export interface ProjectionIndex {
    *  the same two loops that already build `resourceCards` — no new traversal. */
   resourceCardIdByUiId: ReadonlyMap<string, ResourceCardId>
   /** [Iter. 6, doc 08 §3] ui planet id → the wire `BaseId` of the base on it, when there is one.
-   *  Populated in the SAME per-planet loop that already reads `baseEntry` for `PlanetState.base`
-   *  — no new traversal. The reverse lookup `matchDestroyBase` needs to turn a clicked base
-   *  marker into the wire id `DestroyBase.base` names (`commandBridge.ts`). */
-  baseIdByUiPlanet: ReadonlyMap<string, BaseId>
+   *  Populated in the SAME per-planet loop that projects `PlanetState.bases` — no new traversal.
+   *  The reverse lookup `matchDestroyBase` needs to turn a clicked base marker into the wire id
+   *  `DestroyBase.base` names (`commandBridge.ts`). Keyed per BASE (`baseUiId.ts`'s `uiBaseId`),
+   *  not per planet: a planet holds one base per area, so a planet-keyed map could only ever
+   *  address one of them — sc-boardgame/ui-browser#32. */
+  baseIdByUiBase: ReadonlyMap<string, BaseId>
   /** [Iter. 6, doc 08 §3] ui route-marker id (`tr-<owner>-<index>`) → the wire `TransportId` it
    *  was projected from. Mirrors `resourceCardIdByUiId` (Iteration 4): the ui id ENCODES the
    *  parts but is not delimiter-safe (a `PlayerId` may contain a `-`), so it is never parsed back
@@ -328,9 +331,9 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
 
   // ── planets, orders, units, bases ────────────────────────────────────────────
   const unitsByGroup = new Map<string, UnitId[]>()
-  // [Iter. 6, doc 08 §3] Populated below in the SAME per-planet loop that already reads
-  // `baseEntry` — see `ProjectionIndex.baseIdByUiPlanet`'s own doc comment.
-  const baseIdByUiPlanet = new Map<string, BaseId>()
+  // [Iter. 6, doc 08 §3] Populated below in the SAME per-planet loop that projects the bases —
+  // see `ProjectionIndex.baseIdByUiBase`'s own doc comment.
+  const baseIdByUiBase = new Map<string, BaseId>()
   const planets: PlanetState[] = []
 
   for (const entry of state.planets) {
@@ -410,16 +413,26 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
         }
       })
 
-    const baseEntry = state.bases.find((b) => b.value.planet === engineId)
-    // `areaIndex` comes straight off the wire `BaseEntity` (sc-console core/model/view.ts:
-    // `{ id, planet, areaIndex }`) — real per-area placement, not derived/guessed here. See
-    // `PlanetState.base`'s own doc comment (engine/types.ts) for why the field stays optional
-    // (mock fixtures still seed bases with no area).
-    const base = baseEntry
-      ? { ownerId: playerId(baseEntry.value.id.owner), areaIndex: baseEntry.value.areaIndex }
-      : undefined
-    // [Iter. 6, doc 08 §3] The reverse lookup, populated in this SAME branch — no new traversal.
-    if (baseEntry) baseIdByUiPlanet.set(uiId, baseEntry.value.id)
+    // [sc-boardgame/ui-browser#32] EVERY base on this planet, not `.find(...)`'s first one. A
+    // planet holds one base per AREA, so two players contesting one planet each have their own —
+    // the reported case had player1 on Antiga Prime area 1 and player2 on area 2, and only the
+    // first of the two ever reached the map. `areaIndex` comes straight off the wire `BaseEntity`
+    // (sc-console core/model/view.ts: `{ id, planet, areaIndex }`) — real per-area placement, not
+    // derived/guessed here.
+    //
+    // The reverse lookup ([Iter. 6, doc 08 §3], re-keyed for #32) is populated in the SAME pass —
+    // no new traversal. Keyed per BASE now rather than per planet, which is what lets a click on
+    // one of two bases resolve the one actually clicked. First writer wins for a (planet, area)
+    // pair: the engine places at most one base per area, so a collision would be a wire
+    // contradiction, and silently preferring the later entry would make WHICH base a click
+    // destroys depend on list order.
+    const bases = state.bases
+      .filter((b) => b.value.planet === engineId)
+      .map((b) => {
+        const id = uiBaseId(uiId, b.value.areaIndex)
+        if (!baseIdByUiBase.has(id)) baseIdByUiBase.set(id, b.value.id)
+        return { id, ownerId: playerId(b.value.id.owner), areaIndex: b.value.areaIndex }
+      })
 
     planets.push({
       id: planetId(uiId),
@@ -428,7 +441,7 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       rotationY: placement.rotationY,
       orderSlots,
       unitGroups,
-      base,
+      bases,
       areaCount: manifest.areaCount,
       areas,
       // [Live-testing bug fix] zAxisStubs is deliberately projected empty: the z-axis half-disc
@@ -509,7 +522,7 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     planetIdMap: PLANET_ID_MAPPING,
     layout,
     resourceCardIdByUiId,
-    baseIdByUiPlanet,
+    baseIdByUiBase,
     transportIdByUiMarker,
   }
 

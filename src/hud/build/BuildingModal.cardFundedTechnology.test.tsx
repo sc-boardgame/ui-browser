@@ -49,7 +49,7 @@ function index(): ProjectionIndex {
       ['res-tarsonis-1', MINERAL_CARD],
       ['res-tarsonis-2', GAS_CARD],
     ]),
-    baseIdByUiPlanet: new Map(),
+    baseIdByUiBase: new Map(),
     transportIdByUiMarker: new Map(),
   }
 }

@@ -65,7 +65,7 @@ function index(over: Partial<ProjectionIndex> = {}): ProjectionIndex {
     planetIdMap: PLANET_ID_MAPPING,
     layout: {} as ProjectionIndex['layout'],
     resourceCardIdByUiId: new Map(),
-    baseIdByUiPlanet: new Map(),
+    baseIdByUiBase: new Map(),
     transportIdByUiMarker: new Map(),
     ...over,
   }
@@ -205,12 +205,12 @@ describe('handleUnitEntityClick / handleBaseClick / handleTransportClick — the
     expect(useChooserStore.getState().request).toBeNull()
   })
 
-  it('handleBaseClick: resolves the base via baseIdByUiPlanet and opens one destroy row; returns true', () => {
+  it('handleBaseClick: resolves the base via baseIdByUiBase and opens one destroy row; returns true', () => {
     useConsoleStore.setState({ activeSeat: 'p1' })
-    const idx = index({ baseIdByUiPlanet: new Map([['tarsonis', { owner: 'p1', index: 0 }]]) })
+    const idx = index({ baseIdByUiBase: new Map([['base-tarsonis-a0', { owner: 'p1', index: 0 }]]) })
     useLiveStore.getState().setProjection(WIRE_VIEW_STUB, idx)
     useLiveStore.getState().setLegal([destroyBase], 1, 'p1')
-    expect(handleBaseClick('tarsonis')).toBe(true)
+    expect(handleBaseClick('base-tarsonis-a0')).toBe(true)
     expect(useChooserStore.getState().request?.extraRows).toHaveLength(1)
   })
 
@@ -218,7 +218,7 @@ describe('handleUnitEntityClick / handleBaseClick / handleTransportClick — the
     useConsoleStore.setState({ activeSeat: 'p1' })
     useLiveStore.getState().setProjection(WIRE_VIEW_STUB, index())
     useLiveStore.getState().setLegal([], 1, 'p1')
-    expect(handleBaseClick('tarsonis')).toBe(false)
+    expect(handleBaseClick('base-tarsonis-a0')).toBe(false)
     expect(useChooserStore.getState().request).toBeNull()
   })
 
@@ -350,7 +350,7 @@ describe('liveAcceptsUnitDrop drives useUnitDropHighlight\'s per-member legal-de
       planetIdMap: PLANET_ID_MAPPING,
       layout: {} as ProjectionIndex['layout'],
       resourceCardIdByUiId: new Map(),
-      baseIdByUiPlanet: new Map(),
+      baseIdByUiBase: new Map(),
       transportIdByUiMarker: new Map(),
     }
   }

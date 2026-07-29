@@ -218,8 +218,34 @@ describe('projectView — planets / orders / units / base', () => {
 
   it('projects the base owner + areaIndex and keeps conquestMarker absent', () => {
     const p = tarsonis()
-    expect(p.base).toEqual({ ownerId: 'raynor', areaIndex: 0 })
+    expect(p.bases).toEqual([{ id: 'base-tarsonis-a0', ownerId: 'raynor', areaIndex: 0 }])
     expect(p.conquestMarker).toBeUndefined()
+  })
+
+  /**
+   * [sc-boardgame/ui-browser#32] The reported bug: `PlanetState.base` was a single optional base
+   * filled by `state.bases.find(...)`, so on a planet where two players each hold one — one base
+   * per AREA — only the first the wire happened to list ever reached the map. The reporter's own
+   * words: *"the base of player 2 (terran) on antiga prime on a2 is not visible - maybe because we
+   * already have a base on a1 of the zerg player?"* — exactly right.
+   */
+  it('projects EVERY base on a contested planet, not just the first (#32)', () => {
+    const wire = sampleWireView()
+    wire.state.bases = [
+      { key: { owner: 'raynor', index: 0 }, value: { id: { owner: 'raynor', index: 0 }, planet: 'tarsonis', areaIndex: 1 } },
+      { key: { owner: 'kerrigan', index: 1 }, value: { id: { owner: 'kerrigan', index: 1 }, planet: 'tarsonis', areaIndex: 2 } },
+    ] as unknown as typeof wire.state.bases
+    const { view } = run(wire)
+    const p = view.planets.find((pl) => pl.id === 'tarsonis')!
+    expect(p.bases).toEqual([
+      { id: 'base-tarsonis-a1', ownerId: 'raynor', areaIndex: 1 },
+      { id: 'base-tarsonis-a2', ownerId: 'kerrigan', areaIndex: 2 },
+    ])
+  })
+
+  it('projects an empty list — never undefined — for a planet with no base', () => {
+    const { view } = run()
+    expect(view.planets.find((pl) => pl.id === 'bhekarro')!.bases).toEqual([])
   })
 })
 
@@ -330,17 +356,29 @@ describe('projectView — route markers from transports', () => {
 
 // [Iter. 6, doc 08 §3] The reverse lookup `matchDestroyBase` needs to turn a clicked base marker
 // back into the wire `BaseId` `DestroyBase.base` names — populated in the SAME per-planet loop
-// that already projects `PlanetState.base` (see "projects the base owner + areaIndex" above).
-describe('projectView — ProjectionIndex.baseIdByUiPlanet', () => {
+// that projects `PlanetState.bases` (see "projects the base owner + areaIndex" above).
+// [sc-boardgame/ui-browser#32] Keyed per BASE now, not per planet.
+describe('projectView — ProjectionIndex.baseIdByUiBase', () => {
   it('records the wire BaseId of the base on a planet that has one', () => {
     const { index } = run()
-    expect(index.baseIdByUiPlanet.get('tarsonis')).toEqual({ owner: 'raynor', index: 0 })
+    expect(index.baseIdByUiBase.get('base-tarsonis-a0')).toEqual({ owner: 'raynor', index: 0 })
   })
 
   it('has no entry for a planet with no base', () => {
     const { index } = run()
-    expect(index.baseIdByUiPlanet.has('bhekarro')).toBe(false)
-    expect(index.baseIdByUiPlanet.has('vyctorv')).toBe(false)
+    expect(index.baseIdByUiBase.has('base-bhekarro-a0')).toBe(false)
+    expect(index.baseIdByUiBase.has('base-vyctorv-a0')).toBe(false)
+  })
+
+  it('keys TWO bases on one planet separately, so a click resolves the one clicked (#32)', () => {
+    const wire = sampleWireView()
+    wire.state.bases = [
+      { key: { owner: 'raynor', index: 0 }, value: { id: { owner: 'raynor', index: 0 }, planet: 'tarsonis', areaIndex: 1 } },
+      { key: { owner: 'kerrigan', index: 1 }, value: { id: { owner: 'kerrigan', index: 1 }, planet: 'tarsonis', areaIndex: 2 } },
+    ] as unknown as typeof wire.state.bases
+    const { index } = run(wire)
+    expect(index.baseIdByUiBase.get('base-tarsonis-a1')).toEqual({ owner: 'raynor', index: 0 })
+    expect(index.baseIdByUiBase.get('base-tarsonis-a2')).toEqual({ owner: 'kerrigan', index: 1 })
   })
 })
 

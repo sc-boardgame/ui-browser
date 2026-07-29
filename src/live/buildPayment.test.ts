@@ -24,7 +24,7 @@ function makeIndex(over: Partial<ProjectionIndex> = {}): ProjectionIndex {
       ['res-braken-1', AREA_GAS],
       ['default-crystal', PERM_CRYSTAL],
     ]),
-    baseIdByUiPlanet: new Map(),
+    baseIdByUiBase: new Map(),
     transportIdByUiMarker: new Map(),
     ...over,
   }

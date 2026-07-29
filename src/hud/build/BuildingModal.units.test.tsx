@@ -98,7 +98,7 @@ function index(): ProjectionIndex {
     planetIdMap: PLANET_ID_MAPPING,
     layout: {} as ProjectionIndex['layout'],
     resourceCardIdByUiId: new Map(),
-    baseIdByUiPlanet: new Map(),
+    baseIdByUiBase: new Map(),
     transportIdByUiMarker: new Map(),
   }
 }

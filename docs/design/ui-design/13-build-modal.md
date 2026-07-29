@@ -2797,7 +2797,33 @@ The card shown is resolved the same two ways the parked model's own texture is (
 exact staged copy when the drag carried a `technologyCardId`, else the viewer's own faction's copy
 via `ownTechnologyCardId` — so the popup and the model under it can never show different cards.
 
-#### 13.28.11 Incidental: the `sc-console/core` wire-mirror catch-up
+#### 13.28.11 A second base on the same planet never rendered (issue #32)
+
+*"For some reason the base of player 2 (terran) on antiga prime on a2 is not visible - maybe because
+we already have a base on a1 of the zerg player?"* — the reporter's own guess was exactly right.
+
+`PlanetState.base` was a SINGLE optional base, filled by
+`state.bases.find(b => b.value.planet === engineId)`. A planet holds one base per AREA, so on a
+contested planet each player has their own; `.find` returns the first the wire happens to list and
+the rest were dropped before they ever reached the map. The attached state has player1 on Antiga
+Prime area 1 and player2 on area 2 — player1's won, so player2's base was invisible.
+
+`PlanetState.bases: PlanetBase[]` replaces it, and `Planet.tsx` maps over the list instead of
+rendering at most one. The load-bearing part is that a base now has an id of its own: `BaseMarker`'s
+header used to state outright that *"a base has no addressable id"*, so everything addressed one by
+its PLANET — `handleBaseClick(planetId)`, `ProjectionIndex.baseIdByUiPlanet`, a `'base'` drag whose
+`entityId` was the planet id. All three could only ever name one base per planet. New pure
+`live/projection/baseUiId.ts` mints `uiBaseId(planet, areaIndex)`; the index is re-keyed to
+`baseIdByUiBase`, the click passes the base's own id, and the drag carries it as `entityId` so
+`DragLayer` renders the base actually in flight. Composed from `(planet, area)` rather than the wire
+`BaseId`'s `(owner, index)` because the render side is what mints it — `Planet.tsx` knows the area it
+is drawing in, and one base per area makes that unique. First writer wins on a collision, so which
+base a click destroys can never depend on wire list order.
+
+`bases` is REQUIRED (an empty array), not optional: "no bases here" is a fact worth stating, and it
+keeps every consumer on one shape instead of a `?? []` at each call site.
+
+#### 13.28.12 Incidental: the `sc-console/core` wire-mirror catch-up
 
 Not part of the report, but required to build. The sibling `ui-console` merged its `UnitId.owner`
 mirror (doc 13 §1's U0) and schemaVersion 35 (`UnitDef.assist`; `supportValue` no longer nullable)

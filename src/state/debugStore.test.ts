@@ -17,6 +17,7 @@ function planetsFixture(): PlanetState[] {
       directions: ['R'],
       orderSlots: [],
       unitGroups: [],
+      bases: [],
       areaCount: 2,
       areas: [
         { id: 'planetA-area-0', index: 0, capacity: 2, unitCategory: 'all' },

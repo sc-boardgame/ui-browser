@@ -527,11 +527,13 @@ export function handleUnitEntityClick(payload: LiveDragPayload, anchor?: ScreenA
  *  it had a candidate to offer, mirroring `handleSetupAreaClick`/`handleOrderStackClick`'s own
  *  "did I act" return convention (the caller uses it to decide whether to `e.stopPropagation()`);
  *  per §4.3 the click itself stays silent either way when there is nothing to offer. */
-export function handleBaseClick(uiPlanetId: string, anchor?: ScreenAnchor): boolean {
+export function handleBaseClick(uiBaseId: string, anchor?: ScreenAnchor): boolean {
   if (!liveModeActive()) return false
   const { legal, index } = useLiveStore.getState()
   if (!legal || !index) return false
-  const base = index.baseIdByUiPlanet.get(uiPlanetId)
+  // [sc-boardgame/ui-browser#32] Keyed by the BASE, not its planet — a planet holds one base per
+  // area, and a planet-keyed lookup could only ever resolve one of them.
+  const base = index.baseIdByUiBase.get(uiBaseId)
   if (!base) return false
   const { candidates } = matchDestroyBase(legal, base)
   openDestroyChooser(candidates, anchor)
