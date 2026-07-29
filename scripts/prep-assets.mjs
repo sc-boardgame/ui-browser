@@ -115,6 +115,15 @@
  *         per `BUILDING_FRONT_BAND`, ≤512²)
  *     All three are deterministic (no randomness, no embedded timestamps) — re-running this
  *     script produces byte-identical output every time.
+ *   - Technology cards, per FACTION and per printed COPY (Iteration 6, Stream H4, reworked
+ *     post-iteration-6): every hand-verified base-game Technology-card scan in each of the six
+ *     leaders' own `cards/technology/` directories — src/live/projection/technologyArtManifest.ts
+ *     is the single source of truth for the source files per (leader, printedName), and its header
+ *     carries the full verification pass, including why the art is faction-specific rather than
+ *     race-level, why a design has several differently-valued printed copies, and the two
+ *     combined-printing scans. Copied LEADER-keyed and copy-numbered to
+ *     `cards/technology/<leader>/<slug>-<copy>.jpg` (path built by the manifest's own
+ *     `technologyArtPath`), full quality, untouched.
  */
 import { mkdir, copyFile, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
@@ -148,6 +157,11 @@ import {
   EVENT_CARD_STAGE_DIR,
   eventCardArtSlug,
 } from '../src/live/projection/eventCardArtManifest.ts'
+import {
+  TECHNOLOGY_ART_ENTRIES,
+  technologyArtPath,
+  technologySourceDir,
+} from '../src/live/projection/technologyArtManifest.ts'
 import { CARD_BACK_SOURCE_DIR, CARD_BACK_SOURCE_EXT, LEADER_SLUGS } from '../src/state/cardBackArt.ts'
 import { transportArt, transportArtSourceFile } from '../src/scene/map/tokens/transportArt.ts'
 import {
@@ -563,12 +577,22 @@ async function processBuildingFrontIcon(srcPath, destPath, fileName) {
  * Module/base front-face recipe (`src/hud/build/moduleBaseFrontCrop.ts`'s hand-verified table —
  * see that module's header for the full measurement and why it's a checked-in table, not a live
  * detector): crop the given `rect` (already the actual front band — no seam DETECTION here, unlike
- * `processBuildingFrontIcon`), trim to content bbox, key the black-ish border field to alpha,
- * resize to fit `BUILDING_ICON_MAX_SIZE`, write PNG. Reuses the SAME trim/alpha-key/resize
- * constants as the building recipe (same underlying two-sided-scan-with-a-border-band shape, just
- * a hand-measured rect instead of a detected one) rather than inventing a parallel set. Asserts
- * the real source image's height matches `rect.sourceHeight` FIRST — a source-asset change (a
- * re-scan, a different crop) must fail loudly here, not silently apply a now-wrong rectangle.
+ * `processBuildingFrontIcon`), rotate 180° (see below), trim to content bbox, key the black-ish
+ * border field to alpha, resize to fit `BUILDING_ICON_MAX_SIZE`, write PNG. Reuses the SAME
+ * trim/alpha-key/resize constants as the building recipe (same underlying two-sided-scan-with-a-
+ * border-band shape, just a hand-measured rect instead of a detected one) rather than inventing a
+ * parallel set. Asserts the real source image's height matches `rect.sourceHeight` FIRST — a
+ * source-asset change (a re-scan, a different crop) must fail loudly here, not silently apply a
+ * now-wrong rectangle.
+ *
+ * [fix(assets): module/base front icons rendered upside down] Reported live against real shipped
+ * output (`public/assets/markers/modules/jimraynor/airsupportmodule-front.png`, among every other
+ * entry `MODULE_BASE_FRONT_CROP` covers) — the front band's crop RECTANGLE was always correct (the
+ * upper/"landed" half, matching the building recipe's own convention), but the band's CONTENT is
+ * scanned rotated 180° from upright for this family, unlike the building markers. A plain 180°
+ * rotation post-crop is the fix: it only reorders pixels within the already-correct rect, so the
+ * `sourceHeight` assertion, the hand-measured `top`/`height` values, and the alpha-key/trim steps
+ * below are all untouched and still correct.
  */
 async function processModuleBaseFrontIcon(srcPath, destPath, rect) {
   const meta = await sharp(srcPath).metadata()
@@ -586,6 +610,7 @@ async function processModuleBaseFrontIcon(srcPath, destPath, rect) {
   // trim step, sidesteps whatever vips-internal coordinate confusion causes that.
   const extracted = await sharp(srcPath)
     .extract({ left: 0, top: rect.top, width: meta.width, height: rect.height })
+    .rotate(180)
     .png()
     .toBuffer()
   const img = sharp(extracted).trim({ threshold: BUILDING_TRIM_THRESHOLD })
@@ -709,6 +734,20 @@ async function main() {
         `main/${dir}/cards/combat/${combatCardSourceFile(leader, n)}`,
         `cards/combat/${leader}/${n}.jpg`,
         'combat-card',
+      )
+    }
+  }
+
+  console.log('\nTechnology cards — real per-FACTION art, one file per printed copy:')
+  for (const entry of TECHNOLOGY_ART_ENTRIES) {
+    const dir = technologySourceDir(entry.leader)
+    for (let copyIndex = 0; copyIndex < entry.sourceFiles.length; copyIndex++) {
+      await copyOne(
+        `main/${dir}/${entry.sourceFiles[copyIndex]}`,
+        // `technologyArtPath` is the single source of truth for the public layout — its leading
+        // `/assets/` is stripped here because `copyOne` takes a path relative to `public/assets/`.
+        technologyArtPath(entry.leader, entry.printedName, copyIndex).replace('/assets/', ''),
+        'technology-card',
       )
     }
   }

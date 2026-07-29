@@ -1,7 +1,7 @@
 /**
  * Pure composition logic for the client-only build-command PROTOTYPE (the "phase 1" workers/
  * transports/units cart). NOTHING here talks to the server, the game store, or the rulebook — it
- * only manipulates the in-modal list of things the player has dragged into the parking space, and
+ * only manipulates the in-modal list of things the player has dragged into the staging, and
  * projects that list onto the `BuildItem[]` shape `buildCost.ts` already sums. Kept separate from
  * `buildStore.ts` (the reactive zustand wrapper) so every rule of this cart — id generation, the
  * immutable add/remove/move, the drop hit-test, the cost projection — is unit-testable as plain
@@ -27,16 +27,19 @@ import type { Race } from '../../engine/types'
 import type { BuildItem } from './buildCost'
 import type { ModuleType } from './moduleMarkerIcons'
 
-/** The six kinds of thing the build command can place. `worker`/`transport` are the two flat
+/** The seven kinds of thing the overlay can place. `worker`/`transport` are the two flat
  *  (non-track) purchases; `unit` names a specific buildable unit by its `BuildableUnitDef.
  *  unitDefId` — the wire-contract id (e.g. `'terran_siege_tank'` in live mode), not a
  *  model-registry id; see that field's doc in `engine/types.ts` for why. `building`/`module` name
  *  a `PurchaseBuildingOrModule` upgrade option (doc 09 §3.1, live-only — `legal` is the only
  *  source, never the catalog); `base` names the single Base-page tile (doc 09 §4, also live-only).
+ *  `technology` (Iteration 6, doc 10 §4) names a `PurchaseTechnology` on offer — the first kind
+ *  that comes from a RESEARCH order rather than a Build one, and the only SINGLE-SLOT one (see
+ *  {@link addPlacedItemRespectingSingleSlot}).
  */
-export type PlacedItemKind = 'worker' | 'transport' | 'unit' | 'building' | 'module' | 'base'
+export type PlacedItemKind = 'worker' | 'transport' | 'unit' | 'building' | 'module' | 'base' | 'technology'
 
-/** One thing dropped into the free-placement parking space. `x`/`y` are NORMALIZED (0..1) within
+/** One thing dropped into the free-placement staging. `x`/`y` are NORMALIZED (0..1) within
  *  the parking drop area — resolution-independent, so the same composition renders identically at
  *  any modal size (the parking Canvas maps them to world coordinates at render time). `unitDefId`/
  *  `buildingDefId`/`moduleDefId` are present only for their matching `kind` — any 3D-model or
@@ -50,6 +53,19 @@ export interface PlacedItem {
   unitDefId?: string
   buildingDefId?: string
   moduleDefId?: { race: Race; type: ModuleType }
+  /** `kind: 'technology'` only (Iteration 6, doc 10 §4) — the `techName` the offering `legal`
+   *  `PurchaseTechnology` named, carried VERBATIM so the submit never re-derives it. It is a bare
+   *  printed design NAME, not an id (`PurchaseTechnology.techName` is a `String`; the catalog of
+   *  commands declares it an open enum and warns against inventing a `techNameId`), which is
+   *  exactly why it travels unchanged from the offered command through this cart back to
+   *  `matchPurchaseTechnology` — see doc 10 §5.1's three-id-space trap. */
+  technologyId?: string
+  /** `kind: 'technology'` only (post-iteration-6) — the EXACT `CardId` of the staged copy, when the
+   *  drag source knew one (the Inventory's Technology page does; the offer-driven `TechnologyPage`
+   *  does not — it only ever has a bare `techName` from `legal`). Purely a PRICING key: the submit
+   *  still carries `technologyId` verbatim and never reads this, so the three-id-space trap the
+   *  field above warns about is unaffected. See `buildCost.ts`'s `technologyCost`. */
+  technologyCardId?: number
   x: number
   y: number
 }
@@ -81,6 +97,28 @@ export function nextPlacedItemId(): string {
  *  `PlacedItem` (id from `nextPlacedItemId`), so this stays a pure, id-agnostic append. */
 export function addPlacedItem(items: PlacedItem[], item: PlacedItem): PlacedItem[] {
   return [...items, item]
+}
+
+/**
+ * Append `item`, EXCEPT that a `kind: 'technology'` item replaces any technology already parked
+ * (Iteration 6, doc 10 §3.3). Every other kind is an ordinary append, unchanged.
+ *
+ * **Why single-slot, and why by construction rather than by a rule check.** A successful
+ * `PurchaseTechnology` CLOSES the Research order: `ResearchDecider` emits the purchase and then
+ * either returns the order or advances a special one to `SPECIAL_CAPABILITY`; `ResearchStep`'s own
+ * javadoc calls the step *"a single, all-or-nothing action"*, and `ResearchFrame` carries no
+ * counter and no limit field — the step cursor IS the limit. So "buy three technologies then done"
+ * does not exist. The server would reject a second purchase anyway; letting the player park two and
+ * only discover at release that one of them can never be bought is simply a bad gesture. Replacing
+ * is a CART-SHAPE decision (which is this module's whole job), not a legality judgement — nothing
+ * here consults `legal`, asks whose turn it is, or predicts an outcome.
+ *
+ * Pure and non-mutating like every other mutator here; the replaced item is dropped wholesale
+ * (there is nothing to roll back — it was never submitted).
+ */
+export function addPlacedItemRespectingSingleSlot(items: PlacedItem[], item: PlacedItem): PlacedItem[] {
+  if (item.kind !== 'technology') return addPlacedItem(items, item)
+  return [...items.filter((it) => it.kind !== 'technology'), item]
 }
 
 /** Remove the item with `id` (returns a new array; a no-match id yields an equal-content copy). */
@@ -135,6 +173,11 @@ export function placedItemsToBuildItems(items: PlacedItem[]): BuildItem[] {
         return { kind: 'module', moduleDefId: it.moduleDefId ?? { race: 'terran', type: '' } }
       case 'base':
         return { kind: 'base' }
+      case 'technology':
+        // Same defensive shape as the three above — an empty `techName` matches no offered
+        // technology, and an absent `technologyCardId` matches no catalog card, so
+        // `technologyCost` resolves it to a zero cost rather than throwing.
+        return { kind: 'technology', technologyId: it.technologyId ?? '', technologyCardId: it.technologyCardId }
     }
   })
 }
@@ -190,21 +233,21 @@ export function blockingModalRects(
 }
 
 /** True when `(clientX, clientY)` should SUBMIT a parked item's placement (fire the build): the
- *  point is outside `parkingRect` AND not inside any of `otherModalRects` (which the caller has
+ *  point is outside `stagingRect` AND not inside any of `otherModalRects` (which the caller has
  *  already narrowed to the genuinely blocking ones — see {@link blockingModalRects}).
- *  `parkingRect === null`
+ *  `stagingRect === null`
  *  (no parking modal mounted right now — defensive; the modal is mounted for the whole duration of
  *  a placement drag) degrades to "cannot tell, so never fire" — the same conservative fallback
  *  `releaseWorkerPlacement`'s pre-existing `!rect` check already had. Pure: both rect lists are
  *  handed in by the caller (`placementDrag.ts`'s impure wrapper reads the live DOM); this function
  *  itself does no DOM/global reads, so it's directly unit-testable against plain rect literals. */
 export function isSubmitRelease(
-  parkingRect: DropRect | null,
+  stagingRect: DropRect | null,
   otherModalRects: readonly DropRect[],
   clientX: number,
   clientY: number,
 ): boolean {
-  if (!parkingRect || dropPositionInRect(parkingRect, clientX, clientY)) return false
+  if (!stagingRect || dropPositionInRect(stagingRect, clientX, clientY)) return false
   return !otherModalRects.some((rect) => dropPositionInRect(rect, clientX, clientY))
 }
 

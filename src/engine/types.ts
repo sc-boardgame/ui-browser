@@ -58,6 +58,28 @@ export interface CardDef {
   art?: string
   attack?: number
   defense?: number
+  /**
+   * [Iteration 6, Stream J6 — doc `.../iteration6/12-inventory-overlay.md` §7.2 / doc 13 §2] A
+   * TECHNOLOGY card's printed cost (`CardDef.TechnologyCard.cost`, wire `{mineral,gas}` ->
+   * `{crystal,gas}`), keyed by this exact `CardId` — never by `name`. `undefined` for every
+   * combat/event card (they have no printed resource cost) and for a technology the running
+   * catalog didn't carry a cost for.
+   *
+   * **This is the field doc 13 §2's un-redaction argument is actually about.** A technology's
+   * printed NAME does not determine its price — the shipped catalog carries two `Cloaking Field`
+   * designs at different costs, and the engine prices a purchase from the lowest-`CardId` copy in
+   * the player's OWN `technologyDeck`. A `techName -> cost` lookup (`Catalog.technologyCardIds`,
+   * which this field is deliberately NOT folded into) is therefore ambiguous by construction; a
+   * `CardId -> cost` lookup is exact, because a `CardId` names one physical design. This field is
+   * populated for EVERY technology card in the catalog (not just the viewer's own), so once
+   * `LocalPlayerState.technologyDeck` carries real `CardId`s (post the doc 13 §2 un-redaction),
+   * `hud/build/technologyInventory.ts`'s roster can price each owned copy exactly, with no name
+   * involved anywhere in the lookup.
+   *
+   * See `Catalog.technologyCardIds`'s own doc comment for the sibling, display-only `name ->
+   * CardId` bridge this field must never be reached through in the other direction.
+   */
+  cost?: ResourceCost
 }
 
 export interface PlanetMeta {
@@ -151,6 +173,22 @@ export interface RaceBuildCosts {
 }
 
 /**
+ * A race's flat (non-track) component-count MAXIMUMS — the stock cap ("how many figures exist in
+ * the box") for workers, transports, and bases (wire `WorkerDef`/`TransportDef`/`BaseDef
+ * .componentCount`; `UNIT-BG-050`'s stock-cap rule, the same one `unitComponentCounts` answers for
+ * ordinary units). Identical across all three races on the real catalog (15 / 7 / 6) but read live
+ * rather than hard-coded — see `projectRaceBuildComponentCounts` in `projectCatalog.ts`. Kept as a
+ * SIBLING of `RaceBuildCosts` (never folded into it) so the existing `RaceBuildCosts` shape — and
+ * every test pinned against its exact `{worker, transport, base}` cost literal — stays untouched
+ * (doc 13 §4 / iteration 6 U2).
+ */
+export interface RaceBuildComponentCounts {
+  worker: number
+  transport: number
+  base: number
+}
+
+/**
  * One purchasable BUILDING option's catalog data (doc `09-build-overlay-step-flow.md` §3.1/§5) —
  * keyed in `Catalog.buildings` by its `BuildingDefId` (the SAME wire id
  * `PurchaseBuildingOrModule.upgrade.id`/`Upgrade.Building.id` carries), so a Buildings-page tile
@@ -218,6 +256,85 @@ export interface Catalog {
    *  type)` — see `ModuleCatalogEntry`'s own doc comment. LIVE from the rulesEngine catalog; empty
    *  in mock mode (same reason as `buildings` above). */
   modules: Record<string, ModuleCatalogEntry>
+
+  // ── Iteration 6, Stream U2 (doc 13 §4 / doc 12 §5.2): the `<inPlay>/<total>` maximums the
+  // Inventory overlay annotates every tile with. Every one of these is a real wire number the
+  // projection previously dropped — see each field's own doc comment for its wire source. Added as
+  // NEW, OPTIONAL, SIBLING fields/maps (never folded into `units`/`buildTracks`/`modules`/
+  // `raceBuildCosts` themselves) so every existing exact-shape assertion pinned against those maps'
+  // entries stays byte-identical — this is purely additive. `undefined`/absent means "the running
+  // catalog didn't carry it" (never a fabricated 0/default — see this file's own "never throw,
+  // never guess" convention).
+
+  /** Per-unit-type maximum ("how many figures of this type exist in the box" — `UNIT-BG-050`, wire
+   *  `UnitDef.componentCount`), per unit type, per player, NOT race-pooled (e.g. Zergling 9,
+   *  Marine 6, most others 3). Keyed by the SAME `UnitDefId` space `units` and every
+   *  `BuildableUnitDef.unitDefId` already use, so a consumer holding either can look this up with
+   *  one read — see `projectCatalog.ts`'s `projectUnitComponentCounts`. NOT the same number as
+   *  `UnitBuildLimitExceeded`'s per-Build-order allowance — see doc 12 §5.2's explicit warning
+   *  against conflating the two. */
+  unitComponentCounts?: Record<UnitDefId, number>
+  /** Per-module-type maximum (wire `ModuleDef.componentCount` — R&D 3, Air Support 1, Supply
+   *  Terran 4 / Protoss 3), keyed by `moduleCatalogKey(race, type)` — the SAME key space `modules`
+   *  uses, so a Modules-page tile can look up cost and cap with the same key. Empty in mock mode,
+   *  same reason as `modules` (doc 09 §8: nothing truthful to show without a live `legal` list). */
+  moduleComponentCounts?: Record<string, number>
+  /** Each race's COMBINED module-space cap across all types (`MOD-BG-010`; wire top-level
+   *  `Catalog.moduleSpaceLimit` — Protoss 5, Terran 5, Zerg 3), the maximum the `<inPlay>/<total>`
+   *  "Modules" race headline (doc 12 §5.2) compares Σ `LocalPlayerState.moduleCounts` against.
+   *  `Partial` (not a full `Record`) because a race missing an entry on the wire is recorded as
+   *  absent, never guessed as 0 — see `BuildingLevels`'s identical `Partial` rationale above. */
+  moduleSpaceLimit?: Partial<Record<Race, number>>
+  /** Worker/transport/base maximums (wire `WorkerDef`/`TransportDef`/`BaseDef.componentCount` — 15
+   *  / 7 / 6, identical across races but read live) — see `RaceBuildComponentCounts`'s own doc
+   *  comment for why this is a sibling of `raceBuildCosts` rather than folded into it. */
+  raceBuildComponentCounts?: Record<Race, RaceBuildComponentCounts>
+  /**
+   * [Iteration 6, Stream H2 — doc `.../iteration6/10-technology-purchase.md` §5.1] `techName` (the
+   * bare printed design name a `PurchaseTechnology` carries — the ONLY identity an offered
+   * technology gives the client) → the `CardId` of that design's lowest-id copy, so the Technology
+   * page can render a real `<Card>` (its printed name over the data-driven placeholder face today,
+   * its real art once the technology art manifest lands — doc 10 §8) instead of a guessed `<img>`.
+   *
+   * **Display only — a technology's COST is never read through this map.** A name does not
+   * determine a price (two shipped `Cloaking Field` designs disagree); the cost comes from the
+   * offered command's own payment (`live/technologyCost.ts`). See
+   * `projectCatalog.ts`'s `technologyCardIdsByTechName` for the full argument.
+   *
+   * LIVE from the rulesEngine catalog; `{}` in mock mode (same reason as `buildings`/`modules`
+   * above — the Technology page is live-only, doc 10 §10, so mock has nothing truthful to look up).
+   *
+   * **Optional purely so pre-existing tests keep compiling unedited**, not because absence is a
+   * meaningful state: both real producers (`projectCatalog.ts`, `engine/fixtures/catalog.ts`) always
+   * populate it, in the same lockstep the hookup guide §1.2 requires. Several tests predating this
+   * field hand-build a whole `Catalog` literal to pass to `gameStore.seed(...)`, and Iteration 6's
+   * own bar (doc 05 §2) forbids editing a pre-existing test to accommodate a change — a required
+   * field would have forced exactly that. Read it as `catalog.technologyCardIds ?? {}`.
+   */
+  technologyCardIds?: Record<string, CardId>
+  /**
+   * [Iteration 6, Stream J6 — doc `.../iteration6/12-inventory-overlay.md` §7.3] The local
+   * player's own FACTION's full printed technology roster — the source for the Inventory
+   * Technology page's "Available" area (every design the faction prints, whether or not this
+   * player currently owns a copy). Wire `Catalog.factionCardPool[myFaction]`, filtered to
+   * `kind === 'TechnologyCard'` — the SAME `catalog.raw.factionCardPool` walk
+   * `projectCatalog.ts`'s `technologyCardArtById`/`combatCardArtById` already perform, just
+   * collecting ids instead of resolving art. Keyed by the WIRE `Faction` string (`'RAYNOR'`,
+   * `'MENGSK'`, …) — the exact literal values `state/factions.ts`'s own `Faction` type uses, so a
+   * caller holding a `LeaderSlug` reaches this via `FACTION_BY_SLUG[leaderSlug]` with no second
+   * enum. `string`-keyed (not the app-side `Faction` type) so this file — the wire-shape module —
+   * never has to import from `state/**`, the same boundary `Race` already respects.
+   *
+   * **Unlike `technologyCardIds`, THIS map's ids may be priced** — every id in it is a real
+   * `CardId`, and `Catalog.cards[id].cost` (this file's own `CardDef.cost`) is keyed by `CardId`,
+   * never by name, so there is no ambiguity to inherit here.
+   *
+   * `Partial` because a faction absent from a running (possibly stub/partial) catalog is recorded
+   * as absent, never guessed as an empty roster that would misreport "you have nothing left to
+   * research". Optional for the same pre-existing-test-compiles-unedited reason `technologyCardIds`
+   * documents; both real producers always populate it in lockstep.
+   */
+  factionTechnologyCardIds?: Partial<Record<string, CardId[]>>
 }
 
 // --- player-view subset (per-player redacted snapshot, GET /api/view) ---
@@ -279,6 +396,30 @@ export interface PlanetArea {
   unitCategory: UnitCategory // which units may be placed here
 }
 
+/**
+ * One base marker on a planet [sc-boardgame/ui-browser#32].
+ *
+ * `areaIndex` is OPTIONAL: the wire `BaseEntity` (sc-console core/model/view.ts) carries a real
+ * one and `projectView.ts` projects it, but the mock fixtures (`fixtures/playerView.ts`) seed
+ * bare bases with no area. A consumer with no `areaIndex` (mock mode) should treat the base as
+ * sitting in area 0 — "a specific area, still snapped like a unit" — rather than picking a
+ * planet-level anchor; see `Planet.tsx`'s own `?? 0` fallback at the render call site.
+ */
+export interface PlanetBase {
+  /**
+   * This base's own ui id (`live/projection/baseUiId.ts`'s `uiBaseId`) — what a click or drag
+   * names so a specific base can be addressed on a planet that holds more than one, and the key
+   * `ProjectionIndex.baseIdByUiBase` resolves back to a wire `BaseId`.
+   *
+   * Like every other ui id in this projection (`resourceCardIdByUiId`, the route-marker id) it
+   * ENCODES its parts but is never parsed back — a `PlayerId` may contain a `-`, so the string is
+   * not delimiter-safe. Go through the index, never a split.
+   */
+  id: string
+  ownerId: PlayerId
+  areaIndex?: number
+}
+
 export interface PlanetState {
   id: PlanetId
   pos: { x: number; z: number } // grid/map coords (coarse grid — see scene/constants.ts gridToWorld)
@@ -287,14 +428,17 @@ export interface PlanetState {
   rotationY?: number // optional extra yaw if the chosen model must be spun to align routes
   orderSlots: OrderSlot[] // 0..3
   unitGroups: UnitGroup[] // colored count tokens (draggable)
-  // base marker. `areaIndex` is OPTIONAL: the wire `BaseEntity` (sc-console core/model/view.ts)
-  // carries a real `areaIndex`, and `projectView.ts` projects it — but the mock fixtures
-  // (`fixtures/playerView.ts`) still seed bare `{ ownerId }` literals with no area, so the field
-  // stays optional rather than forcing every mock fixture entry to grow one. A consumer with no
-  // `areaIndex` (mock mode) should treat the base as sitting in area 0 — "a specific area, still
-  // snapped like a unit" — rather than picking a planet-level anchor; see `Planet.tsx`'s own
-  // `?? 0` fallback at the render call site.
-  base?: { ownerId: PlayerId; areaIndex?: number } // base marker
+  /**
+   * Every base marker on this planet — one per base, NOT one per planet.
+   *
+   * [sc-boardgame/ui-browser#32] This was `base?: { ownerId, areaIndex? }`, a single optional
+   * base, and `projectView.ts` filled it with `state.bases.find(b => b.value.planet === engineId)`
+   * — the FIRST base the wire happened to list for that planet. A planet holds one base per AREA,
+   * so two players contesting one planet each have their own: the reported case had player1 on
+   * Antiga Prime area 1 and player2 on area 2, and player2's simply never rendered. The reporter's
+   * own guess ("maybe because we already have a base on a1 of the zerg player") was exactly right.
+   */
+  bases: PlanetBase[]
   // Deprecated by iteration 2: the yellow 'N' half-circle this drove is re-cast as the
   // z-axis route marker (see zAxisStubs below / docs/agents/tasks/iteration2/02 §5).
   // Field kept for now (a real conquest chip may return later) but fixtures no longer
@@ -398,6 +542,46 @@ export interface LocalPlayerState {
   resourceCards: ResourceCardState[]
   hand: CardId[] // face-up to the local player (combat-card art)
   eventCardsInPlay: CardId[]
+  // NEW (Iteration 6, Stream H3, doc `.../iteration6/10-technology-purchase.md` §9) — CardIds of
+  // purchased technologies with a permanent play-area effect, currently sitting on the table.
+  // Straight off the wire `Player.playAreaTechnologies` (never redacted for the owning player,
+  // unlike the sibling `technologyDeck` — api-reference.md §7/§8.3), mapped through verbatim by
+  // `projectView.ts`'s `projectLocalPlayer`, right beside `eventCardsInPlay` above. Rendered by
+  // `hud/bottom/TechnologiesInPlay.tsx`. **The client never inspects a technology's `outcome`/
+  // `TechnologyOutcome` to decide whether it belongs here** — doc 10 §9.1 is explicit that this
+  // field IS the placement decision, already made server-side; classifying by outcome kind would
+  // be a client-side rulebook (hookup guide §3.1) that breaks the day an effect moves a card for a
+  // reason the client can't see.
+  playAreaTechnologies: CardId[]
+  /**
+   * [Iteration 6, Stream J6 — doc `.../iteration6/12-inventory-overlay.md` §7, doc 13 §2] The
+   * local player's own REAL technology deck — CardIds still available to purchase (not yet moved
+   * to `playAreaTechnologies` or the still-blanked `combatCardDrawPile`, doc 12 §7.4) — straight
+   * off the wire `Player.technologyDeck`, mapped verbatim by `projectView.ts`'s
+   * `projectLocalPlayer`, right beside `playAreaTechnologies` above.
+   *
+   * **Today's wire still redacts this to an empty array for every viewer, including its own
+   * owner** — `rulesEngine` PR #13 (`sc-boardgame/rulesEngine` commit `270457c`) un-redacts it,
+   * and is MERGED to `rulesEngine`'s `main`, but `server/.engine-ref` still pins an ancestor
+   * commit (`3298dac`) that predates it, so the live wire has not picked it up yet. The `ui-console`
+   * mirror's `Player.technologyDeck: CardId[]` type already carries the field (it always has —
+   * only its VALUES were empty); no mirror change was needed, only this projection field and its
+   * consumer, `hud/build/technologyInventory.ts`.
+   *
+   * **Degrades honestly, never guesses.** `technologyInventory.ts`'s roster treats an empty (or
+   * absent, e.g. mock mode — doc 12 §8) deck as the documented DEGRADED state: it shows
+   * `playAreaTechnologies` (never redacted, so still accurate) but renders no "Available" roster
+   * and no price for a design it cannot see, with UI copy that says so plainly rather than
+   * fabricating a `techName`-keyed guess (doc 13 §2's whole argument against pricing by name).
+   * The degraded state disappears the moment BOTH halves are true: `server/.engine-ref` re-pins
+   * past `270457c`, AND this field keeps being projected (it already is, unconditionally) — no
+   * further `ui-browser` change is needed for it to start carrying real `CardId`s.
+   *
+   * Optional for the same pre-existing-test-compiles-unedited reason `moduleCounts`/`unitCounts`
+   * document (Iteration 6's own bar forbids editing a pre-existing hand-built `LocalPlayerState`
+   * literal) — the one real producer (`projectLocalPlayer`) always populates it, live or not.
+   */
+  technologyDeck?: CardId[]
   drawCount: number
   discardCount: number
   /** Optional: id of the top discard card, if the engine exposes one (it may not — a
@@ -417,6 +601,51 @@ export interface LocalPlayerState {
   // (`src/hud/build/buildAvailability.ts`) filters `Catalog.buildTracks[race]` against — it is
   // never inferred/guessed client-side.
   buildingLevels: BuildingLevels
+  // NEW (Iteration 6, Stream U2, doc 13 §4) — the player's own REAL per-type module counts, off
+  // the wire `Player.moduleCounts` verbatim, keyed by the bare module-type string (the SAME key
+  // space `ModuleCatalogEntry.type`/`moduleCatalogKey` use — 'SUPPLY' / 'RESEARCH_AND_DEVELOPMENT'
+  // / 'AIR_SUPPORT'). This is the true per-track count `moduleSlots` above (a UI-only
+  // filled/empty placeholder grid, kept unchanged — see its own construction site in
+  // `projectView.ts` for why it stays a boolean) has never carried. OPTIONAL and a SIBLING field
+  // (never folded into `moduleSlots`) so `moduleSlots`'s own pinned exact-shape tests stay
+  // byte-identical. Doc 12 §5.2's `<inPlay>` annotation sums this client-side, beside
+  // `resourceSummary` — the established precedent for a UI-shaped aggregate — never inside a
+  // component.
+  moduleCounts?: Record<string, number>
+  // NEW (Iteration 6, Stream U2, doc 13 §4) — unit types the player can currently build via a
+  // TECHNOLOGY unlock rather than a building level. Zerg Guardian and Protoss Archon appear in NO
+  // `BuildingDef.unlocksUnit` at all (`BLG-BG-070`/`080`) — the engine's own
+  // `ConstructionQuery.unitTypeUnlocked` falls through to a SECOND, independent check
+  // (`technologyUnlockFor`) over `Player.playAreaTechnologies` for exactly these two. This field is
+  // that second check's result, pre-computed here from the same public `playAreaTechnologies` data
+  // (never redacted for your own player) so a building-level-only lock rule doesn't mark either
+  // unit permanently locked (doc 12 §3.3's documented correctness trap). Deliberately a plain SET
+  // of unlocked unit ids — not a boolean, not a comparison against anything — the actual
+  // `unlocked` verdict (this OR the building-level check) is still `availableBuildTracks`
+  // (`src/hud/build/buildAvailability.ts`)'s job, not the projection's.
+  technologyUnlockedUnits?: UnitDefId[]
+  // NEW (Iteration 6, Stream J4, doc 12 §5.2 / doc 13 §1) — the player's own REAL in-play count of
+  // each unit type currently on the board, counted directly off the wire `state.units` list and
+  // keyed by the SAME raw, race-prefixed `UnitDefId` space `Catalog.unitComponentCounts` and
+  // `BuildableUnitDef.unitDefId` use (e.g. 'terran_marine') — deliberately NOT the stripped
+  // model-registry id `PlanetState.unitGroups[].unitDefId` carries (see
+  // `wireUnitTypeToDefId`'s own doc comment for why those are different id spaces). Ownership is
+  // read through `projectView.ts`'s transitional `unitOwner` helper (doc 13 §1) — the SAME one the
+  // per-planet unit-group loop already uses — so this survives the `UnitId.owner` mirror-fix
+  // re-pin with no second dual-shape read anywhere. OPTIONAL and left absent (never a fabricated
+  // `{}`) in mock mode, which has no wire `state.units` to count (doc 12 §8: "ignore mock mode").
+  // A consumer pairs this with `Catalog.unitComponentCounts` via `hud/build/inPlayCount.ts`'s
+  // `unitInPlayTotal`, which renders nothing rather than a false 0 when this whole map is absent
+  // — see that module's own doc comment for the absence-vs-real-zero distinction.
+  unitCounts?: Record<UnitDefId, number>
+  // NEW (Iteration 6, Stream J4, doc 12 §5.2) — the player's own REAL in-play worker/transport/base
+  // counts, the counterpart to `Catalog.raceBuildComponentCounts`'s maximums (doc 13 §4). `worker`
+  // is the FULL pool (`workers.available + workers.unavailable` — `UNIT-BG-050`'s stock cap counts
+  // every worker, not just ones currently placed on a resource card); `transport`/`base` are
+  // counted by real wire ownership (`TransportId`/`BaseId.owner`, which ALREADY carry a real owner
+  // today, unlike `UnitId` — no dual-shape transition needed for either). Same "OPTIONAL, absent
+  // (never fabricated) in mock, paired via `hud/build/inPlayCount.ts`" contract as `unitCounts`.
+  raceBuildCounts?: RaceBuildComponentCounts
 }
 
 // prototype shape, real schema owned by rulesEngine/server — iteration 3 (Stream A/B): a

@@ -22,8 +22,11 @@ import type { CardId, PlanetId } from '../engine/types'
  *  'buildUnit' (hookup Phase 3, M4, doc 03 §3.5): the ONE DOM->scene drop this phase adds — a
  *  `BuildableUnits` tile dragged onto a planet area. Never carried by `DragState` (that's a
  *  scene-native drag concept; the DOM drag lives entirely in `hud/bottom/BuildableUnits.tsx` +
- *  `live/buildDrop.ts`), only by the `{kind,id}` payload shape `DropTarget.accepts`/`onDrop` see. */
-export type DragKind = 'unitGroup' | 'order' | 'card' | 'routeMarker' | 'buildUnit'
+ *  `live/buildDrop.ts`), only by the `{kind,id}` payload shape `DropTarget.accepts`/`onDrop` see.
+ *  'base' (Iteration 6, Stream C, doc 04 §3.3): the planet's `BaseMarker` token, draggable in live
+ *  mode only. UNLIKE 'buildUnit' it IS carried by `DragState` — a scene-native drag started by
+ *  `BaseMarker.tsx`'s pointer-down, exactly like 'unitGroup' — for `LiftBase`. */
+export type DragKind = 'unitGroup' | 'order' | 'card' | 'routeMarker' | 'buildUnit' | 'base'
 
 export interface DragState {
   entityId: string
@@ -35,6 +38,30 @@ export interface DragState {
    *  RouteMarkerToken.tsx's header comment for the full contract). Null/undefined for
    *  other drag kinds. */
   fromRoute?: string | null
+  /** [Iter. 6, A1] For a 'unitGroup' drag: WHICH member of the group is being dragged — an
+   *  index into `ProjectionIndex.unitsByGroup`'s member list for `entityId`. Set only in LIVE
+   *  mode (mock has no per-unit command and must keep its whole-group move/hide behaviour,
+   *  doc 02 §2.3). */
+  memberIndex?: number
+  /** [Iter. 6, A1+A2 — docs .../iteration6/02-mobilize-drag.md §2.2b/§3.2.1] The AREA a
+   *  'unitGroup' drag STARTED in, within `fromPlanet`. `useDragToken`'s illegal-drop-miss
+   *  branch needs this to tell a drop back onto the unit's own starting area (a cancel) from a
+   *  genuinely illegal drop (an error) — `fromPlanet` alone can't express that distinction,
+   *  because area drop-target ids are `${planetId}#area${index}`, not the bare planet id
+   *  `fromPlanet` carries. Set by A1 in `UnitGroupTokens.tsx` at pointer-down, for 'unitGroup'
+   *  drags in BOTH modes; unlike `memberIndex` it is NOT live-gated, because it describes the
+   *  gesture rather than the command. Inert in mock, which never reaches A2's branch, and
+   *  `undefined` for every other drag kind. */
+  fromAreaIndex?: number
+  /** [Iter. 6, F — docs .../iteration6/08-destroy-targeting.md §4.1] The press-time screen
+   *  (`clientX`, `clientY`) of a 'unitGroup' drag's ORIGINATING pointer-down, set by
+   *  `UnitGroupTokens.tsx`. `useDragToken`'s pointer-up reads it to tell a plain CLICK (release
+   *  within `isClickNotDrag`'s threshold of this point — open the destroy chooser) from a
+   *  genuine drag MISS (further away — the honest illegal-drop toast, doc 02 §3.2) — the
+   *  three-way split doc 08 §4.1 describes. Set in BOTH modes (harmless in mock: the click
+   *  branch's handler is itself live-gated, so mock stays byte-identical); `undefined` for every
+   *  other drag kind, which never reads it. */
+  pressScreen?: { x: number; y: number }
 }
 
 export type DropTargetId = string
@@ -73,6 +100,10 @@ export interface DropTarget {
     id: string
     from?: DropTargetId
     groundPos?: { x: number; z: number }
+    /** [Iter. 6, A1] Mirrors `DragState.memberIndex` — see that field's doc comment above. */
+    memberIndex?: number
+    /** [Iter. 6, A1] Mirrors `DragState.fromAreaIndex` — see that field's doc comment above. */
+    fromAreaIndex?: number
   }) => void
 }
 

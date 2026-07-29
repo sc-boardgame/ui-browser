@@ -41,7 +41,7 @@
 
 /* [Doc .../iteration5/07 §B5] Published as custom properties (not just literals baked into
    `.hud-modal__close` below) so a caller whose OWN in-flow content also wants the top-right
-   corner (e.g. BuildOverlay.css's `.parking-modal__header`) can reserve exactly this much space
+   corner (e.g. BuildOverlay.css's `.staging-modal__header`) can reserve exactly this much space
    via `padding-right: calc(...)` instead of silently copying `24px`/`6px` — this file stays the
    single source of truth for the close button's geometry, so a future resize here can't quietly
    put a sibling control back underneath it. */

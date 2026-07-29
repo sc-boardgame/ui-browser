@@ -97,10 +97,11 @@ export function BuildableUnits() {
   const localPlayerId = useGameStore((s) => s.localPlayerId)
   const local = players.find((p) => p.id === localPlayerId)
   const color = factionColorFromHeroArt(local?.heroArt)
-  // Trigger for the build-command PROTOTYPE overlay (workers/transports/units + parking space).
-  // A dedicated button is used rather than a panel-background click so the per-tile live-mode drag
-  // (useUnitBuildDrag) is never intercepted — the button sits alongside the tile grid and only
-  // opens the client-only overlay; it sends nothing to the server. See src/hud/build/.
+  // Trigger for the Inventory overlay (docs .../iteration6/12-inventory-overlay.md §6: "the
+  // Inventory is browsable with no order open... it needs an explicit open affordance — the
+  // existing bottom-bar Build button becomes an Inventory button"). A dedicated button is used
+  // rather than a panel-background click so the per-tile live-mode drag (useUnitBuildDrag) is
+  // never intercepted — the button sits alongside the tile grid and only opens the overlay.
   const openBuildOverlay = useBuildStore((s) => s.openOverlay)
 
   return (
@@ -109,9 +110,9 @@ export function BuildableUnits() {
         type="button"
         className="hud-buildable-units__open-build"
         onClick={openBuildOverlay}
-        title="Open the build command (prototype)"
+        title="Open the Inventory — browse Units, Buildings & Modules, and Technology"
       >
-        Build
+        Inventory
       </button>
       <div className="hud-buildable-units__grid">
         {buildableUnits.map((unitDefId) => {

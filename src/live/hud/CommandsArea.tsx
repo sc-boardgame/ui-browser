@@ -1,0 +1,194 @@
+/**
+ * CommandsArea — the bottom-centre "Commands" strip (Iteration 6, Stream E, doc 07). Renders the
+ * LEGAL commands that need no board target at all as plain buttons: Tier 1 ("prompted" — the
+ * engine is waiting on you — auto-expanded) above Tier 2 (rare, behind the "Commands ▲" toggle;
+ * today just `UseDoubleTime`, since destroy moved to entity clicks, doc 08). **Renders nothing at
+ * all** the moment neither tier has anything to show (doc 07 §5) — the empty case doc 05 §4 step
+ * 12 calls the most likely way this ships wrong, so it is exercised directly in
+ * `commandsArea.test.ts` rather than only implied by this component.
+ *
+ * Live-only, like every sibling in this folder (`CommandChooser`, `LiveToasts`): mounted by
+ * `LiveHud.tsx`, which already gates on `useIsLiveMode()`, so mock mode mounts nothing new here —
+ * no listeners, no DOM.
+ *
+ * All classification/filtering logic lives in the pure `../commandsArea.ts` — this component only
+ * renders its output and owns the genuinely-local UI state: whether Tier 2 is expanded, and
+ * (M11) whether a `UseSpecializedStrategy` row's own inline menu is open (component-local
+ * `useState`, not a store — doc 07 §5, the same reasoning that keeps `menuNav`'s state out of
+ * `consoleStore`).
+ *
+ * Most buttons submit verbatim through `submitAndReport` (doc 07 §7) — never a chooser, never a
+ * console hand-off. `liveLabelCtx()`/`labelCommand` are the same label source `CommandChooser` and
+ * `contextBanner` use, never a hand-written string.
+ *
+ * BUILT IN M11 (doc 07 §4(b), README §5 decision 4) — the Strategy family's remaining bend of the
+ * "no editable aspect" rule (this family only, never `DiscardCombatCards`):
+ *  - `UseSpecializedStrategy` gets `StrategyCardSetRow` below: a small menu that opens IN THE BAR
+ *    (never a popover, never the console) offering the player's own recoverable combat cards
+ *    (`sc-console/core`'s pure `recoverableCardChoices` — the same helper `CardSetEditor.tsx`
+ *    drives, reused here per doc 07 §4(b) — never the component). Confirm narrows the offered
+ *    command's `cards` field via the pure `withCards` and submits through
+ *    `submitStrategyChoice`, not `submitAndReport`: the latter treats ANY `editable`-aspect
+ *    command as an `openConfirmFor`/console-confirm candidate, which would silently reopen the
+ *    console this iteration exists to close (README §5 decision 5). See
+ *    `liveGestures.submitStrategyChoice`'s own doc comment for why this bypass exists and why it
+ *    is deliberately narrow. Cancel closes the menu with no command sent at all.
+ *
+ * **CORRECTION (iteration6 integration fix — two-surfaces defect):** `UseIndustrialStrategy` used
+ * to render here too, as a plain `CommandRow` submitting the engine's canonical payment verbatim
+ * through `submitStrategyChoice`. It moved OUT — `commandsArea.ts`'s `COMMANDS_AREA_TIERS` no
+ * longer offers it in the bar at all, because it duplicated the overlay's Strategy page
+ * (`hud/build/BuildingModal.tsx`'s `StrategyPage`, doc 11 §2–§4), which composes its payment from
+ * staged workers and is the one surface doc 05's acceptance checklist pins for "Pay and Decline."
+ * `DeclineStrategyChoice` moved out alongside it for the same reason — the overlay's Strategy page
+ * has its own Decline button, and two Decline buttons on screen for the same choice was the
+ * defect. See `commandsArea.ts`'s header for the full account.
+ */
+import { useEffect, useState } from 'react'
+import { labelCommand, recoverableCardChoices, withCards } from 'sc-console/core'
+import type { CardId, Command, UseSpecializedStrategy } from 'sc-console/core'
+import { useCommandsAreaEntries } from '../liveReact'
+import { liveLabelCtx, submitAndReport, submitStrategyChoice } from '../liveGestures'
+import { commandsAreaVisibility } from '../commandsArea'
+import './CommandsArea.css'
+
+function CommandRow({ cmd }: { cmd: Command }) {
+  // Built fresh per render (only rendered while the bar is visible) — mirrors CommandChooser.tsx's
+  // own `liveLabelCtx()` call site.
+  const labelCtx = liveLabelCtx()
+  // Every type this row renders has no `editable` aspect at all (pinned by `commandsArea.test.ts`
+  // — `UseSpecializedStrategy`, the one exception, is dispatched to `StrategyCardSetRow` instead,
+  // never to this component; see `CommandsAreaRow` below), so `submitAndReport`'s direct-submit
+  // branch is always the one that actually runs. [integration fix, this file's header CORRECTION]
+  // `UseIndustrialStrategy` used to be the one plain-button exception routed through
+  // `submitStrategyChoice` here; it no longer reaches this bar at all.
+  return (
+    <button
+      type="button"
+      className="live-commands__row"
+      onClick={() => void submitAndReport(cmd)}
+    >
+      {labelCommand(cmd, labelCtx)}
+    </button>
+  )
+}
+
+/**
+ * StrategyCardSetRow — the M11 inline menu for `UseSpecializedStrategy` (doc 07 §4(b)). Collapsed,
+ * it is an ordinary-looking row (`labelCommand`'s own "recover N combat card(s)" text). Clicking it
+ * opens a small checkbox list, sourced from `recoverableCardChoices(view, cmd.cards, catalog)` —
+ * the viewer's own discard pile + combat-card draw pile, never the hand (that's
+ * `DiscardCombatCards`'s different source, and `DiscardCombatCards` never reaches this component at
+ * all — it stays excluded, doc 07 §4(b)). Confirm submits `withCards(cmd, [...selected])` through
+ * `submitStrategyChoice`; Cancel closes the menu without sending anything. Never a popover, never a
+ * console hand-off — the menu's DOM lives directly inside `.live-commands`.
+ */
+function StrategyCardSetRow({ cmd }: { cmd: UseSpecializedStrategy }) {
+  const labelCtx = liveLabelCtx()
+  const [open, setOpen] = useState(false)
+  const choices = labelCtx.view ? recoverableCardChoices(labelCtx.view, cmd.cards, labelCtx.catalog) : []
+  // Lazy-initialized from the offered command's OWN canonical set (mirrors `CardSetEditor.tsx`'s
+  // identical pattern) — the player starts from what the engine suggested and edits from there,
+  // never from an empty selection.
+  const [selected, setSelected] = useState<Set<CardId>>(
+    () => new Set(choices.filter((c) => c.checked).map((c) => c.value)),
+  )
+
+  function toggle(value: CardId) {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(value)) next.delete(value)
+      else next.add(value)
+      return next
+    })
+  }
+
+  function confirm() {
+    void submitStrategyChoice(withCards(cmd, [...selected]))
+    setOpen(false)
+  }
+
+  if (!open) {
+    return (
+      <button type="button" className="live-commands__row" onClick={() => setOpen(true)}>
+        {labelCommand(cmd, labelCtx)}
+      </button>
+    )
+  }
+
+  return (
+    <div className="live-commands__strategy-menu">
+      {choices.length === 0 ? (
+        <div className="live-commands__strategy-menu-hint">(no recoverable cards in discard/draw pile)</div>
+      ) : (
+        choices.map((c) => (
+          <label className="live-commands__strategy-menu-check" key={c.value}>
+            <input type="checkbox" checked={selected.has(c.value)} onChange={() => toggle(c.value)} />
+            <span>{c.label}</span>
+          </label>
+        ))
+      )}
+      <div className="live-commands__strategy-menu-actions">
+        <button type="button" className="live-commands__row" onClick={confirm}>
+          Confirm
+        </button>
+        <button type="button" className="live-commands__row" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Dispatch a `legal` entry to its row component — every type except `UseSpecializedStrategy` is
+ *  the plain `CommandRow` shape (doc 07 §7's "there is no third shape"); `UseSpecializedStrategy`
+ *  is the one exception the Strategy-family bend introduces (M11). */
+function CommandsAreaRow({ cmd }: { cmd: Command }) {
+  if (cmd['@type'] === 'UseSpecializedStrategy') return <StrategyCardSetRow cmd={cmd as UseSpecializedStrategy} />
+  return <CommandRow cmd={cmd} />
+}
+
+export function CommandsArea() {
+  const { prompted, common } = useCommandsAreaEntries()
+  const { visible, tier2Available } = commandsAreaVisibility({ prompted, common })
+  const [expanded, setExpanded] = useState(false)
+
+  // Collapse automatically once the toggle disappears, so a later, unrelated re-appearance of
+  // Tier 2 never starts pre-expanded (doc 07 §5's "collapse automatically when the bar goes
+  // empty" — narrowed here to "when Tier 2 specifically goes empty", the actual thing this flag
+  // gates).
+  useEffect(() => {
+    if (!tier2Available) setExpanded(false)
+  }, [tier2Available])
+
+  if (!visible) return null
+
+  return (
+    <div className="live-commands">
+      {prompted.length > 0 && (
+        <div className="live-commands__tier live-commands__tier--prompted">
+          {prompted.map((cmd, i) => (
+            <CommandsAreaRow key={`prompted-${i}`} cmd={cmd} />
+          ))}
+        </div>
+      )}
+      {expanded && common.length > 0 && (
+        <div className="live-commands__tier live-commands__tier--common">
+          {common.map((cmd, i) => (
+            <CommandsAreaRow key={`common-${i}`} cmd={cmd} />
+          ))}
+        </div>
+      )}
+      {tier2Available && (
+        <button
+          type="button"
+          className="live-commands__toggle"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((e) => !e)}
+        >
+          Commands {expanded ? '▼' : '▲'}
+        </button>
+      )}
+    </div>
+  )
+}

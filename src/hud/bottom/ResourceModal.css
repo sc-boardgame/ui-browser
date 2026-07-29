@@ -192,7 +192,7 @@
 
 /* Iteration 4 follow-up ("infinite workers" defect) — the pool source once it is drained to 0
    (`ResourceModal`'s `poolExhausted`). Dim only (same idiom as BuildOverlay.css's
-   `.parking-modal__clear:disabled`, minus the cursor change) so an out-of-workers pool reads as
+   `.staging-modal__clear:disabled`, minus the cursor change) so an out-of-workers pool reads as
    unavailable up front, instead of a drag that would silently snap back.
 
    2nd follow-up — "always allow, but show it's illegal": this token stays a REAL drag source even

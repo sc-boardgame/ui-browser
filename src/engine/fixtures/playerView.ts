@@ -18,6 +18,7 @@
  * resolves to a real World*.obj file: {L,R} (WorldLR.obj), {L,R,D} (WorldLRD.obj),
  * {U,L,D} (WorldULD.obj), {U,D} (WorldUD.obj).
  */
+import { uiBaseId } from '../../live/projection/baseUiId'
 import { cardId, planetId, playerId, unitDefId } from '../types'
 import type {
   PlanetArea,
@@ -122,7 +123,7 @@ const planets: PlanetState[] = [
     unitGroups: [
       { id: 'ug1', ownerId: ARCTURUS, count: 2, areaIndex: 0, unitDefId: unitDefId('marine') },
     ], // area 0 (of 2)
-    base: { ownerId: ARCTURUS },
+    bases: [{ id: uiBaseId('erebusstation', 0), ownerId: ARCTURUS }],
     areaCount: EREBUSSTATION.areaCount,
     areas: areasFor('erebusstation', EREBUSSTATION.areaCount),
     zAxisStubs: ['L'],
@@ -138,7 +139,7 @@ const planets: PlanetState[] = [
     unitGroups: [
       { id: 'ug2', ownerId: ALDARIS, count: 1, areaIndex: 1, unitDefId: unitDefId('dragoon') },
     ], // area 1 (of 2)
-    base: { ownerId: ALDARIS },
+    bases: [{ id: uiBaseId('vyctorv', 0), ownerId: ALDARIS }],
     areaCount: VYCTORV.areaCount,
     areas: areasFor('vyctorv', VYCTORV.areaCount),
     zAxisStubs: ['D'], // mockup's yellow half-circle below Vyctor V
@@ -173,7 +174,7 @@ const planets: PlanetState[] = [
         unitDefId: unitDefId('hydralisk'),
       },
     ],
-    base: { ownerId: ARCTURUS },
+    bases: [{ id: uiBaseId('tarsonis', 0), ownerId: ARCTURUS }],
     areaCount: TARSONIS.areaCount,
     areas: areasFor('tarsonis', TARSONIS.areaCount),
     zAxisStubs: ['U'], // mockup's yellow half-circle above Tarsonis
@@ -205,7 +206,7 @@ const planets: PlanetState[] = [
         unitDefId: unitDefId('zergling'),
       },
     ],
-    base: { ownerId: JIM_RAYNOR },
+    bases: [{ id: uiBaseId('bhekarro', 0), ownerId: JIM_RAYNOR }],
     areaCount: BHEKARRO.areaCount,
     areas: areasFor('bhekarro', BHEKARRO.areaCount),
     zAxisStubs: ['D'],
@@ -371,6 +372,13 @@ export const mockPlayerView: PlayerView = {
     resourceCards,
     hand: [0, 1, 2, 3, 4, 5, 6].map(cardId),
     eventCardsInPlay: [101, 102, 103].map(cardId),
+    // Iteration 6, Stream H3 (doc 10 §9.2): a couple of hand-authored technology-in-play entries
+    // so mock mode actually renders the region (`TechnologiesInPlay.tsx`) rather than leaving it
+    // permanently empty and untested visually — hookup guide §1.2's frozen-contract lockstep rule
+    // ("extend the fixtures in the same commit, or mock mode renders an empty region forever").
+    // Ids live in their own small range (200+), distinct from the combat (0-6) and event (101-103)
+    // ranges above — see `fixtures/catalog.ts`'s matching `TECHNOLOGY_CARD_NAMES` entries.
+    playAreaTechnologies: [201, 202].map(cardId),
     drawCount: 9,
     discardCount: 3,
     // Mockup shows a reference card face on the discard pile — reuse a combat card art
@@ -394,5 +402,13 @@ export const mockPlayerView: PlayerView = {
     // field in BOTH live and mock mode — this fixture's value is what keeps mock mode's rendered
     // output unchanged rather than a special-cased mock-only code path).
     buildingLevels: { FIRST: 3, SECOND: 3, THIRD: 3 },
+    // Iteration 6, Stream U2 (doc 13 §4): mock/dev mode has no real per-type module data (the
+    // decorative `moduleSlots` grid above predates any per-type count and doesn't model one either
+    // — see its own comment) — left empty rather than inventing numbers, per this fixture file's
+    // "never guess" convention.
+    moduleCounts: {},
+    // Mock/dev mode's roster is terran-only (see `buildableUnits` above) and models no technology
+    // system, so there is nothing truthful to unlock via a play-area technology.
+    technologyUnlockedUnits: [],
   },
 }

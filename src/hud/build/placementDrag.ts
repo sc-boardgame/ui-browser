@@ -10,7 +10,7 @@
  *     drag onto the map.
  *  2. `trackPlacementGround` / `releasePlacementDrag` — the drag's two window-event bodies, driven
  *     by `BuildDragContext`'s single set of listeners (§4.3: one provider, two release rules).
- *  3. `useParkingItemPress` — the per-item orchestration hook `ParkingCanvas` binds.
+ *  3. `useStagingItemPress` — the per-item orchestration hook `StagingCanvas` binds.
  *
  * WHY A `window` LISTENER CAN DRIVE A WORLD POSITION AT ALL (doc 04 §1, the insight the whole
  * stream rests on): `CameraController.groundHitFromClient(x, y)` — reached from outside the R3F
@@ -20,13 +20,13 @@
  * z-index and the renderer without any of them being involved.
  *
  * THREE COMMANDS, THREE RELEASE RULES (doc 04 §8, now built — originally deferred): all three
- * `PlacedItemKind`s are draggable out of the parking space in live mode, but each resolves and
+ * `PlacedItemKind`s are draggable out of the staging in live mode, but each resolves and
  * submits differently, because each targets something different:
  *  - `kind: 'unit'` → `BuildUnit(order, unit, areaIndex, payment, destroys)` — resolved against a
  *    planet AREA (`resolveBuildPlacementTarget`, unchanged from the original Stream D).
  *  - `kind: 'worker'` → `BuildWorkers(order, count, payment)` — no map target at all (`count` is
  *    always `1` here — see `submitBuildWorkersPlacement`'s header). The release rule is instead a
- *    DOM-rect check: released ANYWHERE OUTSIDE the parking space's own drop area fires the build;
+ *    DOM-rect check: released ANYWHERE OUTSIDE the staging's own drop area fires the build;
  *    released inside it (or the rect can't be read) is a no-op, so this never fires from what
  *    reads, to the player, as "still fiddling inside the modal."
  *  - `kind: 'transport'` → `BuildTransport(order, route, payment)` — resolved against a route/
@@ -64,6 +64,29 @@
  *    no rect gate) — the doc's own §6 recommendation names only workers/transports/buildings/
  *    modules, and a raycast-resolved area drop already requires landing ON a real registered
  *    target, which a DOM modal essentially never overlaps in practice for those two.
+ *
+ * [Iteration 6, Stream H2 — doc `.../iteration6/10-technology-purchase.md` §6] A SEVENTH release
+ * rule, and the first driven by a RESEARCH order rather than a Build one:
+ *  - `kind: 'technology'` → `PurchaseTechnology(order, techName, payment)` — WORKER-shaped (no map
+ *    target at all, just the shared `isSubmitReleaseNow` gate). No new drag controller, no new
+ *    payment editor, no new modal: it is `releaseBuildingPlacement`'s sequence with a different
+ *    matcher and a different cost source (`costOfTechnology` — the OFFERED command's own payment,
+ *    never a catalog lookup by name; see that helper and `live/technologyCost.ts`).
+ *
+ * [Iteration 6, Stream I-b — doc `.../iteration6/11-strategy-payment.md` §5] That seventh rule
+ * FORKS, and this is the only place the fork exists. An Event card's grant (Technological Advance /
+ * Breakthrough) parks the identical `kind: 'technology'` cart item but submits a completely
+ * different command — `PlayEventCard` + `PurchaseTechnologyChoice`, not `PurchaseTechnology`. Which
+ * one a release means is decided at drag-START, by asking `legal` which of the two the server is
+ * actually offering for this `techName` (`cardFundedTechnologyOnOffer`), and recorded on the
+ * `PlacementDrag` as `funding`. Three things about that shape are deliberate:
+ *  - **It is a presence check over `legal`, not a rule.** No phase test, no frame test, no
+ *    "am I in Regrouping" — the same "did the server offer this" question every matcher asks.
+ *  - **It is captured at drag-start, with the price.** A drag that began against one offer submits
+ *    against that offer, or fails honestly; the price and the command can never drift apart.
+ *  - **`'order'` is the default and the fallback**, so with no card-funded offer present (i.e.
+ *    every Research order that has ever run through this file) the path below is byte-identical to
+ *    M13's.
  */
 import { useCallback, useRef } from 'react'
 import { getLiveCameraController } from '../../live/cameraRegistry'
@@ -78,8 +101,15 @@ import {
   submitBuildPlacement,
   submitBuildTransportPlacement,
   submitBuildWorkersPlacement,
+  submitCardFundedTechnologyPurchase,
   submitPurchaseBuildingOrModulePlacement,
+  submitPurchaseTechnologyPlacement,
 } from '../../live/liveGestures'
+import { offeredTechnologyCost } from '../../live/technologyCost'
+import {
+  cardFundedTechnologyOnOffer,
+  offeredCardFundedTechnologyPrice,
+} from '../../live/cardFundedPurchase'
 import { useGameStore } from '../../state/gameStore'
 import { useBuildStagingStore } from '../../state/buildStagingStore'
 import { setPlacementGround, usePlacementStore } from '../../state/placementStore'
@@ -88,17 +118,20 @@ import type { BuildDragApi } from './buildDragApi'
 import { useBuildStore } from './buildStore'
 import { blockingModalRects, isSubmitRelease } from './buildComposition'
 import type { DropRect, PlacedItem, PlacementModalRect } from './buildComposition'
-import { getParkingDropElement } from './parkingDropTarget'
+import { getStagingDropElement } from './stagingDropTarget'
 import { PLACEMENT_DRAG_MODAL_CLASS } from './placementModalClass'
 import { buildingCost, moduleCost, unitCostFromTracks } from './buildCost'
 import type { ModuleType } from './moduleMarkerIcons'
 import type { Race, RaceBuildCosts, ResourceCost } from '../../engine/types'
+import { DRAG_THRESHOLD_PX, isClickNotDrag } from '../../scene/dnd/clickVsDrag'
 
-/** A release within this many CSS pixels of the press reads as a click, not a drag. Matches the
- *  spirit of `sceneConstants.CLICK_TRAVEL_THRESHOLD_PX` (the planet click-vs-pan discriminator)
- *  but is deliberately its own, tighter constant: this press begins inside a small modal canvas
- *  where a 4px slip is already an intentional movement. */
-export const DRAG_THRESHOLD_PX = 4
+// [Iter. 6, Stream F, doc 08 §4.1] `DRAG_THRESHOLD_PX`/`isClickNotDrag` now live in
+// `scene/dnd/clickVsDrag.ts` (re-exported here so every existing import of this module keeps
+// working unmodified) — `scene/controls/useDragToken.ts`'s unit-drag pointer-up needs the exact
+// SAME threshold for its own click-vs-drag split, and `scene/**` cannot import `hud/**`. See that
+// module's header for the full rationale; the doc comment below still describes the constant
+// itself.
+export { DRAG_THRESHOLD_PX, isClickNotDrag }
 
 /** `unitDefId`'s printed cost, straight off the FULL catalog — every race's tracks flattened
  *  together rather than filtered to the local player's own race first. Safe because
@@ -109,7 +142,7 @@ export const DRAG_THRESHOLD_PX = 4
  *  `worker`/`transport` costs, by contrast, do need the local player's race (`RaceBuildCosts` is
  *  keyed `Record<Race, RaceBuildCosts>`, and worker/transport ids aren't globally unique the way a
  *  `unitDefId` is) — rather than re-derive it a second time here, that cost is captured at
- *  drag-START, in `useParkingItemPress`, from the `raceCosts` prop `ParkingSpaceModal` already
+ *  drag-START, in `useStagingItemPress`, from the `raceCosts` prop `StagingModal` already
  *  resolves once (see `PlacementDrag`'s own header in `state/placementStore.ts`). */
 function costOfUnit(unitDefId: string): ResourceCost {
   const { terran, protoss, zerg } = useGameStore.getState().catalog.buildTracks
@@ -118,7 +151,7 @@ function costOfUnit(unitDefId: string): ResourceCost {
 
 /** `buildingDefId`'s printed cost, straight off the live-projected `Catalog.buildings` map —
  *  mirrors `costOfUnit`'s "read the full catalog, no race-filter needed" shape: a `BuildingDefId`
- *  is globally unique too. Captured at drag-START (`useParkingItemPress`), the same convention
+ *  is globally unique too. Captured at drag-START (`useStagingItemPress`), the same convention
  *  `worker`/`transport`/`base` costs already follow — see `PlacementDrag`'s header. */
 function costOfBuilding(buildingDefId: string): ResourceCost {
   return buildingCost(buildingDefId, useGameStore.getState().catalog.buildings)
@@ -129,16 +162,28 @@ function costOfModule(moduleDefId: { race: Race; type: ModuleType }): ResourceCo
   return moduleCost(moduleDefId, useGameStore.getState().catalog.modules)
 }
 
-/** True when a press→release travel of `(dx, dy)` CSS pixels should be treated as a CLICK (remove
- *  the parked item) rather than a DRAG. Pure; the boundary itself counts as a click. */
-export function isClickNotDrag(dx: number, dy: number): boolean {
-  return Math.hypot(dx, dy) <= DRAG_THRESHOLD_PX
+/** A technology's cost — the ONE cost on this page that is NOT a catalog read (doc 10 §5): it comes
+ *  from the currently-offered `PurchaseTechnology`'s own payment (`live/technologyCost.ts`), because
+ *  a technology's NAME does not determine its price. Same "captured at drag-START" convention as
+ *  the two above; `{0,0}` for a name not on offer, never a throw. */
+function costOfTechnology(technologyId: string): ResourceCost {
+  return offeredTechnologyCost(technologyId)
+}
+
+/** [Iteration 6, Stream I-b] Which of the two technology commands a drag of `technologyId` means,
+ *  and what it costs — resolved together, at drag-START, from the SAME `legal` read, so the price
+ *  can never belong to the other offer. `'order'` unless an Event card is currently offering to
+ *  fund this exact technology; see this file's header for why that fork lives only here. */
+function technologyFunding(technologyId: string): { funding: 'order' | 'eventCard'; cost: ResourceCost } {
+  return cardFundedTechnologyOnOffer(technologyId)
+    ? { funding: 'eventCard', cost: offeredCardFundedTechnologyPrice(technologyId) }
+    : { funding: 'order', cost: costOfTechnology(technologyId) }
 }
 
 /**
  * [Iteration 5, Stream 8 part C — doc 09 §6] The DOM-reading half of `isSubmitRelease` (the pure
  * half lives in `buildComposition.ts`, directly unit-tested there): reads the parking drop
- * element's LIVE rect (mirrors `getParkingDropRect`'s own "read live, not cached" convention) and
+ * element's LIVE rect (mirrors `getStagingDropRect`'s own "read live, not cached" convention) and
  * every OTHER currently-mounted `.hud-modal` panel's rect, excluding the parking modal's own
  * ancestor (so being over the parking modal's own chrome — outside its inner drop rect but still
  * inside its outer panel — is judged the SAME way it always was, by the drop-rect test alone; only
@@ -154,14 +199,14 @@ export function isClickNotDrag(dx: number, dy: number): boolean {
  * Guarded for two environments this file's tests exercise, neither of which has a real DOM:
  *  - the default `node` vitest environment (`document` doesn't exist at all) — early-returns no
  *    modal rects, matching every pre-existing `releaseWorkerPlacement` test's expectations exactly
- *    (they register a fake parking element via `setParkingDropElement`, never a real `.hud-modal`).
+ *    (they register a fake parking element via `setStagingDropElement`, never a real `.hud-modal`).
  *  - a fake parking element (`{ getBoundingClientRect: () => rect }`, no real `Element` methods) —
  *    `.closest` is read defensively rather than called unconditionally, so a fake with no
  *    `.closest` method degrades to "no parking-modal ancestor to exclude" rather than throwing.
  */
 function isSubmitReleaseNow(clientX: number, clientY: number): boolean {
-  const parkingEl = getParkingDropElement()
-  const parkingRect: DropRect | null = parkingEl?.getBoundingClientRect() ?? null
+  const parkingEl = getStagingDropElement()
+  const stagingRect: DropRect | null = parkingEl?.getBoundingClientRect() ?? null
   const otherModals: PlacementModalRect[] = []
   if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
     const parkingModalEl =
@@ -178,7 +223,7 @@ function isSubmitReleaseNow(clientX: number, clientY: number): boolean {
       })
     })
   }
-  return isSubmitRelease(parkingRect, blockingModalRects(otherModals), clientX, clientY)
+  return isSubmitRelease(stagingRect, blockingModalRects(otherModals), clientX, clientY)
 }
 
 /** `pointermove` body: refresh the module-level ground ref the scene's `BuildPlacementLayer` reads
@@ -229,6 +274,10 @@ export async function releasePlacementDrag(clientX: number, clientY: number): Pr
   }
   if (drag.kind === 'module') {
     await releaseModulePlacement(drag, clientX, clientY)
+    return
+  }
+  if (drag.kind === 'technology') {
+    await releaseTechnologyPlacement(drag, clientX, clientY)
     return
   }
   await releaseBasePlacement(drag, clientX, clientY)
@@ -295,9 +344,9 @@ async function releaseUnitPlacement(
 /**
  * `kind: 'worker'` release (Iteration 4 follow-up, doc 04 §8). `BuildWorkers` has no map target at
  * all, so there is nothing to raycast — the maintainer's rule ("dragging them anywhere outside the
- * parking space results in payment and the actual build command being fired") is a DOM-rect check
- * against the SAME parking drop area `buildComposition.dropPositionInRect`/`getParkingDropRect`
- * already hit-test the `'toParking'` gesture against, just inverted: a position that resolves
+ * staging results in payment and the actual build command being fired") is a DOM-rect check
+ * against the SAME parking drop area `buildComposition.dropPositionInRect`/`getStagingDropRect`
+ * already hit-test the `'toStaging'` gesture against, just inverted: a position that resolves
  * INSIDE the rect (or the rect can't be read at all) is the no-op; only a genuine miss — outside —
  * fires the build. This must never fire from a release that is still, functionally, "inside the
  * modal fiddling with the item," which the DOM-rect check guarantees for free.
@@ -435,6 +484,50 @@ async function releaseModulePlacement(
 }
 
 /**
+ * `kind: 'technology'` release (Iteration 6, doc 10 §6): WORKER-shaped — `PurchaseTechnology` has
+ * no map target at all, so this is the shared `isSubmitReleaseNow` gate (outside the Staging rect
+ * AND not over another modal) plus the same capture-remove-submit-or-restore sequence the four
+ * kinds above use, byte for byte. The one thing worth saying out loud: an UNDER-STAGED release is
+ * answered by `submitPurchaseTechnologyPlacement` itself, before any network call, so the item
+ * comes back into the cart on an honest toast rather than on a server round-trip (doc 05's
+ * acceptance line for step 19).
+ *
+ * A SUCCESSFUL purchase ends the Research order. Nothing here acts on that: the cart entry is
+ * already gone (removed before the submit), and the overlay closes only when the next re-seed
+ * carries no `ResearchFrame` and `handleBuildStepChange`/`buildOverlayLifecycleAction` observe the
+ * page transition — never because this function decided the order was over.
+ *
+ * [Iteration 6, Stream I-b] `drag.funding` — captured at drag-start, see this file's header —
+ * picks which of the two technology commands this release submits. Everything around that one
+ * ternary (the release gate, the cart capture/restore, the `spent` consume) is shared, because both
+ * commands are the same gesture with the same payment composed the same way. `undefined`/`'order'`
+ * takes the M13 branch unchanged.
+ */
+async function releaseTechnologyPlacement(
+  drag: Extract<PlacementDrag, { kind: 'technology' }>,
+  clientX: number,
+  clientY: number,
+): Promise<void> {
+  if (!isSubmitReleaseNow(clientX, clientY)) return
+
+  const item = useBuildStore.getState().items.find((it) => it.id === drag.placedItemId)
+  if (!item) return
+  useBuildStore.getState().removeItem(drag.placedItemId)
+
+  const staged = useBuildStagingStore.getState().staged
+  const outcome =
+    drag.funding === 'eventCard'
+      ? await submitCardFundedTechnologyPurchase(drag.technologyId, staged, drag.cost)
+      : await submitPurchaseTechnologyPlacement(drag.technologyId, staged, drag.cost)
+
+  if (outcome.kind === 'ok') {
+    if (outcome.spent) useBuildStagingStore.getState().consume(outcome.spent)
+    return
+  }
+  useBuildStore.getState().restoreItem(item)
+}
+
+/**
  * `kind: 'base'` release (Iteration 5, doc 09 §4/§5): UNIT-shaped — unlike buildings/modules, a
  * base HAS a map target, so this resolves an area under the cursor
  * (`resolveBasePlacementTarget`, a thin reuse of `resolveBuildPlacementTarget`'s raycast — see
@@ -480,7 +573,7 @@ export interface PressEventLike {
  *
  * `startDrag` is passed IN rather than pulled from `useBuildDrag()` inside the caller: the parked
  * models live inside the parking `<Canvas>` (a separate R3F reconciler), so the context is read
- * once in `ParkingSpaceModal` — plain DOM, unambiguously under the provider — and threaded down as
+ * once in `StagingModal` — plain DOM, unambiguously under the provider — and threaded down as
  * a prop, exactly as `onHoverItem` already is. No reliance on context crossing the renderer.
  *
  * On press: record the origin and bind window listeners. On the first move past the threshold the
@@ -493,10 +586,10 @@ export interface PressEventLike {
  * — the printed cost is captured into the `PlacementDrag` at drag-start (see that type's own
  * header in `state/placementStore.ts` for why here rather than re-derived at release time).
  */
-export function useParkingItemPress(opts: {
+export function useStagingItemPress(opts: {
   item: PlacedItem
   /** Whether this item may be dragged onto the map at all (live mode — see
-   *  `parkingDraggability.ts`; no longer gated on any per-item legality check). */
+   *  `stagingDraggability.ts`; no longer gated on any per-item legality check). */
   draggable: boolean
   label: string
   color: string
@@ -534,6 +627,7 @@ export function useParkingItemPress(opts: {
         if (current.item.kind === 'unit' && !current.item.unitDefId) return
         if (current.item.kind === 'building' && !current.item.buildingDefId) return
         if (current.item.kind === 'module' && !current.item.moduleDefId) return
+        if (current.item.kind === 'technology' && !current.item.technologyId) return
         if (isClickNotDrag(ev.clientX - origin.x, ev.clientY - origin.y)) return
         started = true
         detach() // BuildDragProvider owns the pointer from here
@@ -575,6 +669,19 @@ export function useParkingItemPress(opts: {
             origin: { x: current.item.x, y: current.item.y },
             cost: costOfModule(current.item.moduleDefId),
           })
+        } else if (current.item.kind === 'technology' && current.item.technologyId) {
+          // [Iteration 6, Stream I-b] `funding` and `cost` come from one resolution, so the price
+          // always belongs to the command this drag will actually submit (see this file's header).
+          const technology = technologyFunding(current.item.technologyId)
+          usePlacementStore.getState().startDrag({
+            kind: 'technology',
+            placedItemId: current.item.id,
+            technologyId: current.item.technologyId,
+            label: current.label,
+            origin: { x: current.item.x, y: current.item.y },
+            cost: technology.cost,
+            funding: technology.funding,
+          })
         } else if (current.item.kind === 'base') {
           usePlacementStore.getState().startDrag({
             kind: 'base',
@@ -589,6 +696,7 @@ export function useParkingItemPress(opts: {
           {
             kind: current.item.kind,
             unitDefId: current.item.unitDefId,
+            technologyId: current.item.technologyId,
             label: current.label,
             color: current.color,
             target: 'toMap',

@@ -18,8 +18,14 @@
  * The art gap is ALSO closed for Event cards (event-card-art-mapping task):
  * `eventCardArtManifest.ts`'s hand-verified table maps a wire Event card's (`printedName`,
  * `stage`) pair directly to a real on-disk file (no per-faction resolution needed — Event cards
- * are a single shared neutral deck, not per-faction copies). Technology-card art remains a
- * separately-landable follow-up — see docs/design/ui-design/10-known-limitations.md.
+ * are a single shared neutral deck, not per-faction copies).
+ *
+ * The art gap is ALSO closed for Technology cards (Iteration 6, Stream H3/H4, doc
+ * `.../iteration6/10-technology-purchase.md` §8.0; reworked post-iteration-6):
+ * `technologyArtManifest.ts`'s hand-verified table maps a technology's (FACTION, printed name) to
+ * that faction's own on-disk scans — one per printed COPY — and `technologyCardArtById` below
+ * assigns them per `CardId` using each copy's own printed combat values. A technology whose design
+ * isn't in the table gets `art: undefined`, same placeholder-face fallback as everything else here.
  */
 import type { CatalogIndex, Faction, Race as WireRace } from 'sc-console/core'
 import { cardId, moduleCatalogKey, planetId, unitDefId } from '../../engine/types'
@@ -29,17 +35,22 @@ import type {
   BuildingTrack,
   Catalog,
   CardDef,
+  CardId,
   ModuleCatalogEntry,
   PlanetMeta,
   Race,
+  RaceBuildComponentCounts,
   RaceBuildCosts,
   ResourceCost,
   UnitDef,
+  UnitDefId,
 } from '../../engine/types'
 import { engineToUiPlanetId } from './planetIdMap'
 import { combatCardArt, isCombatCardLeader } from './cardArtManifest'
 import type { CombatCardLeader } from './cardArtManifest'
 import { eventCardArt } from './eventCardArtManifest'
+import { assignTechnologyArtVariants } from './technologyArtManifest'
+import type { TechnologyCopy } from './technologyArtManifest'
 
 /**
  * Wire `EventCardId`s and combat/tech `CardId`s are SEPARATE integer namespaces on the wire
@@ -93,6 +104,142 @@ function combatCardArtById(catalog: CatalogIndex): ReadonlyMap<number, string> {
     }
   }
   return byId
+}
+
+/**
+ * A technology card's own printed MAJOR combat values, when it has any — i.e. when its
+ * `TechnologyOutcome` is `JoinsCombatDeckAsStandard` (`RCH-BG-060`/`070`: a card that joins the
+ * Combat deck IS a Combat card once there, so it carries that card's printed face directly).
+ * `undefined` for a reinforcement-shaped or permanent-play-area-effect outcome, which print no
+ * values at all.
+ *
+ * The wire's `TechnologyOutcomeJson` is deliberately open (`{ kind: string; [field: string]:
+ * unknown }` in `sc-console/core`), so the two numbers are read defensively rather than typed —
+ * a catalog that stops carrying them degrades to "no values", which
+ * `assignTechnologyArtVariants`'s pass 2 already handles.
+ */
+function technologyPrintedMajor(
+  outcome: { kind: string; [field: string]: unknown } | undefined,
+): { attack: number; health: number } | undefined {
+  if (!outcome || outcome.kind !== 'JoinsCombatDeckAsStandard') return undefined
+  const attack = outcome.majorAttack
+  const health = outcome.majorHealth
+  if (typeof attack !== 'number' || typeof health !== 'number') return undefined
+  return { attack, health }
+}
+
+/**
+ * Every real Technology `CardId` -> its resolved art path (Iteration 6, Stream H3/H4, doc 10 §8.0;
+ * reworked post-iteration-6 alongside `technologyArtManifest.ts`'s own two corrections — read that
+ * file's header first). The sibling of `combatCardArtById` above: same
+ * `catalog.raw.factionCardPool` walk (a faction's pool carries its combat cards FIRST, then that
+ * faction's technology cards), same leader resolution, same "degrade to no entry rather than
+ * guess" shape.
+ *
+ * **What changed: art is now resolved per printed COPY, not per design name.** A faction's pile
+ * carries two or three separate `CardId` copies of most designs, and every value-bearing design's
+ * copies print DIFFERENT combat values (`Yamato Gun` 9/9 and 10/9, `Increased Carrier Capacity`
+ * 9/8 · 9/9 · 10/9, …). Resolving by printed name alone gave every copy of a design the same face.
+ * So this walk now GROUPS a faction's technology cards by printed name, in catalog order, and hands
+ * each group to `assignTechnologyArtVariants` together with each copy's own printed major values —
+ * which matches a copy to the file whose `<attack>-<health>` suffix is its own, then fills the rest
+ * in order. Art is still keyed to real, verified on-disk files only; a design the manifest doesn't
+ * carry yields no entry at all, `<Card>`'s placeholder face.
+ *
+ * A combat/event/other card sharing the same pool entry can never collide with a technology-art
+ * path: only `kind === 'TechnologyCard'` cards are collected into a group at all. The pre-existing
+ * guarantee this must never break — a technology card silently inheriting a COMBAT card's art via
+ * this shared pool entry (Bug B's original bug) — stays pinned by `cardArtManifest.test.ts`'s own
+ * `combatCardArt('jimraynor', 'Bunker')` case, unaffected by this function existing.
+ */
+function technologyCardArtById(catalog: CatalogIndex): ReadonlyMap<number, string> {
+  const byId = new Map<number, string>()
+  for (const entry of catalog.raw.factionCardPool ?? []) {
+    const leaderSlug = FACTION_TO_COMBAT_CARD_LEADER[entry.id]
+    if (!leaderSlug || !isCombatCardLeader(leaderSlug)) continue
+
+    // Group this faction's technology cards by printed name, preserving catalog order within a
+    // group — the copy order `assignTechnologyArtVariants` assigns against.
+    const groups = new Map<string, { id: number; copy: TechnologyCopy }[]>()
+    for (const id of entry.value) {
+      const def = catalog.card(id)
+      if (def?.kind !== 'TechnologyCard') continue
+      const group = groups.get(def.printedName) ?? []
+      group.push({ id, copy: { major: technologyPrintedMajor(def.outcome) } })
+      groups.set(def.printedName, group)
+    }
+
+    for (const [printedName, copies] of groups) {
+      const paths = assignTechnologyArtVariants(
+        leaderSlug,
+        printedName,
+        copies.map((c) => c.copy),
+      )
+      paths.forEach((path, i) => {
+        if (path) byId.set(copies[i].id, path)
+      })
+    }
+  }
+  return byId
+}
+
+/**
+ * `techName` → the `CardId` of that design's LOWEST-id copy in the catalog (Iteration 6, Stream H2
+ * — doc 10 §5.1's id-space bridge, spaces 1 → 2).
+ *
+ * **What this is for, and what it must never be used for.** An offered `PurchaseTechnology` gives
+ * the client ONLY a `techName` — a bare printed design name (space 1). `<Card>` needs a `CardId`
+ * (space 2), and there is no `technologyByName()` accessor on `CatalogIndex`, so the only route is
+ * a scan of `catalog.raw.cards` for a `TechnologyCard` with a matching `techName`. Doing it once
+ * here, rather than per component, is doc 10 §5.1's own instruction — the Iteration-4 id-space
+ * postmortem is what that instruction is defending against.
+ *
+ * **DISPLAY ONLY. Never read `.cost` through this map.** A technology's price is *not* determined
+ * by its name — the shipped catalog carries two `Cloaking Field` designs at different costs and the
+ * engine prices from the lowest-`CardId` copy in the player's own (redacted) deck. The cost the UI
+ * shows and pays comes from the offered command's own payment (`live/technologyCost.ts`, doc 10
+ * §5); nothing anywhere resolves a cost through this map, and a reviewer should treat any
+ * `technologyCardIds[...]`-then-`.cost` as a defect.
+ *
+ * Lowest id wins for a name with several copies, mirroring the engine's own choice of representative
+ * copy — so the card face shown is the design the engine would price, not an arbitrary sibling.
+ * `printedName === techName` in the shipped data (`CatalogFixtures` constructs every technology card
+ * as `new CardDef.TechnologyCard(id, spec.name(), spec.name(), …)`), which is what lets the art
+ * manifest (doc 10 §8, a sibling stream) resolve by printed name against the SAME `CardDef` this
+ * map points at — pinned by `projectCatalog.test.ts` so the day that stops being true it fails
+ * loudly rather than silently mis-resolving art.
+ */
+function technologyCardIdsByTechName(catalog: CatalogIndex): Record<string, CardId> {
+  const byName: Record<string, CardId> = {}
+  for (const c of catalog.raw.cards ?? []) {
+    if (c.kind !== 'TechnologyCard') continue
+    const existing = byName[c.techName]
+    if (existing === undefined || c.id < existing) byName[c.techName] = cardId(c.id)
+  }
+  return byName
+}
+
+/**
+ * Iteration 6, Stream J6 (doc `.../iteration6/12-inventory-overlay.md` §7.3, doc 13 §2) — every
+ * faction's own TECHNOLOGY-card roster, `Faction` -> `CardId[]`. The sibling walk to
+ * `combatCardArtById`/`technologyCardArtById` above: same `catalog.raw.factionCardPool` scan (a
+ * faction's pool interleaves its combat cards with its technology cards), just collecting ids
+ * instead of resolving art, filtered to `kind === 'TechnologyCard'` so a combat/event card sharing
+ * the same pool entry never leaks in. This is the Inventory Technology page's "Available" roster
+ * (`engine/types.ts`'s `Catalog.factionTechnologyCardIds` — see that field's own doc comment for
+ * why, unlike `technologyCardIdsByTechName` above, THESE ids may be priced by `CardId`).
+ */
+function factionTechnologyCardIds(catalog: CatalogIndex): Partial<Record<string, CardId[]>> {
+  const byFaction: Partial<Record<string, CardId[]>> = {}
+  for (const entry of catalog.raw.factionCardPool ?? []) {
+    const ids: CardId[] = []
+    for (const id of entry.value) {
+      const def = catalog.card(id)
+      if (def?.kind === 'TechnologyCard') ids.push(cardId(id))
+    }
+    byFaction[entry.id] = ids
+  }
+  return byFaction
 }
 
 /** The three playable races, wire-side, in a stable iteration order — used to build every
@@ -239,6 +386,73 @@ function projectModuleCatalog(catalog: CatalogIndex): Record<string, ModuleCatal
   return result
 }
 
+/**
+ * Iteration 6, Stream U2 (doc 13 §4): per-unit-type stock-cap maximums (`UNIT-BG-050`'s
+ * `UnitDef.componentCount`) — a NEW sibling map, keyed by the same `UnitDefId` space `units`
+ * (above) and every `BuildTracks` `BuildableUnitDef.unitDefId` already use, rather than a field
+ * added to either of those (which would perturb their existing pinned exact-shape tests). Every
+ * `catalog.raw.units` entry always carries `componentCount` on the wire, so no degrade branch is
+ * needed here — a unit id simply absent from the returned map was itself absent from the catalog.
+ */
+function projectUnitComponentCounts(catalog: CatalogIndex): Record<UnitDefId, number> {
+  const result: Record<UnitDefId, number> = {}
+  for (const u of catalog.raw.units ?? []) {
+    result[unitDefId(u.id)] = u.componentCount
+  }
+  return result
+}
+
+/**
+ * Iteration 6, Stream U2 (doc 13 §4): per-module-type stock-cap maximums (wire
+ * `ModuleDef.componentCount`), keyed by `moduleCatalogKey(race, type)` — the SAME key
+ * `projectModuleCatalog` (above) uses for `modules`, so a Modules-page tile can read cost and cap
+ * off the one key. A NEW sibling map (not folded into `ModuleCatalogEntry`) for the same
+ * pinned-shape reason as `projectUnitComponentCounts`.
+ */
+function projectModuleComponentCounts(catalog: CatalogIndex): Record<string, number> {
+  const result: Record<string, number> = {}
+  for (const m of catalog.raw.modules ?? []) {
+    result[moduleCatalogKey(WIRE_RACE_TO_UI[m.id.race], m.id.type)] = m.componentCount
+  }
+  return result
+}
+
+/**
+ * Iteration 6, Stream U2 (doc 13 §4): each race's combined module-space cap (`MOD-BG-010`, wire
+ * top-level `Catalog.moduleSpaceLimit` — Protoss 5, Terran 5, Zerg 3), read live via
+ * `CatalogIndex.moduleSpaceLimit(race)` rather than hard-coded. `Partial` — a race the running
+ * catalog omits is left absent, never guessed as 0 (this file's "never throw, never invent a
+ * default" convention).
+ */
+function projectModuleSpaceLimit(catalog: CatalogIndex): Partial<Record<Race, number>> {
+  const result: Partial<Record<Race, number>> = {}
+  for (const wireRace of WIRE_RACES) {
+    const limit = catalog.moduleSpaceLimit(wireRace)
+    if (limit !== undefined) result[WIRE_RACE_TO_UI[wireRace]] = limit
+  }
+  return result
+}
+
+/**
+ * Iteration 6, Stream U2 (doc 13 §4): the per-race worker/transport/base stock-cap maximums (wire
+ * `WorkerDef`/`TransportDef`/`BaseDef.componentCount` — 15 / 7 / 6, identical across races but read
+ * live, never hard-coded), the `RaceBuildComponentCounts` sibling of `projectRaceBuildCosts` above
+ * — see that type's own doc comment in `engine/types.ts` for why it is a sibling rather than a
+ * field folded into `RaceBuildCosts`. Same degrade-to-0 convention as `projectRaceBuildCosts`
+ * (a race missing one of the three "should not happen for a real catalog").
+ */
+function projectRaceBuildComponentCounts(catalog: CatalogIndex): Record<Race, RaceBuildComponentCounts> {
+  const result = {} as Record<Race, RaceBuildComponentCounts>
+  for (const wireRace of WIRE_RACES) {
+    result[WIRE_RACE_TO_UI[wireRace]] = {
+      worker: catalog.workerDef(wireRace)?.componentCount ?? 0,
+      transport: catalog.transportDef(wireRace)?.componentCount ?? 0,
+      base: catalog.baseDef(wireRace)?.componentCount ?? 0,
+    }
+  }
+  return result
+}
+
 export function projectCatalog(catalog: CatalogIndex): Catalog {
   const units: Record<string, UnitDef> = {}
   for (const u of catalog.raw.units ?? []) {
@@ -247,18 +461,27 @@ export function projectCatalog(catalog: CatalogIndex): Catalog {
   }
 
   const artByCardId = combatCardArtById(catalog)
+  const technologyArtByCardId = technologyCardArtById(catalog)
   const cards: Record<number, CardDef> = {}
   for (const c of catalog.raw.cards ?? []) {
     // attack/defense come from a Standard card's MAJOR values; Reinforcement/Technology cards
-    // have no such values (left undefined). `art` resolves via the combat-card manifest (Bug B);
-    // Technology/Event cards (no factionCardPool printed-name match) stay undefined (see header).
+    // have no such values (left undefined). `art` resolves via the combat-card manifest (Bug B)
+    // first, then the technology-card manifest (Stream H3/H4, doc 10 §8.0) — the two never
+    // overlap on the same id (a card is either a real combat design or a real technology design,
+    // never both), so the fallback order is immaterial; either finds it or neither does. A card
+    // matching neither (an Event card — always undefined here; a Reinforcement/unrecognized
+    // Standard/Technology design) stays `undefined`, `<Card>`'s placeholder face.
     const isStandard = c.kind === 'Standard'
     cards[c.id] = {
       id: cardId(c.id),
       name: c.printedName,
       attack: isStandard ? c.majorAttack : undefined,
       defense: isStandard ? c.majorHealth : undefined,
-      art: artByCardId.get(c.id),
+      art: artByCardId.get(c.id) ?? technologyArtByCardId.get(c.id),
+      // [Iteration 6, Stream J6, doc 13 §2] Keyed by THIS CardId, never by name — see
+      // `CardDef.cost`'s own doc comment for why a name-keyed cost would be wrong here. `undefined`
+      // for every non-technology card (they carry no printed resource cost at all).
+      cost: c.kind === 'TechnologyCard' ? toResourceCost(c.cost) : undefined,
     }
   }
   // Event cards share the single `cards` map under their NAMESPACED ids (see uiEventCardId).
@@ -291,5 +514,11 @@ export function projectCatalog(catalog: CatalogIndex): Catalog {
     raceBuildCosts: projectRaceBuildCosts(catalog),
     buildings: projectBuildingCatalog(catalog),
     modules: projectModuleCatalog(catalog),
+    unitComponentCounts: projectUnitComponentCounts(catalog),
+    moduleComponentCounts: projectModuleComponentCounts(catalog),
+    moduleSpaceLimit: projectModuleSpaceLimit(catalog),
+    raceBuildComponentCounts: projectRaceBuildComponentCounts(catalog),
+    technologyCardIds: technologyCardIdsByTechName(catalog),
+    factionTechnologyCardIds: factionTechnologyCardIds(catalog),
   }
 }

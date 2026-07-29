@@ -7,27 +7,44 @@ import {
   buildableTransportRoutesNow,
   buildableUnitDefIds,
   buildableWorkersNow,
+  cardFundedTechnologiesFromLegal,
+  cardFundedTechnologyChoiceIn,
   commandTypeNeedsConfirm,
+  draggedUnitOf,
   matchBuildBase,
+  matchCardFundedTechnologyPurchase,
   matchBuildTransport,
   matchBuildUnitDrop,
   matchBuildWorkers,
   matchDeclineBase,
+  matchDeclineStrategyChoice,
+  matchDestroyBase,
+  matchDestroyTransport,
+  matchDestroyUnit,
+  matchLiftBase,
   matchPassBuildStep,
+  matchPassResearchStep,
   matchPlaceBase,
   matchPlaceOrder,
   matchPurchaseBuildingOrModule,
+  matchPurchaseTechnology,
+  matchRecallDrop,
+  matchRetreatDrop,
   matchRevealOrder,
   matchRevealedFollowUp,
   matchUnitDrop,
+  matchUseIndustrialStrategy,
   purchasableBuildingsFromLegal,
   purchasableModulesFromLegal,
+  purchasableTechnologiesFromLegal,
+  sourceUiPlanetOf,
   viewerOwnsTopOrder,
   submitDirect,
+  withResolutionPayment,
   type SubmitSessionLike,
 } from './commandBridge'
 
-const u = (type: string, index: number): UnitId => ({ type, index })
+const u = (type: string, index: number): UnitId => ({ owner: 'p1', type, index })
 
 /** Minimal `ProjectionIndex` carrying only the tables the matchers read (real planet mapping). */
 function makeIndex(over: Partial<ProjectionIndex> = {}): ProjectionIndex {
@@ -43,6 +60,8 @@ function makeIndex(over: Partial<ProjectionIndex> = {}): ProjectionIndex {
     planetIdMap: PLANET_ID_MAPPING,
     layout: {} as ProjectionIndex['layout'],
     resourceCardIdByUiId: new Map(),
+    baseIdByUiBase: new Map(),
+    transportIdByUiMarker: new Map(),
     ...over,
   }
 }
@@ -92,6 +111,415 @@ describe('matchUnitDrop', () => {
   it('is empty for an unknown group id', () => {
     const m = matchUnitDrop([], index, { groupId: 'ug-nope-a0-p1', toUiPlanetId: 'tarsonis', toAreaIndex: 0 })
     expect(m.candidates).toHaveLength(0)
+  })
+
+  // [Iter. 6, A1] memberIndex narrows the candidate set to the ONE dragged unit.
+  it('with a valid memberIndex, selects exactly the ONE dragged unit\'s MoveUnit — no chooser', () => {
+    const legal = [
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 1), destAreaIndex: 1 }),
+    ]
+    // index's 'ug-tarsonis-a0-p1' group members are [marine 0, marine 1] — memberIndex 1 is the
+    // SECOND member.
+    const m = matchUnitDrop(legal, index, {
+      groupId: 'ug-tarsonis-a0-p1',
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 1,
+      memberIndex: 1,
+    })
+    expect(m.candidates).toHaveLength(1)
+    expect((m.candidates[0] as { unit: UnitId }).unit).toEqual(u('marine', 1))
+  })
+
+  // Load-bearing (doc 02 §7 / doc 05 §2): a stale/out-of-range memberIndex must degrade to the
+  // pre-Iteration-6 whole-group chooser behaviour, never to a map where nothing can be dragged.
+  it('with an OUT-OF-RANGE memberIndex, falls back to the whole group (the pre-Iteration-6 chooser)', () => {
+    const legal = [
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 1), destAreaIndex: 1 }),
+    ]
+    const m = matchUnitDrop(legal, index, {
+      groupId: 'ug-tarsonis-a0-p1',
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 1,
+      memberIndex: 99, // out of range — the group only has 2 members
+    })
+    expect(m.candidates).toHaveLength(2)
+  })
+
+  // Pins doc 02 §2.4 case 1: a per-unit drag must still surface a genuine multi-route ambiguity
+  // for THAT unit — memberIndex narrows WHICH unit, not how many routes it might take.
+  it('with memberIndex, still returns >1 candidate for a genuine multi-route transport (the legitimate chooser)', () => {
+    const legal = [
+      cmd({ '@type': 'TransportUnit', player: 'p1', unit: u('marine', 0), route: 10, destAreaIndex: 0 }),
+      cmd({ '@type': 'TransportUnit', player: 'p1', unit: u('marine', 1), route: 10, destAreaIndex: 0 }), // other member, filtered out
+    ]
+    // Give unit marine-0 a SECOND route to braken, distinct from route 10, so memberIndex: 0
+    // still has two legal routes for the SAME dragged unit.
+    const legalWithSecondRoute = [
+      ...legal,
+      cmd({ '@type': 'TransportUnit', player: 'p1', unit: u('marine', 0), route: 12, destAreaIndex: 0 }),
+    ]
+    const indexWithSecondRoute = makeIndex({
+      uiRouteByRouteId: new Map<number, string>([
+        [10, 'route-tarsonis-braken'],
+        [11, 'route-tarsonis-halcyon'],
+        [12, 'route-tarsonis-braken'],
+      ]),
+    })
+    const m = matchUnitDrop(legalWithSecondRoute, indexWithSecondRoute, {
+      groupId: 'ug-tarsonis-a0-p1',
+      toUiPlanetId: 'braken',
+      toAreaIndex: 0,
+      memberIndex: 0,
+    })
+    expect(m.candidates).toHaveLength(2)
+    expect(m.candidates.every((c) => (c as { unit: UnitId }).unit.type === 'marine' && (c as { unit: UnitId }).unit.index === 0)).toBe(true)
+  })
+})
+
+// ── Retreat (Iteration 6, Stream B — docs .../iteration6/03-retreat-drag.md §2, doc 05 §2) ────
+
+describe('matchRetreatDrop', () => {
+  const index = makeIndex()
+
+  /** A legal `Retreat`. `route: null` ⇒ same planet; a numeric `route` ⇒ across it. */
+  const retreat = (units: UnitId[], route: number | null, destAreaIndex: number) =>
+    cmd({ '@type': 'Retreat', player: 'p1', order: order('p1', 0), units, route, destAreaIndex })
+
+  const gesture = (over: Partial<Parameters<typeof matchRetreatDrop>[2]> = {}) => ({
+    draggedUnit: u('marine', 0) as UnitId | undefined,
+    sourceUiPlanetId: 'tarsonis' as string | undefined,
+    toUiPlanetId: 'tarsonis',
+    toAreaIndex: 1,
+    ...over,
+  })
+
+  it('same-planet retreat (route == null) matches only when the drop planet IS the source planet', () => {
+    const legal = [retreat([u('marine', 0)], null, 1)]
+
+    expect(matchRetreatDrop(legal, index, gesture()).candidates).toHaveLength(1)
+    // Same command, dropped on a DIFFERENT planet — a null route cannot cross one.
+    expect(
+      matchRetreatDrop(legal, index, gesture({ toUiPlanetId: 'braken' })).candidates,
+    ).toHaveLength(0)
+    // An unresolvable source planet is not a licence to match a same-planet retreat either.
+    expect(
+      matchRetreatDrop(legal, index, gesture({ sourceUiPlanetId: undefined })).candidates,
+    ).toHaveLength(0)
+  })
+
+  it('does not match when the destination AREA differs', () => {
+    const legal = [retreat([u('marine', 0)], null, 1)]
+    expect(matchRetreatDrop(legal, index, gesture({ toAreaIndex: 2 })).candidates).toHaveLength(0)
+  })
+
+  it('cross-route retreat matches only when the route actually reaches the drop planet', () => {
+    // Route 10 is `route-tarsonis-braken`; route 11 is `route-tarsonis-halcyon` (see makeIndex).
+    const legal = [retreat([u('marine', 0)], 10, 1), retreat([u('marine', 0)], 11, 1)]
+    const m = matchRetreatDrop(legal, index, gesture({ toUiPlanetId: 'braken' }))
+    expect(m.candidates).toHaveLength(1)
+    expect((m.candidates[0] as { route: number }).route).toBe(10)
+  })
+
+  it('does not match a route id the projection has no ui route for', () => {
+    const legal = [retreat([u('marine', 0)], 99, 1)] // 99 is absent from uiRouteByRouteId
+    expect(
+      matchRetreatDrop(legal, index, gesture({ toUiPlanetId: 'braken' })).candidates,
+    ).toHaveLength(0)
+  })
+
+  // Pins §2.2: the dragged unit decides WHETHER the gesture means a retreat, never which units go.
+  it('yields no candidate when the dragged unit is absent from every candidate\'s units list', () => {
+    const legal = [retreat([u('marine', 1), u('marine', 2)], null, 1)]
+    // marine 0 is not offered as retreat-eligible by the server — e.g. an opponent's token, or a
+    // unit not in the battle.
+    expect(matchRetreatDrop(legal, index, gesture()).candidates).toHaveLength(0)
+    // …and the SAME legal set matches for a unit that IS in the list.
+    expect(
+      matchRetreatDrop(legal, index, gesture({ draggedUnit: u('marine', 2) })).candidates,
+    ).toHaveLength(1)
+  })
+
+  // Pins §2.2's degrade rule: an unresolvable draggedUnit (mock mode, or a stale memberIndex)
+  // must still OFFER the retreat — degrade toward offering, never toward an inert map.
+  it('still offers the retreat when draggedUnit cannot be resolved (degrade, do not go inert)', () => {
+    const legal = [retreat([u('marine', 1), u('marine', 2)], null, 1)]
+    const m = matchRetreatDrop(legal, index, gesture({ draggedUnit: undefined }))
+    expect(m.candidates).toHaveLength(1)
+  })
+
+  it('reports needsConfirm — Retreat carries the `unitList` editable aspect', () => {
+    const m = matchRetreatDrop([retreat([u('marine', 0)], null, 1)], index, gesture())
+    expect(m.needsConfirm).toBe(true)
+  })
+
+  // ── the load-bearing one (doc 03 §2.3, named in doc 05 §2) ──────────────────────────────────
+  //
+  // The engine enumerates `combinations(ownUnits, requiredCount) × destinations`
+  // (`LegalCommandGenerator.java:1612-1663`). This reproduces the doc's exact worked example: 5
+  // units owing a 2-unit retreat over 3 destinations = C(5,2) × 3 = 30 legal `Retreat`s, all the
+  // same `@type`, differing only in `units` and the destination. It never fires in a small
+  // fixture, which is precisely why it is written by hand here.
+  describe('the candidate collapse', () => {
+    const units = [0, 1, 2, 3, 4].map((i) => u('marine', i))
+    /** All C(5,2) = 10 two-unit subsets, in a stable order. */
+    const pairs: UnitId[][] = []
+    for (let a = 0; a < units.length; a++) {
+      for (let b = a + 1; b < units.length; b++) pairs.push([units[a]!, units[b]!])
+    }
+
+    /** Three DISTINCT destinations for the same drop, deliberately mixing a same-planet retreat
+     *  with two genuinely NUMERIC routes — doc 05 §6 predicts the subtle bug here is a `route`
+     *  compared/keyed as an object rather than a scalar, so a string stand-in would not catch it. */
+    const destinations: { route: number | null; destAreaIndex: number }[] = [
+      { route: null, destAreaIndex: 1 }, // same-planet, area 1
+      { route: 10, destAreaIndex: 1 }, // across route-tarsonis-braken into area 1
+      { route: 11, destAreaIndex: 1 }, // across route-tarsonis-halcyon into area 1
+    ]
+
+    const thirtyCandidates = destinations.flatMap((d) =>
+      pairs.map((p) => retreat(p, d.route, d.destAreaIndex)),
+    )
+
+    it('builds the 30-candidate fixture the doc describes', () => {
+      expect(pairs).toHaveLength(10)
+      expect(thirtyCandidates).toHaveLength(30)
+    })
+
+    it('collapses 30 candidates over 3 destinations to 3 — one row per (route, destArea)', () => {
+      // A drop that all three destinations reach: dropping on `tarsonis` area 1 matches the
+      // same-planet retreat, and both routes touch `tarsonis` as an endpoint.
+      const m = matchRetreatDrop(thirtyCandidates, index, {
+        draggedUnit: undefined, // no membership filter — every one of the 30 is a candidate
+        sourceUiPlanetId: 'tarsonis',
+        toUiPlanetId: 'tarsonis',
+        toAreaIndex: 1,
+      })
+      expect(m.candidates).toHaveLength(3)
+      // Exactly one representative per distinct route, with `route` still a real scalar (a route
+      // keyed as an object would have collapsed all three into ONE row).
+      const routes = m.candidates.map((c) => (c as { route: number | null }).route)
+      expect(routes).toEqual([null, 10, 11])
+      expect(typeof routes[1]).toBe('number')
+    })
+
+    it('keeps the FIRST candidate per key as the representative', () => {
+      const m = matchRetreatDrop(thirtyCandidates, index, {
+        draggedUnit: undefined,
+        sourceUiPlanetId: 'tarsonis',
+        toUiPlanetId: 'tarsonis',
+        toAreaIndex: 1,
+      })
+      // The first same-planet candidate built above is the first PAIR, [marine 0, marine 1].
+      expect((m.candidates[0] as { units: UnitId[] }).units).toEqual([u('marine', 0), u('marine', 1)])
+    })
+
+    it('collapses per (route, destArea) — two areas on the same route stay two rows', () => {
+      const twoAreas = [
+        ...pairs.map((p) => retreat(p, 10, 1)),
+        ...pairs.map((p) => retreat(p, 10, 2)),
+      ]
+      expect(
+        matchRetreatDrop(twoAreas, index, {
+          draggedUnit: undefined,
+          sourceUiPlanetId: 'tarsonis',
+          toUiPlanetId: 'braken',
+          toAreaIndex: 1,
+        }).candidates,
+      ).toHaveLength(1)
+      expect(
+        matchRetreatDrop(twoAreas, index, {
+          draggedUnit: undefined,
+          sourceUiPlanetId: 'tarsonis',
+          toUiPlanetId: 'braken',
+          toAreaIndex: 2,
+        }).candidates,
+      ).toHaveLength(1)
+    })
+
+    it('collapses AFTER the dragged-unit filter — a filtered-out subset never becomes a representative', () => {
+      // Only the 10 same-planet candidates are in play; marine 4 appears in just 4 of the pairs.
+      const samePlanet = pairs.map((p) => retreat(p, null, 1))
+      const m = matchRetreatDrop(samePlanet, index, {
+        draggedUnit: u('marine', 4),
+        sourceUiPlanetId: 'tarsonis',
+        toUiPlanetId: 'tarsonis',
+        toAreaIndex: 1,
+      })
+      expect(m.candidates).toHaveLength(1)
+      // The representative must be one of the subsets that actually contains marine 4.
+      const kept = (m.candidates[0] as { units: UnitId[] }).units
+      expect(kept.some((x) => x.type === 'marine' && x.index === 4)).toBe(true)
+    })
+  })
+})
+
+// ── Stream C: UseRecall / LiftBase (Iteration 6, doc `.../iteration6/04-other-movers.md`) ────
+
+describe('matchRecallDrop', () => {
+  function wireViewWithMobilizeFrame(planet: string | undefined): WirePlayerView {
+    const stack = planet ? [{ '@kind': 'MobilizeFrame', order: order('p1', 0), planet, recallUsed: false }] : []
+    return { state: { flow: { stack } } } as unknown as WirePlayerView
+  }
+
+  const recall = (unit: UnitId, destAreaIndex: number) =>
+    cmd({ '@type': 'UseRecall', player: 'p1', order: order('p1', 0), unit, destAreaIndex })
+
+  it('matches a UseRecall for the dragged unit + area on the active MobilizeFrame planet', () => {
+    const wire = wireViewWithMobilizeFrame('tarsonis')
+    const legal = [recall(u('marine', 0), 1), recall(u('ghost', 0), 1)]
+    const m = matchRecallDrop(legal, wire, { draggedUnit: u('marine', 0), toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(legal[0]) // same object identity — no reconstruction
+  })
+
+  it('is empty when dropped on a planet other than the active MobilizeFrame planet (§2 false-positive guard)', () => {
+    const wire = wireViewWithMobilizeFrame('tarsonis')
+    const legal = [recall(u('marine', 0), 0)]
+    const m = matchRecallDrop(legal, wire, { draggedUnit: u('marine', 0), toUiPlanetId: 'braken', toAreaIndex: 0 })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('is empty when there is no open MobilizeFrame', () => {
+    const wire = wireViewWithMobilizeFrame(undefined)
+    const legal = [recall(u('marine', 0), 0)]
+    const m = matchRecallDrop(legal, wire, { draggedUnit: u('marine', 0), toUiPlanetId: 'tarsonis', toAreaIndex: 0 })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('is empty when the drag names no unit', () => {
+    const wire = wireViewWithMobilizeFrame('tarsonis')
+    const legal = [recall(u('marine', 0), 1)]
+    const m = matchRecallDrop(legal, wire, { draggedUnit: undefined, toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('is empty when the area does not match', () => {
+    const wire = wireViewWithMobilizeFrame('tarsonis')
+    const legal = [recall(u('marine', 0), 0)]
+    const m = matchRecallDrop(legal, wire, { draggedUnit: u('marine', 0), toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  // doc 04 §2 / doc 05 §2's named risk: `UseRecall`'s fields are byte-identical to `MoveUnit`'s,
+  // which tempts a same-planet-as-source gate like `matchUnitDrop`'s. `matchRecallDrop`'s own
+  // signature carries NO source-planet field at all — unlike `matchUnitDrop`, which derives one
+  // from the dragged group via `sourceUiPlanetOf` — so a unit whose GROUP sits on one planet still
+  // matches a Recall legally offered for a drop on a completely different planet: exactly the
+  // "recall from across the galaxy" case a same-planet gate would silently have excluded.
+  it('matches a unit recalled onto a planet DIFFERENT from its own group\'s planet — the case matchUnitDrop would drop (§2.1)', () => {
+    const index = makeIndex() // 'ug-tarsonis-a0-p1' → [marine 0, marine 1], i.e. the group is on tarsonis
+    const wire = wireViewWithMobilizeFrame('braken') // the active MobilizeFrame's planet — NOT tarsonis
+    const legal = [recall(u('marine', 0), 2)]
+
+    const recalled = matchRecallDrop(legal, wire, {
+      draggedUnit: u('marine', 0),
+      toUiPlanetId: 'braken',
+      toAreaIndex: 2,
+    })
+    expect(recalled.candidates).toHaveLength(1)
+
+    // Contrast: `matchUnitDrop` only ever selects `MoveUnit`/`TransportUnit` candidates — it
+    // structurally cannot offer a `UseRecall` regardless of planet, which is exactly why Recall
+    // needed its own matcher rather than an extra branch inside `matchUnitDrop`.
+    const asMoveAttempt = matchUnitDrop(legal, index, {
+      groupId: 'ug-tarsonis-a0-p1',
+      toUiPlanetId: 'braken',
+      toAreaIndex: 2,
+    })
+    expect(asMoveAttempt.candidates).toHaveLength(0)
+  })
+
+  it('needsConfirm is false — UseRecall carries no editable aspect', () => {
+    const wire = wireViewWithMobilizeFrame('tarsonis')
+    const m = matchRecallDrop([recall(u('marine', 0), 1)], wire, {
+      draggedUnit: u('marine', 0),
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 1,
+    })
+    expect(m.needsConfirm).toBe(false)
+  })
+})
+
+describe('matchLiftBase', () => {
+  function wireViewWithMobilizeFrame(planet: string | undefined): WirePlayerView {
+    const stack = planet ? [{ '@kind': 'MobilizeFrame', order: order('p1', 0), planet, recallUsed: false }] : []
+    return { state: { flow: { stack } } } as unknown as WirePlayerView
+  }
+
+  const liftBase = (destAreaIndex: number) =>
+    cmd({ '@type': 'LiftBase', player: 'p1', order: order('p1', 0), base: { owner: 'p1', index: 0 }, destAreaIndex })
+
+  it('matches the legal LiftBase for the area on the active MobilizeFrame planet', () => {
+    const wire = wireViewWithMobilizeFrame('tarsonis')
+    const legal = [liftBase(1), liftBase(2)]
+    const m = matchLiftBase(legal, wire, { toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(legal[0]) // same object identity — no reconstruction
+  })
+
+  it('is empty when dropped on a planet other than the active MobilizeFrame planet (false-positive guard)', () => {
+    const wire = wireViewWithMobilizeFrame('tarsonis')
+    const legal = [liftBase(0)]
+    const m = matchLiftBase(legal, wire, { toUiPlanetId: 'braken', toAreaIndex: 0 })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('is empty when there is no open MobilizeFrame', () => {
+    const wire = wireViewWithMobilizeFrame(undefined)
+    const legal = [liftBase(0)]
+    const m = matchLiftBase(legal, wire, { toUiPlanetId: 'tarsonis', toAreaIndex: 0 })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('is empty when the area does not match', () => {
+    const wire = wireViewWithMobilizeFrame('tarsonis')
+    const legal = [liftBase(0)]
+    const m = matchLiftBase(legal, wire, { toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  // >1 is not expected in practice (at most one base per planet — `BaseAlreadyOnPlanet`) but the
+  // matcher makes no such assumption; a pathological duplicate falls back to the chooser like
+  // every other matcher in this file, never silently picking one.
+  it('falls back to the chooser (>1 candidate) if the server ever offers more than one — defensive, not expected', () => {
+    const wire = wireViewWithMobilizeFrame('tarsonis')
+    const legal = [liftBase(1), liftBase(1)]
+    const m = matchLiftBase(legal, wire, { toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    expect(m.candidates).toHaveLength(2)
+  })
+
+  it('needsConfirm is false — LiftBase carries no editable aspect', () => {
+    const wire = wireViewWithMobilizeFrame('tarsonis')
+    const m = matchLiftBase([liftBase(1)], wire, { toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    expect(m.needsConfirm).toBe(false)
+  })
+})
+
+describe('draggedUnitOf', () => {
+  const index = makeIndex() // 'ug-tarsonis-a0-p1' → [marine 0, marine 1]
+
+  it('resolves the member at memberIndex', () => {
+    expect(draggedUnitOf(index, 'ug-tarsonis-a0-p1', 1)).toEqual(u('marine', 1))
+  })
+
+  it('is undefined for an absent, out-of-range, or unknown-group index (all degrade the same way)', () => {
+    expect(draggedUnitOf(index, 'ug-tarsonis-a0-p1', undefined)).toBeUndefined()
+    expect(draggedUnitOf(index, 'ug-tarsonis-a0-p1', 99)).toBeUndefined()
+    expect(draggedUnitOf(index, 'ug-nope-a0-p1', 0)).toBeUndefined()
+  })
+})
+
+describe('sourceUiPlanetOf', () => {
+  const index = makeIndex()
+
+  it('recovers the ui planet from a `ug-<uiPlanet>-a<area>-…` group id', () => {
+    expect(sourceUiPlanetOf(index, 'ug-tarsonis-a0-p1')).toBe('tarsonis')
+  })
+
+  it('is undefined for an unrecognised group id', () => {
+    expect(sourceUiPlanetOf(index, 'ug-nowhere-a0-p1')).toBeUndefined()
   })
 })
 
@@ -221,6 +649,71 @@ describe('matchPlaceBase / matchDeclineBase', () => {
   it('surfaces the legal DeclineBasePlacement separately', () => {
     expect(matchDeclineBase(legal).candidates).toHaveLength(1)
     expect(matchDeclineBase([]).candidates).toHaveLength(0)
+  })
+})
+
+// [Iter. 6, Stream F, doc 08 §2/§6] The three `matchDestroy*` matchers: a plain `idKey` equality
+// filter over `legal`, never an ownership comparison — see the "no ownerId ===" review check
+// this block pins alongside the functional cases.
+describe('matchDestroyUnit / matchDestroyBase / matchDestroyTransport', () => {
+  it('matchDestroyUnit selects the legal DestroyUnit naming exactly this unit, needsConfirm false', () => {
+    const legal = [
+      cmd({ '@type': 'DestroyUnit', player: 'p1', unit: u('marine', 0) }),
+      cmd({ '@type': 'DestroyUnit', player: 'p1', unit: u('marine', 1) }),
+    ]
+    const m = matchDestroyUnit(legal, u('marine', 0))
+    expect(m.candidates).toEqual([cmd({ '@type': 'DestroyUnit', player: 'p1', unit: u('marine', 0) })])
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('matchDestroyBase selects the legal DestroyBase naming exactly this base, needsConfirm false', () => {
+    const base = { owner: 'raynor', index: 0 }
+    const otherBase = { owner: 'raynor', index: 1 }
+    const legal = [
+      cmd({ '@type': 'DestroyBase', player: 'raynor', base }),
+      cmd({ '@type': 'DestroyBase', player: 'raynor', base: otherBase }),
+    ]
+    const m = matchDestroyBase(legal, base)
+    expect(m.candidates).toEqual([cmd({ '@type': 'DestroyBase', player: 'raynor', base })])
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('matchDestroyTransport selects the legal DestroyTransport naming exactly this transport, needsConfirm false', () => {
+    const transport = { owner: 'raynor', index: 0 }
+    const otherTransport = { owner: 'kerrigan', index: 0 }
+    const legal = [
+      cmd({ '@type': 'DestroyTransport', player: 'raynor', transport }),
+      cmd({ '@type': 'DestroyTransport', player: 'kerrigan', transport: otherTransport }),
+    ]
+    const m = matchDestroyTransport(legal, transport)
+    expect(m.candidates).toEqual([cmd({ '@type': 'DestroyTransport', player: 'raynor', transport })])
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  // §4.3: "0 candidates ⇒ do nothing at all (no chooser, no toast)" — the silent case.
+  it('returns 0 candidates for an entity with no legal destroy command at all', () => {
+    expect(matchDestroyUnit([], u('marine', 0)).candidates).toHaveLength(0)
+    expect(matchDestroyBase([], { owner: 'raynor', index: 0 }).candidates).toHaveLength(0)
+    expect(matchDestroyTransport([], { owner: 'raynor', index: 0 }).candidates).toHaveLength(0)
+  })
+
+  // doc 08 §6's negative case: "Nothing offers a destroy during a battle
+  // (CannotDestroyDuringBattle)." The matcher never evaluates the rule itself — it comes for free
+  // from `legal` simply not containing the command while a BattleFrame is open. Simulated here by
+  // a `legal` set that (as the real engine would produce mid-battle) omits the player's own
+  // DestroyUnit even though the SAME unit is named by an unrelated legal command — proving the
+  // matcher doesn't fall back to any other signal (e.g. mere unit existence) to manufacture one.
+  it('offers nothing for a unit mid-battle — legal simply omits its DestroyUnit (CannotDestroyDuringBattle)', () => {
+    const legal = [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
+    expect(matchDestroyUnit(legal, u('marine', 0)).candidates).toHaveLength(0)
+  })
+
+  // doc 08 §2: a presence check, never an ownership comparison — an opponent's unit with no
+  // matching legal command offers nothing, exactly like the battle case; there is no separate
+  // "is it mine" branch to test because none exists in the implementation.
+  it('offers nothing for an entity legal simply never names (no ownership check anywhere)', () => {
+    const legal = [cmd({ '@type': 'DestroyUnit', player: 'p1', unit: u('marine', 0) })]
+    expect(matchDestroyUnit(legal, u('ghost', 9)).candidates).toHaveLength(0)
   })
 })
 
@@ -568,6 +1061,54 @@ describe('matchPassBuildStep', () => {
   })
 })
 
+// ── Regrouping: Industrial Strategy payment (Iteration 6, Stream I-a, doc
+//    `.../iteration6/11-strategy-payment.md` §2/§4/§6) ───────────────────────────────────────
+//
+// Both matchers are presence-only, exactly like `matchPassBuildStep`/`matchBuildWorkers` above —
+// no gesture shape, no selection logic. `matchUseIndustrialStrategy`'s single candidate is asserted
+// via `toBe` (same object identity), pinning that it SELECTS the server's offer rather than
+// reconstructing it.
+
+describe('matchUseIndustrialStrategy', () => {
+  it('matches the legal UseIndustrialStrategy for the owed choice', () => {
+    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: [] })
+    const legal = [offered, cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
+    const m = matchUseIndustrialStrategy(legal)
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(offered) // same object identity — no reconstruction
+    expect(m.needsConfirm).toBe(true) // UseIndustrialStrategy is payment-editable
+  })
+
+  it('is empty when no legal UseIndustrialStrategy exists (no Strategy choice owed)', () => {
+    const legal = [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
+    expect(matchUseIndustrialStrategy(legal).candidates).toEqual([])
+  })
+
+  it('is empty on an empty legal set', () => {
+    expect(matchUseIndustrialStrategy([]).candidates).toEqual([])
+  })
+})
+
+describe('matchDeclineStrategyChoice', () => {
+  it('matches the legal DeclineStrategyChoice for the owed choice', () => {
+    const offered = cmd({ '@type': 'DeclineStrategyChoice', player: 'p1', card: 5 })
+    const legal = [offered, cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: [] })]
+    const m = matchDeclineStrategyChoice(legal)
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(offered)
+    expect(m.needsConfirm).toBe(false) // DeclineStrategyChoice has no editable aspect
+  })
+
+  it('is empty when no legal DeclineStrategyChoice exists', () => {
+    const legal = [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
+    expect(matchDeclineStrategyChoice(legal).candidates).toEqual([])
+  })
+
+  it('is empty on an empty legal set', () => {
+    expect(matchDeclineStrategyChoice([]).candidates).toEqual([])
+  })
+})
+
 // ── Buildings/Modules page: PurchaseBuildingOrModule (Iteration 5, Stream 8 part C, doc 09 §3/§5/§6) ──
 
 const purchaseBuilding = (buildingDefId: string) =>
@@ -746,5 +1287,261 @@ describe('matchBuildBase', () => {
     const m = matchBuildBase([offered], wire, { toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
     expect(m.candidates[0]).toBe(offered)
     expect((m.candidates[0] as unknown as { useSpecialDiscount: boolean }).useSpecialDiscount).toBe(true)
+  })
+})
+
+// ── Technology page (Iteration 6, Stream H2 — doc `.../iteration6/10-technology-purchase.md`
+//    §3.1/§6/§7) ────────────────────────────────────────────────────────────────────────────────
+
+const researchOrder = { owner: 'p1', type: 'RESEARCH' as const, special: false, index: 0 }
+
+const purchaseTech = (techName: string, payment: unknown[] = []): Command =>
+  cmd({ '@type': 'PurchaseTechnology', player: 'p1', order: researchOrder, techName, payment })
+
+describe('purchasableTechnologiesFromLegal (doc 10 §3.1)', () => {
+  it('enumerates ONLY the legal PurchaseTechnology commands, in legal order', () => {
+    const legal = [
+      cmd({ '@type': 'PassResearchStep', player: 'p1', order: researchOrder }),
+      purchaseTech('Stim Packs'),
+      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: [], destroys: [] }),
+      purchaseTech('Siege Mode'),
+    ]
+    expect(purchasableTechnologiesFromLegal(legal)).toEqual(['Stim Packs', 'Siege Mode'])
+  })
+
+  it('de-duplicates a repeated name while preserving first-seen order', () => {
+    const legal = [purchaseTech('Burrow'), purchaseTech('Ghost'), purchaseTech('Burrow')]
+    expect(purchasableTechnologiesFromLegal(legal)).toEqual(['Burrow', 'Ghost'])
+  })
+
+  // The acceptance line: an already-purchased technology never appears, and NO code filters a
+  // catalog to achieve that. The proof is negative and structural — the only input is `legal`, so
+  // a technology the server stops offering simply stops being enumerated, with no `if` involved.
+  it('is empty for a legal set with no PurchaseTechnology — no catalog roster leaks in', () => {
+    const legal = [
+      cmd({ '@type': 'PassResearchStep', player: 'p1', order: researchOrder }),
+      cmd({ '@type': 'DrawResearchCombatCards', player: 'p1', order: researchOrder }),
+    ]
+    expect(purchasableTechnologiesFromLegal(legal)).toEqual([])
+    expect(purchasableTechnologiesFromLegal([])).toEqual([])
+  })
+})
+
+describe('matchPurchaseTechnology (doc 10 §6)', () => {
+  it('selects the offered command for exactly that techName, by identity — never reconstructed', () => {
+    const wanted = purchaseTech('Stim Packs', [{ key: { '@kind': 'PermanentResourceId', index: 0 }, value: 1 }])
+    const other = purchaseTech('Siege Mode')
+    const m = matchPurchaseTechnology([other, wanted], { technologyId: 'Stim Packs' })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(wanted) // same object — the payment rides along untouched
+  })
+
+  it('is empty for a technology the server is not offering', () => {
+    const m = matchPurchaseTechnology([purchaseTech('Siege Mode')], { technologyId: 'Stim Packs' })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('never matches a different command type that happens to carry a techName-shaped field', () => {
+    const decoy = cmd({ '@type': 'ChooseSpecialResearchCapability', player: 'p1', order: researchOrder, techName: 'Stim Packs' })
+    expect(matchPurchaseTechnology([decoy], { technologyId: 'Stim Packs' }).candidates).toHaveLength(0)
+  })
+
+  // `PurchaseTechnology` declares `editable: ['payment']`, so this is honestly true — and the
+  // submit path deliberately does NOT act on it (see `submitPurchaseTechnologyPlacement`'s header:
+  // the resource modal IS this gesture's payment editor).
+  it('reports needsConfirm === true (it has a payment aspect)', () => {
+    expect(matchPurchaseTechnology([purchaseTech('Ghost')], { technologyId: 'Ghost' }).needsConfirm).toBe(true)
+  })
+})
+
+describe('matchPassResearchStep (doc 10 §7)', () => {
+  it('selects the offered PassResearchStep verbatim', () => {
+    const offered = cmd({ '@type': 'PassResearchStep', player: 'p1', order: researchOrder })
+    const m = matchPassResearchStep([offered, purchaseTech('Ghost')])
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(offered)
+    expect(m.needsConfirm).toBe(false) // no editable aspect — a plain direct submit
+  })
+
+  // The two pass commands are NOT interchangeable: the Next-step button picks its matcher by page
+  // (doc 10 §7), and each matcher must ignore the other's command entirely.
+  it('never matches a PassBuildStep, and matchPassBuildStep never matches a PassResearchStep', () => {
+    const passBuild = cmd({ '@type': 'PassBuildStep', player: 'p1', order: order('p1', 0) })
+    const passResearch = cmd({ '@type': 'PassResearchStep', player: 'p1', order: researchOrder })
+    expect(matchPassResearchStep([passBuild]).candidates).toHaveLength(0)
+    expect(matchPassBuildStep([passResearch]).candidates).toHaveLength(0)
+    // …and each finds its own in a mixed set.
+    expect(matchPassResearchStep([passBuild, passResearch]).candidates).toEqual([passResearch])
+    expect(matchPassBuildStep([passBuild, passResearch]).candidates).toEqual([passBuild])
+  })
+
+  it('is empty when no pass is offered (the button stays disabled)', () => {
+    expect(matchPassResearchStep([]).candidates).toHaveLength(0)
+  })
+})
+
+// ── Iteration 6, Stream I-b: the CARD-FUNDED technology purchase (doc 11 §5) ────────────────────
+
+const AC = (areaIndex: number): ResourceCardId => ({ '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex })
+
+/** One `PlayEventCard` offering to fund `techName`. `addOneToHand` defaults to `false` — the branch
+ *  a drag-out-of-Staging gesture names (see the matcher's own section header). */
+const playCard = (
+  card: number,
+  techName: string,
+  payment: unknown[] = [],
+  addOneToHand = false,
+  extraResolutions: unknown[] = [],
+): Command =>
+  cmd({
+    '@type': 'PlayEventCard',
+    player: 'p1',
+    cards: [card],
+    resolutions: [
+      ...extraResolutions,
+      { key: card, value: { '@kind': 'PurchaseTechnologyChoice', techName, payment, addOneToHand } },
+    ],
+  })
+
+describe('cardFundedTechnologiesFromLegal (doc 11 §5)', () => {
+  it('enumerates legal only, preserves order, de-duplicates', () => {
+    const legal = [
+      playCard(7, 'Stim Packs'),
+      playCard(7, 'Siege Mode'),
+      playCard(9, 'Stim Packs'), // a second batch funding the same design
+    ]
+    expect(cardFundedTechnologiesFromLegal(legal)).toEqual(['Stim Packs', 'Siege Mode'])
+  })
+
+  it('ignores the addOneToHand: true branch the engine also enumerates', () => {
+    // `LegalCommandGenerator.grantsTechnologyChoices` emits BOTH values per design. Only the
+    // `false` branch is what a Staging drag means (the gesture carries no "…and add to hand").
+    const legal = [playCard(7, 'Ghost', [], true)]
+    expect(cardFundedTechnologiesFromLegal(legal)).toEqual([])
+    expect(cardFundedTechnologiesFromLegal([...legal, playCard(7, 'Ghost')])).toEqual(['Ghost'])
+  })
+
+  it('ignores PlayEventCards whose resolutions are some OTHER effect', () => {
+    const other = cmd({
+      '@type': 'PlayEventCard',
+      player: 'p1',
+      cards: [3],
+      resolutions: [{ key: 3, value: { '@kind': 'GainConquestPointChoice' } }],
+    })
+    expect(cardFundedTechnologiesFromLegal([other])).toEqual([])
+  })
+
+  it('is empty for a plain PurchaseTechnology — the two commands never bleed into each other', () => {
+    expect(cardFundedTechnologiesFromLegal([purchaseTech('Stim Packs')])).toEqual([])
+  })
+})
+
+describe('matchCardFundedTechnologyPurchase (doc 11 §5)', () => {
+  it('selects the offered PlayEventCard for that technology, never constructs one', () => {
+    const offered = playCard(7, 'Stim Packs')
+    const m = matchCardFundedTechnologyPurchase([offered, playCard(7, 'Siege Mode')], {
+      technologyId: 'Stim Packs',
+    })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(offered) // same object identity
+  })
+
+  /**
+   * The resolver's stated invariant: matchers stay DISJOINT by command `@type`. The card-funded
+   * purchase selects `PlayEventCard`; M13's plain purchase selects `PurchaseTechnology`. Neither
+   * can ever see the other's command, which is what keeps M13's page byte-identical.
+   */
+  it('is disjoint from matchPurchaseTechnology by command @type — in both directions', () => {
+    const plain = purchaseTech('Stim Packs')
+    const funded = playCard(7, 'Stim Packs')
+    expect(matchCardFundedTechnologyPurchase([plain], { technologyId: 'Stim Packs' }).candidates).toHaveLength(0)
+    expect(matchPurchaseTechnology([funded], { technologyId: 'Stim Packs' }).candidates).toHaveLength(0)
+    // …and in a mixed set each finds only its own.
+    expect(matchCardFundedTechnologyPurchase([plain, funded], { technologyId: 'Stim Packs' }).candidates).toEqual([funded])
+    expect(matchPurchaseTechnology([plain, funded], { technologyId: 'Stim Packs' }).candidates).toEqual([plain])
+  })
+
+  it('does not match the addOneToHand: true branch', () => {
+    expect(
+      matchCardFundedTechnologyPurchase([playCard(7, 'Ghost', [], true)], { technologyId: 'Ghost' }).candidates,
+    ).toHaveLength(0)
+  })
+
+  it('reports needsConfirm === true (PlayEventCard has an eventCardResolution aspect)', () => {
+    // Honestly true — and the submit path deliberately does NOT act on it. Routing here through
+    // `openConfirmFor` would hand the gesture to the console `ResolutionEditor` this milestone
+    // exists to stop being the only surface (README §5, decision 5).
+    expect(
+      matchCardFundedTechnologyPurchase([playCard(7, 'Ghost')], { technologyId: 'Ghost' }).needsConfirm,
+    ).toBe(true)
+  })
+
+  it('returns BOTH batches when two distinct PlayEventCards could fund the same technology', () => {
+    const a = playCard(7, 'Ghost')
+    const b = playCard(9, 'Ghost')
+    expect(matchCardFundedTechnologyPurchase([a, b], { technologyId: 'Ghost' }).candidates).toEqual([a, b])
+  })
+})
+
+describe('cardFundedTechnologyChoiceIn (doc 11 §5)', () => {
+  it('returns the card id the resolution is filed under, and the choice itself', () => {
+    const found = cardFundedTechnologyChoiceIn(playCard(42, 'Ghost', [{ key: AC(0), value: 1 }]), 'Ghost')
+    expect(found?.card).toBe(42)
+    expect(found?.choice.techName).toBe('Ghost')
+    expect(found?.choice.payment).toEqual([{ key: AC(0), value: 1 }])
+  })
+
+  it('is undefined for a non-PlayEventCard, an unknown name, and the addOneToHand branch', () => {
+    expect(cardFundedTechnologyChoiceIn(purchaseTech('Ghost'), 'Ghost')).toBeUndefined()
+    expect(cardFundedTechnologyChoiceIn(playCard(1, 'Ghost'), 'Stim Packs')).toBeUndefined()
+    expect(cardFundedTechnologyChoiceIn(playCard(1, 'Ghost', [], true), 'Ghost')).toBeUndefined()
+  })
+})
+
+describe('withResolutionPayment (doc 11 §5) — substitution, never construction', () => {
+  it('replaces ONLY the matched resolution entry payment; every other field survives verbatim', () => {
+    const offered = playCard(7, 'Ghost', [{ key: AC(0), value: 1 }], false, [
+      { key: 7, value: { '@kind': 'GainConquestPointChoice' } },
+    ]) as unknown as Parameters<typeof withResolutionPayment>[0]
+
+    const edited = withResolutionPayment(offered, 7, 'Ghost', [{ key: AC(3), value: 2 }])
+
+    expect(edited['@type']).toBe('PlayEventCard')
+    expect(edited.player).toBe('p1')
+    expect(edited.cards).toEqual([7])
+    // The unrelated resolution entry is untouched, and still first.
+    expect(edited.resolutions[0]).toBe(offered.resolutions[0])
+    expect(edited.resolutions[1]!.value).toEqual({
+      '@kind': 'PurchaseTechnologyChoice',
+      techName: 'Ghost',
+      payment: [{ key: AC(3), value: 2 }],
+      addOneToHand: false,
+    })
+  })
+
+  it('does not mutate the offered command', () => {
+    const offered = playCard(7, 'Ghost', [{ key: AC(0), value: 1 }]) as unknown as Parameters<
+      typeof withResolutionPayment
+    >[0]
+    withResolutionPayment(offered, 7, 'Ghost', [])
+    const value = offered.resolutions[0]!.value as { payment: unknown }
+    expect(value.payment).toEqual([{ key: AC(0), value: 1 }])
+  })
+
+  it('substitutes exactly one entry even when two entries name the same technology', () => {
+    const offered = playCard(7, 'Ghost', [], false, [
+      { key: 7, value: { '@kind': 'PurchaseTechnologyChoice', techName: 'Ghost', payment: [], addOneToHand: false } },
+    ]) as unknown as Parameters<typeof withResolutionPayment>[0]
+
+    const edited = withResolutionPayment(offered, 7, 'Ghost', [{ key: AC(1), value: 5 }])
+
+    const payments = edited.resolutions.map((e) => (e.value as { payment?: unknown }).payment)
+    expect(payments).toEqual([[{ key: AC(1), value: 5 }], []])
+  })
+
+  it('leaves a command carrying no such entry untouched rather than throwing', () => {
+    const offered = playCard(7, 'Ghost') as unknown as Parameters<typeof withResolutionPayment>[0]
+    expect(withResolutionPayment(offered, 99, 'Ghost', [{ key: AC(0), value: 1 }])).toEqual(offered)
+    expect(withResolutionPayment(offered, 7, 'Siege Mode', [{ key: AC(0), value: 1 }])).toEqual(offered)
   })
 })

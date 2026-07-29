@@ -43,8 +43,8 @@ necessity — once in CSS, once in TS — kept in sync by convention, not by a s
 - **Geometry**: `position: fixed; left: 0; bottom: 0; width: 100vw; height: var(--bottom-h)`, `pointer-events: auto`.
 - **Layout** (`src/hud/bottom/BottomBar.tsx`): a flex row —
   `[FactionPanel][BuildableUnits][ModuleSlots]` (left cluster) → flex spacer →
-  `[ResourceSummaryPanel][divider][EventCardsInPlay]` → `[CardHand][DrawDiscardPiles]` (right
-  cluster). **Iteration
+  `[ResourceSummaryPanel][divider][EventCardsInPlay][divider][TechnologiesInPlay]` →
+  `[CardHand][DrawDiscardPiles]` (right cluster). **Iteration
   2** pulled `ResourceCards` and `CardHand` out of this row entirely (see below) — the bar shrank
   and lost the divider that used to separate `ResourceCards` from `ModuleSlots`. **Iteration 2.1
   moved `CardHand` back into this row** — a compact inline slot in the right cluster, between
@@ -53,7 +53,11 @@ necessity — once in CSS, once in TS — kept in sync by convention, not by a s
   `ResourceSummaryPanel` back into this row too** — reversing Iteration 3's choice to make it a
   fixed top-of-map overlay; a **follow-up placed it to the LEFT of `EventCardsInPlay`** (panel,
   then its divider, then the event cards) per maintainer feedback (see "Resource summary panel"
-  below for why and what changed).
+  below for why and what changed). **Iteration 6, Stream H3** (doc
+  `.../iteration6/10-technology-purchase.md` §9) added `TechnologiesInPlay` immediately to the
+  RIGHT of `EventCardsInPlay`, across its own divider — a purchased technology with a permanent
+  play-area effect, rendered read-only exactly like an event card (see §13.18 of "The build
+  modal").
 - **Segments and files**:
 
   | Segment | File | Renders |
@@ -62,6 +66,7 @@ necessity — once in CSS, once in TS — kept in sync by convention, not by a s
   | Buildable units | `src/hud/bottom/BuildableUnits.tsx` | `[PLACEHOLDER]` tiles, one per `localPlayer.buildableUnits`, resolved through `catalog.units`; non-interactive in mock mode (live mode adds a drag-to-build affordance per tile, unrelated to the Build button below — see [`12-live-map.md`](./12-live-map.md) §12.4.6). Also renders the **Build** button (building-modal task) — see "The build modal" below |
   | Module slots | `src/hud/bottom/ModuleSlots.tsx` | `[PLACEHOLDER]` `<SlotBox filled?>` grid from `localPlayer.moduleSlots` |
   | Event cards in play | `src/hud/bottom/EventCardsInPlay.tsx` | `<Card>` (real card model) per `localPlayer.eventCardsInPlay`, width `CARD_W_INPLAY = 72`px (iter. 2 bump, was 56) |
+  | Technologies in play | `src/hud/bottom/TechnologiesInPlay.tsx` | (Iteration 6, Stream H3) `<Card>` per `localPlayer.playAreaTechnologies` — the server's own list; the client never inspects a technology's `outcome` to decide placement (doc 10 §9.1). Same width as event cards in play, fixed-width (not the flex spacer) |
   | Resource summary panel | `src/hud/bottom/ResourceSummaryPanel.tsx` | (iter. 3.1, moved inline — see below) compact 4-field summary (unavailable workers / worker pool / crystal / gas); click opens the detail `<Modal>` |
   | Hand | `src/hud/bottom/CardHand.tsx` | (iter. 2.1, back inline) compact, heavily-overlapped fan of `<Card>`s for `localPlayer.hand`, capped to ~8vw wide at rest; click a card to persistently enlarge it — see §5 "The hand" |
   | Draw/discard piles | `src/hud/bottom/DrawDiscardPiles.tsx` | `<CardBack count={drawCount}>`; discard is `<Card>` if `discardTopId` is set, else `<CardBack count={discardCount}>`; width `CARD_W_DRAW_DISCARD = 68`px (iter. 2 bump, was 54) |
@@ -202,11 +207,75 @@ current interaction model.
 **The build modal (building-modal task)** — `<BuildableUnits>` renders a dedicated **Build**
 button (`src/hud/bottom/BuildableUnits.css`'s `.hud-buildable-units__open-build`) alongside its
 tile grid, calling `buildStore.openOverlay()`. It opens `<BuildOverlay>` — a **coordinated pair**
-of `<Modal>`s (a right-side Building modal + a center-top Parking-space modal) that render/close
+of `<Modal>`s (a right-side Building modal + a center-top Staging modal) that render/close
 together, drag-linked so a tile dragged out of the Building modal can be dropped into the Parking
 space. This is a **client-only prototype**: nothing it does is sent to the server. Full detail,
 including the live catalog data (`Catalog.buildTracks`/`raceBuildCosts`) it's built on: see
 [§13 · The build modal](./13-build-modal.md).
+
+### Live-only: the Commands area (Iteration 6, Stream E)
+
+A fourth, **live-only** overlay sits just above the bottom bar, horizontally centred — the
+**Commands** strip (`src/live/hud/CommandsArea.tsx` + `.css`, classification logic in
+`src/live/commandsArea.ts`). It shows, as plain buttons, the legal commands that need no board
+target at all: "pass mobilize step," "draw research combat cards," "decline event cards." Mock mode
+mounts nothing new here — it is hosted by `<LiveHud>`, which already gates its whole tree on
+`useIsLiveMode()`.
+
+- **Geometry**: `position: fixed; bottom: var(--hud-safe-bottom, calc(var(--bottom-h) + 8px)); left:
+  50%; transform: translateX(-50%)`, `pointer-events: auto` on itself (like every interactive HUD
+  panel). Anchored to the same `--hud-safe-bottom` token the build/resource modals use for their own
+  bottom inset (§13), so the two can never drift apart — the fallback above is byte-identical to
+  that token's own definition, so this renders correctly whether or not the token has landed yet in
+  a given checkout. It grows upward from that fixed bottom edge as rows are added, never downward,
+  so it never encroaches on the bottom bar beneath it.
+- **The governing rule**: if a command acts on a thing drawn on the board, clicking that thing is
+  the interaction — this bar is only for commands with no board target at all. Destroying a unit,
+  for instance, is a click on the unit (a chooser row, §8/`08-destroy-targeting.md`), never a button
+  here.
+- **Two tiers**: Tier 1 ("prompted") auto-expands whenever the engine is waiting on the *viewed*
+  seat specifically — a seat-aware read of the view's top frame (`commandsArea.ts`'s
+  `promptedCommandTypes`), since there is no wire-level "awaiting your answer" flag. Tier 2
+  ("common but rare," today just `UseDoubleTime` — the three destroy commands moved to entity clicks
+  during review) sits behind a "Commands ▲" toggle that is itself **absent** whenever Tier 2 is
+  empty. **The whole bar renders nothing at all** the moment neither tier has anything to show — the
+  one behaviour worth stating twice, since a bar that never disappears is the most likely way this
+  feature ships wrong.
+- **Classification is a hand-maintained allowlist**, not derived from any `COMMAND_SPECS` field —
+  `commandsArea.ts`'s header comment and `12-live-map.md` §12.4.7 have the full account, including
+  the drift-alarm test that keeps the table honest as the engine's command roster grows.
+- Every button submits the offered command **verbatim** — either via the shared `submitAndReport`
+  (also used by the chooser popover and every scene gesture) or, for the two Strategy-family
+  exceptions below, via `submitStrategyChoice`. Neither path is a second submit MECHANISM in the
+  no-client-side-rulebook sense — both still only ever select from `legal` and submit it unmodified
+  — and neither is ever a hand-off to the console panel.
+- **The Strategy-family exception (Iteration 6, M11, doc 07 §4(b); narrowed by the iteration6
+  integration fix — see below).** `UseSpecializedStrategy` carries an `editable` aspect, which would
+  normally exclude it from this bar entirely (§1's rule) and route it to the console's
+  confirm/editor flow if submitted through `submitAndReport`. The maintainer decision bends that
+  rule for the Strategy family alone — never `DiscardCombatCards`, which keeps its own console
+  editor — and keeps the refinement **in the bar**: `UseSpecializedStrategy` opens a small checkbox
+  menu **in the bar itself** (never a popover, never the console) listing the viewer's own discard
+  pile + combat-card draw pile (`sc-console/core`'s pure `recoverableCardChoices`, the same helper
+  `CardSetEditor.tsx` drives), Confirm submits the edited set via `withCards`, Cancel sends nothing.
+  It submits through `liveGestures.submitStrategyChoice` — a submit path deliberately scoped to only
+  this one command type, so that neither this bend nor `submitAndReport`'s ordinary console hand-off
+  has to change for any other editable command. `UseProgressiveStrategy` needs no such menu (a plain
+  Tier-1 row — it carries no `editable` aspect at all) and shares this bullet's roster but not its
+  bend.
+- **Correction (iteration6 integration fix — a two-surfaces defect): `UseIndustrialStrategy` used to
+  bend the same rule, exactly like `UseSpecializedStrategy` above — a plain row submitting the
+  engine's canonical payment verbatim.** It moved OUT of this bar entirely, because the overlay's
+  Strategy page ([§13.16](./13-build-modal.md)) renders its own Pay button for the SAME command,
+  composed from staged workers, and its own Decline button for `DeclineStrategyChoice` — and doc
+  05's acceptance checklist pins that overlay page, not this bar, as the one offering "Pay and
+  Decline." Both `UseIndustrialStrategy` and `DeclineStrategyChoice` now live in this bar's
+  `EXCLUDED_COMMAND_TYPES`, each with a named reason pointing at the overlay page; the bar renders
+  nothing for either even when they are legal. **The rule, stated once for this section,
+  [`12-live-map.md`](./12-live-map.md) §12.4.7 and [`13-build-modal.md`](./13-build-modal.md)
+  §13.16: every command has exactly one surface, and for the Strategy family that surface is either
+  this bar (`UseProgressiveStrategy`, `UseSpecializedStrategy`) or the overlay's Strategy page
+  (`UseIndustrialStrategy`, `DeclineStrategyChoice`) — never both.**
 
 ### Area 3 — Main map (3D viewport)
 

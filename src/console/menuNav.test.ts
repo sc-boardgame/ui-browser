@@ -222,20 +222,20 @@ describe('M9 combat-ability commands — menu tree + editable aspects', () => {
       player: 'player1',
       order: battleOrder,
       skirmishIndex: 0,
-      target: { type: 'zerg_zergling', index: 1 },
+      target: { owner: 'player2', type: 'zerg_zergling', index: 1 },
     },
     {
       '@type': 'UseRecall',
       player: 'player1',
       order: battleOrder,
-      unit: { type: 'protoss_arbiter', index: 1 },
+      unit: { owner: 'player1', type: 'protoss_arbiter', index: 1 },
       destAreaIndex: 0,
     },
     {
       '@type': 'ChooseSplashCasualty',
       player: 'player1',
       order: battleOrder,
-      target: { type: 'terran_marine', index: 2 },
+      target: { owner: 'player1', type: 'terran_marine', index: 2 },
     },
   ]
 

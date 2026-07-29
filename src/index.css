@@ -12,7 +12,39 @@
   --hud-gap: 8px;
   --z-canvas: 0;
   --z-hud: 10;
-  --z-hud-pop: 40; /* expanded hand, tooltips */
+  --z-hud-pop: 40; /* expanded hand, tooltips — also the base for every panel portaled into
+    the shared z-hud-pop layer (hud/common/PopLayer.tsx): the Inventory (BuildingModal),
+    Staging (StagingModal), and Resources (ResourceModal) panels all sit at this level. */
+  /* [ui-browser: "hovering a card highlights it behind the inventory"] The pop layer is ONE
+     stacking context (PopLayer.css's `.hud-pop-layer`), so every portal that lands inside it —
+     panels AND transient overlays alike — is ranked by these tokens, not by mount/DOM order
+     (fragile: whichever portal happens to commit last would otherwise win). Two tiers ABOVE the
+     panel baseline, both scoped to descendants of `.hud-pop-layer`:
+       --z-pop-raised   : transient, non-blocking overlays that must float OVER the panels —
+                           `<Card>`'s hover/focus/forceEnlarged portal (Card.css
+                           `.hud-card-enlarged`) and the build drag-ghost (BuildOverlay.css
+                           `.build-drag-ghost`). A card highlight is not interaction-blocking, so
+                           it only needs to clear the static panels, not everything above them.
+       --z-pop-blocking : interaction-blocking dialogs that must float over BOTH the panels and
+                           the raised tier — `<ConfirmModal>` (ConfirmModal.css
+                           `.hud-modal--confirm`), since a destructive confirmation must never be
+                           obscured by a merely-hovered card.
+     Both stay comfortably under the live-only overlay layer (LiveHud.css `.live-hud-root`,
+     z-index 60 — the chooser popover + toasts), which sits OUTSIDE the pop layer entirely and
+     must dominate everything above, blocking or not. */
+  --z-pop-raised: calc(var(--z-hud-pop) + 5);
+  --z-pop-blocking: calc(var(--z-hud-pop) + 10);
+
+  /* --- bar-aware modal bottom edge (Iteration 6, Stream D, docs .../iteration6/06 §2.2) --- the
+     one shared var every modal that must clear the bottom bar anchors its `bottom` inset to,
+     rather than each guessing its own height: bar height + a small breathing gap, so a future
+     change to `--bottom-h` propagates to every consumer automatically. Consumed by
+     `hud/build/buildLayout.ts`'s `BUILDING_PLACEMENT`/`RESOURCE_BUILD_PLACEMENT` (as an explicit
+     `bottom` placement field) and by this file's own `--modal-h` below (the STANDALONE resource
+     modal, which has no `placement` override at all). Deliberately NOT applied to
+     `STAGING_PLACEMENT` — Stream D leaves the Parking/Staging modal's height and drag band
+     untouched; Stream J (doc 12 §2.2) re-tiles it deliberately, later. */
+  --hud-safe-bottom: calc(var(--bottom-h) + 8px);
 
   /* --- playfield card sizes (Iteration 2, docs .../iteration2/03-cards-and-hand.md §1)
      --- documentation/consistency mirror of src/hud/common/cardSizes.ts, which is the
@@ -55,11 +87,15 @@
   --space-2: 8px;
 
   /* --- reusable modal (Iteration 3, docs .../iteration3/03 §4.1) --- default placement is
-     the resource one: ~80vh tall × 25vw wide, anchored far-left / far-top (the `--modal-*`
-     values Modal.css reads; a caller can override per-instance via the `placement` prop). */
+     the resource one: ~25vw wide, anchored far-left / far-top (the `--modal-*` values Modal.css
+     reads; a caller can override per-instance via the `placement` prop). `--modal-h` used to be
+     a flat `80vh`, which cleared the bottom bar with no margin at common viewport heights and
+     overlapped it outright on a short window; it is now bar-aware (Iteration 6, Stream D, docs
+     .../iteration6/06 §2.2/assumption 3) — this is a deliberate behaviour change for every
+     `Modal` with no `placement` override (today, only the standalone resource modal). */
   --modal-inset: 16px;
   --modal-w: 25vw;
-  --modal-h: 80vh;
+  --modal-h: calc(100vh - var(--modal-inset) - var(--hud-safe-bottom));
 
   /* --- resource accent colors (Iteration 3, 03 §3) --- the crystal (blue) / gas (green)
      value numbers and the worker (orange) counts, matching resource-overview.png. Numbers
@@ -75,6 +111,13 @@
      (the second force mine; the card is destroyed) or an outright illegal staged assignment. */
   --depletion-partial-accent: #f0a83a;
   --depletion-full-accent: #e6453a;
+
+  /* --- confirm modal (Iteration 6, docs .../iteration6/09-confirm-modal.md §4) --- the red/
+     dotted border of the reusable destructive-confirmation modal ("red, dotted border,
+     immediately grasping attention" per the brief). Doc 08's (future) entity-hover affordance for
+     a destroyable unit/base/transport is meant to share this SAME red so the two read as one
+     action — see doc 09 §4. */
+  --confirm-danger: #e6453a;
 
   /* --- worker icon size (Iteration 3.1 fix pass, items 2/6A) --- the worker-symbol icon
      read too small everywhere it rendered; both call sites double their previous size here

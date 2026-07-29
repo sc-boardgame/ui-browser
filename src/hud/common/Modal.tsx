@@ -35,6 +35,11 @@ export interface ModalPlacement {
   bottom?: string
   width?: string
   height?: string
+  /** [Iteration 6, doc 09 §4] Additive — needed for TRUE centring (`top: 50%; left: 50%;
+   *  transform: translate(-50%, -50%)`), which `top/left/right/bottom` alone can't express.
+   *  `ConfirmModal.tsx`'s `CONFIRM_PLACEMENT` is the first (and, at time of writing, only)
+   *  consumer. */
+  transform?: string
 }
 
 export interface ModalProps {
@@ -122,6 +127,7 @@ export function Modal({
     bottom: placement?.bottom,
     width: placement?.width,
     height: placement?.height,
+    transform: placement?.transform,
   }
 
   return createPortal(
@@ -134,12 +140,7 @@ export function Modal({
       tabIndex={-1}
       style={style}
     >
-      <button
-        type="button"
-        className="hud-modal__close"
-        aria-label="Close"
-        onClick={onClose}
-      >
+      <button type="button" className="hud-modal__close" aria-label="Close" onClick={onClose}>
         ×
       </button>
       <div className="hud-modal__content">{children}</div>

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { nearestValidTarget, type HitTestTarget } from './hitTest'
+import { nearestTarget, nearestValidTarget, type HitTestTarget } from './hitTest'
 import type { DragPayload } from './types'
 
 const acceptAll = () => true
@@ -29,5 +29,31 @@ describe('nearestValidTarget', () => {
   it('skips targets that reject the payload', () => {
     const t = [target('a', 0, 0, () => false), target('b', 1, 0)]
     expect(nearestValidTarget({ x: 0, z: 0 }, t, payload, 2.5)).toBe('b')
+  })
+})
+
+// [Iter. 6, A2] `nearestTarget` — same distance search as `nearestValidTarget`, but
+// accepts-blind and with no origin-skip, so a release nothing would accept can still be named.
+describe('nearestTarget', () => {
+  it('returns a target that nearestValidTarget rejects (accepts() false)', () => {
+    const t = [target('a', 0, 0, () => false)]
+    expect(nearestValidTarget({ x: 0, z: 0 }, t, payload, 2.5)).toBeNull()
+    expect(nearestTarget({ x: 0, z: 0 }, t, 2.5)).toBe('a')
+  })
+
+  it('returns the drag origin, unlike nearestValidTarget which skips it', () => {
+    const t = [target('origin', 0, 0)]
+    expect(nearestValidTarget({ x: 0, z: 0 }, t, payload, 2.5)).toBeNull()
+    expect(nearestTarget({ x: 0, z: 0 }, t, 2.5)).toBe('origin')
+  })
+
+  it('picks the nearest of several candidates, ignoring accepts entirely', () => {
+    const t = [target('a', 0, 0, () => false), target('b', 10, 0, () => false)]
+    expect(nearestTarget({ x: 9, z: 0 }, t, 2.5)).toBe('b')
+  })
+
+  it('returns null past maxDist, same as nearestValidTarget', () => {
+    const t = [target('a', 100, 100)]
+    expect(nearestTarget({ x: 0, z: 0 }, t, 2.5)).toBeNull()
   })
 })

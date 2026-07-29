@@ -12,6 +12,7 @@ import type {
   CardDef,
   PlanetMeta,
   Race,
+  RaceBuildComponentCounts,
   RaceBuildCosts,
   ResourceCost,
   UnitDef,
@@ -60,6 +61,16 @@ const EVENT_CARD_NAMES: Record<number, string> = {
   103: 'Air Support', // phase 2
 }
 
+// --- technology cards (play area) — Iteration 6, Stream H3 (doc 10 §9.2). Mock mode has no
+// live catalog scan and no art manifest wiring (that's `projectCatalog.ts`'s job, live-only), so
+// these render `<Card>`'s data-driven placeholder face (`art` left unset) — the same honest
+// fallback every other art-less card in this fixture already uses. Ids in their own 200+ range,
+// matching `fixtures/playerView.ts`'s `playAreaTechnologies` entries.
+const TECHNOLOGY_CARD_NAMES: Record<number, string> = {
+  201: 'Bunker',
+  202: 'Siege Mode',
+}
+
 const cards: Record<number, CardDef> = {}
 for (const [idStr, name] of Object.entries(COMBAT_CARD_NAMES)) {
   const id = Number(idStr)
@@ -68,6 +79,10 @@ for (const [idStr, name] of Object.entries(COMBAT_CARD_NAMES)) {
 for (const [idStr, name] of Object.entries(EVENT_CARD_NAMES)) {
   const id = Number(idStr)
   cards[id] = { id: cardId(id), name, art: `/assets/cards/event/${id}.jpg` }
+}
+for (const [idStr, name] of Object.entries(TECHNOLOGY_CARD_NAMES)) {
+  const id = Number(idStr)
+  cards[id] = { id: cardId(id), name }
 }
 
 // --- planets meta (name + 2D face texture; model is derived from directions, see scene/constants.ts) ---
@@ -182,6 +197,44 @@ const raceBuildCosts: Record<Race, RaceBuildCosts> = {
   zerg: { worker: WORKER_TRANSPORT_COST, transport: WORKER_TRANSPORT_COST, base: { crystal: 1, gas: 0 } },
 }
 
+// --- Iteration 6, Stream U2 (doc 13 §4): componentCount / moduleSpaceLimit ---
+// MIRRORS the real rulesEngine wire catalog, same convention as buildTracks/raceBuildCosts above
+// (hand-transcribed from the same golden values doc 12 §5.2 cites) — these are static rule
+// constants, not gated on any per-game `legal` list, so (unlike `buildings`/`modules` below, doc
+// 09 §8) mock mode has real, truthful numbers to show.
+
+/** UNIT-BG-050's real per-type stock caps: Zergling 9, Marine 6, Zealot 6, Hydralisk 6, every
+ *  other unit 3 (doc 13 §4's own summary of the golden values). */
+const UNIT_COMPONENT_COUNT_OVERRIDES: Partial<Record<string, number>> = {
+  marine: 6,
+  zealot: 6,
+  zergling: 9,
+  hydralisk: 6,
+}
+const DEFAULT_UNIT_COMPONENT_COUNT = 3
+function unitComponentCount(id: string): number {
+  return UNIT_COMPONENT_COUNT_OVERRIDES[id] ?? DEFAULT_UNIT_COMPONENT_COUNT
+}
+// Every unit id this fixture references, across the top-level `units` map (terran-only) and every
+// race's `buildTracks` roster — the same id space `Catalog.unitComponentCounts` is keyed by.
+const allUnitIds = new Set<string>([
+  ...Object.keys(units),
+  ...Object.values(buildTracks).flatMap((tracks) => tracks.flatMap((t) => t.units.map((u) => u.unitDefId as string))),
+])
+const unitComponentCounts: Record<string, number> = Object.fromEntries(
+  [...allUnitIds].map((id) => [id, unitComponentCount(id)]),
+)
+
+/** Worker/transport/base stock caps — 15/7/6, identical across races (doc 13 §4). */
+const raceBuildComponentCounts: Record<Race, RaceBuildComponentCounts> = {
+  terran: { worker: 15, transport: 7, base: 6 },
+  protoss: { worker: 15, transport: 7, base: 6 },
+  zerg: { worker: 15, transport: 7, base: 6 },
+}
+
+/** MOD-BG-010's race-wide module-space cap — Protoss 5, Terran 5, Zerg 3 (doc 13 §4). */
+const moduleSpaceLimit: Record<Race, number> = { terran: 5, protoss: 5, zerg: 3 }
+
 export const mockCatalog: Catalog = {
   units,
   cards,
@@ -197,4 +250,19 @@ export const mockCatalog: Catalog = {
   // build a tile from in the first place, so there is nothing truthful for these maps to hold.
   buildings: {},
   modules: {},
+  unitComponentCounts,
+  // Same "nothing truthful" reasoning as `modules` above — `moduleComponentCounts` is
+  // `modules`'s direct sibling (same `moduleCatalogKey` space), so it stays empty for the same
+  // reason, unlike `moduleSpaceLimit` below (a flat race constant, not gated on `legal`).
+  moduleComponentCounts: {},
+  moduleSpaceLimit,
+  raceBuildComponentCounts,
+  // Doc 10 §10, same reason one line up: the Technology page is live-only (no `legal` list and no
+  // `ResearchFrame` without a seat), so mock mode has no technology to name a card for.
+  technologyCardIds: {},
+  // [Iteration 6, Stream J6, doc 12 §7/§8] Same reasoning, and the same explicit-empty-object
+  // shape as `technologyCardIds` right above (not simply left absent): the Inventory Technology
+  // page is live-only — mock mode has no `Player.technologyDeck`/`playAreaTechnologies` and no real
+  // faction identity to key this by, so there is nothing truthful for it to hold.
+  factionTechnologyCardIds: {},
 }

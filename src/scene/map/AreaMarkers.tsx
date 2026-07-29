@@ -21,12 +21,14 @@ import { planetLocalToWorld, worldToPlanetLocal } from './areas'
 import {
   handleSetupAreaClick,
   liveAcceptsBuildDrop,
+  liveAcceptsLiftBaseDrop,
   liveAcceptsUnitDrop,
   liveModeActive,
   submitBuildDrop,
+  submitLiftBaseDrop,
   submitUnitDrop,
 } from '../../live/liveGestures'
-import { useBuildDropHighlight, useIsLiveMode } from '../../live/liveReact'
+import { useBuildDropHighlight, useIsLiveMode, useUnitDropHighlight } from '../../live/liveReact'
 import type { ThreeEvent } from '@react-three/fiber'
 
 /** One area: a visual anchor ring + a registered drop target at that area's centroid. */
@@ -50,6 +52,13 @@ function AreaDropTarget({
   // progress AND this area is a legal destination for the dragged unit type — independent of the
   // scene-native `useUiStore.drag`/`highlightId` machinery (a DOM drag never touches that store).
   const buildHighlight = useBuildDropHighlight(planetId, area.index)
+  // [Iter. 6, A3] The unit-drag sibling: highlights every area the CURRENTLY DRAGGED unit
+  // (`drag.memberIndex`) may legally enter, the moment it is picked up — not just the one area
+  // under the cursor. `buildHighlight` and `unitHighlight` can never both be true at once (a DOM
+  // build drag and a scene unit drag are mutually exclusive gestures), so sharing
+  // DROP_HIGHLIGHT_COLOR between them below is safe.
+  const unitHighlight = useUnitDropHighlight(planetId, area.index)
+  const highlight = buildHighlight || unitHighlight
 
   const target = useMemo<DropTarget>(() => {
     const anchor = planetLocalToWorld(area.local, { x: world.x, z: world.z }, rotationY)
@@ -61,18 +70,27 @@ function AreaDropTarget({
       // resolver reports (planet, area) from these rather than parsing `id` above.
       planetId,
       areaIndex: area.index,
-      // Live mode: only areas the bridge has a legal Move/Transport (or, for a 'buildUnit' DOM
-      // drag, a legal BuildUnit) accept (highlight); mock: any unitGroup, byte-identical to
-      // before. Read synchronously from the cached legal set — never a fetch in the hot path.
-      accepts: (p: DragPayload) =>
-        p.kind === 'buildUnit'
-          ? liveAcceptsBuildDrop(p.id, planetId, area.index)
-          : liveAcceptsUnitDrop(p, planetId, area.index),
+      // Live mode: only areas the bridge has a legal Move/Transport/Recall (or, for a 'buildUnit'
+      // DOM drag, a legal BuildUnit; or, for a 'base' scene drag, a legal LiftBase — Iteration 6,
+      // Stream C, doc 04 §3) accept (highlight); mock: any unitGroup, byte-identical to before.
+      // Read synchronously from the cached legal set — never a fetch in the hot path.
+      accepts: (p: DragPayload) => {
+        if (p.kind === 'buildUnit') return liveAcceptsBuildDrop(p.id, planetId, area.index)
+        if (p.kind === 'base') return liveAcceptsLiftBaseDrop(planetId, area.index)
+        return liveAcceptsUnitDrop(p, planetId, area.index)
+      },
       onDrop: (p: DragPayload) => {
         if (p.kind === 'buildUnit') {
           // A build-tile drop only ever exists in live mode (BuildableUnits gates draggability
           // off mapLive) — `liveModeActive()` here is belt-and-braces, mirroring the unit path.
           if (liveModeActive()) submitBuildDrop(p.id, planetId, area.index)
+          return
+        }
+        if (p.kind === 'base') {
+          // A 'base' scene drag only ever exists in live mode (`BaseMarker.tsx` gates
+          // draggability off live mode) — `liveModeActive()` here is belt-and-braces, mirroring
+          // the 'buildUnit' branch above.
+          if (liveModeActive()) submitLiftBaseDrop(planetId, area.index)
           return
         }
         if (liveModeActive()) {
@@ -116,9 +134,9 @@ function AreaDropTarget({
     >
       <ringGeometry args={[AREA_ANCHOR_RADIUS * 0.62, AREA_ANCHOR_RADIUS, 32]} />
       <meshBasicMaterial
-        color={buildHighlight ? DROP_HIGHLIGHT_COLOR : SNAP_ANCHOR_COLOR}
+        color={highlight ? DROP_HIGHLIGHT_COLOR : SNAP_ANCHOR_COLOR}
         transparent
-        opacity={buildHighlight ? 0.8 : 0.5}
+        opacity={highlight ? 0.8 : 0.5}
       />
     </mesh>
   )

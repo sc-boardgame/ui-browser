@@ -20,6 +20,7 @@ function planetsFixture(): PlanetState[] {
         { id: 'ug1', ownerId: OWNER_A, count: 2, areaIndex: 0 },
         { id: 'ug2', ownerId: OWNER_B, count: 1, areaIndex: 1 },
       ],
+      bases: [],
       areaCount: 3,
       areas: [
         { id: 'planetA-area-0', index: 0, capacity: 2, unitCategory: 'all' },
@@ -33,6 +34,7 @@ function planetsFixture(): PlanetState[] {
       directions: ['L'],
       orderSlots: [],
       unitGroups: [],
+      bases: [],
       areaCount: 2,
       areas: [
         { id: 'planetB-area-0', index: 0, capacity: 2, unitCategory: 'all' },
@@ -45,6 +47,7 @@ function planetsFixture(): PlanetState[] {
       directions: [],
       orderSlots: [],
       unitGroups: [],
+      bases: [],
       areaCount: 2,
       areas: [
         { id: 'planetC-area-0', index: 0, capacity: 2, unitCategory: 'all' },
@@ -74,6 +77,7 @@ beforeEach(() => {
         resourceCards: [],
         hand: [],
         eventCardsInPlay: [],
+        playAreaTechnologies: [],
         drawCount: 0,
         discardCount: 0,
         workers: { available: 0, unavailable: 0 },
@@ -224,6 +228,7 @@ describe('placeWorkerOnResource', () => {
         ],
         hand: [],
         eventCardsInPlay: [],
+        playAreaTechnologies: [],
         drawCount: 0,
         discardCount: 0,
         workers: { available: 3, unavailable: 2 },

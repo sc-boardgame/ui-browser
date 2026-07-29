@@ -1,5 +1,5 @@
 /**
- * Styling for the two coordinated build modals (BuildingModal + ParkingSpaceModal), their
+ * Styling for the two coordinated build modals (BuildingModal + StagingModal), their
  * draggable 3D tiles (ModelTile), and the floating drag ghost (BuildDragContext). Reuses the
  * shared modal chrome's dark/teal palette (see Modal.css) so it reads as one system.
  */
@@ -7,7 +7,7 @@
 /* ---- shared bits ---- */
 
 .build-modal,
-.parking-modal {
+.staging-modal {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -17,12 +17,35 @@
 }
 
 .build-modal__title,
-.parking-modal__title {
+.staging-modal__title {
   margin: 0 0 var(--space-2);
   font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.04em;
   color: #eaf3f1;
+}
+
+/* [fix(hud): stale "Build" panel title] The Inventory's own primary heading — see the doc comment
+   on `BuildingModal`'s title block for why this is a NEW element rather than a rewrite of
+   `.build-modal__title`. Takes over `.build-modal__title`'s old visual weight verbatim (same
+   size/weight/tracking/colour) so the panel still reads with exactly one prominent heading; the
+   demoted `.build-modal__title--sub` below picks up `.build-modal__subtitle`'s existing small-caps
+   treatment rather than inventing a third heading style. */
+.build-modal__panel-title {
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #eaf3f1;
+}
+
+.build-modal__title--sub {
+  margin: 0 0 var(--space-2);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #9aa3b5;
 }
 
 .build-modal__subtitle {
@@ -116,87 +139,111 @@
   cursor: default;
 }
 
-/* ---- track tabs ---- */
+/* ---- Iteration 6, Stream I-a (doc .../iteration6/11 §2–§4): the Strategy page ---- */
 
-.build-track-tabs {
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-2);
-  /* Iteration 4: the icon box below grew from a 64x64 square (which letterboxed a full two-face
-     scan into an unreadable sliver) to a ~2.1-aspect landscape box matching a trimmed front band
-     (~900x430 source). The strip needs the extra height to fit it without clipping. */
-  min-height: 116px;
-}
-
-.build-track-tab {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 4px;
-  background: transparent;
-  border: none;
-  color: #9aa3b5;
-  cursor: pointer;
-  opacity: 0.5;
-  transform: scale(0.8);
-  transition:
-    opacity 0.15s ease,
-    transform 0.15s ease;
-}
-
-.build-track-tab--empty {
-  visibility: hidden;
-  width: 60px;
-}
-
-.build-track-tab--selected {
-  opacity: 1;
-  transform: scale(1);
+.build-modal__strategy-tile {
+  margin: var(--space-2) 0;
+  padding: 10px 12px;
+  font-size: 13px;
   color: #eaf3f1;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius-sm);
+}
+
+.build-modal__strategy-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: auto;
+}
+
+.build-modal__strategy-pay,
+.build-modal__strategy-decline {
+  flex: 1 1 0;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.build-modal__strategy-pay {
+  color: #eaf3f1;
+  background: rgba(58, 208, 176, 0.16);
+  border: 1px solid rgba(58, 208, 176, 0.55);
+}
+
+.build-modal__strategy-pay:hover {
+  background: rgba(58, 208, 176, 0.28);
+}
+
+.build-modal__strategy-decline {
+  color: #d6e2e0;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.build-modal__strategy-decline:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.build-modal__strategy-decline:disabled {
+  opacity: 0.4;
   cursor: default;
 }
 
-.build-track-tab__icon {
-  /* Iteration 4: was 64x64 (square) — `object-fit: contain` on a two-face two-sided scan crammed
-     a doubled trapezoid into a tiny box (item 3). Now sized for the PROCESSED front-face-only
-     icon's real aspect (a trimmed front band is ≈900x430 ≈ 2.1), so the single trapezoid actually
-     reads at a reasonable size instead of shrinking to fit a square it was never shaped for. */
-  width: 148px;
-  height: 68px;
-  object-fit: contain;
-  border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.04);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+/* ---- Iteration 6, Stream J3 (doc .../iteration6/12 §3): the Units page roster ---- */
+/* The three-way track-tab strip (`.build-track-tab*`, removed with `TrackTab` itself) is REPLACED
+   by a vertical list of labelled per-building sections showing the FULL race roster at once — a
+   deliberate reversal of an Iteration-5 decision, recorded in `13-build-modal.md` §13.21. The
+   scroll moved with it: it used to live on the single visible track's `.build-modal__unit-grid`,
+   and now lives on `.build-modal__roster` so the headings scroll WITH their units rather than the
+   grids scrolling independently under fixed headings. */
+
+.build-modal__roster {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-top: var(--space-1);
 }
 
-.build-track-tab--selected .build-track-tab__icon {
-  box-shadow:
-    0 0 0 1px rgba(58, 208, 176, 0.6) inset,
-    0 0 10px 1px rgba(58, 208, 176, 0.35);
+.build-modal__roster-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.build-track-tab__icon--placeholder {
-  display: inline-block;
-  background:
-    repeating-linear-gradient(
-      45deg,
-      rgba(255, 255, 255, 0.05),
-      rgba(255, 255, 255, 0.05) 6px,
-      rgba(255, 255, 255, 0.02) 6px,
-      rgba(255, 255, 255, 0.02) 12px
-    );
+.build-modal__roster-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  padding-bottom: 2px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #9aa3b5;
 }
 
-.build-track-tab__name {
-  font-size: 10px;
-  text-align: center;
-  white-space: nowrap;
-  max-width: 78px;
+.build-modal__roster-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A group's grid no longer scrolls on its own — `.build-modal__roster` above owns the scroll, so
+   every section grows to its natural height inside it. Page 2/3 still use the shipped scrolling
+   `.build-modal__unit-grid` unchanged; only a grid INSIDE a roster group is overridden. */
+.build-modal__roster-group .build-modal__unit-grid {
+  overflow-y: visible;
+  flex: 0 0 auto;
+  padding-top: var(--space-1);
 }
 
 /* ---- model tile (draggable 3D source) ---- */
@@ -208,8 +255,13 @@
   gap: 2px;
   padding: 4px;
   /* The R3F <canvas> has a 300px intrinsic min-content width; without this a `1fr` grid column
-     (min-width: auto) refuses to shrink below it, overflowing the modal. */
+     (min-width: auto) refuses to shrink below it, overflowing the modal. Only takes effect once
+     this tile's own WIDTH is actually definite — see `.build-purchase-tile`'s `align-items:
+     stretch` below, which is the other half of the fix (fix(hud): unit/module tile overlap). */
   min-width: 0;
+  /* Anchors `.build-model-tile__hint`'s hover-reveal tooltip (fix(hud): hint text is hover-only) —
+     an ordinary in-flow ancestor for absolute positioning, no effect on the flow layout itself. */
+  position: relative;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: var(--radius-sm);
@@ -254,25 +306,219 @@
   text-overflow: ellipsis;
 }
 
+/* [Iteration 6, Stream J3 — doc .../iteration6/12 §3.3] The STRUCTURAL locked state: the player
+   has not built the building this unit hangs off, so there is nothing to stage. Greyed and
+   desaturated (the 3D model included, via `filter` on the whole tile), with the grab cursor and
+   the hover highlight both withheld — the tile is not a drag source at all (`ModelTile` attaches
+   no pointer handler when locked).
+
+   There is deliberately NO third "unlocked but not right now" grey. An unlocked tile always looks
+   normal and is always stageable, even with an empty `legal`; whether a submit succeeds is
+   answered honestly at drop-out time, by the server. */
+.build-model-tile--locked {
+  cursor: default;
+  opacity: 0.42;
+  filter: grayscale(0.85);
+}
+
+.build-model-tile--locked:hover {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+/* [fix(hud): "requires X" text is hover-only] The printed-catalog reason ("Requires Barracks 2")
+   for a locked tile. Used to sit permanently in-flow under the tile, competing with every other
+   tile below it for vertical space — the maintainer's own report ("remove the text, show only on
+   hover"). It stays in the DOM with the exact same text a pre-existing test
+   (`BuildingModal.units.test.tsx`) pins verbatim — only its VISUAL presentation moves off the
+   normal flow, into an absolutely-positioned tooltip revealed by `.build-model-tile--locked:hover`
+   below. `aria-hidden="true"` (set by `ModelTile`/`ImageTile`/`TechnologyTile`) keeps it out of the
+   accessibility tree entirely — the SAME information already lives, always-on, in the tile's own
+   `title`/`aria-label` (doc's own "keep it reachable for keyboard/assistive users" requirement), so
+   a screen reader never depends on this decorative duplicate or on hover state. */
+.build-model-tile__hint {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  z-index: 3;
+  margin-top: 4px;
+  padding: 3px 6px;
+  width: max-content;
+  max-width: 140px;
+  transform: translateX(-50%);
+  font-size: 9px;
+  font-style: italic;
+  line-height: 1.2;
+  color: #eaf3f1;
+  text-align: center;
+  background: rgba(11, 14, 20, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: var(--radius-sm);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.12s ease,
+    visibility 0.12s ease;
+}
+
+.build-model-tile--locked:hover .build-model-tile__hint {
+  opacity: 1;
+  visibility: visible;
+}
+
 /* ---- Iteration 5 (doc .../iteration5/09 §3/§4): Buildings/Modules/Base purchase tiles ---- */
 /* Wraps an <ImageTile> with its printed cost — the same `.build-modal__unit-grid` layout the
    Units page's unit tiles already use, so all three pages read as one grid vocabulary. */
 
+/* [fix(hud): unit/module tile overlap] `align-items: stretch` (was `center`) — the actual root
+   cause of the "tiles are too large and overlapping" / "long module names overlap" reports. A
+   `center`-aligned flex child sizes itself to its OWN content's preferred width, ignoring this
+   wrapper's real (grid-track-constrained) width entirely — invisible for a short label/plain image,
+   but the R3F `<canvas>` inside a `<ModelTile>` has a ~300px intrinsic min-content width with
+   nothing here to shrink it, so it rendered at ~300px regardless of an ~87px grid column and spilled
+   over both neighbours (`overflow: visible` is the default — nothing clips it). `stretch` forces
+   the immediate child (`.build-model-tile`) to the wrapper's own width, which — because THIS
+   wrapper is itself a CSS Grid item under `.build-modal__unit-grid`'s `minmax(_, 1fr)` tracks —
+   is always exactly its track's width, so `.build-model-tile`'s existing `min-width: 0` can finally
+   do its job and the canvas shrinks to fit. The same fixed-width chain is what makes
+   `.build-model-tile__label`'s `max-width: 100%` resolve to a real pixel value instead of `none`
+   (a percentage against an indefinite/auto ancestor width resolves to `none` per spec) — which is
+   the "module names sometimes long" half of the same bug: without a definite ancestor width, the
+   nowrap label's own ellipsis/overflow-hidden rules had nothing to clip against and it simply grew
+   the tile wider than its column. Grid tracks are separated by `gap: var(--space-2)` (`.build-modal
+   __unit-grid`) with no negative margin/absolute positioning anywhere in this chain, so two
+   same-row tiles now can never occupy the same pixel — see `BuildOverlay.tileOverflow.test.ts`,
+   which pins this whole chain's CSS properties by construction rather than one screenshot's numbers. */
 .build-purchase-tile {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   gap: 2px;
 }
 
 .build-purchase-tile__cost {
   font-size: 10px;
   color: #9aa3b5;
+  text-align: center;
 }
 
-/* ---- parking modal ---- */
+/* [fix(hud): make building tiles larger] Buildings-only modifiers — the maintainer's report was
+   specific to buildings ("make building tiles overall larger"), not modules/base/units, which keep
+   the shipped 78px/64px sizing. A building's own printed art (`buildingMarkerFrontArt`) is a WIDE
+   trimmed band (≈900x430px, ≈2.1 aspect — see `.build-model-tile__canvas`'s own note below) shown
+   `object-fit: contain` inside the same near-square box every other kind uses, so it rendered small
+   and letterboxed relative to its own detail. Wider column + taller canvas gives it room to read at
+   a size closer to its native aspect, without touching the shared `.build-modal__unit-grid`/
+   `.build-model-tile__canvas` sizing every other page still relies on. `BuildingsModulesPage` adds
+   `build-modal__unit-grid--buildings` to the buildings section's own grid only (Modules/Base below
+   it keep the plain `.build-modal__unit-grid`), and `ImageTile` adds `build-model-tile--building`
+   to a tile's class list exactly when `kind === 'building'`. */
+.build-modal__unit-grid--buildings {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
 
-.parking-modal__header {
+.build-model-tile--building .build-model-tile__canvas {
+  height: 92px;
+}
+
+/* ---- Iteration 6 (doc .../iteration6/10 §3): the Technology page ---- */
+/* A technology tile is a real <Card>, not a marker icon — so its box is card-shaped rather than
+   the 64px-high square the marker tiles use, and the grid column is wider to match. Everything
+   else (the drag affordance, the label, the cost chip) is the shipped tile vocabulary unchanged. */
+
+.build-modal__hint-line {
+  margin: 0 0 var(--space-1);
+  font-size: 11px;
+  color: #9aa3b5;
+  flex-shrink: 0;
+}
+
+.build-modal__unit-grid--cards {
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+}
+
+.build-model-tile--card {
+  cursor: grab;
+}
+
+.build-model-tile__canvas--card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: auto;
+}
+
+/* A technology with no `CardId` in the projected catalog (mock mode, or a catalog that doesn't
+   carry the design). A named box — never a guessed <img> — mirroring <Card>'s own placeholder
+   face without a CardDef to build one from. */
+.build-technology-tile__no-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 92px;
+  /* The standard card aspect (see hud/common/cardGeometry.ts's CARD_ASPECT). */
+  height: 129px;
+  padding: 4px;
+  text-align: center;
+  font-size: 10px;
+  color: #c3ccdb;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px dashed rgba(255, 255, 255, 0.22);
+  border-radius: var(--radius-sm);
+}
+
+/* ---- Iteration 6, doc .../iteration6/12 §6 (milestone M24): the Inventory's page-arrows navigator */
+/* "At the bottom of every page: ← page arrows →" — cycles the Inventory's three fixed pages
+   (Units / Buildings & Modules / Technology, `hud/build/inventoryNav.ts`). Replaces M23's interim
+   `.build-modal__inventory-nav-button` toggle (single button, "Technology inventory →" / "← Back")
+   outright — there is exactly one navigation mechanism for the Inventory now, not two. Absent on
+   the three full-takeover surfaces (Strategy, a Research order's own TECHNOLOGY step, the
+   card-funded purchase page) — see `BuildingModal.tsx`'s header for why those stay separate. */
+.build-modal__inventory-nav {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.build-modal__inventory-nav-arrow {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #c3ccdb;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.build-modal__inventory-nav-arrow:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.build-modal__inventory-nav-label {
+  flex: 1 1 auto;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: #c3ccdb;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* The degraded-deck notice (doc 12 §7.1 / doc 13 §2) — a warmer tone than the ordinary hint-line
+   grey so it reads as "temporarily missing", not just informational. */
+.build-modal__technology-degraded {
+  color: #e0c26a;
+}
+
+/* ---- staging modal ---- */
+
+.staging-modal__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -290,7 +536,7 @@
   padding-right: calc(var(--hud-modal-close-inset) + var(--hud-modal-close-size) + var(--space-2));
 }
 
-.parking-modal__clear {
+.staging-modal__clear {
   padding: 3px 10px;
   font-size: 11px;
   color: #d6e2e0;
@@ -300,16 +546,16 @@
   cursor: pointer;
 }
 
-.parking-modal__clear:hover:not(:disabled) {
+.staging-modal__clear:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.14);
 }
 
-.parking-modal__clear:disabled {
+.staging-modal__clear:disabled {
   opacity: 0.4;
   cursor: default;
 }
 
-.parking-modal__drop {
+.staging-modal__drop {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
@@ -322,7 +568,7 @@
 
 /* [Iteration 4, item 5 — doc .../iteration4/04 §7] Mock-mode footer: the parking→map placement
    gesture is live-only. Same treatment as `.resource-modal__live-hint`. */
-.parking-modal__placement-hint {
+.staging-modal__placement-hint {
   margin: 0;
   padding-top: var(--space-1);
   flex-shrink: 0;
@@ -331,7 +577,7 @@
   color: #9aa3b5;
 }
 
-.parking-modal__hint {
+.staging-modal__hint {
   position: absolute;
   inset: 0;
   display: flex;
@@ -349,7 +595,11 @@
   position: fixed;
   top: 0;
   left: 0;
-  z-index: calc(var(--z-hud-pop, 40) + 5);
+  /* Same "transient overlay above the panels" tier as `<Card>`'s enlarge portal
+     (Card.css's `.hud-card-enlarged`) — see index.css's `--z-pop-raised` for the shared
+     rationale. Was a locally-computed `calc(var(--z-hud-pop, 40) + 5)`; named here so this
+     and the card-enlarge tier can't silently drift apart. */
+  z-index: var(--z-pop-raised);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -373,18 +623,18 @@
 /* =========================================================================================
  * Iteration 4, Stream C (doc .../iteration4/03 §5/§6) — Requested/Available resource areas +
  * the per-item hover cost chip. Appended as its own section (not interleaved with the rules
- * above) — this replaces the old `.parking-modal__cost*` single-strip block, which stood
- * immediately after `.parking-modal__hint` above.
+ * above) — this replaces the old `.staging-modal__cost*` single-strip block, which stood
+ * immediately after `.staging-modal__hint` above.
  * ========================================================================================= */
 
-.parking-modal__resources {
+.staging-modal__resources {
   display: flex;
   gap: var(--space-2);
   flex-shrink: 0;
   padding-top: var(--space-1);
 }
 
-.parking-modal__resource-area {
+.staging-modal__resource-area {
   flex: 1 1 0;
   display: flex;
   flex-direction: column;
@@ -395,7 +645,7 @@
   border-radius: var(--radius-sm);
 }
 
-.parking-modal__resource-area-label {
+.staging-modal__resource-area-label {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -403,12 +653,12 @@
   color: #9aa3b5;
 }
 
-.parking-modal__resource-values {
+.staging-modal__resource-values {
   display: flex;
   gap: var(--space-3);
 }
 
-.parking-modal__resource-item {
+.staging-modal__resource-item {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -416,33 +666,33 @@
   color: #c3ccdb;
 }
 
-.parking-modal__resource-item strong {
+.staging-modal__resource-item strong {
   font-size: 16px;
   font-weight: 700;
 }
 
-.parking-modal__resource-icon {
+.staging-modal__resource-icon {
   width: 18px;
   height: 18px;
   object-fit: contain;
 }
 
-.parking-modal__resource-item--crystal strong {
+.staging-modal__resource-item--crystal strong {
   color: #6fb7ff;
 }
 
-.parking-modal__resource-item--gas strong {
+.staging-modal__resource-item--gas strong {
   color: #6fe0a0;
 }
 
 /* Shortfall (doc 03 §5): Available's number for a type reads below Requested's — a DISPLAY
    comparison only, never a legality check (the server still decides). */
-.parking-modal__resource-item--shortfall strong {
+.staging-modal__resource-item--shortfall strong {
   color: #ff7a7a;
 }
 
 /* Per-item hover cost chip (doc 03 §6) — the parked piece the pointer is currently over. */
-.parking-modal__item-cost-chip {
+.staging-modal__item-cost-chip {
   position: absolute;
   top: var(--space-1);
   right: var(--space-1);
@@ -457,10 +707,52 @@
   color: #eaf3f1;
 }
 
-.parking-modal__item-cost-chip-value--crystal {
+.staging-modal__item-cost-chip-value--crystal {
   color: #6fb7ff;
 }
 
-.parking-modal__item-cost-chip-value--gas {
+.staging-modal__item-cost-chip-value--gas {
   color: #6fe0a0;
+}
+
+/* ---- Iteration 6, Stream J4 (doc .../iteration6/12-inventory-overlay.md §5) ---- */
+/* The two shared Inventory-tile annotations (`InventoryReadout.tsx`): `<inPlay>/<total>` above a
+   tile, the icon-based cost readout below. Reuses the Staging area's own resource icons/accent
+   vars (`--resource-crystal-accent`/`--resource-gas-accent`) — no new assets, no new colours. */
+
+.inventory-readout__inplay {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  color: #9aa3b5;
+  text-align: center;
+}
+
+.inventory-readout__cost {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.inventory-readout__cost-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.inventory-readout__cost-item--crystal {
+  color: var(--resource-crystal-accent);
+}
+
+.inventory-readout__cost-item--gas {
+  color: var(--resource-gas-accent);
+}
+
+.inventory-readout__cost-icon {
+  width: 11px;
+  height: 11px;
+  object-fit: contain;
 }

@@ -18,10 +18,19 @@
  * toast explains. The mock optimistic path (`gameStore.moveUnitGroup`) is untouched and only runs
  * when NOT live — the mode check lives here at the gesture entry point, never inside `gameStore`.
  */
-import { topFrame, withPayment } from 'sc-console/core'
-import type { Command, FmtCtx, LabelCtx, ModuleType } from 'sc-console/core'
+import { labelCommand, topFrame, withPayment } from 'sc-console/core'
+import type {
+  Command,
+  FmtCtx,
+  LabelCtx,
+  ModuleType,
+  PlayerView as WirePlayerView,
+  Retreat,
+  UnitId,
+} from 'sc-console/core'
 import { useConsoleStore } from '../console/consoleStore'
 import { useGameStore } from '../state/gameStore'
+import { requestConfirm } from '../state/confirmStore'
 import type { Race, ResourceCost } from '../engine/types'
 import { isLiveMode } from './liveMode'
 import { useLiveStore } from './liveStore'
@@ -29,26 +38,44 @@ import { getLiveSession } from './sessionRegistry'
 import { uiToEnginePlanetId } from './projection/planetIdMap'
 import { uiRaceToWireRace } from './projection/projectCatalog'
 import { openConfirmFor } from './confirmHandoff'
-import { selectConstructionPayment } from './buildPayment'
+import { selectConstructionPayment, stagedToPaymentWire } from './buildPayment'
 import {
+  cardFundedTechnologyChoiceIn,
   commandTypeNeedsConfirm,
+  draggedUnitOf,
   matchBuildBase,
+  matchCardFundedTechnologyPurchase,
   matchBuildTransport,
   matchBuildUnitDrop,
   matchBuildWorkers,
   matchDeclineBase,
+  matchDeclineStrategyChoice,
+  matchDestroyBase,
+  matchDestroyTransport,
+  matchDestroyUnit,
+  matchLiftBase,
   matchPassBuildStep,
+  matchPassResearchStep,
   matchPlaceBase,
   matchPlaceOrder,
   matchPurchaseBuildingOrModule,
+  matchPurchaseTechnology,
+  matchRecallDrop,
+  matchRetreatDrop,
   matchRevealOrder,
   matchRevealedFollowUp,
   matchUnitDrop,
+  matchUseIndustrialStrategy,
+  sourceUiPlanetOf,
   viewerOwnsTopOrder,
   submitDirect,
+  withResolutionPayment,
   type SubmitOutcome,
 } from './commandBridge'
+import { asPlayEventCard } from './cardFundedPurchase'
+import type { ProjectionIndex } from './projection/projectView'
 import { useChooserStore, type ChooserExtraRow } from './hud/chooserStore'
+import { useRetreatPickerStore } from './hud/retreatPickerStore'
 import { toastLinesForOutcome, useLiveToastStore } from './hud/liveToasts'
 
 /** Structural drag payload — typed here (not imported from `scene/dnd/types`) to keep the import
@@ -57,6 +84,9 @@ export interface LiveDragPayload {
   kind: string
   id: string
   from?: string
+  /** [Iter. 6, A1] Mirrors `scene/dnd/types.ts`'s `DragPayload.memberIndex` — see that field's
+   *  doc comment. Unset outside live mode (doc 02 §2.3). */
+  memberIndex?: number
 }
 
 /** Screen anchor for a chooser popover (clamped by the component). */
@@ -118,7 +148,27 @@ function reportOutcome(outcome: SubmitOutcome): void {
   useConsoleStore.getState().pushNotice(lines.join(' — '))
 }
 
-async function submitAndReport(cmd: Command): Promise<void> {
+/**
+ * Submit `cmd` verbatim and report the outcome — the one shared submit path every fire-and-forget
+ * gesture in this file funnels through (`submitChosen` below, the unit-drop/order-stack/planet-
+ * click handlers, and — Iteration 6, Stream E — `live/hud/CommandsArea.tsx`'s plain-button clicks,
+ * doc 07 §7: "plain button click → submitAndReport(cmd) // verbatim; no editable aspect ⇒ direct
+ * submit"). Exported for that last caller; every other caller here is already in this module.
+ */
+export async function submitAndReport(cmd: Command): Promise<void> {
+  if (cmd['@type'] === 'Retreat') {
+    // [Iter. 6, M4] `Retreat` also `needsConfirm` (`editable: ['unitList']`), so WITHOUT this
+    // branch it would fall into `openConfirmFor` below and pop the console panel open on top of
+    // the map — the console redirect README §5 decision 5 forbids. It goes to the in-HUD picker
+    // instead (`live/hud/RetreatPicker`), which drives the SAME pure core functions the console's
+    // `RetreatEditor` drives (see `retreatPickerStore.ts`'s header).
+    //
+    // Placed here rather than in `submitUnitDrop` deliberately: the chooser's row click also lands
+    // in this function (`submitChosen`), so a retreat picked out of a Move-vs-Retreat chooser
+    // takes the same hop. One interception point, not two.
+    useRetreatPickerStore.getState().open(cmd as Retreat)
+    return
+  }
   if (commandTypeNeedsConfirm(cmd['@type'])) {
     // Editable/payment-bearing commands (e.g. BuildUnit) never go straight to the wire — hand
     // them to the console's existing confirm/editor flow instead (doc 04 §4.1), pre-loaded with
@@ -138,16 +188,167 @@ export function submitChosen(cmd: Command): void {
   void submitAndReport(cmd)
 }
 
+/**
+ * Submit a Strategy-family command verbatim, bypassing `submitAndReport`'s editable-aspect →
+ * `openConfirmFor` branch (Iteration 6, M11, doc 07 §4(b), README §5 decision 4). `commandsArea.ts`
+ * bends the "no editable aspect" rule for exactly one command type — `UseSpecializedStrategy`,
+ * after `live/hud/CommandsArea.tsx`'s in-bar card-set menu narrows `cards` via the pure
+ * `withCards` — which needs a submit path that does NOT hand off to the console the way every
+ * other `editable`-aspect command does. Reusing `submitAndReport` unmodified was the M9 seam's
+ * original assumption and turned out to be wrong: it treats ANY editable-aspect command as a
+ * console-confirm candidate, which would silently reopen the console panel this whole iteration
+ * exists to close (README §5 decision 5). This mirrors the already-established precedent for
+ * skipping `openConfirmFor` on a single, deliberately-scoped gesture — `submitBuildPlacement`'s
+ * staging→map placement (doc 12-live-map.md §12.10's deviations table) — by calling `submitDirect`
+ * + `reportOutcome` directly, the same two steps `submitAndReport` takes on its own non-editable
+ * branch.
+ *
+ * **NARROWED by the iteration6 integration fix (two-surfaces defect, `commandsArea.ts`'s header
+ * CORRECTION): `UseIndustrialStrategy` no longer goes through here.** M11 originally admitted it
+ * too — a plain bar button submitting the engine's canonical payment verbatim — but that shipped
+ * a SECOND, independent submit path for the same command alongside
+ * `submitUseIndustrialStrategyPayment` below (the overlay Strategy page's composed-payment path),
+ * and put a duplicate Decline button in the bar next to the overlay's own. `UseIndustrialStrategy`
+ * carries an editable PAYMENT — unlike `UseSpecializedStrategy`'s cardSet, that belongs on the
+ * overlay's Strategy page (doc 11 §2–§4) like every other payment command, not as a second bend of
+ * this bar's rule. `commandsArea.ts` no longer offers it in the bar at all, so this function
+ * throwing on it now is a real guard, not defensive dead code.
+ *
+ * Deliberately narrow: throws on any other command type rather than silently accepting one, so a
+ * future caller can't casually reuse this to skip the console confirm flow for an unrelated
+ * editable command (doc 07 §4(b) bends the rule for the Strategy family ONLY — not a general
+ * mechanism, and specifically NOT `DiscardCombatCards`, which keeps its own console editor).
+ */
+export async function submitStrategyChoice(cmd: Command): Promise<void> {
+  if (cmd['@type'] !== 'UseSpecializedStrategy') {
+    throw new Error(`submitStrategyChoice: not a Strategy-family bend command: ${cmd['@type']}`)
+  }
+  const session = getLiveSession()
+  if (!session) return
+  reportOutcome(await submitDirect(session, cmd))
+}
+
 function openChooser(candidates: Command[], anchor?: ScreenAnchor, extraRows?: ChooserExtraRow[]): void {
   const a = anchorOr(anchor)
   useChooserStore.getState().open({ candidates, screenX: a.x, screenY: a.y, extraRows })
 }
 
-// ── unit-group drag → MoveUnit / TransportUnit (§3.2/§3.3) ───────────────────────────────────
+// ── unit drop: the one shared resolver (Iteration 6, M4 — doc 03 §3) ─────────────────────────
+//
+// A unit drop no longer means one thing. `AreaMarkers.tsx`'s single `onDrop` must be able to mean
+// Move/Transport (doc 02), Retreat (doc 03) and Recall (doc 04 §2) without growing a parallel
+// branch per command, so the dispatch lives HERE, in one resolver the drop target calls by its
+// original name and signature. `LiftBase` (doc 04 §3) is a SEPARATE `DragKind` ('base', not
+// 'unitGroup') and so is resolved outside this list entirely — see `liveAcceptsLiftBaseDrop`/
+// `submitLiftBaseDrop` below. Stream F (destroy) extends the click side of the same gesture, not
+// this list. Nothing in `src/scene/**` changes when a matcher is appended — that is the point of
+// routing every scene gesture through `liveGestures`.
+
+/**
+ * Everything a unit-drop matcher may consult, resolved ONCE per gesture.
+ *
+ * `draggedUnit` and `sourceUiPlanetId` are derived here rather than inside each matcher so two
+ * matchers can never disagree about which unit was picked up or where it came from. `wireView` is
+ * carried for the one frame-gated matcher registered below (`matchRecallDrop`, doc 04 §2):
+ * `UseRecall`'s source planet is unconstrained, so it must check the open `MobilizeFrame` the way
+ * `matchBuildUnitDrop` checks the open `BuildFrame`, which `ProjectionIndex` alone can't answer.
+ */
+export interface UnitDropGesture {
+  payload: LiveDragPayload
+  legal: readonly Command[]
+  index: ProjectionIndex
+  wireView: WirePlayerView | null
+  toUiPlanetId: string
+  toAreaIndex: number
+  /** The one unit the drag names, or `undefined` — see `commandBridge.draggedUnitOf` for the
+   *  three reasons it can be absent and why every matcher must degrade toward OFFERING. */
+  draggedUnit: UnitId | undefined
+  /** The ui planet the dragged group sits on, or `undefined` for an unrecognised group id. */
+  sourceUiPlanetId: string | undefined
+}
+
+/** One reading of a unit drop. Returns the legal commands IT could explain — never filters or
+ *  reorders another matcher's, never submits. */
+type UnitDropMatcher = (g: UnitDropGesture) => readonly Command[]
+
+/**
+ * Every matcher whose command could explain a unit drop, consulted in order; the resolver offers
+ * the UNION. Appending is the whole extension mechanism — a new mover adds one entry here and one
+ * pure matcher in `commandBridge.ts`, and touches nothing else.
+ *
+ * Two properties make the union safe, and a new entry must preserve both:
+ *  1. **Disjoint by `@type`.** Each matcher selects a different command type, so no candidate can
+ *     appear twice and the union needs no de-duplication.
+ *  2. **Pure and presence-only.** Every matcher is a structural filter over `legal`; ordering
+ *     between them is presentation, never precedence — a matcher must not assume an earlier one
+ *     found nothing.
+ */
+const UNIT_DROP_MATCHERS: readonly UnitDropMatcher[] = [
+  // Mobilize: MoveUnit (same planet) / TransportUnit (across an owned route) — doc 02.
+  (g) =>
+    matchUnitDrop(g.legal, g.index, {
+      groupId: g.payload.id,
+      toUiPlanetId: g.toUiPlanetId,
+      toAreaIndex: g.toAreaIndex,
+      memberIndex: g.payload.memberIndex,
+    }).candidates,
+  // Combat Step 9: Retreat — keyed on the DESTINATION, not on which unit was dragged, and
+  // collapsed to one candidate per (route, destArea) — doc 03 §2.2/§2.3.
+  (g) =>
+    matchRetreatDrop(g.legal, g.index, {
+      draggedUnit: g.draggedUnit,
+      sourceUiPlanetId: g.sourceUiPlanetId,
+      toUiPlanetId: g.toUiPlanetId,
+      toAreaIndex: g.toAreaIndex,
+    }).candidates,
+  // Mobilize: UseRecall — frame-gated on the open MobilizeFrame, source planet UNCONSTRAINED
+  // (doc 04 §2), so this is the one matcher here that reads `g.wireView` rather than `g.index`.
+  // `g.wireView` is only `null` when no live view has been projected yet, in which case there is
+  // no open frame either — degrades to no candidates, same as every other matcher's absent
+  // precondition.
+  (g) =>
+    g.wireView
+      ? matchRecallDrop(g.legal, g.wireView, {
+          draggedUnit: g.draggedUnit,
+          toUiPlanetId: g.toUiPlanetId,
+          toAreaIndex: g.toAreaIndex,
+        }).candidates
+      : [],
+]
+
+/**
+ * The shared candidate computation behind BOTH `liveAcceptsUnitDrop` (the hover hit-test
+ * predicate) and `submitUnitDrop` (the drop resolver) — one function, so the highlight can never
+ * disagree with what the drop actually does (doc 03 §3). Pure `getState()` reads, no fetch: this
+ * runs during hover hit-testing.
+ *
+ * Exported for tests only; the scene calls the two functions below, never this.
+ */
+export function unitDropCandidates(
+  payload: LiveDragPayload,
+  toUiPlanetId: string,
+  toAreaIndex: number,
+): Command[] {
+  const { legal, index, wireView } = useLiveStore.getState()
+  if (!legal || !index) return []
+  const gesture: UnitDropGesture = {
+    payload,
+    legal,
+    index,
+    wireView,
+    toUiPlanetId,
+    toAreaIndex,
+    draggedUnit: draggedUnitOf(index, payload.id, payload.memberIndex),
+    sourceUiPlanetId: sourceUiPlanetOf(index, payload.id),
+  }
+  const candidates: Command[] = []
+  for (const matcher of UNIT_DROP_MATCHERS) candidates.push(...matcher(gesture))
+  return candidates
+}
 
 /** Hot-path drop-target predicate. Mock mode: any `unitGroup` (byte-identical to the old
- *  `p.kind === 'unitGroup'`). Live mode: accept only where the bridge has ≥1 candidate — read
- *  synchronously from the cached legal set, never a fetch. */
+ *  `p.kind === 'unitGroup'`). Live mode: accept only where the bridge has ≥1 candidate from ANY
+ *  matcher — read synchronously from the cached legal set, never a fetch. */
 export function liveAcceptsUnitDrop(
   payload: LiveDragPayload,
   toUiPlanetId: string,
@@ -155,27 +356,32 @@ export function liveAcceptsUnitDrop(
 ): boolean {
   if (payload.kind !== 'unitGroup') return false
   if (!liveModeActive()) return true
-  const { legal, index } = useLiveStore.getState()
-  if (!legal || !index) return false
-  return (
-    matchUnitDrop(legal, index, { groupId: payload.id, toUiPlanetId, toAreaIndex }).candidates
-      .length > 0
-  )
+  return unitDropCandidates(payload, toUiPlanetId, toAreaIndex).length > 0
 }
 
-/** Live drop handler: 0 candidates → no-op; 1 → submit; >1 (multi-route transport) → chooser. */
+/**
+ * [Iter. 6] The single live resolution of a unit drop. Consults every matcher whose command could
+ * explain this gesture and offers the union: Move/Transport (doc 02), Retreat (doc 03), and later
+ * Recall / LiftBase (doc 04 §2/§3).
+ *
+ *  - **0** → no-op (the miss is reported by `useDragToken`'s own `reportUnitDropMiss` path, A2).
+ *  - **1** → `submitAndReport`, which routes a `Retreat` to the in-HUD picker and any other
+ *            editable command to the confirm mailbox by itself — this function stays ignorant of
+ *            which is which.
+ *  - **>1** → the chooser, because the alternatives are now genuinely DIFFERENT actions ("move
+ *            here" vs. "retreat here"), not the near-duplicate rows Iteration 6 exists to remove.
+ *            `labelCommand` prefixes each row by command type and `liveLabelCtx()` threads `view`
+ *            so unit labels carry their area suffix, so the rows read distinguishably.
+ *
+ * The name and signature are unchanged from Phase 3 on purpose: `AreaMarkers.tsx`'s `onDrop` is
+ * untouched by this stream and by the streams that extend the matcher list after it.
+ */
 export function submitUnitDrop(
   payload: LiveDragPayload,
   toUiPlanetId: string,
   toAreaIndex: number,
 ): void {
-  const { legal, index } = useLiveStore.getState()
-  if (!legal || !index) return
-  const { candidates } = matchUnitDrop(legal, index, {
-    groupId: payload.id,
-    toUiPlanetId,
-    toAreaIndex,
-  })
+  const candidates = unitDropCandidates(payload, toUiPlanetId, toAreaIndex)
   if (candidates.length === 0) return
   if (candidates.length === 1) {
     void submitAndReport(candidates[0]!)
@@ -184,9 +390,166 @@ export function submitUnitDrop(
   openChooser(candidates)
 }
 
+/**
+ * Submit the `Retreat` the in-HUD picker composed (Iteration 6, M4). Straight to `submitDirect`,
+ * NOT through `submitAndReport` — that function intercepts every `Retreat` and hands it back to
+ * the picker, which is exactly right for a gesture-originated command and exactly wrong here: this
+ * IS the picker's answer, and routing it back would loop.
+ *
+ * The command arrives already built by core's `withRetreatUnits` over the server-offered candidate
+ * (`retreatPickerStore.retreatForSelection`), so nothing is constructed on this path either — the
+ * opaque `order`, the `route` and the `destAreaIndex` are the server's own values, carried through.
+ */
+export async function submitRetreatFromPicker(cmd: Retreat): Promise<void> {
+  const session = getLiveSession()
+  if (!session) return
+  reportOutcome(await submitDirect(session, cmd))
+}
+
 /** Whether a `routeMarker` drag may START — never in live mode (no move-transport command; §3.6). */
 export function routeMarkerDraggable(): boolean {
   return !liveModeActive()
+}
+
+/** [Iter. 6, A2 — docs .../iteration6/02-mobilize-drag.md §3.2(c)] Report a unit drag's release
+ *  that no drop target accepted. Live mode only — mock's `accepts` is always true for a
+ *  unitGroup, so a release near any area target commits instead of missing, and this is a no-op
+ *  there (also true structurally: mock never calls this at all, since `useDragToken`'s caller
+ *  only resolves a miss target when live's `nearestValidTarget` found nothing).
+ *
+ *  Says WHAT is true ("no legal move…"), never WHY. The cause (not your turn, no Mobilize order
+ *  open, the area is full, `movedThisOrder`, the order-scoped one-enemy-area allowance — doc 01
+ *  §4.4) is the server's to know; guessing it here would be a client-side rulebook by the back
+ *  door (hookup guide §3.1). The caller (`useDragToken.ts`'s `resolveUnitDropMiss`) has already
+ *  excluded a drop back onto the drag's own starting area — that is a cancel, not a miss, and
+ *  never reaches this function.
+ *
+ *  `_payload` is unused today (the message names only the destination) but kept in the
+ *  signature — every other gesture reporter in this file takes the drag/gesture payload, and a
+ *  future refinement (e.g. naming the unit) would need it without a signature change. */
+export function reportUnitDropMiss(_payload: LiveDragPayload, toUiPlanetId: string, toAreaIndex: number): void {
+  if (!liveModeActive()) return
+  reportOutcome({ kind: 'error', message: `no legal move for this unit into ${toUiPlanetId} area ${toAreaIndex + 1}` })
+}
+
+// ── LiftBase: base-token drop (Iteration 6, Stream C, doc 04 §3) ────────────────────────────
+//
+// A SEPARATE `DragKind` ('base'), not a `UNIT_DROP_MATCHERS` entry — the dragged token is never a
+// 'unitGroup', so it never reaches `unitDropCandidates` at all. Mirrors `liveAcceptsBuildDrop`/
+// `submitBuildDrop`'s shape exactly (hot-path predicate + resolve-and-act, both reading the
+// cached legal set + last projected wire view, never a fetch); `LiftBase` carries no `editable`
+// aspect, so — like `MoveUnit`/`TransportUnit` — a single candidate goes straight to
+// `submitAndReport`, never `openConfirmFor`.
+
+/** Hot-path predicate for a base-token drop onto a specific area — read synchronously from the
+ *  cached legal set + last projected wire view, never a fetch. Used by `AreaMarkers.tsx`'s
+ *  extended `accepts` for the `'base'` kind. */
+export function liveAcceptsLiftBaseDrop(toUiPlanetId: string, toAreaIndex: number): boolean {
+  const { legal, wireView } = useLiveStore.getState()
+  if (!legal || !wireView) return false
+  return matchLiftBase(legal, wireView, { toUiPlanetId, toAreaIndex }).candidates.length > 0
+}
+
+/** Resolve + act on a base-token drop onto a specific area: 0 candidates → no-op (belt and
+ *  braces — the target wouldn't have accepted the drop otherwise); 1 → `submitAndReport`
+ *  (direct submit, no confirm); >1 is not expected (`matchLiftBase` filters to one planet's own
+ *  base) but falls back to the chooser like every other matcher here. */
+export function submitLiftBaseDrop(toUiPlanetId: string, toAreaIndex: number): void {
+  const { legal, wireView } = useLiveStore.getState()
+  if (!legal || !wireView) return
+  const { candidates } = matchLiftBase(legal, wireView, { toUiPlanetId, toAreaIndex })
+  if (candidates.length === 0) return
+  if (candidates.length === 1) {
+    void submitAndReport(candidates[0]!)
+    return
+  }
+  openChooser(candidates)
+}
+
+// ── entity click → Destroy chooser (Iteration 6, Stream F, doc 08) ──────────────────────────
+//
+// Reuses the SAME `useChooserStore`/`CommandChooser` popover planets and order stacks already
+// open (doc 08 §4.3) — never a second popover, never a targeting mode (README §5, decision 1).
+// Each destroy candidate becomes a `ChooserExtraRow` rather than a plain `candidates` row,
+// because its `onPick` must AWAIT the confirm modal (doc 09) before submitting, instead of the
+// default row's fire-and-forget `submitChosen` (doc 08 §4.4): none of the three `Destroy*`
+// command types carries an `editable` aspect (`commandTypeNeedsConfirm` is always `false` for
+// them), so `submitAndReport` would otherwise direct-submit with NO confirmation at all. The
+// confirmation here is OURS — a UI safety gate for an irreversible voluntary action (doc 08 §1.3:
+// nothing in the game ever asks for this) — never the console's editor mailbox.
+
+/** One destroy candidate → a chooser row that awaits `requestConfirm` before submitting. Labeled
+ *  via the SAME `labelCommand` every other chooser row already uses, so a destroy row reads
+ *  identically to the rest of the popover (e.g. "destroy Marine (raynor) area 1"). */
+function destroyRow(cmd: Command): ChooserExtraRow {
+  return {
+    label: labelCommand(cmd, liveLabelCtx()),
+    onPick: () => {
+      void (async () => {
+        const detail = labelCommand(cmd, liveLabelCtx())
+        if (!(await requestConfirm({ title: 'Destroy this?', detail }))) return // Deny → nothing sent
+        await submitAndReport(cmd) // Confirm → submit exactly once
+      })()
+    },
+  }
+}
+
+/** Open the destroy chooser for `candidates`, or do nothing at all when there are none (doc 08
+ *  §4.3: an entity with no legal action has no menu — silent, exactly like clicking empty
+ *  space). `candidates: []` on the request itself — every row is an `extraRows` destroy row, not
+ *  a plain command row, so `CommandChooser` (unchanged) renders only the destroy list + the
+ *  persistent "open in console" row. */
+function openDestroyChooser(candidates: Command[], anchor?: ScreenAnchor): void {
+  if (candidates.length === 0) return
+  openChooser([], anchor, candidates.map(destroyRow))
+}
+
+/**
+ * A unit-token CLICK — the third branch of `useDragToken.ts`'s pointer-up split (doc 08 §4.1):
+ * a release within the click threshold of the press, which never reaches here for a genuine
+ * commit or a genuine drag-miss. Resolves the ONE pressed instance's wire `UnitId` via per-unit
+ * drag identity (doc 02/A1's `memberIndex`) and offers its destroy, if any.
+ *
+ * `memberIndex` is unset in mock mode (doc 02 §2.3), so the `undefined` guard below makes this a
+ * silent no-op there too — mock mode never opens a chooser from a unit click (mirrors
+ * `reportUnitDropMiss`'s own mode gate).
+ */
+export function handleUnitEntityClick(payload: LiveDragPayload, anchor?: ScreenAnchor): void {
+  if (!liveModeActive()) return
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index || payload.memberIndex === undefined) return
+  const unit = index.unitsByGroup.get(payload.id)?.[payload.memberIndex]
+  if (!unit) return // a stale index (e.g. the unit moved/died since press) — no unit to destroy
+  openDestroyChooser(matchDestroyUnit(legal, unit).candidates, anchor)
+}
+
+/** A base marker CLICK (doc 08 §4.2 — a plain click, no drag involved at all). Returns true when
+ *  it had a candidate to offer, mirroring `handleSetupAreaClick`/`handleOrderStackClick`'s own
+ *  "did I act" return convention (the caller uses it to decide whether to `e.stopPropagation()`);
+ *  per §4.3 the click itself stays silent either way when there is nothing to offer. */
+export function handleBaseClick(uiBaseId: string, anchor?: ScreenAnchor): boolean {
+  if (!liveModeActive()) return false
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) return false
+  // [sc-boardgame/ui-browser#32] Keyed by the BASE, not its planet — a planet holds one base per
+  // area, and a planet-keyed lookup could only ever resolve one of them.
+  const base = index.baseIdByUiBase.get(uiBaseId)
+  if (!base) return false
+  const { candidates } = matchDestroyBase(legal, base)
+  openDestroyChooser(candidates, anchor)
+  return candidates.length > 0
+}
+
+/** A transport (route marker) CLICK (doc 08 §4.2). Same shape as `handleBaseClick` above. */
+export function handleTransportClick(uiMarkerId: string, anchor?: ScreenAnchor): boolean {
+  if (!liveModeActive()) return false
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) return false
+  const transport = index.transportIdByUiMarker.get(uiMarkerId)
+  if (!transport) return false
+  const { candidates } = matchDestroyTransport(legal, transport)
+  openDestroyChooser(candidates, anchor)
+  return candidates.length > 0
 }
 
 // ── order-stack click → RevealOrder → follow-up (§3.4) ───────────────────────────────────────
@@ -308,7 +671,7 @@ export function submitBuildDrop(unitDefId: string, toUiPlanetId: string, toAreaI
   openChooser(candidates)
 }
 
-// ── parking space → map placement: one composed BuildUnit (Iteration 4, doc 04 §5.2) ──────────
+// ── staging → map placement: one composed BuildUnit (Iteration 4, doc 04 §5.2) ──────────
 
 /**
  * Submit ONE composed `BuildUnit` for a parking-space → map unit placement, and REPORT THE OUTCOME
@@ -355,7 +718,7 @@ export async function submitBuildPlacement(
   const { candidates } = matchBuildUnitDrop(legal, wireView, { unitDefId, toUiPlanetId, toAreaIndex })
   // [Iteration 4 follow-up] This branch used to be reachable only for a WRONG-AREA drop (the old
   // parking-space gate already required `useBuildableNow` to be true SOMEWHERE before a drag could
-  // start at all — see `parkingDraggability.ts`). Now that a parked unit is always draggable
+  // start at all — see `stagingDraggability.ts`). Now that a parked unit is always draggable
   // (`docs/design/ui-design/08-deviations.md`'s Iteration 4 follow-up), this is also the outcome
   // for "no active Build order at all" — a much more common case in practice — so the message is
   // phrased as a fact ("no legal build"), not a guess at the cause (never "it isn't your turn" or
@@ -428,7 +791,7 @@ export async function submitBuildPlacement(
   return reported
 }
 
-// ── parking space → map: BuildWorkers / BuildTransport (Iteration 4 follow-up, doc 04 §8) ─────
+// ── staging → map: BuildWorkers / BuildTransport (Iteration 4 follow-up, doc 04 §8) ─────
 //
 // Both gestures REPORT THE OUTCOME to the caller, exactly like `submitBuildPlacement` above and
 // for the same reason: `hud/build/placementDrag.ts` owns the parking cart and must restore the
@@ -441,7 +804,7 @@ export async function submitBuildPlacement(
  * Submit the legal `BuildWorkers` for the player's currently open Build order (there is at most
  * one — the engine's `legalBuildWorkers` offers a single candidate, `count` always `1`), carrying
  * `cost`'s worth of the currently staged workers as payment. Called when a parked `worker` cart
- * item is released anywhere OUTSIDE the parking space (`placementDrag.ts`'s DOM-rect check) — the
+ * item is released anywhere OUTSIDE the staging (`placementDrag.ts`'s DOM-rect check) — the
  * gesture that fires the build has no map target of its own, so unlike `submitBuildPlacement`
  * there is no `(uiPlanetId, areaIndex)` to resolve first.
  */
@@ -704,6 +1067,199 @@ export async function submitPurchaseBuildingOrModulePlacement(
   return reported
 }
 
+// ── Technology page: staging → anywhere-outside (Iteration 6, doc 10 §6/§7) ─────────────────
+//
+// Structurally the `PurchaseBuildingOrModule` path one command over — no map target, a payment
+// composed from staged workers before the release, the outcome REPORTED to the caller so
+// `hud/build/placementDrag.ts` can roll the cart item back, and `openConfirmFor` deliberately
+// skipped (`PurchaseTechnology` has `editable: ['payment']`, so `commandTypeNeedsConfirm` is true
+// and `submitAndReport` would hand it to the console panel — the wrong flow AND a console redirect,
+// README §5 decision 5; the same documented deviation `submitBuildPlacement`'s header records:
+// "the resource modal IS this gesture's payment editor").
+//
+// ONE DELIBERATE DIFFERENCE from its five siblings: it does NOT go through
+// `selectConstructionPayment`. That function exists solely to choose between a discounted and a
+// non-discounted variant of the SAME build (`SPO-BG-060`, sc-boardgame/ui-browser#9) — and
+// `PurchaseTechnology` has no `useSpecialDiscount` field at all. `ResearchDecider` calls the
+// no-discount `classifyPayment` overload, so a special Research order's discount does not apply to
+// a technology purchase and there is never a pair to choose between (doc 10 §5.0). Composing
+// straight through `stagedToPaymentWire` keeps that fact visible instead of routing an
+// inapplicable rule around it; `BuildDecider.paysCost` is an equality here, so OVERPAYING is
+// rejected exactly as underpaying is, and there is nothing for a discount heuristic to help with.
+
+/**
+ * Submit the legal `PurchaseTechnology` for one specific technology (by the `techName` the offering
+ * command itself carried — never re-derived), paying `cost`'s worth of the currently staged
+ * workers. Called when a parked `technology` cart item is released via `isSubmitRelease` (outside
+ * the Staging rect AND not over another modal — `placementDrag.ts`'s `releaseTechnologyPlacement`).
+ *
+ * Under-staged is answered HERE, with an honest toast and no round trip (`buildPayment.ts`'s
+ * standing rule: never fabricate a short payment the server would only bounce). A successful
+ * purchase ENDS the Research order — the overlay closes because the next re-seed carries no
+ * `ResearchFrame`, never because this function decided it (`buildStepFlow`'s derived page).
+ */
+export async function submitPurchaseTechnologyPlacement(
+  technologyId: string,
+  staged: Readonly<Record<string, number>>,
+  cost: ResourceCost,
+): Promise<SubmitOutcome> {
+  const session = getLiveSession()
+  const { legal, index } = useLiveStore.getState()
+  if (!session || !legal || !index) return { kind: 'error', message: 'not connected' }
+
+  const { candidates } = matchPurchaseTechnology(legal, { technologyId })
+  if (candidates.length === 0) {
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message: "can't buy this technology right now — no legal research order offers it",
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+  // >1 is defensive only: one `techName` names one purchasable design, and there is no
+  // discounted/non-discounted pair to disambiguate (see this section's header). Fall back to the
+  // shared chooser rather than picking one silently.
+  if (candidates.length > 1) {
+    openChooser(candidates)
+    return { kind: 'error', message: 'several legal technology purchases here — choose one' }
+  }
+  const chosen = candidates[0]!
+  if (chosen['@type'] !== 'PurchaseTechnology') return { kind: 'error', message: 'unexpected candidate' }
+
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const composition = stagedToPaymentWire(staged, cards, cost, index)
+  if (composition.kind === 'insufficient') {
+    const { needed, available } = composition
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message:
+        `not enough staged workers to pay for this technology — needs ${needed.crystal} minerals/` +
+        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+
+  const cmd = withPayment(chosen, composition.wire)
+  const outcome = await submitDirect(session, cmd)
+  // Same `spent` contract as the five construction submits — the caller consumes the staging store
+  // against what was ACTUALLY submitted, never a second recomputation (see `SubmitOutcome.spent`).
+  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  reportOutcome(reported)
+  return reported
+}
+
+/**
+ * Submit the legal `PassResearchStep` for the current Research order, VERBATIM — the Technology
+ * page's own Next-step button (doc 10 §7), the exact `submitPassBuildStep` shape one command over.
+ * `PassResearchStep` carries no `editable` aspect, so `submitAndReport` always takes the
+ * direct-submit branch.
+ *
+ * Passing at `TECHNOLOGY` ENDS the order (ordinary) or advances it to `SPECIAL_CAPABILITY`
+ * (special) — either way the page vanishes because the re-seeded frame says so, never because this
+ * click decided it. As with `submitPassBuildStep`, the cart/pending/staging clear is the derived-
+ * step effect's job (`handleBuildStepChange`), not this function's.
+ */
+export function submitPassResearchStep(): void {
+  const { legal } = useLiveStore.getState()
+  if (!legal) return
+  const { candidates } = matchPassResearchStep(legal)
+  if (candidates.length === 0) return // belt-and-braces: the button is disabled in this case
+  // At most one `PassResearchStep` is ever legal — one open ResearchFrame per acting player.
+  void submitAndReport(candidates[0]!)
+}
+
+// ── The CARD-FUNDED technology purchase: staging → anywhere-outside (Iteration 6, Stream I-b,
+//    doc `.../iteration6/11-strategy-payment.md` §5) ─────────────────────────────────────────
+//
+// Structurally `submitPurchaseTechnologyPlacement` directly above — same worker-shaped release,
+// same compose-or-toast, same `spent` contract, same deliberate `openConfirmFor` skip. **A
+// DIFFERENT COMMAND, though**, and that is the whole reason this is its own milestone: an Event
+// card's grant reaches the wire as `PlayEventCard` + `EventCardResolution.PurchaseTechnologyChoice`,
+// never as `PurchaseTechnology`. Three consequences, each visible below:
+//
+//  1. **Its own matcher**, disjoint by `@type` from the plain purchase's — so nothing here can
+//     select, or be selected by, M13's path.
+//  2. **Its own payment substitution.** `sc-console/core`'s `withPayment` reaches a command's
+//     top-level `payment` field, which `PlayEventCard` does not have; the payment lives one level
+//     down, inside a resolution entry. `withResolutionPayment` (commandBridge) is that edit, and it
+//     is still selection: every other field of the offered command survives verbatim.
+//  3. **The price is passed IN, never read off the offered payment here.** That payment may
+//     legitimately be one resource short of the printed cost (the discount is implicit and the
+//     server pre-fills it), so re-deriving a number from it at release time would silently redefine
+//     the price mid-gesture. The caller captured it at drag-START from
+//     `cardFundedPurchase.offeredCardFundedTechnologyPrice` and hands it over explicitly — the same
+//     "capture once at start" rule every other placement cost follows, with a sharper reason.
+//
+// `openConfirmFor` is skipped for the third time in this file and, here, most pointedly:
+// `PlayEventCard` carries `editable: ['eventCardResolution']`, so `submitAndReport` would hand the
+// whole thing to the console's `ResolutionEditor` — which is exactly the surface this milestone
+// exists to stop being the only way to do this (README §5, decision 5).
+
+/**
+ * Submit the legal `PlayEventCard` whose resolution buys `technologyId`, paying `price`'s worth of
+ * the currently staged workers. Called when a parked `technology` cart item is released outside the
+ * Staging rect during a card-funded purchase (`placementDrag.ts`'s `releaseTechnologyPlacement`,
+ * which picks this submit over the plain one purely on which of the two the server is offering).
+ *
+ * `price` is **the price the server is offering**, not necessarily the printed cost — see
+ * `cardFundedPurchase.ts`'s header. A `free: true` grant arrives here as `{crystal: 0, gas: 0}` and
+ * needs no special case: `stagedToPaymentWire` composes the empty payment the engine requires, with
+ * no branch and no flag read anywhere in this repo.
+ *
+ * Under-staged is answered HERE, with an honest toast and no round trip, exactly as its sibling
+ * does. Nothing in this function subtracts from a cost or restates `BuildDecider.paysCost`.
+ */
+export async function submitCardFundedTechnologyPurchase(
+  technologyId: string,
+  staged: Readonly<Record<string, number>>,
+  price: ResourceCost,
+): Promise<SubmitOutcome> {
+  const session = getLiveSession()
+  const { legal, index } = useLiveStore.getState()
+  if (!session || !legal || !index) return { kind: 'error', message: 'not connected' }
+
+  const { candidates } = matchCardFundedTechnologyPurchase(legal, { technologyId })
+  if (candidates.length === 0) {
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message: "can't buy this technology right now — no Event card in play offers to fund it",
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+  // `PlayEventCard.cards` is a BATCH, so two distinct batches may each fund the same technology.
+  // Defer to the shared chooser rather than picking a batch on the player's behalf.
+  if (candidates.length > 1) {
+    openChooser(candidates)
+    return { kind: 'error', message: 'several Event cards could fund this purchase — choose one' }
+  }
+  const chosen = asPlayEventCard(candidates[0]!)
+  const found = chosen && cardFundedTechnologyChoiceIn(chosen, technologyId)
+  if (!chosen || !found) return { kind: 'error', message: 'unexpected candidate' }
+
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const composition = stagedToPaymentWire(staged, cards, price, index)
+  if (composition.kind === 'insufficient') {
+    const { needed, available } = composition
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message:
+        `not enough staged workers to pay for this technology — needs ${needed.crystal} minerals/` +
+        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+
+  const cmd = withResolutionPayment(chosen, found.card, technologyId, composition.wire)
+  const outcome = await submitDirect(session, cmd)
+  // Same `spent` contract as every other composed-payment submit in this file.
+  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  reportOutcome(reported)
+  return reported
+}
+
 // ── Base page: parking → map area (Iteration 5, doc 09 §4) ──────────────────────────────────
 //
 // Unlike buildings/modules, a base HAS a map target — so this is the UNIT-shaped path (mirrors
@@ -773,4 +1329,90 @@ export async function submitBuildBasePlacement(
   const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
   reportOutcome(reported)
   return reported
+}
+
+// ── Regrouping: Industrial Strategy payment (Iteration 6, Stream I-a, doc
+//    `.../iteration6/11-strategy-payment.md` §2–§4/§6) ──────────────────────────────────────
+//
+// Fires from the Build overlay's Strategy page (`hud/build/BuildingModal.tsx`'s `StrategyPage`).
+// Same deliberate deviation `submitBuildPlacement`'s header records — `UseIndustrialStrategy`
+// carries `editable: ['payment']`, so the ordinary `submitAndReport` path would hand it to
+// `openConfirmFor` (the console's own payment editor). Here the payment is ALREADY composed by
+// staging workers onto resource cards in the resource modal (`resourceModalPolicy.ts`'s
+// `'staging'` mode, opened automatically the moment the Build overlay opens for ANY page —
+// `BuildOverlay.tsx`'s existing effect is page-agnostic) — the resource modal IS this gesture's
+// payment editor, exactly as it already is for `BuildUnit`/`BuildWorkers`/etc. Routing through the
+// console would ask the same question twice, and README §5 decision 5 forbids it outright: this
+// page exists BECAUSE Industrial Strategy has no console editor of its own to hand off to at all.
+//
+// Unlike every construction command in this file, there is no `selectConstructionPayment`
+// discount-pair resolution here — Industrial Strategy has no discount (doc 11 §2, point 2) and at
+// most one candidate is ever legal (point 1), so `stagedToPaymentWire` is called directly.
+
+/**
+ * Submit the legal `UseIndustrialStrategy` for the player's owed Strategy choice, carrying `cost`'s
+ * worth of the currently staged workers as payment — `EventCardDecider` classifies this payment
+ * with the NO-discount `classifyPayment` overload (doc 11 §2, point 2), so `stagedToPaymentWire`
+ * must compose a payment matching `cost` EXACTLY, same as every other construction payment in this
+ * file. Reports the outcome to the caller (mirrors `submitBuildWorkersPlacement`'s shape) so
+ * `hud/build/BuildingModal.tsx`'s Pay handler can `consume()` exactly what was spent from
+ * `buildStagingStore` on success.
+ */
+export async function submitUseIndustrialStrategyPayment(
+  staged: Readonly<Record<string, number>>,
+  cost: ResourceCost,
+): Promise<SubmitOutcome> {
+  const session = getLiveSession()
+  const { legal, index } = useLiveStore.getState()
+  if (!session || !legal || !index) return { kind: 'error', message: 'not connected' }
+
+  const { candidates } = matchUseIndustrialStrategy(legal)
+  if (candidates.length === 0) {
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message: "can't pay the Strategy cost right now — no legal choice is offered",
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+  // At most one candidate is ever legal (doc 11 §2, point 1 — `EventCardTurnQuery.
+  // activeStrategyCard` yields at most one card) — no chooser needed. `>1` is defensive only.
+  const chosen = candidates[0]!
+  if (chosen['@type'] !== 'UseIndustrialStrategy') return { kind: 'error', message: 'unexpected candidate' }
+
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const composition = stagedToPaymentWire(staged, cards, cost, index)
+  if (composition.kind === 'insufficient') {
+    const { needed, available } = composition
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message:
+        `not enough staged workers to pay the Strategy cost — needs ${needed.crystal} minerals/` +
+        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+
+  const cmd = withPayment(chosen, composition.wire)
+  const outcome = await submitDirect(session, cmd)
+  // Attach exactly what was spent so the caller consumes the staging store against what was
+  // actually submitted (mirrors every other construction gesture's `SubmitOutcome.spent` use).
+  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  reportOutcome(reported)
+  return reported
+}
+
+/**
+ * Submit the legal `DeclineStrategyChoice` for the player's owed Strategy choice, VERBATIM — no
+ * payment, nothing to compose. Fire-and-forget like `submitPassBuildStep`:
+ * `DeclineStrategyChoice` carries no `editable` aspect, so `submitAndReport` always takes the
+ * direct-submit branch, never `openConfirmFor`.
+ */
+export function submitDeclineStrategyChoice(): void {
+  const { legal } = useLiveStore.getState()
+  if (!legal) return
+  const { candidates } = matchDeclineStrategyChoice(legal)
+  if (candidates.length === 0) return // belt-and-braces: the button is disabled in this case
+  void submitAndReport(candidates[0]!)
 }

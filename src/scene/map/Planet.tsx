@@ -43,9 +43,10 @@ import { UnitGroupTokens } from './tokens/UnitGroupTokens'
 import { PendingUnitTokens } from './tokens/PendingUnitTokens'
 import { DebugUnitTokens } from './tokens/DebugUnitTokens'
 import { ZAxisMarkers } from './tokens/ZAxisMarkers'
+import { useIsLiveMode } from '../../live/liveReact'
 import { BaseMarker } from './tokens/BaseMarker'
 import { resolveBaseMarkerLeaderSlug } from './tokens/baseMarkerOwner'
-import { handlePlanetClick } from '../../live/liveGestures'
+import { handleBaseClick, handlePlanetClick } from '../../live/liveGestures'
 
 export function Planet({
   planet,
@@ -64,15 +65,17 @@ export function Planet({
 
   const players = useGameStore((s) => s.players)
   const ownerVisuals = useMemo(() => makeOwnerVisuals(players), [players])
-  // Base marker owner -> leader resolution (see BaseMarker.tsx / baseMarkerOwner.ts headers). Its
-  // AREA placement is resolved below, once `areas` exists, from `planet.base.areaIndex`.
-  const baseOwnerId = planet.base?.ownerId
-  const baseLeaderSlug = useMemo(
-    () => (baseOwnerId ? resolveBaseMarkerLeaderSlug(players, baseOwnerId) : null),
-    [players, baseOwnerId],
+  // Base marker owner -> leader resolution, per base (see BaseMarker.tsx / baseMarkerOwner.ts
+  // headers). Each base's AREA placement is resolved below, once `areas` exists, from its own
+  // `areaIndex`. [sc-boardgame/ui-browser#32] A planet holds one base per AREA, so this is a list:
+  // rendering only the first is exactly the reported bug.
+  const baseLeaderSlugs = useMemo(
+    () => planet.bases.map((b) => resolveBaseMarkerLeaderSlug(players, b.ownerId)),
+    [players, planet.bases],
   )
   const [hovered, setHovered] = useState(false)
   useCursor(hovered)
+  const live = useIsLiveMode()
 
   const rotationY = planet.rotationY ?? 0
   // Area centroids (planet-local). Shared by the area anchors/drop targets and the units.
@@ -158,16 +161,41 @@ export function Planet({
         <ZAxisMarkers markers={planet.zAxisRouteMarkers} />
       )}
 
-      {/* base marker — snapped to its own area centroid, like a unit token (see BaseMarker.tsx /
-          baseMarkerGeometry.ts). `areaIndex ?? 0` covers mock fixtures with no real area yet;
-          `Math.min(..., areas.length - 1)` defensively clamps a stale/out-of-range index rather
-          than indexing past the current layout's area count. */}
-      {planet.base && baseLeaderSlug && (
-        <BaseMarker
-          leaderSlug={baseLeaderSlug}
-          position={areas[Math.min(planet.base.areaIndex ?? 0, areas.length - 1)].local}
-        />
-      )}
+      {/* base markers — one per base, each snapped to its OWN area centroid, like a unit token
+          (see BaseMarker.tsx / baseMarkerGeometry.ts). `areaIndex ?? 0` covers mock fixtures with
+          no real area yet; `Math.min(..., areas.length - 1)` defensively clamps a stale/
+          out-of-range index rather than indexing past the current layout's area count.
+          [sc-boardgame/ui-browser#32] Every base renders — this used to draw at most one, so a
+          second player's base on the same planet was simply invisible. */}
+      {planet.bases.map((base, i) => {
+        const leaderSlug = baseLeaderSlugs[i]
+        if (!leaderSlug) return null
+        return (
+          // [Iter. 6, Stream F, doc 08 §4.2] Live-mode-only click → the destroy chooser (a plain
+          // click, no drag involved — unlike the unit-token gesture). `e.stopPropagation()` so it
+          // never also reaches the planet-click `PlaceOrder` handler or the camera pan. The click
+          // names THIS base (#32), not just its planet, so the chooser offers the one clicked.
+          <group
+            key={base.id}
+            onClick={
+              live
+                ? (e: ThreeEvent<PointerEvent>) => {
+                    if (handleBaseClick(base.id, { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY })) {
+                      e.stopPropagation()
+                    }
+                  }
+                : undefined
+            }
+          >
+            <BaseMarker
+              leaderSlug={leaderSlug}
+              position={areas[Math.min(base.areaIndex ?? 0, areas.length - 1)].local}
+              planetId={planet.id}
+              baseUiId={base.id}
+            />
+          </group>
+        )
+      })}
 
       {planet.orderSlots.length > 0 && (
         <OrderMarkerStack planetId={planet.id} slots={planet.orderSlots} />

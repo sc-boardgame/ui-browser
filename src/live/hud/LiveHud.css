@@ -49,6 +49,98 @@
   color: #9fd0ff;
 }
 
+/* ── retreat picker (Iteration 6, Stream B — centred, pop-layer-free) ────── */
+/* Deliberately NOT a `hud/common/Modal` consumer: `live/**` may not import `hud/**`
+   (`live/importBoundary.test.ts` rule 2), the same constraint `.live-chooser` above works around.
+   Centred rather than pointer-anchored — it is a decision panel, not a menu. */
+.live-retreat {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  min-width: 260px;
+  max-width: min(420px, 90vw);
+  pointer-events: auto;
+  background: rgba(18, 22, 28, 0.98);
+  color: #e8edf2;
+  border: 1px solid rgba(120, 140, 160, 0.45);
+  border-radius: 8px;
+  box-shadow:
+    0 8px 30px rgba(0, 0, 0, 0.6),
+    0 0 0 100vmax rgba(0, 0, 0, 0.3);
+  padding: 12px 14px;
+  font: 12px/1.45 system-ui, sans-serif;
+}
+
+.live-retreat__title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.live-retreat__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.live-retreat__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.live-retreat__row:hover {
+  background: rgba(90, 130, 170, 0.28);
+}
+
+.live-retreat__empty,
+.live-retreat__tally {
+  margin: 8px 0 0;
+  color: #b7c0c8;
+}
+
+.live-retreat__caution {
+  margin: 6px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid rgba(120, 140, 160, 0.25);
+  color: #e8c58a;
+  font-size: 11px;
+}
+
+.live-retreat__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.live-retreat__btn {
+  padding: 5px 14px;
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #d6e2e0;
+}
+.live-retreat__btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.live-retreat__btn--primary {
+  background: rgba(70, 120, 170, 0.85);
+  border-color: rgba(120, 170, 220, 0.8);
+  color: #fff;
+}
+.live-retreat__btn--primary:hover {
+  filter: brightness(1.12);
+}
+
 /* ── transient toasts (top-center) ───────────────────────────────────────── */
 .live-toasts {
   position: fixed;

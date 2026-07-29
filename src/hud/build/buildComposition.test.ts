@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   addPlacedItem,
+  addPlacedItemRespectingSingleSlot,
   blockingModalRects,
   dropPositionInRect,
   isSubmitRelease,
@@ -11,7 +12,7 @@ import {
   restorePlacedItem,
 } from './buildComposition'
 import type { DropRect, PlacedItem, PlacementModalRect } from './buildComposition'
-import { BUILDING_PLACEMENT, PARKING_PLACEMENT, RESOURCE_BUILD_PLACEMENT } from './buildLayout'
+import { BUILDING_PLACEMENT, STAGING_PLACEMENT, RESOURCE_BUILD_PLACEMENT } from './buildLayout'
 import { useBuildStore } from './buildStore'
 
 const item = (over: Partial<PlacedItem> = {}): PlacedItem => ({
@@ -129,38 +130,38 @@ describe('placedItemsToBuildItems', () => {
 // ── §6 drop semantics: isSubmitRelease (doc 09 §6) ─────────────────────────────────────────────
 
 describe('isSubmitRelease', () => {
-  const parkingRect: DropRect = { left: 0, top: 0, width: 100, height: 100 }
+  const stagingRect: DropRect = { left: 0, top: 0, width: 100, height: 100 }
   const otherModal: DropRect = { left: 200, top: 200, width: 100, height: 100 }
 
-  it('is false when the release is inside the parking rect', () => {
-    expect(isSubmitRelease(parkingRect, [], 50, 50)).toBe(false)
+  it('is false when the release is inside the staging rect', () => {
+    expect(isSubmitRelease(stagingRect, [], 50, 50)).toBe(false)
   })
 
-  it('is false when the release is over another hud-modal (outside the parking rect)', () => {
-    expect(isSubmitRelease(parkingRect, [otherModal], 250, 250)).toBe(false)
+  it('is false when the release is over another hud-modal (outside the staging rect)', () => {
+    expect(isSubmitRelease(stagingRect, [otherModal], 250, 250)).toBe(false)
   })
 
-  it('is true when the release is outside the parking rect and outside every other modal — "over the map"', () => {
-    expect(isSubmitRelease(parkingRect, [otherModal], 500, 500)).toBe(true)
+  it('is true when the release is outside the staging rect and outside every other modal — "over the map"', () => {
+    expect(isSubmitRelease(stagingRect, [otherModal], 500, 500)).toBe(true)
   })
 
   it('checks every modal in the list, not just the first', () => {
     const modalA: DropRect = { left: 200, top: 200, width: 50, height: 50 }
     const modalB: DropRect = { left: 400, top: 400, width: 50, height: 50 }
-    expect(isSubmitRelease(parkingRect, [modalA, modalB], 420, 420)).toBe(false) // inside modalB
-    expect(isSubmitRelease(parkingRect, [modalA, modalB], 500, 500)).toBe(true) // outside both
+    expect(isSubmitRelease(stagingRect, [modalA, modalB], 420, 420)).toBe(false) // inside modalB
+    expect(isSubmitRelease(stagingRect, [modalA, modalB], 500, 500)).toBe(true) // outside both
   })
 
-  it('a null parkingRect (no parking modal mounted) degrades to "cannot tell, never fire"', () => {
+  it('a null stagingRect (no staging modal mounted) degrades to "cannot tell, never fire"', () => {
     expect(isSubmitRelease(null, [], 500, 500)).toBe(false)
   })
 
-  it('the parking rect boundary itself still counts as inside (matches dropPositionInRect\'s inclusive edges)', () => {
-    expect(isSubmitRelease(parkingRect, [], 100, 100)).toBe(false)
+  it('the staging rect boundary itself still counts as inside (matches dropPositionInRect\'s inclusive edges)', () => {
+    expect(isSubmitRelease(stagingRect, [], 100, 100)).toBe(false)
   })
 
-  it('an empty modals list never blocks a release that is already outside the parking rect', () => {
-    expect(isSubmitRelease(parkingRect, [], 9999, 9999)).toBe(true)
+  it('an empty modals list never blocks a release that is already outside the staging rect', () => {
+    expect(isSubmitRelease(stagingRect, [], 9999, 9999)).toBe(true)
   })
 })
 
@@ -254,7 +255,7 @@ function rectOf(p: { top: string; left: string; right: string; width: string; he
 
 const RESOURCES_RECT = rectOf(RESOURCE_BUILD_PLACEMENT as never)
 const BUILDING_RECT = rectOf(BUILDING_PLACEMENT as never)
-const PARKING_RECT = rectOf(PARKING_PLACEMENT as never)
+const STAGING_RECT = rectOf(STAGING_PLACEMENT as never)
 
 function faded(rect: DropRect): PlacementModalRect {
   return { ...rect, fadedForPlacementDrag: true }
@@ -271,7 +272,7 @@ describe('blockingModalRects (the real-geometry regression)', () => {
     expect(dropPositionInRect(RESOURCES_RECT, x, y)).not.toBeNull()
 
     const modals = [faded(RESOURCES_RECT), faded(BUILDING_RECT)]
-    expect(isSubmitRelease(PARKING_RECT, blockingModalRects(modals), x, y)).toBe(true)
+    expect(isSubmitRelease(STAGING_RECT, blockingModalRects(modals), x, y)).toBe(true)
   })
 
   it('a release over the faded Building panel — a planet at 85vw/70vh — SUBMITS', () => {
@@ -280,21 +281,21 @@ describe('blockingModalRects (the real-geometry regression)', () => {
     expect(dropPositionInRect(BUILDING_RECT, x, y)).not.toBeNull()
 
     const modals = [faded(RESOURCES_RECT), faded(BUILDING_RECT)]
-    expect(isSubmitRelease(PARKING_RECT, blockingModalRects(modals), x, y)).toBe(true)
+    expect(isSubmitRelease(STAGING_RECT, blockingModalRects(modals), x, y)).toBe(true)
   })
 
   it('an OPAQUE modal still swallows the release — doc 09 §6\'s intent is intact', () => {
     const x = 20 * VW
     const y = 60 * VH
     const modals = [opaque(RESOURCES_RECT), faded(BUILDING_RECT)]
-    expect(isSubmitRelease(PARKING_RECT, blockingModalRects(modals), x, y)).toBe(false)
+    expect(isSubmitRelease(STAGING_RECT, blockingModalRects(modals), x, y)).toBe(false)
   })
 
-  it('the parking rect itself still snaps back, faded or not — a release back into the cart', () => {
-    const x = PARKING_RECT.left + PARKING_RECT.width / 2
-    const y = PARKING_RECT.top + PARKING_RECT.height / 2
+  it('the staging rect itself still snaps back, faded or not — a release back into the cart', () => {
+    const x = STAGING_RECT.left + STAGING_RECT.width / 2
+    const y = STAGING_RECT.top + STAGING_RECT.height / 2
     const modals = [faded(RESOURCES_RECT), faded(BUILDING_RECT)]
-    expect(isSubmitRelease(PARKING_RECT, blockingModalRects(modals), x, y)).toBe(false)
+    expect(isSubmitRelease(STAGING_RECT, blockingModalRects(modals), x, y)).toBe(false)
   })
 
   it('keeps every non-faded rect and drops every faded one, order preserved', () => {
@@ -302,5 +303,85 @@ describe('blockingModalRects (the real-geometry regression)', () => {
     const b: PlacementModalRect = { left: 20, top: 0, width: 10, height: 10, fadedForPlacementDrag: true }
     const c: PlacementModalRect = { left: 40, top: 0, width: 10, height: 10, fadedForPlacementDrag: false }
     expect(blockingModalRects([a, b, c])).toEqual([a, c])
+  })
+})
+
+// ── Iteration 6, Stream H2 (doc `.../iteration6/10-technology-purchase.md` §3.3/§4) ────────────
+//
+// The Technology cart slot is SINGLE — a successful `PurchaseTechnology` closes the Research order
+// ("a single, all-or-nothing action"; `ResearchFrame` has no counter and no limit field), so
+// staging a second technology replaces the first BY CONSTRUCTION rather than by a rule check.
+
+describe('addPlacedItemRespectingSingleSlot (doc 10 §3.3)', () => {
+  const tech = (id: string, technologyId: string): PlacedItem =>
+    item({ id, kind: 'technology', technologyId })
+
+  it('staging a second technology REPLACES the first rather than appending', () => {
+    const first = tech('t1', 'Stim Packs')
+    const second = tech('t2', 'Siege Mode')
+    const after = addPlacedItemRespectingSingleSlot([first], second)
+    expect(after).toEqual([second])
+    expect(after).toHaveLength(1)
+  })
+
+  it('replaces even when the SAME technology is parked twice (no duplicate slot)', () => {
+    const after = addPlacedItemRespectingSingleSlot([tech('t1', 'Ghost')], tech('t2', 'Ghost'))
+    expect(after.map((i) => i.id)).toEqual(['t2'])
+  })
+
+  it('leaves every OTHER kind in place when a technology replaces a technology', () => {
+    const worker = item({ id: 'w1', kind: 'worker' })
+    const unit = item({ id: 'u1', kind: 'unit', unitDefId: 'marine' })
+    const after = addPlacedItemRespectingSingleSlot([worker, tech('t1', 'Burrow'), unit], tech('t2', 'Ghost'))
+    expect(after.map((i) => i.id)).toEqual(['w1', 'u1', 't2'])
+  })
+
+  it('every non-technology kind still APPENDS — the shipped cart behaviour is untouched', () => {
+    const a = item({ id: 'a', kind: 'worker' })
+    const b = item({ id: 'b', kind: 'worker' })
+    expect(addPlacedItemRespectingSingleSlot([a], b)).toEqual([a, b])
+    // …and identical to the plain append it delegates to.
+    expect(addPlacedItemRespectingSingleSlot([a], b)).toEqual(addPlacedItem([a], b))
+  })
+
+  it('does not mutate the input array', () => {
+    const items = [tech('t1', 'Burrow')]
+    addPlacedItemRespectingSingleSlot(items, tech('t2', 'Ghost'))
+    expect(items.map((i) => i.id)).toEqual(['t1'])
+  })
+})
+
+describe('placedItemsToBuildItems — kind: technology', () => {
+  it('carries technologyId through verbatim (never re-derived from anything else)', () => {
+    expect(placedItemsToBuildItems([item({ kind: 'technology', technologyId: 'Stim Packs' })])).toEqual([
+      { kind: 'technology', technologyId: 'Stim Packs' },
+    ])
+  })
+
+  it('degrades a technology with no id to the empty-string id (a zero cost, never a throw)', () => {
+    expect(placedItemsToBuildItems([item({ kind: 'technology' })])).toEqual([
+      { kind: 'technology', technologyId: '' },
+    ])
+  })
+})
+
+describe('buildStore.addItem — the single-slot rule reaches the reactive cart', () => {
+  it('a second parked technology replaces the first in the store', () => {
+    useBuildStore.getState().clearItems()
+    useBuildStore.getState().addItem('technology', undefined, 0.1, 0.1, undefined, undefined, 'Stim Packs')
+    useBuildStore.getState().addItem('technology', undefined, 0.9, 0.9, undefined, undefined, 'Siege Mode')
+    const items = useBuildStore.getState().items
+    expect(items).toHaveLength(1)
+    expect(items[0]!.technologyId).toBe('Siege Mode')
+    expect(items[0]!.x).toBe(0.9) // the NEW item's position, not the replaced one's
+    useBuildStore.getState().clearItems()
+  })
+
+  it('two parked workers still both stay (no accidental single-slotting of other kinds)', () => {
+    useBuildStore.getState().clearItems()
+    useBuildStore.getState().addItem('worker', undefined, 0.1, 0.1)
+    useBuildStore.getState().addItem('worker', undefined, 0.2, 0.2)
+    expect(useBuildStore.getState().items).toHaveLength(2)
+    useBuildStore.getState().clearItems()
   })
 })

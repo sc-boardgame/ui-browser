@@ -6,6 +6,7 @@ import type { Race } from '../../engine/types'
 import { projectCatalog, EVENT_CARD_ID_OFFSET, uiEventCardId, uiRaceToWireRace, wireRaceToUiRace } from './projectCatalog'
 import { sampleCatalog } from './__fixtures__/sampleWireView'
 import { mockCatalog } from '../../engine/fixtures/catalog'
+import { combatCardArt } from './cardArtManifest'
 import { UNIT_MODEL_DEFS } from '../../scene/map/tokens/unitModels'
 import { wireUnitTypeToDefId } from './unitTypeDefId'
 
@@ -56,9 +57,127 @@ describe('projectCatalog', () => {
     })
   })
 
-  it('never resolves art for a Technology card sharing the same factionCardPool entry', () => {
+  /**
+   * Iteration 6, Stream H3/H4 (doc `.../iteration6/10-technology-purchase.md` §8.0) wired
+   * `technologyCardArtById` in, merged into the SAME `art` field `combatCardArtById` (Bug B, above)
+   * populates. That legitimately changes this test's outcome: id 31 ('Bunker') is a real base-game
+   * technology, and `jimraynor` (RAYNOR's own leader) is the terran source leader
+   * `technologyArtManifest.ts` verified 'Bunker' against, so it now resolves real technology art.
+   *
+   * **What must NOT change, and is re-pinned here rather than merely asserted away**: the ORIGINAL
+   * bug this test guarded (a technology card silently inheriting a COMBAT card's art because both
+   * ride the same `factionCardPool` entry) is a property of `combatCardArtById`/`combatCardArt`
+   * specifically, not of "does this card have art at all". That guarantee is independently pinned by
+   * `cardArtManifest.test.ts`'s own `combatCardArt('jimraynor', 'Bunker')` → `undefined` case
+   * ("degrades to undefined for a non-combat printed name (Technology/Event cards)") — a test this
+   * change does not touch, proven not to depend on `technologyCardArtById` existing at all (it calls
+   * the combat manifest directly). This test re-asserts that same fact inline, plus proves the art
+   * that DOES resolve is the technology path, never the combat one.
+   */
+  it('resolves a Technology card via the technology-art manifest, never the combat-card manifest, even though it shares a factionCardPool entry with a combat card', () => {
     const c = projectCatalog(catalog)
-    expect(c.cards[cardId(31)].art).toBeUndefined()
+    // The original Bug B guarantee, unaffected by this stream's wiring: 'Bunker' is not one of
+    // jimraynor's 18 real combat-card designs, so the COMBAT resolution path still yields nothing
+    // for it.
+    expect(combatCardArt('jimraynor', 'Bunker')).toBeUndefined()
+    // The NEW, deliberate resolution: id 31 = 'Bunker', a TechnologyCard riding in RAYNOR's
+    // factionCardPool right behind combat card 30 — now resolves via the SEPARATE technology-art
+    // manifest (doc 10 §8.0). Post-iteration-6 the path is LEADER-keyed and copy-numbered rather
+    // than race-keyed (`.../terran/bunker.jpg`): the two leaders of a race have genuinely different
+    // scans, and a design has several printed copies — see `technologyArtManifest.ts`'s header.
+    expect(c.cards[cardId(31)].art).toBe('/assets/cards/technology/jimraynor/bunker-1.jpg')
+    expect(c.cards[cardId(31)].art).not.toMatch(/\/cards\/combat\//)
+  })
+
+  /**
+   * The negative case doc 10 §8.2 requires: a technology whose printed name is NOT one of the 36
+   * hand-verified base-game designs must still degrade to `art: undefined` — never a guessed,
+   * possibly-broken path — even though it rides in a real `factionCardPool` entry the resolver
+   * walks. Pins the SAME "never guess" contract `combatCardArtById` already has, now for the
+   * technology sibling.
+   */
+  it('leaves art undefined for a Technology card whose printed name has no manifest entry, even when it rides a real factionCardPool entry', () => {
+    const raw: CatalogJson = {
+      schemaVersion: 16,
+      cards: [
+        { kind: 'TechnologyCard', id: 99, printedName: 'Not A Real Technology', techName: 'Not A Real Technology', cost: { mineral: 0, gas: 0 }, outcome: { kind: 'PermanentPlayAreaEffect' }, cardText: '' },
+      ],
+      units: [],
+      planets: [],
+      normalOrderTokenCounts: [],
+      specialOrderTokenCounts: [],
+      buildings: [],
+      workers: [],
+      transports: [],
+      bases: [],
+      modules: [],
+      resourceCards: [],
+      permanentResources: [],
+      eventCards: [],
+      combatCardHandLimit: [],
+      ordersPerRound: 0,
+      factionCardPool: [{ id: 'RAYNOR', value: [99] }],
+      startingUnits: [],
+      startingWorkers: [],
+      startingTransports: [],
+      eventDeckRemovalCounts: [],
+      moduleSpaceLimit: [],
+      specialVictoryObjectives: [],
+    }
+    const c = projectCatalog(new CatalogIndex(raw))
+    expect(c.cards[cardId(99)].art).toBeUndefined()
+  })
+
+  /**
+   * Post-iteration-6 (the reported "some technology cards share the same name … they still may have
+   * different values and different card assets … in our technology card overview they already
+   * appear independently, however they share the same asset"): a faction's pile carries two or
+   * three separate `CardId` COPIES of most designs, and each value-bearing copy prints its own
+   * combat values. `technologyCardArtById` groups a faction's technology cards by printed name and
+   * hands them to `assignTechnologyArtVariants` with those values, so each copy resolves to the
+   * on-disk scan that prints ITS numbers — not one arbitrary sibling's, as the old
+   * one-file-per-design table forced.
+   *
+   * `Yamato Gun` is the clean case: jimraynor ships `Yamato Gun 9-9.jpg` and `Yamato Gun 10-9.jpg`,
+   * and the catalog carries copies at major 9/9 and 10/9. Note the catalog order here is
+   * DELIBERATELY the reverse of the manifest's file order, so a naive positional assignment would
+   * pass the "two different paths" half of this test while getting both cards wrong.
+   */
+  it('gives each same-named Technology COPY its own art, matched to that copy`s printed values', () => {
+    /** One printed copy of `Yamato Gun`, carrying its own major values — the real shipped shape
+     *  (`TechnologyOutcome.JoinsCombatDeckAsStandard`: a card that joins the Combat deck IS a
+     *  Combat card, so it prints that card's face directly). */
+    const yamatoCopy = (id: number, majorAttack: number, majorHealth: number): CatalogJson['cards'][number] => ({
+      kind: 'TechnologyCard',
+      id,
+      printedName: 'Yamato Gun',
+      techName: 'Yamato Gun',
+      cost: { mineral: 1, gas: 1 },
+      outcome: {
+        kind: 'JoinsCombatDeckAsStandard',
+        majorAttack,
+        majorHealth,
+        minorAttack: 4,
+        minorHealth: 7,
+        matchingUnits: { kind: 'Specific', units: [] },
+        abilities: [],
+      },
+      cardText: '',
+    })
+
+    const base = sampleCatalog().raw
+    const raw: CatalogJson = {
+      ...base,
+      cards: [...base.cards, yamatoCopy(60, 10, 9), yamatoCopy(61, 9, 9)],
+      factionCardPool: [{ id: 'RAYNOR', value: [30, 31, 60, 61] }],
+    }
+    const c = projectCatalog(new CatalogIndex(raw))
+
+    // major 10/9 -> the `Yamato Gun 10-9.jpg` scan (copy 2 in the manifest's ascending order);
+    // major 9/9 -> the `Yamato Gun 9-9.jpg` scan (copy 1). Distinct faces, each the right one.
+    expect(c.cards[cardId(60)].art).toBe('/assets/cards/technology/jimraynor/yamato-gun-2.jpg')
+    expect(c.cards[cardId(61)].art).toBe('/assets/cards/technology/jimraynor/yamato-gun-1.jpg')
+    expect(c.cards[cardId(60)].art).not.toBe(c.cards[cardId(61)].art)
   })
 
   it('namespaces event cards so they never collide with a real combat CardId', () => {
@@ -207,7 +326,8 @@ function buildTracksCatalog(): CatalogIndex {
           type: 'GROUND',
           canTargetGround: true,
           canTargetFlying: false,
-          supportValue: null,
+          supportValue: 0,
+          assist: false,
         })
         buildings.push({
           id: `${race.toLowerCase()}_${spec.track.toLowerCase()}_${index + 1}`,
@@ -422,6 +542,148 @@ describe('projectCatalog modules', () => {
   })
 })
 
+// ── Iteration 6, Stream U2 (doc 13 §4): componentCount / moduleSpaceLimit projections ──────────
+// Every one of these is a NEW field the wire catalog already carries and the projection used to
+// drop entirely. Each is added as a SIBLING map/field (`unitComponentCounts`,
+// `moduleComponentCounts`, `moduleSpaceLimit`, `raceBuildComponentCounts`) rather than folded into
+// `units`/`modules`/`raceBuildCosts` themselves, so every exact-shape `toEqual` pinned against
+// those maps above stays untouched — see the last test in this block for a direct check of that.
+
+function componentCountsCatalog(): CatalogIndex {
+  const units: CatalogJson['units'] = [
+    {
+      id: 'zerg_zergling',
+      race: 'ZERG',
+      printedName: 'Zergling',
+      cost: { mineral: 0, gas: 0 },
+      componentCount: 9, // UNIT-BG-050's real Zergling count — proves this isn't hard-coded to 1
+      type: 'GROUND',
+      canTargetGround: true,
+      canTargetFlying: false,
+      supportValue: 0,
+      assist: false,
+    },
+    {
+      id: 'terran_marine',
+      race: 'TERRAN',
+      printedName: 'Marine',
+      cost: { mineral: 0, gas: 0 },
+      componentCount: 6,
+      type: 'GROUND',
+      canTargetGround: true,
+      canTargetFlying: false,
+      supportValue: 0,
+      assist: false,
+    },
+    {
+      id: 'protoss_carrier',
+      race: 'PROTOSS',
+      printedName: 'Carrier',
+      cost: { mineral: 1, gas: 1 },
+      componentCount: 3,
+      type: 'FLYING',
+      canTargetGround: false,
+      canTargetFlying: true,
+      supportValue: 0,
+      assist: false,
+    },
+  ]
+  const modules: CatalogJson['modules'] = [
+    { id: { race: 'TERRAN', type: 'SUPPLY' }, cost: { mineral: 1, gas: 0 }, componentCount: 4, abilities: [] },
+    { id: { race: 'PROTOSS', type: 'SUPPLY' }, cost: { mineral: 1, gas: 0 }, componentCount: 3, abilities: [] },
+    { id: { race: 'ZERG', type: 'RESEARCH_AND_DEVELOPMENT' }, cost: { mineral: 1, gas: 0 }, componentCount: 3, abilities: [] },
+  ]
+  const raceDef = (race: 'TERRAN' | 'PROTOSS' | 'ZERG', mineral: number, componentCount: number) => ({
+    id: race,
+    race,
+    cost: { mineral, gas: 0 },
+    componentCount,
+  })
+  const workers: CatalogJson['workers'] = [raceDef('TERRAN', 1, 15), raceDef('PROTOSS', 1, 15), raceDef('ZERG', 1, 15)]
+  const transports: CatalogJson['transports'] = [
+    raceDef('TERRAN', 1, 7),
+    raceDef('PROTOSS', 1, 7),
+    raceDef('ZERG', 1, 7),
+  ]
+  const bases: CatalogJson['bases'] = [raceDef('TERRAN', 2, 6), raceDef('PROTOSS', 2, 6), raceDef('ZERG', 1, 6)]
+
+  const raw: CatalogJson = {
+    schemaVersion: 16,
+    cards: [],
+    units,
+    planets: [],
+    normalOrderTokenCounts: [],
+    specialOrderTokenCounts: [],
+    buildings: [],
+    workers,
+    transports,
+    bases,
+    modules,
+    resourceCards: [],
+    permanentResources: [],
+    eventCards: [],
+    combatCardHandLimit: [],
+    ordersPerRound: 0,
+    factionCardPool: [],
+    startingUnits: [],
+    startingWorkers: [],
+    startingTransports: [],
+    eventDeckRemovalCounts: [],
+    // Deliberately omits ZERG — proves `moduleSpaceLimit` records an absence rather than a
+    // guessed 0 for a race the wire catalog didn't carry an entry for.
+    moduleSpaceLimit: [
+      { id: 'TERRAN', value: 5 },
+      { id: 'PROTOSS', value: 5 },
+    ],
+    specialVictoryObjectives: [],
+  }
+  return new CatalogIndex(raw)
+}
+
+describe('projectCatalog componentCount / moduleSpaceLimit projections (Iteration 6, U2, doc 13 §4)', () => {
+  const projected = projectCatalog(componentCountsCatalog())
+
+  it("projects per-unit-type stock-cap maximums (UNIT-BG-050's componentCount), keyed by the same UnitDefId space as `units`", () => {
+    expect(projected.unitComponentCounts).toEqual({
+      zerg_zergling: 9,
+      terran_marine: 6,
+      protoss_carrier: 3,
+    })
+  })
+
+  it('projects per-module-type stock-cap maximums, keyed by moduleCatalogKey(race, type) — the same key `modules` uses', () => {
+    expect(projected.moduleComponentCounts).toEqual({
+      [moduleCatalogKey('terran', 'SUPPLY')]: 4,
+      [moduleCatalogKey('protoss', 'SUPPLY')]: 3,
+      [moduleCatalogKey('zerg', 'RESEARCH_AND_DEVELOPMENT')]: 3,
+    })
+  })
+
+  it('projects the race-wide module-space cap (MOD-BG-010) live from the catalog, not hard-coded', () => {
+    expect(projected.moduleSpaceLimit).toEqual({ terran: 5, protoss: 5 })
+  })
+
+  it('records a race missing from the wire moduleSpaceLimit as ABSENT, never a guessed 0', () => {
+    expect(projected.moduleSpaceLimit?.zerg).toBeUndefined()
+    expect(Object.keys(projected.moduleSpaceLimit ?? {}).sort()).toEqual(['protoss', 'terran'])
+  })
+
+  it('projects worker/transport/base stock-cap maximums (15/7/6), identical across races, read live', () => {
+    expect(projected.raceBuildComponentCounts).toEqual({
+      terran: { worker: 15, transport: 7, base: 6 },
+      protoss: { worker: 15, transport: 7, base: 6 },
+      zerg: { worker: 15, transport: 7, base: 6 },
+    })
+  })
+
+  it('never folds componentCount into the existing units map — the pinned {id, name} shape stays untouched', () => {
+    for (const u of Object.values(projected.units)) {
+      expect(u).not.toHaveProperty('componentCount')
+      expect(Object.keys(u).sort()).toEqual(['id', 'name'])
+    }
+  })
+})
+
 // ── uiRaceToWireRace / wireRaceToUiRace ──────────────────────────────────────────────────────
 
 describe('uiRaceToWireRace / wireRaceToUiRace', () => {
@@ -436,5 +698,190 @@ describe('uiRaceToWireRace / wireRaceToUiRace', () => {
     expect(uiRaceToWireRace('terran')).toBe('TERRAN')
     expect(uiRaceToWireRace('protoss')).toBe('PROTOSS')
     expect(uiRaceToWireRace('zerg')).toBe('ZERG')
+  })
+})
+
+// ── Iteration 6, Stream H2 (doc `.../iteration6/10-technology-purchase.md` §5.1) ────────────────
+//
+// The id-space bridge, and the two pins the doc asks for by name. A `PurchaseTechnology` gives the
+// client ONLY a `techName` (space 1); `<Card>` needs a `CardId` (space 2); the art manifest resolves
+// by printed name (space 3). The Iteration-4 postmortem's bug — one consumer keyed on a stripped id
+// while everyone else used the raw one — survived a fully green suite, so these are deliberate.
+
+function technologyCatalog(cards: CatalogJson['cards']): CatalogIndex {
+  const raw: CatalogJson = {
+    schemaVersion: 16,
+    cards,
+    units: [],
+    planets: [],
+    normalOrderTokenCounts: [],
+    specialOrderTokenCounts: [],
+    buildings: [],
+    workers: [],
+    transports: [],
+    bases: [],
+    modules: [],
+    resourceCards: [],
+    permanentResources: [],
+    eventCards: [],
+    combatCardHandLimit: [],
+    ordersPerRound: 0,
+    factionCardPool: [],
+    startingUnits: [],
+    startingWorkers: [],
+    startingTransports: [],
+    eventDeckRemovalCounts: [],
+    moduleSpaceLimit: [],
+    specialVictoryObjectives: [],
+  }
+  return new CatalogIndex(raw)
+}
+
+const techCard = (id: number, name: string, mineral: number, gas: number): CatalogJson['cards'][number] => ({
+  kind: 'TechnologyCard',
+  id,
+  printedName: name,
+  techName: name,
+  cost: { mineral, gas },
+  outcome: { kind: 'PermanentPlayAreaEffect' },
+  cardText: '',
+})
+
+describe('projectCatalog technologyCardIds (doc 10 §5.1)', () => {
+  it('maps a technology card`s techName to its CardId', () => {
+    const c = projectCatalog(catalog)
+    // The sample catalog's one TechnologyCard: 'Bunker', id 31, riding in RAYNOR's own pool.
+    expect(c.technologyCardIds?.['Bunker']).toBe(cardId(31))
+  })
+
+  it('names only TECHNOLOGY cards — a Standard/Reinforcement card never enters this map', () => {
+    const c = projectCatalog(catalog)
+    // [merge M13←U2] Still EXHAUSTIVE, deliberately: U2 added two more `TechnologyCard`s to the
+    // shared `sampleCatalog` fixture (unit-unlocking ones, for `technologyUnlockedUnits`) after
+    // this stream branched. The list grows with the fixture's technology cards and with nothing
+    // else — which is exactly what this test is pinning.
+    expect(Object.keys(c.technologyCardIds ?? {})).toEqual([
+      'Bunker',
+      'Khaydarin Amulet',
+      'Anabolic Synthesis',
+    ])
+    expect(c.technologyCardIds?.['Assault']).toBeUndefined() // a Standard card in the same catalog
+  })
+
+  /**
+   * §5.1's identity assumption, pinned: `printedName === techName` for every technology card
+   * (`CatalogFixtures` builds each as `new CardDef.TechnologyCard(id, spec.name(), spec.name(), …)`).
+   * The art manifest resolves BY PRINTED NAME while `legal` names technologies BY techName — the day
+   * those diverge, art silently mis-resolves, so this must fail loudly instead.
+   */
+  it('pins printedName === techName for every technology card in the catalog', () => {
+    for (const card of catalog.raw.cards ?? []) {
+      if (card.kind !== 'TechnologyCard') continue
+      expect(card.printedName).toBe(card.techName)
+    }
+  })
+
+  /**
+   * Id-space pin (1 → 2): a `techName` resolves to exactly ONE `CardDef`, and that `CardDef` is the
+   * one the map names. Mirrors `unitDefSpaces.test.ts`'s role for the unit id spaces.
+   */
+  it('id-space pin: every named CardId resolves to exactly one CardDef, with the matching name', () => {
+    const c = projectCatalog(catalog)
+    for (const [techName, id] of Object.entries(c.technologyCardIds ?? {})) {
+      const matching = Object.values(c.cards).filter((def) => def.id === id)
+      expect(matching).toHaveLength(1)
+      expect(matching[0]!.name).toBe(techName)
+    }
+  })
+
+  /**
+   * Doc 10 §5's ambiguity, from the id side: the shipped catalog carries several cards for one
+   * printed name at DIFFERENT costs. The map picks the LOWEST id — mirroring the engine's own choice
+   * of representative copy — so the face shown is the design the engine would price.
+   *
+   * **This map is display-only.** Nothing reads a cost through it; that is exactly why two designs
+   * disagreeing on price is harmless here (the cost comes from the offered command's own payment,
+   * `live/technologyCost.ts`). If a future change starts pricing through this map, this comment and
+   * `technologyCost`'s own tests are the two places that say why it must not.
+   */
+  it('picks the LOWEST CardId when one techName has several copies at different costs', () => {
+    const projected = projectCatalog(
+      technologyCatalog([techCard(77, 'Cloaking Field', 0, 2), techCard(42, 'Cloaking Field', 0, 1)]),
+    )
+    expect(projected.technologyCardIds?.['Cloaking Field']).toBe(cardId(42))
+  })
+
+  it('mock mode carries an empty map (the Technology page is live-only, doc 10 §10)', () => {
+    expect(mockCatalog.technologyCardIds).toEqual({})
+  })
+})
+
+describe('projectCatalog — play-area technology CardIds (doc 10 §9.2 item 3)', () => {
+  /**
+   * `LocalPlayerState.playAreaTechnologies` (a NEW field, Stream H3) carries `CardId`s straight
+   * off the wire — `<TechnologiesInPlay>` feeds them directly into `<Card id={…}>`, reading through
+   * the SAME `Catalog.cards` map every other card kind already shares. Unlike event cards
+   * (`uiEventCardId`/`EVENT_CARD_ID_OFFSET`), a technology `CardId` needs no namespacing: it
+   * arrives in the same `catalog.raw.cards` list as combat cards, with its own native id, so this
+   * pins that a play-area technology's id (a) resolves to a real `CardDef` and (b) can never
+   * collide with the namespaced event range.
+   */
+  it('a technology CardId resolves to exactly one CardDef, with no collision against combat/event ids', () => {
+    const c = projectCatalog(catalog)
+    // id 31 = 'Bunker', a TechnologyCard riding in RAYNOR's factionCardPool right behind combat
+    // card 30 — the same shared pool entry, but a completely distinct CardId, resolving to its
+    // own CardDef through the ordinary flat `cards` map (no offset, no second lookup).
+    expect(c.cards[cardId(31)]).toMatchObject({ id: 31, name: 'Bunker' })
+    expect(cardId(31)).not.toBe(cardId(30)) // distinct from the combat card sharing its pool entry
+    expect(31).toBeLessThan(EVENT_CARD_ID_OFFSET) // distinct namespace from any event-card id
+  })
+})
+
+// ── Iteration 6, Stream J6 (doc `.../iteration6/12-inventory-overlay.md` §7.2, doc
+// `.../iteration6/13-upstream-and-mirror-work.md` §2) — CardId-exact technology pricing, and the
+// per-faction technology roster the Inventory's "Available" area reads.
+
+describe('projectCatalog — CardDef.cost, keyed by CardId not name (doc 13 §2)', () => {
+  it('projects a technology card`s printed cost onto CardDef.cost', () => {
+    const c = projectCatalog(catalog)
+    // id 31 = 'Bunker', cost {mineral: 1, gas: 0} in the sample catalog.
+    expect(c.cards[cardId(31)]!.cost).toEqual({ crystal: 1, gas: 0 })
+  })
+
+  it('leaves cost undefined for combat/reinforcement cards — they carry no printed resource cost', () => {
+    const c = projectCatalog(catalog)
+    expect(c.cards[cardId(5)]!.cost).toBeUndefined() // 'Assault', a Standard combat card
+    expect(c.cards[cardId(8)]!.cost).toBeUndefined() // 'Backup', a Reinforcement card
+  })
+
+  it('prices two SAME-NAMED technology designs DIFFERENTLY, by their own CardId — the Cloaking Field trap', () => {
+    const c = projectCatalog(technologyCatalog([techCard(42, 'Cloaking Field', 0, 1), techCard(77, 'Cloaking Field', 0, 2)]))
+    expect(c.cards[cardId(42)]!.cost).toEqual({ crystal: 0, gas: 1 })
+    expect(c.cards[cardId(77)]!.cost).toEqual({ crystal: 0, gas: 2 })
+    // Unlike `technologyCardIds` (display-only, lowest-id-per-name), THIS field disagrees between
+    // the two ids on purpose — that disagreement is the whole point.
+    expect(c.cards[cardId(42)]!.cost).not.toEqual(c.cards[cardId(77)]!.cost)
+  })
+})
+
+describe('projectCatalog — factionTechnologyCardIds (doc 12 §7.3)', () => {
+  it('lists RAYNOR`s own technology CardIds — a scan of factionCardPool filtered to TechnologyCard', () => {
+    const c = projectCatalog(catalog)
+    // RAYNOR's pool is [30 (combat), 31 (Bunker, technology)] in the sample catalog.
+    expect(c.factionTechnologyCardIds?.RAYNOR).toEqual([cardId(31)])
+  })
+
+  it('never includes a combat card id, even though it shares the same pool entry', () => {
+    const c = projectCatalog(catalog)
+    expect(c.factionTechnologyCardIds?.RAYNOR).not.toContain(cardId(30))
+  })
+
+  it('a faction absent from factionCardPool is simply absent from the map — never a guessed empty array', () => {
+    const c = projectCatalog(catalog)
+    expect(c.factionTechnologyCardIds?.KERRIGAN).toBeUndefined()
+  })
+
+  it('mock mode carries an empty map (the Inventory Technology page is live-only, doc 12 §8)', () => {
+    expect(mockCatalog.factionTechnologyCardIds).toEqual({})
   })
 })

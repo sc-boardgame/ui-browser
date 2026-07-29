@@ -1,7 +1,13 @@
 import { describe, it, expect } from 'vitest'
-import { buildingCost, itemCost, moduleCost, totalCost, unitCostFromTracks } from './buildCost'
+import { buildingCost, itemCost, moduleCost, technologyCost, totalCost, unitCostFromTracks } from './buildCost'
 import type { BuildItem } from './buildCost'
-import type { BuildingCatalogEntry, BuildingTrack, ModuleCatalogEntry, RaceBuildCosts } from '../../engine/types'
+import type {
+  BuildingCatalogEntry,
+  BuildingTrack,
+  ModuleCatalogEntry,
+  RaceBuildCosts,
+  ResourceCost,
+} from '../../engine/types'
 import { moduleCatalogKey, unitDefId } from '../../engine/types'
 
 // A small, hand-built two-track fixture (deliberately independent of the mock/live catalogs —
@@ -148,5 +154,136 @@ describe('totalCost', () => {
       { kind: 'base' }, // {2,0}
     ]
     expect(totalCost(items, tracks, raceCosts, buildings, modules)).toEqual({ crystal: 4, gas: 1 })
+  })
+})
+
+// ── Iteration 6, Stream H2 (doc `.../iteration6/10-technology-purchase.md` §5) ──────────────────
+//
+// The one cost in this module that is NOT catalog data. `technologies` is a `techName ->
+// ResourceCost` map derived from the OFFERED `PurchaseTechnology` commands' own payments
+// (`live/technologyCost.ts`) — deliberately handed IN rather than looked up, because a technology's
+// NAME does not determine its price.
+
+/** Two DIFFERENT seats' offered-cost maps for the same printed name — doc 10 §5's shipped
+ *  `Cloaking Field` case (two distinct designs at 0m/1g and 0m/2g). */
+const cheapSeatTechnologies: Record<string, ResourceCost> = { 'Cloaking Field': { crystal: 0, gas: 1 } }
+const dearSeatTechnologies: Record<string, ResourceCost> = { 'Cloaking Field': { crystal: 0, gas: 2 } }
+
+const technologies: Record<string, ResourceCost> = {
+  'Stim Packs': { crystal: 1, gas: 1 },
+  Burrow: { crystal: 0, gas: 2 },
+}
+
+describe('technologyCost', () => {
+  it('reads the offered cost for a technology currently on offer', () => {
+    expect(technologyCost('Stim Packs', technologies)).toEqual({ crystal: 1, gas: 1 })
+  })
+
+  it('degrades to {0,0} for a name not on offer (never throws — this module house rule)', () => {
+    expect(technologyCost('Yamato Gun', technologies)).toEqual({ crystal: 0, gas: 0 })
+    expect(technologyCost('Stim Packs', {})).toEqual({ crystal: 0, gas: 0 })
+  })
+
+  /**
+   * The regression this test exists to catch is someone "simplifying" the offered-cost map into a
+   * catalog lookup by name. The same name resolves to two different costs here — which is only
+   * possible because the answer comes from the offer, not from the name.
+   */
+  it('resolves two same-named technologies to their OWN offered costs (the Cloaking Field case)', () => {
+    expect(technologyCost('Cloaking Field', cheapSeatTechnologies)).toEqual({ crystal: 0, gas: 1 })
+    expect(technologyCost('Cloaking Field', dearSeatTechnologies)).toEqual({ crystal: 0, gas: 2 })
+  })
+})
+
+/**
+ * The SECOND pricing source (reported live: *"technology cards do not seem to have their correct
+ * cost when placed into the staging area"*). A technology staged from the Inventory has no `legal`
+ * offer behind it — that page is browsable with no Research order open at all — so the offered map
+ * above is empty for it and the staged card used to price at a flat `{0, 0}`. With the copy's exact
+ * `CardId` carried along on the drag, the catalog can answer instead.
+ *
+ * This is NOT the by-name catalog lookup doc 10 §5 rules out: a `CardId` names ONE physical printed
+ * design, so its cost is exact — the same argument `technologyInventory.ts` already makes for the
+ * Inventory's own readouts.
+ */
+const cardCosts: Record<number, { cost?: ResourceCost }> = {
+  42: { cost: { crystal: 0, gas: 1 } }, // the cheap Cloaking Field design
+  77: { cost: { crystal: 0, gas: 2 } }, // the dear one, same printed name
+  50: {}, // a card the catalog carries but prices nowhere
+}
+
+describe('technologyCost — the CardId fallback', () => {
+  it('prices by CardId when no offer exists for the name', () => {
+    expect(technologyCost('Cloaking Field', {}, 42, cardCosts)).toEqual({ crystal: 0, gas: 1 })
+    expect(technologyCost('Cloaking Field', {}, 77, cardCosts)).toEqual({ crystal: 0, gas: 2 })
+  })
+
+  it('prefers the OFFERED payment when one exists — the engine`s own published answer wins', () => {
+    // Same CardId, but an offer is open at a different price: the offer is authoritative.
+    expect(technologyCost('Cloaking Field', dearSeatTechnologies, 42, cardCosts)).toEqual({ crystal: 0, gas: 2 })
+  })
+
+  it('degrades to {0,0} for an unknown CardId, or one the catalog prices nowhere', () => {
+    expect(technologyCost('Cloaking Field', {}, 999, cardCosts)).toEqual({ crystal: 0, gas: 0 })
+    expect(technologyCost('Nuke', {}, 50, cardCosts)).toEqual({ crystal: 0, gas: 0 })
+  })
+
+  it('is unchanged when no CardId travels with the item (the offer-driven Technology page)', () => {
+    expect(technologyCost('Cloaking Field', {}, undefined, cardCosts)).toEqual({ crystal: 0, gas: 0 })
+  })
+})
+
+describe('itemCost / totalCost — a technology priced by its own CardId', () => {
+  it('prices a staged Inventory technology with no offer open at all', () => {
+    const item: BuildItem = { kind: 'technology', technologyId: 'Cloaking Field', technologyCardId: 77 }
+    expect(itemCost(item, tracks, raceCosts, buildings, modules, {}, cardCosts)).toEqual({ crystal: 0, gas: 2 })
+    expect(totalCost([item], tracks, raceCosts, buildings, modules, {}, cardCosts)).toEqual({ crystal: 0, gas: 2 })
+  })
+
+  it('still reports {0,0} without the card map — the pre-fix behaviour, now only when nothing can answer', () => {
+    const item: BuildItem = { kind: 'technology', technologyId: 'Cloaking Field', technologyCardId: 77 }
+    expect(itemCost(item, tracks, raceCosts, buildings, modules)).toEqual({ crystal: 0, gas: 0 })
+  })
+})
+
+describe('itemCost / totalCost — kind: technology', () => {
+  it('prices a parked technology from the offered-cost map', () => {
+    const item: BuildItem = { kind: 'technology', technologyId: 'Stim Packs' }
+    expect(itemCost(item, tracks, raceCosts, buildings, modules, technologies)).toEqual({ crystal: 1, gas: 1 })
+  })
+
+  it('the two same-named designs price differently through itemCost too', () => {
+    const item: BuildItem = { kind: 'technology', technologyId: 'Cloaking Field' }
+    expect(itemCost(item, tracks, raceCosts, buildings, modules, cheapSeatTechnologies)).toEqual({ crystal: 0, gas: 1 })
+    expect(itemCost(item, tracks, raceCosts, buildings, modules, dearSeatTechnologies)).toEqual({ crystal: 0, gas: 2 })
+  })
+
+  // The trailing parameter is optional so every pre-existing call site compiles and behaves
+  // unchanged; omitting it is exactly the "no offer known" case, which degrades to zero.
+  it('omitting the technologies map degrades a technology to {0,0} and leaves every other kind alone', () => {
+    expect(itemCost({ kind: 'technology', technologyId: 'Stim Packs' }, tracks, raceCosts, buildings, modules)).toEqual({
+      crystal: 0,
+      gas: 0,
+    })
+    expect(itemCost({ kind: 'base' }, tracks, raceCosts, buildings, modules)).toEqual({ crystal: 2, gas: 0 })
+  })
+
+  it('sums a technology alongside the other kinds', () => {
+    const items: BuildItem[] = [
+      { kind: 'technology', technologyId: 'Burrow' }, // {0,2}
+      { kind: 'worker' }, // {1,0}
+    ]
+    expect(totalCost(items, tracks, raceCosts, buildings, modules, technologies)).toEqual({ crystal: 1, gas: 2 })
+  })
+
+  /**
+   * Doc 10 §5.0: `PurchaseTechnology` carries no `useSpecialDiscount` field at all, and
+   * `ResearchDecider` prices it through the no-discount `classifyPayment` overload — so nothing
+   * here may ever subtract from a technology's cost. Pinned as an equality rather than left as a
+   * review note.
+   */
+  it('never discounts: the cost out is exactly the cost the offer named', () => {
+    const item: BuildItem = { kind: 'technology', technologyId: 'Stim Packs' }
+    expect(itemCost(item, tracks, raceCosts, buildings, modules, technologies)).toEqual(technologies['Stim Packs'])
   })
 })

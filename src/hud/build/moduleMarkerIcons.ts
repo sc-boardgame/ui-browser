@@ -17,8 +17,8 @@
  * `zerg/theovermind|queenofblades/marker/modules/`) — matching `MOD-BG-020` (Zerg have no Supply
  * module in the real rules). That is a REAL SIGNAL this resolver must encode, not paper over:
  * `moduleMarkerFile('zerg', 'SUPPLY')` returns `''` rather than a guessed/fallback filename, same
- * degrade-gracefully shape every other resolver here has (`buildingMarkerFile`,
- * `buildingMarkerFileForLevel`) — the caller falls back to a text label.
+ * degrade-gracefully shape `buildTrackIcons.ts`'s `buildingMarkerFileForLevel` has — the caller
+ * falls back to a text label.
  *
  * `ModuleType` below is a LOCAL copy of the wire `sc-console/core` type's three base-game members
  * (`projectView.ts`'s import, mirrored) — this module lives under `src/hud/build/**`, which
@@ -74,7 +74,7 @@ function raceModuleKey(race: Race, moduleType: ModuleType): string {
  * `(race, moduleType)` -> the module-marker jpg filename, or `''` when that race prints no marker
  * art for that type (currently only Zerg's Supply module) or `moduleType` is unrecognized. Never
  * throws — the caller falls back to a text label for an empty result, matching
- * `buildingMarkerFile`'s degrade-gracefully convention. Never called for a Brood War module type
+ * `buildTrackIcons.ts`'s degrade-gracefully convention. Never called for a Brood War module type
  * (`assistmodule`/`offensivemodule`/`defensivemodule`): those have no `ModuleType` member at all
  * in the base-game wire contract, so there is nothing for a caller to pass here.
  */

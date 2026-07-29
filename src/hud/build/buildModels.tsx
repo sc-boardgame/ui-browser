@@ -23,6 +23,10 @@
  *    faction-color material on the same `coin8.obj` geometry, stood upright specifically to avoid
  *    looking like a flat disc without a texture to distinguish its two faces) — now that the real
  *    `transport.jpg` texture is available, the coin can just lie flat like it does on the map.
+ *  - technology: a `CardMarker` — a flat, ground-lying quad carrying the whole card face at its own
+ *    printed aspect. NOT a `PackedMarker`, which is what shipped and which produced a half-card
+ *    stretched onto a square; see that component's own header for exactly why the square model's
+ *    authored UV makes it the wrong surface for a full-bleed card image.
  *  - building/module/base (Iteration 5, Stream 8 part C — doc 09 §3.4/§4/§11.2 known-item): a
  *    `PackedMarker` — see that component's own header for the full reasoning, but in short: these
  *    three families are RAW, two-sided marker scans (a front view stacked over a back view in one
@@ -37,8 +41,15 @@
  *    09 §3.4/`moduleMarkerIcons.ts` flagged: painting a two-sided scan onto a model's UVs is only
  *    the known defect when the UV is REASSIGNED to a naive full-bleed mapping (`useZAxisMarkerModel
  *    .ts`'s own fix for a genuinely single-faced family) — here the UV is left untouched, which is
- *    the fix, not the bug. See `10-known-limitations.md` for what's still NOT verified here (which
- *    of the two faces ends up visibly "up" was not confirmed against a running renderer).
+ *    the fix, not the bug.
+ *
+ *    **[fix(hud): module/base art rendered upside down]** `13-build-modal.md` §13.12 flagged this
+ *    exact spot as unverified against a running renderer ("a cosmetic follow-up if wrong (a
+ *    one-line rotation)") — confirmed live: the SQUARE model's front face (module/base — see
+ *    `packedMarkerOrientation.ts`'s `packedMarkerYRotation`) renders rotated 180° from upright.
+ *    Buildings (the TRAPEZOID model) are deliberately UNCHANGED — a different model/UV, and not
+ *    part of the report. Kept in its own module rather than defined here — see that file's own
+ *    header for why (this file's Fast-Refresh-only-exports-components convention).
  */
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import * as THREE from 'three'
@@ -50,11 +61,13 @@ import { baseMarkerArt } from '../../scene/map/tokens/baseMarkerAssets'
 import { useBaseMarkerModel } from '../../scene/map/tokens/useBaseMarkerModel'
 import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
 import { UNIT_MODEL_HEIGHT } from '../../scene/sceneConstants'
+import { CARD_ASPECT } from '../common/cardGeometry'
 import { factionWorkerIconArt, buildingMarkerArt, moduleMarkerArt } from './buildAssets'
 import { buildingMarkerFileForLevel } from './buildTrackIcons'
 import { moduleMarkerFile } from './moduleMarkerIcons'
 import type { ModuleType } from './moduleMarkerIcons'
 import type { PlacedItemKind } from './buildComposition'
+import { packedMarkerYRotation } from './packedMarkerOrientation'
 
 const TRAPEZOID_MODEL_URL = '/assets/models/Trapezoid.obj'
 const SQUARE_MODEL_URL = '/assets/models/square.obj'
@@ -118,6 +131,99 @@ function WorkerMarker({ leaderSlug, position }: { leaderSlug: LeaderSlug; positi
   )
 }
 
+/** A parked technology card's on-screen WIDTH (world units) before `stagingModelScale` is applied.
+ *  Sized off the same `UNIT_MODEL_HEIGHT` reference `WORKER_MARKER_WIDTH` uses, so the two flat
+ *  families are proportioned against one number rather than two independently-tuned ones. Height is
+ *  derived from the loaded texture's own aspect (falling back to the printed `CARD_ASPECT`), never
+ *  assumed square. */
+const CARD_MARKER_WIDTH = UNIT_MODEL_HEIGHT * 1.1
+
+/**
+ * A flat, ground-lying quad showing a whole CARD face at its own printed aspect — the parked
+ * technology's renderer.
+ *
+ * **Why not `PackedMarker` on `square.obj`, which is what shipped** (reported live: *"they are
+ * displayed upside down and cropped in the staging area — looks like zoomed in on the card, the
+ * card is not fully visible"*). That path is correct for the module/base/building marker families
+ * and wrong for a card, for a reason specific to the model: `square.obj` is authored with a PACKED
+ * UV — its top and bottom geometric faces each map to one HALF of a front-over-back marker scan
+ * (see `useBaseMarkerModel.ts`'s header, which is why that hook deliberately preserves the authored
+ * `uv` rather than reassigning a full-bleed one). Painting a whole-card image onto it therefore
+ * shows one half of the card, stretched from the card's tall 1354×2089 shape onto a square face —
+ * exactly the reported "zoomed in and cropped" — with its orientation decided by the marker UV, not
+ * by the card. A technology card is not a two-sided token: it is one full-bleed image, so it needs
+ * a full-bleed quad, which is what this is.
+ *
+ * The transform mirrors `WorkerMarker` above exactly (`rotation={[-Math.PI / 2, 0, 0]}`, so the
+ * quad lies on the ground plane and the texture's top edge points AWAY from the camera — i.e. up
+ * the screen under the Staging camera's top-down view). `MeshBasicMaterial`, like `WorkerMarker`
+ * and unlike `PackedMarker`'s lit `MeshStandardMaterial`: printed rules text should read at full
+ * contrast rather than being shaded by the rig. Texture loading follows the same
+ * load/dispose-on-unmount-or-url-change effect every other texture consumer here uses.
+ */
+function CardMarker({
+  textureUrl,
+  fallbackColor,
+  position,
+}: {
+  textureUrl: string | null
+  fallbackColor: string
+  position?: [number, number, number]
+}) {
+  const material = useMemo(
+    () => new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, color: fallbackColor }),
+    // Deliberately not re-created when `fallbackColor` changes after mount — mirrors
+    // `PackedMarker`'s own identical choice.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
+  // width / height. Starts at the PRINTED card ratio so an un-loaded (or art-less) card is already
+  // card-shaped rather than briefly square; corrected to the real image's own ratio once loaded.
+  const [aspect, setAspect] = useState(1 / CARD_ASPECT)
+
+  useEffect(() => {
+    if (!textureUrl) return
+    let disposed = false
+    let texture: THREE.Texture | null = null
+    const loader = new THREE.TextureLoader()
+    loader.load(textureUrl, (tex) => {
+      if (disposed) {
+        tex.dispose()
+        return
+      }
+      tex.colorSpace = THREE.SRGBColorSpace
+      tex.anisotropy = 4
+      texture = tex
+      material.map = tex
+      material.color.set('#ffffff')
+      material.needsUpdate = true
+      const { width, height } = tex.image as { width: number; height: number }
+      if (width > 0 && height > 0) setAspect(width / height)
+    })
+    return () => {
+      disposed = true
+      if (texture) {
+        material.map = null
+        texture.dispose()
+      }
+      material.color.set(fallbackColor)
+      material.needsUpdate = true
+    }
+  }, [textureUrl, material, fallbackColor])
+  useEffect(() => () => material.dispose(), [material])
+
+  const width = CARD_MARKER_WIDTH
+  const height = width / aspect
+
+  return (
+    <group position={position} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh material={material}>
+        <planeGeometry args={[width, height]} />
+      </mesh>
+    </group>
+  )
+}
+
 /**
  * A "packed two-face marker" — building/module/base's shared parking-canvas renderer (see this
  * file's header for why painting the RAW two-sided scan onto `Trapezoid.obj`/`square.obj` is
@@ -137,11 +243,16 @@ function PackedMarker({
   textureUrl,
   fallbackColor,
   position,
+  rotationY = 0,
 }: {
   modelUrl: string
   textureUrl: string | null
   fallbackColor: string
   position?: [number, number, number]
+  /** [fix(hud): module/base art rendered upside down] Radians around Y — see `packedMarkerYRotation`
+   *  above. Defaults to `0` (the shipped, unrotated orientation), so a caller that never passes it
+   *  is unaffected. */
+  rotationY?: number
 }) {
   const geometry = useBaseMarkerModel(modelUrl)
   const material = useMemo(
@@ -188,7 +299,7 @@ function PackedMarker({
   useEffect(() => () => material.dispose(), [material])
 
   return (
-    <group position={position}>
+    <group position={position} rotation={[0, rotationY, 0]}>
       <mesh geometry={geometry} material={material} />
     </group>
   )
@@ -234,6 +345,7 @@ export function ModelView({
   buildingName,
   level,
   moduleType,
+  technologyArt,
 }: {
   kind: PlacedItemKind
   unitDefId?: string
@@ -255,6 +367,15 @@ export function ModelView({
   level?: number
   /** `kind: 'module'` only — which of the three base-game module types. */
   moduleType?: ModuleType
+  /** `kind: 'technology'` only (Iteration 6, doc 10 §4/§8) — the resolved on-disk card art, when a
+   *  verified one exists. Supplied by `StagingCanvas`'s `ParkedItem` (Stream H4, doc 10 §8.0),
+   *  which resolves `item.technologyId` (a `techName`) through `catalog.technologyCardIds` to a
+   *  `CardId`, then that id's `art` off `catalog.cards` — the same `technologyCardArtById` lookup
+   *  `projectCatalog.ts` merges into every card's `art`. A design with no verified manifest entry,
+   *  or mock mode (which has no live catalog scan), still resolves to `undefined` here, and the
+   *  `technology` branch below renders the untextured faction-colored model rather than a guessed
+   *  (possibly broken) image — never a regression, only ever an upgrade over the placeholder. */
+  technologyArt?: string
 }) {
   if (kind === 'transport') {
     return (
@@ -277,7 +398,13 @@ export function ModelView({
     const url = file ? buildingMarkerArt(leaderSlug, file) : null
     return (
       <Suspense fallback={null}>
-        <PackedMarker modelUrl={TRAPEZOID_MODEL_URL} textureUrl={url} fallbackColor={color} position={position} />
+        <PackedMarker
+          modelUrl={TRAPEZOID_MODEL_URL}
+          textureUrl={url}
+          fallbackColor={color}
+          position={position}
+          rotationY={packedMarkerYRotation('building')}
+        />
       </Suspense>
     )
   }
@@ -286,7 +413,13 @@ export function ModelView({
     const url = file ? moduleMarkerArt(leaderSlug, file) : null
     return (
       <Suspense fallback={null}>
-        <PackedMarker modelUrl={SQUARE_MODEL_URL} textureUrl={url} fallbackColor={color} position={position} />
+        <PackedMarker
+          modelUrl={SQUARE_MODEL_URL}
+          textureUrl={url}
+          fallbackColor={color}
+          position={position}
+          rotationY={packedMarkerYRotation('module')}
+        />
       </Suspense>
     )
   }
@@ -297,8 +430,28 @@ export function ModelView({
           modelUrl={SQUARE_MODEL_URL}
           textureUrl={baseMarkerArt(leaderSlug)}
           fallbackColor={color}
+          rotationY={packedMarkerYRotation('base')}
           position={position}
         />
+      </Suspense>
+    )
+  }
+  if (kind === 'technology') {
+    // [reported live: a staged technology renders upside down and cropped] A technology is a CARD,
+    // not a packed two-face marker, so it gets `<CardMarker>` — a flat quad at the card's own
+    // printed aspect — instead of `<PackedMarker>` on `square.obj`. See `CardMarker`'s own header
+    // for exactly why the square model was wrong for it (in short: that model's authored UV maps
+    // each of its two faces to one HALF of a packed front/back scan, so a whole-card image gets
+    // half of itself stretched onto a square).
+    //
+    // **ART SEAM (Stream H4, doc 10 §8.0), unchanged by that swap.** `textureUrl` is
+    // `technologyArt ?? null` — `StagingCanvas`'s `ParkedItem` resolves and threads it through
+    // (see this prop's own doc comment above). A design with no verified art (or mock mode) still
+    // passes `undefined`, and the `null` branch renders a plain faction-colored card-shaped quad
+    // with NO texture load attempted at all — never a broken image (hookup guide §1.4).
+    return (
+      <Suspense fallback={null}>
+        <CardMarker textureUrl={technologyArt ?? null} fallbackColor={color} position={position} />
       </Suspense>
     )
   }

@@ -14,7 +14,7 @@
   gap: 3px;
 }
 
-/* Build-command PROTOTYPE trigger — opens the building + parking-space overlay (client-only). */
+/* Build-command PROTOTYPE trigger — opens the building + staging overlay (client-only). */
 .hud-buildable-units__open-build {
   flex-shrink: 0;
   padding: 6px 10px;

@@ -3,9 +3,16 @@
  * expanded (`unitInstances.ts`'s `expandUnitInstances`) into `count` individual
  * `<UnitModel>` instances — no more one-model-plus-count-label per group: a group of 3
  * marines renders THREE marine models. A pointer-down on ANY instance begins a token drag
- * (uiStore.drag) at GROUP granularity (moving individual units isn't modeled in gameStore)
- * and stops propagation so it does NOT start a pan. All instances of the group being dragged
- * hide here — the floating copy lives in <DragLayer/>.
+ * (uiStore.drag) and stops propagation so it does NOT start a pan.
+ *
+ * [Iter. 6, A1 — per-unit drag identity] `uiStore.drag` still names the GROUP (`entityId`) —
+ * moving individual units still isn't modeled in `gameStore` — but in LIVE mode it also carries
+ * `memberIndex`, the dragged instance's position within its own group
+ * (`UnitInstance.indexInGroup`). `commandBridge.ts`'s `matchUnitDrop` reads it to narrow the
+ * candidate set to the ONE dragged unit's `MoveUnit`/`TransportUnit`, instead of opening a
+ * chooser with one row per group member. `memberIndex` is deliberately left UNSET in mock mode
+ * (doc 02 §2.3), so only the ONE dragged instance hides below in live mode; mock keeps hiding
+ * the whole group, byte-identical to before. The floating copy lives in <DragLayer/>.
  *
  * Iteration 2: units live in AREAS, not a single band. Each group's instances render at its
  * OWN `areaIndex` area centroid (the per-area assignment is real data on `UnitGroup`, updated
@@ -43,6 +50,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import type { PlanetId, UnitGroup } from '../../../engine/types'
 import { useGameStore } from '../../../state/gameStore'
 import { useUiStore } from '../../../state/uiStore'
+import { useIsLiveMode } from '../../../live/liveReact'
 import {
   TOKEN_Y,
   UNIT_AREA_BOUNDS_RADIUS,
@@ -72,6 +80,7 @@ export function UnitGroupTokens({
 }) {
   const drag = useUiStore((s) => s.drag)
   const setDrag = useUiStore((s) => s.setDrag)
+  const live = useIsLiveMode()
   const freePositions = useGameStore((s) => s.unitFreePositions)
   const catalogUnits = useGameStore((s) => s.catalog.units)
   const buildTracks = useGameStore((s) => s.catalog.buildTracks)
@@ -125,11 +134,30 @@ export function UnitGroupTokens({
         )
 
         return instances.map((inst, i) => {
-          if (drag?.entityId === inst.groupId) return null // being dragged -> shown in DragLayer
+          // Hide the instance(s) being dragged — they're rendered by <DragLayer/> instead. In
+          // live mode exactly ONE unit is in flight, so only that instance hides and the rest of
+          // the stack stays on the board (which is now the truth: the command moves one unit).
+          // In mock, memberIndex is unset and the whole group hides, byte-identical to before.
+          if (
+            drag?.entityId === inst.groupId &&
+            (drag.memberIndex === undefined || drag.memberIndex === inst.indexInGroup)
+          ) {
+            return null
+          }
           const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
             if (e.button !== 0) return
             e.stopPropagation() // do not start a pan / planet focus
-            setDrag({ entityId: inst.groupId, kind: 'unitGroup', fromPlanet: planetId })
+            setDrag({
+              entityId: inst.groupId,
+              kind: 'unitGroup',
+              fromPlanet: planetId,
+              fromAreaIndex: area.index,
+              // [Iter. 6, F] The press point `useDragToken`'s pointer-up compares a release
+              // against for the click-vs-drag-miss split — see `DragState.pressScreen`'s doc
+              // comment (uiStore.ts).
+              pressScreen: { x: e.clientX, y: e.clientY },
+              ...(live ? { memberIndex: inst.indexInGroup } : {}),
+            })
           }
           const off = relaxed.get(`${inst.groupId}-${i}`)!
           const visuals = ownerVisuals(inst.ownerId)

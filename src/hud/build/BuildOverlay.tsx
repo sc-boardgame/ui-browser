@@ -1,10 +1,10 @@
 /**
  * Parent of the two coordinated build modals — the single component a trigger mounts. When
  * `buildStore.open` is true it renders BOTH modals together (per the brief they open as a pair):
- * the building modal far-RIGHT and the parking-space modal CENTER-TOP, wrapped in a
- * `<BuildDragProvider>` so a tile dragged out of the building modal can be dropped into the parking
- * space (they live in separate `<Modal>` portals, bridged by the drag controller + the
- * `parkingDropTarget` singleton).
+ * the building modal far-RIGHT and the staging modal CENTER-TOP, wrapped in a
+ * `<BuildDragProvider>` so a tile dragged out of the building modal can be dropped into the staging
+ * area (they live in separate `<Modal>` portals, bridged by the drag controller + the
+ * `stagingDropTarget` singleton).
  *
  * Both `<Modal>`s use `dismissOnClickAway={false}` + `dismissOnEscape={false}` (brief requirement)
  * so neither closes the other, and interacting with the map behind them doesn't close them — only
@@ -36,16 +36,50 @@
  *
  * [Iteration 5, Stream 8 part B — docs .../iteration5/09 §1/§2.1] **Live mode only** (§8): the
  * overlay's visible PAGE is derived from the live wire view's `Frame.BuildFrame.step`
- * (`useBuildPage()`, never a local page counter), and a step CHANGE — from anywhere, not just this
- * session's own Next-step click — clears the cart/pending placement/staged workers
+ * (`useOverlayPage()`, never a local page counter), and a step CHANGE — from anywhere, not just
+ * this session's own Next-step click — clears the cart/pending placement/staged workers
  * (`buildStepFlow.handleBuildStepChange`). `prevPageRef` is seeded with the FIRST observed page (at
  * mount) rather than `null`, so mounting on an already-open step never fires a spurious clear —
  * `buildStore.openOverlay`'s own "cart deliberately NOT cleared on open" contract (above) stays
  * true in live mode too; only a REAL transition clears. A transition INTO "no BuildFrame at all"
  * (the order closed, doc 09 §1's "no BuildFrame came back") also closes the overlay — the same
- * effect, not a second one. Mock mode is untouched: `useBuildPage()` returns `null` unconditionally
- * there (gated at the hook's own entry via `useIsLiveMode()`, per hookup guide §3.4), so
- * `handleBuildStepChange(null, null, ...)` is always a no-op and this effect never fires.
+ * effect, not a second one. Mock mode is untouched: `useOverlayPage()` returns `null`
+ * unconditionally there (gated at the hook's own entry via `useIsLiveMode()`, per hookup guide
+ * §3.4), so `handleBuildStepChange(null, null, ...)` is always a no-op and this effect never fires.
+ *
+ * [Iteration 6, Stream D1 — docs .../iteration6/06-build-resource-modal-fixes.md §1] The SAME
+ * effect now also OPENS the overlay: `buildOverlayLifecycleAction(prev, page, changed)` is the
+ * mirror image of the close rule above — a real transition FROM no page TO a page (a fresh Build
+ * order just opened for this viewer) calls `openOverlay()`, and the resource detail modal comes
+ * along for free via the effect just above (it reacts to `open` becoming `true`). This component
+ * is mounted unconditionally by its parent (`hud/bottom/BuildableUnits.tsx` renders `<BuildOverlay
+ * />` as a plain sibling, never behind an `if`), which is what lets this effect run and observe a
+ * step CHANGE even while the overlay itself is currently closed — the precondition an auto-*open*
+ * needs that an auto-*close* (already open, by definition) never had to worry about. Steady state
+ * never re-fires either branch: dismissing the overlay with its own `×` while the order stays open
+ * does not change `page`, so `changed` stays `false` — this is the property that keeps the `×`
+ * able to actually dismiss the overlay instead of having it spring back on the next render. See
+ * `buildOverlayLifecycleAction`'s own doc comment (`buildStepFlow.ts`) for the full account,
+ * including the documented, deliberate non-firing on a browser reload mid-Build-order (the
+ * `prevPageRef` seeding above already covers why).
+ *
+ * [Iteration 6, Stream H1 — docs .../iteration6/10-technology-purchase.md §2] `useOverlayPage()`
+ * (renamed from `useBuildPage()`) now ALSO derives a page from a Research order's own `TECHNOLOGY`
+ * step, so this same auto-open/clear-on-change machinery opens/closes the overlay for a Research
+ * order with no changes needed here — the effects above are keyed purely on the derived `page`
+ * value, never on which frame kind produced it. This file renders only `BuildingModal`'s three
+ * Build-page bodies; the Technology page body is a sibling stream's addition (doc 10 §3).
+ *
+ * [Iteration 6, Stream I-a — docs .../iteration6/11-strategy-payment.md §2–§4] `useOverlayPage()`
+ * widens a THIRD time, to `'STRATEGY'` (derived from a `RegroupingFrame`, not any order — see
+ * `buildStepFlow.ts`'s header) — the SAME auto-open/auto-close/clear-on-change machinery above
+ * fires identically for it, with zero new lifecycle code. The one thing this component DOES
+ * special-case: the staging modal is NOT mounted for `'STRATEGY'` (below) — Industrial
+ * Strategy buys nothing, so there is no cart to park in it, and its own Requested/Available cost
+ * readout would show a misleading `0/0` (it sums `buildStore.items`, which stays empty on this
+ * page) rather than the card's actual printed cost. The resource modal still opens automatically
+ * via the effect above (unconditional on which page), which is the ONLY modal doc 11 §3's
+ * recommended shape actually needs beside the Building modal's own cost readout.
  */
 import { useEffect, useRef } from 'react'
 import { Modal } from '../common/Modal'
@@ -57,17 +91,18 @@ import { PLACEMENT_DRAG_MODAL_CLASS } from './placementModalClass'
 import { factionColorFromHeroArt, leaderSlugFromHeroArt, RACE_BY_SLUG } from '../../state/factions'
 import { useBuildStore } from './buildStore'
 import { availableBuildTracks } from './buildAvailability'
-import { useBuildPage } from '../../live/liveReact'
-import { handleBuildStepChange } from '../../live/buildStepFlow'
+import { useOverlayPage } from '../../live/liveReact'
+import { buildOverlayLifecycleAction, handleBuildStepChange } from '../../live/buildStepFlow'
 import { BuildDragProvider } from './BuildDragContext'
 import { BuildingModal } from './BuildingModal'
-import { ParkingSpaceModal } from './ParkingSpaceModal'
-import { BUILDING_PLACEMENT, PARKING_PLACEMENT } from './buildLayout'
+import { StagingModal } from './StagingModal'
+import { INVENTORY_PLACEMENT, STAGING_PLACEMENT } from './buildLayout'
 import './BuildOverlay.css'
 
 export function BuildOverlay() {
   const open = useBuildStore((s) => s.open)
   const closeOverlay = useBuildStore((s) => s.closeOverlay)
+  const openOverlay = useBuildStore((s) => s.openOverlay)
 
   const players = useGameStore((s) => s.players)
   const localPlayerId = useGameStore((s) => s.localPlayerId)
@@ -83,16 +118,32 @@ export function BuildOverlay() {
   const placementDragging = usePlacementStore((s) => s.drag !== null)
   const dragClass = placementDragging ? PLACEMENT_DRAG_MODAL_CLASS : undefined
 
-  // [Iteration 5, doc 09 §1/§2.1] `null` unconditionally in mock mode (§8) or when there is no
-  // open BuildFrame right now — see this file's header for the full derivation story.
-  const page = useBuildPage()
+  // [Iteration 5, doc 09 §1/§2.1; widened Iteration 6 doc 10 §2] `null` unconditionally in mock
+  // mode (§8) or when there is no open BuildFrame/ResearchFrame right now — see this file's header
+  // for the full derivation story.
+  const page = useOverlayPage()
   const prevPageRef = useRef(page) // seeded with the FIRST observed page — see header comment
 
-  // The STATIC per-race roster, filtered down to what THIS player has actually built
-  // (`localPlayer.buildingLevels`, real wire data — see `buildAvailability.ts`'s header for the
-  // live defect this fixes: the modal used to render `catalog.buildTracks[race]` unfiltered,
-  // showing every unit on every track as though every building were at its max level).
-  const tracks = availableBuildTracks(catalog.buildTracks[race] ?? [], buildingLevels)
+  // [Iteration 6, Stream J3 — doc `.../iteration6/12-inventory-overlay.md` §3] The two modals now
+  // want DIFFERENT shapes of the same roster, so it is resolved twice rather than once:
+  //
+  //  - `catalogTracks` — the STATIC, unfiltered per-race roster, straight to the Inventory. Its
+  //    Units page is a browsable catalogue that must be able to render a NOT-yet-unlocked unit
+  //    (greyed, "Requires Barracks 2"), which a pre-filtered list can never do. It classifies the
+  //    roster itself via `buildUnitRoster` — same `buildingLevels`, same comparison, different
+  //    answer shape. See `buildAvailability.ts`'s header.
+  //  - `tracks` — the same roster filtered by `availableBuildTracks` to what THIS player has
+  //    actually built, threaded into `StagingModal` purely as `buildCost.unitCostFromTracks`'s
+  //    unit→cost lookup table. Unchanged, byte for byte, by this milestone: only an unlocked unit
+  //    can ever be staged, so the filter can never lose a row that readout needs.
+  //
+  // (`availableBuildTracks`'s header records the live defect the filter closed: the modal used to
+  // render `catalog.buildTracks[race]` unfiltered, showing every unit on every track as though
+  // every building were at its max level. The Inventory does NOT reopen it — it renders the same
+  // per-player fact as an explicit locked STATE instead of a filter, which is what the original
+  // complaint ("the available units are not correct") actually asked for.)
+  const catalogTracks = catalog.buildTracks[race] ?? []
+  const tracks = availableBuildTracks(catalogTracks, buildingLevels)
   const raceCosts = catalog.raceBuildCosts[race] ?? {
     worker: { crystal: 0, gas: 0 },
     transport: { crystal: 0, gas: 0 },
@@ -122,45 +173,62 @@ export function BuildOverlay() {
       clearPending: () => usePlacementStore.getState().clearPending(),
       clearStaging: () => useBuildStagingStore.getState().clear(),
     })
-    // doc 09 §1: no BuildFrame came back after a real transition ⇒ the order closed ⇒ close the
-    // overlay too. Only on an ACTUAL transition (`changed`), never on the steady-state "never had
-    // a page" case (`handleBuildStepChange` already treats `null === null` as a no-op).
-    if (changed && page === null) closeOverlay()
-  }, [page, closeOverlay])
+    // doc 09 §1 / doc 06 §1.2 (Iteration 6, Stream D1): `buildOverlayLifecycleAction` derives both
+    // halves from the same (prev, next, changed) observation — 'close' when a real transition
+    // lands on "no BuildFrame" (the order closed), 'open' when a real transition moves FROM no
+    // page TO a page (a fresh Build order just opened for this viewer; the resource modal comes
+    // along for free via the effect above, which reacts to `open`). Neither ever fires on steady
+    // state, which is what keeps the overlay dismissible: closing it with its own `×` while the
+    // order stays open does not change `page`, so `changed` is false and nothing re-fires.
+    const action = buildOverlayLifecycleAction(prev, page, changed)
+    if (action === 'close') closeOverlay()
+    if (action === 'open') openOverlay()
+  }, [page, closeOverlay, openOverlay])
 
   if (!open) return null
+
+  // [Iteration 6, Stream I-a] The Strategy page has nothing to park — see this file's header.
+  const isStrategy = page === 'STRATEGY'
 
   return (
     <BuildDragProvider>
       <Modal
         open
         onClose={closeOverlay}
-        ariaLabel="Build — buildings"
-        placement={BUILDING_PLACEMENT}
+        ariaLabel={isStrategy ? 'Build — strategy' : 'Build — buildings'}
+        placement={INVENTORY_PLACEMENT}
         dismissOnClickAway={false}
         dismissOnEscape={false}
         className={dragClass}
       >
-        <BuildingModal race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} raceCosts={raceCosts} />
-      </Modal>
-
-      <Modal
-        open
-        onClose={closeOverlay}
-        ariaLabel="Build — parking space"
-        placement={PARKING_PLACEMENT}
-        dismissOnClickAway={false}
-        dismissOnEscape={false}
-        className={dragClass}
-      >
-        <ParkingSpaceModal
+        <BuildingModal
           race={race}
           color={color}
           leaderSlug={leaderSlug}
-          tracks={tracks}
+          tracks={catalogTracks}
           raceCosts={raceCosts}
         />
       </Modal>
+
+      {!isStrategy && (
+        <Modal
+          open
+          onClose={closeOverlay}
+          ariaLabel="Build — staging"
+          placement={STAGING_PLACEMENT}
+          dismissOnClickAway={false}
+          dismissOnEscape={false}
+          className={dragClass}
+        >
+          <StagingModal
+            race={race}
+            color={color}
+            leaderSlug={leaderSlug}
+            tracks={tracks}
+            raceCosts={raceCosts}
+          />
+        </Modal>
+      )}
     </BuildDragProvider>
   )
 }

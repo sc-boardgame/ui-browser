@@ -16,6 +16,13 @@
  * `projectCatalog.ts`) rather than `tracks`/`raceCosts` — so `itemCost`/`totalCost` now take those
  * two maps as extra parameters. `base`'s cost was ALREADY modeled (`RaceBuildCosts.base`), so it
  * needs no new lookup at all.
+ *
+ * [Iteration 6, Stream H2 — doc `.../iteration6/10-technology-purchase.md` §5] A seventh kind,
+ * `technology`, with the one cost source in this file that is NOT catalog data: it reads a
+ * `techName → ResourceCost` map derived from the OFFERED `PurchaseTechnology` commands' own
+ * payments. See {@link technologyCost} for why a catalog-by-name lookup would be wrong here rather
+ * than merely indirect. The map is a TRAILING OPTIONAL parameter on `itemCost`/`totalCost`
+ * (defaulting to `{}`), so every pre-existing call site and test compiles and behaves unchanged.
  */
 import type {
   BuildingCatalogEntry,
@@ -41,6 +48,10 @@ export type BuildItem =
   | { kind: 'building'; buildingDefId: string }
   | { kind: 'module'; moduleDefId: { race: Race; type: string } }
   | { kind: 'base' }
+  /** `technologyCardId` (post-iteration-6) is the EXACT `CardId` this staged copy came from, when
+   *  the drag source had one — the Inventory's Technology page always does, the offer-driven
+   *  Technology page never does. See {@link technologyCost} for the two-source pricing rule. */
+  | { kind: 'technology'; technologyId: string; technologyCardId?: number }
 
 const ZERO_COST: ResourceCost = { crystal: 0, gas: 0 }
 
@@ -60,6 +71,49 @@ export function moduleCost(
   modules: Readonly<Record<string, ModuleCatalogEntry>>,
 ): ResourceCost {
   return modules[moduleCatalogKey(moduleDefId.race, moduleDefId.type)]?.cost ?? ZERO_COST
+}
+
+/**
+ * A technology's cost, from whichever of the two honest sources can answer.
+ *
+ * 1. **The offered command's own payment** — `technologies`, the `techName → ResourceCost` map
+ *    derived from the OFFERED `PurchaseTechnology` commands (`live/technologyCost.ts`, threaded in
+ *    by `live/liveReact.ts`'s `useTechnologyCosts()`). Consulted FIRST: while a purchase really is
+ *    on offer, the engine's own published price for it is the authoritative one.
+ * 2. **The catalog, keyed by this copy's exact `CardId`** — `cardCosts`, `Catalog.cards`. Used when
+ *    (1) has nothing to say.
+ *
+ * `{0, 0}` when neither source can answer, never a throw — this module's house rule.
+ *
+ * **Why a catalog lookup at all, when doc 10 §5 was emphatic that pricing a technology by NAME is
+ * wrong?** Because this one isn't by name. A technology's name genuinely does not determine its
+ * price (the shipped catalog carries two distinct `Cloaking Field` designs at different costs), but
+ * a `CardId` names one physical printed design, so `Catalog.cards[cardId].cost` is exact — the same
+ * argument `hud/build/technologyInventory.ts` already runs for the Inventory's own readouts, now
+ * that `Player.technologyDeck` is un-redacted and the client actually HAS the `CardId`s.
+ *
+ * **Why it was needed** (reported live: *"technology cards do not seem to have their correct cost
+ * when placed into the staging area"*): source (1) only ever holds what `legal` is offering RIGHT
+ * NOW. A technology dragged into Staging from the Inventory's Technology page — browsable at any
+ * time, with no Research order open at all — has no offer behind it, so the map was empty and the
+ * staged card priced at a flat `{0, 0}`, both in the Requested total and in the per-item hover chip.
+ * With the `CardId` travelling along on the drag, that case now prices exactly.
+ *
+ * There is still **no discount to model here**: `PurchaseTechnology` carries no
+ * `useSpecialDiscount` field at all, and `ResearchDecider` prices it through the no-discount
+ * `classifyPayment` overload, so `SPO-BG-060` never applies (doc 10 §5.0). Nothing in this file
+ * subtracts from a technology's cost, and nothing should.
+ */
+export function technologyCost(
+  technologyId: string,
+  technologies: Readonly<Record<string, ResourceCost>>,
+  technologyCardId?: number,
+  cardCosts: Readonly<Record<number, { cost?: ResourceCost }>> = {},
+): ResourceCost {
+  const offered = technologies[technologyId]
+  if (offered) return offered
+  if (technologyCardId !== undefined) return cardCosts[technologyCardId]?.cost ?? ZERO_COST
+  return ZERO_COST
 }
 
 /**
@@ -87,6 +141,8 @@ export function itemCost(
   raceCosts: RaceBuildCosts,
   buildings: Readonly<Record<string, BuildingCatalogEntry>>,
   modules: Readonly<Record<string, ModuleCatalogEntry>>,
+  technologies: Readonly<Record<string, ResourceCost>> = {},
+  cardCosts: Readonly<Record<number, { cost?: ResourceCost }>> = {},
 ): ResourceCost {
   switch (item.kind) {
     case 'worker':
@@ -101,6 +157,8 @@ export function itemCost(
       return moduleCost(item.moduleDefId, modules)
     case 'base':
       return raceCosts.base
+    case 'technology':
+      return technologyCost(item.technologyId, technologies, item.technologyCardId, cardCosts)
   }
 }
 
@@ -116,11 +174,13 @@ export function totalCost(
   raceCosts: RaceBuildCosts,
   buildings: Readonly<Record<string, BuildingCatalogEntry>>,
   modules: Readonly<Record<string, ModuleCatalogEntry>>,
+  technologies: Readonly<Record<string, ResourceCost>> = {},
+  cardCosts: Readonly<Record<number, { cost?: ResourceCost }>> = {},
 ): ResourceCost {
   let crystal = 0
   let gas = 0
   for (const item of items) {
-    const cost = itemCost(item, tracks, raceCosts, buildings, modules)
+    const cost = itemCost(item, tracks, raceCosts, buildings, modules, technologies, cardCosts)
     crystal += cost.crystal
     gas += cost.gas
   }

@@ -57,7 +57,7 @@
  * "structural filter, never `accepts()`" property, same reasoning, a different target shape. A
  * parked WORKER has no map target at all (`BuildWorkers` carries no location), so it has no
  * resolver here at all — its release rule lives entirely in `hud/build/placementDrag.ts` as a
- * DOM-rect ("outside the parking space") check instead.
+ * DOM-rect ("outside the staging") check instead.
  */
 import { useUiStore } from '../state/uiStore'
 import { getLiveCameraController } from './cameraRegistry'
@@ -224,7 +224,7 @@ export interface TransportPlacementTarget {
  * `planetId`/`areaIndex`, and — mirroring `resolveBuildPlacementTarget`'s "always allow, but show
  * it's illegal" precedent (the Iteration 4 follow-up recorded above) — filtered STRUCTURALLY
  * (`routeId !== undefined`), never through `accepts()`: a parked transport is always draggable
- * regardless of legality (see `hud/build/parkingDraggability.ts`), so legality is deferred
+ * regardless of legality (see `hud/build/stagingDraggability.ts`), so legality is deferred
  * entirely to `submitBuildTransportPlacement`'s own `matchBuildTransport` check at submit time,
  * exactly the property doc 04's follow-up preserved for units. A planet-area target (no `routeId`)
  * is never a candidate — this gesture only ever targets a route.

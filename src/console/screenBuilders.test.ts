@@ -100,8 +100,8 @@ function makeBattleView(): PlayerView {
     defender: 'player2',
     skirmishes: [
       {
-        attackerUnit: { type: 'terran_marine', index: 1 },
-        defenderUnit: { type: 'zerg_zergling', index: 1 },
+        attackerUnit: { owner: 'player1', type: 'terran_marine', index: 1 },
+        defenderUnit: { owner: 'player2', type: 'zerg_zergling', index: 1 },
         supportingUnits: [],
         attackerCards: { standard: null, reinforcement: null, standardFromDeck: false },
         defenderCards: { standard: null, reinforcement: null, standardFromDeck: false },

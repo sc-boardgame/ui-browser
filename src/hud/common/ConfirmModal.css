@@ -1,0 +1,77 @@
+/**
+ * ConfirmModal chrome (Iteration 6, docs .../iteration6/09-confirm-modal.md §4). Applied via
+ * `Modal`'s additive `className` prop (the same mechanism `hud-modal--placement-drag` uses) —
+ * `Modal.css` stays untouched, feature-free.
+ */
+
+/* Per the brief: "red, dotted border, immediately grasping attention". The `0 0 0 100vmax` shadow
+   is a scrim trick (doc 09 §4) — no second DOM node, and it never swallows click-away since
+   `ConfirmModal` disables click-away outright.
+   `z-index` overrides the base `.hud-modal { z-index: var(--z-hud-pop) }` (Modal.css) up to
+   `--z-pop-blocking` (index.css) — the same additive-modifier-overrides-a-base-property pattern
+   Modal.css's own `.hud-modal--placement-drag` already uses for `pointer-events`. This is
+   interaction-blocking (destructive confirmation), so it must dominate every other pop-layer
+   portal, including the `--z-pop-raised` tier an enlarged `<Card>` now uses — a hovered card must
+   never cover this dialog. */
+.hud-modal--confirm {
+  z-index: var(--z-pop-blocking);
+  border: 2px dashed var(--confirm-danger);
+  box-shadow:
+    0 8px 40px rgba(0, 0, 0, 0.7),
+    0 0 0 100vmax rgba(0, 0, 0, 0.35);
+}
+
+.confirm-modal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+
+.confirm-modal__title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #f2f4f3;
+}
+
+.confirm-modal__detail {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #b7c0c8;
+}
+
+.confirm-modal__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.confirm-modal__deny,
+.confirm-modal__confirm {
+  padding: 6px 16px;
+  border-radius: var(--radius-sm);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.confirm-modal__deny {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #d6e2e0;
+}
+
+.confirm-modal__deny:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.confirm-modal__confirm {
+  background: var(--confirm-danger);
+  border: 1px solid var(--confirm-danger);
+  color: #fff;
+}
+
+.confirm-modal__confirm:hover {
+  filter: brightness(1.1);
+}

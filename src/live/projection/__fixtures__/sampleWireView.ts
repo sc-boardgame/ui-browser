@@ -92,12 +92,12 @@ export function sampleWireView(): PlayerView {
   ]
 
   const units: Unit[] = [
-    { id: { type: 'terran_marine', index: 5 }, controller: 'raynor', planet: 'tarsonis', areaIndex: 0 },
-    { id: { type: 'terran_marine', index: 2 }, controller: 'raynor', planet: 'tarsonis', areaIndex: 0 },
+    { id: { owner: 'raynor', type: 'terran_marine', index: 5 }, planet: 'tarsonis', areaIndex: 0 },
+    { id: { owner: 'raynor', type: 'terran_marine', index: 2 }, planet: 'tarsonis', areaIndex: 0 },
     // Same (planet, area, controller) as the marines above but a DIFFERENT type — proves unit
     // groups split by type, each with its own `unitDefId`, instead of collapsing into one group.
-    { id: { type: 'terran_firebat', index: 9 }, controller: 'raynor', planet: 'tarsonis', areaIndex: 0 },
-    { id: { type: 'zerg_zergling', index: 1 }, controller: 'kerrigan', planet: 'tarsonis', areaIndex: 1 },
+    { id: { owner: 'raynor', type: 'terran_firebat', index: 9 }, planet: 'tarsonis', areaIndex: 0 },
+    { id: { owner: 'kerrigan', type: 'zerg_zergling', index: 1 }, planet: 'tarsonis', areaIndex: 1 },
   ]
 
   const bases = [entry({ owner: 'raynor', index: 0 }, { id: { owner: 'raynor', index: 0 }, planet: 'tarsonis', areaIndex: 0 })]
@@ -210,6 +210,41 @@ export function sampleCatalog(): CatalogIndex {
         outcome: { kind: 'PermanentPlayAreaEffect' },
         cardText: '',
       },
+      // Iteration 6, Stream U2 (doc 13 §4 / doc 12 §3.3): two REAL tech-required-unit-unlock
+      // designs. Zerg Guardian and Protoss Archon have NO unlocking BUILDING at all
+      // (`BLG-BG-070`/`080`) — a technology's `PermanentPlayAreaEffect.unlock` is the ONLY way
+      // either is ever buildable, mirroring `ConstructionQuery.technologyUnlockFor`. `id 31`
+      // ('Bunker', above) is a `PermanentPlayAreaEffect` tech WITHOUT a unit unlock — the negative
+      // case proving not every `PermanentPlayAreaEffect` grants a build permission.
+      {
+        kind: 'TechnologyCard',
+        id: 40,
+        printedName: 'Khaydarin Amulet',
+        techName: 'Khaydarin Amulet',
+        cost: { mineral: 2, gas: 2 },
+        outcome: {
+          kind: 'PermanentPlayAreaEffect',
+          unlock: {
+            unit: 'protoss_archon',
+            cost: { mineral: 0, gas: 0 },
+            destroys: 'protoss_high_templar',
+            destroyCount: 2,
+          },
+        },
+        cardText: '',
+      },
+      {
+        kind: 'TechnologyCard',
+        id: 41,
+        printedName: 'Anabolic Synthesis',
+        techName: 'Anabolic Synthesis',
+        cost: { mineral: 2, gas: 2 },
+        outcome: {
+          kind: 'PermanentPlayAreaEffect',
+          unlock: { unit: 'zerg_guardian', cost: { mineral: 0, gas: 0 }, destroys: 'zerg_mutalisk', destroyCount: 1 },
+        },
+        cardText: '',
+      },
     ],
     units: [
       unit('terran_marine', 'TERRAN', 'Marine'),
@@ -269,7 +304,8 @@ function unit(id: string, race: 'TERRAN' | 'ZERG' | 'PROTOSS', printedName: stri
     type: 'GROUND',
     canTargetGround: true,
     canTargetFlying: false,
-    supportValue: null,
+    supportValue: 0,
+    assist: false,
   }
 }
 

@@ -1,5 +1,5 @@
 /**
- * The parking space's 3D content: ONE `<Canvas>` rendering every placed item as its real model at
+ * The staging's 3D content: ONE `<Canvas>` rendering every placed item as its real model at
  * the exact FREE-DROP position it was released at (no snapping). Each item's normalized (0..1)
  * parking coordinate is mapped to a world position — X across the area, the screen-vertical axis
  * onto world Z depth (top = far, bottom = near) so drops read as laid out on a receding ground.
@@ -8,7 +8,7 @@
  * canvases): free placement means arbitrary positions in one shared scene.
  *
  * Iteration 4 (doc .../iteration4/03 §6): an optional `onHoverItem` reports which item (by id) the
- * pointer is currently over a `null` on leave — `ParkingSpaceModal` uses it to show a per-item
+ * pointer is currently over a `null` on leave — `StagingModal` uses it to show a per-item
  * cost chip ("this piece costs 2 Minerals, 1 Gas") next to the Requested/Available areas, so the
  * whole-cart Requested total and a single item's price are both legible at once (doc 03 §6's
  * "Requested is the cart total; a placement pays what is staged now").
@@ -22,12 +22,12 @@
  * group being dragged on the map.
  *
  * Iteration 4 FOLLOW-UP (a live-use defect report + maintainer decision — see
- * `parkingDraggability.ts`'s header and `docs/design/ui-design/08-deviations.md`): the item-5 gate
+ * `stagingDraggability.ts`'s header and `docs/design/ui-design/08-deviations.md`): the item-5 gate
  * used to be all-or-nothing (`live && kind === 'unit' && buildableNow`) — with no active Build
  * order, NOTHING was ever draggable, so a press always fell through to click-to-remove, which
  * reads exactly like the reported symptom ("left click is bound to remove unit"). The gate is now
  * "always allow, but show it's illegal": `draggable` no longer depends on `buildableNow` at all
- * (`parkingUnitDraggability`), so the flow can be exercised without an active order; `legalNow`
+ * (`stagingUnitDraggability`), so the flow can be exercised without an active order; `legalNow`
  * still reports the presence-check and drives an inert/warning tint ON THE MODEL ITSELF (below) —
  * the same `opacity`-based vocabulary `BuildableUnits.css`'s `--inert` tile already uses, not a new
  * visual language. The server is still the only legality authority: a drop with no matching legal
@@ -35,7 +35,7 @@
  * exactly as it already did for a drop in the wrong area.
  *
  * `startDrag` arrives as a PROP rather than via `useBuildDrag()` inside this canvas: these models
- * live in a separate R3F reconciler, so the context is read once in `ParkingSpaceModal` (plain
+ * live in a separate R3F reconciler, so the context is read once in `StagingModal` (plain
  * DOM, unambiguously under `<BuildDragProvider>`) and threaded down — the same shape `onHoverItem`
  * already uses.
  *
@@ -44,40 +44,52 @@
  * target different commands with no planet-area drop (`BuildWorkers` has no map target at all;
  * `BuildTransport` targets a route). Both gestures now exist
  * (`hud/build/placementDrag.ts`'s `releaseWorkerPlacement`/`releaseTransportPlacement`), so the
- * per-kind gate is gone; `raceCosts` (threaded down from `ParkingSpaceModal`, which already
+ * per-kind gate is gone; `raceCosts` (threaded down from `StagingModal`, which already
  * resolves the local player's race once) is the one new prop this canvas needs, to capture a
  * worker/transport drag's printed cost at drag-start (see `state/placementStore.ts`'s
  * `PlacementDrag` header for why here rather than re-derived at release time).
  */
-import { Canvas } from '@react-three/fiber'
+import { Canvas, useThree } from '@react-three/fiber'
+import { cardId } from '../../engine/types'
 import type { Race, RaceBuildCosts } from '../../engine/types'
 import { useBuildableNow, useBuildableTransportNow, useBuildableWorkersNow, useIsLiveMode } from '../../live/liveReact'
 import { usePlacementStore } from '../../state/placementStore'
+import { FACTION_BY_SLUG } from '../../state/factions'
 import type { LeaderSlug } from '../../state/factions'
 import { useGameStore } from '../../state/gameStore'
+import { ownTechnologyCardId } from './ownTechnologyCard'
 import { BuildLights, ModelView } from './buildModels'
 import type { BuildDragApi } from './buildDragApi'
 import { useBuildStore } from './buildStore'
-import { useParkingItemPress } from './placementDrag'
-import { parkingUnitDraggability } from './parkingDraggability'
+import { useStagingItemPress } from './placementDrag'
+import { stagingUnitDraggability } from './stagingDraggability'
+import {
+  STAGING_CAMERA_FOV,
+  STAGING_CAMERA_POSITION,
+  STAGING_CAMERA_TARGET,
+  stagingGroundPoint,
+  stagingModelScale,
+} from './stagingLayout'
 import type { PlacedItem } from './buildComposition'
-
-/** World extent the normalized (0..1) parking area maps onto (world units — models are ~0.4 tall,
- *  see `UNIT_MODEL_HEIGHT`). Width across X, depth across Z. */
-const PARKING_WORLD_WIDTH = 3.0
-const PARKING_WORLD_DEPTH = 1.6
 
 /** Opacity for a draggable-but-not-currently-legal parked unit — matches
  *  `BuildableUnits.css`'s `.hud-buildable-units__tile--inert` value exactly (the repo's existing
  *  disabled/hint vocabulary), not a new number tuned for this canvas. */
 const INERT_OPACITY = 0.45
 
-/** Normalized (x, y) in [0,1] -> world [x, 0, z]: centered on the area, y (screen-vertical) mapped
- *  to Z depth so the bottom of the drop area sits nearer the camera. */
-function toWorld(item: PlacedItem): [number, number, number] {
-  const worldX = (item.x - 0.5) * PARKING_WORLD_WIDTH
-  const worldZ = (item.y - 0.5) * PARKING_WORLD_DEPTH
-  return [worldX, 0, worldZ]
+/**
+ * The live canvas aspect (width/height), read off R3F's own `size` so the ground mapping below is
+ * recomputed whenever the panel is laid out or the window resized. Its own hook rather than an
+ * inline `useThree` so `ParkedItem` reads as one line and the dependency is explicit.
+ *
+ * [reported live: "the placement is somehow off — there is always some sort of weird offset"] The
+ * mapping this feeds, `stagingGroundPoint`, is the exact inverse of the camera projection and
+ * genuinely depends on the aspect — the constants it replaced did not, which is a large part of
+ * why the offset existed. See `stagingLayout.ts`'s header.
+ */
+function useStagingAspect(): number {
+  const size = useThree((s) => s.size)
+  return size.height > 0 ? size.width / size.height : 1
 }
 
 /** One parked model. Its own component so the per-item legality hook (`useBuildableNow`) is a
@@ -103,9 +115,14 @@ function ParkedItem({
 }) {
   const removeItem = useBuildStore((s) => s.removeItem)
   const draggedId = usePlacementStore((s) => s.drag?.placedItemId ?? null)
+  const aspect = useStagingAspect()
+  // The viewer's own wire `Faction`, derived from the leader slug this component already takes —
+  // no new prop. Used ONLY to keep a name-resolved technology inside the viewer's own faction pool
+  // (see the `technologyArt` selector below).
+  const faction = FACTION_BY_SLUG[leaderSlug]
   const live = useIsLiveMode()
   // Presence check only — no client-side rulebook (hookup guide §3.1). `buildableNow` no longer
-  // GATES the drag (see this file's header + `parkingDraggability.ts`) — it only drives whether
+  // GATES the drag (see this file's header + `stagingDraggability.ts`) — it only drives whether
   // the model reads as inert/illegal below. Per-area/order/route legality stays with the map's own
   // `accepts`/legality checks at submit time. Every hook is called unconditionally (one per kind)
   // regardless of `item.kind` — the Rules of Hooks require a stable call order, and picking the
@@ -117,7 +134,7 @@ function ParkedItem({
   // here (unlike the three pre-existing kinds) — a per-item "is this SPECIFIC upgrade/base legal
   // right now" hook was judged not worth the extra surface for a purely cosmetic inert-tint; these
   // three kinds always render at full opacity. This is a scope trim, not a legality shortcut: the
-  // drag is always allowed either way (`parkingUnitDraggability`'s `kind`-independent rule), and
+  // drag is always allowed either way (`stagingUnitDraggability`'s `kind`-independent rule), and
   // the server remains the sole legality authority at submit time regardless of this tint.
   const buildableNow =
     item.kind === 'unit'
@@ -127,7 +144,7 @@ function ParkedItem({
         : item.kind === 'transport'
           ? buildableTransportNowValue
           : true
-  const { draggable, legalNow } = parkingUnitDraggability({ live, kind: item.kind, buildableNow })
+  const { draggable, legalNow } = stagingUnitDraggability({ live, kind: item.kind, buildableNow })
   // "Always allow, but show it's illegal": a draggable item with no legal command right now dims
   // to the SAME opacity `BuildableUnits.css`'s `.hud-buildable-units__tile--inert` uses, so the
   // vocabulary reads as one system rather than a second invented affordance.
@@ -138,7 +155,33 @@ function ParkedItem({
   // `BuildingDefId` this item carries; a stale/unknown id degrades to no marker (text/color only).
   const buildingEntry = useGameStore((s) => (item.buildingDefId ? s.catalog.buildings[item.buildingDefId] : undefined))
 
-  const onPointerDown = useParkingItemPress({
+  // `kind: 'technology'` — the art seam `buildModels.tsx`'s `ModelView` header pointed at (Iteration
+  // 6, Stream H4, doc 10 §8.0): resolve this item to a `CardId`, then read that id's `art` off the
+  // ordinary `catalog.cards` map `technologyCardArtById` populates.
+  //
+  // [reported live: "I am Queen of Blades and the staged card becomes the Overmind card"] The id
+  // comes from `item.technologyCardId` when the drag carried one (the Inventory's Technology page
+  // always does — the EXACT copy), else from `ownTechnologyCardId`, which searches the viewer's own
+  // faction pool before falling back to the global `technologyCardIds` bridge. That bridge alone —
+  // what this used to read — resolves to the LOWEST id sharing the name across the whole catalog,
+  // which is the other zerg leader's copy for every zerg design; harmless while technology art was
+  // race-keyed, wrong the moment it became per-faction. See `ownTechnologyCard.ts`'s header.
+  //
+  // Two degrade steps remain, both silent: an unresolvable `techName` or a resolved `CardId` with
+  // no verified manifest entry both yield `undefined`, and `ModelView`'s `technology` branch renders
+  // the untextured faction-coloured card quad for `textureUrl={null}` — never a broken texture.
+  const technologyArt = useGameStore((s) => {
+    if (!item.technologyId) return undefined
+    // `PlacedItem.technologyCardId` is a plain `number` (the cart is deliberately brand-free — see
+    // `buildComposition.ts`); re-brand it here, at the one point it is used as a `Catalog.cards` key.
+    const techCardId =
+      item.technologyCardId !== undefined
+        ? cardId(item.technologyCardId)
+        : ownTechnologyCardId(item.technologyId, faction, s.catalog)
+    return techCardId !== undefined ? s.catalog.cards[techCardId]?.art : undefined
+  })
+
+  const onPointerDown = useStagingItemPress({
     item,
     draggable,
     label,
@@ -162,23 +205,30 @@ function ParkedItem({
         onHoverItem?.(null)
       }}
     >
-      <ModelView
-        kind={item.kind}
-        unitDefId={item.unitDefId}
-        race={race}
-        color={color}
-        leaderSlug={leaderSlug}
-        position={toWorld(item)}
-        opacity={opacity}
-        buildingName={buildingEntry?.printedName}
-        level={buildingEntry?.level}
-        moduleType={item.moduleDefId?.type}
-      />
+      {/* Position on the OUTER group and scale on it too, leaving `<ModelView>` at its own local
+          origin: every kind's renderer is centred on (or standing at) that origin, so a uniform
+          scale about it grows the piece in place rather than sliding it off its drop point.
+          [reported live: staged pieces are WAY too small] `stagingModelScale` is the per-kind
+          multiplier — see `stagingLayout.ts`'s header for the measured baseline. */}
+      <group position={stagingGroundPoint(item.x, item.y, aspect)} scale={stagingModelScale(item.kind)}>
+        <ModelView
+          kind={item.kind}
+          unitDefId={item.unitDefId}
+          race={race}
+          color={color}
+          leaderSlug={leaderSlug}
+          opacity={opacity}
+          buildingName={buildingEntry?.printedName}
+          level={buildingEntry?.level}
+          moduleType={item.moduleDefId?.type}
+          technologyArt={technologyArt}
+        />
+      </group>
     </group>
   )
 }
 
-export function ParkingCanvas({
+export function StagingCanvas({
   items,
   race,
   color,
@@ -194,7 +244,7 @@ export function ParkingCanvas({
   /** The local player's race's flat build costs — needed to capture a worker/transport drag's
    *  printed cost at drag-start (Iteration 4 follow-up, doc 04 §8; see `ParkedItem`'s header). */
   raceCosts: RaceBuildCosts
-  /** The build overlay's shared drag controller, read from context by `ParkingSpaceModal` — see
+  /** The build overlay's shared drag controller, read from context by `StagingModal` — see
    *  this file's header for why it is a prop and not a `useBuildDrag()` call in here. */
   startDrag: BuildDragApi['startDrag']
   /** Iteration 4, doc 03 §6 — fired with the hovered item's id, or `null` on leave. Optional: the
@@ -204,8 +254,11 @@ export function ParkingCanvas({
   return (
     <Canvas
       dpr={[1, 2]}
-      camera={{ position: [0, 2.1, 3.0], fov: 42, near: 0.01, far: 100 }}
-      onCreated={({ camera }) => camera.lookAt(0, 0.12, 0)}
+      // [reported live: "too much of an angle — we want more of a top down view"] Camera geometry
+      // now comes from `stagingLayout.ts`, which is also what `stagingGroundPoint` inverts — the
+      // two can no longer disagree, which is what made every drop land off-target.
+      camera={{ position: [...STAGING_CAMERA_POSITION], fov: STAGING_CAMERA_FOV, near: 0.01, far: 100 }}
+      onCreated={({ camera }) => camera.lookAt(...STAGING_CAMERA_TARGET)}
     >
       <BuildLights />
       {items.map((item) => (
@@ -215,7 +268,10 @@ export function ParkingCanvas({
           race={race}
           color={color}
           leaderSlug={leaderSlug}
-          label={item.unitDefId ?? item.kind}
+          // A technology's own label is its printed design name (`techName`) — the only identity it
+          // has. Ordering keeps every pre-existing kind on exactly the label it already had
+          // (`unitDefId` is only ever set for `kind: 'unit'`).
+          label={item.unitDefId ?? item.technologyId ?? item.kind}
           raceCosts={raceCosts}
           startDrag={startDrag}
           onHoverItem={onHoverItem}

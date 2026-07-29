@@ -26,6 +26,7 @@ import {
   topFrame,
 } from 'sc-console/core'
 import type {
+  BaseId,
   BuildBase,
   BuildTransport,
   BuildUnit,
@@ -33,21 +34,37 @@ import type {
   Command,
   CommandType,
   DeclineBasePlacement,
+  DeclineStrategyChoice,
+  DestroyBase,
+  DestroyTransport,
+  DestroyUnit,
+  EventCardId,
+  EventCardResolution,
   ExecuteOrder,
+  LiftBase,
   ModuleType,
   MoveUnit,
   PassBuildStep,
+  PassResearchStep,
+  PaymentWire,
   PlaceBase,
   PlaceOrder,
+  PlayEventCard,
   PlayerView as WirePlayerView,
   PurchaseBuildingOrModule,
+  PurchaseTechnology,
   Race,
+  Retreat,
   RevealOrder,
   Rejection,
   RouteId,
   SubmitResult,
   TakeEventCardOption,
+  TransportId,
   TransportUnit,
+  UnitId,
+  UseIndustrialStrategy,
+  UseRecall,
 } from 'sc-console/core'
 import type { ProjectionIndex } from './projection/projectView'
 import { engineToUiPlanetId, uiToEnginePlanetId } from './projection/planetIdMap'
@@ -81,11 +98,33 @@ function match(candidates: Command[]): GestureMatch {
  * (the id format `projectView` emits). Rather than parse the delimiter-ambiguous id, match it
  * against the known ui planet ids — robust regardless of what a controller/player id contains.
  */
-function sourceUiPlanetOf(index: ProjectionIndex, groupId: string): string | undefined {
+export function sourceUiPlanetOf(index: ProjectionIndex, groupId: string): string | undefined {
   for (const uiId of index.planetIdMap.uiIds) {
     if (groupId.startsWith(`ug-${uiId}-a`)) return uiId
   }
   return undefined
+}
+
+/**
+ * [Iter. 6, M4] The ONE unit a `(groupId, memberIndex)` drag names, when it can be resolved —
+ * `index.unitsByGroup.get(groupId)![memberIndex]`. Exported because the shared unit-drop resolver
+ * (`liveGestures.submitUnitDrop`) resolves it ONCE and hands the same value to every matcher, so
+ * two matchers can never disagree about which unit was picked up.
+ *
+ * `undefined` for three distinct reasons, all of which every caller must treat identically as
+ * "the gesture doesn't name a specific unit": no `memberIndex` at all (mock mode never sets one —
+ * doc 02 §2.3), an unknown group id, or an OUT-OF-RANGE index (a stale index after the group
+ * shrank). Each matcher decides for itself what that means — `matchUnitDrop` widens back to the
+ * whole group, `matchRetreatDrop` skips its membership filter (doc 03 §2.2) — and in both cases
+ * the degrade is toward OFFERING more, never toward an inert map.
+ */
+export function draggedUnitOf(
+  index: ProjectionIndex,
+  groupId: string,
+  memberIndex: number | undefined,
+): UnitId | undefined {
+  if (memberIndex === undefined) return undefined
+  return index.unitsByGroup.get(groupId)?.[memberIndex]
 }
 
 /** Whether a ui route id (`route-<a>-<b>` or a z-axis snap id) names `uiPlanetId` as an endpoint.
@@ -101,15 +140,24 @@ function routeTouchesPlanet(uiRouteId: string, uiPlanetId: string): boolean {
  *  - a different planet ⇒ `TransportUnit` candidates whose route actually reaches the drop planet
  *    (several legal routes for one unit ⇒ several candidates → the chooser).
  * Equality on the composite `UnitId` is via `idKey`. Ui↔engine planet mapping via `index`.
+ *
+ * [Iter. 6, A1] `gesture.memberIndex`, when present, narrows the candidate set to the ONE
+ * dragged unit — `index.unitsByGroup.get(groupId)![memberIndex]` — instead of every member of
+ * the group. An absent or OUT-OF-RANGE index falls back to the whole group deliberately: a stale
+ * index must degrade to the pre-Iteration-6 chooser behaviour, never to a map where nothing can
+ * be dragged. `memberIndex` is unset in mock mode (doc 02 §2.3), so mock always takes the
+ * whole-group path here — unchanged from before this stream.
  */
 export function matchUnitDrop(
   legal: readonly Command[],
   index: ProjectionIndex,
-  gesture: { groupId: string; toUiPlanetId: string; toAreaIndex: number },
+  gesture: { groupId: string; toUiPlanetId: string; toAreaIndex: number; memberIndex?: number },
 ): GestureMatch {
   const members = index.unitsByGroup.get(gesture.groupId) ?? []
   if (members.length === 0) return match([])
-  const memberKeys = new Set(members.map((u) => idKey(u)))
+  const dragged =
+    gesture.memberIndex !== undefined ? members[gesture.memberIndex] : undefined
+  const memberKeys = new Set((dragged ? [dragged] : members).map((u) => idKey(u)))
   const source = sourceUiPlanetOf(index, gesture.groupId)
 
   if (source !== undefined && source === gesture.toUiPlanetId) {
@@ -130,6 +178,171 @@ export function matchUnitDrop(
     return uiRoute !== undefined && routeTouchesPlanet(uiRoute, gesture.toUiPlanetId)
   })
   return match(candidates)
+}
+
+// ── Retreat (Iteration 6, Stream B — docs .../iteration6/03-retreat-drag.md) ─────────────────
+
+/**
+ * A unit drop during a pending retreat → the legal `Retreat` commands it could mean.
+ *
+ * Destination resolution mirrors `matchUnitDrop`'s exactly:
+ *  - `route` absent (wire `null`) ⇒ a same-planet retreat: the drop planet must BE the dragged
+ *    unit's own planet.
+ *  - `route` present ⇒ a cross-route retreat: the route must actually reach the drop planet (same
+ *    `routeTouchesPlanet` helper, same `uiRouteByRouteId` lookup).
+ *
+ * TWO things make it differ from every other matcher in this file. Both are deliberate; a reader
+ * who assumes `matchUnitDrop`'s shape here will read each of them as a bug.
+ *
+ * **1 — the drag names the DESTINATION, not the units (doc 03 §2.2).** `Retreat` carries
+ * `units: List<UnitId>` (doc 01 §4.3), chosen afterwards in the picker. So *which* unit the player
+ * grabbed does not determine what is submitted — it only expresses "retreat, that way". The
+ * dragged unit is used for exactly one thing: deciding whether the gesture means a retreat AT ALL.
+ * A legal `Retreat`'s own `units` list is a server-offered field, so filtering on membership is a
+ * structural selection, not a rule — without it, dragging an *opponent's* token, or a unit not in
+ * the battle, would offer a retreat. If `draggedUnit` can't be resolved (mock mode, or a stale
+ * `memberIndex` — see `draggedUnitOf`), the filter is SKIPPED: degrade to offering the retreat,
+ * never to an inert map (the same defensive posture as `matchUnitDrop`'s whole-group fallback).
+ *
+ * **2 — the candidates are COLLAPSED before they are offered (doc 03 §2.3).** The engine
+ * enumerates `combinations(ownUnits, requiredCount) × destinations`
+ * (`LegalCommandGenerator.java:1612-1663`), so 5 units owing a 2-unit retreat with 3 destinations
+ * is `C(5,2) × 3 = 30` legal `Retreat`s — all the same `@type`, most differing only in `units`.
+ * Offering those raw would produce a 30-row chooser of near-identical labels. This collapses by
+ * the command's own `groupBy` key, `['route', 'destAreaIndex']` (doc 01 §2), keeping the FIRST
+ * candidate per key as the representative. The console does the same collapse for the same command
+ * (`grouping.ts` / `menuNav.ts:52` — a collapsed-count leaf standing in for N candidates); the KEY
+ * is reproduced here, not the code, because `grouping.ts` is a console-internal module outside the
+ * `live → console` import allowance (which permits only `consoleStore`/`connectionConfig`).
+ *
+ * **Discarding the other candidates loses nothing, and that is not an assumption.** The picker
+ * rewrites `units` wholesale through core's own `withRetreatUnits`, so ANY representative for a
+ * given (route, destArea) reaches the same submittable command set — the discarded siblings differ
+ * from the kept one only in the one field the picker is about to overwrite.
+ *
+ * After collapsing, a drop on one area normally yields EXACTLY ONE candidate → straight to the
+ * picker. Two only when the same area is reachable both directly and across a route, which is a
+ * real ambiguity and correctly goes to the chooser.
+ */
+export function matchRetreatDrop(
+  legal: readonly Command[],
+  index: ProjectionIndex,
+  gesture: {
+    /** Resolved from `(groupId, memberIndex)` by the caller via `draggedUnitOf`. */
+    draggedUnit: UnitId | undefined
+    sourceUiPlanetId: string | undefined
+    toUiPlanetId: string
+    toAreaIndex: number
+  },
+): GestureMatch {
+  const draggedKey = gesture.draggedUnit ? idKey(gesture.draggedUnit) : undefined
+
+  const matching = legal.filter((c): c is Retreat => {
+    if (c['@type'] !== 'Retreat') return false
+    if (c.destAreaIndex !== gesture.toAreaIndex) return false
+    // Difference 1 — membership, not identity: skipped entirely when the drag names no unit.
+    if (draggedKey !== undefined && !c.units.some((u) => idKey(u) === draggedKey)) return false
+    if (c.route === null || c.route === undefined) {
+      return (
+        gesture.sourceUiPlanetId !== undefined && gesture.sourceUiPlanetId === gesture.toUiPlanetId
+      )
+    }
+    const uiRoute = index.uiRouteByRouteId.get(c.route)
+    return uiRoute !== undefined && routeTouchesPlanet(uiRoute, gesture.toUiPlanetId)
+  })
+
+  // Difference 2 — the collapse. `RouteId` is a bare integer on the wire (doc 01 §6), so `route`
+  // interpolates as a scalar and this key is safe; a composite/object route would silently
+  // stringify to `[object Object]` and collapse EVERY route into one row (doc 05 §6's predicted
+  // subtle bug). `?? 'same'` distinguishes a same-planet retreat (`route: null`) from route 0.
+  const byDest = new Map<string, Retreat>()
+  for (const c of matching) {
+    const key = `${c.route ?? 'same'}|${c.destAreaIndex}`
+    if (!byDest.has(key)) byDest.set(key, c)
+  }
+  return match([...byDest.values()])
+}
+
+// ── Recall / LiftBase (Iteration 6, Stream C — docs .../iteration6/04-other-movers.md) ───────
+//
+// Both frame-gated on the open `MobilizeFrame`, exactly like `matchBuildUnitDrop` gates on the
+// open `BuildFrame` — NOT `matchUnitDrop`'s same-planet-as-source shape. `UseRecall`'s wire fields
+// are byte-identical to `MoveUnit`'s (`player, order, unit, destAreaIndex`), which is the trap doc
+// 04 §2 calls out: unlike `MoveUnit`, `UseRecall`'s SOURCE planet is unconstrained
+// (`LegalCommandGenerator.java:1101-1124` offers it for a unit on ANY planet the player controls),
+// so `matchUnitDrop`'s same-planet branch would silently exclude the interesting case — recalling
+// a unit from across the galaxy. With the source unconstrained, `destAreaIndex` alone is not
+// enough either (area indices are not globally unique), so both matchers below confirm the DROP
+// planet IS the open frame's planet before filtering by area — the same false-positive guard
+// `matchBuildUnitDrop` already uses for `BuildUnit`.
+//
+// `MobilizeFrame['@kind']`/`.planet` were read from `sc-console/core`'s own `view.d.ts` before
+// writing this guard (doc 04 §2's own instruction, doc 05 §6's named risk) rather than copied from
+// the doc's sketch — they matched it exactly (`'@kind': 'MobilizeFrame'`, `planet: PlanetId`), so
+// no drift was found here.
+
+/**
+ * `topFrame(wireView)`, but tolerant of a `wireView` whose `state.flow` isn't populated —
+ * `topFrame` itself indexes straight into `view.state.flow.stack` with no guard. A REAL projected
+ * view always has this (`state`/`flow` are non-optional on the wire type); this exists for the
+ * same reason `draggedUnitOf`/`matchUnitDrop`'s fallbacks exist — an incomplete precondition
+ * degrades to "found nothing" rather than throwing, here specifically because `matchRecallDrop`
+ * is invoked on EVERY unit drop (via `UNIT_DROP_MATCHERS`), including call sites/fixtures built
+ * before any matcher read `wireView` at all (doc 04 §2's `wireView` was carried unused until this
+ * stream — see `liveGestures.ts`'s `UnitDropGesture` doc comment).
+ */
+function safeTopFrame(wireView: WirePlayerView) {
+  return wireView.state?.flow ? topFrame(wireView) : undefined
+}
+
+/**
+ * A unit drop while a `MobilizeFrame` is open → the legal `UseRecall` for that unit + area, if any
+ * (doc 04 §2). Takes `WirePlayerView` (not `ProjectionIndex`) for the same reason
+ * `matchBuildUnitDrop` does: only the open frame knows which planet a `destAreaIndex` is an index
+ * INTO. Registered in `liveGestures.ts`'s `UNIT_DROP_MATCHERS` alongside `matchUnitDrop`/
+ * `matchRetreatDrop` — when both a Move and a Recall are legal for one drop the chooser shows
+ * both, which is correct: they consume different resources (`MobilizeFrame.recallUsed` is once
+ * per order, never read here — the presence check over `legal` is all this needs).
+ */
+export function matchRecallDrop(
+  legal: readonly Command[],
+  wireView: WirePlayerView,
+  gesture: { draggedUnit: UnitId | undefined; toUiPlanetId: string; toAreaIndex: number },
+): GestureMatch {
+  const top = safeTopFrame(wireView)
+  const framePlanet = top && top['@kind'] === 'MobilizeFrame' ? top.planet : undefined
+  if (framePlanet === undefined || engineToUiPlanetId(framePlanet) !== gesture.toUiPlanetId) return match([])
+  if (!gesture.draggedUnit) return match([])
+  const key = idKey(gesture.draggedUnit)
+  return match(
+    legal.filter(
+      (c): c is UseRecall =>
+        c['@type'] === 'UseRecall' && idKey(c.unit) === key && c.destAreaIndex === gesture.toAreaIndex,
+    ),
+  )
+}
+
+/**
+ * A `'base'` token drop while a `MobilizeFrame` is open → the legal `LiftBase` for that area, if
+ * any (doc 04 §3). No `BaseId` identity check is needed or possible: `BaseId` is not projected
+ * today (`projectView.ts`'s `PlanetState.base` carries only `{ownerId, areaIndex}`, doc 04 §3.2),
+ * and it doesn't need to be — at most one base exists per planet (`BaseAlreadyOnPlanet`), and this
+ * matcher is already gated on the open frame's OWN planet, so filtering by `destAreaIndex` alone
+ * can never cross-match a different planet's base. Whether the destination is "genuinely
+ * friendly" (`Command.java:182-186`) and not merely empty is the server's alone to decide — this
+ * only asks whether a matching `LiftBase` was already offered.
+ */
+export function matchLiftBase(
+  legal: readonly Command[],
+  wireView: WirePlayerView,
+  gesture: { toUiPlanetId: string; toAreaIndex: number },
+): GestureMatch {
+  const top = safeTopFrame(wireView)
+  const framePlanet = top && top['@kind'] === 'MobilizeFrame' ? top.planet : undefined
+  if (framePlanet === undefined || engineToUiPlanetId(framePlanet) !== gesture.toUiPlanetId) return match([])
+  return match(
+    legal.filter((c): c is LiftBase => c['@type'] === 'LiftBase' && c.destAreaIndex === gesture.toAreaIndex),
+  )
 }
 
 /** A Planning planet click → the legal `PlaceOrder` variants (≤3 order types) for that planet. */
@@ -249,6 +462,38 @@ export function matchDeclineBase(legal: readonly Command[]): GestureMatch {
   return match(candidates)
 }
 
+// ── entity click → Destroy (Iteration 6, Stream F, doc 08 §2) ───────────────────────────────
+//
+// A presence check over `legal`, never an ownership comparison — no `ownerId === localPlayerId`
+// anywhere below (doc 08 §2). An entity offers a destroy IFF a legal `Destroy*` command already
+// names it: that is strictly MORE correct than an ownership test, since it also excludes the
+// player's OWN entities during a battle (`CannotDestroyDuringBattle`) and anything else the
+// engine decides, with no rule restated client-side. `idKey` compares the composite ids
+// structurally (`UnitId`/`BaseId`/`TransportId` are all plain objects on the wire), exactly like
+// `matchUnitDrop`'s member-key filter above. None of the three `Destroy*` types carries an
+// `editable` aspect, so `needsConfirm` is always `false` here — the confirmation the player sees
+// (doc 09) is a UI safety gate `liveGestures.ts` adds on top, never the console's editor mailbox.
+
+/** A clicked unit → the legal `DestroyUnit` naming it, if any. */
+export function matchDestroyUnit(legal: readonly Command[], unit: UnitId): GestureMatch {
+  const key = idKey(unit)
+  return match(legal.filter((c): c is DestroyUnit => c['@type'] === 'DestroyUnit' && idKey(c.unit) === key))
+}
+
+/** A clicked base marker → the legal `DestroyBase` naming it, if any. */
+export function matchDestroyBase(legal: readonly Command[], base: BaseId): GestureMatch {
+  const key = idKey(base)
+  return match(legal.filter((c): c is DestroyBase => c['@type'] === 'DestroyBase' && idKey(c.base) === key))
+}
+
+/** A clicked transport (route marker) → the legal `DestroyTransport` naming it, if any. */
+export function matchDestroyTransport(legal: readonly Command[], transport: TransportId): GestureMatch {
+  const key = idKey(transport)
+  return match(
+    legal.filter((c): c is DestroyTransport => c['@type'] === 'DestroyTransport' && idKey(c.transport) === key),
+  )
+}
+
 /**
  * A build-tile DOM→scene drop → the legal `BuildUnit` for that unit type + area (doc 03 §3.5 /
  * doc 04 §4.1). `BuildUnit`'s wire shape (`rulesEngine/docs/api-reference.md` §3.4) carries NO
@@ -290,7 +535,7 @@ export function buildableUnitDefIds(legal: readonly Command[]): ReadonlySet<stri
   return ids
 }
 
-// ── parking space → map: BuildWorkers / BuildTransport (Iteration 4 follow-up, doc 04 §8) ────
+// ── staging → map: BuildWorkers / BuildTransport (Iteration 4 follow-up, doc 04 §8) ────
 //
 // Neither gesture has a location to match against: `BuildWorkers` carries no map target at all
 // (`legalBuildWorkers` in the engine offers at most ONE candidate per open BuildFrame, its `count`
@@ -301,7 +546,7 @@ export function buildableUnitDefIds(legal: readonly Command[]): ReadonlySet<stri
 // needs the wire `RouteId` the release resolved to (`live/buildDrop.ts`'s
 // `resolveTransportPlacementTarget`, converted via `ProjectionIndex.routeIdByUiRoute`).
 
-/** A parked-worker release (anywhere outside the parking space) → the legal `BuildWorkers` for the
+/** A parked-worker release (anywhere outside the staging) → the legal `BuildWorkers` for the
  *  player's open Build order, if any. At most one candidate ever exists (one order, `count` fixed
  *  at 1 by the engine) — `>1` is defensive, not expected. */
 export function matchBuildWorkers(legal: readonly Command[]): GestureMatch {
@@ -428,6 +673,81 @@ export function purchasableModulesFromLegal(legal: readonly Command[]): { race: 
   return result
 }
 
+// ── Technology page: PurchaseTechnology + PassResearchStep (Iteration 6, doc 10 §3.1/§6/§7) ──
+//
+// A parked technology release has no map target either — same shape as `BuildWorkers` and
+// `PurchaseBuildingOrModule` — so these matchers need only the legal set plus which technology the
+// gesture names. Presence-only and structural, like every matcher above: `RCH-BG-050`'s "buying a
+// name buys every copy of it in your deck, paying once", the prerequisite rules, and "which
+// technologies has this player not already bought" are entirely the server's to enforce. Nothing
+// here asks anything but "did the server offer exactly this."
+
+/**
+ * Distinct technologies currently on offer via a legal `PurchaseTechnology` — the Technology
+ * page's ENTIRE source of truth (doc 10 §3.1), mirroring `purchasableBuildingsFromLegal` exactly.
+ * Rendering a catalog roster and filtering client-side would re-implement the engine's own "which
+ * technologies has this player not yet bought, and are their prerequisites met" logic; enumerating
+ * `legal` implements none of it — an already-purchased technology simply never appears, because
+ * the server never offers it, and no `if` anywhere in this repo checks for one.
+ *
+ * **Here that is not merely the right pattern — it is the only possible one.** `Player.
+ * technologyDeck` is redacted to empty for EVERY viewer including its own owner
+ * (`PlayerView.withoutHiddenCards`; only the opaque `technologyDeckSizes` survives), so there is no
+ * catalog-plus-view path to "which technologies can I buy" even for someone who wanted one.
+ *
+ * Preserves `legal`'s own order; de-duplicates. `techName` is a bare printed design NAME, not an
+ * id (`catalogOfCommands.ts` declares it an open catalog-driven enum with no `enumValues` and
+ * warns *"do NOT invent a `techNameId` kind"*) — it is carried verbatim from here through the cart
+ * to the submit, so nothing ever re-derives it.
+ */
+export function purchasableTechnologiesFromLegal(legal: readonly Command[]): string[] {
+  const seen = new Set<string>()
+  const names: string[] = []
+  for (const c of legal) {
+    if (c['@type'] !== 'PurchaseTechnology') continue
+    if (seen.has(c.techName)) continue
+    seen.add(c.techName)
+    names.push(c.techName)
+  }
+  return names
+}
+
+/** A parked-technology release → the legal `PurchaseTechnology` for that SPECIFIC technology, if
+ *  any. `needsConfirm` is honestly `true` (the command declares an `editable: ['payment']` aspect)
+ *  — the caller deliberately does NOT route it through `openConfirmFor` for the same documented
+ *  reason `submitBuildPlacement`'s header already records: the resource modal IS this gesture's
+ *  payment editor, so handing it to the console panel would be both the wrong flow and a console
+ *  redirect (README §5, decision 5). At most one candidate is ever legal for one technology name;
+ *  `>1` is defensive, not expected. */
+export function matchPurchaseTechnology(
+  legal: readonly Command[],
+  gesture: { technologyId: string },
+): GestureMatch {
+  return match(
+    legal.filter(
+      (c): c is PurchaseTechnology =>
+        c['@type'] === 'PurchaseTechnology' && c.techName === gesture.technologyId,
+    ),
+  )
+}
+
+/**
+ * The legal `PassResearchStep` for the player's currently open Research order, if any — the
+ * Technology page's Next-step button, the exact `matchPassBuildStep` shape one command over
+ * (doc 10 §7). Presence-only; the button submits whichever candidate this returns VERBATIM.
+ *
+ * Two engine facts worth knowing at the call site: `PassResearchStep` is REFUSED at
+ * `ResearchStep.SPECIAL_CAPABILITY` (`WrongResearchStep` — that choice is mandatory, not
+ * declinable), which is unreachable here because the overlay never opens for that step
+ * (`overlayPageForFrame`); and passing at `TECHNOLOGY` ENDS the order exactly as buying does. So on
+ * that page the button means "skip the purchase and finish", not "next page" — see
+ * `BuildingModal`'s own labelling. Gated on this presence check regardless, never on an assumption
+ * about legality, exactly as the Build button already is.
+ */
+export function matchPassResearchStep(legal: readonly Command[]): GestureMatch {
+  return match(legal.filter((c): c is PassResearchStep => c['@type'] === 'PassResearchStep'))
+}
+
 // ── Base page: BuildBase (Iteration 5, doc 09 §4) ────────────────────────────────────────────
 //
 // Unlike buildings/modules, a base HAS a map target (an area) — so this mirrors `matchBuildUnitDrop`
@@ -452,6 +772,159 @@ export function matchBuildBase(
     (c): c is BuildBase => c['@type'] === 'BuildBase' && c.areaIndex === gesture.toAreaIndex,
   )
   return match(candidates)
+}
+
+// ── Regrouping: Industrial Strategy payment (Iteration 6, Stream I-a, doc
+//    `.../iteration6/11-strategy-payment.md` §2/§4/§6) ───────────────────────────────────────
+//
+// Presence-only, exactly like `matchPassBuildStep`/`matchBuildWorkers` — no gesture shape at all.
+// `EventCardTurnQuery.activeStrategyCard` yields AT MOST ONE card per player, so
+// `legalUseIndustrialStrategy` offers exactly one candidate with a canonical payment (doc 11 §2,
+// point 1); this matcher does no selection of its own, and there is no discount to account for
+// (point 2 — unlike the five construction commands, this never carries a `useSpecialDiscount` pair).
+
+/** The legal `UseIndustrialStrategy` for the player's currently owed Strategy choice, if any. At
+ *  most one candidate is ever legal (one active Strategy card per player, doc 11 §2). */
+export function matchUseIndustrialStrategy(legal: readonly Command[]): GestureMatch {
+  return match(legal.filter((c): c is UseIndustrialStrategy => c['@type'] === 'UseIndustrialStrategy'))
+}
+
+/** The legal `DeclineStrategyChoice`, offered alongside `UseIndustrialStrategy` whenever the
+ *  player is on `pendingStrategyChoices`' roster (doc 11 §3's "a way to say no"). */
+export function matchDeclineStrategyChoice(legal: readonly Command[]): GestureMatch {
+  return match(legal.filter((c): c is DeclineStrategyChoice => c['@type'] === 'DeclineStrategyChoice'))
+}
+
+// ── Regrouping: the CARD-FUNDED technology purchase (Iteration 6, Stream I-b, doc
+//    `.../iteration6/11-strategy-payment.md` §5) ──────────────────────────────────────────────
+//
+// Technological Advance / Technological Breakthrough — *"immediately purchase the technology of
+// your choice at a discount of 1 resource"* — reach the wire as **`PlayEventCard` +
+// `EventCardResolution.PurchaseTechnologyChoice(techName, payment, addOneToHand)`**, NOT as
+// `PurchaseTechnology`. So this is a different command from the Research order's own purchase
+// (§`matchPurchaseTechnology` above), and it gets its own matcher: the two select on DISJOINT
+// command `@type`s (`PlayEventCard` here, `PurchaseTechnology` there), which is the resolver's
+// stated invariant and the reason M13's plain-purchase path is untouched by anything below.
+//
+// **Where the discount is, and who is allowed to know.** `BuildDecider.paysCost` accepts a payment
+// totalling the printed cost exactly OR — only when a discount is in force — exactly one mineral
+// OR one gas less. There is NO flag for it on this wire: `EventCardDecider` passes `!effect.free()`
+// straight into `classifyPayment`. The engine publishes its answer as the offered resolution's own
+// `payment`, pre-filled by `LegalCommandGenerator.canonicalDiscountedPayment` (full price when the
+// player can afford it, already one resource short when he cannot; `effect.free()` ⇒ an EMPTY map).
+// **Nothing in this repo subtracts from a price, reads `effect.free`, or restates `paysCost`.** The
+// price is whatever the offered payment sums to — see `live/cardFundedPurchase.ts`, which is the
+// only module that sums it, and `docs/design/ui-design/10-known-limitations.md` for the one thing
+// that costs us.
+//
+// **`addOneToHand`.** The engine enumerates each purchasable design TWICE, once per value of that
+// flag (`LegalCommandGenerator.grantsTechnologyChoices`). A drag out of the Staging area expresses
+// no "…and also move a copy into my Combat hand" intent, so the gesture names the `false` branch.
+// That is what the GESTURE means, not a legality judgement — the `true` branch stays perfectly
+// legal for the console's `ResolutionEditor`, which is still the only surface that offers it.
+
+/** The `PurchaseTechnologyChoice` a legal `PlayEventCard` carries for one specific technology, plus
+ *  the `EventCardId` it is filed under — `undefined` when this command is not a `PlayEventCard`, or
+ *  carries no such resolution. Exported so the cost resolver, the matcher and the submit all read
+ *  the same one function and can never disagree about which resolution entry a `techName` names. */
+export interface CardFundedTechnologyChoice {
+  card: EventCardId
+  choice: Extract<EventCardResolution, { '@kind': 'PurchaseTechnologyChoice' }>
+}
+
+export function cardFundedTechnologyChoiceIn(
+  cmd: Command,
+  technologyId: string,
+): CardFundedTechnologyChoice | undefined {
+  if (cmd['@type'] !== 'PlayEventCard') return undefined
+  for (const entry of cmd.resolutions ?? []) {
+    const value = entry.value
+    if (value['@kind'] !== 'PurchaseTechnologyChoice') continue
+    if (value.techName !== technologyId) continue
+    if (value.addOneToHand) continue // see this section's header — the drag names the `false` branch
+    return { card: entry.key, choice: value }
+  }
+  return undefined
+}
+
+/**
+ * Distinct technologies a legal `PlayEventCard` is currently offering to fund — the card-funded
+ * page's ENTIRE source of truth, the exact `purchasableTechnologiesFromLegal` shape one command
+ * over. `legal`'s own order, de-duplicated, `addOneToHand: false` branches only.
+ *
+ * The same "enumerate `legal`, never the catalog" argument applies here verbatim and for the same
+ * hard reason: the engine derives these names from `Player.technologyDeck`, which is redacted to
+ * empty for every viewer including its owner, so no catalog-plus-view path to "which technologies
+ * may this card buy me" exists at all.
+ */
+export function cardFundedTechnologiesFromLegal(legal: readonly Command[]): string[] {
+  const seen = new Set<string>()
+  const names: string[] = []
+  for (const c of legal) {
+    if (c['@type'] !== 'PlayEventCard') continue
+    for (const entry of c.resolutions ?? []) {
+      const value = entry.value
+      if (value['@kind'] !== 'PurchaseTechnologyChoice') continue
+      if (value.addOneToHand) continue
+      if (seen.has(value.techName)) continue
+      seen.add(value.techName)
+      names.push(value.techName)
+    }
+  }
+  return names
+}
+
+/**
+ * A parked-technology release during a card-funded purchase → the legal `PlayEventCard`s whose
+ * resolutions buy that SPECIFIC technology. Structural selection only; `needsConfirm` is honestly
+ * `true` (`PlayEventCard` declares `editable: ['eventCardResolution']`) and the caller deliberately
+ * does NOT route it through `openConfirmFor` — same documented deviation `submitBuildPlacement`'s
+ * header records (the resource modal IS this gesture's payment editor) and the same no-console-
+ * redirect rule (README §5, decision 5).
+ *
+ * `>1` is reachable in a way `matchPurchaseTechnology`'s is not: `PlayEventCard.cards` is a BATCH
+ * (Versatile Strategy can raise the per-turn execution limit above one), so several distinct
+ * batches may each carry a resolution for the same technology. The caller falls back to the shared
+ * chooser rather than picking one, exactly as it does for every other ambiguous match.
+ */
+export function matchCardFundedTechnologyPurchase(
+  legal: readonly Command[],
+  gesture: { technologyId: string },
+): GestureMatch {
+  return match(legal.filter((c) => cardFundedTechnologyChoiceIn(c, gesture.technologyId) !== undefined))
+}
+
+/**
+ * The offered `PlayEventCard` with ONE resolution entry's `payment` substituted — the nested-field
+ * analogue of `sc-console/core`'s own `withPayment`, which can only reach a command's TOP-LEVEL
+ * `payment` field and therefore cannot express this edit at all.
+ *
+ * Selection, not construction, in the same sense every matcher above is: `cards`, every other
+ * resolution entry, and every other field of the substituted resolution (`techName`,
+ * `addOneToHand`) are carried through VERBATIM from the command the server offered. Exactly one
+ * entry changes — the first `PurchaseTechnologyChoice` filed under `card` for `technologyId` with
+ * `addOneToHand: false`, i.e. precisely the entry `cardFundedTechnologyChoiceIn` selected. A
+ * command that carries no such entry comes back untouched rather than throwing (this file's
+ * standing degrade-gracefully rule); the caller has already matched, so that is unreachable.
+ */
+export function withResolutionPayment(
+  cmd: PlayEventCard,
+  card: EventCardId,
+  technologyId: string,
+  payment: PaymentWire,
+): PlayEventCard {
+  let substituted = false
+  return {
+    ...cmd,
+    resolutions: cmd.resolutions.map((entry) => {
+      if (substituted || entry.key !== card) return entry
+      const value = entry.value
+      if (value['@kind'] !== 'PurchaseTechnologyChoice') return entry
+      if (value.techName !== technologyId || value.addOneToHand) return entry
+      substituted = true
+      return { key: entry.key, value: { ...value, payment } }
+    }),
+  }
 }
 
 // ── the one submit path ────────────────────────────────────────────────────────────────────

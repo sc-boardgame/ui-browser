@@ -9,23 +9,43 @@
 import { useMemo } from 'react'
 import { useConsoleStore } from '../console/consoleStore'
 import { useLiveStore } from './liveStore'
+import { useUiStore } from '../state/uiStore'
 import { isLiveMode } from './liveMode'
-import type { LoggedEvent, ModuleType } from 'sc-console/core'
-import type { Race } from '../engine/types'
-import { orderStackActionable, liveAcceptsBuildDrop } from './liveGestures'
+import type { CommandType, LoggedEvent, ModuleType } from 'sc-console/core'
+import type { Race, ResourceCost } from '../engine/types'
+import { orderStackActionable, liveAcceptsBuildDrop, liveAcceptsUnitDrop } from './liveGestures'
 import {
   buildableUnitDefIds,
   buildableWorkersNow,
   buildableTransportRoutesNow,
+  matchDeclineStrategyChoice,
   matchPassBuildStep,
+  matchPassResearchStep,
+  matchUseIndustrialStrategy,
   purchasableBuildingsFromLegal,
   purchasableModulesFromLegal,
 } from './commandBridge'
+import { technologyCostMap, technologyOffersFromLegal } from './technologyCost'
+import type { TechnologyOffer } from './technologyCost'
+import {
+  cardFundedTechnologyOffersFromLegal,
+  cardFundedTechnologyPriceMap,
+} from './cardFundedPurchase'
+import type { CardFundedTechnologyOffer } from './cardFundedPurchase'
+import { useGameStore } from '../state/gameStore'
 import { wireRaceToUiRace } from './projection/projectCatalog'
-import { buildPageForStep, buildSpecialOrderInfo, type BuildPage, type BuildSpecialOrderInfo } from './buildStepFlow'
+import {
+  overlayPageForFrame,
+  buildSpecialOrderInfo,
+  type OverlayPage,
+  type BuildSpecialOrderInfo,
+} from './buildStepFlow'
+import { industrialStrategyCost, type IndustrialStrategyCost } from './strategyPayment'
+import { getLiveSession } from './sessionRegistry'
 import { useBuildDragStore } from './buildDragStore'
 import { liveOrderRevealSignals, pendingRevealFromView } from './projection/orderRevealSignal'
 import type { OrderRevealSignal, PendingOrderReveal } from './projection/orderRevealSignal'
+import { commandsAreaEntries, promptedCommandTypes, type CommandsAreaEntries } from './commandsArea'
 
 /** True when the map is in live mode — a reactive subscription for scene components that need to
  *  switch behavior/affordances (mock renders identically when this is false). */
@@ -62,7 +82,7 @@ export function useBuildableNow(unitDefId: string): boolean {
  * Whether at least one legal `BuildWorkers` currently exists — the inert/warning-tint presence
  * check for a parked `worker` cart item (Iteration 4 follow-up, doc 04 §8), mirroring
  * `useBuildableNow`'s role for `kind: 'unit'` items. Never gates the drag itself — see
- * `hud/build/parkingDraggability.ts`.
+ * `hud/build/stagingDraggability.ts`.
  */
 export function useBuildableWorkersNow(): boolean {
   const live = useIsLiveMode()
@@ -98,29 +118,78 @@ export function useBuildDropHighlight(uiPlanetId: string, areaIndex: number): bo
   return liveAcceptsBuildDrop(activeUnitDefId, uiPlanetId, areaIndex)
 }
 
-// ── Build overlay step flow (Iteration 5, doc 09 §1/§2/§8) ──────────────────────────────────
+/**
+ * [Iter. 6, A3 — docs .../iteration6/02-mobilize-drag.md §4] Whether this planet area should
+ * ring-highlight during an in-progress live UNIT drag — the `useUiStore.drag`-native sibling of
+ * `useBuildDropHighlight` above (that one is keyed off `buildDragStore`, a DOM->scene build-tile
+ * drag; this one off the scene's own `DragState`, a `'unitGroup'` token drag). Legal-driven only:
+ * the whole answer is `liveAcceptsUnitDrop`'s presence-check over the cached `legal` set for the
+ * SPECIFIC dragged member (`drag.memberIndex`) — never a movement-range or capacity calculation
+ * (hookup guide §3.1). `AreaMarkers.tsx` ORs this with `useBuildDropHighlight` and shares
+ * `DROP_HIGHLIGHT_COLOR` between them — safe, because a DOM build drag and a scene unit drag can
+ * never be in progress at the same time.
+ *
+ * `false` unconditionally in mock mode (`!live`) and whenever no `'unitGroup'` drag is active —
+ * mock keeps rendering byte-identically to before this hook existed (it never sets `memberIndex`,
+ * so even if this hook were reached it would fall to `matchUnitDrop`'s whole-group path; the mode
+ * gate makes that moot by never calling the bridge from mock at all).
+ *
+ * Recomputes on drag start/end (a `useUiStore.drag` change) AND on a legal-cache refresh mid-drag
+ * — the `useLiveLegalSeq()` subscription is load-bearing, not decorative. That second trigger is
+ * what makes the highlight track `movedThisOrder`: after a `MoveUnit` lands, the re-seed advances
+ * `legalSeq`, `legal` no longer offers a move for that unit, and picking the SAME marine up again
+ * highlights nothing anywhere — the single strongest proof this is legality-driven, not cosmetic
+ * (doc 05 §4 step 4). `movedThisOrder` itself is not readable client-side at all (`sc-console/
+ * core`'s `MobilizeFrame` mirror omits it, doc 02 §4) — which is exactly why the affordance reads
+ * `legal` instead of trying to reconstruct the rule.
+ */
+export function useUnitDropHighlight(uiPlanetId: string, areaIndex: number): boolean {
+  const drag = useUiStore((s) => s.drag)
+  const live = useIsLiveMode()
+  useLiveLegalSeq()
+  if (!live || drag?.kind !== 'unitGroup') return false
+  return liveAcceptsUnitDrop(
+    { kind: drag.kind, id: drag.entityId, memberIndex: drag.memberIndex },
+    uiPlanetId,
+    areaIndex,
+  )
+}
+
+// ── Overlay step flow (Iteration 5, doc 09 §1/§2/§8; widened Iteration 6, doc
+//    .../iteration6/10-technology-purchase.md §2) ─────────────────────────────────────────────
 
 /**
- * The Build overlay's current page, derived from the live wire view (`buildStepFlow.
- * buildPageForStep` — the pure §1 derivation). `null` in mock mode UNCONDITIONALLY (the
- * `useIsLiveMode()` gate here, not an absent `wireView`) — doc 09 §8's live-only decision: there is
- * no `BuildFrame` and no `legal` list without a seat, and gating on data-presence alone would be
- * fooled by a STALE `wireView` left over from a previous live session (`liveStore.clear()` is not
- * yet called on every live-mode exit — see `liveStore.ts`'s own header). Gating at this hook's
- * entry, rather than inside `liveStore`, follows the hookup guide §3.4 rule.
+ * The overlay's current page, derived from the live wire view (`buildStepFlow.
+ * overlayPageForFrame` — the pure derivation, generalized in Iteration 6 Stream H1 from a
+ * Build-only `buildPageForStep` to also read a Research order's own `TECHNOLOGY` step). `null` in
+ * mock mode UNCONDITIONALLY (the `useIsLiveMode()` gate here, not an absent `wireView`) — doc 09
+ * §8's live-only decision: there is no `BuildFrame`/`ResearchFrame` and no `legal` list without a
+ * seat, and gating on data-presence alone would be fooled by a STALE `wireView` left over from a
+ * previous live session (`liveStore.clear()` is not yet called on every live-mode exit — see
+ * `liveStore.ts`'s own header). Gating at this hook's entry, rather than inside `liveStore`,
+ * follows the hookup guide §3.4 rule.
+ *
+ * **Integration-fix correction** (`buildStepFlow.ts`'s own header): `overlayPageForFrame` now also
+ * takes `legal`, because the `'STRATEGY'` page's gate needs a presence-check over it (roster
+ * membership on `pendingStrategyChoices` alone can't distinguish an Industrial-Strategy choice from
+ * a Specialized/Progressive one). This hook always has the real `legal` list, so it always passes it.
  */
-export function useBuildPage(): BuildPage | null {
+export function useOverlayPage(): OverlayPage | null {
   const live = useIsLiveMode()
   const wireView = useLiveStore((s) => s.wireView)
+  const legal = useLiveStore((s) => s.legal)
   if (!live || !wireView) return null
-  return buildPageForStep(wireView)
+  return overlayPageForFrame(wireView, legal ?? [])
 }
 
 /**
  * Whether the Build overlay's currently open `BuildFrame` is a SPECIAL order, and whether its
  * one-resource discount is still available (sc-boardgame/ui-browser#9) — same live-mode gate and
- * same `null`-in-mock-mode contract as `useBuildPage` (see that hook's own doc comment for why the
- * gate lives here rather than being inferred from data presence).
+ * same `null`-in-mock-mode contract as `useOverlayPage` (see that hook's own doc comment for why
+ * the gate lives here rather than being inferred from data presence). **Non-null only when the
+ * current page came from a `BuildFrame`** — see `buildSpecialOrderInfo`'s own doc comment
+ * (`buildStepFlow.ts`) for the invariant this no longer shares with `useOverlayPage` after the
+ * Iteration 6 widening.
  */
 export function useBuildSpecialOrderInfo(): BuildSpecialOrderInfo | null {
   const live = useIsLiveMode()
@@ -163,6 +232,115 @@ export function useModulesOnOffer(): { race: Race; type: ModuleType }[] {
   const legal = useLiveStore((s) => s.legal)
   if (!live || !legal) return []
   return purchasableModulesFromLegal(legal).map((o) => ({ race: wireRaceToUiRace(o.race), type: o.type }))
+}
+
+// ── Strategy page (Iteration 6, Stream I-a, doc `.../iteration6/11-strategy-payment.md` §2–§4) ──
+
+/**
+ * The Strategy page's whole cost readout: the offered `UseIndustrialStrategy` candidate's own
+ * `card` id, plus the cost/conquestPoints read straight off that card's typed catalog effect
+ * (`strategyPayment.industrialStrategyCost` — never a literal, never a name→cost lookup). `null`
+ * in mock mode (the same `useIsLiveMode()` gate every overlay hook in this file uses) and whenever
+ * no Strategy choice is currently owed (no legal `UseIndustrialStrategy`, or the catalog hasn't
+ * resolved the offered card yet).
+ */
+export function useIndustrialStrategyPayment(): (IndustrialStrategyCost & { card: number }) | null {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  if (!live || !legal) return null
+  const { candidates } = matchUseIndustrialStrategy(legal)
+  const offered = candidates[0]
+  if (!offered || offered['@type'] !== 'UseIndustrialStrategy') return null
+  const resolved = industrialStrategyCost(getLiveSession()?.catalog, offered.card)
+  return resolved ? { ...resolved, card: offered.card } : null
+}
+
+/** Whether the Strategy page's Decline button may be clicked right now — a presence-check over
+ *  `matchDeclineStrategyChoice`, mirroring `useCanPassBuildStep`'s role for the Next-step button. */
+export function useCanDeclineStrategyChoice(): boolean {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  if (!live || !legal) return false
+  return matchDeclineStrategyChoice(legal).candidates.length > 0
+}
+
+// ── Technology page (Iteration 6, Stream H2 — doc 10 §3.1/§5) ───────────────────────────────
+
+/**
+ * The Technology page's entire tile list AND its price column: every technology currently offered
+ * by a legal `PurchaseTechnology`, with the cost read off that same offer's own payment
+ * (`technologyCost.ts` — never a `techName → cost` catalog lookup; see that module's header for
+ * why such a lookup is *wrong* rather than merely indirect). `[]` in mock mode (doc 10 §10, the
+ * same live-only rule the Buildings/Modules pages already follow: there is no `legal` list and no
+ * `ResearchFrame` without a seat), so the page renders empty there and never crashes.
+ *
+ * Subscribes to `localPlayer.resourceCards` as well as `legal`, because typing an offered payment's
+ * entries needs the viewer's own cards (again, see `technologyCost.ts`'s header) — a card list that
+ * changes mid-order (a depleted card leaving) must re-derive the readout rather than keep a stale
+ * one.
+ */
+export function useTechnologiesOnOffer(): TechnologyOffer[] {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  const index = useLiveStore((s) => s.index)
+  const cards = useGameStore((s) => s.localPlayer.resourceCards)
+  // Memoized on the four inputs (unlike `useBuildingsOnOffer`'s plain re-derivation) because the
+  // RESULT is itself a `useMemo` dependency downstream — `StagingModal` feeds the derived cost
+  // map into `totalCost`'s memo, and a fresh array identity every render would silently defeat it.
+  return useMemo(
+    () => (!live || !legal || !index ? [] : technologyOffersFromLegal(legal, cards, index)),
+    [live, legal, index, cards],
+  )
+}
+
+/**
+ * The card-funded page's tile list and price column (Iteration 6, Stream I-b, doc 11 §5): every
+ * technology a legal `PlayEventCard` is offering to fund, with the price read off that same
+ * offer's own resolution payment. Exactly `useTechnologiesOnOffer`'s shape and gating, over a
+ * DIFFERENT command — see `cardFundedPurchase.ts` for why the number is called a price rather than
+ * a cost, and why nothing anywhere subtracts a discount to arrive at it. `[]` in mock mode.
+ */
+export function useCardFundedTechnologiesOnOffer(): CardFundedTechnologyOffer[] {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  const index = useLiveStore((s) => s.index)
+  const cards = useGameStore((s) => s.localPlayer.resourceCards)
+  return useMemo(
+    () => (!live || !legal || !index ? [] : cardFundedTechnologyOffersFromLegal(legal, cards, index)),
+    [live, legal, index, cards],
+  )
+}
+
+/**
+ * The offers flattened to the `techName → ResourceCost` map `hud/build/buildCost.ts`'s
+ * `itemCost`/`totalCost` take for a parked `kind: 'technology'` item — so the Staging modal's
+ * Requested total and per-item chip price a technology from the SAME offered payment the submit
+ * will pay with, never from a second source. `{}` in mock mode.
+ *
+ * [Iteration 6, Stream I-b] Both technology purchase paths feed this one map, because both park the
+ * same `kind: 'technology'` cart item and the Staging modal must price whichever one is actually in
+ * flight. The two are never on offer at the same time (one needs an open Research order, the other
+ * a Regrouping Event-card step), so the merge is not a precedence question in practice — but the
+ * plain `PurchaseTechnology` offers are applied LAST regardless, so M13's page prices identically
+ * to before this addition under every input.
+ */
+export function useTechnologyCosts(): Readonly<Record<string, ResourceCost>> {
+  const offers = useTechnologiesOnOffer()
+  const cardFunded = useCardFundedTechnologiesOnOffer()
+  return useMemo(
+    () => ({ ...cardFundedTechnologyPriceMap(cardFunded), ...technologyCostMap(offers) }),
+    [offers, cardFunded],
+  )
+}
+
+/** Whether the Technology page's Next-step button may be clicked right now — the
+ *  `useCanPassBuildStep` mirror over `matchPassResearchStep` (doc 10 §7). `false` unconditionally
+ *  in mock mode, same gate and same reason. */
+export function useCanPassResearchStep(): boolean {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  if (!live || !legal) return false
+  return matchPassResearchStep(legal).candidates.length > 0
 }
 
 /**
@@ -211,4 +389,26 @@ export function useLiveOrderReveal(uiPlanetId: string): OrderRevealSignal | unde
 export function usePendingOrderReveal(): PendingOrderReveal | null {
   const view = useConsoleStore((s) => s.view)
   return useMemo(() => pendingRevealFromView(view), [view])
+}
+
+// ── Commands area (Iteration 6, Stream E, doc 07) ────────────────────────────────────────────
+
+const EMPTY_COMMANDS_AREA_ENTRIES: CommandsAreaEntries = { prompted: [], common: [] }
+const EMPTY_PROMPTED_TYPES: ReadonlySet<CommandType> = new Set()
+
+/**
+ * The Commands area's current `{prompted, common}` entries (doc 07 §5/§6) — unconditionally empty
+ * outside live mode, the same `null`/empty-in-mock contract every other live-only hook in this
+ * file uses (e.g. `useBuildPage`), so mock mode needs no gating of its own anywhere downstream.
+ * Recomputes on every `legal`/`wireView`/`activeSeat` change via the narrow-selector convention —
+ * no caching, no fetch (doc 07 §5).
+ */
+export function useCommandsAreaEntries(): CommandsAreaEntries {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  const wireView = useLiveStore((s) => s.wireView)
+  const seat = useConsoleStore((s) => s.activeSeat)
+  if (!live || !legal) return EMPTY_COMMANDS_AREA_ENTRIES
+  const prompted = wireView && seat ? promptedCommandTypes(wireView, seat) : EMPTY_PROMPTED_TYPES
+  return commandsAreaEntries(legal, prompted)
 }

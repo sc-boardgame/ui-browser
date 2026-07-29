@@ -20,8 +20,19 @@
  * `kind: 'unit'` is intentionally NOT supported here (no `unitDefId` prop) — units always render
  * via `ModelTile`; this component covers `'worker'`/`'transport'` and (Iteration 5, Stream 8 part
  * C, doc 09 §3.5/§11.1) `'building'`/`'module'`/`'base'` — the Buildings/Modules/Base pages' own
- * purchasable tiles, sourced from `legal` (never the catalog) and dragged into the parking space
- * through this SAME `target: 'toParking'` path, no new drag controller.
+ * purchasable tiles, dragged into the staging through this SAME `target: 'toStaging'` path, no new
+ * drag controller. (Iteration 6, Stream J5 — doc `.../iteration6/12-inventory-overlay.md` §4: the
+ * roster these tiles come from is now the catalog, not `legal` — see `BuildingModal.tsx`'s
+ * `BuildingsModulesPage`.)
+ *
+ * **Iteration 6, Stream J5 (doc 12 §4)**: gained a `locked` state, additive and defaulting to
+ * `false` — every pre-J5 call site (worker, transport, and every unmaxed building/module/base)
+ * renders byte-identically. Mirrors `ModelTile`'s identical `locked`/`hint` pair (doc 12 §3.3)
+ * exactly, for the SAME reason and the same DOM/class vocabulary — the only consumer that ever sets
+ * it is the Buildings page's MAXED tile (`BuildingModal.tsx`'s `PurchaseTile`, `maxed` prop):
+ * greyed, not a drag source, `hint` reading `'Max Level'` instead of a printed catalog rule. It is a
+ * STRUCTURAL fact ("there is no next level to buy"), never a `legal` read — see
+ * `buildingsModulesRoster.inventoryBuildingDraggability`'s own doc comment.
  */
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { Race } from '../../engine/types'
@@ -36,6 +47,8 @@ export function ImageTile({
   src,
   buildingDefId,
   moduleDefId,
+  locked = false,
+  hint,
 }: {
   kind: Exclude<PlacedItemKind, 'unit'>
   label: string
@@ -48,34 +61,58 @@ export function ImageTile({
   /** `kind: 'module'` only — the composite `ModuleDefId` (`{race, type}`, never stringified — see
    *  `buildComposition.ts`'s header on this point). */
   moduleDefId?: { race: Race; type: ModuleType }
+  /** [J5, doc 12 §4] Structurally locked — greyed and not a drag source. Defaults to `false`, so
+   *  every pre-J5 call site is unchanged. */
+  locked?: boolean
+  /** [J5, doc 12 §4] The printed reason a locked tile is locked (`'Max Level'` for a maxed
+   *  building). Ignored when `locked` is false. */
+  hint?: string
 }) {
   const { startDrag } = useBuildDrag()
 
   const onPointerDown = (e: ReactPointerEvent) => {
     e.preventDefault()
-    // `target: 'toParking'` — the only gesture THIS TILE supports: it only ever drags a fresh
-    // worker/transport/building/module/base from the building modal INTO the parking space,
-    // matching `ModelTile`'s own drag-start call. (An item ALREADY IN the parking space is a
-    // different drag source entirely — `ParkingCanvas.tsx`'s parked models, via
-    // `hud/build/placementDrag.ts`'s `useParkingItemPress` — and, as of the Iteration 4 follow-up
+    // `target: 'toStaging'` — the only gesture THIS TILE supports: it only ever drags a fresh
+    // worker/transport/building/module/base from the building modal INTO the staging,
+    // matching `ModelTile`'s own drag-start call. (An item ALREADY IN the staging is a
+    // different drag source entirely — `StagingCanvas.tsx`'s parked models, via
+    // `hud/build/placementDrag.ts`'s `useStagingItemPress` — and, as of the Iteration 4 follow-up
     // (doc 04 §8) / this stream (doc 09 §3.5), every kind IS map-draggable; this tile itself never
     // becomes that source.)
-    startDrag({ kind, buildingDefId, moduleDefId, label, color, target: 'toParking' }, e.clientX, e.clientY)
+    startDrag({ kind, buildingDefId, moduleDefId, label, color, target: 'toStaging' }, e.clientX, e.clientY)
   }
+
+  // [fix(hud): make building tiles larger] `kind === 'building'` only — see `BuildOverlay.css`'s
+  // `.build-model-tile--building` for what this unlocks. Modules/base/worker/transport are
+  // unaffected, keeping the shipped sizing the maintainer's report didn't ask to change.
+  const sizeClass = kind === 'building' ? ' build-model-tile--building' : ''
 
   return (
     <div
-      className="build-model-tile"
+      className={`build-model-tile${sizeClass}${locked ? ' build-model-tile--locked' : ''}`}
       role="button"
-      tabIndex={0}
-      aria-label={`Drag ${label} into the parking space`}
-      title={label}
-      onPointerDown={onPointerDown}
+      tabIndex={locked ? -1 : 0}
+      aria-disabled={locked || undefined}
+      aria-label={locked ? `${label} — locked. ${hint ?? ''}`.trim() : `Drag ${label} into the staging`}
+      title={locked ? (hint ? `${label} — ${hint}` : label) : label}
+      // No handler at all when locked — not a disabled one, mirroring `ModelTile`'s identical rule.
+      onPointerDown={locked ? undefined : onPointerDown}
     >
       <div className="build-model-tile__canvas">
         <img className="build-model-tile__image" src={src} alt="" draggable={false} />
       </div>
       <span className="build-model-tile__label">{label}</span>
+      {/* [fix(hud): "requires X" text is hover-only] Stays in the DOM with the same text (a
+          pre-existing test pins it verbatim) — only its VISUAL presentation moved to a
+          hover-revealed tooltip (`BuildOverlay.css`). `aria-hidden` keeps this decorative copy out
+          of the accessibility tree; the always-on `aria-label`/`title` above already carry the
+          same words for keyboard/assistive users, so nothing about this tile's information is
+          hover-only for THEM. */}
+      {locked && hint && (
+        <span className="build-model-tile__hint" aria-hidden="true">
+          {hint}
+        </span>
+      )}
     </div>
   )
 }

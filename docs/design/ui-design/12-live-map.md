@@ -397,8 +397,9 @@ export interface GestureMatch {
 | `matchPlaceBase` / `matchDeclineBase` | Setup area click | The legal `PlaceBase` for that planet+area, plus `DeclineBasePlacement` where legal |
 | `matchBuildUnitDrop` | Buildable-unit tile dropped on an area (DOM→scene) — **[Iteration 4]** also reused verbatim, unchanged, by the parking-space → map unit placement below (its `topFrame(wireView)` gate already IS the "only during an actual building command" restriction that gesture needs) | The legal `BuildUnit` for that unit type + area, gated on the drop planet being the open `BuildFrame`'s planet |
 | `buildableUnitDefIds` | (not a gesture) | Presence-check set driving `BuildableUnits`' draggable-vs-inert affordance |
+| `matchDestroyUnit` / `matchDestroyBase` / `matchDestroyTransport` (**Iteration 6, Stream F**) | Entity click (unit token / base marker / route marker) | The legal `DestroyUnit`/`DestroyBase`/`DestroyTransport` naming exactly that entity, by `idKey` equality over `legal` — a presence check, never an ownership comparison (§12.4.9) |
 | `submitDirect(session, cmd)` | (the one impure function) | Wraps `session.submit()`, classifies into `{kind:'ok'}` / `{kind:'rejected', rejection}` / `{kind:'error', message}` — **[sc-boardgame/ui-browser#9]** the `'ok'` case gained an optional `spent: Readonly<Record<string, number>>`, populated only by the five parking-space submit functions below (see the row after this one and 08-deviations.md); every other gesture's `submitAndReport` path simply never sets it |
-| `submitBuildPlacement` (`liveGestures.ts`, **Iteration 4, item 5, NEW**) | Parking-space cart item (`kind: 'unit'`) dropped on an area, the SECOND DOM→scene drop this repo builds | Matches via `matchBuildUnitDrop` (above) exactly like the `BuildableUnits` tile drop, but **deviates** from every other gesture in this file: it AWAITS the outcome and returns it to its caller (`hud/build/placementDrag.ts`) instead of fire-and-forget, so the caller can roll the parking cart back on rejection; and it composes the wire payment itself from the build overlay's staged workers (`live/buildPayment.ts`'s `stagedToPaymentWire` + core's `withPayment`) and calls `submitDirect` directly, rather than routing an editable `BuildUnit` through `openConfirmFor` (§12.5) the way `submitBuildDrop` still does — see §12.10/[`08-deviations.md`](./08-deviations.md) for why (the player already composed the payment on the map, so routing through the console would ask the same question twice). **[sc-boardgame/ui-browser#9]** its (and the four sibling `submitBuild*Placement` functions') `>1`-candidate branch no longer always means an unrelated ambiguity (a tech-required unit's alternate `destroys` sets): it's also reachable for a special Build order's discounted/non-discounted `SPO-BG-060` pair of the SAME build, which `buildPayment.ts`'s `selectConstructionPayment` resolves deterministically from the staged payment before falling back to the existing chooser for a genuine multi-way case — see 06-data-contracts.md/08-deviations.md |
+| `submitBuildPlacement` (`liveGestures.ts`, **Iteration 4, item 5, NEW**) | Staging cart item (`kind: 'unit'`) dropped on an area, the SECOND DOM→scene drop this repo builds | Matches via `matchBuildUnitDrop` (above) exactly like the `BuildableUnits` tile drop, but **deviates** from every other gesture in this file: it AWAITS the outcome and returns it to its caller (`hud/build/placementDrag.ts`) instead of fire-and-forget, so the caller can roll the staging cart back on rejection; and it composes the wire payment itself from the build overlay's staged workers (`live/buildPayment.ts`'s `stagedToPaymentWire` + core's `withPayment`) and calls `submitDirect` directly, rather than routing an editable `BuildUnit` through `openConfirmFor` (§12.5) the way `submitBuildDrop` still does — see §12.10/[`08-deviations.md`](./08-deviations.md) for why (the player already composed the payment on the map, so routing through the console would ask the same question twice). **[sc-boardgame/ui-browser#9]** its (and the four sibling `submitBuild*Placement` functions') `>1`-candidate branch no longer always means an unrelated ambiguity (a tech-required unit's alternate `destroys` sets): it's also reachable for a special Build order's discounted/non-discounted `SPO-BG-060` pair of the SAME build, which `buildPayment.ts`'s `selectConstructionPayment` resolves deterministically from the staged payment before falling back to the existing chooser for a genuine multi-way case — see 06-data-contracts.md/08-deviations.md |
 
 **Historical note, now resolved:** `matchRevealOrder` originally could not match a click to a
 planet at all — `RevealOrder` named the order by `OrderId`, which bakes in the face-down order's
@@ -417,13 +418,45 @@ instead of `ProjectionIndex` and checks `topFrame(view).planet` before filtering
 
 #### 12.4.1 The one-drag-one-unit decision
 
-The engine moves exactly one unit per `MoveUnit`/`TransportUnit` command; the map drags a whole
-unit-group token. The plan left the semantics as an implementer's choice ("pick one and test it").
-**As-built: one drag submits one unit** — the first group member the server offers a legal move for
-— and the group's displayed count decrements only when the re-seeded view arrives. Moving five
-units is five drags, exactly like the physical game moving a stack piece by piece under the area
-limit. Batching ("drag with a modifier = repeat until illegal") is a documented, deliberate stretch,
-not built (§12.10).
+**Correction (Iteration 6, Stream A):** this subsection previously stated that one drag submits
+"the first group member the server offers a legal move for." **That was never what the code did.**
+From Phase 3 through Iteration 5, `UnitGroupTokens` dragged the whole group token and
+`matchUnitDrop` matched every group member's legal `MoveUnit`/`TransportUnit`, so dropping a stack
+of *N* units produced *N* legal candidates and opened the chooser popover — an *N*-row list of
+near-identical `labelCommand` rows the player had to pick through blind, once per unit. The text
+below describes the pre-Iteration-6 intent, not the pre-Iteration-6 behaviour; the as-built
+behaviour, fixed in Iteration 6 Stream A1, follows the "As-built" paragraph.
+
+The engine moves exactly one unit per `MoveUnit`/`TransportUnit` command; the map used to drag a
+whole unit-group token regardless. The plan left the semantics as an implementer's choice ("pick
+one and test it"), and the choice actually taken — before Iteration 6 — silently fell through to
+the chooser rather than resolving the ambiguity itself.
+
+**As-built (Iteration 6 Stream A1): one drag names, and submits, the DRAGGED unit — not
+"the first member," the actual instance the player picked up.** `UnitGroupTokens` renders one
+`<UnitModel>` per unit (`unitInstances.ts`'s `expandUnitInstances`); a pointer-down now threads
+that instance's `indexInGroup` into `uiStore`'s `DragState.memberIndex` (live mode only — see
+below), and `commandBridge.ts`'s `matchUnitDrop` uses it to look up
+`index.unitsByGroup.get(groupId)![memberIndex]` and narrow its candidate filter to that one unit's
+`UnitId`. The chooser now opens only for genuine ambiguity: several legal routes for the same
+dragged unit (`TransportUnit`), or a drop for which both a Move and a Retreat (or a Move and a
+Recall) are legal — never for "which of these identical marines did you mean." Moving five units is
+still five drags — exactly like the physical game moving a stack piece by piece under the area
+limit — but each drag now visibly picks up and moves one token instead of collapsing into a blind
+chooser; the other members of the stack stay rendered on the board throughout. The group's
+displayed layout catches up to the real per-unit position only when the re-seeded view arrives
+(§12.4.2).
+
+`memberIndex` is deliberately left **unset in mock mode**, so mock's whole-group drag/hide/move
+path (`gameStore.moveUnitGroup`) is completely unchanged — the live/mock branch lives at the
+gesture entry point, as everywhere else in this bridge. An absent or out-of-range `memberIndex`
+(e.g. a stale index after the group shrank) falls back to matching the WHOLE group, deliberately:
+degrading to the pre-Iteration-6 chooser is safe, degrading to zero candidates would silently make
+a unit undraggable.
+
+Batching ("drag with a modifier = repeat until illegal") is a documented, deliberate stretch, not
+built (§12.10) — and, after A1, a *cheaper* stretch than before, since a single drag is now
+correct; see `10-known-limitations.md`.
 
 #### 12.4.2 The no-optimism decision
 
@@ -445,6 +478,29 @@ unconditionally true). The scene never imports `sc-console/core` to do this: `li
 the reactive `liveReact.ts` hooks are the **only** surface `src/scene/**`/`src/hud/**` touch — see
 §12.6's boundary diagram.
 
+**[Iteration 6, A3] Before this, that machinery only ever lit up the ONE area under the cursor**
+(`DragLayer.tsx`'s `highlightId` ring, driven by `useDragToken`'s hit-test) — there was no
+affordance for "these are the areas I may go to" *before* the player started aiming. `AreaMarkers`'
+own ring per area now also calls a second, independent hook, `liveReact.useUnitDropHighlight
+(uiPlanetId, areaIndex)`: it reads the scene's own `useUiStore.drag` (a `'unitGroup'` drag, not
+`buildDragStore`'s DOM drag), and — live mode only, unconditionally `false` in mock — asks
+`liveAcceptsUnitDrop` the exact same presence-check `accepts()` already used, but for the
+*specific dragged member* (`drag.memberIndex`), against *every* area, not just the one nearest the
+pointer. The two ring-highlight sources are OR'd (`buildHighlight || unitHighlight`) and share
+`DROP_HIGHLIGHT_COLOR`/opacity — safe, since a DOM `BuildUnit` tile drag and a scene-native unit
+drag are mutually exclusive gestures and can never both be in progress. `DragLayer`'s single
+under-cursor ring is untouched and still fires alongside this — one shows "I may land here," the
+other (now) shows "I may land in any of these."
+
+The hook re-subscribes to `useLiveLegalSeq()`, the same legal-cache sequence counter every other
+legality-driven affordance in this file reads — so the highlight set updates on every re-seed
+mid-drag, not just at pick-up. That is what makes it track `movedThisOrder` correctly even though
+that flag is not itself readable client-side (`sc-console/core`'s `MobilizeFrame` mirror carries
+only `order`/`planet`/`recallUsed` — doc .../iteration6/02-mobilize-drag.md §4 flags the gap
+upstream): once a unit's `MoveUnit` drops out of `legal` after it moves, picking the SAME marine up
+again highlights nothing anywhere, purely because the presence-check now finds no candidate — no
+rule is evaluated, only re-asked.
+
 #### 12.4.4 Submission, rejections, and toasts
 
 `submitAndReport` (`liveGestures.ts`) is the shared submit path every gesture handler funnels
@@ -458,6 +514,38 @@ mapped message. `LiveToasts.tsx` is a thin, `pointer-events: none`, top-center, 
 (~6s) queue renderer over that pure logic (capped at `LIVE_TOAST_CAP = 4`). Every toast also lands
 in `consoleStore.notices` (the existing cap-20 path, via `pushNotice`) so the panel's Log-adjacent
 history agrees with what flashed by on the map.
+
+**[Iteration 6, A2] An illegal unit drop used to fail silently, and now doesn't.** Before this
+change, `useDragToken`'s pointer-up only ever called a target's `onDrop` when
+`nearestValidTarget` (accepts-*aware*, `src/scene/dnd/hitTest.ts`) found one; anything else — no
+target within snap range, or one that rejected the payload — snapped the token back with no
+report of any kind, and no way to tell "not your turn" from "you missed by 2px" from "that area is
+full." As-built: the same reversal already made for parking drags
+([`10-known-limitations.md`](./10-known-limitations.md)'s parking row, `hud/build/
+parkingDraggability.ts` — "always allow the drag, but show it's illegal") now applies to unit
+drags too. On a miss, `hitTest.ts`'s new `nearestTarget` re-resolves the release point *ignoring*
+`accepts()`, so the target the player actually aimed at can still be named; `src/live/
+liveGestures.ts`'s new `reportUnitDropMiss` toasts it (live mode only — mock's `accepts` is always
+true for a `unitGroup`, so this path structurally can't fire there) with a message that states
+only what's true (`"no legal move for this unit into <planet> area <n>"`), never a guessed cause —
+`movedThisOrder`, the order-scoped one-enemy-area allowance, and per-area unit limits are all
+server-only facts (doc 01 §4.4), so the message never claims one.
+
+The one case this must NOT toast: dropping a unit back onto its own starting area. That release
+also resolves to "nothing accepted it" (a same-area `MoveUnit` isn't offered as legal, so
+`accepts()` rejects it — and `nearestValidTarget`'s origin-skip can't rescue it here, because a
+unit drag's origin id is a bare planet while area targets are compound `planet#areaN` ids), so
+without an explicit guard it would read as a miss and toast an error for what is really just
+picking the unit back up. `useDragToken.ts`'s pure `resolveUnitDropMiss` carries the drag's own
+starting `(planet, area)` (`DragState.fromAreaIndex`, new) and suppresses the report when the
+resolved miss target IS that origin — a cancel, not an error.
+
+This lands the **two-way** version of the pointer-up split (commit / drag-missed-so-toast). Doc
+.../iteration6/08-destroy-targeting.md §4.1 adds a third outcome later — a plain click (release ≈
+press point) opening the destroy chooser instead of toasting — and notes that the drop-in-place
+guard above already protects a click from a false toast, since a click's release resolves to the
+same origin area; the click/drag split proper (`isClickNotDrag`/`DRAG_THRESHOLD_PX`) is that
+stream's addition on top.
 
 #### 12.4.5 The chooser popover (`src/live/hud/CommandChooser.tsx` + `chooserStore.ts`)
 
@@ -482,8 +570,8 @@ anchored-popover behavior (fixed position, viewport-clamped, closes on outside-c
 locally, smaller than `Modal` and fully self-contained under `src/live/hud/`.
 
 `LiveHud.tsx` is the mount point: active only when `useIsLiveMode()` is true (mock mode mounts
-nothing new — no listeners, no overlays), hosting `<CommandChooser/>` and `<LiveToasts/>` as a
-sibling inside `HudOverlay`'s `<PopLayerProvider>`.
+nothing new — no listeners, no overlays), hosting `<CommandChooser/>`, `<LiveToasts/>`, and (Iteration
+6 Stream E, §12.4.7) `<CommandsArea/>` as siblings inside `HudOverlay`'s `<PopLayerProvider>`.
 
 #### 12.4.6 The BuildUnit DOM→scene drop (the one cross-boundary drag this phase builds)
 
@@ -566,12 +654,425 @@ spread), so `destroys` survives the confirm/edit round-trip untouched — proven
 guard is unchanged); the console panel's own `buildBattle` screen absorbed the M9 reshape via `core`
 (see [`11-console-panel.md`](./11-console-panel.md) §11.11).
 
+#### 12.4.7 The Commands area (`src/live/commandsArea.ts` + `src/live/hud/CommandsArea.tsx`, Iteration 6 Stream E)
+
+A third live-only overlay, alongside `CommandChooser`/`LiveToasts` (§12.4.5): a slim, bottom-centre
+strip of plain buttons for the commands that have **no board target at all** — "pass mobilize
+step", "draw research combat cards", "decline event cards." The governing rule, stated once because
+it also explains why so much stays OUT of this bar: *if a command acts on a thing drawn on the
+board, clicking that thing is the interaction; this bar is only for commands with no board target
+at all.* Anything with a target (a unit, a base, an order stack, a planet) is a click on that thing
+instead — including destroy, which was originally scoped for this bar and was moved to an
+entity-click chooser row during review (doc 08) once that principle was named.
+
+**The classification is hand-maintained, not derived from `COMMAND_SPECS.phase`.**
+`commandsArea.ts`'s `COMMANDS_AREA_TIERS` is an allowlist of the command types this bar ever
+shows (ten "prompted"/Tier-1 types, auto-expanded — including the M11 Strategy-family exception
+below — plus one "common"/Tier-2 type, `UseDoubleTime`, behind a click) and `EXCLUDED_COMMAND_TYPES`
+documents, by name, why every other command type stays
+out — never by `spec.phase === 'combat'` or similar, because that field lies for at least one
+command (`UseRecall` is declared `phase: 'combat'` but is genuinely gated on a live `MobilizeFrame`
+— keying an exclusion filter on `phase` would silently misclassify it). A colocated drift-alarm test
+(`commandsArea.test.ts`) asserts every one of `sc-console/core`'s `ALL_COMMAND_TYPES` is accounted
+for by one table or the other, so an engine command neither table has ever seen fails a test instead
+of silently doing nothing (or silently appearing in a bar with no idea how to render it).
+
+**`promptedCommandTypes(view, seat)` is the one genuinely new piece of logic.** There is no
+wire-level "awaiting your answer" flag — `src/console/contextBanner.ts` already reads every frame
+field this needs for its own human-readable banner, but never compares any of them to the viewer's
+own seat. `commandsArea.ts` does that comparison (a `switch` on `topFrame(view)['@kind']`, reading
+e.g. `MobilizeFrame.order.owner === seat` or `PlanningFrame.pendingPreemptiveActionChoices.
+includes(seat)`) to decide which Tier-1 types are prompted *right now*. This is presentation, not
+legality: every command the bar ultimately renders still comes straight out of `liveStore.legal` and
+is submitted verbatim (`commandsAreaEntries(legal, promptedTypes)` only ever narrows `legal`, never
+constructs a candidate) — `promptedCommandTypes` only decides whether a command the server already
+offered renders above the fold (Tier 1) or stays hidden behind the toggle's absence. It cannot live
+beside `contextBanner.ts`: `console/**` may not import `live/**` at all, and `live/**` may import
+`console/**` only for `consoleStore`/`connectionConfig` — so the two frame-reading functions
+duplicate a handful of field reads for two different purposes rather than share a home.
+
+**Visibility (doc 07 §5): the whole bar renders `null` the moment neither tier has anything to
+show.** `commandsAreaVisibility(entries)` is the pure extraction of that rule (mirroring
+`resourceModalPolicy.ts`'s "pure policy function, untested component" split, hookup guide §4.4);
+`CommandsArea.tsx` itself owns only the Tier-2-expanded flag as component-local `useState` (not a
+store — the same reasoning that keeps `menuNav`'s state out of `consoleStore`), and collapses it
+automatically the moment Tier 2 goes empty so a later unrelated re-appearance never starts
+pre-expanded. The "Commands ▲" toggle itself is absent whenever Tier 2 is empty — in practice, today,
+always, since Tier 2's only remaining member (`UseDoubleTime`) is rare and every destroy command
+moved out (doc 08) — so the shipped bar is a prompts-only strip in normal play.
+
+**Layout**: `position: fixed`, horizontally centred, anchored to `bottom: var(--hud-safe-bottom, calc(var(--bottom-h) + 8px))` — the same token doc 06 §2.2 introduces for the build/resource modals'
+bottom inset, with a fallback identical to that token's own definition so the two streams landing in
+parallel this iteration wave can never collide on one `:root` declaration (`CommandsArea.css` does
+not declare the token itself). The bar grows upward from that fixed bottom edge as rows are added,
+never downward, so it never encroaches on the bottom bar beneath it.
+
+**Built in M11 (doc 07 §4(b), README §5 decision 4):** the Strategy family's other two members,
+`UseIndustrialStrategy` and `UseSpecializedStrategy`, both carry an `editable` aspect and would
+normally stay excluded like any other payment/cardSet command (§1's rule). The maintainer decision
+bends that rule for this family alone — explicitly **not** `DiscardCombatCards`, which stands apart
+and keeps its own console editor (`CardSetEditor`) — and requires the refinement UI to stay **in the
+bar**, never a console hand-off. `UseSpecializedStrategy` gets `CommandsArea.tsx`'s small
+`StrategyCardSetRow`: collapsed, it looks like any other row; clicking it opens a checkbox menu
+listing the viewer's own discard pile + combat-card draw pile via `sc-console/core`'s pure
+`recoverableCardChoices` (the same helper `CardSetEditor.tsx` drives, never the component itself);
+Confirm narrows the offered command's `cards` field with the pure `withCards` and submits; Cancel
+closes the menu with nothing sent. It submits through a new, deliberately narrow
+`liveGestures.submitStrategyChoice` rather than the ordinary `submitAndReport` — that function
+treats ANY `editable`-aspect command as a candidate for `openConfirmFor`'s console confirm/editor
+hand-off, which would silently reopen the console panel this whole iteration exists to close
+(README §5 decision 5). `submitStrategyChoice` calls `submitDirect` + the shared `reportOutcome`
+directly — the same two steps `submitAndReport`'s own non-editable branch takes — and throws if
+handed any command type outside this one, so the bypass cannot be casually reused for an unrelated
+editable command later.
+
+**Correction (iteration6 integration fix — a two-surfaces defect found only once part two's Commands
+area and part three's build overlay were integrated together): `UseIndustrialStrategy` originally
+shipped in M11 exactly like `UseSpecializedStrategy` above — a plain bar row submitting the engine's
+canonical payment verbatim through `submitStrategyChoice` — but that turned out to be wrong, not
+merely provisional.** The overlay's own Strategy page (`hud/build/BuildingModal.tsx`'s
+`StrategyPage`, [`13-build-modal.md`](./13-build-modal.md) §13.16) renders a Pay button for the
+SAME command, composing its payment from staged workers, and a Decline button for
+`DeclineStrategyChoice` — and doc 05's acceptance checklist pins that overlay page, not this bar, as
+the surface offering "Pay and Decline." Shipping both meant two Decline buttons on screen at once
+and two independent submit paths for `UseIndustrialStrategy`. Both command types moved OUT of this
+bar's `COMMANDS_AREA_TIERS` and into `EXCLUDED_COMMAND_TYPES`, each with a named reason pointing at
+the overlay's Strategy page; `liveGestures.submitStrategyChoice` was narrowed to accept only
+`UseSpecializedStrategy` (and still throws on everything else, including `UseIndustrialStrategy`
+now). `UseSpecializedStrategy` is unaffected — its editable aspect is a card SET, which an in-bar
+menu can compose, unlike a payment, which cannot be composed without the worker-staging surface the
+overlay alone provides. **The rule, stated once for both this section and
+[`13-build-modal.md`](./13-build-modal.md) §13.16: every command has exactly one surface. The
+Commands area and the overlay's Strategy page never both offer the same command type.**
+
+#### 12.4.8 Retreat as a map gesture, and the shared unit-drop resolver (Iteration 6, Stream B)
+
+Before Iteration 6, `Retreat` — the ask's own second half — had **no map gesture at all**. It was
+reached only through the console panel: `DoMenu` → drill by route → drill by area → a collapsed
+leaf → `ConfirmSend` → `RetreatEditor`. As-built: **drag a unit out of the contested area onto the
+destination area, and the retreat resolves in the map/HUD, with the console panel closed.**
+
+**One `onDrop`, several possible meanings.** `AreaMarkers.tsx`'s per-area `DropTarget.onDrop` did
+not grow a branch. Instead `liveGestures.ts`'s `submitUnitDrop` — same name, same signature —
+became a **multi-matcher resolver**: it builds one `UnitDropGesture` (the legal set, the projection
+index, the wire view, the drop planet/area, plus the dragged `UnitId` and source planet resolved
+*once* via `commandBridge`'s `draggedUnitOf`/`sourceUiPlanetOf`) and hands it to every entry of
+`UNIT_DROP_MATCHERS` in turn, offering the **union** of what they select. Today that list is
+Move/Transport + Retreat + `UseRecall` (doc 04 §2, §12.4.10) — the third entry appends to it
+without touching `src/scene/**` at all, the whole point of routing every unit-drop gesture through
+one resolver. `LiftBase` (doc 04 §3, §12.4.11) does NOT append here — its token is a separate
+`DragKind` ('base', not 'unitGroup'), so it is resolved by its own pair of functions outside this
+list, and does touch `src/scene/**` (a new draggable token). Two properties keep the union safe and
+every new `UNIT_DROP_MATCHERS` entry must preserve them:
+matchers are **disjoint by command `@type`** (so no candidate can appear twice and no
+de-duplication is needed) and **pure, presence-only, order-independent** (ordering between them is
+presentation, never precedence). `liveAcceptsUnitDrop` calls the same `unitDropCandidates`
+function, so the hover highlight can never disagree with what the drop does.
+
+**0 → no-op** (the miss is reported by A2's `reportUnitDropMiss` path); **1 → `submitAndReport`**;
+**>1 → the chooser** — which, now that a drop can mean "move here" *or* "retreat here", is a
+genuine choice between different actions rather than the near-identical rows §12.4.1 removed.
+
+**The match is asymmetric, and deliberately so.** `matchRetreatDrop` resolves its destination
+exactly like `matchUnitDrop` (`route === null` ⇒ the drop planet must BE the source planet;
+a numeric `route` ⇒ that route must reach the drop planet, via the same `routeTouchesPlanet` /
+`uiRouteByRouteId` lookup) — but it keys on the **destination, not on which unit was dragged**.
+`Retreat` carries `units: List<UnitId>`, chosen afterwards, so the grabbed unit does not determine
+what is submitted; it only expresses "retreat, that way". The dragged unit is used for exactly one
+thing: **deciding whether the gesture means a retreat at all**, by requiring it to appear in a
+candidate's own server-offered `units` list. That keeps the affordance off an opponent's token and
+off a unit not in the battle, without evaluating a rule. When the dragged unit can't be resolved
+(mock mode, or a stale `memberIndex`), the filter is *skipped* — degrade toward offering, never
+toward an inert map, the same posture as §12.4.1's whole-group fallback.
+
+**The candidates are collapsed before they are offered, and this is load-bearing.** The engine
+enumerates `combinations(ownUnits, requiredCount) × destinations`, so five units owing a two-unit
+retreat with three destinations is `C(5,2) × 3 = 30` legal `Retreat`s — all one `@type`, most
+differing only in `units`. Offered raw, that is a 30-row popover of near-identical labels: exactly
+the defect this iteration exists to remove, at ten times the scale. `matchRetreatDrop` therefore
+collapses by the command's own `groupBy` key, `['route', 'destAreaIndex']`, keeping the **first**
+candidate per key. Discarding the rest loses nothing — the picker rewrites `units` wholesale
+through core's `withRetreatUnits`, so any representative for a given (route, area) reaches the same
+submittable set; the siblings differ only in the one field about to be overwritten. The console
+performs the same collapse for the same command (`grouping.ts`/`menuNav.ts`); the **key** is
+reproduced here, not the code, because `grouping.ts` sits outside the `live → console` import
+allowance. A ~30-candidate test in `commandBridge.test.ts` pins it with **real numeric routes** —
+a `route` keyed as an object rather than a scalar would stringify to `[object Object]` and silently
+collapse every route into one row, and no small fixture would catch it.
+
+**Where the unit selection happens: `live/hud/RetreatPicker.tsx`, not the console.** `Retreat`
+declares `editable: ['unitList']`, so `commandTypeNeedsConfirm('Retreat')` is `true` and the
+zero-new-code path was `submitAndReport` → `openConfirmFor` → the console's `RetreatEditor`. That
+path is **ruled out** by the maintainer decision recorded in the Iteration 6 README §5, decision 5
+— *"the console should not be required anymore in a finished game"* — because `openConfirmFor`
+opens the console panel, making a map gesture pop the console. `submitAndReport` therefore
+intercepts `Retreat` **before** its `needsConfirm` branch and opens the in-HUD picker instead. The
+interception lives in `submitAndReport` rather than in `submitUnitDrop` on purpose: the chooser's
+row click lands in the same function, so a retreat chosen out of a Move-vs-Retreat chooser takes
+the same hop — one interception point, not two.
+
+The picker is **a second surface, not a second implementation**: it is a checkbox list plus a tally
+driven by `sc-console/core`'s pure `retreatUnitChoices` / `withRetreatUnits` — *the exact two
+functions the console's `RetreatEditor` is itself a thin driver over* — so no rule is duplicated,
+only JSX, on a surface `live/**` is allowed to mount. (Precedent: `ResolutionEditor`'s
+`InlinePaymentStep` reuses `PaymentEditor`'s pure core functions rather than the component.) It
+does not reuse `hud/common/ConfirmModal`/`Modal`: `live/**` may not import `hud/**`
+(`live/importBoundary.test.ts` rule 2) — the same constraint that made `CommandChooser`
+re-implement its own popover — so it renders its own centred panel inside `live-hud-root`, with its
+own request slice (`live/hud/retreatPickerStore.ts`) shaped after `chooserStore`. Confirm goes
+through `submitRetreatFromPicker`, which submits **directly** rather than back through
+`submitAndReport` (which would loop straight back into the picker). Cancel/Escape submit nothing
+and leave the command still legal.
+
+**No count validation anywhere in the picker.** `Retreat` requires exactly `requiredCount` units
+and the engine enforces it; re-deriving that client-side would be a client-side rulebook, so
+Confirm is always enabled and an under-selection is answered by the server's rejection toast.
+
+**The overflow hazard, and the honest absence.** The engine does **not** reject an over-capacity
+retreat destination — it accepts it and silently destroys the excess, in the client-supplied
+`units` order. The picker therefore carries a **static, always-shown caution** ("units beyond the
+destination's capacity are destroyed, in the order listed above — the list is a priority order"),
+which costs one line of copy and cannot be wrong. Computing the overflow count was considered and
+**rejected**: what counts against a destination's limit is not a static number (`MOB-BG-090`'s
+`+2` enemy-area allowance is order-scoped and derived from board state), so any client count would
+be a rulebook re-implementation, and a wrong one would be worse than silence — a confident wrong
+number. The fix is upstream, and is recorded as an ask in
+[`10-known-limitations.md`](./10-known-limitations.md).
+
+**Nothing here decides *when* a retreat is available** — `legal` does. Two engine behaviours worth
+knowing while testing: `Retreat` is never offered when no legal destination exists (the engine
+destroys the required units the instant Step 9 opens), so "I can't drag anywhere" is a faithful
+rendering of a real state; and the retreating side may be the **defender** under `BTL-BG-290`'s
+Assist exception, so no attacker/defender assumption is written anywhere. The battle screen itself
+stays console-only (§12.1's scope guard): Retreat earns a gesture because its destination is an
+*area* the map can name — skirmish pairing, support assignment and target choice move no units
+between areas and are unchanged.
+
+#### 12.4.9 Entity-click destroy (Iteration 6, Stream F, doc .../iteration6/08-destroy-targeting.md)
+
+Clicking a unit token, a base marker, or a route marker (transport) offers the SAME chooser
+popover a planet or an order-stack click already opens, listing the legal `Destroy*` commands that
+name that entity. Today that is exactly one candidate per entity — *Destroy* — but the mechanism
+is the general chooser, not a bespoke one. **An earlier design sketched a "Destroy a unit" mode
+button in a Commands area, everything destroyable highlighting red until clicked; that was dropped
+during review** — the map already has an entity-click-opens-a-dropdown idiom, and destroy is the
+same shape, so there is no targeting mode, no mode store, and no red hover state anywhere in this
+feature. Red belongs exclusively to the confirmation modal (§12.5's sibling, the reusable
+`ConfirmModal`, doc .../iteration6/09-confirm-modal.md).
+
+**Which entities offer the action — a presence check, never an ownership check.** An entity offers
+a destroy *iff* a legal `Destroy*` command already names it (`matchDestroyUnit`/`matchDestroyBase`/
+`matchDestroyTransport`, §12.4's table) — no `ownerId === localPlayerId` comparison anywhere. This
+is strictly *more* correct than an ownership test: it also excludes the player's own units mid-
+battle (`CannotDestroyDuringBattle`) with no rule restated client-side, and it degrades silently —
+clicking an entity with 0 matching candidates does nothing at all, exactly like clicking empty
+space (no chooser, no toast).
+
+**The identity gap this stream closed.** Turning a clicked marker into the wire id `Destroy*`
+needs is old news for units (`ProjectionIndex.unitsByGroup` + the per-unit `memberIndex`, §12.4.1)
+but was missing for bases and transports — `projectView.ts` read a base's/transport's wire id and
+then discarded it. Two reverse-lookup fields were added to `ProjectionIndex`, populated in the SAME
+per-planet/per-transport loops that already existed (no new traversal), mirroring the
+`resourceCardIdByUiId` precedent (§12.2.3):
+
+```ts
+baseIdByUiPlanet: ReadonlyMap<string, BaseId>          // ui planet id -> the BaseId on it, if any
+transportIdByUiMarker: ReadonlyMap<string, TransportId> // ui route-marker id -> the TransportId
+```
+
+**Units: distinguishing a click from a drag.** A unit token's pointer-down already starts a scene-
+native drag (`UnitGroupTokens.tsx`, §12.4.1); a click must not become a zero-distance move, and a
+drag must not open a chooser. `useDragToken.ts`'s pointer-up — already a two-way split after A2
+(commit / drag-missed-so-toast, §12.4.4) — is now a **three-way** split:
+
+```
+pointer-up
+ ├─ a valid drop target accepted     → commit the move                    (unchanged)
+ ├─ no target, release ≈ press point → a plain CLICK  → open the destroy chooser
+ └─ no target, release moved away    → a genuine drag MISS → the honest toast
+```
+
+The click fork reuses `hud/build/placementDrag.ts`'s existing click-vs-drag discriminator
+(`isClickNotDrag`/`DRAG_THRESHOLD_PX`, a `Math.hypot` screen-pixel threshold) rather than inventing
+a second one — but that module lives in `hud/**`, and a `scene → hud` import edge does not exist,
+so the predicate + its constant were extracted into a small pure module,
+`src/scene/dnd/clickVsDrag.ts`, that both `placementDrag.ts` (`hud → scene` is allowed) and
+`useDragToken.ts` (`scene → scene`) import — one threshold, not two that drift.
+`DragState`/`DragPayload` gained one more field for this, `pressScreen?: {x, y}`, set at the unit
+token's own pointer-down (`UnitGroupTokens.tsx`) and compared against the release point at pointer-
+up (`classifyUnitDragRelease`, a pure function pinned directly in `useDragToken.test.ts` — this
+repo has no React Testing Library, so the highest-risk fork in this stream is tested the same way
+the pre-existing drop-in-place guard (`resolveUnitDropMiss`) already was). **The acceptance line is
+blunt: clicking a unit must never toast** — the click fork is checked *before* the miss/drop-in-
+place logic, never falls through to it.
+
+**Bases and transports: a plain click, no drag involved.** Neither was interactive before this
+stream. `Planet.tsx` wraps its `<BaseMarker>` in a `<group onClick={...}>` (live mode only,
+`e.stopPropagation()` so it never also reaches the planet-click `PlaceOrder` handler); `RouteMarkers.tsx`
+adds the same `onClick` to a route marker's wrapping `<group>`. Neither conflicts with the existing
+`onPointerDown` drag start on that same group: `routeMarkerDraggable()` already returns `false` in
+live mode (§12.3.3-adjacent gate, doc .../iteration3/05 §3.6), so a transport has no competing drag
+gesture there — only the mock pointer-down path is unaffected, and it is untouched.
+
+**The chooser, then the confirmation — and the one wrinkle.** `submitAndReport`'s normal routing
+(`commandTypeNeedsConfirm`, §12.4.4) is `false` for all three `Destroy*` types (none carries an
+`editable` aspect), so the destroy path must NOT go through `submitChosen`'s default fire-and-
+forget, or it would direct-submit with no confirmation at all. Each destroy candidate becomes a
+`ChooserExtraRow` (label built via the same `labelCommand` every other chooser row uses) whose
+`onPick` `await`s `requestConfirm` (§12.5's sibling reusable confirm modal — doc .../iteration6/
+09-confirm-modal.md) before calling `submitAndReport`:
+
+```
+click an entity → resolve its wire id → match its legal Destroy* command
+  0 candidates ⇒ nothing at all (no chooser, no toast)
+  ≥1 candidates ⇒ open the SAME chooser popover, candidates: [], one destroy ChooserExtraRow each
+  row picked ⇒ await requestConfirm(...)
+      Deny  ⇒ nothing sent
+      Confirm ⇒ submitAndReport(cmd) — exactly once
+```
+
+The confirmation here is a UI safety gate this stream adds on top for an irreversible voluntary
+action (nothing in the game ever forces or prompts a destroy — rule `UNIT_BG_070`), never the
+console's editor mailbox that non-`editable` commands otherwise skip entirely.
+
+**Known limitation carried forward, not fixed here.** `CommandChooser`'s persistent "open in
+console ▸" row (§12.4.5) still renders on the destroy chooser, exactly like every other chooser —
+the maintainer's stated direction is that the console should not be required in a finished game, so
+this is a legacy escape hatch to retire deliberately later, not a gap in this feature.
+
+#### 12.4.10 `UseRecall` — a third entry in the shared unit-drop resolver (Iteration 6, Stream C, doc .../iteration6/04-other-movers.md §2)
+
+`UseRecall`'s wire fields are byte-identical to `MoveUnit`'s (`player, order, unit, destAreaIndex`)
+— a trap, not a shortcut. Recall's own source planet is **unconstrained**
+(`LegalCommandGenerator.java` offers it for a unit on *any* planet the player controls), so
+`matchUnitDrop`'s same-planet-as-source branch (§12.4.1) would silently exclude the interesting
+case: recalling a unit from across the galaxy. `matchRecallDrop` is therefore **not** a copy of
+`matchUnitDrop` — it mirrors `matchBuildUnitDrop` (§12.4.6) instead: it takes the wire
+`WirePlayerView`, not `ProjectionIndex`, confirms the drop planet **is** the currently-open
+`MobilizeFrame`'s planet (`top['@kind'] === 'MobilizeFrame'`, `top.planet`), and only then filters
+`legal` by the dragged unit's identity (`idKey`) and `destAreaIndex`. The frame gate is the same
+false-positive guard `matchBuildUnitDrop` uses for `BuildUnit` — area indices are not globally
+unique, so "destAreaIndex matches" alone would happily match the wrong planet's area 1.
+
+`matchRecallDrop` is a **fourth** — sorry, **third** — entry in `UNIT_DROP_MATCHERS` (§12.4.8),
+appended after Move/Transport and Retreat with no change to `AreaMarkers.tsx`'s `onDrop`. When both
+a `MoveUnit` and a `UseRecall` are legal for the same drop, the resolver correctly opens the
+chooser — a real ambiguity ("move here" vs. "recall here"), never a duplicate: the two commands
+consume different resources (`MobilizeFrame.recallUsed` caps Recall at once per order; nothing here
+reads that field, since the presence check over `legal` already reflects it — an already-used
+Recall is simply absent from `legal`).
+
+**`MobilizeFrame`'s field names were verified, not assumed.** Doc 04 §2 explicitly warned that the
+`@kind`/`planet` names sketched there might drift from `sc-console/core`'s actual frame types (the
+same risk class `matchBuildUnitDrop`'s `'BuildFrame'` string once carried) — they were read from
+`view.d.ts` before this matcher was written and matched the sketch exactly (`'@kind':
+'MobilizeFrame'`, `planet: PlanetId`); no drift found.
+
+**Unreachable in live testing, by design of the ability itself — not a gap in this feature.**
+`UseRecall` needs a Protoss Arbiter on the board plus the Recall technology researched, a
+combination this repo's live-verification passes have not reached. Following the precedent already
+set for `ConnectBar`'s cross-server reconnect path (§12.11): `matchRecallDrop` is **unit-tested
+only, not live-verified** — pure tests in `commandBridge.test.ts` pin the false-positive guard, the
+"no open frame", "no dragged unit", and "wrong area" empty cases, and the cross-planet case
+`matchUnitDrop` would have dropped; `liveGestures.test.ts` pins the resolver offering Move + Recall
+together. No live-play claim is made anywhere for this specific gesture.
+
+A defensive note worth recording: `matchRecallDrop`/`matchLiftBase` (§12.4.11) both read the open
+frame through `safeTopFrame`, a one-line wrapper around `sc-console/core`'s `topFrame` that
+tolerates a `wireView` whose `state.flow` isn't populated (`topFrame` itself indexes straight into
+`view.state.flow.stack` with no guard). A real projected view always has this; the wrapper exists
+because `matchRecallDrop` runs on **every** unit drop (it is now permanently in
+`UNIT_DROP_MATCHERS`), including test fixtures written before any matcher read `wireView` at all —
+an incomplete precondition degrades to "found nothing", the same posture every other matcher in
+this file takes toward a precondition it cannot verify.
+
+#### 12.4.11 `LiftBase` — the one new draggable token (Iteration 6, Stream C, doc .../iteration6/04-other-movers.md §3)
+
+The base marker (`scene/map/tokens/BaseMarker.tsx`, rendered by `Planet.tsx` snapped to its own
+area centroid, exactly like a unit token) existed since Iteration 2 but was never draggable — the
+same starting position `BuildableUnits` tiles were in before hookup Phase 3 M4. This stream makes it
+draggable in live mode, for `LiftBase` (Terran only; same planet; destination must be *genuinely
+friendly*, a distinction the client never evaluates, only renders).
+
+**A new `DragKind`, not a `UNIT_DROP_MATCHERS` entry.** Unlike Recall, a base token drag is
+**scene-native** (`useUiStore.drag`/`useDragToken`, the same machinery as a unit-group drag) but
+carries a *different* kind, `'base'`, because the dragged thing is never a `'unitGroup'` — so it
+never reaches `unitDropCandidates`/`submitUnitDrop` at all. `DragKind` gained the member in **both**
+of its hand-synced homes, `scene/dnd/types.ts` and `state/uiStore.ts` (each file's own header
+already says they are kept in sync manually) — the pair is now guarded by a runtime test
+(`scene/dnd/dragKindSync.test.ts`) that fails if either union gains or loses a member the other
+doesn't also carry, doc 04 §5's third named load-bearing test for this iteration.
+
+**No `BaseId` is ever named, and that is the design, not a gap.** `projectView.ts` projects a
+planet's base as `{ownerId, areaIndex}` — no id — and the obvious fix (a `baseIdByUiPlanet` lookup,
+the same shape §12.4.9 added for destroy) turns out to be unnecessary: at most one base exists per
+planet (`BaseAlreadyOnPlanet`), and `matchLiftBase` is already gated on the open `MobilizeFrame`'s
+own planet, so filtering `legal` by `destAreaIndex` alone can never cross-match a different planet's
+base. The drag's own `entityId` is simply the **ui planet id** — a base has no identity of its own
+to drag, only a planet to drag *from*.
+
+**The five edits, and where each one lives:**
+
+```
+scene/dnd/types.ts, state/uiStore.ts   DragKind gains 'base' (hand-synced, now test-guarded)
+BaseMarker.tsx                          pointer-down → setDrag({entityId: planetId, kind: 'base',
+                                         fromPlanet: planetId}) — live mode only; mirrors
+                                         UnitGroupTokens.tsx's handler (button guard,
+                                         stopPropagation); coexists with Planet.tsx's existing
+                                         onClick destroy wrapper (§12.4.9) the same way
+                                         OrderSlots.tsx already combines a stop-propagation-only
+                                         onPointerDown with an onClick on one element
+DragLayer.tsx                           case 'base': floats a look-alike <BaseMarker> for the
+                                         origin planet's owner — no ref/emissive highlight (that
+                                         prop shape belongs to UnitModel/RouteMarkerToken, not
+                                         BaseMarker), a deliberate scope call
+AreaMarkers.tsx                         accepts/onDrop grows a 'base' branch alongside 'buildUnit',
+                                         routing to matchLiftBase / submitLiftBaseDrop
+commandBridge.ts, liveGestures.ts       matchLiftBase (frame-gated, mirrors matchRecallDrop
+                                         exactly) + liveAcceptsLiftBaseDrop/submitLiftBaseDrop
+                                         (mirrors liveAcceptsBuildDrop/submitBuildDrop's shape —
+                                         hot-path predicate + resolve-and-act, no confirm hop:
+                                         LiftBase carries no editable aspect)
+```
+
+**Coexisting with the destroy click, verified by construction, not by a component test.** Planet.tsx
+already wraps `<BaseMarker>` in a live-mode-only `<group onClick={...}>` for destroy (§12.4.9); this
+stream adds a pointer-down *inside* `BaseMarker.tsx` on the same rendered mesh. The two do not
+conflict for the same reason `OrderSlots.tsx`'s top order token already combines both on one
+element: the browser's `click` event and this repo's own `window.pointermove`/`pointerup` drag
+listeners are independent systems reacting to the same underlying pointer events, so a genuine click
+(press, release, no meaningful travel) still fires `onClick` even though the pointer-down also armed
+`uiStore.drag`. This repo has no react-three-fiber component-render test harness (confirmed while
+building this stream — every existing `scene/**` test exercises pure, three-independent logic, never
+a mounted `<mesh>`), so this claim is verified by the established pattern, not by a new test; the
+regression proof for "mock mode stays inert" is the existing `baseMarkerAssets`/`baseMarkerGeometry`/
+`baseMarkerOwner` test files passing **unmodified**.
+
+**No pre-drop highlight ring specific to LiftBase, and that is a deliberate scope call, not an
+oversight.** `AreaMarkers.tsx`'s per-area glow (§12.4.3) is driven by two precomputed hooks,
+`useBuildDropHighlight`/`useUnitDropHighlight`; a third, `useLiftBaseDropHighlight`, was not added.
+A base drag still gets baseline feedback for free: `DragLayer.tsx`'s own single-nearest-target ring
+(`highlightId`, computed by `useDragToken`'s hit-test, kind-agnostic) already renders under the
+cursor for **any** scene-native drag, including `'base'` — the same level of feedback a `'unitGroup'`
+drag had before A3 added the all-legal-areas-at-once highlight. Given `LiftBase`'s own documented low
+value (doc 04 §3.4: "Terran-only and rare … the lowest value of the four built ones"), matching A3's
+richer highlight was judged not worth a fourth hook for this iteration.
+
 ### 12.5 The confirm handoff (`src/live/confirmHandoff.ts`)
 
 A map gesture that resolves to an editable-aspect command (currently only `BuildUnit`) has nowhere
 honest to go except the console's existing `ConfirmSend` + editor stack (`PaymentEditor` et al.) —
 duplicating that flow client-side would be exactly the kind of second implementation the repo
 avoids.
+
+> **Narrowed by Iteration 6, Stream B.** `Retreat` also carries an editable aspect
+> (`editable: ['unitList']`) and used to be the second command that would have arrived here — but
+> a *console redirect* is now against the direction (Iteration 6 README §5, decision 5), so
+> `submitAndReport` intercepts `Retreat` ahead of this handoff and opens the in-HUD
+> `live/hud/RetreatPicker` instead (§12.4.8). This mailbox is unchanged and still serves
+> `BuildUnit`; the general principle it encodes — *never build a second payment/set editor* — is
+> also unchanged, because the picker reuses core's own pure editor functions rather than
+> re-implementing them.
 
 - **The mailbox**: `consoleStore` gained one field at the extension point Phase 2's own frozen-shape
   comment marked — `pendingConfirm: Command | null` + `setPendingConfirm` — deliberately **not**

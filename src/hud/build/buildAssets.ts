@@ -133,7 +133,7 @@ export function buildingMarkerArt(leaderSlug: string | undefined, fileName: stri
 
 /** `leaderSlug` -> the public path of that leader's PROCESSED worker icon (trimmed to content,
  *  background-keyed to alpha, resized to fit 256x256) — used by the build modal's flat worker
- *  tile and the parking space's flat worker marker. Never throws (see header). */
+ *  tile and the staging's flat worker marker. Never throws (see header). */
 export function factionWorkerIconArt(leaderSlug: string | undefined): string {
   return `/assets/markers/workers/${resolveLeaderSlug(leaderSlug)}-icon.png`
 }

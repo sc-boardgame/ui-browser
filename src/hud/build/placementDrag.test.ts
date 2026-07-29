@@ -23,7 +23,7 @@ import { useUiStore } from '../../state/uiStore'
 import type { DropTarget } from '../../state/uiStore'
 import { useBuildStore } from './buildStore'
 import type { PlacedItem } from './buildComposition'
-import { setParkingDropElement } from './parkingDropTarget'
+import { setStagingDropElement } from './stagingDropTarget'
 import { DRAG_THRESHOLD_PX, isClickNotDrag, releasePlacementDrag, trackPlacementGround } from './placementDrag'
 
 // ── the pure half ────────────────────────────────────────────────────────────────────────────
@@ -100,7 +100,7 @@ describe('trackPlacementGround', () => {
 // No DOM, no components: every collaborator is a real module whose state the test sets directly.
 // This is the one place the cart rollback is provable, and it is the half most likely to be wrong.
 
-const u = (type: string, index: number): UnitId => ({ type, index })
+const u = (type: string, index: number): UnitId => ({ owner: 'p1', type, index })
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 
 function index(): ProjectionIndex {
@@ -114,6 +114,8 @@ function index(): ProjectionIndex {
       ['res-tarsonis-1', AREA_CARD],
       ['res-tarsonis-2', AREA_CARD_2],
     ]),
+    baseIdByUiBase: new Map(),
+    transportIdByUiMarker: new Map(),
   }
 }
 
@@ -252,7 +254,7 @@ describe('releasePlacementDrag', () => {
     const sent = submit.mock.calls[0]![0] as unknown as { '@type': string; payment: unknown }
     expect(sent['@type']).toBe('BuildUnit')
     expect(sent.payment).toEqual([{ key: AREA_CARD, value: 2 }])
-    expect(useBuildStore.getState().items).toEqual([]) // left the parking space
+    expect(useBuildStore.getState().items).toEqual([]) // left the staging
     expect(usePlacementStore.getState().pending).toEqual([]) // reaped on resolve
     expect(useBuildStagingStore.getState().staged).toEqual({}) // fully spent ⇒ nothing left staged
   })
@@ -408,9 +410,9 @@ const parkedWorker: PlacedItem = { id: 'placed-w1', kind: 'worker', x: 0.3, y: 0
 const parkedTransport: PlacedItem = { id: 'placed-t1', kind: 'transport', x: 0.4, y: 0.6 }
 
 /** Registers a fake parking-drop element whose `getBoundingClientRect()` returns `rect` — enough
- *  for `getParkingDropRect()`/`dropPositionInRect` to hit-test against, with no real DOM. */
+ *  for `getStagingDropRect()`/`dropPositionInRect` to hit-test against, with no real DOM. */
 function fakeParkingRect(rect: { left: number; top: number; width: number; height: number }): void {
-  setParkingDropElement({ getBoundingClientRect: () => rect } as unknown as HTMLElement)
+  setStagingDropElement({ getBoundingClientRect: () => rect } as unknown as HTMLElement)
 }
 
 const BUILD_WORKERS = cmd({
@@ -431,7 +433,7 @@ describe('releasePlacementDrag — kind: "worker" (Iteration 4 follow-up, doc 04
     useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 2 } })
     seedCatalogAndCards()
     setLiveSession(null)
-    setParkingDropElement(null)
+    setStagingDropElement(null)
     usePlacementStore.getState().startDrag({
       kind: 'worker',
       placedItemId: parkedWorker.id,
@@ -441,7 +443,7 @@ describe('releasePlacementDrag — kind: "worker" (Iteration 4 follow-up, doc 04
     })
   })
   afterEach(() => {
-    setParkingDropElement(null)
+    setStagingDropElement(null)
   })
 
   it('a release INSIDE the parking rect is a no-op — no build fires, the item stays', async () => {
@@ -632,7 +634,7 @@ describe('releasePlacementDrag — kind: "transport" (Iteration 4 follow-up, doc
   })
   afterEach(() => {
     setLiveCameraController(null)
-    setParkingDropElement(null)
+    setStagingDropElement(null)
   })
 
   it('a MISS (no route target in range) leaves the cart untouched and sends nothing', async () => {
@@ -754,7 +756,7 @@ describe('releasePlacementDrag — kind: "building" (Iteration 5, doc 09 §3.5/�
     useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 2 } })
     seedCatalogAndCards()
     setLiveSession(null)
-    setParkingDropElement(null)
+    setStagingDropElement(null)
     usePlacementStore.getState().startDrag({
       kind: 'building',
       placedItemId: parkedBuilding.id,
@@ -765,7 +767,7 @@ describe('releasePlacementDrag — kind: "building" (Iteration 5, doc 09 §3.5/�
     })
   })
   afterEach(() => {
-    setParkingDropElement(null)
+    setStagingDropElement(null)
   })
 
   it('a release INSIDE the parking rect is a no-op', async () => {
@@ -915,7 +917,7 @@ describe('releasePlacementDrag — kind: "module" (Iteration 5, doc 09 §3.5/§5
     useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 1 } })
     seedCatalogAndCards()
     setLiveSession(null)
-    setParkingDropElement(null)
+    setStagingDropElement(null)
     usePlacementStore.getState().startDrag({
       kind: 'module',
       placedItemId: parkedModule.id,
@@ -926,7 +928,7 @@ describe('releasePlacementDrag — kind: "module" (Iteration 5, doc 09 §3.5/§5
     })
   })
   afterEach(() => {
-    setParkingDropElement(null)
+    setStagingDropElement(null)
   })
 
   it('a release INSIDE the parking rect is a no-op', async () => {
@@ -1062,5 +1064,285 @@ describe('releasePlacementDrag — kind: "base" (Iteration 5, doc 09 §4/§5)', 
 
     expect(useBuildStore.getState().items).toEqual([parkedBase])
     expect(useBuildStagingStore.getState().staged).toEqual({ 'res-tarsonis-1': 2 })
+  })
+})
+
+// ── Iteration 6, Stream H2 (doc `.../iteration6/10-technology-purchase.md` §6) ──────────────────
+//
+// `kind: 'technology'` is WORKER-shaped: no map target, the shared `isSubmitReleaseNow` gate, and
+// the same capture-remove-submit-or-restore discipline. These pin the two acceptance lines the
+// release owns — an under-staged purchase comes back into the cart WITHOUT a round trip, and a
+// successful one leaves the cart and consumes only what was actually spent.
+
+const parkedTechnology: PlacedItem = {
+  id: 'placed-tech1',
+  kind: 'technology',
+  technologyId: 'Stim Packs',
+  x: 0.25,
+  y: 0.75,
+}
+
+const PURCHASE_TECHNOLOGY = cmd({
+  '@type': 'PurchaseTechnology',
+  player: 'p1',
+  order: { owner: 'p1', type: 'RESEARCH', special: false, index: 0 },
+  techName: 'Stim Packs',
+  payment: [],
+})
+
+describe('releasePlacementDrag — kind: "technology" (Iteration 6, doc 10 §6)', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, notices: [] })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    useUiStore.setState({ dropTargets: {} })
+    usePlacementStore.setState({ drag: null, pending: [] })
+    useBuildStore.setState({ items: [parkedTechnology] })
+    useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 2 } })
+    seedCatalogAndCards()
+    setLiveSession(null)
+    setStagingDropElement(null)
+    usePlacementStore.getState().startDrag({
+      kind: 'technology',
+      placedItemId: parkedTechnology.id,
+      technologyId: 'Stim Packs',
+      label: 'Stim Packs',
+      origin: { x: parkedTechnology.x, y: parkedTechnology.y },
+      cost: { crystal: 2, gas: 0 },
+    })
+  })
+  afterEach(() => {
+    setStagingDropElement(null)
+  })
+
+  it('a release INSIDE the Staging rect is a no-op — nothing submitted, the item stays parked', async () => {
+    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(50, 50)
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useBuildStore.getState().items).toEqual([parkedTechnology])
+    expect(usePlacementStore.getState().drag).toBeNull()
+  })
+
+  it('a release OUTSIDE it submits the offered PurchaseTechnology and removes the cart item', async () => {
+    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+    useLiveStore.getState().setLegal([PURCHASE_TECHNOLOGY], 1, 'p1')
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(500, 500)
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    const sent = submit.mock.calls[0]![0] as unknown as { '@type': string; techName: string; payment: unknown }
+    expect(sent['@type']).toBe('PurchaseTechnology')
+    expect(sent.techName).toBe('Stim Packs') // carried verbatim from the offer, never re-derived
+    expect(sent.payment).toEqual([{ key: AREA_CARD, value: 2 }])
+    expect(useBuildStore.getState().items).toEqual([])
+  })
+
+  it('ACCEPTED → consumes only the spent staging, never clear()', async () => {
+    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+    useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 5 } })
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+    useLiveStore.getState().setLegal([PURCHASE_TECHNOLOGY], 1, 'p1')
+    const { session } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(500, 500)
+
+    expect(useBuildStagingStore.getState().staged).toEqual({ 'res-tarsonis-1': 3 })
+  })
+
+  /**
+   * The acceptance line (doc 05, part three): "an underpaid one toasts honestly and the item
+   * returns to the cart". Both halves, plus the crucial third — the session is never touched, so
+   * this costs no server round-trip.
+   */
+  it('UNDER-staged → toast, item RESTORED to the cart verbatim, and no round trip', async () => {
+    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+    useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 1 } }) // the drag's cost is 2
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+    useLiveStore.getState().setLegal([PURCHASE_TECHNOLOGY], 1, 'p1')
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(500, 500)
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+    // Restored with its ORIGINAL id and parking position — `restoreItem`, not a fresh add.
+    expect(useBuildStore.getState().items).toEqual([parkedTechnology])
+    expect(useBuildStagingStore.getState().staged).toEqual({ 'res-tarsonis-1': 1 }) // untouched
+  })
+
+  it('REJECTED by the server → the item comes back into the cart too', async () => {
+    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+    useLiveStore.getState().setLegal([PURCHASE_TECHNOLOGY], 1, 'p1')
+    const rejection = { '@kind': 'IncorrectResourcePayment', rule: 'RES-BG-020' }
+    const { session } = fakeSession({ ok: false, rejection } as unknown as SubmitResult)
+    setLiveSession(session)
+
+    await releasePlacementDrag(500, 500)
+
+    expect(useBuildStore.getState().items).toEqual([parkedTechnology])
+  })
+
+  it('no legal PurchaseTechnology at all → honest toast, item back in the cart, nothing submitted', async () => {
+    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+    useLiveStore.getState().setLegal([], 1, 'p1')
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(500, 500)
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+    expect(useBuildStore.getState().items).toEqual([parkedTechnology])
+  })
+})
+
+// ── Iteration 6, Stream I-b (doc `.../iteration6/11-strategy-payment.md` §5) ────────────────────
+//
+// The SAME parked item and the SAME release path, forking on `PlacementDrag.funding` — the value
+// `usePlacedItemDrag` captured at drag-start from a `legal` presence check. These pin the fork
+// itself: which command actually goes to the wire, and that the default/absent value is still
+// M13's.
+
+const FUNDED_TECHNOLOGY = cmd({
+  '@type': 'PlayEventCard',
+  player: 'p1',
+  cards: [7],
+  resolutions: [
+    {
+      key: 7,
+      value: { '@kind': 'PurchaseTechnologyChoice', techName: 'Stim Packs', payment: [], addOneToHand: false },
+    },
+  ],
+})
+
+describe('releasePlacementDrag — kind: "technology", funding: "eventCard" (doc 11 §5)', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, notices: [] })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    useUiStore.setState({ dropTargets: {} })
+    usePlacementStore.setState({ drag: null, pending: [] })
+    useBuildStore.setState({ items: [parkedTechnology] })
+    useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 2 } })
+    seedCatalogAndCards()
+    setLiveSession(null)
+    setStagingDropElement(null)
+    usePlacementStore.getState().startDrag({
+      kind: 'technology',
+      placedItemId: parkedTechnology.id,
+      technologyId: 'Stim Packs',
+      label: 'Stim Packs',
+      origin: { x: parkedTechnology.x, y: parkedTechnology.y },
+      cost: { crystal: 2, gas: 0 },
+      funding: 'eventCard',
+    })
+  })
+  afterEach(() => {
+    setStagingDropElement(null)
+  })
+
+  it('submits the PlayEventCard, with the payment substituted INSIDE the resolution', async () => {
+    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+    useLiveStore.getState().setLegal([FUNDED_TECHNOLOGY], 1, 'p1')
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(500, 500)
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    const sent = submit.mock.calls[0]![0] as unknown as {
+      '@type': string
+      resolutions: { value: { techName: string; payment: unknown; addOneToHand: boolean } }[]
+    }
+    expect(sent['@type']).toBe('PlayEventCard')
+    expect(sent.resolutions[0]!.value.techName).toBe('Stim Packs') // verbatim from the offer
+    expect(sent.resolutions[0]!.value.addOneToHand).toBe(false)
+    expect(sent.resolutions[0]!.value.payment).toEqual([{ key: AREA_CARD, value: 2 }])
+    expect(useBuildStore.getState().items).toEqual([])
+  })
+
+  /**
+   * The fork is the ONLY difference: everything around it — the release gate, the cart
+   * capture/restore, the no-round-trip under-staged answer — is the shared code path.
+   */
+  it('UNDER-staged → toast, item RESTORED, and no round trip (same shared path as M13)', async () => {
+    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+    useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 1 } }) // the drag's cost is 2
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+    useLiveStore.getState().setLegal([FUNDED_TECHNOLOGY], 1, 'p1')
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(500, 500)
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+    expect(useBuildStore.getState().items).toEqual([parkedTechnology])
+  })
+
+  it('never falls back to the plain PurchaseTechnology when only THAT one is legal', async () => {
+    // The matchers are disjoint by `@type`, so a legal set carrying only the PLAIN command offers
+    // this drag nothing at all — it must toast, not silently submit the other command.
+    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+    useLiveStore.getState().setLegal([PURCHASE_TECHNOLOGY], 1, 'p1')
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(500, 500)
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useBuildStore.getState().items).toEqual([parkedTechnology])
+  })
+})
+
+describe('releasePlacementDrag — kind: "technology" with NO funding field (M13 regression)', () => {
+  /**
+   * `funding` is optional, and its absence must mean exactly what M13 always did. This is the
+   * byte-identical guard for every technology drag that predates Stream I-b: with BOTH commands
+   * legal at once, an absent `funding` must still send the plain `PurchaseTechnology`, so a wrong
+   * default would be visible here rather than inert.
+   */
+  it('defaults to the Research order path — an absent funding field is M13, unchanged', async () => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, notices: [] })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    useUiStore.setState({ dropTargets: {} })
+    usePlacementStore.setState({ drag: null, pending: [] })
+    useBuildStore.setState({ items: [parkedTechnology] })
+    useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 2 } })
+    seedCatalogAndCards()
+    setStagingDropElement(null)
+    usePlacementStore.getState().startDrag({
+      kind: 'technology',
+      placedItemId: parkedTechnology.id,
+      technologyId: 'Stim Packs',
+      label: 'Stim Packs',
+      origin: { x: parkedTechnology.x, y: parkedTechnology.y },
+      cost: { crystal: 2, gas: 0 },
+      // no `funding` — exactly the shape every drag had before Stream I-b
+    })
+    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+    useLiveStore.getState().setLegal([PURCHASE_TECHNOLOGY, FUNDED_TECHNOLOGY], 1, 'p1')
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(500, 500)
+
+    expect((submit.mock.calls[0]![0] as unknown as { '@type': string })['@type']).toBe('PurchaseTechnology')
+    setStagingDropElement(null)
   })
 })

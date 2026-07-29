@@ -29,7 +29,7 @@
  * 'base'` — the Buildings/Modules/Base pages' own parking→map (or parking→anywhere-outside, for
  * building/module) placement gestures, alongside the pre-existing `'unit'`/`'worker'`/
  * `'transport'`. Each captures its printed cost at drag-START (`buildCost.ts`'s `buildingCost`/
- * `moduleCost`, resolved once by `placementDrag.ts`'s `useParkingItemPress` from the
+ * `moduleCost`, resolved once by `placementDrag.ts`'s `useStagingItemPress` from the
  * `Catalog.buildings`/`Catalog.modules` maps already threaded down) — the SAME "capture once at
  * start, don't re-derive at release" convention `worker`/`transport`'s own `cost` field already
  * uses, for the same reason (see this union's pre-existing header note on `worker`/`transport`).
@@ -48,7 +48,14 @@ export type ModuleType = 'SUPPLY' | 'AIR_SUPPORT' | 'RESEARCH_AND_DEVELOPMENT'
  *  convention `state/uiStore.ts`'s `DragKind` mirror already uses, since `state/**` stays free of
  *  a `hud/**` import (this file must be readable from `scene/**` too, and there is no established
  *  `hud ↔ scene` edge — see this module's own header). */
-export type PlacementDragKind = 'unit' | 'worker' | 'transport' | 'building' | 'module' | 'base'
+export type PlacementDragKind =
+  | 'unit'
+  | 'worker'
+  | 'transport'
+  | 'building'
+  | 'module'
+  | 'base'
+  | 'technology'
 
 /**
  * The parking-cart item currently in flight over the map. A discriminated union on `kind`
@@ -61,7 +68,7 @@ export type PlacementDragKind = 'unit' | 'worker' | 'transport' | 'building' | '
  *    is the local player" a second time inside `placementDrag.ts` (the exact
  *    `RACE_BY_SLUG`/`leaderSlugFromHeroArt` dance `BuildOverlay.tsx` already does once), `cost` is
  *    captured HERE, at drag-START, from the `raceCosts` prop already threaded down to
- *    `ParkingCanvas` — one derivation, reused.
+ *    `StagingCanvas` — one derivation, reused.
  */
 export type PlacementDrag =
   | {
@@ -70,7 +77,7 @@ export type PlacementDrag =
       placedItemId: string
       unitDefId: string
       label: string
-      /** Where it sat in the parking space (normalized 0..1) — the in-flight snap-back
+      /** Where it sat in the staging (normalized 0..1) — the in-flight snap-back
        *  affordance's copy; the actual restore goes through `buildStore.restoreItem(item)` with
        *  the captured `PlacedItem`, not this field. */
       origin: { x: number; y: number }
@@ -123,6 +130,38 @@ export type PlacementDrag =
       /** Captured at drag-start from `Catalog.raceBuildCosts[race].base` — same field the Units
        *  page's `worker`/`transport` costs already come from, no new lookup needed. */
       cost: ResourceCost
+    }
+  | {
+      kind: 'technology'
+      placedItemId: string
+      /** The `techName` the offering `PurchaseTechnology` carried — the same string
+       *  `matchPurchaseTechnology` structurally filters on, never re-derived (doc 10 §5.1). */
+      technologyId: string
+      label: string
+      origin: { x: number; y: number }
+      /** [Iteration 6, doc 10 §5] Captured at drag-start from the CURRENTLY OFFERED command's own
+       *  payment (`live/technologyCost.ts`'s `offeredTechnologyCost`) — NOT from a catalog lookup by
+       *  name, which would be wrong rather than merely indirect (two shipped `Cloaking Field`
+       *  designs disagree on price). Same "capture once at start" convention as every cost above.
+       *
+       *  [Iteration 6, Stream I-b] For `funding: 'eventCard'` this is the price the SERVER is
+       *  offering (which may legitimately be one resource below the printed cost — the discount is
+       *  implicit and pre-filled), not a printed cost. Captured at drag-start for the same reason,
+       *  with a sharper one on top: re-deriving it at release time would redefine the price
+       *  mid-gesture. See `live/cardFundedPurchase.ts`. */
+      cost: ResourceCost
+      /**
+       * [Iteration 6, Stream I-b, doc 11 §5] WHICH command this release submits — the two
+       * technology purchases are different commands that park the identical cart item:
+       *  - `'order'` (default, and the value whenever this field is absent) — the Research order's
+       *    own `PurchaseTechnology`, M13's path, byte-identical to before this field existed.
+       *  - `'eventCard'` — a `PlayEventCard` carrying a `PurchaseTechnologyChoice`, funded by
+       *    Technological Advance/Breakthrough.
+       * Decided at drag-START by a presence check over `legal`
+       * (`cardFundedPurchase.cardFundedTechnologyOnOffer`) — "did the server offer this", never a
+       * phase, frame or rule test — and read back at release to pick the submit.
+       */
+      funding?: 'order' | 'eventCard'
     }
 
 /** One provisionally-placed unit: dropped on a legal area, its `BuildUnit` submitted, outcome not

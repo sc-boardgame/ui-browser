@@ -15,6 +15,7 @@
  */
 import { FACTION_RACE, topFrame } from 'sc-console/core'
 import type {
+  BaseId,
   CatalogIndex,
   Faction,
   Frame,
@@ -26,6 +27,8 @@ import type {
   ResourceCardId,
   ResourceType as WireResourceType,
   RouteId,
+  TransportId,
+  Unit,
   UnitId,
 } from 'sc-console/core'
 import { cardId, planetId, playerId, unitDefId } from '../../engine/types'
@@ -43,11 +46,13 @@ import type {
   ResourceType as UiResourceType,
   RouteMarkerState,
   Phase as UiPhase,
+  UnitDefId,
 } from '../../engine/types'
 import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
 import { deriveGalaxyLayout } from './galaxyLayout'
 import type { GalaxyLayout } from './galaxyLayout'
 import { PLANET_ID_MAPPING, engineToUiPlanetId } from './planetIdMap'
+import { uiBaseId } from './baseUiId'
 import type { PlanetIdMapping } from './planetIdMap'
 import { uiEventCardId } from './projectCatalog'
 import { resourceCardArt } from './resourceArtManifest'
@@ -71,6 +76,19 @@ export interface ProjectionIndex {
    *  `BuildUnit` payment needs (`src/live/buildPayment.ts`'s `stagedToPaymentWire`). Populated in
    *  the same two loops that already build `resourceCards` — no new traversal. */
   resourceCardIdByUiId: ReadonlyMap<string, ResourceCardId>
+  /** [Iter. 6, doc 08 §3] ui planet id → the wire `BaseId` of the base on it, when there is one.
+   *  Populated in the SAME per-planet loop that projects `PlanetState.bases` — no new traversal.
+   *  The reverse lookup `matchDestroyBase` needs to turn a clicked base marker into the wire id
+   *  `DestroyBase.base` names (`commandBridge.ts`). Keyed per BASE (`baseUiId.ts`'s `uiBaseId`),
+   *  not per planet: a planet holds one base per area, so a planet-keyed map could only ever
+   *  address one of them — sc-boardgame/ui-browser#32. */
+  baseIdByUiBase: ReadonlyMap<string, BaseId>
+  /** [Iter. 6, doc 08 §3] ui route-marker id (`tr-<owner>-<index>`) → the wire `TransportId` it
+   *  was projected from. Mirrors `resourceCardIdByUiId` (Iteration 4): the ui id ENCODES the
+   *  parts but is not delimiter-safe (a `PlayerId` may contain a `-`), so it is never parsed back
+   *  — same reasoning as `commandBridge.ts`'s `sourceUiPlanetOf`. Populated in the SAME
+   *  `state.transports` loop that already builds `routeMarkers` — no new traversal. */
+  transportIdByUiMarker: ReadonlyMap<string, TransportId>
 }
 
 export interface ProjectionResult {
@@ -113,6 +131,30 @@ const RESOURCE_HEADER_ART: Record<UiResourceType, string> = {
  */
 function wireResourceTypeToUi(t: WireResourceType): UiResourceType {
   return t === 'MINERAL' ? 'crystal' : 'gas'
+}
+
+/**
+ * TRANSITIONAL — reads a wire `Unit`'s owning player, tolerating BOTH `UnitId` shapes while the
+ * `ui-console` mirror catches up to the engine (doc 13 §1; rulesEngine `aaee8ec`, "Gap-fix plan
+ * Step 0: give UnitId a real, permanent owner", 2026-07-27 13:48).
+ *
+ * - OLD wire shape (today — `server/.engine-ref` still pins `3298dac`, an ancestor of `aaee8ec`):
+ *   `Unit.controller: PlayerId`; `UnitId` carries no owner. This is also the shape the
+ *   `sc-console` TS types this file compiles against still declare, since the mirror PR
+ *   (github.com/sc-boardgame/ui-console/pull/4) hasn't merged — hence the widening casts below
+ *   rather than a plain `unit.id.owner` read.
+ * - NEW wire shape (the moment `server/.engine-ref` re-pins past `aaee8ec`): `Unit.controller` is
+ *   gone; `UnitId.owner: PlayerId` is the permanent, mint-time owner (`UnitId.java:15`).
+ *
+ * DELETE this helper — and read `unit.id.owner` directly at its one call site in the unit-group
+ * loop below — once BOTH: (1) ui-console PR #4 is merged (so the imported `Unit`/`UnitId` types
+ * carry the new shape) AND (2) the server has re-pinned past `aaee8ec` (so the wire actually sends
+ * it). Until both are true, either shape may arrive and must be read correctly.
+ */
+function unitOwner(unit: Unit): string {
+  const modern = (unit.id as UnitId & { owner?: string }).owner
+  const legacy = (unit as Unit & { controller?: string }).controller
+  return modern ?? legacy ?? ''
 }
 
 /** Map the wire flow's bottom-most phase-bearing frame to the UI `Phase` (doc 01 §1.4). */
@@ -289,6 +331,9 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
 
   // ── planets, orders, units, bases ────────────────────────────────────────────
   const unitsByGroup = new Map<string, UnitId[]>()
+  // [Iter. 6, doc 08 §3] Populated below in the SAME per-planet loop that projects the bases —
+  // see `ProjectionIndex.baseIdByUiBase`'s own doc comment.
+  const baseIdByUiBase = new Map<string, BaseId>()
   const planets: PlanetState[] = []
 
   for (const entry of state.planets) {
@@ -325,22 +370,22 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       kind: revealedSlots?.get(i) ?? ('unknown' as const),
     }))
 
-    // Unit groups: group this planet's units by (areaIndex, controller, unit TYPE) so each
-    // distinct unit type in an area/controller becomes its own group carrying the right
+    // Unit groups: group this planet's units by (areaIndex, owner, unit TYPE) so each
+    // distinct unit type in an area/owner becomes its own group carrying the right
     // `unitDefId` -- otherwise every group would collapse onto the scene's race-fallback model
     // (see this file's header + `wireUnitTypeToDefId`'s doc comment). Members recorded in
-    // ProjectionIndex.unitsByGroup in stable order (unit type then index).
-    const groups = new Map<
-      string,
-      { areaIndex: number; controller: string; type: string; members: UnitId[] }
-    >()
+    // ProjectionIndex.unitsByGroup in stable order (unit type then index). Owner comes from
+    // `unitOwner` (above), not a bare `unit.controller`/`unit.id.owner` read, because the wire
+    // shape is mid-transition — see that helper's doc comment.
+    const groups = new Map<string, { areaIndex: number; owner: string; type: string; members: UnitId[] }>()
     for (const ue of state.units) {
       const unit = ue.value
       if (unit.planet !== engineId) continue
-      const key = `${unit.areaIndex} ${unit.controller} ${unit.id.type}`
+      const owner = unitOwner(unit)
+      const key = `${unit.areaIndex} ${owner} ${unit.id.type}`
       let g = groups.get(key)
       if (!g) {
-        g = { areaIndex: unit.areaIndex, controller: unit.controller, type: unit.id.type, members: [] }
+        g = { areaIndex: unit.areaIndex, owner, type: unit.id.type, members: [] }
         groups.set(key, g)
       }
       g.members.push(unit.id)
@@ -349,7 +394,7 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       .sort(
         (a, b) =>
           a.areaIndex - b.areaIndex ||
-          (a.controller < b.controller ? -1 : a.controller > b.controller ? 1 : 0) ||
+          (a.owner < b.owner ? -1 : a.owner > b.owner ? 1 : 0) ||
           (a.type < b.type ? -1 : a.type > b.type ? 1 : 0),
       )
       .map((g) => {
@@ -357,25 +402,37 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
           (x, y) => (x.type < y.type ? -1 : x.type > y.type ? 1 : x.index - y.index),
         )
         const defId = wireUnitTypeToDefId(g.type)
-        const id = `ug-${uiId}-a${g.areaIndex}-${g.controller}-${defId}`
+        const id = `ug-${uiId}-a${g.areaIndex}-${g.owner}-${defId}`
         unitsByGroup.set(id, members)
         return {
           id,
-          ownerId: playerId(g.controller),
+          ownerId: playerId(g.owner),
           count: members.length,
           areaIndex: g.areaIndex,
           unitDefId: unitDefId(defId),
         }
       })
 
-    const baseEntry = state.bases.find((b) => b.value.planet === engineId)
-    // `areaIndex` comes straight off the wire `BaseEntity` (sc-console core/model/view.ts:
-    // `{ id, planet, areaIndex }`) — real per-area placement, not derived/guessed here. See
-    // `PlanetState.base`'s own doc comment (engine/types.ts) for why the field stays optional
-    // (mock fixtures still seed bases with no area).
-    const base = baseEntry
-      ? { ownerId: playerId(baseEntry.value.id.owner), areaIndex: baseEntry.value.areaIndex }
-      : undefined
+    // [sc-boardgame/ui-browser#32] EVERY base on this planet, not `.find(...)`'s first one. A
+    // planet holds one base per AREA, so two players contesting one planet each have their own —
+    // the reported case had player1 on Antiga Prime area 1 and player2 on area 2, and only the
+    // first of the two ever reached the map. `areaIndex` comes straight off the wire `BaseEntity`
+    // (sc-console core/model/view.ts: `{ id, planet, areaIndex }`) — real per-area placement, not
+    // derived/guessed here.
+    //
+    // The reverse lookup ([Iter. 6, doc 08 §3], re-keyed for #32) is populated in the SAME pass —
+    // no new traversal. Keyed per BASE now rather than per planet, which is what lets a click on
+    // one of two bases resolve the one actually clicked. First writer wins for a (planet, area)
+    // pair: the engine places at most one base per area, so a collision would be a wire
+    // contradiction, and silently preferring the later entry would make WHICH base a click
+    // destroys depend on list order.
+    const bases = state.bases
+      .filter((b) => b.value.planet === engineId)
+      .map((b) => {
+        const id = uiBaseId(uiId, b.value.areaIndex)
+        if (!baseIdByUiBase.has(id)) baseIdByUiBase.set(id, b.value.id)
+        return { id, ownerId: playerId(b.value.id.owner), areaIndex: b.value.areaIndex }
+      })
 
     planets.push({
       id: planetId(uiId),
@@ -384,7 +441,7 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       rotationY: placement.rotationY,
       orderSlots,
       unitGroups,
-      base,
+      bases,
       areaCount: manifest.areaCount,
       areas,
       // [Live-testing bug fix] zAxisStubs is deliberately projected empty: the z-axis half-disc
@@ -405,6 +462,9 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
 
   // ── route markers from transports (NOT draggable in live mode — Stream C gates that) ─────
   const routeMarkers: RouteMarkerState[] = []
+  // [Iter. 6, doc 08 §3] ui route-marker id → the wire `TransportId` it was projected from,
+  // populated in this SAME loop — see `ProjectionIndex.transportIdByUiMarker`'s own doc comment.
+  const transportIdByUiMarker = new Map<string, TransportId>()
   for (const te of state.transports) {
     const t = te.value
     const uiRoute = layout.uiRouteByRouteId.get(t.route)
@@ -415,7 +475,9 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     // player ordering.
     const ownerFaction = playersById.get(t.id.owner)?.faction
     const heroArt = ownerFaction ? HERO_ART_BY_FACTION[ownerFaction] : undefined
-    routeMarkers.push({ id: `tr-${t.id.owner}-${t.id.index}`, routeId: uiRoute, heroArt })
+    const uiMarkerId = `tr-${t.id.owner}-${t.id.index}`
+    routeMarkers.push({ id: uiMarkerId, routeId: uiRoute, heroArt })
+    transportIdByUiMarker.set(uiMarkerId, t.id)
   }
 
   // ── players, ordered by turn order ───────────────────────────────────────────
@@ -460,6 +522,8 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     planetIdMap: PLANET_ID_MAPPING,
     layout,
     resourceCardIdByUiId,
+    baseIdByUiBase,
+    transportIdByUiMarker,
   }
 
   return { view, index }
@@ -620,13 +684,49 @@ function projectLocalPlayer(
     buildingLevels[entry.key] = entry.value
   }
 
-  // ── module slots: one filled/empty indicator per module track (doc 01 §1.5). The wire view /
-  // catalog carry no true per-track slot capacity, so a track collapses to filled = (count > 0).
+  // ── technology-unlocked units (Iteration 6, Stream U2, doc 13 §4 / doc 12 §3.3): Zerg Guardian
+  // and Protoss Archon have NO unlocking building at all (`BLG-BG-070`/`080`) — the engine's own
+  // `ConstructionQuery.unitTypeUnlocked` falls through to a second, independent check
+  // (`technologyUnlockFor`) over the player's OWN `playAreaTechnologies` (already public — never
+  // redacted, api-reference.md §7/§8.3) for exactly these two. Mirrors that same scan client-side:
+  // for each technology card the player owns, `catalog.technologyOutcome` resolves its `outcome`;
+  // when it is a `'PermanentPlayAreaEffect'` carrying a present `unlock` (a `TechRequiredUnitUnlock`
+  // — `null` means "no tech-required unlock", not every `PermanentPlayAreaEffect` has one), that
+  // unlock's `.unit` is a wire unit id this player may build regardless of building level. A plain
+  // deduplicated SET of unlocked unit ids — never a boolean/comparison; the actual `unlocked`
+  // verdict (this OR the building-level check) stays `availableBuildTracks`
+  // (`src/hud/build/buildAvailability.ts`)'s job, not the projection's (doc 12 §3.3).
+  const technologyUnlockedUnitsSet = new Set<string>()
+  for (const techCardId of me?.playAreaTechnologies ?? []) {
+    const outcome = catalog.technologyOutcome(techCardId)
+    if (outcome?.kind === 'PermanentPlayAreaEffect' && outcome.unlock) {
+      technologyUnlockedUnitsSet.add(outcome.unlock.unit)
+    }
+  }
+  const technologyUnlockedUnits = Array.from(technologyUnlockedUnitsSet, unitDefId)
+
+  // ── module slots: one filled/empty indicator per module track (doc 01 §1.5). `moduleSlots`
+  // itself stays a boolean UI placeholder grid on purpose (it predates any per-type max and no
+  // consumer needs more than filled/empty from it yet — see `ModuleSlots.tsx`'s own
+  // `[PLACEHOLDER]` marker). The comment that used to justify the boolean collapse here —
+  // "the wire view / catalog carry no true per-track slot capacity" — is FALSE as of Iteration 6
+  // Stream U2 (doc 13 §4): `Player.moduleCounts` carries the real per-type count, and
+  // `ModuleDef.componentCount`/`Catalog.moduleSpaceLimit` now project the true maximums (see
+  // `projectCatalog.ts`'s `projectModuleComponentCounts`/`projectModuleSpaceLimit`). The real count
+  // is projected below, as `moduleCounts` — a NEW sibling field, not folded into `moduleSlots`, so
+  // `moduleSlots`'s own pinned exact-shape test stays byte-identical.
   const moduleCountByType = new Map((me?.moduleCounts ?? []).map((e) => [e.key, e.value]))
   const moduleSlots = MODULE_TYPES.map((t) => ({
     id: `module-${t.toLowerCase()}`,
     filled: (moduleCountByType.get(t) ?? 0) > 0,
   }))
+  // ── moduleCounts: the REAL per-type counts `moduleSlots` above collapses away, off the wire
+  // `Player.moduleCounts` verbatim (doc 13 §4). Keyed by the bare module-type string — the SAME key
+  // `ModuleCatalogEntry.type`/`moduleCatalogKey` use. Doc 12 §5.2's `<inPlay>` annotation sums this
+  // (Σ moduleCounts) in the projection layer of a LATER milestone, beside `resourceSummary` — never
+  // here, and never in a component.
+  const moduleCounts: Record<string, number> = {}
+  for (const t of MODULE_TYPES) moduleCounts[t] = moduleCountByType.get(t) ?? 0
 
   // ── buildable units: my race's units, in catalog order (true buildability is Stream C's
   // legality overlay, not projection data — doc 01 §1.5).
@@ -648,12 +748,60 @@ function projectLocalPlayer(
     })
     .map((c) => cardId(uiEventCardId(c.id)))
 
+  // ── play-area technologies (Iteration 6, Stream H3, doc 10 §9): the wire `Player.
+  // playAreaTechnologies` mapped straight through — verbatim order, no dedup, no filtering. This
+  // projection NEVER reads `catalog.technologyOutcome` to decide whether an id belongs here; the
+  // sibling `technologyUnlockedUnitsSet` derivation above also reads `playAreaTechnologies`, but
+  // for a different question entirely (which UNITS are buildable), not placement. Card ids here
+  // share the ordinary `catalog.cards` id space (§9.2 item 3) — no offset, unlike the separate
+  // event-card namespace `uiEventCardId` exists for.
+  const playAreaTechnologies = (me?.playAreaTechnologies ?? []).map((c) => cardId(c))
+
+  // ── technologyDeck (Iteration 6, Stream J6, doc 13 §2): the player's OWN real technology deck,
+  // mapped straight through — verbatim order, no dedup, same shape as `playAreaTechnologies` above.
+  // Today's wire still redacts `Player.technologyDeck` to `[]` for every viewer including its own
+  // owner (`server/.engine-ref` predates the merged un-redaction PR — see `LocalPlayerState.
+  // technologyDeck`'s own doc comment for the exact commits), so this is `[]` on every real
+  // connection right now; `hud/build/technologyInventory.ts` is the one place that degrades for it.
+  const technologyDeck = (me?.technologyDeck ?? []).map((c) => cardId(c))
+
+  // ── unitCounts (Iteration 6, Stream J4, doc 12 §5.2 / doc 13 §1): per-unit-type IN-PLAY counts
+  // — how many of each unit type this player currently has on the board, counted directly off the
+  // full `state.units` list (not the per-planet grouping above, which only needs a per-planet
+  // subset) and keyed by the RAW wire `UnitDefId` (`unit.id.type`, e.g. 'terran_marine') — the
+  // SAME id space `Catalog.unitComponentCounts` uses, NOT the stripped model-registry id the
+  // `unitGroups` loop above computes via `wireUnitTypeToDefId` for a completely different purpose
+  // (selecting a 3D model). Ownership goes through `unitOwner` (this file's transitional dual-shape
+  // helper, doc 13 §1) — the SAME helper the unit-group loop above already uses — so counting
+  // survives the `UnitId.owner` mirror-fix re-pin with no second owner comparison anywhere.
+  const unitCounts: Record<UnitDefId, number> = {}
+  for (const ue of state.units) {
+    const unit = ue.value
+    if (unitOwner(unit) !== wire.player) continue
+    const id = unitDefId(unit.id.type)
+    unitCounts[id] = (unitCounts[id] ?? 0) + 1
+  }
+
+  // ── raceBuildCounts (doc 12 §5.2's third table row): worker/transport/base IN-PLAY counts, the
+  // counterpart to `Catalog.raceBuildComponentCounts`'s maximums (doc 13 §4). `worker` is the FULL
+  // pool (available + unavailable — the stock cap counts every worker, not just placed ones);
+  // `transport`/`base` are counted by real wire ownership. Neither `TransportId` nor `BaseId` has
+  // the `UnitId` mirror gap (doc 13 §1) — both ALREADY carry a real `owner` on today's wire — so
+  // no `unitOwner`-style transitional helper is needed for either.
+  const raceBuildCounts = {
+    worker: (me?.workerPool.available ?? 0) + (me?.workerPool.unavailable ?? 0),
+    transport: state.transports.filter((t) => t.value.id.owner === wire.player).length,
+    base: state.bases.filter((b) => b.value.id.owner === wire.player).length,
+  }
+
   const localPlayer: LocalPlayerState = {
     buildableUnits,
     moduleSlots,
     resourceCards,
     hand: (me?.hand ?? []).map((c) => cardId(c)), // own hand full; others' zeroed server-side
     eventCardsInPlay,
+    playAreaTechnologies,
+    technologyDeck,
     drawCount: combatCardDrawPileSizes.get(wire.player) ?? 0,
     // discardCount: the discard pile IS public/face-up (unlike the draw pile above), so its wire
     // `discardPile` array is the real, un-redacted contents for every viewer — `.length` is correct.
@@ -671,6 +819,10 @@ function projectLocalPlayer(
     },
     resourceSummary,
     buildingLevels,
+    moduleCounts,
+    technologyUnlockedUnits,
+    unitCounts,
+    raceBuildCounts,
   }
 
   return { localPlayer, resourceCardIdByUiId }

@@ -17,6 +17,7 @@ function planetsFixture(): PlanetState[] {
       directions: ['R'],
       orderSlots: [],
       unitGroups: [],
+      bases: [],
       areaCount: 2,
       areas: [
         { id: 'planetA-area-0', index: 0, capacity: 2, unitCategory: 'all' },
@@ -44,6 +45,7 @@ beforeEach(() => {
         resourceCards: [],
         hand: [],
         eventCardsInPlay: [],
+        playAreaTechnologies: [],
         drawCount: 0,
         discardCount: 0,
         workers: { available: 0, unavailable: 0 },
@@ -216,6 +218,7 @@ describe('debugStore', () => {
           resourceCards: [],
           hand: [],
           eventCardsInPlay: [],
+          playAreaTechnologies: [],
           drawCount: 0,
           discardCount: 0,
           workers: { available: 0, unavailable: 0 },

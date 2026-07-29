@@ -10,35 +10,54 @@ import type {
 } from 'sc-console/core'
 import { useConsoleStore } from '../console/consoleStore'
 import { useGameStore } from '../state/gameStore'
+import { useConfirmStore } from '../state/confirmStore'
 import { planetId } from '../engine/types'
 import type { ResourceCardState, ResourceCost } from '../engine/types'
 import { useLiveStore } from './liveStore'
 import { setLiveSession } from './sessionRegistry'
 import type { ProjectionIndex } from './projection/projectView'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
+import { commandTypeNeedsConfirm } from './commandBridge'
 import {
+  handleBaseClick,
   handleOrderStackClick,
+  handleTransportClick,
+  handleUnitEntityClick,
   liveAcceptsBuildDrop,
+  liveAcceptsLiftBaseDrop,
   liveAcceptsUnitDrop,
   liveLabelCtx,
   liveModeActive,
+  reportUnitDropMiss,
   routeMarkerDraggable,
   submitBuildBasePlacement,
   submitBuildDrop,
   submitBuildPlacement,
   submitBuildTransportPlacement,
   submitBuildWorkersPlacement,
+  submitCardFundedTechnologyPurchase,
+  submitAndReport,
   submitChosen,
+  submitDeclineStrategyChoice,
   submitPassBuildStep,
+  submitPassResearchStep,
+  submitLiftBaseDrop,
   submitPurchaseBuildingOrModulePlacement,
+  submitPurchaseTechnologyPlacement,
+  submitRetreatFromPicker,
+  submitStrategyChoice,
+  submitUnitDrop,
+  submitUseIndustrialStrategyPayment,
+  unitDropCandidates,
 } from './liveGestures'
 import { useChooserStore } from './hud/chooserStore'
+import { useRetreatPickerStore } from './hud/retreatPickerStore'
 import { useLiveToastStore } from './hud/liveToasts'
 
-const u = (type: string, index: number): UnitId => ({ type, index })
+const u = (type: string, index: number): UnitId => ({ owner: 'p1', type, index })
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 
-function index(): ProjectionIndex {
+function index(over: Partial<ProjectionIndex> = {}): ProjectionIndex {
   return {
     unitsByGroup: new Map<string, UnitId[]>([['ug-tarsonis-a0-p1', [u('marine', 0)]]]),
     uiRouteByRouteId: new Map(),
@@ -46,6 +65,9 @@ function index(): ProjectionIndex {
     planetIdMap: PLANET_ID_MAPPING,
     layout: {} as ProjectionIndex['layout'],
     resourceCardIdByUiId: new Map(),
+    baseIdByUiBase: new Map(),
+    transportIdByUiMarker: new Map(),
+    ...over,
   }
 }
 
@@ -83,6 +105,205 @@ describe('liveGestures live-mode gate', () => {
   })
 })
 
+// [Iter. 6, A2 — docs .../iteration6/02-mobilize-drag.md §3.2(c)] `reportUnitDropMiss` — the ONE
+// new reporter function this stream adds. `useDragToken.ts`'s pure `resolveUnitDropMiss` already
+// pins the drop-in-place exception (never calling this function for that case); these tests pin
+// the reporter's own two responsibilities: gate on live mode, and say WHAT (never WHY).
+describe('reportUnitDropMiss (Iter. 6, A2)', () => {
+  const payload = { kind: 'unitGroup', id: 'ug-tarsonis-a0-p1' }
+
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: null, mapLive: true, notices: [] })
+    useLiveToastStore.setState({ toasts: [] })
+  })
+
+  it('is a no-op in mock mode — no toast, no notice', () => {
+    reportUnitDropMiss(payload, 'braken', 2)
+    expect(useLiveToastStore.getState().toasts).toEqual([])
+    expect(useConsoleStore.getState().notices).toEqual([])
+  })
+
+  it('pushes exactly one toast + notice in live mode', () => {
+    useConsoleStore.setState({ activeSeat: 'p1' })
+    reportUnitDropMiss(payload, 'braken', 2)
+    expect(useLiveToastStore.getState().toasts.length).toBe(1)
+    expect(useConsoleStore.getState().notices.length).toBe(1)
+  })
+
+  it('states WHAT happened (destination named) and asserts no cause the server did not give', () => {
+    useConsoleStore.setState({ activeSeat: 'p1' })
+    reportUnitDropMiss(payload, 'braken', 2)
+    const message = useLiveToastStore.getState().toasts[0]!.lines.join(' ')
+    expect(message).toContain('braken')
+    expect(message).toContain('area 3') // toAreaIndex 2 -> 1-based "area 3" for the player
+    // Never guesses a cause the server didn't give (hookup guide §3.1) — no turn/order/capacity
+    // language anywhere in the message.
+    expect(message.toLowerCase()).not.toMatch(/turn|order|full|capacity/)
+  })
+})
+
+// [Iter. 6, Stream F — docs .../iteration6/08-destroy-targeting.md] `handleUnitEntityClick` /
+// `handleBaseClick` / `handleTransportClick`: resolve the clicked entity's wire id, match its
+// legal Destroy*, and open the SAME `useChooserStore`/`CommandChooser` popover other clicks use —
+// via `extraRows` (not `candidates`), because each row must await the confirm modal (doc 08 §4.4)
+// before submitting rather than firing `submitChosen` directly.
+// A minimal wire view sufficient for `liveLabelCtx()` (destroy rows are labeled via
+// `labelCommand`, which reads `ctx.routes` off `wireView.state.routes` — see the
+// `liveLabelCtx threads the live view through` block below for the full story).
+const WIRE_VIEW_STUB = { state: { routes: [] } } as unknown as WirePlayerView
+
+describe('handleUnitEntityClick / handleBaseClick / handleTransportClick — the destroy chooser', () => {
+  const destroyUnit = cmd({ '@type': 'DestroyUnit', player: 'p1', unit: u('marine', 0) })
+  const destroyBase = cmd({ '@type': 'DestroyBase', player: 'p1', base: { owner: 'p1', index: 0 } })
+  const destroyTransport = cmd({
+    '@type': 'DestroyTransport',
+    player: 'p1',
+    transport: { owner: 'p1', index: 0 },
+  })
+  const unitPayload = { kind: 'unitGroup', id: 'ug-tarsonis-a0-p1', memberIndex: 0 }
+
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: null, mapLive: true })
+    useLiveStore.getState().clear()
+    useChooserStore.getState().close()
+    useConfirmStore.setState({ pending: null })
+  })
+
+  it('mock mode: a unit click opens no chooser at all (byte-identical regression proof)', () => {
+    useLiveStore.getState().setProjection(WIRE_VIEW_STUB, index())
+    useLiveStore.getState().setLegal([destroyUnit], 1, 'p1')
+    handleUnitEntityClick(unitPayload)
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  it('live mode: a unit with a legal DestroyUnit opens the chooser with exactly one destroy row', () => {
+    useConsoleStore.setState({ activeSeat: 'p1' })
+    useLiveStore.getState().setProjection(WIRE_VIEW_STUB, index())
+    useLiveStore.getState().setLegal([destroyUnit], 1, 'p1')
+    handleUnitEntityClick(unitPayload, { x: 10, y: 20 })
+    const request = useChooserStore.getState().request
+    expect(request).not.toBeNull()
+    expect(request!.candidates).toEqual([]) // never a plain command row — always extraRows (§4.4)
+    expect(request!.extraRows).toHaveLength(1)
+    expect(request!.screenX).toBe(10)
+    expect(request!.screenY).toBe(20)
+  })
+
+  it('live mode: an entity with no legal destroy opens nothing at all — silent, no chooser (§4.3)', () => {
+    useConsoleStore.setState({ activeSeat: 'p1' })
+    useLiveStore.getState().setProjection(WIRE_VIEW_STUB, index())
+    useLiveStore.getState().setLegal([], 1, 'p1') // e.g. an opponent's unit, or CannotDestroyDuringBattle
+    handleUnitEntityClick(unitPayload)
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  it('live mode: an out-of-range/unset memberIndex is a silent no-op, never a crash', () => {
+    useConsoleStore.setState({ activeSeat: 'p1' })
+    useLiveStore.getState().setProjection(WIRE_VIEW_STUB, index())
+    useLiveStore.getState().setLegal([destroyUnit], 1, 'p1')
+    handleUnitEntityClick({ kind: 'unitGroup', id: 'ug-tarsonis-a0-p1' }) // no memberIndex at all
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  it('handleBaseClick: resolves the base via baseIdByUiBase and opens one destroy row; returns true', () => {
+    useConsoleStore.setState({ activeSeat: 'p1' })
+    const idx = index({ baseIdByUiBase: new Map([['base-tarsonis-a0', { owner: 'p1', index: 0 }]]) })
+    useLiveStore.getState().setProjection(WIRE_VIEW_STUB, idx)
+    useLiveStore.getState().setLegal([destroyBase], 1, 'p1')
+    expect(handleBaseClick('base-tarsonis-a0')).toBe(true)
+    expect(useChooserStore.getState().request?.extraRows).toHaveLength(1)
+  })
+
+  it('handleBaseClick: a planet with no base entry, or no legal destroy, returns false and opens nothing', () => {
+    useConsoleStore.setState({ activeSeat: 'p1' })
+    useLiveStore.getState().setProjection(WIRE_VIEW_STUB, index())
+    useLiveStore.getState().setLegal([], 1, 'p1')
+    expect(handleBaseClick('base-tarsonis-a0')).toBe(false)
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  it('handleTransportClick: resolves the transport via transportIdByUiMarker and opens one destroy row; returns true', () => {
+    useConsoleStore.setState({ activeSeat: 'p1' })
+    const idx = index({ transportIdByUiMarker: new Map([['tr-p1-0', { owner: 'p1', index: 0 }]]) })
+    useLiveStore.getState().setProjection(WIRE_VIEW_STUB, idx)
+    useLiveStore.getState().setLegal([destroyTransport], 1, 'p1')
+    expect(handleTransportClick('tr-p1-0')).toBe(true)
+    expect(useChooserStore.getState().request?.extraRows).toHaveLength(1)
+  })
+
+  it('handleTransportClick: an unresolvable marker id, or no legal destroy, returns false and opens nothing', () => {
+    useConsoleStore.setState({ activeSeat: 'p1' })
+    useLiveStore.getState().setProjection(WIRE_VIEW_STUB, index())
+    useLiveStore.getState().setLegal([], 1, 'p1')
+    expect(handleTransportClick('tr-p1-0')).toBe(false)
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+})
+
+// [Iter. 6, Stream F, doc 08 §4.4 / doc 09] The destroy chooser row's `onPick` awaits the confirm
+// modal before submitting. This is the load-bearing pair the acceptance checklist names verbatim:
+// "Picking Destroy opens the confirm modal; Deny sends nothing; Confirm sends exactly once."
+describe('destroy chooser row onPick — Deny sends nothing, Confirm sends exactly once', () => {
+  const destroyUnit = cmd({ '@type': 'DestroyUnit', player: 'p1', unit: u('marine', 0) })
+  const unitPayload = { kind: 'unitGroup', id: 'ug-tarsonis-a0-p1', memberIndex: 0 }
+
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
+    useLiveStore.getState().clear()
+    useChooserStore.getState().close()
+    useConfirmStore.setState({ pending: null })
+  })
+
+  /** Opens the destroy chooser for the one fixture unit and returns its single row's `onPick`. */
+  function openAndPick(session: ReturnType<typeof recordingSession>['session']): () => void {
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(WIRE_VIEW_STUB, index())
+    useLiveStore.getState().setLegal([destroyUnit], 1, 'p1')
+    handleUnitEntityClick(unitPayload)
+    const row = useChooserStore.getState().request!.extraRows![0]!
+    return row.onPick
+  }
+
+  it('Deny: sends nothing — session.submit is never called', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    const onPick = openAndPick(session)
+
+    onPick()
+    // requestConfirm's Promise executor runs synchronously, so `pending` is set immediately.
+    expect(useConfirmStore.getState().pending).not.toBeNull()
+
+    useConfirmStore.getState().deny()
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('Confirm: submits the destroy command exactly once', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    const onPick = openAndPick(session)
+
+    onPick()
+    expect(useConfirmStore.getState().pending).not.toBeNull()
+
+    useConfirmStore.getState().confirm()
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit).toHaveBeenCalledWith(destroyUnit)
+  })
+
+  it('picking the chooser row does NOT submit before the confirm modal is answered', () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    const onPick = openAndPick(session)
+    onPick()
+    expect(submit).not.toHaveBeenCalled()
+  })
+})
+
 describe('liveAcceptsUnitDrop (hot path)', () => {
   beforeEach(() => {
     useConsoleStore.setState({ activeSeat: null, mapLive: true })
@@ -109,6 +330,82 @@ describe('liveAcceptsUnitDrop (hot path)', () => {
   it('live mode rejects when the legal cache is empty', () => {
     useConsoleStore.setState({ activeSeat: 'p1' })
     expect(liveAcceptsUnitDrop(unit, 'tarsonis', 1)).toBe(false)
+  })
+})
+
+// [Iter. 6, A3 — docs .../iteration6/02-mobilize-drag.md §4] `liveReact.useUnitDropHighlight` is a
+// thin hook wrapper (mode gate + `useUiStore.drag`/`useLiveLegalSeq` subscriptions — untestable
+// here, this repo has no hook-rendering harness, see `useDragToken.ts`'s `resolveUnitDropMiss`
+// doc comment for the established workaround) around exactly `liveAcceptsUnitDrop` above, called
+// with `{ kind: drag.kind, id: drag.entityId, memberIndex: drag.memberIndex }`. These tests pin
+// its actual decision surface — the legal-destination SET derivation per dragged member, and the
+// movedThisOrder/no-legal-destination case — directly through that already-hot-path-tested
+// function, which is exactly what the hook calls per area.
+describe('liveAcceptsUnitDrop drives useUnitDropHighlight\'s per-member legal-destination SET (Iter. 6, A3)', () => {
+  function twoMemberIndex(): ProjectionIndex {
+    return {
+      unitsByGroup: new Map<string, UnitId[]>([['ug-tarsonis-a0-p1', [u('marine', 0), u('marine', 1)]]]),
+      uiRouteByRouteId: new Map(),
+      routeIdByUiRoute: new Map(),
+      planetIdMap: PLANET_ID_MAPPING,
+      layout: {} as ProjectionIndex['layout'],
+      resourceCardIdByUiId: new Map(),
+      baseIdByUiBase: new Map(),
+      transportIdByUiMarker: new Map(),
+    }
+  }
+
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
+    useLiveStore.getState().clear()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    setLiveSession(explodingSession as any)
+  })
+
+  it('the highlight set is PER DRAGGED MEMBER, not per group: two members of the same group can have different legal areas', () => {
+    const legal = [
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 1), destAreaIndex: 2 }),
+    ]
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, twoMemberIndex())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+
+    const member0 = { kind: 'unitGroup', id: 'ug-tarsonis-a0-p1', memberIndex: 0 }
+    const member1 = { kind: 'unitGroup', id: 'ug-tarsonis-a0-p1', memberIndex: 1 }
+    // member 0's legal destination set is {area 1} only
+    expect(liveAcceptsUnitDrop(member0, 'tarsonis', 1)).toBe(true)
+    expect(liveAcceptsUnitDrop(member0, 'tarsonis', 2)).toBe(false)
+    // member 1's legal destination set is {area 2} only — the two sets do not leak into each other
+    expect(liveAcceptsUnitDrop(member1, 'tarsonis', 2)).toBe(true)
+    expect(liveAcceptsUnitDrop(member1, 'tarsonis', 1)).toBe(false)
+  })
+
+  // The doc 05 §4 step 4 acceptance, as a unit test: dragging the SAME marine a second time after
+  // it has already moved this order must highlight NOTHING. `movedThisOrder` itself is invisible
+  // client-side (doc 02 §4) — this is exactly why the presence-check over `legal` is the right
+  // affordance: once the server stops offering a MoveUnit for this member, every area answers
+  // false, with no rule ever evaluated locally.
+  it('movedThisOrder: once `legal` stops offering a MoveUnit for the dragged member, EVERY area stops highlighting for it', () => {
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, twoMemberIndex())
+    useLiveStore.getState().setLegal(
+      [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })],
+      1,
+      'p1',
+    )
+    const member0 = { kind: 'unitGroup', id: 'ug-tarsonis-a0-p1', memberIndex: 0 }
+    expect(liveAcceptsUnitDrop(member0, 'tarsonis', 1)).toBe(true)
+
+    // The unit moves; the next re-seed's legal cache (post movedThisOrder) offers nothing for it.
+    useLiveStore.getState().setLegal([], 2, 'p1')
+    for (let area = 0; area < 4; area++) {
+      expect(liveAcceptsUnitDrop(member0, 'tarsonis', area)).toBe(false)
+    }
+  })
+
+  it('no drag / non-unitGroup kind: the hook itself short-circuits before reaching the bridge — pinned at the payload level', () => {
+    // liveAcceptsUnitDrop's own kind guard (shared by the hook's `drag?.kind !== 'unitGroup'`
+    // check) — a non-unitGroup payload never consults `legal`.
+    expect(liveAcceptsUnitDrop({ kind: 'routeMarker', id: 'route-tarsonis-braken' }, 'tarsonis', 1)).toBe(false)
   })
 })
 
@@ -174,6 +471,249 @@ describe('liveAcceptsBuildDrop / submitBuildDrop (M4, BuildUnit DOM->scene drop)
   })
 })
 
+function wireViewWithMobilizeFrame(planet: string): WirePlayerView {
+  return {
+    state: {
+      flow: {
+        stack: [
+          {
+            '@kind': 'MobilizeFrame',
+            order: { owner: 'p1', type: 'MOBILIZE', special: false, index: 0 },
+            planet,
+            recallUsed: false,
+          },
+        ],
+      },
+    },
+  } as unknown as WirePlayerView
+}
+
+// ── Iteration 6, Stream C: LiftBase — a SEPARATE DragKind, not a UNIT_DROP_MATCHERS entry
+//    (doc 04 §3) ────────────────────────────────────────────────────────────────────────────
+
+describe('liveAcceptsLiftBaseDrop / submitLiftBaseDrop (Iter. 6, Stream C, doc 04 §3)', () => {
+  const order = { owner: 'p1', type: 'MOBILIZE' as const, special: false, index: 0 }
+  const liftBase = (destAreaIndex: number) =>
+    cmd({ '@type': 'LiftBase', player: 'p1', order, base: { owner: 'p1', index: 0 }, destAreaIndex })
+
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    setLiveSession(null)
+  })
+
+  it('accepts only where the cached legal set has a matching LiftBase for that planet+area', () => {
+    useLiveStore.getState().setProjection(wireViewWithMobilizeFrame('tarsonis'), index())
+    useLiveStore.getState().setLegal([liftBase(1)], 1, 'p1')
+
+    expect(liveAcceptsLiftBaseDrop('tarsonis', 1)).toBe(true)
+    expect(liveAcceptsLiftBaseDrop('tarsonis', 0)).toBe(false)
+    expect(liveAcceptsLiftBaseDrop('braken', 1)).toBe(false) // wrong planet
+  })
+
+  it('rejects when the legal/wire cache is empty', () => {
+    expect(liveAcceptsLiftBaseDrop('tarsonis', 1)).toBe(false)
+  })
+
+  it('submitLiftBaseDrop direct-submits the single candidate — LiftBase carries no editable aspect', async () => {
+    const { session, submit } = recordingSession({ ok: true } as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireViewWithMobilizeFrame('tarsonis'), index())
+    const lifted = liftBase(1)
+    useLiveStore.getState().setLegal([lifted], 1, 'p1')
+
+    submitLiftBaseDrop('tarsonis', 1)
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(lifted)
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull() // never the console mailbox
+  })
+
+  it('submitLiftBaseDrop is a no-op when there is no matching candidate', () => {
+    useLiveStore.getState().setProjection(wireViewWithMobilizeFrame('tarsonis'), index())
+    useLiveStore.getState().setLegal([], 1, 'p1')
+
+    submitLiftBaseDrop('tarsonis', 1)
+
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+})
+
+// ── Iteration 6, M4: the shared unit-drop resolver + the retreat hop (doc 03 §1.1/§3) ────────
+
+describe('submitUnitDrop — the shared multi-matcher resolver (Iter. 6, M4)', () => {
+  const order = { owner: 'p1', type: 'MOBILIZE' as const, special: false, index: 0 }
+  const move = cmd({ '@type': 'MoveUnit', player: 'p1', order, unit: u('marine', 0), destAreaIndex: 1 })
+  const retreat = cmd({
+    '@type': 'Retreat',
+    player: 'p1',
+    order,
+    units: [u('marine', 0)],
+    route: null,
+    destAreaIndex: 1,
+  })
+
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useRetreatPickerStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    setLiveSession(null)
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+  })
+
+  it('offers Move AND Retreat as 2 candidates when both are legal for the same drop (§3)', () => {
+    useLiveStore.getState().setLegal([move, retreat], 1, 'p1')
+
+    submitUnitDrop(unit, 'tarsonis', 1)
+
+    const request = useChooserStore.getState().request
+    expect(request?.candidates).toHaveLength(2)
+    expect(request?.candidates.map((c) => c['@type'])).toEqual(['MoveUnit', 'Retreat'])
+    // Neither branch acted on its own — nothing submitted, no picker, no console.
+    expect(useRetreatPickerStore.getState().pending).toBeNull()
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  // doc 04 §5's resolver test: Move and Recall consume different resources (Recall is once per
+  // order, `MobilizeFrame.recallUsed`) so both being legal for one drop is a real ambiguity, not a
+  // duplicate — the chooser is correct here, unlike the old N-row-per-group-member chooser M1 fixed.
+  it('offers Move AND Recall as 2 candidates when both are legal for the same drop (doc 04 §2)', () => {
+    const wireView = {
+      state: {
+        flow: {
+          stack: [{ '@kind': 'MobilizeFrame', order, planet: 'tarsonis', recallUsed: false }],
+        },
+      },
+    } as unknown as WirePlayerView
+    useLiveStore.getState().setProjection(wireView, index())
+    const recall = cmd({ '@type': 'UseRecall', player: 'p1', order, unit: u('marine', 0), destAreaIndex: 1 })
+    useLiveStore.getState().setLegal([move, recall], 1, 'p1')
+
+    // `matchRecallDrop` (unlike `matchUnitDrop`'s whole-group fallback and `matchRetreatDrop`'s
+    // skip-the-filter fallback) needs a resolved unit identity — it can't offer "recall one of
+    // these" — so this drag carries `memberIndex: 0` to name the one member `index()` provides.
+    submitUnitDrop({ ...unit, memberIndex: 0 }, 'tarsonis', 1)
+
+    const request = useChooserStore.getState().request
+    expect(request?.candidates).toHaveLength(2)
+    expect(request?.candidates.map((c) => c['@type'])).toEqual(['MoveUnit', 'UseRecall'])
+    // Neither branch acted on its own — nothing submitted, no picker, no console.
+    expect(useRetreatPickerStore.getState().pending).toBeNull()
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  it('a lone Retreat candidate goes STRAIGHT to the in-HUD picker — never the console (§1.1)', () => {
+    useLiveStore.getState().setLegal([retreat], 1, 'p1')
+
+    submitUnitDrop(unit, 'tarsonis', 1)
+
+    expect(useRetreatPickerStore.getState().pending).toBe(retreat)
+    // Decision 5 (README §5): no console redirect. `openConfirmFor` would have set BOTH of these.
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+    expect(useConsoleStore.getState().open).toBe(false)
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  it('a Retreat picked from the chooser takes the same hop (one interception point, not two)', () => {
+    submitChosen(retreat)
+    expect(useRetreatPickerStore.getState().pending).toBe(retreat)
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  it('Retreat is a needsConfirm type — so it can never have reached submitDirect unedited', () => {
+    // Pins the premise of the branch above: `Retreat` declares `editable: ['unitList']`, so
+    // WITHOUT the retreat hop `submitAndReport` would have routed it to `openConfirmFor`.
+    expect(commandTypeNeedsConfirm('Retreat')).toBe(true)
+  })
+
+  it('a lone MoveUnit still direct-submits, unchanged by the resolver conversion', async () => {
+    const { session, submit } = recordingSession({ ok: true } as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([move], 1, 'p1')
+
+    submitUnitDrop(unit, 'tarsonis', 1)
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(move)
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  it('is a no-op with no candidates, and with an empty legal/index cache', () => {
+    useLiveStore.getState().setLegal([], 1, 'p1')
+    submitUnitDrop(unit, 'tarsonis', 1)
+    expect(useChooserStore.getState().request).toBeNull()
+    expect(useRetreatPickerStore.getState().pending).toBeNull()
+
+    useLiveStore.getState().clear()
+    submitUnitDrop(unit, 'tarsonis', 1)
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  // `accepts` and the drop MUST agree — they call the same `unitDropCandidates` (doc 03 §3), so a
+  // retreat-only destination has to highlight as well as act.
+  it('liveAcceptsUnitDrop accepts a retreat-only destination (highlight agrees with the drop)', () => {
+    useLiveStore.getState().setLegal([retreat], 1, 'p1')
+    expect(liveAcceptsUnitDrop(unit, 'tarsonis', 1)).toBe(true)
+    expect(liveAcceptsUnitDrop(unit, 'tarsonis', 2)).toBe(false)
+    expect(unitDropCandidates(unit, 'tarsonis', 1)).toHaveLength(1)
+  })
+
+  it('mock mode never reaches the resolver — accepts stays unconditionally true for a unitGroup', () => {
+    useConsoleStore.setState({ activeSeat: null })
+    useLiveStore.getState().setLegal([], 1, 'p1')
+    expect(liveAcceptsUnitDrop(unit, 'braken', 3)).toBe(true)
+  })
+})
+
+describe('submitRetreatFromPicker (Iter. 6, M4)', () => {
+  const order = { owner: 'p1', type: 'MOBILIZE' as const, special: false, index: 0 }
+  const retreat = cmd({
+    '@type': 'Retreat',
+    player: 'p1',
+    order,
+    units: [u('marine', 0)],
+    route: null,
+    destAreaIndex: 1,
+  })
+
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+  })
+
+  it('submits the picker\'s command DIRECTLY — it must not loop back into the picker', async () => {
+    const { session, submit } = recordingSession({ ok: true } as SubmitResult)
+    setLiveSession(session)
+
+    await submitRetreatFromPicker(retreat as never)
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(retreat)
+    expect(useRetreatPickerStore.getState().pending).toBeNull()
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  it('reports a rejection through the usual toast/notice path', async () => {
+    const rejection = { '@type': 'NotYourTurn' } as unknown as Rejection
+    const { session } = recordingSession({ ok: false, rejection } as SubmitResult)
+    setLiveSession(session)
+
+    await submitRetreatFromPicker(retreat as never)
+
+    expect(useLiveToastStore.getState().toasts.length).toBe(1)
+    expect(useConsoleStore.getState().notices.length).toBe(1)
+  })
+
+  it('is a no-op without a session', async () => {
+    await expect(submitRetreatFromPicker(retreat as never)).resolves.toBeUndefined()
+  })
+})
+
 describe('submitChosen routes a needsConfirm command (e.g. a chosen BuildUnit) to the mailbox', () => {
   beforeEach(() => {
     useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
@@ -233,7 +773,7 @@ function recordingSession(result: SubmitResult) {
   return { session: { submit } as never, submit }
 }
 
-describe('submitBuildPlacement (M4, parking space → map)', () => {
+describe('submitBuildPlacement (M4, staging → map)', () => {
   beforeEach(() => {
     useChooserStore.getState().close()
     useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
@@ -1455,12 +1995,12 @@ describe('liveLabelCtx threads the live view through — unit labels get their `
         routes: [],
         units: [
           {
-            key: { type: 'zerg_hydralisk', index: 1 },
-            value: { id: { type: 'zerg_hydralisk', index: 1 }, controller: 'player1', planet: 'braken', areaIndex: 0 },
+            key: u('zerg_hydralisk', 1),
+            value: { id: u('zerg_hydralisk', 1), controller: 'player1', planet: 'braken', areaIndex: 0 },
           },
           {
-            key: { type: 'zerg_hydralisk', index: 2 },
-            value: { id: { type: 'zerg_hydralisk', index: 2 }, controller: 'player1', planet: 'helios', areaIndex: 1 },
+            key: u('zerg_hydralisk', 2),
+            value: { id: u('zerg_hydralisk', 2), controller: 'player1', planet: 'helios', areaIndex: 1 },
           },
         ],
       },
@@ -1500,5 +2040,669 @@ describe('liveLabelCtx threads the live view through — unit labels get their `
       destAreaIndex: 0,
     })
     expect(labelCommand(transport, ctx)).toContain('a1')
+  })
+})
+
+// ── Iteration 6, Stream E (doc 07 §7): the Commands area's shared submit path ─────────────────
+//
+// `CommandsArea.tsx`'s buttons call `submitAndReport` directly (now exported for exactly that
+// caller — every other caller lives inside this module already). These pin the "submit-exactly-
+// once, verbatim" contract the doc's interaction section requires, mirroring
+// `submitPassBuildStep`'s own "same object identity — no reconstruction" test above.
+describe('submitAndReport (exported for live/hud/CommandsArea.tsx, doc 07 §7)', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+  })
+
+  it('submits a no-editable-aspect command exactly once, verbatim (no session round-trip beyond the one call)', async () => {
+    const offered = cmd({
+      '@type': 'PassMobilizeStep',
+      player: 'p1',
+      order: { owner: 'p1', type: 'MOBILIZE', special: false, index: 0 },
+    })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await submitAndReport(offered)
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(offered) // same object identity — never reconstructed
+  })
+
+  it('an editable-aspect command (e.g. BuildUnit) never touches the session — routes to the confirm mailbox instead, exactly once', async () => {
+    const built = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })
+    setLiveSession(null) // proves no session is needed on this branch at all
+
+    await submitAndReport(built)
+
+    expect(useConsoleStore.getState().pendingConfirm).toBe(built)
+  })
+
+  it('calling it twice for two different commands submits each exactly once, not the other one twice', async () => {
+    const first = cmd({
+      '@type': 'PassMobilizeStep',
+      player: 'p1',
+      order: { owner: 'p1', type: 'MOBILIZE', special: false, index: 0 },
+    })
+    const second = cmd({
+      '@type': 'DeclineEventCards',
+      player: 'p1',
+    })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await submitAndReport(first)
+    await submitAndReport(second)
+
+    expect(submit).toHaveBeenCalledTimes(2)
+    expect(submit.mock.calls[0]![0]).toBe(first)
+    expect(submit.mock.calls[1]![0]).toBe(second)
+  })
+})
+
+// ── Iteration 6, M11 (doc 07 §4(b), README §5 decision 4), NARROWED by the iteration6
+//    integration fix (two-surfaces defect — see this function's own doc comment and
+//    commandsArea.ts's header CORRECTION): the Strategy-family bend's own submit path — exported
+//    for `live/hud/CommandsArea.tsx`'s `StrategyCardSetRow`. Unlike `submitAndReport`, this must
+//    NEVER touch `consoleStore.pendingConfirm`/`open`, even though `UseSpecializedStrategy` carries
+//    an `editable` aspect — that is the whole point of the bend (doc 07 §1, README §5 decision 5:
+//    no gesture in this iteration may open the console panel). `UseIndustrialStrategy` used to be
+//    accepted here too (M11); it moved to the overlay's Strategy page
+//    (`submitUseIndustrialStrategyPayment`, tested below) and this function now REJECTS it — see
+//    the dedicated test for that rejection, deliberately changed from the old "submits it verbatim"
+//    expectation.
+describe('submitStrategyChoice (M11, doc 07 §4(b), narrowed by the integration fix) — the Strategy-family console-bypass', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+  })
+
+  it('submits a narrowed UseSpecializedStrategy (post-menu withCards) verbatim, exactly once, WITHOUT touching the confirm mailbox', async () => {
+    const offered = cmd({ '@type': 'UseSpecializedStrategy', player: 'p1', card: 'ec-2', cards: [1] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await submitStrategyChoice(offered)
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(offered)
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+    expect(useConsoleStore.getState().open).toBe(false)
+  })
+
+  it('a rejection surfaces through the usual LiveToasts path, same as submitAndReport\'s direct branch', async () => {
+    const offered = cmd({ '@type': 'UseSpecializedStrategy', player: 'p1', card: 'ec-2', cards: [1] })
+    const rejection = { '@kind': 'InvalidCardSet', rule: 'RGP-BG-020' } as unknown as Rejection
+    const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
+    setLiveSession(session)
+
+    await submitStrategyChoice(offered)
+
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+    expect(useConsoleStore.getState().notices.length).toBeGreaterThan(0)
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull() // still never the console
+  })
+
+  it('is a no-op (no throw, no submit) when there is no session at all', async () => {
+    const offered = cmd({ '@type': 'UseSpecializedStrategy', player: 'p1', card: 'ec-2', cards: [1] })
+    await expect(submitStrategyChoice(offered)).resolves.toBeUndefined()
+  })
+
+  // [integration fix] Deliberately changed from the M11 version of this test, which named
+  // `UseIndustrialStrategy` as one of TWO accepted exceptions and asserted it submitted verbatim
+  // (see the first `it` above, before this edit). `UseIndustrialStrategy` now belongs to the
+  // overlay's Strategy page (`submitUseIndustrialStrategyPayment`) — offering it a second submit
+  // path here was exactly the two-independent-paths half of the defect this fix closes. This
+  // function must now REJECT it just like any other non-`UseSpecializedStrategy` type.
+  it('throws for UseIndustrialStrategy — it moved to the overlay Strategy page (integration fix)', async () => {
+    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 'ec-1', payment: [] })
+    await expect(submitStrategyChoice(offered)).rejects.toThrow(/UseIndustrialStrategy/)
+  })
+
+  // Deliberately narrow (doc 07 §4(b) bends the rule for the Strategy family ONLY, and now for
+  // UseSpecializedStrategy alone within that family): this must refuse any other command type, so
+  // a future caller can't casually reuse it to bypass the console confirm flow for an unrelated
+  // editable command — DiscardCombatCards above all, which README §5 decision 4 names explicitly
+  // as the one that stays out.
+  it('throws for any command type outside the one named Strategy-bend exception', async () => {
+    const discard = cmd({ '@type': 'DiscardCombatCards', player: 'p1', cards: [1] })
+    await expect(submitStrategyChoice(discard)).rejects.toThrow(/DiscardCombatCards/)
+
+    const built = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })
+    await expect(submitStrategyChoice(built)).rejects.toThrow(/BuildUnit/)
+  })
+})
+
+// ── Iteration 6, Stream I-a (doc `.../iteration6/11-strategy-payment.md` §2–§4/§6): Industrial
+//    Strategy payment ──────────────────────────────────────────────────────────────────────────
+//
+// Same composition/rollback discipline as `submitBuildWorkersPlacement` (composed-EXACT-cost
+// payment, `insufficient` short-circuits with a toast and no submit, a rejection is returned AND
+// toasted) but with NO `selectConstructionPayment` discount-pair resolution — Industrial Strategy
+// never carries a `useSpecialDiscount` pair (doc 11 §2, point 2), and at most one candidate is
+// ever legal (point 1).
+
+describe('submitUseIndustrialStrategyPayment (Iteration 6, Stream I-a)', () => {
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+    seedResourceCard()
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, indexWithCard())
+  })
+
+  it('errors without submitting when there is no session', async () => {
+    useLiveStore.getState().setLegal([], 1, 'p1')
+    const out = await submitUseIndustrialStrategyPayment({}, ZERO_COST)
+    expect(out.kind).toBe('error')
+  })
+
+  it('0 candidates -> error + toast, and NOTHING is submitted (no Strategy choice owed)', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([], 1, 'p1')
+
+    const out = await submitUseIndustrialStrategyPayment({ 'res-tarsonis-1': 2 }, { crystal: 1, gas: 1 })
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('1 candidate, staged EXACTLY equals cost -> submits the offered UseIndustrialStrategy with ONLY payment substituted', async () => {
+    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: [] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    const out = await submitUseIndustrialStrategyPayment({ 'res-tarsonis-1': 1 }, { crystal: 1, gas: 0 })
+
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 1 } })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 1 }] })
+    // card + every other field is untouched — only `payment` was substituted.
+    expect((submit.mock.calls[0]![0] as { card: number }).card).toBe(5)
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull() // no console confirm/editor, despite editable:['payment']
+  })
+
+  it('staged EXCEEDS cost -> sends only the printed cost, never the whole staged set (no discount, must match exactly)', async () => {
+    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: [] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    await submitUseIndustrialStrategyPayment({ 'res-tarsonis-1': 5 }, { crystal: 1, gas: 0 })
+
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 1 }] })
+  })
+
+  it('staged INSUFFICIENT for cost -> errors + toasts WITHOUT submitting', async () => {
+    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: [] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    const out = await submitUseIndustrialStrategyPayment({ 'res-tarsonis-1': 0 }, { crystal: 1, gas: 0 })
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('a rejection is RETURNED to the caller and also toasted', async () => {
+    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: [] })
+    const rejection = { '@kind': 'IncorrectResourcePayment', rule: 'SOME-RULE' } as unknown as Rejection
+    const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    const out = await submitUseIndustrialStrategyPayment({ 'res-tarsonis-1': 1 }, { crystal: 1, gas: 0 })
+
+    expect(out.kind).toBe('rejected')
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+})
+
+describe('submitDeclineStrategyChoice (Iteration 6, Stream I-a)', () => {
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+  })
+
+  it('is a no-op (no submit) when there is no legal DeclineStrategyChoice', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([], 1, 'p1')
+
+    submitDeclineStrategyChoice()
+    await Promise.resolve()
+
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('submits the offered DeclineStrategyChoice VERBATIM — exactly one command, never constructed', async () => {
+    const offered = cmd({ '@type': 'DeclineStrategyChoice', player: 'p1', card: 5 })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    submitDeclineStrategyChoice()
+    await Promise.resolve() // submitAndReport's fire-and-forget
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(offered) // same object identity — no reconstruction
+  })
+
+  it('does not go through the console confirm/editor (DeclineStrategyChoice has no editable aspect)', async () => {
+    const offered = cmd({ '@type': 'DeclineStrategyChoice', player: 'p1', card: 5 })
+    const { session } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    submitDeclineStrategyChoice()
+    await Promise.resolve()
+
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  it('does not throw when there is no session at all (defensive — the button is disabled otherwise)', () => {
+    const offered = cmd({ '@type': 'DeclineStrategyChoice', player: 'p1', card: 5 })
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+    expect(() => submitDeclineStrategyChoice()).not.toThrow()
+  })
+})
+
+
+// ── Iteration 6, Stream H2 (doc `.../iteration6/10-technology-purchase.md` §6/§7) ───────────────
+
+const researchOrder = { owner: 'p1', type: 'RESEARCH' as const, special: false, index: 0 }
+
+const offeredTech = (techName: string) =>
+  cmd({ '@type': 'PurchaseTechnology', player: 'p1', order: researchOrder, techName, payment: [] })
+
+describe('submitPurchaseTechnologyPlacement (doc 10 §6)', () => {
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+    seedResourceCard()
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, indexWithCard())
+  })
+
+  it('errors without submitting when there is no session', async () => {
+    useLiveStore.getState().setLegal([], 1, 'p1')
+    const out = await submitPurchaseTechnologyPlacement('Stim Packs', {}, ZERO_COST)
+    expect(out.kind).toBe('error')
+  })
+
+  it('0 candidates → an honest toast, and NOTHING submitted', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offeredTech('Siege Mode')], 1, 'p1')
+
+    const out = await submitPurchaseTechnologyPlacement('Stim Packs', {}, ZERO_COST)
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+    // Says WHAT, never WHY — no rule the server didn't give.
+    const message = useLiveToastStore.getState().toasts[0]!.lines.join(' ').toLowerCase()
+    expect(message).not.toMatch(/afford|prerequisite|already|turn/)
+  })
+
+  it('1 candidate, EXACT staged cost → submits the offered command verbatim, substituting only payment', async () => {
+    const offered = offeredTech('Stim Packs')
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    const out = await submitPurchaseTechnologyPlacement('Stim Packs', { 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
+
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 2 }] })
+    // The deliberate deviation (doc 10 §6): `PurchaseTechnology` HAS an editable payment aspect,
+    // yet this gesture never hands it to the console panel — the resource modal is its editor.
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  /**
+   * Doc 05 §4 step 19's second half, and an acceptance line: too few staged workers must produce an
+   * honest toast and leave the item recoverable — **not** a server round-trip. Proven here by the
+   * session never being touched.
+   */
+  it('UNDER-staged → honest toast, no submit, no round-trip (the acceptance line for step 19)', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offeredTech('Stim Packs')], 1, 'p1')
+
+    const out = await submitPurchaseTechnologyPlacement('Stim Packs', { 'res-tarsonis-1': 1 }, { crystal: 3, gas: 0 })
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+    expect(useConsoleStore.getState().notices.length).toBeGreaterThan(0)
+  })
+
+  it('a rejection is RETURNED to the caller (so the cart can roll the item back) and also toasted', async () => {
+    const rejection = { '@kind': 'IncorrectResourcePayment', rule: 'RES-BG-020' } as unknown as Rejection
+    const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offeredTech('Stim Packs')], 1, 'p1')
+
+    const out = await submitPurchaseTechnologyPlacement('Stim Packs', {}, ZERO_COST)
+
+    expect(out.kind).toBe('rejected')
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  // Doc 10 §5.0: there is no discounted/non-discounted pair to choose between, so a genuine
+  // multiplicity is a real ambiguity — the shared chooser, never a silent pick.
+  it('>1 candidate for one name → the chooser, and nothing submitted', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offeredTech('Stim Packs'), offeredTech('Stim Packs')], 1, 'p1')
+
+    const out = await submitPurchaseTechnologyPlacement('Stim Packs', {}, ZERO_COST)
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useChooserStore.getState().request).not.toBeNull()
+  })
+
+  // Doc 10 §5.0: nothing on this path may subtract from the cost. A 1-mineral technology with
+  // nothing staged is INSUFFICIENT here — unlike a special Build order, where the discount branch
+  // would compose an empty payment for exactly this shape.
+  it('never claims a discount: a 1-mineral technology with nothing staged is insufficient, not free', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offeredTech('Stim Packs')], 1, 'p1')
+
+    const out = await submitPurchaseTechnologyPlacement('Stim Packs', {}, { crystal: 1, gas: 0 })
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+  })
+})
+
+describe('submitPassResearchStep (doc 10 §7)', () => {
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+  })
+
+  it('is a no-op (no submit) when there is no legal PassResearchStep', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([], 1, 'p1')
+
+    submitPassResearchStep()
+    await Promise.resolve()
+
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('submits the offered PassResearchStep VERBATIM — never constructs it', async () => {
+    const offered = cmd({ '@type': 'PassResearchStep', player: 'p1', order: researchOrder })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    submitPassResearchStep()
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(offered)
+    // No editable aspect → the direct-submit branch, never the console confirm panel.
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  // The two pass commands are not interchangeable — each submit function must ignore the other's.
+  it('does not submit a PassBuildStep, and submitPassBuildStep does not submit a PassResearchStep', async () => {
+    const passBuild = cmd({ '@type': 'PassBuildStep', player: 'p1', order: buildOrder })
+    const passResearch = cmd({ '@type': 'PassResearchStep', player: 'p1', order: researchOrder })
+
+    const a = recordingSession({ ok: true, events: [] })
+    setLiveSession(a.session)
+    useLiveStore.getState().setLegal([passBuild], 1, 'p1')
+    submitPassResearchStep()
+    await Promise.resolve()
+    expect(a.submit).not.toHaveBeenCalled()
+
+    const b = recordingSession({ ok: true, events: [] })
+    setLiveSession(b.session)
+    useLiveStore.getState().setLegal([passResearch], 2, 'p1')
+    submitPassBuildStep()
+    await Promise.resolve()
+    expect(b.submit).not.toHaveBeenCalled()
+  })
+})
+
+// ── Iteration 6, Stream I-b: the CARD-FUNDED technology purchase (doc 11 §5) ────────────────────
+
+/** One `PlayEventCard` offering to fund `techName`. `addOneToHand: false` — the branch a
+ *  drag-out-of-Staging gesture names. */
+const fundedTech = (card: number, techName: string, payment: unknown[] = [], addOneToHand = false) =>
+  cmd({
+    '@type': 'PlayEventCard',
+    player: 'p1',
+    cards: [card],
+    resolutions: [{ key: card, value: { '@kind': 'PurchaseTechnologyChoice', techName, payment, addOneToHand } }],
+  })
+
+describe('submitCardFundedTechnologyPurchase (doc 11 §5)', () => {
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+    seedResourceCard()
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, indexWithCard())
+  })
+
+  it('errors without submitting when there is no session', async () => {
+    useLiveStore.getState().setLegal([], 1, 'p1')
+    expect((await submitCardFundedTechnologyPurchase('Stim Packs', {}, ZERO_COST)).kind).toBe('error')
+  })
+
+  it('0 candidates → an honest toast, and NOTHING submitted', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedTech(7, 'Siege Mode')], 1, 'p1')
+
+    const out = await submitCardFundedTechnologyPurchase('Stim Packs', {}, ZERO_COST)
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    // Says WHAT, never WHY — no rule the server didn't give.
+    const message = useLiveToastStore.getState().toasts[0]!.lines.join(' ').toLowerCase()
+    expect(message).not.toMatch(/afford|prerequisite|already|discount|turn/)
+  })
+
+  /**
+   * The submit shape, and the whole nesting difference from M13's: `PlayEventCard` has no
+   * top-level `payment`, so the substitution reaches INSIDE the matched resolution entry. Every
+   * other field of the offered command — `cards`, `techName`, `addOneToHand` — survives verbatim.
+   */
+  it('submits the offered PlayEventCard with only the resolution payment substituted', async () => {
+    const offered = fundedTech(7, 'Stim Packs', [{ key: AREA_CARD, value: 9 }])
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    const out = await submitCardFundedTechnologyPurchase('Stim Packs', { 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
+
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toEqual({
+      '@type': 'PlayEventCard',
+      player: 'p1',
+      cards: [7],
+      resolutions: [
+        {
+          key: 7,
+          value: {
+            '@kind': 'PurchaseTechnologyChoice',
+            techName: 'Stim Packs',
+            payment: [{ key: AREA_CARD, value: 2 }],
+            addOneToHand: false,
+          },
+        },
+      ],
+    })
+  })
+
+  /**
+   * README §5 decision 5, at its sharpest. `PlayEventCard` declares `editable:
+   * ['eventCardResolution']`, so the ordinary `submitAndReport` path would hand this to the
+   * console's `ResolutionEditor` — the very surface this milestone exists so the player no longer
+   * has to reach for.
+   */
+  it('never routes through the console confirm/editor despite the editable resolution aspect', async () => {
+    expect(commandTypeNeedsConfirm('PlayEventCard')).toBe(true)
+    const { session } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedTech(7, 'Stim Packs')], 1, 'p1')
+
+    await submitCardFundedTechnologyPurchase('Stim Packs', { 'res-tarsonis-1': 1 }, { crystal: 1, gas: 0 })
+
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  /**
+   * **The specific trap this milestone was warned about.** The offered payment may legitimately be
+   * one resource short of the printed cost (the discount is implicit and the server pre-fills it),
+   * so the price must be the one the CALLER captured at drag-start — never re-read off the offered
+   * command here. Proven by handing over a price that disagrees with the offered payment in both
+   * directions and watching the submitted payment follow the ARGUMENT every time.
+   */
+  it('pays the price passed IN, never a price re-read from the offered payment', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    // The offer names 5 minerals; the caller captured 2. The submitted payment must be 2.
+    useLiveStore.getState().setLegal([fundedTech(7, 'Ghost', [{ key: AREA_CARD, value: 5 }])], 1, 'p1')
+
+    await submitCardFundedTechnologyPurchase('Ghost', { 'res-tarsonis-1': 4 }, { crystal: 2, gas: 0 })
+
+    const sent = submit.mock.calls[0]![0] as { resolutions: { value: { payment: unknown } }[] }
+    expect(sent.resolutions[0]!.value.payment).toEqual([{ key: AREA_CARD, value: 2 }])
+  })
+
+  it('a free grant (price {0,0}) submits an EMPTY payment and consumes nothing', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedTech(7, 'Ghost', [])], 1, 'p1')
+
+    const out = await submitCardFundedTechnologyPurchase('Ghost', { 'res-tarsonis-1': 3 }, ZERO_COST)
+
+    expect(out).toEqual({ kind: 'ok', spent: {} })
+    const sent = submit.mock.calls[0]![0] as { resolutions: { value: { payment: unknown } }[] }
+    expect(sent.resolutions[0]!.value.payment).toEqual([])
+  })
+
+  it('UNDER-staged → honest toast, no submit, no round-trip', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedTech(7, 'Ghost')], 1, 'p1')
+
+    const out = await submitCardFundedTechnologyPurchase('Ghost', { 'res-tarsonis-1': 1 }, { crystal: 3, gas: 0 })
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  /**
+   * Nothing on this path claims the card's discount on the player's behalf: a price of 1 mineral
+   * with nothing staged is INSUFFICIENT, not free. Claiming it would mean computing a reduced
+   * price client-side, which is exactly what this repo does not do — the server already expressed
+   * whatever discount it is granting in the payment it offered.
+   */
+  it('never claims the discount itself: price 1 mineral with nothing staged is insufficient', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedTech(7, 'Ghost')], 1, 'p1')
+
+    expect((await submitCardFundedTechnologyPurchase('Ghost', {}, { crystal: 1, gas: 0 })).kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('a rejection is RETURNED to the caller (so the cart can roll back) and also toasted', async () => {
+    const rejection = { '@kind': 'IncorrectResourcePayment', rule: 'RES-BG-020' } as unknown as Rejection
+    const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedTech(7, 'Ghost')], 1, 'p1')
+
+    expect((await submitCardFundedTechnologyPurchase('Ghost', {}, ZERO_COST)).kind).toBe('rejected')
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('>1 funding batch → the chooser, and nothing submitted', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedTech(7, 'Ghost'), fundedTech(9, 'Ghost')], 1, 'p1')
+
+    const out = await submitCardFundedTechnologyPurchase('Ghost', {}, ZERO_COST)
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useChooserStore.getState().request).not.toBeNull()
+  })
+
+  /**
+   * The two submits are disjoint by command `@type` in BOTH directions — the property that keeps
+   * M13's plain-purchase path byte-identical. Neither can see, select, or submit the other's
+   * command even when both are in the same legal set.
+   */
+  it('is disjoint from submitPurchaseTechnologyPlacement in both directions', async () => {
+    const plain = offeredTech('Ghost')
+    const funded = fundedTech(7, 'Ghost')
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([plain, funded], 1, 'p1')
+
+    await submitCardFundedTechnologyPurchase('Ghost', { 'res-tarsonis-1': 1 }, { crystal: 1, gas: 0 })
+    expect((submit.mock.calls[0]![0] as { '@type': string })['@type']).toBe('PlayEventCard')
+
+    await submitPurchaseTechnologyPlacement('Ghost', { 'res-tarsonis-1': 1 }, { crystal: 1, gas: 0 })
+    expect((submit.mock.calls[1]![0] as { '@type': string })['@type']).toBe('PurchaseTechnology')
+  })
+
+  /**
+   * The regression guard doc 10 §10 asks for in one line: with ONLY a card-funded offer present,
+   * M13's plain submit still finds nothing and still submits nothing.
+   */
+  it('a card-funded offer alone never makes the PLAIN purchase submittable', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedTech(7, 'Ghost')], 1, 'p1')
+
+    expect((await submitPurchaseTechnologyPlacement('Ghost', {}, ZERO_COST)).kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('does not match the addOneToHand: true branch (the gesture never means "…and add to hand")', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedTech(7, 'Ghost', [], true)], 1, 'p1')
+
+    expect((await submitCardFundedTechnologyPurchase('Ghost', {}, ZERO_COST)).kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
   })
 })
