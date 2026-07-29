@@ -293,8 +293,12 @@ exact inverse of the projection (camera ray through the release point's NDC, int
 so the same module owns the camera and the mapping and the two can't disagree; the camera itself
 goes from ~35° to **75°** above the ground at the same distance (near-isotropic ground, unchanged
 horizontal framing); and every parked piece gets a per-family size multiplier (`STAGING_MODEL_SCALE`
-— 2.5× units/workers/transports, 2.8× modules/bases, 3.2× buildings, 3.4× technology cards), applied
-as a wrapping `<group scale>` so `ModelView` and `ModelTile` are untouched. The other two finish the
+— 2.5× units/workers/transports, 2.8× modules/bases, 3.2× buildings, 3.0× technology cards), applied
+as a wrapping `<group scale>` so `ModelView` and `ModelTile` are untouched; and a staged technology
+rendered upside down and half-cropped, because it went through `PackedMarker` on `square.obj`, whose
+authored UV maps each face to one HALF of a packed front/back marker scan — correct for the three
+marker families, wrong for a full-bleed card image, which now gets its own flat `CardMarker` quad at
+the printed 1354×2089 aspect (§13.28.8). The other two finish the
 technology-card work: **art is now resolved per FACTION and per printed COPY** —
 `terran/arcturusmengsk` has gained the `cards/technology/` directory whose absence justified the
 old one-leader-per-race source rule, and the six leaders' files genuinely differ, so

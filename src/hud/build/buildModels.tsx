@@ -23,6 +23,10 @@
  *    faction-color material on the same `coin8.obj` geometry, stood upright specifically to avoid
  *    looking like a flat disc without a texture to distinguish its two faces) — now that the real
  *    `transport.jpg` texture is available, the coin can just lie flat like it does on the map.
+ *  - technology: a `CardMarker` — a flat, ground-lying quad carrying the whole card face at its own
+ *    printed aspect. NOT a `PackedMarker`, which is what shipped and which produced a half-card
+ *    stretched onto a square; see that component's own header for exactly why the square model's
+ *    authored UV makes it the wrong surface for a full-bleed card image.
  *  - building/module/base (Iteration 5, Stream 8 part C — doc 09 §3.4/§4/§11.2 known-item): a
  *    `PackedMarker` — see that component's own header for the full reasoning, but in short: these
  *    three families are RAW, two-sided marker scans (a front view stacked over a back view in one
@@ -57,6 +61,7 @@ import { baseMarkerArt } from '../../scene/map/tokens/baseMarkerAssets'
 import { useBaseMarkerModel } from '../../scene/map/tokens/useBaseMarkerModel'
 import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
 import { UNIT_MODEL_HEIGHT } from '../../scene/sceneConstants'
+import { CARD_ASPECT } from '../common/cardGeometry'
 import { factionWorkerIconArt, buildingMarkerArt, moduleMarkerArt } from './buildAssets'
 import { buildingMarkerFileForLevel } from './buildTrackIcons'
 import { moduleMarkerFile } from './moduleMarkerIcons'
@@ -115,6 +120,99 @@ function WorkerMarker({ leaderSlug, position }: { leaderSlug: LeaderSlug; positi
   useEffect(() => () => material.dispose(), [material])
 
   const width = WORKER_MARKER_WIDTH
+  const height = width / aspect
+
+  return (
+    <group position={position} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh material={material}>
+        <planeGeometry args={[width, height]} />
+      </mesh>
+    </group>
+  )
+}
+
+/** A parked technology card's on-screen WIDTH (world units) before `stagingModelScale` is applied.
+ *  Sized off the same `UNIT_MODEL_HEIGHT` reference `WORKER_MARKER_WIDTH` uses, so the two flat
+ *  families are proportioned against one number rather than two independently-tuned ones. Height is
+ *  derived from the loaded texture's own aspect (falling back to the printed `CARD_ASPECT`), never
+ *  assumed square. */
+const CARD_MARKER_WIDTH = UNIT_MODEL_HEIGHT * 1.1
+
+/**
+ * A flat, ground-lying quad showing a whole CARD face at its own printed aspect — the parked
+ * technology's renderer.
+ *
+ * **Why not `PackedMarker` on `square.obj`, which is what shipped** (reported live: *"they are
+ * displayed upside down and cropped in the staging area — looks like zoomed in on the card, the
+ * card is not fully visible"*). That path is correct for the module/base/building marker families
+ * and wrong for a card, for a reason specific to the model: `square.obj` is authored with a PACKED
+ * UV — its top and bottom geometric faces each map to one HALF of a front-over-back marker scan
+ * (see `useBaseMarkerModel.ts`'s header, which is why that hook deliberately preserves the authored
+ * `uv` rather than reassigning a full-bleed one). Painting a whole-card image onto it therefore
+ * shows one half of the card, stretched from the card's tall 1354×2089 shape onto a square face —
+ * exactly the reported "zoomed in and cropped" — with its orientation decided by the marker UV, not
+ * by the card. A technology card is not a two-sided token: it is one full-bleed image, so it needs
+ * a full-bleed quad, which is what this is.
+ *
+ * The transform mirrors `WorkerMarker` above exactly (`rotation={[-Math.PI / 2, 0, 0]}`, so the
+ * quad lies on the ground plane and the texture's top edge points AWAY from the camera — i.e. up
+ * the screen under the Staging camera's top-down view). `MeshBasicMaterial`, like `WorkerMarker`
+ * and unlike `PackedMarker`'s lit `MeshStandardMaterial`: printed rules text should read at full
+ * contrast rather than being shaded by the rig. Texture loading follows the same
+ * load/dispose-on-unmount-or-url-change effect every other texture consumer here uses.
+ */
+function CardMarker({
+  textureUrl,
+  fallbackColor,
+  position,
+}: {
+  textureUrl: string | null
+  fallbackColor: string
+  position?: [number, number, number]
+}) {
+  const material = useMemo(
+    () => new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, color: fallbackColor }),
+    // Deliberately not re-created when `fallbackColor` changes after mount — mirrors
+    // `PackedMarker`'s own identical choice.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
+  // width / height. Starts at the PRINTED card ratio so an un-loaded (or art-less) card is already
+  // card-shaped rather than briefly square; corrected to the real image's own ratio once loaded.
+  const [aspect, setAspect] = useState(1 / CARD_ASPECT)
+
+  useEffect(() => {
+    if (!textureUrl) return
+    let disposed = false
+    let texture: THREE.Texture | null = null
+    const loader = new THREE.TextureLoader()
+    loader.load(textureUrl, (tex) => {
+      if (disposed) {
+        tex.dispose()
+        return
+      }
+      tex.colorSpace = THREE.SRGBColorSpace
+      tex.anisotropy = 4
+      texture = tex
+      material.map = tex
+      material.color.set('#ffffff')
+      material.needsUpdate = true
+      const { width, height } = tex.image as { width: number; height: number }
+      if (width > 0 && height > 0) setAspect(width / height)
+    })
+    return () => {
+      disposed = true
+      if (texture) {
+        material.map = null
+        texture.dispose()
+      }
+      material.color.set(fallbackColor)
+      material.needsUpdate = true
+    }
+  }, [textureUrl, material, fallbackColor])
+  useEffect(() => () => material.dispose(), [material])
+
+  const width = CARD_MARKER_WIDTH
   const height = width / aspect
 
   return (
@@ -339,23 +437,21 @@ export function ModelView({
     )
   }
   if (kind === 'technology') {
-    // [Iteration 6, Stream H2 — doc 10 §4] A parked technology renders the same flat quad shape as
-    // the three marker families above, on the square model.
+    // [reported live: a staged technology renders upside down and cropped] A technology is a CARD,
+    // not a packed two-face marker, so it gets `<CardMarker>` — a flat quad at the card's own
+    // printed aspect — instead of `<PackedMarker>` on `square.obj`. See `CardMarker`'s own header
+    // for exactly why the square model was wrong for it (in short: that model's authored UV maps
+    // each of its two faces to one HALF of a packed front/back scan, so a whole-card image gets
+    // half of itself stretched onto a square).
     //
-    // **ART SEAM, now filled (Stream H4, doc 10 §8.0).** `textureUrl` is `technologyArt ?? null` —
-    // `StagingCanvas`'s `ParkedItem` resolves and threads it through (see this prop's own doc
-    // comment above). A design with no verified art (or mock mode) still passes `undefined`, and
-    // `PackedMarker`'s `null` branch renders the faction-colored model with NO texture load
-    // attempted at all — never a broken image (hookup guide §1.4). This branch itself did not
-    // change; only its caller now has something real to pass.
+    // **ART SEAM (Stream H4, doc 10 §8.0), unchanged by that swap.** `textureUrl` is
+    // `technologyArt ?? null` — `StagingCanvas`'s `ParkedItem` resolves and threads it through
+    // (see this prop's own doc comment above). A design with no verified art (or mock mode) still
+    // passes `undefined`, and the `null` branch renders a plain faction-colored card-shaped quad
+    // with NO texture load attempted at all — never a broken image (hookup guide §1.4).
     return (
       <Suspense fallback={null}>
-        <PackedMarker
-          modelUrl={SQUARE_MODEL_URL}
-          textureUrl={technologyArt ?? null}
-          fallbackColor={color}
-          position={position}
-        />
+        <CardMarker textureUrl={technologyArt ?? null} fallbackColor={color} position={position} />
       </Suspense>
     )
   }

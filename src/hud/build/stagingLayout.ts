@@ -131,8 +131,14 @@ export function stagingGroundPoint(x: number, y: number, aspect: number): [numbe
  *    from ~4% of the panel's width to ~10%.
  *  - **Flat marker/card faces** (`module`, `base`, `building`, `technology`) — more, because the
  *    thing being read IS the printed face: a building's own level art, a technology card's rules
- *    text. A technology gets the most of all, and can afford to: the cart holds at most ONE at a
- *    time (`addPlacedItemRespectingSingleSlot`).
+ *    text.
+ *
+ * `technology` is the largest of the flat family but NOT simply "the biggest number", because these
+ * are multipliers of each kind's OWN base geometry and a card's is not square: a card renders as a
+ * full-bleed quad at the printed 1354×2089 ratio (`buildModels.tsx`'s `CardMarker`), so 3.0× puts it
+ * at ~13% of the panel's width but ~65% of its depth — comfortably the most screen area of any
+ * staged piece, which it can afford, since the cart holds at most ONE technology at a time
+ * (`addPlacedItemRespectingSingleSlot`).
  */
 export const STAGING_MODEL_SCALE: Readonly<Record<string, number>> = {
   unit: 2.5,
@@ -141,7 +147,7 @@ export const STAGING_MODEL_SCALE: Readonly<Record<string, number>> = {
   module: 2.8,
   base: 2.8,
   building: 3.2,
-  technology: 3.4,
+  technology: 3.0,
 }
 
 /** `STAGING_MODEL_SCALE` lookup with a safe default — an unknown kind renders at the 3D-piece

@@ -2614,13 +2614,16 @@ unrecognizable blob seen from directly overhead.
 Every parked piece rendered at its raw scene size — a unit model is `UNIT_MODEL_HEIGHT` (0.374)
 across a ground the camera frames ~9.4 world units wide, i.e. ~4% of the panel's width, ~29px in a
 730px panel. `STAGING_MODEL_SCALE` multiplies each kind up, per family rather than one number:
-`unit`/`worker`/`transport` ×2.5; `module`/`base` ×2.8; `building` ×3.2; `technology` ×3.4 — the flat
+`unit`/`worker`/`transport` ×2.5; `module`/`base` ×2.8; `building` ×3.2; `technology` ×3.0 — the flat
 marker/card faces get more because the thing being read IS the printed face (a building's level art,
-a card's rules text), and a technology can afford the most because the cart holds at most one at a
-time (`addPlacedItemRespectingSingleSlot`). Applied as a wrapping `<group scale>` in `ParkedItem`
-with the position on that same group, so a piece grows in place rather than sliding off its drop
-point; `ModelView` itself is untouched, and `ModelTile`'s own mini-canvases (its only other caller)
-render exactly as before.
+a card's rules text). These are multipliers of each kind's OWN base geometry, which is why
+`technology` is not simply the largest number and still ends up the largest piece on screen: a card
+renders as a full-bleed quad at the printed 1354×2089 ratio (§13.28.8), so ×3.0 puts it at ~13% of
+the panel's width but ~65% of its depth. It can afford that — the cart holds at most one technology
+at a time (`addPlacedItemRespectingSingleSlot`). Applied as a wrapping `<group scale>` in
+`ParkedItem` with the position on that same group, so a piece grows in place rather than sliding off
+its drop point; `ModelView` itself is untouched, and `ModelTile`'s own mini-canvases (its only other
+caller) render exactly as before.
 
 #### 13.28.4 A staged technology showed no cost
 
@@ -2696,7 +2699,38 @@ drift out of agreement with the panels: re-tune `STAGING_PLACEMENT` and it follo
 `TechnologyTile` uses it unconditionally — every technology tile lives in the right-hand Inventory
 panel, so the top anchor was covering the very grid being browsed in all of them.
 
-#### 13.28.7 Incidental: the `sc-console/core` wire-mirror catch-up
+#### 13.28.8 A staged technology rendered upside down and cropped
+
+*"Dragging technology cards into the staging area is weird. They are displayed upside down and
+cropped in the staging area (looks like zoomed in on the card — the card is not fully visible)."*
+
+A parked technology rendered through `PackedMarker` on `square.obj`, the same path the
+module/base/building markers use — which is correct for THEM and wrong for a card, for a reason
+specific to that model. `square.obj` is authored with a **packed UV**: its top and bottom geometric
+faces each map to one HALF of a front-over-back marker scan, which is precisely why
+`useBaseMarkerModel.ts` preserves the authored `uv` instead of reassigning a full-bleed one (that
+hook's own header records the earlier bug from doing the opposite). Painting a whole card image onto
+it therefore showed one half of the card, stretched from the card's tall 1354×2089 shape onto a
+square face — the reported "zoomed in, not fully visible" — with its orientation decided by the
+marker UV rather than by the card, hence "upside down".
+
+A technology card is not a two-sided token; it is one full-bleed image, so it now gets a full-bleed
+quad. New `CardMarker` in `buildModels.tsx` mirrors `WorkerMarker`'s transform exactly
+(`rotation={[-Math.PI / 2, 0, 0]}`, so the quad lies on the ground and the texture's top edge points
+away from the camera — up the screen under the Staging camera's top-down view) and derives its height
+from the loaded texture's own aspect, falling back to the printed `CARD_ASPECT` so an art-less or
+not-yet-loaded card is already card-shaped rather than briefly square. `MeshBasicMaterial`, like
+`WorkerMarker` and unlike `PackedMarker`'s lit `MeshStandardMaterial`: printed rules text should read
+at full contrast rather than be shaded by the light rig. The art seam is untouched — `textureUrl` is
+still `technologyArt ?? null`, and the `null` branch renders a plain faction-coloured card-shaped
+quad with no texture load attempted at all. `PackedMarker` and the three marker families that
+legitimately use it are unchanged.
+
+`STAGING_MODEL_SCALE.technology` drops ×3.4 → ×3.0 in the same change, because the base geometry it
+multiplies is no longer a 0.442-wide square slab but a 0.411-wide card at a 1.543 aspect — at ×3.4
+the card would have covered ~74% of the panel's depth.
+
+#### 13.28.9 Incidental: the `sc-console/core` wire-mirror catch-up
 
 Not part of the report, but required to build. The sibling `ui-console` merged its `UnitId.owner`
 mirror (doc 13 §1's U0) and schemaVersion 35 (`UnitDef.assist`; `supportValue` no longer nullable)
