@@ -230,17 +230,6 @@
   color: #9aa3b5;
 }
 
-.build-modal__roster-icon {
-  /* Same PROCESSED front-face-only art the removed tab strip used, at a small heading scale
-     (a trimmed front band is ≈900x430 ≈ 2.1 aspect — see `.build-model-tile__canvas`'s own note
-     and `scripts/buildArtCrop.mjs`). Decorative: the heading text names the track regardless. */
-  width: 46px;
-  height: 22px;
-  object-fit: contain;
-  flex-shrink: 0;
-  opacity: 0.85;
-}
-
 .build-modal__roster-name {
   min-width: 0;
   overflow: hidden;

@@ -190,18 +190,14 @@ import {
   moduleMarkerFrontArt,
   transportIconArt,
 } from './buildAssets'
-import { buildingMarkerFile, buildingMarkerFileForLevel } from './buildTrackIcons'
+import { buildingMarkerFileForLevel } from './buildTrackIcons'
 import { moduleBaseFrontCropRect } from './moduleBaseFrontCrop'
 import { MODULE_DISPLAY_NAME, moduleMarkerFile } from './moduleMarkerIcons'
 import type { ModuleType } from './moduleMarkerIcons'
 import { ImageTile } from './ImageTile'
 import { ModelTile } from './ModelTile'
 import { TechnologyTile } from './TechnologyTile'
-import {
-  buildUnitRoster,
-  inventoryUnitDraggability,
-  TECHNOLOGY_UNLOCK_GROUP,
-} from './buildAvailability'
+import { buildUnitRoster, inventoryUnitDraggability } from './buildAvailability'
 import type { RosteredUnitGroup } from './buildAvailability'
 // [Iteration 6, Stream J5, doc 12 §4] Page 2's own catalog-not-`legal` roster — the sibling of
 // `buildAvailability`'s page-1 roster, kept in its own module per that file's own convention (one
@@ -232,12 +228,8 @@ import type { InventoryPage } from './inventoryNav'
 
 /** One labelled roster section on the Units page — a building track (heading: that track's own
  *  building's printed name) or the technology group (`buildAvailability.TECHNOLOGY_UNLOCK_GROUP`).
- *
- *  The heading carries the same PROCESSED front-face-only building icon (`buildingMarkerFrontArt`
- *  — see `scripts/buildArtCrop.mjs`) the removed `TrackTab` used, for exactly the reason that
- *  component's own header gave: the raw two-sided scan renders as a doubled trapezoid. It is
- *  decorative here — the printed heading text names the track, which the art alone doesn't — and is
- *  simply omitted (no placeholder box) for the technology group, which has no building to depict.
+ *  The heading is text-only — the printed name already names the track, so no building icon is
+ *  rendered next to it.
  *
  *  **The M21 seam, closed (Iteration 6, Stream J5, doc 12 §4/§5.2).** Every unit tile is now wrapped
  *  in a `.build-purchase-tile` div carrying the shared `<inPlay>/<total>` + cost readout — the count
@@ -261,18 +253,9 @@ function UnitRosterGroup({
 }) {
   const catalog = useGameStore((s) => s.catalog)
   const localPlayer = useGameStore((s) => s.localPlayer)
-  const file = group.key === TECHNOLOGY_UNLOCK_GROUP ? '' : buildingMarkerFile(group.heading)
   return (
     <section className="build-modal__roster-group">
       <h4 className="build-modal__roster-heading">
-        {file && (
-          <img
-            className="build-modal__roster-icon"
-            src={buildingMarkerFrontArt(leaderSlug, file)}
-            alt=""
-            draggable={false}
-          />
-        )}
         <span className="build-modal__roster-name">{group.heading}</span>
       </h4>
       <div className="build-modal__unit-grid">
