@@ -576,12 +576,22 @@ async function processBuildingFrontIcon(srcPath, destPath, fileName) {
  * Module/base front-face recipe (`src/hud/build/moduleBaseFrontCrop.ts`'s hand-verified table —
  * see that module's header for the full measurement and why it's a checked-in table, not a live
  * detector): crop the given `rect` (already the actual front band — no seam DETECTION here, unlike
- * `processBuildingFrontIcon`), trim to content bbox, key the black-ish border field to alpha,
- * resize to fit `BUILDING_ICON_MAX_SIZE`, write PNG. Reuses the SAME trim/alpha-key/resize
- * constants as the building recipe (same underlying two-sided-scan-with-a-border-band shape, just
- * a hand-measured rect instead of a detected one) rather than inventing a parallel set. Asserts
- * the real source image's height matches `rect.sourceHeight` FIRST — a source-asset change (a
- * re-scan, a different crop) must fail loudly here, not silently apply a now-wrong rectangle.
+ * `processBuildingFrontIcon`), rotate 180° (see below), trim to content bbox, key the black-ish
+ * border field to alpha, resize to fit `BUILDING_ICON_MAX_SIZE`, write PNG. Reuses the SAME
+ * trim/alpha-key/resize constants as the building recipe (same underlying two-sided-scan-with-a-
+ * border-band shape, just a hand-measured rect instead of a detected one) rather than inventing a
+ * parallel set. Asserts the real source image's height matches `rect.sourceHeight` FIRST — a
+ * source-asset change (a re-scan, a different crop) must fail loudly here, not silently apply a
+ * now-wrong rectangle.
+ *
+ * [fix(assets): module/base front icons rendered upside down] Reported live against real shipped
+ * output (`public/assets/markers/modules/jimraynor/airsupportmodule-front.png`, among every other
+ * entry `MODULE_BASE_FRONT_CROP` covers) — the front band's crop RECTANGLE was always correct (the
+ * upper/"landed" half, matching the building recipe's own convention), but the band's CONTENT is
+ * scanned rotated 180° from upright for this family, unlike the building markers. A plain 180°
+ * rotation post-crop is the fix: it only reorders pixels within the already-correct rect, so the
+ * `sourceHeight` assertion, the hand-measured `top`/`height` values, and the alpha-key/trim steps
+ * below are all untouched and still correct.
  */
 async function processModuleBaseFrontIcon(srcPath, destPath, rect) {
   const meta = await sharp(srcPath).metadata()
@@ -599,6 +609,7 @@ async function processModuleBaseFrontIcon(srcPath, destPath, rect) {
   // trim step, sidesteps whatever vips-internal coordinate confusion causes that.
   const extracted = await sharp(srcPath)
     .extract({ left: 0, top: rect.top, width: meta.width, height: rect.height })
+    .rotate(180)
     .png()
     .toBuffer()
   const img = sharp(extracted).trim({ threshold: BUILDING_TRIM_THRESHOLD })
