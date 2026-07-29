@@ -20,7 +20,10 @@ import { useRetreatPickerStore } from './retreatPickerStore'
 import { useLiveStore } from '../liveStore'
 import { setLiveSession } from '../sessionRegistry'
 
-const u = (type: string, index: number): UnitId => ({ type, index })
+// `owner` defaults to the viewer ('p1'); the opponent's unit below passes its own explicitly —
+// `UnitId.owner` is a real, required field of the mirrored wire shape now, so a unit's owner is
+// carried by its id, not only by the (legacy) `controller` field beside it.
+const u = (type: string, index: number, owner = 'p1'): UnitId => ({ owner, type, index })
 
 const ORDER = { owner: 'p1', type: 'MOBILIZE' as const, special: false, index: 3 }
 
@@ -47,7 +50,7 @@ function battleView(): WirePlayerView {
         { key: 2, value: { id: u('marine', 1), controller: 'p1', planet: 'tarsonis', areaIndex: 0 } },
         { key: 3, value: { id: u('ghost', 7), controller: 'p1', planet: 'tarsonis', areaIndex: 0 } },
         // Not the viewer's, and elsewhere — neither may appear as a choice.
-        { key: 4, value: { id: u('zealot', 1), controller: 'p2', planet: 'tarsonis', areaIndex: 0 } },
+        { key: 4, value: { id: u('zealot', 1, 'p2'), controller: 'p2', planet: 'tarsonis', areaIndex: 0 } },
         { key: 5, value: { id: u('marine', 9), controller: 'p1', planet: 'braken', areaIndex: 0 } },
       ],
     },

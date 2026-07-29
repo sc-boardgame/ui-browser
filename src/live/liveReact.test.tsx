@@ -55,7 +55,7 @@ import {
 } from './liveReact'
 
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
-const u = (type: string, index: number): UnitId => ({ type, index })
+const u = (type: string, index: number): UnitId => ({ owner: 'p1', type, index })
 
 // ── the probe harness ────────────────────────────────────────────────────────────────────────
 

@@ -1,9 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import {
-  buildTechnologyInventoryRoster,
-  technologyCatalogCost,
-  technologyRosterDraggability,
-} from './technologyInventory'
+import { buildTechnologyInventoryRoster, technologyCatalogCost } from './technologyInventory'
 import type { Catalog, CardDef } from '../../engine/types'
 import { cardId } from '../../engine/types'
 import { mockCatalog } from '../../engine/fixtures/catalog'
@@ -41,41 +37,39 @@ describe('technologyCatalogCost — pricing by CardId, never by name', () => {
 })
 
 /**
- * `buildTechnologyInventoryRoster` (doc 12 §7.3, CORRECTED — see `technologyInventory.ts`'s
- * header for the full account of why the split flips). The maintainer's model, verified against
- * `rulesEngine`: `Player.technologyDeck` is this player's own not-yet-purchased pile — the exact
- * set `legal`'s `PurchaseTechnology` draws from — and `playAreaTechnologies` is what has already
- * been bought out of it (the permanent-play-area-effect subset). So:
- *
- *  - "In Deck" = `playAreaTechnologies` only (already bought).
- *  - "Available" = `technologyDeck` only (still in the pile, purchasable).
- *
- * No faction/catalog-pool parameter is needed any more — both areas come straight off this
- * player's own two piles.
+ * `buildTechnologyInventoryRoster` — ONE roster, the technology deck only (maintainer request,
+ * post-iteration-6: *"Remove the separation of 'In Deck' and 'Available' — we only want to display
+ * all technology cards that are currently in the technology deck."*). `playAreaTechnologies` is no
+ * longer read at all, and there is no `owned` flag or draggability predicate left to test: every
+ * entry is a still-in-the-pile copy. See the module header for why `technologyDeck` alone is both
+ * the right and the complete source.
  */
-describe('buildTechnologyInventoryRoster — the roster derivation (doc 12 §7.3, corrected)', () => {
+describe('buildTechnologyInventoryRoster — the deck, and only the deck', () => {
   const catalog = catalogWith({ [31]: BUNKER, [42]: CLOAKING_CHEAP, [77]: CLOAKING_EXPENSIVE, [40]: AMULET })
 
-  it('"In Deck" is playAreaTechnologies only — already bought, priced by its own CardId', () => {
-    const roster = buildTechnologyInventoryRoster(catalog, [cardId(31), cardId(77)], [cardId(40)])
-    expect(roster.owned.map((e) => [e.techName, e.cost, e.owned])).toEqual([
-      ['Khaydarin Amulet', { crystal: 2, gas: 2 }, true],
+  it('lists exactly the technologyDeck, in deck order, priced by each copy`s own CardId', () => {
+    const roster = buildTechnologyInventoryRoster(catalog, [cardId(31), cardId(77)])
+    expect(roster.degraded).toBe(false)
+    expect(roster.cards).toEqual([
+      { cardId: cardId(31), techName: 'Bunker', cost: { crystal: 1, gas: 0 } },
+      // the id-77 design, priced at 0/2 — not the id-42 one that shares its printed name
+      { cardId: cardId(77), techName: 'Cloaking Field', cost: { crystal: 0, gas: 2 } },
     ])
   })
 
-  it('"Available" is technologyDeck only — still in the pile, not yet bought, priced by its own CardId', () => {
-    const roster = buildTechnologyInventoryRoster(catalog, [cardId(31), cardId(77)], [cardId(40)])
-    expect(roster.available.map((e) => [e.techName, e.cost, e.owned])).toEqual([
-      ['Bunker', { crystal: 1, gas: 0 }, false],
-      ['Cloaking Field', { crystal: 0, gas: 2 }, false], // the id-77 design, priced at 0/2 — not the id-42 one
-    ])
+  it('takes only the deck — a play-area technology is not in this roster and cannot be passed in', () => {
+    // The signature itself is the assertion: there is no second pile parameter to pass any more.
+    expect(buildTechnologyInventoryRoster.length).toBe(2)
   })
 
-  it('an unrecognized CardId (e.g. a stale catalog) is skipped, never fabricated into a roster entry', () => {
-    const rosterOwned = buildTechnologyInventoryRoster(catalog, [], [cardId(999)])
-    expect(rosterOwned.owned).toEqual([])
-    const rosterAvailable = buildTechnologyInventoryRoster(catalog, [cardId(999)], [])
-    expect(rosterAvailable.available).toEqual([])
+  it('an unrecognized CardId (e.g. a stale catalog) is skipped, never fabricated into an entry', () => {
+    const roster = buildTechnologyInventoryRoster(catalog, [cardId(999), cardId(31)])
+    expect(roster.cards.map((e) => e.techName)).toEqual(['Bunker'])
+  })
+
+  it('carries a cost of undefined — never a guessed one — for a card the catalog prices nowhere', () => {
+    const priceless = catalogWith({ [50]: { id: cardId(50), name: 'Nuke' } })
+    expect(buildTechnologyInventoryRoster(priceless, [cardId(50)]).cards[0].cost).toBeUndefined()
   })
 })
 
@@ -83,49 +77,22 @@ describe('buildTechnologyInventoryRoster — the degraded empty-deck path (doc 1
   const catalog = catalogWith({ [31]: BUNKER, [40]: AMULET })
 
   it('an empty technologyDeck is degraded — the wire-redacted state on every connection right now', () => {
-    const roster = buildTechnologyInventoryRoster(catalog, [], [])
-    expect(roster.degraded).toBe(true)
+    expect(buildTechnologyInventoryRoster(catalog, []).degraded).toBe(true)
   })
 
-  it('an ABSENT technologyDeck (e.g. mock mode, which never projects it) degrades identically to an empty one', () => {
-    const roster = buildTechnologyInventoryRoster(catalog, undefined, [])
-    expect(roster.degraded).toBe(true)
+  it('an ABSENT technologyDeck (e.g. mock mode, which never projects it) degrades identically', () => {
+    expect(buildTechnologyInventoryRoster(catalog, undefined).degraded).toBe(true)
   })
 
-  it('while degraded, "In Deck" still shows playAreaTechnologies in full — that field is never redacted', () => {
-    const roster = buildTechnologyInventoryRoster(catalog, [], [cardId(40)])
-    expect(roster.owned).toEqual([{ cardId: cardId(40), techName: 'Khaydarin Amulet', cost: { crystal: 2, gas: 2 }, owned: true }])
+  it('while degraded the roster is suppressed entirely, never shown as a false empty list', () => {
+    // An honestly-empty grid reads as "nothing left to buy" — just as fabricated a claim as a
+    // guessed roster would be. The page renders a plain notice instead.
+    expect(buildTechnologyInventoryRoster(catalog, []).cards).toEqual([])
   })
 
-  it('while degraded, "Available" is suppressed entirely rather than shown as a false empty list', () => {
-    // Without the degraded guard, an empty technologyDeck array would render an "Available" grid
-    // with nothing in it — which reads as "nothing left to buy", just as fabricated a claim as
-    // the pre-fix bug's "almost my whole faction roster" was. Suppressing it is the honest answer.
-    const roster = buildTechnologyInventoryRoster(catalog, [], [cardId(40)])
-    expect(roster.available).toEqual([])
-  })
-
-  it('"In Deck" itself is NEVER degraded, even while the roster overall reports degraded: true', () => {
-    // The corrected owned side reads only playAreaTechnologies, which is never redacted — so it
-    // renders identically whether technologyDeck is real or wire-redacted-empty.
-    const degradedRoster = buildTechnologyInventoryRoster(catalog, [], [cardId(40)])
-    const liveRoster = buildTechnologyInventoryRoster(catalog, [cardId(31)], [cardId(40)])
-    expect(degradedRoster.owned).toEqual(liveRoster.owned)
-  })
-
-  it('a genuinely non-empty deck (the post-un-redaction shape) is NOT degraded, and "Available" renders it', () => {
-    const roster = buildTechnologyInventoryRoster(catalog, [cardId(31)], [])
+  it('a genuinely non-empty deck (the post-un-redaction shape) is NOT degraded, and renders', () => {
+    const roster = buildTechnologyInventoryRoster(catalog, [cardId(31)])
     expect(roster.degraded).toBe(false)
-    expect(roster.available.map((e) => e.techName)).toEqual(['Bunker'])
-  })
-})
-
-describe('technologyRosterDraggability — pure, no `legal` parameter (doc 12 §1.1.1)', () => {
-  it('an OWNED (already-purchased) entry is not draggable — nothing left to buy', () => {
-    expect(technologyRosterDraggability({ owned: true }).draggable).toBe(false)
-  })
-
-  it('a still-in-deck entry is draggable UNCONDITIONALLY — no `legal` involved', () => {
-    expect(technologyRosterDraggability({ owned: false }).draggable).toBe(true)
+    expect(roster.cards.map((e) => e.techName)).toEqual(['Bunker'])
   })
 })

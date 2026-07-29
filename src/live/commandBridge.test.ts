@@ -44,7 +44,7 @@ import {
   type SubmitSessionLike,
 } from './commandBridge'
 
-const u = (type: string, index: number): UnitId => ({ type, index })
+const u = (type: string, index: number): UnitId => ({ owner: 'p1', type, index })
 
 /** Minimal `ProjectionIndex` carrying only the tables the matchers read (real planet mapping). */
 function makeIndex(over: Partial<ProjectionIndex> = {}): ProjectionIndex {

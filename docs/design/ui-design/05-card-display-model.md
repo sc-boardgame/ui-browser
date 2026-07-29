@@ -229,6 +229,22 @@ leader-keyed** (both of a race's leaders share one copied file), which is also w
 same-named-but-different designs (`Cloaking Field`: protoss 0m/1g, terran 0m/2g — doc 10 §5's own
 example) from colliding on disk.
 
+> **SUPERSEDED, post-Iteration-6 (see [`13-build-modal.md`](./13-build-modal.md) §13.28.5).** Two of
+> the claims in this section are no longer true, and the manifest has been reworked accordingly.
+> **(1) The art is per FACTION, not per race.** `terran/arcturusmengsk` now HAS its own
+> `cards/technology/` directory (22 files), so all six leaders have one, and the files genuinely
+> differ between the two leaders of a race (`md5sum`-verified on `Nuke`, `Recall`, `Consume`) — a
+> technology is race-level as a *rule*, but its printed card is faction-specific art. The
+> one-leader-per-race source rule and `TECHNOLOGY_SOURCE_LEADER` are gone; every leader's own
+> directory is read. **(2) A numeric-suffix sibling is a different printed COPY, not an
+> interchangeable variant of one design.** The catalog carries two or three separate `CardId` copies
+> of most designs, and every value-bearing design's copies print different combat values, so shipping
+> "exactly one variant per name" gave copies a player can hold at once the same card face. Each entry
+> now lists one source file per printed copy, and `projectCatalog.ts` assigns them per `CardId` by
+> matching each copy's own printed values against the filename's `<attack>-<health>` suffix. Public
+> path is now `/assets/cards/technology/<leader>/<slug>-<copy>.jpg`. The combined-printing-scan and
+> Brood-War-exclusion notes above are unchanged and still accurate.
+
 **Now wired into `projectCatalog.ts`** (Iteration 6, Stream H3, doc 10 §8.0/§9). A sibling
 `technologyCardArtById(catalog)` walks `catalog.raw.factionCardPool` — the exact same walk
 `combatCardArtById` (above) already does — and matches by printed name against

@@ -232,28 +232,35 @@ describe('projectView — planets / orders / units / base', () => {
 // NEW shape correctly, so unit ownership survives the day the server re-pins past `aaee8ec` even
 // though the `ui-console` mirror PR (github.com/sc-boardgame/ui-console/pull/4) hasn't merged yet.
 describe('projectView — unit ownership reads both UnitId shapes (doc 13 §1 transition)', () => {
-  /** Reshapes `sampleWireView()`'s units from today's wire shape (`Unit.controller`, bare
-   *  `UnitId { type, index }`) to the shape the wire will send once the server re-pins past
-   *  `aaee8ec` (`UnitId { owner, type, index }`, no `Unit.controller`) — simulating the future
-   *  JSON payload directly, since the `sc-console` TS types don't declare it yet. */
-  function newUnitIdShapeView(): PlayerView {
+  /** Reshapes `sampleWireView()`'s units BACK from the NEW shape (`UnitId { owner, type, index }`,
+   *  no `Unit.controller`) to the OLD one (`Unit.controller`, bare `UnitId { type, index }`).
+   *
+   *  The direction of this helper flipped when the `ui-console` mirror PR merged and the fixture
+   *  itself moved to the new shape (it has to — the mirrored `UnitId` now REQUIRES `owner`, and no
+   *  `Unit.controller` exists to set). `unitOwner`'s dual-shape read is still worth pinning both
+   *  ways round, because a server pinned to an older engine still sends the old payload. */
+  function oldUnitIdShapeView(): PlayerView {
     const view = sampleWireView()
     view.state.units = view.state.units.map((entry) => {
-      const old = entry.value as unknown as {
-        id: { type: string; index: number }
-        controller: string
+      const modern = entry.value as unknown as {
+        id: { owner: string; type: string; index: number }
         planet: string
         areaIndex: number
       }
-      const newId = { owner: old.controller, type: old.id.type, index: old.id.index }
-      const newUnit = { id: newId, planet: old.planet, areaIndex: old.areaIndex }
-      return { key: newId, value: newUnit } as unknown as (typeof view.state.units)[number]
+      const legacyId = { type: modern.id.type, index: modern.id.index }
+      const legacyUnit = {
+        id: legacyId,
+        controller: modern.id.owner,
+        planet: modern.planet,
+        areaIndex: modern.areaIndex,
+      }
+      return { key: legacyId, value: legacyUnit } as unknown as (typeof view.state.units)[number]
     })
     return view
   }
 
-  it('OLD shape (Unit.controller, no UnitId.owner) — today\'s wire; same assertion as the main fixture', () => {
-    const { view } = run() // sampleWireView() default: old shape
+  it('OLD shape (Unit.controller, no UnitId.owner) — what a server on an older engine still sends', () => {
+    const { view } = run(oldUnitIdShapeView())
     const p = view.planets.find((pl) => pl.id === 'tarsonis')!
     expect(p.unitGroups).toEqual([
       { id: 'ug-tarsonis-a0-raynor-firebat', ownerId: 'raynor', count: 1, areaIndex: 0, unitDefId: 'firebat' },
@@ -262,8 +269,8 @@ describe('projectView — unit ownership reads both UnitId shapes (doc 13 §1 tr
     ])
   })
 
-  it('NEW shape (UnitId.owner, no Unit.controller) — the shape the wire sends after the re-pin', () => {
-    const { view } = run(newUnitIdShapeView())
+  it('NEW shape (UnitId.owner, no Unit.controller) — the main fixture, i.e. the mirrored wire today', () => {
+    const { view } = run() // sampleWireView() default: new shape
     const p = view.planets.find((pl) => pl.id === 'tarsonis')!
     // Identical result to the OLD-shape test above: same owners, same group ids/counts/defIds —
     // proving `unitOwner` makes the wire-shape switch invisible to the projection's output.
@@ -279,11 +286,11 @@ describe('projectView — ProjectionIndex', () => {
   it('records group members in stable order (unit type then index)', () => {
     const { index } = run()
     expect(index.unitsByGroup.get('ug-tarsonis-a0-raynor-marine')).toEqual([
-      { type: 'terran_marine', index: 2 },
-      { type: 'terran_marine', index: 5 },
+      { owner: 'raynor', type: 'terran_marine', index: 2 },
+      { owner: 'raynor', type: 'terran_marine', index: 5 },
     ])
     expect(index.unitsByGroup.get('ug-tarsonis-a0-raynor-firebat')).toEqual([
-      { type: 'terran_firebat', index: 9 },
+      { owner: 'raynor', type: 'terran_firebat', index: 9 },
     ])
   })
 
@@ -560,29 +567,35 @@ describe('projectView — localPlayer in-play counts (doc 12 §5.2)', () => {
 // per-type in-play count is identical under BOTH wire shapes, because it is counted through the
 // SAME `unitOwner` helper the per-planet unit-group loop already uses.
 describe('projectView — unitCounts reads both UnitId shapes (doc 13 §1 transition)', () => {
-  function newUnitIdShapeView(): PlayerView {
+  /** The OLD-shape reshape, same direction-flip as its sibling above (see that helper's own doc
+   *  comment): the fixture is NEW-shape now, so this maps back to the legacy payload. */
+  function oldUnitIdShapeView(): PlayerView {
     const view = sampleWireView()
     view.state.units = view.state.units.map((entry) => {
-      const old = entry.value as unknown as {
-        id: { type: string; index: number }
-        controller: string
+      const modern = entry.value as unknown as {
+        id: { owner: string; type: string; index: number }
         planet: string
         areaIndex: number
       }
-      const newId = { owner: old.controller, type: old.id.type, index: old.id.index }
-      const newUnit = { id: newId, planet: old.planet, areaIndex: old.areaIndex }
-      return { key: newId, value: newUnit } as unknown as (typeof view.state.units)[number]
+      const legacyId = { type: modern.id.type, index: modern.id.index }
+      const legacyUnit = {
+        id: legacyId,
+        controller: modern.id.owner,
+        planet: modern.planet,
+        areaIndex: modern.areaIndex,
+      }
+      return { key: legacyId, value: legacyUnit } as unknown as (typeof view.state.units)[number]
     })
     return view
   }
 
-  it("OLD shape (Unit.controller, no UnitId.owner) — today's wire", () => {
-    const { view } = run() // sampleWireView() default: old shape
+  it('OLD shape (Unit.controller, no UnitId.owner) — what a server on an older engine still sends', () => {
+    const { view } = run(oldUnitIdShapeView())
     expect(view.localPlayer.unitCounts).toEqual({ terran_marine: 2, terran_firebat: 1 })
   })
 
-  it('NEW shape (UnitId.owner, no Unit.controller) — the shape the wire sends after the re-pin', () => {
-    const { view } = run(newUnitIdShapeView())
+  it('NEW shape (UnitId.owner, no Unit.controller) — the main fixture, i.e. the mirrored wire today', () => {
+    const { view } = run() // sampleWireView() default: new shape
     // Identical result to the OLD-shape test above — proving `unitOwner` makes the wire-shape
     // switch invisible to this derivation's output too.
     expect(view.localPlayer.unitCounts).toEqual({ terran_marine: 2, terran_firebat: 1 })

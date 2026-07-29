@@ -33,6 +33,7 @@ import { useUiStore } from '../../state/uiStore'
 import { usePopLayer } from './popLayerContext'
 import { useCardImage } from './useCardImage'
 import { computeEnlargedPosition } from './cardPosition'
+import { stagingBelowEnlargedRect } from './cardEnlargeAnchor'
 import { CARD_ASPECT } from './cardGeometry'
 import { cardFace } from './cardFace'
 import type { CardFacePlaceholder } from './cardFace'
@@ -49,6 +50,15 @@ export interface CardProps {
   /** Externally-driven enlarge (e.g. CardHand's click-to-select) — see the header
    * comment. Default false. Independent of hover/focus and of `enlargedCardId`. */
   forceEnlarged?: boolean
+  /**
+   * Where the enlarged overlay goes. `'preview'` (default) is the pre-existing behaviour every
+   * shipped call site has — centred on this preview, biased to the top of the viewport, clamped
+   * on-screen. `'stagingBelow'` pins it into the free band left of and below the Staging panel
+   * instead, and sizes it to that band — for a card previewed inside the right-hand Inventory
+   * panel, where the top anchor covers the very grid being browsed (reported live). See
+   * `cardEnlargeAnchor.ts` for both.
+   */
+  enlargeAnchor?: 'preview' | 'stagingBelow'
 }
 
 const ENLARGE_DELAY_MS = 130
@@ -89,6 +99,7 @@ export function Card({
   className,
   enlargeOnHover = true,
   forceEnlarged = false,
+  enlargeAnchor = 'preview',
 }: CardProps) {
   const cardDef = useGameStore((s) => s.catalog.cards[id])
   const setHoveredCardId = useUiStore((s) => s.setHoveredCardId)
@@ -186,12 +197,7 @@ export function Card({
   const face = cardFace(cardDef)
 
   const heightPx = Math.round(width * CARD_ASPECT)
-  const enlargedWidth = clamp(
-    window.innerWidth * ENLARGED_WIDTH_FRACTION,
-    ENLARGED_MIN_WIDTH,
-    ENLARGED_MAX_WIDTH,
-  )
-  const enlargedHeight = Math.round(enlargedWidth * CARD_ASPECT)
+  const enlargedStyle = computeEnlargedStyle(rect, enlargeAnchor)
 
   return (
     <div
@@ -223,12 +229,12 @@ export function Card({
         <CardPlaceholderFace face={face} />
       )}
       {isEnlarged &&
-        rect &&
+        enlargedStyle &&
         popLayer &&
         createPortal(
           <div
             className="hud-card-enlarged"
-            style={computeEnlargedStyle(rect, enlargedWidth, enlargedHeight)}
+            style={enlargedStyle}
             onPointerEnter={handleOverlayPointerEnter}
             onPointerLeave={handlePointerLeave}
           >
@@ -269,11 +275,25 @@ function CardPlaceholderFace({ face }: { face: CardFacePlaceholder }) {
   )
 }
 
+/**
+ * The enlarged overlay's full `{left, top, width, height}`, per anchor — `null` when there is no
+ * captured preview rect to position against and the anchor needs one.
+ *
+ * `'stagingBelow'` needs no preview rect at all (it is pinned to the build layout's own free band,
+ * not to the tile it grew from), which is exactly why it is a separate branch rather than another
+ * `liftPx`-style bias fed into `computeEnlargedPosition`: the size is part of what it decides, and
+ * "put it where the free space is" is not a nudge of "put it over the preview".
+ */
 function computeEnlargedStyle(
-  rect: { left: number; top: number; width: number; height: number },
-  width: number,
-  height: number,
+  rect: { left: number; top: number; width: number; height: number } | null,
+  anchor: 'preview' | 'stagingBelow',
 ) {
+  if (anchor === 'stagingBelow') {
+    return stagingBelowEnlargedRect(window.innerWidth, window.innerHeight)
+  }
+  if (!rect) return null
+  const width = clamp(window.innerWidth * ENLARGED_WIDTH_FRACTION, ENLARGED_MIN_WIDTH, ENLARGED_MAX_WIDTH)
+  const height = Math.round(width * CARD_ASPECT)
   const pos = computeEnlargedPosition(
     rect,
     { width: window.innerWidth, height: window.innerHeight },

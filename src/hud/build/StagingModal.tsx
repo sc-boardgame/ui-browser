@@ -151,10 +151,18 @@ export function StagingModal({
   // whenever nothing is on offer, which is exactly the zero-cost degrade `itemCost` already has for
   // every unrecognized id.
   const technologyCosts = useTechnologyCosts()
+  // [reported live: a staged technology showed no cost] The SECOND pricing source `buildCost.
+  // technologyCost` consults, for a technology staged from the Inventory (browsable with no
+  // Research order open at all, so `technologyCosts` above is empty for it): that copy's own
+  // printed `CardDef.cost`, keyed by the exact `CardId` the drag carried. Passing the whole
+  // `catalog.cards` map — rather than deriving a `CardId -> ResourceCost` one here — keeps this a
+  // plain reference read with no per-render allocation to memoize.
+  const cards = useGameStore((s) => s.catalog.cards)
 
   const requested = useMemo(
-    () => totalCost(placedItemsToBuildItems(items), tracks, raceCosts, buildings, modules, technologyCosts),
-    [items, tracks, raceCosts, buildings, modules, technologyCosts],
+    () =>
+      totalCost(placedItemsToBuildItems(items), tracks, raceCosts, buildings, modules, technologyCosts, cards),
+    [items, tracks, raceCosts, buildings, modules, technologyCosts, cards],
   )
   const available = useMemo(() => availableFromStaging(staged, resourceCards), [staged, resourceCards])
 
@@ -167,6 +175,7 @@ export function StagingModal({
         buildings,
         modules,
         technologyCosts,
+        cards,
       )
     : undefined
 

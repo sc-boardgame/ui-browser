@@ -213,7 +213,7 @@ import type { InPlayTotal } from './inPlayCount'
 // [Iteration 6, Stream J6, doc 12 §7] Page 3 — Technology: the roster/pricing/degraded-mode pure
 // logic. See `TechnologyInventoryPage`'s own doc comment, below, for how this differs from the
 // engine-driven `TechnologyPage` above.
-import { buildTechnologyInventoryRoster, technologyRosterDraggability } from './technologyInventory'
+import { buildTechnologyInventoryRoster } from './technologyInventory'
 // [Iteration 6, doc 12 §6, milestone M24] The Inventory's own free-browsing page navigator — see
 // this file's header ("The J-navigator") and `inventoryNav.ts`'s own header for the full
 // derived/local reconciliation story.
@@ -784,30 +784,26 @@ function CardFundedTechnologyPage({ color }: { color: string }) {
  *  - `TechnologyPage` (existing, unchanged): "what can I buy RIGHT NOW" — `legal`'s offers only,
  *    priced from each offer's own payment, shown only during the viewer's own active Research
  *    order's `TECHNOLOGY` step.
- *  - `TechnologyInventoryPage` (this component): "what have I already bought, and what's still in
- *    my pile to buy" — the catalog roster doc 12 §1.1 asks the Inventory to show everywhere else,
- *    browsable at any time. A technology already offered by `legal` also appears here (still in
- *    the deck, so `owned: false`, still draggable under "Available") — the two pages can be open
- *    one after another and never disagree about what's true, they just show different SLICES of
- *    it.
+ *  - `TechnologyInventoryPage` (this component): "what is still in my technology deck" — the
+ *    catalog roster doc 12 §1.1 asks the Inventory to show everywhere else, browsable at any time.
+ *    A technology currently offered by `legal` also appears here (it is, by construction, still in
+ *    the deck — that pile is where `legal` draws its offers from), so the two pages can be open
+ *    one after another and never disagree about what's true.
  *
- * ## The two areas (doc 12 §7.3, corrected — see `technologyInventory.ts`'s header)
+ * ## One grid (maintainer request, post-iteration-6)
  *
- * **In Deck — already bought.** `playAreaTechnologies` only. Every entry here is locked — nothing
- * left to buy, the technology equivalent of a maxed building's "Max Level". **Never degrades**:
- * `playAreaTechnologies` is never redacted, for any viewer, so this area is exactly as accurate on
- * every connection, today's included.
+ * The M23 "In Deck" / "Available" split is gone: *"Remove the separation of 'In Deck' and
+ * 'Available' — we only want to display all technology cards that are currently in the technology
+ * deck."* This page now renders exactly one grid, straight off `technologyDeck`, and reads
+ * `playAreaTechnologies` not at all — already-bought technologies have their own surface,
+ * `hud/bottom/TechnologiesInPlay.tsx`'s play-area strip. See `technologyInventory.ts`'s header for
+ * why `technologyDeck` alone is the right and complete source.
  *
- * **Available — still in the pile, purchasable.** `technologyDeck` only. A not-yet-bought entry is
- * a real drag source (`TechnologyTile`, unconditionally — doc 12 §1.1.1, the SAME "unlocked,
- * always draggable" rule pages 1/2 already follow: staging is for pre-calculation and is never
- * gated on `legal`; only the eventual drop-out-of-Staging submit is, unchanged). This is the area
- * that degrades on today's wire — see below.
- *
- * `technologyRosterDraggability({ owned })` decides both: `owned: true` (In Deck) is never
- * draggable, `owned: false` (Available) always is — the same one-argument predicate on both
- * grids now, rather than "In Deck" consulting it and "Available" hard-coding `locked` the way M23
- * shipped it.
+ * Every tile is a real drag source, unconditionally (doc 12 §1.1.1, the SAME "unlocked, always
+ * draggable" rule pages 1/2 follow: staging is for pre-calculation and is never gated on `legal`;
+ * only the eventual drop-out-of-Staging submit is, unchanged). With the two-area split went the
+ * per-entry `owned` flag and the `technologyRosterDraggability` predicate that branched on it —
+ * there is no locked case left on this page to decide.
  *
  * ## Pricing — CardId, not name (doc 13 §2)
  *
@@ -815,83 +811,62 @@ function CardFundedTechnologyPage({ color }: { color: string }) {
  * `buildTechnologyInventoryRoster`) — an EXACT lookup, because a `CardId` names one physical
  * design, unlike `TechnologyPage`'s `techName`-keyed offer payment. `TechnologyTile`'s `cardId`
  * prop (Stream J6's own addition to that component) is passed explicitly here so the tile renders
- * the SPECIFIC owned copy's face, not `Catalog.technologyCardIds`' lowest-id-per-name stand-in —
+ * the SPECIFIC copy's own face, not `Catalog.technologyCardIds`' lowest-id-per-name stand-in —
  * see that prop's own doc comment for why conflating the two would silently show the wrong design
- * whenever a name has more than one (the `Cloaking Field` trap doc 13 §2 is entirely about).
+ * whenever a name has more than one (the `Cloaking Field` trap doc 13 §2 is entirely about, and
+ * the same reason a copy's own art is now resolved per `CardId` in `projectCatalog.ts`).
  *
- * ## The degraded path — now scoped to "Available" only
+ * The same `CardId` also travels with the drag as `technologyCardId`, so a technology staged from
+ * THIS page is priced by its own printed cost rather than falling back to the offered-command map
+ * — which is keyed by `techName` and empty for any technology `legal` isn't offering right now
+ * (the reported "technology cards do not seem to have their correct cost when placed into the
+ * staging area"). See `buildCost.ts`'s `technologyCost` for the two-source rule.
+ *
+ * ## The degraded path
  *
  * `roster.degraded` (`hud/build/technologyInventory.ts`) is `true` on every connection today —
  * `Player.technologyDeck` is still redacted to empty because `server/.engine-ref` predates the
- * merged un-redaction PR (see that module's header for the exact commits). Because the corrected
- * `owned` no longer reads `technologyDeck` at all, "In Deck" renders normally, degraded or not —
- * only "Available" (which IS `technologyDeck`) is replaced by an honest notice rather than shown
- * as a falsely-empty grid: an empty "Available" would silently claim "nothing left to buy", which
- * is just as fabricated a claim as the pre-fix "almost my whole faction roster" bug was. The
- * notice disappears on its own once the roster stops being degraded — no further change to this
- * component is needed for that day.
+ * merged un-redaction PR (see that module's header for the exact commits). The grid is then
+ * replaced by an honest notice rather than shown as a falsely-empty one: an empty grid would
+ * silently claim "nothing left to buy". The notice disappears on its own once the roster stops
+ * being degraded — no further change to this component is needed for that day.
  */
 function TechnologyInventoryPage({ color }: { color: string }) {
   const catalog = useGameStore((s) => s.catalog)
   const technologyDeck = useGameStore((s) => s.localPlayer.technologyDeck)
-  const playAreaTechnologies = useGameStore((s) => s.localPlayer.playAreaTechnologies)
-  const roster = buildTechnologyInventoryRoster(catalog, technologyDeck, playAreaTechnologies)
+  const roster = buildTechnologyInventoryRoster(catalog, technologyDeck)
 
   return (
-    <>
-      <div className="build-modal__units">
-        <h3 className="build-modal__subtitle">In Deck</h3>
+    <div className="build-modal__units">
+      <h3 className="build-modal__subtitle">Technology Deck</h3>
+      {roster.degraded ? (
+        <>
+          <p className="build-modal__hint-line build-modal__technology-degraded">
+            Your technology deck isn&apos;t visible on this connection yet, so what&apos;s still in
+            it can&apos;t be listed here. Technologies you&apos;ve already researched are shown in
+            your play area instead — that part of the game state has never been hidden.
+          </p>
+          <p className="build-modal__empty">not shown while your technology deck is hidden — see above</p>
+        </>
+      ) : (
         <div className="build-modal__unit-grid build-modal__unit-grid--cards">
-          {roster.owned.map((entry) => (
+          {roster.cards.map((entry) => (
             <div className="build-purchase-tile" key={entry.cardId}>
               <TechnologyTile
                 techName={entry.techName}
                 cardId={entry.cardId}
+                technologyCardId={entry.cardId}
                 color={color}
-                locked={!technologyRosterDraggability(entry).draggable}
-                hint="Already in your play area"
               />
               {entry.cost && <CostReadout cost={entry.cost} />}
             </div>
           ))}
-          {roster.owned.length === 0 && <p className="build-modal__empty">nothing purchased yet</p>}
+          {roster.cards.length === 0 && (
+            <p className="build-modal__empty">nothing left in your technology deck to buy</p>
+          )}
         </div>
-      </div>
-
-      <div className="build-modal__divider" />
-
-      <div className="build-modal__units">
-        <h3 className="build-modal__subtitle">Available</h3>
-        {roster.degraded ? (
-          <>
-            <p className="build-modal__hint-line build-modal__technology-degraded">
-              Your technology deck isn&apos;t visible on this connection yet, so what&apos;s still
-              available to buy can&apos;t be listed here. Technologies you&apos;ve already
-              researched ("In Deck", above) are unaffected — that part of the game state has never
-              been hidden.
-            </p>
-            <p className="build-modal__empty">not shown while your technology deck is hidden — see above</p>
-          </>
-        ) : (
-          <div className="build-modal__unit-grid build-modal__unit-grid--cards">
-            {roster.available.map((entry) => (
-              <div className="build-purchase-tile" key={entry.cardId}>
-                <TechnologyTile
-                  techName={entry.techName}
-                  cardId={entry.cardId}
-                  color={color}
-                  locked={!technologyRosterDraggability(entry).draggable}
-                />
-                {entry.cost && <CostReadout cost={entry.cost} />}
-              </div>
-            ))}
-            {roster.available.length === 0 && (
-              <p className="build-modal__empty">nothing left in your technology deck to buy</p>
-            )}
-          </div>
-        )}
-      </div>
-    </>
+      )}
+    </div>
   )
 }
 

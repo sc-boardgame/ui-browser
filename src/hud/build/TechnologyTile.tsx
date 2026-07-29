@@ -71,6 +71,7 @@ export function TechnologyTile({
   locked = false,
   hint,
   cardId,
+  technologyCardId,
 }: {
   /** The `techName` the offering `legal` `PurchaseTechnology` carried — carried VERBATIM into the
    *  cart and back out to `matchPurchaseTechnology` at submit time. */
@@ -96,6 +97,17 @@ export function TechnologyTile({
    * they are unaffected and keep resolving by name exactly as before.
    */
   cardId?: CardId
+  /**
+   * [post-iteration-6] The EXACT `CardId` to carry along with the DRAG, so a technology staged
+   * from this tile can be priced by its own printed cost when no `legal` offer exists to price it
+   * (the reported "technology cards do not seem to have their correct cost when placed into the
+   * staging area"). Deliberately a separate prop from `cardId` above even though the Inventory
+   * passes the same value to both: `cardId` decides which FACE to render and is a display concern,
+   * this one decides which COST applies and is a cart concern. A caller that only has a `techName`
+   * (`TechnologyPage`/`CardFundedTechnologyPage`) passes neither, and its staged technology keeps
+   * pricing from the offered command's own payment exactly as before.
+   */
+  technologyCardId?: CardId
 }) {
   const { startDrag } = useBuildDrag()
   const technologyCardIds = useGameStore((s) => s.catalog.technologyCardIds)
@@ -103,12 +115,16 @@ export function TechnologyTile({
 
   const onPointerDown = (e: ReactPointerEvent) => {
     e.preventDefault()
-    // `<Card>`'s hover-enlarge portal is `pointer-events: auto` and anchors near the top of the
-    // viewport — useful while browsing, in the way while dragging. Collapse it as the drag starts
-    // (the shared `enlargedCardId` slot, the same field `<Card>` itself drives) rather than
-    // suppressing the enlarge entirely, so the read-before-you-buy affordance survives.
+    // `<Card>`'s hover-enlarge portal is `pointer-events: auto` — useful while browsing, in the way
+    // while dragging. Collapse it as the drag starts (the shared `enlargedCardId` slot, the same
+    // field `<Card>` itself drives) rather than suppressing the enlarge entirely, so the
+    // read-before-you-buy affordance survives.
     useUiStore.getState().setEnlargedCardId(null)
-    startDrag({ kind: 'technology', technologyId: techName, label: techName, color, target: 'toStaging' }, e.clientX, e.clientY)
+    startDrag(
+      { kind: 'technology', technologyId: techName, technologyCardId, label: techName, color, target: 'toStaging' },
+      e.clientX,
+      e.clientY,
+    )
   }
 
   return (
@@ -123,7 +139,11 @@ export function TechnologyTile({
     >
       <div className="build-model-tile__canvas build-model-tile__canvas--card">
         {cardIdForTech !== undefined ? (
-          <Card id={cardIdForTech} width={TECHNOLOGY_CARD_WIDTH} />
+          // [reported live] `enlargeAnchor="stagingBelow"`: every technology tile lives in the
+          // right-hand Inventory panel, so the default top-of-viewport anchor threw the enlarged
+          // card straight over the grid being browsed. It now lands in the free band left of and
+          // below Staging, and is sized to it — see `hud/common/cardEnlargeAnchor.ts`.
+          <Card id={cardIdForTech} width={TECHNOLOGY_CARD_WIDTH} enlargeAnchor="stagingBelow" />
         ) : (
           // No `CardId` for this design (mock mode, or a catalog that doesn't carry it). A named
           // box, never a guessed `<img>` — the same honest-absence shape `<Card>`'s own placeholder

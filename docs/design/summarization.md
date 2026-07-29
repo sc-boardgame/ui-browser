@@ -276,12 +276,46 @@ re-pinned past it as of this writing, so the live wire still redacts `technology
 built Inventory page 3 fully against the un-redacted shape and degrades honestly (a plain notice, no
 guessed roster) for as long as that remains true.
 
-Measured on this branch: **144 files / 2897 tests, all passing**; `npm run build` exit 0; `npm run
-lint` silent. See [`ui-design/12-live-map.md`](./ui-design/12-live-map.md) §12.4.7–§12.4.11,
-[`ui-design/13-build-modal.md`](./ui-design/13-build-modal.md) §13.13 onward, and
+Measured at the end of Iteration 6 proper: **144 files / 2897 tests, all passing**; `npm run build`
+exit 0; `npm run lint` silent. See [`ui-design/12-live-map.md`](./ui-design/12-live-map.md)
+§12.4.7–§12.4.11, [`ui-design/13-build-modal.md`](./ui-design/13-build-modal.md) §13.13 onward, and
 [`ui-design/10-known-limitations.md`](./ui-design/10-known-limitations.md) for the full as-built
 detail and remaining deferrals; the plan is
 [`../agents/tasks/iteration6/README.md`](../agents/tasks/iteration6/README.md).
+
+**Post-Iteration-6 fixes from live play** ([`ui-design/13-build-modal.md`](./ui-design/13-build-modal.md)
+§13.28) — six reported defects, all rendering/pricing, none touching a command, a legality rule or a
+wire shape. Four are the **Staging** canvas: a drop never landed where it was released, because the
+normalized screen position was mapped onto world coordinates LINEARLY against two world extents
+(`STAGING_WORLD_WIDTH`/`_DEPTH`, now deleted) that bore no relation to what the tilted perspective
+camera framed — new `src/hud/build/stagingLayout.ts` replaces both with `stagingGroundPoint`, the
+exact inverse of the projection (camera ray through the release point's NDC, intersected with y = 0),
+so the same module owns the camera and the mapping and the two can't disagree; the camera itself
+goes from ~35° to **75°** above the ground at the same distance (near-isotropic ground, unchanged
+horizontal framing); and every parked piece gets a per-family size multiplier (`STAGING_MODEL_SCALE`
+— 2.5× units/workers/transports, 2.8× modules/bases, 3.2× buildings, 3.4× technology cards), applied
+as a wrapping `<group scale>` so `ModelView` and `ModelTile` are untouched. The other two finish the
+technology-card work: **art is now resolved per FACTION and per printed COPY** —
+`terran/arcturusmengsk` has gained the `cards/technology/` directory whose absence justified the
+old one-leader-per-race source rule, and the six leaders' files genuinely differ, so
+`technologyArtManifest.ts` is leader-keyed with an ordered `sourceFiles` list per design and
+`projectCatalog.ts` assigns them per `CardId` (`assignTechnologyArtVariants`, matching each copy's
+own printed major values against the filename's `<attack>-<health>` suffix, then filling in order),
+which is what stops two same-named copies at different printed values sharing one face; public
+technology assets go 31 MB → 128 MB and the manifest test now asserts exhaustiveness in both
+directions. Alongside: a technology staged from the Inventory priced at `{0, 0}` because
+`buildCost.technologyCost` only knew the OFFERED-command map (empty with no Research order open) —
+it now falls back to that copy's own `CardId`-keyed catalog cost, threaded along the drag as a
+pricing key only; the Inventory's Technology page collapses to ONE `technologyDeck`-sourced grid
+(the "In Deck"/"Available" split, the `owned` flag and `technologyRosterDraggability` all deleted);
+and `<Card>` gains an `enlargeAnchor` prop so a hovered technology enlarges into the free band left
+of and below Staging (`buildLayout.mapDropBandPx`) instead of over the Inventory panel it was hovered
+in. One incidental, non-reported fix was required to build at all: the sibling `sc-console/core` had
+merged its `UnitId.owner` mirror and schemaVersion 35 (`UnitDef.assist`, non-nullable
+`supportValue`) while this repo's own test fixtures still described the older shape — 22 type errors
+on a clean checkout, fixed mechanically, with `projectView.test.ts`'s two dual-shape transition
+blocks flipped so the fixture is the NEW shape and the helper reshapes back to the OLD one. Measured
+after: **151 files / 3071 tests, all passing**; `npm run build` exit 0; `npm run lint` silent.
 
 ## What this project is
 
@@ -312,9 +346,12 @@ npm install
 npm run dev          # Vite dev server
 npm run build         # tsc -b && vite build — must be clean (no type errors)
 npm run lint           # oxlint — should print nothing on success
-npm test                # vitest run — 144 files, 2897 tests, all should pass (measured on this
-                         # Iteration-6 branch, feat/i6-docs-sync off the fully-integrated
-                         # feat/iteration6; see the Iteration-6 paragraph above). Iteration 6's OWN
+npm test                # vitest run — 151 files, 3071 tests, all should pass (measured on
+                         # feat/iteration6 after the post-Iteration-6 live-play fixes; the
+                         # 144/2897 below was Iteration 6 proper. The +7 files/+174 tests are
+                         # `stagingLayout.test.ts` and `cardEnlargeAnchor.test.ts` (new), the
+                         # rewritten technology-roster/manifest suites, and the wire-mirror
+                         # catch-up — see the post-Iteration-6 paragraph above). Iteration 6's OWN
                          # plan (docs/agents/tasks/iteration6/05-milestones-testing-acceptance.md
                          # §2) recorded a "measured baseline at plan time" of 118 files/2151 tests on
                          # `main` at `493716d` — that baseline was ALREADY STALE when written: the

@@ -1,0 +1,85 @@
+/**
+ * Where an enlarged card overlay goes — pure, colocated-tested, consumed by `<Card>`'s own
+ * `enlargeAnchor` prop.
+ *
+ * Two anchors exist, and they are genuinely different problems:
+ *
+ *  - **`'preview'`** (the default, and every pre-existing `<Card>` call site's behaviour): centre
+ *    the enlarged box on the preview it grew from, biased hard toward the top of the viewport and
+ *    clamped on-screen — `cardPosition.ts`'s `computeEnlargedPosition` with `Card.tsx`'s
+ *    `ENLARGED_TOP_ANCHOR_FRACTION`. Right for the hand, the discard, event cards in play: previews
+ *    that sit LOW, whose enlargement would otherwise cover the play area beneath them.
+ *
+ *  - **`'stagingBelow'`** (new): pin the enlarged box into the free map band to the LEFT of and
+ *    BELOW the Staging panel. Right for a card previewed inside the right-hand **Inventory** panel,
+ *    where the top-of-viewport anchor is actively wrong — reported live: hovering a technology tile
+ *    threw the enlarged card up over the Inventory panel it was hovered in, covering the very grid
+ *    the player was browsing. *"When hovering over technology cards, they should be prominently
+ *    displayed further to the left, below the Staging Area."*
+ *
+ * The band is `buildLayout.ts`'s own `mapDropBandPx` — the region that module already computes, and
+ * already guarantees no panel of the three-panel build layout covers (Resources and Inventory tile
+ * to Staging's left and right, and it stops at the bottom bar's own top edge). Reusing it means
+ * this anchor cannot drift out of agreement with the panels: re-tune `STAGING_PLACEMENT` and this
+ * follows automatically.
+ */
+import { mapDropBandPx } from '../build/buildLayout'
+import { CARD_ASPECT } from './cardGeometry'
+
+/** Breathing room between the enlarged card and the band's own edges, px. Matches
+ *  `computeEnlargedPosition`'s own default `margin`, so the two anchors sit equally clear of
+ *  whatever bounds them. */
+const BAND_MARGIN_PX = 12
+
+/** Never shrink below this width even in a very short window — under it the printed rules text,
+ *  the whole reason for enlarging, stops being readable and a smaller box helps nobody. */
+const MIN_WIDTH_PX = 200
+
+/** Nor grow past this: the band is much wider than one card, and a card scaled to the full band
+ *  height on a tall display would dominate the screen. */
+const MAX_WIDTH_PX = 480
+
+export interface EnlargedRect {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+/**
+ * The enlarged-card rect for the `'stagingBelow'` anchor at a given viewport: as tall as the free
+ * band under the Staging panel allows (clamped), width derived from the card's own aspect, and
+ * pinned to the band's LEFT edge — which is Staging's own left edge, i.e. as far left as the build
+ * layout has free space, exactly as asked.
+ *
+ * Returns a full rect (not just a position, as `computeEnlargedPosition` does) because the SIZE is
+ * part of what this anchor decides: the point of the band is that a card can be much bigger there
+ * than the preview-anchored 340px cap allows, without covering anything.
+ *
+ * Pure, total, and DOM-free — `viewportWidth`/`viewportHeight` are parameters so this is testable
+ * at any window size without a browser.
+ */
+export function stagingBelowEnlargedRect(viewportWidth: number, viewportHeight: number): EnlargedRect {
+  const band = mapDropBandPx(viewportWidth, viewportHeight)
+
+  const availableHeight = Math.max(0, band.bottom - band.top - 2 * BAND_MARGIN_PX)
+  const availableWidth = Math.max(0, band.right - band.left - 2 * BAND_MARGIN_PX)
+
+  const widthFromHeight = availableHeight / CARD_ASPECT
+  const width = clamp(Math.min(widthFromHeight, availableWidth), MIN_WIDTH_PX, MAX_WIDTH_PX)
+  const height = width * CARD_ASPECT
+
+  return {
+    left: band.left + BAND_MARGIN_PX,
+    // Centre what's left of the band vertically when the card is height-clamped, so a wide/short
+    // window doesn't leave the card jammed against the band's top edge with a gap under it.
+    top: band.top + Math.max(BAND_MARGIN_PX, (band.bottom - band.top - height) / 2),
+    width,
+    height,
+  }
+}
+
+function clamp(value: number, min: number, max: number): number {
+  if (min > max) return min
+  return Math.min(Math.max(value, min), max)
+}

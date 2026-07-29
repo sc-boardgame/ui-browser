@@ -49,7 +49,7 @@
  * worker/transport drag's printed cost at drag-start (see `state/placementStore.ts`'s
  * `PlacementDrag` header for why here rather than re-derived at release time).
  */
-import { Canvas } from '@react-three/fiber'
+import { Canvas, useThree } from '@react-three/fiber'
 import type { Race, RaceBuildCosts } from '../../engine/types'
 import { useBuildableNow, useBuildableTransportNow, useBuildableWorkersNow, useIsLiveMode } from '../../live/liveReact'
 import { usePlacementStore } from '../../state/placementStore'
@@ -60,24 +60,33 @@ import type { BuildDragApi } from './buildDragApi'
 import { useBuildStore } from './buildStore'
 import { useStagingItemPress } from './placementDrag'
 import { stagingUnitDraggability } from './stagingDraggability'
+import {
+  STAGING_CAMERA_FOV,
+  STAGING_CAMERA_POSITION,
+  STAGING_CAMERA_TARGET,
+  stagingGroundPoint,
+  stagingModelScale,
+} from './stagingLayout'
 import type { PlacedItem } from './buildComposition'
-
-/** World extent the normalized (0..1) parking area maps onto (world units — models are ~0.4 tall,
- *  see `UNIT_MODEL_HEIGHT`). Width across X, depth across Z. */
-const STAGING_WORLD_WIDTH = 3.0
-const STAGING_WORLD_DEPTH = 1.6
 
 /** Opacity for a draggable-but-not-currently-legal parked unit — matches
  *  `BuildableUnits.css`'s `.hud-buildable-units__tile--inert` value exactly (the repo's existing
  *  disabled/hint vocabulary), not a new number tuned for this canvas. */
 const INERT_OPACITY = 0.45
 
-/** Normalized (x, y) in [0,1] -> world [x, 0, z]: centered on the area, y (screen-vertical) mapped
- *  to Z depth so the bottom of the drop area sits nearer the camera. */
-function toWorld(item: PlacedItem): [number, number, number] {
-  const worldX = (item.x - 0.5) * STAGING_WORLD_WIDTH
-  const worldZ = (item.y - 0.5) * STAGING_WORLD_DEPTH
-  return [worldX, 0, worldZ]
+/**
+ * The live canvas aspect (width/height), read off R3F's own `size` so the ground mapping below is
+ * recomputed whenever the panel is laid out or the window resized. Its own hook rather than an
+ * inline `useThree` so `ParkedItem` reads as one line and the dependency is explicit.
+ *
+ * [reported live: "the placement is somehow off — there is always some sort of weird offset"] The
+ * mapping this feeds, `stagingGroundPoint`, is the exact inverse of the camera projection and
+ * genuinely depends on the aspect — the constants it replaced did not, which is a large part of
+ * why the offset existed. See `stagingLayout.ts`'s header.
+ */
+function useStagingAspect(): number {
+  const size = useThree((s) => s.size)
+  return size.height > 0 ? size.width / size.height : 1
 }
 
 /** One parked model. Its own component so the per-item legality hook (`useBuildableNow`) is a
@@ -103,6 +112,7 @@ function ParkedItem({
 }) {
   const removeItem = useBuildStore((s) => s.removeItem)
   const draggedId = usePlacementStore((s) => s.drag?.placedItemId ?? null)
+  const aspect = useStagingAspect()
   const live = useIsLiveMode()
   // Presence check only — no client-side rulebook (hookup guide §3.1). `buildableNow` no longer
   // GATES the drag (see this file's header + `stagingDraggability.ts`) — it only drives whether
@@ -176,19 +186,25 @@ function ParkedItem({
         onHoverItem?.(null)
       }}
     >
-      <ModelView
-        kind={item.kind}
-        unitDefId={item.unitDefId}
-        race={race}
-        color={color}
-        leaderSlug={leaderSlug}
-        position={toWorld(item)}
-        opacity={opacity}
-        buildingName={buildingEntry?.printedName}
-        level={buildingEntry?.level}
-        moduleType={item.moduleDefId?.type}
-        technologyArt={technologyArt}
-      />
+      {/* Position on the OUTER group and scale on it too, leaving `<ModelView>` at its own local
+          origin: every kind's renderer is centred on (or standing at) that origin, so a uniform
+          scale about it grows the piece in place rather than sliding it off its drop point.
+          [reported live: staged pieces are WAY too small] `stagingModelScale` is the per-kind
+          multiplier — see `stagingLayout.ts`'s header for the measured baseline. */}
+      <group position={stagingGroundPoint(item.x, item.y, aspect)} scale={stagingModelScale(item.kind)}>
+        <ModelView
+          kind={item.kind}
+          unitDefId={item.unitDefId}
+          race={race}
+          color={color}
+          leaderSlug={leaderSlug}
+          opacity={opacity}
+          buildingName={buildingEntry?.printedName}
+          level={buildingEntry?.level}
+          moduleType={item.moduleDefId?.type}
+          technologyArt={technologyArt}
+        />
+      </group>
     </group>
   )
 }
@@ -219,8 +235,11 @@ export function StagingCanvas({
   return (
     <Canvas
       dpr={[1, 2]}
-      camera={{ position: [0, 2.1, 3.0], fov: 42, near: 0.01, far: 100 }}
-      onCreated={({ camera }) => camera.lookAt(0, 0.12, 0)}
+      // [reported live: "too much of an angle — we want more of a top down view"] Camera geometry
+      // now comes from `stagingLayout.ts`, which is also what `stagingGroundPoint` inverts — the
+      // two can no longer disagree, which is what made every drop land off-target.
+      camera={{ position: [...STAGING_CAMERA_POSITION], fov: STAGING_CAMERA_FOV, near: 0.01, far: 100 }}
+      onCreated={({ camera }) => camera.lookAt(...STAGING_CAMERA_TARGET)}
     >
       <BuildLights />
       {items.map((item) => (

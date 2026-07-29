@@ -45,6 +45,7 @@ export interface BuildStore {
     buildingDefId?: string,
     moduleDefId?: { race: Race; type: ModuleType },
     technologyId?: string,
+    technologyCardId?: number,
   ) => void
   removeItem: (id: string) => void
   /** [Iteration 4, item 5] Put a captured item back with its ORIGINAL id and position — the
@@ -70,7 +71,7 @@ export const useBuildStore = create<BuildStore>((set) => ({
   openOverlay: () => set({ open: true }),
   closeOverlay: () => set({ open: false }),
 
-  addItem: (kind, unitDefId, x, y, buildingDefId, moduleDefId, technologyId) =>
+  addItem: (kind, unitDefId, x, y, buildingDefId, moduleDefId, technologyId, technologyCardId) =>
     set((s) => ({
       items: addPlacedItemRespectingSingleSlot(s.items, {
         id: nextPlacedItemId(),
@@ -79,6 +80,7 @@ export const useBuildStore = create<BuildStore>((set) => ({
         buildingDefId,
         moduleDefId,
         technologyId,
+        technologyCardId,
         x,
         y,
       }),

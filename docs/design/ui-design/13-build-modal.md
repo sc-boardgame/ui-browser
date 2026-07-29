@@ -2566,6 +2566,147 @@ gets — no mock-specific branch was added or removed.
 describe the corrected split and the flipped degraded side, rather than adding a second row for the
 same page.
 
+### 13.28 Post-Iteration-6 fixes: the Staging canvas, and technology cards end to end
+
+Six defects reported from live play, in one pass. Four are about the **Staging** canvas; two finish
+the technology-card work §13.17/§13.24/§13.27 started. Every one of them is a rendering or pricing
+defect — no command, no legality rule and no wire shape changed anywhere in this pass.
+
+#### 13.28.1 The Staging drop offset — the mapping was never the camera's inverse
+
+*"When ANY thing (marker, card or unit) is placed in the staging area, it is never placed exactly
+where I dropped it off — there is always some sort of weird offset."*
+
+`BuildDragContext` normalizes the release point against the drop area's screen rect
+(`dropPositionInRect`, 0..1 in SCREEN space) and `StagingCanvas` mapped that pair onto world
+coordinates **linearly** — `(x - 0.5) * STAGING_WORLD_WIDTH`, `(y - 0.5) * STAGING_WORLD_DEPTH`. A
+tilted perspective camera projects the ground plane onto the screen non-linearly in both axes, and
+those two world extents (3.0 × 1.6) had no relationship at all to what the camera actually framed
+(~9.4 × ~7.0 at the shipped angle). The mapping was therefore wrong twice over: a systematic offset
+that grew toward the edges, *plus* a scale mismatch that confined every drop to roughly the middle
+third of the panel.
+
+New `src/hud/build/stagingLayout.ts` replaces the guess with the exact inverse of the projection:
+`stagingGroundPoint(x, y, aspect)` builds the camera ray through the released point's NDC and
+intersects it with y = 0. `STAGING_WORLD_WIDTH`/`STAGING_WORLD_DEPTH` are **deleted**, not retuned —
+there is no arbitrary world extent left to drift out of agreement with the camera, because the same
+module now owns both. The live canvas aspect comes from R3F's own `size` (`useStagingAspect`), so
+the mapping stays correct at any panel shape and re-derives on resize. `stagingLayout.test.ts` pins
+the property rather than any coordinate: an independent re-projection round-trips every normalized
+drop position back to itself, at two different aspects.
+
+#### 13.28.2 The Staging camera — much more top-down
+
+*"All markers and cards are placed in the staging area at too much of an angle (we want more of a
+top down view there)."* The shipped camera sat at `[0, 2.1, 3.0]` looking at `(0, 0.12, 0)` — ~35°
+above the ground, so flat that the visible ground was ~9.4 across by ~7.0 deep inside a panel only a
+fifth as tall as it is wide.
+
+`STAGING_CAMERA_ELEVATION_DEG` is now **75°**, at the same viewing distance (so the horizontal
+framing, and therefore every model's apparent width, is unchanged) and aimed at a genuine ground
+point (`(0, 0, 0)` — the old target sat *above* the plane, which put the world origin off the
+panel's own centre). The visible ground becomes ~9.4 × ~2.9 against a panel aspect of ~3.4:
+near-isotropic. Deliberately short of straight down, which would flatten every 3D unit model into an
+unrecognizable blob seen from directly overhead.
+
+#### 13.28.3 Staged pieces were far too small
+
+Every parked piece rendered at its raw scene size — a unit model is `UNIT_MODEL_HEIGHT` (0.374)
+across a ground the camera frames ~9.4 world units wide, i.e. ~4% of the panel's width, ~29px in a
+730px panel. `STAGING_MODEL_SCALE` multiplies each kind up, per family rather than one number:
+`unit`/`worker`/`transport` ×2.5; `module`/`base` ×2.8; `building` ×3.2; `technology` ×3.4 — the flat
+marker/card faces get more because the thing being read IS the printed face (a building's level art,
+a card's rules text), and a technology can afford the most because the cart holds at most one at a
+time (`addPlacedItemRespectingSingleSlot`). Applied as a wrapping `<group scale>` in `ParkedItem`
+with the position on that same group, so a piece grows in place rather than sliding off its drop
+point; `ModelView` itself is untouched, and `ModelTile`'s own mini-canvases (its only other caller)
+render exactly as before.
+
+#### 13.28.4 A staged technology showed no cost
+
+*"Technology cards do not seem to have their correct cost when placed into the staging area."*
+`buildCost.technologyCost` had exactly one source: the `techName → ResourceCost` map derived from the
+**offered** `PurchaseTechnology` commands (§13.17 — still the right primary source, being the
+engine's own published price for a purchase actually on offer). But the Inventory's Technology page
+is browsable with no Research order open at all, so nothing is offered, the map is empty, and a
+technology staged from there priced at a flat `{0, 0}` — in the Requested total and in the per-item
+hover chip alike.
+
+`technologyCost` gains a second, ordered source: the catalog, keyed by that copy's exact `CardId`.
+This is **not** the by-name catalog lookup §13.17 rules out — a `CardId` names one physical printed
+design, so its cost is exact, which is the same argument `technologyInventory.ts` already makes for
+the Inventory's own readouts. The id travels from the tile through the drag
+(`BuildDragPayload.technologyCardId`) into the cart (`PlacedItem`/`BuildItem.technologyCardId`) as a
+**pricing key only** — the submit still carries `technologyId` verbatim and never reads it, so doc 10
+§5.1's three-id-space trap is untouched. An offered payment always wins where one exists.
+
+#### 13.28.5 Technology art is per FACTION, and per printed COPY
+
+Two corrections to `technologyArtManifest.ts`, both reported ("separate technology card assets exist
+even for the different factions, not only the races"; "some technology cards have the same name …
+they still may have different values and different card assets … however they share the same
+asset").
+
+**Per faction.** The manifest picked ONE leader per race as that race's sole art source, for two
+stated reasons — technologies are race-level in the *rules*, and `terran/arcturusmengsk` had no
+`technology/` directory at all, so terran had only one option anyway. Both halves are now false: that
+directory exists (22 files), so all six leaders have one, and the files genuinely differ between the
+two leaders of a race (`md5sum`-verified on `Nuke`, `Recall`, `Consume`). A technology is race-level
+as a rule, but its printed card is faction-specific art. The table is keyed by LEADER now, every
+leader's own directory is read, and the public layout is `/assets/cards/technology/<leader>/…`.
+
+**Per printed copy.** A faction's pile carries two or three separate `CardId` copies of most designs,
+and every value-bearing design's copies print *different* combat values — `Yamato Gun` major 9/9 AND
+10/9, `Increased Carrier Capacity` 9/8 · 9/9 · 10/9, `Burrow` 0/5 AND 0/6. Two copies a player can
+hold at once, which the Inventory already lists independently, were rendering the same face. Each
+entry now carries an ordered `sourceFiles` list, one per printed copy, and `projectCatalog.ts`
+resolves art **per `CardId`** through `assignTechnologyArtVariants`: a copy whose printed major
+values match a filename's `<attack>-<health>` suffix takes that file; the rest fill in order (which
+is what rescues the three designs the upstream pack misnames — `Siege Mode`, `Increased Reaver
+Capacity`, `Improved Flyer Attack`, where the leftover file IS the missing copy's real scan, just
+labelled wrong); a copy with no scan left shares the last, which happens only between copies printing
+identical values.
+
+The colocated test now asserts exhaustiveness in BOTH directions — every listed file exists on disk,
+*and* every file on disk is either claimed by an entry or listed in
+`TECHNOLOGY_EXCLUDED_SOURCE_FILES` (Brood War designs, plus `queenofblades`'s one anomalous
+protoss-named file). A newly-added scan upstream can no longer be silently ignored the way
+`arcturusmengsk`'s whole directory was. Public assets grow from 31 MB to 128 MB, in line with the
+224 MB of per-leader combat-card art already tracked, and `prep-assets.mjs` builds every destination
+path through the manifest's own `technologyArtPath` rather than a second copy of the layout rule.
+
+#### 13.28.6 The Inventory Technology page: one grid, and where its hover-enlarge goes
+
+*"Remove the separation of 'In Deck' and 'Available' — we only want to display all technology cards
+that are currently in the technology deck."* §13.27's corrected split is therefore not re-labelled
+but **removed**: `buildTechnologyInventoryRoster` takes one pile (`technologyDeck`), returns one list
+(`cards` + `degraded`), and reads `playAreaTechnologies` not at all — already-bought technologies
+have their own surface, the play-area strip (§13.18). With the split went the per-entry `owned` flag
+and `technologyRosterDraggability`: there is no locked case left on this page, because being in the
+deck and being purchasable are the same fact. The degraded notice now guards the whole page,
+unchanged in mechanism.
+
+Separately: *"when hovering over technology cards, they should be prominently displayed further to
+the left, below the Staging Area. Currently they are displayed at the top directly overlapping the
+Inventory."* `<Card>` gains an `enlargeAnchor` prop — `'preview'` (the default: every shipped call
+site's existing top-of-viewport behaviour, right for the hand/discard/event cards, whose previews sit
+LOW) or `'stagingBelow'`, which pins the overlay into `buildLayout.mapDropBandPx`'s free band and
+sizes it to that band. Reusing the band the panel geometry already computes means the anchor cannot
+drift out of agreement with the panels: re-tune `STAGING_PLACEMENT` and it follows.
+`TechnologyTile` uses it unconditionally — every technology tile lives in the right-hand Inventory
+panel, so the top anchor was covering the very grid being browsed in all of them.
+
+#### 13.28.7 Incidental: the `sc-console/core` wire-mirror catch-up
+
+Not part of the report, but required to build. The sibling `ui-console` merged its `UnitId.owner`
+mirror (doc 13 §1's U0) and schemaVersion 35 (`UnitDef.assist`; `supportValue` no longer nullable)
+while this repo's own test fixtures still described the older shape, leaving 22 type errors on a
+clean checkout. Fixed mechanically: `UnitId` literals carry `owner`, `Unit.controller` is dropped
+from `sampleWireView`, unit defs carry `assist` and a plain `supportValue`.
+`projectView.test.ts`'s two dual-shape transition blocks flip direction — the fixture is the NEW
+shape now, so the helper reshapes back to the OLD one; `unitOwner`'s both-ways read stays pinned,
+because a server on an older engine still sends the legacy payload.
+
 ---
 
 [← 12 · The live map](./12-live-map.md) · [Overview](../ui-design.md)

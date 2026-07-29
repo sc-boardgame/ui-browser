@@ -82,8 +82,10 @@ describe('projectCatalog', () => {
     expect(combatCardArt('jimraynor', 'Bunker')).toBeUndefined()
     // The NEW, deliberate resolution: id 31 = 'Bunker', a TechnologyCard riding in RAYNOR's
     // factionCardPool right behind combat card 30 — now resolves via the SEPARATE technology-art
-    // manifest (doc 10 §8.0), matched by printed name against TECHNOLOGY_ART_ENTRIES.
-    expect(c.cards[cardId(31)].art).toBe('/assets/cards/technology/terran/bunker.jpg')
+    // manifest (doc 10 §8.0). Post-iteration-6 the path is LEADER-keyed and copy-numbered rather
+    // than race-keyed (`.../terran/bunker.jpg`): the two leaders of a race have genuinely different
+    // scans, and a design has several printed copies — see `technologyArtManifest.ts`'s header.
+    expect(c.cards[cardId(31)].art).toBe('/assets/cards/technology/jimraynor/bunker-1.jpg')
     expect(c.cards[cardId(31)].art).not.toMatch(/\/cards\/combat\//)
   })
 
@@ -124,6 +126,58 @@ describe('projectCatalog', () => {
     }
     const c = projectCatalog(new CatalogIndex(raw))
     expect(c.cards[cardId(99)].art).toBeUndefined()
+  })
+
+  /**
+   * Post-iteration-6 (the reported "some technology cards share the same name … they still may have
+   * different values and different card assets … in our technology card overview they already
+   * appear independently, however they share the same asset"): a faction's pile carries two or
+   * three separate `CardId` COPIES of most designs, and each value-bearing copy prints its own
+   * combat values. `technologyCardArtById` groups a faction's technology cards by printed name and
+   * hands them to `assignTechnologyArtVariants` with those values, so each copy resolves to the
+   * on-disk scan that prints ITS numbers — not one arbitrary sibling's, as the old
+   * one-file-per-design table forced.
+   *
+   * `Yamato Gun` is the clean case: jimraynor ships `Yamato Gun 9-9.jpg` and `Yamato Gun 10-9.jpg`,
+   * and the catalog carries copies at major 9/9 and 10/9. Note the catalog order here is
+   * DELIBERATELY the reverse of the manifest's file order, so a naive positional assignment would
+   * pass the "two different paths" half of this test while getting both cards wrong.
+   */
+  it('gives each same-named Technology COPY its own art, matched to that copy`s printed values', () => {
+    /** One printed copy of `Yamato Gun`, carrying its own major values — the real shipped shape
+     *  (`TechnologyOutcome.JoinsCombatDeckAsStandard`: a card that joins the Combat deck IS a
+     *  Combat card, so it prints that card's face directly). */
+    const yamatoCopy = (id: number, majorAttack: number, majorHealth: number): CatalogJson['cards'][number] => ({
+      kind: 'TechnologyCard',
+      id,
+      printedName: 'Yamato Gun',
+      techName: 'Yamato Gun',
+      cost: { mineral: 1, gas: 1 },
+      outcome: {
+        kind: 'JoinsCombatDeckAsStandard',
+        majorAttack,
+        majorHealth,
+        minorAttack: 4,
+        minorHealth: 7,
+        matchingUnits: { kind: 'Specific', units: [] },
+        abilities: [],
+      },
+      cardText: '',
+    })
+
+    const base = sampleCatalog().raw
+    const raw: CatalogJson = {
+      ...base,
+      cards: [...base.cards, yamatoCopy(60, 10, 9), yamatoCopy(61, 9, 9)],
+      factionCardPool: [{ id: 'RAYNOR', value: [30, 31, 60, 61] }],
+    }
+    const c = projectCatalog(new CatalogIndex(raw))
+
+    // major 10/9 -> the `Yamato Gun 10-9.jpg` scan (copy 2 in the manifest's ascending order);
+    // major 9/9 -> the `Yamato Gun 9-9.jpg` scan (copy 1). Distinct faces, each the right one.
+    expect(c.cards[cardId(60)].art).toBe('/assets/cards/technology/jimraynor/yamato-gun-2.jpg')
+    expect(c.cards[cardId(61)].art).toBe('/assets/cards/technology/jimraynor/yamato-gun-1.jpg')
+    expect(c.cards[cardId(60)].art).not.toBe(c.cards[cardId(61)].art)
   })
 
   it('namespaces event cards so they never collide with a real combat CardId', () => {
@@ -272,7 +326,8 @@ function buildTracksCatalog(): CatalogIndex {
           type: 'GROUND',
           canTargetGround: true,
           canTargetFlying: false,
-          supportValue: null,
+          supportValue: 0,
+          assist: false,
         })
         buildings.push({
           id: `${race.toLowerCase()}_${spec.track.toLowerCase()}_${index + 1}`,
@@ -505,7 +560,8 @@ function componentCountsCatalog(): CatalogIndex {
       type: 'GROUND',
       canTargetGround: true,
       canTargetFlying: false,
-      supportValue: null,
+      supportValue: 0,
+      assist: false,
     },
     {
       id: 'terran_marine',
@@ -516,7 +572,8 @@ function componentCountsCatalog(): CatalogIndex {
       type: 'GROUND',
       canTargetGround: true,
       canTargetFlying: false,
-      supportValue: null,
+      supportValue: 0,
+      assist: false,
     },
     {
       id: 'protoss_carrier',
@@ -527,7 +584,8 @@ function componentCountsCatalog(): CatalogIndex {
       type: 'FLYING',
       canTargetGround: false,
       canTargetFlying: true,
-      supportValue: null,
+      supportValue: 0,
+      assist: false,
     },
   ]
   const modules: CatalogJson['modules'] = [

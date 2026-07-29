@@ -92,12 +92,12 @@ export function sampleWireView(): PlayerView {
   ]
 
   const units: Unit[] = [
-    { id: { type: 'terran_marine', index: 5 }, controller: 'raynor', planet: 'tarsonis', areaIndex: 0 },
-    { id: { type: 'terran_marine', index: 2 }, controller: 'raynor', planet: 'tarsonis', areaIndex: 0 },
+    { id: { owner: 'raynor', type: 'terran_marine', index: 5 }, planet: 'tarsonis', areaIndex: 0 },
+    { id: { owner: 'raynor', type: 'terran_marine', index: 2 }, planet: 'tarsonis', areaIndex: 0 },
     // Same (planet, area, controller) as the marines above but a DIFFERENT type — proves unit
     // groups split by type, each with its own `unitDefId`, instead of collapsing into one group.
-    { id: { type: 'terran_firebat', index: 9 }, controller: 'raynor', planet: 'tarsonis', areaIndex: 0 },
-    { id: { type: 'zerg_zergling', index: 1 }, controller: 'kerrigan', planet: 'tarsonis', areaIndex: 1 },
+    { id: { owner: 'raynor', type: 'terran_firebat', index: 9 }, planet: 'tarsonis', areaIndex: 0 },
+    { id: { owner: 'kerrigan', type: 'zerg_zergling', index: 1 }, planet: 'tarsonis', areaIndex: 1 },
   ]
 
   const bases = [entry({ owner: 'raynor', index: 0 }, { id: { owner: 'raynor', index: 0 }, planet: 'tarsonis', areaIndex: 0 })]
@@ -304,7 +304,8 @@ function unit(id: string, race: 'TERRAN' | 'ZERG' | 'PROTOSS', printedName: stri
     type: 'GROUND',
     canTargetGround: true,
     canTargetFlying: false,
-    supportValue: null,
+    supportValue: 0,
+    assist: false,
   }
 }
 

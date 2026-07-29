@@ -195,6 +195,57 @@ describe('technologyCost', () => {
   })
 })
 
+/**
+ * The SECOND pricing source (reported live: *"technology cards do not seem to have their correct
+ * cost when placed into the staging area"*). A technology staged from the Inventory has no `legal`
+ * offer behind it — that page is browsable with no Research order open at all — so the offered map
+ * above is empty for it and the staged card used to price at a flat `{0, 0}`. With the copy's exact
+ * `CardId` carried along on the drag, the catalog can answer instead.
+ *
+ * This is NOT the by-name catalog lookup doc 10 §5 rules out: a `CardId` names ONE physical printed
+ * design, so its cost is exact — the same argument `technologyInventory.ts` already makes for the
+ * Inventory's own readouts.
+ */
+const cardCosts: Record<number, { cost?: ResourceCost }> = {
+  42: { cost: { crystal: 0, gas: 1 } }, // the cheap Cloaking Field design
+  77: { cost: { crystal: 0, gas: 2 } }, // the dear one, same printed name
+  50: {}, // a card the catalog carries but prices nowhere
+}
+
+describe('technologyCost — the CardId fallback', () => {
+  it('prices by CardId when no offer exists for the name', () => {
+    expect(technologyCost('Cloaking Field', {}, 42, cardCosts)).toEqual({ crystal: 0, gas: 1 })
+    expect(technologyCost('Cloaking Field', {}, 77, cardCosts)).toEqual({ crystal: 0, gas: 2 })
+  })
+
+  it('prefers the OFFERED payment when one exists — the engine`s own published answer wins', () => {
+    // Same CardId, but an offer is open at a different price: the offer is authoritative.
+    expect(technologyCost('Cloaking Field', dearSeatTechnologies, 42, cardCosts)).toEqual({ crystal: 0, gas: 2 })
+  })
+
+  it('degrades to {0,0} for an unknown CardId, or one the catalog prices nowhere', () => {
+    expect(technologyCost('Cloaking Field', {}, 999, cardCosts)).toEqual({ crystal: 0, gas: 0 })
+    expect(technologyCost('Nuke', {}, 50, cardCosts)).toEqual({ crystal: 0, gas: 0 })
+  })
+
+  it('is unchanged when no CardId travels with the item (the offer-driven Technology page)', () => {
+    expect(technologyCost('Cloaking Field', {}, undefined, cardCosts)).toEqual({ crystal: 0, gas: 0 })
+  })
+})
+
+describe('itemCost / totalCost — a technology priced by its own CardId', () => {
+  it('prices a staged Inventory technology with no offer open at all', () => {
+    const item: BuildItem = { kind: 'technology', technologyId: 'Cloaking Field', technologyCardId: 77 }
+    expect(itemCost(item, tracks, raceCosts, buildings, modules, {}, cardCosts)).toEqual({ crystal: 0, gas: 2 })
+    expect(totalCost([item], tracks, raceCosts, buildings, modules, {}, cardCosts)).toEqual({ crystal: 0, gas: 2 })
+  })
+
+  it('still reports {0,0} without the card map — the pre-fix behaviour, now only when nothing can answer', () => {
+    const item: BuildItem = { kind: 'technology', technologyId: 'Cloaking Field', technologyCardId: 77 }
+    expect(itemCost(item, tracks, raceCosts, buildings, modules)).toEqual({ crystal: 0, gas: 0 })
+  })
+})
+
 describe('itemCost / totalCost — kind: technology', () => {
   it('prices a parked technology from the offered-cost map', () => {
     const item: BuildItem = { kind: 'technology', technologyId: 'Stim Packs' }

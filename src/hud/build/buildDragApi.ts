@@ -23,6 +23,12 @@ export interface BuildDragPayload {
    *  `PurchaseTechnology` named, carried through the drag so the release can compose the right cart
    *  item (`buildStore.addItem`'s trailing param). */
   technologyId?: string
+  /** `kind: 'technology'` only (post-iteration-6) — the EXACT `CardId` of the copy dragged, when
+   *  the source knows one. The Inventory's Technology page always does (it reads real `CardId`s off
+   *  `LocalPlayerState.technologyDeck`); the offer-driven `TechnologyPage` never does (`legal`
+   *  hands it a bare `techName`). Carried so the cart can price a staged technology by its own
+   *  printed cost when no offer is open to price it — see `buildCost.ts`'s `technologyCost`. */
+  technologyCardId?: number
   label: string
   color: string
   /**

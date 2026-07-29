@@ -54,7 +54,7 @@ import { useChooserStore } from './hud/chooserStore'
 import { useRetreatPickerStore } from './hud/retreatPickerStore'
 import { useLiveToastStore } from './hud/liveToasts'
 
-const u = (type: string, index: number): UnitId => ({ type, index })
+const u = (type: string, index: number): UnitId => ({ owner: 'p1', type, index })
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 
 function index(over: Partial<ProjectionIndex> = {}): ProjectionIndex {
@@ -1995,12 +1995,12 @@ describe('liveLabelCtx threads the live view through — unit labels get their `
         routes: [],
         units: [
           {
-            key: { type: 'zerg_hydralisk', index: 1 },
-            value: { id: { type: 'zerg_hydralisk', index: 1 }, controller: 'player1', planet: 'braken', areaIndex: 0 },
+            key: u('zerg_hydralisk', 1),
+            value: { id: u('zerg_hydralisk', 1), controller: 'player1', planet: 'braken', areaIndex: 0 },
           },
           {
-            key: { type: 'zerg_hydralisk', index: 2 },
-            value: { id: { type: 'zerg_hydralisk', index: 2 }, controller: 'player1', planet: 'helios', areaIndex: 1 },
+            key: u('zerg_hydralisk', 2),
+            value: { id: u('zerg_hydralisk', 2), controller: 'player1', planet: 'helios', areaIndex: 1 },
           },
         ],
       },

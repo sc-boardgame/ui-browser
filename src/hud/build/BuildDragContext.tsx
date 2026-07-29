@@ -96,6 +96,7 @@ export function BuildDragProvider({ children }: { children: ReactNode }) {
           active.buildingDefId,
           active.moduleDefId,
           active.technologyId,
+          active.technologyCardId,
         )
       }
       window.addEventListener('pointermove', onMove)

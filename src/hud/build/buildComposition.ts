@@ -60,6 +60,12 @@ export interface PlacedItem {
    *  exactly why it travels unchanged from the offered command through this cart back to
    *  `matchPurchaseTechnology` — see doc 10 §5.1's three-id-space trap. */
   technologyId?: string
+  /** `kind: 'technology'` only (post-iteration-6) — the EXACT `CardId` of the staged copy, when the
+   *  drag source knew one (the Inventory's Technology page does; the offer-driven `TechnologyPage`
+   *  does not — it only ever has a bare `techName` from `legal`). Purely a PRICING key: the submit
+   *  still carries `technologyId` verbatim and never reads this, so the three-id-space trap the
+   *  field above warns about is unaffected. See `buildCost.ts`'s `technologyCost`. */
+  technologyCardId?: number
   x: number
   y: number
 }
@@ -169,8 +175,9 @@ export function placedItemsToBuildItems(items: PlacedItem[]): BuildItem[] {
         return { kind: 'base' }
       case 'technology':
         // Same defensive shape as the three above — an empty `techName` matches no offered
-        // technology, so `technologyCost` resolves it to a zero cost rather than throwing.
-        return { kind: 'technology', technologyId: it.technologyId ?? '' }
+        // technology, and an absent `technologyCardId` matches no catalog card, so
+        // `technologyCost` resolves it to a zero cost rather than throwing.
+        return { kind: 'technology', technologyId: it.technologyId ?? '', technologyCardId: it.technologyCardId }
     }
   })
 }

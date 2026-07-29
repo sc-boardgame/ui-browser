@@ -100,7 +100,7 @@ describe('trackPlacementGround', () => {
 // No DOM, no components: every collaborator is a real module whose state the test sets directly.
 // This is the one place the cart rollback is provable, and it is the half most likely to be wrong.
 
-const u = (type: string, index: number): UnitId => ({ type, index })
+const u = (type: string, index: number): UnitId => ({ owner: 'p1', type, index })
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 
 function index(): ProjectionIndex {

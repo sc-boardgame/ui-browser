@@ -98,7 +98,7 @@ describe('battleBanner', () => {
         skirmishIndex: 1,
         awaitingCancelReplacement: ['ATTACKER'],
         awaitingTargetChoice: ['DEFENDER'],
-        awaitingCloakWithdrawal: [{ key: 'ATTACKER', value: { type: 'terran_ghost', index: 1 } }],
+        awaitingCloakWithdrawal: [{ key: 'ATTACKER', value: { owner: 'player1', type: 'terran_ghost', index: 1 } }],
         awaitingEndOfDestroyChoice: 'DEFENDER',
       },
     }

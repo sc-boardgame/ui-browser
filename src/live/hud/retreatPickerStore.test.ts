@@ -14,7 +14,7 @@ import {
   useRetreatPickerStore,
 } from './retreatPickerStore'
 
-const u = (type: string, index: number): UnitId => ({ type, index })
+const u = (type: string, index: number): UnitId => ({ owner: 'p1', type, index })
 
 const ORDER = { owner: 'p1', type: 'MOBILIZE' as const, special: false, index: 3 }
 
