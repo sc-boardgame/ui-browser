@@ -50,11 +50,14 @@
  * `PlacementDrag` header for why here rather than re-derived at release time).
  */
 import { Canvas, useThree } from '@react-three/fiber'
+import { cardId } from '../../engine/types'
 import type { Race, RaceBuildCosts } from '../../engine/types'
 import { useBuildableNow, useBuildableTransportNow, useBuildableWorkersNow, useIsLiveMode } from '../../live/liveReact'
 import { usePlacementStore } from '../../state/placementStore'
+import { FACTION_BY_SLUG } from '../../state/factions'
 import type { LeaderSlug } from '../../state/factions'
 import { useGameStore } from '../../state/gameStore'
+import { ownTechnologyCardId } from './ownTechnologyCard'
 import { BuildLights, ModelView } from './buildModels'
 import type { BuildDragApi } from './buildDragApi'
 import { useBuildStore } from './buildStore'
@@ -113,6 +116,10 @@ function ParkedItem({
   const removeItem = useBuildStore((s) => s.removeItem)
   const draggedId = usePlacementStore((s) => s.drag?.placedItemId ?? null)
   const aspect = useStagingAspect()
+  // The viewer's own wire `Faction`, derived from the leader slug this component already takes —
+  // no new prop. Used ONLY to keep a name-resolved technology inside the viewer's own faction pool
+  // (see the `technologyArt` selector below).
+  const faction = FACTION_BY_SLUG[leaderSlug]
   const live = useIsLiveMode()
   // Presence check only — no client-side rulebook (hookup guide §3.1). `buildableNow` no longer
   // GATES the drag (see this file's header + `stagingDraggability.ts`) — it only drives whether
@@ -149,16 +156,28 @@ function ParkedItem({
   const buildingEntry = useGameStore((s) => (item.buildingDefId ? s.catalog.buildings[item.buildingDefId] : undefined))
 
   // `kind: 'technology'` — the art seam `buildModels.tsx`'s `ModelView` header pointed at (Iteration
-  // 6, Stream H4, doc 10 §8.0): resolve `item.technologyId` (a `techName`) to a `CardId` via
-  // `catalog.technologyCardIds` (the SAME bridge `TechnologyTile.tsx` uses for the source tile),
-  // then that `CardId`'s `art` off the ordinary `catalog.cards` map `technologyCardArtById`
-  // populates. Two degrade steps, both silent: an unresolved `techName` (mock mode, or a design
-  // the catalog doesn't carry) or a resolved `CardId` with no verified manifest entry both yield
-  // `undefined`, and `ModelView`'s `technology` branch already renders the untextured
-  // faction-coloured model for `textureUrl={null}` — never a guessed, possibly-broken texture.
+  // 6, Stream H4, doc 10 §8.0): resolve this item to a `CardId`, then read that id's `art` off the
+  // ordinary `catalog.cards` map `technologyCardArtById` populates.
+  //
+  // [reported live: "I am Queen of Blades and the staged card becomes the Overmind card"] The id
+  // comes from `item.technologyCardId` when the drag carried one (the Inventory's Technology page
+  // always does — the EXACT copy), else from `ownTechnologyCardId`, which searches the viewer's own
+  // faction pool before falling back to the global `technologyCardIds` bridge. That bridge alone —
+  // what this used to read — resolves to the LOWEST id sharing the name across the whole catalog,
+  // which is the other zerg leader's copy for every zerg design; harmless while technology art was
+  // race-keyed, wrong the moment it became per-faction. See `ownTechnologyCard.ts`'s header.
+  //
+  // Two degrade steps remain, both silent: an unresolvable `techName` or a resolved `CardId` with
+  // no verified manifest entry both yield `undefined`, and `ModelView`'s `technology` branch renders
+  // the untextured faction-coloured card quad for `textureUrl={null}` — never a broken texture.
   const technologyArt = useGameStore((s) => {
     if (!item.technologyId) return undefined
-    const techCardId = s.catalog.technologyCardIds?.[item.technologyId]
+    // `PlacedItem.technologyCardId` is a plain `number` (the cart is deliberately brand-free — see
+    // `buildComposition.ts`); re-brand it here, at the one point it is used as a `Catalog.cards` key.
+    const techCardId =
+      item.technologyCardId !== undefined
+        ? cardId(item.technologyCardId)
+        : ownTechnologyCardId(item.technologyId, faction, s.catalog)
     return techCardId !== undefined ? s.catalog.cards[techCardId]?.art : undefined
   })
 

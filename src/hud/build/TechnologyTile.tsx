@@ -56,10 +56,12 @@
  */
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { CardId } from '../../engine/types'
+import { factionFromHeroArt } from '../../state/factions'
 import { useGameStore } from '../../state/gameStore'
 import { useUiStore } from '../../state/uiStore'
 import { Card } from '../common/Card'
 import { useBuildDrag } from './buildDragApi'
+import { ownTechnologyCardId } from './ownTechnologyCard'
 
 /** Preview width for a technology tile, in px. Sized to sit in the same `build-modal__unit-grid`
  *  the buildings/modules tiles use without a second grid geometry. */
@@ -110,8 +112,18 @@ export function TechnologyTile({
   technologyCardId?: CardId
 }) {
   const { startDrag } = useBuildDrag()
-  const technologyCardIds = useGameStore((s) => s.catalog.technologyCardIds)
-  const cardIdForTech: CardId | undefined = cardId ?? technologyCardIds?.[techName]
+  // [reported live: a Queen of Blades player saw the Overmind's card face] An explicit `cardId`
+  // (the Inventory page always has one) wins; otherwise resolve the bare `techName` within the
+  // VIEWER'S OWN faction pool, falling back to the global `technologyCardIds` bridge only when
+  // that can't answer. Reading that bridge directly — what this line used to do — returns the
+  // lowest id sharing the name across the whole catalog, i.e. the other leader of the same race,
+  // which now means the other leader's ART. See `ownTechnologyCard.ts`'s header.
+  const faction = useGameStore((s) => {
+    const me = s.players.find((p) => p.id === s.localPlayerId)
+    return me ? factionFromHeroArt(me.heroArt) : undefined
+  })
+  const catalog = useGameStore((s) => s.catalog)
+  const cardIdForTech: CardId | undefined = cardId ?? ownTechnologyCardId(techName, faction, catalog)
 
   const onPointerDown = (e: ReactPointerEvent) => {
     e.preventDefault()

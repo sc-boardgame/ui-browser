@@ -298,7 +298,11 @@ as a wrapping `<group scale>` so `ModelView` and `ModelTile` are untouched; and 
 rendered upside down and half-cropped, because it went through `PackedMarker` on `square.obj`, whose
 authored UV maps each face to one HALF of a packed front/back marker scan — correct for the three
 marker families, wrong for a full-bleed card image, which now gets its own flat `CardMarker` quad at
-the printed 1354×2089 aspect (§13.28.8). The other two finish the
+the printed 1354×2089 aspect (§13.28.8); and a name-resolved technology showed the WRONG FACTION's
+card (a Queen of Blades player got the Overmind's), because `Catalog.technologyCardIds` keeps the
+lowest id per name across the whole catalog and each faction's pool is a contiguous id block — new
+pure `ownTechnologyCardId` resolves within the viewer's own faction pool first, falling back to that
+global bridge only when it can't answer (§13.28.9; harmless until §13.28.5 made art per-faction). The other two finish the
 technology-card work: **art is now resolved per FACTION and per printed COPY** —
 `terran/arcturusmengsk` has gained the `cards/technology/` directory whose absence justified the
 old one-leader-per-race source rule, and the six leaders' files genuinely differ, so

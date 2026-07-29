@@ -2730,7 +2730,37 @@ legitimately use it are unchanged.
 multiplies is no longer a 0.442-wide square slab but a 0.411-wide card at a 1.543 aspect — at ×3.4
 the card would have covered ~74% of the panel's depth.
 
-#### 13.28.9 Incidental: the `sc-console/core` wire-mirror catch-up
+#### 13.28.9 A name-resolved technology showed the wrong FACTION's card
+
+*"I am Queen of Blades zerg and when dragging a tech card into the staging area it becomes the
+Overmind technology card."*
+
+`Catalog.technologyCardIds` is a `techName -> CardId` bridge `projectCatalog.ts` builds for one job:
+giving `<Card>` *some* id to render when all a caller has is a bare `techName` from an offered
+`PurchaseTechnology`. It keeps the **lowest** `CardId` sharing that name **across the whole
+catalog** — and the catalog lays each faction's pool out in blocks, so for every zerg design the
+Overmind's copy has a lower id than Kerrigan's. Two call sites resolved through it alone: the
+Staging canvas's parked model and the offer-driven Technology page's own tiles.
+
+This was harmless while technology art was race-keyed — both zerg leaders resolved to the same file,
+so the wrong `CardId` still produced the right image. **§13.28.5 is what made it visible**: once art
+became per-faction, the wrong `CardId` genuinely means the wrong faction's scan. This subsection is
+the other half of that change, not an independent defect.
+
+New pure `hud/build/ownTechnologyCard.ts`'s `ownTechnologyCardId(techName, faction, catalog)`
+resolves within the viewer's own `Catalog.factionTechnologyCardIds[faction]` first — which can only
+ever return a card that faction actually prints — and falls back to the global bridge only when that
+can't answer (mock mode, which projects no pool; an unrecognized faction; a design the faction
+doesn't print). Where a design has several printed copies it returns the first, which is all a bare
+name can determine; a caller that knows WHICH copy it means passes the `CardId` directly and never
+comes here (`TechnologyTile`'s `cardId` prop, `PlacedItem.technologyCardId` — the pricing key
+§13.28.4 added, now doing double duty as the art key for anything staged from the Inventory).
+
+It deliberately does NOT read `LocalPlayerState.technologyDeck`, which would be equally
+faction-correct but is redacted to `[]` on a server pinned before `rulesEngine` `270457c` — a fix
+that has to work on today's wire cannot depend on it, and it is no more precise than the pool anyway.
+
+#### 13.28.10 Incidental: the `sc-console/core` wire-mirror catch-up
 
 Not part of the report, but required to build. The sibling `ui-console` merged its `UnitId.owner`
 mirror (doc 13 §1's U0) and schemaVersion 35 (`UnitDef.assist`; `supportValue` no longer nullable)
