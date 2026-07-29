@@ -1,25 +1,26 @@
 /**
- * [fix(hud): module/base art rendered upside down] `packedMarkerYRotation` is the whole fix — see
- * `buildModels.tsx`'s header for the full story (`13-build-modal.md` §13.12 flagged this exact
- * spot as "could not verify without a running server ... a one-line rotation" if wrong; confirmed
- * wrong on screen). Extracted as a pure function specifically so this decision is pinned by a test
- * rather than living only as an inline literal on `PackedMarker`'s JSX — the same "pull it out so a
- * silent revert shows up in review" discipline `buildAvailability.test.ts` already established for
- * `inventoryUnitDraggability`.
+ * [fix(hud): module/base 3D marker reverted to unrotated — the Math.PI "fix" was itself wrong]
+ * `packedMarkerYRotation` is the whole fix — see `packedMarkerOrientation.ts`'s header for the full
+ * story: a prior "fix" rotated module/base 180° (`Math.PI`) based on a live verification that
+ * turned out to be wrong. Re-verified live, leader/race-crossed (Terran, Zerg) against the same
+ * base's already-correct 2D `-front.png` reference: `0` matches, `Math.PI` does not. Extracted as a
+ * pure function (not inlined on `PackedMarker`'s JSX) specifically so this decision is pinned by a
+ * test — the same "pull it out so a silent revert shows up in review" discipline
+ * `buildAvailability.test.ts` already established for `inventoryUnitDraggability`.
  */
 import { describe, expect, it } from 'vitest'
 import { packedMarkerYRotation } from './packedMarkerOrientation'
 
 describe('packedMarkerYRotation', () => {
-  it('rotates the module marker 180° (Math.PI) — it rendered upside down at 0', () => {
-    expect(packedMarkerYRotation('module')).toBe(Math.PI)
+  it('leaves the module marker UNROTATED — Math.PI was the regression, confirmed live against the 2D reference', () => {
+    expect(packedMarkerYRotation('module')).toBe(0)
   })
 
-  it('rotates the base marker 180° (Math.PI) — same SQUARE model/UV as module', () => {
-    expect(packedMarkerYRotation('base')).toBe(Math.PI)
+  it('leaves the base marker UNROTATED — same SQUARE model/UV as module', () => {
+    expect(packedMarkerYRotation('base')).toBe(0)
   })
 
-  it('leaves the building marker UNROTATED — a different model (Trapezoid) and not part of the report', () => {
+  it('leaves the building marker UNROTATED — a different model (Trapezoid), never rotated', () => {
     expect(packedMarkerYRotation('building')).toBe(0)
   })
 })
