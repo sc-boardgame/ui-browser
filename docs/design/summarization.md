@@ -318,7 +318,12 @@ pricing key only; the Inventory's Technology page collapses to ONE `technologyDe
 (the "In Deck"/"Available" split, the `owned` flag and `technologyRosterDraggability` all deleted);
 and `<Card>` gains an `enlargeAnchor` prop so a hovered technology enlarges into the free band left
 of and below Staging (`buildLayout.mapDropBandPx`) instead of over the Inventory panel it was hovered
-in. One incidental, non-reported fix was required to build at all: the sibling `sc-console/core` had
+in — a popup a parked technology in Staging now gets too (§13.28.10), which needed the overlay
+EXTRACTED out of `<Card>` (`hud/common/CardEnlargedOverlay.tsx`) rather than duplicated, since a
+parked card is an R3F mesh with no card DOM to hover; `StagingModal` drives it from the `onHoverItem`
+callback the cost chip already used, gated on `placementStore.drag` so it vanishes the instant a drag
+starts — the mesh unmounts mid-gesture and may never emit the pointer-out that would otherwise clear
+the hover. One incidental, non-reported fix was required to build at all: the sibling `sc-console/core` had
 merged its `UnitId.owner` mirror and schemaVersion 35 (`UnitDef.assist`, non-nullable
 `supportValue`) while this repo's own test fixtures still described the older shape — 22 type errors
 on a clean checkout, fixed mechanically, with `projectView.test.ts`'s two dual-shape transition

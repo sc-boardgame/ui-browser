@@ -2760,7 +2760,44 @@ It deliberately does NOT read `LocalPlayerState.technologyDeck`, which would be 
 faction-correct but is redacted to `[]` on a server pinned before `rulesEngine` `270457c` — a fix
 that has to work on today's wire cannot depend on it, and it is no more precise than the pool anyway.
 
-#### 13.28.10 Incidental: the `sc-console/core` wire-mirror catch-up
+#### 13.28.10 The same card popup, hovering a parked technology in Staging
+
+*"Please hook up the prominent displaying of a technology card when hovering over to the staging
+area — I also want to see the technology card pop up when hovering over it in the staging area. When
+dragging it it needs to disappear though, keep that in mind!"*
+
+The Inventory's tiles got the `'stagingBelow'` popup in §13.28.6, but a technology already parked in
+Staging had none. The obstacle is that a parked card is an **R3F mesh inside a `<Canvas>`**: there is
+no `<Card>` element to hover, no preview rect to grow from, and no way to render a DOM portal out of
+that reconciler's tree. Building a second popup for it would have broken the hookup guide §1.5 rule
+(*"any card-shaped surface reuses `<Card>` — do not build a second preview/enlarge/load path"*).
+
+So the overlay was **extracted** rather than duplicated: `hud/common/CardEnlargedOverlay.tsx` now
+owns the portal, the anchor→style decision and the face rendering, and `<Card>` renders it for its
+own hover/focus/`forceEnlarged` path exactly as before (`CardPlaceholderFace` moved to its own
+module in the same pass, since both files need it and neither may export a non-component beside its
+component). `StagingModal` — plain DOM, and already receiving the hovered item id through the
+`onHoverItem` callback the per-item cost chip has used since Iteration 4 — renders the same
+component with the same anchor. There is still exactly one enlarge path.
+
+Deliberately NOT folded into `CardEnlargedOverlay`: the open/close rules. The two surfaces have
+genuinely different ones, and the component knowing about `placementStore` would be the wrong
+coupling.
+
+**The drag case is a real hazard, not a nicety.** `StagingCanvas`'s `ParkedItem` returns `null`
+while its own placement drag is in flight, so the hovered mesh UNMOUNTS mid-gesture and may never
+emit the `onPointerOut` that would otherwise clear `hoveredItemId` — the popup would have been left
+hanging over the map for the whole drag, which is exactly where the piece is being dragged TO.
+`StagingModal` therefore gates the popup on `placementStore.drag` (a discrete start/end-only
+subscription, never a per-move one) rather than trusting a pointer event that provably may not
+arrive; `StagingModal.technologyHover.test.tsx` pins that with the hover id deliberately left set,
+which is the state the missing pointer-out leaves behind.
+
+The card shown is resolved the same two ways the parked model's own texture is (§13.28.9): the
+exact staged copy when the drag carried a `technologyCardId`, else the viewer's own faction's copy
+via `ownTechnologyCardId` — so the popup and the model under it can never show different cards.
+
+#### 13.28.11 Incidental: the `sc-console/core` wire-mirror catch-up
 
 Not part of the report, but required to build. The sibling `ui-console` merged its `UnitId.owner`
 mirror (doc 13 §1's U0) and schemaVersion 35 (`UnitDef.assist`; `supportValue` no longer nullable)

@@ -49,9 +49,14 @@
  * decision). Click-to-remove is unchanged in both modes.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { cardId } from '../../engine/types'
 import type { BuildingTrack, RaceBuildCosts, Race, ResourceCost } from '../../engine/types'
+import { FACTION_BY_SLUG } from '../../state/factions'
 import type { LeaderSlug } from '../../state/factions'
 import { useGameStore } from '../../state/gameStore'
+import { usePlacementStore } from '../../state/placementStore'
+import { CardEnlargedOverlay } from '../common/CardEnlargedOverlay'
+import { ownTechnologyCardId } from './ownTechnologyCard'
 import { useBuildStagingStore } from '../../state/buildStagingStore'
 import { useIsLiveMode, useTechnologyCosts } from '../../live/liveReact'
 import { RESOURCE_LABEL } from '../common/resourceLabels'
@@ -167,6 +172,30 @@ export function StagingModal({
   const available = useMemo(() => availableFromStaging(staged, resourceCards), [staged, resourceCards])
 
   const hoveredItem = hoveredItemId ? items.find((it) => it.id === hoveredItemId) : undefined
+
+  // [maintainer request] Hovering a parked TECHNOLOGY pops the same prominent enlarged card the
+  // Inventory's own tiles show — same component, same `'stagingBelow'` anchor, so the two surfaces
+  // can never drift apart (`hud/common/CardEnlargedOverlay.tsx`, extracted from `<Card>` for
+  // exactly this: a parked card is an R3F mesh, so there is no `<Card>` to hover and no preview
+  // rect to grow from).
+  //
+  // **It must vanish the moment a drag starts** — the maintainer's own caveat, and a real hazard
+  // rather than a nicety: `StagingCanvas`'s `ParkedItem` returns `null` while its own placement
+  // drag is in flight, so the mesh UNMOUNTS mid-gesture and may never emit the `onPointerOut` that
+  // would otherwise clear `hoveredItemId`. Gating on `placementStore.drag` (a discrete
+  // start/end-only subscription, never a per-move one) closes that hole for every kind of drag at
+  // once, rather than relying on a pointer event that provably may not arrive.
+  const placementDragging = usePlacementStore((s) => s.drag !== null)
+  const faction = FACTION_BY_SLUG[leaderSlug]
+  const hoveredTechnologyCardId = useGameStore((s) => {
+    if (placementDragging || hoveredItem?.kind !== 'technology' || !hoveredItem.technologyId) return undefined
+    // Same two-step resolution the canvas itself uses for the parked model's texture: the exact
+    // staged copy when the drag carried one, else the viewer's OWN faction's copy of that design
+    // (never the catalog's globally-lowest id — see `ownTechnologyCard.ts`'s header).
+    return hoveredItem.technologyCardId !== undefined
+      ? cardId(hoveredItem.technologyCardId)
+      : ownTechnologyCardId(hoveredItem.technologyId, faction, s.catalog)
+  })
   const hoveredCost = hoveredItem
     ? itemCost(
         placedItemsToBuildItems([hoveredItem])[0]!,
@@ -228,6 +257,14 @@ export function StagingModal({
       {/* Mock mode: the map placement gesture doesn't exist (doc 04 §7). Same hint style the
           resource modal uses for its own live-mode gating. */}
       {!live && <p className="staging-modal__placement-hint">{STAGING_PLACEMENT_HINT}</p>}
+
+      {/* The hovered parked technology's own card, big enough to read — see the
+          `hoveredTechnologyCardId` selector above for when it shows and why the drag gate is
+          there. No pointer handlers: the pointer is over the 3D canvas, not this overlay, and
+          giving it its own enter/leave would fight the canvas's `onPointerOver`/`onPointerOut`. */}
+      {hoveredTechnologyCardId !== undefined && (
+        <CardEnlargedOverlay id={hoveredTechnologyCardId} anchor="stagingBelow" />
+      )}
     </div>
   )
 }
