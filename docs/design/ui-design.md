@@ -25,7 +25,18 @@ unit-group token with real per-race `.obj` unit models painted the owner's color
 player/token colors from seat-based (`colorIndex`) to faction-based (leader identity derived from
 `heroArt`), also driving new `--faction-accent` HUD theming — see
 [`../agents/tasks/unit-models-faction-colors/PLAN.md`](../agents/tasks/unit-models-faction-colors/PLAN.md)
-and §4.4, §6, §7 below. This document
+and §4.4, §6, §7 below. Hookup-Phase iterations 4 ("wiring the build overlay to a real `BuildUnit`
+command"), 5 (console-panel catch-up, live-defect fixes, camera rotation, the build step-flow
+rework), and 6 (map gestures for unit movement, the Commands area, the purchase overlay + Inventory)
+followed, each narrated in place in [§13](./ui-design/13-build-modal.md) and
+[§11](./ui-design/11-console-panel.md)/[§12](./ui-design/12-live-map.md) rather than re-summarized
+here. **Iteration 7** then moved four of the ten Setup-phase steps (choosing a faction, placing
+drawn planets/a base, placing the two-ended z-axis route, composing starting forces) off the console
+and onto the board/HUD directly — a full-width faction-picker card row, a step-driven staging area
+shared by three features, candidate-driven placement ghosts, and a compose-locally/submit-once
+starting-forces flow — per
+[`../agents/tasks/iteration7/README.md`](../agents/tasks/iteration7/README.md); see
+[§14](./ui-design/14-setup-phase.md). This document
 describes what actually exists in `src/`, verified by reading the code — not the original plan. For
 the Iteration-0 plan this was originally built from, see
 [`../agents/tasks/implementation-init/`](../agents/tasks/implementation-init/README.md) (superseded
@@ -113,6 +124,7 @@ The rest of this document lives in [`ui-design/`](./ui-design/), one file per se
 | 11 | [`11-console-panel.md`](./ui-design/11-console-panel.md) | The hookup-Phase-2 console panel (`src/console/`): the `sc-console/core` consumption seam, transport/proxy, session/store, the tabbed panel + command menu/editors, tests, and the Phase-3 seam |
 | 12 | [`12-live-map.md`](./ui-design/12-live-map.md) | The hookup-Phase-3 live map (`src/live/`): the wire→UI projection layer, session unification & live mode, the gesture→command bridge, the confirm handoff, live-mode policies on existing surfaces, the import-boundary architecture, tests, and deviations from the plan |
 | 13 | [`13-build-modal.md`](./ui-design/13-build-modal.md) | The build modal (`src/hud/build/`): live build data in the catalog, the coordinated Building + Parking-space modals, the composition/cost data model, 3D model resolution, the cross-portal drag-and-drop, and the asset pipeline additions |
+| 14 | [`14-setup-phase.md`](./ui-design/14-setup-phase.md) | The Setup phase (`src/hud/setup/`, `src/live/setup*`, `src/scene/map/SetupPlacementLayer.tsx`): the ten `SetupStep`s and the legal-set turn signal, the faction picker, the step-driven staging area, candidate-driven planet/base placement ghosts, the z-axis two-stage gesture, compose-locally starting forces, and the shared `resolveSceneDropTarget` extraction |
 
 Each split file cross-references others by section number (e.g. "§4.4") — the number matches the
 file's own leading digit, so §4.4 is always in `04-map-viewport.md`.

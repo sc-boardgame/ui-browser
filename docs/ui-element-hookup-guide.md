@@ -409,6 +409,25 @@ abstraction (with an `await`-capable `onDrop` variant) is finally worth it — t
 better basis for that generalization than two. See
 [`12-live-map.md`](./design/ui-design/12-live-map.md) §12.4.6 for the full as-built account.
 
+**Update (Iteration 7) — not the third DOM→scene drop, but the fourth through sixth, and here's the
+decision actually taken.** Setup's map gestures (`docs/agents/tasks/iteration7/03-planet-and-base-
+placement.md` §2) landed four new DOM→scene drops at once: planet placement, the base token, the
+z-axis route's two ends, and starting-unit/transport placement — six call sites total once
+`buildDrop.ts`'s original two are counted. The *search* half — raycast the ground plane, then find
+the nearest `dropTargets` entry whose `accepts(payload)` is true within radius — was finally worth
+extracting, and is now `resolveSceneDropTarget(payload, clientX, clientY)` in
+`src/live/sceneDrop.ts`, taking an arbitrary `{ kind: DragKind; id: string }` payload rather than
+building one. `buildDrop.ts`'s two callers now delegate to it with no behavioural change —
+`buildDrop.test.ts` passing **unmodified** through the extraction commit is the proof the extraction
+is faithful. The *commit* half was deliberately **not** extracted: it differs at every one of the
+six call sites (fire-and-forget `onDrop` for the original build-tile drop and most of Setup's
+release handlers; a purely-local `setHoveredIndex` assignment with no commit at all for the
+planet/z-axis pointermove-tracking call sites; an `onDrop` whose own implementation awaits the
+submit and keeps a provisional ghost until it resolves for the planet/z-axis release handlers). Six
+data points confirm the original two-caller judgement rather than overturning it — the shared part
+of a DOM→scene drop is the search, never the commit. See
+[`14-setup-phase.md`](./design/ui-design/14-setup-phase.md) §14.3 for the full as-built account.
+
 ---
 
 ## 4. Boundaries & conventions

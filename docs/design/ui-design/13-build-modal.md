@@ -2836,4 +2836,4 @@ because a server on an older engine still sends the legacy payload.
 
 ---
 
-[← 12 · The live map](./12-live-map.md) · [Overview](../ui-design.md)
+[← 12 · The live map](./12-live-map.md) · [Overview](../ui-design.md) · [14 · The Setup phase →](./14-setup-phase.md)
