@@ -49,6 +49,7 @@ import type {
   PaymentWire,
   PlaceBase,
   PlaceOrder,
+  PlaceStartingForces,
   PlayEventCard,
   PlayerView as WirePlayerView,
   PurchaseBuildingOrModule,
@@ -475,6 +476,43 @@ export function matchDeclineBase(legal: readonly Command[]): GestureMatch {
     (c): c is DeclineBasePlacement => c['@type'] === 'DeclineBasePlacement',
   )
   return match(candidates)
+}
+
+// ── Starting forces (Iteration 7, Stream C, doc 05 §4) ───────────────────────────────────────
+//
+// The one Setup gesture that cannot submit on release (doc 05 §1): the command carries every
+// starting unit's area assignment plus the transport's route, all at once, composed locally in
+// `startingForcesStore` and submitted only once every field is filled in. This matcher does NOT
+// take loose (planet, area, route) fields the way every other matcher in this file does — it
+// takes the DRAFT COMMAND itself and finds it, verbatim, in `legal` by exact, ORDER-SENSITIVE
+// array equality. A permutation of the same multiset must NOT match: `unitAreaIndexes` is
+// index-aligned with the faction's roster (doc 05 §2), so `[0,1,2]` and `[2,1,0]` are two
+// different, non-interchangeable assignments even though they contain the same numbers.
+//
+// This is a presence check, not a rule (hookup guide §3.1): the engine enumerates the entire
+// assignment space (`areaIndexCombinations`, doc 01 §3), so a legal composition is always present
+// and an illegal one (over an area's unit limit, `GAL-BG-160`) is always absent — nothing here
+// evaluates that limit itself. Confirm (`live/hud/CommandsArea.tsx`'s `StartingForcesConfirmRow`)
+// is enabled iff this returns EXACTLY ONE candidate, and submits THAT candidate, verbatim — never
+// the draft (doc 05 §4: "submitting the server's own object keeps the 'only ever select, never
+// construct' property literally true").
+
+/** The offered command's own draft, matched against `legal` by exact field equality — see this
+ *  section's header for why this takes the whole draft rather than loose fields. */
+export function matchStartingForces(
+  legal: readonly Command[],
+  gesture: { draft: PlaceStartingForces },
+): GestureMatch {
+  const d = gesture.draft
+  return match(
+    legal.filter(
+      (c): c is PlaceStartingForces =>
+        c['@type'] === 'PlaceStartingForces' &&
+        c.transportRoute === d.transportRoute &&
+        c.unitAreaIndexes.length === d.unitAreaIndexes.length &&
+        c.unitAreaIndexes.every((a, i) => a === d.unitAreaIndexes[i]),
+    ),
+  )
 }
 
 // ── entity click → Destroy (Iteration 6, Stream F, doc 08 §2) ───────────────────────────────

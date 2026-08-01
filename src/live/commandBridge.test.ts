@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { withPayment } from 'sc-console/core'
-import type { Command, RedactedOrder, MapEntry, PlayerView as WirePlayerView, Rejection, ResourceCardId, SubmitResult, UnitId } from 'sc-console/core'
+import type { Command, RedactedOrder, MapEntry, PlaceStartingForces, PlayerView as WirePlayerView, Rejection, ResourceCardId, SubmitResult, UnitId } from 'sc-console/core'
 import type { ProjectionIndex } from './projection/projectView'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
 import {
@@ -32,6 +32,7 @@ import {
   matchRetreatDrop,
   matchRevealOrder,
   matchRevealedFollowUp,
+  matchStartingForces,
   matchUnitDrop,
   matchUseIndustrialStrategy,
   purchasableBuildingsFromLegal,
@@ -1581,5 +1582,50 @@ describe('withResolutionPayment (doc 11 §5) — substitution, never constructio
     const offered = playCard(7, 'Ghost') as unknown as Parameters<typeof withResolutionPayment>[0]
     expect(withResolutionPayment(offered, 99, 'Ghost', [{ key: AC(0), value: 1 }])).toEqual(offered)
     expect(withResolutionPayment(offered, 7, 'Siege Mode', [{ key: AC(0), value: 1 }])).toEqual(offered)
+  })
+})
+
+// ── matchStartingForces (Iteration 7, Stream C, doc 05 §4/§7) ────────────────────────────────
+
+describe('matchStartingForces', () => {
+  const psf = (unitAreaIndexes: number[], transportRoute: number) =>
+    cmd({ '@type': 'PlaceStartingForces', player: 'p1', unitAreaIndexes, transportRoute })
+  const draftOf = (unitAreaIndexes: number[], transportRoute: number) =>
+    psf(unitAreaIndexes, transportRoute) as unknown as PlaceStartingForces
+
+  it('matches the one legal candidate that is EXACTLY equal to the draft', () => {
+    const legal = [psf([0, 1, 2], 7), psf([1, 0, 2], 7)]
+    const m = matchStartingForces(legal, { draft: draftOf([0, 1, 2], 7) })
+    expect(m.candidates).toEqual([legal[0]])
+  })
+
+  it('a PERMUTATION of the same multiset does NOT match — order-sensitive equality', () => {
+    const legal = [psf([1, 0, 2], 7)] // same numbers, different order than the draft below
+    const m = matchStartingForces(legal, { draft: draftOf([0, 1, 2], 7) })
+    expect(m.candidates).toEqual([])
+  })
+
+  it('a differing transportRoute ⇒ empty', () => {
+    const legal = [psf([0, 1, 2], 8)]
+    const m = matchStartingForces(legal, { draft: draftOf([0, 1, 2], 7) })
+    expect(m.candidates).toEqual([])
+  })
+
+  it('a wrong unitAreaIndexes LENGTH ⇒ empty', () => {
+    const legal = [psf([0, 1], 7)]
+    const m = matchStartingForces(legal, { draft: draftOf([0, 1, 2], 7) })
+    expect(m.candidates).toEqual([])
+  })
+
+  it('ignores non-PlaceStartingForces commands in the legal set', () => {
+    const legal = [cmd({ '@type': 'MoveUnit', player: 'p1' })]
+    const m = matchStartingForces(legal, { draft: draftOf([0, 1, 2], 7) })
+    expect(m.candidates).toEqual([])
+  })
+
+  it('needsConfirm is true — PlaceStartingForces declares an editable aspect', () => {
+    const legal = [psf([0, 1, 2], 7)]
+    const m = matchStartingForces(legal, { draft: draftOf([0, 1, 2], 7) })
+    expect(m.needsConfirm).toBe(true)
   })
 })
