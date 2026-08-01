@@ -501,6 +501,29 @@ export interface PlanetBase {
 }
 
 /**
+ * [Iteration 7, Stream C, doc 05 §2] One row of the viewer's own faction's starting-unit roster,
+ * in the catalog's own order — computed live-side (`live/liveReact.ts`'s `useStartingForcesRoster`)
+ * via `sc-console/core`'s `startingForcesRows`, never re-derived here: `hud/**` may not import
+ * `sc-console/core` at all (`importBoundary.test.ts`), so this small ui-local row shape is what
+ * crosses that boundary, exactly the way `PlanetInHand` below crosses it for a drawn planet.
+ * `rosterIndex` is the join key of the whole starting-forces feature — it is `PlaceStartingForces
+ * .unitAreaIndexes`' own index, so it must never be re-sorted or de-duplicated by `unitDefId`
+ * (`startingForcesStore.ts`'s header has the full reasoning). Both `live/**` (which builds this
+ * row) and `hud/setup/**` (which renders it) may import this type — it lives here, not in either
+ * of theirs, for exactly that reason.
+ */
+export interface StartingForcesRosterRow {
+  /** Index into `PlaceStartingForces.unitAreaIndexes` — this row's position in
+   *  `startingForcesRows`' own return array, i.e. the roster's catalog order. */
+  rosterIndex: number
+  /** The wire `UnitDefId` (`StartingForcesRow.unitDef`) — resolves the board/staging model via
+   *  `scene/map/tokens/unitModelFor`, exactly like every other wire-contract unit id in this repo. */
+  unitDefId: string
+  /** The printed unit name (`CatalogIndex.unitName`), already resolved — never re-looked-up. */
+  label: string
+}
+
+/**
  * [Iteration 7, Stream 0, doc 01 §4 Gap 2] One planet drawn (`GAL-BG-070`) and not yet placed —
  * `LocalPlayerState.planetsInHand`'s entry shape. The map projection deliberately EXCLUDES a
  * held-in-hand planet from `PlanetState` (`projectView.ts`'s `state.planets` loop `continue`s

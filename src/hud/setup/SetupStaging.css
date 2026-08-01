@@ -95,6 +95,27 @@
   background: rgba(255, 255, 255, 0.08);
 }
 
+/* [Iteration 7, Stream C, doc 05 §1] Roster unit / transport tiles — mirror `.setup-staging__tile
+ * --base`'s plain-token look (no art, fixed-height, centred label). `--placed` dims a tile that
+ * has an in-progress board assignment (still draggable — re-dragging reassigns, releasing off any
+ * target unassigns, `SetupStaging.tsx`'s own header). */
+.setup-staging__tile--unit,
+.setup-staging__tile--transport {
+  height: 64px;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.setup-staging__tile--placed {
+  opacity: 0.55;
+  border-color: rgba(58, 208, 176, 0.6);
+}
+
+.setup-staging__tile-badge {
+  font-size: 9px;
+  color: #3ad0b0;
+}
+
 /* The imperative drag chip (mirrors BuildOverlay.css's `.build-drag-ghost`) — positioned via
  * `style.transform` on every pointermove, never a React-state-driven `top`/`left`. Rendered as a
  * SIBLING of the staging `<Modal>` (see SetupStaging.tsx's header for why), so `position: fixed`

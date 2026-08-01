@@ -19,10 +19,12 @@ import type { DropTarget, DragPayload } from '../dnd/types'
 import type { AreaSnap } from './areas'
 import { planetLocalToWorld, worldToPlanetLocal } from './areas'
 import {
+  commitSetupUnitDrop,
   handleSetupAreaClick,
   liveAcceptsBuildDrop,
   liveAcceptsLiftBaseDrop,
   liveAcceptsSetupBaseDrop,
+  liveAcceptsSetupUnitDrop,
   liveAcceptsUnitDrop,
   liveModeActive,
   submitBuildDrop,
@@ -34,6 +36,7 @@ import {
   useBuildDropHighlight,
   useIsLiveMode,
   useSetupBaseDropHighlight,
+  useSetupUnitDropHighlight,
   useUnitDropHighlight,
 } from '../../live/liveReact'
 import type { ThreeEvent } from '@react-three/fiber'
@@ -71,7 +74,12 @@ function AreaDropTarget({
   // either (a Setup staging drag, a DOM build drag and a scene unit drag are mutually exclusive
   // gestures), so all three keep sharing `DROP_HIGHLIGHT_COLOR`.
   const setupBaseHighlight = useSetupBaseDropHighlight(planetId, area.index)
-  const highlight = buildHighlight || unitHighlight || setupBaseHighlight
+  // [Iteration 7, Stream C, doc 05 §4] The Setup starting-forces unit-drag sibling — highlights
+  // while a DOM drag out of `SetupStaging.tsx` is over a legal area for the dragged roster index.
+  // Mutually exclusive with the other three (a Setup DOM drag, a build-tile DOM drag, and a scene
+  // unit drag can never be in progress at the same time), so sharing DROP_HIGHLIGHT_COLOR is safe.
+  const setupUnitHighlight = useSetupUnitDropHighlight(planetId, area.index)
+  const highlight = buildHighlight || unitHighlight || setupBaseHighlight || setupUnitHighlight
 
   const target = useMemo<DropTarget>(() => {
     const anchor = planetLocalToWorld(area.local, { x: world.x, z: world.z }, rotationY)
@@ -94,6 +102,9 @@ function AreaDropTarget({
         // area onto an area of the planet its pending decision names. Additive: the pre-existing
         // area CLICK path (`onAreaClick` below) is untouched and still submits the same command.
         if (p.kind === 'setupBase') return liveAcceptsSetupBaseDrop(planetId, area.index)
+        // [Iteration 7, Stream C, doc 05 §4] A starting-forces roster unit — `p.id` is the roster
+        // index as a plain string (`SetupStaging.tsx`'s own chip-building comment explains why).
+        if (p.kind === 'setupUnit') return liveAcceptsSetupUnitDrop(Number(p.id), planetId, area.index)
         return liveAcceptsUnitDrop(p, planetId, area.index)
       },
       onDrop: (p: DragPayload) => {
@@ -101,6 +112,14 @@ function AreaDropTarget({
           // A build-tile drop only ever exists in live mode (BuildableUnits gates draggability
           // off mapLive) — `liveModeActive()` here is belt-and-braces, mirroring the unit path.
           if (liveModeActive()) submitBuildDrop(p.id, planetId, area.index)
+          return
+        }
+        if (p.kind === 'setupUnit') {
+          // [Iteration 7, Stream C, doc 05 §1] Local composition only — NO command is submitted on
+          // this drop (`startingForcesStore.assign`); the one submit is the Commands-bar Confirm
+          // row (`liveGestures.submitStartingForces`). `liveModeActive()` here is belt-and-braces —
+          // this payload kind is only ever produced by a live-only DOM drag.
+          if (liveModeActive()) commitSetupUnitDrop(Number(p.id), planetId, area.index)
           return
         }
         if (p.kind === 'base') {

@@ -56,6 +56,18 @@ import { setupFrameInfo, type SetupFrameInfo } from './setupFrameFlow'
 import { liveAcceptsSetupBaseDrop } from './liveGestures'
 import { useSetupPlacementStore } from '../state/setupPlacementStore'
 
+// [Iteration 7, Stream C, doc 05 §3/§4/§5] Own import block, own section at the bottom of this
+// file — added ADDITIVELY per this file's append-only rule while Streams A/B edit concurrently.
+import { useEffect, useRef } from 'react'
+import { startingForcesRows } from 'sc-console/core'
+import type { PlaceStartingForces } from 'sc-console/core'
+import { matchStartingForces } from './commandBridge'
+import { basePlanetUiId } from './setupForces'
+import { liveAcceptsSetupUnitDrop, liveAcceptsSetupTransportDrop } from './liveGestures'
+import { useStartingForcesStore } from '../state/startingForcesStore'
+import { useSetupForcesDragStore } from './setupForcesDragStore'
+import type { SetupStep, StartingForcesRosterRow } from '../engine/types'
+
 /** True when the map is in live mode — a reactive subscription for scene components that need to
  *  switch behavior/affordances (mock renders identically when this is false). */
 export function useIsLiveMode(): boolean {
@@ -510,4 +522,154 @@ export function useSetupBaseDropHighlight(uiPlanetId: string, areaIndex: number)
   useLiveLegalSeq()
   if (dragging?.kind !== 'setupBase') return false
   return liveAcceptsSetupBaseDrop(uiPlanetId, areaIndex)
+}
+
+// ── Setup: starting forces (Iteration 7, Stream C, doc 05 §2/§3/§4/§5) ───────────────────────
+// APPEND-ONLY section — this file's standing rule; own imports above, own hooks below. Never edit
+// a neighbouring hook (Streams A/B add their own the same way).
+
+const EMPTY_ROSTER: readonly StartingForcesRosterRow[] = []
+
+/** Placeholder command used ONLY to drive `startingForcesRows`' `unitAreaIndexes[index] ?? 0` read
+ *  (see that function's own doc comment) when no real draft/candidate exists yet — every field but
+ *  `unitAreaIndexes`' LENGTH is irrelevant to a roster LISTING (the area assignment it would report
+ *  per row is discarded; only `unitDef`/`label` are read here), and an empty array degrades safely
+ *  through the `?? 0` fallback. Never used for anything that reads `areaIndex`. */
+function rosterListingStub(player: string): PlaceStartingForces {
+  return { '@type': 'PlaceStartingForces', player, unitAreaIndexes: [], transportRoute: 0 } as unknown as PlaceStartingForces
+}
+
+/**
+ * The viewer's own faction's starting-unit roster, in the catalog's own order — the ui-local
+ * `StartingForcesRosterRow[]` `hud/setup/setupStagingModel.ts`'s `setupStagingItems` needs (doc 05
+ * §2, milestone C.1). Reads `sc-console/core`'s `startingForcesRows` directly (never a bespoke
+ * roster read — doc 01 §3.5), using the store's own seeded `draft` when one exists (so the SAME
+ * roster identity is reported before/after seeding) and an inert listing-only stub otherwise (see
+ * {@link rosterListingStub}). `[]` outside live mode or before the first projection — mirrors every
+ * other live-only hook in this file's empty-in-mock contract.
+ */
+export function useStartingForcesRoster(): readonly StartingForcesRosterRow[] {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  const draft = useStartingForcesStore((s) => s.draft)
+  if (!live || !wireView) return EMPTY_ROSTER
+  const catalog = getLiveSession()?.catalog
+  const cmd = draft ?? rosterListingStub(wireView.player)
+  const rows = startingForcesRows(cmd, wireView, catalog)
+  if (rows.length === 0) return EMPTY_ROSTER
+  return rows.map((r, i) => ({ rosterIndex: i, unitDefId: r.unitDef, label: r.label }))
+}
+
+/** The ui planet id of the viewer's own base, or `undefined` when they have none yet (doc 05 §2's
+ *  "no base yet ⇒ no candidates ⇒ the staging shows nothing" — this is the presence check that
+ *  drives it). `undefined` outside live mode too. */
+export function useBasePlanetUiId(): string | undefined {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  if (!live || !wireView) return undefined
+  return basePlanetUiId(wireView)
+}
+
+/**
+ * `startingForcesStore`'s lifecycle effects (doc 05 §3's "Lifecycle"): `clear()` on any OBSERVED
+ * change of `SetupFrame.step`, and `seed()` once `PLACE_STARTING_FORCES` opens with no draft yet
+ * and a legal `PlaceStartingForces` candidate exists to seed from. Mounted from `hud/setup/
+ * SetupStaging.tsx` (alongside its existing `useSetupFrame()` call) — that component is mounted
+ * UNCONDITIONALLY whenever live mode is active (`HudOverlay`'s own contract, doc 03 §3's header),
+ * so this effect is alive for every step transition without needing its own mount point.
+ *
+ * Returns nothing — this hook exists purely for its effects, exactly like `BuildOverlay.tsx`'s own
+ * `handleBuildStepChange` effect (that file's header is the precedent for "clear on step change,
+ * not on button click").
+ */
+export function useStartingForcesLifecycle(): void {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  const legal = useLiveStore((s) => s.legal)
+  const step = live && wireView ? (setupFrameInfo(wireView)?.step ?? null) : null
+
+  const prevStepRef = useRef<SetupStep | null | 'unset'>('unset')
+  useEffect(() => {
+    // Seeded with the sentinel 'unset' (never a real step) so the FIRST observed step never reads
+    // as "changed from nothing" and clears a store that was already empty — mirrors
+    // `BuildOverlay.tsx`'s own `prevPageRef` seeding note for the identical reason.
+    if (prevStepRef.current !== 'unset' && prevStepRef.current !== step) {
+      useStartingForcesStore.getState().clear()
+    }
+    prevStepRef.current = step
+  }, [step])
+
+  useEffect(() => {
+    if (step !== 'PLACE_STARTING_FORCES' || !legal) return
+    if (useStartingForcesStore.getState().draft) return
+    const candidate = legal.find((c): c is PlaceStartingForces => c['@type'] === 'PlaceStartingForces')
+    if (candidate) useStartingForcesStore.getState().seed(candidate)
+  }, [step, legal])
+}
+
+/** Whether area `(uiPlanetId, areaIndex)` should ring-highlight during an in-progress starting-
+ *  unit drag — the `useBuildDropHighlight` shape, keyed off `setupForcesDragStore` (a DOM drag)
+ *  instead of `buildDragStore`. Recomputes on the drag starting/ending, on a legal-cache refresh,
+ *  and on any `startingForcesStore` change (assigning/unassigning a SIBLING roster index tightens
+ *  or loosens every other area's highlight — doc 05 §4's "partial-consistency filter"). */
+export function useSetupUnitDropHighlight(uiPlanetId: string, areaIndex: number): boolean {
+  const active = useSetupForcesDragStore((s) => s.active)
+  useLiveLegalSeq()
+  useStartingForcesStore((s) => s.placed)
+  useStartingForcesStore((s) => s.transportUiRoute)
+  if (!active || active.kind !== 'unit') return false
+  return liveAcceptsSetupUnitDrop(active.rosterIndex, uiPlanetId, areaIndex)
+}
+
+/** The transport's sibling of {@link useSetupUnitDropHighlight}, over a route snappoint. */
+export function useSetupTransportDropHighlight(uiRouteId: string): boolean {
+  const active = useSetupForcesDragStore((s) => s.active)
+  useLiveLegalSeq()
+  useStartingForcesStore((s) => s.placed)
+  if (!active || active.kind !== 'transport') return false
+  return liveAcceptsSetupTransportDrop(uiRouteId)
+}
+
+/** The Commands-bar `StartingForcesConfirmRow`'s whole display/enablement contract (doc 05 §5):
+ *  whether the row should render at all, the "N of M placed" count, and the ONE legal candidate to
+ *  submit once `matchStartingForces` narrows to exactly one — `null` until then, which is what
+ *  keeps the row disabled. `visible` is a presence check over `legal` (D1), mirroring every other
+ *  Setup affordance in this repo: "this seat has candidates" is the turn/readiness signal, never a
+ *  guess about whose turn it is. */
+export interface StartingForcesConfirmInfo {
+  visible: boolean
+  placedCount: number
+  totalCount: number
+  candidate: PlaceStartingForces | null
+}
+
+const NOT_VISIBLE: StartingForcesConfirmInfo = { visible: false, placedCount: 0, totalCount: 0, candidate: null }
+
+export function useStartingForcesConfirm(): StartingForcesConfirmInfo {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  const legal = useLiveStore((s) => s.legal)
+  const draft = useStartingForcesStore((s) => s.draft)
+  const placed = useStartingForcesStore((s) => s.placed)
+  const transportUiRoute = useStartingForcesStore((s) => s.transportUiRoute)
+  if (!live || !wireView || !legal) return NOT_VISIBLE
+  const step = setupFrameInfo(wireView)?.step
+  if (step !== 'PLACE_STARTING_FORCES') return NOT_VISIBLE
+  const hasCandidates = legal.some((c) => c['@type'] === 'PlaceStartingForces')
+  if (!hasCandidates) return NOT_VISIBLE
+  if (!draft) return { visible: true, placedCount: 0, totalCount: 0, candidate: null }
+  const totalCount = draft.unitAreaIndexes.length
+  // Require every roster index actually PLACED and the transport actually CHOSEN (this store's own
+  // local truth — doc 05 §3) BEFORE even asking whether the draft matches a legal candidate. The
+  // seeded draft's `transportRoute` is itself a real, legal value (it came from an offered
+  // candidate) — without this guard, a player who has placed every unit but never touched the
+  // transport tile could see Confirm enable on the strength of a route they never chose, which
+  // would silently disagree with the staging area's own "transport still unplaced" tile.
+  const everythingLocallyAssigned = placed.size === totalCount && transportUiRoute !== null
+  let candidate: PlaceStartingForces | null = null
+  if (everythingLocallyAssigned) {
+    const { candidates } = matchStartingForces(legal, { draft })
+    if (candidates.length === 1) candidate = candidates[0] as PlaceStartingForces
+  }
+  return { visible: true, placedCount: placed.size, totalCount, candidate }
 }

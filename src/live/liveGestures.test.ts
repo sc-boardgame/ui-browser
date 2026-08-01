@@ -72,6 +72,9 @@ import { GRID_SPACING } from '../scene/constants'
 import { useChooserStore } from './hud/chooserStore'
 import { useRetreatPickerStore } from './hud/retreatPickerStore'
 import { useLiveToastStore } from './hud/liveToasts'
+// [Iteration 7, Stream C, doc 05 §7] Own import block for the starting-forces submit test.
+import { submitStartingForces } from './liveGestures'
+import { useStartingForcesStore } from '../state/startingForcesStore'
 
 const u = (type: string, index: number): UnitId => ({ owner: 'p1', type, index })
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
@@ -3135,5 +3138,97 @@ describe('Setup base drag (Iteration 7, doc 03 §6) — additive to the shipped 
 
     expect(handleSetupAreaClick('tarsonis', 1)).toBe(true)
     expect(useChooserStore.getState().request?.candidates).toHaveLength(2)
+  })
+})
+
+// ── submitStartingForces (Iteration 7, Stream C, doc 05 §5/§7) ───────────────────────────────
+
+describe('submitStartingForces — the gesture-owned starting-forces Confirm submit', () => {
+  const psf = (unitAreaIndexes: number[], transportRoute: number) =>
+    cmd({ '@type': 'PlaceStartingForces', player: 'p1', unitAreaIndexes, transportRoute })
+
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    useStartingForcesStore.getState().clear()
+    setLiveSession(null)
+  })
+
+  it('submits verbatim (never the draft) exactly once, and does NOT open the console confirm', async () => {
+    const offered = psf([0, 1, 2], 7)
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+    useStartingForcesStore.getState().seed(offered as never)
+
+    submitStartingForces()
+    await Promise.resolve()
+    await Promise.resolve() // the async IIFE inside submitStartingForces
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(offered) // same object identity as the offered candidate
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+    expect(useConsoleStore.getState().open).toBe(false)
+  })
+
+  it('clears startingForcesStore on a successful submit', async () => {
+    const offered = psf([0, 1, 2], 7)
+    const { session } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+    useStartingForcesStore.getState().seed(offered as never)
+    useStartingForcesStore.getState().assign(0, 0)
+
+    submitStartingForces()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(useStartingForcesStore.getState().draft).toBeNull()
+    expect(useStartingForcesStore.getState().placed.size).toBe(0)
+  })
+
+  it('a rejection leaves startingForcesStore untouched (doc 05 §6 — the player keeps their work)', async () => {
+    const offered = psf([0, 1, 2], 7)
+    const rejection = { '@kind': 'AreaUnitLimitExceeded', rule: 'GAL-BG-160' } as unknown as Rejection
+    const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+    useStartingForcesStore.getState().seed(offered as never)
+    useStartingForcesStore.getState().assign(0, 0)
+
+    submitStartingForces()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(useStartingForcesStore.getState().draft).not.toBeNull()
+    expect(useStartingForcesStore.getState().placed.size).toBe(1)
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('is a no-op when the draft does not match exactly one legal candidate (belt-and-braces — the row is disabled)', async () => {
+    const legalCandidate = psf([0, 1, 2], 7)
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([legalCandidate], 1, 'p1')
+    // Seed from a DIFFERENT candidate than what's currently legal (simulating a partial/mismatched
+    // draft) — matchStartingForces finds nothing.
+    useStartingForcesStore.getState().seed(psf([1, 0, 2], 7) as never)
+
+    submitStartingForces()
+    await Promise.resolve()
+
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('is a no-op when there is no draft at all', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([psf([0, 1, 2], 7)], 1, 'p1')
+
+    submitStartingForces()
+    await Promise.resolve()
+
+    expect(submit).not.toHaveBeenCalled()
   })
 })

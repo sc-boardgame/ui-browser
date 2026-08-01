@@ -50,6 +50,10 @@ import type { CardId, Command, UseSpecializedStrategy } from 'sc-console/core'
 import { useCommandsAreaEntries } from '../liveReact'
 import { liveLabelCtx, submitAndReport, submitStrategyChoice } from '../liveGestures'
 import { commandsAreaVisibility } from '../commandsArea'
+// [Iteration 7, Stream C, doc 05 §5] Own imports for the gesture-owned starting-forces Confirm
+// row — added ADDITIVELY; nothing above this line is touched.
+import { useStartingForcesConfirm } from '../liveReact'
+import { submitStartingForces } from '../liveGestures'
 import './CommandsArea.css'
 
 function CommandRow({ cmd }: { cmd: Command }) {
@@ -140,6 +144,35 @@ function StrategyCardSetRow({ cmd }: { cmd: UseSpecializedStrategy }) {
   )
 }
 
+/**
+ * StartingForcesConfirmRow — the gesture-owned Commands-bar row for `PlaceStartingForces` (doc 05
+ * §5), rendered independently of `commandsAreaEntries`/`legal` (unlike every `CommandsAreaRow`
+ * above): `PlaceStartingForces` stays excluded from `COMMANDS_AREA_TIERS` on purpose
+ * (`commandsArea.ts`'s updated exclusion reason) because a bar entry sourced from `legal` would
+ * mean "submit a server-enumerated candidate verbatim as a button" — exactly what must NOT happen
+ * here (doc 05 §4). This row instead reads `startingForcesStore`'s own in-progress composition via
+ * `useStartingForcesConfirm()` and drives `liveGestures.submitStartingForces()` directly.
+ *
+ * Disabled with a "N of M units placed" count until `matchStartingForces` (inside the hook)
+ * narrows to exactly one legal candidate — i.e. until every roster unit AND the transport are
+ * assigned to something the server actually offers. Clicking submits THAT candidate, verbatim,
+ * through a path that does NOT go through `submitAndReport`'s editable-command redirect (see
+ * `submitStartingForces`'s own doc comment for why, mirroring `submitStrategyChoice`'s precedent).
+ */
+function StartingForcesConfirmRow({ info }: { info: { placedCount: number; totalCount: number; candidate: unknown } }) {
+  const disabled = info.candidate === null
+  return (
+    <button
+      type="button"
+      className="live-commands__row"
+      disabled={disabled}
+      onClick={() => submitStartingForces()}
+    >
+      Confirm starting forces ({info.placedCount} of {info.totalCount} units placed)
+    </button>
+  )
+}
+
 /** Dispatch a `legal` entry to its row component — every type except `UseSpecializedStrategy` is
  *  the plain `CommandRow` shape (doc 07 §7's "there is no third shape"); `UseSpecializedStrategy`
  *  is the one exception the Strategy-family bend introduces (M11). */
@@ -150,8 +183,13 @@ function CommandsAreaRow({ cmd }: { cmd: Command }) {
 
 export function CommandsArea() {
   const { prompted, common } = useCommandsAreaEntries()
-  const { visible, tier2Available } = commandsAreaVisibility({ prompted, common })
+  const { visible: tiersVisible, tier2Available } = commandsAreaVisibility({ prompted, common })
   const [expanded, setExpanded] = useState(false)
+  // [Iteration 7, Stream C, doc 05 §5] The gesture-owned row's own visibility/enablement — see
+  // `StartingForcesConfirmRow`'s own doc comment for why this is NOT sourced from
+  // `commandsAreaEntries`/`legal` the way `prompted`/`common` are.
+  const startingForces = useStartingForcesConfirm()
+  const visible = tiersVisible || startingForces.visible
 
   // Collapse automatically once the toggle disappears, so a later, unrelated re-appearance of
   // Tier 2 never starts pre-expanded (doc 07 §5's "collapse automatically when the bar goes
@@ -170,6 +208,11 @@ export function CommandsArea() {
           {prompted.map((cmd, i) => (
             <CommandsAreaRow key={`prompted-${i}`} cmd={cmd} />
           ))}
+        </div>
+      )}
+      {startingForces.visible && (
+        <div className="live-commands__tier live-commands__tier--prompted">
+          <StartingForcesConfirmRow info={startingForces} />
         </div>
       )}
       {expanded && common.length > 0 && (
