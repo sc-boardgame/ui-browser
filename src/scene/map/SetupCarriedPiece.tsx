@@ -23,7 +23,21 @@
  * All five from the components the BOARD itself renders — no new art path, no second loader:
  *  - planet    → `<PlanetModel>` (the `World*.obj` variant + the same `planetsMeta.faceArt`
  *                texture `<Planet>` wears), translucent so the placement ghosts under it stay
- *                readable — the one thing the old faint disc did get right.
+ *                readable — the one thing the old faint disc did get right. Drawn at the SELECTED
+ *                candidate's own orientation — see the note below.
+ *
+ * ## The carried planet's orientation is SELECTED, never computed
+ *
+ * The mousewheel-rotate feature (iteration 7 follow-up) turns a wheel notch into a step to the next
+ * candidate sharing the hovered ghost's grid cell — a SELECTION among the server's offered
+ * `PlacePlanet`s, never a client-side angle (`live/setupPlacementCycle.ts`'s header). `hoveredIndex`
+ * IS that selection, so the carried planet reads its rotation from exactly the same place the
+ * highlighted ghost does: `candidates[hoveredIndex].rotationY`, the value
+ * `setupPlacementGhosts` derived from that candidate's own `quarterTurns`. The piece under the
+ * cursor and the ghost it will snap into therefore cannot disagree about which way it faces, which
+ * is the whole point of the wheel. With NO candidate selected (pointer off every ghost, or the
+ * empty-map board-wide case) there is nothing offered to read and the planet is drawn at its
+ * PRINTED orientation — no rotation applied at all, rather than a guessed one.
  *  - base      → `<BaseMarker>` with no `planetId`/`baseUiId`, which is exactly how `DragLayer`
  *                already renders a floating copy of a base: inert, no drag handler of its own.
  *  - unit      → `<UnitModel>` via `unitModelFor`, the same resolution `BuildPlacementLayer` uses
@@ -83,6 +97,10 @@ export function SetupCarriedPiece() {
   // continuous position is the module ref read in `useFrame` below.
   const placementDrag = useSetupPlacementStore((s) => s.dragging)
   const forcesDrag = useSetupForcesDragStore((s) => s.active)
+  // The wheel-rotate selection (and the plain hover that seeds it) — discrete: it changes a
+  // handful of times per drag, exactly as `SetupPlacementLayer`'s own subscription to it does.
+  const candidates = useSetupPlacementStore((s) => s.candidates)
+  const hoveredIndex = useSetupPlacementStore((s) => s.hoveredIndex)
   const players = useGameStore((s) => s.players)
   const localPlayerId = useGameStore((s) => s.localPlayerId)
   const planetsMeta = useGameStore((s) => s.catalog.planetsMeta)
@@ -118,7 +136,13 @@ export function SetupCarriedPiece() {
           a piece still loading must never suspend the whole map mid-drag. */}
       <Suspense fallback={null}>
         {placementDrag?.kind === 'setupPlanet' && (
-          <CarriedPlanet uiPlanetId={placementDrag.id} planetsMeta={planetsMeta} />
+          <CarriedPlanet
+            uiPlanetId={placementDrag.id}
+            planetsMeta={planetsMeta}
+            // The SELECTED candidate's own rotation — never an angle computed here. `?? 0` is "no
+            // candidate selected ⇒ no rotation", not a default guess (see this file's header).
+            rotationY={(hoveredIndex !== null ? candidates[hoveredIndex]?.rotationY : undefined) ?? 0}
+          />
         )}
         {placementDrag?.kind === 'setupBase' && <BaseMarker leaderSlug={leaderSlug} position={{ x: 0, z: 0 }} />}
         {placementDrag?.kind === 'setupZAxis' && (
@@ -145,15 +169,23 @@ export function SetupCarriedPiece() {
 function CarriedPlanet({
   uiPlanetId,
   planetsMeta,
+  rotationY,
 }: {
   uiPlanetId: string
   planetsMeta: ReturnType<typeof useGameStore.getState>['catalog']['planetsMeta']
+  /** The rotation of the candidate currently SELECTED (hovered, or stepped to with the wheel) —
+   *  `PlacementGhost.rotationY`, read from the store by the caller. `0` when none is selected. */
+  rotationY: number
 }) {
   const manifest = PLANET_MANIFEST_BY_ID.get(uiPlanetId)
   const faceArt = planetsMeta[planetId(uiPlanetId)]?.faceArt
   const directions = useMemo<Direction[]>(() => [...(manifest?.directions ?? [])], [manifest])
   if (!manifest || !faceArt) return null
-  return <PlanetModel directions={directions} faceArt={faceArt} opacity={CARRIED_PLANET_OPACITY} />
+  return (
+    <group rotation={[0, rotationY, 0]}>
+      <PlanetModel directions={directions} faceArt={faceArt} opacity={CARRIED_PLANET_OPACITY} />
+    </group>
+  )
 }
 
 /** The carried starting-forces unit. `unitDefId` is the WIRE id (`StartingForcesRosterRow`), so it

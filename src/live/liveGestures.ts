@@ -94,6 +94,11 @@ import { resolveSceneDropTarget } from './sceneDrop'
 import { getLiveCameraController } from './cameraRegistry'
 import { deriveSetupPlacementGhosts } from './setupPlacementGhosts'
 import { matchPlacePlanet } from './commandBridge'
+// [Iteration 7 follow-up — mousewheel rotate, requested after a live playtest] Own import line,
+// added additively alongside the doc 03 §4/§5 planet-ghost machinery below. `cycleCandidateIndex`
+// is the pure "which offered candidate does this wheel notch select" decision — see that module's
+// header for why this is a selection among `setupPlanetCandidates`, never a computed rotation.
+import { candidateGridKey, cycleCandidateIndex } from './setupPlacementCycle'
 // [Iteration 7, Stream C, doc 05] Own import block, own section at the bottom of this file — added
 // ADDITIVELY per this file's append-only rule while Streams A/B edit concurrently; no existing
 // import line touched.
@@ -1584,7 +1589,52 @@ export function trackSetupPlacementPointer(clientX: number, clientY: number): vo
   const index = hit
     ? store.candidates.findIndex((g) => setupGhostTargetId(g.key) === hit.target.id)
     : -1
-  store.setHoveredIndex(index >= 0 ? index : null)
+  if (index < 0) {
+    store.setHoveredIndex(null)
+    return
+  }
+  // [Iteration 7 follow-up, mousewheel-rotate] Several candidates can share the SAME grid cell
+  // (`setupPlacementCycle.ts`'s header) and therefore the SAME registered target's `worldAnchor` —
+  // the nearest-target search above always resolves ties to the SAME one of them
+  // (`resolveSceneDropTarget`'s comparison is `<`, not `<=`, so the first-registered target wins
+  // every time, independent of where in its snap radius the cursor sits). If this function always
+  // overwrote `hoveredIndex` with that search result, a `handleSetupPlacementWheel` selection would
+  // be wiped out by the very next `pointermove` — including the jitter a real scroll gesture
+  // produces with a real hand. So: only reset `hoveredIndex` when the search's target names a
+  // DIFFERENT grid cell than the one currently selected; moving within the current cell's group
+  // (a wheel cycle) is left alone.
+  const current = store.hoveredIndex !== null ? store.candidates[store.hoveredIndex] : undefined
+  const hitGhost = store.candidates[index]
+  if (current && hitGhost && candidateGridKey(current.grid) === candidateGridKey(hitGhost.grid)) {
+    return
+  }
+  store.setHoveredIndex(index)
+}
+
+/**
+ * Wheel input during a Setup PLANET drag (the mousewheel-rotate feature, requested after a live
+ * playtest). Each notch steps `hoveredIndex` to the next/previous candidate sharing the hovered
+ * ghost's grid cell (`cycleCandidateIndex` — a SELECTION among `setupPlanetCandidates`, never a
+ * computed rotation: see `setupPlacementCycle.ts`'s header). Returns whether the wheel notch was
+ * consumed by the drag — `true` for the ENTIRE duration of a `'setupPlanet'` drag, regardless of
+ * whether there was anything to cycle to, so the caller (`usePanZoom.ts`'s wheel handler) knows to
+ * skip the map zoom even when nothing is hovered (off-ghost, or the empty-map board-wide case) or
+ * the hovered candidate has no sibling. "Disable zoom while a planet is dragged" applies to the
+ * whole drag, not just the moments a cycle actually happens.
+ *
+ * Gated at the entry point like every other live gesture (mock mode has no Setup gesture at all —
+ * mirrors `releaseSetupPlacementDrag`'s identical guard): in mock mode this returns `false`
+ * unconditionally, so the wheel zooms exactly as it always has.
+ */
+export function handleSetupPlacementWheel(deltaY: number): boolean {
+  if (!liveModeActive()) return false
+  const store = useSetupPlacementStore.getState()
+  if (store.dragging?.kind !== 'setupPlanet') return false
+  if (store.hoveredIndex !== null) {
+    const next = cycleCandidateIndex(store.candidates, store.hoveredIndex, deltaY > 0 ? 1 : -1)
+    store.setHoveredIndex(next)
+  }
+  return true
 }
 
 /**

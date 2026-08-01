@@ -32,6 +32,7 @@ import {
   handleFactionCardClick,
   handleOrderStackClick,
   handleSetupAreaClick,
+  handleSetupPlacementWheel,
   handleTransportClick,
   handleUnitEntityClick,
   liveAcceptsBuildDrop,
@@ -82,6 +83,16 @@ import { useLiveToastStore } from './hud/liveToasts'
 // [Iteration 7, Stream C, doc 05 §7] Own import block for the starting-forces submit test.
 import { submitStartingForces } from './liveGestures'
 import { useStartingForcesStore } from '../state/startingForcesStore'
+// [Closing pass — iteration7 audit-flagged test gap] Own import block for the unit/transport
+// DOM->scene drop wrapper tests (doc 05 §4). Additive only — nothing above this line is touched.
+import {
+  commitSetupTransportDrop,
+  commitSetupUnitDrop,
+  liveAcceptsSetupTransportDrop,
+  liveAcceptsSetupUnitDrop,
+  unassignSetupTransport,
+  unassignSetupUnit,
+} from './liveGestures'
 
 const u = (type: string, index: number): UnitId => ({ owner: 'p1', type, index })
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
@@ -2818,7 +2829,12 @@ const placePlanetOn = (existingSide: string, newSide: string) =>
 const firstPlanet = cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'halcyon', attachment: null })
 
 /** Register the ghost drop targets the way `SetupPlacementLayer` does, at the ghosts' own world
- *  cells, and return the ids so a test can clean up. */
+ *  cells, and return the ids so a test can clean up. `onDrop` mirrors the production ghost's own —
+ *  submit whatever `hoveredIndex` currently names, falling back to this literal ghost — so a test
+ *  exercising `handleSetupPlacementWheel` through a real release sees the same behaviour a browser
+ *  would (see `SetupPlacementLayer.tsx`'s `SetupGhost` for why this indirection exists: several
+ *  ghosts can share one `worldAnchor`, and the nearest-target search always resolves ties to the
+ *  same one of them). */
 function registerGhostTargets(uiPlanetId: string): string[] {
   const ids: string[] = []
   for (const ghost of useSetupPlacementStore.getState().candidates) {
@@ -2829,7 +2845,11 @@ function registerGhostTargets(uiPlanetId: string): string[] {
       kind: 'slot',
       worldAnchor: { x: ghost.grid.x * GRID_SPACING, y: 0, z: ghost.grid.z * GRID_SPACING },
       accepts: (p) => p.kind === 'setupPlanet' && p.id === uiPlanetId,
-      onDrop: () => submitSetupPlanetGhost(ghost.key),
+      onDrop: () => {
+        const store = useSetupPlacementStore.getState()
+        const selected = store.hoveredIndex !== null ? store.candidates[store.hoveredIndex] : undefined
+        submitSetupPlanetGhost(selected?.key ?? ghost.key)
+      },
     })
   }
   return ids
@@ -3079,6 +3099,229 @@ describe('Setup planet placement — begin/track/release (Iteration 7, doc 03 §
     expect(useSetupPlacementStore.getState().dragging).toBeNull()
     expect(submit).not.toHaveBeenCalled()
     expect(useLiveToastStore.getState().toasts).toEqual([])
+  })
+})
+
+// ── Mousewheel-rotate (Iteration 7 follow-up, requested after a live playtest) ─────────────────
+//
+// `placePlanetOn('NORTH', X)` for two different `X`s attaches to braken from the SAME existing
+// side, so — per `placeNeighbour`'s own arithmetic (only the EXISTING side picks the grid cell; the
+// NEW side only picks `quarterTurns`) — both resolve to the SAME grid cell and are a genuine
+// same-attachment-point group. `placePlanetOn('EAST', ...)` attaches from a different existing
+// side and lands on a different cell, giving these tests one distinct-cell candidate to prove the
+// wheel and `trackSetupPlacementPointer` never bleed across cells.
+describe('Setup planet mousewheel-rotate (Iteration 7 follow-up)', () => {
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    useSetupPlacementStore.getState().endDrag()
+    useSetupPlacementStore.getState().setProvisional(null)
+    for (const id of Object.keys(useUiStore.getState().dropTargets)) {
+      useUiStore.getState().unregisterDropTarget(id)
+    }
+    setLiveCameraController(null)
+    setLiveSession(null)
+  })
+
+  it('cycles hoveredIndex among candidates sharing the hovered ghost\'s grid cell, and wraps', () => {
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    const offered = [
+      placePlanetOn('NORTH', 'SOUTH'),
+      placePlanetOn('NORTH', 'EAST'),
+      placePlanetOn('NORTH', 'WEST'),
+    ]
+    useLiveStore.getState().setLegal(offered, 1, 'p1')
+
+    beginSetupPlanetDrag('halcyon')
+    registerGhostTargets('halcyon')
+    const [g0, g1, g2] = useSetupPlacementStore.getState().candidates
+    expect(g0!.grid).toEqual(g1!.grid) // all three really do share a cell
+    expect(g0!.grid).toEqual(g2!.grid)
+
+    trackSetupPlacementPointer(g0!.grid.x * GRID_SPACING, g0!.grid.z * GRID_SPACING)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(0)
+
+    expect(handleSetupPlacementWheel(1)).toBe(true) // consumed
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(1)
+    expect(handleSetupPlacementWheel(1)).toBe(true)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(2)
+    expect(handleSetupPlacementWheel(1)).toBe(true) // wraps
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(0)
+  })
+
+  it('scrolling the other way steps the opposite direction', () => {
+    // A 3-way group so forward vs. backward from the SAME starting index provably diverge — with
+    // only two candidates, "the other one" is unavoidably the same regardless of direction.
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    useLiveStore.getState().setLegal(
+      [placePlanetOn('NORTH', 'SOUTH'), placePlanetOn('NORTH', 'EAST'), placePlanetOn('NORTH', 'WEST')],
+      1,
+      'p1',
+    )
+
+    beginSetupPlanetDrag('halcyon')
+    registerGhostTargets('halcyon')
+    const g0 = useSetupPlacementStore.getState().candidates[0]!
+    trackSetupPlacementPointer(g0.grid.x * GRID_SPACING, g0.grid.z * GRID_SPACING)
+
+    handleSetupPlacementWheel(-1) // "up"
+    const afterUp = useSetupPlacementStore.getState().hoveredIndex
+    useSetupPlacementStore.getState().setHoveredIndex(0)
+    handleSetupPlacementWheel(1) // "down"
+    const afterDown = useSetupPlacementStore.getState().hoveredIndex
+
+    expect(afterUp).not.toBe(afterDown)
+    expect(afterUp).toBe(2)
+    expect(afterDown).toBe(1)
+  })
+
+  it('a lone candidate (no sibling at its cell) is a no-op, but the notch is still consumed', () => {
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    useLiveStore.getState().setLegal([placePlanetOn('NORTH', 'SOUTH')], 1, 'p1')
+
+    beginSetupPlanetDrag('halcyon')
+    registerGhostTargets('halcyon')
+    const g0 = useSetupPlacementStore.getState().candidates[0]!
+    trackSetupPlacementPointer(g0.grid.x * GRID_SPACING, g0.grid.z * GRID_SPACING)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(0)
+
+    expect(handleSetupPlacementWheel(1)).toBe(true)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(0) // unchanged
+  })
+
+  it('nothing hovered: the wheel is still consumed (no zoom), but there is nothing to cycle', () => {
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    useLiveStore.getState().setLegal([placePlanetOn('NORTH', 'SOUTH')], 1, 'p1')
+
+    beginSetupPlanetDrag('halcyon')
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBeNull()
+
+    expect(handleSetupPlacementWheel(1)).toBe(true)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBeNull()
+  })
+
+  it('the empty-map first-planet case has nothing to cycle, and the wheel is still consumed', () => {
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, index())
+    useLiveStore.getState().setLegal([firstPlanet], 1, 'p1')
+
+    beginSetupPlanetDrag('halcyon')
+    expect(useSetupPlacementStore.getState().candidates).toEqual([])
+    expect(useSetupPlacementStore.getState().boardWideDrop).toBe(true)
+
+    expect(handleSetupPlacementWheel(1)).toBe(true) // consumed — zoom must not fire either
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBeNull()
+  })
+
+  it('is a no-op (returns false) when no setupPlanet drag is running — zoom proceeds normally', () => {
+    expect(handleSetupPlacementWheel(1)).toBe(false)
+  })
+
+  it('is a no-op for a setupBase drag — only a planet drag repurposes the wheel', () => {
+    useSetupPlacementStore.getState().beginDrag({ kind: 'setupBase', id: 'base' }, [], false)
+    expect(handleSetupPlacementWheel(1)).toBe(false)
+  })
+
+  it('is unreachable outside live mode, mirroring every other Setup gesture entry point', () => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: false })
+    useSetupPlacementStore.getState().beginDrag(
+      { kind: 'setupPlanet', id: 'halcyon' },
+      [
+        {
+          key: 'a',
+          grid: { x: 0, z: 0 },
+          quarterTurns: 0,
+          rotationY: 0,
+          commandIndex: 0,
+        },
+      ],
+      false,
+    )
+    useSetupPlacementStore.getState().setHoveredIndex(0)
+    expect(handleSetupPlacementWheel(1)).toBe(false)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(0) // untouched
+  })
+
+  it('trackSetupPlacementPointer keeps a wheel-selected sibling across a small pointer move within the same cell', () => {
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    useLiveStore.getState().setLegal(
+      [placePlanetOn('NORTH', 'SOUTH'), placePlanetOn('NORTH', 'EAST')],
+      1,
+      'p1',
+    )
+
+    beginSetupPlanetDrag('halcyon')
+    registerGhostTargets('halcyon')
+    const g0 = useSetupPlacementStore.getState().candidates[0]!
+    trackSetupPlacementPointer(g0.grid.x * GRID_SPACING, g0.grid.z * GRID_SPACING)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(0)
+
+    handleSetupPlacementWheel(1)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(1) // wheel-selected sibling
+
+    // A pointermove that still resolves to the SAME (tied) target must not snap the selection
+    // back to index 0 — both registered ghosts sit at the identical world cell, so the search
+    // returns the same one regardless of exact cursor position within the snap radius.
+    trackSetupPlacementPointer(
+      g0.grid.x * GRID_SPACING + 0.1,
+      g0.grid.z * GRID_SPACING + 0.1,
+    )
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(1)
+  })
+
+  it('trackSetupPlacementPointer DOES reset the selection when the pointer moves to a different cell', () => {
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    useLiveStore.getState().setLegal(
+      [placePlanetOn('NORTH', 'SOUTH'), placePlanetOn('NORTH', 'EAST'), placePlanetOn('EAST', 'WEST')],
+      1,
+      'p1',
+    )
+
+    beginSetupPlanetDrag('halcyon')
+    registerGhostTargets('halcyon')
+    const [g0, , g2] = useSetupPlacementStore.getState().candidates
+    expect(g0!.grid).not.toEqual(g2!.grid) // g2 is the distinct-cell candidate
+
+    trackSetupPlacementPointer(g0!.grid.x * GRID_SPACING, g0!.grid.z * GRID_SPACING)
+    handleSetupPlacementWheel(1)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(1)
+
+    trackSetupPlacementPointer(g2!.grid.x * GRID_SPACING, g2!.grid.z * GRID_SPACING)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(2) // reset to the new cell
+  })
+
+  it('a drop submits the WHEEL-selected candidate, verbatim, even though the search always resolves the tied cell to candidate 0', async () => {
+    const { session, submit } = recordingSession({ ok: true } as SubmitResult)
+    setLiveSession(session)
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    const offered = [placePlanetOn('NORTH', 'SOUTH'), placePlanetOn('NORTH', 'EAST')]
+    useLiveStore.getState().setLegal(offered, 1, 'p1')
+
+    beginSetupPlanetDrag('halcyon')
+    registerGhostTargets('halcyon')
+    const g0 = useSetupPlacementStore.getState().candidates[0]!
+    trackSetupPlacementPointer(g0.grid.x * GRID_SPACING, g0.grid.z * GRID_SPACING)
+    handleSetupPlacementWheel(1) // select the sibling (candidate 1)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(1)
+
+    // Release at the SAME world cell — resolveSceneDropTarget's tie-break would, on its own,
+    // resolve to whichever ghost registered first (candidate 0). The submit must still be
+    // candidate 1's command: the one the wheel selected.
+    releaseSetupPlacementDrag(g0.grid.x * GRID_SPACING, g0.grid.z * GRID_SPACING)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(offered[1])
   })
 })
 
@@ -3557,5 +3800,198 @@ describe('Setup z-axis placement — begin/track/release (Iteration 7, doc 04)',
     expect(target.accepts({ kind: 'setupPlanet', id: 'tarsonis' })).toBe(false)
     expect(target.accepts({ kind: 'setupBase', id: 'base' })).toBe(false)
     expect(target.accepts({ kind: 'setupZAxis', id: 'zaxis' })).toBe(true)
+  })
+})
+
+// ── Setup starting-forces unit/transport DOM→scene drops (Iteration 7, Stream C, doc 05 §4) ────
+//
+// [Closing pass — iteration7 integration audit] The audit found this section (the wrapper
+// functions `hud/setup/SetupStaging.tsx`'s `onUp` calls directly) shipped with zero tests, even
+// though the pure matchers it delegates to (`areaAcceptsRosterUnit`/`routeAcceptsTransport`/
+// `basePlanetUiId`, `setupForces.test.ts`) and the store it mutates
+// (`state/startingForcesStore.test.ts`) are both already fully covered. What's untested is the
+// GLUE: the live-mode gate, the base-planet gate, `currentUnitPartial`'s exclude-self behaviour,
+// and that `commitSetup*Drop`/`unassignSetup*` call through to the store correctly. The auditor
+// exercised all of this in throwaway scratch tests and found it correct; this is that coverage,
+// written properly.
+
+describe('liveAcceptsSetupUnitDrop / commitSetupUnitDrop / unassignSetupUnit (doc 05 §4)', () => {
+  const psf = (unitAreaIndexes: number[], transportRoute: number) =>
+    cmd({ '@type': 'PlaceStartingForces', player: 'p1', unitAreaIndexes, transportRoute })
+
+  /** A wire view with the viewer's own base on `tarsonis` — the shape `basePlanetUiId` reads. */
+  function wireViewWithOwnBase(planet: string): WirePlayerView {
+    return {
+      player: 'p1',
+      state: {
+        bases: [{ value: { id: { owner: 'p1', index: 0 }, planet, areaIndex: 0 } }],
+      },
+    } as unknown as WirePlayerView
+  }
+
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
+    useLiveStore.getState().clear()
+    useStartingForcesStore.getState().clear()
+  })
+
+  it('base-planet gate: refuses a drop on a planet that is not the viewer\'s own base, even when the area/index would otherwise match', () => {
+    const legal = [psf([0, 1, 2], 10)]
+    useLiveStore.getState().setProjection(wireViewWithOwnBase('tarsonis'), index())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useStartingForcesStore.getState().seed(legal[0] as never)
+
+    expect(liveAcceptsSetupUnitDrop(0, 'tarsonis', 0)).toBe(true)
+    // Same roster index/area, but named on a DIFFERENT planet — `PlaceStartingForces` carries no
+    // planet at all, so nothing else would catch this (doc 05 §2's own note).
+    expect(liveAcceptsSetupUnitDrop(0, 'braken', 0)).toBe(false)
+  })
+
+  it('partial-consistency narrowing: delegates through currentUnitPartial as roster indexes get placed', () => {
+    const legal = [psf([0, 1, 2], 10), psf([0, 2, 1], 10)]
+    useLiveStore.getState().setProjection(wireViewWithOwnBase('tarsonis'), index())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useStartingForcesStore.getState().seed(legal[0] as never)
+    // Roster index 1 placed at area 2 — only the second candidate agrees for index 2.
+    useStartingForcesStore.getState().assign(1, 2)
+
+    expect(liveAcceptsSetupUnitDrop(2, 'tarsonis', 1)).toBe(true)
+    expect(liveAcceptsSetupUnitDrop(2, 'tarsonis', 0)).toBe(false)
+  })
+
+  it('excludes the dragged roster index itself from the partial check (re-dragging an already-placed unit)', () => {
+    const legal = [psf([0, 1, 2], 10)]
+    useLiveStore.getState().setProjection(wireViewWithOwnBase('tarsonis'), index())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useStartingForcesStore.getState().seed(legal[0] as never)
+    // Roster index 0 is already placed at area 0 (stale/self) — re-dragging IT to the SAME area
+    // must not be blocked by its own prior placement.
+    useStartingForcesStore.getState().assign(0, 0)
+
+    expect(liveAcceptsSetupUnitDrop(0, 'tarsonis', 0)).toBe(true)
+  })
+
+  it('mock refusal: false outside live mode on an otherwise-accepting state', () => {
+    const legal = [psf([0, 1, 2], 10)]
+    useLiveStore.getState().setProjection(wireViewWithOwnBase('tarsonis'), index())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useStartingForcesStore.getState().seed(legal[0] as never)
+    expect(liveAcceptsSetupUnitDrop(0, 'tarsonis', 0)).toBe(true) // sanity: live mode accepts
+
+    useConsoleStore.setState({ mapLive: false })
+    expect(liveAcceptsSetupUnitDrop(0, 'tarsonis', 0)).toBe(false)
+  })
+
+  it('false with no draft seeded yet, even on an otherwise-legal state', () => {
+    useLiveStore.getState().setProjection(wireViewWithOwnBase('tarsonis'), index())
+    useLiveStore.getState().setLegal([psf([0, 1, 2], 10)], 1, 'p1')
+    expect(liveAcceptsSetupUnitDrop(0, 'tarsonis', 0)).toBe(false)
+  })
+
+  it('commitSetupUnitDrop assigns only when accepted, and re-checks acceptance itself (never trusts the caller)', () => {
+    const legal = [psf([0, 1, 2], 10)]
+    useLiveStore.getState().setProjection(wireViewWithOwnBase('tarsonis'), index())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useStartingForcesStore.getState().seed(legal[0] as never)
+
+    commitSetupUnitDrop(0, 'braken', 0) // wrong planet — refused
+    expect(useStartingForcesStore.getState().placed.has(0)).toBe(false)
+
+    commitSetupUnitDrop(0, 'tarsonis', 0) // accepted
+    expect(useStartingForcesStore.getState().placed.has(0)).toBe(true)
+  })
+
+  it('unassignSetupUnit returns a placed index to staging, and is a harmless no-op on one never placed', () => {
+    const legal = [psf([0, 1, 2], 10)]
+    useLiveStore.getState().setProjection(wireViewWithOwnBase('tarsonis'), index())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useStartingForcesStore.getState().seed(legal[0] as never)
+    useStartingForcesStore.getState().assign(0, 0)
+
+    unassignSetupUnit(1) // never placed — no-op
+    expect(useStartingForcesStore.getState().placed.has(0)).toBe(true)
+
+    unassignSetupUnit(0)
+    expect(useStartingForcesStore.getState().placed.has(0)).toBe(false)
+  })
+})
+
+describe('liveAcceptsSetupTransportDrop / commitSetupTransportDrop / unassignSetupTransport (doc 05 §4)', () => {
+  const psf = (unitAreaIndexes: number[], transportRoute: number) =>
+    cmd({ '@type': 'PlaceStartingForces', player: 'p1', unitAreaIndexes, transportRoute })
+
+  function indexWithRoute(): ProjectionIndex {
+    return index({ routeIdByUiRoute: new Map([['route-tarsonis-braken', 10]]) })
+  }
+
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
+    useLiveStore.getState().clear()
+    useStartingForcesStore.getState().clear()
+  })
+
+  it('no planet gate needed: accepts a route legal for the seeded draft — a route not connected to the base planet simply never appears as a candidate', () => {
+    const legal = [psf([0, 1, 2], 10)]
+    useLiveStore.getState().setProjection({} as WirePlayerView, indexWithRoute())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useStartingForcesStore.getState().seed(legal[0] as never)
+
+    expect(liveAcceptsSetupTransportDrop('route-tarsonis-braken')).toBe(true)
+    expect(liveAcceptsSetupTransportDrop('route-unknown-unknown')).toBe(false)
+  })
+
+  it('partial-consistency narrowing: disagrees once the partial unit assignment rules out every candidate on this route', () => {
+    const legal = [psf([0, 1, 2], 10)]
+    useLiveStore.getState().setProjection({} as WirePlayerView, indexWithRoute())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useStartingForcesStore.getState().seed(legal[0] as never)
+    useStartingForcesStore.getState().assign(0, 2) // disagrees with the only candidate on this route
+
+    expect(liveAcceptsSetupTransportDrop('route-tarsonis-braken')).toBe(false)
+  })
+
+  it('mock refusal: false outside live mode on an otherwise-accepting state', () => {
+    const legal = [psf([0, 1, 2], 10)]
+    useLiveStore.getState().setProjection({} as WirePlayerView, indexWithRoute())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useStartingForcesStore.getState().seed(legal[0] as never)
+    expect(liveAcceptsSetupTransportDrop('route-tarsonis-braken')).toBe(true) // sanity
+
+    useConsoleStore.setState({ mapLive: false })
+    expect(liveAcceptsSetupTransportDrop('route-tarsonis-braken')).toBe(false)
+  })
+
+  it('false with no draft seeded yet, even on an otherwise-legal state', () => {
+    useLiveStore.getState().setProjection({} as WirePlayerView, indexWithRoute())
+    useLiveStore.getState().setLegal([psf([0, 1, 2], 10)], 1, 'p1')
+    expect(liveAcceptsSetupTransportDrop('route-tarsonis-braken')).toBe(false)
+  })
+
+  it('commitSetupTransportDrop resolves the wire RouteId via the index and records both halves, only when accepted', () => {
+    const legal = [psf([0, 1, 2], 10)]
+    useLiveStore.getState().setProjection({} as WirePlayerView, indexWithRoute())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useStartingForcesStore.getState().seed(legal[0] as never)
+
+    commitSetupTransportDrop('route-unknown-unknown') // not offered — refused
+    expect(useStartingForcesStore.getState().transportUiRoute).toBeNull()
+
+    commitSetupTransportDrop('route-tarsonis-braken')
+    expect(useStartingForcesStore.getState().transportUiRoute).toBe('route-tarsonis-braken')
+  })
+
+  it('unassignSetupTransport clears the chosen route unconditionally, and is a harmless no-op when none is chosen', () => {
+    unassignSetupTransport() // never chosen — no-op
+    expect(useStartingForcesStore.getState().transportUiRoute).toBeNull()
+
+    const legal = [psf([0, 1, 2], 10)]
+    useLiveStore.getState().setProjection({} as WirePlayerView, indexWithRoute())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useStartingForcesStore.getState().seed(legal[0] as never)
+    commitSetupTransportDrop('route-tarsonis-braken')
+    expect(useStartingForcesStore.getState().transportUiRoute).not.toBeNull()
+
+    unassignSetupTransport()
+    expect(useStartingForcesStore.getState().transportUiRoute).toBeNull()
   })
 })
