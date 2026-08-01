@@ -575,6 +575,104 @@ describe('projectView — local player (bottom bar)', () => {
   })
 })
 
+// [Iteration 7, Stream 0, doc 01 §4 Gap 1] Decision D2: a seat is only added to `state.players`
+// once it chooses a faction (`SetupDecider.decideChooseFaction`'s `players().size() + 1 ==
+// turnOrder().size()` check), so on the literal first frame of every game — CHOOSE_FACTIONS,
+// before the viewer has picked — `wire.player` has NO `state.players` entry at all.
+// `projectLocalPlayer`'s `me = playersById.get(wire.player)` is `undefined` in exactly this case;
+// every downstream `me.`/`me?.` read must degrade to an honest empty, never throw.
+describe('projectView — Gap 1: viewer absent from state.players (D2)', () => {
+  it('does not throw, and projects an honest-empty localPlayer, when the viewer has not chosen a faction yet', () => {
+    const view = sampleWireView()
+    view.state.players = [] // the literal first frame of a real game
+    expect(() => projectView(view, catalog)).not.toThrow()
+
+    const { view: projected } = projectView(view, catalog)
+    expect(projected.localPlayer).toMatchObject({
+      buildableUnits: [], // `myRace` can't be resolved without `me.faction`
+      hand: [],
+      playAreaTechnologies: [],
+      technologyDeck: [],
+      workers: { available: 0, unavailable: 0 },
+      buildingLevels: {},
+      moduleCounts: { SUPPLY: 0, RESEARCH_AND_DEVELOPMENT: 0, AIR_SUPPORT: 0 },
+      technologyUnlockedUnits: [],
+      discardCount: 0,
+      discardTopId: undefined,
+    })
+    expect(projected.localPlayer.moduleSlots.every((s) => !s.filled)).toBe(true)
+    // `eventCardsInPlay`/`planetsInHand` are NOT `me`-dependent (they key off `wire.player`
+    // directly, not `state.players`) — they stay populated even though `me` is undefined, which
+    // is correct and unrelated to this gap; asserted separately so this test doesn't imply
+    // otherwise.
+    expect(projected.localPlayer.eventCardsInPlay.length).toBeGreaterThan(0)
+    expect(projected.localPlayer.planetsInHand).toEqual([
+      { engineId: 'abaddon', uiId: 'abaddon', areaCount: 2, directions: ['L', 'R'] },
+    ])
+  })
+
+  it('the players loop (D2, already-tolerant) keeps rendering both turnOrder seats with defaults', () => {
+    const view = sampleWireView()
+    view.state.players = []
+    // `flow.turnOrder` still names both seats (D2: turn order exists independent of `players`).
+    expect(view.state.flow.turnOrder).toEqual(['raynor', 'kerrigan'])
+    const { view: projected } = projectView(view, catalog)
+    expect(projected.players.map((p) => p.id)).toEqual(['raynor', 'kerrigan'])
+    expect(projected.players[0]).toMatchObject({ race: 'terran', conquestPoints: 0, heroArt: '', isActive: true })
+    expect(projected.players[1]).toMatchObject({ race: 'terran', conquestPoints: 0, heroArt: '' })
+  })
+})
+
+// [Iteration 7, Stream 0, doc 01 §4 Gap 2] `LocalPlayerState.planetsInHand` — projected in the
+// SAME `state.planets` loop that already skips every held-in-hand planet for the map (no new
+// traversal). The fixture's `abaddon` is held in RAYNOR's hand (sampleWireView.ts).
+describe('projectView — Gap 2: LocalPlayerState.planetsInHand', () => {
+  it('projects my own drawn-and-unplaced planet, resolved via the manifest, and still excludes it from the map', () => {
+    const { view } = run()
+    expect(view.localPlayer.planetsInHand).toEqual([
+      { engineId: 'abaddon', uiId: 'abaddon', areaCount: 2, directions: ['L', 'R'] },
+    ])
+    expect(view.planets.map((p) => p.id)).not.toContain('abaddon')
+  })
+
+  it('excludes a planet held in an OPPONENT\'s hand', () => {
+    const view = sampleWireView()
+    view.state.planets.push({
+      key: 'braken',
+      value: { id: 'braken', inPlayerHand: 'kerrigan', depletion: [] },
+    })
+    const { view: projected } = run(view)
+    expect(projected.localPlayer.planetsInHand!.some((p) => p.engineId === 'braken')).toBe(false)
+  })
+
+  it('is empty when nothing is held', () => {
+    const view = sampleWireView()
+    view.state.planets = view.state.planets.filter((p) => p.value.inPlayerHand == null)
+    const { view: projected } = run(view)
+    expect(projected.localPlayer.planetsInHand).toEqual([])
+  })
+
+  it('omits (never defaults) a held planet whose engine id has no ui/manifest mapping', () => {
+    const view = sampleWireView()
+    view.state.planets.push({
+      key: 'zzz_unknown_hand_planet',
+      value: { id: 'zzz_unknown_hand_planet', inPlayerHand: 'raynor', depletion: [] },
+    })
+    const { view: projected } = run(view)
+    expect(projected.localPlayer.planetsInHand!.some((p) => p.engineId === 'zzz_unknown_hand_planet')).toBe(false)
+  })
+
+  it('preserves engine order', () => {
+    const view = sampleWireView()
+    view.state.planets.push({
+      key: 'braken',
+      value: { id: 'braken', inPlayerHand: 'raynor', depletion: [] },
+    })
+    const { view: projected } = run(view)
+    expect(projected.localPlayer.planetsInHand!.map((p) => p.engineId)).toEqual(['abaddon', 'braken'])
+  })
+})
+
 // Iteration 6, Stream J4 (doc 12 §5.2 / doc 13 §1). The fixture's raynor owns 2 marines + 1
 // firebat on tarsonis (sampleWireView.ts's `units`), a worker pool of 4 available + 2 unavailable,
 // one base, and one transport — see that fixture's own comments.
