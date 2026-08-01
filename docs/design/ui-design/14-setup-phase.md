@@ -19,6 +19,19 @@ what shipped.
 The console remains a complete, unchanged alternative route through every Setup command — nothing
 here retires `src/console/StartingForcesEditor.tsx` or any other editor.
 
+**A late rework, folded in below rather than narrated separately.** After the streams above merged,
+the repo owner played the build and reported seven live defects — the faction picker only appearing
+after the first pick rather than to every seat on join, the staging area showing text/an `<img>`
+instead of the real 3D assets it could share with the build flow, a floating DOM chip instead of a
+carried real model while dragging, the half-placed z-axis marker being completely invisible, and
+provisional starting-forces tokens reading as barely-there — plus one follow-up feature request
+(wheel-rotate the dragged planet). Six of the seven are architectural or defect fixes folded directly
+into the relevant subsection below, since they changed *what shipped*, not merely a tuned constant;
+the seventh (the starting transport can't be dropped on a z-axis route's minor end) is a deliberate,
+recorded deferral — see [`10-known-limitations.md`](./10-known-limitations.md). The acceptance record
+for all seven is in
+[`../../agents/tasks/iteration7/acceptance-report.md`](../../agents/tasks/iteration7/acceptance-report.md).
+
 ### 14.1 The ten `SetupStep`s, and the turn signal
 
 `SetupStep` (mirrored from the engine in `ui-console/src/core/model/enums.ts`) has ten values:
@@ -60,12 +73,36 @@ the presence check is already correct and cannot drift out of sync with the engi
 `src/hud/setup/` — `FactionPicker.tsx`, `FactionCard.tsx`, `FactionCard.css`, `factionCopy.ts`,
 `factionPickerModel.ts`. A full-width row of six tall portrait cards, one per `Faction`
 (`FACTION_CARD_ORDER` in `factionPickerModel.ts`: race-grouped `MENGSK, RAYNOR, OVERMIND, KERRIGAN,
-TASSADAR, ALDARIS`, never sorted by availability), mounted **unconditionally** by `HudOverlay` and
-returning `null` unless `useFactionPickerActive()` says the top frame is a `SetupFrame` with
-`step === 'CHOOSE_FACTIONS'` — the same "observe, don't gate the mount" discipline `BuildOverlay`
-already uses. Each card is a pure presentation component: portrait (top ~2/3, `object-fit: cover`,
-top-anchored), race + faction name, then a body (blurb, starting units/workers/transports, ability
-line, taken-by marker).
+TASSADAR, ALDARIS`, never sorted by availability), mounted **unconditionally** by `HudOverlay` — the
+same "observe, don't gate the mount" discipline `BuildOverlay` already uses. Each card is a pure
+presentation component: portrait (top ~2/3, `object-fit: cover`, top-anchored), race + faction name,
+then a body (blurb, starting units/workers/transports, ability line, taken-by marker).
+
+**The mount gate: "at or before `CHOOSE_FACTIONS`," not "at `CHOOSE_FACTIONS`" (live-feedback
+widening, two rounds).** `useFactionPickerActive()` (`src/live/liveReact.ts`) originally returned
+`null` unless `top.step === 'CHOOSE_FACTIONS'` exactly — a defect an earlier closing pass caught and
+widened to "`step === 'CHOOSE_FACTIONS'` **OR** a `ChooseFaction` is actually legal for me right now"
+(decision D1). That first widening still left a residual the repo owner's own subsequent live pass
+ruled insufficient: "the faction picker only appears to all players after the first player has already
+chosen." Root cause: every new game actually starts at `DETERMINE_FIRST_PLAYER`, one of the five
+zero-player-agency steps the engine folds automatically (§14.1) while resolving the first
+`ChooseFaction`, and the engine folds it **player-by-player as each pick lands**, not all at once — so
+a seat whose own pick the engine hasn't folded to yet had neither the step match nor a legal
+`ChooseFaction` of its own, and saw nothing until its turn came. Fixed by adding a third, broader
+condition: "at or before `CHOOSE_FACTIONS` in `SetupStep`'s own declaration order" —
+`SETUP_STEP_ORDER.indexOf(top.step) <= CHOOSE_FACTIONS_ORDER` — rather than hand-listing
+`DETERMINE_FIRST_PLAYER` by name, so a future zero-agency step inserted ahead of `CHOOSE_FACTIONS` is
+covered by construction instead of needing a second, easy-to-forget edit. The D1 legal-offer branch
+stays as its own independent check afterward (`liveReact.ts`'s own comment: kept independent so the
+picker still activates on the very first frame even if a future engine reorder ever outran this
+hand-copied table). This is explicitly a **display-only, deliberate approximation**, not the
+fully-correct fix — the code's own comment names the real fix as an upstream wire field (e.g. a
+`currentFactionChooser`) or the engine folding `DETERMINE_FIRST_PLAYER` eagerly instead of lazily; D1
+itself is untouched, so a card stays clickable only when a matching `ChooseFaction` is actually
+offered, never inferred from the step widening. Regression: `liveReact.test.tsx`'s "is TRUE at
+`DETERMINE_FIRST_PLAYER` even with nothing on offer (display-only; D1 still gates clicks)" and its
+sibling gate cases, plus `FactionPicker.test.tsx` (the component's first test file, added by the
+earlier widening pass).
 
 **`factionPickerModel.ts`** (`(catalog, view, choosable) → FactionCardModel[]`) is the whole
 feature's logic, and its central job is keeping **three independent facts apart** rather than
@@ -116,6 +153,28 @@ entry and every rule id matches the `XXX-BG-NNN`/`XXX-BW-NNN` citation pattern. 
 stat lines (starting units/workers/transports) are real catalog data, never typed out — read from
 `Catalog.startingForces` (a new per-faction projection, doc 01 Gap 3), which mirrors
 `sc-console/core`'s `CatalogIndex.startingUnits`/`startingWorkers`/`startingTransports`.
+
+**Card sizing and text scaling (defect fix — clipped ability text, all six cards, not just
+Overmind).** Cards originally sized text in fixed `px`/viewport units against a `max-width: 220px`
+card. Live feedback reported clipped ability text on the Overmind card specifically, but reading
+`FactionCard.css` shows the real cause was universal: every text size was independent of the card's
+own `max-width`, so card and text saturated at different viewport widths with nothing keeping them in
+proportion — Overmind's ability line was simply the first to overflow, not the only one that could.
+Fixed by (1) raising `max-width` 220px → 360px, and (2) switching every text size in the card body to
+a `cqw` (container-query width) `clamp()` against `container-type: inline-size` set on the card root
+— the same idiom `hud/common/Card.css`'s `.hud-card__face` already established for its own name/stat
+text — so text now scales with the *card's* own rendered width instead of the viewport's. **Soft race
+grouping.** Card order stays fixed (`FACTION_CARD_ORDER`, above); a wider gap plus a faint vertical
+hairline is added purely via `:nth-child(3)`/`:nth-child(5)` CSS position selectors, before the 3rd
+and 5th card, matching the fixed race-paired order — never a reorder, never a third field threaded
+through the model.
+
+**The console-toggle occlusion fix.** The picker's `inset: 0` full-viewport overlay used to paint
+over `.console-toggle` (`src/console/ConsolePanel.css`) at a `z-index` below it, making the console
+unreachable while the picker was up — an audit-found defect distinct from, but reported alongside,
+the sizing fix. Fixed by raising `.console-toggle` to `--z-hud-pop` (40), the same layer the picker
+itself renders at, so the console stays reachable throughout `CHOOSE_FACTIONS` rather than being
+blocked until the step ends.
 
 ### 14.3 The shared `resolveSceneDropTarget` extraction and the new setup `DragKind`s
 
@@ -196,6 +255,77 @@ path `Planet.tsx` uses to texture a placed planet on the map — not from
 §3 in [`../agents/tasks/iteration7/03-planet-and-base-placement.md`](../../agents/tasks/iteration7/03-planet-and-base-placement.md)
 for the full account of why the plan's citation was wrong.
 
+#### 14.4.1 The tiles: from text/`<img>` placeholders to the shared `StagingTile` (defect fix)
+
+What first shipped rendered a flat `<img>` for a planet tile and a plain `<span>` of text for the
+other four kinds. Live feedback: *"z-axis, bases and units do not show the actual (3d) assets in the
+staging area"* — and more pointedly, *"it looks like the agents completely recreated a staging area
+instead of reusing it."* The fix is a real extraction, not a local patch: `src/hud/common/staging/`
+(`StagingTile.tsx`, `StagingTile.css`, `PieceLights.tsx`, `stagingTileCamera.ts`), consumed by
+**both** the build flow's Inventory tiles (`hud/build/ModelTile.tsx`, migrated onto it as a pure
+refactor with no visual diff) and `SetupStaging.tsx`.
+
+**The idiom chosen, and the one not chosen.** The repo already had two ways to stage a real 3D piece
+in the DOM HUD: `hud/build/StagingCanvas.tsx`'s **one shared `<Canvas>`** with every piece positioned
+inside it (right for the build parking area specifically, because that surface is a *free-drop*
+target where pieces need arbitrary positions in one scene), and `hud/build/ModelTile.tsx`'s **one
+mini `<Canvas>` per DOM tile** (right for a *list* of independent, individually-labelled,
+individually-draggable tiles). Setup's staging area is a step-driven list (the D5 table above), the
+second shape, not the first — so `StagingTile` extracts the per-tile idiom, not the shared-canvas one.
+The header of `StagingTile.tsx` states the cost plainly rather than assuming it away: each tile is a
+real WebGL context, but the counts are small and bounded by the surfaces' own data (at most the
+viewer's planets-in-hand plus one base, one z-axis tile, or the roster plus one transport) — a future
+surface needing dozens at once should reach for `StagingCanvas`'s idiom, not a third rendering path.
+
+**Supporting extractions.** `PieceLights` is `hud/build/buildModels.tsx`'s old `BuildLights`, moved
+verbatim (same three lights, same intensities/positions) since both staging surfaces need the same
+ambient-plus-key rig for a solid, untextured piece to read its silhouette. `src/scene/map/tokens/
+PlanetModel.tsx` is `Planet.tsx`'s planet-rendering half, extracted so the staging tile and the placed
+planet on the board are *provably* one component rather than two that could drift.
+
+**Per-kind camera framing** lives in `src/hud/setup/setupTileFraming.ts`, built on
+`stagingTileCamera.ts`'s two families: `MODEL_TILE_CAMERA` (the build tile's original ~23° framing,
+verbatim, for an upright piece — a unit) and `flatPieceCamera` (a derived, steep ~65° look-down for a
+ground-lying piece — a planet disc, or a base/transport/z-axis marker token — so a flat piece doesn't
+foreshorten into a sliver at the upright angle). `flatPieceCamera`'s distance is *derived* from a
+named ground width, never a tuned pixel guess: each width comes from the piece's own real scene
+constant (`BASE_MARKER_SIZE`, `TRANSPORT_COIN_DIAMETER`, `Z_AXIS_MARKER_SIZE`, `STUB_REACH`) times a
+margin, so a piece resized on the board is reframed here automatically instead of silently
+overflowing its tile.
+
+**The dispatch itself**, `src/hud/setup/setupStagingModels.tsx`'s `SetupPieceModel`, is a one
+kind→mesh table mirroring `hud/build/buildModels.tsx`'s own `ModelView` dispatcher for the Setup
+kinds — every branch delegates to a component the board (or the build staging area) already renders
+that exact piece with, no new art or loader anywhere: `planet` → `PlanetModel` (the same `World*.obj`
+variant + `Catalog.planetsMeta.faceArt` texture `Planet.tsx` wears), `base` → `ModelView
+kind="base"`, `unit` → `ModelView kind="unit"` resolved through `unitModelFor` (the wire unit id →
+model-registry id lookup), `transport` → `ModelView kind="transport"` (`RouteMarkerToken`, the same
+coin the map's route snappoints render), `zaxis` → `ZAxisMarkers`, the same half-disc marker
+`SetupPlacementLayer.tsx` already reuses for the half-placed end. `ModelView` is imported narrowly
+from `hud/build/**` for its asset lookup only — nothing about the build *cart* (store, composition,
+costs, legality) is reachable from Setup. The one tile that stays a `[PLACEHOLDER]` (name + area
+count + connector directions, never a broken/guessed asset) is a planet whose art or printed
+connectors can't be resolved at all — `PlanetPlaceholderTile` in `SetupStaging.tsx` — because there is
+genuinely no `World*.obj` variant to name.
+
+#### 14.4.2 The drag: from a DOM chip to a carried real model (defect fix)
+
+Dragging a tile used to float a DOM chip (`.setup-staging-drag-chip`) showing only `chip.label` — the
+matching live report: *"dragging only shows labels, not the real assets."* This repo already had the
+answer for a drag heading to the map: `hud/build/BuildDragContext.tsx`'s `'toMap'` branch renders **no
+DOM ghost at all**, because `scene/map/BuildPlacementLayer.tsx` draws the real `<UnitModel>` at the
+ground-projected pointer every frame instead. `src/scene/map/SetupCarriedPiece.tsx` is that layer for
+the Setup gesture, generalized to all five kinds — the chip is deleted, not restyled, and it also
+replaces `SetupPlacementLayer`'s old `CarriedPlanet` (a faint disc + connector ticks at opacity `0.2`,
+a hand-drawn stand-in for a model this repo already ships). Same "position written every frame from a
+module ref, never from React state" shape as every other carried piece in this repo (hookup guide
+§1.8); hidden until the first ground sample lands, so nothing flashes at the world origin. Every kind
+renders its real model: planet → `PlanetModel` (translucent, `CARRIED_PLANET_OPACITY = 0.55`, so the
+placement ghosts under it stay readable), base → `BaseMarker`, unit → `UnitModel` via `unitModelFor`,
+transport → `RouteMarkerToken`, z-axis → `ZAxisMarkers`. This component decides nothing — no
+highlighting, no drop search, no submit — it is a pure rendering layer over two stores and one module
+ref; see §14.5's wheel-rotation note below for how the carried planet's *orientation* is resolved.
+
 ### 14.5 Planet + base placement — candidate-driven ghosts
 
 **Steps:** `PLACE_PLANETS_ROUND_1`/`_ROUND_2`. **Commands:** `PlacePlanet`, `PlaceBase`,
@@ -267,6 +397,40 @@ to contain the planet — `placementStore`'s existing "LIFECYCLE HONESTY" rule (
 one-frame gap where neither ghost nor real planet is on the board is accepted, architecture-
 consistent behaviour, consistent with the repo's no-optimistic-placement stance.
 
+**Wheel-rotate the dragged planet (new feature, requested after a live playtest).** Several
+candidates can legitimately share the *same* `{grid, quarterTurns}` (`setupPlacementGhosts.ts`'s own
+header), but the far more common case is the mirror image this feature is for: several candidates
+resolve to the same `grid` cell at *different* `quarterTurns`, because the server enumerated one
+`PlacePlanet` per printed side the dragged tile could present at that attachment. "Rotate the planet"
+therefore never computes a new angle — it walks to the next candidate that already shares the hovered
+ghost's cell, a **selection among the server's offered candidates, never a client-side angle**.
+`src/live/setupPlacementCycle.ts` is that walk, kept pure and store/DOM-free: `groupPlacementCandidates`
+groups ghosts by grid-cell key, and `cycleCandidateIndex` steps `hoveredIndex` to the next/previous
+member of its group (a no-op for a lone candidate, or when nothing is hovered). The wheel handler,
+`handleSetupPlacementWheel` (`live/liveGestures.ts`), is wired into `scene/controls/usePanZoom.ts`'s
+existing wheel listener ahead of the zoom call: it returns `true` (consuming the notch, skipping zoom)
+for the *entire duration* of a `'setupPlanet'` drag, not just the moments a cycle actually happens, so
+scrolling never zooms the map out from under a planet drag even when nothing is hovered yet. **The
+suppression self-heals by construction**: the check is read fresh from `setupPlacementStore` on every
+wheel event rather than cached in a ref/flag, so the moment the drag ends — by drop, cancel, or any
+other exit, all of which funnel through the one place that clears `dragging` — the very next wheel
+notch sees the drag gone and zooms again, with nothing to explicitly reset. The carried planet
+(`SetupCarriedPiece.tsx`) renders at the wheel-selected candidate's own `rotationY` (falling back to
+the printed, unrotated orientation when nothing is selected — never a guess).
+
+A subtlety the feature's own tests and code comments call out by name: several candidates sharing a
+grid cell also share that cell's registered drop target's `worldAnchor`, so the nearest-target search
+`trackSetupPlacementPointer`/`releaseSetupPlacementDrag` both use always resolves to the *same* one of
+those tied targets (a `<`, not `<=`, comparison — first-registered wins, independent of wheel
+selection). Two things exist because of this tie: (1) `trackSetupPlacementPointer` only resets
+`hoveredIndex` from a fresh pointer-move search when that search names a genuinely *different* grid
+cell than the one already selected — otherwise a normal pointer-move jitter during a wheel cycle would
+silently overwrite the wheel's own selection on the very next frame; (2) the ghost's registered
+`onDrop` (`SetupPlacementLayer.tsx`) reads `setupPlacementStore`'s **current `hoveredIndex`** at drop
+time and submits *that* candidate, falling back to its own literal ghost only when nothing is
+selected — rather than trusting "I am the target that was hit," which would always resubmit the
+same (first-registered) sibling regardless of which one the wheel had chosen.
+
 **The base.** `PlaceBase`/`DeclineBasePlacement` already worked end to end before this iteration
 (the area-click gesture, `handleSetupAreaClick`); iteration 7's job was making them
 **discoverable**, additively. `liveGestures.ts`'s `submitSetupBaseDrop`/`liveAcceptsSetupBaseDrop`
@@ -299,7 +463,26 @@ The half-placed major end lives in `src/state/setupPlacementStore.ts` as one ext
 reported to `SetupFrame`, and it is explicitly documented as never treated as progress the server
 knows about (the server's own knowledge of the route stays at exactly zero until the second drop
 resolves). It is reset on a setup-step change, on Escape/re-clicking the staging tile
-(`cancelSetupZAxisChoice`), and after a successful submit.
+(`cancelSetupZAxisChoice`), and after a successful submit. `SetupPlacementLayer.tsx` renders it as a
+`<ZAxisHalfPlacedMarker>` the moment a major end is chosen — the real marker art, at reduced opacity,
+so "I have chosen this end" reads as the same object that will land there.
+
+**Why that marker was completely invisible (defect fix, root-caused).** Live report: "placing the
+first end of a z-axis route shows nothing until the second end is placed." `ZAxisMarkers.tsx`'s
+material combines `transparent: true` with a binary `alphaTest` cutoff against a luma-keyed texture
+(a fragment is either fully background or fully marker). three.js's fixed shader chain multiplies the
+material's own `opacity` uniform into the fragment's alpha **before** the `alphaTest` comparison runs
+— so `alphaTest` is really tested against `opacity × textureAlpha`, not the texture's raw alpha alone.
+The half-placed preview passed `opacity={0.45}`, and the shared `alphaTest` had only ever been tuned
+against a *real, placed* marker's opacity of `1` (threshold `0.5`) — so every fragment of the preview
+sat below the cutoff and was discarded, rendering nothing at all rather than "dimly visible." Fixed in
+`src/scene/map/tokens/zAxisMarkerGeometry.ts`, which now centralises both numbers so they can never
+drift apart again: `ZAXIS_MARKER_ALPHA_TEST = 0.05` (comfortably below every opacity any caller uses,
+comfortably above `0` so the keyed-out background still discards) and `ZAXIS_HALF_PLACED_OPACITY =
+0.45` (the preview's own established "chosen, not yet confirmed" band, unchanged — the threshold moved
+to accommodate it, not the other way around). `zAxisMarkerGeometry.test.ts` pins the invariant
+directly: the alphaTest threshold must stay strictly below both the half-placed preview opacity and a
+real marker's opacity of `1`, and strictly above `0`.
 
 `src/live/setupZAxis.ts`'s `zAxisMajorEndpoints(legal, planetIdMap)` and
 `zAxisMinorEndpointsFor(legal, major, planetIdMap)` produce the two highlight sets. Both take a
@@ -376,6 +559,21 @@ starting-unit tokens would reuse `placementStore.pending` or need a parallel lis
 `startingForcesStore`'s own `draft`+`placed` directly on every render and resolving each placed
 roster index's world position from the **already-registered** area drop target's own `worldAnchor`
 (`useUiStore.dropTargets['<planet>#area<n>']`) — fully derived, nothing stored twice.
+
+**Provisional token opacity (defect fix — "too transparent, barely visible").** The visual treatment
+was originally a straight copy of `tokens/PendingUnitTokens.tsx`'s pulsing-emissive/reduced-opacity
+look for a one-round-trip in-flight command ghost. A starting-forces token is a different kind of
+provisional, though: it is a *committed local assignment* the player is actively composing, on the
+board for as long as it takes to place their whole roster, so it needs to read as *present but not yet
+confirmed*, not as barely-there. The real culprit wasn't the base opacity (already a constant `0.55`,
+never itself pulsed) but the **emissive glow riding on top of it, which pulsed all the way down to
+`0.15`** — for a real fraction of every cycle, a translucent base colour with no glow reads as washed
+into the board underneath it. Fixed by (1) raising the base opacity to `PENDING_OPACITY = 0.65` — not
+a new number, but `RouteMarkers.tsx`'s own `RouteSnapRing` resting-state opacity, the established
+"real, not yet interacted with" baseline elsewhere on the same map — and (2) dropping the pulse
+entirely for a fixed `PENDING_EMISSIVE_INTENSITY = 0.65` (the old pulse's own ceiling value, reused
+rather than invented): a composing-in-progress assignment should hold steady, not flicker toward
+invisible. Kept translucent (not opaque) so it stays visually distinct from a real, placed unit token.
 
 `PlaceStartingForces` stays out of `COMMANDS_AREA_TIERS` (that table means "submit a legal candidate
 verbatim as a plain button," which would let the bar offer an arbitrary server-enumerated

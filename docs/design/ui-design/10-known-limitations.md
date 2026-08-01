@@ -630,11 +630,12 @@ deliberately **not** built, each with what still depends on the console:
    not a subtraction added here.
 
 **New Iteration 7 items** (Setup-phase UI hookup — the six-card faction picker, the Setup staging
-area, and drag-placement of planets/base/z-axis route/starting forces; three items the integration
+area, and drag-placement of planets/base/z-axis route/starting forces; two items the integration
 audit found and deliberately left, distinct from the two live-only ship-blockers the same audit
 found and fixed before merge — a store selector minting a fresh array per `getSnapshot` and
 crashing every load, and the faction picker gating on `SetupFrame.step` alone so it never appeared
-on a new game):
+on a new game. A third item, the faction-picker `DETERMINE_FIRST_PLAYER` residual, was left here as
+well at the time but is now RESOLVED — see its own entry below rather than the two live ones):
 
 - **Latent drop-target id collision between the z-axis layer and route markers — unproven, not
   observed.** `src/scene/map/SetupPlacementLayer.tsx` registers a z-axis drag's endpoint drop
@@ -661,18 +662,25 @@ on a new game):
   `FactionPicker`'s own pattern) would contain a future instance of this class of defect instead of
   losing the whole client.
 - **The faction-picker residual: a seat with no `ChooseFaction` offer of its own sees no picker
-  until the first pick lands** (already noted at the call site, `FactionPicker.tsx`'s own header —
-  recorded here too since this file is the standing index). At `DETERMINE_FIRST_PLAYER` (every new
-  game's actual starting step), `useFactionPickerActive()` is true only once a legal `ChooseFaction`
-  exists for THIS seat (decision D1: presence in `legal` is the only honest turn signal available
-  client-side). A seat whose own choice the engine hasn't folded to yet — because the engine
-  resolves `DETERMINE_FIRST_PLAYER` player-by-player as each `ChooseFaction` is submitted, not all
-  at once — sees nothing at all until it becomes their turn. **This is an upstream product call, not
-  a client bug to fix locally**: closing it needs either a new wire field naming whose turn it
-  currently is (a `currentFactionChooser`) or the engine eagerly folding every seat's first offer up
-  front: reconstructing that fold order client-side would mean re-implementing the engine's own
-  resolution order, which decision D1 exists specifically to forbid (hookup guide §3.1's
-  no-client-side-rulebook rule, applied to turn order instead of a legality rule).
+  until the first pick lands — RESOLVED (iteration 7 closing pass, live-feedback widening).** This
+  row previously said the fix needed an upstream wire field (`currentFactionChooser`) or the engine
+  eagerly folding every seat's first offer, since reconstructing the engine's own fold order
+  client-side would mean re-implementing a resolution rule (decision D1's no-client-side-rulebook
+  discipline, applied to turn order). **That was too pessimistic.** The repo owner's live pass
+  confirmed the gap was real ("the faction picker only appears to all players after the first player
+  has already chosen") and ruled it insufficient to leave as documented. The shipped fix does not
+  reconstruct any resolution order: `useFactionPickerActive()` (`src/live/liveReact.ts`) adds a
+  third, purely structural condition — "the top frame's step is at or before `CHOOSE_FACTIONS` in
+  `SetupStep`'s own declaration order" (`SETUP_STEP_ORDER.indexOf(top.step) <= CHOOSE_FACTIONS_ORDER`)
+  — display-only, alongside the untouched D1 legality check that still gates which card is
+  *clickable*. This closes the observed defect (every seat now sees the picker from
+  `DETERMINE_FIRST_PLAYER` on, display-only) without inferring whose turn it specifically is. The
+  code's own comment is honest that this is a **deliberate approximation, not the fully-correct
+  fix**: it widens correctly today because only one zero-agency step precedes `CHOOSE_FACTIONS`, and
+  a future engine step ordering that isn't reflected in this hand-copied table could reopen a
+  narrower version of the same gap — the upstream fix this row used to ask for is still the more
+  robust long-term answer, just no longer required to close what was actually observed. See
+  [`14-setup-phase.md`](./14-setup-phase.md) §14.2 for the full account and the regression tests.
 
 **Other known gaps, consistent with the plan's explicit out-of-scope list**
 ([`08-open-questions-and-risks.md`](../../agents/tasks/implementation-init/08-open-questions-and-risks.md) §4): no responsive/mobile layout (desktop-landscape only,

@@ -240,3 +240,22 @@ about.
 - Dev server (`npm run dev -- --port 5183 --strictPort`) killed.
 - `/tmp/pw-tmp` left in place (scratch, not part of the repo) but nothing from it committed.
 - `git -C ../ui-console status` confirmed still on `main`, clean, before finishing.
+
+## Note added by the iteration-7 final closing pass (after this run)
+
+Everything above this note was captured **before** four rework streams landed on `iteration7` in
+response to the defects this run (and the repo owner's own separate manual live pass) surfaced —
+notably the `SetupStaging.tsx` crash this run's own §2 root-causes is fixed (a frozen module-level
+fallback replaces the selector that minted a fresh array per `getSnapshot`), the staging area's tiles
+and drag now render real 3D assets through a new shared `StagingTile` component instead of text/an
+`<img>`/a DOM chip, the faction-picker gate was widened further, and the two rendering defects this
+run could not have reached (the invisible half-placed z-axis marker; the invisible-blank-page crash
+that blocked everything else here) are addressed. **Do not read this file's "not reached" / "blocked
+by the crash" verdicts as the current state of the app** — they describe a build several fixes ago.
+The closing pass's own acceptance record, updated with each fix and its evidence, is
+[`acceptance-report.md`](./acceptance-report.md); the architectural account of what changed is
+[`../../design/ui-design/14-setup-phase.md`](../../design/ui-design/14-setup-phase.md). This run's own
+milestone-0.5 measurement (§3 — 660 candidates, ~30ms) and its documented `/api/view`-after-bootstrap
+behaviour (§1.1) are unaffected by the rework and remain accurate. No new live run against a real
+server was performed as part of the final closing pass; a fresh mock-mode load smoke (zero console
+errors, zero failed requests) was done instead — see the closing pass's own report for that result.
