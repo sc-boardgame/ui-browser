@@ -108,6 +108,44 @@ describe('matchUnitDrop', () => {
     expect(m.candidates.every((c) => c['@type'] === 'TransportUnit')).toBe(true)
   })
 
+  // sc-boardgame/ui-browser#36. A z-axis route's `uiRouteByRouteId` entry is the MAJOR end's snap
+  // id alone (`zaxis-<majorPlanet>-<d>`), so reading endpoints off it made the MINOR end
+  // unreachable: in the reported game Vyctor V is the minor end of BOTH its z-axis routes, so
+  // every drop there was filtered out and the gesture reported "no legal move for this unit" over
+  // a `TransportUnit` the server WAS offering. `layout.zAxisRoutes` carries both ends.
+  const zAxisIndex = makeIndex({
+    uiRouteByRouteId: new Map<number, string>([[3, 'zaxis-tarsonis-D']]),
+    layout: {
+      zAxisRoutes: [
+        { id: 3, ends: [{ uiPlanetId: 'tarsonis', direction: 'D' }, { uiPlanetId: 'vyctorv', direction: 'R' }] },
+      ],
+    } as ProjectionIndex['layout'],
+  })
+
+  it('matches a TransportUnit onto the MINOR end of a z-axis route (#36)', () => {
+    const legal = [
+      cmd({ '@type': 'TransportUnit', player: 'p1', unit: u('marine', 0), route: 3, destAreaIndex: 1 }),
+    ]
+    const m = matchUnitDrop(legal, zAxisIndex, {
+      groupId: 'ug-tarsonis-a0-p1',
+      toUiPlanetId: 'vyctorv',
+      toAreaIndex: 1,
+    })
+    expect(m.candidates).toHaveLength(1)
+  })
+
+  it('still rejects a z-axis TransportUnit onto a planet that is neither of its ends (#36)', () => {
+    const legal = [
+      cmd({ '@type': 'TransportUnit', player: 'p1', unit: u('marine', 0), route: 3, destAreaIndex: 1 }),
+    ]
+    const m = matchUnitDrop(legal, zAxisIndex, {
+      groupId: 'ug-tarsonis-a0-p1',
+      toUiPlanetId: 'braken',
+      toAreaIndex: 1,
+    })
+    expect(m.candidates).toHaveLength(0)
+  })
+
   it('is empty for an unknown group id', () => {
     const m = matchUnitDrop([], index, { groupId: 'ug-nope-a0-p1', toUiPlanetId: 'tarsonis', toAreaIndex: 0 })
     expect(m.candidates).toHaveLength(0)

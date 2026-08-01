@@ -127,10 +127,27 @@ export function draggedUnitOf(
   return index.unitsByGroup.get(groupId)?.[memberIndex]
 }
 
-/** Whether a ui route id (`route-<a>-<b>` or a z-axis snap id) names `uiPlanetId` as an endpoint.
- *  Ui planet ids never contain a `-`, so a segment split is unambiguous. */
-function routeTouchesPlanet(uiRouteId: string, uiPlanetId: string): boolean {
-  return uiRouteId.split('-').slice(1).includes(uiPlanetId)
+/**
+ * Whether the wire route `routeId` has `uiPlanetId` as one of its two endpoints.
+ *
+ * A NormalRoute's ui id (`route-<a>-<b>`) names both endpoints, so a segment split answers it —
+ * ui planet ids never contain a `-`, so the split is unambiguous.
+ *
+ * A **z-axis route's does not**: `uiRouteByRouteId` carries only its MAJOR end's snap id
+ * (`zaxis-<majorPlanet>-<d>`, see `galaxyLayout.ts`'s own note on the field), because that map
+ * exists to address the one stub a route marker is drawn on. Reading endpoints off it made every
+ * drop onto a z-axis route's MINOR end unmatchable — sc-boardgame/ui-browser#36, where Vyctor V is
+ * the minor end of both its z-axis routes, so no zergling could ever be dragged onto it and the
+ * gesture reported "no legal move for this unit" over a `TransportUnit` the server was offering.
+ * `layout.zAxisRoutes` is the field that carries BOTH ends, so z-axis routes are answered there
+ * and the id is never parsed for them. Degrades to the id parse when the layout carries no
+ * geometry for the route (a hand-built index in a test), which is the pre-existing behaviour.
+ */
+function routeTouchesPlanet(index: ProjectionIndex, routeId: number, uiPlanetId: string): boolean {
+  const zAxis = index.layout?.zAxisRoutes?.find((r) => r.id === routeId)
+  if (zAxis) return zAxis.ends.some((e) => e.uiPlanetId === uiPlanetId)
+  const uiRouteId = index.uiRouteByRouteId.get(routeId)
+  return uiRouteId !== undefined && uiRouteId.split('-').slice(1).includes(uiPlanetId)
 }
 
 /**
@@ -174,8 +191,7 @@ export function matchUnitDrop(
     if (c['@type'] !== 'TransportUnit') return false
     if (!memberKeys.has(idKey(c.unit))) return false
     if (c.destAreaIndex !== gesture.toAreaIndex) return false
-    const uiRoute = index.uiRouteByRouteId.get(c.route)
-    return uiRoute !== undefined && routeTouchesPlanet(uiRoute, gesture.toUiPlanetId)
+    return routeTouchesPlanet(index, c.route, gesture.toUiPlanetId)
   })
   return match(candidates)
 }
@@ -189,7 +205,7 @@ export function matchUnitDrop(
  *  - `route` absent (wire `null`) ⇒ a same-planet retreat: the drop planet must BE the dragged
  *    unit's own planet.
  *  - `route` present ⇒ a cross-route retreat: the route must actually reach the drop planet (same
- *    `routeTouchesPlanet` helper, same `uiRouteByRouteId` lookup).
+ *    `routeTouchesPlanet` helper, so a z-axis route's minor end resolves here too — see #36).
  *
  * TWO things make it differ from every other matcher in this file. Both are deliberate; a reader
  * who assumes `matchUnitDrop`'s shape here will read each of them as a bug.
@@ -247,8 +263,7 @@ export function matchRetreatDrop(
         gesture.sourceUiPlanetId !== undefined && gesture.sourceUiPlanetId === gesture.toUiPlanetId
       )
     }
-    const uiRoute = index.uiRouteByRouteId.get(c.route)
-    return uiRoute !== undefined && routeTouchesPlanet(uiRoute, gesture.toUiPlanetId)
+    return routeTouchesPlanet(index, c.route, gesture.toUiPlanetId)
   })
 
   // Difference 2 — the collapse. `RouteId` is a bare integer on the wire (doc 01 §6), so `route`
