@@ -482,11 +482,17 @@ describe('useFactionPickerActive — the frame lags the offer on a new game (dec
     expect(renderHook(() => useFactionPickerActive()).current).toBe(true)
   })
 
-  it('is FALSE at DETERMINE_FIRST_PLAYER with nothing on offer — never guesses the fold order', () => {
-    // The honest-absence half: "the faction step is about to begin" and "this step does nothing
-    // and it is not your turn" are indistinguishable on the wire, so neither is asserted.
+  // [Live-feedback widening] Was FALSE — the residual the FIRST fix (the branch tested just above)
+  // left behind: every seat OTHER than the first-to-act one saw nothing at all while the frame
+  // still read DETERMINE_FIRST_PLAYER, because neither the step check (not yet CHOOSE_FACTIONS)
+  // nor the choosable check (nothing legal for THIS seat) fired. Now TRUE: `useFactionPickerActive`
+  // widens the step check to "at or before CHOOSE_FACTIONS in step order", so every Setup step that
+  // cannot yet have reached the real choice also activates the picker — display-only, decision D1
+  // untouched (`FactionPicker.test.tsx`'s DOM-level test on the same scenario asserts nothing is
+  // clickable here).
+  it('is TRUE at DETERMINE_FIRST_PLAYER even with nothing on offer (display-only; D1 still gates clicks)', () => {
     seedLive([], determineFirstPlayerView(), twoMarineIndex())
-    expect(renderHook(() => useFactionPickerActive()).current).toBe(false)
+    expect(renderHook(() => useFactionPickerActive()).current).toBe(true)
   })
 
   it('stays TRUE at CHOOSE_FACTIONS with an EMPTY legal set (not my turn, step still running)', () => {
@@ -497,6 +503,19 @@ describe('useFactionPickerActive — the frame lags the offer on a new game (dec
   it('is false in mock mode even with a legal ChooseFaction on the identical view', () => {
     seedLive([CHOOSE_RAYNOR], determineFirstPlayerView(), twoMarineIndex())
     switchToMockMode()
+    expect(renderHook(() => useFactionPickerActive()).current).toBe(false)
+  })
+
+  it('is false in mock mode at DETERMINE_FIRST_PLAYER with nothing on offer too (still live-only)', () => {
+    seedLive([], determineFirstPlayerView(), twoMarineIndex())
+    switchToMockMode()
+    expect(renderHook(() => useFactionPickerActive()).current).toBe(false)
+  })
+
+  it('is false once Setup has moved past CHOOSE_FACTIONS, even though the widening covers steps BEFORE it', () => {
+    // Guards against a widening that's too wide: PLACE_PLANETS_ROUND_1 is well after
+    // CHOOSE_FACTIONS in step order, so it must NOT be covered by "at or before".
+    seedLive([], placePlanetsView(), twoMarineIndex())
     expect(renderHook(() => useFactionPickerActive()).current).toBe(false)
   })
 })

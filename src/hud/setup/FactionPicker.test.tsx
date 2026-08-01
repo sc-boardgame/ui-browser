@@ -196,8 +196,40 @@ describe('<FactionPicker> — a brand-new game, before the first command is deci
     expect(document.querySelectorAll('.faction-card--choosable')).toHaveLength(1)
   })
 
-  it('renders nothing at DETERMINE_FIRST_PLAYER with nothing on offer (no guess about the fold)', () => {
+  // [Live-feedback widening] The residual the FIRST fix (the `choosable` branch above) left
+  // behind: a seat with NO `ChooseFaction` of its own — everyone but the first-to-act seat — still
+  // saw nothing while the frame read `DETERMINE_FIRST_PLAYER`, because neither branch of the old
+  // gate fired for them. `useFactionPickerActive`'s step-order widening covers this: the picker is
+  // now active at ANY Setup step at-or-before `CHOOSE_FACTIONS`, not just the one it's actually
+  // offered at. This is display-only (doc D1 untouched): everyone sees the row, but nobody can
+  // click a card that isn't actually offered to them.
+  it('is ACTIVE at DETERMINE_FIRST_PLAYER even with nothing on offer, but nothing is clickable', () => {
     useLiveStore.getState().setProjection(determineFirstPlayerView(), idx())
+    useLiveStore.getState().setLegal([], 1, 'p1')
+    mount()
+
+    expect(document.querySelector('.faction-picker')).not.toBeNull()
+    expect(document.querySelectorAll('.faction-card')).toHaveLength(6)
+    expect(document.querySelectorAll('.faction-card--choosable')).toHaveLength(0)
+    expect(document.querySelector('.faction-picker__caption')?.textContent).toContain('Waiting')
+  })
+
+  it('stays inactive in mock mode at DETERMINE_FIRST_PLAYER too (the widening is still live-only)', () => {
+    useLiveStore.getState().setProjection(determineFirstPlayerView(), idx())
+    useLiveStore.getState().setLegal([], 1, 'p1')
+    useConsoleStore.setState({ mapLive: false })
+    expect(() => mount()).not.toThrow()
+    expect(document.querySelector('.faction-picker')).toBeNull()
+  })
+
+  it('is inactive once Setup has moved past CHOOSE_FACTIONS, even though the widening covers steps BEFORE it', () => {
+    // The widening is "at or before CHOOSE_FACTIONS in step order" — it must not accidentally cover
+    // every Setup step. ASSEMBLE_EVENT_DECK is the very next step after CHOOSE_FACTIONS.
+    const view = determineFirstPlayerView() as unknown as {
+      state: { flow: { stack: { step: string }[] } }
+    }
+    view.state.flow.stack[0]!.step = 'ASSEMBLE_EVENT_DECK'
+    useLiveStore.getState().setProjection(view as unknown as WirePlayerView, idx())
     useLiveStore.getState().setLegal([], 1, 'p1')
     mount()
     expect(document.querySelector('.faction-picker')).toBeNull()

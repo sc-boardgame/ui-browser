@@ -2,8 +2,10 @@
  * FactionPicker — the six-card faction-choice row (iteration7 doc 02). Mounted UNCONDITIONALLY by
  * `HudOverlay` (mirrors `BuildOverlay`'s own unconditional-mount discipline — a component that
  * must OBSERVE a step transition cannot be mounted behind that step); renders `null` unless
- * `useFactionPickerActive()` is true (live mode AND the top frame is a `SetupFrame` at
- * `CHOOSE_FACTIONS`, doc 02 §7). Re-enables `pointer-events: auto` on ITSELF (hookup guide §1.1),
+ * `useFactionPickerActive()` is true (live mode AND the top frame is a `SetupFrame` at or before
+ * `CHOOSE_FACTIONS` in step order — widened from "exactly `CHOOSE_FACTIONS`" per iteration7 live
+ * feedback, see that hook's own doc comment in `live/liveReact.ts`, doc 02 §7). Re-enables
+ * `pointer-events: auto` on ITSELF (hookup guide §1.1),
  * never on `.hud-overlay`. Not dismissible — there is no close affordance, by design (doc 02 §7):
  * it disappears on its own the moment the step advances.
  *
