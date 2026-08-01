@@ -6,23 +6,50 @@ against [`06-milestones-testing-acceptance.md`](./06-milestones-testing-acceptan
 and honesty discipline: every box is checked against the merged code and its tests, not against a
 doc's claim about itself; where a fact is only asserted in a comment, the row says so.
 
+**Updated by a second, final closing pass (`feat/it7-final`), after this report was first written.**
+Everything below the original tally and box walk is unchanged **except** where explicitly marked
+updated: box 1 and the seven numbered findings under "Findings from the repo owner's own manual live
+pass." Between this report's first version and this update, four rework streams landed in response to
+the repo owner playing the merged build: the Setup staging area's tiles and drag now render through a
+new shared component (`src/hud/common/staging/StagingTile.tsx`) instead of text/an `<img>`, a wheel-
+rotate gesture was added to the planet drag, and two rendering defects (the invisible half-placed
+z-axis marker, the over-transparent starting-forces token) were root-caused and fixed. Six of the
+seven findings below are updated to their true current status with the fix that closed them; the
+seventh (z-axis minor-end transport drop) is **deliberately deferred, not fixed** — see its own entry.
+Full architectural account: [`14-setup-phase.md`](../../design/ui-design/14-setup-phase.md).
+
 **Method.** Same as the iteration-6 model: read the merged code and its colocated tests directly,
 cite `file:line` or a test name, and never round a partial claim up to a pass. This pass additionally
 draws on two other artifacts iteration 6 didn't have: [`live-verification.md`](./live-verification.md)
-(an automated smoke pass against a real server, deliberately narrowed in scope) and a **separate,
-in-depth manual live pass the repo owner is running personally**, whose findings so far are folded in
-below as they were reported — as real defects observed in a running game, not as this pass's own
-speculation.
+(an automated smoke pass against a real server, deliberately narrowed in scope, predating this update
+— see that file's own appended note) and a **separate, in-depth manual live pass the repo owner is
+running personally**, whose findings so far are folded in below as they were reported — as real
+defects observed in a running game, not as this pass's own speculation. **Discipline kept in this
+update, unchanged from the original pass:** a finding is only promoted out of a FAIL/PARTIAL status
+when the fix is verifiable by reading the merged source directly (an architectural fact, or a
+deterministic invariant pinned by a regression test) — never merely because a unit test now exists for
+supporting logic. A claim that is fundamentally "does this render correctly on a live screen" stays
+short of PASS here even when its code is provably correct, exactly as the original pass kept box 9
+(the staging area's own on-screen appearance) at UNVERIFIED-LIVE-ONLY despite solid unit-test coverage
+of its logic. No live re-walk of the picker/staging/drag flow was performed for this update — see this
+directory's [`live-verification.md`](./live-verification.md) for what live checking has and hasn't
+happened.
 
-**Work under review:** `git diff main...HEAD` — 37 commits, 79 files, +11 095 / −47.
+**Work under review:** `git diff main...HEAD` — 37 commits, 79 files, +11 095 / −47, as of the original
+pass; the four rework streams above landed on top of that on `iteration7` before `feat/it7-final`
+branched off it.
 
-**Measured, this pass, in this worktree:**
+**Measured, this update, in `.claude/worktrees/final`:**
 
 | | |
 |---|---|
-| `npm test` | **166 files / 3379 tests, all passing**, exit 0 |
+| `npm test` | **170 files / 3433 tests, all passing**, exit 0 |
 | `npm run build` | exit 0 |
 | `npm run lint` | silent (oxlint, no output) |
+
+(The original pass measured 166 files / 3379 tests; the growth is the rework's own regression tests —
+`StagingTile`/`setupStagingModels`/`setupPlacementCycle`/the widened `liveReact` gate cases/
+`zAxisMarkerGeometry`'s alphaTest invariant among them — not a baseline change.)
 
 **Verdict tally — 30 doc-06 §5 boxes, plus 6 additional defects the repo owner's own manual live pass
 found that doc 06's checklist has no box for**
@@ -31,17 +58,27 @@ The repo owner's live pass reported 7 findings in total; one of them (the factio
 `DETERMINE_FIRST_PLAYER` timing) is the exact defect box 1 already covers below, so it is counted
 once, under box 1, not twice. The other 6 have no corresponding doc-06 box and are tallied separately.
 
+**Recomputed by this update** — six of the seven findings are now fixed (five verifiable directly from
+the merged source; box 1's fix is a deterministic gate, tested), and the seventh is confirmed
+deliberately deferred rather than an oversight. Nothing here is promoted to PASS on rendering claims
+that still need a live re-walk; see the per-finding entries below for exactly what evidence moved
+each one.
+
 | | doc 06 §5 boxes (30) | additional live-pass findings (6) | combined (36) |
 |---|---|---|---|
-| **PASS** | 15 | 0 | 15 |
-| **PARTIAL** | 10 | 1 | 11 |
-| **FAIL** | 1 | 5 | 6 |
+| **PASS** | 15 | 1 | 16 |
+| **PARTIAL** | 11 | 4 | 15 |
+| **FAIL** | 0 | 1 | 1 |
 | **UNVERIFIED-LIVE-ONLY** | 4 | 0 | 4 |
 
 `PARTIAL` bundles several claims where not all hold. `UNVERIFIED-LIVE-ONLY` is used strictly: a box
 whose core claim can only be confirmed by watching the running app, and which no live session has yet
-confirmed. None of the four is rounded up to a pass merely because its supporting logic is unit-tested
-— the model report's own rule, kept here.
+confirmed. Nothing here is rounded up to a pass merely because its supporting logic is unit-tested —
+the model report's own rule, kept here, and the standard this update was held to as well. The one
+remaining FAIL is the z-axis minor-end transport drop (finding 6, below) — **counted as FAIL because
+it genuinely does not work today, not because it was overlooked**: it is a documented, deliberate
+deferral (see [`10-known-limitations.md`](../../design/ui-design/10-known-limitations.md)), not a gap
+this pass failed to close.
 
 ---
 
@@ -108,25 +145,34 @@ size, and the candidate count is bounded, not exponential-in-practice. This is t
 
 ## Part one — Faction picker (doc 06 §5)
 
-### 1. Six cards appear the moment the game enters `CHOOSE_FACTIONS`, for both seats, and disappear on their own when the step advances — **FAIL, per the repo owner's own live pass**
+### 1. Six cards appear the moment the game enters `CHOOSE_FACTIONS`, for both seats, and disappear on their own when the step advances — **PARTIAL, defect fixed since the original pass of this report**
 
 The underlying **logic** is correct and unit-tested: `useFactionPickerActive` is true at
 `CHOOSE_FACTIONS` regardless of whether `legal` is empty (`liveReact.test.tsx`, "stays TRUE at
 CHOOSE_FACTIONS with an EMPTY legal set"), and `FactionPicker.test.tsx:167` pins that it "disappears
 on its own once the step advances past CHOOSE_FACTIONS." The automated smoke pass in
 `live-verification.md` never reached this box at all — the browser crashed before the picker (or
-anything else) painted.
+anything else) painted (predates this update; see that file's own appended note).
 
-**But the repo owner's own subsequent manual live pass found a real defect this box's wording rules
-out**: *the faction picker only appears to all players after the first player has already chosen* —
-it does not appear to every seat the moment they join, which is exactly what this box requires
-("the moment the game enters `CHOOSE_FACTIONS`, for **both** seats"). This is the same residual
-already recorded at the call site (`FactionPicker.tsx`'s header) and in
-[`10-known-limitations.md`](../../design/ui-design/10-known-limitations.md) — a seat whose own
-`ChooseFaction` the engine hasn't folded to yet sees nothing while the frame still reads
-`DETERMINE_FIRST_PLAYER` — but the repo owner has ruled the "record it as an upstream product call"
-answer **insufficient**: this needs to actually work for every player from the moment they join, not
-just be documented as a known gap. A fix is in flight in a separate stream at the time of this report.
+**The original FAIL, and its fix.** The repo owner's manual live pass found a real defect this box's
+wording ruled out: *the faction picker only appeared to all players after the first player had already
+chosen* — not to every seat the moment they joined, which is exactly what this box requires ("the
+moment the game enters `CHOOSE_FACTIONS`, for **both** seats"). Root cause: `useFactionPickerActive()`
+gated on `step === 'CHOOSE_FACTIONS'` OR a legal `ChooseFaction` being offered to this seat, but every
+new game actually starts at `DETERMINE_FIRST_PLAYER` — one of the five zero-player-agency steps the
+engine folds **player-by-player as each pick lands**, not all at once — so a seat whose own choice
+hadn't been folded to yet saw nothing until its turn came. **Fixed**, this update: a third condition,
+"the step is at or before `CHOOSE_FACTIONS` in `SetupStep`'s own declaration order," widens the gate
+to cover every zero-agency step ahead of the real choice, purely display-only (the D1 legality check
+that gates which card is *clickable* is untouched). Regression: `liveReact.test.tsx`'s "is TRUE at
+`DETERMINE_FIRST_PLAYER` even with nothing on offer (display-only; D1 still gates clicks)" and its
+sibling gate cases. Full account: [`14-setup-phase.md`](../../design/ui-design/14-setup-phase.md)
+§14.2; the code's own comment is explicit that this is a deliberate approximation rather than the
+fully-correct fix (still an upstream wire field, longer-term), which is why this box stays PARTIAL
+rather than PASS: the specific reported defect is closed and tested, but **no live session has
+re-watched the picker actually appear to both seats from the moment they join** since the fix landed
+— the same "logic proven, on-screen appearance not re-observed" gap this report keeps for every other
+rendering-adjacent claim, applied consistently here too.
 
 ### 2. Card order is fixed and does not change as factions are taken — **PASS**
 
@@ -337,7 +383,7 @@ candidate once an area is full, the client will honestly refuse it too. But this
 against a real, full candidate set from a real server — it is proven against hand-built fixtures, not
 observed live.
 
-### 24. The transport can be dropped only on a route connected to my base's planet — **PARTIAL, with a live defect reported separately below**
+### 24. The transport can be dropped only on a route connected to my base's planet — **PARTIAL, with a defect reported and root-caused separately below, deliberately deferred**
 
 **The pure logic: PASS.** `routeAcceptsTransport`/`liveAcceptsSetupTransportDrop`: "false when no
 legal candidate uses this route (not connected to the base planet)" — proven for an ordinary route.
@@ -345,10 +391,14 @@ legal candidate uses this route (not connected to the base planet)" — proven f
 behave identically to any other route ("renders and drags exactly like any other transport").
 
 **But the repo owner's live pass found the UI does not in fact allow placing the transport on a
-z-axis connector** — see the live-findings section below. Whether that is a resolution mismatch
-between `ProjectionIndex.routeIdByUiRoute` and a z-axis-derived route id, or a target-registration gap
-for that specific case, was not root-caused by this closing pass; it is reported as observed, not
-diagnosed.
+z-axis connector's minor end** — see finding 6 in the live-findings section below, which this update
+root-causes precisely (unlike the original version of this box): `galaxyLayout.ts`'s
+`routeIdByUiRoute`/`uiRouteByRouteId` populate a z-axis route only via its major end's snap id, the
+identical root cause GitHub issue #36 (`7676370`) already fixed on a different call site. **This is a
+deliberate deferral by the repo owner**, not an unfixed oversight — see
+[`10-known-limitations.md`](../../design/ui-design/10-known-limitations.md) for the full account and
+why it is being closed together with a broader z-axis route-identity issue rather than patched here
+alone.
 
 ### 25. The Confirm row shows progress ("3 of 5 units placed") and enables only when everything is assigned — **PASS**
 
@@ -429,53 +479,90 @@ dead-end, which nothing here creates.
 
 ---
 
-## Findings from the repo owner's own manual live pass (in progress, separate from this report)
+## Findings from the repo owner's own manual live pass — updated with the fix that closed each one
 
-**In-depth live acceptance of doc 06 §5's full list is being carried out manually by the repo owner**,
-not by an automated pass — the automated smoke in `live-verification.md` was deliberately scoped to a
-basic core-flow check (get a real server up, connect, take the milestone-0.5 measurement) and
-explicitly did not attempt the picker/drag/z-axis/starting-forces walk. The manual pass has already
-surfaced seven real defects, reported here as observed facts from a running game, not inferred from
-reading the code. Fixes for all seven are in flight in a separate stream at the time of this report;
-none of the seven is closed here.
+**Original context (unchanged from the first version of this report).** In-depth live acceptance of
+doc 06 §5's full list was carried out manually by the repo owner, not by an automated pass — the
+automated smoke in `live-verification.md` was deliberately scoped to a basic core-flow check (get a
+real server up, connect, take the milestone-0.5 measurement) and explicitly did not attempt the
+picker/drag/z-axis/starting-forces walk. That pass surfaced seven real defects, reported at the time
+as observed facts from a running game, not inferred from reading the code.
+
+**This update.** Four rework streams landed on `iteration7` afterward, closing six of the seven. Each
+entry below states the fix and the evidence for it, following the same discipline the rest of this
+report uses: a fix verifiable as an architectural fact or a deterministic invariant from the merged
+source is called RESOLVED; a fix that is fundamentally a rendering/visual judgment stays short of a
+clean PASS even when the code is provably correct, because nobody has re-watched it on a live screen
+since the fix landed (this update did a basic mock-mode load smoke only — see this directory's
+`live-verification.md` — not a picker/drag/z-axis live walk). Finding 6 is **not fixed, on purpose** —
+see its own entry.
 
 1. **The faction picker only appears to all players after the first player has chosen** — it must
-   appear to every player the moment they join. **FAIL** on box 1 above; the same underlying gap as
-   the documented `DETERMINE_FIRST_PLAYER` residual, now confirmed insufficient by the repo owner
-   rather than accepted as an upstream-only limitation.
-2. **The Setup staging area does not reuse the existing Staging Area — it is a reimplementation.**
-   A structural miss against the iteration's own ask, distinct from any single acceptance box: doc 06
-   itself never explicitly required reuse of the build-flow staging surface, but the plan's intent was
-   for Setup to share that surface rather than build a parallel one, and `SetupStaging.tsx` is its own
-   component built from scratch (on `hud/common/Modal.tsx`, mirroring the build staging modal's
-   *behaviour* — dismiss settings, placement technique — but not its *implementation*). **FAIL.**
-3. **Z-axis, base, and unit tiles in the staging area do not show their real 3D assets** — confirmed
-   by reading the source: `SetupZAxisTile`'s own header says plainly "there is no art to show (both
-   ends are cardboard pieces the map already draws once placed — nothing to preview here beyond the
-   status line)," and `RosterOrTransportTile`/the base branch of `SetupStagingTile` render plain text
-   labels only, by original design (only planet tiles carry `item.art`). The repo owner's live pass
-   has ruled that original design insufficient. **FAIL.**
-4. **Dragging a staging tile shows only its label, not the real asset** — the floating drag chip
-   (`SetupDragChip`, `SetupStaging.tsx`) renders `chip.label` in a plain div; same root cause as
-   finding 3. **FAIL.**
-5. **Provisional (placed) starting-forces tokens render far too transparent** — the mechanism exists
-   and was actually exercised in real play, unlike most of this iteration's on-board rendering:
-   `StartingForcesLayer.tsx`'s `PENDING_OPACITY = 0.55`. The transparency *idea* is right (doc 05's
-   own design — a provisional token should read as not-yet-committed), the *value* is wrong per what
-   was actually seen on screen. **PARTIAL** — the mechanism is real and directionally correct, only
-   the constant needs retuning.
+   appear to every player the moment they join. Folds into box 1 above, which this update moves to
+   **PARTIAL**: `useFactionPickerActive()` now widens its gate to "step is at or before
+   `CHOOSE_FACTIONS` in step order," closing the specific `DETERMINE_FIRST_PLAYER` lag that caused
+   this finding, display-only and tested (`liveReact.test.tsx`). See box 1's own entry for the full
+   account and why it stops at PARTIAL rather than PASS.
+2. **The Setup staging area does not reuse the existing Staging Area — it is a reimplementation.** —
+   **RESOLVED.** `SetupStaging.tsx`'s tiles no longer render bespoke DOM — every tile is now
+   `src/hud/common/staging/StagingTile.tsx`, the same component the build flow's own Inventory tiles
+   (`hud/build/ModelTile.tsx`) render through, extracted specifically because of this finding. This is
+   a structural/architectural fact settled directly by the import graph and the component tree, not a
+   rendering claim needing a live re-watch — reading the merged source is definitive proof either way,
+   and it now shows genuine reuse. See [`14-setup-phase.md`](../../design/ui-design/14-setup-phase.md)
+   §14.4.1 for the full account, including the two idioms the repo already had and which one this
+   extraction chose (and why). **PASS.**
+3. **Z-axis, base, and unit tiles in the staging area do not show their real 3D assets** — **the
+   defect's cause is gone from the code.** `src/hud/setup/setupStagingModels.tsx`'s `SetupPieceModel`
+   now dispatches every kind to the same renderer the board (or the build staging area) already uses
+   for that exact piece — `PlanetModel`, `ModelView kind="base"`/`"unit"`/`"transport"`, `ZAxisMarkers`
+   — replacing the `<span>` of text this finding described. This is verifiable directly from the
+   dispatch code, the same standard this finding's original FAIL used ("confirmed by reading the
+   source"). What has **not** been re-done is watching the tiles actually paint correctly (lighting,
+   camera framing, texture load) on a real screen — this update's own smoke check did not exercise the
+   Setup staging area specifically. **PARTIAL** — code-resolved, not live-reconfirmed.
+4. **Dragging a staging tile shows only its label, not the real asset** — **the DOM chip this finding
+   described is deleted, not patched.** `src/scene/map/SetupCarriedPiece.tsx` replaces
+   `.setup-staging-drag-chip` entirely: every one of the five kinds now renders as its real model
+   (`PlanetModel`/`BaseMarker`/`UnitModel`/`RouteMarkerToken`/`ZAxisMarkers`) at the ground-projected
+   pointer, the same pattern `BuildPlacementLayer` already used for a build unit drag. Same caveat as
+   finding 3: the dispatch code is directly verifiable, but no live session has watched a drag actually
+   carry the right model on screen since the fix. **PARTIAL** — code-resolved, not live-reconfirmed.
+5. **Provisional (placed) starting-forces tokens render far too transparent** — **retuned.**
+   `StartingForcesLayer.tsx`'s `PENDING_OPACITY` raised `0.55` → `0.65` (reused from `RouteMarkers.
+   tsx`'s own `RouteSnapRing` resting opacity, not invented), and the emissive **pulse removed
+   entirely** — the actual culprit, per closer reading: the base opacity was already a steady `0.55`,
+   but the glow riding on top of it pulsed down to `0.15`, reading as washed-out for a real fraction of
+   every cycle. Full account: [`14-setup-phase.md`](../../design/ui-design/14-setup-phase.md) §14.7.
+   "Is it visible enough now" is an inherently subjective, on-screen judgment call this pass cannot
+   settle by reading source alone. **PARTIAL** — direction and mechanism confirmed right, the specific
+   retuned value not yet re-confirmed against a real screen.
 6. **The UI does not allow placing the starting transport on a route that is a z-axis connector** —
-   `RouteMarkers.tsx`'s own header states the design intent that this should work "exactly like any
-   other transport," so this is a live-observed gap between that stated intent and what actually
-   happens, not a documented deferral. Not root-caused by this pass. **FAIL.**
-7. **Placing the first end of a z-axis route shows nothing until the second end is placed** — it
-   should appear immediately, likely with the same semi-transparent treatment as finding 5 until the
-   pair completes. Notably, the code already contains an apparent attempt at exactly this:
-   `SetupPlacementLayer.tsx` renders a `<ZAxisHalfPlacedMarker endpoint={zAxisMajorEnd}/>` the moment
-   a major end is chosen (`SetupPlacementLayer.tsx:379-381`). Either that marker isn't actually
-   visible in practice (a rendering/visibility bug) or something upstream of it isn't wiring the
-   chosen major end through correctly on a real board — this closing pass did not root-cause which.
-   **FAIL.**
+   **NOT FIXED, deliberately.** Root-caused since the original finding:
+   `src/live/projection/galaxyLayout.ts`'s `routeIdByUiRoute`/`uiRouteByRouteId` populate a z-axis
+   route only via its **major** end's snap id, so `routeAcceptsTransport`'s lookup misses at the
+   *minor* end even though the server offers a legal candidate there — the identical root cause as
+   GitHub issue #36 (`7676370`), which fixed the analogous problem on a different path
+   (`commandBridge.ts`'s `routeTouchesPlanet`) by consulting `layout.zAxisRoutes` instead. **The repo
+   owner has deliberately deferred fixing this instance**, as one case of a broader z-axis
+   route-identity issue to close together rather than patched piecemeal at this one call site — see
+   [`10-known-limitations.md`](../../design/ui-design/10-known-limitations.md) for the full root-cause
+   account and the explicit instruction not to "helpfully" fix just this call site. **FAIL — an
+   intentional deferral, recorded as a known limitation, not an oversight this pass missed.**
+7. **Placing the first end of a z-axis route shows nothing until the second end is placed** —
+   **root-caused and fixed.** `ZAxisMarkers.tsx`'s material combines `transparent: true` with a hard
+   `alphaTest` cutoff; three.js multiplies the material's `opacity` into fragment alpha **before** the
+   `alphaTest` comparison, so `alphaTest` is really tested against `opacity × textureAlpha`. The
+   half-placed preview's `opacity={0.45}` sat below the shared threshold (tuned only against a real
+   marker's opacity of `1`, at `0.5`) — so every fragment was discarded, not dimly rendered. Fixed in
+   `src/scene/map/tokens/zAxisMarkerGeometry.ts`, which now centralises both numbers
+   (`ZAXIS_MARKER_ALPHA_TEST = 0.05`, comfortably below `ZAXIS_HALF_PLACED_OPACITY = 0.45`) so they
+   cannot drift apart again, with `zAxisMarkerGeometry.test.ts` pinning the invariant directly. This is
+   a deterministic shader-math fact (the discard condition that guaranteed zero surviving fragments no
+   longer holds), a stronger class of evidence than a rendering claim — but per this report's own
+   consistent discipline for on-screen claims (see box 18's identical treatment of a proven-but-
+   unwatched highlight), it stays out of a clean PASS until someone has actually watched the marker
+   render. **PARTIAL** — root cause proven and closed by a pinned invariant, not yet re-confirmed live.
 
 ---
 
@@ -487,8 +574,20 @@ This iteration is in a *better* position than iteration 6 was at its own closing
 with `live-verification.md` entirely absent): a real, if narrowly-scoped, live pass has already run,
 found and fixed two ship-blockers, and taken the one hard performance measurement the plan asked for.
 But the in-depth walk of doc 06 §5 — the faction-picker row live, both planet-drag rounds, the z-axis
-two-drop sequence, the starting-forces assignment end to end — is still in progress by hand, and the
-seven findings above are the leading edge of that pass, not its conclusion. The next thing to check,
-named explicitly above, is whether the staging area now actually appears at
-`PLACE_PLANETS_ROUND_1` — the same class of defect as the two already found, on the one component this
-report could not get anyone to look at yet.
+two-drop sequence, the starting-forces assignment end to end — was still in progress by hand at the
+time of the original pass, and the seven findings above were the leading edge of that pass, not its
+conclusion. The next thing to check, named explicitly at the time, was whether the staging area now
+actually appeared at `PLACE_PLANETS_ROUND_1`.
+
+**This update's own limits, stated with the same discipline.** Six of the seven findings above are now
+fixed in the merged source, several with a regression test that pins the exact invariant that was
+broken (the alphaTest/opacity relationship, the widened step-order gate). That is strong evidence the
+underlying defects are gone — but this update did **not** perform the in-depth live walk doc 06 §5
+still needs: no picker/drag/z-axis/starting-forces session was driven against a real server this
+round, only a clean mock-mode load smoke (see `live-verification.md`'s own appended note). So while
+this report's language is more confident than the original version wherever a fix is a provable
+architectural or mathematical fact, every finding whose closure ultimately rests on "does it look
+right on screen" (3, 4, 5, 7, and box 1's visual half) is deliberately held at PARTIAL rather than
+PASS — that on-screen confirmation is still the next thing to check, same as before, just against a
+shorter list. Finding 6 needs no further checking: it is not fixed, by the repo owner's own explicit
+choice, and stays recorded as a deferral rather than a defect this pass missed.
