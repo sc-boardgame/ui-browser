@@ -21,6 +21,12 @@ import { useCameraControl } from '../camera/cameraControlContext'
 import { useUiStore } from '../../state/uiStore'
 import { usePlacementStore } from '../../state/placementStore'
 import { azimuthDelta } from '../lib/orbit'
+// [Iteration 7 follow-up, mousewheel-rotate] Own import line. `handleSetupPlacementWheel` is the
+// live-mode-gated decision of whether THIS wheel notch belongs to an in-flight Setup planet drag
+// (and, if so, cycles its selected candidate) — see that function's doc comment in
+// `liveGestures.ts`. `scene -> live` is an established edge (`SetupPlacementLayer.tsx` already
+// imports from the same module), so this does not cross the `live -> scene` boundary the other way.
+import { handleSetupPlacementWheel } from '../../live/liveGestures'
 import {
   ROTATE_DRAG_SENSITIVITY,
   DOUBLE_RIGHT_CLICK_MS,
@@ -34,11 +40,20 @@ export function usePanZoom() {
   const grab = useRef<Ground | null>(null)
   const lastRightClick = useRef<{ time: number } | null>(null)
 
-  // Wheel zoom on the canvas element (passive:false so we can preventDefault the scroll).
+  // Wheel zoom on the canvas element (passive:false so we can preventDefault the scroll) — UNLESS a
+  // Setup planet drag is in flight, in which case the wheel rotates the dragged planet among its
+  // offered candidates instead (`handleSetupPlacementWheel`, iteration 7 follow-up). That check is
+  // read FRESH on every wheel event straight from `setupPlacementStore`/live-mode state rather than
+  // cached in a ref/flag here, so zoom suppression can never get stuck: the moment the drag ends
+  // (drop, cancel, or any other exit — `liveGestures.clearSetupPlacementDrag` is the one place that
+  // happens, on every exit path), the very next wheel notch sees `dragging` cleared and zooms again,
+  // with nothing here to reset. `preventDefault` still always runs — a Setup drag or not, the page
+  // itself must never scroll under the canvas.
   useEffect(() => {
     const el = gl.domElement
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
+      if (handleSetupPlacementWheel(e.deltaY)) return
       ctrl.zoomAt(e.clientX, e.clientY, e.deltaY)
     }
     el.addEventListener('wheel', onWheel, { passive: false })

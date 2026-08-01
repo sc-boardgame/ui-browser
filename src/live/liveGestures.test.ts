@@ -32,6 +32,7 @@ import {
   handleFactionCardClick,
   handleOrderStackClick,
   handleSetupAreaClick,
+  handleSetupPlacementWheel,
   handleTransportClick,
   handleUnitEntityClick,
   liveAcceptsBuildDrop,
@@ -2828,7 +2829,12 @@ const placePlanetOn = (existingSide: string, newSide: string) =>
 const firstPlanet = cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'halcyon', attachment: null })
 
 /** Register the ghost drop targets the way `SetupPlacementLayer` does, at the ghosts' own world
- *  cells, and return the ids so a test can clean up. */
+ *  cells, and return the ids so a test can clean up. `onDrop` mirrors the production ghost's own —
+ *  submit whatever `hoveredIndex` currently names, falling back to this literal ghost — so a test
+ *  exercising `handleSetupPlacementWheel` through a real release sees the same behaviour a browser
+ *  would (see `SetupPlacementLayer.tsx`'s `SetupGhost` for why this indirection exists: several
+ *  ghosts can share one `worldAnchor`, and the nearest-target search always resolves ties to the
+ *  same one of them). */
 function registerGhostTargets(uiPlanetId: string): string[] {
   const ids: string[] = []
   for (const ghost of useSetupPlacementStore.getState().candidates) {
@@ -2839,7 +2845,11 @@ function registerGhostTargets(uiPlanetId: string): string[] {
       kind: 'slot',
       worldAnchor: { x: ghost.grid.x * GRID_SPACING, y: 0, z: ghost.grid.z * GRID_SPACING },
       accepts: (p) => p.kind === 'setupPlanet' && p.id === uiPlanetId,
-      onDrop: () => submitSetupPlanetGhost(ghost.key),
+      onDrop: () => {
+        const store = useSetupPlacementStore.getState()
+        const selected = store.hoveredIndex !== null ? store.candidates[store.hoveredIndex] : undefined
+        submitSetupPlanetGhost(selected?.key ?? ghost.key)
+      },
     })
   }
   return ids
@@ -3089,6 +3099,229 @@ describe('Setup planet placement — begin/track/release (Iteration 7, doc 03 §
     expect(useSetupPlacementStore.getState().dragging).toBeNull()
     expect(submit).not.toHaveBeenCalled()
     expect(useLiveToastStore.getState().toasts).toEqual([])
+  })
+})
+
+// ── Mousewheel-rotate (Iteration 7 follow-up, requested after a live playtest) ─────────────────
+//
+// `placePlanetOn('NORTH', X)` for two different `X`s attaches to braken from the SAME existing
+// side, so — per `placeNeighbour`'s own arithmetic (only the EXISTING side picks the grid cell; the
+// NEW side only picks `quarterTurns`) — both resolve to the SAME grid cell and are a genuine
+// same-attachment-point group. `placePlanetOn('EAST', ...)` attaches from a different existing
+// side and lands on a different cell, giving these tests one distinct-cell candidate to prove the
+// wheel and `trackSetupPlacementPointer` never bleed across cells.
+describe('Setup planet mousewheel-rotate (Iteration 7 follow-up)', () => {
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    useSetupPlacementStore.getState().endDrag()
+    useSetupPlacementStore.getState().setProvisional(null)
+    for (const id of Object.keys(useUiStore.getState().dropTargets)) {
+      useUiStore.getState().unregisterDropTarget(id)
+    }
+    setLiveCameraController(null)
+    setLiveSession(null)
+  })
+
+  it('cycles hoveredIndex among candidates sharing the hovered ghost\'s grid cell, and wraps', () => {
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    const offered = [
+      placePlanetOn('NORTH', 'SOUTH'),
+      placePlanetOn('NORTH', 'EAST'),
+      placePlanetOn('NORTH', 'WEST'),
+    ]
+    useLiveStore.getState().setLegal(offered, 1, 'p1')
+
+    beginSetupPlanetDrag('halcyon')
+    registerGhostTargets('halcyon')
+    const [g0, g1, g2] = useSetupPlacementStore.getState().candidates
+    expect(g0!.grid).toEqual(g1!.grid) // all three really do share a cell
+    expect(g0!.grid).toEqual(g2!.grid)
+
+    trackSetupPlacementPointer(g0!.grid.x * GRID_SPACING, g0!.grid.z * GRID_SPACING)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(0)
+
+    expect(handleSetupPlacementWheel(1)).toBe(true) // consumed
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(1)
+    expect(handleSetupPlacementWheel(1)).toBe(true)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(2)
+    expect(handleSetupPlacementWheel(1)).toBe(true) // wraps
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(0)
+  })
+
+  it('scrolling the other way steps the opposite direction', () => {
+    // A 3-way group so forward vs. backward from the SAME starting index provably diverge — with
+    // only two candidates, "the other one" is unavoidably the same regardless of direction.
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    useLiveStore.getState().setLegal(
+      [placePlanetOn('NORTH', 'SOUTH'), placePlanetOn('NORTH', 'EAST'), placePlanetOn('NORTH', 'WEST')],
+      1,
+      'p1',
+    )
+
+    beginSetupPlanetDrag('halcyon')
+    registerGhostTargets('halcyon')
+    const g0 = useSetupPlacementStore.getState().candidates[0]!
+    trackSetupPlacementPointer(g0.grid.x * GRID_SPACING, g0.grid.z * GRID_SPACING)
+
+    handleSetupPlacementWheel(-1) // "up"
+    const afterUp = useSetupPlacementStore.getState().hoveredIndex
+    useSetupPlacementStore.getState().setHoveredIndex(0)
+    handleSetupPlacementWheel(1) // "down"
+    const afterDown = useSetupPlacementStore.getState().hoveredIndex
+
+    expect(afterUp).not.toBe(afterDown)
+    expect(afterUp).toBe(2)
+    expect(afterDown).toBe(1)
+  })
+
+  it('a lone candidate (no sibling at its cell) is a no-op, but the notch is still consumed', () => {
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    useLiveStore.getState().setLegal([placePlanetOn('NORTH', 'SOUTH')], 1, 'p1')
+
+    beginSetupPlanetDrag('halcyon')
+    registerGhostTargets('halcyon')
+    const g0 = useSetupPlacementStore.getState().candidates[0]!
+    trackSetupPlacementPointer(g0.grid.x * GRID_SPACING, g0.grid.z * GRID_SPACING)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(0)
+
+    expect(handleSetupPlacementWheel(1)).toBe(true)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(0) // unchanged
+  })
+
+  it('nothing hovered: the wheel is still consumed (no zoom), but there is nothing to cycle', () => {
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    useLiveStore.getState().setLegal([placePlanetOn('NORTH', 'SOUTH')], 1, 'p1')
+
+    beginSetupPlanetDrag('halcyon')
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBeNull()
+
+    expect(handleSetupPlacementWheel(1)).toBe(true)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBeNull()
+  })
+
+  it('the empty-map first-planet case has nothing to cycle, and the wheel is still consumed', () => {
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, index())
+    useLiveStore.getState().setLegal([firstPlanet], 1, 'p1')
+
+    beginSetupPlanetDrag('halcyon')
+    expect(useSetupPlacementStore.getState().candidates).toEqual([])
+    expect(useSetupPlacementStore.getState().boardWideDrop).toBe(true)
+
+    expect(handleSetupPlacementWheel(1)).toBe(true) // consumed — zoom must not fire either
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBeNull()
+  })
+
+  it('is a no-op (returns false) when no setupPlanet drag is running — zoom proceeds normally', () => {
+    expect(handleSetupPlacementWheel(1)).toBe(false)
+  })
+
+  it('is a no-op for a setupBase drag — only a planet drag repurposes the wheel', () => {
+    useSetupPlacementStore.getState().beginDrag({ kind: 'setupBase', id: 'base' }, [], false)
+    expect(handleSetupPlacementWheel(1)).toBe(false)
+  })
+
+  it('is unreachable outside live mode, mirroring every other Setup gesture entry point', () => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: false })
+    useSetupPlacementStore.getState().beginDrag(
+      { kind: 'setupPlanet', id: 'halcyon' },
+      [
+        {
+          key: 'a',
+          grid: { x: 0, z: 0 },
+          quarterTurns: 0,
+          rotationY: 0,
+          commandIndex: 0,
+        },
+      ],
+      false,
+    )
+    useSetupPlacementStore.getState().setHoveredIndex(0)
+    expect(handleSetupPlacementWheel(1)).toBe(false)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(0) // untouched
+  })
+
+  it('trackSetupPlacementPointer keeps a wheel-selected sibling across a small pointer move within the same cell', () => {
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    useLiveStore.getState().setLegal(
+      [placePlanetOn('NORTH', 'SOUTH'), placePlanetOn('NORTH', 'EAST')],
+      1,
+      'p1',
+    )
+
+    beginSetupPlanetDrag('halcyon')
+    registerGhostTargets('halcyon')
+    const g0 = useSetupPlacementStore.getState().candidates[0]!
+    trackSetupPlacementPointer(g0.grid.x * GRID_SPACING, g0.grid.z * GRID_SPACING)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(0)
+
+    handleSetupPlacementWheel(1)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(1) // wheel-selected sibling
+
+    // A pointermove that still resolves to the SAME (tied) target must not snap the selection
+    // back to index 0 — both registered ghosts sit at the identical world cell, so the search
+    // returns the same one regardless of exact cursor position within the snap radius.
+    trackSetupPlacementPointer(
+      g0.grid.x * GRID_SPACING + 0.1,
+      g0.grid.z * GRID_SPACING + 0.1,
+    )
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(1)
+  })
+
+  it('trackSetupPlacementPointer DOES reset the selection when the pointer moves to a different cell', () => {
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    useLiveStore.getState().setLegal(
+      [placePlanetOn('NORTH', 'SOUTH'), placePlanetOn('NORTH', 'EAST'), placePlanetOn('EAST', 'WEST')],
+      1,
+      'p1',
+    )
+
+    beginSetupPlanetDrag('halcyon')
+    registerGhostTargets('halcyon')
+    const [g0, , g2] = useSetupPlacementStore.getState().candidates
+    expect(g0!.grid).not.toEqual(g2!.grid) // g2 is the distinct-cell candidate
+
+    trackSetupPlacementPointer(g0!.grid.x * GRID_SPACING, g0!.grid.z * GRID_SPACING)
+    handleSetupPlacementWheel(1)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(1)
+
+    trackSetupPlacementPointer(g2!.grid.x * GRID_SPACING, g2!.grid.z * GRID_SPACING)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(2) // reset to the new cell
+  })
+
+  it('a drop submits the WHEEL-selected candidate, verbatim, even though the search always resolves the tied cell to candidate 0', async () => {
+    const { session, submit } = recordingSession({ ok: true } as SubmitResult)
+    setLiveSession(session)
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    const offered = [placePlanetOn('NORTH', 'SOUTH'), placePlanetOn('NORTH', 'EAST')]
+    useLiveStore.getState().setLegal(offered, 1, 'p1')
+
+    beginSetupPlanetDrag('halcyon')
+    registerGhostTargets('halcyon')
+    const g0 = useSetupPlacementStore.getState().candidates[0]!
+    trackSetupPlacementPointer(g0.grid.x * GRID_SPACING, g0.grid.z * GRID_SPACING)
+    handleSetupPlacementWheel(1) // select the sibling (candidate 1)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(1)
+
+    // Release at the SAME world cell — resolveSceneDropTarget's tie-break would, on its own,
+    // resolve to whichever ghost registered first (candidate 0). The submit must still be
+    // candidate 1's command: the one the wheel selected.
+    releaseSetupPlacementDrag(g0.grid.x * GRID_SPACING, g0.grid.z * GRID_SPACING)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(offered[1])
   })
 })
 
