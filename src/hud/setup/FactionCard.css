@@ -9,17 +9,30 @@
  * regardless of who is playing it).
  *
  * Open item O1 (doc 06 §6.1): six cards in one row at a 1280px viewport. The card's own width is
- * a flexible share of the row (`flex: 1 1 0`, capped by `max-width`) and every body text size is
- * a `clamp()` that shrinks with viewport width — chosen over letting the row wrap to two lines,
- * per the ask's "the row being one row is the design".
+ * a flexible share of the row (`flex: 1 1 0`, capped by `max-width`).
+ *
+ * [iteration7 live-feedback pass] The original 220px cap under-used a wide viewport (raised to
+ * 360px below — verified against a real render at 1280/1600/1920 with the real Overmind roster,
+ * see the sizing note on `.faction-card__ability`) and every body text size used to be a `clamp()`
+ * driven by `vw` — the VIEWPORT's width, not the card's own rendered width. That decoupling is
+ * what actually caused the reported clipping: `vw`-driven text keeps growing (or, once its own
+ * `clamp()` max is hit, keeps its final size) independent of whether the CARD stopped growing at
+ * its `max-width`, so card and text saturated at different viewport widths and nothing kept them
+ * in proportion. Every text size below is now a `cqw` (container-query width) clamp instead,
+ * against `container-type: inline-size` set here — the same idiom `hud/common/Card.css`'s
+ * `.hud-card__face` already uses for its own name/stat text. `cqw` is 1% of the QUERY CONTAINER's
+ * own inline size (this card, not the viewport), so text and card grow and saturate together by
+ * construction — this is what "harder to get wrong" looks like here: there is no separate
+ * saturation-point arithmetic to keep in sync by hand.
  */
 
 .faction-card {
   --faction-card-accent: var(--panel-accent); /* fallback only — FactionCard.tsx always sets this
     inline from FactionCardModel.accent; this default only covers a stray render with no model. */
+  container-type: inline-size;
   flex: 1 1 0;
   min-width: 0;
-  max-width: 220px;
+  max-width: 360px;
   display: flex;
   flex-direction: column;
   aspect-ratio: 3 / 5;
@@ -81,8 +94,14 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 6px 8px;
+  /* No inter-row `gap` and no per-row top margin below (see `.faction-card__blurb` etc.) — a
+     TAKEN card adds a 7th row (`.faction-card__taken`) on top of the same six, and at a 1280px
+     viewport there is no headroom to spare: every px of row-separator spacing here was reclaimed
+     to fit that 7th row without shrinking any text further (verified against the real Overmind/
+     Mengsk data at 1280 in the same temporary render harness the sizing note on
+     `.faction-card__ability` mentions). Rows still read as separate — different sizes/weights/
+     colors already do that — this only removes the belt-and-braces breathing room between them. */
+  padding: 2.4% 3.6%;
   overflow: hidden;
   border-top: 2px solid var(--faction-card-accent);
   text-align: center;
@@ -90,7 +109,7 @@
 
 .faction-card__race {
   margin: 0;
-  font-size: clamp(0.58rem, 0.9vw, 0.7rem);
+  font-size: clamp(9px, 3.6cqw, 12px);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: #9aa4b2;
@@ -98,36 +117,46 @@
 
 .faction-card__leader {
   margin: 0;
-  font-size: clamp(0.82rem, 1.3vw, 1.05rem);
+  font-size: clamp(13px, 6.4cqw, 20px);
   font-weight: 700;
+  line-height: 1.15;
   color: #f2f4f3;
   border-bottom: 2px solid var(--faction-card-accent);
   padding-bottom: 2px;
 }
 
 .faction-card__blurb {
-  margin: 2px 0 0;
-  font-size: clamp(0.58rem, 0.85vw, 0.72rem);
-  line-height: 1.25;
+  margin: 0;
+  font-size: clamp(9px, 3.8cqw, 13px);
+  line-height: 1.2;
   color: #c3cad3;
 }
 
 .faction-card__stat-line {
   margin: 0;
-  font-size: clamp(0.55rem, 0.8vw, 0.66rem);
+  font-size: clamp(8px, 3.3cqw, 12px);
+  line-height: 1.2;
   color: #9aa4b2;
 }
 
+/* The single longest string on the card in practice (the Terran `Liftoff` ability paraphrase runs
+   longer than any faction's blurb) — sized WITH the stat lines, not larger than them, precisely
+   because it has the least room to spare. Verified against the real six-faction copy at 1280,
+   1600, and 1920px (a temporary render harness; not part of this change) — every card's ability
+   line fits inside the body at every one of those widths with the 360px card cap above. Floors
+   are deliberately small at this role — O1's own escape valve ("shrink the body text ... rather
+   than breaking the row") is what a 1280px viewport with six cards and the longest ability string
+   on the card actually needs, and readability was checked at that floor in the same render. */
 .faction-card__ability {
-  margin: 2px 0 0;
-  font-size: clamp(0.55rem, 0.8vw, 0.66rem);
+  margin: 0;
+  font-size: clamp(8px, 3.3cqw, 12px);
   line-height: 1.2;
   color: var(--faction-card-accent);
 }
 
 .faction-card__taken {
-  margin: 2px 0 0;
+  margin: 0;
   font-weight: 700;
-  font-size: 0.72rem;
+  font-size: clamp(8px, 3.5cqw, 12px);
   color: #e8c58a;
 }
