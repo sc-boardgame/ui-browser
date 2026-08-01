@@ -104,7 +104,6 @@ export function SetupCarriedPiece() {
   const players = useGameStore((s) => s.players)
   const localPlayerId = useGameStore((s) => s.localPlayerId)
   const planetsMeta = useGameStore((s) => s.catalog.planetsMeta)
-  const roster = useStartingForcesRoster()
   const ownerVisuals = useMemo(() => makeOwnerVisuals(players), [players])
   const ref = useRef<Group>(null)
 
@@ -152,11 +151,7 @@ export function SetupCarriedPiece() {
         )}
         {forcesDrag?.kind === 'transport' && <RouteMarkerToken leaderSlug={leaderSlug} />}
         {forcesDrag?.kind === 'unit' && (
-          <CarriedUnit
-            unitDefId={roster.find((r) => r.rosterIndex === forcesDrag.rosterIndex)?.unitDefId}
-            race={visuals.race}
-            color={visuals.color}
-          />
+          <CarriedUnit rosterIndex={forcesDrag.rosterIndex} race={visuals.race} color={visuals.color} />
         )}
       </Suspense>
     </group>
@@ -188,10 +183,19 @@ function CarriedPlanet({
   )
 }
 
-/** The carried starting-forces unit. `unitDefId` is the WIRE id (`StartingForcesRosterRow`), so it
- *  goes through `unitModelFor` — the one place a race prefix is stripped for a model lookup, and
- *  the exact bug `BuildPlacementLayer`'s own header records for passing one straight through. */
-function CarriedUnit({ unitDefId, race, color }: { unitDefId: string | undefined; race: Race; color: string }) {
+/**
+ * The carried starting-forces unit — which roster row is in flight is the only thing the drag
+ * carries, so the row itself is resolved here rather than in the parent: this component mounts
+ * only while a unit drag is actually running, and `useStartingForcesRoster()` re-derives its rows
+ * on every call (the map layer above renders for every map interaction, this one does not).
+ *
+ * `unitDefId` is the WIRE id (`StartingForcesRosterRow`), so it goes through `unitModelFor` — the
+ * one place a race prefix is stripped for a model lookup, and the exact bug `BuildPlacementLayer`'s
+ * own header records for passing one straight through.
+ */
+function CarriedUnit({ rosterIndex, race, color }: { rosterIndex: number; race: Race; color: string }) {
+  const roster = useStartingForcesRoster()
+  const unitDefId = roster.find((r) => r.rosterIndex === rosterIndex)?.unitDefId
   const { url, scale } = unitModelFor(unitDefId, race)
   return <UnitModel modelUrl={url} color={color} scale={scale} />
 }
