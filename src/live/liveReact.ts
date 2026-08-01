@@ -477,9 +477,33 @@ const EMPTY_CHOOSABLE_FACTIONS: ReadonlySet<Faction> = new Set()
 export function useFactionPickerActive(): boolean {
   const live = useIsLiveMode()
   const wireView = useLiveStore((s) => s.wireView)
+  const legal = useLiveStore((s) => s.legal)
   if (!live || !wireView) return false
   const top = topFrame(wireView)
-  return top?.['@kind'] === 'SetupFrame' && top.step === 'CHOOSE_FACTIONS'
+  // The step says so — the "not my turn, but the step is running" half, where `legal` is empty for
+  // this seat and only the frame can answer (the ask's "visible the whole time, not only on your
+  // turn").
+  if (top?.['@kind'] === 'SetupFrame' && top.step === 'CHOOSE_FACTIONS') return true
+  // …OR the server is actually offering me a `ChooseFaction` right now (decision D1: presence in
+  // the legal set is the authority, and it outranks a frame field that disagrees with it).
+  //
+  // This second branch is not belt-and-braces; it is the ONLY branch that fires on the first frame
+  // of every new game. `DETERMINE_FIRST_PLAYER` is one of the five zero-player-agency Setup steps
+  // the engine folds automatically (`SetupDecider.java:125`, iteration 7 README's scope note), and
+  // that fold runs while DECIDING a command — so a brand-new game, in which nothing has been
+  // decided yet, sits at `step: 'DETERMINE_FIRST_PLAYER'` while `legalCommands` already offers the
+  // first seat its `ChooseFaction`s. Gating on the step alone therefore meant the picker never
+  // appeared at all on a new game, which is to say nobody could make the first move of the
+  // iteration's first feature. Every later step is reached BY a real command, so its fold has
+  // already run by the time the client sees it — this is the one place the frame lags the offer.
+  //
+  // Honest residual (hookup guide §2.5): a seat with no `ChooseFaction` of its own, while the frame
+  // still reads `DETERMINE_FIRST_PLAYER`, sees no picker until the first pick lands and the fold
+  // moves the frame to `CHOOSE_FACTIONS`. Nothing on the wire distinguishes "the faction step is
+  // about to begin" from "this step does nothing and it isn't your turn", and inferring one from
+  // `DETERMINE_FIRST_PLAYER`'s position in the step order would be a client-side copy of the
+  // engine's own fold sequence — exactly what decision D1 exists to forbid.
+  return legal?.some((c) => c['@type'] === 'ChooseFaction') ?? false
 }
 
 /**

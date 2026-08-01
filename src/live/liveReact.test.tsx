@@ -449,3 +449,54 @@ describe('useChoosableFactions — presence-check per faction, doc 02 §4/§6', 
     expect(renderHook(() => useChoosableFactions()).current.size).toBe(0)
   })
 })
+
+/** A real-shaped `SetupFrame` still at `DETERMINE_FIRST_PLAYER` — the FIRST frame of every new
+ *  game. One of the five zero-player-agency steps the engine folds while deciding a command, so a
+ *  game in which nothing has been decided yet reports this step while `legalCommands` already
+ *  offers the first seat its `ChooseFaction`s. */
+function determineFirstPlayerView(): WirePlayerView {
+  return {
+    player: 'p1',
+    state: {
+      flow: {
+        stack: [
+          {
+            '@kind': 'SetupFrame',
+            step: 'DETERMINE_FIRST_PLAYER',
+            pendingBaseDecision: null,
+            pendingZAxisRoutePlacement: [],
+          },
+        ],
+      },
+    },
+  } as unknown as WirePlayerView
+}
+
+describe('useFactionPickerActive — the frame lags the offer on a new game (decision D1)', () => {
+  const CHOOSE_RAYNOR = cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'RAYNOR' })
+
+  it('is TRUE at DETERMINE_FIRST_PLAYER when a ChooseFaction is already legal', () => {
+    // The shipped defect: gating on `step === 'CHOOSE_FACTIONS'` alone meant the six cards never
+    // appeared on a brand-new game, so the first move of the whole iteration was unreachable.
+    seedLive([CHOOSE_RAYNOR], determineFirstPlayerView(), twoMarineIndex())
+    expect(renderHook(() => useFactionPickerActive()).current).toBe(true)
+  })
+
+  it('is FALSE at DETERMINE_FIRST_PLAYER with nothing on offer — never guesses the fold order', () => {
+    // The honest-absence half: "the faction step is about to begin" and "this step does nothing
+    // and it is not your turn" are indistinguishable on the wire, so neither is asserted.
+    seedLive([], determineFirstPlayerView(), twoMarineIndex())
+    expect(renderHook(() => useFactionPickerActive()).current).toBe(false)
+  })
+
+  it('stays TRUE at CHOOSE_FACTIONS with an EMPTY legal set (not my turn, step still running)', () => {
+    seedLive([], chooseFactionsView(), twoMarineIndex())
+    expect(renderHook(() => useFactionPickerActive()).current).toBe(true)
+  })
+
+  it('is false in mock mode even with a legal ChooseFaction on the identical view', () => {
+    seedLive([CHOOSE_RAYNOR], determineFirstPlayerView(), twoMarineIndex())
+    switchToMockMode()
+    expect(renderHook(() => useFactionPickerActive()).current).toBe(false)
+  })
+})
