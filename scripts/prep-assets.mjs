@@ -124,6 +124,11 @@
  *     combined-printing scans. Copied LEADER-keyed and copy-numbered to
  *     `cards/technology/<leader>/<slug>-<copy>.jpg` (path built by the manifest's own
  *     `technologyArtPath`), full quality, untouched.
+ *   - Portraits, per LEADER (Iteration 7, Stream 0, doc 01 §4 Gap 4): each leader's own
+ *     `main/<race>/<leader>/portrait.jpg` (verified present for all six factions), copied to
+ *     `portraits/<leader>.jpg` for the Setup faction picker (doc 02). Reuses
+ *     `cardBackArt.ts`'s `CARD_BACK_SOURCE_DIR` (the SAME `<race>/<leader>` layout `portrait.jpg`
+ *     lives in) rather than a new per-leader directory table — see PORTRAIT_FILES below.
  */
 import { mkdir, copyFile, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
@@ -163,6 +168,7 @@ import {
   technologySourceDir,
 } from '../src/live/projection/technologyArtManifest.ts'
 import { CARD_BACK_SOURCE_DIR, CARD_BACK_SOURCE_EXT, LEADER_SLUGS } from '../src/state/cardBackArt.ts'
+import { SLUG_BY_FACTION } from '../src/state/factions.ts'
 import { transportArt, transportArtSourceFile } from '../src/scene/map/tokens/transportArt.ts'
 import {
   baseMarkerArt,
@@ -355,6 +361,21 @@ const HERO_FILES = [
   { src: 'main/zerg/theovermind/marker/special/hero-processed.png', dest: 'theovermind.png' },
   { src: 'main/protoss/tassadar/marker/special/hero-processed.png', dest: 'tassadar.png' },
 ]
+
+// Portraits (Iteration 7, Stream 0, doc 01 §4 Gap 4) — the Setup faction picker's (doc 02) big
+// vertical portrait, one per FACTION: `main/<race>/<leader>/portrait.jpg`, verified present for
+// all six factions (terran/{arcturusmengsk,jimraynor}, zerg/{queenofblades,theovermind},
+// protoss/{aldaris,tassadar}). Mirrors HERO_FILES' shape immediately above (a flat {src, dest}
+// array) but iterates `state/factions.ts`'s `SLUG_BY_FACTION` — the SAME shared faction→slug
+// table `projectView.ts`'s `HERO_ART_BY_FACTION` now reads (Gap 4) — rather than the leader-slug
+// list `HERO_FILES` was hand-typed against, so portrait and hero art can never disagree about a
+// faction's directory name. The source directory itself is `cardBackArt.ts`'s
+// `CARD_BACK_SOURCE_DIR` (the SAME `<race>/<leader>` layout `portrait.jpg` lives in) — one fewer
+// per-leader directory table to keep in sync.
+const PORTRAIT_FILES = Object.values(SLUG_BY_FACTION).map((leader) => ({
+  src: `main/${CARD_BACK_SOURCE_DIR[leader]}/portrait.jpg`,
+  dest: `${leader}.jpg`,
+}))
 
 // Event cards (01 §4.5) — 2-3 example cards for localPlayer.eventCardsInPlay (any
 // phase is fine, these are just sample art). Ids match fixtures/catalog.ts
@@ -708,6 +729,11 @@ async function main() {
   console.log('\nHeroes — faction/hero logos:')
   for (const { src, dest } of HERO_FILES) {
     await copyOne(src, `heroes/${dest}`, 'hero')
+  }
+
+  console.log('\nPortraits — faction-picker per-LEADER portrait art (Iteration 7, Stream 0, Gap 4):')
+  for (const { src, dest } of PORTRAIT_FILES) {
+    await copyOne(src, `portraits/${dest}`, 'portrait')
   }
 
   console.log('\nEvent cards — example high-quality phase-sorted files:')

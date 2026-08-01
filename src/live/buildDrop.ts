@@ -58,9 +58,19 @@
  * parked WORKER has no map target at all (`BuildWorkers` carries no location), so it has no
  * resolver here at all — its release rule lives entirely in `hud/build/placementDrag.ts` as a
  * DOM-rect ("outside the staging") check instead.
+ *
+ * [Iteration 7, Stream 0, doc 03 §2] `findBuildDropTarget`'s `requireAccepts: true` branch — the
+ * ONLY branch `handleBuildUnitDrop` uses — now delegates to `src/live/sceneDrop.ts`'s
+ * `resolveSceneDropTarget`, the shared raycast + nearest-ACCEPTING-target search Setup's four new
+ * DOM→scene drops also use (see that file's header for the full extraction story). The
+ * `requireAccepts: false` branch and `resolveTransportPlacementTarget` below are UNCHANGED — they
+ * select candidates by a different rule (structural filter, never `accepts()`) that doesn't fit
+ * `resolveSceneDropTarget`'s contract, so they were deliberately left out of the extraction. No
+ * behavioural change anywhere in this file; `buildDrop.test.ts` pins that.
  */
 import { useUiStore } from '../state/uiStore'
 import { getLiveCameraController } from './cameraRegistry'
+import { resolveSceneDropTarget } from './sceneDrop'
 
 /** Mirrors `scene/sceneConstants.DROP_SNAP_RADIUS` (`STUB_REACH` = 2.5 world units) — kept in sync
  *  manually since `live/**` cannot import `scene/**`. */
@@ -105,22 +115,25 @@ function findBuildDropTarget(
   clientY: number,
   requireAccepts: boolean,
 ): { targetId: string; ground: { x: number; z: number }; planetId?: string; areaIndex?: number } | null {
+  if (requireAccepts) {
+    // [Iteration 7, Stream 0, doc 03 §2] `handleBuildUnitDrop`'s one path — see this file's
+    // header for why this branch (and only this one) now delegates to `sceneDrop.ts`.
+    const hit = resolveSceneDropTarget({ kind: 'buildUnit', id: unitDefId }, clientX, clientY)
+    if (!hit) return null
+    return { targetId: hit.target.id, ground: hit.ground, planetId: hit.uiPlanetId, areaIndex: hit.areaIndex }
+  }
+
   const ctrl = getLiveCameraController()
   if (!ctrl) return null
   const ground = ctrl.groundHitFromClient(clientX, clientY)
   if (!ground) return null
 
-  const payload = { kind: 'buildUnit' as const, id: unitDefId }
   const targets = useUiStore.getState().dropTargets
   const maxSq = BUILD_DROP_RADIUS * BUILD_DROP_RADIUS
   let best: (typeof targets)[string] | null = null
   let bestSq = Infinity
   for (const t of Object.values(targets)) {
-    if (requireAccepts) {
-      if (!t.accepts(payload)) continue
-    } else if (t.planetId === undefined || t.areaIndex === undefined) {
-      continue
-    }
+    if (t.planetId === undefined || t.areaIndex === undefined) continue
     const dx = ground.x - t.worldAnchor.x
     const dz = ground.z - t.worldAnchor.z
     const sq = dx * dx + dz * dz

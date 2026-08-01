@@ -25,8 +25,24 @@ import type { CardId, PlanetId } from '../engine/types'
  *  `live/buildDrop.ts`), only by the `{kind,id}` payload shape `DropTarget.accepts`/`onDrop` see.
  *  'base' (Iteration 6, Stream C, doc 04 §3.3): the planet's `BaseMarker` token, draggable in live
  *  mode only. UNLIKE 'buildUnit' it IS carried by `DragState` — a scene-native drag started by
- *  `BaseMarker.tsx`'s pointer-down, exactly like 'unitGroup' — for `LiftBase`. */
-export type DragKind = 'unitGroup' | 'order' | 'card' | 'routeMarker' | 'buildUnit' | 'base'
+ *  `BaseMarker.tsx`'s pointer-down, exactly like 'unitGroup' — for `LiftBase`.
+ *  'setupPlanet' / 'setupBase' / 'setupZAxis' / 'setupUnit' / 'setupTransport' (Iteration 7,
+ *  Stream B, doc 03 §2): the Setup staging area's five DOM->scene drops. 'buildUnit'-shaped, not
+ *  carried by `DragState` — the DOM drag lives in `hud/setup/SetupStaging.tsx`. All five added
+ *  together (this milestone, B.2) though only 'setupPlanet'/'setupBase' have a producing drag yet
+ *  — see `scene/dnd/types.ts`'s own copy of this note for the full story. */
+export type DragKind =
+  | 'unitGroup'
+  | 'order'
+  | 'card'
+  | 'routeMarker'
+  | 'buildUnit'
+  | 'base'
+  | 'setupPlanet'
+  | 'setupBase'
+  | 'setupZAxis'
+  | 'setupUnit'
+  | 'setupTransport'
 
 export interface DragState {
   entityId: string

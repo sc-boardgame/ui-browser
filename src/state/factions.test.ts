@@ -6,6 +6,7 @@ import {
   FACTION_COLOR_BY_SLUG,
   LEADER_SLUGS,
   RACE_BY_SLUG,
+  SLUG_BY_FACTION,
   UNIT_MODEL_BY_RACE,
   factionColorFromFaction,
   factionColorFromFactionOrUndefined,
@@ -51,6 +52,19 @@ describe('faction registry', () => {
       protoss: '/assets/models/units/zealot.obj',
       zerg: '/assets/models/units/zergling.obj',
     })
+  })
+
+  // [Iteration 7, Stream 0, doc 01 §4 Gap 4] `SLUG_BY_FACTION` is hand-typed as the exact inverse
+  // of `FACTION_BY_SLUG` (rather than derived) — this is what actually guarantees the two never
+  // drift apart, the same role the sibling PLAYER_COLORS check plays for the color tables above.
+  it("SLUG_BY_FACTION is exactly the inverse of FACTION_BY_SLUG (no drift)", () => {
+    expect(Object.keys(SLUG_BY_FACTION).sort()).toEqual([...Object.values(FACTION_BY_SLUG)].sort())
+    for (const slug of LEADER_SLUGS) {
+      expect(SLUG_BY_FACTION[FACTION_BY_SLUG[slug]]).toBe(slug)
+    }
+    for (const slug of LEADER_SLUGS) {
+      expect(FACTION_BY_SLUG[SLUG_BY_FACTION[FACTION_BY_SLUG[slug]]]).toBe(FACTION_BY_SLUG[slug])
+    }
   })
 })
 

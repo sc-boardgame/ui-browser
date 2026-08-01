@@ -32,6 +32,7 @@ Every deliberate seam is marked in source with a `TODO` comment; the significant
 | `UseRetreatEventCard` has no map gesture (Iteration 6, Stream C, doc 04 §4.2) | Deliberately deferred: its destination is an area (nameable by the map), but the thing the player *acts on* is an Event card in their play area, not a board token — the gesture is fundamentally "play a card", not "move a unit". Card→map drag is itself an open known limitation (the "Card → map drag" row above: `DragKind = 'card'` exists in the type but no card ever initiates a drag) — this command should land WITH that feature once built, not force a bespoke one-off path for a single card type. It also moves *all* the player's units in the contested area without ever naming them, so even a future card-drag gesture would need to communicate "all of them", which the retreat gesture (doc 03, §12.4.8) doesn't have to | `src/live/commandsArea.ts` (`UseRetreatEventCard: 'BattleFrame — combat UI planned separately'`), `src/state/uiStore.ts` `DragKind` |
 | `PlaceStartingForces` has no map gesture (Iteration 6, Stream C, doc 04 §4.3) | Deliberately deferred as a DIFFERENT interaction model, not a difficulty: `unitAreaIndexes` is a positional list, index-aligned to `Catalog.startingUnits[faction]`'s fixed roster order (`Event.StartingForcesPlaced`) — there are no unit ids to drag, because the units do not exist on the board yet. One command assigns the WHOLE force in one shot, and its `editable: ['areaList']` aspect exists precisely because it's a bulk assignment. A drag-per-unit gesture would have to accumulate uncommitted client-side state across many drags and submit once — the `buildStagingStore` pattern, not the "one drag submits one command" pattern this iteration is built around. Setup already has a working console path (`StartingForcesEditor.tsx`) | `src/console/StartingForcesEditor.tsx`, `src/console/menuNav.ts`, `src/live/commandsArea.ts` (`PlaceStartingForces: "editable aspect ('areaList') — Setup's own UI besides"`) |
 | `PlayEventCard`/`RelocateUnitsChoice` has no map gesture (Iteration 6, Stream C, doc 04 §4.4) | Deliberately deferred: Surprise Assault relocates up to `maxUnits` units, all sharing one source area, to ANY area in the galaxy — the units are on the map and the destination is an area, so a gesture is conceivable, but the command it produces is a `PlayEventCard` whose `resolutions` map must be built by the console's `ResolutionEditor` step machine (Iteration 5, doc 03). A map drag would need a second entry point into that wizard, mid-flow, carrying a partially-chosen resolution — a real feature ("start an event-card resolution from the board") that deserves its own scoping, not a rider on this one. Deferring it also keeps this iteration clear of the combinatorial-collapse problem Iteration 5 flagged as its one genuinely hard design problem | `src/console/ResolutionEditor.tsx`, `src/live/commandsArea.ts` (`PlayEventCard: "editable aspect ('eventCardResolution')"`) |
+| The starting transport cannot be dropped on a z-axis route's **minor** end (Iteration 7) — **deliberately deferred, not an oversight** | Symptom: during Setup, dragging the starting transport onto a z-axis connector never highlights and the drop always misses at a route's MINOR end; the same route's MAJOR end works fine. Root cause: `src/live/projection/galaxyLayout.ts:229-243` populates `routeIdByUiRoute`/`uiRouteByRouteId` for a z-axis route only via the MAJOR end's snap id (`zAxisSnapId(majorUi, SIDE_TO_DIR[route.majorEnd.side])`) — the minor end's snap id is never added to either map. Meanwhile `src/scene/map/routes.ts`'s `zAxisSnappoints` renders a ring and registers a `DropTarget` for BOTH ends, so the minor end looks droppable but its ui snap id resolves to nothing. `src/live/setupForces.ts`'s `routeAcceptsTransport` does `index.routeIdByUiRoute.get(uiRouteId)` and returns `false` when that lookup misses, so no legal `PlaceStartingForces` candidate is ever found for the minor end even though the server offers one. **This is the identical root cause as GitHub issue #36** (`7676370`, "fix(mobilize): a z-axis route's MINOR end rejected every unit drop"), which fixed the analogous problem on the unit-drag/retreat path by having `commandBridge.ts`'s `routeTouchesPlanet` consult `index.layout.zAxisRoutes` — the field that carries BOTH ends (`galaxyLayout.ts:250-253`) — instead of the major-only `routeIdByUiRoute`/`uiRouteByRouteId` maps. `layout.zAxisRoutes` is still consulted only inside `commandBridge.ts`; the Setup starting-transport path was never brought in line with that fix. **Deliberately deferred by the maintainer** as one instance of a broader z-axis route-identity issue to be addressed together, not patched piecemeal at this one call site — a future pass should not "helpfully" fix just `routeAcceptsTransport` without revisiting that decision, and should re-audit every `routeIdByUiRoute`/`uiRouteByRouteId` consumer (not just this one) for the same blind spot while it's at it | `src/live/setupForces.ts` (`routeAcceptsTransport`), `src/live/liveGestures.ts` (`liveAcceptsSetupTransportDrop`/`commitSetupTransportDrop`), `src/live/projection/galaxyLayout.ts` (`routeIdByUiRoute`/`uiRouteByRouteId` population, lines 229-243), `src/scene/map/routes.ts` (`zAxisSnappoints`) |
 
 **Resolved in Iteration 2 — planet label bleed**: the Iteration 1 limitation here (world-space
 drei `<Text>` planet-name labels bleeding past the disc edge / under the bottom bar at close zoom)
@@ -627,6 +628,59 @@ deliberately **not** built, each with what still depends on the console:
    is upstream — have `LegalCommandGenerator` offer the discounted candidate *alongside* the full
    one, exactly as `SPO-BG-060`'s construction commands already do (`rulesEngine` PR #5's shape) —
    not a subtraction added here.
+
+**New Iteration 7 items** (Setup-phase UI hookup — the six-card faction picker, the Setup staging
+area, and drag-placement of planets/base/z-axis route/starting forces; two items the integration
+audit found and deliberately left, distinct from the two live-only ship-blockers the same audit
+found and fixed before merge — a store selector minting a fresh array per `getSnapshot` and
+crashing every load, and the faction picker gating on `SetupFrame.step` alone so it never appeared
+on a new game. A third item, the faction-picker `DETERMINE_FIRST_PLAYER` residual, was left here as
+well at the time but is now RESOLVED — see its own entry below rather than the two live ones):
+
+- **Latent drop-target id collision between the z-axis layer and route markers — unproven, not
+  observed.** `src/scene/map/SetupPlacementLayer.tsx` registers a z-axis drag's endpoint drop
+  targets under `zAxisSnapId(uiPlanetId, direction)`; `src/scene/map/RouteMarkers.tsx` already
+  registers a drop target under that SAME id for a printed stub that already carries a route
+  marker (doc 04 §3 explicitly blesses reusing the id — the two were designed to never be legal
+  endpoints at once). `state/uiStore.ts`'s drop-target registry is id-keyed and its cleanup path
+  unregisters unconditionally, with no ownership check. If a z-axis drag were ever offered a
+  stub as a legal endpoint that ALSO already carries a `RouteMarkers` target, registering the
+  z-axis target would silently overwrite the registry entry, and the z-axis layer's cleanup on
+  drag-end would then unregister it — permanently deleting `RouteMarkers`' own drop target, not
+  just for the duration of the drag. The auditor could not construct a legal case that offers an
+  already-occupied stub as a z-axis endpoint (the two are supposed to be mutually exclusive by
+  construction), so this is recorded as **plausible but unobserved**, not a confirmed defect.
+  Closing it needs either changing the "reuse the id" convention doc 04 §3 establishes or adding
+  ownership/reference-counting to the shared registry — both bigger than a spot fix.
+- **No error boundary anywhere in `src/`.** `src/main.tsx` renders `<App/>` with nothing catching a
+  render-time throw. This is why this iteration's store-selector ship-blocker (an unstable
+  `getSnapshot` snapshot crashing `useSyncExternalStore`) took the ENTIRE app to a blank page
+  rather than degrading locally to just the Setup staging area failing to render — the same shape
+  of bug elsewhere in the tree has the same blast radius today. Standing architectural
+  recommendation, not scoped to this iteration's own work: at least one boundary around the HUD
+  root (or around individual unconditionally-mounted panels, `BuildOverlay`/`SetupStaging`/
+  `FactionPicker`'s own pattern) would contain a future instance of this class of defect instead of
+  losing the whole client.
+- **The faction-picker residual: a seat with no `ChooseFaction` offer of its own sees no picker
+  until the first pick lands — RESOLVED (iteration 7 closing pass, live-feedback widening).** This
+  row previously said the fix needed an upstream wire field (`currentFactionChooser`) or the engine
+  eagerly folding every seat's first offer, since reconstructing the engine's own fold order
+  client-side would mean re-implementing a resolution rule (decision D1's no-client-side-rulebook
+  discipline, applied to turn order). **That was too pessimistic.** The repo owner's live pass
+  confirmed the gap was real ("the faction picker only appears to all players after the first player
+  has already chosen") and ruled it insufficient to leave as documented. The shipped fix does not
+  reconstruct any resolution order: `useFactionPickerActive()` (`src/live/liveReact.ts`) adds a
+  third, purely structural condition — "the top frame's step is at or before `CHOOSE_FACTIONS` in
+  `SetupStep`'s own declaration order" (`SETUP_STEP_ORDER.indexOf(top.step) <= CHOOSE_FACTIONS_ORDER`)
+  — display-only, alongside the untouched D1 legality check that still gates which card is
+  *clickable*. This closes the observed defect (every seat now sees the picker from
+  `DETERMINE_FIRST_PLAYER` on, display-only) without inferring whose turn it specifically is. The
+  code's own comment is honest that this is a **deliberate approximation, not the fully-correct
+  fix**: it widens correctly today because only one zero-agency step precedes `CHOOSE_FACTIONS`, and
+  a future engine step ordering that isn't reflected in this hand-copied table could reopen a
+  narrower version of the same gap — the upstream fix this row used to ask for is still the more
+  robust long-term answer, just no longer required to close what was actually observed. See
+  [`14-setup-phase.md`](./14-setup-phase.md) §14.2 for the full account and the regression tests.
 
 **Other known gaps, consistent with the plan's explicit out-of-scope list**
 ([`08-open-questions-and-risks.md`](../../agents/tasks/implementation-init/08-open-questions-and-risks.md) §4): no responsive/mobile layout (desktop-landscape only,

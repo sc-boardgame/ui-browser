@@ -885,3 +885,72 @@ describe('projectCatalog — factionTechnologyCardIds (doc 12 §7.3)', () => {
     expect(mockCatalog.factionTechnologyCardIds).toEqual({})
   })
 })
+
+// [Iteration 7, Stream 0, doc 01 §4 Gap 3 / §3.5] `Catalog.startingForces` — for ALL SIX factions,
+// read from `CatalogIndex.startingUnits`/`startingWorkers`/`startingTransports` (real wire data,
+// not a gap needing an upstream request; see doc 01 §3.5's research). Consumer: the faction picker
+// (doc 02) only — `live/**` reads `CatalogIndex` directly instead (doc 06 §1, M0.3).
+describe('projectCatalog — startingForces (doc 01 §4 Gap 3 / §3.5)', () => {
+  /** `sampleCatalog()`'s raw catalog, indexed a SECOND time with real `startingUnits`/
+   *  `startingWorkers`/`startingTransports` tables — `CatalogIndex` reads these at CONSTRUCTION
+   *  time, so mutating an already-built `CatalogIndex.raw` after the fact wouldn't take effect. */
+  function startingForcesCatalog(overrides: Partial<Pick<CatalogJson, 'startingUnits' | 'startingWorkers' | 'startingTransports'>>): CatalogIndex {
+    return new CatalogIndex({ ...sampleCatalog().raw, ...overrides })
+  }
+
+  it('projects units/workers/transports for all six factions, keyed by the wire Faction', () => {
+    const c = projectCatalog(
+      startingForcesCatalog({
+        startingUnits: [
+          { id: 'RAYNOR', value: ['terran_marine', 'terran_marine', 'terran_firebat'] },
+          { id: 'MENGSK', value: ['terran_marine'] },
+          { id: 'KERRIGAN', value: ['zerg_zergling', 'zerg_zergling'] },
+          { id: 'OVERMIND', value: ['zerg_zergling'] },
+          { id: 'ALDARIS', value: [] },
+          { id: 'TASSADAR', value: [] },
+        ],
+        startingWorkers: [
+          { id: 'RAYNOR', value: 8 }, { id: 'MENGSK', value: 8 }, { id: 'KERRIGAN', value: 8 },
+          { id: 'OVERMIND', value: 8 }, { id: 'ALDARIS', value: 8 }, { id: 'TASSADAR', value: 8 },
+        ],
+        startingTransports: [
+          { id: 'RAYNOR', value: 1 }, { id: 'MENGSK', value: 1 }, { id: 'KERRIGAN', value: 1 },
+          { id: 'OVERMIND', value: 1 }, { id: 'ALDARIS', value: 1 }, { id: 'TASSADAR', value: 1 },
+        ],
+      }),
+    )
+    expect(Object.keys(c.startingForces!).sort()).toEqual(
+      ['ALDARIS', 'KERRIGAN', 'MENGSK', 'OVERMIND', 'RAYNOR', 'TASSADAR'],
+    )
+    expect(c.startingForces!.RAYNOR).toEqual({
+      units: ['terran_marine', 'terran_marine', 'terran_firebat'],
+      workers: 8,
+      transports: 1,
+    })
+    expect(c.startingForces!.ALDARIS).toEqual({ units: [], workers: 8, transports: 1 })
+  })
+
+  it('the projected unit ids cross-reference Catalog.units for a printed name — no separate name resolution needed', () => {
+    const c = projectCatalog(
+      startingForcesCatalog({
+        startingUnits: [{ id: 'RAYNOR', value: ['terran_marine', 'terran_firebat'] }],
+      }),
+    )
+    const names = c.startingForces!.RAYNOR.units.map((id) => c.units[unitDefId(id)]?.name)
+    expect(names).toEqual(['Marine', 'Firebat'])
+  })
+
+  it('degrades workers/transports to 0 (never fabricated further) for a faction the catalog omits an entry for', () => {
+    const c = projectCatalog(
+      startingForcesCatalog({
+        startingWorkers: [{ id: 'RAYNOR', value: 8 }], // every other faction omitted
+        startingTransports: [{ id: 'RAYNOR', value: 1 }],
+      }),
+    )
+    expect(c.startingForces!.KERRIGAN).toEqual({ units: [], workers: 0, transports: 0 })
+  })
+
+  it("mock mode's Catalog carries no startingForces (the picker is live-only, doc 02)", () => {
+    expect(mockCatalog.startingForces).toBeUndefined()
+  })
+})

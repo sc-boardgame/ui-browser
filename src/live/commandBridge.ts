@@ -31,6 +31,7 @@ import type {
   BuildTransport,
   BuildUnit,
   BuildWorkers,
+  ChooseFaction,
   Command,
   CommandType,
   DeclineBasePlacement,
@@ -49,6 +50,7 @@ import type {
   PaymentWire,
   PlaceBase,
   PlaceOrder,
+  PlaceStartingForces,
   PlayEventCard,
   PlayerView as WirePlayerView,
   PurchaseBuildingOrModule,
@@ -68,6 +70,10 @@ import type {
 } from 'sc-console/core'
 import type { ProjectionIndex } from './projection/projectView'
 import { engineToUiPlanetId, uiToEnginePlanetId } from './projection/planetIdMap'
+// [Iteration 7, Stream B, doc 03 §4 — milestone B.3] Own import line, own section at the BOTTOM of
+// this file (see that section's header), added ADDITIVELY per this file's append-only rule while
+// Streams A/C append their own matchers concurrently. No existing import line is touched.
+import type { PlacePlanet, Side } from 'sc-console/core'
 
 /** The result of a gesture→command match. */
 export interface GestureMatch {
@@ -475,6 +481,43 @@ export function matchDeclineBase(legal: readonly Command[]): GestureMatch {
     (c): c is DeclineBasePlacement => c['@type'] === 'DeclineBasePlacement',
   )
   return match(candidates)
+}
+
+// ── Starting forces (Iteration 7, Stream C, doc 05 §4) ───────────────────────────────────────
+//
+// The one Setup gesture that cannot submit on release (doc 05 §1): the command carries every
+// starting unit's area assignment plus the transport's route, all at once, composed locally in
+// `startingForcesStore` and submitted only once every field is filled in. This matcher does NOT
+// take loose (planet, area, route) fields the way every other matcher in this file does — it
+// takes the DRAFT COMMAND itself and finds it, verbatim, in `legal` by exact, ORDER-SENSITIVE
+// array equality. A permutation of the same multiset must NOT match: `unitAreaIndexes` is
+// index-aligned with the faction's roster (doc 05 §2), so `[0,1,2]` and `[2,1,0]` are two
+// different, non-interchangeable assignments even though they contain the same numbers.
+//
+// This is a presence check, not a rule (hookup guide §3.1): the engine enumerates the entire
+// assignment space (`areaIndexCombinations`, doc 01 §3), so a legal composition is always present
+// and an illegal one (over an area's unit limit, `GAL-BG-160`) is always absent — nothing here
+// evaluates that limit itself. Confirm (`live/hud/CommandsArea.tsx`'s `StartingForcesConfirmRow`)
+// is enabled iff this returns EXACTLY ONE candidate, and submits THAT candidate, verbatim — never
+// the draft (doc 05 §4: "submitting the server's own object keeps the 'only ever select, never
+// construct' property literally true").
+
+/** The offered command's own draft, matched against `legal` by exact field equality — see this
+ *  section's header for why this takes the whole draft rather than loose fields. */
+export function matchStartingForces(
+  legal: readonly Command[],
+  gesture: { draft: PlaceStartingForces },
+): GestureMatch {
+  const d = gesture.draft
+  return match(
+    legal.filter(
+      (c): c is PlaceStartingForces =>
+        c['@type'] === 'PlaceStartingForces' &&
+        c.transportRoute === d.transportRoute &&
+        c.unitAreaIndexes.length === d.unitAreaIndexes.length &&
+        c.unitAreaIndexes.every((a, i) => a === d.unitAreaIndexes[i]),
+    ),
+  )
 }
 
 // ── entity click → Destroy (Iteration 6, Stream F, doc 08 §2) ───────────────────────────────
@@ -1002,4 +1045,190 @@ export async function submitDirect(session: SubmitSessionLike, cmd: Command): Pr
   } catch (err) {
     return { kind: 'error', message: messageForTransportError(err) }
   }
+}
+
+// ── Iteration 7, Stream A: the faction picker (doc 02 §6) ───────────────────────────────────
+//
+// APPEND-ONLY section — Streams B/C add their own Setup matchers in their own headed sections in
+// this same file (doc 06 §2.1's collision map). Never edit a neighbour's matcher from here.
+
+/**
+ * A faction-card click → the legal `ChooseFaction` naming it, if any. A plain structural filter,
+ * the exact `matchPlaceOrder` shape (hookup guide §3.2) — there is never more than one legal
+ * `ChooseFaction` for a given faction, so a resolved match is always 0 or 1 candidates, never a
+ * chooser case. `ChooseFaction` carries no `editable` aspect, so `needsConfirm` is always `false`
+ * here — the "are you sure?" the ask wants is a UI-only confirm (`requestConfirm`,
+ * `state/confirmStore.ts`), not the console's editable-command confirm/editor flow (doc 02 §6).
+ */
+export function matchChooseFaction(legal: readonly Command[], gesture: { faction: string }): GestureMatch {
+  return match(
+    legal.filter((c): c is ChooseFaction => c['@type'] === 'ChooseFaction' && c.faction === gesture.faction),
+  )
+}
+
+// ── Setup: PlacePlanet (Iteration 7, Stream B, docs .../iteration7/03 §4 — milestone B.3) ────
+//
+// APPEND-ONLY section, per doc 06 §2.1's collision rule for this file: Streams A/B/C each add
+// their own Setup matchers in their own section with their own header. Nothing above this line is
+// edited by Stream B.
+//
+// `legalPlacePlanets` (`LegalCommandGenerator.java:188`) enumerates, for each planet in the
+// viewer's hand, EVERY legal placement — `attachment: null` on an empty map, otherwise the full
+// `existing planet x 4 existing printed sides x 4 new printed sides` cross product filtered
+// through the real `decide` (doc 01 §3). So the matcher below is a pure structural filter by
+// planet id and nothing else: the geometry that follows (`live/setupPlacementGhosts.ts`) decides
+// WHICH offered candidate a drop meant, never whether a placement is legal.
+
+/**
+ * A Setup staging-area planet drag → every legal `PlacePlanet` for that planet.
+ *
+ * Structural filter only (`c.planet === engineId`). `>1` candidate is the NORMAL case here, not a
+ * chooser trigger — each candidate is one highlightable connector/orientation (doc 03 §4), and the
+ * drop picks one by geometry. An unknown ui planet id yields zero candidates rather than throwing,
+ * matching every other matcher in this file.
+ */
+export function matchPlacePlanet(
+  legal: readonly Command[],
+  index: ProjectionIndex,
+  gesture: { uiPlanetId: string },
+): GestureMatch {
+  const engineId = index.planetIdMap.toEngine(gesture.uiPlanetId)
+  if (engineId === undefined) return match([])
+  const candidates = legal.filter(
+    (c): c is PlacePlanet => c['@type'] === 'PlacePlanet' && c.planet === engineId,
+  )
+  return match(candidates)
+}
+
+/** The two printed connector sides a `PlacePlanet.attachment` joins, plus the already-placed
+ *  planet it joins to. Both sides are in their own tile's PRINTED (local) frame — the frame
+ *  `galaxyLayout.placeNeighbour` takes, and the frame `NavigationRoute.RouteEndpoint.side` uses. */
+export interface PlacePlanetAttachmentSides {
+  /** The already-placed planet, as an ENGINE `PlanetId` (the caller maps it to a ui id). */
+  existingEnginePlanetId: string
+  /** The already-placed planet's own printed connector side (see this function's doc comment for
+   *  the two wire spellings this resolves between). */
+  existingPrintedSide: Side
+  /** The planet being placed — its own printed connector side, facing back. */
+  newPrintedSide: Side
+}
+
+/**
+ * Read a `PlacePlanet`'s attachment into the three values the ghost geometry needs — the ONE
+ * place in this repo that names either spelling of the existing-planet side component.
+ *
+ * **The rename hazard (doc 01 §2, doc 03 §4, risk R1).** `Attachment`'s middle component is
+ * `existingPlanetPrintedSide` on engines >= `b7d2bc8` and `existingSide` on engines <= `bf6039b`;
+ * both are declared optional on the wire mirror and the wire-manifest drift alarm CANNOT see the
+ * difference (it pins top-level command components only, and this is a nested record). Reading the
+ * stale name is what once printed `attached to Vyctor V/undefined` in the console.
+ *
+ * **Doc citation that has drifted.** Docs 01 §2 and 03 §4 both instruct every reader to go through
+ * "`sc-console/core`'s `attachmentPrintedSide`". As of this commit that helper is NOT exported
+ * from the package boundary: it is declared in `ui-console/src/core/commands/labels.ts:80` but
+ * `src/core/index.ts:56` re-exports only `labelCommand`/`labelFieldValue`/`describeResolution`/
+ * `labelEventCardForViewer` from that module, and `sc-console`'s `package.json` exposes `./core`
+ * alone (no deep path). `live/**` therefore cannot import it, and `ui-console` is a sibling
+ * checkout this iteration must not modify. The mitigation the docs actually want — ONE reader,
+ * both spellings, tested — is preserved here instead: this function is that single reader, it
+ * mirrors `attachmentPrintedSide`'s exact `?? ` fallback, and `commandBridge.test.ts` covers one
+ * case per spelling plus the neither-present case. Nothing else in `src/**` may name either
+ * component; if `attachmentPrintedSide` is ever exported from `sc-console/core`, replace this
+ * function's body with a call to it and delete the two names from this file.
+ *
+ * `null` — never a partially-filled object and never a `Side` invented from the other component —
+ * for `attachment: null` (the empty-map candidate, which has no geometry at all) and for an
+ * attachment carrying NEITHER spelling (an engine newer than both, i.e. a third rename): the
+ * caller drops that candidate with a diagnostic rather than guessing a side.
+ */
+export function placePlanetAttachmentSides(cmd: PlacePlanet): PlacePlanetAttachmentSides | null {
+  const a = cmd.attachment
+  if (!a) return null
+  // The `attachmentPrintedSide` mirror — prefer the current name, accept the legacy one. See this
+  // function's doc comment before touching either identifier.
+  const existingPrintedSide = a.existingPlanetPrintedSide ?? a.existingSide
+  if (existingPrintedSide === undefined) return null
+  return {
+    existingEnginePlanetId: a.existingPlanet,
+    existingPrintedSide,
+    newPrintedSide: a.newPlanetPrintedSide,
+  }
+}
+
+// ── Setup: PlaceZAxisRoute (Iteration 7, Stream B, doc 04 §3 — milestone B.7) ─────────────────
+//
+// APPEND-ONLY section, per doc 06 §2.1's collision rule for this file: nothing above this line is
+// edited by this milestone, including `matchPlacePlanet`'s section just above (a sibling Stream-B
+// milestone, not this one) — see this file's OWN top-of-file rule ("Stream B/C append their own
+// Setup matchers in their own headed sections"). Own import line, immediately below.
+//
+// ── Read this before touching either function below ──────────────────────────────────────────
+// `sc-boardgame/ui-browser#36` (see `routeTouchesPlanet`'s doc comment above) was a route's UI id
+// naming only its MAJOR end, so code deriving "does this route touch planet X" from that id made
+// the MINOR end unreachable. `PlaceZAxisRoute` has no route id yet — it hasn't been placed — so
+// there is no id to mis-derive from, but the identical mistake is still possible one field over:
+// reading `c.minorEnd` where `c.majorEnd` was meant (or vice versa). A single physical stub can be
+// a MAJOR end in one legal candidate and a MINOR end in another (same direction, same planet,
+// paired with a different far end), so "the endpoint at this stub" is not a property of the stub
+// alone — it depends on which of the two fields the CALLER is asking about. Both matchers below
+// read exactly one field each and never fall back to the other; `commandBridge.test.ts`'s
+// asymmetry regression pins it the same way `setupZAxis.test.ts` pins it one layer up (the pure
+// endpoint-highlight derivation) — belt and braces, since this is "the gesture most exposed to"
+// exactly this class of bug (doc 04 §1).
+import type { PlaceZAxisRoute } from 'sc-console/core'
+import type { Direction } from '../engine/types'
+import { SIDE_TO_DIR } from './projection/galaxyLayout'
+
+/**
+ * A drop on a stub → every legal `PlaceZAxisRoute` whose MAJOR end is that stub (doc 04 §2 step
+ * 2's confirmation, and the source `live/setupZAxis.ts`'s `zAxisMajorEndpoints` highlight list is
+ * built from). A plain structural filter — endpoint planet id via `index.planetIdMap`, side via
+ * `SIDE_TO_DIR` — never `GAL-BG-110`/`GAL-BG-120`-aware and never needs to be: all of that is
+ * already baked into which candidates the server offered (doc 04 §3). Reads ONLY `c.majorEnd` —
+ * see this section's header before changing that to `c.minorEnd` for any reason.
+ */
+export function matchPlaceZAxisRouteMajor(
+  legal: readonly Command[],
+  index: ProjectionIndex,
+  gesture: { uiPlanetId: string; direction: Direction },
+): GestureMatch {
+  const engineId = index.planetIdMap.toEngine(gesture.uiPlanetId)
+  if (engineId === undefined) return match([])
+  const candidates = legal.filter(
+    (c): c is PlaceZAxisRoute =>
+      c['@type'] === 'PlaceZAxisRoute' &&
+      c.majorEnd.planet === engineId &&
+      SIDE_TO_DIR[c.majorEnd.side] === gesture.direction,
+  )
+  return match(candidates)
+}
+
+/**
+ * The second drop, resolved: every legal `PlaceZAxisRoute` matching BOTH the already-chosen major
+ * end AND the just-dropped minor end (doc 04 §2 step 4). `(majorEnd, minorEnd)` is the command's
+ * whole identity, so this normally narrows to exactly one candidate — the caller submits it
+ * verbatim; MORE than one (which "shouldn't happen", doc 04 §3) is the caller's cue to open the
+ * shared chooser rather than pick arbitrarily. Reads `c.majorEnd` to narrow, then ONLY `c.minorEnd`
+ * to confirm the second endpoint — same asymmetry discipline as {@link matchPlaceZAxisRouteMajor}.
+ */
+export function matchPlaceZAxisRouteMinor(
+  legal: readonly Command[],
+  index: ProjectionIndex,
+  gesture: {
+    major: { uiPlanetId: string; direction: Direction }
+    minor: { uiPlanetId: string; direction: Direction }
+  },
+): GestureMatch {
+  const majorEngineId = index.planetIdMap.toEngine(gesture.major.uiPlanetId)
+  const minorEngineId = index.planetIdMap.toEngine(gesture.minor.uiPlanetId)
+  if (majorEngineId === undefined || minorEngineId === undefined) return match([])
+  const candidates = legal.filter(
+    (c): c is PlaceZAxisRoute =>
+      c['@type'] === 'PlaceZAxisRoute' &&
+      c.majorEnd.planet === majorEngineId &&
+      SIDE_TO_DIR[c.majorEnd.side] === gesture.major.direction &&
+      c.minorEnd.planet === minorEngineId &&
+      SIDE_TO_DIR[c.minorEnd.side] === gesture.minor.direction,
+  )
+  return match(candidates)
 }

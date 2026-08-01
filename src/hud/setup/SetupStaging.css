@@ -1,0 +1,120 @@
+/**
+ * SetupStaging chrome (Iteration 7, Stream B, doc 03 §3). The `<Modal>` shell itself (position,
+ * dismiss behaviour) is `hud/common/Modal.css`; a tile's STRUCTURE (the canvas box, the label's
+ * overflow safety) is `hud/common/staging/StagingTile.css`, shared with the build flow's own tiles.
+ * This file only styles how a SETUP tile looks.
+ *
+ * The `.setup-staging-drag-chip` rule that used to live at the bottom of this file is GONE, not
+ * restyled: its own comment admitted it "mirrors BuildOverlay.css's `.build-drag-ghost`", i.e. it
+ * was a hand-copied duplicate, and the drag it dressed now shows the REAL model on the board
+ * instead (`scene/map/SetupCarriedPiece.tsx` — the same convention the build flow's own
+ * to-the-map drag has always used, which renders no DOM ghost at all).
+ */
+.setup-staging {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  height: 100%;
+}
+
+.setup-staging__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #cfd6e4;
+  text-transform: uppercase;
+}
+
+.setup-staging__tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+
+.setup-staging__hint {
+  margin: 0;
+  font-size: 12px;
+  color: #7b8394;
+}
+
+.setup-staging__tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 84px;
+  padding: var(--space-1);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(58, 208, 176, 0.3);
+  border-radius: var(--radius-sm);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.setup-staging__tile:active {
+  cursor: grabbing;
+}
+
+/* The mini `<Canvas>` box every tile frames its real 3D asset in (`hud/common/staging/StagingTile
+   .tsx`). Replaces the flat `.setup-staging__tile-art` `<img>` a planet used to render — the
+   reported "does not show the actual (3d) assets" defect. Square, so the flat pieces' top-down
+   framing isn't stretched. */
+.setup-staging__tile-canvas {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+}
+
+.setup-staging__tile--placeholder {
+  height: 84px;
+  justify-content: center;
+  background: repeating-linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.04),
+    rgba(255, 255, 255, 0.04) 6px,
+    rgba(255, 255, 255, 0.08) 6px,
+    rgba(255, 255, 255, 0.08) 12px
+  );
+}
+
+.setup-staging__tile-placeholder-mark {
+  font-size: 9px;
+  letter-spacing: 0.05em;
+  color: #7b8394;
+}
+
+.setup-staging__tile-meta {
+  font-size: 9px;
+  color: #7b8394;
+  text-align: center;
+}
+
+.setup-staging__tile-label {
+  font-size: 11px;
+  color: #d6e2e0;
+  text-align: center;
+}
+
+/* [Iteration 7, Stream C, doc 05 §1] `--placed` dims a tile that has an in-progress board
+ * assignment (still draggable — re-dragging reassigns, releasing off any target unassigns,
+ * `SetupStaging.tsx`'s own header). */
+
+.setup-staging__tile--placed {
+  opacity: 0.55;
+  border-color: rgba(58, 208, 176, 0.6);
+}
+
+.setup-staging__tile-badge {
+  font-size: 9px;
+  color: #3ad0b0;
+}
+
+.setup-staging__tile-status {
+  font-size: 9px;
+  color: #7b8394;
+  text-align: center;
+}

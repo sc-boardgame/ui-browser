@@ -40,14 +40,44 @@ import { useGameStore } from '../../state/gameStore'
 import { useUiStore } from '../../state/uiStore'
 import { leaderSlugFromHeroArt } from '../../state/factions'
 import { gridToWorld } from '../constants'
-import { TOKEN_Y, ROUTE_MARKER_RADIUS, SNAP_ANCHOR_COLOR, TRANSPORT_SPREAD_SPACING } from '../sceneConstants'
+import {
+  DROP_HIGHLIGHT_COLOR,
+  TOKEN_Y,
+  ROUTE_MARKER_RADIUS,
+  SNAP_ANCHOR_COLOR,
+  TRANSPORT_SPREAD_SPACING,
+} from '../sceneConstants'
 import { useRegisterDropTarget } from '../dnd/registry'
 import type { DropTarget, DragPayload } from '../dnd/types'
 import { routeSnappoints, zAxisSnappoints, routeMarkerWorldPosition, type RouteSnap } from './routes'
 import { clusterOffsets } from './tokens/clusterLayout'
 import { RouteMarkerToken } from './tokens/RouteMarkerToken'
-import { handleTransportClick, routeMarkerDraggable } from '../../live/liveGestures'
-import { useIsLiveMode } from '../../live/liveReact'
+import {
+  commitSetupTransportDrop,
+  handleTransportClick,
+  liveAcceptsSetupTransportDrop,
+  liveModeActive,
+  routeMarkerDraggable,
+} from '../../live/liveGestures'
+import { useIsLiveMode, useSetupTransportDropHighlight } from '../../live/liveReact'
+
+/**
+ * [Iteration 7, Stream C, doc 05 §4] One snappoint's anchor ring — split out from the parent's
+ * flat `.map()` (unlike before this milestone) ONLY because a per-snap React hook
+ * (`useSetupTransportDropHighlight`) needs its own component to call from — `AreaMarkers.tsx`'s
+ * `AreaDropTarget` is the same shape for area anchors. Highlights, mirroring `AreaDropTarget`'s
+ * `DROP_HIGHLIGHT_COLOR` ring, while a live starting-forces transport DOM drag is over this
+ * snappoint and the bridge says this route is legal.
+ */
+function RouteSnapRing({ snap }: { snap: RouteSnap }) {
+  const highlight = useSetupTransportDropHighlight(snap.id)
+  return (
+    <mesh position={[snap.world.x, TOKEN_Y, snap.world.z]} rotation={[-Math.PI / 2, 0, 0]}>
+      <ringGeometry args={[ROUTE_MARKER_RADIUS * 0.55, ROUTE_MARKER_RADIUS, 6]} />
+      <meshBasicMaterial color={highlight ? DROP_HIGHLIGHT_COLOR : SNAP_ANCHOR_COLOR} transparent opacity={highlight ? 0.85 : 0.65} />
+    </mesh>
+  )
+}
 
 /** One route snappoint's drop target — mirrors AreaMarkers' AreaDropTarget. Renders nothing
  *  itself; the visual anchor ring is drawn once per snap by the parent (below). */
@@ -65,8 +95,20 @@ function RouteDropTarget({ snap }: { snap: RouteSnap }) {
       // so `live/buildDrop.ts`'s `resolveTransportPlacementTarget` can report which route a
       // parked transport was released near without parsing this target's own `id`.
       routeId: snap.id,
-      accepts: (p: DragPayload) => p.kind === 'routeMarker',
+      accepts: (p: DragPayload) => {
+        // [Iteration 7, Stream C, doc 05 §4] The one starting-forces transport — legal-driven,
+        // never a client "is this route connected to my base" check (see
+        // `routeAcceptsTransport`'s own doc comment for the free-bonus reasoning).
+        if (p.kind === 'setupTransport') return liveAcceptsSetupTransportDrop(snap.id)
+        return p.kind === 'routeMarker'
+      },
       onDrop: (p: DragPayload) => {
+        if (p.kind === 'setupTransport') {
+          // [Iteration 7, Stream C, doc 05 §1] Local composition only, exactly like the roster
+          // unit drop — no command submitted here (`startingForcesStore.setTransportRoute`).
+          if (liveModeActive()) commitSetupTransportDrop(snap.id)
+          return
+        }
         // Optimistic local move onto this route snappoint (prototype).
         // TODO: reconcile with server events.
         moveRouteMarker(p.id, snap.id)
@@ -128,14 +170,7 @@ export function RouteMarkers() {
   return (
     <group>
       {snaps.map((s) => (
-        <mesh
-          key={s.id}
-          position={[s.world.x, TOKEN_Y, s.world.z]}
-          rotation={[-Math.PI / 2, 0, 0]}
-        >
-          <ringGeometry args={[ROUTE_MARKER_RADIUS * 0.55, ROUTE_MARKER_RADIUS, 6]} />
-          <meshBasicMaterial color={SNAP_ANCHOR_COLOR} transparent opacity={0.65} />
-        </mesh>
+        <RouteSnapRing key={s.id} snap={s} />
       ))}
 
       {snaps.map((s) => (

@@ -1,0 +1,85 @@
+/**
+ * FactionPicker chrome (iteration7 doc 02 §1/§7). A full-bleed, non-dismissible overlay — while
+ * it is up it necessarily covers the (empty) board, which is fine (doc 02 §7: nothing is on the
+ * board yet). Re-enables `pointer-events: auto` on itself (hookup guide §1.1); `.hud-overlay`
+ * stays click-through.
+ *
+ * [iteration7 live-feedback pass] `inset: 0` at `z-index: 35` used to paint OVER `.console-toggle`
+ * (`console/ConsolePanel.css`, right-edge strip, `--z-hud`=10) — so a CLOSED console could not be
+ * reopened while the picker was up, failing the acceptance box's "the console remains a complete
+ * alternative route through the whole Setup phase" (the console is the documented escape hatch
+ * for a stranded game). Carving a permanent gutter out of THIS box for the toggle was the first
+ * attempt, but at a 1280px viewport that gutter (plus the race-grouping gaps below) ate enough of
+ * the row's width to push the card size back down — the toggle's own layer is the one-line fix
+ * instead: `console/ConsolePanel.css`'s `.console-toggle` now sits at `--z-hud-pop` (40, the SAME
+ * tier its own `.console-panel` already used), above this picker's 35, so the closed toggle stays
+ * clickable without this box giving up any of its footprint. `inset: 0` stays exactly as it was.
+ */
+
+.faction-picker {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  background: rgba(6, 8, 12, 0.88);
+  pointer-events: auto;
+  box-sizing: border-box;
+}
+
+/* [iteration7 live-feedback pass] No `max-width` here any more — `FactionCard.css`'s own
+   `max-width: 360px` per card is now the effective ceiling on the row's width (6 × 360px + gaps),
+   so a second, independent cap here could only ever fight that one. The old 1600px value was
+   actually the thing silently keeping cards small on a wide viewport once combined with the old
+   220px card cap; removing it lets a card's own max-width do the one job. */
+.faction-picker__row {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  transition: opacity 150ms ease;
+}
+
+/* Not-my-turn (doc 02 §4): dim the WHOLE row rather than the individual cards, so "greyed" keeps
+   exactly one meaning elsewhere — taken. */
+.faction-picker__row--waiting {
+  opacity: 0.72;
+}
+
+/* Soft race grouping (live feedback: "add some spacing between the different races"). Card order
+   is FIXED and already race-grouped (`factionPickerModel.ts`'s `FACTION_CARD_ORDER`:
+   MENGSK,RAYNOR | OVERMIND,KERRIGAN | TASSADAR,ALDARIS) and MUST STAY fixed — a card must never
+   move under the cursor when another player takes one — so this is pure presentation keyed off
+   `:nth-child` position, never a reorder and never a third prop threaded through the model. A
+   wider gap plus a faint vertical hairline at each of the two race-pair boundaries (before the
+   3rd and 5th card) — soft enough to read as breathing room between three groups of two, not
+   three separate widgets. */
+.faction-picker__row > .faction-card:nth-child(3),
+.faction-picker__row > .faction-card:nth-child(5) {
+  position: relative;
+  margin-left: calc(var(--space-2) * 3);
+}
+
+.faction-picker__row > .faction-card:nth-child(3)::before,
+.faction-picker__row > .faction-card:nth-child(5)::before {
+  content: '';
+  position: absolute;
+  top: 6%;
+  bottom: 6%;
+  left: calc(var(--space-2) * -2);
+  width: 1px;
+  background: linear-gradient(to bottom, transparent, rgba(255, 255, 255, 0.18), transparent);
+}
+
+.faction-picker__caption {
+  margin: 0;
+  color: #e8c58a;
+  font-size: 0.95rem;
+  letter-spacing: 0.02em;
+}

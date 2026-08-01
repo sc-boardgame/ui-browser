@@ -176,7 +176,17 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
   // `COMMANDS_AREA_TIERS` instead. `DiscardCombatCards` is explicitly NOT part of that bend — the
   // decision names it by name as the one that stands alone, still routed through its own console
   // editor (`CardSetEditor`) via the ordinary `openConfirmFor` path.
-  PlaceStartingForces: "editable aspect ('areaList') — Setup's own UI besides",
+  // [Iteration 7, Stream C, doc 05 §5] Still excluded from COMMANDS_AREA_TIERS — a bar entry there
+  // means "submit a legal candidate verbatim as a plain button", which is precisely what must NOT
+  // happen for this command (doc 05 §4/§5). This bar instead hosts a GESTURE-OWNED row,
+  // `live/hud/CommandsArea.tsx`'s `StartingForcesConfirmRow` — rendered directly by the component
+  // (not sourced from `commandsAreaEntries`/`legal` the way every Tier-1/2 row is), disabled with
+  // a "N of M placed" count until `matchStartingForces` narrows to exactly one candidate, and
+  // submitting through the dedicated `liveGestures.submitStartingForces()` path (never
+  // `submitAndReport`'s editable-command redirect — see that function's own doc comment).
+  PlaceStartingForces:
+    "editable aspect ('areaList') — has its own gesture-owned row, StartingForcesConfirmRow, in "
+    + 'this bar (doc 05 §5), not a plain candidate button',
   PurchaseTechnology: "editable aspect ('payment') — part three's Technology overlay (doc 10)",
   PlayEventCard: "editable aspect ('eventCardResolution')",
   DiscardCombatCards: "editable aspect ('cardSet') — has its own editor (CardSetEditor); named "

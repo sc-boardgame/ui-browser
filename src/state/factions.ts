@@ -57,6 +57,27 @@ export const FACTION_BY_SLUG: Record<LeaderSlug, Faction> = {
   tassadar: 'TASSADAR',
 }
 
+/**
+ * [Iteration 7, Stream 0, doc 01 §4 Gap 4] The inverse of `FACTION_BY_SLUG` above — `Faction` ->
+ * leader slug. This is the table `projectView.ts`'s `HERO_ART_BY_FACTION` used to build inline
+ * (a `Faction` -> full URL map, the slug baked into each string) and `scripts/prep-assets.mjs`'s
+ * new `PORTRAIT_FILES` both now read, so a faction's asset-directory slug is named in exactly ONE
+ * place — portrait and hero art can never disagree about which leader a faction resolves to.
+ *
+ * Hand-typed (not `Object.fromEntries`-derived from `FACTION_BY_SLUG`) to match this file's own
+ * established style for a small, fixed, six-entry table (see `FACTION_COLOR_BY_FACTION` below);
+ * `factions.test.ts`'s own "no drift" check is what actually guarantees the two tables agree,
+ * the same pattern that file already uses for `FACTION_COLOR_BY_FACTION`/`FACTION_COLOR_BY_SLUG`.
+ */
+export const SLUG_BY_FACTION: Record<Faction, LeaderSlug> = {
+  RAYNOR: 'jimraynor',
+  MENGSK: 'arcturusmengsk',
+  KERRIGAN: 'queenofblades',
+  OVERMIND: 'theovermind',
+  ALDARIS: 'aldaris',
+  TASSADAR: 'tassadar',
+}
+
 /** Faction colors — reuse `PLAYER_COLORS` entries directly so the two palettes never drift. */
 export const FACTION_COLOR_BY_SLUG: Record<LeaderSlug, string> = {
   jimraynor: PLAYER_COLORS[1], // blue

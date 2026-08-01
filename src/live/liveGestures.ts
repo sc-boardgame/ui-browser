@@ -48,6 +48,7 @@ import {
   matchBuildTransport,
   matchBuildUnitDrop,
   matchBuildWorkers,
+  matchChooseFaction,
   matchDeclineBase,
   matchDeclineStrategyChoice,
   matchDestroyBase,
@@ -77,6 +78,33 @@ import type { ProjectionIndex } from './projection/projectView'
 import { useChooserStore, type ChooserExtraRow } from './hud/chooserStore'
 import { useRetreatPickerStore } from './hud/retreatPickerStore'
 import { toastLinesForOutcome, useLiveToastStore } from './hud/liveToasts'
+// [Iteration 7, Stream B, doc 03 §4/§5 — milestone B.5] Own import lines, own section at the
+// BOTTOM of this file (see that section's header), added ADDITIVELY per this file's append-only
+// rule while Streams A/C append their own Setup entry points concurrently. No existing import
+// line is touched and nothing above is reordered.
+import { useUiStore, type DragKind } from '../state/uiStore'
+import {
+  SETUP_FIRST_PLANET_TARGET_ID,
+  setSetupPlacementGround,
+  setupGhostTargetId,
+  useSetupPlacementStore,
+  type SetupPlacementDrag,
+} from '../state/setupPlacementStore'
+import { resolveSceneDropTarget } from './sceneDrop'
+import { getLiveCameraController } from './cameraRegistry'
+import { deriveSetupPlacementGhosts } from './setupPlacementGhosts'
+import { matchPlacePlanet } from './commandBridge'
+// [Iteration 7 follow-up — mousewheel rotate, requested after a live playtest] Own import line,
+// added additively alongside the doc 03 §4/§5 planet-ghost machinery below. `cycleCandidateIndex`
+// is the pure "which offered candidate does this wheel notch select" decision — see that module's
+// header for why this is a selection among `setupPlanetCandidates`, never a computed rotation.
+import { candidateGridKey, cycleCandidateIndex } from './setupPlacementCycle'
+// [Iteration 7, Stream C, doc 05] Own import block, own section at the bottom of this file — added
+// ADDITIVELY per this file's append-only rule while Streams A/B edit concurrently; no existing
+// import line touched.
+import { matchStartingForces } from './commandBridge'
+import { areaAcceptsRosterUnit, basePlanetUiId, routeAcceptsTransport } from './setupForces'
+import { useStartingForcesStore } from '../state/startingForcesStore'
 
 /** Structural drag payload — typed here (not imported from `scene/dnd/types`) to keep the import
  *  boundary one-directional (`scene → live`). Matches the scene's `DragPayload` shape. */
@@ -1415,4 +1443,800 @@ export function submitDeclineStrategyChoice(): void {
   const { candidates } = matchDeclineStrategyChoice(legal)
   if (candidates.length === 0) return // belt-and-braces: the button is disabled in this case
   void submitAndReport(candidates[0]!)
+}
+
+// ── Iteration 7, Stream A: the faction picker (doc 02 §6) ───────────────────────────────────
+//
+// APPEND-ONLY section — Streams B/C add their own Setup entry points in their own headed sections
+// in this same file (doc 06 §2.1's collision map). Never edit a neighbour's handler from here.
+
+/**
+ * A faction-card click → the legal `ChooseFaction` for `faction`, submitted VERBATIM through the
+ * shared `submitAndReport` (no `editable` aspect ⇒ direct submit, never `openConfirmFor` — doc 02
+ * §6). Returns `true` when it had a candidate to act on, `false` otherwise — the same "did I act"
+ * convention `handleSetupAreaClick`/`handleBaseClick` already use.
+ *
+ * The confirmation the ask wants ("Play as <Leader> (<Race>)?") is deliberately NOT built here:
+ * it needs `factionCopy.ts`'s hand-authored leader name, a `hud/**`-only module `live/**` may
+ * never import (hookup guide §4.1). The CALLER (`hud/setup/FactionPicker.tsx`) owns that copy and
+ * the `requestConfirm()` hop (`state/confirmStore.ts`) — it calls this function only AFTER the
+ * player confirms. There is never more than one legal `ChooseFaction` for a given faction, so
+ * `candidates.length === 1` is the only reachable non-empty case — no chooser. A faction someone
+ * else claimed between render and click (0 candidates) does nothing, silently — the ordinary
+ * `FactionAlreadyClaimed` rejection path is for the rarer race where a stale confirm still reaches
+ * submit, not this early exit.
+ */
+export function handleFactionCardClick(faction: string): boolean {
+  if (!liveModeActive()) return false
+  const { legal } = useLiveStore.getState()
+  if (!legal) return false
+  const { candidates } = matchChooseFaction(legal, { faction })
+  if (candidates.length === 0) return false
+  void submitAndReport(candidates[0]!)
+  return true
+}
+
+// ── Setup staging → map placement (Iteration 7, Stream B, docs .../iteration7/03 §4-§6) ──────
+//
+// APPEND-ONLY section, per doc 06 §2.1's collision rule for this file. Streams A and C add their
+// own Setup entry points the same way, each in its own section. Nothing above this line is edited
+// by Stream B, and — per that same rule — there is deliberately NO shared `SETUP_MATCHERS` array:
+// unlike `UNIT_DROP_MATCHERS` (alternative readings of ONE drag), these are different drags.
+//
+// The gesture, end to end (doc 03 §1):
+//   pointerdown on a staging tile  -> `beginSetupPlanetDrag` / `beginSetupBaseDrag`
+//   every pointermove              -> `trackSetupPlacementPointer`
+//   pointerup                      -> `releaseSetupPlacementDrag`
+// All three are called by `hud/setup/SetupStaging.tsx`; the scene never calls them (it only
+// REGISTERS the targets they resolve against, in `scene/map/SetupPlacementLayer.tsx` and
+// `scene/map/AreaMarkers.tsx`).
+//
+// Two boundaries this section keeps, both load-bearing:
+//  - **The geometry decides WHICH offered candidate a drop meant, never whether it is legal.**
+//    The submit is `setupPlanetCandidates[ghost.commandIndex]`, verbatim — never a `PlacePlanet`
+//    assembled here from a planet id and two sides.
+//  - **No optimistic placement** (decision D6). The provisional planet exists only while its own
+//    submit is in flight and is cleared when that submit RESOLVES, not when the re-seed is
+//    observed. See `setupPlacementStore.ts`'s LIFECYCLE HONESTY header.
+
+/**
+ * The candidate list captured at planet-drag START — the array every `PlacementGhost.commandIndex`
+ * indexes into. A module ref for the same reason `lastPointer` above is one: it is per-gesture
+ * state with no React consumer, and it must NOT live in `state/setupPlacementStore.ts`, which is
+ * deliberately free of `sc-console/core` (it is read from `scene/**`, which may not import the
+ * wire types at all — `importBoundary.test.ts`).
+ *
+ * Captured once, at drag start, rather than re-derived at release — the same "capture at start,
+ * don't re-derive at release" convention every `PlacementDrag.cost` in `placementStore.ts` uses,
+ * with the sharper reason doc 03 §5 gives: a mid-drag legal-cache refresh must not silently
+ * redefine which command the ghost under the cursor stands for.
+ */
+let setupPlanetCandidates: Command[] = []
+
+/** Clear the whole in-flight Setup drag: store state, the continuous ground ref, and the captured
+ *  candidates. Idempotent; safe to call on a cancel, a miss or a successful drop. */
+function clearSetupPlacementDrag(): void {
+  setupPlanetCandidates = []
+  setSetupPlacementGround(null)
+  useSetupPlacementStore.getState().endDrag()
+}
+
+/**
+ * Begin dragging a drawn planet out of the staging area (doc 03 §1 step 3: "the moment the drag
+ * starts, every legal destination lights up on the board — computed ONCE").
+ *
+ * Computed once, here, from the legal `PlacePlanet` candidates for THAT planet, and never
+ * recomputed during the drag (see `setupPlanetCandidates` above). Outside live mode, or with no
+ * legal set / projection yet, the drag still STARTS (the chip is draggable regardless — the same
+ * "always draggable, legality answered at release" property `resolveBuildPlacementTarget`'s
+ * parked-tile drag has, doc `.../iteration4/08-deviations.md`) but offers zero destinations, so a
+ * release reports an honest miss instead of snapping back silently.
+ */
+export function beginSetupPlanetDrag(uiPlanetId: string): void {
+  const drag: SetupPlacementDrag = { kind: 'setupPlanet', id: uiPlanetId }
+  setSetupPlacementGround(null)
+  if (!liveModeActive()) {
+    useSetupPlacementStore.getState().beginDrag(drag, [], false)
+    return
+  }
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) {
+    useSetupPlacementStore.getState().beginDrag(drag, [], false)
+    return
+  }
+  setupPlanetCandidates = matchPlacePlanet(legal, index, { uiPlanetId }).candidates
+  const { ghosts, emptyMapCommandIndex, diagnostics } = deriveSetupPlacementGhosts(
+    setupPlanetCandidates,
+    index.layout,
+    index.planetIdMap,
+  )
+  // Diagnostics are non-fatal by construction (a dropped candidate is one fewer place to drop, not
+  // a broken gesture) — mirrored into the console's notice history, the same place every other
+  // "degraded, not broken" projection message lands, rather than swallowed.
+  for (const d of diagnostics) useConsoleStore.getState().pushNotice(`setup placement: ${d}`)
+  useSetupPlacementStore.getState().beginDrag(drag, ghosts, emptyMapCommandIndex !== null)
+}
+
+/** Begin dragging the base token out of the staging area (doc 03 §6). Registers no ghosts: the
+ *  base's destinations are `AreaMarkers`' PRE-EXISTING per-area drop targets, extended to accept
+ *  `'setupBase'`, and highlighted by `liveReact.useSetupBaseDropHighlight`. */
+export function beginSetupBaseDrag(): void {
+  setSetupPlacementGround(null)
+  useSetupPlacementStore.getState().beginDrag({ kind: 'setupBase', id: 'base' }, [], false)
+}
+
+/**
+ * Every `pointermove` during a Setup drag. Does TWO things, and neither is a per-move `setState`:
+ *  1. writes the continuous ground position to the module ref `scene/map/SetupPlacementLayer.tsx`
+ *     reads in `useFrame` (hookup guide §1.8 — no `setState` per pointermove, none in `useFrame`);
+ *  2. resolves `hoveredIndex` **with the same nearest-target search the drop will use**, so the
+ *     brightened ghost can never promise a destination the release then refuses (the property
+ *     iteration 6 doc 03 established for unit drags). `setHoveredIndex` is a no-op when unchanged,
+ *     and a hover crosses a boundary a handful of times per drag — a discrete change, so
+ *     store-driven is fine (doc 03 §4).
+ */
+export function trackSetupPlacementPointer(clientX: number, clientY: number): void {
+  const store = useSetupPlacementStore.getState()
+  const drag = store.dragging
+  if (!drag) return
+
+  setSetupPlacementGround(getLiveCameraController()?.groundHitFromClient(clientX, clientY) ?? null)
+
+  if (drag.kind !== 'setupPlanet') return
+  const hit = resolveSceneDropTarget({ kind: drag.kind as DragKind, id: drag.id }, clientX, clientY)
+  // Match the WHOLE id we minted (`setupGhostTargetId`), never split one apart — the same
+  // discipline `commandBridge.sourceUiPlanetOf` uses for the deliberately delimiter-unsafe ids.
+  const index = hit
+    ? store.candidates.findIndex((g) => setupGhostTargetId(g.key) === hit.target.id)
+    : -1
+  if (index < 0) {
+    store.setHoveredIndex(null)
+    return
+  }
+  // [Iteration 7 follow-up, mousewheel-rotate] Several candidates can share the SAME grid cell
+  // (`setupPlacementCycle.ts`'s header) and therefore the SAME registered target's `worldAnchor` —
+  // the nearest-target search above always resolves ties to the SAME one of them
+  // (`resolveSceneDropTarget`'s comparison is `<`, not `<=`, so the first-registered target wins
+  // every time, independent of where in its snap radius the cursor sits). If this function always
+  // overwrote `hoveredIndex` with that search result, a `handleSetupPlacementWheel` selection would
+  // be wiped out by the very next `pointermove` — including the jitter a real scroll gesture
+  // produces with a real hand. So: only reset `hoveredIndex` when the search's target names a
+  // DIFFERENT grid cell than the one currently selected; moving within the current cell's group
+  // (a wheel cycle) is left alone.
+  const current = store.hoveredIndex !== null ? store.candidates[store.hoveredIndex] : undefined
+  const hitGhost = store.candidates[index]
+  if (current && hitGhost && candidateGridKey(current.grid) === candidateGridKey(hitGhost.grid)) {
+    return
+  }
+  store.setHoveredIndex(index)
+}
+
+/**
+ * Wheel input during a Setup PLANET drag (the mousewheel-rotate feature, requested after a live
+ * playtest). Each notch steps `hoveredIndex` to the next/previous candidate sharing the hovered
+ * ghost's grid cell (`cycleCandidateIndex` — a SELECTION among `setupPlanetCandidates`, never a
+ * computed rotation: see `setupPlacementCycle.ts`'s header). Returns whether the wheel notch was
+ * consumed by the drag — `true` for the ENTIRE duration of a `'setupPlanet'` drag, regardless of
+ * whether there was anything to cycle to, so the caller (`usePanZoom.ts`'s wheel handler) knows to
+ * skip the map zoom even when nothing is hovered (off-ghost, or the empty-map board-wide case) or
+ * the hovered candidate has no sibling. "Disable zoom while a planet is dragged" applies to the
+ * whole drag, not just the moments a cycle actually happens.
+ *
+ * Gated at the entry point like every other live gesture (mock mode has no Setup gesture at all —
+ * mirrors `releaseSetupPlacementDrag`'s identical guard): in mock mode this returns `false`
+ * unconditionally, so the wheel zooms exactly as it always has.
+ */
+export function handleSetupPlacementWheel(deltaY: number): boolean {
+  if (!liveModeActive()) return false
+  const store = useSetupPlacementStore.getState()
+  if (store.dragging?.kind !== 'setupPlanet') return false
+  if (store.hoveredIndex !== null) {
+    const next = cycleCandidateIndex(store.candidates, store.hoveredIndex, deltaY > 0 ? 1 : -1)
+    store.setHoveredIndex(next)
+  }
+  return true
+}
+
+/**
+ * `pointerup`. Resolves the release against the registered scene drop targets and acts:
+ *  - a hit (a ghost, or an area target for the base) → that target's own `onDrop`, which is the
+ *    ONE place each submit is written;
+ *  - no hit, but this planet has the empty-map `attachment: null` candidate → the board-wide
+ *    `setup-first-planet` target (see below);
+ *  - anything else → an honest miss toast. **Never a silent snap-back** (doc 03 §1 step 7, the
+ *    `reportUnitDropMiss` precedent).
+ *
+ * **Why the board-wide target needs a second lookup.** `resolveSceneDropTarget` only ever returns
+ * a target within `SCENE_DROP_RADIUS` (2.5 world units) of the release, which is exactly right for
+ * a ghost and exactly wrong for "a drop ANYWHERE on the board places the first planet" (doc 03
+ * §4's empty-map case). So on a proximity miss the release looks the board-wide target up BY ID
+ * and invokes the same `onDrop` — one submit implementation, reached two ways, rather than a
+ * second copy of it here. A release off the map entirely (no ground hit) is still a miss.
+ */
+export function releaseSetupPlacementDrag(clientX: number, clientY: number): void {
+  const store = useSetupPlacementStore.getState()
+  const drag = store.dragging
+  const boardWideDrop = store.boardWideDrop
+  if (!drag) {
+    clearSetupPlacementDrag()
+    return
+  }
+  // Resolve BEFORE clearing: the ghost targets are registered by a component that renders off this
+  // store, and the submit below reads `setupPlanetCandidates`.
+  const payload = { kind: drag.kind as DragKind, id: drag.id }
+  try {
+    if (!liveModeActive()) return // mock has no Setup gesture at all (gated at the entry point)
+
+    const hit = resolveSceneDropTarget(payload, clientX, clientY)
+    if (hit) {
+      hit.target.onDrop(payload)
+      return
+    }
+    if (drag.kind === 'setupPlanet' && boardWideDrop) {
+      const boardWide = useUiStore.getState().dropTargets[SETUP_FIRST_PLANET_TARGET_ID]
+      const ground = getLiveCameraController()?.groundHitFromClient(clientX, clientY) ?? null
+      if (boardWide && ground && boardWide.accepts(payload)) {
+        boardWide.onDrop(payload)
+        return
+      }
+    }
+    reportSetupPlacementMiss(drag)
+  } finally {
+    clearSetupPlacementDrag()
+  }
+}
+
+/** Abandon an in-flight Setup drag without resolving it (an unmount / a cancelled gesture).
+ *  Sends nothing and reports nothing — a cancel is not a miss. */
+export function cancelSetupPlacementDrag(): void {
+  clearSetupPlacementDrag()
+}
+
+/**
+ * Report a Setup drop that no target accepted. Says WHAT is true, never WHY — the cause (not your
+ * turn, wrong step, that connector is taken) is the server's to know, and guessing it here would
+ * be a client-side rulebook by the back door (hookup guide §3.1, and `reportUnitDropMiss`'s own
+ * header makes the identical argument).
+ */
+function reportSetupPlacementMiss(drag: SetupPlacementDrag): void {
+  const what = drag.kind === 'setupBase' ? 'the base' : `planet ${drag.id}`
+  reportOutcome({ kind: 'error', message: `nothing here accepts ${what} — nothing was placed` })
+}
+
+/**
+ * Submit the `PlacePlanet` a ghost stands for, VERBATIM, and keep that ghost on the board as a
+ * solid provisional planet until the submit RESOLVES (doc 03 §5 / decision D6).
+ *
+ * Called by the ghost's own registered `DropTarget.onDrop` (`SetupPlacementLayer.tsx`), keyed by
+ * `PlacementGhost.key` rather than by index so it cannot be desynchronised by anything that
+ * reorders the list mid-gesture.
+ *
+ * Goes to `submitDirect` rather than `submitAndReport` because this caller needs the OUTCOME (to
+ * clear the provisional exactly when the answer lands), not just the toast — the same reason
+ * `submitRetreatFromPicker` above takes the direct path. There is no behavioural difference for
+ * this command type: `PlacePlanet` carries no `editable` aspect, so `submitAndReport` would take
+ * its own direct-submit branch anyway; it simply wouldn't tell us when.
+ *
+ * On rejection the provisional disappears, the planet is still in the staging area (it is there
+ * because the re-seed still lists it in the viewer's hand — nothing local to roll back), and the
+ * rejection is toasted.
+ */
+export function submitSetupPlanetGhost(ghostKey: string): void {
+  const store = useSetupPlacementStore.getState()
+  const ghost = store.candidates.find((g) => g.key === ghostKey)
+  const drag = store.dragging
+  if (!ghost || !drag) return
+  const cmd = setupPlanetCandidates[ghost.commandIndex]
+  if (!cmd) return
+  void submitSetupPlanetCommand(cmd, {
+    uiPlanetId: drag.id,
+    grid: ghost.grid,
+    quarterTurns: ghost.quarterTurns,
+    rotationY: ghost.rotationY,
+  })
+}
+
+/**
+ * Submit the single `attachment: null` candidate — the empty-map placement (doc 03 §4). Called by
+ * the board-wide `setup-first-planet` target's own `onDrop`.
+ *
+ * **No provisional planet here, deliberately.** The engine centres the first planet; the client
+ * does not choose a position at all, so there is no position it could honestly draw. Rendering one
+ * at a guessed cell would be exactly the optimistic placement decision D6 forbids, dressed up as
+ * feedback. The board simply stays empty for the ~1 RTT until the re-seed lands.
+ */
+export function submitSetupFirstPlanet(): void {
+  const cmd = setupPlanetCandidates.find(
+    (c) => c['@type'] === 'PlacePlanet' && c.attachment === null,
+  )
+  if (!cmd) return
+  void submitSetupPlanetCommand(cmd, null)
+}
+
+async function submitSetupPlanetCommand(
+  cmd: Command,
+  provisional: Parameters<ReturnType<typeof useSetupPlacementStore.getState>['setProvisional']>[0],
+): Promise<void> {
+  const session = getLiveSession()
+  if (!session) return
+  useSetupPlacementStore.getState().setProvisional(provisional)
+  const outcome = await submitDirect(session, cmd)
+  // Cleared when the submit RESOLVES — not when the re-seed is observed to contain the planet.
+  // A one-frame gap where neither the provisional nor the real planet is on the board is the
+  // accepted, architecture-consistent behaviour (decision D6).
+  useSetupPlacementStore.getState().setProvisional(null)
+  reportOutcome(outcome)
+}
+
+// ── The base token's drop onto a planet area (doc 03 §6) ─────────────────────────────────────
+//
+// Purely ADDITIVE to the already-shipped `PlaceBase` path: `handleSetupAreaClick` above is
+// untouched, and `DeclineBasePlacement` keeps its ONE surface (the Commands bar's Tier-1 prompted
+// entry, `commandsArea.ts:126`). Deliberately NOT offered on this path: Decline. A drag onto an
+// area means "put the base HERE" and nothing else; opening a chooser that also offers "decline"
+// on a gesture that named a destination would be a second Decline surface in all but name (doc 03
+// §6, risk R6, and the iteration-6 `commandsArea.ts` header CORRECTION as the standing precedent).
+//
+// ── Doc 06 §6.1's open item O6, answered ────────────────────────────────────────────────────
+// O6 asks whether the base token in staging is worth building at all, "given the area click
+// already works and is one gesture shorter", and asks for a plain answer rather than a defence.
+// The plain answer: **the click is strictly better for the base, and this drag earns its place
+// only as consistency.** Three reasons, none of which the drag can close:
+//   1. The base has exactly ONE legal planet at any moment (the one `SetupFrame.pendingBaseDecision`
+//      names) and 2-4 legal areas on it. There is nothing to disambiguate by aiming — which is the
+//      only thing a drag buys over a click.
+//   2. The click already offers `DeclineBasePlacement` in the same chooser when both are legal.
+//      The drag structurally cannot (see the paragraph above), so a player who drags has to go
+//      find Decline in the Commands bar, i.e. the shorter gesture is also the more complete one.
+//   3. `useSetupBaseDropHighlight` lights up the legal areas on pickup, which is genuinely new
+//      information the click does not surface until you have already clicked. That is the drag's
+//      one real contribution, and it would be a cheaper win as a hover affordance on the click.
+// Built anyway, because the ask names it and because ONE staging area whose items all behave the
+// same way is worth more than a per-item optimum. If a later iteration wants to cut a surface,
+// this is the one to cut — not the click.
+
+/** Hot-path predicate for a base-token drop onto a specific area — read synchronously from the
+ *  cached legal set, never a fetch. Used by `AreaMarkers.tsx`'s extended `accepts` and by the
+ *  reactive highlight hook (`liveReact.useSetupBaseDropHighlight`), exactly as
+ *  `liveAcceptsBuildDrop` serves the build-tile drag. */
+export function liveAcceptsSetupBaseDrop(toUiPlanetId: string, toAreaIndex: number): boolean {
+  if (!liveModeActive()) return false
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) return false
+  return (
+    matchPlaceBase(legal, index, { uiPlanetId: toUiPlanetId, areaIndex: toAreaIndex }).candidates
+      .length > 0
+  )
+}
+
+/** Resolve + act on a base-token drop onto a specific area: 0 candidates → no-op (belt and
+ *  braces — the target wouldn't have accepted it otherwise); otherwise submit the matching
+ *  `PlaceBase` verbatim. `PlaceBase` carries no `editable` aspect, so `submitAndReport` takes its
+ *  direct-submit branch, exactly as the pre-existing area CLICK path already does. */
+export function submitSetupBaseDrop(toUiPlanetId: string, toAreaIndex: number): void {
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) return
+  const { candidates } = matchPlaceBase(legal, index, {
+    uiPlanetId: toUiPlanetId,
+    areaIndex: toAreaIndex,
+  })
+  if (candidates.length === 0) return
+  void submitAndReport(candidates[0]!)
+}
+
+// ── Setup: starting forces (Iteration 7, Stream C, doc 05 §4/§5/§6) ──────────────────────────
+//
+// Own section, own header, appended per this file's standing append-only rule (Streams A/B are
+// editing this file concurrently in sibling worktrees — never touch a neighbour's function).
+//
+// Two DOM→scene drops (a roster unit, the one transport — `hud/setup/SetupStaging.tsx` starts
+// them, `live/sceneDrop.ts`'s `resolveSceneDropTarget` resolves the release, `scene/map/
+// AreaMarkers.tsx`/`RouteMarkers.tsx` invoke the winning target's `onDrop` directly, doc 05 §4's
+// "the map gesture IS the editor"). NEITHER commits a command: every drop here only mutates
+// `startingForcesStore` (`assign`/`setTransportRoute`) — the ONLY submit in the whole gesture is
+// `submitStartingForces` below, fired once by the Commands-bar Confirm row.
+//
+// `rosterIndex` crosses the DOM→scene boundary as the drag payload's plain string `id`
+// (`String(rosterIndex)`, mirroring every other DOM→scene payload's `{kind, id}` shape) —
+// `Number(p.id)` recovers it at the two call sites (`AreaMarkers.tsx`).
+
+/**
+ * The player's current partial UNIT assignment as a `rosterIndex → areaIndex` map, EXCLUDING
+ * `excludeRosterIndex` (the roster index currently being dragged, if any) — the shape
+ * `areaAcceptsRosterUnit`/`routeAcceptsTransport` both take. Excluding the dragged index itself is
+ * what lets an ALREADY-placed unit be re-dragged to a new area without its own old placement
+ * blocking every candidate (doc 05 §1 step 5).
+ */
+function currentUnitPartial(excludeRosterIndex?: number): ReadonlyMap<number, number> {
+  const { placed, draft } = useStartingForcesStore.getState()
+  const partial = new Map<number, number>()
+  if (!draft) return partial
+  for (const i of placed) {
+    if (i === excludeRosterIndex) continue
+    partial.set(i, draft.unitAreaIndexes[i]!)
+  }
+  return partial
+}
+
+/** Whether area `(toUiPlanetId, toAreaIndex)` currently accepts a drop of roster index
+ *  `rosterIndex` — gated on the drop planet actually BEING the viewer's own base planet (doc 05
+ *  §2: the command carries no planet at all, so nothing else would catch a drop on the WRONG
+ *  planet's numerically-coincident area index — the same false-positive risk
+ *  `matchBuildUnitDrop`'s own doc comment names), then delegated to `areaAcceptsRosterUnit`'s
+ *  partial-consistency check. */
+export function liveAcceptsSetupUnitDrop(rosterIndex: number, toUiPlanetId: string, toAreaIndex: number): boolean {
+  if (!liveModeActive()) return false
+  const { legal, index, wireView } = useLiveStore.getState()
+  if (!legal || !index || !wireView) return false
+  if (!useStartingForcesStore.getState().draft) return false
+  if (basePlanetUiId(wireView) !== toUiPlanetId) return false
+  const uiRoute = useStartingForcesStore.getState().transportUiRoute
+  return areaAcceptsRosterUnit(legal, index, currentUnitPartial(rosterIndex), rosterIndex, toAreaIndex, uiRoute)
+}
+
+/** Commit a unit drop: record `rosterIndex → toAreaIndex` in `startingForcesStore` — no command is
+ *  submitted here (doc 05 §1: "compose locally, submit once"). Re-checks acceptance itself (never
+ *  trusts the caller), the same defensive shape `submitLiftBaseDrop`/`submitBuildDrop` use. */
+export function commitSetupUnitDrop(rosterIndex: number, toUiPlanetId: string, toAreaIndex: number): void {
+  if (!liveAcceptsSetupUnitDrop(rosterIndex, toUiPlanetId, toAreaIndex)) return
+  useStartingForcesStore.getState().assign(rosterIndex, toAreaIndex)
+}
+
+/** The `SetupStaging.tsx` drag-release MISS branch for a unit tile: "returned to staging" (doc 05
+ *  §1 step 5) is a plain `unassign` — the staging tile was never removed while placed (`hud/setup/
+ *  setupStagingModel.ts`'s own header explains why), so releasing off any legal target simply
+ *  drops the in-progress placement, nothing more. Harmless to call on an index that was never
+ *  placed (`startingForcesStore.unassign` is a no-op then). */
+export function unassignSetupUnit(rosterIndex: number): void {
+  useStartingForcesStore.getState().unassign(rosterIndex)
+}
+
+/** The transport's sibling of {@link liveAcceptsSetupUnitDrop} — no planet gate needed (a route
+ *  not connected to the base planet simply never appears as any candidate's `transportRoute`, doc
+ *  05 §4's "free bonus", see `routeAcceptsTransport`'s own doc comment). */
+export function liveAcceptsSetupTransportDrop(uiRouteId: string): boolean {
+  if (!liveModeActive()) return false
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) return false
+  if (!useStartingForcesStore.getState().draft) return false
+  return routeAcceptsTransport(legal, index, currentUnitPartial(), uiRouteId)
+}
+
+/** Commit a transport drop: resolve the wire `RouteId` via `ProjectionIndex.routeIdByUiRoute` and
+ *  record both halves in `startingForcesStore` — again, no command submitted here. */
+export function commitSetupTransportDrop(uiRouteId: string): void {
+  if (!liveAcceptsSetupTransportDrop(uiRouteId)) return
+  const { index } = useLiveStore.getState()
+  const routeId = index?.routeIdByUiRoute.get(uiRouteId) ?? null
+  useStartingForcesStore.getState().setTransportRoute(uiRouteId, routeId)
+}
+
+/** The transport tile's release-MISS branch — the `unassignSetupUnit` sibling. */
+export function unassignSetupTransport(): void {
+  useStartingForcesStore.getState().setTransportRoute(null, null)
+}
+
+/**
+ * The `StartingForcesConfirmRow`'s click handler (doc 05 §5): finds the ONE legal
+ * `PlaceStartingForces` that exactly matches the current draft (`matchStartingForces`) and submits
+ * THAT candidate, verbatim — never the draft itself (doc 05 §4's "submitting the server's own
+ * object keeps the 'only ever select, never construct' property literally true").
+ *
+ * Deliberately bypasses `submitAndReport` — `PlaceStartingForces` declares `editable: ['areaList']`
+ * so `submitAndReport` would otherwise hand it to the console's `pendingConfirm`/editor mailbox
+ * (doc 05 §4/§5), exactly the "two surfaces for one command" defect `submitStrategyChoice`'s own
+ * doc comment (this file, above) already explains for the Strategy family: the MAP gesture IS the
+ * editor here (drags driving the same `withAreaAssignment` a console editor would drive from
+ * number inputs), so routing a fully-composed assignment through the console editor so the player
+ * can retype the same array would be that exact defect again.
+ *
+ * On `{kind:'ok'}`, clears `startingForcesStore` (doc 05 §3's "Lifecycle": a successful submit is
+ * one of the two contexts that clears it). On rejection/error, the store is deliberately left
+ * untouched — doc 05 §6: "keep the whole local assignment intact… the player's work is the only
+ * thing they'd lose" — only the toast fires.
+ */
+export function submitStartingForces(): void {
+  const { legal } = useLiveStore.getState()
+  const draft = useStartingForcesStore.getState().draft
+  if (!legal || !draft) return
+  const { candidates } = matchStartingForces(legal, { draft })
+  if (candidates.length !== 1) return // belt-and-braces: the row is disabled in this case
+  const session = getLiveSession()
+  if (!session) return
+  void (async () => {
+    const outcome = await submitDirect(session, candidates[0]!)
+    reportOutcome(outcome)
+    if (outcome.kind === 'ok') useStartingForcesStore.getState().clear()
+  })()
+}
+
+// ── Setup: PlaceZAxisRoute — two placements, one command (Iteration 7, Stream B, doc 04, milestone
+// B.7) ─────────────────────────────────────────────────────────────────────────────────────────
+//
+// APPEND-ONLY section, per doc 06 §2.1's collision rule for this file. Own header, own imports
+// immediately below — nothing above this line is touched, INCLUDING the doc 03 planet/base section
+// just above (a sibling Stream-B milestone, not this one, and this file's own top-of-file rule is
+// "never edit a neighbour's function"). In particular `trackSetupPlacementPointer`/
+// `releaseSetupPlacementDrag` are `'setupPlanet'`/`'setupBase'`-only by construction, so the z-axis
+// gesture gets its OWN pointer-tracking/release entry points below rather than growing a third
+// branch into functions this milestone does not own.
+//
+// The gesture, end to end (doc 04 §2):
+//   pointerdown on the zaxis staging tile -> beginSetupZAxisDrag
+//   every pointermove                     -> trackSetupZAxisPointer
+//   pointerup                             -> releaseSetupZAxisDrag
+//   Escape / re-clicking the tile         -> cancelSetupZAxisChoice
+//   every observed SetupFrame step        -> noteSetupStep
+// All five are called by `hud/setup/SetupStaging.tsx`; the scene only REGISTERS the endpoint
+// targets they resolve against (`scene/map/SetupPlacementLayer.tsx`), addressed by the EXISTING
+// `zAxisSnapId` convention — doc 04 §3: "no new drop-target kind is needed for the endpoints".
+//
+// The #36 trap this section is most exposed to (doc 04 §1) is documented once, at the matchers it
+// actually lives in (`commandBridge.ts`'s "Setup: PlaceZAxisRoute" section, and
+// `live/setupZAxis.ts`'s header) — this section only ever forwards a `ZAxisEndpoint` it already
+// received from one of those two, never re-derives one from an id.
+import {
+  matchPlaceZAxisRouteMajor,
+  matchPlaceZAxisRouteMinor,
+} from './commandBridge'
+import { zAxisMajorEndpoints, zAxisMinorEndpointsFor } from './setupZAxis'
+import { zAxisSnapId } from './projection/galaxyLayout'
+import type { ZAxisEndpoint } from '../state/setupPlacementStore'
+import type { SetupStep } from '../engine/types'
+
+/** The captured `PlaceZAxisRoute` legal set for the CURRENT drag — mirrors `setupPlanetCandidates`
+ *  above (a module ref: per-gesture bookkeeping with no direct React consumer). Re-captured at
+ *  EVERY `beginSetupZAxisDrag` call: there are two drags per full gesture (major end, then minor
+ *  end), and each gets the FRESHEST `legal` at ITS OWN start — "computed once" (doc 04 §2 step 2)
+ *  is once per drag, the same reading `beginSetupPlanetDrag`'s doc comment gives for the planet
+ *  gesture. */
+let setupZAxisCandidates: Command[] = []
+
+/** The `SetupStep` last observed by {@link noteSetupStep} — a module ref purely to answer "has the
+ *  step moved on" the next time one is observed. Not store state: `setupPlacementStore.ts`'s own
+ *  header says "add a field, don't reshape the store", and this is bookkeeping for ONE call site
+ *  (this section), not UI state any component reads directly. `null` until the first observation,
+ *  so the very first render can never look like a step CHANGE. */
+let lastObservedSetupStep: SetupStep | null = null
+
+function clearSetupZAxisDrag(): void {
+  setupZAxisCandidates = []
+  setSetupPlacementGround(null)
+  useSetupPlacementStore.getState().endDrag()
+}
+
+/**
+ * Begin dragging the z-axis staging item (doc 04 §2 steps 2/3). Computes the CURRENT highlight set
+ * fresh from the live legal cache: major endpoints while no major end is chosen yet, or the minor
+ * endpoints of the candidates matching the already-chosen major end otherwise —
+ * `live/setupZAxis.ts`'s two pure functions decide WHAT the set is; this function only decides
+ * WHICH ONE to call, off the store's own `zAxisMajorEnd`.
+ *
+ * Outside live mode, or with no legal set / projection yet, the drag still STARTS with an empty
+ * highlight set (the same "always draggable, legality answered at release" property
+ * `beginSetupPlanetDrag` documents) rather than refusing to begin.
+ */
+export function beginSetupZAxisDrag(): void {
+  const drag: SetupPlacementDrag = { kind: 'setupZAxis', id: 'zaxis' }
+  setSetupPlacementGround(null)
+  if (!liveModeActive()) {
+    useSetupPlacementStore.getState().beginZAxisDrag(drag, [])
+    return
+  }
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) {
+    useSetupPlacementStore.getState().beginZAxisDrag(drag, [])
+    return
+  }
+  setupZAxisCandidates = legal.filter((c) => c['@type'] === 'PlaceZAxisRoute')
+  const majorEnd = useSetupPlacementStore.getState().zAxisMajorEnd
+  const endpoints = majorEnd
+    ? zAxisMinorEndpointsFor(setupZAxisCandidates, majorEnd, index.planetIdMap)
+    : zAxisMajorEndpoints(setupZAxisCandidates, index.planetIdMap)
+  useSetupPlacementStore.getState().beginZAxisDrag(drag, endpoints)
+}
+
+/** Every `pointermove` during a z-axis drag — mirrors `trackSetupPlacementPointer` exactly, over
+ *  `zAxisEndpoints` instead of `candidates`, and addressing a hit by the EXISTING `zAxisSnapId`
+ *  instead of minting a new target-id convention (doc 04 §3). A no-op unless a `'setupZAxis'` drag
+ *  is actually running (mirrors the doc 03 function's own `drag.kind !== 'setupPlanet'` guard). */
+export function trackSetupZAxisPointer(clientX: number, clientY: number): void {
+  const store = useSetupPlacementStore.getState()
+  const drag = store.dragging
+  if (!drag || drag.kind !== 'setupZAxis') return
+
+  setSetupPlacementGround(getLiveCameraController()?.groundHitFromClient(clientX, clientY) ?? null)
+
+  const hit = resolveSceneDropTarget({ kind: 'setupZAxis', id: 'zaxis' }, clientX, clientY)
+  const index = hit
+    ? store.zAxisEndpoints.findIndex((e) => zAxisSnapId(e.uiPlanetId, e.direction) === hit.target.id)
+    : -1
+  store.setHoveredIndex(index >= 0 ? index : null)
+}
+
+/** Report a z-axis drop that no target accepted. Says WHAT is true, never WHY — same discipline as
+ *  `reportSetupPlacementMiss`/`reportUnitDropMiss` (the cause is the server's to know). */
+function reportSetupZAxisMiss(): void {
+  reportOutcome({ kind: 'error', message: 'nothing here accepts the z-axis route — nothing was placed' })
+}
+
+/**
+ * The FIRST drop resolved (doc 04 §2 step 3): confirm `endpoint` is really a legal major end (a
+ * belt-and-braces structural check — the drop target it came from wouldn't exist otherwise), then
+ * record it LOCALLY. Nothing is sent: the whole point of the two-drop split is that the engine has
+ * no partial-command concept, so there is nothing to submit yet.
+ */
+function resolveZAxisMajorDrop(endpoint: ZAxisEndpoint): void {
+  const { index } = useLiveStore.getState()
+  if (!index) {
+    reportSetupZAxisMiss()
+    return
+  }
+  const { candidates } = matchPlaceZAxisRouteMajor(setupZAxisCandidates, index, endpoint)
+  if (candidates.length === 0) {
+    reportSetupZAxisMiss()
+    return
+  }
+  useSetupPlacementStore.getState().setZAxisMajorEnd(endpoint)
+}
+
+/** Submit the ONE `PlaceZAxisRoute` `(major, minor)` resolves to, verbatim, keeping `zAxisMajorEnd`
+ *  set (so the half-placed marker stays on the board) until the submit RESOLVES — the same
+ *  lifecycle-honesty rule `submitSetupPlanetCommand` follows for the planet ghost (decision D6). */
+async function submitSetupZAxisRoute(cmd: Command): Promise<void> {
+  const session = getLiveSession()
+  if (!session) return
+  const outcome = await submitDirect(session, cmd)
+  useSetupPlacementStore.getState().setZAxisMajorEnd(null)
+  reportOutcome(outcome)
+}
+
+/**
+ * The SECOND drop resolved (doc 04 §2 step 4): narrow to the candidates matching BOTH the
+ * already-chosen major end and the just-dropped minor end.
+ *  - exactly one ⇒ submit it verbatim;
+ *  - more than one (shouldn't happen — `(majorEnd, minorEnd)` is the command's whole identity,
+ *    doc 04 §3) ⇒ the shared chooser, never an arbitrary pick — and the half-placed state clears
+ *    right away, since from here the gesture is "pick one of these fully-specified commands", not
+ *    "still building the endpoint pair";
+ *  - none ⇒ an honest miss (shouldn't happen either, since the drop target itself was derived from
+ *    this exact candidate set — belt and braces, matching every other matcher-then-resolve path in
+ *    this file). The half-placed major end is left AS IS here, so a spurious miss doesn't cost the
+ *    player their already-made choice.
+ */
+function resolveZAxisMinorDrop(major: ZAxisEndpoint, minor: ZAxisEndpoint): void {
+  const { index } = useLiveStore.getState()
+  if (!index) {
+    reportSetupZAxisMiss()
+    return
+  }
+  const { candidates } = matchPlaceZAxisRouteMinor(setupZAxisCandidates, index, { major, minor })
+  if (candidates.length === 0) {
+    reportSetupZAxisMiss()
+    return
+  }
+  if (candidates.length > 1) {
+    useSetupPlacementStore.getState().setZAxisMajorEnd(null)
+    openChooser(candidates, lastPointer)
+    return
+  }
+  void submitSetupZAxisRoute(candidates[0]!)
+}
+
+/**
+ * The ONE place a z-axis endpoint drop is resolved — called by THAT endpoint's own registered
+ * `DropTarget.onDrop` (`scene/map/SetupPlacementLayer.tsx`), closed over the specific
+ * `ZAxisEndpoint` it was registered for, exactly as `submitSetupPlanetGhost` is closed over one
+ * ghost's `key`. Which of the two drops this is comes from the store's OWN `zAxisMajorEnd` (null
+ * ⇒ this is the major drop; set ⇒ this is the minor drop) — never a caller-tracked flag, and never
+ * re-derived from the endpoint's id (see this section's header on the #36 trap).
+ */
+export function resolveSetupZAxisDrop(endpoint: ZAxisEndpoint): void {
+  const majorEnd = useSetupPlacementStore.getState().zAxisMajorEnd
+  if (!majorEnd) {
+    resolveZAxisMajorDrop(endpoint)
+  } else {
+    resolveZAxisMinorDrop(majorEnd, endpoint)
+  }
+}
+
+/**
+ * `pointerup` on a z-axis drag — mirrors `releaseSetupPlacementDrag` exactly: resolve against the
+ * registered scene drop targets and invoke the WINNING target's own `onDrop` (which is
+ * {@link resolveSetupZAxisDrop}, closed over that target's endpoint by
+ * `SetupPlacementLayer.tsx`), or report an honest miss. There is no board-wide fallback here (doc
+ * 04 has no empty-board case — every endpoint is a stub on an ALREADY-placed planet).
+ */
+export function releaseSetupZAxisDrag(clientX: number, clientY: number): void {
+  const drag = useSetupPlacementStore.getState().dragging
+  if (!drag || drag.kind !== 'setupZAxis') {
+    clearSetupZAxisDrag()
+    return
+  }
+  const payload = { kind: 'setupZAxis' as const, id: 'zaxis' }
+  try {
+    if (!liveModeActive()) return // mock has no Setup gesture at all (gated at the entry point)
+
+    const hit = resolveSceneDropTarget(payload, clientX, clientY)
+    if (hit) {
+      hit.target.onDrop(payload)
+      return
+    }
+    reportSetupZAxisMiss()
+  } finally {
+    clearSetupZAxisDrag()
+  }
+}
+
+/** Abandon an in-flight z-axis drag without resolving it (an unmount / a cancelled gesture) —
+ *  mirrors `cancelSetupPlacementDrag`. Sends nothing, reports nothing, and leaves `zAxisMajorEnd`
+ *  untouched (only the DRAG state is a cancel target here; the half-placed choice survives). */
+export function cancelSetupZAxisDrag(): void {
+  clearSetupZAxisDrag()
+}
+
+/**
+ * Escape / re-clicking the staging tile while a major end is already chosen (doc 04 §2 step 5):
+ * "clears the half-placed state and returns to step 2" — i.e. the NEXT drag will highlight major
+ * endpoints again, because `beginSetupZAxisDrag` reads `zAxisMajorEnd` fresh each time. A no-op
+ * when nothing is chosen yet (so a caller may wire this unconditionally to Escape without gating
+ * on whether there is anything TO cancel).
+ */
+export function cancelSetupZAxisChoice(): void {
+  useSetupPlacementStore.getState().setZAxisMajorEnd(null)
+}
+
+/**
+ * Called by `SetupStaging.tsx` on every `useSetupFrame()` observation (doc 04 §2: the half-placed
+ * major end is "cleared on any re-seed that changes the setup step"). A step change while a major
+ * end is chosen means THIS player's turn to place their z-axis route is over — either the happy
+ * path (they submitted and the step advanced for everyone) or `GAL-BG-120` (their route went back
+ * in the box and the step advanced without them, doc 04 §5) — either way `zAxisMajorEnd` is now
+ * stale: it was never sent, and must never be treated as progress the server remembers.
+ *
+ * No-op when nothing is chosen, or when `step` matches the one last observed — a caller may
+ * therefore call this on EVERY re-seed without tracking the previous step itself, the same
+ * "no-op when unchanged" convention `setHoveredIndex` documents.
+ */
+export function noteSetupStep(step: SetupStep): void {
+  const majorEnd = useSetupPlacementStore.getState().zAxisMajorEnd
+  if (majorEnd && lastObservedSetupStep !== null && lastObservedSetupStep !== step) {
+    useSetupPlacementStore.getState().setZAxisMajorEnd(null)
+  }
+  lastObservedSetupStep = step
+}
+
+// ── Setup: the CARRIED piece's ground position for a starting-forces drag (Iteration 7, Setup
+// staging rework) ───────────────────────────────────────────────────────────────────────────────
+//
+// APPEND-ONLY section, per doc 06 §2.1's collision rule for this file — own header, nothing above
+// this line touched.
+//
+// Purely a RENDERING seam: `scene/map/SetupCarriedPiece.tsx` draws the real model of whatever is
+// being dragged out of the Setup staging area, at the pointer's ground position, exactly as
+// `scene/map/BuildPlacementLayer.tsx` draws the in-flight build placement (the repo's convention
+// for a drag heading to the map is "no DOM ghost — the real 3D model in the scene layer IS the
+// ghost"). The planet/base and z-axis drags already feed that ground ref through their own
+// `trackSetupPlacementPointer`/`trackSetupZAxisPointer`; a starting-forces (unit/transport) drag
+// never registers a `setupPlacementStore` drag at all — `trackSetupPlacementPointer` returns early
+// for it by construction — so it needs its own one-line entry point rather than a fourth branch
+// grown into a neighbour's function.
+//
+// Nothing here decides, resolves or submits anything: no candidate is matched, no drop target is
+// searched, no command is constructed. The starting-forces drop path (`resolveSceneDropTarget` →
+// `assign`/`setTransportRoute`, or `unassignSetupUnit`/`unassignSetupTransport` on a miss) is
+// untouched.
+
+/** Every `pointermove` during a starting-forces drag: write the pointer's ground position for the
+ *  carried model to follow. `null` (pointer off the board / no live camera) hides that model —
+ *  the same "hidden until the first ground sample lands" behaviour every other carried piece has. */
+export function trackSetupForcesPointer(clientX: number, clientY: number): void {
+  setSetupPlacementGround(getLiveCameraController()?.groundHitFromClient(clientX, clientY) ?? null)
+}
+
+/** Drag start/end for a starting-forces drag: forget the last ground sample, so the carried model
+ *  never flashes at the previous drag's release point. Mirrors the `setSetupPlacementGround(null)`
+ *  every `beginSetup*Drag` already does for its own kind. */
+export function clearSetupForcesPointer(): void {
+  setSetupPlacementGround(null)
 }

@@ -20,6 +20,9 @@ import type { DragKind as SceneDragKind } from './types'
 import type { DragKind as UiStoreDragKind } from '../../state/uiStore'
 
 // Exhaustive by construction (see header): missing or extra keys fail `tsc`, not just this test.
+// [Iteration 7, Stream B, doc 03 §2] Five 'setup*' members added together, on both sides, in one
+// commit — see scene/dnd/types.ts's own DragKind doc comment for why all five land now even
+// though only 'setupPlanet'/'setupBase' have a producing drag yet.
 const SCENE_DRAG_KINDS: Record<SceneDragKind, true> = {
   unitGroup: true,
   order: true,
@@ -27,6 +30,11 @@ const SCENE_DRAG_KINDS: Record<SceneDragKind, true> = {
   routeMarker: true,
   buildUnit: true,
   base: true,
+  setupPlanet: true,
+  setupBase: true,
+  setupZAxis: true,
+  setupUnit: true,
+  setupTransport: true,
 }
 
 const UI_STORE_DRAG_KINDS: Record<UiStoreDragKind, true> = {
@@ -36,6 +44,11 @@ const UI_STORE_DRAG_KINDS: Record<UiStoreDragKind, true> = {
   routeMarker: true,
   buildUnit: true,
   base: true,
+  setupPlanet: true,
+  setupBase: true,
+  setupZAxis: true,
+  setupUnit: true,
+  setupTransport: true,
 }
 
 describe('DragKind — scene/dnd/types.ts and state/uiStore.ts stay hand-synced (doc 04 §5)', () => {
@@ -48,5 +61,12 @@ describe('DragKind — scene/dnd/types.ts and state/uiStore.ts stay hand-synced 
   it('includes the Iteration 6 addition, base, on both sides', () => {
     expect(Object.keys(SCENE_DRAG_KINDS)).toContain('base')
     expect(Object.keys(UI_STORE_DRAG_KINDS)).toContain('base')
+  })
+
+  it('includes the Iteration 7 Setup additions on both sides', () => {
+    for (const kind of ['setupPlanet', 'setupBase', 'setupZAxis', 'setupUnit', 'setupTransport']) {
+      expect(Object.keys(SCENE_DRAG_KINDS)).toContain(kind)
+      expect(Object.keys(UI_STORE_DRAG_KINDS)).toContain(kind)
+    }
   })
 })

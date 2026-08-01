@@ -12,12 +12,15 @@ import { useLiveStore } from './liveStore'
 import { useUiStore } from '../state/uiStore'
 import { isLiveMode } from './liveMode'
 import type { CommandType, LoggedEvent, ModuleType } from 'sc-console/core'
+import { topFrame } from 'sc-console/core'
 import type { Race, ResourceCost } from '../engine/types'
+import type { Faction } from '../engine/types'
 import { orderStackActionable, liveAcceptsBuildDrop, liveAcceptsUnitDrop } from './liveGestures'
 import {
   buildableUnitDefIds,
   buildableWorkersNow,
   buildableTransportRoutesNow,
+  matchChooseFaction,
   matchDeclineStrategyChoice,
   matchPassBuildStep,
   matchPassResearchStep,
@@ -46,6 +49,24 @@ import { useBuildDragStore } from './buildDragStore'
 import { liveOrderRevealSignals, pendingRevealFromView } from './projection/orderRevealSignal'
 import type { OrderRevealSignal, PendingOrderReveal } from './projection/orderRevealSignal'
 import { commandsAreaEntries, promptedCommandTypes, type CommandsAreaEntries } from './commandsArea'
+// [Iteration 7, Stream B, doc 03 §3] Own import, own section at the bottom of this file (see the
+// section header below) — added ADDITIVELY per this file's append-only rule while Stream A edits
+// concurrently; no existing import line touched.
+import { setupFrameInfo, type SetupFrameInfo } from './setupFrameFlow'
+import { liveAcceptsSetupBaseDrop } from './liveGestures'
+import { useSetupPlacementStore } from '../state/setupPlacementStore'
+
+// [Iteration 7, Stream C, doc 05 §3/§4/§5] Own import block, own section at the bottom of this
+// file — added ADDITIVELY per this file's append-only rule while Streams A/B edit concurrently.
+import { useEffect, useRef } from 'react'
+import { startingForcesRows } from 'sc-console/core'
+import type { PlaceStartingForces } from 'sc-console/core'
+import { matchStartingForces } from './commandBridge'
+import { basePlanetUiId } from './setupForces'
+import { liveAcceptsSetupUnitDrop, liveAcceptsSetupTransportDrop } from './liveGestures'
+import { useStartingForcesStore } from '../state/startingForcesStore'
+import { useSetupForcesDragStore } from './setupForcesDragStore'
+import type { SetupStep, StartingForcesRosterRow } from '../engine/types'
 
 /** True when the map is in live mode — a reactive subscription for scene components that need to
  *  switch behavior/affordances (mock renders identically when this is false). */
@@ -411,4 +432,316 @@ export function useCommandsAreaEntries(): CommandsAreaEntries {
   if (!live || !legal) return EMPTY_COMMANDS_AREA_ENTRIES
   const prompted = wireView && seat ? promptedCommandTypes(wireView, seat) : EMPTY_PROMPTED_TYPES
   return commandsAreaEntries(legal, prompted)
+}
+
+// ── Setup staging (Iteration 7, Stream B, doc 03 §3) ─────────────────────────────────────────
+// APPEND-ONLY section — this hook and its own import above are Stream B's sole addition to this
+// file; Streams A/C add their own hooks the same way, each in its own section. Never edit a
+// neighbouring hook or reorder an existing import to make room for one of these.
+
+/**
+ * The current `SetupFrame`'s UI-local summary (`setupFrameFlow.ts`'s `setupFrameInfo`) — `null`
+ * unconditionally in mock mode (the same `useIsLiveMode()` gate every overlay hook in this file
+ * uses; mock has no `SetupFrame` at all, doc 01 README's scope note) and whenever the top frame
+ * isn't a `SetupFrame` right now. `hud/setup/SetupStaging.tsx` is the one consumer: it renders
+ * `null` unless this returns non-null AND the step has a row in decision D5's table
+ * (`setupStagingModel.ts`'s `setupStepHasStagingRow`).
+ */
+export function useSetupFrame(): SetupFrameInfo | null {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  if (!live || !wireView) return null
+  return setupFrameInfo(wireView)
+}
+
+// ── Iteration 7, Stream A: the faction picker (doc 02 §7) ───────────────────────────────────
+//
+// APPEND-ONLY section — Streams B/C add their own Setup hooks in their own headed sections in
+// this same file (doc 06 §2.1's collision map). Never edit a neighbour's hook from here.
+
+/** The six base-game `Faction` identifiers, hand-typed (matches this repo's own established style
+ *  for a small, fixed, six-entry table — see `state/factions.ts`'s `SLUG_BY_FACTION`/
+ *  `FACTION_COLOR_BY_FACTION`, `projectCatalog.ts`'s `WIRE_FACTIONS`). Used ONLY to enumerate every
+ *  candidate `matchChooseFaction` might match — `useChoosableFactions` below. */
+const ALL_FACTIONS: readonly Faction[] = ['RAYNOR', 'MENGSK', 'KERRIGAN', 'OVERMIND', 'ALDARIS', 'TASSADAR']
+
+const EMPTY_CHOOSABLE_FACTIONS: ReadonlySet<Faction> = new Set()
+
+/**
+ * `SetupStep`'s own declaration order (`engine/types.ts`) mirrors the REAL step order — that
+ * file's doc comment says so and keeps it hand-verified against the wire enum. Copied here (not
+ * derived — a `type` has no runtime form to derive from) so "at or before `CHOOSE_FACTIONS`" can
+ * be a single index comparison instead of a hand-enumerated set of step names. See
+ * `useFactionPickerActive`'s own comment for why this shape was chosen over enumerating
+ * `DETERMINE_FIRST_PLAYER` by name.
+ */
+const SETUP_STEP_ORDER: readonly SetupStep[] = [
+  'DETERMINE_FIRST_PLAYER',
+  'CHOOSE_FACTIONS',
+  'ASSEMBLE_EVENT_DECK',
+  'DRAW_PLANETS',
+  'PLACE_PLANETS_ROUND_1',
+  'PLACE_PLANETS_ROUND_2',
+  'PLACE_Z_AXIS_ROUTES',
+  'PLACE_STARTING_FORCES',
+  'SPLIT_DECKS',
+  'DRAW_STARTING_HANDS',
+]
+
+const CHOOSE_FACTIONS_ORDER = SETUP_STEP_ORDER.indexOf('CHOOSE_FACTIONS')
+
+/**
+ * Whether the faction picker (`hud/setup/FactionPicker.tsx`) should be mounted-and-visible right
+ * now: live mode AND the top frame is a `SetupFrame` at or before `CHOOSE_FACTIONS` in step order
+ * (doc 02 §7, widened per iteration7 live feedback — see below). `false` unconditionally in mock
+ * mode (doc 02 §7 — mock mode has no `SetupFrame` at all, and no mock fixture gains a setup
+ * state), the same gate-at-the-hook-entry rule every other live-only hook in this file follows
+ * (`useOverlayPage` etc.) — never gated inside `gameStore`.
+ */
+export function useFactionPickerActive(): boolean {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  const legal = useLiveStore((s) => s.legal)
+  if (!live || !wireView) return false
+  const top = topFrame(wireView)
+  // The step says so — the "not my turn, but the step is running" half, where `legal` is empty for
+  // this seat and only the frame can answer (the ask's "visible the whole time, not only on your
+  // turn").
+  //
+  // [Live-feedback widening] Originally `top.step === 'CHOOSE_FACTIONS'` alone. That left a
+  // residual: a seat with no `ChooseFaction` of its own sees NOTHING while the frame still reads a
+  // step that precedes `CHOOSE_FACTIONS` (today, only `DETERMINE_FIRST_PLAYER` — one of the five
+  // zero-player-agency Setup steps the engine folds automatically, `SetupDecider.java:125`) — it
+  // has to wait for the first pick to land and the fold to move the frame on. Widened to "at or
+  // before `CHOOSE_FACTIONS`" via `SETUP_STEP_ORDER`'s index, rather than hand-listing
+  // `DETERMINE_FIRST_PLAYER` by name: an index comparison says exactly what is INTENDED ("every
+  // step that can't yet have reached the real choice"), so a future zero-agency step inserted
+  // ahead of `CHOOSE_FACTIONS` is covered by construction — a hand-enumerated set of step names
+  // would need a second, easy-to-forget edit at that point and would otherwise silently under-show
+  // the picker again, the exact defect this widening exists to close.
+  const stepOrder = top?.['@kind'] === 'SetupFrame' ? SETUP_STEP_ORDER.indexOf(top.step) : -1
+  if (stepOrder !== -1 && stepOrder <= CHOOSE_FACTIONS_ORDER) return true
+  // …OR the server is actually offering me a `ChooseFaction` right now (decision D1: presence in
+  // the legal set is the authority, and it outranks a frame field that disagrees with it). Kept as
+  // a second, independent branch (not folded into the step check above) because it is what makes
+  // the picker appear on the very FIRST frame of a new game even if a future engine change ever
+  // reordered steps in a way this file's hand-copied `SETUP_STEP_ORDER` hasn't caught up to yet —
+  // decision D1 never depends on this table being current.
+  //
+  // Honest residual (hookup guide §2.5), narrowed but not eliminated by the widening above: this
+  // is display-only, never a legality claim (D1 is untouched — a card is clickable only when a
+  // matching `ChooseFaction` is actually offered, never inferred). The fully-correct fix is an
+  // upstream wire field (e.g. a `currentFactionChooser`, or the engine folding
+  // `DETERMINE_FIRST_PLAYER` eagerly instead of lazily) that names the current chooser or removes
+  // the lag entirely; this client-side step-order widening is a deliberate approximation until
+  // that lands, not a replacement for it.
+  return legal?.some((c) => c['@type'] === 'ChooseFaction') ?? false
+}
+
+/**
+ * The set of factions with a legal `ChooseFaction` right now — built from `matchChooseFaction`
+ * (doc 02 §4/§6), one presence-check per faction, so `factionPickerModel.ts`'s `choosable`
+ * parameter never needs a fake legal set of its own and `hud/**` never has to touch `legal`
+ * directly. Empty in mock mode and whenever no `legal` cache exists yet — a picker rendered before
+ * the first live fetch resolves shows every card inert, exactly like "not my turn" (doc 02 §4).
+ */
+export function useChoosableFactions(): ReadonlySet<Faction> {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  if (!live || !legal) return EMPTY_CHOOSABLE_FACTIONS
+  const result = new Set<Faction>()
+  for (const faction of ALL_FACTIONS) {
+    if (matchChooseFaction(legal, { faction }).candidates.length > 0) result.add(faction)
+  }
+  return result
+}
+
+/**
+ * [Iteration 7, Stream B, doc 03 §6 step 3 — milestone B.6] Whether this planet area should
+ * ring-highlight while the Setup BASE token is being dragged out of the staging area: the
+ * `useBuildDropHighlight`/`useUnitDropHighlight` sibling for the fourth drag kind that lights up
+ * areas. Legal-driven only — the whole answer is `liveAcceptsSetupBaseDrop`'s presence check over
+ * the cached `legal` set (`matchPlaceBase`), never a re-derivation of which planet the pending base
+ * decision names (that rule is the engine's; `legalPlaceBases` already applies it, doc 01 §3).
+ *
+ * Keyed off `setupPlacementStore.dragging` (a DOM→scene drag started in `hud/setup/SetupStaging.
+ * tsx`, so it never touches `useUiStore.drag`) — the same relationship `useBuildDropHighlight` has
+ * to `buildDragStore`. Recomputes on the drag starting/ending AND on a legal-cache refresh
+ * mid-drag, so a base that becomes illegal mid-gesture stops highlighting.
+ *
+ * `false` unconditionally when no `'setupBase'` drag is running, which in mock mode is always: the
+ * Setup staging area renders `null` there (`useSetupFrame()` is `null` in mock), so no such drag
+ * can exist and `AreaMarkers.tsx` keeps rendering byte-identically to before this hook.
+ */
+export function useSetupBaseDropHighlight(uiPlanetId: string, areaIndex: number): boolean {
+  const dragging = useSetupPlacementStore((s) => s.dragging)
+  useLiveLegalSeq()
+  if (dragging?.kind !== 'setupBase') return false
+  return liveAcceptsSetupBaseDrop(uiPlanetId, areaIndex)
+}
+
+// ── Setup: starting forces (Iteration 7, Stream C, doc 05 §2/§3/§4/§5) ───────────────────────
+// APPEND-ONLY section — this file's standing rule; own imports above, own hooks below. Never edit
+// a neighbouring hook (Streams A/B add their own the same way).
+
+const EMPTY_ROSTER: readonly StartingForcesRosterRow[] = []
+
+/** Placeholder command used ONLY to drive `startingForcesRows`' `unitAreaIndexes[index] ?? 0` read
+ *  (see that function's own doc comment) when no real draft/candidate exists yet — every field but
+ *  `unitAreaIndexes`' LENGTH is irrelevant to a roster LISTING (the area assignment it would report
+ *  per row is discarded; only `unitDef`/`label` are read here), and an empty array degrades safely
+ *  through the `?? 0` fallback. Never used for anything that reads `areaIndex`. */
+function rosterListingStub(player: string): PlaceStartingForces {
+  return { '@type': 'PlaceStartingForces', player, unitAreaIndexes: [], transportRoute: 0 } as unknown as PlaceStartingForces
+}
+
+/**
+ * The viewer's own faction's starting-unit roster, in the catalog's own order — the ui-local
+ * `StartingForcesRosterRow[]` `hud/setup/setupStagingModel.ts`'s `setupStagingItems` needs (doc 05
+ * §2, milestone C.1). Reads `sc-console/core`'s `startingForcesRows` directly (never a bespoke
+ * roster read — doc 01 §3.5), using the store's own seeded `draft` when one exists (so the SAME
+ * roster identity is reported before/after seeding) and an inert listing-only stub otherwise (see
+ * {@link rosterListingStub}). `[]` outside live mode or before the first projection — mirrors every
+ * other live-only hook in this file's empty-in-mock contract.
+ */
+export function useStartingForcesRoster(): readonly StartingForcesRosterRow[] {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  const draft = useStartingForcesStore((s) => s.draft)
+  if (!live || !wireView) return EMPTY_ROSTER
+  const catalog = getLiveSession()?.catalog
+  const cmd = draft ?? rosterListingStub(wireView.player)
+  const rows = startingForcesRows(cmd, wireView, catalog)
+  if (rows.length === 0) return EMPTY_ROSTER
+  return rows.map((r, i) => ({ rosterIndex: i, unitDefId: r.unitDef, label: r.label }))
+}
+
+/** The ui planet id of the viewer's own base, or `undefined` when they have none yet (doc 05 §2's
+ *  "no base yet ⇒ no candidates ⇒ the staging shows nothing" — this is the presence check that
+ *  drives it). `undefined` outside live mode too. */
+export function useBasePlanetUiId(): string | undefined {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  if (!live || !wireView) return undefined
+  return basePlanetUiId(wireView)
+}
+
+/**
+ * `startingForcesStore`'s lifecycle effects (doc 05 §3's "Lifecycle"): `clear()` on any OBSERVED
+ * change of `SetupFrame.step`, and `seed()` once `PLACE_STARTING_FORCES` opens with no draft yet
+ * and a legal `PlaceStartingForces` candidate exists to seed from. Mounted from `hud/setup/
+ * SetupStaging.tsx` (alongside its existing `useSetupFrame()` call) — that component is mounted
+ * UNCONDITIONALLY whenever live mode is active (`HudOverlay`'s own contract, doc 03 §3's header),
+ * so this effect is alive for every step transition without needing its own mount point.
+ *
+ * Returns nothing — this hook exists purely for its effects, exactly like `BuildOverlay.tsx`'s own
+ * `handleBuildStepChange` effect (that file's header is the precedent for "clear on step change,
+ * not on button click").
+ */
+export function useStartingForcesLifecycle(): void {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  const legal = useLiveStore((s) => s.legal)
+  const step = live && wireView ? (setupFrameInfo(wireView)?.step ?? null) : null
+
+  const prevStepRef = useRef<SetupStep | null | 'unset'>('unset')
+  useEffect(() => {
+    // Seeded with the sentinel 'unset' (never a real step) so the FIRST observed step never reads
+    // as "changed from nothing" and clears a store that was already empty — mirrors
+    // `BuildOverlay.tsx`'s own `prevPageRef` seeding note for the identical reason.
+    if (prevStepRef.current !== 'unset' && prevStepRef.current !== step) {
+      useStartingForcesStore.getState().clear()
+    }
+    prevStepRef.current = step
+  }, [step])
+
+  useEffect(() => {
+    if (step !== 'PLACE_STARTING_FORCES' || !legal) return
+    if (useStartingForcesStore.getState().draft) return
+    const candidate = legal.find((c): c is PlaceStartingForces => c['@type'] === 'PlaceStartingForces')
+    if (candidate) useStartingForcesStore.getState().seed(candidate)
+  }, [step, legal])
+}
+
+/** Whether area `(uiPlanetId, areaIndex)` should ring-highlight during an in-progress starting-
+ *  unit drag — the `useBuildDropHighlight` shape, keyed off `setupForcesDragStore` (a DOM drag)
+ *  instead of `buildDragStore`. Recomputes on the drag starting/ending, on a legal-cache refresh,
+ *  and on any `startingForcesStore` change (assigning/unassigning a SIBLING roster index tightens
+ *  or loosens every other area's highlight — doc 05 §4's "partial-consistency filter"). */
+export function useSetupUnitDropHighlight(uiPlanetId: string, areaIndex: number): boolean {
+  const active = useSetupForcesDragStore((s) => s.active)
+  useLiveLegalSeq()
+  useStartingForcesStore((s) => s.placed)
+  useStartingForcesStore((s) => s.transportUiRoute)
+  if (!active || active.kind !== 'unit') return false
+  return liveAcceptsSetupUnitDrop(active.rosterIndex, uiPlanetId, areaIndex)
+}
+
+/** The transport's sibling of {@link useSetupUnitDropHighlight}, over a route snappoint. */
+export function useSetupTransportDropHighlight(uiRouteId: string): boolean {
+  const active = useSetupForcesDragStore((s) => s.active)
+  useLiveLegalSeq()
+  useStartingForcesStore((s) => s.placed)
+  if (!active || active.kind !== 'transport') return false
+  return liveAcceptsSetupTransportDrop(uiRouteId)
+}
+
+/** The Commands-bar `StartingForcesConfirmRow`'s whole display/enablement contract (doc 05 §5):
+ *  whether the row should render at all, the "N of M placed" count, and the ONE legal candidate to
+ *  submit once `matchStartingForces` narrows to exactly one — `null` until then, which is what
+ *  keeps the row disabled. `visible` is a presence check over `legal` (D1), mirroring every other
+ *  Setup affordance in this repo: "this seat has candidates" is the turn/readiness signal, never a
+ *  guess about whose turn it is. */
+export interface StartingForcesConfirmInfo {
+  visible: boolean
+  placedCount: number
+  totalCount: number
+  candidate: PlaceStartingForces | null
+}
+
+const NOT_VISIBLE: StartingForcesConfirmInfo = { visible: false, placedCount: 0, totalCount: 0, candidate: null }
+
+export function useStartingForcesConfirm(): StartingForcesConfirmInfo {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  const legal = useLiveStore((s) => s.legal)
+  const draft = useStartingForcesStore((s) => s.draft)
+  const placed = useStartingForcesStore((s) => s.placed)
+  const transportUiRoute = useStartingForcesStore((s) => s.transportUiRoute)
+  if (!live || !wireView || !legal) return NOT_VISIBLE
+  const step = setupFrameInfo(wireView)?.step
+  if (step !== 'PLACE_STARTING_FORCES') return NOT_VISIBLE
+  const hasCandidates = legal.some((c) => c['@type'] === 'PlaceStartingForces')
+  if (!hasCandidates) return NOT_VISIBLE
+  if (!draft) return { visible: true, placedCount: 0, totalCount: 0, candidate: null }
+  const totalCount = draft.unitAreaIndexes.length
+  // Require every roster index actually PLACED and the transport actually CHOSEN (this store's own
+  // local truth — doc 05 §3) BEFORE even asking whether the draft matches a legal candidate. The
+  // seeded draft's `transportRoute` is itself a real, legal value (it came from an offered
+  // candidate) — without this guard, a player who has placed every unit but never touched the
+  // transport tile could see Confirm enable on the strength of a route they never chose, which
+  // would silently disagree with the staging area's own "transport still unplaced" tile.
+  const everythingLocallyAssigned = placed.size === totalCount && transportUiRoute !== null
+  let candidate: PlaceStartingForces | null = null
+  if (everythingLocallyAssigned) {
+    const { candidates } = matchStartingForces(legal, { draft })
+    if (candidates.length === 1) candidate = candidates[0] as PlaceStartingForces
+  }
+  return { visible: true, placedCount: placed.size, totalCount, candidate }
+}
+
+/**
+ * [Doc 04 §5, milestone B.7] Whether at least one `PlaceZAxisRoute` is legal for me right now —
+ * `setupStagingModel.ts`'s `SetupStagingContext.hasLegalZAxisRoute`, computed here (never inside
+ * `hud/**`, which may not import `sc-console/core`). A plain presence-check over the cached
+ * `legal` set, the same shape `useChoosableFactions` uses per faction — see that hook for why an
+ * empty set can never be told apart from "not my turn" from the client (decision D1), which is
+ * exactly the property this hook needs: `GAL-BG-120`'s "route returned to the box" and "it isn't
+ * my turn yet" both resolve to `false` here, honestly, with no guess in between.
+ */
+export function useHasLegalZAxisRoute(): boolean {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  if (!live || !legal) return false
+  return legal.some((c) => c['@type'] === 'PlaceZAxisRoute')
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { withPayment } from 'sc-console/core'
-import type { Command, RedactedOrder, MapEntry, PlayerView as WirePlayerView, Rejection, ResourceCardId, SubmitResult, UnitId } from 'sc-console/core'
+import type { Command, RedactedOrder, MapEntry, PlaceStartingForces, PlayerView as WirePlayerView, Rejection, ResourceCardId, SubmitResult, UnitId } from 'sc-console/core'
 import type { ProjectionIndex } from './projection/projectView'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
 import {
@@ -16,6 +16,7 @@ import {
   matchBuildTransport,
   matchBuildUnitDrop,
   matchBuildWorkers,
+  matchChooseFaction,
   matchDeclineBase,
   matchDeclineStrategyChoice,
   matchDestroyBase,
@@ -25,6 +26,7 @@ import {
   matchPassBuildStep,
   matchPassResearchStep,
   matchPlaceBase,
+  matchPlacePlanet,
   matchPlaceOrder,
   matchPurchaseBuildingOrModule,
   matchPurchaseTechnology,
@@ -32,8 +34,10 @@ import {
   matchRetreatDrop,
   matchRevealOrder,
   matchRevealedFollowUp,
+  matchStartingForces,
   matchUnitDrop,
   matchUseIndustrialStrategy,
+  placePlanetAttachmentSides,
   purchasableBuildingsFromLegal,
   purchasableModulesFromLegal,
   purchasableTechnologiesFromLegal,
@@ -43,6 +47,10 @@ import {
   withResolutionPayment,
   type SubmitSessionLike,
 } from './commandBridge'
+// [Iteration 7, Stream B, doc 04 §3 — milestone B.7] Own import line, own `describe` blocks at the
+// bottom of this file, added ADDITIVELY per this file's append-only rule while Stream C appends
+// its own tests concurrently. Nothing above this line is touched.
+import { matchPlaceZAxisRouteMajor, matchPlaceZAxisRouteMinor } from './commandBridge'
 
 const u = (type: string, index: number): UnitId => ({ owner: 'p1', type, index })
 
@@ -1581,5 +1589,294 @@ describe('withResolutionPayment (doc 11 §5) — substitution, never constructio
     const offered = playCard(7, 'Ghost') as unknown as Parameters<typeof withResolutionPayment>[0]
     expect(withResolutionPayment(offered, 99, 'Ghost', [{ key: AC(0), value: 1 }])).toEqual(offered)
     expect(withResolutionPayment(offered, 7, 'Siege Mode', [{ key: AC(0), value: 1 }])).toEqual(offered)
+  })
+})
+
+// ── Iteration 7, Stream A: matchChooseFaction (doc 02 §6, §8) ───────────────────────────────
+describe('matchChooseFaction', () => {
+  const legal = [
+    cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'RAYNOR' }),
+    cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'MENGSK' }),
+    cmd({ '@type': 'PlaceOrder', player: 'p1', planet: 'tarsonis', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 } }),
+  ]
+
+  it('selects only the legal ChooseFaction naming the clicked faction', () => {
+    const m = matchChooseFaction(legal, { faction: 'RAYNOR' })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toEqual(cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'RAYNOR' }))
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('is empty for a faction with no legal ChooseFaction (already taken, or not your turn)', () => {
+    expect(matchChooseFaction(legal, { faction: 'KERRIGAN' }).candidates).toHaveLength(0)
+    expect(matchChooseFaction([], { faction: 'RAYNOR' }).candidates).toHaveLength(0)
+  })
+
+  it('never constructs a command — every candidate is a legal entry, verbatim', () => {
+    const m = matchChooseFaction(legal, { faction: 'MENGSK' })
+    expect(m.candidates[0]).toBe(legal[1])
+  })
+})
+
+// [Iteration 7, Stream B, doc 03 §4/§7 — milestone B.3] `matchPlacePlanet` +
+// `placePlanetAttachmentSides`. The second block is the one that matters: it is the ONLY reader in
+// `src/**` of `Attachment`'s existing-planet side, and the component has already been renamed once
+// on the wire (`existingSide` -> `existingPlanetPrintedSide`, engine `b7d2bc8`) in a way the
+// wire-manifest drift alarm cannot see. One case per spelling, both resolving.
+describe('matchPlacePlanet', () => {
+  const index = makeIndex()
+  const attach = (existing: string, existingSide: string, newSide: string) => ({
+    existingPlanet: existing,
+    existingPlanetPrintedSide: existingSide,
+    newPlanetPrintedSide: newSide,
+  })
+
+  it('filters the legal set by the dragged planet id, keeping every offered placement', () => {
+    const legal = [
+      cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'braken', attachment: attach('tarsonis', 'NORTH', 'SOUTH') }),
+      cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'braken', attachment: attach('tarsonis', 'EAST', 'WEST') }),
+      cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'halcyon', attachment: attach('tarsonis', 'NORTH', 'SOUTH') }),
+    ]
+    const m = matchPlacePlanet(legal, index, { uiPlanetId: 'braken' })
+    expect(m.candidates).toHaveLength(2)
+    expect(m.candidates.every((c) => (c as unknown as { planet: string }).planet === 'braken')).toBe(true)
+    // `PlacePlanet` carries no `editable` aspect ⇒ it never routes through the confirm mailbox.
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('returns the single attachment:null candidate on an empty map', () => {
+    const legal = [cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'braken', attachment: null })]
+    const m = matchPlacePlanet(legal, index, { uiPlanetId: 'braken' })
+    expect(m.candidates).toHaveLength(1)
+    expect((m.candidates[0] as unknown as { attachment: unknown }).attachment).toBeNull()
+  })
+
+  it('is inert for an unknown ui planet id and for a legal set with no PlacePlanet', () => {
+    const legal = [cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'braken', attachment: null })]
+    expect(matchPlacePlanet(legal, index, { uiPlanetId: 'not-a-planet' }).candidates).toHaveLength(0)
+    expect(matchPlacePlanet([cmd({ '@type': 'DeclineBasePlacement', player: 'p1' })], index, {
+      uiPlanetId: 'braken',
+    }).candidates).toHaveLength(0)
+  })
+})
+
+describe('placePlanetAttachmentSides — both wire spellings of the existing-planet side', () => {
+  const place = (attachment: unknown) =>
+    cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'braken', attachment }) as unknown as Parameters<
+      typeof placePlanetAttachmentSides
+    >[0]
+
+  it('resolves the CURRENT spelling (engine >= b7d2bc8): existingPlanetPrintedSide', () => {
+    expect(
+      placePlanetAttachmentSides(
+        place({ existingPlanet: 'vyctor_v', existingPlanetPrintedSide: 'EAST', newPlanetPrintedSide: 'WEST' }),
+      ),
+    ).toEqual({ existingEnginePlanetId: 'vyctor_v', existingPrintedSide: 'EAST', newPrintedSide: 'WEST' })
+  })
+
+  it('resolves the LEGACY spelling (engine <= bf6039b): existingSide', () => {
+    expect(
+      placePlanetAttachmentSides(
+        place({ existingPlanet: 'vyctor_v', existingSide: 'EAST', newPlanetPrintedSide: 'WEST' }),
+      ),
+    ).toEqual({ existingEnginePlanetId: 'vyctor_v', existingPrintedSide: 'EAST', newPrintedSide: 'WEST' })
+  })
+
+  it('prefers the current spelling when a server somehow sends both', () => {
+    expect(
+      placePlanetAttachmentSides(
+        place({
+          existingPlanet: 'vyctor_v',
+          existingPlanetPrintedSide: 'NORTH',
+          existingSide: 'SOUTH',
+          newPlanetPrintedSide: 'WEST',
+        }),
+      )?.existingPrintedSide,
+    ).toBe('NORTH')
+  })
+
+  it('is null for the empty-map candidate and for an attachment carrying NEITHER spelling', () => {
+    expect(placePlanetAttachmentSides(place(null))).toBeNull()
+    // A hypothetical third rename: report absence, never a side invented from the other component.
+    expect(
+      placePlanetAttachmentSides(place({ existingPlanet: 'vyctor_v', newPlanetPrintedSide: 'WEST' })),
+    ).toBeNull()
+  })
+})
+
+// ── matchStartingForces (Iteration 7, Stream C, doc 05 §4/§7) ────────────────────────────────
+
+describe('matchStartingForces', () => {
+  const psf = (unitAreaIndexes: number[], transportRoute: number) =>
+    cmd({ '@type': 'PlaceStartingForces', player: 'p1', unitAreaIndexes, transportRoute })
+  const draftOf = (unitAreaIndexes: number[], transportRoute: number) =>
+    psf(unitAreaIndexes, transportRoute) as unknown as PlaceStartingForces
+
+  it('matches the one legal candidate that is EXACTLY equal to the draft', () => {
+    const legal = [psf([0, 1, 2], 7), psf([1, 0, 2], 7)]
+    const m = matchStartingForces(legal, { draft: draftOf([0, 1, 2], 7) })
+    expect(m.candidates).toEqual([legal[0]])
+  })
+
+  it('a PERMUTATION of the same multiset does NOT match — order-sensitive equality', () => {
+    const legal = [psf([1, 0, 2], 7)] // same numbers, different order than the draft below
+    const m = matchStartingForces(legal, { draft: draftOf([0, 1, 2], 7) })
+    expect(m.candidates).toEqual([])
+  })
+
+  it('a differing transportRoute ⇒ empty', () => {
+    const legal = [psf([0, 1, 2], 8)]
+    const m = matchStartingForces(legal, { draft: draftOf([0, 1, 2], 7) })
+    expect(m.candidates).toEqual([])
+  })
+
+  it('a wrong unitAreaIndexes LENGTH ⇒ empty', () => {
+    const legal = [psf([0, 1], 7)]
+    const m = matchStartingForces(legal, { draft: draftOf([0, 1, 2], 7) })
+    expect(m.candidates).toEqual([])
+  })
+
+  it('ignores non-PlaceStartingForces commands in the legal set', () => {
+    const legal = [cmd({ '@type': 'MoveUnit', player: 'p1' })]
+    const m = matchStartingForces(legal, { draft: draftOf([0, 1, 2], 7) })
+    expect(m.candidates).toEqual([])
+  })
+
+  it('needsConfirm is true — PlaceStartingForces declares an editable aspect', () => {
+    const legal = [psf([0, 1, 2], 7)]
+    const m = matchStartingForces(legal, { draft: draftOf([0, 1, 2], 7) })
+    expect(m.needsConfirm).toBe(true)
+  })
+})
+
+// ── Setup: PlaceZAxisRoute (Iteration 7, Stream B, doc 04 §3 — milestone B.7) ─────────────────
+// Own describe blocks, own `pzr` helper — appended per this file's own header note above.
+
+const pzr = (majorPlanet: string, majorSide: string, minorPlanet: string, minorSide: string) =>
+  cmd({
+    '@type': 'PlaceZAxisRoute',
+    player: 'p1',
+    majorEnd: { planet: majorPlanet, side: majorSide },
+    minorEnd: { planet: minorPlanet, side: minorSide },
+  })
+
+describe('matchPlaceZAxisRouteMajor', () => {
+  const index = makeIndex()
+
+  it('selects every candidate sharing that major end', () => {
+    const legal = [
+      pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'),
+      pzr('tarsonis', 'SOUTH', 'braken', 'WEST'),
+      pzr('braken', 'NORTH', 'vyctor_v', 'EAST'), // a different major end
+    ]
+    const m = matchPlaceZAxisRouteMajor(legal, index, { uiPlanetId: 'tarsonis', direction: 'D' })
+    expect(m.candidates).toHaveLength(2)
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('does not match when the direction differs (same planet, wrong stub)', () => {
+    const legal = [pzr('tarsonis', 'NORTH', 'vyctor_v', 'EAST')]
+    const m = matchPlaceZAxisRouteMajor(legal, index, { uiPlanetId: 'tarsonis', direction: 'D' })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('an unknown ui planet id yields zero candidates rather than throwing', () => {
+    const legal = [pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST')]
+    const m = matchPlaceZAxisRouteMajor(legal, index, { uiPlanetId: 'not-a-planet', direction: 'D' })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  // ── the #36-shaped asymmetry trap, one field over (see this section's own header note) ──────
+  it('a planet that is ONLY ever a MINOR end in the legal set never matches as a major endpoint', () => {
+    // vyctorv appears exclusively as a minorEnd below — a legal set that genuinely omits any
+    // candidate naming it as a majorEnd (doc 04 §6's instruction: assert against the DATA, not a
+    // client-side same-planet/role check).
+    const legal = [
+      pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'),
+      pzr('braken', 'NORTH', 'vyctor_v', 'EAST'),
+    ]
+    const m = matchPlaceZAxisRouteMajor(legal, index, { uiPlanetId: 'vyctorv', direction: 'R' })
+    expect(m.candidates).toHaveLength(0)
+  })
+})
+
+describe('matchPlaceZAxisRouteMinor', () => {
+  const index = makeIndex()
+  const major = { uiPlanetId: 'tarsonis', direction: 'D' as const }
+
+  it('narrows to exactly ONE candidate for a full (major, minor) pair', () => {
+    const legal = [
+      pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'),
+      pzr('tarsonis', 'SOUTH', 'braken', 'WEST'),
+    ]
+    const m = matchPlaceZAxisRouteMinor(legal, index, {
+      major,
+      minor: { uiPlanetId: 'vyctorv', direction: 'R' },
+    })
+    expect(m.candidates).toHaveLength(1)
+    expect((m.candidates[0] as { minorEnd: { planet: string } }).minorEnd.planet).toBe('vyctor_v')
+  })
+
+  it('does not match a minor end belonging to a DIFFERENT major end', () => {
+    const legal = [pzr('braken', 'NORTH', 'vyctor_v', 'EAST')]
+    const m = matchPlaceZAxisRouteMinor(legal, index, {
+      major,
+      minor: { uiPlanetId: 'vyctorv', direction: 'R' },
+    })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('an unknown ui planet id (major or minor) yields zero candidates rather than throwing', () => {
+    const legal = [pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST')]
+    const m = matchPlaceZAxisRouteMinor(legal, index, {
+      major: { uiPlanetId: 'not-a-planet', direction: 'D' },
+      minor: { uiPlanetId: 'vyctorv', direction: 'R' },
+    })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  // ── GAL-BG-110: a minor end on the major end's own planet, asserted against data that omits it,
+  // never against a client-side same-planet check (doc 04 §6's explicit instruction). ───────────
+  it("a minor end on the major end's own planet never appears, because the server never offers one", () => {
+    const legal = [
+      pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'),
+      pzr('tarsonis', 'SOUTH', 'braken', 'WEST'),
+      // NOTE: no `pzr('tarsonis', 'SOUTH', 'tarsonis', ...)` — GAL-BG-110 means the server never
+      // generates one; there is nothing here for the matcher to (correctly) reject.
+    ]
+    const m = matchPlaceZAxisRouteMinor(legal, index, {
+      major,
+      minor: { uiPlanetId: 'tarsonis', direction: 'D' },
+    })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  // ── the #36-shaped asymmetry trap, one field over ────────────────────────────────────────────
+  it('a planet that is the MAJOR end of an unrelated candidate never leaks in as a minor match', () => {
+    const legal = [
+      pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'),
+      // braken is a MAJOR end of its OWN candidate — never offered as tarsonis's minor end.
+      pzr('braken', 'NORTH', 'halcyon', 'SOUTH'),
+    ]
+    const m = matchPlaceZAxisRouteMinor(legal, index, {
+      major,
+      minor: { uiPlanetId: 'braken', direction: 'L' },
+    })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('resolving a >1-candidate result is the CALLER\'s cue to open the chooser (not this matcher\'s job)', () => {
+    // Two structurally-identical duplicate candidates (shouldn't happen server-side, since
+    // (majorEnd, minorEnd) is the command's whole identity — doc 04 §3) still both surface here;
+    // this matcher does not itself decide 1-vs-many, it only filters.
+    const legal = [
+      pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'),
+      pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'),
+    ]
+    const m = matchPlaceZAxisRouteMinor(legal, index, {
+      major,
+      minor: { uiPlanetId: 'vyctorv', direction: 'R' },
+    })
+    expect(m.candidates).toHaveLength(2)
   })
 })

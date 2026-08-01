@@ -206,3 +206,132 @@ describe('<CommandsArea> — the Strategy-family rows (M11, doc 07 §4(b))', () 
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()
   })
 })
+
+// ── Iteration 7, Stream C: the gesture-owned starting-forces Confirm row (doc 05 §5, risk R6) ──
+//
+// Added by the iteration-7 integration audit. Stream C added `StartingForcesConfirmRow` to this
+// component but left this file — the very test that pins iteration 6's two-surfaces defect fix —
+// untouched, so the R6 property had no DOM-level pin for the one command iteration 7 adds a
+// bespoke row for. These cases are that pin. What they assert that the pure/gesture tests cannot:
+// that `PlaceStartingForces` reaches the bar through EXACTLY ONE surface — the gesture-owned row —
+// and never additionally as a plain `commandsAreaEntries` candidate button, even though it is
+// sitting right there in `legal` the whole time.
+
+import { useStartingForcesStore } from '../../state/startingForcesStore'
+
+/** A `SetupFrame` at `PLACE_STARTING_FORCES`, shaped like a real server frame. */
+function startingForcesWireView(step = 'PLACE_STARTING_FORCES'): WirePlayerView {
+  return {
+    player: 'p1',
+    state: {
+      flow: {
+        stack: [
+          { '@kind': 'SetupFrame', step, pendingBaseDecision: null, pendingZAxisRoutePlacement: [] },
+        ],
+      },
+      players: [{ key: 'p1', value: { hand: [], discardPile: [], combatCardDrawPile: [] } }],
+      routes: [],
+    },
+  } as unknown as WirePlayerView
+}
+
+const startingForces = (unitAreaIndexes: number[], transportRoute: number) =>
+  cmd({ '@type': 'PlaceStartingForces', player: 'p1', unitAreaIndexes, transportRoute })
+
+/** Every `.live-commands__row` currently in the bar, as trimmed text. */
+function rowTexts(): string[] {
+  return [...container.querySelectorAll('.live-commands__row')].map((b) => (b.textContent ?? '').trim())
+}
+
+describe('<CommandsArea> — the starting-forces Confirm row (Iteration 7, doc 05 §5)', () => {
+  const offered = startingForces([1, 2], 5)
+
+  beforeEach(() => {
+    // Own reset — this store did not exist when the shared `beforeEach` above was written, and
+    // that block is a neighbour's (this file's append-only discipline).
+    useStartingForcesStore.getState().clear()
+  })
+
+  afterEach(() => {
+    useStartingForcesStore.getState().clear()
+  })
+
+  it('renders EXACTLY ONE row for PlaceStartingForces — the gesture-owned Confirm, never a plain candidate button (R6)', () => {
+    useLiveStore.getState().setProjection(startingForcesWireView(), {} as never)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+    useStartingForcesStore.getState().seed(offered as never)
+    render()
+
+    // `PlaceStartingForces` is in `legal` — if it were ever admitted to `COMMANDS_AREA_TIERS`
+    // instead of `EXCLUDED_COMMAND_TYPES`, a second, plain "Place starting forces" button would
+    // appear here alongside the Confirm row. That is the iteration-6 defect, in this iteration's
+    // clothes.
+    expect(rowTexts()).toHaveLength(1)
+    expect(rowTexts()[0]).toContain('Confirm starting forces')
+  })
+
+  it('shows the N-of-M progress count and stays DISABLED until everything is assigned', () => {
+    useLiveStore.getState().setProjection(startingForcesWireView(), {} as never)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+    useStartingForcesStore.getState().seed(offered as never)
+    render()
+
+    const button = () => container.querySelector('.live-commands__row') as HTMLButtonElement
+    expect(button().textContent).toContain('0 of 2 units placed')
+    expect(button().disabled).toBe(true)
+
+    act(() => {
+      useStartingForcesStore.getState().assign(0, 1)
+      useStartingForcesStore.getState().assign(1, 2)
+    })
+    // Every UNIT placed, but the transport was never chosen — the seeded draft's own
+    // `transportRoute` is a real legal value, so without the store's separate "chosen" fact this
+    // would enable on the strength of a route the player never picked.
+    expect(button().textContent).toContain('2 of 2 units placed')
+    expect(button().disabled).toBe(true)
+
+    act(() => useStartingForcesStore.getState().setTransportRoute('route-a-b', 5 as never))
+    expect(button().disabled).toBe(false)
+  })
+
+  it('clicking Confirm submits the OFFERED candidate verbatim, exactly once, bypassing the console mailbox', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] } as unknown as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(startingForcesWireView(), {} as never)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+    useStartingForcesStore.getState().seed(offered as never)
+    render()
+    act(() => {
+      useStartingForcesStore.getState().assign(0, 1)
+      useStartingForcesStore.getState().assign(1, 2)
+      useStartingForcesStore.getState().setTransportRoute('route-a-b', 5 as never)
+    })
+
+    await act(async () => {
+      ;(container.querySelector('.live-commands__row') as HTMLButtonElement).click()
+    })
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(offered) // the legal entry's own identity, not the draft
+    // `PlaceStartingForces` declares `editable: ['areaList']`, so a `submitAndReport` route would
+    // have parked it in the console's editor mailbox instead — the second surface doc 05 §5 forbids.
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  it('renders no row at all outside PLACE_STARTING_FORCES, even with a legal candidate', () => {
+    useLiveStore.getState().setProjection(startingForcesWireView('PLACE_PLANETS_ROUND_1'), {} as never)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+    useStartingForcesStore.getState().seed(offered as never)
+    render()
+    expect(container.querySelector('.live-commands')).toBeNull()
+  })
+
+  it('renders no row in mock mode on the identical store state (the byte-identical regression)', () => {
+    useLiveStore.getState().setProjection(startingForcesWireView(), {} as never)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+    useStartingForcesStore.getState().seed(offered as never)
+    useConsoleStore.setState({ mapLive: false })
+    render()
+    expect(container.querySelector('.live-commands')).toBeNull()
+  })
+})
