@@ -46,9 +46,11 @@
  * NOT a new camera path and not a change to any distance in this file.
  */
 import { useMemo, useRef } from 'react'
+import type { CSSProperties } from 'react'
 import * as THREE from 'three'
 import type { Group } from 'three'
 import { useFrame } from '@react-three/fiber'
+import { Html } from '@react-three/drei'
 import {
   SETUP_FIRST_PLANET_TARGET_ID,
   getSetupPlacementGround,
@@ -75,11 +77,29 @@ import { Z_AXIS_COLORS } from '../../live/projection/zAxisColors'
 import { useGameStore } from '../../state/gameStore'
 import { planetLocalToWorld } from './areas'
 import { ZAxisMarkers } from './tokens/ZAxisMarkers'
+// [Iteration 7 follow-up, mousewheel-rotate] Own import line — the pure grouping this layer uses
+// to know whether the hovered ghost has a sibling worth hinting at (`hasSiblings` below).
+import { groupPlacementCandidates } from '../../live/setupPlacementCycle'
 
 /** Slightly below `TOKEN_Y` so a ghost never z-fights a real planet's top face. */
 const GHOST_Y = TOKEN_Y - 0.04
 /** How far a connector tick reaches past the disc edge, as a fraction of the disc radius. */
 const TICK_LENGTH = 0.5
+
+/** [Iteration 7 follow-up, mousewheel-rotate] The "scroll to rotate" hint's style — same DOM-pill
+ *  look `UnitModel.tsx`'s hover-name tooltip already uses, so a new gesture doesn't also introduce
+ *  a new visual language for a floating label. */
+const HINT_STYLE: CSSProperties = {
+  pointerEvents: 'none',
+  whiteSpace: 'nowrap',
+  padding: '2px 8px',
+  borderRadius: 4,
+  background: 'rgba(10, 13, 19, 0.85)',
+  color: '#e8ecf2',
+  fontSize: 11,
+  fontFamily: 'inherit',
+  userSelect: 'none',
+}
 
 /** The PRINTED connector directions of the tile being dragged; `[]` for an unknown ui id (the
  *  ghost still renders as a bare ring rather than guessing a connector set). */
@@ -109,11 +129,16 @@ function SetupGhost({
   uiPlanetId,
   directions,
   hovered,
+  hasSiblings,
 }: {
   ghost: PlacementGhost
   uiPlanetId: string
   directions: Direction[]
   hovered: boolean
+  /** [Iteration 7 follow-up, mousewheel-rotate] True when another candidate shares this ghost's
+   *  grid cell — i.e. there is something for the wheel to cycle to here. Drives the "scroll to
+   *  rotate" hint below; see this file's `SetupPlacementLayer` for where it's computed. */
+  hasSiblings: boolean
 }) {
   const world = gridToWorld(ghost.grid.x, ghost.grid.z)
 
@@ -125,9 +150,20 @@ function SetupGhost({
       // Only the planet THIS drag is carrying: a ghost derived for one hand planet must never
       // accept another (nor the base token, nor a z-axis end).
       accepts: (p: DragPayload) => p.kind === 'setupPlanet' && p.id === uiPlanetId,
-      // The ONE place this candidate's submit is written. Keyed by the ghost's stable key, not by
-      // an index, so it cannot be desynchronised — see `submitSetupPlanetGhost`'s doc comment.
-      onDrop: () => submitSetupPlanetGhost(ghost.key),
+      // [Iteration 7 follow-up, mousewheel-rotate] Submits whatever is CURRENTLY SELECTED
+      // (`store.hoveredIndex`), not always this literal ghost. Several candidates can share this
+      // exact `worldAnchor` (same grid cell, different printed side) — the nearest-target search
+      // then always resolves the release to the SAME one of those tied targets, regardless of
+      // which sibling the wheel selected (see `trackSetupPlacementPointer`'s doc comment for why).
+      // Reading the store's current selection here, rather than trusting "I am the one that was
+      // hit", is what makes a wheel-selected sibling actually reach the drop. Falls back to this
+      // ghost's own key when there is no live selection (e.g. a drop with no prior pointermove) —
+      // identical to this line's pre-rotate-feature behaviour.
+      onDrop: () => {
+        const store = useSetupPlacementStore.getState()
+        const selected = store.hoveredIndex !== null ? store.candidates[store.hoveredIndex] : undefined
+        submitSetupPlanetGhost(selected?.key ?? ghost.key)
+      },
     }),
     [ghost.key, uiPlanetId, world.x, world.z],
   )
@@ -137,21 +173,38 @@ function SetupGhost({
   const opacity = hovered ? 0.85 : 0.4
 
   return (
-    <group position={[world.x, GHOST_Y, world.z]} rotation={[0, ghost.rotationY, 0]}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[PLANET_DISC_RADIUS * 0.9, PLANET_DISC_RADIUS, 48]} />
-        <meshBasicMaterial color={color} transparent opacity={opacity} side={THREE.DoubleSide} />
-      </mesh>
-      {hovered && (
+    <>
+      <group position={[world.x, GHOST_Y, world.z]} rotation={[0, ghost.rotationY, 0]}>
         <mesh rotation={[-Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[PLANET_DISC_RADIUS * 0.9, 48]} />
-          <meshBasicMaterial color={DROP_HIGHLIGHT_COLOR} transparent opacity={0.16} />
+          <ringGeometry args={[PLANET_DISC_RADIUS * 0.9, PLANET_DISC_RADIUS, 48]} />
+          <meshBasicMaterial color={color} transparent opacity={opacity} side={THREE.DoubleSide} />
         </mesh>
+        {hovered && (
+          <mesh rotation={[-Math.PI / 2, 0, 0]}>
+            <circleGeometry args={[PLANET_DISC_RADIUS * 0.9, 48]} />
+            <meshBasicMaterial color={DROP_HIGHLIGHT_COLOR} transparent opacity={0.16} />
+          </mesh>
+        )}
+        {directions.map((d) => (
+          <ConnectorTick key={d} direction={d} color={color} opacity={opacity} />
+        ))}
+      </group>
+      {/* [Iteration 7 follow-up, mousewheel-rotate] Discoverability: the ONLY hint this feature
+          gets, deliberately subtle and skipping any new HUD surface (per the task's own steer) —
+          it appears only once a player has already found a spot with more than one printed side to
+          offer AND is hovering it, exactly when the hint is actionable. A SIBLING of the rotated
+          group above, not a child of it — the hint text must stay upright and at a fixed offset
+          regardless of `ghost.rotationY`, unlike the connector ticks it sits next to. */}
+      {hovered && hasSiblings && (
+        <Html
+          center
+          position={[world.x, GHOST_Y + 0.3, world.z + PLANET_DISC_RADIUS * 1.6]}
+          style={HINT_STYLE}
+        >
+          scroll to rotate
+        </Html>
       )}
-      {directions.map((d) => (
-        <ConnectorTick key={d} direction={d} color={color} opacity={opacity} />
-      ))}
-    </group>
+    </>
   )
 }
 
@@ -348,6 +401,19 @@ export function SetupPlacementLayer() {
   const directions = useMemo(() => (uiPlanetId ? printedDirections(uiPlanetId) : []), [uiPlanetId])
   const zAxisDragging = dragging?.kind === 'setupZAxis'
 
+  // [Iteration 7 follow-up, mousewheel-rotate] Which ghost indices have a sibling at the SAME grid
+  // cell — i.e. something the wheel could cycle to. Derived once per `candidates` reference (set
+  // once per drag by `beginDrag`, never reallocated mid-drag), not per render of an individual
+  // ghost — `groupPlacementCandidates` is the same pure grouping `handleSetupPlacementWheel` steps
+  // through, so this can never disagree with what the wheel actually does.
+  const multiCandidateGhosts = useMemo(() => {
+    const withSiblings = new Set<number>()
+    for (const group of groupPlacementCandidates(candidates)) {
+      if (group.indices.length > 1) for (const idx of group.indices) withSiblings.add(idx)
+    }
+    return withSiblings
+  }, [candidates])
+
   return (
     <group>
       {planetDrag && (
@@ -361,6 +427,7 @@ export function SetupPlacementLayer() {
               uiPlanetId={uiPlanetId}
               directions={directions}
               hovered={i === hoveredIndex}
+              hasSiblings={multiCandidateGhosts.has(i)}
             />
           ))}
         </>
