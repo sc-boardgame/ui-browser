@@ -468,11 +468,35 @@ const ALL_FACTIONS: readonly Faction[] = ['RAYNOR', 'MENGSK', 'KERRIGAN', 'OVERM
 const EMPTY_CHOOSABLE_FACTIONS: ReadonlySet<Faction> = new Set()
 
 /**
+ * `SetupStep`'s own declaration order (`engine/types.ts`) mirrors the REAL step order — that
+ * file's doc comment says so and keeps it hand-verified against the wire enum. Copied here (not
+ * derived — a `type` has no runtime form to derive from) so "at or before `CHOOSE_FACTIONS`" can
+ * be a single index comparison instead of a hand-enumerated set of step names. See
+ * `useFactionPickerActive`'s own comment for why this shape was chosen over enumerating
+ * `DETERMINE_FIRST_PLAYER` by name.
+ */
+const SETUP_STEP_ORDER: readonly SetupStep[] = [
+  'DETERMINE_FIRST_PLAYER',
+  'CHOOSE_FACTIONS',
+  'ASSEMBLE_EVENT_DECK',
+  'DRAW_PLANETS',
+  'PLACE_PLANETS_ROUND_1',
+  'PLACE_PLANETS_ROUND_2',
+  'PLACE_Z_AXIS_ROUTES',
+  'PLACE_STARTING_FORCES',
+  'SPLIT_DECKS',
+  'DRAW_STARTING_HANDS',
+]
+
+const CHOOSE_FACTIONS_ORDER = SETUP_STEP_ORDER.indexOf('CHOOSE_FACTIONS')
+
+/**
  * Whether the faction picker (`hud/setup/FactionPicker.tsx`) should be mounted-and-visible right
- * now: live mode AND the top frame is a `SetupFrame` with `step === 'CHOOSE_FACTIONS'` (doc 02 §7).
- * `false` unconditionally in mock mode (doc 02 §7 — mock mode has no `SetupFrame` at all, and no
- * mock fixture gains a setup state), the same gate-at-the-hook-entry rule every other live-only
- * hook in this file follows (`useOverlayPage` etc.) — never gated inside `gameStore`.
+ * now: live mode AND the top frame is a `SetupFrame` at or before `CHOOSE_FACTIONS` in step order
+ * (doc 02 §7, widened per iteration7 live feedback — see below). `false` unconditionally in mock
+ * mode (doc 02 §7 — mock mode has no `SetupFrame` at all, and no mock fixture gains a setup
+ * state), the same gate-at-the-hook-entry rule every other live-only hook in this file follows
+ * (`useOverlayPage` etc.) — never gated inside `gameStore`.
  */
 export function useFactionPickerActive(): boolean {
   const live = useIsLiveMode()
@@ -483,26 +507,34 @@ export function useFactionPickerActive(): boolean {
   // The step says so — the "not my turn, but the step is running" half, where `legal` is empty for
   // this seat and only the frame can answer (the ask's "visible the whole time, not only on your
   // turn").
-  if (top?.['@kind'] === 'SetupFrame' && top.step === 'CHOOSE_FACTIONS') return true
+  //
+  // [Live-feedback widening] Originally `top.step === 'CHOOSE_FACTIONS'` alone. That left a
+  // residual: a seat with no `ChooseFaction` of its own sees NOTHING while the frame still reads a
+  // step that precedes `CHOOSE_FACTIONS` (today, only `DETERMINE_FIRST_PLAYER` — one of the five
+  // zero-player-agency Setup steps the engine folds automatically, `SetupDecider.java:125`) — it
+  // has to wait for the first pick to land and the fold to move the frame on. Widened to "at or
+  // before `CHOOSE_FACTIONS`" via `SETUP_STEP_ORDER`'s index, rather than hand-listing
+  // `DETERMINE_FIRST_PLAYER` by name: an index comparison says exactly what is INTENDED ("every
+  // step that can't yet have reached the real choice"), so a future zero-agency step inserted
+  // ahead of `CHOOSE_FACTIONS` is covered by construction — a hand-enumerated set of step names
+  // would need a second, easy-to-forget edit at that point and would otherwise silently under-show
+  // the picker again, the exact defect this widening exists to close.
+  const stepOrder = top?.['@kind'] === 'SetupFrame' ? SETUP_STEP_ORDER.indexOf(top.step) : -1
+  if (stepOrder !== -1 && stepOrder <= CHOOSE_FACTIONS_ORDER) return true
   // …OR the server is actually offering me a `ChooseFaction` right now (decision D1: presence in
-  // the legal set is the authority, and it outranks a frame field that disagrees with it).
+  // the legal set is the authority, and it outranks a frame field that disagrees with it). Kept as
+  // a second, independent branch (not folded into the step check above) because it is what makes
+  // the picker appear on the very FIRST frame of a new game even if a future engine change ever
+  // reordered steps in a way this file's hand-copied `SETUP_STEP_ORDER` hasn't caught up to yet —
+  // decision D1 never depends on this table being current.
   //
-  // This second branch is not belt-and-braces; it is the ONLY branch that fires on the first frame
-  // of every new game. `DETERMINE_FIRST_PLAYER` is one of the five zero-player-agency Setup steps
-  // the engine folds automatically (`SetupDecider.java:125`, iteration 7 README's scope note), and
-  // that fold runs while DECIDING a command — so a brand-new game, in which nothing has been
-  // decided yet, sits at `step: 'DETERMINE_FIRST_PLAYER'` while `legalCommands` already offers the
-  // first seat its `ChooseFaction`s. Gating on the step alone therefore meant the picker never
-  // appeared at all on a new game, which is to say nobody could make the first move of the
-  // iteration's first feature. Every later step is reached BY a real command, so its fold has
-  // already run by the time the client sees it — this is the one place the frame lags the offer.
-  //
-  // Honest residual (hookup guide §2.5): a seat with no `ChooseFaction` of its own, while the frame
-  // still reads `DETERMINE_FIRST_PLAYER`, sees no picker until the first pick lands and the fold
-  // moves the frame to `CHOOSE_FACTIONS`. Nothing on the wire distinguishes "the faction step is
-  // about to begin" from "this step does nothing and it isn't your turn", and inferring one from
-  // `DETERMINE_FIRST_PLAYER`'s position in the step order would be a client-side copy of the
-  // engine's own fold sequence — exactly what decision D1 exists to forbid.
+  // Honest residual (hookup guide §2.5), narrowed but not eliminated by the widening above: this
+  // is display-only, never a legality claim (D1 is untouched — a card is clickable only when a
+  // matching `ChooseFaction` is actually offered, never inferred). The fully-correct fix is an
+  // upstream wire field (e.g. a `currentFactionChooser`, or the engine folding
+  // `DETERMINE_FIRST_PLAYER` eagerly instead of lazily) that names the current chooser or removes
+  // the lag entirely; this client-side step-order widening is a deliberate approximation until
+  // that lands, not a replacement for it.
   return legal?.some((c) => c['@type'] === 'ChooseFaction') ?? false
 }
 

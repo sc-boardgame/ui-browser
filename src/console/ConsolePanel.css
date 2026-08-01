@@ -14,7 +14,14 @@
   transform: translateY(-50%);
   width: 26px;
   height: 120px;
-  z-index: var(--z-hud);
+  /* [iteration7 live-feedback pass, FactionPicker audit] `--z-hud` (10) used to sit BELOW the
+     faction picker's full-bleed `z-index: 35` (`hud/setup/FactionPicker.css`) — a CLOSED console
+     could not be reopened while the (non-dismissible) picker was up, the one HUD element that
+     covers the whole viewport for the whole duration of a step. Raised to `--z-hud-pop` (40) —
+     the SAME tier `.console-panel` below already uses — so the toggle stays reachable above the
+     picker exactly as the panel it opens already does; nothing else currently paints between 10
+     and 40 at this screen edge, so this cannot newly cover anything that used to show through. */
+  z-index: var(--z-hud-pop);
   pointer-events: auto;
   display: flex;
   align-items: center;
