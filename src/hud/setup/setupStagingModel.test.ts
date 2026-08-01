@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Catalog, PlanetInHand } from '../../engine/types'
+import type { Catalog, PlanetInHand, StartingForcesRosterRow } from '../../engine/types'
 import { setupStagingItems, setupStepHasStagingRow } from './setupStagingModel'
 import type { SetupStagingContext } from './setupStagingModel'
 
@@ -46,7 +46,7 @@ const ctx = (step: SetupStagingContext['step'], pendingBaseDecisionForMe = false
 
 describe('setupStagingItems — decision D5 step table', () => {
   it('PLACE_PLANETS_ROUND_1: my unplaced drawn planets, in the given (engine) order, no base', () => {
-    const items = setupStagingItems(ctx('PLACE_PLANETS_ROUND_1'), [tarsonis, bhekarro], catalog)
+    const items = setupStagingItems(ctx('PLACE_PLANETS_ROUND_1'), [tarsonis, bhekarro], catalog, [])
     expect(items).toEqual([
       { kind: 'planet', engineId: 'engine-tarsonis', uiId: 'tarsonis', label: 'Tarsonis', art: '/assets/planets/tarsonis.jpg' },
       { kind: 'planet', engineId: 'engine-bhekarro', uiId: 'bhekarro', label: 'Bhekar Ro', art: '/assets/planets/bhekarro.jpg' },
@@ -54,7 +54,7 @@ describe('setupStagingItems — decision D5 step table', () => {
   })
 
   it('PLACE_PLANETS_ROUND_1: appends the base token while a base decision is pending for me', () => {
-    const items = setupStagingItems(ctx('PLACE_PLANETS_ROUND_1', true), [tarsonis], catalog)
+    const items = setupStagingItems(ctx('PLACE_PLANETS_ROUND_1', true), [tarsonis], catalog, [])
     expect(items).toEqual([
       { kind: 'planet', engineId: 'engine-tarsonis', uiId: 'tarsonis', label: 'Tarsonis', art: '/assets/planets/tarsonis.jpg' },
       { kind: 'base' },
@@ -62,7 +62,7 @@ describe('setupStagingItems — decision D5 step table', () => {
   })
 
   it('PLACE_PLANETS_ROUND_2: same row as round 1 — planets + base when pending', () => {
-    const items = setupStagingItems(ctx('PLACE_PLANETS_ROUND_2', true), [bhekarro], catalog)
+    const items = setupStagingItems(ctx('PLACE_PLANETS_ROUND_2', true), [bhekarro], catalog, [])
     expect(items).toEqual([
       { kind: 'planet', engineId: 'engine-bhekarro', uiId: 'bhekarro', label: 'Bhekar Ro', art: '/assets/planets/bhekarro.jpg' },
       { kind: 'base' },
@@ -70,23 +70,25 @@ describe('setupStagingItems — decision D5 step table', () => {
   })
 
   it('PLACE_Z_AXIS_ROUTES: the seam — [] today (doc 04, milestone B.7)', () => {
-    expect(setupStagingItems(ctx('PLACE_Z_AXIS_ROUTES'), [tarsonis], catalog)).toEqual([])
+    expect(setupStagingItems(ctx('PLACE_Z_AXIS_ROUTES'), [tarsonis], catalog, [])).toEqual([])
   })
 
-  it('PLACE_STARTING_FORCES: the seam — [] today (doc 05, milestone C.1)', () => {
-    expect(setupStagingItems(ctx('PLACE_STARTING_FORCES'), [tarsonis], catalog)).toEqual([])
+  it('PLACE_STARTING_FORCES: no roster ⇒ just the one transport item (Stream C, doc 05 §2, milestone C.1)', () => {
+    expect(setupStagingItems(ctx('PLACE_STARTING_FORCES'), [tarsonis], catalog, [])).toEqual([
+      { kind: 'transport' },
+    ])
   })
 
   it('anything else (e.g. CHOOSE_FACTIONS): []', () => {
-    expect(setupStagingItems(ctx('CHOOSE_FACTIONS'), [tarsonis], catalog)).toEqual([])
+    expect(setupStagingItems(ctx('CHOOSE_FACTIONS'), [tarsonis], catalog, [])).toEqual([])
   })
 
   it('anything else (e.g. DRAW_PLANETS, a zero-player-agency step): []', () => {
-    expect(setupStagingItems(ctx('DRAW_PLANETS'), [tarsonis], catalog)).toEqual([])
+    expect(setupStagingItems(ctx('DRAW_PLANETS'), [tarsonis], catalog, [])).toEqual([])
   })
 
   it('no pending base decision ⇒ no base item, even during a planet-placement step', () => {
-    const items = setupStagingItems(ctx('PLACE_PLANETS_ROUND_1', false), [], catalog)
+    const items = setupStagingItems(ctx('PLACE_PLANETS_ROUND_1', false), [], catalog, [])
     expect(items).toEqual([])
   })
 })
@@ -107,7 +109,7 @@ describe('setupStagingItems — unknown planet ui id', () => {
       areaCount: 2,
       directions: ['L', 'R'],
     }
-    const items = setupStagingItems(ctx('PLACE_PLANETS_ROUND_1'), [tarsonis, unknown], catalog)
+    const items = setupStagingItems(ctx('PLACE_PLANETS_ROUND_1'), [tarsonis, unknown], catalog, [])
     expect(items).toEqual([
       { kind: 'planet', engineId: 'engine-tarsonis', uiId: 'tarsonis', label: 'Tarsonis', art: '/assets/planets/tarsonis.jpg' },
     ])
@@ -123,8 +125,54 @@ describe('setupStagingItems — unknown planet ui id', () => {
       directions: ['L', 'R'],
     }
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const items = setupStagingItems(ctx('PLACE_PLANETS_ROUND_1'), [unknown], catalog)
+    const items = setupStagingItems(ctx('PLACE_PLANETS_ROUND_1'), [unknown], catalog, [])
     expect(items).toEqual([])
+  })
+})
+
+describe('setupStagingItems — PLACE_STARTING_FORCES roster/transport rows (Stream C, doc 05 §2, milestone C.1)', () => {
+  const roster: StartingForcesRosterRow[] = [
+    { rosterIndex: 0, unitDefId: 'terran_marine', label: 'Marine' },
+    { rosterIndex: 1, unitDefId: 'terran_marine', label: 'Marine' }, // identical type — must NOT collapse
+    { rosterIndex: 2, unitDefId: 'terran_siege_tank', label: 'Siege Tank' },
+  ]
+
+  it('one item per roster entry, in catalog order, rosterIndex matching position, plus the one transport item', () => {
+    const items = setupStagingItems(ctx('PLACE_STARTING_FORCES'), [], catalog, roster)
+    expect(items).toEqual([
+      { kind: 'unit', rosterIndex: 0, unitDefId: 'terran_marine', label: 'Marine' },
+      { kind: 'unit', rosterIndex: 1, unitDefId: 'terran_marine', label: 'Marine' },
+      { kind: 'unit', rosterIndex: 2, unitDefId: 'terran_siege_tank', label: 'Siege Tank' },
+      { kind: 'transport' },
+    ])
+  })
+
+  it('identical unit types are NOT collapsed into one stack', () => {
+    const items = setupStagingItems(ctx('PLACE_STARTING_FORCES'), [], catalog, roster)
+    const marines = items.filter((i) => i.kind === 'unit' && i.unitDefId === 'terran_marine')
+    expect(marines).toHaveLength(2)
+  })
+
+  it('exactly one transport item, regardless of roster size (never driven by startingTransports)', () => {
+    const bigRoster: StartingForcesRosterRow[] = Array.from({ length: 7 }, (_, i) => ({
+      rosterIndex: i,
+      unitDefId: 'terran_marine',
+      label: 'Marine',
+    }))
+    const items = setupStagingItems(ctx('PLACE_STARTING_FORCES'), [], catalog, bigRoster)
+    expect(items.filter((i) => i.kind === 'transport')).toHaveLength(1)
+  })
+
+  it('never sorts the roster — output order matches input order even if it were handed out of order', () => {
+    const outOfOrder: StartingForcesRosterRow[] = [
+      { rosterIndex: 2, unitDefId: 'terran_siege_tank', label: 'Siege Tank' },
+      { rosterIndex: 0, unitDefId: 'terran_marine', label: 'Marine' },
+    ]
+    const items = setupStagingItems(ctx('PLACE_STARTING_FORCES'), [], catalog, outOfOrder)
+    expect(items.slice(0, 2)).toEqual([
+      { kind: 'unit', rosterIndex: 2, unitDefId: 'terran_siege_tank', label: 'Siege Tank' },
+      { kind: 'unit', rosterIndex: 0, unitDefId: 'terran_marine', label: 'Marine' },
+    ])
   })
 })
 

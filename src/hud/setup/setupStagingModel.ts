@@ -10,10 +10,31 @@
  * B.1 — the `'planet'`/`'base'` rows, for real), Stream B adds `'zaxis'` later (doc 04, milestone
  * B.7), and Stream C adds `'unit'`/`'transport'` later (doc 05, milestone C.1). The full union is
  * declared here so all three streams compile against the same contract from day one, even though
- * two members' PRODUCING rows don't exist yet — see `setupStagingItems`'s `PLACE_Z_AXIS_ROUTES`/
- * `PLACE_STARTING_FORCES` cases below, each a clearly-commented seam naming its doc and milestone,
- * returning `[]` today. Do NOT guess at how those two rows derive their items — that is Streams
- * B2/C's own read of `sc-console/core` (`live/**` only), not something to approximate here.
+ * two members' PRODUCING rows don't exist yet — see `setupStagingItems`'s `PLACE_Z_AXIS_ROUTES`
+ * case below (still `[]` — Stream B's own seam, doc 04) and its `PLACE_STARTING_FORCES` case
+ * (filled in below this milestone, doc 05, C.1). Do NOT guess at how the z-axis row derives its
+ * items — that is Stream B's own read of `sc-console/core` (`live/**` only), not something to
+ * approximate here.
+ *
+ * ── `'unit'`/`'transport'` (Iteration 7, Stream C, milestone C.1, doc 05 §2) ───────────────────
+ * Driven by `StartingForcesRosterRow[]` — the ui-local mirror of `sc-console/core`'s
+ * `startingForcesRows` (`engine/types.ts`'s own doc comment has the full boundary story), computed
+ * live-side (`live/liveReact.ts`'s `useStartingForcesRoster`) and passed in as its own narrow
+ * parameter, exactly like `planetsInHand`/`catalog` above — never a whole `LocalPlayerState`, per
+ * doc 06 §2.1's instruction for this exact seam. **Never sort, never collapse**: `rosterIndex` is
+ * the join key of the whole feature (`PlaceStartingForces.unitAreaIndexes`' own index —
+ * `startingForcesStore.ts`'s header has the full reasoning), so two identical `unitDefId` rows stay
+ * two separate `StagingItem`s. Exactly one `'transport'` item is emitted, UNCONDITIONALLY, whenever
+ * this step is open — never driven by `catalog.startingTransports` (doc 05 §2: "the transport
+ * count is structural, not data" — the command's one bare `transportRoute` field enforces "exactly
+ * one" by construction, so counting anything here would invent a data dependency the command shape
+ * doesn't have). This function does NOT filter out already-placed roster entries or an
+ * already-chosen transport — it is a plain, order-preserving map from its inputs to `StagingItem`s,
+ * exactly like the `planetsInHand`/`catalog` rows above. That is deliberate, not an oversight:
+ * unlike a placed PLANET (removed server-side from the hand once it lands), a starting-forces
+ * assignment is purely client-local until Confirm, so its staging tile stays put and re-draggable —
+ * dragging it again reassigns; releasing it off any legal target unassigns (`SetupStaging.tsx`'s
+ * own header has the full drop-handling account, doc 05 §1 step 5).
  *
  * ── Never sort, never guess ─────────────────────────────────────────────────────────────────────
  * `planetsInHand` is rendered in the order the projection gives it (engine order — see
@@ -42,7 +63,7 @@
  * drift note.
  */
 import { planetId } from '../../engine/types'
-import type { Catalog, PlanetInHand, SetupStep } from '../../engine/types'
+import type { Catalog, PlanetInHand, SetupStep, StartingForcesRosterRow } from '../../engine/types'
 
 /**
  * One thing the local player can drag out of the staging area. Doc 03 §3's full union — see this
@@ -54,7 +75,8 @@ export type StagingItem =
   // [Doc 04, Stream B, milestone B.7] Produced once the z-axis matchers/geometry land — see
   // `setupStagingItems`'s `PLACE_Z_AXIS_ROUTES` case below.
   | { kind: 'zaxis' }
-  // [Doc 05, Stream C, milestone C.1] Produced from `sc-console/core`'s `startingForcesRows` — see
+  // [Doc 05, Stream C, milestone C.1 — produced below] From `sc-console/core`'s
+  // `startingForcesRows`, read live-side and passed in as `StartingForcesRosterRow[]` — see
   // `setupStagingItems`'s `PLACE_STARTING_FORCES` case below.
   | { kind: 'unit'; rosterIndex: number; unitDefId: string; label: string }
   | { kind: 'transport' }
@@ -122,11 +144,16 @@ function planetStagingItem(p: PlanetInHand, catalog: Catalog): StagingItem | nul
  *   so this function's real dependency is legible at the call site; Stream C's roster/transport
  *   rows take their own equally-narrow parameters when they're added here, per doc 06 §2.1.
  * @param catalog The live-projected `Catalog` — read only for `planetsMeta` (planet label + art).
+ * @param startingForcesRoster [Iteration 7, Stream C, doc 05 §2] The viewer's own faction's
+ *   starting-unit roster, in catalog order — `live/liveReact.ts`'s `useStartingForcesRoster()`.
+ *   Only consulted for `PLACE_STARTING_FORCES`; ignored (and safe to pass `[]`) for every other
+ *   step, mirroring `planetsInHand`'s own "irrelevant outside its one step" contract.
  */
 export function setupStagingItems(
   context: SetupStagingContext,
   planetsInHand: readonly PlanetInHand[],
   catalog: Catalog,
+  startingForcesRoster: readonly StartingForcesRosterRow[],
 ): StagingItem[] {
   switch (context.step) {
     case 'PLACE_PLANETS_ROUND_1':
@@ -147,11 +174,21 @@ export function setupStagingItems(
       // `matchPlaceZAxisRoute`-style candidates once that milestone lands. Deliberately `[]` here:
       // guessing this row's derivation now would duplicate work doc 04 already specs in detail.
       return []
-    case 'PLACE_STARTING_FORCES':
-      // [Doc 05, Stream C, milestone C.1] The roster (`sc-console/core`'s `startingForcesRows`,
-      // read in `live/**` — never here, `hud/setup/**` can't import `sc-console/core`) + one
-      // transport item. Deliberately `[]` here — see this file's header.
-      return []
+    case 'PLACE_STARTING_FORCES': {
+      // [Doc 05, Stream C, milestone C.1] One `'unit'` item per roster row, in the roster's own
+      // order (never sorted, never collapsed — see this file's header), plus exactly one
+      // `'transport'` item, unconditionally. `startingForcesRoster` is already the viewer's own
+      // faction's roster (resolved live-side) — this is a plain, order-preserving map, nothing
+      // filtered here (see this file's header for why staying put is correct).
+      const items: StagingItem[] = startingForcesRoster.map((r) => ({
+        kind: 'unit',
+        rosterIndex: r.rosterIndex,
+        unitDefId: r.unitDefId,
+        label: r.label,
+      }))
+      items.push({ kind: 'transport' })
+      return items
+    }
     default:
       // Every other step (including the five "zero-player-agency" ones the engine folds
       // automatically, iteration 7 README's scope note): no row, nothing staged.
