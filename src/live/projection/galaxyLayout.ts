@@ -20,7 +20,10 @@ import { engineToUiPlanetId } from './planetIdMap'
 
 // ── conventions (docs 01 §1.2) ────────────────────────────────────────────────
 // Engine printed `Side` → ui `Direction`. Pinned forever by planetIdMap.test.ts.
-const SIDE_TO_DIR: Record<Side, Direction> = {
+// [Iteration 7, Stream B, doc 03 §4] Exported (was module-private) so the Setup planet-placement
+// ghost derivation (`live/setupPlacementGhosts.ts`) reads the SAME table this module derives the
+// real layout from, rather than transcribing a second copy of it.
+export const SIDE_TO_DIR: Record<Side, Direction> = {
   NORTH: 'U',
   EAST: 'R',
   SOUTH: 'D',
@@ -125,7 +128,10 @@ export function zAxisSnapId(uiPlanetId: string, d: Direction): string {
 }
 
 // ── internal working state ────────────────────────────────────────────────────
-interface Placed {
+/** One planet's grid cell + rotation, mid-derivation. [Iteration 7, Stream B] Exported alongside
+ *  {@link placeNeighbour} so a caller outside this module can name that function's argument and
+ *  result types without restating them. */
+export interface Placed {
   x: number
   z: number
   quarterTurns: number
@@ -300,9 +306,24 @@ export function deriveGalaxyLayout(
   }
 }
 
-/** Step from `base` along its printed `baseSide`, seating the neighbour so its printed
- *  `neighbourSide` faces back toward `base`. */
-function placeNeighbour(base: Placed, baseSide: Direction, neighbourSide: Direction): Placed {
+/**
+ * Step from `base` along its printed `baseSide`, seating the neighbour so its printed
+ * `neighbourSide` faces back toward `base`.
+ *
+ * BOTH side arguments are in the PRINTED (tile-local) frame — the same frame `NavigationRoute`'s
+ * `RouteEndpoint.side` and `Command.PlacePlanet.Attachment`'s two side components use. The
+ * rotation into the world/compass frame happens on the FIRST line below
+ * (`rotateDirection(baseSide, base.quarterTurns)`); pre-rotating `baseSide` at a call site would
+ * apply `base.quarterTurns` twice and silently place the neighbour on the wrong side of the
+ * existing planet. (Doc 03 §4 of iteration 7 literally instructs a caller to pre-rotate — it is
+ * wrong, and `setupPlacementGhosts.test.ts`'s round-trip property is the test that says so.)
+ *
+ * Pure. [Iteration 7, Stream B, doc 03 §4] Exported (was module-private) so the Setup ghost
+ * preview positions a not-yet-placed planet with THE VERY FUNCTION the next re-seed's
+ * `deriveGalaxyLayout` will position it with — the ghost is the same computation on the same
+ * inputs, never a second implementation that could drift.
+ */
+export function placeNeighbour(base: Placed, baseSide: Direction, neighbourSide: Direction): Placed {
   const worldSideBase = rotateDirection(baseSide, base.quarterTurns)
   const delta = DIR_DELTA[worldSideBase]
   const quarterTurns = turnsBetween(neighbourSide, oppositeDirection(worldSideBase))
