@@ -46,6 +46,11 @@
  * `<SetupStaging>` needs no separate trigger to mount behind at all: it renders `null` itself
  * whenever mock mode is active or the current `SetupFrame.step` has no row in decision D5's table
  * — see `SetupStaging.tsx`'s own header for the full gate.
+ *
+ * <FactionPicker> (iteration7, Stream A, doc 02 §7) is the six-card faction-choice row for Setup's
+ * `CHOOSE_FACTIONS` step — mounted unconditionally, same discipline as `<BuildOverlay>`: it must
+ * OBSERVE the step transition, so it can't be mounted behind it. Renders `null` unless
+ * `useFactionPickerActive()` is true (live mode + the right frame); mock mode mounts nothing new.
  */
 import { TopBar } from './top/TopBar'
 import { LeftRail } from './left/LeftRail'
@@ -56,6 +61,7 @@ import { ConfirmModal } from './common/ConfirmModal'
 import { ConsolePanel } from '../console/ConsolePanel'
 import { LiveHud } from '../live/hud/LiveHud'
 import { SetupStaging } from './setup/SetupStaging'
+import { FactionPicker } from './setup/FactionPicker'
 
 export function HudOverlay() {
   return (
@@ -77,6 +83,9 @@ export function HudOverlay() {
         {/* [Iteration 7, Stream B, doc 03 §3] Setup staging area — mounted unconditionally; see
             this file's header and SetupStaging.tsx's own for the render gate. */}
         <SetupStaging />
+        {/* [Iteration 7, Stream A, doc 02 §7] The Setup faction picker — unconditional mount,
+            renders null outside CHOOSE_FACTIONS (see this component's own header). */}
+        <FactionPicker />
       </PopLayerProvider>
     </div>
   )

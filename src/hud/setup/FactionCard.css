@@ -1,0 +1,133 @@
+/**
+ * FactionCard chrome (iteration7 doc 02 §1/§5). One custom property carries the accent
+ * (`--faction-card-accent`, set inline per-card from `FactionCardModel.accent` by
+ * `FactionCard.tsx`) — border, leader-name underline, body divider, and ability text all read
+ * it, per doc 02 §5's "one property, not six hard-coded rules". Deliberately NOT named
+ * `--faction-accent` — that global custom property already means "the LOCAL PLAYER's faction
+ * colour" (`hud/useFactionTheme.ts`, `TopBar.css`, `PlayBoundary.css`) and reusing it here would
+ * shadow it inside this subtree for a completely different meaning (this card's OWN faction,
+ * regardless of who is playing it).
+ *
+ * Open item O1 (doc 06 §6.1): six cards in one row at a 1280px viewport. The card's own width is
+ * a flexible share of the row (`flex: 1 1 0`, capped by `max-width`) and every body text size is
+ * a `clamp()` that shrinks with viewport width — chosen over letting the row wrap to two lines,
+ * per the ask's "the row being one row is the design".
+ */
+
+.faction-card {
+  --faction-card-accent: var(--panel-accent); /* fallback only — FactionCard.tsx always sets this
+    inline from FactionCardModel.accent; this default only covers a stray render with no model. */
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 220px;
+  display: flex;
+  flex-direction: column;
+  aspect-ratio: 3 / 5;
+  background: rgba(14, 17, 23, 0.92);
+  border: 1px solid color-mix(in srgb, var(--faction-card-accent) 55%, transparent);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  box-sizing: border-box;
+  outline: none;
+}
+
+.faction-card--choosable {
+  cursor: pointer;
+}
+.faction-card--choosable:hover,
+.faction-card--choosable:focus-visible {
+  border-color: var(--faction-card-accent);
+  box-shadow: 0 4px 20px color-mix(in srgb, var(--faction-card-accent) 35%, transparent);
+}
+
+/* Taken (doc 02 §4/§5): desaturate the accent rather than drop it, so the row still reads as six
+   factions rather than six holes. The ONLY thing that means "taken" — never used for "not my
+   turn" (that's the whole-row `.faction-picker__row--waiting` dimming instead). */
+.faction-card--taken {
+  filter: grayscale(0.75) brightness(0.62);
+}
+
+.faction-card__portrait {
+  flex: 2 1 0; /* top 2/3 */
+  min-height: 0;
+  background: #05070a;
+  overflow: hidden;
+}
+.faction-card__portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  display: block;
+}
+/* [PLACEHOLDER] — a missing portrait (hookup guide §1.4) never renders a broken <img>. */
+.faction-card__portrait-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: 1px dashed #3a4048;
+  color: #5a6270;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+}
+
+.faction-card__body {
+  flex: 1 1 0; /* bottom 1/3 */
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  overflow: hidden;
+  border-top: 2px solid var(--faction-card-accent);
+  text-align: center;
+}
+
+.faction-card__race {
+  margin: 0;
+  font-size: clamp(0.58rem, 0.9vw, 0.7rem);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #9aa4b2;
+}
+
+.faction-card__leader {
+  margin: 0;
+  font-size: clamp(0.82rem, 1.3vw, 1.05rem);
+  font-weight: 700;
+  color: #f2f4f3;
+  border-bottom: 2px solid var(--faction-card-accent);
+  padding-bottom: 2px;
+}
+
+.faction-card__blurb {
+  margin: 2px 0 0;
+  font-size: clamp(0.58rem, 0.85vw, 0.72rem);
+  line-height: 1.25;
+  color: #c3cad3;
+}
+
+.faction-card__stat-line {
+  margin: 0;
+  font-size: clamp(0.55rem, 0.8vw, 0.66rem);
+  color: #9aa4b2;
+}
+
+.faction-card__ability {
+  margin: 2px 0 0;
+  font-size: clamp(0.55rem, 0.8vw, 0.66rem);
+  line-height: 1.2;
+  color: var(--faction-card-accent);
+}
+
+.faction-card__taken {
+  margin: 2px 0 0;
+  font-weight: 700;
+  font-size: 0.72rem;
+  color: #e8c58a;
+}

@@ -47,7 +47,9 @@ import type { ProjectionIndex } from './projection/projectView'
 import {
   useCanDeclineStrategyChoice,
   useCanPassResearchStep,
+  useChoosableFactions,
   useCommandsAreaEntries,
+  useFactionPickerActive,
   useOverlayPage,
   useTechnologiesOnOffer,
   useTechnologyCosts,
@@ -357,5 +359,93 @@ describe('useTechnologiesOnOffer / useTechnologyCosts — the Technology page is
     useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
     useLiveStore.getState().setLegal([PURCHASE_STIM_PACKS], 1, 'p1')
     expect(renderHook(() => useTechnologiesOnOffer()).current).toEqual([])
+  })
+})
+
+// ── Iteration 7, Stream A: the faction picker (doc 02 §7/§8) ────────────────────────────────
+
+/** A real-shaped `SetupFrame` wire view at `CHOOSE_FACTIONS` — the one frame the picker mounts
+ *  for. `pendingBaseDecision`/`pendingZAxisRoutePlacement` are irrelevant to this step but kept
+ *  present (not omitted) so the fixture is shaped like a real server frame, not a partial stub. */
+function chooseFactionsView(): WirePlayerView {
+  return {
+    player: 'p1',
+    state: {
+      flow: {
+        stack: [
+          {
+            '@kind': 'SetupFrame',
+            step: 'CHOOSE_FACTIONS',
+            pendingBaseDecision: null,
+            pendingZAxisRoutePlacement: [],
+          },
+        ],
+      },
+    },
+  } as unknown as WirePlayerView
+}
+
+/** A real-shaped `SetupFrame` at a LATER step — proves the hook keys off `step`, not merely
+ *  `'SetupFrame'` being on top. */
+function placePlanetsView(): WirePlayerView {
+  return {
+    player: 'p1',
+    state: {
+      flow: {
+        stack: [
+          {
+            '@kind': 'SetupFrame',
+            step: 'PLACE_PLANETS_ROUND_1',
+            pendingBaseDecision: null,
+            pendingZAxisRoutePlacement: [],
+          },
+        ],
+      },
+    },
+  } as unknown as WirePlayerView
+}
+
+describe('useFactionPickerActive — doc 02 §7', () => {
+  it('is true in live mode exactly when the top frame is a SetupFrame at CHOOSE_FACTIONS', () => {
+    seedLive([], chooseFactionsView(), twoMarineIndex())
+    expect(renderHook(() => useFactionPickerActive()).current).toBe(true)
+  })
+
+  it('is false in mock mode on the identical wire view (mock has no SetupFrame at all)', () => {
+    seedLive([], chooseFactionsView(), twoMarineIndex())
+    switchToMockMode()
+    expect(renderHook(() => useFactionPickerActive()).current).toBe(false)
+  })
+
+  it('is false once Setup has advanced past CHOOSE_FACTIONS', () => {
+    seedLive([], placePlanetsView(), twoMarineIndex())
+    expect(renderHook(() => useFactionPickerActive()).current).toBe(false)
+  })
+
+  it('is false with no open frame at all', () => {
+    seedLive([], NO_FRAME_WIRE, twoMarineIndex())
+    expect(renderHook(() => useFactionPickerActive()).current).toBe(false)
+  })
+})
+
+describe('useChoosableFactions — presence-check per faction, doc 02 §4/§6', () => {
+  const CHOOSE_RAYNOR = cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'RAYNOR' })
+  const CHOOSE_MENGSK = cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'MENGSK' })
+
+  it('contains exactly the factions with a legal ChooseFaction', () => {
+    seedLive([CHOOSE_RAYNOR, CHOOSE_MENGSK], chooseFactionsView(), twoMarineIndex())
+    const set = renderHook(() => useChoosableFactions()).current
+    expect([...set].sort()).toEqual(['MENGSK', 'RAYNOR'])
+  })
+
+  it('is empty when nothing is legal (not this seat\'s turn)', () => {
+    seedLive([], chooseFactionsView(), twoMarineIndex())
+    expect(renderHook(() => useChoosableFactions()).current.size).toBe(0)
+  })
+
+  it('is empty in mock mode on the identical legal set', () => {
+    seedLive([CHOOSE_RAYNOR], chooseFactionsView(), twoMarineIndex())
+    switchToMockMode()
+    expect(renderHook(() => useChoosableFactions()).current.size).toBe(0)
   })
 })

@@ -1,0 +1,50 @@
+/**
+ * FactionPicker chrome (iteration7 doc 02 §1/§7). A full-bleed, non-dismissible overlay — while
+ * it is up it necessarily covers the (empty) board, which is fine (doc 02 §7: nothing is on the
+ * board yet). Re-enables `pointer-events: auto` on itself (hookup guide §1.1); `.hud-overlay`
+ * stays click-through.
+ */
+
+.faction-picker {
+  position: fixed;
+  inset: 0;
+  /* Above the ordinary HUD panels (TopBar/LeftRail/BottomBar, `--z-hud`=10) and the console
+     panel, but BELOW the pop layer's blocking confirm tier (`--z-pop-blocking`=50,
+     ConfirmModal.css) — the "Play as <Leader>?" confirm this picker triggers must render on top
+     of it — and below the live-only chooser/toast layer (`LiveHud.css`, 60), so a rejection toast
+     for a stale click still surfaces above it too. */
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  background: rgba(6, 8, 12, 0.88);
+  pointer-events: auto;
+  box-sizing: border-box;
+}
+
+.faction-picker__row {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  max-width: 1600px;
+  transition: opacity 150ms ease;
+}
+
+/* Not-my-turn (doc 02 §4): dim the WHOLE row rather than the individual cards, so "greyed" keeps
+   exactly one meaning elsewhere — taken. */
+.faction-picker__row--waiting {
+  opacity: 0.72;
+}
+
+.faction-picker__caption {
+  margin: 0;
+  color: #e8c58a;
+  font-size: 0.95rem;
+  letter-spacing: 0.02em;
+}

@@ -20,6 +20,7 @@ import { PLANET_ID_MAPPING } from './projection/planetIdMap'
 import { commandTypeNeedsConfirm } from './commandBridge'
 import {
   handleBaseClick,
+  handleFactionCardClick,
   handleOrderStackClick,
   handleTransportClick,
   handleUnitEntityClick,
@@ -2703,6 +2704,44 @@ describe('submitCardFundedTechnologyPurchase (doc 11 §5)', () => {
     useLiveStore.getState().setLegal([fundedTech(7, 'Ghost', [], true)], 1, 'p1')
 
     expect((await submitCardFundedTechnologyPurchase('Ghost', {}, ZERO_COST)).kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+  })
+})
+
+// ── Iteration 7, Stream A: handleFactionCardClick (doc 02 §6) ───────────────────────────────
+describe('handleFactionCardClick', () => {
+  const chooseRaynor = cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'RAYNOR' })
+
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: null, mapLive: true })
+    useLiveStore.getState().clear()
+    setLiveSession(null)
+  })
+
+  it('mock mode: returns false and never touches the session (byte-identical regression proof)', () => {
+    useLiveStore.getState().setLegal([chooseRaynor], 1, 'p1')
+    expect(handleFactionCardClick('RAYNOR')).toBe(false)
+  })
+
+  it('live mode: submits the offered ChooseFaction VERBATIM and returns true', async () => {
+    useConsoleStore.setState({ activeSeat: 'p1' })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([chooseRaynor], 1, 'p1')
+
+    expect(handleFactionCardClick('RAYNOR')).toBe(true)
+    await Promise.resolve() // submitAndReport's fire-and-forget
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit).toHaveBeenCalledWith(chooseRaynor)
+  })
+
+  it('a faction with no legal ChooseFaction (taken, or not this seat\'s turn) returns false, submits nothing', () => {
+    useConsoleStore.setState({ activeSeat: 'p1' })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([chooseRaynor], 1, 'p1')
+
+    expect(handleFactionCardClick('KERRIGAN')).toBe(false)
     expect(submit).not.toHaveBeenCalled()
   })
 })

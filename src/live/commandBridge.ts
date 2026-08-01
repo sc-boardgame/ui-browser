@@ -31,6 +31,7 @@ import type {
   BuildTransport,
   BuildUnit,
   BuildWorkers,
+  ChooseFaction,
   Command,
   CommandType,
   DeclineBasePlacement,
@@ -1002,4 +1003,23 @@ export async function submitDirect(session: SubmitSessionLike, cmd: Command): Pr
   } catch (err) {
     return { kind: 'error', message: messageForTransportError(err) }
   }
+}
+
+// ── Iteration 7, Stream A: the faction picker (doc 02 §6) ───────────────────────────────────
+//
+// APPEND-ONLY section — Streams B/C add their own Setup matchers in their own headed sections in
+// this same file (doc 06 §2.1's collision map). Never edit a neighbour's matcher from here.
+
+/**
+ * A faction-card click → the legal `ChooseFaction` naming it, if any. A plain structural filter,
+ * the exact `matchPlaceOrder` shape (hookup guide §3.2) — there is never more than one legal
+ * `ChooseFaction` for a given faction, so a resolved match is always 0 or 1 candidates, never a
+ * chooser case. `ChooseFaction` carries no `editable` aspect, so `needsConfirm` is always `false`
+ * here — the "are you sure?" the ask wants is a UI-only confirm (`requestConfirm`,
+ * `state/confirmStore.ts`), not the console's editable-command confirm/editor flow (doc 02 §6).
+ */
+export function matchChooseFaction(legal: readonly Command[], gesture: { faction: string }): GestureMatch {
+  return match(
+    legal.filter((c): c is ChooseFaction => c['@type'] === 'ChooseFaction' && c.faction === gesture.faction),
+  )
 }
