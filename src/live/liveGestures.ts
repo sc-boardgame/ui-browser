@@ -1899,3 +1899,259 @@ export function submitStartingForces(): void {
     if (outcome.kind === 'ok') useStartingForcesStore.getState().clear()
   })()
 }
+
+// ── Setup: PlaceZAxisRoute — two placements, one command (Iteration 7, Stream B, doc 04, milestone
+// B.7) ─────────────────────────────────────────────────────────────────────────────────────────
+//
+// APPEND-ONLY section, per doc 06 §2.1's collision rule for this file. Own header, own imports
+// immediately below — nothing above this line is touched, INCLUDING the doc 03 planet/base section
+// just above (a sibling Stream-B milestone, not this one, and this file's own top-of-file rule is
+// "never edit a neighbour's function"). In particular `trackSetupPlacementPointer`/
+// `releaseSetupPlacementDrag` are `'setupPlanet'`/`'setupBase'`-only by construction, so the z-axis
+// gesture gets its OWN pointer-tracking/release entry points below rather than growing a third
+// branch into functions this milestone does not own.
+//
+// The gesture, end to end (doc 04 §2):
+//   pointerdown on the zaxis staging tile -> beginSetupZAxisDrag
+//   every pointermove                     -> trackSetupZAxisPointer
+//   pointerup                             -> releaseSetupZAxisDrag
+//   Escape / re-clicking the tile         -> cancelSetupZAxisChoice
+//   every observed SetupFrame step        -> noteSetupStep
+// All five are called by `hud/setup/SetupStaging.tsx`; the scene only REGISTERS the endpoint
+// targets they resolve against (`scene/map/SetupPlacementLayer.tsx`), addressed by the EXISTING
+// `zAxisSnapId` convention — doc 04 §3: "no new drop-target kind is needed for the endpoints".
+//
+// The #36 trap this section is most exposed to (doc 04 §1) is documented once, at the matchers it
+// actually lives in (`commandBridge.ts`'s "Setup: PlaceZAxisRoute" section, and
+// `live/setupZAxis.ts`'s header) — this section only ever forwards a `ZAxisEndpoint` it already
+// received from one of those two, never re-derives one from an id.
+import {
+  matchPlaceZAxisRouteMajor,
+  matchPlaceZAxisRouteMinor,
+} from './commandBridge'
+import { zAxisMajorEndpoints, zAxisMinorEndpointsFor } from './setupZAxis'
+import { zAxisSnapId } from './projection/galaxyLayout'
+import type { ZAxisEndpoint } from '../state/setupPlacementStore'
+import type { SetupStep } from '../engine/types'
+
+/** The captured `PlaceZAxisRoute` legal set for the CURRENT drag — mirrors `setupPlanetCandidates`
+ *  above (a module ref: per-gesture bookkeeping with no direct React consumer). Re-captured at
+ *  EVERY `beginSetupZAxisDrag` call: there are two drags per full gesture (major end, then minor
+ *  end), and each gets the FRESHEST `legal` at ITS OWN start — "computed once" (doc 04 §2 step 2)
+ *  is once per drag, the same reading `beginSetupPlanetDrag`'s doc comment gives for the planet
+ *  gesture. */
+let setupZAxisCandidates: Command[] = []
+
+/** The `SetupStep` last observed by {@link noteSetupStep} — a module ref purely to answer "has the
+ *  step moved on" the next time one is observed. Not store state: `setupPlacementStore.ts`'s own
+ *  header says "add a field, don't reshape the store", and this is bookkeeping for ONE call site
+ *  (this section), not UI state any component reads directly. `null` until the first observation,
+ *  so the very first render can never look like a step CHANGE. */
+let lastObservedSetupStep: SetupStep | null = null
+
+function clearSetupZAxisDrag(): void {
+  setupZAxisCandidates = []
+  setSetupPlacementGround(null)
+  useSetupPlacementStore.getState().endDrag()
+}
+
+/**
+ * Begin dragging the z-axis staging item (doc 04 §2 steps 2/3). Computes the CURRENT highlight set
+ * fresh from the live legal cache: major endpoints while no major end is chosen yet, or the minor
+ * endpoints of the candidates matching the already-chosen major end otherwise —
+ * `live/setupZAxis.ts`'s two pure functions decide WHAT the set is; this function only decides
+ * WHICH ONE to call, off the store's own `zAxisMajorEnd`.
+ *
+ * Outside live mode, or with no legal set / projection yet, the drag still STARTS with an empty
+ * highlight set (the same "always draggable, legality answered at release" property
+ * `beginSetupPlanetDrag` documents) rather than refusing to begin.
+ */
+export function beginSetupZAxisDrag(): void {
+  const drag: SetupPlacementDrag = { kind: 'setupZAxis', id: 'zaxis' }
+  setSetupPlacementGround(null)
+  if (!liveModeActive()) {
+    useSetupPlacementStore.getState().beginZAxisDrag(drag, [])
+    return
+  }
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) {
+    useSetupPlacementStore.getState().beginZAxisDrag(drag, [])
+    return
+  }
+  setupZAxisCandidates = legal.filter((c) => c['@type'] === 'PlaceZAxisRoute')
+  const majorEnd = useSetupPlacementStore.getState().zAxisMajorEnd
+  const endpoints = majorEnd
+    ? zAxisMinorEndpointsFor(setupZAxisCandidates, majorEnd, index.planetIdMap)
+    : zAxisMajorEndpoints(setupZAxisCandidates, index.planetIdMap)
+  useSetupPlacementStore.getState().beginZAxisDrag(drag, endpoints)
+}
+
+/** Every `pointermove` during a z-axis drag — mirrors `trackSetupPlacementPointer` exactly, over
+ *  `zAxisEndpoints` instead of `candidates`, and addressing a hit by the EXISTING `zAxisSnapId`
+ *  instead of minting a new target-id convention (doc 04 §3). A no-op unless a `'setupZAxis'` drag
+ *  is actually running (mirrors the doc 03 function's own `drag.kind !== 'setupPlanet'` guard). */
+export function trackSetupZAxisPointer(clientX: number, clientY: number): void {
+  const store = useSetupPlacementStore.getState()
+  const drag = store.dragging
+  if (!drag || drag.kind !== 'setupZAxis') return
+
+  setSetupPlacementGround(getLiveCameraController()?.groundHitFromClient(clientX, clientY) ?? null)
+
+  const hit = resolveSceneDropTarget({ kind: 'setupZAxis', id: 'zaxis' }, clientX, clientY)
+  const index = hit
+    ? store.zAxisEndpoints.findIndex((e) => zAxisSnapId(e.uiPlanetId, e.direction) === hit.target.id)
+    : -1
+  store.setHoveredIndex(index >= 0 ? index : null)
+}
+
+/** Report a z-axis drop that no target accepted. Says WHAT is true, never WHY — same discipline as
+ *  `reportSetupPlacementMiss`/`reportUnitDropMiss` (the cause is the server's to know). */
+function reportSetupZAxisMiss(): void {
+  reportOutcome({ kind: 'error', message: 'nothing here accepts the z-axis route — nothing was placed' })
+}
+
+/**
+ * The FIRST drop resolved (doc 04 §2 step 3): confirm `endpoint` is really a legal major end (a
+ * belt-and-braces structural check — the drop target it came from wouldn't exist otherwise), then
+ * record it LOCALLY. Nothing is sent: the whole point of the two-drop split is that the engine has
+ * no partial-command concept, so there is nothing to submit yet.
+ */
+function resolveZAxisMajorDrop(endpoint: ZAxisEndpoint): void {
+  const { index } = useLiveStore.getState()
+  if (!index) {
+    reportSetupZAxisMiss()
+    return
+  }
+  const { candidates } = matchPlaceZAxisRouteMajor(setupZAxisCandidates, index, endpoint)
+  if (candidates.length === 0) {
+    reportSetupZAxisMiss()
+    return
+  }
+  useSetupPlacementStore.getState().setZAxisMajorEnd(endpoint)
+}
+
+/** Submit the ONE `PlaceZAxisRoute` `(major, minor)` resolves to, verbatim, keeping `zAxisMajorEnd`
+ *  set (so the half-placed marker stays on the board) until the submit RESOLVES — the same
+ *  lifecycle-honesty rule `submitSetupPlanetCommand` follows for the planet ghost (decision D6). */
+async function submitSetupZAxisRoute(cmd: Command): Promise<void> {
+  const session = getLiveSession()
+  if (!session) return
+  const outcome = await submitDirect(session, cmd)
+  useSetupPlacementStore.getState().setZAxisMajorEnd(null)
+  reportOutcome(outcome)
+}
+
+/**
+ * The SECOND drop resolved (doc 04 §2 step 4): narrow to the candidates matching BOTH the
+ * already-chosen major end and the just-dropped minor end.
+ *  - exactly one ⇒ submit it verbatim;
+ *  - more than one (shouldn't happen — `(majorEnd, minorEnd)` is the command's whole identity,
+ *    doc 04 §3) ⇒ the shared chooser, never an arbitrary pick — and the half-placed state clears
+ *    right away, since from here the gesture is "pick one of these fully-specified commands", not
+ *    "still building the endpoint pair";
+ *  - none ⇒ an honest miss (shouldn't happen either, since the drop target itself was derived from
+ *    this exact candidate set — belt and braces, matching every other matcher-then-resolve path in
+ *    this file). The half-placed major end is left AS IS here, so a spurious miss doesn't cost the
+ *    player their already-made choice.
+ */
+function resolveZAxisMinorDrop(major: ZAxisEndpoint, minor: ZAxisEndpoint): void {
+  const { index } = useLiveStore.getState()
+  if (!index) {
+    reportSetupZAxisMiss()
+    return
+  }
+  const { candidates } = matchPlaceZAxisRouteMinor(setupZAxisCandidates, index, { major, minor })
+  if (candidates.length === 0) {
+    reportSetupZAxisMiss()
+    return
+  }
+  if (candidates.length > 1) {
+    useSetupPlacementStore.getState().setZAxisMajorEnd(null)
+    openChooser(candidates, lastPointer)
+    return
+  }
+  void submitSetupZAxisRoute(candidates[0]!)
+}
+
+/**
+ * The ONE place a z-axis endpoint drop is resolved — called by THAT endpoint's own registered
+ * `DropTarget.onDrop` (`scene/map/SetupPlacementLayer.tsx`), closed over the specific
+ * `ZAxisEndpoint` it was registered for, exactly as `submitSetupPlanetGhost` is closed over one
+ * ghost's `key`. Which of the two drops this is comes from the store's OWN `zAxisMajorEnd` (null
+ * ⇒ this is the major drop; set ⇒ this is the minor drop) — never a caller-tracked flag, and never
+ * re-derived from the endpoint's id (see this section's header on the #36 trap).
+ */
+export function resolveSetupZAxisDrop(endpoint: ZAxisEndpoint): void {
+  const majorEnd = useSetupPlacementStore.getState().zAxisMajorEnd
+  if (!majorEnd) {
+    resolveZAxisMajorDrop(endpoint)
+  } else {
+    resolveZAxisMinorDrop(majorEnd, endpoint)
+  }
+}
+
+/**
+ * `pointerup` on a z-axis drag — mirrors `releaseSetupPlacementDrag` exactly: resolve against the
+ * registered scene drop targets and invoke the WINNING target's own `onDrop` (which is
+ * {@link resolveSetupZAxisDrop}, closed over that target's endpoint by
+ * `SetupPlacementLayer.tsx`), or report an honest miss. There is no board-wide fallback here (doc
+ * 04 has no empty-board case — every endpoint is a stub on an ALREADY-placed planet).
+ */
+export function releaseSetupZAxisDrag(clientX: number, clientY: number): void {
+  const drag = useSetupPlacementStore.getState().dragging
+  if (!drag || drag.kind !== 'setupZAxis') {
+    clearSetupZAxisDrag()
+    return
+  }
+  const payload = { kind: 'setupZAxis' as const, id: 'zaxis' }
+  try {
+    if (!liveModeActive()) return // mock has no Setup gesture at all (gated at the entry point)
+
+    const hit = resolveSceneDropTarget(payload, clientX, clientY)
+    if (hit) {
+      hit.target.onDrop(payload)
+      return
+    }
+    reportSetupZAxisMiss()
+  } finally {
+    clearSetupZAxisDrag()
+  }
+}
+
+/** Abandon an in-flight z-axis drag without resolving it (an unmount / a cancelled gesture) —
+ *  mirrors `cancelSetupPlacementDrag`. Sends nothing, reports nothing, and leaves `zAxisMajorEnd`
+ *  untouched (only the DRAG state is a cancel target here; the half-placed choice survives). */
+export function cancelSetupZAxisDrag(): void {
+  clearSetupZAxisDrag()
+}
+
+/**
+ * Escape / re-clicking the staging tile while a major end is already chosen (doc 04 §2 step 5):
+ * "clears the half-placed state and returns to step 2" — i.e. the NEXT drag will highlight major
+ * endpoints again, because `beginSetupZAxisDrag` reads `zAxisMajorEnd` fresh each time. A no-op
+ * when nothing is chosen yet (so a caller may wire this unconditionally to Escape without gating
+ * on whether there is anything TO cancel).
+ */
+export function cancelSetupZAxisChoice(): void {
+  useSetupPlacementStore.getState().setZAxisMajorEnd(null)
+}
+
+/**
+ * Called by `SetupStaging.tsx` on every `useSetupFrame()` observation (doc 04 §2: the half-placed
+ * major end is "cleared on any re-seed that changes the setup step"). A step change while a major
+ * end is chosen means THIS player's turn to place their z-axis route is over — either the happy
+ * path (they submitted and the step advanced for everyone) or `GAL-BG-120` (their route went back
+ * in the box and the step advanced without them, doc 04 §5) — either way `zAxisMajorEnd` is now
+ * stale: it was never sent, and must never be treated as progress the server remembers.
+ *
+ * No-op when nothing is chosen, or when `step` matches the one last observed — a caller may
+ * therefore call this on EVERY re-seed without tracking the previous step itself, the same
+ * "no-op when unchanged" convention `setHoveredIndex` documents.
+ */
+export function noteSetupStep(step: SetupStep): void {
+  const majorEnd = useSetupPlacementStore.getState().zAxisMajorEnd
+  if (majorEnd && lastObservedSetupStep !== null && lastObservedSetupStep !== step) {
+    useSetupPlacementStore.getState().setZAxisMajorEnd(null)
+  }
+  lastObservedSetupStep = step
+}

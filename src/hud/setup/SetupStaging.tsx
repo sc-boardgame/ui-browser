@@ -81,14 +81,21 @@ import type { PointerEvent as ReactPointerEvent } from 'react'
 import { Modal } from '../common/Modal'
 import type { ModalPlacement } from '../common/Modal'
 import { useGameStore } from '../../state/gameStore'
-import { useSetupFrame } from '../../live/liveReact'
+import { useHasLegalZAxisRoute, useSetupFrame } from '../../live/liveReact'
 import {
   beginSetupBaseDrag,
   beginSetupPlanetDrag,
+  beginSetupZAxisDrag,
   cancelSetupPlacementDrag,
+  cancelSetupZAxisChoice,
+  cancelSetupZAxisDrag,
+  noteSetupStep,
   releaseSetupPlacementDrag,
+  releaseSetupZAxisDrag,
   trackSetupPlacementPointer,
+  trackSetupZAxisPointer,
 } from '../../live/liveGestures'
+import { useSetupPlacementStore } from '../../state/setupPlacementStore'
 import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
 import { setupStagingItems, setupStepHasStagingRow } from './setupStagingModel'
 import type { StagingItem } from './setupStagingModel'
@@ -101,6 +108,12 @@ import { resolveSceneDropTarget } from '../../live/sceneDrop'
 import { liveModeActive, unassignSetupTransport, unassignSetupUnit } from '../../live/liveGestures'
 import './SetupStaging.css'
 
+/** Mirrors `scene/sceneConstants.ts`'s `CLICK_TRAVEL_THRESHOLD_PX` — kept as a second manual copy
+ *  (the same "keep in sync by hand" convention `state/uiStore.ts`'s `DragKind` mirror documents)
+ *  since `hud/**` has no existing import edge to `scene/**` worth opening for one constant. Used
+ *  ONLY to tell a z-axis "click to cancel" (doc 04 §2 step 5) from a genuine drag. */
+const CLICK_TRAVEL_THRESHOLD_PX = 5
+
 const SETUP_STAGING_PLACEMENT: ModalPlacement = {
   top: 'var(--hud-safe-top)',
   left: '50%',
@@ -110,14 +123,13 @@ const SETUP_STAGING_PLACEMENT: ModalPlacement = {
 }
 
 /** The floating chip's payload. `'setupPlanet'`/`'setupBase'` are Stream B's own (doc 03, milestone
- *  B.2); `'setupUnit'`/`'setupTransport'` are Stream C's (doc 05, milestone C.4) — the last
- *  remaining declared-but-unproduced kind, `'setupZAxis'`, is Stream B's own later milestone
- *  (doc 04, B.7). `rosterIndex` is set only for `'setupUnit'` (carried as the payload's plain
- *  string `id` too — `liveGestures.ts`'s starting-forces section recovers it via `Number(p.id)` —
- *  kept here as well, typed, so THIS file's own release handler never has to re-parse its own
- *  chip's id back into a number). */
+ *  B.2); `'setupUnit'`/`'setupTransport'` are Stream C's (doc 05, milestone C.4); `'setupZAxis'` is
+ *  Stream B's own later milestone (doc 04, B.7). `rosterIndex` is set only for `'setupUnit'`
+ *  (carried as the payload's plain string `id` too — `liveGestures.ts`'s starting-forces section
+ *  recovers it via `Number(p.id)` — kept here as well, typed, so THIS file's own release handler
+ *  never has to re-parse its own chip's id back into a number). */
 interface SetupDragChip {
-  kind: 'setupPlanet' | 'setupBase' | 'setupUnit' | 'setupTransport'
+  kind: 'setupPlanet' | 'setupBase' | 'setupUnit' | 'setupTransport' | 'setupZAxis'
   id: string
   label: string
   rosterIndex?: number
@@ -243,10 +255,40 @@ function RosterOrTransportTile({
   )
 }
 
+/**
+ * [Doc 04 §2, milestone B.7] The z-axis route's staging tile — one item, both ends. Status text
+ * reflects the half-placed state (`setupPlacementStore.zAxisMajorEnd`) so "drag the 1st end" vs.
+ * "drag the 2nd end (click to cancel)" reads off the SAME store the map's half-placed marker reads
+ * (`scene/map/SetupPlacementLayer.tsx`) — one source of truth, two renderings. The tile itself is
+ * a plain token like the base's; there is no art to show (both ends are cardboard pieces the map
+ * already draws once placed, doc 04 §4 — nothing to preview here beyond the status line).
+ */
+function SetupZAxisTile({
+  onPointerDown,
+}: {
+  onPointerDown: (chip: SetupDragChip, e: ReactPointerEvent<HTMLDivElement>) => void
+}) {
+  const majorEnd = useSetupPlacementStore((s) => s.zAxisMajorEnd)
+  return (
+    <div
+      className="setup-staging__tile setup-staging__tile--zaxis"
+      onPointerDown={(e) =>
+        onPointerDown({ kind: 'setupZAxis', id: 'zaxis', label: 'Z-Axis Route' }, e)
+      }
+    >
+      <span className="setup-staging__tile-label">Z-Axis Route</span>
+      <span className="setup-staging__tile-status">
+        {majorEnd ? 'Drag the 2nd end (click to cancel)' : 'Drag the 1st end'}
+      </span>
+    </div>
+  )
+}
+
 export function SetupStaging() {
   const frame = useSetupFrame()
   const planetsInHand = useGameStore((s) => s.localPlayer.planetsInHand ?? [])
   const catalog = useGameStore((s) => s.catalog)
+  const hasLegalZAxisRoute = useHasLegalZAxisRoute()
 
   // [Iteration 7, Stream C, doc 05 §2/§3] The roster + this store's own in-progress placement —
   // see this file's own new import block for why these live alongside Stream B's planet/base
@@ -261,69 +303,137 @@ export function SetupStaging() {
   const chipRef = useRef<HTMLDivElement | null>(null)
   const [chip, setChip] = useState<SetupDragChip | null>(null)
 
-  // [Doc 03 §1 steps 2-7] The chip's lifecycle. The live layer is told the drag started (so it can
-  // compute every legal destination ONCE and light the board up), fed every pointer position (so
-  // the highlight tracks the same nearest-target search the drop will use), and handed the release
-  // position (so it can submit the matching candidate verbatim, or report an honest miss).
+  // [Doc 03 §1 steps 2-7 / doc 04 §2] The chip's lifecycle. The live layer is told the drag
+  // started (so it can compute every legal destination ONCE and light the board up), fed every
+  // pointer position (so the highlight tracks the same nearest-target search the drop will use),
+  // and handed the release position (so it can submit/record verbatim, or report an honest miss).
+  // `downX`/`downY` are the ORIGINATING pointerdown position — needed only to tell a z-axis
+  // "click to cancel" (doc 04 §2 step 5) from a genuine drag; every other kind ignores them.
   //
   // [Doc 03 §1 step 2 — "pointerdown on a staged planet starts a DOM drag (imperative floating
   // chip)"] The begin/track calls below are 'setupPlanet'/'setupBase' only — see this file's header
   // for why. 'setupUnit'/'setupTransport' (Stream C, doc 05 §4) get REAL release handling below —
   // resolve the drop via `resolveSceneDropTarget`, then either commit (assign / choose the
   // transport route) or, on a miss, unassign (doc 05 §1 step 5's "back to the staging area").
-  const startDrag = useCallback((next: SetupDragChip, clientX: number, clientY: number) => {
-    setChip(next)
-    moveChipTo(chipRef.current, clientX, clientY)
-    if (next.kind === 'setupUnit') {
-      useSetupForcesDragStore.getState().setActive({ kind: 'unit', rosterIndex: next.rosterIndex! })
-    } else if (next.kind === 'setupTransport') {
-      useSetupForcesDragStore.getState().setActive({ kind: 'transport' })
-    }
-
-    if (next.kind === 'setupBase') beginSetupBaseDrag()
-    else if (next.kind === 'setupPlanet') beginSetupPlanetDrag(next.id)
-    trackSetupPlacementPointer(clientX, clientY)
-
-    const onMove = (ev: PointerEvent) => {
-      moveChipTo(chipRef.current, ev.clientX, ev.clientY)
-      trackSetupPlacementPointer(ev.clientX, ev.clientY)
-    }
-    const onUp = (ev: PointerEvent) => {
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-      setChip(null)
-      useSetupForcesDragStore.getState().setActive(null)
-
-      if (next.kind === 'setupUnit' || next.kind === 'setupTransport') {
-        if (!liveModeActive()) return
-        const resolution = resolveSceneDropTarget({ kind: next.kind, id: next.id }, ev.clientX, ev.clientY)
-        if (resolution) {
-          resolution.target.onDrop({ kind: next.kind, id: next.id })
-        } else if (next.kind === 'setupUnit') {
-          unassignSetupUnit(next.rosterIndex!)
-        } else {
-          unassignSetupTransport()
-        }
-        return
+  // 'setupZAxis' (Stream B, doc 04 §2) gets its own begin/track/release pair, plus the
+  // click-vs-drag check below that lets a click on an already-half-placed route cancel it.
+  //
+  // Every branch below tests `next.kind` EXPLICITLY — no bare `else` is allowed to silently
+  // capture a kind it wasn't written for (an earlier merge of this file hit exactly that bug).
+  const startDrag = useCallback(
+    (next: SetupDragChip, clientX: number, clientY: number, downX: number, downY: number) => {
+      setChip(next)
+      moveChipTo(chipRef.current, clientX, clientY)
+      if (next.kind === 'setupUnit') {
+        useSetupForcesDragStore.getState().setActive({ kind: 'unit', rosterIndex: next.rosterIndex! })
+      } else if (next.kind === 'setupTransport') {
+        useSetupForcesDragStore.getState().setActive({ kind: 'transport' })
       }
-      // Resolves the release against the registered scene drop targets and either submits or
-      // reports a miss — NEVER a silent snap-back (doc 03 §1 step 7).
-      releaseSetupPlacementDrag(ev.clientX, ev.clientY)
-    }
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp)
-  }, [])
+
+      if (next.kind === 'setupZAxis') {
+        beginSetupZAxisDrag()
+        trackSetupZAxisPointer(clientX, clientY)
+      } else {
+        if (next.kind === 'setupBase') beginSetupBaseDrag()
+        else if (next.kind === 'setupPlanet') beginSetupPlanetDrag(next.id)
+        trackSetupPlacementPointer(clientX, clientY)
+      }
+
+      const onMove = (ev: PointerEvent) => {
+        moveChipTo(chipRef.current, ev.clientX, ev.clientY)
+        if (next.kind === 'setupZAxis') trackSetupZAxisPointer(ev.clientX, ev.clientY)
+        else trackSetupPlacementPointer(ev.clientX, ev.clientY)
+      }
+      const onUp = (ev: PointerEvent) => {
+        window.removeEventListener('pointermove', onMove)
+        window.removeEventListener('pointerup', onUp)
+        setChip(null)
+        useSetupForcesDragStore.getState().setActive(null)
+
+        if (next.kind === 'setupUnit' || next.kind === 'setupTransport') {
+          if (!liveModeActive()) return
+          const resolution = resolveSceneDropTarget({ kind: next.kind, id: next.id }, ev.clientX, ev.clientY)
+          if (resolution) {
+            resolution.target.onDrop({ kind: next.kind, id: next.id })
+          } else if (next.kind === 'setupUnit') {
+            unassignSetupUnit(next.rosterIndex!)
+          } else {
+            unassignSetupTransport()
+          }
+          return
+        }
+
+        if (next.kind === 'setupZAxis') {
+          const travel = Math.hypot(ev.clientX - downX, ev.clientY - downY)
+          if (travel <= CLICK_TRAVEL_THRESHOLD_PX && useSetupPlacementStore.getState().zAxisMajorEnd) {
+            // A CLICK (not a drag) while a major end is already chosen (doc 04 §2 step 5): cancel
+            // the choice rather than resolve a drop. `beginSetupZAxisDrag` already started a drag
+            // above (every pointerdown does, regardless of whether it turns out to be a click) —
+            // abandon THAT cleanly first, so nothing is left half-registered.
+            cancelSetupZAxisDrag()
+            cancelSetupZAxisChoice()
+            return
+          }
+          // Resolves the release against the registered scene drop targets and either records the
+          // major end / submits the minor end, or reports a miss — NEVER a silent snap-back.
+          releaseSetupZAxisDrag(ev.clientX, ev.clientY)
+          return
+        }
+
+        // Only 'setupPlanet'/'setupBase' remain here (every other kind returned above). Resolves
+        // the release against the registered scene drop targets and either submits or reports a
+        // miss — NEVER a silent snap-back (doc 03 §1 step 7).
+        releaseSetupPlacementDrag(ev.clientX, ev.clientY)
+      }
+      window.addEventListener('pointermove', onMove)
+      window.addEventListener('pointerup', onUp)
+    },
+    [],
+  )
 
   // Safety net: a staging area that unmounts mid-drag (the step advanced under the player's hand)
-  // must not leave the store believing a drag is still running — the ghosts would stay registered
-  // with no chip to release them. Sends nothing; a cancel is not a miss.
-  useEffect(() => () => cancelSetupPlacementDrag(), [])
+  // must not leave the store believing a drag is still running — the ghosts/endpoints would stay
+  // registered with no chip to release them. Sends nothing; a cancel is not a miss. The whole
+  // staging area disappearing also means the z-axis half-placed CHOICE (not just the drag) can no
+  // longer be acted on here — `cancelSetupZAxisChoice` clears it so a stray marker never survives
+  // the player leaving the step entirely (mirrors `noteSetupStep`'s own step-change clear, doc 04
+  // §2, for the one case a step change doesn't cover: the Setup phase itself ending).
+  useEffect(
+    () => () => {
+      cancelSetupPlacementDrag()
+      cancelSetupZAxisDrag()
+      cancelSetupZAxisChoice()
+    },
+    [],
+  )
+
+  // [Doc 04 §2] "Cleared on any re-seed that changes the setup step" — `noteSetupStep` is a no-op
+  // unless the step it observes differs from the one last observed AND a major end is chosen, so
+  // this can run on every render where the step is known without needing to track "previous step"
+  // here too.
+  useEffect(() => {
+    if (frame) noteSetupStep(frame.step)
+    // `noteSetupStep` is itself a no-op unless the step actually differs from the one last
+    // observed, so depending on the whole (per-render-fresh) `frame` object — rather than
+    // memoizing just `frame.step` — costs nothing extra and keeps the dependency list honest.
+  }, [frame])
+
+  // Escape cancels a chosen (but not yet submitted) z-axis major end, independent of the Modal's
+  // own `dismissOnEscape={false}` (which governs the STAGING AREA's dismissal, not this gesture).
+  // A no-op when nothing is chosen (`cancelSetupZAxisChoice`'s own contract).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') cancelSetupZAxisChoice()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const onTilePointerDown = useCallback(
     (next: SetupDragChip, e: ReactPointerEvent<HTMLDivElement>) => {
       if (e.button !== 0) return
       e.stopPropagation()
-      startDrag(next, e.clientX, e.clientY)
+      startDrag(next, e.clientX, e.clientY, e.clientX, e.clientY)
     },
     [startDrag],
   )
@@ -331,7 +441,11 @@ export function SetupStaging() {
   if (!frame || !setupStepHasStagingRow(frame.step)) return null
 
   const items = setupStagingItems(
-    { step: frame.step, pendingBaseDecisionForMe: frame.pendingBaseDecisionForMe },
+    {
+      step: frame.step,
+      pendingBaseDecisionForMe: frame.pendingBaseDecisionForMe,
+      hasLegalZAxisRoute,
+    },
     planetsInHand,
     catalog,
     roster,
@@ -368,6 +482,9 @@ export function SetupStaging() {
                     onPointerDown={onTilePointerDown}
                   />
                 )
+              }
+              if (item.kind === 'zaxis') {
+                return <SetupZAxisTile key={itemKey(item)} onPointerDown={onTilePointerDown} />
               }
               return null
             })}

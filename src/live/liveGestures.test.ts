@@ -20,7 +20,14 @@ import { PLANET_ID_MAPPING } from './projection/planetIdMap'
 import { commandTypeNeedsConfirm } from './commandBridge'
 import {
   beginSetupPlanetDrag,
+  beginSetupZAxisDrag,
   cancelSetupPlacementDrag,
+  cancelSetupZAxisChoice,
+  cancelSetupZAxisDrag,
+  noteSetupStep,
+  releaseSetupZAxisDrag,
+  resolveSetupZAxisDrop,
+  trackSetupZAxisPointer,
   handleBaseClick,
   handleFactionCardClick,
   handleOrderStackClick,
@@ -67,7 +74,7 @@ import {
   useSetupPlacementStore,
 } from '../state/setupPlacementStore'
 import { setLiveCameraController } from './cameraRegistry'
-import { deriveGalaxyLayout } from './projection/galaxyLayout'
+import { deriveGalaxyLayout, zAxisSnapId } from './projection/galaxyLayout'
 import { GRID_SPACING } from '../scene/constants'
 import { useChooserStore } from './hud/chooserStore'
 import { useRetreatPickerStore } from './hud/retreatPickerStore'
@@ -3230,5 +3237,325 @@ describe('submitStartingForces — the gesture-owned starting-forces Confirm sub
     await Promise.resolve()
 
     expect(submit).not.toHaveBeenCalled()
+  })
+})
+
+// ── Iteration 7, Stream B: the z-axis route — two placements, one command (doc 04, B.7) ────────
+//
+// Doc 04 §6's four required assertions, run end to end through the real machinery (a real camera,
+// real registered `uiStore` drop targets, the real `resolveSceneDropTarget` search) exactly like
+// the planet-drag suite above: a two-drop sequence submits exactly one command, verbatim; a single
+// drop submits nothing; the half-placed state clears on a setup-step change; and clearing
+// mid-gesture (Escape / re-clicking the tile) returns to the major-end highlight set.
+
+/** `PlaceZAxisRoute`, in ENGINE ids (the wire's own frame) — see `setupZAxis.test.ts`'s identical
+ *  helper for why tarsonis/braken/vyctor_v (-> vyctorv on the ui side). */
+const pzr = (majorPlanet: string, majorSide: string, minorPlanet: string, minorSide: string) =>
+  cmd({
+    '@type': 'PlaceZAxisRoute',
+    player: 'p1',
+    majorEnd: { planet: majorPlanet, side: majorSide },
+    minorEnd: { planet: minorPlanet, side: minorSide },
+  })
+
+/** Register one `DropTarget` per CURRENT `zAxisEndpoints` entry, at a distinct world position (so
+ *  an `identityCamera()` release at `(i * 10, 0)` lands unambiguously on the i-th one), with
+ *  `onDrop` wired exactly as `SetupPlacementLayer.tsx` wires it: `resolveSetupZAxisDrop(endpoint)`,
+ *  closed over that ONE endpoint. */
+function registerZAxisTargets(): string[] {
+  // Clear whatever a PRIOR call registered first — `SetupPlacementLayer.tsx` re-renders its
+  // targets from the CURRENT `zAxisEndpoints` on every drag, so a stale major-endpoint target
+  // must not still answer the second drag's minor-endpoint search.
+  for (const id of Object.keys(useUiStore.getState().dropTargets)) {
+    useUiStore.getState().unregisterDropTarget(id)
+  }
+  const ids: string[] = []
+  useSetupPlacementStore.getState().zAxisEndpoints.forEach((e, i) => {
+    const id = zAxisSnapId(e.uiPlanetId, e.direction)
+    ids.push(id)
+    useUiStore.getState().registerDropTarget({
+      id,
+      kind: 'slot',
+      worldAnchor: { x: i * 10, y: 0, z: 0 },
+      accepts: (p) => p.kind === 'setupZAxis',
+      onDrop: () => resolveSetupZAxisDrop(e),
+    })
+  })
+  return ids
+}
+
+describe('Setup z-axis placement — begin/track/release (Iteration 7, doc 04)', () => {
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    useSetupPlacementStore.getState().endDrag()
+    useSetupPlacementStore.getState().setZAxisMajorEnd(null)
+    for (const id of Object.keys(useUiStore.getState().dropTargets)) {
+      useUiStore.getState().unregisterDropTarget(id)
+    }
+    setLiveCameraController(identityCamera())
+    setLiveSession(null)
+  })
+
+  it('lights up every distinct MAJOR endpoint the moment the drag starts', () => {
+    useLiveStore.getState().setProjection({} as WirePlayerView, index())
+    useLiveStore.getState().setLegal(
+      [pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'), pzr('tarsonis', 'SOUTH', 'braken', 'WEST')],
+      1,
+      'p1',
+    )
+
+    beginSetupZAxisDrag()
+
+    const { dragging, zAxisEndpoints, zAxisMajorEnd } = useSetupPlacementStore.getState()
+    expect(dragging).toEqual({ kind: 'setupZAxis', id: 'zaxis' })
+    expect(zAxisEndpoints).toEqual([{ uiPlanetId: 'tarsonis', direction: 'D' }]) // deduped
+    expect(zAxisMajorEnd).toBeNull()
+  })
+
+  it('the FIRST drop records the major end locally, sends nothing, and clears the drag', async () => {
+    const { submit } = recordingSession({ ok: true } as SubmitResult)
+    useLiveStore.getState().setProjection({} as WirePlayerView, index())
+    useLiveStore.getState().setLegal(
+      [pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'), pzr('tarsonis', 'SOUTH', 'braken', 'WEST')],
+      1,
+      'p1',
+    )
+
+    beginSetupZAxisDrag()
+    registerZAxisTargets()
+    releaseSetupZAxisDrag(0, 0) // the (only) major endpoint's world anchor
+    await Promise.resolve()
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useSetupPlacementStore.getState().zAxisMajorEnd).toEqual({
+      uiPlanetId: 'tarsonis',
+      direction: 'D',
+    })
+    // The drag itself is over — a NEW drag must be started for the second drop.
+    expect(useSetupPlacementStore.getState().dragging).toBeNull()
+  })
+
+  it('a fresh drag after the major end is chosen highlights MINOR endpoints, never the major one again', () => {
+    useLiveStore.getState().setProjection({} as WirePlayerView, index())
+    useLiveStore.getState().setLegal(
+      [pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'), pzr('tarsonis', 'SOUTH', 'braken', 'WEST')],
+      1,
+      'p1',
+    )
+    beginSetupZAxisDrag()
+    registerZAxisTargets()
+    releaseSetupZAxisDrag(0, 0)
+
+    beginSetupZAxisDrag() // the second drag
+    expect(useSetupPlacementStore.getState().zAxisEndpoints).toEqual([
+      { uiPlanetId: 'vyctorv', direction: 'R' },
+      { uiPlanetId: 'braken', direction: 'L' },
+    ])
+  })
+
+  it('the SECOND drop resolves to exactly one candidate and submits it verbatim', async () => {
+    const { session, submit } = recordingSession({ ok: true } as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setProjection({} as WirePlayerView, index())
+    const offered = pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST')
+    const decoy = pzr('tarsonis', 'SOUTH', 'braken', 'WEST')
+    useLiveStore.getState().setLegal([offered, decoy], 1, 'p1')
+
+    beginSetupZAxisDrag()
+    registerZAxisTargets()
+    releaseSetupZAxisDrag(0, 0) // major: tarsonis/D
+
+    beginSetupZAxisDrag()
+    registerZAxisTargets()
+    // The two minor endpoints land at x=0 (vyctorv) and x=10 (braken) — release on the first.
+    releaseSetupZAxisDrag(0, 0)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(offered) // VERBATIM
+    // Cleared once the submit RESOLVES (decision D6's lifecycle rule, mirrored).
+    expect(useSetupPlacementStore.getState().zAxisMajorEnd).toBeNull()
+  })
+
+  it('a single drop (major only) submits nothing — the doc 04 §6 baseline', () => {
+    const { submit } = recordingSession({ ok: true } as SubmitResult)
+    useLiveStore.getState().setProjection({} as WirePlayerView, index())
+    useLiveStore.getState().setLegal([pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST')], 1, 'p1')
+
+    beginSetupZAxisDrag()
+    registerZAxisTargets()
+    releaseSetupZAxisDrag(0, 0)
+
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('more than one surviving candidate opens the shared chooser rather than picking arbitrarily', async () => {
+    const { session, submit } = recordingSession({ ok: true } as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setProjection({} as WirePlayerView, index())
+    // Two structurally-identical candidates for the same (major, minor) pair — "shouldn't happen"
+    // server-side (doc 04 §3) but the client must not pick arbitrarily if it ever does.
+    const dupA = pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST')
+    const dupB = pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST')
+    useLiveStore.getState().setLegal([dupA, dupB], 1, 'p1')
+
+    beginSetupZAxisDrag()
+    registerZAxisTargets()
+    releaseSetupZAxisDrag(0, 0) // major
+
+    beginSetupZAxisDrag()
+    registerZAxisTargets()
+    releaseSetupZAxisDrag(0, 0) // minor -> 2 candidates
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useChooserStore.getState().request?.candidates).toHaveLength(2)
+    // The half-placed state is retired the moment the chooser takes over.
+    expect(useSetupPlacementStore.getState().zAxisMajorEnd).toBeNull()
+  })
+
+  it('zero candidates: sends nothing and reports an honest miss, never a silent snap-back', () => {
+    const { submit } = recordingSession({ ok: true } as SubmitResult)
+    useLiveStore.getState().setProjection({} as WirePlayerView, index())
+    useLiveStore.getState().setLegal([], 1, 'p1') // not my turn / GAL-BG-120
+
+    beginSetupZAxisDrag()
+    expect(useSetupPlacementStore.getState().zAxisEndpoints).toEqual([])
+    releaseSetupZAxisDrag(0, 0)
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('a release far from every endpoint misses — the highlight can never promise what the drop refuses', () => {
+    const { submit } = recordingSession({ ok: true } as SubmitResult)
+    useLiveStore.getState().setProjection({} as WirePlayerView, index())
+    useLiveStore.getState().setLegal([pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST')], 1, 'p1')
+
+    beginSetupZAxisDrag()
+    registerZAxisTargets()
+    releaseSetupZAxisDrag(9999, 9999)
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('hoveredIndex is resolved by the SAME search the drop uses', () => {
+    useLiveStore.getState().setProjection({} as WirePlayerView, index())
+    useLiveStore.getState().setLegal(
+      [pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'), pzr('braken', 'NORTH', 'halcyon', 'SOUTH')],
+      1,
+      'p1',
+    )
+
+    beginSetupZAxisDrag()
+    registerZAxisTargets()
+
+    trackSetupZAxisPointer(10, 0) // the second endpoint's world anchor
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(1)
+
+    trackSetupZAxisPointer(9999, 9999)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBeNull()
+  })
+
+  it('Escape / re-clicking the tile (cancelSetupZAxisChoice) clears the half-placed state and returns to the major-end highlight', () => {
+    useLiveStore.getState().setProjection({} as WirePlayerView, index())
+    useLiveStore.getState().setLegal(
+      [pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'), pzr('tarsonis', 'SOUTH', 'braken', 'WEST')],
+      1,
+      'p1',
+    )
+    beginSetupZAxisDrag()
+    registerZAxisTargets()
+    releaseSetupZAxisDrag(0, 0) // major chosen
+    expect(useSetupPlacementStore.getState().zAxisMajorEnd).not.toBeNull()
+
+    cancelSetupZAxisChoice()
+    expect(useSetupPlacementStore.getState().zAxisMajorEnd).toBeNull()
+
+    // The NEXT drag highlights major endpoints again — "returns to step 2" (doc 04 §2 step 5).
+    beginSetupZAxisDrag()
+    expect(useSetupPlacementStore.getState().zAxisEndpoints).toEqual([
+      { uiPlanetId: 'tarsonis', direction: 'D' },
+    ])
+  })
+
+  it('cancelSetupZAxisChoice is a no-op when nothing is chosen yet', () => {
+    cancelSetupZAxisChoice()
+    expect(useSetupPlacementStore.getState().zAxisMajorEnd).toBeNull()
+  })
+
+  it('noteSetupStep clears a stale major end on a setup-step change, and leaves it alone otherwise', () => {
+    useSetupPlacementStore.getState().setZAxisMajorEnd({ uiPlanetId: 'tarsonis', direction: 'D' })
+
+    // Seed the "last observed step" — mirrors the very first render's own observation, which can
+    // never itself look like a change.
+    noteSetupStep('PLACE_Z_AXIS_ROUTES')
+    expect(useSetupPlacementStore.getState().zAxisMajorEnd).not.toBeNull()
+
+    // Same step again: no-op.
+    noteSetupStep('PLACE_Z_AXIS_ROUTES')
+    expect(useSetupPlacementStore.getState().zAxisMajorEnd).not.toBeNull()
+
+    // The step actually moved on (the happy path, or GAL-BG-120's "route returned to the box"):
+    // the half-placed state is now stale and must clear.
+    noteSetupStep('PLACE_STARTING_FORCES')
+    expect(useSetupPlacementStore.getState().zAxisMajorEnd).toBeNull()
+  })
+
+  it('noteSetupStep does nothing when no major end is chosen', () => {
+    useSetupPlacementStore.getState().setZAxisMajorEnd(null)
+    noteSetupStep('PLACE_Z_AXIS_ROUTES')
+    noteSetupStep('PLACE_STARTING_FORCES')
+    expect(useSetupPlacementStore.getState().zAxisMajorEnd).toBeNull()
+  })
+
+  it('cancelSetupZAxisDrag abandons the gesture without sending or reporting anything, and leaves a chosen major end alone', () => {
+    const { submit } = recordingSession({ ok: true } as SubmitResult)
+    useLiveStore.getState().setProjection({} as WirePlayerView, index())
+    useLiveStore.getState().setLegal([pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST')], 1, 'p1')
+
+    beginSetupZAxisDrag()
+    registerZAxisTargets()
+    releaseSetupZAxisDrag(0, 0) // major chosen
+
+    beginSetupZAxisDrag() // second drag starts...
+    cancelSetupZAxisDrag() // ...but is abandoned (e.g. the staging area unmounted mid-drag)
+
+    expect(useSetupPlacementStore.getState().dragging).toBeNull()
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts).toEqual([])
+    // The CHOICE survives a cancelled drag — only the drag itself is abandoned.
+    expect(useSetupPlacementStore.getState().zAxisMajorEnd).not.toBeNull()
+  })
+
+  it('is inert outside live mode — no endpoints, no submit, no toast', () => {
+    const { submit } = recordingSession({ ok: true } as SubmitResult)
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: false })
+    useLiveStore.getState().setProjection({} as WirePlayerView, index())
+    useLiveStore.getState().setLegal([pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST')], 1, 'p1')
+
+    beginSetupZAxisDrag()
+    expect(useSetupPlacementStore.getState().zAxisEndpoints).toEqual([])
+    releaseSetupZAxisDrag(0, 0)
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts).toEqual([])
+  })
+
+  it('a setupPlanet payload never reaches the z-axis endpoint targets', () => {
+    useLiveStore.getState().setProjection({} as WirePlayerView, index())
+    useLiveStore.getState().setLegal([pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST')], 1, 'p1')
+
+    beginSetupZAxisDrag()
+    const ids = registerZAxisTargets()
+    const target = useUiStore.getState().dropTargets[ids[0]!]!
+
+    expect(target.accepts({ kind: 'setupPlanet', id: 'tarsonis' })).toBe(false)
+    expect(target.accepts({ kind: 'setupBase', id: 'base' })).toBe(false)
+    expect(target.accepts({ kind: 'setupZAxis', id: 'zaxis' })).toBe(true)
   })
 })

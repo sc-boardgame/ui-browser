@@ -673,3 +673,19 @@ export function useStartingForcesConfirm(): StartingForcesConfirmInfo {
   }
   return { visible: true, placedCount: placed.size, totalCount, candidate }
 }
+
+/**
+ * [Doc 04 §5, milestone B.7] Whether at least one `PlaceZAxisRoute` is legal for me right now —
+ * `setupStagingModel.ts`'s `SetupStagingContext.hasLegalZAxisRoute`, computed here (never inside
+ * `hud/**`, which may not import `sc-console/core`). A plain presence-check over the cached
+ * `legal` set, the same shape `useChoosableFactions` uses per faction — see that hook for why an
+ * empty set can never be told apart from "not my turn" from the client (decision D1), which is
+ * exactly the property this hook needs: `GAL-BG-120`'s "route returned to the box" and "it isn't
+ * my turn yet" both resolve to `false` here, honestly, with no guess in between.
+ */
+export function useHasLegalZAxisRoute(): boolean {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  if (!live || !legal) return false
+  return legal.some((c) => c['@type'] === 'PlaceZAxisRoute')
+}
