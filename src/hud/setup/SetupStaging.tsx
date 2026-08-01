@@ -30,7 +30,8 @@
  * `ConfirmModal.tsx`'s `CONFIRM_PLACEMENT` established for true centring
  * (`Modal.tsx`'s `ModalPlacement.transform`).
  *
- * ── Drag START only (this milestone, B.2 — do not add drop handling here) ─────────────────────
+ * ── Drag START only for 'setupPlanet'/'setupBase' (milestone B.2 — Stream B's own later
+ *    milestones own their drop handling, do not add it here) ─────────────────────────────────
  * `pointerdown` on a tile begins an imperative DOM drag: a floating chip that follows the pointer
  * via `style.transform` on every `pointermove` (never React state per move — hookup guide §1.8),
  * mirroring `BuildDragContext.tsx`'s `moveGhostTo`. The chip is rendered as a SIBLING of `<Modal>`
@@ -38,11 +39,27 @@
  * `transform: translateX(-50%)` is applied to `.hud-modal` itself, and a `position: fixed`
  * descendant of a `transform`ed ancestor is positioned relative to THAT ancestor, not the
  * viewport (the exact reason `BuildDragContext`'s own ghost is a sibling of its `<Modal>`s, not a
- * child of either). `pointerup` simply ends the drag — no raycast, no scene `DropTarget` search, no
- * command. The scene-side drop targets, candidate highlighting, and submit path (doc 03 §4/§5 for
- * the planet, §6 for the base) are ALL later milestones other agents own; this component only
- * proves the right `DragKind`/payload leaves the staging tile. Per the task brief: do not build the
- * drop machinery here.
+ * child of either). For `'setupPlanet'`/`'setupBase'`, `pointerup` simply ends the drag — no
+ * raycast, no scene `DropTarget` search, no command; the scene-side drop targets, candidate
+ * highlighting, and submit path for those two kinds (doc 03 §4/§5 for the planet, §6 for the base)
+ * are Stream B's own later milestones, not built here.
+ *
+ * ── Drag RELEASE for 'setupUnit'/'setupTransport' (Iteration 7, Stream C, milestone C.4, doc 05
+ *    §1/§4) ─────────────────────────────────────────────────────────────────────────────────────
+ * These two DO get real release handling, added in this same `onUp` closure (branching on
+ * `next.kind` before Stream B's "always a snap-back" fallback below runs): `resolveSceneDropTarget`
+ * (`live/sceneDrop.ts`) resolves the release against the registered `AreaMarkers`/`RouteMarkers`
+ * drop targets, whose `onDrop` mutates `startingForcesStore` directly (`assign`/
+ * `setTransportRoute`) — no command is ever submitted from a single drop (doc 05 §1: "compose
+ * locally, submit once"; the ONE submit is the Commands-bar Confirm row). A MISS (no accepting
+ * target in range) `unassign`s the roster index / clears the transport route instead of a silent
+ * no-op — doc 05 §1 step 5's "back to the staging area" — which is sound because the staging tile
+ * for a placed unit/transport is NEVER removed from the list (`setupStagingModel.ts`'s own header),
+ * so "returned to staging" needs no special-case rendering, only the local-state reset.
+ * `useSetupForcesDragStore` (a plain scalar, mirrors `buildDragStore.ts`) records which
+ * kind/rosterIndex is in flight so `AreaMarkers`/`RouteMarkers` can reactively ring-highlight legal
+ * targets while the drag is over the scene (`liveReact.ts`'s `useSetupUnitDropHighlight`/
+ * `useSetupTransportDropHighlight`).
  *
  * ── Planet art (doc 03 §3) ──────────────────────────────────────────────────────────────────────
  * `item.art` (resolved in `setupStagingModel.ts` from `Catalog.planetsMeta` — see that module's
@@ -62,6 +79,13 @@ import { useSetupFrame } from '../../live/liveReact'
 import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
 import { setupStagingItems, setupStepHasStagingRow } from './setupStagingModel'
 import type { StagingItem } from './setupStagingModel'
+// [Iteration 7, Stream C, doc 05 §1/§4] Own imports for the roster/transport rows' drag+drop —
+// added ADDITIVELY alongside Stream B's own imports above; nothing above this line is touched.
+import { useStartingForcesLifecycle, useStartingForcesRoster } from '../../live/liveReact'
+import { useStartingForcesStore } from '../../state/startingForcesStore'
+import { useSetupForcesDragStore } from '../../live/setupForcesDragStore'
+import { resolveSceneDropTarget } from '../../live/sceneDrop'
+import { liveModeActive, unassignSetupTransport, unassignSetupUnit } from '../../live/liveGestures'
 import './SetupStaging.css'
 
 const SETUP_STAGING_PLACEMENT: ModalPlacement = {
@@ -72,13 +96,18 @@ const SETUP_STAGING_PLACEMENT: ModalPlacement = {
   height: 'auto',
 }
 
-/** The floating chip's payload — the two `DragKind`s this milestone actually starts a drag for
- *  (`'setupZAxis'`/`'setupUnit'`/`'setupTransport'` are declared in `scene/dnd/types.ts` /
- *  `state/uiStore.ts` per doc 03 §2, but have no producing tile until B.7/C land). */
+/** The floating chip's payload. `'setupPlanet'`/`'setupBase'` are Stream B's own (doc 03, milestone
+ *  B.2); `'setupUnit'`/`'setupTransport'` are Stream C's (doc 05, milestone C.4) — the last
+ *  remaining declared-but-unproduced kind, `'setupZAxis'`, is Stream B's own later milestone
+ *  (doc 04, B.7). `rosterIndex` is set only for `'setupUnit'` (carried as the payload's plain
+ *  string `id` too — `liveGestures.ts`'s starting-forces section recovers it via `Number(p.id)` —
+ *  kept here as well, typed, so THIS file's own release handler never has to re-parse its own
+ *  chip's id back into a number). */
 interface SetupDragChip {
-  kind: 'setupPlanet' | 'setupBase'
+  kind: 'setupPlanet' | 'setupBase' | 'setupUnit' | 'setupTransport'
   id: string
   label: string
+  rosterIndex?: number
 }
 
 function moveChipTo(el: HTMLDivElement | null, clientX: number, clientY: number): void {
@@ -155,27 +184,107 @@ function SetupStagingTile({
   )
 }
 
+/**
+ * [Iteration 7, Stream C, doc 05 §1] A roster-unit or the one transport tile — the `'unit'`/
+ * `'transport'` sibling of `SetupStagingTile` above, kept as its own component (rather than
+ * widening that one's switch) so Stream B's concurrent edits to the planet/base tile never collide
+ * with this one at the statement level (doc 06 §2.1's collision discipline, applied here even
+ * though this file isn't on that table's list — see the task brief for why it still applies).
+ *
+ * `placed` (whether this roster index already has an in-progress board assignment, or — for the
+ * transport — whether a route is already chosen) only dims the tile; it stays fully draggable
+ * (`setupStagingModel.ts`'s own header explains why nothing is ever removed from this list).
+ */
+function RosterOrTransportTile({
+  item,
+  placed,
+  onPointerDown,
+}: {
+  item: Extract<StagingItem, { kind: 'unit' | 'transport' }>
+  placed: boolean
+  onPointerDown: (chip: SetupDragChip, e: ReactPointerEvent<HTMLDivElement>) => void
+}) {
+  const className = `setup-staging__tile setup-staging__tile--${item.kind}${placed ? ' setup-staging__tile--placed' : ''}`
+  if (item.kind === 'transport') {
+    return (
+      <div
+        className={className}
+        onPointerDown={(e) => onPointerDown({ kind: 'setupTransport', id: 'transport', label: 'Transport' }, e)}
+      >
+        <span className="setup-staging__tile-label">Transport</span>
+        {placed && <span className="setup-staging__tile-badge">placed</span>}
+      </div>
+    )
+  }
+  const chip: SetupDragChip = {
+    kind: 'setupUnit',
+    id: String(item.rosterIndex),
+    label: item.label,
+    rosterIndex: item.rosterIndex,
+  }
+  return (
+    <div className={className} onPointerDown={(e) => onPointerDown(chip, e)}>
+      <span className="setup-staging__tile-label">{item.label}</span>
+      {placed && <span className="setup-staging__tile-badge">placed</span>}
+    </div>
+  )
+}
+
 export function SetupStaging() {
   const frame = useSetupFrame()
   const planetsInHand = useGameStore((s) => s.localPlayer.planetsInHand ?? [])
   const catalog = useGameStore((s) => s.catalog)
 
+  // [Iteration 7, Stream C, doc 05 §2/§3] The roster + this store's own in-progress placement —
+  // see this file's own new import block for why these live alongside Stream B's planet/base
+  // reads rather than in a second component (D5: ONE staging area, one lifecycle owner).
+  const roster = useStartingForcesRoster()
+  const placedRosterIndexes = useStartingForcesStore((s) => s.placed)
+  const transportUiRoute = useStartingForcesStore((s) => s.transportUiRoute)
+  // Always mounted (this component is unconditional), so the seed/clear lifecycle is always
+  // observing every step transition — see the hook's own doc comment (`live/liveReact.ts`).
+  useStartingForcesLifecycle()
+
   const chipRef = useRef<HTMLDivElement | null>(null)
   const [chip, setChip] = useState<SetupDragChip | null>(null)
 
   // [Doc 03 §1 step 2 — "pointerdown on a staged planet starts a DOM drag (imperative floating
-  // chip)"] Drag START only; see this file's header for why the release below is a bare no-op.
+  // chip)"] Drag START only for 'setupPlanet'/'setupBase' — see this file's header for why the
+  // release below is a bare no-op FOR THOSE TWO KINDS (Stream B's own later milestones own their
+  // drop handling). 'setupUnit'/'setupTransport' (Stream C, doc 05 §4) get REAL release handling
+  // below — resolve the drop via `resolveSceneDropTarget`, then either commit (assign / choose the
+  // transport route) or, on a miss, unassign (doc 05 §1 step 5's "back to the staging area").
   const startDrag = useCallback((next: SetupDragChip, clientX: number, clientY: number) => {
     setChip(next)
     moveChipTo(chipRef.current, clientX, clientY)
+    if (next.kind === 'setupUnit') {
+      useSetupForcesDragStore.getState().setActive({ kind: 'unit', rosterIndex: next.rosterIndex! })
+    } else if (next.kind === 'setupTransport') {
+      useSetupForcesDragStore.getState().setActive({ kind: 'transport' })
+    }
 
     const onMove = (ev: PointerEvent) => moveChipTo(chipRef.current, ev.clientX, ev.clientY)
-    const onUp = () => {
+    const onUp = (ev: PointerEvent) => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       setChip(null)
-      // Drop handling (raycast, ghost highlight, submit) is a LATER milestone (doc 03 §4/§5/§6) —
-      // deliberately not built here. A release is always a plain snap-back this milestone.
+      useSetupForcesDragStore.getState().setActive(null)
+
+      if (next.kind === 'setupUnit' || next.kind === 'setupTransport') {
+        if (!liveModeActive()) return
+        const resolution = resolveSceneDropTarget({ kind: next.kind, id: next.id }, ev.clientX, ev.clientY)
+        if (resolution) {
+          resolution.target.onDrop({ kind: next.kind, id: next.id })
+        } else if (next.kind === 'setupUnit') {
+          unassignSetupUnit(next.rosterIndex!)
+        } else {
+          unassignSetupTransport()
+        }
+        return
+      }
+      // Drop handling for 'setupPlanet'/'setupBase' (raycast, ghost highlight, submit) is a
+      // LATER milestone (doc 03 §4/§5/§6) — deliberately not built here. A release is always a
+      // plain snap-back for those two kinds.
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
@@ -196,6 +305,7 @@ export function SetupStaging() {
     { step: frame.step, pendingBaseDecisionForMe: frame.pendingBaseDecisionForMe },
     planetsInHand,
     catalog,
+    roster,
   )
 
   return (
@@ -214,11 +324,24 @@ export function SetupStaging() {
           <h2 className="setup-staging__title">Staging</h2>
           <div className="setup-staging__tiles">
             {items.length === 0 && <p className="setup-staging__hint">Nothing to place yet</p>}
-            {items.map((item) =>
-              item.kind === 'planet' || item.kind === 'base' ? (
-                <SetupStagingTile key={itemKey(item)} item={item} onPointerDown={onTilePointerDown} />
-              ) : null,
-            )}
+            {items.map((item) => {
+              if (item.kind === 'planet' || item.kind === 'base') {
+                return <SetupStagingTile key={itemKey(item)} item={item} onPointerDown={onTilePointerDown} />
+              }
+              if (item.kind === 'unit' || item.kind === 'transport') {
+                const placed =
+                  item.kind === 'unit' ? placedRosterIndexes.has(item.rosterIndex) : transportUiRoute !== null
+                return (
+                  <RosterOrTransportTile
+                    key={itemKey(item)}
+                    item={item}
+                    placed={placed}
+                    onPointerDown={onTilePointerDown}
+                  />
+                )
+              }
+              return null
+            })}
           </div>
         </div>
       </Modal>

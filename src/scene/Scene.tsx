@@ -10,6 +10,9 @@ import { PlanetsLayer } from './map/PlanetsLayer'
 import { RouteMarkers } from './map/RouteMarkers'
 import { DragLayer } from './map/DragLayer'
 import { BuildPlacementLayer } from './map/BuildPlacementLayer'
+// [Iteration 7, Stream C, doc 05 §3] The in-progress starting-forces composition's provisional
+// board tokens. Renders nothing unless a Setup PlaceStartingForces draft is active.
+import { StartingForcesLayer } from './map/StartingForcesLayer'
 import { ConnectionsLayer } from './map/ConnectionsLayer'
 import { PlayBoundary } from './PlayBoundary'
 import { DEBUG_CONNECTIONS, SHOW_IN_SCENE_PLAY_BOUNDARY } from './sceneConstants'
@@ -35,6 +38,7 @@ export function Scene() {
           {/* [Iteration 4, item 5] The in-flight parking→map placement's real unit model. Renders
               nothing unless a placement drag is running. */}
           <BuildPlacementLayer />
+          <StartingForcesLayer />
           {DEBUG_CONNECTIONS && <ConnectionsLayer />}
           {SHOW_IN_SCENE_PLAY_BOUNDARY && <PlayBoundary />}
         </group>

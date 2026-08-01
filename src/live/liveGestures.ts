@@ -77,6 +77,12 @@ import type { ProjectionIndex } from './projection/projectView'
 import { useChooserStore, type ChooserExtraRow } from './hud/chooserStore'
 import { useRetreatPickerStore } from './hud/retreatPickerStore'
 import { toastLinesForOutcome, useLiveToastStore } from './hud/liveToasts'
+// [Iteration 7, Stream C, doc 05] Own import block, own section at the bottom of this file — added
+// ADDITIVELY per this file's append-only rule while Streams A/B edit concurrently; no existing
+// import line touched.
+import { matchStartingForces } from './commandBridge'
+import { areaAcceptsRosterUnit, basePlanetUiId, routeAcceptsTransport } from './setupForces'
+import { useStartingForcesStore } from '../state/startingForcesStore'
 
 /** Structural drag payload — typed here (not imported from `scene/dnd/types`) to keep the import
  *  boundary one-directional (`scene → live`). Matches the scene's `DragPayload` shape. */
@@ -1415,4 +1421,130 @@ export function submitDeclineStrategyChoice(): void {
   const { candidates } = matchDeclineStrategyChoice(legal)
   if (candidates.length === 0) return // belt-and-braces: the button is disabled in this case
   void submitAndReport(candidates[0]!)
+}
+
+// ── Setup: starting forces (Iteration 7, Stream C, doc 05 §4/§5/§6) ──────────────────────────
+//
+// Own section, own header, appended per this file's standing append-only rule (Streams A/B are
+// editing this file concurrently in sibling worktrees — never touch a neighbour's function).
+//
+// Two DOM→scene drops (a roster unit, the one transport — `hud/setup/SetupStaging.tsx` starts
+// them, `live/sceneDrop.ts`'s `resolveSceneDropTarget` resolves the release, `scene/map/
+// AreaMarkers.tsx`/`RouteMarkers.tsx` invoke the winning target's `onDrop` directly, doc 05 §4's
+// "the map gesture IS the editor"). NEITHER commits a command: every drop here only mutates
+// `startingForcesStore` (`assign`/`setTransportRoute`) — the ONLY submit in the whole gesture is
+// `submitStartingForces` below, fired once by the Commands-bar Confirm row.
+//
+// `rosterIndex` crosses the DOM→scene boundary as the drag payload's plain string `id`
+// (`String(rosterIndex)`, mirroring every other DOM→scene payload's `{kind, id}` shape) —
+// `Number(p.id)` recovers it at the two call sites (`AreaMarkers.tsx`).
+
+/**
+ * The player's current partial UNIT assignment as a `rosterIndex → areaIndex` map, EXCLUDING
+ * `excludeRosterIndex` (the roster index currently being dragged, if any) — the shape
+ * `areaAcceptsRosterUnit`/`routeAcceptsTransport` both take. Excluding the dragged index itself is
+ * what lets an ALREADY-placed unit be re-dragged to a new area without its own old placement
+ * blocking every candidate (doc 05 §1 step 5).
+ */
+function currentUnitPartial(excludeRosterIndex?: number): ReadonlyMap<number, number> {
+  const { placed, draft } = useStartingForcesStore.getState()
+  const partial = new Map<number, number>()
+  if (!draft) return partial
+  for (const i of placed) {
+    if (i === excludeRosterIndex) continue
+    partial.set(i, draft.unitAreaIndexes[i]!)
+  }
+  return partial
+}
+
+/** Whether area `(toUiPlanetId, toAreaIndex)` currently accepts a drop of roster index
+ *  `rosterIndex` — gated on the drop planet actually BEING the viewer's own base planet (doc 05
+ *  §2: the command carries no planet at all, so nothing else would catch a drop on the WRONG
+ *  planet's numerically-coincident area index — the same false-positive risk
+ *  `matchBuildUnitDrop`'s own doc comment names), then delegated to `areaAcceptsRosterUnit`'s
+ *  partial-consistency check. */
+export function liveAcceptsSetupUnitDrop(rosterIndex: number, toUiPlanetId: string, toAreaIndex: number): boolean {
+  if (!liveModeActive()) return false
+  const { legal, index, wireView } = useLiveStore.getState()
+  if (!legal || !index || !wireView) return false
+  if (!useStartingForcesStore.getState().draft) return false
+  if (basePlanetUiId(wireView) !== toUiPlanetId) return false
+  const uiRoute = useStartingForcesStore.getState().transportUiRoute
+  return areaAcceptsRosterUnit(legal, index, currentUnitPartial(rosterIndex), rosterIndex, toAreaIndex, uiRoute)
+}
+
+/** Commit a unit drop: record `rosterIndex → toAreaIndex` in `startingForcesStore` — no command is
+ *  submitted here (doc 05 §1: "compose locally, submit once"). Re-checks acceptance itself (never
+ *  trusts the caller), the same defensive shape `submitLiftBaseDrop`/`submitBuildDrop` use. */
+export function commitSetupUnitDrop(rosterIndex: number, toUiPlanetId: string, toAreaIndex: number): void {
+  if (!liveAcceptsSetupUnitDrop(rosterIndex, toUiPlanetId, toAreaIndex)) return
+  useStartingForcesStore.getState().assign(rosterIndex, toAreaIndex)
+}
+
+/** The `SetupStaging.tsx` drag-release MISS branch for a unit tile: "returned to staging" (doc 05
+ *  §1 step 5) is a plain `unassign` — the staging tile was never removed while placed (`hud/setup/
+ *  setupStagingModel.ts`'s own header explains why), so releasing off any legal target simply
+ *  drops the in-progress placement, nothing more. Harmless to call on an index that was never
+ *  placed (`startingForcesStore.unassign` is a no-op then). */
+export function unassignSetupUnit(rosterIndex: number): void {
+  useStartingForcesStore.getState().unassign(rosterIndex)
+}
+
+/** The transport's sibling of {@link liveAcceptsSetupUnitDrop} — no planet gate needed (a route
+ *  not connected to the base planet simply never appears as any candidate's `transportRoute`, doc
+ *  05 §4's "free bonus", see `routeAcceptsTransport`'s own doc comment). */
+export function liveAcceptsSetupTransportDrop(uiRouteId: string): boolean {
+  if (!liveModeActive()) return false
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) return false
+  if (!useStartingForcesStore.getState().draft) return false
+  return routeAcceptsTransport(legal, index, currentUnitPartial(), uiRouteId)
+}
+
+/** Commit a transport drop: resolve the wire `RouteId` via `ProjectionIndex.routeIdByUiRoute` and
+ *  record both halves in `startingForcesStore` — again, no command submitted here. */
+export function commitSetupTransportDrop(uiRouteId: string): void {
+  if (!liveAcceptsSetupTransportDrop(uiRouteId)) return
+  const { index } = useLiveStore.getState()
+  const routeId = index?.routeIdByUiRoute.get(uiRouteId) ?? null
+  useStartingForcesStore.getState().setTransportRoute(uiRouteId, routeId)
+}
+
+/** The transport tile's release-MISS branch — the `unassignSetupUnit` sibling. */
+export function unassignSetupTransport(): void {
+  useStartingForcesStore.getState().setTransportRoute(null, null)
+}
+
+/**
+ * The `StartingForcesConfirmRow`'s click handler (doc 05 §5): finds the ONE legal
+ * `PlaceStartingForces` that exactly matches the current draft (`matchStartingForces`) and submits
+ * THAT candidate, verbatim — never the draft itself (doc 05 §4's "submitting the server's own
+ * object keeps the 'only ever select, never construct' property literally true").
+ *
+ * Deliberately bypasses `submitAndReport` — `PlaceStartingForces` declares `editable: ['areaList']`
+ * so `submitAndReport` would otherwise hand it to the console's `pendingConfirm`/editor mailbox
+ * (doc 05 §4/§5), exactly the "two surfaces for one command" defect `submitStrategyChoice`'s own
+ * doc comment (this file, above) already explains for the Strategy family: the MAP gesture IS the
+ * editor here (drags driving the same `withAreaAssignment` a console editor would drive from
+ * number inputs), so routing a fully-composed assignment through the console editor so the player
+ * can retype the same array would be that exact defect again.
+ *
+ * On `{kind:'ok'}`, clears `startingForcesStore` (doc 05 §3's "Lifecycle": a successful submit is
+ * one of the two contexts that clears it). On rejection/error, the store is deliberately left
+ * untouched — doc 05 §6: "keep the whole local assignment intact… the player's work is the only
+ * thing they'd lose" — only the toast fires.
+ */
+export function submitStartingForces(): void {
+  const { legal } = useLiveStore.getState()
+  const draft = useStartingForcesStore.getState().draft
+  if (!legal || !draft) return
+  const { candidates } = matchStartingForces(legal, { draft })
+  if (candidates.length !== 1) return // belt-and-braces: the row is disabled in this case
+  const session = getLiveSession()
+  if (!session) return
+  void (async () => {
+    const outcome = await submitDirect(session, candidates[0]!)
+    reportOutcome(outcome)
+    if (outcome.kind === 'ok') useStartingForcesStore.getState().clear()
+  })()
 }
