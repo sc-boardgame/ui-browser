@@ -38,6 +38,7 @@ import type {
   LocalPlayerState,
   OrderSlot,
   PlanetArea,
+  PlanetInHand,
   PlanetState,
   PlayerSummary,
   PlayerView as UiPlayerView,
@@ -335,10 +336,37 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
   // see `ProjectionIndex.baseIdByUiBase`'s own doc comment.
   const baseIdByUiBase = new Map<string, BaseId>()
   const planets: PlanetState[] = []
+  // [Iteration 7, Stream 0, doc 01 §4 Gap 2] `wire.player`'s own drawn-and-unplaced planets,
+  // collected in the SAME loop below that already skips every held-in-hand planet for the map —
+  // no second traversal (the `resourceCardIdByUiId` precedent). See `LocalPlayerState
+  // .planetsInHand`'s own doc comment (`engine/types.ts`) for the full story.
+  const planetsInHand: PlanetInHand[] = []
 
   for (const entry of state.planets) {
     const planet = entry.value
-    if (planet.inPlayerHand != null) continue // held-in-hand planets are not map planets
+    if (planet.inPlayerHand != null) {
+      // A held-in-hand planet is never a MAP planet (no layout position exists for it yet) — but
+      // if it's MINE, the Setup staging area (doc 03) needs to render it, so it's recorded above
+      // before the `continue`. An opponent's held planet is simply not mine — skip with no
+      // further work, same as before this field existed.
+      if (planet.inPlayerHand === wire.player) {
+        const heldEngineId = planet.id
+        const heldUiId = engineToUiPlanetId(heldEngineId)
+        const heldManifest = heldUiId ? PLANET_MANIFEST_BY_ID.get(heldUiId) : undefined
+        // Unknown ui id ⇒ omitted, never defaulted — the SAME "never guess" policy
+        // `deriveGalaxyLayout` applies to an unknown route endpoint (and this loop's own
+        // `!uiId` skip a few lines below applies to a placed planet).
+        if (heldUiId && heldManifest) {
+          planetsInHand.push({
+            engineId: heldEngineId,
+            uiId: heldUiId,
+            areaCount: heldManifest.areaCount,
+            directions: heldManifest.directions,
+          })
+        }
+      }
+      continue // held-in-hand planets are not map planets
+    }
     const engineId = planet.id
     const uiId = engineToUiPlanetId(engineId)
     if (!uiId) continue // unknown planet — already a layout diagnostic; skip (never throw)
@@ -502,7 +530,16 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     ([a, b]) => [planetId(a), planetId(b)] as [ReturnType<typeof planetId>, ReturnType<typeof planetId>],
   )
 
-  const { localPlayer, resourceCardIdByUiId } = projectLocalPlayer(wire, catalog, playersById, planetsById)
+  const { localPlayer: localPlayerBase, resourceCardIdByUiId } = projectLocalPlayer(
+    wire,
+    catalog,
+    playersById,
+    planetsById,
+  )
+  // [Iteration 7, Stream 0, doc 01 §4 Gap 2] `planetsInHand` was collected in the planets loop
+  // ABOVE (which has `wire.player` directly), not inside `projectLocalPlayer` — merged in here
+  // rather than threading it through that helper's own parameter list for one field.
+  const localPlayer: LocalPlayerState = { ...localPlayerBase, planetsInHand }
 
   const view: UiPlayerView = {
     phase: phaseOf(wire),

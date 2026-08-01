@@ -36,6 +36,8 @@ import type {
   Catalog,
   CardDef,
   CardId,
+  Faction as UiFaction,
+  FactionStartingForces,
   ModuleCatalogEntry,
   PlanetMeta,
   Race,
@@ -453,6 +455,34 @@ function projectRaceBuildComponentCounts(catalog: CatalogIndex): Record<Race, Ra
   return result
 }
 
+/** The six base-game Faction identifiers, wire-side, in a stable iteration order — mirrors
+ *  `WIRE_RACES` above, used ONLY to build `Catalog.startingForces` (`Record<Faction, ...>`) so
+ *  all six keys are always present (the picker, doc 02, renders one card per faction regardless
+ *  of who has chosen — a partial record would silently drop a card). */
+const WIRE_FACTIONS: Faction[] = ['RAYNOR', 'MENGSK', 'KERRIGAN', 'OVERMIND', 'ALDARIS', 'TASSADAR']
+
+/**
+ * [Iteration 7, Stream 0, doc 01 §4 Gap 3 / §3.5] `Catalog.startingForces` — see that field's own
+ * doc comment (`engine/types.ts`) for the full sourcing story and the "`live/**` must not read
+ * this" rule. Reads `CatalogIndex.startingUnits`/`startingWorkers`/`startingTransports` for all
+ * SIX factions (never just the ones some player has chosen — the picker needs every card before
+ * anyone has). `workers`/`transports` degrade to `0` for a faction the running catalog didn't
+ * carry an entry for (mirrors `projectRaceBuildComponentCounts`'s `?? 0` above); `units` degrades
+ * to `[]` the same way `CatalogIndex.startingUnits` itself already does — never fabricated further
+ * than either degrade.
+ */
+function projectStartingForces(catalog: CatalogIndex): Record<UiFaction, FactionStartingForces> {
+  const result = {} as Record<UiFaction, FactionStartingForces>
+  for (const faction of WIRE_FACTIONS) {
+    result[faction] = {
+      units: catalog.startingUnits(faction),
+      workers: catalog.startingWorkers(faction) ?? 0,
+      transports: catalog.startingTransports(faction) ?? 0,
+    }
+  }
+  return result
+}
+
 export function projectCatalog(catalog: CatalogIndex): Catalog {
   const units: Record<string, UnitDef> = {}
   for (const u of catalog.raw.units ?? []) {
@@ -520,5 +550,6 @@ export function projectCatalog(catalog: CatalogIndex): Catalog {
     raceBuildComponentCounts: projectRaceBuildComponentCounts(catalog),
     technologyCardIds: technologyCardIdsByTechName(catalog),
     factionTechnologyCardIds: factionTechnologyCardIds(catalog),
+    startingForces: projectStartingForces(catalog),
   }
 }

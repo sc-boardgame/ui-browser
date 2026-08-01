@@ -189,6 +189,39 @@ export interface RaceBuildComponentCounts {
 }
 
 /**
+ * [Iteration 7, Stream 0, doc 01 §4 Gap 3] The six base-game Faction identifiers, mirrored locally
+ * — same convention `Race` (below) already follows — rather than imported from `sc-console/core`,
+ * so this frozen, `sc-console`-free contract stays importable by `hud/**` (hookup guide §4.1's
+ * boundary: `hud/**` may never import `sc-console/core`). Values are IDENTICAL to the wire
+ * `Faction` enum and to `src/state/factions.ts`'s own `Faction` type — that file's header explains
+ * why a THIRD copy exists there rather than an import: it can't import THIS file's `Faction`
+ * either, because `state/factions.ts` already imports `Race` FROM here, and this file must stay
+ * import-free (the "frozen contract" leaf of the dependency graph).
+ */
+export type Faction = 'RAYNOR' | 'MENGSK' | 'KERRIGAN' | 'OVERMIND' | 'ALDARIS' | 'TASSADAR'
+
+/**
+ * [Iteration 7, Stream 0, doc 01 §4 Gap 3 / §3.5] One faction's Setup starting-force data — the
+ * `GAL-BG-140`/`GAL-BG-150` roster/worker/transport grants the faction picker (doc 02) reads to
+ * render a card's "starting units / workers / transports" line. See `Catalog.startingForces`'s own
+ * doc comment for the full sourcing story and the `live/**` vs `hud/**` split.
+ */
+export interface FactionStartingForces {
+  /** Raw wire `UnitDefId` strings (`GAL-BG-140`'s roster, printed order) — NOT resolved to
+   *  printed names here; a consumer cross-references `Catalog.units[id].name` the same way every
+   *  other unit-id-keyed field in this file does. */
+  units: string[]
+  /** `GAL-BG-150`'s worker grant — 8 for every faction on the real catalog, read live rather than
+   *  hard-coded. */
+  workers: number
+  /** `GAL-BG-140`'s "single starting transport" count — 1 for every faction. Display-only: the
+   *  `PlaceStartingForces` command's bare `transportRoute` field already enforces "exactly one"
+   *  structurally, so nothing outside the picker card ever COUNTS this (see `Catalog
+   *  .startingForces`'s doc comment). */
+  transports: number
+}
+
+/**
  * One purchasable BUILDING option's catalog data (doc `09-build-overlay-step-flow.md` §3.1/§5) —
  * keyed in `Catalog.buildings` by its `BuildingDefId` (the SAME wire id
  * `PurchaseBuildingOrModule.upgrade.id`/`Upgrade.Building.id` carries), so a Buildings-page tile
@@ -335,6 +368,28 @@ export interface Catalog {
    * documents; both real producers always populate it in lockstep.
    */
   factionTechnologyCardIds?: Partial<Record<string, CardId[]>>
+  /**
+   * [Iteration 7, Stream 0, doc 01 §4 Gap 3 / §3.5] Per-faction Setup starting-force data, for ALL
+   * SIX factions — the faction picker (doc 02) renders every card before anyone has chosen a
+   * faction, and `hud/**` may not import `sc-console/core` to read the wire `CatalogIndex` itself
+   * for this (hookup guide §4.1's boundary). Source: `CatalogIndex.startingUnits`/
+   * `startingWorkers`/`startingTransports` (`ui-console/src/core/catalogIndex.ts:167,170,175`) —
+   * all three are real wire data (doc 01 §3.5's research, NOT a gap needing an upstream request).
+   *
+   * **`live/**` must NOT read this map** for the actual roster/placement gesture (doc 01 §3.5): it
+   * has direct access to `CatalogIndex.startingUnits` and to `sc-console/core`'s own
+   * `startingForcesRows`/`withAreaAssignment` (`setEditors.ts`) for composing/placing the real
+   * `PlaceStartingForces` command. This projection exists ONLY so the picker card (which cannot
+   * reach `CatalogIndex` at all) can display the three numbers/roster.
+   *
+   * `workers`/`transports` degrade to `0` for a faction the running catalog didn't carry an entry
+   * for (mirrors `CatalogIndex`'s own `undefined` degrade one step further into a display-safe
+   * default — never fabricated beyond that). Optional for the same pre-existing-test-compiles-
+   * unedited reason `technologyCardIds` documents above — the one real producer
+   * (`projectCatalog.ts`) always populates it live; mock mode never shows the picker (doc 02 is
+   * live-only), so mock fixtures never need it.
+   */
+  startingForces?: Record<Faction, FactionStartingForces>
 }
 
 // --- player-view subset (per-player redacted snapshot, GET /api/view) ---
@@ -418,6 +473,26 @@ export interface PlanetBase {
   id: string
   ownerId: PlayerId
   areaIndex?: number
+}
+
+/**
+ * [Iteration 7, Stream 0, doc 01 §4 Gap 2] One planet drawn (`GAL-BG-070`) and not yet placed —
+ * `LocalPlayerState.planetsInHand`'s entry shape. The map projection deliberately EXCLUDES a
+ * held-in-hand planet from `PlanetState` (`projectView.ts`'s `state.planets` loop `continue`s
+ * past every `inPlayerHand != null` entry — correct, it has no layout position yet) — this is the
+ * ONLY place a drawn planet is visible at all, for the Setup staging area (doc 03).
+ */
+export interface PlanetInHand {
+  /** The wire `PlanetId` string, unmapped — `commandBridge.ts`'s `matchPlacePlanet` (doc 03 §4)
+   *  needs this verbatim to name the planet in a `PlacePlanet` command. */
+  engineId: string
+  /** The ui/manifest planet id (`PLANET_MANIFEST_BY_ID`'s key) — what the staging area's art
+   *  lookup and every OTHER ui-side id convention in this file use. */
+  uiId: string
+  areaCount: 2 | 3 | 4
+  /** This planet's OWN printed connector directions (`PLANET_MANIFEST_BY_ID`'s `directions`) —
+   *  NOT rotated/placed (it isn't on the board yet), unlike `PlanetState.directions`. */
+  directions: Direction[]
 }
 
 export interface PlanetState {
@@ -646,6 +721,20 @@ export interface LocalPlayerState {
   // today, unlike `UnitId` — no dual-shape transition needed for either). Same "OPTIONAL, absent
   // (never fabricated) in mock, paired via `hud/build/inPlayCount.ts`" contract as `unitCounts`.
   raceBuildCounts?: RaceBuildComponentCounts
+  /**
+   * [Iteration 7, Stream 0, doc 01 §4 Gap 2] Planets this viewer has drawn (`GAL-BG-070`) and not
+   * yet placed, in engine order. Empty outside Setup (and for a viewer who hasn't drawn yet — D2's
+   * "seat not in `state.players`" case degrades to `[]` here the same as everywhere else in this
+   * type, never a throw). The map projection deliberately EXCLUDES these from `PlanetState`
+   * (`projectView.ts`'s planets loop, `inPlayerHand != null` ⇒ `continue`) — the Setup staging
+   * area (doc 03) is the only thing that renders them, via THIS field.
+   *
+   * Optional for the same pre-existing-test-compiles-unedited reason `unitCounts`/`moduleCounts`
+   * document above — the one real producer (`projectView.ts`'s `projectView`) always populates it,
+   * live or not; mock mode has no `SetupFrame` (doc 01 README's scope note) so mock fixtures never
+   * need it.
+   */
+  planetsInHand?: PlanetInHand[]
 }
 
 // prototype shape, real schema owned by rulesEngine/server — iteration 3 (Stream A/B): a
