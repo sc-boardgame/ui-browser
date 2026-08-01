@@ -26,15 +26,13 @@
  * push the image's black corners onto the stub tips / outside the disc (doc 04 §6.1 option
  * 1 — verified against the models). The block sides/stubs get a neutral dark material.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
-import * as THREE from 'three'
+import { useMemo, useRef, useState } from 'react'
 import { useCursor } from '@react-three/drei'
 import type { ThreeEvent } from '@react-three/fiber'
 import type { PlanetState } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
-import { gridToWorld, PLANET_DISC_RADIUS, worldModelUrl } from '../constants'
-import { STUB_MATERIAL_COLOR, CLICK_TRAVEL_THRESHOLD_PX } from '../sceneConstants'
-import { useWorldModel } from './useWorldModel'
+import { gridToWorld, PLANET_DISC_RADIUS } from '../constants'
+import { CLICK_TRAVEL_THRESHOLD_PX } from '../sceneConstants'
 import { makeOwnerVisuals } from './ownerColor'
 import { areaSnappoints } from './areas'
 import { AreaMarkers } from './AreaMarkers'
@@ -42,6 +40,7 @@ import { OrderMarkerStack } from './tokens/OrderSlots'
 import { UnitGroupTokens } from './tokens/UnitGroupTokens'
 import { PendingUnitTokens } from './tokens/PendingUnitTokens'
 import { DebugUnitTokens } from './tokens/DebugUnitTokens'
+import { PlanetModel } from './tokens/PlanetModel'
 import { ZAxisMarkers } from './tokens/ZAxisMarkers'
 import { useIsLiveMode } from '../../live/liveReact'
 import { BaseMarker } from './tokens/BaseMarker'
@@ -58,10 +57,6 @@ export function Planet({
   faceArt: string
 }) {
   const world = gridToWorld(planet.pos.x, planet.pos.z)
-  // Model derived from directions (doc 04 §6.1). PlanetMeta.modelOverride is not used by
-  // the fixtures; add it here later if a specific model is ever pinned.
-  const url = useMemo(() => worldModelUrl(planet.directions), [planet.directions])
-  const { topGeo, restGeo } = useWorldModel(url)
 
   const players = useGameStore((s) => s.players)
   const ownerVisuals = useMemo(() => makeOwnerVisuals(players), [players])
@@ -83,36 +78,6 @@ export function Planet({
     () => areaSnappoints(planet.areaCount, PLANET_DISC_RADIUS),
     [planet.areaCount],
   )
-
-  // --- top-face texture (owned per-planet; loaded + disposed here, StrictMode-safe) ---
-  const material = useMemo(
-    () => new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.0 }),
-    [],
-  )
-  useEffect(() => {
-    let disposed = false
-    let texture: THREE.Texture | null = null
-    const loader = new THREE.TextureLoader()
-    loader.load(faceArt, (tex) => {
-      if (disposed) {
-        tex.dispose()
-        return
-      }
-      tex.colorSpace = THREE.SRGBColorSpace
-      tex.anisotropy = 4
-      texture = tex
-      material.map = tex
-      material.needsUpdate = true
-    })
-    return () => {
-      disposed = true
-      if (texture) {
-        material.map = null
-        texture.dispose()
-      }
-    }
-  }, [faceArt, material])
-  useEffect(() => () => material.dispose(), [material])
 
   // --- click vs. drag-pan discrimination for planet click-to-place-order ---
   // Still needed to tell a click (order placement) from a pan/drag; camera-focus-on-click was
@@ -146,12 +111,12 @@ export function Planet({
       }}
       onPointerOut={() => setHovered(false)}
     >
-      {/* textured disc top (+ stub tops) */}
-      <mesh geometry={topGeo} material={material} />
-      {/* block sides / bottom: neutral dark */}
-      <mesh geometry={restGeo}>
-        <meshStandardMaterial color={STUB_MATERIAL_COLOR} roughness={0.9} metalness={0.05} />
-      </mesh>
+      {/* The planet's own body — model variant + top-face texture + neutral sides. Extracted to
+          `tokens/PlanetModel.tsx` (Iteration 7) so the Setup staging area's planet tile and its
+          carried piece render the SAME object the board does, instead of a flat `<img>`. Model
+          derived from directions (doc 04 §6.1); PlanetMeta.modelOverride is not used by the
+          fixtures — add it in that component later if a specific model is ever pinned. */}
+      <PlanetModel directions={planet.directions} faceArt={faceArt} />
 
       {/* per-area anchors + per-area drop targets */}
       <AreaMarkers planetId={planet.id} areas={areas} world={world} rotationY={rotationY} />

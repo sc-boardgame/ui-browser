@@ -2205,3 +2205,38 @@ export function noteSetupStep(step: SetupStep): void {
   }
   lastObservedSetupStep = step
 }
+
+// ── Setup: the CARRIED piece's ground position for a starting-forces drag (Iteration 7, Setup
+// staging rework) ───────────────────────────────────────────────────────────────────────────────
+//
+// APPEND-ONLY section, per doc 06 §2.1's collision rule for this file — own header, nothing above
+// this line touched.
+//
+// Purely a RENDERING seam: `scene/map/SetupCarriedPiece.tsx` draws the real model of whatever is
+// being dragged out of the Setup staging area, at the pointer's ground position, exactly as
+// `scene/map/BuildPlacementLayer.tsx` draws the in-flight build placement (the repo's convention
+// for a drag heading to the map is "no DOM ghost — the real 3D model in the scene layer IS the
+// ghost"). The planet/base and z-axis drags already feed that ground ref through their own
+// `trackSetupPlacementPointer`/`trackSetupZAxisPointer`; a starting-forces (unit/transport) drag
+// never registers a `setupPlacementStore` drag at all — `trackSetupPlacementPointer` returns early
+// for it by construction — so it needs its own one-line entry point rather than a fourth branch
+// grown into a neighbour's function.
+//
+// Nothing here decides, resolves or submits anything: no candidate is matched, no drop target is
+// searched, no command is constructed. The starting-forces drop path (`resolveSceneDropTarget` →
+// `assign`/`setTransportRoute`, or `unassignSetupUnit`/`unassignSetupTransport` on a miss) is
+// untouched.
+
+/** Every `pointermove` during a starting-forces drag: write the pointer's ground position for the
+ *  carried model to follow. `null` (pointer off the board / no live camera) hides that model —
+ *  the same "hidden until the first ground sample lands" behaviour every other carried piece has. */
+export function trackSetupForcesPointer(clientX: number, clientY: number): void {
+  setSetupPlacementGround(getLiveCameraController()?.groundHitFromClient(clientX, clientY) ?? null)
+}
+
+/** Drag start/end for a starting-forces drag: forget the last ground sample, so the carried model
+ *  never flashes at the previous drag's release point. Mirrors the `setSetupPlacementGround(null)`
+ *  every `beginSetup*Drag` already does for its own kind. */
+export function clearSetupForcesPointer(): void {
+  setSetupPlacementGround(null)
+}

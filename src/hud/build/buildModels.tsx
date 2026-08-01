@@ -6,6 +6,15 @@
  * for units; this module is still shared by both surfaces for `ModelTile`'s unit path and every
  * parking-space representation).
  *
+ * **[Iteration 7, Setup staging rework]** The light rig that used to live here (`BuildLights`) moved
+ * to `hud/common/staging/PieceLights.tsx` VERBATIM — the Setup staging area needs the same rig, and
+ * this module's own build-only dependencies (`buildAssets`/`buildTrackIcons`/`moduleMarkerIcons`/
+ * `packedMarkerOrientation`, each with its own colocated test) are what keep `ModelView` itself
+ * here rather than moving with it. `ModelView` stays the repo's ONE kind→mesh dispatcher and is
+ * consumed by the Setup staging area too (`hud/setup/setupStagingModels.tsx`, for `kind: 'base'`);
+ * every other Setup kind resolves through `scene/map/tokens/**` directly, so nothing about the
+ * build CART (`buildComposition`/`buildStore`/legality) is reachable from Setup.
+ *
  * Models/art resolved from REAL committed assets (iteration 4, Stream A corrected two stale
  * "git-lfs placeholder" workarounds here — both `marker/special/{worker,transport}.jpg` decode
  * fine and are real, full-quality progressive JPEGs, verified 1024x1024 / 672x280 per leader):
@@ -302,18 +311,6 @@ function PackedMarker({
     <group position={position} rotation={[0, rotationY, 0]}>
       <mesh geometry={geometry} material={material} />
     </group>
-  )
-}
-
-/** A consistent light rig for the modal canvases (an ambient fill + one key directional), matching
- *  the emphasis `<UnitModel>`'s solid material needs to read its silhouette. */
-export function BuildLights() {
-  return (
-    <>
-      <ambientLight intensity={0.85} />
-      <directionalLight position={[3, 5, 4]} intensity={1.1} />
-      <directionalLight position={[-3, 2, -2]} intensity={0.35} />
-    </>
   )
 }
 

@@ -58,7 +58,8 @@ import { FACTION_BY_SLUG } from '../../state/factions'
 import type { LeaderSlug } from '../../state/factions'
 import { useGameStore } from '../../state/gameStore'
 import { ownTechnologyCardId } from './ownTechnologyCard'
-import { BuildLights, ModelView } from './buildModels'
+import { PieceLights } from '../common/staging/PieceLights'
+import { ModelView } from './buildModels'
 import type { BuildDragApi } from './buildDragApi'
 import { useBuildStore } from './buildStore'
 import { useStagingItemPress } from './placementDrag'
@@ -260,7 +261,7 @@ export function StagingCanvas({
       camera={{ position: [...STAGING_CAMERA_POSITION], fov: STAGING_CAMERA_FOV, near: 0.01, far: 100 }}
       onCreated={({ camera }) => camera.lookAt(...STAGING_CAMERA_TARGET)}
     >
-      <BuildLights />
+      <PieceLights />
       {items.map((item) => (
         <ParkedItem
           key={item.id}
