@@ -80,6 +80,16 @@ export function zAxisMinorEndpointsFor(legal, major): { uiPlanetId: string; dire
 
 Deduplicated (several candidates share a major end), stably ordered.
 
+> **CORRECTION (post-implementation, iteration 7 as-built) — both signatures above are missing a
+> parameter.** The shipped functions are `zAxisMajorEndpoints(legal, planetIdMap)` and
+> `zAxisMinorEndpointsFor(legal, major, planetIdMap)`. A `planetIdMap: PlanetIdMapping` argument is
+> required because `RouteEndpoint.planet` (the wire shape both functions read) is an **engine** id,
+> while the return type's `uiPlanetId` is a **UI** id — that conversion needs `planetIdMap.toUi`,
+> exactly like every other matcher in `commandBridge.ts` that crosses the same boundary. `src/live/
+> setupZAxis.ts`'s own header comment calls this out explicitly as a citation this section left
+> implicit, not an instruction to invent an engine-id lookup elsewhere. See
+> [`../../design/ui-design/14-setup-phase.md`](../../design/ui-design/14-setup-phase.md) §14.6.
+
 ---
 
 ## 4. Rendering the half-placed route

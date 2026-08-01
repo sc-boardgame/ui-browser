@@ -11,6 +11,13 @@ none of it exists in mock mode. Get this working first — a worker who cannot r
 1. **Create a game with a fixed seed** via the `manager` app (`../manager`): seat count, Brood War
    off, no variants, and an explicit seed. The seed makes the drawn planets reproducible, which is
    what makes doc 03's placement acceptance repeatable rather than a new galaxy every run.
+
+   > **CORRECTION (post-implementation, iteration 7 as-built) — this route is not achievable on this
+   > machine.** `manager`'s default memory provisioner fabricates an unreachable server URL, and its
+   > real provisioner needs a full OpenShift/Argo CD deployment that has never been run here. The
+   > workable route that satisfies the same substance (fixed seed, two seats, reproducible planets)
+   > is the game server's own `POST /admin/bootstrap` endpoint, or `ui-console`'s non-interactive
+   > one-shot scripts. Use one of those instead of the `manager` app.
 2. **Claim two seats** (the manager's per-seat take/reveal actions) and open each in its own tab.
    A new game opens **in Setup at `CHOOSE_FACTIONS`** — there is no "skip to a phase" control, so
    *every* new game is a Setup test, and conversely **a game that has left Setup cannot be returned
@@ -223,6 +230,18 @@ row is better if it can be arranged).
 |---|---|---|
 | R1 | **Ghost orientation is subtly wrong** — printed vs. compass frame is the single most error-prone thing in the galaxy model, and it already caused one shipped bug (`Attachment.existingSide`'s rename). | The B.4 round-trip test; reuse `placeNeighbour` rather than new arithmetic; never read `existingSide`/`existingPlanetPrintedSide` directly. |
 | R2 | **`PlaceStartingForces` candidate volume** — `areaCount ^ rosterSize × routes`, unbounded and unmeasured. | M0.5 measures it before C starts. If the fetch is slow, that is an upstream conversation (a narrower legal query), **not** a client-side filter. |
+
+> **CORRECTION (post-implementation, iteration 7 as-built) — R1 was realised, not merely mitigated.**
+> Doc 03 §4's own ghost-derivation instructions (as originally written) specified a pre-rotation that
+> double-applies `quarterTurns`, exactly the "printed vs. compass frame" trap this row warns about.
+> It was caught before shipping by the B.4 round-trip test, and a negative-control test measuring
+> the doc's literal formula found 192 of 256 cases disagree with the real layout. See the correction
+> on doc 03 §4 for the full account, and
+> [`../../design/ui-design/14-setup-phase.md`](../../design/ui-design/14-setup-phase.md) §14.5.
+>
+> **Milestone 0.5's measurement may still be outstanding** — record it here once available. This
+> sentence is written to stay true either way: outstanding unless `live-verification.md` (owned by a
+> separate verification pass) records a number.
 | R3 | **Viewer absent from `state.players`** breaks projection on the very first frame of every game. | M0.1, first thing, with a test. |
 | R4 | **Four new DOM→scene drops** could each drift into a private copy of the same search. | M0.4 extracts the shared half up front, before any of them is written. |
 | R5 | **`GAL-BG-120`'s "route returned to the box" is invisible** to the client. | Doc 04 §5 — render nothing rather than guess; escalate upstream only if live play proves it confusing. |
@@ -245,6 +264,25 @@ call to make at its milestone and record in the live-verification log.
 | O4 | **Ghost visual treatment** — translucent disc + connector tick is a starting point, not a spec. | B.5, visually |
 | O5 | **Whether provisional starting-unit tokens reuse `placementStore.pending`** or need a parallel list. Doc 05 §3 states the preference and the limit; the shape decides it. | C.2, on inspection |
 | O6 | **Whether the base token in staging is worth it** at all, given the area click already works and is one gesture shorter. Build it (the ask asks for it), but if live verification shows the click is strictly better, say so rather than defending the drag. | B.6, in verification |
+
+> **CORRECTION (post-implementation, iteration 7 as-built) — how each of these landed.**
+>
+> - **O1**: six cards stay one row via a flex layout with `clamp()`-scaled body text, rather than
+>   ever breaking into two rows.
+> - **O4**: the ghost's visual treatment is a translucent ring plus one radial tick per printed
+>   connector — not a plain disc. A plain disc would look identical at all four rotations, which is
+>   exactly the R1 mistake made invisible on screen even if the underlying math were right.
+> - **O5**: resolved to *neither* option this row names. `StartingForcesLayer.tsx` stores no token
+>   list at all — it derives each provisional token's position live from `startingForcesStore`'s
+>   `draft`+`placed` plus the already-registered area/route drop targets' own `worldAnchor`. See the
+>   correction on doc 05 §3.
+> - **O6**: the base *click* is strictly better than the base *drag* — confirmed, not merely
+>   suspected. The click is one gesture shorter, and it carries `DeclineBasePlacement` in its
+>   chooser when both are legal, which the drag structurally cannot (a drag onto an area unavoidably
+>   means "place it here"). The drag was still built, because the ask names it explicitly.
+>
+> See [`../../design/ui-design/14-setup-phase.md`](../../design/ui-design/14-setup-phase.md) for the
+> full as-built account of each.
 
 ## 7. Deliverables at the end
 
