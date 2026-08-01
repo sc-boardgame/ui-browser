@@ -1688,6 +1688,24 @@ async function submitSetupPlanetCommand(
 // area means "put the base HERE" and nothing else; opening a chooser that also offers "decline"
 // on a gesture that named a destination would be a second Decline surface in all but name (doc 03
 // §6, risk R6, and the iteration-6 `commandsArea.ts` header CORRECTION as the standing precedent).
+//
+// ── Doc 06 §6.1's open item O6, answered ────────────────────────────────────────────────────
+// O6 asks whether the base token in staging is worth building at all, "given the area click
+// already works and is one gesture shorter", and asks for a plain answer rather than a defence.
+// The plain answer: **the click is strictly better for the base, and this drag earns its place
+// only as consistency.** Three reasons, none of which the drag can close:
+//   1. The base has exactly ONE legal planet at any moment (the one `SetupFrame.pendingBaseDecision`
+//      names) and 2-4 legal areas on it. There is nothing to disambiguate by aiming — which is the
+//      only thing a drag buys over a click.
+//   2. The click already offers `DeclineBasePlacement` in the same chooser when both are legal.
+//      The drag structurally cannot (see the paragraph above), so a player who drags has to go
+//      find Decline in the Commands bar, i.e. the shorter gesture is also the more complete one.
+//   3. `useSetupBaseDropHighlight` lights up the legal areas on pickup, which is genuinely new
+//      information the click does not surface until you have already clicked. That is the drag's
+//      one real contribution, and it would be a cheaper win as a hover affordance on the click.
+// Built anyway, because the ask names it and because ONE staging area whose items all behave the
+// same way is worth more than a per-item optimum. If a later iteration wants to cut a surface,
+// this is the one to cut — not the click.
 
 /** Hot-path predicate for a base-token drop onto a specific area — read synchronously from the
  *  cached legal set, never a fetch. Used by `AreaMarkers.tsx`'s extended `accepts` and by the

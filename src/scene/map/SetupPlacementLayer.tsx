@@ -30,6 +30,20 @@
  * centre. Deliberately NOT the real `World*.obj`: loading a model per candidate (up to 352 of
  * them, doc 01 §3) on drag start would stall the gesture, and a wrong-looking solid tile reads as
  * a placed planet rather than a possibility.
+ *
+ * ── Doc 03 §8's camera-framing note, recorded ───────────────────────────────────────────────
+ * Doc 03 §8 asks whether the default camera is too wide once one planet is on the board, and puts
+ * auto-framing out of scope. Recorded here rather than acted on, because it is a REAL and
+ * measurable concern for this gesture specifically: a ghost is `PLANET_DISC_RADIUS` (1.7 world
+ * units) across and a grid step is `GRID_SPACING` (5.0), so on a board holding one or two planets
+ * the whole legal placement set occupies a ~15-unit square in the middle of a camera framed for a
+ * twelve-planet galaxy. Nothing here is wrong at that zoom — the drop radius is `SCENE_DROP_RADIUS`
+ * in WORLD units, so the gesture's accuracy is unaffected by the framing — but the ghosts are
+ * small, and the connector ticks (the only thing distinguishing two candidates in the same cell)
+ * are smaller still. If live verification shows this makes the gesture awkward, the fix is
+ * `uiStore.focusTarget` + `CameraRig` (the focus infrastructure `Planet.tsx`'s header notes is
+ * already in place and currently unused), pointed at the centroid of `candidates` on drag start —
+ * NOT a new camera path and not a change to any distance in this file.
  */
 import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
