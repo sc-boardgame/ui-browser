@@ -46,6 +46,10 @@ import { useBuildDragStore } from './buildDragStore'
 import { liveOrderRevealSignals, pendingRevealFromView } from './projection/orderRevealSignal'
 import type { OrderRevealSignal, PendingOrderReveal } from './projection/orderRevealSignal'
 import { commandsAreaEntries, promptedCommandTypes, type CommandsAreaEntries } from './commandsArea'
+// [Iteration 7, Stream B, doc 03 §3] Own import, own section at the bottom of this file (see the
+// section header below) — added ADDITIVELY per this file's append-only rule while Stream A edits
+// concurrently; no existing import line touched.
+import { setupFrameInfo, type SetupFrameInfo } from './setupFrameFlow'
 
 /** True when the map is in live mode — a reactive subscription for scene components that need to
  *  switch behavior/affordances (mock renders identically when this is false). */
@@ -411,4 +415,24 @@ export function useCommandsAreaEntries(): CommandsAreaEntries {
   if (!live || !legal) return EMPTY_COMMANDS_AREA_ENTRIES
   const prompted = wireView && seat ? promptedCommandTypes(wireView, seat) : EMPTY_PROMPTED_TYPES
   return commandsAreaEntries(legal, prompted)
+}
+
+// ── Setup staging (Iteration 7, Stream B, doc 03 §3) ─────────────────────────────────────────
+// APPEND-ONLY section — this hook and its own import above are Stream B's sole addition to this
+// file; Streams A/C add their own hooks the same way, each in its own section. Never edit a
+// neighbouring hook or reorder an existing import to make room for one of these.
+
+/**
+ * The current `SetupFrame`'s UI-local summary (`setupFrameFlow.ts`'s `setupFrameInfo`) — `null`
+ * unconditionally in mock mode (the same `useIsLiveMode()` gate every overlay hook in this file
+ * uses; mock has no `SetupFrame` at all, doc 01 README's scope note) and whenever the top frame
+ * isn't a `SetupFrame` right now. `hud/setup/SetupStaging.tsx` is the one consumer: it renders
+ * `null` unless this returns non-null AND the step has a row in decision D5's table
+ * (`setupStagingModel.ts`'s `setupStepHasStagingRow`).
+ */
+export function useSetupFrame(): SetupFrameInfo | null {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  if (!live || !wireView) return null
+  return setupFrameInfo(wireView)
 }
