@@ -1,6 +1,6 @@
 /**
- * One draggable source tile in the building modal: a mini `<Canvas>` framing a single 3D model
- * (worker, transport, or a track unit) plus its name label. The WHOLE tile is the drag source —
+ * One draggable source tile in the building modal: a single 3D model (worker, transport, or a track
+ * unit) framed in its own mini `<Canvas>`, plus its name label. The WHOLE tile is the drag source —
  * pointer-down anywhere on it starts a free-placement drag via `BuildDragContext` (a DOM drag, the
  * `useUnitBuildDrag` idiom), so the tile drops a matching model into the staging.
  *
@@ -8,6 +8,16 @@
  * plain DOM element, so a single consistent per-tile canvas frames every model identically and the
  * drag needs no scene-space raycast — the release is hit-tested against the parking rect in screen
  * space (`BuildDragContext`). No server calls.
+ *
+ * **Iteration 7 (Setup staging rework)**: the tile box, its mini canvas + camera + light rig, the
+ * label and the press→drag-start plumbing now come from `hud/common/staging/StagingTile.tsx` — the
+ * shared component the Setup staging area renders its own tiles through, extracted so that surface
+ * reuses this idiom instead of re-implementing it as text labels (which is what shipped, and what
+ * the live report rejected). Nothing about THIS tile changed in the move: the same DOM element
+ * shape, the same `.build-model-tile*` classes (this file's CSS still owns how a build tile looks),
+ * the same `role`/`tabIndex`/`aria-*`/`title` values, the same camera (`MODEL_TILE_CAMERA` is that
+ * geometry, verbatim), and the same `startDrag` call. Its tests pass unmodified, which is the
+ * proof.
  *
  * **Iteration 6, Stream J3 (doc `.../iteration6/12-inventory-overlay.md` §3.3)**: the tile gained a
  * `locked` state, additive and defaulting to `false` — every pre-existing call site renders
@@ -20,12 +30,13 @@
  * planning surface (doc 12 §1.1.1). The submit boundary is unchanged and still resolves against
  * `legal` at drag-OUT time.
  */
-import { Canvas } from '@react-three/fiber'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { Race } from '../../engine/types'
 import type { LeaderSlug } from '../../state/factions'
-import { BuildLights, ModelView } from './buildModels'
+import { StagingTile } from '../common/staging/StagingTile'
+import { ModelView } from './buildModels'
 import { useBuildDrag } from './buildDragApi'
+import type { BuildDragPayload } from './buildDragApi'
 import type { PlacedItemKind } from './buildComposition'
 
 export function ModelTile({
@@ -54,37 +65,26 @@ export function ModelTile({
 }) {
   const { startDrag } = useBuildDrag()
 
-  const onPointerDown = (e: ReactPointerEvent) => {
+  const onPress = (payload: BuildDragPayload, e: ReactPointerEvent) => {
     e.preventDefault()
-    // `target: 'toStaging'` — the original gesture (DOM ghost + parking-rect release). Iteration 4
-    // added the discriminator; this call site's behaviour is unchanged.
-    startDrag({ kind, unitDefId, label, color, target: 'toStaging' }, e.clientX, e.clientY)
+    startDrag(payload, e.clientX, e.clientY)
   }
 
   return (
-    <div
+    <StagingTile
       className={`build-model-tile${locked ? ' build-model-tile--locked' : ''}`}
-      role="button"
-      tabIndex={locked ? -1 : 0}
-      aria-disabled={locked || undefined}
-      aria-label={locked ? `${label} — locked. ${hint ?? ''}`.trim() : `Drag ${label} into the staging`}
+      canvasClassName="build-model-tile__canvas"
+      labelClassName="build-model-tile__label"
+      label={label}
+      ariaLabel={locked ? `${label} — locked. ${hint ?? ''}`.trim() : `Drag ${label} into the staging`}
       title={locked ? (hint ? `${label} — ${hint}` : label) : label}
-      // No handler at all when locked — not a disabled one. There is no drag to start, so there is
-      // nothing for a pointer-down to swallow either (the Inventory has no click-to-do-anything
-      // binding on a tile).
-      onPointerDown={locked ? undefined : onPointerDown}
+      disabled={locked}
+      // `target: 'toStaging'` — the original gesture (DOM ghost + parking-rect release). Iteration 4
+      // added the discriminator; this call site's behaviour is unchanged.
+      payload={{ kind, unitDefId, label, color, target: 'toStaging' }}
+      onPress={onPress}
+      model={<ModelView kind={kind} unitDefId={unitDefId} race={race} color={color} leaderSlug={leaderSlug} />}
     >
-      <div className="build-model-tile__canvas">
-        <Canvas
-          dpr={[1, 2]}
-          camera={{ position: [0, 0.45, 1.05], fov: 40, near: 0.01, far: 100 }}
-          onCreated={({ camera }) => camera.lookAt(0, 0.18, 0)}
-        >
-          <BuildLights />
-          <ModelView kind={kind} unitDefId={unitDefId} race={race} color={color} leaderSlug={leaderSlug} />
-        </Canvas>
-      </div>
-      <span className="build-model-tile__label">{label}</span>
       {/* [fix(hud): "requires X" text is hover-only] Stays in the DOM with the same text (a
           pre-existing test pins it verbatim) — only its VISUAL presentation moved to a
           hover-revealed tooltip (`BuildOverlay.css`). `aria-hidden` keeps this decorative copy out
@@ -96,6 +96,6 @@ export function ModelTile({
           {hint}
         </span>
       )}
-    </div>
+    </StagingTile>
   )
 }
