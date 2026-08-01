@@ -38,18 +38,31 @@ export interface ZAxisRouteMarker {
   colorName: string
 }
 
-export function ZAxisMarkers({ markers }: { markers: ZAxisRouteMarker[] }) {
+/**
+ * [Iteration 7, Stream B, doc 04 §4 — milestone B.7] `opacity` — default `1` (no visual change for
+ * a REAL, placed route's marker). The Setup z-axis gesture's half-placed preview
+ * (`scene/map/SetupPlacementLayer.tsx`) is the one caller that passes a reduced value: "reuse the
+ * z-axis marker art the map already ships... at reduced opacity, so 'I have chosen this end' reads
+ * as the same object that will land there" — one asset, one loader, two callers, rather than a
+ * second half-disc render path that could drift from this one.
+ */
+export function ZAxisMarkers({ markers, opacity = 1 }: { markers: ZAxisRouteMarker[]; opacity?: number }) {
   if (markers.length === 0) return null
   return (
     <>
       {markers.map((m) => (
-        <ZAxisMarkerToken key={`${m.direction}-${m.colorName}`} direction={m.direction} colorName={m.colorName} />
+        <ZAxisMarkerToken
+          key={`${m.direction}-${m.colorName}`}
+          direction={m.direction}
+          colorName={m.colorName}
+          opacity={opacity}
+        />
       ))}
     </>
   )
 }
 
-function ZAxisMarkerToken({ direction, colorName }: ZAxisRouteMarker) {
+function ZAxisMarkerToken({ direction, colorName, opacity }: ZAxisRouteMarker & { opacity: number }) {
   const geometry = useZAxisMarkerModel(SQUARE_MODEL_URL)
   const url = zAxisColorArt(colorName)
   const texture = useZAxisMarkerTexture(url)
@@ -72,6 +85,11 @@ function ZAxisMarkerToken({ direction, colorName }: ZAxisRouteMarker) {
     material.map = texture
     material.needsUpdate = true
   }, [texture, material])
+  // `opacity` is a prop (the half-placed preview's ONLY difference from a real marker, doc 04
+  // §4), so it is applied here rather than baked into the `useMemo` above.
+  useEffect(() => {
+    material.opacity = opacity
+  }, [material, opacity])
   useEffect(() => () => material.dispose(), [material])
 
   const axis = DIRECTION_AXIS[direction]

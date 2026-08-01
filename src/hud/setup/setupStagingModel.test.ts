@@ -39,9 +39,14 @@ const catalog = catalogWithPlanets({
   bhekarro: { name: 'Bhekar Ro', faceArt: '/assets/planets/bhekarro.jpg' },
 })
 
-const ctx = (step: SetupStagingContext['step'], pendingBaseDecisionForMe = false): SetupStagingContext => ({
+const ctx = (
+  step: SetupStagingContext['step'],
+  pendingBaseDecisionForMe = false,
+  hasLegalZAxisRoute = false,
+): SetupStagingContext => ({
   step,
   pendingBaseDecisionForMe,
+  hasLegalZAxisRoute,
 })
 
 describe('setupStagingItems — decision D5 step table', () => {
@@ -69,8 +74,14 @@ describe('setupStagingItems — decision D5 step table', () => {
     ])
   })
 
-  it('PLACE_Z_AXIS_ROUTES: the seam — [] today (doc 04, milestone B.7)', () => {
+  it('PLACE_Z_AXIS_ROUTES: no item while nothing is legal — GAL-BG-120 is indistinguishable from not-my-turn (doc 04 §5)', () => {
     expect(setupStagingItems(ctx('PLACE_Z_AXIS_ROUTES'), [tarsonis], catalog)).toEqual([])
+  })
+
+  it('PLACE_Z_AXIS_ROUTES: one item, both ends, while a PlaceZAxisRoute is legal for me', () => {
+    expect(setupStagingItems(ctx('PLACE_Z_AXIS_ROUTES', false, true), [tarsonis], catalog)).toEqual([
+      { kind: 'zaxis' },
+    ])
   })
 
   it('PLACE_STARTING_FORCES: the seam — [] today (doc 05, milestone C.1)', () => {

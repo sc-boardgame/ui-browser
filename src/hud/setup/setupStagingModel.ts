@@ -6,14 +6,12 @@
  * conditional buried in JSX (doc 03 §3's own framing).
  *
  * ── The `StagingItem` union — declared WHOLE, now ──────────────────────────────────────────────
- * Doc 06 §2.1 names this file a shared collision file: Stream B lands it first (this milestone,
- * B.1 — the `'planet'`/`'base'` rows, for real), Stream B adds `'zaxis'` later (doc 04, milestone
- * B.7), and Stream C adds `'unit'`/`'transport'` later (doc 05, milestone C.1). The full union is
- * declared here so all three streams compile against the same contract from day one, even though
- * two members' PRODUCING rows don't exist yet — see `setupStagingItems`'s `PLACE_Z_AXIS_ROUTES`/
- * `PLACE_STARTING_FORCES` cases below, each a clearly-commented seam naming its doc and milestone,
- * returning `[]` today. Do NOT guess at how those two rows derive their items — that is Streams
- * B2/C's own read of `sc-console/core` (`live/**` only), not something to approximate here.
+ * Doc 06 §2.1 names this file a shared collision file: Stream B lands it first (milestone B.1 —
+ * the `'planet'`/`'base'` rows, for real), Stream B adds `'zaxis'` next (doc 04, milestone
+ * B.7 — landed: see `setupStagingItems`'s `PLACE_Z_AXIS_ROUTES` case and
+ * `SetupStagingContext.hasLegalZAxisRoute`), and Stream C adds `'unit'`/`'transport'` later (doc
+ * 05, milestone C.1, still `[]` below — do NOT guess at how that row derives its items, that is
+ * Stream C's own read of `sc-console/core` via `live/**`, not something to approximate here).
  *
  * ── Never sort, never guess ─────────────────────────────────────────────────────────────────────
  * `planetsInHand` is rendered in the order the projection gives it (engine order — see
@@ -70,6 +68,18 @@ export interface SetupStagingContext {
   step: SetupStep
   /** True exactly when `SetupFrame.pendingBaseDecision.player` is ME. */
   pendingBaseDecisionForMe: boolean
+  /**
+   * [Doc 04 §5, milestone B.7] True exactly when at least one `PlaceZAxisRoute` is legal for me
+   * right now — the turn signal (decision D1) doubling as the ONLY honest way to know whether MY
+   * route is still in play. `GAL-BG-120` ("not enough slots ⇒ neither end is placed, route
+   * returned to the box") surfaces as an EMPTY candidate set on my own turn, indistinguishable
+   * from "not your turn" from the client (doc 04 §5) — so the z-axis staging item renders ONLY
+   * while this is true, and a player whose route went back in the box simply never sees it. No
+   * "could not be placed" message is ever written; that would be a client-side guess about which
+   * of the two indistinguishable cases this is. Computed live-side (`liveReact.
+   * useHasLegalZAxisRoute`), never here — this module stays `sc-console/core`-free.
+   */
+  hasLegalZAxisRoute: boolean
 }
 
 /** Steps that have a row in decision D5's table at all — the mount gate `SetupStaging.tsx` uses
@@ -143,10 +153,10 @@ export function setupStagingItems(
       return items
     }
     case 'PLACE_Z_AXIS_ROUTES':
-      // [Doc 04, Stream B, milestone B.7] The z-axis route (both ends, as one item) — derived from
-      // `matchPlaceZAxisRoute`-style candidates once that milestone lands. Deliberately `[]` here:
-      // guessing this row's derivation now would duplicate work doc 04 already specs in detail.
-      return []
+      // [Doc 04 §5, milestone B.7] One item, both ends, IFF a `PlaceZAxisRoute` is legal for me
+      // right now — see `SetupStagingContext.hasLegalZAxisRoute`'s own doc comment for why an
+      // empty legal set (not-my-turn OR GAL-BG-120) must never be told apart client-side.
+      return context.hasLegalZAxisRoute ? [{ kind: 'zaxis' }] : []
     case 'PLACE_STARTING_FORCES':
       // [Doc 05, Stream C, milestone C.1] The roster (`sc-console/core`'s `startingForcesRows`,
       // read in `live/**` — never here, `hud/setup/**` can't import `sc-console/core`) + one

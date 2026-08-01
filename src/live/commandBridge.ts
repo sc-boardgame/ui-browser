@@ -1116,3 +1116,81 @@ export function placePlanetAttachmentSides(cmd: PlacePlanet): PlacePlanetAttachm
     newPrintedSide: a.newPlanetPrintedSide,
   }
 }
+
+// ── Setup: PlaceZAxisRoute (Iteration 7, Stream B, doc 04 §3 — milestone B.7) ─────────────────
+//
+// APPEND-ONLY section, per doc 06 §2.1's collision rule for this file: nothing above this line is
+// edited by this milestone, including `matchPlacePlanet`'s section just above (a sibling Stream-B
+// milestone, not this one) — see this file's OWN top-of-file rule ("Stream B/C append their own
+// Setup matchers in their own headed sections"). Own import line, immediately below.
+//
+// ── Read this before touching either function below ──────────────────────────────────────────
+// `sc-boardgame/ui-browser#36` (see `routeTouchesPlanet`'s doc comment above) was a route's UI id
+// naming only its MAJOR end, so code deriving "does this route touch planet X" from that id made
+// the MINOR end unreachable. `PlaceZAxisRoute` has no route id yet — it hasn't been placed — so
+// there is no id to mis-derive from, but the identical mistake is still possible one field over:
+// reading `c.minorEnd` where `c.majorEnd` was meant (or vice versa). A single physical stub can be
+// a MAJOR end in one legal candidate and a MINOR end in another (same direction, same planet,
+// paired with a different far end), so "the endpoint at this stub" is not a property of the stub
+// alone — it depends on which of the two fields the CALLER is asking about. Both matchers below
+// read exactly one field each and never fall back to the other; `commandBridge.test.ts`'s
+// asymmetry regression pins it the same way `setupZAxis.test.ts` pins it one layer up (the pure
+// endpoint-highlight derivation) — belt and braces, since this is "the gesture most exposed to"
+// exactly this class of bug (doc 04 §1).
+import type { PlaceZAxisRoute } from 'sc-console/core'
+import type { Direction } from '../engine/types'
+import { SIDE_TO_DIR } from './projection/galaxyLayout'
+
+/**
+ * A drop on a stub → every legal `PlaceZAxisRoute` whose MAJOR end is that stub (doc 04 §2 step
+ * 2's confirmation, and the source `live/setupZAxis.ts`'s `zAxisMajorEndpoints` highlight list is
+ * built from). A plain structural filter — endpoint planet id via `index.planetIdMap`, side via
+ * `SIDE_TO_DIR` — never `GAL-BG-110`/`GAL-BG-120`-aware and never needs to be: all of that is
+ * already baked into which candidates the server offered (doc 04 §3). Reads ONLY `c.majorEnd` —
+ * see this section's header before changing that to `c.minorEnd` for any reason.
+ */
+export function matchPlaceZAxisRouteMajor(
+  legal: readonly Command[],
+  index: ProjectionIndex,
+  gesture: { uiPlanetId: string; direction: Direction },
+): GestureMatch {
+  const engineId = index.planetIdMap.toEngine(gesture.uiPlanetId)
+  if (engineId === undefined) return match([])
+  const candidates = legal.filter(
+    (c): c is PlaceZAxisRoute =>
+      c['@type'] === 'PlaceZAxisRoute' &&
+      c.majorEnd.planet === engineId &&
+      SIDE_TO_DIR[c.majorEnd.side] === gesture.direction,
+  )
+  return match(candidates)
+}
+
+/**
+ * The second drop, resolved: every legal `PlaceZAxisRoute` matching BOTH the already-chosen major
+ * end AND the just-dropped minor end (doc 04 §2 step 4). `(majorEnd, minorEnd)` is the command's
+ * whole identity, so this normally narrows to exactly one candidate — the caller submits it
+ * verbatim; MORE than one (which "shouldn't happen", doc 04 §3) is the caller's cue to open the
+ * shared chooser rather than pick arbitrarily. Reads `c.majorEnd` to narrow, then ONLY `c.minorEnd`
+ * to confirm the second endpoint — same asymmetry discipline as {@link matchPlaceZAxisRouteMajor}.
+ */
+export function matchPlaceZAxisRouteMinor(
+  legal: readonly Command[],
+  index: ProjectionIndex,
+  gesture: {
+    major: { uiPlanetId: string; direction: Direction }
+    minor: { uiPlanetId: string; direction: Direction }
+  },
+): GestureMatch {
+  const majorEngineId = index.planetIdMap.toEngine(gesture.major.uiPlanetId)
+  const minorEngineId = index.planetIdMap.toEngine(gesture.minor.uiPlanetId)
+  if (majorEngineId === undefined || minorEngineId === undefined) return match([])
+  const candidates = legal.filter(
+    (c): c is PlaceZAxisRoute =>
+      c['@type'] === 'PlaceZAxisRoute' &&
+      c.majorEnd.planet === majorEngineId &&
+      SIDE_TO_DIR[c.majorEnd.side] === gesture.major.direction &&
+      c.minorEnd.planet === minorEngineId &&
+      SIDE_TO_DIR[c.minorEnd.side] === gesture.minor.direction,
+  )
+  return match(candidates)
+}

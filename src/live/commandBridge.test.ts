@@ -46,6 +46,10 @@ import {
   withResolutionPayment,
   type SubmitSessionLike,
 } from './commandBridge'
+// [Iteration 7, Stream B, doc 04 §3 — milestone B.7] Own import line, own `describe` blocks at the
+// bottom of this file, added ADDITIVELY per this file's append-only rule while Stream C appends
+// its own tests concurrently. Nothing above this line is touched.
+import { matchPlaceZAxisRouteMajor, matchPlaceZAxisRouteMinor } from './commandBridge'
 
 const u = (type: string, index: number): UnitId => ({ owner: 'p1', type, index })
 
@@ -1696,5 +1700,137 @@ describe('placePlanetAttachmentSides — both wire spellings of the existing-pla
     expect(
       placePlanetAttachmentSides(place({ existingPlanet: 'vyctor_v', newPlanetPrintedSide: 'WEST' })),
     ).toBeNull()
+  })
+})
+
+// ── Setup: PlaceZAxisRoute (Iteration 7, Stream B, doc 04 §3 — milestone B.7) ─────────────────
+// Own describe blocks, own `pzr` helper — appended per this file's own header note above.
+
+const pzr = (majorPlanet: string, majorSide: string, minorPlanet: string, minorSide: string) =>
+  cmd({
+    '@type': 'PlaceZAxisRoute',
+    player: 'p1',
+    majorEnd: { planet: majorPlanet, side: majorSide },
+    minorEnd: { planet: minorPlanet, side: minorSide },
+  })
+
+describe('matchPlaceZAxisRouteMajor', () => {
+  const index = makeIndex()
+
+  it('selects every candidate sharing that major end', () => {
+    const legal = [
+      pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'),
+      pzr('tarsonis', 'SOUTH', 'braken', 'WEST'),
+      pzr('braken', 'NORTH', 'vyctor_v', 'EAST'), // a different major end
+    ]
+    const m = matchPlaceZAxisRouteMajor(legal, index, { uiPlanetId: 'tarsonis', direction: 'D' })
+    expect(m.candidates).toHaveLength(2)
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('does not match when the direction differs (same planet, wrong stub)', () => {
+    const legal = [pzr('tarsonis', 'NORTH', 'vyctor_v', 'EAST')]
+    const m = matchPlaceZAxisRouteMajor(legal, index, { uiPlanetId: 'tarsonis', direction: 'D' })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('an unknown ui planet id yields zero candidates rather than throwing', () => {
+    const legal = [pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST')]
+    const m = matchPlaceZAxisRouteMajor(legal, index, { uiPlanetId: 'not-a-planet', direction: 'D' })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  // ── the #36-shaped asymmetry trap, one field over (see this section's own header note) ──────
+  it('a planet that is ONLY ever a MINOR end in the legal set never matches as a major endpoint', () => {
+    // vyctorv appears exclusively as a minorEnd below — a legal set that genuinely omits any
+    // candidate naming it as a majorEnd (doc 04 §6's instruction: assert against the DATA, not a
+    // client-side same-planet/role check).
+    const legal = [
+      pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'),
+      pzr('braken', 'NORTH', 'vyctor_v', 'EAST'),
+    ]
+    const m = matchPlaceZAxisRouteMajor(legal, index, { uiPlanetId: 'vyctorv', direction: 'R' })
+    expect(m.candidates).toHaveLength(0)
+  })
+})
+
+describe('matchPlaceZAxisRouteMinor', () => {
+  const index = makeIndex()
+  const major = { uiPlanetId: 'tarsonis', direction: 'D' as const }
+
+  it('narrows to exactly ONE candidate for a full (major, minor) pair', () => {
+    const legal = [
+      pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'),
+      pzr('tarsonis', 'SOUTH', 'braken', 'WEST'),
+    ]
+    const m = matchPlaceZAxisRouteMinor(legal, index, {
+      major,
+      minor: { uiPlanetId: 'vyctorv', direction: 'R' },
+    })
+    expect(m.candidates).toHaveLength(1)
+    expect((m.candidates[0] as { minorEnd: { planet: string } }).minorEnd.planet).toBe('vyctor_v')
+  })
+
+  it('does not match a minor end belonging to a DIFFERENT major end', () => {
+    const legal = [pzr('braken', 'NORTH', 'vyctor_v', 'EAST')]
+    const m = matchPlaceZAxisRouteMinor(legal, index, {
+      major,
+      minor: { uiPlanetId: 'vyctorv', direction: 'R' },
+    })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('an unknown ui planet id (major or minor) yields zero candidates rather than throwing', () => {
+    const legal = [pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST')]
+    const m = matchPlaceZAxisRouteMinor(legal, index, {
+      major: { uiPlanetId: 'not-a-planet', direction: 'D' },
+      minor: { uiPlanetId: 'vyctorv', direction: 'R' },
+    })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  // ── GAL-BG-110: a minor end on the major end's own planet, asserted against data that omits it,
+  // never against a client-side same-planet check (doc 04 §6's explicit instruction). ───────────
+  it("a minor end on the major end's own planet never appears, because the server never offers one", () => {
+    const legal = [
+      pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'),
+      pzr('tarsonis', 'SOUTH', 'braken', 'WEST'),
+      // NOTE: no `pzr('tarsonis', 'SOUTH', 'tarsonis', ...)` — GAL-BG-110 means the server never
+      // generates one; there is nothing here for the matcher to (correctly) reject.
+    ]
+    const m = matchPlaceZAxisRouteMinor(legal, index, {
+      major,
+      minor: { uiPlanetId: 'tarsonis', direction: 'D' },
+    })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  // ── the #36-shaped asymmetry trap, one field over ────────────────────────────────────────────
+  it('a planet that is the MAJOR end of an unrelated candidate never leaks in as a minor match', () => {
+    const legal = [
+      pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'),
+      // braken is a MAJOR end of its OWN candidate — never offered as tarsonis's minor end.
+      pzr('braken', 'NORTH', 'halcyon', 'SOUTH'),
+    ]
+    const m = matchPlaceZAxisRouteMinor(legal, index, {
+      major,
+      minor: { uiPlanetId: 'braken', direction: 'L' },
+    })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('resolving a >1-candidate result is the CALLER\'s cue to open the chooser (not this matcher\'s job)', () => {
+    // Two structurally-identical duplicate candidates (shouldn't happen server-side, since
+    // (majorEnd, minorEnd) is the command's whole identity — doc 04 §3) still both surface here;
+    // this matcher does not itself decide 1-vs-many, it only filters.
+    const legal = [
+      pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'),
+      pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'),
+    ]
+    const m = matchPlaceZAxisRouteMinor(legal, index, {
+      major,
+      minor: { uiPlanetId: 'vyctorv', direction: 'R' },
+    })
+    expect(m.candidates).toHaveLength(2)
   })
 })
