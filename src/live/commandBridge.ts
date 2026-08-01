@@ -69,6 +69,10 @@ import type {
 } from 'sc-console/core'
 import type { ProjectionIndex } from './projection/projectView'
 import { engineToUiPlanetId, uiToEnginePlanetId } from './projection/planetIdMap'
+// [Iteration 7, Stream B, doc 03 §4 — milestone B.3] Own import line, own section at the BOTTOM of
+// this file (see that section's header), added ADDITIVELY per this file's append-only rule while
+// Streams A/C append their own matchers concurrently. No existing import line is touched.
+import type { PlacePlanet, Side } from 'sc-console/core'
 
 /** The result of a gesture→command match. */
 export interface GestureMatch {
@@ -1022,4 +1026,93 @@ export function matchChooseFaction(legal: readonly Command[], gesture: { faction
   return match(
     legal.filter((c): c is ChooseFaction => c['@type'] === 'ChooseFaction' && c.faction === gesture.faction),
   )
+}
+
+// ── Setup: PlacePlanet (Iteration 7, Stream B, docs .../iteration7/03 §4 — milestone B.3) ────
+//
+// APPEND-ONLY section, per doc 06 §2.1's collision rule for this file: Streams A/B/C each add
+// their own Setup matchers in their own section with their own header. Nothing above this line is
+// edited by Stream B.
+//
+// `legalPlacePlanets` (`LegalCommandGenerator.java:188`) enumerates, for each planet in the
+// viewer's hand, EVERY legal placement — `attachment: null` on an empty map, otherwise the full
+// `existing planet x 4 existing printed sides x 4 new printed sides` cross product filtered
+// through the real `decide` (doc 01 §3). So the matcher below is a pure structural filter by
+// planet id and nothing else: the geometry that follows (`live/setupPlacementGhosts.ts`) decides
+// WHICH offered candidate a drop meant, never whether a placement is legal.
+
+/**
+ * A Setup staging-area planet drag → every legal `PlacePlanet` for that planet.
+ *
+ * Structural filter only (`c.planet === engineId`). `>1` candidate is the NORMAL case here, not a
+ * chooser trigger — each candidate is one highlightable connector/orientation (doc 03 §4), and the
+ * drop picks one by geometry. An unknown ui planet id yields zero candidates rather than throwing,
+ * matching every other matcher in this file.
+ */
+export function matchPlacePlanet(
+  legal: readonly Command[],
+  index: ProjectionIndex,
+  gesture: { uiPlanetId: string },
+): GestureMatch {
+  const engineId = index.planetIdMap.toEngine(gesture.uiPlanetId)
+  if (engineId === undefined) return match([])
+  const candidates = legal.filter(
+    (c): c is PlacePlanet => c['@type'] === 'PlacePlanet' && c.planet === engineId,
+  )
+  return match(candidates)
+}
+
+/** The two printed connector sides a `PlacePlanet.attachment` joins, plus the already-placed
+ *  planet it joins to. Both sides are in their own tile's PRINTED (local) frame — the frame
+ *  `galaxyLayout.placeNeighbour` takes, and the frame `NavigationRoute.RouteEndpoint.side` uses. */
+export interface PlacePlanetAttachmentSides {
+  /** The already-placed planet, as an ENGINE `PlanetId` (the caller maps it to a ui id). */
+  existingEnginePlanetId: string
+  /** The already-placed planet's own printed connector side (see this function's doc comment for
+   *  the two wire spellings this resolves between). */
+  existingPrintedSide: Side
+  /** The planet being placed — its own printed connector side, facing back. */
+  newPrintedSide: Side
+}
+
+/**
+ * Read a `PlacePlanet`'s attachment into the three values the ghost geometry needs — the ONE
+ * place in this repo that names either spelling of the existing-planet side component.
+ *
+ * **The rename hazard (doc 01 §2, doc 03 §4, risk R1).** `Attachment`'s middle component is
+ * `existingPlanetPrintedSide` on engines >= `b7d2bc8` and `existingSide` on engines <= `bf6039b`;
+ * both are declared optional on the wire mirror and the wire-manifest drift alarm CANNOT see the
+ * difference (it pins top-level command components only, and this is a nested record). Reading the
+ * stale name is what once printed `attached to Vyctor V/undefined` in the console.
+ *
+ * **Doc citation that has drifted.** Docs 01 §2 and 03 §4 both instruct every reader to go through
+ * "`sc-console/core`'s `attachmentPrintedSide`". As of this commit that helper is NOT exported
+ * from the package boundary: it is declared in `ui-console/src/core/commands/labels.ts:80` but
+ * `src/core/index.ts:56` re-exports only `labelCommand`/`labelFieldValue`/`describeResolution`/
+ * `labelEventCardForViewer` from that module, and `sc-console`'s `package.json` exposes `./core`
+ * alone (no deep path). `live/**` therefore cannot import it, and `ui-console` is a sibling
+ * checkout this iteration must not modify. The mitigation the docs actually want — ONE reader,
+ * both spellings, tested — is preserved here instead: this function is that single reader, it
+ * mirrors `attachmentPrintedSide`'s exact `?? ` fallback, and `commandBridge.test.ts` covers one
+ * case per spelling plus the neither-present case. Nothing else in `src/**` may name either
+ * component; if `attachmentPrintedSide` is ever exported from `sc-console/core`, replace this
+ * function's body with a call to it and delete the two names from this file.
+ *
+ * `null` — never a partially-filled object and never a `Side` invented from the other component —
+ * for `attachment: null` (the empty-map candidate, which has no geometry at all) and for an
+ * attachment carrying NEITHER spelling (an engine newer than both, i.e. a third rename): the
+ * caller drops that candidate with a diagnostic rather than guessing a side.
+ */
+export function placePlanetAttachmentSides(cmd: PlacePlanet): PlacePlanetAttachmentSides | null {
+  const a = cmd.attachment
+  if (!a) return null
+  // The `attachmentPrintedSide` mirror — prefer the current name, accept the legacy one. See this
+  // function's doc comment before touching either identifier.
+  const existingPrintedSide = a.existingPlanetPrintedSide ?? a.existingSide
+  if (existingPrintedSide === undefined) return null
+  return {
+    existingEnginePlanetId: a.existingPlanet,
+    existingPrintedSide,
+    newPrintedSide: a.newPlanetPrintedSide,
+  }
 }

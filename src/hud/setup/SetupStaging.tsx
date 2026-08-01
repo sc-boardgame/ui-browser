@@ -30,7 +30,7 @@
  * `ConfirmModal.tsx`'s `CONFIRM_PLACEMENT` established for true centring
  * (`Modal.tsx`'s `ModalPlacement.transform`).
  *
- * ── Drag START only (this milestone, B.2 — do not add drop handling here) ─────────────────────
+ * ── The drag, end to end (B.2 started it; B.5/B.6 gave the release a destination) ─────────────
  * `pointerdown` on a tile begins an imperative DOM drag: a floating chip that follows the pointer
  * via `style.transform` on every `pointermove` (never React state per move — hookup guide §1.8),
  * mirroring `BuildDragContext.tsx`'s `moveGhostTo`. The chip is rendered as a SIBLING of `<Modal>`
@@ -38,11 +38,17 @@
  * `transform: translateX(-50%)` is applied to `.hud-modal` itself, and a `position: fixed`
  * descendant of a `transform`ed ancestor is positioned relative to THAT ancestor, not the
  * viewport (the exact reason `BuildDragContext`'s own ghost is a sibling of its `<Modal>`s, not a
- * child of either). `pointerup` simply ends the drag — no raycast, no scene `DropTarget` search, no
- * command. The scene-side drop targets, candidate highlighting, and submit path (doc 03 §4/§5 for
- * the planet, §6 for the base) are ALL later milestones other agents own; this component only
- * proves the right `DragKind`/payload leaves the staging tile. Per the task brief: do not build the
- * drop machinery here.
+ * child of either).
+ *
+ * This component owns ONLY the chip. Everything the gesture MEANS lives in `live/liveGestures.ts`
+ * (`beginSetupPlanetDrag`/`beginSetupBaseDrag`, `trackSetupPlacementPointer`,
+ * `releaseSetupPlacementDrag`) — the same division `hud/bottom/BuildableUnits.tsx` keeps with
+ * `live/buildDrop.ts`, and the reason `hud/setup/**` needs no `sc-console/core` import (which the
+ * import boundary forbids outright). In particular the destination highlighting, the drop-target
+ * search and the submit are NOT here; the release simply hands the live layer a screen position.
+ * `pointermove` forwards every position too — that is what drives the hovered-ghost highlight and
+ * the on-board carried disc, both of which are written to module refs / a no-op-when-unchanged
+ * store setter rather than to React state.
  *
  * ── Planet art (doc 03 §3) ──────────────────────────────────────────────────────────────────────
  * `item.art` (resolved in `setupStagingModel.ts` from `Catalog.planetsMeta` — see that module's
@@ -53,12 +59,19 @@
  * `'planet'` member (doc 03 §3's own sketch, kept verbatim as the cross-stream contract) carries
  * neither. Never a broken `<img src>` either way.
  */
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { Modal } from '../common/Modal'
 import type { ModalPlacement } from '../common/Modal'
 import { useGameStore } from '../../state/gameStore'
 import { useSetupFrame } from '../../live/liveReact'
+import {
+  beginSetupBaseDrag,
+  beginSetupPlanetDrag,
+  cancelSetupPlacementDrag,
+  releaseSetupPlacementDrag,
+  trackSetupPlacementPointer,
+} from '../../live/liveGestures'
 import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
 import { setupStagingItems, setupStepHasStagingRow } from './setupStagingModel'
 import type { StagingItem } from './setupStagingModel'
@@ -163,23 +176,38 @@ export function SetupStaging() {
   const chipRef = useRef<HTMLDivElement | null>(null)
   const [chip, setChip] = useState<SetupDragChip | null>(null)
 
-  // [Doc 03 §1 step 2 — "pointerdown on a staged planet starts a DOM drag (imperative floating
-  // chip)"] Drag START only; see this file's header for why the release below is a bare no-op.
+  // [Doc 03 §1 steps 2-7] The chip's lifecycle. The live layer is told the drag started (so it can
+  // compute every legal destination ONCE and light the board up), fed every pointer position (so
+  // the highlight tracks the same nearest-target search the drop will use), and handed the release
+  // position (so it can submit the matching candidate verbatim, or report an honest miss).
   const startDrag = useCallback((next: SetupDragChip, clientX: number, clientY: number) => {
     setChip(next)
     moveChipTo(chipRef.current, clientX, clientY)
 
-    const onMove = (ev: PointerEvent) => moveChipTo(chipRef.current, ev.clientX, ev.clientY)
-    const onUp = () => {
+    if (next.kind === 'setupBase') beginSetupBaseDrag()
+    else beginSetupPlanetDrag(next.id)
+    trackSetupPlacementPointer(clientX, clientY)
+
+    const onMove = (ev: PointerEvent) => {
+      moveChipTo(chipRef.current, ev.clientX, ev.clientY)
+      trackSetupPlacementPointer(ev.clientX, ev.clientY)
+    }
+    const onUp = (ev: PointerEvent) => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       setChip(null)
-      // Drop handling (raycast, ghost highlight, submit) is a LATER milestone (doc 03 §4/§5/§6) —
-      // deliberately not built here. A release is always a plain snap-back this milestone.
+      // Resolves the release against the registered scene drop targets and either submits or
+      // reports a miss — NEVER a silent snap-back (doc 03 §1 step 7).
+      releaseSetupPlacementDrag(ev.clientX, ev.clientY)
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
   }, [])
+
+  // Safety net: a staging area that unmounts mid-drag (the step advanced under the player's hand)
+  // must not leave the store believing a drag is still running — the ghosts would stay registered
+  // with no chip to release them. Sends nothing; a cancel is not a miss.
+  useEffect(() => () => cancelSetupPlacementDrag(), [])
 
   const onTilePointerDown = useCallback(
     (next: SetupDragChip, e: ReactPointerEvent<HTMLDivElement>) => {

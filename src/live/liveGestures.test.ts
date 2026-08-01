@@ -19,16 +19,21 @@ import type { ProjectionIndex } from './projection/projectView'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
 import { commandTypeNeedsConfirm } from './commandBridge'
 import {
+  beginSetupPlanetDrag,
+  cancelSetupPlacementDrag,
   handleBaseClick,
   handleFactionCardClick,
   handleOrderStackClick,
+  handleSetupAreaClick,
   handleTransportClick,
   handleUnitEntityClick,
   liveAcceptsBuildDrop,
   liveAcceptsLiftBaseDrop,
+  liveAcceptsSetupBaseDrop,
   liveAcceptsUnitDrop,
   liveLabelCtx,
   liveModeActive,
+  releaseSetupPlacementDrag,
   reportUnitDropMiss,
   routeMarkerDraggable,
   submitBuildBasePlacement,
@@ -46,11 +51,24 @@ import {
   submitPurchaseBuildingOrModulePlacement,
   submitPurchaseTechnologyPlacement,
   submitRetreatFromPicker,
+  submitSetupBaseDrop,
+  submitSetupFirstPlanet,
+  submitSetupPlanetGhost,
   submitStrategyChoice,
   submitUnitDrop,
   submitUseIndustrialStrategyPayment,
+  trackSetupPlacementPointer,
   unitDropCandidates,
 } from './liveGestures'
+import { useUiStore } from '../state/uiStore'
+import {
+  SETUP_FIRST_PLANET_TARGET_ID,
+  setupGhostTargetId,
+  useSetupPlacementStore,
+} from '../state/setupPlacementStore'
+import { setLiveCameraController } from './cameraRegistry'
+import { deriveGalaxyLayout } from './projection/galaxyLayout'
+import { GRID_SPACING } from '../scene/constants'
 import { useChooserStore } from './hud/chooserStore'
 import { useRetreatPickerStore } from './hud/retreatPickerStore'
 import { useLiveToastStore } from './hud/liveToasts'
@@ -2743,5 +2761,379 @@ describe('handleFactionCardClick', () => {
 
     expect(handleFactionCardClick('KERRIGAN')).toBe(false)
     expect(submit).not.toHaveBeenCalled()
+  })
+})
+
+// ── Iteration 7, Stream B: the Setup staging → map placement gesture (doc 03 §4-§6, B.5/B.6) ──
+//
+// These cases pin the three properties doc 03 §7 names for this file: a drop on a ghost submits
+// THAT candidate verbatim; zero candidates sends nothing and reports an honest miss; and a
+// `'setupBase'` payload never reaches the planet path. They run the gesture end to end through the
+// REAL machinery — a real camera controller (`cameraRegistry`), real registered `uiStore` drop
+// targets, and the real `resolveSceneDropTarget` search — so a mistake in how the release finds
+// its target shows up here rather than only in a browser.
+
+/** A camera whose ground hit is the client position, 1:1 — so a test can name a world point. */
+function identityCamera() {
+  return { groundHitFromClient: (x: number, y: number) => ({ x, z: y }) }
+}
+/** A camera that reports every position as off-map. */
+const offMapCamera = { groundHitFromClient: () => null }
+
+function setupIndexWithLayout(): ProjectionIndex {
+  // A real two-planet galaxy, so the ghost derivation has a real `PlanetPlacement` to step from.
+  const routes = [
+    {
+      '@kind': 'NormalRoute',
+      id: 1,
+      a: { planet: 'tarsonis', side: 'NORTH' },
+      b: { planet: 'braken', side: 'SOUTH' },
+    },
+  ] as unknown as Parameters<typeof deriveGalaxyLayout>[0]
+  return index({ layout: deriveGalaxyLayout(routes, ['tarsonis', 'braken']) })
+}
+
+const placePlanetOn = (existingSide: string, newSide: string) =>
+  cmd({
+    '@type': 'PlacePlanet',
+    player: 'p1',
+    planet: 'halcyon',
+    attachment: {
+      existingPlanet: 'braken',
+      existingPlanetPrintedSide: existingSide,
+      newPlanetPrintedSide: newSide,
+    },
+  })
+
+const firstPlanet = cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'halcyon', attachment: null })
+
+/** Register the ghost drop targets the way `SetupPlacementLayer` does, at the ghosts' own world
+ *  cells, and return the ids so a test can clean up. */
+function registerGhostTargets(uiPlanetId: string): string[] {
+  const ids: string[] = []
+  for (const ghost of useSetupPlacementStore.getState().candidates) {
+    const id = setupGhostTargetId(ghost.key)
+    ids.push(id)
+    useUiStore.getState().registerDropTarget({
+      id,
+      kind: 'slot',
+      worldAnchor: { x: ghost.grid.x * GRID_SPACING, y: 0, z: ghost.grid.z * GRID_SPACING },
+      accepts: (p) => p.kind === 'setupPlanet' && p.id === uiPlanetId,
+      onDrop: () => submitSetupPlanetGhost(ghost.key),
+    })
+  }
+  return ids
+}
+
+describe('Setup planet placement — begin/track/release (Iteration 7, doc 03 §4/§5)', () => {
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    useSetupPlacementStore.getState().endDrag()
+    useSetupPlacementStore.getState().setProvisional(null)
+    for (const id of Object.keys(useUiStore.getState().dropTargets)) {
+      useUiStore.getState().unregisterDropTarget(id)
+    }
+    setLiveCameraController(null)
+    setLiveSession(null)
+  })
+
+  it('lights up one ghost per offered candidate the moment the drag starts', () => {
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    useLiveStore.getState().setLegal([placePlanetOn('NORTH', 'SOUTH'), placePlanetOn('EAST', 'WEST')], 1, 'p1')
+
+    beginSetupPlanetDrag('halcyon')
+
+    const { dragging, candidates, boardWideDrop } = useSetupPlacementStore.getState()
+    expect(dragging).toEqual({ kind: 'setupPlanet', id: 'halcyon' })
+    expect(candidates).toHaveLength(2)
+    expect(candidates.map((g) => g.commandIndex)).toEqual([0, 1])
+    expect(boardWideDrop).toBe(false)
+  })
+
+  it('a drop on a ghost submits THAT candidate verbatim, and never the console mailbox', async () => {
+    const { session, submit } = recordingSession({ ok: true } as SubmitResult)
+    setLiveSession(session)
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    const offered = [placePlanetOn('NORTH', 'SOUTH'), placePlanetOn('EAST', 'WEST')]
+    useLiveStore.getState().setLegal(offered, 1, 'p1')
+
+    beginSetupPlanetDrag('halcyon')
+    registerGhostTargets('halcyon')
+    // Release exactly on the SECOND ghost's world cell.
+    const target = useSetupPlacementStore.getState().candidates[1]!
+    releaseSetupPlacementDrag(target.grid.x * GRID_SPACING, target.grid.z * GRID_SPACING)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    // VERBATIM: the very object the server offered, not a reconstruction of it.
+    expect(submit.mock.calls[0]![0]).toBe(offered[1])
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+    // The drag is over and left no residue.
+    expect(useSetupPlacementStore.getState().dragging).toBeNull()
+    expect(useSetupPlacementStore.getState().candidates).toEqual([])
+  })
+
+  it('holds the chosen ghost as a provisional planet only until the submit RESOLVES (decision D6)', async () => {
+    let resolveSubmit: ((r: SubmitResult) => void) | undefined
+    const session = {
+      submit: vi.fn(() => new Promise<SubmitResult>((res) => { resolveSubmit = res })),
+    } as never
+    setLiveSession(session)
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    useLiveStore.getState().setLegal([placePlanetOn('NORTH', 'SOUTH')], 1, 'p1')
+
+    beginSetupPlanetDrag('halcyon')
+    registerGhostTargets('halcyon')
+    const ghost = useSetupPlacementStore.getState().candidates[0]!
+    releaseSetupPlacementDrag(ghost.grid.x * GRID_SPACING, ghost.grid.z * GRID_SPACING)
+    await Promise.resolve()
+
+    // In flight: a solid provisional planet at the ghost's own cell and rotation.
+    expect(useSetupPlacementStore.getState().provisional).toEqual({
+      uiPlanetId: 'halcyon',
+      grid: ghost.grid,
+      quarterTurns: ghost.quarterTurns,
+      rotationY: ghost.rotationY,
+    })
+
+    resolveSubmit!({ ok: true } as SubmitResult)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    // Cleared when the SUBMIT resolves — not when a re-seed is observed.
+    expect(useSetupPlacementStore.getState().provisional).toBeNull()
+  })
+
+  it('clears the provisional and toasts on a rejection, leaving nothing local to roll back', async () => {
+    const rejection = { '@kind': 'NotYourTurn' } as unknown as Rejection
+    const { session } = recordingSession({ ok: false, rejection } as SubmitResult)
+    setLiveSession(session)
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    useLiveStore.getState().setLegal([placePlanetOn('NORTH', 'SOUTH')], 1, 'p1')
+
+    beginSetupPlanetDrag('halcyon')
+    registerGhostTargets('halcyon')
+    const ghost = useSetupPlacementStore.getState().candidates[0]!
+    releaseSetupPlacementDrag(ghost.grid.x * GRID_SPACING, ghost.grid.z * GRID_SPACING)
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(useSetupPlacementStore.getState().provisional).toBeNull()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('zero candidates: sends nothing and reports an honest miss, never a silent snap-back', () => {
+    const { session, submit } = recordingSession({ ok: true } as SubmitResult)
+    setLiveSession(session)
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    useLiveStore.getState().setLegal([], 1, 'p1') // not my turn / no legal placement
+
+    beginSetupPlanetDrag('halcyon')
+    expect(useSetupPlacementStore.getState().candidates).toEqual([])
+    releaseSetupPlacementDrag(0, 0)
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('a release far from every ghost misses — the highlight can never promise what the drop refuses', () => {
+    const { session, submit } = recordingSession({ ok: true } as SubmitResult)
+    setLiveSession(session)
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    useLiveStore.getState().setLegal([placePlanetOn('NORTH', 'SOUTH')], 1, 'p1')
+
+    beginSetupPlanetDrag('halcyon')
+    registerGhostTargets('halcyon')
+    releaseSetupPlacementDrag(9999, 9999)
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('hoveredIndex is resolved by the SAME search the drop uses', () => {
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    useLiveStore.getState().setLegal([placePlanetOn('NORTH', 'SOUTH'), placePlanetOn('EAST', 'WEST')], 1, 'p1')
+
+    beginSetupPlanetDrag('halcyon')
+    registerGhostTargets('halcyon')
+
+    const second = useSetupPlacementStore.getState().candidates[1]!
+    trackSetupPlacementPointer(second.grid.x * GRID_SPACING, second.grid.z * GRID_SPACING)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBe(1)
+
+    trackSetupPlacementPointer(9999, 9999)
+    expect(useSetupPlacementStore.getState().hoveredIndex).toBeNull()
+  })
+
+  it('empty map: a drop ANYWHERE submits the single attachment:null candidate, with no provisional', async () => {
+    const { session, submit } = recordingSession({ ok: true } as SubmitResult)
+    setLiveSession(session)
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, index())
+    useLiveStore.getState().setLegal([firstPlanet], 1, 'p1')
+
+    beginSetupPlanetDrag('halcyon')
+    expect(useSetupPlacementStore.getState().candidates).toEqual([]) // nothing to highlight
+    expect(useSetupPlacementStore.getState().boardWideDrop).toBe(true)
+
+    // The board-wide target, registered exactly as `SetupPlacementLayer` registers it.
+    useUiStore.getState().registerDropTarget({
+      id: SETUP_FIRST_PLANET_TARGET_ID,
+      kind: 'slot',
+      worldAnchor: { x: 0, y: 0, z: 0 },
+      accepts: (p) => p.kind === 'setupPlanet' && p.id === 'halcyon',
+      onDrop: () => submitSetupFirstPlanet(),
+    })
+    // Far outside SCENE_DROP_RADIUS — "anywhere on the board" really means anywhere.
+    releaseSetupPlacementDrag(400, -250)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(firstPlanet)
+    // The ENGINE centres the first planet; the client draws no provisional it would have to guess.
+    expect(useSetupPlacementStore.getState().provisional).toBeNull()
+  })
+
+  it('empty map: a release OFF the map still misses rather than placing blind', () => {
+    const { session, submit } = recordingSession({ ok: true } as SubmitResult)
+    setLiveSession(session)
+    setLiveCameraController(offMapCamera)
+    useLiveStore.getState().setProjection({} as WirePlayerView, index())
+    useLiveStore.getState().setLegal([firstPlanet], 1, 'p1')
+
+    beginSetupPlanetDrag('halcyon')
+    useUiStore.getState().registerDropTarget({
+      id: SETUP_FIRST_PLANET_TARGET_ID,
+      kind: 'slot',
+      worldAnchor: { x: 0, y: 0, z: 0 },
+      accepts: (p) => p.kind === 'setupPlanet' && p.id === 'halcyon',
+      onDrop: () => submitSetupFirstPlanet(),
+    })
+    releaseSetupPlacementDrag(10, 10)
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('a setupBase payload never reaches the planet path — a ghost refuses it', () => {
+    setLiveCameraController(identityCamera())
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    useLiveStore.getState().setLegal([placePlanetOn('NORTH', 'SOUTH')], 1, 'p1')
+
+    beginSetupPlanetDrag('halcyon')
+    const ids = registerGhostTargets('halcyon')
+    const ghostTarget = useUiStore.getState().dropTargets[ids[0]!]!
+
+    expect(ghostTarget.accepts({ kind: 'setupBase', id: 'base' })).toBe(false)
+    expect(ghostTarget.accepts({ kind: 'setupPlanet', id: 'tarsonis' })).toBe(false) // another hand planet
+    expect(ghostTarget.accepts({ kind: 'setupPlanet', id: 'halcyon' })).toBe(true)
+  })
+
+  it('is inert outside live mode — no candidates, no submit, no toast', () => {
+    const { session, submit } = recordingSession({ ok: true } as SubmitResult)
+    setLiveSession(session)
+    setLiveCameraController(identityCamera())
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: false })
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    useLiveStore.getState().setLegal([placePlanetOn('NORTH', 'SOUTH')], 1, 'p1')
+
+    beginSetupPlanetDrag('halcyon')
+    expect(useSetupPlacementStore.getState().candidates).toEqual([])
+    releaseSetupPlacementDrag(0, 0)
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts).toEqual([])
+  })
+
+  it('cancelSetupPlacementDrag abandons the gesture without sending or reporting anything', () => {
+    const { session, submit } = recordingSession({ ok: true } as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
+    useLiveStore.getState().setLegal([placePlanetOn('NORTH', 'SOUTH')], 1, 'p1')
+
+    beginSetupPlanetDrag('halcyon')
+    cancelSetupPlacementDrag()
+
+    expect(useSetupPlacementStore.getState().dragging).toBeNull()
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts).toEqual([])
+  })
+})
+
+describe('Setup base drag (Iteration 7, doc 03 §6) — additive to the shipped click path', () => {
+  const placeBase = (areaIndex: number) =>
+    cmd({ '@type': 'PlaceBase', player: 'p1', planet: 'tarsonis', areaIndex })
+
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    useSetupPlacementStore.getState().endDrag()
+    setLiveSession(null)
+  })
+
+  it('accepts only areas the cached legal set offers a PlaceBase for', () => {
+    useLiveStore.getState().setProjection({} as WirePlayerView, index())
+    useLiveStore.getState().setLegal([placeBase(1)], 1, 'p1')
+
+    expect(liveAcceptsSetupBaseDrop('tarsonis', 1)).toBe(true)
+    expect(liveAcceptsSetupBaseDrop('tarsonis', 0)).toBe(false)
+    expect(liveAcceptsSetupBaseDrop('braken', 1)).toBe(false)
+  })
+
+  it('rejects outside live mode and with an empty cache', () => {
+    expect(liveAcceptsSetupBaseDrop('tarsonis', 1)).toBe(false)
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: false })
+    useLiveStore.getState().setProjection({} as WirePlayerView, index())
+    useLiveStore.getState().setLegal([placeBase(1)], 1, 'p1')
+    expect(liveAcceptsSetupBaseDrop('tarsonis', 1)).toBe(false)
+  })
+
+  it('submits the matching PlaceBase verbatim and NEVER offers Decline on the drag path (R6)', async () => {
+    const { session, submit } = recordingSession({ ok: true } as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setProjection({} as WirePlayerView, index())
+    const offered = placeBase(1)
+    useLiveStore
+      .getState()
+      .setLegal([offered, cmd({ '@type': 'DeclineBasePlacement', player: 'p1' })], 1, 'p1')
+
+    submitSetupBaseDrop('tarsonis', 1)
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(offered)
+    // Decline stays where it already lives — the Commands bar. Exactly one Decline surface.
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  it('is a no-op when no PlaceBase names that area', () => {
+    useLiveStore.getState().setProjection({} as WirePlayerView, index())
+    useLiveStore.getState().setLegal([], 1, 'p1')
+    submitSetupBaseDrop('tarsonis', 1)
+    expect(useChooserStore.getState().request).toBeNull()
+  })
+
+  it('the pre-existing area CLICK path is unchanged — it still offers PlaceBase + Decline together', () => {
+    useLiveStore.getState().setProjection({} as WirePlayerView, index())
+    useLiveStore
+      .getState()
+      .setLegal([placeBase(1), cmd({ '@type': 'DeclineBasePlacement', player: 'p1' })], 1, 'p1')
+
+    expect(handleSetupAreaClick('tarsonis', 1)).toBe(true)
+    expect(useChooserStore.getState().request?.candidates).toHaveLength(2)
   })
 })

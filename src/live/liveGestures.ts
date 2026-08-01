@@ -78,6 +78,22 @@ import type { ProjectionIndex } from './projection/projectView'
 import { useChooserStore, type ChooserExtraRow } from './hud/chooserStore'
 import { useRetreatPickerStore } from './hud/retreatPickerStore'
 import { toastLinesForOutcome, useLiveToastStore } from './hud/liveToasts'
+// [Iteration 7, Stream B, doc 03 §4/§5 — milestone B.5] Own import lines, own section at the
+// BOTTOM of this file (see that section's header), added ADDITIVELY per this file's append-only
+// rule while Streams A/C append their own Setup entry points concurrently. No existing import
+// line is touched and nothing above is reordered.
+import { useUiStore, type DragKind } from '../state/uiStore'
+import {
+  SETUP_FIRST_PLANET_TARGET_ID,
+  setSetupPlacementGround,
+  setupGhostTargetId,
+  useSetupPlacementStore,
+  type SetupPlacementDrag,
+} from '../state/setupPlacementStore'
+import { resolveSceneDropTarget } from './sceneDrop'
+import { getLiveCameraController } from './cameraRegistry'
+import { deriveSetupPlacementGhosts } from './setupPlacementGhosts'
+import { matchPlacePlanet } from './commandBridge'
 
 /** Structural drag payload — typed here (not imported from `scene/dnd/types`) to keep the import
  *  boundary one-directional (`scene → live`). Matches the scene's `DragPayload` shape. */
@@ -1447,4 +1463,307 @@ export function handleFactionCardClick(faction: string): boolean {
   if (candidates.length === 0) return false
   void submitAndReport(candidates[0]!)
   return true
+}
+
+// ── Setup staging → map placement (Iteration 7, Stream B, docs .../iteration7/03 §4-§6) ──────
+//
+// APPEND-ONLY section, per doc 06 §2.1's collision rule for this file. Streams A and C add their
+// own Setup entry points the same way, each in its own section. Nothing above this line is edited
+// by Stream B, and — per that same rule — there is deliberately NO shared `SETUP_MATCHERS` array:
+// unlike `UNIT_DROP_MATCHERS` (alternative readings of ONE drag), these are different drags.
+//
+// The gesture, end to end (doc 03 §1):
+//   pointerdown on a staging tile  -> `beginSetupPlanetDrag` / `beginSetupBaseDrag`
+//   every pointermove              -> `trackSetupPlacementPointer`
+//   pointerup                      -> `releaseSetupPlacementDrag`
+// All three are called by `hud/setup/SetupStaging.tsx`; the scene never calls them (it only
+// REGISTERS the targets they resolve against, in `scene/map/SetupPlacementLayer.tsx` and
+// `scene/map/AreaMarkers.tsx`).
+//
+// Two boundaries this section keeps, both load-bearing:
+//  - **The geometry decides WHICH offered candidate a drop meant, never whether it is legal.**
+//    The submit is `setupPlanetCandidates[ghost.commandIndex]`, verbatim — never a `PlacePlanet`
+//    assembled here from a planet id and two sides.
+//  - **No optimistic placement** (decision D6). The provisional planet exists only while its own
+//    submit is in flight and is cleared when that submit RESOLVES, not when the re-seed is
+//    observed. See `setupPlacementStore.ts`'s LIFECYCLE HONESTY header.
+
+/**
+ * The candidate list captured at planet-drag START — the array every `PlacementGhost.commandIndex`
+ * indexes into. A module ref for the same reason `lastPointer` above is one: it is per-gesture
+ * state with no React consumer, and it must NOT live in `state/setupPlacementStore.ts`, which is
+ * deliberately free of `sc-console/core` (it is read from `scene/**`, which may not import the
+ * wire types at all — `importBoundary.test.ts`).
+ *
+ * Captured once, at drag start, rather than re-derived at release — the same "capture at start,
+ * don't re-derive at release" convention every `PlacementDrag.cost` in `placementStore.ts` uses,
+ * with the sharper reason doc 03 §5 gives: a mid-drag legal-cache refresh must not silently
+ * redefine which command the ghost under the cursor stands for.
+ */
+let setupPlanetCandidates: Command[] = []
+
+/** Clear the whole in-flight Setup drag: store state, the continuous ground ref, and the captured
+ *  candidates. Idempotent; safe to call on a cancel, a miss or a successful drop. */
+function clearSetupPlacementDrag(): void {
+  setupPlanetCandidates = []
+  setSetupPlacementGround(null)
+  useSetupPlacementStore.getState().endDrag()
+}
+
+/**
+ * Begin dragging a drawn planet out of the staging area (doc 03 §1 step 3: "the moment the drag
+ * starts, every legal destination lights up on the board — computed ONCE").
+ *
+ * Computed once, here, from the legal `PlacePlanet` candidates for THAT planet, and never
+ * recomputed during the drag (see `setupPlanetCandidates` above). Outside live mode, or with no
+ * legal set / projection yet, the drag still STARTS (the chip is draggable regardless — the same
+ * "always draggable, legality answered at release" property `resolveBuildPlacementTarget`'s
+ * parked-tile drag has, doc `.../iteration4/08-deviations.md`) but offers zero destinations, so a
+ * release reports an honest miss instead of snapping back silently.
+ */
+export function beginSetupPlanetDrag(uiPlanetId: string): void {
+  const drag: SetupPlacementDrag = { kind: 'setupPlanet', id: uiPlanetId }
+  setSetupPlacementGround(null)
+  if (!liveModeActive()) {
+    useSetupPlacementStore.getState().beginDrag(drag, [], false)
+    return
+  }
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) {
+    useSetupPlacementStore.getState().beginDrag(drag, [], false)
+    return
+  }
+  setupPlanetCandidates = matchPlacePlanet(legal, index, { uiPlanetId }).candidates
+  const { ghosts, emptyMapCommandIndex, diagnostics } = deriveSetupPlacementGhosts(
+    setupPlanetCandidates,
+    index.layout,
+    index.planetIdMap,
+  )
+  // Diagnostics are non-fatal by construction (a dropped candidate is one fewer place to drop, not
+  // a broken gesture) — mirrored into the console's notice history, the same place every other
+  // "degraded, not broken" projection message lands, rather than swallowed.
+  for (const d of diagnostics) useConsoleStore.getState().pushNotice(`setup placement: ${d}`)
+  useSetupPlacementStore.getState().beginDrag(drag, ghosts, emptyMapCommandIndex !== null)
+}
+
+/** Begin dragging the base token out of the staging area (doc 03 §6). Registers no ghosts: the
+ *  base's destinations are `AreaMarkers`' PRE-EXISTING per-area drop targets, extended to accept
+ *  `'setupBase'`, and highlighted by `liveReact.useSetupBaseDropHighlight`. */
+export function beginSetupBaseDrag(): void {
+  setSetupPlacementGround(null)
+  useSetupPlacementStore.getState().beginDrag({ kind: 'setupBase', id: 'base' }, [], false)
+}
+
+/**
+ * Every `pointermove` during a Setup drag. Does TWO things, and neither is a per-move `setState`:
+ *  1. writes the continuous ground position to the module ref `scene/map/SetupPlacementLayer.tsx`
+ *     reads in `useFrame` (hookup guide §1.8 — no `setState` per pointermove, none in `useFrame`);
+ *  2. resolves `hoveredIndex` **with the same nearest-target search the drop will use**, so the
+ *     brightened ghost can never promise a destination the release then refuses (the property
+ *     iteration 6 doc 03 established for unit drags). `setHoveredIndex` is a no-op when unchanged,
+ *     and a hover crosses a boundary a handful of times per drag — a discrete change, so
+ *     store-driven is fine (doc 03 §4).
+ */
+export function trackSetupPlacementPointer(clientX: number, clientY: number): void {
+  const store = useSetupPlacementStore.getState()
+  const drag = store.dragging
+  if (!drag) return
+
+  setSetupPlacementGround(getLiveCameraController()?.groundHitFromClient(clientX, clientY) ?? null)
+
+  if (drag.kind !== 'setupPlanet') return
+  const hit = resolveSceneDropTarget({ kind: drag.kind as DragKind, id: drag.id }, clientX, clientY)
+  // Match the WHOLE id we minted (`setupGhostTargetId`), never split one apart — the same
+  // discipline `commandBridge.sourceUiPlanetOf` uses for the deliberately delimiter-unsafe ids.
+  const index = hit
+    ? store.candidates.findIndex((g) => setupGhostTargetId(g.key) === hit.target.id)
+    : -1
+  store.setHoveredIndex(index >= 0 ? index : null)
+}
+
+/**
+ * `pointerup`. Resolves the release against the registered scene drop targets and acts:
+ *  - a hit (a ghost, or an area target for the base) → that target's own `onDrop`, which is the
+ *    ONE place each submit is written;
+ *  - no hit, but this planet has the empty-map `attachment: null` candidate → the board-wide
+ *    `setup-first-planet` target (see below);
+ *  - anything else → an honest miss toast. **Never a silent snap-back** (doc 03 §1 step 7, the
+ *    `reportUnitDropMiss` precedent).
+ *
+ * **Why the board-wide target needs a second lookup.** `resolveSceneDropTarget` only ever returns
+ * a target within `SCENE_DROP_RADIUS` (2.5 world units) of the release, which is exactly right for
+ * a ghost and exactly wrong for "a drop ANYWHERE on the board places the first planet" (doc 03
+ * §4's empty-map case). So on a proximity miss the release looks the board-wide target up BY ID
+ * and invokes the same `onDrop` — one submit implementation, reached two ways, rather than a
+ * second copy of it here. A release off the map entirely (no ground hit) is still a miss.
+ */
+export function releaseSetupPlacementDrag(clientX: number, clientY: number): void {
+  const store = useSetupPlacementStore.getState()
+  const drag = store.dragging
+  const boardWideDrop = store.boardWideDrop
+  if (!drag) {
+    clearSetupPlacementDrag()
+    return
+  }
+  // Resolve BEFORE clearing: the ghost targets are registered by a component that renders off this
+  // store, and the submit below reads `setupPlanetCandidates`.
+  const payload = { kind: drag.kind as DragKind, id: drag.id }
+  try {
+    if (!liveModeActive()) return // mock has no Setup gesture at all (gated at the entry point)
+
+    const hit = resolveSceneDropTarget(payload, clientX, clientY)
+    if (hit) {
+      hit.target.onDrop(payload)
+      return
+    }
+    if (drag.kind === 'setupPlanet' && boardWideDrop) {
+      const boardWide = useUiStore.getState().dropTargets[SETUP_FIRST_PLANET_TARGET_ID]
+      const ground = getLiveCameraController()?.groundHitFromClient(clientX, clientY) ?? null
+      if (boardWide && ground && boardWide.accepts(payload)) {
+        boardWide.onDrop(payload)
+        return
+      }
+    }
+    reportSetupPlacementMiss(drag)
+  } finally {
+    clearSetupPlacementDrag()
+  }
+}
+
+/** Abandon an in-flight Setup drag without resolving it (an unmount / a cancelled gesture).
+ *  Sends nothing and reports nothing — a cancel is not a miss. */
+export function cancelSetupPlacementDrag(): void {
+  clearSetupPlacementDrag()
+}
+
+/**
+ * Report a Setup drop that no target accepted. Says WHAT is true, never WHY — the cause (not your
+ * turn, wrong step, that connector is taken) is the server's to know, and guessing it here would
+ * be a client-side rulebook by the back door (hookup guide §3.1, and `reportUnitDropMiss`'s own
+ * header makes the identical argument).
+ */
+function reportSetupPlacementMiss(drag: SetupPlacementDrag): void {
+  const what = drag.kind === 'setupBase' ? 'the base' : `planet ${drag.id}`
+  reportOutcome({ kind: 'error', message: `nothing here accepts ${what} — nothing was placed` })
+}
+
+/**
+ * Submit the `PlacePlanet` a ghost stands for, VERBATIM, and keep that ghost on the board as a
+ * solid provisional planet until the submit RESOLVES (doc 03 §5 / decision D6).
+ *
+ * Called by the ghost's own registered `DropTarget.onDrop` (`SetupPlacementLayer.tsx`), keyed by
+ * `PlacementGhost.key` rather than by index so it cannot be desynchronised by anything that
+ * reorders the list mid-gesture.
+ *
+ * Goes to `submitDirect` rather than `submitAndReport` because this caller needs the OUTCOME (to
+ * clear the provisional exactly when the answer lands), not just the toast — the same reason
+ * `submitRetreatFromPicker` above takes the direct path. There is no behavioural difference for
+ * this command type: `PlacePlanet` carries no `editable` aspect, so `submitAndReport` would take
+ * its own direct-submit branch anyway; it simply wouldn't tell us when.
+ *
+ * On rejection the provisional disappears, the planet is still in the staging area (it is there
+ * because the re-seed still lists it in the viewer's hand — nothing local to roll back), and the
+ * rejection is toasted.
+ */
+export function submitSetupPlanetGhost(ghostKey: string): void {
+  const store = useSetupPlacementStore.getState()
+  const ghost = store.candidates.find((g) => g.key === ghostKey)
+  const drag = store.dragging
+  if (!ghost || !drag) return
+  const cmd = setupPlanetCandidates[ghost.commandIndex]
+  if (!cmd) return
+  void submitSetupPlanetCommand(cmd, {
+    uiPlanetId: drag.id,
+    grid: ghost.grid,
+    quarterTurns: ghost.quarterTurns,
+    rotationY: ghost.rotationY,
+  })
+}
+
+/**
+ * Submit the single `attachment: null` candidate — the empty-map placement (doc 03 §4). Called by
+ * the board-wide `setup-first-planet` target's own `onDrop`.
+ *
+ * **No provisional planet here, deliberately.** The engine centres the first planet; the client
+ * does not choose a position at all, so there is no position it could honestly draw. Rendering one
+ * at a guessed cell would be exactly the optimistic placement decision D6 forbids, dressed up as
+ * feedback. The board simply stays empty for the ~1 RTT until the re-seed lands.
+ */
+export function submitSetupFirstPlanet(): void {
+  const cmd = setupPlanetCandidates.find(
+    (c) => c['@type'] === 'PlacePlanet' && c.attachment === null,
+  )
+  if (!cmd) return
+  void submitSetupPlanetCommand(cmd, null)
+}
+
+async function submitSetupPlanetCommand(
+  cmd: Command,
+  provisional: Parameters<ReturnType<typeof useSetupPlacementStore.getState>['setProvisional']>[0],
+): Promise<void> {
+  const session = getLiveSession()
+  if (!session) return
+  useSetupPlacementStore.getState().setProvisional(provisional)
+  const outcome = await submitDirect(session, cmd)
+  // Cleared when the submit RESOLVES — not when the re-seed is observed to contain the planet.
+  // A one-frame gap where neither the provisional nor the real planet is on the board is the
+  // accepted, architecture-consistent behaviour (decision D6).
+  useSetupPlacementStore.getState().setProvisional(null)
+  reportOutcome(outcome)
+}
+
+// ── The base token's drop onto a planet area (doc 03 §6) ─────────────────────────────────────
+//
+// Purely ADDITIVE to the already-shipped `PlaceBase` path: `handleSetupAreaClick` above is
+// untouched, and `DeclineBasePlacement` keeps its ONE surface (the Commands bar's Tier-1 prompted
+// entry, `commandsArea.ts:126`). Deliberately NOT offered on this path: Decline. A drag onto an
+// area means "put the base HERE" and nothing else; opening a chooser that also offers "decline"
+// on a gesture that named a destination would be a second Decline surface in all but name (doc 03
+// §6, risk R6, and the iteration-6 `commandsArea.ts` header CORRECTION as the standing precedent).
+//
+// ── Doc 06 §6.1's open item O6, answered ────────────────────────────────────────────────────
+// O6 asks whether the base token in staging is worth building at all, "given the area click
+// already works and is one gesture shorter", and asks for a plain answer rather than a defence.
+// The plain answer: **the click is strictly better for the base, and this drag earns its place
+// only as consistency.** Three reasons, none of which the drag can close:
+//   1. The base has exactly ONE legal planet at any moment (the one `SetupFrame.pendingBaseDecision`
+//      names) and 2-4 legal areas on it. There is nothing to disambiguate by aiming — which is the
+//      only thing a drag buys over a click.
+//   2. The click already offers `DeclineBasePlacement` in the same chooser when both are legal.
+//      The drag structurally cannot (see the paragraph above), so a player who drags has to go
+//      find Decline in the Commands bar, i.e. the shorter gesture is also the more complete one.
+//   3. `useSetupBaseDropHighlight` lights up the legal areas on pickup, which is genuinely new
+//      information the click does not surface until you have already clicked. That is the drag's
+//      one real contribution, and it would be a cheaper win as a hover affordance on the click.
+// Built anyway, because the ask names it and because ONE staging area whose items all behave the
+// same way is worth more than a per-item optimum. If a later iteration wants to cut a surface,
+// this is the one to cut — not the click.
+
+/** Hot-path predicate for a base-token drop onto a specific area — read synchronously from the
+ *  cached legal set, never a fetch. Used by `AreaMarkers.tsx`'s extended `accepts` and by the
+ *  reactive highlight hook (`liveReact.useSetupBaseDropHighlight`), exactly as
+ *  `liveAcceptsBuildDrop` serves the build-tile drag. */
+export function liveAcceptsSetupBaseDrop(toUiPlanetId: string, toAreaIndex: number): boolean {
+  if (!liveModeActive()) return false
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) return false
+  return (
+    matchPlaceBase(legal, index, { uiPlanetId: toUiPlanetId, areaIndex: toAreaIndex }).candidates
+      .length > 0
+  )
+}
+
+/** Resolve + act on a base-token drop onto a specific area: 0 candidates → no-op (belt and
+ *  braces — the target wouldn't have accepted it otherwise); otherwise submit the matching
+ *  `PlaceBase` verbatim. `PlaceBase` carries no `editable` aspect, so `submitAndReport` takes its
+ *  direct-submit branch, exactly as the pre-existing area CLICK path already does. */
+export function submitSetupBaseDrop(toUiPlanetId: string, toAreaIndex: number): void {
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) return
+  const { candidates } = matchPlaceBase(legal, index, {
+    uiPlanetId: toUiPlanetId,
+    areaIndex: toAreaIndex,
+  })
+  if (candidates.length === 0) return
+  void submitAndReport(candidates[0]!)
 }

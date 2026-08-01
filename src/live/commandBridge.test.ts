@@ -26,6 +26,7 @@ import {
   matchPassBuildStep,
   matchPassResearchStep,
   matchPlaceBase,
+  matchPlacePlanet,
   matchPlaceOrder,
   matchPurchaseBuildingOrModule,
   matchPurchaseTechnology,
@@ -35,6 +36,7 @@ import {
   matchRevealedFollowUp,
   matchUnitDrop,
   matchUseIndustrialStrategy,
+  placePlanetAttachmentSides,
   purchasableBuildingsFromLegal,
   purchasableModulesFromLegal,
   purchasableTechnologiesFromLegal,
@@ -1608,5 +1610,91 @@ describe('matchChooseFaction', () => {
   it('never constructs a command — every candidate is a legal entry, verbatim', () => {
     const m = matchChooseFaction(legal, { faction: 'MENGSK' })
     expect(m.candidates[0]).toBe(legal[1])
+  })
+})
+
+// [Iteration 7, Stream B, doc 03 §4/§7 — milestone B.3] `matchPlacePlanet` +
+// `placePlanetAttachmentSides`. The second block is the one that matters: it is the ONLY reader in
+// `src/**` of `Attachment`'s existing-planet side, and the component has already been renamed once
+// on the wire (`existingSide` -> `existingPlanetPrintedSide`, engine `b7d2bc8`) in a way the
+// wire-manifest drift alarm cannot see. One case per spelling, both resolving.
+describe('matchPlacePlanet', () => {
+  const index = makeIndex()
+  const attach = (existing: string, existingSide: string, newSide: string) => ({
+    existingPlanet: existing,
+    existingPlanetPrintedSide: existingSide,
+    newPlanetPrintedSide: newSide,
+  })
+
+  it('filters the legal set by the dragged planet id, keeping every offered placement', () => {
+    const legal = [
+      cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'braken', attachment: attach('tarsonis', 'NORTH', 'SOUTH') }),
+      cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'braken', attachment: attach('tarsonis', 'EAST', 'WEST') }),
+      cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'halcyon', attachment: attach('tarsonis', 'NORTH', 'SOUTH') }),
+    ]
+    const m = matchPlacePlanet(legal, index, { uiPlanetId: 'braken' })
+    expect(m.candidates).toHaveLength(2)
+    expect(m.candidates.every((c) => (c as unknown as { planet: string }).planet === 'braken')).toBe(true)
+    // `PlacePlanet` carries no `editable` aspect ⇒ it never routes through the confirm mailbox.
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('returns the single attachment:null candidate on an empty map', () => {
+    const legal = [cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'braken', attachment: null })]
+    const m = matchPlacePlanet(legal, index, { uiPlanetId: 'braken' })
+    expect(m.candidates).toHaveLength(1)
+    expect((m.candidates[0] as unknown as { attachment: unknown }).attachment).toBeNull()
+  })
+
+  it('is inert for an unknown ui planet id and for a legal set with no PlacePlanet', () => {
+    const legal = [cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'braken', attachment: null })]
+    expect(matchPlacePlanet(legal, index, { uiPlanetId: 'not-a-planet' }).candidates).toHaveLength(0)
+    expect(matchPlacePlanet([cmd({ '@type': 'DeclineBasePlacement', player: 'p1' })], index, {
+      uiPlanetId: 'braken',
+    }).candidates).toHaveLength(0)
+  })
+})
+
+describe('placePlanetAttachmentSides — both wire spellings of the existing-planet side', () => {
+  const place = (attachment: unknown) =>
+    cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'braken', attachment }) as unknown as Parameters<
+      typeof placePlanetAttachmentSides
+    >[0]
+
+  it('resolves the CURRENT spelling (engine >= b7d2bc8): existingPlanetPrintedSide', () => {
+    expect(
+      placePlanetAttachmentSides(
+        place({ existingPlanet: 'vyctor_v', existingPlanetPrintedSide: 'EAST', newPlanetPrintedSide: 'WEST' }),
+      ),
+    ).toEqual({ existingEnginePlanetId: 'vyctor_v', existingPrintedSide: 'EAST', newPrintedSide: 'WEST' })
+  })
+
+  it('resolves the LEGACY spelling (engine <= bf6039b): existingSide', () => {
+    expect(
+      placePlanetAttachmentSides(
+        place({ existingPlanet: 'vyctor_v', existingSide: 'EAST', newPlanetPrintedSide: 'WEST' }),
+      ),
+    ).toEqual({ existingEnginePlanetId: 'vyctor_v', existingPrintedSide: 'EAST', newPrintedSide: 'WEST' })
+  })
+
+  it('prefers the current spelling when a server somehow sends both', () => {
+    expect(
+      placePlanetAttachmentSides(
+        place({
+          existingPlanet: 'vyctor_v',
+          existingPlanetPrintedSide: 'NORTH',
+          existingSide: 'SOUTH',
+          newPlanetPrintedSide: 'WEST',
+        }),
+      )?.existingPrintedSide,
+    ).toBe('NORTH')
+  })
+
+  it('is null for the empty-map candidate and for an attachment carrying NEITHER spelling', () => {
+    expect(placePlanetAttachmentSides(place(null))).toBeNull()
+    // A hypothetical third rename: report absence, never a side invented from the other component.
+    expect(
+      placePlanetAttachmentSides(place({ existingPlanet: 'vyctor_v', newPlanetPrintedSide: 'WEST' })),
+    ).toBeNull()
   })
 })

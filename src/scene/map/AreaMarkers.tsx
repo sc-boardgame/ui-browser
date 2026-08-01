@@ -22,13 +22,20 @@ import {
   handleSetupAreaClick,
   liveAcceptsBuildDrop,
   liveAcceptsLiftBaseDrop,
+  liveAcceptsSetupBaseDrop,
   liveAcceptsUnitDrop,
   liveModeActive,
   submitBuildDrop,
   submitLiftBaseDrop,
+  submitSetupBaseDrop,
   submitUnitDrop,
 } from '../../live/liveGestures'
-import { useBuildDropHighlight, useIsLiveMode, useUnitDropHighlight } from '../../live/liveReact'
+import {
+  useBuildDropHighlight,
+  useIsLiveMode,
+  useSetupBaseDropHighlight,
+  useUnitDropHighlight,
+} from '../../live/liveReact'
 import type { ThreeEvent } from '@react-three/fiber'
 
 /** One area: a visual anchor ring + a registered drop target at that area's centroid. */
@@ -58,7 +65,13 @@ function AreaDropTarget({
   // build drag and a scene unit drag are mutually exclusive gestures), so sharing
   // DROP_HIGHLIGHT_COLOR between them below is safe.
   const unitHighlight = useUnitDropHighlight(planetId, area.index)
-  const highlight = buildHighlight || unitHighlight
+  // [Iteration 7, Stream B, doc 03 §6 step 3] The third sibling: every area that currently has a
+  // legal `PlaceBase` lights up the moment the Setup staging area's base token is picked up. Like
+  // the two above it is legal-driven only, and like them it can never be true at the same time as
+  // either (a Setup staging drag, a DOM build drag and a scene unit drag are mutually exclusive
+  // gestures), so all three keep sharing `DROP_HIGHLIGHT_COLOR`.
+  const setupBaseHighlight = useSetupBaseDropHighlight(planetId, area.index)
+  const highlight = buildHighlight || unitHighlight || setupBaseHighlight
 
   const target = useMemo<DropTarget>(() => {
     const anchor = planetLocalToWorld(area.local, { x: world.x, z: world.z }, rotationY)
@@ -77,6 +90,10 @@ function AreaDropTarget({
       accepts: (p: DragPayload) => {
         if (p.kind === 'buildUnit') return liveAcceptsBuildDrop(p.id, planetId, area.index)
         if (p.kind === 'base') return liveAcceptsLiftBaseDrop(planetId, area.index)
+        // [Iteration 7, Stream B, doc 03 §6.1] The Setup base token, dragged out of the staging
+        // area onto an area of the planet its pending decision names. Additive: the pre-existing
+        // area CLICK path (`onAreaClick` below) is untouched and still submits the same command.
+        if (p.kind === 'setupBase') return liveAcceptsSetupBaseDrop(planetId, area.index)
         return liveAcceptsUnitDrop(p, planetId, area.index)
       },
       onDrop: (p: DragPayload) => {
@@ -91,6 +108,12 @@ function AreaDropTarget({
           // draggability off live mode) — `liveModeActive()` here is belt-and-braces, mirroring
           // the 'buildUnit' branch above.
           if (liveModeActive()) submitLiftBaseDrop(planetId, area.index)
+          return
+        }
+        if (p.kind === 'setupBase') {
+          // Same shape, same belt-and-braces gate: the Setup staging area renders only in live
+          // mode, so a `'setupBase'` payload can never reach a mock board.
+          if (liveModeActive()) submitSetupBaseDrop(planetId, area.index)
           return
         }
         if (liveModeActive()) {
