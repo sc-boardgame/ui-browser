@@ -55,11 +55,27 @@ import {
   useTechnologyCosts,
   useUnitDropHighlight,
 } from './liveReact'
+// [Closing pass — iteration7 audit-flagged test gap] Own import block for the starting-forces
+// lifecycle/confirm hook tests (doc 05 §3/§5). Additive only — nothing above this line is touched.
+import { useStartingForcesConfirm, useStartingForcesLifecycle } from './liveReact'
+import { useStartingForcesStore } from '../state/startingForcesStore'
 
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 const u = (type: string, index: number): UnitId => ({ owner: 'p1', type, index })
 
 // ── the probe harness ────────────────────────────────────────────────────────────────────────
+
+// [Closing pass] Needed only by the `useStartingForcesLifecycle` describe block below, which is
+// the first test in this file to mutate a store AFTER an initial mount and expect the resulting
+// effect to have run synchronously by the time `act()` returns (every other test in this file
+// only ever mounts fresh). Without this, React can't tell the zustand-subscription-triggered
+// re-render was meant to be flushed inside `act()`'s scope and defers it past the callback,
+// per https://react.dev/warnings/react-dom-test-utils — the documented fix for a custom harness.
+declare global {
+  // eslint-disable-next-line no-var
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 let container: HTMLDivElement
 let root: Root | null = null
@@ -498,5 +514,187 @@ describe('useFactionPickerActive — the frame lags the offer on a new game (dec
     seedLive([CHOOSE_RAYNOR], determineFirstPlayerView(), twoMarineIndex())
     switchToMockMode()
     expect(renderHook(() => useFactionPickerActive()).current).toBe(false)
+  })
+})
+
+// ── useStartingForcesLifecycle / useStartingForcesConfirm (Iteration 7, Stream C, doc 05 §3/§5) ─
+//
+// [Closing pass — iteration7 integration audit] The audit found these two hooks shipped with zero
+// tests. The auditor exercised them in throwaway scratch tests and found the base-planet gate,
+// partial-consistency narrowing, exclude-self and mock-refusal behaviour correct (now pinned in
+// `liveGestures.test.ts`'s own new describe blocks, the wrapper functions these hooks sit beside);
+// this covers the two behaviours that live only in `liveReact.ts` itself: the step-change/
+// phase-exit clear effect, and Confirm's visibility/enablement projection.
+
+/** A real-shaped `SetupFrame` at an arbitrary step — the generic sibling of this file's own
+ *  `chooseFactionsView`/`placePlanetsView`/`determineFirstPlayerView` helpers above. */
+function setupFrameView(step: string): WirePlayerView {
+  return {
+    player: 'p1',
+    state: {
+      flow: {
+        stack: [
+          { '@kind': 'SetupFrame', step, pendingBaseDecision: null, pendingZAxisRoutePlacement: [] },
+        ],
+      },
+    },
+  } as unknown as WirePlayerView
+}
+
+const psf = (unitAreaIndexes: number[], transportRoute: number) =>
+  cmd({ '@type': 'PlaceStartingForces', player: 'p1', unitAreaIndexes, transportRoute })
+
+describe('useStartingForcesLifecycle — clear-on-step-change, phase-exit, and seed (doc 05 §3)', () => {
+  beforeEach(() => {
+    useStartingForcesStore.getState().clear()
+  })
+
+  it('seeds the draft once PLACE_STARTING_FORCES opens with no draft yet and a legal candidate exists', () => {
+    const candidate = psf([0, 1, 2], 10)
+    seedLive([candidate], setupFrameView('PLACE_STARTING_FORCES'), twoMarineIndex())
+    renderHook(() => useStartingForcesLifecycle())
+    expect(useStartingForcesStore.getState().draft).toBe(candidate)
+  })
+
+  it('does not seed at any other step, even with a PlaceStartingForces candidate legal', () => {
+    seedLive([psf([0, 1, 2], 10)], setupFrameView('PLACE_Z_AXIS_ROUTES'), twoMarineIndex())
+    renderHook(() => useStartingForcesLifecycle())
+    expect(useStartingForcesStore.getState().draft).toBeNull()
+  })
+
+  it('does not re-seed (or otherwise touch) an already-seeded draft', () => {
+    const first = psf([0, 1, 2], 10)
+    seedLive([first], setupFrameView('PLACE_STARTING_FORCES'), twoMarineIndex())
+    useStartingForcesStore.getState().seed(first as never)
+    useStartingForcesStore.getState().assign(0, 0)
+    renderHook(() => useStartingForcesLifecycle())
+    // The in-progress assignment survives — a second `seed()` call would have reset `placed` to
+    // empty (`startingForcesStore.test.ts`'s own "seed is a no-op once a draft already exists" is
+    // the store-level half of this contract; this is the hook-level half: the seeding EFFECT must
+    // not even attempt it).
+    expect(useStartingForcesStore.getState().placed.has(0)).toBe(true)
+  })
+
+  it('the FIRST observed step never clears a store that was already populated (the "unset" sentinel)', () => {
+    // A draft seeded before this component ever mounted (e.g. by a sibling instance, or — in the
+    // real app — carried across a fast remount) must not be wiped just because THIS hook instance
+    // is seeing its first render.
+    const first = psf([0, 1, 2], 10)
+    useStartingForcesStore.getState().seed(first as never)
+    seedLive([first], setupFrameView('PLACE_STARTING_FORCES'), twoMarineIndex())
+    renderHook(() => useStartingForcesLifecycle())
+    expect(useStartingForcesStore.getState().draft).toBe(first)
+  })
+
+  it('clears on an OBSERVED step change within the same mounted instance', () => {
+    // Starts AT `PLACE_STARTING_FORCES` with an already-seeded draft, then moves to a step that
+    // does NOT re-seed — isolates the clear effect from the seed effect right above it (which
+    // would otherwise immediately re-populate `draft` the moment the step becomes
+    // `PLACE_STARTING_FORCES` again with the same candidate still legal).
+    const first = psf([0, 1, 2], 10)
+    seedLive([first], setupFrameView('PLACE_STARTING_FORCES'), twoMarineIndex())
+    useStartingForcesStore.getState().seed(first as never)
+    renderHook(() => useStartingForcesLifecycle())
+    expect(useStartingForcesStore.getState().draft).toBe(first) // still there — no change observed yet
+
+    act(() => {
+      useLiveStore.getState().setProjection(setupFrameView('PLACE_Z_AXIS_ROUTES'), twoMarineIndex())
+    })
+    expect(useStartingForcesStore.getState().draft).toBeNull()
+  })
+
+  it('phase-exit clears too: the step disappearing entirely (no SetupFrame at all) counts as a change', () => {
+    const first = psf([0, 1, 2], 10)
+    seedLive([first], setupFrameView('PLACE_STARTING_FORCES'), twoMarineIndex())
+    useStartingForcesStore.getState().seed(first as never)
+    renderHook(() => useStartingForcesLifecycle())
+    expect(useStartingForcesStore.getState().draft).toBe(first)
+
+    act(() => {
+      useLiveStore.getState().setProjection(NO_FRAME_WIRE, twoMarineIndex())
+    })
+    expect(useStartingForcesStore.getState().draft).toBeNull()
+  })
+})
+
+describe('useStartingForcesConfirm — visibility, counts, and candidate enablement (doc 05 §5)', () => {
+  beforeEach(() => {
+    useStartingForcesStore.getState().clear()
+  })
+
+  it('not visible outside PLACE_STARTING_FORCES, even with a PlaceStartingForces candidate legal', () => {
+    seedLive([psf([0, 1, 2], 10)], setupFrameView('PLACE_Z_AXIS_ROUTES'), twoMarineIndex())
+    expect(renderHook(() => useStartingForcesConfirm()).current.visible).toBe(false)
+  })
+
+  it('not visible at PLACE_STARTING_FORCES with no PlaceStartingForces candidate legal (not my turn)', () => {
+    seedLive([], setupFrameView('PLACE_STARTING_FORCES'), twoMarineIndex())
+    expect(renderHook(() => useStartingForcesConfirm()).current.visible).toBe(false)
+  })
+
+  it('visible with a zeroed count and no candidate before any draft is seeded', () => {
+    seedLive([psf([0, 1, 2], 10)], setupFrameView('PLACE_STARTING_FORCES'), twoMarineIndex())
+    const info = renderHook(() => useStartingForcesConfirm()).current
+    expect(info).toEqual({ visible: true, placedCount: 0, totalCount: 0, candidate: null })
+  })
+
+  it('reports placed/total counts off the local store once a draft is seeded and some units placed', () => {
+    const draft = psf([0, 1, 2], 10)
+    seedLive([draft], setupFrameView('PLACE_STARTING_FORCES'), twoMarineIndex())
+    useStartingForcesStore.getState().seed(draft as never)
+    useStartingForcesStore.getState().assign(0, 0)
+    const info = renderHook(() => useStartingForcesConfirm()).current
+    expect(info.placedCount).toBe(1)
+    expect(info.totalCount).toBe(3)
+    expect(info.candidate).toBeNull() // not everything is assigned yet
+  })
+
+  it('candidate stays null until EVERY roster index is placed AND the transport is chosen, even once legal narrows to one', () => {
+    const draft = psf([0, 1, 2], 10)
+    seedLive([draft], setupFrameView('PLACE_STARTING_FORCES'), twoMarineIndex())
+    useStartingForcesStore.getState().seed(draft as never)
+    useStartingForcesStore.getState().assign(0, 0)
+    useStartingForcesStore.getState().assign(1, 1)
+    useStartingForcesStore.getState().assign(2, 2)
+    // Every unit placed, but the transport was never touched — must not enable off a route the
+    // player never actually chose (the draft's own seeded transportRoute doesn't count).
+    expect(renderHook(() => useStartingForcesConfirm()).current.candidate).toBeNull()
+  })
+
+  it('candidate is the exact single matching legal command once everything is locally assigned', () => {
+    const draft = psf([0, 1, 2], 10)
+    seedLive([draft], setupFrameView('PLACE_STARTING_FORCES'), twoMarineIndex())
+    useStartingForcesStore.getState().seed(draft as never)
+    useStartingForcesStore.getState().assign(0, 0)
+    useStartingForcesStore.getState().assign(1, 1)
+    useStartingForcesStore.getState().assign(2, 2)
+    useStartingForcesStore.getState().setTransportRoute('route-tarsonis-braken', 10)
+    const info = renderHook(() => useStartingForcesConfirm()).current
+    expect(info.candidate).toBe(draft)
+  })
+
+  it('candidate stays null when the locally-assigned draft no longer matches any legal candidate', () => {
+    const stale = psf([0, 1, 2], 10)
+    const current = psf([1, 0, 2], 10) // the only thing actually legal now
+    seedLive([current], setupFrameView('PLACE_STARTING_FORCES'), twoMarineIndex())
+    useStartingForcesStore.getState().seed(stale as never)
+    useStartingForcesStore.getState().assign(0, 0)
+    useStartingForcesStore.getState().assign(1, 1)
+    useStartingForcesStore.getState().assign(2, 2)
+    useStartingForcesStore.getState().setTransportRoute('route-tarsonis-braken', 10)
+    expect(renderHook(() => useStartingForcesConfirm()).current.candidate).toBeNull()
+  })
+
+  it('is NOT visible in mock mode on the identical otherwise-visible state (the mode gate)', () => {
+    const draft = psf([0, 1, 2], 10)
+    seedLive([draft], setupFrameView('PLACE_STARTING_FORCES'), twoMarineIndex())
+    useStartingForcesStore.getState().seed(draft as never)
+    switchToMockMode()
+    expect(renderHook(() => useStartingForcesConfirm()).current).toEqual({
+      visible: false,
+      placedCount: 0,
+      totalCount: 0,
+      candidate: null,
+    })
   })
 })
