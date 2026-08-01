@@ -50,6 +50,8 @@ import { commandsAreaEntries, promptedCommandTypes, type CommandsAreaEntries } f
 // section header below) — added ADDITIVELY per this file's append-only rule while Stream A edits
 // concurrently; no existing import line touched.
 import { setupFrameInfo, type SetupFrameInfo } from './setupFrameFlow'
+import { liveAcceptsSetupBaseDrop } from './liveGestures'
+import { useSetupPlacementStore } from '../state/setupPlacementStore'
 
 /** True when the map is in live mode — a reactive subscription for scene components that need to
  *  switch behavior/affordances (mock renders identically when this is false). */
@@ -435,4 +437,28 @@ export function useSetupFrame(): SetupFrameInfo | null {
   const wireView = useLiveStore((s) => s.wireView)
   if (!live || !wireView) return null
   return setupFrameInfo(wireView)
+}
+
+/**
+ * [Iteration 7, Stream B, doc 03 §6 step 3 — milestone B.6] Whether this planet area should
+ * ring-highlight while the Setup BASE token is being dragged out of the staging area: the
+ * `useBuildDropHighlight`/`useUnitDropHighlight` sibling for the fourth drag kind that lights up
+ * areas. Legal-driven only — the whole answer is `liveAcceptsSetupBaseDrop`'s presence check over
+ * the cached `legal` set (`matchPlaceBase`), never a re-derivation of which planet the pending base
+ * decision names (that rule is the engine's; `legalPlaceBases` already applies it, doc 01 §3).
+ *
+ * Keyed off `setupPlacementStore.dragging` (a DOM→scene drag started in `hud/setup/SetupStaging.
+ * tsx`, so it never touches `useUiStore.drag`) — the same relationship `useBuildDropHighlight` has
+ * to `buildDragStore`. Recomputes on the drag starting/ending AND on a legal-cache refresh
+ * mid-drag, so a base that becomes illegal mid-gesture stops highlighting.
+ *
+ * `false` unconditionally when no `'setupBase'` drag is running, which in mock mode is always: the
+ * Setup staging area renders `null` there (`useSetupFrame()` is `null` in mock), so no such drag
+ * can exist and `AreaMarkers.tsx` keeps rendering byte-identically to before this hook.
+ */
+export function useSetupBaseDropHighlight(uiPlanetId: string, areaIndex: number): boolean {
+  const dragging = useSetupPlacementStore((s) => s.dragging)
+  useLiveLegalSeq()
+  if (dragging?.kind !== 'setupBase') return false
+  return liveAcceptsSetupBaseDrop(uiPlanetId, areaIndex)
 }
