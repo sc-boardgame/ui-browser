@@ -24,14 +24,20 @@ import { DIRECTION_AXIS, STUB_REACH } from '../../constants'
 import { TOKEN_Y, Z_AXIS_MARKER_OUTWARD_OFFSET } from '../../sceneConstants'
 import { useZAxisMarkerModel } from './useZAxisMarkerModel'
 import { useZAxisMarkerTexture } from './useZAxisMarkerTexture'
-import { zAxisMarkerRotationY } from './zAxisMarkerGeometry'
+import { zAxisMarkerRotationY, ZAXIS_MARKER_ALPHA_TEST } from './zAxisMarkerGeometry'
 import { zAxisColorArt } from './zAxisMarkerAssets'
 
 const SQUARE_MODEL_URL = '/assets/models/square.obj'
 
 /** Alpha value (0..1) below which a fragment is discarded — a hard cutout, since
- *  `lumaAlphaKey.ts` only ever writes 0 or 255 (no soft edges to preserve). */
-const ZAXIS_ALPHA_TEST = 0.5
+ *  `lumaAlphaKey.ts` only ever writes 0 or 255 (no soft edges to preserve).
+ *
+ *  [Iteration 7 defect fix] Was `0.5`, tuned only against a REAL marker's opacity of 1. three.js
+ *  multiplies `material.opacity` into a fragment's alpha BEFORE this cutoff runs, so a caller
+ *  passing an opacity below the threshold gets EVERY fragment discarded — invisible, not merely
+ *  faint. That silently broke the Setup z-axis gesture's half-placed preview (opacity 0.45 < 0.5)
+ *  — see `zAxisMarkerGeometry.ts`'s header for the full derivation and the value this now imports
+ *  instead of redefining locally, so the two can never retune independently and reopen the gap. */
 
 export interface ZAxisRouteMarker {
   direction: Direction
@@ -76,7 +82,7 @@ function ZAxisMarkerToken({ direction, colorName, opacity }: ZAxisRouteMarker & 
         roughness: 0.85,
         metalness: 0.0,
         transparent: true,
-        alphaTest: ZAXIS_ALPHA_TEST,
+        alphaTest: ZAXIS_MARKER_ALPHA_TEST,
         side: THREE.DoubleSide,
       }),
     [],
