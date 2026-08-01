@@ -628,6 +628,51 @@ deliberately **not** built, each with what still depends on the console:
    one, exactly as `SPO-BG-060`'s construction commands already do (`rulesEngine` PR #5's shape) —
    not a subtraction added here.
 
+**New Iteration 7 items** (Setup-phase UI hookup — the six-card faction picker, the Setup staging
+area, and drag-placement of planets/base/z-axis route/starting forces; three items the integration
+audit found and deliberately left, distinct from the two live-only ship-blockers the same audit
+found and fixed before merge — a store selector minting a fresh array per `getSnapshot` and
+crashing every load, and the faction picker gating on `SetupFrame.step` alone so it never appeared
+on a new game):
+
+- **Latent drop-target id collision between the z-axis layer and route markers — unproven, not
+  observed.** `src/scene/map/SetupPlacementLayer.tsx` registers a z-axis drag's endpoint drop
+  targets under `zAxisSnapId(uiPlanetId, direction)`; `src/scene/map/RouteMarkers.tsx` already
+  registers a drop target under that SAME id for a printed stub that already carries a route
+  marker (doc 04 §3 explicitly blesses reusing the id — the two were designed to never be legal
+  endpoints at once). `state/uiStore.ts`'s drop-target registry is id-keyed and its cleanup path
+  unregisters unconditionally, with no ownership check. If a z-axis drag were ever offered a
+  stub as a legal endpoint that ALSO already carries a `RouteMarkers` target, registering the
+  z-axis target would silently overwrite the registry entry, and the z-axis layer's cleanup on
+  drag-end would then unregister it — permanently deleting `RouteMarkers`' own drop target, not
+  just for the duration of the drag. The auditor could not construct a legal case that offers an
+  already-occupied stub as a z-axis endpoint (the two are supposed to be mutually exclusive by
+  construction), so this is recorded as **plausible but unobserved**, not a confirmed defect.
+  Closing it needs either changing the "reuse the id" convention doc 04 §3 establishes or adding
+  ownership/reference-counting to the shared registry — both bigger than a spot fix.
+- **No error boundary anywhere in `src/`.** `src/main.tsx` renders `<App/>` with nothing catching a
+  render-time throw. This is why this iteration's store-selector ship-blocker (an unstable
+  `getSnapshot` snapshot crashing `useSyncExternalStore`) took the ENTIRE app to a blank page
+  rather than degrading locally to just the Setup staging area failing to render — the same shape
+  of bug elsewhere in the tree has the same blast radius today. Standing architectural
+  recommendation, not scoped to this iteration's own work: at least one boundary around the HUD
+  root (or around individual unconditionally-mounted panels, `BuildOverlay`/`SetupStaging`/
+  `FactionPicker`'s own pattern) would contain a future instance of this class of defect instead of
+  losing the whole client.
+- **The faction-picker residual: a seat with no `ChooseFaction` offer of its own sees no picker
+  until the first pick lands** (already noted at the call site, `FactionPicker.tsx`'s own header —
+  recorded here too since this file is the standing index). At `DETERMINE_FIRST_PLAYER` (every new
+  game's actual starting step), `useFactionPickerActive()` is true only once a legal `ChooseFaction`
+  exists for THIS seat (decision D1: presence in `legal` is the only honest turn signal available
+  client-side). A seat whose own choice the engine hasn't folded to yet — because the engine
+  resolves `DETERMINE_FIRST_PLAYER` player-by-player as each `ChooseFaction` is submitted, not all
+  at once — sees nothing at all until it becomes their turn. **This is an upstream product call, not
+  a client bug to fix locally**: closing it needs either a new wire field naming whose turn it
+  currently is (a `currentFactionChooser`) or the engine eagerly folding every seat's first offer up
+  front: reconstructing that fold order client-side would mean re-implementing the engine's own
+  resolution order, which decision D1 exists specifically to forbid (hookup guide §3.1's
+  no-client-side-rulebook rule, applied to turn order instead of a legality rule).
+
 **Other known gaps, consistent with the plan's explicit out-of-scope list**
 ([`08-open-questions-and-risks.md`](../../agents/tasks/implementation-init/08-open-questions-and-risks.md) §4): no responsive/mobile layout (desktop-landscape only,
 target minimum ~1280×720); no accessibility investment beyond basic `aria-label`s/roles; no

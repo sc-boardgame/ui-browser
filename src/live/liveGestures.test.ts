@@ -82,6 +82,16 @@ import { useLiveToastStore } from './hud/liveToasts'
 // [Iteration 7, Stream C, doc 05 §7] Own import block for the starting-forces submit test.
 import { submitStartingForces } from './liveGestures'
 import { useStartingForcesStore } from '../state/startingForcesStore'
+// [Closing pass — iteration7 audit-flagged test gap] Own import block for the unit/transport
+// DOM->scene drop wrapper tests (doc 05 §4). Additive only — nothing above this line is touched.
+import {
+  commitSetupTransportDrop,
+  commitSetupUnitDrop,
+  liveAcceptsSetupTransportDrop,
+  liveAcceptsSetupUnitDrop,
+  unassignSetupTransport,
+  unassignSetupUnit,
+} from './liveGestures'
 
 const u = (type: string, index: number): UnitId => ({ owner: 'p1', type, index })
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
@@ -3557,5 +3567,198 @@ describe('Setup z-axis placement — begin/track/release (Iteration 7, doc 04)',
     expect(target.accepts({ kind: 'setupPlanet', id: 'tarsonis' })).toBe(false)
     expect(target.accepts({ kind: 'setupBase', id: 'base' })).toBe(false)
     expect(target.accepts({ kind: 'setupZAxis', id: 'zaxis' })).toBe(true)
+  })
+})
+
+// ── Setup starting-forces unit/transport DOM→scene drops (Iteration 7, Stream C, doc 05 §4) ────
+//
+// [Closing pass — iteration7 integration audit] The audit found this section (the wrapper
+// functions `hud/setup/SetupStaging.tsx`'s `onUp` calls directly) shipped with zero tests, even
+// though the pure matchers it delegates to (`areaAcceptsRosterUnit`/`routeAcceptsTransport`/
+// `basePlanetUiId`, `setupForces.test.ts`) and the store it mutates
+// (`state/startingForcesStore.test.ts`) are both already fully covered. What's untested is the
+// GLUE: the live-mode gate, the base-planet gate, `currentUnitPartial`'s exclude-self behaviour,
+// and that `commitSetup*Drop`/`unassignSetup*` call through to the store correctly. The auditor
+// exercised all of this in throwaway scratch tests and found it correct; this is that coverage,
+// written properly.
+
+describe('liveAcceptsSetupUnitDrop / commitSetupUnitDrop / unassignSetupUnit (doc 05 §4)', () => {
+  const psf = (unitAreaIndexes: number[], transportRoute: number) =>
+    cmd({ '@type': 'PlaceStartingForces', player: 'p1', unitAreaIndexes, transportRoute })
+
+  /** A wire view with the viewer's own base on `tarsonis` — the shape `basePlanetUiId` reads. */
+  function wireViewWithOwnBase(planet: string): WirePlayerView {
+    return {
+      player: 'p1',
+      state: {
+        bases: [{ value: { id: { owner: 'p1', index: 0 }, planet, areaIndex: 0 } }],
+      },
+    } as unknown as WirePlayerView
+  }
+
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
+    useLiveStore.getState().clear()
+    useStartingForcesStore.getState().clear()
+  })
+
+  it('base-planet gate: refuses a drop on a planet that is not the viewer\'s own base, even when the area/index would otherwise match', () => {
+    const legal = [psf([0, 1, 2], 10)]
+    useLiveStore.getState().setProjection(wireViewWithOwnBase('tarsonis'), index())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useStartingForcesStore.getState().seed(legal[0] as never)
+
+    expect(liveAcceptsSetupUnitDrop(0, 'tarsonis', 0)).toBe(true)
+    // Same roster index/area, but named on a DIFFERENT planet — `PlaceStartingForces` carries no
+    // planet at all, so nothing else would catch this (doc 05 §2's own note).
+    expect(liveAcceptsSetupUnitDrop(0, 'braken', 0)).toBe(false)
+  })
+
+  it('partial-consistency narrowing: delegates through currentUnitPartial as roster indexes get placed', () => {
+    const legal = [psf([0, 1, 2], 10), psf([0, 2, 1], 10)]
+    useLiveStore.getState().setProjection(wireViewWithOwnBase('tarsonis'), index())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useStartingForcesStore.getState().seed(legal[0] as never)
+    // Roster index 1 placed at area 2 — only the second candidate agrees for index 2.
+    useStartingForcesStore.getState().assign(1, 2)
+
+    expect(liveAcceptsSetupUnitDrop(2, 'tarsonis', 1)).toBe(true)
+    expect(liveAcceptsSetupUnitDrop(2, 'tarsonis', 0)).toBe(false)
+  })
+
+  it('excludes the dragged roster index itself from the partial check (re-dragging an already-placed unit)', () => {
+    const legal = [psf([0, 1, 2], 10)]
+    useLiveStore.getState().setProjection(wireViewWithOwnBase('tarsonis'), index())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useStartingForcesStore.getState().seed(legal[0] as never)
+    // Roster index 0 is already placed at area 0 (stale/self) — re-dragging IT to the SAME area
+    // must not be blocked by its own prior placement.
+    useStartingForcesStore.getState().assign(0, 0)
+
+    expect(liveAcceptsSetupUnitDrop(0, 'tarsonis', 0)).toBe(true)
+  })
+
+  it('mock refusal: false outside live mode on an otherwise-accepting state', () => {
+    const legal = [psf([0, 1, 2], 10)]
+    useLiveStore.getState().setProjection(wireViewWithOwnBase('tarsonis'), index())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useStartingForcesStore.getState().seed(legal[0] as never)
+    expect(liveAcceptsSetupUnitDrop(0, 'tarsonis', 0)).toBe(true) // sanity: live mode accepts
+
+    useConsoleStore.setState({ mapLive: false })
+    expect(liveAcceptsSetupUnitDrop(0, 'tarsonis', 0)).toBe(false)
+  })
+
+  it('false with no draft seeded yet, even on an otherwise-legal state', () => {
+    useLiveStore.getState().setProjection(wireViewWithOwnBase('tarsonis'), index())
+    useLiveStore.getState().setLegal([psf([0, 1, 2], 10)], 1, 'p1')
+    expect(liveAcceptsSetupUnitDrop(0, 'tarsonis', 0)).toBe(false)
+  })
+
+  it('commitSetupUnitDrop assigns only when accepted, and re-checks acceptance itself (never trusts the caller)', () => {
+    const legal = [psf([0, 1, 2], 10)]
+    useLiveStore.getState().setProjection(wireViewWithOwnBase('tarsonis'), index())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useStartingForcesStore.getState().seed(legal[0] as never)
+
+    commitSetupUnitDrop(0, 'braken', 0) // wrong planet — refused
+    expect(useStartingForcesStore.getState().placed.has(0)).toBe(false)
+
+    commitSetupUnitDrop(0, 'tarsonis', 0) // accepted
+    expect(useStartingForcesStore.getState().placed.has(0)).toBe(true)
+  })
+
+  it('unassignSetupUnit returns a placed index to staging, and is a harmless no-op on one never placed', () => {
+    const legal = [psf([0, 1, 2], 10)]
+    useLiveStore.getState().setProjection(wireViewWithOwnBase('tarsonis'), index())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useStartingForcesStore.getState().seed(legal[0] as never)
+    useStartingForcesStore.getState().assign(0, 0)
+
+    unassignSetupUnit(1) // never placed — no-op
+    expect(useStartingForcesStore.getState().placed.has(0)).toBe(true)
+
+    unassignSetupUnit(0)
+    expect(useStartingForcesStore.getState().placed.has(0)).toBe(false)
+  })
+})
+
+describe('liveAcceptsSetupTransportDrop / commitSetupTransportDrop / unassignSetupTransport (doc 05 §4)', () => {
+  const psf = (unitAreaIndexes: number[], transportRoute: number) =>
+    cmd({ '@type': 'PlaceStartingForces', player: 'p1', unitAreaIndexes, transportRoute })
+
+  function indexWithRoute(): ProjectionIndex {
+    return index({ routeIdByUiRoute: new Map([['route-tarsonis-braken', 10]]) })
+  }
+
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
+    useLiveStore.getState().clear()
+    useStartingForcesStore.getState().clear()
+  })
+
+  it('no planet gate needed: accepts a route legal for the seeded draft — a route not connected to the base planet simply never appears as a candidate', () => {
+    const legal = [psf([0, 1, 2], 10)]
+    useLiveStore.getState().setProjection({} as WirePlayerView, indexWithRoute())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useStartingForcesStore.getState().seed(legal[0] as never)
+
+    expect(liveAcceptsSetupTransportDrop('route-tarsonis-braken')).toBe(true)
+    expect(liveAcceptsSetupTransportDrop('route-unknown-unknown')).toBe(false)
+  })
+
+  it('partial-consistency narrowing: disagrees once the partial unit assignment rules out every candidate on this route', () => {
+    const legal = [psf([0, 1, 2], 10)]
+    useLiveStore.getState().setProjection({} as WirePlayerView, indexWithRoute())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useStartingForcesStore.getState().seed(legal[0] as never)
+    useStartingForcesStore.getState().assign(0, 2) // disagrees with the only candidate on this route
+
+    expect(liveAcceptsSetupTransportDrop('route-tarsonis-braken')).toBe(false)
+  })
+
+  it('mock refusal: false outside live mode on an otherwise-accepting state', () => {
+    const legal = [psf([0, 1, 2], 10)]
+    useLiveStore.getState().setProjection({} as WirePlayerView, indexWithRoute())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useStartingForcesStore.getState().seed(legal[0] as never)
+    expect(liveAcceptsSetupTransportDrop('route-tarsonis-braken')).toBe(true) // sanity
+
+    useConsoleStore.setState({ mapLive: false })
+    expect(liveAcceptsSetupTransportDrop('route-tarsonis-braken')).toBe(false)
+  })
+
+  it('false with no draft seeded yet, even on an otherwise-legal state', () => {
+    useLiveStore.getState().setProjection({} as WirePlayerView, indexWithRoute())
+    useLiveStore.getState().setLegal([psf([0, 1, 2], 10)], 1, 'p1')
+    expect(liveAcceptsSetupTransportDrop('route-tarsonis-braken')).toBe(false)
+  })
+
+  it('commitSetupTransportDrop resolves the wire RouteId via the index and records both halves, only when accepted', () => {
+    const legal = [psf([0, 1, 2], 10)]
+    useLiveStore.getState().setProjection({} as WirePlayerView, indexWithRoute())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useStartingForcesStore.getState().seed(legal[0] as never)
+
+    commitSetupTransportDrop('route-unknown-unknown') // not offered — refused
+    expect(useStartingForcesStore.getState().transportUiRoute).toBeNull()
+
+    commitSetupTransportDrop('route-tarsonis-braken')
+    expect(useStartingForcesStore.getState().transportUiRoute).toBe('route-tarsonis-braken')
+  })
+
+  it('unassignSetupTransport clears the chosen route unconditionally, and is a harmless no-op when none is chosen', () => {
+    unassignSetupTransport() // never chosen — no-op
+    expect(useStartingForcesStore.getState().transportUiRoute).toBeNull()
+
+    const legal = [psf([0, 1, 2], 10)]
+    useLiveStore.getState().setProjection({} as WirePlayerView, indexWithRoute())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useStartingForcesStore.getState().seed(legal[0] as never)
+    commitSetupTransportDrop('route-tarsonis-braken')
+    expect(useStartingForcesStore.getState().transportUiRoute).not.toBeNull()
+
+    unassignSetupTransport()
+    expect(useStartingForcesStore.getState().transportUiRoute).toBeNull()
   })
 })
