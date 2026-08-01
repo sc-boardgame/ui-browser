@@ -39,6 +39,11 @@
  * below for why it is NOT gated by live mode like <LiveHud>), driven by `state/confirmStore.ts`'s
  * `requestConfirm()` from anywhere (first caller: doc 08's entity-click destroy, from
  * `src/live/**`).
+ *
+ * <FactionPicker> (iteration7, Stream A, doc 02 §7) is the six-card faction-choice row for Setup's
+ * `CHOOSE_FACTIONS` step — mounted unconditionally, same discipline as `<BuildOverlay>`: it must
+ * OBSERVE the step transition, so it can't be mounted behind it. Renders `null` unless
+ * `useFactionPickerActive()` is true (live mode + the right frame); mock mode mounts nothing new.
  */
 import { TopBar } from './top/TopBar'
 import { LeftRail } from './left/LeftRail'
@@ -48,6 +53,7 @@ import { PopLayerProvider } from './common/PopLayer'
 import { ConfirmModal } from './common/ConfirmModal'
 import { ConsolePanel } from '../console/ConsolePanel'
 import { LiveHud } from '../live/hud/LiveHud'
+import { FactionPicker } from './setup/FactionPicker'
 
 export function HudOverlay() {
   return (
@@ -66,6 +72,9 @@ export function HudOverlay() {
             (unlike <LiveHud>); mounted unconditionally, renders nothing while confirmStore has no
             pending request. */}
         <ConfirmModal />
+        {/* [Iteration 7, Stream A, doc 02 §7] The Setup faction picker — unconditional mount,
+            renders null outside CHOOSE_FACTIONS (see this component's own header). */}
+        <FactionPicker />
       </PopLayerProvider>
     </div>
   )
