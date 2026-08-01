@@ -97,6 +97,7 @@ import {
 } from '../../live/liveGestures'
 import { useSetupPlacementStore } from '../../state/setupPlacementStore'
 import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
+import type { PlanetInHand } from '../../engine/types'
 import { setupStagingItems, setupStepHasStagingRow } from './setupStagingModel'
 import type { StagingItem } from './setupStagingModel'
 // [Iteration 7, Stream C, doc 05 §1/§4] Own imports for the roster/transport rows' drag+drop —
@@ -113,6 +114,16 @@ import './SetupStaging.css'
  *  since `hud/**` has no existing import edge to `scene/**` worth opening for one constant. Used
  *  ONLY to tell a z-axis "click to cancel" (doc 04 §2 step 5) from a genuine drag. */
 const CLICK_TRAVEL_THRESHOLD_PX = 5
+
+/** The `planetsInHand` fallback, hoisted to module scope ON PURPOSE. `LocalPlayerState
+ *  .planetsInHand` is OPTIONAL (Stream 0 added it live-side only; the mock `gameStore` has no such
+ *  field), and this component is mounted UNCONDITIONALLY by `HudOverlay` — so its selector runs on
+ *  every render in mock mode too. A `?? []` INSIDE the selector would mint a fresh array on every
+ *  `getSnapshot`, which zustand v5 feeds straight to `useSyncExternalStore`: an unstable snapshot
+ *  is an infinite re-render ("Maximum update depth exceeded"), not a slow one. The fallback must
+ *  therefore be one frozen module-level value applied OUTSIDE the selector — the same shape
+ *  `live/liveReact.ts`'s own `EMPTY_ROSTER`/`EMPTY_CHOOSABLE_FACTIONS` constants use. */
+const NO_PLANETS_IN_HAND: readonly PlanetInHand[] = []
 
 const SETUP_STAGING_PLACEMENT: ModalPlacement = {
   top: 'var(--hud-safe-top)',
@@ -286,7 +297,9 @@ function SetupZAxisTile({
 
 export function SetupStaging() {
   const frame = useSetupFrame()
-  const planetsInHand = useGameStore((s) => s.localPlayer.planetsInHand ?? [])
+  // Selects the RAW (possibly `undefined`) field; the fallback is applied outside the selector —
+  // see `NO_PLANETS_IN_HAND` for why that distinction is load-bearing rather than stylistic.
+  const planetsInHand = useGameStore((s) => s.localPlayer.planetsInHand) ?? NO_PLANETS_IN_HAND
   const catalog = useGameStore((s) => s.catalog)
   const hasLegalZAxisRoute = useHasLegalZAxisRoute()
 
