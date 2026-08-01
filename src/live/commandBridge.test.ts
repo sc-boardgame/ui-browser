@@ -16,6 +16,7 @@ import {
   matchBuildTransport,
   matchBuildUnitDrop,
   matchBuildWorkers,
+  matchChooseFaction,
   matchDeclineBase,
   matchDeclineStrategyChoice,
   matchDestroyBase,
@@ -1581,5 +1582,31 @@ describe('withResolutionPayment (doc 11 §5) — substitution, never constructio
     const offered = playCard(7, 'Ghost') as unknown as Parameters<typeof withResolutionPayment>[0]
     expect(withResolutionPayment(offered, 99, 'Ghost', [{ key: AC(0), value: 1 }])).toEqual(offered)
     expect(withResolutionPayment(offered, 7, 'Siege Mode', [{ key: AC(0), value: 1 }])).toEqual(offered)
+  })
+})
+
+// ── Iteration 7, Stream A: matchChooseFaction (doc 02 §6, §8) ───────────────────────────────
+describe('matchChooseFaction', () => {
+  const legal = [
+    cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'RAYNOR' }),
+    cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'MENGSK' }),
+    cmd({ '@type': 'PlaceOrder', player: 'p1', planet: 'tarsonis', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 } }),
+  ]
+
+  it('selects only the legal ChooseFaction naming the clicked faction', () => {
+    const m = matchChooseFaction(legal, { faction: 'RAYNOR' })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toEqual(cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'RAYNOR' }))
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('is empty for a faction with no legal ChooseFaction (already taken, or not your turn)', () => {
+    expect(matchChooseFaction(legal, { faction: 'KERRIGAN' }).candidates).toHaveLength(0)
+    expect(matchChooseFaction([], { faction: 'RAYNOR' }).candidates).toHaveLength(0)
+  })
+
+  it('never constructs a command — every candidate is a legal entry, verbatim', () => {
+    const m = matchChooseFaction(legal, { faction: 'MENGSK' })
+    expect(m.candidates[0]).toBe(legal[1])
   })
 })

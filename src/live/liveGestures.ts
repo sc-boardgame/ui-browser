@@ -48,6 +48,7 @@ import {
   matchBuildTransport,
   matchBuildUnitDrop,
   matchBuildWorkers,
+  matchChooseFaction,
   matchDeclineBase,
   matchDeclineStrategyChoice,
   matchDestroyBase,
@@ -1415,4 +1416,35 @@ export function submitDeclineStrategyChoice(): void {
   const { candidates } = matchDeclineStrategyChoice(legal)
   if (candidates.length === 0) return // belt-and-braces: the button is disabled in this case
   void submitAndReport(candidates[0]!)
+}
+
+// ── Iteration 7, Stream A: the faction picker (doc 02 §6) ───────────────────────────────────
+//
+// APPEND-ONLY section — Streams B/C add their own Setup entry points in their own headed sections
+// in this same file (doc 06 §2.1's collision map). Never edit a neighbour's handler from here.
+
+/**
+ * A faction-card click → the legal `ChooseFaction` for `faction`, submitted VERBATIM through the
+ * shared `submitAndReport` (no `editable` aspect ⇒ direct submit, never `openConfirmFor` — doc 02
+ * §6). Returns `true` when it had a candidate to act on, `false` otherwise — the same "did I act"
+ * convention `handleSetupAreaClick`/`handleBaseClick` already use.
+ *
+ * The confirmation the ask wants ("Play as <Leader> (<Race>)?") is deliberately NOT built here:
+ * it needs `factionCopy.ts`'s hand-authored leader name, a `hud/**`-only module `live/**` may
+ * never import (hookup guide §4.1). The CALLER (`hud/setup/FactionPicker.tsx`) owns that copy and
+ * the `requestConfirm()` hop (`state/confirmStore.ts`) — it calls this function only AFTER the
+ * player confirms. There is never more than one legal `ChooseFaction` for a given faction, so
+ * `candidates.length === 1` is the only reachable non-empty case — no chooser. A faction someone
+ * else claimed between render and click (0 candidates) does nothing, silently — the ordinary
+ * `FactionAlreadyClaimed` rejection path is for the rarer race where a stale confirm still reaches
+ * submit, not this early exit.
+ */
+export function handleFactionCardClick(faction: string): boolean {
+  if (!liveModeActive()) return false
+  const { legal } = useLiveStore.getState()
+  if (!legal) return false
+  const { candidates } = matchChooseFaction(legal, { faction })
+  if (candidates.length === 0) return false
+  void submitAndReport(candidates[0]!)
+  return true
 }

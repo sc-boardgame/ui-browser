@@ -12,12 +12,15 @@ import { useLiveStore } from './liveStore'
 import { useUiStore } from '../state/uiStore'
 import { isLiveMode } from './liveMode'
 import type { CommandType, LoggedEvent, ModuleType } from 'sc-console/core'
+import { topFrame } from 'sc-console/core'
 import type { Race, ResourceCost } from '../engine/types'
+import type { Faction } from '../engine/types'
 import { orderStackActionable, liveAcceptsBuildDrop, liveAcceptsUnitDrop } from './liveGestures'
 import {
   buildableUnitDefIds,
   buildableWorkersNow,
   buildableTransportRoutesNow,
+  matchChooseFaction,
   matchDeclineStrategyChoice,
   matchPassBuildStep,
   matchPassResearchStep,
@@ -411,4 +414,50 @@ export function useCommandsAreaEntries(): CommandsAreaEntries {
   if (!live || !legal) return EMPTY_COMMANDS_AREA_ENTRIES
   const prompted = wireView && seat ? promptedCommandTypes(wireView, seat) : EMPTY_PROMPTED_TYPES
   return commandsAreaEntries(legal, prompted)
+}
+
+// ── Iteration 7, Stream A: the faction picker (doc 02 §7) ───────────────────────────────────
+//
+// APPEND-ONLY section — Streams B/C add their own Setup hooks in their own headed sections in
+// this same file (doc 06 §2.1's collision map). Never edit a neighbour's hook from here.
+
+/** The six base-game `Faction` identifiers, hand-typed (matches this repo's own established style
+ *  for a small, fixed, six-entry table — see `state/factions.ts`'s `SLUG_BY_FACTION`/
+ *  `FACTION_COLOR_BY_FACTION`, `projectCatalog.ts`'s `WIRE_FACTIONS`). Used ONLY to enumerate every
+ *  candidate `matchChooseFaction` might match — `useChoosableFactions` below. */
+const ALL_FACTIONS: readonly Faction[] = ['RAYNOR', 'MENGSK', 'KERRIGAN', 'OVERMIND', 'ALDARIS', 'TASSADAR']
+
+const EMPTY_CHOOSABLE_FACTIONS: ReadonlySet<Faction> = new Set()
+
+/**
+ * Whether the faction picker (`hud/setup/FactionPicker.tsx`) should be mounted-and-visible right
+ * now: live mode AND the top frame is a `SetupFrame` with `step === 'CHOOSE_FACTIONS'` (doc 02 §7).
+ * `false` unconditionally in mock mode (doc 02 §7 — mock mode has no `SetupFrame` at all, and no
+ * mock fixture gains a setup state), the same gate-at-the-hook-entry rule every other live-only
+ * hook in this file follows (`useOverlayPage` etc.) — never gated inside `gameStore`.
+ */
+export function useFactionPickerActive(): boolean {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  if (!live || !wireView) return false
+  const top = topFrame(wireView)
+  return top?.['@kind'] === 'SetupFrame' && top.step === 'CHOOSE_FACTIONS'
+}
+
+/**
+ * The set of factions with a legal `ChooseFaction` right now — built from `matchChooseFaction`
+ * (doc 02 §4/§6), one presence-check per faction, so `factionPickerModel.ts`'s `choosable`
+ * parameter never needs a fake legal set of its own and `hud/**` never has to touch `legal`
+ * directly. Empty in mock mode and whenever no `legal` cache exists yet — a picker rendered before
+ * the first live fetch resolves shows every card inert, exactly like "not my turn" (doc 02 §4).
+ */
+export function useChoosableFactions(): ReadonlySet<Faction> {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  if (!live || !legal) return EMPTY_CHOOSABLE_FACTIONS
+  const result = new Set<Faction>()
+  for (const faction of ALL_FACTIONS) {
+    if (matchChooseFaction(legal, { faction }).candidates.length > 0) result.add(faction)
+  }
+  return result
 }
