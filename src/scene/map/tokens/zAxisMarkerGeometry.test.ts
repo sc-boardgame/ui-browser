@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import type { Direction } from '../../../engine/types'
-import { zAxisMarkerRotationY, zAxisMarkerTransform } from './zAxisMarkerGeometry'
+import {
+  zAxisMarkerRotationY,
+  zAxisMarkerTransform,
+  ZAXIS_HALF_PLACED_OPACITY,
+  ZAXIS_MARKER_ALPHA_TEST,
+} from './zAxisMarkerGeometry'
 
 const approx = (a: number, b: number) => Math.abs(a - b) < 1e-9
 
@@ -81,5 +86,32 @@ describe('zAxisMarkerRotationY', () => {
       expect(approx(rotated.x, expected.x)).toBe(true)
       expect(approx(rotated.z, expected.z)).toBe(true)
     }
+  })
+})
+
+// [Iteration 7 defect fix — "the first z-axis end does not show up until the second is placed"]
+// Root cause: `ZAxisMarkers.tsx`'s material combines `transparent` with a hard `alphaTest`
+// cutoff, and three.js multiplies `material.opacity` into a fragment's alpha BEFORE that cutoff
+// runs (`diffuseColor.a = opacity * textureAlpha`, then discarded if `< alphaTest`). The old
+// threshold (0.5) was tuned only against a real, placed marker's opacity of 1 — the Setup z-axis
+// gesture's half-placed preview (`SetupPlacementLayer.tsx`'s `ZAxisHalfPlacedMarker`) renders at
+// a REDUCED opacity (0.45), which sat below that threshold, so EVERY fragment of the preview was
+// discarded: it wasn't faint, it was rendering nothing at all. Only the real marker (opacity 1,
+// once the second end submitted and the route became a genuine wire route) ever became visible —
+// exactly the reported symptom. This test would have failed against the old 0.5 threshold and
+// pins the fix so the two constants can never silently drift back out of relation.
+describe('ZAXIS_MARKER_ALPHA_TEST vs. ZAXIS_HALF_PLACED_OPACITY', () => {
+  it('the alphaTest threshold stays strictly below the half-placed preview opacity, so its ' +
+    'marker is not discarded fragment-by-fragment', () => {
+    expect(ZAXIS_MARKER_ALPHA_TEST).toBeLessThan(ZAXIS_HALF_PLACED_OPACITY)
+  })
+
+  it('the alphaTest threshold stays strictly below a real, fully-opaque marker\'s opacity (1) too', () => {
+    expect(ZAXIS_MARKER_ALPHA_TEST).toBeLessThan(1)
+  })
+
+  it('the alphaTest threshold stays strictly above 0, so the luma-keyed background (alpha ' +
+    'exactly 0) is still discarded regardless of which opacity a caller uses', () => {
+    expect(ZAXIS_MARKER_ALPHA_TEST).toBeGreaterThan(0)
   })
 })

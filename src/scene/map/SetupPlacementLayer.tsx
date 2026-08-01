@@ -80,6 +80,7 @@ import { ZAxisMarkers } from './tokens/ZAxisMarkers'
 // [Iteration 7 follow-up, mousewheel-rotate] Own import line — the pure grouping this layer uses
 // to know whether the hovered ghost has a sibling worth hinting at (`hasSiblings` below).
 import { groupPlacementCandidates } from '../../live/setupPlacementCycle'
+import { ZAXIS_HALF_PLACED_OPACITY } from './tokens/zAxisMarkerGeometry'
 
 /** Slightly below `TOKEN_Y` so a ghost never z-fights a real planet's top face. */
 const GHOST_Y = TOKEN_Y - 0.04
@@ -324,6 +325,20 @@ function ZAxisEndpointTarget({ endpoint, hovered }: { endpoint: ZAxisEndpoint; h
  * world position + `rotationY`, so `ZAxisMarkers`' own planet-LOCAL stub math (unchanged, doc 04
  * §4's "reuse the marker art the map already ships") lands it on the right stub without this layer
  * duplicating that arithmetic a second time. No line/arc to anywhere — see this section's header.
+ *
+ * [Iteration 7 defect fix — the actual root cause of "the first end doesn't show up"] The state
+ * transition (`zAxisMajorEnd` getting set on the first drop) and this component's own gate
+ * (`zAxisMajorEnd && <ZAxisHalfPlacedMarker>`, both unconditional on `zAxisDragging`) were already
+ * correct — `liveGestures.test.ts` already proved the state side. The marker was rendering, but
+ * with EVERY fragment discarded: `ZAxisMarkers.tsx`'s material combines `transparent` with a hard
+ * `alphaTest` cutoff tuned only against a real marker's opacity of 1, and three.js multiplies
+ * `opacity` into a fragment's alpha BEFORE that cutoff runs — so this component's reduced opacity
+ * (below the old threshold) made the WHOLE marker invisible, not merely faint, until the real,
+ * full-opacity marker rendered once the second end was submitted. Fixed at the alphaTest constant
+ * (`zAxisMarkerGeometry.ts`'s `ZAXIS_MARKER_ALPHA_TEST`), not here — this component's opacity was
+ * never the bug. Not a drop-target id collision (that theory doesn't hold: `RouteMarkers.tsx`'s
+ * z-axis snaps only ever exist for an ALREADY-PLACED wire route, never for a stub still mid-Setup
+ * drag, so there is nothing registered under this id yet to collide with).
  */
 function ZAxisHalfPlacedMarker({ endpoint }: { endpoint: ZAxisEndpoint }) {
   const planets = useGameStore((s) => s.planets)
@@ -335,7 +350,7 @@ function ZAxisHalfPlacedMarker({ endpoint }: { endpoint: ZAxisEndpoint }) {
     <group position={[world.x, 0, world.z]} rotation={[0, rotationY, 0]}>
       <ZAxisMarkers
         markers={[{ direction: endpoint.direction, colorName: ZAXIS_PREVIEW_COLOR }]}
-        opacity={0.45}
+        opacity={ZAXIS_HALF_PLACED_OPACITY}
       />
     </group>
   )

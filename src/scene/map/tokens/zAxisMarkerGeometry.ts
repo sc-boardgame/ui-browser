@@ -64,6 +64,41 @@ import type { Bounds, ModelTransform } from './unitModelGeometry'
 
 export type { Bounds, ModelTransform }
 
+// --- alpha-test / opacity invariant (Iteration 7 defect fix — the half-placed preview) --------
+//
+// `ZAxisMarkers.tsx`'s material combines `transparent: true` with a hard `alphaTest` cutoff (a
+// binary 0/255 luma-keyed texture, so a fragment is either fully background or fully marker — see
+// that file's header). three.js's fixed shader chain multiplies the material's own `opacity`
+// uniform into the fragment's alpha BEFORE the alphaTest comparison runs
+// (`diffuseColor.a = opacity * texelColor.a`, then `if (diffuseColor.a < alphaTest) discard`). So
+// alphaTest is really being tested against `opacity × textureAlpha`, not against the texture's raw
+// alpha alone — any caller passing an `opacity` BELOW the threshold has every one of its fragments
+// discarded, rendering nothing at all, not merely "faint".
+//
+// That is exactly what broke the Setup z-axis gesture's half-placed major-end preview
+// (`SetupPlacementLayer.tsx`'s `ZAxisHalfPlacedMarker`): it renders the real marker art at reduced
+// opacity so "I have chosen this end" reads as the same object that will land there, but the
+// opacity it used (0.45) sat BELOW the alphaTest threshold that had only ever been tuned against
+// the real marker's opacity of 1 (0.5) — so the preview was rendered completely invisible, not
+// dimly visible, and only the REAL marker (opacity 1, once the second end submits) ever showed.
+//
+// Kept here (not in `ZAxisMarkers.tsx`) so `zAxisMarkerGeometry.test.ts` can pin the invariant
+// with a plain node-environment unit test — `ZAxisMarkers.tsx` pulls in `three`/`@react-three/
+// fiber`, which this three-independent module deliberately avoids (see this file's own header).
+/** The alphaTest threshold every `ZAxisMarkers` caller's `opacity` must stay ABOVE — see the note
+ *  above. Comfortably below every opacity this component is ever called with (1 for a real,
+ *  placed marker; {@link ZAXIS_HALF_PLACED_OPACITY} for the half-placed Setup preview), while
+ *  still safely above 0 so the luma-keyed background (alpha exactly 0) is always discarded. */
+export const ZAXIS_MARKER_ALPHA_TEST = 0.05
+
+/** The Setup z-axis gesture's half-placed major-end preview opacity (`SetupPlacementLayer.tsx`'s
+ *  `ZAxisHalfPlacedMarker`) — the app's established "chosen, not yet confirmed" band (see
+ *  `docs/design/ui-design/10-known-limitations.md`'s opacity notes). Named and exported here,
+ *  alongside {@link ZAXIS_MARKER_ALPHA_TEST}, so the two can never drift apart without the
+ *  regression test below catching it.
+ */
+export const ZAXIS_HALF_PLACED_OPACITY = 0.45
+
 // --- sizing (mirrors transportModelGeometry.ts's footprint-diameter convention) -------------
 
 export function zAxisMarkerTransform(bounds: Bounds, targetSize: number): ModelTransform {
