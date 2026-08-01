@@ -30,15 +30,23 @@
  * `ConfirmModal.tsx`'s `CONFIRM_PLACEMENT` established for true centring
  * (`Modal.tsx`'s `ModalPlacement.transform`).
  *
+ * ── The tiles: the REAL assets, through the shared staging tile ───────────────────────────────
+ * Every tile is a `hud/common/staging/StagingTile.tsx` — the shared component the build flow's own
+ * Inventory tiles (`hud/build/ModelTile.tsx`) render through too — framing that piece's REAL 3D
+ * asset in its own mini `<Canvas>` (`setupStagingModels.tsx` maps kind → mesh;
+ * `setupTileFraming.ts` frames it). What shipped here instead was a flat `<img>` for a planet and
+ * a `<span>` of text for the other four kinds, which is what the live report rejected: *"it looks
+ * like the agents completely recreated a staging area instead of reusing it"*. The only tile with
+ * no canvas is the `[PLACEHOLDER]` planet (nothing real to render — see below).
+ *
  * ── The drag, end to end (B.2 started it; B.5/B.6 gave the release a destination) ─────────────
- * `pointerdown` on a tile begins an imperative DOM drag: a floating chip that follows the pointer
- * via `style.transform` on every `pointermove` (never React state per move — hookup guide §1.8),
- * mirroring `BuildDragContext.tsx`'s `moveGhostTo`. The chip is rendered as a SIBLING of `<Modal>`
- * in this component's own return, never nested inside it — `SETUP_STAGING_PLACEMENT`'s own
- * `transform: translateX(-50%)` is applied to `.hud-modal` itself, and a `position: fixed`
- * descendant of a `transform`ed ancestor is positioned relative to THAT ancestor, not the
- * viewport (the exact reason `BuildDragContext`'s own ghost is a sibling of its `<Modal>`s, not a
- * child of either).
+ * `pointerdown` on a tile begins a DOM drag. There is NO floating DOM chip: for a drag heading to
+ * the MAP this repo's convention is that the real 3D model in the scene layer is the ghost
+ * (`hud/build/BuildDragContext.tsx`'s `'toMap'` branch renders no ghost at all; `scene/map/
+ * BuildPlacementLayer.tsx` renders the actual `<UnitModel>` following the ground-projected pointer
+ * every frame). `scene/map/SetupCarriedPiece.tsx` is that layer for this gesture, for all five
+ * kinds. The hand-copied `.setup-staging-drag-chip` — whose own CSS comment admitted it "mirrors
+ * BuildOverlay.css's `.build-drag-ghost`" — is gone entirely, not restyled.
  *
  * This component owns ONLY the chip. Everything the gesture MEANS lives in `live/liveGestures.ts`
  * (`beginSetupPlanetDrag`/`beginSetupBaseDrag`, `trackSetupPlacementPointer`,
@@ -69,17 +77,20 @@
  *
  * ── Planet art (doc 03 §3) ──────────────────────────────────────────────────────────────────────
  * `item.art` (resolved in `setupStagingModel.ts` from `Catalog.planetsMeta` — see that module's
- * header for why, not `PLANET_MANIFEST_BY_ID[uiId].sourceFile` as doc 03 §3 literally says) renders
- * as an `<img>` when present. When absent, a `[PLACEHOLDER]` tile renders instead — name + area
- * count + connector directions, per doc 03 §3 — reading `PLANET_MANIFEST_BY_ID` directly (an
- * `engine/fixtures/**` module, not `sc-console/core`) for the latter two, since `StagingItem`'s
- * `'planet'` member (doc 03 §3's own sketch, kept verbatim as the cross-stream contract) carries
- * neither. Never a broken `<img src>` either way.
+ * header for why, not `PLANET_MANIFEST_BY_ID[uiId].sourceFile` as doc 03 §3 literally says) is the
+ * texture the tile's real `<PlanetModel>` wears — the SAME art, on the same `World*.obj` variant,
+ * that `scene/map/Planet.tsx` renders once the planet lands (that component is now shared between
+ * the two, so they cannot drift). When the art is unreachable — or the ui id has no
+ * `PLANET_MANIFEST_BY_ID` entry, so there are no printed connectors to pick a model variant with —
+ * a `[PLACEHOLDER]` tile renders instead: name + area count + connector directions, per doc 03 §3,
+ * read from that same manifest (an `engine/fixtures/**` module, not `sc-console/core`), since
+ * `StagingItem`'s `'planet'` member carries neither. Never a broken/guessed asset either way.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect } from 'react'
+import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { Modal } from '../common/Modal'
 import type { ModalPlacement } from '../common/Modal'
+import { StagingTile } from '../common/staging/StagingTile'
 import { useGameStore } from '../../state/gameStore'
 import { useHasLegalZAxisRoute, useSetupFrame } from '../../live/liveReact'
 import {
@@ -100,13 +111,23 @@ import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
 import type { PlanetInHand } from '../../engine/types'
 import { setupStagingItems, setupStepHasStagingRow } from './setupStagingModel'
 import type { StagingItem } from './setupStagingModel'
+import { SetupPieceModel } from './setupStagingModels'
+import { setupTileCamera } from './setupTileFraming'
+import { useSetupPieceVisuals } from './setupPieceVisuals'
+import type { SetupPieceVisuals } from './setupPieceVisuals'
 // [Iteration 7, Stream C, doc 05 §1/§4] Own imports for the roster/transport rows' drag+drop —
 // added ADDITIVELY alongside Stream B's own imports above; nothing above this line is touched.
 import { useStartingForcesLifecycle, useStartingForcesRoster } from '../../live/liveReact'
 import { useStartingForcesStore } from '../../state/startingForcesStore'
 import { useSetupForcesDragStore } from '../../live/setupForcesDragStore'
 import { resolveSceneDropTarget } from '../../live/sceneDrop'
-import { liveModeActive, unassignSetupTransport, unassignSetupUnit } from '../../live/liveGestures'
+import {
+  clearSetupForcesPointer,
+  liveModeActive,
+  trackSetupForcesPointer,
+  unassignSetupTransport,
+  unassignSetupUnit,
+} from '../../live/liveGestures'
 import './SetupStaging.css'
 
 /** Mirrors `scene/sceneConstants.ts`'s `CLICK_TRAVEL_THRESHOLD_PX` — kept as a second manual copy
@@ -133,22 +154,21 @@ const SETUP_STAGING_PLACEMENT: ModalPlacement = {
   height: 'auto',
 }
 
-/** The floating chip's payload. `'setupPlanet'`/`'setupBase'` are Stream B's own (doc 03, milestone
+/** The drag's payload. `'setupPlanet'`/`'setupBase'` are Stream B's own (doc 03, milestone
  *  B.2); `'setupUnit'`/`'setupTransport'` are Stream C's (doc 05, milestone C.4); `'setupZAxis'` is
  *  Stream B's own later milestone (doc 04, B.7). `rosterIndex` is set only for `'setupUnit'`
  *  (carried as the payload's plain string `id` too — `liveGestures.ts`'s starting-forces section
  *  recovers it via `Number(p.id)` — kept here as well, typed, so THIS file's own release handler
- *  never has to re-parse its own chip's id back into a number). */
+ *  never has to re-parse its own chip's id back into a number).
+ *
+ *  This is the `payload` a `StagingTile` carries and hands back to `onPress` verbatim — the shared
+ *  tile is generic over it and knows nothing about these kinds, exactly as it knows nothing about
+ *  the build flow's own `BuildDragPayload`. */
 interface SetupDragChip {
   kind: 'setupPlanet' | 'setupBase' | 'setupUnit' | 'setupTransport' | 'setupZAxis'
   id: string
   label: string
   rosterIndex?: number
-}
-
-function moveChipTo(el: HTMLDivElement | null, clientX: number, clientY: number): void {
-  if (!el) return
-  el.style.transform = `translate(${clientX}px, ${clientY}px) translate(-50%, -50%)`
 }
 
 function itemKey(item: StagingItem): string {
@@ -166,43 +186,64 @@ function itemKey(item: StagingItem): string {
   }
 }
 
-/** One staged tile's content — art/placeholder for a planet, a plain token face for the base.
- *  `onPointerDown` is provided by the parent (the drag lifecycle lives there, not per-tile) so
- *  every tile shares one press handler shape. */
-function SetupStagingTile({
+/** One staged tile, for every kind: the REAL asset in its own mini `<Canvas>` (the shared
+ *  `hud/common/staging/StagingTile.tsx`, which the build Inventory's own tiles render through too),
+ *  its label, and the whole tile as the drag source. `onPointerDown` is provided by the parent (the
+ *  drag lifecycle lives there, not per-tile) so every tile shares one press handler shape;
+ *  `children` carries whatever extra DOM a kind adds under its label (a "placed" badge, the z-axis
+ *  status line). */
+function SetupPieceTile({
   item,
+  chip,
+  modifier,
+  label,
+  visuals,
+  onPointerDown,
+  children,
+}: {
+  item: StagingItem
+  chip: SetupDragChip
+  /** The `setup-staging__tile--<modifier>` class this tile carries (pinned by
+   *  `SetupStaging.test.tsx`'s per-kind selectors — never derived from anything else). */
+  modifier: string
+  label: string
+  visuals: SetupPieceVisuals
+  onPointerDown: (chip: SetupDragChip, e: ReactPointerEvent<HTMLDivElement>) => void
+  children?: ReactNode
+}) {
+  return (
+    <StagingTile
+      className={`setup-staging__tile setup-staging__tile--${modifier}`}
+      canvasClassName="setup-staging__tile-canvas"
+      labelClassName="setup-staging__tile-label"
+      label={label}
+      ariaLabel={`Drag ${label} onto the board`}
+      camera={setupTileCamera(item.kind)}
+      payload={chip}
+      onPress={onPointerDown}
+      model={<SetupPieceModel item={item} visuals={visuals} />}
+    >
+      {children}
+    </StagingTile>
+  )
+}
+
+/**
+ * A planet whose art (or whose printed connectors) can't be resolved — name + area count +
+ * connector directions instead of a broken/guessed asset (hookup guide §1.4). The one tile with no
+ * canvas at all: there is nothing real to render, and a `World*.obj` guessed from an empty
+ * direction set would name a file that does not exist. See this file's header for why the manifest
+ * (not the `StagingItem` itself) is the source for the latter two fields.
+ */
+function PlanetPlaceholderTile({
+  item,
+  chip,
   onPointerDown,
 }: {
-  item: Extract<StagingItem, { kind: 'planet' | 'base' }>
+  item: Extract<StagingItem, { kind: 'planet' }>
+  chip: SetupDragChip
   onPointerDown: (chip: SetupDragChip, e: ReactPointerEvent<HTMLDivElement>) => void
 }) {
-  if (item.kind === 'base') {
-    return (
-      <div
-        className="setup-staging__tile setup-staging__tile--base"
-        onPointerDown={(e) => onPointerDown({ kind: 'setupBase', id: 'base', label: 'Base' }, e)}
-      >
-        <span className="setup-staging__tile-label">Base</span>
-      </div>
-    )
-  }
-
-  const chip: SetupDragChip = { kind: 'setupPlanet', id: item.uiId, label: item.label }
-  if (item.art) {
-    return (
-      <div
-        className="setup-staging__tile setup-staging__tile--planet"
-        onPointerDown={(e) => onPointerDown(chip, e)}
-      >
-        <img className="setup-staging__tile-art" src={item.art} alt={item.label} draggable={false} />
-        <span className="setup-staging__tile-label">{item.label}</span>
-      </div>
-    )
-  }
-
-  // [PLACEHOLDER] — art not reachable; name + area count + connector directions instead of a
-  // broken/guessed <img> (hookup guide §1.4). See this file's header for why the manifest (not
-  // the StagingItem itself) is the source for the latter two fields.
   const manifest = PLANET_MANIFEST_BY_ID.get(item.uiId)
   return (
     <div
@@ -234,35 +275,34 @@ function SetupStagingTile({
 function RosterOrTransportTile({
   item,
   placed,
+  visuals,
   onPointerDown,
 }: {
   item: Extract<StagingItem, { kind: 'unit' | 'transport' }>
   placed: boolean
+  visuals: SetupPieceVisuals
   onPointerDown: (chip: SetupDragChip, e: ReactPointerEvent<HTMLDivElement>) => void
 }) {
-  const className = `setup-staging__tile setup-staging__tile--${item.kind}${placed ? ' setup-staging__tile--placed' : ''}`
-  if (item.kind === 'transport') {
-    return (
-      <div
-        className={className}
-        onPointerDown={(e) => onPointerDown({ kind: 'setupTransport', id: 'transport', label: 'Transport' }, e)}
-      >
-        <span className="setup-staging__tile-label">Transport</span>
-        {placed && <span className="setup-staging__tile-badge">placed</span>}
-      </div>
-    )
-  }
-  const chip: SetupDragChip = {
-    kind: 'setupUnit',
-    id: String(item.rosterIndex),
-    label: item.label,
-    rosterIndex: item.rosterIndex,
-  }
+  const chip: SetupDragChip =
+    item.kind === 'transport'
+      ? { kind: 'setupTransport', id: 'transport', label: 'Transport' }
+      : {
+          kind: 'setupUnit',
+          id: String(item.rosterIndex),
+          label: item.label,
+          rosterIndex: item.rosterIndex,
+        }
   return (
-    <div className={className} onPointerDown={(e) => onPointerDown(chip, e)}>
-      <span className="setup-staging__tile-label">{item.label}</span>
+    <SetupPieceTile
+      item={item}
+      chip={chip}
+      modifier={`${item.kind}${placed ? ' setup-staging__tile--placed' : ''}`}
+      label={item.kind === 'transport' ? 'Transport' : item.label}
+      visuals={visuals}
+      onPointerDown={onPointerDown}
+    >
       {placed && <span className="setup-staging__tile-badge">placed</span>}
-    </div>
+    </SetupPieceTile>
   )
 }
 
@@ -271,27 +311,34 @@ function RosterOrTransportTile({
  * reflects the half-placed state (`setupPlacementStore.zAxisMajorEnd`) so "drag the 1st end" vs.
  * "drag the 2nd end (click to cancel)" reads off the SAME store the map's half-placed marker reads
  * (`scene/map/SetupPlacementLayer.tsx`) — one source of truth, two renderings. The tile itself is
- * a plain token like the base's; there is no art to show (both ends are cardboard pieces the map
- * already draws once placed, doc 04 §4 — nothing to preview here beyond the status line).
+ * the same half-disc marker token the map itself draws for a placed route (`ZAxisMarkers`, via
+ * `setupStagingModels.tsx`) — this tile used to claim "there is no art to show", which was simply
+ * wrong: `scene/map/SetupPlacementLayer.tsx` was already reusing that very component for the
+ * half-placed end while this tile showed the words "Z-Axis Route".
  */
 function SetupZAxisTile({
+  item,
+  visuals,
   onPointerDown,
 }: {
+  item: Extract<StagingItem, { kind: 'zaxis' }>
+  visuals: SetupPieceVisuals
   onPointerDown: (chip: SetupDragChip, e: ReactPointerEvent<HTMLDivElement>) => void
 }) {
   const majorEnd = useSetupPlacementStore((s) => s.zAxisMajorEnd)
   return (
-    <div
-      className="setup-staging__tile setup-staging__tile--zaxis"
-      onPointerDown={(e) =>
-        onPointerDown({ kind: 'setupZAxis', id: 'zaxis', label: 'Z-Axis Route' }, e)
-      }
+    <SetupPieceTile
+      item={item}
+      chip={{ kind: 'setupZAxis', id: 'zaxis', label: 'Z-Axis Route' }}
+      modifier="zaxis"
+      label="Z-Axis Route"
+      visuals={visuals}
+      onPointerDown={onPointerDown}
     >
-      <span className="setup-staging__tile-label">Z-Axis Route</span>
       <span className="setup-staging__tile-status">
         {majorEnd ? 'Drag the 2nd end (click to cancel)' : 'Drag the 1st end'}
       </span>
-    </div>
+    </SetupPieceTile>
   )
 }
 
@@ -313,10 +360,9 @@ export function SetupStaging() {
   // observing every step transition — see the hook's own doc comment (`live/liveReact.ts`).
   useStartingForcesLifecycle()
 
-  const chipRef = useRef<HTMLDivElement | null>(null)
-  const [chip, setChip] = useState<SetupDragChip | null>(null)
+  const visuals = useSetupPieceVisuals()
 
-  // [Doc 03 §1 steps 2-7 / doc 04 §2] The chip's lifecycle. The live layer is told the drag
+  // [Doc 03 §1 steps 2-7 / doc 04 §2] The drag's lifecycle. The live layer is told the drag
   // started (so it can compute every legal destination ONCE and light the board up), fed every
   // pointer position (so the highlight tracks the same nearest-target search the drop will use),
   // and handed the release position (so it can submit/record verbatim, or report an honest miss).
@@ -335,8 +381,6 @@ export function SetupStaging() {
   // capture a kind it wasn't written for (an earlier merge of this file hit exactly that bug).
   const startDrag = useCallback(
     (next: SetupDragChip, clientX: number, clientY: number, downX: number, downY: number) => {
-      setChip(next)
-      moveChipTo(chipRef.current, clientX, clientY)
       if (next.kind === 'setupUnit') {
         useSetupForcesDragStore.getState().setActive({ kind: 'unit', rosterIndex: next.rosterIndex! })
       } else if (next.kind === 'setupTransport') {
@@ -346,6 +390,14 @@ export function SetupStaging() {
       if (next.kind === 'setupZAxis') {
         beginSetupZAxisDrag()
         trackSetupZAxisPointer(clientX, clientY)
+      } else if (next.kind === 'setupUnit' || next.kind === 'setupTransport') {
+        // No `setupPlacementStore` drag exists for these two (their destinations are the
+        // pre-existing area/route targets, `useSetupForcesDragStore` above is what highlights
+        // them) — so they feed the carried model's ground position through their own entry point.
+        // `trackSetupPlacementPointer` returned early for them by construction; this replaces a
+        // call that was a guaranteed no-op, and adds nothing to the drop path.
+        clearSetupForcesPointer()
+        trackSetupForcesPointer(clientX, clientY)
       } else {
         if (next.kind === 'setupBase') beginSetupBaseDrag()
         else if (next.kind === 'setupPlanet') beginSetupPlanetDrag(next.id)
@@ -353,17 +405,18 @@ export function SetupStaging() {
       }
 
       const onMove = (ev: PointerEvent) => {
-        moveChipTo(chipRef.current, ev.clientX, ev.clientY)
         if (next.kind === 'setupZAxis') trackSetupZAxisPointer(ev.clientX, ev.clientY)
-        else trackSetupPlacementPointer(ev.clientX, ev.clientY)
+        else if (next.kind === 'setupUnit' || next.kind === 'setupTransport') {
+          trackSetupForcesPointer(ev.clientX, ev.clientY)
+        } else trackSetupPlacementPointer(ev.clientX, ev.clientY)
       }
       const onUp = (ev: PointerEvent) => {
         window.removeEventListener('pointermove', onMove)
         window.removeEventListener('pointerup', onUp)
-        setChip(null)
         useSetupForcesDragStore.getState().setActive(null)
 
         if (next.kind === 'setupUnit' || next.kind === 'setupTransport') {
+          clearSetupForcesPointer()
           if (!liveModeActive()) return
           const resolution = resolveSceneDropTarget({ kind: next.kind, id: next.id }, ev.clientX, ev.clientY)
           if (resolution) {
@@ -465,51 +518,85 @@ export function SetupStaging() {
   )
 
   return (
-    <>
-      <Modal
-        open
-        onClose={() => {
-          // Genuine no-op — see this file's header for why the X button is inert here.
-        }}
-        ariaLabel="Setup — staging"
-        placement={SETUP_STAGING_PLACEMENT}
-        dismissOnClickAway={false}
-        dismissOnEscape={false}
-      >
-        <div className="setup-staging">
-          <h2 className="setup-staging__title">Staging</h2>
-          <div className="setup-staging__tiles">
-            {items.length === 0 && <p className="setup-staging__hint">Nothing to place yet</p>}
-            {items.map((item) => {
-              if (item.kind === 'planet' || item.kind === 'base') {
-                return <SetupStagingTile key={itemKey(item)} item={item} onPointerDown={onTilePointerDown} />
-              }
-              if (item.kind === 'unit' || item.kind === 'transport') {
-                const placed =
-                  item.kind === 'unit' ? placedRosterIndexes.has(item.rosterIndex) : transportUiRoute !== null
-                return (
-                  <RosterOrTransportTile
-                    key={itemKey(item)}
-                    item={item}
-                    placed={placed}
-                    onPointerDown={onTilePointerDown}
-                  />
-                )
-              }
-              if (item.kind === 'zaxis') {
-                return <SetupZAxisTile key={itemKey(item)} onPointerDown={onTilePointerDown} />
-              }
-              return null
-            })}
-          </div>
+    <Modal
+      open
+      onClose={() => {
+        // Genuine no-op — see this file's header for why the X button is inert here.
+      }}
+      ariaLabel="Setup — staging"
+      placement={SETUP_STAGING_PLACEMENT}
+      dismissOnClickAway={false}
+      dismissOnEscape={false}
+    >
+      <div className="setup-staging">
+        <h2 className="setup-staging__title">Staging</h2>
+        <div className="setup-staging__tiles">
+          {items.length === 0 && <p className="setup-staging__hint">Nothing to place yet</p>}
+          {items.map((item) => {
+            if (item.kind === 'planet') {
+              const chip: SetupDragChip = { kind: 'setupPlanet', id: item.uiId, label: item.label }
+              // No reachable art, or a ui id with no printed connectors to pick a `World*.obj`
+              // variant with ⇒ the `[PLACEHOLDER]` tile. Never a broken/guessed asset, and never a
+              // silent blank (hookup guide §1.4).
+              return item.art && PLANET_MANIFEST_BY_ID.has(item.uiId) ? (
+                <SetupPieceTile
+                  key={itemKey(item)}
+                  item={item}
+                  chip={chip}
+                  modifier="planet"
+                  label={item.label}
+                  visuals={visuals}
+                  onPointerDown={onTilePointerDown}
+                />
+              ) : (
+                <PlanetPlaceholderTile
+                  key={itemKey(item)}
+                  item={item}
+                  chip={chip}
+                  onPointerDown={onTilePointerDown}
+                />
+              )
+            }
+            if (item.kind === 'base') {
+              return (
+                <SetupPieceTile
+                  key={itemKey(item)}
+                  item={item}
+                  chip={{ kind: 'setupBase', id: 'base', label: 'Base' }}
+                  modifier="base"
+                  label="Base"
+                  visuals={visuals}
+                  onPointerDown={onTilePointerDown}
+                />
+              )
+            }
+            if (item.kind === 'unit' || item.kind === 'transport') {
+              const placed =
+                item.kind === 'unit' ? placedRosterIndexes.has(item.rosterIndex) : transportUiRoute !== null
+              return (
+                <RosterOrTransportTile
+                  key={itemKey(item)}
+                  item={item}
+                  placed={placed}
+                  visuals={visuals}
+                  onPointerDown={onTilePointerDown}
+                />
+              )
+            }
+            if (item.kind === 'zaxis') {
+              return (
+                <SetupZAxisTile
+                  key={itemKey(item)}
+                  item={item}
+                  visuals={visuals}
+                  onPointerDown={onTilePointerDown}
+                />
+              )
+            }
+            return null
+          })}
         </div>
-      </Modal>
-      {/* Sibling of <Modal>, not a child — see this file's header for why. */}
-      {chip && (
-        <div ref={chipRef} className="setup-staging-drag-chip" aria-hidden="true">
-          {chip.label}
-        </div>
-      )}
-    </>
+      </div>
+    </Modal>
   )
 }

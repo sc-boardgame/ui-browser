@@ -1,7 +1,14 @@
 /**
  * SetupStaging chrome (Iteration 7, Stream B, doc 03 §3). The `<Modal>` shell itself (position,
- * dismiss behaviour) is `hud/common/Modal.css` — this file only styles the content + the
- * drag chip, mirroring `hud/build/BuildOverlay.css`'s split for the analogous build-drag ghost.
+ * dismiss behaviour) is `hud/common/Modal.css`; a tile's STRUCTURE (the canvas box, the label's
+ * overflow safety) is `hud/common/staging/StagingTile.css`, shared with the build flow's own tiles.
+ * This file only styles how a SETUP tile looks.
+ *
+ * The `.setup-staging-drag-chip` rule that used to live at the bottom of this file is GONE, not
+ * restyled: its own comment admitted it "mirrors BuildOverlay.css's `.build-drag-ghost`", i.e. it
+ * was a hand-copied duplicate, and the drag it dressed now shows the REAL model on the board
+ * instead (`scene/map/SetupCarriedPiece.tsx` — the same convention the build flow's own
+ * to-the-map drag has always used, which renders no DOM ghost at all).
  */
 .setup-staging {
   display: flex;
@@ -51,10 +58,13 @@
   cursor: grabbing;
 }
 
-.setup-staging__tile-art {
+/* The mini `<Canvas>` box every tile frames its real 3D asset in (`hud/common/staging/StagingTile
+   .tsx`). Replaces the flat `.setup-staging__tile-art` `<img>` a planet used to render — the
+   reported "does not show the actual (3d) assets" defect. Square, so the flat pieces' top-down
+   framing isn't stretched. */
+.setup-staging__tile-canvas {
   width: 64px;
   height: 64px;
-  object-fit: cover;
   border-radius: var(--radius-sm);
   pointer-events: none;
 }
@@ -89,30 +99,9 @@
   text-align: center;
 }
 
-.setup-staging__tile--base {
-  height: 64px;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.08);
-}
-
-/* [Iteration 7, Stream C, doc 05 §1] Roster unit / transport tiles — mirror `.setup-staging__tile
- * --base`'s plain-token look (no art, fixed-height, centred label). `--placed` dims a tile that
- * has an in-progress board assignment (still draggable — re-dragging reassigns, releasing off any
- * target unassigns, `SetupStaging.tsx`'s own header). */
-.setup-staging__tile--unit,
-.setup-staging__tile--transport {
-  height: 64px;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.08);
-}
-
-/* [Doc 04, milestone B.7] The z-axis route tile — a plain token like the base's, distinguished
- * only by its label/status text (`SetupStaging.tsx`'s `SetupZAxisTile`). */
-.setup-staging__tile--zaxis {
-  height: 64px;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.08);
-}
+/* [Iteration 7, Stream C, doc 05 §1] `--placed` dims a tile that has an in-progress board
+ * assignment (still draggable — re-dragging reassigns, releasing off any target unassigns,
+ * `SetupStaging.tsx`'s own header). */
 
 .setup-staging__tile--placed {
   opacity: 0.55;
@@ -128,23 +117,4 @@
   font-size: 9px;
   color: #7b8394;
   text-align: center;
-}
-
-/* The imperative drag chip (mirrors BuildOverlay.css's `.build-drag-ghost`) — positioned via
- * `style.transform` on every pointermove, never a React-state-driven `top`/`left`. Rendered as a
- * SIBLING of the staging `<Modal>` (see SetupStaging.tsx's header for why), so `position: fixed`
- * here is genuinely relative to the viewport. */
-.setup-staging-drag-chip {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: var(--z-pop-raised);
-  padding: 4px 10px;
-  font-size: 11px;
-  font-weight: 600;
-  color: #0b0e14;
-  background: var(--faction-accent);
-  border-radius: var(--radius-sm);
-  pointer-events: none;
-  white-space: nowrap;
 }

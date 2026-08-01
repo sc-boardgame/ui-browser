@@ -7,8 +7,10 @@
  *  1. **One ghost per offered candidate** — the space the planet would occupy, at the orientation
  *     that candidate implies. Each also registers a `DropTarget` (`setup-ghost-<key>`), so the
  *     release reuses the scene's existing hit-testing wholesale instead of a second search.
- *  2. **The carried planet** — a faint disc tracking the pointer's ground position, so the drag
- *     has a presence on the board and not only in the DOM chip. Positioned every frame from
+ *  2. **The carried piece** — `SetupCarriedPiece`, mounted unconditionally here: the REAL model of
+ *     whatever is being dragged out of the staging area, tracking the pointer's ground position.
+ *     It replaced a faint disc that stood in for the planet (and nothing at all for the other four
+ *     kinds) — see that component's own header. Positioned every frame from
  *     `getSetupPlacementGround()`, a module ref; no `setState` in `useFrame` (hookup guide §1.8).
  *  3. **The provisional planet** — the chosen ghost, kept solid while its own `PlacePlanet` submit
  *     is in flight and removed the moment that submit RESOLVES (decision D6). Not optimistic: it
@@ -45,13 +47,10 @@
  * already in place and currently unused), pointed at the centroid of `candidates` on drag start —
  * NOT a new camera path and not a change to any distance in this file.
  */
-import { useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import * as THREE from 'three'
-import type { Group } from 'three'
-import { useFrame } from '@react-three/fiber'
 import {
   SETUP_FIRST_PLANET_TARGET_ID,
-  getSetupPlacementGround,
   setupGhostTargetId,
   useSetupPlacementStore,
   type PlacementGhost,
@@ -74,6 +73,7 @@ import { zAxisSnapId } from '../../live/projection/galaxyLayout'
 import { Z_AXIS_COLORS } from '../../live/projection/zAxisColors'
 import { useGameStore } from '../../state/gameStore'
 import { planetLocalToWorld } from './areas'
+import { SetupCarriedPiece } from './SetupCarriedPiece'
 import { ZAxisMarkers } from './tokens/ZAxisMarkers'
 
 /** Slightly below `TOKEN_Y` so a ghost never z-fights a real planet's top face. */
@@ -305,34 +305,6 @@ function ProvisionalPlanetMarker({ provisional }: { provisional: ProvisionalPlan
   )
 }
 
-/** The faint disc under the cursor while a planet is being carried. Position written every frame
- *  from the module ref — never from state (hookup guide §1.8), exactly as `BuildPlacementLayer`'s
- *  in-flight unit model is. */
-function CarriedPlanet({ directions }: { directions: Direction[] }) {
-  const ref = useRef<Group>(null)
-  useFrame(() => {
-    const g = ref.current
-    if (!g) return
-    const p = getSetupPlacementGround()
-    // Hidden until the first ground sample lands (and whenever the pointer leaves the map), so it
-    // never flashes at the world origin. Imperative — a `visible` state flag would be a per-move
-    // setState.
-    g.visible = p !== null
-    if (p) g.position.set(p.x, GHOST_Y + 0.02, p.z)
-  })
-  return (
-    <group ref={ref} visible={false}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[PLANET_DISC_RADIUS * 0.75, 32]} />
-        <meshBasicMaterial color={DROP_HIGHLIGHT_COLOR} transparent opacity={0.2} />
-      </mesh>
-      {directions.map((d) => (
-        <ConnectorTick key={d} direction={d} color={DROP_HIGHLIGHT_COLOR} opacity={0.3} />
-      ))}
-    </group>
-  )
-}
-
 export function SetupPlacementLayer() {
   // Discrete state only (mount/unmount + a hover index that changes a handful of times per drag).
   const dragging = useSetupPlacementStore((s) => s.dragging)
@@ -350,9 +322,15 @@ export function SetupPlacementLayer() {
 
   return (
     <group>
+      {/* [Iteration 7, Setup staging rework] The piece under the cursor — the REAL model of
+          whatever is being dragged out of the staging area, for all five kinds, replacing the
+          faint `CarriedPlanet` disc that used to stand in for one of them (reported live:
+          "dragging only shows labels, not the real assets"). Mounted unconditionally: it reads the
+          drag stores itself and renders nothing when no drag is running, so this layer's own
+          planet-drag branch below stays about DESTINATIONS only. */}
+      <SetupCarriedPiece />
       {planetDrag && (
         <>
-          <CarriedPlanet directions={directions} />
           {boardWideDrop && <FirstPlanetTarget uiPlanetId={uiPlanetId} />}
           {candidates.map((ghost, i) => (
             <SetupGhost

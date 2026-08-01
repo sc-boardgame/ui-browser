@@ -29,7 +29,23 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// The one mock in this file, and why it is needed — the SAME stub, for the same reason, that
+// `hud/build/BuildingModal.units.test.tsx` has always carried. Every staging tile now frames its
+// piece's REAL 3D asset in a mini `<Canvas>` (`hud/common/staging/StagingTile.tsx`, shared with the
+// build Inventory's own tiles), and `@react-three/fiber`'s `<Canvas>` needs a `ResizeObserver` +
+// WebGL context jsdom does not have — it throws on mount. Stubbing at the module boundary renders
+// an inert box whose children never mount; every element asserted on below (`.setup-staging__tile*`
+// and its modifiers) is the tile's own plain DOM, entirely outside the canvas, and nothing about
+// the drag path is mocked — the real pointer listeners still drive the dispatch assertions.
+vi.mock('@react-three/fiber', () => ({
+  Canvas: () => null,
+  useFrame: () => {},
+  useThree: () => ({}),
+  useLoader: () => null,
+}))
+
 import type { Command, PlayerView as WirePlayerView } from 'sc-console/core'
 import { useConsoleStore } from '../../console/consoleStore'
 import { useLiveStore } from '../../live/liveStore'
