@@ -21,8 +21,29 @@ import type * as THREE from 'three'
  *  live mode only (`LiftBase`). A scene-native drag like 'unitGroup', so it DOES flow through
  *  `useUiStore.drag`/`useDragToken`; `AreaMarkers.tsx`'s `accepts`/`onDrop` branch on it exactly
  *  as they already do for 'buildUnit', routing to `matchLiftBase` instead of `matchUnitDrop`'s
- *  `UNIT_DROP_MATCHERS`. */
-export type DragKind = 'unitGroup' | 'order' | 'card' | 'routeMarker' | 'buildUnit' | 'base'
+ *  `UNIT_DROP_MATCHERS`.
+ *
+ *  [Iteration 7, Stream B, doc 03 §2] The five 'setup*' kinds are the Setup staging area's DOM->
+ *  scene drops (planet, base token, z-axis end, starting unit, transport) — 'buildUnit'-shaped:
+ *  they never flow through `useUiStore.drag`/`useDragToken` either (the DOM drag lives in
+ *  `hud/setup/SetupStaging.tsx`, resolved on release via `live/sceneDrop.ts`'s
+ *  `resolveSceneDropTarget`, doc 03 §2's extraction), only ever appearing as a `DropTarget.
+ *  accepts`/`onDrop` payload kind. All five are added in ONE commit (this milestone, B.2) even
+ *  though only 'setupPlanet'/'setupBase' have a producing drag yet — 'setupZAxis' (doc 04, B.7)
+ *  and 'setupUnit'/'setupTransport' (doc 05, C) are filled in later, so no later milestone needs
+ *  to touch this union again. */
+export type DragKind =
+  | 'unitGroup'
+  | 'order'
+  | 'card'
+  | 'routeMarker'
+  | 'buildUnit'
+  | 'base'
+  | 'setupPlanet'
+  | 'setupBase'
+  | 'setupZAxis'
+  | 'setupUnit'
+  | 'setupTransport'
 
 export type DropTargetId = string
 
