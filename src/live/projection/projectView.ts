@@ -50,6 +50,8 @@ import type {
   UnitDefId,
 } from '../../engine/types'
 import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
+import { SLUG_BY_FACTION } from '../../state/factions'
+import type { LeaderSlug } from '../../state/factions'
 import { deriveGalaxyLayout } from './galaxyLayout'
 import type { GalaxyLayout } from './galaxyLayout'
 import { PLANET_ID_MAPPING, engineToUiPlanetId } from './planetIdMap'
@@ -101,15 +103,18 @@ export interface ProjectionResult {
  * Faction → hero/leader logo asset. All six base-game leaders are covered (files under
  * `public/assets/heroes/`, copied by scripts/prep-assets.mjs). An empty string would fall back to
  * `FactionBadge`'s initials — kept only as a defensive default; every listed faction resolves.
+ *
+ * [Iteration 7, Stream 0, doc 01 §4 Gap 4] Built from `state/factions.ts`'s `SLUG_BY_FACTION` —
+ * the ONE shared faction→slug table — rather than a second hand-typed `Faction -> URL` map, so
+ * this hero-art path and `scripts/prep-assets.mjs`'s `PORTRAIT_FILES` (same slug, different
+ * public subfolder) can never disagree about which leader a faction resolves to.
  */
-const HERO_ART_BY_FACTION: Record<Faction, string> = {
-  MENGSK: '/assets/heroes/arcturusmengsk.png',
-  RAYNOR: '/assets/heroes/jimraynor.png',
-  KERRIGAN: '/assets/heroes/queenofblades.png',
-  ALDARIS: '/assets/heroes/aldaris.png',
-  OVERMIND: '/assets/heroes/theovermind.png',
-  TASSADAR: '/assets/heroes/tassadar.png',
-}
+const HERO_ART_BY_FACTION: Record<Faction, string> = Object.fromEntries(
+  (Object.entries(SLUG_BY_FACTION) as [Faction, LeaderSlug][]).map(([faction, slug]) => [
+    faction,
+    `/assets/heroes/${slug}.png`,
+  ]),
+) as Record<Faction, string>
 
 /** The three module tracks, in a fixed display order. */
 const MODULE_TYPES: readonly ModuleType[] = ['SUPPLY', 'RESEARCH_AND_DEVELOPMENT', 'AIR_SUPPORT']
