@@ -46,6 +46,20 @@
      untouched; Stream J (doc 12 §2.2) re-tiles it deliberately, later. */
   --hud-safe-bottom: calc(var(--bottom-h) + 8px);
 
+  /* --- bar-aware modal TOP edge (Iteration 7, Stream B, doc 03 §8) --- the top-edge counterpart
+     of `--hud-safe-bottom` above, same shape: `TopBar`'s own height token + a small breathing gap,
+     so a future change to `--topbar-h` propagates automatically. Doc 03 §8 asks whether the Setup
+     staging area collides with `TopBar` and points at "iteration 6 doc 06's measurements" to
+     reuse — on inspection, doc 06 (Stream D) only fixed the BOTTOM-bar collision (introducing
+     `--hud-safe-bottom`, above) and `buildLayout.ts`'s `STAGING_PLACEMENT` (the build overlay's
+     own centre-top modal) was LEFT at a flat `top: 2.5vh`, which does NOT clear `--topbar-h`
+     (`clamp(40px, 6vh, 56px)` — at common viewport heights `2.5vh` sits inside that band, directly
+     under the centred phase-strip pill). There is no pre-existing top-bar-safe var to reuse
+     verbatim; the reusable THING is the *technique* (anchor to the bar's own height token, not a
+     literal), applied here fresh. `hud/setup/SetupStaging.tsx`'s placement anchors its `top` to
+     this var — see that component's header for the citation/drift note in full. */
+  --hud-safe-top: calc(var(--topbar-h) + 8px);
+
   /* --- playfield card sizes (Iteration 2, docs .../iteration2/03-cards-and-hand.md §1)
      --- documentation/consistency mirror of src/hud/common/cardSizes.ts, which is the
      runtime source of truth (Card/CardBack's `width` prop is a plain px number, not a

@@ -399,6 +399,31 @@ export interface Catalog {
 // round-phases (SETUP/GAME_OVER are not round phases — deliberately not highlighted there) and
 // `gameStore` only stores the field; there is no exhaustive switch over `Phase` to update.
 export type Phase = 'SETUP' | 'PLANNING' | 'EXECUTION' | 'REGROUPING' | 'GAME_OVER'
+
+/**
+ * [Iteration 7, Stream B, doc 03 §3 / doc 06 §2.1] UI-local mirror of `sc-console/core`'s
+ * `SetupStep` (`enums.ts`) — same "own copy so hud/** and live/** never need `sc-console/core` for
+ * a bare enum comparison" convention `Phase` above and `ResourceDepletionState`/`ResourceType`
+ * below already use. `hud/setup/setupStagingModel.ts` (decision D5's step table) is the reason
+ * this exists: `importBoundary.test.ts` forbids `hud/**` from importing `sc-console/core` at all,
+ * even for a type-only import, so the pure staging-contents function can't read the wire type
+ * directly. `src/live/setupFrameFlow.ts`'s `setupFrameInfo` is the one place a wire `SetupFrame.
+ * step` is narrowed into this mirror (a plain assignment — the two unions are the exact same
+ * string literals, kept in sync by hand). Values verified against `sc-console/core/src/core/
+ * model/enums.ts` on 2026-08-01.
+ */
+export type SetupStep =
+  | 'DETERMINE_FIRST_PLAYER'
+  | 'CHOOSE_FACTIONS'
+  | 'ASSEMBLE_EVENT_DECK'
+  | 'DRAW_PLANETS'
+  | 'PLACE_PLANETS_ROUND_1'
+  | 'PLACE_PLANETS_ROUND_2'
+  | 'PLACE_Z_AXIS_ROUTES'
+  | 'PLACE_STARTING_FORCES'
+  | 'SPLIT_DECKS'
+  | 'DRAW_STARTING_HANDS'
+
 export type Race = 'terran' | 'protoss' | 'zerg'
 
 export interface PlayerSummary {

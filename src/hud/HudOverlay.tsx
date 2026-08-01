@@ -39,6 +39,13 @@
  * below for why it is NOT gated by live mode like <LiveHud>), driven by `state/confirmStore.ts`'s
  * `requestConfirm()` from anywhere (first caller: doc 08's entity-click destroy, from
  * `src/live/**`).
+ *
+ * <SetupStaging> (Iteration 7, Stream B, doc 03 §3) is the Setup-phase staging area — mounted here
+ * UNCONDITIONALLY, the same "a component that must observe a step transition cannot be mounted
+ * behind that step" discipline `<BuildOverlay>` uses (see that component's own header), except
+ * `<SetupStaging>` needs no separate trigger to mount behind at all: it renders `null` itself
+ * whenever mock mode is active or the current `SetupFrame.step` has no row in decision D5's table
+ * — see `SetupStaging.tsx`'s own header for the full gate.
  */
 import { TopBar } from './top/TopBar'
 import { LeftRail } from './left/LeftRail'
@@ -48,6 +55,7 @@ import { PopLayerProvider } from './common/PopLayer'
 import { ConfirmModal } from './common/ConfirmModal'
 import { ConsolePanel } from '../console/ConsolePanel'
 import { LiveHud } from '../live/hud/LiveHud'
+import { SetupStaging } from './setup/SetupStaging'
 
 export function HudOverlay() {
   return (
@@ -66,6 +74,9 @@ export function HudOverlay() {
             (unlike <LiveHud>); mounted unconditionally, renders nothing while confirmStore has no
             pending request. */}
         <ConfirmModal />
+        {/* [Iteration 7, Stream B, doc 03 §3] Setup staging area — mounted unconditionally; see
+            this file's header and SetupStaging.tsx's own for the render gate. */}
+        <SetupStaging />
       </PopLayerProvider>
     </div>
   )
