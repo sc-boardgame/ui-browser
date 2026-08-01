@@ -49,6 +49,18 @@ both declared optional, and **every reader must go through `sc-console/core`'s
 this (it records top-level component names only). Doc 03 §4 repeats this warning at the call site
 where it matters.
 
+> **CORRECTION (post-implementation, iteration 7 as-built) — `attachmentPrintedSide` is not
+> reachable from this repo.** It is declared in `ui-console/src/core/commands/labels.ts` but is
+> never re-exported through the `sc-console/core` package's `./core` entry point
+> (`ui-console/src/core/index.ts`), so `live/**` cannot import it — this repo's `package.json`
+> exposes only that one entry point, no deep-path access. The mitigation this doc actually wants —
+> one reader, both spellings, tested — is preserved anyway, as `placePlanetAttachmentSides` in
+> `src/live/commandBridge.ts`: the single reader of `a.existingPlanetPrintedSide ?? a.existingSide`,
+> covered by one test case per spelling plus the neither-present case. If `attachmentPrintedSide` is
+> ever exported upstream, `placePlanetAttachmentSides` should become a thin call to it rather than
+> staying a parallel implementation. See
+> [`../../design/ui-design/14-setup-phase.md`](../../design/ui-design/14-setup-phase.md) §14.5.
+
 `RouteEndpoint` is `{ planet: PlanetId, side: Side }` with `Side` in the **printed/local** frame of
 the named tile, not the galaxy compass frame — the same convention `Attachment.newPlanetPrintedSide`
 uses. `galaxyLayout.ts`'s `SIDE_TO_DIR` (line 23) is the existing `Side → Direction` map.
@@ -266,6 +278,15 @@ art can never disagree about a faction's directory name.
 
 Decision **D3**. `state/palette.ts` has seat colours and one colour per *race*. Add
 `FACTION_ACCENT: Record<Faction, string>`.
+
+> **CORRECTION (post-implementation, iteration 7 as-built) — this gap did not exist.**
+> `src/state/factions.ts` already exported `FACTION_COLOR_BY_FACTION` (six entries, wire-`Faction`-
+> keyed, sourced from `PLAYER_COLORS`, with `factions.test.ts` asserting the six hexes are named in
+> exactly one place). The picker reuses that table; no `FACTION_ACCENT` was added to `palette.ts`.
+> The new thing is a card-scoped CSS custom property, `--faction-card-accent`, deliberately not
+> named `--faction-accent` (already a global `:root` property meaning "the local player's own
+> faction colour," `src/hud/useFactionTheme.ts`). See the matching correction on the README's D3 and
+> [`../../design/ui-design/14-setup-phase.md`](../../design/ui-design/14-setup-phase.md) §14.2.
 
 ### Gap 6 — `PlacePlanet`/`PlaceZAxisRoute`/`PlaceStartingForces` have no matcher
 

@@ -85,6 +85,17 @@ export function setupStagingItems(...): StagingItem[]
   (`PLANET_MANIFEST_BY_ID[uiId].sourceFile`); if the tile art is not reachable from the HUD, render
   the `[PLACEHOLDER]` tile (name + area count + connector directions) rather than a wrong image.
 
+> **CORRECTION (post-implementation, iteration 7 as-built) — wrong field cited.**
+> `PLANET_MANIFEST_BY_ID[uiId].sourceFile` is a **build-time-only** source-tree filename, meaningful
+> solely to `scripts/prep-assets.mjs`'s copy step (which renames it into
+> `public/assets/planets/<uiId>.jpg` on the way in) — the map itself never reads `sourceFile` at
+> runtime, and pointing an `<img>` at it directly would be exactly the "guess an asset path and
+> render a possibly-broken `<img>`" the hookup guide's asset policy (§1.4) forbids. The shipped
+> staging tile instead reads `Catalog.planetsMeta[uiId].faceArt` (`/assets/planets/<uiId>.jpg`) —
+> the same runtime path `scene/map/Planet.tsx` already loads to texture a *placed* planet, so it can
+> never be "unreachable" in a way the map's own render wouldn't also suffer from. See
+> [`../../design/ui-design/14-setup-phase.md`](../../design/ui-design/14-setup-phase.md) §14.4.
+
 ---
 
 ## 4. Highlighting where a planet may go
@@ -103,6 +114,14 @@ Each candidate is either `attachment: null` (empty map) or
 > **Read the existing-planet side ONLY through `sc-console/core`'s `attachmentPrintedSide(a)`.**
 > The component name differs between engine builds (doc 01 §2) and the drift alarm cannot see it.
 > This is the exact defect that once printed `attached to Vyctor V/undefined` in the console.
+
+> **CORRECTION (post-implementation, iteration 7 as-built) — that helper cannot actually be called
+> from here.** `attachmentPrintedSide` is declared in `ui-console/src/core/commands/labels.ts` but
+> is never re-exported through `sc-console/core`'s package entry point, so `live/**` structurally
+> cannot import it. The shipped call site instead reads the side through
+> `placePlanetAttachmentSides` in `src/live/commandBridge.ts` — the single reader of both spellings
+> (`a.existingPlanetPrintedSide ?? a.existingSide`), tested for both spellings plus the
+> neither-present case. See the correction on doc 01 §2.
 
 ### The geometry
 
@@ -123,6 +142,24 @@ next re-seed. If the two ever disagree the ghost is wrong and a test should say 
 `placeNeighbour` and `rotateDirection` are module-private/exported respectively — export
 `placeNeighbour` (and keep it pure) rather than duplicating its arithmetic.
 
+> **CORRECTION (post-implementation, iteration 7 as-built) — the instruction above is a DEFECT; it
+> was caught before shipping, and this is the most important correction in this iteration's docs.**
+> Do **not** feed `placeNeighbour` a pre-rotated `rotateDirection(printedDir, quarterTurns)` for the
+> existing side. `placeNeighbour(base, baseSide, neighbourSide)`'s own first line already performs
+> that exact rotation internally (`rotateDirection(baseSide, base.quarterTurns)`) — following this
+> section's literal instruction applies `quarterTurns` **twice**. Both `Attachment` sides are
+> already printed (tile-local) and must pass straight through unrotated; `placeNeighbour` alone
+> rotates. The shipped code (`src/live/setupPlacementGhosts.ts`) does exactly that.
+>
+> A negative-control test (`setupPlacementGhosts.test.ts`) reproduces this section's literal
+> (wrong) formula and measures it against the real `deriveGalaxyLayout` result across all 4 seed
+> rotations × 4×4 existing/new side pairs (256 cases): **192 of 256 disagree.** The 64 that happen
+> to agree are exactly the cases where the anchor planet sits at `quarterTurns === 0` — meaning a
+> test fixture built with a single rotation would have passed while shipping this bug. This is risk
+> **R1** from doc 06 §6's own risk table, realised. See
+> [`../../design/ui-design/14-setup-phase.md`](../../design/ui-design/14-setup-phase.md) §14.5 for
+> the full as-built account.
+
 ### The rendering
 
 New scene layer `src/scene/map/SetupPlacementLayer.tsx` (sibling of the existing
@@ -139,6 +176,17 @@ interface PlacementGhost {
   commandIndex: number              // index into the candidate array — submit that one verbatim
 }
 ```
+
+> **CORRECTION (post-implementation, iteration 7 as-built) — `world` cannot live where this sketch
+> puts it.** `gridToWorld` lives in `src/scene/constants.ts`, and neither `live/**` nor `state/**`
+> may import `scene/**` (`live/importBoundary.test.ts` enforces this at scan time) — so the
+> conversion this sketch calls for cannot happen in the store this section places it in. The shipped
+> `PlacementGhost` (`src/state/setupPlacementStore.ts`) instead carries a **grid** cell, `grid: {
+> x: number; z: number }`, exactly the same coarse cell `PlanetState.pos` carries — not a world
+> position. `src/scene/map/SetupPlacementLayer.tsx` calls `gridToWorld(ghost.grid.x, ghost.grid.z)`
+> at render time, the identical pattern `Planet.tsx` already uses for a placed planet: one
+> conversion, in the one layer that owns world space. See
+> [`../../design/ui-design/14-setup-phase.md`](../../design/ui-design/14-setup-phase.md) §14.5.
 
 The **continuous** pointer position stays a module-level ref, exactly as `placementStore.ts` does
 (its header states the rule and the reason). No `setState` per pointermove, none in `useFrame`
@@ -227,3 +275,19 @@ a defect, even when both work.
   for the build modals; reuse those measurements rather than new magic numbers.
 - **Camera framing.** With one planet on the board the default camera may be far too wide. Out of
   scope to auto-frame, but note it in the live-verification log if it makes the gesture awkward.
+
+> **CORRECTION (post-implementation, iteration 7 as-built) — no such measurement existed to reuse.**
+> Iteration 6 doc 06 fixed only the **bottom**-bar collision (introducing `--hud-safe-bottom`,
+> `calc(var(--bottom-h) + 8px)`), for the build overlay's modals. It never touched a TopBar
+> collision — the build modals were left at a flat `top: 2.5vh`, on the stated premise that "only
+> the bottom is wrong, the top is fine." Iteration 7 is what actually introduced the top-edge
+> mirror, `--hud-safe-top: calc(var(--topbar-h) + 8px)`, and it is consumed in exactly one place:
+> `SetupStaging.tsx`'s own placement (`top: var(--hud-safe-top)`).
+>
+> Also worth recording: the pre-existing build **Staging** modal's `top: 2.5vh` was left unchanged
+> by this iteration and does **not** clear `--topbar-h` (`clamp(40px, 6vh, 56px)`) at ordinary
+> viewport heights — `2.5vh` sits under the clamp's `6vh` middle term across the common viewport-
+> height band, i.e. there is a residual, unaddressed collision risk on that one older modal. It was
+> out of scope here (Setup's own modal never shows at the same time as the build overlay) but should
+> not be assumed fixed by this iteration's `--hud-safe-top` work. See
+> [`../../design/ui-design/14-setup-phase.md`](../../design/ui-design/14-setup-phase.md) §14.4.

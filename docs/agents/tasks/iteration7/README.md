@@ -115,6 +115,26 @@ Add `FACTION_ACCENT: Record<Faction, string>` to `palette.ts` — six values, on
 so the two factions of a race read as siblings but not duplicates. Nothing else in the repo may
 hard-code a faction colour; the picker reads this table and so does anything later (doc 02 §5).
 
+> **CORRECTION (post-implementation, iteration 7 as-built) — this decision's premise was false.**
+> "There is no faction accent colour" is not true: `src/state/factions.ts` already exported
+> `FACTION_COLOR_BY_FACTION: Record<Faction, string>` (six entries, keyed by the wire `Faction`
+> name, sourced transitively from `PLAYER_COLORS` in `palette.ts` via `FACTION_COLOR_BY_SLUG`), with
+> a test (`factions.test.ts`) asserting by set-equality that the six faction colors are exactly the
+> six `PLAYER_COLORS` values — i.e. the six hexes are named in exactly one place, `palette.ts`
+> itself. No `FACTION_ACCENT` table was added; the shipped faction picker reuses this existing
+> table.
+>
+> What *was* new: a CSS custom property, `--faction-card-accent`, applied inline per faction card
+> (`src/hud/setup/FactionCard.tsx`/`FactionCard.css`) to carry that colour into the card's border,
+> name underline, and stat-row separators. It is deliberately **not** named `--faction-accent` —
+> that name was already a global `:root` custom property with an established, different meaning:
+> "the local player's own faction colour" (`src/hud/useFactionTheme.ts`, predating this iteration,
+> consumed by `TopBar.css`'s active-phase highlight and `PlayBoundary.css`'s frame border). Reusing
+> that name inside a card that renders *every* faction (not just the local player's) would have
+> shadowed the global meaning with a per-card one for the duration of the picker's mount. See
+> [`../../design/ui-design/14-setup-phase.md`](../../design/ui-design/14-setup-phase.md) §14.2 for
+> the full as-built account, and the matching correction on doc 01's Gap 5.
+
 ### D4 — Copy that the catalog does not carry is hand-authored UI content, and says so
 
 The card wants a "very short text describing the race" and a "special ability" line. The catalog

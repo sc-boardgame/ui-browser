@@ -119,6 +119,15 @@ shape fits, otherwise from a parallel list here rendered by `SetupPlacementLayer
 `placementStore` — but do **not** contort its `PendingUnit` shape; a second list with the same
 lifecycle discipline beats a shared shape that fits neither.
 
+> **CORRECTION (post-implementation, iteration 7 as-built) — open item O5, resolved to neither
+> option offered above.** `src/scene/map/StartingForcesLayer.tsx` holds no token list at all,
+> reusing neither `placementStore.pending` nor a parallel list. It reads `startingForcesStore`'s own
+> `draft`+`placed` directly on every render and resolves each placed roster index's world position
+> from the already-registered area drop target's own `worldAnchor`
+> (`useUiStore.dropTargets['<planet>#area<n>']`) — fully derived from state that already exists,
+> rather than stored a second time. See
+> [`../../design/ui-design/14-setup-phase.md`](../../design/ui-design/14-setup-phase.md) §14.7.
+
 ---
 
 ## 4. Submitting: compose, then prove it was offered
@@ -160,6 +169,17 @@ This is a **presence check, not a rule** — the engine enumerates the entire as
 exactly one candidate, and it submits **that candidate**, verbatim — not the draft. They are equal
 by construction; submitting the server's own object keeps the "only ever select, never construct"
 property literally true.
+
+> **Deliberate deviation (post-implementation, iteration 7 as-built) — not an error, recorded so a
+> reader doesn't mistake the extra guard for scope creep.** The shipped Confirm-enablement check
+> (`useStartingForcesConfirm()`, `src/live/liveReact.ts`) requires `placed.size === roster.length &&
+> transportUiRoute !== null` **before** even calling `matchStartingForces` — stricter than "this
+> section's matcher returns exactly one candidate" alone. Reason: the draft is seeded from an
+> *already-legal* offered candidate, so its `transportRoute` field is a real, legal value from the
+> moment the step opens — without the extra guard, a player who has placed every unit but never
+> touched the transport tile could see Confirm enable on the strength of a route they never chose,
+> silently disagreeing with the staging area's own "transport still unplaced" tile. See
+> [`../../design/ui-design/14-setup-phase.md`](../../design/ui-design/14-setup-phase.md) §14.7.
 
 ⇒ Free bonus: the per-area unit limit needs no client-side check anywhere. An area that would
 overflow has no surviving candidate, so the drop is refused by the ordinary `accepts` path and the
