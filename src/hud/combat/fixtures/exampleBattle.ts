@@ -198,10 +198,11 @@ export const EXAMPLE_BATTLE: CombatState = {
 }
 
 /**
- * A second fixture with **four** supporters stacked in one viewer row (row 0). Its only purpose is
+ * A second fixture with **eight** supporters stacked in one viewer row (row 0). Its only purpose is
  * to make the x-axis pan (doc 03 §5) reachable without hand-editing a fixture mid-review:
- * `combatPanLimit > 0` for it (asserted in the test, guarded on A.3) and `=== 0` for
- * `EXAMPLE_BATTLE`. The debug menu offers both.
+ * `combatPanLimit > 0` for it (asserted in the test, guarded on A.3, and derived rather than
+ * hardcoded — see the CORRECTION below) and `=== 0` for `EXAMPLE_BATTLE`. The debug menu offers
+ * both.
  *
  * This is the "rare event" the ask names, and **an affordance that can't be demonstrated will be
  * shipped broken.**
@@ -210,6 +211,23 @@ export const EXAMPLE_BATTLE: CombatState = {
  * `skirmishCount` is still 3 — only the support count changes); every viewer unit beyond the 3
  * front-liners is pre-placed as a row-0 supporter, so staging is empty and the wide row is visible
  * immediately on open, with nothing to hand-drag first.
+ *
+ * > **CORRECTION (E.1, follow-up — the supporter count, after A.3's camera-fit retune).** This
+ * > fixture originally stacked 4 supporters, which was comfortably past doc 03 §5.1's then-measured
+ * > 16:9 crossover of 3. A.3's live-smoke retune (`combatSceneLayout.ts`'s header, "SECOND PASS")
+ * > backed the camera off from `COMBAT_CAMERA_DISTANCE_BASE` 7.2 to 9.6 to stop the near row
+ * > clipping under the modules band — a deliberate, documented, and correct fix — but a camera 33%
+ * > further away sees proportionally more ground, and the same doc 03 §5.1 comment now states the
+ * > crossover moved to **6**. 4 supporters legitimately stopped panning (`combatPanLimit === 0`),
+ * > which is not a fixture bug, just a fixture that was no longer wide enough.
+ * >
+ * > Widened to **8** — comfortably past 6 with margin, not flush against it, so the next tuning
+ * > pass (doc 07 §8 R1 names more retunes as expected) is unlikely to silently swallow this
+ * > fixture's purpose again. `exampleBattle.test.ts` no longer hardcodes "8" or "6" as the reason
+ * > this passes: it derives the live crossover via `combatSlots`/`combatPanLimit` (the same
+ * > `findPanCrossover` technique `combatHalfExtent.test.ts`'s D.4 suite uses) and asserts this
+ * > fixture's widest row sits past it with margin, so a future retune fails loudly with a clear
+ * > message instead of silently going green on a fixture that no longer demonstrates anything.
  */
 export const EXAMPLE_BATTLE_WIDE: CombatState = {
   ...EXAMPLE_BATTLE,
@@ -233,6 +251,31 @@ export const EXAMPLE_BATTLE_WIDE: CombatState = {
       assist: false,
     },
     'v-ghost-1': { id: 'v-ghost-1', owner: VIEWER, unitDefId: 'ghost', race: 'terran', assist: false },
+    // Four more real terran ids (verified in engine/fixtures/catalog.ts's buildTracks AND
+    // scene/map/tokens/unitModels.ts's UNIT_MODEL_DEFS, same as every other unitDefId in this file)
+    // added so the widest row reaches 8 supporters — see the CORRECTION above.
+    'v-vulture-1': {
+      id: 'v-vulture-1',
+      owner: VIEWER,
+      unitDefId: 'vulture',
+      race: 'terran',
+      assist: false,
+    },
+    'v-medic-1': { id: 'v-medic-1', owner: VIEWER, unitDefId: 'medic', race: 'terran', assist: false },
+    'v-sciencevessel-1': {
+      id: 'v-sciencevessel-1',
+      owner: VIEWER,
+      unitDefId: 'sciencevessel',
+      race: 'terran',
+      assist: false,
+    },
+    'v-valkyrie-1': {
+      id: 'v-valkyrie-1',
+      owner: VIEWER,
+      unitDefId: 'valkyrie',
+      race: 'terran',
+      assist: false,
+    },
     'o-zealot-1': { id: 'o-zealot-1', owner: OPPONENT, unitDefId: 'zealot', race: 'protoss', assist: false },
     'o-zealot-2': { id: 'o-zealot-2', owner: OPPONENT, unitDefId: 'zealot', race: 'protoss', assist: false },
     'o-dragoon-1': {
@@ -248,8 +291,19 @@ export const EXAMPLE_BATTLE_WIDE: CombatState = {
     {
       attackerUnit: 'o-zealot-1',
       defenderUnit: 'v-marine-1',
-      // Four supporters stacked in this one row — the whole point of this fixture.
-      supportingUnits: ['v-siegetank-1', 'v-wraith-1', 'v-goliath-1', 'v-ghost-1'],
+      // Eight supporters stacked in this one row — the whole point of this fixture (widened from 4
+      // after A.3's camera-fit retune moved the 16:9 pan crossover from 3 to 6 — see the
+      // CORRECTION above).
+      supportingUnits: [
+        'v-siegetank-1',
+        'v-wraith-1',
+        'v-goliath-1',
+        'v-ghost-1',
+        'v-vulture-1',
+        'v-medic-1',
+        'v-sciencevessel-1',
+        'v-valkyrie-1',
+      ],
       attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
       defenderCards: {
         standard: cardId(0),

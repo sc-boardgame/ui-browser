@@ -62,10 +62,43 @@ function layoutInputFor(state: CombatState) {
   return { rowCount, supportCounts }
 }
 
+const ASPECT_16_9 = 16 / 9
+
 function panLimitFor(state: CombatState): number {
   const table: CombatSlotTable = combatSlots(layoutInputFor(state))
   const distance = combatCameraDistance(state.skirmishes.length)
-  return combatPanLimit(table.halfExtentX, 16 / 9, distance)
+  return combatPanLimit(table.halfExtentX, ASPECT_16_9, distance)
+}
+
+/**
+ * The supporter count (on one side, in a battle where every row has that many) at which
+ * `combatPanLimit` first turns positive, for a battle of `rowCount` rows at `aspect`. Same
+ * technique `combatHalfExtent.test.ts`'s D.4 suite uses, so this file's "the wide fixture is wide
+ * enough to pan" assertion is a relationship derived from the live geometry constants, never a
+ * hardcoded supporter count — a geometry retune (A.3 has already done one) changes the number this
+ * returns, not this function's correctness.
+ */
+function findPanCrossover(rowCount: number, aspect: number): number {
+  const distance = combatCameraDistance(rowCount)
+  for (let m = 0; m <= 60; m++) {
+    const table = combatSlots({
+      rowCount,
+      supportCounts: { viewer: Array(rowCount).fill(m), opponent: Array(rowCount).fill(0) },
+    })
+    if (combatPanLimit(table.halfExtentX, aspect, distance) > 0) return m
+  }
+  throw new Error(
+    'findPanCrossover: combatPanLimit never exceeded 0 for m in [0, 60] — the geometry constants ' +
+      'moved far enough that this scan range needs widening, not that the chain is broken.',
+  )
+}
+
+function maxSupportersInAnyRow(state: CombatState, side: CombatSide): number {
+  let max = 0
+  for (let row = 0; row < state.skirmishes.length; row++) {
+    max = Math.max(max, supportersBySide(state, row)[side].length)
+  }
+  return max
 }
 
 describe.each<[string, CombatState]>([
@@ -192,15 +225,29 @@ describe('EXAMPLE_BATTLE specifics', () => {
 })
 
 describe('EXAMPLE_BATTLE_WIDE specifics', () => {
-  it('stacks four supporters in one viewer row', () => {
+  it('stacks eight supporters in one viewer row', () => {
     const wideRow = EXAMPLE_BATTLE_WIDE.skirmishes.find(
-      (sk) => supportersBySide(EXAMPLE_BATTLE_WIDE, EXAMPLE_BATTLE_WIDE.skirmishes.indexOf(sk)).viewer.length === 4,
+      (sk) => supportersBySide(EXAMPLE_BATTLE_WIDE, EXAMPLE_BATTLE_WIDE.skirmishes.indexOf(sk)).viewer.length === 8,
     )
     expect(wideRow).toBeDefined()
   })
 
-  a3It('combatPanLimit > 0 — the wide row makes the pan rail reachable [A.3]', () => {
-    expect(panLimitFor(EXAMPLE_BATTLE_WIDE)).toBeGreaterThan(0)
+  a3It(
+    "the widest row's supporter count sits past the LIVE pan crossover with margin, and combatPanLimit > 0 — robust to the next geometry retune (doc 07 §8 R1), never a hardcoded count [A.3]",
+    () => {
+      const crossover = findPanCrossover(EXAMPLE_BATTLE_WIDE.skirmishes.length, ASPECT_16_9)
+      const widest = maxSupportersInAnyRow(EXAMPLE_BATTLE_WIDE, 'viewer')
+      // "Comfortably past", not flush against it — a small retune should not flip this back to 0.
+      expect(widest).toBeGreaterThan(crossover)
+      expect(panLimitFor(EXAMPLE_BATTLE_WIDE)).toBeGreaterThan(0)
+    },
+  )
+
+  a3It('EXAMPLE_BATTLE (the default) stays below the same LIVE crossover, so its combatPanLimit is still 0 [A.3]', () => {
+    const crossover = findPanCrossover(EXAMPLE_BATTLE.skirmishes.length, ASPECT_16_9)
+    const widest = maxSupportersInAnyRow(EXAMPLE_BATTLE, 'viewer')
+    expect(widest).toBeLessThan(crossover)
+    expect(panLimitFor(EXAMPLE_BATTLE)).toBe(0)
   })
 })
 

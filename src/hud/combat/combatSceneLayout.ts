@@ -28,12 +28,47 @@
  * | `COMBAT_DESIGN_ROWS` | 4 | **3** | `COMBAT_CAMERA_DISTANCE_BASE` = 7.2 exactly frames **3** rows in band 3 (the fit distance is 7.18); 4 rows needs 9.32 |
  * | distance backoff | `ROW_PITCH * 0.8` | **`* 2.2`** | the exact per-row fit slope is `ROW_PITCH * 2.03` |
  *
- * Three independent checks corroborate the framing that survived, and each is a test below:
- *  - `COMBAT_AIM_Z = -0.25` puts `z = 0` at screen y **0.529**; doc 02 §2's band 3 spans
- *    0.312–0.750, centre **0.531**.
- *  - `BACKDROP_SETBACK = 1.25` puts the wall's base at screen y **0.313**; band 3's top edge is
- *    **0.312**, and the mock's ground/wall horizon is at 320 / 1026 = **0.312**.
- *  - At the design row count the battlefield — cards included — exactly fills band 3's window.
+ * ## ⚠ SECOND PASS: the live smoke run, and what the mock could not tell us
+ *
+ * The measurement above was right about the *battlefield* and wrong about the *window it had to fit
+ * into*, in two ways that only a running browser could show. The smoke run clipped the nearest
+ * row's unit models at their feet, and the retune below is the fix. Both errors are recorded here
+ * because both are the kind that will recur.
+ *
+ * **Error 1 — doc 02 §2's band table is the mock's proportions, not the shipped CSS's.** The fit
+ * used band 3 = screen y 0.312…0.750. Measured off the live render at three viewport heights, the
+ * real window is **0.271…0.651** at its tightest. It is not even a constant: band 4's top sits at
+ * 0.651 (800 px tall), 0.681 (900 px) and 0.703 (1000 px), because band 5 (the hands) exceeds its
+ * `15vh` flex-basis — `min-height: auto` on a flex item resolves to its content's min-content
+ * height — and band 3 is the `flex: 1` remainder that absorbs it. So the shorter the viewport, the
+ * less battlefield there is. The geometry now targets the **tightest** measured window, minus the
+ * 22 px pan rail that sits in band 3's bottom gutter.
+ *
+ * **Error 2 — the fit was card-plane-only; a unit model is not a flat card.** The original fit
+ * measured the far row's card edge to the near row's card edge and nothing else. Two corrections,
+ * and note that the obvious one is the wrong one:
+ *  - *Downward, the unit is NOT the problem.* A unit's footprint reaches `UNIT_SLOT_HALF` (0.22)
+ *    toward the camera; a card reaches `CARD_W * CARD_ASPECT / 2` (0.463). The card plane already
+ *    extended further down-screen than any unit, so the near-row clipping was **entirely** Error 1.
+ *  - *Upward, the unit very much is.* A model stands up to `COMBAT_UNIT_HEIGHT_ALLOWANCE` and the
+ *    far row's tops are the highest thing on screen — 0.08 of canvas height above the far card
+ *    edge, at every row count. The old fit had no term for it and left a battlecruiser in row 0
+ *    eleven pixels short of the staging panels. That term now exists.
+ *
+ * The retune, all four numbers, derived by solving the fit numerically for rowCount 1…5:
+ * `COMBAT_AIM_Z` −0.25 → **+0.46** (the window's centre moved UP, from 0.531 to 0.461),
+ * `COMBAT_CAMERA_DISTANCE_BASE` 7.2 → **9.6**, `COMBAT_DISTANCE_ROW_BACKOFF` 2.2 → **5.0**,
+ * `COMBAT_CAMERA_DISTANCE_MAX` 12 → **21**. `BACKDROP_SETBACK` 1.25 → **1.5** follows the aim.
+ *
+ * **The projection itself needed no correction** — the live render confirmed it exactly. The
+ * backdrop wall's base was predicted at screen y 0.313 and measured at 282/900 = **0.3133**. That
+ * is worth stating plainly: the round-trip and the camera maths were right, and every number that
+ * moved was a *framing target*, not the geometry.
+ *
+ * **Known consequence, deliberate:** backing off to 9.6 widens the visible ground, so the x-axis
+ * pan's crossover at 16:9 moves from 3 supporters on the widest row to **6**. At a wide aspect the
+ * battlefield now simply fits, and `combatPanLimit` correctly returns 0. The pan still engages
+ * readily on narrow/tall viewports, which is where a long row actually runs out of room.
  *
  * What is still a hypothesis, stated honestly: `CARD_GAP` (the mock draws both sides' card columns
  * at the same x despite different supporter counts, so it implies 0.04 on one side and 0.62 on the
@@ -82,24 +117,31 @@ export const COMBAT_CAMERA_FOV = 38
 
 /** Viewing distance for a battle at or under `COMBAT_DESIGN_ROWS` rows.
  *
- *  VERIFIED: the distance at which a 3-row battle's content — the far row's card edge to the near
- *  row's card edge — exactly spans doc 02 §2's band 3 window is **7.18**. That this lands on the
- *  doc's own 7.2 is what identified `COMBAT_DESIGN_ROWS = 4` as the off-by-one (see there). */
-export const COMBAT_CAMERA_DISTANCE_BASE = 7.2
+ *  **9.6, retuned from 7.2 after the live smoke run** (see this file's second-pass header). 7.2 was
+ *  solved against doc 02 §2's *stated* band 3 window (0.312…0.750) using card extents only; the
+ *  measured window is 0.271…0.651 minus a 22 px pan rail, and the fit also has to clear a standing
+ *  unit model. 9.6 is the smallest base distance that leaves every row count 1…5 a margin of
+ *  ≥ 0.025 of canvas height (~20 px on the shortest viewport measured) at BOTH edges.
+ *
+ *  Cost, stated honestly: a wraith renders ~61 px tall on a 900 px canvas instead of ~84 px. That
+ *  is the price of the near row not being cut off at the knees. If B.3 moves the pan rail out of
+ *  band 3's gutter, ~8% of that is recoverable. */
+export const COMBAT_CAMERA_DISTANCE_BASE = 9.6
 
 /** The aim point's height. The ground plane is `y = 0` (doc 03 §1), so the camera aims AT the
  *  plane its inverse projection intersects — the same correction `STAGING_CAMERA_TARGET` needed. */
 export const COMBAT_CAMERA_TARGET_Y = 0
 
-/** Framing trim, world units. Negative = aim slightly further from the camera, which pushes the
- *  rows DOWN the screen into band 3's window. A property of the DOM band layout, not of the
- *  battlefield, which is why it is a separate trim rather than folded into the row positions:
- *  retune it if the band heights change, and nothing else.
+/** Framing trim, world units. **Positive = aim nearer the camera, which pushes the rows UP the
+ *  screen**; negative pushes them down. A property of the DOM band layout, not of the battlefield,
+ *  which is why it is a separate trim rather than folded into the row positions: retune it if the
+ *  band heights change, and nothing else.
  *
- *  VERIFIED against doc 02 §2's shipped band table: band 3 spans 320–770 of 1026, i.e. screen y
- *  0.312–0.750, centre **0.531**. At `COMBAT_AIM_Z = -0.25` the world origin projects to screen y
- *  **0.529**. Kept unchanged. */
-export const COMBAT_AIM_Z = -0.25
+ *  **+0.46, retuned from −0.25 after the live smoke run.** −0.25 centred the battlefield on screen
+ *  y 0.529, which was correct for doc 02 §2's *stated* band 3 (centre 0.531) and wrong for the
+ *  shipped one. Measured live, the real window is 0.271…0.651 at its tightest — centre **0.461** —
+ *  so the aim had to move toward the camera, flipping the sign. */
+export const COMBAT_AIM_Z = 0.46
 
 /**
  * The row count `COMBAT_CAMERA_DISTANCE_BASE` frames.
@@ -122,18 +164,24 @@ export const COMBAT_DESIGN_ROWS = 3
  * > numerically for rowCount 3…6). 2.2 is that slope plus ~8% margin, chosen so rowCount 5 still
  * > lands under `COMBAT_CAMERA_DISTANCE_MAX`.
  *
+ * **Retuned 2.2 → 5.0 after the live smoke run.** The slope is inversely proportional to the height
+ * of the window being fitted into, and the measured window (0.271…0.651, minus the pan rail) is
+ * 20% shorter than doc 02 §2's stated one. Re-solved against the real one for rowCount 4 and 5.
+ *
  * Named rather than inlined because it is part of §3.1's tuning surface: it moves with `ROW_PITCH`
  * and with the card depth, and a retune of either should re-check it (there is a test).
  */
-export const COMBAT_DISTANCE_ROW_BACKOFF = 2.2
+export const COMBAT_DISTANCE_ROW_BACKOFF = 5.0
 
 /** Clamp, so a pathological battle can't push the camera to infinity.
  *
- *  Sized so it binds at **6** rows and not before: rowCount 1–5 all frame inside band 3 under
- *  `combatCameraDistance`, and a base-game area unit limit puts 6 skirmishes out of reach. Beyond
- *  the clamp the near rows overflow band 3 rather than the whole battle shrinking to nothing —
- *  a deliberate choice, and the reason `MAX_RENDERED_ROWS` exists as a second, harder cap. */
-export const COMBAT_CAMERA_DISTANCE_MAX = 12
+ *  **21, retuned from 12** — it moved with `COMBAT_DISTANCE_ROW_BACKOFF`, and is still sized by the
+ *  same rule: it binds only *past* the row counts the fit is designed for. `combatCameraDistance(5)`
+ *  is 20.1, so rowCount 1–5 all frame inside band 3 and the clamp first bites at 6 — which a
+ *  base-game area unit limit puts out of reach. Beyond it the near rows overflow rather than the
+ *  whole battle shrinking to nothing, which is why `MAX_RENDERED_ROWS` exists as a second, harder
+ *  cap. Well inside the `far: 100` clip plane doc 03 §6 sets on the canvas. */
+export const COMBAT_CAMERA_DISTANCE_MAX = 21
 
 // ---------------------------------------------------------------------------------------------
 // 2. The slot geometry (doc 03 §3.1)
@@ -211,11 +259,14 @@ export const MAX_RENDERED_ROWS = 8
 
 /** How far behind row 0 the backdrop wall stands, world units (doc 03 §6.1).
  *
- *  A.3 owns this number (W0 seeded 1.2). **1.25 is measured**: at the design row count it puts the
- *  wall's base at screen y **0.313**, and both doc 02 §2's band 3 top edge and the rough mock's own
- *  ground/wall horizon (320 px of 1026) sit at **0.312**. That is what makes the true horizon
- *  irrelevant to the framing — it is off-screen above the wall (doc 03 §6.1). */
-export const BACKDROP_SETBACK = 1.25
+ *  A.3 owns this number (W0 seeded 1.2). **1.5, retuned from 1.25 after the smoke run** — it
+ *  follows `COMBAT_AIM_Z`, and nothing else. The requirement is a *relationship*, not a value: the
+ *  wall's base must project just INSIDE band 3's top edge, so a strip of wall is visible above the
+ *  far row (the ask's "stone wall behind the units") and the true horizon stays off-screen above
+ *  it. At 1.5 the base lands at screen y 0.298 against a band 3 top of 0.271 — a ~24 px strip on a
+ *  900 px canvas, which is what the live render shows. Too large and the wall hides behind the
+ *  staging band; too small and it crowds the far row's cards. Both bounds are tested. */
+export const BACKDROP_SETBACK = 1.5
 
 /** Slack added to `halfExtentX` before comparing against the visible width, so the outermost card
  *  is not flush with the frame edge at full pan (doc 03 §5.1).
@@ -234,6 +285,26 @@ export const COMBAT_PAN_MARGIN = 0.4
  *  units into a **730 px-wide panel**, where the same model came out at ~29 px. B.5 owns the retune
  *  against a real screenshot. */
 export const COMBAT_UNIT_SCALE = 1
+
+/**
+ * How far above the ground plane the TALLEST unit model can reach, world units — the vertical
+ * budget the camera framing must leave for a standing model in the far row.
+ *
+ * `UNIT_MODEL_HEIGHT` (0.374) × the largest `UNIT_MODEL_SCALE` (2.0 — battlecruiser, ultralisk,
+ * arbiter, devourer) × `COMBAT_UNIT_SCALE` = **0.748**. Worst case on purpose: any of those four
+ * can legally stand in row 0, and if the framing only fitted a marine then a battlecruiser would be
+ * decapitated by the staging band.
+ *
+ * **Held as a plain number rather than imported**, so this module keeps its "imports nothing but
+ * `cardGeometry`" budget (doc 03 §7) and stays free of the model catalog. The colocated test
+ * imports the real `UNIT_MODEL_HEIGHT` and `UNIT_MODEL_SCALE` and asserts this equals them — so if
+ * a bigger model is ever added, the test fails and names this constant, rather than the framing
+ * silently going wrong.
+ *
+ * This term is what the pre-smoke-run fit was missing: it measured the far row's flat CARD edge and
+ * nothing standing up, and left a battlecruiser 11 px from the staging panels.
+ */
+export const COMBAT_UNIT_HEIGHT_ALLOWANCE = 0.748
 
 /** Snap radius for the drop hit test, world units. Sized off the slot geometry rather than copied
  *  from the map's `DROP_SNAP_RADIUS` (2.5 world units == half a planet grid step), which is

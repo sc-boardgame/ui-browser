@@ -151,6 +151,66 @@ export function combatCameraDistance(rowCount: number): number {
 > band 3, cards included". A negative control confirms it: reverting all four numbers to this
 > section's originals fails that test.
 
+> ### CORRECTION 2 (A.3, after the LIVE SMOKE RUN — the fit above was solved against the wrong window, and it was card-plane-only)
+>
+> The smoke run clipped the nearest row's unit models at their feet. Two independent errors, and
+> **the obvious diagnosis was the wrong one**, so both are recorded.
+>
+> **Error 1 — doc 02 §2's band table is the mock's proportions, not the shipped CSS's.** Everything
+> above was fitted to band 3 = screen y 0.312…0.750. Measured off the live render, the real window
+> is **0.271…0.651** at its tightest — and it is not a constant. Band 4's top sits at 0.651 / 0.681
+> / 0.703 of canvas height on 800 / 900 / 1000 px-tall viewports, because band 5 (hands) exceeds its
+> `15vh` flex-basis (`min-height: auto` on a flex item resolves to its content's min-content height)
+> and band 3 is the `flex: 1` remainder that absorbs the difference. **The shorter the viewport, the
+> less battlefield there is.** `0.271` is the bottom edge of the opaque staging *panels*, which is
+> the real occluder and stops ~8 px short of the band boundary. The 22 px pan rail in band 3's
+> bottom gutter is now budgeted for too.
+>
+> **Error 2 — the fit measured card edges and nothing standing up.** Note carefully which direction
+> this matters in:
+>
+> - **Downward, a unit is NOT the problem.** A unit footprint reaches `UNIT_SLOT_HALF` = 0.22 toward
+>   the camera; a card reaches `CARD_W * CARD_ASPECT / 2` = 0.463. The card plane already extended
+>   further down-screen than any unit, so the near-row clipping was **entirely Error 1**. The
+>   plausible-sounding "a 3D model overhangs further than a flat card" is false, and there is now a
+>   test asserting the inequality so nobody re-derives it.
+> - **Upward, a unit very much is.** A model stands up to the new `COMBAT_UNIT_HEIGHT_ALLOWANCE`
+>   (`UNIT_MODEL_HEIGHT` × the largest `UNIT_MODEL_SCALE` × `COMBAT_UNIT_SCALE` = **0.748**), and the
+>   far row's tops are the highest thing on screen — ~0.08 of canvas height above the far card edge,
+>   at every row count. The old fit had no term for it and left a battlecruiser in row 0 **11 px**
+>   from the staging panels.
+>
+> **The retune**, solved numerically for rowCount 1…5 against the measured window:
+>
+> | | before | after |
+> |---|---|---|
+> | `COMBAT_AIM_Z` | −0.25 | **+0.46** (sign flip — the window's centre moved up, 0.531 → 0.461) |
+> | `COMBAT_CAMERA_DISTANCE_BASE` | 7.2 | **9.6** |
+> | `COMBAT_DISTANCE_ROW_BACKOFF` | 2.2 | **5.0** |
+> | `COMBAT_CAMERA_DISTANCE_MAX` | 12 | **21** (still binds first at 6 rows) |
+> | `BACKDROP_SETBACK` | 1.25 | **1.5** (follows the aim; the requirement is the *relationship* — a visible strip of wall inside band 3's top) |
+>
+> Every row count 1…5 now clears both edges by ≥ 0.025 of canvas height (~20 px on the shortest
+> viewport measured). **`COMBAT_DESIGN_ROWS = 3` and the seven §3.1 constants are unchanged** — the
+> battlefield was right; the window it was aimed at was not.
+>
+> **The projection needed no correction at all.** The live render put the backdrop wall's base at
+> 282 / 900 = 0.3133 where this module predicted 0.313. The round trip and the camera maths were
+> right; everything that moved was a framing *target*.
+>
+> **Two consequences to hand on, both deliberate:**
+>
+> 1. **The x-axis pan's crossover at 16:9 moves from 3 supporters to 6** — a camera 33% further away
+>    sees proportionally more ground, so at a wide aspect the battlefield now genuinely fits and
+>    `combatPanLimit` correctly returns 0. `EXAMPLE_BATTLE_WIDE`'s 4-supporter row therefore no
+>    longer pans at 16:9 (it still pans from aspect ≈1.6 downward). E.1/B.3 pick one: assert the
+>    rail at aspect 1.0 (`panLimit` 1.854 — and a tall viewport is where a long row actually runs
+>    out of room), or widen the fixture to 8 supporters (`panLimit` 1.283 at 16:9). Forcing it by
+>    inflating `COMBAT_PAN_MARGIN` was rejected: it would make the rail appear when the battlefield
+>    already fits, contradicting §5.1.
+> 2. **Apparent size**: a wraith renders ~61 px tall on a 900 px canvas instead of ~84. If B.3 moves
+>    the pan rail out of band 3's gutter, ~8% of that is recoverable.
+
 ### 2.4 Aspect
 
 Every screen↔world function takes the **live canvas aspect** as a parameter, read off R3F's own
@@ -257,6 +317,37 @@ to roughly 1 : 0.86 on screen (wider than tall) — which is what the Figma's ca
 > **The tests assert relationships, not these values**, so the post-B.5 retune (doc 07 §8 R1) is
 > still one edit to `combatSceneLayout.ts`. Start that retune with `SUPPORT_PITCH`, `CARD_GAP` and
 > `UNIT_SLOT_HALF` — the three the mock could not resolve.
+
+> ### CORRECTION 3 (A.3, after the live smoke run — `CARD_W` is NOT what sizes a rendered card, and the 34° camera is not why they read badly)
+>
+> The smoke run reported placed cards rendering as near-edge-on slivers, and asked whether
+> `CARD_W`/`CARD_PITCH` are simply too small at this camera angle. **They are not, and retuning them
+> would not help.** Measured on the live 1440 × 900 render, a placed card in row 1 is **83 × 20 px**.
+> What the geometry above says it should be, at that row: **79 × 65 px, i.e. 1 : 0.83** — comfortably
+> readable, and almost exactly the "wider than tall" proportion §3.1 predicts.
+>
+> **The elevation is exonerated.** At 34° the ground's z-axis foreshortening factor is 0.52, so a
+> correctly-sized card lying flat is 1 : 0.83 on screen. The live 1 : 0.24 is not a camera problem.
+> (Steepening the camera would help card legibility but would *expand* the rows' screen depth, and
+> CORRECTION 2 above shows there is no vertical room to pay for that. It stays at 34°.)
+>
+> **The real cause, found by reading rather than guessing:** `hud/common/CardMarker.tsx` sizes itself
+> from its own private `CARD_MARKER_WIDTH = UNIT_MODEL_HEIGHT * 1.1` (= 0.411 world) and derives its
+> depth from the loaded texture's aspect. `CombatCardSlots.tsx` passes it only `position` — never
+> `slot.half`. So **a placed card ignores `CARD_W` entirely**, while `EmptyCardOutline` in the same
+> file *does* use `slot.half`: an empty slot and a filled slot in the same column are different
+> sizes, and the drop hit-test footprint matches neither.
+>
+> That is a C.1/C.2 defect, not a geometry retune — §3.1 above and doc 05 §2 both say the card is
+> sized from the slot table. `CardMarker` needs a width prop (or `CombatCardSlots` must derive one
+> from `slot.half`). A second, separate observation for whoever picks it up: even
+> `CARD_MARKER_WIDTH`'s own arithmetic predicts 54 × 45 px, not 83 × 20 — so the depth is wrong by a
+> further ~3× on top of the width being wrong, which points at the texture-aspect path
+> (`useState(1 / CARD_ASPECT)` → `height = width / aspect`) rather than at the width constant.
+>
+> **`CARD_W` and `CARD_PITCH` are therefore left exactly as CORRECTION 1 set them.** Changing them
+> to chase the rendered size would only move the outlines and the hit test further away from the
+> art. Re-measure once the cards are sized from the slot table; *then* a retune is meaningful.
 
 ### 3.2 Row positions
 

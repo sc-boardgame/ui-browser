@@ -29,8 +29,11 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import { CARD_ASPECT } from '../common/cardGeometry'
+import { UNIT_MODEL_HEIGHT } from '../../scene/sceneConstants'
+import { UNIT_MODEL_SCALE } from '../../scene/map/tokens/unitModels'
 import {
   BACKDROP_SETBACK,
+  COMBAT_UNIT_HEIGHT_ALLOWANCE,
   CARD_GAP,
   CARD_PITCH,
   CARD_W,
@@ -121,7 +124,7 @@ const GRID_X = [0.02, 0.25, 0.5, 0.75, 0.98]
 const GRID_Y = [0.05, 0.3, 0.5, 0.7, 0.95]
 const ASPECTS = [0.6, 1.0, 2.4]
 const PANS = [-2.5, 0, 1.75]
-const DISTANCES = [COMBAT_CAMERA_DISTANCE_BASE, 11.82]
+const DISTANCES = [COMBAT_CAMERA_DISTANCE_BASE, combatCameraDistance(COMBAT_DESIGN_ROWS + 2)]
 
 interface Case {
   x: number
@@ -720,46 +723,109 @@ describe('geometry invariants that must survive the post-B.5 retune (doc 07 §8 
   })
 })
 
-describe('the framing fits band 3 (doc 02 §2, doc 03 §2.2/§6.1) — the whole point of the trims', () => {
-  // Doc 02 §2's shipped band table, as fractions of the canvas height. THE one place a literal from
-  // another doc is unavoidable: band 3 is the unoccluded battlefield window, and COMBAT_AIM_Z is
-  // defined as the trim that puts the battlefield inside it. If these change, doc 03 §2.2 says to
-  // retune COMBAT_AIM_Z "and nothing else" — this test failing IS that instruction.
-  const BAND3_TOP_Y = 320 / 1026
-  const BAND3_BOTTOM_Y = 770 / 1026
-  const TOL = 0.02 // ndc; ~1% of canvas height
+describe('the framing fits the battlefield window (doc 02 §2, doc 03 §2.2/§6.1)', () => {
+  /**
+   * ⚠ These four numbers are **measured off the live smoke run**, not read out of doc 02 §2.
+   *
+   * Doc 02 §2's band table (band 3 = 320…770 of 1026) is the rough mock's proportions. The shipped
+   * CSS produces something else, and not even a constant: band 4's top sits at 0.651 / 0.681 /
+   * 0.703 of canvas height on 800 / 900 / 1000 px-tall viewports, because band 5 (hands) exceeds
+   * its `15vh` flex-basis and band 3 is the `flex: 1` remainder that absorbs it. The *tightest*
+   * measured window is what the geometry must fit, so that is what is encoded here.
+   *
+   * `TOP` is the bottom edge of the opaque staging PANELS (244/900 px), not the band boundary —
+   * the panels are the actual occluder and they stop ~8 px short of it.
+   *
+   * If band 3's real geometry changes, this test fails and doc 03 §2.2's instruction applies:
+   * retune `COMBAT_AIM_Z` (and, if the window's HEIGHT changed, the distance) and nothing else.
+   */
+  const BAND3_TOP_Y = 0.271
+  const BAND4_TOP_Y = 0.651
+  /** The pan rail is a 22 px DOM strip in band 3's bottom gutter (`align-items: flex-end`),
+   *  measured off the wide fixture's screenshot. It only renders when `combatPanLimit > 0`, but the
+   *  framing budgets for it unconditionally — a card clipped by the rail is still a clipped card.
+   *  Expressed against the SHORTEST viewport measured, where a fixed pixel height costs the most. */
+  const PAN_RAIL_Y = 22 / 800
+  const FLOOR_Y = BAND4_TOP_Y - PAN_RAIL_Y
+  /** Every row count must keep this much of the canvas height clear at BOTH edges. ~20 px on the
+   *  shortest viewport measured. A relationship, not a fitted value: raise it and the camera must
+   *  back off further; the suite will say so. */
+  const MIN_CLEARANCE = 0.02
 
-  const ndcYtoScreenY = (ndcY: number): number => (1 - ndcY) / 2
-  const screenYof = (z: number, distance: number): number =>
-    ndcYtoScreenY(projectToNdc([0, 0, z], 16 / 9, 0, distance).ndcY)
+  const screenYof = (z: number, distance: number, height = 0): number =>
+    (1 - projectToNdc([0, height, z], 16 / 9, 0, distance).ndcY) / 2
 
-  it('COMBAT_AIM_Z puts the world origin on band 3’s centre line', () => {
-    expect(screenYof(0, COMBAT_CAMERA_DISTANCE_BASE)).toBeCloseTo(
-      (BAND3_TOP_Y + BAND3_BOTTOM_Y) / 2,
-      2,
+  const cardHalfDepth = (CARD_W * CARD_ASPECT) / 2
+  /** The topmost thing on screen at row 0: the taller of a standing unit and the far card edge. */
+  const topmostY = (n: number, d: number): number =>
+    Math.min(
+      screenYof(rowZ(0, n), d, COMBAT_UNIT_HEIGHT_ALLOWANCE),
+      screenYof(rowZ(0, n) - cardHalfDepth, d),
+    )
+  /** The bottommost: the near row's card edge, which reaches further toward the camera than any
+   *  unit footprint (CARD_W * CARD_ASPECT / 2 > UNIT_SLOT_HALF — asserted below). */
+  const bottommostY = (n: number, d: number): number =>
+    screenYof(rowZ(n - 1, n) + cardHalfDepth, d)
+
+  it('COMBAT_UNIT_HEIGHT_ALLOWANCE really is the tallest model the catalog can produce', () => {
+    // Pins the hand-held constant to reality without importing the catalog into the pure module.
+    const tallest = Math.max(...Object.values(UNIT_MODEL_SCALE), 1)
+    expect(COMBAT_UNIT_HEIGHT_ALLOWANCE).toBeCloseTo(
+      UNIT_MODEL_HEIGHT * tallest * COMBAT_UNIT_SCALE,
+      6,
     )
   })
 
-  it('BACKDROP_SETBACK stands the wall’s base on band 3’s top edge, so no horizon shows', () => {
-    const wallBaseZ = rowZ(0, COMBAT_DESIGN_ROWS) - BACKDROP_SETBACK
-    expect(screenYof(wallBaseZ, combatCameraDistance(COMBAT_DESIGN_ROWS))).toBeCloseTo(
-      BAND3_TOP_Y,
-      2,
-    )
+  it('a card reaches further toward the camera than a unit does — so the CARD binds below', () => {
+    // The smoke run's hypothesis was that a unit model overhangs further down-screen than a flat
+    // card. It does not, and this is why: the near-row clipping was a window error, not a
+    // unit-extent error. (Upward is the opposite — see the unit-clearance test below.)
+    expect(cardHalfDepth).toBeGreaterThan(UNIT_SLOT_HALF)
   })
 
-  it('every battle from 1 to COMBAT_DESIGN_ROWS + 2 rows fits inside band 3, cards included', () => {
-    // This is what identified doc 03's COMBAT_DESIGN_ROWS (4) and its 0.8 backoff as wrong: at
-    // rowCount 4 and distance 7.2 the near row's cards project BELOW band 3, i.e. under the module
-    // strip. A retune of ROW_PITCH / CARD_W / the backoff that reintroduces that fails here.
-    const cardHalfDepth = (CARD_W * CARD_ASPECT) / 2
+  it('COMBAT_AIM_Z centres the battlefield on the measured window, not on the canvas', () => {
+    const mid = (BAND3_TOP_Y + FLOOR_Y) / 2
+    const n = COMBAT_DESIGN_ROWS
+    const d = combatCameraDistance(n)
+    expect((topmostY(n, d) + bottommostY(n, d)) / 2).toBeCloseTo(mid, 1)
+  })
+
+  it('every battle from 1 to COMBAT_DESIGN_ROWS + 2 rows fits, cards AND standing units', () => {
+    // The regression this locks down: at the shipped 7.2 / -0.25 the near row's unit feet projected
+    // to 0.708 against a floor of 0.623, and the live smoke run cut them off at the ankles.
     for (let n = 1; n <= COMBAT_DESIGN_ROWS + 2; n++) {
       const d = combatCameraDistance(n)
-      const farEdge = screenYof(rowZ(0, n) - cardHalfDepth, d)
-      const nearEdge = screenYof(rowZ(n - 1, n) + cardHalfDepth, d)
-      expect(farEdge).toBeGreaterThan(BAND3_TOP_Y - TOL)
-      expect(nearEdge).toBeLessThan(BAND3_BOTTOM_Y + TOL)
-      expect(farEdge).toBeLessThan(nearEdge)
+      expect(topmostY(n, d)).toBeGreaterThan(BAND3_TOP_Y + MIN_CLEARANCE)
+      expect(bottommostY(n, d)).toBeLessThan(FLOOR_Y - MIN_CLEARANCE)
+      expect(topmostY(n, d)).toBeLessThan(bottommostY(n, d))
+    }
+  })
+
+  it('the near row’s unit models clear the modules band with room to spare, at every row count', () => {
+    // The defect the smoke run actually reported, asserted directly on the thing that was clipped.
+    for (let n = 1; n <= COMBAT_DESIGN_ROWS + 2; n++) {
+      const footY = screenYof(rowZ(n - 1, n) + UNIT_SLOT_HALF, combatCameraDistance(n))
+      expect(footY).toBeLessThan(FLOOR_Y - MIN_CLEARANCE)
+      expect(footY).toBeLessThan(BAND4_TOP_Y - MIN_CLEARANCE)
+    }
+  })
+
+  it('a standing unit in the FAR row clears the staging panels at every row count', () => {
+    for (let n = 1; n <= COMBAT_DESIGN_ROWS + 2; n++) {
+      const headY = screenYof(rowZ(0, n), combatCameraDistance(n), COMBAT_UNIT_HEIGHT_ALLOWANCE)
+      expect(headY).toBeGreaterThan(BAND3_TOP_Y + MIN_CLEARANCE)
+    }
+  })
+
+  it('BACKDROP_SETBACK leaves a strip of wall visible, and keeps it behind the far row', () => {
+    for (let n = 1; n <= COMBAT_DESIGN_ROWS + 2; n++) {
+      const d = combatCameraDistance(n)
+      const wallBaseY = screenYof(rowZ(0, n) - BACKDROP_SETBACK, d)
+      // Inside band 3 — otherwise the wall hides behind the staging band and a horizon shows.
+      expect(wallBaseY).toBeGreaterThan(BAND3_TOP_Y)
+      // ...and further from the camera than the far row's cards, so it never occludes them.
+      expect(BACKDROP_SETBACK).toBeGreaterThan(cardHalfDepth)
+      expect(wallBaseY).toBeLessThan(screenYof(rowZ(0, n) - cardHalfDepth, d))
     }
   })
 })
@@ -798,12 +864,33 @@ describe('visibleHalfWidth + combatPanLimit (doc 03 §5.1)', () => {
     expect(visibleHalfWidth(1.6, 12) / visibleHalfWidth(1.6, 6)).toBeCloseTo(2, 10)
   })
 
-  it('is 0 for a battle narrower than the viewport and > 0 for a wide one (E.1’s fixture pair)', () => {
+  it('is 0 for a battle narrower than the viewport and > 0 for a wide one', () => {
+    // Stated as a RELATIONSHIP, not as a supporter count. The crossover moved from 3 supporters to
+    // 6 when the smoke-run retune backed the camera off from 7.2 to 9.6 (a further camera sees more
+    // ground), and a test that hard-coded "4 supporters pans" would have been asserting the old
+    // camera rather than the rule. Find the crossover, then assert it behaves like one.
     const aspect = 16 / 9
-    const narrow = combatSlots(layout(3, [1, 0, 1], [0, 1, 0]))
-    const wide = combatSlots(layout(3, [4, 4, 4], [2, 2, 2]))
-    expect(combatPanLimit(narrow.halfExtentX, aspect, combatCameraDistance(3))).toBe(0)
-    expect(combatPanLimit(wide.halfExtentX, aspect, combatCameraDistance(3))).toBeGreaterThan(0)
+    const d = combatCameraDistance(3)
+    const halfFor = (m: number): number => combatSlots(layout(3, [m, m, m], [0, 0, 0])).halfExtentX
+    const limits = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((m) => combatPanLimit(halfFor(m), aspect, d))
+    const firstPanning = limits.findIndex((l) => l > 0)
+    expect(firstPanning).toBeGreaterThan(0) // a small battle NEVER pans...
+    expect(firstPanning).toBeLessThan(limits.length) // ...and a big enough one always does.
+    // Below the crossover: exactly 0, so the rail is not rendered at all.
+    for (let m = 0; m < firstPanning; m++) expect(limits[m]).toBe(0)
+    // At and above it: strictly increasing, one SUPPORT_PITCH of extra pan per extra supporter.
+    for (let m = firstPanning + 1; m < limits.length; m++) {
+      expect(limits[m] - limits[m - 1]).toBeCloseTo(SUPPORT_PITCH, 10)
+    }
+  })
+
+  it('engages readily on a narrow/tall viewport, which is where a long row runs out of room', () => {
+    // The retune's known consequence: at 16:9 the battlefield now simply fits until 6 supporters.
+    // The pan must still do its job on the aspect where it is actually needed.
+    const d = combatCameraDistance(3)
+    const half = combatSlots(layout(3, [1, 1, 1], [1, 1, 1])).halfExtentX
+    expect(combatPanLimit(half, 0.6, d)).toBeGreaterThan(0)
+    expect(combatPanLimit(half, 1.0, d)).toBeGreaterThan(0)
   })
 
   it('is 0 exactly while the battlefield plus its margin fits the visible width', () => {
@@ -820,7 +907,7 @@ describe('visibleHalfWidth + combatPanLimit (doc 03 §5.1)', () => {
 
   it('shrinks as the canvas gets wider and grows as the battlefield does', () => {
     const d = COMBAT_CAMERA_DISTANCE_BASE
-    const half = combatSlots(layout(1, [6], [6])).halfExtentX
+    const half = combatSlots(layout(1, [12], [12])).halfExtentX
     let previous = Infinity
     for (const aspect of [0.6, 1.0, 1.6, 2.4]) {
       const limit = combatPanLimit(half, aspect, d)
@@ -828,7 +915,7 @@ describe('visibleHalfWidth + combatPanLimit (doc 03 §5.1)', () => {
       previous = limit
     }
     let growing = -1
-    for (const m of [3, 4, 6, 9]) {
+    for (const m of [8, 9, 11, 14]) {
       const limit = combatPanLimit(combatSlots(layout(1, [m], [0])).halfExtentX, 16 / 9, d)
       expect(limit).toBeGreaterThan(growing)
       growing = limit
@@ -838,7 +925,9 @@ describe('visibleHalfWidth + combatPanLimit (doc 03 §5.1)', () => {
   it('a full pan brings the outermost card inside the frame, with COMBAT_PAN_MARGIN to spare', () => {
     const aspect = 16 / 9
     const d = combatCameraDistance(3)
-    const t = combatSlots(layout(3, [5, 5, 5], [5, 5, 5]))
+    // Wide enough to pan at ANY aspect the crossover lands at — the assertion is about what a full
+    // pan achieves, not about which battle triggers one.
+    const t = combatSlots(layout(3, [12, 12, 12], [12, 12, 12]))
     const limit = combatPanLimit(t.halfExtentX, aspect, d)
     expect(limit).toBeGreaterThan(0)
     // Panned fully right, the right-hand edge of the battlefield is inside the visible width.
