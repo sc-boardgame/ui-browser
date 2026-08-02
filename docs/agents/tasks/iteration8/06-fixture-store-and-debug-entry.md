@@ -214,6 +214,24 @@ Why each choice:
   making them the defender is what actually tests README D3's claim that the screen never changes
   handedness. `exampleBattle.test.ts` asserts the viewer's units land at positive x.
 
+> **CORRECTION (E.1, as-built).** This table's "Leftover supporters" and "Pre-assigned supporters"
+> rows describe something impossible to build together: the viewer (5 units) keeping 2 leftover
+> units in staging **and** the opponent (3 units) having a pre-placed supporter. This is not an
+> authoring slip — it is forced by `skirmishCount`'s own arithmetic (`state/combatModel.ts`, A.1,
+> already shipped): `rowCount = min(eligible(attacker), eligible(defender))`, and each side's front
+> line always consumes exactly `rowCount` of that side's own units. The side whose eligible count
+> **equals** `rowCount` — always the smaller side — is therefore left with **zero** leftover units,
+> as a strict consequence of `min`, for any set of fixture numbers. In this table's own 5 v 3 shape
+> the opponent (3 units) is that side, unconditionally.
+>
+> `exampleBattle.ts` keeps the viewer's leftover (doc 07 §7 step 5 — dragging a unit out of the
+> right staging area — is the prototype's central affordance and the only one of the two properties
+> that live-verification step actually exercises) and instead pre-places the row-1 supporter on the
+> **viewer's** side. The opponent has 0 leftover units and 0 supporters throughout. Doc 07 §7 step
+> 3's "opponent's pre-placed supporter... on the left" will not be observable against this fixture;
+> everything else in that script holds. Note this is **not** part of E.1's acceptance table (doc 07
+> §3), which never names an opponent supporter — only this table and doc 07 §7's prose do.
+
 ### 3.2 Two fixtures, not one
 
 A second export, `EXAMPLE_BATTLE_WIDE`, with **four** supporters stacked in one viewer row. Its only

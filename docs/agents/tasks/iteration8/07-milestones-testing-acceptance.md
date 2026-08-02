@@ -183,8 +183,16 @@ Run `npm run dev`, then, **in mock mode with no seat connected**:
 1. Open the TopBar menu → **Open combat view**. The viewport covers the screen.
 2. Read the header: opponent name left, title centred with **"Area 1"** (the fixture's `areaIndex`
    is 0), your name right, `[PLACEHOLDER]` badge present.
-3. Count **3** skirmish rows. Confirm both front lines are populated and that the opponent's
-   pre-placed supporter sits behind their front-line unit, on the left.
+3. Count **3** skirmish rows. Confirm both front lines are populated.
+   > **CORRECTION (E.1, as-built).** This step originally also asked to confirm "the opponent's
+   > pre-placed supporter... on the left". That is mathematically impossible to combine with the
+   > viewer having leftover units to drag in step 5 below — `skirmishCount = min(eligible(attacker),
+   > eligible(defender))` forces whichever side's eligible count equals `rowCount` (always the
+   > smaller side) to have exactly **zero** leftover units, full stop (see doc 06 §3.1's own
+   > CORRECTION for the derivation). `exampleBattle.ts` keeps the viewer's leftover — step 5 needs
+   > it — and pre-places its one supporter on the **viewer's** side (row 1) instead. Expect a
+   > supporter behind the viewer's row-1 front-line unit, on the **right**; the opponent's side has
+   > none.
 4. Confirm the two card columns align across rows, and that row 2 shows a face-up viewer standard
    card, an **empty outline** for the viewer's missing reinforcement, and **card backs** on the
    opponent's side.

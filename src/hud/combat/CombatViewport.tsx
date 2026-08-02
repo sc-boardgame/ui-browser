@@ -1,8 +1,7 @@
 /**
  * CombatViewport — the full-screen combat modal (Iteration 8 part one, doc 02 §1 / §3 / §5).
  *
- * ⚠ **Wave-0 SKELETON — renders `null`.** Milestone **B.1** owns this file, `CombatChrome.tsx` and
- * `CombatViewport.css`, and fills in the body below. No other milestone edits them.
+ * Milestone **B.1**. Owns this file, `CombatChrome.tsx` and `CombatViewport.css`.
  *
  * ## The architecture, in one sentence
  *
@@ -20,21 +19,16 @@
  * └───────────────────────────────────────────────────────────────────────┘
  * ```
  *
- * ## What B.1 fills in
+ * ## Why the geometry derivation is skipped while closed
  *
- *  1. `useCombatStore((s) => s.open)`; **render `null` when closed** — see the mount note below.
- *  2. Derive, ONCE per battle (`useMemo`), the slot table and the camera distance:
- *     `combatSlots(layoutInput)` → `combatCameraDistance(table.rowCount)` →
- *     `combatPanLimit(table.halfExtentX, aspect, distance)`. Passing them down as props is what
- *     keeps the leaf renderers store-free and keeps the derivation off the `getSnapshot` path (H3).
- *  3. `<Modal open onClose={close} ariaLabel="Combat" placement={COMBAT_PLACEMENT}
- *     dismissOnClickAway={false} dismissOnEscape>`. `Modal` renders its own `×` unconditionally;
- *     here that is a REAL close (unlike `SetupStaging`'s no-op), wired to the same action as the
- *     header's back button — one action, not two.
- *  4. `<CombatDragProvider>` wrapping **both** `<CombatScene/>` and `<CombatChrome/>` (doc 04 §7):
- *     the drag's source is DOM (a staging tile) and its target is R3F — the exact heterogeneity
- *     `BuildDragContext.tsx`'s header exists to explain.
- *  5. The band custom properties from `combatBandVars()` on the root element.
+ * `combatSlots`/`combatCameraDistance`/`combatPanLimit` (`combatSceneLayout.ts`, A.3) derive the
+ * battlefield's 3D geometry. There is no reason to run that derivation for a modal nobody can see,
+ * so it is gated on `open` inside each `useMemo`'s BODY (the hooks themselves still run
+ * unconditionally, every render, same order — the closed path never becomes a *conditional hook
+ * call*, only a conditional computation). One consequence worth stating: this also means the closed
+ * path never depends on A.3's implementation being present, which is what keeps this component
+ * (and `HudOverlay`, which mounts it unconditionally) renderable throughout Wave 2 regardless of
+ * A.3's own landing order.
  *
  * ## Mount point and layering (doc 02 §5)
  *
@@ -45,12 +39,16 @@
  * their own headers: **mounted unconditionally, renders `null` itself** when the store is closed.
  * ⚠ That is also doc 08 §8's second named crash class — *a component gated on a condition that was
  * never true never appears at all*, which Iteration 7's live smoke run caught and no unit test did.
- * Run the smoke check as soon as anything renders.
+ * `CombatViewport.test.tsx`'s zero-DOM-footprint test is this milestone's guard against exactly
+ * that: it mounts the component with the store OPEN and asserts real DOM is produced, not just that
+ * the closed path renders nothing.
  *
  * **Z-index:** `Modal` portals into the shared `z-hud-pop` layer; the viewport uses
- * `--z-pop-raised`. Two consequences, both deliberate: `<ConfirmModal/>` (`--z-pop-blocking`) still
- * appears OVER the viewport, and `<LiveHud/>`'s toasts (z-index 60, outside the pop layer) do too.
- * **No new z-index constant is introduced** — wanting one means the layering was misread.
+ * `--z-pop-raised` (applied via the `hud-combat-modal` class in `CombatViewport.css`, since `Modal`
+ * has no z-index prop of its own). Two consequences, both deliberate: `<ConfirmModal/>`
+ * (`--z-pop-blocking`) still appears OVER the viewport, and `<LiveHud/>`'s toasts (z-index 60,
+ * outside the pop layer) do too. **No new z-index constant is introduced** — wanting one means the
+ * layering was misread.
  *
  * ## The exit path (doc 02 §4.1)
  *
@@ -60,6 +58,101 @@
  * `<MapViewport>` while combat is open to save a render loop — that loses the map camera position
  * and pays a real teardown/rebuild cost (OBJ caches, textures).
  */
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { Modal } from '../common/Modal'
+import { useCombatStore } from '../../state/combatStore'
+import { supportersBySide } from '../../state/combatModel'
+import { CombatScene } from './CombatScene'
+import { CombatChrome } from './CombatChrome'
+import { CombatDragProvider } from './CombatDragContext'
+import { COMBAT_PLACEMENT, combatBandVars } from './combatLayout'
+import { combatSlots, combatCameraDistance, combatPanLimit } from './combatSceneLayout'
+import type { CombatLayoutInput, CombatSide, CombatSlotTable } from './combatTypes'
+import './CombatViewport.css'
+
+/** The two screen sides `CombatLayoutInput.supportCounts` is keyed on (README D3). */
+const LAYOUT_SIDES: readonly CombatSide[] = ['viewer', 'opponent']
+
+/** The closed-viewport placeholder table — never fed to `combatSlots` (see the header's "why the
+ *  geometry derivation is skipped while closed"). A plain literal, not `MIN_HALF_EXTENT`-derived:
+ *  nothing renders it, so its exact shape only needs to satisfy the type. */
+const CLOSED_TABLE: CombatSlotTable = { slots: [], rowCount: 0, halfExtentX: 0 }
+
+/**
+ * The live viewport aspect (width/height), read off `window` rather than R3F's `useThree` — this
+ * component sits OUTSIDE the `<Canvas>` (it is what decides whether to mount one), so the
+ * `useStagingAspect`-style in-canvas hook doc 03 uses for the drag's per-frame maths is not
+ * reachable here. The combat canvas is full-bleed (`inset: 0`, doc 02 §2), so the viewport's own
+ * aspect and the canvas's are the same number by construction.
+ */
+function useViewportAspect(): number {
+  const [aspect, setAspect] = useState<number>(() =>
+    typeof window === 'undefined' ? 1 : window.innerWidth / Math.max(1, window.innerHeight),
+  )
+  useEffect(() => {
+    function onResize() {
+      setAspect(window.innerWidth / Math.max(1, window.innerHeight))
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  return aspect
+}
+
 export function CombatViewport() {
-  return null
+  // Whole-store subscription (no selector): this component's OWN job is to react to any battle
+  // change and re-derive the geometry, so unlike `selectStaging`/`selectHand` (H3, doc 08 §5.1)
+  // there is no narrower snapshot to take — it needs the current `CombatState` wholesale. Zustand
+  // re-renders on every `set()`, which is what "re-derive when the battle changes" means here.
+  const combat = useCombatStore()
+  const { open, close } = combat
+  const aspect = useViewportAspect()
+
+  // Doc 03 §3's `CombatLayoutInput` — rowCount plus each side's supporter count per row. Built from
+  // `combatModel.supportersBySide` (A.1, already implemented) in a `useMemo`, never in a selector —
+  // `supportersBySide`'s own header flags it as allocating, which is fine here and would NOT be
+  // fine read straight off a zustand selector (the exact H3 shape).
+  const layoutInput = useMemo<CombatLayoutInput>(() => {
+    const rowCount = combat.skirmishes.length
+    const supportCounts: Record<CombatSide, number[]> = { viewer: [], opponent: [] }
+    for (let row = 0; row < rowCount; row++) {
+      const bySide = supportersBySide(combat, row)
+      for (const side of LAYOUT_SIDES) supportCounts[side].push(bySide[side].length)
+    }
+    return { rowCount, supportCounts }
+  }, [combat])
+
+  const table = useMemo<CombatSlotTable>(
+    () => (open ? combatSlots(layoutInput) : CLOSED_TABLE),
+    [open, layoutInput],
+  )
+  const distance = useMemo(
+    () => (open ? combatCameraDistance(table.rowCount) : 0),
+    [open, table.rowCount],
+  )
+  const panLimit = useMemo(
+    () => (open ? combatPanLimit(table.halfExtentX, aspect, distance) : 0),
+    [open, table.halfExtentX, aspect, distance],
+  )
+
+  if (!open) return null
+
+  return (
+    <Modal
+      open={open}
+      onClose={close}
+      ariaLabel="Combat"
+      placement={COMBAT_PLACEMENT}
+      dismissOnClickAway={false}
+      dismissOnEscape={true}
+      className="hud-combat-modal"
+    >
+      <div className="hud-combat" style={combatBandVars() as CSSProperties}>
+        <CombatDragProvider>
+          <CombatScene table={table} distance={distance} />
+          <CombatChrome panLimit={panLimit} />
+        </CombatDragProvider>
+      </div>
+    </Modal>
+  )
 }

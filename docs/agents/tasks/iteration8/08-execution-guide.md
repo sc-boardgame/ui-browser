@@ -244,6 +244,24 @@ And then: **expect the retune** (doc 07 §8, R1). The constants are named export
 precisely so the retune is one edit and the tests, which assert *relationships* rather than
 literals, survive it.
 
+> **OUTCOME (A.3): H5 fired — five of doc 03's numbers were wrong, and the negative controls are
+> what found them.** A.3 inverted `combatGroundPoint` over the rough mock (which is the measurement
+> doc 03 never performed, because it needs doc 03 §4's own projection) and against doc 02 §2's band
+> table. `ROW_PITCH` 0.95→1.05, `CARD_PITCH` 0.62→**0.96** (1.5× off; two independent samples in the
+> mock agree to 4 d.p.), `CARD_W` 0.45→0.60, `COMBAT_DESIGN_ROWS` 4→**3**, and the camera's per-row
+> backoff `ROW_PITCH * 0.8`→**`* 2.2`** (the true fit slope is 2.03, so every battle past the design
+> size would have overflowed band 3 into the module strip). Full derivations: doc 03 §2.3 / §3.1 /
+> §3.4 / §6.1 `CORRECTION` blocks.
+>
+> The mutation results are the part worth copying. Reverting **all five** numbers to doc 03's
+> originals leaves 65 of 67 tests green — only the band-3 fit test and the backdrop test catch it.
+> Conversely, retuning `CARD_PITCH` back to 0.62 *on its own* leaves all 67 green, which is the
+> point: the suite pins **relationships**, not values. Every deliberately-wrong formula named in
+> §5.2 above was also mutated in and confirmed to fail (`rowZ` uncentred: 4 tests; per-row
+> `cardColumnX`: 2; aspect-blind projection: 3; pan-blind projection: 5; flipped `sideSign`: 5;
+> flipped `nearestSlot` tie-break: 1). **Do this mutation pass for your own milestone** — it is ~10
+> minutes and it is the only thing that tells you whether a green suite means anything.
+
 ### 5.3 A three.js material that renders nothing (Iteration 7, measured)
 
 `transparent` combined with a hard `alphaTest` **discards every fragment** once `opacity` drops below

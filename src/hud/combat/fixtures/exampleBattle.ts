@@ -1,13 +1,10 @@
 /**
  * exampleBattle — the hand-authored `CombatState` the debug menu opens (doc 06 §3).
  *
- * ⚠ **Wave-0 SKELETON.** Both fixtures below are currently the EMPTY battle, so the skeleton
- * compiles and the debug menu opens a (blank) viewport rather than throwing. Milestone **E.1** owns
- * this file and `exampleBattle.test.ts` beside it, and authors the real values.
+ * Milestone **E.1** owns this file and `exampleBattle.test.ts` beside it.
  *
  * ⚠ **E.1 is on the critical path for Wave 3, not an afterthought** (doc 08 §4): B.5 (unit slots)
- * and C.2 (card slots) have nothing to render without it. Schedule it in Wave 2 even though it is
- * trivially small.
+ * and C.2 (card slots) have nothing to render without it.
  *
  * ## Why it lives here and not in `src/engine/fixtures/`
  *
@@ -15,17 +12,16 @@
  * a battle to it would change mock-mode behaviour for **every existing surface**. This fixture is
  * read by exactly one thing: the debug trigger.
  *
- * ## What `EXAMPLE_BATTLE` must contain (doc 06 §3.1) — sized to exercise the layout, not to look tidy
+ * ## What `EXAMPLE_BATTLE` contains (doc 06 §3.1) — sized to exercise the layout, not to look tidy
  *
- * | | Viewer (right) | Opponent (left) |
+ * | | Viewer (right, DEFENDER) | Opponent (left, ATTACKER) |
  * |---|---|---|
  * | Faction | Arcturus Mengsk / terran (matches the mock local player) | Tassadar / protoss |
- * | Units in the area | **5** (marine ×2, firebat, siege tank, wraith) | **3** (zealot ×2, dragoon) |
+ * | Units in the area | **5** (marine ×2, firebat, siegetank, wraith) | **3** (zealot ×2, dragoon) |
  * | ⇒ skirmishes | `min(5, 3)` = **3** — computed by `skirmishCount()`, **never hard-coded** | |
  * | Front line | 3 (one per row) | 3 (one per row) |
- * | Leftover supporters | **2**, both starting in the staging area | **0** |
- * | Pre-assigned supporters | row 1 has one opponent-side supporter *pre-placed* | |
- * | Cards placed | rows 0 and 1: standard + reinforcement both sides. Row 2: **standard only** on the viewer's side, **nothing** on the opponent's | |
+ * | Leftover units | **2**: one pre-placed as a row-1 supporter, one left in staging | **0** (forced — see CORRECTION below) |
+ * | Cards placed | rows 0 and 1: standard + reinforcement, viewer side. Row 2: **standard only** on the viewer's side, **nothing** empty-outline for the missing reinforcement. Opponent cards are `null` on **every** row (see the honesty-rule note below) | |
  * | Hand | 5 real `CardId`s from the mock catalog's 0–6 combat range | count 4 (backs only) |
  * | Modules | 1 (`SUPPLY`) | 2 (`AIR_SUPPORT`, `RESEARCH_AND_DEVELOPMENT`) |
  *
@@ -33,38 +29,241 @@
  *  - **5 v 3** is the canonical asymmetric shape (`CBT-BG-050`: the larger side always has the
  *    leftovers) — it is what the drag gesture is *for*, and it makes the derived skirmish count
  *    non-obvious enough that a hard-coded `3` would be visibly wrong.
- *  - **The pre-placed opponent supporter** proves `supportersBySide` really splits the flat list AND
- *    that the opponent's side renders supporters even though it is not controllable.
+ *  - **A pre-placed supporter** (row 1) proves `supportersBySide` really splits the flat list, and
+ *    that a support slot renders something even before any drag happens.
  *  - **Row 2's asymmetric card state** is the only way to see all three card states (doc 05 §3) on
- *    one screen: a face-up viewer card, an empty viewer slot, and an honestly-ambiguous opponent back.
- *  - **Different races per side** exercises `unitModelFor`'s race-keyed resolution and
- *    `playerColor()` — and would catch the class of bug that made a dragged unit render its race's
- *    *default* model (a real post-Iteration-4 defect).
+ *    one screen: a face-up viewer standard card, an empty viewer reinforcement outline, and an
+ *    honestly-ambiguous opponent side (rendered as backs).
+ *  - **Opponent card placements are `null` on every row, not just row 2.** This is not a shortcut —
+ *    it is the honest shape doc 01 §5 describes: the engine redacts an opponent's placed cards
+ *    before they ever reach `PlayerView`, so a real `BattleFrame` would show `null` there regardless
+ *    of whether a card is actually placed. `CombatCardSlots` (C.2) must render the opponent side as
+ *    card BACKS unconditionally — never an empty outline — which is exactly what makes row 2 read as
+ *    "nothing" no differently from rows 0/1 on that side. Inventing fake opponent CardIds here would
+ *    be a *dishonest* fixture, the opposite of doc 05 §3's rule.
+ *  - **Different races per side** exercises `unitModelFor`'s race-keyed model resolution and
+ *    per-owner colour — and would catch the class of bug that made a dragged unit render its race's
+ *    *default* model (a real post-Iteration-4 defect, `docs/design/summarization.md`).
  *  - **The viewer is the DEFENDER**, deliberately. The obvious fixture makes the viewer the
  *    attacker; making them the defender is what actually tests README D3's claim that the screen
- *    never changes handedness. `exampleBattle.test.ts` asserts the viewer's units land at **positive
- *    x**.
- *  - `step` sits at `ASSIGN_SUPPORT`/`PLACE_COMBAT_CARDS` — the only point at which every visual
- *    element the ask names is simultaneously present (doc 01 §1).
+ *    never changes handedness. `exampleBattle.test.ts` asserts every viewer unit resolves to
+ *    `sideOfUnit() === 'viewer'` while `state.viewer === state.defender` — README D3's real test.
+ *  - `step` sits at `ASSIGN_SUPPORT` — the only point at which every visual element the ask names is
+ *    simultaneously present (doc 01 §1): rows already paired, cards already on the table, and
+ *    support still draggable. `awaiting: 'DEFENDER'` because the viewer (the defender here) is the
+ *    side the prototype lets you interact with.
+ *
+ * > **CORRECTION (E.1).** Doc 06 §3.1's table and doc 07 §7 step 3 both describe this fixture as
+ * > having, simultaneously, (a) the viewer (5 units) with 2 leftover units sitting in staging, ready
+ * > to drag, **and** (b) "the opponent's pre-placed supporter". Both cannot be true at once, and this
+ * > is not a fixture-authoring oversight — it is forced by `skirmishCount`'s own arithmetic
+ * > (`state/combatModel.ts`, A.1, already shipped): `rowCount = min(eligible(attacker),
+ * > eligible(defender))`, and a side's front line always consumes exactly `rowCount` of its own
+ * > units. **The side whose eligible count equals `rowCount` (the smaller side) therefore always has
+ * > zero leftover units** — it is a strict mathematical consequence of `min`, not a modelling choice,
+ * > and no set of fixture numbers can put a positive leftover on both sides at once (verified by
+ * > exhaustive case reasoning, not just this instance). In the 5 v 3 shape the doc itself specifies,
+ * > the opponent (3 units, matching `rowCount`) is *always* the side forced to zero leftover.
+ * >
+ * > E.1 keeps the viewer's leftover (doc 07 §7 step 5 — "drag a unit out of the right staging
+ * > area" — is the prototype's single most central affordance and the only one of the two that live
+ * > script step actually exercises) and drops the opponent-side leftover. The supporter proving
+ * > `supportersBySide` splits the flat list correctly is pre-placed on the **viewer's** side (row 1)
+ * > instead. Doc 07 §7 step 3's "opponent's pre-placed supporter... on the left" will not be
+ * > observable when that script is run against this fixture; everything else in that script holds.
+ * > This is not part of E.1's actual acceptance table (doc 07 §3), which never mentions an opponent
+ * > supporter — only doc 06 §3.1's descriptive table and doc 07 §7's narrative script do.
  *
  * `exampleBattle.test.ts` asserts the invariants the RULES impose, which is cheap and catches a
  * fixture that would produce an *almost* right layout: `skirmishes.length === skirmishCount(...)`;
  * every unit appears **exactly once** across staging + front line + supporters (`CBT-BG-070`); every
  * `CardId` resolves in the mock catalog; viewer units land at positive x.
  */
-import { EMPTY_COMBAT_STATE } from '../../../state/combatStore'
+import { cardId } from '../../../engine/types'
 import type { CombatState } from '../combatTypes'
 
-/** The default debug battle. `combatPanLimit === 0` for it — the whole battlefield fits, so no pan
- *  rail is shown. */
-export const EXAMPLE_BATTLE: CombatState = { ...EMPTY_COMBAT_STATE }
+const VIEWER = 'arcturusmengsk' // matches the mock local player (engine/fixtures/playerView.ts)
+const OPPONENT = 'tassadar' // a real leader slug (state/factions.ts) not otherwise instantiated as
+// a PlayerId fixture elsewhere in this repo — following the same lowercase-slug convention
+// `playerId('arcturusmengsk')`/`playerId('aldaris')` already use.
+
+/** The default debug battle. `combatPanLimit === 0` for it (asserted in the test, guarded on
+ *  A.3) — the whole battlefield fits, so no pan rail is shown. */
+export const EXAMPLE_BATTLE: CombatState = {
+  open: true,
+  step: 'ASSIGN_SUPPORT',
+  awaiting: 'DEFENDER',
+  planetId: 'tarsonis',
+  areaIndex: 0, // header displays "Area 1" (doc 02 §4: display = areaIndex + 1)
+  attacker: OPPONENT,
+  defender: VIEWER,
+  viewer: VIEWER, // DEVIATION: the viewer is the DEFENDER — README D3's real test
+
+  units: {
+    'v-marine-1': { id: 'v-marine-1', owner: VIEWER, unitDefId: 'marine', race: 'terran', assist: false },
+    'v-marine-2': { id: 'v-marine-2', owner: VIEWER, unitDefId: 'marine', race: 'terran', assist: false },
+    'v-firebat-1': { id: 'v-firebat-1', owner: VIEWER, unitDefId: 'firebat', race: 'terran', assist: false },
+    'v-siegetank-1': {
+      id: 'v-siegetank-1',
+      owner: VIEWER,
+      unitDefId: 'siegetank',
+      race: 'terran',
+      assist: false,
+    },
+    'v-wraith-1': { id: 'v-wraith-1', owner: VIEWER, unitDefId: 'wraith', race: 'terran', assist: false },
+    'o-zealot-1': { id: 'o-zealot-1', owner: OPPONENT, unitDefId: 'zealot', race: 'protoss', assist: false },
+    'o-zealot-2': { id: 'o-zealot-2', owner: OPPONENT, unitDefId: 'zealot', race: 'protoss', assist: false },
+    'o-dragoon-1': {
+      id: 'o-dragoon-1',
+      owner: OPPONENT,
+      unitDefId: 'dragoon',
+      race: 'protoss',
+      assist: false,
+    },
+  },
+
+  // Leftover viewer units: one pre-placed as a supporter (row 1, below), one left here to drag
+  // (doc 07 §7 step 5). Opponent has none — see the CORRECTION above.
+  staging: { viewer: ['v-wraith-1'], opponent: [] },
+
+  skirmishes: [
+    {
+      attackerUnit: 'o-zealot-1',
+      defenderUnit: 'v-marine-1',
+      supportingUnits: [],
+      attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
+      defenderCards: {
+        standard: cardId(0),
+        reinforcement: cardId(1),
+        standardFromDeck: false,
+        faceUp: true,
+      },
+    },
+    {
+      attackerUnit: 'o-zealot-2',
+      defenderUnit: 'v-marine-2',
+      // The pre-placed supporter proving `supportersBySide` splits the flat list (see the
+      // CORRECTION above for why this sits on the viewer's side rather than the opponent's).
+      supportingUnits: ['v-siegetank-1'],
+      attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
+      defenderCards: {
+        standard: cardId(2),
+        reinforcement: cardId(3),
+        standardFromDeck: false,
+        faceUp: true,
+      },
+    },
+    {
+      attackerUnit: 'o-dragoon-1',
+      defenderUnit: 'v-firebat-1',
+      supportingUnits: [],
+      // Opponent: null/null -> always renders as backs (the honesty rule, doc 05 §3).
+      attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
+      // Viewer: a face-up standard card and a genuinely-missing (empty outline) reinforcement.
+      defenderCards: {
+        standard: cardId(4),
+        reinforcement: null,
+        standardFromDeck: false,
+        faceUp: true,
+      },
+    },
+  ],
+
+  hands: { viewer: [0, 2, 4, 5, 6].map(cardId), opponentCount: 4 },
+
+  modules: {
+    viewer: [{ race: 'terran', type: 'SUPPLY' }],
+    opponent: [
+      { race: 'protoss', type: 'AIR_SUPPORT' },
+      { race: 'protoss', type: 'RESEARCH_AND_DEVELOPMENT' },
+    ],
+  },
+}
 
 /**
- * A second fixture with **four** supporters stacked in one viewer row. Its only purpose is to make
- * the x-axis pan (doc 03 §5) reachable without hand-editing a fixture mid-review:
- * `combatPanLimit > 0` for it and `=== 0` for `EXAMPLE_BATTLE`. The debug menu offers both.
+ * A second fixture with **four** supporters stacked in one viewer row (row 0). Its only purpose is
+ * to make the x-axis pan (doc 03 §5) reachable without hand-editing a fixture mid-review:
+ * `combatPanLimit > 0` for it (asserted in the test, guarded on A.3) and `=== 0` for
+ * `EXAMPLE_BATTLE`. The debug menu offers both.
  *
  * This is the "rare event" the ask names, and **an affordance that can't be demonstrated will be
  * shipped broken.**
+ *
+ * Same viewer/opponent identity and 3-row shape as `EXAMPLE_BATTLE` (3 v 3 front line, so
+ * `skirmishCount` is still 3 — only the support count changes); every viewer unit beyond the 3
+ * front-liners is pre-placed as a row-0 supporter, so staging is empty and the wide row is visible
+ * immediately on open, with nothing to hand-drag first.
  */
-export const EXAMPLE_BATTLE_WIDE: CombatState = { ...EMPTY_COMBAT_STATE }
+export const EXAMPLE_BATTLE_WIDE: CombatState = {
+  ...EXAMPLE_BATTLE,
+  units: {
+    'v-marine-1': { id: 'v-marine-1', owner: VIEWER, unitDefId: 'marine', race: 'terran', assist: false },
+    'v-marine-2': { id: 'v-marine-2', owner: VIEWER, unitDefId: 'marine', race: 'terran', assist: false },
+    'v-firebat-1': { id: 'v-firebat-1', owner: VIEWER, unitDefId: 'firebat', race: 'terran', assist: false },
+    'v-siegetank-1': {
+      id: 'v-siegetank-1',
+      owner: VIEWER,
+      unitDefId: 'siegetank',
+      race: 'terran',
+      assist: false,
+    },
+    'v-wraith-1': { id: 'v-wraith-1', owner: VIEWER, unitDefId: 'wraith', race: 'terran', assist: false },
+    'v-goliath-1': {
+      id: 'v-goliath-1',
+      owner: VIEWER,
+      unitDefId: 'goliath',
+      race: 'terran',
+      assist: false,
+    },
+    'v-ghost-1': { id: 'v-ghost-1', owner: VIEWER, unitDefId: 'ghost', race: 'terran', assist: false },
+    'o-zealot-1': { id: 'o-zealot-1', owner: OPPONENT, unitDefId: 'zealot', race: 'protoss', assist: false },
+    'o-zealot-2': { id: 'o-zealot-2', owner: OPPONENT, unitDefId: 'zealot', race: 'protoss', assist: false },
+    'o-dragoon-1': {
+      id: 'o-dragoon-1',
+      owner: OPPONENT,
+      unitDefId: 'dragoon',
+      race: 'protoss',
+      assist: false,
+    },
+  },
+  staging: { viewer: [], opponent: [] },
+  skirmishes: [
+    {
+      attackerUnit: 'o-zealot-1',
+      defenderUnit: 'v-marine-1',
+      // Four supporters stacked in this one row — the whole point of this fixture.
+      supportingUnits: ['v-siegetank-1', 'v-wraith-1', 'v-goliath-1', 'v-ghost-1'],
+      attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
+      defenderCards: {
+        standard: cardId(0),
+        reinforcement: cardId(1),
+        standardFromDeck: false,
+        faceUp: true,
+      },
+    },
+    {
+      attackerUnit: 'o-zealot-2',
+      defenderUnit: 'v-marine-2',
+      supportingUnits: [],
+      attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
+      defenderCards: {
+        standard: cardId(2),
+        reinforcement: cardId(3),
+        standardFromDeck: false,
+        faceUp: true,
+      },
+    },
+    {
+      attackerUnit: 'o-dragoon-1',
+      defenderUnit: 'v-firebat-1',
+      supportingUnits: [],
+      attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
+      defenderCards: {
+        standard: cardId(4),
+        reinforcement: cardId(5),
+        standardFromDeck: false,
+        faceUp: true,
+      },
+    },
+  ],
+}

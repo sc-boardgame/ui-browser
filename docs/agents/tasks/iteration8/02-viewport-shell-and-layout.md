@@ -252,6 +252,18 @@ New custom properties, all declared on `.hud-combat` (the viewport root), **not*
 the global token surface (`src/index.css`) untouched by a prototype — nothing outside the viewport
 can accidentally depend on them, and deleting the feature deletes the tokens.
 
+> **CORRECTION (A.4).** This list undercounts by one: §2's own band table above already specifies a
+> fifth band token, `--combat-hands-h: 15vh` (band 5, the hands), which this section's list omits.
+> The shipped budget is **7** custom properties, not 6 — `combatBandVars()` in `combatLayout.ts`
+> returns exactly `--combat-header-h`, `--combat-staging-h`, `--combat-modules-h`,
+> `--combat-hands-h`, `--combat-panel-bg`, `--combat-ground`, `--combat-backdrop`. Band 3's
+> `min-height` floor (doc 02 §7) is deliberately **not** an 8th token — `combatLayout.ts` exports it
+> as a plain mirrored literal (`COMBAT_BATTLEFIELD_MIN_H_PX = 120`), the same
+> `SPACE_2_PX`/`MODAL_BORDER_PX` discipline `hud/build/buildLayout.ts` already uses for a value a
+> pure module needs to agree with a CSS file it doesn't own; `CombatViewport.css` (B.1) mirrors it by
+> hand as `min-height: 120px`. `--combat-sky` is likewise not a `.hud-combat` token: `COMBAT_SKY` is
+> consumed directly as a Three.js `<color>` prop (doc 03 §6), never through CSS.
+
 ---
 
 ## 7. Responsive behaviour, and what is explicitly not handled

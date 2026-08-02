@@ -121,6 +121,36 @@ export function combatCameraDistance(rowCount: number): number {
 }
 ```
 
+> ### CORRECTION (A.3 — `COMBAT_DESIGN_ROWS` is 3, and the backoff is 2.75× what this says)
+>
+> Both numbers above were checked by solving, numerically, for the distance at which a battle's
+> content — the far row's card edge to the near row's card edge — spans **doc 02 §2's band 3
+> window** (screen y 0.312–0.750). Results:
+>
+> | rows | distance that fits band 3 | this section's formula |
+> |---|---|---|
+> | 3 | **7.18** | 7.2 ✅ |
+> | 4 | 9.32 | 7.2 ❌ |
+> | 5 | 11.46 | 8.04 ❌ |
+> | 6 | 13.59 | 8.88 ❌ |
+>
+> Two conclusions, both shipped in `combatSceneLayout.ts`:
+>
+> 1. **`COMBAT_DESIGN_ROWS = 3`, not 4.** `COMBAT_CAMERA_DISTANCE_BASE = 7.2` is *exactly* the
+>    3-row fit distance — this section's own constant identifies its own design row count, and the
+>    rough mock draws three rows. At 4 rows and distance 7.2 the near row's cards project to screen
+>    y 0.85, i.e. **underneath band 4's module strip**.
+> 2. **The backoff is `ROW_PITCH * 2.2`, not `* 0.8`.** The fit distances above are linear in the
+>    row count with slope `ROW_PITCH * 2.03`; 0.8 is roughly a third of what is needed, so every
+>    battle past the design size would have overflowed. It is now a named export,
+>    `COMBAT_DISTANCE_ROW_BACKOFF`, because it moves with `ROW_PITCH` and with the card depth.
+>
+> `COMBAT_CAMERA_DISTANCE_MAX = 12` is kept as-is, and is now *sized*: it binds at **6** rows and
+> not before, so rowCount 1–5 all frame inside band 3. Test:
+> `combatSceneLayout.test.ts` → "every battle from 1 to COMBAT_DESIGN_ROWS + 2 rows fits inside
+> band 3, cards included". A negative control confirms it: reverting all four numbers to this
+> section's originals fails that test.
+
 ### 2.4 Aspect
 
 Every screen↔world function takes the **live canvas aspect** as a parameter, read off R3F's own
@@ -185,6 +215,49 @@ to roughly 1 : 0.86 on screen (wider than tall) — which is what the Figma's ca
 > `STAGING_MODEL_SCALE` needed after Iteration 6. That is why they are seven named exports in one
 > file and not literals scattered through a component — see doc 07 §5's acceptance step.
 
+> ### CORRECTION (A.3 — three of the seven moved; here is the measurement that moved them)
+>
+> This section says the values were "chosen to reproduce the Figma's proportions". They were not
+> checked against it, because doing so requires the projection this doc defines two sections later.
+> A.3 did that: it inverted `combatGroundPoint` over `combat-design-figma-ROUGH.png` (1426 × 1026,
+> aspect 1.3899) at the screen-centre row, turning each of the mock's pixel positions into the world
+> coordinate it implies. Verdict per constant:
+>
+> | Constant | doc value | mock implies | shipped | why |
+> |---|---|---|---|---|
+> | `ROW_PITCH` | 0.95 | **1.054** | **1.05** | rows are 129.5 px apart; the local scale at the centre row is 122.9 px/world unit |
+> | `FRONTLINE_X` | 0.55 | 0.498 / 0.545 | 0.55 | *kept* — the mock is itself 10% asymmetric here |
+> | `SUPPORT_PITCH` | 0.50 | ~0.40 | 0.50 | *kept* — **one** supporter exists in the whole mock; and 0.50 is what clears two `UNIT_SLOT_HALF` footprints |
+> | `CARD_GAP` | 0.45 | 0.04 **or** 0.62 | 0.45 | *kept* — unresolvable: the mock draws both sides' card columns at the same x although one side has a supporter and the other none |
+> | `CARD_PITCH` | 0.62 | **0.9575 / 0.9575** | **0.96** | the best-evidenced number in the mock: two independent samples agreeing to 4 d.p. The doc value is 1.5× too small |
+> | `CARD_W` | 0.45 | (0.671, not usable) | **0.60** | see below |
+> | `UNIT_SLOT_HALF` | 0.22 | — | 0.22 | *kept* — the mock's units are dots, not models |
+>
+> **On `CARD_W`, because the reasoning is not "measure it".** The mock's card rectangles invert to
+> 0.671 wide, but they are 143 × 89 px — **1 : 0.62** — and this section's own claim that a flat
+> card reads "roughly 1 : 0.86" is also off: the true figure at a 34° *perspective* camera is
+> **1 : 0.80** (0.86 is `CARD_ASPECT * sin(34°)`, which is the orthographic answer). Either way the
+> mock's boxes are text-label placeholders, not to-scale card faces, so their **size** is not
+> evidence — their **centres** are, and those give `CARD_PITCH`. 0.60 is derived: it fills the
+> corrected pitch the way the mock fills its own (0.63 vs 0.70) subject to the hard constraint
+> **`CARD_W * CARD_ASPECT` (0.926) `< ROW_PITCH` (1.05)** — a card lying flat must not bleed into
+> the neighbouring row. Doc 03's own pairing (0.45 × 0.95) left 0.03 of clearance; that constraint
+> is now a test.
+>
+> **What corroborates the constants that did *not* move** — three independent checks, all tests:
+>
+> - `COMBAT_AIM_Z = -0.25` projects the world origin to screen y **0.529**; doc 02 §2's band 3 spans
+>   0.312–0.750, centre **0.531**. §2.2's "~53%" is right.
+> - `BACKDROP_SETBACK = 1.25` (§6.1's W0-seeded 1.2, retuned by 0.05) puts the wall's base at screen
+>   y **0.313**; band 3's top edge is 0.312 and the mock's own ground/wall horizon is at 320/1026 =
+>   **0.312**. That is what makes the true horizon irrelevant to the framing.
+> - `COMBAT_CAMERA_ELEVATION_DEG`, `COMBAT_CAMERA_FOV` and `COMBAT_CAMERA_DISTANCE_BASE` reproduce
+>   the mock's front-line and supporter screen positions to within 1–2%.
+>
+> **The tests assert relationships, not these values**, so the post-B.5 retune (doc 07 §8 R1) is
+> still one edit to `combatSceneLayout.ts`. Start that retune with `SUPPORT_PITCH`, `CARD_GAP` and
+> `UNIT_SLOT_HALF` — the three the mock could not resolve.
+
 ### 3.2 Row positions
 
 ```ts
@@ -232,6 +305,15 @@ export function cardColumnX(maxSupportOnSide: number): number
 | `rowCount > MAX_RENDERED_ROWS` (= 8) | rows beyond the cap are **dropped, and `log`ged** — never silently truncated. A base-game area unit limit bounds this well below 8, so it is a defensive cap. |
 | a side with 0 supporters | `cardColumnX(0)` still leaves one `SUPPORT_PITCH` of clearance between the front line and the card, so an empty support band still reads as a band. |
 
+> **CORRECTION (A.3 — `MIN_HALF_EXTENT` is derived, not a chosen number).** W0 seeded it at 1.5.
+> It ships as `cardColumnX(0) + CARD_PITCH + CARD_W / 2` (**2.76** with the constants above), i.e.
+> *exactly the half-extent a minimal one-row, zero-supporter battle would have had*. So an empty
+> battle's ground plane is the same size as the smallest non-empty one's — the scene does not
+> visibly shrink when the last skirmish resolves — and it follows a retune of the card constants
+> automatically instead of drifting away from them. A stray fourth degenerate case is also handled
+> and tested: the battle-wide supporter maxima are taken over the **rendered** rows only, so a row
+> dropped by `MAX_RENDERED_ROWS` cannot push the visible card columns outward for nothing.
+
 ---
 
 ## 4. The inverse projection — `combatGroundPoint()`
@@ -277,6 +359,12 @@ too many support units in a skirmish and the row gets too long."*
 ```ts
 /** Half the world width the camera can see at the ground plane, at this distance/aspect. */
 export function visibleHalfWidth(aspect: number, distance: number): number
+// as shipped: distance * tan(COMBAT_CAMERA_FOV / 2) * aspect — measured AT THE AIM POINT, which is
+// on the ground plane at the centre of the screen. Independent of the elevation, because azimuth is
+// 0 makes the camera's right vector exactly +X, so there is no tilt correction. EXACT, not an
+// approximation: a point at (panX + visibleHalfWidth, 0, COMBAT_AIM_Z) projects to ndcX === 1, and
+// `combatGroundPoint(1, 0.5, …)` returns that point. Both are tests. Rows nearer the camera see
+// less than this and rows further see more; the screen-centre row is the honest single number.
 
 /** The pan limit: 0 when the whole battlefield already fits (the common case — no pan affordance is
  *  shown at all), otherwise how far the camera may travel each way. */
@@ -363,6 +451,16 @@ export function CombatBackdrop({ textureUrl }: { textureUrl: string | null })
 > §5.1 `COMBAT_PAN_MARGIN`, §6.2 `COMBAT_UNIT_SCALE`) without giving values. Wave 0 seeded all four
 > in `combatSceneLayout.ts` with an explicit *"seeded by W0 — A.3 owns the number"* comment; they
 > are part of §3.1's tuning surface and part of the expected retune.
+>
+> **A.3 has now valued all four** (W0's seed → shipped): `MIN_HALF_EXTENT` 1.5 → **2.76, derived**
+> (see §3.4's correction); `BACKDROP_SETBACK` 1.2 → **1.25, measured** — it stands the wall's base
+> on band 3's top edge at screen y 0.313, where both the band table and the mock's own ground/wall
+> horizon sit at 0.312; `COMBAT_PAN_MARGIN` **0.4, kept** — `halfExtentX` already includes the
+> outermost card's half-width, so this is pure clearance beyond its outer edge; `COMBAT_UNIT_SCALE`
+> **1, and that is a measured answer rather than a placeholder** — `UNIT_MODEL_HEIGHT` (0.374)
+> projects to ~6.4% of the canvas height here, i.e. ~15% of band 3. Staging's 2.5× is **not** a
+> precedent to copy: Staging frames ~9.4 world units into a *730 px-wide panel*, where the same
+> model came out at ~29 px. B.5 still owns a screenshot retune of this one.
 
 `textureUrl={null}` is the **only** value the prototype ever passes, and the component renders flat
 colour for it. This one prop is the entire seam a later per-planet pre-generated image drops into
