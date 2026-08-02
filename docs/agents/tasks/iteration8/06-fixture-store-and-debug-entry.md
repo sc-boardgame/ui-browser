@@ -1,0 +1,272 @@
+# 06 — `combatStore`, the example battle, and the debug button
+
+The ask: *"The goal of the first prototype is to have a debug button somewhere in the UI that opens
+up the combat window. In that combat window we have some example units in both staging areas,
+dragging and dropping works, some example combat cards are displayed and so on. It does not need to
+be properly hooked up yet to the live game."*
+
+This doc owns the data half of that: where the state lives, what shape it has, what seeds it, and
+what opens it.
+
+---
+
+## 1. `state/combatStore.ts` — wire-shaped, client-local (README D1)
+
+This is the decision that determines whether iteration 8 part two is a **projection swap** or a
+**rewrite**. Get it right here and part two is:
+
+```ts
+// live/projection/projectBattle.ts  — NOT written this iteration
+export function projectBattle(frame: BattleFrame, view: PlayerView, viewer: PlayerId): CombatState
+combatStore.seed(projectBattle(frame, view, viewer))
+```
+
+…and nothing in `src/hud/combat/**` changes. Get it wrong — shape the store around the *screen*
+(`leftUnits`, `rightUnits`, `rows[].leftCard`) — and every renderer has to be re-plumbed.
+
+**So: `CombatState` mirrors `ui-console/src/core/model/view.ts`'s `BattleFrame`/`Skirmish`
+field-for-field** (doc 01 §2), with three deliberate deviations and no others:
+
+```ts
+// src/state/combatStore.ts
+export interface CombatState {
+  open: boolean                     // (1) client-local: is the viewport showing?
+
+  // --- mirrors BattleFrame, field for field ---
+  step: BattleStep
+  awaiting: CombatBattleSide | null
+  planetId: string
+  areaIndex: number                 // 0-based, as the wire has it (display +1 — doc 02 §4)
+  attacker: string                  // PlayerId
+  defender: string
+  skirmishes: CombatSkirmish[]      // mirrors Skirmish: attackerUnit / defenderUnit /
+                                    // supportingUnits[] (FLAT, both sides) / attackerCards /
+                                    // defenderCards
+  // `order`, `pending`, `battleWideDetector`, `triggeredSplash`, `battleWideBonus`,
+  // `mustPlayCardsFirstFaceUp` are NOT mirrored — nothing in the prototype reads them, and a field
+  // that is carried but never read rots. They are named in doc 01 §2 so part two knows where to
+  // find them; adding one is additive.
+
+  // --- (2) the viewer, which BattleFrame does not carry (PlayerView.player does) ---
+  viewer: string                    // PlayerId; `viewerSide()` derives 'viewer'|'opponent' from it
+
+  // --- (3) the things not yet on any frame, because they are prototype fixtures ---
+  units: Record<string, CombatUnit> // id -> { id, owner, unitDefId, race, assist }
+                                    // `assist` is a FIXTURE field here: UnitDef.assist is on the
+                                    // wire (sc-console/core) but not yet mapped into this repo's
+                                    // projected catalog — doc 01 §4's box. Only skirmishCount()
+                                    // reads it, and only in tests.
+  staging: Record<CombatSide, string[]>   // unit ids not yet assigned anywhere
+  hands: { viewer: number[]; opponentCount: number }   // CardIds / a count (doc 05 §4.2)
+  modules: Record<CombatSide, ModuleRef[]>
+}
+```
+
+Deviation (3) is the one to watch. In part two, `staging` stops being stored and becomes **derived**:
+"every unit of mine in the contested area that is neither a front-line unit nor an assigned
+supporter" — which is `BattleQuery.unassignedSupportCandidates`'s exact definition (doc 01 §3's
+neighbourhood). Write it as a **selector** now, over the stored field, so part two changes the
+selector's body and not its callers:
+
+```ts
+export function selectStaging(s: CombatState, side: CombatSide): CombatUnit[]
+```
+
+Same for `hands`.
+
+> ### ⚠ This selector must not allocate per call
+>
+> The obvious body — `s.staging[side].map((id) => s.units[id])` — returns a **fresh array on every
+> `getSnapshot`**. Iteration 7 shipped exactly that shape and it produced a **blank page on every
+> load**, a crash-class defect the entire unit suite could not see.
+>
+> Either memoize on the id array's identity, or let components subscribe to the raw `string[]` (a
+> stable reference — the store replaces it only on a real change) and resolve units in a `useMemo`.
+> **A.2 must land a test that calls the selector twice against an unchanged store and asserts
+> referential equality.** See doc 08 §5.1.
+
+### 1.1 Actions
+
+Deliberately few. The prototype's only mutation is the drag (doc 04 §6):
+
+| Action | Effect |
+|---|---|
+| `open(state: CombatState)` | seed + show |
+| `close()` | `open = false`. Nothing else is cleared — reopening the debug battle should show it as the player left it, which is also the cheapest way to eyeball that a drag actually mutated the store |
+| `assignSupport(unitId, row)` | append to `skirmishes[row].supportingUnits`; remove from `staging` **or** from its previous row — one update, never two (doc 04 §6) |
+| `unassignSupport(unitId)` | back to `staging[side of owner]` |
+
+`assignSupport`/`unassignSupport` are named after the **engine commands** they will eventually
+submit (`Command.AssignSupport`/`UnassignSupport`, doc 01 §3), not after the gesture. That naming is
+free now and is what makes the hookup diff read as "this action now also submits".
+
+**No reducer beyond that.** In particular: no `pairSkirmish`, no `placeCard`, no `resolve`. Those
+are part two.
+
+### 1.2 Where it lives, and why `state/` not `hud/combat/`
+
+`src/state/`, beside `placementStore.ts`, `buildStagingStore.ts` and `confirmStore.ts`. The reason is
+the repo's established store-in-`state`/component-in-`hud` split (`confirmStore.ts`'s header states
+it): a store in `state/` can be opened from anywhere without an import edge into `hud/**`. The debug
+trigger (§4) and, later, `live/**`'s frame observer both need exactly that.
+
+`combatDragStore.ts` (doc 04) is different and stays in `hud/combat/`: it is transient gesture state
+with exactly one consumer subtree.
+
+---
+
+## 2. `CombatSide` and the two vocabularies
+
+One pure module, `src/state/combatModel.ts` — the **only** place `BattleSide` and `CombatSide` meet
+(README D3):
+
+```ts
+export type CombatSide = 'viewer' | 'opponent'
+export type CombatBattleSide = 'ATTACKER' | 'DEFENDER'      // mirrors the wire's BattleSide
+
+/** Which battle side the viewer is on — the single bridge between the engine's attacker/defender
+ *  axis and the viewport's left/right one. */
+export function viewerBattleSide(s: CombatState): CombatBattleSide | null
+
+/** Which SCREEN side a unit belongs to. Right is always the viewer (README D3). */
+export function sideOfUnit(s: CombatState, unitId: string): CombatSide
+
+/** CBT-BG-050 / KEY-BG-080 / KEY-BG-100 — ported from BattleQuery (doc 01 §4). */
+export function frontLineEligibleCount(units: CombatUnit[]): number
+export function skirmishCount(attackerUnits: CombatUnit[], defenderUnits: CombatUnit[]): number
+
+/** Splits Skirmish.supportingUnits (FLAT, both sides — doc 01 §2) by screen side. */
+export function supportersBySide(s: CombatState, row: number): Record<CombatSide, CombatUnit[]>
+```
+
+`viewerBattleSide` returns `null` for a spectator (a viewer who is neither attacker nor defender —
+possible in a >2-player game watching someone else's battle). The prototype's fixture never produces
+it, but every consumer must handle it: **a spectator sees the attacker on the right**, which is an
+arbitrary-but-stable choice made once, here, rather than crashing or flipping frame to frame.
+
+---
+
+## 3. The fixture
+
+`src/hud/combat/fixtures/exampleBattle.ts` — a hand-authored `CombatState` value.
+
+It lives under `hud/combat/fixtures/` rather than `src/engine/fixtures/` because it is **not** part
+of the mock `PlayerView`/`Catalog` contract: `engine/fixtures/` is the shape `MockEngineClient`
+serves and `gameStore.seed()` consumes, and adding a battle to it would change mock-mode behaviour
+for every existing surface. This fixture is read by exactly one thing: the debug trigger.
+
+### 3.1 What it contains
+
+Sized to exercise the layout's interesting cases, not to look tidy:
+
+| | Viewer (right) | Opponent (left) |
+|---|---|---|
+| Faction | Arcturus Mengsk / terran (matches the mock local player) | Tassadar / protoss |
+| Units in the area | **5** (marine ×2, firebat, siege tank, wraith) | **3** (zealot ×2, dragoon) |
+| ⇒ skirmishes | `min(5, 3)` = **3** — computed by `skirmishCount`, **not** hard-coded | |
+| Front line | 3 (one per row) | 3 (one per row) |
+| Leftover supporters | **2**, both starting in the staging area | **0** |
+| Pre-assigned supporters | row 1 has one opponent-side supporter *pre-placed* | |
+| Cards placed | rows 0 and 1: standard + reinforcement both sides. Row 2: **standard only** on the viewer's side, **nothing** on the opponent's | |
+| Hand | 5 real `CardId`s from the mock catalog's 0–6 combat range | count 4 (backs only) |
+| Modules | 1 (`SUPPLY`) | 2 (`AIR_SUPPORT`, `RESEARCH_AND_DEVELOPMENT`) |
+
+Why each choice:
+
+- **5 v 3** is the canonical asymmetric shape — `CBT-BG-050` means the larger side always has the
+  leftovers, so this is what the drag gesture is *for*. It also makes the derived skirmish count
+  non-obvious enough that a hard-coded `3` would be visibly wrong.
+- **The pre-placed opponent supporter** proves two things at once: `supportersBySide` really splits
+  the flat list, and the opponent's side renders supporters even though it is not controllable.
+- **Row 2's asymmetric card state** is the only way to see all three card states (doc 05 §3) on one
+  screen: a face-up viewer card, an empty viewer slot, and an opponent back that is honestly
+  ambiguous.
+- **Different races per side** exercises `unitModelFor`'s race-keyed model resolution and
+  `playerColor()` — and would catch the class of bug that made a dragged unit render its race's
+  *default* model (a real defect, recorded in `docs/design/summarization.md`'s post-Iteration-4
+  paragraph).
+- **The viewer is the defender**, deliberately. The obvious fixture makes the viewer the attacker;
+  making them the defender is what actually tests README D3's claim that the screen never changes
+  handedness. `exampleBattle.test.ts` asserts the viewer's units land at positive x.
+
+### 3.2 Two fixtures, not one
+
+A second export, `EXAMPLE_BATTLE_WIDE`, with **four** supporters stacked in one viewer row. Its only
+purpose is to make the x-axis pan (doc 03 §5) reachable without hand-editing a fixture mid-review:
+`combatPanLimit > 0` for it and `=== 0` for the default. The debug menu offers both (§4).
+
+This is the "rare event" the ask names, and an affordance that can't be demonstrated will be shipped
+broken.
+
+---
+
+## 4. The debug entry point
+
+`src/hud/top/TopBar.tsx` already renders a menu button whose popover says, in full:
+
+```
+Menu
+Not implemented in this prototype.
+```
+
+…with a `TODO(future)` comment beside it. **That becomes the debug menu, and this is its first real
+item.**
+
+```tsx
+<div className="hud-topbar__menu-popover" role="menu">
+  <span className="hud-topbar__menu-popover-title">Debug</span>
+  <button type="button" role="menuitem" onClick={() => openCombat(EXAMPLE_BATTLE)}>
+    Open combat view
+  </button>
+  <button type="button" role="menuitem" onClick={() => openCombat(EXAMPLE_BATTLE_WIDE)}>
+    Open combat view (wide row)
+  </button>
+</div>
+```
+
+Why here rather than the alternatives considered:
+
+| Option | Verdict |
+|---|---|
+| **TopBar menu popover** | **Chosen.** It exists, it is already a labelled placeholder explicitly waiting to become something, it works in mock mode with no seat, it is discoverable, and it costs one import edge (`hud/top` → `state/combatStore`, both already-legal directions). |
+| A button in `live/hud/CommandsArea.tsx` | Rejected: `CommandsArea` renders **nothing** outside live mode, so the button would be invisible in exactly the mode the prototype targets (README D6). |
+| A new floating debug button | Rejected: a new always-visible affordance for a debug feature, when a menu already exists. |
+| A console-panel tab | Rejected: the console panel is the thing this feature exists to retire (doc 01 §6). |
+| A URL query param (`?combat=1`) | Rejected as the *primary* trigger — not discoverable. Worth adding later as a convenience; not this iteration. |
+
+The two menu items are **not** gated on mock-vs-live. In live mode they open the same fixture over
+the real map — which is correct for a debug affordance and is also how a reviewer checks that the
+viewport's z-layering (doc 02 §5) behaves with the console panel and toasts present.
+
+**The `TODO(future)` comment is replaced, not deleted-and-forgotten:** the popover keeps a note that
+this is a debug menu and that save/load/options are still unimplemented, so the original TODO's
+information survives.
+
+---
+
+## 5. Files this doc creates or edits
+
+```
+NEW  src/state/combatStore.ts            — CombatState + actions + selectors
+NEW  src/state/combatStore.test.ts       — assign/unassign, the one-update rule, close-keeps-state
+NEW  src/state/combatModel.ts            — PURE: CombatSide bridge, skirmishCount, supportersBySide
+NEW  src/state/combatModel.test.ts       — doc 01 §4's five-row table + the spectator case
+NEW  src/hud/combat/fixtures/exampleBattle.ts
+NEW  src/hud/combat/fixtures/exampleBattle.test.ts  — the fixture is SELF-CONSISTENT:
+                                            skirmishes.length === skirmishCount(...), every unit
+                                            appears exactly once across staging + front line +
+                                            supporters (CBT-BG-070), every CardId resolves in the
+                                            mock catalog, viewer units land at positive x
+EDIT src/hud/top/TopBar.tsx              — the popover becomes a real debug menu (2 items)
+EDIT src/hud/top/TopBar.css              — menu-item styling
+```
+
+`src/hud/HudOverlay.tsx`'s mount of `<CombatViewport/>` (doc 02 §5) is **not** listed here: it lands
+in the Wave-0 skeleton commit, along with `hud/combat/combatTypes.ts` (which holds `CombatState`,
+`CombatUnit`, `CombatSide` and the rest of this doc's types). See doc 08 §2 — `HudOverlay.tsx` is
+touched exactly once, by exactly one milestone, and never again.
+
+`exampleBattle.test.ts` is worth more than it looks: a fixture that violates `CBT-BG-070` ("every
+unit participates") or whose skirmish count disagrees with `skirmishCount()` will produce a layout
+that looks *almost* right and wastes a review cycle. Asserting the invariants the rules impose,
+against the fixture, is cheap.

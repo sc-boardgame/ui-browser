@@ -1,0 +1,414 @@
+# 03 — The combat scene: camera, ground, slot geometry, x-axis pan
+
+What this doc owns: everything inside the one combat `<Canvas>` — the coordinate system, the fixed
+camera, the ground and backdrop placeholder, the deterministic slot table that every unit and card
+is positioned by, and the x-axis pan rail. The drag gesture that *uses* the slot table is doc 04.
+
+> ### ⚠ This document's arithmetic is a hypothesis, not a measurement
+>
+> Every constant and formula below was written against a **rough PNG** and has never been rendered.
+> Iteration 7's plan doc specified a ghost pre-rotation that was itself a defect — a negative control
+> measured **192 of 256 cases disagreeing** with reality, and *the 64 that agreed were exactly the
+> identity case*, so a single-rotation fixture would have passed while shipping it.
+>
+> **Therefore: test with negative controls and non-identity cases** (doc 08 §5.2), and when the render
+> disagrees with this doc, **the render wins** — retune the constants and write a `CORRECTION` block
+> back into this file in the same commit. They are seven named exports in one pure module precisely
+> so that is one edit.
+
+The load-bearing principle, inherited verbatim from `hud/build/stagingLayout.ts`'s header:
+
+> **One module owns the camera constants *and* the screen↔world mapping, so the two can never
+> disagree.** That module is `src/hud/combat/combatSceneLayout.ts`. Every constant below lives
+> there, is pure, and is unit-tested without a canvas.
+
+---
+
+## 1. Coordinate system
+
+```
+                          ─ backdrop wall (z = BACKDROP_Z, most negative) ─
+        row 0  (far)      ·  ·  ·  ·  ·  ·  ·│·  ·  ·  ·  ·  ·  ·      z = rowZ(0)
+        row 1             ·  ·  ·  ·  ·  ·  ·│·  ·  ·  ·  ·  ·  ·      z = rowZ(1)
+        row 2  (near)     ·  ·  ·  ·  ·  ·  ·│·  ·  ·  ·  ·  ·  ·      z = rowZ(2)
+                  −X ◄──────────────────────  0  ──────────────────────► +X
+                       OPPONENT (left)              VIEWER (right)
+                                       camera ▲ (at +Z, above)
+```
+
+- **+X is the viewer's side (screen right); −X is the opponent's (screen left).** Fixed forever —
+  README D3. Layout code speaks `CombatSide = 'viewer' | 'opponent'` and converts to a sign exactly
+  once: `sideSign(side) = side === 'viewer' ? 1 : -1`.
+- **Z is row depth.** Row 0 is the **farthest** (most negative z, top of screen); the last row is
+  nearest the camera. This matches the Figma's top-to-bottom row order and `Skirmish[]` array order.
+- **Y is up. The ground plane is `y = 0`** — the same convention `stagingGroundPoint` inverts and
+  `GroundPlane.tsx` uses on the map, so a reader coming from either is not surprised.
+- The **battlefield origin (0, 0, 0)** is the centre of the centre row, on the dividing line between
+  the two sides.
+
+---
+
+## 2. The camera
+
+```ts
+/** Elevation above the ground plane, degrees. The ask: "we view units from the side AND top."
+ *  Between the map's 60° (CAMERA_TILT_DEG) and horizontal — shallow enough that a unit model's
+ *  SILHOUETTE reads (which is the whole identity an untextured .obj has; see UnitModel.tsx), steep
+ *  enough that a flat card lying on the ground is still legible. Deliberately much shallower than
+ *  the Staging canvas's 75°, which exists to read a flat ground square-on. */
+export const COMBAT_CAMERA_ELEVATION_DEG = 34
+
+/** Azimuth is FIXED at 0 — the camera looks straight down −Z. There is no orbit gesture here
+ *  (contrast usePanZoom.ts's right-drag rotate on the map): rotating a left/right battlefield would
+ *  break the ask's "the current player is always on the right" invariant outright. */
+
+export const COMBAT_CAMERA_FOV = 38
+export const COMBAT_CAMERA_DISTANCE_BASE = 7.2
+export const COMBAT_CAMERA_TARGET_Y = 0
+```
+
+### 2.1 Position, derived — never hand-written
+
+Exactly as `STAGING_CAMERA_POSITION` is derived from its three constants:
+
+```ts
+export function combatCameraPosition(panX: number, distance: number): [number, number, number] {
+  const e = (COMBAT_CAMERA_ELEVATION_DEG * Math.PI) / 180
+  return [panX, distance * Math.sin(e), COMBAT_AIM_Z + distance * Math.cos(e)]
+}
+export function combatCameraTarget(panX: number): [number, number, number] {
+  return [panX, COMBAT_CAMERA_TARGET_Y, COMBAT_AIM_Z]
+}
+```
+
+`panX` is the x-axis pan (§5); it moves the camera **and** its target by the same amount, so the
+view direction never changes — a pure lateral dolly, not an orbit. This is what makes the inverse
+projection in §4 depend on `panX` by a single additive term.
+
+### 2.2 `COMBAT_AIM_Z` — the framing trim
+
+The canvas is full-bleed (doc 02 §2) but the *unoccluded* battlefield window is band 3, whose centre
+sits at ~53% of the canvas height rather than 50%. `COMBAT_AIM_Z` nudges the aim point a little
+away from the camera so the rows settle into that window instead of the canvas centre:
+
+```ts
+/** Framing trim, world units. Negative = aim slightly further from the camera, which pushes the
+ *  rows DOWN the screen into band 3's window. Measured once against the shipped band heights
+ *  (doc 02 §2) — retune it if those change, and nothing else. */
+export const COMBAT_AIM_Z = -0.25
+```
+
+Recorded as a *trim* rather than folded into the row positions on purpose: it is a property of the
+DOM band layout, not of the battlefield, and mixing the two is how a geometry module starts lying
+about what it means.
+
+### 2.3 Distance, derived from the row count
+
+The camera is "fixed" in the ask's sense — no user zoom, no user tilt, no orbit. But a two-row
+battle and a six-row battle cannot share one framing, so the distance is computed **once, at open**,
+from the row count, and then never changes for that battle:
+
+```ts
+/** Camera distance for a battle of `rowCount` skirmishes. Constant up to COMBAT_DESIGN_ROWS (the
+ *  framing the constants above were tuned for); beyond that it backs off linearly so extra rows
+ *  stay in frame, clamped so a pathological battle can't push the camera to infinity. Depth only —
+ *  a wide row is handled by the x-axis pan (§5), never by zooming out. */
+export const COMBAT_DESIGN_ROWS = 4
+export const COMBAT_CAMERA_DISTANCE_MAX = 12
+export function combatCameraDistance(rowCount: number): number {
+  const extra = Math.max(0, rowCount - COMBAT_DESIGN_ROWS)
+  return Math.min(COMBAT_CAMERA_DISTANCE_BASE + extra * ROW_PITCH * 0.8, COMBAT_CAMERA_DISTANCE_MAX)
+}
+```
+
+### 2.4 Aspect
+
+Every screen↔world function takes the **live canvas aspect** as a parameter, read off R3F's own
+`size` via a `useCombatAspect()` hook that is a verbatim copy of
+`StagingCanvas.tsx`'s `useStagingAspect`. `stagingLayout.ts`'s header records exactly what happens
+when a mapping ignores the aspect — a systematic drop offset that grows toward the edges. Do not
+repeat it.
+
+---
+
+## 3. The slot table — `combatSlots()`
+
+This is the heart of the doc. **Every** unit, card and highlight in the scene is positioned by one
+pure function, so the renderer, the drag hit test and the tests all read the same table.
+
+```ts
+export type CombatSlotKind = 'frontline' | 'support' | 'standardCard' | 'reinforcementCard'
+
+export interface CombatSlot {
+  id: string                 // `sk<row>-<side>-<kind>[-<index>]`, e.g. "sk1-viewer-support-0"
+  row: number                // skirmish index
+  side: CombatSide
+  kind: CombatSlotKind
+  index: number              // support ordinal; 0 for the three singleton kinds
+  position: [number, number, number]   // world, on y = 0
+  /** Footprint half-extents on the ground (x, z) — used by the drop hit test and the highlight. */
+  half: [number, number]
+}
+
+export interface CombatSlotTable {
+  slots: CombatSlot[]
+  rowCount: number
+  /** Half-width of the whole battlefield in world X, cards included — the pan bound's input (§5). */
+  halfExtentX: number
+}
+
+export function combatSlots(layout: CombatLayoutInput): CombatSlotTable
+```
+
+`CombatLayoutInput` is deliberately tiny — `{ rowCount, supportCounts: Record<CombatSide, number[]> }`
+— i.e. the table depends on *nothing but* how many rows there are and how many supporters each side
+has in each. No store access, no React, no THREE.
+
+### 3.1 The constants
+
+```ts
+export const ROW_PITCH = 0.95            // world Z between adjacent skirmish rows
+export const FRONTLINE_X = 0.55          // |x| of a front-line unit, from the dividing line
+export const SUPPORT_PITCH = 0.50        // |x| step per support unit, outward from the front line
+export const CARD_GAP = 0.45             // from the outermost support column to the standard card
+export const CARD_PITCH = 0.62           // standard card column -> reinforcement card column
+export const CARD_W = 0.45               // card footprint across X; depth is CARD_W * CARD_ASPECT
+export const UNIT_SLOT_HALF = 0.22       // unit slot footprint half-extent (both axes)
+```
+
+`CARD_ASPECT` is imported from `hud/common/cardGeometry.ts` (`2089 / 1354`) — **not** re-declared.
+A card lies **flat on the ground with its long axis along Z**, which at a 34° camera foreshortens it
+to roughly 1 : 0.86 on screen (wider than tall) — which is what the Figma's card rectangles show.
+
+> **These seven numbers are the tuning surface.** They are initial values, chosen to reproduce the
+> Figma's proportions; expect one retune pass against a real screenshot, exactly as
+> `STAGING_MODEL_SCALE` needed after Iteration 6. That is why they are seven named exports in one
+> file and not literals scattered through a component — see doc 07 §5's acceptance step.
+
+### 3.2 Row positions
+
+```ts
+export function rowZ(row: number, rowCount: number): number {
+  return (row - (rowCount - 1) / 2) * ROW_PITCH
+}
+```
+
+Rows are centred about `z = 0`, so a 1-row battle and a 5-row battle are both centred and the camera
+constants hold for both.
+
+### 3.3 Column positions, and why the card columns are battle-wide
+
+Within a row, from the dividing line outward on each side:
+
+| Slot | `|x|` |
+|---|---|
+| front line | `FRONTLINE_X` |
+| support *k* (k = 0, 1, 2, …) | `FRONTLINE_X + SUPPORT_PITCH * (k + 1)` |
+| standard card | `cardColumnX(side)` |
+| reinforcement card | `cardColumnX(side) + CARD_PITCH` |
+
+```ts
+/** The standard-card column for a side, pushed out past that side's WIDEST row's supporters:
+ *
+ *     cardColumnX(side) = FRONTLINE_X + SUPPORT_PITCH * (maxSupport(side) + 1) + CARD_GAP
+ *
+ * Battle-wide max, not per row, so the card columns ALIGN across rows — which the Figma shows and
+ * which is what makes the board scannable ("all my standard cards are in that column"). The cost is
+ * that one long row pushes every row's cards outward; the ask calls that case RARE and answers it
+ * with the x-axis pan (§5), so alignment is the better trade.
+ *
+ * Per SIDE, not globally: an asymmetric battle (5 v 3 is the common shape — CBT-BG-050 means the
+ * bigger side always has the leftovers) must not waste half the screen padding the light side. */
+export function cardColumnX(maxSupportOnSide: number): number
+```
+
+### 3.4 Degenerate inputs
+
+`combatSlots` must be total. Three cases, each with a named test:
+
+| Input | Behaviour |
+|---|---|
+| `rowCount === 0` | returns `{ slots: [], rowCount: 0, halfExtentX: MIN_HALF_EXTENT }`. **Reachable**: doc 01 §4's empty-side case gives zero skirmishes. The scene renders ground + backdrop and nothing else; the header and staging areas still render. Never throws, never `NaN`. |
+| `rowCount > MAX_RENDERED_ROWS` (= 8) | rows beyond the cap are **dropped, and `log`ged** — never silently truncated. A base-game area unit limit bounds this well below 8, so it is a defensive cap. |
+| a side with 0 supporters | `cardColumnX(0)` still leaves one `SUPPORT_PITCH` of clearance between the front line and the card, so an empty support band still reads as a band. |
+
+---
+
+## 4. The inverse projection — `combatGroundPoint()`
+
+The drag needs "what ground point is under this screen pixel?". Because the camera is fixed and
+known, this is a closed-form inverse, **not** a raycast against a live camera — so there is no
+camera registry (README D2) and it is unit-testable with no canvas at all.
+
+```ts
+/**
+ * The ground-plane (y = 0) point a normalized canvas position lands on — the exact inverse of
+ * `combatCameraPosition`/`combatCameraTarget`'s projection.
+ *
+ * `x`/`y` are 0..1 across the CANVAS rect (y measured downward, as DOM rects are). `aspect` is the
+ * live canvas width/height. `panX` is the current x-axis pan, which enters as a single additive
+ * term because the pan moves camera and target together (§2.1).
+ *
+ * PORTED, not re-derived, from `hud/build/stagingLayout.ts`'s `stagingGroundPoint` — same basis
+ * construction (forward, right = forward × worldUp, up = right × forward), same NDC ray, same
+ * y = 0 intersection, same degenerate guard (a ray that never descends returns the target rather
+ * than dividing by ~zero). The two differ only in which camera constants they close over.
+ */
+export function combatGroundPoint(
+  x: number, y: number, aspect: number, panX: number, distance: number,
+): [number, number, number]
+```
+
+**Round-trip test (`combatSceneLayout.test.ts`, the single most valuable test in the iteration):**
+for a grid of normalized points × three aspects × three pan offsets, project the returned world
+point back to NDC with an independently-written forward projection and assert it lands on the input
+within 1e-6. `stagingGroundPoint` has no such test today; the drop-offset defect it was written to
+fix would have been caught by one.
+
+---
+
+## 5. The x-axis pan
+
+The ask: *"The camera is fixed and can only be moved on the x-axis in the RARE event that there are
+too many support units in a skirmish and the row gets too long."*
+
+### 5.1 The bound
+
+```ts
+/** Half the world width the camera can see at the ground plane, at this distance/aspect. */
+export function visibleHalfWidth(aspect: number, distance: number): number
+
+/** The pan limit: 0 when the whole battlefield already fits (the common case — no pan affordance is
+ *  shown at all), otherwise how far the camera may travel each way. */
+export function combatPanLimit(halfExtentX: number, aspect: number, distance: number): number {
+  return Math.max(0, halfExtentX + COMBAT_PAN_MARGIN - visibleHalfWidth(aspect, distance))
+}
+```
+
+`halfExtentX` comes straight off the slot table (§3), so the pan bound and the thing being panned
+over are derived from one source. When `combatPanLimit === 0` the rail is **not rendered** — the
+affordance appears only when it does something, which is the same rule
+`live/hud/CommandsArea.tsx` follows ("vanishing entirely when nothing is legal").
+
+### 5.2 The gesture and the state
+
+`panX` is a **continuous value written on every pointer move**, so per the repo's standing rule
+(hookup guide §1.8, `placementStore.ts`'s header) it lives in a **module-level ref**, not in
+zustand and not in React state:
+
+```ts
+// src/hud/combat/combatPan.ts
+export function setCombatPanX(x: number): void   // clamped to ±combatPanLimit
+export function getCombatPanX(): number
+```
+
+`CombatCameraRig` reads it in `useFrame` and writes `camera.position`/`lookAt` imperatively — the
+same shape `scene/camera/cameraController.ts` uses for the map (*"imperative pan/zoom/focus/rotate,
+refs not state"*). **No `setState` in `useFrame`.**
+
+The gesture: a thin horizontal rail rendered in band 3's bottom gutter (DOM, `pointer-events: auto`),
+draggable left/right; plus `←`/`→` arrow keys while the viewport has focus. **Not** a drag on the
+ground itself — the ground is the drop surface, and one surface cannot own two conflicting drags
+(this is exactly the collision `usePanZoom.ts` had to solve on the map by moving orbit onto the
+right button, and here there is no second button to spend).
+
+---
+
+## 6. What renders in the canvas
+
+`src/hud/combat/CombatScene.tsx` — one `<Canvas dpr={[1, 2]}>`:
+
+```tsx
+<Canvas dpr={[1, 2]} camera={{ fov: COMBAT_CAMERA_FOV, near: 0.01, far: 100 }}>
+  <color attach="background" args={[COMBAT_SKY]} />
+  <CombatCameraRig />            {/* imperative camera from combatPan.ts + combatSceneLayout */}
+  <PieceLights />                {/* hud/common/staging/PieceLights.tsx — reused verbatim */}
+  <CombatBackdrop textureUrl={null} />
+  <CombatSkirmishRows />         {/* slot-driven: units, cards, highlights */}
+  <CombatDragGhost />            {/* the in-flight dragged unit — doc 04 §4 */}
+</Canvas>
+```
+
+### 6.1 `CombatBackdrop` — ground + wall (README D5)
+
+Two meshes, no textures, both tinted from `combatLayout.ts`'s `--combat-ground` / `--combat-backdrop`
+values exported as TS constants:
+
+- **Ground**: a `planeGeometry` on `y = 0`, rotated flat, sized `2 * (halfExtentX + margin)` across
+  X and generously deep in Z so it runs off both the near and far edges of frame at any row count.
+- **Backdrop wall**: a vertical `planeGeometry` at `z = rowZ(0) - BACKDROP_SETBACK`, tall enough to
+  reach the top of the frame at the maximum camera distance. This is the ask's *"stone wall / hill /
+  mountain behind the units"*, and it is what makes the horizon irrelevant to the framing (§2.2) —
+  the true horizon sits off-screen above the wall.
+
+```tsx
+export function CombatBackdrop({ textureUrl }: { textureUrl: string | null })
+```
+
+`textureUrl={null}` is the **only** value the prototype ever passes, and the component renders flat
+colour for it. This one prop is the entire seam a later per-planet pre-generated image drops into
+(README D5) — so "wire up the real background" becomes a one-line change plus an art manifest, not a
+rewrite of the scene.
+
+The `[PLACEHOLDER]` badge in the header (doc 02 §4) is driven by the same `null`.
+
+### 6.2 `CombatSkirmishRows`
+
+Maps the slot table to content. One component per slot kind, each a thin renderer:
+
+| Slot kind | Renders | Reuses |
+|---|---|---|
+| `frontline`, `support` | `<UnitModel>` at the slot position, in the owner's `playerColor()` | `scene/map/tokens/UnitModel.tsx`, `unitModelFor.ts` (which is the documented helper for resolving a **wire** unit id to a model — this is its fourth call site, exactly the case its header names), `state/palette.ts` |
+| `standardCard`, `reinforcementCard` | a flat card quad, or a card **back** when the placement is hidden | the extracted `<CardMarker>` — doc 05 §2 |
+| any, while a compatible drag hovers | a highlight ring on the slot footprint | doc 04 §5 |
+
+**Model scale.** Units render through `unitModelFor`'s own per-type `scale`, multiplied by one
+combat-wide factor `COMBAT_UNIT_SCALE`, applied as a wrapping `<group scale>` so `UnitModel` itself
+is untouched — the identical technique `StagingCanvas` uses for `STAGING_MODEL_SCALE` and for the
+identical reason (a model authored for the map's world scale is far too small in a differently-framed
+canvas).
+
+### 6.3 Empty slots
+
+A front-line slot is never empty (`CBT-BG-040` pairs one unit per side per skirmish). A **card** slot
+is routinely empty (step 6 not yet done for that skirmish) and must render an **empty slot outline**
+on the ground, not nothing — the Figma draws every card rectangle, and an outlined empty slot is what
+tells the player where a card *goes*. A **support** slot list is simply as long as that side's
+supporter count in that row; there are no reserved empty support slots (they would be meaningless —
+support count is unbounded).
+
+The one exception is the **drop preview**: while a unit drag is in flight, each row shows one *extra*
+prospective support slot per row on the viewer's side, as an outline — that is the thing being
+dropped onto. See doc 04 §5.
+
+---
+
+## 7. Files this doc creates
+
+```
+src/hud/combat/
+  combatSceneLayout.ts        — PURE: camera constants, combatCameraPosition/Target/Distance,
+                                combatSlots + the slot table types, rowZ, cardColumnX,
+                                combatGroundPoint, visibleHalfWidth, combatPanLimit
+  combatSceneLayout.test.ts   — colocated; the §4 round-trip test lives here
+  combatPan.ts                — the module-level panX ref + clamp
+  combatPan.test.ts
+  CombatScene.tsx             — the <Canvas>
+  CombatCameraRig.tsx         — imperative camera, useFrame, no setState
+  CombatBackdrop.tsx          — ground + wall, textureUrl seam
+  CombatSkirmishRows.tsx      — a COMPOSITION POINT: renders exactly three children and owns no
+                                content itself, so three milestones can fill it without colliding
+                                (doc 08 §3) — <CombatUnitSlots/>, <CombatCardSlots/> (doc 05),
+                                <CombatSlotHighlights/> (doc 04)
+  CombatUnitSlots.tsx         — front-line + support unit models at slot positions
+  CombatPanRail.tsx           — the DOM rail (lives in the chrome, but is documented here)
+```
+
+`CombatScene.tsx` is a composition point too, on the same rule: it renders the five children of §6
+and nothing else. Whoever lands it never edits them; whoever fills a child never edits it.
+
+**Import boundary check.** Everything above is under `src/hud/**`, which may import `src/scene/**`
+and `src/live/**` freely (the forbidden direction is `live -> scene|hud`, enforced by
+`src/live/importBoundary.test.ts`). `combatSceneLayout.ts` imports **nothing** but
+`hud/common/cardGeometry.ts` — no THREE, no React, no store — which is what keeps it testable in
+milliseconds.
