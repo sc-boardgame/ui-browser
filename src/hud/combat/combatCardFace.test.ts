@@ -17,6 +17,13 @@
  * `redactable`); every one reachable from either a real (possibly redacted) frame or a complete local
  * state is exercised below, individually — not just via `it.each`, so a failing row's own test name
  * says exactly which combination broke.
+ *
+ * **Milestone A.3 (iteration 9, doc 01 §A.10) update:** the opponent-resolved-id branch was
+ * `faceUp ? 'faceUp' : 'back'` in both regimes; that was backwards for a redactable frame, since
+ * `PlayerView` had already redacted every hidden opponent id to `null`, so a resolved id there is the
+ * server's own permission to show it. The branch is now `redactable ? 'faceUp' : (faceUp ? 'faceUp' :
+ * 'back')` — only `combatCardFace('opponent', someId, false, true)` changes, from `'back'` to
+ * `'faceUp'`. Every `null`-id assertion, in both regimes, is untouched.
  */
 import { describe, expect, it } from 'vitest'
 import { cardId } from '../../engine/types'
@@ -51,11 +58,15 @@ describe('combatCardFace — viewer side (never redacted, in either regime)', ()
 })
 
 describe('combatCardFace — opponent side, resolved id (redaction is about the ID, not about revealing a known card)', () => {
-  it('resolved id, faceUp=false, redactable=true -> back (hidden, even though the id itself resolves)', () => {
-    expect(combatCardFace('opponent', CARD, false, true)).toBe('back')
+  // A.3 (doc 01 §A.10): PlayerView redacts hidden opponent ids to `null` before the frame arrives, so
+  // a resolved id in a redactable frame is proof the server already chose to show it — `faceUp` means
+  // "forced face-up at placement" (Advanced Reconnaissance / Parasite), never "revealed," and plays no
+  // part here. This was `'back'` before A.3; that was the defect this milestone fixes.
+  it('resolved id, faceUp=false, redactable=true -> faceUp (the id itself is the server-given permission)', () => {
+    expect(combatCardFace('opponent', CARD, false, true)).toBe('faceUp')
   })
 
-  it('resolved id, faceUp=true, redactable=true -> faceUp (an explicit reveal shows the real face)', () => {
+  it('resolved id, faceUp=true, redactable=true -> faceUp (faceUp is irrelevant once the state is redactable and the id resolves)', () => {
     expect(combatCardFace('opponent', CARD, true, true)).toBe('faceUp')
   })
 

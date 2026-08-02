@@ -12,17 +12,17 @@
  * | State | Renders | When |
  * |---|---|---|
  * | **Empty** | a dashed ground outline at the slot's footprint | `standard === null` and (this is the viewer's own side, or the state is not redactable) |
- * | **Face-up** | `<CardMarker textureUrl={art} />` with the real face | the id resolves, and it is the viewer's side or `faceUp` |
- * | **Hidden** | `<CardMarker textureUrl={cardBackArt} />` — a card **back** | opponent's side, not face-up (always, when redactable; only once placed, when not) |
+ * | **Face-up** | `<CardMarker textureUrl={art} />` with the real face | the id resolves and either this is the viewer's side, or opponent's side with redactable, or not redactable with `faceUp` |
+ * | **Hidden** | `<CardMarker textureUrl={cardBackArt} />` — a card **back** | opponent's side with null id when redactable, or opponent's side with resolved id and not `faceUp` when not redactable |
  *
  * ## ⭐ The honesty rule (doc 05 §3, doc 01 §5) — pinned in `combatCardFace.test.ts`, exercised
  * ## end-to-end here in `CombatCardSlots.test.tsx`
  *
- * `PlayerView.of`'s `withoutHiddenBattleCards` redacts opposing sides' card ids to `null`, so on a
- * REDACTABLE (wire-sourced) state, the opponent's side `standard === null` is **ambiguous** between
- * *not yet placed* and *placed but hidden*. Rendering an empty outline there would be a lie half the
- * time, so on that side a card slot always renders a card back, never an empty outline — a back is
- * honest under both readings.
+ * `PlayerView.of`'s `withoutHiddenBattleCards` redacts opposing sides' card ids to `null`. On a
+ * REDACTABLE (wire-sourced) state, opponent's side `standard === null` is **ambiguous** between
+ * *not yet placed* and *placed but hidden*, so rendering back is honest under both readings. But a
+ * **resolved opponent id is the server's permission to show it**; rendering back would hide that
+ * revelation. When opponent's side has a resolved id and the state is redactable, render face-up.
  *
  * > **CORRECTION (Iteration 8, defect fix — "attacker combat cards are already placed for some
  * > reason").** That premise — the state MIGHT have been redacted — does not hold for the
