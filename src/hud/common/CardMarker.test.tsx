@@ -20,7 +20,8 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import * as THREE from 'three'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CARD_ASPECT } from './cardGeometry'
 import { CardMarker } from './CardMarker'
 
@@ -51,6 +52,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  vi.restoreAllMocks()
 })
 
 describe('CardMarker — props', () => {
@@ -101,5 +103,71 @@ describe('CardMarker — props', () => {
     // header) — i.e. height/width settles on CARD_ASPECT itself, independent of the exact
     // `CARD_MARKER_WIDTH` constant, which is not this milestone's to re-derive or re-assert.
     expect(height / width).toBeCloseTo(CARD_ASPECT)
+  })
+})
+
+describe('CardMarker — loaded-texture parameters (live-verification fix: the combat viewport\'s ' +
+  'placed cards banded/moiréd at its shallow 34° camera; see the component header)', () => {
+  // `TextureLoader.load` never resolves synchronously in jsdom (no network — see this file's own
+  // header), so every test above sees only the PRE-load state. Here the load is driven by hand:
+  // `THREE.TextureLoader.prototype.load` is stubbed to invoke `onLoad` synchronously with a texture
+  // object the test itself constructs and keeps a reference to, so the assertions below read the
+  // SAME object CardMarker's effect mutated — sidestepping the fact that a plain-`react-dom` `<mesh
+  // material={...}>` attribute serializes an object prop to an opaque `"[object Object]"` string,
+  // never the object itself (see `mesh()`'s existing null-check-only assertions above).
+  function loadSynchronously(): THREE.Texture<HTMLImageElement> {
+    const tex = new THREE.Texture() as THREE.Texture<HTMLImageElement>
+    tex.image = { width: 1354, height: 2089 } as HTMLImageElement
+    vi.spyOn(THREE.TextureLoader.prototype, 'load').mockImplementation(function (
+      this: THREE.TextureLoader,
+      _url: string,
+      onLoad?: (t: THREE.Texture<HTMLImageElement>) => void,
+    ) {
+      onLoad?.(tex)
+      return tex
+    })
+    return tex
+  }
+
+  it('sets a generous anisotropy (>= 16) — GENEROUS on purpose: WebGLTextures.js clamps ' +
+    '`Math.min(texture.anisotropy, capabilities.getMaxAnisotropy())` at apply time, inside the ' +
+    'renderer, so this produces the identical rendered result a live `gl.capabilities.' +
+    'getMaxAnisotropy()` query would, on every device, without the `useThree`-outside-`<Canvas>` ' +
+    'hazard a live query would need to be guarded against here', () => {
+    const tex = loadSynchronously()
+    render(<CardMarker textureUrl="/assets/cards/technology/some/card.jpg" fallbackColor="#abcdef" />)
+    expect(tex.anisotropy).toBeGreaterThanOrEqual(16)
+  })
+
+  it('sets colorSpace = SRGBColorSpace on the loaded texture (a colour map, not data)', () => {
+    const tex = loadSynchronously()
+    render(<CardMarker textureUrl="/assets/cards/technology/some/card.jpg" fallbackColor="#abcdef" />)
+    expect(tex.colorSpace).toBe(THREE.SRGBColorSpace)
+  })
+
+  it('leaves mipmap generation and filtering at THREE.Texture\'s own correct defaults — never ' +
+    'touched, because they were never the bug (generateMipmaps=true, minFilter=' +
+    'LinearMipmapLinearFilter, magFilter=LinearFilter are already right for a colour map)', () => {
+    const tex = loadSynchronously()
+    render(<CardMarker textureUrl="/assets/cards/technology/some/card.jpg" fallbackColor="#abcdef" />)
+    expect(tex.generateMipmaps).toBe(true)
+    expect(tex.minFilter).toBe(THREE.LinearMipmapLinearFilter)
+    expect(tex.magFilter).toBe(THREE.LinearFilter)
+  })
+
+  it('needsUpdate is already true after TextureLoader.load\'s own onLoad hand-off — nothing in ' +
+    'CardMarker needs to (or does) set it again', () => {
+    const tex = loadSynchronously()
+    // `THREE.Texture#needsUpdate` is write-only (its setter bumps `.version` and there is no
+    // getter — `node_modules/three/src/textures/Texture.js`), so `.version` is what is actually
+    // observable here. `TextureLoader.load` itself sets `texture.needsUpdate = true` before
+    // calling `onLoad` (`TextureLoader.js`) — reproduced here since the mock above replaces
+    // `load` wholesale and would otherwise silently drop that real behaviour.
+    tex.needsUpdate = true
+    expect(tex.version).toBe(1)
+    render(<CardMarker textureUrl="/assets/cards/technology/some/card.jpg" fallbackColor="#abcdef" />)
+    // Still 1: CardMarker never touches `tex.needsUpdate` itself (only `material.needsUpdate`),
+    // which is correct — a texture whose `.image` already changed needs no second bump.
+    expect(tex.version).toBe(1)
   })
 })

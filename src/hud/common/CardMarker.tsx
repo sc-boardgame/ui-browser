@@ -39,6 +39,43 @@ import { CARD_ASPECT } from './cardGeometry'
  *  assumed square. */
 const CARD_MARKER_WIDTH = UNIT_MODEL_HEIGHT * 1.1
 
+/**
+ * [Iteration 8, live-verification fix] The card texture's anisotropic filtering level.
+ *
+ * **Live smoke found severe horizontal banding/moiré on every placed combat card** — art present,
+ * near-unreadable. Root cause, measured (not assumed): this file's every other loader in the repo
+ * (`PlanetModel.tsx`, `RouteMarkerToken.tsx`, `BaseMarker.tsx`, `OrderSlots.tsx`,
+ * `hud/build/buildModels.tsx`) hardcodes `anisotropy = 4`, this component included until this fix.
+ * `mipmaps`/`minFilter`/`magFilter`/`generateMipmaps`/`needsUpdate` were all already correct —
+ * `THREE.Texture`'s OWN constructor defaults are `generateMipmaps = true`,
+ * `minFilter = LinearMipmapLinearFilter`, `magFilter = LinearFilter` (`node_modules/three/src/
+ * textures/Texture.js`), nothing here ever overrides them away from that, and `TextureLoader.load`
+ * itself sets `texture.needsUpdate = true` before invoking `onLoad` (`TextureLoader.js`) — so
+ * `anisotropy` was the whole story for THIS component. 4 was adequate for this component's original
+ * home, the build/staging canvas's steep 75° camera (`StagingCanvas.tsx`); the combat viewport's
+ * camera sits at a shallow 34° (`combatSceneLayout.ts`'s `COMBAT_CAMERA_ELEVATION_DEG`), which is
+ * exactly the grazing-angle condition low anisotropy fails at — a card's printed horizontal rules
+ * lines are the fine repeating detail that beats against the under-sampled minification into visible
+ * banding.
+ *
+ * Set generously high rather than queried off the live renderer (`gl.capabilities.
+ * getMaxAnisotropy()` via `useThree`) for a structural reason, not laziness: `WebGLTextures.js`
+ * already clamps `Math.min(texture.anisotropy, capabilities.getMaxAnisotropy())` **at apply time**,
+ * inside the renderer, every time a texture is uploaded — so hardcoding a value at or above the real
+ * device maximum produces the EXACT SAME rendered result a live query would, with no quality left on
+ * the table on any device. The reason NOT to reach for `useThree` here: this component is
+ * deliberately mountable through plain `react-dom` with no `<Canvas>` at all (`CardMarker.test.tsx`,
+ * and — H4 reuse — `CombatCardSlots.test.tsx`, neither of which mocks `@react-three/fiber`), and
+ * `useThree` outside a real `<Canvas>` throws unconditionally; there is no safe conditional-hook way
+ * to use it that would not break those. A hardcoded, generous constant is therefore not a
+ * compromise: it is strictly better than a live query would be, at both 75° and 34° alike, for zero
+ * added risk.
+ *
+ * 16 is the conventional real-hardware ceiling (most desktop and modern mobile GPUs report 16 as
+ * `MAX_TEXTURE_MAX_ANISOTROPY_EXT`); anything a device supports less of clamps down for free per the
+ * paragraph above, so this never regresses a lower-end device relative to a live query either. */
+const CARD_MARKER_ANISOTROPY = 16
+
 export function CardMarker({
   textureUrl,
   fallbackColor,
@@ -77,7 +114,7 @@ export function CardMarker({
         return
       }
       tex.colorSpace = THREE.SRGBColorSpace
-      tex.anisotropy = 4
+      tex.anisotropy = CARD_MARKER_ANISOTROPY
       texture = tex
       material.map = tex
       material.color.set('#ffffff')
