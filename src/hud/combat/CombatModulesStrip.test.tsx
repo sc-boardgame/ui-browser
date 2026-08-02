@@ -2,17 +2,17 @@
 /**
  * CombatModulesStrip.test.tsx — milestone C.4 (doc 07 §3, doc 07 §5's "four required component
  * tests" — this is the named empty-case one: *"`CombatModulesStrip` (the empty case)"*).
+ * Updated for G.4 (iteration 8): only AIR_SUPPORT modules are rendered.
  *
  * What this file proves, each pinned to an acceptance line:
+ *  - Only AIR_SUPPORT modules are shown; other types (SUPPLY, RESEARCH_AND_DEVELOPMENT) are filtered.
  *  - Icons resolve through the REAL `moduleMarkerFile`/`moduleMarkerFrontArt`/`moduleMarkerArt`/
  *    `moduleBaseFrontCropRect` path (H4) — every rendered `<img src>` is compared against those
  *    same functions called independently in the test, so a hand-built path
  *    (`` `/assets/markers/modules/${leader}/${file}` ``) would fail this even though it might look
  *    right for one fixture.
- *  - `(zerg, SUPPLY)` — `MOD-BG-020`, no marker art ships for it — degrades to a text label, never
- *    a broken `<img>`.
- *  - **A side with no modules renders the label and nothing else** — no icon row, no placeholder,
- *    not "None" — the named empty-case test.
+ *  - **A side with no air-support modules renders the label and nothing else** — no icon row, no placeholder,
+ *    not "None" — the empty-render path is now much more common (e.g., a side with only SUPPLY + R&D).
  *  - Handedness (README D3): `side="opponent"`/`side="viewer"` each carry their own modifier class,
  *    and mounting both in `CombatChrome`'s own DOM order (opponent then viewer) puts the opponent's
  *    strip first — matching the rest of the viewport, left before right.
@@ -28,7 +28,7 @@ import { useGameStore } from '../../state/gameStore'
 import { leaderSlugFromHeroArt } from '../../state/factions'
 import { moduleMarkerArt, moduleMarkerFrontArt } from '../build/buildAssets'
 import { moduleBaseFrontCropRect } from '../build/moduleBaseFrontCrop'
-import { moduleMarkerFile } from '../build/moduleMarkerIcons'
+import { MODULE_TYPES, moduleMarkerFile } from '../build/moduleMarkerIcons'
 import { CombatModulesStrip } from './CombatModulesStrip'
 import type { CombatState } from './combatTypes'
 
@@ -122,7 +122,7 @@ describe('CombatModulesStrip — icons resolve through moduleMarkerIcons.ts, nev
     useCombatStore.setState(
       battle({
         modules: {
-          viewer: [{ race: 'protoss', type: 'RESEARCH_AND_DEVELOPMENT' }],
+          viewer: [{ race: 'protoss', type: 'AIR_SUPPORT' }],
           opponent: [],
         },
       }),
@@ -137,13 +137,13 @@ describe('CombatModulesStrip — icons resolve through moduleMarkerIcons.ts, nev
     // literal string. A hand-built `/assets/markers/modules/${leader}/${file}` path would only
     // accidentally match this if it happened to reproduce every one of these steps.
     const leaderSlug = leaderSlugFromHeroArt('/assets/heroes/tassadar.png')
-    const file = moduleMarkerFile('protoss', 'RESEARCH_AND_DEVELOPMENT')
-    expect(file).toBe('goldmodule.jpg') // sanity: the on-disk name does NOT match the type name
+    const file = moduleMarkerFile('protoss', 'AIR_SUPPORT')
+    expect(file).toBe('airsupportmodule.jpg')
     const expectedSrc = moduleBaseFrontCropRect(leaderSlug, file)
       ? moduleMarkerFrontArt(leaderSlug, file)
       : moduleMarkerArt(leaderSlug, file)
     expect(img!.getAttribute('src')).toBe(expectedSrc)
-    expect(img!.getAttribute('alt')).toBe('Research & Development Module')
+    expect(img!.getAttribute('alt')).toBe('Air Support Module')
   })
 
   it('resolves the OPPONENT side to the opponent player, regardless of attacker/defender axis', () => {
@@ -168,21 +168,7 @@ describe('CombatModulesStrip — icons resolve through moduleMarkerIcons.ts, nev
     expect(img!.getAttribute('src')).toBe(expectedSrc)
   })
 
-  it('degrades to a text label for (zerg, SUPPLY) — MOD-BG-020, no marker art ships for it', () => {
-    useCombatStore.setState(
-      battle({ modules: { viewer: [{ race: 'zerg', type: 'SUPPLY' }], opponent: [] } }),
-    )
-    mount(<CombatModulesStrip side="viewer" />)
-
-    expect(moduleMarkerFile('zerg', 'SUPPLY')).toBe('') // the real resolver, not assumed
-    const img = document.querySelector('.hud-combat-modules--viewer img')
-    expect(img).toBeNull()
-    const fallback = document.querySelector('.hud-combat-modules--viewer .hud-combat-modules__fallback')
-    expect(fallback).not.toBeNull()
-    expect(fallback!.textContent).toBe('Supply Module')
-  })
-
-  it('renders one icon per module, in store order, for a multi-module side', () => {
+  it('renders one icon per air-support module, filtering out other types', () => {
     useCombatStore.setState(
       battle({
         modules: {
@@ -190,12 +176,14 @@ describe('CombatModulesStrip — icons resolve through moduleMarkerIcons.ts, nev
           opponent: [
             { race: 'protoss', type: 'AIR_SUPPORT' },
             { race: 'protoss', type: 'RESEARCH_AND_DEVELOPMENT' },
+            { race: 'protoss', type: 'AIR_SUPPORT' },
           ],
         },
       }),
     )
     mount(<CombatModulesStrip side="opponent" />)
     const icons = document.querySelectorAll('.hud-combat-modules--opponent .hud-combat-modules__icon')
+    // Only the two AIR_SUPPORT modules render; RESEARCH_AND_DEVELOPMENT is filtered out
     expect(icons.length).toBe(2)
   })
 })
@@ -215,5 +203,73 @@ describe('CombatModulesStrip — handedness (README D3): opponent left, viewer r
     // first (left), viewer second (right), the same order every other combat band composes in.
     expect(nodes[0]!.className).toContain('hud-combat-modules--opponent')
     expect(nodes[1]!.className).toContain('hud-combat-modules--viewer')
+  })
+})
+
+describe('CombatModulesStrip — shared module guard (item 8)', () => {
+  it('MODULE_TYPES.length === 3 — moduleMarkerIcons.ts was not simplified', () => {
+    expect(MODULE_TYPES.length).toBe(3)
+    expect(MODULE_TYPES).toContain('SUPPLY')
+    expect(MODULE_TYPES).toContain('AIR_SUPPORT')
+    expect(MODULE_TYPES).toContain('RESEARCH_AND_DEVELOPMENT')
+  })
+})
+
+describe('CombatModulesStrip — filtering (item 8): only AIR_SUPPORT modules render', () => {
+  it('renders only the air-support icon when a side has all three module types', () => {
+    useCombatStore.setState(
+      battle({
+        modules: {
+          viewer: [
+            { race: 'protoss', type: 'SUPPLY' },
+            { race: 'protoss', type: 'AIR_SUPPORT' },
+            { race: 'protoss', type: 'RESEARCH_AND_DEVELOPMENT' },
+          ],
+          opponent: [],
+        },
+      }),
+    )
+    useGameStore.setState({ players: [player('p-viewer', '/assets/heroes/tassadar.png')] })
+    mount(<CombatModulesStrip side="viewer" />)
+
+    // Exactly one icon rendered
+    const icons = document.querySelectorAll('.hud-combat-modules--viewer .hud-combat-modules__icon')
+    expect(icons.length).toBe(1)
+
+    // It is the air-support icon, resolved through the real path (H4)
+    const img = document.querySelector('.hud-combat-modules--viewer img') as HTMLImageElement | null
+    expect(img).not.toBeNull()
+    const leaderSlug = leaderSlugFromHeroArt('/assets/heroes/tassadar.png')
+    const file = moduleMarkerFile('protoss', 'AIR_SUPPORT')
+    const expectedSrc = moduleBaseFrontCropRect(leaderSlug, file)
+      ? moduleMarkerFrontArt(leaderSlug, file)
+      : moduleMarkerArt(leaderSlug, file)
+    expect(img!.getAttribute('src')).toBe(expectedSrc)
+    expect(img!.getAttribute('alt')).toBe('Air Support Module')
+  })
+
+  it('renders the label and zero icons when a side has only non-air-support modules', () => {
+    useCombatStore.setState(
+      battle({
+        modules: {
+          viewer: [
+            { race: 'protoss', type: 'SUPPLY' },
+            { race: 'protoss', type: 'RESEARCH_AND_DEVELOPMENT' },
+          ],
+          opponent: [],
+        },
+      }),
+    )
+    mount(<CombatModulesStrip side="viewer" />)
+
+    // Label is rendered
+    const label = document.querySelector('.hud-combat-modules--viewer .hud-combat-modules__label')
+    expect(label?.textContent).toBe('Active Modules')
+
+    // But no row, no icons, no fallbacks
+    const root_ = document.querySelector('.hud-combat-modules--viewer')
+    expect(root_!.querySelector('.hud-combat-modules__row')).toBeNull()
+    expect(root_!.querySelectorAll('img').length).toBe(0)
+    expect(root_!.querySelectorAll('.hud-combat-modules__fallback').length).toBe(0)
   })
 })

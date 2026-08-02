@@ -55,6 +55,7 @@
  * then an optional icon row) — a second row (technologies in play, `BattleFrame.battleWideBonus`)
  * appends later without a layout change; no speculative slot is reserved.
  */
+import { useMemo } from 'react'
 import type { Race } from '../../engine/types'
 import { moduleMarkerArt, moduleMarkerFrontArt } from '../build/buildAssets'
 import { moduleBaseFrontCropRect } from '../build/moduleBaseFrontCrop'
@@ -92,6 +93,7 @@ export interface CombatModulesStripProps {
 
 export function CombatModulesStrip({ side }: CombatModulesStripProps) {
   const modules = useCombatStore((s) => s.modules[side])
+  const shown = useMemo(() => modules.filter((m) => m.type === 'AIR_SUPPORT'), [modules])
   const playerId = useCombatStore((s) => playerIdForSide(s, side))
   const heroArt = useGameStore((s) => s.players.find((p) => p.id === playerId)?.heroArt)
   const leaderSlug = leaderSlugFromHeroArt(heroArt)
@@ -99,9 +101,9 @@ export function CombatModulesStrip({ side }: CombatModulesStripProps) {
   return (
     <div className={`hud-combat-modules hud-combat-modules--${side}`}>
       <span className="hud-combat-modules__label">Active Modules</span>
-      {modules.length > 0 && (
+      {shown.length > 0 && (
         <div className="hud-combat-modules__row">
-          {modules.map((mod, i) => {
+          {shown.map((mod, i) => {
             const label = MODULE_DISPLAY_NAME[mod.type]
             const { file, src } = resolveModuleIcon(leaderSlug, mod.race, mod.type)
             return (

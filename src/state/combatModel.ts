@@ -1,22 +1,25 @@
 /**
- * combatModel — PURE combat-model maths (Iteration 8 part one, doc 06 §2, doc 01 §4).
+ * combatModel — PURE combat-model maths (Iteration 8 part one, doc 06 §2, doc 01 §4; Iteration 8
+ * wave 2, doc 09 §3 / doc 10 F.1).
  *
- * Implemented by milestone **A.1**. Milestone A.1 owns this file and `combatModel.test.ts` beside
- * it; no other milestone edits either.
+ * Implemented by milestone **A.1** (part one) and extended by **F.1** (wave 2). F.1 owns this file
+ * and `combatModel.test.ts` beside it this wave; no other milestone edits either.
  *
  * ## What this module is for
  *
- * Two jobs, plus one consolidation pass (post-playtest) that folds in a third:
+ * Two jobs from part one, plus a consolidation pass, plus wave 2's phase model:
  *
  *  1. **The one bridge between the engine's side axis and the screen's** (README D3). The engine
  *     says ATTACKER/DEFENDER; the viewport says viewer/opponent and lays everything out in those
  *     terms alone. `viewerBattleSide` is the ONLY place the two vocabularies meet, which is what
  *     makes "the current player is always on the right" true whether the viewer attacks or defends.
  *     `playerIdForSide` is the generalized, two-sided form of the same bridge — see its own header.
- *  2. **The one rule the prototype derives client-side** (README D4): the skirmish count, ported
- *     from `rulesEngine .../query/BattleQuery.java` with the engine source cited beside it. The ask
- *     names it explicitly (*"the amount of skirmish zones needed can be automatically
- *     calculated"*); nothing else here is a rulebook.
+ *  2. **The derived quantities the prototype computes client-side** (README D4, amended in wave 2 —
+ *     doc 09 §4.2). `skirmishCount` was the original "one derived quantity"; wave 2 adds
+ *     `actingBattleSide` and three completeness predicates (`arrangementComplete`,
+ *     `supportAssignmentComplete`, `cardPlacementComplete`), each a port of the engine's own source
+ *     with a `rulesEngine` file+line citation beside it. **A port without a citation is a
+ *     rulebook** — do not add a fifth without one.
  *  3. **`combatLayoutInput`** — derives `CombatLayoutInput` (rowCount + per-side supporter counts)
  *     from a `CombatState`, added in the consolidation pass. Three call sites (`CombatViewport.tsx`,
  *     `CombatDragGhost.tsx`, `CombatDragContext.tsx`) had each re-derived it independently, and a
@@ -25,16 +28,31 @@
  *     It does NOT live in `combatSceneLayout.ts`: that module's own header states its import budget
  *     as "nothing but its own types and `cardGeometry.ts`'s `CARD_ASPECT` — no THREE, no React, no
  *     store", and a `CombatState` reader would break that on both counts.
+ *  4. **Wave 2 — the phase model.** `actingBattleSide`/`actingSide` resolve `step` + `awaiting`
+ *     into "who acts now" (doc 09 §3.1); `canAct` folds in the hot-seat seam (doc 09 §2.4);
+ *     `canDragUnit`/`canDropUnitOn` are doc 09 §3.3's unit gate table, as pure predicates —
+ *     `combatDrop.ts` (F.4) consumes them and does not re-derive the table.
+ *
+ * > **CORRECTION (wave 2, F.1).** Doc 10's F.1 row says `supportersBySide`/`combatLayoutInput`
+ * > "gain null guards for the widened front-line fields." On inspection neither function reads
+ * > `CombatSkirmish.attackerUnit`/`.defenderUnit` at all — both operate purely on
+ * > `supportingUnits[]` (a list, never null) and `s.skirmishes.length`. There is nothing to guard;
+ * > adding a defensive check for a field that is never read would be dead code. The functions that
+ * > DO read the widened fields this wave — `arrangementComplete` and `canDropUnitOn` — carry their
+ * > own null handling, below. `supportersBySide`/`combatLayoutInput` are left byte-identical.
  *
  * Lives in `state/` rather than `hud/combat/` for the repo's established store-in-`state`/
  * component-in-`hud` split (`confirmStore.ts`'s header states it): `live/**` may not import
  * `hud/**`, so part two's frame observer must be able to reach this without an import edge into the
- * render tree. The *types* it speaks are `hud/combat/combatTypes.ts`'s, imported type-only.
+ * render tree. The *types* it speaks are `hud/combat/combatTypes.ts`'s, imported type-only (except
+ * `COMBAT_HOTSEAT`, a real runtime value `canAct` reads).
  */
+import { COMBAT_HOTSEAT } from '../hud/combat/combatTypes'
 import type {
   CombatBattleSide,
   CombatLayoutInput,
   CombatSide,
+  CombatSlot,
   CombatState,
   CombatUnit,
 } from '../hud/combat/combatTypes'
@@ -186,4 +204,204 @@ export function combatLayoutInput(s: CombatState): CombatLayoutInput {
     for (const side of LAYOUT_SIDES) supportCounts[side].push(bySide[side].length)
   }
   return { rowCount, supportCounts }
+}
+
+// =================================================================================================
+// Wave 2 (doc 09 §3 / doc 10 F.1) — the phase model
+// =================================================================================================
+
+/**
+ * Which SCREEN side an owner (a PlayerId) occupies, degrading to `null` for an owner that is
+ * neither `attacker` nor `defender` instead of throwing (`sideOfUnit` above throws for the
+ * equivalent case — see the divergence note on `canDragUnit` below for why the gate predicates
+ * choose differently). Internal only: this is the same README-D3 bridge `sideOfUnit`/
+ * `playerIdForSide` already use, reused for a degrade-safe caller — NOT a fifth derived quantity.
+ */
+function screenSideOfOwner(s: CombatState, owner: string): CombatSide | null {
+  const rightBattleSide = viewerBattleSide(s) ?? 'ATTACKER' // spectator: attacker on the right (doc 06 §2)
+  if (owner === s.attacker) return rightBattleSide === 'ATTACKER' ? 'viewer' : 'opponent'
+  if (owner === s.defender) return rightBattleSide === 'DEFENDER' ? 'viewer' : 'opponent'
+  return null
+}
+
+/**
+ * Doc 09 §3.1 — who acts now, on the engine's own ATTACKER/DEFENDER axis. A **port** of the
+ * engine's own per-step actor checks (README D4 amended, doc 09 §4.2), ported verbatim from
+ * `state/combatModel.ts`'s own design doc rather than re-derived:
+ *
+ * ```
+ * ESTABLISH_SKIRMISHES / RESOLVE_SKIRMISHES: ATTACKER only. `awaiting` is not consulted —
+ *   `decidePairSkirmish` BattleDecider.java:611, `decideUnpairSkirmish` :674,
+ *   `decideConfirmArrangement` :702, `decideResolveSkirmish` :1186 all compare against
+ *   `frame.attacker()` directly, never `frame.awaiting()`.
+ * ASSIGN_SUPPORT / PLACE_COMBAT_CARDS: `awaiting`, via the shared `currentAwaitedStep` gate
+ *   (BattleDecider.java:2623-2641).
+ * ```
+ *
+ * ### ⚠⚠ Why `awaiting` is NOT read for the first and last of the four steps
+ *
+ * `applyBattleStepAdvanced` (`BattleApplier.java:53-59`) advances `step` and never clears
+ * `awaiting`, and **no** `Event.BattleSideAwaited` is ever emitted on entry to
+ * `ESTABLISH_SKIRMISHES` or `RESOLVE_SKIRMISHES` — the complete emission list is
+ * `BattleDecider.java:110, 398, 711, 796, 805, 1154`, none of which is on those two paths. So the
+ * stored field is **stale** throughout both steps (left over from whatever step last set it), and
+ * the engine gets away with it only because those two steps' own commands never read it (they
+ * compare `frame.attacker()` directly instead, as cited above). Reading `awaiting` here for those
+ * two steps would surface the wrong actor to the player. `EXAMPLE_BATTLE` (F.3) deliberately ships
+ * the stale `awaiting: 'DEFENDER'` at `ESTABLISH_SKIRMISHES` as a live negative control — see
+ * `combatModel.test.ts`'s "stale awaiting" describe block.
+ *
+ * Returns `null` when no side is currently acting (a step outside the four this viewport builds).
+ */
+export function actingBattleSide(s: CombatState): CombatBattleSide | null {
+  switch (s.step) {
+    case 'ESTABLISH_SKIRMISHES':
+      return 'ATTACKER' // BattleDecider.java:611 / :674 / :702 — frame.attacker(), not awaiting
+    case 'ASSIGN_SUPPORT':
+    case 'PLACE_COMBAT_CARDS':
+      return s.awaiting // BattleDecider.java:2623-2641 — currentAwaitedStep reads awaiting here
+    case 'RESOLVE_SKIRMISHES':
+      return 'ATTACKER' // BattleDecider.java:1186 — frame.attacker(), not awaiting
+    default:
+      return null
+  }
+}
+
+/**
+ * The same answer on the SCREEN axis (README D3) — folds `actingBattleSide` through the same
+ * `viewerBattleSide(s) ?? 'ATTACKER'` spectator rule `sideOfUnit`/`playerIdForSide` already use, so
+ * all three agree by construction (doc 09 §3.1). `null` when no side acts.
+ */
+export function actingSide(s: CombatState): CombatSide | null {
+  const battleSide = actingBattleSide(s)
+  if (battleSide === null) return null
+  const rightBattleSide = viewerBattleSide(s) ?? 'ATTACKER'
+  return battleSide === rightBattleSide ? 'viewer' : 'opponent'
+}
+
+/**
+ * The hot-seat seam (doc 09 §2.4), verbatim — `COMBAT_HOTSEAT`'s only reader. `side` may act right
+ * now iff it is the currently acting screen side AND (the prototype is in hot-seat mode OR `side`
+ * is the viewer).
+ *
+ * > **PART-TWO DELETE (doc 09 §4.3, item 1).** Flip `COMBAT_HOTSEAT` to `false` and delete the
+ * > `|| side === 'viewer'` branch; gate on the local seat instead.
+ */
+export function canAct(s: CombatState, side: CombatSide): boolean {
+  if (actingSide(s) !== side) return false
+  return COMBAT_HOTSEAT || side === 'viewer'
+}
+
+/**
+ * `BattleQuery.arrangementComplete`, `~130-140` — every row's `attackerUnit` AND `defenderUnit`
+ * non-null. In the prototype the row count is fixed at open time from `skirmishCount(...)` (doc 09
+ * §1.5), so *"as many rows as the engine allows"* is true by construction and this reduces to
+ * *"every row is fully paired"*. Vacuously `true` for a zero-row battle, matching the engine's own
+ * `frame.skirmishes().size() === Math.min(...)` when both counts are 0.
+ */
+export function arrangementComplete(s: CombatState): boolean {
+  return s.skirmishes.every((sk) => sk.attackerUnit !== null && sk.defenderUnit !== null)
+}
+
+/**
+ * `BattleQuery.supportAssignmentComplete`, `:206-208`, verbatim:
+ * `return unassignedSupportCandidates(state, frame, controller).isEmpty();` — i.e. that
+ * `battleSide`'s staging area is empty. `staging` is keyed on the SCREEN axis, so this is the one
+ * new caller of the `screenSideOfOwner` bridge above (the only field this function reads).
+ */
+export function supportAssignmentComplete(s: CombatState, battleSide: CombatBattleSide): boolean {
+  const rightBattleSide = viewerBattleSide(s) ?? 'ATTACKER'
+  const screenSide: CombatSide = battleSide === rightBattleSide ? 'viewer' : 'opponent'
+  return s.staging[screenSide].length === 0
+}
+
+/**
+ * `BattleQuery.cardPlacementComplete`, `:237-244` — every skirmish has that `battleSide`'s
+ * `standard` card. The reinforcement slot is never required (`CBT-BG-130` is real and the server
+ * owns it — README D4 amended, doc 09 §3.3's notes). Unlike `supportAssignmentComplete`, this reads
+ * a field already keyed on the engine's own axis (`attackerCards`/`defenderCards`), so no side
+ * bridge is needed.
+ */
+export function cardPlacementComplete(s: CombatState, battleSide: CombatBattleSide): boolean {
+  const cardsField = battleSide === 'ATTACKER' ? 'attackerCards' : 'defenderCards'
+  return s.skirmishes.every((sk) => sk[cardsField].standard !== null)
+}
+
+/**
+ * Doc 09 §3.3's gate table, unit-drag half — **which units are offered as drag sources right now**.
+ * This is the D4-amended "the phase decides which gesture is offered" half of the table (not an
+ * engine port; no citation needed for the table shape itself), except where it must respect a real
+ * engine rule: `ASSIGN_SUPPORT` restricts to units the acting side itself owns
+ * (`BattleDecider.java:729` — `decideAssignSupport` refuses when
+ * `!entity.id().owner().equals(assign.player())`; there is no attacker-proposes/defender-rearranges
+ * mechanic, doc 09 §1.3).
+ *
+ * `combatDrop.ts` (F.4) is the only consumer; no component may re-derive this.
+ *
+ * ⚠ **Diverges from `sideOfUnit`/`supportersBySide` on unknown input.** Those throw on a dangling
+ * unit id (a programming error in the prototype, since every id comes from the fixture). This
+ * predicate instead **degrades to `false`**: it answers "should the UI offer this as a drag
+ * source", and a missing/dangling id is a reason to say no, not a reason to crash the viewport mid
+ * -render. Same choice for `canDropUnitOn` below.
+ */
+export function canDragUnit(s: CombatState, unitId: string): boolean {
+  const unit = s.units[unitId]
+  if (!unit) return false
+  const unitSide = screenSideOfOwner(s, unit.owner)
+  if (unitSide === null) return false
+  const acting = actingSide(s)
+  if (acting === null || !canAct(s, acting)) return false
+
+  switch (s.step) {
+    case 'ESTABLISH_SKIRMISHES':
+      // Both staging panels, plus a placed front-line unit on EITHER side (UnpairSkirmish) — the
+      // attacker arranges both sides' front lines (doc 09 §1.3 turn 1).
+      if (s.staging[unitSide].includes(unitId)) return true
+      return s.skirmishes.some((sk) => sk.attackerUnit === unitId || sk.defenderUnit === unitId)
+    case 'ASSIGN_SUPPORT':
+      // The acting side's own staging panel, or its own already-placed support unit — never the
+      // other side's, per BattleDecider.java:729 above.
+      if (unitSide !== acting) return false
+      if (s.staging[unitSide].includes(unitId)) return true
+      return s.skirmishes.some((sk) => sk.supportingUnits.includes(unitId))
+    default:
+      // PLACE_COMBAT_CARDS / RESOLVE_SKIRMISHES / anything else: no unit drag sources at all (doc
+      // 09 §3.3's table — those steps are not about units).
+      return false
+  }
+}
+
+/**
+ * Doc 09 §3.3's gate table, unit-drop half — **whether `slot` is a legal release point for
+ * `unitId` right now**. Companion to `canDragUnit`; `combatDrop.ts` (F.4) filters the real slot
+ * table with this rather than re-deriving the table.
+ *
+ * Degrades to `false` on a dangling `unitId` — see `canDragUnit`'s header for why this diverges
+ * from `sideOfUnit`'s throw.
+ */
+export function canDropUnitOn(s: CombatState, unitId: string, slot: CombatSlot): boolean {
+  const unit = s.units[unitId]
+  if (!unit) return false
+  const unitSide = screenSideOfOwner(s, unit.owner)
+  if (unitSide === null) return false
+  const acting = actingSide(s)
+  if (acting === null || !canAct(s, acting)) return false
+
+  switch (s.step) {
+    case 'ESTABLISH_SKIRMISHES': {
+      // Empty frontline slots on the dragged unit's OWN owner's side — never the opponent's half,
+      // in any phase (doc 09 §3.3's notes).
+      if (slot.kind !== 'frontline' || slot.side !== unitSide) return false
+      const sk = s.skirmishes[slot.row]
+      if (!sk) return false
+      const field = unit.owner === s.attacker ? 'attackerUnit' : 'defenderUnit'
+      return sk[field] === null
+    }
+    case 'ASSIGN_SUPPORT':
+      // The prospective support slot, one per row, on the acting side's own half only.
+      if (unitSide !== acting) return false
+      return slot.kind === 'support' && slot.side === acting && slot.row < s.skirmishes.length
+    default:
+      return false
+  }
 }

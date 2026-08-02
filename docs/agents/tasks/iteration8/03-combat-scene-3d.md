@@ -584,6 +584,31 @@ rewrite of the scene.
 
 The `[PLACEHOLDER]` badge in the header (doc 02 §4) is driven by the same `null`.
 
+> ### CORRECTION (Iteration 8 wave 2, item 5, milestone G.3 — the ground/wall no longer size from `halfExtentX` alone)
+>
+> This section's opening bullets state the ground is `sized 2 * (halfExtentX + margin) across X`.
+> That was true through part one and is no longer the whole story: a narrow battle produced a
+> narrow strip of ground with the sky visible down both sides, and the maintainer's ask (doc 10
+> §2.5) is that the ground and wall fill the viewport regardless of battle width.
+>
+> The shipped width is `2 * halfWidth`, where:
+>
+> ```ts
+> const halfWidth = Math.max(
+>   table.halfExtentX + GROUND_MARGIN,
+>   visibleHalfWidth(BACKDROP_MAX_ASPECT, COMBAT_CAMERA_DISTANCE_MAX) + COMBAT_PAN_MARGIN,
+> )
+> ```
+>
+> `BACKDROP_MAX_ASPECT` (3.0, past any real display) is new and lives in `CombatBackdrop.tsx`.
+> `visibleHalfWidth`/`COMBAT_CAMERA_DISTANCE_MAX`/`COMBAT_PAN_MARGIN` are unchanged, frozen exports
+> of `combatSceneLayout.ts` (H7) — imported, not re-derived. `CombatBackdrop.tsx`'s own header proves
+> this bound covers the visible width at every aspect, every row count's camera distance, and both
+> pan extremes, not just the typical case. The wall's `z` placement
+> (`rowZ(0, table.rowCount) - BACKDROP_SETBACK`) is untouched — item 5 is about extent, not
+> placement. `CombatBackdrop.test.tsx` covers both branches of the `Math.max` and the pan-coverage
+> claim with an `it.each` sweep.
+
 ### 6.2 `CombatSkirmishRows`
 
 Maps the slot table to content. One component per slot kind, each a thin renderer:
