@@ -1,12 +1,26 @@
 /**
  * combatDrop — PURE: which slots are candidates, and what a release does (doc 04 §4, §6).
  *
- * ⚠ **Wave-0 SKELETON.** Every body is `throw new Error('not implemented: D.2')`. Milestone **D.2**
- * owns this file and `combatDrop.test.ts` beside it — *"where a reviewer should look first."*
+ * Implemented by milestone **D.2**. Owns this file and `combatDrop.test.ts` beside it — *"where a
+ * reviewer should look first."*
  *
  * `nearestSlot` and `COMBAT_SNAP_RADIUS` deliberately live in `combatSceneLayout.ts` beside the
- * table they search, not here: one module owns the geometry (doc 04 §7).
+ * table they search, not here: one module owns the geometry (doc 04 §7). This file imports that
+ * module's geometry constants/helpers rather than re-deriving them, for the same reason.
+ *
+ * ## No legality, only layout (README D4)
+ *
+ * `candidateSlotsFor` is the prototype's entire "legality" model, and it is a layout filter, not a
+ * rulebook: it returns the viewer's own prospective support slots and nothing else. There is no
+ * check anywhere in this file for "is this drop allowed" beyond "is there a slot here at all."
  */
+import {
+  FRONTLINE_X,
+  rowZ,
+  sideSign,
+  SUPPORT_PITCH,
+  UNIT_SLOT_HALF,
+} from './combatSceneLayout'
 import type { CombatDragPayload, CombatSlot, CombatSlotTable } from './combatTypes'
 
 /**
@@ -41,10 +55,34 @@ export type CombatRelease =
  * `rowCount` candidates.
  */
 export function candidateSlotsFor(
-  _payload: CombatDragPayload,
-  _table: CombatSlotTable,
+  payload: CombatDragPayload,
+  table: CombatSlotTable,
 ): CombatSlot[] {
-  throw new Error('not implemented: D.2')
+  // The only kind today. Written as a guard rather than a bare body so a future second `kind`
+  // (doc 04 §1's named extension point) fails closed here instead of silently matching this rule.
+  if (payload.kind !== 'combatUnit') return []
+
+  const candidates: CombatSlot[] = []
+  const sign = sideSign('viewer')
+  for (let row = 0; row < table.rowCount; row++) {
+    // How many viewer supporters row `row` ALREADY has, read off the table itself (never
+    // re-derived from a separate count) — one prospective slot per row, appended after whatever is
+    // already there, exactly as `combatStore.assignSupport` appends (doc 04 §4).
+    const existing = table.slots.filter(
+      (s) => s.row === row && s.side === 'viewer' && s.kind === 'support',
+    ).length
+    const z = rowZ(row, table.rowCount)
+    candidates.push({
+      id: `sk${row}-viewer-support-${existing}`,
+      row,
+      side: 'viewer',
+      kind: 'support',
+      index: existing,
+      position: [sign * (FRONTLINE_X + SUPPORT_PITCH * (existing + 1)), 0, z],
+      half: [UNIT_SLOT_HALF, UNIT_SLOT_HALF],
+    })
+  }
+  return candidates
 }
 
 /**
@@ -61,8 +99,18 @@ export function candidateSlotsFor(
  *  - **Re-drop onto the same row** is a no-op — `combatStore` state referentially unchanged.
  */
 export function resolveCombatRelease(
-  _payload: CombatDragPayload,
-  _slot: CombatSlot | null,
+  payload: CombatDragPayload,
+  slot: CombatSlot | null,
 ): CombatRelease {
-  throw new Error('not implemented: D.2')
+  // A hit: assign to that row, whatever `from` was. If the unit was already a supporter elsewhere
+  // (including the SAME row), `combatStore.assignSupport` is what performs the one-update
+  // remove-then-add — or, for the same row, the referentially-unchanged no-op. Nothing here needs
+  // to special-case "same row": the store already does, and doing it twice would be two sources of
+  // truth for one rule.
+  if (slot !== null) return { kind: 'assign', unitId: payload.unitId, row: slot.row }
+
+  // A miss. Where the drag STARTED decides the fallback — the opponent's half is folded in here for
+  // free, because there are never candidate slots there, so `slot` is always `null` over it.
+  if (payload.from.kind === 'support') return { kind: 'unassign', unitId: payload.unitId }
+  return { kind: 'none' }
 }

@@ -1,14 +1,17 @@
 /**
  * combatDragApi — the combat drag's shared API and React context (doc 04 §3).
  *
- * ⚠ **Wave-0 SKELETON.** Milestone **D.1** owns this file, `CombatDragContext.tsx`,
- * `combatDragStore.ts` and `combatDragPointer.ts`.
+ * Milestone **D.1** owns this file, `CombatDragContext.tsx`, `combatDragStore.ts` and
+ * `combatDragPointer.ts`.
  *
- * ⚠ **Deliberate exception to the skeleton's "bodies throw" rule.** The context object and the hook
- * below are *structural* — a `createContext` call has no body to throw from, and a `useCombatDrag`
- * that threw would break `<CombatStagingArea>` (B.6, wave 2) at **render** time, four waves before
- * D.1 exists. So they mirror `hud/build/buildDragApi.ts` verbatim, including its no-op-safe default.
- * D.1 changes nothing here unless it adds a payload kind.
+ * The context object and the hook below were already real from the Wave-0 skeleton (a
+ * `createContext` call has no body to throw from, and a `useCombatDrag` that threw would have broken
+ * `<CombatStagingArea>` (B.6, wave 2) at **render** time, four waves before D.1 landed) — they mirror
+ * `hud/build/buildDragApi.ts` verbatim, including its no-op-safe default, and D.1 changed nothing
+ * here: no second payload `kind` was needed. `CombatDragContext.tsx` now provides a REAL
+ * `startDrag`, so the no-op default below is exercised only outside `<CombatDragProvider>` (there is
+ * none in this prototype — every source renders under it) or in a test that mounts a drag source in
+ * isolation, exactly as `useBuildDrag`'s own default is.
  *
  * Split from the provider component the same way `buildDragApi.ts`/`BuildDragContext.tsx` are, for
  * the same two reasons: the `.tsx` then exports only a component (keeps fast-refresh happy), and a
