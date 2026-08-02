@@ -548,6 +548,174 @@ describe('CombatDragProvider — all seven CombatRelease kinds route to the corr
   })
 })
 
+describe('CombatDragProvider — the DOM ghost (live-defect pass: units vanish behind the staging ' +
+  'panels)', () => {
+  /** A fake staging panel — `.hud-combat-staging`, the class `overStagingPanel` (`CombatDragContext.tsx`)
+   *  queries live via `document.querySelectorAll`. Appended to `document.body` DIRECTLY, never into
+   *  `container`: `createRoot(container).render(...)` clears `container`'s existing children on its
+   *  first commit, which would silently wipe a panel appended before `mount()`. Cleaned up by this
+   *  describe block's own `afterEach` below, not the shared one. `getBoundingClientRect` is
+   *  overridden directly on the instance (jsdom lays out nothing for real), the same technique
+   *  `CombatDragGhost.test.tsx`'s `fakeGl` fixture uses for the canvas rect. */
+  function appendStagingPanel(rect: { left: number; top: number; width: number; height: number }): void {
+    const panel = document.createElement('div')
+    panel.className = 'hud-combat-staging'
+    panel.getBoundingClientRect = () => new DOMRect(rect.left, rect.top, rect.width, rect.height)
+    document.body.appendChild(panel)
+  }
+
+  afterEach(() => {
+    document.querySelectorAll('.hud-combat-staging').forEach((el) => el.remove())
+  })
+
+  function ghostEl(): HTMLElement | null {
+    return container.querySelector('.hud-combat-drag-ghost')
+  }
+
+  it('renders no DOM ghost node before any drag starts', () => {
+    mount()
+    expect(ghostEl()).toBeNull()
+  })
+
+  it('mounts a DOM ghost node for a UNIT payload, coloured from the payload', () => {
+    mount()
+    act(() => api!.startDrag(UNIT_STAGED, 10, 20))
+    expect(ghostEl()).not.toBeNull()
+    const swatch = container.querySelector<HTMLElement>('.hud-combat-drag-ghost__unit')
+    expect(swatch).not.toBeNull()
+    expect(swatch!.style.background).not.toBe('')
+  })
+
+  it('mounts a DOM ghost node for a CARD payload, keyed off its own art/colour — never a unit swatch', () => {
+    mount()
+    act(() => api!.startDrag(CARD_FROM_HAND, 10, 20))
+    expect(container.querySelector('.hud-combat-drag-ghost__unit')).toBeNull()
+    const card = container.querySelector<HTMLElement>('.hud-combat-drag-ghost__card')
+    expect(card).not.toBeNull()
+    // CARD_FROM_HAND.art is null — the CardMarker-style fallback: colour, no background-image.
+    // (`style.background = payload.color` is the `background` SHORTHAND, which resets the
+    // `background-image` longhand to its initial value `'none'`, not `''` — jsdom's CSSOM follows
+    // the same shorthand-reset rule real browsers do.)
+    expect(card!.style.backgroundImage).toBe('none')
+    expect(card!.style.background).not.toBe('')
+  })
+
+  it('a resolved card art URL is painted as a background-image, not the colour fallback', () => {
+    mount()
+    const withArt = { ...CARD_FROM_HAND, art: '/assets/cards/card-1.png' }
+    act(() => api!.startDrag(withArt, 10, 20))
+    const card = container.querySelector<HTMLElement>('.hud-combat-drag-ghost__card')!
+    expect(card.style.backgroundImage).toContain('/assets/cards/card-1.png')
+  })
+
+  it('tracks the pointer via style.transform on every move — imperative, never React state ' +
+    '(the render-count probe)', () => {
+    let renderCount = 0
+    // A counting wrapper around the provider, the same shape `CombatDragGhost.test.tsx`'s own
+    // render-count probe uses — it sees every render `CombatDragProvider`'s subtree causes.
+    function Probe() {
+      renderCount++
+      return (
+        <CombatDragProvider>
+          <Harness />
+        </CombatDragProvider>
+      )
+    }
+    act(() => {
+      root = createRoot(container)
+      root!.render(<Probe />)
+    })
+    act(() => api!.startDrag(UNIT_STAGED, 10, 20))
+    const countAfterStart = renderCount
+    const el = ghostEl()!
+
+    for (const [x, y] of [[100, 100], [200, 300], [400, 50], [10, 10]]) {
+      act(() => window.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y })))
+    }
+    expect(el.style.transform).toContain('10px')
+    // Four `pointermove`s moved the DOM ghost purely by `style.transform`/`style.visibility` writes —
+    // no re-render of the provider (or its subtree) beyond the one `begin()` already caused.
+    expect(renderCount).toBe(countAfterStart)
+  })
+
+  it('with no staging panel mounted, the DOM ghost stays hidden regardless of pointer position ' +
+    '(defensive degrade — a test harness with no CombatChrome, per this file\'s own header)', () => {
+    mount()
+    act(() => api!.startDrag(UNIT_STAGED, 10, 20))
+    act(() => window.dispatchEvent(new PointerEvent('pointermove', { clientX: 50, clientY: 50 })))
+    expect(ghostEl()!.style.visibility).toBe('hidden')
+  })
+
+  it('becomes visible only while the pointer is over a staging panel and hides again once it ' +
+    'leaves — battlefield → staging → battlefield, the actual defect, both directions in one gesture', () => {
+    appendStagingPanel({ left: 0, top: 0, width: 200, height: 100 })
+    mount()
+    // Starts well outside the panel — the battlefield half of the gesture.
+    act(() => api!.startDrag(UNIT_SUPPORT, 500, 500))
+    act(() => window.dispatchEvent(new PointerEvent('pointermove', { clientX: 500, clientY: 500 })))
+    expect(ghostEl()!.style.visibility).toBe('hidden')
+
+    // Crosses INTO the staging panel (battlefield → staging) — the exact release a "drag a placed
+    // unit back into staging" gesture ends on.
+    act(() => window.dispatchEvent(new PointerEvent('pointermove', { clientX: 50, clientY: 50 })))
+    expect(ghostEl()!.style.visibility).toBe('visible')
+
+    // Crosses back OUT (staging → battlefield) within the SAME gesture.
+    act(() => window.dispatchEvent(new PointerEvent('pointermove', { clientX: 500, clientY: 500 })))
+    expect(ghostEl()!.style.visibility).toBe('hidden')
+  })
+
+  it('a drag that STARTS over a staging panel (picking a unit up out of staging) shows the DOM ' +
+    'ghost from the first live frame — staging → battlefield\'s own origin', () => {
+    appendStagingPanel({ left: 0, top: 0, width: 200, height: 100 })
+    mount()
+    act(() => api!.startDrag(UNIT_STAGED, 50, 50))
+    act(() => window.dispatchEvent(new PointerEvent('pointermove', { clientX: 50, clientY: 50 })))
+    expect(ghostEl()!.style.visibility).toBe('visible')
+  })
+
+  it('the gap BETWEEN the two staging panels is not treated as occluding — only the panels ' +
+    'themselves are (`CombatStagingArea.css`: the canvas shows through the gap)', () => {
+    appendStagingPanel({ left: 0, top: 0, width: 100, height: 100 })
+    appendStagingPanel({ left: 300, top: 0, width: 100, height: 100 })
+    mount()
+    act(() => api!.startDrag(UNIT_STAGED, 50, 50))
+    // Squarely in the gap between the two panels (100..300).
+    act(() => window.dispatchEvent(new PointerEvent('pointermove', { clientX: 200, clientY: 50 })))
+    expect(ghostEl()!.style.visibility).toBe('hidden')
+    // Over the SECOND panel.
+    act(() => window.dispatchEvent(new PointerEvent('pointermove', { clientX: 350, clientY: 50 })))
+    expect(ghostEl()!.style.visibility).toBe('visible')
+  })
+
+  it('unmounts the DOM ghost node on pointerup', () => {
+    mount()
+    act(() => api!.startDrag(UNIT_STAGED, 10, 20))
+    expect(ghostEl()).not.toBeNull()
+    act(() => window.dispatchEvent(new PointerEvent('pointerup', { clientX: 1, clientY: 1 })))
+    expect(ghostEl()).toBeNull()
+  })
+
+  it('unmounts the DOM ghost node on pointercancel', () => {
+    mount()
+    act(() => api!.startDrag(UNIT_STAGED, 10, 20))
+    expect(ghostEl()).not.toBeNull()
+    act(() => window.dispatchEvent(new PointerEvent('pointercancel')))
+    expect(ghostEl()).toBeNull()
+  })
+
+  it('unmounts the DOM ghost node when the provider itself unmounts mid-drag', () => {
+    mount()
+    act(() => api!.startDrag(UNIT_STAGED, 10, 20))
+    expect(ghostEl()).not.toBeNull()
+    act(() => {
+      root!.unmount()
+    })
+    root = null
+    expect(container.contains(document.querySelector('.hud-combat-drag-ghost'))).toBe(false)
+  })
+})
+
 describe('README D2 — registers with neither singleton', () => {
   it('none of this milestone\'s four files IMPORTS cameraRegistry, uiStore, useDragToken, ' +
     'scene/dnd/registry, or live/sceneDrop — checked against actual `import` lines only, since the ' +

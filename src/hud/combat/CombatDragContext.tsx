@@ -77,11 +77,30 @@
  * normal miss would, without paying for the ground query it doesn't need.
  * ```
  *
- * **There is no floating DOM ghost.** This repo's convention for a drag heading into a 3D scene is
- * that *the real model in the scene is the ghost* — stated in `buildDragApi.ts`'s `target: 'toMap'`
- * branch and reaffirmed by Iteration 7's `SetupCarriedPiece.tsx`, which deleted a hand-copied DOM
- * chip for exactly this reason. `<CombatDragGhost>` (K.3) is that layer here; this file renders no
- * JSX beyond `{children}`.
+ * > **CORRECTION (Iteration 8, live-defect pass).** Doc 04 §2 states *"there is no floating DOM
+ * > ghost"* and, until this pass, that was also literally true of this file (it rendered no JSX
+ * > beyond `{children}`). A live run found the gap that claim missed: `CombatChrome`'s band 2
+ * > (`.hud-combat-staging`, `CombatStagingArea.css`) is **opaque DOM painted above the canvas**
+ * > (chrome z-index 1, canvas z-index 0), while `<CombatDragGhost>`'s model lives *inside* the
+ * > canvas. The instant a drag carries the pointer up under a staging panel — which is exactly
+ * > where a "drag a placed unit back into staging" release ends — the panel painted over the model
+ * > and the dragged unit vanished outright, on top of `CombatUnitSlots`/`CombatStagingArea` already
+ * > hiding the SOURCE tile for the gesture's duration. **This file now runs a second, DOM-space
+ * > ghost alongside the 3D one**, exactly the shape `BuildDragContext.tsx`'s own header argues for
+ * > ("the drag sources are heterogeneous... a single provider owns the one floating DOM ghost") —
+ * > except the switch is keyed to *screen occlusion*, not `payload.target`, because the SAME
+ * > combatUnit payload legitimately visits both a battlefield slot (3D-ghost territory, where the
+ * > snapped-position feedback the 3D model gives has no DOM equivalent) and a staging panel
+ * > (opaque-DOM territory) within one gesture — there is no drag-start moment that decides which
+ * > representation is correct for the whole gesture, unlike Build's `toStaging`/`toMap` split. See
+ * > `overStagingPanel`/`positionDomGhost` below and `CombatDragContext.css`'s own header for the
+ * > mechanism; `<CombatDragGhost>` itself is unchanged — it keeps rendering the whole time, and is
+ * > simply painted over (harmlessly) whenever the DOM ghost is the one currently visible.
+ * >
+ * > `<CombatDragGhost>` (K.3) is still the PRIMARY layer, and still what the render note above this
+ * > CORRECTION means by "the real model in the scene is the ghost" everywhere the canvas is not
+ * > occluded — that convention was not wrong, only incomplete for the one region opaque chrome
+ * > covers.
  *
  * ## Why `pointermove` here does ONLY `setCombatPointer` — not `nearestSlot`/`setHoveredSlotId` too
  *
@@ -128,6 +147,15 @@
  * leak the old set. K.1 changed none of this teardown machinery — only what happens between resolve
  * and `applyRelease`.
  *
+ * The DOM ghost node (this pass's own CORRECTION, above) needs no teardown of its own on any of the
+ * three exit paths: it is mounted by ordinary React conditional rendering off `dragging`/`payload`
+ * (both read from `combatDragStore`, both already reset to `false`/`null` by `finish()`/the unmount
+ * effect's `endDrag()` call on every one of the three paths), so React unmounts it as part of the
+ * SAME re-render that already tears down the store state — one less imperative cleanup to get wrong,
+ * not a second one to add. There is nothing to `removeEventListener` for it either: it attaches no
+ * listeners of its own, only reading the pointer position `onMove` already computes.
+ *
+
  * ## ⚠⚠ README D2 — no camera registry, no `uiStore.dropTargets`
  *
  * Nothing here calls `live/cameraRegistry.ts` or writes `state/uiStore.ts`'s `dropTargets`, and this
@@ -154,9 +182,58 @@ import { candidateSlotsFor, resolveCombatRelease } from './combatDrop'
 import type { CombatRelease } from './combatDrop'
 import { CombatDragContext } from './combatDragApi'
 import type { CombatDragPayload } from './combatTypes'
+import './CombatDragContext.css'
 
 export interface CombatDragProviderProps {
   children: ReactNode
+}
+
+/** Band 2's two opaque staging panels — `CombatStagingArea.tsx`'s own `hud-combat-staging` class
+ *  (`CombatStagingArea.css`), read live rather than registered through a ref, because (unlike
+ *  `hud/build/stagingDropTarget.ts`'s cross-PORTAL problem) the panels and this provider are already
+ *  in the same mounted tree — `<CombatDragProvider>` wraps both `<CombatScene/>` and `<CombatChrome/>`
+ *  in `CombatViewport.tsx`. Queried fresh on every call (never cached) so it stays correct as the
+ *  panels lay out / the window resizes, the same live-rect discipline `getStagingDropRect` documents.
+ *  Deliberately the two PANEL elements, not `.hud-combat__band--staging` (the containing band, which
+ *  spans the full width INCLUDING the gap between them): `CombatStagingArea.css`'s own header notes
+ *  "the background shows through AROUND and BETWEEN the panels" — that gap is canvas, not opaque
+ *  chrome, so a point there must NOT trigger the DOM ghost. Empty array (never `null`) when no
+ *  staging panel is mounted — a test harness that renders only `<CombatDragProvider>` in isolation,
+ *  say — so `overStagingPanel` below degrades to "never occluded" rather than throwing. */
+function stagingPanelRects(): DOMRect[] {
+  if (typeof document === 'undefined') return []
+  return Array.from(document.querySelectorAll<HTMLElement>('.hud-combat-staging')).map((el) =>
+    el.getBoundingClientRect(),
+  )
+}
+
+function pointInRect(rect: DOMRect, clientX: number, clientY: number): boolean {
+  return clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom
+}
+
+/** Whether `(clientX, clientY)` currently lands on one of band 2's opaque staging panels — the exact
+ *  condition under which `<CombatDragGhost>`'s 3D model, painted BELOW the DOM chrome, is invisible
+ *  (this file's header CORRECTION). */
+function overStagingPanel(clientX: number, clientY: number): boolean {
+  return stagingPanelRects().some((rect) => pointInRect(rect, clientX, clientY))
+}
+
+/** Move the DOM ghost to the pointer, imperatively (`style.transform`, never React state) — the same
+ *  `translate(...) translate(-50%, -50%)` idiom `BuildDragContext.tsx`'s own `moveGhostTo` uses, so
+ *  the node is a real reference to move only when it exists; a `null` ref (the first call inside
+ *  `startDrag`, before React has mounted the ghost for this gesture — Build's own file has the
+ *  identical one-frame gap) is a harmless no-op. */
+function positionDomGhost(el: HTMLDivElement | null, clientX: number, clientY: number): void {
+  if (!el) return
+  el.style.transform = `translate(${clientX}px, ${clientY}px) translate(-50%, -50%)`
+}
+
+/** Show/hide the DOM ghost by `visibility`, never `display` (no reflow on a per-move write) and
+ *  never React state (this component's own render-frequency rule — see the header's continuous vs.
+ *  discrete table). A `null` ref is a no-op, matching `positionDomGhost` above. */
+function setDomGhostOccluded(el: HTMLDivElement | null, occluded: boolean): void {
+  if (!el) return
+  el.style.visibility = occluded ? 'visible' : 'hidden'
 }
 
 /** The viewport's own aspect, read off `window` — valid because the combat canvas is full-bleed
@@ -200,8 +277,18 @@ export function CombatDragProvider({ children }: CombatDragProviderProps) {
   const unassignSupport = useCombatStore((s) => s.unassignSupport)
   const placeCombatCard = useCombatStore((s) => s.placeCombatCard)
   const unplaceCombatCard = useCombatStore((s) => s.unplaceCombatCard)
+  // Discrete reads (once per gesture — `begin`/`end` are the only writers), exactly the same shape
+  // `<CombatDragGhost>` already reads this store with for ITS OWN render decision. Drives only
+  // whether the DOM ghost node exists at all; its per-move position/visibility are imperative writes
+  // below, never React state (this file's header CORRECTION).
+  const dragging = useCombatDragStore((s) => s.dragging)
+  const payload = useCombatDragStore((s) => s.payload)
 
   const payloadRef = useRef<CombatDragPayload | null>(null)
+  // The floating DOM ghost's own node — imperatively positioned/shown by `onMove`/`startDrag` below,
+  // never through React state (this file's header CORRECTION; `CombatDragContext.css`'s header on
+  // why `visibility`, not `display`).
+  const domGhostRef = useRef<HTMLDivElement | null>(null)
   // The current gesture's own teardown, so an unmount mid-drag (see this file's header) can remove
   // the window listeners without waiting for a pointer event that may never come once the tree is
   // gone. `null` whenever no gesture is in flight.
@@ -256,11 +343,23 @@ export function CombatDragProvider({ children }: CombatDragProviderProps) {
       payloadRef.current = payload
       begin(payload)
       setCombatPointer(clientX, clientY)
+      // Best-effort: `domGhostRef.current` is still `null` here on the very first gesture (React has
+      // not yet committed the `dragging`-gated mount from `begin()` above) — a harmless no-op, the
+      // same one-frame gap `BuildDragContext.tsx`'s own `startDrag` accepts for its `moveGhostTo`
+      // call. It self-heals on the first real `pointermove`, below.
+      positionDomGhost(domGhostRef.current, clientX, clientY)
+      setDomGhostOccluded(domGhostRef.current, overStagingPanel(clientX, clientY))
 
       const onMove = (ev: PointerEvent) => {
         // Continuous value only — no React state, no store write (hookup guide §1.8). See this
         // file's header for why the hover computation is NOT done here.
         setCombatPointer(ev.clientX, ev.clientY)
+        // Also continuous, also imperative (this file's header CORRECTION): the DOM ghost tracks the
+        // pointer directly and shows itself only while occluding opaque staging chrome, so the two
+        // ghosts read as one continuous object as the pointer crosses the band boundary — whichever
+        // one is currently hidden costs nothing extra to keep updating underneath.
+        positionDomGhost(domGhostRef.current, ev.clientX, ev.clientY)
+        setDomGhostOccluded(domGhostRef.current, overStagingPanel(ev.clientX, ev.clientY))
       }
 
       const teardown = () => {
@@ -309,5 +408,32 @@ export function CombatDragProvider({ children }: CombatDragProviderProps) {
     }
   }, [endDrag])
 
-  return <CombatDragContext.Provider value={{ startDrag }}>{children}</CombatDragContext.Provider>
+  return (
+    <CombatDragContext.Provider value={{ startDrag }}>
+      {children}
+      {/* The DOM ghost (this file's header CORRECTION) — mounted whenever a gesture is live,
+          regardless of payload kind; `positionDomGhost`/`setDomGhostOccluded` above are what decide
+          whether it is actually VISIBLE at any given pointer position. `aria-hidden`: purely a visual
+          stand-in for the 3D ghost, which already carries the drag's real semantics. */}
+      {dragging && payload && (
+        <div ref={domGhostRef} className="hud-combat-drag-ghost" aria-hidden="true">
+          {payload.kind === 'combatUnit' ? (
+            <span
+              className="hud-combat-drag-ghost__unit"
+              style={{ background: payload.color }}
+            />
+          ) : (
+            <span
+              className="hud-combat-drag-ghost__card"
+              style={
+                payload.art
+                  ? { backgroundImage: `url(${payload.art})` }
+                  : { background: payload.color }
+              }
+            />
+          )}
+        </div>
+      )}
+    </CombatDragContext.Provider>
+  )
 }

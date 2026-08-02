@@ -58,6 +58,28 @@ branch (*"renders NO DOM ghost — the real 3D model in `scene/map/BuildPlacemen
 ghost"*) and reaffirmed by Iteration 7's `SetupCarriedPiece.tsx`, which deleted a hand-copied DOM
 chip for exactly this reason. `CombatDragGhost` is that layer here.
 
+> **CORRECTION (Iteration 8, live-defect pass — "dragging units back to staging, they disappear
+> behind the staging area").** The claim above is no longer true, and the reason is a gap this
+> section didn't account for: `CombatChrome`'s band 2 (the two staging panels, `.hud-combat-staging`)
+> is **opaque DOM painted ABOVE the canvas** (chrome z-index 1 over canvas z-index 0,
+> `CombatViewport.css`), while `CombatDragGhost`'s model lives *inside* the canvas, underneath it.
+> The moment a drag carries the pointer up under a staging panel — which is exactly where "drag a
+> placed unit back into staging" legitimately ends — the panel painted over the 3D model and the
+> dragged unit vanished outright, compounded by `CombatUnitSlots`/`CombatStagingArea` already hiding
+> the SOURCE tile/model for the gesture's duration (this same section's own last paragraph). The fix,
+> in `CombatDragContext.tsx`: a SECOND, DOM-space ghost, mounted alongside the 3D one and shown only
+> while the pointer is over a staging panel (`overStagingPanel`, a live `getBoundingClientRect` query
+> against `.hud-combat-staging` — not the containing band, which includes the non-opaque gap between
+> the two panels). This is `BuildDragContext.tsx`'s own two-gesture idiom, but keyed to **screen
+> occlusion** rather than `payload.target`: unlike Build's `toStaging`/`toMap` split (decided once, at
+> pickup), the SAME combat payload legitimately crosses both a battlefield slot (3D-ghost territory,
+> where the snapped-position preview has no DOM equivalent) and a staging panel (opaque-DOM territory)
+> within one gesture, so there is no drag-start moment that picks the right representation for the
+> whole gesture. `CombatDragGhost` itself is UNCHANGED — it keeps rendering the entire time and is
+> simply, harmlessly painted over whenever the DOM ghost is the one currently visible. See
+> `CombatDragContext.tsx`'s own header CORRECTION and `CombatDragContext.css`'s header for the
+> mechanism; `CombatDragContext.test.tsx`'s "the DOM ghost" describe block is the regression guard.
+
 ---
 
 ## 3. `CombatDragProvider` — the controller
@@ -192,7 +214,10 @@ tile list.
 ```
 src/hud/combat/
   combatDragApi.ts            — the payload + context types + useCombatDrag()
-  CombatDragContext.tsx       — the provider: window listeners, no ghost, release routing
+  CombatDragContext.tsx       — the provider: window listeners, release routing, plus (CORRECTION,
+                                Iteration 8 live-defect pass) a second DOM-space ghost shown only over
+                                band 2's opaque staging panels — see §2's CORRECTION block
+  CombatDragContext.css       — (CORRECTION, same pass) that DOM ghost's own paint
   combatDragStore.ts          — zustand: dragging, payload, hoveredSlotId (no-op-when-unchanged)
   combatDragStore.test.ts
   combatDragPointer.ts        — module-level pointer ref (continuous value, per hookup guide §1.8)
