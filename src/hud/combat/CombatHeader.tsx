@@ -31,7 +31,7 @@
  * | Element | Source | Fallback chain | Never renders |
  * |---|---|---|---|
  * | Back button | — | always present | — |
- * | Left name (opponent) | `PlayerSummary.name` via `gameStore.players`, looked up by the opponent's PlayerId (`combatModel.viewerBattleSide`'s spectator rule, mirrored from `CombatHands.tsx`'s own local `opponentPlayerId`) | resolved name → the raw player id → `"Opponent"` | `"undefined"`/`"null"` |
+ * | Left name (opponent) | `PlayerSummary.name` via `gameStore.players`, looked up by the opponent's PlayerId (`combatModel.playerIdForSide(s, 'opponent')`, doc 06 §2's spectator rule) | resolved name → the raw player id → `"Opponent"` | `"undefined"`/`"null"` |
  * | Title | `combatTitle(planetName, areaIndex)` (`combatLayout.ts`, A.4) | `planetName` = `catalog.planetsMeta[planetId(state.planetId)]?.name`; `null`/empty/whitespace-only → `"Combat"` alone | `"Combat — undefined"` |
  * | Right name (viewer) | `PlayerSummary.name` via `gameStore.players`, looked up by `state.viewer` | resolved name → `"You"` (deliberately NO id fallback here, unlike the opponent) | `"undefined"`/`"null"` |
  * | `[PLACEHOLDER]` badge | constant | always rendered — `<CombatBackdrop>` never passes a `textureUrl` this iteration (README D5); the badge is the prototype's whole honesty story, not a runtime toggle on a prop this "no props" component doesn't receive | — |
@@ -40,10 +40,11 @@
  *
  * `gameStore.players` (a `PlayerSummary[]`) looked up by id is the SAME path `CombatHands.tsx`
  * already uses for the opponent's card-back art (`useGameStore((s) => s.players.find((p) => p.id
- * === opponentId))`), and `combatModel.viewerBattleSide`'s spectator fallback (attacker-on-the-right
- * when the viewer is neither attacker nor defender) is copied verbatim from that same file's local
- * `opponentPlayerId` helper — `combatModel.ts` (A.1) exports no player-id resolver of its own, only
- * `viewerBattleSide`, so every consumer re-derives this two-line function locally.
+ * === opponentId))`), and the opponent's PlayerId comes from `combatModel.ts`'s `playerIdForSide(s,
+ * 'opponent')` — consolidated there (post-playtest) from what used to be a two-line function
+ * re-derived locally by every consumer (`CombatHands.tsx`, this file, `CombatModulesStrip.tsx`,
+ * `CombatCardSlots.tsx`); see that function's own header for the agreement it keeps with
+ * `sideOfUnit`.
  *
  * ## Tint
  *
@@ -59,21 +60,8 @@ import { planetId } from '../../engine/types'
 import type { PlayerSummary } from '../../engine/types'
 import { useCombatStore } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
-import { viewerBattleSide } from '../../state/combatModel'
+import { playerIdForSide } from '../../state/combatModel'
 import { combatTitle } from './combatLayout'
-import type { CombatState } from './combatTypes'
-
-/**
- * The opponent's `PlayerId` — the one bridge from `combatStore`'s attacker/defender axis to
- * `gameStore.players` needed to look up their display name. Mirrors `CombatHands.tsx`'s own local
- * `opponentPlayerId` exactly (a spectator sees the ATTACKER on the right/viewer side, so the
- * opponent — left — is the DEFENDER): `combatModel.ts` exports no player-id resolver, only
- * `viewerBattleSide`, so this two-line derivation is re-authored per consumer on purpose.
- */
-function opponentPlayerId(s: CombatState): string {
-  const rightSide = viewerBattleSide(s) ?? 'ATTACKER'
-  return rightSide === 'ATTACKER' ? s.defender : s.attacker
-}
 
 /** Left header name (doc 02 §4's table): resolved `PlayerSummary.name` → the raw player id →
  *  `"Opponent"`. A blank/whitespace-only stored name is treated as absent, same discipline
@@ -181,7 +169,7 @@ export function CombatHeader() {
   const rawPlanetId = useCombatStore((s) => s.planetId)
   const areaIndex = useCombatStore((s) => s.areaIndex)
   const viewerId = useCombatStore((s) => s.viewer)
-  const opponentId = useCombatStore((s) => opponentPlayerId(s))
+  const opponentId = useCombatStore((s) => playerIdForSide(s, 'opponent'))
 
   // Plain field reads, not selectors that allocate — the H3 discipline (doc 08 §5.1): `players` and
   // `planetsMeta` are only ever replaced wholesale by `gameStore.seed()`, never rebuilt per render.

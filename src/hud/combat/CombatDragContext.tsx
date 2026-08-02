@@ -95,7 +95,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { useCombatStore } from '../../state/combatStore'
-import { supportersBySide } from '../../state/combatModel'
+import { combatLayoutInput } from '../../state/combatModel'
 import { useCombatDragStore } from './combatDragStore'
 import { setCombatPointer } from './combatDragPointer'
 import { getCombatPanX } from './combatPan'
@@ -109,49 +109,32 @@ import {
 import { candidateSlotsFor, resolveCombatRelease } from './combatDrop'
 import type { CombatRelease } from './combatDrop'
 import { CombatDragContext } from './combatDragApi'
-import type { CombatDragPayload, CombatLayoutInput, CombatSide } from './combatTypes'
+import type { CombatDragPayload } from './combatTypes'
 
 export interface CombatDragProviderProps {
   children: ReactNode
 }
 
-const LAYOUT_SIDES: readonly CombatSide[] = ['viewer', 'opponent']
-
-/**
- * Rebuilds the SAME `CombatLayoutInput` `<CombatViewport>`'s own `useMemo` derives (doc 03 §3), read
- * fresh at release time. `startDrag`'s window listeners run outside React — there is no memoized prop
- * to read the table from here — so the store is queried directly (`useCombatStore.getState()`),
- * which is always current regardless of the last render.
- */
-function currentLayoutInput(): CombatLayoutInput {
-  const combat = useCombatStore.getState()
-  const rowCount = combat.skirmishes.length
-  const supportCounts: Record<CombatSide, number[]> = { viewer: [], opponent: [] }
-  for (let row = 0; row < rowCount; row++) {
-    const bySide = supportersBySide(combat, row)
-    for (const side of LAYOUT_SIDES) supportCounts[side].push(bySide[side].length)
-  }
-  return { rowCount, supportCounts }
-}
-
 /** The viewport's own aspect, read off `window` — valid because the combat canvas is full-bleed
  *  (`inset: 0`) inside a full-viewport modal (`COMBAT_PLACEMENT`), so the canvas's aspect and the
  *  window's are the same number by construction — the same reasoning `CombatViewport.tsx`'s own
- *  `useViewportAspect` states, applied here outside React for the same reason `currentLayoutInput`
- *  above is. */
+ *  `useViewportAspect` states, applied here outside React for the same reason `resolveReleaseAt`
+ *  below reads `combatLayoutInput` off `getState()` rather than a memoized prop. */
 function viewportAspect(): number {
   if (typeof window === 'undefined') return 1
   return window.innerWidth / Math.max(1, window.innerHeight)
 }
 
 /** The pointerup hit test — doc 04 §2's `resolve:` step. See this file's header for why it is
- *  recomputed here rather than trusting `hoveredSlotId`. */
+ *  recomputed here rather than trusting `hoveredSlotId`. `startDrag`'s window listeners run outside
+ *  React — there is no memoized prop to read the table from here — so `combatLayoutInput` is built
+ *  fresh off `useCombatStore.getState()`, which is always current regardless of the last render. */
 function resolveReleaseAt(
   payload: CombatDragPayload,
   clientX: number,
   clientY: number,
 ): CombatRelease {
-  const table = combatSlots(currentLayoutInput())
+  const table = combatSlots(combatLayoutInput(useCombatStore.getState()))
   const distance = combatCameraDistance(table.rowCount)
   const aspect = viewportAspect()
   const x = clientX / Math.max(1, window.innerWidth)

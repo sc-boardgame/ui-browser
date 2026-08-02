@@ -6,16 +6,25 @@
  *
  * ## What this module is for
  *
- * Two jobs, and deliberately nothing else:
+ * Two jobs, plus one consolidation pass (post-playtest) that folds in a third:
  *
  *  1. **The one bridge between the engine's side axis and the screen's** (README D3). The engine
  *     says ATTACKER/DEFENDER; the viewport says viewer/opponent and lays everything out in those
  *     terms alone. `viewerBattleSide` is the ONLY place the two vocabularies meet, which is what
  *     makes "the current player is always on the right" true whether the viewer attacks or defends.
+ *     `playerIdForSide` is the generalized, two-sided form of the same bridge — see its own header.
  *  2. **The one rule the prototype derives client-side** (README D4): the skirmish count, ported
  *     from `rulesEngine .../query/BattleQuery.java` with the engine source cited beside it. The ask
  *     names it explicitly (*"the amount of skirmish zones needed can be automatically
  *     calculated"*); nothing else here is a rulebook.
+ *  3. **`combatLayoutInput`** — derives `CombatLayoutInput` (rowCount + per-side supporter counts)
+ *     from a `CombatState`, added in the consolidation pass. Three call sites (`CombatViewport.tsx`,
+ *     `CombatDragGhost.tsx`, `CombatDragContext.tsx`) had each re-derived it independently, and a
+ *     fourth copy had to live in `combatHalfExtent.test.ts` just to exercise it — the tell that it
+ *     belongs beside `supportersBySide`, which it is built from, rather than in any one consumer.
+ *     It does NOT live in `combatSceneLayout.ts`: that module's own header states its import budget
+ *     as "nothing but its own types and `cardGeometry.ts`'s `CARD_ASPECT` — no THREE, no React, no
+ *     store", and a `CombatState` reader would break that on both counts.
  *
  * Lives in `state/` rather than `hud/combat/` for the repo's established store-in-`state`/
  * component-in-`hud` split (`confirmStore.ts`'s header states it): `live/**` may not import
@@ -24,6 +33,7 @@
  */
 import type {
   CombatBattleSide,
+  CombatLayoutInput,
   CombatSide,
   CombatState,
   CombatUnit,
@@ -71,6 +81,25 @@ export function sideOfUnit(s: CombatState, unitId: string): CombatSide {
   // A spectator (viewerBattleSide === null) sees the ATTACKER on the right (doc 06 §2).
   const rightBattleSide = viewerBattleSide(s) ?? 'ATTACKER'
   return unitBattleSide === rightBattleSide ? 'viewer' : 'opponent'
+}
+
+/**
+ * Which PlayerId occupies a given SCREEN `side` — the generalized, two-sided counterpart to
+ * `sideOfUnit` (README D3), consolidated from three call sites that each re-derived the
+ * opponent-only special case locally (`CombatHands.tsx`'s `opponentPlayerId`, copied verbatim into
+ * `CombatHeader.tsx`, then generalized to both sides in `CombatModulesStrip.tsx`'s
+ * `playerIdForSide`). This is that generalized form, moved here now that A.1's "no player-id
+ * resolver" gap is the thing being fixed.
+ *
+ * Built from the exact same `viewerBattleSide(s) ?? 'ATTACKER'` spectator fallback `sideOfUnit`
+ * uses, so the two agree by construction: for any unit `u`, `playerIdForSide(s, sideOfUnit(s,
+ * u.id)) === u.owner`. A divergence between "which side is this unit on" and "which player is on
+ * this side" would be a real bug — `combatModel.test.ts` pins the agreement directly.
+ */
+export function playerIdForSide(s: CombatState, side: CombatSide): string {
+  const rightBattleSide = viewerBattleSide(s) ?? 'ATTACKER' // spectator: attacker on the right (doc 06 §2)
+  const wantsAttacker = side === 'viewer' ? rightBattleSide === 'ATTACKER' : rightBattleSide === 'DEFENDER'
+  return wantsAttacker ? s.attacker : s.defender
 }
 
 /**
@@ -132,4 +161,29 @@ export function supportersBySide(
     result[sideOfUnit(s, unitId)].push(unit)
   }
   return result
+}
+
+/** The two screen sides `CombatLayoutInput.supportCounts` is keyed on (README D3). */
+const LAYOUT_SIDES: readonly CombatSide[] = ['viewer', 'opponent']
+
+/**
+ * Doc 03 §3's `CombatLayoutInput` (rowCount plus each side's supporter count per row), derived from
+ * a `CombatState` via `supportersBySide` above — consolidated here after three components
+ * (`CombatViewport.tsx`, `CombatDragGhost.tsx`, `CombatDragContext.tsx`) each independently
+ * re-derived this same loop, and `combatHalfExtent.test.ts` had to mirror it a fourth time just to
+ * exercise it. That last fact was the tell: production logic a test has to reimplement to test
+ * wants a shared home.
+ *
+ * ⚠ Allocates (it calls the allocating `supportersBySide` once per row) — call from a `useMemo` or
+ * at a discrete event (a `pointerup` handler reading `getState()`), never from a zustand selector,
+ * for the same H3/doc 08 §5.1 reason `supportersBySide`'s own header states.
+ */
+export function combatLayoutInput(s: CombatState): CombatLayoutInput {
+  const rowCount = s.skirmishes.length
+  const supportCounts: Record<CombatSide, number[]> = { viewer: [], opponent: [] }
+  for (let row = 0; row < rowCount; row++) {
+    const bySide = supportersBySide(s, row)
+    for (const side of LAYOUT_SIDES) supportCounts[side].push(bySide[side].length)
+  }
+  return { rowCount, supportCounts }
 }

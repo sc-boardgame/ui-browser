@@ -25,18 +25,20 @@
  * `unitDisplayName` (`scene/map/tokens/unitDisplayName.ts`, the same lookup the map's own hover
  * tooltip uses — never a raw id, never a race-generic fallback) supplies the tile's printed label.
  *
- * ## Colour — `playerColor()`, with an honest degrade
+ * ## Colour — `ownerColor()`, with an honest degrade
  *
  * `CombatUnit` carries `owner` (a bare `PlayerId`), not a `colorIndex` — `state/gameStore.ts`'s
  * `players: PlayerSummary[]` is where that lives (the same bridge `CombatHands.tsx`'s
- * `opponentPlayerId`/`gameStore.players.find` already crosses). When the owner resolves,
+ * `playerIdForSide`/`gameStore.players.find` already crosses). When the owner resolves,
  * `playerColor(colorIndex)` is exactly the doc's own words. `EXAMPLE_BATTLE`'s opponent
  * ('tassadar') is deliberately NOT in the mock `players` fixture (doc 06 §3.1 only ever seeds the
  * local player), so a real prototype run must degrade rather than blow up: an unresolvable owner
  * falls back to `raceColor(unit.race)` — still `state/palette.ts`, still a real per-race
  * `playerColor()` index, never a hard-coded/guessed hex (the same two-step "resolve, then degrade,
  * never throw" shape `CombatHands.tsx`'s `cardBackArtFromHeroArt` fallback and
- * `unitDisplayName`'s own chain both already use).
+ * `unitDisplayName`'s own chain both already use). `state/palette.ts`'s `ownerColor()` is this exact
+ * two-step lookup, consolidated (post-playtest) from what used to be a verbatim-copied local
+ * `unitColor` here and in `CombatUnitSlots.tsx`.
  *
  * ## Left vs. right (README D3, doc 02 §2.2's table)
  *
@@ -70,7 +72,7 @@ import { StagingTile } from '../common/staging/StagingTile'
 import { UnitModel } from '../../scene/map/tokens/UnitModel'
 import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
 import { buildUnitNameMap, unitDisplayName } from '../../scene/map/tokens/unitDisplayName'
-import { playerColor, raceColor } from '../../state/palette'
+import { ownerColor } from '../../state/palette'
 import { selectStaging, useCombatStore } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
 import { useCombatDrag } from './combatDragApi'
@@ -80,14 +82,6 @@ import './CombatStagingArea.css'
 export interface CombatStagingAreaProps {
   /** Which panel this is. `'viewer'` is the only controllable one (README D3, the ask). */
   side: CombatSide
-}
-
-/** `owner` (PlayerId) -> `playerColor(colorIndex)`, degrading to `raceColor(unit.race)` when the
- *  owner has no entry in `gameStore.players` — see this file's header for why that degrade is
- *  reachable even in the shipped fixture, not just a defensive branch nothing exercises. */
-function unitColor(colorIndexById: Map<string, number>, unit: CombatUnit): string {
-  const colorIndex = colorIndexById.get(unit.owner)
-  return colorIndex !== undefined ? playerColor(colorIndex) : raceColor(unit.race)
 }
 
 /** The real 3D content for one staged unit — `unitModelFor` resolves the model exactly as the map
@@ -131,7 +125,7 @@ export function CombatStagingArea({ side }: CombatStagingAreaProps) {
       <span className="hud-combat-staging__caption">Staging Area</span>
       <div className="hud-combat-staging__tiles">
         {units.map((unit) => {
-          const color = unitColor(colorIndexById, unit)
+          const color = ownerColor(colorIndexById, unit.owner, unit.race)
           const label = unitDisplayName(unit.unitDefId, unitNameMap, catalogUnits)
           const payload: CombatDragPayload = {
             kind: 'combatUnit',

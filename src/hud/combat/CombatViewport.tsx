@@ -61,17 +61,14 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { Modal } from '../common/Modal'
 import { useCombatStore } from '../../state/combatStore'
-import { supportersBySide } from '../../state/combatModel'
+import { combatLayoutInput } from '../../state/combatModel'
 import { CombatScene } from './CombatScene'
 import { CombatChrome } from './CombatChrome'
 import { CombatDragProvider } from './CombatDragContext'
 import { COMBAT_PLACEMENT, combatBandVars } from './combatLayout'
 import { combatSlots, combatCameraDistance, combatPanLimit } from './combatSceneLayout'
-import type { CombatLayoutInput, CombatSide, CombatSlotTable } from './combatTypes'
+import type { CombatLayoutInput, CombatSlotTable } from './combatTypes'
 import './CombatViewport.css'
-
-/** The two screen sides `CombatLayoutInput.supportCounts` is keyed on (README D3). */
-const LAYOUT_SIDES: readonly CombatSide[] = ['viewer', 'opponent']
 
 /** The closed-viewport placeholder table — never fed to `combatSlots` (see the header's "why the
  *  geometry derivation is skipped while closed"). A plain literal, not `MIN_HALF_EXTENT`-derived:
@@ -109,18 +106,10 @@ export function CombatViewport() {
   const aspect = useViewportAspect()
 
   // Doc 03 §3's `CombatLayoutInput` — rowCount plus each side's supporter count per row. Built from
-  // `combatModel.supportersBySide` (A.1, already implemented) in a `useMemo`, never in a selector —
-  // `supportersBySide`'s own header flags it as allocating, which is fine here and would NOT be
-  // fine read straight off a zustand selector (the exact H3 shape).
-  const layoutInput = useMemo<CombatLayoutInput>(() => {
-    const rowCount = combat.skirmishes.length
-    const supportCounts: Record<CombatSide, number[]> = { viewer: [], opponent: [] }
-    for (let row = 0; row < rowCount; row++) {
-      const bySide = supportersBySide(combat, row)
-      for (const side of LAYOUT_SIDES) supportCounts[side].push(bySide[side].length)
-    }
-    return { rowCount, supportCounts }
-  }, [combat])
+  // `combatModel.combatLayoutInput` (consolidated post-playtest onto A.1's `supportersBySide`) in a
+  // `useMemo`, never in a selector — it allocates, which is fine here and would NOT be fine read
+  // straight off a zustand selector (the exact H3 shape).
+  const layoutInput = useMemo<CombatLayoutInput>(() => combatLayoutInput(combat), [combat])
 
   const table = useMemo<CombatSlotTable>(
     () => (open ? combatSlots(layoutInput) : CLOSED_TABLE),

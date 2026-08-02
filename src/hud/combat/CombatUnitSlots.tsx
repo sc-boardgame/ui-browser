@@ -28,11 +28,12 @@
  * unit id, and this is its fourth named call site (its own header lists three; `CombatStagingArea`,
  * B.6, is the true fourth — this is the fifth, and the header there is amended accordingly by not
  * needing to be, since `unitModelFor`'s own file already generalizes past a fixed count). Colour is
- * `state/palette.ts`'s `playerColor(colorIndex)`, resolved `owner -> gameStore.players -> colorIndex`
- * exactly as `CombatStagingArea.tsx` (B.6) already does — degrading to `raceColor(unit.race)` when the
- * owner has no seeded `PlayerSummary` (EXAMPLE_BATTLE's opponent is deliberately that case, doc 06
- * §3.1). `CombatUnit` has **no colour field of its own** — do not read a `unit.colorIndex` that does
- * not exist.
+ * `state/palette.ts`'s `ownerColor()`, resolved `owner -> gameStore.players -> colorIndex ->
+ * playerColor(colorIndex)` exactly as `CombatStagingArea.tsx` (B.6) already does — degrading to
+ * `raceColor(unit.race)` when the owner has no seeded `PlayerSummary` (EXAMPLE_BATTLE's opponent is
+ * deliberately that case, doc 06 §3.1); `ownerColor` consolidates what used to be a verbatim-copied
+ * local `unitColor` in both files. `CombatUnit` has **no colour field of its own** — do not read a
+ * `unit.colorIndex` that does not exist.
  *
  * **Model scale.** `unitModelFor`'s own per-type `scale`, multiplied by the one combat-wide
  * `COMBAT_UNIT_SCALE`. Doc 03 §6.2 describes this as a wrapping `<group scale>` around an untouched
@@ -72,7 +73,7 @@ import { useMemo } from 'react'
 import type { ThreeEvent } from '@react-three/fiber'
 import { UnitModel } from '../../scene/map/tokens/UnitModel'
 import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
-import { playerColor, raceColor } from '../../state/palette'
+import { ownerColor } from '../../state/palette'
 import { useCombatStore } from '../../state/combatStore'
 import { sideOfUnit, supportersBySide } from '../../state/combatModel'
 import { useGameStore } from '../../state/gameStore'
@@ -138,15 +139,6 @@ function placedUnits(state: CombatState, rowCount: number): PlacedUnit[] {
   return entries
 }
 
-/** Mirrors `CombatStagingArea.tsx`'s (B.6) own `unitColor` verbatim — `CombatUnit` carries `owner`,
- *  not a colour, so every renderer resolves it the same two-step way: real seat colour when the
- *  owner is a seeded `PlayerSummary`, degrading to the unit's race colour when it isn't (never a
- *  hard-coded/guessed hex, never a throw). */
-function unitColor(colorIndexById: Map<string, number>, unit: CombatUnit): string {
-  const colorIndex = colorIndexById.get(unit.owner)
-  return colorIndex !== undefined ? playerColor(colorIndex) : raceColor(unit.race)
-}
-
 export function CombatUnitSlots({ table }: CombatUnitSlotsProps) {
   // Whole-store subscription, exactly like `CombatViewport.tsx`'s own: this component must react to
   // ANY battle change (a drag reassigning a supporter) and there is no narrower snapshot to select
@@ -182,7 +174,7 @@ export function CombatUnitSlots({ table }: CombatUnitSlotsProps) {
         const slot = slotsByKey.get(slotKey(row, side, kind, index))
         if (!slot) return null // table/store disagreement — never render at a guessed position
 
-        const color = unitColor(colorIndexById, unit)
+        const color = ownerColor(colorIndexById, unit.owner, unit.race)
         const { url, scale } = unitModelFor(unit.unitDefId, unit.race)
         const model = (
           <UnitModel

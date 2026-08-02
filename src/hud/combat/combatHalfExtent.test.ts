@@ -49,7 +49,7 @@
  *    the pan bound's input").
  */
 import { beforeEach, describe, expect, it } from 'vitest'
-import { supportersBySide } from '../../state/combatModel'
+import { combatLayoutInput, supportersBySide } from '../../state/combatModel'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import {
   CARD_PITCH,
@@ -59,7 +59,6 @@ import {
   combatSlots,
 } from './combatSceneLayout'
 import type {
-  CombatLayoutInput,
   CombatSide,
   CombatSkirmish,
   CombatSlot,
@@ -143,23 +142,12 @@ function makeBattle(
   }
 }
 
-/** The SAME `CombatLayoutInput` derivation `CombatViewport.tsx`/`CombatDragGhost.tsx`/
- *  `CombatDragContext.tsx` each independently re-derive from the store — built here from the real,
- *  already-shipped `supportersBySide` (A.1), so this is chain link 1 -> 2, not a stand-in for it. */
-function layoutInputFromState(state: CombatState): CombatLayoutInput {
-  const rowCount = state.skirmishes.length
-  const supportCounts: Record<CombatSide, number[]> = { viewer: [], opponent: [] }
-  for (let row = 0; row < rowCount; row++) {
-    const bySide = supportersBySide(state, row)
-    supportCounts.viewer.push(bySide.viewer.length)
-    supportCounts.opponent.push(bySide.opponent.length)
-  }
-  return { rowCount, supportCounts }
-}
-
-/** Chain link 2 -> 3, read straight off the live store. */
+/** Chain link 1 -> 2 -> 3: `combatModel.combatLayoutInput` (the real, shared derivation —
+ *  consolidated post-playtest from what used to be three independent local copies in
+ *  `CombatViewport.tsx`/`CombatDragGhost.tsx`/`CombatDragContext.tsx` plus a fourth mirror that used
+ *  to live right here) read straight off the live store, then fed to `combatSlots`. */
 function tableFromStore(): CombatSlotTable {
-  return combatSlots(layoutInputFromState(useCombatStore.getState()))
+  return combatSlots(combatLayoutInput(useCombatStore.getState()))
 }
 
 const of = (slots: CombatSlot[], side: CombatSide, kind: CombatSlot['kind']): CombatSlot[] =>
@@ -265,7 +253,7 @@ describe('D.4 acceptance: assigning a third supporter to the widest row (doc 04 
     useCombatStore.getState().openCombat(before)
     useCombatStore.getState().assignSupport('v-extra', 0)
 
-    const layoutInput = layoutInputFromState(useCombatStore.getState())
+    const layoutInput = combatLayoutInput(useCombatStore.getState())
     const table = combatSlots(layoutInput)
     const cardSlots = table.slots.filter(
       (s) => s.kind === 'standardCard' || s.kind === 'reinforcementCard',

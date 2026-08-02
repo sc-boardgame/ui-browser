@@ -64,7 +64,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { UnitModel } from '../../scene/map/tokens/UnitModel'
 import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
 import { useCombatStore } from '../../state/combatStore'
-import { supportersBySide } from '../../state/combatModel'
+import { combatLayoutInput } from '../../state/combatModel'
 import { useCombatDragStore } from './combatDragStore'
 import { getCombatPointer } from './combatDragPointer'
 import { getCombatPanX } from './combatPan'
@@ -76,14 +76,13 @@ import {
   nearestSlot,
 } from './combatSceneLayout'
 import { candidateSlotsFor } from './combatDrop'
-import type { CombatLayoutInput, CombatSide, CombatSlot, CombatState } from './combatTypes'
+import type { CombatSlot } from './combatTypes'
 
 export interface CombatDragGhostProps {
   /** `combatCameraDistance(rowCount)` — the inverse projection's second camera parameter. */
   distance: number
 }
 
-const LAYOUT_SIDES: readonly CombatSide[] = ['viewer', 'opponent']
 const NO_CANDIDATES: CombatSlot[] = []
 
 /** Defensive fallback for `unitModelFor`'s required `race` parameter, exercised only if the
@@ -91,23 +90,6 @@ const NO_CANDIDATES: CombatSlot[] = []
  *  reassignment, so this should be unreachable in practice, but `unitModelFor` needs SOME race and
  *  a guessed literal beats a thrown error (doc 03 §3.4's TOTAL philosophy, applied to store data). */
 const FALLBACK_RACE = 'terran'
-
-/**
- * The SAME `CombatLayoutInput` derivation `CombatViewport.tsx`'s own `useMemo` and
- * `CombatDragContext.tsx`'s `currentLayoutInput` each compute independently — `<CombatScene>`
- * passes this component only `distance` (not the table), so it is re-derived here too, this time
- * from a React subscription rather than `getState()` (this file runs INSIDE the tree, unlike the
- * window-listener controller).
- */
-function layoutInputFrom(state: CombatState): CombatLayoutInput {
-  const rowCount = state.skirmishes.length
-  const supportCounts: Record<CombatSide, number[]> = { viewer: [], opponent: [] }
-  for (let row = 0; row < rowCount; row++) {
-    const bySide = supportersBySide(state, row)
-    for (const side of LAYOUT_SIDES) supportCounts[side].push(bySide[side].length)
-  }
-  return { rowCount, supportCounts }
-}
 
 export function CombatDragGhost({ distance }: CombatDragGhostProps) {
   const dragging = useCombatDragStore((s) => s.dragging)
@@ -127,7 +109,7 @@ export function CombatDragGhost({ distance }: CombatDragGhostProps) {
   if (groupRef.current === null) groupRef.current = new Group()
   const ghostGroup = groupRef.current
 
-  const table = useMemo(() => combatSlots(layoutInputFrom(combat)), [combat])
+  const table = useMemo(() => combatSlots(combatLayoutInput(combat)), [combat])
   const candidates = useMemo(
     () => (payload ? candidateSlotsFor(payload, table) : NO_CANDIDATES),
     [payload, table],

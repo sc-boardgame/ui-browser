@@ -82,7 +82,7 @@ import * as THREE from 'three'
 import type { PlayerSummary } from '../../engine/types'
 import { cardBackArtFromHeroArt } from '../../state/cardBackArt'
 import { useCombatStore } from '../../state/combatStore'
-import { viewerBattleSide } from '../../state/combatModel'
+import { playerIdForSide, viewerBattleSide } from '../../state/combatModel'
 import { useGameStore } from '../../state/gameStore'
 import { playerColor } from '../../state/palette'
 import { CardMarker } from '../common/CardMarker'
@@ -93,7 +93,6 @@ import type {
   CombatSide,
   CombatSkirmish,
   CombatSlotTable,
-  CombatState,
 } from './combatTypes'
 
 export interface CombatCardSlotsProps {
@@ -205,18 +204,6 @@ function EmptyCardOutline({
 }
 
 /**
- * The opponent's `PlayerId` — mirrors `CombatHands.tsx`'s own `opponentPlayerId` VERBATIM in shape
- * (not imported: `combatModel.ts`, A.1's file, exports no player-id resolver, only
- * `viewerBattleSide`, and this file may not reach into `hud/combat/CombatHands.tsx`, C.3's file, for
- * a private helper). Same spectator fallback: a spectator sees the ATTACKER on the right/viewer
- * side, so the opponent — left — is the DEFENDER.
- */
-function opponentPlayerId(s: CombatState): string {
-  const rightSide = viewerBattleSide(s) ?? 'ATTACKER'
-  return rightSide === 'ATTACKER' ? s.defender : s.attacker
-}
-
-/**
  * Which `CombatCardPlacement` belongs to which SCREEN side, for one skirmish — the same
  * engine-axis-to-screen-axis bridge `combatModel.ts`'s `sideOfUnit`/`supportersBySide` apply to
  * units, applied here to a skirmish's two card placements instead. Not itself in `combatModel.ts`
@@ -237,7 +224,7 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
   const skirmishes = useCombatStore((s) => s.skirmishes)
   const viewerId = useCombatStore((s) => s.viewer)
   const rightBattleSide = useCombatStore((s) => viewerBattleSide(s) ?? 'ATTACKER')
-  const opponentId = useCombatStore((s) => opponentPlayerId(s))
+  const opponentId = useCombatStore((s) => playerIdForSide(s, 'opponent'))
   const catalogCards = useGameStore((s) => s.catalog.cards)
   const players = useGameStore((s) => s.players)
 

@@ -52,22 +52,9 @@ import { computeHandLayout, handContainerWidth, handCardHeight, handRestStep } f
 import { useCombatStore, selectHand } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
 import { cardBackArtFromHeroArt } from '../../state/cardBackArt'
-import type { CombatState } from './combatTypes'
-import { viewerBattleSide } from '../../state/combatModel'
+import { playerIdForSide } from '../../state/combatModel'
 import { COMBAT_HAND_CONFIG, combatHandMaxFanWidthPx } from './combatHandConfig'
 import './CombatHands.css'
-
-/**
- * The opponent's `PlayerId` — the one bridge from `combatStore`'s attacker/defender axis to
- * `gameStore.players` needed to look up their leader's card back. Mirrors `combatModel.ts`'s
- * `sideOfUnit` spectator fallback exactly (a spectator sees the ATTACKER on the right/viewer side,
- * so the opponent — left — is the DEFENDER) rather than importing a helper that doesn't exist there:
- * `combatModel.ts` is A.1's file and exports no player-id resolver, only `viewerBattleSide`.
- */
-function opponentPlayerId(s: CombatState): string {
-  const rightSide = viewerBattleSide(s) ?? 'ATTACKER'
-  return rightSide === 'ATTACKER' ? s.defender : s.attacker
-}
 
 /** Live viewport width, the same resize-tracked seam `CardHand.tsx`'s `useHandConfig` uses for the
  *  bottom bar's `handMaxFanWidthPx`. */
@@ -84,7 +71,7 @@ function useViewportWidth(): number {
 export function CombatHands() {
   const hand = useCombatStore((s) => selectHand(s))
   const opponentCount = useCombatStore((s) => s.hands.opponentCount)
-  const opponentId = useCombatStore((s) => opponentPlayerId(s))
+  const opponentId = useCombatStore((s) => playerIdForSide(s, 'opponent'))
   const opponentHeroArt = useGameStore((s) => s.players.find((p) => p.id === opponentId)?.heroArt)
   const opponentBackArt = cardBackArtFromHeroArt(opponentHeroArt)
 

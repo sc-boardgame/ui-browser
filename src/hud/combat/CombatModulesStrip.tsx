@@ -33,9 +33,9 @@
  * only `race`, so the leader is resolved from the side's actual PLAYER, the SAME
  * `gameStore.players` lookup + `leaderSlugFromHeroArt` path `CombatHands.tsx`/`CombatHeader.tsx`
  * already use for the opponent's card-back art / display name — real identity, not a guessed
- * race-default leader. `playerIdForSide` below is the same two-line `viewerBattleSide` derivation
- * those two files each re-author locally (`combatModel.ts` exports no player-id resolver, only
- * `viewerBattleSide` — doc 06 §2's spectator rule, re-derived per consumer on purpose).
+ * race-default leader, via `combatModel.ts`'s `playerIdForSide(s, side)` (doc 06 §2's spectator
+ * rule, consolidated post-playtest from what used to be a two-line function this file re-authored
+ * locally under the same name, generalized to both sides).
  *
  * ## Which modules?
  *
@@ -60,26 +60,13 @@ import { moduleMarkerArt, moduleMarkerFrontArt } from '../build/buildAssets'
 import { moduleBaseFrontCropRect } from '../build/moduleBaseFrontCrop'
 import { MODULE_DISPLAY_NAME, moduleMarkerFile } from '../build/moduleMarkerIcons'
 import type { ModuleType } from '../build/moduleMarkerIcons'
-import { viewerBattleSide } from '../../state/combatModel'
+import { playerIdForSide } from '../../state/combatModel'
 import { useCombatStore } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
 import { leaderSlugFromHeroArt } from '../../state/factions'
 import type { LeaderSlug } from '../../state/factions'
-import type { CombatSide, CombatState } from './combatTypes'
+import type { CombatSide } from './combatTypes'
 import './CombatModulesStrip.css'
-
-/**
- * The PlayerId that OWNS this screen `side`'s modules — the same `viewerBattleSide`-derived
- * two-line lookup `CombatHands.tsx`'s/`CombatHeader.tsx`'s own local `opponentPlayerId` each
- * re-author (`combatModel.ts` exports no player-id resolver). Generalized to either side here
- * because this strip, unlike those two, needs BOTH players' leader identities, not just the
- * opponent's.
- */
-function playerIdForSide(s: CombatState, side: CombatSide): string {
-  const rightBattleSide = viewerBattleSide(s) ?? 'ATTACKER' // spectator: attacker on the right (doc 06 §2)
-  const wantsAttacker = side === 'viewer' ? rightBattleSide === 'ATTACKER' : rightBattleSide === 'DEFENDER'
-  return wantsAttacker ? s.attacker : s.defender
-}
 
 /**
  * `(leaderSlug, race, type)` -> `{ file, src }`. `file === ''` is the MOD-BG-020 case (or an
