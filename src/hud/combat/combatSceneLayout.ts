@@ -230,7 +230,15 @@ export const CARD_GAP = 0.45
  *  > the standard→reinforcement centre distance inverts to **0.9575 on the left and 0.9575 on the
  *  > right**, two independent samples agreeing to four decimal places. Doc 03's 0.62 is 1.5× too
  *  > small. Unlike the card *boxes*' size (see `CARD_W`), a distance between two column centres is
- *  > exactly the kind of thing a rough positional mock is authoritative for. */
+ *  > exactly the kind of thing a rough positional mock is authoritative for.
+ *
+ *  > **CHECKED, not grown, after item 3's rotation fix (`cardHalf` below).** A landscape card's full
+ *  > width is `CARD_W * CARD_ASPECT` = 0.9256; two adjacent columns clash only if that exceeds
+ *  > `CARD_PITCH`. `0.96 − 0.9256 = 0.0344` — thin, but a real, positive gap, not an overlap
+ *  > (`combatSceneLayout.test.ts`'s "the two card columns do not overlap each other" asserts this
+ *  > directly, not via `CARD_W` alone). Growing it would move away from the one number in this file
+ *  > that is independently measured *twice* against the mock, to four decimal places, on no new
+ *  > evidence — so it is kept at 0.96. */
 export const CARD_PITCH = 0.96
 
 /** Card footprint across X. Depth is `CARD_W * CARD_ASPECT` — a card lies FLAT on the ground with
@@ -432,9 +440,17 @@ export function cardColumnX(maxSupportOnSide: number): number {
 /** How far out one side reaches, cards included — the outer edge of its reinforcement card. The
  *  battlefield's `halfExtentX` is the larger of the two sides' (doc 03 §5.1), and the ground plane
  *  is sized from it (doc 03 §6.1). Not exported: everything downstream reads `table.halfExtentX`,
- *  so there is exactly one number to be wrong. */
+ *  so there is exactly one number to be wrong.
+ *
+ *  > **CORRECTED (post-G.2 live-review fix): the trailing term was `+ CARD_W / 2`, the OLD portrait
+ *  > card's own X half-width. That was right when a card's X footprint WAS `CARD_W` (pre-item-3); now
+ *  > that a placed card lies landscape (`cardHalf` below), its true X half-width is
+ *  > `CARD_W * CARD_ASPECT / 2`, and the old formula undercounted every reinforcement card's outer
+ *  > edge by the difference (0.163) — `combatSceneLayout.test.ts`'s "halfExtentX reaches the outer
+ *  > edge of the outermost card" test, which measures the edge independently off `s.half[0]`, is what
+ *  > catches this if it regresses. */
 function sideHalfExtentX(maxSupportOnSide: number): number {
-  return cardColumnX(maxSupportOnSide) + CARD_PITCH + CARD_W / 2
+  return cardColumnX(maxSupportOnSide) + CARD_PITCH + (CARD_W * CARD_ASPECT) / 2
 }
 
 /** `halfExtentX` for a zero-row battle, so the ground/backdrop still have a sane size and
@@ -490,7 +506,15 @@ export function combatSlots(layout: CombatLayoutInput): CombatSlotTable {
     }
   }
 
-  const cardHalf: [number, number] = [CARD_W / 2, (CARD_W * CARD_ASPECT) / 2]
+  // > **CORRECTED (post-G.2 live-review fix — "the card slots for friendly combat cards are still
+  // > vertical").** This used to be `[CARD_W / 2, (CARD_W * CARD_ASPECT) / 2]` — portrait — left that
+  // > way when item 3 (doc 10 §2.3) put a ±90° in-plane spin on the RENDERED card but never revisited
+  // > this table, exactly the "known, deliberate deferral" doc 10 §2.3's own paragraph on this line
+  // > names. A card lying flat with its long axis spun into X reaches `CARD_W * CARD_ASPECT / 2`
+  // > across X and only `CARD_W / 2` across Z — the transpose of the old tuple — so this is now the
+  // > slot table's one and only footprint, matching the render, the drop hit test, the highlight ring
+  // > and the click target all at once (`sideHalfExtentX` above is corrected alongside it).
+  const cardHalf: [number, number] = [(CARD_W * CARD_ASPECT) / 2, CARD_W / 2]
   const unitHalf: [number, number] = [UNIT_SLOT_HALF, UNIT_SLOT_HALF]
   const slots: CombatSlot[] = []
 

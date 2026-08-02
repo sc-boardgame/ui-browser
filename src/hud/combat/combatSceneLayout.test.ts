@@ -574,6 +574,25 @@ describe('combatSlots (doc 03 §3)', () => {
     expect(agreedOn.every((s) => s.side === 'opponent' || s.row === 2)).toBe(true)
   })
 
+  it('a card slot\'s footprint is LANDSCAPE — wider across X than deep across Z — matching the rotated render (post-G.2 live-review fix)', () => {
+    // The maintainer found this live: "the card slots for friendly combat cards are still vertical."
+    // A placed card is rotated ±90° in-plane (item 3, doc 10 §2.3), so its WORLD footprint must be
+    // landscape too, or the drop hit test / highlight ring / click target all disagree with what's
+    // actually drawn. `CARD_ASPECT` > 1 (a portrait card is taller than wide), so a card slot's own
+    // `half[0]` (X) must exceed `half[1]` (Z) — the exact transpose of a unit slot, which is square.
+    const t = combatSlots(layout(1, [0], [0]))
+    for (const s of t.slots) {
+      if (s.kind === 'standardCard' || s.kind === 'reinforcementCard') {
+        expect(s.half[0]).toBeGreaterThan(s.half[1])
+        expect(s.half[0]).toBeCloseTo((CARD_W * CARD_ASPECT) / 2, 10)
+        expect(s.half[1]).toBeCloseTo(CARD_W / 2, 10)
+      } else {
+        // Unit slots (frontline/support) are unaffected by the card rotation fix — still square.
+        expect(s.half[0]).toBeCloseTo(s.half[1], 10)
+      }
+    }
+  })
+
   it('halfExtentX reaches the outer edge of the outermost card (doc 03 §5.1)', () => {
     for (const input of [
       layout(3, [0, 2, 4], [1, 1, 1]),
@@ -701,11 +720,24 @@ describe('geometry invariants that must survive the post-B.5 retune (doc 07 §8 
 
   it('a card lying flat does not bleed into the neighbouring row', () => {
     // This is what forced CARD_W and ROW_PITCH to move together; doc 03's 0.45 / 0.95 left 0.03.
+    //
+    // > **NOTE (post-G.2 live-review fix, item 3's rotation).** This bound is now CONSERVATIVE, not
+    // > tight: since a placed card lies landscape, its real Z depth is `CARD_W` (0.6), not
+    // > `CARD_W * CARD_ASPECT` (0.926) — row clearance actually IMPROVED once the card was rotated.
+    // > The stricter (portrait) bound is kept here rather than loosened, because this axis is the
+    // > vertical/depth fit H7 freezes this wave — `ROW_PITCH` does not move as a side effect of the
+    // > X/Z footprint fix, and this assertion still holds (0.926 < 1.05), just with more headroom
+    // > than it states.
     expect(CARD_W * CARD_ASPECT).toBeLessThan(ROW_PITCH)
   })
 
   it('the two card columns do not overlap each other', () => {
-    expect(CARD_W).toBeLessThan(CARD_PITCH)
+    // > **CORRECTED (post-G.2 live-review fix).** A placed card's real X-width is
+    // > `CARD_W * CARD_ASPECT` (landscape, item 3's rotation) — `CARD_W` alone was the pre-rotation
+    // > width and no longer bounds what actually sits between two adjacent card columns. Checked, not
+    // > grown: 0.96 - 0.9256 = 0.0344, thin but positive (see `CARD_PITCH`'s own comment for the full
+    // > arithmetic and why it was kept rather than widened).
+    expect(CARD_W * CARD_ASPECT).toBeLessThan(CARD_PITCH)
   })
 
   it('two adjacent unit footprints do not overlap, and the front line clears the dividing line', () => {

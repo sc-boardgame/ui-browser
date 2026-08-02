@@ -330,6 +330,81 @@ on a clean checkout, fixed mechanically, with `projectView.test.ts`'s two dual-s
 blocks flipped so the fixture is the NEW shape and the helper reshapes back to the OLD one. Measured
 after: **151 files / 3071 tests, all passing**; `npm run build` exit 0; `npm run lint` silent.
 
+**Iteration 7 is not summarized in this file's own running paragraph history below** — a gap in this
+file, not a claim that nothing happened. The work is real, merged (PR #37), and documented at
+[`ui-design/14-setup-phase.md`](./ui-design/14-setup-phase.md) and
+[`../agents/tasks/iteration7/acceptance-report.md`](../agents/tasks/iteration7/acceptance-report.md)
+(**170 files / 3433 tests** at its close). In one line: it moved four of the ten Setup-phase steps
+off the console and onto the board/HUD directly — a full-width faction-picker card row, a
+step-driven staging area shared by three features (planet/base placement, the z-axis route,
+starting forces), candidate-driven placement ghosts, and a compose-locally/submit-once
+starting-forces flow — plus a live-play rework after the repo owner played the merged build (a
+shared `hud/common/staging/StagingTile.tsx` real-3D-asset tile replacing text/`<img>` placeholders,
+a wheel-rotate gesture that cycles a dragged planet among the server's own offered candidates, and
+two rendering-defect fixes).
+
+**Iteration 8, part one** landed on top of Iteration 7's 170-files/3433-tests baseline: a
+full-screen **combat viewport** prototype (`src/hud/combat/**`, all new) — a modal with its own
+`<Canvas>` and fixed angled camera, real 3D unit models on a deterministic slot table
+(`combatSceneLayout.ts`, one module owning both the camera constants and a closed-form inverse
+projection, on the exact pattern `hud/build/stagingLayout.ts` established), placed combat/
+reinforcement cards, both players' hands, staging areas, an active-modules strip, staging→skirmish
+drag-and-drop with its own controller (joining neither `live/cameraRegistry.ts` nor
+`uiStore.dropTargets` — the camera is fixed and the slots are deterministic, so a second canvas
+registering with either would only risk redirecting the map's own drops), a `TopBar` debug menu (two
+example fixtures), and an x-axis pan rail for an overlong row. Built exactly like `src/hud/build/**`
+once was: client-local, no `BattleFrame` projected, no battle command submitted, nothing enforced
+beyond a layout constraint (a drag can only land where a slot exists). A live smoke run — the only
+one this feature ever got — found three real defects: the nearest row's units clipped at the feet
+because the camera fit had been solved against a plan doc's assumed band proportions rather than the
+shipped CSS's actual, viewport-height-dependent ones; a placed card rendered as an edge-on sliver
+because it silently ignored its own slot's width constant; and the console panel's z-index tier let
+the combat modal render on top of it. All three fixed; closed at **198 files / 3881 tests**,
+`npm run build`/`lint` clean (`test-audit.md`: 27 of ~29 acceptance lines ASSERTED, one WEAK — the
+battlefield's `pointer-events` CSS chain is untested — one MISSING — the staging panel double-
+rendered the dragged unit during its own drag).
+
+**Iteration 8, part two ("the flow rework")** landed on top of that: nine maintainer-requested
+changes after seeing part one rendered. Nothing is placed at battle-open any more; a phase-gated
+**six-turn** flow now drives placement — `ESTABLISH_SKIRMISHES` (the attacker pairs both front
+lines, a correction from a five-turn reading of the ask: `BattleDecider.java:729` refuses to let a
+player assign a unit he doesn't own, so there is no attacker-arranges-the-defender's-supporters
+step), `ASSIGN_SUPPORT` ×2 (attacker then defender), `PLACE_COMBAT_CARDS` ×2, `RESOLVE_SKIRMISHES`
+(the attacker clicks each row in any order — no dice, no comparison, no destruction; a click just
+flips that row's cards face up and dims it) — each turn closing on a Confirm button gated, never
+blocked, by a completeness check ported from the matching `BattleQuery` method with its file+line
+cited beside it. One local user drives both sides via a hot seat (`COMBAT_HOTSEAT`, a single boolean
+seam for the later real-server flip); `CombatState.viewer` never moves, only which side can act.
+Units placed opposite each other now actually face each other (a per-side rotation tuned to the
+majority reading of a raw-geometry measurement across 12 `.obj` models' forward axes — two of them,
+`wraith` and `sciencevessel`, measured the minority way and so face backwards once placed, a known,
+accepted, and explicitly out-of-scope-to-fix-here cost); cards lie flat and spin in-plane via an
+outer wrapper group, because `CardMarker`'s own Euler rotation order mirrors a card's face rather
+than spinning it 180° in-plane; a click or hover on any face-up card opens a prominent preview
+pinned below the staging band, hugging that side's own screen edge; the background is now full-bleed
+to the viewport (up to a 3.0 max aspect ratio — fine through 21:9, not guaranteed past it); cards
+lift 0.01 world units off the ground to dodge z-fighting; the grey bottom bar is gone, so the hands
+and modules strip float directly over the scene; only `AIR_SUPPORT` modules render; and a floating
+confirm/status bar (`CombatCommands.tsx`) replaced an attempted reuse of the already-shipped
+`live/hud/CommandsArea.tsx`, which turned out to be wrong on four independent counts (gated on live
+mode, imports forbidden to `hud/**` by the import-boundary test, explicitly excludes every
+`BattleFrame` command by name, and sits in the wrong CSS layer) — a documented sibling was built
+instead. Landed at **205 files / 4175 tests** (re-measured for this closing pass — matches the
+number already carried in the iteration's own plan README); `npm run build`/`lint` clean. Full
+as-built reference: [`ui-design/15-combat-viewport.md`](./ui-design/15-combat-viewport.md); the full
+deviation ledger (nine high-value items plus the complete `CORRECTION`-block catalogue) is
+[`../agents/tasks/iteration8/08-deviations.md`](../agents/tasks/iteration8/08-deviations.md).
+
+**Not verified live, stated plainly**: exactly one smoke run happened for this feature, early,
+against part one only, before the maintainer asked for smoke runs on it to stop — and even that
+run's three fixes were never re-confirmed against a fresh screenshot. **No live run at all covers
+part two.** The entire six-turn flow, the confirm bar, the card preview, units actually facing each
+other, cards lying flat and spinning in-plane, the full-bleed background, and the floating
+(no-background) hands/modules bands are verified by unit tests and arithmetic only — none of it has
+been seen rendered together in a running browser. A live acceptance pass (the part-one live-
+verification script, extended to walk all six turns) is outstanding and is the highest-value next
+step for this feature.
+
 ## What this project is
 
 `ui-browser` is a **visual + interaction prototype of the main screen** of a digital

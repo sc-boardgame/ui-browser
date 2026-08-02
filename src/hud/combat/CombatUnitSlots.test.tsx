@@ -309,6 +309,14 @@ describe('CombatUnitSlots — every position comes from the slot table (doc 07 �
 })
 
 describe('CombatUnitSlots — item 2: units face each other (doc 10 §2.2)', () => {
+  it('COMBAT_UNIT_FACING pins the measured +Z forward axis from the .obj models, not a doc-assumed value', () => {
+    // The .obj models' majority forward axis is +Z (confirmed by measurement in CombatUnitSlots.tsx's
+    // header), so the shipped constant must be -Math.PI / 2 to map (0,0,1) to the viewer's -X direction.
+    // An earlier plan doc wrongly assumed -Z and said +Math.PI / 2; that value is superseded.
+    // This anchor pins the real measurement so a future reader doesn't "correct" it back.
+    expect(COMBAT_UNIT_FACING).toBeCloseTo(-Math.PI / 2)
+  })
+
   it('a viewer unit and an opponent unit carry rotations that differ by exactly π, both derived from sideSign/COMBAT_UNIT_FACING', () => {
     const s = state({
       units: { [V_FRONT_0.id]: V_FRONT_0, [O_FRONT_0.id]: O_FRONT_0 },

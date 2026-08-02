@@ -440,6 +440,49 @@ render only, and `slot.half` continues to size both the quad's width and the dro
 does today. G.2 records the mismatch as a known, deliberate deferral in its commit message; a
 footprint re-derivation is a geometry milestone with a fit re-solve, not a rendering tweak.
 
+> ### ⚠ CORRECTION (post-G.2 live-review fix) — the deferral above shipped a visible defect; it is now
+> ### closed, narrowly, inside H7
+>
+> The maintainer found it by looking at the running app: *"The card slots for friendly combat cards
+> are still vertical!"* A viewer slot with nothing placed renders `EmptyCardOutline` — G.2 rotated the
+> **filled** card but never touched `EmptyCardOutline` (it drew straight from `slot.half` with no
+> rotation at all) nor `combatSceneLayout.ts`'s `cardHalf`, which is exactly the "known, deliberate
+> deferral" this section names. An opponent slot with nothing placed renders a card **back** instead
+> (doc 05 §3's honesty rule), which *is* rotated — so the defect was visible on the friendly side only,
+> and only once the wave-2 fixture stopped pre-placing every card (item 1), which is why G.2's own
+> tests (same WIDTH, never orientation) did not catch it.
+>
+> **The fix, both halves of it:**
+>
+> 1. `combatSceneLayout.ts`'s `cardHalf` (§2, ~line 493) is swapped to
+>    `[(CARD_W * CARD_ASPECT) / 2, CARD_W / 2]` — landscape, matching the rotated render exactly, as
+>    this section's own paragraph above already said it should be. `sideHalfExtentX` (§4) is corrected
+>    alongside it: its `+ CARD_W / 2` term reached the OLD portrait card's outer edge; it is now
+>    `+ (CARD_W * CARD_ASPECT) / 2`, the landscape card's real outer edge. Both are **X/Z footprint**
+>    changes — H7's box explicitly carves these out ("You MAY change the card's X/Z footprint") because
+>    the frozen five constants and `ROW_PITCH` govern vertical/depth framing, which reads `CARD_W` and
+>    `CARD_ASPECT` directly (never `cardHalf`/`halfExtentX`) and is therefore untouched by this swap —
+>    confirmed by grep, not assumed, and the whole suite (including the H7 band-fit block) stays green.
+> 2. `CARD_PITCH` (0.96) was **checked, not grown**. The two landscape cards' full width is
+>    `CARD_W * CARD_ASPECT` = 0.9256; `CARD_PITCH` (0.96) minus that is 0.0344 — thin, but a real,
+>    positive gap, not an overlap. Growing it would move away from the one number in this file's
+>    tuning surface that is independently measured twice against the mock to four decimal places, on
+>    no new evidence. Kept.
+> 3. `CombatCardSlots.tsx`'s render no longer computes `width={slot.half[0] * 2]}` as the illustrative
+>    snippet above shows — after step 1, `slot.half[0]` is the card's POST-rotation world X half-extent
+>    (0.463), not its pre-rotation local width (0.3), so that expression now feeds the WRONG axis into
+>    `CardMarker`. Both call sites (the filled-card wrapper and the now-rotated `EmptyCardOutline`)
+>    instead build from a new shared constant, `CARD_LOCAL_HALF` (`combatCardGeometry.ts`) — the card's
+>    local, pre-rotation half-extents, `[CARD_W / 2, CARD_W * CARD_ASPECT / 2]`, i.e. `cardHalf`'s own
+>    two components swapped back, since a ±90° in-plane rotation is exactly what swaps them. Both the
+>    outline and the filled card wrap their local shape in the identical
+>    `<group position={…} rotation={[0, cardSpin(side), 0]}>`, so the two are now provably coincident —
+>    same position, same rotation, same size — rather than merely same-width as G.2 left it.
+>
+> See `combatSceneLayout.ts`'s own inline comments on `cardHalf`/`sideHalfExtentX` and
+> `combatCardGeometry.ts`'s comment on `CARD_LOCAL_HALF` for the full arithmetic; `CombatCardSlots.tsx`
+> and `CombatCardSlots.test.tsx` carry the rendering-side fix and its strengthened orientation test.
+
 ---
 
 ### 2.4 Item 4 — the prominent card display · **G.5** (+ the trigger half in **G.2**)

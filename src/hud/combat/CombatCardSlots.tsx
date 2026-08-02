@@ -56,6 +56,25 @@
  * faction colour, mirroring `buildModels.tsx`'s technology branch (`fallbackColor={color}`) rather
  * than a hand-picked hex.
  *
+ * ## ⚠⚠ CORRECTION (post-G.2 live-review fix) — G.2's rotation missed the OUTLINE and the FOOTPRINT
+ *
+ * The maintainer, looking at the running app: *"The card slots for friendly combat cards are still
+ * vertical!"* G.2 (below) rotated the FILLED card but left two things portrait: `EmptyCardOutline`
+ * (this file) drew straight from `slot.position`/a local rectangle with no rotation at all, and
+ * `combatSceneLayout.ts`'s `cardHalf` — the frozen (H7) slot table's own footprint — was never
+ * revisited, exactly the "known, deliberate deferral" that section's own header used to record. A
+ * viewer slot with nothing placed renders the (unrotated) outline; an opponent slot with nothing
+ * placed renders a (rotated) card BACK instead (the honesty rule below), which is why the defect
+ * showed on the friendly side only, and only once wave 2's fixture stopped pre-placing every card.
+ *
+ * Both are now fixed: `cardHalf` is landscape (`combatSceneLayout.ts`'s own CORRECTION on that line),
+ * and `EmptyCardOutline` below is wrapped in the identical `<group position rotation={[0,
+ * cardSpin(side), 0]}>` the filled card uses, built from the SAME `CARD_LOCAL_HALF` constant
+ * (`combatCardGeometry.ts`) the filled card's own width now derives from — the outline and the filled
+ * card are therefore provably coincident (same position, same rotation, same size), not merely
+ * same-width as G.2's own test proved. See `CombatCardSlots.test.tsx`'s strengthened test and doc 10
+ * §2.3's own CORRECTION for the full arithmetic.
+ *
  * ## ⚠ CORRECTION (G.2, doc 10 §2.3/H8) — supersedes the "both sides use the same rotation" paragraph below
  *
  * The paragraph that used to live here (kept, struck through in spirit, replaced in fact) argued that
@@ -142,7 +161,7 @@ import { playerColor } from '../../state/palette'
 import { CardMarker } from '../common/CardMarker'
 import { combatCardFace } from './combatCardFace'
 import { useCombatCardPreviewStore } from './combatCardPreviewStore'
-import { CARD_PLANE_LIFT, cardSpin } from './combatCardGeometry'
+import { CARD_LOCAL_HALF, CARD_PLANE_LIFT, cardSpin } from './combatCardGeometry'
 import type {
   CombatBattleSide,
   CombatCardPlacement,
@@ -171,9 +190,21 @@ const EMPTY_CARD_OUTLINE_DASH = 0.08
 const EMPTY_CARD_OUTLINE_GAP = 0.06
 
 /**
- * A dashed rectangle lying flat on the ground at `position`, sized from the slot's own footprint
- * (`half`) — never a hand-picked size, so a retune of `CARD_W`/`CARD_ASPECT` in
+ * A dashed rectangle lying flat on the ground at `position`, sized from `CARD_LOCAL_HALF`
+ * (`combatCardGeometry.ts`) — never a hand-picked size, so a retune of `CARD_W`/`CARD_ASPECT` in
  * `combatSceneLayout.ts` resizes this outline automatically.
+ *
+ * ⚠ **CORRECTION (post-G.2 live-review fix, H8-shaped).** This used to draw its rectangle directly
+ * from `slot.half` with NO wrapper rotation — the exact defect the maintainer found live ("still
+ * vertical"). `slot.half` is now the card's POST-rotation WORLD footprint (`combatSceneLayout.ts`'s
+ * own CORRECTION), so drawing from it unrotated would in fact be doubly wrong today. Instead this
+ * mirrors `CardSlotMarker` below exactly: the LOCAL (pre-rotation) rectangle is built from the SAME
+ * `CARD_LOCAL_HALF` the filled card's width derives from, and an OUTER `<group position rotation={[0,
+ * cardSpin(side), 0]}>` — never `slot.half` — carries it to the slot's real, landscape footprint. That
+ * is what makes the two **provably coincident**: same position, same rotation, same size, derived
+ * from the same two constants rather than independently re-derived (H8's own trap: "a wrong sign
+ * gives an upside-down card that still passes a naive test" applies just as much to an outline that
+ * silently never rotates at all).
  *
  * `THREE.LineDashedMaterial` needs a per-vertex `lineDistance` attribute, which `THREE.Line`'s own
  * `computeLineDistances()` normally supplies — but that is an INSTANCE method on a mounted
@@ -188,12 +219,12 @@ const EMPTY_CARD_OUTLINE_GAP = 0.06
  */
 function EmptyCardOutline({
   position,
-  half,
+  side,
 }: {
   position: [number, number, number]
-  half: [number, number]
+  side: CombatSide
 }) {
-  const [hx, hz] = half
+  const [hx, hz] = CARD_LOCAL_HALF
 
   const geometry = useMemo(() => {
     const corners: [number, number][] = [
@@ -246,11 +277,12 @@ function EmptyCardOutline({
   )
 
   return (
-    <lineSegments
-      geometry={geometry}
-      material={material}
+    <group
       position={[position[0], position[1] + CARD_PLANE_LIFT, position[2]]}
-    />
+      rotation={[0, cardSpin(side), 0]}
+    >
+      <lineSegments geometry={geometry} material={material} />
+    </group>
   )
 }
 
@@ -344,16 +376,18 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
         const face = combatCardFace(slot.side, slotCardId, placement.faceUp)
 
         if (face === 'empty') {
-          return <EmptyCardOutline key={slot.id} position={slot.position} half={slot.half} />
+          return <EmptyCardOutline key={slot.id} position={slot.position} side={slot.side} />
         }
 
         const ownerId = slot.side === 'viewer' ? viewerId : opponentId
         const ownerPlayer = playerById.get(ownerId)
 
-        // Sized from the SAME `slot.half` `EmptyCardOutline` uses above — the live-smoke fix (see
-        // this file's header CORRECTION). `slot.half[0]` is a half-extent, so the full width is
-        // double it; never re-import `CARD_W` here, the slot table is the one source of truth.
-        const width = slot.half[0] * 2
+        // Sized from the SAME `CARD_LOCAL_HALF` the outline above builds its own local rectangle
+        // from (post-G.2 live-review fix; see this file's header CORRECTION). `slot.half[0] * 2` is
+        // NOT the right quantity here any more: after `combatSceneLayout.ts`'s footprint fix,
+        // `slot.half` is the card's POST-rotation WORLD extent, not the LOCAL width `CardMarker`
+        // needs before the outer `cardSpin` wrapper rotates it into place.
+        const width = CARD_LOCAL_HALF[0] * 2
 
         if (face === 'back') {
           // A card back has no identity to show — no onPointerOver/onPointerOut/onClick at all (item

@@ -184,6 +184,18 @@ describe('EMPTY_COMBAT_STATE / initial store', () => {
   it('starts closed', () => {
     expect(useCombatStore.getState().open).toBe(false)
   })
+
+  it('step cold-start is ESTABLISH_SKIRMISHES — a regression there would skip turn 1 silently', () => {
+    expect(EMPTY_COMBAT_STATE.step).toBe('ESTABLISH_SKIRMISHES')
+  })
+
+  it('awaiting cold-start is null', () => {
+    expect(EMPTY_COMBAT_STATE.awaiting).toBeNull()
+  })
+
+  it('resolvedRows cold-start is an empty array', () => {
+    expect(EMPTY_COMBAT_STATE.resolvedRows).toEqual([])
+  })
 })
 
 describe('openCombat / close', () => {
@@ -774,9 +786,38 @@ describe('H3 — selectStaging referential identity survives the wave-2 phase ac
     expect(selectStaging(afterSecondPair, 'viewer')).toBe(selectStaging(afterSecondPair, 'viewer'))
 
     useCombatStore.getState().confirmPhase()
-    const afterConfirm = useCombatStore.getState()
+    const afterFirstConfirm = useCombatStore.getState()
     // staging is untouched by confirmPhase -- same array, same resolved reference.
-    expect(selectStaging(afterConfirm, 'viewer')).toBe(selectStaging(afterSecondPair, 'viewer'))
+    expect(selectStaging(afterFirstConfirm, 'viewer')).toBe(selectStaging(afterSecondPair, 'viewer'))
+
+    // --- placeCombatCard: move to PLACE_COMBAT_CARDS and place a card ---
+    useCombatStore.getState().confirmPhase() // ASSIGN_SUPPORT attacker half
+    useCombatStore.getState().confirmPhase() // ASSIGN_SUPPORT defender half
+    const beforeCardPhase = useCombatStore.getState()
+    expect(beforeCardPhase.step).toBe('PLACE_COMBAT_CARDS')
+    useCombatStore.getState().placeCombatCard(77 as CardId, 0, 'standard')
+    const afterPlace = useCombatStore.getState()
+    // staging unchanged by placeCombatCard -- same resolved reference
+    expect(selectStaging(afterPlace, 'viewer')).toBe(selectStaging(beforeCardPhase, 'viewer'))
+    expect(selectStaging(afterPlace, 'viewer')).toBe(selectStaging(afterPlace, 'viewer'))
+
+    // --- unplaceCombatCard: remove the card ---
+    useCombatStore.getState().unplaceCombatCard(0, 'standard')
+    const afterUnplace = useCombatStore.getState()
+    // staging unchanged by unplaceCombatCard -- same resolved reference
+    expect(selectStaging(afterUnplace, 'viewer')).toBe(selectStaging(afterPlace, 'viewer'))
+    expect(selectStaging(afterUnplace, 'viewer')).toBe(selectStaging(afterUnplace, 'viewer'))
+
+    // --- resolveSkirmish: move to RESOLVE_SKIRMISHES and resolve a row ---
+    useCombatStore.getState().confirmPhase() // PLACE_COMBAT_CARDS first placer
+    useCombatStore.getState().confirmPhase() // PLACE_COMBAT_CARDS second placer
+    const beforeResolve = useCombatStore.getState()
+    expect(beforeResolve.step).toBe('RESOLVE_SKIRMISHES')
+    useCombatStore.getState().resolveSkirmish(0)
+    const afterResolve = useCombatStore.getState()
+    // staging unchanged by resolveSkirmish -- same resolved reference
+    expect(selectStaging(afterResolve, 'viewer')).toBe(selectStaging(beforeResolve, 'viewer'))
+    expect(selectStaging(afterResolve, 'viewer')).toBe(selectStaging(afterResolve, 'viewer'))
   })
 })
 

@@ -1,4 +1,5 @@
-import { sideSign } from './combatSceneLayout'
+import { CARD_ASPECT } from '../common/cardGeometry'
+import { CARD_W, sideSign } from './combatSceneLayout'
 import type { CombatSide } from './combatTypes'
 
 /**
@@ -24,3 +25,30 @@ export function cardSpin(side: CombatSide): number {
  * their WIDTHS drift — one constant, two call sites, provably in sync.
  */
 export const CARD_PLANE_LIFT = 0.01
+
+/**
+ * [post-G.2 live-review fix — "the card slots for friendly combat cards are still vertical", doc 10
+ * §2.3's CORRECTION] The card's LOCAL (pre-rotation) footprint half-extents, `[x, z]` — what
+ * `CardMarker`'s own flattened-but-unspun quad occupies BEFORE the outer `cardSpin(side)` rotation
+ * swaps the axes. A ±90° in-plane rotation swaps X and Z extents, so this is deliberately the SWAPPED
+ * pair of `combatSceneLayout.ts`'s `cardHalf` (the POST-rotation WORLD footprint that `slot.half`
+ * carries, and that the drop hit test / highlight ring / click target all read):
+ *
+ * ```
+ * cardHalf         = [CARD_W * CARD_ASPECT / 2, CARD_W / 2]   // world, post-rotation
+ * CARD_LOCAL_HALF   = [CARD_W / 2, CARD_W * CARD_ASPECT / 2]   // local, pre-rotation
+ * ```
+ *
+ * Matches `CardMarker`'s own width/height derivation exactly: `width` is the LOCAL X extent fed into
+ * `<planeGeometry>`, and `height = width / aspect` converges on `width * CARD_ASPECT` once the real
+ * texture loads (`CardMarker.tsx`'s own header measured this to four decimal places) — i.e. the local
+ * quad is `CARD_W` wide and `CARD_W * CARD_ASPECT` tall, portrait, precisely this tuple.
+ *
+ * Exported so `CombatCardSlots.tsx`'s filled-card wrapper (`CardSlotMarker`'s `width`) and its
+ * empty-slot outline (`EmptyCardOutline`'s rectangle) build from the SAME two numbers, wrapped in the
+ * SAME `rotation={[0, cardSpin(side), 0]}` outer group — so the two can never independently drift the
+ * way they did before this fix (the outline used `slot.half` directly with no rotation at all; the
+ * filled card is now the only thing that needs an axis conversion, and both share this constant so a
+ * future retune of `CARD_W`/`CARD_ASPECT` cannot desync them again).
+ */
+export const CARD_LOCAL_HALF: [number, number] = [CARD_W / 2, (CARD_W * CARD_ASPECT) / 2]

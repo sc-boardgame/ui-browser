@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { cardSpin, CARD_PLANE_LIFT } from './combatCardGeometry'
-import { sideSign } from './combatSceneLayout'
+import { CARD_ASPECT } from '../common/cardGeometry'
+import { CARD_LOCAL_HALF, cardSpin, CARD_PLANE_LIFT } from './combatCardGeometry'
+import { CARD_W, combatSlots, sideSign } from './combatSceneLayout'
 
 describe('combatCardGeometry', () => {
   describe('cardSpin(side)', () => {
@@ -29,6 +30,27 @@ describe('combatCardGeometry', () => {
     it('is a small positive offset to prevent z-fighting with the ground plane', () => {
       expect(CARD_PLANE_LIFT).toBe(0.01)
       expect(CARD_PLANE_LIFT).toBeGreaterThan(0)
+    })
+  })
+
+  describe('CARD_LOCAL_HALF (post-G.2 live-review fix)', () => {
+    it('is the PORTRAIT [CARD_W / 2, CARD_W * CARD_ASPECT / 2] pair — CardMarker\'s own pre-rotation shape', () => {
+      expect(CARD_LOCAL_HALF[0]).toBeCloseTo(CARD_W / 2)
+      expect(CARD_LOCAL_HALF[1]).toBeCloseTo((CARD_W * CARD_ASPECT) / 2)
+    })
+
+    it('swapped, equals a real slot table\'s own `half` exactly — cannot independently drift from combatSceneLayout.ts\'s cardHalf', () => {
+      // `combatSceneLayout.ts`'s `cardHalf` is private (not exported); this cross-checks the two
+      // constants can never desync by reading the WORLD footprint back off a real `combatSlots()`
+      // table, the same thing the drop hit test / highlight ring / click target all consume.
+      const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+      const cardSlot = table.slots.find((s) => s.kind === 'standardCard')
+      if (!cardSlot) throw new Error('test fixture bug: no standardCard slot')
+      expect(cardSlot.half[0]).toBeCloseTo(CARD_LOCAL_HALF[1])
+      expect(cardSlot.half[1]).toBeCloseTo(CARD_LOCAL_HALF[0])
+      // ...and the world footprint is landscape (wider across X than deep across Z) — the whole
+      // point of the fix ("the card slots for friendly combat cards are still vertical").
+      expect(cardSlot.half[0]).toBeGreaterThan(cardSlot.half[1])
     })
   })
 })

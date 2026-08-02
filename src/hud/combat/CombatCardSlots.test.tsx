@@ -22,6 +22,21 @@
  * rendered card slot," exactly as before; `innerGroupOf()` reaches one level deeper for the
  * `CardMarker`-specific assertions (H8's regression guard).
  *
+ * ## ⚠ CORRECTION (post-G.2 live-review fix) — `EmptyCardOutline` now shares that SAME shape
+ *
+ * The maintainer found G.2's gap live: an empty slot's `<lineSegments>` used to sit directly at the
+ * top level with no wrapper and no rotation at all — "still vertical." It is now wrapped in the
+ * IDENTICAL outer `<group position rotation=[0, cardSpin(side), 0]>` a filled slot uses, so `groups()`
+ * below now returns BOTH kinds — one top-level `<group>` per rendered card slot, filled or empty,
+ * always. `isFilledCard()`/`isEmptyOutline()` tell them apart (a filled wrapper's only child is
+ * `CardMarker`'s own inner `<group>` containing a `<mesh>`; an empty wrapper's only child is a bare
+ * `<lineSegments>`) — every test below that used to count `groups()` and `lineSegs()` separately as
+ * "filled" vs "empty" now filters `groups()` by one of these two instead; `lineSegs()` (an
+ * ANY-DEPTH `querySelectorAll`) still finds the same 4 elements it always did, just one level deeper,
+ * but no longer carries a usable `position` attribute of its own — that moved to the wrapper, exactly
+ * as `CardMarker`'s inner group already worked for a filled slot, so every position read on an EMPTY
+ * slot below now reads the wrapper `<group>`'s `position`, not the `<lineSegments>`'s.
+ *
  * Uses the SAME plain-`react-dom` mounting trick `CombatBackdrop.test.tsx`/`CardMarker.test.tsx`
  * already established: neither `CombatCardSlots` nor anything it renders (`CardMarker`, the local
  * `EmptyCardOutline`) calls a `@react-three/fiber` hook, so a real `<Canvas>` is unnecessary — plain
@@ -46,7 +61,7 @@ import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
 import { useCombatCardPreviewStore } from './combatCardPreviewStore'
 import { combatSlots, sideSign } from './combatSceneLayout'
-import { CARD_PLANE_LIFT, cardSpin } from './combatCardGeometry'
+import { CARD_LOCAL_HALF, CARD_PLANE_LIFT, cardSpin } from './combatCardGeometry'
 import { CombatCardSlots } from './CombatCardSlots'
 import type {
   CombatCardPlacement,
@@ -104,14 +119,20 @@ function mount(table: CombatSlotTable): void {
   })
 }
 
-// TOP-LEVEL `<group>`s only — one per rendered card slot (the outer H8 wrapper for a filled slot).
-// `CardMarker`'s own inner `<group>` is nested one level inside and is never returned here; use
-// `innerGroupOf()` for that.
+// TOP-LEVEL `<group>`s only — one per rendered card slot, filled OR empty (post-G.2 live-review fix:
+// the two now share the identical outer wrapper shape). `CardMarker`'s own inner `<group>` (filled
+// slots) / the bare `<lineSegments>` (empty slots) are nested one level inside and are never returned
+// here; use `innerGroupOf()`/`isFilledCard()`/`isEmptyOutline()` to reach past this level.
 const groups = () =>
   Array.from(container.children).filter((el) => el.tagName.toLowerCase() === 'group')
 const lineSegs = () => Array.from(container.querySelectorAll('linesegments'))
 
-/** `CardMarker`'s own group, nested one level inside an outer wrapper `<group>`. */
+/** A FILLED slot's wrapper contains `CardMarker`'s own inner `<group>` > `<mesh>`. */
+const isFilledCard = (el: Element) => el.querySelector('mesh') !== null
+/** An EMPTY slot's wrapper contains the dashed `<lineSegments>` directly — no inner group, no mesh. */
+const isEmptyOutline = (el: Element) => el.querySelector('linesegments') !== null
+
+/** `CardMarker`'s own group, nested one level inside a FILLED slot's outer wrapper `<group>`. */
 function innerGroupOf(outer: Element): Element {
   const inner = outer.querySelector('group')
   if (!inner) throw new Error('test fixture bug: no inner CardMarker <group> found')
@@ -176,14 +197,16 @@ describe('CombatCardSlots — only card slots render (frontline/support ignored)
     }
     useCombatStore.setState(battle([sk]))
     mount(table)
-    expect(groups().length + lineSegs().length).toBe(4) // 2 sides * (standard + reinforcement)
+    // Every card slot (empty or filled) is one top-level wrapper `<group>` now (post-G.2 fix).
+    expect(groups().length).toBe(4) // 2 sides * (standard + reinforcement)
   })
 
   it('an empty table (rowCount 0) renders nothing and does not throw', () => {
     const table = combatSlots({ rowCount: 0, supportCounts: { viewer: [], opponent: [] } })
     useCombatStore.setState(battle([]))
     expect(() => mount(table)).not.toThrow()
-    expect(groups().length + lineSegs().length).toBe(0)
+    expect(groups().length).toBe(0)
+    expect(lineSegs().length).toBe(0)
   })
 
   it('does not throw when skirmishes is shorter than the table rowCount (defensive)', () => {
@@ -230,10 +253,12 @@ describe('CombatCardSlots — the full 3-state table, both sides, positioned fro
     })
   })
 
-  it('renders 8 face-up-or-back cards (groups) and 4 empty outlines (lineSegments) — matching the fixture exactly', () => {
+  it('renders 8 face-up-or-back cards and 4 empty outlines — matching the fixture exactly, and every card slot is exactly one top-level wrapper group', () => {
     mount(table)
-    expect(groups().length).toBe(8)
-    expect(lineSegs().length).toBe(4)
+    expect(groups().length).toBe(12) // post-G.2 fix: filled AND empty are top-level wrapper groups now
+    expect(groups().filter(isFilledCard)).toHaveLength(8)
+    expect(groups().filter(isEmptyOutline)).toHaveLength(4)
+    expect(lineSegs().length).toBe(4) // still findable, just one level deeper than before
   })
 
   it('every empty slot sits at its OWN slot-table position (row0-viewer-reinf, row1-viewer-standard, row1-viewer-reinf, row2-viewer-reinf)', () => {
@@ -244,7 +269,12 @@ describe('CombatCardSlots — the full 3-state table, both sides, positioned fro
       slotFor(table, 1, 'viewer', 'reinforcementCard'),
       slotFor(table, 2, 'viewer', 'reinforcementCard'),
     ]
-    const renderedPositions = lineSegs().map((el) => floats(el.getAttribute('position')))
+    // Positions now live on the outline's OUTER wrapper `<group>` (post-G.2 fix) — the
+    // `<lineSegments>` itself no longer carries one, mirroring how a filled slot's `<CardMarker>`
+    // inner group never carried one either.
+    const renderedPositions = groups()
+      .filter(isEmptyOutline)
+      .map((el) => floats(el.getAttribute('position')))
     for (const slot of expectedEmpty) {
       const match = renderedPositions.find(
         ([x, , z]) => Math.abs(x - slot.position[0]) < 1e-6 && Math.abs(z - slot.position[2]) < 1e-6,
@@ -265,7 +295,9 @@ describe('CombatCardSlots — the full 3-state table, both sides, positioned fro
       slotFor(table, 2, 'opponent', 'reinforcementCard'),
       slotFor(table, 2, 'viewer', 'standardCard'),
     ]
-    const renderedPositions = groups().map((el) => floats(el.getAttribute('position')))
+    const renderedPositions = groups()
+      .filter(isFilledCard)
+      .map((el) => floats(el.getAttribute('position')))
     for (const slot of expectedCard) {
       const match = renderedPositions.find(
         ([x, y, z]) =>
@@ -346,9 +378,51 @@ describe('CombatCardSlots — the full 3-state table, both sides, positioned fro
     }
   })
 
+  it('an EMPTY outline carries the SAME in-plane rotation as a filled card on the same side — provably coincident, not just same-width (post-G.2 live-review fix)', () => {
+    mount(table)
+    // Row 0 viewer standard is FILLED (face-up CARD_V0); row 0 viewer reinforcement is EMPTY — same
+    // row, same side, one of each state. If the outline and the filled card ever independently
+    // derive their rotation, this is where they'd disagree.
+    const filledViewerSlot = slotFor(table, 0, 'viewer', 'standardCard')
+    const emptyViewerSlot = slotFor(table, 0, 'viewer', 'reinforcementCard')
+    const byXZ = (x0: number, z0: number) =>
+      groups().find((el) => {
+        const [x, , z] = floats(el.getAttribute('position'))
+        return Math.abs(x - x0) < 1e-6 && Math.abs(z - z0) < 1e-6
+      })
+    const filledGroup = byXZ(filledViewerSlot.position[0], filledViewerSlot.position[2])
+    const emptyGroup = byXZ(emptyViewerSlot.position[0], emptyViewerSlot.position[2])
+    expect(filledGroup, 'no wrapper found at the filled viewer slot').toBeDefined()
+    expect(emptyGroup, 'no wrapper found at the empty viewer slot').toBeDefined()
+    expect(isFilledCard(filledGroup!)).toBe(true)
+    expect(isEmptyOutline(emptyGroup!)).toBe(true)
+
+    const filledRotation = floats(filledGroup!.getAttribute('rotation'))
+    const emptyRotation = floats(emptyGroup!.getAttribute('rotation'))
+    // SAME orientation — both derive `cardSpin('viewer')`, never re-derived independently.
+    expect(emptyRotation[0]).toBe(0)
+    expect(emptyRotation[1]).toBeCloseTo(cardSpin('viewer'))
+    expect(emptyRotation[2]).toBe(0)
+    expect(emptyRotation[1]).toBeCloseTo(filledRotation[1])
+
+    // Every other viewer-side empty outline in this fixture (row1 standard/reinforcement, row2
+    // reinforcement) carries the identical rotation too — not just the one this test happened to pick.
+    const otherEmptySlots = [
+      slotFor(table, 1, 'viewer', 'standardCard'),
+      slotFor(table, 1, 'viewer', 'reinforcementCard'),
+      slotFor(table, 2, 'viewer', 'reinforcementCard'),
+    ]
+    for (const slot of otherEmptySlots) {
+      const g = byXZ(slot.position[0], slot.position[2])
+      expect(g, `no wrapper found at ${slot.id}`).toBeDefined()
+      expect(isEmptyOutline(g!)).toBe(true)
+      expect(floats(g!.getAttribute('rotation'))[1]).toBeCloseTo(cardSpin('viewer'))
+    }
+  })
+
   it('reuses the real <CardMarker> (group > group > mesh > planeGeometry), never a hand-rolled equivalent (H4)', () => {
     mount(table)
-    for (const g of groups()) {
+    for (const g of groups().filter(isFilledCard)) {
       expect(g.querySelector('mesh')).not.toBeNull()
       expect(g.querySelector('planegeometry')).not.toBeNull()
     }
@@ -370,11 +444,15 @@ describe('CombatCardSlots — the full 3-state table, both sides, positioned fro
 
     // Same slot, empty this time (a different row's viewer reinforcement is null in this fixture) —
     // confirms the outline uses the SAME lift constant, so it can never drift from the filled card.
+    // The position now lives on the outline's own OUTER wrapper `<group>` (post-G.2 fix), not on the
+    // `<lineSegments>` it contains — the same place the filled card's position lives.
     const emptySlot = slotFor(table, 0, 'viewer', 'reinforcementCard')
-    const outline = lineSegs().find((el) => {
-      const [x, , z] = floats(el.getAttribute('position'))
-      return Math.abs(x - emptySlot.position[0]) < 1e-6 && Math.abs(z - emptySlot.position[2]) < 1e-6
-    })
+    const outline = groups()
+      .filter(isEmptyOutline)
+      .find((el) => {
+        const [x, , z] = floats(el.getAttribute('position'))
+        return Math.abs(x - emptySlot.position[0]) < 1e-6 && Math.abs(z - emptySlot.position[2]) < 1e-6
+      })
     expect(outline).toBeDefined()
     const [, outlineY] = floats(outline!.getAttribute('position'))
     expect(outlineY).toBeCloseTo(cardY)
@@ -488,8 +566,10 @@ describe('CombatCardSlots — ⭐ THE HONESTY RULE, end to end (doc 05 §3, doc 
       const opponentStandard = slotFor(table, 0, 'opponent', 'standardCard')
       const opponentReinforcement = slotFor(table, 0, 'opponent', 'reinforcementCard')
 
-      // No lineSegments (empty outline) at either opponent slot's position.
-      const emptyXs = lineSegs().map((el) => floats(el.getAttribute('position'))[0])
+      // No empty-outline wrapper at either opponent slot's position.
+      const emptyXs = groups()
+        .filter(isEmptyOutline)
+        .map((el) => floats(el.getAttribute('position'))[0])
       expect(emptyXs).not.toContain(opponentStandard.position[0])
       expect(emptyXs).not.toContain(opponentReinforcement.position[0])
 
@@ -586,22 +666,33 @@ describe('CombatCardSlots — face-up art resolution (doc 05 §3)', () => {
 
     expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(CARD_O1, 'x').art)).toBe(true)
     const opponentStandard = slotFor(table, 0, 'opponent', 'standardCard')
-    const emptyXs = lineSegs().map((el) => floats(el.getAttribute('position'))[0])
+    const emptyXs = groups()
+      .filter(isEmptyOutline)
+      .map((el) => floats(el.getAttribute('position'))[0])
     expect(emptyXs).not.toContain(opponentStandard.position[0])
   })
 })
 
-describe('CombatCardSlots — a filled card is sized from the SAME slot table as the empty outline (live-smoke fix)', () => {
-  // Regression coverage for the defect the coordinator's live smoke run + geometry retune found:
-  // a placed card used to size itself from `CardMarker`'s own private `CARD_MARKER_WIDTH`,
-  // ignoring `slot.half`/`CARD_W` entirely, while `EmptyCardOutline` (same file) sized itself
-  // correctly from `slot.half` — so an empty and a filled slot in the same column rendered at
-  // different sizes. `<CardMarker>` now takes an explicit `width` prop; this proves BOTH render
-  // paths in this file compute the identical width for the identical slot.
+describe('CombatCardSlots — an empty outline and a filled card are PROVABLY COINCIDENT (post-G.2 live-review fix)', () => {
+  // Regression coverage for TWO defects, found in two different ways:
+  //  - C.2's live smoke run: a placed card ignored `slot.half`/`CARD_W` entirely, sizing itself from
+  //    `CardMarker`'s own private `CARD_MARKER_WIDTH`, while `EmptyCardOutline` sized itself correctly
+  //    — an empty and a filled slot in the same column rendered at different SIZES. Fixed by G.2
+  //    (`width` prop), and this block used to test only that.
+  //  - The maintainer, looking at the running app, post-G.2: "the card slots for friendly combat
+  //    cards are still vertical" — G.2 rotated the filled card but never rotated `EmptyCardOutline`,
+  //    so the two now had the same SIZE but different ORIENTATION. This block is strengthened to
+  //    prove position, rotation AND size all agree — not size alone, which is exactly the gap that
+  //    let the second defect ship past the first fix's own test.
 
-  it('an empty outline and a filled card at the SAME slot are exactly the same width (2 * slot.half[0])', () => {
+  it('an empty outline and a filled card at the SAME slot render the SAME position, rotation and width', () => {
     const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
     const slot = slotFor(table, 0, 'viewer', 'standardCard')
+    const findGroupAt = (pos: readonly [number, number, number]) =>
+      groups().find((el) => {
+        const [x, , z] = floats(el.getAttribute('position'))
+        return Math.abs(x - pos[0]) < 1e-6 && Math.abs(z - pos[2]) < 1e-6
+      })
 
     // Render 1: the slot empty (standard === null) -> EmptyCardOutline.
     const emptySk: CombatSkirmish = {
@@ -613,14 +704,11 @@ describe('CombatCardSlots — a filled card is sized from the SAME slot table as
     }
     useCombatStore.setState(battle([emptySk]))
     mount(table)
-    const outline = lineSegs()[0]
-    expect(outline).toBeDefined()
-    // EmptyCardOutline's rectangle spans from -slot.half[0] to +slot.half[0] around its own
-    // position (see this file's `EmptyCardOutline`) — i.e. its own footprint width is
-    // `2 * slot.half[0]`, independent of how CardMarker computes its own width. Asserted here via
-    // the same `slot.half` this test also feeds the filled-card render below, so both branches are
-    // checked against ONE shared value.
-    const emptyWidth = slot.half[0] * 2
+    const emptyGroup = findGroupAt(slot.position)
+    expect(emptyGroup, 'no wrapper found at the empty slot').toBeDefined()
+    expect(isEmptyOutline(emptyGroup!)).toBe(true)
+    const emptyPosition = floats(emptyGroup!.getAttribute('position'))
+    const emptyRotation = floats(emptyGroup!.getAttribute('rotation'))
     act(() => root!.unmount())
     root = null
 
@@ -635,15 +723,30 @@ describe('CombatCardSlots — a filled card is sized from the SAME slot table as
     useCombatStore.setState(battle([filledSk]))
     useGameStore.setState({ players: [player('p-defender', '/assets/heroes/arcturusmengsk.png', 0)] })
     mount(table)
+    const filledGroup = findGroupAt(slot.position)
+    expect(filledGroup, 'no wrapper found at the filled slot').toBeDefined()
+    expect(isFilledCard(filledGroup!)).toBe(true)
+    const filledPosition = floats(filledGroup!.getAttribute('position'))
+    const filledRotation = floats(filledGroup!.getAttribute('rotation'))
+
+    // SAME position — both derive `slot.position` (+ CARD_PLANE_LIFT), never a per-state literal.
+    expect(filledPosition[0]).toBeCloseTo(emptyPosition[0])
+    expect(filledPosition[1]).toBeCloseTo(emptyPosition[1])
+    expect(filledPosition[2]).toBeCloseTo(emptyPosition[2])
+    // SAME orientation — both derive `cardSpin(slot.side)`, never re-derived independently. This is
+    // exactly the assertion G.2's own "same size" test never made, which is the gap that shipped.
+    expect(filledRotation[1]).toBeCloseTo(emptyRotation[1])
+    expect(filledRotation[1]).toBeCloseTo(cardSpin('viewer'))
+
+    // SAME size — CardMarker's LOCAL (pre-rotation) width is `CARD_LOCAL_HALF[0] * 2`, the identical
+    // constant `EmptyCardOutline` builds its own local rectangle from (`combatCardGeometry.ts`).
     const plane = container.querySelector('planegeometry')
     expect(plane).not.toBeNull()
     const [filledWidth] = floats(plane!.getAttribute('args'))
-
-    expect(filledWidth).toBeCloseTo(emptyWidth)
-    expect(filledWidth).toBeCloseTo(slot.half[0] * 2)
+    expect(filledWidth).toBeCloseTo(CARD_LOCAL_HALF[0] * 2)
   })
 
-  it('CardMarker receives width = slot.half[0] * 2 on every card slot, both states, both sides', () => {
+  it('CardMarker receives width = CARD_LOCAL_HALF[0] * 2 on every card slot, both states, both sides', () => {
     const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } })
     const sk: CombatSkirmish = {
       attackerUnit: 'o-u0',
@@ -663,12 +766,25 @@ describe('CombatCardSlots — a filled card is sized from the SAME slot table as
     const planeWidths = Array.from(container.querySelectorAll('planegeometry')).map(
       (el) => floats(el.getAttribute('args'))[0],
     )
-    // All four card slots (opponent standard/reinforcement, viewer standard/reinforcement) share
-    // the same `CARD_W`-derived footprint width regardless of side or face state.
+    // All four card slots (opponent standard/reinforcement, viewer standard/reinforcement) share the
+    // same `CARD_LOCAL_HALF`-derived footprint width regardless of side or face state — `slot.half[0]`
+    // is NOT this value any more (it is the POST-rotation world extent, which differs by side... no,
+    // by axis — see `combatSceneLayout.ts`'s CORRECTION on `cardHalf`).
     expect(planeWidths.length).toBe(4)
-    const expectedWidth = slotFor(table, 0, 'viewer', 'standardCard').half[0] * 2
+    const expectedWidth = CARD_LOCAL_HALF[0] * 2
     for (const w of planeWidths) {
       expect(w).toBeCloseTo(expectedWidth)
     }
+  })
+
+  it('the rendered filled-card width, doubled onto the OTHER axis, equals the slot table\'s own post-rotation footprint (cross-check against combatSceneLayout.ts)', () => {
+    // `CARD_LOCAL_HALF` (combatCardGeometry.ts) and `cardHalf` (combatSceneLayout.ts, private) are
+    // independently declared in two frozen-vs-owned files; this proves they cannot drift apart: the
+    // LOCAL half-extents, swapped, must equal the real slot table's WORLD half-extents exactly.
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const slot = slotFor(table, 0, 'viewer', 'standardCard')
+    const swapped: [number, number] = [CARD_LOCAL_HALF[1], CARD_LOCAL_HALF[0]]
+    expect(swapped[0]).toBeCloseTo(slot.half[0])
+    expect(swapped[1]).toBeCloseTo(slot.half[1])
   })
 })

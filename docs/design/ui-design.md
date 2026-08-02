@@ -45,7 +45,18 @@ gesture that cycles the dragged planet among the server's own offered candidates
 cell (never a client-computed angle); and fixed two rendering defects (an invisible half-placed
 z-axis marker, an over-transparent provisional starting-forces token) reported from live play — see
 §14's own account and the closing pass's
-[acceptance report](../agents/tasks/iteration7/acceptance-report.md). This document
+[acceptance report](../agents/tasks/iteration7/acceptance-report.md). **Iteration 8** then built a
+full-screen **combat viewport** prototype (`src/hud/combat/`, all new, client-local exactly as
+`src/hud/build/` once was) in two waves — part one ("the board": modal, fixed camera, deterministic
+slot table, staging→skirmish drag-and-drop, a `TopBar` debug entry) and part two ("the flow rework":
+a phase-gated six-turn placement flow with a hot seat, units facing each other, a card hover/click
+preview, and a full-bleed floating layout) — per
+[`../agents/tasks/iteration8/README.md`](../agents/tasks/iteration8/README.md); see
+[§15](./ui-design/15-combat-viewport.md). Only one live smoke run ever covered this feature (part
+one only, three defects found and fixed, never re-confirmed on screen); part two is verified by
+tests and arithmetic only — see §15.9 and
+[`../agents/tasks/iteration8/08-deviations.md`](../agents/tasks/iteration8/08-deviations.md) for the
+full account. This document
 describes what actually exists in `src/`, verified by reading the code — not the original plan. For
 the Iteration-0 plan this was originally built from, see
 [`../agents/tasks/implementation-init/`](../agents/tasks/implementation-init/README.md) (superseded
@@ -134,6 +145,7 @@ The rest of this document lives in [`ui-design/`](./ui-design/), one file per se
 | 12 | [`12-live-map.md`](./ui-design/12-live-map.md) | The hookup-Phase-3 live map (`src/live/`): the wire→UI projection layer, session unification & live mode, the gesture→command bridge, the confirm handoff, live-mode policies on existing surfaces, the import-boundary architecture, tests, and deviations from the plan |
 | 13 | [`13-build-modal.md`](./ui-design/13-build-modal.md) | The build modal (`src/hud/build/`): live build data in the catalog, the coordinated Building + Parking-space modals, the composition/cost data model, 3D model resolution, the cross-portal drag-and-drop, and the asset pipeline additions |
 | 14 | [`14-setup-phase.md`](./ui-design/14-setup-phase.md) | The Setup phase (`src/hud/setup/`, `src/hud/common/staging/`, `src/live/setup*`, `src/scene/map/SetupPlacementLayer.tsx`/`SetupCarriedPiece.tsx`): the ten `SetupStep`s and the legal-set turn signal, the faction picker (and its `CHOOSE_FACTIONS`-timing widening), the step-driven staging area built on the shared `StagingTile` real-asset renderer, candidate-driven planet/base placement ghosts with wheel-rotate cycling, the z-axis two-stage gesture, compose-locally starting forces, and the shared `resolveSceneDropTarget` extraction |
+| 15 | [`15-combat-viewport.md`](./ui-design/15-combat-viewport.md) | The combat viewport (`src/hud/combat/`, a full-screen client-local prototype): the modal shell and five bands, the fixed camera + deterministic slot table, the six-turn phase machine and hot seat, the two-payload drag stream, the card hover/click preview, the debug fixtures/entry point, and what has (and has not) been verified live |
 
 Each split file cross-references others by section number (e.g. "§4.4") — the number matches the
 file's own leading digit, so §4.4 is always in `04-map-viewport.md`.
