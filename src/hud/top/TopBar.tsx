@@ -23,9 +23,42 @@
  * regions of the top strip stay click/drag-through to the map underneath; only the
  * phase-strip box and the menu button (+ its popover) re-enable `pointer-events: auto`
  * on themselves.
+ *
+ * ## Iteration 8 (E.2, doc 06 §4) — the popover becomes the combat-viewport debug menu
+ *
+ * The old placeholder popover (`Menu` / "Not implemented in this prototype.") is now a real
+ * `role="menu"` with two `role="menuitem"` buttons that seed and open the prototype's example
+ * battle (`hud/combat/fixtures/exampleBattle.ts`) into `state/combatStore.ts`. Neither item is
+ * gated on mock-vs-live (doc 06 §4's table): opening the fixture over the real map in live mode is
+ * how a reviewer checks the viewport's z-layering against the console panel and toasts. The
+ * original TODO's information is **kept, not deleted** — the popover still carries a note that
+ * this is a debug affordance and that save/load/options remain unimplemented.
+ *
+ * ### The reseed-vs-preserve resolution (flagged by A.2, resolved here)
+ *
+ * `combatStore.openCombat` is a **full reseed** by contract ("seed + show", doc 06 §1.1) — but doc
+ * 07 §7 step 11's live-verification script requires that reopening the debug battle after a drag
+ * shows the unit where it was dropped, because `close()` deliberately preserves state. Calling
+ * `openCombat(EXAMPLE_BATTLE)` unconditionally on every click would reseed every time and silently
+ * discard that drag, defeating `close()`'s own contract.
+ *
+ * Resolution: `openDebugFixture` below remembers (via a `ref`, scoped to this component instance)
+ * which fixture object was last opened. Clicking the **same** menu item again reopens by writing
+ * `{ open: true }` directly (`combatStore.openCombat`'s own doc comment names this as the intended
+ * escape hatch) instead of reseeding, so any `assignSupport`/`unassignSupport` the player made
+ * survives a close/reopen round-trip. Clicking the **other** item — switching fixtures — calls
+ * `openCombat` for real, because a fixture switch is a deliberate reseed, not a reopen: doc 06 §3.2
+ * exists specifically so the wide row is reachable on demand, and a switch that silently preserved
+ * the narrow fixture's drag state onto the wide fixture's different unit ids would be incoherent.
+ * See `TopBar.test.tsx`'s "reseed-vs-preserve" block for both directions pinned as tests, and
+ * `docs/agents/tasks/iteration8/06-fixture-store-and-debug-entry.md` §4 / `07-*.md` §7 for the
+ * CORRECTION blocks recording this.
  */
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useGameStore } from '../../state/gameStore'
+import { useCombatStore } from '../../state/combatStore'
+import type { CombatState } from '../combat/combatTypes'
+import { EXAMPLE_BATTLE, EXAMPLE_BATTLE_WIDE } from '../combat/fixtures/exampleBattle'
 import type { Phase } from '../../engine/types'
 import './TopBar.css'
 
@@ -36,6 +69,24 @@ export function TopBar() {
   const [menuOpen, setMenuOpen] = useState(false)
 
   const specialLabel = phase === 'SETUP' ? 'Setup' : phase === 'GAME_OVER' ? 'Game Over' : null
+
+  // See the file header's "reseed-vs-preserve resolution" for why this is a ref (not store
+  // state): it tracks which fixture OBJECT this menu last opened, purely to decide whether the
+  // next click should reseed or just reopen. It intentionally does not survive a TopBar remount —
+  // there is exactly one TopBar for the app's lifetime, so that never happens in practice.
+  const lastFixtureRef = useRef<CombatState | null>(null)
+
+  function openDebugFixture(fixture: CombatState): void {
+    if (lastFixtureRef.current === fixture) {
+      // Same fixture already loaded (possibly mutated by a drag since it was first opened) —
+      // reopen without reseeding, so doc 07 §7 step 11 holds: close() preserves state.
+      useCombatStore.setState({ open: true })
+    } else {
+      useCombatStore.getState().openCombat(fixture)
+      lastFixtureRef.current = fixture
+    }
+    setMenuOpen(false)
+  }
 
   return (
     <div className="hud-topbar">
@@ -60,12 +111,13 @@ export function TopBar() {
 
       <div className="hud-topbar__menu">
         {/* TODO(future): wire to a real menu/settings panel (save/load, options, quit).
-            No-op this iteration — just a labeled placeholder popover, per doc 05 §3.3
-            ("Opens nothing meaningful yet... Do not build a settings system"). */}
+            Still a no-op for those, per doc 05 §3.3 ("Opens nothing meaningful yet... Do not
+            build a settings system") — but iteration 8 (E.2, doc 06 §4) gives it its first real
+            items: the combat-viewport debug entry points below. */}
         <button
           type="button"
           className="hud-topbar__menu-button"
-          aria-label="Menu (not implemented)"
+          aria-label="Menu"
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((open) => !open)}
         >
@@ -75,9 +127,25 @@ export function TopBar() {
         </button>
         {menuOpen && (
           <div className="hud-topbar__menu-popover" role="menu">
-            <span className="hud-topbar__menu-popover-title">Menu</span>
+            <span className="hud-topbar__menu-popover-title">Debug</span>
+            <button
+              type="button"
+              role="menuitem"
+              className="hud-topbar__menu-popover-item"
+              onClick={() => openDebugFixture(EXAMPLE_BATTLE)}
+            >
+              Open combat view
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="hud-topbar__menu-popover-item"
+              onClick={() => openDebugFixture(EXAMPLE_BATTLE_WIDE)}
+            >
+              Open combat view (wide row)
+            </button>
             <span className="hud-topbar__menu-popover-note">
-              Not implemented in this prototype.
+              Debug menu — save, load, and options are not implemented in this prototype.
             </span>
           </div>
         )}

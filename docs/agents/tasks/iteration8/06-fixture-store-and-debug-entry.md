@@ -297,6 +297,26 @@ viewport's z-layering (doc 02 §5) behaves with the console panel and toasts pre
 this is a debug menu and that save/load/options are still unimplemented, so the original TODO's
 information survives.
 
+> **CORRECTION (E.2, as-built) — the reseed-vs-preserve tension.** This section's snippet calls
+> `openCombat(EXAMPLE_BATTLE)` on **every** click of "Open combat view", and §1.1 defines
+> `openCombat` as a full reseed ("seed + show"). But doc 07 §7 step 11 requires that reopening the
+> debug battle after a drag shows the unit where it was left — `close()`'s whole point is to
+> preserve state for exactly that reopen. Calling `openCombat` unconditionally on every click would
+> reseed every time and silently discard the drag, which A.2 flagged in `combatStore.ts`'s own
+> header as a tension for E.2's callsite to resolve, not `openCombat`'s contract to decide.
+>
+> **Resolution, in `hud/top/TopBar.tsx`:** the debug-menu handler keeps a `ref` (scoped to the one
+> `<TopBar>` instance, not the store) recording which fixture *object* — `EXAMPLE_BATTLE` or
+> `EXAMPLE_BATTLE_WIDE` — it most recently opened. A click is a **reopen** (no reseed — writes only
+> `useCombatStore.setState({ open: true })`, the escape hatch `openCombat`'s own doc comment names)
+> when it targets the *same* fixture object already loaded; it is a **reseed** (calls `openCombat`
+> for real) when it targets the *other* one. This makes the common case in doc 07 §7 hold — open →
+> drag → Escape → reopen the same item → the unit is still there — while switching between the
+> narrow and wide fixtures still genuinely switches (fresh `staging`, fresh `skirmishes`, no
+> narrow-fixture leftovers merged onto the wide fixture's different unit ids). Pinned both ways in
+> `hud/top/TopBar.test.tsx`'s "reseed-vs-preserve" `describe` block. See doc 07 §7 steps 11/12 for
+> the matching CORRECTIONs on the live-verification script.
+
 ---
 
 ## 5. Files this doc creates or edits

@@ -204,7 +204,29 @@ Run `npm run dev`, then, **in mock mode with no seat connected**:
 9. Hover a hand card; it enlarges **upward** into the battlefield band, not off the bottom edge.
 10. Press Escape. The map is exactly as it was — same camera position, same zoom, nothing re-seeded.
 11. Reopen via the menu. The unit is still where you dropped it (`close()` preserves state).
+
+    > **CORRECTION (E.2, as-built).** Step 10/11 as written is ambiguous about *which* menu item
+    > "reopen" means, and doc 06 §4's own snippet calls `openCombat(EXAMPLE_BATTLE)` — a full
+    > reseed by contract — on every click, which would silently discard the step-5/6 drag before
+    > step 11 could observe it. A.2 flagged this tension in `combatStore.ts`'s own header and left
+    > the resolution to E.2's debug-menu callsite. Resolved in `hud/top/TopBar.tsx`: the callsite
+    > remembers which fixture *object* it last opened (a `ref`, scoped to the one `<TopBar>`
+    > instance). Clicking the **same** menu item again ("Open combat view" → "Open combat view")
+    > reopens via `useCombatStore.setState({ open: true })` — no reseed — so this step's "still
+    > where you dropped it" holds. Clicking the **other** item is a deliberate fixture switch and
+    > does reseed for real (see step 12's own CORRECTION below). Pinned in
+    > `hud/top/TopBar.test.tsx`'s "reseed-vs-preserve" block, both directions.
+
 12. **Open combat view (wide row)**. The pan rail appears; drag it both ways; it clamps.
+
+    > **CORRECTION (E.2, as-built).** Per step 11's CORRECTION: clicking the *other* menu item here
+    > is a genuine reseed, not a reopen — `EXAMPLE_BATTLE_WIDE` loads byte-for-byte (fresh
+    > `staging`, fresh `skirmishes`), and any drag made against the narrow fixture in steps 5/6 does
+    > not carry over. This is intentional: the two fixtures have different unit ids and row shapes,
+    > so "preserving" a narrow-fixture drag onto the wide fixture has no coherent meaning. Switching
+    > back to "Open combat view" afterwards reseeds `EXAMPLE_BATTLE` fresh in turn — it does not
+    > restore the step-5/6 drag either, since the wide click already discarded it. Only reopening
+    > the *same* item you most recently opened preserves state.
 13. Resize the window narrow, then wide. Nothing overflows; a drag started after the resize still
     lands where released (this is the aspect-dependence check — the exact defect
     `stagingLayout.ts`'s header was written to record).
