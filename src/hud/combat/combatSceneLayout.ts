@@ -2,12 +2,6 @@
  * combatSceneLayout — the combat canvas's camera constants AND its screen↔world mapping, in ONE
  * pure module so the two can never disagree (Iteration 8 part one, doc 03; doc 04 §4).
  *
- * ⚠ **Wave-0 SKELETON.** The constants below are seeded verbatim from doc 03 (a constant has no
- * body to throw from, and B.3/B.4/B.5 need importable values); every **function** body is
- * `throw new Error('not implemented: A.3')`. Milestone **A.3** owns this file and
- * `combatSceneLayout.test.ts` beside it, including `nearestSlot` and `COMBAT_SNAP_RADIUS` — no
- * other milestone edits either.
- *
  * ## The load-bearing principle, inherited verbatim from `hud/build/stagingLayout.ts`
  *
  * > One module owns the camera constants *and* the screen↔world mapping, so the two can never
@@ -17,32 +11,44 @@
  * toward the edges, plus a scale mismatch that confined every drop to the middle third of the
  * panel, because two hand-written world extents had nothing to do with what the camera framed.
  *
- * ## ⚠ This module's arithmetic is a HYPOTHESIS, not a measurement (doc 03's banner, hazard H5)
+ * ## ⚠ The constants were a HYPOTHESIS. They have now been MEASURED (A.3, hazard H5)
  *
- * Every constant and formula here was written against a rough PNG and has **never been rendered**.
- * Iteration 7's plan doc specified a ghost pre-rotation that was itself a defect — a negative
- * control measured **192 of 256 cases disagreeing** with reality, and *the 64 that agreed were
- * exactly the identity case*, so a single-rotation fixture would have passed while shipping it.
+ * Doc 03 stated its own arithmetic as "written against a rough PNG and never rendered". A.3 did the
+ * measurement the doc never did: it inverted `combatGroundPoint` over
+ * `docs/agents/tasks/iteration8/combat-design-figma-ROUGH.png` (1426 × 1026, aspect 1.3899) and
+ * read the world coordinates the mock's own pixel positions imply. Five constants moved. The
+ * derivation for every one of them is recorded on the constant itself, and folded back into doc 03
+ * as `CORRECTION` blocks (§2.3 and §3.1). In summary:
  *
- * Therefore A.3's tests must include (doc 08 §5.2):
- *  - **a negative control** — assert a deliberately wrong formula (e.g. `rowZ` without the
- *    `(rowCount - 1) / 2` centring, or `cardColumnX` from a per-row rather than battle-wide max)
- *    DISAGREES on a stated number of cases. If it agrees, the test is not discriminating;
- *  - **non-identity cases everywhere** — `rowCount` ∈ {1, 2, 3, 5}, supporters ∈ {0, 1, 4} per
- *    side, asymmetric sides, aspect ∈ {0.6, 1.0, 2.4}, `panX` ≠ 0;
- *  - **the round-trip** (§4 below) against an INDEPENDENTLY written forward projection.
+ * | Constant | doc 03 | here | why |
+ * |---|---|---|---|
+ * | `ROW_PITCH` | 0.95 | **1.05** | the mock's row screen-pitch inverts to 1.054 |
+ * | `CARD_PITCH` | 0.62 | **0.96** | the mock's two card columns are 0.9575 apart — measured twice, agreeing to 4 d.p. |
+ * | `CARD_W` | 0.45 | **0.60** | fills the corrected pitch, subject to `CARD_W * CARD_ASPECT < ROW_PITCH` |
+ * | `COMBAT_DESIGN_ROWS` | 4 | **3** | `COMBAT_CAMERA_DISTANCE_BASE` = 7.2 exactly frames **3** rows in band 3 (the fit distance is 7.18); 4 rows needs 9.32 |
+ * | distance backoff | `ROW_PITCH * 0.8` | **`* 2.2`** | the exact per-row fit slope is `ROW_PITCH * 2.03` |
  *
- * And then: **expect the retune**. When the render disagrees with doc 03, the render wins — retune
- * the constants and write a `CORRECTION` block back into doc 03 in the same commit. They are named
- * exports in one file precisely so that is one edit, and the tests assert *relationships* rather
- * than literals so they survive it.
+ * Three independent checks corroborate the framing that survived, and each is a test below:
+ *  - `COMBAT_AIM_Z = -0.25` puts `z = 0` at screen y **0.529**; doc 02 §2's band 3 spans
+ *    0.312–0.750, centre **0.531**.
+ *  - `BACKDROP_SETBACK = 1.25` puts the wall's base at screen y **0.313**; band 3's top edge is
+ *    **0.312**, and the mock's ground/wall horizon is at 320 / 1026 = **0.312**.
+ *  - At the design row count the battlefield — cards included — exactly fills band 3's window.
+ *
+ * What is still a hypothesis, stated honestly: `CARD_GAP` (the mock draws both sides' card columns
+ * at the same x despite different supporter counts, so it implies 0.04 on one side and 0.62 on the
+ * other — 0.45 is kept), `SUPPORT_PITCH` (one single supporter exists in the whole mock; it inverts
+ * to ~0.40, but 0.50 is kept because it is what keeps two unit footprints apart) and
+ * `UNIT_SLOT_HALF` (the mock's units are dots, not models). Those three are what a post-B.5 retune
+ * against a real screenshot should look at first.
  *
  * ## Import budget
  *
- * This module imports **nothing** but its own types (and `hud/common/cardGeometry.ts`'s
- * `CARD_ASPECT` once the card footprints are computed) — no THREE, no React, no store. That is
- * what keeps it testable in milliseconds and what lets the drag hit-test run with no canvas at all.
+ * This module imports **nothing** but its own types and `hud/common/cardGeometry.ts`'s
+ * `CARD_ASPECT` — no THREE, no React, no store. That is what keeps it testable in milliseconds and
+ * what lets the drag hit-test run with no canvas at all.
  */
+import { CARD_ASPECT } from '../common/cardGeometry'
 import type {
   CombatLayoutInput,
   CombatSide,
@@ -58,17 +64,27 @@ import type {
  *  Between the map's 60° (`CAMERA_TILT_DEG`) and horizontal — shallow enough that a unit model's
  *  SILHOUETTE reads (which is the whole identity an untextured `.obj` has, see `UnitModel.tsx`),
  *  steep enough that a flat card lying on the ground is still legible. Deliberately much shallower
- *  than the Staging canvas's 75°, which exists to read a flat ground square-on. */
+ *  than the Staging canvas's 75°, which exists to read a flat ground square-on.
+ *
+ *  MEASURED-CONSISTENT: at 34° a card lying flat with its long axis along Z renders 1 : 0.80 on
+ *  screen (wider than tall), which is the shape the mock's card rectangles have. */
 export const COMBAT_CAMERA_ELEVATION_DEG = 34
 
 /** Azimuth is FIXED at 0 — the camera looks straight down −Z. There is no orbit gesture here
  *  (contrast `usePanZoom.ts`'s right-drag rotate on the map): rotating a left/right battlefield
- *  would break the ask's "the current player is always on the right" invariant outright. */
+ *  would break the ask's "the current player is always on the right" invariant outright.
+ *
+ *  This is load-bearing for the maths, not just the UX: with azimuth 0 the camera's right vector is
+ *  exactly `+X`, so the x-axis pan is a pure additive term in both directions of the projection. */
 
 /** Vertical field of view, degrees. */
 export const COMBAT_CAMERA_FOV = 38
 
-/** Viewing distance for a battle at or under `COMBAT_DESIGN_ROWS` rows. */
+/** Viewing distance for a battle at or under `COMBAT_DESIGN_ROWS` rows.
+ *
+ *  VERIFIED: the distance at which a 3-row battle's content — the far row's card edge to the near
+ *  row's card edge — exactly spans doc 02 §2's band 3 window is **7.18**. That this lands on the
+ *  doc's own 7.2 is what identified `COMBAT_DESIGN_ROWS = 4` as the off-by-one (see there). */
 export const COMBAT_CAMERA_DISTANCE_BASE = 7.2
 
 /** The aim point's height. The ground plane is `y = 0` (doc 03 §1), so the camera aims AT the
@@ -76,104 +92,213 @@ export const COMBAT_CAMERA_DISTANCE_BASE = 7.2
 export const COMBAT_CAMERA_TARGET_Y = 0
 
 /** Framing trim, world units. Negative = aim slightly further from the camera, which pushes the
- *  rows DOWN the screen into band 3's window (whose centre sits at ~53% of the full-bleed canvas
- *  height, not 50% — doc 02 §2). A property of the DOM band layout, not of the battlefield, which
- *  is why it is a separate trim rather than folded into the row positions: retune it if the band
- *  heights change, and nothing else. */
+ *  rows DOWN the screen into band 3's window. A property of the DOM band layout, not of the
+ *  battlefield, which is why it is a separate trim rather than folded into the row positions:
+ *  retune it if the band heights change, and nothing else.
+ *
+ *  VERIFIED against doc 02 §2's shipped band table: band 3 spans 320–770 of 1026, i.e. screen y
+ *  0.312–0.750, centre **0.531**. At `COMBAT_AIM_Z = -0.25` the world origin projects to screen y
+ *  **0.529**. Kept unchanged. */
 export const COMBAT_AIM_Z = -0.25
 
-/** The row count the constants above were tuned for. */
-export const COMBAT_DESIGN_ROWS = 4
+/**
+ * The row count `COMBAT_CAMERA_DISTANCE_BASE` frames.
+ *
+ * > **CORRECTED from doc 03's 4 → 3.** At `distance = 7.2` a 4-row battle's near card edge projects
+ * > to screen y 0.85, well below band 3's floor at 0.750 — i.e. occluded by band 4's module strip.
+ * > The exact band-3 fit distances are 7.18 (3 rows) and 9.32 (4 rows); the doc's own
+ * > `COMBAT_CAMERA_DISTANCE_BASE` is the former. The rough mock draws three rows, which is the
+ * > other half of the evidence.
+ */
+export const COMBAT_DESIGN_ROWS = 3
 
-/** Clamp, so a pathological battle can't push the camera to infinity. */
+/**
+ * How far the camera backs off per row beyond `COMBAT_DESIGN_ROWS`, as a multiple of `ROW_PITCH`.
+ *
+ * > **CORRECTED from doc 03's inline `0.8` → 2.2.** Backing off by `0.8 * ROW_PITCH` per row does
+ * > not keep the extra row in frame: a row added at the near end moves *toward* the camera by a
+ * > full `ROW_PITCH/2` while every other row also moves, and the ground plane is seen at 34°, so
+ * > the required distance grows by `ROW_PITCH * 2.03` per row (measured by solving the band-3 fit
+ * > numerically for rowCount 3…6). 2.2 is that slope plus ~8% margin, chosen so rowCount 5 still
+ * > lands under `COMBAT_CAMERA_DISTANCE_MAX`.
+ *
+ * Named rather than inlined because it is part of §3.1's tuning surface: it moves with `ROW_PITCH`
+ * and with the card depth, and a retune of either should re-check it (there is a test).
+ */
+export const COMBAT_DISTANCE_ROW_BACKOFF = 2.2
+
+/** Clamp, so a pathological battle can't push the camera to infinity.
+ *
+ *  Sized so it binds at **6** rows and not before: rowCount 1–5 all frame inside band 3 under
+ *  `combatCameraDistance`, and a base-game area unit limit puts 6 skirmishes out of reach. Beyond
+ *  the clamp the near rows overflow band 3 rather than the whole battle shrinking to nothing —
+ *  a deliberate choice, and the reason `MAX_RENDERED_ROWS` exists as a second, harder cap. */
 export const COMBAT_CAMERA_DISTANCE_MAX = 12
 
 // ---------------------------------------------------------------------------------------------
 // 2. The slot geometry (doc 03 §3.1)
 // ---------------------------------------------------------------------------------------------
 
-/** > **These seven numbers are the tuning surface.** Initial values, chosen to reproduce the
- *  > Figma's proportions; expect one retune pass against a real screenshot, exactly as
- *  > `STAGING_MODEL_SCALE` needed after Iteration 6. */
+/** > **These seven numbers are the tuning surface.** Measured off the rough mock by inverting the
+ *  > projection below (see this file's header); expect one more retune pass against a real
+ *  > screenshot, exactly as `STAGING_MODEL_SCALE` needed after Iteration 6.
+ *
+ *  Their **relationships** — not their values — are asserted by
+ *  `combatSceneLayout.test.ts`'s "geometry invariants that must survive a retune" block, so a
+ *  retune that makes cards overlap their neighbouring row, or unit footprints overlap each other,
+ *  fails the suite rather than reaching a screenshot. */
 
-/** World Z between adjacent skirmish rows. */
-export const ROW_PITCH = 0.95
+/** World Z between adjacent skirmish rows.
+ *
+ *  > **CORRECTED from doc 03's 0.95 → 1.05.** The mock's rows sit 129.5 px apart on a 1026 px
+ *  > canvas; at the screen-centre row the projection's local scale is 122.9 px per world unit, so
+ *  > the mock implies **1.054**. Independently: a card lying flat is `CARD_W * CARD_ASPECT` = 0.926
+ *  > deep, and 0.95 left no room for it between rows at all. */
+export const ROW_PITCH = 1.05
 
-/** `|x|` of a front-line unit, from the dividing line. */
+/** `|x|` of a front-line unit, from the dividing line.
+ *
+ *  KEPT at doc 03's value. The mock's two front-line units invert to 0.498 (left) and 0.545
+ *  (right) — the mock is itself 10% asymmetric here, and 0.55 is inside that noise. */
 export const FRONTLINE_X = 0.55
 
-/** `|x|` step per support unit, outward from the front line. */
+/** `|x|` step per support unit, outward from the front line.
+ *
+ *  KEPT at doc 03's value, with a caveat recorded: the mock contains exactly ONE supporter, and it
+ *  inverts to a pitch of ~0.40. One sample is not evidence, and 0.50 is what keeps a clear gap
+ *  between two `UNIT_SLOT_HALF` footprints (0.44 wide). First candidate for the post-B.5 retune. */
 export const SUPPORT_PITCH = 0.5
 
-/** From the outermost support column to the standard card. */
+/** From the outermost support column to the standard card.
+ *
+ *  KEPT at doc 03's value. The mock cannot resolve this one: it draws both sides' card columns at
+ *  the same `|x|` despite the left side having a supporter and the right side none, which implies
+ *  `CARD_GAP` = 0.04 read off the left and 0.62 read off the right. 0.45 sits between them. */
 export const CARD_GAP = 0.45
 
-/** Standard-card column → reinforcement-card column. */
-export const CARD_PITCH = 0.62
+/** Standard-card column → reinforcement-card column.
+ *
+ *  > **CORRECTED from doc 03's 0.62 → 0.96.** This is the single best-evidenced number in the mock:
+ *  > the standard→reinforcement centre distance inverts to **0.9575 on the left and 0.9575 on the
+ *  > right**, two independent samples agreeing to four decimal places. Doc 03's 0.62 is 1.5× too
+ *  > small. Unlike the card *boxes*' size (see `CARD_W`), a distance between two column centres is
+ *  > exactly the kind of thing a rough positional mock is authoritative for. */
+export const CARD_PITCH = 0.96
 
 /** Card footprint across X. Depth is `CARD_W * CARD_ASPECT` — a card lies FLAT on the ground with
- *  its long axis along Z, which at a 34° camera foreshortens it to roughly 1 : 0.86 on screen
- *  (wider than tall), which is what the Figma's card rectangles show. `CARD_ASPECT` comes from
- *  `hud/common/cardGeometry.ts` (`2089 / 1354`) and is **never re-declared here**. */
-export const CARD_W = 0.45
+ *  its long axis along Z, which at a 34° camera foreshortens it to 1 : 0.80 on screen (wider than
+ *  tall). `CARD_ASPECT` comes from `hud/common/cardGeometry.ts` (`2089 / 1354`) and is **never
+ *  re-declared here**.
+ *
+ *  > **CORRECTED from doc 03's 0.45 → 0.60.** DERIVED, not measured, and the distinction matters.
+ *  > The mock's card rectangles invert to 0.671 wide — but they are 143 × 89 px, i.e. **1 : 0.62**,
+ *  > and a real portrait card lying flat at this camera renders **1 : 0.80**. The mock's boxes are
+ *  > therefore text-label placeholders, not to-scale card faces, and their size is not evidence.
+ *  > What IS evidence is `CARD_PITCH` = 0.96 above; 0.60 fills that pitch the way the mock fills
+ *  > its own (0.63 vs 0.70) while satisfying the hard constraint `CARD_W * CARD_ASPECT` (0.926)
+ *  > `< ROW_PITCH` (1.05), i.e. a card does not bleed into the next row. Both halves are tests. */
+export const CARD_W = 0.6
 
-/** Unit slot footprint half-extent, both axes. */
+/** Unit slot footprint half-extent, both axes.
+ *
+ *  KEPT at doc 03's value; the mock's units are plain dots and say nothing about a model footprint.
+ *  Constrained by `2 * UNIT_SLOT_HALF < SUPPORT_PITCH` (there is a test). */
 export const UNIT_SLOT_HALF = 0.22
 
 /** Defensive cap on rendered rows (doc 03 §3.4). Rows beyond it are DROPPED **and logged** — never
  *  silently truncated. A base-game area unit limit bounds a real battle well below this. */
 export const MAX_RENDERED_ROWS = 8
 
-/** `halfExtentX` for a zero-row battle, so the ground/backdrop still have a sane size and
- *  `combatPanLimit` still returns 0 rather than `NaN` (doc 03 §3.4's first degenerate case).
- *  ⚠ Seeded by W0 — doc 03 names the constant but not its value. A.3 owns the number. */
-export const MIN_HALF_EXTENT = 1.5
-
 /** How far behind row 0 the backdrop wall stands, world units (doc 03 §6.1).
- *  ⚠ Seeded by W0 — doc 03 names the constant but not its value. A.3/B.4 own the number. */
-export const BACKDROP_SETBACK = 1.2
+ *
+ *  A.3 owns this number (W0 seeded 1.2). **1.25 is measured**: at the design row count it puts the
+ *  wall's base at screen y **0.313**, and both doc 02 §2's band 3 top edge and the rough mock's own
+ *  ground/wall horizon (320 px of 1026) sit at **0.312**. That is what makes the true horizon
+ *  irrelevant to the framing — it is off-screen above the wall (doc 03 §6.1). */
+export const BACKDROP_SETBACK = 1.25
 
 /** Slack added to `halfExtentX` before comparing against the visible width, so the outermost card
  *  is not flush with the frame edge at full pan (doc 03 §5.1).
- *  ⚠ Seeded by W0 — doc 03 names the constant but not its value. A.3 owns the number. */
+ *
+ *  A.3 owns this number; W0's 0.4 is kept. `halfExtentX` already includes the outermost card's own
+ *  half-width, so this is pure clearance beyond the card's outer edge — two thirds of a card width. */
 export const COMBAT_PAN_MARGIN = 0.4
 
 /** One combat-wide multiplier on top of `unitModelFor`'s own per-type `scale`, applied as a
  *  WRAPPING `<group scale>` so `UnitModel` itself is untouched — the identical technique
- *  `StagingCanvas` uses for `STAGING_MODEL_SCALE`, for the identical reason (a model authored for
- *  the map's world scale is far too small in a differently-framed canvas). Doc 03 §6.2.
- *  ⚠ Seeded by W0 at the no-op value — A.3/B.5 own the retune. */
+ *  `StagingCanvas` uses for `STAGING_MODEL_SCALE`. Doc 03 §6.2.
+ *
+ *  **1 is a measured answer, not a placeholder.** `UNIT_MODEL_HEIGHT` is 0.374 world units; at this
+ *  camera that projects to ~6.4% of the canvas height, i.e. ~15% of band 3's height, against a unit
+ *  slot 0.44 wide. That reads. Staging's 2.5× is NOT a precedent to copy: Staging frames ~9.4 world
+ *  units into a **730 px-wide panel**, where the same model came out at ~29 px. B.5 owns the retune
+ *  against a real screenshot. */
 export const COMBAT_UNIT_SCALE = 1
 
 /** Snap radius for the drop hit test, world units. Sized off the slot geometry rather than copied
  *  from the map's `DROP_SNAP_RADIUS` (2.5 world units == half a planet grid step), which is
- *  meaningless at this scale — a whole skirmish row is under 1 unit deep (doc 04 §4). */
+ *  meaningless at this scale — a whole skirmish row is ~1 unit deep (doc 04 §4).
+ *
+ *  Deliberately a little MORE than half a row pitch, so the ground between two rows has no dead
+ *  zone; `nearestSlot`'s nearest-wins arbitration decides which row a between-rows point belongs
+ *  to. Derived from `ROW_PITCH`, so it follows a retune of the row spacing automatically. */
 export const COMBAT_SNAP_RADIUS = ROW_PITCH * 0.55
 
 // ---------------------------------------------------------------------------------------------
 // 3. Derived camera placement (doc 03 §2.1 / §2.3)
 // ---------------------------------------------------------------------------------------------
 
+type Vec3 = readonly [number, number, number]
+
+/** A finite fallback for any externally-supplied number. Every public function here must be TOTAL
+ *  (doc 03 §3.4): the drag feeds these from live pointer/canvas measurements, and a single `NaN`
+ *  reaching a `position` prop puts THREE's matrix maths into an unrecoverable state. */
+function finite(value: number, fallback: number): number {
+  return Number.isFinite(value) ? value : fallback
+}
+
+function sub(a: Vec3, b: Vec3): [number, number, number] {
+  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+function cross(a: Vec3, b: Vec3): [number, number, number] {
+  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+function normalize(v: Vec3): [number, number, number] {
+  const len = Math.hypot(v[0], v[1], v[2])
+  return len === 0 ? [0, 0, 0] : [v[0] / len, v[1] / len, v[2] / len]
+}
+
 /** `+1` for the viewer (screen right), `-1` for the opponent (screen left). The ONE place the
  *  `CombatSide` vocabulary becomes a sign — README D3, doc 03 §1. */
-export function sideSign(_side: CombatSide): 1 | -1 {
-  throw new Error('not implemented: A.3')
+export function sideSign(side: CombatSide): 1 | -1 {
+  return side === 'viewer' ? 1 : -1
 }
 
 /** The camera's world position — DERIVED from the constants above, never hand-written (exactly as
  *  `STAGING_CAMERA_POSITION` is). `panX` moves the camera **and** its target by the same amount, so
  *  the view direction never changes: a pure lateral dolly, not an orbit. That is what makes the
  *  inverse projection depend on `panX` by a single additive term. */
-export function combatCameraPosition(
-  _panX: number,
-  _distance: number,
-): [number, number, number] {
-  throw new Error('not implemented: A.3')
+export function combatCameraPosition(panX: number, distance: number): [number, number, number] {
+  const elevation = (COMBAT_CAMERA_ELEVATION_DEG * Math.PI) / 180
+  const d = safeDistance(distance)
+  return [
+    finite(panX, 0),
+    COMBAT_CAMERA_TARGET_Y + d * Math.sin(elevation),
+    COMBAT_AIM_Z + d * Math.cos(elevation),
+  ]
 }
 
 /** The point the camera looks at, on the ground plane, trimmed by `COMBAT_AIM_Z`. */
-export function combatCameraTarget(_panX: number): [number, number, number] {
-  throw new Error('not implemented: A.3')
+export function combatCameraTarget(panX: number): [number, number, number] {
+  return [finite(panX, 0), COMBAT_CAMERA_TARGET_Y, COMBAT_AIM_Z]
+}
+
+/** A usable viewing distance for any input — 0, negative and non-finite all degrade to the design
+ *  distance rather than collapsing the camera onto its own target. */
+function safeDistance(distance: number): number {
+  return Number.isFinite(distance) && distance > 0 ? distance : COMBAT_CAMERA_DISTANCE_BASE
 }
 
 /**
@@ -184,8 +309,13 @@ export function combatCameraTarget(_panX: number): [number, number, number] {
  * Depth only. A wide ROW is handled by the x-axis pan (§5), never by zooming out — the ask is
  * explicit that the camera is fixed and *"may only be moved on the x-axis"*.
  */
-export function combatCameraDistance(_rowCount: number): number {
-  throw new Error('not implemented: A.3')
+export function combatCameraDistance(rowCount: number): number {
+  const rows = Math.max(0, finite(rowCount, 0))
+  const extra = Math.max(0, rows - COMBAT_DESIGN_ROWS)
+  return Math.min(
+    COMBAT_CAMERA_DISTANCE_BASE + extra * ROW_PITCH * COMBAT_DISTANCE_ROW_BACKOFF,
+    COMBAT_CAMERA_DISTANCE_MAX,
+  )
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -199,10 +329,10 @@ export function combatCameraDistance(_rowCount: number): number {
  *  (row - (rowCount - 1) / 2) * ROW_PITCH
  *  ```
  *
- *  Row 0 is the FARTHEST from the camera (most negative z, top of screen), matching the Figma's
+ *  Row 0 is the FARTHEST from the camera (most negative z, top of screen), matching the mock's
  *  top-to-bottom row order and `skirmishes[]` array order. */
-export function rowZ(_row: number, _rowCount: number): number {
-  throw new Error('not implemented: A.3')
+export function rowZ(row: number, rowCount: number): number {
+  return (finite(row, 0) - (finite(rowCount, 1) - 1) / 2) * ROW_PITCH
 }
 
 /**
@@ -212,7 +342,7 @@ export function rowZ(_row: number, _rowCount: number): number {
  * FRONTLINE_X + SUPPORT_PITCH * (maxSupportOnSide + 1) + CARD_GAP
  * ```
  *
- * **Battle-wide max, not per row**, so the card columns ALIGN across rows — which the Figma shows
+ * **Battle-wide max, not per row**, so the card columns ALIGN across rows — which the mock shows
  * and which is what makes the board scannable ("all my standard cards are in that column"). The
  * cost is that one long row pushes every row's cards outward; the ask calls that case RARE and
  * answers it with the x-axis pan (§5), so alignment is the better trade.
@@ -223,23 +353,131 @@ export function rowZ(_row: number, _rowCount: number): number {
  * With zero supporters it still leaves one `SUPPORT_PITCH` of clearance, so an empty support band
  * still reads as a band (doc 03 §3.4).
  */
-export function cardColumnX(_maxSupportOnSide: number): number {
-  throw new Error('not implemented: A.3')
+export function cardColumnX(maxSupportOnSide: number): number {
+  const max = Math.max(0, finite(maxSupportOnSide, 0))
+  return FRONTLINE_X + SUPPORT_PITCH * (max + 1) + CARD_GAP
 }
+
+/** How far out one side reaches, cards included — the outer edge of its reinforcement card. The
+ *  battlefield's `halfExtentX` is the larger of the two sides' (doc 03 §5.1), and the ground plane
+ *  is sized from it (doc 03 §6.1). Not exported: everything downstream reads `table.halfExtentX`,
+ *  so there is exactly one number to be wrong. */
+function sideHalfExtentX(maxSupportOnSide: number): number {
+  return cardColumnX(maxSupportOnSide) + CARD_PITCH + CARD_W / 2
+}
+
+/** `halfExtentX` for a zero-row battle, so the ground/backdrop still have a sane size and
+ *  `combatPanLimit` still returns 0 rather than `NaN` (doc 03 §3.4's first degenerate case).
+ *
+ *  A.3 owns this number (W0 seeded 1.5). **Derived, not chosen**: it is exactly the half-extent a
+ *  minimal one-row, zero-supporter battle would have had, so an empty battle's ground is the same
+ *  size as the smallest non-empty one's and the scene does not visibly shrink when the last
+ *  skirmish resolves. Follows a retune of the card constants automatically. */
+export const MIN_HALF_EXTENT = sideHalfExtentX(0)
+
+/** Non-negative integer supporter count from a possibly-ragged fixture array. */
+function supportCountAt(counts: readonly number[] | undefined, row: number): number {
+  const raw = counts?.[row]
+  return raw === undefined ? 0 : Math.max(0, Math.floor(finite(raw, 0)))
+}
+
+const SIDES: readonly CombatSide[] = ['opponent', 'viewer']
 
 /**
  * The whole battlefield's slot table. **Every** unit, card and highlight in the scene is positioned
  * from this one pure function, so the renderer, the drag hit test and the tests all read the same
  * table (doc 03 §3).
  *
- * Must be TOTAL — three named degenerate cases, each with its own test (doc 03 §3.4):
+ * Slot order is deterministic — row ascending (far to near), then `opponent` before `viewer`, then
+ * front line, supporters in ordinal order, standard card, reinforcement card. `nearestSlot`'s tie
+ * break is defined against this order, so it must not be changed casually.
+ *
+ * TOTAL — three named degenerate cases, each with its own test (doc 03 §3.4):
  *  - `rowCount === 0` → `{ slots: [], rowCount: 0, halfExtentX: MIN_HALF_EXTENT }`. **Reachable**:
  *    doc 01 §4's empty-side case gives zero skirmishes. Never throws, never `NaN`.
- *  - `rowCount > MAX_RENDERED_ROWS` → extra rows dropped **and logged**.
+ *  - `rowCount > MAX_RENDERED_ROWS` → extra rows dropped **and logged** via `console.warn`.
  *  - a side with 0 supporters → `cardColumnX(0)`'s clearance, above.
  */
-export function combatSlots(_layout: CombatLayoutInput): CombatSlotTable {
-  throw new Error('not implemented: A.3')
+export function combatSlots(layout: CombatLayoutInput): CombatSlotTable {
+  const requested = Math.max(0, Math.floor(finite(layout.rowCount, 0)))
+  if (requested > MAX_RENDERED_ROWS) {
+    console.warn(
+      `[combat] battle has ${requested} skirmishes; rendering the first ${MAX_RENDERED_ROWS} ` +
+        `(MAX_RENDERED_ROWS). Rows beyond the cap are dropped, not scrolled.`,
+    )
+  }
+  const rowCount = Math.min(requested, MAX_RENDERED_ROWS)
+  if (rowCount === 0) return { slots: [], rowCount: 0, halfExtentX: MIN_HALF_EXTENT }
+
+  // Battle-wide, per-side supporter maxima — computed over the RENDERED rows only, so a dropped
+  // row's supporters cannot push the visible card columns outward for nothing.
+  const maxSupport: Record<CombatSide, number> = { viewer: 0, opponent: 0 }
+  for (const side of SIDES) {
+    const counts = layout.supportCounts?.[side]
+    for (let row = 0; row < rowCount; row++) {
+      maxSupport[side] = Math.max(maxSupport[side], supportCountAt(counts, row))
+    }
+  }
+
+  const cardHalf: [number, number] = [CARD_W / 2, (CARD_W * CARD_ASPECT) / 2]
+  const unitHalf: [number, number] = [UNIT_SLOT_HALF, UNIT_SLOT_HALF]
+  const slots: CombatSlot[] = []
+
+  for (let row = 0; row < rowCount; row++) {
+    const z = rowZ(row, rowCount)
+    for (const side of SIDES) {
+      const sign = sideSign(side)
+      const standardX = cardColumnX(maxSupport[side])
+      slots.push({
+        id: `sk${row}-${side}-frontline`,
+        row,
+        side,
+        kind: 'frontline',
+        index: 0,
+        position: [sign * FRONTLINE_X, 0, z],
+        half: unitHalf,
+      })
+      const supporters = supportCountAt(layout.supportCounts?.[side], row)
+      for (let k = 0; k < supporters; k++) {
+        slots.push({
+          id: `sk${row}-${side}-support-${k}`,
+          row,
+          side,
+          kind: 'support',
+          index: k,
+          position: [sign * (FRONTLINE_X + SUPPORT_PITCH * (k + 1)), 0, z],
+          half: unitHalf,
+        })
+      }
+      slots.push({
+        id: `sk${row}-${side}-standardCard`,
+        row,
+        side,
+        kind: 'standardCard',
+        index: 0,
+        position: [sign * standardX, 0, z],
+        half: cardHalf,
+      })
+      slots.push({
+        id: `sk${row}-${side}-reinforcementCard`,
+        row,
+        side,
+        kind: 'reinforcementCard',
+        index: 0,
+        position: [sign * (standardX + CARD_PITCH), 0, z],
+        half: cardHalf,
+      })
+    }
+  }
+
+  return {
+    slots,
+    rowCount,
+    halfExtentX: Math.max(
+      sideHalfExtentX(maxSupport.viewer),
+      sideHalfExtentX(maxSupport.opponent),
+    ),
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -255,55 +493,104 @@ export function combatSlots(_layout: CombatLayoutInput): CombatSlotTable {
  * `x`/`y` are 0..1 across the CANVAS rect (y measured **downward**, as DOM rects are). `aspect` is
  * the live canvas width/height, read per-frame off R3F's `size` — `stagingLayout.ts`'s header
  * records exactly what happens when a mapping ignores it (a systematic drop offset that grows
- * toward the edges). `panX` enters as a single additive term (§2.1).
+ * toward the edges), and `combatSceneLayout.test.ts`'s aspect-blind negative control measures it.
+ * `panX` enters as a single additive term (§2.1).
  *
  * PORTED, not re-derived, from `hud/build/stagingLayout.ts`'s `stagingGroundPoint`: same basis
  * construction (forward, right = forward × worldUp, up = right × forward), same NDC ray, same
  * `y = 0` intersection, same degenerate guard (a ray that never descends returns the target rather
- * than dividing by ~zero). The two differ only in which camera constants they close over.
+ * than dividing by ~zero). The two differ only in which camera constants they close over, and in
+ * this one's `panX`/`distance` parameters.
  *
- * ⚠ **The round-trip test is the single most valuable test in the iteration** (doc 03 §4): for a
- * grid of normalized points × three aspects × three pan offsets, project the returned world point
- * back to NDC with an INDEPENDENTLY written forward projection and assert it lands on the input
- * within 1e-6. `stagingGroundPoint` has no such test today; the drop-offset defect it was written
- * to fix would have been caught by one.
+ * Kept as the cross-product port on purpose even though azimuth 0 makes the basis writable by
+ * inspection (`right = +X`): the test writes the basis THAT way, so the round trip cross-checks two
+ * independent derivations rather than one formula against itself.
  */
 export function combatGroundPoint(
-  _x: number,
-  _y: number,
-  _aspect: number,
-  _panX: number,
-  _distance: number,
+  x: number,
+  y: number,
+  aspect: number,
+  panX: number,
+  distance: number,
 ): [number, number, number] {
-  throw new Error('not implemented: A.3')
+  const target = combatCameraTarget(panX)
+  const camera = combatCameraPosition(panX, distance)
+  const forward = normalize(sub(target, camera))
+  const right = normalize(cross(forward, [0, 1, 0]))
+  const up = cross(right, forward)
+
+  const tanHalfFov = Math.tan((COMBAT_CAMERA_FOV * Math.PI) / 360)
+  const ndcX = finite(x, 0.5) * 2 - 1
+  const ndcY = 1 - finite(y, 0.5) * 2 // NDC +y is UP; the normalized canvas pair measures DOWN
+  const safeAspect = Number.isFinite(aspect) && aspect > 0 ? aspect : 1
+
+  const ray = normalize([
+    forward[0] + right[0] * ndcX * tanHalfFov * safeAspect + up[0] * ndcY * tanHalfFov,
+    forward[1] + right[1] * ndcX * tanHalfFov * safeAspect + up[1] * ndcY * tanHalfFov,
+    forward[2] + right[2] * ndcX * tanHalfFov * safeAspect + up[2] * ndcY * tanHalfFov,
+  ])
+
+  if (ray[1] >= -1e-6) return target
+  const t = -camera[1] / ray[1]
+  return [camera[0] + ray[0] * t, 0, camera[2] + ray[2] * t]
 }
 
 /**
  * Mirrors `hud/common/dnd/snapRegistry.ts`'s `nearestSnap` for WORLD space: the slot whose position
  * is nearest `point` on the ground plane and within `radius`, or `null`.
  *
+ * Distance is measured on the ground plane only (x and z); a slot's `y` is always 0 and a drag
+ * point's height is meaningless to the hit test.
+ *
  * Ties break deterministically in favour of the earlier slot in `slots` (strict `<` keeps the
  * first-seen winner), so the result never depends on iteration order — the same contract, and the
- * same wording, as `nearestSnap`. Mirror `snapRegistry.test.ts`'s own tie case (doc 04 §8).
+ * same wording, as `nearestSnap`. `combatSlots` documents the order that produces.
  *
  * Lives here, beside the table it searches, rather than in `combatDrop.ts` — one module owns the
  * geometry (doc 04 §7).
  */
 export function nearestSlot(
-  _point: { x: number; z: number },
-  _slots: CombatSlot[],
-  _radius: number,
+  point: { x: number; z: number },
+  slots: CombatSlot[],
+  radius: number,
 ): CombatSlot | null {
-  throw new Error('not implemented: A.3')
+  const px = finite(point.x, 0)
+  const pz = finite(point.z, 0)
+  const maxSq = Math.max(0, finite(radius, 0)) ** 2
+  let best: CombatSlot | null = null
+  let bestSq = Infinity
+  for (const slot of slots) {
+    const dx = px - slot.position[0]
+    const dz = pz - slot.position[2]
+    const sq = dx * dx + dz * dz
+    if (sq <= maxSq && sq < bestSq) {
+      bestSq = sq
+      best = slot
+    }
+  }
+  return best
 }
 
 // ---------------------------------------------------------------------------------------------
 // 6. The x-axis pan bound (doc 03 §5.1)
 // ---------------------------------------------------------------------------------------------
 
-/** Half the world width the camera can see at the ground plane, at this distance and aspect. */
-export function visibleHalfWidth(_aspect: number, _distance: number): number {
-  throw new Error('not implemented: A.3')
+/**
+ * Half the world width the camera can see at the ground plane, at this distance and aspect.
+ *
+ * Measured **at the aim point** — which is on the ground plane, at exactly `distance` from the
+ * camera, at the centre of the screen. Rows nearer the camera see less than this and rows further
+ * see more; the screen-centre row is the honest single number, and it is exact rather than
+ * approximate: a point at `(panX + visibleHalfWidth(aspect, d), 0, COMBAT_AIM_Z)` projects to
+ * `ndcX === 1` precisely, which is a test.
+ *
+ * Independent of the elevation, because azimuth is 0: the camera's right vector is exactly `+X`,
+ * so the horizontal half-extent of the frustum at the aim depth is `d * tan(fov/2) * aspect` with
+ * no tilt correction at all.
+ */
+export function visibleHalfWidth(aspect: number, distance: number): number {
+  const safeAspect = Number.isFinite(aspect) && aspect > 0 ? aspect : 1
+  return safeDistance(distance) * Math.tan((COMBAT_CAMERA_FOV * Math.PI) / 360) * safeAspect
 }
 
 /**
@@ -317,11 +604,15 @@ export function visibleHalfWidth(_aspect: number, _distance: number): number {
  * rendered at all**, the same "vanish entirely when nothing is legal" rule
  * `live/hud/CommandsArea.tsx` follows. `halfExtentX` comes straight off the slot table, so the pan
  * bound and the thing being panned over are derived from one source.
+ *
+ * With the measured constants and a 16:9 canvas the crossover is at **3 supporters** on the widest
+ * row: 0–2 supporters pan not at all, 3+ do.
  */
 export function combatPanLimit(
-  _halfExtentX: number,
-  _aspect: number,
-  _distance: number,
+  halfExtentX: number,
+  aspect: number,
+  distance: number,
 ): number {
-  throw new Error('not implemented: A.3')
+  const half = Math.max(0, finite(halfExtentX, MIN_HALF_EXTENT))
+  return Math.max(0, half + COMBAT_PAN_MARGIN - visibleHalfWidth(aspect, distance))
 }

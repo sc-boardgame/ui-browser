@@ -1,10 +1,8 @@
 /**
  * combatModel — PURE combat-model maths (Iteration 8 part one, doc 06 §2, doc 01 §4).
  *
- * ⚠ **Wave-0 SKELETON.** Every function body below is `throw new Error('not implemented: A.1')`.
- * Milestone **A.1** owns this file and `combatModel.test.ts` beside it; no other milestone edits
- * either. The signatures are the contract — change one only if implementing proves it wrong, and
- * say so in the commit message (doc 08 §2).
+ * Implemented by milestone **A.1**. Milestone A.1 owns this file and `combatModel.test.ts` beside
+ * it; no other milestone edits either.
  *
  * ## What this module is for
  *
@@ -41,8 +39,10 @@ import type {
  * an arbitrary-but-stable choice made once, here, rather than crashing or flipping frame to frame
  * (doc 06 §2).
  */
-export function viewerBattleSide(_s: CombatState): CombatBattleSide | null {
-  throw new Error('not implemented: A.1')
+export function viewerBattleSide(s: CombatState): CombatBattleSide | null {
+  if (s.viewer === s.attacker) return 'ATTACKER'
+  if (s.viewer === s.defender) return 'DEFENDER'
+  return null
 }
 
 /**
@@ -53,8 +53,24 @@ export function viewerBattleSide(_s: CombatState): CombatBattleSide | null {
  * programming error in the prototype (every id comes from the same fixture) — A.1 decides whether
  * that throws or degrades, and pins the choice in a test.
  */
-export function sideOfUnit(_s: CombatState, _unitId: string): CombatSide {
-  throw new Error('not implemented: A.1')
+export function sideOfUnit(s: CombatState, unitId: string): CombatSide {
+  const unit = s.units[unitId]
+  if (!unit) {
+    throw new Error(`combatModel.sideOfUnit: unknown unit id "${unitId}"`)
+  }
+  let unitBattleSide: CombatBattleSide
+  if (unit.owner === s.attacker) {
+    unitBattleSide = 'ATTACKER'
+  } else if (unit.owner === s.defender) {
+    unitBattleSide = 'DEFENDER'
+  } else {
+    throw new Error(
+      `combatModel.sideOfUnit: unit "${unitId}" owner "${unit.owner}" is neither attacker nor defender`,
+    )
+  }
+  // A spectator (viewerBattleSide === null) sees the ATTACKER on the right (doc 06 §2).
+  const rightBattleSide = viewerBattleSide(s) ?? 'ATTACKER'
+  return unitBattleSide === rightBattleSide ? 'viewer' : 'opponent'
 }
 
 /**
@@ -71,8 +87,10 @@ export function sideOfUnit(_s: CombatState, _unitId: string): CombatSide {
  * has no units at all. Keep the rule ids in the ported comment — that citation is why this is a
  * port and not a client-side rulebook (README D4).
  */
-export function frontLineEligibleCount(_units: CombatUnit[]): number {
-  throw new Error('not implemented: A.1')
+export function frontLineEligibleCount(units: CombatUnit[]): number {
+  const nonAssistCount = units.filter((u) => !u.assist).length
+  if (nonAssistCount > 0) return nonAssistCount // KEY-BG-080
+  return units.length === 0 ? 0 : 1 // KEY-BG-100
 }
 
 /**
@@ -84,8 +102,8 @@ export function frontLineEligibleCount(_units: CombatUnit[]): number {
  * all-Assist 4 v 3 → 1; both all-Assist 2 v 5 → 1; empty side 0 v 3 → **0**. The last row is why
  * the viewport must render a zero-skirmish battle without throwing (doc 03 §3.4).
  */
-export function skirmishCount(_attackerUnits: CombatUnit[], _defenderUnits: CombatUnit[]): number {
-  throw new Error('not implemented: A.1')
+export function skirmishCount(attackerUnits: CombatUnit[], defenderUnits: CombatUnit[]): number {
+  return Math.min(frontLineEligibleCount(attackerUnits), frontLineEligibleCount(defenderUnits))
 }
 
 /**
@@ -100,8 +118,18 @@ export function skirmishCount(_attackerUnits: CombatUnit[], _defenderUnits: Comb
  * `getSnapshot`. It is a plain function on purpose.
  */
 export function supportersBySide(
-  _s: CombatState,
-  _row: number,
+  s: CombatState,
+  row: number,
 ): Record<CombatSide, CombatUnit[]> {
-  throw new Error('not implemented: A.1')
+  const skirmish = s.skirmishes[row]
+  const result: Record<CombatSide, CombatUnit[]> = { viewer: [], opponent: [] }
+  if (!skirmish) return result
+  for (const unitId of skirmish.supportingUnits) {
+    const unit = s.units[unitId]
+    if (!unit) {
+      throw new Error(`combatModel.supportersBySide: unknown unit id "${unitId}"`)
+    }
+    result[sideOfUnit(s, unitId)].push(unit)
+  }
+  return result
 }

@@ -2,9 +2,9 @@
  * combatLayout — the viewport shell's DOM/CSS layout, in one pure module (Iteration 8 part one,
  * doc 02 §2 / §6.1).
  *
- * ⚠ **Wave-0 SKELETON.** The constants below are seeded verbatim from doc 02 (a constant has no
- * body to throw from, and B.1/B.2/B.4 need importable values); every **function** body is
- * `throw new Error('not implemented: A.4')`. Milestone **A.4** owns this file and
+ * Milestone **A.4** (doc 07 §3). Filled in from the Wave-0 skeleton, which seeded every constant
+ * verbatim from doc 02 (a constant has no body to throw from, and B.1/B.2/B.4 needed importable
+ * values from day one) while every function threw `not implemented: A.4`. A.4 owns this file and
  * `combatLayout.test.ts` beside it; no other milestone edits either.
  *
  * ## Why the whole vertical rhythm is one file
@@ -86,8 +86,32 @@ export const COMBAT_BACKDROP = '#c6bab0'
 
 /** The `<Canvas>` clear colour, behind everything (`<color attach="background">`, doc 03 §6). The
  *  backdrop wall is tall enough to reach the top of frame at maximum camera distance, so this is
- *  seen only at extreme aspects. */
+ *  seen only at extreme aspects. NOT a `.hud-combat` CSS custom property (it is consumed directly
+ *  as a Three.js prop, never through CSS) — B.4's number to own, untouched by A.4. */
 export const COMBAT_SKY = '#6e6157'
+
+// ---------------------------------------------------------------------------------------------
+// 2.1 Band 3's floor (doc 02 §7 — "band 3 clamps to a minimum before the layout begins to
+// overflow"). The doc names the behaviour but not the number; A.4 owns it.
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The battlefield band's `min-height`, in px. Below this, the shell is allowed to overflow past
+ * 100vh rather than let band 3 collapse toward zero — doc 02 §7's explicitly-permitted degradation
+ * for "very short viewports (< ~600px tall)".
+ *
+ * At the shipped tokens this floor is comfortably satisfied everywhere doc 02 §7 promises a graceful
+ * (non-overflowing) layout: at a 600px-tall viewport (the doc's own "very short" threshold) the four
+ * fixed bands total 320px, leaving 280px for band 3 — well above this 120px floor. It only binds
+ * below ~316px of viewport height, a regime shorter than doc 02 §7 undertakes to keep non-overflowing
+ * at all (see `combatLayout.test.ts`'s degenerate-viewport case).
+ *
+ * NOT a `.hud-combat` CSS custom property — deliberately a plain mirrored literal, the same
+ * `SPACE_2_PX`/`MODAL_BORDER_PX` discipline `hud/build/buildLayout.ts` already uses for a value that
+ * must agree with a CSS file this module doesn't own. **B.1's `CombatViewport.css` must set
+ * `min-height: 120px` on band 3 and keep it in sync with this constant by hand.**
+ */
+export const COMBAT_BATTLEFIELD_MIN_H_PX = 120
 
 // ---------------------------------------------------------------------------------------------
 // 3. The modal placement (doc 02 §3)
@@ -118,24 +142,48 @@ export const COMBAT_PLACEMENT: ModalPlacement = {
  *
  * Declared on `.hud-combat` (the viewport root), **not** on `:root` — scoping them here keeps the
  * global token surface (`src/index.css`) untouched by a prototype: nothing outside the viewport can
- * accidentally depend on them, and deleting the feature deletes the tokens (doc 02 §6.1).
+ * accidentally depend on them, and deleting the feature deletes the tokens (doc 02 §6.1 — see the
+ * CORRECTION on that section's count, folded back into doc 02 by this milestone).
+ *
+ * `--combat-battlefield-min-h` is deliberately NOT one of these keys — it has no CSS custom
+ * property; see `COMBAT_BATTLEFIELD_MIN_H_PX`'s own doc comment for why.
  */
 export function combatBandVars(): Record<string, string> {
-  throw new Error('not implemented: A.4')
+  return {
+    '--combat-header-h': COMBAT_HEADER_H,
+    '--combat-staging-h': COMBAT_STAGING_H,
+    '--combat-modules-h': COMBAT_MODULES_H,
+    '--combat-hands-h': COMBAT_HANDS_H,
+    '--combat-panel-bg': COMBAT_PANEL_BG,
+    '--combat-ground': COMBAT_GROUND,
+    '--combat-backdrop': COMBAT_BACKDROP,
+  }
+}
+
+/**
+ * The printed board's area label (doc 02 §4's area-numbering rule, written down at the one place it
+ * is used — `CombatState.areaIndex`'s own doc comment in `combatTypes.ts` points back here).
+ *
+ * **Area numbering.** The engine's `areaIndex` is 0-based (`BattleFrame.areaIndex`) and the printed
+ * board numbers areas from 1; the Figma title reads "Area 2" for `areaIndex === 1`. Display
+ * `areaIndex + 1` — the exact same off-by-one convention `scene/map/areas.ts`'s
+ * clockwise-from-top-left `CENTROIDS` table applies, whose own transposition bug (Iteration 5, B1)
+ * is a standing reminder that these conventions must be written down where they are used, not
+ * remembered.
+ */
+export function areaLabel(areaIndex: number): string {
+  return `Area ${areaIndex + 1}`
 }
 
 /**
  * The header's centre title (doc 02 §4): `"Combat — {planetName} Area {areaIndex + 1}"`.
  *
- * **Area numbering.** The engine's `areaIndex` is 0-based (`BattleFrame.areaIndex`) and the printed
- * board numbers areas from 1; the Figma title reads "Area 2". Display `areaIndex + 1` — the exact
- * same off-by-one convention `scene/map/areas.ts`'s clockwise-from-top-left `CENTROIDS` table
- * applies, whose own transposition bug (Iteration 5, B1) is a standing reminder that these
- * conventions must be written down where they are used, not remembered.
- *
- * Absent-data behaviour: an unresolvable planet name yields `"Combat"` alone — **never**
- * `"Combat — undefined"`.
+ * Absent-data behaviour — the honesty rule: an unresolvable planet name (`null`, empty, or
+ * whitespace-only — a caller resolving `catalog.planetsMeta[id]?.name` may hand any of the three)
+ * yields `"Combat"` alone — **never** `"Combat — undefined"`, `"Combat — "`, or `"Combat —  Area 1"`.
  */
-export function combatTitle(_planetName: string | null, _areaIndex: number): string {
-  throw new Error('not implemented: A.4')
+export function combatTitle(planetName: string | null, areaIndex: number): string {
+  const name = planetName?.trim()
+  if (!name) return 'Combat'
+  return `Combat — ${name} ${areaLabel(areaIndex)}`
 }
