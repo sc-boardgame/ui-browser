@@ -270,9 +270,47 @@ export interface CombatState {
    */
   staging: Record<CombatSide, string[]>
   /** The viewer's real hand (doc 05 §4.1, rendered through `<Card>`) and the opponent's public
-   *  hand COUNT (doc 05 §4.2, rendered as N `<CardBack>`s). The viewport must never try to render
-   *  opposing card identities — it cannot see them. */
-  hands: { viewer: CardId[]; opponentCount: number }
+   *  hand COUNT (doc 05 §4.2, rendered as N `<CardBack>`s). **The RENDER path must never turn
+   *  `opponent` below into a rendered face** — see its own DEVIATION note for why the field exists
+   *  at all despite that rule holding.
+   *
+   * > **DEVIATION 5 [wave 2, K.2] — `opponent`, a prototype-only, `COMBAT_HOTSEAT`-only list of the
+   * > opponent's actual card ids.**
+   * >
+   * > **Why it has to exist.** Doc 09 §1.3's six acting turns put turns 4/5 (`PLACE_COMBAT_CARDS`)
+   * > on whichever side `actingBattleSide` currently names, and under `COMBAT_HOTSEAT` (doc 09 §2.4)
+   * > that is the OPPONENT screen side fully half the time — `EXAMPLE_BATTLE` makes the opponent the
+   * > ATTACKER and `COMBAT_STEP6_FIRST_PLACER` is `'ATTACKER'`, so turn 4 *opens* on the opponent.
+   * > With only `opponentCount`, there was nothing to drag: turn 4 was undriveable. F.2's own report
+   * > flagged this as an open gap; K.2 closes it here.
+   * >
+   * > **Why it does not break README D1.** A real server never sends this: a genuine `BattleFrame`
+   * > tells a client only the opponent's hand SIZE, never which cards — the wire has exactly one
+   * > recipient per `PlayerView` and redacts the other side's identities
+   * > (`withoutHiddenBattleCards`, doc 05 §3). This field exists ONLY because the hot seat puts ONE
+   * > local user behind both seats in turn: during the opponent's turn, the person holding the mouse
+   * > *is*, for that turn, playing the opponent, so that seat knowing its own cards is not a leak —
+   * > it is that seat's own hand. `COMBAT_HOTSEAT` is the one flag that makes this legitimate; it is
+   * > not a general relaxation of the redaction rule.
+   * >
+   * > ⚠ **This does NOT relax the honesty rule (doc 05 §3).** `CombatHands` still renders exactly
+   * > `opponentCount` `<CardBack>`s for the opponent cluster, unconditionally, whichever side is
+   * > acting — this array is consumed ONLY by `CombatHands.tsx`'s drag-source construction (K.2),
+   * > never by anything that decides what to paint. `CombatHands.test.tsx`'s own "still renders
+   * > backs" test is the regression guard.
+   * >
+   * > **Optional, not required — a deliberate blast-radius choice.** Every pre-wave-2 `CombatState`
+   * > literal in the suite (`combatModel.test.ts`, `combatStore.test.ts`, `CombatViewport.test.tsx`,
+   * > none of which exercise opponent-side card dragging) stays valid untouched: TypeScript does not
+   * > require an optional field to be present, so adding it here does not ripple into files this
+   * > milestone does not own.
+   * >
+   * > **PART-TWO DELETE (doc 09 §4.3).** Once a real second client sits behind the opponent seat,
+   * > `COMBAT_HOTSEAT` flips to `false` in the same change and `canAct` never again returns `true`
+   * > for a screen side the local client isn't seated at — so `CombatHands`'s opponent-drag branch
+   * > becomes unreachable dead code, and this field is deleted outright: there is no wire source for
+   * > it and no reason to invent one. */
+  hands: { viewer: CardId[]; opponentCount: number; opponent?: CardId[] }
   /** Band 4's active-module strip contents, per side. Hand-authored in the prototype; deliberately
    *  NOT derived from `gameStore` (doc 05 §5). */
   modules: Record<CombatSide, ModuleRef[]>

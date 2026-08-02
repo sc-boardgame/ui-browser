@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /**
- * CombatSlotHighlights.test.tsx — milestone D.3 (doc 04 §5, doc 07 §3's acceptance list).
+ * CombatSlotHighlights.test.tsx — milestone D.3 (doc 04 §5, doc 07 §3's acceptance list), extended by
+ * **K.3** (wave 2, doc 10 §2.10) for the card-drag half.
  *
  * No `@react-three/fiber` hook of its own (no `useFrame`/`useThree`), so — like
  * `CombatCardSlots.test.tsx`/`CombatUnitSlots.test.tsx` — this mounts through plain `react-dom`
@@ -43,6 +44,7 @@ vi.mock('../../scene/map/tokens/UnitModel', () => ({
 import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
 import { playerColor } from '../../state/palette'
 import { DROP_HIGHLIGHT_COLOR } from '../../scene/sceneConstants'
+import type { CardId } from '../../engine/types'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
 import type { PlayerSummary } from '../../engine/types'
@@ -85,10 +87,15 @@ function player(id: string, colorIndex: number): PlayerSummary {
 
 const V_SUPPORT = unit('v-support', VIEWER, 'siegetank', 'terran')
 
-/** One row, one pre-placed viewer supporter (the unit in flight), mirroring
+const EMPTY_CARDS = { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false }
+
+/** One row, one pre-placed viewer supporter (the unit in flight), on the viewer's own
+ *  `ASSIGN_SUPPORT` turn (`awaiting: 'DEFENDER'` -> viewer, `defender === viewer` below) — mirroring
  *  `candidateSlotsFor`'s own "existing supporters read off the table" rule (doc 04 §4). */
 function battleWithOneRow(): CombatState {
   return state({
+    step: 'ASSIGN_SUPPORT',
+    awaiting: 'DEFENDER',
     units: { [V_SUPPORT.id]: V_SUPPORT },
     staging: { viewer: [], opponent: [] },
     skirmishes: [
@@ -96,8 +103,28 @@ function battleWithOneRow(): CombatState {
         attackerUnit: 'o-front',
         defenderUnit: 'v-front',
         supportingUnits: [V_SUPPORT.id],
-        attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
-        defenderCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
+        attackerCards: EMPTY_CARDS,
+        defenderCards: EMPTY_CARDS,
+      },
+    ],
+  })
+}
+
+/** `PLACE_COMBAT_CARDS`, the viewer's own turn — the fixture the card-highlight tests drag
+ *  against. */
+function battleForCardPlacement(): CombatState {
+  return state({
+    step: 'PLACE_COMBAT_CARDS',
+    awaiting: 'DEFENDER',
+    units: {},
+    staging: { viewer: [], opponent: [] },
+    skirmishes: [
+      {
+        attackerUnit: 'o-front',
+        defenderUnit: 'v-front',
+        supportingUnits: [],
+        attackerCards: EMPTY_CARDS,
+        defenderCards: EMPTY_CARDS,
       },
     ],
   })
@@ -113,6 +140,14 @@ const PAYLOAD: CombatDragPayload = {
   from: { kind: 'support', row: 0 },
   unitDefId: V_SUPPORT.unitDefId,
   color: '#4477ff',
+}
+
+const CARD_PAYLOAD: CombatDragPayload = {
+  kind: 'combatCard',
+  cardId: 1 as CardId,
+  from: { kind: 'hand' },
+  art: '/assets/cards/card-1.png',
+  color: '#22aa88',
 }
 
 let container: HTMLDivElement
@@ -171,7 +206,7 @@ describe('CombatSlotHighlights — candidate outlines appear on PICKUP, not on h
     expect(outlines.length).toBe(table.rowCount) // one candidate per row (doc 04 §4)
 
     // ...at exactly the real candidateSlotsFor positions, never a literal.
-    const expected = candidateSlotsFor(PAYLOAD, table)
+    const expected = candidateSlotsFor(PAYLOAD, table, s)
     expect(expected.length).toBe(table.rowCount)
     const outlineXs = Array.from(outlines).map((el) =>
       Number((el.getAttribute('position') ?? '').split(',')[0]),
@@ -192,7 +227,7 @@ describe('CombatSlotHighlights — candidate outlines appear on PICKUP, not on h
     const wideTable = combatSlots({ rowCount: 1, supportCounts: { viewer: [3], opponent: [0] } })
     mount(wideTable)
 
-    const expected = candidateSlotsFor(PAYLOAD, wideTable)
+    const expected = candidateSlotsFor(PAYLOAD, wideTable, s)
     const outlineXs = Array.from(container.querySelectorAll('linesegments')).map((el) =>
       Number((el.getAttribute('position') ?? '').split(',')[0]),
     )
@@ -201,6 +236,41 @@ describe('CombatSlotHighlights — candidate outlines appear on PICKUP, not on h
       expect(outlineXs.some((x) => Math.abs(x - slot.position[0]) < 1e-6)).toBe(true)
     }
   })
+
+  it('a CARD drag during PLACE_COMBAT_CARDS outlines exactly the acting side\'s standard+reinforcement slots', () => {
+    const s = battleForCardPlacement()
+    useCombatStore.setState(s)
+    useCombatDragStore.setState({ dragging: true, payload: CARD_PAYLOAD, hoveredSlotId: null })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    mount(table)
+
+    const expected = candidateSlotsFor(CARD_PAYLOAD, table, s)
+    // Sanity: PLACE_COMBAT_CARDS actually offers candidates (the acting side's card slots, both
+    // kinds, every row) — a violating implementation that forgot to widen the gate would render 0.
+    expect(expected.length).toBeGreaterThan(0)
+    expect(expected.every((slot) => slot.kind === 'standardCard' || slot.kind === 'reinforcementCard')).toBe(
+      true,
+    )
+    expect(expected.every((slot) => slot.side === 'viewer')).toBe(true) // awaiting: 'DEFENDER' -> viewer acts
+
+    const outlines = container.querySelectorAll('linesegments')
+    expect(outlines.length).toBe(expected.length)
+    const outlineXs = Array.from(outlines).map((el) =>
+      Number((el.getAttribute('position') ?? '').split(',')[0]),
+    )
+    for (const slot of expected) {
+      expect(outlineXs.some((x) => Math.abs(x - slot.position[0]) < 1e-6)).toBe(true)
+    }
+  })
+
+  it('a UNIT drag outlines nothing during PLACE_COMBAT_CARDS (F.4\'s gate table, consumed not re-derived)', () => {
+    const s = battleForCardPlacement()
+    useCombatStore.setState(s)
+    useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: null })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    mount(table)
+    expect(container.querySelectorAll('linesegments').length).toBe(0)
+  })
 })
 
 describe('CombatSlotHighlights — hover ring + ghost preview, at the slot-table position (doc 04 §5)', () => {
@@ -208,7 +278,7 @@ describe('CombatSlotHighlights — hover ring + ghost preview, at the slot-table
     const s = battleWithOneRow()
     useCombatStore.setState(s)
     const table = tableFor(s)
-    const candidates = candidateSlotsFor(PAYLOAD, table)
+    const candidates = candidateSlotsFor(PAYLOAD, table, s)
     const hovered = candidates[0]
     useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: hovered.id })
     mount(table)
@@ -240,6 +310,25 @@ describe('CombatSlotHighlights — hover ring + ghost preview, at the slot-table
     expect(container.querySelectorAll('mesh').length).toBe(0)
     expect(capturedModels.length).toBe(0)
   })
+
+  it('a hovered CARD slot still draws the ring, but renders NO UnitModel preview (CardMarker has no opacity prop to reuse)', () => {
+    const s = battleForCardPlacement()
+    useCombatStore.setState(s)
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const hovered = candidateSlotsFor(CARD_PAYLOAD, table, s)[0]
+    useCombatDragStore.setState({ dragging: true, payload: CARD_PAYLOAD, hoveredSlotId: hovered.id })
+    mount(table)
+
+    // Ring present, at the hovered card slot's own position.
+    const rings = container.querySelectorAll('mesh')
+    expect(rings.length).toBe(1)
+    const ringPos = (rings[0].getAttribute('position') ?? '').split(',').map(Number)
+    expect(ringPos[0]).toBeCloseTo(hovered.position[0], 6)
+    expect(ringPos[2]).toBeCloseTo(hovered.position[2], 6)
+
+    // No UnitModel preview for a card payload — this file's own header explains why.
+    expect(capturedModels.length).toBe(0)
+  })
 })
 
 describe('CombatSlotHighlights — materials (doc 08 §5.3)', () => {
@@ -247,7 +336,7 @@ describe('CombatSlotHighlights — materials (doc 08 §5.3)', () => {
     const s = battleWithOneRow()
     useCombatStore.setState(s)
     const table = tableFor(s)
-    const hovered = candidateSlotsFor(PAYLOAD, table)[0]
+    const hovered = candidateSlotsFor(PAYLOAD, table, s)[0]
     useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: hovered.id })
     mount(table)
     expect(capturedModels[0].opacity).toBe(0.55)
@@ -257,7 +346,7 @@ describe('CombatSlotHighlights — materials (doc 08 §5.3)', () => {
     const s = battleWithOneRow()
     useCombatStore.setState(s)
     const table = tableFor(s)
-    const hovered = candidateSlotsFor(PAYLOAD, table)[0]
+    const hovered = candidateSlotsFor(PAYLOAD, table, s)[0]
     useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: hovered.id })
     // react-dom serializes unknown object-valued props onto the element as a best-effort attribute;
     // reading `.geometry`/`.material` DOM properties back is unreliable across environments, so this
@@ -274,7 +363,7 @@ describe('CombatSlotHighlights — viewer faction accent, degrading to the gener
     const s = battleWithOneRow()
     useCombatStore.setState(s)
     const table = tableFor(s)
-    const hovered = candidateSlotsFor(PAYLOAD, table)[0]
+    const hovered = candidateSlotsFor(PAYLOAD, table, s)[0]
     useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: hovered.id })
     // The ring's material colour isn't attribute-readable off the mocked-free real THREE material
     // through react-dom; instead this proves the RESOLUTION doesn't throw and picks the seeded path
@@ -289,7 +378,7 @@ describe('CombatSlotHighlights — viewer faction accent, degrading to the gener
     const s = battleWithOneRow()
     useCombatStore.setState(s)
     const table = tableFor(s)
-    const hovered = candidateSlotsFor(PAYLOAD, table)[0]
+    const hovered = candidateSlotsFor(PAYLOAD, table, s)[0]
     useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: hovered.id })
     expect(() => mount(table)).not.toThrow()
   })

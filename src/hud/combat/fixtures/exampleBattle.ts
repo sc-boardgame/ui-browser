@@ -1,10 +1,10 @@
 /**
- * exampleBattle — the hand-authored `CombatState` the debug menu opens (doc 06 §3).
+ * exampleBattle — the hand-authored `CombatState` the debug menu opens (doc 06 §3), rebuilt to the
+ * **start** of a battle for Iteration 8 wave 2's item 1 (doc 09 §0's ask, verbatim: *"No units or
+ * combat cards should be placed by default, all units should be in the staging areas."*).
  *
- * Milestone **E.1** owns this file and `exampleBattle.test.ts` beside it.
- *
- * ⚠ **E.1 is on the critical path for Wave 3, not an afterthought** (doc 08 §4): B.5 (unit slots)
- * and C.2 (card slots) have nothing to render without it.
+ * Milestone **F.3** owns this file and `exampleBattle.test.ts` beside it this wave (part one's owner
+ * was E.1 — see the wave-2 CORRECTION below for what changed and why).
  *
  * ## Why it lives here and not in `src/engine/fixtures/`
  *
@@ -12,35 +12,25 @@
  * a battle to it would change mock-mode behaviour for **every existing surface**. This fixture is
  * read by exactly one thing: the debug trigger.
  *
- * ## What `EXAMPLE_BATTLE` contains (doc 06 §3.1) — sized to exercise the layout, not to look tidy
+ * ## What `EXAMPLE_BATTLE` contains now — the opening of turn 1, not a mid-battle snapshot
  *
  * | | Viewer (right, DEFENDER) | Opponent (left, ATTACKER) |
  * |---|---|---|
  * | Faction | Arcturus Mengsk / terran (matches the mock local player) | Aldaris / protoss (a real seeded opponent — see the CORRECTION below) |
- * | Units in the area | **5** (marine ×2, firebat, siegetank, wraith) | **3** (zealot ×2, dragoon) |
- * | ⇒ skirmishes | `min(5, 3)` = **3** — computed by `skirmishCount()`, **never hard-coded** | |
- * | Front line | 3 (one per row) | 3 (one per row) |
- * | Leftover units | **2**: one pre-placed as a row-1 supporter, one left in staging | **0** (forced — see CORRECTION below) |
- * | Cards placed | rows 0 and 1: standard + reinforcement, viewer side. Row 2: **standard only** on the viewer's side, **nothing** empty-outline for the missing reinforcement. Opponent cards are `null` on **every** row (see the honesty-rule note below) | |
- * | Hand | 5 real `CardId`s from the mock catalog's 0–6 combat range | count 4 (backs only) |
- * | Modules | 1 (`SUPPLY`) | 2 (`AIR_SUPPORT`, `RESEARCH_AND_DEVELOPMENT`) |
+ * | Units in the area | **5** (marine ×2, firebat, siegetank, wraith) — **all five** sit in `staging.viewer` | **3** (zealot ×2, dragoon) — **all three** sit in `staging.opponent` |
+ * | ⇒ skirmishes | `min(5, 3)` = **3** rows, computed by `skirmishCount()`, **never hard-coded** | |
+ * | Front line | **empty in every row** — `attackerUnit`/`defenderUnit` both `null` (doc 09 §3.2's widened type) | |
+ * | Supporters | **none placed** — `supportingUnits: []` on every row | |
+ * | Cards placed | **none anywhere** — every placement is `{ standard: null, reinforcement: null, standardFromDeck: false, faceUp: false }` | |
+ * | Hand | 5 real `CardId`s from the mock catalog's 0–6 combat range (something to drag once step 6 opens) | count 4 (backs only), **plus** 4 real `CardId`s the hot seat can drag once it is the opponent's turn (`hands.opponent`, DEVIATION 5 — see `combatTypes.ts`'s `hands` field and K.2's own header) |
+ * | Modules | 1 (`AIR_SUPPORT`) | 1 (`AIR_SUPPORT`) — item 8 (doc 10 §2.8) filters the combat strip to air support only, so this fixture stops seeding module types G.4's filter will never show |
+ * | `step` / `awaiting` | `ESTABLISH_SKIRMISHES` / **`DEFENDER` — deliberately STALE**, see below | |
+ * | `resolvedRows` | `[]` | |
  *
  * Why each choice:
  *  - **5 v 3** is the canonical asymmetric shape (`CBT-BG-050`: the larger side always has the
  *    leftovers) — it is what the drag gesture is *for*, and it makes the derived skirmish count
  *    non-obvious enough that a hard-coded `3` would be visibly wrong.
- *  - **A pre-placed supporter** (row 1) proves `supportersBySide` really splits the flat list, and
- *    that a support slot renders something even before any drag happens.
- *  - **Row 2's asymmetric card state** is the only way to see all three card states (doc 05 §3) on
- *    one screen: a face-up viewer standard card, an empty viewer reinforcement outline, and an
- *    honestly-ambiguous opponent side (rendered as backs).
- *  - **Opponent card placements are `null` on every row, not just row 2.** This is not a shortcut —
- *    it is the honest shape doc 01 §5 describes: the engine redacts an opponent's placed cards
- *    before they ever reach `PlayerView`, so a real `BattleFrame` would show `null` there regardless
- *    of whether a card is actually placed. `CombatCardSlots` (C.2) must render the opponent side as
- *    card BACKS unconditionally — never an empty outline — which is exactly what makes row 2 read as
- *    "nothing" no differently from rows 0/1 on that side. Inventing fake opponent CardIds here would
- *    be a *dishonest* fixture, the opposite of doc 05 §3's rule.
  *  - **Different races per side** exercises `unitModelFor`'s race-keyed model resolution and
  *    per-owner colour — and would catch the class of bug that made a dragged unit render its race's
  *    *default* model (a real post-Iteration-4 defect, `docs/design/summarization.md`).
@@ -48,31 +38,82 @@
  *    attacker; making them the defender is what actually tests README D3's claim that the screen
  *    never changes handedness. `exampleBattle.test.ts` asserts every viewer unit resolves to
  *    `sideOfUnit() === 'viewer'` while `state.viewer === state.defender` — README D3's real test.
- *  - `step` sits at `ASSIGN_SUPPORT` — the only point at which every visual element the ask names is
- *    simultaneously present (doc 01 §1): rows already paired, cards already on the table, and
- *    support still draggable. `awaiting: 'DEFENDER'` because the viewer (the defender here) is the
- *    side the prototype lets you interact with.
+ *    Under wave 2's hot seat (doc 09 §2.3) this also puts the previously-untested LEFT panel on the
+ *    critical path of turn 1: turn 1 (`ESTABLISH_SKIRMISHES`) is driven by the ATTACKER, who sits on
+ *    the left here.
  *
- * > **CORRECTION (E.1).** Doc 06 §3.1's table and doc 07 §7 step 3 both describe this fixture as
- * > having, simultaneously, (a) the viewer (5 units) with 2 leftover units sitting in staging, ready
- * > to drag, **and** (b) "the opponent's pre-placed supporter". Both cannot be true at once, and this
- * > is not a fixture-authoring oversight — it is forced by `skirmishCount`'s own arithmetic
- * > (`state/combatModel.ts`, A.1, already shipped): `rowCount = min(eligible(attacker),
- * > eligible(defender))`, and a side's front line always consumes exactly `rowCount` of its own
- * > units. **The side whose eligible count equals `rowCount` (the smaller side) therefore always has
- * > zero leftover units** — it is a strict mathematical consequence of `min`, not a modelling choice,
- * > and no set of fixture numbers can put a positive leftover on both sides at once (verified by
- * > exhaustive case reasoning, not just this instance). In the 5 v 3 shape the doc itself specifies,
- * > the opponent (3 units, matching `rowCount`) is *always* the side forced to zero leftover.
+ * ### ⚠⚠ The deliberately stale `awaiting` — a live negative control (doc 09 §1.2)
+ *
+ * The engine never emits `Event.BattleSideAwaited` on entry to `ESTABLISH_SKIRMISHES` (nor to
+ * `RESOLVE_SKIRMISHES`), so `BattleFrame.awaiting` is left over from whatever earlier step last set
+ * it, and names the **wrong** side throughout both steps (doc 09 §1.2, `state/combatModel.ts`'s
+ * `actingBattleSide` header). This fixture ships exactly that stale value — `'DEFENDER'` — rather
+ * than the "obviously correct" `'ATTACKER'`, so it is a **live negative control**: any code path that
+ * reads `state.awaiting` directly instead of going through `actingBattleSide(s)`/`actingSide(s)` gets
+ * the WRONG actor from this very fixture, not only from `combatModel.test.ts`'s synthetic cases.
+ * `exampleBattle.test.ts`'s `'the fixture's own stale awaiting does not fool actingBattleSide/actingSide'`
+ * test is that control: it asserts `actingBattleSide(EXAMPLE_BATTLE) === 'ATTACKER'` and
+ * `actingSide(EXAMPLE_BATTLE) === 'opponent'` **despite** `EXAMPLE_BATTLE.awaiting === 'DEFENDER'`.
+ *
+ * > **CORRECTION (wave 2, F.3).** This file previously (part one, milestone E.1) shipped a
+ * > MID-BATTLE snapshot: front lines already paired in all three rows, one supporter pre-placed
+ * > (row 1), three rows of cards on the viewer's side showing all three card-face states, and
+ * > `step: 'ASSIGN_SUPPORT'`. Item 1 (doc 09 §0) asks for the opposite — nothing placed, every unit
+ * > in staging, `step` at the flow's start (`ESTABLISH_SKIRMISHES`) — so both fixtures below are
+ * > rebuilt accordingly. The two follow-up CORRECTION blocks under this one (E.1's "leftover
+ * > units"/opponent-zero-leftover tension and row 2's three-card-state narrative) describe a fixture
+ * > shape this file **no longer ships**; they are kept as history for anyone reading the git log, not
+ * > as current behaviour — the shape they describe simply cannot exist any more, because nothing is
+ * > placed at open. `modules` is also narrowed to `AIR_SUPPORT` only, matching item 8's filter
+ * > (doc 10 §2.8, G.4): the other two module types this fixture used to seed (`SUPPLY`,
+ * > `RESEARCH_AND_DEVELOPMENT`) are G.4's own hand-built test state's job to exercise, not this
+ * > shared debug fixture's — G.4's filter will never render them from here anyway.
  * >
- * > E.1 keeps the viewer's leftover (doc 07 §7 step 5 — "drag a unit out of the right staging
- * > area" — is the prototype's single most central affordance and the only one of the two that live
- * > script step actually exercises) and drops the opponent-side leftover. The supporter proving
- * > `supportersBySide` splits the flat list correctly is pre-placed on the **viewer's** side (row 1)
- * > instead. Doc 07 §7 step 3's "opponent's pre-placed supporter... on the left" will not be
- * > observable when that script is run against this fixture; everything else in that script holds.
- * > This is not part of E.1's actual acceptance table (doc 07 §3), which never mentions an opponent
- * > supporter — only doc 06 §3.1's descriptive table and doc 07 §7's narrative script do.
+ * > **What "wide" means now (`EXAMPLE_BATTLE_WIDE`).** The pre-wave-2 wide fixture proved its point
+ * > by shipping 8 supporters *already stacked* in row 0 at open. That is no longer legal under item
+ * > 1 — nothing may be placed at open, wide fixture included — so at rest `EXAMPLE_BATTLE_WIDE`'s
+ * > `combatPanLimit` is **0**, same as the narrow fixture's, because neither has anything placed yet.
+ * > "Wide" is now a property of the fixture's ROSTER (its viewer roster is 11 units vs the narrow
+ * > fixture's 5 — 3 front-line-eligible plus 8 leftover, once arranged) rather than of its resting
+ * > state. `exampleBattle.test.ts` proves the roster still
+ * > earns the name by constructing a test-local "arranged" variant — every staged unit paired/stacked
+ * > exactly as the old at-rest fixture had them — and asserting `combatPanLimit > 0` on THAT, while
+ * > the same construction applied to `EXAMPLE_BATTLE`'s narrower roster stays at `0`. See that test
+ * > file's `arrangedForWidthTest` for the construction and its own header for why it builds the
+ * > placed `CombatState` directly rather than driving it through `combatStore`'s actions: F.2 (which
+ * > owns `pairSkirmish`/`confirmPhase`/the rest of the store's new phase actions) had not landed as
+ * > of this milestone, and even once it has, driving a geometry probe through six confirm-gated turns
+ * > of store actions would make a one-property assertion depend on five other milestones' code.
+ *
+ * > **CORRECTION (wave 2, K.2) — `hands.opponentCount` alone left turn 4 undriveable; `hands.opponent`
+ * > closes the gap.** F.2's own report flagged this: turn 4 (`PLACE_COMBAT_CARDS`, doc 09 §1.3) is
+ * > opened by whoever `COMBAT_STEP6_FIRST_PLACER` (`'ATTACKER'`) names, and this fixture makes the
+ * > OPPONENT the attacker — so under the hot seat, the very first card-placement turn belongs to a
+ * > side this file used to represent as a bare count, with nothing to drag. `EXAMPLE_BATTLE.hands`
+ * > now also carries `opponent: CardId[]`, 4 real ids from the same mock catalog range as the
+ * > viewer's hand (`combatTypes.ts`'s `hands` field, DEVIATION 5 — prototype/hot-seat-only, deleted
+ * > in part two). Reusing catalog ids `0` and `4` across both hands is deliberate, not an oversight:
+ * > `engine/types.ts`'s `CardDef` header states a `CardId` "names one physical design," not a unique
+ * > physical copy (its own worked example is two players' decks each able to hold a copy of the same
+ * > `Cloaking Field` design) — the mock catalog's 7-entry combat range (0–6) is small enough that both
+ * > hands drawing from it will overlap, and nothing in the model says they may not.
+ * >
+ * > This does NOT relax doc 05 §3's honesty rule: `CombatHands` still renders the opponent cluster as
+ * > `hands.opponentCount` `<CardBack>`s, unconditionally — `CombatHands.test.tsx` pins that directly.
+ * > `hands.opponent` is consumed only by the hot-seat drag-source construction, never by anything
+ * > that decides what to paint.
+ *
+ * > **CORRECTION (E.1, historical — superseded by the wave-2 CORRECTION above; the tension it
+ * > describes can no longer arise because nothing is pre-placed).** Doc 06 §3.1's table and doc 07
+ * > §7 step 3 both described this fixture as having, simultaneously, (a) the viewer (5 units) with 2
+ * > leftover units sitting in staging, ready to drag, **and** (b) "the opponent's pre-placed
+ * > supporter". Both could not be true at once, and that was not a fixture-authoring oversight — it
+ * > was forced by `skirmishCount`'s own arithmetic (`state/combatModel.ts`, A.1): `rowCount =
+ * > min(eligible(attacker), eligible(defender))`, and a side's front line always consumed exactly
+ * > `rowCount` of its own units, so **the side whose eligible count equalled `rowCount` (the smaller
+ * > side) always had zero leftover units**. E.1 kept the viewer's leftover and pre-placed the proving
+ * > supporter on the viewer's side (row 1) instead of the opponent's. None of this is observable any
+ * > more: nothing is pre-placed on either side today.
  *
  * > **CORRECTION (E.1, follow-up — the opponent player id).** The opponent was originally
  * > `'tassadar'`, a real leader slug (`state/factions.ts`) that is nonetheless **not** seeded in
@@ -91,8 +132,11 @@
  *
  * `exampleBattle.test.ts` asserts the invariants the RULES impose, which is cheap and catches a
  * fixture that would produce an *almost* right layout: `skirmishes.length === skirmishCount(...)`;
- * every unit appears **exactly once** across staging + front line + supporters (`CBT-BG-070`); every
- * `CardId` resolves in the mock catalog; viewer units land at positive x.
+ * every unit appears **exactly once** across staging (front line + supporters are always empty at
+ * open, so today that reduces to "every declared unit is in staging exactly once", but the test still
+ * checks all three buckets so it keeps failing loudly if that ever stops being true); every `CardId`
+ * resolves in the mock catalog; viewer units land at positive x; and `actingBattleSide`/`actingSide`
+ * resolve correctly despite the fixture's own stale `awaiting`.
  */
 import { cardId } from '../../../engine/types'
 import type { CombatState } from '../combatTypes'
@@ -104,11 +148,29 @@ const OPPONENT = 'aldaris' // a REAL seeded opponent (`ALDARIS` in engine/fixtur
 // degrades every opponent tile's colour/name in the live prototype, which is not what the one
 // demo this iteration ships should exercise by default.
 
-/** The default debug battle. `combatPanLimit === 0` for it (asserted in the test, guarded on
- *  A.3) — the whole battlefield fits, so no pan rail is shown. */
+/** Three fully-empty skirmish rows — `skirmishCount(attackerUnits, defenderUnits) === 3` for both
+ *  fixtures below (5v3 and 11v3 both floor to `min(_, 3)`). Shared so the two fixtures cannot
+ *  silently drift out of sync on row shape. */
+function emptyRow() {
+  return {
+    attackerUnit: null,
+    defenderUnit: null,
+    supportingUnits: [],
+    attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
+    defenderCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
+  }
+}
+
+/** The default debug battle. Nothing placed (item 1, doc 09 §0): every unit sits in its owner's
+ *  staging area, every row is empty, no cards are on the table. `combatPanLimit === 0` for it at
+ *  open (asserted in the test, guarded on A.3) — so does `EXAMPLE_BATTLE_WIDE`'s, for the same
+ *  reason (nothing is placed yet on either fixture); see this file's wave-2 CORRECTION above for
+ *  what "wide" means now that neither fixture starts panned. */
 export const EXAMPLE_BATTLE: CombatState = {
   open: true,
-  step: 'ASSIGN_SUPPORT',
+  step: 'ESTABLISH_SKIRMISHES',
+  // Deliberately STALE (doc 09 §1.2) — see the header's negative-control note. `ATTACKER` is the
+  // side that actually acts; do not "fix" this to the correct value.
   awaiting: 'DEFENDER',
   planetId: 'tarsonis',
   areaIndex: 0, // header displays "Area 1" (doc 02 §4: display = areaIndex + 1)
@@ -139,100 +201,53 @@ export const EXAMPLE_BATTLE: CombatState = {
     },
   },
 
-  // Leftover viewer units: one pre-placed as a supporter (row 1, below), one left here to drag
-  // (doc 07 §7 step 5). Opponent has none — see the CORRECTION above.
-  staging: { viewer: ['v-wraith-1'], opponent: [] },
-
-  skirmishes: [
-    {
-      attackerUnit: 'o-zealot-1',
-      defenderUnit: 'v-marine-1',
-      supportingUnits: [],
-      attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
-      defenderCards: {
-        standard: cardId(0),
-        reinforcement: cardId(1),
-        standardFromDeck: false,
-        faceUp: true,
-      },
-    },
-    {
-      attackerUnit: 'o-zealot-2',
-      defenderUnit: 'v-marine-2',
-      // The pre-placed supporter proving `supportersBySide` splits the flat list (see the
-      // CORRECTION above for why this sits on the viewer's side rather than the opponent's).
-      supportingUnits: ['v-siegetank-1'],
-      attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
-      defenderCards: {
-        standard: cardId(2),
-        reinforcement: cardId(3),
-        standardFromDeck: false,
-        faceUp: true,
-      },
-    },
-    {
-      attackerUnit: 'o-dragoon-1',
-      defenderUnit: 'v-firebat-1',
-      supportingUnits: [],
-      // Opponent: null/null -> always renders as backs (the honesty rule, doc 05 §3).
-      attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
-      // Viewer: a face-up standard card and a genuinely-missing (empty outline) reinforcement.
-      defenderCards: {
-        standard: cardId(4),
-        reinforcement: null,
-        standardFromDeck: false,
-        faceUp: true,
-      },
-    },
-  ],
-
-  hands: { viewer: [0, 2, 4, 5, 6].map(cardId), opponentCount: 4 },
-
-  modules: {
-    viewer: [{ race: 'terran', type: 'SUPPLY' }],
-    opponent: [
-      { race: 'protoss', type: 'AIR_SUPPORT' },
-      { race: 'protoss', type: 'RESEARCH_AND_DEVELOPMENT' },
-    ],
+  // Item 1: every unit starts in its owner's staging area, nothing pre-placed on either side.
+  staging: {
+    viewer: ['v-marine-1', 'v-marine-2', 'v-firebat-1', 'v-siegetank-1', 'v-wraith-1'],
+    opponent: ['o-zealot-1', 'o-zealot-2', 'o-dragoon-1'],
   },
 
-  // [Wave 2, W2.0 skeleton] `CombatState.resolvedRows` is required. **F.3 owns this file** and
-  // rebuilds both fixtures to the START of a battle (doc 10 §2.1's F.3); W2.0 lands only this field,
-  // because the green bar must pass on the skeleton alone (doc 10 §1's CORRECTION).
+  skirmishes: [emptyRow(), emptyRow(), emptyRow()],
+
+  // [Wave 2, K.2] `opponent` is DEVIATION 5 (`combatTypes.ts`'s `hands` field) — prototype/hot-seat
+  // -only real ids, needed because turn 4 (doc 09 §1.3) opens on the OPPONENT here (see this file's
+  // own CORRECTION above). `opponentCount` stays authoritative for rendering (`CombatHands` never
+  // reads `opponent` to decide what to paint) and is kept equal to `opponent.length` by hand — a
+  // fixture with a real hookup would derive it from the wire's own count field instead.
+  hands: { viewer: [0, 2, 4, 5, 6].map(cardId), opponentCount: 4, opponent: [1, 3, 0, 4].map(cardId) },
+
+  modules: {
+    // Item 8 (doc 10 §2.8): the combat strip shows AIR_SUPPORT only, so this fixture stops seeding
+    // module types G.4's own filter will never render from here.
+    viewer: [{ race: 'terran', type: 'AIR_SUPPORT' }],
+    opponent: [{ race: 'protoss', type: 'AIR_SUPPORT' }],
+  },
+
   resolvedRows: [],
 }
 
 /**
- * A second fixture with **eight** supporters stacked in one viewer row (row 0). Its only purpose is
- * to make the x-axis pan (doc 03 §5) reachable without hand-editing a fixture mid-review:
- * `combatPanLimit > 0` for it (asserted in the test, guarded on A.3, and derived rather than
- * hardcoded — see the CORRECTION below) and `=== 0` for `EXAMPLE_BATTLE`. The debug menu offers
- * both.
+ * A second fixture whose ROSTER carries **eight more viewer units** than `EXAMPLE_BATTLE`'s, so that
+ * once they are arranged the battlefield is wide enough to pan (doc 03 §5) — see the wave-2
+ * CORRECTION on this file's header for why that claim is now about the roster rather than about this
+ * object's resting state. Nothing is placed here either: `staging.viewer` carries all 11 viewer
+ * units, `staging.opponent` all 3 opponent units, every row is empty, exactly like `EXAMPLE_BATTLE`.
+ * The debug menu offers both.
  *
  * This is the "rare event" the ask names, and **an affordance that can't be demonstrated will be
- * shipped broken.**
+ * shipped broken** — `exampleBattle.test.ts` demonstrates it by constructing a test-local "arranged"
+ * variant (`arrangedForWidthTest`) rather than by pre-placing anything here.
  *
- * Same viewer/opponent identity and 3-row shape as `EXAMPLE_BATTLE` (3 v 3 front line, so
- * `skirmishCount` is still 3 — only the support count changes); every viewer unit beyond the 3
- * front-liners is pre-placed as a row-0 supporter, so staging is empty and the wide row is visible
- * immediately on open, with nothing to hand-drag first.
+ * Same viewer/opponent identity and 3-row shape as `EXAMPLE_BATTLE` (3 v 3 front line once arranged,
+ * so `skirmishCount` is still 3 — only the roster size changes).
  *
- * > **CORRECTION (E.1, follow-up — the supporter count, after A.3's camera-fit retune).** This
- * > fixture originally stacked 4 supporters, which was comfortably past doc 03 §5.1's then-measured
- * > 16:9 crossover of 3. A.3's live-smoke retune (`combatSceneLayout.ts`'s header, "SECOND PASS")
- * > backed the camera off from `COMBAT_CAMERA_DISTANCE_BASE` 7.2 to 9.6 to stop the near row
- * > clipping under the modules band — a deliberate, documented, and correct fix — but a camera 33%
- * > further away sees proportionally more ground, and the same doc 03 §5.1 comment now states the
- * > crossover moved to **6**. 4 supporters legitimately stopped panning (`combatPanLimit === 0`),
- * > which is not a fixture bug, just a fixture that was no longer wide enough.
- * >
- * > Widened to **8** — comfortably past 6 with margin, not flush against it, so the next tuning
- * > pass (doc 07 §8 R1 names more retunes as expected) is unlikely to silently swallow this
- * > fixture's purpose again. `exampleBattle.test.ts` no longer hardcodes "8" or "6" as the reason
- * > this passes: it derives the live crossover via `combatSlots`/`combatPanLimit` (the same
- * > `findPanCrossover` technique `combatHalfExtent.test.ts`'s D.4 suite uses) and asserts this
- * > fixture's widest row sits past it with margin, so a future retune fails loudly with a clear
- * > message instead of silently going green on a fixture that no longer demonstrates anything.
+ * > **CORRECTION (E.1, historical — the supporter count, after A.3's camera-fit retune).** This
+ * > fixture originally stacked 4 supporters at rest, which was comfortably past doc 03 §5.1's
+ * > then-measured 16:9 crossover of 3. A.3's live-smoke retune (`combatSceneLayout.ts`'s header,
+ * > "SECOND PASS") backed the camera off from `COMBAT_CAMERA_DISTANCE_BASE` 7.2 to 9.6, which moved
+ * > the crossover to **6** (same doc 03 §5.1 comment). The roster was widened to **8** extra viewer
+ * > units, comfortably past 6 with margin — still true today, now proven by the arranged-variant test
+ * > described in the wave-2 CORRECTION above instead of by anything pre-placed in this object.
  */
 export const EXAMPLE_BATTLE_WIDE: CombatState = {
   ...EXAMPLE_BATTLE,
@@ -258,7 +273,7 @@ export const EXAMPLE_BATTLE_WIDE: CombatState = {
     'v-ghost-1': { id: 'v-ghost-1', owner: VIEWER, unitDefId: 'ghost', race: 'terran', assist: false },
     // Four more real terran ids (verified in engine/fixtures/catalog.ts's buildTracks AND
     // scene/map/tokens/unitModels.ts's UNIT_MODEL_DEFS, same as every other unitDefId in this file)
-    // added so the widest row reaches 8 supporters — see the CORRECTION above.
+    // added so the arranged roster reaches 8 extra supporters — see the CORRECTION above.
     'v-vulture-1': {
       id: 'v-vulture-1',
       owner: VIEWER,
@@ -291,58 +306,26 @@ export const EXAMPLE_BATTLE_WIDE: CombatState = {
       assist: false,
     },
   },
-  staging: { viewer: [], opponent: [] },
-  skirmishes: [
-    {
-      attackerUnit: 'o-zealot-1',
-      defenderUnit: 'v-marine-1',
-      // Eight supporters stacked in this one row — the whole point of this fixture (widened from 4
-      // after A.3's camera-fit retune moved the 16:9 pan crossover from 3 to 6 — see the
-      // CORRECTION above).
-      supportingUnits: [
-        'v-siegetank-1',
-        'v-wraith-1',
-        'v-goliath-1',
-        'v-ghost-1',
-        'v-vulture-1',
-        'v-medic-1',
-        'v-sciencevessel-1',
-        'v-valkyrie-1',
-      ],
-      attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
-      defenderCards: {
-        standard: cardId(0),
-        reinforcement: cardId(1),
-        standardFromDeck: false,
-        faceUp: true,
-      },
-    },
-    {
-      attackerUnit: 'o-zealot-2',
-      defenderUnit: 'v-marine-2',
-      supportingUnits: [],
-      attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
-      defenderCards: {
-        standard: cardId(2),
-        reinforcement: cardId(3),
-        standardFromDeck: false,
-        faceUp: true,
-      },
-    },
-    {
-      attackerUnit: 'o-dragoon-1',
-      defenderUnit: 'v-firebat-1',
-      supportingUnits: [],
-      attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
-      defenderCards: {
-        standard: cardId(4),
-        reinforcement: cardId(5),
-        standardFromDeck: false,
-        faceUp: true,
-      },
-    },
-  ],
 
-  // [Wave 2, W2.0 skeleton] See `EXAMPLE_BATTLE`'s own note above — F.3 owns this file.
+  // Item 1: nothing placed here either — all 11 viewer units + all 3 opponent units start staged.
+  staging: {
+    viewer: [
+      'v-marine-1',
+      'v-marine-2',
+      'v-firebat-1',
+      'v-siegetank-1',
+      'v-wraith-1',
+      'v-goliath-1',
+      'v-ghost-1',
+      'v-vulture-1',
+      'v-medic-1',
+      'v-sciencevessel-1',
+      'v-valkyrie-1',
+    ],
+    opponent: ['o-zealot-1', 'o-zealot-2', 'o-dragoon-1'],
+  },
+
+  skirmishes: [emptyRow(), emptyRow(), emptyRow()],
+
   resolvedRows: [],
 }

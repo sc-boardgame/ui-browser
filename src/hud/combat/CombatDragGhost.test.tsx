@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /**
- * CombatDragGhost.test.tsx — milestone D.3 (doc 04 §2/§4, doc 07 §3's acceptance list).
+ * CombatDragGhost.test.tsx — milestone D.3 (doc 04 §2/§4, doc 07 §3's acceptance list), extended by
+ * **K.3** (wave 2, doc 10 §2.10) for the card-drag half.
  *
  * `@react-three/fiber` is mocked the way `CombatCameraRig.test.tsx` established: `useFrame` CAPTURES
  * the callback so the test can invoke it on demand, and `useThree` resolves a selector against a
@@ -9,16 +10,22 @@
  *
  * `scene/map/tokens/UnitModel` is mocked at the module boundary (the `CombatUnitSlots.test.tsx`
  * technique) so the real per-unit `modelUrl`/`color`/`scale` resolution is directly assertable.
+ * `hud/common/CardMarker` is deliberately NOT mocked — the card-ghost tests mount the REAL component
+ * (`CombatCardSlots.test.tsx`'s own established pattern) and inspect the resulting `<group>`/`<mesh>`/
+ * `<planeGeometry>` DOM structure directly, which is what lets the H8 regression (a re-derived
+ * rotation, or `rotationY` passed straight through) actually fail a test rather than passing by luck.
  *
- * Per the milestone brief: no partial `vi.mock` of `combatSceneLayout`/`combatDrop`/`combatPan` —
- * every table, candidate list and ground point below comes from the REAL modules, so a frame's
- * resulting `hoveredSlotId` is checked against what those real functions actually compute, never a
- * hand-typed literal.
+ * Per the milestone brief: no partial `vi.mock` of `combatSceneLayout`/`combatDrop`/`combatPan`/
+ * `combatModel`/`combatCardGeometry` — every table, candidate list, ground point and rotation below
+ * comes from the REAL modules, so a frame's resulting `hoveredSlotId` (or a rendered rotation) is
+ * checked against what those real functions actually compute, never a hand-typed literal.
  */
 import { useState } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
+import { readFileSync } from 'fs'
+import { resolve } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 interface FakeSize {
@@ -56,12 +63,21 @@ vi.mock('../../scene/map/tokens/UnitModel', () => ({
 }))
 
 import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
+import type { CardId } from '../../engine/types'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { useCombatDragStore } from './combatDragStore'
 import { setCombatPointer } from './combatDragPointer'
 import { setCombatPanLimit, setCombatPanX } from './combatPan'
 import { candidateSlotsFor } from './combatDrop'
-import { combatSlots, combatGroundPoint, nearestSlot, COMBAT_SNAP_RADIUS, COMBAT_UNIT_SCALE } from './combatSceneLayout'
+import {
+  CARD_W,
+  combatSlots,
+  combatGroundPoint,
+  nearestSlot,
+  COMBAT_SNAP_RADIUS,
+  COMBAT_UNIT_SCALE,
+} from './combatSceneLayout'
+import { cardSpin } from './combatCardGeometry'
 import { CombatDragGhost } from './CombatDragGhost'
 import type { CombatDragPayload, CombatState, CombatUnit } from './combatTypes'
 
@@ -74,6 +90,11 @@ function unit(id: string, owner: string, unitDefId: string, race: CombatUnit['ra
 
 const V_SUPPORT = unit('v-support', VIEWER, 'siegetank', 'terran')
 
+const EMPTY_CARDS = { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false }
+
+/** One row, one pre-placed viewer supporter (the unit in flight), the acting side's own
+ *  `ASSIGN_SUPPORT` turn — `awaiting: 'DEFENDER'` resolves to the viewer (`defender === viewer`
+ *  below), matching `V_SUPPORT`'s own ownership so `canDropUnitOn` offers its support candidate. */
 function battleWithOneRow(): CombatState {
   return {
     ...EMPTY_COMBAT_STATE,
@@ -81,6 +102,8 @@ function battleWithOneRow(): CombatState {
     attacker: OPPONENT,
     defender: VIEWER,
     viewer: VIEWER,
+    step: 'ASSIGN_SUPPORT',
+    awaiting: 'DEFENDER',
     units: { [V_SUPPORT.id]: V_SUPPORT },
     staging: { viewer: [], opponent: [] },
     skirmishes: [
@@ -88,8 +111,33 @@ function battleWithOneRow(): CombatState {
         attackerUnit: 'o-front',
         defenderUnit: 'v-front',
         supportingUnits: [V_SUPPORT.id],
-        attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
-        defenderCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
+        attackerCards: EMPTY_CARDS,
+        defenderCards: EMPTY_CARDS,
+      },
+    ],
+  }
+}
+
+/** `PLACE_COMBAT_CARDS`, the viewer's own turn (same `awaiting: 'DEFENDER'` -> viewer mapping as
+ *  above) — the fixture the card-ghost tests drag against. */
+function battleForCardPlacement(): CombatState {
+  return {
+    ...EMPTY_COMBAT_STATE,
+    open: true,
+    attacker: OPPONENT,
+    defender: VIEWER,
+    viewer: VIEWER,
+    step: 'PLACE_COMBAT_CARDS',
+    awaiting: 'DEFENDER',
+    units: {},
+    staging: { viewer: [], opponent: [] },
+    skirmishes: [
+      {
+        attackerUnit: 'o-front',
+        defenderUnit: 'v-front',
+        supportingUnits: [],
+        attackerCards: EMPTY_CARDS,
+        defenderCards: EMPTY_CARDS,
       },
     ],
   }
@@ -103,6 +151,14 @@ const PAYLOAD: CombatDragPayload = {
   color: '#4477ff',
 }
 
+const CARD_PAYLOAD: CombatDragPayload = {
+  kind: 'combatCard',
+  cardId: 1 as CardId,
+  from: { kind: 'hand' },
+  art: '/assets/cards/card-1.png',
+  color: '#22aa88',
+}
+
 const DISTANCE = 7.2
 
 let container: HTMLDivElement
@@ -113,6 +169,13 @@ function mount(): void {
     root = createRoot(container)
     root.render(<CombatDragGhost distance={DISTANCE} />)
   })
+}
+
+/** Comma-joined array attributes (`position`, `rotation`), the pattern this whole suite family
+ *  established for reading `react-dom`-serialized THREE props back out — see
+ *  `CombatCardSlots.test.tsx`'s identical helper. */
+function floats(attr: string | null): number[] {
+  return (attr ?? '').split(',').map(Number)
 }
 
 beforeEach(() => {
@@ -143,11 +206,18 @@ afterEach(() => {
 })
 
 describe('CombatDragGhost — nothing renders when no drag is running', () => {
-  it('dragging: false renders no model, even with a stale payload left over', () => {
+  it('dragging: false renders no model, even with a stale UNIT payload left over', () => {
     useCombatStore.setState(battleWithOneRow())
     useCombatDragStore.setState({ dragging: false, payload: PAYLOAD, hoveredSlotId: null })
     mount()
     expect(capturedModels.length).toBe(0)
+  })
+
+  it('dragging: false renders no CardMarker either, with a stale CARD payload left over', () => {
+    useCombatStore.setState(battleForCardPlacement())
+    useCombatDragStore.setState({ dragging: false, payload: CARD_PAYLOAD, hoveredSlotId: null })
+    mount()
+    expect(container.querySelectorAll('group').length).toBe(0)
   })
 })
 
@@ -185,15 +255,67 @@ describe('CombatDragGhost — the dragged unit is represented at all times durin
   })
 })
 
+describe('CombatDragGhost — the dragged CARD is represented at all times during a drag (K.3, H4 reuse)', () => {
+  it('renders the real CardMarker (group > group > mesh > planeGeometry), never a hand-rolled equivalent', () => {
+    useCombatStore.setState(battleForCardPlacement())
+    useCombatDragStore.setState({ dragging: true, payload: CARD_PAYLOAD, hoveredSlotId: null })
+    mount()
+
+    // No UNIT model at all for a card drag.
+    expect(capturedModels.length).toBe(0)
+
+    // Two nested <group>s: this file's own H8 wrapper (outer), CardMarker's own (inner).
+    const groups = Array.from(container.querySelectorAll('group'))
+    expect(groups.length).toBe(2)
+    const [, inner] = groups
+
+    expect(container.querySelector('mesh')).not.toBeNull()
+    expect(container.querySelector('planegeometry')).not.toBeNull()
+    expect(floats(container.querySelector('planegeometry')!.getAttribute('args'))[0]).toBe(CARD_W)
+
+    // `CardMarker` itself receives NEITHER `position` NOR `rotationY` from this file — its own inner
+    // group has no `position` attribute at all and its `rotation` is the fixed `[-Math.PI/2, 0, 0]`
+    // (H8's own regression guard, mirrored from `CombatCardSlots.test.tsx`).
+    expect(inner.getAttribute('position')).toBeNull()
+    expect(floats(inner.getAttribute('rotation'))).toEqual([-Math.PI / 2, 0, 0])
+  })
+
+  it('the outer wrapper\'s in-plane rotation is EXACTLY cardSpin(acting side) — reused, not re-derived (H8)', () => {
+    const s = battleForCardPlacement()
+    useCombatStore.setState(s)
+    useCombatDragStore.setState({ dragging: true, payload: CARD_PAYLOAD, hoveredSlotId: null })
+    mount()
+
+    const outer = container.querySelector('group')!
+    const [rx, ry, rz] = floats(outer.getAttribute('rotation'))
+    expect(rx).toBe(0)
+    expect(rz).toBe(0)
+    // `awaiting: 'DEFENDER'` + `defender === viewer` above resolves the acting screen side to
+    // 'viewer' (`actingSide`, `state/combatModel.ts`) — computed live, never assumed.
+    expect(ry).toBeCloseTo(cardSpin('viewer'), 10)
+  })
+
+  it('reuses cardSpin from combatCardGeometry rather than re-deriving a rotation formula (structural H8 guard)', () => {
+    const src = readFileSync(resolve(__dirname, 'CombatDragGhost.tsx'), 'utf8')
+    // `cardSpin` is imported from the frozen `combatCardGeometry.ts` and called directly...
+    expect(src).toMatch(/import\s*\{[^}]*\bcardSpin\b[^}]*\}\s*from\s*'\.\/combatCardGeometry'/)
+    expect(src).toMatch(/cardSpin\(side\)/)
+    // ...and `sideSign` (the one building block `cardSpin`'s own formula is made of) is never
+    // imported here at all, so this file has no way to re-derive the formula even by accident.
+    expect(src).not.toMatch(/sideSign/)
+  })
+})
+
 describe('CombatDragGhost — the per-frame hit test (doc 04 §4, D.1\'s header)', () => {
   it('a pointer at screen-CENTRE grounds to exactly (panX, 0, COMBAT_AIM_Z) — set panX onto a real candidate and the frame reports it hovered', () => {
-    useCombatStore.setState(battleWithOneRow())
+    const s = battleWithOneRow()
+    useCombatStore.setState(s)
     useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: null })
     mount()
     expect(capturedFrameCallback).not.toBeNull()
 
     const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } })
-    const candidate = candidateSlotsFor(PAYLOAD, table)[0] // sk0-viewer-support-1, x = 1.55
+    const candidate = candidateSlotsFor(PAYLOAD, table, s)[0] // sk0-viewer-support-1, x = 1.55
 
     // Screen-centre's ground point is EXACTLY (panX, 0, COMBAT_AIM_Z) for any distance (ndcX=ndcY=0
     // puts the ray straight down `forward`, which by construction points at the aim target) — so
@@ -221,12 +343,13 @@ describe('CombatDragGhost — the per-frame hit test (doc 04 §4, D.1\'s header)
 
   it('normalizes the pointer against the CANVAS RECT, not raw window coordinates (a non-zero rect offset)', () => {
     fakeGl = { domElement: { getBoundingClientRect: () => ({ left: 100, top: 50, width: 800, height: 450 }) } }
-    useCombatStore.setState(battleWithOneRow())
+    const s = battleWithOneRow()
+    useCombatStore.setState(s)
     useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: null })
     mount()
 
     const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } })
-    const candidate = candidateSlotsFor(PAYLOAD, table)[0]
+    const candidate = candidateSlotsFor(PAYLOAD, table, s)[0]
     setCombatPanLimit(10)
     setCombatPanX(candidate.position[0])
     // Canvas-relative centre is (400, 225); with the rect offset above, the CLIENT coordinate that
@@ -238,7 +361,8 @@ describe('CombatDragGhost — the per-frame hit test (doc 04 §4, D.1\'s header)
   })
 
   it('matches combatGroundPoint/nearestSlot exactly for an arbitrary off-centre pointer (wiring, not a re-implementation)', () => {
-    useCombatStore.setState(battleWithOneRow())
+    const s = battleWithOneRow()
+    useCombatStore.setState(s)
     useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: null })
     mount()
     setCombatPanLimit(10)
@@ -248,7 +372,7 @@ describe('CombatDragGhost — the per-frame hit test (doc 04 §4, D.1\'s header)
     act(() => capturedFrameCallback!())
 
     const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } })
-    const candidates = candidateSlotsFor(PAYLOAD, table)
+    const candidates = candidateSlotsFor(PAYLOAD, table, s)
     const x = 650 / 800
     const y = 100 / 450
     const aspect = 800 / 450
@@ -256,11 +380,33 @@ describe('CombatDragGhost — the per-frame hit test (doc 04 §4, D.1\'s header)
     const expected = nearestSlot({ x: ground[0], z: ground[2] }, candidates, COMBAT_SNAP_RADIUS)
     expect(useCombatDragStore.getState().hoveredSlotId).toBe(expected?.id ?? null)
   })
+
+  it('a CARD drag hit-tests against PLACE_COMBAT_CARDS candidates (the acting side\'s card slots), same mechanism', () => {
+    const s = battleForCardPlacement()
+    useCombatStore.setState(s)
+    useCombatDragStore.setState({ dragging: true, payload: CARD_PAYLOAD, hoveredSlotId: null })
+    mount()
+    expect(capturedFrameCallback).not.toBeNull()
+
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const candidates = candidateSlotsFor(CARD_PAYLOAD, table, s)
+    expect(candidates.length).toBeGreaterThan(0) // sanity: PLACE_COMBAT_CARDS offers card slots
+    const candidate = candidates[0]
+
+    setCombatPanLimit(10)
+    setCombatPanX(candidate.position[0])
+    setCombatPointer(400, 225)
+
+    act(() => capturedFrameCallback!())
+
+    expect(useCombatDragStore.getState().hoveredSlotId).toBe(candidate.id)
+  })
 })
 
 describe('CombatDragGhost — no setState in useFrame (hookup guide §1.8)', () => {
   it('driving the frame callback across several distinct pointer/pan values never re-renders the parent tree', () => {
-    useCombatStore.setState(battleWithOneRow())
+    const s = battleWithOneRow()
+    useCombatStore.setState(s)
     useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: null })
     setCombatPanLimit(10)
 
@@ -279,7 +425,7 @@ describe('CombatDragGhost — no setState in useFrame (hookup guide §1.8)', () 
     expect(capturedFrameCallback).not.toBeNull()
 
     const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } })
-    const candidate = candidateSlotsFor(PAYLOAD, table)[0]
+    const candidate = candidateSlotsFor(PAYLOAD, table, s)[0]
 
     // Sweep panX so hoveredSlotId flips real-id -> null -> real-id -> null across frames — the exact
     // case that would re-render if `setHoveredSlotId` weren't a no-op-when-unchanged guard AND if

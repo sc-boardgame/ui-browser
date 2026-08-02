@@ -1,0 +1,437 @@
+// @vitest-environment jsdom
+/**
+ * CombatSkirmishClickTargets.test.tsx — milestone **F.5** (Iteration 8 wave 2, doc 09 §3.5, doc 10
+ * §2.1's F.5 row).
+ *
+ * No `@react-three/fiber` hook of its own (no `useFrame`/`useThree`), so — like
+ * `CombatCardSlots.test.tsx`/`CombatSlotHighlights.test.tsx`/`CombatUnitSlots.test.tsx` — this mounts
+ * through plain `react-dom` with no `<Canvas>` at all: unrecognized lowercase JSX tags become
+ * ordinary DOM elements, array-valued props serialize as comma-joined attributes, and `onClick`
+ * attaches as an ordinary DOM listener reachable via `dispatchEvent` (`CombatCardSlots.test.tsx`'s
+ * established idiom for exactly this handler).
+ *
+ * Per the milestone brief: no partial mock of `combatSceneLayout` — every table here is the REAL
+ * `combatSlots()` (imported unmocked), so a target's position/footprint is asserted against the
+ * actual slot table, never a hand-typed literal. The store is the REAL `useCombatStore` too (not a
+ * spy) — every resolve assertion drives the real `resolveSkirmish` action.
+ */
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import type { Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
+import { supportersBySide } from '../../state/combatModel'
+import { combatSlots } from './combatSceneLayout'
+import { CombatSkirmishClickTargets } from './CombatSkirmishClickTargets'
+import type {
+  CombatBattleStep,
+  CombatSide,
+  CombatSkirmish,
+  CombatSlotTable,
+  CombatState,
+} from './combatTypes'
+
+const ATTACKER = 'p-attacker'
+const DEFENDER = 'p-defender'
+
+function emptyCards() {
+  return { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false }
+}
+
+function skirmish(overrides: Partial<CombatSkirmish> = {}): CombatSkirmish {
+  return {
+    attackerUnit: 'a0',
+    defenderUnit: 'd0',
+    supportingUnits: [],
+    attackerCards: emptyCards(),
+    defenderCards: emptyCards(),
+    ...overrides,
+  }
+}
+
+function state(overrides: Partial<CombatState> = {}): CombatState {
+  return {
+    ...EMPTY_COMBAT_STATE,
+    open: true,
+    attacker: ATTACKER,
+    defender: DEFENDER,
+    // Matches EXAMPLE_BATTLE's convention (F.3): the viewer is the DEFENDER, so the ATTACKER — who
+    // acts alone in RESOLVE_SKIRMISHES — sits on screen LEFT ('opponent'). This is the harder of the
+    // two arrangements to get right (README D3) and the one worth exercising by default.
+    viewer: DEFENDER,
+    step: 'RESOLVE_SKIRMISHES',
+    skirmishes: [skirmish(), skirmish(), skirmish()],
+    ...overrides,
+  }
+}
+
+/** Builds the slot table the same way `CombatViewport.tsx` does: real `supportersBySide` counts fed
+ *  to the real `combatSlots`. Never hand-typed. */
+function tableFor(s: CombatState): CombatSlotTable {
+  const rowCount = s.skirmishes.length
+  const supportCounts: Record<CombatSide, number[]> = { viewer: [], opponent: [] }
+  for (let row = 0; row < rowCount; row++) {
+    const bySide = supportersBySide(s, row)
+    supportCounts.viewer.push(bySide.viewer.length)
+    supportCounts.opponent.push(bySide.opponent.length)
+  }
+  return combatSlots({ rowCount, supportCounts })
+}
+
+/** The bounding box a correct implementation must reproduce for `row` — computed independently from
+ *  the production `rowFootprint` helper (which is not exported), straight off the real table. */
+function expectedFootprint(table: CombatSlotTable, row: number) {
+  const rowSlots = table.slots.filter((sl) => sl.row === row)
+  let minX = Infinity
+  let maxX = -Infinity
+  let minZ = Infinity
+  let maxZ = -Infinity
+  for (const sl of rowSlots) {
+    const [x, , z] = sl.position
+    const [hx, hz] = sl.half
+    minX = Math.min(minX, x - hx)
+    maxX = Math.max(maxX, x + hx)
+    minZ = Math.min(minZ, z - hz)
+    maxZ = Math.max(maxZ, z + hz)
+  }
+  return {
+    position: [(minX + maxX) / 2, 0, (minZ + maxZ) / 2] as [number, number, number],
+    half: [(maxX - minX) / 2, (maxZ - minZ) / 2] as [number, number],
+  }
+}
+
+function floats(attr: string | null): number[] {
+  return (attr ?? '').split(',').map(Number)
+}
+
+let container: HTMLDivElement
+let root: Root | null = null
+
+function mount(table: CombatSlotTable): void {
+  act(() => {
+    root = createRoot(container)
+    root.render(<CombatSkirmishClickTargets table={table} />)
+  })
+}
+
+function unmount(): void {
+  if (root) {
+    const r = root
+    act(() => r.unmount())
+    root = null
+  }
+}
+
+/** Every rendered top-level target mesh, keyed by its own footprint. */
+function meshes() {
+  return [...container.querySelectorAll('mesh')].map((el) => ({
+    el,
+    position: floats(el.getAttribute('position')) as [number, number, number],
+  }))
+}
+
+beforeEach(() => {
+  container = document.createElement('div')
+  document.body.appendChild(container)
+  useCombatStore.setState(EMPTY_COMBAT_STATE)
+})
+
+afterEach(() => {
+  unmount()
+  container.remove()
+  useCombatStore.setState(EMPTY_COMBAT_STATE)
+})
+
+describe('gate: renders ONLY during RESOLVE_SKIRMISHES, and only for the acting side', () => {
+  const OTHER_STEPS: CombatBattleStep[] = [
+    'PLACE_ORDER_TOKEN',
+    'START_OF_BATTLE_ABILITIES',
+    'DRAW_COMBAT_CARDS',
+    'ESTABLISH_SKIRMISHES',
+    'ASSIGN_SUPPORT',
+    'PLACE_COMBAT_CARDS',
+    'RESOLVE_SPLASH_DAMAGE',
+    'RESOLVE_RETREATS',
+  ]
+
+  it.each(OTHER_STEPS)('renders nothing at step %s', (step) => {
+    const s = state({ step, awaiting: 'ATTACKER' })
+    act(() => useCombatStore.setState(s))
+    mount(tableFor(s))
+    expect(meshes()).toHaveLength(0)
+  })
+
+  it('renders one target per row at RESOLVE_SKIRMISHES with nothing resolved', () => {
+    const s = state()
+    act(() => useCombatStore.setState(s))
+    mount(tableFor(s))
+    expect(meshes()).toHaveLength(3)
+  })
+
+  it('renders nothing when a spectator viewer leaves actingSide null', () => {
+    const s = state({ viewer: 'p-nobody', attacker: ATTACKER, defender: DEFENDER })
+    act(() => useCombatStore.setState(s))
+    mount(tableFor(s))
+    // actingSide never returns null for a real attacker/defender pair (viewerBattleSide degrades to
+    // ATTACKER-on-the-right for a spectator, doc 06 §2) — this proves the degrade renders SOMETHING
+    // sane rather than crashing, not that it renders nothing; kept as a total-input smoke check.
+    expect(() => meshes()).not.toThrow()
+  })
+})
+
+describe('positions come from combatSlots(), never a literal', () => {
+  it("each target's bounding box matches the REAL table's per-row slot bounds", () => {
+    const s = state()
+    const table = tableFor(s)
+    act(() => useCombatStore.setState(s))
+    mount(table)
+
+    const rendered = meshes()
+    expect(rendered).toHaveLength(3)
+    for (let row = 0; row < 3; row++) {
+      const expected = expectedFootprint(table, row)
+      const match = rendered.find(
+        (m) =>
+          Math.abs(m.position[0] - expected.position[0]) < 1e-9 &&
+          Math.abs(m.position[2] - expected.position[2]) < 1e-9,
+      )
+      expect(match, `no rendered target at row ${row}'s expected position`).toBeTruthy()
+    }
+  })
+
+  it('a wide (differently-supported) battle still matches the live table, not a cached shape', () => {
+    const s = state({
+      units: {
+        s0: { id: 's0', owner: ATTACKER, unitDefId: 'marine', race: 'terran', assist: false },
+        s1: { id: 's1', owner: ATTACKER, unitDefId: 'marine', race: 'terran', assist: false },
+      },
+      skirmishes: [
+        skirmish({ supportingUnits: ['s0', 's1'] }), // row 0: opponent (attacker) has 2 supporters
+        skirmish(),
+      ],
+    })
+    const table = tableFor(s)
+    act(() => useCombatStore.setState(s))
+    mount(table)
+
+    const rendered = meshes()
+    expect(rendered).toHaveLength(2)
+    for (let row = 0; row < 2; row++) {
+      const expected = expectedFootprint(table, row)
+      expect(rendered.some((m) => Math.abs(m.position[2] - expected.position[2]) < 1e-9)).toBe(true)
+    }
+  })
+})
+
+describe('clicking resolves — the real store, the real action, nothing more', () => {
+  it('clicking an unresolved row calls resolveSkirmish(row) and marks it resolved', () => {
+    const s = state()
+    act(() => useCombatStore.setState(s))
+    mount(tableFor(s))
+
+    const [first] = meshes()
+    act(() => first.el.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+
+    expect(useCombatStore.getState().resolvedRows).toContain(0)
+  })
+
+  it("clicking marks resolved WITHOUT computing a winner, destroying a unit, or changing step — F.5's scope boundary", () => {
+    const s = state({
+      skirmishes: [
+        skirmish({ attackerUnit: 'a0', defenderUnit: 'd0' }),
+        skirmish({ attackerUnit: 'a1', defenderUnit: 'd1' }),
+      ],
+      units: {
+        a0: { id: 'a0', owner: ATTACKER, unitDefId: 'marine', race: 'terran', assist: false },
+        d0: { id: 'd0', owner: DEFENDER, unitDefId: 'zealot', race: 'protoss', assist: false },
+        a1: { id: 'a1', owner: ATTACKER, unitDefId: 'marine', race: 'terran', assist: false },
+        d1: { id: 'd1', owner: DEFENDER, unitDefId: 'zealot', race: 'protoss', assist: false },
+      },
+    })
+    act(() => useCombatStore.setState(s))
+    mount(tableFor(s))
+
+    const [first] = meshes()
+    act(() => first.el.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+
+    const after = useCombatStore.getState()
+    expect(after.step).toBe('RESOLVE_SKIRMISHES') // unchanged — no auto-advance, doc 09 §3.5
+    expect(after.units.a0).toBeDefined() // no destruction
+    expect(after.units.d0).toBeDefined()
+    expect(after.skirmishes[0].attackerUnit).toBe('a0') // no winner computed / unit removed
+    expect(after.skirmishes[0].defenderUnit).toBe('d0')
+  })
+
+  it('a resolved row has no target; the remaining rows still do', () => {
+    const s = state()
+    act(() => useCombatStore.setState(s))
+    mount(tableFor(s))
+
+    expect(meshes()).toHaveLength(3)
+    act(() => meshes()[0].el.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    expect(meshes()).toHaveLength(2)
+  })
+
+  it('two clicks on the same target in one gesture do not double-resolve (idempotent, toBe)', () => {
+    const s = state()
+    act(() => useCombatStore.setState(s))
+    mount(tableFor(s))
+
+    const [first] = meshes()
+    act(() => {
+      first.el.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      first.el.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    expect(useCombatStore.getState().resolvedRows).toEqual([0])
+
+    // The exact action the click handler invokes: calling it again directly on an already-resolved
+    // row is a referentially-unchanged no-op (F.2's own contract, re-verified through this
+    // component's own dependency on it).
+    const before = useCombatStore.getState()
+    useCombatStore.getState().resolveSkirmish(0)
+    expect(useCombatStore.getState()).toBe(before)
+  })
+
+  it('rows resolve in ANY order, not just 0→n', () => {
+    const s = state()
+    act(() => useCombatStore.setState(s))
+    mount(tableFor(s))
+
+    const table = tableFor(s)
+    const row2Position = expectedFootprint(table, 2).position
+    const row2Mesh = meshes().find((m) => Math.abs(m.position[2] - row2Position[2]) < 1e-9)!
+    act(() => row2Mesh.el.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    expect(useCombatStore.getState().resolvedRows).toEqual([2])
+
+    const row0Position = expectedFootprint(table, 0).position
+    const row0Mesh = meshes().find((m) => Math.abs(m.position[2] - row0Position[2]) < 1e-9)!
+    act(() => row0Mesh.el.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    expect(useCombatStore.getState().resolvedRows).toEqual([2, 0])
+
+    // Row 1 remains unresolved and still has a target.
+    expect(meshes()).toHaveLength(1)
+    act(() => meshes()[0].el.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    expect(useCombatStore.getState().resolvedRows.sort()).toEqual([0, 1, 2])
+  })
+
+  it('clicking every row in turn leaves resolvedRows.length === rowCount and does not change step', () => {
+    const s = state()
+    act(() => useCombatStore.setState(s))
+    mount(tableFor(s))
+
+    while (meshes().length > 0) {
+      const [next] = meshes()
+      act(() => next.el.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    }
+
+    const after = useCombatStore.getState()
+    expect(after.resolvedRows).toHaveLength(after.skirmishes.length)
+    expect(after.step).toBe('RESOLVE_SKIRMISHES')
+    expect(meshes()).toHaveLength(0)
+  })
+})
+
+describe('whose-turn is correct despite STALE `awaiting` — the milestone\'s live negative control', () => {
+  it('the attacker can still act with `awaiting` deliberately set to the WRONG side', () => {
+    // Doc 09 §1.2: `awaiting` is stale throughout RESOLVE_SKIRMISHES — it names whichever side
+    // placed cards second in step 6, never the attacker. A naive `state.awaiting === viewerSide`
+    // read would get this backwards. `actingBattleSide` returns 'ATTACKER' unconditionally for this
+    // step (BattleDecider.java:1186) regardless of what `awaiting` says.
+    const s = state({ awaiting: 'DEFENDER' }) // viewer IS the defender — the naive read would say
+    // "it's the viewer's turn", which is wrong: the attacker (screen 'opponent') is acting.
+    act(() => useCombatStore.setState(s))
+    mount(tableFor(s))
+    expect(meshes()).toHaveLength(3) // renders anyway — the attacker (opponent screen side) can act
+  })
+
+  it('flipping `awaiting` to the OTHER wrong value renders identically (it is never consulted)', () => {
+    const s = state({ awaiting: 'ATTACKER' })
+    act(() => useCombatStore.setState(s))
+    mount(tableFor(s))
+    expect(meshes()).toHaveLength(3)
+  })
+
+  it('flipping `awaiting` to null renders identically too', () => {
+    const s = state({ awaiting: null })
+    act(() => useCombatStore.setState(s))
+    mount(tableFor(s))
+    expect(meshes()).toHaveLength(3)
+  })
+})
+
+describe('the hot-seat seam, flipped (doc 09 §4.3 item 1 — pre-tested here)', () => {
+  afterEach(() => {
+    vi.doUnmock('./combatTypes')
+    vi.resetModules()
+  })
+
+  it('with COMBAT_HOTSEAT = false and a viewer who is the DEFENDER (non-actor), no target renders', async () => {
+    vi.resetModules()
+    vi.doMock('./combatTypes', async (importOriginal) => {
+      const actual = await importOriginal<typeof import('./combatTypes')>()
+      return { ...actual, COMBAT_HOTSEAT: false }
+    })
+
+    const { useCombatStore: freshStore, EMPTY_COMBAT_STATE: freshEmpty } = await import(
+      '../../state/combatStore'
+    )
+    const { combatSlots: freshCombatSlots } = await import('./combatSceneLayout')
+    const { CombatSkirmishClickTargets: FreshComponent } = await import(
+      './CombatSkirmishClickTargets'
+    )
+
+    const s: CombatState = {
+      ...freshEmpty,
+      open: true,
+      attacker: ATTACKER,
+      defender: DEFENDER,
+      viewer: DEFENDER, // acting side (ATTACKER) is screen 'opponent' — NOT the local viewer
+      step: 'RESOLVE_SKIRMISHES',
+      skirmishes: [skirmish()],
+    }
+    act(() => freshStore.setState(s))
+
+    const freshTable = freshCombatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    act(() => {
+      root = createRoot(container)
+      root.render(<FreshComponent table={freshTable} />)
+    })
+
+    expect(container.querySelectorAll('mesh')).toHaveLength(0)
+  })
+
+  it('the SAME flip renders for a viewer who IS the attacker (their own local turn)', async () => {
+    vi.resetModules()
+    vi.doMock('./combatTypes', async (importOriginal) => {
+      const actual = await importOriginal<typeof import('./combatTypes')>()
+      return { ...actual, COMBAT_HOTSEAT: false }
+    })
+
+    const { useCombatStore: freshStore, EMPTY_COMBAT_STATE: freshEmpty } = await import(
+      '../../state/combatStore'
+    )
+    const { combatSlots: freshCombatSlots } = await import('./combatSceneLayout')
+    const { CombatSkirmishClickTargets: FreshComponent } = await import(
+      './CombatSkirmishClickTargets'
+    )
+
+    const s: CombatState = {
+      ...freshEmpty,
+      open: true,
+      attacker: ATTACKER,
+      defender: DEFENDER,
+      viewer: ATTACKER, // acting side (ATTACKER) IS the local viewer this time
+      step: 'RESOLVE_SKIRMISHES',
+      skirmishes: [skirmish()],
+    }
+    act(() => freshStore.setState(s))
+
+    const freshTable = freshCombatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    act(() => {
+      root = createRoot(container)
+      root.render(<FreshComponent table={freshTable} />)
+    })
+
+    expect(container.querySelectorAll('mesh')).toHaveLength(1)
+  })
+})

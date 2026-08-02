@@ -818,6 +818,33 @@ run a wave ahead of K.1.
 when `canAct('viewer')`; the opponent's `<CardBack>`s never get one; `<Card>` and `computeHandLayout`
 are still the rendering path (C.3's H4 assertions, unmodified).
 
+> ### ⚠ CORRECTION (wave 2, K.2) — "the opponent's `<CardBack>`s never get one" is wrong; it made
+> ### turn 4 undriveable, and this section wrote it before the gap was found.
+>
+> This section's acceptance line above was written under part one's `hands` shape
+> (`{ viewer: CardId[]; opponentCount: number }`), where the opponent's cards had no identities at
+> all and so genuinely could not be drag sources. But doc 09 §1.3's six acting turns put turn 4
+> (`PLACE_COMBAT_CARDS`'s first half) on `COMBAT_STEP6_FIRST_PLACER` (`'ATTACKER'`), and
+> `EXAMPLE_BATTLE` makes the OPPONENT the attacker — so under `COMBAT_HOTSEAT` (doc 09 §2.4), turn 4
+> is the opponent's own turn to place cards, and "the opponent's `<CardBack>`s never get [a
+> pointer-down handler]" would leave that turn with nothing to pick up. F.2's own report flagged
+> this as an open gap in the `hands` shape; K.2 was handed the job of resolving it (this is also why
+> doc 09 §3.3's own gate table already says "the **acting side's** hand", not "the viewer's hand" —
+> that table was always right; only this section's acceptance-line shorthand was stale).
+>
+> **The resolution, in full, lives in `combatTypes.ts`'s `hands` field (DEVIATION 5) and this
+> file's own header.** Short version: `hands.opponent?: CardId[]` is a new, `COMBAT_HOTSEAT`-only,
+> prototype-only array of the opponent's real card ids, populated by `EXAMPLE_BATTLE` and consumed
+> ONLY by `CombatHands.tsx`'s drag-payload construction. The RENDER path is unchanged and this
+> section's underlying intent — the opponent's hand must never show real card faces — is preserved
+> exactly: the opponent cluster still renders `hands.opponentCount` `<CardBack>`s unconditionally,
+> whichever side is acting. What changes is narrower than the old acceptance line claimed: a
+> pointer-down handler now exists on the opponent's `<CardBack>`s too, **but only during
+> `PLACE_COMBAT_CARDS` and only when `canAct(state, 'opponent')`** — i.e. only on the opponent's own
+> turns 4/5-half, gated by the exact same `canAct` (F.1) the viewer's side already used. Outside
+> those turns, the opponent's cards get no handler at all, matching the spirit (if not the letter)
+> of the original line.
+
 #### **K.3 — ghost and highlights for both kinds** · owns `hud/combat/CombatDragGhost.tsx`, `CombatSlotHighlights.tsx` (+tests) · **Wave 5**
 
 A card drag's ghost is a `<CardMarker>` at the pointer's ground point (reusing G.2's wrapper
@@ -921,6 +948,19 @@ table in this file — which currently states the old rule — must be rewritten
 - H4: still renders through `StagingTile` + `UnitModel` + `unitModelFor` + `unitDisplayName` +
   `ownerColor`; the `.hud-staging-tile` structural check (which the audit independently verified
   originates in the shared component) is unmodified.
+
+> **CORRECTION (wave 2, X.1) — this section's own quoted selector shape doesn't type-check.** The
+> "copy that pattern, including its selector shape" paragraph above gives
+> `useCombatDragStore((s) => (s.dragging ? (s.payload?.unitId ?? null) : null))` as the thing to
+> copy. `CombatDragPayload` is a discriminated union (`combatTypes.ts:24`: "Narrow on `payload.kind`
+> before reading `unitId`/`cardId`. Never dodge it with `any`."), so `s.payload?.unitId` does not
+> compile once `payload` could be a `CombatCardDragPayload` (no `unitId` field on that variant).
+> `CombatUnitSlots.tsx` (G.1) — the file this section says to copy — never actually wrote that
+> shorthand; its real code narrows on `payload?.kind === 'combatUnit'` first:
+> `s.dragging && s.payload?.kind === 'combatUnit' ? s.payload.unitId : null`. Per the standing rule
+> (the code wins over the doc), `CombatStagingArea.tsx` ships that narrower, compiling form, copied
+> verbatim from `CombatUnitSlots.tsx` — still a primitive read, still safe straight off the selector
+> (H3), just accounting for the union type this section's own prose predates.
 
 ### 3.2 WEAK → **W2.0**
 

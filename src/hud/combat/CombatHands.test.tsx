@@ -18,18 +18,30 @@
  *    bottom edge — through the real `<Card enlargeAnchor="preview">` + `<CardEnlargedOverlay>` path,
  *    triggered via a real `focus` event (the same synchronous trigger `Card.tsx`'s `handleFocus`
  *    uses, so no fake timers are needed to reach the hover-delay path).
+ *
+ * ## Wave 2, K.2 — hand cards become drag sources
+ *
+ *  - The acting side's hand cards start a drag with a correct `CombatCardDragPayload`
+ *    (`kind: 'combatCard'`, `from: { kind: 'hand' }`, real `art`/`color`); the non-acting side's do
+ *    not, and neither side is a drag source outside `PLACE_COMBAT_CARDS` (doc 09 §3.3's gate table).
+ *  - `hands.opponent` (DEVIATION 5) resolves the "opponent hand has no identities" gap the hot seat
+ *    creates for turn 4 — but the opponent cluster still renders `<CardBack>`s, never `<Card>`,
+ *    EVEN when it is the opponent's own turn and its cards are draggable: its own named test below
+ *    (the honesty rule, doc 05 §3).
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cardId } from '../../engine/types'
 import type { CardDef, PlayerSummary } from '../../engine/types'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
 import { cardBackArtFromHeroArt } from '../../state/cardBackArt'
+import { playerColor } from '../../state/palette'
 import { computeHandLayout, handRestStep } from '../common/handLayout'
 import { PopLayerProvider } from '../common/PopLayer'
+import { CombatDragContext } from './combatDragApi'
 import { COMBAT_HAND_CONFIG, combatHandMaxFanWidthPx } from './combatHandConfig'
 import { CombatHands } from './CombatHands'
 import type { CombatState } from './combatTypes'
@@ -37,6 +49,8 @@ import type { CombatState } from './combatTypes'
 const V1 = cardId(101)
 const V2 = cardId(102)
 const V3 = cardId(103)
+const O1 = cardId(201)
+const O2 = cardId(202)
 
 function cardDef(id: ReturnType<typeof cardId>, name: string): CardDef {
   return { id, name, art: `/assets/cards/combat/${id}.jpg` }
@@ -72,12 +86,17 @@ function battle(overrides: Partial<CombatState> = {}): CombatState {
 let container: HTMLDivElement
 let root: Root | null = null
 
-function mount(): void {
+/** [K.2] `startDrag` defaults to a silent no-op so every pre-existing test above is unaffected;
+ *  drag tests below pass a `vi.fn()` spy through the real `CombatDragContext` — the same idiom
+ *  `CombatStagingArea.test.tsx` already established for a drag SOURCE test. */
+function mount(startDrag: (...args: unknown[]) => void = () => {}): void {
   act(() => {
     root = createRoot(container)
     root.render(
       <PopLayerProvider>
-        <CombatHands />
+        <CombatDragContext.Provider value={{ startDrag: startDrag as never }}>
+          <CombatHands />
+        </CombatDragContext.Provider>
       </PopLayerProvider>,
     )
   })
@@ -92,7 +111,13 @@ beforeEach(() => {
     players: [],
     catalog: {
       ...s.catalog,
-      cards: { [V1]: cardDef(V1, 'Marine'), [V2]: cardDef(V2, 'Firebat'), [V3]: cardDef(V3, 'Wraith') },
+      cards: {
+        [V1]: cardDef(V1, 'Marine'),
+        [V2]: cardDef(V2, 'Firebat'),
+        [V3]: cardDef(V3, 'Wraith'),
+        [O1]: cardDef(O1, 'Zealot Charge'),
+        [O2]: cardDef(O2, 'Dragoon Barrage'),
+      },
     },
   }))
 })
@@ -252,5 +277,185 @@ describe('CombatHands — enlarging grows UPWARD into free space, never off the 
     // edge a naive centered-on-preview placement would have produced instead.
     expect(top).toBe(12)
     expect(top).toBeLessThan(window.innerHeight * 0.3)
+  })
+})
+
+function playerWithColor(id: string, colorIndex: number, heroArt: string): PlayerSummary {
+  return {
+    id: id as PlayerSummary['id'],
+    name: id,
+    leader: id,
+    race: 'protoss',
+    colorIndex,
+    conquestPoints: 0,
+    isActive: false,
+    heroArt,
+  }
+}
+
+describe('CombatHands — hand cards become drag sources (K.2, doc 09 §1.3 turns 4/5)', () => {
+  it('no pointer-down handler on either cluster outside PLACE_COMBAT_CARDS, even when canAct(viewer) would otherwise be true', () => {
+    const startDrag = vi.fn()
+    // ASSIGN_SUPPORT: viewer acts (awaiting: 'ATTACKER'), so canAct('viewer') is true — but card
+    // drag is only ever offered in PLACE_COMBAT_CARDS (doc 09 §3.3's gate table), and this step is
+    // ASSIGN_SUPPORT, not that one.
+    useCombatStore.setState(battle({ step: 'ASSIGN_SUPPORT', awaiting: 'ATTACKER' }))
+    mount(startDrag)
+    const wrappers = document.querySelectorAll('.hud-combat-hands__card')
+    expect(wrappers.length).toBeGreaterThan(0)
+    wrappers.forEach((el) => {
+      act(() => {
+        el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 1, clientY: 1 }))
+      })
+    })
+    expect(startDrag).not.toHaveBeenCalled()
+  })
+
+  it("the viewer's hand cards start a drag with a correct CombatCardDragPayload when canAct('viewer') in PLACE_COMBAT_CARDS", () => {
+    const startDrag = vi.fn()
+    useCombatStore.setState(battle({ step: 'PLACE_COMBAT_CARDS', awaiting: 'ATTACKER' }))
+    useGameStore.setState((s) => ({
+      ...s,
+      players: [playerWithColor('p-viewer', 3, '/assets/heroes/mengsk.png')],
+    }))
+    mount(startDrag)
+
+    const firstWrapper = document.querySelector(
+      '.hud-combat-hands__cluster--viewer .hud-combat-hands__card',
+    ) as HTMLElement
+    expect(firstWrapper).not.toBeNull()
+    act(() => {
+      firstWrapper.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 11, clientY: 22 }),
+      )
+    })
+
+    expect(startDrag).toHaveBeenCalledTimes(1)
+    const [payload, x, y] = startDrag.mock.calls[0]
+    expect(payload).toEqual({
+      kind: 'combatCard',
+      cardId: V1,
+      from: { kind: 'hand' },
+      art: '/assets/cards/combat/101.jpg',
+      color: playerColor(3),
+    })
+    expect(x).toBe(11)
+    expect(y).toBe(22)
+  })
+
+  it("the viewer's hand cards do NOT start a drag when `awaiting` names the opponent (canAct('viewer') false)", () => {
+    const startDrag = vi.fn()
+    useCombatStore.setState(battle({ step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }))
+    mount(startDrag)
+    const wrappers = document.querySelectorAll('.hud-combat-hands__cluster--viewer .hud-combat-hands__card')
+    expect(wrappers.length).toBeGreaterThan(0)
+    wrappers.forEach((el) => {
+      act(() => {
+        el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 1, clientY: 1 }))
+      })
+    })
+    expect(startDrag).not.toHaveBeenCalled()
+  })
+
+  it("the opponent's hand cards start a drag with a correct CombatCardDragPayload on the opponent's own turn (hands.opponent, DEVIATION 5 — closes F.2's flagged gap)", () => {
+    const startDrag = vi.fn()
+    useCombatStore.setState(
+      battle({
+        step: 'PLACE_COMBAT_CARDS',
+        // battle()'s default orientation: viewer === attacker, so DEFENDER is the opponent's turn.
+        awaiting: 'DEFENDER',
+        hands: { viewer: [V1, V2, V3], opponentCount: 2, opponent: [O1, O2] },
+      }),
+    )
+    useGameStore.setState((s) => ({
+      ...s,
+      players: [playerWithColor('p-opponent', 5, '/assets/heroes/tassadar.png')],
+    }))
+    mount(startDrag)
+
+    const firstWrapper = document.querySelector(
+      '.hud-combat-hands__cluster--opponent .hud-combat-hands__card',
+    ) as HTMLElement
+    expect(firstWrapper).not.toBeNull()
+    act(() => {
+      firstWrapper.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 33, clientY: 44 }),
+      )
+    })
+
+    expect(startDrag).toHaveBeenCalledTimes(1)
+    const [payload, x, y] = startDrag.mock.calls[0]
+    expect(payload).toEqual({
+      kind: 'combatCard',
+      cardId: O1,
+      from: { kind: 'hand' },
+      art: '/assets/cards/combat/201.jpg',
+      color: playerColor(5),
+    })
+    expect(x).toBe(33)
+    expect(y).toBe(44)
+  })
+
+  it("the opponent's hand cards do NOT start a drag outside the opponent's own turn, even though hands.opponent is populated", () => {
+    const startDrag = vi.fn()
+    useCombatStore.setState(
+      battle({
+        step: 'PLACE_COMBAT_CARDS',
+        awaiting: 'ATTACKER', // the viewer's turn here, not the opponent's
+        hands: { viewer: [V1, V2, V3], opponentCount: 2, opponent: [O1, O2] },
+      }),
+    )
+    mount(startDrag)
+    const wrappers = document.querySelectorAll(
+      '.hud-combat-hands__cluster--opponent .hud-combat-hands__card',
+    )
+    expect(wrappers.length).toBeGreaterThan(0)
+    wrappers.forEach((el) => {
+      act(() => {
+        el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 1, clientY: 1 }))
+      })
+    })
+    expect(startDrag).not.toHaveBeenCalled()
+  })
+
+  it("the opponent's hand cards do NOT start a drag when hands.opponent is absent, even on the opponent's own turn (pre-K.2/non-hot-seat CombatState degrade)", () => {
+    const startDrag = vi.fn()
+    useCombatStore.setState(
+      battle({ step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER', hands: { viewer: [], opponentCount: 2 } }),
+    )
+    mount(startDrag)
+    const wrappers = document.querySelectorAll(
+      '.hud-combat-hands__cluster--opponent .hud-combat-hands__card',
+    )
+    expect(wrappers.length).toBe(2)
+    wrappers.forEach((el) => {
+      act(() => {
+        el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 1, clientY: 1 }))
+      })
+    })
+    expect(startDrag).not.toHaveBeenCalled()
+  })
+})
+
+describe("CombatHands — the honesty rule survives K.2 (doc 05 §3): the opponent hand still renders BACKS, never faces, even on the opponent's own draggable turn", () => {
+  it('renders exactly opponentCount <CardBack>s and zero <Card>s in the opponent cluster while hands.opponent is populated and its own turn', () => {
+    useCombatStore.setState(
+      battle({
+        step: 'PLACE_COMBAT_CARDS',
+        awaiting: 'DEFENDER', // the opponent's own, maximally-adversarial-for-a-leak turn
+        hands: { viewer: [V1, V2, V3], opponentCount: 2, opponent: [O1, O2] },
+      }),
+    )
+    mount()
+
+    const opponentCluster = document.querySelector('.hud-combat-hands__cluster--opponent') as HTMLElement
+    expect(opponentCluster.querySelectorAll('.hud-cardback').length).toBe(2)
+    expect(opponentCluster.querySelectorAll('.hud-card').length).toBe(0)
+
+    // Not merely "no .hud-card element": no <img> anywhere in the opponent cluster points at either
+    // opponent card's OWN resolved art — only the shared/leader BACK art may ever appear there.
+    const srcs = [...opponentCluster.querySelectorAll('img')].map((img) => img.getAttribute('src'))
+    expect(srcs).not.toContain('/assets/cards/combat/201.jpg')
+    expect(srcs).not.toContain('/assets/cards/combat/202.jpg')
   })
 })

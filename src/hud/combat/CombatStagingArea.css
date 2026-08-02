@@ -7,11 +7,15 @@
  *    (`combatLayout.ts`, `--combat-staging-h`); nothing here sets a height on the panel itself — it
  *    stretches to the containing `.hud-combat__band--staging`'s cross-axis size (that band's default
  *    flex `align-items: stretch`), which is what makes "keeps its height when empty" true for free.
- *  - The LEFT panel is inert, not disabled-LOOKING: full opacity, no pointer handlers (the component
- *    never passes `onPress` for it, so `StagingTile` attaches none). Contrast `StagingCanvas`'s
- *    `INERT_OPACITY` dimming, which means "you may drag this but it is currently illegal" — a
- *    different statement entirely, and the wrong one here. Both panels therefore share ONE set of
- *    rules below; there is no `--opponent`-only dimming rule to accidentally add.
+ *  - [Wave 2, X.1] The NON-ACTING panel is inert, not disabled-LOOKING: full opacity, no pointer
+ *    handlers (the component never passes `onPress` for a tile `canDragUnit` says no to, so
+ *    `StagingTile` attaches none). Which panel that is now moves with the hot seat's acting side
+ *    (`state/combatModel.ts`'s `canDragUnit`/`actingSide`) instead of being fixed to the left
+ *    (README D3, amended) — but the RULE itself hasn't moved: whichever panel is non-acting still
+ *    gets full opacity, never `StagingCanvas`'s `INERT_OPACITY` dimming ("you may drag this but it is
+ *    currently illegal" — a different statement entirely, and the wrong one here). Both panels
+ *    therefore still share ONE set of rules below; there is no `--opponent`-only or `--viewer`-only
+ *    dimming rule to accidentally add.
  *  - The background shows through AROUND and BETWEEN the panels — the Figma's rocky image is
  *    visible in the gap, which is only possible because the canvas is full-bleed. Each panel is
  *    sized to a fraction of the band's width (not `flex: 1`), so the two never touch in the middle.

@@ -1,26 +1,53 @@
 /**
- * CombatSlotHighlights — candidate outlines, hover ring and drop preview (doc 04 §5). One of the
- * three children of `<CombatSkirmishRows>`.
+ * CombatSlotHighlights — candidate outlines, hover ring and drop preview (doc 04 §5; doc 09 §3.3;
+ * doc 10 K.3). One of the children of `<CombatSkirmishRows>`.
  *
- * Milestone **D.3**. Owns this file and `CombatDragGhost.tsx`.
+ * Milestone **D.3** (part one, unit-only). Milestone **K.3** (wave 2, doc 10 §2.10) is this file's
+ * second author: it teaches the highlights `combatDrop.ts`'s (F.4) second payload `kind`. Owns this
+ * file and `CombatDragGhost.tsx`.
+ *
+ * ## What K.3 changed
+ *
+ * `CombatDragPayload` is a discriminated union (`combatUnit` | `combatCard`, W2.0). `candidateSlotsFor`
+ * (F.4) gained a third `state: CombatState` parameter. This file's ONE call site (the `candidates`
+ * `useMemo` below) now passes it. Unlike `CombatDragGhost.tsx`'s `useFrame` — which runs outside
+ * React's render cycle and so must call `useCombatStore.getState()` fresh every tick — THIS
+ * component's third argument is `combat`, the ordinary whole-store hook subscription already read at
+ * the top of the function: a normal render body has no "stale between renders" risk the way an
+ * imperative per-frame callback does, and `combat` is already in `candidates`' own dependency array,
+ * so a store update this component doesn't otherwise care about (a hand change, say) still forces a
+ * fresh `candidateSlotsFor` call on the next render. Same underlying rule ("never let a call site read
+ * a captured, possibly-stale state" — K.1's own discipline, `CombatDragContext.tsx`'s header); two
+ * different mechanisms because one call site is per-frame and the other is per-render.
  *
  * Two highlights, both driven off `combatDragStore` and both derived from the SAME
- * `candidateSlotsFor(payload, table)` the drop's own hit test uses (`combatDrop.ts`, D.2) — so a
- * highlight can never appear anywhere a drop wouldn't land (doc 04 §5's own guarantee):
+ * `candidateSlotsFor(payload, table, state)` the drop's own hit test uses (`combatDrop.ts`, F.4) — so
+ * a highlight can never appear anywhere a drop wouldn't land (doc 04 §5's own guarantee), for EITHER
+ * payload kind:
  *
  *  1. **Candidate outlines** — the moment a drag begins, EVERY candidate slot draws a dashed ground
  *     outline. Gated on `dragging && payload` only, never on `hoveredSlotId` — that is what makes
  *     outlines appear on **pickup**, not on hover (doc 07 §3's acceptance line, and the easy-to-get-
  *     backwards behaviour the milestone brief calls out). `CombatSlotHighlights.test.tsx` proves
- *     this directly: outlines render with `hoveredSlotId: null`.
+ *     this directly: outlines render with `hoveredSlotId: null`. `CandidateOutline` only ever reads
+ *     `position`/`half` off a `CombatSlot`, so it needs no payload-kind branch at all: during
+ *     `PLACE_COMBAT_CARDS` the candidate set IS the acting side's `standardCard`/`reinforcementCard`
+ *     slots (F.4's gate table), and this loop outlines exactly those, unchanged code.
  *  2. **Hover ring** — the currently-`hoveredSlotId` slot draws a solid ring in the viewer's faction
  *     accent (`playerColor(viewer's colorIndex)`, degrading to the map's generic
- *     `DROP_HIGHLIGHT_COLOR` if the viewer has no seeded `PlayerSummary`), plus a **ghost preview**:
- *     the real dragged unit's model, translucent, at that SAME slot's `position` — never a second,
- *     hand-computed position. The preview matters more than it sounds: `cardColumnX` is a
- *     battle-wide max, so adding a supporter to the widest row pushes both card columns outward for
- *     every row; showing the resulting position before release is what stops that from reading as a
- *     glitch (doc 04 §5).
+ *     `DROP_HIGHLIGHT_COLOR` if the viewer has no seeded `PlayerSummary`). Also generic across both
+ *     payload kinds, same reason as (1).
+ *
+ * Plus a **ghost preview** — the real dragged UNIT's model, translucent, at the hovered slot's
+ * `position` — never a second, hand-computed position. This part IS kind-specific: it exists ONLY for
+ * a `combatUnit` payload. `CardMarker` (`hud/common/CardMarker.tsx`) has no `opacity` prop, and this
+ * file may not add one — it is shared with the build overlay, and K.3 does not own it (only
+ * `CombatDragGhost.tsx`/`CombatSlotHighlights.tsx` are this milestone's files). Forking or wrapping it
+ * to fake translucency for one caller would be exactly the H4 reuse failure doc 08 names. The
+ * candidate outline + hover ring already mark a card's target slot unambiguously without it — a
+ * second, opaque duplicate card would risk reading as "already placed," which is actively misleading
+ * mid-drag, so this is a deliberate omission, not a gap. `CombatDragGhost.tsx` is what shows the
+ * dragged card at all times (doc 04 §2's "the real model in the scene is the ghost").
  *
  * ## Materials, opacity, and doc 08 §5.3's check
  *
@@ -32,7 +59,7 @@
  * |---|---|---|
  * | Candidate outline (`THREE.LineDashedMaterial`) | `0.55` | Same number and the same "transparent, never alphaTest" discipline as `CombatCardSlots.tsx`'s `EmptyCardOutline` — the sibling "here is an available slot" cue in this same scene. |
  * | Hover ring (`meshBasicMaterial`) | `0.85` | Matches `DragLayer.tsx`'s own highlight-ring opacity (`0.8`, rounded up slightly since this ring is smaller on screen) — the map's own "you are here" convention, ported. |
- * | Ghost preview (`<UnitModel opacity=…>`) | `0.55` | Matches `PendingUnitTokens.tsx`'s `PENDING_OPACITY` and `SetupCarriedPiece.tsx`'s `CARRIED_PLANET_OPACITY` — both `0.55` — which is this repo's established "provisional, not yet real" band. `UnitModel`'s own material never sets `alphaTest` (its header/props confirm), so this stays merely translucent. |
+ * | Ghost preview (`<UnitModel opacity=…>`, UNIT payload only) | `0.55` | Matches `PendingUnitTokens.tsx`'s `PENDING_OPACITY` and `SetupCarriedPiece.tsx`'s `CARRIED_PLANET_OPACITY` — both `0.55` — which is this repo's established "provisional, not yet real" band. `UnitModel`'s own material never sets `alphaTest` (its header/props confirm), so this stays merely translucent. |
  *
  * **No animation, no pulse.** Doc 08 §5.3's second trap — "a pulsing provisional token whose floor
  * sits below the established provisional band reads as barely visible" — does not apply here at all:
@@ -50,8 +77,8 @@
  * MOUNTED `Line`/`LineSegments` ref — which only resolves under a real R3F `<Canvas>`, and this
  * repo's combat-scene tests mount through plain `react-dom`. The distances are computed by hand in a
  * `useMemo` instead, mirroring `Line.computeLineDistances()`'s own cumulative-distance algorithm.
- * Not imported from `CombatCardSlots.tsx` (not exported, and that file is C.2's alone) — duplicated
- * locally, exactly as C.2's note anticipated.
+ * Not imported from `CombatCardSlots.tsx` (not exported, and that file is C.2's/G.2's alone) —
+ * duplicated locally, exactly as C.2's note anticipated.
  */
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
@@ -86,7 +113,7 @@ const CANDIDATE_OUTLINE_OPACITY = 0.55
 const CANDIDATE_OUTLINE_DASH = 0.08
 const CANDIDATE_OUTLINE_GAP = 0.06
 /** Lift above `y = 0` so the outline never z-fights with the ground plane — same technique and
- *  same reasoning as `CombatCardSlots.tsx`'s `EMPTY_CARD_OUTLINE_LIFT`. */
+ *  same reasoning as `CombatCardSlots.tsx`'s `EMPTY_CARD_OUTLINE_LIFT`/`CARD_PLANE_LIFT`. */
 const CANDIDATE_OUTLINE_LIFT = 0.01
 
 function CandidateOutline({
@@ -163,7 +190,7 @@ function CandidateOutline({
 
 const HOVER_RING_OPACITY = 0.85
 /** Multiples of the slot's own `half[0]` (never a hand-picked absolute size), so a retune of
- *  `UNIT_SLOT_HALF` in `combatSceneLayout.ts` resizes this ring automatically. */
+ *  `UNIT_SLOT_HALF`/`CARD_W` in `combatSceneLayout.ts` resizes this ring automatically. */
 const HOVER_RING_INNER_FACTOR = 1.3
 const HOVER_RING_OUTER_FACTOR = 1.7
 const HOVER_RING_LIFT = 0.012 // fractionally above the candidate outline, so the two never z-fight
@@ -199,6 +226,9 @@ export function CombatSlotHighlights({ table }: CombatSlotHighlightsProps) {
   // Whole-store subscription — same H3 reasoning as `CombatUnitSlots`/`CombatDragGhost`: this
   // component reacts to any battle change (the table it's handed already reflects one) and the
   // dragged unit's `race` lookup below is a plain field read, never a per-`getSnapshot` allocation.
+  // Also this file's ONE fresh-read of the `state` `candidateSlotsFor` (F.4) now needs — see this
+  // file's header for why a plain render-scoped hook read is the right mechanism here (unlike
+  // `CombatDragGhost.tsx`'s `useFrame`, which must call `getState()` instead).
   const combat = useCombatStore()
   const players = useGameStore((s) => s.players)
 
@@ -210,24 +240,36 @@ export function CombatSlotHighlights({ table }: CombatSlotHighlightsProps) {
   // Gated on `dragging && payload` alone — NOT on `hoveredSlotId` — which is what makes candidate
   // outlines appear the instant a drag begins (doc 07 §3's acceptance line; see this file's header).
   const candidates = useMemo(
-    () => (dragging && payload ? candidateSlotsFor(payload, table) : NO_CANDIDATES),
-    [dragging, payload, table],
+    () => (dragging && payload ? candidateSlotsFor(payload, table, combat) : NO_CANDIDATES),
+    [dragging, payload, table, combat],
   )
 
   if (!dragging || !payload) return null
-  // [Wave 2, W2.0 skeleton] `CombatDragPayload` is now a discriminated union, and the hover preview
-  // below resolves a UNIT model. A `'combatCard'` payload previews a `<CardMarker>` instead —
-  // **K.3**'s milestone, which owns this file (doc 10 §2.10). Until then a card drag shows no
-  // outlines at all, which is also honest: `candidateSlotsFor` returns `[]` for it until F.4 lands.
-  if (payload.kind !== 'combatUnit') return null
 
   const hoveredSlot = hoveredSlotId ? (candidates.find((s) => s.id === hoveredSlotId) ?? null) : null
 
   const viewerColorIndex = colorIndexByPlayerId.get(combat.viewer)
   const accentColor = viewerColorIndex !== undefined ? playerColor(viewerColorIndex) : DROP_HIGHLIGHT_COLOR
 
-  const race = combat.units[payload.unitId]?.race ?? FALLBACK_RACE
-  const { url, scale } = unitModelFor(payload.unitDefId, race)
+  // The ghost PREVIEW — UNIT payload only (see this file's header for why a card payload gets no
+  // equivalent duplicate). Position read straight off the slot table (never re-derived), at the
+  // established 0.55 provisional opacity (see this file's header table).
+  const unitPreview =
+    hoveredSlot && payload.kind === 'combatUnit'
+      ? (() => {
+          const race = combat.units[payload.unitId]?.race ?? FALLBACK_RACE
+          const { url, scale } = unitModelFor(payload.unitDefId, race)
+          return (
+            <UnitModel
+              modelUrl={url}
+              color={payload.color}
+              scale={scale * COMBAT_UNIT_SCALE}
+              position={hoveredSlot.position}
+              opacity={0.55}
+            />
+          )
+        })()
+      : null
 
   return (
     <>
@@ -237,16 +279,7 @@ export function CombatSlotHighlights({ table }: CombatSlotHighlightsProps) {
       {hoveredSlot && (
         <>
           <HoverRing position={hoveredSlot.position} half={hoveredSlot.half} color={accentColor} />
-          {/* The ghost PREVIEW — the position it would take, read straight off the slot table
-              (never re-derived), at the established 0.55 provisional opacity (see this file's
-              header table). */}
-          <UnitModel
-            modelUrl={url}
-            color={payload.color}
-            scale={scale * COMBAT_UNIT_SCALE}
-            position={hoveredSlot.position}
-            opacity={0.55}
-          />
+          {unitPreview}
         </>
       )}
     </>

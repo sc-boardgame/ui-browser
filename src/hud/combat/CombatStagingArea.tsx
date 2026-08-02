@@ -40,27 +40,66 @@
  * two-step lookup, consolidated (post-playtest) from what used to be a verbatim-copied local
  * `unitColor` here and in `CombatUnitSlots.tsx`.
  *
- * ## Left vs. right (README D3, doc 02 §2.2's table)
+ * ## Left vs. right (README D3, **amended wave 2 — X.1**: the hot seat moves control, handedness
+ * ## never does)
+ *
+ * > **CORRECTION (wave 2, X.1).** This table used to hardcode "the right (`viewer`) panel is the
+ * > only controllable one" — the ask's original words, and part one's literal implementation
+ * > (`draggable = side === 'viewer'`). README D3 was amended in doc 09/doc 10 to replace that
+ * > corollary with **"only the *acting* side is controllable"**, because the engine's real flow has
+ * > the attacker arranging **both** sides' front lines in `ESTABLISH_SKIRMISHES` (doc 09 §1.3), and
+ * > `EXAMPLE_BATTLE`'s viewer is deliberately the DEFENDER — so under the old, viewer-only rule turn
+ * > one would offer no legal gesture at all. Per-unit gating is now fully delegated to F.1's
+ * > `canDragUnit(state, unitId)` (`state/combatModel.ts`), which already folds in `actingSide`/
+ * > `canAct`/`COMBAT_HOTSEAT` internally — this file calls it once per staged unit and never
+ * > re-derives the table. Every unit in one side's `staging` array shares that side's owner, so
+ * > `canDragUnit`'s answer is uniform across a whole panel at any given phase; "which panel is
+ * > controllable" is simply that per-tile answer read in bulk.
  *
  * | | `side="opponent"` (left) | `side="viewer"` (right) |
  * |---|---|---|
  * | Contents | `selectStaging(state, 'opponent')` | `selectStaging(state, 'viewer')` |
- * | Drag source | **no** — no `onPress` is even passed to `StagingTile`, so it attaches NO pointer handler at all (`StagingTile`'s own contract: "Omit ... for a tile that is not a drag source; no handler is attached at all in that case, rather than a disabled one") | **yes** — `onPress` calls `useCombatDrag().startDrag(payload, e.clientX, e.clientY)` |
- * | Visual | full opacity, no `--disabled`/dimmed modifier class — real information, not a greyed-out affordance (contrast `StagingCanvas`'s `INERT_OPACITY`, a different statement: "you may drag this but it is currently illegal") | full opacity |
+ * | Drag source | `canDragUnit(state, unit.id)` per tile — **both** panels in `ESTABLISH_SKIRMISHES` (the attacker arranges both front lines), only the acting side's in `ASSIGN_SUPPORT`, neither in `PLACE_COMBAT_CARDS`/`RESOLVE_SKIRMISHES`. A tile it says no to gets NO `onPress` at all (`StagingTile`'s own contract: "no handler is attached at all in that case, rather than a disabled one") | same rule, same function |
+ * | Visual | full opacity, no `--disabled`/dimmed modifier class — real information, not a greyed-out affordance (contrast `StagingCanvas`'s `INERT_OPACITY`, a different statement: "you may drag this but it is currently illegal"), **regardless of which side is currently acting** | same |
  * | Empty state | the caption alone; the panel keeps its height (fixed by `CombatViewport.css`'s `--combat-staging-h` on the containing band; this file adds no height of its own) | same |
  *
  * `selectStaging(s, side)` — never `s.staging[side].map(...)` inline — per `combatStore.ts`'s H3
  * contract: it is memoized on the id array's own identity, so two calls against an unchanged store
  * return the exact same `CombatUnit[]` reference (doc 08 §5.1's blank-page defect is exactly what a
- * fresh-array-per-call selector produces).
+ * fresh-array-per-call selector produces). `canDragUnit` needs the whole `CombatState`, not just the
+ * staging array, so this component now takes a whole-store subscription (`useCombatStore()`, no
+ * selector) exactly as `CombatUnitSlots.tsx` (G.1) already does, and derives `units` from it via
+ * `selectStaging(combat, side)` — still the memoized function, just called directly rather than
+ * through a second, narrower hook.
+ *
+ * ## Wave 2 — X.1: the dragged unit disappears from its own tile (test-audit.md §4.1, MISSING)
+ *
+ * The audit's own finding: this file never read `combatDragStore` at all, so a unit mid-drag stayed
+ * visible in its staging tile at the same time its ghost (`CombatDragGhost.tsx`) followed the
+ * pointer — doc 04 §6's *"the dragged unit disappears from the staging panel for the duration"* was
+ * simply unimplemented here, even though `CombatUnitSlots.tsx` (G.1) already implements the same
+ * contract correctly for placed units. Fixed by copying that file's pattern exactly: a primitive
+ * selector off `combatDragStore` (safe straight off the selector, H3 — no allocation), and a
+ * render-time skip, never a state mutation (`CombatDragContext.tsx`'s own comment: "a plain miss has
+ * nothing in the store to undo").
+ *
+ * > **CORRECTION (wave 2, X.1) — doc 10 §3.1's own selector shape doesn't compile.** The milestone
+ * > doc's prose gives `useCombatDragStore((s) => (s.dragging ? (s.payload?.unitId ?? null) : null))`
+ * > as "the pattern to copy". `CombatDragPayload` is a discriminated union (`combatTypes.ts:24`:
+ * > "Narrow on `payload.kind` before reading `unitId`/`cardId`. Never dodge it with `any`."), so
+ * > `s.payload?.unitId` does not type-check when `payload` could be a `CombatCardDragPayload` (no
+ * > `unitId` field). The code `CombatUnitSlots.tsx` actually ships — and this file now copies
+ * > verbatim — narrows on `payload?.kind === 'combatUnit'` first:
+ * > `s.dragging && s.payload?.kind === 'combatUnit' ? s.payload.unitId : null`. Still a primitive
+ * > read, still safe straight off the selector; the doc's shorthand just predates the union type.
  *
  * ## The drag — D.1's controller, not a new one
  *
  * `useCombatDrag()` returns a no-op-safe API until D.1 lands its provider (its own header: "a
  * `useCombatDrag` that threw would break `<CombatStagingArea>` at RENDER time, four waves before D.1
  * exists"). This file only ever calls `startDrag`; it builds no drag store, no pointer listeners, no
- * ghost. Both are correct now: the viewer tiles are real drag sources that are inert until D.1 wires
- * a live provider underneath them.
+ * ghost. Both are correct now: a side's tiles are real drag sources, phase-gated by `canDragUnit`,
+ * inert until D.1 wires a live provider underneath them.
  *
  * Both panels' internal overflow is horizontal-scroll (`overflow-x: auto`, `CombatStagingArea.css`)
  * — a side holding many leftover units never grows band 2 (doc 02 §2.2's "nothing in band 2 may
@@ -74,13 +113,16 @@ import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
 import { buildUnitNameMap, unitDisplayName } from '../../scene/map/tokens/unitDisplayName'
 import { ownerColor } from '../../state/palette'
 import { selectStaging, useCombatStore } from '../../state/combatStore'
+import { canDragUnit } from '../../state/combatModel'
 import { useGameStore } from '../../state/gameStore'
 import { useCombatDrag } from './combatDragApi'
+import { useCombatDragStore } from './combatDragStore'
 import type { CombatDragPayload, CombatSide, CombatUnit } from './combatTypes'
 import './CombatStagingArea.css'
 
 export interface CombatStagingAreaProps {
-  /** Which panel this is. `'viewer'` is the only controllable one (README D3, the ask). */
+  /** Which panel this is. Which one is controllable is phase-dependent, not fixed to `'viewer'`
+   *  (README D3, amended — see this file's header). */
   side: CombatSide
 }
 
@@ -97,11 +139,25 @@ function CombatStagingUnitModel({ unit, color }: { unit: CombatUnit; color: stri
 }
 
 export function CombatStagingArea({ side }: CombatStagingAreaProps) {
-  const units = useCombatStore((s) => selectStaging(s, side))
+  // Whole-store subscription, exactly like `CombatUnitSlots.tsx` (G.1): `canDragUnit` below needs
+  // the full `CombatState`, not just this side's staging array, and there is no narrower snapshot to
+  // select that wouldn't just be this same read one level up (H3 is about a SELECTOR allocating per
+  // `getSnapshot`, not about reading the whole store). `selectStaging` is still the memoized
+  // function — called directly here rather than through a second, narrower hook — so `units` stays
+  // referentially stable across renders where `staging[side]`'s own array identity is unchanged.
+  const combat = useCombatStore()
+  const units = selectStaging(combat, side)
   const players = useGameStore((s) => s.players)
   const buildTracks = useGameStore((s) => s.catalog.buildTracks)
   const catalogUnits = useGameStore((s) => s.catalog.units)
   const { startDrag } = useCombatDrag()
+  // A primitive read (a string id or null), not an object/array — safe straight off the selector
+  // (H3). Narrows on `payload.kind` first because `CombatDragPayload` is a discriminated union
+  // (`combatTypes.ts:24`) — see this file's header CORRECTION for why the milestone doc's own
+  // shorthand selector doesn't type-check. Copied verbatim from `CombatUnitSlots.tsx` (G.1).
+  const draggedUnitId = useCombatDragStore((s) =>
+    s.dragging && s.payload?.kind === 'combatUnit' ? s.payload.unitId : null,
+  )
 
   const colorIndexById = useMemo(
     () => new Map(players.map((p) => [p.id as string, p.colorIndex])),
@@ -109,22 +165,16 @@ export function CombatStagingArea({ side }: CombatStagingAreaProps) {
   )
   const unitNameMap = useMemo(() => buildUnitNameMap(buildTracks), [buildTracks])
 
-  // Only the viewer panel is a drag source (README D3, the ask). The opponent panel gets no
-  // `onPress` at all — `StagingTile`'s own contract attaches NO pointer handler in that case, which
-  // is what makes it genuinely inert rather than merely "disabled" (see this file's header table).
-  const draggable = side === 'viewer'
-  const onPress = draggable
-    ? (payload: CombatDragPayload, e: ReactPointerEvent<HTMLDivElement>) => {
-        e.preventDefault()
-        startDrag(payload, e.clientX, e.clientY)
-      }
-    : undefined
-
   return (
     <div className={`hud-combat-staging hud-combat-staging--${side}`}>
       <span className="hud-combat-staging__caption">Staging Area</span>
       <div className="hud-combat-staging__tiles">
         {units.map((unit) => {
+          // Mid-drag: the real model IS the ghost (`CombatDragGhost`, D.3) — this tile disappears for
+          // the duration, `StagingCanvas.ParkedItem`'s pattern (doc 04 §6), and reappears on a miss
+          // (state unchanged) or is simply gone on a hit (state changed, `unit` no longer in `units`).
+          if (unit.id === draggedUnitId) return null
+
           const color = ownerColor(colorIndexById, unit.owner, unit.race)
           const label = unitDisplayName(unit.unitDefId, unitNameMap, catalogUnits)
           const payload: CombatDragPayload = {
@@ -134,6 +184,17 @@ export function CombatStagingArea({ side }: CombatStagingAreaProps) {
             unitDefId: unit.unitDefId,
             color,
           }
+          // Phase-gated: `canDragUnit` (F.1, `state/combatModel.ts`) is the ONE gate table this file
+          // consumes — never re-derived here (see this file's header table). A unit it says no to
+          // gets no `onPress` at all — `StagingTile`'s own contract attaches NO pointer handler in
+          // that case, which is what makes it genuinely inert rather than merely "disabled".
+          const draggable = canDragUnit(combat, unit.id)
+          const onPress = draggable
+            ? (p: CombatDragPayload, e: ReactPointerEvent<HTMLDivElement>) => {
+                e.preventDefault()
+                startDrag(p, e.clientX, e.clientY)
+              }
+            : undefined
           return (
             <StagingTile
               key={unit.id}
