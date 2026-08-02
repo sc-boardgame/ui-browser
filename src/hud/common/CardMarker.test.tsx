@@ -106,6 +106,46 @@ describe('CardMarker — props', () => {
   })
 })
 
+describe('CardMarker — `width` prop [Iteration 8, C.2 live-smoke fix]', () => {
+  it('omitting `width` keeps the pre-existing behaviour — every buildModels.tsx call site is unaffected', () => {
+    render(<CardMarker textureUrl={null} fallbackColor="#123456" />)
+    const [widthNoProp] = floats(planeGeometry()!.getAttribute('args'))
+
+    act(() => root.unmount())
+    render(<CardMarker textureUrl={null} fallbackColor="#123456" width={undefined} />)
+    const [widthExplicitUndefined] = floats(planeGeometry()!.getAttribute('args'))
+
+    expect(widthExplicitUndefined).toBe(widthNoProp)
+  })
+
+  it('a supplied `width` overrides the plane width, and height stays proportional (aspect unchanged)', () => {
+    render(<CardMarker textureUrl={null} fallbackColor="#123456" width={1.234} />)
+    const [width, height] = floats(planeGeometry()!.getAttribute('args'))
+    expect(width).toBeCloseTo(1.234)
+    expect(height / width).toBeCloseTo(CARD_ASPECT)
+  })
+
+  it('a real 1354x2089 combat-card texture resolves to height/width === CARD_ASPECT — the "texture-aspect path" hypothesis does not reproduce', () => {
+    // C.2's live-smoke investigation: fed the ACTUAL on-disk combat-card image dimensions through
+    // the same `useState(1 / CARD_ASPECT)` -> `height = width / aspect` path this component uses,
+    // to check a hypothesized second bug (doc 03 §3.1's CORRECTION 3) independent of the `width`
+    // prop above. It does not reproduce: the formula is correct once fed a correctly-shaped image.
+    const loadSpy = vi
+      .spyOn(THREE.TextureLoader.prototype, 'load')
+      .mockImplementation(function (this: THREE.TextureLoader, _url, onLoad) {
+        const tex = new THREE.Texture<HTMLImageElement>()
+        Object.assign(tex, { image: { width: 1354, height: 2089 } as HTMLImageElement })
+        onLoad?.(tex)
+        return tex
+      })
+    render(<CardMarker textureUrl="/assets/cards/combat/0.jpg" fallbackColor="#123456" width={2} />)
+    const [width, height] = floats(planeGeometry()!.getAttribute('args'))
+    expect(width).toBeCloseTo(2)
+    expect(height / width).toBeCloseTo(CARD_ASPECT, 3)
+    loadSpy.mockRestore()
+  })
+})
+
 describe('CardMarker — loaded-texture parameters (live-verification fix: the combat viewport\'s ' +
   'placed cards banded/moiréd at its shallow 34° camera; see the component header)', () => {
   // `TextureLoader.load` never resolves synchronously in jsdom (no network — see this file's own

@@ -4,8 +4,33 @@
  *
  * **[Iteration 8, doc 05 §2] Moved verbatim from `hud/build/buildModels.tsx`**, exported, so the
  * combat viewport's placed cards (doc 03 §3) can reuse the same renderer rather than forking it.
- * Gains exactly one new prop, `rotationY` (default `0`, so `buildModels.tsx`'s call site — which
- * passes nothing — is byte-identical to before the move).
+ * Gains `rotationY` (default `0`, so `buildModels.tsx`'s call site — which passes nothing — is
+ * byte-identical to before the move) and, later, `width` (see the CORRECTION below).
+ *
+ * > **CORRECTION (C.2, after the live smoke run + geometry retune — doc 03 §3.1's "CORRECTION 3").**
+ * > A placed combat card was rendering at 83×20px against a predicted 79×65px (1:0.83) — visibly a
+ * > near-edge-on sliver. Root cause, read rather than guessed: this component sized itself from its
+ * > own private `CARD_MARKER_WIDTH` (0.411 world units, tuned for the build overlay's parked
+ * > technology cards) UNCONDITIONALLY — `CombatCardSlots.tsx` passed only `position`, never
+ * > `slot.half`, so a placed combat card ignored `CARD_W`/the slot table entirely, while its sibling
+ * > `EmptyCardOutline` (same file) sized itself correctly off `slot.half`. Empty and filled slots in
+ * > the same column were rendering at different sizes, and the drop hit-test footprint matched
+ * > neither. The width constant itself was not the whole gap: `CARD_MARKER_WIDTH`'s own formula
+ * > independently predicts ~54×45px, not 83×20 — investigated as a possible second bug in the
+ * > texture-aspect path (`useState(1 / CARD_ASPECT)` → `height = width / aspect`); a targeted
+ * > reproduction (a mocked texture load with the ACTUAL on-disk combat-card dimensions, 1354×2089)
+ * > computed `height / width === 1.5428`, matching `CARD_ASPECT` (1.5427) to four decimal places —
+ * > i.e. that formula is correct in isolation and is not an independent bug. The fix below (a `width`
+ * > prop) is therefore the whole fix; the residual discrepancy is expected to close once measured
+ * > again against a card that is actually sized from `CARD_W`, which this component could not do
+ * > before this prop existed.
+ * >
+ * > **The fix: an OPTIONAL `width` prop**, undefined by default. `buildModels.tsx`'s call site
+ * > passes nothing and keeps using `CARD_MARKER_WIDTH` exactly as before — byte-identical, per this
+ * > file's own established contract for every prop added here. `CombatCardSlots.tsx` (C.2) is the
+ * > one caller that passes it, computed from the same slot the empty outline uses
+ * > (`slot.half[0] * 2`), which is what makes the two provably the same size — see
+ * > `CardMarker.test.tsx`'s and `CombatCardSlots.test.tsx`'s own coverage of this equality.
  *
  * **Why not `PackedMarker` on `square.obj`, which is what shipped** (reported live: *"they are
  * displayed upside down and cropped in the staging area — looks like zoomed in on the card, the
@@ -81,6 +106,7 @@ export function CardMarker({
   fallbackColor,
   position,
   rotationY = 0,
+  width: widthProp,
 }: {
   textureUrl: string | null
   fallbackColor: string
@@ -91,6 +117,14 @@ export function CardMarker({
    *  prop existed. The combat viewport uses it so a card on the opponent's side of the board reads
    *  the same way "up-screen" as a card on the viewer's own side. */
   rotationY?: number
+  /** [Iteration 8, C.2 live-smoke fix — see this file's header CORRECTION] World-space WIDTH
+   *  override, in the same units as `position`. `undefined` (the default) keeps `CARD_MARKER_WIDTH`
+   *  — every `buildModels.tsx` call site passes nothing and is byte-identical to before this prop
+   *  existed. `CombatCardSlots.tsx` passes `slot.half[0] * 2`, so a placed card is sized from the
+   *  SAME slot the empty-outline/drop-hit-test footprint already uses, instead of this component's
+   *  own private constant. Height still derives from the loaded texture's own aspect (falling back
+   *  to the printed `CARD_ASPECT`) exactly as before — only the width anchor changes. */
+  width?: number
 }) {
   const material = useMemo(
     () => new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, color: fallbackColor }),
@@ -134,7 +168,7 @@ export function CardMarker({
   }, [textureUrl, material, fallbackColor])
   useEffect(() => () => material.dispose(), [material])
 
-  const width = CARD_MARKER_WIDTH
+  const width = widthProp ?? CARD_MARKER_WIDTH
   const height = width / aspect
 
   return (

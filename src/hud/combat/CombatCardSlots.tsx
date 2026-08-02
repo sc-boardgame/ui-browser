@@ -25,6 +25,23 @@
  * readings. This costs nothing in the prototype (the fixture places every card) and is exactly
  * right the moment part two projects a real frame.
  *
+ * ## ⚠ CORRECTION (live smoke run + geometry retune — doc 03 §3.1's "CORRECTION 3")
+ *
+ * The first version of this file passed `<CardMarker>` only `position`, never `slot.half` — so a
+ * placed card silently ignored `CARD_W`/the slot table and sized itself from `CardMarker`'s own
+ * private `CARD_MARKER_WIDTH` (tuned for the build overlay's parked technology cards) instead,
+ * while `EmptyCardOutline` below *did* use `slot.half`. An empty and a filled slot in the same
+ * column rendered at different sizes, and the drop hit-test footprint matched neither — measured
+ * live at 83×20px against a predicted 79×65px. Fixed by passing `<CardMarker>`'s new `width` prop
+ * as `slot.half[0] * 2` on both call sites below — the exact quantity `EmptyCardOutline` already
+ * computed its own rectangle from, so the two are now provably the same size (see this file's own
+ * test: `CombatCardSlots.test.tsx`'s "an empty outline and a filled card at the same slot are
+ * exactly the same size"). A second, independently-investigated hypothesis (a bug in the
+ * texture-aspect path itself, `CardMarker.tsx`'s `height = width / aspect`) did NOT reproduce: fed
+ * the actual on-disk combat-card dimensions (1354×2089), that formula computes `height/width ===
+ * 1.5428`, matching `CARD_ASPECT` to four decimal places. See `CardMarker.tsx`'s own header for the
+ * full note.
+ *
  * ## Reuse, not reimplementation (H4)
  *
  * The quad is the extracted `<CardMarker>` (C.1) — kept, not forked: its texture-aspect derivation
@@ -252,6 +269,11 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
         const ownerId = slot.side === 'viewer' ? viewerId : opponentId
         const ownerPlayer = playerById.get(ownerId)
 
+        // Sized from the SAME `slot.half` `EmptyCardOutline` uses above — the live-smoke fix (see
+        // this file's header CORRECTION). `slot.half[0]` is a half-extent, so the full width is
+        // double it; never re-import `CARD_W` here, the slot table is the one source of truth.
+        const width = slot.half[0] * 2
+
         if (face === 'back') {
           return (
             <CardMarker
@@ -259,6 +281,7 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
               textureUrl={cardBackArtFromHeroArt(ownerPlayer?.heroArt)}
               fallbackColor={COMBAT_CARD_NEUTRAL_FALLBACK}
               position={slot.position}
+              width={width}
             />
           )
         }
@@ -272,6 +295,7 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
             textureUrl={art}
             fallbackColor={fallbackColor}
             position={slot.position}
+            width={width}
           />
         )
       })}

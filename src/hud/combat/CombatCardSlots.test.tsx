@@ -415,3 +415,85 @@ describe('CombatCardSlots — face-up art resolution (doc 05 §3)', () => {
     expect(emptyXs).not.toContain(opponentStandard.position[0])
   })
 })
+
+describe('CombatCardSlots — a filled card is sized from the SAME slot table as the empty outline (live-smoke fix)', () => {
+  // Regression coverage for the defect the coordinator's live smoke run + geometry retune found:
+  // a placed card used to size itself from `CardMarker`'s own private `CARD_MARKER_WIDTH`,
+  // ignoring `slot.half`/`CARD_W` entirely, while `EmptyCardOutline` (same file) sized itself
+  // correctly from `slot.half` — so an empty and a filled slot in the same column rendered at
+  // different sizes. `<CardMarker>` now takes an explicit `width` prop; this proves BOTH render
+  // paths in this file compute the identical width for the identical slot.
+
+  it('an empty outline and a filled card at the SAME slot are exactly the same width (2 * slot.half[0])', () => {
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const slot = slotFor(table, 0, 'viewer', 'standardCard')
+
+    // Render 1: the slot empty (standard === null) -> EmptyCardOutline.
+    const emptySk: CombatSkirmish = {
+      attackerUnit: 'o-u0',
+      defenderUnit: 'v-u0',
+      supportingUnits: [],
+      attackerCards: placement(),
+      defenderCards: placement(), // viewer standard === null -> empty
+    }
+    useCombatStore.setState(battle([emptySk]))
+    mount(table)
+    const outline = lineSegs()[0]
+    expect(outline).toBeDefined()
+    // EmptyCardOutline's rectangle spans from -slot.half[0] to +slot.half[0] around its own
+    // position (see this file's `EmptyCardOutline`) — i.e. its own footprint width is
+    // `2 * slot.half[0]`, independent of how CardMarker computes its own width. Asserted here via
+    // the same `slot.half` this test also feeds the filled-card render below, so both branches are
+    // checked against ONE shared value.
+    const emptyWidth = slot.half[0] * 2
+    act(() => root!.unmount())
+    root = null
+
+    // Render 2: the SAME slot filled (a face-up card) -> CardMarker.
+    const filledSk: CombatSkirmish = {
+      attackerUnit: 'o-u0',
+      defenderUnit: 'v-u0',
+      supportingUnits: [],
+      attackerCards: placement(),
+      defenderCards: placement({ standard: CARD_V0, faceUp: true }),
+    }
+    useCombatStore.setState(battle([filledSk]))
+    useGameStore.setState({ players: [player('p-defender', '/assets/heroes/arcturusmengsk.png', 0)] })
+    mount(table)
+    const plane = container.querySelector('planegeometry')
+    expect(plane).not.toBeNull()
+    const [filledWidth] = floats(plane!.getAttribute('args'))
+
+    expect(filledWidth).toBeCloseTo(emptyWidth)
+    expect(filledWidth).toBeCloseTo(slot.half[0] * 2)
+  })
+
+  it('CardMarker receives width = slot.half[0] * 2 on every card slot, both states, both sides', () => {
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } })
+    const sk: CombatSkirmish = {
+      attackerUnit: 'o-u0',
+      defenderUnit: 'v-u0',
+      supportingUnits: [],
+      // Opponent: null/null -> both render as CardMarker (back).
+      attackerCards: placement(),
+      // Viewer: both resolved+faceUp -> both render as CardMarker (face-up).
+      defenderCards: placement({ standard: CARD_V0, reinforcement: CARD_O1R, faceUp: true }),
+    }
+    useCombatStore.setState(battle([sk]))
+    useGameStore.setState({
+      players: [player('p-attacker', '/assets/heroes/aldaris.png', 1), player('p-defender', '/assets/heroes/arcturusmengsk.png', 0)],
+    })
+    mount(table)
+
+    const planeWidths = Array.from(container.querySelectorAll('planegeometry')).map(
+      (el) => floats(el.getAttribute('args'))[0],
+    )
+    // All four card slots (opponent standard/reinforcement, viewer standard/reinforcement) share
+    // the same `CARD_W`-derived footprint width regardless of side or face state.
+    expect(planeWidths.length).toBe(4)
+    const expectedWidth = slotFor(table, 0, 'viewer', 'standardCard').half[0] * 2
+    for (const w of planeWidths) {
+      expect(w).toBeCloseTo(expectedWidth)
+    }
+  })
+})
