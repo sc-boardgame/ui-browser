@@ -51,6 +51,17 @@
  * `CHOOSE_FACTIONS` step — mounted unconditionally, same discipline as `<BuildOverlay>`: it must
  * OBSERVE the step transition, so it can't be mounted behind it. Renders `null` unless
  * `useFactionPickerActive()` is true (live mode + the right frame); mock mode mounts nothing new.
+ *
+ * <CombatViewport> (Iteration 8 part one, docs .../iteration8/02-viewport-shell-and-layout.md §5) is
+ * the full-screen combat modal — the LAST sibling, inside <PopLayerProvider> (it must be inside for
+ * its <Modal>'s portal to find the pop-layer node). Same discipline as the four overlays above:
+ * mounted UNCONDITIONALLY, renders `null` itself while `state/combatStore.ts`'s `open` is false.
+ * Here the reason is weaker than theirs — combat has an explicit debug trigger, so it does not need
+ * to OBSERVE a transition — but consistency with the existing overlays is worth more than the saved
+ * mount, and part two WILL need it to observe a `BattleFrame` appearing.
+ *
+ * This file is touched exactly once by iteration 8 (the Wave-0 skeleton commit, doc 08 §2/§3) and
+ * by no other milestone.
  */
 import { TopBar } from './top/TopBar'
 import { LeftRail } from './left/LeftRail'
@@ -62,6 +73,7 @@ import { ConsolePanel } from '../console/ConsolePanel'
 import { LiveHud } from '../live/hud/LiveHud'
 import { SetupStaging } from './setup/SetupStaging'
 import { FactionPicker } from './setup/FactionPicker'
+import { CombatViewport } from './combat/CombatViewport'
 
 export function HudOverlay() {
   return (
@@ -86,6 +98,10 @@ export function HudOverlay() {
         {/* [Iteration 7, Stream A, doc 02 §7] The Setup faction picker — unconditional mount,
             renders null outside CHOOSE_FACTIONS (see this component's own header). */}
         <FactionPicker />
+        {/* [Iteration 8 part one, doc 02 §5] The full-screen combat viewport — unconditional
+            mount, renders null while `combatStore.open` is false (see this file's header and
+            CombatViewport.tsx's own). Must stay INSIDE <PopLayerProvider> for its Modal portal. */}
+        <CombatViewport />
       </PopLayerProvider>
     </div>
   )

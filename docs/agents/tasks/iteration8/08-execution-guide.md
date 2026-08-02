@@ -84,6 +84,36 @@ been exercised. Expect one or two to be wrong. When that happens, the milestone 
 changes the type **in `combatTypes.ts`** and says so in its commit message, and the orchestrator
 re-runs the green bar for everyone. That is cheaper than the collisions it prevents.
 
+### 2.1 Wave 0 as actually landed — four deviations from the recipe above
+
+Recorded so a later milestone does not "fix" one of them back.
+
+1. **`hud/common/CardMarker.tsx` is deliberately NOT in the skeleton.** C.1 is a *verbatim move* out
+   of `hud/build/buildModels.tsx` in its own `refactor` commit (doc 05 §2); a stub at that path
+   would have to be deleted before the move, turning a pure move into a rewrite. C.1 creates it.
+   Every other file in §3's manifest exists as a stub, except `hud/top/TopBar.tsx`/`.css`, which
+   already exist and are E.2's.
+2. **Constants are seeded, not stubbed.** A `const` has no body to throw from, and B.1/B.3/B.4/B.5
+   need importable values from day one. So `combatLayout.ts`, `combatSceneLayout.ts` and
+   `combatHandConfig.ts` carry the docs' literal values (plus four numbers the docs named without
+   valuing — see doc 03 §6.1's CORRECTION), each marked *"seeded by W0 — \<milestone\> owns the
+   number"*. **Functions** in those files throw as specified. `fixtures/exampleBattle.ts` likewise
+   exports two empty-battle placeholders rather than nothing, so the debug menu can't throw before
+   E.1 lands.
+3. **Two React stubs do not `return null`, on purpose.** `CombatDragProvider` renders `{children}`
+   (a null-rendering provider would blank the whole viewport for the two waves between B.1 and D.1
+   — §8's "component that never appears" class), and `combatDragApi.ts`'s `useCombatDrag()` has its
+   real one-line body with `buildDragApi.ts`'s no-op-safe default (a throwing hook would break B.6's
+   staging tiles at *render* time, three waves before D.1 exists).
+4. **Unused-parameter convention:** stub parameters are `_`-prefixed (`tsconfig.app.json` sets
+   `noUnusedParameters`/`noUnusedLocals`; TS exempts `_`-prefixed params). Strip the underscore when
+   you implement the body — the names are the doc.
+
+**Test-count note.** The skeleton adds **no test files** yet moves the suite from 3433 to **3460**
+tests: `src/live/importBoundary.test.ts` generates one case per `src/hud/**` and `src/scene/**`
+source file, and Wave 0 adds 27 files under `src/hud/combat/**`. That is the guard working, not a
+regression — expect the same arithmetic from every later milestone that adds a source file.
+
 ---
 
 ## 3. File ownership — the collision map

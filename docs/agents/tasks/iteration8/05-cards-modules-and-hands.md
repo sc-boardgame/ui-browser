@@ -76,8 +76,22 @@ Each renders one of **three** states, and getting the third right is the honesty
 > fixture places every card) and is exactly right the moment part two projects a real frame — which
 > is why it is decided now, in the prototype, rather than discovered later.
 
-`faceUp` is never redacted (face-up-ness is not itself a secret), so the middle row's second
-condition is answerable from the wire.
+~~`faceUp` is never redacted (face-up-ness is not itself a secret), so the middle row's second
+condition is answerable from the wire.~~
+
+> **CORRECTION (Wave-0 skeleton, iteration 8 — `faceUp` is not a wire field at all.)** Re-measured
+> against `../ui-console/src/core/model/view.ts:135` on `main`: `CardPlacement` is exactly
+> `{ standard, reinforcement, standardFromDeck }`. See doc 01 §2's CORRECTION for the full note and
+> for where the face-up concept *does* live (`BattleFrame.mustPlayCardsFirstFaceUp`, a battle-wide
+> Event-card constraint — a different thing).
+>
+> **The three-state table above is unchanged and still correct**, because it is the honest design:
+> `faceUp` is carried on `hud/combat/combatTypes.ts`'s `CombatCardPlacement` as a **fixture field**
+> (marked there, exactly as `CombatUnit.assist` is), hand-set by `exampleBattle.ts`. What changes is
+> only the middle row's *provenance*: that condition is **not** answerable from today's wire, so
+> part two must derive it or get a real field added upstream. The honesty rule in the block above —
+> *on the opponent's side, always a back, never an empty outline* — is unaffected and is the one
+> `combatCardFace.test.ts` must pin.
 
 **Card art resolution.** Through the ordinary `gameStore.catalog.cards[id].art`, exactly as
 `<Card>`/`StagingCanvas` do. Nothing combat-specific: `live/projection/projectCatalog.ts`'s

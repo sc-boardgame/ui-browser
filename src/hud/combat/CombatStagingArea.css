@@ -1,0 +1,18 @@
+/*
+ * CombatStagingArea.css — band 2's two dark panels (doc 02 §2.2).
+ *
+ * ⚠ WAVE-0 SKELETON — deliberately empty. Milestone B.6 owns this file and fills it in.
+ *
+ * Notes that are layout decisions, not style preferences:
+ *  - Fixed height with internal `overflow-x: auto`, so a side holding many leftover units never
+ *    grows band 2 and pushes the battlefield off-screen. Band heights are constants
+ *    (`combatLayout.ts`); nothing in band 2 may change them.
+ *  - The LEFT panel is inert, not disabled-LOOKING: full opacity, no pointer handlers. The
+ *    opponent's units are real information, not a greyed-out affordance. (Contrast
+ *    `StagingCanvas`'s `INERT_OPACITY` dimming, which means "you may drag this but it is currently
+ *    illegal" — a different statement entirely, and the wrong one here.)
+ *  - The background shows through AROUND and BETWEEN the panels — the Figma's rocky image is
+ *    visible in the gap, which is only possible because the canvas is full-bleed.
+ *  - Tiles are `hud/common/staging/StagingTile.tsx`, which brings its own `hud-staging-tile*`
+ *    structural CSS; this file carries only the combat panel's own chrome.
+ */

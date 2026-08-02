@@ -89,9 +89,15 @@ Same for `hands`.
 
 Deliberately few. The prototype's only mutation is the drag (doc 04 §6):
 
+> **CORRECTION (Wave-0 skeleton, iteration 8 — the action is `openCombat`, not `open`.)**
+> `CombatState` already carries `open: boolean`, and a flat zustand store (this repo's idiom — see
+> `state/uiStore.ts`, `confirmStore.ts`) cannot hold both a field and an action under one key. §4's
+> own TopBar snippet below already writes `openCombat(EXAMPLE_BATTLE)`, so the shipped name is
+> **`openCombat(state: CombatState)`**. `close()` is unambiguous and keeps its name.
+
 | Action | Effect |
 |---|---|
-| `open(state: CombatState)` | seed + show |
+| `openCombat(state: CombatState)` | seed + show |
 | `close()` | `open = false`. Nothing else is cleared — reopening the debug battle should show it as the player left it, which is also the cheapest way to eyeball that a drag actually mutated the store |
 | `assignSupport(unitId, row)` | append to `skirmishes[row].supportingUnits`; remove from `staging` **or** from its previous row — one update, never two (doc 04 §6) |
 | `unassignSupport(unitId)` | back to `staging[side of owner]` |
@@ -120,7 +126,26 @@ with exactly one consumer subtree.
 One pure module, `src/state/combatModel.ts` — the **only** place `BattleSide` and `CombatSide` meet
 (README D3):
 
+> **CORRECTION (Wave-0 skeleton, iteration 8 — the two `type` lines below live in
+> `hud/combat/combatTypes.ts`, not here.)** §5 of this doc already says so
+> (*"`hud/combat/combatTypes.ts` … holds `CombatState`, `CombatUnit`, `CombatSide` and the rest of
+> this doc's types"*), and doc 08 §2 makes it the Wave-0 rule: **every** shared type lands in that
+> one file, which nobody else owns, so no two milestones ever append to the same declaration block.
+> `combatModel.ts` and `combatStore.ts` `import type` from it. The **functions** below are
+> unchanged and are `combatModel.ts`'s own.
+>
+> Two consequences worth stating once:
+> - This creates a **type-only `state/** → hud/**` import edge**. It is legal (no boundary test
+>   covers `state/**`; the enforced rule is `live/** ↛ hud|scene`), it is erased at build time, and
+>   it does not weaken doc 06 §1.2's reason for putting the store in `state/` — a `live/**` caller
+>   still imports `state/combatStore` and never `hud/**` itself.
+> - `CombatState.step`'s type had to be hand-declared too, as **`CombatBattleStep`** (the wire's
+>   nine-value `BattleStep`, mirrored), because `src/hud/**` may not import `sc-console/core`
+>   (`live/importBoundary.test.ts`'s phase-wide rule). It is the one type in `combatTypes.ts` that
+>   doc 08 §2's list does not name.
+
 ```ts
+// ⚠ These two live in hud/combat/combatTypes.ts — see the CORRECTION above.
 export type CombatSide = 'viewer' | 'opponent'
 export type CombatBattleSide = 'ATTACKER' | 'DEFENDER'      // mirrors the wire's BattleSide
 

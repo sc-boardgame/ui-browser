@@ -1,0 +1,13 @@
+/*
+ * CombatModulesStrip.css — band 4's "Active Modules" strip (doc 05 §5).
+ *
+ * ⚠ WAVE-0 SKELETON — deliberately empty. Milestone C.4 owns this file and fills it in.
+ *
+ * A horizontal flex row: a small label plus the module `<img>`s. A side with no modules renders
+ * the label and NOTHING else — not a placeholder tile, not "None". Band 4 keeps its height either
+ * way so bands 3 and 5 don't shift.
+ *
+ * The row is also the extension point for the ask's "and similar" (technologies in play,
+ * whole-battle bonuses): a second row appends without a layout change. No speculative slot is
+ * reserved.
+ */

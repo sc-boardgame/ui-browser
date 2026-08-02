@@ -108,6 +108,36 @@ interface CardPlacement {
 }
 ```
 
+> **CORRECTION (Wave-0 skeleton, iteration 8 — `CardPlacement.faceUp` is NOT on the wire).**
+> Re-measured against `../ui-console/src/core/model/view.ts:135` with that checkout on `main`
+> (H1-clean). The wire's `CardPlacement` has **exactly three** fields:
+>
+> ```ts
+> export interface CardPlacement {
+>   standard: CardId | null
+>   reinforcement: CardId | null
+>   standardFromDeck: boolean
+> }
+> ```
+>
+> There is no `faceUp`, and §5's "**`CardPlacement.faceUp`, which is never redacted**" bullet is
+> therefore also wrong. The face-up concept exists one level up, on `BattleFrame` as
+> `mustPlayCardsFirstFaceUp: BattleSide | null` (M11.1 — the side an Event card has constrained to
+> reveal first), which is a *different* thing: a battle-wide constraint, not a per-placement flag.
+>
+> **What the prototype does about it.** Doc 05 §3's three-state card face is still the right design
+> and the prototype must render all three states, so `faceUp` is kept on
+> `hud/combat/combatTypes.ts`'s `CombatCardPlacement` as a **fixture field** — flagged there exactly
+> the way `CombatUnit.assist` is (§4's box), and set by hand in `exampleBattle.ts`. **Part two must
+> either derive it (from `mustPlayCardsFirstFaceUp` plus the resolution step) or get a real field
+> added upstream**; it is the second projection gap this feature has, and the only one this
+> correction adds to §4's count of one.
+>
+> Two smaller drifts found in the same read, neither of which changes any design:
+> `BattleFrame` also carries `pendingAdaptiveDraw: AdaptiveStrategyDraw | null` (M11.2), absent from
+> §2's trimmed listing; and the wire field this plan calls `planetId` is spelled `planet` on
+> `BattleFrame` (doc 06 §1 renames it deliberately — same value, a `PlanetId` as a bare string).
+
 **The one shape trap, and it matters for layout.** `Skirmish.supportingUnits` is a **single flat
 list holding both sides' supporters**, not two lists. `Skirmish.java`'s own header explains why: the
 only rule that cares which side a supporter belongs to is `CBT-BG-080`'s *"the **friendly** front-line
@@ -223,6 +253,20 @@ export function skirmishCount(attackerUnits: CombatUnit[], defenderUnits: Combat
 > only projection gap this whole feature has (contrast Iteration 7, which had six). It is named
 > here so it is discovered now rather than mid-hookup.
 
+> **CORRECTION (Wave-0 skeleton, iteration 8 — the grep claim is stale; the conclusion is not).**
+> Doc 08 §7's verify row for this box reads *"`grep -rn assist src/` — expected: **no hits**. If
+> there are hits, the gap closed upstream."* Re-run at Wave 0: there **are** hits, and the gap has
+> **not** closed. `src/live/projection/unitDefSpaces.test.ts:45` and
+> `src/live/projection/projectCatalog.test.ts:330` construct **wire-shaped** `UnitDef` literals that
+> include `assist: false` — they are fixtures typed against `sc-console/core`, not this repo's
+> projection. The substantive claim holds, re-verified directly: `grep -n assist src/engine/types.ts
+> src/live/projection/projectCatalog.ts` returns **nothing**. So the box stands as written; only its
+> parenthetical grep recipe was too broad. Use the two-file grep above instead.
+>
+> (Also above, and not a correction: `CombatCardPlacement.faceUp` is a **second** fixture field of
+> the same kind — see the CORRECTION in §2. This box's "only projection gap this whole feature has"
+> is now two.)
+
 Test file: `state/combatModel.test.ts`. Cases, at minimum:
 
 | Case | attacker | defender | expected |
@@ -249,7 +293,9 @@ The last row is why the viewport must render a zero-skirmish battle without thro
   control, `standard: null` is ambiguous between *not yet placed* and *placed but hidden*. **The
   viewport inherits this ambiguity and must render it honestly** — a hidden slot shows a card
   **back**, never an empty slot (doc 05 §3).
-- `CardPlacement.faceUp`, which is never redacted — face-up-ness is not itself a secret.
+- ~~`CardPlacement.faceUp`, which is never redacted — face-up-ness is not itself a secret.~~
+  **Wrong — see §2's CORRECTION. There is no such wire field.** The prototype carries `faceUp` as a
+  fixture field; part two must derive it or get it added upstream.
 - `BattleFrame.awaiting`, the side that owes the current step's input.
 
 **Not there:** one field, and the prototype does not need it — `UnitDef.assist`, which is on the

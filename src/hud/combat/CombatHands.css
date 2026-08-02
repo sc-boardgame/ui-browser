@@ -1,0 +1,10 @@
+/*
+ * CombatHands.css — band 5's two hand clusters (doc 05 §4).
+ *
+ * ⚠ WAVE-0 SKELETON — deliberately empty. Milestone C.3 owns this file and fills it in.
+ *
+ * Left = the opponent's `<CardBack>`s (mirrored fan: negate `translateX` and `rotateDeg`).
+ * Right = the viewer's real `<Card>`s. The fan geometry is `hud/common/handLayout.ts`'s
+ * `computeHandLayout` driven by `COMBAT_HAND_CONFIG` — reuse the function, not the config;
+ * `handLayout.ts` itself is untouched.
+ */

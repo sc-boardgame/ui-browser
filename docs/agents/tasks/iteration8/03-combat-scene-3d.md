@@ -345,6 +345,25 @@ values exported as TS constants:
 export function CombatBackdrop({ textureUrl }: { textureUrl: string | null })
 ```
 
+> **CORRECTION (Wave-0 skeleton, iteration 8 — that signature cannot express this section's own
+> requirements.)** The two bullets directly above size the ground from `halfExtentX` and stand the
+> wall at `rowZ(0, rowCount) - BACKDROP_SETBACK`; neither value is reachable from `textureUrl`
+> alone. The shipped signature therefore also takes the slot table, which already carries both:
+>
+> ```tsx
+> export function CombatBackdrop({ textureUrl, table }: {
+>   textureUrl: string | null
+>   table: CombatSlotTable
+> })
+> ```
+>
+> **`textureUrl` remains the one seam README D5 names** — `null` is still the only value the
+> prototype ever passes, and swapping in a per-planet image is still a one-line change. Also
+> recorded while here: this section names `BACKDROP_SETBACK` (and §3.4 names `MIN_HALF_EXTENT`,
+> §5.1 `COMBAT_PAN_MARGIN`, §6.2 `COMBAT_UNIT_SCALE`) without giving values. Wave 0 seeded all four
+> in `combatSceneLayout.ts` with an explicit *"seeded by W0 — A.3 owns the number"* comment; they
+> are part of §3.1's tuning surface and part of the expected retune.
+
 `textureUrl={null}` is the **only** value the prototype ever passes, and the component renders flat
 colour for it. This one prop is the entire seam a later per-planet pre-generated image drops into
 (README D5) — so "wire up the real background" becomes a one-line change plus an art manifest, not a
