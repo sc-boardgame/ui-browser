@@ -36,15 +36,20 @@ import type {
   CombatLayoutInput,
   CombatSlot,
   CombatSlotTable,
+  CombatUnitDragPayload,
 } from './combatTypes'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import type { CombatSkirmish, CombatState, CombatUnit } from './combatTypes'
+import type { CardId } from '../../engine/types'
 
 // -------------------------------------------------------------------------------------------
 // Helpers
 // -------------------------------------------------------------------------------------------
 
-function payload(overrides: Partial<CombatDragPayload> = {}): CombatDragPayload {
+/** [Wave 2, W2.0 skeleton] Typed against the UNIT arm specifically, not the whole union — spreading
+ *  a `Partial<CombatDragPayload>` over a union member widens `kind` back to the union and loses the
+ *  discriminant. F.4 owns this file and adds a card-payload builder beside this one. */
+function payload(overrides: Partial<CombatUnitDragPayload> = {}): CombatUnitDragPayload {
   return {
     kind: 'combatUnit',
     unitId: 'u1',
@@ -129,10 +134,20 @@ describe('candidateSlotsFor', () => {
     expect(candidateSlotsFor(payload(), t)).toEqual([])
   })
 
-  it('returns [] for a hypothetical future payload kind (fails closed, not open)', () => {
+  it('returns [] for a combatCard payload (fails closed, not open)', () => {
+    // [Wave 2, W2.0 skeleton] This case used to fabricate the "hypothetical future kind" with an
+    // `as unknown as` cast, because only one kind existed. `'combatCard'` is REAL now (doc 10 §1),
+    // so the cast is gone and this is a genuinely-typed payload. F.4 owns this file and replaces
+    // this expectation with doc 10 §2.1's card-slot candidates for `PLACE_COMBAT_CARDS`.
     const t = table(3)
-    const futureKindPayload = { ...payload(), kind: 'combatCard' } as unknown as CombatDragPayload
-    expect(candidateSlotsFor(futureKindPayload, t)).toEqual([])
+    const cardPayload: CombatDragPayload = {
+      kind: 'combatCard',
+      cardId: 1 as CardId,
+      from: { kind: 'hand' },
+      art: null,
+      color: '#ff0000',
+    }
+    expect(candidateSlotsFor(cardPayload, t)).toEqual([])
   })
 })
 

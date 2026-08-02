@@ -133,6 +133,11 @@ export function CombatDragGhost({ distance }: CombatDragGhostProps) {
   })
 
   if (!dragging || !payload) return null
+  // [Wave 2, W2.0 skeleton] `CombatDragPayload` is now a discriminated union. Everything below is
+  // the UNIT ghost; a `'combatCard'` drag renders a `<CardMarker>` instead, which is **K.3**'s
+  // milestone and owns this file. Until it lands, a card drag simply has no ghost — the narrowing
+  // guard TypeScript now demands, and the only shape that keeps the skeleton's green bar.
+  if (payload.kind !== 'combatUnit') return null
 
   const race = combat.units[payload.unitId]?.race ?? FALLBACK_RACE
   const { url, scale } = unitModelFor(payload.unitDefId, race)

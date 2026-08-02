@@ -195,6 +195,11 @@ export const EXAMPLE_BATTLE: CombatState = {
       { race: 'protoss', type: 'RESEARCH_AND_DEVELOPMENT' },
     ],
   },
+
+  // [Wave 2, W2.0 skeleton] `CombatState.resolvedRows` is required. **F.3 owns this file** and
+  // rebuilds both fixtures to the START of a battle (doc 10 §2.1's F.3); W2.0 lands only this field,
+  // because the green bar must pass on the skeleton alone (doc 10 §1's CORRECTION).
+  resolvedRows: [],
 }
 
 /**
@@ -337,4 +342,7 @@ export const EXAMPLE_BATTLE_WIDE: CombatState = {
       },
     },
   ],
+
+  // [Wave 2, W2.0 skeleton] See `EXAMPLE_BATTLE`'s own note above — F.3 owns this file.
+  resolvedRows: [],
 }

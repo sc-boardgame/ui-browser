@@ -46,7 +46,12 @@ function unitsByOwner(state: CombatState, owner: string): CombatUnit[] {
 function allReferencedUnitIds(state: CombatState): string[] {
   const ids: string[] = [...state.staging.viewer, ...state.staging.opponent]
   for (const sk of state.skirmishes) {
-    ids.push(sk.attackerUnit, sk.defenderUnit, ...sk.supportingUnits)
+    // [Wave 2, W2.0 skeleton] `attackerUnit`/`defenderUnit` are now `string | null` — an unpaired
+    // row references no unit on that side (doc 09 §3.2). F.3 owns this file and rebuilds both
+    // fixtures to the start of a battle, where EVERY front line is null.
+    if (sk.attackerUnit !== null) ids.push(sk.attackerUnit)
+    if (sk.defenderUnit !== null) ids.push(sk.defenderUnit)
+    ids.push(...sk.supportingUnits)
   }
   return ids
 }

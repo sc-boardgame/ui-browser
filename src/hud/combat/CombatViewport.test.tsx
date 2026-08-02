@@ -46,6 +46,13 @@ import { PopLayerProvider } from '../common/PopLayer'
 import { CombatViewport } from './CombatViewport'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import type { CombatState } from './combatTypes'
+import {
+  COMBAT_BATTLEFIELD_MIN_H_PX,
+  COMBAT_HANDS_H,
+  COMBAT_HEADER_H,
+  COMBAT_MODULES_H,
+  COMBAT_STAGING_H,
+} from './combatLayout'
 
 /** A minimal, real-shaped battle — one skirmish, one unit per side, nothing placed. Just enough to
  *  exercise the open path; the fixture proper is E.1's job. */
@@ -75,6 +82,7 @@ function battleState(): CombatState {
     staging: { viewer: [], opponent: [] },
     hands: { viewer: [], opponentCount: 0 },
     modules: { viewer: [], opponent: [] },
+    resolvedRows: [],
   }
 }
 
@@ -326,5 +334,97 @@ describe('z-index tier source of truth — combat viewport vs. the console panel
     // exactly the reason doc 02 §5 gives: a destructive confirm must never be obscured by a
     // merely-informational dev panel.
     expect(consoleCss).not.toMatch(/z-index:\s*(?:var|calc)\([^)]*--z-pop-blocking/)
+  })
+})
+
+/**
+ * Pins `test-audit.md` §4.2's WEAK-graded defect (doc 10 §3.2, folded into **W2.0**): band 3's
+ * `pointer-events: none` pass-through was asserted by NO test, so a regression there — or in the
+ * two more `pointer-events: none` bands item 7 adds — would silently break every drag in a real
+ * browser while the suite stayed green. Same `readFileSync` + regex technique as the z-index block
+ * above, for the same reason: `vite.config.ts`'s `test.css: false` means jsdom never applies these
+ * rules, so no computed-style assertion could catch a regression here either.
+ */
+describe('pointer-events source of truth — the click-through chain (doc 10 §3.2, item 7)', () => {
+  const combatCss = readFileSync(resolve(__dirname, 'CombatViewport.css'), 'utf8')
+  const modulesCss = readFileSync(resolve(__dirname, 'CombatModulesStrip.css'), 'utf8')
+  const handsCss = readFileSync(resolve(__dirname, 'CombatHands.css'), 'utf8')
+
+  it('the chrome overlay is pointer-events: none — the map/canvas convention', () => {
+    expect(combatCss).toMatch(/\.hud-combat__chrome\s*{[^}]*pointer-events:\s*none/)
+  })
+
+  it('every band is pointer-events: auto by default (the base .hud-combat__band rule)', () => {
+    expect(combatCss).toMatch(/\.hud-combat__band\s*{[^}]*pointer-events:\s*auto/)
+  })
+
+  it('band 3 (battlefield) overrides back to none — the empty DOM click-throughs to the canvas', () => {
+    expect(combatCss).toMatch(/\.hud-combat__band--battlefield\s*{[^}]*pointer-events:\s*none/)
+  })
+
+  it('item 7: bands 4 and 5 are now ALSO pointer-events: none on the band container, with no background', () => {
+    const modulesRule = /\.hud-combat__band--modules\s*{([^}]*)}/.exec(combatCss)?.[1] ?? ''
+    const handsRule = /\.hud-combat__band--hands\s*{([^}]*)}/.exec(combatCss)?.[1] ?? ''
+    expect(modulesRule).toMatch(/pointer-events:\s*none/)
+    expect(handsRule).toMatch(/pointer-events:\s*none/)
+    expect(modulesRule).not.toMatch(/background/)
+    expect(handsRule).not.toMatch(/background/)
+  })
+
+  it('item 7: each band\'s own CONTENT wrapper re-enables pointer-events: auto, so its controls still receive input', () => {
+    expect(modulesCss).toMatch(/\.hud-combat-modules\s*{[^}]*pointer-events:\s*auto/)
+    expect(handsCss).toMatch(/\.hud-combat-hands\s*{[^}]*pointer-events:\s*auto/)
+  })
+
+  it('band 2 (staging) is untouched by item 7 — still no pointer-events override, still no background removed', () => {
+    const stagingRule = /\.hud-combat__band--staging\s*{([^}]*)}/.exec(combatCss)?.[1] ?? ''
+    expect(stagingRule).not.toMatch(/pointer-events/)
+  })
+})
+
+/**
+ * **H7**, made mechanical (doc 10 §0, §2.7). `COMBAT_CAMERA_DISTANCE_BASE`, `COMBAT_AIM_Z`,
+ * `COMBAT_DISTANCE_ROW_BACKOFF` and `BACKDROP_SETBACK` (`combatSceneLayout.ts`, frozen this wave)
+ * were numerically re-solved against the MEASURED band-3 window `0.271…0.651` of canvas height —
+ * `0.651` is band 4's own top edge, i.e. it is a direct function of the four band-height constants
+ * below PLUS band 3's own flex rule. Change any one of them and that edge moves, silently
+ * invalidating the fit. This pins both halves so a future change fails the suite, not a screenshot:
+ * the literal VALUES in `combatLayout.ts` (so nobody quietly retunes the source of truth) and the
+ * shipped CSS TEXT that consumes them (so nobody quietly re-wires the CSS to ignore it, or changes
+ * band 3's own flex/min-height rule instead of touching a band height directly).
+ */
+describe('band-height pin — H7, the camera fit is solved against band 4\'s top edge', () => {
+  const combatCss = readFileSync(resolve(__dirname, 'CombatViewport.css'), 'utf8')
+
+  it('the four band-height constants have not moved from the values H7 was solved against', () => {
+    expect(COMBAT_HEADER_H).toBe('clamp(44px, 7vh, 64px)')
+    expect(COMBAT_STAGING_H).toBe('21vh')
+    expect(COMBAT_MODULES_H).toBe('10vh')
+    expect(COMBAT_HANDS_H).toBe('15vh')
+    expect(COMBAT_BATTLEFIELD_MIN_H_PX).toBe(120)
+  })
+
+  it('every band still sizes itself from the matching custom property, not a literal', () => {
+    expect(combatCss).toMatch(/\.hud-combat__band--header\s*{[^}]*flex-basis:\s*var\(--combat-header-h\)/)
+    expect(combatCss).toMatch(
+      /\.hud-combat__band--staging\s*{[^}]*flex-basis:\s*var\(--combat-staging-h\)/,
+    )
+    expect(combatCss).toMatch(
+      /\.hud-combat__band--modules\s*{[^}]*flex-basis:\s*var\(--combat-modules-h\)/,
+    )
+    expect(combatCss).toMatch(/\.hud-combat__band--hands\s*{[^}]*flex-basis:\s*var\(--combat-hands-h\)/)
+  })
+
+  it('band 3 (battlefield) still takes the REMAINDER — flex: 1 1 auto, not a fixed share', () => {
+    const rule = /\.hud-combat__band--battlefield\s*{([^}]*)}/.exec(combatCss)?.[1] ?? ''
+    expect(rule).toMatch(/flex:\s*1\s+1\s+auto/)
+    expect(rule).not.toMatch(/flex-basis/)
+  })
+
+  it("band 3's min-height floor is still the hand-mirrored 120px, matching COMBAT_BATTLEFIELD_MIN_H_PX", () => {
+    const rule = /\.hud-combat__band--battlefield\s*{([^}]*)}/.exec(combatCss)?.[1] ?? ''
+    const match = /min-height:\s*(\d+)px/.exec(rule)
+    expect(match).not.toBeNull()
+    expect(Number(match?.[1])).toBe(COMBAT_BATTLEFIELD_MIN_H_PX)
   })
 })

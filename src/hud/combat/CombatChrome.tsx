@@ -14,11 +14,17 @@
  * ├── <CombatPanRail limit={panLimit}/>     band 3 gutter               (B.3)
  * ├── <CombatModulesStrip side="opponent"/> band 4                      (C.4)
  * ├── <CombatModulesStrip side="viewer"/>   band 4
- * └── <CombatHands/>                        band 5                      (C.3)
+ * ├── <CombatHands/>                        band 5                      (C.3)
+ * ├── <CombatCommands/>                     floats, no flow space       (J.1, Wave 2)
+ * └── <CombatCardPreview/>                  floats, no flow space       (G.5, Wave 2)
  * ```
  *
  * **B.1 lands this once and never edits those children; whoever fills a child never edits this.**
  * A milestone that finds itself editing a composition point is doing someone else's job (doc 08 §3).
+ * `CombatCommands` and `CombatCardPreview` were added in Wave 2 (**W2.0**, doc 10 §1) — same rule:
+ * J.1/G.5 fill their own component in, never this file. Neither participates in the five-band flex
+ * column (H7) — both are absolutely positioned by their own CSS, rendered as siblings of the last
+ * band so they float over the scene rather than living inside a band container.
  *
  * `CombatPanRail` already self-gates to `null` when `limit === 0` (its own header states this), so
  * this file renders it unconditionally rather than duplicating that decision here — the same
@@ -46,6 +52,8 @@ import { CombatStagingArea } from './CombatStagingArea'
 import { CombatPanRail } from './CombatPanRail'
 import { CombatModulesStrip } from './CombatModulesStrip'
 import { CombatHands } from './CombatHands'
+import { CombatCommands } from './CombatCommands'
+import { CombatCardPreview } from './CombatCardPreview'
 import { COMBAT_BATTLEFIELD_MIN_H_PX } from './combatLayout'
 
 /** Mirrors `combatLayout.ts`'s `COMBAT_BATTLEFIELD_MIN_H_PX` onto the band 3 container as an
@@ -100,6 +108,12 @@ export function CombatChrome({ panLimit }: CombatChromeProps) {
       <div className="hud-combat__band hud-combat__band--hands">
         <CombatHands />
       </div>
+
+      {/* Not a sixth band (H7) — both float, absolutely positioned by their own CSS, taking no
+          flex flow space. Rendered here (siblings of the band column, inside `.hud-combat__chrome`)
+          rather than inside any one band container so they can float over the scene freely. */}
+      <CombatCommands />
+      <CombatCardPreview />
     </div>
   )
 }

@@ -121,6 +121,12 @@ function placedUnits(state: CombatState, rowCount: number): PlacedUnit[] {
     const skirmish = state.skirmishes[row]
     if (!skirmish) continue
     for (const unitId of [skirmish.attackerUnit, skirmish.defenderUnit]) {
+      // [Wave 2, W2.0 skeleton] `attackerUnit`/`defenderUnit` are now `string | null` — a row that
+      // is not yet paired on this side (doc 09 §3.2). Skipping one side's slot is exactly the
+      // per-unit skip the dangling-id guard below already performs, so one empty row never blanks
+      // the board. **G.1 owns this file** and item 1's real handling; this guard is the minimum
+      // that keeps the skeleton's green bar (doc 10 §1's CORRECTION).
+      if (unitId === null) continue
       const unit = state.units[unitId]
       if (!unit) continue // dangling id in store data — skip this one slot, never crash the scene
       try {
@@ -149,7 +155,11 @@ export function CombatUnitSlots({ table }: CombatUnitSlotsProps) {
   const players = useGameStore((s) => s.players)
   const { startDrag } = useCombatDrag()
   // A primitive read (a string id or null), not an object/array — safe straight off the selector.
-  const draggedUnitId = useCombatDragStore((s) => (s.dragging ? (s.payload?.unitId ?? null) : null))
+  // [Wave 2, W2.0 skeleton] `CombatDragPayload` is now a discriminated union, so the `unitId` read
+  // narrows on `kind` first — a `'combatCard'` drag has no unit to hide. **G.1 owns this file.**
+  const draggedUnitId = useCombatDragStore((s) =>
+    s.dragging && s.payload?.kind === 'combatUnit' ? s.payload.unitId : null,
+  )
 
   const colorIndexById = useMemo(
     () => new Map(players.map((p) => [p.id as string, p.colorIndex])),

@@ -50,6 +50,7 @@ function state(overrides: Partial<CombatState> = {}): CombatState {
     staging: { viewer: [], opponent: [] },
     hands: { viewer: [], opponentCount: 0 },
     modules: { viewer: [], opponent: [] },
+    resolvedRows: [], // [Wave 2, W2.0 skeleton] required field; F.1 owns this file's real coverage
     ...overrides,
   }
 }

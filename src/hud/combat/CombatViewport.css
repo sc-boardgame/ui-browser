@@ -19,6 +19,17 @@
  * applies it inline (imported straight from `combatLayout.ts`, not re-declared), so there is exactly
  * one number to keep in sync with this file's hand-written copy, not two.
  *
+ * > **CORRECTION (Wave 2, W2.0 — item 7, doc 10 §2.7).** Bands 4 and 5 (`--modules`, `--hands`) no
+ * > longer carry `background: var(--combat-panel-bg)` — the grey bottom bar the ask asks be removed,
+ * > so the hands and the modules strip float over the scene instead of sitting on an opaque panel.
+ * > Both band CONTAINERS are now `pointer-events: none` (their now-transparent empty area click-
+ * > throughs to the canvas, band 3's existing pattern), with `pointer-events: auto` re-enabled on
+ * > their own CONTENT wrapper (`.hud-combat-modules`, `.hud-combat-hands`) so the actual controls
+ * > still receive pointer input. `--combat-panel-bg` itself is unchanged and still used by
+ * > `CombatStagingArea.css` for the two staging panels, which item 7 does not touch. **H7: no band
+ * > height and no band-3 flex/min-height rule changed** — see
+ * > `docs/agents/tasks/iteration8/10-milestones-wave-2.md` §0/§2.7.
+ *
  * ## What lives here vs. in each child's own CSS
  *
  * This file owns the SHELL: the full-screen `Modal` override, the band grid, and each band
@@ -128,15 +139,20 @@
   justify-content: center;
 }
 
+/* Item 7 (doc 10 §2.7): no `background` — the modules strip floats over the scene. Empty area of
+   the band click-throughs to the canvas (`pointer-events: none`, band 3's own pattern); the actual
+   content re-enables `auto` on itself (`CombatModulesStrip.css`'s `.hud-combat-modules`). */
 .hud-combat__band--modules {
   flex-basis: var(--combat-modules-h);
-  background: var(--combat-panel-bg);
+  pointer-events: none;
   justify-content: space-between;
   gap: var(--space-2, 8px);
   padding: var(--space-2, 8px);
 }
 
+/* Item 7 (doc 10 §2.7): no `background` — the hands float over the scene. Same click-through
+   pattern as `--modules` above; `CombatHands.css`'s `.hud-combat-hands` re-enables `auto`. */
 .hud-combat__band--hands {
   flex-basis: var(--combat-hands-h);
-  background: var(--combat-panel-bg);
+  pointer-events: none;
 }

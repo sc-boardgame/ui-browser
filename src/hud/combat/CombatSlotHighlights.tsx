@@ -215,6 +215,11 @@ export function CombatSlotHighlights({ table }: CombatSlotHighlightsProps) {
   )
 
   if (!dragging || !payload) return null
+  // [Wave 2, W2.0 skeleton] `CombatDragPayload` is now a discriminated union, and the hover preview
+  // below resolves a UNIT model. A `'combatCard'` payload previews a `<CardMarker>` instead —
+  // **K.3**'s milestone, which owns this file (doc 10 §2.10). Until then a card drag shows no
+  // outlines at all, which is also honest: `candidateSlotsFor` returns `[]` for it until F.4 lands.
+  if (payload.kind !== 'combatUnit') return null
 
   const hoveredSlot = hoveredSlotId ? (candidates.find((s) => s.id === hoveredSlotId) ?? null) : null
 

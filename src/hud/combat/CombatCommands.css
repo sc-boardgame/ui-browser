@@ -1,0 +1,10 @@
+/*
+ * CombatCommands.css — the combat button area's own skin (doc 10 §2.9, item 9).
+ *
+ * ⚠ WAVE-2 SKELETON (W2.0) — deliberately empty. Milestone J.1 owns this file and fills it in.
+ *
+ * H7: `.hud-combat__commands` must be `position: absolute`, anchored above band 5, inside
+ * `.hud-combat__chrome` — it takes NO flex flow space and is not a sixth band. Modelled on
+ * `src/live/hud/CommandsArea.css`'s `.live-commands` skin (a duplication, not a shared import —
+ * doc 10 §2.9's reasoning), never on a `sc-console`-facing stylesheet.
+ */

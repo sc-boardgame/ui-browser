@@ -67,6 +67,10 @@ import { sideOfUnit } from './combatModel'
 /** Shared empty arrays/objects for `EMPTY_COMBAT_STATE`, hoisted to module scope so the closed
  *  store's snapshot is referentially stable forever — the H3 discipline, applied from line one. */
 const NO_IDS: string[] = []
+/** [Wave 2, W2.0 skeleton] `resolvedRows`' hoisted empty — the same H3 discipline as its siblings.
+ *  **F.2 owns this file**; W2.0 lands only this one field, because `CombatState.resolvedRows` is
+ *  required and the green bar must pass on the skeleton alone (doc 10 §1's CORRECTION). */
+const NO_ROWS: number[] = []
 const NO_SKIRMISHES: CombatState['skirmishes'] = []
 const NO_CARDS: CardId[] = []
 const NO_UNITS: CombatState['units'] = {}
@@ -90,6 +94,7 @@ export const EMPTY_COMBAT_STATE: CombatState = {
   staging: NO_STAGING,
   hands: NO_HANDS,
   modules: NO_MODULES,
+  resolvedRows: NO_ROWS,
 }
 
 /**

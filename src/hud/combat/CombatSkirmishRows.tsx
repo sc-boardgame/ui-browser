@@ -9,12 +9,15 @@
  * can fill it without colliding:
  *
  * ```tsx
- * <CombatUnitSlots table={table} />        // front-line + support unit models   (B.5)
- * <CombatCardSlots table={table} />        // placed standard/reinforcement cards (C.2)
- * <CombatSlotHighlights table={table} />   // candidate outlines + hover ring     (D.3)
+ * <CombatUnitSlots table={table} />              // front-line + support unit models   (B.5)
+ * <CombatCardSlots table={table} />              // placed standard/reinforcement cards (C.2)
+ * <CombatSlotHighlights table={table} />         // candidate outlines + hover ring     (D.3)
+ * <CombatSkirmishClickTargets table={table} />   // step-7 resolve hit targets          (F.5)
  * ```
  *
  * **B.5 lands this once and never edits those children; whoever fills a child never edits this.**
+ * `CombatSkirmishClickTargets` was added as a fourth child in Wave 2 (**W2.0**, doc 10 §1) — same
+ * discipline, same rule: the child that fills it in (F.5) never edits this file.
  *
  * | Slot kind | Renders | Reuses (H4 — these are NOT optional) |
  * |---|---|---|
@@ -31,6 +34,7 @@ import type { CombatSlotTable } from './combatTypes'
 import { CombatUnitSlots } from './CombatUnitSlots'
 import { CombatCardSlots } from './CombatCardSlots'
 import { CombatSlotHighlights } from './CombatSlotHighlights'
+import { CombatSkirmishClickTargets } from './CombatSkirmishClickTargets'
 
 export interface CombatSkirmishRowsProps {
   table: CombatSlotTable
@@ -42,6 +46,7 @@ export function CombatSkirmishRows({ table }: CombatSkirmishRowsProps) {
       <CombatUnitSlots table={table} />
       <CombatCardSlots table={table} />
       <CombatSlotHighlights table={table} />
+      <CombatSkirmishClickTargets table={table} />
     </>
   )
 }

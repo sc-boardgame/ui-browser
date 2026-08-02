@@ -69,6 +69,7 @@ function makeBattle(): CombatState {
     staging: { viewer: ['d-staging-0', 'd-staging-1'], opponent: [] },
     hands: { viewer: [1 as CardId, 2 as CardId], opponentCount: 3 },
     modules: { viewer: [], opponent: [] },
+    resolvedRows: [], // [Wave 2, W2.0 skeleton] required field; F.2 owns this file
   }
 }
 
@@ -76,7 +77,11 @@ function makeBattle(): CombatState {
  *  or a supportingUnits list — CBT-BG-070's invariant, re-checked after every mutation below. */
 function participationCounts(state: CombatState): Record<string, number> {
   const counts: Record<string, number> = {}
-  const bump = (id: string) => {
+  // [Wave 2, W2.0 skeleton] `null` is now a legal front-line value (an unpaired row, doc 09 §3.2);
+  // an unpaired slot participates zero times, which is what this invariant already means. F.2 owns
+  // this file and its real phase coverage.
+  const bump = (id: string | null) => {
+    if (id === null) return
     counts[id] = (counts[id] ?? 0) + 1
   }
   state.staging.viewer.forEach(bump)

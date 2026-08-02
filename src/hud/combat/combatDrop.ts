@@ -102,6 +102,14 @@ export function resolveCombatRelease(
   payload: CombatDragPayload,
   slot: CombatSlot | null,
 ): CombatRelease {
+  // [Wave 2, W2.0 skeleton] `CombatDragPayload` is now a discriminated union, so every `unitId` read
+  // below must narrow on `kind` first. Written as a fail-closed guard for the same reason
+  // `candidateSlotsFor` above already has one: a `'combatCard'` release resolves to nothing until
+  // **F.4** — which owns this file — lands doc 10 §2.1's widened `CombatRelease`
+  // (`placeCard`/`returnCard`/`pair`/`unpair`). Until then a card drag is a silent miss, never a
+  // mis-typed unit assignment.
+  if (payload.kind !== 'combatUnit') return { kind: 'none' }
+
   // A hit: assign to that row, whatever `from` was. If the unit was already a supporter elsewhere
   // (including the SAME row), `combatStore.assignSupport` is what performs the one-update
   // remove-then-add — or, for the same row, the referentially-unchanged no-op. Nothing here needs

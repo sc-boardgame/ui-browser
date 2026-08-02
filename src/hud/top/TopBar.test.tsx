@@ -182,9 +182,9 @@ describe('<TopBar> — reseed-vs-preserve resolution (doc 07 §7 step 11 vs doc 
     // A genuine reseed: the CombatState fields match EXAMPLE_BATTLE_WIDE exactly, including
     // `staging` (empty) and row 1 (no leftover support carried over from the narrow drag).
     const { open, step, awaiting, planetId, areaIndex, attacker, defender, skirmishes, viewer,
-      units, staging, hands, modules } = state
+      units, staging, hands, modules, resolvedRows } = state
     expect({ open, step, awaiting, planetId, areaIndex, attacker, defender, skirmishes, viewer,
-      units, staging, hands, modules }).toEqual({ ...EXAMPLE_BATTLE_WIDE, open: true })
+      units, staging, hands, modules, resolvedRows }).toEqual({ ...EXAMPLE_BATTLE_WIDE, open: true })
     expect(state.skirmishes[1].supportingUnits).toEqual([])
   })
 
