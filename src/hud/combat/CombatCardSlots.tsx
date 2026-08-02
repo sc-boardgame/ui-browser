@@ -56,30 +56,84 @@
  * faction colour, mirroring `buildModels.tsx`'s technology branch (`fallbackColor={color}`) rather
  * than a hand-picked hex.
  *
- * ## The rotation decision (doc 05 §2 — read carefully, it settles the C.1 geometry trap)
+ * ## ⚠ CORRECTION (G.2, doc 10 §2.3/H8) — supersedes the "both sides use the same rotation" paragraph below
  *
- * `<CardMarker>`'s new `rotationY` prop composes as `v' = Rx(-90°) · (Ry(rotationY) · v)` under
- * THREE's default XYZ Euler order — the Y-rotation spins the card while it is still a STANDING quad,
- * before the flatten, so a naive `rotationY={side === 'opponent' ? Math.PI : 0}` would NOT put the
- * opponent's card "facing the other way" in any legible sense: C.1 measured that at 180° the card's
- * top edge stays at the FAR side and is mirrored left-right, not flipped near/far.
+ * The paragraph that used to live here (kept, struck through in spirit, replaced in fact) argued that
+ * doc 05 §2 never asked for opposite facings, so no rotation at all was applied. **Doc 10 (wave 2,
+ * item 3) does ask for it, explicitly**: *"left player: rotate 90 degrees right; right player: rotate
+ * 90 degrees left"* — placed cards must lie HORIZONTALLY, not vertically, and the two sides must spin
+ * opposite ways. `CardMarker.tsx`'s own header note pointing at the old paragraph is updated too.
  *
- * That measurement turns out not to matter here, because **doc 05 §2 does not ask for opposite
- * facings at all** — its own words: *"The build overlay always wants a card facing 'up-screen'; a
- * combat card on the opponent's side should read the same way, **so both sides use the same
- * rotation**."* Neither doc 05 §3 (this file's actual spec) nor doc 03 §3 says the two sides' cards
- * face opposite ways; that phrasing does not appear in either. So: **every card slot below passes no
- * `rotationY` at all**, on both sides — `CardMarker`'s own default (`0`) already produces "top edge
- * away from the camera", which is legible for both a viewer card and an opponent card under this
- * scene's single fixed, non-orbiting camera (unlike the build overlay's staging panel, nothing here
- * ever looks at the board from the opponent's point of view). No outer wrapping `<group
- * rotation={[0, rotationY, 0]}>` is needed because no rotation is being applied in the first place —
- * the prop exists, per doc 05 §2, so a LATER "cards face their owner" tweak is a prop change, and
- * that tweak is explicitly out of scope for this milestone.
+ * **H8, restated.** `<CardMarker>`'s own group is `rotation={[-Math.PI / 2, rotationY, 0]}` under
+ * THREE's default XYZ Euler order, i.e. `v' = Rx(-90°) · Ry(rotationY) · v` — `rotationY` spins the
+ * card while it is still a STANDING quad, BEFORE the flatten. C.1 measured that at 180° this mirrors
+ * the face left-right instead of spinning it in the ground plane. So `rotationY` is the wrong tool
+ * for an in-plane rotation; `CardMarker` is not touched (it is shared with `hud/build/buildModels.tsx`
+ * and every prop it has ever gained defaults to today's behaviour — keep that contract). Instead, an
+ * **outer** `<group position={…} rotation={[0, θ, 0]}>` wraps a `<CardMarker>` that receives no
+ * `position` and no `rotationY`: the flatten happens first (inside `CardMarker`'s own group), and the
+ * in-plane spin is applied to the already-flat quad from outside it, in world space.
+ *
+ * **`cardSpin(side)`, exported below, is θ.** Derived from `sideSign(side)` (frozen
+ * `combatSceneLayout.ts`) as `-sideSign(side) * Math.PI / 2`, so it can never independently disagree
+ * with the handedness the rest of the scene uses (a `sideSign` flip anywhere else automatically flips
+ * this too). Concretely: `cardSpin('viewer') === -Math.PI / 2`, `cardSpin('opponent') === +Math.PI /
+ * 2`.
+ *
+ * **Verified numerically, not assumed** (the exact trap H8 names — "a wrong sign gives an upside-down
+ * card that still passes a naive test"). Built the real nested-group transform with the actual `three`
+ * package (outer `Object3D` at `rotation.set(0, θ, 0)` wrapping an inner one at `rotation.set(-Math.PI
+ * / 2, 0, 0)`, exactly this file's runtime shape) and read where the plane's local "top of texture"
+ * direction (+Y locally) lands in world space after `updateMatrixWorld`:
+ *
+ * ```
+ * θ = 0        -> world dir (0, 0, -1)   // today's "up-screen" pose (CardMarker's own header)
+ * θ = +π/2     -> world dir (-1, 0, 0)   // top edge swings to world -X
+ * θ = -π/2     -> world dir (+1, 0, 0)   // top edge swings to world +X
+ * ```
+ *
+ * `sideSign`'s own doc comment pins `+1` = viewer = screen right (+X), `-1` = opponent = screen left
+ * (-X). Reading the ask as *"the card's own top edge turns toward its owner"* (the only reading that
+ * makes "rotate toward" a coherent instruction for both seats at once): the viewer's top edge must
+ * land on +X, which the table above shows is `θ = -π/2`; the opponent's must land on -X, which is `θ
+ * = +π/2`. That is exactly `-sideSign(side) * Math.PI / 2` for both sides — the formula and the
+ * measurement agree.
+ *
+ * ⚠ **A companion prose sentence elsewhere in doc 10 §2.3 states the two concrete values the other way
+ * around** ("`cardSpin(side)` returns `−π/2` for the **left** (opponent) side and `+π/2` for the
+ * **right** (viewer) side") — that sentence contradicts its own formula in the very same paragraph
+ * (`-sideSign(side) * Math.PI / 2`, which computes `opponent -> +π/2`, `viewer -> -π/2`, matching the
+ * measurement above) and contradicts doc 10 §2.3's own "top edge turning toward its owner" reading.
+ * **The code and the measurement win**; see this file's own `CORRECTION` in
+ * `docs/agents/tasks/iteration8/10-milestones-wave-2.md` for the doc-side fix.
+ *
+ * `CardMarker` receives no `position` and no `rotationY` from any call site below: both are the
+ * wrapper's job now.
+ *
+ * ## Item 6 — the clipping fix (doc 10 §2.6)
+ *
+ * `CombatBackdrop`'s ground sits at exactly `y = 0`; a card's own group used to sit at `slot.position`
+ * whose `y` is also `0` — two exactly coplanar meshes, so "clips through the ground" is z-fighting,
+ * not overlap. `EmptyCardOutline` already lifts by `0.01` for the identical reason against the same
+ * ground plane; `CARD_PLANE_LIFT` (exported below) is that same constant, reused by BOTH the filled
+ * card's wrapper group and the empty outline, so the two can never drift into different sizes/heights
+ * the way C.2's live-smoke defect did for width. `renderOrder` alone would leave the depth TEST
+ * tied (it only reorders draws, not the test); `polygonOffset` would need the flag set on
+ * `CardMarker`'s shared material too, which has no such coplanarity problem in the build overlay it's
+ * also used by — the wrong place to add a rendering flag for a caller-specific fix.
+ *
+ * ## Item 4's trigger half (doc 10 §2.4) — hover/click drive `combatCardPreviewStore` (G.5)
+ *
+ * Each FACE-UP card's wrapper group gets `onPointerOver`/`onPointerOut` -> `setHovered(side, id)` and
+ * `onClick` -> `toggleLocked(side, id)`. A card BACK has no identity to show — honouring the honesty
+ * rule above, it gets no handler at all, not a disabled one. The store's own setters already no-op on
+ * an unchanged value (G.5's `toBe` discipline), so a per-hover write here is safe; nothing here reads
+ * the pointer in `useFrame`.
  */
 import { useEffect, useMemo } from 'react'
+import type { ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
-import type { PlayerSummary } from '../../engine/types'
+import type { CardId, PlayerSummary } from '../../engine/types'
 import { cardBackArtFromHeroArt } from '../../state/cardBackArt'
 import { useCombatStore } from '../../state/combatStore'
 import { playerIdForSide, viewerBattleSide } from '../../state/combatModel'
@@ -87,6 +141,8 @@ import { useGameStore } from '../../state/gameStore'
 import { playerColor } from '../../state/palette'
 import { CardMarker } from '../common/CardMarker'
 import { combatCardFace } from './combatCardFace'
+import { useCombatCardPreviewStore } from './combatCardPreviewStore'
+import { CARD_PLANE_LIFT, cardSpin } from './combatCardGeometry'
 import type {
   CombatBattleSide,
   CombatCardPlacement,
@@ -113,11 +169,6 @@ const EMPTY_CARD_OUTLINE_COLOR = '#f4f1ea'
 const EMPTY_CARD_OUTLINE_OPACITY = 0.55
 const EMPTY_CARD_OUTLINE_DASH = 0.08
 const EMPTY_CARD_OUTLINE_GAP = 0.06
-
-/** Lift above the `y = 0` ground plane (`CombatBackdrop`'s ground mesh sits exactly there) so the
- *  outline never z-fights with it — the same class of coplanar-mesh concern `CombatBackdrop.tsx`'s
- *  own header discusses for the ground/wall pair, applied here to a ground/line pair instead. */
-const EMPTY_CARD_OUTLINE_LIFT = 0.01
 
 /**
  * A dashed rectangle lying flat on the ground at `position`, sized from the slot's own footprint
@@ -198,7 +249,7 @@ function EmptyCardOutline({
     <lineSegments
       geometry={geometry}
       material={material}
-      position={[position[0], position[1] + EMPTY_CARD_OUTLINE_LIFT, position[2]]}
+      position={[position[0], position[1] + CARD_PLANE_LIFT, position[2]]}
     />
   )
 }
@@ -220,6 +271,47 @@ function cardsBySide(
     : { viewer: skirmish.defenderCards, opponent: skirmish.attackerCards }
 }
 
+/**
+ * The H8 fix, in one place: an OUTER `<group>` carries `slot.position` (lifted by
+ * `CARD_PLANE_LIFT`, item 6) and the in-plane `cardSpin(side)` rotation; `<CardMarker>` itself
+ * receives NEITHER `position` NOR `rotationY` — both are this wrapper's job now. `onPointerOver`/
+ * `onPointerOut`/`onClick` are optional so a card BACK (rendered by the same helper, see the two call
+ * sites below) can be mounted with none of the three — "no handler at all, not a disabled one," the
+ * honesty rule's own phrasing applied to the preview trigger.
+ */
+function CardSlotMarker({
+  position,
+  side,
+  textureUrl,
+  fallbackColor,
+  width,
+  onPointerOver,
+  onPointerOut,
+  onClick,
+}: {
+  position: [number, number, number]
+  side: CombatSide
+  textureUrl: string | null
+  fallbackColor: string
+  width: number
+  onPointerOver?: (e: ThreeEvent<PointerEvent>) => void
+  onPointerOut?: (e: ThreeEvent<PointerEvent>) => void
+  onClick?: (e: ThreeEvent<MouseEvent>) => void
+}) {
+  const [x, y, z] = position
+  return (
+    <group
+      position={[x, y + CARD_PLANE_LIFT, z]}
+      rotation={[0, cardSpin(side), 0]}
+      onPointerOver={onPointerOver}
+      onPointerOut={onPointerOut}
+      onClick={onClick}
+    >
+      <CardMarker textureUrl={textureUrl} fallbackColor={fallbackColor} width={width} />
+    </group>
+  )
+}
+
 export function CombatCardSlots({ table }: CombatCardSlotsProps) {
   const skirmishes = useCombatStore((s) => s.skirmishes)
   const viewerId = useCombatStore((s) => s.viewer)
@@ -227,6 +319,8 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
   const opponentId = useCombatStore((s) => playerIdForSide(s, 'opponent'))
   const catalogCards = useGameStore((s) => s.catalog.cards)
   const players = useGameStore((s) => s.players)
+  const setHovered = useCombatCardPreviewStore((s) => s.setHovered)
+  const toggleLocked = useCombatCardPreviewStore((s) => s.toggleLocked)
 
   const playerById = useMemo(
     () => new Map<string, PlayerSummary>(players.map((p) => [p.id as string, p])),
@@ -262,27 +356,36 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
         const width = slot.half[0] * 2
 
         if (face === 'back') {
+          // A card back has no identity to show — no onPointerOver/onPointerOut/onClick at all (item
+          // 4's trigger half is face-up cards only, see this file's header).
           return (
-            <CardMarker
+            <CardSlotMarker
               key={slot.id}
+              position={slot.position}
+              side={slot.side}
               textureUrl={cardBackArtFromHeroArt(ownerPlayer?.heroArt)}
               fallbackColor={COMBAT_CARD_NEUTRAL_FALLBACK}
-              position={slot.position}
               width={width}
             />
           )
         }
 
         // face === 'faceUp' — combatCardFace only ever returns this when `slotCardId` resolves.
-        const art = slotCardId !== null ? (catalogCards[slotCardId]?.art ?? null) : null
+        if (slotCardId === null) return null // unreachable per combatCardFace's own contract
+        const art = catalogCards[slotCardId]?.art ?? null
         const fallbackColor = ownerPlayer ? playerColor(ownerPlayer.colorIndex) : COMBAT_CARD_NEUTRAL_FALLBACK
+        const previewId: CardId = slotCardId
         return (
-          <CardMarker
+          <CardSlotMarker
             key={slot.id}
+            position={slot.position}
+            side={slot.side}
             textureUrl={art}
             fallbackColor={fallbackColor}
-            position={slot.position}
             width={width}
+            onPointerOver={() => setHovered(slot.side, previewId)}
+            onPointerOut={() => setHovered(slot.side, null)}
+            onClick={() => toggleLocked(slot.side, previewId)}
           />
         )
       })}

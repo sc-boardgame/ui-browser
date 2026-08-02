@@ -127,7 +127,15 @@ describe('<TopBar> — opening the combat viewport (doc 06 §4 / doc 07 §3)', (
     const state = useCombatStore.getState()
     expect(state.open).toBe(true)
     expect(state.skirmishes).toEqual(EXAMPLE_BATTLE_WIDE.skirmishes)
-    expect(state.skirmishes).not.toEqual(EXAMPLE_BATTLE.skirmishes)
+    // Item 1 (wave 2, F.3): nothing is placed at open any more, so BOTH fixtures' `skirmishes` are
+    // three structurally-identical empty rows — comparing skirmishes can no longer prove distinctness
+    // (a false negative an earlier version of this test tripped on). "Wide" is now a property of the
+    // ROSTER (exampleBattle.ts's wave-2 CORRECTION): the wide fixture stages 11 viewer units against
+    // the narrow fixture's 5, so `staging.viewer` is what genuinely differs between the two fixtures
+    // at rest — assert on that instead.
+    expect(state.staging.viewer.length).toBe(11)
+    expect(state.staging.viewer).toEqual(EXAMPLE_BATTLE_WIDE.staging.viewer)
+    expect(state.staging.viewer).not.toEqual(EXAMPLE_BATTLE.staging.viewer)
   })
 
   it('clicking a menu item closes the popover', () => {

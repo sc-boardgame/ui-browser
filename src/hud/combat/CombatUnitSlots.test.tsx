@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
- * CombatUnitSlots.test.tsx — milestone B.5 (doc 07 §3), the H4 reuse gate applied to the battlefield
- * itself.
+ * CombatUnitSlots.test.tsx — milestone **G.1** (Iteration 8 wave 2, doc 10 §2.1/§2.2/§2.11), the H4
+ * reuse gate applied to the battlefield itself, extended for item 2 (facing), item 3 (phase-gated
+ * drag) and item 10 (hover names).
  *
  * No `@react-three/fiber` mock is needed here (unlike `CombatStagingArea.test.tsx`, which mounts a
  * REAL `<Canvas>` through `StagingTile`): `CombatUnitSlots` renders plain R3F intrinsics (`<group>`)
@@ -10,22 +11,34 @@
  * `<mesh>`/`<planeGeometry>`. `scene/map/tokens/UnitModel` is mocked at the module boundary to a
  * `<div>` that echoes its own props (`CombatStagingArea.test.tsx`'s technique, copied verbatim) —
  * proving the production code constructs a REAL `<UnitModel modelUrl=... color=... scale=...
- * position=.../>`, resolved per-unit through `unitModelFor`, not a placeholder standing in for it.
+ * name=.../>`, resolved per-unit through `unitModelFor`, not a placeholder standing in for it.
+ *
+ * ## Wave 2 — position AND rotation moved to the wrapping `<group>`
+ *
+ * Item 2 (doc 10 §2.2) moves `position` off `UnitModel` onto an outer `<group position=... rotation=
+ * ...>` wrapper, present for EVERY placed unit now (draggable or not — see `CombatUnitSlots.tsx`'s
+ * own CORRECTION). React DOM stringifies an array-valued prop on an unrecognized host tag into a
+ * comma-joined attribute (`CombatBackdrop.test.tsx`'s own established idiom — `floats()` below is
+ * copied from it), so `group.getAttribute('position')`/`'rotation'` is how this file reads them; the
+ * mocked `UnitModel` stub no longer carries a position prop at all.
  *
  * ⚠ Per the milestone brief: no partial `vi.mock` of `combatSceneLayout` — every table here is the
  * REAL `combatSlots()` (imported unmocked), so a rendered unit's position is asserted against the
- * actual slot table, never a hand-typed literal.
+ * actual slot table, never a hand-typed literal, and `sideSign`/`COMBAT_UNIT_SCALE` are the real
+ * exports too.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 interface CapturedModel {
   modelUrl: string
   color: string
   scale?: number
-  position?: [number, number, number]
+  name?: string
 }
 let capturedModels: CapturedModel[] = []
 vi.mock('../../scene/map/tokens/UnitModel', () => ({
@@ -34,7 +47,7 @@ vi.mock('../../scene/map/tokens/UnitModel', () => ({
       modelUrl: props.modelUrl,
       color: props.color,
       scale: props.scale,
-      position: props.position,
+      name: props.name,
     })
     return (
       <div
@@ -42,22 +55,33 @@ vi.mock('../../scene/map/tokens/UnitModel', () => ({
         data-model-url={props.modelUrl}
         data-color={props.color}
         data-scale={props.scale}
+        data-name={props.name}
       />
     )
   },
 }))
 
 import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
+import { buildUnitNameMap, unitDisplayName } from '../../scene/map/tokens/unitDisplayName'
 import { playerColor, raceColor } from '../../state/palette'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { supportersBySide } from '../../state/combatModel'
 import { useGameStore } from '../../state/gameStore'
 import type { PlayerSummary } from '../../engine/types'
+import type { BuildingTrack, Race, UnitDefId } from '../../engine/types'
 import { CombatDragContext } from './combatDragApi'
 import { useCombatDragStore } from './combatDragStore'
-import { combatSlots, MAX_RENDERED_ROWS, COMBAT_UNIT_SCALE } from './combatSceneLayout'
-import { CombatUnitSlots } from './CombatUnitSlots'
-import type { CombatSide, CombatSkirmish, CombatSlotTable, CombatState, CombatUnit } from './combatTypes'
+import { combatSlots, MAX_RENDERED_ROWS, COMBAT_UNIT_SCALE, sideSign } from './combatSceneLayout'
+import { CombatUnitSlots, COMBAT_UNIT_FACING } from './CombatUnitSlots'
+import type {
+  CombatBattleSide,
+  CombatBattleStep,
+  CombatSide,
+  CombatSkirmish,
+  CombatSlotTable,
+  CombatState,
+  CombatUnit,
+} from './combatTypes'
 
 const ATTACKER = 'p-opponent'
 const DEFENDER = 'p-viewer'
@@ -133,6 +157,12 @@ function player(id: string, colorIndex: number): PlayerSummary {
   }
 }
 
+/** `CombatBackdrop.test.tsx`'s established idiom for reading an array-valued prop React DOM
+ *  stringified onto an unrecognized host tag's attribute. */
+function floats(attr: string | null): number[] {
+  return (attr ?? '').split(',').map(Number)
+}
+
 let container: HTMLDivElement
 let root: Root | null = null
 
@@ -145,6 +175,28 @@ function mount(table: CombatSlotTable, startDrag: (...args: unknown[]) => void =
       </CombatDragContext.Provider>,
     )
   })
+}
+
+/** Every rendered `<group>`, correlated with its nested (mocked) `UnitModel` stub — the outer group
+ *  carries position/rotation (item 2), the inner stub carries modelUrl/color/name (H4/item 10). */
+function groups() {
+  return [...container.querySelectorAll('group')].map((g) => {
+    const stub = g.querySelector('.test-unit-model-stub') as HTMLElement
+    return {
+      el: g,
+      modelUrl: stub?.dataset.modelUrl ?? '',
+      color: stub?.dataset.color ?? '',
+      name: stub?.dataset.name ?? '',
+      position: floats(g.getAttribute('position')) as [number, number, number],
+      rotationY: floats(g.getAttribute('rotation'))[1],
+    }
+  })
+}
+
+function dispatchPointerDownOnAll() {
+  for (const g of container.querySelectorAll('group')) {
+    g.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 41, clientY: 59 }))
+  }
 }
 
 beforeEach(() => {
@@ -171,17 +223,17 @@ afterEach(() => {
 /**
  * The canonical fixture: 2 rows, different races per side (terran viewer / protoss opponent —
  * `unitModelFor`'s race-keyed resolution, doc 06 §3.1), one viewer supporter AND one opponent
- * supporter pre-placed in row 1 (so both the "only the viewer is a drag source" and the colour
- * degrade path are exercised from one battle).
+ * supporter pre-placed in row 1 (so both the phase-gating logic and the colour degrade path are
+ * exercised from one battle).
  */
 const V_FRONT_0 = unit('v-front-0', DEFENDER, 'marine', 'terran')
 const O_FRONT_0 = unit('o-front-0', ATTACKER, 'zealot', 'protoss')
 const V_FRONT_1 = unit('v-front-1', DEFENDER, 'firebat', 'terran')
 const O_FRONT_1 = unit('o-front-1', ATTACKER, 'dragoon', 'protoss')
 const V_SUPPORT = unit('v-support', DEFENDER, 'siegetank', 'terran')
-const O_SUPPORT = unit('o-support', ATTACKER, 'dragoon', 'protoss')
+const O_SUPPORT = unit('o-support', ATTACKER, 'ghost', 'protoss')
 
-function canonicalBattle(): CombatState {
+function canonicalBattle(overrides: Partial<CombatState> = {}): CombatState {
   return state({
     units: {
       [V_FRONT_0.id]: V_FRONT_0,
@@ -200,6 +252,7 @@ function canonicalBattle(): CombatState {
         supportingUnits: [V_SUPPORT.id, O_SUPPORT.id],
       }),
     ],
+    ...overrides,
   })
 }
 
@@ -210,7 +263,8 @@ describe('CombatUnitSlots — every position comes from the slot table (doc 07 �
     useCombatStore.setState(s)
     mount(table)
 
-    expect(capturedModels.length).toBe(6)
+    const rendered = groups()
+    expect(rendered.length).toBe(6)
 
     const expectedByUrl = new Map<string, [number, number, number]>()
     expectedByUrl.set(unitModelFor('zealot', 'protoss').url, slotFor(table, 0, 'opponent', 'frontline'))
@@ -218,24 +272,12 @@ describe('CombatUnitSlots — every position comes from the slot table (doc 07 �
     expectedByUrl.set(unitModelFor('dragoon', 'protoss').url, slotFor(table, 1, 'opponent', 'frontline'))
     expectedByUrl.set(unitModelFor('firebat', 'terran').url, slotFor(table, 1, 'viewer', 'frontline'))
     expectedByUrl.set(unitModelFor('siegetank', 'terran').url, slotFor(table, 1, 'viewer', 'support', 0))
-    // NOTE: O_SUPPORT shares 'dragoon'/'protoss' with O_FRONT_1 on purpose (see the dedicated
-    // "two races" test below for the case where every url must be distinct); here it is fine for
-    // the two dragoon renders to share an expected-url entry as long as EVERY captured position is
-    // a real table entry for a dragoon-in-this-battle slot.
-    const dragoonSlots = new Set([
-      slotFor(table, 1, 'opponent', 'frontline').join(','),
-      slotFor(table, 1, 'opponent', 'support', 0).join(','),
-    ])
+    expectedByUrl.set(unitModelFor('ghost', 'protoss').url, slotFor(table, 1, 'opponent', 'support', 0))
 
-    for (const m of capturedModels) {
-      expect(m.position).toBeDefined()
-      if (m.modelUrl === unitModelFor('dragoon', 'protoss').url) {
-        expect(dragoonSlots.has((m.position as number[]).join(','))).toBe(true)
-        continue
-      }
-      const expected = expectedByUrl.get(m.modelUrl)
-      expect(expected, `unexpected modelUrl ${m.modelUrl}`).toBeDefined()
-      expect(m.position).toEqual(expected)
+    for (const g of rendered) {
+      const expected = expectedByUrl.get(g.modelUrl)
+      expect(expected, `unexpected modelUrl ${g.modelUrl}`).toBeDefined()
+      expect(g.position).toEqual(expected)
     }
   })
 
@@ -255,14 +297,62 @@ describe('CombatUnitSlots — every position comes from the slot table (doc 07 �
     useCombatStore.setState(s)
     mount(tableFor(s))
     for (const m of capturedModels) {
-      // Every captured scale is some unit's (perTypeScale * COMBAT_UNIT_SCALE) — checked against
-      // the two per-type scales actually present in this fixture rather than a hand-typed number.
       const marine = unitModelFor('marine', 'terran').scale * COMBAT_UNIT_SCALE
       const firebat = unitModelFor('firebat', 'terran').scale * COMBAT_UNIT_SCALE
       const zealot = unitModelFor('zealot', 'protoss').scale * COMBAT_UNIT_SCALE
       const dragoon = unitModelFor('dragoon', 'protoss').scale * COMBAT_UNIT_SCALE
       const siegetank = unitModelFor('siegetank', 'terran').scale * COMBAT_UNIT_SCALE
-      expect([marine, firebat, zealot, dragoon, siegetank]).toContain(m.scale)
+      const ghost = unitModelFor('ghost', 'protoss').scale * COMBAT_UNIT_SCALE
+      expect([marine, firebat, zealot, dragoon, siegetank, ghost]).toContain(m.scale)
+    }
+  })
+})
+
+describe('CombatUnitSlots — item 2: units face each other (doc 10 §2.2)', () => {
+  it('a viewer unit and an opponent unit carry rotations that differ by exactly π, both derived from sideSign/COMBAT_UNIT_FACING', () => {
+    const s = state({
+      units: { [V_FRONT_0.id]: V_FRONT_0, [O_FRONT_0.id]: O_FRONT_0 },
+      skirmishes: [skirmish({ attackerUnit: O_FRONT_0.id, defenderUnit: V_FRONT_0.id, supportingUnits: [] })],
+    })
+    useCombatStore.setState(s)
+    mount(tableFor(s))
+
+    const rendered = groups()
+    expect(rendered.length).toBe(2)
+    const viewerGroup = rendered.find((g) => g.modelUrl === unitModelFor('marine', 'terran').url)!
+    const opponentGroup = rendered.find((g) => g.modelUrl === unitModelFor('zealot', 'protoss').url)!
+
+    expect(viewerGroup.rotationY).toBeCloseTo(sideSign('viewer') * COMBAT_UNIT_FACING)
+    expect(opponentGroup.rotationY).toBeCloseTo(sideSign('opponent') * COMBAT_UNIT_FACING)
+    expect(Math.abs(opponentGroup.rotationY - viewerGroup.rotationY)).toBeCloseTo(Math.PI)
+  })
+
+  it('every unit of a side — front line AND support — carries that side\'s rotation, asserted against the exported constant', () => {
+    const s = canonicalBattle()
+    useCombatStore.setState(s)
+    mount(tableFor(s))
+
+    const viewerRotation = sideSign('viewer') * COMBAT_UNIT_FACING
+    const opponentRotation = sideSign('opponent') * COMBAT_UNIT_FACING
+    // No players are seeded in this suite's beforeEach, so ownerColor degrades to raceColor — and in
+    // this fixture every viewer unit is terran, every opponent unit is protoss, so colour cleanly
+    // identifies side without coupling the test to `placedUnits`' internal render order.
+    const viewerColor = raceColor('terran')
+    const opponentColor = raceColor('protoss')
+
+    for (const g of groups()) {
+      if (g.color === viewerColor) expect(g.rotationY).toBeCloseTo(viewerRotation)
+      else if (g.color === opponentColor) expect(g.rotationY).toBeCloseTo(opponentRotation)
+      else throw new Error(`unexpected colour ${g.color}`)
+    }
+  })
+
+  it('UnitModel itself receives no position — the wrapper alone carries it, or the rotation would orbit the unit', () => {
+    const s = canonicalBattle()
+    useCombatStore.setState(s)
+    mount(tableFor(s))
+    for (const m of capturedModels) {
+      expect((m as unknown as { position?: unknown }).position).toBeUndefined()
     }
   })
 })
@@ -320,8 +410,35 @@ describe('CombatUnitSlots — degenerate inputs (doc 03 §3.4), applied to the r
     expect(table.rowCount).toBe(MAX_RENDERED_ROWS) // A.3's cap — sanity on the fixture itself
     useCombatStore.setState(s)
     mount(table)
-    // Two front-liners per rendered row, never per REQUESTED row.
     expect(capturedModels.length).toBe(MAX_RENDERED_ROWS * 2)
+  })
+
+  it('item 1: a row with a NULL attackerUnit renders only the defender\'s front-line unit — no throw, no blank scene', () => {
+    const s = state({
+      units: { [V_FRONT_0.id]: V_FRONT_0, [O_FRONT_1.id]: O_FRONT_1, [V_FRONT_1.id]: V_FRONT_1 },
+      skirmishes: [
+        skirmish({ attackerUnit: null, defenderUnit: V_FRONT_0.id, supportingUnits: [] }),
+        skirmish({ attackerUnit: O_FRONT_1.id, defenderUnit: V_FRONT_1.id, supportingUnits: [] }),
+      ],
+    })
+    useCombatStore.setState(s)
+    expect(() => mount(tableFor(s))).not.toThrow()
+    // Row 0's attacker slot is empty; row 0's defender AND all of row 1 still render.
+    expect(capturedModels.length).toBe(3)
+    expect(capturedModels.some((m) => m.modelUrl === unitModelFor('marine', 'terran').url)).toBe(true)
+  })
+
+  it('item 1: BOTH front-line slots null in one row still renders the other row fully', () => {
+    const s = state({
+      units: { [O_FRONT_1.id]: O_FRONT_1, [V_FRONT_1.id]: V_FRONT_1 },
+      skirmishes: [
+        skirmish({ attackerUnit: null, defenderUnit: null, supportingUnits: [] }),
+        skirmish({ attackerUnit: O_FRONT_1.id, defenderUnit: V_FRONT_1.id, supportingUnits: [] }),
+      ],
+    })
+    useCombatStore.setState(s)
+    expect(() => mount(tableFor(s))).not.toThrow()
+    expect(capturedModels.length).toBe(2)
   })
 })
 
@@ -364,20 +481,78 @@ describe('CombatUnitSlots — the dragged unit disappears from the scene for the
   })
 })
 
-describe('CombatUnitSlots — only a VIEWER support unit is a drag source (README D3, CBT-BG-040)', () => {
-  it('pointerdown on the viewer supporter starts a combatUnit/support drag; nothing else does', () => {
-    const s = canonicalBattle()
+describe('CombatUnitSlots — item 3: phase-gated drag sources, via canDragUnit (F.1), doc 09 §3.3', () => {
+  function phaseBattle(step: CombatBattleStep, awaiting: CombatBattleSide | null): CombatState {
+    return canonicalBattle({ step, awaiting })
+  }
+
+  const cases: {
+    label: string
+    step: CombatBattleStep
+    awaiting: CombatBattleSide | null
+    expectedDraggable: string[]
+  }[] = [
+    {
+      label: 'ESTABLISH_SKIRMISHES, awaiting the deliberately-stale DEFENDER (doc 09 §1.2) — both sides\' front lines drag, neither supporter does',
+      step: 'ESTABLISH_SKIRMISHES',
+      awaiting: 'DEFENDER',
+      expectedDraggable: [O_FRONT_0.id, V_FRONT_0.id, O_FRONT_1.id, V_FRONT_1.id],
+    },
+    {
+      label: 'ASSIGN_SUPPORT, awaiting ATTACKER (opponent screen side acts) — only the opponent\'s own supporter drags',
+      step: 'ASSIGN_SUPPORT',
+      awaiting: 'ATTACKER',
+      expectedDraggable: [O_SUPPORT.id],
+    },
+    {
+      label: 'ASSIGN_SUPPORT, awaiting DEFENDER (viewer screen side acts) — only the viewer\'s own supporter drags',
+      step: 'ASSIGN_SUPPORT',
+      awaiting: 'DEFENDER',
+      expectedDraggable: [V_SUPPORT.id],
+    },
+    {
+      label: 'PLACE_COMBAT_CARDS — no unit drag source at all',
+      step: 'PLACE_COMBAT_CARDS',
+      awaiting: 'ATTACKER',
+      expectedDraggable: [],
+    },
+    {
+      label: 'RESOLVE_SKIRMISHES — no unit drag source at all',
+      step: 'RESOLVE_SKIRMISHES',
+      awaiting: null,
+      expectedDraggable: [],
+    },
+  ]
+
+  it.each(cases)('$label', ({ step, awaiting, expectedDraggable }) => {
+    const s = phaseBattle(step, awaiting)
     useCombatStore.setState(s)
     const startDrag = vi.fn()
     mount(tableFor(s), startDrag)
 
-    const groups = container.querySelectorAll('group')
-    // 6 placed units => 6 wrapping <group>s, exactly one of which (the viewer supporter) has a
-    // pointerdown handler attached.
-    expect(groups.length).toBe(6)
-    for (const g of groups) {
-      g.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 41, clientY: 59 }))
-    }
+    expect(container.querySelectorAll('group').length).toBe(6) // every placed unit always gets a wrapper (item 2)
+    dispatchPointerDownOnAll()
+
+    const draggedIds = startDrag.mock.calls.map((c) => (c[0] as { unitId: string }).unitId).sort()
+    expect(draggedIds).toEqual([...expectedDraggable].sort())
+  })
+
+  it('a front-line drag payload uses from: { kind: "staging" } (the CORRECTION documented in CombatUnitSlots.tsx: no frontline variant exists on the frozen type)', () => {
+    const s = phaseBattle('ESTABLISH_SKIRMISHES', 'DEFENDER')
+    useCombatStore.setState(s)
+    const startDrag = vi.fn()
+    mount(tableFor(s), startDrag)
+    dispatchPointerDownOnAll()
+    const frontLineCall = startDrag.mock.calls.find((c) => (c[0] as { unitId: string }).unitId === V_FRONT_0.id)!
+    expect(frontLineCall[0]).toMatchObject({ kind: 'combatUnit', unitId: V_FRONT_0.id, from: { kind: 'staging' } })
+  })
+
+  it('a support drag payload uses from: { kind: "support", row } — unchanged from part one', () => {
+    const s = phaseBattle('ASSIGN_SUPPORT', 'DEFENDER')
+    useCombatStore.setState(s)
+    const startDrag = vi.fn()
+    mount(tableFor(s), startDrag)
+    dispatchPointerDownOnAll()
     expect(startDrag).toHaveBeenCalledTimes(1)
     const [payload, x, y] = startDrag.mock.calls[0]
     expect(payload).toMatchObject({
@@ -390,17 +565,88 @@ describe('CombatUnitSlots — only a VIEWER support unit is a drag source (READM
     expect(y).toBe(59)
   })
 
-  it('front-line units attach no drag-start handler at all (CBT-BG-040: paired before step 5)', () => {
+  it('a non-draggable unit gets a wrapper group with NO onPointerDown at all — clicking it never calls startDrag', () => {
+    const s = phaseBattle('PLACE_COMBAT_CARDS', 'ATTACKER')
+    useCombatStore.setState(s)
+    const startDrag = vi.fn()
+    mount(tableFor(s), startDrag)
+    dispatchPointerDownOnAll()
+    expect(startDrag).not.toHaveBeenCalled()
+  })
+})
+
+describe('CombatUnitSlots — item 10: hovering a unit shows its name (doc 10 §2.11)', () => {
+  function buildTracksWith(entries: { unitDefId: string; name: string; race: Race }[]): Record<Race, BuildingTrack[]> {
+    const byRace: Record<Race, BuildingTrack[]> = { terran: [], protoss: [], zerg: [] }
+    for (const e of entries) {
+      byRace[e.race].push({
+        track: 'FIRST',
+        buildingName: `${e.race} building`,
+        units: [{ unitDefId: e.unitDefId as UnitDefId, name: e.name, cost: { crystal: 0, gas: 0 }, level: 1 }],
+      })
+    }
+    return byRace
+  }
+
+  it('every rendered UnitModel receives name === unitDisplayName(unitDefId, nameMap, catalogUnits) — never the raw id', () => {
+    const buildTracks = buildTracksWith([
+      { unitDefId: 'marine', name: 'Marine', race: 'terran' },
+      { unitDefId: 'zealot', name: 'Zealot', race: 'protoss' },
+    ])
+    useGameStore.setState((s) => ({ catalog: { ...s.catalog, buildTracks } }))
     const s = state({
       units: { [V_FRONT_0.id]: V_FRONT_0, [O_FRONT_0.id]: O_FRONT_0 },
       skirmishes: [skirmish({ attackerUnit: O_FRONT_0.id, defenderUnit: V_FRONT_0.id, supportingUnits: [] })],
     })
     useCombatStore.setState(s)
-    const startDrag = vi.fn()
-    mount(tableFor(s), startDrag)
-    for (const g of container.querySelectorAll('group')) {
-      g.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 1, clientY: 1 }))
+    mount(tableFor(s))
+
+    const nameMap = buildUnitNameMap(buildTracks)
+    const expectedViewerName = unitDisplayName('marine', nameMap)
+    const expectedOpponentName = unitDisplayName('zealot', nameMap)
+    expect(expectedViewerName).toBe('Marine')
+    expect(expectedOpponentName).toBe('Zealot')
+
+    const viewerModel = capturedModels.find((m) => m.modelUrl === unitModelFor('marine', 'terran').url)
+    const opponentModel = capturedModels.find((m) => m.modelUrl === unitModelFor('zealot', 'protoss').url)
+    expect(viewerModel?.name).toBe(expectedViewerName)
+    expect(opponentModel?.name).toBe(expectedOpponentName)
+    // Never the raw id, never a race-generic fallback (unitDisplayName's own no-generic-fallback rule).
+    expect(viewerModel?.name).not.toBe('marine')
+    expect(viewerModel?.name).not.toMatch(/terran/i)
+  })
+
+  it('a non-draggable unit still receives its name — the tooltip is information, not an affordance', () => {
+    // PLACE_COMBAT_CARDS: canDragUnit is false for every unit (item 3's own it.each already proves
+    // this), yet the name must still be present.
+    const s = canonicalBattle({ step: 'PLACE_COMBAT_CARDS', awaiting: 'ATTACKER' })
+    useCombatStore.setState(s)
+    mount(tableFor(s))
+    expect(capturedModels.length).toBeGreaterThan(0)
+    for (const m of capturedModels) {
+      expect(m.name).toBeTruthy()
     }
-    expect(startDrag).not.toHaveBeenCalled()
+  })
+
+  it('an opponent unit receives its name too (never gated on canAct/canDragUnit)', () => {
+    const s = state({
+      units: { [O_FRONT_0.id]: O_FRONT_0, [V_FRONT_0.id]: V_FRONT_0 },
+      skirmishes: [skirmish({ attackerUnit: O_FRONT_0.id, defenderUnit: V_FRONT_0.id, supportingUnits: [] })],
+    })
+    useCombatStore.setState(s)
+    mount(tableFor(s))
+    const opponentModel = capturedModels.find((m) => m.modelUrl === unitModelFor('zealot', 'protoss').url)
+    expect(opponentModel?.name).toBeTruthy()
+  })
+})
+
+describe('CombatUnitSlots — H4 reuse gate, made mechanical (doc 10 §2.11\'s explicit grep guard)', () => {
+  it('the source contains no Html, no Text, and no second hover store — the hover affordance is UnitModel\'s own', () => {
+    const src = readFileSync(resolve(__dirname, 'CombatUnitSlots.tsx'), 'utf8')
+    expect(src).not.toMatch(/\bHtml\b/)
+    expect(src).not.toMatch(/<Text\b/)
+    expect(src).not.toMatch(/\buseState\s*\(/)
+    expect(src).not.toMatch(/\bcreate\s*<[^>]*>\s*\(/) // no new zustand store defined in this file
+    expect(src).not.toMatch(/@react-three\/drei/)
   })
 })

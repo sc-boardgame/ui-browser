@@ -168,6 +168,36 @@ Adds, to the module that already owns the engine↔screen bridge:
 - `EXAMPLE_BATTLE.viewer === EXAMPLE_BATTLE.defender` and `actingSide(EXAMPLE_BATTLE) === 'opponent'`
   — pinning the hot seat's first turn explicitly.
 
+> **CORRECTION (F.3).** *"The wide fixture still crosses the pan-limit threshold... (E.1's existing
+> test shape, preserved)"* above describes a claim about `EXAMPLE_BATTLE_WIDE`'s RESTING state — but
+> item 1 forbids anything being placed at rest, `EXAMPLE_BATTLE_WIDE` included, and `combatPanLimit`
+> is driven entirely by placed supporter counts (`supportersBySide` reads only `supportingUnits[]`,
+> never `staging`). So at open, `combatPanLimit === 0` for **both** fixtures — E.1's old shape cannot
+> be preserved literally; it is now vacuous (`0 > 0` is false, not the intended assertion).
+>
+> F.3's resolution: "wide" becomes a claim about the fixture's **roster**, not its resting state.
+> `EXAMPLE_BATTLE_WIDE`'s `units`/`staging` still carry 8 more viewer units than `EXAMPLE_BATTLE`'s (3
+> front-line-eligible + 8 leftover, same as the pre-wave-2 fixture's supporter count), but nothing is
+> pre-placed. `exampleBattle.test.ts` proves the roster still earns the name via a test-local
+> `arrangedForWidthTest()` helper that pairs each side's first `rowCount` staged units into the front
+> line and stacks the rest as row-0 viewer supporters — reconstructing exactly the shape the old
+> at-rest fixture shipped, without shipping it pre-placed. Applied to `EXAMPLE_BATTLE_WIDE`'s roster,
+> `combatPanLimit > 0`; applied the same way to `EXAMPLE_BATTLE`'s narrower roster, it stays `0`. Both
+> compared against the LIVE `findPanCrossover()` result, never a hardcoded count — E.1's actual
+> discipline (not its literal test shape) is what carries forward.
+>
+> Built as a plain `CombatState` object, not driven through `combatStore`'s actions: F.2 (which owns
+> `pairSkirmish`/`confirmPhase`/the store's other new phase actions) had not landed when F.3 started,
+> and even once it has, routing a pure-geometry probe through six confirm-gated turns of store actions
+> would make a one-property assertion depend on five other milestones' code for no benefit —
+> `combatPanLimit` never reads `attackerUnit`/`defenderUnit`, only `supportingUnits[]`.
+>
+> Also folded in: `modules` narrowed to `AIR_SUPPORT` only on both sides (as this section already
+> specified), and a new `exampleBattle.test.ts` describe block asserting `actingBattleSide`/
+> `actingSide` resolve `EXAMPLE_BATTLE` correctly (`'ATTACKER'`/`'opponent'`) **despite**
+> `EXAMPLE_BATTLE.awaiting === 'DEFENDER'` — the fixture-level instance of the stale-`awaiting`
+> negative control this section's first bullet already calls for.
+
 ---
 
 #### **F.4 — release rules per phase** · owns `hud/combat/combatDrop.ts` (+test) · **Wave 3**
@@ -237,6 +267,25 @@ Three changes in one file, because one file owns them:
    staged-and-placed front-line units draggable; during step 5 only the acting side's supporters.
    The "no handler at all, not a disabled one" contract is unchanged — a non-draggable unit gets a
    bare `<UnitModel>` with no wrapping group.
+
+   > **CORRECTION (wave 2, G.1).** "A bare `<UnitModel>` with no wrapping group" is B.5's part-one
+   > phrasing, written before item 2 existed in this form. Item 2 (§2.2) requires EVERY placed unit —
+   > draggable or not — to sit inside a `<group position=... rotation=...>` wrapper, since `UnitModel`
+   > receives neither prop directly. What actually survives from the old contract, and what the
+   > acceptance criteria test, is narrower: a non-draggable unit's wrapper carries no `onPointerDown`
+   > at all, not a disabled one. `CombatUnitSlots.tsx` ships that narrower reading.
+   >
+   > **CORRECTION (wave 2, G.1) — the drag payload's `from` has no `'frontline'` variant.**
+   > `combatTypes.ts`'s `CombatUnitDragPayload.from` (frozen this wave, W2.0's one-shot type commit)
+   > is `{ kind: 'staging' } | { kind: 'support'; row }` — it was never widened for a placed
+   > front-line unit's drag origin, even though this very bullet requires one to be draggable in step
+   > 4. `CombatUnitSlots.tsx` cannot widen that type (not its file), so a front-line-origin drag uses
+   > `{ kind: 'staging' }` — not literally true, but the safer of the two available options: today's
+   > (pre-F.4) `combatDrop.ts` only special-cases `from.kind === 'support'` on a miss (calling
+   > `unassignSupport`, wrong for a front-line unit); every other `from.kind` resolves a miss to a
+   > silent no-op, which is the correct visual result for a missed front-line drag. A HIT still runs
+   > the old, phase-blind `assignSupport` path regardless of `from` — a known, already-scoped gap
+   > closed once F.4 (wave 3) rewires `combatDrop.ts`, not something to fix in this file.
 4. **Item 10 — the hover name tooltip** (§2.11).
 
 **Acceptance**
@@ -294,6 +343,52 @@ free. If the authored forward is `+Z`, negate it.
 > records the measurement in this doc as a `CORRECTION`, and the per-model table becomes its own
 > follow-up milestone. It does **not** get smuggled into G.1.
 
+> ### CORRECTION (wave 2, G.1) — measured, and it disagrees with both this section's worked example
+> > and (for two models) with itself.
+>
+> **Method.** Every `.obj` under `public/assets/models/units/` is plain text. Each `v x y z` line was
+> parsed directly (no renderer, no `three`/`OBJLoader` needed for this). Every model shares two
+> non-body features that had to be stripped first or they swamp the signal: a circular base-disc rim
+> (`sqrt(x²+z²) ≈ 0.5`, the token's stand, present on every ground unit) and a thin flight-stand pole
+> (`sqrt(x²+z²) < 0.025`, present on flyers). With those stripped, two measurements were taken on the
+> remaining body: (1) `|maxX + minX|` — near 0 confirms X is the LEFT/RIGHT axis, never facing; (2)
+> `sign(maxZ + minZ)` — which end of Z the body's mass skews toward (a held weapon, a nose). The
+> clearest cases (`marine`, `wraith`) were additionally checked against an ASCII density raster
+> (top-down and side-profile) of the stripped body, to read the actual silhouette rather than trust
+> the number alone — the doc's own *"look at it"* instruction, done textually since no renderer was
+> available in this environment.
+>
+> **Checked:** `marine`, `firebat`, `siegetank`, `wraith`, `goliath`, `ghost`, `vulture`, `medic`,
+> `sciencevessel`, `valkyrie`, `zealot`, `dragoon` — the fixture's full race/role sample named in the
+> brief.
+>
+> **Result.** X-axis symmetry holds tightly for every one of them (`|maxX + minX|` under `0.02` for
+> all but `medic`/`zealot`, both still an order of magnitude smaller than their own Z skew) — X is
+> reliably the left/right axis everywhere, so a single Y-rotation is the right KIND of fix. On Z,
+> most humanoid/ground units skew **`+Z`**: `marine` (ASCII-confirmed — a thin rifle-shaped tail
+> trails off the torso toward `+Z`), `goliath`, `vulture`, `medic`, `valkyrie`, `dragoon` (weakly).
+> **They do not all agree.** `wraith` skews **`-Z`** — its top-down raster shows a symmetric pointed
+> nose near `Z ≈ -0.83` and a wide twin-engine cluster near `Z ≈ +0.3..0.4`: the nose (front) points
+> `-Z`, the opposite of the ground units' `+Z`-forward gun convention. `sciencevessel` skews `-Z`
+> too. `firebat`/`ghost` measure close to zero skew (inconclusive by this method, not a confirmed
+> either-direction). `zealot`'s X asymmetry (`0.155`) is comparable to its Z asymmetry — it is
+> likely in a non-symmetric idle/lunge pose, so its single-axis reading is not trustworthy at all.
+>
+> **Per this section's own instruction for exactly this outcome**, the uniform rotation ships anyway,
+> tuned to the majority (`+Z`-forward) reading. The cost, stated honestly: `wraith` and
+> `sciencevessel` (and, unverified, any other vessel-shaped hull sharing their silhouette rather than
+> a held-weapon one) will face AWAY from the opponent instead of toward them once placed;
+> `firebat`/`ghost`/`zealot`'s facing is simply unverified by this method, not confirmed correct. A
+> per-model facing-offset table (`scene/map/tokens/unitModelFor.ts`) is its own follow-up milestone,
+> not shipped here.
+>
+> **The sign, corrected.** This section's own worked example assumed an authored forward of `-Z` and
+> derived `COMBAT_UNIT_FACING = +Math.PI / 2`. The measurement above found the majority forward is
+> `+Z`, not `-Z`. Re-deriving with the same formula this section states (`(0,0,f)` under a Y-rotation
+> `θ` lands at `(f·sinθ, 0, f·cosθ)`; the viewer at `+X` must face `-X`) with `f = +1` gives
+> `sinθ = -1, cosθ = 0 ⇒ θ = -π/2`. **`CombatUnitSlots.tsx` ships `COMBAT_UNIT_FACING = -Math.PI / 2`**
+> — the opposite sign from this section's example, not a copy of it.
+
 ---
 
 ### 2.3 Item 3 — placed cards lie horizontally · part of **G.2**
@@ -306,11 +401,30 @@ free. If the authored forward is `+Z`, negate it.
 </group>
 ```
 
-`cardSpin(side)` returns `−π/2` for the **left** (opponent) side and `+π/2` for the **right**
-(viewer) side — the ask's *"left player: rotate 90 degrees right; right player: rotate 90 degrees
-left"*, read as the card's own top edge turning toward its owner. Express it as
-`-sideSign(side) * Math.PI / 2` so it can never disagree with the handedness the rest of the scene
-uses, and pin the two concrete values in a test so a `sideSign` flip is caught.
+Express it as `-sideSign(side) * Math.PI / 2` so it can never disagree with the handedness the rest
+of the scene uses, and pin the two concrete values in a test so a `sideSign` flip is caught.
+
+> ### ⚠ CORRECTION (G.2) — the concrete values above were swapped; the formula and the code are right
+>
+> This paragraph used to state *"`cardSpin(side)` returns `−π/2` for the **left** (opponent) side and
+> `+π/2` for the **right** (viewer) side."* **That is backwards**, and it contradicts its own next
+> sentence's formula in the same paragraph: `sideSign('opponent') = -1`, so
+> `-sideSign('opponent') * Math.PI / 2 = +π/2`, not `−π/2`; `sideSign('viewer') = +1`, so
+> `-sideSign('viewer') * Math.PI / 2 = -π/2`, not `+π/2`. The formula was never wrong — only this
+> illustrative pair of numbers was.
+>
+> **Verified, not just re-derived on paper.** G.2 built the actual nested-group transform with the
+> real `three` package (an outer `Object3D` at `rotation.set(0, θ, 0)` wrapping an inner one at
+> `rotation.set(-Math.PI / 2, 0, 0)` — this milestone's real runtime shape) and read where the plane's
+> local "top of texture" direction (+Y locally) lands in world space after `updateMatrixWorld`:
+> `θ=0 → (0,0,-1)` (today's "up-screen" pose), `θ=+π/2 → (-1,0,0)`, `θ=-π/2 → (+1,0,0)`. `sideSign`'s
+> own doc comment pins the viewer at screen `+X`, the opponent at screen `-X`. Reading the ask as "the
+> card's own top edge turns toward its owner" (this section's own stated reading, and the only one
+> that gives both seats a coherent instruction at once): the viewer's top edge must land on `+X` →
+> `θ = -π/2`; the opponent's must land on `-X` → `θ = +π/2`. So: **`cardSpin('viewer') === -π/2`,
+> `cardSpin('opponent') === +π/2`** — exactly `-sideSign(side) * Math.PI / 2`, and the corrected
+> mapping. `CombatCardSlots.tsx`'s own header carries the full derivation and the numeric table;
+> `CombatCardSlots.test.tsx` pins both concrete values.
 
 `CardMarker` receives **no `position` and no `rotationY`**: both are now the wrapper's job. This
 supersedes `CombatCardSlots.tsx`'s existing header paragraph *"every card slot below passes no

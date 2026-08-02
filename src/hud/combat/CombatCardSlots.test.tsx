@@ -1,25 +1,38 @@
 // @vitest-environment jsdom
 /**
- * CombatCardSlots.test.tsx — milestone C.2 (doc 05 §3, doc 07 §3's acceptance list for this
- * milestone; doc 08's H4 review gate).
+ * CombatCardSlots.test.tsx — milestone C.2 (doc 05 §3), extended by **G.2** (doc 10 §2.3/§2.6, the
+ * trigger half of §2.4; H8).
  *
  * `combatCardFace.test.ts` (beside this file) already proves the pure three-state decision for
  * every one of the 8 `(side, cardId, faceUp)` combinations, including the honesty rule in
  * isolation. This file proves the END-TO-END wiring on top of that: real slot-table positions (not
  * literals), the honesty rule surviving through the full renderer (not just the pure function),
  * real art/back resolution through `gameStore.catalog`/`state/cardBackArt.ts`, reuse of the real
- * `<CardMarker>` (H4), and the "both sides use the same rotation" decision `CombatCardSlots.tsx`'s
- * own header settles (doc 05 §2).
+ * `<CardMarker>` (H4), the two sides' OPPOSITE in-plane rotation via an outer wrapper (item 3, H8),
+ * the ground-clipping fix (item 6), and the preview-store hover/click trigger (item 4's trigger
+ * half).
+ *
+ * ## The DOM shape changed under G.2 — read this before touching a `groups()` count
+ *
+ * A filled card slot used to render ONE top-level `<group>` (`CardMarker`'s own). It now renders an
+ * OUTER wrapper `<group>` (`slot.position` + `CARD_PLANE_LIFT`, `rotation=[0, cardSpin(side), 0]`,
+ * the hover/click handlers) containing `<CardMarker>`'s own INNER `<group>` (`rotation=[-Math.PI/2,
+ * 0, 0]`, no position). `groups()` below is redefined to select only TOP-LEVEL `<group>` elements
+ * (direct children of `container`) so every count assertion below still means "one entry per
+ * rendered card slot," exactly as before; `innerGroupOf()` reaches one level deeper for the
+ * `CardMarker`-specific assertions (H8's regression guard).
  *
  * Uses the SAME plain-`react-dom` mounting trick `CombatBackdrop.test.tsx`/`CardMarker.test.tsx`
  * already established: neither `CombatCardSlots` nor anything it renders (`CardMarker`, the local
  * `EmptyCardOutline`) calls a `@react-three/fiber` hook, so a real `<Canvas>` is unnecessary — plain
- * `react-dom` renders each unrecognized lowercase tag as a generic DOM element and serializes
- * array-valued props (`position`, `rotation`) as comma-joined attributes.
+ * `react-dom` renders each unrecognized lowercase tag as a generic DOM element, serializes
+ * array-valued props (`position`, `rotation`) as comma-joined attributes, and attaches
+ * `onPointerOver`/`onPointerOut`/`onClick` as ordinary DOM listeners reachable via `dispatchEvent`
+ * (`CombatUnitSlots.test.tsx`'s `onPointerDown` tests already establish this pattern for `<group>`).
  *
- * Fixtures here are hand-authored, NOT imported from `fixtures/exampleBattle.ts` (E.1's file, under
- * active edit elsewhere in this iteration) — per this milestone's brief, no test hardcodes an id
- * from that fixture.
+ * Fixtures here are hand-authored, NOT imported from `fixtures/exampleBattle.ts` (F.3's file, under
+ * active edit elsewhere in this iteration, and deliberately starting with nothing placed) — per this
+ * milestone's brief, no test hardcodes an id from that fixture or assumes any card pre-placed there.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -31,9 +44,17 @@ import type { CardDef, PlayerSummary } from '../../engine/types'
 import { cardBackArtFromHeroArt } from '../../state/cardBackArt'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
-import { combatSlots } from './combatSceneLayout'
+import { useCombatCardPreviewStore } from './combatCardPreviewStore'
+import { combatSlots, sideSign } from './combatSceneLayout'
+import { CARD_PLANE_LIFT, cardSpin } from './combatCardGeometry'
 import { CombatCardSlots } from './CombatCardSlots'
-import type { CombatCardPlacement, CombatSkirmish, CombatSlotTable, CombatState } from './combatTypes'
+import type {
+  CombatCardPlacement,
+  CombatSide,
+  CombatSkirmish,
+  CombatSlotTable,
+  CombatState,
+} from './combatTypes'
 
 const CARD_V0 = cardId(10)
 const CARD_O1 = cardId(11)
@@ -83,8 +104,19 @@ function mount(table: CombatSlotTable): void {
   })
 }
 
-const groups = () => Array.from(container.querySelectorAll('group'))
+// TOP-LEVEL `<group>`s only — one per rendered card slot (the outer H8 wrapper for a filled slot).
+// `CardMarker`'s own inner `<group>` is nested one level inside and is never returned here; use
+// `innerGroupOf()` for that.
+const groups = () =>
+  Array.from(container.children).filter((el) => el.tagName.toLowerCase() === 'group')
 const lineSegs = () => Array.from(container.querySelectorAll('linesegments'))
+
+/** `CardMarker`'s own group, nested one level inside an outer wrapper `<group>`. */
+function innerGroupOf(outer: Element): Element {
+  const inner = outer.querySelector('group')
+  if (!inner) throw new Error('test fixture bug: no inner CardMarker <group> found')
+  return inner
+}
 
 /** Parses the comma-joined attribute react-dom serializes an array-valued prop into. */
 function floats(attr: string | null): number[] {
@@ -238,10 +270,11 @@ describe('CombatCardSlots — the full 3-state table, both sides, positioned fro
       const match = renderedPositions.find(
         ([x, y, z]) =>
           Math.abs(x - slot.position[0]) < 1e-6 &&
-          Math.abs(y - slot.position[1]) < 1e-6 &&
+          // Lifted by CARD_PLANE_LIFT (item 6) — the wrapper's `y` is not `slot.position[1]` alone.
+          Math.abs(y - (slot.position[1] + CARD_PLANE_LIFT)) < 1e-6 &&
           Math.abs(z - slot.position[2]) < 1e-6,
       )
-      expect(match, `no CardMarker found at slot ${slot.id}'s position`).toBeDefined()
+      expect(match, `no card wrapper found at slot ${slot.id}'s position`).toBeDefined()
     }
   })
 
@@ -260,34 +293,176 @@ describe('CombatCardSlots — the full 3-state table, both sides, positioned fro
     expect(groupXs.some((x) => Math.abs(x - narrowSlot.position[0]) < 1e-6)).toBe(false)
   })
 
-  it('both sides use the SAME rotation (doc 05 §2) — no per-side flip', () => {
+  it('the two sides carry OPPOSITE in-plane rotations, derived from sideSign (doc 10 §2.3, item 3, H8)', () => {
     mount(table)
     // Row 0 viewer standard (face-up) and row 1 opponent standard (revealed face-up) — one of each
-    // side, both rendering through <CardMarker>.
+    // side, both rendering through the outer H8 wrapper.
     const viewerSlot = slotFor(table, 0, 'viewer', 'standardCard')
     const opponentSlot = slotFor(table, 1, 'opponent', 'standardCard')
-    const byPosition = (x0: number, z0: number) =>
+    const byXZ = (x0: number, z0: number) =>
       groups().find((el) => {
         const [x, , z] = floats(el.getAttribute('position'))
         return Math.abs(x - x0) < 1e-6 && Math.abs(z - z0) < 1e-6
       })
-    const viewerGroup = byPosition(viewerSlot.position[0], viewerSlot.position[2])
-    const opponentGroup = byPosition(opponentSlot.position[0], opponentSlot.position[2])
-    expect(viewerGroup).toBeDefined()
-    expect(opponentGroup).toBeDefined()
+    const viewerGroup = byXZ(viewerSlot.position[0], viewerSlot.position[2])
+    const opponentGroup = byXZ(opponentSlot.position[0], opponentSlot.position[2])
+    expect(viewerGroup, 'no wrapper found at the viewer slot').toBeDefined()
+    expect(opponentGroup, 'no wrapper found at the opponent slot').toBeDefined()
+
     const viewerRotation = floats(viewerGroup!.getAttribute('rotation'))
     const opponentRotation = floats(opponentGroup!.getAttribute('rotation'))
-    expect(viewerRotation).toEqual(opponentRotation)
-    expect(viewerRotation[0]).toBeCloseTo(-Math.PI / 2)
-    expect(viewerRotation[1]).toBe(0)
+
+    // Pinned concrete values (this file's header CORRECTION explains the sign, verified
+    // numerically against the real `three` matrices, not assumed from doc prose).
+    expect(cardSpin('viewer')).toBeCloseTo(-Math.PI / 2)
+    expect(cardSpin('opponent')).toBeCloseTo(Math.PI / 2)
+    // Derived from sideSign, so a handedness flip anywhere else flips this too.
+    expect(cardSpin('viewer')).toBeCloseTo(-sideSign('viewer') * (Math.PI / 2))
+    expect(cardSpin('opponent')).toBeCloseTo(-sideSign('opponent') * (Math.PI / 2))
+
+    // The rendered wrapper's rotation is [0, cardSpin(side), 0] — and rotation[0] is 0, the H8
+    // regression guard: a naive `rotationY` pass-through would leave CardMarker's OWN
+    // `[-Math.PI/2, θ, 0]` on this same top-level group, mirroring instead of spinning.
+    expect(viewerRotation[0]).toBe(0)
+    expect(viewerRotation[1]).toBeCloseTo(cardSpin('viewer'))
+    expect(viewerRotation[2]).toBe(0)
+    expect(opponentRotation[0]).toBe(0)
+    expect(opponentRotation[1]).toBeCloseTo(cardSpin('opponent'))
+    expect(opponentRotation[2]).toBe(0)
+
+    // Opposite, not equal — this is the item-3 behaviour change from C.2's "same rotation" pose.
+    expect(viewerRotation[1]).not.toBeCloseTo(opponentRotation[1])
+    expect(viewerRotation[1]).toBeCloseTo(-opponentRotation[1])
+
+    // `CardMarker` itself receives NO `position` and NO `rotationY`: its own inner group has no
+    // `position` attribute at all (react-dom omits an undefined prop), and its `rotation[1]` is
+    // exactly 0 (rotationY's own default) while `rotation[0]` is still its fixed flatten, -π/2.
+    for (const outer of [viewerGroup!, opponentGroup!]) {
+      const inner = innerGroupOf(outer)
+      expect(inner.getAttribute('position')).toBeNull()
+      const innerRotation = floats(inner.getAttribute('rotation'))
+      expect(innerRotation[0]).toBeCloseTo(-Math.PI / 2)
+      expect(innerRotation[1]).toBe(0)
+    }
   })
 
-  it('reuses the real <CardMarker> (group > mesh > planeGeometry), never a hand-rolled equivalent (H4)', () => {
+  it('reuses the real <CardMarker> (group > group > mesh > planeGeometry), never a hand-rolled equivalent (H4)', () => {
     mount(table)
     for (const g of groups()) {
       expect(g.querySelector('mesh')).not.toBeNull()
       expect(g.querySelector('planegeometry')).not.toBeNull()
     }
+  })
+
+  it('a filled card sits strictly above the ground (item 6): rendered y === CARD_PLANE_LIFT, and the empty outline at the same slot uses the identical lift (stays coplanar with it)', () => {
+    mount(table)
+    const viewerSlot = slotFor(table, 0, 'viewer', 'standardCard')
+    expect(viewerSlot.position[1]).toBe(0) // CombatSlot.position sits exactly on y = 0
+
+    const cardGroup = groups().find((el) => {
+      const [x, , z] = floats(el.getAttribute('position'))
+      return Math.abs(x - viewerSlot.position[0]) < 1e-6 && Math.abs(z - viewerSlot.position[2]) < 1e-6
+    })
+    expect(cardGroup).toBeDefined()
+    const [, cardY] = floats(cardGroup!.getAttribute('position'))
+    expect(cardY).toBeGreaterThan(0)
+    expect(cardY).toBeCloseTo(CARD_PLANE_LIFT)
+
+    // Same slot, empty this time (a different row's viewer reinforcement is null in this fixture) —
+    // confirms the outline uses the SAME lift constant, so it can never drift from the filled card.
+    const emptySlot = slotFor(table, 0, 'viewer', 'reinforcementCard')
+    const outline = lineSegs().find((el) => {
+      const [x, , z] = floats(el.getAttribute('position'))
+      return Math.abs(x - emptySlot.position[0]) < 1e-6 && Math.abs(z - emptySlot.position[2]) < 1e-6
+    })
+    expect(outline).toBeDefined()
+    const [, outlineY] = floats(outline!.getAttribute('position'))
+    expect(outlineY).toBeCloseTo(cardY)
+    expect(outlineY).toBeCloseTo(CARD_PLANE_LIFT)
+  })
+})
+
+describe('CombatCardSlots — item 4 trigger half: hover/click drive combatCardPreviewStore', () => {
+  const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+
+  beforeEach(() => {
+    useCombatCardPreviewStore.setState({
+      hovered: { viewer: null, opponent: null },
+      locked: { viewer: null, opponent: null },
+    })
+  })
+
+  function wrapperAt(side: CombatSide, kind: 'standardCard' | 'reinforcementCard'): Element {
+    const slot = slotFor(table, 0, side, kind)
+    const found = groups().find((el) => {
+      const [x, , z] = floats(el.getAttribute('position'))
+      return Math.abs(x - slot.position[0]) < 1e-6 && Math.abs(z - slot.position[2]) < 1e-6
+    })
+    if (!found) throw new Error(`test fixture bug: no wrapper at ${side} ${kind}`)
+    return found
+  }
+
+  it("hovering a face-up card sets that card's OWNER side hovered; hovering out clears it", () => {
+    const sk: CombatSkirmish = {
+      attackerUnit: 'o-u0',
+      defenderUnit: 'v-u0',
+      supportingUnits: [],
+      attackerCards: placement(),
+      defenderCards: placement({ standard: CARD_V0, faceUp: true }), // viewer's own, face-up
+    }
+    useCombatStore.setState(battle([sk]))
+    mount(table)
+
+    const viewerCard = wrapperAt('viewer', 'standardCard')
+    viewerCard.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))
+    expect(useCombatCardPreviewStore.getState().hovered.viewer).toBe(CARD_V0)
+    expect(useCombatCardPreviewStore.getState().hovered.opponent).toBeNull() // other side untouched
+
+    viewerCard.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }))
+    expect(useCombatCardPreviewStore.getState().hovered.viewer).toBeNull()
+  })
+
+  it('hovering a card BACK sets nothing — a back has no handler at all, not a disabled one', () => {
+    const sk: CombatSkirmish = {
+      attackerUnit: 'o-u0',
+      defenderUnit: 'v-u0',
+      supportingUnits: [],
+      attackerCards: placement(), // opponent: null/null -> back
+      defenderCards: placement(),
+    }
+    useCombatStore.setState(battle([sk]))
+    mount(table)
+
+    const opponentBack = wrapperAt('opponent', 'standardCard')
+    expect(() => opponentBack.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))).not.toThrow()
+    expect(useCombatCardPreviewStore.getState().hovered.opponent).toBeNull()
+    expect(useCombatCardPreviewStore.getState().locked.opponent).toBeNull()
+  })
+
+  it('clicking a face-up card on each side locks BOTH sides independently', () => {
+    const sk: CombatSkirmish = {
+      attackerUnit: 'o-u0',
+      defenderUnit: 'v-u0',
+      supportingUnits: [],
+      attackerCards: placement({ standard: CARD_O1, faceUp: true }), // opponent, face-up
+      defenderCards: placement({ standard: CARD_V0, faceUp: true }), // viewer, face-up
+    }
+    useCombatStore.setState(battle([sk]))
+    mount(table)
+
+    const viewerCard = wrapperAt('viewer', 'standardCard')
+    const opponentCard = wrapperAt('opponent', 'standardCard')
+    viewerCard.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    opponentCard.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+
+    expect(useCombatCardPreviewStore.getState().locked.viewer).toBe(CARD_V0)
+    expect(useCombatCardPreviewStore.getState().locked.opponent).toBe(CARD_O1)
+
+    // Clicking the same viewer card again clears just that side (toggle semantics, G.5's own
+    // contract) — the opponent's lock is untouched.
+    viewerCard.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(useCombatCardPreviewStore.getState().locked.viewer).toBeNull()
+    expect(useCombatCardPreviewStore.getState().locked.opponent).toBe(CARD_O1)
   })
 })
 

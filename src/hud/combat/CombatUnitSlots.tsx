@@ -1,8 +1,9 @@
 /**
  * CombatUnitSlots — front-line and support unit models at their slot positions (doc 03 §6.2).
  *
- * Milestone **B.5**. One of the three children `<CombatSkirmishRows>` composes (doc 03 §7) — never
- * mounted or positioned by anything else.
+ * Milestone **B.5** (part one), extended by **G.1** (Iteration 8 wave 2, doc 10 §2.1/§2.2/§2.11).
+ * One of the three children `<CombatSkirmishRows>` composes (doc 03 §7) — never mounted or
+ * positioned by anything else.
  *
  * ## Where a unit comes from, and where it goes on the ground
  *
@@ -21,65 +22,107 @@
  * front-line entry is caught per-unit so one bad id degrades that one slot rather than blanking the
  * whole battlefield (doc 03 §3.4's TOTAL philosophy, applied to store data instead of layout input).
  *
+ * ## Wave 2 — unpaired front lines (item 1)
+ *
+ * `CombatSkirmish.attackerUnit`/`.defenderUnit` are now `string | null` (doc 09 §3.2): a row that is
+ * not yet paired on one side simply has nothing rendered there. `placedUnits` skips a `null` id
+ * exactly the way it already skipped a dangling one, so one empty row never blanks the board and no
+ * placeholder mesh is needed — the acceptance is "renders the other side + all supporters, never
+ * throws", which the skip alone satisfies.
+ *
+ * ## Wave 2 — item 2: units face each other
+ *
+ * `UnitModel` has no rotation prop and applies `position` to its own outer group, so a Y-rotation
+ * needs an outer wrapper that ALSO carries the position (doc 10 §2.2) — every placed unit, draggable
+ * or not, is now wrapped in `<group position={slot.position} rotation={[0, rotationY, 0]}>` with
+ * `UnitModel` receiving no `position` of its own (or the rotation would orbit the unit around the
+ * world origin instead of spinning it in place).
+ *
+ * > **CORRECTION (wave 2, G.1).** Doc 10 §2.1's G.1 row still carries part one's B.5 phrasing "a
+ * > non-draggable unit gets a bare `<UnitModel>` with no wrapping group" — written before item 2
+ * > existed in this form. That is no longer literally true: EVERY unit needs the position+rotation
+ * > wrapper now, draggable or not. The part of that sentence that still holds, and the part the
+ * > acceptance criteria actually test, is narrower: a non-draggable unit's wrapper carries no
+ * > `onPointerDown` handler at all, not a disabled one. That is what `StagingTile`'s own "no handler,
+ * > not a disabled one" contract is really about, and it is preserved exactly.
+ *
+ * **The rotation value, measured, not assumed (doc 10 §2.2's `⚠ VERIFY, DO NOT ASSUME` box).**
+ * `sideSign(side)` (`combatSceneLayout.ts`, frozen) is `+1` for `viewer`, `-1` for `opponent`.
+ * `COMBAT_UNIT_FACING` below is a NEW constant (doc 10: "not in `combatSceneLayout.ts`, which is
+ * frozen"), derived from a `.obj` measurement rather than the doc's own worked example — see the
+ * constant's own comment for the method, the result, and the one place the 35 models disagree.
+ *
+ * ## Wave 2 — item 10: hover names (folded into G.1, doc 10 §2.11)
+ *
+ * `UnitModel`'s existing `name` prop arms its own built-in hover-tooltip affordance — H4 forbids
+ * building a second one. `unitDisplayName`/`buildUnitNameMap` (`scene/map/tokens/unitDisplayName.ts`)
+ * are the SAME lookup `CombatStagingArea.tsx` already uses for its tile labels, fed by a `useMemo`
+ * keyed on `catalog.buildTracks`, exactly as that file does. The tooltip is information, not an
+ * affordance — every placed unit gets `name`, opponent and non-draggable units included, never gated
+ * on `canDragUnit`/`canAct` (the same reasoning that keeps the opponent's staging panel undimmed).
+ *
  * ## H4 — real 3D, not a placeholder
  *
  * Every unit renders through `scene/map/tokens/UnitModel.tsx` (the SAME component the map paints its
  * own tokens with) via `unitModelFor(unit.unitDefId, unit.race)` — the documented helper for a WIRE
- * unit id, and this is its fourth named call site (its own header lists three; `CombatStagingArea`,
- * B.6, is the true fourth — this is the fifth, and the header there is amended accordingly by not
- * needing to be, since `unitModelFor`'s own file already generalizes past a fixed count). Colour is
- * `state/palette.ts`'s `ownerColor()`, resolved `owner -> gameStore.players -> colorIndex ->
- * playerColor(colorIndex)` exactly as `CombatStagingArea.tsx` (B.6) already does — degrading to
- * `raceColor(unit.race)` when the owner has no seeded `PlayerSummary` (EXAMPLE_BATTLE's opponent is
- * deliberately that case, doc 06 §3.1); `ownerColor` consolidates what used to be a verbatim-copied
- * local `unitColor` in both files. `CombatUnit` has **no colour field of its own** — do not read a
- * `unit.colorIndex` that does not exist.
+ * unit id. Colour is `state/palette.ts`'s `ownerColor()`, resolved `owner -> gameStore.players ->
+ * colorIndex -> playerColor(colorIndex)` exactly as `CombatStagingArea.tsx` (B.6) already does,
+ * degrading to `raceColor(unit.race)` when the owner has no seeded `PlayerSummary`. `CombatUnit` has
+ * **no colour field of its own** — do not read a `unit.colorIndex` that does not exist.
  *
  * **Model scale.** `unitModelFor`'s own per-type `scale`, multiplied by the one combat-wide
- * `COMBAT_UNIT_SCALE`. Doc 03 §6.2 describes this as a wrapping `<group scale>` around an untouched
- * `<UnitModel>`; this file instead pre-multiplies the single number and hands it to `UnitModel`'s own
- * `scale` prop. The two are mathematically identical (an `Object3D`'s own `position` is never affected
- * by ITS OWN `scale` — only its children's geometry is — so composing two nested scales or multiplying
- * them into one number before a single `UnitModel` produces the same matrix) and this file's choice
- * keeps `UnitModel` no less untouched (no new prop, same public contract) while keeping the value
- * directly assertable on the one mocked component a test can see (see the colocated test's header).
+ * `COMBAT_UNIT_SCALE`, pre-multiplied into a single number handed to `UnitModel`'s own `scale` prop
+ * (mathematically identical to two nested `<group scale>`s — see the colocated test's header for why
+ * this is the choice that keeps the value directly assertable on the one mocked component a test can
+ * see).
  *
- * ## The drag source half a support unit needs (doc 04 §3's `from: { kind: 'support', row }`)
+ * ## Wave 2 — item 3: phase-gated drag sources (doc 09 §3.3's gate table, via F.1)
  *
- * `CombatDragPayload.from` is explicitly bidirectional — a placed supporter can be re-dragged into a
- * different row or back to staging (`CBT-BG-090`, doc 04 §6's release table, doc 07 §7 step 6). Only
- * this file ever renders a placed supporter, and doc 08 §3's one-owner-per-file map gives this file to
- * B.5 alone forever after — nobody downstream can add the trigger later. So it is wired here: a
- * **viewer-side support** unit's model is wrapped in a `<group onPointerDown>` that calls
- * `useCombatDrag().startDrag(...)`, mirroring `CombatStagingArea`'s `onPress` exactly (same payload
- * shape, same `e.stopPropagation()`, same `clientX`/`clientY` source —
- * `scene/map/RouteMarkers.tsx`/`Planet.tsx`'s own `e.nativeEvent.clientX/Y` idiom). `useCombatDrag()`
- * is the Wave-0 no-op-safe default until D.1 lands a real provider (its own header states exactly
- * this is safe four waves early — `CombatStagingArea` already relies on it). Front-line units are
- * never a drag source (`CBT-BG-040` pairs them before step 5 begins); opponent units of any kind are
- * never a drag source (only the right side is controllable, README D3) — both get a bare `<UnitModel>`
- * with no wrapping group and no attached handler at all, the same "no handler, not a disabled one"
- * contract `StagingTile`'s own header states.
+ * `canDragUnit(state, unit.id)` (`state/combatModel.ts`, F.1) replaces part one's hardcoded "only a
+ * viewer-side support unit is a drag source". `combatDrop.ts`/F.1 own the gate table; this file only
+ * ever CONSUMES `canDragUnit`, never re-derives it. In `ESTABLISH_SKIRMISHES` that makes BOTH
+ * screen sides' front-line units draggable (the attacker arranges both, doc 09 §1.3 turn 1) in
+ * addition to staging (B.6/X.1's file, not this one); in `ASSIGN_SUPPORT` only the acting side's own
+ * already-placed supporters. `PLACE_COMBAT_CARDS`/`RESOLVE_SKIRMISHES` offer no unit drag source at
+ * all — `canDragUnit` already returns `false` for every unit in those steps, so no extra branching is
+ * needed here.
+ *
+ * > **CORRECTION (wave 2, G.1) — the `CombatUnitDragPayload.from` type gap for a placed front-line
+ * > drag.** `combatTypes.ts`'s `CombatUnitDragPayload.from` (frozen this wave — W2.0's one-shot type
+ * > commit, not owned by any wave-2 milestone) is `{ kind: 'staging' } | { kind: 'support'; row }`.
+ * > There is no third `'frontline'` variant, even though doc 09 §3.3's gate table now requires a
+ * > placed front-line unit to be draggable in step 4 (`UnpairSkirmish`). This file cannot widen that
+ * > type (not its file to own), so a front-line-origin drag's `from` is set to `{ kind: 'staging' }`
+ * > — not literally true, but the SAFER of the two available lies: `combatDrop.ts`'s current
+ * > (pre-F.4) `resolveCombatRelease` only special-cases `from.kind === 'support'` on a MISS (calling
+ * > `unassignSupport`, which is wrong for a front-line unit); every other `from.kind`, `'staging'`
+ * > included, resolves a miss to `{ kind: 'none' }` — a silent no-op, which is exactly the correct
+ * > visual behaviour for a missed front-line drag (the unit simply reappears where it was, because
+ * > nothing in the store changed). A HIT still runs `combatDrop.ts`'s old, phase-blind `assignSupport`
+ * > path regardless of `from` — that is a known, already-scoped limitation of landing G.1 (wave 2)
+ * > ahead of F.4 (wave 3, owns `combatDrop.ts` and rewires it to doc 09 §3.3's phase-aware table),
+ * > the same "trigger lands ahead of the controller it needs" shape K.2/K.1 use deliberately
+ * > (doc 10 §2.10). Do not fix it here — `combatDrop.ts` is F.4's file, not this one's.
  *
  * ⚠ **The unit being dragged disappears from the scene for the duration and reappears on a miss** —
  * `StagingCanvas.ParkedItem`'s `if (draggedId === item.id) return null` pattern (doc 04 §6), read here
- * off `combatDragStore`'s `dragging`/`payload` fields (real from Wave 0; only the store's ACTIONS
- * throw before D.1). The in-flight model itself is `CombatDragGhost`'s job (D.3), not this file's.
+ * off `combatDragStore`'s `dragging`/`payload` fields.
  *
- * A front-line slot is never empty (`CBT-BG-040`). A support slot list is exactly as long as that
- * side's supporter count in that row — no reserved empty support slots (doc 03 §6.2/§6.3).
+ * A support slot list is exactly as long as that side's supporter count in that row — no reserved
+ * empty support slots (doc 03 §6.2/§6.3).
  */
 import { useMemo } from 'react'
 import type { ThreeEvent } from '@react-three/fiber'
 import { UnitModel } from '../../scene/map/tokens/UnitModel'
 import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
+import { buildUnitNameMap, unitDisplayName } from '../../scene/map/tokens/unitDisplayName'
 import { ownerColor } from '../../state/palette'
 import { useCombatStore } from '../../state/combatStore'
-import { sideOfUnit, supportersBySide } from '../../state/combatModel'
+import { canDragUnit, sideOfUnit, supportersBySide } from '../../state/combatModel'
 import { useGameStore } from '../../state/gameStore'
 import { useCombatDrag } from './combatDragApi'
 import { useCombatDragStore } from './combatDragStore'
-import { COMBAT_UNIT_SCALE } from './combatSceneLayout'
+import { COMBAT_UNIT_SCALE, sideSign } from './combatSceneLayout'
 import type {
   CombatDragPayload,
   CombatSlot,
@@ -88,11 +131,76 @@ import type {
   CombatSide,
   CombatState,
   CombatUnit,
+  CombatUnitDragPayload,
 } from './combatTypes'
 
 export interface CombatUnitSlotsProps {
   table: CombatSlotTable
 }
+
+/**
+ * The units' shared facing offset (doc 10 §2.2), combined with `sideSign(side)` at render time as
+ * `sideSign(side) * COMBAT_UNIT_FACING` so the two screen sides differ by exactly π. NOT in
+ * `combatSceneLayout.ts` — that module is frozen this wave (H7).
+ *
+ * ## Measured, not assumed
+ *
+ * Doc 10 §2.2 warns explicitly that no code anywhere normalises the 35 `.obj` models' forward axis
+ * (`useUnitModel.ts` centres on X/Z and scales to height; it applies no rotation) and worked an
+ * EXAMPLE assuming the authored forward is `-Z` (giving `+Math.PI / 2`). That assumption was checked
+ * against the actual geometry rather than trusted:
+ *
+ * **Method.** For each `.obj`, every `v x y z` line was parsed directly (they are plain text — no
+ * renderer needed). The shared circular base-disc rim (a near-perfect circle of `sqrt(x²+z²) ≈ 0.5`,
+ * present on every ground unit as the token's stand) and the thin flight-stand pole
+ * (`sqrt(x²+z²) < 0.025`, present on flyers) were stripped, isolating the actual unit body. Two
+ * checks were then run on the stripped body: (1) X-axis symmetry (`|maxX + minX|` — near 0 confirms
+ * X is the model's LEFT/RIGHT axis, never the facing one) and (2) which end of Z the body's mass
+ * skews toward (`sign(maxZ + minZ)`), cross-checked visually with an ASCII density raster
+ * (top-down and profile) for the models with the clearest directional feature (a held weapon, a
+ * fighter's nose/engine silhouette).
+ *
+ * **Result, checked against the fixture's races: `marine`, `firebat`, `siegetank`, `wraith`,
+ * `goliath`, `ghost`, `vulture`, `medic`, `sciencevessel`, `valkyrie`, `zealot`, `dragoon`.**
+ * X-axis symmetry holds tightly for every one of them (`|maxX + minX|` under 0.02 for all but
+ * `medic`/`zealot`, which are still an order of magnitude smaller than their Z skew) — X is
+ * consistently the left/right axis, confirming a single Y-rotation is the right KIND of fix.
+ * On Z, most humanoid/ground units skew **`+Z`** (a held weapon reaching forward): `marine`
+ * (ASCII-confirmed: a thin rifle-shaped tail trails toward `+Z` off an otherwise Z-centred torso
+ * blob), `goliath`, `vulture`, `medic`, `valkyrie`, `dragoon` (weakly). **They do NOT all agree**:
+ * `wraith` skews **`-Z`**, and its top-down ASCII raster shows why — a symmetric pointed nose near
+ * `Z ≈ -0.83` and a wide twin-engine cluster near `Z ≈ +0.3..0.4`, i.e. the Wraith's nose (front)
+ * points `-Z`, opposite the ground units' `+Z`-forward gun convention. `sciencevessel` skews `-Z`
+ * too (same sign as `wraith`, both are the "vessel-shaped" hulls rather than a held-weapon
+ * silhouette). `firebat` and `ghost` measure close to zero skew on this method (their forward
+ * feature is a shorter/centred weapon) — inconclusive rather than confirming either direction.
+ * `zealot`'s X asymmetry (`0.155`) is comparable to its Z asymmetry, meaning it is NOT simply
+ * Z-elongated in a symmetric idle pose (likely a lunging/diagonal stance) — its single-axis
+ * asymmetry reading is not trustworthy either way.
+ *
+ * **Conclusion.** The 35 models do **not** universally agree on a forward axis or direction — doc
+ * 10's own risk section (§2.2's warning box) is confirmed, concretely, for at least `wraith` and
+ * `sciencevessel` against the majority. Per doc 10's explicit instruction for this exact outcome
+ * ("if they disagree: ship the uniform rotation anyway, and report precisely which models disagree
+ * and what it costs"), ONE uniform per-side rotation ships, tuned to the MAJORITY reading (`+Z`
+ * forward — the more common, more populated race roster: most Terran ground units plus `valkyrie`).
+ * The cost, stated honestly: `wraith` and `sciencevessel` (and, less certainly, any other vessel
+ * -shaped hull sharing their silhouette rather than a held-weapon one) will face AWAY from the
+ * opponent rather than toward them once placed; `firebat`/`ghost`/`zealot`'s facing is simply
+ * unverified by this method. A per-model facing-offset table is out of this milestone's budget
+ * (doc 10 §2.2: it would live in `scene/map/tokens/unitModelFor.ts`, outside README D2's
+ * "nothing in `src/scene/**` changes" budget) and is recorded here as its own follow-up, not
+ * smuggled into this file.
+ *
+ * **The value.** Y-rotation by θ maps `(0,0,1)` (this measurement's `+Z`-forward result) to
+ * `(sinθ, 0, cosθ)` under THREE's standard rotation-Y convention. The viewer sits at `+X` and must
+ * face `-X`: `sinθ = -1, cosθ = 0 ⇒ θ = -π/2`. `sideSign('viewer') = +1` gives the viewer
+ * `-π/2` directly; `sideSign('opponent') = -1` gives the opponent `+π/2`, facing `+X` — both sides
+ * turned toward the centreline, for free. **This is the OPPOSITE sign from doc 10 §2.2's own worked
+ * example** (`+Math.PI / 2`, which assumed an authored forward of `-Z`); that example is superseded
+ * by this measurement, which is what the doc's own `⚠ VERIFY, DO NOT ASSUME` box asked for.
+ */
+export const COMBAT_UNIT_FACING = -Math.PI / 2
 
 /** One resolved (unit, geometric-slot-address) pairing. `kind` is narrowed to the two kinds this
  *  file ever places — `combatSlots` also emits `standardCard`/`reinforcementCard`, C.2's business. */
@@ -114,6 +222,10 @@ function slotKey(row: number, side: CombatSide, kind: CombatSlotKind, index: num
  * Every front-line and support unit currently on the board, across the RENDERED rows only
  * (`table.rowCount`, which already reflects `MAX_RENDERED_ROWS` — doc 03 §3.4). Allocates (builds an
  * array and calls the allocating `supportersBySide`); call from a `useMemo`, never a selector (H3).
+ *
+ * A `null` `attackerUnit`/`defenderUnit` (doc 09 §3.2 — a row not yet paired on that side) is skipped
+ * exactly like a dangling id below: one empty front-line slot never blanks the rest of the row or the
+ * board.
  */
 function placedUnits(state: CombatState, rowCount: number): PlacedUnit[] {
   const entries: PlacedUnit[] = []
@@ -121,12 +233,7 @@ function placedUnits(state: CombatState, rowCount: number): PlacedUnit[] {
     const skirmish = state.skirmishes[row]
     if (!skirmish) continue
     for (const unitId of [skirmish.attackerUnit, skirmish.defenderUnit]) {
-      // [Wave 2, W2.0 skeleton] `attackerUnit`/`defenderUnit` are now `string | null` — a row that
-      // is not yet paired on this side (doc 09 §3.2). Skipping one side's slot is exactly the
-      // per-unit skip the dangling-id guard below already performs, so one empty row never blanks
-      // the board. **G.1 owns this file** and item 1's real handling; this guard is the minimum
-      // that keeps the skeleton's green bar (doc 10 §1's CORRECTION).
-      if (unitId === null) continue
+      if (unitId === null) continue // not yet paired on this side (doc 09 §3.2) — render nothing here
       const unit = state.units[unitId]
       if (!unit) continue // dangling id in store data — skip this one slot, never crash the scene
       try {
@@ -147,16 +254,15 @@ function placedUnits(state: CombatState, rowCount: number): PlacedUnit[] {
 
 export function CombatUnitSlots({ table }: CombatUnitSlotsProps) {
   // Whole-store subscription, exactly like `CombatViewport.tsx`'s own: this component must react to
-  // ANY battle change (a drag reassigning a supporter) and there is no narrower snapshot to select
-  // that wouldn't just be this same allocation one level up (H3 is about a SELECTOR allocating per
-  // `getSnapshot`, not about reading the whole store — `placedUnits` itself runs in the `useMemo`
-  // below, never inside this hook call).
+  // ANY battle change (a drag reassigning a supporter, a phase confirm) and there is no narrower
+  // snapshot to select that wouldn't just be this same allocation one level up (H3 is about a
+  // SELECTOR allocating per `getSnapshot`, not about reading the whole store).
   const combat = useCombatStore()
   const players = useGameStore((s) => s.players)
+  const buildTracks = useGameStore((s) => s.catalog.buildTracks)
+  const catalogUnits = useGameStore((s) => s.catalog.units)
   const { startDrag } = useCombatDrag()
   // A primitive read (a string id or null), not an object/array — safe straight off the selector.
-  // [Wave 2, W2.0 skeleton] `CombatDragPayload` is now a discriminated union, so the `unitId` read
-  // narrows on `kind` first — a `'combatCard'` drag has no unit to hide. **G.1 owns this file.**
   const draggedUnitId = useCombatDragStore((s) =>
     s.dragging && s.payload?.kind === 'combatUnit' ? s.payload.unitId : null,
   )
@@ -165,6 +271,7 @@ export function CombatUnitSlots({ table }: CombatUnitSlotsProps) {
     () => new Map(players.map((p) => [p.id as string, p.colorIndex])),
     [players],
   )
+  const unitNameMap = useMemo(() => buildUnitNameMap(buildTracks), [buildTracks])
 
   const slotsByKey = useMemo(() => {
     const map = new Map<string, CombatSlot>()
@@ -186,33 +293,42 @@ export function CombatUnitSlots({ table }: CombatUnitSlotsProps) {
 
         const color = ownerColor(colorIndexById, unit.owner, unit.race)
         const { url, scale } = unitModelFor(unit.unitDefId, unit.race)
-        const model = (
-          <UnitModel
-            modelUrl={url}
-            color={color}
-            scale={scale * COMBAT_UNIT_SCALE}
-            position={slot.position}
-          />
-        )
+        const name = unitDisplayName(unit.unitDefId, unitNameMap, catalogUnits)
+        const rotationY = sideSign(side) * COMBAT_UNIT_FACING
 
-        // Only a viewer-side SUPPORT unit is a drag source (front line is fixed by `CBT-BG-040`;
-        // the opponent's units are never draggable, README D3). No handler at all otherwise — the
-        // same "no handler, not a disabled one" contract `StagingTile.tsx` states for its own tiles.
-        if (kind !== 'support' || side !== 'viewer') return <group key={unit.id}>{model}</group>
+        // The wrapper carries position AND rotation; `UnitModel` receives neither, or the rotation
+        // would orbit the unit around the world origin instead of spinning it in place (doc 10 §2.2).
+        const model = <UnitModel modelUrl={url} color={color} scale={scale * COMBAT_UNIT_SCALE} name={name} />
+
+        // Phase-gated: `canDragUnit` (F.1, `state/combatModel.ts`) is the ONE gate table this file
+        // consumes — never re-derived here. A unit it says no to gets a wrapper with no `onPointerDown`
+        // at all, not a disabled one (the "no handler, not a disabled one" contract, preserved).
+        if (!canDragUnit(combat, unit.id)) {
+          return (
+            <group key={unit.id} position={slot.position} rotation={[0, rotationY, 0]}>
+              {model}
+            </group>
+          )
+        }
 
         const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
           e.stopPropagation()
+          // `from`'s two available shapes (frozen `combatTypes.ts`, W2.0) — see this file's header
+          // CORRECTION for why a front-line origin uses `{ kind: 'staging' }` rather than a third,
+          // nonexistent `'frontline'` variant.
+          const from: CombatUnitDragPayload['from'] =
+            kind === 'support' ? { kind: 'support', row } : { kind: 'staging' }
           const payload: CombatDragPayload = {
             kind: 'combatUnit',
             unitId: unit.id,
-            from: { kind: 'support', row },
+            from,
             unitDefId: unit.unitDefId,
             color,
           }
           startDrag(payload, e.nativeEvent.clientX, e.nativeEvent.clientY)
         }
         return (
-          <group key={unit.id} onPointerDown={handlePointerDown}>
+          <group key={unit.id} position={slot.position} rotation={[0, rotationY, 0]} onPointerDown={handlePointerDown}>
             {model}
           </group>
         )

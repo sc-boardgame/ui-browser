@@ -7,6 +7,16 @@
  * Gains `rotationY` (default `0`, so `buildModels.tsx`'s call site — which passes nothing — is
  * byte-identical to before the move) and, later, `width` (see the CORRECTION below).
  *
+ * > **[Iteration 8, G.2, doc 10 §2.3/H8] `CombatCardSlots.tsx` no longer passes `rotationY` at all.**
+ * > Its own header used to say "both sides use the same rotation … no outer wrapping group is
+ * > needed"; that paragraph is superseded (see that file's own `CORRECTION`) now that item 3 asks for
+ * > the two sides' placed cards to lie horizontally with OPPOSITE in-plane spins. `rotationY`
+ * > composes as `Rx(-90°) · Ry(rotationY)` here — it spins the quad while still STANDING, before the
+ * > flatten, which mirrors rather than rotates in-plane (H8). `CombatCardSlots.tsx` gets the in-plane
+ * > spin it needs from an OUTER `<group rotation={[0, θ, 0]}>` wrapping this component instead, and
+ * > passes this component neither `position` nor `rotationY`. This component's own code and its
+ * > `rotationY`/`width` defaults are unchanged by that — comment-only.
+ *
  * > **CORRECTION (C.2, after the live smoke run + geometry retune — doc 03 §3.1's "CORRECTION 3").**
  * > A placed combat card was rendering at 83×20px against a predicted 79×65px (1:0.83) — visibly a
  * > near-edge-on sliver. Root cause, read rather than guessed: this component sized itself from its

@@ -21,7 +21,7 @@ import { act } from 'react'
 import type { ReactElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PlayerSummary } from '../../engine/types'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
@@ -31,6 +31,20 @@ import { moduleBaseFrontCropRect } from '../build/moduleBaseFrontCrop'
 import { MODULE_TYPES, moduleMarkerFile } from '../build/moduleMarkerIcons'
 import { CombatModulesStrip } from './CombatModulesStrip'
 import type { CombatState } from './combatTypes'
+
+/**
+ * Partial mock: spread the original module and override only moduleMarkerFile to allow
+ * testing the fallback branch. Without spreading, this pattern has historically zeroed
+ * out test collection for this file. The mock delegates to the real implementation by
+ * default; tests can override specific return values as needed.
+ */
+vi.mock(import('../build/moduleMarkerIcons'), async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    moduleMarkerFile: vi.fn(actual.moduleMarkerFile),
+  }
+})
 
 function player(id: string, heroArt: string): PlayerSummary {
   return {
@@ -84,6 +98,7 @@ afterEach(() => {
   }
   container.remove()
   useCombatStore.setState(EMPTY_COMBAT_STATE)
+  vi.mocked(moduleMarkerFile).mockRestore()
 })
 
 describe('CombatModulesStrip — mount safety', () => {
@@ -271,5 +286,47 @@ describe('CombatModulesStrip — filtering (item 8): only AIR_SUPPORT modules re
     expect(root_!.querySelector('.hud-combat-modules__row')).toBeNull()
     expect(root_!.querySelectorAll('img').length).toBe(0)
     expect(root_!.querySelectorAll('.hud-combat-modules__fallback').length).toBe(0)
+  })
+})
+
+describe('CombatModulesStrip — fallback text when module art is unavailable', () => {
+  it('degrades to a text label when moduleMarkerFile returns empty for an AIR_SUPPORT module', () => {
+    // Mock moduleMarkerFile to return '' for protoss AIR_SUPPORT, simulating a missing marker
+    // (currently only (zerg, SUPPLY) is missing, but the defensive branch must handle any future
+    // race/type pair added to MODULE_MARKER_MISSING)
+    vi.mocked(moduleMarkerFile).mockReturnValue('')
+
+    useCombatStore.setState(
+      battle({
+        modules: {
+          viewer: [{ race: 'protoss', type: 'AIR_SUPPORT' }],
+          opponent: [],
+        },
+      }),
+    )
+    useGameStore.setState({ players: [player('p-viewer', '/assets/heroes/tassadar.png')] })
+    mount(<CombatModulesStrip side="viewer" />)
+
+    // The icon container is still rendered (row exists)
+    const row = document.querySelector('.hud-combat-modules--viewer .hud-combat-modules__row')
+    expect(row).not.toBeNull()
+
+    // Exactly one icon wrapper renders
+    const icons = document.querySelectorAll('.hud-combat-modules--viewer .hud-combat-modules__icon')
+    expect(icons.length).toBe(1)
+
+    // But no <img> tag — the fallback text is rendered instead
+    const img = document.querySelector('.hud-combat-modules--viewer img')
+    expect(img).toBeNull()
+
+    // The fallback span contains the module's display name
+    const fallback = document.querySelector(
+      '.hud-combat-modules--viewer .hud-combat-modules__fallback',
+    ) as HTMLElement | null
+    expect(fallback).not.toBeNull()
+    expect(fallback!.textContent).toBe('Air Support Module')
+
+    // The icon span carries the title attribute for hover text
+    expect(icons[0]!.getAttribute('title')).toBe('Air Support Module')
   })
 })
