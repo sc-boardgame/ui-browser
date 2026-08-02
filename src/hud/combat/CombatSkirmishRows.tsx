@@ -1,7 +1,7 @@
 /**
  * CombatSkirmishRows — maps the slot table to scene content (doc 03 §6.2).
  *
- * ⚠ **Wave-0 SKELETON — renders `null`.** Milestone **B.5** owns this file and `CombatUnitSlots.tsx`.
+ * Milestone **B.5** landed this composition point.
  *
  * ## A COMPOSITION POINT (doc 03 §7, doc 08 §3)
  *
@@ -28,11 +28,20 @@
  * of the components above was specified is a **failed milestone**, however green the tests are.
  */
 import type { CombatSlotTable } from './combatTypes'
+import { CombatUnitSlots } from './CombatUnitSlots'
+import { CombatCardSlots } from './CombatCardSlots'
+import { CombatSlotHighlights } from './CombatSlotHighlights'
 
 export interface CombatSkirmishRowsProps {
   table: CombatSlotTable
 }
 
-export function CombatSkirmishRows(_props: CombatSkirmishRowsProps) {
-  return null
+export function CombatSkirmishRows({ table }: CombatSkirmishRowsProps) {
+  return (
+    <>
+      <CombatUnitSlots table={table} />
+      <CombatCardSlots table={table} />
+      <CombatSlotHighlights table={table} />
+    </>
+  )
 }
