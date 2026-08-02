@@ -34,8 +34,15 @@
 > in both staging areas, working drag-and-drop, some example combat cards displayed, and so on. It
 > does **not** need to be hooked up to the live game yet.
 
-This directory is the implementation plan for that prototype. **No code has been written for it
-yet.**
+This directory is the implementation plan for that prototype.
+
+> **STATUS.** ~~No code has been written for it yet.~~ **Part one shipped** (198 test files / 3881
+> tests — [`test-audit.md`](./test-audit.md) §1). **Wave 2 is planned and not yet built**: the
+> maintainer's post-prototype feedback turns the static board into a phased flow and reworks nine
+> visual/interaction details. Its design is [`09-flow-and-interaction.md`](./09-flow-and-interaction.md)
+> and its milestones are [`10-milestones-wave-2.md`](./10-milestones-wave-2.md). **Docs 01–08 below
+> describe part one as built** — where one disagrees with the code, the code wins (**H6**); where
+> wave 2 supersedes one, doc 09 or 10 says so explicitly.
 
 ---
 
@@ -57,6 +64,9 @@ yet.**
 | [`05-cards-modules-and-hands.md`](./05-cards-modules-and-hands.md) | Placed combat/reinforcement cards in 3D, the two player hands, and the 2D active-modules strip. |
 | [`06-fixture-store-and-debug-entry.md`](./06-fixture-store-and-debug-entry.md) | `combatStore` (wire-shaped, client-local), the example battle fixture, and the debug button that opens the viewport. |
 | [`07-milestones-testing-acceptance.md`](./07-milestones-testing-acceptance.md) | Streams, milestone ordering, per-milestone acceptance criteria, the test bar, green gates, and risks. |
+| [`test-audit.md`](./test-audit.md) | Part one's closing test audit: 27 acceptance lines ASSERTED, 1 WEAK, 1 MISSING. Both gaps are folded into wave 2 ([`10`](./10-milestones-wave-2.md) §3). |
+| **[`09-flow-and-interaction.md`](./09-flow-and-interaction.md)** | **Wave 2, the design.** The battle flow verified line-by-line against the Java engine (**and one real disagreement with the ask, surfaced in §1.3**), the hot-seat local-driver decision, and the phase state machine. Amends D3 and D4 above. |
+| **[`10-milestones-wave-2.md`](./10-milestones-wave-2.md)** | **Wave 2, the execution plan.** The ten changes as milestones, the extended file-ownership map, acceptance criteria, waves and dependency graph, hazards **H7**/**H8**, and the two folded-in defects. |
 
 ---
 
@@ -127,6 +137,26 @@ in this prototype except the two extractions named in [`07`](./07-milestones-tes
 
 ### D3 — Right is always the viewer; left is always the opponent
 
+> **CORRECTION (wave 2 — the invariant survives; its corollary does not).** Full argument in
+> [`09-flow-and-interaction.md`](./09-flow-and-interaction.md) §2 and §4.1.
+>
+> **Unchanged, and strengthened:** right is always the viewer, all layout maths speaks only
+> `CombatSide`, and `viewerBattleSide()` is the one bridge. **`CombatState.viewer` is now explicitly
+> immutable for the life of a battle** — nothing may flip the viewer per phase, which would swap the
+> screen's handedness between two Confirm presses and make this decision meaningless.
+>
+> **Amended:** the practical corollary below — *"Only the right staging area is actually
+> controllable"*, inherited from the ask — becomes **"only the *acting* side is controllable"**,
+> where the acting side is `actingSide(state)`, derived per phase from `step` + `awaiting`. This had
+> to change because the engine's real flow has the **attacker** arranging *both* sides' front-line
+> units and acting in four of six turns (doc 09 §1.3), while the prototype's fixture deliberately
+> makes the viewer the **defender** — so under the old corollary the very first turn would have had
+> no legal gesture at all.
+>
+> **How one local user drives two sides: a hot seat.** Control follows the phase; handedness never
+> moves. The seam to a real server is one constant, `COMBAT_HOTSEAT`, flipped to `false` in part two
+> (doc 09 §2.4).
+
 The engine's axis is `BattleSide` = `ATTACKER` | `DEFENDER`, which has nothing to do with left and
 right. The viewport's axis is `CombatSide` = `'viewer'` | `'opponent'`, and **all layout maths speaks
 only `CombatSide`**. The mapping between the two (`viewerSide(frame, viewerPlayerId)`) is one pure
@@ -135,6 +165,33 @@ attacker or defender and the screen never changes handedness. The prototype fixt
 directions (see [`06`](./06-fixture-store-and-debug-entry.md) §3).
 
 ### D4 — Nothing in the prototype enforces a rule
+
+> **CORRECTION (wave 2 — the legality rule holds; *"enforces nothing"* was too strong).** Full
+> argument in [`09-flow-and-interaction.md`](./09-flow-and-interaction.md) §4.2.
+>
+> Wave 2's item 1 makes the flow **phased**: nothing is placed at the start and each of the six
+> acting turns offers a different gesture. That is genuinely in tension with the sentence below, and
+> amending it is better than pretending otherwise. The honest split:
+>
+> **Still true, and still non-negotiable — the client never adjudicates legality.** No client-side
+> rulebook decides whether a *particular* drop is allowed. A third supporter into one row still
+> works. Any attacker unit may pair against any defender unit. A reinforcement card may be placed
+> with no standard card under it (`CBT-BG-130` is real, and the server owns it —
+> `BattleDecider.java:884-887`). Assist, unit counts, area contents: none is checked. **There is
+> still no rulebook for part two to delete.**
+>
+> **Newly true — the phase decides which gesture the UI offers.** During `PLACE_COMBAT_CARDS` there
+> are no unit drags, because the step is not about units. This is the same category as the sentence
+> below's own example — *"dropping a unit into the opponent's skirmish column does not [work]…
+> that is a layout constraint, not a rules one"*. The test that separates the two: offering a
+> gesture the server would reject is a client rulebook; not offering a gesture nobody is being asked
+> for is a UI.
+>
+> **And: the "one derived quantity" clause becomes four.** Alongside `skirmishCount`, wave 2 ports
+> `actingBattleSide` (the engine's own per-step actor checks) and three completeness predicates
+> (`arrangementComplete`, `supportAssignmentComplete`, `cardPlacementComplete`). **Each carries the
+> `rulesEngine` file+line it was ported from, beside it in the source.** A port without a citation is
+> a rulebook. Doc 09 §4.3 is the explicit part-two delete list for all four.
 
 Hookup guide §3.1 (*"the legality rule — the one non-negotiable"*) says the client never re-derives
 legality. In the prototype there is no server to ask, so the rule becomes its degenerate form:
@@ -178,6 +235,12 @@ Listed so no milestone quietly grows one:
 - Which units are actually in the contested area. The staging areas are seeded from the fixture.
 - Steps 7–9 (skirmish resolution, splash, retreats). The prototype renders a *board*, not a
   *resolution*: no dice, no reveal animation, no destruction, no outcome banner.
+  > **CORRECTION (wave 2, narrow).** The ask's *"the attacking player clicks skirmish rows one by
+  > one to resolve the respective skirmish"* brings the **step-7 gesture** in, and nothing behind it:
+  > a click marks the row spent (its cards flip face up, the row dims) and that is all. Every word
+  > above — no dice, no reveal animation, no comparison, no winner, no destruction, no splash, no
+  > retreat, no outcome banner, no `ResolveSkirmish` command — **still holds**, and doc 09 §3.5
+  > repeats it as the milestone's hard scope boundary. Steps 8 and 9 remain wholly out of scope.
 - Opponent-side interactivity. The left staging area renders and never accepts a drag ("only the
   right staging area is actually controllable").
 - The per-planet backdrop image (D5).
