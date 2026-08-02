@@ -7,13 +7,19 @@
  * just assert the CLOSED path renders nothing (trivial, and the old failure mode besides) — it also
  * mounts the component with the store OPEN and asserts real, structured DOM comes out.
  *
- * ## Why `combatSceneLayout.ts` (A.3) is mocked here
+ * ## `combatSceneLayout.ts` (A.3) is used FOR REAL here, not mocked
  *
- * `CombatViewport` calls `combatSlots`/`combatCameraDistance`/`combatPanLimit` when open (its own
- * header explains why NOT when closed). This file's job is to prove the SHELL wires those calls
- * and the resulting bands together correctly — not to prove the geometry math is right, which is
- * `combatSceneLayout.test.ts`'s job (A.3) alone, per doc 07 §5's split. Mocking the module here
- * means this test is correct and stable regardless of A.3's own landing order.
+ * An earlier version of this file mocked `combatSlots`/`combatCameraDistance`/`combatPanLimit` with
+ * three hand-picked stubs. That broke the moment B.4's `CombatBackdrop` (a real child of `CombatScene`
+ * now that Wave 2 is fully landed) reached for a fourth export, `CARD_W`, from the same module: a
+ * PARTIAL `vi.mock` replaces the whole module namespace, so any import the mock doesn't list becomes
+ * `undefined` — which is a hard ESM load error, not a graceful `undefined`, and took the entire test
+ * file down to 0 collected tests. A.3's module is real, fast (no THREE, no React) and pure, so there
+ * is no reason to mock it at all: every assertion below either doesn't depend on the exact geometry
+ * (the shell/band structure, the exit path) or is written against the fixture's actual, real
+ * `combatPanLimit` result rather than an invented one. Re-proving the GEOMETRY itself is still
+ * `combatSceneLayout.test.ts`'s job alone (doc 07 §5's split) — this file only proves the shell wires
+ * whatever that module returns into the right places.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -21,28 +27,14 @@ import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // See SetupStaging.test.tsx's own header for why: `@react-three/fiber`'s `<Canvas>` needs a
-// `ResizeObserver` + WebGL context jsdom does not have. Every combat child is still a stub today
-// (returns `null`), so nothing here actually reaches `Canvas` yet, but this keeps the test stable
-// the moment B.3/B.6/etc. land their real content.
+// `ResizeObserver` + WebGL context jsdom does not have. `CombatScene` (B.3, real now) renders a real
+// `<Canvas>`; stubbing it to `null` means nothing inside it (the 3D battlefield content) mounts in
+// jsdom, which is correct — this file only exercises the DOM chrome, never the WebGL scene.
 vi.mock('@react-three/fiber', () => ({
   Canvas: () => null,
   useFrame: () => {},
   useThree: () => ({}),
   useLoader: () => null,
-}))
-
-// A.3's geometry is real (landed while this milestone was in progress) but this test's job is to
-// prove the SHELL wires it up correctly, not to re-prove the geometry — that is
-// `combatSceneLayout.test.ts`'s job alone (doc 07 §5's split). Mocking these three functions keeps
-// this file's expectations (e.g. `halfExtentX: 2` below) independent of A.3's own tuning.
-vi.mock('./combatSceneLayout', () => ({
-  combatSlots: vi.fn((input: { rowCount: number }) => ({
-    slots: [],
-    rowCount: input.rowCount,
-    halfExtentX: 2,
-  })),
-  combatCameraDistance: vi.fn(() => 7.2),
-  combatPanLimit: vi.fn(() => 0),
 }))
 
 import { PopLayerProvider } from '../common/PopLayer'
@@ -155,6 +147,22 @@ describe('CombatViewport — the open path (doc 08 §8: a component gated on a c
     expect(document.querySelector('.hud-combat__chrome')).not.toBeNull()
   })
 
+  it('every composed child actually renders its own real content — not one silently gated to null', () => {
+    // Now that Wave 2 is fully landed, every band's content is a REAL component (CombatHeader,
+    // CombatStagingArea × 2, CombatModulesStrip × 2, CombatHands), not a `return null` stub. This is
+    // the direct check for doc 08 §8's crash class at the COMPOSITION level: it would fail if any one
+    // of the five ever regressed to rendering nothing for a perfectly ordinary battle, even though
+    // `CombatChrome`'s own wrapper divs (checked above) would still be present either way.
+    useCombatStore.getState().openCombat(battleState())
+    mount()
+    expect(document.querySelector('.hud-combat-header')).not.toBeNull()
+    expect(document.querySelector('.hud-combat-staging--opponent')).not.toBeNull()
+    expect(document.querySelector('.hud-combat-staging--viewer')).not.toBeNull()
+    expect(document.querySelector('.hud-combat-modules--opponent')).not.toBeNull()
+    expect(document.querySelector('.hud-combat-modules--viewer')).not.toBeNull()
+    expect(document.querySelector('.hud-combat-hands')).not.toBeNull()
+  })
+
   it('covers the viewport — the modal panel is placed full-screen (COMBAT_PLACEMENT)', () => {
     useCombatStore.getState().openCombat(battleState())
     mount()
@@ -182,9 +190,23 @@ describe('CombatViewport — the open path (doc 08 §8: a component gated on a c
       'hud-combat__band hud-combat__band--hands',
     ])
     const battlefield = document.querySelector('.hud-combat__band--battlefield')!
-    // Genuinely empty in the DOM (doc 02 §2.1) apart from the pan rail's own gutter — which itself
-    // renders nothing here since `combatPanLimit` is mocked to 0 and `CombatPanRail` self-gates.
+    // Genuinely empty in the DOM (doc 02 §2.1) apart from the pan rail's OWN gutter div, which
+    // `CombatChrome` always renders. Whatever `CombatPanRail` itself does with the real
+    // `combatPanLimit` (it self-gates to `null` for this tiny one-row, no-supporter fixture, since
+    // the whole battlefield already fits — see the next `it`) happens INSIDE that div, so this
+    // assertion — checking only the battlefield band's direct children — holds regardless.
     expect([...battlefield.children].map((c) => c.className)).toEqual(['hud-combat__pan-gutter'])
+  })
+
+  it('the real combatPanLimit for this tiny fixture is 0, so the pan rail itself renders nothing', () => {
+    // The direct, non-mocked check that band 3's gutter really is empty end-to-end, not just
+    // "whatever CombatPanRail decides to do with a stub". One skirmish, no supporters on either
+    // side — the smallest possible battle — comfortably fits the default viewport, so
+    // `combatPanLimit` is 0 and `CombatPanRail` (`limit <= 0`) returns `null` for real.
+    useCombatStore.getState().openCombat(battleState())
+    mount()
+    const gutter = document.querySelector('.hud-combat__pan-gutter')!
+    expect(gutter.children).toHaveLength(0)
   })
 
   it('band 3 carries its min-height floor (COMBAT_BATTLEFIELD_MIN_H_PX = 120)', () => {

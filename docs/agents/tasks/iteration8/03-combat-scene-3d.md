@@ -400,6 +400,30 @@ ground itself — the ground is the drop surface, and one surface cannot own two
 (this is exactly the collision `usePanZoom.ts` had to solve on the map by moving orbit onto the
 right button, and here there is no second button to spend).
 
+> ### CORRECTION (B.3 — `combatPan.ts` needed three more exports than the two-function sketch)
+>
+> The sketch above says `setCombatPanX` is "clamped to ±`combatPanLimit`" but that number is
+> computed nowhere near this module — it lives in `<CombatViewport>` (from the slot table's
+> `halfExtentX`) and is only ever handed to `<CombatPanRail limit={...}/>`. For the clamp to live
+> IN `combatPan.ts`, as this section requires ("the clamp lives here so no caller can push the
+> camera past the battlefield"), the module needs the limit as its own piece of state, not a
+> per-call argument every caller would have to thread through correctly. Shipped, `combatPan.ts`
+> also exports:
+>
+> ```ts
+> export function setCombatPanLimit(limit: number): void  // re-clamps the stored panX too
+> export function getCombatPanLimit(): number
+> export const PAN_KEY_STEP: number
+> export function panXAfterKey(current: number, direction: -1 | 1, limit: number): number
+> export function panXAfterDrag(startPanX: number, deltaClientX: number, trackWidthPx: number, limit: number): number
+> ```
+>
+> `CombatPanRail` calls `setCombatPanLimit` once per render of its own `limit` prop (which can
+> change mid-battle per §5.1's D.4 interaction) and feeds `panXAfterKey`/`panXAfterDrag`'s result
+> straight to `setCombatPanX`. The last two are pure and colocated precisely so `combatPan.test.ts`
+> can assert clamping, key steps and drag deltas without a DOM — doc 07 §5's own test-bar line for
+> this file.
+
 ---
 
 ## 6. What renders in the canvas

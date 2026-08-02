@@ -16,7 +16,7 @@
  *
  * | | Viewer (right, DEFENDER) | Opponent (left, ATTACKER) |
  * |---|---|---|
- * | Faction | Arcturus Mengsk / terran (matches the mock local player) | Tassadar / protoss |
+ * | Faction | Arcturus Mengsk / terran (matches the mock local player) | Aldaris / protoss (a real seeded opponent — see the CORRECTION below) |
  * | Units in the area | **5** (marine ×2, firebat, siegetank, wraith) | **3** (zealot ×2, dragoon) |
  * | ⇒ skirmishes | `min(5, 3)` = **3** — computed by `skirmishCount()`, **never hard-coded** | |
  * | Front line | 3 (one per row) | 3 (one per row) |
@@ -74,6 +74,21 @@
  * > This is not part of E.1's actual acceptance table (doc 07 §3), which never mentions an opponent
  * > supporter — only doc 06 §3.1's descriptive table and doc 07 §7's narrative script do.
  *
+ * > **CORRECTION (E.1, follow-up — the opponent player id).** The opponent was originally
+ * > `'tassadar'`, a real leader slug (`state/factions.ts`) that is nonetheless **not** seeded in
+ * > `engine/fixtures/playerView.ts`'s mock `players` list. B.6 and B.2 found the consequence live:
+ * > `CombatStagingArea`'s colour resolve and `CombatHeader`'s name resolve both go through
+ * > `owner -> gameStore.players.find(...)`, so an unseeded id degrades on every opponent tile
+ * > (`raceColor(unit.race)` instead of a real per-player colour, and the raw id string `"tassadar"`
+ * > instead of a display name) — correct, intentional fallback behaviour (doc 02 §2.2's own
+ * > CORRECTION documents it), but not what a reviewer should see driving the one demo this iteration
+ * > ships (doc 07 §9's definition of done: "real unit models and real card art"). The opponent is
+ * > now **`'aldaris'`** — `ALDARIS` in `engine/fixtures/playerView.ts` (protoss, `colorIndex: 1`,
+ * > `heroArt: '/assets/heroes/aldaris.png'`), a real seeded `PlayerSummary`. Protoss was kept (no
+ * > unit/race changes needed) specifically so this swap costs one constant, not a reshuffle of the
+ * > unit roster. The degrade paths above are unchanged and still correct — they are simply no longer
+ * > what this fixture exercises by default.
+ *
  * `exampleBattle.test.ts` asserts the invariants the RULES impose, which is cheap and catches a
  * fixture that would produce an *almost* right layout: `skirmishes.length === skirmishCount(...)`;
  * every unit appears **exactly once** across staging + front line + supporters (`CBT-BG-070`); every
@@ -83,9 +98,11 @@ import { cardId } from '../../../engine/types'
 import type { CombatState } from '../combatTypes'
 
 const VIEWER = 'arcturusmengsk' // matches the mock local player (engine/fixtures/playerView.ts)
-const OPPONENT = 'tassadar' // a real leader slug (state/factions.ts) not otherwise instantiated as
-// a PlayerId fixture elsewhere in this repo — following the same lowercase-slug convention
-// `playerId('arcturusmengsk')`/`playerId('aldaris')` already use.
+const OPPONENT = 'aldaris' // a REAL seeded opponent (`ALDARIS` in engine/fixtures/playerView.ts's
+// mock `players` list, protoss, colorIndex 1) — not an unseeded leader slug. See this file's
+// "follow-up" CORRECTION above for why that distinction matters: an id absent from `players`
+// degrades every opponent tile's colour/name in the live prototype, which is not what the one
+// demo this iteration ships should exercise by default.
 
 /** The default debug battle. `combatPanLimit === 0` for it (asserted in the test, guarded on
  *  A.3) — the whole battlefield fits, so no pan rail is shown. */

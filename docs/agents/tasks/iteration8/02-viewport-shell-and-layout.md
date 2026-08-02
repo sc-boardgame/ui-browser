@@ -92,6 +92,28 @@ tile.**
 A tile needs `{ unitDefId, race, color }`, all of which `CombatUnit` carries (doc 06 §1); the model
 resolves through `unitModelFor` and the colour through `state/palette.ts`'s `playerColor()`.
 
+> **CORRECTION (B.6).** `color` is not literally a `CombatUnit` field — `combatTypes.ts`'s
+> `CombatUnit` carries `id`/`owner`/`unitDefId`/`race`/`assist` only, no `color`. Resolving it needs
+> a second lookup: `owner` (a bare `PlayerId`) is cross-referenced against `gameStore.players`
+> (`PlayerSummary[]`) for its `colorIndex`, then `playerColor(colorIndex)` — the same
+> `owner -> gameStore.players.find(...)` bridge `CombatHands.tsx`'s `opponentPlayerId` already
+> crosses. This must degrade, not throw: `EXAMPLE_BATTLE`'s opponent (`'tassadar'`) is deliberately
+> **not** in the mock `players` fixture (doc 06 §3.1 only ever seeds the local player), so a real
+> prototype run reaches an unresolvable owner on every opponent tile. `CombatStagingArea.tsx` falls
+> back to `raceColor(unit.race)` (still `state/palette.ts`, still a real `playerColor()` index, never
+> a guessed hex) in that case. Any later milestone resolving a unit's colour (B.5's
+> `CombatUnitSlots`, C.1's card placements) needs the same two-step resolve-then-degrade, not a bare
+> `playerColor(unit.colorIndex)` that assumes a field which does not exist.
+>
+> **CORRECTION (E.1, follow-up).** `EXAMPLE_BATTLE`'s opponent is no longer `'tassadar'` — B.6 and
+> B.2 found this degrade path firing live on the one demo the iteration ships (raw id as the header
+> name, `raceColor` fallback instead of a real per-player colour), which doc 07 §9's definition of
+> done ("real unit models and real card art") means it shouldn't be doing by default. The opponent
+> is now `'aldaris'`, a real seeded `PlayerSummary` (`engine/fixtures/playerView.ts`), so
+> `gameStore.players.find(...)` resolves for it. **The degrade path documented above is unchanged
+> and still correct** — nothing here removes it, an unseeded/unknown owner must still fall back
+> exactly as described — it is simply no longer what `EXAMPLE_BATTLE` itself exercises.
+
 | | Left panel (opponent) | Right panel (viewer) |
 |---|---|---|
 | Contents | `selectStaging(state, 'opponent')` | `selectStaging(state, 'viewer')` |

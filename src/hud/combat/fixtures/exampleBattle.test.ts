@@ -10,6 +10,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CardId } from '../../../engine/types'
 import { mockCatalog } from '../../../engine/fixtures/catalog'
+import { mockPlayerView } from '../../../engine/fixtures/playerView'
 import { skirmishCount, sideOfUnit, supportersBySide } from '../../../state/combatModel'
 import {
   combatCameraDistance,
@@ -77,6 +78,12 @@ describe.each<[string, CombatState]>([
       expect(unit, `unit "${id}" must exist in state.units`).toBeDefined()
       expect([state.attacker, state.defender]).toContain(unit.owner)
     }
+  })
+
+  it('attacker and defender player ids both resolve in the mock players fixture (so B.6/B.2/C.4 render real colour, name and leader art, not a degraded fallback)', () => {
+    const seededIds = mockPlayerView.players.map((p) => p.id as string)
+    expect(seededIds).toContain(state.attacker)
+    expect(seededIds).toContain(state.defender)
   })
 
   it('skirmishes.length === skirmishCount(attackerUnits, defenderUnits) — computed, not a literal', () => {

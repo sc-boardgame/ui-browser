@@ -1,13 +1,81 @@
 /*
  * CombatModulesStrip.css — band 4's "Active Modules" strip (doc 05 §5).
  *
- * ⚠ WAVE-0 SKELETON — deliberately empty. Milestone C.4 owns this file and fills it in.
+ * Milestone C.4. `.hud-combat__band--modules` (`CombatViewport.css`, B.1) already fixes the band's
+ * OWN height via `flex: 0 0 auto; flex-basis: var(--combat-modules-h)` — this file never touches
+ * that band container, only what B.1's composition point (`CombatChrome.tsx`) mounts inside it.
+ * `.hud-combat-modules` therefore fills its half of the row (`max-height: 100%`, `overflow: hidden`)
+ * rather than sizing itself — a long module list scrolls internally rather than growing band 4,
+ * the same "internal scroll, never grow the band" rule band 2/5 follow.
  *
- * A horizontal flex row: a small label plus the module `<img>`s. A side with no modules renders
- * the label and NOTHING else — not a placeholder tile, not "None". Band 4 keeps its height either
- * way so bands 3 and 5 don't shift.
+ * A left-aligned label above a horizontal icon row, matching the Figma (`Active Modules` sits over
+ * one small icon on each side, both flush to that side's own left edge — the strip does not mirror
+ * between the two sides the way the hand fan does; handedness comes entirely from `CombatChrome`'s
+ * DOM order + `justify-content: space-between` on the band, not from anything in here).
+ *
+ * A side with no modules renders `.hud-combat-modules__label` and NOTHING else — no
+ * `.hud-combat-modules__row` is even in the DOM (`CombatModulesStrip.tsx`'s own `modules.length > 0`
+ * guard) — so there is no empty row to accidentally style into a placeholder.
  *
  * The row is also the extension point for the ask's "and similar" (technologies in play,
- * whole-battle bonuses): a second row appends without a layout change. No speculative slot is
- * reserved.
+ * whole-battle bonuses): a second `.hud-combat-modules__row`-shaped block appends below this one
+ * without a layout change. No speculative slot is reserved.
  */
+
+.hud-combat-modules {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 6px;
+  max-height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  color: #cfd6e4;
+}
+
+.hud-combat-modules__label {
+  flex: 0 0 auto;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #7b8394;
+  white-space: nowrap;
+}
+
+.hud-combat-modules__row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.hud-combat-modules__icon {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hud-combat-modules__img {
+  display: block;
+  height: min(6vh, 48px);
+  width: auto;
+  max-width: 64px;
+  object-fit: contain;
+  border-radius: var(--radius-sm, 2px);
+}
+
+.hud-combat-modules__fallback {
+  display: inline-block;
+  padding: 3px 8px;
+  border: 1px solid #7b8394;
+  border-radius: var(--radius-sm, 2px);
+  font-size: 0.65rem;
+  white-space: nowrap;
+  color: #cfd6e4;
+}

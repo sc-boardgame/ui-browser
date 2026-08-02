@@ -1,36 +1,235 @@
 /**
  * CombatHeader — band 1: back button, both player names, the centred title (doc 02 §4).
  *
- * ⚠ **Wave-0 SKELETON — renders `null`.** Milestone **B.2** owns this file.
+ * Milestone **B.2**. Renders straight off `useCombatStore`/`useGameStore` — **no props** (doc 02
+ * §4's own contract: the back button calls `useCombatStore.getState().close()` directly, so
+ * threading an `onBack` through `<CombatChrome>` would buy nothing; `<Modal>`'s own `×` calls the
+ * same action — one action, not two).
  *
  * ```
  * ┌──────────────────────────────────────────────────────────────────────────┐
- * │ [←]  Player 1            Combat — Tarsonis Area 2            Player 2     │
- * │                        [PLACEHOLDER background]                           │
+ * │ [←]  Player 1                Combat — Tarsonis Area 1               Player 2 │
+ * │                              [PLACEHOLDER]                                │
  * └──────────────────────────────────────────────────────────────────────────┘
  * ```
  *
- * A three-column CSS grid (`auto 1fr auto`) with the title **absolutely centred**, so an unusually
- * long player name can't shift it off-centre. Long names truncate with an ellipsis plus a `title`
- * attribute (doc 02 §7).
+ * ## Centring the title (doc 02 §4's layout rule)
  *
- * | Element | Source | Absent-data behaviour |
- * |---|---|---|
- * | Back button | — | always present |
- * | Left name | opponent's `PlayerState.name` | → player id → `"Opponent"` |
- * | Title | `combatTitle(planetName, areaIndex)` | unresolvable planet → `"Combat"` alone, **never** `"Combat — undefined"` |
- * | Right name | viewer's `PlayerState.name` | → `"You"` |
- * | `[PLACEHOLDER]` badge | constant | present for as long as `<CombatBackdrop>` has no `textureUrl` (README D5) — the repo's standing honesty convention |
+ * A `space-between` flex row (or an `auto 1fr auto` grid with the middle column merely
+ * text-aligned) both shift the visual centre whenever the two side widths differ — exactly the
+ * "long opponent name on the left" case `EXAMPLE_BATTLE`'s viewer-is-DEFENDER fixture is chosen to
+ * stress. Instead the title is taken OUT of that flow entirely: the header root is
+ * `position: relative`, back-button+left-name and the right-name sit in normal flex flow, and the
+ * title is a sibling with `position: absolute; left: 50%; transform: translate(-50%, -50%)` — its
+ * centre is always the container's own centre, independent of either name's width.
+ * `CombatHeader.test.tsx` asserts this structurally (the title's own inline `left`/`transform`,
+ * unchanged between a short-name and a very-long-name render) rather than by pixel measurement,
+ * which jsdom cannot do anyway (no real layout engine).
  *
- * **No props.** The back button calls `useCombatStore.getState().close()` directly: doc 02 §4.1's
- * exit path *is* `combatStore.close()` and nothing else, so threading an `onBack` through
- * `<CombatChrome>` would buy nothing. `<Modal>`'s own `×` calls the same action — one action, not
- * two.
+ * ## Absent-data behaviour (doc 02 §4's table, implemented row for row)
+ *
+ * | Element | Source | Fallback chain | Never renders |
+ * |---|---|---|---|
+ * | Back button | — | always present | — |
+ * | Left name (opponent) | `PlayerSummary.name` via `gameStore.players`, looked up by the opponent's PlayerId (`combatModel.viewerBattleSide`'s spectator rule, mirrored from `CombatHands.tsx`'s own local `opponentPlayerId`) | resolved name → the raw player id → `"Opponent"` | `"undefined"`/`"null"` |
+ * | Title | `combatTitle(planetName, areaIndex)` (`combatLayout.ts`, A.4) | `planetName` = `catalog.planetsMeta[planetId(state.planetId)]?.name`; `null`/empty/whitespace-only → `"Combat"` alone | `"Combat — undefined"` |
+ * | Right name (viewer) | `PlayerSummary.name` via `gameStore.players`, looked up by `state.viewer` | resolved name → `"You"` (deliberately NO id fallback here, unlike the opponent) | `"undefined"`/`"null"` |
+ * | `[PLACEHOLDER]` badge | constant | always rendered — `<CombatBackdrop>` never passes a `textureUrl` this iteration (README D5); the badge is the prototype's whole honesty story, not a runtime toggle on a prop this "no props" component doesn't receive | — |
+ *
+ * ## Player names: reused resolution path
+ *
+ * `gameStore.players` (a `PlayerSummary[]`) looked up by id is the SAME path `CombatHands.tsx`
+ * already uses for the opponent's card-back art (`useGameStore((s) => s.players.find((p) => p.id
+ * === opponentId))`), and `combatModel.viewerBattleSide`'s spectator fallback (attacker-on-the-right
+ * when the viewer is neither attacker nor defender) is copied verbatim from that same file's local
+ * `opponentPlayerId` helper — `combatModel.ts` (A.1) exports no player-id resolver of its own, only
+ * `viewerBattleSide`, so every consumer re-derives this two-line function locally.
+ *
+ * ## Tint
  *
  * The header is tinted with the **viewer's faction accent** (`--faction-accent`, kept in sync
  * globally by `hud/useFactionTheme.ts`'s `<FactionTheme/>`), *not* the orange of the Figma mock —
- * that orange is placeholder chrome and the repo has one accent system already.
+ * that orange is placeholder chrome and the repo has one accent system already. Set as this
+ * component's own root background (falling back to `--panel-accent` then a literal teal so a jsdom
+ * test with no `<FactionTheme/>` mounted still renders something), not on `.hud-combat__band--header`
+ * — B.1 owns that band container's CSS and this milestone must not edit `CombatViewport.css`.
  */
+import type { CSSProperties } from 'react'
+import { planetId } from '../../engine/types'
+import type { PlayerSummary } from '../../engine/types'
+import { useCombatStore } from '../../state/combatStore'
+import { useGameStore } from '../../state/gameStore'
+import { viewerBattleSide } from '../../state/combatModel'
+import { combatTitle } from './combatLayout'
+import type { CombatState } from './combatTypes'
+
+/**
+ * The opponent's `PlayerId` — the one bridge from `combatStore`'s attacker/defender axis to
+ * `gameStore.players` needed to look up their display name. Mirrors `CombatHands.tsx`'s own local
+ * `opponentPlayerId` exactly (a spectator sees the ATTACKER on the right/viewer side, so the
+ * opponent — left — is the DEFENDER): `combatModel.ts` exports no player-id resolver, only
+ * `viewerBattleSide`, so this two-line derivation is re-authored per consumer on purpose.
+ */
+function opponentPlayerId(s: CombatState): string {
+  const rightSide = viewerBattleSide(s) ?? 'ATTACKER'
+  return rightSide === 'ATTACKER' ? s.defender : s.attacker
+}
+
+/** Left header name (doc 02 §4's table): resolved `PlayerSummary.name` → the raw player id →
+ *  `"Opponent"`. A blank/whitespace-only stored name is treated as absent, same discipline
+ *  `combatTitle` uses for the planet name. */
+function opponentDisplayName(id: string, players: readonly PlayerSummary[]): string {
+  const name = players.find((p) => p.id === id)?.name?.trim()
+  if (name) return name
+  if (id) return id
+  return 'Opponent'
+}
+
+/** Right header name (doc 02 §4's table): resolved `PlayerSummary.name` → `"You"`. Deliberately no
+ *  id fallback — the viewer is always "you", never a raw id string. */
+function viewerDisplayName(id: string, players: readonly PlayerSummary[]): string {
+  const name = players.find((p) => p.id === id)?.name?.trim()
+  return name || 'You'
+}
+
+const HEADER_STYLE: CSSProperties = {
+  position: 'relative',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  width: '100%',
+  height: '100%',
+  boxSizing: 'border-box',
+  padding: '0 16px',
+  background: 'var(--faction-accent, var(--panel-accent, #3ad0b0))',
+  color: '#fff',
+  overflow: 'hidden',
+}
+
+const SIDE_GROUP_STYLE: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 'var(--space-2, 8px)',
+  minWidth: 0,
+  flex: '0 1 auto',
+}
+
+const BACK_BUTTON_STYLE: CSSProperties = {
+  flex: '0 0 auto',
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  width: 32,
+  height: 32,
+  border: 'none',
+  borderRadius: 6,
+  background: 'rgba(0, 0, 0, 0.25)',
+  color: 'inherit',
+  fontSize: 18,
+  lineHeight: 1,
+  cursor: 'pointer',
+  padding: 0,
+}
+
+const NAME_STYLE: CSSProperties = {
+  fontSize: 16,
+  fontWeight: 600,
+  whiteSpace: 'nowrap',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  maxWidth: '32vw',
+  minWidth: 0,
+}
+
+/** The title's centring rule, in full (see this file's own header for why): taken out of flow
+ *  entirely and pinned to the header root's own centre, independent of either name's width. */
+const TITLE_STYLE: CSSProperties = {
+  position: 'absolute',
+  left: '50%',
+  top: '50%',
+  transform: 'translate(-50%, -50%)',
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  gap: 2,
+  textAlign: 'center',
+  pointerEvents: 'none',
+  maxWidth: '40vw',
+}
+
+const TITLE_TEXT_STYLE: CSSProperties = {
+  fontSize: 18,
+  fontWeight: 700,
+  whiteSpace: 'nowrap',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  maxWidth: '100%',
+}
+
+const BADGE_STYLE: CSSProperties = {
+  fontSize: 10,
+  fontWeight: 600,
+  letterSpacing: '0.05em',
+  opacity: 0.75,
+}
+
+function handleBack(): void {
+  useCombatStore.getState().close()
+}
+
 export function CombatHeader() {
-  return null
+  const rawPlanetId = useCombatStore((s) => s.planetId)
+  const areaIndex = useCombatStore((s) => s.areaIndex)
+  const viewerId = useCombatStore((s) => s.viewer)
+  const opponentId = useCombatStore((s) => opponentPlayerId(s))
+
+  // Plain field reads, not selectors that allocate — the H3 discipline (doc 08 §5.1): `players` and
+  // `planetsMeta` are only ever replaced wholesale by `gameStore.seed()`, never rebuilt per render.
+  const players = useGameStore((s) => s.players)
+  const planetsMeta = useGameStore((s) => s.catalog.planetsMeta)
+
+  const leftName = opponentDisplayName(opponentId, players)
+  const rightName = viewerDisplayName(viewerId, players)
+  const planetName = planetsMeta[planetId(rawPlanetId)]?.name ?? null
+  const title = combatTitle(planetName, areaIndex)
+
+  return (
+    <div className="hud-combat-header" style={HEADER_STYLE}>
+      <div className="hud-combat-header__side hud-combat-header__side--left" style={SIDE_GROUP_STYLE}>
+        <button
+          type="button"
+          className="hud-combat-header__back"
+          aria-label="Back to map"
+          onClick={handleBack}
+          style={BACK_BUTTON_STYLE}
+        >
+          ←
+        </button>
+        <span
+          className="hud-combat-header__name hud-combat-header__name--opponent"
+          style={NAME_STYLE}
+          title={leftName}
+        >
+          {leftName}
+        </span>
+      </div>
+
+      <div className="hud-combat-header__title" style={TITLE_STYLE}>
+        <span className="hud-combat-header__title-text" style={TITLE_TEXT_STYLE} title={title}>
+          {title}
+        </span>
+        <span className="hud-combat-header__placeholder-badge" style={BADGE_STYLE}>
+          [PLACEHOLDER]
+        </span>
+      </div>
+
+      <span
+        className="hud-combat-header__name hud-combat-header__name--viewer"
+        style={NAME_STYLE}
+        title={rightName}
+      >
+        {rightName}
+      </span>
+    </div>
+  )
 }

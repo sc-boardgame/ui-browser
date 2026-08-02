@@ -232,6 +232,18 @@ Why each choice:
 > everything else in that script holds. Note this is **not** part of E.1's acceptance table (doc 07
 > §3), which never names an opponent supporter — only this table and doc 07 §7's prose do.
 
+> **CORRECTION (E.1, follow-up — the opponent's identity).** This table's "Faction" row names
+> Tassadar as the opponent. `exampleBattle.ts` originally used `'tassadar'` (a real leader slug,
+> `state/factions.ts`) as the opponent's `PlayerId`, but that id is **not** seeded in
+> `engine/fixtures/playerView.ts`'s mock `players` list — only `arcturusmengsk`, `aldaris`,
+> `queenofblades` and `jimraynor` are. B.6 and B.2 found the live consequence: every downstream
+> `owner -> gameStore.players.find(...)` resolve (staging-tile colour, header name, C.4's
+> module-art leader) silently degrades to its fallback for an unseeded id — correct behaviour, but
+> not what this iteration's one demo should exercise by default (doc 07 §9: "real unit models and
+> real card art"). The opponent is now **`'aldaris'`** (protoss, `colorIndex: 1`), a real seeded
+> `PlayerSummary` — so read every "Tassadar" in this doc as historical; the shipped fixture's
+> opponent is Aldaris. Protoss was kept, so no unit id in this table changed.
+
 ### 3.2 Two fixtures, not one
 
 A second export, `EXAMPLE_BATTLE_WIDE`, with **four** supporters stacked in one viewer row. Its only
