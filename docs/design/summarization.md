@@ -354,10 +354,11 @@ drag-and-drop with its own controller (joining neither `live/cameraRegistry.ts` 
 registering with either would only risk redirecting the map's own drops), a `TopBar` debug menu (two
 example fixtures), and an x-axis pan rail for an overlong row. Built exactly like `src/hud/build/**`
 once was: client-local, no `BattleFrame` projected, no battle command submitted, nothing enforced
-beyond a layout constraint (a drag can only land where a slot exists). A live smoke run — the only
-one this feature ever got — found three real defects: the nearest row's units clipped at the feet
-because the camera fit had been solved against a plan doc's assumed band proportions rather than the
-shipped CSS's actual, viewport-height-dependent ones; a placed card rendered as an edge-on sliver
+beyond a layout constraint (a drag can only land where a slot exists). An automated live smoke run —
+the only automated one this feature ever got — found three real defects: the nearest row's units
+clipped at the feet because the camera fit had been solved against a plan doc's assumed band
+proportions rather than the shipped CSS's actual, viewport-height-dependent ones; a placed card
+rendered as an edge-on sliver
 because it silently ignored its own slot's width constant; and the console panel's z-index tier let
 the combat modal render on top of it. All three fixed; closed at **198 files / 3881 tests**,
 `npm run build`/`lint` clean (`test-audit.md`: 27 of ~29 acceptance lines ASSERTED, one WEAK — the
@@ -392,18 +393,43 @@ mode, imports forbidden to `hud/**` by the import-boundary test, explicitly excl
 instead. Landed at **205 files / 4175 tests** (re-measured for this closing pass — matches the
 number already carried in the iteration's own plan README); `npm run build`/`lint` clean. Full
 as-built reference: [`ui-design/15-combat-viewport.md`](./ui-design/15-combat-viewport.md); the full
-deviation ledger (nine high-value items plus the complete `CORRECTION`-block catalogue) is
+deviation ledger (ten high-value items plus the complete `CORRECTION`-block catalogue) is
 [`../agents/tasks/iteration8/08-deviations.md`](../agents/tasks/iteration8/08-deviations.md).
 
-**Not verified live, stated plainly**: exactly one smoke run happened for this feature, early,
-against part one only, before the maintainer asked for smoke runs on it to stop — and even that
-run's three fixes were never re-confirmed against a fresh screenshot. **No live run at all covers
-part two.** The entire six-turn flow, the confirm bar, the card preview, units actually facing each
-other, cards lying flat and spinning in-plane, the full-bleed background, and the floating
-(no-background) hands/modules bands are verified by unit tests and arithmetic only — none of it has
-been seen rendered together in a running browser. A live acceptance pass (the part-one live-
-verification script, extended to walk all six turns) is outstanding and is the highest-value next
-step for this feature.
+**One automated live smoke run happened for this feature, early, against part one only**, before the
+maintainer asked for smoke runs on it to stop. It found and fixed three real defects: the nearest
+skirmish row's unit models clipping at the feet, a placed card rendering as an edge-on sliver because
+it silently ignored its own slot's width constant, and the console panel's z-index tier letting the
+combat modal render on top of it. All three fixed; **none of the three fixes was ever re-confirmed
+against a fresh screenshot.**
+
+**Automated smoke runs stopped there, at the maintainer's request — but that did not mean the flow
+rework shipped unseen.** The maintainer looked at the running app directly and reported: "The card
+slots for friendly combat cards are still vertical!" Item 3 (facing/`cardSpin`) had rotated the
+*filled* card but left `EmptyCardOutline` — and the drop-hit-test footprint — portrait; the defect
+read as friendly-side-only because a viewer's empty slot renders that unrotated outline while an
+opponent's empty slot renders an already-rotated card **back** (the honesty rule). Fixed in `fce4189`:
+both the outline and the filled card now build from one shared local rectangle and an identical
+rotation wrapper, with a cross-check test proving they can't drift apart again; a related
+battlefield-extent undercount (0.163 world units, found while fixing) and three test-audit gaps — most
+notably `COMBAT_UNIT_FACING` having been asserted **against itself** — were closed in the same pass.
+Test count after: **205 files / 4184 tests**. Full account:
+[`ui-design/15-combat-viewport.md`](./ui-design/15-combat-viewport.md) §15.9 and
+[`../agents/tasks/iteration8/08-deviations.md`](../agents/tasks/iteration8/08-deviations.md) §1.10.
+
+**What remains unverified by eye**: the six-turn flow itself, the confirm bar, the card preview, unit
+facing, the full-bleed background, the floating (no-background) hands/modules bands, and the three
+part-one fixes above — none of it has been seen rendered together in a running browser. A live
+acceptance pass (the part-one live-verification script, extended to walk all six turns) is outstanding
+and is the highest-value next step for this feature.
+
+**This is the third iteration in this repo where a live check caught something the fully-green test
+suite could not** — Iteration 4's live end-to-end run against a real server (above: a `flow.stack`
+inversion and an id-space split, both invisible to every unit test) and Iteration 7's live-play rework
+after the repo owner played the merged build (above: two rendering-defect fixes) are the other two.
+The specific mechanism worth generalizing here: a test that pins one property of a pair (the outline
+and the filled card share a *width*) while leaving the property that actually broke (they share an
+*orientation*) unasserted stays green right through exactly this kind of defect.
 
 ## What this project is
 

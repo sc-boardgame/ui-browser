@@ -20,7 +20,7 @@ Iteration 7's 170-files/3433-tests baseline, following
   background, cards lifted off the ground, the grey bottom bar removed so hands/modules float, only
   `AIR_SUPPORT` modules shown, and a confirm button bar.
 
-Measured on `iteration8` at this writing: **205 test files / 4175 tests**, `npm run build` exit 0,
+Measured on `iteration8` at this writing: **205 test files / 4184 tests**, `npm run build` exit 0,
 `npm run lint` silent (re-measured for this document — see
 [`summarization.md`](../summarization.md)). Nothing under `src/live/**` or `src/scene/**` changed
 for this feature except two extractions named in the plan's doc 07 §2; the combat viewport shares
@@ -549,10 +549,10 @@ clarifying header comment (§15.9); `src/hud/common/CardEnlargedOverlay.tsx` gai
 
 ---
 
-### 15.9 Verification status — what is proven, and what has never been rendered
+### 15.9 Verification status — what has been checked live, and what has not
 
-**One live smoke run happened, early, against part one only**, before the maintainer asked for
-smoke runs to stop for this feature. It found and fixed three real defects: the nearest skirmish
+**One automated live smoke run happened, early, against part one only**, before the maintainer asked
+for smoke runs to stop for this feature. It found and fixed three real defects: the nearest skirmish
 row's unit models clipped at the feet against a camera fit solved against a plan-doc's *stated* band
 proportions rather than the shipped CSS's *actual*, viewport-height-dependent ones (§15.1); a placed
 card rendered as an 83×20px edge-on sliver because `CombatCardSlots.tsx` passed `<CardMarker>` only
@@ -561,12 +561,45 @@ unrelated private constant, so an empty slot outline and a filled slot were diff
 drop hit-test matched neither; and the console panel's z-index tier let the combat modal render on
 top of it (§15.1). **All three fixes were never visually re-confirmed against a fresh screenshot.**
 
-**No live run at all covers part two.** The maintainer's own direction was to stop running smoke
-passes on this feature. Everything the flow rework shipped — the entire six-turn phase machine, the
-confirm/status bar, the card preview, units actually facing each other, cards lying flat and
-spinning in-plane, the full-bleed background, cards lifted off the ground, the floating (no
-background) hands/modules bands — is **verified by unit tests and arithmetic only. None of it has
-been seen rendered together in a browser.**
+**Automated smoke runs were stopped at that point, at the maintainer's request — but part two did
+not ship unseen.** The maintainer looked at the running app and reported: *"The card slots for
+friendly combat cards are still vertical!"* That is a live check, performed by the maintainer's own
+eyes rather than an automated script, and it found a real defect the fully-green 4175-test suite had
+missed outright. Fixed in `fce4189`:
+
+- Item 3 (§1.6 of the deviations ledger) rotated the *filled* card via an outer `cardSpin` group, but
+  `EmptyCardOutline` still rendered straight from `slot.half`, unrotated. Because the wave-2 fixture
+  starts with nothing placed (item 1), a viewer slot with nothing in it renders an empty outline —
+  which went through the unrotated path — while an opponent slot with nothing in it renders a card
+  **back** instead (the honesty rule), which *was* already rotated correctly. That is precisely why
+  the defect was visible on the friendly side only.
+- `combatSceneLayout.ts`'s `cardHalf` was still `[CARD_W/2, CARD_W*CARD_ASPECT/2]` — portrait — so
+  the drop hit-test footprint disagreed with the rendered (rotated) card.
+- Found while fixing, not reported by the maintainer: `sideHalfExtentX` added `CARD_W/2` to reach a
+  reinforcement card's outer edge — correct for a portrait card, wrong by 0.163 world units for a
+  landscape one, understating the battlefield extent that feeds the pan limit and the backdrop width.
+
+**Why the suite missed it**: the existing guard asserted the outline and the filled card share the
+same *width*, never the same *orientation* — a test that pins one property of a pair while leaving
+the property that actually broke unasserted stays green right through exactly this kind of defect.
+
+**The fix**: both the outline and the filled card now build their local rectangle from one shared
+`CARD_LOCAL_HALF` (`combatCardGeometry.ts`) and wrap it in an identical `cardSpin` group, with a
+cross-check test proving the swapped `cardHalf` constant equals a real slot table's `half` exactly,
+so the two cannot drift apart again. `CARD_PITCH` was checked and deliberately not grown (a landscape
+card is 0.9256 world units wide against a 0.96 pitch, leaving 0.034 — thin but genuinely positive).
+H7's freeze on the camera/geometry constants was lifted narrowly for the X-axis card footprint only;
+the five camera constants and `ROW_PITCH` are untouched. The same commit closed three test-audit
+gaps, the most significant being that `COMBAT_UNIT_FACING` was asserted **against itself** — a sign
+flip would have passed every assertion, and that sign is the entire content of item 2.
+
+**What remains unverified by eye.** The maintainer's check was a spot report on one visible symptom,
+not a walkthrough of the feature — it confirms the reported defect is fixed, nothing more. Still
+never seen rendered together in a browser: the six-turn flow itself (all four phases, both
+confirm-twice attacker turns, the hot-seat handoff), the confirm/status bar, the card preview, units
+actually facing each other, the full-bleed background, the floating (no-background) hands/modules
+bands, and — still — the three part-one fixes above, none of which has ever been re-confirmed against
+a fresh screenshot either.
 
 **Two known, accepted, cosmetic defects, both deliberately shipped rather than silently patched
 over:**
@@ -586,6 +619,15 @@ over:**
 
 **Outstanding, and the highest-value next step for this feature**: a live acceptance pass — the
 existing part-one live-verification script (`docs/agents/tasks/iteration8/07-milestones-testing-
-acceptance.md` §7), extended to walk all six turns of part two — has not been run. Everything above
-that is "verified by tests and arithmetic only" is a candidate for a real defect that only a running
-browser would show, exactly as the three part-one fixes above were found.
+acceptance.md` §7), extended to walk all six turns of part two — has not been run. The maintainer's
+spot check already demonstrates the value of doing this properly: one untargeted look at the running
+app found a defect a 4175-test green suite had missed outright. Everything above that is "verified by
+tests and arithmetic only" is a candidate for the same kind of finding.
+
+**The pattern, stated once more.** This is the third iteration in this repo where a live check —
+here, the maintainer's own eyes on the running app, not an automated script — caught a defect the
+entire green test suite could not; Iteration 4's live end-to-end run and Iteration 7's post-playtest
+rework are the other two (see [`summarization.md`](../summarization.md)). The specific mechanism here
+is worth generalizing beyond this one bug: a test that pins one property of a pair (the outline and
+the filled card share a *width*) while leaving the property that actually broke (they share an
+*orientation*) unasserted will pass every run right up until someone looks at the screen.

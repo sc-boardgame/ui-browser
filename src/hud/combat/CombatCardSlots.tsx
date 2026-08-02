@@ -11,19 +11,28 @@
  *
  * | State | Renders | When |
  * |---|---|---|
- * | **Empty** | a dashed ground outline at the slot's footprint | `standard === null` **and** this is the viewer's own side |
+ * | **Empty** | a dashed ground outline at the slot's footprint | `standard === null` and (this is the viewer's own side, or the state is not redactable) |
  * | **Face-up** | `<CardMarker textureUrl={art} />` with the real face | the id resolves, and it is the viewer's side or `faceUp` |
- * | **Hidden** | `<CardMarker textureUrl={cardBackArt} />` — a card **back** | opponent's side, not face-up |
+ * | **Hidden** | `<CardMarker textureUrl={cardBackArt} />` — a card **back** | opponent's side, not face-up (always, when redactable; only once placed, when not) |
  *
  * ## ⭐ The honesty rule (doc 05 §3, doc 01 §5) — pinned in `combatCardFace.test.ts`, exercised
  * ## end-to-end here in `CombatCardSlots.test.tsx`
  *
- * `PlayerView.of`'s `withoutHiddenBattleCards` redacts opposing sides' card ids to `null`, so on the
- * opponent's side `standard === null` is **ambiguous** between *not yet placed* and *placed but
- * hidden*. Rendering an empty outline there would be a lie half the time. **On the opponent's side,
- * a card slot always renders a card back, never an empty outline.** A back is honest under both
- * readings. This costs nothing in the prototype (the fixture places every card) and is exactly
- * right the moment part two projects a real frame.
+ * `PlayerView.of`'s `withoutHiddenBattleCards` redacts opposing sides' card ids to `null`, so on a
+ * REDACTABLE (wire-sourced) state, the opponent's side `standard === null` is **ambiguous** between
+ * *not yet placed* and *placed but hidden*. Rendering an empty outline there would be a lie half the
+ * time, so on that side a card slot always renders a card back, never an empty outline — a back is
+ * honest under both readings.
+ *
+ * > **CORRECTION (Iteration 8, defect fix — "attacker combat cards are already placed for some
+ * > reason").** That premise — the state MIGHT have been redacted — does not hold for the
+ * > prototype's `CombatState`, which is client-local and complete (no server, hot seat). Applying the
+ * > wire rule there anyway meant every unplaced opponent slot rendered a card back, which read as
+ * > "already placed." `combatCardFace()` now takes an explicit `redactable` parameter rather than
+ * > assuming it from `side`; this file derives it as `redactable = !COMBAT_HOTSEAT`
+ * > (`combatTypes.ts`), so today (`COMBAT_HOTSEAT === true`) an unplaced slot is a genuine empty
+ * > outline on BOTH sides, and part two (`COMBAT_HOTSEAT === false`) gets back the exact rule
+ * > described above, unchanged. See `combatCardFace.ts`'s own header for the full argument.
  *
  * ## ⚠ CORRECTION (live smoke run + geometry retune — doc 03 §3.1's "CORRECTION 3")
  *
@@ -126,6 +135,29 @@
  * **The code and the measurement win**; see this file's own `CORRECTION` in
  * `docs/agents/tasks/iteration8/10-milestones-wave-2.md` for the doc-side fix.
  *
+ * ## ⚠⚠⚠ CORRECTION (Iteration 8, defect fix — "all cards need to be rotated 180 degrees") —
+ * ## supersedes the sign in the four paragraphs above
+ *
+ * The geometry-only measurement above was self-consistent, and is kept in place rather than deleted
+ * because the METHOD it demonstrates (build the real nested-group transform, read where a local axis
+ * lands in world space) is still the right way to verify a rotation — it just measured the wrong
+ * thing. It tracked where the quad's local **geometric** +Y axis lands, not which way the **printed
+ * card art** faces once textured; those two only coincide if the texture is mapped the way the
+ * measurement assumed, and the maintainer's live look at the running app shows it is not: every card
+ * renders upside down under `θ = -sideSign(side) * π/2`.
+ *
+ * A 180° correction is always a sign flip, and that is the whole fix: `cardSpin(side)` (this file
+ * imports it from `combatCardGeometry.ts`, which owns the change and its own header CORRECTION) is
+ * now `+sideSign(side) * Math.PI / 2`, i.e. `cardSpin('viewer') === +Math.PI / 2`, `cardSpin('opponent')
+ * === -Math.PI / 2` — every value above with the OLD sign is superseded by this block; do not
+ * "correct" `combatCardGeometry.ts`'s literal back to match the stale prose above.
+ *
+ * ⚠ Nothing else about H8's shape changes: the outer-wrapper-carries-the-spin structure, `CardMarker`
+ * receiving neither `position` nor `rotationY`, and — because a 180° turn does not change a
+ * rectangle's footprint — `CARD_LOCAL_HALF` (`combatCardGeometry.ts`) and the frozen
+ * `combatSceneLayout.ts`'s `cardHalf`/`sideHalfExtentX` are all unchanged. Only the sign this file's
+ * wrapper `<group rotation={[0, cardSpin(side), 0]}>` reads moves.
+ *
  * `CardMarker` receives no `position` and no `rotationY` from any call site below: both are the
  * wrapper's job now.
  *
@@ -162,6 +194,7 @@ import { CardMarker } from '../common/CardMarker'
 import { combatCardFace } from './combatCardFace'
 import { useCombatCardPreviewStore } from './combatCardPreviewStore'
 import { CARD_LOCAL_HALF, CARD_PLANE_LIFT, cardSpin } from './combatCardGeometry'
+import { COMBAT_HOTSEAT } from './combatTypes'
 import type {
   CombatBattleSide,
   CombatCardPlacement,
@@ -373,7 +406,13 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
 
         const placement = cardsBySide(rightBattleSide, skirmish)[slot.side]
         const slotCardId = slot.kind === 'standardCard' ? placement.standard : placement.reinforcement
-        const face = combatCardFace(slot.side, slotCardId, placement.faceUp)
+        // The honesty rule's premise (combatCardFace.ts's header CORRECTION): `COMBAT_HOTSEAT` true
+        // means this state is the prototype's complete, client-local `CombatState` — not redactable,
+        // so `null` unambiguously means "not placed" on EITHER side. Part two flips `COMBAT_HOTSEAT`
+        // to `false`, which flips `redactable` to `true` at exactly the moment a real server can
+        // redact the opponent's card ids.
+        const redactable = !COMBAT_HOTSEAT
+        const face = combatCardFace(slot.side, slotCardId, placement.faceUp, redactable)
 
         if (face === 'empty') {
           return <EmptyCardOutline key={slot.id} position={slot.position} side={slot.side} />

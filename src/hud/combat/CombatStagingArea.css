@@ -1,6 +1,39 @@
 /*
  * CombatStagingArea.css — band 2's two dark panels (doc 02 §2.2).
  *
+ * [Visual-alignment pass — maintainer ask: "get the design of the staging area more inline with our
+ * 'build menu' staging area"] The build flow's own tiles (`hud/build/ModelTile.tsx`'s
+ * `.build-model-tile*`, `BuildOverlay.css`) and the Setup staging strip (`.setup-staging__tile*`,
+ * `SetupStaging.css`) both give an individual tile real chrome — a faint background, a hairline
+ * border, a rounded corner, a hover highlight — and give their panel the SAME teal-tinted border
+ * every `<Modal>` in this repo carries (`Modal.css`'s `.hud-modal`: `border: 1px solid rgba(58, 208,
+ * 176, 0.35)`). This file's tiles and panel had neither — a flat, chrome-less look that read as a
+ * different design system from every other staging surface. Brought into line below:
+ *  - `.hud-combat-staging` gains the same teal border every `<Modal>` carries (this panel is a plain
+ *    `<div>`, not a `<Modal>`, so it never got Modal.css's border for free) and its radius is now the
+ *    SAME token (`var(--radius-md)`) instead of a bare `6px` literal that happened to match.
+ *  - `.hud-combat-staging__tile` gains `.build-model-tile`'s exact background/border/radius recipe,
+ *    plus a hover highlight — SCOPED to a `--draggable` modifier (added by `CombatStagingArea.tsx`
+ *    only when `canDragUnit` says yes) so a non-actionable tile never shows a grab cursor or hover
+ *    tint it can't back up. `.build-model-tile--locked` draws the same distinction the other way
+ *    (locked tiles suppress the affordance instead of opting in); this file has no locked concept,
+ *    so a positive opt-in modifier is the natural mirror.
+ *  - Sizing is DELIBERATELY not a straight copy: `--combat-staging-h` (`combatLayout.ts`) is frozen
+ *    (H7) and this band is far shorter than either the build staging modal (30vh, its own floating
+ *    `<Modal>`) or the Setup staging strip (auto-height, floating, wraps to multiple rows). The
+ *    canvas stays at the shipped 60px (not grown to Build's 64px) and the new tile padding is 2px,
+ *    not Build's 4px — a scaled-down version of the same recipe, chosen to fit within the existing
+ *    budget rather than grow the band. See this file's own rules below for the exact numbers, and the
+ *    task report for the arithmetic this was checked against.
+ *  - An empty-state hint (`.hud-combat-staging__hint`) is new — Build's `.staging-modal__hint`
+ *    ("Drag workers, transports and units here") and Setup's `.setup-staging__hint` ("Nothing to
+ *    place yet") both say something when there is nothing staged; this panel previously said nothing
+ *    at all, just an empty row under the caption.
+ *
+ * Everything else below this point — the fixed-height/overflow-x scroll structure in particular — is
+ * UNCHANGED: it is what makes "a side holding many leftover units never grows band 2" true, and H7
+ * forbids touching band heights or band 3's flex rules as a side effect of a restyle.
+ *
  * Notes that are layout decisions, not style preferences:
  *  - Fixed height with internal `overflow-x: auto`, so a side holding many leftover units never
  *    grows band 2 and pushes the battlefield off-screen. Band heights are constants
@@ -34,7 +67,13 @@
   max-width: 560px;
   overflow: hidden;
   background: var(--combat-panel-bg);
-  border-radius: 6px;
+  /* Same teal-tinted frame every `<Modal>` gets for free (`Modal.css`'s `.hud-modal`) — this panel
+     is a plain `<div>`, not a `<Modal>`, so it never inherited it. `border-box` sizing (above) means
+     adding this 1px border does not change the panel's own footprint, so `CombatDragContext.tsx`'s
+     `getBoundingClientRect()` hit-test over `.hud-combat-staging` is unaffected. */
+  border: 1px solid rgba(58, 208, 176, 0.35);
+  /* Was a bare `6px` literal that happened to equal this token; now it says so. */
+  border-radius: var(--radius-md);
   padding: var(--space-2, 8px);
   gap: var(--space-2, 8px);
 }
@@ -43,7 +82,24 @@
   flex: 0 0 auto;
   font-size: 13px;
   font-weight: 600;
-  color: #e8ecf2;
+  /* Colour + letter-spacing now match the shared panel-title recipe
+     (`.build-modal__title`/`.staging-modal__title`, `BuildOverlay.css`) — size is DELIBERATELY left
+     at 13px rather than bumped to that rule's 15px: this band is far shorter than either build
+     staging surface, and every extra px here is a px taken from the tile row below it. */
+  letter-spacing: 0.04em;
+  color: #eaf3f1;
+}
+
+/* Build's `.staging-modal__hint` ("Drag workers, transports and units here") / Setup's
+   `.setup-staging__hint` ("Nothing to place yet") — this panel used to say nothing when empty, just
+   an empty row under the caption. Inline (not Build's absolutely-centred version): there is no
+   canvas to overlay here, so plain in-flow text in the otherwise-empty tiles row reads the same way
+   Setup's own inline hint does. */
+.hud-combat-staging__hint {
+  margin: 0;
+  font-size: 11px;
+  font-style: italic;
+  color: #7c869a;
 }
 
 .hud-combat-staging__tiles {
@@ -57,11 +113,45 @@
   overflow-y: hidden;
 }
 
-/* This panel's own modifiers on the shared `StagingTile` — sizing only; the tile's own structure
-   (`.hud-staging-tile*`, `StagingTile.css`) is untouched. */
+/* This panel's own modifiers on the shared `StagingTile` — the tile's own structure
+   (`.hud-staging-tile*`, `StagingTile.css`) is untouched.
+   Chrome (background/border/radius/gap) is `.build-model-tile`'s exact recipe, scaled down:
+   `padding: 2px` here vs. Build's `4px`, and the canvas stays at the shipped 60px rather than
+   growing to Build's 64px — band 2's height is frozen (`--combat-staging-h`, H7) and considerably
+   shorter than the build staging modal (30vh, its own floating panel) or the Setup strip
+   (auto-height), so this tile's total footprint is deliberately kept close to what shipped rather
+   than copied verbatim. */
 .hud-combat-staging__tile {
   flex: 0 0 auto;
   width: 60px;
+  gap: 2px;
+  padding: 2px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius-sm);
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+/* Opt-in, not opt-out: added by `CombatStagingArea.tsx` only on a tile `canDragUnit` actually says
+   yes to, so a non-actionable tile never shows a grab cursor or a hover tint it can't back up (the
+   mirror image of `.build-model-tile--locked`, which suppresses the affordance instead of granting
+   it). Hover colours are `.build-model-tile:hover`'s exact values. This is deliberately NOT the
+   "dimmed" treatment X.1 forbids (doc's own "the non-acting panel is inert but NOT dimmed" rule,
+   `CombatStagingArea.test.tsx`) — a non-draggable tile still renders at full opacity with its plain
+   chrome above; only the hover/cursor affordance is withheld. */
+.hud-combat-staging__tile--draggable {
+  cursor: grab;
+}
+
+.hud-combat-staging__tile--draggable:hover {
+  border-color: rgba(58, 208, 176, 0.55);
+  background: rgba(58, 208, 176, 0.08);
+}
+
+.hud-combat-staging__tile--draggable:active {
+  cursor: grabbing;
 }
 
 .hud-combat-staging__tile-canvas {

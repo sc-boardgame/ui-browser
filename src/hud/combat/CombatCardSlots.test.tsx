@@ -1,16 +1,20 @@
 // @vitest-environment jsdom
 /**
  * CombatCardSlots.test.tsx — milestone C.2 (doc 05 §3), extended by **G.2** (doc 10 §2.3/§2.6, the
- * trigger half of §2.4; H8).
+ * trigger half of §2.4; H8), and by the Iteration 8 defect fixes ("attacker combat cards are
+ * already placed for some reason" / "all cards need to be rotated 180 degrees").
  *
- * `combatCardFace.test.ts` (beside this file) already proves the pure three-state decision for
- * every one of the 8 `(side, cardId, faceUp)` combinations, including the honesty rule in
- * isolation. This file proves the END-TO-END wiring on top of that: real slot-table positions (not
- * literals), the honesty rule surviving through the full renderer (not just the pure function),
- * real art/back resolution through `gameStore.catalog`/`state/cardBackArt.ts`, reuse of the real
- * `<CardMarker>` (H4), the two sides' OPPOSITE in-plane rotation via an outer wrapper (item 3, H8),
- * the ground-clipping fix (item 6), and the preview-store hover/click trigger (item 4's trigger
- * half).
+ * `combatCardFace.test.ts` (beside this file) already proves the pure four-argument
+ * `(side, cardId, faceUp, redactable)` decision for every reachable combination, including BOTH
+ * honesty-rule regimes in isolation. This file proves the END-TO-END wiring on top of that: real
+ * slot-table positions (not literals), the honesty rule's premise surviving through the full
+ * renderer under the regime `CombatCardSlots` actually runs in today (`COMBAT_HOTSEAT === true` ⇒
+ * `redactable === false`, so an unplaced opponent slot is a genuine empty outline — the defect fix),
+ * real art/back resolution through `gameStore.catalog`/`state/cardBackArt.ts` for placed-but-hidden
+ * cards (still governed by `faceUp`, regime-independent), reuse of the real `<CardMarker>` (H4), the
+ * two sides' OPPOSITE in-plane rotation via an outer wrapper (item 3, H8 — now `+sideSign(side) *
+ * π/2`, corrected by the 180°-rotation defect fix), the ground-clipping fix (item 6), and the
+ * preview-store hover/click trigger (item 4's trigger half).
  *
  * ## The DOM shape changed under G.2 — read this before touching a `groups()` count
  *
@@ -75,6 +79,7 @@ const CARD_V0 = cardId(10)
 const CARD_O1 = cardId(11)
 const CARD_O1R = cardId(12)
 const CARD_V2 = cardId(13)
+const CARD_O2 = cardId(14)
 
 function cardDef(id: ReturnType<typeof cardId>, name: string): CardDef {
   return { id, name, art: `/assets/cards/combat/${id}.jpg` }
@@ -169,6 +174,7 @@ beforeEach(() => {
         [CARD_O1]: cardDef(CARD_O1, 'Opponent Standard'),
         [CARD_O1R]: cardDef(CARD_O1R, 'Opponent Reinforcement'),
         [CARD_V2]: cardDef(CARD_V2, 'Viewer Row2 Standard'),
+        [CARD_O2]: cardDef(CARD_O2, 'Opponent Hidden'),
       },
     },
   }))
@@ -220,7 +226,10 @@ describe('CombatCardSlots — the full 3-state table, both sides, positioned fro
   const table = combatSlots({ rowCount: 3, supportCounts: { viewer: [0, 0, 0], opponent: [0, 0, 0] } })
   const skirmishes: CombatSkirmish[] = [
     {
-      // Row 0: opponent both null/not-faceUp -> 'back' twice. Viewer: standard faceUp, reinforcement empty.
+      // Row 0: opponent both null/not-faceUp -> 'empty' twice (Iteration 8 defect fix: this
+      // CombatState is the prototype's complete, client-local state — COMBAT_HOTSEAT === true, so
+      // CombatCardSlots derives redactable=false, and a null id is unambiguous on EITHER side).
+      // Viewer: standard faceUp, reinforcement empty.
       attackerUnit: 'o-u0',
       defenderUnit: 'v-u0',
       supportingUnits: [],
@@ -236,12 +245,14 @@ describe('CombatCardSlots — the full 3-state table, both sides, positioned fro
       defenderCards: placement(),
     },
     {
-      // Row 2: opponent null but faceUp=TRUE -> STILL 'back' (the honesty rule). Viewer: standard
+      // Row 2: opponent standard is RESOLVED but not faceUp -> 'back' (redaction ambiguity is about
+      // the id, not about revealing a known card, so this still holds regardless of `redactable`).
+      // Opponent reinforcement is null -> 'empty' (the same defect fix as row 0). Viewer: standard
       // faceUp, reinforcement empty.
       attackerUnit: 'o-u2',
       defenderUnit: 'v-u2',
       supportingUnits: [],
-      attackerCards: placement({ faceUp: true }),
+      attackerCards: placement({ standard: CARD_O2, faceUp: false }),
       defenderCards: placement({ standard: CARD_V2, faceUp: true }),
     },
   ]
@@ -253,20 +264,23 @@ describe('CombatCardSlots — the full 3-state table, both sides, positioned fro
     })
   })
 
-  it('renders 8 face-up-or-back cards and 4 empty outlines — matching the fixture exactly, and every card slot is exactly one top-level wrapper group', () => {
+  it('renders 5 face-up-or-back cards and 7 empty outlines — matching the fixture exactly, and every card slot is exactly one top-level wrapper group', () => {
     mount(table)
     expect(groups().length).toBe(12) // post-G.2 fix: filled AND empty are top-level wrapper groups now
-    expect(groups().filter(isFilledCard)).toHaveLength(8)
-    expect(groups().filter(isEmptyOutline)).toHaveLength(4)
-    expect(lineSegs().length).toBe(4) // still findable, just one level deeper than before
+    expect(groups().filter(isFilledCard)).toHaveLength(5)
+    expect(groups().filter(isEmptyOutline)).toHaveLength(7)
+    expect(lineSegs().length).toBe(7) // still findable, just one level deeper than before
   })
 
-  it('every empty slot sits at its OWN slot-table position (row0-viewer-reinf, row1-viewer-standard, row1-viewer-reinf, row2-viewer-reinf)', () => {
+  it('every empty slot sits at its OWN slot-table position (row0-opponent-standard, row0-opponent-reinf, row0-viewer-reinf, row1-viewer-standard, row1-viewer-reinf, row2-opponent-reinf, row2-viewer-reinf)', () => {
     mount(table)
     const expectedEmpty = [
+      slotFor(table, 0, 'opponent', 'standardCard'),
+      slotFor(table, 0, 'opponent', 'reinforcementCard'),
       slotFor(table, 0, 'viewer', 'reinforcementCard'),
       slotFor(table, 1, 'viewer', 'standardCard'),
       slotFor(table, 1, 'viewer', 'reinforcementCard'),
+      slotFor(table, 2, 'opponent', 'reinforcementCard'),
       slotFor(table, 2, 'viewer', 'reinforcementCard'),
     ]
     // Positions now live on the outline's OUTER wrapper `<group>` (post-G.2 fix) — the
@@ -286,13 +300,10 @@ describe('CombatCardSlots — the full 3-state table, both sides, positioned fro
   it('every face-up/back card (group) sits at its OWN slot-table position — not a literal', () => {
     mount(table)
     const expectedCard = [
-      slotFor(table, 0, 'opponent', 'standardCard'),
-      slotFor(table, 0, 'opponent', 'reinforcementCard'),
       slotFor(table, 0, 'viewer', 'standardCard'),
       slotFor(table, 1, 'opponent', 'standardCard'),
       slotFor(table, 1, 'opponent', 'reinforcementCard'),
       slotFor(table, 2, 'opponent', 'standardCard'),
-      slotFor(table, 2, 'opponent', 'reinforcementCard'),
       slotFor(table, 2, 'viewer', 'standardCard'),
     ]
     const renderedPositions = groups()
@@ -344,13 +355,15 @@ describe('CombatCardSlots — the full 3-state table, both sides, positioned fro
     const viewerRotation = floats(viewerGroup!.getAttribute('rotation'))
     const opponentRotation = floats(opponentGroup!.getAttribute('rotation'))
 
-    // Pinned concrete values (this file's header CORRECTION explains the sign, verified
-    // numerically against the real `three` matrices, not assumed from doc prose).
-    expect(cardSpin('viewer')).toBeCloseTo(-Math.PI / 2)
-    expect(cardSpin('opponent')).toBeCloseTo(Math.PI / 2)
+    // Pinned concrete values (this file's header CORRECTION explains the sign — flipped once more,
+    // deliberately, by the "all cards need to be rotated 180 degrees" defect fix; the maintainer's
+    // live observation of the rendered (upside-down) result is what settled it, not a geometry-only
+    // derivation).
+    expect(cardSpin('viewer')).toBeCloseTo(Math.PI / 2)
+    expect(cardSpin('opponent')).toBeCloseTo(-Math.PI / 2)
     // Derived from sideSign, so a handedness flip anywhere else flips this too.
-    expect(cardSpin('viewer')).toBeCloseTo(-sideSign('viewer') * (Math.PI / 2))
-    expect(cardSpin('opponent')).toBeCloseTo(-sideSign('opponent') * (Math.PI / 2))
+    expect(cardSpin('viewer')).toBeCloseTo(sideSign('viewer') * (Math.PI / 2))
+    expect(cardSpin('opponent')).toBeCloseTo(sideSign('opponent') * (Math.PI / 2))
 
     // The rendered wrapper's rotation is [0, cardSpin(side), 0] — and rotation[0] is 0, the H8
     // regression guard: a naive `rotationY` pass-through would leave CardMarker's OWN
@@ -505,7 +518,7 @@ describe('CombatCardSlots — item 4 trigger half: hover/click drive combatCardP
       attackerUnit: 'o-u0',
       defenderUnit: 'v-u0',
       supportingUnits: [],
-      attackerCards: placement(), // opponent: null/null -> back
+      attackerCards: placement({ standard: CARD_O1, faceUp: false }), // opponent: placed, hidden -> back
       defenderCards: placement(),
     }
     useCombatStore.setState(battle([sk]))
@@ -544,45 +557,85 @@ describe('CombatCardSlots — item 4 trigger half: hover/click drive combatCardP
   })
 })
 
-describe('CombatCardSlots — ⭐ THE HONESTY RULE, end to end (doc 05 §3, doc 01 §5)', () => {
-  function opponentNullFixture(faceUp: boolean): CombatSkirmish {
+describe("CombatCardSlots — ⭐ THE HONESTY RULE's premise, end to end (doc 05 §3, doc 01 §5; Iteration 8 defect fix)", () => {
+  // `CombatCardSlots` derives `redactable = !COMBAT_HOTSEAT` (combatCardFace.ts's header
+  // CORRECTION), and `COMBAT_HOTSEAT` is `true` in this prototype — so every fixture below runs
+  // through the NON-redactable regime, exactly as the running app does. The `redactable = true`
+  // regime (a real, wire-sourced frame) is exercised directly against the pure `combatCardFace()`
+  // in `combatCardFace.test.ts`, which is where part two's contract is pinned.
+
+  function opponentUnplacedFixture(faceUp: boolean): CombatSkirmish {
     return {
       attackerUnit: 'o-u0',
       defenderUnit: 'v-u0',
       supportingUnits: [],
-      attackerCards: placement({ faceUp }), // opponent: null/null
+      attackerCards: placement({ faceUp }), // opponent: null/null — genuinely unplaced
       defenderCards: placement(), // viewer: null/null too (irrelevant to this test)
     }
   }
 
+  function opponentHiddenFixture(): CombatSkirmish {
+    return {
+      attackerUnit: 'o-u0',
+      defenderUnit: 'v-u0',
+      supportingUnits: [],
+      attackerCards: placement({ standard: CARD_O1, reinforcement: CARD_O1R, faceUp: false }), // placed, not revealed
+      defenderCards: placement(),
+    }
+  }
+
   it.each([false, true])(
-    "an opponent slot with standard===null renders a card BACK, never an empty outline (faceUp=%s)",
+    "an opponent slot with standard===null renders an EMPTY OUTLINE, not a card back — the defect fix itself (faceUp=%s)",
     (faceUp) => {
       const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
-      useCombatStore.setState(battle([opponentNullFixture(faceUp)]))
+      useCombatStore.setState(battle([opponentUnplacedFixture(faceUp)]))
       useGameStore.setState({ players: [player('p-attacker', '/assets/heroes/aldaris.png', 1)] })
       mount(table)
 
       const opponentStandard = slotFor(table, 0, 'opponent', 'standardCard')
       const opponentReinforcement = slotFor(table, 0, 'opponent', 'reinforcementCard')
 
-      // No empty-outline wrapper at either opponent slot's position.
+      // Both opponent slots ARE rendered as empty-outline wrappers, at exactly those positions.
       const emptyXs = groups()
         .filter(isEmptyOutline)
         .map((el) => floats(el.getAttribute('position'))[0])
-      expect(emptyXs).not.toContain(opponentStandard.position[0])
-      expect(emptyXs).not.toContain(opponentReinforcement.position[0])
+      expect(emptyXs).toContain(opponentStandard.position[0])
+      expect(emptyXs).toContain(opponentReinforcement.position[0])
 
-      // Both opponent slots ARE rendered, as CardMarker groups, at exactly those positions.
-      const groupXs = groups().map((el) => floats(el.getAttribute('position'))[0])
-      expect(groupXs).toContain(opponentStandard.position[0])
-      expect(groupXs).toContain(opponentReinforcement.position[0])
+      // ...and NOT as filled-card (back/faceUp) wrappers.
+      const filledXs = groups()
+        .filter(isFilledCard)
+        .map((el) => floats(el.getAttribute('position'))[0])
+      expect(filledXs).not.toContain(opponentStandard.position[0])
+      expect(filledXs).not.toContain(opponentReinforcement.position[0])
     },
   )
 
+  it('a placed-but-hidden opponent card (resolved id, faceUp=false) still renders a card BACK, never an empty outline — the ambiguity the honesty rule guards is about the ID, not about revealing an already-known card', () => {
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    useCombatStore.setState(battle([opponentHiddenFixture()]))
+    useGameStore.setState({ players: [player('p-attacker', '/assets/heroes/aldaris.png', 1)] })
+    mount(table)
+
+    const opponentStandard = slotFor(table, 0, 'opponent', 'standardCard')
+    const opponentReinforcement = slotFor(table, 0, 'opponent', 'reinforcementCard')
+
+    const emptyXs = groups()
+      .filter(isEmptyOutline)
+      .map((el) => floats(el.getAttribute('position'))[0])
+    expect(emptyXs).not.toContain(opponentStandard.position[0])
+    expect(emptyXs).not.toContain(opponentReinforcement.position[0])
+
+    const filledXs = groups()
+      .filter(isFilledCard)
+      .map((el) => floats(el.getAttribute('position'))[0])
+    expect(filledXs).toContain(opponentStandard.position[0])
+    expect(filledXs).toContain(opponentReinforcement.position[0])
+  })
+
   it('the two opponent backs load the OPPONENT\'s own leader art (state/cardBackArt.ts), not the shared generic fallback', () => {
     const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
-    useCombatStore.setState(battle([opponentNullFixture(false)]))
+    useCombatStore.setState(battle([opponentHiddenFixture()]))
     useGameStore.setState({ players: [player('p-attacker', '/assets/heroes/aldaris.png', 1)] })
     const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
 
@@ -603,7 +656,7 @@ describe('CombatCardSlots — ⭐ THE HONESTY RULE, end to end (doc 05 §3, doc 
       defenderUnit: 'o-u0',
       supportingUnits: [],
       attackerCards: placement(), // viewer's own placement (attacker) — null/null -> empty, irrelevant
-      defenderCards: placement(), // opponent's placement (defender) — null/null -> back
+      defenderCards: placement({ standard: CARD_O1, faceUp: false }), // opponent's placement (defender) — placed, hidden -> back
     }
     useCombatStore.setState(
       battle([sk], { attacker: 'p-viewer', defender: 'p-other', viewer: 'p-viewer' }),
@@ -619,7 +672,7 @@ describe('CombatCardSlots — ⭐ THE HONESTY RULE, end to end (doc 05 §3, doc 
 
   it('degrades to the shared generic back art (never throws) when the opponent player is unresolvable', () => {
     const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
-    useCombatStore.setState(battle([opponentNullFixture(false)]))
+    useCombatStore.setState(battle([opponentHiddenFixture()]))
     useGameStore.setState({ players: [] }) // opponent id resolves to nothing in `players`
     const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
 
@@ -752,8 +805,8 @@ describe('CombatCardSlots — an empty outline and a filled card are PROVABLY CO
       attackerUnit: 'o-u0',
       defenderUnit: 'v-u0',
       supportingUnits: [],
-      // Opponent: null/null -> both render as CardMarker (back).
-      attackerCards: placement(),
+      // Opponent: both resolved but faceUp=false -> both render as CardMarker (back).
+      attackerCards: placement({ standard: CARD_O1, reinforcement: CARD_O2, faceUp: false }),
       // Viewer: both resolved+faceUp -> both render as CardMarker (face-up).
       defenderCards: placement({ standard: CARD_V0, reinforcement: CARD_O1R, faceUp: true }),
     }

@@ -18,7 +18,7 @@ amend decisions part one made (README's own D3/D4).
 
 ---
 
-## 1. The nine high-value deviations
+## 1. The ten high-value deviations
 
 These are the ones most likely to bite someone extending this feature, called out ahead of the full
 catalogue in §2.
@@ -174,6 +174,17 @@ its own stated formula. Verified the same way (building the real transform and r
 card's "top edge" lands): `cardSpin('viewer') = −π/2`, `cardSpin('opponent') = +π/2`, exactly
 `-sideSign(side) * Math.PI / 2`.
 
+> **CORRECTION (Iteration 8, defect fix — "all cards need to be rotated 180 degrees").** THE CODE
+> WINS: the geometry-only verification above was self-consistent but measured the wrong thing (a
+> local axis, not which way the printed card ART faces once textured). The maintainer looked at the
+> running app and every card rendered upside down. Fixed by flipping the sign again:
+> `cardSpin(side) = +sideSign(side) * Math.PI / 2`, so `cardSpin('viewer') = +π/2`,
+> `cardSpin('opponent') = −π/2` — the OPPOSITE of the two paragraphs above. `combatCardGeometry.ts`'s
+> own header carries the full corrected reasoning and the anchor test
+> (`combatCardGeometry.test.ts`) is updated to pin these new literals intentionally. A 180° rotation
+> does not change footprint, so `CARD_LOCAL_HALF`/`cardHalf`/`sideHalfExtentX` and
+> `combatSceneLayout.ts` (frozen) are unaffected.
+
 ### 1.7 `hands.opponent` exists only for the hot seat, and is slated for deletion in part two
 
 Part one's `hands` shape gave the opponent no card identities at all — only `opponentCount`. That
@@ -232,6 +243,65 @@ Both amendments are stated in full in the plan's own README (`docs/agents/tasks/
   completeness predicates (`arrangementComplete`, `supportAssignmentComplete`,
   `cardPlacementComplete`), each required to carry its own `rulesEngine` file+line citation beside
   it — "a port without a citation is a rulebook."
+
+### 1.10 The card *slots*, not just the placed cards, needed the rotation — found by the maintainer looking at the running app, not by the suite
+
+§1.6 above (`cardSpin`, item 3) rotated the *filled* card via an outer `cardSpin` group. It did not
+touch `EmptyCardOutline`, which kept rendering straight from `slot.half`, unrotated, nor
+`combatSceneLayout.ts`'s `cardHalf`, which was still the pre-rotation `[CARD_W/2,
+CARD_W*CARD_ASPECT/2]` (portrait). The wave-2 test suite went fully green anyway — 4175 tests — and
+this shipped. The maintainer then looked at the running app and reported it directly: *"The card
+slots for friendly combat cards are still vertical!"*
+
+**Why the suite didn't catch it, and why it was visible on the friendly side only.** The existing
+guard asserted the outline and the filled card share the same *width*, never the same *orientation* —
+so a portrait outline sitting under a landscape filled card passed every assertion. And because the
+wave-2 fixture starts with nothing placed (item 1), a viewer slot with nothing in it renders
+`EmptyCardOutline` (the unrotated path), while an opponent slot with nothing in it renders a card
+**back** instead (the honesty rule) — which *was* already rotated correctly, since it goes through the
+same `cardSpin` wrapper as a filled card. That asymmetry is exactly why the defect read as
+friendly-side-only rather than universal.
+
+> **CORRECTION (Iteration 8, defect fix — "attacker combat cards are already placed for some
+> reason").** "an opponent slot with nothing in it renders a card back instead (the honesty rule)" is
+> no longer true unconditionally. `combatCardFace()` now takes an explicit `redactable` parameter,
+> and `CombatCardSlots.tsx` derives it as `!COMBAT_HOTSEAT` — `false` in this prototype (a complete,
+> client-local `CombatState`, nothing redacted). So today an opponent slot with nothing placed
+> renders the SAME empty outline the viewer side gets, on both sides symmetrically; the "always a
+> back" rule described here holds only when `redactable` is `true` (a real, wire-sourced frame — part
+> two, once `COMBAT_HOTSEAT` flips). See `combatCardFace.ts`'s own header for the full argument.
+
+**A third bug, found while fixing the reported one, that nobody had noticed or reported**:
+`sideHalfExtentX` added `CARD_W/2` to reach a reinforcement card's outer edge — correct for a
+portrait card, wrong by 0.163 world units for a landscape one, understating the battlefield extent
+that feeds the pan limit and the backdrop width.
+
+**Fix, committed as `fce4189`**: both `EmptyCardOutline` and the filled card now build their local
+rectangle from one shared `CARD_LOCAL_HALF` (`combatCardGeometry.ts`, the card's local, pre-rotation
+half-extents) and wrap it in an identical `cardSpin` group, so the two are provably coincident — same
+position, same rotation, same size — rather than merely same-width. `combatSceneLayout.ts`'s
+`cardHalf` is swapped to `[(CARD_W * CARD_ASPECT) / 2, CARD_W / 2]` (landscape) and `sideHalfExtentX`
+corrected alongside it; a cross-check test proves the swapped `cardHalf` constant equals a real slot
+table's `half` exactly. `CARD_PITCH` was checked and deliberately **not** grown: a landscape card is
+0.9256 world units wide against a 0.96 pitch, leaving 0.034 — thin but genuinely positive, so no
+overlap. H7's freeze on the camera/geometry constants (§1.2 above) was lifted narrowly for the X-axis
+card footprint only; the five camera constants and `ROW_PITCH` are untouched, confirmed by grep — the
+band-3 depth fit reads `CARD_W`/`CARD_ASPECT` directly and never `cardHalf`/`halfExtentX`.
+
+The same commit closed three test-audit gaps found while touching this code: `COMBAT_UNIT_FACING`
+(§1.5 above) was asserted **against itself** — a sign flip would have passed every assertion, and that
+sign is the entire content of item 2; `EMPTY_COMBAT_STATE`'s cold start was unasserted; and a
+referential-identity test named four actions but exercised two. Test count: **4175 → 4184**, all
+green.
+
+**Why this belongs in the deviations ledger, not just a changelog line**: it is the third time in this
+repo's history that a live check — an automated smoke run in Iterations 4/8-part-one, the
+maintainer's own eyes here — caught a defect a fully green suite had missed outright (see
+`../../design/summarization.md`'s Iteration 4, Iteration 7, and Iteration 8 paragraphs). The reusable
+lesson is the test-design gap, not the specific bug: a test that pins one property of a pair (same
+width) while leaving the property that actually broke (same orientation) unasserted will stay green
+through exactly this kind of defect. §3 below folds this into the test-audit-gap history alongside
+part one's own MISSING/WEAK findings.
 
 ---
 
@@ -337,6 +407,15 @@ this method." Both gaps were assigned into wave 2 rather than fixed ad hoc:
   removal), but as of this writing **still WEAK, not closed** — no CSS-text regex test equivalent to
   the z-index-tier pin exists yet. Flagged again in the as-built doc's §15.1 as the next thing to add
   if this file is touched further.
+
+**Wave 2's own closing audit** (`test-audit-2.md`) found **84 ASSERTED / 2 WEAK / 1 MISSING**,
+including the pointer-events chain above finally closed with a CSS-text regex test. It did not,
+however, catch the §1.10 card-slot-orientation defect — that was found by the maintainer looking at
+the running app, not by any audit pass — but fixing it in `fce4189` closed three further gaps the
+audit-2 pass and the fix itself surfaced together: `COMBAT_UNIT_FACING` was asserted **against
+itself** (a sign flip would have passed every assertion), `EMPTY_COMBAT_STATE`'s cold-start `step`
+was unasserted (audit-2's one MISSING item), and a referential-identity test named four store actions
+but exercised only two. Test count after: **4175 → 4184**.
 
 ---
 

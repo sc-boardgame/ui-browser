@@ -92,6 +92,16 @@ condition is answerable from the wire.~~
 > part two must derive it or get a real field added upstream. The honesty rule in the block above —
 > *on the opponent's side, always a back, never an empty outline* — is unaffected and is the one
 > `combatCardFace.test.ts` must pin.
+>
+> > **CORRECTION (Iteration 8, defect fix — "attacker combat cards are already placed for some
+> > reason").** "Always a back, never an empty outline" held only for a REDACTABLE state — i.e. one
+> > that could have arrived over the wire, already stripped of the opponent's ids. It does not hold
+> > for this prototype's `CombatState`, which is client-local and complete (nothing is redacted).
+> > `combatCardFace()` now takes an explicit `redactable` parameter rather than assuming it from
+> > `side`; `CombatCardSlots.tsx` derives it as `!COMBAT_HOTSEAT`, `false` today. So today, an
+> > unplaced opponent slot renders the SAME empty outline the viewer side gets — the rule quoted
+> > above is exactly right once part two flips `COMBAT_HOTSEAT` to `false` and `redactable` becomes
+> > `true`. See `combatCardFace.ts`'s own header for the full argument.
 
 **Card art resolution.** Through the ordinary `gameStore.catalog.cards[id].art`, exactly as
 `<Card>`/`StagingCanvas` do. Nothing combat-specific: `live/projection/projectCatalog.ts`'s

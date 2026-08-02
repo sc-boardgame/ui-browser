@@ -8,12 +8,27 @@ import type { CombatSide } from './combatTypes'
  * and for the numeric verification of the sign below). Exported so K.3's card drag-ghost can reuse it
  * rather than re-deriving a rotation.
  *
- * `-sideSign(side) * Math.PI / 2`: `cardSpin('viewer') === -Math.PI / 2`,
- * `cardSpin('opponent') === +Math.PI / 2` — pinned as a regression test so a future `sideSign` flip
+ * > **CORRECTION (Iteration 8, defect fix — "all cards need to be rotated 180 degrees").** G.2's own
+ * > derivation built the real nested-group `three` transform and measured `-sideSign(side) * π/2` as
+ * > the sign that lands each side's top edge "toward its owner." That derivation was internally
+ * > consistent, but the maintainer has now looked at the RENDERED result and every card is upside
+ * > down. The maintainer's live observation wins over the earlier derivation (some step between the
+ * > measured local axis and the actual on-screen "up" direction of the card's ART — as opposed to its
+ * > geometric top edge — was wrong; the geometry-only measurement can't see which way the texture's
+ * > printed content faces). The fix is the sign flip a 180° correction always is: `cardSpin` now
+ * > returns `+sideSign(side) * π/2` instead of `-sideSign(side) * π/2`.
+ *
+ * `+sideSign(side) * Math.PI / 2`: `cardSpin('viewer') === +Math.PI / 2`,
+ * `cardSpin('opponent') === -Math.PI / 2` — pinned as a regression test so a future `sideSign` flip
  * is caught here too.
+ *
+ * ⚠ A 180° rotation does NOT change a rectangle's footprint (it occupies the same extent turned
+ * end-for-end), so this fix touches ONLY the sign here — `CARD_LOCAL_HALF` below, `cardHalf` and
+ * `sideHalfExtentX` in the frozen `combatSceneLayout.ts`, and every position math in this file and
+ * its callers, are all unchanged.
  */
 export function cardSpin(side: CombatSide): number {
-  return -sideSign(side) * (Math.PI / 2)
+  return sideSign(side) * (Math.PI / 2)
 }
 
 /**

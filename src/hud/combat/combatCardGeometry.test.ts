@@ -5,20 +5,26 @@ import { CARD_W, combatSlots, sideSign } from './combatSceneLayout'
 
 describe('combatCardGeometry', () => {
   describe('cardSpin(side)', () => {
-    it('returns -π/2 for the viewer side', () => {
-      expect(cardSpin('viewer')).toBeCloseTo(-Math.PI / 2)
+    // ⚠ ANCHOR TEST (Iteration 8, defect fix — "all cards need to be rotated 180 degrees"). These
+    // literals are pinned deliberately so an accidental future sign flip fails here first. The sign
+    // was flipped ONCE, intentionally, in this fix: the maintainer observed the rendered cards were
+    // upside down under the previous `-sideSign(side) * π/2` formula (see combatCardGeometry.ts's own
+    // header CORRECTION); it is now `+sideSign(side) * π/2`. Do not "fix" these literals back without
+    // a fresh live observation to justify it.
+    it('returns +π/2 for the viewer side', () => {
+      expect(cardSpin('viewer')).toBeCloseTo(Math.PI / 2)
     })
 
-    it('returns +π/2 for the opponent side', () => {
-      expect(cardSpin('opponent')).toBeCloseTo(Math.PI / 2)
+    it('returns -π/2 for the opponent side', () => {
+      expect(cardSpin('opponent')).toBeCloseTo(-Math.PI / 2)
     })
 
-    it('derives from sideSign: cardSpin(side) === -sideSign(side) * π/2', () => {
-      // Viewer: sideSign = 1, so cardSpin = -1 * π/2 = -π/2
-      expect(cardSpin('viewer')).toBeCloseTo(-sideSign('viewer') * (Math.PI / 2))
+    it('derives from sideSign: cardSpin(side) === sideSign(side) * π/2', () => {
+      // Viewer: sideSign = 1, so cardSpin = 1 * π/2 = +π/2
+      expect(cardSpin('viewer')).toBeCloseTo(sideSign('viewer') * (Math.PI / 2))
 
-      // Opponent: sideSign = -1, so cardSpin = -(-1) * π/2 = +π/2
-      expect(cardSpin('opponent')).toBeCloseTo(-sideSign('opponent') * (Math.PI / 2))
+      // Opponent: sideSign = -1, so cardSpin = -1 * π/2 = -π/2
+      expect(cardSpin('opponent')).toBeCloseTo(sideSign('opponent') * (Math.PI / 2))
     })
 
     it('sides have opposite rotations', () => {

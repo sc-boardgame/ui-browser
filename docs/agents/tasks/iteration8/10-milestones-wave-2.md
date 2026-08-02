@@ -425,6 +425,21 @@ of the scene uses, and pin the two concrete values in a test so a `sideSign` fli
 > `cardSpin('opponent') === +π/2`** — exactly `-sideSign(side) * Math.PI / 2`, and the corrected
 > mapping. `CombatCardSlots.tsx`'s own header carries the full derivation and the numeric table;
 > `CombatCardSlots.test.tsx` pins both concrete values.
+>
+> ### ⚠⚠ CORRECTION (Iteration 8, defect fix — "all cards need to be rotated 180 degrees") —
+> ### supersedes the concrete values in the CORRECTION directly above
+>
+> THE CODE WINS: the maintainer looked at the running app and every card renders upside down under
+> `cardSpin(side) = -sideSign(side) * Math.PI / 2`. The nested-group geometry verification above was
+> internally consistent but tracked the wrong thing (a local geometric axis, not which way the
+> textured card ART actually faces). A 180° correction is a sign flip: `cardSpin(side)` is now
+> `+sideSign(side) * Math.PI / 2`, i.e. **`cardSpin('viewer') === +π/2`, `cardSpin('opponent') ===
+> -π/2`** — the OPPOSITE of the values pinned two paragraphs up. `combatCardGeometry.ts` (which now
+> owns `cardSpin`) carries the corrected reasoning in its own header; `combatCardGeometry.test.ts`'s
+> anchor test and `CombatCardSlots.test.tsx` both pin the new literals intentionally. Unaffected: the
+> outer-wrapper structure, `CardMarker` receiving neither `position` nor `rotationY`, and — because a
+> 180° turn doesn't change a rectangle's footprint — `CARD_LOCAL_HALF`, `cardHalf`,
+> `sideHalfExtentX`, and the frozen `combatSceneLayout.ts` file itself.
 
 `CardMarker` receives **no `position` and no `rotationY`**: both are now the wrapper's job. This
 supersedes `CombatCardSlots.tsx`'s existing header paragraph *"every card slot below passes no

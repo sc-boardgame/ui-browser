@@ -88,6 +88,16 @@ something belonged in A and didn't land there.
 | **C.3** | `CombatHands.tsx` + `combatHandConfig.ts` (doc 05 §4) | Viewer hand uses `<Card>` (not a reimplementation) and `computeHandLayout` (not new maths). Opponent hand is N `<CardBack>`s with the opponent's leader art, mirrored. Enlarging grows upward into band 3. |
 | **C.4** | `CombatModulesStrip.tsx` (doc 05 §5) | Icons resolve through `moduleMarkerIcons.ts`. A side with no modules renders the label and nothing else, and band 4 keeps its height. |
 
+> **CORRECTION (Iteration 8, defect fix — "attacker combat cards are already placed for some
+> reason").** C.2's acceptance line — *"An opponent slot with `standard === null` renders a BACK,
+> never an empty outline"* — held unconditionally only for a REDACTABLE state (one that could have
+> arrived over the wire, opponent ids stripped). It does not hold for this prototype's complete,
+> client-local `CombatState`. `combatCardFace()` gained an explicit `redactable` parameter;
+> `CombatCardSlots.tsx` derives it as `!COMBAT_HOTSEAT` (`false` today), so an unplaced opponent slot
+> now renders the same empty outline the viewer side does. The quoted acceptance line is still
+> exactly right for `redactable === true` (a real frame — part two) and is pinned that way in
+> `combatCardFace.test.ts`. See `combatCardFace.ts`'s own header for the full argument.
+
 ### Stream D — Drag & drop
 
 | # | Milestone | Acceptance |

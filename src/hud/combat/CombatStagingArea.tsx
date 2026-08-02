@@ -104,6 +104,20 @@
  * Both panels' internal overflow is horizontal-scroll (`overflow-x: auto`, `CombatStagingArea.css`)
  * — a side holding many leftover units never grows band 2 (doc 02 §2.2's "nothing in band 2 may
  * change [the band heights]").
+ *
+ * ## Visual-alignment pass (maintainer ask: "get the design of the staging area more inline with our
+ * 'build menu' staging area")
+ *
+ * Two additive changes here, both driven by `CombatStagingArea.css`'s own header comment:
+ *  - Each tile carries a `hud-combat-staging__tile--draggable` modifier when (and only when)
+ *    `canDragUnit` says this tile is a live drag source — the CSS hover/cursor affordance that
+ *    modifier unlocks is an opt-IN, so a non-actionable tile never invites a drag it can't honour.
+ *    This is layered on top of the existing gate, never a second one: `onPress` is still `undefined`
+ *    for the same tiles it always was, so nothing about WHICH tiles are draggable changed, only
+ *    whether a draggable one visually says so.
+ *  - `units.length === 0` (the side's raw staged count, before the mid-drag single-tile filter below)
+ *    now renders a caption-adjacent hint, matching Build's/Setup's own empty-state text — this panel
+ *    used to render nothing but an empty row when a side had nothing staged.
  */
 import { Suspense, useMemo } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
@@ -169,6 +183,7 @@ export function CombatStagingArea({ side }: CombatStagingAreaProps) {
     <div className={`hud-combat-staging hud-combat-staging--${side}`}>
       <span className="hud-combat-staging__caption">Staging Area</span>
       <div className="hud-combat-staging__tiles">
+        {units.length === 0 && <span className="hud-combat-staging__hint">No units staged</span>}
         {units.map((unit) => {
           // Mid-drag: the real model IS the ghost (`CombatDragGhost`, D.3) — this tile disappears for
           // the duration, `StagingCanvas.ParkedItem`'s pattern (doc 04 §6), and reappears on a miss
@@ -198,7 +213,7 @@ export function CombatStagingArea({ side }: CombatStagingAreaProps) {
           return (
             <StagingTile
               key={unit.id}
-              className="hud-combat-staging__tile"
+              className={`hud-combat-staging__tile${draggable ? ' hud-combat-staging__tile--draggable' : ''}`}
               canvasClassName="hud-combat-staging__tile-canvas"
               labelClassName="hud-combat-staging__tile-label"
               label={label}
