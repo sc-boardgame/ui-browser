@@ -487,7 +487,7 @@ export function projectCatalog(catalog: CatalogIndex): Catalog {
   const units: Record<string, UnitDef> = {}
   for (const u of catalog.raw.units ?? []) {
     const id = unitDefId(u.id)
-    units[id] = { id, name: u.printedName }
+    units[id] = { id, name: u.printedName, assist: u.assist }
   }
 
   const artByCardId = combatCardArtById(catalog)

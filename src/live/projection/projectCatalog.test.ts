@@ -15,8 +15,14 @@ const catalog = sampleCatalog()
 describe('projectCatalog', () => {
   it('projects units as id + printedName', () => {
     const c = projectCatalog(catalog)
-    expect(c.units[unitDefId('terran_marine')]).toEqual({ id: 'terran_marine', name: 'Marine' })
-    expect(Object.keys(c.units).sort()).toEqual(['terran_firebat', 'terran_marine', 'zerg_zergling'])
+    expect(c.units[unitDefId('terran_marine')]).toEqual({ id: 'terran_marine', name: 'Marine', assist: false })
+    expect(Object.keys(c.units).sort()).toEqual(['terran_firebat', 'terran_marine', 'zerg_queen', 'zerg_zergling'])
+  })
+
+  it('projects the assist field: true for Queen (Assist keyword), false for Marine', () => {
+    const c = projectCatalog(catalog)
+    expect(c.units[unitDefId('zerg_queen')]).toMatchObject({ id: 'zerg_queen', name: 'Queen', assist: true })
+    expect(c.units[unitDefId('terran_marine')]).toMatchObject({ id: 'terran_marine', name: 'Marine', assist: false })
   })
 
   it('projects planetsMeta keyed by ui planet id with the manifest-backed face art path', () => {
@@ -676,10 +682,10 @@ describe('projectCatalog componentCount / moduleSpaceLimit projections (Iteratio
     })
   })
 
-  it('never folds componentCount into the existing units map — the pinned {id, name} shape stays untouched', () => {
+  it('never folds componentCount into the existing units map — the pinned {id, name, assist} shape stays untouched', () => {
     for (const u of Object.values(projected.units)) {
       expect(u).not.toHaveProperty('componentCount')
-      expect(Object.keys(u).sort()).toEqual(['id', 'name'])
+      expect(Object.keys(u).sort()).toEqual(['assist', 'id', 'name'])
     }
   })
 })

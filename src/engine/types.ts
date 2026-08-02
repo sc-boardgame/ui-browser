@@ -45,6 +45,7 @@ export function unitDefId(v: string): UnitDefId {
 export interface UnitDef {
   id: UnitDefId
   name: string // e.g. 'Marine'
+  assist?: boolean
 }
 
 export interface CardDef {
