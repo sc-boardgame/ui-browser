@@ -24,7 +24,12 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
 
 // See SetupStaging.test.tsx's own header for why: `@react-three/fiber`'s `<Canvas>` needs a
 // `ResizeObserver` + WebGL context jsdom does not have. `CombatScene` (B.3, real now) renders a real
@@ -274,5 +279,52 @@ describe('CombatViewport — exit path: Escape and × both close; the battlefiel
     useCombatStore.getState().close()
     expect(useCombatStore.getState().skirmishes).toHaveLength(1)
     expect(useCombatStore.getState().attacker).toBe('p1')
+  })
+})
+
+/**
+ * Pins the live-smoke fix: opening combat completely hid the dev/live console panel, because
+ * `ConsolePanel.css` sat at the ordinary `--z-hud-pop` panel baseline (40) while `.hud-combat-modal`
+ * sits at `--z-pop-raised` (45) — see the CORRECTION block in
+ * `docs/agents/tasks/iteration8/02-viewport-shell-and-layout.md` §5 for the full account.
+ *
+ * As `cardEnlargeStacking.test.tsx` already established for this repo: `vite.config.ts`'s
+ * `test.css: false` means an imported `.css` file is never actually applied in a jsdom render (a
+ * `getComputedStyle` read returns browser defaults regardless of what the stylesheet says), so no
+ * test here can render the tree and assert "the console panel paints above combat" via computed
+ * style. What CAN be pinned, the same way that file does: the actual shipped CSS text, so a future
+ * edit that quietly re-collapses the console panel back onto an ordinary tier — or moves combat
+ * without moving the console panel to match — fails this suite instead of shipping silently.
+ */
+describe('z-index tier source of truth — combat viewport vs. the console panel (live smoke defect)', () => {
+  const combatCss = readFileSync(resolve(__dirname, 'CombatViewport.css'), 'utf8')
+  const consoleCss = readFileSync(resolve(__dirname, '..', '..', 'console', 'ConsolePanel.css'), 'utf8')
+
+  it('the combat viewport modal sits at --z-pop-raised, unchanged', () => {
+    expect(combatCss).toMatch(/\.hud-modal\.hud-combat-modal\s*{[^}]*z-index:\s*var\(--z-pop-raised\)/)
+  })
+
+  it('the console toggle AND panel sit one tier ABOVE combat — the fix itself', () => {
+    expect(consoleCss).toMatch(
+      /\.console-toggle\s*{[^}]*z-index:\s*calc\(var\(--z-pop-raised\)\s*\+\s*1\)/,
+    )
+    expect(consoleCss).toMatch(
+      /\.console-panel\s*{[^}]*z-index:\s*calc\(var\(--z-pop-raised\)\s*\+\s*1\)/,
+    )
+  })
+
+  it('the console panel stays BELOW --z-pop-blocking — a destructive ConfirmModal still dominates it', () => {
+    // Not a literal number comparison (both sides are `calc()` expressions over the same shared
+    // `--z-hud-pop` root) — the relationship pinned here is that no ACTUAL `z-index` declaration
+    // reads `--z-pop-blocking`. Deliberately narrower than "the string doesn't appear anywhere in
+    // the file": this file's own comments legitimately name `--z-pop-blocking` in prose (to explain
+    // why the console stays under it) AND, pre-existing and unrelated, name FactionPicker's literal
+    // `z-index: 35` — a naive whole-file substring/`[^;]+` scan trips on both. Matching the CSS
+    // shape a real declaration actually takes (`z-index: var(...)` / `calc(...)`) is what a comment
+    // can't accidentally produce. So `<ConfirmModal>`'s own, already-pinned `--z-pop-blocking` tier
+    // (`cardEnlargeStacking.test.tsx`) still wins over the console exactly as before this fix, for
+    // exactly the reason doc 02 §5 gives: a destructive confirm must never be obscured by a
+    // merely-informational dev panel.
+    expect(consoleCss).not.toMatch(/z-index:\s*(?:var|calc)\([^)]*--z-pop-blocking/)
   })
 })

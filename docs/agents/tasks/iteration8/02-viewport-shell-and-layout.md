@@ -246,6 +246,39 @@ Consequences, both deliberate:
 **No new z-index constant is introduced.** If a milestone finds itself wanting one, that is a signal
 the layering above was misread, not that a sixth layer is needed.
 
+> **CORRECTION (B.1, live smoke run, closing phase).** This section's "consequences, both
+> deliberate" list is **incomplete, not wrong** — it misses a third thing that must float above the
+> combat viewport: `<ConsolePanel/>` (`src/console/ConsolePanel.css`'s `.console-toggle` /
+> `.console-panel`), the dev/live console. The live smoke run found opening combat **completely
+> hides the console panel** (`/tmp/smoke8-shots/29-console-panel-open.png` vs.
+> `/tmp/smoke8-shots/30-console-panel-plus-combat.png`), and doc 07 §7 step 14's acceptance script
+> independently — and correctly — requires the console panel to stay visible above the viewport, a
+> requirement this section never accounted for when it picked `--z-pop-raised` for `.hud-combat-modal`.
+>
+> Measured cause: `ConsolePanel.css` sets both rules to `z-index: var(--z-hud-pop)` (40) — the SAME
+> ordinary-panel baseline every other `--z-hud-pop` resident sits at — and, per that file's own
+> header, is **deliberately not portaled** into the shared `.hud-pop-layer` node, so it never got
+> folded into this section's "panels vs. raised vs. blocking" analysis in the first place. Once
+> combat raised itself to `--z-pop-raised` (45) specifically to sit above every ordinary
+> `--z-hud-pop` resident, the console panel — an ordinary `--z-hud-pop` resident it never occurred to
+> anyone to exempt — went from "same tier, order decided by DOM/portal position" to "reliably
+> covered".
+>
+> This is a scope-boundary exception, not a mechanical fix: `src/console/**` is out of scope for
+> this iteration (doc 08 §3), and the fix genuinely requires editing it, since no tier choice on the
+> combat side alone can satisfy "combat sits above the ordinary HUD panels, but the console panel
+> specifically sits above combat" — that needs the console panel to occupy a tier of its own.
+> `ConsolePanel.css` (B.1, sanctioned single-property exception) now sets `.console-toggle` and
+> `.console-panel` to `calc(var(--z-pop-raised) + 1)` (46) instead — one tier above combat,
+> comfortably below `--z-pop-blocking` (50, so `<ConfirmModal>` still dominates the console exactly
+> as before) and the toast layer (60, unaffected). The full, corrected ordering:
+> `--z-hud-pop` (40, ordinary panels) < `--z-pop-raised` (45, combat) < console panel (46) <
+> `--z-pop-blocking` (50, `<ConfirmModal>`) < toasts (60). Pinned by
+> `CombatViewport.test.tsx`'s `'z-index tier source of truth'` block, which reads the shipped CSS
+> text the same way `cardEnlargeStacking.test.tsx` already does for the panel/raised/blocking tiers
+> (jsdom applies no real stylesheet — `vite.config.ts`'s `test.css: false` — so a computed-style
+> assertion cannot prove this; a text-pin against the shipped rule can).
+
 ---
 
 ## 6. Files this doc creates
