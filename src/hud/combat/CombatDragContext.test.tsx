@@ -357,7 +357,10 @@ describe('CombatDragProvider — release recomputes fresh state, not a drag-star
     const liveState = useCombatStore.getState()
     act(() => window.dispatchEvent(new PointerEvent('pointerup', { clientX: 5, clientY: 5 })))
 
-    expect(candidateSlotsFor).toHaveBeenCalledWith(UNIT_STAGED, expect.any(Object), liveState)
+    // [Iteration 9, B.1] `candidateSlotsFor` gained a fourth parameter, the gate — this call site
+    // (`CombatDragContext.tsx`'s `resolveReleaseAt`) passes mock mode's `(u, s) =>
+    // canDropUnitOn(state, u, s)` closure, a fresh function reference each call, hence `any(Function)`.
+    expect(candidateSlotsFor).toHaveBeenCalledWith(UNIT_STAGED, expect.any(Object), liveState, expect.any(Function))
     const releaseCall = vi.mocked(resolveCombatRelease).mock.calls.at(-1)!
     expect(releaseCall[0]).toBe(UNIT_STAGED)
     expect(releaseCall[2]).toBe(liveState) // the THIRD arg — same live reference, not a stale one

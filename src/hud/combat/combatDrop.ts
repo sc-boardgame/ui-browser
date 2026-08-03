@@ -65,6 +65,26 @@
  * `nearestSlot` and `COMBAT_SNAP_RADIUS` deliberately live in `combatSceneLayout.ts` beside the
  * table they search, not here: one module owns the geometry (doc 04 §7). This file imports that
  * module's geometry constants/helpers rather than re-deriving them, for the same reason.
+ *
+ * ## Iteration 9, milestone **B.1** — the gate becomes a parameter (doc 01 §C.3)
+ *
+ * `canDropUnitOn` (`state/combatModel.ts`) was, until now, imported and called directly by
+ * `candidateSlotsFor` — a client-side gate hard-wired into an otherwise pure layout function. In
+ * live mode the SERVER owns legality (`legal`), so this file must not decide it. `candidateSlotsFor`
+ * now takes a fourth parameter, `gate: CombatDropGate` (`(unitId, slot) => boolean`), and calls
+ * `gate(...)` everywhere it used to call `canDropUnitOn(state, ...)` directly. `resolveCombatRelease`
+ * is untouched — it never called `canDropUnitOn` itself.
+ *
+ * This is a pure extraction, not a behaviour change: the precedent is `src/live/sceneDrop.ts` being
+ * pulled out of `src/live/buildDrop.ts` with `buildDrop.test.ts` passing unmodified (that file's own
+ * header). Here the analogous proof is `combatDrop.test.ts` passing with every case unmodified except
+ * for one added argument — `(u, s) => canDropUnitOn(state, u, s)`, mock mode's gate, byte-identical
+ * to the old hard-wired call. Live mode will pass a `legal`-backed predicate instead (B.2/B.3,
+ * `liveGestures.ts`'s `combatAcceptsUnitDrop`) — see `CombatDropGate`'s own doc comment below.
+ *
+ * The three call sites (`CombatDragContext.tsx`, `CombatDragGhost.tsx`, `CombatSlotHighlights.tsx`)
+ * each gained the same one-line argument, passing mock mode's gate — B.2/B.3 replace that argument
+ * with the live gate; this milestone does not restructure any of the three call sites otherwise.
  */
 import {
   FRONTLINE_X,
@@ -73,9 +93,20 @@ import {
   SUPPORT_PITCH,
   UNIT_SLOT_HALF,
 } from './combatSceneLayout'
-import { actingSide, canAct, canDropUnitOn } from '../../state/combatModel'
+import { actingSide, canAct } from '../../state/combatModel'
 import type { CombatDragPayload, CombatSlot, CombatSlotTable, CombatState } from './combatTypes'
 import type { CardId } from '../../engine/types'
+
+/**
+ * [Iteration 9, milestone **B.1** — doc 01 §C.3] Whether `unitId` may be dropped on `slot` at all.
+ * Mock mode passes `(u, s) => canDropUnitOn(state, u, s)` — `state/combatModel.ts`'s gate table,
+ * byte-identical to this file's pre-B.1 hard-wired behaviour. Live mode passes a `legal`-backed
+ * predicate instead (`src/live/liveGestures.ts`'s `combatAcceptsUnitDrop`, wave B.2/B.3): in live
+ * mode the server owns legality, so this file must not import `combatModel.ts` directly — it takes
+ * the verdict as a parameter and stays a pure geometry/layout function, exactly as the header above
+ * already says of `candidateSlotsFor` as a whole ("no client-side rulebook … only layout").
+ */
+export type CombatDropGate = (unitId: string, slot: CombatSlot) => boolean
 
 /**
  * What a release resolves to. Still not a legality check (README D4 as amended, doc 09 §4.2) — every
@@ -138,18 +169,26 @@ function prospectiveSupportSlot(table: CombatSlotTable, row: number, side: Comba
  *
  * | `state.step` | `payload.kind` | Candidates |
  * |---|---|---|
- * | `ESTABLISH_SKIRMISHES` | `combatUnit` | empty `frontline` slots on the dragged unit's own owner's side (`canDropUnitOn` filters `table.slots` directly — the table always carries one frontline slot per row per side, occupied or not, doc 03 §3) |
- * | `ASSIGN_SUPPORT` | `combatUnit` | one prospective `support` slot per row, on the CURRENTLY ACTING side (never the dragged unit's own side directly — `canDropUnitOn`'s own ownership check is what actually restricts this to the acting side's units, so a defensive miscall here still degrades to `[]` rather than leaking a candidate to the wrong owner) |
+ * | `ESTABLISH_SKIRMISHES` | `combatUnit` | empty `frontline` slots on the dragged unit's own owner's side (`gate` filters `table.slots` directly — the table always carries one frontline slot per row per side, occupied or not, doc 03 §3) |
+ * | `ASSIGN_SUPPORT` | `combatUnit` | one prospective `support` slot per row, on the CURRENTLY ACTING side (never the dragged unit's own side directly — `gate`'s own ownership check is what actually restricts this to the acting side's units, so a defensive miscall here still degrades to `[]` rather than leaking a candidate to the wrong owner) |
  * | `PLACE_COMBAT_CARDS` | `combatCard` | the acting side's `standardCard` **and** `reinforcementCard` slots, every row |
  * | anything else | either | `[]` |
  *
- * Total: `rowCount === 0` and an unknown unit id both degrade to `[]` without throwing — `canDropUnitOn`
- * (F.1) already has that contract, and this function adds none of its own that could regress it.
+ * Total: `rowCount === 0` and an unknown unit id both degrade to `[]` without throwing — mock mode's
+ * `gate` (`canDropUnitOn`, F.1) already has that contract, and this function adds none of its own
+ * that could regress it. [Iteration 9, **B.1**, doc 01 §C.3] `gate` is a plain `(unitId, slot) =>
+ * boolean` predicate, supplied by the caller rather than hard-wired: mock mode passes
+ * `(u, s) => canDropUnitOn(state, u, s)` (byte-identical to this function's pre-B.1 behaviour —
+ * every existing `combatDrop.test.ts` case still passes, now by explicitly threading that closure
+ * through); live mode will pass a `legal`-backed predicate instead (B.2/B.3), since in live mode the
+ * server owns legality and a gate returning `false` must yield no candidates regardless of what the
+ * geometry above would otherwise offer.
  */
 export function candidateSlotsFor(
   payload: CombatDragPayload,
   table: CombatSlotTable,
   state: CombatState,
+  gate: CombatDropGate,
 ): CombatSlot[] {
   if (payload.kind === 'combatCard') {
     if (state.step !== 'PLACE_COMBAT_CARDS') return []
@@ -164,9 +203,7 @@ export function candidateSlotsFor(
   // payload.kind === 'combatUnit'
   switch (state.step) {
     case 'ESTABLISH_SKIRMISHES':
-      return table.slots.filter(
-        (slot) => slot.kind === 'frontline' && canDropUnitOn(state, payload.unitId, slot),
-      )
+      return table.slots.filter((slot) => slot.kind === 'frontline' && gate(payload.unitId, slot))
 
     case 'ASSIGN_SUPPORT': {
       const acting = actingSide(state)
@@ -174,7 +211,7 @@ export function candidateSlotsFor(
       const candidates: CombatSlot[] = []
       for (let row = 0; row < table.rowCount; row++) {
         const prospective = prospectiveSupportSlot(table, row, acting)
-        if (canDropUnitOn(state, payload.unitId, prospective)) candidates.push(prospective)
+        if (gate(payload.unitId, prospective)) candidates.push(prospective)
       }
       return candidates
     }

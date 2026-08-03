@@ -65,6 +65,7 @@ vi.mock('../../scene/map/tokens/UnitModel', () => ({
 import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
 import type { CardId } from '../../engine/types'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
+import { canDropUnitOn } from '../../state/combatModel'
 import { useCombatDragStore } from './combatDragStore'
 import { setCombatPointer } from './combatDragPointer'
 import { setCombatPanLimit, setCombatPanX } from './combatPan'
@@ -315,7 +316,7 @@ describe('CombatDragGhost — the per-frame hit test (doc 04 §4, D.1\'s header)
     expect(capturedFrameCallback).not.toBeNull()
 
     const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } })
-    const candidate = candidateSlotsFor(PAYLOAD, table, s)[0] // sk0-viewer-support-1, x = 1.55
+    const candidate = candidateSlotsFor(PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))[0] // sk0-viewer-support-1, x = 1.55
 
     // Screen-centre's ground point is EXACTLY (panX, 0, COMBAT_AIM_Z) for any distance (ndcX=ndcY=0
     // puts the ray straight down `forward`, which by construction points at the aim target) — so
@@ -349,7 +350,7 @@ describe('CombatDragGhost — the per-frame hit test (doc 04 §4, D.1\'s header)
     mount()
 
     const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } })
-    const candidate = candidateSlotsFor(PAYLOAD, table, s)[0]
+    const candidate = candidateSlotsFor(PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))[0]
     setCombatPanLimit(10)
     setCombatPanX(candidate.position[0])
     // Canvas-relative centre is (400, 225); with the rect offset above, the CLIENT coordinate that
@@ -372,7 +373,7 @@ describe('CombatDragGhost — the per-frame hit test (doc 04 §4, D.1\'s header)
     act(() => capturedFrameCallback!())
 
     const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } })
-    const candidates = candidateSlotsFor(PAYLOAD, table, s)
+    const candidates = candidateSlotsFor(PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))
     const x = 650 / 800
     const y = 100 / 450
     const aspect = 800 / 450
@@ -389,7 +390,7 @@ describe('CombatDragGhost — the per-frame hit test (doc 04 §4, D.1\'s header)
     expect(capturedFrameCallback).not.toBeNull()
 
     const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
-    const candidates = candidateSlotsFor(CARD_PAYLOAD, table, s)
+    const candidates = candidateSlotsFor(CARD_PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))
     expect(candidates.length).toBeGreaterThan(0) // sanity: PLACE_COMBAT_CARDS offers card slots
     const candidate = candidates[0]
 
@@ -425,7 +426,7 @@ describe('CombatDragGhost — no setState in useFrame (hookup guide §1.8)', () 
     expect(capturedFrameCallback).not.toBeNull()
 
     const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } })
-    const candidate = candidateSlotsFor(PAYLOAD, table, s)[0]
+    const candidate = candidateSlotsFor(PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))[0]
 
     // Sweep panX so hoveredSlotId flips real-id -> null -> real-id -> null across frames — the exact
     // case that would re-render if `setHoveredSlotId` weren't a no-op-when-unchanged guard AND if

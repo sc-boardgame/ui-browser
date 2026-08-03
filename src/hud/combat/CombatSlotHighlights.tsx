@@ -85,6 +85,7 @@ import * as THREE from 'three'
 import { UnitModel } from '../../scene/map/tokens/UnitModel'
 import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
 import { useCombatStore } from '../../state/combatStore'
+import { canDropUnitOn } from '../../state/combatModel'
 import { useGameStore } from '../../state/gameStore'
 import { playerColor } from '../../state/palette'
 import { DROP_HIGHLIGHT_COLOR } from '../../scene/sceneConstants'
@@ -239,8 +240,15 @@ export function CombatSlotHighlights({ table }: CombatSlotHighlightsProps) {
 
   // Gated on `dragging && payload` alone — NOT on `hoveredSlotId` — which is what makes candidate
   // outlines appear the instant a drag begins (doc 07 §3's acceptance line; see this file's header).
+  // [Iteration 9, B.1 — combatDrop.ts's `CombatDropGate`] Mock mode's gate, byte-identical to the
+  // pre-B.1 hard-wired call. B.2/B.3 replace this argument with a `legal`-backed live gate — and
+  // must pass the SAME gate instance `CombatDragContext.tsx`/`CombatDragGhost.tsx` do (doc 01 §C.3's
+  // highlight invariant).
   const candidates = useMemo(
-    () => (dragging && payload ? candidateSlotsFor(payload, table, combat) : NO_CANDIDATES),
+    () =>
+      dragging && payload
+        ? candidateSlotsFor(payload, table, combat, (u, s) => canDropUnitOn(combat, u, s))
+        : NO_CANDIDATES,
     [dragging, payload, table, combat],
   )
 

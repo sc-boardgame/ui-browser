@@ -167,7 +167,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { useCombatStore } from '../../state/combatStore'
-import { combatLayoutInput } from '../../state/combatModel'
+import { canDropUnitOn, combatLayoutInput } from '../../state/combatModel'
 import { useCombatDragStore } from './combatDragStore'
 import { setCombatPointer } from './combatDragPointer'
 import { getCombatPanX } from './combatPan'
@@ -263,7 +263,9 @@ function resolveReleaseAt(
   const x = clientX / Math.max(1, window.innerWidth)
   const y = clientY / Math.max(1, window.innerHeight)
   const ground = combatGroundPoint(x, y, aspect, getCombatPanX(), distance)
-  const candidates = candidateSlotsFor(payload, table, state)
+  // [Iteration 9, B.1 — combatDrop.ts's `CombatDropGate`] Mock mode's gate, byte-identical to the
+  // pre-B.1 hard-wired call. B.2/B.3 replace this argument with a `legal`-backed live gate.
+  const candidates = candidateSlotsFor(payload, table, state, (u, s) => canDropUnitOn(state, u, s))
   const slot = nearestSlot({ x: ground[0], z: ground[2] }, candidates, COMBAT_SNAP_RADIUS)
   return resolveCombatRelease(payload, slot, state)
 }

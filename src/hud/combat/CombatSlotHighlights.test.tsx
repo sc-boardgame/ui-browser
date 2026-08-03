@@ -46,6 +46,7 @@ import { playerColor } from '../../state/palette'
 import { DROP_HIGHLIGHT_COLOR } from '../../scene/sceneConstants'
 import type { CardId } from '../../engine/types'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
+import { canDropUnitOn } from '../../state/combatModel'
 import { useGameStore } from '../../state/gameStore'
 import type { PlayerSummary } from '../../engine/types'
 import { useCombatDragStore } from './combatDragStore'
@@ -206,7 +207,7 @@ describe('CombatSlotHighlights — candidate outlines appear on PICKUP, not on h
     expect(outlines.length).toBe(table.rowCount) // one candidate per row (doc 04 §4)
 
     // ...at exactly the real candidateSlotsFor positions, never a literal.
-    const expected = candidateSlotsFor(PAYLOAD, table, s)
+    const expected = candidateSlotsFor(PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))
     expect(expected.length).toBe(table.rowCount)
     const outlineXs = Array.from(outlines).map((el) =>
       Number((el.getAttribute('position') ?? '').split(',')[0]),
@@ -227,7 +228,7 @@ describe('CombatSlotHighlights — candidate outlines appear on PICKUP, not on h
     const wideTable = combatSlots({ rowCount: 1, supportCounts: { viewer: [3], opponent: [0] } })
     mount(wideTable)
 
-    const expected = candidateSlotsFor(PAYLOAD, wideTable, s)
+    const expected = candidateSlotsFor(PAYLOAD, wideTable, s, (u, s2) => canDropUnitOn(s, u, s2))
     const outlineXs = Array.from(container.querySelectorAll('linesegments')).map((el) =>
       Number((el.getAttribute('position') ?? '').split(',')[0]),
     )
@@ -244,7 +245,7 @@ describe('CombatSlotHighlights — candidate outlines appear on PICKUP, not on h
     const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
     mount(table)
 
-    const expected = candidateSlotsFor(CARD_PAYLOAD, table, s)
+    const expected = candidateSlotsFor(CARD_PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))
     // Sanity: PLACE_COMBAT_CARDS actually offers candidates (the acting side's card slots, both
     // kinds, every row) — a violating implementation that forgot to widen the gate would render 0.
     expect(expected.length).toBeGreaterThan(0)
@@ -278,7 +279,7 @@ describe('CombatSlotHighlights — hover ring + ghost preview, at the slot-table
     const s = battleWithOneRow()
     useCombatStore.setState(s)
     const table = tableFor(s)
-    const candidates = candidateSlotsFor(PAYLOAD, table, s)
+    const candidates = candidateSlotsFor(PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))
     const hovered = candidates[0]
     useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: hovered.id })
     mount(table)
@@ -315,7 +316,7 @@ describe('CombatSlotHighlights — hover ring + ghost preview, at the slot-table
     const s = battleForCardPlacement()
     useCombatStore.setState(s)
     const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
-    const hovered = candidateSlotsFor(CARD_PAYLOAD, table, s)[0]
+    const hovered = candidateSlotsFor(CARD_PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))[0]
     useCombatDragStore.setState({ dragging: true, payload: CARD_PAYLOAD, hoveredSlotId: hovered.id })
     mount(table)
 
@@ -336,7 +337,7 @@ describe('CombatSlotHighlights — materials (doc 08 §5.3)', () => {
     const s = battleWithOneRow()
     useCombatStore.setState(s)
     const table = tableFor(s)
-    const hovered = candidateSlotsFor(PAYLOAD, table, s)[0]
+    const hovered = candidateSlotsFor(PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))[0]
     useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: hovered.id })
     mount(table)
     expect(capturedModels[0].opacity).toBe(0.55)
@@ -346,7 +347,7 @@ describe('CombatSlotHighlights — materials (doc 08 §5.3)', () => {
     const s = battleWithOneRow()
     useCombatStore.setState(s)
     const table = tableFor(s)
-    const hovered = candidateSlotsFor(PAYLOAD, table, s)[0]
+    const hovered = candidateSlotsFor(PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))[0]
     useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: hovered.id })
     // react-dom serializes unknown object-valued props onto the element as a best-effort attribute;
     // reading `.geometry`/`.material` DOM properties back is unreliable across environments, so this
@@ -363,7 +364,7 @@ describe('CombatSlotHighlights — viewer faction accent, degrading to the gener
     const s = battleWithOneRow()
     useCombatStore.setState(s)
     const table = tableFor(s)
-    const hovered = candidateSlotsFor(PAYLOAD, table, s)[0]
+    const hovered = candidateSlotsFor(PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))[0]
     useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: hovered.id })
     // The ring's material colour isn't attribute-readable off the mocked-free real THREE material
     // through react-dom; instead this proves the RESOLUTION doesn't throw and picks the seeded path
@@ -378,7 +379,7 @@ describe('CombatSlotHighlights — viewer faction accent, degrading to the gener
     const s = battleWithOneRow()
     useCombatStore.setState(s)
     const table = tableFor(s)
-    const hovered = candidateSlotsFor(PAYLOAD, table, s)[0]
+    const hovered = candidateSlotsFor(PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))[0]
     useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: hovered.id })
     expect(() => mount(table)).not.toThrow()
   })

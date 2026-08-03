@@ -105,7 +105,7 @@ import { UnitModel } from '../../scene/map/tokens/UnitModel'
 import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
 import { CardMarker } from '../common/CardMarker'
 import { useCombatStore } from '../../state/combatStore'
-import { actingSide, combatLayoutInput } from '../../state/combatModel'
+import { actingSide, canDropUnitOn, combatLayoutInput } from '../../state/combatModel'
 import { useCombatDragStore } from './combatDragStore'
 import { getCombatPointer } from './combatDragPointer'
 import { getCombatPanX } from './combatPan'
@@ -175,7 +175,9 @@ export function CombatDragGhost({ distance }: CombatDragGhostProps) {
     // (`combatDragStore.ts`), so calling it every frame is safe and never becomes a per-frame
     // `setState`.
     const state = useCombatStore.getState()
-    const candidates = candidateSlotsFor(payload, table, state)
+    // [Iteration 9, B.1 — combatDrop.ts's `CombatDropGate`] Mock mode's gate, byte-identical to the
+    // pre-B.1 hard-wired call. B.2/B.3 replace this argument with a `legal`-backed live gate.
+    const candidates = candidateSlotsFor(payload, table, state, (u, s) => canDropUnitOn(state, u, s))
     const hit = nearestSlot({ x: ground[0], z: ground[2] }, candidates, COMBAT_SNAP_RADIUS)
     setHoveredSlotId(hit ? hit.id : null)
   })

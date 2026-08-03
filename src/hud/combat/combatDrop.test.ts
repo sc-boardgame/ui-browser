@@ -1,6 +1,9 @@
 /**
  * combatDrop.test.ts — Iteration 8 wave 2, milestone **F.4** (doc 09 §3.3's gate table; doc 10 F.4's
- * row). Supersedes the part-one (D.2) suite, which tested a single un-phased gesture.
+ * row). Supersedes the part-one (D.2) suite, which tested a single un-phased gesture. Amended by
+ * **iteration 9's B.1** (doc 01 §C.3): `canDropUnitOn` is no longer hard-wired into `combatDrop.ts` —
+ * it is passed in as the `gate` parameter, so every case below now threads `mockGate(state)` through
+ * explicitly.
  *
  * What this file proves:
  *  - `candidateSlotsFor`: doc 09 §3.3's gate table as a MATRIX — every phase × both payload kinds ×
@@ -20,6 +23,10 @@
  *    does return the unit to staging via `unpairSkirmish`, and a genuine staging-origin miss really is
  *    a referentially-unchanged no-op — proving the store's own idempotency is what closes the
  *    `from.kind` type gap, not a change to `combatTypes.ts` or `CombatUnitSlots.tsx`.
+ *  - **[B.1, new]** `candidateSlotsFor` faithfully defers to WHATEVER gate it is given: a gate that
+ *    always returns `false` yields `[]` even where the geometry/mock gate above would offer real
+ *    candidates — proving live mode's `legal`-backed refusal outranks the client's own maths, the way
+ *    the server's authority is supposed to (doc 01 §C.3).
  *
  * Doc 08 §5.2 / H5 discipline (as the D.2 suite already established): rowCount, per-row supporter
  * counts, which side/row a payload starts from, and now which PHASE is under test are all varied
@@ -37,6 +44,7 @@ import {
   sideSign,
 } from './combatSceneLayout'
 import { candidateSlotsFor, resolveCombatRelease } from './combatDrop'
+import type { CombatDropGate } from './combatDrop'
 import type {
   CombatCardDragPayload,
   CombatDragPayload,
@@ -49,7 +57,18 @@ import type {
   CombatUnitDragPayload,
 } from './combatTypes'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
+import { canDropUnitOn } from '../../state/combatModel'
 import { cardId } from '../../engine/types'
+
+/**
+ * [B.1] The mock gate every pre-existing case below now passes explicitly — `(u, s) =>
+ * canDropUnitOn(state, u, s)`, byte-identical to `combatDrop.ts`'s pre-B.1 hard-wired call. This is
+ * the "explicitly passing `canDropUnitOn`" the milestone's acceptance line asks for: every case's
+ * behaviour is unchanged, only the argument list grew by one.
+ */
+function mockGate(state: CombatState): CombatDropGate {
+  return (u, s) => canDropUnitOn(state, u, s)
+}
 
 // -------------------------------------------------------------------------------------------
 // Helpers
@@ -179,13 +198,13 @@ describe('candidateSlotsFor — ESTABLISH_SKIRMISHES: empty frontline slots on t
 
       // a-staged (viewer/attacker-owned): row 0's viewer frontline is OCCUPIED (by a-front itself),
       // row 1 is empty -> exactly one candidate.
-      const aCandidates = candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, s)
+      const aCandidates = candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, s, mockGate(s))
       expect(aCandidates).toHaveLength(1)
       expect(aCandidates[0]).toMatchObject({ kind: 'frontline', side: 'viewer', row: 1 })
 
       // d-staged (opponent/defender-owned): row 0's opponent frontline is EMPTY (defenderUnit is
       // null), row 1 is empty too -> two candidates.
-      const dCandidates = candidateSlotsFor(unitPayload({ unitId: 'd-staged' }), T2, s)
+      const dCandidates = candidateSlotsFor(unitPayload({ unitId: 'd-staged' }), T2, s, mockGate(s))
       expect(dCandidates).toHaveLength(2)
       expect(dCandidates.map((c) => c.row).sort()).toEqual([0, 1])
       expect(dCandidates.every((c) => c.kind === 'frontline' && c.side === 'opponent')).toBe(true)
@@ -194,7 +213,7 @@ describe('candidateSlotsFor — ESTABLISH_SKIRMISHES: empty frontline slots on t
 
   it('a placed front-line unit (a-front) itself gets no candidate at its OWN occupied slot', () => {
     const s = battle('ESTABLISH_SKIRMISHES', 'DEFENDER')
-    const candidates = candidateSlotsFor(unitPayload({ unitId: 'a-front' }), T2, s)
+    const candidates = candidateSlotsFor(unitPayload({ unitId: 'a-front' }), T2, s, mockGate(s))
     // a-front's own row (0) is excluded because it is OCCUPIED (by itself); row 1 is offered.
     expect(candidates).toHaveLength(1)
     expect(candidates[0].row).toBe(1)
@@ -206,14 +225,14 @@ describe('candidateSlotsFor — ESTABLISH_SKIRMISHES: empty frontline slots on t
       ...paired,
       skirmishes: [skirmish({ attackerUnit: null, defenderUnit: null }), skirmish()],
     }
-    const candidates = candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, freed)
+    const candidates = candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, freed, mockGate(freed))
     expect(candidates.map((c) => c.row).sort()).toEqual([0, 1])
   })
 
   it('an unknown unit id is a total miss, not a throw', () => {
     const s = battle('ESTABLISH_SKIRMISHES', 'DEFENDER')
-    expect(() => candidateSlotsFor(unitPayload({ unitId: 'ghost' }), T2, s)).not.toThrow()
-    expect(candidateSlotsFor(unitPayload({ unitId: 'ghost' }), T2, s)).toEqual([])
+    expect(() => candidateSlotsFor(unitPayload({ unitId: 'ghost' }), T2, s, mockGate(s))).not.toThrow()
+    expect(candidateSlotsFor(unitPayload({ unitId: 'ghost' }), T2, s, mockGate(s))).toEqual([])
   })
 })
 
@@ -221,23 +240,23 @@ describe('candidateSlotsFor — ASSIGN_SUPPORT: the acting side\'s own prospecti
   it('acting = viewer (awaiting ATTACKER, playerA is attacker here): only the viewer-owned unit gets candidates', () => {
     const s = battle('ASSIGN_SUPPORT', 'ATTACKER')
 
-    const own = candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, s)
+    const own = candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, s, mockGate(s))
     expect(own).toHaveLength(2)
     expect(own.every((c) => c.kind === 'support' && c.side === 'viewer')).toBe(true)
 
     // The OTHER side's unit gets nothing — not offered as a drag source in practice, but the
     // predicate itself must still refuse it defensively.
-    expect(candidateSlotsFor(unitPayload({ unitId: 'd-staged' }), T2, s)).toEqual([])
+    expect(candidateSlotsFor(unitPayload({ unitId: 'd-staged' }), T2, s, mockGate(s))).toEqual([])
   })
 
   it('acting = opponent (awaiting DEFENDER): the roles flip', () => {
     const s = battle('ASSIGN_SUPPORT', 'DEFENDER')
 
-    const own = candidateSlotsFor(unitPayload({ unitId: 'd-staged' }), T2, s)
+    const own = candidateSlotsFor(unitPayload({ unitId: 'd-staged' }), T2, s, mockGate(s))
     expect(own).toHaveLength(2)
     expect(own.every((c) => c.kind === 'support' && c.side === 'opponent')).toBe(true)
 
-    expect(candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, s)).toEqual([])
+    expect(candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, s, mockGate(s))).toEqual([])
   })
 
   it('canDropUnitOn is agnostic to WHERE a unit currently sits — it only gates ownership + the ' +
@@ -246,7 +265,7 @@ describe('candidateSlotsFor — ASSIGN_SUPPORT: the acting side\'s own prospecti
     'upstream (G.1/X.1\'s job — already covered by combatModel.test.ts\'s own gate-table matrix), ' +
     'not something candidateSlotsFor re-derives or needs to guard against itself', () => {
     const s = battle('ASSIGN_SUPPORT', 'ATTACKER')
-    const candidates = candidateSlotsFor(unitPayload({ unitId: 'a-front' }), T2, s)
+    const candidates = candidateSlotsFor(unitPayload({ unitId: 'a-front' }), T2, s, mockGate(s))
     expect(candidates).toHaveLength(2)
     expect(candidates.every((c) => c.kind === 'support' && c.side === 'viewer')).toBe(true)
   })
@@ -254,7 +273,7 @@ describe('candidateSlotsFor — ASSIGN_SUPPORT: the acting side\'s own prospecti
   it('the prospective index is read off the TABLE, appended after whatever that side already has', () => {
     const s = battle('ASSIGN_SUPPORT', 'ATTACKER')
     const t = table(2, [2, 0]) // row 0 already has 2 viewer supporters in the TABLE
-    const candidates = candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), t, s)
+    const candidates = candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), t, s, mockGate(s))
     expect(candidates.map((c) => c.index)).toEqual([2, 0])
   })
 })
@@ -262,7 +281,7 @@ describe('candidateSlotsFor — ASSIGN_SUPPORT: the acting side\'s own prospecti
 describe('candidateSlotsFor — PLACE_COMBAT_CARDS: only the acting side\'s card slots, a card payload only', () => {
   it('offers every row\'s standardCard AND reinforcementCard slot, on the acting side only', () => {
     const s = battle('PLACE_COMBAT_CARDS', 'ATTACKER') // acting = viewer
-    const candidates = candidateSlotsFor(cardPayload(), T2, s)
+    const candidates = candidateSlotsFor(cardPayload(), T2, s, mockGate(s))
     expect(candidates).toHaveLength(4) // 2 rows * 2 slot kinds
     expect(candidates.every((c) => c.side === 'viewer')).toBe(true)
     expect(candidates.filter((c) => c.kind === 'standardCard')).toHaveLength(2)
@@ -271,29 +290,29 @@ describe('candidateSlotsFor — PLACE_COMBAT_CARDS: only the acting side\'s card
 
   it('flips to the opponent side when the opponent is the acting side', () => {
     const s = battle('PLACE_COMBAT_CARDS', 'DEFENDER') // acting = opponent
-    const candidates = candidateSlotsFor(cardPayload(), T2, s)
+    const candidates = candidateSlotsFor(cardPayload(), T2, s, mockGate(s))
     expect(candidates).toHaveLength(4)
     expect(candidates.every((c) => c.side === 'opponent')).toBe(true)
   })
 
   it('a combatUnit payload gets nothing in this step, on either side of the board', () => {
     const s = battle('PLACE_COMBAT_CARDS', 'ATTACKER')
-    expect(candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, s)).toEqual([])
-    expect(candidateSlotsFor(unitPayload({ unitId: 'd-staged' }), T2, s)).toEqual([])
+    expect(candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, s, mockGate(s))).toEqual([])
+    expect(candidateSlotsFor(unitPayload({ unitId: 'd-staged' }), T2, s, mockGate(s))).toEqual([])
   })
 })
 
 describe('candidateSlotsFor — RESOLVE_SKIRMISHES and any other step: everything is []', () => {
   it.each(['ATTACKER', 'DEFENDER'] as const)('RESOLVE_SKIRMISHES, awaiting %s', (awaiting) => {
     const s = battle('RESOLVE_SKIRMISHES', awaiting)
-    expect(candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, s)).toEqual([])
-    expect(candidateSlotsFor(cardPayload(), T2, s)).toEqual([])
+    expect(candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, s, mockGate(s))).toEqual([])
+    expect(candidateSlotsFor(cardPayload(), T2, s, mockGate(s))).toEqual([])
   })
 
   it('a step outside the four this viewport builds (actingSide === null) yields []', () => {
     const s = battle('DRAW_COMBAT_CARDS', null)
-    expect(candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, s)).toEqual([])
-    expect(candidateSlotsFor(cardPayload(), T2, s)).toEqual([])
+    expect(candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, s, mockGate(s))).toEqual([])
+    expect(candidateSlotsFor(cardPayload(), T2, s, mockGate(s))).toEqual([])
   })
 })
 
@@ -302,11 +321,42 @@ describe('candidateSlotsFor — totality on degenerate input', () => {
     const t = table(0)
     for (const step of ['ESTABLISH_SKIRMISHES', 'ASSIGN_SUPPORT', 'PLACE_COMBAT_CARDS', 'RESOLVE_SKIRMISHES'] as const) {
       const s = battle(step, 'ATTACKER')
-      expect(() => candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), t, s)).not.toThrow()
-      expect(candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), t, s)).toEqual([])
-      expect(() => candidateSlotsFor(cardPayload(), t, s)).not.toThrow()
-      expect(candidateSlotsFor(cardPayload(), t, s)).toEqual([])
+      expect(() => candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), t, s, mockGate(s))).not.toThrow()
+      expect(candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), t, s, mockGate(s))).toEqual([])
+      expect(() => candidateSlotsFor(cardPayload(), t, s, mockGate(s))).not.toThrow()
+      expect(candidateSlotsFor(cardPayload(), t, s, mockGate(s))).toEqual([])
     }
+  })
+})
+
+// -------------------------------------------------------------------------------------------
+// [Iteration 9, B.1] The gate is a parameter — a gate that refuses everything wins over geometry
+// -------------------------------------------------------------------------------------------
+
+describe('candidateSlotsFor — the gate parameter, doc 01 §C.3', () => {
+  it('a gate returning false yields [] even where the mock gate (canDropUnitOn) would offer real candidates', () => {
+    const alwaysRefuse: CombatDropGate = () => false
+
+    // ESTABLISH_SKIRMISHES: `mockGate` offers a real candidate here (see the very first describe
+    // block above, same fixture/unit) — the geometry is fine, it is the gate that must win.
+    const establish = battle('ESTABLISH_SKIRMISHES', 'DEFENDER')
+    expect(candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, establish, mockGate(establish)).length).toBeGreaterThan(0)
+    expect(candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, establish, alwaysRefuse)).toEqual([])
+
+    // ASSIGN_SUPPORT: same story — the acting side's own unit gets real candidates from the mock
+    // gate, and none from a gate that refuses unconditionally.
+    const support = battle('ASSIGN_SUPPORT', 'ATTACKER')
+    expect(candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, support, mockGate(support)).length).toBeGreaterThan(0)
+    expect(candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, support, alwaysRefuse)).toEqual([])
+  })
+
+  it('a gate returning true for everything is bounded by the phase/kind table regardless — the gate only NARROWS, it never widens what the phase offers', () => {
+    const alwaysAccept: CombatDropGate = () => true
+    const s = battle('PLACE_COMBAT_CARDS', 'ATTACKER')
+    // A combatUnit payload still gets nothing during PLACE_COMBAT_CARDS, even against a gate that
+    // accepts everything — the phase/kind switch in candidateSlotsFor runs BEFORE the gate is ever
+    // consulted for a combatUnit payload.
+    expect(candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, s, alwaysAccept)).toEqual([])
   })
 })
 
@@ -361,7 +411,7 @@ describe('negative control: a phase-blind candidateSlotsFor disagrees almost eve
         const s = battle(step, awaiting)
         for (const [unitId, label] of unitIds) {
           const p = unitPayload({ unitId })
-          const real = candidateSlotsFor(p, T2, s).map((c) => c.id).sort()
+          const real = candidateSlotsFor(p, T2, s, mockGate(s)).map((c) => c.id).sort()
           const blind = candidateSlotsForIgnoringPhase(p, T2).map((c) => c.id).sort()
           const caseLabel = `${step}/awaiting=${awaiting}/${label}`
           if (JSON.stringify(real) === JSON.stringify(blind)) {
@@ -427,7 +477,7 @@ describe('resolveCombatRelease — ESTABLISH_SKIRMISHES', () => {
     const s = battle('ESTABLISH_SKIRMISHES', 'DEFENDER')
     const t = table(0)
     expect(() => {
-      const candidates = candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), t, s)
+      const candidates = candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), t, s, mockGate(s))
       const slot = nearestSlot({ x: 0, z: 0 }, candidates, COMBAT_SNAP_RADIUS)
       resolveCombatRelease(unitPayload({ unitId: 'a-staged' }), slot, s)
     }).not.toThrow()
@@ -509,7 +559,7 @@ describe('resolveCombatRelease — a combatUnit release during PLACE_COMBAT_CARD
     // null slot: staging-origin -> none, support-origin -> unassign. Neither is a placement.
     for (const from of [{ kind: 'staging' as const }, { kind: 'support' as const, row: 0 }]) {
       const p = unitPayload({ unitId: 'a-staged', from })
-      const candidates = candidateSlotsFor(p, t, s)
+      const candidates = candidateSlotsFor(p, t, s, mockGate(s))
       expect(candidates).toEqual([])
       const release = resolveCombatRelease(p, null, s)
       expect(release.kind === 'assign' || release.kind === 'pair').toBe(false)
@@ -527,7 +577,7 @@ describe('resolveCombatRelease — totality on degenerate input', () => {
     for (const step of ['ESTABLISH_SKIRMISHES', 'ASSIGN_SUPPORT', 'PLACE_COMBAT_CARDS', 'RESOLVE_SKIRMISHES'] as const) {
       const s = battle(step, 'ATTACKER')
       expect(() => {
-        const candidates = candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), t, s)
+        const candidates = candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), t, s, mockGate(s))
         const slot = nearestSlot({ x: 0, z: 0 }, candidates, COMBAT_SNAP_RADIUS)
         resolveCombatRelease(unitPayload({ unitId: 'a-staged' }), slot, s)
       }).not.toThrow()
@@ -552,7 +602,7 @@ describe('resolveCombatRelease — totality on degenerate input', () => {
 describe('nearestSlot integration, preserved from D.2: boundary and tie-break behaviour still hold', () => {
   it('release exactly AT the snap-radius boundary is a hit (nearestSlot uses <=)', () => {
     const s = battle('ASSIGN_SUPPORT', 'ATTACKER')
-    const candidates = candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, s)
+    const candidates = candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, s, mockGate(s))
     const target = candidates[0]
     const boundaryPoint = { x: target.position[0] + COMBAT_SNAP_RADIUS, z: target.position[2] }
     expect(nearestSlot(boundaryPoint, candidates, COMBAT_SNAP_RADIUS)?.id).toBe(target.id)
@@ -563,7 +613,7 @@ describe('nearestSlot integration, preserved from D.2: boundary and tie-break be
 
   it('the opponent half has no candidate slots for a viewer-owned unit, even at ESTABLISH_SKIRMISHES', () => {
     const s = battle('ESTABLISH_SKIRMISHES', 'DEFENDER')
-    const candidates = candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, s)
+    const candidates = candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, s, mockGate(s))
     expect(candidates.every((c) => c.side === 'viewer')).toBe(true)
     const opponentPoint = { x: -FRONTLINE_X, z: rowZ(1, 2) }
     expect(nearestSlot(opponentPoint, candidates, COMBAT_SNAP_RADIUS)).toBeNull()
