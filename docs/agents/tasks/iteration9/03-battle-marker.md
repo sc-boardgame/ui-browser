@@ -483,6 +483,29 @@ not a shared file — safe to schedule whenever iteration9's closing phase begin
 | **MK.5** | `BattleAreaMarker` + mount | With `combatStore.planetId === planet.id` for exactly one area index, exactly one `<BattleMarkerToken active>` renders among the planet's areas — not zero, not more than one. A synthesized click on the marker in mock mode calls `useCombatStore.setState({ open: true })` and **does not** also fire `AreaMarkers`' `onAreaClick` (asserted by spying on `handleSetupAreaClick` and proving it was not called — the **H-N1** regression guard). `Planet.tsx` renders byte-identically (snapshot) when no battle exists anywhere. |
 | **MK.6** | Live click | Deferred until iteration9's `A.1`+`E.1`/`E.2` merge. Acceptance: in live mode, with the marker visible (`useBattleAreaMarker` true), a click calls `useCombatStore.setState({ open: true })` and **no other** store or `combatStore` action (spy-based, mirroring iteration9's own **B.2** acceptance line, `02-milestones.md:487`); the click never constructs a `CombatState` or calls `openCombat` directly — the observer is the only writer, per **H9**. |
 
+> **CORRECTION (MK.5, implementation time).** The MK.5 acceptance line's literal phrase — *"`Planet.tsx`
+> renders byte-identically (snapshot) when no battle exists anywhere"* — reads as "mount the real
+> `<Planet>` and snapshot it." Measured against the actual checkout: `Planet.tsx` renders
+> `<PlanetModel>` (`tokens/PlanetModel.tsx`), whose `useWorldModel` calls `@react-three/fiber`'s
+> `useLoader(OBJLoader, url)` and Suspends — there is no real R3F `<Canvas>`/reconciler in this
+> repo's test harness (`globals: false`, no `@testing-library`, no WebGL, per the plan's own test
+> idiom), so mounting `<Planet>` through plain `react-dom` would hang or throw on the OBJ load, not
+> prove anything about the battle marker. No existing test in the repo mounts `<Planet>` at all
+> (checked: no `Planet.test.tsx` exists, and `grep -rl "from '.*/Planet'" src --include=*.test.tsx`
+> returns nothing) — there was no working precedent to copy either.
+>
+> The byte-identical guarantee is instead proven **at its actual source**: `BattleAreaMarker.tsx`'s
+> `BattleAreaMarkerItem` returns `null` (no wrapping `<group>`, no DOM at all) whenever its own
+> `useBattleAreaMarker` is `false`, and the top-level `BattleAreaMarker` is a bare `<>...</>`
+> Fragment — so mounting `<BattleAreaMarker planetId={planet.id} areas={areas} />` inside `Planet.tsx`
+> contributes **zero** DOM nodes whenever no battle exists anywhere, by construction. This is
+> logically sufficient for the same guarantee the plan wanted (adding a call that is proven to render
+> nothing cannot change what its parent renders), verified directly in
+> `BattleAreaMarker.test.tsx`'s `'no battle anywhere: zero DOM output (the byte-identical Planet.tsx
+> guarantee)'` block (`container.innerHTML === ''` for both "no battle at all" and "battle on a
+> different planet"), rather than through a heavier `<Planet>`-level `toMatchSnapshot()` this harness
+> cannot run.
+
 ---
 
 ## Hazards

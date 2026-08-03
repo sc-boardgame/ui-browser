@@ -46,6 +46,7 @@ import { useIsLiveMode } from '../../live/liveReact'
 import { BaseMarker } from './tokens/BaseMarker'
 import { resolveBaseMarkerLeaderSlug } from './tokens/baseMarkerOwner'
 import { handleBaseClick, handlePlanetClick } from '../../live/liveGestures'
+import { BattleAreaMarker } from './BattleAreaMarker'
 
 export function Planet({
   planet,
@@ -120,6 +121,9 @@ export function Planet({
 
       {/* per-area anchors + per-area drop targets */}
       <AreaMarkers planetId={planet.id} areas={areas} world={world} rotationY={rotationY} />
+
+      {/* the spinning battle marker, one per area with a battle on it (iteration9 doc 03, MK.5) */}
+      <BattleAreaMarker planetId={planet.id} areas={areas} />
 
       {/* real z-axis route markers (see this file's header) */}
       {planet.zAxisRouteMarkers && planet.zAxisRouteMarkers.length > 0 && (
