@@ -745,3 +745,46 @@ export function useHasLegalZAxisRoute(): boolean {
   if (!live || !legal) return false
   return legal.some((c) => c['@type'] === 'PlaceZAxisRoute')
 }
+
+// ── Battle marker (iteration9 doc 03 §3/§6, milestone MK.3) ─────────────────────────────────
+// APPEND-ONLY section — this file's standing rule (see the Iteration 7 sections above). Own
+// import block, own hook, nothing else in this file touched.
+
+import { battlePresence } from './projection/battlePresence'
+import { useCombatStore } from '../state/combatStore'
+
+/**
+ * Is there a battle happening at exactly this area — `AreaMarkers`'/`BattleAreaMarker`'s (MK.5)
+ * per-area presence check for the spinning marker (doc 03 §3).
+ *
+ * **Mock branch**: `combatStore.planetId === uiPlanetId && combatStore.areaIndex === areaIndex`.
+ * `close()` only clears `open` (`combatStore.ts:154-158`), so this stays `true` after the debug
+ * viewport is dismissed — the "minimized, still there" signal doc 03 §3/§9 wants. `false` for
+ * `EMPTY_COMBAT_STATE`'s untouched sentinel (`planetId: ''`), since no real `uiPlanetId` is ever
+ * the empty string.
+ *
+ * **Live branch**: derives fresh, every render, from `battlePresence(wireView)` — never cached,
+ * the same "derive, don't cache" discipline `useOverlayPage`/`useBuildSpecialOrderInfo` already
+ * follow above. `false` when `wireView` is `null` (no live projection yet) or when
+ * `battlePresence` returns `null` (no open `BattleFrame`, or an unmapped planet id — degrade,
+ * don't crash, `battlePresence`'s own contract) or when the resolved pair names a DIFFERENT area
+ * on the SAME planet — an exact-pair match, not a planet-only match (doc 03 MK.3 acceptance's
+ * asymmetric non-identity case).
+ *
+ * **H3, applied preemptively**: this hook reads `combatStore.planetId` and `combatStore.areaIndex`
+ * as two SEPARATE primitive selectors, never `useCombatStore((s) => ({ planetId: s.planetId,
+ * areaIndex: s.areaIndex }))` — that shape allocates a fresh object on every `getSnapshot` call,
+ * which is the exact selector class that produced a blank page on every load in a previous
+ * iteration (doc 03 §Hazards H3). The hook itself also always returns a plain `boolean`, never an
+ * object, for the same reason.
+ */
+export function useBattleAreaMarker(uiPlanetId: string, areaIndex: number): boolean {
+  const live = useIsLiveMode()
+  const mockPlanetId = useCombatStore((s) => s.planetId)
+  const mockAreaIndex = useCombatStore((s) => s.areaIndex)
+  const wireView = useLiveStore((s) => s.wireView)
+  if (!live) return mockPlanetId === uiPlanetId && mockAreaIndex === areaIndex
+  if (!wireView) return false
+  const presence = battlePresence(wireView)
+  return presence !== null && presence.uiPlanetId === uiPlanetId && presence.areaIndex === areaIndex
+}

@@ -717,3 +717,146 @@ describe('useStartingForcesConfirm — visibility, counts, and candidate enablem
     })
   })
 })
+
+// ── useBattleAreaMarker (iteration9 doc 03 §3/§6, milestone MK.3) ───────────────────────────
+// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
+
+import { useBattleAreaMarker } from './liveReact'
+import { useCombatStore, EMPTY_COMBAT_STATE } from '../state/combatStore'
+
+/** A wire view whose top frame is a `BattleFrame` at `(planet, areaIndex)` — mirrors
+ *  `battlePresence.test.ts`'s own `battleFrame`/`wireViewWithFrame` fixtures (MK.1), the module
+ *  this hook's live branch calls straight through. */
+function battleFrameWire(planet: string, areaIndex: number): WirePlayerView {
+  const frame = {
+    '@kind': 'BattleFrame',
+    step: 'DEPLOY_UNITS',
+    awaiting: null,
+    order: 'order-1',
+    planet,
+    areaIndex,
+    attacker: 'p1',
+    defender: 'p2',
+    skirmishes: [],
+    pending: null,
+    battleWideDetector: [],
+    triggeredSplash: [],
+    battleWideBonus: [],
+    mustPlayCardsFirstFaceUp: null,
+    pendingAdaptiveDraw: null,
+  }
+  return { player: 'p1', state: { flow: { stack: [frame] } } } as unknown as WirePlayerView
+}
+
+describe('useBattleAreaMarker — mock branch (doc 03 §3, MK.3)', () => {
+  beforeEach(() => {
+    useCombatStore.setState(EMPTY_COMBAT_STATE)
+    switchToMockMode()
+  })
+
+  it('true iff combatStore.planetId/areaIndex match exactly', () => {
+    useCombatStore.setState({ planetId: 'tarsonis', areaIndex: 0 })
+    expect(renderHook(() => useBattleAreaMarker('tarsonis', 0)).current).toBe(true)
+  })
+
+  it('false for a different area index on the SAME planet (asymmetric non-identity case)', () => {
+    useCombatStore.setState({ planetId: 'tarsonis', areaIndex: 0 })
+    expect(renderHook(() => useBattleAreaMarker('tarsonis', 1)).current).toBe(false)
+  })
+
+  it('false for a different planet at the same area index', () => {
+    useCombatStore.setState({ planetId: 'tarsonis', areaIndex: 0 })
+    expect(renderHook(() => useBattleAreaMarker('antigaprime', 0)).current).toBe(false)
+  })
+
+  it('false for EMPTY_COMBAT_STATE\'s untouched sentinel (planetId: \'\')', () => {
+    expect(EMPTY_COMBAT_STATE.planetId).toBe('')
+    expect(renderHook(() => useBattleAreaMarker('tarsonis', 0)).current).toBe(false)
+  })
+
+  // doc 03 §3/§9: close() only clears `open`, so a minimized battle still marks its area —
+  // exercised here as "planetId/areaIndex alone are the whole signal, `open` is never read".
+  it('stays true with open: false (the "minimized, still there" state close() leaves behind)', () => {
+    useCombatStore.setState({ planetId: 'tarsonis', areaIndex: 0, open: false })
+    expect(renderHook(() => useBattleAreaMarker('tarsonis', 0)).current).toBe(true)
+  })
+})
+
+describe('useBattleAreaMarker — live branch (doc 03 §1/§3, MK.3)', () => {
+  beforeEach(() => {
+    useCombatStore.setState(EMPTY_COMBAT_STATE)
+  })
+
+  it('true iff battlePresence resolves to the exact (uiPlanetId, areaIndex) pair asked for', () => {
+    seedLive([], battleFrameWire('antiga_prime', 2), twoMarineIndex())
+    expect(renderHook(() => useBattleAreaMarker('antigaprime', 2)).current).toBe(true)
+  })
+
+  it('false when wireView is null', () => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
+    useLiveStore.getState().clear()
+    expect(renderHook(() => useBattleAreaMarker('tarsonis', 0)).current).toBe(false)
+  })
+
+  // The asymmetric non-identity case doc 03's MK.3 acceptance line calls out explicitly: a matcher
+  // that only compared the planet would pass this as true. The real battle sits on area 2; area 0
+  // of the SAME planet must read false.
+  it('false when the battle is at a DIFFERENT area index on the SAME planet', () => {
+    seedLive([], battleFrameWire('antiga_prime', 2), twoMarineIndex())
+    expect(renderHook(() => useBattleAreaMarker('antigaprime', 0)).current).toBe(false)
+  })
+
+  it('false for a different planet entirely', () => {
+    seedLive([], battleFrameWire('antiga_prime', 2), twoMarineIndex())
+    expect(renderHook(() => useBattleAreaMarker('tarsonis', 2)).current).toBe(false)
+  })
+
+  it('false when only mock-mode combatStore state exists (live branch never reads combatStore)', () => {
+    useCombatStore.setState({ planetId: 'tarsonis', areaIndex: 0 })
+    seedLive([], NO_FRAME_WIRE, twoMarineIndex())
+    expect(renderHook(() => useBattleAreaMarker('tarsonis', 0)).current).toBe(false)
+  })
+
+  it('is NOT true in mock mode on the identical wire state that resolves true in live mode (the mode gate)', () => {
+    seedLive([], battleFrameWire('antiga_prime', 2), twoMarineIndex())
+    switchToMockMode()
+    expect(renderHook(() => useBattleAreaMarker('antigaprime', 2)).current).toBe(false)
+  })
+})
+
+// H3, pinned as an observable behavior rather than inferred from the source: two PRIMITIVE
+// selectors only trigger a re-render when their OWN field changes. A selector that instead
+// bundled `{ planetId, areaIndex }` into one object would allocate a fresh reference on every
+// `getSnapshot`, which — via `useSyncExternalStore`'s Object.is comparison — re-renders on EVERY
+// store change, including one that touches neither field. This is the observable symptom the
+// blank-page defect (doc 03 §Hazards H3) produced: uncontrolled re-render churn from an
+// object-allocating selector, not merely "the wrong return type."
+describe('useBattleAreaMarker — H3: primitive selectors do not re-render on an unrelated field change', () => {
+  it('an update to combatStore.step (neither planetId nor areaIndex) triggers no re-render', () => {
+    useCombatStore.setState(EMPTY_COMBAT_STATE)
+    switchToMockMode()
+    useCombatStore.setState({ planetId: 'tarsonis', areaIndex: 0 })
+
+    let renders = 0
+    function Probe(): null {
+      renders++
+      useBattleAreaMarker('tarsonis', 0)
+      return null
+    }
+    act(() => {
+      root = createRoot(container)
+      root.render(<Probe />)
+    })
+    expect(renders).toBe(1)
+
+    act(() => {
+      useCombatStore.setState({ step: 'RESOLVE_SKIRMISHES' })
+    })
+    expect(renders).toBe(1) // still 1 — an unrelated field change must not force a re-render
+
+    act(() => {
+      useCombatStore.setState({ areaIndex: 1 })
+    })
+    expect(renders).toBe(2) // the OWN field changing does trigger exactly one more render
+  })
+})
