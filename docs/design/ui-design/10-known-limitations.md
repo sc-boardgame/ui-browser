@@ -292,9 +292,16 @@ active seat or the "map: live" toggle is off.
 `docs/agents/tasks/hookup1-plan/hookup1-phase3/05-milestones-testing-acceptance.md` §5.5 — verified
 against the landed code):
 
-- **Combat/battle UI stays console-only.** No skirmish pairing, support, or card-placement gesture
+- ~~**Combat/battle UI stays console-only.** No skirmish pairing, support, or card-placement gesture
   exists on the map; the prompt's own scope qualifier ("where the UI already supports it") rules it
-  out for this phase. The console's existing battle screen/menu covers it fully.
+  out for this phase. The console's existing battle screen/menu covers it fully.~~ **Resolved in
+  Iteration 8.** A full-screen combat viewport (`src/hud/combat/`, opened from a battle marker on the
+  map) now hooks to a real `BattleFrame`: skirmish pairing, support assignment, card placement,
+  resolving, three of the four step-7/8 pending decisions, and the step-9 retreat all submit real
+  commands selected from the server's own `legal` list. See
+  [`15-combat-viewport.md`](./15-combat-viewport.md). A small, named set of battle commands still
+  routes through the console by deliberate design (a payment/card-set choice the console's editor
+  owns, or `WithdrawCloakedUnit`'s destination-not-unit shape) — §15.9/§15.13 of that doc list them.
 - **Setup's `PlacePlanet`/`PlaceZAxisRoute`/`PlaceStartingForces` stay console-only.** The map
   *renders* the growing galaxy live as the console places tiles (`src/live/projection/
   galaxyLayout.ts`), but placing a planet, a z-axis route, or starting forces has no map gesture —

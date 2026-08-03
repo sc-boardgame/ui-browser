@@ -396,8 +396,31 @@ as-built reference: [`ui-design/15-combat-viewport.md`](./ui-design/15-combat-vi
 deviation ledger (ten high-value items plus the complete `CORRECTION`-block catalogue) is
 [`../agents/tasks/iteration8/08-deviations.md`](../agents/tasks/iteration8/08-deviations.md).
 
-**One automated live smoke run happened for this feature, early, against part one only**, before the
-maintainer asked for smoke runs on it to stop. It found and fixed three real defects: the nearest
+**The rest of Iteration 8 hooked that same viewport to the live game** — in the maintainer's own
+words, *"this is now no longer prototype — we have left prototype and are now talking about the
+actual hookup with the live game."* A pure projection (`live/projection/projectBattle.ts`) turns a
+real `BattleFrame` into the identical `CombatState` shape the prototype already rendered — the
+payoff of having built it wire-shaped in the first place. Every arrangement/support/card/resolve
+gesture now submits a real command **selected** from the server's own `legal` array (never
+constructed client-side — the tests prove it with `toBe` referential identity, not `toEqual`); a
+spinning marker on the map opens and reopens the viewport for whichever battle is actually current;
+a destroyed unit renders as a wreck instead of vanishing (via a synthesized-but-honest tombstone —
+every field a live unit's own id already determines, nothing fabricated); and two small read-only
+modules reconstruct a resolved skirmish's cards and a hidden-but-placed card's presence from the
+event stream, because neither fact can ever appear on a `PlayerView` — the engine's own appliers for
+both events are literally `return state;`. The nine-step battle flow's "whose turn is it" question
+(`state/combatModel.ts`'s `actingBattleSide`) was itself found wrong at three of nine steps by a
+maintainer report ("switches sometimes when it's not supposed to and sometimes it doesn't switch
+when it's supposed to") and re-derived against `rulesEngine` HEAD step-for-step; a `Decider
+.runAutoTransitions` fixed-point fold that cascades steps 7→8→9→conclude inside one command response
+used to close the viewport on the player's own resolve click, showing nothing of how the battle
+ended — fixed by a "terminal latch" that keeps the last real position on screen until a fresh frame
+arrives. Full as-built account, including the two-side-vocabulary model, the live/mock dual-mode
+architecture, and the import boundary that keeps `live/**`/`hud/**`/`scene/**` from tangling:
+[`ui-design/15-combat-viewport.md`](./ui-design/15-combat-viewport.md).
+
+**One automated live smoke run happened for the original prototype, early, against part one only**,
+before the maintainer asked for smoke runs on it to stop. It found and fixed three real defects: the nearest
 skirmish row's unit models clipping at the feet, a placed card rendering as an edge-on sliver because
 it silently ignored its own slot's width constant, and the console panel's z-index tier letting the
 combat modal render on top of it. All three fixed; **none of the three fixes was ever re-confirmed
@@ -413,23 +436,28 @@ both the outline and the filled card now build from one shared local rectangle a
 rotation wrapper, with a cross-check test proving they can't drift apart again; a related
 battlefield-extent undercount (0.163 world units, found while fixing) and three test-audit gaps — most
 notably `COMBAT_UNIT_FACING` having been asserted **against itself** — were closed in the same pass.
-Test count after: **205 files / 4184 tests**. Full account:
-[`ui-design/15-combat-viewport.md`](./ui-design/15-combat-viewport.md) §15.9 and
-[`../agents/tasks/iteration8/08-deviations.md`](../agents/tasks/iteration8/08-deviations.md) §1.10.
+Test count after: **205 files / 4184 tests**. Full account of the prototype as it stood at that
+point: [`../agents/tasks/iteration8/08-deviations.md`](../agents/tasks/iteration8/08-deviations.md)
+§1.10 (superseded as a description of the current system by
+[`ui-design/15-combat-viewport.md`](./ui-design/15-combat-viewport.md), which covers the live
+hookup that followed).
 
-**What remains unverified by eye**: the six-turn flow itself, the confirm bar, the card preview, unit
-facing, the full-bleed background, the floating (no-background) hands/modules bands, and the three
-part-one fixes above — none of it has been seen rendered together in a running browser. A live
-acceptance pass (the part-one live-verification script, extended to walk all six turns) is outstanding
-and is the highest-value next step for this feature.
-
-**This is the third iteration in this repo where a live check caught something the fully-green test
-suite could not** — Iteration 4's live end-to-end run against a real server (above: a `flow.stack`
-inversion and an id-space split, both invisible to every unit test) and Iteration 7's live-play rework
-after the repo owner played the merged build (above: two rendering-defect fixes) are the other two.
-The specific mechanism worth generalizing here: a test that pins one property of a pair (the outline
-and the filled card share a *width*) while leaving the property that actually broke (they share an
-*orientation*) unasserted stays green right through exactly this kind of defect.
+**Unlike the original prototype, the live hookup was not verified by tests alone** — the nine-step
+turn-taking correction, the terminal latch, and a step-9 retreat that used to be unreachable from
+inside the viewport at all each trace directly to the maintainer looking at the running app and
+reporting a specific, named defect the fully-green test suite had not caught (see
+[`ui-design/15-combat-viewport.md`](./ui-design/15-combat-viewport.md) for the current system). This
+is at least the third iteration in this repo where a live check caught something the fully-green
+test suite could not — Iteration 4's live end-to-end run against a real server (above: a
+`flow.stack` inversion and an id-space split, both invisible to every unit test) and Iteration 7's
+live-play rework after the repo owner played the merged build (above: two rendering-defect fixes)
+are two earlier instances, and Iteration 8's own live hookup repeats the pattern enough times that
+it is worth treating as the rule for a feature this size, not the exception. The specific mechanism
+worth generalizing from the card-outline defect above: a test that pins one property of a pair (the
+outline and the filled card share a *width*) while leaving the property that actually broke (they
+share an *orientation*) unasserted stays green right through exactly this kind of defect. Specific
+numeric geometry constants for the on-map battle marker and the in-viewport camera/slot table were
+still being retuned against live screenshots as of this writing — read those directly from source.
 
 **Engine catch-up: rulesEngine `7794f23..70a79f8`** (landed on the iteration-8 baseline, alongside
 it rather than inside it). Eight engine commits; six are data/docs only (Brood War transcription

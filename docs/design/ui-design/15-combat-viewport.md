@@ -1,644 +1,607 @@
 *Part of [UI Design — As-Built](../ui-design.md).*
 
 
-## 15. The combat viewport — a full-screen prototype
+## 15. The combat viewport — the live battle screen
 
-Iteration 8 built a full-screen **combat viewport** (`src/hud/combat/**`, all new) exactly the way
-`src/hud/build/**` was originally built: a client-local prototype with no server behind it at all,
-seeded from a hand-authored fixture, reachable from a debug menu. Two waves landed on top of
-Iteration 7's 170-files/3433-tests baseline, following
-[`../agents/tasks/iteration8/`](../../agents/tasks/iteration8/README.md):
+`src/hud/combat/**` is a full-screen modal, mounted unconditionally by `HudOverlay.tsx`, that
+renders one battle: a fixed-camera 3D board with a deterministic unit/card slot table, both
+players' hands, staging areas for unplaced units, an active-modules strip, and a floating
+confirm/status bar. It opened this iteration as a **client-local prototype** — seeded from a
+hand-authored fixture, nothing enforced beyond layout — on exactly the pattern `src/hud/build/**`
+was originally built on. The rest of the iteration hooked it to the live game: a pure projection
+turns the server's real `BattleFrame` into the same store shape the prototype already rendered
+(§15.6), gestures submit real battle commands gated purely by the server's own `legal` list
+(§15.5), a spinning marker on the map opens and reopens it for whichever battle is actually current
+(§15.8), and two small read-only modules reconstruct what the wire view itself cannot show — which
+cards are face-down-but-placed, and what a resolved skirmish's cards were — from the event stream,
+because the engine never puts either fact on a `PlayerView` (§15.7).
 
-- **Part one** ("the board", docs 01–08) — a modal over the map with its own `<Canvas>` and fixed
-  angled camera, real 3D unit models on a deterministic slot table, placed combat/reinforcement
-  cards, both players' hands, staging areas, an active-modules strip, staging→skirmish
-  drag-and-drop, a `TopBar` debug menu, and an x-axis pan rail. Closed at **198 files / 3881
-  tests**, after a live smoke run found and fixed three defects (§15.9).
-- **Part two** ("the flow rework", docs 09–10) — nine maintainer-requested changes after seeing
-  part one rendered: nothing placed by default, a phase-gated **six-turn** flow with confirmation
-  gates, units facing each other, cards lying flat and driving a hover/click preview, a full-bleed
-  background, cards lifted off the ground, the grey bottom bar removed so hands/modules float, only
-  `AIR_SUPPORT` modules shown, and a confirm button bar.
+The viewport now runs in **two modes side by side**, selected once at the gesture entry point and
+never mixed within one code path (§15.5): a **mock hot seat**, in which one local user drives both
+sides through `combatStore`'s own mutating actions and `state/combatModel.ts`'s gate predicates,
+reachable only from `TopBar.tsx`'s debug menu (§15.8, mock-only); and **live mode**, in which the
+store is reseeded wholesale from the server's own frame on every accepted view and is otherwise
+read-only — every gesture submits a command and waits for the next reseed to show the result. Both
+modes render through the identical component tree, because both ultimately produce the same
+wire-shaped `CombatState` (`state/combatTypes.ts`); this is the payoff of building the prototype
+wire-shaped in the first place (that file's own header, "why wire-shaped").
 
-Measured on `iteration8` at this writing: **205 test files / 4184 tests**, `npm run build` exit 0,
-`npm run lint` silent (re-measured for this document — see
-[`summarization.md`](../summarization.md)). Nothing under `src/live/**` or `src/scene/**` changed
-for this feature except two extractions named in the plan's doc 07 §2; the combat viewport shares
-no store, no registry, and no drag controller with the map.
-
-**What is real and what is not.** No `BattleFrame` is ever projected and no battle command is ever
-submitted — `state/combatStore.ts` is a client-local, wire-*shaped* store seeded from a hand-authored
-fixture (`fixtures/exampleBattle.ts`), on the model `src/hud/build/**` used before Iteration 4 wired
-it to `BuildUnit`. The store mirrors `sc-console/core`'s `BattleFrame`/`Skirmish` field-for-field, so
-the later hookup is meant to be a projection swap, not a rewrite of the render tree — see
-`state/combatStore.ts`'s own header. Nothing here enforces a game rule beyond a **layout**
-constraint (a drag can only land on a slot that exists); see §15.4 and §15.3 for exactly which
-derived quantities the client *does* compute, each carrying an engine citation.
+**The one concept that matters most in this file tree: two side vocabularies that must never be
+confused.** The engine's battle axis is `CombatBattleSide = 'ATTACKER' | 'DEFENDER'`
+(`state/combatTypes.ts:113`) — it has nothing to do with left and right, and a spectator watching
+someone else's battle has no seat on it at all. The viewport's screen axis is
+`CombatSide = 'viewer' | 'opponent'` (`state/combatTypes.ts:109`) — `+X` is always the viewer,
+screen-right, for the whole life of a battle, whether the viewer is attacking or defending, so "the
+current player is always on the right" holds no matter which side of the actual battle they're on.
+**`state/combatModel.ts` is the only module where the two meet** — `viewerBattleSide` and its
+generalization `playerIdForSide` (`state/combatModel.ts:88`, `:156`) are the one bridge; every
+other file in `hud/combat/**` speaks `CombatSide` exclusively, and every file that names a wire
+`BattleSide` (the live projection, the command bridge) speaks `CombatBattleSide` exclusively. A
+spectator — `viewerBattleSide(s) === null` — is not an edge case bolted on afterward: it is folded
+into the bridge itself, arbitrarily but consistently seating the attacker on the right
+(`combatModel.ts:138-139`), so rendering never has to special-case "nobody is watching from a
+seat."
 
 ---
 
 ### 15.1 Shell, bands, and mount
 
-`src/hud/HudOverlay.tsx` mounts `<CombatViewport/>` unconditionally, last among its siblings (a
-`<Modal>` portal needs the shared pop-layer node to already exist). `CombatViewport.tsx` renders
-`null` whenever `combatStore.open` is `false`.
+`CombatViewport.tsx` renders `null` whenever `combatStore.open` is `false`; when open it renders a
+full-screen `<Modal>` containing one `<CombatScene>` (the one `<Canvas>`) and one `<CombatChrome>`
+(a `pointer-events: none` DOM overlay), both wrapped in `<CombatDragProvider>` so scene and chrome
+share one drag controller (§15.4).
 
-When open, it renders a `<Modal placement={COMBAT_PLACEMENT} dismissOnClickAway={false}
-dismissOnEscape={true}>` (full-screen: `top/left/right/bottom: 0`) containing one
-`<div className="hud-combat">`, which holds two stacked children — `<CombatScene>` (the one
-full-bleed `<Canvas>`) and `<CombatChrome>` (a `pointer-events: none` DOM overlay) — both wrapped in
-`<CombatDragProvider>` so both the 3D scene and the DOM chrome can reach the one drag controller
-(§15.4).
+The layout is **five stacked bands** — header, staging, battlefield, active-modules strip, hands —
+defined as CSS custom properties in `combatLayout.ts` and written onto `.hud-combat`. The
+battlefield band is the flex remainder, not a fixed token, and its own module's header records that
+its measured height genuinely varies with viewport height (the hands band's content can exceed its
+flex-basis and the battlefield absorbs the difference) — the camera fit (§15.2) is solved against
+the tightest such window, never against a design-time assumption. The modules/hands bands float
+directly over the 3D scene with no background panel, so the pointer-events chain matters: the
+chrome layer is `none`, each band container is `auto`, the battlefield band is `none` again (a hole
+the canvas shows through), and only the individual content wrappers inside the non-battlefield
+bands re-enable clicks. Z-layering places the combat modal above the ordinary HUD pop layer but
+below the console panel and blocking/toast layers, so the console panel and toasts stay reachable
+while the viewport is open.
 
-**Five horizontal bands**, defined in `combatLayout.ts` as CSS custom properties written onto
-`.hud-combat` (`combatBandVars()`) — **seven tokens** in total, not the six an earlier plan-doc draft
-counted:
-
-| Token | Value | Band |
-|---|---|---|
-| `--combat-header-h` | `clamp(44px, 7vh, 64px)` | 1 — header |
-| `--combat-staging-h` | `21vh` | 2 — staging areas |
-| *(flex remainder)* | — | 3 — battlefield (the `<Canvas>`) |
-| `--combat-modules-h` | `10vh` | 4 — active-modules strip |
-| `--combat-hands-h` | `15vh` | 5 — both hands |
-| `--combat-panel-bg`, `--combat-ground`, `--combat-backdrop` | (colors) | placeholder tint source (README D5) |
-
-Band 3 is **not** a token — it is whatever `flex: 1 1 auto` leaves after the other four, floored at
-`COMBAT_BATTLEFIELD_MIN_H_PX = 120` (mirrored by hand into `CombatViewport.css`'s
-`.hud-combat__band--battlefield { min-height: 120px }`, since a CSS custom property can't feed a
-`useFrame` camera calculation the way a plain constant can).
-
-**Band 3's height genuinely varies with viewport height — this is measured, not assumed.**
-`combatSceneLayout.ts`'s own header records a live smoke-run finding: a plan doc had assumed band
-3 spans screen y 0.312…0.750 (the *mock's* proportions), but the shipped CSS's real window is
-**0.271…0.651 at its tightest**, and even that is not a constant — band 4's top sits at 0.651 (800px
-viewport), 0.681 (900px), or 0.703 (1000px), because band 5 (hands) exceeds its `15vh` flex-basis
-(`min-height: auto` on a flex item resolves to its content's min-content height) and band 3, the
-flex remainder, absorbs the difference. **The shorter the viewport, the less battlefield there is.**
-The camera fit (§15.2) is solved against the tightest measured window, not the mock's.
-
-**Z-layering**: `Modal` portals into the shared pop layer; `.hud-modal.hud-combat-modal` sits at
-`z-index: var(--z-pop-raised)`. A live smoke run found this needed a fourth tier: `ConsolePanel.css`
-was not portaled and set its own tabs/toggle to the ordinary `--z-hud-pop` (40), which the combat
-modal's `--z-pop-raised` (45) then rendered on top of. Fixed by moving the console panel to
-`calc(var(--z-pop-raised) + 1)` = 46 — a sanctioned, single-property exception to the
-`src/console/**` scope boundary. Full ordering: `--z-hud-pop` (40) < `--z-pop-raised` (45, combat) <
-console panel (46) < `--z-pop-blocking` (50, e.g. `<ConfirmModal>`) < toasts (60).
-
-**Pointer-events chain**, so clicks reach the canvas underneath a `pointer-events: none` chrome
-layer: `.hud-combat__chrome` (none) → `.hud-combat__band` (auto) → `.hud-combat__band--battlefield`
-(none, so the battlefield band itself is a hole the canvas shows through) → individual content
-wrappers inside each non-battlefield band (`auto`, re-enabling clicks on staging tiles, hand cards,
-etc.). **This chain is asserted only by dispatching `PointerEvent`s directly on DOM nodes in tests
-— no test reads the actual CSS declarations** (`test-audit.md`'s WEAK finding; jsdom has no CSS
-engine and `vite.config.ts` sets `test.css: false`). A change that silently dropped one of these
-`pointer-events` rules would break every drag/pan gesture in a real browser while the suite stayed
-green. Worth a CSS-text regex test in the style of the z-index-tier pin above, if this file is
-touched again.
-
-Part two (item 7) removed `background: var(--combat-panel-bg)` from bands 4/5 and moved
-`pointer-events: none` to the band containers themselves, re-enabling `auto` only on the inner
-content wrappers — so the modules strip and both hands now float directly over the 3D scene instead
-of sitting on an opaque bar.
+Exact pixel/vh values and z-index numbers live in `combatLayout.ts`/`CombatViewport.css` — read
+them there rather than here; this file changed hands mid-iteration and specific measurements are
+not durable documentation.
 
 ---
 
 ### 15.2 The camera and the deterministic slot table
 
-Everything in this section lives in **one module**, `src/hud/combat/combatSceneLayout.ts` — camera
-constants and the screen↔world mapping together, "so the two can never disagree" (its own header,
-quoting the same principle `hud/build/stagingLayout.ts` states for the map's Staging canvas). The
-module imports nothing but its own types and `cardGeometry.ts`'s `CARD_ASPECT` — no THREE, no React,
-no store — which is what makes it testable in milliseconds and lets the drag hit-test run with no
-canvas at all.
+`src/hud/combat/combatSceneLayout.ts` owns both the camera constants and the screen↔world mapping
+in one module — deliberately, "so the two can never disagree," the same principle
+`hud/build/stagingLayout.ts` states for the map's Staging canvas. It imports nothing but its own
+types and `cardGeometry.ts`'s `CARD_ASPECT`: no THREE, no React, no store, which is what makes the
+slot table and the drag hit-test testable with no canvas at all.
 
-**Coordinate system** (README D3): `+X` is always the viewer's side (screen right), `−X` the
-opponent's (screen left) — fixed for the life of a battle. `sideSign(side)` is the one place the
-`CombatSide` vocabulary becomes a sign. `Z` is row depth, row 0 farthest from the camera (most
-negative Z, top of screen), matching both the mock's top-to-bottom row order and `Skirmish[]` array
-order. `Y` is up; the ground plane is `y = 0`.
-
-**Camera**: elevation is fixed at `COMBAT_CAMERA_ELEVATION_DEG = 34°` — shallower than the map's
-60° or Staging's 75°, chosen so a unit model's silhouette reads and a card lying flat on the ground
-stays legible. Azimuth is fixed at 0 — there is no orbit gesture, deliberately: rotating a
-left/right battlefield would break "the current player is always on the right." `COMBAT_CAMERA_FOV
-= 38`. Position and target are always *derived*, never hand-written:
-
-```ts
-combatCameraPosition(panX, distance) = [panX, distance·sin(elev), COMBAT_AIM_Z + distance·cos(elev)]
-combatCameraTarget(panX)             = [panX, COMBAT_CAMERA_TARGET_Y, COMBAT_AIM_Z]
-```
-
-`panX` moves the camera **and** its target by the same amount — a pure lateral dolly, never an
-orbit — which is what makes the inverse projection below depend on `panX` by one additive term.
-`combatCameraDistance(rowCount)` is computed **once, at battle open**, and never changes during that
-battle: constant at `COMBAT_CAMERA_DISTANCE_BASE` up to `COMBAT_DESIGN_ROWS` rows, then backs off
-linearly by `ROW_PITCH * COMBAT_DISTANCE_ROW_BACKOFF` per extra row, clamped at
-`COMBAT_CAMERA_DISTANCE_MAX`. A wide *row* is handled by the x-axis pan, never by zooming out — the
-maintainer's ask is explicit that the camera "may only be moved on the x-axis."
-
-Final camera constants, after two correction passes (§15.9 explains why both were needed):
-
-| Constant | Value |
-|---|---|
-| `COMBAT_CAMERA_ELEVATION_DEG` | 34 |
-| `COMBAT_CAMERA_FOV` | 38 |
-| `COMBAT_CAMERA_DISTANCE_BASE` | 9.6 |
-| `COMBAT_AIM_Z` | +0.46 |
-| `COMBAT_DESIGN_ROWS` | 3 |
-| `COMBAT_DISTANCE_ROW_BACKOFF` | 5.0 |
-| `COMBAT_CAMERA_DISTANCE_MAX` | 21 (binds at 6 rows) |
-| `BACKDROP_SETBACK` | 1.5 |
+**Coordinate system**: `+X` is always the viewer's side, `−X` the opponent's, for the life of a
+battle (`sideSign(side)` is the one place `CombatSide` becomes a sign); `Z` is row depth, row 0
+farthest from the camera, matching `Skirmish[]` array order; `Y` is up, ground at `y = 0`. The
+camera's elevation and azimuth are both fixed — there is no orbit gesture, deliberately: rotating a
+left/right battlefield would break the one-concept-that-matters rule above. Camera **position and
+target are always derived, never hand-written**, from a `panX` (pure lateral dolly) and a
+`distance` computed once at battle open and held constant for that battle's lifetime; a wide row is
+handled by the x-axis pan, never by zooming out.
 
 **The slot table** — `combatSlots(layout: CombatLayoutInput): CombatSlotTable` — is the single
-source every unit, card, and highlight is positioned from; the renderer, the drag hit test, and the
-tests all read the same table.
-
-```ts
-type CombatSlotKind = 'frontline' | 'support' | 'standardCard' | 'reinforcementCard'
-interface CombatSlot { id, row, side, kind, index, position: [x, y, z], half: [x, z] }
-interface CombatSlotTable { slots: CombatSlot[], rowCount, halfExtentX }
-```
-
-Rows are centred about `z = 0`: `rowZ(row, rowCount) = (row − (rowCount−1)/2) * ROW_PITCH`. Card
-columns are computed **per side, battle-wide** (not per row), so a side's standard/reinforcement
-columns align across every row — scannable at the cost of one long row pushing every row's cards
-outward, a trade the ask calls rare and answers with the pan rail:
-
-```ts
-cardColumnX(maxSupportOnSide) = FRONTLINE_X + SUPPORT_PITCH * (maxSupportOnSide + 1) + CARD_GAP
-```
-
-Final slot-geometry constants (the module's own comment calls these seven numbers "the tuning
-surface" — their *relationships*, not their values, are pinned by a geometry-invariants test, so a
-future retune that makes cards overlap a neighbouring row fails the suite rather than reaching a
-screenshot):
-
-| Constant | Value | Meaning |
-|---|---|---|
-| `ROW_PITCH` | 1.05 | world Z between adjacent rows |
-| `FRONTLINE_X` | 0.55 | \|x\| of a front-line unit |
-| `SUPPORT_PITCH` | 0.50 | \|x\| step per support unit |
-| `CARD_GAP` | 0.45 | outermost support column → standard card |
-| `CARD_PITCH` | 0.96 | standard → reinforcement card column |
-| `CARD_W` | 0.60 | card footprint across X (depth = `CARD_W * CARD_ASPECT`) |
-| `UNIT_SLOT_HALF` | 0.22 | unit footprint half-extent |
-| `MAX_RENDERED_ROWS` | 8 | rows beyond this are dropped **and logged**, never silently truncated |
-| `COMBAT_UNIT_HEIGHT_ALLOWANCE` | 0.748 | tallest standing model the far row's framing must clear |
-| `MIN_HALF_EXTENT` | `sideHalfExtentX(0)` (derived, ≈2.76) | half-extent of a zero-row battle |
-| `COMBAT_SNAP_RADIUS` | `ROW_PITCH * 0.55` | drag-drop snap radius |
-
-`combatSlots` is **total** — three degenerate cases, each with its own test: `rowCount === 0`
-returns `{ slots: [], rowCount: 0, halfExtentX: MIN_HALF_EXTENT }` (reachable — a battle where one
-side has no units skirmishes at all, `skirmishCount === 0`); `rowCount > MAX_RENDERED_ROWS` drops
-the extra rows with a `console.warn`; a side with zero supporters still gets one `SUPPORT_PITCH` of
-clearance so an empty support band still reads as a band.
+source every unit, card, drag hit-test, highlight, and click target is positioned from; nothing
+downstream re-derives it. Card columns are computed per side across the whole battle (not per row),
+so a side's card columns align across every row. The module's own comment calls its handful of
+geometry constants "the tuning surface" — their *relationships*, not their specific values, are
+pinned by a geometry-invariants test, so a retune that makes two elements overlap fails the suite
+rather than reaching a screenshot. `combatSlots` is total: a zero-row battle, a battle with more
+rows than the module's rendered-row cap, and a side with zero supporters are all named, tested
+cases, not crashes.
 
 **The inverse projection**, `combatGroundPoint(x, y, aspect, panX, distance)`, is a **closed-form**
-inverse of the (fixed, known) camera projection onto `y = 0` — not a raycast against a live camera.
-It is ported, not re-derived, from `hud/build/stagingLayout.ts`'s `stagingGroundPoint`: same basis
-construction (forward / right = forward×up / up = right×forward), same NDC ray, same `y=0`
-intersection, same degenerate guard. Being closed-form is exactly what lets the combat viewport
-avoid `live/cameraRegistry.ts` entirely (§15.4) and be unit-tested with no canvas. Its round-trip
-test — a grid of points × 3 aspects × 3 pan offsets, projected forward independently and back,
-asserted within `1e-6` — is called, in the plan, "the single most valuable test in the iteration";
-`stagingLayout.ts` has no equivalent test today, and the drop-offset defect that module was written
-to fix would have been caught by one. `nearestSlot(point, slots, radius)` mirrors
-`hud/common/dnd/snapRegistry.ts`'s `nearestSnap` for world space: nearest slot within `radius`,
-ties broken toward the earlier slot in the array.
+inverse of the fixed, known camera projection onto `y = 0` — not a raycast against a live camera,
+and not a `useFrame` hit-test either. Being closed-form is what lets the drag controller (§15.4)
+avoid registering anywhere with the map's own camera/drop-target registries and be unit-tested with
+no canvas. `combatPanLimit` derives how far the camera may dolly before the whole battlefield no
+longer fits; when the limit is zero (the common case) `<CombatPanRail>` renders nothing at all, the
+same "vanish entirely when nothing is legal" convention `CommandsArea.tsx` follows elsewhere in the
+live HUD.
 
-**The x-axis pan**: `visibleHalfWidth(aspect, distance)` is the half-width visible at the ground
-plane; `combatPanLimit(halfExtentX, aspect, distance) = max(0, halfExtentX + COMBAT_PAN_MARGIN −
-visibleHalfWidth(...))`. When the limit is `0` — the common case, the whole battlefield already fits
-— `<CombatPanRail>` is **not rendered at all**, the same "vanish entirely when nothing is legal"
-rule `live/hud/CommandsArea.tsx` follows. With the shipped constants at 16:9 the crossover is 6
-supporters on the widest row (moved from 3 when the camera backed off after the smoke run — see
-§15.9). `panX` lives in a module-level ref (`combatPan.ts`), written imperatively in `useFrame` —
-no `setState` in `useFrame`, the repo's standing rule; the rail itself is a DOM element in band 3's
-bottom gutter, not a ground-plane drag, avoiding the two-conflicting-drags-on-one-surface problem
-`usePanZoom.ts` had to solve on the map.
+**As of this writing, `combatSceneLayout.ts` has an in-flight retune of its per-axis unit/support
+footprint constants** (a live-defect fix distinguishing a unit's world-X and world-Z half-extents,
+since the render-time facing rotation swaps a model's local axes). Read the constants and their
+justifying comments directly in the module rather than trusting a copied table here.
 
 ---
 
-### 15.3 The phase machine and the six-turn flow
+### 15.3 The nine-step battle flow, and the two questions it answers
 
-`combatTypes.ts`'s `CombatBattleStep` mirrors the engine's `BattleStep` (9 values); the viewport
-builds four of them: `ESTABLISH_SKIRMISHES`, `ASSIGN_SUPPORT`, `PLACE_COMBAT_CARDS`,
-`RESOLVE_SKIRMISHES`. `CombatState.step` plus `CombatState.awaiting` (mirroring
-`BattleFrame.awaiting: BattleSide | null`) **are** the phase — no second, parallel `phase` enum was
-introduced (README D1's "store is wire-shaped" is preserved deliberately). Two side vocabularies
-coexist and never mix: `CombatBattleSide = 'ATTACKER' | 'DEFENDER'` (the engine's axis) and
-`CombatSide = 'viewer' | 'opponent'` (the screen axis, README D3). `state/combatModel.ts`'s
-`viewerBattleSide`/`sideOfUnit`/`playerIdForSide` are the only functions that bridge the two.
+The engine's `BattleStep` enum names exactly nine steps, visited in fixed order and never revisited
+(`BattleStep.java:8-26`); `CombatState.step` mirrors it verbatim
+(`state/combatTypes.ts`). `state/combatModel.ts`'s `actingBattleSide` is the ported answer to
+**"whose turn is it to advance the flow"** — a scalar, `CombatBattleSide | null` — for every one of
+the nine, each row cited to `rulesEngine` HEAD:
 
-**The flow is six acting turns, not the five a first reading of the ask suggests.** The maintainer's
-description implies "attacker places all → confirm → *defender rearranges his own supporters* →
-confirm → …", i.e. the attacker touches the defender's supporters and the defender only adjusts
-them. The engine disagrees: `BattleDecider.java:729`'s `decideAssignSupport` refuses whenever
-`!entity.id().owner().equals(assign.player())` — **a player may only assign units he owns.** There
-is no propose/adjust mechanic anywhere in the battle code and no `Rejection` type suggesting one
-ever existed. So the attacker never touches the defender's supporters at all; the defender assigns
-his own from scratch, and the attacker ends up confirming *twice* (`ConfirmArrangement` closes turn
-1, `ConfirmSupport` closes his own half of support assignment) rather than once.
+| # | `BattleStep` | Who the engine lets act | `actingBattleSide` |
+|---|---|---|---|
+| 1 | `PLACE_ORDER_TOKEN` | nobody — transient, advanced out of in the same event list it's entered in (`BattleApplier.java:45-47`, `BattleDecider.java:109`) | `null` |
+| 2 | `START_OF_BATTLE_ABILITIES` | one side at a time, attacker then defender, via `awaiting` — every step-2 decider routes through `currentAwaitedStep` (`BattleDecider.java:127,179,238,262,307`) | `s.awaiting` |
+| 3 | `DRAW_COMBAT_CARDS` | nobody — transient, drawn and advanced in one event list (`BattleDecider.java:454-472`) | `null` |
+| 4 | `ESTABLISH_SKIRMISHES` | **attacker only**, compared against `frame.attacker()` directly (`BattleDecider.java:611,674,702`) — `awaiting` is **stale** here (below) | `'ATTACKER'` |
+| 5 | `ASSIGN_SUPPORT` | attacker, then defender, via `awaiting` (`BattleDecider.java:711,722-723,757-758,782-783,796,802-805`) | `s.awaiting` |
+| 6 | `PLACE_COMBAT_CARDS` | first placer (`frame.mustPlayCardsFirstFaceUp().orElse(ATTACKER)`), then the other, via `awaiting` (`BattleDecider.java:802,1150-1154`) | `s.awaiting` |
+| 7 | `RESOLVE_SKIRMISHES` | **attacker to open a row — only while no row is open** (`BattleDecider.java:1184`, refused outright at `:1190` while `frame.resolvingSkirmish().isPresent()`); while a row *is* open, per-command decisions can be owed by **both** sides at once | `'ATTACKER'`, or `null` while a decision is pending |
+| 8 | `RESOLVE_SPLASH_DAMAGE` | whichever player `BattleQuery.affectedPlayer` names for the next queued splash entry — a per-command question with no turn behind it (`BattleDecider.java:580-581`) | `null`, deliberately not ported (below) |
+| 9 | `RESOLVE_RETREATS` | the side named by `pending.side()` (`BattleDecider.java:2366-2367`) | `pending.side`, or `null` before the obligation exists |
 
-| # | `BattleStep` | Actor | Gesture | Closes with |
-|---|---|---|---|---|
-| 1 | `ESTABLISH_SKIRMISHES` | attacker | drag **either player's** unit into an empty front-line slot on that unit's own side | `ConfirmArrangement` |
-| 2 | `ASSIGN_SUPPORT` (attacker half) | attacker | drag **his own** leftover units into support slots on his own side | `ConfirmSupport` |
-| 3 | `ASSIGN_SUPPORT` (defender half) | defender | drag **his own** leftover units into support slots on his own side | `ConfirmSupport` |
-| 4 | `PLACE_COMBAT_CARDS` (first placer, `COMBAT_STEP6_FIRST_PLACER`, default ATTACKER) | first placer | drag hand cards onto his own card slots | `ConfirmCardPlacement` |
-| 5 | `PLACE_COMBAT_CARDS` (second placer) | second placer | same, his own slots | `ConfirmCardPlacement` |
-| 6 | `RESOLVE_SKIRMISHES` | attacker | click an unresolved row, any order | — auto-advances when none remain |
+**`BattleFrame.awaiting` is stale at steps 4 and 7, by the engine's own design.**
+`applyBattleStepAdvanced` (`BattleApplier.java:53-59`) advances `step` but never clears `awaiting`,
+and `Event.BattleSideAwaited` — the only event that ever writes it — is never emitted entering
+either step (its complete emission list is `BattleDecider.java:110,398,711,796,805,1154`; none of
+those sites is on the `ESTABLISH_SKIRMISHES` or `RESOLVE_SKIRMISHES` path). The stored field
+therefore names whichever side a *previous* step last awaited, throughout both. The engine gets
+away with this because those two steps' own commands never read `awaiting` — they compare
+`frame.attacker()` directly — which is exactly why `actingBattleSide` hard-codes `'ATTACKER'` for
+both instead of reading `s.awaiting`. **No consumer anywhere may read `CombatState.awaiting`
+directly to answer "whose turn is it" — only `actingBattleSide`/`actingSide` may.** Step 2, by
+contrast, is fresh: both emissions that can set `awaiting` during step 2 are on step 2's own path,
+so `actingBattleSide` reads it there without correction.
 
-**`actingBattleSide(s)`** (`state/combatModel.ts`) is the single function that decides who acts:
+**Step 8 stays `null` on purpose, not as an oversight.** The actor is a per-command query with no
+turn semantics to fold into a scalar, and its one consumer (the step-7/8 chooser, §15.9) already
+asks the server's `legal` list, which is the authoritative answer in the only mode where step 8 is
+reachable. Porting it would be a derived quantity with nothing to cite a citation *for* — the same
+rule `combatModel.ts`'s own header states: "a port without a citation is a rulebook."
 
-```ts
-export function actingBattleSide(s: CombatState): CombatBattleSide | null {
-  switch (s.step) {
-    case 'ESTABLISH_SKIRMISHES': return 'ATTACKER'   // BattleDecider.java:611/674/702 — frame.attacker(), not awaiting
-    case 'ASSIGN_SUPPORT':
-    case 'PLACE_COMBAT_CARDS':   return s.awaiting   // BattleDecider.java:2623-2641 — currentAwaitedStep reads awaiting
-    case 'RESOLVE_SKIRMISHES':   return 'ATTACKER'   // BattleDecider.java:1186 — frame.attacker(), not awaiting
-    default:                     return null
-  }
-}
-```
+**Why this is two questions, not one, and why that matters to anyone adding a new affordance.**
+`actingBattleSide`/`actingSide`/`canAct` answer *"whose turn is it to advance the flow"* — the mock
+hot seat runs on this (there is no server to ask), and so does every turn-scoped drag/drop gate and
+the status line. They do **not** answer *"may I issue this particular command right now"* — that is
+a **set**, per command, answered by the server's `legal` list, and it is routinely non-empty for
+**both** sides at once during step 7 (a Cancel replacement, a cloak withdrawal, an
+end-of-destroy choice can all be owed concurrently — `PendingBattleDecision.java:14-22`). A surface
+answering a *pending* decision (the step-7/8 choosers, a Cancel replacement, a splash casualty)
+must gate on `legal`/`isSpectator`, never on `actingSide`; a surface answering *whose turn it is*
+(the front-line/support drag, the confirm button, the status line) gates on `actingSide`/`canAct`.
+Conflating the two is a real, previously-shipped defect class — three independent consumers had
+each quietly routed around `actingBattleSide` for exactly this reason before the split was made
+explicit, and the fix was recognizing the split, not adding a fourth workaround.
 
-**`BattleFrame.awaiting` is stale during `ESTABLISH_SKIRMISHES` and `RESOLVE_SKIRMISHES`, by the
-engine's own design.** `applyBattleStepAdvanced` (`BattleApplier.java:53-59`) advances `step` but
-never clears `awaiting`, and `Event.BattleSideAwaited` — the only event that ever writes it — is
-never emitted entering either of those two steps (its complete emission-site list is
-`BattleDecider.java:110, 398, 711, 796, 805, 1154`; none is on those two paths). So `awaiting` reads
-whatever the *previous* awaited step left behind throughout both — the wrong player, in general. The
-engine gets away with this because those two steps' own commands compare `frame.attacker()`
-directly rather than reading `awaiting` — which is exactly why `actingBattleSide` hard-codes
-`'ATTACKER'` for both instead of reading `s.awaiting`. **`canAct` and every consumer must never read
-`state.awaiting` directly** — only `actingSide`/`actingBattleSide`.
+**`canAct(s, side)`** (`combatModel.ts:457`) folds in the hot-seat seam and the spectator refusal:
+`side` may act iff it is the currently acting screen side, the viewer is a participant
+(`!isSpectator(s)`), and — in mock mode only — `COMBAT_HOTSEAT` is set (live mode gates identically
+through `canAct`, but nothing in live mode ever reads `COMBAT_HOTSEAT`; see §15.5).
+`isSpectator(s)` (`combatModel.ts:111`) is the one predicate every interaction surface must route
+through to ask "is this viewer a participant" — a spectator may watch (rendering is unaffected) but
+never act.
 
-The fixture ships the stale value **as a live negative control, not an oversight**:
-`EXAMPLE_BATTLE.step === 'ESTABLISH_SKIRMISHES'` with `awaiting: 'DEFENDER'`, and
-`exampleBattle.test.ts` asserts `actingBattleSide(EXAMPLE_BATTLE) === 'ATTACKER'` (and
-`actingSide === 'opponent'`) despite that stale `awaiting`.
-
-**Confirmation gates** — `combatStore.ts`'s `confirmPhase()` mirrors the four engine commands that
-close a turn:
-
-| From | Closes | To |
-|---|---|---|
-| step 1, ATTACKER | `ConfirmArrangement` | `step = ASSIGN_SUPPORT`, `awaiting = ATTACKER` |
-| step 2, ATTACKER | `ConfirmSupport` | `awaiting = DEFENDER` (step unchanged) |
-| step 3, DEFENDER | `ConfirmSupport` | `step = PLACE_COMBAT_CARDS`, `awaiting = COMBAT_STEP6_FIRST_PLACER` |
-| step 4/5, each placer | `ConfirmCardPlacement` | `awaiting = other side`, then `step = RESOLVE_SKIRMISHES` with `awaiting` **left stale** |
-
-Confirm is one-way — there is no un-confirm among the engine's 25 battle commands; the only reset
-is a full reseed from the debug menu (§15.6).
-
-**Three completeness predicates** gate the Confirm button's enabled state, each a cited port of the
-matching `BattleQuery` method — `arrangementComplete` (every row paired, `BattleQuery.java:~130-140`),
-`supportAssignmentComplete(battleSide)` (that side's staging area empty, `:206-208`),
-`cardPlacementComplete(battleSide)` (every row has that side's `standard` card;
-the reinforcement slot is never required — `CBT-BG-130` is real and server-owned, `:237-244`). Per
-README D4 (amended), these gate the button's *disabled-with-reason* state only — `confirmPhase()`
-itself permits confirming an incomplete phase unconditionally; the client never adjudicates
-legality.
-
-**Hot seat, and the one hookup seam.** No server exists, so one local user drives both sides.
-`CombatState.viewer` is immutable for the life of a battle (never flips per phase); what changes is
-*which screen side is interactive*, derived — never stored — by `actingSide(state)`:
-
-```ts
-export function canAct(s: CombatState, side: CombatSide): boolean {
-  if (actingSide(s) !== side) return false
-  return COMBAT_HOTSEAT || side === 'viewer'   // part two: flip COMBAT_HOTSEAT to false
-}
-```
-
-`COMBAT_HOTSEAT` and `COMBAT_STEP6_FIRST_PLACER` (`combatTypes.ts`) are the file's only two
-constants — a deliberate exception to "no constants in a types file." `hands.opponent?: CardId[]`
-exists solely so the hot-seat local player has something to drag during the opponent's own
-`PLACE_COMBAT_CARDS` turn (part-one's `hands` shape gave the opponent no card identities at all,
-which stranded turn 4 whenever the fixture's opponent was the attacker). It is consumed **only** by
-`CombatHands.tsx`'s drag-payload construction — the render path is untouched, the opponent cluster
-always renders exactly `hands.opponentCount` `<CardBack>`s regardless (a regression test pins this).
-It is a hot-seat-only, prototype-only field, marked for deletion once a real second client sits
-behind the opponent seat and `COMBAT_HOTSEAT` flips to `false`.
-
-**Turn 6's scope, precisely.** Clicking an unresolved row (attacker only) marks it resolved via
-client-local `resolvedRows: number[]` (a prototype-only field, same category as `assist`/`faceUp`
-below); the row's cards flip `faceUp = true` on both placements and the row dims. When no unresolved
-row remains, the status bar reads "All skirmishes resolved" — **it does not advance to
-`RESOLVE_SPLASH_DAMAGE`.** No dice, no reveal animation, no card-value comparison, no winner, no
-unit destruction, no splash, no retreat, no outcome banner, and no `ResolveSkirmish` command is ever
-actually submitted. Steps 8–9 of the engine's battle flow remain wholly out of scope.
+**The terminal latch.** `Decider.runAutoTransitions` (`rulesEngine/.../Decider.java:116-130`) folds
+auto-transition arms to a fixed point **inside one command's response**, and `BattleDecider` has
+auto-transition arms spanning steps 7 through 9 — so resolving the *last* skirmish of a battle can
+cascade `RESOLVE_SKIRMISHES → RESOLVE_SPLASH_DAMAGE → RESOLVE_RETREATS → concludeBattle` with **no
+intermediate view ever emitted**. The very next reseed the client sees for that battle already has
+no `BattleFrame` at all. `useCombatLifecycle` (`live/liveReact.ts:902`) therefore treats "no battle,
+but the viewport was just open" as a distinct case from "no battle, and none ever was": in the
+first case it does **not** close the viewport — `combatStore.open` and every field the last real
+reseed wrote stay exactly as they were — it only flips a local `concluded` flag, which
+`CombatViewport`/`CombatChrome`/`CombatCommands` read to show an honest "this is the final
+position" indication. A fresh `BattleFrame` landing always clears the flag; dismissing the viewport
+(Escape/close button) still just sets `open: false` and stays dismissed until a genuinely new frame
+arrives. See §15.7 for why nothing more than "it's over" can honestly be shown this way — the
+outcome and the resolved cards live only on the event stream.
 
 ---
 
-### 15.4 The drag stream
+### 15.4 The slot table's other consumer: `combatLayoutInput`, and the H3 allocation rule
 
-The combat viewport runs **its own drag controller**, joining neither of the map's two drag systems.
-It does not register with `src/live/cameraRegistry.ts` (a second canvas registering there would
-silently redirect every map drop's raycast to the combat camera) and it does not put slots in
-`uiStore.dropTargets` (combat slots would enter the map's nearest-target search, and vice versa —
-both silent wrong-answer failures). Neither is needed: the camera is fixed (§15.2's closed-form
-inverse projection) and the slots are deterministic, so there is nothing to register.
+`combatModel.ts`'s `combatLayoutInput`/`supportersBySide` derive the per-row, per-side supporter
+counts the slot table needs from a `CombatState`. Both allocate (`supportersBySide` builds a fresh
+object per call), so both must be called from a `useMemo` or a discrete event handler — **never**
+from a zustand selector, which would return a new reference on every `getSnapshot` and produce a
+blank render (`combatStore.ts`'s own header calls this the H3 contract, after a real regression:
+"a zustand selector that returned a fresh array per `getSnapshot`... the entire unit suite could
+not see it because nothing... called the selector twice... and compared references"). Any new
+derived-from-`CombatState` quantity that allocates inherits this rule.
 
-**Two payload kinds**, a discriminated union on `kind` (`combatTypes.ts`):
+---
 
-```ts
-type CombatDragPayload = CombatUnitDragPayload | CombatCardDragPayload
+### 15.5 Two writers, never both: the mock hot seat and live mode
 
-interface CombatUnitDragPayload {
-  kind: 'combatUnit'; unitId: string
-  from: { kind: 'staging' } | { kind: 'support'; row: number }
-  unitDefId: string; color: string
-}
-interface CombatCardDragPayload {
-  kind: 'combatCard'; cardId: string
-  from: { kind: 'hand' } | { kind: 'slot'; row: number; slot: 'standard' | 'reinforcement' }
-  art: string; color: string
-}
-```
+**Mock mode** (reachable only from `TopBar.tsx`'s debug menu, §15.8) writes `combatStore` directly.
+Every gesture resolves to one of `combatStore.ts`'s eight mutating actions (`pairSkirmish`,
+`unpairSkirmish`, `assignSupport`, `unassignSupport`, `placeCombatCard`, `unplaceCombatCard`,
+`confirmPhase`, `resolveSkirmish`), and legality is `state/combatModel.ts`'s gate table
+(`canDragUnit`/`canDropUnitOn`, consumed only by `combatDrop.ts`'s `candidateSlotsFor` — no
+component re-derives it). Nothing here enforces a rule beyond that layout gate; there is no server
+to ask, so the client asks nothing further (`combatStore.ts`'s own "D4" note).
 
-`combatUnit` (part one) carries `from` so the gesture is bidirectional — a placed supporter can move
-rows or return to staging. `combatCard` (part two, added for the card-placement turns) is the
-extension point part one's plan explicitly pre-named: "the drag sources are heterogeneous… do not
-add a third controller."
+**Live mode is architecturally the opposite: the store is read-only, and gestures never write it.**
+`live/liveGestures.ts`'s combat section states the rule outright in its own header: *"no
+`combatStore` action runs, no optimistic placement is written, no snapshot is taken... the §E
+reseed is the only writer of `combatStore` in live mode"* (`liveGestures.ts:2255-2264`). Every
+gesture instead calls one of the `submitCombat*` functions there, which:
 
-**State split** (continuous vs. discrete, the repo's standing rule): `combatDragPointer.ts` is a
-module-level ref, written every `pointermove`, never React/zustand state.
-`combatDragStore.ts` (zustand, deliberately in `hud/combat/` not `state/` — transient, single-
-subtree state) holds `dragging`/`payload`/`hoveredSlotId`, and every setter no-ops on an unchanged
-value.
+1. **Selects, never constructs.** Every matcher in `commandBridge.ts`'s battle section filters the
+   server-offered `legal: Command[]` array structurally and returns the matching entries verbatim —
+   it never builds a `Command` object itself. This is asserted in the test suite by `toBe` (referential
+   identity), never `toEqual` (deep equality) — `commandBridge.test.ts:1921,1930,1964,1968,1987,1991`
+   and dozens more, one per matcher — because a deep-equality assertion would pass equally well for a
+   matcher that *reconstructed* a lookalike command, and reconstructing is exactly the client-side
+   rulebook this architecture forbids. **This is the legality rule for the whole viewport: "can I do
+   this here" is answered solely by "does a matching command exist in `legal` right now."**
+2. **Never rolls back**, because it never wrote anything to roll back. A rejected command surfaces
+   through the shared toast path (same as every other live gesture, [§12.4.4](./12-live-map.md));
+   the next reseed is the only thing that ever changes what's on screen.
+3. **Is gated on live mode at the entry point**, not inside the store — the same rule the whole
+   `live/**` gesture layer follows. Mock mode's path through `combatStore`'s actions is untouched and
+   cannot fire in live mode, and vice versa.
 
-**Gesture flow** (`CombatDragContext.tsx`'s `CombatDragProvider`): `pointerdown` on a source calls
-`startDrag`, attaching window-level `pointermove`/`pointerup`/`pointercancel` listeners.
-`pointermove` only writes the pointer ref — the per-frame hover/hit-test is deliberately **not**
-done here; it's `CombatDragGhost.tsx`'s `useFrame` job, since that already computes
-`combatGroundPoint` every frame to move the ghost model, and doing the hit test twice would be a
-second source of truth. `pointerup` reads fresh state, computes the ground point, filters the slot
-table to a **candidate set** (`candidateSlotsFor`, doc/table below), runs `nearestSlot` within
-`COMBAT_SNAP_RADIUS`, and resolves a `CombatRelease`. `pointercancel` resolves as an unconditional
-miss (`slot = null`), skipping the ground/candidate computation entirely.
+The eight battle matchers (`matchPairSkirmish`, `matchUnpairSkirmish`, `matchAssignSupport`,
+`matchUnassignSupport`, `matchPlaceCombatCard`, `matchUnplaceCombatCard`, `matchBattleConfirm`,
+`matchResolveSkirmish`) resolve the viewport's own opaque `CombatUnit.id` strings
+(`bu-${owner}|${type}|${index}`, never parsed — always resolved through
+`ProjectionIndex.battle.unitIdByCombatUnitId`, §15.6) back to the wire `UnitId` records a real
+`Command` names, then filter `legal` on those. `matchPlaceCombatCard` is keyed on `(skirmishIndex,
+card)` alone, never on `step` — the same command type is legal both from the ordinary step-6 path
+and, later, from a step-7 Cancel-replacement, and keying on step would go blind the moment the
+second context opened.
 
-**`candidateSlotsFor(payload, table, state)`** *is* the prototype's entire legality model — a layout
-constraint, never a rules one (README D4 amended: "the phase decides which gesture is offered, not
-whether a particular drop is legal"). It consumes `combatModel.ts`'s `canDragUnit`/`canDropUnitOn`/
-`actingSide`/`canAct` rather than re-deriving the gate table:
+**Which mode is "live"** is decided once, centrally: `useIsLiveMode()` (the same predicate that
+gates every other live-mode HUD surface). Nothing under `hud/combat/**` imports `sc-console/core`
+to make this decision — the `live → hud` import edge that carries it is deliberate and permitted
+(below); `hud → sc-console/core` is not.
 
-| Phase | Candidates |
+**The import boundary** (`src/live/importBoundary.test.ts`), which every module named in this
+section is scanned against:
+
+- `live/**` may never import `hud/**` or `scene/**` — enforced by scanning every non-test source
+  file under `src/live/` for a resolved import into either area (`importBoundary.test.ts:92-94`).
+  This is why the wire-shaped `CombatState`/`CombatSkirmish`/etc. types live in `state/combatTypes.ts`
+  and not `hud/combat/combatTypes.ts` (§15.6) — `live/projection/projectBattle.ts` has to *name*
+  `CombatState` as its own return type, which it structurally cannot do while that type lives
+  somewhere `live/**` may not reach.
+- `scene/**`/`hud/**` may never import `sc-console/core` directly — enforced the same way, scanning
+  the other direction (`importBoundary.test.ts:113-128`). `hud/combat/**` reaches the wire only
+  through the projected, already-adapted shapes `state/**` and `live/**` hand it.
+- `scene/**`/`hud/**` → `live/**` **is** permitted, and is how the map and the combat viewport reach
+  the gesture bridge without ever touching `sc-console/core` themselves
+  (`importBoundary.test.ts:108-112`). `BattleAreaMarker.tsx` importing `live/liveReact.ts`'s
+  `useBattleAreaMarker` (§15.8) is exactly this edge.
+- `live/**` may reach `src/console/**` only via `consoleStore`/`connectionConfig` — never
+  `sessionWiring`/`ConsoleProvider`/etc. (`importBoundary.test.ts:5-9,66-69`).
+- `state/**` is unscanned by either boundary test and already imports `sc-console/core` where it
+  needs to, so `live/** → state/**` is an allowed, already-used edge — which is the other half of
+  why the wire-shaped types moved to `state/`.
+
+---
+
+### 15.6 The live projection (`live/projection/projectBattle.ts`)
+
+`projectBattle(wire: WirePlayerView, catalog: Catalog): BattleProjection | null` is pure and total,
+exactly like its siblings `projectView`/`projectCatalog`: no React, no I/O, no store access, same
+input ⇒ same output. It returns `null` when there is no open frame at all, or the frame at stack
+position **0** (`topFrame`, never a deeper `findFrame` — a `BattleFrame` sitting below the top of
+the stack is not the battle currently being resolved) is not a `BattleFrame`
+(`projectBattle.ts:255-259`).
+
+| `CombatState` field | Source |
 |---|---|
-| `ESTABLISH_SKIRMISHES`, unit payload | empty `frontline` slots on the unit's own side |
-| `ASSIGN_SUPPORT`, unit payload, owned by the acting side | a prospective support slot per row, on that unit's own side only |
-| `PLACE_COMBAT_CARDS`, card payload | the acting side's `standardCard` **and** `reinforcementCard` slots, all rows |
-| anything else | `[]` |
+| `step` / `awaiting` / `areaIndex` / `attacker` / `defender` | verbatim from the frame |
+| `planetId` | `engineToUiPlanetId(frame.planet)` — a mapping, **not** a straight copy (below) |
+| `viewer` | `wire.player` (`BattleFrame` itself does not carry it) |
+| `skirmishes` | `frame.skirmishes` mapped, then **padded** to `skirmishCount(...)`, dangling ids dropped |
+| `units` | units in the contested area belonging to either battle owner, **plus a `destroyed: true` tombstone** per unit the frame still names that the engine has since destroyed |
+| `staging` | a port of `BattleQuery.unassignedSupportCandidates` — a set difference, not a rule |
+| `hands` | the viewer's own hand verbatim; the opponent's **count only** (`hands.opponent`, the hot-seat-only card-identity field, was deleted — a real server never sends the opponent's card identities) |
+| `modules` | each side's `Player.moduleCounts` expanded to one `ModuleRef` per counted module — battle-scoped module relevance does not exist anywhere in `BattleFrame`, so this honestly means "modules this player owns," not "active in this battle" |
+| `resolvedRows` | derived, step-gated (below) |
+| `pending` | mapped, all facets, including all four `SkirmishResolution` sub-decisions |
+| `battleWideDetector` / `triggeredSplash` / `pendingAdaptiveDraw` | mapped verbatim |
+| `mustPlayCardsFirstFaceUp` | verbatim — replaces the prototype's hard-coded `COMBAT_STEP6_FIRST_PLACER` seam |
+| `open` | **not** projected — `openCombat`/the lifecycle hook force it |
 
-**Release rules**: a hit resolves to `pair` / `assign` / `placeCard`. A miss resolves to `unpair`
-(unconditionally, during `ESTABLISH_SKIRMISHES` — a documented type gap, since a front-line-origin
-drag is indistinguishable at the type level from a staging-origin one and both use `from: {kind:
-'staging'}`) / `unassign` (support-origin miss elsewhere) / `returnCard` (slot-origin card miss) /
-`none` (silent no-op — no toast, unlike the map's honest-illegal-drop-toast convention, because
-"you released over empty ground" isn't information the candidate outlines didn't already convey).
+**`planetId` is a mapping, not a copy.** `BattleFrame.planet` is in the engine's id space
+(`bhekar_ro`); the catalog `CombatHeader` looks the battle's title up in is keyed by the ui/manifest
+id space (`bhekarro`). A straight copy compiles, passes every hand-authored test, and silently
+degrades the live app's title to a bare `"Combat"`; `engineToUiPlanetId` is the one bridge, falling
+back to the raw engine id (an honest, visible failure) for a genuinely unmapped planet.
 
-**Ghost & highlights.** There is no floating DOM ghost — "the real model in the scene is the ghost,"
-the repo's standing convention for a drag heading into a 3D scene. `CombatDragGhost.tsx` renders the
-actual `<UnitModel>` or a `<CardMarker>` (wrapped for in-plane spin, §15.6) at the live ground point.
-`CombatSlotHighlights.tsx` draws dashed candidate outlines for **every** candidate the instant a drag
-begins (on pickup, not on hover), a solid hover ring at the currently-hovered slot, and — for unit
-payloads only — a translucent preview model at the hovered slot.
+**`skirmishes` is padded, and that is why `skirmishCount` survives from the prototype unchanged.**
+A wire `Skirmish` exists only once `PairSkirmish` has created it, so during `ESTABLISH_SKIRMISHES`
+`frame.skirmishes` grows from zero. The projection pads to `skirmishCount(attacker, defender)` with
+fully-empty rows — the presentational drop targets turn 1 needs before any pairing exists. A padded
+row's index is meaningless to the server (`PairSkirmish` names two units, never a row index — the
+command *creates* the row), so no gesture may ever send a padded row's index as if it were real.
+Real rows are never truncated, even once resolution shrinks `skirmishCount` below the frame's own
+row count.
 
-**A gap the closing test audit found and part two fixed**: `CombatStagingArea.tsx` never filtered
-the in-flight dragged unit out of its own render list, despite `CombatDragContext.tsx`'s own code
-comment promising exactly that filter. `CombatUnitSlots.tsx` (the 3D-scene renderer) implemented and
-tested the equivalent filter correctly; the DOM staging panel never imported `combatDragStore` at
-all, so during a drag the unit rendered twice — once in its staging tile, once as the ghost. Fixed
-in the same pass that added item 1's phase-gated staging eligibility.
+**The dangling-unit rule — a closed crash class, not a nicety.** Resolution *destroys* units, and a
+destroyed unit leaves `wire.state.units` entirely while the wire `Skirmish` keeps naming it.
+`state/combatModel.ts`'s `sideOfUnit`/`supportersBySide` throw on an id absent from `state.units`,
+and `combatLayoutInput` calls into that chain from inside `CombatViewport`'s own render — so one
+destroyed supporter used to be able to blank the whole viewport. **This projection never emits a
+dangling id.** A unit the frame names but the engine has destroyed becomes a **tombstone** —
+`destroyed: true`, with every other field (`unitDefId`, `race`, `assist`) built from the exact same
+expression a live unit's would use, since `UnitId` already carries `(owner, type, index)` and
+nothing about a destroyed unit's identity needs to be fabricated. `CombatUnitSlots.tsx` renders a
+tombstoned unit lying on its side rather than standing, matching a live-play requirement that a
+destroyed unit's wreck stays visible on the battlefield. A unit that merely **left** the contested
+area alive — a step-9 retreat, a cloak withdrawal — is looked up against the *unfiltered* board
+(`wire.state.units`, not this projection's own area-filtered `units`) and is dropped exactly as
+before, never tombstoned; tombstoning a unit that is alive elsewhere on the board would be the exact
+lie the projection exists to avoid. Destruction is detected by a unit's **total absence** from
+`wire.state.units` (which the engine's `Applier.applyUnitDestroyed` guarantees — units are public
+board state, copied verbatim into every `PlayerView`), never from the event stream — the event tail
+is capped and windowed for a different purpose (§15.7) and would silently lose a long battle's own
+destructions.
+
+**`resolvedRows` is a step-gated port of `BattleQuery.isSkirmishResolved`.** Resolution *empties*
+both sides' `standard` card rather than revealing it, so "both standard slots are empty" is a valid
+resolved-row signal — but **only from `RESOLVE_SKIRMISHES` onward**: before cards are placed at all
+(steps 4–5), every row's standard slots are trivially empty, and an ungated port would report the
+whole board resolved before it has even started. A spectator gets `[]` unconditionally — both
+sides' cards are redacted for a non-participant, so "my own standard is empty" has no honest
+reading. `standardFromDeck === true` with `standard === null` (a blind draw shown to nobody yet)
+is excluded from the resolved set, which is the conservative direction: it just leaves that row
+clickable, and a rejected `ResolveSkirmish` produces an honest toast rather than a wrongly-dimmed
+row.
+
+**The `BattleProjectionIndex`** (`unitIdByCombatUnitId: ReadonlyMap<string, UnitId>`) is the reverse
+lookup `commandBridge.ts`'s battle matchers depend on (§15.5); a sibling export,
+`projectBattleIndex`, computes just that half for `projectView.ts`'s own `ProjectionIndex.battle`
+field, so the command bridge's id space and the render store's id space are guaranteed to agree —
+both are built from the identical `contestedAreaUnitIds` walk.
 
 ---
 
-### 15.5 The card preview
+### 15.7 The event stream: read-only, and the only honest source for two facts
 
-Two independent slots, one per `CombatSide`. Hover shows; a click **locks** it (released only by
-clicking the same card again, or by clicking another card of the same side).
+Two small modules, `live/skirmishRevealLog.ts` and `live/combatCardPlacementLog.ts`, derive facts
+about the current battle that **no `PlayerView` can ever carry**, by folding
+`consoleStore.eventTail`. Both are pure (`(events) → Map`), have no store of their own, and are
+each consumed by exactly one renderer (`hud/combat/CombatCardSlots.tsx`) purely to choose a texture
+— never fed into a gesture, a gate, a projection, or any store write. Each file's own test suite
+enforces this with a guard `describe` block that scans `src/**` at test time for any other
+importer, rather than trusting a comment.
 
-```ts
-interface CombatCardPreviewState {
-  hovered: Record<CombatSide, CardId | null>
-  locked: Record<CombatSide, CardId | null>
-  setHovered(side, id): void
-  toggleLocked(side, id): void
+**Why battle results live only on the event stream — verified, not assumed.** In the engine's own
+source, the appliers for the two events that would otherwise carry a battle's outcome are literally
+no-ops:
+
+```java
+// BattleApplier.java:203-207
+private static GameState applySkirmishCardsRevealed(GameState state, Event.SkirmishCardsRevealed e) {
+    return state;
 }
-function selectPreview(s, side): CardId | null   // locked wins over hovered, per side
+// BattleApplier.java:78-80
+private static GameState applyBattleOutcomeDetermined(...) {
+    return state;
+}
 ```
 
-The store lives in `hud/combat/` (`combatCardPreviewStore.ts`), not on `combatStore` — a hover isn't
-a battle fact — and not React context, since the trigger lives inside `<Canvas>` while the overlay
-renders in the DOM. Every setter no-ops on an unchanged value, the same discipline
-`combatDragStore.setHoveredSlotId` follows.
+Resolution itself *empties* both sides' `CardPlacement`s (`BattleApplier.java:221-238`) — the cards
+genuinely leave `GameState`, and nothing puts them back. `Event.SkirmishCardsRevealed`'s
+`SideResult` (standard/reinforcement ids, whether reinforcement was eligible, whether a Major was
+used, final attack/health) is *unredacted for every viewer*
+(`EventRedactor.java:239-241,267-273`) — the engine already intends a resolved skirmish's cards to
+be public to everyone, and the event stream is the only place that intent is expressed, because the
+`PlayerView`/`BattleFrame` snapshot the store renders from was never designed to carry it. Similarly,
+`combatCardPlacementLog.ts` exists because *whether* a side has placed a card is public
+(`StandardCardPlaced`/`ReinforcementCardPlaced`/`CombatCardUnplaced` carry `player`/`side`/
+`skirmishIndex` unredacted, only the card id itself is `Optional`, `RedactedEvent.java:643-670`) even
+though `PlayerView.blanked()` (`PlayerView.java:243-248`) nulls a hidden, non-face-up placement's id
+*and* clears the general-purpose slot, leaving no trace on the projected frame that anything is
+there at all. Reconstructing "occupied, face unknown" therefore also requires the event stream.
 
-**Layout** (`combatCardPreviewLayout.ts`, pure, DOM-free): `combatCardPreviewRect(side,
-viewportWidth, viewportHeight)` pins the rect below the staging band (deriving that band's bottom
-from `combatLayout.ts`'s own exported `COMBAT_HEADER_H`/`COMBAT_STAGING_H` — never a re-declared
-number) and hard against that side's outer screen edge — the viewer's preview hugs the right edge,
-the opponent's hugs the left, neither ever crosses the midline. Width is clamped to `[200, 420]` px.
+Both modules share one windowing rule: redaction drops the battle-identifying `OrderId` from every
+battle event, so a reveal/placement cannot be keyed to a specific battle directly — instead, the
+window is *everything at or after the most recent* `OrderTokenPlacedInBattle` (which does carry
+`planet`/`areaIndex`/`attacker`/`defender`), since at most one `BattleFrame` is ever open at a time.
+**The window is deliberately not closed at `BattleConcluded`** — closing it there would blank every
+card in the exact view the terminal latch (§15.3) exists to give the player time to read, and it is
+unnecessary besides: the next battle's own `OrderTokenPlacedInBattle` is strictly newer, so scanning
+backwards for the most recent boundary already excludes the previous battle the instant a new one
+opens. If the event tail (a capped ring buffer, shared unfiltered across every seat) has evicted its
+own boundary, both modules **fail closed** — showing nothing, never a previous battle's cards.
 
-**Rendering** reuses `hud/common/CardEnlargedOverlay.tsx` rather than reimplementing it — the same
-component `StagingModal` already drives from an R3F hover. It gained one additive prop, `rect?:
-EnlargedRect`, which wins over `anchor`/`previewRect` when supplied; `undefined` (every existing call
-site's default) is byte-identical to before. `CombatCardPreview.tsx`, mounted once by
-`CombatChrome`, renders two independent `<CardEnlargedOverlay>`s so a change on one side never
-re-renders the other.
-
-**Trigger** (`CombatCardSlots.tsx`): a placed card's wrapper group gets `onPointerOver`/
-`onPointerOut` → `setHovered` and `onClick` → `toggleLocked` — but **only when the card's face is
-actually visible**. A card back (the opponent's hidden card, the honesty rule) gets no handler at
-all, not a disabled one — it has no identity to preview.
-
----
-
-### 15.6 Fixtures and the debug entry point
-
-`fixtures/exampleBattle.ts` exports two `CombatState` literals, both rebuilt in part two to
-represent the **opening of turn 1** — item 1's "nothing placed by default":
-
-- **`EXAMPLE_BATTLE`** — viewer = Arcturus Mengsk (terran, DEFENDER, 5 units: marine×2, firebat,
-  siege tank, wraith); opponent = Aldaris (protoss, ATTACKER, 3 units: zealot×2, dragoon).
-  `skirmishCount(...) = min(5, 3) = 3` — computed, not hard-coded. All three rows start fully empty
-  (`attackerUnit: null, defenderUnit: null, supportingUnits: [], both card placements {standard:
-  null, reinforcement: null, standardFromDeck: false, faceUp: false}`). `step:
-  'ESTABLISH_SKIRMISHES'`, `awaiting: 'DEFENDER'` — deliberately the stale value (§15.3). `staging`
-  holds every unit of the battle on its owner's side. `hands`: 5 real `CardId`s for the viewer, 4 for
-  the opponent (both real ids, per `hands.opponent`'s hot-seat purpose above). `modules`: one
-  `AIR_SUPPORT` module per side (part two narrowed the fixture to `AIR_SUPPORT` only, item 8).
-  `resolvedRows: []`. Planet `tarsonis`, area 0.
-- **`EXAMPLE_BATTLE_WIDE`** — spreads `EXAMPLE_BATTLE`, widens the viewer's roster to 11 units so
-  that once arranged (by a test-only helper reconstructing the old at-rest shape, not shipped
-  pre-placed) the battle is wide enough to exceed `combatPanLimit`'s crossover. At rest, both
-  fixtures' pan limit is `0` — "wide" is now a property of the roster, not the resting state.
-
-**Debug entry point**: `src/hud/top/TopBar.tsx`'s menu popover — previously a placeholder reading
-"Menu / Not implemented in this prototype" — now offers two `role="menuitem"` buttons, "Open combat
-view" and "Open combat view (wide row)". Neither is gated on mock-vs-live mode; opening in live mode
-over the real map is deliberate, so a reviewer can check z-layering against the console panel and
-toasts (§15.1).
-
-**Reseed vs. reopen.** Reseeding on every click would silently discard any in-progress drag when a
-reviewer reopens the same fixture to check a specific state. `TopBar.tsx` keeps a component-scoped
-`ref` tracking which fixture object was last opened: clicking the *same* fixture again just flips
-`open` back to `true` (no reseed, state preserved); clicking the *other* fixture calls
-`combatStore.openCombat(fixture)`, a genuine full reseed.
+`combatCardFace.ts` is the pure three-state decision (`empty` / `back` / `face-up-art`) both
+modules ultimately feed: **a non-owner's placed-but-hidden card renders a card back, not an empty
+slot** — the maintainer's own correction to an earlier, more conservative reading: *"the player IS
+able to see if the opposite player has placed cards or not — they just cannot see the card's
+face."* Getting this right requires exactly the fact `combatCardPlacementLog.ts` reconstructs; the
+projected `CombatState` alone cannot distinguish "nothing placed" from "something placed, hidden."
 
 ---
 
-### 15.7 Module and file map
+### 15.8 The map's battle marker, and how the viewport opens
+
+A spinning crossed-swords marker (`scene/map/BattleAreaMarker.tsx`, composing
+`scene/map/tokens/BattleMarkerToken.tsx` for the visual and
+`scene/map/tokens/battleMarkerGeometry.ts` for its placement/orientation math) renders over any area
+that currently has a battle in it, mounted as one extra line inside `Planet.tsx` beside the existing
+area markers. Presence is decided per area by `live/liveReact.ts`'s `useBattleAreaMarker(uiPlanetId,
+areaIndex)`: in mock mode it compares against `combatStore`'s own `planetId`/`areaIndex`; in live
+mode it asks `live/projection/battlePresence.ts` — a deliberately minimal sibling of
+`projectBattle.ts` that reads only the two fields (`planet`, `areaIndex`) a marker needs off the
+same `topFrame(wireView)`, so the marker does not have to wait on the other dozen fields the full
+projection maps. Clicking the marker sets `combatStore.open = true` and nothing else, in both modes
+— it never constructs a `CombatState` and never seeds one itself.
+
+**The marker's click and `useCombatLifecycle`'s reseed are two different jobs that happen to look
+similar.** `useCombatLifecycle` (`live/liveReact.ts:902`, mounted unconditionally inside
+`CombatViewport`, so it runs on every accepted frame whether or not the viewport is open) is the
+**sole writer of battle content** in live mode: it reseeds `combatStore` from
+`projectBattle(wireView, catalog)` every time `wireView`'s identity changes, i.e. once per accepted
+frame — so by the time a marker's own presence check goes true, `combatStore` already holds that
+battle's real, truthful contents. What the lifecycle hook does **not** do is reopen a
+manually-dismissed viewport for a battle that is still current but hasn't produced a new frame since
+it was dismissed (its effect only re-runs on a new `wireView`). That is the one genuine job left for
+the marker's click: reopening, never re-seeding.
+
+**Purpose and interaction contract of the marker itself** (its exact geometry is being actively
+retuned as this is written — read `battleMarkerGeometry.ts`/`BattleMarkerToken.tsx` directly for
+current numeric constants): a per-area, animated (spin + pulse), always-clickable token that exists
+if and only if a battle currently occupies that area; clicking it opens or reopens the combat
+viewport for that battle; hovering it gives an emissive-only feedback cue; both `pointerdown` and
+`click` unconditionally stop propagation, because the marker shares its raycast column with the
+area's own order-placement click target and `Planet.tsx`'s own click-to-focus gesture. Rendering
+contributes **zero DOM/scene nodes** when no battle is present in a given area (a bare `null`
+return, not an empty wrapping group), so the marker is invisible in every other respect — no route,
+snappoint, or camera behavior changes because of it.
+
+**`TopBar.tsx`'s combat-viewport debug menu is mock-only, unconditional on live/mock mode, and
+opens three fixtures**: "Open combat view," "Open combat view (wide row)," and "Open combat view (as
+attacker)" — the last opening the identical fixture from the other seat's perspective, so both
+perspectives of the same scripted battle are reachable from one client without a second seat. A
+click on the *same* fixture that's already open just flips `open` back to `true` (state preserved,
+no reseed, so an in-progress drag survives reopening); a click on a *different* fixture calls
+`combatStore.openCombat`, a genuine full reseed. This menu is never gated on live/mock mode
+deliberately — it is a debug entry point, and opening it in live mode over a real game is intended,
+not a bug.
+
+---
+
+### 15.9 Steps 7–9: the in-scene choosers, and the retreat handoff
+
+**Three of the four decisions a battle stalls on at steps 7–8 ask the identical question — "pick
+one of your own units, out of a set the server has already enumerated" — and every candidate unit is
+already rendered in 3D.** `CombatChoiceOverlay.tsx` answers all three as **in-scene highlight +
+click**, reusing the same drag-layer highlight/click-target conventions the unit drag already
+established, deliberately never a popover list of unit names — a text list standing in for units
+the player is already looking at was a previously-shipped, named-and-avoided defect class.
+
+| Decision | Rule | Command |
+|---|---|---|
+| Your front line can't be hit, but a supporter can — pick which of your units dies | `GVF-BG-040` | `ChooseSkirmishTarget` |
+| The opponent's Spawn Broodling triggered — pick one of your own units | `BTL-BG-210` | `ChooseEndOfDestroyUnitsCasualty` |
+| Pick a splash casualty | `BTL-BG-240`/`KEY-BG-190` | `ChooseSplashCasualty` |
+
+Like every other live surface in this file tree, the overlay reads no `CombatState.pending` field
+and takes no side/step parameter — its candidate set is a pure `legal`-filter
+(`commandBridge.ts`'s `combatChoiceCandidateIds`), and a click **selects** the matching command,
+never constructs one.
+
+**The fourth pending-decision shape, cloak withdrawal (`WithdrawCloakedUnit`/
+`DeclineCloakWithdrawal`, `KEY-BG-020`), is deliberately not folded into that overlay.** The unit is
+already named by the server (`pending.awaitingCloakWithdrawal`); what the player supplies is a
+**destination area index**, not a unit — a genuinely different gesture shape, and no surface in the
+viewport picks an area of the battle's own planet today (the map that could is occluded by the
+modal). It stays console-only, alongside a handful of other commands that carry a payment or a card
+choice the console's editor already owns (`UseStartOfBattleAbility`, `PlaceCombatCardFromDeck`,
+Adaptive Strategy's enter/exit pair, `UseRetreatEventCard`). `CombatCommands.tsx`'s status bar names
+exactly this set: it computes the *set difference* between what `legal` currently offers and what
+the viewport itself has a button for, and — when that difference is non-empty — shows an honest
+stall message naming the command and pointing at the console, rather than either fabricating an
+affordance or silently doing nothing. `ChooseSplashCasualty` is driven by the in-scene overlay
+*and* still listed in that stall table on purpose: it is battle-scoped rather than row-scoped, so
+its candidates can include a unit sitting in no skirmish at all, which the overlay cannot reach yet
+— keeping the console route means the choice always has an honest way out.
+
+**Step 9's retreat is answered from the map, not from a chooser.** A retreat destination is a place,
+and the viewport is a full-screen modal sitting on top of the map that would show it — so
+`CombatRetreatPrompt.tsx`'s one button hides the viewport (visibility/pointer-events only;
+`combatStore.open` stays `true` throughout, which is what lets the terminal latch and the "return to
+the viewport" step both work) and arms `scene/map/RetreatDestinationMarkers.tsx`, which lights up
+every legal destination area as a clickable marker. **Clicking a destination is, by itself, enough
+to submit the retreat** whenever the server's own legal set names exactly one unit combination for
+that destination — a full mandatory retreat has exactly one legal grouping per destination, so
+naming the place *is* naming the units; only a genuine multi-way ambiguity falls through to the
+existing `RetreatPicker` the map's own unit-drag retreat gesture already uses ([§12](./12-live-map.md)).
+Both paths funnel through the identical, previously-shipped `Retreat` submission — the viewport adds
+only the "where" step, never a second implementation of "how many, which ones."
+
+---
+
+### 15.10 The card preview
+
+Two independent per-side slots (`hud/combat/combatCardPreviewStore.ts`): hover shows a card, a
+click locks it (released by clicking the same card again or another face-up card on the same side).
+The store lives beside the viewport rather than on `combatStore` — a hover isn't a battle fact — and
+is plain zustand rather than React context, since the trigger sits inside `<Canvas>` while the
+overlay renders in the DOM. `combatCardPreviewLayout.ts` (pure, DOM-free) pins each side's preview
+rect below the staging band and hard against that side's own outer screen edge, so the two never
+cross the midline. Rendering reuses `hud/common/CardEnlargedOverlay.tsx` rather than a second
+implementation, via one additive `rect?` prop. The trigger (`CombatCardSlots.tsx`) attaches only
+when a card's face is actually visible — a card back (an opponent's hidden card) gets no handler at
+all, because it has no identity to preview; this is the same honesty rule §15.7 exists to make
+possible.
+
+---
+
+### 15.11 Module and file map
 
 | File | Role |
 |---|---|
-| `combatTypes.ts` | Pure types — the entire wire-shaped contract, both drag payload kinds, `COMBAT_HOTSEAT`/`COMBAT_STEP6_FIRST_PLACER` |
-| `state/combatModel.ts` | Pure — engine-axis↔screen-axis bridge (`viewerBattleSide`, `sideOfUnit`, `playerIdForSide`), `skirmishCount`/`frontLineEligibleCount`, the phase model (`actingBattleSide`, `actingSide`, `canAct`, `canDragUnit`, `canDropUnitOn`), the three completeness predicates |
-| `state/combatStore.ts` | Zustand — the wire-shaped `CombatState` + every mutating action (pairing, support, card placement, `confirmPhase`, resolve, `openCombat`/`close`) |
-| `combatSceneLayout.ts` | Pure, frozen — camera constants, the slot table, the inverse projection, the pan bound (§15.2) |
+| `state/combatTypes.ts` | The wire-shaped contract (`CombatState`, `CombatSkirmish`, `CombatCardPlacement`, `CombatUnit`, `CombatSide`, `CombatBattleSide`, `CombatBattleStep`, `ModuleRef`, `CombatPendingDecision`, `CombatTriggeredSplash`, `CombatAdaptiveDraw`) — lives here, not in `hud/`, so `live/**` can name it without crossing the import boundary |
+| `hud/combat/combatTypes.ts` | Re-exports everything above from the old path (zero-consumer-edit move), plus the genuinely presentational types (`CombatSlot*`, `CombatDragPayload`, `CombatCardPreviewState`) that stay local to the viewport |
+| `state/combatModel.ts` | Pure — the engine-axis↔screen-axis bridge (`viewerBattleSide`, `sideOfUnit`, `playerIdForSide`, `isSpectator`), the phase model (`actingBattleSide`, `actingSide`, `canAct`, `canDragUnit`, `canDropUnitOn`), the three completeness predicates, `skirmishCount`/`combatLayoutInput` |
+| `state/combatStore.ts` | Zustand — the wire-shaped `CombatState` plus mock mode's eight mutating actions; the sole writer in mock mode, read-only (reseeded wholesale) in live mode |
+| `live/projection/projectBattle.ts` | Pure — wire `BattleFrame` → `CombatState`, tombstones, padding, `resolvedRows` (§15.6) |
+| `live/projection/battlePresence.ts` | Pure — the minimal "is a battle happening, and where" read for the map marker |
+| `live/liveReact.ts` (combat section) | `useCombatLifecycle` (the reseed + terminal latch), `useBattleAreaMarker`, the drag-source gate hooks |
+| `live/liveGestures.ts` (combat section) | The `submitCombat*` entry points the viewport calls in live mode; owns the "store is read-only in live mode" rule |
+| `live/commandBridge.ts` (battle section) | The eight-plus matchers selecting from `legal`; `VIEWPORT_DRIVEN_BATTLE_COMMANDS`/`CONSOLE_ONLY_BATTLE_COMMANDS`/`undrivenBattleCommands` (the stall banner's data) |
+| `live/skirmishRevealLog.ts` / `live/combatCardPlacementLog.ts` | Pure, read-only event-stream derivations — resolved-row card identities and placed-but-hidden state (§15.7) |
+| `live/importBoundary.test.ts` | Enforces the layering this whole section depends on (§15.5) |
+| `scene/map/BattleAreaMarker.tsx` | Composition — per-area marker mount + click-to-open/reopen |
+| `scene/map/tokens/BattleMarkerToken.tsx` / `battleMarkerGeometry.ts` | The spinning-swords visual and its placement/orientation math (in flux — §15.8) |
+| `combatSceneLayout.ts` | Pure — camera constants, the slot table, the inverse projection, the pan bound (§15.2) |
 | `combatLayout.ts` | Pure — DOM/CSS band tokens, modal placement, title formatting |
-| `combatPan.ts` | Pure + module-level ref — pan gesture arithmetic |
-| `combatCardFace.ts` | Pure — the three-state (empty / face-up / back) card-face decision |
-| `combatCardGeometry.ts` | Pure — `cardSpin(side)`, `CARD_PLANE_LIFT` |
-| `combatCardPreviewLayout.ts` / `combatCardPreviewStore.ts` | Pure / zustand — the card preview's rect geometry and hover/lock state |
-| `combatDragApi.ts` / `combatDragStore.ts` / `combatDragPointer.ts` | Context type + zustand + module ref — the drag controller's state |
-| `combatDrop.ts` | Pure — candidate slots + release decision |
-| `combatHandConfig.ts` | Pure — combat's own `HandLayoutConfig` |
-| `CombatViewport.tsx` / `.css` | Component — the modal shell; derives the slot table, camera distance, and pan limit |
-| `CombatChrome.tsx` | Component — composition point, mounts header/staging/pan-rail/modules/hands/commands/preview into bands |
-| `CombatScene.tsx` | Component — the one `<Canvas>`, composition point for scene children |
-| `CombatCameraRig.tsx` | Component — imperative per-frame camera writer |
-| `CombatBackdrop.tsx` | Component — **one** camera-facing image plane carrying the per-(planet, area) backdrop art (**CORRECTION, Iteration 8 single-plane-backdrop task**: was "ground + backdrop wall placeholder meshes"; the two-mesh model was rejected outright — see doc 03 §6.1's correction and the file's own header) |
-| `combatBackdropPlane.ts` | Pure — where that plane goes (position/rotation/size/depth) and the `background-size: cover` UV crop |
-| `CombatHeader.tsx` | Component — band 1: title, both player names, back button |
-| `CombatStagingArea.tsx` / `.css` | Component — band 2: per-side staging panel, drag source |
-| `CombatPanRail.tsx` / `.css` | Component — DOM x-axis pan rail |
-| `CombatSkirmishRows.tsx` | Component — composition point, slot table → 4 scene-content children |
-| `CombatUnitSlots.tsx` | Component — front-line/support unit models, facing rotation, phase-gated drag source |
-| `CombatCardSlots.tsx` | Component — placed cards as flat quads; owns the in-plane rotation fix and the preview trigger |
-| `CombatSkirmishClickTargets.tsx` | Component — invisible per-row hit meshes for the turn-6 resolve gesture |
-| `CombatModulesStrip.tsx` / `.css` | Component — band 4: active-modules icon strip |
-| `CombatHands.tsx` / `.css` | Component — band 5: both hands, drag sources for card placement |
-| `CombatCommands.tsx` / `.css` | Component — floating status/Confirm button bar |
-| `CombatDragContext.tsx` | Component — the one drag controller, pointer listeners, release resolution/application |
-| `CombatDragGhost.tsx` | Component — the in-flight dragged unit/card as a real model, per-frame hit test |
-| `CombatSlotHighlights.tsx` | Component — candidate outlines, hover ring, translucent unit preview |
-| `CombatCardPreview.tsx` | Component — the two per-side preview overlays |
-| `fixtures/exampleBattle.ts` | Data — `EXAMPLE_BATTLE` / `EXAMPLE_BATTLE_WIDE` |
+| `combatDrop.ts` | Pure — candidate slots + release decision (mock-mode gesture resolution; consumed by `CombatDragContext.tsx`, with a live-mode branch that submits instead of mutating, §15.5) |
+| `combatCardFace.ts` | Pure — the empty/back/face-up decision (§15.7) |
+| `CombatViewport.tsx` / `CombatChrome.tsx` / `CombatScene.tsx` | The modal shell and its two composition roots (DOM chrome, `<Canvas>`) |
+| `CombatSkirmishRows.tsx` / `CombatUnitSlots.tsx` / `CombatCardSlots.tsx` / `CombatSkirmishClickTargets.tsx` | The board itself: units, placed cards, and the invisible per-row resolve/pending-decision hit targets |
+| `CombatChoiceOverlay.tsx` | The step-7/8 in-scene unit choosers (§15.9) |
+| `CombatRetreatPrompt.tsx` / `scene/map/RetreatDestinationMarkers.tsx` | The step-9 retreat handoff to the map (§15.9) |
+| `CombatCommands.tsx` | The floating status/Confirm bar; the stall banner |
+| `CombatDragContext.tsx` / `CombatDragGhost.tsx` / `CombatSlotHighlights.tsx` | The one drag controller, its in-scene ghost, and candidate/hover highlighting |
+| `CombatCardPreview.tsx` / `combatCardPreviewStore.ts` / `combatCardPreviewLayout.ts` | The two per-side card previews (§15.10) |
+| `CombatStagingArea.tsx` / `CombatHands.tsx` / `CombatModulesStrip.tsx` / `CombatHeader.tsx` | The remaining bands |
+| `CombatBackdrop.tsx` / `combatBackdropPlane.ts` / `combatBackdropArt.ts` | The per-(planet, area) background art |
+| `fixtures/exampleBattle.ts` | Mock-mode data — the debug menu's three fixtures (§15.8) |
 
 Beyond `src/hud/combat/**`: `src/hud/HudOverlay.tsx` mounts the viewport; `src/hud/top/TopBar.tsx`
-is the debug entry point; `src/hud/common/CardMarker.tsx` gained no behavior change, only a
-clarifying header comment (§15.9); `src/hud/common/CardEnlargedOverlay.tsx` gained one additive
-`rect?` prop for the card preview.
+is the mock debug entry point; `src/live/commandsArea.ts` documents which battle commands stay
+console-only alongside every other live command family.
 
 ---
 
-### 15.8 Where to look for X
+### 15.12 Where to look for X
 
 | I want to... | Look at |
 |---|---|
-| Change the combat camera (FOV, tilt, distance, framing trim) | `src/hud/combat/combatSceneLayout.ts` — **frozen this wave, no single owner**; re-derive against a live screenshot, not the mock, if retuning (§15.9) |
-| Change a slot's geometry (row pitch, card spacing, unit footprint) | same file — the seven-constant "tuning surface"; a colocated geometry-invariants test pins their relationships |
-| Add/change a turn in the six-turn flow | `state/combatModel.ts` (`actingBattleSide`, the three completeness predicates) + `state/combatStore.ts` (`confirmPhase`'s transition table) — cite the `rulesEngine` file+line for anything new; an uncited port is a rulebook (README D4) |
-| Change what a drag can pick up or drop on | `src/hud/combat/combatDrop.ts` (`candidateSlotsFor`) — consumes `combatModel.ts`'s `canDragUnit`/`canDropUnitOn`, never re-derives them |
-| Add a third drag payload kind | `combatTypes.ts`'s `CombatDragPayload` union, then `combatDrop.ts` + `CombatDragGhost.tsx` — the drag sources are heterogeneous by design, do not add a second controller |
-| Change the card preview's trigger or layout | `CombatCardSlots.tsx` (trigger, face-up cards only) + `combatCardPreviewLayout.ts` (rect geometry) + `combatCardPreviewStore.ts` (hover/lock state) |
-| Change the fixture (rosters, hands, modules) | `fixtures/exampleBattle.ts` — keep `skirmishCount(...)` derived, never hard-code the row count |
-| Change the debug entry point | `src/hud/top/TopBar.tsx`'s menu popover |
-| Retire the hot seat for a real second client | `combatTypes.ts`'s `COMBAT_HOTSEAT` (flip to `false`, drop `canAct`'s `\|\| side === 'viewer'` branch) — also delete `hands.opponent`, `COMBAT_STEP6_FIRST_PLACER` (replace by mirroring `mustPlayCardsFirstFaceUp`), and the three completeness predicates once real `legal` commands arrive |
+| Understand or extend the engine-axis↔screen-axis bridge | `state/combatModel.ts` — `viewerBattleSide`/`sideOfUnit`/`playerIdForSide`/`isSpectator`; nothing else may re-derive this |
+| Add or fix a "whose turn is it" affordance | `state/combatModel.ts`'s `actingBattleSide`/`actingSide`/`canAct` — cite the `rulesEngine` file+line for the step you're touching; never read `CombatState.awaiting` directly |
+| Add or fix a "may I issue this command right now" affordance (steps 7–8) | the server's `legal` list, via `commandBridge.ts` + `CombatChoiceOverlay.tsx`/`CombatCommands.tsx`'s stall table — never `actingSide` |
+| Change what the live projection maps, pads, or tombstones | `live/projection/projectBattle.ts` — read its header's field table and the dangling-unit-rule section before touching `units`/`skirmishes` |
+| Add a new live battle gesture | `live/commandBridge.ts` (a new matcher, selecting from `legal`, never constructing) + `live/liveGestures.ts`'s `submitCombat*` family — both files' battle sections are append-only per their own headers |
+| Change the camera or the slot table's geometry | `src/hud/combat/combatSceneLayout.ts` — read the constants' own justifying comments; an in-flight retune is happening as of this writing (§15.2) |
+| Change what a mock-mode drag can pick up or drop on | `state/combatModel.ts`'s `canDragUnit`/`canDropUnitOn`, consumed only by `combatDrop.ts` |
+| Change the card preview's trigger or layout | `CombatCardSlots.tsx` (trigger, face-up cards only) + `combatCardPreviewLayout.ts`/`combatCardPreviewStore.ts` |
+| Change which battle commands are console-only vs. viewport-driven | `live/commandBridge.ts`'s `VIEWPORT_DRIVEN_BATTLE_COMMANDS`/`CONSOLE_ONLY_BATTLE_COMMANDS` tables |
+| Change the map's battle marker | `scene/map/BattleAreaMarker.tsx` (composition/click contract) + `scene/map/tokens/BattleMarkerToken.tsx`/`battleMarkerGeometry.ts` (visual/geometry, in flux) |
+| Change what's shown for a resolved skirmish's cards, or a hidden placement | `live/skirmishRevealLog.ts` / `live/combatCardPlacementLog.ts` — read the "hazard" section of whichever file first; both are load-bearing read-only |
+| Add the mock debug menu's third/fourth fixture | `fixtures/exampleBattle.ts` + `src/hud/top/TopBar.tsx`'s menu popover |
 
 ---
 
-### 15.9 Verification status — what has been checked live, and what has not
+### 15.13 What is real, what is mock-only, and what stays console-only
 
-**One automated live smoke run happened, early, against part one only**, before the maintainer asked
-for smoke runs to stop for this feature. It found and fixed three real defects: the nearest skirmish
-row's unit models clipped at the feet against a camera fit solved against a plan-doc's *stated* band
-proportions rather than the shipped CSS's *actual*, viewport-height-dependent ones (§15.1); a placed
-card rendered as an 83×20px edge-on sliver because `CombatCardSlots.tsx` passed `<CardMarker>` only
-a `position`, never the slot's own `CARD_W`-derived width — `CardMarker` sizes itself from an
-unrelated private constant, so an empty slot outline and a filled slot were different sizes and the
-drop hit-test matched neither; and the console panel's z-index tier let the combat modal render on
-top of it (§15.1). **All three fixes were never visually re-confirmed against a fresh screenshot.**
+**Real, in live mode:** the whole nine-step flow renders from a real `BattleFrame`; every turn-1
+through turn-6 arrangement gesture, step 2's Pass, `ResolveSkirmish`, three of the four step-7/8
+pending decisions, and the step-9 retreat submit real commands selected from the server's own
+`legal` list; a resolved skirmish's cards and a hidden-but-placed card's presence are reconstructed
+honestly from the event stream; a destroyed unit renders as a wreck rather than vanishing; the
+viewport opens and reopens itself from a real map marker and stays open, showing the final position,
+through the terminal-latch cascade that would otherwise close it on the player's own resolve click.
 
-**Automated smoke runs were stopped at that point, at the maintainer's request — but part two did
-not ship unseen.** The maintainer looked at the running app and reported: *"The card slots for
-friendly combat cards are still vertical!"* That is a live check, performed by the maintainer's own
-eyes rather than an automated script, and it found a real defect the fully-green 4175-test suite had
-missed outright. Fixed in `fce4189`:
+**Mock-only:** the hot seat itself (`COMBAT_HOTSEAT`, one local user driving both sides — there is
+still no second live client), `TopBar.tsx`'s three debug fixtures, and `combatStore`'s eight
+mutating actions (never called in live mode).
 
-- Item 3 (§1.6 of the deviations ledger) rotated the *filled* card via an outer `cardSpin` group, but
-  `EmptyCardOutline` still rendered straight from `slot.half`, unrotated. Because the wave-2 fixture
-  starts with nothing placed (item 1), a viewer slot with nothing in it renders an empty outline —
-  which went through the unrotated path — while an opponent slot with nothing in it renders a card
-  **back** instead (the honesty rule), which *was* already rotated correctly. That is precisely why
-  the defect was visible on the friendly side only.
-- `combatSceneLayout.ts`'s `cardHalf` was still `[CARD_W/2, CARD_W*CARD_ASPECT/2]` — portrait — so
-  the drop hit-test footprint disagreed with the rendered (rotated) card.
-- Found while fixing, not reported by the maintainer: `sideHalfExtentX` added `CARD_W/2` to reach a
-  reinforcement card's outer edge — correct for a portrait card, wrong by 0.163 world units for a
-  landscape one, understating the battlefield extent that feeds the pan limit and the backdrop width.
-
-**Why the suite missed it**: the existing guard asserted the outline and the filled card share the
-same *width*, never the same *orientation* — a test that pins one property of a pair while leaving
-the property that actually broke unasserted stays green right through exactly this kind of defect.
-
-**The fix**: both the outline and the filled card now build their local rectangle from one shared
-`CARD_LOCAL_HALF` (`combatCardGeometry.ts`) and wrap it in an identical `cardSpin` group, with a
-cross-check test proving the swapped `cardHalf` constant equals a real slot table's `half` exactly,
-so the two cannot drift apart again. `CARD_PITCH` was checked and deliberately not grown (a landscape
-card is 0.9256 world units wide against a 0.96 pitch, leaving 0.034 — thin but genuinely positive).
-H7's freeze on the camera/geometry constants was lifted narrowly for the X-axis card footprint only;
-the five camera constants and `ROW_PITCH` are untouched. The same commit closed three test-audit
-gaps, the most significant being that `COMBAT_UNIT_FACING` was asserted **against itself** — a sign
-flip would have passed every assertion, and that sign is the entire content of item 2.
-
-**What remains unverified by eye.** The maintainer's check was a spot report on one visible symptom,
-not a walkthrough of the feature — it confirms the reported defect is fixed, nothing more. Still
-never seen rendered together in a browser: the six-turn flow itself (all four phases, both
-confirm-twice attacker turns, the hot-seat handoff), the confirm/status bar, the card preview, units
-actually facing each other, the full-bleed background, the floating (no-background) hands/modules
-bands, and — still — the three part-one fixes above, none of which has ever been re-confirmed against
-a fresh screenshot either.
-
-**Two known, accepted, cosmetic defects, both deliberately shipped rather than silently patched
-over:**
-
-- **`wraith` and `sciencevessel` face backwards.** `CombatUnitSlots.tsx`'s
-  `COMBAT_UNIT_FACING = -Math.PI / 2` is one uniform per-side rotation, tuned to the **majority**
-  reading of a raw-geometry forward-axis measurement across 12 fixture-relevant `.obj` files (parsed
-  `v x y z` lines directly, no renderer). Most humanoid/ground units (`marine`, `goliath`, `vulture`,
-  `medic`, `valkyrie`, `dragoon`) skew `+Z`; `wraith` and `sciencevessel` — both vessel-shaped hulls
-  rather than held-weapon silhouettes — measured the opposite way and so face *away* from the
-  opponent instead of toward them once placed. `firebat`/`ghost`/`zealot` were inconclusive and are
-  simply unverified, not confirmed correct. A per-model facing-offset table
-  (`scene/map/tokens/unitModelFor.ts`) is the named follow-up, explicitly out of scope for this
-  iteration.
-- ~~**The full-bleed backdrop covers aspect ratios up to `BACKDROP_MAX_ASPECT = 3.0`** — fine through
-  21:9, not guaranteed past it (e.g. 32:9 super-ultrawide).~~
-  **CORRECTED (single-plane-backdrop task): no longer a limitation, and replaced by a different one.**
-  The backdrop is now one camera-facing plane fitted to the **live** canvas aspect, so it covers any
-  aspect, 32:9 included. What is bounded instead is how much of the *picture* is visible: the art is
-  2.01 : 1 and is cover-fitted, so at aspects at or below 2.01 the full image height shows and the
-  sides are cropped; past it the fit flips and the top/bottom are cropped instead, which raises the
-  painted ground line slightly (~0.02 of canvas height at 21:9).
-- **The backdrop has not been seen rendered.** Its placement is derived from `combatSceneLayout.ts`'s
-  own camera functions and swept by tests, but "does the painted ground line actually meet the far
-  row" is a claim about the *art*, checkable only in the running app. This surface has been got wrong
-  twice; it is the first thing a live acceptance pass should look at.
-
-**Outstanding, and the highest-value next step for this feature**: a live acceptance pass — the
-existing part-one live-verification script (`docs/agents/tasks/iteration8/07-milestones-testing-
-acceptance.md` §7), extended to walk all six turns of part two — has not been run. The maintainer's
-spot check already demonstrates the value of doing this properly: one untargeted look at the running
-app found a defect a 4175-test green suite had missed outright. Everything above that is "verified by
-tests and arithmetic only" is a candidate for the same kind of finding.
-
-**The pattern, stated once more.** This is the third iteration in this repo where a live check —
-here, the maintainer's own eyes on the running app, not an automated script — caught a defect the
-entire green test suite could not; Iteration 4's live end-to-end run and Iteration 7's post-playtest
-rework are the other two (see [`summarization.md`](../summarization.md)). The specific mechanism here
-is worth generalizing beyond this one bug: a test that pins one property of a pair (the outline and
-the filled card share a *width*) while leaving the property that actually broke (they share an
-*orientation*) unasserted will pass every run right up until someone looks at the screen.
+**Deliberately console-only, and why:** `WithdrawCloakedUnit`/`DeclineCloakWithdrawal` (the gesture
+shape is "pick a destination," not "pick a unit," and no viewport surface picks an area of the
+battle's planet); every command that carries a payment or a card-set choice the console's own
+editor owns (`UseStartOfBattleAbility`, `UseEventCardStartOfBattleAbility`, `UseConsume`,
+`PlaceCombatCardFromDeck`, Adaptive Strategy's two commands, `UseRetreatEventCard`). All of these are
+named, live, in `CombatCommands.tsx`'s stall banner whenever `legal` actually offers one — the
+viewport never pretends they don't exist, it points at where they can be answered.
