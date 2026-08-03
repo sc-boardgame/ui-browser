@@ -887,6 +887,15 @@ const LIVE_DEFENDER_PAYLOAD: CombatUnitDragPayload = {
   unitDefId: 'ZERGLING',
   color: '#0f0',
 }
+/** A support-origin drag, for the `'unassign'` release kind — the attacker unit dragged OUT of
+ *  row 0's supporters, mirroring the mock-mode `UNIT_SUPPORT` fixture but with a wire-matched id. */
+const LIVE_ATTACKER_SUPPORT_PAYLOAD: CombatUnitDragPayload = {
+  kind: 'combatUnit',
+  unitId: LIVE_ATTACKER_ID,
+  from: { kind: 'support', row: 0 },
+  unitDefId: 'MARINE',
+  color: '#fff',
+}
 
 /** All eight `combatStore` mutating actions, spied WITHOUT wrapping (so the store's own behaviour
  *  is unaffected) — B.2's own acceptance line: "asserted by spying on all eight". */
@@ -970,6 +979,137 @@ describe('CombatDragProvider — live mode: the release branch calls NO combatSt
     act(() => window.dispatchEvent(new PointerEvent('pointerup', { clientX: 999, clientY: 999 })))
 
     for (const spy of spies) expect(spy).not.toHaveBeenCalled()
+  })
+
+  // The four kinds below were previously UNCOVERED here (only `'pair'`/`'assign'`/`'none'` were) —
+  // each both spies on all eight `combatStore` actions AND asserts the specific `liveGestures.ts`
+  // `submitCombat*` function actually ran, via the real (recording) session's `submit`, the same
+  // "driven against the real implementation" discipline the pair-draft describe block below uses.
+  // Otherwise "no store action fired" would trivially pass for code that does nothing at all.
+
+  it('an UNPAIR release for a REAL server-paired unit (outside the pair draft) touches none of the ' +
+    'eight actions, and submits UnpairSkirmish for the server\'s own row', async () => {
+    const state = liveCombatState({
+      skirmishes: [skirmish({ attackerUnit: LIVE_ATTACKER_ID, defenderUnit: LIVE_DEFENDER_ID })],
+      staging: { viewer: [], opponent: [] },
+    })
+    useCombatStore.getState().openCombat(state)
+    const { session, submit } = recordingSession()
+    seedLiveBattle(
+      [liveUnpairSkirmish],
+      liveBattleWire([{ attackerUnit: LIVE_ATTACKER_UNIT, defenderUnit: LIVE_DEFENDER_UNIT }]),
+    )
+    setLiveSession(session)
+    mount()
+    const spies = spyOnAllEightCombatStoreActions()
+
+    vi.mocked(resolveCombatRelease).mockReturnValueOnce({ kind: 'unpair', unitId: LIVE_ATTACKER_ID })
+    act(() => api!.startDrag(LIVE_ATTACKER_PAYLOAD, 10, 20))
+    act(() => window.dispatchEvent(new PointerEvent('pointerup', { clientX: 999, clientY: 999 })))
+    await Promise.resolve()
+    await Promise.resolve()
+
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled()
+    expect(submit).toHaveBeenCalledTimes(1)
+    // `toBe`, not `toEqual`: proves the legal command was selected, never reconstructed.
+    expect(submit.mock.calls[0]![0]).toBe(liveUnpairSkirmish)
+  })
+
+  it('an UNASSIGN release touches none of the eight actions, and submits UnassignSupport for the unit', async () => {
+    const state = liveCombatState({
+      step: 'ASSIGN_SUPPORT',
+      awaiting: 'ATTACKER',
+      units: { [LIVE_ATTACKER_ID]: unit(LIVE_ATTACKER_ID, 'p1') },
+      skirmishes: [skirmish({ supportingUnits: [LIVE_ATTACKER_ID] })],
+      staging: { viewer: [], opponent: [] },
+    })
+    useCombatStore.getState().openCombat(state)
+    const { session, submit } = recordingSession()
+    const unassignSupportCmd = wireCmd({
+      '@type': 'UnassignSupport',
+      player: 'p1',
+      order: 'o1',
+      supportingUnit: LIVE_ATTACKER_UNIT,
+    })
+    seedLiveBattle([unassignSupportCmd])
+    setLiveSession(session)
+    mount()
+    const spies = spyOnAllEightCombatStoreActions()
+
+    vi.mocked(resolveCombatRelease).mockReturnValueOnce({ kind: 'unassign', unitId: LIVE_ATTACKER_ID })
+    act(() => api!.startDrag(LIVE_ATTACKER_SUPPORT_PAYLOAD, 10, 20))
+    act(() => window.dispatchEvent(new PointerEvent('pointerup', { clientX: 999, clientY: 999 })))
+    await Promise.resolve()
+    await Promise.resolve()
+
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled()
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(unassignSupportCmd)
+  })
+
+  it('a PLACECARD release touches none of the eight actions, and submits PlaceStandardCard for the ' +
+    'row/card/slot', async () => {
+    const state = liveCombatState({ step: 'PLACE_COMBAT_CARDS', awaiting: 'ATTACKER' })
+    useCombatStore.getState().openCombat(state)
+    const { session, submit } = recordingSession()
+    const placeStandardCardCmd = wireCmd({
+      '@type': 'PlaceStandardCard',
+      player: 'p1',
+      order: 'o1',
+      skirmishIndex: 0,
+      card: cardId(2),
+    })
+    seedLiveBattle([placeStandardCardCmd])
+    setLiveSession(session)
+    mount()
+    const spies = spyOnAllEightCombatStoreActions()
+
+    vi.mocked(resolveCombatRelease).mockReturnValueOnce({
+      kind: 'placeCard',
+      cardId: cardId(2),
+      row: 0,
+      slot: 'standard',
+    })
+    act(() => api!.startDrag(CARD_FROM_HAND, 10, 20))
+    act(() => window.dispatchEvent(new PointerEvent('pointerup', { clientX: 50, clientY: 60 })))
+    await Promise.resolve()
+    await Promise.resolve()
+
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled()
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(placeStandardCardCmd)
+  })
+
+  it('a RETURNCARD release touches none of the eight actions, and submits UnplaceCombatCard for the ' +
+    'row/slot', async () => {
+    const state = liveCombatState({
+      step: 'PLACE_COMBAT_CARDS',
+      awaiting: 'ATTACKER',
+      skirmishes: [skirmish({ attackerCards: { ...emptyCards(), standard: cardId(1) } })],
+    })
+    useCombatStore.getState().openCombat(state)
+    const { session, submit } = recordingSession()
+    const unplaceCombatCardCmd = wireCmd({
+      '@type': 'UnplaceCombatCard',
+      player: 'p1',
+      order: 'o1',
+      skirmishIndex: 0,
+      slot: 'STANDARD',
+    })
+    seedLiveBattle([unplaceCombatCardCmd])
+    setLiveSession(session)
+    mount()
+    const spies = spyOnAllEightCombatStoreActions()
+
+    vi.mocked(resolveCombatRelease).mockReturnValueOnce({ kind: 'returnCard', row: 0, slot: 'standard' })
+    act(() => api!.startDrag(CARD_FROM_SLOT, 10, 20))
+    act(() => window.dispatchEvent(new PointerEvent('pointerup', { clientX: 999, clientY: 999 })))
+    await Promise.resolve()
+    await Promise.resolve()
+
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled()
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(unplaceCombatCardCmd)
   })
 })
 
