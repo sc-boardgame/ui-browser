@@ -1,0 +1,534 @@
+# 01 — The pending-decision system, resolution, and what the viewport cannot show
+
+Every claim below is measured against `rulesEngine` at `7794f23` (the SHA `../server/.engine-ref`
+pins), `../ui-console` on `main`, and this repo's working tree at plan time. Where something is
+inferred rather than read, it says **[hypothesis]**.
+
+---
+
+## §A — The pending-decision system
+
+### A.1 The shape: two variants, and four **concurrent** facets on one of them
+
+```java
+// rulesEngine/src/main/java/engine/state/PendingBattleDecision.java:49-54, verbatim
+record SkirmishResolution(
+        int skirmishIndex,
+        PSet<BattleSide> awaitingCancelReplacement,
+        PSet<BattleSide> awaitingTargetChoice,
+        PMap<BattleSide, UnitId> awaitingCloakWithdrawal,
+        Optional<BattleSide> awaitingEndOfDestroyChoice
+) implements PendingBattleDecision
+```
+```java
+// :126
+record Retreat(BattleSide side, int requiredCount) implements PendingBattleDecision
+```
+
+The wire mirror is faithful, field for field
+(`../ui-console/src/core/model/view.ts:170-189`), and `BattleFrame.pending` is
+`PendingBattleDecision | null` (`view.ts:234`; engine `Frame.java:361`).
+
+**The single most important structural fact, and the file says it in its own Javadoc
+(`PendingBattleDecision.java:14-22`): the four fields are *concurrent facets, not alternatives*.**
+One `decide` call can open a cloak-withdrawal pause for one side and a target choice for the other,
+on the same `skirmishIndex`, simultaneously. There is at most **one** `PendingBattleDecision` open
+per battle, and `Frame.BattleFrame` exposes two narrowing accessors —
+`resolvingSkirmish()` (`Frame.java:461-464`) and `pendingRetreat()` (`:470-473`).
+
+Any UI that models this as a five-way enum, a modal stack, or one-question-at-a-time is modelling
+the wrong thing. It is **one record with four independently-populated slots**, and the viewport may
+have to offer two different gestures to two different seats off the same object.
+
+### A.2 The five ways a battle stalls — and only two of them set `pending`
+
+This is the table iteration 9 did not have. `pendingDecision: boolean`
+(`projectBattle.ts:307`) covers rows 1 and 2 and nothing else.
+
+| # | Stall | `frame.pending` | Where the state actually lives | Who owes | Evidence |
+|---|---|---|---|---|---|
+| 1 | Step 7 skirmish resolution — up to four facets at once | `SkirmishResolution` | `frame.pending` | per facet, see §A.3 | `PendingBattleDecision.java:49-54` |
+| 2 | Step 9 retreat | `Retreat` | `frame.pending` | `pending.side` | `:126`; raised `BattleDecider.java:2218` |
+| 3 | **Step 8 splash casualty** | **`null`** | derived per call from `frame.triggeredSplash` | the side named by the next `TriggeredSplash` entry | `BattleQuery.nextSplashEntry:294-303`; `autoTransitionSplash` returns `List.of()` when candidates exist — *"a real decision is owed"* — `BattleDecider.java:534-536` |
+| 4 | **Adaptive Strategy draw** | **`null`** | `frame.pendingAdaptiveDraw` | `draw.side` | `Frame.java:366`; `decideChooseAdaptiveStrategyCard` has **no step guard at all**, `BattleDecider.java:1058-1075` |
+| 5 | **Steps 2 and 3** | **`null`** | `frame.awaiting` | `frame.awaiting` | §A.7 |
+
+> ### ⚠⚠ Row 3 is the one that will bite. `RESOLVE_SPLASH_DAMAGE` is an **auto-transitioning** step
+> ### that silently stops.
+>
+> `autoTransition` (`BattleDecider.java:506-517`) runs to a fixed point inside
+> `Decider`'s own loop (`Decider.java:120-126`, capped at `MAX_AUTO_TRANSITION_ITERATIONS = 500`,
+> `:95`). Step 8's arm, `autoTransitionSplash` (`:528-539`), does one of three things: conclude the
+> battle, auto-resolve an entry with no eligible casualty, **or return `List.of()` — no events at
+> all — because a `ChooseSplashCasualty` is owed.** From the client's side that is indistinguishable
+> from "nothing is happening": `pending` is `null`, `awaiting` is stale from step 6, `step` is
+> `RESOLVE_SPLASH_DAMAGE`, and the only thing that moved is `frame.triggeredSplash`, which
+> `projectBattle` **drops** (`projectBattle.ts:40`).
+>
+> Today's viewport in that state: `actingBattleSide` returns `null` (`combatModel.ts:266`),
+> `CombatCommands` returns `null` (`CombatCommands.tsx:206`), the click targets self-gate off, and
+> **the player sees a full-screen board with no controls and no explanation, forever.** Iteration 9
+> §C.5 anticipated the symptom by step and prescribed a message; it did not know row 3 exists as a
+> distinct class, and `pendingDecision` will read `false` throughout.
+
+### A.3 Facet by facet — the question, the command, the event, the surface
+
+| Facet | Rule | What it asks the player | Answered by | Raised by | Applier |
+|---|---|---|---|---|---|
+| `awaitingCancelReplacement` (`PSet<BattleSide>`) | `KEY-BG-050` | *"Your standard card was canceled (Hallucination). Place a replacement standard card."* | **`PlaceStandardCard`** or `PlaceCombatCardFromDeck` — routed through `currentCardPlacementContext` (`BattleDecider.java:2661-2697`), which admits `RESOLVE_SKIRMISHES` when `pending.awaitingCancelReplacement.contains(side)` | `Event.CancelReplacementAwaited` (`Event.java:1806`), emitted `BattleDecider.java:1205` | `BattleApplier.java:321`; narrowed by `applyCancelReplacementFulfilled` `:330` |
+| `awaitingTargetChoice` (`PSet<BattleSide>`) | `GVF-BG-040` | *"Your front-line unit cannot be hit but one or more of your supporting units can. Pick which of **your own** units dies."* | **`ChooseSkirmishTarget(order, skirmishIndex, target: UnitId)`** — `Command.java:752`, decided `BattleDecider.java:1251` | `Event.SkirmishTargetChoiceAwaited` (`Event.java:1741`), emitted `:1236`, re-emitted `:1303` | `BattleApplier.java:212` |
+| `awaitingCloakWithdrawal` (`PMap<BattleSide, UnitId>`) | `KEY-BG-020` | *"Your cloaked, undetected `<unit>` would die. Withdraw it to another area, or decline and leave it."* — the **unit is named by the server**; the player picks a destination or declines | **`WithdrawCloakedUnit(order, skirmishIndex, destAreaIndex)`** (`Command.java:802`, decided `:2477`) or **`DeclineCloakWithdrawal(order, skirmishIndex)`** (`:813`, decided `:2522`) | `Event.CloakWithdrawalAwaited` (`Event.java:1841`), emitted `BattleDecider.java:1502` | `:349`; narrowed by `applyCloakWithdrawalResolved` `:361` |
+| `awaitingEndOfDestroyChoice` (`Optional<BattleSide>`) | `BTL-BG-210` | *"The opponent's Spawn Broodling triggered. Choose one of **your own** eligible ground units as a casualty."* — the field holds the **ability owner's** side, so the actor is its *opponent* | **`ChooseEndOfDestroyUnitsCasualty(order, skirmishIndex, target: UnitId)`** — `Command.java:788`, decided `:2115` | `Event.EndOfDestroyUnitsCasualtyAwaited` (`Event.java:1829`), emitted `:2046` | `:341` |
+| `Retreat(side, requiredCount)` | `BTL-BG-260`/`290` | *"You must move exactly `requiredCount` of your units out of the contested area."* | **`Retreat(order, units[], route?, destAreaIndex)`** — `Command.java:775`, decided `:2353` | `Event.RetreatPending` (`Event.java:1439`), emitted `:2218` | `:85-88` |
+| *(no facet)* step 8 | `BTL-BG-240` | *"Choose a splash casualty."* | **`ChooseSplashCasualty(order, target: UnitId)`** — **battle-scoped, carries no `skirmishIndex`** (`catalogOfCommands.ts:685`), decided `BattleDecider.java:566` | none — it is a *silence*, see §A.2 row 3 | queue drained by `applySplashCasualtyResolved` `:480-495` |
+
+> ⚠ **`awaitingEndOfDestroyChoice` names the wrong side for a naive reader.** The field holds the
+> side whose ability triggered; the player who must choose is that side's **opponent**
+> (`PendingBattleDecision.java:45-47`; `decideChooseEndOfDestroyUnitsCasualty`'s own `NotYourTurn`
+> guard, `BattleDecider.java:2132`). A viewport that highlights `awaitingEndOfDestroyChoice`'s side
+> as "you must act" tells the wrong player to act. **Do not derive the actor — filter `legal`.**
+
+### A.4 The stall predicate the viewport may honestly compute
+
+R5 committed to this; here is the exact form, and why it is not a rulebook.
+
+```ts
+// live/battleAffordances.ts — sketch, milestone S.1
+/** The battle command @types this viewport can drive. Hand-maintained; drift-alarmed. */
+const VIEWPORT_DRIVEN: ReadonlySet<string> = new Set([...])
+/** Battle commands `legal` holds for my seat that no gesture here can produce. */
+export function undrivenBattleCommands(legal: readonly Command[]): string[]
+```
+
+- It reads `legal`, which the server computed. It never asks *"is X legal"*; it asks *"of the things
+  the server already said are legal, which do I have no button for."* That is a set difference over
+  server output — the same operation `commandsArea.ts:218-242`'s `EXCLUDED_COMMAND_TYPES` already
+  performs, with its own drift alarm, for the same reason.
+- It is **complete by construction across all five stall rows**, because every one of them is
+  ultimately expressed as *"a command is legal and nobody pressed it"*. It needs no knowledge of
+  `pending`, `triggeredSplash`, `pendingAdaptiveDraw` or `awaiting`.
+- **It degrades in the safe direction.** A command type added upstream that nobody has taught the
+  viewport about shows up in the banner as an unrecognised name rather than as silence. That is the
+  opposite of today's failure, where the unknown produces a blank screen.
+- `pendingDecision` stays projected — it is still the right thing to *name* in the message for rows
+  1 and 2 ("a resolution decision is pending on skirmish 3") — but it stops being the gate.
+
+**The banner it drives (milestone S.1):** the acting seat, the step, what is owed in plain words,
+and *"Open the console panel to resolve it"* with the console's own auto-selection already pointing
+at the `battle` screen (`screenSelection.ts:32-33`). This is the honest fallback for everything
+stage 1 does not build and everything stage 3 never will, and it must ship **first**, before any
+chooser — a battle that stalls with an explanation is playable; a battle that stalls silently is not.
+
+### A.5 The four choosers are **three** shapes, not four, and two of them already have a home
+
+The reuse analysis, because getting this wrong is **H4** and **H16**:
+
+| Decision | Shape | The affordance |
+|---|---|---|
+| `ChooseSkirmishTarget` | pick **one of my units** from a server-enumerated set | **In-scene highlight + click.** The candidate units are already rendered by `CombatUnitSlots.tsx` at `combatSlots()` positions. |
+| `ChooseEndOfDestroyUnitsCasualty` | pick **one of my units** | same |
+| `ChooseSplashCasualty` | pick **one of my units**, battle-scoped — candidates may include units in **no** skirmish, i.e. the staging panels | same, **plus `CombatStagingArea`'s `StagingTile` press path** |
+| `WithdrawCloakedUnit` / `DeclineCloakWithdrawal` | the unit is **named by the server**; pick a **destination area**, or decline | a small two-choice prompt with an area list — **not** a unit picker |
+| `Retreat` | pick a **set** of units + a route + a destination area | **already built**: `live/hud/RetreatPicker.tsx` (Iteration 6). §F.4. |
+
+**The candidate set is a filter over `legal`, never a derivation.** For a target choice:
+
+```ts
+legal.filter(c => c['@type'] === 'ChooseSkirmishTarget' && c.skirmishIndex === i).map(c => c.target)
+```
+
+`LegalCommandGenerator` has already enumerated every one — `legalChooseSkirmishTargets:1496`,
+`legalChooseEndOfDestroyUnitsCasualties:1337`, `legalWithdrawCloakedUnits:1381`,
+`legalDeclineCloakWithdrawals:1412`, `legalChooseSplashCasualties:1599`, `legalRetreats:1538` — so
+the client's whole job is `filter` + `map` + a `unitIdByCombatUnitId` reverse lookup that
+`BattleProjectionIndex` already provides (`projectBattle.ts:127-130`).
+
+**Decision: one `CombatChoiceOverlay` primitive with three bindings, not four components.** It takes
+a candidate `Set<CombatUnit['id']>` and an `onPick`, renders the highlight through the same
+`CombatSlotHighlights` conventions the drag layer established, and mounts click meshes the way
+`CombatSkirmishClickTargets.tsx` already does (an `opacity: 0`, **no `alphaTest`** plane — that
+file's header, `:34-49`, records why that stays pickable). **A popover list of unit names where the
+units are already drawn in 3D is a failed milestone** — it is precisely Iteration 7's named defect
+(*"reimplemented a staging area with text labels where real 3D renderers existed"*).
+
+### A.6 Which of the thirteen deferred commands a battle **actually needs**
+
+The test applied: *can a battle reach `BattleConcluded` without this command ever being legal?*
+
+**Required — a battle can stall on these, and does so in ordinary play:**
+
+| Command | When | How often |
+|---|---|---|
+| `PassStartOfBattleAbilities` | step 2, **both sides, every battle** | **always** (§A.7) |
+| `ChooseSkirmishTarget` | step 7, whenever the front-line unit cannot be targeted but a supporter can (`GVF-BG-040`) | common — any skirmish with supporters |
+| `ChooseSplashCasualty` | step 8, whenever splash triggered and an eligible unit survives | common — every Splash card |
+| `WithdrawCloakedUnit` + `DeclineCloakWithdrawal` | step 7, a cloaked undetected unit about to die with a legal destination (`KEY-BG-020`) | faction-dependent, unavoidable against Zerg/Protoss cloakers |
+| `ChooseEndOfDestroyUnitsCasualty` | step 7, Spawn Broodling (`BTL-BG-210`) | card-dependent |
+| `Retreat` | step 9, on `BOTH_SURVIVE`, `ATTACKER_WINS` (excess-only) and `ATTACKER_WINS_BY_DEFENDER_ASSIST` | **three of five outcomes** (`BattleDecider.java:2270-2276`) |
+| `PlaceStandardCard` **in step 7** | Cancel replacement (`KEY-BG-050`) | card-dependent; the *command* is already in scope, only the step gate blocks it |
+
+**Optional — a battle concludes without them:**
+
+`UseStartOfBattleAbility` (Observers/Scanner Sweep — carries a `payment`, so it is `openConfirmFor`,
+so it is the console's editor by the repo's own rule), `UseConsume`,
+`UseEventCardStartOfBattleAbility`, `UseRetreatEventCard`, `PlaceCombatCardFromDeck`,
+`UseAdaptiveStrategy`.
+
+**One asterisk:** `ChooseAdaptiveStrategyCard` is *optional to enter and required to exit.* Nobody
+has to play `UseAdaptiveStrategy` — but once someone does, `pendingAdaptiveDraw` is set and the
+battle will not move until the choice is made, with `frame.pending === null` throughout (§A.2 row 4).
+It is therefore **deferred but must be covered by the S.1 stall banner**, which it is, because the
+banner keys on `legal` and not on `pending`.
+
+**Count: 6 of the 13 are required (7 commands, counting the cloak pair as two), 6 are optional, and
+`ChooseAdaptiveStrategyCard` is conditional.** Plus `Retreat`, which iteration 9 counted separately
+as "already shipped elsewhere" and which §F.4 shows is *not* reachable while the viewport is open.
+
+### A.7 Steps 2 and 3 — the stall nobody planned for, and the stale Javadoc that hid it
+
+Traced end to end:
+
+```java
+// BattleDecider.battleInitEvents, :99-112 — the whole body's tail, verbatim
+events.add(new Event.OrderTokenPlacedInBattle(order, planet, areaIndex, attacker, defender));
+events.add(new Event.BattleStepAdvanced(BattleStep.START_OF_BATTLE_ABILITIES));
+events.add(new Event.BattleSideAwaited(order, BattleSide.ATTACKER));
+return events;
+```
+
+That is where a battle begins — pushed from `MobilizeDecider.java:343`. It hands step 2 to the
+attacker and stops. `closeStartOfBattleTurn` (`:393-405`) hands to the **defender** when the
+attacker acts; only when the defender acts does it emit `BattleStepAdvanced(DRAW_COMBAT_CARDS)` and
+the draws, whose own tail emits `BattleStepAdvanced(ESTABLISH_SKIRMISHES)` (`:472`). `autoTransition`
+(`:506-517`) has arms for steps **7, 8 and 9 only**.
+
+> ### ⚠⚠ MEASURED: `drawCombatCardsForBattle`'s Javadoc claims an auto-skip call site that does not
+> ### exist.
+>
+> ```java
+> // BattleDecider.java:444-446, verbatim
+>  * #battleInitEvents}'s auto-skip call site and {@link #closeStartOfBattleTurn}'s interactive
+>  * one.
+> ```
+>
+> `grep -rn 'drawCombatCardsForBattle' src/main/java` returns **exactly one** call:
+> `BattleDecider.java:403`, inside `closeStartOfBattleTurn`. There is no auto-skip. **Step 2
+> requires two explicit commands in every single battle, even when neither player owns a
+> start-of-battle ability**, and `legalPassStartOfBattleAbilities`
+> (`LegalCommandGenerator.java:1011`, wired at `:133`) is what makes them available.
+>
+> This is the third consecutive planning pass in which reading the Java contradicted the prose —
+> iteration 8 found the `faceUp` mirror wrong, iteration 9 found `resolvedRows` needed a step gate,
+> and this is iteration 10's. The prose here is the *engine's own*, which is why nobody caught it.
+
+**Consequence for the viewport, today:** it opens (iteration 9 E.1: open when the top frame is a
+`BattleFrame`) at `START_OF_BATTLE_ABILITIES`. `actingBattleSide` returns `null` for that step
+(`combatModel.ts:266`, `default: return null`). `CombatCommands` returns `null` (`:206`). Nothing
+else in the viewport renders a control. **The very first thing a player ever sees of live combat is
+a modal with no way out of it.**
+
+---
+
+## §B — Resolution itself (steps 7–9)
+
+### B.1 The one thing to internalise: **an entire battle can happen between two views**
+
+`Decider.runAutoTransitions` loops `fireAutoTransition` to a fixed point inside a single
+command's reduce (`Decider.java:118-130`), dispatching `BattleDecider.autoTransition` for a
+`BattleFrame` (`:174`). So after the attacker's **last** `ResolveSkirmish`:
+
+1. step 7 → 8 (`autoTransition:506-508`, all skirmishes resolved),
+2. step 8 drains — with no splash owed, `autoTransitionSplash` calls `concludeBattleOutcome`
+   (`:531`),
+3. `concludeBattleOutcome` (`:2191-2220`) emits `BattleStepAdvanced(RESOLVE_RETREATS)`,
+   `BattleOutcomeDetermined`, and — with no retreat owed — nothing else,
+4. step 9 → `concludeBattle` (`:513-515`), which emits `CombatCardsDrawn` (Zerg Healing),
+   `BattleConcluded` and `OrderReturned` (`:2558-2566`),
+5. `applyBattleConcluded` pops the frame: `stack.minus(0)` (`BattleApplier.java:94-98`).
+
+**All of it in one fold, one `seq` run, one view refresh.** The client's next `/api/view` has no
+`BattleFrame` at all. `projectBattle` returns `null`; `useCombatLifecycle` closes the viewport.
+
+**The player clicked a row and the screen vanished.** No reveal, no casualties, no outcome, no
+"you won". That is the as-designed behaviour of iteration 9's lifecycle hook and it is §D's problem.
+
+### B.2 One skirmish, step 7, concretely — what the engine decides and what the player chooses
+
+`decideResolveSkirmish` (`BattleDecider.java:1175-1213`). Guards in order:
+`NoBattleInProgress` → `WrongBattleStep` → `NotYourTurn` (**only `frame.attacker()` may resolve**,
+`:1184-1187`) → **`SkirmishResolutionPending`** (`:1188-1191`, the stall iteration 9 §C.5 named) →
+`SkirmishIndexOutOfRange` → `SkirmishAlreadyResolved`.
+
+Then the sub-sequence, with **P** = a point where the player chooses and **E** = a point where the
+engine decides and only narrates:
+
+| Sub-step | Rule | What happens | Kind |
+|---|---|---|---|
+| a₀ Cancel | `KEY-BG-050` | `resolveCancels` (`:1832`, called `:1202`) emits `CombatCardCanceled`. If a **standard** slot was emptied: `CancelReplacementAwaited` and **stop** (`:1204-1208`) | **P** — the canceled side places a replacement |
+| a/b Reveal + freeze | `BTL-BG-150`…`190` | `revealEvent` (`:1312-1328`) emits `SkirmishCardsRevealed(order, skirmishIndex, SideResult attacker, SideResult defender)`; values from `ValuePipeline.compute` (`:1362`) plus `SPO-BG-080`'s +1 (`:1369`) | **E** — *"this is the only point icon-matching is checked"* (`Event.java:1702-1704`) |
+| c Destroy Units | `GVF-BG-030/040/050` | `resolveDestruction` (`:1447-1478`) compares `finalAttack >= finalHealth` in both directions (`:1453`, `:1465`). `DestroyFrontLine` → `destroyOrCloak`; `ChooseAmongSupportingUnits` → add the side to `awaitingTargetChoice` | **E**, then **P** if a target choice is owed |
+| c′ Cloak | `KEY-BG-020` | `destroyOrCloak` (`:1495-1508`): cloaked + undetected + a legal destination ⇒ `CloakWithdrawalAwaited`; else `UnitDestroyed`. Either way `SplashTriggerCredited` | **P** if the withdrawal is offered |
+| d End-of-Destroy abilities | `BTL-BG-210` | `resolveEndOfDestroyUnitsThenFinalize` (`:2013-2057`): Scourge (`:2027`), Nuke ⇒ `ExtraCasualtiesScheduled(…, 2)` (`:2040`), Spawn Broodling ⇒ `EndOfDestroyUnitsCasualtyAwaited` + early return (`:2046`), worker-to-pool (`:2051`). **Attacker's abilities before the defender's** (`:2016-2017`) | **E**, then **P** for Spawn Broodling |
+| e Close | `BTL-BG-230` | `finalizeSkirmish` (`:1659-1669`) emits `SkirmishResolved(order, skirmishIndex, returnedToTechnologyDeck, triggeredSplash)`. `applySkirmishResolved` (`BattleApplier.java:221-238`) discards both sides' cards, installs `CardPlacement.empty()`, **clears every pending facet at once** (`:236`), and appends the splash entries | **E** |
+
+**What changes between the frames the client actually sees:**
+
+| Before | After a fully-automatic resolution |
+|---|---|
+| row *i* has `attackerCards.standard` and `defenderCards.standard` set | both `null`; `resolvedRows` now includes *i* (`projectBattle.ts:480-496`) |
+| the destroyed unit is in `state.units` | **absent** — `Applier.applyUnitDestroyed` is `state.units().minus(event.unit())` (`Applier.java:224-226`) |
+| the wire `Skirmish` names it | **still names it** — `applySkirmishResolved` rebuilds the row with `attackerUnit`/`defenderUnit`/`supportingUnits` untouched |
+| `frame.pending` | `null` |
+| `frame.triggeredSplash` | possibly longer |
+
+The third row is **H12**, and iteration 9 already built both guards for it (`projectBattle`'s
+dangling-id filter, `projectBattle.ts:64-85`; X.2's degrades). Nothing new here — but note that this
+iteration is the first in which those guards are *exercised*, because it is the first in which
+resolution actually runs.
+
+### B.3 Step 8 — splash
+
+`frame.triggeredSplash: TriggeredSplash[]`, two variants:
+`CardTriggered(side, card)` and `ExtraCasualty(side)` (Nuke's cardless obligation) —
+`TriggeredSplash.java:27, :35`, mirrored `view.ts:196-198`.
+
+`BattleQuery.nextSplashEntry` (`:294-303`) picks the next due entry — attacker-triggered before
+defender-triggered, restricted (ground-only/flying-only) before unrestricted.
+`splashCasualtyCandidates` (`:329`) enumerates who may die. Then, per `autoTransitionSplash`
+(`:528-539`): no entries ⇒ conclude; entries but **no eligible candidate** ⇒ auto-resolve with no
+destruction; entries **with** candidates ⇒ **return nothing and wait** for `ChooseSplashCasualty`.
+
+**The player chooses one of his own units. The engine decides everything else** — order, priority,
+eligibility, whether the triggering card goes to the discard pile or the Technology deck
+(`applySplashCasualtyResolved`, `BattleApplier.java:480-495`).
+
+`ChooseSplashCasualty(order, target)` carries **no `skirmishIndex`** (`catalogOfCommands.ts:685`) —
+the queue is battle-scoped, so the candidate set can include units in no skirmish at all. That is
+why §A.5 requires the chooser to reach the staging panels.
+
+### B.4 Step 9 — outcome and retreat
+
+`concludeBattleOutcome` (`:2191-2220`), in order:
+
+1. `BattleStepAdvanced(RESOLVE_RETREATS)` (`:2193`)
+2. survivors of both sides via `BattleQuery.unitsInContestedArea` (`:2195-2196`)
+3. `classify` (`:2243-2260`) → one of **five** `BattleOutcome`s. Verified against both sides of the
+   wire: engine `BattleOutcome.java` has `ATTACKER_WINS`, `DEFENDER_WINS_BY_SURVIVAL`,
+   `MUTUAL_DESTRUCTION`, `BOTH_SURVIVE`, `ATTACKER_WINS_BY_DEFENDER_ASSIST`; `../ui-console`'s
+   `enums.ts:84-89` has the same five. **No drift** — checked because a fifth value is easy to miss
+   (`BTL-BG-290`'s Assist exception, `KEY-BG-100`).
+4. `Event.BattleOutcomeDetermined(order, outcome)` (`:2199`) — **applier is a no-op**
+   (`BattleApplier.java:78-80`)
+5. `retreatingSide(outcome)` (`:2270-2276`): `BOTH_SURVIVE`/`ATTACKER_WINS` ⇒ **ATTACKER**;
+   `ATTACKER_WINS_BY_DEFENDER_ASSIST` ⇒ **DEFENDER**; the other two ⇒ nobody
+6. `requiredRetreatCount` (`:2289-2300`): `BOTH_SURVIVE` / `ATTACKER_WINS_BY_DEFENDER_ASSIST` ⇒
+   **all** retreating survivors; `ATTACKER_WINS` ⇒ `max(0, survivors − unitLimitPerArea[area])`,
+   i.e. excess only
+7. **no legal destination anywhere** (`hasAnyRetreatDestination`, `:2311-2326`) ⇒ the units are
+   **destroyed outright** and no decision is offered (`:2212-2217`, `BTL-BG-310`)
+8. otherwise `Event.RetreatPending(order, side, count)` (`:2218`)
+
+`decideRetreat` (`:2353-2431`) then moves the first `capacity` units and **destroys every unit
+beyond capacity** (`:2422-2429`), and calls `concludeBattle` in the same call (`:2430`).
+
+**Note the retreat destination is an area of the same planet or across a route the player has a
+transport on** (`:2386-2403`) — i.e. **it is a map decision, not a battlefield one**, which is
+exactly why `RetreatPicker` lives on the map and why §F.4 is a real problem rather than a styling
+question.
+
+### B.5 Decides vs. chooses — the whole of steps 7–9 on one axis
+
+**The player chooses, ever:** which skirmish to resolve next (attacker only); a replacement standard
+card after a Cancel; which of his own units dies to a target choice; whether to withdraw a cloaked
+unit and where to; which of his own units dies to Spawn Broodling; which of his own units dies to
+splash; which units retreat, by what route, to which area.
+
+**Everything else the engine decides and merely narrates:** the reveal, both sides' final attack and
+health, major vs. minor, reinforcement eligibility, who destroys whom, cloak eligibility, the
+splash-entry order and priority, which cards go to a discard pile and which to a Technology deck,
+the battle outcome, who must retreat and how many, and — when no destination exists — that they die
+instead.
+
+**Seven player choices, and the client has an affordance for one of them** (`ResolveSkirmish`,
+iteration 9 B.8).
+
+---
+
+## §C — What the viewport must render that it currently cannot
+
+Gap classes: **projection** = the data is on the wire and reaches the client, but `projectBattle`
+drops it; **wire** = the data exists in the engine but the TypeScript mirror cannot express it;
+**channel** = the data reaches the client only on the event stream, which no HUD code reads;
+**engine** = it does not exist anywhere.
+
+| # | What must be rendered | Reaches the client today? | Gap class | Evidence |
+|---|---|---|---|---|
+| 1 | **The pending decision, in full** (four facets, the named cloak unit, the skirmish index) | **Yes** — `frame.pending` is fully mirrored | **projection** — `projectBattle.ts:307` collapses it to one boolean | `view.ts:170-189`; `projectBattle.ts:307` |
+| 2 | **The splash queue** and that step 8 is waiting | **Yes** — `frame.triggeredSplash` | **projection** — explicitly dropped | `projectBattle.ts:40`; `view.ts:196-198` |
+| 3 | **The adaptive-strategy draw** | **Yes** — `frame.pendingAdaptiveDraw`, and ⚠ its two candidate ids are **not owner-redacted** upstream (`../ui-console/src/core/format/battle.ts:58-63`) | **projection** — dropped. *Ours neither to exploit nor to fix.* | `view.ts:205-210` |
+| 4 | **Candidate units for any choice** | **Yes** — enumerated in `legal` | **none** — it is a `filter`, and `BattleProjectionIndex` already has the reverse lookup | `LegalCommandGenerator.java:1337, 1381, 1412, 1496, 1538, 1599`; `projectBattle.ts:127-130` |
+| 5 | **Destroyed units** | **Yes, as absence.** They leave `state.units`; the wire `Skirmish` still names them | **none for the board** (iteration 9's dangling-id rule already handles it) / **channel** for *"who died"* | `Applier.java:224-226`; `projectBattle.ts:64-85` |
+| 6 | **Revealed cards** — both sides' actual card ids at the moment of resolution | **Only on the event stream.** The `PlayerView` unredaction window is one skirmish and only while `awaitingTargetChoice` is non-empty | **channel** | `PlayerView.java:196-237`, esp. `:201-203`; `EventRedactor.java:239-241` |
+| 7 | **Final attack / health, major-vs-minor, reinforcement eligibility** | **Only on the event stream.** `applySkirmishCardsRevealed` is `return state;` | **channel** | `Event.java:1725-1727`; `BattleApplier.java:203-207` |
+| 8 | **The battle outcome** | **Only on the event stream.** `applyBattleOutcomeDetermined` is `return state;`; `BattleOutcome.java`'s own header: *"Not stored on `Frame.BattleFrame`"* | **channel** | `Event.java:1422-1427`; `BattleApplier.java:75-80` |
+| 9 | **Splash resolution detail** (which card triggered, which unit died, where the card went) | **Only on the event stream** | **channel** | `Event.java:1900`; `BattleDecider.java:549-557` |
+| 10 | **Retreat obligation** | **Yes** — `pending.Retreat` | **projection** (row 1) — and then §F.4's occlusion problem | `view.ts:183-187` |
+| 11 | **Battle-wide effects** — `battleWideDetector` | **Yes** — `BattleSide[]` | **projection** — dropped | `view.ts:236` |
+| 12 | **Battle-wide effects** — `battleWideBonus` | **Partly.** The wire types the value `unknown`; `idLabels.ts:106-115` decodes it structurally, best-effort | **wire** | `view.ts:238` |
+| 13 | **Typed battle-event payloads** | **No.** `RedactedEvent` in TypeScript is `{ '@kind': string; [field: string]: unknown }` | **wire** — see the box below | `../ui-console/src/core/model/events.ts:5-8` |
+| 14 | **Which battle an event belongs to** | **No.** Every redacted battle event **drops the `OrderId`** | **wire** — mitigable, see the box below | `RedactedEvent.java:535, 555, 561, 567, 696, 717, 757` |
+| 15 | **Dice** | n/a | **engine** — they do not exist (README R1) | — |
+
+> ### ⚠⚠ Rows 13 and 14 are the same class of hazard that cost iteration 8 a whole iteration.
+>
+> **Row 13.** `../ui-console/src/core/model/events.ts:1-8` is explicit: *"Formatters read fields
+> dynamically and must branch on field **presence**, never assume visibility."* There is no
+> per-variant TypeScript shape for **any** event, anywhere. `wireManifest.test.ts` diffs
+> `EVENT_KINDS` against the engine's generated manifest — **by name only, not by field** — which is
+> the exact coverage hole iteration 9's **H13** identified for `PlayerView` and which let
+> `CardPlacement.faceUp` be wrong for a whole iteration.
+>
+> So a `projectBattleLog` that reads `e.attacker.finalAttack` off an `unknown` bag has **nothing
+> checking it**, in three repos, and would fail silently and produce a plausible-looking wrong
+> number. **Decision: the log's parse layer is narrow, total, and validating** — one function per
+> event kind, each returning `null` on any shape it does not recognise, each with a test against a
+> **captured real payload** (§G tier 1). Whether `../ui-console` should gain typed shapes for the
+> nine battle events the log reads is a real question with a real cost (H1's shared checkout); this
+> plan says **no for stage 2** — a validating parser in this repo is smaller, is testable against
+> captured JSON, and does not touch the sibling. Revisit if a third consumer appears.
+>
+> **Row 14.** Redaction drops the `OrderId` from every battle event —
+> `RedactedEvent.SkirmishCardsRevealed(int skirmishIndex, SideResult, SideResult)` (`:696`) against
+> the engine's `Event.SkirmishCardsRevealed(OrderId order, …)` (`Event.java:1709`). A client
+> therefore **cannot key a battle event to a battle from the event alone.** It is mitigable and the
+> mitigation is sound: `RedactedEvent.OrderTokenPlacedInBattle(planet, areaIndex, attacker,
+> defender)` (`:535`) and `BattleConcluded(planet, areaIndex, attacker, defender)` (`:567`) both
+> retain the battle's identity, at most one `BattleFrame` is ever open (it is stack position 0 —
+> `BattleDecider.currentBattleFrame:2598`), and battles are opened one at a time by a Mobilize
+> order. **So the log's scope is the `seq` window from the most recent matching
+> `OrderTokenPlacedInBattle` up to the matching `BattleConcluded`** — a windowing rule, not an
+> attribution guess. **[hypothesis, and it needs a test: that no two battles can be open
+> simultaneously is read off the frame-stack discipline, not off a stated invariant.]**
+
+**Not a gap, and worth saying so explicitly:** the event tail is already retained, ordered and
+reachable. `sessionWiring.ts:88-89` appends every event to `consoleStore.eventTail`
+(`consoleStore.ts:102`), capped at 200 (`:53`), seq-deduped and monotonic (`:245-253`),
+write-through persisted, and cleared only by `connect()` (`:185-196`). A `live/**` file may read it —
+`liveWiring.ts:47-48` already imports `useConsoleStore`. There is exactly one precedent for a pure
+event projection outside `console/**` and it is the right one to copy:
+`live/projection/orderRevealSignal.ts`, `(events) → Map`, memoised behind a single-entry identity
+cache at `liveReact.ts:374-384`, **and it sorts by `seq` first** (`orderRevealSignal.ts:160`) because
+*"`consoleStore.eventTail` merges a POST /api/commands response with the SSE stream and only
+guarantees seq-dedup, not arrival order"* (`:148-150`). **That sort is mandatory, not stylistic.**
+
+---
+
+## §D — Ending a battle
+
+### D.1 The three signals, and which of them the viewport gets
+
+| Signal | Where | Does the client see it? |
+|---|---|---|
+| `Event.BattleConcluded(order, planet, areaIndex, attacker, defender)` | event stream, unredacted | **yes**, in `eventTail` |
+| `Event.BattleOutcomeDetermined(order, outcome)` | event stream, unredacted, applier no-op | **yes**, in `eventTail` |
+| The `BattleFrame` leaving `flow.stack[0]` | state | **yes** — `projectBattle` returns `null` |
+
+`applyBattleConcluded` is `stack.minus(0)` (`BattleApplier.java:94-98`). The frame — and with it
+`pending`, `skirmishes`, `triggeredSplash`, everything — ceases to exist.
+
+### D.2 What the lifecycle hook (A.4/E.1, being written now) needs and does not have
+
+Iteration 9's `useCombatLifecycle` (`../iteration9/02-milestones.md` §E.2):
+
+```ts
+if (projection) { …openCombat({ ...projection.state, open: true }) }
+else if (useCombatStore.getState().open && live) { useCombatStore.getState().close() }
+```
+
+Three things it needs that it does not have, all consequences of §B.1:
+
+1. **A terminal latch.** The frame vanishes in the same fold that produced the outcome, so the
+   `else` branch fires on the very next reseed and the viewport closes before anything about the
+   result has been on screen. **What is needed is a third state — "the battle is over and this is
+   how it went" — that outlives the frame.** It cannot come from `projectBattle`, which is `null` by
+   then; it must come from the log (`BattleOutcomeDetermined` + `BattleConcluded` inside the closing
+   `seq` window). Milestone **T.1**.
+2. **A dismissal that is a real user action, not a frame transition.** Iteration 9 §E.3 already
+   decided the back button reads **"Minimize"** in live mode and that the next frame reopens the
+   viewport, *"because a battle you can permanently dismiss is a battle you can get stuck outside
+   of."* Correct for an open battle and **wrong for a concluded one**: after `BattleConcluded` there
+   is no frame to reopen from, so the terminal state must be dismissed explicitly and must not
+   reappear. The `dismissedUntilFrame` scalar §E.3 records as *"the smallest honest form"* is what
+   T.1 builds — one scalar in the observer, never a change to `close()`.
+3. **A way to not fight §F.4.** If the retreat handoff minimizes the viewport (§F.4), the observer's
+   unconditional open branch will re-open it on the very next frame. Whatever §F.4 decides, the
+   observer must learn about it; a milestone that "fixes" the reopen by making the open branch
+   conditional on a diff has rebuilt hookup guide §2.4's forbidden second update path.
+
+### D.3 The close handoff
+
+**Decision: the viewport closes on an explicit dismissal of the terminal state, never on the frame's
+disappearance.** Sequence: last `ResolveSkirmish` → one view refresh in which the frame is gone →
+the observer sees `projectBattle === null` **and** a closing window in the log → it holds the
+viewport open in a terminal state showing the outcome and the last skirmish's reveal → the player
+dismisses → `close()`, and the map is exactly where it was (nothing about the map was ever touched;
+the viewport is a `Modal` over it, `CombatViewport.tsx`).
+
+⚠ **The map's battle marker must go away at the same time.** `useBattleAreaMarker`
+(`liveReact.ts:781-790`) derives live presence fresh from `battlePresence(wireView)`, so it vanishes
+the instant the frame does — i.e. **while the terminal state is still up**. That is the correct
+behaviour for the marker (the battle really is over) and it is worth stating so nobody "fixes" the
+apparent inconsistency by latching the marker too. **H-N3**'s reasoning applies unchanged: `open` is
+a UI-visibility fact, presence is a data fact.
+
+---
+
+## §E — Honesty and the standing rules
+
+### E.1 The client never re-derives legality — and now, never re-derives a *quantity*
+
+README **R6** is the table. The two rules in one line each:
+
+- **Permissions** come from `legal`, always. Hookup guide §3.1, unchanged.
+- **Quantities produced by the rules** — `finalAttack`, `finalHealth`, `majorUsed`,
+  `reinforcementEligible`, `BattleOutcome`, who died — are **read from the event that carries them
+  or not shown at all.** There is no third option, because there is no state to read them from
+  (§C rows 6–8).
+
+The tell that a milestone has crossed the line: it imports a catalog card definition in order to add
+two numbers together. Combat values are `ValuePipeline.compute` plus four rule terms
+(`BattleDecider.java:1340-1374`); a client that sums a card's printed value and a supporter count has
+written a rulebook that will disagree with the server the first time an ability applies.
+
+### E.2 `faceUp`, redaction, and the reveal — three facts, not one
+
+README **R7** argues this. Restated as the rule a milestone follows:
+
+1. `CardPlacement.faceUp` means *"this side was **required** to place face-up"* (Advanced
+   Reconnaissance / Parasite), is stamped at placement time, and is **never** set by resolution
+   (verified against every `faceUp` occurrence in `BattleDecider.java`).
+2. The `PlayerView` unredaction window is **one skirmish, and only while `awaitingTargetChoice` is
+   non-empty** (`PlayerView.java:201-203`) — deliberately narrow, *"to avoid leaking Cancel-phase
+   unrevealed cards"* (`:191-194`). Iteration 9's A.3 branch is right and fires exactly there.
+3. The reveal everyone actually experiences is `Event.SkirmishCardsRevealed`, public to every
+   viewer (`EventRedactor.java:239-241`, `:268-272`), and it is the **only** one that always happens.
+
+**Therefore: the log renders the reveal; the board never does.** A milestone that writes a card id
+from the log back into `CombatState.skirmishes[i].attackerCards.standard` to "make the board show
+it" has invented a placement the frame does not contain, and the next reseed will delete it — the
+classic §2.4 defect, wearing the log as a disguise.
+
+### E.3 What the client cannot know, and must not invent
+
+- **Which card the opponent holds.** `handSizes` is a count (`projectBattle.ts:298`);
+  `hands.opponent` dies with iteration 9's X.1.
+- **Which unit will die.** The comparison is the engine's (`BattleDecider.java:1453`). A viewport
+  that pre-highlights "this unit is going to lose" is guessing at a rule.
+- **Whether a skirmish will need a target choice.** That is `CombatValueRules.targetOutcome`
+  (`:1457-1474`). It becomes knowable only when `awaitingTargetChoice` arrives.
+- **Anything that happened before the event tail's window.** The tail is capped at 200 and cleared
+  on `connect()`. **A missing event means "not in my window", never "did not happen"** — the log
+  must say *"earlier events not available"* rather than render a battle that appears to have begun
+  mid-way (**H15**).
+- **Which battle an event came from, from the event alone.** §C row 14. The windowing rule is a
+  mitigation with a stated hypothesis, not a fact the wire gives us.

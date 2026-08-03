@@ -1,0 +1,382 @@
+# 02 — Execution: two stages, the waves, and what will stay unverified
+
+---
+
+## §F — Execution
+
+### F.1 The staging decision, and read this before anything else
+
+**This is two iterations of work and it is staged as two branches with a merge between them.**
+README **R9** argues the size; this section is the mechanics.
+
+| Stage | Goal | Ships when | Rough size |
+|---|---|---|---|
+| **Stage 1 — UNBLOCK** | A battle can be **played to its conclusion without leaving the viewport**. Every stall either has an affordance or an honest explanation. | 13 milestones, 5 waves | ≈ iteration 9 |
+| **Stage 2 — SHOW** | The player can **see what happened**: the reveal, the casualties, the outcome, and a terminal state that survives the frame's disappearance. | 10 milestones, 5 waves | smaller in count, larger in risk |
+
+**They are not interchangeable and stage 1 comes first.** A battle that resolves invisibly is a
+playable game; a battle that stalls with no explanation is not. Every ranking in this plan follows
+from that.
+
+> ### ⚠⚠ **H20 — iteration 9 is not finished, and its `X` series owns the first file stage 1 needs.**
+>
+> At plan time `B.4`–`B.8`, `X.1`–`X.4`, `V.1` and `MK.6` are **unstarted**, and iteration 9's
+> `X.1` owns `src/state/combatTypes.ts` — which stage 1's **S.0** must amend, and which iteration 9
+> already flags as *"the one file with two owners, deliberately… **No third milestone touches
+> it**"* (`../iteration9/02-milestones.md` §4.1).
+>
+> **Rule: iteration 10 W0 does not begin until iteration 9 has merged.** Ownership in this repo is
+> per-iteration and resets at a merge; that is the only reason iteration 10 may touch
+> `projectBattle.ts` (A.1's), `commandBridge.ts` (A.2's), `liveGestures.ts`/`liveReact.ts` (A.4's),
+> `CombatCommands.tsx` (B.7's), `combatDrop.ts` (B.1's) and `CombatViewport.tsx` (E.1's) at all.
+> **The same rule separates stage 1 from stage 2** — stage 2 may re-own a stage-1 file only after
+> stage 1 has merged. An agent that finds two live milestones on one file has found a plan error;
+> stop and write a `CORRECTION`.
+
+### F.2 File ownership — the collision map
+
+**Every file has exactly one owning milestone within its stage. No file appears twice in a stage.**
+
+#### Stage 1
+
+| File | Owner | Notes |
+|---|---|---|
+| `src/state/combatTypes.ts` | **S.0** | The pending/splash/adaptive/detector declarations. **Types only, no behaviour.** Blocks everything. |
+| `src/live/projection/projectBattle.ts` (+test) | **S.1** | Projects them; deletes the `ProjectedCombatState` intersection (`projectBattle.ts:144-152` says to). |
+| `src/live/battleAffordances.ts` **(new)** (+test) | **S.2** | The allowlist + `undrivenBattleCommands` + the drift alarm. |
+| `src/live/commandBridge.ts` (+test) | **S.4** | Append-only headed section: six new matchers. |
+| `src/hud/combat/combatChoice.ts` **(new)** (+test) | **C.2** | Pure candidate derivation from `legal`. No React, no THREE. |
+| `src/hud/combat/CombatCommands.tsx` + `.css` | **S.3** | The stall banner and the zero-argument battle-command bar (step 2's Pass). |
+| `src/live/liveGestures.ts` (+test) **and** `src/live/liveReact.ts` (+test) | **C.3** | Both, one milestone — **exactly iteration 9 A.4's shape**, append-only headed sections. `submitCombatChoice`, `submitBattlePass`; `useCombatChoice`, `useCombatRetreatHandoff`. |
+| `src/hud/combat/CombatChoiceOverlay.tsx` + `.css` **(new)** | **C.1** | The one chooser primitive, three bindings. |
+| `src/hud/combat/CombatStagingArea.tsx` | **C.5** | Staging tiles become pickable while a choice is active (splash candidates outside any skirmish). |
+| `src/hud/combat/combatDrop.ts` (+test) | **K.1** | The step-7 Cancel-replacement gate. |
+| `src/hud/combat/CombatScene.tsx` | **C.6** | **A composition point.** Mounts `CombatChoiceOverlay` and edits nothing else. |
+| `src/hud/combat/CombatViewport.tsx` | **R.1** | The retreat handoff (§F.4). |
+| `src/hud/combat/fixtures/exampleBattle.ts` (+test) | **X.1** | New fields + a pending fixture + a splash fixture. |
+| `src/state/combatStore.ts` (+test) | **X.2** | `EMPTY_COMBAT_STATE`'s new fields; comment corrections. |
+
+#### Stage 2
+
+| File | Owner | Notes |
+|---|---|---|
+| `src/state/combatLogTypes.ts` **(new)** | **L.0** | The log's declarations. Lives in `state/` for **exactly** iteration 9 E1's reason: `hud/**` must name the type and `live/** → hud/**` is forbidden (`importBoundary.test.ts:94`). |
+| `src/live/projection/battleEvents.ts` **(new)** (+test) | **L.1** | The validating parse layer — `unknown → typed \| null`, one narrow total parser per kind. |
+| `src/live/projection/projectBattleLog.ts` **(new)** (+test) | **L.2** | The `seq` window + the log projection. Pure. |
+| `src/live/liveReact.ts` (+test) | **L.3** | `useCombatLog()`, memoised behind the single-entry identity cache (`liveReact.ts:374-384`). |
+| `src/state/combatTerminalStore.ts` **(new)** (+test) | **T.1** | The terminal latch (§D.2). |
+| `src/hud/combat/CombatResolutionLog.tsx` + `.css` **(new)** | **L.4** | The reveal / casualty / outcome surface. |
+| `src/hud/combat/CombatViewport.tsx` | **T.2** | Mounts the terminal state; the explicit dismissal. |
+| `src/hud/combat/CombatChrome.tsx` | **T.3** | **A composition point.** Mounts `CombatResolutionLog` and edits nothing else. |
+| `src/live/projection/__fixtures__/battleEvents.*.json` **(new)** (+test) | **V.1** | Captured real event bursts (§G tier 1). **Distinct from iteration 9's V.1**, which captured *views*. |
+
+**Not on either list, and therefore not to be touched:** everything under `src/scene/**`,
+`src/console/**`, `src/hud/build/**`, `src/hud/common/**`, `src/engine/**`, `../ui-console`,
+`rulesEngine`, and `src/hud/combat/combatSceneLayout.ts` / `combatLayout.ts` / `combatPan.ts` /
+`combatCardGeometry.ts` / `combatCardFace.ts` / `combatCardPreview*` / `CombatHeader.tsx` /
+`CombatCameraRig.tsx` / `CombatBackdrop.tsx` / `CombatPanRail.tsx` / `CombatModulesStrip.tsx` /
+`CombatSkirmishRows.tsx` / `CombatCardSlots.tsx` / `CombatUnitSlots.tsx` / `CombatHands.tsx` /
+`CombatDragContext.tsx` / `CombatSkirmishClickTargets.tsx` / `CombatSlotHighlights.tsx` /
+`CombatDragGhost.tsx`. **If a milestone finds itself editing one, stop** — either the plan is wrong
+(write a `CORRECTION`) or the milestone has grown.
+
+⚠ `combatCardFace.ts` is on that list **deliberately** — README **R7** and doc 01 §E.2: the reveal
+is a log surface, never a board mutation. A stage-2 milestone that edits `combatCardFace.ts` has
+misread the whole architecture.
+
+### F.3 Milestones and acceptance
+
+Doc 07 §3's style: one testable line each, asserted against behaviour, never against a literal.
+
+#### Stage 1
+
+| # | Milestone | Acceptance |
+|---|---|---|
+| **S.0** | `state/combatTypes.ts` — `CombatPendingDecision` (the two variants, all four facets), `CombatTriggeredSplash`, `CombatAdaptiveDraw`, `CombatSkirmish.splashTriggeredBy`, and `CombatState.pending` / `triggeredSplash` / `pendingAdaptiveDraw` / `battleWideDetector` | **Zero behaviour change.** The full suite passes with **no test edited** except literals that must gain the new fields; a new test asserts a `live/**` file can name `CombatPendingDecision` from `state/`. `pendingDecision: boolean` is **deleted** from the type, not kept alongside — two spellings of one fact is how they drift. |
+| **S.1** | `projectBattle` carries the pending shape | A frame whose `pending` is a `SkirmishResolution` with **all four facets populated at once** projects all four (the H5 non-identity case — a fixture with one facet proves nothing, doc 01 §A.1). A `Retreat` pending projects `side`/`requiredCount`. A frame at `RESOLVE_SPLASH_DAMAGE` with a non-empty `triggeredSplash` and `pending === null` projects the queue **in wire order**. `ProjectedCombatState`'s intersection arm is gone and `projectBattle` returns `Omit<CombatState,'open'>`. |
+| **S.2** | `battleAffordances` | Given a `legal` containing `ChooseSplashCasualty` and an allowlist that excludes it, `undrivenBattleCommands` returns exactly `['ChooseSplashCasualty']`. A drift-alarm test asserts the allowlist ∪ the deferred set **equals** `commandsArea.ts`'s 25 battle types — so a command added upstream fails loudly here instead of silently producing a blank bar. Zero rule logic: asserted by a test in which `legal` is empty and the result is `[]` **regardless of `step`, `pending` or `awaiting`**. |
+| **S.3** | The commands bar | At `START_OF_BATTLE_ABILITIES` with a legal `PassStartOfBattleAbilities`, a button renders and submits exactly that command; with none, the bar renders the stall banner naming the *other* side, **not `null`** (the `CombatCommands.tsx:206` regression). At `RESOLVE_SPLASH_DAMAGE` with `pending === null` and a legal `ChooseSplashCasualty` for the other seat, the banner explains the wait — the **H17** guard, and a test that keys on `pendingDecision` instead fails it. |
+| **S.4** | The six matchers | Each has a colocated `commandBridge.test.ts` case proving it **only ever selects, never constructs** — pinned by referential identity (`toBe` against an entry in `legal`), never `toEqual`. One test asserts `commandTypeNeedsConfirm(t) === false` for all six, so a future `editable` aspect upstream fails loudly rather than silently skipping the confirm mailbox. An unresolvable unit id degrades to **zero candidates**, matching A.2's shipped convention. |
+| **C.2** | `combatChoice` | For a `legal` holding three `ChooseSkirmishTarget`s on row 2 and two on row 3, the candidate set for row 2 is exactly those three units, by `CombatUnit.id`, resolved through `BattleProjectionIndex`. A `ChooseSplashCasualty` (which carries **no `skirmishIndex`**) yields a **battle-scoped** set that includes a unit in no skirmish. An empty `legal` yields no active choice. |
+| **C.1** | `CombatChoiceOverlay` | The highlighted set equals `combatChoice`'s candidate set — asserted structurally, so the overlay can never offer a unit the submit would refuse (guide §5.2's invariant, applied to a choice instead of a drop). Click meshes are `opacity: 0` with **no `alphaTest`** and are pickable (the `CombatSkirmishClickTargets.tsx:34-49` contract). **A text list of unit names is a failed milestone (H4/H16).** |
+| **C.3** | `liveGestures` + `liveReact` | `submitCombatChoice` routes through `submitAndReport`, calls **no** `combatStore` action (asserted by spying on all eight), and an over-stale pick — the unit vanished between render and click — produces `reportUnitDropMiss`'s honest toast, **never a silent no-op**. `useCombatChoice` returns `null` in mock mode. `useCombatRetreatHandoff` fires only for the seat named by `pending.Retreat.side`. |
+| **C.5** | Staging tiles pickable | With a battle-scoped choice active, a staging tile for a candidate attaches `onPress`; a non-candidate tile attaches **no handler at all** (`StagingTile`'s own contract). With no choice active, **both** panels are byte-identical to today (snapshot). |
+| **K.1** | The Cancel-replacement gate | A card drop at `RESOLVE_SKIRMISHES` yields candidate slots **iff** `pending.awaitingCancelReplacement` contains the viewer's battle side **and** the row index matches `pending.skirmishIndex`; otherwise `[]`, exactly as today. Every pre-existing `combatDrop.test.ts` case passes unmodified — proving the widening is additive, the way `buildDrop.test.ts` proved `sceneDrop`'s. |
+| **C.6** | Mount | `CombatScene` renders `CombatChoiceOverlay` and is otherwise byte-identical (snapshot). With no choice active the overlay renders `null` and adds no mesh to the scene graph. |
+| **R.1** | The retreat handoff | With `pending.Retreat.side` naming the viewer's battle side, the viewport is not showing and **the observer does not reopen it on the next frame** (asserted across two consecutive reseeds — the **H18** guard). With it naming the *other* side, the viewport stays open and shows the stall banner. `close()` itself is unmodified. |
+| **X.1** | Fixtures | A new `EXAMPLE_BATTLE_PENDING` sits at `RESOLVE_SKIRMISHES` with all four facets populated, and `EXAMPLE_BATTLE_SPLASH` at `RESOLVE_SPLASH_DAMAGE` with `pending === null` and a two-entry queue. `exampleBattle.test.ts`'s existing invariants (every unit exactly once; every `CardId` resolves) hold for both. |
+| **X.2** | Store | `EMPTY_COMBAT_STATE` carries the new fields; `grep -rn 'pendingDecision' src/` returns **nothing**. `npm run build`/`lint`/`test` green with **no test deleted to make it so** — a deleted test is a deleted acceptance line. |
+
+#### Stage 2
+
+| # | Milestone | Acceptance |
+|---|---|---|
+| **L.0** | `state/combatLogTypes.ts` | Zero behaviour change; a test asserts both a `live/**` and a `hud/**` file can name the log types. |
+| **L.1** | `battleEvents` parsers | Every parser is **total**: fed `{}`, `{'@kind':'SkirmishCardsRevealed'}`, and a payload with `finalAttack: '5'` (a string), each returns `null` and **never throws**. Fed a **captured real payload** (V.1) it returns the typed value. The negative cases are the point — `RedactedEvent` is `{[field:string]: unknown}` (`events.ts:5-8`) and nothing else in three repos checks this (**H19**). |
+| **L.2** | `projectBattleLog` | The window is scoped by `OrderTokenPlacedInBattle` → `BattleConcluded` on `(planet, areaIndex)`, and a tail whose head has been trimmed past the opening event yields a log flagged **truncated**, never one that pretends to be complete (**H15**). Events are consumed **sorted by `seq`**, proven by a test whose input array is deliberately out of arrival order (`orderRevealSignal.ts:148-159`'s measured reason). The function is pure: same input, same output, no store read. |
+| **L.3** | `useCombatLog` | Re-running with an unchanged `eventTail` returns a **referentially identical** value (the H3 discipline; `liveReact.ts:374-384`'s cache is the pattern). Returns an empty log in mock mode. |
+| **T.1** | The terminal latch | Given a reseed in which `projectBattle` goes from non-`null` to `null` **and** the log's window closed, the store enters a terminal state carrying the `BattleOutcome`; given `projectBattle → null` with **no** closing event in the window (a disconnect, a trimmed tail), it does **not** — it closes silently, because inventing an outcome is worse than showing none. |
+| **L.4** | The resolution log surface | For a captured `SkirmishCardsRevealed`, both card faces render through the existing `<Card>`/`CardMarker` path (**not** a reimplementation) and both `finalAttack`/`finalHealth` are read from the event, asserted by a test that changes the event's numbers and sees the render change. **No number in this component is computed** — a grep test over the file for arithmetic on card values is the crude but effective guard (doc 01 §E.1). |
+| **T.2** | Terminal mount + dismissal | After a battle concludes, the viewport **stays up** showing the outcome; the dismissal closes it and **no subsequent frame reopens it**. The map is byte-identical to before the battle opened (snapshot). |
+| **T.3** | Mount | `CombatChrome` renders `CombatResolutionLog` and is otherwise byte-identical (snapshot); band heights are unchanged (**H7** — the log floats, it is not a sixth band). |
+| **V.1** | Captured event bursts | A real server's event burst for one full skirmish resolution, one splash resolution and one battle conclusion are committed as JSON and `projectBattleLog` runs over each in a test. **Captured from both seats for the resolution burst** — that pair is what proves the reveal is genuinely unredacted and the placements genuinely are not. |
+
+### F.4 The retreat handoff — the one architectural decision stage 1 must make
+
+**The problem, measured.** A retreat is reached through the **map**:
+`live/hud/RetreatPicker.tsx:1-5` is *"opened by `liveGestures.submitAndReport` whenever a gesture
+resolves to a `Retreat`"*, and that gesture is a unit drag *"keyed on the DESTINATION, not on which
+unit was dragged"* (`liveGestures.ts:323`). `Retreat` is excluded from the live commands area with
+the reason *"`BattleFrame` — has its own map gesture instead"* (`commandsArea.ts:231`). So the
+destination — an area of the same planet, or across a route the player has a transport on
+(`BattleDecider.java:2386-2403`) — is chosen **spatially, on the map the viewport is covering.**
+
+Three options, one chosen:
+
+| Option | Verdict |
+|---|---|
+| **(a) The viewport steps aside for the retreat.** On `pending.Retreat.side === viewerBattleSide`, the observer stops opening the viewport until the obligation clears. | **CHOSEN.** It is the only one that reuses the shipped flow whole. And it costs almost nothing at the end of a battle: `decideRetreat` calls `concludeBattle` **in the same call** (`BattleDecider.java:2430`), so the viewport would have nothing to come back to — stage 2's terminal state is what the player returns to instead. |
+| **(b) Mount `RetreatPicker` over the viewport.** | Rejected. The picker is *"a checkbox list plus a tally"* (`RetreatPicker.tsx:6`) — the **second** half of the flow. Its first half is the map drag that picks the destination, and no amount of z-index makes an occluded map draggable. Showing the picker without the drag would offer a decision the player cannot complete. |
+| **(c) Build a retreat surface inside the viewport.** | Rejected — the hookup guide's own named mistake, and `RetreatPicker.tsx:6-10`'s header already argues it at length (*"a second SURFACE rather than a second implementation of the rules"*). A third surface is not a third of those. |
+
+**Consequences, stated so no milestone softens one:**
+
+- The observer's open branch stops being unconditional. That is the **only** condition on it, it is
+  derived from the frame (not from a diff, not from a `viewSeq` subscription), and it is **H18**.
+  Iteration 9 §E.3 already anticipated the shape: *"the smallest honest form is a
+  `dismissedUntilFrame` scalar in the observer — not a change to `close()`."*
+- The **other** seat's viewport stays open and shows the stall banner naming who owes the retreat.
+  It has nothing to do and should say so.
+- The map's battle marker is still up while the retreat is being made (the frame is still open),
+  which is correct and is what makes the handoff legible: *the battle is still there, you are being
+  asked to move units on the map.*
+
+### F.5 Waves and the dependency graph
+
+```
+── STAGE 1 ──────────────────────────────────────────────────────────────────────
+W0   S.0  state/combatTypes.ts — the declarations  ──────────►  (1 agent, blocks all)
+       │
+W1     ├─► S.1  projectBattle carries pending/splash   ┐
+       ├─► S.2  battleAffordances (new)                │  3 agents, fully parallel
+       └─► S.4  commandBridge — six matchers           ┘
+               │
+W2             ├─► C.2  combatChoice (pure)     ┐  2 agents
+               └─► S.3  CombatCommands bar      ┘  ⚑ S.3 alone makes every stall legible
+                       │
+W3     ┌───────────────┴──────────────────────────────────┐
+       │ C.3 liveGestures + liveReact   C.1 ChoiceOverlay │  4 agents,
+       │ C.5 staging pickable           K.1 cancel gate   │  one file (or pair) each
+       └───────────────┬──────────────────────────────────┘
+                       │
+W4             ├─► C.6  CombatScene mounts the overlay   ┐  2 agents
+               └─► R.1  the retreat handoff              ┘
+                       │
+             ⚑ LIVE RUN #1 (§G) — HERE. The first point a battle can be finished.
+                       │
+W5             ├─► X.1  fixtures        ┐  2 agents
+               └─► X.2  store           ┘
+                       │
+                 ── MERGE STAGE 1 ──  (ownership resets, §F.1)
+                       │
+── STAGE 2 ──────────────────────────────────────────────────────────────────────
+W0   L.0  state/combatLogTypes.ts  ─────────────────────────►  (1 agent, blocks all)
+       │
+W1     └─► L.1  battleEvents parsers  ─────►  L.2  projectBattleLog   (serial: L.2 needs L.1)
+                       │
+W2             ├─► L.3  useCombatLog     ┐  2 agents
+               └─► T.1  terminal latch   ┘
+                       │
+W3             ├─► L.4  CombatResolutionLog  ┐  2 agents
+               └─► T.2  terminal mount        ┘
+                       │
+W4             ├─► T.3  CombatChrome mounts the log  ┐  2 agents
+               └─► V.1  captured event bursts        ┘
+                       │
+             ⚑ LIVE RUN #2 (§G) ─► closing phase (§F.7)
+```
+
+**Practical sizing.** Stage 1's **S.3 is the highest value per hour in the whole plan** and it is in
+W2: a battle that stalls with an explanation is finishable through the console, which is the
+difference between "unplayable" and "ugly". Ship it early and do not let it slip behind the chooser.
+W3 is where stage 1's wall-clock goes. Stage 2's **L.1 is deceptively large** — a total validating
+parser for nine event kinds against an untyped bag, with the negative cases carrying most of the
+weight (**H19**).
+
+**No wave in this plan has a deliberate breakage.** Iteration 9's W3→W4 signature change
+(`../iteration9/02-milestones.md` §4.2) has no analogue here: every stage-1 addition is additive to a
+type or an append-only section. If a milestone finds itself needing to break a signature, that is a
+plan error — write a `CORRECTION`.
+
+### F.6 Hazards
+
+Carried forward with their original numbers; **H14–H21** are new.
+
+| # | Hazard | The rule |
+|---|---|---|
+| **H1** | **The sibling `../ui-console` checkout.** `package.json` resolves `sc-console` as `file:../ui-console` with a `prebuild` rebuild. An agent leaving it on a branch breaks **every other agent's build** with confusing `TS2741`s. | **This iteration touches it nowhere.** Doc 01 §C's row-13 box argues the one case for it (typed battle-event shapes) and **rejects it** for stage 2. Any diff under `../ui-console` is out of scope, full stop. `git -C ../ui-console status` is on the DoD checklist. |
+| **H3** | **A zustand selector that allocates.** Iteration 7 shipped one and got a **blank page on every load** — crash-class, invisible to the whole unit suite. | Live, and **stage 2 makes it worse**: `useCombatLog` scans a 200-entry array. It **must** sit behind the single-entry identity cache `liveReact.ts:374-384` already establishes for `useLiveOrderReveal`, and `eventTail` is replaced by identity on every append (`consoleStore.ts:249`), so a naive `useMemo([eventTail])` re-projects on **every event in the game**, not every battle event. L.3's acceptance line is the guard. |
+| **H4** | **"Reuse X" read as "reuse the outermost shell".** Iteration 7 reimplemented a staging area with text labels where real 3D renderers existed; the owner found it in live play. | Every reuse here names the function: `submitAndReport`, `submitDirect`, `reportUnitDropMiss`, `toastLinesForOutcome`, `StagingTile`, `Card`/`CardMarker`, `combatSlots`, `BattleProjectionIndex.unitIdByCombatUnitId`, `orderRevealSignal`'s cache shape. **State in the commit message which of them the milestone routes through.** |
+| **H7** | **The camera fit vs. band 4.** `combatSceneLayout.ts`'s five camera constants were numerically re-solved twice against a live-measured band-3 window and are **frozen**. | Frozen for a third iteration. The chooser overlay and the resolution log both **float** — absolutely positioned, taking no flow space, exactly as `CombatCommands` does (`CombatCommands.tsx:58-62`). A sixth band would shrink band 3 and invalidate the fit. ⚠ Real battles reach row counts the prototype never rendered; `COMBAT_CAMERA_DISTANCE_MAX = 21` *"still binds at 6 rows"*. **Record the symptom, do not retune.** |
+| **H12** | **Dangling unit ids crash the render.** A resolved skirmish names destroyed units; `supportersBySide`/`sideOfUnit` throw, from inside `CombatViewport`'s `useMemo`. Blank page, invisible to a suite whose fixtures are internally consistent. | Iteration 9 built both guards (`projectBattle.ts:64-85` and X.2's degrades). **This is the first iteration in which they are actually exercised**, because it is the first in which resolution runs. Every stage-1 fixture at `RESOLVE_SKIRMISHES` must name at least one destroyed unit, or the guards go on being untested in the situation they exist for. |
+| **H-N1** | **Click propagation through stacked pickable meshes.** The battle marker sits on the same raycast column as the area's order ring; without `stopPropagation` on **both** `onPointerDown` and `onClick`, one click does two things. | Live and **newly relevant**: `CombatChoiceOverlay`'s click meshes sit on the same ground plane as `CombatSkirmishClickTargets`' row meshes. A click meant to pick a casualty must not also submit a `ResolveSkirmish`. C.1's acceptance needs the spy-based regression test **MK.5** established, not a comment. |
+| **H14** *(new)* | ⚠⚠ **The battle log becoming a second update path.** Hookup guide §2.4 forbids a second writer of game state; `liveWiring.ts:2-5` inherits *"no client-side event folding"* wholesale. A log that starts by narrating and ends by deciding has crossed a line nobody will notice at review time. | **The line, enforceable:** nothing from the log may ever be an input to a gesture, a gate, a projection, or a `combatStore` write. Concretely forbidden: reading `finalAttack` to enable a button; writing a revealed `CardId` into `CombatState.skirmishes[i]` to "make the board show it"; inferring a unit's position from `UnitMoved`. **A milestone whose diff has the log on the left-hand side of an assignment into any store other than the log's own has failed.** |
+| **H15** *(new)* | **The event tail is lossy by construction and looks complete.** `EVENT_TAIL_CAP = 200` (`consoleStore.ts:53`), trimmed from the head (`:250-252`), cleared by `connect()` (`:185-196`), best-effort rehydrated from `localStorage` (`:205, 214, 220`). | **A missing event means "not in my window", never "did not happen."** `projectBattleLog` returns a `truncated` flag whenever its window's opening event is absent, and the surface says so in words. L.2's acceptance line pins it. Nobody raises the cap to "fix" this — the cap protects the feed, and a long battle genuinely can exceed it. |
+| **H16** *(new)* | **Four pending facets read as four components.** They are three shapes (doc 01 §A.5) and two of the three are the same one. | One `CombatChoiceOverlay` with three bindings. A second chooser component in the diff is a failed milestone. ⚠ The corollary also holds: **do not over-unify** — the cloak decision is a *destination + decline*, not a unit pick, and forcing it into the unit chooser would offer the wrong gesture. |
+| **H17** *(new)* | ⚠⚠ **Keying the stall on `pendingDecision`.** It is `frame.pending !== null` and **three of the five stalls have `pending === null`** (doc 01 §A.2). A milestone that reuses iteration 9's boolean ships a blank bar at step 8 — the exact defect this iteration exists to fix, reintroduced by an agent following the older plan. | S.0 **deletes** `pendingDecision` from the type rather than leaving it beside the real shape. S.3's acceptance includes a test that fails if the banner keys on it. |
+| **H18** *(new)* | **The retreat handoff fighting the lifecycle observer.** The observer's open branch is unconditional by design (`../iteration9/02-milestones.md` §E.2: *"no `prevRef`"*). Suppressing it for a retreat is the first conditional it has ever had. | The condition is derived from the **current** frame (`pending.Retreat.side`), never from a diff of the previous one. R.1's acceptance asserts across **two consecutive reseeds**, because a one-frame test cannot tell a suppression from a race. |
+| **H19** *(new)* | ⚠⚠ **`RedactedEvent` is `{[field: string]: unknown}` and nothing in three repos checks a field name.** `events.ts:1-8`; `wireManifest.test.ts` diffs event **names** only. This is the same coverage hole that let `CardPlacement.faceUp` be wrong for a whole iteration (iteration 9 **H13**). | Every parser in L.1 is **total and validating**, returns `null` on any unrecognised shape, and has a test against a **captured real payload** (V.1). ⚠ **A confident wrong number is worse than a blank** — `RetreatPicker.tsx:19-27` already reasoned exactly this way about the overflow count and chose silence. Follow it. |
+| **H20** *(new)* | **Two live iterations, one file.** Iteration 9's `X.1`–`X.4`, `B.4`–`B.8`, `V.1`, `MK.6` are unstarted and `X.1` owns `state/combatTypes.ts`. | §F.1. **Iteration 10 W0 waits for iteration 9's merge**; stage 2 waits for stage 1's. Before reporting a conflict: `git log --oneline` and check whether the owning milestone has landed. |
+| **H21** *(new)* | **Arrival order ≠ `seq` order.** `consoleStore.eventTail` *"merges a POST /api/commands response with the SSE stream and only guarantees seq-dedup, not arrival order"* — `orderRevealSignal.ts:148-150`, a measured in-repo note. | `projectBattleLog` **sorts by `seq` before its forward pass**, exactly as `liveOrderRevealSignals` does (`:160`). L.2's acceptance feeds a deliberately out-of-order array. An unsorted forward pass would attribute a reveal to the wrong skirmish and look plausible. |
+
+### F.7 Definition of done, per milestone
+
+- [ ] `npm run build` exits 0, `npm run lint` prints nothing, `npm test` all passing
+- [ ] `git -C ../ui-console status` clean and on `main`, and `git -C ../rulesEngine status` clean —
+      **this iteration owns neither** (**H1**)
+- [ ] Only files this milestone **owns** (§F.2) are modified
+- [ ] Every new pure module has a colocated test; every new matcher has a `commandBridge.test.ts` case
+- [ ] **Reuse check (H4):** state in the commit message which of `submitAndReport` / `submitDirect` /
+      `reportUnitDropMiss` / `toastLinesForOutcome` / `StagingTile` / `Card` / `CardMarker` /
+      `combatSlots` / `BattleProjectionIndex` this milestone routes through
+- [ ] **No-rulebook check (R6):** the diff computes no combat value, no winner, no candidate set that
+      did not come out of `legal`, and no outcome
+- [ ] **No-second-update-path check (H14):** nothing from the log is assigned into any store but the
+      log's own; no new `viewSeq` subscription; no diff of a previous `CombatState`
+- [ ] `src/live/importBoundary.test.ts` and `src/console/importBoundary.test.ts` pass **unmodified**
+- [ ] Any disagreement found between this plan and the code is written back as a `CORRECTION` block
+      **in the same commit** (**H6**, iteration 7's convention)
+
+### F.8 The closing phase
+
+Against the integration branch, three passes, each its own agent and commit — unchanged in shape
+from iterations 8 and 9:
+
+1. **Test audit** — is every §F.3 acceptance line actually asserted, or merely claimed? Iteration 6's
+   audit found milestones whose tests tested a neighbouring thing; iteration 8's found
+   `COMBAT_UNIT_FACING` asserted **against itself**.
+2. **`live-verification.md`** — §G run for real, written up **including what did not work**.
+3. **Docs sync** — `docs/design/ui-design/15-combat-viewport.md` gains §15.10 (the pending system)
+   and §15.11 (the resolution log and its event dependency); a new `08-deviations.md` in this
+   directory; a paragraph into `docs/design/summarization.md` with the **re-measured** test count;
+   and — because this is the repo's first event-reading UI outside `console/**` —
+   **`docs/ui-element-hookup-guide.md` §2.4 gains an explicit sub-section** stating what a narration
+   read is and why it is not the forbidden second update path (README **R3**). That is the single
+   most valuable doc change in this iteration: without it, the next feature that wants an event
+   either reinvents this argument or, worse, folds events into state.
+
+---
+
+## §G — Verification, and what will remain unverified
+
+### G.1 The problem, restated and worse than last time
+
+> *"**No Java server was started and no two-seat game was driven.** … Acceptance box 41 (\"A live
+> two-seat run completed…\") remains open."* — `../iteration6/live-verification.md:6, 23`
+
+**A two-seat live run has never happened in this repository.** Combat is 1v1 by rule (`CBT-BG-010`).
+Iteration 9 confronted this and could still fall back on *"one seat can drive most of it"*.
+**Resolution removes that fallback**: `decideResolveSkirmish` refuses anyone but
+`frame.attacker()` (`BattleDecider.java:1184-1187`), and the interesting pending facets are answered
+by the *defender* (`ChooseSkirmishTarget` is the side whose unit is about to die). **You cannot see a
+skirmish resolve without two seats acting.**
+
+### G.2 Three tiers, in ascending cost. Tier 1 is mandatory.
+
+**Tier 1 — captured event bursts (milestone V.1). Mandatory; blocks the closing phase.**
+Start the Java server. Drive one game to a battle by whatever route is cheapest — **the console
+panel's `DoMenu` can issue every one of the 25 battle commands today** (it applies no filter of its
+own; verified: `grep 'EXCLUDED|exclude|filter' src/console/menuNav.ts src/console/DoMenu.tsx`
+returns only an unrelated auto-refresh comment), and the `battle` screen auto-selects whenever the
+top frame is a `BattleFrame` (`screenSelection.ts:32-33`). Capture, from `/api/view`'s stream:
+- one full skirmish resolution burst (`SkirmishCardsRevealed` → `UnitDestroyed`* → `SkirmishResolved`),
+- one paused resolution (a `ChooseSkirmishTarget` or a cloak withdrawal),
+- one splash resolution,
+- one battle conclusion (`BattleStepAdvanced` → `BattleOutcomeDetermined` → `BattleConcluded`).
+
+Commit them under `src/live/projection/__fixtures__/` (`galaxySetup.json` is the precedent for a
+committed captured artifact) and run `projectBattleLog` over each. **Capture the resolution burst
+from both seats** — that pair is the only thing that proves the reveal is genuinely unredacted while
+the placements genuinely are not, and it is the only artifact that can catch the *next* `faceUp`.
+
+**Tier 2 — one browser, two seats, seat-switching. The realistic primary run.**
+`consoleStore.activeSeat` supports switching and `resetView` (`consoleStore.ts:302`) clears the view
+on a seat change, so the projection re-runs.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | Mobilize into an enemy-held area | The viewport **opens by itself** at `START_OF_BATTLE_ABILITIES`. |
+| 2 | Read the commands bar | A **Pass** button — not a blank bar. (doc 01 §A.7; the pre-S.3 behaviour is a dead modal.) |
+| 3 | Pass on both seats | Cards are drawn, the step reaches `ESTABLISH_SKIRMISHES` on its own. |
+| 4 | Play turns 1–5 | Iteration 9's script, steps 3–10, unchanged. |
+| 5 | Resolve a row that needs no choice | Cards vanish, the row dims, a unit disappears from the board. **Nothing explains what happened** — that is stage 1's accepted state and stage 2's whole point. |
+| 6 | Resolve a row that needs a target choice | The defender's candidate units **highlight in the scene**; clicking one submits `ChooseSkirmishTarget`. ⚠ Also check the opponent's card is **visible** for exactly this window (doc 01 §E.2 fact 2) and goes away after. |
+| 7 | Reach a splash | The bar explains the wait even though `pending` is `null` (**H17**). The chooser reaches a unit in **no** skirmish. |
+| 8 | Reach a retreat | The viewport **steps aside**; the map's retreat drag + `RetreatPicker` work; the viewport does not reopen. (**H18**) |
+| 9 | Let the battle conclude | **Stage 1:** the viewport closes; the map is exactly where it was. **Stage 2:** the outcome is on screen and stays until dismissed. |
+| 10 | ⚑ Count the perceptible pauses | Iteration 9's **H10** measurement, now across a longer flow. Write the number down. |
+| 11 | Look at the event feed beside the viewport | Every fact the log claims is in the console's own narration. If they disagree, the **log** is wrong. |
+
+> ### ⚠⚠ **A limit of tier 2 that must be written down, because it is not obvious and it invalidates
+> ### one specific claim.**
+>
+> `consoleStore.eventTail` is **not per-seat**. `resetView` — the thing a seat switch calls — clears
+> `view`/`viewSeq` and *"deliberately does **NOT** touch `eventTail`: the event feed is a single,
+> monotonic, seq-deduped accumulation across every seat's stream for the whole connection"*
+> (`consoleStore.ts:177-184`, impl `:302`). And `appendEvent` drops any event whose `seq` is `<=` the
+> newest already held (`:247-248`).
+>
+> **So in a seat-switching run the tail holds whichever seat's redaction of a given `seq` arrived
+> first, and the other seat's version is silently discarded.** For the unredacted battle events
+> (`SkirmishCardsRevealed`, `BattleOutcomeDetermined`, `UnitDestroyed`) that is harmless — both seats
+> see identical payloads. For `StandardCardPlaced` it is not. **Therefore tier 2 cannot verify
+> per-seat redaction of the log at all**, and a tier-2 run that "looks right" proves nothing about
+> it. That verification lives entirely in V.1's two-seat capture, which is why V.1 is mandatory and
+> why it captures the same burst twice.
+
+**Tier 3 — two browsers, two real seats, concurrently.** The only thing tier 2 cannot show: seat A
+acting while seat B's tab is open, and B's viewport updating with nobody touching B. For this
+feature it is also the only way to see the reveal from the losing side in real time.
+**Attempt it. If it does not happen, say so in `live-verification.md` in those words.** Iteration 6's
+honesty is the standard and a fourth consecutive silently-skipped two-seat run would be worse than a
+fifth honest failure.
+
+### G.3 What will remain unverified, stated in advance
+
+So the closing report can be checked against this list rather than written to flatter it:
+
+1. **Concurrent two-seat behaviour**, unless tier 3 actually happens.
+2. **Per-seat redaction of the battle log**, except through V.1's captured pair (§G.2's box).
+3. **Rare pending facets.** `awaitingEndOfDestroyChoice` needs Spawn Broodling in play;
+   `awaitingCancelReplacement` needs Hallucination; `awaitingCloakWithdrawal` needs a cloaked
+   undetected unit with a legal destination. Reaching all three in one driven game is unlikely.
+   **The honest substitute is a fixture per facet plus a captured payload where one can be obtained**
+   — and saying which were only ever seen as fixtures.
+4. **`ATTACKER_WINS_BY_DEFENDER_ASSIST`** (`BTL-BG-290`'s Assist exception) — it needs every one of
+   the defender's survivors to print Assist. Almost certainly fixture-only.
+5. **The 200-event cap being hit by a real battle.** Nobody has measured how many events a long
+   battle emits. **Measure it in tier 2 and write the number down** — if a six-row battle approaches
+   200, **H15**'s truncation path stops being theoretical.
+6. **The camera at 6+ rows** (**H7**). Expect a complaint; file it, do not fix it.
+
+### G.4 If you are the first agent on this
+
+1. Read [`README`](./README.md), then [`01`](./01-resolution-and-pending.md), then §F.1 above.
+2. **Run the verify list.** Ten minutes, and it is how you find out whether the plan still describes
+   three repos:
+
+| Claim | Check | Expected at plan time |
+|---|---|---|
+| Iteration 9 has merged | `git log --oneline \| head -30` | `X.1`–`X.4`, `V.1`, `B.4`–`B.8` all present (**H20**) |
+| `pendingDecision` is still a bare boolean | `grep -n pendingDecision src/live/projection/projectBattle.ts` | `:148`, `:307` |
+| Step 2 has no auto-skip | `grep -rn drawCombatCardsForBattle ../rulesEngine/src/main/java` | **exactly one** call site (doc 01 §A.7) |
+| `applySkirmishCardsRevealed` is still a no-op | read `../rulesEngine/src/main/java/engine/reduce/applier/BattleApplier.java:203-207` | `return state;` |
+| `RedactedEvent` is still untyped | `sed -n '1,10p' ../ui-console/src/core/model/events.ts` | `[field: string]: unknown` (**H19**) |
+| The event tail is still reachable from `live/**` | `grep -n useConsoleStore src/live/liveWiring.ts` | a real import (**R3**) |
+| `orderRevealSignal` still sorts by seq | `grep -n 'sort' src/live/projection/orderRevealSignal.ts` | `:159` (**H21**) |
+| There are still no dice | `grep -rniE 'dice\|\bd6\b' ../rulesEngine/src/main/java` | no combat hit (**R1**) |
+| Baseline test count | `npm test` | re-measure; **211 files / 4366 tests** at plan time, with iteration 9 mid-wave |
+
+3. If any row disagrees, **write a `CORRECTION` block into the plan doc in the same commit** that
+   acts on the new truth. Three iterations in a row have found the plan wrong about something
+   load-bearing; the convention is what keeps that cheap.
