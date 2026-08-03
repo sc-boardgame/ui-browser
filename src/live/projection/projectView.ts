@@ -54,6 +54,8 @@ import { SLUG_BY_FACTION } from '../../state/factions'
 import type { LeaderSlug } from '../../state/factions'
 import { deriveGalaxyLayout } from './galaxyLayout'
 import type { GalaxyLayout } from './galaxyLayout'
+import { projectBattleIndex } from './projectBattle'
+import type { BattleProjectionIndex } from './projectBattle'
 import { PLANET_ID_MAPPING, engineToUiPlanetId } from './planetIdMap'
 import { uiBaseId } from './baseUiId'
 import type { PlanetIdMapping } from './planetIdMap'
@@ -92,6 +94,17 @@ export interface ProjectionIndex {
    *  — same reasoning as `commandBridge.ts`'s `sourceUiPlanetOf`. Populated in the SAME
    *  `state.transports` loop that already builds `routeMarkers` — no new traversal. */
   transportIdByUiMarker: ReadonlyMap<string, TransportId>
+  /** [Iter. 9, doc 01 §A.9] The combat viewport's reverse lookup — `CombatUnit.id` → the wire
+   *  `UnitId` every battle command names — present **only while a `BattleFrame` is the top frame**
+   *  (`undefined` otherwise), which is exactly when the viewport is open. Additive and optional, per
+   *  `liveStore.ts`'s "frozen shape, additive only" discipline for the bridge-facing store: no
+   *  existing consumer or index assertion changes.
+   *
+   *  Built by `projectBattle.ts`'s `projectBattleIndex` — the SAME derivation `projectBattle` uses
+   *  for the state it hands `openCombat`, shared rather than re-rolled so the two id spaces cannot
+   *  drift. It needs no catalog, which is why it can be called from here (this function holds the
+   *  *wire* `CatalogIndex`, not the projected ui `Catalog` that `projectBattle` takes). */
+  battle?: BattleProjectionIndex
 }
 
 export interface ProjectionResult {
@@ -566,6 +579,9 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     resourceCardIdByUiId,
     baseIdByUiBase,
     transportIdByUiMarker,
+    // [Iter. 9, doc 01 §A.9] `null` — no battle on top — becomes an absent field rather than an
+    // empty map, so "is there a battle" is one `?` at every read site instead of a size check.
+    battle: projectBattleIndex(wire) ?? undefined,
   }
 
   return { view, index }

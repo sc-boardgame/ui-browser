@@ -1,0 +1,496 @@
+/**
+ * Project the wire `PlayerView`'s top `BattleFrame` into the combat viewport's `CombatState` —
+ * Iteration 9, milestone **A.1**, doc `docs/agents/tasks/iteration9/01-projection-and-commands.md`
+ * §A.
+ *
+ * Pure and total, exactly like its two siblings (`projectView.ts`, `projectCatalog.ts`):
+ * `(wireView, uiCatalog) -> {state, index} | null`. No React, no I/O, no store access. **Every
+ * lookup degrades (skip / `null` / fallback) rather than throwing** — that contract is not a style
+ * preference here, it is the fix for a live crash class (see "the dangling-unit rule" below).
+ * Same input ⇒ same output: unit ids are derived from the wire `UnitId`'s own components (never an
+ * array position) and every list is emitted in a deterministic order, so React keys and in-flight
+ * drags stay coherent across re-seeds.
+ *
+ * `null` when there is no open frame at all, or the **top** frame is not a `BattleFrame` — the same
+ * shape `setupFrameFlow.ts`'s `setupFrameInfo` already has, which is what lets §E's observer be one
+ * `useEffect` with no separate "is there a battle" predicate. `topFrame`, never `findFrame`: a
+ * `BattleFrame` can sit *below* the top of the stack while something else is open, and every one of
+ * the engine's own battle guards keys on position 0 (`BattleDecider.currentBattleFrame`,
+ * `LegalCommandGenerator.openBattleFrame`).
+ *
+ * ## What is a copy, what is derived, what is dropped
+ *
+ * | `CombatState` field | Source |
+ * |---|---|
+ * | `step` / `awaiting` / `areaIndex` / `attacker` / `defender` | verbatim from the frame |
+ * | `planetId` | **`engineToUiPlanetId(frame.planet)`** — NOT a straight copy, see below |
+ * | `viewer` | `wire.player` (`BattleFrame` does not carry it) |
+ * | `skirmishes` | `frame.skirmishes` mapped, **padded** to `skirmishCount(...)`, dangling ids dropped |
+ * | `units` | `wire.state.units` filtered to the contested area, both battle owners only |
+ * | `staging` | ported `BattleQuery.unassignedSupportCandidates` — a set difference, not a rule |
+ * | `hands` | the viewer's own `Player.hand` + the opponent's `PlayerView.handSizes` COUNT |
+ * | `modules` | each side's `Player.moduleCounts`, expanded to one `ModuleRef` per counted module |
+ * | `resolvedRows` | derived — a port of `BattleQuery.isSkirmishResolved`, see below |
+ * | `pendingDecision` / `mustPlayCardsFirstFaceUp` | `frame.pending !== null` / verbatim |
+ * | `open` | **not projected** — `openCombat` forces `true` itself |
+ *
+ * Dropped, because nothing renders them: `order` (every battle command carries it, and every
+ * matcher reads it off `topFrame(wireView)` — it must NOT ride on `CombatState`, whose types are
+ * re-exported into `hud/**`, which may never name a `sc-console/core` type), `battleWideDetector`,
+ * `triggeredSplash`, `battleWideBonus`, `pendingAdaptiveDraw`, and `Skirmish.splashTriggeredBy`.
+ * Adding any of them later is additive.
+ *
+ * ## ⚠ `planetId` is a mapping, not a copy
+ *
+ * `BattleFrame.planet` is the **engine** id space (`bhekar_ro`); `Catalog.planetsMeta` — which
+ * `CombatHeader` looks the battle's title up in — is keyed by the **ui** id space (`bhekarro`).
+ * A straight copy compiles, passes every unit test that hand-authors a `CombatState`, and degrades
+ * silently in the live app to the bare title `'Combat'` instead of `'Combat — Bhekar Ro Area 2'`.
+ * `engineToUiPlanetId` is the one bridge; an unmapped planet falls back to the raw engine id, so an
+ * genuinely-unknown planet degrades exactly as it does today.
+ *
+ * ## ⚠ `skirmishes` is padded, and that is why `skirmishCount` survives the delete list
+ *
+ * A wire `Skirmish` exists only once `PairSkirmish` has created it, so during `ESTABLISH_SKIRMISHES`
+ * `frame.skirmishes` **grows from zero**. Fed through unchanged, turn 1 would have zero drop targets
+ * and therefore no gesture at all. The projection pads to `skirmishCount(attacker, defender)` with
+ * fully-empty rows — the presentational buckets the attacker drops onto. **A padded row's index is
+ * meaningless to the server** (`PairSkirmish` names two units and no row index at all, because the
+ * command *creates* the row), so no gesture may send it.
+ *
+ * Real rows are never truncated: if resolution destroys enough units that `skirmishCount` drops
+ * below the number of rows the frame actually carries, every wire row is still emitted.
+ *
+ * ## ⚠⚠ The dangling-unit rule — a crash class, not a nicety
+ *
+ * Resolution **destroys** units, and a destroyed unit leaves `wire.state.units`. The wire `Skirmish`
+ * goes on naming it: `BattleApplier.applySkirmishResolved` rebuilds the row with its `attackerUnit`,
+ * `defenderUnit` and `supportingUnits` untouched and only the two `CardPlacement`s emptied. So a
+ * live frame in step 7 routinely names units that no longer exist.
+ *
+ * `state/combatModel.ts`'s `sideOfUnit` and `supportersBySide` **throw** on an id absent from
+ * `state.units`, and `combatLayoutInput` calls `supportersBySide` once per row from
+ * `CombatViewport`'s `useMemo` — inside the render. One destroyed supporter therefore blanks the
+ * whole viewport, and no existing unit test can see it, because every hand-authored fixture is
+ * internally consistent by construction.
+ *
+ * **This projection never emits a dangling id.** An unresolvable `attackerUnit`/`defenderUnit`
+ * becomes `null` (the field is already `string | null`, and every consumer already carries the
+ * guard); an unresolvable entry in `supportingUnits` is dropped from the list. Deliberately NOT a
+ * synthesized tombstone unit: a tombstone would need a fabricated `unitDefId` and `race`, and would
+ * render a 3D model of a unit that is no longer on the board — a lie, where a `null` is an honest
+ * absence and the row simply draws one fewer supporter, which is what physically happened.
+ *
+ * (`combatModel`'s two throwing functions gaining their own degrade is milestone **X.2**'s half of
+ * the belt-and-braces pair; this is the braces, and it holds on its own.)
+ *
+ * ## ⚠ `resolvedRows` is derived, and it is step-gated
+ *
+ * `BattleQuery.isSkirmishResolved` is fully client-derivable — resolution *removes* the standard
+ * cards rather than revealing them — so this field is computed here rather than deleted, which
+ * leaves every consumer byte-identical. Two client-side corrections the engine's own copy does not
+ * need are folded in; see `projectResolvedRows` below for the step gate, the spectator rule and the
+ * `standardFromDeck` hole.
+ */
+import { FACTION_RACE, mapGet, topFrame } from 'sc-console/core'
+import type {
+  BattleFrame as WireBattleFrame,
+  CardPlacement as WireCardPlacement,
+  Player as WirePlayer,
+  PlayerView as WirePlayerView,
+  Skirmish as WireSkirmish,
+  UnitId,
+} from 'sc-console/core'
+// `planetId` (the branded-id constructor) is deliberately NOT imported: `CombatState.planetId` is a
+// bare `string` by design, so `hud/**` never has to name an `engine/types` brand for it. The ui/
+// engine spelling bridge is `engineToUiPlanetId` below, and it is the whole of the mapping.
+import { cardId, unitDefId } from '../../engine/types'
+import type { CardId, Catalog, Race } from '../../engine/types'
+import type {
+  CombatBattleSide,
+  CombatCardPlacement,
+  CombatSide,
+  CombatSkirmish,
+  CombatState,
+  CombatUnit,
+  ModuleRef,
+} from '../../state/combatTypes'
+import { skirmishCount } from '../../state/combatModel'
+import { engineToUiPlanetId } from './planetIdMap'
+import { wireRaceToUiRace } from './projectCatalog'
+
+/**
+ * The reverse lookups the command bridge needs, per hookup guide §2.2 (*"if your new element needs
+ * a reverse lookup that doesn't exist yet, add a field to this index rather than re-deriving the
+ * mapping ad hoc elsewhere"*). Merged into `ProjectionIndex` as one optional field, `battle`.
+ */
+export interface BattleProjectionIndex {
+  /** `CombatUnit.id` (an opaque string) → the wire `UnitId` record every battle command names. */
+  unitIdByCombatUnitId: ReadonlyMap<string, UnitId>
+}
+
+/**
+ * `CombatState` minus `open`, plus the two fields doc 01 §A.11 adds.
+ *
+ * > **CORRECTION (A.1) to doc 01 §A.2.** Its field map lists `pendingDecision` and
+ * > `mustPlayCardsFirstFaceUp` as `CombatState` fields, but `src/state/combatTypes.ts` gains them
+ * > only in milestone **X.1**, and A.1 does not own that file (doc 02 §4.1: *"no third milestone
+ * > touches it"*). Both are genuinely required now — §C.5 makes `pendingDecision` the thing that
+ * > stops the viewport lying about a stalled battle — so they are projected here and carried as an
+ * > intersection until X.1 lands. **When X.1 adds them to `CombatState`, delete the intersection
+ * > arm and this block**; the type collapses to `Omit<CombatState, 'open'>` with no value change,
+ * > because the field names and types are identical.
+ */
+export type ProjectedCombatState = Omit<CombatState, 'open'> & {
+  /** `frame.pending !== null` — a decision this viewport cannot drive is open, so `ResolveSkirmish`
+   *  is refused until it is made (`BattleDecider.decideResolveSkirmish` →
+   *  `Rejection.SkirmishResolutionPending`). `CombatCommands` renders the console fallback. */
+  pendingDecision: boolean
+  /** `frame.mustPlayCardsFirstFaceUp` — the M11.1 Event-card constraint that reverses step 6's
+   *  placement order. Replaces the hard-coded `COMBAT_STEP6_FIRST_PLACER` seam. */
+  mustPlayCardsFirstFaceUp: CombatBattleSide | null
+}
+
+export interface BattleProjection {
+  /** The `CombatState` minus `open` — `openCombat` forces `open: true` itself. */
+  state: ProjectedCombatState
+  /** Reverse lookups the command bridge needs. Merged into `ProjectionIndex` as `battle`. */
+  index: BattleProjectionIndex
+}
+
+/**
+ * The opaque `CombatUnit.id` for a wire `UnitId`.
+ *
+ * Format `bu-${owner}|${type}|${index}` — `bu` for "battle unit". Two rules, both from the hookup
+ * guide §2.3's own warning that ids aren't delimiter-safe: **the separator inside is `|`, never
+ * `-`**, because a `PlayerId` may contain a dash; and **the string is never parsed back** —
+ * resolution is always through `BattleProjectionIndex.unitIdByCombatUnitId`. Derived from the
+ * `UnitId`'s own components rather than an array position so it is stable across reseeds, which an
+ * in-flight drag over combat's ~1-RTT gestures depends on.
+ */
+export function combatUnitId(id: UnitId): string {
+  return `bu-${id.owner}|${id.type}|${id.index}`
+}
+
+/** The top frame when it is a `BattleFrame`, else `null`. See this file's header for why `topFrame`
+ *  rather than `findFrame`. */
+export function battleFrameOf(wire: WirePlayerView): WireBattleFrame | null {
+  const top = topFrame(wire)
+  if (!top || top['@kind'] !== 'BattleFrame') return null
+  return top
+}
+
+/**
+ * Just the index half of the projection — the wire-`UnitId` reverse lookup, which needs no catalog.
+ *
+ * Exists as its own export because `projectView` populates `ProjectionIndex.battle` (the command
+ * bridge reads the index off `useLiveStore`, which `projectView` seeds) while `projectBattle`
+ * populates the store the viewport renders, and the two run from different call sites with
+ * different arguments — `projectView` holds the *wire* `CatalogIndex`, not the projected ui
+ * `Catalog`. Sharing this one derivation is what stops the two id spaces ever drifting apart.
+ */
+export function projectBattleIndex(wire: WirePlayerView): BattleProjectionIndex | null {
+  const frame = battleFrameOf(wire)
+  if (!frame) return null
+  const unitIdByCombatUnitId = new Map<string, UnitId>()
+  for (const id of contestedAreaUnitIds(wire, frame)) {
+    unitIdByCombatUnitId.set(combatUnitId(id), id)
+  }
+  return { unitIdByCombatUnitId }
+}
+
+/**
+ * The whole projection. `null` when the top frame is not a `BattleFrame`.
+ *
+ * `catalog` is the **ui-shaped** `Catalog` (`projectCatalog`'s output), needed for exactly two
+ * reads: `units[defId].assist` (which `frontLineEligibleCount`, and therefore the padded row count,
+ * depends on) and nothing else. It is a parameter rather than a store read because this module is
+ * pure by contract.
+ */
+export function projectBattle(wire: WirePlayerView, catalog: Catalog): BattleProjection | null {
+  const frame = battleFrameOf(wire)
+  if (!frame) return null
+
+  const playersById = new Map<string, WirePlayer>(wire.state.players.map((e) => [e.value.id, e.value]))
+  const raceOf = (owner: string): Race => {
+    const faction = playersById.get(owner)?.faction
+    // Same defensive default `projectView` uses for a player the view didn't carry.
+    return faction ? wireRaceToUiRace(FACTION_RACE[faction]) : 'terran'
+  }
+
+  // ── units: BattleQuery.unitsInContestedArea, both battle owners, in its own (type, index) order ──
+  const units: Record<string, CombatUnit> = {}
+  const unitIdByCombatUnitId = new Map<string, UnitId>()
+  for (const id of contestedAreaUnitIds(wire, frame)) {
+    const uiId = combatUnitId(id)
+    unitIdByCombatUnitId.set(uiId, id)
+    units[uiId] = {
+      id: uiId,
+      owner: id.owner,
+      // The RAW wire def id (`terran_marine`), never the stripped model-registry id: `unitModelFor`
+      // strips at lookup time, and `Catalog.units` is keyed by the raw catalog id.
+      unitDefId: id.type,
+      race: raceOf(id.owner),
+      assist: catalog.units[unitDefId(id.type)]?.assist ?? false,
+    }
+  }
+
+  // ── the side axis (README D3) ────────────────────────────────────────────────
+  // Which battle side sits on the RIGHT of the screen. Identical rule to
+  // `combatModel.ts`'s `viewerBattleSide(s) ?? 'ATTACKER'` — including its spectator fallback (doc
+  // 06 §2: a viewer who is neither attacker nor defender sees the ATTACKER on the right) — but
+  // derived locally because every one of those helpers takes a fully-built `CombatState`, which is
+  // the thing this function is in the middle of building. `projectBattle.test.ts` pins the
+  // agreement directly by re-asking `viewerBattleSide`/`playerIdForSide` about the projected state,
+  // for viewer-as-attacker, viewer-as-defender AND spectator.
+  const viewerSide: CombatBattleSide | null =
+    wire.player === frame.attacker ? 'ATTACKER' : wire.player === frame.defender ? 'DEFENDER' : null
+  const rightBattleSide: CombatBattleSide = viewerSide ?? 'ATTACKER'
+  const playerOn = (side: CombatSide): string => {
+    const wantsAttacker = side === 'viewer' ? rightBattleSide === 'ATTACKER' : rightBattleSide === 'DEFENDER'
+    return wantsAttacker ? frame.attacker : frame.defender
+  }
+
+  // ── skirmishes: mapped, dangling ids dropped, then padded ────────────────────
+  const resolvable = (id: UnitId): boolean => Object.hasOwn(units, combatUnitId(id))
+  const skirmishes: CombatSkirmish[] = frame.skirmishes.map((sk) => projectSkirmish(sk, resolvable))
+  const unitsOf = (owner: string): CombatUnit[] => Object.values(units).filter((u) => u.owner === owner)
+  const targetRows = skirmishCount(unitsOf(frame.attacker), unitsOf(frame.defender))
+  while (skirmishes.length < targetRows) skirmishes.push(emptySkirmish())
+
+  // ── staging: BattleQuery.unassignedSupportCandidates, per SCREEN side ────────
+  const assigned = new Set<string>()
+  for (const sk of frame.skirmishes) {
+    if (sk.attackerUnit) assigned.add(combatUnitId(sk.attackerUnit))
+    if (sk.defenderUnit) assigned.add(combatUnitId(sk.defenderUnit))
+    for (const id of sk.supportingUnits) assigned.add(combatUnitId(id))
+  }
+  const stagingFor = (owner: string): string[] =>
+    Object.keys(units).filter((id) => units[id]!.owner === owner && !assigned.has(id))
+
+  const viewerPlayerId = playerOn('viewer')
+  const opponentPlayerId = playerOn('opponent')
+
+  const state: ProjectedCombatState = {
+    step: frame.step,
+    // Copied verbatim, INCLUDING when it is stale. `applyBattleStepAdvanced` never clears it and no
+    // `BattleSideAwaited` is emitted entering ESTABLISH_SKIRMISHES / RESOLVE_SKIRMISHES / the two
+    // out-of-scope resolution steps, so this field names the wrong side in four of the nine steps.
+    // `combatModel.actingBattleSide` is the ONLY legitimate reader; it hard-codes the right answer
+    // for exactly those steps. Do not "fix" it here — a projection that second-guessed the wire
+    // would hide the staleness from the one function that already handles it.
+    awaiting: frame.awaiting,
+    planetId: engineToUiPlanetId(frame.planet) ?? frame.planet,
+    // 0-based on both sides; `CombatHeader` adds 1 at the render site, where the printed-board
+    // convention is written down.
+    areaIndex: frame.areaIndex,
+    attacker: frame.attacker,
+    defender: frame.defender,
+    skirmishes,
+    viewer: wire.player,
+    units,
+    staging: { viewer: stagingFor(viewerPlayerId), opponent: stagingFor(opponentPlayerId) },
+    hands: {
+      viewer: (playersById.get(wire.player)?.hand ?? []).map((c) => cardId(c)),
+      // `handSizes` OMITS the viewer's own entry, which is harmless here (we only ever want the
+      // opponent's) but must not be reused for the viewer. A spectator gets the defender's count,
+      // matching `playerOn('opponent')`.
+      opponentCount: mapGet(wire.handSizes, opponentPlayerId) ?? 0,
+      // `hands.opponent` is deliberately NOT projected: a real server never sends the opponent's
+      // card identities, only the count. The prototype's hot-seat-only field dies with X.1.
+    },
+    modules: {
+      viewer: projectModules(playersById.get(viewerPlayerId), raceOf(viewerPlayerId)),
+      opponent: projectModules(playersById.get(opponentPlayerId), raceOf(opponentPlayerId)),
+    },
+    resolvedRows: projectResolvedRows(frame, viewerSide),
+    pendingDecision: frame.pending !== null,
+    mustPlayCardsFirstFaceUp: frame.mustPlayCardsFirstFaceUp,
+  }
+
+  return { state, index: { unitIdByCombatUnitId } }
+}
+
+// =================================================================================================
+// Internals
+// =================================================================================================
+
+/**
+ * `BattleQuery.unitsInContestedArea` for BOTH battle owners at once, in the engine's own
+ * deterministic `(type, index)` order — a structural filter over data the view already carries
+ * (owner is attacker-or-defender, planet and area are the frame's), not a rule.
+ *
+ * A unit belonging to a third player standing in the same area is not in the battle and is
+ * excluded, exactly as the engine's per-controller call would.
+ *
+ * ⚠ **Owner is read straight off `unit.id.owner`, NOT through `projectView.ts`'s transitional
+ * `unitOwner` helper** — deliberately, and measured rather than assumed. That helper exists to
+ * tolerate the pre-`aaee8ec` wire shape (`Unit.controller`, a `UnitId` with no owner) and its own
+ * header names the two conditions under which it should be deleted: the `ui-console` mirror
+ * carrying `UnitId.owner` (it does — `model/ids.ts:13-17`) and the server re-pinning past
+ * `aaee8ec` (it has — `server/.engine-ref` is `7794f23`, a descendant). Both hold. It is also
+ * structurally unavoidable here: `combatUnitId` encodes the owner as part of the id, and every
+ * battle command names a `UnitId` record that must carry one, so an ownerless `UnitId` would break
+ * the index and the command bridge long before it broke this filter. Importing the helper is not an
+ * option either — `projectView.ts` imports THIS module for `projectBattleIndex`, so the edge would
+ * be a cycle.
+ */
+function contestedAreaUnitIds(wire: WirePlayerView, frame: WireBattleFrame): UnitId[] {
+  const ids: UnitId[] = []
+  for (const entry of wire.state.units) {
+    const unit = entry.value
+    if (unit.planet !== frame.planet || unit.areaIndex !== frame.areaIndex) continue
+    const owner = unit.id.owner
+    if (owner !== frame.attacker && owner !== frame.defender) continue
+    ids.push(unit.id)
+  }
+  return ids.sort((a, b) => (a.type < b.type ? -1 : a.type > b.type ? 1 : a.index - b.index))
+}
+
+/** One wire `Skirmish` → one viewport row. `resolvable` is the dangling-id filter — see this file's
+ *  header for why an unresolvable front-line unit becomes `null` rather than a tombstone. */
+function projectSkirmish(sk: WireSkirmish, resolvable: (id: UnitId) => boolean): CombatSkirmish {
+  return {
+    attackerUnit: sk.attackerUnit && resolvable(sk.attackerUnit) ? combatUnitId(sk.attackerUnit) : null,
+    defenderUnit: sk.defenderUnit && resolvable(sk.defenderUnit) ? combatUnitId(sk.defenderUnit) : null,
+    // Kept as ONE FLAT LIST holding both sides' supporters, exactly as the engine has it —
+    // `combatModel.supportersBySide` splits it at read time by comparing owners. Splitting it here
+    // would break the "part two is a projection swap" property the whole store shape rests on.
+    supportingUnits: sk.supportingUnits.filter(resolvable).map(combatUnitId),
+    attackerCards: projectCardPlacement(sk.attackerCards),
+    defenderCards: projectCardPlacement(sk.defenderCards),
+  }
+}
+
+/**
+ * One wire `CardPlacement` → one viewport placement. A field-for-field copy now that `faceUp` is on
+ * the sibling's type (it was always on the wire — the engine record has four components and the
+ * server's reflective encoder emits all of them; only `ui-console`'s TypeScript mirror had three).
+ *
+ * ⚠ `faceUp` does **not** mean "the opponent can see this". It records that this side's placement
+ * was *forced face-up at placement time* by Advanced Reconnaissance or Parasite, and is carried
+ * through redaction untouched. Resolution reveals cards by a different mechanism entirely
+ * (`PlayerView.withoutHiddenBattleCards` simply stops redacting the resolving skirmish) and never
+ * sets this flag. `combatCardFace.ts` owns that distinction.
+ */
+function projectCardPlacement(placement: WireCardPlacement): CombatCardPlacement {
+  return {
+    standard: toUiCardId(placement.standard),
+    reinforcement: toUiCardId(placement.reinforcement),
+    standardFromDeck: placement.standardFromDeck,
+    faceUp: placement.faceUp,
+  }
+}
+
+function toUiCardId(id: number | null): CardId | null {
+  return id === null ? null : cardId(id)
+}
+
+/** A padded row (doc 01 §A.4): a presentational bucket with nothing in it. Freshly allocated per
+ *  row rather than shared, so no two rows can ever alias one placement object. */
+function emptySkirmish(): CombatSkirmish {
+  return {
+    attackerUnit: null,
+    defenderUnit: null,
+    supportingUnits: [],
+    attackerCards: emptyPlacement(),
+    defenderCards: emptyPlacement(),
+  }
+}
+
+function emptyPlacement(): CombatCardPlacement {
+  return { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false }
+}
+
+/** The three module tracks in a fixed display order, so the strip's contents are stable across
+ *  reseeds regardless of the wire's own `moduleCounts` entry order. Mirrors `projectView.ts`'s
+ *  `MODULE_TYPES`. */
+const MODULE_TYPES = ['SUPPLY', 'RESEARCH_AND_DEVELOPMENT', 'AIR_SUPPORT'] as const
+
+/**
+ * `Player.moduleCounts` expanded to one `ModuleRef` per counted module — the `(race, type)` pair
+ * `moduleMarkerFile()` keys on, never a resolved file path.
+ *
+ * > **Hypothesis, flagged rather than hidden (doc 01 §A.8).** `moduleCounts` is a *player-global*
+ * > count; there is no per-battle module concept anywhere in `BattleFrame` (`Module` does not
+ * > appear in `BattleDecider` at all — module effects live in Mobilize). So this projects "modules
+ * > this player owns", and the strip must be labelled honestly as such rather than "active in this
+ * > battle". If the maintainer wants battle-relevance that is an upstream question, not a client
+ * > derivation.
+ */
+function projectModules(player: WirePlayer | undefined, race: Race): ModuleRef[] {
+  const refs: ModuleRef[] = []
+  for (const type of MODULE_TYPES) {
+    const count = mapGet(player?.moduleCounts, type) ?? 0
+    for (let i = 0; i < count; i++) refs.push({ race, type })
+  }
+  return refs
+}
+
+/** The steps in which an empty `standard` slot means *resolved* — see `projectResolvedRows`. */
+const RESOLUTION_STEPS: readonly string[] = ['RESOLVE_SKIRMISHES', 'RESOLVE_SPLASH_DAMAGE', 'RESOLVE_RETREATS']
+
+/**
+ * A port of `BattleQuery.isSkirmishResolved` (`BattleQuery.java`), with the three corrections a
+ * *redacted client* copy needs that the engine's own — which reads unredacted state — does not.
+ *
+ * ```java
+ * public static boolean isSkirmishResolved(Frame.BattleFrame frame, int skirmishIndex) {
+ *     if (frame.resolvingSkirmish().isPresent()
+ *             && frame.resolvingSkirmish().get().skirmishIndex() == skirmishIndex) {
+ *         return false;
+ *     }
+ *     Skirmish skirmish = frame.skirmishes().get(skirmishIndex);
+ *     return skirmish.attackerCards().standard().isEmpty() && skirmish.defenderCards().standard().isEmpty();
+ * }
+ * ```
+ *
+ * `frame.resolvingSkirmish()` is `pending` narrowed to its `SkirmishResolution` variant
+ * (`Frame.java:461-464`), which the wire carries as `pending['@kind'] === 'SkirmishResolution'`.
+ *
+ * > ### ⚠ CORRECTION (A.1) to doc 01 §A.5 — the derivation MUST be step-gated.
+ * >
+ * > §A.5 gives the predicate as "both sides' `standard` cards are empty" with no step condition.
+ * > Applied to a real frame that is **catastrophically wrong before step 7**: cards are placed in
+ * > `PLACE_COMBAT_CARDS`, so at `ESTABLISH_SKIRMISHES` and `ASSIGN_SUPPORT` *every* row has two
+ * > empty standard slots and an ungated port would report every row resolved — dimming the whole
+ * > board and (once B.6 lands) removing every card slot, at the exact step the player is meant to
+ * > be arranging it.
+ * >
+ * > The engine gets away with the ungated form because its only callers are step-7 code, and
+ * > `BattleQuery`'s own Javadoc says so in as many words: *"Every skirmish still open in Step 7 is
+ * > guaranteed to hold a standard card on both sides when it first opens (`BattleStep
+ * > .PLACE_COMBAT_CARDS` never closes into Step 7 otherwise, `CBT-BG-120`), so an empty standard
+ * > slot unambiguously means 'already resolved'."* That guarantee **is** the step gate; a client
+ * > porting the body without it ports half the function. `RESOLVE_SPLASH_DAMAGE` and
+ * > `RESOLVE_RETREATS` are included because every skirmish is genuinely resolved by then.
+ *
+ * The two corrections doc 01 §A.5 *did* anticipate:
+ *
+ *  - **A spectator gets `[]`.** Derivability depends on the viewer being a participant: the
+ *    viewer's own `standard` is never redacted, so "my own standard is empty in step 7" is
+ *    unambiguous — but a spectator sees *both* sides redacted and genuinely cannot tell. Stated,
+ *    not silently wrong. A spectator's click targets are inert anyway (no `legal`).
+ *  - **`standardFromDeck` excludes a row.** Own-side `standardFromDeck === true` with
+ *    `standard === null` is *"I played a card off my deck and have not been shown it"*, not
+ *    resolved. `applySkirmishResolved` installs `CardPlacement.empty()`, which clears the flag, so
+ *    this never excludes a genuinely resolved row; and excluding leaves the row clickable, which is
+ *    the conservative direction (a rejected `ResolveSkirmish` produces an honest toast).
+ */
+function projectResolvedRows(frame: WireBattleFrame, viewerSide: CombatBattleSide | null): number[] {
+  if (viewerSide === null) return [] // spectator — both sides redacted, cannot tell
+  if (!RESOLUTION_STEPS.includes(frame.step)) return []
+  const pending = frame.pending
+  const resolvingIndex =
+    pending !== null && pending['@kind'] === 'SkirmishResolution' ? pending.skirmishIndex : null
+
+  const rows: number[] = []
+  frame.skirmishes.forEach((sk, i) => {
+    if (i === resolvingIndex) return // the genuine stored cursor wins over the derived proxy
+    const own = viewerSide === 'ATTACKER' ? sk.attackerCards : sk.defenderCards
+    if (own.standard !== null || own.standardFromDeck) return
+    if (sk.attackerCards.standard !== null || sk.defenderCards.standard !== null) return
+    rows.push(i)
+  })
+  return rows
+}

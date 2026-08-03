@@ -908,6 +908,63 @@ describe('projectView — phase mapping & degradation', () => {
   })
 })
 
+describe('projectView — ProjectionIndex.battle (Iteration 9, doc 01 §A.9)', () => {
+  /** The sample view's stack with a `BattleFrame` pushed on top of it. Two of raynor's marines and
+   *  kerrigan's zergling already sit on tarsonis, but in DIFFERENT areas — so area 0 contests
+   *  raynor's two marines + firebat alone, which is all this index assertion needs. */
+  function withBattleOnTop(): PlayerView {
+    const view = sampleWireView()
+    view.state.flow.stack = [
+      {
+        '@kind': 'BattleFrame',
+        step: 'ESTABLISH_SKIRMISHES',
+        awaiting: null,
+        order: { owner: 'raynor', type: 'MOBILIZE', special: false, index: 0 },
+        planet: 'tarsonis',
+        areaIndex: 0,
+        attacker: 'raynor',
+        defender: 'kerrigan',
+        skirmishes: [],
+        pending: null,
+        battleWideDetector: [],
+        triggeredSplash: [],
+        battleWideBonus: [],
+        mustPlayCardsFirstFaceUp: null,
+        pendingAdaptiveDraw: null,
+      },
+      ...view.state.flow.stack,
+    ]
+    return view
+  }
+
+  it('is absent when the top frame is not a BattleFrame — an optional field, not an empty map', () => {
+    // Additive by construction: every pre-existing index assertion in this file is untouched.
+    expect(run().index.battle).toBeUndefined()
+  })
+
+  it('carries the wire UnitId for every contested-area unit while a battle is on top', () => {
+    const { battle } = projectView(withBattleOnTop(), catalog).index
+    expect(battle).toBeDefined()
+    // raynor's two tarsonis-area-0 marines plus his firebat; kerrigan's zergling is in area 1.
+    expect([...battle!.unitIdByCombatUnitId.keys()].sort()).toEqual([
+      'bu-raynor|terran_firebat|9',
+      'bu-raynor|terran_marine|2',
+      'bu-raynor|terran_marine|5',
+    ])
+    expect(battle!.unitIdByCombatUnitId.get('bu-raynor|terran_marine|5')).toEqual({
+      owner: 'raynor',
+      type: 'terran_marine',
+      index: 5,
+    })
+  })
+
+  it('is absent when a BattleFrame sits BELOW the top frame (topFrame, not findFrame)', () => {
+    const view = withBattleOnTop()
+    view.state.flow.stack = [...view.state.flow.stack.slice(1), view.state.flow.stack[0]!]
+    expect(projectView(view, catalog).index.battle).toBeUndefined()
+  })
+})
+
 /** A view whose bottom-most frame is replaced, to test the phase mapping in isolation. */
 function withStack(kind: string): PlayerView {
   const view = sampleWireView()

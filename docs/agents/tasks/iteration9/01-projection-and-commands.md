@@ -76,6 +76,29 @@ app.** They are flagged ⚠ below and each has its own subsection.
 | `pendingDecision` **(new)** | `frame.pending !== null` | ⚠ Required, not optional — §C.5's stall. |
 | `mustPlayCardsFirstFaceUp` **(new)** | `frame.mustPlayCardsFirstFaceUp` | Replaces `COMBAT_STEP6_FIRST_PLACER`; needed by the **mock** `confirmPhase` only (§A.11). |
 
+> ### ⚠ CORRECTION (A.1, as built) — the two new fields cannot live on `CombatState` yet.
+>
+> The table lists `pendingDecision` and `mustPlayCardsFirstFaceUp` as `CombatState` fields, but
+> `src/state/combatTypes.ts` gains them only in **X.1**, and doc 02 §4.1 is explicit that *"no third
+> milestone touches"* that file — A.1 does not own it. Both are genuinely needed now (§C.5 makes
+> `pendingDecision` the thing that stops the viewport lying about a stalled battle), so A.1 projects
+> them and types its return as
+>
+> ```ts
+> export type ProjectedCombatState = Omit<CombatState, 'open'> & {
+>   pendingDecision: boolean
+>   mustPlayCardsFirstFaceUp: CombatBattleSide | null
+> }
+> ```
+>
+> **X.1's job is then to delete the intersection arm**, at which point the type collapses to
+> `Omit<CombatState, 'open'>` with no value change — the field names and types are identical. Until
+> then a downstream consumer that spreads the state (`openCombat({ ...state, open: true })`) is
+> unaffected: TypeScript does not excess-property-check spread-in properties.
+>
+> Likewise `hands.opponent`: A.1 simply does not emit it (the field is optional today), so E7's
+> deletion in X.1 is a type edit with no projection change behind it.
+
 ### A.3 `planetId` — a straight copy is wrong, and would degrade silently
 
 `CombatHeader.tsx:181` resolves the title through
@@ -161,6 +184,40 @@ Three things follow, and **only the first was anticipated**:
    sides redacted and cannot tell. `projectBattle` returns an empty `resolvedRows` for a spectator
    and the click targets are inert anyway (a spectator has no `legal`). Stated, not silently wrong.
 
+> ### ⚠⚠ CORRECTION (A.1, measured) — the derivation MUST be step-gated, and §A.5 as written is
+> ### catastrophically wrong before step 7.
+>
+> §A.5 gives the predicate as *"both sides' `standard` cards are empty"* with **no step condition**,
+> and item 3 only qualifies it with *"in step 7"* in passing. Applied literally to a real frame that
+> is wrong at every other step: cards are placed in `PLACE_COMBAT_CARDS`, so at
+> `ESTABLISH_SKIRMISHES` and `ASSIGN_SUPPORT` **every** row has two empty standard slots. An ungated
+> port therefore reports the **whole board resolved** at the exact step the player is meant to be
+> arranging it — dimming every row and, once **B.6** lands, removing every card slot. That is a
+> visible, total defect that no internally-consistent hand-authored fixture would surface.
+>
+> The engine gets away with the ungated body because its only callers are step-7 code, and
+> `BattleQuery`'s own Javadoc above `isSkirmishResolved` says so in as many words:
+>
+> > *"Every skirmish still open in Step 7 is guaranteed to hold a standard card on both sides when it
+> > first opens (`BattleStep.PLACE_COMBAT_CARDS` never closes into Step 7 otherwise, `CBT-BG-120`),
+> > so an empty standard slot unambiguously means 'already resolved'."*
+>
+> **That guarantee IS the step gate.** A client that ports the body without it has ported half the
+> function. `projectBattle` returns `[]` unless `step` is one of `RESOLVE_SKIRMISHES`,
+> `RESOLVE_SPLASH_DAMAGE`, `RESOLVE_RETREATS` (the latter two because every skirmish is genuinely
+> resolved by then). `projectBattle.test.ts`'s negative control measures the ungated port
+> disagreeing on **24 of 81** matrix cells.
+>
+> Two smaller as-built notes on the same derivation:
+>
+> - `frame.resolvingSkirmish()` is `pending` narrowed to its `SkirmishResolution` variant
+>   (`Frame.java:461-464`), so on the wire the check is
+>   `pending?.['@kind'] === 'SkirmishResolution' && pending.skirmishIndex === i`. No extra field.
+> - **A padded row (§A.4) is never resolved.** `resolvedRows` indexes the rows the *wire* carried;
+>   a presentational bucket the server has never seen cannot be a resolved skirmish.
+> - The `standardFromDeck` exclusion below can never drop a genuinely-resolved row:
+>   `BattleApplier.applySkirmishResolved` installs `CardPlacement.empty()`, which clears the flag.
+
    ⚠ **The one hole:** `standardFromDeck === true` with `standard === null` on the viewer's own side
    is *"I played a card from my deck and have not been shown it"*, not *resolved*.
    `PlaceCombatCardFromDeck` is out of scope (README E6) so this UI cannot create the state, but the
@@ -234,6 +291,13 @@ legality-correct behaviour, and porting `unpairedUnits` would be writing that ru
 > It says *"`CombatSkirmish.attackerUnit`/`defenderUnit`'s `| null` → a projected frame never
 > produces it."* **It does** — guard 1 above produces it for a destroyed front-line unit. The
 > widening stays, for a second reason nobody anticipated, and every consumer keeps its null guard.
+>
+> **Confirmed at the type level (A.1, as built).** `../ui-console`'s `Skirmish` declares
+> `attackerUnit: UnitId` / `defenderUnit: UnitId` — **non-nullable**, so a half-paired wire row does
+> not even type-check and `projectBattle.test.ts` cannot express one. The destroyed-unit guard is
+> therefore the *only* source of `null` from a real frame, which makes it the only thing keeping
+> every consumer's null branch alive. A milestone that "simplifies" one of those branches away on
+> the strength of the wire type being non-nullable reintroduces the blank page.
 
 ### A.7 `awaiting` — the stale-value measurement re-verified, and widened
 
@@ -310,6 +374,26 @@ export interface BattleProjectionIndex {
 Merged into `ProjectionIndex` as one optional field, populated by `projectView` only when a
 `BattleFrame` is on top — the same additive discipline `liveStore.ts` documents for the
 bridge-facing store ("frozen shape, additive only").
+
+> ### ⚠ CORRECTION (A.1, as built) — the field's name, and the seam `projectView` needs to fill it.
+>
+> **The field is `ProjectionIndex.battle?: BattleProjectionIndex`** (absent, not an empty map, when
+> no battle is on top — so "is there a battle" is one `?` at every read site). Matchers therefore
+> reach the map as `index.battle?.unitIdByCombatUnitId`. **A.2/A.4 code against that name.**
+>
+> `projectView` **cannot call `projectBattle`**: `projectBattle(wire, catalog)` takes the *projected
+> ui* `Catalog` (for `UnitDef.assist`), while `projectView(wire, catalog)` holds the *wire*
+> `CatalogIndex` — different types, and projecting the catalog a second time inside `projectView`
+> would be both wasteful and a new coupling. So `projectBattle.ts` exports a second, catalog-free
+> entry point:
+>
+> ```ts
+> export function projectBattleIndex(wire: WirePlayerView): BattleProjectionIndex | null
+> ```
+>
+> which `projectBattle` also uses internally. One derivation, two call sites — the two id spaces
+> cannot drift, which is the whole point of putting the lookup on the index in the first place.
+> `battleFrameOf(wire)` and `combatUnitId(id)` are exported from the same module for the same reason.
 
 **The id format.** `bu-${owner}|${type}|${index}` — prefix `bu-` (battle unit), added to the guide's
 §2.3 table. Two rules, both from that section's own warning that *"ids aren't delimiter-safe"*:
