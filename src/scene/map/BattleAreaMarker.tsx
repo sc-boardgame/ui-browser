@@ -22,35 +22,50 @@
  * `Planet.tsx:86-99`) — all three share the same raycast column, inside the same `<Planet>` group.
  * Without stopping propagation on BOTH events, a click on the marker could also reach the area
  * ring's own `onClick` (a live-mode `PlaceOrder` submit) or Planet's own ancestor click-to-focus
- * logic. `onPointerDown` stops UNCONDITIONALLY, in both live and mock mode — Planet's own ancestor
- * gesture is live-mode-only in effect but the stop must not depend on that, since a live-mode press
- * on the marker would otherwise still arm it even before this milestone wires any click of its own.
- * `onClick` only exists at all in mock mode (see below), and stops propagation as its first line,
- * before doing anything else — the same double-stop shape `RouteMarkers.tsx:185-202`'s marker
- * `<group>` already uses, reused here for a new reason (the area ring's `PlaceOrder` click, not
- * `RouteMarkers`' own drag gesture).
+ * logic. `onPointerDown` stops UNCONDITIONALLY, in both live and mock mode. `onClick` is also
+ * unconditional as of MK.6 (see "H-N2 → MK.6" below) and stops propagation as its first line, before
+ * doing anything else — the same double-stop shape `RouteMarkers.tsx:185-202`'s marker `<group>`
+ * already uses, reused here for a new reason (the area ring's `PlaceOrder` click, not `RouteMarkers`'
+ * own drag gesture).
  *
- * ── H-N2: the honesty split — live mode gets NO click handler at all ───────────────────────────
- * Per doc 03 §8: without iteration9's `A.1 projectBattle` + `E.1`/`E.2` (`useCombatLifecycle`
- * seeding `combatStore` from a real frame), a live-mode click could only ever open the hand-authored
- * `EXAMPLE_BATTLE` fixture — showing a battle that is NOT the one the marker is standing over. The
- * repo's idiom for "not yet interactive" is "no handler at all, not a disabled one"
- * (`CombatCardSlots.tsx`'s card-back hover/lock trigger; **B.4**'s empty-`legal` `onPress`). So
- * `onClick` below is `undefined` in live mode — not a no-op, not a handler that early-returns.
- * `EXAMPLE_BATTLE`/`openCombat` are never imported here. MK.6 amends this file, once its dependency
- * lands, to add the live branch (§8 point 3) — nothing else in this file changes for that.
+ * ── H-N2 → MK.6: the honesty split, now closed ──────────────────────────────────────────────────
+ * MK.5 shipped `onClick = undefined` in live mode, because at that time a live click could only
+ * have opened the hand-authored `EXAMPLE_BATTLE` fixture — a battle that is NOT the one the marker
+ * is standing over (doc 03 §8). **That dependency has since landed**: `useCombatLifecycle`
+ * (`live/liveReact.ts`, A.4/E.1) is mounted unconditionally in `CombatViewport` — which is itself
+ * mounted unconditionally in `HudOverlay` — so it runs on every accepted frame regardless of whether
+ * the viewport is open, and reseeds `combatStore` from `projectBattle(wireView, catalog)` every time
+ * (doc 03 §8 point 3, `useCombatLifecycle`'s own header: *"reseeds on every accepted frame, not only
+ * the transition"*). By the time this marker's `useBattleAreaMarker` live branch is `true` (i.e. a
+ * real `BattleFrame` sits at the top of `wireView`'s stack), `combatStore` already holds THAT
+ * battle's real, truthful contents — not a fixture, and not something this file has to seed itself.
  *
- * ── mock mode: reuse, not a new store action (doc 03 §9) ────────────────────────────────────────
- * The click calls `useCombatStore.setState({ open: true })` directly — the exact same reopen call
- * `TopBar.tsx:83`'s own second-click path already makes. `close()` only clears `open`
- * (`combatStore.ts:154-158`), so `planetId`/`areaIndex` (and everything else) survive a dismissed
- * viewport — which is exactly why `useBattleAreaMarker`'s mock branch can still say "there is a
- * battle here" after the debug viewport is closed, and why reopening it needs no reseed.
+ * **So what is the live click actually FOR, if the lifecycle already opens the viewport on arrival?**
+ * Checked against the code, not assumed: `useCombatLifecycle`'s `useEffect` deps are
+ * `[live, wireView, catalog]` — it only re-runs when `wireView`'s IDENTITY changes, i.e. once per
+ * accepted frame. If the player presses Escape / the viewport's back button while the SAME battle
+ * frame is still current, `combatStore.close()` runs (leaving `planetId`/`areaIndex`/everything else
+ * untouched, `combatStore.ts:154-158`, same as mock mode) but `wireView` has not changed — so the
+ * effect does not re-run, and the viewport stays closed until the NEXT frame lands. The marker,
+ * however, is still visible the whole time (`useBattleAreaMarker`'s live branch reads presence off
+ * the still-current `wireView`, independent of `combatStore.open`). **Reopening a manually-dismissed
+ * viewport for a still-live battle is the one genuine job left for this click** — the lifecycle does
+ * not do it, and nothing else does either.
+ *
+ * ── the live click: reuse, not a new writer (doc 03 §8/§9, H9) ─────────────────────────────────
+ * Because `combatStore` is already truthfully seeded by the observer, the live click needs NO new
+ * logic beyond mock mode's own: `useCombatStore.setState({ open: true })`, the exact same call
+ * `TopBar.tsx:83` and the mock branch below already make. It never constructs a `CombatState`, never
+ * calls `openCombat` itself, and never imports `EXAMPLE_BATTLE` — the observer (`useCombatLifecycle`)
+ * remains the sole writer of battle CONTENT (H9); this click only ever flips `open`. `onClick` is
+ * therefore unconditional now — mock and live do the identical thing, for different (but both
+ * honest) reasons: mock mode reopens the maintainer's own debug fixture; live mode reopens the
+ * lifecycle's own last truthful seed.
  */
 import { useState } from 'react'
 import type { ThreeEvent } from '@react-three/fiber'
 import type { PlanetId } from '../../engine/types'
-import { useBattleAreaMarker, useIsLiveMode } from '../../live/liveReact'
+import { useBattleAreaMarker } from '../../live/liveReact'
 import { useCombatStore } from '../../state/combatStore'
 import type { AreaSnap } from './areas'
 import { battleMarkerPosition, BATTLE_MARKER_Y } from './tokens/battleMarkerGeometry'
@@ -61,7 +76,6 @@ import { BattleMarkerToken } from './tokens/BattleMarkerToken'
  *  `AreaMarkers.tsx` factors its own per-area body into `AreaDropTarget`. */
 function BattleAreaMarkerItem({ planetId, area }: { planetId: PlanetId; area: AreaSnap }) {
   const active = useBattleAreaMarker(planetId, area.index)
-  const live = useIsLiveMode()
   const [hovered, setHovered] = useState(false)
 
   // See file header, "why a Fragment, not a wrapping <group>": no battle here -> no DOM at all.
@@ -73,14 +87,14 @@ function BattleAreaMarkerItem({ planetId, area }: { planetId: PlanetId; area: Ar
     e.stopPropagation()
   }
 
-  // H-N2: live mode gets no handler at all (see file header). Mock mode reopens the viewport via
-  // the same `setState({ open: true })` call TopBar.tsx's own reopen path uses (doc 03 §9).
-  const onClick = live
-    ? undefined
-    : (e: ThreeEvent<PointerEvent>) => {
-        e.stopPropagation() // H-N1 — never let this reach the area ring's own onClick beneath it.
-        useCombatStore.setState({ open: true })
-      }
+  // MK.6: unconditional in both modes now (see file header, "H-N2 → MK.6"). Mock mode reopens the
+  // maintainer's own debug fixture; live mode reopens `useCombatLifecycle`'s own last truthful seed
+  // — both via the exact same `setState({ open: true })` call TopBar.tsx's own reopen path uses
+  // (doc 03 §9), never a fresh `openCombat`/`EXAMPLE_BATTLE` call.
+  const onClick = (e: ThreeEvent<PointerEvent>) => {
+    e.stopPropagation() // H-N1 — first statement, never let this reach the area ring's onClick beneath it.
+    useCombatStore.setState({ open: true })
+  }
 
   return (
     <group

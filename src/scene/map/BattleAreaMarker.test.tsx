@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * BattleAreaMarker.test.tsx — milestone MK.5's acceptance line
- * (`docs/agents/tasks/iteration9/03-battle-marker.md`, the MK.5 row of the acceptance table).
+ * BattleAreaMarker.test.tsx — milestone MK.5's acceptance line, extended by **MK.6**
+ * (`docs/agents/tasks/iteration9/03-battle-marker.md`, the MK.5/MK.6 rows of the acceptance table).
  *
  * Mounted through plain `react-dom` with no `<Canvas>`/no real R3F reconciler — the repo's standing
  * idiom for scene components with no `@testing-library` (`CombatSkirmishClickTargets.test.tsx`,
@@ -31,12 +31,21 @@
  * MK.5 acceptance wording; (2) the dispatched native events' OWN `stopPropagation` method is spied
  * and asserted CALLED — this is the part that actually fails if a future edit drops the
  * `e.stopPropagation()` calls from `BattleAreaMarker.tsx`, which is the regression H-N1 exists to
- * catch.
+ * catch. **MK.6 extends both checks to the live branch**, which MK.5 left uncovered because the
+ * live branch had no click handler at all at that time (§8's honesty gate, now closed — see
+ * `BattleAreaMarker.tsx`'s own header, "H-N2 → MK.6"). Same caveat applies there too: these tests
+ * prove `stopPropagation()` is CALLED and that no sibling handler fires via the DOM/spy path
+ * available in this harness; they still cannot exercise R3F's actual multi-hit raycast dispatch.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
 
 type FrameCallback = (state: unknown, delta: number) => void
 
@@ -229,25 +238,73 @@ describe('mock mode: the marker IS clickable — H-N1 regression guard', () => {
   })
 })
 
-describe('live mode: NO click handler at all — H-N2 (not a disabled one)', () => {
+describe('live mode: the marker reopens the viewport — MK.6', () => {
   // `useBattleAreaMarker`'s live branch reads `battlePresence(wireView)`, never `combatStore` (§3)
   // — so activating the marker in live mode requires a real wire view with a top-of-stack
-  // `BattleFrame`, not a `combatStore.setState`. `combatStore` is left at its default/closed state
-  // throughout this block to also prove the click, if it fired, could not have reopened anything.
+  // `BattleFrame`, not a `combatStore.setState`. This is the "drive the live path the way
+  // `useBattleAreaMarker`'s live branch actually reads state" instruction: `wireView`/`wireView`
+  // (`useLiveStore`) is what makes the marker ACTIVE, never `combatStore` in this block.
   function activateLiveBattle(): void {
     useLiveStore.setState({ wireView: wireViewWithFrame(battleFrame('tarsonis', 1)) })
     useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
   }
 
-  it('a synthesized click in live mode does not open the viewport', () => {
+  it('a synthesized click in live mode opens the viewport via setState({ open: true })', () => {
     activateLiveBattle()
+    // `combatStore` starts closed but already carries content — standing in for what
+    // `useCombatLifecycle` would have seeded from the real frame before the player pressed Escape
+    // (this unit doesn't mount `CombatViewport`/the lifecycle itself; MK.6's own job is only the
+    // `open` flip, proven in isolation here).
+    useCombatStore.setState({ open: false, planetId: PLANET_A, areaIndex: 1 })
     mount(PLANET_A)
 
     const [wrapper] = markerWrapperGroups()
-    expect(wrapper).toBeTruthy() // the marker is still visible in live mode — only the click is absent
+    expect(wrapper).toBeTruthy() // the marker is visible in live mode
     act(() => wrapper!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
 
-    expect(useCombatStore.getState().open).toBe(false)
+    expect(useCombatStore.getState().open).toBe(true)
+  })
+
+  it('the live click flips ONLY `open` — everything else the (simulated) lifecycle seeded survives untouched', () => {
+    activateLiveBattle()
+    useCombatStore.setState({
+      open: false,
+      planetId: PLANET_A,
+      areaIndex: 1,
+      attacker: 'keep-me-real-frame-data',
+    })
+    mount(PLANET_A)
+
+    const [wrapper] = markerWrapperGroups()
+    act(() => wrapper!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+
+    // Proves the click never reseeds via `openCombat`/a fresh `CombatState` — a reseed would have
+    // no reason to preserve this literal, but `setState({ open: true })` (a partial patch) does.
+    expect(useCombatStore.getState().attacker).toBe('keep-me-real-frame-data')
+  })
+
+  it('clicking the marker in live mode never calls handleSetupAreaClick (H-N1, live branch)', () => {
+    activateLiveBattle()
+    useCombatStore.setState({ open: false, planetId: PLANET_A, areaIndex: 1 })
+    mount(PLANET_A)
+
+    const [wrapper] = markerWrapperGroups()
+    act(() => wrapper!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+
+    expect(handleSetupAreaClick).not.toHaveBeenCalled()
+  })
+
+  it('the live click handler calls e.stopPropagation() (H-N1, live branch)', () => {
+    activateLiveBattle()
+    useCombatStore.setState({ open: false, planetId: PLANET_A, areaIndex: 1 })
+    mount(PLANET_A)
+
+    const [wrapper] = markerWrapperGroups()
+    const clickEvent = new MouseEvent('click', { bubbles: true })
+    const stopSpy = vi.spyOn(clickEvent, 'stopPropagation')
+    act(() => wrapper!.dispatchEvent(clickEvent))
+
+    expect(stopSpy).toHaveBeenCalled()
   })
 
   it('onPointerDown still stops propagation in live mode (unconditional — see file header)', () => {
@@ -260,6 +317,20 @@ describe('live mode: NO click handler at all — H-N2 (not a disabled one)', () 
     act(() => wrapper!.dispatchEvent(downEvent))
 
     expect(stopSpy).toHaveBeenCalled()
+  })
+})
+
+describe('the live click is honest: no fixture, ever (doc 03 §8 disqualification)', () => {
+  it('BattleAreaMarker.tsx never IMPORTS EXAMPLE_BATTLE or CALLS openCombat', () => {
+    // Strip comments first: the file's own header PROSE names both symbols (explaining why
+    // they're absent), so a raw substring match would false-positive on the explanation itself.
+    // What must actually be absent is a real import specifier or a real call expression.
+    const source = readFileSync(resolve(__dirname, 'BattleAreaMarker.tsx'), 'utf8')
+    const code = source
+      .replace(/\/\*[\s\S]*?\*\//g, '') // block comments (the file header)
+      .replace(/\/\/.*$/gm, '') // line comments
+    expect(code).not.toMatch(/EXAMPLE_BATTLE/)
+    expect(code).not.toMatch(/openCombat\s*\(/)
   })
 })
 

@@ -512,6 +512,30 @@ not a shared file — safe to schedule whenever iteration9's closing phase begin
 | **MK.5** | `BattleAreaMarker` + mount | With `combatStore.planetId === planet.id` for exactly one area index, exactly one `<BattleMarkerToken active>` renders among the planet's areas — not zero, not more than one. A synthesized click on the marker in mock mode calls `useCombatStore.setState({ open: true })` and **does not** also fire `AreaMarkers`' `onAreaClick` (asserted by spying on `handleSetupAreaClick` and proving it was not called — the **H-N1** regression guard). `Planet.tsx` renders byte-identically (snapshot) when no battle exists anywhere. |
 | **MK.6** | Live click | Deferred until iteration9's `A.1`+`E.1`/`E.2` merge. Acceptance: in live mode, with the marker visible (`useBattleAreaMarker` true), a click calls `useCombatStore.setState({ open: true })` and **no other** store or `combatStore` action (spy-based, mirroring iteration9's own **B.2** acceptance line, `02-milestones.md:487`); the click never constructs a `CombatState` or calls `openCombat` directly — the observer is the only writer, per **H9**. |
 
+> **CORRECTION (MK.6, implementation time).** §8 point 3's dependency check confirmed against the
+> checkout, not assumed: `useCombatLifecycle` (`live/liveReact.ts:855-877`) is mounted unconditionally
+> in `CombatViewport` (`CombatViewport.tsx:125`, above its own `if (!open) return null`), and
+> `CombatViewport` is itself mounted unconditionally in `HudOverlay.tsx:104` — so the lifecycle really
+> does run, and really does reseed `combatStore` from `projectBattle`, on every accepted frame
+> regardless of `open`, exactly as §8 assumed. **What the live click is actually for, read off the
+> effect's own deps (`[live, wireView, catalog]`, `liveReact.ts:876`):** the effect only re-runs when
+> `wireView`'s identity changes, i.e. once per accepted frame. If the player closes the viewport
+> (Escape / back button → `combatStore.close()`) while the SAME `BattleFrame` is still current,
+> `wireView` has not changed, so the effect does not re-run and the viewport stays closed until the
+> NEXT frame lands — even though the marker (which reads `battlePresence(wireView)` directly, not
+> `combatStore.open`) is still visible the whole time. The click's genuine job is reopening exactly
+> that gap; the lifecycle does not self-heal it. This matches §8's own prediction; no correction to
+> the mechanism itself.
+>
+> One small deviation from the literal wording "attach `onClick` in live mode too": rather than
+> keeping `onClick = live ? liveHandler : mockHandler` (two identical closures), the shipped
+> `BattleAreaMarker.tsx` collapsed `onClick` to a single unconditional handler — mock and live now
+> call the exact same `useCombatStore.setState({ open: true })` line, since MK.6 confirmed there is no
+> behavioral difference between the two branches once the honesty gate closes. `useIsLiveMode()` is no
+> longer imported in this file (it had no other use). Acceptance is unaffected: the live branch still
+> calls only `setState({ open: true })`, still never constructs a `CombatState`/`openCombat`, still
+> stops propagation first.
+
 > **CORRECTION (MK.5, implementation time).** The MK.5 acceptance line's literal phrase — *"`Planet.tsx`
 > renders byte-identically (snapshot) when no battle exists anywhere"* — reads as "mount the real
 > `<Planet>` and snapshot it." Measured against the actual checkout: `Planet.tsx` renders
