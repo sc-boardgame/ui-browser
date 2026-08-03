@@ -22,7 +22,11 @@ import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TopBar } from './TopBar'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
-import { EXAMPLE_BATTLE, EXAMPLE_BATTLE_WIDE } from '../combat/fixtures/exampleBattle'
+import {
+  EXAMPLE_BATTLE,
+  EXAMPLE_BATTLE_ATTACKER_VIEW,
+  EXAMPLE_BATTLE_WIDE,
+} from '../combat/fixtures/exampleBattle'
 
 let container: HTMLDivElement
 let root: Root
@@ -78,20 +82,24 @@ describe('<TopBar> — menu popover toggle (pre-existing behaviour)', () => {
   })
 })
 
-describe('<TopBar> — debug menu structure (doc 06 §4)', () => {
-  it('is a role="menu" popover containing exactly two role="menuitem" buttons', () => {
+describe('<TopBar> — debug menu structure (doc 06 §4, extended this task)', () => {
+  it('is a role="menu" popover containing exactly three role="menuitem" buttons', () => {
     openMenu()
     const menu = document.querySelector('[role="menu"]')
     expect(menu).not.toBeNull()
     expect(menu).toHaveProperty('className', 'hud-topbar__menu-popover')
     const items = menuItems()
-    expect(items).toHaveLength(2)
+    expect(items).toHaveLength(3)
     for (const item of items) {
       expect(item.tagName).toBe('BUTTON')
       expect(item.getAttribute('type')).toBe('button')
     }
     expect(items[0].textContent).toBe('Open combat view')
     expect(items[1].textContent).toBe('Open combat view (wide row)')
+    // This task's addition — unblocks the mock-mode step 6 deadlock (see TopBar.tsx's header and
+    // exampleBattle.ts's CORRECTION). The label names the seat, per the maintainer's own ask ("the
+    // reader must know which seat they are taking").
+    expect(items[2].textContent).toBe('Open combat view (as attacker)')
   })
 
   it('keeps a "Debug" title and the original TODO note\'s information (doc 07 §3: the note survives)', () => {
@@ -136,6 +144,22 @@ describe('<TopBar> — opening the combat viewport (doc 06 §4 / doc 07 §3)', (
     expect(state.staging.viewer.length).toBe(11)
     expect(state.staging.viewer).toEqual(EXAMPLE_BATTLE_WIDE.staging.viewer)
     expect(state.staging.viewer).not.toEqual(EXAMPLE_BATTLE.staging.viewer)
+  })
+
+  it('"Open combat view (as attacker)" seeds EXAMPLE_BATTLE_ATTACKER_VIEW — the viewer sits in the attacker seat (this task)', () => {
+    openMenu()
+    act(() => menuItems()[2].click())
+
+    const state = useCombatStore.getState()
+    expect(state.open).toBe(true)
+    expect(state.attacker).toBe(EXAMPLE_BATTLE_ATTACKER_VIEW.attacker)
+    expect(state.defender).toBe(EXAMPLE_BATTLE_ATTACKER_VIEW.defender)
+    expect(state.viewer).toBe(EXAMPLE_BATTLE_ATTACKER_VIEW.viewer)
+    // The seat actually flipped relative to the default fixture — this is the whole point.
+    expect(state.viewer).toBe(state.attacker)
+    expect(state.viewer).not.toBe(EXAMPLE_BATTLE.viewer)
+    expect(state.staging).toEqual(EXAMPLE_BATTLE_ATTACKER_VIEW.staging)
+    expect(state.hands).toEqual(EXAMPLE_BATTLE_ATTACKER_VIEW.hands)
   })
 
   it('clicking a menu item closes the popover', () => {
@@ -208,5 +232,57 @@ describe('<TopBar> — reseed-vs-preserve resolution (doc 07 §7 step 11 vs doc 
     openMenu()
     act(() => menuItems()[1].click()) // wide again
     expect(useCombatStore.getState().skirmishes).toEqual(EXAMPLE_BATTLE_WIDE.skirmishes)
+  })
+
+  // This task's addition — the third menu item follows the exact same rule; not special-cased.
+  it('reopening the SAME attacker-view fixture after close() preserves a drag made in between', () => {
+    openMenu()
+    act(() => menuItems()[2].click()) // open attacker-view
+
+    const draggedUnit = EXAMPLE_BATTLE_ATTACKER_VIEW.staging.viewer[0]
+    expect(draggedUnit).toBeDefined()
+    act(() => useCombatStore.getState().assignSupport(draggedUnit, 0))
+    expect(useCombatStore.getState().skirmishes[0].supportingUnits).toContain(draggedUnit)
+    expect(useCombatStore.getState().staging.viewer).not.toContain(draggedUnit)
+
+    act(() => useCombatStore.getState().close())
+    expect(useCombatStore.getState().open).toBe(false)
+    expect(useCombatStore.getState().skirmishes[0].supportingUnits).toContain(draggedUnit)
+
+    // Reopen via the SAME menu item.
+    openMenu()
+    act(() => menuItems()[2].click())
+
+    const state = useCombatStore.getState()
+    expect(state.open).toBe(true)
+    expect(state.skirmishes[0].supportingUnits).toContain(draggedUnit)
+    expect(state.staging.viewer).not.toContain(draggedUnit)
+  })
+
+  it('switching from narrow (defender view) to attacker-view really reseeds, and back again', () => {
+    openMenu()
+    act(() => menuItems()[0].click()) // open narrow (defender view)
+
+    const draggedUnit = EXAMPLE_BATTLE.staging.viewer[0]
+    act(() => useCombatStore.getState().assignSupport(draggedUnit, 1))
+    expect(useCombatStore.getState().skirmishes[1].supportingUnits).toContain(draggedUnit)
+
+    openMenu()
+    act(() => menuItems()[2].click()) // switch to attacker-view
+
+    const afterSwitch = useCombatStore.getState()
+    expect(afterSwitch.open).toBe(true)
+    expect(afterSwitch.viewer).toBe(EXAMPLE_BATTLE_ATTACKER_VIEW.viewer)
+    expect(afterSwitch.staging).toEqual(EXAMPLE_BATTLE_ATTACKER_VIEW.staging)
+    expect(afterSwitch.hands).toEqual(EXAMPLE_BATTLE_ATTACKER_VIEW.hands)
+    // No leftover from the narrow-fixture drag: row 1 is unsupported again.
+    expect(afterSwitch.skirmishes[1].supportingUnits).toEqual([])
+
+    // And back to narrow (defender view) really reseeds too — no attacker-view leftovers.
+    openMenu()
+    act(() => menuItems()[0].click())
+    const backToNarrow = useCombatStore.getState()
+    expect(backToNarrow.viewer).toBe(EXAMPLE_BATTLE.viewer)
+    expect(backToNarrow.staging).toEqual(EXAMPLE_BATTLE.staging)
   })
 })

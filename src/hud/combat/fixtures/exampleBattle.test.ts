@@ -25,8 +25,10 @@ import {
   combatPanLimit,
   combatSlots,
 } from '../combatSceneLayout'
+import { combatCardPlacementSide } from '../combatDrop'
+import { COMBAT_STEP6_FIRST_PLACER } from '../combatTypes'
 import type { CombatSide, CombatSlotTable, CombatState, CombatUnit } from '../combatTypes'
-import { EXAMPLE_BATTLE, EXAMPLE_BATTLE_WIDE } from './exampleBattle'
+import { EXAMPLE_BATTLE, EXAMPLE_BATTLE_ATTACKER_VIEW, EXAMPLE_BATTLE_WIDE } from './exampleBattle'
 
 // ---------------------------------------------------------------------------------------------
 // A.3 availability probe — combatSceneLayout.ts's functions may still be `throw new Error('not
@@ -362,6 +364,129 @@ describe('EXAMPLE_BATTLE_WIDE specifics', () => {
       expect(panLimitFor(arranged)).toBe(0)
     },
   )
+})
+
+// ---------------------------------------------------------------------------------------------
+// EXAMPLE_BATTLE_ATTACKER_VIEW (this task) — derived from EXAMPLE_BATTLE with the viewer moved to
+// the attacker's seat, to unblock mock-mode step 6 (see exampleBattle.ts's own CORRECTION for the
+// full diagnosis). NOT folded into the describe.each above: that block's "the viewer is the
+// DEFENDER" test (README D3) is specific to EXAMPLE_BATTLE/EXAMPLE_BATTLE_WIDE and would fail here
+// on purpose — this fixture's whole point is the opposite assignment.
+// ---------------------------------------------------------------------------------------------
+describe('EXAMPLE_BATTLE_ATTACKER_VIEW — derived from EXAMPLE_BATTLE, viewer moved to the attacker seat (this task)', () => {
+  it('battle-axis fields (attacker/defender/units/skirmishes/step/awaiting/planetId/areaIndex) are untouched from EXAMPLE_BATTLE', () => {
+    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.attacker).toBe(EXAMPLE_BATTLE.attacker)
+    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.defender).toBe(EXAMPLE_BATTLE.defender)
+    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.units).toBe(EXAMPLE_BATTLE.units)
+    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.skirmishes).toEqual(EXAMPLE_BATTLE.skirmishes)
+    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.step).toBe(EXAMPLE_BATTLE.step)
+    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.awaiting).toBe(EXAMPLE_BATTLE.awaiting)
+    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.planetId).toBe(EXAMPLE_BATTLE.planetId)
+    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.areaIndex).toBe(EXAMPLE_BATTLE.areaIndex)
+    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.resolvedRows).toEqual(EXAMPLE_BATTLE.resolvedRows)
+  })
+
+  it('the viewer is the ATTACKER, not the defender — the whole point of this fixture, and EXAMPLE_BATTLE itself is unaffected', () => {
+    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.viewer).toBe(EXAMPLE_BATTLE_ATTACKER_VIEW.attacker)
+    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.viewer).not.toBe(EXAMPLE_BATTLE_ATTACKER_VIEW.defender)
+    expect(EXAMPLE_BATTLE.viewer).toBe(EXAMPLE_BATTLE.defender) // untouched (D3)
+  })
+
+  it('every referenced unit resolves, with an owner that is attacker or defender (guards sideOfUnit/supportersBySide from throwing)', () => {
+    for (const id of allReferencedUnitIds(EXAMPLE_BATTLE_ATTACKER_VIEW)) {
+      const unit = EXAMPLE_BATTLE_ATTACKER_VIEW.units[id]
+      expect(unit, `unit "${id}" must exist in units`).toBeDefined()
+      expect([EXAMPLE_BATTLE_ATTACKER_VIEW.attacker, EXAMPLE_BATTLE_ATTACKER_VIEW.defender]).toContain(
+        unit.owner,
+      )
+      // Never throws:
+      expect(() => sideOfUnit(EXAMPLE_BATTLE_ATTACKER_VIEW, id)).not.toThrow()
+    }
+  })
+
+  it('every declared unit appears exactly once across staging + front line + supporters (CBT-BG-070), no dangling ids', () => {
+    const referenced = allReferencedUnitIds(EXAMPLE_BATTLE_ATTACKER_VIEW)
+    const declared = Object.keys(EXAMPLE_BATTLE_ATTACKER_VIEW.units)
+    expect(referenced.length).toBe(declared.length)
+    expect(new Set(referenced).size).toBe(referenced.length)
+    for (const id of declared) expect(referenced).toContain(id)
+  })
+
+  it('staging is the exact swap of EXAMPLE_BATTLE.staging, and every unit sits on the staging side sideOfUnit says it should', () => {
+    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.staging.viewer).toEqual(EXAMPLE_BATTLE.staging.opponent)
+    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.staging.opponent).toEqual(EXAMPLE_BATTLE.staging.viewer)
+    for (const id of Object.keys(EXAMPLE_BATTLE_ATTACKER_VIEW.units)) {
+      const unit = EXAMPLE_BATTLE_ATTACKER_VIEW.units[id]
+      const expectedSide: CombatSide =
+        unit.owner === EXAMPLE_BATTLE_ATTACKER_VIEW.viewer ? 'viewer' : 'opponent'
+      expect(sideOfUnit(EXAMPLE_BATTLE_ATTACKER_VIEW, id)).toBe(expectedSide)
+      expect(EXAMPLE_BATTLE_ATTACKER_VIEW.staging[expectedSide]).toContain(id)
+    }
+  })
+
+  it('modules are the exact swap of EXAMPLE_BATTLE.modules, and stay race-consistent with the units staged on each screen side', () => {
+    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.modules.viewer).toEqual(EXAMPLE_BATTLE.modules.opponent)
+    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.modules.opponent).toEqual(EXAMPLE_BATTLE.modules.viewer)
+    for (const side of ['viewer', 'opponent'] as const) {
+      const raceOnSide = new Set(
+        EXAMPLE_BATTLE_ATTACKER_VIEW.staging[side].map(
+          (id) => EXAMPLE_BATTLE_ATTACKER_VIEW.units[id].race,
+        ),
+      )
+      for (const m of EXAMPLE_BATTLE_ATTACKER_VIEW.modules[side]) {
+        expect(raceOnSide.has(m.race)).toBe(true)
+      }
+    }
+  })
+
+  it("hands.viewer (the attacker's hand) carries real CardIds that resolve in the mock catalog, counted from EXAMPLE_BATTLE.hands.opponentCount", () => {
+    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.hands.viewer.length).toBe(EXAMPLE_BATTLE.hands.opponentCount)
+    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.hands.viewer.length).toBeGreaterThan(0)
+    for (const id of EXAMPLE_BATTLE_ATTACKER_VIEW.hands.viewer) {
+      expect(mockCatalog.cards[id], `CardId ${id} should resolve in mockCatalog.cards`).toBeDefined()
+    }
+  })
+
+  it("hands.opponentCount (the defender's hand, now hidden) is counted from EXAMPLE_BATTLE.hands.viewer's length, with no real ids leaked", () => {
+    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.hands.opponentCount).toBe(EXAMPLE_BATTLE.hands.viewer.length)
+    expect((EXAMPLE_BATTLE_ATTACKER_VIEW.hands as { opponent?: unknown }).opponent).toBeUndefined()
+  })
+
+  it('skirmishes.length still matches skirmishCount(...) — the battle-axis unit counts are unchanged from EXAMPLE_BATTLE', () => {
+    const attackerUnits = unitsByOwner(EXAMPLE_BATTLE_ATTACKER_VIEW, EXAMPLE_BATTLE_ATTACKER_VIEW.attacker)
+    const defenderUnits = unitsByOwner(EXAMPLE_BATTLE_ATTACKER_VIEW, EXAMPLE_BATTLE_ATTACKER_VIEW.defender)
+    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.skirmishes.length).toBe(skirmishCount(attackerUnits, defenderUnits))
+  })
+
+  it('nothing is placed — same as EXAMPLE_BATTLE, since skirmishes/step/resolvedRows carried over unchanged', () => {
+    for (const sk of EXAMPLE_BATTLE_ATTACKER_VIEW.skirmishes) {
+      expect(sk.attackerUnit).toBeNull()
+      expect(sk.defenderUnit).toBeNull()
+      expect(sk.supportingUnits).toEqual([])
+    }
+    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.step).toBe('ESTABLISH_SKIRMISHES')
+  })
+
+  describe("unblocks the mock-mode step 6 deadlock — this task's diagnosis, pinned", () => {
+    function atStep6(state: CombatState): CombatState {
+      return { ...state, step: 'PLACE_COMBAT_CARDS', awaiting: COMBAT_STEP6_FIRST_PLACER }
+    }
+
+    it('EXAMPLE_BATTLE itself is undriveable at step 6 — the acting side is the opponent, never a drag source (the deadlock)', () => {
+      const state = atStep6(EXAMPLE_BATTLE)
+      expect(actingBattleSide(state)).toBe(COMBAT_STEP6_FIRST_PLACER)
+      expect(actingSide(state)).toBe('opponent')
+      expect(combatCardPlacementSide(state)).not.toBe('viewer')
+    })
+
+    it("EXAMPLE_BATTLE_ATTACKER_VIEW is genuinely driveable at step 6 — the acting side is the viewer, whose hand has real cards to drag", () => {
+      const state = atStep6(EXAMPLE_BATTLE_ATTACKER_VIEW)
+      expect(actingBattleSide(state)).toBe(COMBAT_STEP6_FIRST_PLACER)
+      expect(actingSide(state)).toBe('viewer')
+      expect(combatCardPlacementSide(state)).toBe('viewer')
+      expect(state.hands.viewer.length).toBeGreaterThan(0)
+    })
+  })
 })
 
 if (!a3Available) {

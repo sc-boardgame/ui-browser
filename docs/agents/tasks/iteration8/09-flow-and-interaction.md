@@ -440,6 +440,22 @@ Notes that are decisions, not omissions:
   `COMBAT_STEP6_FIRST_PLACER: CombatBattleSide = 'ATTACKER'`, with a comment naming
   `BattleFrame.mustPlayCardsFirstFaceUp` as what replaces it in part two (§1.4).
 
+> **CORRECTION (this task) — this table's row 6 is correct, but combined with `EXAMPLE_BATTLE` it
+> hard-deadlocked mock-mode step 6.** Row 6's "acting side's hand" is right, and the maintainer's own
+> ruling that the opponent (screen-left) hand is *never* a drag source, in any mode or phase (Part 1
+> of this task's other correction — see `CombatHands.tsx`'s header), is also right. But step 6 always
+> opens `awaiting: COMBAT_STEP6_FIRST_PLACER` = `'ATTACKER'` (§3.4's table above), and
+> `hud/combat/fixtures/exampleBattle.ts`'s `EXAMPLE_BATTLE` deliberately makes the viewer the
+> DEFENDER (§1.2/D3's own negative-control fixture). Fold those together: `actingSide(state)` at
+> step 6's open is `'opponent'` for `EXAMPLE_BATTLE`, and the opponent cluster never drags — so
+> nothing was ever draggable, `cardPlacementComplete(s, 'ATTACKER')` could never become true, and card
+> placement was untestable in mock mode. Nothing in this section's rules was wrong; the gap was that
+> no fixture let a reviewer drive the ATTACKER's half of step 6 from a single client. Fixed by adding
+> a third debug-menu item that opens the same battle with the viewer moved to the attacker's seat
+> (`EXAMPLE_BATTLE_ATTACKER_VIEW`) — see doc 06 §4's own CORRECTION for the fixture-derivation
+> argument. This is a debug-fixture fix, not a change to this table or to `combatCardPlacementSide`/
+> `CombatHands.tsx`'s gating rules, both of which remain exactly as this section and doc 05 describe.
+
 > **CORRECTION (later maintainer requirement, part two: "return a placed combat card to hand, or to
 > another slot, when not yet confirmed").** Row 6's "a placed card back to hand" cell above only
 > named the off-board half of the gesture. The `{kind:'slot',row,slot}` origin arm of

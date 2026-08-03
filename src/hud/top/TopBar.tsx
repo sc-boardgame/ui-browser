@@ -27,12 +27,27 @@
  * ## Iteration 8 (E.2, doc 06 §4) — the popover becomes the combat-viewport debug menu
  *
  * The old placeholder popover (`Menu` / "Not implemented in this prototype.") is now a real
- * `role="menu"` with two `role="menuitem"` buttons that seed and open the prototype's example
- * battle (`hud/combat/fixtures/exampleBattle.ts`) into `state/combatStore.ts`. Neither item is
- * gated on mock-vs-live (doc 06 §4's table): opening the fixture over the real map in live mode is
- * how a reviewer checks the viewport's z-layering against the console panel and toasts. The
- * original TODO's information is **kept, not deleted** — the popover still carries a note that
- * this is a debug affordance and that save/load/options remain unimplemented.
+ * `role="menu"` with `role="menuitem"` buttons that seed and open the prototype's example battles
+ * (`hud/combat/fixtures/exampleBattle.ts`) into `state/combatStore.ts`. No item is gated on
+ * mock-vs-live (doc 06 §4's table): opening a fixture over the real map in live mode is how a
+ * reviewer checks the viewport's z-layering against the console panel and toasts. The original
+ * TODO's information is **kept, not deleted** — the popover still carries a note that this is a
+ * debug affordance and that save/load/options remain unimplemented.
+ *
+ * ### A third item (this task) — unblocking the mock-mode step 6 deadlock
+ *
+ * `EXAMPLE_BATTLE` deliberately makes the viewer the DEFENDER (README D3's own test — see that
+ * fixture's header). But `PLACE_COMBAT_CARDS` always opens with the ATTACKER acting first
+ * (`combatStore.ts`'s `COMBAT_STEP6_FIRST_PLACER`), and only the screen-right ("viewer") hand
+ * cluster is ever a drag source (the maintainer's own rule — "the current player is always on the
+ * right side"). Put together, mock-mode step 6 was hard-deadlocked: nothing was ever draggable, and
+ * card placement could not be tested at all from this client. Rather than touch `EXAMPLE_BATTLE`
+ * (which would delete the one fixture proving handedness never regresses), this adds a THIRD item,
+ * **"Open combat view (as attacker)"**, that opens `EXAMPLE_BATTLE_ATTACKER_VIEW` — the identical
+ * battle with the viewer moved to the attacker's seat instead — so either half of step 6 is
+ * driveable from this one client by picking the right menu item. See `exampleBattle.ts`'s own
+ * CORRECTION for the full diagnosis and what has to flip beyond `viewer` to keep the derived
+ * fixture internally consistent.
  *
  * ### The reseed-vs-preserve resolution (flagged by A.2, resolved here)
  *
@@ -46,10 +61,12 @@
  * which fixture object was last opened. Clicking the **same** menu item again reopens by writing
  * `{ open: true }` directly (`combatStore.openCombat`'s own doc comment names this as the intended
  * escape hatch) instead of reseeding, so any `assignSupport`/`unassignSupport` the player made
- * survives a close/reopen round-trip. Clicking the **other** item — switching fixtures — calls
- * `openCombat` for real, because a fixture switch is a deliberate reseed, not a reopen: doc 06 §3.2
- * exists specifically so the wide row is reachable on demand, and a switch that silently preserved
- * the narrow fixture's drag state onto the wide fixture's different unit ids would be incoherent.
+ * survives a close/reopen round-trip. Clicking a **different** item — switching fixtures, now among
+ * three (this task adds the third) — calls `openCombat` for real, because a fixture switch is a
+ * deliberate reseed, not a reopen: doc 06 §3.2 exists specifically so the wide row is reachable on
+ * demand, and a switch that silently preserved one fixture's drag state onto a different fixture's
+ * unit ids would be incoherent. The rule is symmetric across all three items, not special-cased per
+ * pair — the ref simply compares fixture object identity.
  * See `TopBar.test.tsx`'s "reseed-vs-preserve" block for both directions pinned as tests, and
  * `docs/agents/tasks/iteration8/06-fixture-store-and-debug-entry.md` §4 / `07-*.md` §7 for the
  * CORRECTION blocks recording this.
@@ -58,7 +75,11 @@ import { useRef, useState } from 'react'
 import { useGameStore } from '../../state/gameStore'
 import { useCombatStore } from '../../state/combatStore'
 import type { CombatState } from '../combat/combatTypes'
-import { EXAMPLE_BATTLE, EXAMPLE_BATTLE_WIDE } from '../combat/fixtures/exampleBattle'
+import {
+  EXAMPLE_BATTLE,
+  EXAMPLE_BATTLE_ATTACKER_VIEW,
+  EXAMPLE_BATTLE_WIDE,
+} from '../combat/fixtures/exampleBattle'
 import type { Phase } from '../../engine/types'
 import './TopBar.css'
 
@@ -143,6 +164,14 @@ export function TopBar() {
               onClick={() => openDebugFixture(EXAMPLE_BATTLE_WIDE)}
             >
               Open combat view (wide row)
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="hud-topbar__menu-popover-item"
+              onClick={() => openDebugFixture(EXAMPLE_BATTLE_ATTACKER_VIEW)}
+            >
+              Open combat view (as attacker)
             </button>
             <span className="hud-topbar__menu-popover-note">
               Debug menu — save, load, and options are not implemented in this prototype.

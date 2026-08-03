@@ -102,6 +102,30 @@
  * > `CombatHands.tsx` renders the opponent cluster as exactly `opponentCount` `<CardBack>`s, as it
  * > always has, and now never offers it as a drag source either, in any mode or phase.
  *
+ * > **CORRECTION (this task — mock-mode step 6 was hard-deadlocked; `EXAMPLE_BATTLE_ATTACKER_VIEW`
+ * > below unblocks it).** The CORRECTION directly above closes DEVIATION 5 correctly, but it has a
+ * > side effect nobody had traced through: `PLACE_COMBAT_CARDS` opens with
+ * > `awaiting: COMBAT_STEP6_FIRST_PLACER` (`'ATTACKER'`, `combatStore.ts:501`), and `EXAMPLE_BATTLE`
+ * > makes the viewer the DEFENDER (by design — see the wave-2 CORRECTION above). So the very first
+ * > card-placement turn belongs to `actingSide(state) === 'opponent'`, and `CombatHands.tsx` (this
+ * > task's other correction, Part 1) never offers the opponent cluster as a drag source, in any mode
+ * > or phase — only the screen-right ("viewer") cluster drags. Result: nothing in the fixture is
+ * > draggable at step 6, `cardPlacementComplete(state, 'ATTACKER')` can never become true, and the
+ * > maintainer could not test card placement AT ALL in mock mode. This was not a bug in either
+ * > correction — `EXAMPLE_BATTLE` staying defender-viewer is what proves README D3 (see the wave-2
+ * > CORRECTION above), and "only the right hand drags" is the maintainer's own explicit rule — it was
+ * > a gap between the two: nothing let a reviewer drive the ATTACKER's half of step 6 from this
+ * > client.
+ * >
+ * > The fix is **not** to touch `EXAMPLE_BATTLE`: `README D3`'s only test is a viewer-as-defender
+ * > battle, and reversing it would delete the one fixture that catches a handedness regression. Nor
+ * > is it to resurrect `hands.opponent`/a hot seat (the correction directly above is correct: a real
+ * > second client drives its own turn). Instead, `EXAMPLE_BATTLE_ATTACKER_VIEW` below is a THIRD debug
+ * > menu item — "Open combat view (as attacker)" — that opens the identical battle with the viewer
+ * > sitting in the attacker's seat instead, so a reviewer can drive either half of step 6 from this
+ * > one client by picking the appropriate menu item. See that export's own doc comment for exactly
+ * > what has to flip and why, and `TopBar.tsx`'s header for the third menu item.
+ *
  * > **CORRECTION (E.1, historical — superseded by the wave-2 CORRECTION above; the tension it
  * > describes can no longer arise because nothing is pre-placed).** Doc 06 §3.1's table and doc 07
  * > §7 step 3 both described this fixture as having, simultaneously, (a) the viewer (5 units) with 2
@@ -325,4 +349,85 @@ export const EXAMPLE_BATTLE_WIDE: CombatState = {
   skirmishes: [emptyRow(), emptyRow(), emptyRow()],
 
   resolvedRows: [],
+}
+
+/**
+ * `EXAMPLE_BATTLE_ATTACKER_VIEW` — `EXAMPLE_BATTLE`, with the viewer moved to the ATTACKER's seat
+ * (`OPPONENT`, i.e. Aldaris/protoss) instead of the DEFENDER's (`VIEWER`, i.e. Arcturus
+ * Mengsk/terran). This is the third debug menu item ("Open combat view (as attacker)",
+ * `hud/top/TopBar.tsx`) that this task adds to unblock mock-mode step 6 — see this file's own
+ * CORRECTION above for the full diagnosis of the deadlock it fixes.
+ *
+ * Derived from `EXAMPLE_BATTLE` by spreading it and overriding **only** the fields that are keyed on
+ * the SCREEN axis (`CombatSide` — `viewer`/`opponent`) rather than on the battle axis
+ * (`CombatBattleSide` — `ATTACKER`/`DEFENDER`, `combatModel.ts`'s `viewerBattleSide` header). Moving
+ * `viewer` from the defender's player id to the attacker's flips what `sideOfUnit`/`playerIdForSide`
+ * compute for every unit and every screen-keyed field, so anything keyed by `CombatSide` has to flip
+ * WITH it or the fixture becomes internally inconsistent (a unit rendered on one screen side with its
+ * staging tile still sitting under the other side's cluster). `attacker`, `defender`, `units`,
+ * `skirmishes`, `resolvedRows`, `step`, `awaiting`, `planetId`, `areaIndex` and `open` are BATTLE-axis
+ * or battle-independent — none of them mention `viewer`/`opponent` — so they carry over unchanged;
+ * `exampleBattle.test.ts` pins that this and `EXAMPLE_BATTLE` still agree on all of those.
+ *
+ * What actually has to flip, and why:
+ *
+ *  - **`viewer`** → `OPPONENT`. The one field that names the seat change; everything else below is a
+ *    consequence of this one line, not an independent choice.
+ *  - **`staging`** → `{ viewer: EXAMPLE_BATTLE.staging.opponent, opponent: EXAMPLE_BATTLE.staging.viewer }`.
+ *    `staging` is `Record<CombatSide, string[]>` (screen-keyed, `combatTypes.ts`), not
+ *    `Record<CombatBattleSide, ...>` — the marine/firebat/siegetank/wraith roster (owned by `VIEWER`,
+ *    now the DEFENDER-on-the-left) must live under `staging.opponent` once the viewer flips, and the
+ *    zealot/dragoon roster (owned by `OPPONENT`, now the ATTACKER-on-the-right) must live under
+ *    `staging.viewer`. Getting this wrong would not throw — `sideOfUnit` never consults `staging` —
+ *    but it would silently desync the staging clusters from the units actually rendered there, which
+ *    is exactly the "almost right" failure mode `exampleBattle.test.ts`'s "every declared unit sits
+ *    in its owner's staging area" check (computed via `sideOfUnit`, not copied from the source
+ *    fixture) exists to catch. Both arrays are the SAME array objects `EXAMPLE_BATTLE` holds, not
+ *    copies — `EXAMPLE_BATTLE_WIDE`'s own `hands`/`modules` inheritance above already established that
+ *    sharing is safe here: every mutating store action (`assignSupport` et al.) replaces the array
+ *    rather than mutating it in place, so `EXAMPLE_BATTLE`'s own staging arrays are never touched by
+ *    play against this fixture.
+ *  - **`modules`** → same swap, same reason (`Record<CombatSide, ModuleRef[]>`). This also happens to
+ *    keep each screen side's module racially consistent with the units standing there:
+ *    `EXAMPLE_BATTLE.modules.opponent` is the protoss `AIR_SUPPORT` entry, which lands under
+ *    `.viewer` here — the same side the protoss zealots/dragoon now render on.
+ *  - **`hands`** → the field the maintainer's ask specifically flagged: *"`hands.viewer` must be the
+ *    attacker's hand, not the defender's — otherwise the viewer holds cards they don't own."*
+ *    `EXAMPLE_BATTLE.hands` is `{ viewer: CardId[]; opponentCount: number }`
+ *    (`combatTypes.ts:540`) — there is no `hands.opponent` to copy across any more (deleted by this
+ *    same task's other correction, above). So the defender's 5 real `CardId`s
+ *    (`EXAMPLE_BATTLE.hands.viewer`) become the new `opponentCount` — correctly reduced to a bare
+ *    count, since a real second client would own the defender's actual hand contents once the viewer
+ *    is no longer the defender — and the attacker's hand, previously only a count
+ *    (`EXAMPLE_BATTLE.hands.opponentCount === 4`), needs REAL `CardId`s invented for it, honestly:
+ *    the source fixture never carried them (that is exactly what DEVIATION 5's removal deleted), so
+ *    they cannot be "derived" from anything already in the file. Four ids are picked from the same
+ *    0-6 combat range `EXAMPLE_BATTLE.hands.viewer` draws from (`mockCatalog.cards`,
+ *    `engine/fixtures/catalog.ts`'s `COMBAT_CARD_NAMES`) — `[1, 3, 0, 6]`, one card the defender's
+ *    hand never uses (`1`/Firebat Sweep) plus three it does, since nothing in this prototype's mock
+ *    catalog treats card ids as scarce across two different players' hands. The count carries over
+ *    from `EXAMPLE_BATTLE.hands.opponentCount` (`.length` of the array below), not a second hardcoded
+ *    `4`, so the two cannot drift.
+ *
+ * `exampleBattle.test.ts`'s `EXAMPLE_BATTLE_ATTACKER_VIEW` block proves the result is internally
+ * consistent (every referenced unit resolves, every `CardId` resolves in the mock catalog, every unit
+ * lands on the staging side `sideOfUnit` says it should) and that it genuinely unblocks step 6:
+ * constructing a `PLACE_COMBAT_CARDS`/`COMBAT_STEP6_FIRST_PLACER`-awaiting variant of this fixture
+ * and running it through `combatDrop.ts`'s already-exported `combatCardPlacementSide` returns
+ * `'viewer'` — a real drag source — where the same construction on `EXAMPLE_BATTLE` itself returns
+ * `'opponent'`, i.e. nothing to drag, pinning the deadlock this fixture exists to route around.
+ */
+export const EXAMPLE_BATTLE_ATTACKER_VIEW: CombatState = {
+  ...EXAMPLE_BATTLE,
+  viewer: OPPONENT, // the ATTACKER's player id — was VIEWER (the DEFENDER's) in EXAMPLE_BATTLE
+  staging: { viewer: EXAMPLE_BATTLE.staging.opponent, opponent: EXAMPLE_BATTLE.staging.viewer },
+  modules: { viewer: EXAMPLE_BATTLE.modules.opponent, opponent: EXAMPLE_BATTLE.modules.viewer },
+  hands: {
+    // Real ids invented for the attacker's hand (see the doc comment above for why they can't be
+    // derived) — count matches EXAMPLE_BATTLE.hands.opponentCount, not a second hardcoded 4.
+    viewer: [1, 3, 0, 6].map(cardId),
+    // The defender's hand is now hidden behind a count only, like every non-viewer hand — matches
+    // EXAMPLE_BATTLE.hands.viewer's length, not a second hardcoded 5.
+    opponentCount: EXAMPLE_BATTLE.hands.viewer.length,
+  },
 }

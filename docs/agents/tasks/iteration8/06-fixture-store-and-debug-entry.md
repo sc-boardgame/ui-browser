@@ -317,6 +317,31 @@ information survives.
 > `hud/top/TopBar.test.tsx`'s "reseed-vs-preserve" `describe` block. See doc 07 §7 steps 11/12 for
 > the matching CORRECTIONs on the live-verification script.
 
+> **CORRECTION (this task) — a third menu item, "Open combat view (as attacker)", because the two
+> items above hard-deadlocked mock-mode step 6.** `EXAMPLE_BATTLE` deliberately makes the viewer the
+> DEFENDER (this doc's own table, "Faction" row's CORRECTION and README D3) — correct, and load-bearing:
+> it is the only fixture proving the screen never changes handedness. But `PLACE_COMBAT_CARDS` always
+> opens awaiting `COMBAT_STEP6_FIRST_PLACER` (`'ATTACKER'`, `combatStore.ts:501`), and a separate,
+> independently-correct maintainer ruling in this same task made the opponent (screen-left) hand
+> cluster **never** a drag source, in any mode or phase — "the current player is always on the right
+> side." Compose those two facts and mock-mode step 6 was hard-stalled: nothing was ever draggable at
+> the very first card-placement turn, and the maintainer could not test card placement at all.
+>
+> Neither individual fix was wrong, so neither is reverted. The resolution is additive: a third debug
+> item, `EXAMPLE_BATTLE_ATTACKER_VIEW` (`hud/combat/fixtures/exampleBattle.ts`), opens the identical
+> battle with the viewer moved to the attacker's seat, so a reviewer picks whichever menu item drives
+> the half of step 6 they want to test. It is **derived** from `EXAMPLE_BATTLE` (a spread with the
+> screen-keyed fields — `viewer`, `staging`, `modules`, `hands` — overridden) rather than
+> hand-authored, so the two fixtures cannot silently drift apart; see that file's own header for the
+> full account of what has to flip and why, including the one genuinely new content this task had to
+> invent (real `CardId`s for the attacker's hand, which `EXAMPLE_BATTLE` only ever carried as a bare
+> count).
+>
+> The reseed-vs-preserve resolution above needed no change to accommodate the third item: the ref
+> compares fixture object identity, which already generalizes to any number of distinct fixtures.
+> `TopBar.test.tsx`'s "reseed-vs-preserve" block gained matching cases for the third item (reopen the
+> same one preserves; switch to/from it reseeds) rather than a new mechanism.
+
 ---
 
 ## 5. Files this doc creates or edits
@@ -332,7 +357,9 @@ NEW  src/hud/combat/fixtures/exampleBattle.test.ts  — the fixture is SELF-CONS
                                             appears exactly once across staging + front line +
                                             supporters (CBT-BG-070), every CardId resolves in the
                                             mock catalog, viewer units land at positive x
-EDIT src/hud/top/TopBar.tsx              — the popover becomes a real debug menu (2 items)
+EDIT src/hud/top/TopBar.tsx              — the popover becomes a real debug menu (2 items;
+                                            this task adds a 3rd, "Open combat view (as
+                                            attacker)" — see the CORRECTION above)
 EDIT src/hud/top/TopBar.css              — menu-item styling
 ```
 
