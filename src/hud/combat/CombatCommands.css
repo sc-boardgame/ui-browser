@@ -137,3 +137,25 @@
 .hud-combat-commands__stall-where {
   color: #9aa8b6;
 }
+
+/*
+ * [this task] The terminal-latch state — a concluded battle offers exactly one affordance. Reuses
+ * the Confirm/Pass skin verbatim (same weight, same "the one thing to do here" affordance), never a
+ * warm/`__reason`-style treatment: leaving is not a problem being reported, it is the ordinary exit.
+ */
+.hud-combat-commands__leave {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+  background: rgba(90, 130, 170, 0.35);
+  color: #e8edf2;
+  border: 1px solid rgba(120, 140, 160, 0.4);
+  border-radius: 4px;
+  padding: 8px 12px;
+  font: 12px/1.4 system-ui, sans-serif;
+  cursor: pointer;
+}
+.hud-combat-commands__leave:hover {
+  background: rgba(90, 130, 170, 0.55);
+}

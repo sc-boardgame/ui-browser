@@ -667,6 +667,30 @@ describe('CombatViewport — the terminal latch: a concluded battle stays open (
     expect(useCombatStore.getState().open).toBe(false)
     expect(container.innerHTML).toBe(baselineWithoutCombatViewport())
   })
+
+  // The end-to-end proof that `concluded` actually reaches the button area through
+  // `<CombatChrome/>` — `CombatCommands.test.tsx`'s own block exercises the prop directly; this is
+  // the wiring itself, driven by a real `useCombatLifecycle()` latch rather than a passed-in prop.
+  it('the button area shows "Leave combat area" once latched, and it closes the SAME store the ×/Escape path does', () => {
+    seedLiveBattle()
+    mount()
+    // Not shown before the battle concludes — the ordinary turn bar is up instead.
+    expect(document.querySelector('.hud-combat-commands__leave')).toBeNull()
+
+    act(() => {
+      useLiveStore.getState().setProjection(e1Wire(false) as never, e1Index())
+    })
+
+    const leaveBtn = document.querySelector<HTMLButtonElement>('.hud-combat-commands__leave')
+    expect(leaveBtn).not.toBeNull()
+    expect(leaveBtn?.textContent).toBe('Leave combat area')
+    // No stale skirmish-progress line alongside it.
+    expect(document.querySelector('.hud-combat-commands__resolve-count')).toBeNull()
+
+    act(() => leaveBtn!.click())
+    expect(useCombatStore.getState().open).toBe(false)
+    expect(document.querySelector('.hud-combat-modal')).toBeNull()
+  })
 })
 
 // ── The retreat handoff (Iteration 10, milestone R.1) ──────────────────────────────────────────

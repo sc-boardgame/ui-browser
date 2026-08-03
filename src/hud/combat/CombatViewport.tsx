@@ -77,6 +77,16 @@
  * is unchanged — it still just calls `combatStore.close()` — and this hook never re-opens on its
  * own, so a dismissed, concluded battle stays dismissed.
  *
+ * **CORRECTION (this task) — `concluded` also reaches the button area, by the same route.** The
+ * banner above told the player the battle was over; the button area one screen element down did not
+ * know that and kept showing turn-6's resolve count, frozen mid-cascade (see
+ * `CombatCommands.tsx`'s own header CORRECTION for why that count could never be trusted once
+ * latched). `concluded` is now also passed to `<CombatChrome/>` (`concluded={concluded}` below,
+ * alongside `panLimit` — the same composition-point precedent), which forwards it straight to
+ * `<CombatCommands/>`, which swaps its entire content for a single "Leave combat area" button in
+ * that state. This is the SAME `concluded` value driving the banner two lines below — one hook call,
+ * one boolean, two consumers — never a second `useCombatLifecycle()` call from deeper in the tree.
+ *
  * ## ⚠⚠ The retreat handoff (milestone R.1) — and why it does NOT close this viewport
  *
  * `<CombatRetreatPrompt/>` is mounted below as a sibling of `<CombatChrome/>`. It renders `null`
@@ -203,7 +213,7 @@ export function CombatViewport() {
       <div className="hud-combat" style={combatBandVars() as CSSProperties}>
         <CombatDragProvider>
           <CombatScene table={table} distance={distance} />
-          <CombatChrome panLimit={panLimit} />
+          <CombatChrome panLimit={panLimit} concluded={concluded} />
         </CombatDragProvider>
         {/* [R.1] The Step-9 retreat handoff. Mounted HERE — a sibling of the chrome, not a child
             of it — for the same reason the concluded banner below is: it floats absolutely over the

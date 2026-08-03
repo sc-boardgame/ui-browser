@@ -126,6 +126,58 @@
  * store's own header states), and it is what makes the bar re-render on every real state change —
  * completeness can flip from a `pairSkirmish`/`placeCombatCard` call that changes `skirmishes`'s
  * contents without changing its `.length`, so selecting only `.length` would miss it.
+ *
+ * ## ⚠⚠ CORRECTION (this task) — the terminal latch reaches this bar too, and the "0 of 1" line was
+ * a symptom, not the disease
+ *
+ * A maintainer report: resolving the LAST skirmish makes `CombatViewport`'s banner say *"Battle
+ * concluded"*, while this bar — one screen element down — kept showing *"0 of 1 skirmishes
+ * resolved"* with no way to leave. Verified against the engine rather than assumed: this bar's
+ * `state` comes from the SAME `combatStore` `CombatViewport` reads, and `useCombatLifecycle`'s own
+ * terminal-latch CORRECTION (`live/liveReact.ts`) cites `Decider.runAutoTransitions`
+ * (`Decider.java:116-130`) folding `RESOLVE_SKIRMISHES → RESOLVE_SPLASH_DAMAGE → RESOLVE_RETREATS →
+ * concludeBattle` to a fixed point inside ONE command response, with no intermediate view emitted.
+ * The reseed this hook sees for the player's own final-resolve click already carries no
+ * `BattleFrame` at all — so the store LATCHES on the pre-cascade frame (still `RESOLVE_SKIRMISHES`,
+ * still `resolvedRows: []`) and is never touched again. **The count was not stale by one tick; it
+ * was frozen at the moment before the click's own resolution, permanently, for that battle.** No
+ * read of `state` in this file could ever make it say anything truer than that — the count cannot be
+ * salvaged, only replaced.
+ *
+ * **The fix: a `concluded` prop**, `true` once `useCombatLifecycle`'s latch has fired for the battle
+ * this bar is showing (see that hook's own CORRECTION for the full mechanism). When it is `true`,
+ * this component shows exactly one thing — a **"Leave combat area"** button that calls
+ * `combatStore.close()`, the same close path `CombatViewport`'s `×`/Escape already use — and nothing
+ * else from `state`: not the status line, not the resolve count, not Confirm/Pass/the stall banner.
+ * Every one of those reads `state.step`/`state.awaiting`/`state.resolvedRows`/`legal`, and every one
+ * of those is frozen mid-cascade for a concluded battle, per the paragraph above — showing any of
+ * them would not be "slightly outdated UI copy", it would be asserting an already-false thing (a
+ * task that is NOT still awaiting the Attacker, being described as awaiting the Attacker). The only
+ * fact this component can vouch for once `concluded` is `true` is `concluded` itself.
+ *
+ * **The button is offered to a spectator too** — deliberately un-gated by `isSpectator`. Every other
+ * gate in this file exists because the gated action is a battle command (`confirmPhase`, a
+ * `Pass`/`Confirm*` submit) that only a participant may issue. Closing the viewport is not a battle
+ * command; it never calls into `combatStore`'s battle fields, `liveGestures`, or the wire at all — a
+ * spectator watching a concluded battle has exactly the same "there is nothing left to do here"
+ * reason to leave that a participant does, so withholding the button from him would just be a second,
+ * needless click through `×`/Escape for no protective reason.
+ *
+ * **Getting `concluded` here — the routing decision.** `useCombatLifecycle()` is a hook with a real
+ * effect (it drives `combatStore`'s reseed via `openCombat`/`noteCombatReseed`), and its own header
+ * in `live/liveReact.ts` states `CombatViewport` is its ONE call site by design (*"grep
+ * useCombatLifecycle — nothing else calls it"*). Calling it a second time from this file would not
+ * merely read `concluded`, it would run a SECOND copy of that effect — a second `openCombat` per
+ * frame, a second `noteCombatReseed` bump, a second independent `useState` — which is a second
+ * source of truth for "is this battle over" in every sense that matters (two effects, two
+ * subscriptions, two places the answer is computed) even though the two booleans could never
+ * actually disagree given identical inputs. So `concluded` is **prop-drilled**: `CombatViewport`
+ * (the hook's one call site) passes its own `concluded` into `CombatChrome` (`CombatChromeProps`,
+ * already a composition point that takes `panLimit` the same way) which passes it straight through
+ * to this component. One boolean, one hook call, one source of truth — the cost is one prop at each
+ * of two hops. `concluded` defaults to `false` here so every existing render/test that does not pass
+ * it is unaffected (mock mode never sets it `true` — nothing in the debug menu ever leaves the wire
+ * — so the default is also mock mode's own answer, not merely a placeholder for it).
  */
 import type { PlayerSummary } from '../../engine/types'
 import { useCombatStore } from '../../state/combatStore'
@@ -328,7 +380,18 @@ function playerIdForBattleSide(state: CombatState, side: CombatBattleSide): stri
   return side === 'ATTACKER' ? state.attacker : state.defender
 }
 
-export function CombatCommands() {
+export interface CombatCommandsProps {
+  /**
+   * [this task] `true` once `useCombatLifecycle`'s terminal latch has fired for the battle this bar
+   * is showing — see this file's header CORRECTION for the full mechanism and why it is prop-drilled
+   * rather than read from a second `useCombatLifecycle()` call here. Optional/defaulted to `false`
+   * so every pre-existing call site (mock mode, and every test that mounts `<CombatCommands />` with
+   * no props) is unaffected.
+   */
+  concluded?: boolean
+}
+
+export function CombatCommands({ concluded = false }: CombatCommandsProps = {}) {
   // Identity selector — allocation-free (H3), and it is what makes this component re-render on
   // every real state change, including ones that don't touch `.length` on any array (see this
   // file's header, "Reactivity note").
@@ -339,6 +402,29 @@ export function CombatCommands() {
   // same discipline `useCombatUnitDraggable` follows one layer down.
   const live = useIsLiveMode()
   useLiveLegalSeq()
+
+  // [this task] The terminal latch, above everything else this component would otherwise compute.
+  // Once the battle has left the wire, `state` is frozen on the pre-cascade frame (this file's own
+  // header CORRECTION has the full citation) — every field below (`state.step`, `resolvedRows`,
+  // `awaiting`, `legal` via `live`) describes a moment already superseded by events this client
+  // never saw, so NONE of it is shown. The one fact this component can vouch for is `concluded`
+  // itself: a single "Leave combat area" button, reusing the exact close path `CombatViewport`'s
+  // `×`/Escape already use (`combatStore.close()` — never a second exit mechanism), offered to
+  // every viewer including a spectator (see the header CORRECTION for why closing is not gated the
+  // way a battle command is).
+  if (concluded) {
+    return (
+      <div className="hud-combat__commands">
+        <button
+          type="button"
+          className="hud-combat-commands__leave"
+          onClick={() => useCombatStore.getState().close()}
+        >
+          Leave combat area
+        </button>
+      </div>
+    )
+  }
 
   const acting = actingBattleSide(state)
   // MOCK IS UNCHANGED: self-gates to nothing, the same discipline `CombatPanRail`/

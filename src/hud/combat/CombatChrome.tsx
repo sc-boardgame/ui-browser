@@ -44,6 +44,17 @@
  * band containers, sized by `CombatViewport.css` off `combatBandVars()`'s custom properties. Each
  * child component owns everything INSIDE its own band container; none of them may resize the band
  * itself (fixed heights, doc 02 §2.2's "internal scroll, never grow the band" rule).
+ *
+ * ## CORRECTION (this task) — a second prop, `concluded`, threaded straight through to `<CombatCommands/>`
+ *
+ * `panLimit` was already this file's precedent for "a composition point may take a prop and hand it
+ * to exactly one child" (`<CombatPanRail limit={panLimit}/>`). `concluded` follows the identical
+ * shape: `CombatViewport` is `useCombatLifecycle`'s one call site (that hook's own header states
+ * this), so its `concluded` return value is passed down here rather than re-derived by calling the
+ * hook again inside `CombatCommands` — see `CombatCommands.tsx`'s own header CORRECTION for why a
+ * second call site would be a second source of truth for "is this battle over." This file still
+ * fills the composition point once and never edits `CombatCommands`'s own render logic — it only
+ * forwards a value one more layer down, the same as `panLimit` always has.
  */
 import type { CSSProperties } from 'react'
 import type { CombatSide } from './combatTypes'
@@ -73,9 +84,15 @@ export interface CombatChromeProps {
    * appears only when it does something, the same rule `live/hud/CommandsArea.tsx` follows.
    */
   panLimit: number
+  /**
+   * [this task] `useCombatLifecycle`'s terminal-latch flag, forwarded verbatim from
+   * `CombatViewport` straight to `<CombatCommands/>`. See this file's own header CORRECTION and
+   * `CombatCommands.tsx`'s for why it is threaded rather than re-derived here.
+   */
+  concluded: boolean
 }
 
-export function CombatChrome({ panLimit }: CombatChromeProps) {
+export function CombatChrome({ panLimit, concluded }: CombatChromeProps) {
   return (
     <div className="hud-combat__chrome">
       <div className="hud-combat__band hud-combat__band--header">
@@ -112,7 +129,7 @@ export function CombatChrome({ panLimit }: CombatChromeProps) {
       {/* Not a sixth band (H7) — both float, absolutely positioned by their own CSS, taking no
           flex flow space. Rendered here (siblings of the band column, inside `.hud-combat__chrome`)
           rather than inside any one band container so they can float over the scene freely. */}
-      <CombatCommands />
+      <CombatCommands concluded={concluded} />
       <CombatCardPreview />
     </div>
   )

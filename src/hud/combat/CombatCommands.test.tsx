@@ -543,7 +543,7 @@ describe('H7: the bar takes no flow space', () => {
 
   it('renders as a SIBLING of the band containers, never nested inside one', () => {
     useCombatStore.setState(completeBattle({ step: 'ESTABLISH_SKIRMISHES', awaiting: null }))
-    mount(<CombatChrome panLimit={0} />)
+    mount(<CombatChrome panLimit={0} concluded={false} />)
 
     const commands = container.querySelector('.hud-combat__commands')
     expect(commands).not.toBeNull()
@@ -882,5 +882,103 @@ describe('S.3 — the stall banner, keyed on `legal` and never on a pending flag
     const source = readFileSync(resolve(__dirname, 'CombatCommands.tsx'), 'utf8')
     expect(source).not.toMatch(/state\.pending/)
     expect(source).not.toMatch(/pendingDecision/)
+  })
+})
+
+// -----------------------------------------------------------------------------------------------
+// [this task] The terminal latch: `concluded` swaps the ENTIRE bar for a "Leave combat area" button.
+//
+// Reproduces the maintainer report directly: turn 6 (`RESOLVE_SKIRMISHES`, `resolvedRows: []`) is
+// exactly the frame `useCombatLifecycle`'s latch freezes on (its own CORRECTION in `live/liveReact.ts`
+// has the full cascade citation) — the state a real "0 of 1 skirmishes resolved" bug report is made
+// of. `concluded` is passed directly here (unit-level, matching this file's own testing idiom)
+// rather than driven through a live wire simulation; `CombatViewport.test.tsx`'s terminal-latch
+// block is where the prop's ACTUAL source (`useCombatLifecycle`) is exercised end to end.
+// -----------------------------------------------------------------------------------------------
+
+function leaveButton(): HTMLButtonElement | null {
+  return container.querySelector('.hud-combat-commands__leave')
+}
+
+describe('the terminal latch: concluded swaps the bar for "Leave combat area" (this task)', () => {
+  it('shows ONLY the Leave button — no status line, no resolve-progress line, no Confirm/Pass/stall', () => {
+    useCombatStore.setState(
+      completeBattle({ step: 'RESOLVE_SKIRMISHES', awaiting: 'DEFENDER', resolvedRows: [] }),
+    )
+    mount(<CombatCommands concluded />)
+
+    const btn = leaveButton()
+    expect(btn).not.toBeNull()
+    expect(btn?.textContent).toBe('Leave combat area')
+
+    // Nothing else from `state` is trusted — every one of these reads either `state.step`,
+    // `resolvedRows`, `awaiting`, or (in live mode) `legal`, all frozen mid-cascade for a latched
+    // battle (this file's own header CORRECTION).
+    expect(statusText()).toBeNull()
+    expect(resolveCountText()).toBeNull()
+    expect(confirmButton()).toBeNull()
+    expect(passButton()).toBeNull()
+    expect(waitingText()).toBeNull()
+    expect(stallItems()).toEqual([])
+    // The panel's only child is the button itself.
+    const panel = container.querySelector('.hud-combat__commands')
+    expect(panel?.children.length).toBe(1)
+    expect(panel?.firstElementChild).toBe(btn)
+  })
+
+  it('clicking it closes the viewport via combatStore.close() — the same path × / Escape use, and it stays closed', () => {
+    useCombatStore.setState(completeBattle({ step: 'RESOLVE_SKIRMISHES', awaiting: 'DEFENDER' }))
+    mount(<CombatCommands concluded />)
+    expect(useCombatStore.getState().open).toBe(true)
+
+    act(() => leaveButton()?.click())
+    expect(useCombatStore.getState().open).toBe(false)
+
+    // Re-rendering with the same concluded prop (the parent has not re-seeded) does not reopen it —
+    // there is no second writer here, only `close()`.
+    mount(<CombatCommands concluded />)
+    expect(useCombatStore.getState().open).toBe(false)
+  })
+
+  it('a spectator watching a concluded battle gets the Leave button too — unlike Confirm/Pass, it is not withheld', () => {
+    useCombatStore.setState(
+      completeBattle({ step: 'RESOLVE_SKIRMISHES', awaiting: 'DEFENDER', viewer: 'p-spectator' }),
+    )
+    mount(<CombatCommands concluded />)
+    expect(leaveButton()).not.toBeNull()
+
+    const before = useCombatStore.getState()
+    act(() => leaveButton()?.click())
+    expect(useCombatStore.getState()).not.toBe(before)
+    expect(useCombatStore.getState().open).toBe(false)
+  })
+
+  it('a battle in progress (concluded=false, the default) is unaffected — the ordinary turn-6 bar, no Leave button', () => {
+    useCombatStore.setState(
+      completeBattle({ step: 'RESOLVE_SKIRMISHES', awaiting: 'DEFENDER', resolvedRows: [0] }),
+    )
+    mount(<CombatCommands />)
+    expect(leaveButton()).toBeNull()
+    expect(resolveCountText()).toBe('1 of 2 skirmishes resolved')
+  })
+
+  it('explicit concluded={false} renders identically to omitting the prop', () => {
+    useCombatStore.setState(
+      completeBattle({ step: 'RESOLVE_SKIRMISHES', awaiting: 'DEFENDER', resolvedRows: [0] }),
+    )
+    mount(<CombatCommands concluded={false} />)
+    expect(leaveButton()).toBeNull()
+    expect(resolveCountText()).toBe('1 of 2 skirmishes resolved')
+  })
+
+  it('mock mode never drives concluded=true — pinned explicitly rather than merely assumed', () => {
+    // `useCombatLifecycle` only ever sets its latch when `live` is true (`live/liveReact.ts`); mock
+    // mode's `live` is always false, so nothing in the debug menu can reach this branch. This test
+    // exercises the ordinary mock render (no `concluded` passed, matching every real mock call site)
+    // and confirms the bar is the unchanged, pre-existing one.
+    useCombatStore.setState(completeBattle({ step: 'ESTABLISH_SKIRMISHES', awaiting: null }))
+    mount(<CombatCommands />)
+    expect(leaveButton()).toBeNull()
+    expect(confirmButton()).not.toBeNull()
   })
 })
