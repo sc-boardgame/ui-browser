@@ -1232,3 +1232,267 @@ export function matchPlaceZAxisRouteMinor(
   )
   return match(candidates)
 }
+
+// ── Battle: the eleven turn-1/2/3/4/5/6 commands (Iteration 9, milestone A.2, doc 01 §B) ─────
+//
+// APPEND-ONLY section, per this file's own top-of-file rule and doc 02 §4.1's collision map: this
+// milestone owns the whole remainder of `commandBridge.ts`'s battle surface, so nothing above this
+// line is touched by it. Own import line, immediately below.
+//
+// **The one rule this section exists to prove (doc 02's A.2 acceptance row).** Every matcher below
+// SELECTS an entry already sitting in the server-offered `legal` array — none of them ASSEMBLES a
+// `Command`. Every predicate reads existing fields off `c` and existing fields off the gesture;
+// nothing is constructed. `commandBridge.test.ts`'s battle `describe` blocks assert this
+// STRUCTURALLY: `toBe`, never `toEqual`, on the returned candidate — it must be the exact SAME
+// object reference already present in `legal`, not merely a deep-equal lookalike a matcher could
+// have hand-built. A deep-equality assertion would pass for a constructed lookalike; `toBe` is the
+// only assertion that actually distinguishes "selected" from "constructed".
+//
+// **Two engine facts, re-measured against `rulesEngine` HEAD (`main`) before writing a single
+// filter below** — doc 01 §B.5 / §C.5 cite them; both are re-verified here rather than trusted:
+//
+// 1. **`PlaceStandardCard`/`PlaceReinforcementCard` are legal in TWO contexts, not one.**
+//    `BattleDecider.currentCardPlacementContext` (`BattleDecider.java:2661-2697`) admits both the
+//    ordinary `PLACE_COMBAT_CARDS`-step path (`:2669-2677`, gated on `frame.awaiting`) AND a second
+//    path entered from `RESOLVE_SKIRMISHES` when `frame.resolvingSkirmish().isPresent()` and the
+//    acting side is in `pending.awaitingCancelReplacement()` (`:2680-2690` — the
+//    Hallucination/Cancel-replacement flow). `matchPlaceCombatCard` below is therefore keyed ONLY
+//    on `(skirmishIndex, card)` — never on `step` — which is what makes it correct in BOTH
+//    contexts without needing to know which one `legal` is currently offering the command from. A
+//    matcher keyed on step alone (the mistake doc 01 §B.5 names) would silently go blind the moment
+//    a Cancel replacement opened during step 7.
+// 2. **`BattleDecider.decideResolveSkirmish` refuses outright while a resolution is pending** —
+//    `frame.resolvingSkirmish().isPresent()` ⇒ `Rejection.SkirmishResolutionPending`
+//    (`BattleDecider.java:1188-1190`). `matchResolveSkirmish` below does nothing special for this:
+//    it is a plain presence filter over `legal`, and while a decision is pending the server simply
+//    never offers a `ResolveSkirmish` for that row, so the filter naturally returns zero candidates
+//    — no `pending`-aware branch was written, and none was needed. Driving a pending decision to
+//    completion is E-milestone territory (doc 01 §C.5's stall), not this one's; this matcher must
+//    not — and does not — assume the stall can't happen.
+//
+// **`needsConfirm`.** None of the eleven in-scope command types declares an `editable` aspect in
+// `COMMAND_SPECS` (verified directly against `../ui-console/src/core/commands/catalogOfCommands.ts`
+// while writing this section — every `Combat` entry there carries `groupBy` and no `editable` key).
+// Every matcher's `needsConfirm` is therefore honestly `false`, computed the same way `match()`
+// computes it for every other matcher in this file — never hard-coded. The
+// `describe('commandTypeNeedsConfirm — the eleven in-scope battle types')` block below is a
+// TRIPWIRE, not a tautology: it calls `commandTypeNeedsConfirm` directly against `COMMAND_SPECS`
+// for all eleven types, so if `COMMAND_SPECS` ever grows an `editable` aspect for one of them (an
+// upstream `catalogOfCommands.ts` change, e.g. a future payment-bearing combat command), that one
+// assertion flips to `true` and fails loudly — instead of the confirm mailbox silently never
+// opening for a command that now needs it.
+//
+// **`matchPairSkirmish`/`matchAssignSupport`/`matchUnassignSupport` take `index: ProjectionIndex`,
+// exactly like doc 01 §B.3 sketches.** The client-local gestures they answer (the pairing draft
+// store, a support drag) name units the way the rest of the combat UI does — by `CombatUnit.id`,
+// the opaque `bu-${owner}|${type}|${index}` string `projectBattle.ts`'s `combatUnitId` produces —
+// never by the wire `UnitId` record a `Command` actually needs. `ProjectionIndex.battle` (milestone
+// **A.1**, `projectView.ts`) is exactly the bridge: `index.battle?.unitIdByCombatUnitId.get(id)`
+// resolves one opaque string back to its wire `UnitId`, the same "id space translation via an
+// index map" shape `matchUnitDrop`'s `index.unitsByGroup` and `matchPlaceOrder`'s
+// `index.planetIdMap.toEngine` already use above. **The id is never parsed** —
+// `projectBattle.ts`'s own header calls that out by name, and `combatUnitId`'s format is
+// deliberately not re-derived here; an unresolvable id (unknown to `index.battle`, or no battle
+// projected at all — `index.battle` is `undefined` outside a `BattleFrame`) degrades to **zero
+// candidates**, this file's standing "an incomplete precondition means found nothing, never a
+// throw" rule (`safeTopFrame`'s doc comment above states the same rule for a different guard).
+import type {
+  AssignSupport,
+  CardId,
+  CombatCardSlot,
+  ConfirmArrangement,
+  ConfirmCardPlacement,
+  ConfirmSupport,
+  PairSkirmish,
+  PlaceReinforcementCard,
+  PlaceStandardCard,
+  ResolveSkirmish,
+  UnassignSupport,
+  UnpairSkirmish,
+  UnplaceCombatCard,
+} from 'sc-console/core'
+import type { CombatBattleStep } from '../state/combatTypes'
+
+/**
+ * A completed front-line pairing (both halves of a row filled in the client-local draft store,
+ * doc 01 §B.3) → the legal `PairSkirmish` naming exactly those two units, if any. `gesture`'s two
+ * fields are opaque `CombatUnit.id` strings (the draft store's own `string | null` rows), resolved
+ * to wire `UnitId`s via `index.battle?.unitIdByCombatUnitId` — see this section's header for why
+ * that resolution belongs here rather than at the call site. `idKey` then gives the composite
+ * `UnitId` equality every other identity matcher in this file already uses.
+ *
+ * Either id failing to resolve (unknown to the index, or no battle projected) degrades to zero
+ * candidates. Zero candidates is ALSO a real, expected outcome when both resolve fine (doc 01
+ * §B.3's own note) — the user aimed two units the server will not pair (e.g. one is an Assist
+ * unit, or already front-line) — this matcher cannot and does not distinguish the two cases, and
+ * does not need to: either way, there is nothing legal to submit.
+ */
+export function matchPairSkirmish(
+  legal: readonly Command[],
+  index: ProjectionIndex,
+  gesture: { attackerUnit: string; defenderUnit: string },
+): GestureMatch {
+  const attacker = index.battle?.unitIdByCombatUnitId.get(gesture.attackerUnit)
+  const defender = index.battle?.unitIdByCombatUnitId.get(gesture.defenderUnit)
+  if (!attacker || !defender) return match([])
+  const attackerKey = idKey(attacker)
+  const defenderKey = idKey(defender)
+  const candidates = legal.filter(
+    (c): c is PairSkirmish =>
+      c['@type'] === 'PairSkirmish' &&
+      idKey(c.attackerUnit) === attackerKey &&
+      idKey(c.defenderUnit) === defenderKey,
+  )
+  return match(candidates)
+}
+
+/**
+ * Dragging a placed front-line unit back out of its row → the legal `UnpairSkirmish` for that row,
+ * if any. `gesture.skirmishIndex` here must name a REAL row that already has a `Skirmish` (doc 01
+ * §A.4) — a padded, still-empty row has no `PairSkirmish` behind it yet, so it can never have an
+ * `UnpairSkirmish` either; this matcher does not special-case that, because `legal` already won't
+ * contain one.
+ */
+export function matchUnpairSkirmish(
+  legal: readonly Command[],
+  gesture: { skirmishIndex: number },
+): GestureMatch {
+  const candidates = legal.filter(
+    (c): c is UnpairSkirmish => c['@type'] === 'UnpairSkirmish' && c.skirmishIndex === gesture.skirmishIndex,
+  )
+  return match(candidates)
+}
+
+/** Dropping a staged unit onto a skirmish's support slot → the legal `AssignSupport` naming that
+ *  unit and that row, if any. `gesture.supportingUnit` is the dragged `CombatUnit`'s opaque id,
+ *  resolved via `index.battle?.unitIdByCombatUnitId` — see this section's header. An unresolvable
+ *  id degrades to zero candidates, the same as `matchPairSkirmish`. */
+export function matchAssignSupport(
+  legal: readonly Command[],
+  index: ProjectionIndex,
+  gesture: { supportingUnit: string; skirmishIndex: number },
+): GestureMatch {
+  const unit = index.battle?.unitIdByCombatUnitId.get(gesture.supportingUnit)
+  if (!unit) return match([])
+  const key = idKey(unit)
+  const candidates = legal.filter(
+    (c): c is AssignSupport =>
+      c['@type'] === 'AssignSupport' && idKey(c.supportingUnit) === key && c.skirmishIndex === gesture.skirmishIndex,
+  )
+  return match(candidates)
+}
+
+/** Dragging a supporter back to the staging area → the legal `UnassignSupport` naming that unit, if
+ *  any. Same `index.battle?.unitIdByCombatUnitId` resolution as `matchAssignSupport`.
+ *  `UnassignSupport` carries no `skirmishIndex` (`Command.java:646` — only `supportingUnit`), so
+ *  unlike `matchAssignSupport` this is identity-only, and cannot itself distinguish which row the
+ *  unit was supporting; nothing here needs to. */
+export function matchUnassignSupport(
+  legal: readonly Command[],
+  index: ProjectionIndex,
+  gesture: { supportingUnit: string },
+): GestureMatch {
+  const unit = index.battle?.unitIdByCombatUnitId.get(gesture.supportingUnit)
+  if (!unit) return match([])
+  const key = idKey(unit)
+  const candidates = legal.filter(
+    (c): c is UnassignSupport => c['@type'] === 'UnassignSupport' && idKey(c.supportingUnit) === key,
+  )
+  return match(candidates)
+}
+
+/**
+ * A hand-card drop on a skirmish row's inner (`STANDARD`) or outer (`REINFORCEMENT`) slot → the
+ * matching legal `PlaceStandardCard`/`PlaceReinforcementCard`, if any (doc 01 §B.2's two card
+ * gestures, one matcher — the `matchPurchaseBuildingOrModule` discriminated-gesture shape above,
+ * not the `UNIT_DROP_MATCHERS` union-of-several-matchers shape: exactly one of the two branches can
+ * ever contribute, since `gesture.slot` picks the `@type` up front).
+ *
+ * Deliberately **not gated on `step`** — see this section's header, fact 1: the same
+ * `(skirmishIndex, card)` filter is correct whether `legal` is offering the command from the
+ * ordinary `PLACE_COMBAT_CARDS` path or from a step-7 Cancel-replacement, because in both cases the
+ * server is the one deciding whether to offer it at all.
+ */
+export function matchPlaceCombatCard(
+  legal: readonly Command[],
+  gesture: { skirmishIndex: number; card: CardId; slot: CombatCardSlot },
+): GestureMatch {
+  const standard = legal.filter(
+    (c): c is PlaceStandardCard =>
+      gesture.slot === 'STANDARD' &&
+      c['@type'] === 'PlaceStandardCard' &&
+      c.skirmishIndex === gesture.skirmishIndex &&
+      c.card === gesture.card,
+  )
+  const reinforcement = legal.filter(
+    (c): c is PlaceReinforcementCard =>
+      gesture.slot === 'REINFORCEMENT' &&
+      c['@type'] === 'PlaceReinforcementCard' &&
+      c.skirmishIndex === gesture.skirmishIndex &&
+      c.card === gesture.card,
+  )
+  // Disjoint by @type and by the `gesture.slot` guard inside each filter — never more than one of
+  // the two arrays is non-empty, so concatenation needs no de-duplication (doc 01 §B.2's own note).
+  return match([...standard, ...reinforcement])
+}
+
+/** Dragging a placed card back to hand → the legal `UnplaceCombatCard` naming that row and slot, if
+ *  any. `slot` is the wire `CombatCardSlot` itself — the same enum `matchPlaceCombatCard`'s gesture
+ *  and `UnplaceCombatCard.slot` both already speak, so no translation happens here either. */
+export function matchUnplaceCombatCard(
+  legal: readonly Command[],
+  gesture: { skirmishIndex: number; slot: CombatCardSlot },
+): GestureMatch {
+  const candidates = legal.filter(
+    (c): c is UnplaceCombatCard =>
+      c['@type'] === 'UnplaceCombatCard' && c.skirmishIndex === gesture.skirmishIndex && c.slot === gesture.slot,
+  )
+  return match(candidates)
+}
+
+/** Which `Confirm*` type is the one this file's three battle-Confirm steps can ever mean — the
+ *  three steps are mutually exclusive by construction (only one `BattleFrame.step` is ever current),
+ *  so this is a lookup, not a rule. */
+const CONFIRM_TYPE_BY_STEP: Partial<
+  Record<CombatBattleStep, 'ConfirmArrangement' | 'ConfirmSupport' | 'ConfirmCardPlacement'>
+> = {
+  ESTABLISH_SKIRMISHES: 'ConfirmArrangement',
+  ASSIGN_SUPPORT: 'ConfirmSupport',
+  PLACE_COMBAT_CARDS: 'ConfirmCardPlacement',
+}
+
+/**
+ * The Confirm button, rendered at one of the three arrangement/support/card-placement steps → the
+ * legal `Confirm*` for THAT step, if any (doc 01 §B.2's three Confirm rows, one matcher — mirrors
+ * `matchDeclineBase`'s presence-only shape, parameterised by step). `step` is read from the
+ * projected `CombatState` the caller already has; it is used only to pick which of the three
+ * `@type`s to look for in `legal`, never to decide whether the command is allowed — that is `legal`
+ * membership alone, exactly like every other matcher in this file. Passing the step this way is a
+ * defensive narrowing, not a legality re-derivation: it stops a `legal` snapshot from one step (a
+ * reseed race, a stale draft) from letting a Confirm meant for a DIFFERENT step slip through, while
+ * the actual "is it allowed" answer stays entirely `legal`'s. A step outside the three (e.g.
+ * `RESOLVE_SKIRMISHES`) yields zero candidates — there is no Confirm button at those steps to call
+ * this from in the first place.
+ */
+export function matchBattleConfirm(legal: readonly Command[], step: CombatBattleStep): GestureMatch {
+  const type = CONFIRM_TYPE_BY_STEP[step]
+  if (type === undefined) return match([])
+  const candidates = legal.filter(
+    (c): c is ConfirmArrangement | ConfirmSupport | ConfirmCardPlacement => c['@type'] === type,
+  )
+  return match(candidates)
+}
+
+/** Clicking an unresolved skirmish row during `RESOLVE_SKIRMISHES` → the legal `ResolveSkirmish`
+ *  for that row, if any. See this section's header, fact 2: no branch here checks for a pending
+ *  decision — while one is pending the server simply omits the command from `legal`, and this plain
+ *  presence filter degrades to zero candidates on its own. */
+export function matchResolveSkirmish(
+  legal: readonly Command[],
+  gesture: { skirmishIndex: number },
+): GestureMatch {
+  const candidates = legal.filter(
+    (c): c is ResolveSkirmish => c['@type'] === 'ResolveSkirmish' && c.skirmishIndex === gesture.skirmishIndex,
+  )
+  return match(candidates)
+}

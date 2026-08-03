@@ -269,6 +269,27 @@ state without throwing.
 | `src/hud/top/TopBar.tsx` (+css) | **X.4** | Mock-only gate on the two debug items. |
 | `src/live/projection/__fixtures__/battleView.*.json` **(new)** | **V.1** | The captured golden frames (§4.5). |
 
+> **⚠ CORRECTION (A.2) to this table's own `src/live/commandBridge.ts` row and to §4.4's
+> acceptance row below.** Both say "six matchers." Doc 01 §B.2's own table — the more detailed,
+> more authoritative spec this milestone was pointed at — names **eight** distinct matcher
+> functions for the eleven in-scope commands, and gives two of them (`matchPlaceCombatCard`,
+> `matchBattleConfirm`) the SAME name across multiple table rows specifically to signal "these
+> rows share one function"; the other six rows (`matchPairSkirmish`, `matchUnpairSkirmish`,
+> `matchAssignSupport`, `matchUnassignSupport`, `matchUnplaceCombatCard`, `matchResolveSkirmish`)
+> each get their OWN distinct name, which is doc 01's own signal that they do NOT combine further.
+> Counting: `PairSkirmish`(1) + `UnpairSkirmish`(1) + `AssignSupport`(1) + `UnassignSupport`(1) +
+> `PlaceStandardCard`+`PlaceReinforcementCard`(1, `matchPlaceCombatCard`) + `UnplaceCombatCard`(1) +
+> `ConfirmArrangement`+`ConfirmSupport`+`ConfirmCardPlacement`(1, `matchBattleConfirm`) +
+> `ResolveSkirmish`(1) = **8 functions, 11 commands**. Shipped exactly that way, in
+> `src/live/commandBridge.ts`'s new headed section: `matchPairSkirmish`, `matchUnpairSkirmish`,
+> `matchAssignSupport`, `matchUnassignSupport`, `matchPlaceCombatCard`, `matchUnplaceCombatCard`,
+> `matchBattleConfirm`, `matchResolveSkirmish`. "Six" was this doc's undercount of doc 01's own
+> table, not a design decision anyone made on purpose — nothing here combines `AssignSupport`/
+> `UnassignSupport` or `PlaceStandardCard`/`UnplaceCombatCard`-family commands the way
+> `matchUnitDrop` combines `MoveUnit`/`TransportUnit`, because doc 01 never asked for that and the
+> gestures (a drop vs. a drag-back) are not the same physical mechanic the way a same-vs-different
+> planet drop is.
+
 Not on this list, and therefore not to be touched: everything under `src/scene/**`,
 `src/console/**`, `src/hud/build/**`, `src/hud/common/**`, and
 `src/hud/combat/combatSceneLayout.ts` / `combatLayout.ts` / `combatPan.ts` /
@@ -480,7 +501,7 @@ Doc 07 §3's style: one testable line each, asserted against behaviour, never ag
 | **P.2** | `state/combatTypes.ts` move | **Zero behaviour change.** Every `src/hud/combat/**` file is unmodified except `combatTypes.ts`; the full suite passes with **no test edited**; `importBoundary.test.ts` passes unmodified; a new test asserts a `live/**` file can import `CombatState` from `state/`. |
 | **P.3** | `UnitDef.assist?` | `projectCatalog.test.ts` asserts `assist` for a known Assist unit (Queen/Defiler/Science Vessel/High Templar/Arbiter) **and** `false` for a Marine, read from the served catalog — not from a literal. No existing `UnitDef` literal in the suite is edited (proving optionality did its job). |
 | **A.1** | `projectBattle` | H5's seven non-identity cases (§4.3) each have a test. Specifically: a battle with `frame.skirmishes.length < skirmishCount` produces exactly `skirmishCount` rows; a `Skirmish` naming a unit absent from `state.units` produces **no throw** and a `null`/omitted id; an engine planet id whose ui spelling differs resolves to a **non-null** `planetsMeta` name; a resolved row (both `standard`s empty) appears in `resolvedRows` and an unresolved one does not; a spectator view yields empty `resolvedRows` and no throw. |
-| **A.2** | The six matchers | Each has a colocated `commandBridge.test.ts` case against a hand-built `legal` + index fixture proving it **only ever selects, never constructs**. One test asserts `commandTypeNeedsConfirm(t) === false` for all eleven in-scope types (doc 01 §B.2) — so a future `editable` aspect upstream fails loudly instead of silently skipping the confirm mailbox. |
+| **A.2** | The eight matchers (⚠ CORRECTED from "six" — see §4.1's CORRECTION block; doc 01 §B.2's own table names eight) | Each has a colocated `commandBridge.test.ts` case against a hand-built `legal` (+ index, for the three unit-identity matchers) fixture proving it **only ever selects, never constructs** — pinned by referential identity (`toBe` against an entry in `legal`), not `toEqual`. One test asserts `commandTypeNeedsConfirm(t) === false` for all eleven in-scope types (doc 01 §B.2) — so a future `editable` aspect upstream fails loudly instead of silently skipping the confirm mailbox. |
 | **A.3** | `combatCardFace` | `combatCardFace('opponent', someId, false, true) === 'faceUp'` (was `'back'`). Both existing `describe` regimes still pass; the `null` branch is untouched in both. |
 | **A.4** | `liveGestures` + `liveReact` | `combatAcceptsUnitDrop` reads `useLiveStore.getState()` **synchronously** (asserted: no `await`, callable from a hot path). `useCombatLifecycle` opens on a `BattleFrame` top frame, **reseeds on a second frame without closing**, closes when the frame leaves, and is a **no-op in mock mode** (asserted: a mock-mode render never calls `openCombat`). |
 | **B.1** | `combatDrop` gate parameter | Every pre-existing `combatDrop.test.ts` case passes by explicitly passing `canDropUnitOn` — proving the extraction is faithful, the way `buildDrop.test.ts` passing unmodified proved `sceneDrop`'s. One new case proves a gate returning `false` yields `[]` regardless of geometry. |

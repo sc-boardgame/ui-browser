@@ -1880,3 +1880,302 @@ describe('matchPlaceZAxisRouteMinor', () => {
     expect(m.candidates).toHaveLength(2)
   })
 })
+
+// ── Battle: the eleven turn-1/2/3/4/5/6 commands (Iteration 9, milestone A.2, doc 01 §B) ─────
+// Own import line, own describe blocks — appended per this file's append-only rule while other
+// streams append theirs. Nothing above this line is touched.
+import { combatUnitId } from './projection/projectBattle'
+import {
+  matchAssignSupport,
+  matchBattleConfirm,
+  matchPairSkirmish,
+  matchPlaceCombatCard,
+  matchResolveSkirmish,
+  matchUnassignSupport,
+  matchUnpairSkirmish,
+  matchUnplaceCombatCard,
+} from './commandBridge'
+
+/** A tiny `order` stand-in — none of the battle matchers filter on it (§ header of the section
+ *  they belong to: every legal command in `legal` is already scoped to the right order by the
+ *  server), so its exact shape is irrelevant to every test below. */
+const anyOrder = { owner: 'raynor', type: 'BUILD' as const, special: false, index: 0 }
+
+/** `ProjectionIndex.battle`, built the same way `projectBattle.ts` builds it — one entry per unit,
+ *  keyed by `combatUnitId`, never hand-parsed. */
+function battleIndexOf(units: UnitId[]): NonNullable<ProjectionIndex['battle']> {
+  const unitIdByCombatUnitId = new Map<string, UnitId>()
+  for (const id of units) unitIdByCombatUnitId.set(combatUnitId(id), id)
+  return { unitIdByCombatUnitId }
+}
+
+describe('matchPairSkirmish', () => {
+  const attackerUnit = { owner: 'raynor', type: 'marine', index: 0 }
+  const defenderUnit = { owner: 'mengsk', type: 'zergling', index: 0 }
+  const otherDefender = { owner: 'mengsk', type: 'zergling', index: 1 }
+  const index = makeIndex({ battle: battleIndexOf([attackerUnit, defenderUnit, otherDefender]) })
+
+  const pair = (attacker: UnitId, defender: UnitId) =>
+    cmd({ '@type': 'PairSkirmish', player: 'raynor', order: anyOrder, attackerUnit: attacker, defenderUnit: defender })
+
+  it('selects the legal PairSkirmish naming exactly these two units — referential identity, never constructed', () => {
+    const legal = [pair(attackerUnit, otherDefender), pair(attackerUnit, defenderUnit)]
+    const m = matchPairSkirmish(legal, index, {
+      attackerUnit: combatUnitId(attackerUnit),
+      defenderUnit: combatUnitId(defenderUnit),
+    })
+    expect(m.candidates).toHaveLength(1)
+    // The load-bearing assertion: the SAME object reference already in `legal`, not a deep-equal
+    // lookalike a matcher could have hand-assembled from the gesture's two ids.
+    expect(m.candidates[0]).toBe(legal[1])
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('an unresolvable attacker id (unknown to the index) yields zero candidates, never a throw', () => {
+    const legal = [pair(attackerUnit, defenderUnit)]
+    const m = matchPairSkirmish(legal, index, { attackerUnit: 'bu-nobody|ghost|9', defenderUnit: combatUnitId(defenderUnit) })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('no battle projected at all (index.battle undefined) degrades to zero candidates', () => {
+    const noBattle = makeIndex()
+    const legal = [pair(attackerUnit, defenderUnit)]
+    const m = matchPairSkirmish(legal, noBattle, {
+      attackerUnit: combatUnitId(attackerUnit),
+      defenderUnit: combatUnitId(defenderUnit),
+    })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('two units the server declines to pair (Assist unit, already front-line, …) is a real zero, not an error', () => {
+    const legal = [pair(attackerUnit, otherDefender)] // legal only offers the OTHER pairing
+    const m = matchPairSkirmish(legal, index, {
+      attackerUnit: combatUnitId(attackerUnit),
+      defenderUnit: combatUnitId(defenderUnit),
+    })
+    expect(m.candidates).toHaveLength(0)
+  })
+})
+
+describe('matchUnpairSkirmish', () => {
+  const unpair = (skirmishIndex: number) =>
+    cmd({ '@type': 'UnpairSkirmish', player: 'raynor', order: anyOrder, skirmishIndex })
+
+  it('selects the legal UnpairSkirmish for that row — referential identity', () => {
+    const legal = [unpair(0), unpair(1)]
+    const m = matchUnpairSkirmish(legal, { skirmishIndex: 1 })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(legal[1])
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('a padded, still-empty row (no Skirmish behind it yet) simply has nothing in legal to select', () => {
+    const legal = [unpair(0)]
+    const m = matchUnpairSkirmish(legal, { skirmishIndex: 3 })
+    expect(m.candidates).toHaveLength(0)
+  })
+})
+
+describe('matchAssignSupport', () => {
+  const supportingUnit = { owner: 'raynor', type: 'marine', index: 2 }
+  const otherUnit = { owner: 'raynor', type: 'marine', index: 3 }
+  const index = makeIndex({ battle: battleIndexOf([supportingUnit, otherUnit]) })
+
+  const assign = (unit: UnitId, skirmishIndex: number) =>
+    cmd({ '@type': 'AssignSupport', player: 'raynor', order: anyOrder, supportingUnit: unit, skirmishIndex })
+
+  it('selects the legal AssignSupport naming this unit and row — referential identity', () => {
+    const legal = [assign(supportingUnit, 0), assign(supportingUnit, 1), assign(otherUnit, 1)]
+    const m = matchAssignSupport(legal, index, { supportingUnit: combatUnitId(supportingUnit), skirmishIndex: 1 })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(legal[1])
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('an unresolvable unit id yields zero candidates', () => {
+    const legal = [assign(supportingUnit, 0)]
+    const m = matchAssignSupport(legal, index, { supportingUnit: 'bu-nobody|ghost|9', skirmishIndex: 0 })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('no battle projected degrades to zero candidates rather than throwing', () => {
+    const legal = [assign(supportingUnit, 0)]
+    const m = matchAssignSupport(legal, makeIndex(), { supportingUnit: combatUnitId(supportingUnit), skirmishIndex: 0 })
+    expect(m.candidates).toHaveLength(0)
+  })
+})
+
+describe('matchUnassignSupport', () => {
+  const supportingUnit = { owner: 'raynor', type: 'marine', index: 2 }
+  const otherUnit = { owner: 'raynor', type: 'marine', index: 3 }
+  const index = makeIndex({ battle: battleIndexOf([supportingUnit, otherUnit]) })
+
+  const unassign = (unit: UnitId) =>
+    cmd({ '@type': 'UnassignSupport', player: 'raynor', order: anyOrder, supportingUnit: unit })
+
+  it('selects the legal UnassignSupport naming this unit — referential identity', () => {
+    const legal = [unassign(otherUnit), unassign(supportingUnit)]
+    const m = matchUnassignSupport(legal, index, { supportingUnit: combatUnitId(supportingUnit) })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(legal[1])
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('an unresolvable unit id yields zero candidates', () => {
+    const legal = [unassign(supportingUnit)]
+    const m = matchUnassignSupport(legal, index, { supportingUnit: 'bu-nobody|ghost|9' })
+    expect(m.candidates).toHaveLength(0)
+  })
+})
+
+describe('matchPlaceCombatCard', () => {
+  const standard = (skirmishIndex: number, card: number) =>
+    cmd({ '@type': 'PlaceStandardCard', player: 'raynor', order: anyOrder, skirmishIndex, card })
+  const reinforcement = (skirmishIndex: number, card: number) =>
+    cmd({ '@type': 'PlaceReinforcementCard', player: 'raynor', order: anyOrder, skirmishIndex, card })
+
+  it('slot STANDARD selects the legal PlaceStandardCard — referential identity', () => {
+    const legal = [standard(0, 101), reinforcement(0, 101)] // same (skirmishIndex, card) both ways
+    const m = matchPlaceCombatCard(legal, { skirmishIndex: 0, card: 101, slot: 'STANDARD' })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(legal[0])
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('slot REINFORCEMENT selects the legal PlaceReinforcementCard, never the STANDARD sibling', () => {
+    const legal = [standard(0, 101), reinforcement(0, 101)]
+    const m = matchPlaceCombatCard(legal, { skirmishIndex: 0, card: 101, slot: 'REINFORCEMENT' })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(legal[1])
+  })
+
+  it('a differing card id ⇒ empty, for either slot', () => {
+    const legal = [standard(0, 101)]
+    expect(matchPlaceCombatCard(legal, { skirmishIndex: 0, card: 999, slot: 'STANDARD' }).candidates).toHaveLength(0)
+  })
+
+  // doc 01 §B.5 / this file's own header fact 1: legal in TWO contexts (BattleDecider.java:
+  // 2661-2697 — ordinary PLACE_COMBAT_CARDS, or a step-7 Cancel-replacement), and this matcher is
+  // deliberately NOT keyed on step, so it selects correctly in either without knowing which.
+  it('matches regardless of which BattleDecider context legal is offering the command from (no step gate)', () => {
+    const legal = [standard(2, 55)]
+    const m = matchPlaceCombatCard(legal, { skirmishIndex: 2, card: 55, slot: 'STANDARD' })
+    expect(m.candidates[0]).toBe(legal[0])
+  })
+})
+
+describe('matchUnplaceCombatCard', () => {
+  const unplace = (skirmishIndex: number, slot: 'STANDARD' | 'REINFORCEMENT') =>
+    cmd({ '@type': 'UnplaceCombatCard', player: 'raynor', order: anyOrder, skirmishIndex, slot })
+
+  it('selects the legal UnplaceCombatCard for that row and slot — referential identity', () => {
+    const legal = [unplace(0, 'STANDARD'), unplace(0, 'REINFORCEMENT')]
+    const m = matchUnplaceCombatCard(legal, { skirmishIndex: 0, slot: 'REINFORCEMENT' })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(legal[1])
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('a differing skirmishIndex ⇒ empty', () => {
+    const legal = [unplace(0, 'STANDARD')]
+    expect(matchUnplaceCombatCard(legal, { skirmishIndex: 1, slot: 'STANDARD' }).candidates).toHaveLength(0)
+  })
+})
+
+describe('matchBattleConfirm', () => {
+  const confirm = (type: 'ConfirmArrangement' | 'ConfirmSupport' | 'ConfirmCardPlacement') =>
+    cmd({ '@type': type, player: 'raynor', order: anyOrder })
+
+  it('ESTABLISH_SKIRMISHES selects the legal ConfirmArrangement — referential identity', () => {
+    const legal = [confirm('ConfirmArrangement')]
+    const m = matchBattleConfirm(legal, 'ESTABLISH_SKIRMISHES')
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(legal[0])
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('ASSIGN_SUPPORT selects the legal ConfirmSupport — referential identity', () => {
+    const legal = [confirm('ConfirmSupport')]
+    const m = matchBattleConfirm(legal, 'ASSIGN_SUPPORT')
+    expect(m.candidates[0]).toBe(legal[0])
+  })
+
+  it('PLACE_COMBAT_CARDS selects the legal ConfirmCardPlacement — referential identity', () => {
+    const legal = [confirm('ConfirmCardPlacement')]
+    const m = matchBattleConfirm(legal, 'PLACE_COMBAT_CARDS')
+    expect(m.candidates[0]).toBe(legal[0])
+  })
+
+  it('the incomplete-phase case: Confirm simply absent from legal ⇒ empty, not a rule evaluated here', () => {
+    const m = matchBattleConfirm([], 'ESTABLISH_SKIRMISHES')
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  // The defensive step-gate (this file's own header note): a stale `legal` snapshot carrying a
+  // Confirm meant for a DIFFERENT step must not leak through just because it is present.
+  it('a step outside the three battle-Confirm steps never matches, even if legal (stale reseed) still carries one', () => {
+    const legal = [confirm('ConfirmArrangement')]
+    const m = matchBattleConfirm(legal, 'RESOLVE_SKIRMISHES')
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('the wrong Confirm type for the given step never matches, even though both are "a Confirm"', () => {
+    const legal = [confirm('ConfirmSupport')] // offered for ASSIGN_SUPPORT, not this step
+    const m = matchBattleConfirm(legal, 'ESTABLISH_SKIRMISHES')
+    expect(m.candidates).toHaveLength(0)
+  })
+})
+
+describe('matchResolveSkirmish', () => {
+  const resolve = (skirmishIndex: number) =>
+    cmd({ '@type': 'ResolveSkirmish', player: 'raynor', order: anyOrder, skirmishIndex })
+
+  it('selects the legal ResolveSkirmish for that row — referential identity', () => {
+    const legal = [resolve(0), resolve(1)]
+    const m = matchResolveSkirmish(legal, { skirmishIndex: 1 })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(legal[1])
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  // doc 01 §C.5 / this file's own header fact 2: BattleDecider.java:1188-1190 refuses
+  // ResolveSkirmish outright while frame.resolvingSkirmish().isPresent() (SkirmishResolutionPending)
+  // — simulated here the only way a pure matcher CAN observe it: `legal` simply omits the command.
+  // No `pending`-aware branch exists in matchResolveSkirmish; this plain presence filter already
+  // degrades correctly on its own.
+  it('while a resolution is pending, legal simply omits ResolveSkirmish for that row ⇒ zero candidates', () => {
+    // Row 2 has a pending decision (SkirmishResolutionPending) — the server never re-offers a
+    // ResolveSkirmish for it until the decision is made, so `legal` names only the OTHER row.
+    const legal = [resolve(0)]
+    const m = matchResolveSkirmish(legal, { skirmishIndex: 2 })
+    expect(m.candidates).toHaveLength(0)
+  })
+})
+
+describe('commandTypeNeedsConfirm — the eleven in-scope battle types (doc 01 §B.2, A.2 tripwire)', () => {
+  const IN_SCOPE_BATTLE_TYPES = [
+    'PairSkirmish',
+    'UnpairSkirmish',
+    'ConfirmArrangement',
+    'AssignSupport',
+    'UnassignSupport',
+    'ConfirmSupport',
+    'PlaceStandardCard',
+    'PlaceReinforcementCard',
+    'UnplaceCombatCard',
+    'ConfirmCardPlacement',
+    'ResolveSkirmish',
+  ] as const
+
+  it.each(IN_SCOPE_BATTLE_TYPES.map((t) => [t] as const))(
+    '%s carries no editable aspect in the REAL production COMMAND_SPECS today',
+    (type) => {
+      // Reads `sc-console/core`'s actual `COMMAND_SPECS` (via `commandTypeNeedsConfirm`, imported
+      // at the top of this file) — not a hand-built fixture. If `catalogOfCommands.ts` ever grows
+      // an `editable` aspect for one of these eleven types, THIS assertion flips from false to true
+      // and fails — the tripwire doc 02's A.2 acceptance row asks for, so the confirm mailbox does
+      // not silently stay closed for a battle command that starts needing it.
+      expect(commandTypeNeedsConfirm(type)).toBe(false)
+    },
+  )
+})
