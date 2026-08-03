@@ -102,6 +102,34 @@ condition is answerable from the wire.~~
 > > unplaced opponent slot renders the SAME empty outline the viewer side gets — the rule quoted
 > > above is exactly right once part two flips `COMBAT_HOTSEAT` to `false` and `redactable` becomes
 > > `true`. See `combatCardFace.ts`'s own header for the full argument.
+> >
+> > > **CORRECTION (this task, maintainer clarification — "always a back, never an empty outline"
+> > > for a redactable opponent slot was WRONG from the very first version of this rule above, not
+> > > only for the non-redactable prototype case the previous CORRECTION fixed).** The maintainer:
+> > > *"Just to clarify — the player IS able to see if the opposite player has placed cards or not —
+> > > they just cannot see the card's face."* The "ambiguous, so always render a back" argument two
+> > > CORRECTIONs up treated `PlayerView.of`'s nulling of a hidden `CardPlacement` id as the whole
+> > > picture. It is not: the engine separately publishes *that* a card was placed, unredacted, on
+> > > the event stream — `RedactedEvent.StandardCardPlaced`/`ReinforcementCardPlaced`/
+> > > `CombatCardPlacedFromDeck`/`CombatCardUnplaced` (`engine/view/RedactedEvent.java:643-670`) all
+> > > keep `player`/`side`/`skirmishIndex`(/`slot`) unredacted for every viewer; only the card's own
+> > > identity is conditionally blanked (`engine/view/EventRedactor.java:215-229`). So a viewer always
+> > > knows WHETHER a card sits in a slot, from having watched the log; only WHICH card is protected.
+> > >
+> > > **The corrected rule:** on a redactable frame, a non-own slot with a `null` id renders a card
+> > > back **only when the event log confirms a card is genuinely there**; otherwise it renders the
+> > > same empty outline the owner's own side gets. `combatCardFace()` takes a fifth parameter,
+> > > `placed: boolean`, sourced from the new `live/combatCardPlacementLog.ts` (a sibling of
+> > > `live/skirmishRevealLog.ts`, same read-only-event-log shape) and consulted only in this one
+> > > branch. See `combatCardFace.ts`'s own header CORRECTION for the full wire evidence and the
+> > > corrected three-state table, and `CombatCardSlots.tsx`'s own header CORRECTION for the same
+> > > table restated in this file's terms.
+> > >
+> > > This also explains the maintainer's original bug report ("the left player's cards appear always
+> > > placed") completely on its own, with no reference to `CombatBattleStep`: a fresh battle's event
+> > > log has recorded no placement anywhere yet, so every opponent slot is honestly empty until an
+> > > actual placement event lands — which also correctly handles a PARTIALLY placed step (some slots
+> > > placed, others not, mid-`PLACE_COMBAT_CARDS`) that a step-only gate could not have.
 
 **Card art resolution.** Through the ordinary `gameStore.catalog.cards[id].art`, exactly as
 `<Card>`/`StagingCanvas` do. Nothing combat-specific: `live/projection/projectCatalog.ts`'s

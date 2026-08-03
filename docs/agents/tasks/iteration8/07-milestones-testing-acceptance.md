@@ -97,6 +97,15 @@ something belonged in A and didn't land there.
 > now renders the same empty outline the viewer side does. The quoted acceptance line is still
 > exactly right for `redactable === true` (a real frame — part two) and is pinned that way in
 > `combatCardFace.test.ts`. See `combatCardFace.ts`'s own header for the full argument.
+>
+> > **CORRECTION (this task, maintainer clarification).** The line above — *"exactly right for
+> > `redactable === true`"* — is itself superseded. The maintainer: *"the player IS able to see if
+> > the opposite player has placed cards or not — they just cannot see the card's face."* A
+> > redactable opponent slot with `standard === null` now renders a BACK only when the event log
+> > (`live/combatCardPlacementLog.ts`) confirms a card is genuinely there (`combatCardFace()`'s new
+> > fifth parameter, `placed`); otherwise it is the same empty outline as an unplaced own-side slot,
+> > regardless of `redactable`. See doc 05 §3's own CORRECTION chain and `combatCardFace.ts`'s header
+> > for the full wire evidence and the corrected table.
 
 ### Stream D — Drag & drop
 

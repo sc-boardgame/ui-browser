@@ -270,6 +270,13 @@ friendly-side-only rather than universal.
 > renders the SAME empty outline the viewer side gets, on both sides symmetrically; the "always a
 > back" rule described here holds only when `redactable` is `true` (a real, wire-sourced frame — part
 > two, once `COMBAT_HOTSEAT` flips). See `combatCardFace.ts`'s own header for the full argument.
+>
+> > **CORRECTION (this task, maintainer clarification).** Narrowed once more: even when `redactable`
+> > is `true`, "nothing placed" now renders the same empty outline as the own side — a back is honest
+> > only when `live/combatCardPlacementLog.ts`'s event-log derivation confirms a card is genuinely in
+> > that slot. See doc 05 §3's own CORRECTION chain in `05-cards-modules-and-hands.md` and
+> > `combatCardFace.ts`'s header for the full argument; this paragraph's own rotation/geometry point
+> > is unaffected.
 
 **A third bug, found while fixing the reported one, that nobody had noticed or reported**:
 `sideHalfExtentX` added `CARD_W/2` to reach a reinforcement card's outer edge — correct for a

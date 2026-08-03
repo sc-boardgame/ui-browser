@@ -1022,23 +1022,39 @@ describe('CombatCardSlots — ⭐ B.6: redactable is sourced from useIsLiveMode(
     expect(isFilledCard(wrapper)).toBe(false)
   })
 
-  it('live mode (useIsLiveMode() true): the SAME opponent null standard renders a card BACK, not an empty outline', () => {
-    useConsoleStore.setState({ activeSeat: 'p-defender', mapLive: true })
+  // [This task] `standardCardPlacedEvent`/`tail`/`seedLiveTail` are declared further down this file
+  // (hoisted `function` declarations, callable here) — see `standardCardPlacedEvent`'s own doc
+  // comment for the wire evidence this fixture is built from.
+
+  it("⭐ live mode, NOTHING placed yet (empty event log): the opponent null standard renders an EMPTY outline — the maintainer's reported defect ('the left player's cards appear always placed'), fixed", () => {
+    useConsoleStore.setState({ activeSeat: 'p-defender', mapLive: true, eventTail: [] })
+    mount(table)
+    const wrapper = wrapperAt('opponent', 'standardCard')
+    expect(isEmptyOutline(wrapper)).toBe(true)
+    expect(isFilledCard(wrapper)).toBe(false)
+  })
+
+  it('live mode, the event log CONFIRMS a placement in this slot: the SAME opponent null standard renders a card BACK, not an empty outline', () => {
+    // 'opponent' screen side === ATTACKER by default (`battle()`'s own orientation, see this
+    // describe block's `sk` comment above). `seedLiveTail` (declared further down this file, hoisted)
+    // is used rather than a raw `useConsoleStore.setState({ eventTail: … })` because its own
+    // `LoggedEvent[]` cast is what makes a hand-built fixture object assignable to the real type.
+    seedLiveTail('p-defender', tail(standardCardPlacedEvent(0, 'ATTACKER')))
     mount(table)
     const wrapper = wrapperAt('opponent', 'standardCard')
     expect(isFilledCard(wrapper)).toBe(true) // CardMarker rendering a back — see this file's honesty-rule tests for the art
     expect(isEmptyOutline(wrapper)).toBe(false)
   })
 
-  it("live mode does not touch the local player's OWN side — a viewer's null standard is still an empty outline", () => {
-    useConsoleStore.setState({ activeSeat: 'p-defender', mapLive: true })
+  it("live mode does not touch the local player's OWN side — a viewer's null standard is still an empty outline, even while the log confirms the OPPONENT placed", () => {
+    seedLiveTail('p-defender', tail(standardCardPlacedEvent(0, 'ATTACKER')))
     mount(table)
     const wrapper = wrapperAt('viewer', 'standardCard')
     expect(isEmptyOutline(wrapper)).toBe(true)
   })
 
   it('leaving live mode again (mapLive false) reverts the SAME slot back to an empty outline — a live subscription, not a snapshot read once at mount', () => {
-    useConsoleStore.setState({ activeSeat: 'p-defender', mapLive: true })
+    seedLiveTail('p-defender', tail(standardCardPlacedEvent(0, 'ATTACKER')))
     mount(table)
     expect(isFilledCard(wrapperAt('opponent', 'standardCard'))).toBe(true)
 
@@ -1047,6 +1063,89 @@ describe('CombatCardSlots — ⭐ B.6: redactable is sourced from useIsLiveMode(
     })
     expect(isEmptyOutline(wrapperAt('opponent', 'standardCard'))).toBe(true)
   })
+
+  it('⭐ the placement log is a live subscription too: a placement event arriving AFTER mount flips an empty outline to a back', () => {
+    seedLiveTail('p-defender', tail())
+    mount(table)
+    expect(isEmptyOutline(wrapperAt('opponent', 'standardCard'))).toBe(true)
+
+    act(() => {
+      seedLiveTail('p-defender', tail(standardCardPlacedEvent(0, 'ATTACKER')))
+    })
+    expect(isFilledCard(wrapperAt('opponent', 'standardCard'))).toBe(true)
+  })
+})
+
+describe("CombatCardSlots — ⭐⭐⭐ [this task] the maintainer's report, reproduced and fixed: the answer no longer depends on `step` at all", () => {
+  // The maintainer: *"For some reason, the cards of the left player appear always placed."* The
+  // fixture bug that made this ALWAYS true was `redactable === true` unconditionally rendering
+  // 'back' for every null opponent slot, at every step, from the moment the battle opened
+  // (`EMPTY_COMBAT_STATE.step === 'ESTABLISH_SKIRMISHES'`, `combatStore.ts:110`) — long before
+  // `PLACE_COMBAT_CARDS` even runs. An earlier hypothesis this task considered (and discarded) was
+  // that the fix should be STEP-aware — "no back before PLACE_COMBAT_CARDS." The maintainer
+  // corrected that premise too: placement visibility has nothing to do with which step the battle is
+  // in, only with whether the event log has recorded a placement. These tests prove the fix is
+  // correctly step-INDEPENDENT: the same (nothing-placed ⇒ empty, something-placed ⇒ back) answer
+  // holds at every step the viewport builds, including `PLACE_COMBAT_CARDS` itself.
+  const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+  const sk: CombatSkirmish = {
+    attackerUnit: 'o-u0',
+    defenderUnit: 'v-u0',
+    supportingUnits: [],
+    attackerCards: placement(), // opponent: both null
+    defenderCards: placement(), // viewer (own): both null
+  }
+
+  beforeEach(() => {
+    useGameStore.setState({
+      players: [
+        player('p-attacker', '/assets/heroes/aldaris.png', 1),
+        player('p-defender', '/assets/heroes/arcturusmengsk.png', 0),
+      ],
+    })
+  })
+
+  function wrapperAt(side: 'viewer' | 'opponent', kind: 'standardCard' | 'reinforcementCard'): Element {
+    const slot = slotFor(table, 0, side, kind)
+    const found = groups().find((el) => {
+      const [x, , z] = floats(el.getAttribute('position'))
+      return Math.abs(x - slot.position[0]) < 1e-6 && Math.abs(z - slot.position[2]) < 1e-6
+    })
+    if (!found) throw new Error(`test fixture bug: no wrapper found at ${side} ${kind}`)
+    return found
+  }
+
+  it.each([
+    'PLACE_ORDER_TOKEN',
+    'START_OF_BATTLE_ABILITIES',
+    'DRAW_COMBAT_CARDS',
+    'ESTABLISH_SKIRMISHES',
+    'ASSIGN_SUPPORT',
+    'PLACE_COMBAT_CARDS',
+    'RESOLVE_SKIRMISHES',
+  ] as const)(
+    "⭐ live mode, nothing placed, step=%s: the opponent's unplaced slot renders EMPTY, not a back — the exact defect reported, at every step including PLACE_COMBAT_CARDS",
+    (step) => {
+      useCombatStore.setState(battle([sk], { step }))
+      useConsoleStore.setState({ activeSeat: 'p-defender', mapLive: true, eventTail: [] })
+      mount(table)
+      const wrapper = wrapperAt('opponent', 'standardCard')
+      expect(isEmptyOutline(wrapper)).toBe(true)
+      expect(isFilledCard(wrapper)).toBe(false)
+    },
+  )
+
+  it.each(['ESTABLISH_SKIRMISHES', 'ASSIGN_SUPPORT', 'PLACE_COMBAT_CARDS', 'RESOLVE_SKIRMISHES'] as const)(
+    'live mode, the log CONFIRMS a placement, step=%s: the opponent slot still renders a BACK — the honesty rule holds at every step too',
+    (step) => {
+      useCombatStore.setState(battle([sk], { step }))
+      seedLiveTail('p-defender', tail(standardCardPlacedEvent(0, 'ATTACKER')))
+      mount(table)
+      const wrapper = wrapperAt('opponent', 'standardCard')
+      expect(isFilledCard(wrapper)).toBe(true)
+      expect(isEmptyOutline(wrapper)).toBe(false)
+    },
+  )
 })
 
 describe('CombatCardSlots — ⭐ B.6: a row in resolvedRows renders no card slot of either kind, on either side (doc 02 §4.7)', () => {
@@ -1182,6 +1281,17 @@ function tail(...events: Record<string, unknown>[]) {
 
 function revealedEvent(skirmishIndex: number, attacker: unknown, defender: unknown) {
   return { '@kind': 'SkirmishCardsRevealed', skirmishIndex, attacker, defender }
+}
+
+/** [This task] `StandardCardPlaced`/`ReinforcementCardPlaced`, exactly as `OutboundJson` emits them
+ *  for a non-owning, non-faceUp viewer: `player`/`side`/`skirmishIndex`/`faceUp` all public, `card`
+ *  blanked to `null` — see `combatCardFace.ts`'s header CORRECTION and `combatCardPlacementLog.ts`'s
+ *  own header for the wire evidence this fixture is built from. */
+function standardCardPlacedEvent(skirmishIndex: number, side: 'ATTACKER' | 'DEFENDER') {
+  return { '@kind': 'StandardCardPlaced', player: 'p-x', side, skirmishIndex, card: null, faceUp: false }
+}
+function reinforcementCardPlacedEvent(skirmishIndex: number, side: 'ATTACKER' | 'DEFENDER') {
+  return { '@kind': 'ReinforcementCardPlaced', player: 'p-x', side, skirmishIndex, card: null, faceUp: false }
 }
 
 /** Live mode + a seeded event tail. `activeSeat` non-null and `mapLive` make `isLiveMode()` true —
@@ -1380,19 +1490,41 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: a SPECTATOR sees the revealed
     expect(groups().filter(isFilledCard)).toHaveLength(2)
   })
 
-  it('a spectator\'s UNREVEALED row is unchanged — still a back on both sides, never the art', () => {
-    seedLiveTail('p-spectator', tail()) // battle open, nothing revealed yet
+  it('a spectator\'s UNREVEALED-but-PLACED row is unchanged — still a back on both sides, never the art', () => {
+    // [This task] The log must confirm a placement for 'back' to be honest — seeded on all four
+    // slots (both sides' standard AND reinforcement) so the pre-existing "4 backs" shape still holds
+    // for a genuinely fully-placed-but-unrevealed row.
+    seedLiveTail(
+      'p-spectator',
+      tail(
+        standardCardPlacedEvent(0, 'ATTACKER'),
+        reinforcementCardPlacedEvent(0, 'ATTACKER'),
+        standardCardPlacedEvent(0, 'DEFENDER'),
+        reinforcementCardPlacedEvent(0, 'DEFENDER'),
+      ),
+    )
     useCombatStore.setState(spectatorState([]))
     const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
 
     mount(table)
 
-    // The honesty rule, untouched: `own === false` on both sides + redactable ⇒ 'back' everywhere.
+    // The honesty rule, narrowed but intact: `own === false` on both sides + redactable + placed ⇒
+    // 'back' everywhere.
     expect(groups().filter(isFilledCard)).toHaveLength(4)
     expect(loadSpy.mock.calls.some((c) => c[0] === cardBackArtFromHeroArt('/assets/heroes/aldaris.png'))).toBe(true)
     for (const id of [CARD_O1, CARD_V0]) {
       expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(id, 'x').art)).toBe(false)
     }
+  })
+
+  it('⭐⭐ [this task] a spectator\'s UNPLACED row (nothing on the event log either) renders EMPTY on both sides, not a back — the placed-aware fix applies symmetrically for a spectator', () => {
+    seedLiveTail('p-spectator', tail()) // battle open, nothing placed, nothing revealed
+    useCombatStore.setState(spectatorState([]))
+
+    mount(table)
+
+    expect(groups().filter(isFilledCard)).toHaveLength(0)
+    expect(groups().filter(isEmptyOutline)).toHaveLength(4)
   })
 })
 
@@ -1408,16 +1540,24 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: an UNRESOLVED row is UNCHANGE
     })
   })
 
-  it('⭐ a row with NO reveal event keeps every pre-existing face: hidden stays hidden, unplayed stays unplayed', () => {
-    // Row 1 is unresolved and unrevealed. Under a redactable (live) frame the opponent's null ids
-    // are AMBIGUOUS — 'back', never 'empty' — and the viewer's own null ids are unambiguously
-    // 'empty'. Row 0 IS revealed, in the same tail, at the same moment: the two must not bleed.
+  it('⭐ a row with NO reveal event keeps every pre-existing face: hidden stays hidden (when the log confirms a placement), unplayed stays unplayed', () => {
+    // Row 1 is unresolved and unrevealed, but its opponent side HAS a placement recorded on the
+    // event log ([This task]'s correction — a redacted null is 'back' only when the log confirms a
+    // card is genuinely there). The viewer's own null ids are unambiguously 'empty' regardless. Row
+    // 0 IS revealed, in the same tail, at the same moment: the two must not bleed.
     useCombatStore.setState(
       battle([resolvedSkirmish('o-u0', 'v-u0'), resolvedSkirmish('o-u1', 'v-u1')], {
         resolvedRows: [0],
       }),
     )
-    seedLiveTail('p-defender', tail(revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0))))
+    seedLiveTail(
+      'p-defender',
+      tail(
+        revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0)),
+        standardCardPlacedEvent(1, 'ATTACKER'),
+        reinforcementCardPlacedEvent(1, 'ATTACKER'),
+      ),
+    )
     const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
 
     mount(table)
@@ -1438,7 +1578,7 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: an UNRESOLVED row is UNCHANGE
       expect(isEmptyOutline(wrapper!), `row 1 viewer ${kind} must still be an empty outline`).toBe(true)
     }
 
-    // Row 1, opponent side: null id, not own, redactable ⇒ 'back' — the ambiguity is preserved.
+    // Row 1, opponent side: null id, not own, redactable, AND the log confirms a placement ⇒ 'back'.
     for (const kind of ['standardCard', 'reinforcementCard'] as const) {
       const wrapper = row1Wrapper('opponent', kind)
       expect(wrapper, `row 1 opponent ${kind} must still render`).toBeDefined()
@@ -1451,12 +1591,29 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: an UNRESOLVED row is UNCHANGE
     expect(o1Calls.length).toBeLessThanOrEqual(1)
   })
 
-  it('a row that is merely REDACTED is not treated as revealed — an empty tail changes nothing at all', () => {
+  it('⭐ a row that is merely REDACTED, with NOTHING placed either, is not treated as revealed — an empty tail changes nothing, and renders EMPTY on both sides', () => {
+    // [This task] Updated from the pre-correction expectation ("2 empty + 2 back"): this fixture's
+    // `resolvedSkirmish()` cards are all null and the tail records no placement anywhere, so there is
+    // genuinely nothing on either side — the honest render is 'empty' on both, not a back invented
+    // from redactability alone.
     useCombatStore.setState(battle([resolvedSkirmish('o-u0', 'v-u0')], { resolvedRows: [] }))
-    seedLiveTail('p-defender', tail()) // battle open, no reveal
+    seedLiveTail('p-defender', tail()) // battle open, no reveal, no placement
     mount(table)
-    // 4 slots for row 0 (2 empty own + 2 opponent backs) and 4 more for the absent row 1 → row 1
-    // has no skirmish, so nothing renders there.
+    // 4 slots for row 0 (2 own + 2 opponent, all empty) and 4 more for the absent row 1 → row 1 has
+    // no skirmish, so nothing renders there.
+    expect(groups()).toHaveLength(4)
+    expect(groups().filter(isEmptyOutline)).toHaveLength(4)
+    expect(groups().filter(isFilledCard)).toHaveLength(0)
+  })
+
+  it('⭐⭐ [this task] a row that IS redacted-and-placed (log confirms it) still renders backs on the opponent side — the honesty rule survives for a genuinely hidden card', () => {
+    useCombatStore.setState(battle([resolvedSkirmish('o-u0', 'v-u0')], { resolvedRows: [] }))
+    seedLiveTail(
+      'p-defender',
+      tail(standardCardPlacedEvent(0, 'ATTACKER'), reinforcementCardPlacedEvent(0, 'ATTACKER')),
+    )
+    mount(table)
+    // Opponent's two slots ('back'), viewer's own two slots (still 'empty' — own is unaffected).
     expect(groups()).toHaveLength(4)
     expect(groups().filter(isEmptyOutline)).toHaveLength(2)
     expect(groups().filter(isFilledCard)).toHaveLength(2)

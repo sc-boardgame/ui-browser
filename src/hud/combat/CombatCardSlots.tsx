@@ -15,15 +15,39 @@
  * | **Face-up** | `<CardMarker textureUrl={art} />` with the real face | the id resolves and either this is the viewer's side, or opponent's side with redactable, or not redactable with `faceUp` |
  * | **Hidden** | `<CardMarker textureUrl={cardBackArt} />` — a card **back** | opponent's side with null id when redactable, or opponent's side with resolved id and not `faceUp` when not redactable |
  *
+ * ## ⭐⭐⭐ CORRECTION (this task, maintainer clarification) — supersedes the table above and the
+ * ## honesty-rule section immediately below it; this is the current, accurate table
+ *
+ * The table above (and the honesty-rule paragraph under it) assumed a non-own `standard === null` on
+ * a redactable state is ALWAYS ambiguous between "not placed" and "placed but hidden," because
+ * `PlayerView.of` nulls a hidden id before `CombatState` ever reaches the client. The maintainer
+ * corrected that premise: *"the player IS able to see if the opposite player has placed cards or not
+ * — they just cannot see the card's face."* The ambiguity was never real: the event stream
+ * (`StandardCardPlaced`/`ReinforcementCardPlaced`/`CombatCardPlacedFromDeck`/`CombatCardUnplaced`,
+ * `engine/view/RedactedEvent.java:643-670`, `EventRedactor.java:215-229`) keeps `player`/`side`/
+ * `skirmishIndex`(/`slot`) unredacted for every viewer — only the card's own identity is
+ * conditionally blanked. So a viewer always knows WHETHER a card sits in a slot; only WHICH card is
+ * protected. See `combatCardFace.ts`'s own header CORRECTION for the full wire evidence and
+ * `live/combatCardPlacementLog.ts`'s header for the derivation this file now sources.
+ *
+ * | State | Renders | When |
+ * |---|---|---|
+ * | **Empty** | a dashed ground outline at the slot's footprint | `standard === null` and (this is the viewer's own side, or the state is not redactable, or (redactable and the event log has NOT recorded a placement in this slot)) |
+ * | **Face-up** | `<CardMarker textureUrl={art} />` with the real face | the id resolves and either this is the viewer's side, or opponent's side with redactable, or not redactable with `faceUp` |
+ * | **Hidden** | `<CardMarker textureUrl={cardBackArt} />` — a card **back** | opponent's side with null id when redactable AND the event log HAS recorded a placement in this slot, or opponent's side with resolved id and not `faceUp` when not redactable |
+ *
  * ## ⭐ The honesty rule (doc 05 §3, doc 01 §5) — pinned in `combatCardFace.test.ts`, exercised
- * ## end-to-end here in `CombatCardSlots.test.tsx`
+ * ## end-to-end here in `CombatCardSlots.test.tsx`; narrowed by the CORRECTION above
  *
  * `PlayerView.of`'s `withoutHiddenBattleCards` redacts a viewer's ids to `null` for every side they
- * cannot see. On a REDACTABLE (wire-sourced) state, a non-own side's `standard === null` is
- * **ambiguous** between *not yet placed* and *placed but hidden*, so rendering back is honest under
- * both readings. But a **resolved non-own id is the server's permission to show it**; rendering back
- * would hide that revelation. When a non-own side has a resolved id and the state is redactable,
- * render face-up.
+ * cannot see. Considered alone, a non-own `standard === null` on a REDACTABLE (wire-sourced) state
+ * looks ambiguous between *not yet placed* and *placed but hidden* — but the viewer is never limited
+ * to the id alone: `live/combatCardPlacementLog.ts`'s `useCurrentBattleCardPlacements()` answers the
+ * question directly from the event log, so the answer is 'empty' when the log says nothing is there
+ * and 'back' when it says something is, never a coin-flip between the two. A **resolved non-own id is
+ * still the server's permission to show it**, unaffected by any of this; rendering back for one would
+ * hide a revelation the server already made. When a non-own side has a resolved id and the state is
+ * redactable, render face-up, exactly as before.
  *
  * > **CORRECTION (Iteration 8, defect fix — "attacker combat cards are already placed for some
  * > reason").** That premise — the state MIGHT have been redacted — does not hold for the
@@ -292,6 +316,11 @@ import { useIsLiveMode } from '../../live/liveReact'
 // CORRECTION and `skirmishRevealLog.ts`'s own header for the hazard this import sits under.
 import { useCurrentBattleSkirmishReveals } from '../../live/skirmishRevealLog'
 import type { SkirmishReveal } from '../../live/skirmishRevealLog'
+// [This task] The placed-slot display path — READ ONLY, renderer-only, same shape as the reveal
+// path above. See this file's header CORRECTION and `combatCardPlacementLog.ts`'s own header for
+// the wire evidence and the hazard this import sits under.
+import { isCardPlaced, useCurrentBattleCardPlacements } from '../../live/combatCardPlacementLog'
+import type { EngineCardSlot } from '../../live/combatCardPlacementLog'
 import type {
   CombatBattleSide,
   CombatCardPlacement,
@@ -459,6 +488,23 @@ function revealedCardId(
 }
 
 /**
+ * [This task] The same engine-axis-to-screen-axis bridge `cardsBySide`/`revealedCardId` above apply,
+ * ported to `combatCardPlacementLog.ts`'s keying — its map is keyed on the ENGINE `CombatBattleSide`
+ * ('ATTACKER'/'DEFENDER'), exactly as the event log itself is, never on the screen's `CombatSide`.
+ */
+function engineSideFor(rightBattleSide: CombatBattleSide, side: CombatSide): CombatBattleSide {
+  if (side === 'viewer') return rightBattleSide
+  return rightBattleSide === 'ATTACKER' ? 'DEFENDER' : 'ATTACKER'
+}
+
+/** `CombatSlotKind`'s two card variants ('standardCard'/'reinforcementCard') to the event log's own
+ *  vocabulary ('STANDARD'/'REINFORCEMENT', `../ui-console/src/core/model/enums.ts:9`'s
+ *  `CombatCardSlot`) — a pure vocabulary translation, not a redaction/visibility decision. */
+function engineSlotFor(kind: 'standardCard' | 'reinforcementCard'): EngineCardSlot {
+  return kind === 'standardCard' ? 'STANDARD' : 'REINFORCEMENT'
+}
+
+/**
  * The H8 fix, in one place: an OUTER `<group>` carries `slot.position` (lifted by
  * `CARD_PLANE_LIFT`, item 6) and the in-plane `cardSpin(side)` rotation; `<CardMarker>` itself
  * receives NEITHER `position` NOR `rotationY` — both are this wrapper's job now. `onPointerOver`/
@@ -512,6 +558,10 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
   // textureUrl>` and nothing else — never `combatStore`, never `placement`, never
   // `combatCardFace()`, never `combatCardPreviewStore`. See this file's header CORRECTION.
   const reveals = useCurrentBattleSkirmishReveals()
+  // [This task] The placed-slot display path. READ ONLY: this map's booleans reach exactly one
+  // place — `combatCardFace()`'s `placed` parameter — and nothing else. See this file's header
+  // CORRECTION and `combatCardPlacementLog.ts`'s own header for the wire evidence and the hazard.
+  const cardPlacements = useCurrentBattleCardPlacements()
   // CORRECTION (spectators): resolved through `playerIdForSide`, not a raw `s.viewer` read — see
   // this file's header CORRECTION. Identical value to before for every participant.
   const viewerId = useCombatStore((s) => playerIdForSide(s, 'viewer'))
@@ -618,7 +668,16 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
         // 'viewer' slot, and only for a participant — `false` on BOTH slots for a spectator. See
         // this file's header CORRECTION for why this replaced a raw `slot.side === 'viewer'` check.
         const own = slot.side === 'viewer' && isParticipant
-        const face = combatCardFace(own, slotCardId, placement.faceUp, redactable)
+        // [This task] Whether the event log confirms a card sits in THIS exact slot, independent of
+        // `slotCardId` — the fact `combatCardFace()`'s `placed` parameter needs to tell "not placed"
+        // from "placed but redacted" honestly. See this file's header CORRECTION.
+        const placed = isCardPlaced(
+          cardPlacements,
+          slot.row,
+          engineSideFor(rightBattleSide, slot.side),
+          engineSlotFor(slot.kind),
+        )
+        const face = combatCardFace(own, slotCardId, placement.faceUp, redactable, placed)
 
         if (face === 'empty') {
           return <EmptyCardOutline key={slot.id} position={slot.position} side={slot.side} />
