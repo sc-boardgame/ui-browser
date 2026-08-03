@@ -629,3 +629,223 @@ describe('CombatStagingArea — a unit drafted into the pair draft disappears fr
     expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(2)
   })
 })
+
+// ── [hot-seat defect pass] The hot seat, driven end to end through this surface ────────────────
+//
+// APPEND-ONLY, own fixtures, nothing above this line touched.
+//
+// The maintainer's report was about **hot seating**: control switching "sometimes when it's not
+// supposed to and sometimes not when it's supposed to". The suites above prove the gate table
+// against six hand-authored `CombatState` literals — but a literal encodes the answer its author
+// expected. This block instead **drives** the store (`confirmPhase()`, the mock hot seat's only
+// flow control) through the whole six-turn sequence of doc 09 §1.3 and asks the rendered panels,
+// once per turn, "who may actually pick a unit up right now". That is the question the player asks,
+// and it is the one that was wrong.
+//
+// The fixture is `battle()`'s own (viewer === DEFENDER, attacker on the LEFT), which is what makes
+// four of the six turns belong to the non-viewer seat — the only arrangement in which "control
+// moves, handedness never does" is genuinely under test.
+
+import { actingBattleSide } from '../../state/combatModel'
+
+/** Which panels offer a drag right now, asked of the real rendered DOM. */
+function draggablePanels(): { viewer: boolean; opponent: boolean } {
+  const answer = { viewer: false, opponent: false }
+  for (const side of ['viewer', 'opponent'] as const) {
+    const startDrag = vi.fn()
+    mount(side, startDrag)
+    const tile = document.querySelector(`.hud-combat-staging--${side} .hud-staging-tile`)
+    if (tile) {
+      act(() => {
+        tile.dispatchEvent(
+          new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 3, clientY: 4 }),
+        )
+      })
+      answer[side] = startDrag.mock.calls.length > 0
+    }
+    act(() => root!.unmount())
+    root = null
+  }
+  return answer
+}
+
+describe('CombatStagingArea — the mock hot seat hands the panels over at exactly the right points', () => {
+  /** Both panels hold exactly one unit throughout, so "no drag" always means "refused", never
+   *  "nothing to drag" — the distinction the whole block turns on. */
+  function openDrivenBattle(): void {
+    useCombatStore.setState(
+      battle({
+        step: 'ESTABLISH_SKIRMISHES',
+        // The engine's own stale leftover from step 2 (doc 09 §1.2), shipped deliberately: turn 1
+        // and turn 6 are live negative controls inside this drive, not just in the model's tests.
+        awaiting: 'DEFENDER',
+        staging: { viewer: [V1.id], opponent: [O1.id] },
+      }),
+    )
+  }
+
+  const TURNS: {
+    label: string
+    step: CombatBattleStep
+    awaiting: CombatBattleSide | null
+    expected: { viewer: boolean; opponent: boolean }
+  }[] = [
+    // Turn 1: the attacker arranges BOTH front lines (BattleDecider.java:611/:702), so both panels
+    // are live even though only one seat is acting.
+    { label: 'turn 1 — attacker pairs both front lines', step: 'ESTABLISH_SKIRMISHES', awaiting: 'DEFENDER', expected: { viewer: true, opponent: true } },
+    // Turn 2: same seat, new step — the left panel keeps control and the right one must NOT gain it.
+    { label: 'turn 2 — attacker assigns his own supporters', step: 'ASSIGN_SUPPORT', awaiting: 'ATTACKER', expected: { viewer: false, opponent: true } },
+    // Turn 3: the one handover this surface can observe. BattleDecider.java:729 — a side may only
+    // ever assign its OWN units, so the panels swap outright rather than both opening.
+    { label: 'turn 3 — defender assigns his own supporters', step: 'ASSIGN_SUPPORT', awaiting: 'DEFENDER', expected: { viewer: true, opponent: false } },
+    // Turns 4-6 are not about units at all: no staging drag source on either side, whoever acts.
+    { label: 'turn 4 — attacker places cards', step: 'PLACE_COMBAT_CARDS', awaiting: 'ATTACKER', expected: { viewer: false, opponent: false } },
+    { label: 'turn 5 — defender places cards', step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER', expected: { viewer: false, opponent: false } },
+    { label: 'turn 6 — attacker resolves rows', step: 'RESOLVE_SKIRMISHES', awaiting: 'DEFENDER', expected: { viewer: false, opponent: false } },
+  ]
+
+  it('reaches all six turns in order by confirmPhase() alone — the mock hot seat has no other flow control', () => {
+    openDrivenBattle()
+    const walked: string[] = []
+    for (let i = 0; i < TURNS.length; i++) {
+      const s = useCombatStore.getState()
+      walked.push(`${s.step}/${s.awaiting}`)
+      act(() => useCombatStore.getState().confirmPhase())
+    }
+    expect(walked).toEqual(TURNS.map((t) => `${t.step}/${t.awaiting}`))
+  })
+
+  it('⭐ offers exactly the right panels at every one of the six turns, driven', () => {
+    openDrivenBattle()
+    const observed: { label: string; viewer: boolean; opponent: boolean }[] = []
+    for (const turn of TURNS) {
+      const s = useCombatStore.getState()
+      expect(`${s.step}/${s.awaiting}`).toBe(`${turn.step}/${turn.awaiting}`) // still in step
+      observed.push({ label: turn.label, ...draggablePanels() })
+      act(() => useCombatStore.getState().confirmPhase())
+    }
+    expect(observed).toEqual(TURNS.map((t) => ({ label: t.label, ...t.expected })))
+  })
+
+  it('⭐ does NOT hand the panels over between turns 1 and 2 — a step change is not a seat change', () => {
+    // ConfirmArrangement opens ASSIGN_SUPPORT awaiting the ATTACKER (BattleDecider.java:711) — the
+    // very side that just confirmed. The right (viewer/defender) panel must stay inert across that
+    // boundary; a rule that switches seats on every `step` change or every `confirmPhase()` lights
+    // it up here, which is the "switches when it's not supposed to" half of the report.
+    openDrivenBattle()
+    const seatBefore = actingBattleSide(useCombatStore.getState())
+    expect(seatBefore).toBe('ATTACKER')
+    // Turn 1 opens BOTH panels — the attacker arranges both front lines — so "did the seat move"
+    // cannot be read off the panels alone here; it is read off the acting side itself.
+    expect(draggablePanels()).toEqual({ viewer: true, opponent: true })
+
+    act(() => useCombatStore.getState().confirmPhase())
+
+    expect(useCombatStore.getState().step).toBe('ASSIGN_SUPPORT')
+    expect(useCombatStore.getState().awaiting).toBe('ATTACKER')
+    expect(actingBattleSide(useCombatStore.getState())).toBe(seatBefore) // the seat did NOT move
+    // The acting (left) panel stays open across the step boundary; the right one closes because the
+    // RULE narrowed (a side may assign only its own units, BattleDecider.java:729), not because
+    // control changed hands.
+    expect(draggablePanels()).toEqual({ viewer: false, opponent: true })
+  })
+
+  it('⭐ DOES hand them over between turns 2 and 3 — one confirm, and the seat swaps', () => {
+    openDrivenBattle()
+    act(() => useCombatStore.getState().confirmPhase()) // -> turn 2, attacker's support
+    expect(draggablePanels()).toEqual({ viewer: false, opponent: true })
+    act(() => useCombatStore.getState().confirmPhase()) // -> turn 3, defender's support
+    expect(draggablePanels()).toEqual({ viewer: true, opponent: false })
+  })
+
+  it('the non-acting panel is inert but NOT dimmed at every turn — it is live information, not a greyed-out affordance', () => {
+    openDrivenBattle()
+    for (const turn of TURNS) {
+      for (const side of ['viewer', 'opponent'] as const) {
+        mount(side)
+        const panel = document.querySelector(`.hud-combat-staging--${side}`) as HTMLElement
+        const tile = document.querySelector(`.hud-combat-staging--${side} .hud-staging-tile`) as HTMLElement
+        expect(tile, `${turn.label}/${side}: the tile must still render`).not.toBeNull()
+        expect(panel.className).not.toMatch(/disabled/i)
+        expect(tile.className).not.toMatch(/disabled/i)
+        expect(tile.getAttribute('aria-disabled')).toBeNull()
+        // The opt-in draggable modifier is the ONLY thing that tracks the phase.
+        expect(tile.className.includes('--draggable')).toBe(turn.expected[side])
+        act(() => root!.unmount())
+        root = null
+      }
+      act(() => useCombatStore.getState().confirmPhase())
+    }
+  })
+
+  it('the dragged unit is still filtered from its own tile mid-drag, on whichever panel is acting', () => {
+    // The X.1 contract, re-checked against DRIVEN state at the turn where the LEFT panel is the
+    // acting one — the case a viewer-only fixture cannot reach.
+    openDrivenBattle()
+    act(() => useCombatStore.getState().confirmPhase()) // turn 2: the opponent (attacker) panel acts
+    useCombatDragStore.setState({
+      dragging: true,
+      payload: { kind: 'combatUnit', unitId: O1.id, from: { kind: 'staging' }, unitDefId: O1.unitDefId, color: '#fff' },
+      hoveredSlotId: null,
+    })
+    mount('opponent')
+    expect(document.querySelectorAll('.hud-combat-staging--opponent .hud-staging-tile').length).toBe(0)
+  })
+
+  it('a spectator gets no panel at any of the six driven turns', () => {
+    openDrivenBattle()
+    useCombatStore.setState({ viewer: 'p-spectator' })
+    for (const turn of TURNS) {
+      expect(draggablePanels(), turn.label).toEqual({ viewer: false, opponent: false })
+      act(() => useCombatStore.getState().confirmPhase())
+    }
+  })
+})
+
+describe('CombatStagingArea — the steps outside the six-turn sequence never open a panel', () => {
+  // The other half of the fix (`combatModel.ts`'s nine-step table): `actingBattleSide` now names a
+  // real side at START_OF_BATTLE_ABILITIES and RESOLVE_RETREATS, where it used to answer `null`.
+  // That is correct for the status line and the Pass/Retreat affordances — and it must NOT leak a
+  // unit-drag affordance into steps that are not about units. `canDragUnit`'s own `default:` arm is
+  // what holds that line; this is the surface-level proof that it does.
+  it.each([
+    ['PLACE_ORDER_TOKEN', null],
+    ['START_OF_BATTLE_ABILITIES', 'ATTACKER'],
+    ['START_OF_BATTLE_ABILITIES', 'DEFENDER'],
+    ['DRAW_COMBAT_CARDS', null],
+    ['RESOLVE_SPLASH_DAMAGE', 'DEFENDER'],
+    ['RESOLVE_RETREATS', 'DEFENDER'],
+  ] as [CombatBattleStep, CombatBattleSide | null][])(
+    'step %s (awaiting %s): neither panel is a drag source, though both still render their units',
+    (step, awaiting) => {
+      useCombatStore.setState(
+        battle({ step, awaiting, staging: { viewer: [V1.id], opponent: [O1.id] } }),
+      )
+      expect(draggablePanels()).toEqual({ viewer: false, opponent: false })
+      mount('viewer')
+      expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(1)
+    },
+  )
+
+  it('a step-7 frame with a pending decision opens no panel either — the row is mid-resolution', () => {
+    // `actingBattleSide` withdraws the attacker's turn while `pending` names an open
+    // SkirmishResolution (BattleDecider.java:1190). Units were already ungated at step 7, so this
+    // pins that the new arm does not accidentally invert anything here.
+    useCombatStore.setState(
+      battle({
+        step: 'RESOLVE_SKIRMISHES',
+        awaiting: 'DEFENDER',
+        staging: { viewer: [V1.id], opponent: [O1.id] },
+        pending: {
+          '@kind': 'SkirmishResolution',
+          skirmishIndex: 0,
+          awaitingCancelReplacement: [],
+          awaitingTargetChoice: ['DEFENDER'],
+          awaitingCloakWithdrawal: {},
+          awaitingEndOfDestroyChoice: null,
+        },
+      }),
+    )
+    expect(draggablePanels()).toEqual({ viewer: false, opponent: false })
+  })
+})

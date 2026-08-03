@@ -29,9 +29,19 @@
  *     as "nothing but its own types and `cardGeometry.ts`'s `CARD_ASPECT` — no THREE, no React, no
  *     store", and a `CombatState` reader would break that on both counts.
  *  4. **Wave 2 — the phase model.** `actingBattleSide`/`actingSide` resolve `step` + `awaiting`
- *     into "who acts now" (doc 09 §3.1); `canAct` folds in the hot-seat seam (doc 09 §2.4);
- *     `canDragUnit`/`canDropUnitOn` are doc 09 §3.3's unit gate table, as pure predicates —
+ *     (+ `pending`) into "who acts now" (doc 09 §3.1); `canAct` folds in the hot-seat seam (doc 09
+ *     §2.4); `canDragUnit`/`canDropUnitOn` are doc 09 §3.3's unit gate table, as pure predicates —
  *     `combatDrop.ts` (F.4) consumes them and does not re-derive the table.
+ *
+ * > **CORRECTION (hot-seat defect pass) — the phase model answers ONE of two questions.** The
+ * > maintainer reported the combat UI *"switches sometimes when it's not supposed to and sometimes
+ * > it doesn't switch when it's supposed to"*. `actingBattleSide` covered only four of the engine's
+ * > nine `BattleStep`s and was wrong at three of them; its full nine-step table, every row cited to
+ * > `rulesEngine`, now lives in its own header, together with the split it exists on one side of:
+ * > **"whose turn is it to advance the flow"** (this module — a scalar; what the mock hot seat runs
+ * > on, since there is no server) versus **"may I issue this particular command right now"** (the
+ * > server's `legal` list — a set, per command, and routinely true for *both* sides at once during
+ * > step 7). Read that table before adding any consumer of `canAct`.
  *  5. **The interaction-gating pass — `isSpectator`.** The maintainer ask *"the combat UI should also
  *     be accessible by players not participating in the battle; they should not be able to interact
  *     with anything"*. `isSpectator` is the ONE predicate that answers "is this viewer a
@@ -254,45 +264,141 @@ function screenSideOfOwner(s: CombatState, owner: string): CombatSide | null {
 }
 
 /**
- * Doc 09 §3.1 — who acts now, on the engine's own ATTACKER/DEFENDER axis. A **port** of the
- * engine's own per-step actor checks (README D4 amended, doc 09 §4.2), ported verbatim from
- * `state/combatModel.ts`'s own design doc rather than re-derived:
+ * **Is a skirmish currently mid-resolution?** Internal to the phase model — the one fact that turns
+ * `RESOLVE_SKIRMISHES` from "the attacker's turn" into "nobody's turn, a decision is owed".
  *
- * ```
- * ESTABLISH_SKIRMISHES / RESOLVE_SKIRMISHES: ATTACKER only. `awaiting` is not consulted —
- *   `decidePairSkirmish` BattleDecider.java:611, `decideUnpairSkirmish` :674,
- *   `decideConfirmArrangement` :702, `decideResolveSkirmish` :1186 all compare against
- *   `frame.attacker()` directly, never `frame.awaiting()`.
- * ASSIGN_SUPPORT / PLACE_COMBAT_CARDS: `awaiting`, via the shared `currentAwaitedStep` gate
- *   (BattleDecider.java:2623-2641).
- * ```
+ * `frame.pending` is `Optional<PendingBattleDecision>` with exactly two variants
+ * (`PendingBattleDecision.java:24` — `permits SkirmishResolution, Retreat`); this reads the
+ * `SkirmishResolution` one, which the engine sets the moment `ResolveSkirmish` opens a row and
+ * clears when every sub-decision of that row is answered. It is a **field read, not a rule** — no
+ * facet is interpreted here, precisely because interpreting them is the *command* question this
+ * module deliberately does not answer (see `actingBattleSide`'s header, "the two questions").
  *
- * ### ⚠⚠ Why `awaiting` is NOT read for the first and last of the four steps
+ * Optional/absent (`pending === undefined`, every mock fixture — `combatStore.ts` never assigns the
+ * field) reads as "nothing pending", which is what keeps the mock hot seat byte-identical.
+ */
+function skirmishResolutionPending(s: CombatState): boolean {
+  return s.pending?.['@kind'] === 'SkirmishResolution'
+}
+
+/**
+ * Doc 09 §3.1 — **whose turn is it to advance the flow**, on the engine's own ATTACKER/DEFENDER
+ * axis. A **port** of the engine's own per-step actor checks (README D4 amended, doc 09 §4.2).
  *
- * `applyBattleStepAdvanced` (`BattleApplier.java:53-59`) advances `step` and never clears
- * `awaiting`, and **no** `Event.BattleSideAwaited` is ever emitted on entry to
- * `ESTABLISH_SKIRMISHES` or `RESOLVE_SKIRMISHES` — the complete emission list is
- * `BattleDecider.java:110, 398, 711, 796, 805, 1154`, none of which is on those two paths. So the
- * stored field is **stale** throughout both steps (left over from whatever step last set it), and
- * the engine gets away with it only because those two steps' own commands never read it (they
- * compare `frame.attacker()` directly instead, as cited above). Reading `awaiting` here for those
- * two steps would surface the wrong actor to the player. `EXAMPLE_BATTLE` (F.3) deliberately ships
- * the stale `awaiting: 'DEFENDER'` at `ESTABLISH_SKIRMISHES` as a live negative control — see
- * `combatModel.test.ts`'s "stale awaiting" describe block.
+ * ## ⚠⚠ The two questions — this function answers only the first
  *
- * Returns `null` when no side is currently acting (a step outside the four this viewport builds).
+ * > **CORRECTION (hot-seat defect pass).** The maintainer reported that the combat UI *"switches
+ * > sometimes when it's not supposed to and sometimes it doesn't switch when it's supposed to"*.
+ * > The investigation found that **three separate milestones had each independently routed around
+ * > this function** — `CombatChoiceOverlay.tsx` gates on `isSpectator` rather than `canAct`,
+ * > `CombatCommands.tsx` read `CombatState.awaiting` directly for step 2, and `combatDrop.ts`'s
+ * > `combatCardPlacementSide` reads `pending.awaitingCancelReplacement` explicitly *"never on
+ * > `actingSide`"*. Three consumers bypassing one helper is the tell that the helper was modelling
+ * > the wrong thing. It was — but only half wrong, and the half matters:
+ * >
+ * > | | **"Whose turn is it to advance the flow?"** | **"May I issue *this* command right now?"** |
+ * > |---|---|---|
+ * > | Shape | one side, or nobody — a scalar | a **set**, per command; both sides at once is normal |
+ * > | Answered by | `step` + `awaiting` + `pending`, i.e. **this function** | the server's `legal` list, per command |
+ * > | Where it binds | steps 2, 4, 5, 6, the open of 7, and 9 | the pending facets of 7, all of 8 |
+ * > | Who needs it | the **mock hot seat** (there is no server), the status line, the turn-scoped drag/drop gates | every chooser, every replacement, every splash casualty |
+ * >
+ * > The split is real, and it is why the three bypasses exist. **Two of them are correct and stay**
+ * > (they ask the command question, which this function structurally cannot answer — a
+ * > `CombatBattleSide | null` cannot say "both sides owe a cloak withdrawal", and
+ * > `PendingBattleDecision.java:14-22` says that state is routine). What was actually *broken* is
+ * > that this function got the **turn** question wrong at three of the nine steps, and those are
+ * > fixed below: steps 2 and 9 returned `null` where a single side genuinely owes the flow ("doesn't
+ * > switch when it's supposed to"), and step 7 returned `ATTACKER` unconditionally, including while
+ * > the engine itself refuses every `ResolveSkirmish` because a decision is open ("switches when
+ * > it's not supposed to").
+ *
+ * ## The nine steps, every row cited to `rulesEngine` HEAD
+ *
+ * `BattleStep.java:10-26` declares exactly nine, in this order. Paths below are
+ * `rulesEngine/src/main/java/engine/`.
+ *
+ * | # | `BattleStep` | Who the ENGINE lets act | This function |
+ * |---|---|---|---|
+ * | 1 | `PLACE_ORDER_TOKEN` | **nobody** — transient. `BattleApplier.java:45-47` pushes the frame at this step and `reduce/decider/BattleDecider.java:109` advances out of it in the *same* event list; no decider guards on it. | `null` |
+ * | 2 | `START_OF_BATTLE_ABILITIES` | **one side at a time, attacker then defender**, via `awaiting`. All five step-2 deciders route through `currentAwaitedStep` (`BattleDecider.java:127`, `:179`, `:238`, `:262`, `:307`). | `s.awaiting` ✅ **fixed** |
+ * | 3 | `DRAW_COMBAT_CARDS` | **nobody** — transient. `drawCombatCardsForBattle` (`:454`) emits both draws and `BattleStepAdvanced(ESTABLISH_SKIRMISHES)` (`:472`) in one list. | `null` |
+ * | 4 | `ESTABLISH_SKIRMISHES` | **ATTACKER only**, compared against `frame.attacker()` directly — `decidePairSkirmish` `:611`, `decideUnpairSkirmish` `:674`, `decideConfirmArrangement` `:702`. `awaiting` is **stale** here (see below). | `'ATTACKER'` |
+ * | 5 | `ASSIGN_SUPPORT` | **attacker, then defender**, via `awaiting` — `:722-723`, `:757-758`, `:782-783`, opened `:711`, flipped `:796`, closed `:802-805`. | `s.awaiting` |
+ * | 6 | `PLACE_COMBAT_CARDS` | **first placer, then the other**, via `awaiting`; first = `frame.mustPlayCardsFirstFaceUp().orElse(ATTACKER)` (`:802`, mirrored at `:1150-1154`). | `s.awaiting` |
+ * | 7 | `RESOLVE_SKIRMISHES` | **ATTACKER to open a row — but only while no row is open.** `decideResolveSkirmish` `:1184` compares `frame.attacker()`, and `:1190` refuses outright when `frame.resolvingSkirmish().isPresent()` (`LegalCommandGenerator.java:1476` withholds it identically). While a row *is* open the actor is per-command and may be **both** sides — `awaitingTargetChoice` `:1271`, `awaitingCancelReplacement` `:2687`, `awaitingCloakWithdrawal` `:2461`, `awaitingEndOfDestroyChoice` `:2132-2135`. `awaiting` is **stale** here. | `'ATTACKER'`, or `null` while a `SkirmishResolution` is pending ✅ **fixed** |
+ * | 8 | `RESOLVE_SPLASH_DAMAGE` | **whichever player the next splash entry affects** — `decideChooseSplashCasualty` `:580-581`, `BattleQuery.affectedPlayer`. Not `awaiting`, not `attacker`; a per-command question with no turn behind it. | `null`, **deliberately** — see below |
+ * | 9 | `RESOLVE_RETREATS` | **the side named by `pendingRetreat()`** — `decideRetreat` `:2366-2367` resolves `pending.side()` to a `PlayerId` and compares. A scalar, and it is on the frame. | `pending.side` ✅ **fixed** |
+ *
+ * **Why step 8 stays `null` and is not a fourth fix.** The actor there is `BattleQuery
+ * .affectedPlayer(frame, nextSplashEntry)`, which walks the battle-scoped `triggeredSplash` queue in
+ * priority order and attributes an entry back through `Skirmish.splashTriggeredBy`. Porting that
+ * would be a fifth derived quantity — and this module's own header rule is *"a port without a
+ * citation is a rulebook"*, whose point is that ports are cheap only when they are one-liners over
+ * fields. It is not one, it has no turn semantics to fold into a `CombatBattleSide | null`, and the
+ * only consumer that needs it (`CombatChoiceOverlay.tsx`) already asks `legal`, which is the
+ * authoritative answer in the only mode where step 8 is reachable at all. **Left as the command
+ * question**, on purpose, and pinned by a test that says so.
+ *
+ * ### ⚠⚠ Why `awaiting` is NOT read at steps 4 and 7 — unchanged, and still load-bearing
+ *
+ * `applyBattleStepAdvanced` (`BattleApplier.java:57-59`) advances `step` and never clears
+ * `awaiting` (`Frame.withStep`, `Frame.java:385-389`, copies it verbatim; there is no
+ * `withAwaiting(empty())` call anywhere in `src/main/java`), and **no** `Event.BattleSideAwaited` is
+ * ever emitted on entry to `ESTABLISH_SKIRMISHES` or `RESOLVE_SKIRMISHES` — the complete emission
+ * list is `BattleDecider.java:110, 398, 711, 796, 805, 1154`, none of which is on those two paths.
+ * So the stored field is **stale** throughout both steps (left over from whatever step last set it),
+ * and the engine gets away with it only because those two steps' own commands never read it.
+ * `EXAMPLE_BATTLE` (F.3) deliberately ships the stale `awaiting: 'DEFENDER'` at
+ * `ESTABLISH_SKIRMISHES` as a live negative control — see `combatModel.test.ts`'s "stale awaiting"
+ * describe block, which pins that a naive `return s.awaiting` disagrees on exactly 2 of the 6 turns.
+ *
+ * **Step 2 is the mirror image and the reason it was wrong.** `awaiting` is *fresh* there: both
+ * emissions that can set it during step 2 are on step 2's own path (`:110` opens the battle awaiting
+ * the ATTACKER; `:398` hands to the DEFENDER when the attacker acts), and `closeStartOfBattleTurn`
+ * only leaves the step on the defender's act (`:402`). Returning `null` there — as the `default:`
+ * arm used to — modelled a two-sided handover as "nobody is acting", which is exactly the
+ * *"doesn't switch when it's supposed to"* half of the report.
+ *
+ * Returns `null` when no side owes the flow: the two transient steps, step 8, an unopened step 9,
+ * and step 7 while a decision is pending.
  */
 export function actingBattleSide(s: CombatState): CombatBattleSide | null {
   switch (s.step) {
+    case 'PLACE_ORDER_TOKEN':
+      return null // transient — BattleApplier.java:45-47 in, BattleDecider.java:109 straight out
+    case 'START_OF_BATTLE_ABILITIES':
+      // FRESH here, unlike steps 4/7: both emissions are on this step's own path (BattleDecider
+      // .java:110 opens awaiting ATTACKER, :398 hands to DEFENDER), and every step-2 decider gates
+      // through currentAwaitedStep (:127, :179, :238, :262, :307).
+      return s.awaiting
+    case 'DRAW_COMBAT_CARDS':
+      return null // transient — BattleDecider.java:454-472 draws and advances in one event list
     case 'ESTABLISH_SKIRMISHES':
       return 'ATTACKER' // BattleDecider.java:611 / :674 / :702 — frame.attacker(), not awaiting
     case 'ASSIGN_SUPPORT':
     case 'PLACE_COMBAT_CARDS':
       return s.awaiting // BattleDecider.java:2623-2641 — currentAwaitedStep reads awaiting here
     case 'RESOLVE_SKIRMISHES':
-      return 'ATTACKER' // BattleDecider.java:1186 — frame.attacker(), not awaiting
-    default:
+      // BattleDecider.java:1184 — frame.attacker(), not awaiting — but ONLY while no row is open:
+      // :1190 refuses ResolveSkirmish outright when frame.resolvingSkirmish().isPresent(), and
+      // LegalCommandGenerator.java:1476 withholds it for the same reason. While a row IS open the
+      // outstanding decisions are per-command and can be owed by BOTH sides at once
+      // (PendingBattleDecision.java:14-22) — no scalar can say that, so this says "nobody's turn"
+      // and the affordances for those decisions ask `legal` instead.
+      return skirmishResolutionPending(s) ? null : 'ATTACKER'
+    case 'RESOLVE_SPLASH_DAMAGE':
+      // Deliberately null: the actor is BattleQuery.affectedPlayer (BattleDecider.java:580-581), a
+      // per-command question with no turn behind it. See this function's header for why it is not
+      // ported here.
       return null
+    case 'RESOLVE_RETREATS': {
+      // BattleDecider.java:2366-2367 — pendingRetreat().side() resolved to a PlayerId. A field
+      // read, and a genuine scalar turn: exactly one side owes the retreat. `null` before the
+      // obligation exists (BattleDecider.java:513-515 auto-concludes an empty one).
+      const pending = s.pending
+      return pending && pending['@kind'] === 'Retreat' ? pending.side : null
+    }
   }
 }
 
@@ -300,6 +406,10 @@ export function actingBattleSide(s: CombatState): CombatBattleSide | null {
  * The same answer on the SCREEN axis (README D3) — folds `actingBattleSide` through the same
  * `viewerBattleSide(s) ?? 'ATTACKER'` spectator rule `sideOfUnit`/`playerIdForSide` already use, so
  * all three agree by construction (doc 09 §3.1). `null` when no side acts.
+ *
+ * Inherits `actingBattleSide`'s scope exactly: this is the **turn** question. A surface whose
+ * affordance answers a *pending* decision (a chooser, a Cancel-replacement, a splash casualty) must
+ * not gate on this — see that function's "the two questions" table.
  */
 export function actingSide(s: CombatState): CombatSide | null {
   const battleSide = actingBattleSide(s)
@@ -330,6 +440,19 @@ export function actingSide(s: CombatState): CombatSide | null {
  * > Verified inert for the mock-mode hot seat: there the local viewer is always seeded as a real
  * > participant (`EXAMPLE_BATTLE`'s defender), so `isSpectator` is `false` and this branch never
  * > fires — `COMBAT_HOTSEAT || side === 'viewer'` runs exactly as before.
+ *
+ * > **CORRECTION (hot-seat defect pass) — what `actingBattleSide`'s three new arms buy this
+ * > function, and what they deliberately do not.** `canAct` is now *correct* at two more steps for
+ * > free: **step 2** (both sides pass in turn, `awaiting` is fresh) and **step 9** (the retreating
+ * > side is named on the frame). A consumer that owes an affordance at either may now gate on
+ * > `canAct` rather than reading `CombatState.awaiting`/`pending.side` itself.
+ * >
+ * > It is still **not** the gate for a *pending-decision* affordance — steps 7-with-a-row-open and
+ * > 8. `canAct` short-circuits on `actingSide(s) !== side`, and `actingBattleSide` now answers
+ * > `null` for both (before this pass step 7 answered `'ATTACKER'`, which was worse: it *granted*
+ * > the wrong seat rather than merely withholding). Those affordances ask the server's `legal` list
+ * > and gate locally on `isSpectator` alone — `CombatChoiceOverlay.tsx` and `CombatRetreatPrompt
+ * > .tsx` both do exactly that, and both are correct. See `actingBattleSide`'s "the two questions".
  */
 export function canAct(s: CombatState, side: CombatSide): boolean {
   if (actingSide(s) !== side) return false
