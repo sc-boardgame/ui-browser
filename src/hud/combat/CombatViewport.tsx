@@ -102,6 +102,44 @@
  * **Anything that closes or suppresses this viewport while a retreat is owed re-opens that hole.**
  * The map drag is untouched and remains the path for a player who dismissed the viewport by hand.
  *
+ * ## ⚠⚠⚠ THE HIDE MECHANISM (this task) — the map opens, and `open` never passes through `false`
+ *
+ * The maintainer's ask: *"'Choose where to retreat' should open the map instead of selectable
+ * buttons."* The paragraph immediately above is why that cannot mean CLOSING this viewport. It does
+ * not have to: **a viewport can get out of the way without going away.**
+ *
+ * While `retreatDestinationPickActive()` is `true` — armed by the prompt's button, cleared by the
+ * map click, by Cancel/Escape, or by the offer disappearing — this component renders **exactly the
+ * same tree**, with two additions and nothing removed:
+ *
+ *  1. `hud-combat-modal--picking` on the modal panel. That class (`CombatViewport.css` §4) is the
+ *     whole of the hiding: `visibility: hidden` on `.hud-combat` and `pointer-events: none` on the
+ *     panel, i.e. the shipped `.hud-modal--placement-drag` recipe (`Modal.css`) applied for a second
+ *     reason. `visibility: hidden` is the load-bearing half — it makes every descendant
+ *     un-hit-testable **regardless of its own `pointer-events: auto`**, which matters because
+ *     `.hud-combat__retreat`, `.hud-combat__commands` and every band's content re-enable exactly
+ *     that. The pop layer itself is already `pointer-events: none` (`PopLayer.css`) and `.hud-modal`
+ *     is the only thing in it that re-enables input, so with the panel neutralised the map canvas
+ *     beneath receives pointer events normally. Nothing unmounts: no canvas teardown, no OBJ/texture
+ *     rebuild, no lost camera — the same reason this file's exit-path section gives for never
+ *     unmounting `<MapViewport>`.
+ *  2. `<CombatRetreatPickBar/>`, a sibling of `.hud-combat` rather than a child of it — the one
+ *     thing that must stay visible and clickable while everything else is hidden, because it carries
+ *     Cancel.
+ *
+ * **What is deliberately NOT done: `combatStore.close()`, `open: false`, unmounting `<Modal>`,
+ * gating this component, or teaching `useCombatLifecycle` about retreats.** `open` is `true` on the
+ * way in, `true` throughout, and `true` when the retreat's own response concludes the battle — so
+ * the latch above fires exactly as it does for any other ending, and the concluded banner appears
+ * over the final position the instant the pick resolves. `CombatViewport.test.tsx` asserts that
+ * directly (`open === true` *while hidden*, then the latch across the concluding reseed), because
+ * it is the single fact the whole design rests on.
+ *
+ * Two smaller consequences, both deliberate: `dismissOnEscape` is `false` while a pick runs (the
+ * pick bar owns Escape — cancelling a pick must never be able to close the window the battle is
+ * about to conclude in), and an effect below calls `endRetreatDestinationPick()` whenever the pick
+ * has gone inactive underneath an arm, so a pick can never outlive the offer it was aiming at.
+ *
  * **Z-index:** `Modal` portals into the shared `z-hud-pop` layer; the viewport uses
  * `--z-pop-raised` (applied via the `hud-combat-modal` class in `CombatViewport.css`, since `Modal`
  * has no z-index prop of its own). Two consequences, both deliberate: `<ConfirmModal/>`
@@ -117,7 +155,7 @@
  * `<MapViewport>` while combat is open to save a render loop — that loses the map camera position
  * and pays a real teardown/rebuild cost (OBJ caches, textures).
  */
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { Modal } from '../common/Modal'
 import { useCombatStore } from '../../state/combatStore'
 import { combatLayoutInput } from '../../state/combatModel'
@@ -126,13 +164,20 @@ import { CombatChrome } from './CombatChrome'
 import { CombatDragProvider } from './CombatDragContext'
 // [Iteration 10, milestone R.1] The Step-9 retreat handoff — see that file's header, and this
 // file's own "the retreat handoff" section below.
-import { CombatRetreatPrompt } from './CombatRetreatPrompt'
+import { CombatRetreatPrompt, CombatRetreatPickBar } from './CombatRetreatPrompt'
 import { COMBAT_PLACEMENT, combatBandVars } from './combatLayout'
 import { combatSlots, combatCameraDistance, combatPanLimit } from './combatSceneLayout'
 import type { CombatLayoutInput, CombatSlotTable } from './combatTypes'
 // [Iteration 9, milestone E.1, doc 02 §E.2] The live observer — see this file's header for why it
 // is mounted here, unconditionally, and why it must run while the viewport is closed.
-import { useCombatLifecycle } from '../../live/liveReact'
+import { useCombatLifecycle, useLiveLegalSeq } from '../../live/liveReact'
+// [This task] The destination-pick flag — see the header's "THE HIDE MECHANISM". Read-only here:
+// this component never arms a pick, it only reacts to one (and disarms a stale one, below).
+import {
+  endRetreatDestinationPick,
+  retreatDestinationPickActive,
+  subscribeRetreatDestinationPick,
+} from '../../live/liveGestures'
 import './CombatViewport.css'
 
 /** The closed-viewport placeholder table — never fed to `combatSlots` (see the header's "why the
@@ -179,6 +224,28 @@ export function CombatViewport() {
   const { open, close } = combat
   const aspect = useViewportAspect()
 
+  // [This task] Is a retreat destination being picked on the map right now? See the header's "THE
+  // HIDE MECHANISM". Read through `useSyncExternalStore` (the flag lives in `live/liveGestures.ts`
+  // because BOTH this component and `scene/map/RetreatDestinationMarkers` must see it), plus
+  // `useLiveLegalSeq()` because the snapshot's second half is the legal cache — the reseed that
+  // concludes the battle empties it, and that is what un-hides this viewport over the final
+  // position without anyone having to click anything.
+  useLiveLegalSeq()
+  const pickingDestination = useSyncExternalStore(
+    subscribeRetreatDestinationPick,
+    retreatDestinationPickActive,
+    retreatDestinationPickActive,
+  )
+
+  // The reconciling disarm. `retreatDestinationPickActive()` is deliberately PURE (`armed && legal
+  // still offers a retreat`), so when the offer disappears the snapshot goes `false` while the flag
+  // is still armed. Clearing it here — in an effect, never inside the snapshot — is what stops the
+  // NEXT battle's viewport from opening pre-hidden. A no-op whenever nothing is armed, and it runs
+  // above the `if (!open) return null` below for the same reason `useCombatLifecycle` does.
+  useEffect(() => {
+    if (!pickingDestination) endRetreatDestinationPick()
+  }, [pickingDestination])
+
   // Doc 03 §3's `CombatLayoutInput` — rowCount plus each side's supporter count per row. Built from
   // `combatModel.combatLayoutInput` (consolidated post-playtest onto A.1's `supportersBySide`) in a
   // `useMemo`, never in a selector — it allocates, which is fine here and would NOT be fine read
@@ -207,8 +274,14 @@ export function CombatViewport() {
       ariaLabel="Combat"
       placement={COMBAT_PLACEMENT}
       dismissOnClickAway={false}
-      dismissOnEscape={true}
-      className="hud-combat-modal"
+      // [This task] Escape belongs to the pick bar while a destination pick runs — cancelling a
+      // pick must never close the window the battle is about to conclude in (see the header).
+      dismissOnEscape={!pickingDestination}
+      // [This task] The hide, and the whole of it: `--picking` is `visibility: hidden` on
+      // `.hud-combat` + `pointer-events: none` on this panel (`CombatViewport.css` §4). The class is
+      // ADDED, never swapped — `hud-combat-modal`'s own placement/z-index/background rules all still
+      // apply, and `combatStore.open` is untouched, which is what keeps the terminal latch armed.
+      className={pickingDestination ? 'hud-combat-modal hud-combat-modal--picking' : 'hud-combat-modal'}
     >
       <div className="hud-combat" style={combatBandVars() as CSSProperties}>
         <CombatDragProvider>
@@ -223,7 +296,10 @@ export function CombatViewport() {
             nothing to the DOM in every other state. See `CombatRetreatPrompt.tsx`'s header for why
             the viewport does NOT step aside for a retreat (doc 02 §F.4's option (a)) — in short,
             answering a retreat concludes the battle in the same call, and the terminal latch below
-            only fires if this viewport was still OPEN at that instant. */}
+            only fires if this viewport was still OPEN at that instant.
+            ⚠ CORRECTION (this task): the button inside it now opens the MAP — see that file's own
+            header. This mount point is unchanged, and so is everything the paragraph above says:
+            the viewport still does not CLOSE, it only stops painting and intercepting. */}
         <CombatRetreatPrompt />
         {concluded && (
           // The terminal latch's one visible consequence: an honest, modest statement that the
@@ -256,6 +332,13 @@ export function CombatViewport() {
           </div>
         )}
       </div>
+      {/* [This task] The destination-pick bar — mounted as a SIBLING of `.hud-combat`, deliberately
+          OUTSIDE the subtree `hud-combat-modal--picking` hides. It is the one thing that must stay
+          visible and clickable while the board is open, because it carries Cancel; anything inside
+          `.hud-combat` is `visibility: hidden` and therefore un-hit-testable no matter what its own
+          `pointer-events` say. Mounted unconditionally and gates itself to `null` (this repo's
+          standing shape, doc 08 §8), so it adds nothing to the DOM in every ordinary frame. */}
+      <CombatRetreatPickBar />
     </Modal>
   )
 }

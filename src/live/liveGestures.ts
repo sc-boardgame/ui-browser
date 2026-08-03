@@ -2851,3 +2851,201 @@ export function submitCombatRetreat(): void {
     reportCombatMiss('no retreat is on offer any more — nothing was sent'),
   )
 }
+
+// ── Combat step 9: the retreat's destination is picked ON THE MAP (this task) ──────────────────
+//
+// APPEND-ONLY section, per this file's standing rule. Own header, own import block immediately
+// below; nothing above this line is touched — in particular NOT `submitAndReport`'s `Retreat`
+// interception, NOT `submitRetreatFromPicker`, and NOT the R.1 section immediately above, all of
+// which this section composes with unchanged.
+//
+// ## The maintainer's ask, and why the previous answer is superseded
+//
+// R.1 (immediately above) shipped a BUTTON — `[Choose where to retreat]` — that collapsed `legal`
+// into one row per destination and let the player pick from a list. The maintainer's verdict:
+// *"'Choose where to retreat' should open the map instead of selectable buttons."* A retreat
+// destination is a PLACE — an area of the battle's own planet, or an area across a route the
+// player has a transport on (`BattleDecider.java:2386-2403`) — and a chooser row spelled
+// `"Retreat · route 3 · area 2"` is a label standing in for a place the player is already looking
+// at. So the destination question moves back onto the board, where it was before the viewport
+// existed, WITHOUT reintroducing the drag (which needs a unit token under the cursor and a
+// pending-retreat drop matcher) — a plain click on a highlighted area is enough, because the
+// destination is the whole of the question at this point (`matchRetreatDestinations`' own section
+// header: the units half belongs to the shipped picker).
+//
+// ⚠ `submitCombatRetreat` (R.1, immediately above) is therefore no longer reached from any UI:
+// `CombatRetreatPrompt`'s button now calls {@link beginRetreatDestinationPick}. It is left in place
+// rather than deleted because this file is append-only by standing rule — and because it is the
+// same `submitCombatCandidates` contract the map click below routes through, so it documents by
+// example what the chooser fallback looks like when one area is reachable two ways.
+//
+// ## ⚠⚠⚠ HIDE, NEVER CLOSE — the constraint every previous option got wrong in one direction
+//
+// Doc 02 §F.4's option (a) — *"the observer stops opening the viewport until the obligation
+// clears"* — is self-defeating, and R.1's own CORRECTION says why: `decideRetreat` ends in
+// `Decided(concludeBattle(state, frame, events))` (`BattleDecider.java:2431`), so a retreat is the
+// LAST act of a battle, always; and `useCombatLifecycle`'s terminal latch (`liveReact.ts`) fires
+// only when a frame leaves the wire **while `combatStore.open` was already `true`**. Close the
+// viewport to reach the map and the battle concludes while it is closed: no latch, no final
+// position, and — because `useBattleAreaMarker` derives presence from `wireView` — no battle marker
+// left to reopen from either.
+//
+// R.1's option (b) avoided that by never leaving the viewport at all, which is exactly what the
+// maintainer has now rejected.
+//
+// **The synthesis both of them missed: the viewport does not have to CLOSE in order to get out of
+// the way.** `combatStore.open` stays `true` for the whole pick — nothing in this module ever
+// writes it — and `CombatViewport` merely stops PAINTING and stops INTERCEPTING (`visibility:
+// hidden` on `.hud-combat` plus `pointer-events: none` on the modal panel, the shipped
+// `.hud-modal--placement-drag` recipe one modal over). The map beneath is then both visible and
+// clickable, the latch still fires because `open` never passed through `false`, and the viewport
+// reappears — over the final position — the moment the pick completes, is cancelled, or the offer
+// disappears from under it.
+//
+// ## What is state here, and what is not
+//
+// Exactly one bit of state: `retreatPickArmed`, a module-scope flag with a `useSyncExternalStore`
+// subscription pair — the same shape (and for the same reason) as `combatReseedEpoch` above:
+// bookkeeping for a gesture, not UI state, and it must be readable from BOTH `hud/combat/**` (the
+// viewport, which hides itself) and `scene/map/**` (the highlight), which is precisely what this
+// module is for. It is never a `combatStore` field: the store stays read-only in live mode and the
+// §E reseed remains its only writer (README E2).
+//
+// The DESTINATIONS themselves are not state at all — they are read out of `legal` at call time,
+// through `matchRetreatDrop`, the matcher the map drag has used since Iteration 6. That reuse is
+// exact, not approximate: `matchRetreatDrop` already answers *"the player named THIS area — which
+// `Retreat`s could that mean?"*, already resolves a same-planet destination against the source
+// planet and a cross-route one through `routeTouchesPlanet` (so a z-axis route's minor end still
+// resolves, #36), and already collapses by `(route, destAreaIndex)`. The only thing a click has
+// that a drag does not is a dragged unit — and that argument is `undefined` here, which is the
+// matcher's own documented degrade ("*if `draggedUnit` can't be resolved … the filter is SKIPPED*").
+// Skipping it is not a loosening: `legalRetreats` (`LegalCommandGenerator.java:1547-1551`) returns
+// `List.of()` to any player who is not the side `frame.pendingRetreat()` names, so every `Retreat`
+// in this seat's `legal` is already this seat's to make. The `sourceUiPlanetId` the drag took from
+// the dragged token comes from `battlePresence(wireView)` instead — the battle's own planet, which
+// is where the retreating units are by definition.
+//
+// **Nothing is constructed.** Every command this section hands on is an element of `legal` by
+// identity (`toBe`), all the way through to the shipped `RetreatPicker`, which substitutes exactly
+// one field of it via core's `withRetreatUnits`.
+import { battlePresence } from './projection/battlePresence'
+
+/** The one bit of state (see this section's header). `false` in every ordinary frame. */
+let retreatPickArmed = false
+const retreatPickListeners = new Set<() => void>()
+
+function notifyRetreatPick(): void {
+  for (const listener of retreatPickListeners) listener()
+}
+
+/** `useSyncExternalStore`'s subscribe half — consumed by `CombatViewport` (which hides itself) and
+ *  by `scene/map/RetreatDestinationMarkers` (which draws the targets). */
+export function subscribeRetreatDestinationPick(listener: () => void): () => void {
+  retreatPickListeners.add(listener)
+  return () => {
+    retreatPickListeners.delete(listener)
+  }
+}
+
+/**
+ * Whether a destination pick is running RIGHT NOW — `useSyncExternalStore`'s snapshot half.
+ *
+ * Deliberately not just the flag: it is `armed AND the server is still offering a retreat`. That
+ * second half is what makes a stale arm impossible to get stuck in. The reseed that answers the
+ * retreat also ends the battle, so `legal` empties in the very same frame the pick was aiming at;
+ * without the `legal` conjunct a viewport could stay hidden over a concluded battle forever, which
+ * is the failure this whole task exists to avoid. Pure — it reads, it never writes; the disarm that
+ * follows a `false` reading is an EFFECT in `CombatViewport`, never a side effect in here.
+ */
+export function retreatDestinationPickActive(): boolean {
+  return retreatPickArmed && combatRetreatDestinations().length > 0
+}
+
+/**
+ * Enter destination-pick mode: hide the viewport (never close it) and light up the map.
+ *
+ * The honest-toast-on-zero contract is {@link submitCombatRetreat}'s, kept verbatim: the prompt is
+ * drawn from one `legal` snapshot and clicked against a later one, and that gap can genuinely
+ * contain the reseed in which the battle resolved itself. Says WHAT is true, never WHY.
+ */
+export function beginRetreatDestinationPick(): void {
+  if (!liveModeActive()) return
+  if (combatRetreatDestinations().length === 0) {
+    reportCombatMiss('no retreat is on offer any more — nothing was sent')
+    return
+  }
+  if (retreatPickArmed) return
+  retreatPickArmed = true
+  notifyRetreatPick()
+}
+
+/**
+ * Leave destination-pick mode — the viewport comes back. Called by Cancel, by Escape, by the
+ * submit below (the pick is over either way), and by `CombatViewport`'s own reconciling effect when
+ * {@link retreatDestinationPickActive} has gone `false` underneath an armed pick. Idempotent, and a
+ * no-op when nothing is armed, so all four callers are free to call it unconditionally.
+ *
+ * **Cancels nothing else.** No command is sent, no store is written, and `combatStore.open` — which
+ * was never touched on the way in — is still exactly what it was.
+ */
+export function endRetreatDestinationPick(): void {
+  if (!retreatPickArmed) return
+  retreatPickArmed = false
+  notifyRetreatPick()
+}
+
+/**
+ * The legal `Retreat`s that land on THIS area — one representative per `(route, destAreaIndex)`,
+ * selected from `legal` by {@link matchRetreatDrop} (see this section's header for why that matcher
+ * is the right one and what the `undefined` dragged unit means).
+ *
+ * `[]` for every area that is not on offer, which is also the highlight predicate.
+ */
+export function retreatDestinationsAt(uiPlanetId: string, areaIndex: number): Command[] {
+  if (!liveModeActive()) return []
+  const { legal, index, wireView } = useLiveStore.getState()
+  if (!legal || !index || !wireView) return []
+  const presence = battlePresence(wireView)
+  if (!presence) return []
+  return matchRetreatDrop(legal, index, {
+    // No unit was dragged — a click names only the place. See the header: this is the matcher's
+    // own documented degrade, and it loses nothing, because `legalRetreats` never offers a
+    // `Retreat` to a seat that does not owe one.
+    draggedUnit: undefined,
+    // Where the retreating units are, by definition: the battle's own planet.
+    sourceUiPlanetId: presence.uiPlanetId,
+    toUiPlanetId: uiPlanetId,
+    toAreaIndex: areaIndex,
+  }).candidates
+}
+
+/** Whether this area should light up as a retreat destination — armed AND offered. The one gate
+ *  `scene/map/RetreatDestinationMarkers.tsx` calls, so that file never names `sc-console/core`. */
+export function combatAcceptsRetreatDestination(uiPlanetId: string, areaIndex: number): boolean {
+  if (!retreatDestinationPickActive()) return false
+  return retreatDestinationsAt(uiPlanetId, areaIndex).length > 0
+}
+
+/**
+ * The map click: leave pick mode (the viewport comes back) and hand the server's own command to the
+ * shipped flow — {@link submitCombatCandidates} → `submitAndReport`'s `Retreat` interception →
+ * `live/hud/RetreatPicker.tsx`, all unchanged since Iteration 6.
+ *
+ * Pick mode ends BEFORE the hand-off, not after, and that ordering is deliberate: the picker and
+ * the chooser both render in `.live-hud-root` at `z-index: 60`, above `.hud-combat-modal`'s
+ * `--z-pop-raised` (45), so the player answers the WHICH-UNITS half over the restored viewport —
+ * the same place he answered it before this task, and the place the concluded banner will appear a
+ * moment later.
+ *
+ * 1 candidate → straight to the picker. >1 (the same area reachable both directly and across a
+ * route — a real ambiguity) → the shared `CommandChooser`, whose row click reaches the identical
+ * branch. 0 → the honest toast, and the viewport is back either way.
+ */
+export function submitRetreatDestination(uiPlanetId: string, areaIndex: number): void {
+  if (!liveModeActive()) return
+  const candidates = retreatDestinationsAt(uiPlanetId, areaIndex)
+  endRetreatDestinationPick()
+  submitCombatCandidates(candidates, () =>
+    reportCombatMiss('that area is no longer a legal retreat destination — nothing was sent'),
+  )
+}

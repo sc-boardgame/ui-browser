@@ -156,3 +156,47 @@
   flex-basis: var(--combat-hands-h);
   pointer-events: none;
 }
+
+/* ---------------------------------------------------------------------------------------------
+   4. Destination-pick mode — the viewport HIDES, it never CLOSES (this task)
+   ---------------------------------------------------------------------------------------------
+   The maintainer's ask was that "Choose where to retreat" open the MAP. It cannot do that by
+   closing this viewport: `decideRetreat` ends in `concludeBattle` in the same call
+   (`BattleDecider.java:2431`), and `useCombatLifecycle`'s terminal latch only fires when a frame
+   leaves the wire while `combatStore.open` was already `true` — so a closed viewport would show the
+   player nothing at all about how his battle ended, on three of the five outcomes. See
+   `CombatViewport.tsx`'s "THE HIDE MECHANISM" section.
+
+   So `open` stays `true` and these three rules are the entire hiding. They are the shipped
+   `.hud-modal--placement-drag` recipe (`hud/common/Modal.css` — fade the panel back, stop it taking
+   input, so the 3D board behind it is usable) applied for a second reason, not a new mechanism.
+
+   `visibility: hidden` on `.hud-combat` is the LOAD-BEARING half, and `opacity: 0` would not do:
+   a `visibility: hidden` subtree is un-hit-testable regardless of any descendant's own
+   `pointer-events: auto` — and `.hud-combat__retreat`, `.hud-combat__commands`, `.hud-combat-hands`
+   and `.hud-combat-modules` all set exactly that. `pointer-events: none` on the panel is the other
+   half: the pop layer is already click-through (`PopLayer.css`) and `.hud-modal` is the only thing
+   in it that re-enables input, so neutralising the panel is what hands pointer events back to the
+   map canvas underneath.
+
+   Nothing here unmounts and nothing sets `display: none` — the `<Canvas>` keeps its GL context, its
+   loaded OBJs and its camera, for the same reason this file's header gives for never unmounting
+   `<MapViewport>` while combat is open. */
+
+.hud-modal.hud-combat-modal--picking {
+  pointer-events: none;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+
+.hud-combat-modal--picking .hud-combat {
+  visibility: hidden;
+}
+
+/* The panel's own × would otherwise float over the open board — inert (the panel is
+   `pointer-events: none`) but meaningless, since dismissing is not what Cancel does. The pick bar's
+   own Cancel button is the exit while a pick runs. */
+.hud-combat-modal--picking .hud-modal__close {
+  display: none;
+}

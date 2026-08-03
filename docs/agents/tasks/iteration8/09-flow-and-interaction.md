@@ -86,6 +86,30 @@ The shared actor gate for the two steps that *do* use `awaiting` is
 `currentAwaitedStep(...)`, `BattleDecider.java:2623-2641` — it refuses `WrongBattleStep`,
 `NotABattleParticipant`, then `NotYourTurn` when `frame.awaiting() != sideOf(frame, player)`.
 
+> ### CORRECTION (hot-seat defect pass) — this table covers four of NINE steps, and that gap shipped
+>
+> The maintainer reported: *"revisit hotseating in the combat ui — it switches sometimes when it's
+> not supposed to and sometimes it doesn't switch when it's supposed to."* The cause is here: the
+> table above enumerates steps 4–7 (*"the four steps we are building"*) and `actingBattleSide` was
+> written to match it exactly, with a `default: return null` swallowing the other five.
+> `BattleStep.java:10-26` declares **nine**. Three of the five missing rows are not "no UI yet" —
+> they are load-bearing, and two of them are wrong in the direction the maintainer felt:
+>
+> | Step | Who the engine lets act | Old `actingBattleSide` | Symptom |
+> |---|---|---|---|
+> | 2 `START_OF_BATTLE_ABILITIES` | **attacker, then defender**, via `awaiting` — which is **FRESH** here (both emissions, `:110` and `:398`, are on this step's own path; `closeStartOfBattleTurn` `:402` only leaves the step on the defender's act). All five step-2 deciders gate through `currentAwaitedStep` (`:127`, `:179`, `:238`, `:262`, `:307`). | `null` | *"doesn't switch when it's supposed to"* — a two-sided handover modelled as "nobody acts". Every battle starts here. |
+> | 7 `RESOLVE_SKIRMISHES` | ATTACKER **only while no row is open**: `:1190` refuses `ResolveSkirmish` outright when `frame.resolvingSkirmish().isPresent()` (`LegalCommandGenerator.java:1476` withholds it identically). While a row IS open the actor is per-command and may be **both** sides — `awaitingTargetChoice` `:1271`, `awaitingCancelReplacement` `:2687`, `awaitingCloakWithdrawal` `:2461`, `awaitingEndOfDestroyChoice` `:2132-2135`. | `'ATTACKER'`, always | *"switches when it's not supposed to"* — the attacker is offered a click the server refuses, while the decision is owed by the defender. |
+> | 9 `RESOLVE_RETREATS` | the side named by `pendingRetreat()` — `decideRetreat` `:2366-2367`. A scalar, on the frame. `awaiting` is stale here too (`:2193` advances with no emission). | `null` | *"doesn't switch"* — `CombatRetreatPrompt.tsx` had to bypass `canAct` entirely. |
+>
+> The two remaining rows are correctly `null`: steps 1 and 3 are transient (`BattleApplier.java:45-47`
+> → `BattleDecider.java:109`; `:454-472`) and no decider guards on either. Step 8
+> (`RESOLVE_SPLASH_DAMAGE`) stays `null` **deliberately** — its actor is
+> `BattleQuery.affectedPlayer(frame, nextSplashEntry)` (`:580-581`), a per-command question with no
+> turn behind it; see §3.1's CORRECTION.
+>
+> The full nine-row table with every citation now lives in `state/combatModel.ts`'s
+> `actingBattleSide` header, and `combatModel.test.ts` asserts it row by row.
+
 ### 1.3 ⛔ Where the engine and the maintainer's description **disagree**
 
 Surfaced here rather than silently reconciled, per the brief.
@@ -319,6 +343,43 @@ export function actingSide(s: CombatState): CombatSide | null
 
 `actingSide` folds through the existing `viewerBattleSide(s) ?? 'ATTACKER'` spectator rule, exactly
 as `sideOfUnit`/`playerIdForSide` already do, so all three agree by construction.
+
+> ### CORRECTION (hot-seat defect pass) — one function, two questions; it may only answer one
+>
+> The sketch above is superseded: `actingBattleSide` now switches on all nine `BattleStep`s (see
+> §1.2's CORRECTION for the table, and `state/combatModel.ts`'s own header for the cited version).
+> But the more important finding is *why* it was wrong, because the shape recurs.
+>
+> **Three separate milestones had each independently routed around this function**, each having
+> discovered a piece of the same thing:
+>
+> 1. `CombatChoiceOverlay.tsx` gates on `isSpectator`, **not** `canAct` — because `actingBattleSide`
+>    said `'ATTACKER'` at `RESOLVE_SKIRMISHES` and `null` at `RESOLVE_SPLASH_DAMAGE`, so `canAct`
+>    would have hidden the chooser from the very seat that owed the decision.
+> 2. `CombatCommands.tsx` read `CombatState.awaiting` directly for step 2's Pass button.
+> 3. `combatDrop.ts`'s `combatCardPlacementSide` reads `pending.awaitingCancelReplacement`,
+>    explicitly *"never on `actingSide`"*, because a replacement can be owed by either side.
+>
+> Three consumers bypassing one helper means the helper models the wrong thing. It did — but only
+> half wrong, and the split is the point:
+>
+> | | **"Whose turn is it to advance the flow?"** | **"May I issue *this* command right now?"** |
+> |---|---|---|
+> | Shape | one side, or nobody — a **scalar** | a **set**, per command; both sides at once is routine |
+> | Answered by | `step` + `awaiting` + `pending` — `actingBattleSide` | the server's `legal` list |
+> | Binds at | steps 2, 4, 5, 6, the open of 7, and 9 | the pending facets of 7, all of 8 |
+> | Needed by | the **mock hot seat** (no server exists), the status line, the turn-scoped drag/drop gates | every chooser, every replacement, every splash casualty, the retreat prompt |
+>
+> `PendingBattleDecision.java:14-22` is the engine's own statement that the right-hand column is a
+> set: *"`resolveDestruction` can, within one skirmish, open a cloak-withdrawal pause for one side
+> and a `GVF-BG-040` target choice for the other in the very same `decide` call."* A
+> `CombatBattleSide | null` cannot say that, so it must not try — **bypasses 1 and 3 above are
+> correct and stay**. Bypass 2 was a genuine defect in this function and is now redundant.
+>
+> The live/mock seam already implements the same split one layer down and is the model to follow:
+> `useCombatUnitDraggable` (`live/liveReact.ts:964-970`) is `canDragUnit` in mock and
+> `combatAcceptsUnitDrag` (a presence check over `legal`) in live. **In live mode, the server's
+> `legal` list is the answer to the second question and nothing client-side may re-derive it.**
 
 ### 3.2 The one store-shape change: an unpaired front line
 

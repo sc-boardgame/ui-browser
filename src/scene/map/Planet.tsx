@@ -47,6 +47,7 @@ import { BaseMarker } from './tokens/BaseMarker'
 import { resolveBaseMarkerLeaderSlug } from './tokens/baseMarkerOwner'
 import { handleBaseClick, handlePlanetClick } from '../../live/liveGestures'
 import { BattleAreaMarker } from './BattleAreaMarker'
+import { RetreatDestinationMarkers } from './RetreatDestinationMarkers'
 
 export function Planet({
   planet,
@@ -124,6 +125,12 @@ export function Planet({
 
       {/* the spinning battle marker, one per area with a battle on it (iteration9 doc 03, MK.5) */}
       <BattleAreaMarker planetId={planet.id} areas={areas} />
+
+      {/* the retreat destinations, highlighted+clickable only while the combat viewport has stepped
+          out of the way for a destination pick (see RetreatDestinationMarkers.tsx). Renders zero
+          nodes in every other frame, so this line leaves the ordinary board byte-identical — the
+          same guarantee `<BattleAreaMarker>` above makes. */}
+      <RetreatDestinationMarkers planetId={planet.id} areas={areas} />
 
       {/* real z-axis route markers (see this file's header) */}
       {planet.zAxisRouteMarkers && planet.zAxisRouteMarkers.length > 0 && (

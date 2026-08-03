@@ -27,6 +27,29 @@
  *        → core's withRetreatUnits → submitRetreatFromPicker → submitDirect
  * ```
  *
+ * ## ⚠⚠⚠ CORRECTION (this task) — the button opens the MAP; the chooser step is gone
+ *
+ * The maintainer's verdict on the flow above: *"'Choose where to retreat' should open the map
+ * instead of selectable buttons."* A retreat destination is a PLACE, and a chooser row spelled
+ * `"Retreat · route 3 · area 2"` is a label standing in for a place the player is already looking
+ * at. **The button now arms a destination pick on the board instead**, and everything from the
+ * destination onward is unchanged:
+ *
+ * ```
+ *  [Choose where to retreat]  →  liveGestures.beginRetreatDestinationPick()
+ *        → the viewport HIDES — `visibility: hidden` + `pointer-events: none`, and
+ *          `combatStore.open` stays TRUE throughout (see below; this is the whole design)
+ *        → scene/map/RetreatDestinationMarkers.tsx        every offered area lights up, clickable
+ *        → liveGestures.submitRetreatDestination(planet, area)   ends the pick; viewport returns
+ *        → submitCombatCandidates → submitAndReport's `Retreat` interception  (still unchanged)
+ *        → live/hud/RetreatPicker.tsx                     ⭐ STILL THE SHIPPED PICKER, REUSED
+ * ```
+ *
+ * **`CombatRetreatPickBar` (below) is the second half of this component**, and it exists because
+ * the first half is invisible while the pick runs: it is the "click a highlighted area / Cancel"
+ * bar, and `CombatViewport` mounts it OUTSIDE the hidden subtree for exactly that reason. Cancel is
+ * a plain `endRetreatDestinationPick()` — no command, no store write, straight back to the viewport.
+ *
  * **H4, taken literally.** The WHICH-UNITS half of a retreat already has a real component, with a
  * real argument in its own header for why it is *"a second SURFACE, not a second implementation"*.
  * That component is what answers this button, unmodified and unimported-from — the handoff happens
@@ -40,6 +63,16 @@
  * Nothing about the layering had to change — the only thing missing was the question.
  *
  * ## ⚠ Why this does NOT step the viewport aside, which is what doc 02 §F.4 chose
+ *
+ * > **CORRECTION (this task) — read "step aside" as "CLOSE" everywhere below, and the section still
+ * > holds exactly as written.** What follows is the argument that a viewport which is CLOSED when
+ * > the frame vanishes defeats the terminal latch. That argument is untouched and is why the
+ * > destination pick below **hides** the viewport rather than closing it: `combatStore.open` stays
+ * > `true` for the whole pick, nothing in this file or in `liveGestures`' pick section ever writes
+ * > it, and the only thing that changes is whether the modal PAINTS and INTERCEPTS. The battle
+ * > therefore still concludes while `open` is `true`, the latch still fires, and the viewport
+ * > reappears over the final position. Doc 02 §F.4's option (a) and R.1's option (b) are BOTH
+ * > superseded — see the CORRECTION block in that doc.
  *
  * §F.4 picked option (a) — *"the observer stops opening the viewport until the obligation clears"* —
  * and dismissed the cost with: *"`decideRetreat` calls `concludeBattle` in the same call, so the
@@ -83,13 +116,20 @@
  * `pending` is therefore read for **one purpose only — the count in the sentence** — and the button
  * renders with or without it. Nothing here decides anything from it.
  */
+import { useEffect, useSyncExternalStore } from 'react'
 import { useCombatStore } from '../../state/combatStore'
 import { isSpectator } from '../../state/combatModel'
 // `hud/** -> live/**` is the allowed import edge (`live/importBoundary.test.ts`). `useIsLiveMode`
 // is a reactive subscription; `useLiveLegalSeq` is the re-render trigger for the `getState()`-based
 // read below — `CombatChoiceOverlay.tsx`'s own pairing, for the same reason.
 import { useIsLiveMode, useLiveLegalSeq } from '../../live/liveReact'
-import { combatRetreatDestinations, submitCombatRetreat } from '../../live/liveGestures'
+import {
+  beginRetreatDestinationPick,
+  combatRetreatDestinations,
+  endRetreatDestinationPick,
+  retreatDestinationPickActive,
+  subscribeRetreatDestinationPick,
+} from '../../live/liveGestures'
 import './CombatRetreatPrompt.css'
 
 /** The obligation in words. `requiredCount` comes from the server (`PendingBattleDecision.Retreat`,
@@ -122,13 +162,69 @@ export function CombatRetreatPrompt() {
       <button
         type="button"
         className="hud-combat-retreat__btn"
-        onClick={() => submitCombatRetreat()}
+        onClick={() => beginRetreatDestinationPick()}
       >
         Choose where to retreat
       </button>
       <p className="hud-combat-retreat__hint">
-        Pick a destination, then choose which units go. Retreating ends the battle.
+        The board opens so you can click a destination, then choose which units go. Retreating ends
+        the battle.
       </p>
+    </div>
+  )
+}
+
+/**
+ * The bar that stands in for this component while the board is open (see the CORRECTION in this
+ * file's header). Two jobs, and no third: say what the player is being asked to do, and let him
+ * back out.
+ *
+ * **Mounted OUTSIDE `.hud-combat`**, by `CombatViewport`, and that placement is the whole point —
+ * the destination pick hides `.hud-combat` (`visibility: hidden`, which also makes every descendant
+ * un-hit-testable regardless of its own `pointer-events`), so a Cancel rendered inside it would be
+ * neither visible nor clickable. It is mounted UNCONDITIONALLY and gates itself to `null`, this
+ * repo's standing shape (`CombatViewport`/`BuildOverlay`/`FactionPicker` headers, doc 08 §8's
+ * *"a component gated on a condition that was never true never appears at all"*).
+ *
+ * **Escape cancels the pick, and does not close the viewport.** `CombatViewport` passes
+ * `dismissOnEscape={false}` to `Modal` while a pick is running precisely so this handler owns the
+ * key: closing the combat window on Escape mid-pick would leave `combatStore.open` false while the
+ * battle concluded, which is the one outcome this whole design exists to prevent.
+ */
+export function CombatRetreatPickBar() {
+  const picking = useSyncExternalStore(
+    subscribeRetreatDestinationPick,
+    retreatDestinationPickActive,
+    retreatDestinationPickActive,
+  )
+  // Subscribed for the same reason the prompt above is: the snapshot's second half is `legal`, and
+  // `setLegal` runs on its own refetch.
+  useLiveLegalSeq()
+
+  useEffect(() => {
+    if (!picking) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') endRetreatDestinationPick()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [picking])
+
+  if (!picking) return null
+
+  return (
+    <div className="hud-combat__retreat-pick" role="status">
+      <p className="hud-combat-retreat__title">Click a highlighted area to retreat into it.</p>
+      <p className="hud-combat-retreat__hint">
+        The combat window is waiting behind the board — it comes back either way.
+      </p>
+      <button
+        type="button"
+        className="hud-combat-retreat__btn hud-combat-retreat-pick__cancel"
+        onClick={() => endRetreatDestinationPick()}
+      >
+        Cancel
+      </button>
     </div>
   )
 }

@@ -68,3 +68,55 @@
   font: 11px/1.4 system-ui, sans-serif;
   text-align: center;
 }
+
+/* ---------------------------------------------------------------------------------------------
+   The destination-pick bar (this task) — what stands in for the prompt while the board is open.
+   ---------------------------------------------------------------------------------------------
+   Same skin, same anchor, same H7 discipline as `.hud-combat__retreat` above: `position: absolute`,
+   never a sixth band, and `--combat-header-h` read rather than re-declared.
+
+   TWO differences, both forced by WHERE it is mounted. `CombatViewport` renders this bar as a
+   sibling of `.hud-combat` — outside the subtree the pick hides — so:
+
+     1. `visibility: visible` is stated explicitly. It is belt-and-braces (the hidden subtree is
+        `.hud-combat`, not this bar's parent), and it is cheap insurance against a future edit that
+        moves the `visibility: hidden` up onto the modal panel itself.
+     2. `pointer-events: auto` is LOAD-BEARING, not decorative. `.hud-combat-modal--picking` sets
+        `pointer-events: none` on the whole modal panel so the map beneath it becomes clickable;
+        this rule is what carves the Cancel button back out of that. Delete it and the bar paints but
+        cannot be clicked, which is the "cancel and get back" path gone.
+
+   `top` is one header-height lower than the prompt's own anchor so the two never occupy the same
+   strip during the frame in which one replaces the other. */
+
+.hud-combat__retreat-pick {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--combat-header-h) + 12px);
+  transform: translateX(-50%);
+  z-index: 6;
+  visibility: visible;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 260px;
+  max-width: 60vw;
+  background: rgba(18, 22, 28, 0.97);
+  border: 1px solid rgba(58, 208, 176, 0.55);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  padding: 8px 10px;
+}
+
+/* The destination decals on the board are `DROP_HIGHLIGHT_COLOR` (`sceneConstants.ts`, #3ad0b0);
+   the bar's border above and this button's tint quote it so the instruction and the thing it points
+   at read as one affordance. */
+.hud-combat-retreat-pick__cancel {
+  background: rgba(58, 208, 176, 0.18);
+  border-color: rgba(58, 208, 176, 0.45);
+}
+.hud-combat-retreat-pick__cancel:hover {
+  background: rgba(58, 208, 176, 0.32);
+}

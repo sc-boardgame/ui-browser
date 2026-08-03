@@ -27,6 +27,28 @@
  *    whole flow.
  *
  * The terminal-latch interaction is asserted in `CombatViewport.test.tsx`, where the latch lives.
+ *
+ * ## ⚠⚠⚠ CORRECTION (this task) — the middle of the flow is now the MAP, not a chooser
+ *
+ * The maintainer's verdict on R.1 as shipped: *"'Choose where to retreat' should open the map
+ * instead of selectable buttons."* So the end-to-end below no longer goes
+ * `button → CommandChooser row → picker`; it goes `button → a highlighted AREA ON THE BOARD →
+ * picker`. Everything the original header claims is preserved and re-asserted, in particular the
+ * two that matter most:
+ *
+ *  - **Nothing is called that a player could not click.** The board half is driven by mounting the
+ *    real `scene/map/RetreatDestinationMarkers` alongside the prompt and dispatching a click on the
+ *    decal it renders — not by calling `submitRetreatDestination` directly.
+ *  - **The command that reaches the wire is SELECTED from `legal`** — `toBe`, against the exact
+ *    object the seeded legal set holds.
+ *
+ * The `CommandChooser` step is not deleted from the flow, only from the ordinary path: it still
+ * runs when one area is reachable BOTH directly and across a route (a real ambiguity), which is
+ * `liveGestures`' `submitRetreatDestination` contract and is asserted below.
+ *
+ * `CombatRetreatPickBar` — the "click a highlighted area / Cancel" bar that stands in for the
+ * prompt while the board is open — is this file's second subject, and CANCEL is the acceptance line
+ * it exists for: back to the viewport, with nothing submitted.
  */
 import { act } from 'react'
 import type { ReactElement } from 'react'
@@ -48,7 +70,17 @@ import { useRetreatPickerStore } from '../../live/hud/retreatPickerStore'
 // ⭐ THE SHIPPED PICKER, rendered as-is. This milestone does not own, edit or wrap it (H4); it
 // mounts it exactly as `LiveHud` does and clicks its real Confirm button.
 import { RetreatPicker } from '../../live/hud/RetreatPicker'
-import { CombatRetreatPrompt } from './CombatRetreatPrompt'
+// [This task] The board half of the flow, mounted for real so the destination click below is a
+// click a player could actually make. Rendered with no `<Canvas>` — R3F intrinsics come out as
+// lowercase custom elements in jsdom, this repo's standing scene-test idiom.
+import { RetreatDestinationMarkers } from '../../scene/map/RetreatDestinationMarkers'
+import { areaSnappoints } from '../../scene/map/areas'
+import { PLANET_DISC_RADIUS } from '../../scene/constants'
+import type { ProjectionIndex } from '../../live/projection/projectView'
+import { PLANET_ID_MAPPING } from '../../live/projection/planetIdMap'
+import { planetId } from '../../engine/types'
+import { endRetreatDestinationPick, retreatDestinationPickActive } from '../../live/liveGestures'
+import { CombatRetreatPrompt, CombatRetreatPickBar } from './CombatRetreatPrompt'
 import type { CombatState } from './combatTypes'
 
 const wireCmd = (o: Record<string, unknown>): Command => o as unknown as Command
@@ -168,13 +200,14 @@ function recordingSession(result: SubmitResult = { ok: true, events: [] } as Sub
 function goLive(legal: Command[]): ReturnType<typeof recordingSession> {
   const rec = recordingSession()
   useConsoleStore.setState({ activeSeat: 'p-defender', mapLive: true, notices: [] })
-  useLiveStore.getState().setProjection(battleWire(), null as never)
+  useLiveStore.getState().setProjection(battleWire(), projectionIndex())
   useLiveStore.getState().setLegal(legal, 1, 'p-defender')
   setLiveSession(rec.session)
   return rec
 }
 
 function goMock(): void {
+  endRetreatDestinationPick()
   useConsoleStore.setState({ activeSeat: null, mapLive: true, notices: [] })
   useLiveStore.getState().clear()
   useLiveToastStore.setState({ toasts: [] })
@@ -183,8 +216,61 @@ function goMock(): void {
   setLiveSession(null)
 }
 
+/** The battle's own planet, ui spelling — what `battlePresence` resolves `frame.planet` to, and
+ *  therefore the planet whose areas can be same-planet retreat destinations. */
+const BATTLE_PLANET = planetId('tarsonis')
+const AREAS = areaSnappoints(4, PLANET_DISC_RADIUS)
+
+/** A real-shaped `ProjectionIndex`. `matchRetreatDrop` needs one (it resolves a cross-route
+ *  destination through `routeTouchesPlanet`), and `liveGestures` refuses to answer without it —
+ *  the same `if (!legal || !index) return` guard every other matcher call site in that file uses. */
+function projectionIndex(): ProjectionIndex {
+  return {
+    unitsByGroup: new Map(),
+    uiRouteByRouteId: new Map(),
+    routeIdByUiRoute: new Map(),
+    planetIdMap: PLANET_ID_MAPPING,
+    layout: {} as ProjectionIndex['layout'],
+    resourceCardIdByUiId: new Map(),
+    baseIdByUiBase: new Map(),
+    transportIdByUiMarker: new Map(),
+  }
+}
+
 function promptButton(): HTMLButtonElement | null {
   return container.querySelector('.hud-combat-retreat__btn')
+}
+
+/** The board decals `RetreatDestinationMarkers` renders — one per offered destination area. */
+function destinationDecals(): Element[] {
+  return [...container.querySelectorAll('mesh')]
+}
+
+/** The decal standing over area `index`, found by its planet-local centroid. */
+function decalForArea(index: number): Element | undefined {
+  const area = AREAS[index]!
+  return destinationDecals().find((el) => {
+    const [x, , z] = el.getAttribute('position')!.split(',').map(Number)
+    return x === area.local.x && z === area.local.z
+  })
+}
+
+function pickBarCancel(): HTMLButtonElement | null {
+  return container.querySelector('.hud-combat-retreat-pick__cancel')
+}
+
+/** The whole player-facing surface of this flow: the in-viewport prompt, the bar that replaces it
+ *  while the board is open, the board itself, and the SHIPPED picker. Nothing else is needed, and
+ *  nothing here is a stand-in. */
+function flow(): ReactElement {
+  return (
+    <>
+      <CombatRetreatPrompt />
+      <CombatRetreatPickBar />
+      <RetreatDestinationMarkers planetId={BATTLE_PLANET} areas={AREAS} />
+      <RetreatPicker />
+    </>
+  )
 }
 
 function chooserRows(): HTMLButtonElement[] {
@@ -228,42 +314,45 @@ describe('R.1 — the retreat is answerable WITHOUT leaving the viewport', () =>
     )
   })
 
-  it('END TO END: click the prompt → pick a destination → confirm in the SHIPPED picker → the wire', async () => {
+  it('END TO END: click the prompt → click an AREA ON THE BOARD → confirm in the SHIPPED picker → the wire', async () => {
     // The whole acceptance line, with nothing called that a player could not click.
     const { submit } = goLive(ALL_RETREATS)
     useCombatStore.setState(battle())
     const beforeStore = useCombatStore.getState()
-    mount(
-      <>
-        <CombatRetreatPrompt />
-        <RetreatPicker />
-      </>,
-    )
+    mount(flow())
 
-    // 1. The prompt's button — two destinations, so the SHARED chooser opens (one row per
-    //    destination plus the chooser's own persistent "open in console" row).
+    // 1. Before the button, the board shows nothing — a legal `Retreat` is not by itself a reason
+    //    to light up the map.
+    expect(destinationDecals()).toHaveLength(0)
+
+    // 2. The prompt's button OPENS THE BOARD (the maintainer's ask): the viewport hides itself
+    //    (`CombatViewport`'s job, asserted there) and the offered areas light up here. Four legal
+    //    `Retreat`s — 2 unit sets × 2 destinations — collapse to TWO clickable areas.
     act(() => promptButton()?.click())
-    // The chooser lives in `LiveHud`, not here, so drive it through its store the way its own row
-    // handler does; its DOM is covered by `CommandChooser`'s own tests.
-    const request = useChooserStore.getState().request
-    expect(request?.candidates).toEqual([R_M0_AREA1, R_M0_AREA3])
-    expect(chooserRows()).toHaveLength(0) // not this component's DOM — confirming the reuse
+    expect(retreatDestinationPickActive()).toBe(true)
+    expect(destinationDecals()).toHaveLength(2)
+    expect(decalForArea(1)).toBeDefined()
+    expect(decalForArea(3)).toBeDefined()
+    // No chooser anywhere — the destination is not a list any more.
+    expect(useChooserStore.getState().request).toBe(null)
+    expect(chooserRows()).toHaveLength(0)
+    // The prompt has stepped aside for the pick bar, which carries Cancel.
+    expect(pickBarCancel()).not.toBeNull()
 
-    // 2. Picking the second destination hands the SERVER'S OWN command to the shipped picker.
-    const { submitChosen } = await import('../../live/liveGestures')
-    await act(async () => {
-      submitChosen(request!.candidates[1]!)
-      await Promise.resolve()
-    })
+    // 3. Clicking area 3 on the board hands the SERVER'S OWN command to the shipped picker, and
+    //    ends the pick so the viewport comes back.
+    act(() => decalForArea(3)!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
     expect(submit).not.toHaveBeenCalled() // nothing sent yet — the units are still unchosen
     expect(useRetreatPickerStore.getState().pending).toBe(R_M0_AREA3)
+    expect(retreatDestinationPickActive()).toBe(false)
+    expect(destinationDecals()).toHaveLength(0)
 
-    // 3. The picker is now on screen, listing this seat's units in the contested area.
+    // 4. The picker is now on screen, listing this seat's units in the contested area.
     expect(pickerRows()).toHaveLength(2)
     // The server's canonical preselection (`cmd.units`) is what is ticked.
     expect(pickerRows().map((i) => i.checked)).toEqual([true, false])
 
-    // 4. Tick the second unit too — a real player choice the map drag also offers — and Confirm.
+    // 5. Tick the second unit too — a real player choice the map drag also offers — and Confirm.
     act(() => pickerRows()[1]!.click())
     await act(async () => {
       pickerConfirm()?.click()
@@ -290,27 +379,111 @@ describe('R.1 — the retreat is answerable WITHOUT leaving the viewport', () =>
     expect(useCombatStore.getState()).toBe(beforeStore)
   })
 
-  it('one destination ⇒ straight to the picker, with the exact `legal` object (`toBe`)', async () => {
+  it('one destination ⇒ one area lights up, and its click is the exact `legal` object (`toBe`)', () => {
     goLive([R_M0_AREA1, R_M1_AREA1]) // two unit sets, ONE destination
     useCombatStore.setState(battle())
-    mount(<CombatRetreatPrompt />)
+    mount(flow())
     act(() => promptButton()?.click())
-    await act(async () => {
-      await Promise.resolve()
-    })
+
+    expect(destinationDecals()).toHaveLength(1)
+    act(() => decalForArea(1)!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+
     // No chooser at all, and the pending command is referentially the first `legal` entry.
     expect(useChooserStore.getState().request).toBe(null)
     expect(useRetreatPickerStore.getState().pending).toBe(R_M0_AREA1)
   })
+
+  it('the CHOOSER still runs for a genuinely ambiguous area — reachable directly AND across a route', () => {
+    // The one case a single click cannot disambiguate: the same area of the same planet is offered
+    // both as a same-planet retreat and across a route. `submitRetreatDestination` routes it
+    // through the shared `submitCombatCandidates`, so the shipped `CommandChooser` answers it —
+    // exactly as the drag path has always done. The chooser was never deleted, only demoted out of
+    // the ordinary path.
+    const viaRoute = retreat([MARINE_0], 7, 1)
+    goLive([R_M0_AREA1, viaRoute])
+    useCombatStore.setState(battle())
+    // `routeTouchesPlanet` resolves route 7 to a ui route touching the battle's own planet.
+    useLiveStore.setState((s) => ({
+      ...s,
+      index: { ...s.index!, uiRouteByRouteId: new Map([[7, 'r-tarsonis-antigaprime']]) },
+    }))
+    mount(flow())
+    act(() => promptButton()?.click())
+
+    expect(destinationDecals()).toHaveLength(1)
+    act(() => decalForArea(1)!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+
+    // Two candidates for one area ⇒ the shared chooser, holding both of `legal`'s own objects.
+    expect(useChooserStore.getState().request?.candidates).toEqual([R_M0_AREA1, viaRoute])
+    expect(useRetreatPickerStore.getState().pending).toBe(null)
+  })
+})
+
+describe('this task — CANCEL: back to the viewport with nothing submitted', () => {
+  it('the pick bar’s Cancel ends the pick, sends nothing, and never opens the picker', () => {
+    const { submit } = goLive(ALL_RETREATS)
+    useCombatStore.setState(battle())
+    const beforeStore = useCombatStore.getState()
+    mount(flow())
+
+    act(() => promptButton()?.click())
+    expect(retreatDestinationPickActive()).toBe(true)
+    expect(destinationDecals()).toHaveLength(2)
+
+    act(() => pickBarCancel()!.click())
+
+    // The pick is over, the board is dark again, and the prompt is back for a second attempt.
+    expect(retreatDestinationPickActive()).toBe(false)
+    expect(destinationDecals()).toHaveLength(0)
+    expect(pickBarCancel()).toBeNull()
+    expect(promptButton()).not.toBeNull()
+    // Nothing was sent, nothing was chosen, nothing was written.
+    expect(submit).not.toHaveBeenCalled()
+    expect(useRetreatPickerStore.getState().pending).toBe(null)
+    expect(useChooserStore.getState().request).toBe(null)
+    expect(useCombatStore.getState()).toBe(beforeStore)
+  })
+
+  it('Escape cancels the pick too — the bar owns the key while the board is open', () => {
+    const { submit } = goLive(ALL_RETREATS)
+    useCombatStore.setState(battle())
+    mount(flow())
+    act(() => promptButton()?.click())
+
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+
+    expect(retreatDestinationPickActive()).toBe(false)
+    expect(submit).not.toHaveBeenCalled()
+    expect(promptButton()).not.toBeNull()
+  })
+
+  it('cancelling and picking again works — the arm is not one-shot', () => {
+    goLive(ALL_RETREATS)
+    useCombatStore.setState(battle())
+    mount(flow())
+
+    act(() => promptButton()?.click())
+    act(() => pickBarCancel()!.click())
+    act(() => promptButton()?.click())
+
+    expect(retreatDestinationPickActive()).toBe(true)
+    expect(destinationDecals()).toHaveLength(2)
+  })
 })
 
 describe('R.1 — the gate is `legal` and `isSpectator`, never `canAct` and never `pending.side`', () => {
-  it('a spectator gets NO affordance — not a disabled one', () => {
+  it('a spectator gets NO affordance — not a disabled one, and no lit-up board either', () => {
     goLive(ALL_RETREATS)
     // Neither attacker nor defender: `isSpectator` is `viewerBattleSide(s) === null`.
     useCombatStore.setState(battle({ viewer: 'p-observer' }))
-    mount(<CombatRetreatPrompt />)
+    mount(flow())
+    // The whole surface — prompt, pick bar, board decals — is empty. There is no button to arm a
+    // pick with, and arming is the ONLY thing that ever lights up an area, which is why the map
+    // component needs no `isSpectator` gate of its own (its own header says so).
     expect(container.innerHTML).toBe('')
+    expect(retreatDestinationPickActive()).toBe(false)
   })
 
   it('renders nothing when the server offers this seat no Retreat, whatever `pending` says', () => {
