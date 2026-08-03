@@ -190,6 +190,59 @@
  * of two hops. `concluded` defaults to `false` here so every existing render/test that does not pass
  * it is unaffected (mock mode never sets it `true` — nothing in the debug menu ever leaves the wire
  * — so the default is also mock mode's own answer, not merely a placeholder for it).
+ *
+ * ## ⚠⚠ CORRECTION (this task) — "an undriven command exists" is not "the player is stalled"
+ *
+ * A maintainer report: the defender placing combat cards — an ordinary, fully-driveable drag onto a
+ * skirmish row — saw the alarming *"This decision cannot be made in the combat view"* banner anyway.
+ * Verified against the engine rather than assumed: at `PLACE_COMBAT_CARDS`,
+ * `LegalCommandGenerator.legalPlaceCombatCardFromDeck`/`legalUseAdaptiveStrategy` offer
+ * `PlaceCombatCardFromDeck`/`UseAdaptiveStrategy` — both classified `console`-only in
+ * `commandBridge.ts`'s `CONSOLE_ONLY_BATTLE_COMMANDS` — **unconditionally alongside**
+ * `PlaceStandardCard`/`PlaceReinforcementCard`, whenever a skirmish still needs a card. Both are
+ * genuinely optional alternatives to the hand-card drag (a blind deck draw; an Adaptive-Strategy
+ * peek), never the only way forward. `combatStalledOn()` (`undrivenBattleCommands` under it) was
+ * always correct at its OWN job — *"list what `legal` offers that this viewport has no gesture
+ * for"* — but this file treated ANY non-empty result as "the player is stalled", which is a
+ * different, stronger claim that a set difference alone cannot support: a non-empty list is equally
+ * produced by "nothing driveable exists" and by "something driveable exists, and the server also
+ * offers an optional extra".
+ *
+ * **The fix distinguishes the two** via {@link combatHasDrivableAction} (`liveGestures.ts`, added by
+ * this task, additive next to `combatStalledOn` and reading the same
+ * `VIEWPORT_DRIVEN_BATTLE_COMMANDS` allowlist `undrivenBattleCommands`'s own arm 1 already
+ * consults): a presence check over `legal` for a command type this viewport can already issue.
+ *
+ * **What renders when it is true (a driveable action exists) is NOT simply "nothing" — it is arm-
+ * aware.** `combatStalledOn()`'s rows come from two different arms of `undrivenBattleCommands`, and
+ * they earn different trust:
+ *  - Arm 2 rows (`CONSOLE_ONLY_BATTLE_COMMANDS` — `PlaceCombatCardFromDeck`, `UseAdaptiveStrategy`,
+ *    `WithdrawCloakedUnit`, …) are HAND-VERIFIED optional: every one of them was read against
+ *    `LegalCommandGenerator` while classifying it, and none is ever the only way forward when a
+ *    driveable command is also legal (this file's own "one skirmish resolves at a time" invariant,
+ *    below, is why the three GENUINE stalls never overlap with a driveable action at all). These are
+ *    suppressed outright when {@link combatHasDrivableAction} is `true` — deliberately not softened
+ *    into a quieter note. A second, permanently-present line saying "you could ALSO open the console
+ *    for X" is exactly the kind of notice a player trains himself to stop reading, and the option was
+ *    never mandatory, so silence costs nothing. This is the same "prefer quiet" call this bar already
+ *    makes for a spectator's Confirm button — an affordance that isn't needed is withheld outright,
+ *    not shown in a softer form.
+ *  - Arm 4 rows (an UNKNOWN type — nothing in this repo has classified it one way or the other) carry
+ *    no such verification, and are never suppressed, regardless of `combatHasDrivableAction()`. An
+ *    unrecognised command is exactly the "ResolveDrawnEventCard, unclassified since an upstream
+ *    change" gap a concurrent milestone was closing while this fix was written — hiding that row
+ *    whenever the player also happened to have something else legal would quietly defeat the one
+ *    purpose arm 4 exists for (surfacing a real classification gap) in the one case, ordinary play,
+ *    where it would most often apply. Silence is only ever earned by a row this repo has actually
+ *    looked at.
+ *
+ * **Nothing about the three genuine stalls changes.** Cloak withdrawal, a splash casualty naming a
+ * staged unit, and `ChooseAdaptiveStrategyCard` each fire while a battle-scoped sub-decision is
+ * pending resolution (`frame.resolvingSkirmish`/`frame.pendingAdaptiveDraw`) — a state that, by
+ * construction, has no OTHER battle command concurrently legal for this seat (this file's own
+ * long-standing "one skirmish resolves at a time" invariant). `combatHasDrivableAction()` is `false`
+ * throughout every one of them, so the banner is exactly as loud for these as it always was — this
+ * correction narrows when the banner appears, it does not remove any case it used to correctly cover.
  */
 import type { PlayerSummary } from '../../engine/types'
 import { useCombatStore } from '../../state/combatStore'
@@ -211,11 +264,17 @@ import type { CombatBattleSide, CombatBattleStep } from './combatTypes'
 import { useIsLiveMode, useLiveLegalSeq } from '../../live/liveReact'
 import {
   combatBattlePassCandidate,
+  combatHasDrivableAction,
   combatStalledOn,
   submitCombatBattlePass,
   submitCombatConfirm,
 } from '../../live/liveGestures'
 import type { UndrivenBattleCommand } from '../../live/commandBridge'
+// [this task] `CONSOLE_ONLY_BATTLE_COMMANDS` — read-only, to tell an arm-2 (hand-verified optional
+// extra) stall row apart from an arm-4 (unknown type) one; see this file's header CORRECTION. Not
+// an edit to `commandBridge.ts` — that file is under active edit elsewhere and is off-limits this
+// task; this only consumes an export it already has.
+import { CONSOLE_ONLY_BATTLE_COMMANDS } from '../../live/commandBridge'
 import './CombatCommands.css'
 
 /** *"Attacker"* / *"Defender"* — the engine's own axis, capitalised for display. */
@@ -474,7 +533,17 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps = {}) 
 
   // ── [S.3] The three live-only reads. All three are presence checks over the server's own `legal`
   // set; not one of them evaluates a rule, and every one is `false`/empty in mock mode.
-  const stall = live ? combatStalledOn() : NO_STALL
+  //
+  // [this task] The banner no longer shows every `combatStalledOn()` row unconditionally. When
+  // `combatHasDrivableAction()` says a viewport gesture is available, the hand-verified optional
+  // extras (`CONSOLE_ONLY_BATTLE_COMMANDS` — arm 2) are dropped; an unrecognised type (arm 4) never
+  // is. See this file's own header CORRECTION for the maintainer report this fixes and the full
+  // arm-by-arm justification.
+  const rawStall = live ? combatStalledOn() : NO_STALL
+  const stall =
+    rawStall.length > 0 && live && combatHasDrivableAction()
+      ? rawStall.filter((s) => !Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, s.type))
+      : rawStall
   const canPass =
     live && state.step === 'START_OF_BATTLE_ABILITIES' && !spectating && combatBattlePassCandidate() !== null
   // In LIVE mode the Confirm button is this seat's only when this seat is the acting side. That is a

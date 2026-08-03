@@ -2635,7 +2635,11 @@ export function subscribeCombatReseed(listener: () => void): () => void {
 // `frame.pending === null` (`commandBridge.ts`'s second box). `combatStalledOn` is a plain call
 // through `undrivenBattleCommands` — a set difference over server output — and it is the ONLY thing
 // this file adds beyond one more presence check and one more verbatim submit.
-import { matchPassStartOfBattleAbilities, undrivenBattleCommands } from './commandBridge'
+import {
+  matchPassStartOfBattleAbilities,
+  undrivenBattleCommands,
+  VIEWPORT_DRIVEN_BATTLE_COMMANDS,
+} from './commandBridge'
 import type { UndrivenBattleCommand } from './commandBridge'
 
 /**
@@ -2684,6 +2688,30 @@ export function combatStalledOn(): UndrivenBattleCommand[] {
   const { legal } = useLiveStore.getState()
   if (!legal) return []
   return undrivenBattleCommands(legal)
+}
+
+/**
+ * [maintainer-report fix] Whether `legal` currently holds at least one battle command this
+ * viewport can itself issue — the flip side of {@link combatStalledOn}, over the SAME allowlist
+ * ({@link VIEWPORT_DRIVEN_BATTLE_COMMANDS}) that function's own arm 1 already consults.
+ *
+ * Why this needs to exist at all: `PLACE_COMBAT_CARDS` legally offers `PlaceCombatCardFromDeck`
+ * (and, with an active Adaptive Strategy card, `UseAdaptiveStrategy`) **at the same time** as the
+ * card-drag `PlaceStandardCard`/`PlaceReinforcementCard` — both are genuinely optional alternatives
+ * to the ordinary hand-card drag, never the only way forward (`LegalCommandGenerator.
+ * legalPlaceCombatCardFromDeck`/`legalUseAdaptiveStrategy`, both offered unconditionally alongside
+ * the hand-card commands whenever a skirmish still needs a card). `combatStalledOn` alone cannot
+ * tell "nothing driveable exists" apart from "something driveable exists, and the server ALSO
+ * offers an optional console-only extra" — both produce a non-empty list from that function, by
+ * design (it is a plain set difference, not a stall verdict). Presence-only, the same discipline as
+ * every other read in this file: this asks "does `legal` contain a type this viewport already has a
+ * gesture for", never a rule.
+ */
+export function combatHasDrivableAction(): boolean {
+  if (!liveModeActive()) return false
+  const { legal } = useLiveStore.getState()
+  if (!legal) return false
+  return legal.some((c) => VIEWPORT_DRIVEN_BATTLE_COMMANDS.has(c['@type']))
 }
 
 // ── Combat: the step-7/8 unit choosers (Iteration 10, milestones C.2/C.3) ──────────────────────

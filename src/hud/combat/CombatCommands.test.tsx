@@ -886,6 +886,84 @@ describe('S.3 — the stall banner, keyed on `legal` and never on a pending flag
     expect(stallItems()).toEqual([])
   })
 
+  // ---------------------------------------------------------------------------------------------
+  // [this task] The maintainer report, its own named test, and the non-regression cases around it.
+  //
+  // The reported defect: at PLACE_COMBAT_CARDS the server offers `PlaceCombatCardFromDeck` (and,
+  // with an active Adaptive Strategy card, `UseAdaptiveStrategy`) UNCONDITIONALLY alongside the
+  // hand-card drag `PlaceStandardCard`/`ConfirmCardPlacement`
+  // (`LegalCommandGenerator.legalPlaceCombatCardFromDeck`/`legalUseAdaptiveStrategy`, verified
+  // against `rulesEngine` HEAD while fixing this) — both are optional extras, never the only way
+  // forward, so a defender with a perfectly driveable card drag still saw the alarming banner before
+  // this fix. See `CombatCommands.tsx`'s own header CORRECTION for the full argument.
+  // ---------------------------------------------------------------------------------------------
+  const PLACE_STANDARD_CARD = wireCmd({
+    '@type': 'PlaceStandardCard',
+    player: 'p-defender',
+    order: anyOrder,
+    skirmishIndex: 0,
+    card: 300,
+  })
+  const CONFIRM_CARD_PLACEMENT = wireCmd({
+    '@type': 'ConfirmCardPlacement',
+    player: 'p-defender',
+    order: anyOrder,
+  })
+  const PLACE_FROM_DECK = wireCmd({
+    '@type': 'PlaceCombatCardFromDeck',
+    player: 'p-defender',
+    order: anyOrder,
+    skirmishIndex: 0,
+  })
+  const USE_ADAPTIVE_STRATEGY = wireCmd({
+    '@type': 'UseAdaptiveStrategy',
+    player: 'p-defender',
+    order: anyOrder,
+    skirmishIndex: 0,
+    card: 9,
+  })
+  const WITHDRAW_CLOAK = wireCmd({
+    '@type': 'WithdrawCloakedUnit',
+    player: 'p-defender',
+    order: anyOrder,
+    skirmishIndex: 0,
+    destAreaIndex: 1,
+  })
+
+  it('the reported defect: defender placing combat cards, driveable — console-only extras also legal draw no alarming banner', () => {
+    goLive([PLACE_STANDARD_CARD, CONFIRM_CARD_PLACEMENT, PLACE_FROM_DECK, USE_ADAPTIVE_STRATEGY])
+    useCombatStore.setState(completeBattle({ step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }))
+    mount(<CombatCommands />)
+    // The card drag is fully available (Confirm renders, enabled) — this is not a stall, so neither
+    // extra ("place a combat card from your deck" / "use Adaptive Strategy") is shown, alarming or
+    // otherwise.
+    expect(confirmButton()).not.toBeNull()
+    expect(confirmButton()?.disabled).toBe(false)
+    expect(stallItems()).toEqual([])
+  })
+
+  it('cloak withdrawal — a genuine stall with no viewport surface at all — still lights the banner even though the fix now suppresses optional extras', () => {
+    goLive([WITHDRAW_CLOAK])
+    useCombatStore.setState(completeBattle({ step: 'RESOLVE_SKIRMISHES', awaiting: 'DEFENDER' }))
+    mount(<CombatCommands />)
+    expect(stallItems()).toHaveLength(1)
+    expect(stallItems()[0]).toContain('withdraw a cloaked unit')
+    expect(stallItems()[0]).toContain('console panel')
+  })
+
+  it('an unknown command type is reported by bare name even alongside a fully driveable action — arm 4 is never suppressed', () => {
+    // `ChooseWhateverComesNext` is not, and will never be, a real command type — the same
+    // fictitious-unknown fixture `commandBridge.test.ts` uses for the identical arm. Paired here
+    // with a driveable `PlaceStandardCard` specifically to prove the difference from a KNOWN
+    // optional extra (the previous test): an unrecognised type carries no verification that it is
+    // safe to stay quiet about, so it must survive suppression that a hand-classified row does not.
+    goLive([PLACE_STANDARD_CARD, wireCmd({ '@type': 'ChooseWhateverComesNext', player: 'p-defender', order: anyOrder })])
+    useCombatStore.setState(completeBattle({ step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }))
+    mount(<CombatCommands />)
+    expect(stallItems()).toHaveLength(1)
+    expect(stallItems()[0]).toContain('ChooseWhateverComesNext')
+  })
+
   // ⚠ H17, asserted structurally rather than by example: a banner keyed on a pending flag is not
   // merely wrong here, it is unwritable — this component never reads one, and `CombatState` does
   // not carry one. A future edit that reintroduces `pendingDecision` as the gate fails this.
