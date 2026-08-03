@@ -226,6 +226,7 @@ import {
   sideSign,
   SUPPORT_PITCH,
   UNIT_SLOT_HALF,
+  UNIT_SLOT_HALF_Z,
 } from './combatSceneLayout'
 import { actingSide, canAct, viewerBattleSide } from '../../state/combatModel'
 import type { CombatDragPayload, CombatSide, CombatSlot, CombatSlotTable, CombatState } from './combatTypes'
@@ -308,7 +309,10 @@ function prospectiveSupportSlot(table: CombatSlotTable, row: number, side: Comba
     kind: 'support',
     index: existing,
     position: [sign * (FRONTLINE_X + SUPPORT_PITCH * (existing + 1)), 0, rowZ(row, table.rowCount)],
-    half: [UNIT_SLOT_HALF, UNIT_SLOT_HALF],
+    // Anisotropic, matching `combatSlots`' own `unitHalf` exactly (`combatSceneLayout.ts`'s THIRD
+    // PASS) — a prospective slot's outline must have the same shape as the real one it previews, or
+    // the candidate outline and the unit that lands in it visibly disagree.
+    half: [UNIT_SLOT_HALF, UNIT_SLOT_HALF_Z],
   }
 }
 

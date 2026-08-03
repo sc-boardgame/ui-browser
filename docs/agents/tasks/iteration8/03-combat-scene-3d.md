@@ -318,6 +318,85 @@ to roughly 1 : 0.86 on screen (wider than tall) — which is what the Figma's ca
 > still one edit to `combatSceneLayout.ts`. Start that retune with `SUPPORT_PITCH`, `CARD_GAP` and
 > `UNIT_SLOT_HALF` — the three the mock could not resolve.
 
+> ### CORRECTION (this task — the post-B.5 retune the block above called for, and it was `SUPPORT_PITCH`/`UNIT_SLOT_HALF` exactly as predicted)
+>
+> A live browser check (`/tmp/verify10-shots/58-row0-crop.png`) found the predicted defect directly:
+> a Siege Tank dropped as row-0 support **visibly clipped into** the Marine front-liner beside it.
+> The block above already named the cause — `SUPPORT_PITCH` "kept" at 0.50 against a `UNIT_SLOT_HALF`
+> of 0.22 that was itself "the mock's units are dots, not models" — this correction is that
+> measurement, finally taken against the real assets instead of the mock.
+>
+> **What was wrong.** `UNIT_SLOT_HALF` (0.22) was never checked against a real model's footprint.
+> Worse, this doc's own §3.4 table earlier in this section describes a unit slot as `both axes` one
+> number — but `COMBAT_UNIT_FACING` (added in wave 2, `CombatUnitSlots.tsx`) rotates every placed
+> unit ±90° about Y at render time, which **swaps a model's local X/Z extents into world Z/X**. A
+> single isotropic number was never going to be right once that rotation existed, independent of
+> which value it held.
+>
+> **The measurement.** Every `.obj` under `public/assets/models/units/` (32 of them — `scv`/`probe`/
+> `drone` excluded: workers have no `UnitId` in the rules engine and can never occupy a combat slot)
+> was parsed directly for its raw bounding box, scaled the way `useUnitModel.ts` scales it (uniform,
+> to `UNIT_MODEL_HEIGHT`, times `UNIT_MODEL_SCALE`), then the facing rotation's X/Z swap applied:
+>
+> | axis | worst-case model | measured half-extent |
+> |---|---|---|
+> | world X (`SUPPORT_PITCH`/`FRONTLINE_X`'s axis) | **ultralisk** | 0.496 — its raw body is deeper than tall, and depth becomes X post-rotation |
+> | world Z (`ROW_PITCH`'s axis, frozen this wave) | **battlecruiser** | 0.340 — comfortably under the card's own 0.463 Z reach, so `ROW_PITCH` needed no change |
+>
+> **The fix, anisotropic like a card's footprint already is:**
+>
+> | Constant | pre-fix | measured worst case | shipped | why |
+> |---|---|---|---|---|
+> | `UNIT_SLOT_HALF` (X) | 0.22 | 0.496 | **0.50** | covers the ultralisk with a small margin |
+> | `UNIT_SLOT_HALF_Z` (Z, NEW) | *(none — was folded into the above)* | 0.340 | **0.35** | covers the battlecruiser; stays under the card's 0.463, so the SECOND-PASS camera fit's premises still hold |
+> | `SUPPORT_PITCH` | 0.50 | needs `> 2 * UNIT_SLOT_HALF` = 1.00 | **1.1** | ~10% margin |
+> | `FRONTLINE_X` | 0.55 | needs `> UNIT_SLOT_HALF` = 0.50 | **0.55**, unchanged | already clears it by the same ~10% margin — kept, not re-derived |
+>
+> **Consequence, deliberate:** the support band is roughly 2× wider, empty or not (`cardColumnX`
+> depends on `SUPPORT_PITCH`). Absorbed entirely by the x-axis pan (§5) — the camera's Z framing
+> (frozen this wave) is untouched, and `combatPanLimit`'s crossover point moves again, exactly as the
+> SECOND-PASS's own known-consequence note already anticipated for a `SUPPORT_PITCH` retune.
+>
+> Full derivation, the anisotropic-footprint reasoning, and the "no two occupied slots overlap" test
+> live in `combatSceneLayout.ts`'s own header (search "THIRD PASS") and `combatSceneLayout.test.ts`'s
+> "THIRD PASS" describe block, which re-measures the assets independently rather than asserting the
+> constants against themselves.
+>
+> **Reviewed (FOURTH PASS) — three follow-ups, closed.** (1) Eligibility checked the same way workers
+> were excluded, not assumed: `BattleQuery.java`'s `unassignedSupportCandidates` gates only on
+> `UnitDef.assist` (front-line eligibility), never on unit type, and `ultralisk`/`battlecruiser` are
+> both `assist = false` in `CatalogFixtures.java` — genuinely reachable in a support slot, on the
+> heavier side of an asymmetric battle (`CBT-BG-050`). (2) No combat-viewport-specific scale exists:
+> `CombatUnitSlots.tsx` applies `scale * COMBAT_UNIT_SCALE` (a documented no-op `1`) identically to
+> `frontline` and `support` kinds, off the same `unitModelScale` table the map/staging views read — a
+> support-slot unit is not smaller than a front-line one. (3) The X-axis frame fit is now a direct
+> assertion, not an inference: a card is always further out on X than the outermost unit, by a FIXED
+> (supporter-count-independent) margin of ≈2.39 world units — `combatSceneLayout.test.ts`'s "the
+> outermost UNIT ... stays inside the frame at full pan, worst case" proves this at `MAX_RENDERED_ROWS`
+> with 7 supporters, at four aspect ratios, using the real camera/pan machinery.
+>
+> **One genuine tension found, and NOT resolved by picking a smaller margin.**
+> `fixtures/exampleBattle.test.ts` asserted a routine (5-unit) battle never needs to pan, checked
+> against the SAME worst-case-stacking construction `EXAMPLE_BATTLE_WIDE`'s sibling test uses to prove
+> the opposite for a wide roster. The live crossover for a 3-row battle at 16:9 moved from 6 (against
+> the old, unmeasured 0.50 `SUPPORT_PITCH`) to 2 — and `EXAMPLE_BATTLE`'s worst-case-stacked arrangement
+> has exactly 2 supporters in its widest row. The `SUPPORT_PITCH` that would keep `m = 2` fitting
+> (solved exactly: < 1.018) sits only ~1.6–2.5% above the bare anti-overlap floor (`2 * UNIT_SLOT_HALF`
+> = 1.00) — measured out, that is **~2 screen px** of clearance between two adjacent unit footprints on
+> a 1440px canvas, i.e. not a real, visually-distinct gap, and reintroduces the exact clip this pass
+> exists to fix. `SUPPORT_PITCH` was kept at the safely-margined 1.1 (≈11px of clearance) rather than
+> shrunk to chase the crossover.
+>
+> The regression this creates is real and is accepted, not hidden: `EXAMPLE_BATTLE`'s
+> worst-case-STACKED arrangement (both spare units piled into row 0) now needs a small, bounded pan
+> (< one `SUPPORT_PITCH` step) to reach its second supporter. What is NOT true is that a routine battle
+> needs to pan — a naturally-arranged version of the identical roster (spare units spread one-per-row,
+> which `arrangementComplete` never forces a player away from) still needs none, which is now its own
+> explicit test (`arrangedNaturallyForWidthTest`, `exampleBattle.test.ts`) rather than an assumption
+> folded into the stacked one. The player-visible consequence, stated plainly: choosing to stack every
+> spare unit into one row costs a small pan; spreading them, which is the unforced/likely choice, does
+> not.
+
 > ### CORRECTION 3 (A.3, after the live smoke run — `CARD_W` is NOT what sizes a rendered card, and the 34° camera is not why they read badly)
 >
 > The smoke run reported placed cards rendering as near-edge-on slivers, and asked whether

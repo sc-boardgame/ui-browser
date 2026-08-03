@@ -72,10 +72,108 @@
  *
  * What is still a hypothesis, stated honestly: `CARD_GAP` (the mock draws both sides' card columns
  * at the same x despite different supporter counts, so it implies 0.04 on one side and 0.62 on the
- * other — 0.45 is kept), `SUPPORT_PITCH` (one single supporter exists in the whole mock; it inverts
- * to ~0.40, but 0.50 is kept because it is what keeps two unit footprints apart) and
- * `UNIT_SLOT_HALF` (the mock's units are dots, not models). Those three are what a post-B.5 retune
- * against a real screenshot should look at first.
+ * other — 0.45 is kept). `SUPPORT_PITCH` and `UNIT_SLOT_HALF`/`UNIT_SLOT_HALF_Z` are NOT hypotheses
+ * any more — see the THIRD PASS below, which replaces this paragraph's original claim about them.
+ *
+ * ## ⚠ THIRD PASS: the support-slot clip, and measuring the models the mock could never show
+ *
+ * A live browser check (`/tmp/verify10-shots/58-row0-crop.png`) dropped a Siege Tank as row-0
+ * support next to a Marine front-liner and the Siege Tank's model visibly clipped into the Marine's
+ * base. This file's own SECOND-PASS paragraph above had already named the reason: `SUPPORT_PITCH`
+ * (0.5) was never measured against a real model, only picked so `2 * UNIT_SLOT_HALF < SUPPORT_PITCH`
+ * held for a `UNIT_SLOT_HALF` (0.22) that was itself "the mock's units are dots, not models."
+ *
+ * **Method.** Every `.obj` under `public/assets/models/units/` was parsed directly (plain `v x y z`
+ * lines, no renderer needed — the same technique `CombatUnitSlots.tsx`'s `COMBAT_UNIT_FACING` derivation
+ * already used) to get each model's raw local bounding box. `useUnitModel.ts`'s `unitModelTransform`
+ * scales that box UNIFORMLY (one scalar) to `UNIT_MODEL_HEIGHT` tall, so the raw X/Z aspect ratio
+ * survives into world space untouched; `unitModelScale`'s per-type multiplier and `COMBAT_UNIT_SCALE`
+ * apply on top of that, exactly as `UnitModel.tsx` renders it. `scv`/`probe`/`drone` are EXCLUDED: they
+ * are workers, which have no `UnitId` in the rules engine at all (`WorkerPool` is a bare integer count
+ * — `state/WorkerPool.java`) and so can never occupy a combat slot; their `.obj` files are also, as it
+ * happens, 64-vertex flat placeholder discs, not real geometry, so including them would have corrupted
+ * the measurement rather than just being over-conservative.
+ *
+ * **The result the mock could not show: `COMBAT_UNIT_FACING` (`CombatSkirmishRows.tsx`'s sibling file)
+ * rotates every placed unit ±90° about Y, which SWAPS a model's local X/Z extents into world Z/X.**
+ * The mock's "units are dots" blind spot was therefore never going to catch this even with a to-scale
+ * drawing — the swap is a rendering fact, not a layout one. Measured post-swap, across the 32
+ * combat-eligible models:
+ *  - **World-X half-extent** (what `SUPPORT_PITCH`/`FRONTLINE_X` must clear): **ultralisk, 0.496**
+ *    (from its raw LOCAL-Z depth of 0.993 — an elongated body, not a scale artifact: ultralisk's
+ *    `UNIT_MODEL_SCALE` is 2.0, the same tier as battlecruiser/arbiter/devourer, but its raw aspect
+ *    ratio is what actually drives the worst case here, not its height multiplier).
+ *  - **World-Z half-extent** (what `ROW_PITCH`, frozen this wave, must clear): **battlecruiser, 0.340**
+ *    — well under the card's own conservative Z reach (0.463, see the SECOND-PASS section), so
+ *    `ROW_PITCH` needed no change and stays untouched.
+ *
+ * **The fix is anisotropic, matching how a card's footprint already works.** A single isotropic
+ * `UNIT_SLOT_HALF` big enough to clear 0.496 on X (0.50) would also inflate Z to 0.50 — MORE than the
+ * card's 0.463, which would falsify "the card reaches further toward the camera than a unit does" (a
+ * premise the frozen camera fit above depends on) on a number that was never physically real to begin
+ * with. So `UNIT_SLOT_HALF` (X) and the new `UNIT_SLOT_HALF_Z` are now two constants, each measured
+ * against the axis it actually bounds:
+ *  - `UNIT_SLOT_HALF` 0.22 → **0.50** (covers 0.496 with a small margin for mesh/float precision).
+ *  - `UNIT_SLOT_HALF_Z` (new) → **0.35** (covers 0.340 with the same margin; stays under the card's
+ *    0.463, so every SECOND-PASS camera-fit assertion keeps holding — `ROW_PITCH` is untouched).
+ *  - `SUPPORT_PITCH` 0.5 → **1.1** (`2 * UNIT_SLOT_HALF` = 1.0, plus ~10% margin — the same order of
+ *    margin `COMBAT_DISTANCE_ROW_BACKOFF`'s own retune used).
+ *  - `FRONTLINE_X` stays at **0.55** — it already cleared `UNIT_SLOT_HALF` (0.50) by the same ~10%
+ *    ratio the new `SUPPORT_PITCH` uses, which is what makes it a KEPT value with a real justification
+ *    now, not the "10% noise" reading its old comment gave against the mock.
+ *
+ * **This widens the support band (empty or not) roughly 2×.** That is absorbed entirely by the x-axis
+ * pan (§5) — the ask's "camera is fixed and may only be moved on the x-axis" — never by the camera's Z
+ * framing, which this pass does not touch. `combatPanLimit`'s crossover (already described as a moving
+ * target by the SECOND-PASS section) moves again as a direct, intended consequence; nothing here treats
+ * a specific supporter count as load-bearing, exactly as that section already established.
+ *
+ * ## ⚠ FOURTH PASS: reviewed. Three follow-ups, all now closed except one genuine, reported tension
+ *
+ * **1. Eligibility, checked the same way the workers were.** `ultralisk`/`battlecruiser` are not
+ * merely "non-worker" — `rulesEngine/.../query/BattleQuery.java`'s `unassignedSupportCandidates`
+ * offers ANY of a controller's own contested-area units that are neither already front-line nor
+ * already supporting, with no unit-type restriction at all (only `UnitDef.assist` gates FRONT-LINE
+ * eligibility, `KEY-BG-080`); `CatalogFixtures.java` gives both `assist = false`, so both can be
+ * front-line AND — on the heavier side of an asymmetric battle (`CBT-BG-050`'s "the bigger side
+ * always has the leftovers") — legitimately end up support instead. Genuinely combat-eligible, both
+ * slots, not an artifact of the measurement sweeping in something that can't occur.
+ *
+ * **2. No viewport-specific scale.** `CombatUnitSlots.tsx`'s `renderEntry` computes `scale * COMBAT_
+ * UNIT_SCALE` identically for `kind === 'frontline'` and `kind === 'support'` — one number, same
+ * `unitModelScale`/`UNIT_MODEL_HEIGHT` the map tokens and `StagingCanvas` read, `COMBAT_UNIT_SCALE`
+ * a documented `1` (no-op). A support-slot unit is not rendered smaller than a front-line one; the
+ * single measured footprint applies to both without qualification.
+ *
+ * **3. The frame fit, X axis — proved, not asserted.** A card is the outermost thing on X at every
+ * supporter count `m`: `sideHalfExtentX`'s card term exceeds the outermost unit's own reach by
+ * `SUPPORT_PITCH + CARD_GAP + CARD_PITCH + CARD_W * CARD_ASPECT / 2 − UNIT_SLOT_HALF` ≈ **2.39** world
+ * units, independent of `m` (both grow by exactly one `SUPPORT_PITCH` per step). Since `halfExtentX`
+ * — and therefore `combatPanLimit`'s pan-to-fit guarantee, already proved generically for the
+ * outermost CARD by this file's own "a full pan brings the outermost card inside the frame" test — is
+ * always set by a card, a unit can never be the thing left outside the frame, panned fully or not.
+ * `combatSceneLayout.test.ts`'s new "the outermost UNIT stays inside the frame" block makes this an
+ * assertion instead of an argument, at `MAX_RENDERED_ROWS` with a deliberately large supporter count.
+ *
+ * **4. The one genuine tension: `SUPPORT_PITCH`'s margin against `combatPanLimit`'s crossover — real,
+ * measured, and NOT resolved by picking a different margin.** `fixtures/exampleBattle.test.ts` encoded
+ * "a routine small battle never needs to pan" against the OLD, unmeasured `SUPPORT_PITCH` (0.5); the
+ * live geometry it actually measures moved the pan crossover for a 3-row battle at 16:9 from 6 down to
+ * 2 — and `EXAMPLE_BATTLE`'s own fixture, arranged the same way its sibling WIDE test stresses width
+ * (every leftover unit stacked into ONE row), has exactly 2 supporters in its widest row. This is not
+ * a case of the wrong margin: the SUPPORT_PITCH that keeps `m = 2` fitting (< 1.018, solved exactly
+ * against the frozen camera's visible width at this aspect/distance) sits ~1.6–2.5% above the bare
+ * `2 * UNIT_SLOT_HALF` overlap floor — which measures out to roughly **2 screen px** of clearance
+ * between two adjacent unit footprints on a 1440px-wide canvas (verified numerically, not eyeballed).
+ * That is not a real, visually-distinct gap; it is indistinguishable from the clip this whole pass
+ * exists to fix. `SUPPORT_PITCH` stays at the safely-margined **1.1** (≈11px of clearance at the same
+ * canvas width) rather than shrinking to chase the crossover, and the regression this creates —
+ * `EXAMPLE_BATTLE`'s worst-case-STACKED arrangement (both spare units piled into row 0) now needs a
+ * small pan to see its second supporter — is accepted and recorded, not hidden: a NATURALLY-arranged
+ * version of the identical roster (spare units spread one-per-row, the shape `arrangementComplete`'s
+ * own leftover distribution actually produces when a player has a choice) still needs none, which is
+ * the invariant that matters and is now its own explicit test. See `fixtures/exampleBattle.test.ts`'s
+ * own CORRECTION at the affected test for the full argument — this file does not own that fixture.
  *
  * ## Import budget
  *
@@ -206,16 +304,24 @@ export const ROW_PITCH = 1.05
 
 /** `|x|` of a front-line unit, from the dividing line.
  *
- *  KEPT at doc 03's value. The mock's two front-line units invert to 0.498 (left) and 0.545
- *  (right) — the mock is itself 10% asymmetric here, and 0.55 is inside that noise. */
+ *  KEPT at doc 03's value (0.55) — but its justification changed in the THIRD PASS. It used to rest
+ *  on the mock's own 10% left/right asymmetry (0.498 vs 0.545), which was noise, not evidence. Now it
+ *  rests on the same measurement `SUPPORT_PITCH` does: `UNIT_SLOT_HALF` is 0.50 (see this file's
+ *  header), and 0.55 clears it by the same ~10% margin `SUPPORT_PITCH`'s retune uses — the gap between
+ *  the two opposing front-liners, worst case, is `2 * (FRONTLINE_X - UNIT_SLOT_HALF)` = 0.10. Kept
+ *  because it already happened to land exactly where the real measurement wants it, not re-derived to
+ *  a different number for its own sake. */
 export const FRONTLINE_X = 0.55
 
 /** `|x|` step per support unit, outward from the front line.
  *
- *  KEPT at doc 03's value, with a caveat recorded: the mock contains exactly ONE supporter, and it
- *  inverts to a pitch of ~0.40. One sample is not evidence, and 0.50 is what keeps a clear gap
- *  between two `UNIT_SLOT_HALF` footprints (0.44 wide). First candidate for the post-B.5 retune. */
-export const SUPPORT_PITCH = 0.5
+ *  > **CORRECTED (THIRD PASS, live-defect fix) from 0.5 → 1.1.** The live smoke run dropped a Siege
+ *  > Tank support next to a Marine front-liner and their models visibly clipped — see this file's
+ *  > header "THIRD PASS" section for the full measurement. `2 * UNIT_SLOT_HALF` (1.0, the worst-case
+ *  > two adjacent unit footprints touching) plus ~10% margin. Two adjacent occupied slots — front
+ *  > line + first support, or two supports — are the ONLY pair this constant governs; a front-line
+ *  > unit against the OPPOSING side's front-line is `FRONTLINE_X`'s job, below. */
+export const SUPPORT_PITCH = 1.1
 
 /** From the outermost support column to the standard card.
  *
@@ -255,11 +361,29 @@ export const CARD_PITCH = 0.96
  *  > `< ROW_PITCH` (1.05), i.e. a card does not bleed into the next row. Both halves are tests. */
 export const CARD_W = 0.6
 
-/** Unit slot footprint half-extent, both axes.
+/** Unit slot footprint half-extent, WORLD-X axis — what `SUPPORT_PITCH` and `FRONTLINE_X` must clear.
  *
- *  KEPT at doc 03's value; the mock's units are plain dots and say nothing about a model footprint.
- *  Constrained by `2 * UNIT_SLOT_HALF < SUPPORT_PITCH` (there is a test). */
-export const UNIT_SLOT_HALF = 0.22
+ *  > **CORRECTED (THIRD PASS, live-defect fix) from 0.22 → 0.50.** The mock's units were plain dots;
+ *  > 0.22 said nothing about a real model footprint. Measured off the 32 combat-eligible `.obj`
+ *  > models (workers excluded — see this file's header), through `useUnitModel.ts`'s uniform height
+ *  > normalization AND `COMBAT_UNIT_FACING`'s ±90° render rotation (which swaps a model's local X/Z
+ *  > into world Z/X): the worst case is **ultralisk at 0.496** (its raw body is deeper than it is
+ *  > wide, and that depth becomes the world-X extent post-rotation). 0.50 covers it with a small
+ *  > margin for mesh/float precision. Constrained by `2 * UNIT_SLOT_HALF < SUPPORT_PITCH` and
+ *  > `UNIT_SLOT_HALF < FRONTLINE_X` (both tested). See `UNIT_SLOT_HALF_Z` for the other axis — the two
+ *  > differ because a unit's rendered footprint is NOT square, exactly like a card's isn't. */
+export const UNIT_SLOT_HALF = 0.5
+
+/** Unit slot footprint half-extent, WORLD-Z axis — what `ROW_PITCH` (frozen this wave) must clear.
+ *
+ *  **NEW in the THIRD PASS.** Same measurement as `UNIT_SLOT_HALF`, the other axis: worst case is
+ *  **battlecruiser at 0.340**. Deliberately NOT folded into one isotropic `UNIT_SLOT_HALF` — a single
+ *  0.50 square would overstate a unit's true reach toward the camera past the card's own 0.463
+ *  (`combatSceneLayout.test.ts`'s "a card reaches further toward the camera than a unit does" test),
+ *  which would falsify a premise the frozen camera fit (§2.2/§6.1) depends on for no physical reason.
+ *  0.35 covers the measured 0.340 with the same small margin `UNIT_SLOT_HALF` uses, and stays under
+ *  the card's 0.463 with room to spare — `ROW_PITCH` needed no change. */
+export const UNIT_SLOT_HALF_Z = 0.35
 
 /** Defensive cap on rendered rows (doc 03 §3.4). Rows beyond it are DROPPED **and logged** — never
  *  silently truncated. A base-game area unit limit bounds a real battle well below this. */
@@ -515,7 +639,10 @@ export function combatSlots(layout: CombatLayoutInput): CombatSlotTable {
   // > slot table's one and only footprint, matching the render, the drop hit test, the highlight ring
   // > and the click target all at once (`sideHalfExtentX` above is corrected alongside it).
   const cardHalf: [number, number] = [(CARD_W * CARD_ASPECT) / 2, CARD_W / 2]
-  const unitHalf: [number, number] = [UNIT_SLOT_HALF, UNIT_SLOT_HALF]
+  // Anisotropic, like `cardHalf` above — see `UNIT_SLOT_HALF_Z`'s own comment (THIRD PASS) for why a
+  // unit's rendered footprint is NOT a square: `COMBAT_UNIT_FACING`'s render rotation makes the two
+  // axes measure two different things about the model, and they were measured separately.
+  const unitHalf: [number, number] = [UNIT_SLOT_HALF, UNIT_SLOT_HALF_Z]
   const slots: CombatSlot[] = []
 
   for (let row = 0; row < rowCount; row++) {

@@ -24,6 +24,7 @@ import {
   combatCameraDistance,
   combatPanLimit,
   combatSlots,
+  SUPPORT_PITCH,
 } from '../combatSceneLayout'
 import { combatCardPlacementSide } from '../combatDrop'
 import { COMBAT_STEP6_FIRST_PLACER } from '../combatTypes'
@@ -146,6 +147,51 @@ function arrangedForWidthTest(state: CombatState): CombatState {
     attackerUnit: frontlineOpponent[i] ?? null, // OPPONENT is the ATTACKER in both fixtures
     defenderUnit: frontlineViewer[i] ?? null,
     supportingUnits: i === 0 ? leftoverViewer : [],
+  }))
+
+  return { ...state, staging: { viewer: [], opponent: [] }, skirmishes }
+}
+
+/**
+ * CORRECTION (this task, following `combatSceneLayout.ts`'s THIRD/FOURTH-PASS support-slot-footprint
+ * fix). `arrangedForWidthTest` above deliberately STACKS every leftover unit into row 0 — the right
+ * shape for stress-testing "how wide can a row get", which is what `EXAMPLE_BATTLE_WIDE`'s own test
+ * needs. Reusing that same worst-case-stacking construction on `EXAMPLE_BATTLE`'s much smaller roster
+ * to argue "and see, a ROUTINE battle never needs to pan" quietly asserted a stronger claim than that:
+ * "even the worst-case concentration of a small battle's leftovers never needs to pan." Once
+ * `SUPPORT_PITCH`/`UNIT_SLOT_HALF` carry their real, measured value (they were unmeasured placeholders
+ * before — see `combatSceneLayout.ts`'s THIRD PASS), that stronger claim is no longer true: 2 units
+ * stacked into one row is now exactly at the live pan crossover for a 3-row battle at 16:9 (solved
+ * exactly against the frozen camera in `combatSceneLayout.ts`'s FOURTH PASS — not a rounding accident,
+ * and not fixable by picking a different `SUPPORT_PITCH` margin without shrinking the anti-overlap gap
+ * to ~2 screen px, i.e. reintroducing the clip this whole fix exists to remove; see that file's own
+ * comment for the pixel-level arithmetic).
+ *
+ * What DOES still hold, and is what a player actually experiences: `arrangementComplete`
+ * (`state/combatModel.ts`, ported from `BattleQuery.arrangementComplete`) fixes `skirmishes.length`,
+ * not how a player distributes their own leftover units across it — nothing forces them into one row.
+ * This variant spreads them round-robin, one per row, instead: the shape a player choosing "support
+ * assignment" naturally produces when nothing steers them toward stacking, and the shape
+ * `unassignedSupportCandidates` (`BattleQuery.java`) offers with no row preference of its own.
+ */
+function arrangedNaturallyForWidthTest(state: CombatState): CombatState {
+  const rowCount = state.skirmishes.length
+  const viewerIds = state.staging.viewer
+  const opponentIds = state.staging.opponent
+  const frontlineViewer = viewerIds.slice(0, rowCount)
+  const leftoverViewer = viewerIds.slice(rowCount)
+  const frontlineOpponent = opponentIds.slice(0, rowCount)
+
+  const supportingByRow: string[][] = Array.from({ length: rowCount }, () => [])
+  leftoverViewer.forEach((id, i) => {
+    supportingByRow[i % rowCount]!.push(id)
+  })
+
+  const skirmishes = state.skirmishes.map((sk, i) => ({
+    ...sk,
+    attackerUnit: frontlineOpponent[i] ?? null,
+    defenderUnit: frontlineViewer[i] ?? null,
+    supportingUnits: supportingByRow[i]!,
   }))
 
   return { ...state, staging: { viewer: [], opponent: [] }, skirmishes }
@@ -355,9 +401,32 @@ describe('EXAMPLE_BATTLE_WIDE specifics', () => {
   )
 
   a3It(
-    "EXAMPLE_BATTLE's narrower roster, arranged the SAME way, stays below the same LIVE crossover, so its combatPanLimit stays 0 [A.3]",
+    // CORRECTION (this task): this test used to claim `combatPanLimit` stays 0 here. It no longer
+    // does, and that is the honest result of `combatSceneLayout.ts`'s support-slot footprint fix, not
+    // a test that needs to catch up with new behaviour — see `arrangedNaturallyForWidthTest`'s own
+    // header comment for the full argument. What's asserted now: the worst-case STACKED arrangement
+    // sits (not "was pushed past", sits) exactly at the live crossover, and needs only a SMALL,
+    // bounded pan — not the unbounded blowout `EXAMPLE_BATTLE_WIDE`'s own sibling test exercises.
+    "EXAMPLE_BATTLE's narrower roster, worst-case STACKED into one row, now sits exactly at the live crossover and needs a small, bounded pan — not zero, and not unbounded [A.3]",
     () => {
       const arranged = arrangedForWidthTest(EXAMPLE_BATTLE)
+      const crossover = findPanCrossover(arranged.skirmishes.length, ASPECT_16_9)
+      const widest = maxSupportersInAnyRow(arranged, 'viewer')
+      // AT the crossover, not past it — this is the edge, not a blowout. If a future retune pushes
+      // this to `widest > crossover` by more than one supporter's worth, that is worth a fresh look;
+      // this assertion pins it to "right at the line" rather than silently drifting further.
+      expect(widest).toBe(crossover)
+      const limit = panLimitFor(arranged)
+      expect(limit).toBeGreaterThan(0)
+      // Bounded: less than the width of a single extra support slot, i.e. a nudge, not a redesign.
+      expect(limit).toBeLessThan(SUPPORT_PITCH)
+    },
+  )
+
+  a3It(
+    "EXAMPLE_BATTLE's narrower roster, arranged the way a player actually would (spare units spread across rows, not piled into one), needs NO panning — the invariant the test above used to claim, correctly scoped [A.3]",
+    () => {
+      const arranged = arrangedNaturallyForWidthTest(EXAMPLE_BATTLE)
       const crossover = findPanCrossover(arranged.skirmishes.length, ASPECT_16_9)
       const widest = maxSupportersInAnyRow(arranged, 'viewer')
       expect(widest).toBeLessThan(crossover)
