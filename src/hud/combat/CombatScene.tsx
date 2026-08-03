@@ -28,15 +28,29 @@
  * window (`COMBAT_AIM_Z`). Two reasons: the Figma shows the background continuing up behind the
  * staging panels, and a canvas that resized when a band's height changed would re-derive its
  * projection mid-drag — and the drag's hit test is the exact inverse of that projection.
+ *
+ * ## The real backdrop image (Iteration 8, real-backdrop-art task)
+ *
+ * `<CombatBackdrop textureUrl={null}>` used to be a literal — README D5's placeholder. This file is
+ * "whatever renders `CombatBackdrop`" per that task's own file-ownership list, so the resolved url
+ * is computed HERE, right beside the render call, from two plain `useCombatStore` field reads
+ * (`planetId`/`areaIndex` — the same pair `CombatHeader.tsx` already subscribes to for its own
+ * title, so this adds no new subscription SHAPE to the store, only a second reader of two fields
+ * already read elsewhere) through `combatBackdropArt.ts`'s pure `(uiPlanetId, areaIndex) -> url |
+ * null` lookup. `combatBackdropArt` is total — an unmapped planet/area returns `null`, which
+ * `CombatBackdrop` already degrades to flat colour with no texture load, so this wiring cannot
+ * newly crash or newly leave the canvas blank in a way `textureUrl={null}` didn't already handle.
  */
 import { Canvas } from '@react-three/fiber'
 import { PieceLights } from '../common/staging/PieceLights'
 import { CombatCameraRig } from './CombatCameraRig'
 import { CombatBackdrop } from './CombatBackdrop'
+import { combatBackdropArt } from './combatBackdropArt'
 import { CombatSkirmishRows } from './CombatSkirmishRows'
 import { CombatDragGhost } from './CombatDragGhost'
 import { COMBAT_CAMERA_FOV } from './combatSceneLayout'
 import { COMBAT_SKY } from './combatLayout'
+import { useCombatStore } from '../../state/combatStore'
 import type { CombatSlotTable } from './combatTypes'
 
 export interface CombatSceneProps {
@@ -50,13 +64,19 @@ export interface CombatSceneProps {
 }
 
 export function CombatScene({ table, distance }: CombatSceneProps) {
+  // Plain field reads, not allocating selectors — the H3 discipline (doc 08 §5.1), same shape
+  // `CombatHeader.tsx` already uses for this exact pair.
+  const planetId = useCombatStore((s) => s.planetId)
+  const areaIndex = useCombatStore((s) => s.areaIndex)
+  const backdropTextureUrl = combatBackdropArt(planetId, areaIndex)
+
   return (
     <Canvas dpr={[1, 2]} camera={{ fov: COMBAT_CAMERA_FOV, near: 0.01, far: 100 }}>
       <color attach="background" args={[COMBAT_SKY]} />
       {/* Imperative camera only — no scene-registry side effect (README D2 above). */}
       <CombatCameraRig distance={distance} />
       <PieceLights />
-      <CombatBackdrop textureUrl={null} table={table} />
+      <CombatBackdrop textureUrl={backdropTextureUrl} table={table} />
       <CombatSkirmishRows table={table} />
       <CombatDragGhost distance={distance} />
     </Canvas>

@@ -84,35 +84,55 @@
  * `COMBAT_PAN_MARGIN` are that module's; this file only combines them. `combatSceneLayout.ts` is
  * frozen this wave (H7) — every one of those is imported, none is re-declared or retuned.
  *
- * ## The placeholder is a decision, not an omission (README D5)
+ * ## The placeholder is a decision, not an omission (README D5) — now filled in with real art
  *
- * The ask defers the per-planet pre-generated backdrop image. `textureUrl={null}` is the **only**
- * value the prototype ever passes, and the component renders flat colour for it. **No stock image
- * is sourced, generated, or committed.** The same `null` drives the `[PLACEHOLDER]` badge in the
- * header (doc 02 §4).
+ * `textureUrl={null}` was the ONLY value the prototype ever passed; the component rendered flat
+ * colour for it, and the same `null` drove a `[PLACEHOLDER]` badge in the header. Both are now
+ * historical: `CombatScene.tsx` resolves a real per-(planet, area) backdrop image
+ * (`combatBackdropArt.ts`) and passes it through, and the header's badge is removed (it existed for
+ * exactly this reason — see `CombatHeader.tsx`'s own CORRECTION). `textureUrl={null}` is still a
+ * live, reachable value — for a planet/area the maintainer's table doesn't cover — and still
+ * degrades to the same flat colour it always did.
  *
- * ## Which mesh gets the texture, and why that is a real (not arbitrary) choice
+ * ## Which mesh gets the texture (doc 03 §6.1's original B.4 call — confirmed, not revised)
  *
  * `combat-design-figma-ROUGH.png` draws the ground as a flat, textureless brown fill across all
  * three rows, and draws a DISTINCT photographic (cracked-stone) rectangle only in the gap between
  * the two staging panels — i.e. only where the backdrop wall stands. "A per-planet pre-generated
  * backdrop image" (README D5's own words — *backdrop*, not *ground*) names the wall's art, not the
- * ground's. So: the WALL's material loads `textureUrl` (mirrors `CardMarker.tsx`'s own
- * load/dispose-on-unmount-or-url-change effect, the established pattern for a texture-bearing flat
- * quad in this codebase); the GROUND stays `COMBAT_GROUND` unconditionally, textured or not. This
- * is a B.4 judgement call, not something doc 03 §6.1 states outright — flagged here loudly for a
- * later milestone to revisit against a real screenshot if it disagrees.
+ * ground's. **Checked against the real 15 images the maintainer supplied
+ * (`public/assets/combat/backdrops/*.png`), not just the rough Figma**: they read as full
+ * establishing shots (ground in the lower frame, a rock/station wall and sky above it), but there is
+ * only ONE resolved image per battle (`combatBackdropArt.ts` returns a single `textureUrl`, not a
+ * ground/wall pair) — splitting that one photo across the ground's AND the wall's separately-sized,
+ * separately-positioned planes (two different meshes, two crops of one source image) was tried and
+ * reverted: it reads as one photo awkwardly cut in two, not as one coherent scene, and doubles the
+ * texture bookkeeping (a second `Texture` clone, a second crop rectangle to keep in sync) for a
+ * worse result than simply committing to one surface. So: the WALL's material loads `textureUrl`
+ * (mirrors `CardMarker.tsx`'s own load/dispose-on-unmount-or-url-change effect, the established
+ * pattern for a texture-bearing flat quad in this codebase); the GROUND stays `COMBAT_GROUND`
+ * unconditionally, textured or not — unchanged from B.4's original call. The wall is also the part
+ * of frame the shallow camera elevation shows the most of (doc 03 §2.2/§6.1: the true horizon sits
+ * off-screen above it), so it is where a real image reads best under this specific camera anyway.
  *
- * `textureUrl` is nonetheless still the ENTIRE seam (README D5): a future caller passes a URL
- * instead of `null` and the wall shows a real image immediately — the load/dispose plumbing below
- * already exists and is exercised by `CombatBackdrop.test.tsx`, so "wire up the real background" is
- * a one-line change at the call site, not a code change here.
+ * `textureUrl` is nonetheless still the ENTIRE seam (README D5): a caller passes a URL instead of
+ * `null` and the wall shows a real image immediately — the load/dispose plumbing below already
+ * exists and is exercised by `CombatBackdrop.test.tsx`, so "wire up the real background" was a
+ * one-line change at the call site, not a code change here.
  *
  * ⚠ **Materials:** doc 08 §5.3 — `transparent` combined with a hard `alphaTest` **discards every
  * fragment** once opacity drops below the threshold (opacity is multiplied into alpha before the
  * comparison, and this made a preview marker *fully invisible*, not faint, in Iteration 7). Neither
  * material below sets `transparent` OR `alphaTest` — both are fully opaque `MeshBasicMaterial`s, so
  * that trap does not apply here.
+ *
+ * ⚠ **Texture filtering:** the wall's loaded texture sets `anisotropy = BACKDROP_ANISOTROPY` (16) —
+ * the same value `CardMarker.tsx` raised to after live smoke found severe banding on placed combat
+ * cards at this SAME shallow-elevation camera (`COMBAT_CAMERA_ELEVATION_DEG`,
+ * `combatSceneLayout.ts`), a grazing-angle condition low anisotropy fails at. `WebGLTextures.js`
+ * clamps to the real device max at upload time regardless, so 16 is a floor, never a ceiling, on any
+ * device — `CardMarker.tsx`'s own header gives the full reasoning for why a hardcoded constant is
+ * correct here rather than a live `gl.capabilities` query.
  */
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
@@ -176,9 +196,17 @@ export const WALL_HEIGHT =
  */
 export const BACKDROP_MAX_ASPECT = 3.0
 
+/**
+ * [Iteration 8, real-backdrop-art task] Texture filtering for the wall's loaded texture — see this
+ * file's header, "Texture filtering", for the CardMarker.tsx precedent this matches verbatim.
+ */
+const BACKDROP_ANISOTROPY = 16
+
 export interface CombatBackdropProps {
-  /** `null` for the prototype's flat-colour placeholder; a URL once a per-planet backdrop image
-   *  exists. Applied to the WALL only — see this file's header, "Which mesh gets the texture". */
+  /** `null` for the flat-colour fallback (an unmapped planet/area, or a caller/test that never
+   *  supplies one); a URL once a per-(planet, area) backdrop image is resolved
+   *  (`combatBackdropArt.ts`). Applied to the WALL only — see this file's header, "Which mesh gets
+   *  the texture". */
   textureUrl: string | null
   /** The battlefield geometry the two meshes are sized against (`halfExtentX`, `rowCount`). */
   table: CombatSlotTable
@@ -197,11 +225,12 @@ export function CombatBackdrop({ textureUrl, table }: CombatBackdropProps) {
   )
   useEffect(() => () => wallMaterial.dispose(), [wallMaterial])
 
-  // The seam (README D5). While textureUrl is null — the prototype's only value — this effect's
-  // body never runs and `THREE.TextureLoader` is never constructed: `CombatBackdrop.test.tsx` spies
-  // on `TextureLoader.prototype.load` and asserts it is uncalled for the null-url render, which is
-  // the D5 honesty guarantee ("no stock image is sourced, generated, or committed") made mechanical.
-  // Mirrors `CardMarker.tsx`'s own load/dispose-on-unmount-or-url-change effect verbatim in shape.
+  // The seam (README D5). While textureUrl is null — an unmapped planet/area, or a test that never
+  // supplies one — this effect's body never runs and `THREE.TextureLoader` is never constructed:
+  // `CombatBackdrop.test.tsx` spies on `TextureLoader.prototype.load` and asserts it is uncalled for
+  // the null-url render, which is the D5 honesty guarantee ("no stock image is sourced, generated,
+  // or committed") made mechanical. Mirrors `CardMarker.tsx`'s own load/dispose-on-unmount-or-
+  // url-change effect verbatim in shape.
   useEffect(() => {
     if (!textureUrl) return
     let disposed = false
@@ -213,6 +242,7 @@ export function CombatBackdrop({ textureUrl, table }: CombatBackdropProps) {
         return
       }
       tex.colorSpace = THREE.SRGBColorSpace
+      tex.anisotropy = BACKDROP_ANISOTROPY
       texture = tex
       wallMaterial.map = tex
       wallMaterial.color.set('#ffffff')

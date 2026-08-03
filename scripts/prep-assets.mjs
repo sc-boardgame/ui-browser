@@ -129,6 +129,14 @@
  *     `portraits/<leader>.jpg` for the Setup faction picker (doc 02). Reuses
  *     `cardBackArt.ts`'s `CARD_BACK_SOURCE_DIR` (the SAME `<race>/<leader>` layout `portrait.jpg`
  *     lives in) rather than a new per-leader directory table — see PORTRAIT_FILES below.
+ *   - Combat backdrops, per (planet, area) via a SHARED file set (Iteration 8, real-backdrop-art
+ *     task): the 15 distinct `main/shared/combatbg/*.png` establishing shots the maintainer
+ *     supplied, copied ONCE each (not once per planet/area — several (planet, area) keys
+ *     legitimately share one file, see `src/hud/combat/combatBackdropArt.ts`'s own header) to
+ *     `combat/backdrops/<file>.png`, filenames preserved verbatim. `combatBackdropArt.ts`'s
+ *     `COMBAT_BACKDROP_FILES` (derived from its own `COMBAT_BACKDROP_TABLE`, not a second
+ *     hand-typed list) is the single source of truth for exactly which files that is; its own test
+ *     cross-checks that list against the real on-disk directory.
  */
 import { mkdir, copyFile, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
@@ -169,6 +177,10 @@ import {
 } from '../src/live/projection/technologyArtManifest.ts'
 import { CARD_BACK_SOURCE_DIR, CARD_BACK_SOURCE_EXT, LEADER_SLUGS } from '../src/state/cardBackArt.ts'
 import { SLUG_BY_FACTION } from '../src/state/factions.ts'
+import {
+  COMBAT_BACKDROP_FILES,
+  COMBAT_BACKDROP_SOURCE_DIR,
+} from '../src/hud/combat/combatBackdropArt.ts'
 import { transportArt, transportArtSourceFile } from '../src/scene/map/tokens/transportArt.ts'
 import {
   baseMarkerArt,
@@ -734,6 +746,11 @@ async function main() {
   console.log('\nPortraits — faction-picker per-LEADER portrait art (Iteration 7, Stream 0, Gap 4):')
   for (const { src, dest } of PORTRAIT_FILES) {
     await copyOne(src, `portraits/${dest}`, 'portrait')
+  }
+
+  console.log('\nCombat backdrops — 15 distinct per-(planet,area) establishing shots (Iteration 8, untouched):')
+  for (const file of COMBAT_BACKDROP_FILES) {
+    await copyOne(`${COMBAT_BACKDROP_SOURCE_DIR}/${file}`, `combat/backdrops/${file}`, 'combat-backdrop')
   }
 
   console.log('\nEvent cards — example high-quality phase-sorted files:')

@@ -11,8 +11,12 @@
  *  - Every absent-data fallback in doc 02 §4's table, one test per row: the back button is always
  *    present; the opponent name falls through resolved-name -> raw id -> `"Opponent"`; the viewer
  *    name falls through resolved-name -> `"You"` (no id step); the title falls back to `"Combat"`
- *    alone for a null/empty/whitespace-only planet name; the `[PLACEHOLDER]` badge is always present.
- *    No fallback path is ever allowed to render the literal string `"undefined"` or `"null"`.
+ *    alone for a null/empty/whitespace-only planet name. No fallback path is ever allowed to render
+ *    the literal string `"undefined"` or `"null"`.
+ *  - [Iteration 8, real-backdrop-art task] The `[PLACEHOLDER]` badge that used to sit under the
+ *    title is REMOVED — see `CombatHeader.tsx`'s own CORRECTION for why (it existed only because
+ *    `<CombatBackdrop>` was hardcoded to `textureUrl={null}`, which is no longer true). A dedicated
+ *    negative test below asserts it stays gone rather than silently trusting the source diff.
  *  - The back button calls `combatStore.close()` (doc 02 §4.1's exit path) and nothing else — a
  *    listener proves it's the ONLY store mutation the click causes.
  *  - README D3's handedness: the LEFT name always resolves to the non-viewer ("opponent") side's
@@ -122,15 +126,24 @@ describe('CombatHeader — back button (doc 02 §4.1)', () => {
   })
 })
 
-describe('CombatHeader — [PLACEHOLDER] badge (README D5)', () => {
-  it('is always present', () => {
-    useCombatStore.setState(battle())
-    mount()
-    const badge = document.querySelector('.hud-combat-header__placeholder-badge')
-    expect(badge).not.toBeNull()
-    expect(badge!.textContent).toBe('[PLACEHOLDER]')
-  })
-})
+describe(
+  'CombatHeader — [PLACEHOLDER] badge REMOVED (Iteration 8, real-backdrop-art task) — a real ' +
+    'per-planet backdrop image exists now, so the badge no longer has anything honest to say',
+  () => {
+    it('renders no placeholder badge at all, even against a real battle', () => {
+      useCombatStore.setState(battle())
+      mount()
+      expect(document.querySelector('.hud-combat-header__placeholder-badge')).toBeNull()
+      expect(document.body.textContent).not.toContain('[PLACEHOLDER]')
+    })
+
+    it('renders no placeholder badge against the closed/empty store either', () => {
+      mount()
+      expect(document.querySelector('.hud-combat-header__placeholder-badge')).toBeNull()
+      expect(document.body.textContent).not.toContain('[PLACEHOLDER]')
+    })
+  },
+)
 
 describe('CombatHeader — title centred regardless of name length (doc 02 §4 layout rule)', () => {
   function titleStyle(): CSSStyleDeclaration {

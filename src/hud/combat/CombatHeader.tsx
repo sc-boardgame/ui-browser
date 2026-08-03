@@ -9,9 +9,23 @@
  * ```
  * ┌──────────────────────────────────────────────────────────────────────────┐
  * │ [←]  Player 1                Combat — Tarsonis Area 1               Player 2 │
- * │                              [PLACEHOLDER]                                │
  * └──────────────────────────────────────────────────────────────────────────┘
  * ```
+ *
+ * > **CORRECTION (Iteration 8, real-backdrop-art task) — the `[PLACEHOLDER]` badge is REMOVED.**
+ * > It existed for exactly one reason (the table row below used to state it explicitly): README D5
+ * > required it *because* `<CombatBackdrop>` was hardcoded to `textureUrl={null}` — a solid-colour
+ * > stand-in with, in the maintainer's own words, "no stock image sourced, generated, or committed".
+ * > That is no longer true. `CombatScene.tsx` now resolves a real per-(planet, area) backdrop image
+ * > via `combatBackdropArt.ts` and passes it through; `<CombatBackdrop>`'s wall mesh textures from
+ * > it. Checked before removing, not assumed: nothing else in this file, doc 02 §4, or
+ * > `CombatHeader.test.tsx` ties the badge to any OTHER unfinished piece (card correctness, unit
+ * > placement, combat resolution, etc. — those have no badge of their own at all, in this header or
+ * > anywhere else in `hud/combat/**`), so removing it does not paper over a still-honest gap. A
+ * > planet/area with no mapped backdrop still degrades to the SAME flat colour the badge used to
+ * > describe — `CombatBackdrop`'s own `textureUrl={null}` path — but that is now a genuine "unmapped
+ * > data" fallback like every other absent-data row in the table below, not a standing "this whole
+ * > feature is fake" disclaimer, so it does not get a badge either.
  *
  * ## Centring the title (doc 02 §4's layout rule)
  *
@@ -34,7 +48,6 @@
  * | Left name (opponent) | `PlayerSummary.name` via `gameStore.players`, looked up by the opponent's PlayerId (`combatModel.playerIdForSide(s, 'opponent')`, doc 06 §2's spectator rule) | resolved name → the raw player id → `"Opponent"` | `"undefined"`/`"null"` |
  * | Title | `combatTitle(planetName, areaIndex)` (`combatLayout.ts`, A.4) | `planetName` = `catalog.planetsMeta[planetId(state.planetId)]?.name`; `null`/empty/whitespace-only → `"Combat"` alone | `"Combat — undefined"` |
  * | Right name (viewer) | `PlayerSummary.name` via `gameStore.players`, looked up by `state.viewer` | resolved name → `"You"` (deliberately NO id fallback here, unlike the opponent) | `"undefined"`/`"null"` |
- * | `[PLACEHOLDER]` badge | constant | always rendered — `<CombatBackdrop>` never passes a `textureUrl` this iteration (README D5); the badge is the prototype's whole honesty story, not a runtime toggle on a prop this "no props" component doesn't receive | — |
  *
  * ## Player names: reused resolution path
  *
@@ -154,13 +167,6 @@ const TITLE_TEXT_STYLE: CSSProperties = {
   maxWidth: '100%',
 }
 
-const BADGE_STYLE: CSSProperties = {
-  fontSize: 10,
-  fontWeight: 600,
-  letterSpacing: '0.05em',
-  opacity: 0.75,
-}
-
 function handleBack(): void {
   useCombatStore.getState().close()
 }
@@ -205,9 +211,6 @@ export function CombatHeader() {
       <div className="hud-combat-header__title" style={TITLE_STYLE}>
         <span className="hud-combat-header__title-text" style={TITLE_TEXT_STYLE} title={title}>
           {title}
-        </span>
-        <span className="hud-combat-header__placeholder-badge" style={BADGE_STYLE}>
-          [PLACEHOLDER]
         </span>
       </div>
 

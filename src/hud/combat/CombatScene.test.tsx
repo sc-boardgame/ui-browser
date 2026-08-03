@@ -58,6 +58,7 @@ vi.mock('../common/staging/PieceLights', () => ({
 
 import { CombatScene } from './CombatScene'
 import type { CombatSlotTable } from './combatTypes'
+import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 
 const TABLE: CombatSlotTable = {
   slots: [
@@ -82,6 +83,7 @@ beforeEach(() => {
   container = document.createElement('div')
   document.body.appendChild(container)
   for (const key of Object.keys(calls)) delete calls[key]
+  useCombatStore.setState(EMPTY_COMBAT_STATE)
 })
 
 afterEach(() => {
@@ -91,6 +93,7 @@ afterEach(() => {
     root = null
   }
   container.remove()
+  useCombatStore.setState(EMPTY_COMBAT_STATE)
 })
 
 describe('CombatScene — composes exactly the five documented children (doc 03 §6)', () => {
@@ -110,13 +113,40 @@ describe('CombatScene — composes exactly the five documented children (doc 03 
     expect(calls.PieceLights).toBe(true)
   })
 
-  it('renders CombatBackdrop with textureUrl=null and the SAME table instance (no copy)', () => {
+  it('renders CombatBackdrop with textureUrl=null (the store\'s default EMPTY_COMBAT_STATE planetId, unmapped) and the SAME table instance (no copy)', () => {
     act(() => {
       root = createRoot(container)
       root.render(<CombatScene table={TABLE} distance={9.4} />)
     })
     expect(calls.CombatBackdrop).toEqual({ textureUrl: null, table: TABLE })
     expect((calls.CombatBackdrop as { table: CombatSlotTable }).table).toBe(TABLE)
+  })
+
+  it(
+    '[Iteration 8, real-backdrop-art task] a mapped (planetId, areaIndex) in the store resolves ' +
+      'to the real backdrop url — proves the wiring, not just the null-degrade case above',
+    () => {
+      useCombatStore.setState({ ...EMPTY_COMBAT_STATE, planetId: 'tarsonis', areaIndex: 1 })
+      act(() => {
+        root = createRoot(container)
+        root.render(<CombatScene table={TABLE} distance={9.4} />)
+      })
+      expect(calls.CombatBackdrop).toEqual({
+        textureUrl: '/assets/combat/backdrops/desert_gas.png',
+        table: TABLE,
+      })
+    },
+  )
+
+  it('an unmapped planetId in the store still degrades to textureUrl=null, not a throw', () => {
+    useCombatStore.setState({ ...EMPTY_COMBAT_STATE, planetId: 'not-a-real-planet', areaIndex: 0 })
+    expect(() => {
+      act(() => {
+        root = createRoot(container)
+        root.render(<CombatScene table={TABLE} distance={9.4} />)
+      })
+    }).not.toThrow()
+    expect(calls.CombatBackdrop).toEqual({ textureUrl: null, table: TABLE })
   })
 
   it('renders CombatSkirmishRows with only `table`, the same instance', () => {

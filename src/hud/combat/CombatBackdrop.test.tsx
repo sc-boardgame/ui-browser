@@ -107,6 +107,51 @@ describe('CombatBackdrop — the textureUrl seam (doc 07 §3, README D5)', () =>
   })
 })
 
+describe(
+  'CombatBackdrop — the wall\'s loaded texture (Iteration 8, real-backdrop-art task; the ground ' +
+    'stays untextured — see the file header, "Which mesh gets the texture")',
+  () => {
+    // `TextureLoader.load` never resolves synchronously in jsdom (no network — CardMarker.test.tsx's
+    // own established reason). Stubbed here to invoke `onLoad` synchronously with a real
+    // `THREE.Texture` the test constructs and keeps a handle to, mirroring CardMarker.test.tsx's
+    // `loadSynchronously` helper verbatim in shape.
+    function loadSynchronously(): THREE.Texture<HTMLImageElement> {
+      const tex = new THREE.Texture() as THREE.Texture<HTMLImageElement>
+      vi.spyOn(THREE.TextureLoader.prototype, 'load').mockImplementation(function (
+        this: THREE.TextureLoader,
+        _url: string,
+        onLoad?: (t: THREE.Texture<HTMLImageElement>) => void,
+      ) {
+        onLoad?.(tex)
+        return tex
+      })
+      return tex
+    }
+
+    it('sets colorSpace = SRGBColorSpace and anisotropy >= 16 on the loaded texture (CardMarker.tsx\'s own bar)', () => {
+      const tex = loadSynchronously()
+      render(<CombatBackdrop textureUrl="/assets/combat/backdrops/desert.png" table={tableWithRowCount(2)} />)
+      expect(tex.colorSpace).toBe(THREE.SRGBColorSpace)
+      expect(tex.anisotropy).toBeGreaterThanOrEqual(16)
+    })
+
+    it('never clones the loaded texture — one image, one Texture instance, one object (the wall)', () => {
+      const cloneSpy = vi.spyOn(THREE.Texture.prototype, 'clone')
+      loadSynchronously()
+      render(<CombatBackdrop textureUrl="/assets/combat/backdrops/desert.png" table={tableWithRowCount(2)} />)
+      expect(cloneSpy).not.toHaveBeenCalled()
+    })
+
+    it('unmounting disposes the loaded texture (no leaked THREE.Texture)', () => {
+      const tex = loadSynchronously()
+      render(<CombatBackdrop textureUrl="/assets/combat/backdrops/desert.png" table={tableWithRowCount(2)} />)
+      const disposeSpy = vi.spyOn(tex, 'dispose')
+      act(() => root.unmount())
+      expect(disposeSpy).toHaveBeenCalledTimes(1)
+    })
+  },
+)
+
 describe('CombatBackdrop — the wall base (doc 07 §3)', () => {
   it.each(Array.from({ length: MAX_RENDERED_ROWS }, (_, i) => i + 1))(
     'rowCount=%i: the wall sits at rowZ(0, rowCount) - BACKDROP_SETBACK',
