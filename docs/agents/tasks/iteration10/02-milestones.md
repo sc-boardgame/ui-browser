@@ -137,7 +137,8 @@ Doc 07 §3's style: one testable line each, asserted against behaviour, never ag
 | **C.5** | Staging tiles pickable | With a battle-scoped choice active, a staging tile for a candidate attaches `onPress`; a non-candidate tile attaches **no handler at all** (`StagingTile`'s own contract). With no choice active, **both** panels are byte-identical to today (snapshot). |
 | **K.1** | The Cancel-replacement gate | A card drop at `RESOLVE_SKIRMISHES` yields candidate slots **iff** `pending.awaitingCancelReplacement` contains the viewer's battle side **and** the row index matches `pending.skirmishIndex`; otherwise `[]`, exactly as today. Every pre-existing `combatDrop.test.ts` case passes unmodified — proving the widening is additive, the way `buildDrop.test.ts` proved `sceneDrop`'s. |
 | **C.6** | Mount | ~~`CombatScene`~~ **`CombatSkirmishRows`** renders `CombatChoiceOverlay` and is otherwise byte-identical (the colocated composition test's fifth prop-recording stub). With no choice active the overlay renders `null` and adds no mesh to the scene graph — asserted as `container.innerHTML === ''`, five different ways (mock mode, no `legal`, empty `legal`, only non-choice commands, spectator). See §F.2's own CORRECTION for why the mount moved. |
-| **R.1** | The retreat handoff | With `pending.Retreat.side` naming the viewer's battle side, the viewport is not showing and **the observer does not reopen it on the next frame** (asserted across two consecutive reseeds — the **H18** guard). With it naming the *other* side, the viewport stays open and shows the stall banner. `close()` itself is unmodified. |
+| **R.1** | The retreat handoff | ~~With `pending.Retreat.side` naming the viewer's battle side, the viewport is not showing and **the observer does not reopen it on the next frame** (asserted across two consecutive reseeds — the **H18** guard). With it naming the *other* side, the viewport stays open and shows the stall banner. `close()` itself is unmodified.~~ **See the CORRECTION below — this line describes option (a), which was rejected as built.** |
+| | | > ### ⚠⚠⚠ CORRECTION (as built) — **the acceptance line is INVERTED, and the milestone owns a new component instead of a change to the observer.**<br>> §F.4's own CORRECTION carries the full argument; the short version is that answering a retreat *concludes the battle in the same call* (`decideRetreat` → `concludeBattle`, `BattleDecider.java:2431`) and the terminal latch fires only if `combatStore.open` was `true` at that instant — so a viewport that stepped aside would guarantee the player saw **nothing** about how his battle ended, on three of the five outcomes, with the battle marker gone too. **What is asserted instead:** with a `Retreat` in this seat's `legal`, the viewport **stays open and shows a retreat prompt**, and it is still open — and still showing it — **across two consecutive reseeds** (the H18 guard, inverted; a one-frame check cannot tell a suppression from a race). Answering it end to end through real DOM — the prompt's button → a destination → the **shipped `RetreatPicker`**'s own Confirm — reaches `submitDirect` with the object that was in `legal` (`toBe`), and the latch then fires because the viewport never moved. A spectator gets no prompt at all; `isSpectator`, **not** `canAct`, because `actingBattleSide` has no arm for `RESOLVE_RETREATS` and returns `null` there — the C.1 trap one step later. `close()` is unmodified and `liveReact.ts` is not touched at all.<br>> **Files as built** — §F.2's stage-1 row for R.1 (`CombatViewport.tsx` alone) is incomplete: `src/hud/combat/CombatRetreatPrompt.tsx` **(new)** + `.css` + test, `src/live/commandBridge.ts` (append-only: `matchRetreatDestinations`, plus the `Retreat` table move), `src/live/liveGestures.ts` (append-only: `combatRetreatDestinations`/`submitCombatRetreat`), `src/hud/combat/CombatViewport.tsx` (the mount), and the two inverted tests. |
 | **X.1** | Fixtures | A new `EXAMPLE_BATTLE_PENDING` sits at `RESOLVE_SKIRMISHES` with all four facets populated, and `EXAMPLE_BATTLE_SPLASH` at `RESOLVE_SPLASH_DAMAGE` with `pending === null` and a two-entry queue. `exampleBattle.test.ts`'s existing invariants (every unit exactly once; every `CardId` resolves) hold for both. |
 | **X.2** | Store | `EMPTY_COMBAT_STATE` carries the new fields; `grep -rn 'pendingDecision' src/` returns **nothing**. `npm run build`/`lint`/`test` green with **no test deleted to make it so** — a deleted test is a deleted acceptance line. |
 
@@ -207,6 +208,93 @@ Three options, one chosen:
 - The map's battle marker is still up while the retreat is being made (the frame is still open),
   which is correct and is what makes the handoff legible: *the battle is still there, you are being
   asked to move units on the map.*
+
+> ### ⚠⚠⚠ CORRECTION (as built, R.1) — **option (a) was REJECTED and option (b) built instead. The
+> ### table's verdict column is inverted, and the reason is the terminal latch, which did not exist
+> ### when this section was written.**
+>
+> **The argument that chose (a) is the argument that now rules it out.** §F.4 dismissed (a)'s cost
+> with: *"it costs almost nothing at the end of a battle: `decideRetreat` calls `concludeBattle` in
+> the same call (`BattleDecider.java:2430`), so the viewport would have nothing to come back to —
+> stage 2's terminal state is what the player returns to instead."* Both halves re-measured against
+> `rulesEngine` HEAD before a line was written, and both hold — but they now compose the other way:
+>
+> | Fact | Verified | Consequence for (a) |
+> |---|---|---|
+> | `decideRetreat` ends in `Decided(concludeBattle(state, frame, events))` | `BattleDecider.java:2431` (the method spans `:2353-2431`) | A retreat is **the last act of a battle, always** — never mid-battle. Answering one *is* what makes the frame vanish. |
+> | The latch fires only when a frame leaves the wire **while `combatStore.open` was already `true`** | `useCombatLifecycle`, `live/liveReact.ts` (the ⚠⚠⚠ CORRECTION in doc 01 §D.3) | A stepped-aside viewport is **closed at exactly that instant**, so `concluded` never flips. |
+>
+> Put together: (a) does not merely forgo the terminal state — **it defeats the latch that exists to
+> provide one**, and it does so on every single battle that ends in a retreat, i.e. three of five
+> outcomes. The player would answer his retreat on the map and be shown *nothing whatever* about how
+> the battle ended; and because `useBattleAreaMarker` derives presence from `wireView` rather than
+> from `open`, the battle marker vanishes with the frame too, so **the marker's reopen click has
+> nothing left to reopen**. §F.4's own third bullet — *"the map's battle marker is still up while the
+> retreat is being made"* — is true only up to the moment the retreat is submitted, which is the only
+> moment that matters for getting back.
+>
+> **What shipped instead is option (b), narrowed until its objection disappears.** §F.4 rejected (b)
+> as *"the picker is the SECOND half of the flow; its first half is the map drag that picks the
+> destination, and no amount of z-index makes an occluded map draggable."* That is correct about the
+> **map**, and irrelevant to the **question**: the destination does not have to be aimed at, it can
+> be *asked for*, and `legal` already carries every answer. `LegalCommandGenerator.legalRetreats`
+> (`:1538-1587`) enumerates the full cross product of every unit combination × every destination —
+> each non-contested area of the battle's own planet, plus every area across a route the player has a
+> transport on — so collapsing `legal` by `(route, destAreaIndex)` yields the destination list
+> directly, with no derivation. As built:
+>
+> ```
+>  [Choose where to retreat]      hud/combat/CombatRetreatPrompt.tsx      ← the only new UI
+>    → commandBridge.matchRetreatDestinations(legal)   one representative per destination
+>    → liveGestures.submitCombatRetreat → submitCombatCandidates
+>        1 ⇒ submitAndReport · >1 ⇒ the shipped CommandChooser → submitChosen → submitAndReport
+>    → submitAndReport's `Retreat` interception        (Iteration 6, unchanged)
+>    → live/hud/RetreatPicker.tsx                      ⭐ THE SHIPPED PICKER, REUSED VERBATIM
+>    → core's withRetreatUnits → submitRetreatFromPicker → submitDirect
+> ```
+>
+> So the second half of the flow is answered by the component that already exists, on both the map
+> path and this one — **H4 satisfied at the function, not at the shell**. The one genuinely new thing
+> is the destination question, which had no surface anywhere in the viewport; `commandBridge.ts`'s own
+> cloak-pair note said so in as many words (*"no viewport surface picks an area of the battle's
+> planet today, and the map that could is occluded by the modal"*).
+>
+> **The layering needed no change, and that is worth writing down because it is what made (b) cheap.**
+> Measured, not assumed: `RetreatPicker` and `CommandChooser` both render inside `.live-hud-root`,
+> `z-index: 60` (`live/hud/LiveHud.css:11`); `.hud-combat-modal` is `--z-pop-raised` = 45
+> (`CombatViewport.css:58`, `index.css:35`). **The live HUD has always floated above the combat
+> modal.** The picker was reachable over an open viewport the whole time — the only thing missing was
+> a way to ask the destination question.
+>
+> **Consequences that replace the three bullets above:**
+>
+> - **The observer's open branch stays unconditional, and `liveReact.ts` is not touched at all.**
+>   **H18 does not arise** — there is no suppression to race with a reseed. (It is still asserted, in
+>   its inverted form, across two consecutive reseeds: `CombatViewport.test.tsx`'s *"the viewport is
+>   NEVER suppressed while a retreat is owed"*.) This also resolves doc 01 §D.2 point 3 — *"a way to
+>   not fight §F.4"* — by removing the fight rather than mediating it.
+> - **`Retreat` MOVED from `CONSOLE_ONLY_BATTLE_COMMANDS` to `VIEWPORT_DRIVEN_BATTLE_COMMANDS`**, and
+>   `BattleCommandSurface`'s `'map'` now has no users. It had to: the stall banner and the new prompt
+>   are the **same surface** rendering under the **same condition**, so leaving the row would have
+>   printed *"retreat units out of the contested area — use the map"* beside a working button. Two
+>   tests that pinned the old classification are inverted, each carrying its own CORRECTION —
+>   `commandBridge.test.ts`'s *"Retreat is the ONE battle command delegated to the map"* and
+>   `CombatCommands.test.tsx`'s *"a retreat points at the MAP"*. ⚠ **`CombatCommands.test.tsx` is
+>   S.3's file, not R.1's** — a one-test surgical edit, forced by a deliberate behaviour change, and
+>   recorded here because §F.2 says every file has exactly one owning milestone.
+> - **The map gesture is untouched and still works.** It remains the path for a player who dismissed
+>   the viewport by hand, and for that player the marker's click is a sufficient way back in, because
+>   the frame is still live for as long as the retreat is owed.
+> - **The other seat is unchanged**: it has no `Retreat` in `legal`, so it gets no prompt, and the
+>   bar's waiting line already covers it.
+
+> ### ⚠ On (c), for the record
+>
+> (c) — *"build a retreat surface inside the viewport"* — remains rejected and what shipped is not
+> it. (c) means a third implementation of the retreat *rules*; what shipped drives core's own
+> `retreatUnitChoices`/`withRetreatUnits` through the existing `RetreatPicker` component, adding no
+> rules and no second editor. The distinction is exactly the one `RetreatPicker.tsx:6-10` draws for
+> itself: **a second surface for the destination question, not a second implementation of anything.**
 
 ### F.5 Waves and the dependency graph
 

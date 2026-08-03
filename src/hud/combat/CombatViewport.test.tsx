@@ -668,3 +668,145 @@ describe('CombatViewport — the terminal latch: a concluded battle stays open (
     expect(container.innerHTML).toBe(baselineWithoutCombatViewport())
   })
 })
+
+// ── The retreat handoff (Iteration 10, milestone R.1) ──────────────────────────────────────────
+// APPEND-ONLY section — own import block, own describe block, nothing above this line touched.
+//
+// What is proved HERE rather than in `CombatRetreatPrompt.test.tsx`: the two facts that are
+// properties of the VIEWPORT rather than of the prompt — that the prompt is actually mounted (a
+// component gated on a condition that was never true never appears at all, doc 08 §8's named crash
+// class), and that **the terminal latch survives a retreat**.
+//
+// The latch interaction is the whole reason this milestone does NOT implement doc 02 §F.4's chosen
+// option (a) — *"the viewport steps aside for the retreat"*. `decideRetreat` ends in
+// `concludeBattle` in the same call (`BattleDecider.java:2430`), so answering a retreat is what
+// makes the frame vanish; and `useCombatLifecycle` latches only when a frame leaves the wire while
+// `combatStore.open` was already `true`. A stepped-aside viewport would be closed at exactly that
+// instant — no latch, no final position, and no battle marker left to reopen from. The test below
+// is what would fail if a future change reintroduced the suppression.
+import { setLiveSession } from '../../live/sessionRegistry'
+import { useRetreatPickerStore } from '../../live/hud/retreatPickerStore'
+
+const R1_RETREAT = {
+  '@type': 'Retreat',
+  player: E1_ATTACKER,
+  order: { owner: E1_ATTACKER, type: 'MOBILIZE', special: false, index: 0 },
+  units: [{ owner: E1_ATTACKER, type: 'terran_marine', index: 0 }],
+  route: null,
+  destAreaIndex: 2,
+} as never
+
+describe('CombatViewport — the retreat handoff stays INSIDE the viewport (R.1)', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: null, mapLive: true })
+    useLiveStore.getState().clear()
+    useRetreatPickerStore.getState().close()
+    setLiveSession(null)
+  })
+
+  afterEach(() => {
+    useConsoleStore.setState({ activeSeat: null, mapLive: true })
+    useLiveStore.getState().clear()
+    useRetreatPickerStore.getState().close()
+    setLiveSession(null)
+  })
+
+  it('mounts the retreat prompt when the server offers this seat a Retreat', () => {
+    seedLiveBattle()
+    act(() => {
+      useLiveStore.getState().setLegal([R1_RETREAT], 1, E1_ATTACKER)
+    })
+    mount()
+    expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
+    expect(document.querySelector('.hud-combat-retreat__btn')).not.toBeNull()
+  })
+
+  it('adds nothing to the viewport when no retreat is offered — the ordinary state', () => {
+    seedLiveBattle()
+    act(() => {
+      useLiveStore.getState().setLegal([], 1, E1_ATTACKER)
+    })
+    mount()
+    expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
+    expect(document.querySelector('.hud-combat__retreat')).toBeNull()
+  })
+
+  it('⚠ THE LATCH SURVIVES THE RETREAT: answering it concludes the battle and the viewport stays up', () => {
+    const submit = vi.fn(async () => ({ ok: true, events: [] }))
+    setLiveSession({ submit } as never)
+    seedLiveBattle()
+    act(() => {
+      useLiveStore.getState().setLegal([R1_RETREAT], 1, E1_ATTACKER)
+    })
+    mount()
+
+    // 1. The player answers his retreat from inside the open viewport. The destination hand-off
+    //    reaches the shipped picker; nothing has been sent yet and the viewport has not moved.
+    const btn = document.querySelector<HTMLButtonElement>('.hud-combat-retreat__btn')!
+    act(() => btn.click())
+    expect(useRetreatPickerStore.getState().pending).toBe(R1_RETREAT)
+    expect(useCombatStore.getState().open).toBe(true)
+    expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
+
+    // 2. The retreat is submitted and the engine concludes the battle in the SAME call
+    //    (`decideRetreat` → `concludeBattle`), so the very next reseed carries no `BattleFrame`.
+    act(() => {
+      useLiveStore.getState().setProjection(e1Wire(false) as never, e1Index())
+      useLiveStore.getState().setLegal([], 2, E1_ATTACKER)
+    })
+
+    // 3. The latch fires — precisely BECAUSE the viewport was still open when the frame vanished.
+    //    Had it stepped aside for the retreat, `combatStore.open` would have been `false` here and
+    //    the player would have been shown nothing at all about how his battle ended.
+    expect(useCombatStore.getState().open).toBe(true)
+    expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
+    expect(document.body.textContent).toMatch(/concluded/i)
+    // And the prompt is gone with the offer — no stale affordance over the final position.
+    expect(document.querySelector('.hud-combat__retreat')).toBeNull()
+  })
+
+  it('the concluded viewport is still dismissible by hand afterwards, and stays dismissed', () => {
+    // "The player can get back" in its honest end state: he never LEFT, and the exit is the same
+    // explicit Escape/× it always was. There is nothing to return to after this — the frame is gone
+    // and the battle marker with it (`useBattleAreaMarker` reads live presence, not `open`).
+    setLiveSession({ submit: vi.fn(async () => ({ ok: true, events: [] })) } as never)
+    seedLiveBattle()
+    act(() => {
+      useLiveStore.getState().setLegal([R1_RETREAT], 1, E1_ATTACKER)
+    })
+    mount()
+    act(() => document.querySelector<HTMLButtonElement>('.hud-combat-retreat__btn')!.click())
+    act(() => {
+      useLiveStore.getState().setProjection(e1Wire(false) as never, e1Index())
+      useLiveStore.getState().setLegal([], 2, E1_ATTACKER)
+    })
+    act(() => document.querySelector<HTMLButtonElement>('.hud-modal__close')!.click())
+    expect(useCombatStore.getState().open).toBe(false)
+
+    act(() => {
+      useLiveStore.getState().setProjection(e1Wire(false) as never, e1Index())
+    })
+    expect(useCombatStore.getState().open).toBe(false)
+  })
+
+  it('the viewport is NEVER suppressed while a retreat is owed — across two consecutive reseeds (H18)', () => {
+    // The R.1 acceptance line, inverted by this milestone's CORRECTION. §F.4's option (a) required
+    // the observer to STOP opening the viewport while `pending.Retreat.side` named the viewer; this
+    // asserts the opposite, across two reseeds (a one-frame check cannot tell a suppression from a
+    // race), because a suppressed viewport is exactly what defeats the latch above.
+    seedLiveBattle()
+    act(() => {
+      useLiveStore.getState().setLegal([R1_RETREAT], 1, E1_ATTACKER)
+    })
+    mount()
+    for (const seq of [2, 3]) {
+      act(() => {
+        useLiveStore.getState().setProjection(e1Wire(true) as never, e1Index())
+        useLiveStore.getState().setLegal([R1_RETREAT], seq, E1_ATTACKER)
+      })
+      expect(useCombatStore.getState().open).toBe(true)
+      expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
+      expect(document.querySelector('.hud-combat-retreat__btn')).not.toBeNull()
+    }
+  })
+})

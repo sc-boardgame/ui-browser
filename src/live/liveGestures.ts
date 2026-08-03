@@ -2748,3 +2748,106 @@ export function submitCombatChoice(unitId: string): void {
     reportCombatMiss('that unit is no longer a legal choice — nothing was sent'),
   )
 }
+
+// ── Combat step 9: the retreat handoff (Iteration 10, milestone R.1) ───────────────────────────
+//
+// APPEND-ONLY section, per this file's standing rule. Own header, own import block immediately
+// below; nothing above this line is touched — in particular NOT `submitAndReport`'s `Retreat`
+// interception (`:187-198`) and NOT `submitRetreatFromPicker`, both of which this section depends
+// on behaving exactly as they already do.
+//
+// ## The problem this closes, measured
+//
+// Three of the five `BattleOutcome`s owe a retreat (`BattleDecider.retreatingSide:2270-2276`:
+// `BOTH_SURVIVE` and `ATTACKER_WINS` ⇒ ATTACKER, `ATTACKER_WINS_BY_DEFENDER_ASSIST` ⇒ DEFENDER).
+// The gesture that answers one has shipped since Iteration 6 and is a **map** drag — the unit-drop
+// resolver's `matchRetreatDrop` entry (`:323` in the matcher list above) into
+// `submitAndReport`'s `Retreat` branch into `live/hud/RetreatPicker.tsx`. **But the combat viewport
+// is a full-screen modal over the map**, so from inside an open battle that drag is unreachable:
+// no amount of z-index makes an occluded map draggable. A battle that reached a retreat outcome
+// could not be finished from the viewport at all.
+//
+// ## What this section adds, and what it deliberately does NOT
+//
+// Exactly one thing: the *destination* question, asked from inside the viewport instead of by
+// aiming at the map. Everything downstream of it is shipped code, unmodified:
+//
+//   `submitCombatRetreat()`
+//      → {@link submitCombatCandidates}            (this file, shared by every combat submit)
+//      → 1 candidate:  `submitAndReport`           (this file, `:187` — intercepts `Retreat`)
+//        >1 candidates: `openChooser` → `CommandChooser` row → `submitChosen` → `submitAndReport`
+//      → `useRetreatPickerStore.open(cmd)`         (the shipped picker's own store)
+//      → `live/hud/RetreatPicker.tsx`              (the shipped checkbox list + tally — REUSED)
+//      → core's `withRetreatUnits` via `retreatForSelection`
+//      → `submitRetreatFromPicker` → `submitDirect`
+//
+// So the WHICH-UNITS half of a retreat — the half that has a real component — is answered by that
+// real component, on both the map path and this one. This is **H4** taken literally: the reuse is
+// named at the function, and a hand-rolled checkbox list beside the shipped one would have been a
+// failed milestone. The one genuinely new question is WHERE, and it had no surface anywhere in the
+// viewport (`CONSOLE_ONLY_BATTLE_COMMANDS`'s cloak-pair note says so in as many words: *"no
+// viewport surface picks an area of the battle's planet today, and the map that could is occluded
+// by the modal"*).
+//
+// ## Why the viewport does NOT step aside, which is what doc 02 §F.4 chose
+//
+// §F.4 chose *"the observer stops opening the viewport until the obligation clears"*, and argued it
+// costs nothing because *"`decideRetreat` calls `concludeBattle` in the same call, so the viewport
+// would have nothing to come back to — stage 2's terminal state is what the player returns to
+// instead."* **That argument inverted the moment the terminal latch shipped.** Re-measured:
+// `decideRetreat` (`BattleDecider.java:2353-2431`) really does end in
+// `Decided(concludeBattle(state, frame, events))` — a retreat is the LAST act of a battle, always —
+// and `useCombatLifecycle`'s latch fires only when a frame leaves the wire **while
+// `combatStore.open` was already `true`**. A viewport that stepped aside for the retreat would be
+// closed at exactly that instant, so the latch would not fire, and the player would answer his
+// retreat on the map and be shown *nothing at all* about how the battle ended — with the battle
+// marker gone (`useBattleAreaMarker` reads live presence, so it vanishes with the frame) and
+// therefore no way back in either. §F.4's option (a) is not merely worse than it was; it is
+// self-defeating, and doc 02 carries the CORRECTION.
+//
+// ## The store stays read-only
+//
+// Like every submit in this file, nothing here runs a `combatStore` action, writes optimistically,
+// or has anything to roll back; the §E reseed is still the only writer (README E2).
+import { matchRetreatDestinations } from './commandBridge'
+
+/**
+ * Every destination this seat's retreat is currently offered to — one representative `Retreat` per
+ * distinct `(route, destAreaIndex)`, selected from `legal` (see
+ * {@link matchRetreatDestinations}).
+ *
+ * `[]` is also the "no retreat is owed" answer, and it is the server's own: `legalRetreats`
+ * (`LegalCommandGenerator.java:1547-1551`) returns nothing at all to any player who is not the side
+ * `frame.pendingRetreat()` names. The caller therefore needs no seat comparison — only
+ * `isSpectator`, for the same reason `CombatChoiceOverlay` does.
+ *
+ * `[]` in mock mode and with no legal set: mock's viewport is client-local and has no server offers.
+ * The caller subscribes to `useLiveLegalSeq()` for the re-render trigger, exactly as every other
+ * affordance in this layer does.
+ */
+export function combatRetreatDestinations(): Command[] {
+  if (!liveModeActive()) return []
+  const { legal } = useLiveStore.getState()
+  if (!legal) return []
+  return matchRetreatDestinations(legal).candidates
+}
+
+/**
+ * Answer the retreat: offer the destinations and hand off to the shipped picker.
+ *
+ * 0 → the honest toast. Zero is a REAL user-visible outcome here for the same reason it is for the
+ * step-7/8 choosers: the button is drawn from one `legal` snapshot and clicked against a later one,
+ * and the gap can genuinely contain the reseed in which the other seat's action, or an
+ * auto-transition, resolved the battle. Says WHAT is true, never WHY.
+ *
+ * 1 → `submitAndReport`, which **does not send it** — it recognises `Retreat` and opens the picker.
+ * >1 → the shared `CommandChooser`, whose row click reaches the identical branch via `submitChosen`.
+ * Both paths therefore end in the same shipped component with the same server-offered command; that
+ * is the whole point of routing through {@link submitCombatCandidates} rather than special-casing.
+ */
+export function submitCombatRetreat(): void {
+  if (!liveModeActive()) return
+  submitCombatCandidates(combatRetreatDestinations(), () =>
+    reportCombatMiss('no retreat is on offer any more — nothing was sent'),
+  )
+}

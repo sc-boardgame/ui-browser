@@ -2259,14 +2259,36 @@ describe('the battle-command allowlists (S.2) — the drift alarm', () => {
     }
   })
 
-  it('Retreat is the ONE battle command delegated to the map, not the console', () => {
-    // `commandsArea.ts:231` — "BattleFrame — has its own map gesture instead" — and that gesture is
-    // a unit drag on the map (`liveGestures.ts:323`). Sending a player to the console for a retreat
-    // would send him to a surface that cannot pick the destination.
+  it('Retreat is VIEWPORT-DRIVEN as of R.1, and nothing is delegated to the map any more', () => {
+    // ⚠ CORRECTION (Iteration 10, R.1). This test used to assert the opposite — that `Retreat` was
+    // the ONE `where: 'map'` row — on the grounds that a retreat's destination is chosen spatially
+    // and the viewport occludes the map. The occlusion is unchanged; what changed is that the
+    // viewport now asks the destination question itself, from `legal`, via
+    // `matchRetreatDestinations` + the shipped `CommandChooser` + the shipped `RetreatPicker`
+    // (`hud/combat/CombatRetreatPrompt.tsx`). The stall banner and that prompt render on the SAME
+    // surface under the SAME condition, so a `where: 'map'` row would have told the player to leave
+    // for a surface he no longer needs, right beside a working button.
+    expect(VIEWPORT_DRIVEN_BATTLE_COMMANDS.has('Retreat')).toBe(true)
+    expect(Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, 'Retreat')).toBe(false)
     const mapDelegated = Object.entries(CONSOLE_ONLY_BATTLE_COMMANDS)
       .filter(([, v]) => v.where === 'map')
       .map(([type]) => type)
-    expect(mapDelegated).toEqual(['Retreat'])
+    expect(mapDelegated).toEqual([])
+  })
+
+  it('a legal Retreat therefore never lights the stall banner', () => {
+    // The end-to-end consequence of the row above, asserted through the function the bar calls
+    // rather than through the table it reads — so a future re-classification cannot pass this test
+    // while still printing "use the map" on screen.
+    const retreat = cmd({
+      '@type': 'Retreat',
+      player: 'raynor',
+      order: anyOrder,
+      units: [u('marine', 0)],
+      route: null,
+      destAreaIndex: 2,
+    })
+    expect(undrivenBattleCommands([retreat])).toEqual([])
   })
 })
 
@@ -2547,5 +2569,81 @@ describe('the chooser types vs. the allowlists (C.2) — the two tables agree ab
       const deferred = Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, type)
       expect(driven !== deferred, type).toBe(true)
     }
+  })
+})
+
+// ── Combat step 9: the retreat's destinations (Iteration 10, milestone R.1) ────────────────────
+// Own import line, own `describe` block at the bottom of this file, added ADDITIVELY per this
+// file's append-only rule. Nothing above this line is touched except the two `where: 'map'`
+// assertions the table move invalidated, which carry their own CORRECTION.
+import { matchRetreatDestinations } from './commandBridge'
+
+describe('matchRetreatDestinations (R.1) — one row per destination, selected from `legal`', () => {
+  const retreat = (units: UnitId[], route: number | null, destAreaIndex: number): Command =>
+    cmd({ '@type': 'Retreat', player: 'raynor', order: anyOrder, units, route, destAreaIndex })
+
+  const m0 = u('marine', 0)
+  const m1 = u('marine', 1)
+  const m2 = u('marine', 2)
+
+  it('collapses the unit×destination cross product `legalRetreats` emits to one row per destination', () => {
+    // `LegalCommandGenerator.legalRetreats:1538-1587` enumerates
+    // `combinations(ownUnits, requiredCount)` × every destination, so `legal` holds one command per
+    // (unit set, destination) pair. Three unit sets over two destinations = six commands, two rows.
+    const legal = [
+      retreat([m0], null, 1),
+      retreat([m1], null, 1),
+      retreat([m2], null, 1),
+      retreat([m0], null, 3),
+      retreat([m1], null, 3),
+      retreat([m2], null, 3),
+    ]
+    const { candidates } = matchRetreatDestinations(legal)
+    expect(candidates.length).toBe(2)
+    expect(candidates.map((c) => (c as { destAreaIndex: number }).destAreaIndex)).toEqual([1, 3])
+  })
+
+  it('SELECTS, never constructs — every row is referentially an entry in `legal`', () => {
+    // The R6 invariant, pinned by identity rather than by shape: `toBe`, not `toEqual`. The opaque
+    // `order`, the `route` and the `destAreaIndex` are the server's own values and cannot drift,
+    // and `RetreatPicker`/`withRetreatUnits` substitutes exactly one field of this object.
+    const legal = [retreat([m0], null, 1), retreat([m1], null, 1), retreat([m0], 7, 0)]
+    const { candidates } = matchRetreatDestinations(legal)
+    expect(candidates.length).toBe(2)
+    expect(candidates[0]).toBe(legal[0]) // the FIRST seen for a destination survives the collapse
+    expect(candidates[1]).toBe(legal[2])
+  })
+
+  it('a route-crossing retreat is a DIFFERENT destination from a same-planet one at the same area index', () => {
+    // `matchRetreatDrop`'s own key format and its own reason: `?? 'same'` keeps `route: null`
+    // distinct from route 0, which a naive `${c.route}|${c.destAreaIndex}` would fold together.
+    const legal = [retreat([m0], null, 0), retreat([m0], 0, 0), retreat([m0], 1, 0)]
+    expect(matchRetreatDestinations(legal).candidates.length).toBe(3)
+  })
+
+  it('distinct routes to the same area index stay distinct rows', () => {
+    const legal = [retreat([m0], 4, 2), retreat([m0], 9, 2)]
+    const { candidates } = matchRetreatDestinations(legal)
+    expect(candidates.length).toBe(2)
+    expect(candidates.map((c) => (c as { route: number | null }).route)).toEqual([4, 9])
+  })
+
+  it('is a pure filter — no `Retreat` in `legal` yields no candidates, whatever else is there', () => {
+    // "No retreat is owed" needs no second predicate: `legalRetreats` returns `List.of()` outright
+    // to any player who is not the side `frame.pendingRetreat()` names (`:1547-1551`), so absence
+    // from `legal` IS the server's answer. Nothing here reads a step, a side, or a `pending`.
+    const other = cmd({ '@type': 'ResolveSkirmish', player: 'raynor', order: anyOrder, skirmishIndex: 0 })
+    expect(matchRetreatDestinations([]).candidates).toEqual([])
+    expect(matchRetreatDestinations([other]).candidates).toEqual([])
+  })
+
+  it('never needs the confirm mailbox — a Retreat row is always a direct hand-off, never `openConfirmFor`', () => {
+    // `Retreat` DOES declare `editable: ['unitList']`, so `commandTypeNeedsConfirm` is true and
+    // `GestureMatch.needsConfirm` honestly reports it. That is exactly why `submitAndReport`
+    // intercepts `Retreat` BEFORE its `commandTypeNeedsConfirm` branch and opens the in-HUD picker
+    // instead (the console redirect README §5 decision 5 forbids). This test pins the tripwire: if
+    // that interception is ever removed, a retreat silently starts opening the console panel.
+    expect(commandTypeNeedsConfirm('Retreat')).toBe(true)
+    expect(matchRetreatDestinations([retreat([m0], null, 1)]).needsConfirm).toBe(true)
   })
 })

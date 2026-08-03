@@ -4715,3 +4715,154 @@ describe('submitCombatChoice — select from legal, submit verbatim, touch no st
     expect(request!.candidates[1]).toBe(bothB)
   })
 })
+
+// ── Combat step 9: the retreat handoff (Iteration 10, milestone R.1) ───────────────────────────
+// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
+// Reuses the module-level battle fixtures above (`seedBattle`, `recordingSession`,
+// `resetCombatGestureState`), exactly as the S.3/S.4 and C.2/C.3 sections do.
+
+import { combatRetreatDestinations, submitCombatRetreat } from './liveGestures'
+// `useRetreatPickerStore` is already imported at the top of this file (the Iteration 6 map-drag
+// tests use it); re-importing it here would redeclare the binding, so this section reads that one.
+
+const RETREAT_UNIT_A: UnitId = { owner: 'p1', type: 'marine', index: 0 }
+const RETREAT_UNIT_B: UnitId = { owner: 'p1', type: 'marine', index: 1 }
+
+const retreatCmd = (units: UnitId[], route: number | null, destAreaIndex: number): Command =>
+  cmd({ '@type': 'Retreat', player: 'p1', order: 'o1', units, route, destAreaIndex })
+
+/** The shape `legalRetreats` really emits: every unit combination × every destination. */
+const retreatAtoArea1 = retreatCmd([RETREAT_UNIT_A], null, 1)
+const retreatBtoArea1 = retreatCmd([RETREAT_UNIT_B], null, 1)
+const retreatAtoArea3 = retreatCmd([RETREAT_UNIT_A], null, 3)
+const retreatBtoArea3 = retreatCmd([RETREAT_UNIT_B], null, 3)
+const ALL_RETREATS = [retreatAtoArea1, retreatBtoArea1, retreatAtoArea3, retreatBtoArea3]
+
+function resetRetreatState(): void {
+  resetCombatGestureState()
+  useRetreatPickerStore.getState().close()
+}
+
+describe('combatRetreatDestinations — the destination offer comes from `legal` (R.1)', () => {
+  beforeEach(resetRetreatState)
+
+  it('offers one representative per destination, referentially FROM `legal`', () => {
+    seedBattle(ALL_RETREATS)
+    const offered = combatRetreatDestinations()
+    expect(offered.length).toBe(2)
+    expect(offered[0]).toBe(retreatAtoArea1) // `toBe` — never a constructed lookalike
+    expect(offered[1]).toBe(retreatAtoArea3)
+  })
+
+  it('is empty when the server offers no Retreat — that IS the "no retreat owed" answer', () => {
+    // `legalRetreats` (`LegalCommandGenerator.java:1547-1551`) returns `List.of()` to any player
+    // who is not the side `frame.pendingRetreat()` names. So the OTHER seat, and a seat mid-battle,
+    // both see exactly this — with no `pending.side` comparison and no `actingBattleSide` anywhere.
+    seedBattle([])
+    expect(combatRetreatDestinations()).toEqual([])
+  })
+
+  it('is empty in mock mode and with no legal set', () => {
+    seedBattle(ALL_RETREATS)
+    useConsoleStore.setState({ mapLive: false })
+    expect(combatRetreatDestinations()).toEqual([])
+    resetRetreatState()
+    expect(combatRetreatDestinations()).toEqual([])
+  })
+
+  it('reads no `pending`, no step and no side — the fixture frame carries `pending: null` throughout', () => {
+    // The H17 guard in its R.1 form: `battleWire()`'s frame has a null `pending` and a step that is
+    // not RESOLVE_RETREATS, and the offer still stands, because the ONLY input is `legal`.
+    const wire = battleWire()
+    expect((wire.state.flow.stack[0] as unknown as { pending: unknown }).pending).toBeNull()
+    seedBattle(ALL_RETREATS, wire)
+    expect(combatRetreatDestinations().length).toBe(2)
+  })
+})
+
+describe('submitCombatRetreat — hands off to the SHIPPED picker, never to the wire (R.1)', () => {
+  beforeEach(resetRetreatState)
+
+  it('one destination ⇒ opens `RetreatPicker` with that exact `legal` object, and sends NOTHING yet', async () => {
+    // ⭐ The reuse, asserted rather than claimed. `submitAndReport`'s `Retreat` interception hands
+    // the command to `live/hud/RetreatPicker.tsx`'s own store — the shipped checkbox list + tally,
+    // driving core's `retreatUnitChoices`/`withRetreatUnits`. Nothing is submitted until the
+    // player confirms there, exactly as on the map-drag path.
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle([retreatAtoArea1, retreatBtoArea1]) // one destination, two unit sets
+    setLiveSession(session)
+    submitCombatRetreat()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(submit).not.toHaveBeenCalled()
+    expect(useRetreatPickerStore.getState().pending).toBe(retreatAtoArea1)
+  })
+
+  it('several destinations ⇒ the SHARED chooser, one row per destination, whose pick reaches the picker', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle(ALL_RETREATS)
+    setLiveSession(session)
+    submitCombatRetreat()
+    const request = useChooserStore.getState().request
+    expect(request?.candidates).toEqual([retreatAtoArea1, retreatAtoArea3])
+    // The chooser row's own handler — the shipped `submitChosen`, which routes back through
+    // `submitAndReport` and therefore through the SAME `Retreat` interception.
+    submitChosen(request!.candidates[1]!)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(submit).not.toHaveBeenCalled()
+    expect(useRetreatPickerStore.getState().pending).toBe(retreatAtoArea3)
+  })
+
+  it('END TO END: destination → the picker → the wire, with the server’s own command object', async () => {
+    // The full acceptance line, driven: the object that reaches `submitDirect` is the one `legal`
+    // held, with only its `units` field replaced by core's `withRetreatUnits` (which returns the
+    // same object when the selection is unchanged from the server's preselection).
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle([retreatAtoArea1])
+    setLiveSession(session)
+    submitCombatRetreat()
+    const pending = useRetreatPickerStore.getState().pending!
+    expect(pending).toBe(retreatAtoArea1)
+    // What `RetreatPicker`'s Confirm does, with the picker's own pure function.
+    await submitRetreatFromPicker(pending)
+    expect(submit).toHaveBeenCalledTimes(1)
+    const sent = submit.mock.calls[0]![0] as { '@type': string; destAreaIndex: number; route: unknown }
+    expect(sent['@type']).toBe('Retreat')
+    expect(sent.destAreaIndex).toBe(1) // the server's own destination, carried through verbatim
+    expect(sent.route).toBe(null)
+  })
+
+  it('zero candidates ⇒ an honest toast, never a silent no-op', () => {
+    // A real outcome: the button is drawn from one `legal` snapshot and clicked against a later
+    // one, and a retreat CONCLUDES the battle (`decideRetreat` → `concludeBattle`,
+    // BattleDecider.java:2430), so the gap can genuinely contain the reseed that ended it.
+    seedBattle([])
+    submitCombatRetreat()
+    expect(useLiveToastStore.getState().toasts.length).toBe(1)
+    expect(useLiveToastStore.getState().toasts[0]!.lines.join(' ')).toContain('no retreat is on offer')
+    expect(useRetreatPickerStore.getState().pending).toBe(null)
+  })
+
+  it('mutates NOTHING in combatStore — the reseed is the only writer (README E2)', () => {
+    const { session } = recordingSession({ ok: true, events: [] })
+    seedBattle(ALL_RETREATS)
+    setLiveSession(session)
+    const before = useCombatStore.getState()
+    submitCombatRetreat()
+    expect(useCombatStore.getState()).toBe(before)
+  })
+
+  it('sends and opens nothing at all in mock mode (the entry-point gate)', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle(ALL_RETREATS)
+    useConsoleStore.setState({ mapLive: false })
+    setLiveSession(session)
+    submitCombatRetreat()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(submit).not.toHaveBeenCalled()
+    expect(useRetreatPickerStore.getState().pending).toBe(null)
+    expect(useChooserStore.getState().request).toBe(null)
+  })
+})

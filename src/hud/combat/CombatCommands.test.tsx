@@ -838,12 +838,27 @@ describe('S.3 — the stall banner, keyed on `legal` and never on a pending flag
     expect(stallItems()[0]).toContain('choose an Adaptive Strategy card')
   })
 
-  it('a retreat points at the MAP, never the console — it has a map gesture, not a console editor', () => {
+  // ⚠ CORRECTION (Iteration 10, milestone **R.1**) — this test asserted the OPPOSITE and had to be
+  // inverted, in the same change that earned the new behaviour.
+  //
+  // It used to read *"a retreat points at the MAP, never the console"*, and it was right at the
+  // time: the only retreat gesture in the app was a unit drag on the map, so the banner sent the
+  // player there. **But the viewport is a full-screen modal over the map**, so that instruction
+  // named a surface the player could not reach without abandoning the battle — the stall R.1 exists
+  // to remove. `Retreat` therefore moved into `VIEWPORT_DRIVEN_BATTLE_COMMANDS`, and the viewport
+  // now asks the destination question itself (`hud/combat/CombatRetreatPrompt.tsx`, which reuses
+  // the shipped `live/hud/RetreatPicker.tsx` for the unit half). The map drag is untouched and
+  // still works for a player who dismissed the viewport by hand.
+  //
+  // The banner and the prompt render on the SAME surface under the SAME condition (this seat's
+  // `legal` holds a `Retreat`), so this is a straight swap of one affordance for a better one —
+  // there is no state in which a retreat is owed and neither appears. `commandBridge.test.ts` and
+  // `CombatRetreatPrompt.test.tsx` carry the rest of the argument and the end-to-end proof.
+  it('a retreat no longer lights the banner at all — the viewport drives it now (R.1)', () => {
     goLive([wireCmd({ '@type': 'Retreat', player: 'p-defender', order: anyOrder, units: [], route: null, destAreaIndex: 1 })])
     useCombatStore.setState(completeBattle({ step: 'RESOLVE_RETREATS', awaiting: 'DEFENDER' }))
     mount(<CombatCommands />)
-    expect(stallItems()[0]).toContain('use the map')
-    expect(stallItems()[0]).not.toContain('console')
+    expect(stallItems()).toEqual([])
   })
 
   it('no banner while every legal battle command has a gesture here', () => {

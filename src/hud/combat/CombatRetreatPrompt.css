@@ -1,0 +1,70 @@
+/*
+ * CombatRetreatPrompt.css — the Step-9 retreat handoff's skin (Iteration 10, milestone R.1).
+ *
+ * `position: absolute` and therefore NOT a sixth band (**H7**): `combatSceneLayout.ts`'s camera fit
+ * was numerically re-solved twice against a live-measured band-3 window and is frozen, so anything
+ * that took flex flow space would shrink band 3 and invalidate it. Floats exactly the way
+ * `.hud-combat__commands` (CombatCommands.css) and the terminal-latch banner already do.
+ *
+ * Anchored top-centre, BELOW the header band (`top: calc(var(--combat-header-h) + 12px)`), for two
+ * reasons: `.hud-combat__commands` already owns bottom-centre above band 5, and the shipped
+ * `RetreatPicker`/`CommandChooser` this prompt hands off to render CENTRED over the viewport
+ * (`.live-retreat`, `live/hud/LiveHud.css`, at `z-index: 60` — above `.hud-combat-modal`'s
+ * `--z-pop-raised`). A centred prompt would sit directly underneath the panel it just opened.
+ * `--combat-header-h` is read, never re-declared: `combatLayout.ts` (frozen) is the one source.
+ *
+ * Skinned to match `.hud-combat__commands` rather than sharing its classes — the same deliberate
+ * duplication that file's own header records, one surface over.
+ */
+
+.hud-combat__retreat {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--combat-header-h) + 12px);
+  transform: translateX(-50%);
+  z-index: 3;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 260px;
+  max-width: 60vw;
+  background: rgba(18, 22, 28, 0.97);
+  border: 1px solid rgba(240, 168, 96, 0.55);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  padding: 8px 10px;
+}
+
+.hud-combat-retreat__title {
+  margin: 0;
+  color: #f0a860;
+  font: 13px/1.4 system-ui, sans-serif;
+  font-weight: 600;
+  text-align: center;
+}
+
+.hud-combat-retreat__btn {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+  background: rgba(90, 130, 170, 0.35);
+  color: #e8edf2;
+  border: 1px solid rgba(120, 140, 160, 0.4);
+  border-radius: 4px;
+  padding: 8px 12px;
+  font: 12px/1.4 system-ui, sans-serif;
+  cursor: pointer;
+}
+.hud-combat-retreat__btn:hover {
+  background: rgba(90, 130, 170, 0.55);
+}
+
+.hud-combat-retreat__hint {
+  margin: 0;
+  color: #9aa6b2;
+  font: 11px/1.4 system-ui, sans-serif;
+  text-align: center;
+}

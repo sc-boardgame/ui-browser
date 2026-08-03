@@ -418,6 +418,44 @@ transport on** (`:2386-2403`) — i.e. **it is a map decision, not a battlefield
 exactly why `RetreatPicker` lives on the map and why §F.4 is a real problem rather than a styling
 question.
 
+> ### ⭐ CORRECTION (implemented — milestone R.1, the retreat handoff)
+>
+> **Two things in §B.4 are worth sharpening, and one framing above is misleading.**
+>
+> **1 — "`decideRetreat` … calls `concludeBattle` in the same call" understates it. A retreat is
+> ALWAYS the last act of a battle.** `decideRetreat`'s only success return is
+> `Decided(concludeBattle(state, frame, events))` (`BattleDecider.java:2431`) — there is no branch in
+> which a retreat is answered and the battle continues. Anything written on the assumption that a
+> retreat happens *mid*-battle (including "the player needs a way back into the viewport
+> afterwards") is describing a state the engine cannot produce: after the retreat there is no frame,
+> no marker, and nothing to go back to. What the player needs afterwards is the **terminal state**,
+> which is why the handoff must not close the viewport — see §F.4's own CORRECTION.
+>
+> **2 — "it is a map decision, not a battlefield one" is true of the DESTINATION and false of the
+> DECISION.** The destination is spatial, but the *choice* is a pick from a server-enumerated list:
+> `LegalCommandGenerator.legalRetreats` (`:1538-1587`) enumerates every unit combination × every
+> destination and puts all of them in `legal`. So the question "where may I retreat to" is answerable
+> from `legal` alone, with a `filter` and a collapse — the same operation §A.5 already prescribes for
+> every other candidate set — and it does **not** require the map. The map is one good way to *aim*
+> at the answer; it is not the only way to *ask*. R.1 asks it from inside the viewport
+> (`commandBridge.matchRetreatDestinations`) and hands the unit half to the shipped `RetreatPicker`
+> unchanged.
+>
+> **3 — §A.5's `Retreat` row (*"already built: `live/hud/RetreatPicker.tsx`"*) was half right, and
+> the half it got wrong is the half that mattered.** The picker really is built and really is reused
+> verbatim — but it is only the **units + confirm** stage. Its trigger was a map drag, which the
+> viewport occludes, so *"already built"* concealed a hard stall. The row should read: **the unit set
+> is already built (`RetreatPicker`); the destination pick had no surface in the viewport at all.**
+> R.1 built exactly that one missing piece and nothing else.
+>
+> **4 — a note for the deferred cloak facet (§A.5's `WithdrawCloakedUnit` row, C.1's CORRECTION).**
+> That decision was deferred with the reason *"no viewport surface picks an area of the battle's
+> planet, and the map that could is occluded by the modal."* **Half of that reason is now gone**:
+> `CombatRetreatPrompt` + the shared `CommandChooser` is a working precedent for picking a
+> destination area from `legal` inside the viewport, and `WithdrawCloakedUnit`'s `destAreaIndex` is
+> the same shape. It stays deferred (it is not R.1's file and it needs its own decline affordance),
+> but the argument for deferring it should be re-made rather than inherited.
+
 ### B.5 Decides vs. chooses — the whole of steps 7–9 on one axis
 
 **The player chooses, ever:** which skirmish to resolve next (attacker only); a replacement standard
@@ -620,6 +658,16 @@ Three things it needs that it does not have, all consequences of §B.1:
    unconditional open branch will re-open it on the very next frame. Whatever §F.4 decides, the
    observer must learn about it; a milestone that "fixes" the reopen by making the open branch
    conditional on a diff has rebuilt hookup guide §2.4's forbidden second update path.
+
+   > **⭐ CORRECTION (R.1): point 3 is DISCHARGED, by removal rather than by mediation.** The retreat
+   > handoff as built does not minimize the viewport — see §F.4's own CORRECTION — so the observer's
+   > open branch stays unconditional, `liveReact.ts` is not touched, and there is no fight to
+   > mediate. **H18 does not arise.** This is also the reason the handoff had to be built this way:
+   > point 1's latch and §F.4's option (a) are mutually exclusive, because the latch keys on
+   > `combatStore.open` at the instant the frame leaves the wire and a retreat is what makes it
+   > leave. Any future milestone that reintroduces a suppression re-opens this hole; the guard is
+   > `CombatViewport.test.tsx`'s *"the viewport is NEVER suppressed while a retreat is owed"*,
+   > asserted across two consecutive reseeds.
 
 ### D.3 The close handoff
 

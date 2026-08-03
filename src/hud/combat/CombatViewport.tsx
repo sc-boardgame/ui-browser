@@ -77,6 +77,21 @@
  * is unchanged — it still just calls `combatStore.close()` — and this hook never re-opens on its
  * own, so a dismissed, concluded battle stays dismissed.
  *
+ * ## ⚠⚠ The retreat handoff (milestone R.1) — and why it does NOT close this viewport
+ *
+ * `<CombatRetreatPrompt/>` is mounted below as a sibling of `<CombatChrome/>`. It renders `null`
+ * unless this seat's `legal` is currently offering a `Retreat`, and it answers one without leaving
+ * the viewport (its own header has the full flow, and names the shipped `RetreatPicker` it reuses).
+ *
+ * **Doc 02 §F.4 chose the opposite — the viewport stepping aside so the shipped MAP drag could be
+ * reached — and that choice is now self-defeating, because of the terminal latch immediately
+ * above.** `decideRetreat` ends in `concludeBattle` in the same call (`BattleDecider.java:2430`), so
+ * answering a retreat is what makes the frame vanish; and `useCombatLifecycle` latches only if
+ * `combatStore.open` was `true` at that instant. A viewport that had stepped aside would be closed
+ * exactly then — no latch, no final position, and no battle marker left to reopen from either.
+ * **Anything that closes or suppresses this viewport while a retreat is owed re-opens that hole.**
+ * The map drag is untouched and remains the path for a player who dismissed the viewport by hand.
+ *
  * **Z-index:** `Modal` portals into the shared `z-hud-pop` layer; the viewport uses
  * `--z-pop-raised` (applied via the `hud-combat-modal` class in `CombatViewport.css`, since `Modal`
  * has no z-index prop of its own). Two consequences, both deliberate: `<ConfirmModal/>`
@@ -99,6 +114,9 @@ import { combatLayoutInput } from '../../state/combatModel'
 import { CombatScene } from './CombatScene'
 import { CombatChrome } from './CombatChrome'
 import { CombatDragProvider } from './CombatDragContext'
+// [Iteration 10, milestone R.1] The Step-9 retreat handoff — see that file's header, and this
+// file's own "the retreat handoff" section below.
+import { CombatRetreatPrompt } from './CombatRetreatPrompt'
 import { COMBAT_PLACEMENT, combatBandVars } from './combatLayout'
 import { combatSlots, combatCameraDistance, combatPanLimit } from './combatSceneLayout'
 import type { CombatLayoutInput, CombatSlotTable } from './combatTypes'
@@ -187,6 +205,16 @@ export function CombatViewport() {
           <CombatScene table={table} distance={distance} />
           <CombatChrome panLimit={panLimit} />
         </CombatDragProvider>
+        {/* [R.1] The Step-9 retreat handoff. Mounted HERE — a sibling of the chrome, not a child
+            of it — for the same reason the concluded banner below is: it floats absolutely over the
+            whole viewport and takes no band flow space (H7, `combatSceneLayout.ts` is frozen), and
+            `CombatChrome.tsx` belongs to another milestone. It renders `null` by itself whenever no
+            retreat is on offer to this seat, in mock mode, and for a spectator, so this line adds
+            nothing to the DOM in every other state. See `CombatRetreatPrompt.tsx`'s header for why
+            the viewport does NOT step aside for a retreat (doc 02 §F.4's option (a)) — in short,
+            answering a retreat concludes the battle in the same call, and the terminal latch below
+            only fires if this viewport was still OPEN at that instant. */}
+        <CombatRetreatPrompt />
         {concluded && (
           // The terminal latch's one visible consequence: an honest, modest statement that the
           // battle has ended and everything below is its LAST held position — never a result. The

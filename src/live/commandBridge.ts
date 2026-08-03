@@ -1617,6 +1617,22 @@ export const VIEWPORT_DRIVEN_BATTLE_COMMANDS: ReadonlySet<string> = new Set([
   // argument and for what C.5 must change here.
   'ChooseSkirmishTarget',
   'ChooseEndOfDestroyUnitsCasualty',
+  // Step 9 — the retreat, MOVED here from `CONSOLE_ONLY_BATTLE_COMMANDS` by Iteration 10's R.1.
+  //
+  // It used to be the one entry in that table whose `where` was `'map'`, on the measured grounds
+  // that a retreat's destination is chosen spatially on the map and the viewport occludes the map.
+  // The occlusion is real and unchanged; what changed is that the viewport now asks the WHERE
+  // question itself, from `legal`, through {@link matchRetreatDestinations} + the shipped
+  // `CommandChooser` + the shipped `live/hud/RetreatPicker.tsx` (see that matcher's own section
+  // header, and `CombatRetreatPrompt.tsx`). The map drag is untouched and still works.
+  //
+  // ⚠ The move is not cosmetic. This table and the stall banner are the SAME surface: both render
+  // only inside the open viewport. Leaving `Retreat` in the console-only table would have printed
+  // *"retreat units out of the contested area — use the map"* directly beside a working in-viewport
+  // button, i.e. an instruction to leave for a surface that is no longer needed. The two render
+  // under exactly the same condition (`legal` holds a `Retreat` for this seat), so there is no
+  // window in which neither exists.
+  'Retreat',
 ])
 
 /** Where a command this viewport cannot issue *can* be issued. Two values, because `Retreat` is the
@@ -1674,9 +1690,11 @@ export const CONSOLE_ONLY_BATTLE_COMMANDS: Readonly<
   // Adaptive Strategy — optional to enter, REQUIRED to exit, and `pending` is null throughout.
   UseAdaptiveStrategy: { label: 'use Adaptive Strategy', where: 'console' },
   ChooseAdaptiveStrategyCard: { label: 'choose an Adaptive Strategy card', where: 'console' },
-  // Step 9 — the one battle command whose surface is the MAP, not the console (see
-  // `BattleCommandSurface` above).
-  Retreat: { label: 'retreat units out of the contested area', where: 'map' },
+  // ⚠ `Retreat` USED to be here, and was the only `where: 'map'` row in this table. It is now in
+  // `VIEWPORT_DRIVEN_BATTLE_COMMANDS` — see the comment on its entry there for why R.1 moved it.
+  // `BattleCommandSurface`'s `'map'` member is deliberately KEPT even though nothing uses it today:
+  // the cloak withdrawal below is the next candidate for a map surface, and deleting a union member
+  // to re-add it is churn. A row's `where` is still asserted per-row by `commandBridge.test.ts`.
   UseRetreatEventCard: { label: 'use a retreat Event card', where: 'console' },
 }
 
@@ -1967,4 +1985,62 @@ export function matchCombatChoice(
   gesture: { unit: string },
 ): GestureMatch {
   return match([...(combatChoiceCommandsByUnit(legal, index).get(gesture.unit) ?? [])])
+}
+
+// ── Combat step 9: the retreat's DESTINATIONS (Iteration 10, milestone R.1) ────────────────────
+//
+// APPEND-ONLY section, per this file's standing rule. No new imports: `Command` and `Retreat` are
+// already named by this file's own top import block (`matchRetreatDrop` above uses both).
+//
+// **Why a second retreat matcher exists beside `matchRetreatDrop`, and why it is not a duplicate.**
+// `matchRetreatDrop` answers *"the player dropped a unit HERE — which `Retreat`s could that mean?"*
+// It is keyed on a destination the player already named spatially, on the map. This one answers the
+// strictly weaker question the viewport has to ask: *"which destinations are on offer at all?"* —
+// because the combat viewport covers the map, so there is no drop to key on (doc 02 §F.4's measured
+// occlusion problem). Same `legal`, same collapse, different question; neither can be expressed as
+// the other without inventing a destination the player did not name.
+//
+// **The collapse is `matchRetreatDrop`'s own, deliberately identical**, down to the key format:
+// `${route ?? 'same'}|${destAreaIndex}`. `LegalCommandGenerator.legalRetreats` (`:1538-1587`,
+// re-measured for this milestone) enumerates the full cross product of **every unit combination**
+// (`combinations(ownUnits, pending.requiredCount())`) **× every destination** (each non-contested
+// area of the battle's own planet, plus every area across a route the player has a transport on),
+// so `legal` routinely holds dozens of `Retreat`s that differ only in their `units` field. Offering
+// one row per distinct destination is what makes the choice the player actually faces — WHERE —
+// visible; the WHICH-UNITS half is then answered by the shipped `live/hud/RetreatPicker.tsx` over
+// core's `retreatUnitChoices`/`withRetreatUnits`, exactly as it already is for a map drag.
+//
+// ⚠ **The representative that survives the collapse is a real `legal` element, by identity.** The
+// first one seen for a destination is kept as-is — never rebuilt, never merged — so the object this
+// returns is `toBe`-identical to an entry in `legal`, and `RetreatPicker`'s `withRetreatUnits`
+// substitutes exactly one field of it (`retreatPickerStore.ts`'s own header pins that). The opaque
+// `order`, the `route` and the `destAreaIndex` are the server's own values throughout.
+//
+// **No seat derivation, and none is possible or needed.** `legalRetreats` returns `List.of()` for
+// any player who is not the side `frame.pendingRetreat()` names (`:1547-1551`), so the mere
+// PRESENCE of a `Retreat` in this seat's `legal` is the server's own answer to "do I owe a
+// retreat". Reading `pending.side` and comparing it to a client-derived battle side would be the
+// `awaitingEndOfDestroyChoice` trap one facet over (this file's `CONSOLE_ONLY_BATTLE_COMMANDS`
+// header) — and `actingBattleSide` is the wrong instrument for a resolution-phase affordance in any
+// case (`CombatChoiceOverlay.tsx`'s own gate note).
+
+/**
+ * Every DESTINATION a retreat is currently offered to, as one representative `Retreat` per distinct
+ * `(route, destAreaIndex)` — **selected from `legal`, never constructed**.
+ *
+ * `[]` whenever no retreat is owed by this seat, which is also the whole of the "is a retreat owed"
+ * predicate: there is no second question to ask and nothing to derive (see this section's header).
+ */
+export function matchRetreatDestinations(legal: readonly Command[]): GestureMatch {
+  const byDest = new Map<string, Retreat>()
+  for (const c of legal) {
+    if (c['@type'] !== 'Retreat') continue
+    const r = c as Retreat
+    // Same key format, same reasoning, as `matchRetreatDrop`'s own collapse: `RouteId` is a bare
+    // integer on the wire so it interpolates as a scalar, and `?? 'same'` keeps a same-planet
+    // retreat (`route: null`) distinct from route 0.
+    const key = `${r.route ?? 'same'}|${r.destAreaIndex}`
+    if (!byDest.has(key)) byDest.set(key, r)
+  }
+  return match([...byDest.values()])
 }
