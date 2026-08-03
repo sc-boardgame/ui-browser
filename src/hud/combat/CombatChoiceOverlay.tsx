@@ -62,8 +62,8 @@
  * ## The one client-side gate, and why it is `isSpectator` and NOT `canAct`
  *
  * `canAct(state, side)` short-circuits on `actingSide(state) !== side`, and `actingBattleSide`
- * returns `'ATTACKER'` unconditionally for `RESOLVE_SKIRMISHES` (`state/combatModel.ts` — correct,
- * because `BattleDecider.decideResolveSkirmish:1186` compares against `frame.attacker()`). But a
+ * returns `null` while a `SkirmishResolution` is pending for `RESOLVE_SKIRMISHES` (`state/combatModel.ts`
+ * — because the engine refuses the attacker's row-click when one is pending). But a
  * `ChooseSkirmishTarget` is owed by **the side whose unit is about to die**, which is routinely the
  * DEFENDER, and a `ChooseSplashCasualty` is owed at `RESOLVE_SPLASH_DAMAGE`, for which
  * `actingBattleSide` returns `null` outright. Routing this component's gate through `canAct` would

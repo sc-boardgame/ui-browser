@@ -104,10 +104,10 @@
  *
  * Two traps, both live here:
  *
- *  - **`canAct` would hide this from the seat that owes the retreat.** It short-circuits on
- *    `actingSide(state) !== side`, and `actingBattleSide` returns `null` at `RESOLVE_RETREATS`
- *    (`state/combatModel.ts`'s step switch has no arm for it). `CombatChoiceOverlay` hit the same
- *    trap one step earlier and reached the same conclusion; this file follows it exactly.
+ *  - **`canAct` was broken at this step — but the fix has restored it.** Before: `actingBattleSide`
+ *    returned `null`, so `canAct` refused both seats. Now: it returns the side named by `pending`
+ *    at `RESOLVE_RETREATS` (`state/combatModel.ts` has the arm), so `canAct` correctly permits
+ *    the retreating side. This component still gates on `isSpectator` by design (see below).
  *  - **`pending.Retreat.side` must not be compared against a derived battle side either.** It does
  *    not have to be: `legalRetreats` (`LegalCommandGenerator.java:1547-1551`) returns `List.of()`
  *    outright to any player who is not the side `frame.pendingRetreat()` names, so the *presence*

@@ -223,9 +223,9 @@ function prospectiveSupportSlot(table: CombatSlotTable, row: number, side: Comba
  *    CORRECTION — `actingSide`/`canAct`, exactly as every other step-scoped gate in this file already
  *    uses them.
  *  - **`RESOLVE_SKIRMISHES`** (`:2680-2690`), a Cancel-replacement (Hallucination) window: NOT
- *    `actingSide`, which is wrong for this question — `actingBattleSide` hardcodes `'ATTACKER'` for
- *    this step (`combatModel.ts:292-293`, porting `BattleDecider.java:1186`, the unrelated
- *    `ResolveSkirmish` CLICK's own gate), while a Cancel-replacement can be owed by EITHER side
+ *    `actingSide`, which is wrong for this question — `actingBattleSide` returns `null` while a
+ *    `SkirmishResolution` is pending for this step (`combatModel.ts:292-293`, since the engine refuses
+ *    the attacker's row-click when one is pending), while a Cancel-replacement can be owed by EITHER side
  *    (`CombatPendingSkirmishResolution.awaitingCancelReplacement: CombatBattleSide[]`,
  *    `combatTypes.ts:294`). This branch reads `state.pending` directly instead, and — because
  *    `live/projection/projectBattle.ts:467` copies `awaitingCancelReplacement` straight off the

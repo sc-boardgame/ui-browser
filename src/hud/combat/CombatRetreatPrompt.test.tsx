@@ -495,9 +495,11 @@ describe('R.1 — the gate is `legal` and `isSpectator`, never `canAct` and neve
     expect(container.innerHTML).toBe('')
   })
 
-  it('renders the affordance for the DEFENDER — the seat a `canAct` gate would have hidden it from', () => {
-    // `actingBattleSide` has no arm for `RESOLVE_RETREATS` and returns `null` there, so a `canAct`
-    // gate would be false for BOTH seats. This is the C.1 trap, one step later.
+  it('renders the affordance for the DEFENDER — the seat that owes the retreat', () => {
+    // Before the fix, `actingBattleSide` returned `null` at `RESOLVE_RETREATS`, causing `canAct` to
+    // refuse both seats: a false trap. Now `actingBattleSide` returns `pending.side` ('DEFENDER'),
+    // so `canAct(s, 'viewer')` correctly permits the retreating seat. The component still gates on
+    // `isSpectator` by design — to follow `legal` as the source of truth rather than deriving seats.
     goLive(ALL_RETREATS)
     useCombatStore.setState(battle({ viewer: 'p-defender' }))
     mount(<CombatRetreatPrompt />)
