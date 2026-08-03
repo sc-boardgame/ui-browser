@@ -2327,10 +2327,15 @@ describe('undrivenBattleCommands (S.2) — a set difference over server output, 
   })
 
   it('de-duplicates by type and preserves legal’s own order', () => {
-    const cloak = cmd({ '@type': 'WithdrawCloakedUnit', player: 'raynor', order: anyOrder, skirmishIndex: 0, destAreaIndex: 1 })
-    const cloak2 = cmd({ '@type': 'WithdrawCloakedUnit', player: 'raynor', order: anyOrder, skirmishIndex: 0, destAreaIndex: 2 })
-    const rows = undrivenBattleCommands([cloak, splash, cloak2])
-    expect(rows.map((r) => r.type)).toEqual(['WithdrawCloakedUnit', 'ChooseSplashCasualty'])
+    // ⚠ CORRECTION (this task). This fixture used to be two `WithdrawCloakedUnit`s — that command
+    // moved to `VIEWPORT_DRIVEN_BATTLE_COMMANDS` this task (see the allowlist describe block below),
+    // so it is no longer an `undrivenBattleCommands` row at all and would silently make this test
+    // vacuous for its own `splash` half. `PlaceCombatCardFromDeck` is still genuinely console-only
+    // (Step 6's from-deck placement) and exercises the identical de-dup path.
+    const fromDeck1 = cmd({ '@type': 'PlaceCombatCardFromDeck', player: 'raynor', order: anyOrder, skirmishIndex: 0 })
+    const fromDeck2 = cmd({ '@type': 'PlaceCombatCardFromDeck', player: 'raynor', order: anyOrder, skirmishIndex: 1 })
+    const rows = undrivenBattleCommands([fromDeck1, splash, fromDeck2])
+    expect(rows.map((r) => r.type)).toEqual(['PlaceCombatCardFromDeck', 'ChooseSplashCasualty'])
   })
 
   // The RUNTIME half of the drift alarm (the compile-time half is the describe block above). A
@@ -2556,11 +2561,37 @@ describe('the chooser types vs. the allowlists (C.2) — the two tables agree ab
 
   it('the cloak pair is NOT a unit chooser and is not in the chooser type list (H16s corollary)', () => {
     // The unit is named by the SERVER; the player picks a destination area. Folding it in here
-    // would offer the wrong gesture entirely.
+    // would still offer the wrong gesture entirely — H16 holds regardless of which allowlist the
+    // pair sits in.
     expect(COMBAT_CHOICE_COMMAND_TYPES).not.toContain('WithdrawCloakedUnit')
     expect(COMBAT_CHOICE_COMMAND_TYPES).not.toContain('DeclineCloakWithdrawal')
-    expect(Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, 'WithdrawCloakedUnit')).toBe(true)
-    expect(Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, 'DeclineCloakWithdrawal')).toBe(true)
+    // ⚠ CORRECTION (this task). This used to assert the pair was CONSOLE_ONLY — the maintainer's
+    // dead-end report on `awaitingCloakWithdrawal` and the `Retreat` map-pick precedent together
+    // mean it now has its own map-pick surface instead, so it moved to VIEWPORT_DRIVEN. It is still
+    // not a unit chooser (the two assertions above are unaffected either way).
+    expect(VIEWPORT_DRIVEN_BATTLE_COMMANDS.has('WithdrawCloakedUnit')).toBe(true)
+    expect(VIEWPORT_DRIVEN_BATTLE_COMMANDS.has('DeclineCloakWithdrawal')).toBe(true)
+    expect(Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, 'WithdrawCloakedUnit')).toBe(false)
+    expect(Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, 'DeclineCloakWithdrawal')).toBe(false)
+  })
+
+  it('a legal WithdrawCloakedUnit/DeclineCloakWithdrawal therefore never lights the stall banner', () => {
+    // The end-to-end consequence of the row above, asserted through the function the bar calls —
+    // mirrors the identical `Retreat` assertion above this describe block.
+    const withdraw = cmd({
+      '@type': 'WithdrawCloakedUnit',
+      player: 'raynor',
+      order: anyOrder,
+      skirmishIndex: 0,
+      destAreaIndex: 1,
+    })
+    const decline = cmd({
+      '@type': 'DeclineCloakWithdrawal',
+      player: 'raynor',
+      order: anyOrder,
+      skirmishIndex: 0,
+    })
+    expect(undrivenBattleCommands([withdraw, decline])).toEqual([])
   })
 
   it('every chooser type is classified by exactly one of the two allowlists', () => {
@@ -2708,5 +2739,84 @@ describe('retreatDestinationCandidates (this task) — the RAW, uncollapsed surv
   it('empty when nothing in `legal` is a `Retreat` at all', () => {
     const other = cmd({ '@type': 'ResolveSkirmish', player: 'p1', order: order('p1', 0), skirmishIndex: 0 })
     expect(retreatDestinationCandidates([other], index, gesture())).toEqual([])
+  })
+})
+
+// ── Combat step 7: the cloak withdrawal's destination + decline (this task) ────────────────────
+import {
+  matchCloakWithdrawalDestinations,
+  matchCloakWithdrawalDecline,
+  cloakWithdrawalDestinationCandidates,
+} from './commandBridge'
+
+describe("matchCloakWithdrawalDestinations / matchCloakWithdrawalDecline (this task) — selected from `legal`, never constructed", () => {
+  const withdraw = (destAreaIndex: number, player = 'raynor'): Command =>
+    cmd({ '@type': 'WithdrawCloakedUnit', player, order: anyOrder, skirmishIndex: 3, destAreaIndex })
+  const decline = (player = 'raynor'): Command =>
+    cmd({ '@type': 'DeclineCloakWithdrawal', player, order: anyOrder, skirmishIndex: 3 })
+
+  it('one row per offered area — no route/unit-combination dimension to collapse, unlike Retreat', () => {
+    const w1 = withdraw(1)
+    const w2 = withdraw(2)
+    const { candidates } = matchCloakWithdrawalDestinations([w1, w2])
+    expect(candidates).toHaveLength(2)
+    // `toBe`, not `toEqual`: selected, never constructed.
+    expect(candidates[0]).toBe(w1)
+    expect(candidates[1]).toBe(w2)
+  })
+
+  it('the decline is at most one, selected by identity', () => {
+    const d = decline()
+    const { candidates } = matchCloakWithdrawalDecline([withdraw(1), d])
+    expect(candidates).toHaveLength(1)
+    expect(candidates[0]).toBe(d)
+  })
+
+  it('both are `[]` when `legal` offers neither — the whole of "nothing is owed right now"', () => {
+    expect(matchCloakWithdrawalDestinations([]).candidates).toEqual([])
+    expect(matchCloakWithdrawalDecline([]).candidates).toEqual([])
+    const other = cmd({ '@type': 'ResolveSkirmish', player: 'raynor', order: anyOrder, skirmishIndex: 0 })
+    expect(matchCloakWithdrawalDestinations([other]).candidates).toEqual([])
+    expect(matchCloakWithdrawalDecline([other]).candidates).toEqual([])
+  })
+
+  it('neither carries an editable aspect — the confirm mailbox is never involved', () => {
+    expect(matchCloakWithdrawalDestinations([withdraw(1)]).needsConfirm).toBe(false)
+    expect(matchCloakWithdrawalDecline([decline()]).needsConfirm).toBe(false)
+    // The tripwire half, read against REAL production COMMAND_SPECS.
+    expect(commandTypeNeedsConfirm('WithdrawCloakedUnit')).toBe(false)
+    expect(commandTypeNeedsConfirm('DeclineCloakWithdrawal')).toBe(false)
+  })
+})
+
+describe('cloakWithdrawalDestinationCandidates (this task) — the same predicate drives the highlight and the click', () => {
+  const withdraw = (destAreaIndex: number): Command =>
+    cmd({ '@type': 'WithdrawCloakedUnit', player: 'raynor', order: anyOrder, skirmishIndex: 3, destAreaIndex })
+
+  it('exactly the legal command landing on this area, by identity', () => {
+    const w1 = withdraw(1)
+    const w2 = withdraw(2)
+    const hit = cloakWithdrawalDestinationCandidates([w1, w2], 2)
+    expect(hit).toHaveLength(1)
+    expect(hit[0]).toBe(w2)
+  })
+
+  it('`[]` for an area not on offer — the highlight predicate', () => {
+    expect(cloakWithdrawalDestinationCandidates([withdraw(1)], 5)).toEqual([])
+  })
+
+  it('`[]` when nothing in `legal` is a `WithdrawCloakedUnit` at all', () => {
+    const other = cmd({ '@type': 'DeclineCloakWithdrawal', player: 'raynor', order: anyOrder, skirmishIndex: 3 })
+    expect(cloakWithdrawalDestinationCandidates([other], 1)).toEqual([])
+  })
+
+  it('the ordinary case: exactly one candidate for the offered area', () => {
+    // `legalWithdrawCloakedUnits`'s own loop tries each area index once
+    // (`LegalCommandGenerator.java:1397-1403`), so `legal` can never actually hold two
+    // `WithdrawCloakedUnit`s for the same area — this pure function does not enforce that
+    // invariant itself (it is a plain filter), but the ordinary case it is built to serve always
+    // has exactly one, which is the fact `liveGestures.submitCloakWithdrawalClick` relies on to
+    // submit directly with no chooser fallback.
+    expect(cloakWithdrawalDestinationCandidates([withdraw(1)], 1)).toHaveLength(1)
   })
 })

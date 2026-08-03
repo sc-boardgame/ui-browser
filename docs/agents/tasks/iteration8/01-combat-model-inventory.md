@@ -199,6 +199,23 @@ one by accident (README D4).
 `order: OrderId` — the Mobilize order that opened the battle, which `BattleFrame.order` supplies. A
 future `live/combatGestures.ts` reads it off the frame; it is not a new lookup.
 
+> **CORRECTION (a later task, closing the `awaitingCloakWithdrawal` chooser gap).** Row 7's
+> `WithdrawCloakedUnit` / `DeclineCloakWithdrawal` entry predicted *"a confirm dialog"* — that is not
+> what shipped, and reading the engine directly (rather than the field name) is why: neither command
+> carries a `unit` field. `WithdrawCloakedUnit` carries only `order, skirmishIndex, destAreaIndex`
+> (`ui-console/src/core/model/commands.ts:351-355`) — the endangered unit is named by the SERVER
+> (`pending.awaitingCloakWithdrawal[side]`), and the player answers with a **destination area**, the
+> same shape `Retreat` (row 9) already has, not a unit and not a yes/no confirm. It shipped as a
+> HUD prompt (`hud/combat/CombatCloakWithdrawalPrompt.tsx`) that arms a click-an-area pick on the map
+> (`scene/map/CloakWithdrawalDestinationMarkers.tsx`) plus a plain Decline button for
+> `DeclineCloakWithdrawal` (which genuinely has no payload to choose and IS a one-click action) —
+> reusing the map-pick mechanism `Retreat`'s own Iteration 10 R.1/R.2/R.3 work built, per the
+> maintainer's explicit precedent on that command (*"'Choose where to retreat' should open the map
+> instead of selectable buttons"*). Also worth recording here: `awaitingCloakWithdrawal`'s key names
+> the ACTOR directly (verified against `BattleDecider.java:1503-1519`/`:349-353`/`:2465-2482`) — it
+> does **not** share the owner-vs-actor inversion `awaitingEndOfDestroyChoice` (the sibling facet)
+> has, so no side-flipping logic was needed or added.
+
 ---
 
 ## 4. Deriving the skirmish count — the ask's "see rulesEngine"

@@ -922,6 +922,21 @@ describe('S.3 — the stall banner, keyed on `legal` and never on a pending flag
     skirmishIndex: 0,
     card: 9,
   })
+  // ⚠ CORRECTION (this task). This used to be `WithdrawCloakedUnit` — the fixture for "a genuine
+  // stall with no viewport surface at all". `WithdrawCloakedUnit`/`DeclineCloakWithdrawal` moved to
+  // `VIEWPORT_DRIVEN_BATTLE_COMMANDS` this task (they now have a real map-pick surface,
+  // `hud/combat/CombatCloakWithdrawalPrompt.tsx`), so they are no longer this kind of fixture at
+  // all — see the new test immediately below this one for what they do now.
+  // `ChooseAdaptiveStrategyCard` is a genuine remaining console-only stall with no viewport surface
+  // (Adaptive Strategy is optional to enter but required to exit once used, and `pending` is `null`
+  // throughout — `commandBridge.ts`'s own CONSOLE_ONLY_BATTLE_COMMANDS entry).
+  const CHOOSE_ADAPTIVE_STRATEGY_CARD = wireCmd({
+    '@type': 'ChooseAdaptiveStrategyCard',
+    player: 'p-defender',
+    order: anyOrder,
+    skirmishIndex: 0,
+    card: 9,
+  })
   const WITHDRAW_CLOAK = wireCmd({
     '@type': 'WithdrawCloakedUnit',
     player: 'p-defender',
@@ -942,13 +957,20 @@ describe('S.3 — the stall banner, keyed on `legal` and never on a pending flag
     expect(stallItems()).toEqual([])
   })
 
-  it('cloak withdrawal — a genuine stall with no viewport surface at all — still lights the banner even though the fix now suppresses optional extras', () => {
-    goLive([WITHDRAW_CLOAK])
+  it('a genuine stall with no viewport surface at all still lights the banner even though the fix now suppresses optional extras', () => {
+    goLive([CHOOSE_ADAPTIVE_STRATEGY_CARD])
     useCombatStore.setState(completeBattle({ step: 'RESOLVE_SKIRMISHES', awaiting: 'DEFENDER' }))
     mount(<CombatCommands />)
     expect(stallItems()).toHaveLength(1)
-    expect(stallItems()[0]).toContain('withdraw a cloaked unit')
+    expect(stallItems()[0]).toContain('choose an Adaptive Strategy card')
     expect(stallItems()[0]).toContain('console panel')
+  })
+
+  it('this task — WithdrawCloakedUnit no longer lights the banner: it has its own map-pick surface now', () => {
+    goLive([WITHDRAW_CLOAK])
+    useCombatStore.setState(completeBattle({ step: 'RESOLVE_SKIRMISHES', awaiting: 'DEFENDER' }))
+    mount(<CombatCommands />)
+    expect(stallItems()).toEqual([])
   })
 
   it('an unknown command type is reported by bare name even alongside a fully driveable action — arm 4 is never suppressed', () => {

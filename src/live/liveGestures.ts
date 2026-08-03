@@ -3161,3 +3161,189 @@ export function submitRetreatClick(uiPlanetId: string, areaIndex: number): void 
 
   submitRetreatDestination(uiPlanetId, areaIndex)
 }
+
+// ── Combat step 7: the cloak withdrawal handoff (this task) ────────────────────────────────────
+//
+// APPEND-ONLY section, per this file's standing rule. Own import line immediately below; nothing
+// above this line is touched.
+//
+// ## What this closes, and the shape it reuses
+//
+// `awaitingCloakWithdrawal` had no chooser anywhere in the combat view — a real game raising it
+// would show `CombatCommands.tsx`'s generic "This decision cannot be made in the combat view"
+// banner. `commandBridge.ts`'s own "Combat step 7: the cloak withdrawal's destination + decline"
+// section (this task) has the full derivation off `rulesEngine` HEAD; the short version: the answer
+// is a PLACE (or a decline), the exact shape `Retreat`'s R.1/R.2/R.3 sections above already built a
+// map-pick surface for, and — unlike `Retreat` — with no route dimension and no WHICH-UNITS step, so
+// this section needs only ONE flow, not R.1's button-then-picker followed by R.2's map handoff
+// followed by R.3's unambiguous fast path. A click on an offered area is ALWAYS the whole answer.
+//
+//   `[Withdraw the cloaked unit]`     hud/combat/CombatCloakWithdrawalPrompt.tsx
+//     → beginCloakWithdrawalPick()      ARMS the pick; the viewport HIDES (never closes) — reusing
+//                                        `CombatViewport.tsx`'s existing `--picking` mechanism, which
+//                                        is already generic (armed by EITHER this flag or the
+//                                        retreat one — the two can never be armed at once, since a
+//                                        `SkirmishResolution` (step 7) and a `Retreat` (step 9) never
+//                                        coexist, `combatTypes.ts`'s own header states why).
+//     → scene/map/CloakWithdrawalDestinationMarkers.tsx   highlights every offered area
+//     → submitCloakWithdrawalClick(planet, area)          submits the server's own `WithdrawCloakedUnit`
+//                                                          DIRECTLY — selected from `legal`, `toBe`
+//   `[Decline withdrawal]`           → submitCloakWithdrawalDecline()   submits `DeclineCloakWithdrawal`
+//                                        directly — no destination, no map, nothing to arm
+//
+// ## HIDE, NEVER CLOSE — reusing the retreat section's own reasoning, not re-deriving it
+//
+// `CombatViewport.tsx`'s hide mechanism (`--picking`, that file's own header "THE HIDE MECHANISM")
+// already generalizes over "some destination pick is running" — it does not know or care WHICH one.
+// This section therefore adds its own module-scope armed flag, its own subscribe pair and its own
+// begin/end functions — mirroring `retreatPickArmed`'s shape exactly, one section up — rather than
+// smuggling a second meaning into the retreat flag. Two independent flags, one shared CSS class,
+// `CombatViewport.tsx` ORs the two `useSyncExternalStore` reads together. Reusing the retreat flag
+// itself would couple two decisions that the engine keeps genuinely separate (different steps,
+// different `PendingBattleDecision` variants) for no benefit — nothing here calls into the retreat
+// section's own state, and nothing there calls into this one's.
+//
+// The store stays read-only, exactly as every submit in this file already is: nothing here runs a
+// `combatStore` action or writes optimistically; the §E reseed remains the only writer (README E2).
+import { cloakWithdrawalDestinationCandidates, matchCloakWithdrawalDecline, matchCloakWithdrawalDestinations } from './commandBridge'
+
+/** Every destination this seat's cloak withdrawal is currently offered — one representative
+ *  `WithdrawCloakedUnit` per area, selected from `legal`. `[]` is also "no cloak withdrawal is owed
+ *  by me right now" (see `commandBridge.ts`'s own section header). `[]` in mock mode and with no
+ *  `legal` set: mock's viewport is client-local and has no server offers to withdraw with. */
+export function combatCloakWithdrawalDestinations(): Command[] {
+  if (!liveModeActive()) return []
+  const { legal } = useLiveStore.getState()
+  if (!legal) return []
+  return matchCloakWithdrawalDestinations(legal).candidates
+}
+
+/** The at-most-one `DeclineCloakWithdrawal` this seat is currently offered, selected from `legal`,
+ *  or `null`. */
+export function combatCloakWithdrawalDeclineCandidate(): Command | null {
+  if (!liveModeActive()) return null
+  const { legal } = useLiveStore.getState()
+  if (!legal) return null
+  return matchCloakWithdrawalDecline(legal).candidates[0] ?? null
+}
+
+/**
+ * The Decline button: submit the server's own `DeclineCloakWithdrawal` verbatim. Zero is a real
+ * outcome here, for the same reason it is everywhere else in this file — the button is drawn from
+ * one `legal` snapshot and clicked against a later one (the OTHER side's own answer to a concurrent
+ * facet can close this one out first, `PendingBattleDecision.java:14-22`'s "not mutually exclusive"
+ * warning applies across facets and across the two withdrawal commands alike) — so this reports the
+ * honest toast rather than silently doing nothing.
+ */
+export function submitCloakWithdrawalDecline(): void {
+  if (!liveModeActive()) return
+  const cmd = combatCloakWithdrawalDeclineCandidate()
+  if (!cmd) {
+    reportCombatMiss('no cloak withdrawal is on offer any more — nothing was sent')
+    return
+  }
+  void submitAndReport(cmd)
+}
+
+/** The one bit of state (see this section's header): whether a cloak-withdrawal destination pick is
+ *  armed. `false` in every ordinary frame. Independent of `retreatPickArmed` — see the header for
+ *  why the two are not merged. */
+let cloakWithdrawalPickArmed = false
+const cloakWithdrawalPickListeners = new Set<() => void>()
+
+function notifyCloakWithdrawalPick(): void {
+  for (const listener of cloakWithdrawalPickListeners) listener()
+}
+
+/** `useSyncExternalStore`'s subscribe half — consumed by `CombatViewport` (which hides itself) and
+ *  by `scene/map/CloakWithdrawalDestinationMarkers` (which draws the targets), the same pairing
+ *  `subscribeRetreatDestinationPick` uses one section up. */
+export function subscribeCloakWithdrawalPick(listener: () => void): () => void {
+  cloakWithdrawalPickListeners.add(listener)
+  return () => {
+    cloakWithdrawalPickListeners.delete(listener)
+  }
+}
+
+/**
+ * Whether a cloak-withdrawal destination pick is running RIGHT NOW — `armed AND the server is still
+ * offering at least one destination`, the same "impossible to get stuck hidden" shape
+ * `retreatDestinationPickActive` uses and for the same reason: the reseed that answers the
+ * withdrawal (or that answers the CONCURRENT facet that resolves this skirmish some other way)
+ * empties `legal` of this command in the same frame, so a stale arm cannot outlive its own offer.
+ * Pure — the disarm this produces is an EFFECT in `CombatViewport`, never a side effect in here.
+ */
+export function cloakWithdrawalPickActive(): boolean {
+  return cloakWithdrawalPickArmed && combatCloakWithdrawalDestinations().length > 0
+}
+
+/**
+ * Enter destination-pick mode: hide the viewport (never close it, see this section's header) and
+ * light up the map. The honest-toast-on-zero contract matches every other "begin a pick" entry point
+ * in this file: the button is drawn from one `legal` snapshot and clicked against a later one.
+ */
+export function beginCloakWithdrawalPick(): void {
+  if (!liveModeActive()) return
+  if (combatCloakWithdrawalDestinations().length === 0) {
+    reportCombatMiss('no cloak withdrawal destination is on offer any more — nothing was sent')
+    return
+  }
+  if (cloakWithdrawalPickArmed) return
+  cloakWithdrawalPickArmed = true
+  notifyCloakWithdrawalPick()
+}
+
+/**
+ * Leave destination-pick mode — the viewport comes back. Called by Cancel, by Escape, by the submit
+ * below (the pick is over either way), and by `CombatViewport`'s own reconciling effect when
+ * {@link cloakWithdrawalPickActive} has gone `false` underneath an armed pick. Idempotent, and a
+ * no-op when nothing is armed.
+ */
+export function endCloakWithdrawalPick(): void {
+  if (!cloakWithdrawalPickArmed) return
+  cloakWithdrawalPickArmed = false
+  notifyCloakWithdrawalPick()
+}
+
+/**
+ * Whether area `(uiPlanetId, areaIndex)` should light up as a cloak-withdrawal destination — armed
+ * AND offered AND on the battle's own planet. The last conjunct has no counterpart in the retreat
+ * section: `legalWithdrawCloakedUnits` only ever enumerates `frame.planet()`'s own areas (never a
+ * route, `commandBridge.ts`'s own header), so a click on any OTHER planet can never be a candidate
+ * regardless of what `legal` holds — this is a structural narrowing, not a rule evaluation, and it
+ * mirrors `retreatDestinationsAt`'s own `sourceUiPlanetId` check for the same-planet branch.
+ */
+export function combatAcceptsCloakWithdrawalDestination(uiPlanetId: string, areaIndex: number): boolean {
+  if (!cloakWithdrawalPickActive()) return false
+  const { legal, wireView } = useLiveStore.getState()
+  if (!legal || !wireView) return false
+  const presence = battlePresence(wireView)
+  if (!presence || presence.uiPlanetId !== uiPlanetId) return false
+  return cloakWithdrawalDestinationCandidates(legal, areaIndex).length > 0
+}
+
+/**
+ * The map click: leave pick mode (the viewport comes back) and submit the server's own
+ * `WithdrawCloakedUnit` for this area DIRECTLY — no chooser, no picker hop, ever. Unlike
+ * `submitRetreatClick`'s two-tier fallback, there is only one tier here:
+ * `cloakWithdrawalDestinationCandidates` can never return more than one command for a given area
+ * (`commandBridge.ts`'s own header), so a non-empty result is always exactly one command and
+ * `submitCombatCandidates`'s `>1` chooser branch is structurally unreachable — never invoked because
+ * it cannot fire, not because it was special-cased away.
+ *
+ * Pick mode ends BEFORE the hand-off, matching `submitRetreatClick`'s own ordering: the viewport is
+ * owed its return whether the answer lands or the toast fires.
+ */
+export function submitCloakWithdrawalClick(uiPlanetId: string, areaIndex: number): void {
+  if (!liveModeActive()) return
+  const { legal, wireView } = useLiveStore.getState()
+  const presence = wireView ? battlePresence(wireView) : null
+  const candidates =
+    legal && presence && presence.uiPlanetId === uiPlanetId
+      ? cloakWithdrawalDestinationCandidates(legal, areaIndex)
+      : []
+  endCloakWithdrawalPick()
+  submitCombatCandidates(candidates, () =>
+    reportCombatMiss('that area is no longer a legal withdrawal destination — nothing was sent'),
+  )
+}

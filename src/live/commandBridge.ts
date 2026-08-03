@@ -67,6 +67,8 @@ import type {
   UnitId,
   UseIndustrialStrategy,
   UseRecall,
+  WithdrawCloakedUnit,
+  DeclineCloakWithdrawal,
 } from 'sc-console/core'
 import type { ProjectionIndex } from './projection/projectView'
 import { engineToUiPlanetId, uiToEnginePlanetId } from './projection/planetIdMap'
@@ -1633,6 +1635,29 @@ export const VIEWPORT_DRIVEN_BATTLE_COMMANDS: ReadonlySet<string> = new Set([
   // under exactly the same condition (`legal` holds a `Retreat` for this seat), so there is no
   // window in which neither exists.
   'Retreat',
+  // Step 7's cloak-withdrawal pair, MOVED here from `CONSOLE_ONLY_BATTLE_COMMANDS` (this task).
+  //
+  // `CombatChoiceOverlay.tsx`'s header is still correct that this is NOT a unit chooser — the
+  // victim is named by the SERVER (`pending.awaitingCloakWithdrawal`'s map value) and the player
+  // picks a destination AREA, or declines. That is the same shape `Retreat` has (a place, chosen on
+  // the map), and `WithdrawCloakedUnit`'s own destination search is a same-planet special case of
+  // exactly the search `legalRetreats` runs (`LegalCommandGenerator.legalWithdrawCloakedUnits:
+  // 1384-1409` tries every area index of `frame.planet()` and keeps the ones `decide` accepts — "the
+  // same small enumerable pool, let decide filter shape legalRetreats already uses", in that
+  // method's own doc comment). The CONSOLE_ONLY table's own cloak-pair note used to say "no viewport
+  // surface picks an area of the battle's planet today, and the map that could is occluded by the
+  // modal" — this is that surface, built the same way R.1/R.2/R.3 built the retreat one: a HUD
+  // prompt (`hud/combat/CombatCloakWithdrawalPrompt.tsx`) that arms a map pick
+  // (`scene/map/CloakWithdrawalDestinationMarkers.tsx`), plus a plain Decline button for the
+  // `DeclineCloakWithdrawal` half, which carries no destination at all.
+  //
+  // ⚠ Unlike `Retreat`, there is no WHICH-UNITS step and no route dimension: `WithdrawCloakedUnit`
+  // carries only `skirmishIndex`/`destAreaIndex` (`ui-console/src/core/model/commands.ts:351-355`),
+  // the victim is a single unit already named by the server, and `legalWithdrawCloakedUnits` only
+  // ever tries `frame.planet()`'s own areas — never a route. So a destination click is ALWAYS the
+  // whole answer; there is no picker/chooser hop to build, unlike R.3's retreat fast path.
+  'WithdrawCloakedUnit',
+  'DeclineCloakWithdrawal',
 ])
 
 /** Where a command this viewport cannot issue *can* be issued. Two values, because `Retreat` is the
@@ -1673,13 +1698,12 @@ export const CONSOLE_ONLY_BATTLE_COMMANDS: Readonly<
   //
   // ⚠ `ChooseSkirmishTarget` and `ChooseEndOfDestroyUnitsCasualty` USED to be in this table and
   // are now in `VIEWPORT_DRIVEN_BATTLE_COMMANDS` — Iteration 10's in-scene chooser drives both.
-  // The cloak pair below stays because it is a genuinely DIFFERENT shape: the unit is named by the
-  // server (`pending.awaitingCloakWithdrawal`) and the player picks a **destination area index**,
-  // not a unit, so folding it into the unit chooser would offer the wrong gesture entirely (doc 02
-  // §F.6 **H16**'s own corollary, in as many words). No viewport surface picks an area of the
-  // battle's planet today, and the map that could is occluded by the modal.
-  WithdrawCloakedUnit: { label: 'withdraw a cloaked unit', where: 'console' },
-  DeclineCloakWithdrawal: { label: 'decline a cloak withdrawal', where: 'console' },
+  // The cloak pair used to stay here too — see this section's own CORRECTION (this task) below for
+  // why it moved: it is a genuinely DIFFERENT shape from the unit choosers above it (the unit is
+  // named by the server and the player picks a **destination area index**, or declines, so folding
+  // it into the unit chooser would still be wrong — doc 02 §F.6 **H16**'s own corollary holds), but
+  // that shape is exactly `Retreat`'s, which already has a real map-pick surface. See
+  // `VIEWPORT_DRIVEN_BATTLE_COMMANDS`'s own entry for the full derivation.
   // Step 8 — the stall with `pending === null` (see this section's second box). The in-scene
   // chooser DOES drive this command, but it stays classified here on purpose: `ChooseSplashCasualty`
   // is battle-scoped (no `skirmishIndex`) and its candidates can be units in no skirmish at all,
@@ -1692,9 +1716,11 @@ export const CONSOLE_ONLY_BATTLE_COMMANDS: Readonly<
   ChooseAdaptiveStrategyCard: { label: 'choose an Adaptive Strategy card', where: 'console' },
   // ⚠ `Retreat` USED to be here, and was the only `where: 'map'` row in this table. It is now in
   // `VIEWPORT_DRIVEN_BATTLE_COMMANDS` — see the comment on its entry there for why R.1 moved it.
+  // `WithdrawCloakedUnit`/`DeclineCloakWithdrawal` followed it there this task, for the same reason.
   // `BattleCommandSurface`'s `'map'` member is deliberately KEPT even though nothing uses it today:
-  // the cloak withdrawal below is the next candidate for a map surface, and deleting a union member
-  // to re-add it is churn. A row's `where` is still asserted per-row by `commandBridge.test.ts`.
+  // a future battle command with a genuine map destination is the next candidate, and deleting a
+  // union member to re-add it is churn. A row's `where` is still asserted per-row by
+  // `commandBridge.test.ts`.
   UseRetreatEventCard: { label: 'use a retreat Event card', where: 'console' },
 }
 
@@ -1773,8 +1799,13 @@ export function undrivenBattleCommands(legal: readonly Command[]): UndrivenBattl
 // here**: the unit is named by the SERVER (`pending.awaitingCloakWithdrawal`'s map value) and the
 // player picks a **destination area index**, not a unit. Doc 02 §F.6's **H16** states the corollary
 // explicitly — *"do not over-unify: the cloak decision is a destination + decline, not a unit pick,
-// and forcing it into the unit chooser would offer the wrong gesture."* It stays in
-// {@link CONSOLE_ONLY_BATTLE_COMMANDS} and the stall banner keeps pointing at the console for it.
+// and forcing it into the unit chooser would offer the wrong gesture."* H16 still holds — this pair
+// never joins `CombatChoiceOverlay.tsx` — but it is no longer a stall: it moved to
+// {@link VIEWPORT_DRIVEN_BATTLE_COMMANDS} (this task), driven by its own map-pick surface
+// (`hud/combat/CombatCloakWithdrawalPrompt.tsx` + `scene/map/CloakWithdrawalDestinationMarkers.tsx`,
+// the same shape `Retreat`'s R.1/R.2/R.3 sections built), not by the unit chooser and not by the
+// console. See this section's "Combat step 7: the cloak withdrawal's destination + decline" section
+// near the bottom of this file.
 //
 // ## ⚠⚠ The trap this section exists to NOT fall into: owner-vs-actor
 //
@@ -2112,4 +2143,112 @@ export function retreatDestinationCandidates(
     }
     return routeTouchesPlanet(index, c.route, gesture.toUiPlanetId)
   })
+}
+
+// ── Combat step 7: the cloak withdrawal's destination + decline (this task) ────────────────────
+//
+// APPEND-ONLY section, per this file's standing rule. No new imports beyond `WithdrawCloakedUnit`/
+// `DeclineCloakWithdrawal`, added to this file's own top import block.
+//
+// ## What this closes
+//
+// `awaitingCloakWithdrawal` (`state/combatTypes.ts`'s `CombatPendingSkirmishResolution`) had NO
+// chooser in the combat view — a real game raising it would show the generic "This decision cannot
+// be made in the combat view" dead end (`CombatCommands.tsx`'s stall banner, `undrivenBattleCommands`
+// arm 2). Measured against `rulesEngine` HEAD before writing anything here:
+//
+//  - `BattleDecider.destroyOrCloak` (`:1503-1519`) is what RAISES the decision: a cloaked-and-
+//    undetected unit that would be destroyed is spared IF its controller has at least one legal
+//    withdrawal destination (`hasFriendlyOrEmptyAreaOtherThan`) — otherwise it is destroyed after
+//    all (`RuleId.KEY_BG_030`), so the decision, when it exists, always has at least one destination.
+//  - `Command.WithdrawCloakedUnit` (`ui-console/src/core/model/commands.ts:351-355`) carries
+//    `order, skirmishIndex, destAreaIndex` — **no `unit` field at all**. The unit is the server's own
+//    `pending.awaitingCloakWithdrawal[side]` value; the player answers with a PLACE, exactly the
+//    shape `Retreat` already has, never a unit pick (`CombatChoiceOverlay.tsx`'s own header, H16).
+//  - `Command.DeclineCloakWithdrawal` (`:356-359`) carries only `order, skirmishIndex` — a plain
+//    action with no payload to choose at all.
+//  - `LegalCommandGenerator.legalWithdrawCloakedUnits` (`:1384-1409`) tries every area index of
+//    `frame.planet()` — the BATTLE's own planet, never a route, unlike `legalRetreats` — and keeps
+//    only the ones `Decider.decide` accepts. `legalDeclineCloakWithdrawals` (`:1413-1424`) offers at
+//    most one `DeclineCloakWithdrawal`. Both are gated on the same `currentCloakWithdrawal`
+//    (`BattleDecider.java:2465-2482`): `player` must be one of the battle's two combatants AND
+//    `frame.resolvingSkirmish().awaitingCloakWithdrawal()` must contain `sideOf(frame, player)`.
+//
+// ## ⚠⚠ The keys mean the ACTOR directly — this is NOT the `awaitingEndOfDestroyChoice` trap
+//
+// Read the engine rather than assumed by analogy, because the doc comment on
+// `awaitingEndOfDestroyChoice` (this file's own section above, and `combatTypes.ts`) warns that field
+// holds the ability OWNER's side while the ACTOR is that side's opponent — a real trap one facet
+// over. `awaitingCloakWithdrawal` does NOT share it. Traced end to end:
+//
+//  1. `destroyOrCloak` (`:1503-1519`) is called with `victimSide` — the side whose unit is about to
+//     die — and appends `Event.CloakWithdrawalAwaited(order, skirmishIndex, victimSide, victim)`
+//     (`:1519`), i.e. the event's own `side` field IS the victim's controller's side.
+//  2. `BattleApplier.applyCloakWithdrawalAwaited` (`:349-353`) writes that event's `side` straight
+//     into the map: `pending.awaitingCloakWithdrawal().plus(event.side(), event.unit())` — no flip.
+//  3. `currentCloakWithdrawal` (`BattleDecider.java:2465-2482`) requires
+//     `sideOf(frame, player) == side` for the SAME `side` that indexes the map — i.e. the player who
+//     may answer is the side named by the key, not its opponent.
+//
+// So the side named by `awaitingCloakWithdrawal[side]` is the side that CONTROLS the endangered unit
+// and is the one who gets to decide its fate — the actor, directly, no inversion. (Consistent with
+// the rule in plain English too: it is always your own call whether your own cloaked unit runs.)
+//
+// **This still changes nothing about how the functions below are gated.** Exactly like the retreat
+// and unit-chooser sections above, nothing here reads `pending` — not even to look up a side, let
+// alone flip one — because `legal` is already computed per-seat and is the one honest source
+// (`currentCloakWithdrawal`'s own guard makes any OTHER seat's `legal` empty for both commands). The
+// paragraph above is recorded so a future reader does not "fix" this into matching the OTHER facet's
+// shape; a component test in `CombatCloakWithdrawalPrompt.test.tsx` pins the actor directly (a
+// fixture where `pending.awaitingCloakWithdrawal` names the OPPONENT's side while `legal` offers the
+// command to the viewer — the prompt must still render, because it is not the field being read).
+//
+// ## Why this needs none of R.3's "raw vs collapsed" machinery
+//
+// `matchRetreatDestinations`/`retreatDestinationCandidates` exist as a PAIR because `Retreat` has a
+// real unit-combination dimension (`combinations(ownUnits, requiredCount)`) that can leave more than
+// one raw candidate per destination. `WithdrawCloakedUnit` has no such dimension — the unit is fixed
+// by the server and `destAreaIndex` is the command's only variable field — so
+// `legalWithdrawCloakedUnits`'s own loop can never produce two candidates for the same area (each
+// iteration tries a DIFFERENT `area`). One function, uncollapsed by construction, serves as both the
+// "what destinations are offered" read and the "what does this exact area mean" filter.
+
+/**
+ * Every `WithdrawCloakedUnit` this seat is currently offered — one per destination area, selected
+ * from `legal`, never constructed. `[]` is also the whole of "is a cloak withdrawal owed by me right
+ * now": `legalWithdrawCloakedUnits` returns nothing to any player whose side is not named in
+ * `pending.awaitingCloakWithdrawal` (see this section's header).
+ */
+export function matchCloakWithdrawalDestinations(legal: readonly Command[]): GestureMatch {
+  return match(
+    legal.filter((c): c is WithdrawCloakedUnit => c['@type'] === 'WithdrawCloakedUnit'),
+  )
+}
+
+/**
+ * The at-most-one `DeclineCloakWithdrawal` this seat is currently offered, selected from `legal`.
+ * `legalDeclineCloakWithdrawals` (`:1413-1424`) never offers more than one — there is nothing to
+ * choose among, only whether to decline.
+ */
+export function matchCloakWithdrawalDecline(legal: readonly Command[]): GestureMatch {
+  return match(
+    legal.filter((c): c is DeclineCloakWithdrawal => c['@type'] === 'DeclineCloakWithdrawal'),
+  )
+}
+
+/**
+ * Every legal `WithdrawCloakedUnit` landing on exactly `areaIndex` — always 0 or 1 (see this
+ * section's header: the generator's own loop can never produce two for the same area). The SAME
+ * predicate answers both "should this area highlight as a destination" and "what does a click on it
+ * submit", so a highlight can never promise a destination the click then refuses (the guide §5.2
+ * invariant `CombatChoiceOverlay.tsx`/`RetreatDestinationMarkers.tsx` both already follow).
+ */
+export function cloakWithdrawalDestinationCandidates(
+  legal: readonly Command[],
+  areaIndex: number,
+): WithdrawCloakedUnit[] {
+  return legal.filter(
+    (c): c is WithdrawCloakedUnit =>
+      c['@type'] === 'WithdrawCloakedUnit' && c.destAreaIndex === areaIndex,
+  )
 }
