@@ -1,0 +1,140 @@
+/**
+ * combatHandConfig — the combat viewport's own `HandLayoutConfig` (doc 05 §4.1).
+ *
+ * Milestone **C.3** (this file, `CombatHands.tsx`, `CombatHands.css`). Tuned from the Wave-0 seed
+ * against the Figma (`combat-design-figma-ROUGH.png`, 1426 × 1026 — the same reference frame
+ * `combatLayout.ts`'s band table measures off) and `hud/bottom/CardHand.tsx`'s shipped
+ * `DEFAULT_HAND_CONFIG`, not by eye alone.
+ *
+ * This is a **value, not new maths**. `hud/common/handLayout.ts`'s `computeHandLayout` is reused
+ * verbatim; only its config differs, because `DEFAULT_HAND_CONFIG` is tuned for the bottom bar's
+ * ~8vw slot and its own comment says it is *"not meant to be readable at rest or on hover"*. In the
+ * combat viewport the hand is the player's primary instrument and has a full 15vh band to itself:
+ * wider cards, much less overlap, a much larger fan budget.
+ *
+ * `handLayout.ts` itself is **untouched** by this iteration.
+ */
+import { DEFAULT_HAND_CONFIG } from '../common/handLayout'
+import type { HandLayoutConfig } from '../common/handLayout'
+
+/**
+ * Fraction of the viewport width ONE side's resting fan (opponent OR viewer, not both combined) may
+ * span — the combat-local analogue of `handLayout.ts`'s `HAND_MAX_WIDTH_VW_FRACTION` (0.08, the
+ * bottom bar's ~8vw). Measured directly off the Figma: the viewer's (right) card fan spans roughly
+ * x=1043..1303 of the 1426px-wide reference frame (~18%), the opponent's (left) fan roughly
+ * x=17..310 (~21%) — both comfortably inside band 5 without the two fans meeting in the middle
+ * (there is a wide gap for "Active Modules"/the canvas between them). `0.22` sits just above the
+ * larger of those two measurements, giving each fan a little breathing room past what the mock draws
+ * exactly, while staying nowhere near the seeded `0.45` (which would let a single side's fan span
+ * nearly half the screen — a spread, not a compact readable pile).
+ */
+export const COMBAT_HAND_MAX_WIDTH_VW_FRACTION = 0.22
+
+/**
+ * > **CORRECTION (this task — a live 900×700 check found both fans overlapping
+ * > `.hud-combat__commands`, the confirm/pass/status panel).** `COMBAT_HAND_MAX_WIDTH_VW_FRACTION`
+ * > alone is a straight fraction of viewport width, so it shrinks in lockstep with the viewport —
+ * > but `.hud-combat__commands` (`CombatCommands.css`) does NOT: it is a `nowrap` status sentence at
+ * > a fixed font-size, sized `min-width: 260px` and up from there, so its pixel footprint stays
+ * > roughly constant regardless of viewport width. At a wide viewport (1600px, confirmed fine live)
+ * > that roughly-constant panel is a small share of the screen and the vw-fraction fans never reach
+ * > it. At a narrow one (900px) the SAME panel is a much bigger share of the screen, and the
+ * > vw-fraction fans — while individually narrower in absolute pixels than at 1600px — still reach
+ * > far enough toward centre to cross into it. `combatHandMaxFanWidthPx` below now also caps the fan
+ * > against a fixed centre reserve, never widening it past what `COMBAT_HAND_MAX_WIDTH_VW_FRACTION`
+ * > already allowed — see that function's own comment for the full reasoning and its limits.
+ */
+const COMBAT_COMMANDS_CENTER_RESERVE_PX = 480
+
+/** Mirrors `.hud-combat-hands`'s own horizontal padding (`CombatHands.css`'s `padding: 0 24px
+ *  12px`) — the fixed inset between the viewport edge and a hand cluster's own box, which (with the
+ *  fan span and one card width) determines how close to centre a cluster's own outer, centre-facing
+ *  edge can reach. Hand-mirrored, not imported, the same discipline `CombatViewport.css`'s own
+ *  header uses for `COMBAT_BATTLEFIELD_MIN_H_PX` — this file does not own `CombatHands.css` well
+ *  enough to import a number out of it, so it copies the literal with a pointer back here. */
+const COMBAT_HANDS_EDGE_PADDING_PX = 24
+
+/** Mirrors `COMBAT_HAND_CONFIG.cardWidth` below, pulled out to its own constant: the object literal
+ *  builds `maxFanWidthPx` by calling `combatHandMaxFanWidthPx`, which (below) needs this value
+ *  BEFORE `COMBAT_HAND_CONFIG` exists — reading `COMBAT_HAND_CONFIG.cardWidth` from inside that
+ *  function would be a circular read (a TDZ crash), not a cyclic-but-safe one. */
+const COMBAT_HAND_CARD_WIDTH_PX = 120
+
+/** Small fixed buffer past the exact computed boundary, so a cluster's edge and the reserved zone
+ *  never land flush on the same pixel. */
+const COMBAT_HANDS_CENTER_CLEARANCE_MARGIN_PX = 12
+
+/**
+ * Derives one side's rest-fan pixel budget from the current viewport width — same seam as
+ * `handMaxFanWidthPx`, kept local here (not added to `handLayout.ts`, which stays untouched) since
+ * it is combat's own proportion, not a shared one. Pure so it is unit-testable without touching
+ * `window`.
+ *
+ * Returns the SMALLER of two independent budgets:
+ *  1. The original straight vw fraction (`COMBAT_HAND_MAX_WIDTH_VW_FRACTION`).
+ *  2. `centerClearBudget`: the largest fan span that still leaves a cluster's own centre-facing edge
+ *     (`COMBAT_HANDS_EDGE_PADDING_PX` + fan span + one card width, `handContainerWidth`'s own
+ *     formula) clear of a `COMBAT_COMMANDS_CENTER_RESERVE_PX`-wide zone centred on the viewport,
+ *     with `COMBAT_HANDS_CENTER_CLEARANCE_MARGIN_PX` to spare.
+ *
+ * Because this is a MIN, it can only ever shrink the fan relative to the pre-fix behaviour, never
+ * widen it — a viewport where budget (1) already won (nothing was wrong there, e.g. the confirmed-OK
+ * 1600px case) renders byte-for-byte as before. `CombatHands.test.tsx` proves the geometric contract
+ * (a cluster's computed edge never crosses the reserve) for a spread of viewport widths and hand
+ * counts, using this function and `handContainerWidth` directly — the SAME arithmetic the component
+ * runs, not a re-derivation.
+ *
+ * What this does NOT prove: `COMBAT_COMMANDS_CENTER_RESERVE_PX` is a heuristic ceiling on
+ * `.hud-combat__commands`'s real rendered width, not a measurement of it — this file cannot read
+ * that panel's actual DOM box (no ref, no `ResizeObserver`; `CombatCommands.tsx`/`.css` are another
+ * milestone's files) and CSS alone does not bound a `nowrap` shrink-to-fit box tightly. An
+ * arbitrarily long status sentence could still in principle out-grow the reserve. Closing that gap
+ * for good would mean measuring the real panel and feeding its width back into this file — flagged
+ * here, not attempted, since it is a cross-component change this task's file ownership does not
+ * cover.
+ */
+export function combatHandMaxFanWidthPx(viewportWidth: number): number {
+  const widthBudget = viewportWidth * COMBAT_HAND_MAX_WIDTH_VW_FRACTION
+  const centerClearBudget =
+    (viewportWidth - COMBAT_COMMANDS_CENTER_RESERVE_PX) / 2 -
+    COMBAT_HANDS_EDGE_PADDING_PX -
+    COMBAT_HAND_CARD_WIDTH_PX -
+    COMBAT_HANDS_CENTER_CLEARANCE_MARGIN_PX
+  return Math.max(Math.min(widthBudget, centerClearBudget), 0)
+}
+
+export const COMBAT_HAND_CONFIG: HandLayoutConfig = {
+  // Spread first, even though every field below is overridden — `HandLayoutConfig` has exactly
+  // these five fields today, so this is a no-op in practice, but it keeps this object's SHAPE
+  // pinned to whatever `DEFAULT_HAND_CONFIG` declares rather than to a hand-copied field list: a
+  // future sixth field added to `HandLayoutConfig`/`DEFAULT_HAND_CONFIG` shows up here automatically
+  // instead of silently defaulting to `undefined`.
+  ...DEFAULT_HAND_CONFIG,
+  /**
+   * Roughly 1.4x the bottom bar's 84px (not the seed's flat double/160) — sized so a card's derived
+   * HEIGHT (`cardWidth * CARD_ASPECT`, aspect ≈1.543) lands close to what the Figma actually draws
+   * for a hand card: at 120px wide that's ≈185px tall, against band 5's own measured Figma height of
+   * ≈156px (1026 - 870). The card is still intentionally taller than its own band — the fan is
+   * allowed to rise into band 4's territory at rest, exactly as the Figma draws it, and further into
+   * band 3 on enlarge — but 160 (≈247px tall, 1.6x the band) overshot that by much more than the mock
+   * shows. This hand must be readable at rest, unlike the bottom bar's compact sliver.
+   */
+  cardWidth: COMBAT_HAND_CARD_WIDTH_PX,
+  /** `combatHandMaxFanWidthPx(1280)` — self-consistent with the live-width derivation above, the
+   *  same discipline `DEFAULT_HAND_CONFIG`'s own comment describes for its 8vw value. The component
+   *  always overrides this with the real viewport width, the same way `CardHand.tsx`'s
+   *  `useHandConfig` does for the bottom bar. */
+  maxFanWidthPx: combatHandMaxFanWidthPx(1280),
+  /** Much lower than the bottom bar's 0.85 — kept at the seeded value, which is already reasoned
+   *  correctly: cards overlap, but every face stays legible. */
+  restOverlap: 0.35,
+  /** Smaller than `restOverlap` by construction (`handHoverStep`'s documented invariant) — kept at
+   *  the seeded value; combat cards do not need to spread much further on hover, they are already
+   *  legible at rest. */
+  hoverOverlap: 0.2,
+  /** Bumped from the seeded 8 to 10 — the Figma's fan reads as more pronouncedly tilted than the
+   *  bottom bar's subtle 6deg fold (outer cards visibly angled, not just a thin rotated sliver); 10
+   *  reads closer to that without tipping into the old wide MTG-Arena fan `handLayout.ts`'s own
+   *  header comment says this machinery deliberately left behind. */
+  maxRotateDeg: 10,
+}

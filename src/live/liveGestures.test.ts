@@ -3995,3 +3995,1147 @@ describe('liveAcceptsSetupTransportDrop / commitSetupTransportDrop / unassignSet
     expect(useStartingForcesStore.getState().transportUiRoute).toBeNull()
   })
 })
+
+// ── Combat: the two gates + the eight submits (Iteration 9, milestone A.4, doc 01 §B/§C) ──────
+// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
+
+import {
+  combatAcceptsResolveSkirmish,
+  combatAcceptsUnitDrag,
+  combatAcceptsUnitDrop,
+  combatConfirmCandidate,
+  combatFrontLineRowOf,
+  combatReseedEpoch,
+  noteCombatReseed,
+  subscribeCombatReseed,
+  submitCombatAssignSupport,
+  submitCombatConfirm,
+  submitCombatPairSkirmish,
+  submitCombatPlaceCard,
+  submitCombatResolveSkirmish,
+  submitCombatUnassignSupport,
+  submitCombatUnpairSkirmish,
+  submitCombatUnplaceCard,
+} from './liveGestures'
+import { combatUnitId } from './projection/projectBattle'
+import { useCombatStore, EMPTY_COMBAT_STATE } from '../state/combatStore'
+import { cardId } from '../engine/types'
+
+const ATTACKER_UNIT: UnitId = { owner: 'p1', type: 'terran_marine', index: 1 }
+const DEFENDER_UNIT: UnitId = { owner: 'p2', type: 'zerg_zergling', index: 2 }
+const SUPPORTER_UNIT: UnitId = { owner: 'p1', type: 'terran_ghost', index: 3 }
+const STRANGER_UNIT: UnitId = { owner: 'p2', type: 'zerg_hydralisk', index: 4 }
+
+const ATTACKER_ID = combatUnitId(ATTACKER_UNIT)
+const DEFENDER_ID = combatUnitId(DEFENDER_UNIT)
+const SUPPORTER_ID = combatUnitId(SUPPORTER_UNIT)
+const STRANGER_ID = combatUnitId(STRANGER_UNIT)
+
+/** The `ProjectionIndex` with the `battle` reverse lookup A.1 populates — the one bridge from an
+ *  opaque `CombatUnit.id` back to the wire `UnitId` every battle command names (doc 01 §A.9). */
+function battleIndex(): ProjectionIndex {
+  return index({
+    battle: {
+      unitIdByCombatUnitId: new Map<string, UnitId>([
+        [ATTACKER_ID, ATTACKER_UNIT],
+        [DEFENDER_ID, DEFENDER_UNIT],
+        [SUPPORTER_ID, SUPPORTER_UNIT],
+        [STRANGER_ID, STRANGER_UNIT],
+      ]),
+    },
+  })
+}
+
+/** A wire view whose TOP frame is a `BattleFrame`. Row 0 is a real, paired skirmish; row 1 is a
+ *  second real row with a different pair, so a row-keyed answer can never pass by accident. */
+function battleWire(rows: { attackerUnit: UnitId | null; defenderUnit: UnitId | null }[] = [
+  { attackerUnit: ATTACKER_UNIT, defenderUnit: DEFENDER_UNIT },
+]): WirePlayerView {
+  const frame = {
+    '@kind': 'BattleFrame',
+    step: 'ESTABLISH_SKIRMISHES',
+    awaiting: null,
+    order: { owner: 'p1', type: 'MOBILIZE', special: false, index: 0 },
+    planet: 'tarsonis',
+    areaIndex: 0,
+    attacker: 'p1',
+    defender: 'p2',
+    skirmishes: rows.map((r) => ({ ...r, supportingUnits: [], splashTriggeredBy: [] })),
+    pending: null,
+    battleWideDetector: [],
+    triggeredSplash: [],
+    battleWideBonus: [],
+    mustPlayCardsFirstFaceUp: null,
+    pendingAdaptiveDraw: null,
+  }
+  return { player: 'p1', state: { flow: { stack: [frame] }, routes: [] } } as unknown as WirePlayerView
+}
+
+const pairSkirmish = cmd({
+  '@type': 'PairSkirmish',
+  player: 'p1',
+  order: 'o1',
+  attackerUnit: ATTACKER_UNIT,
+  defenderUnit: DEFENDER_UNIT,
+})
+const unpairSkirmish = cmd({ '@type': 'UnpairSkirmish', player: 'p1', order: 'o1', skirmishIndex: 0 })
+const assignSupport = cmd({
+  '@type': 'AssignSupport',
+  player: 'p1',
+  order: 'o1',
+  supportingUnit: SUPPORTER_UNIT,
+  skirmishIndex: 1,
+})
+const unassignSupport = cmd({
+  '@type': 'UnassignSupport',
+  player: 'p1',
+  order: 'o1',
+  supportingUnit: SUPPORTER_UNIT,
+})
+const confirmArrangement = cmd({ '@type': 'ConfirmArrangement', player: 'p1', order: 'o1' })
+const placeStandard = cmd({
+  '@type': 'PlaceStandardCard',
+  player: 'p1',
+  order: 'o1',
+  skirmishIndex: 1,
+  card: 42,
+})
+const unplaceCard = cmd({
+  '@type': 'UnplaceCombatCard',
+  player: 'p1',
+  order: 'o1',
+  skirmishIndex: 1,
+  slot: 'REINFORCEMENT',
+})
+const resolveSkirmish = cmd({ '@type': 'ResolveSkirmish', player: 'p1', order: 'o1', skirmishIndex: 1 })
+
+const ALL_BATTLE_LEGAL = [
+  pairSkirmish,
+  unpairSkirmish,
+  assignSupport,
+  unassignSupport,
+  confirmArrangement,
+  placeStandard,
+  unplaceCard,
+  resolveSkirmish,
+]
+
+/** Live mode + a battle projection + a legal set. */
+function seedBattle(legal: Command[] = ALL_BATTLE_LEGAL, wire: WirePlayerView = battleWire()): void {
+  useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, notices: [] })
+  useLiveStore.getState().setProjection(wire, battleIndex())
+  useLiveStore.getState().setLegal(legal, 1, 'p1')
+}
+
+function resetCombatGestureState(): void {
+  useConsoleStore.setState({ activeSeat: null, mapLive: true, notices: [] })
+  useLiveStore.getState().clear()
+  useLiveToastStore.setState({ toasts: [] })
+  useChooserStore.getState().close()
+  useCombatStore.setState(EMPTY_COMBAT_STATE)
+  setLiveSession(null)
+}
+
+const frontline = (row: number) => ({ row, kind: 'frontline' })
+const support = (row: number) => ({ row, kind: 'support' })
+
+describe('combatAcceptsUnitDrop — SYNCHRONOUS by contract (A.4 acceptance, hookup guide §3.4)', () => {
+  beforeEach(resetCombatGestureState)
+
+  it('is a plain Function, not an AsyncFunction — it can never return a promise', () => {
+    expect(combatAcceptsUnitDrop.constructor.name).toBe('Function')
+    expect(combatAcceptsUnitDrop.constructor.name).not.toBe('AsyncFunction')
+  })
+
+  it('its own source contains no `await` and no `async`', () => {
+    const source = combatAcceptsUnitDrop.toString()
+    expect(source).not.toMatch(/\bawait\b/)
+    expect(source).not.toMatch(/\basync\b/)
+  })
+
+  it('returns a boolean synchronously — never a thenable', () => {
+    seedBattle()
+    const answer: unknown = combatAcceptsUnitDrop(ATTACKER_ID, frontline(0))
+    expect(typeof answer).toBe('boolean')
+    expect(answer).not.toHaveProperty('then')
+  })
+
+  it('is callable from a hot path: 5000 calls, no session touched, no microtask queued', () => {
+    seedBattle()
+    setLiveSession(explodingSession as never) // any session access throws
+    let trues = 0
+    for (let i = 0; i < 5000; i++) {
+      if (combatAcceptsUnitDrop(ATTACKER_ID, frontline(i % 4))) trues++
+    }
+    expect(trues).toBe(5000)
+  })
+})
+
+describe('combatAcceptsUnitDrop — the legal-backed drop gate (doc 01 §C.3)', () => {
+  beforeEach(resetCombatGestureState)
+
+  it('a support slot accepts only the (unit, row) pair a legal AssignSupport actually names', () => {
+    seedBattle()
+    expect(combatAcceptsUnitDrop(SUPPORTER_ID, support(1))).toBe(true)
+    expect(combatAcceptsUnitDrop(SUPPORTER_ID, support(0))).toBe(false) // wrong row
+    expect(combatAcceptsUnitDrop(ATTACKER_ID, support(1))).toBe(false) // wrong unit
+  })
+
+  it('a front-line slot is ROW-INDEPENDENT — PairSkirmish carries no skirmishIndex (doc 01 §A.4)', () => {
+    seedBattle()
+    // Every padded presentational row answers the same way, because the question the wire can
+    // answer is "may this unit be paired at all", not "into row N".
+    expect(combatAcceptsUnitDrop(ATTACKER_ID, frontline(0))).toBe(true)
+    expect(combatAcceptsUnitDrop(ATTACKER_ID, frontline(7))).toBe(true)
+    // …and it answers for BOTH halves of the offered pairing, not just the attacker's.
+    expect(combatAcceptsUnitDrop(DEFENDER_ID, frontline(0))).toBe(true)
+    // A unit no PairSkirmish names is refused, at every row.
+    expect(combatAcceptsUnitDrop(STRANGER_ID, frontline(0))).toBe(false)
+  })
+
+  it('a card slot is never a unit drop target', () => {
+    seedBattle()
+    expect(combatAcceptsUnitDrop(ATTACKER_ID, { row: 0, kind: 'standardCard' })).toBe(false)
+    expect(combatAcceptsUnitDrop(ATTACKER_ID, { row: 0, kind: 'reinforcementCard' })).toBe(false)
+  })
+
+  it('an unknown/dangling unit id degrades to false, never a throw', () => {
+    seedBattle()
+    expect(() => combatAcceptsUnitDrop('bu-nobody|nothing|0', frontline(0))).not.toThrow()
+    expect(combatAcceptsUnitDrop('bu-nobody|nothing|0', frontline(0))).toBe(false)
+  })
+
+  it('an empty legal set makes every slot inert (decision D1 — no candidates == not your turn)', () => {
+    seedBattle([])
+    expect(combatAcceptsUnitDrop(ATTACKER_ID, frontline(0))).toBe(false)
+    expect(combatAcceptsUnitDrop(SUPPORTER_ID, support(1))).toBe(false)
+  })
+
+  it('is false in MOCK mode on the identical store state that answers true in live', () => {
+    seedBattle()
+    expect(combatAcceptsUnitDrop(ATTACKER_ID, frontline(0))).toBe(true)
+    useConsoleStore.setState({ mapLive: false })
+    expect(combatAcceptsUnitDrop(ATTACKER_ID, frontline(0))).toBe(false)
+  })
+})
+
+describe('combatAcceptsUnitDrag — the legal-backed drag-source gate (doc 01 §C.3)', () => {
+  beforeEach(resetCombatGestureState)
+
+  it('true for a unit a PairSkirmish names (either half)', () => {
+    seedBattle([pairSkirmish])
+    expect(combatAcceptsUnitDrag(ATTACKER_ID)).toBe(true)
+    expect(combatAcceptsUnitDrag(DEFENDER_ID)).toBe(true)
+    expect(combatAcceptsUnitDrag(SUPPORTER_ID)).toBe(false)
+  })
+
+  it('true for a placed front-line unit whose ROW has a legal UnpairSkirmish', () => {
+    // No PairSkirmish at all — the only thing offered is the row-0 unpair, and the two units on
+    // that row must still be draggable (turn 1's drag-out).
+    seedBattle([unpairSkirmish])
+    expect(combatAcceptsUnitDrag(ATTACKER_ID)).toBe(true)
+    expect(combatAcceptsUnitDrag(DEFENDER_ID)).toBe(true)
+    expect(combatAcceptsUnitDrag(SUPPORTER_ID)).toBe(false) // not on any row
+  })
+
+  it('true for AssignSupport and for UnassignSupport, independently', () => {
+    seedBattle([assignSupport])
+    expect(combatAcceptsUnitDrag(SUPPORTER_ID)).toBe(true)
+    seedBattle([unassignSupport])
+    expect(combatAcceptsUnitDrag(SUPPORTER_ID)).toBe(true)
+  })
+
+  it('false for every unit with an empty legal set, and false in mock mode', () => {
+    seedBattle([])
+    expect(combatAcceptsUnitDrag(ATTACKER_ID)).toBe(false)
+    seedBattle()
+    expect(combatAcceptsUnitDrag(ATTACKER_ID)).toBe(true)
+    useConsoleStore.setState({ mapLive: false })
+    expect(combatAcceptsUnitDrag(ATTACKER_ID)).toBe(false)
+  })
+})
+
+describe("combatFrontLineRowOf — the SERVER's row index, never the padded viewport's", () => {
+  beforeEach(resetCombatGestureState)
+
+  it('finds a unit on either half of any wire row', () => {
+    seedBattle(ALL_BATTLE_LEGAL, battleWire([
+      { attackerUnit: SUPPORTER_UNIT, defenderUnit: STRANGER_UNIT },
+      { attackerUnit: ATTACKER_UNIT, defenderUnit: DEFENDER_UNIT },
+    ]))
+    expect(combatFrontLineRowOf(SUPPORTER_ID)).toBe(0)
+    expect(combatFrontLineRowOf(STRANGER_ID)).toBe(0)
+    expect(combatFrontLineRowOf(ATTACKER_ID)).toBe(1)
+    expect(combatFrontLineRowOf(DEFENDER_ID)).toBe(1)
+  })
+
+  it('null for a unit on no row, for an unknown id, and with no battle frame at all', () => {
+    seedBattle()
+    expect(combatFrontLineRowOf(SUPPORTER_ID)).toBeNull()
+    expect(combatFrontLineRowOf('bu-nobody|nothing|0')).toBeNull()
+    useLiveStore.getState().setProjection(WIRE_VIEW_STUB, battleIndex())
+    expect(combatFrontLineRowOf(ATTACKER_ID)).toBeNull()
+  })
+})
+
+describe('the combat submits — SELECT from legal, submit verbatim, and NEVER touch combatStore', () => {
+  beforeEach(resetCombatGestureState)
+
+  /** Every submit path, with the arguments that make it resolve to exactly one candidate. */
+  const paths: [string, () => void, Command][] = [
+    ['PairSkirmish', () => submitCombatPairSkirmish(ATTACKER_ID, DEFENDER_ID), pairSkirmish],
+    ['UnpairSkirmish', () => submitCombatUnpairSkirmish(0), unpairSkirmish],
+    ['AssignSupport', () => submitCombatAssignSupport(SUPPORTER_ID, 1), assignSupport],
+    ['UnassignSupport', () => submitCombatUnassignSupport(SUPPORTER_ID), unassignSupport],
+    ['PlaceStandardCard', () => submitCombatPlaceCard(1, cardId(42), 'standard'), placeStandard],
+    ['UnplaceCombatCard', () => submitCombatUnplaceCard(1, 'reinforcement'), unplaceCard],
+    ['ConfirmArrangement', () => submitCombatConfirm('ESTABLISH_SKIRMISHES'), confirmArrangement],
+    ['ResolveSkirmish', () => submitCombatResolveSkirmish(1), resolveSkirmish],
+  ]
+
+  it.each(paths)('%s submits the exact object sitting in `legal` — selected, never constructed', async (
+    _name,
+    act,
+    expected,
+  ) => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle()
+    setLiveSession(session)
+    act()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(submit).toHaveBeenCalledTimes(1)
+    // `toBe`, not `toEqual`: a constructed lookalike would pass a deep-equality check.
+    expect(submit.mock.calls[0]![0]).toBe(expected)
+  })
+
+  it.each(paths)('%s mutates NOTHING in combatStore — the reseed is the only writer (README E2)', async (
+    _name,
+    act,
+  ) => {
+    const { session } = recordingSession({ ok: true, events: [] })
+    seedBattle()
+    setLiveSession(session)
+    const before = useCombatStore.getState()
+    act()
+    await Promise.resolve()
+    await Promise.resolve()
+    // Referential identity: every `combatStore` action `set()`s a fresh state object, so an
+    // optimistic write of ANY kind would break this.
+    expect(useCombatStore.getState()).toBe(before)
+  })
+
+  it.each(paths)('%s sends nothing at all in mock mode (the entry-point gate)', async (_name, act) => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle()
+    useConsoleStore.setState({ mapLive: false })
+    setLiveSession(session)
+    act()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(submit).not.toHaveBeenCalled()
+  })
+})
+
+describe('the combat submits — zero candidates', () => {
+  beforeEach(resetCombatGestureState)
+
+  it('an impossible pairing produces an HONEST TOAST, never a silent snap-back (doc 01 §B.3)', () => {
+    seedBattle([]) // the server offers no pairing for these two
+    submitCombatPairSkirmish(ATTACKER_ID, DEFENDER_ID)
+    expect(useLiveToastStore.getState().toasts).toHaveLength(1)
+    const message = useLiveToastStore.getState().toasts[0]!.lines.join(' ').toLowerCase()
+    // Says WHAT, never WHY — no rule is guessed at (hookup guide §3.1).
+    expect(message).toContain('pair')
+    expect(message).not.toMatch(/turn|assist|already|front line/)
+  })
+
+  it('the gate-pre-checked gestures degrade SILENTLY — no toast, nothing sent', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle([])
+    setLiveSession(session)
+    submitCombatAssignSupport(SUPPORTER_ID, 1)
+    submitCombatUnassignSupport(SUPPORTER_ID)
+    submitCombatUnpairSkirmish(0)
+    submitCombatUnplaceCard(1, 'reinforcement')
+    submitCombatPlaceCard(1, cardId(42), 'standard')
+    submitCombatConfirm('ESTABLISH_SKIRMISHES')
+    submitCombatResolveSkirmish(1)
+    await Promise.resolve()
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts).toEqual([])
+  })
+})
+
+describe('combatConfirmCandidate / combatAcceptsResolveSkirmish — presence checks (doc 01 §C.2/§C.5)', () => {
+  beforeEach(resetCombatGestureState)
+
+  it('the Confirm candidate is the offered command itself, and null when absent from legal', () => {
+    seedBattle()
+    expect(combatConfirmCandidate('ESTABLISH_SKIRMISHES')).toBe(confirmArrangement)
+    // The very same, complete-looking battle with no ConfirmArrangement offered: still null. This
+    // is the whole of B.7's `disabled` contract — no completeness predicate anywhere.
+    seedBattle(ALL_BATTLE_LEGAL.filter((c) => c !== confirmArrangement))
+    expect(combatConfirmCandidate('ESTABLISH_SKIRMISHES')).toBeNull()
+    // A step whose Confirm is a different command type never picks up a neighbour's.
+    seedBattle()
+    expect(combatConfirmCandidate('ASSIGN_SUPPORT')).toBeNull()
+    expect(combatConfirmCandidate('PLACE_COMBAT_CARDS')).toBeNull()
+  })
+
+  it('a row is resolvable iff a ResolveSkirmish names it — a pending decision needs no branch', () => {
+    seedBattle()
+    expect(combatAcceptsResolveSkirmish(1)).toBe(true)
+    expect(combatAcceptsResolveSkirmish(0)).toBe(false)
+    // §C.5's stall: the server simply stops offering the command while a decision is pending.
+    seedBattle(ALL_BATTLE_LEGAL.filter((c) => c !== resolveSkirmish))
+    expect(combatAcceptsResolveSkirmish(1)).toBe(false)
+  })
+
+  it('both are inert in mock mode', () => {
+    seedBattle()
+    useConsoleStore.setState({ mapLive: false })
+    expect(combatConfirmCandidate('ESTABLISH_SKIRMISHES')).toBeNull()
+    expect(combatAcceptsResolveSkirmish(1)).toBe(false)
+  })
+})
+
+describe('the reseed epoch — doc 02 §E.2s clear()-on-every-reseed rule, relocated', () => {
+  it('bumps once per note and notifies every subscriber', () => {
+    const before = combatReseedEpoch()
+    let notifications = 0
+    const unsubscribe = subscribeCombatReseed(() => {
+      notifications++
+    })
+    noteCombatReseed()
+    noteCombatReseed()
+    expect(combatReseedEpoch()).toBe(before + 2)
+    expect(notifications).toBe(2)
+    unsubscribe()
+    noteCombatReseed()
+    expect(notifications).toBe(2) // unsubscribed
+    expect(combatReseedEpoch()).toBe(before + 3)
+  })
+})
+
+// ── Combat: step 2's Pass, and the stall report (Iteration 10, milestones S.3/S.4) ─────────────
+// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
+
+import {
+  combatBattlePassCandidate,
+  combatStalledOn,
+  submitCombatBattlePass,
+} from './liveGestures'
+
+const passStartOfBattle = cmd({ '@type': 'PassStartOfBattleAbilities', player: 'p1', order: 'o1' })
+const chooseSplash = cmd({ '@type': 'ChooseSplashCasualty', player: 'p1', order: 'o1', target: DEFENDER_UNIT })
+
+describe('combatBattlePassCandidate / submitCombatBattlePass — step 2 (S.4)', () => {
+  beforeEach(resetCombatGestureState)
+
+  it('the candidate is the offered command itself — selected, never constructed', () => {
+    seedBattle([...ALL_BATTLE_LEGAL, passStartOfBattle])
+    expect(combatBattlePassCandidate()).toBe(passStartOfBattle)
+  })
+
+  it('submits that exact object, verbatim', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle([passStartOfBattle])
+    setLiveSession(session)
+    submitCombatBattlePass()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(submit).toHaveBeenCalledTimes(1)
+    // `toBe`, not `toEqual` — the A.2/A.4 discipline.
+    expect(submit.mock.calls[0]![0]).toBe(passStartOfBattle)
+  })
+
+  it('mutates NOTHING in combatStore — the reseed is the only writer (README E2)', async () => {
+    const { session } = recordingSession({ ok: true, events: [] })
+    seedBattle([passStartOfBattle])
+    setLiveSession(session)
+    const before = useCombatStore.getState()
+    submitCombatBattlePass()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(useCombatStore.getState()).toBe(before)
+  })
+
+  // The sequencing the engine actually imposes: `battleInitEvents` (BattleDecider.java:99-112)
+  // awaits the ATTACKER; `closeStartOfBattleTurn` (:394-405) hands to the DEFENDER on the
+  // attacker's act and only then draws. `legalPassStartOfBattleAbilities`
+  // (LegalCommandGenerator.java:1011) offers the command only to the awaited seat, so the
+  // NOT-awaited seat's whole affordance is "no candidate" — no client-side turn logic anywhere.
+  it("the non-awaited seat simply has no candidate, and nothing is sent", async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle(ALL_BATTLE_LEGAL) // no PassStartOfBattleAbilities offered to this seat
+    setLiveSession(session)
+    expect(combatBattlePassCandidate()).toBeNull()
+    submitCombatBattlePass()
+    await Promise.resolve()
+    expect(submit).not.toHaveBeenCalled()
+    // Silent, like every other gate-pre-checked combat gesture — no toast.
+    expect(useLiveToastStore.getState().toasts).toEqual([])
+  })
+
+  it('is inert in mock mode (the entry-point gate)', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle([passStartOfBattle])
+    useConsoleStore.setState({ mapLive: false })
+    setLiveSession(session)
+    expect(combatBattlePassCandidate()).toBeNull()
+    submitCombatBattlePass()
+    await Promise.resolve()
+    expect(submit).not.toHaveBeenCalled()
+  })
+})
+
+describe('combatStalledOn — the stall report reads `legal`, never `pending` (S.2/S.3)', () => {
+  beforeEach(resetCombatGestureState)
+
+  it('reports a legal ChooseSplashCasualty this viewport cannot issue', () => {
+    seedBattle([chooseSplash])
+    expect(combatStalledOn().map((r) => r.type)).toEqual(['ChooseSplashCasualty'])
+  })
+
+  // ⚠ H17 — the defect this exists to prevent. `battleWire()`'s frame carries `pending: null` and
+  // a stale `awaiting`, exactly as a real step-8 frame does (`autoTransitionSplash` returns no
+  // events and waits, BattleDecider.java:528-539). A `pending`-keyed banner reads "nothing
+  // pending" here; this one still reports the stall, because it never looks at the frame at all.
+  it('still reports it when the frame’s `pending` is null — the step-8 case', () => {
+    const wire = battleWire()
+    // Belt and braces: the fixture really does have a null `pending`.
+    expect((wire.state.flow.stack[0] as unknown as { pending: unknown }).pending).toBeNull()
+    seedBattle([chooseSplash], wire)
+    expect(combatStalledOn()).toHaveLength(1)
+  })
+
+  it('reports nothing while every legal battle command has a gesture here', () => {
+    seedBattle([...ALL_BATTLE_LEGAL, passStartOfBattle])
+    expect(combatStalledOn()).toEqual([])
+  })
+
+  it('is empty in mock mode and with no legal set', () => {
+    seedBattle([chooseSplash])
+    useConsoleStore.setState({ mapLive: false })
+    expect(combatStalledOn()).toEqual([])
+    resetCombatGestureState()
+    expect(combatStalledOn()).toEqual([])
+  })
+})
+
+// ── Combat: the step-7/8 unit choosers (Iteration 10, milestones C.2/C.3) ──────────────────────
+// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
+// Reuses the module-level battle fixtures above (`battleIndex()`'s four units, `seedBattle`,
+// `recordingSession`, `resetCombatGestureState`) rather than restating them, exactly as the
+// S.3/S.4 section does.
+
+import { combatChoiceCandidates, submitCombatChoice } from './liveGestures'
+
+const chooseTargetSupporter = cmd({
+  '@type': 'ChooseSkirmishTarget',
+  player: 'p1',
+  order: 'o1',
+  skirmishIndex: 0,
+  target: SUPPORTER_UNIT,
+})
+const chooseEndOfDestroyDefender = cmd({
+  '@type': 'ChooseEndOfDestroyUnitsCasualty',
+  player: 'p1',
+  order: 'o1',
+  skirmishIndex: 0,
+  target: DEFENDER_UNIT,
+})
+/** A splash candidate that is in NO skirmish — the battle-scoped case (`ChooseSplashCasualty`
+ *  carries no `skirmishIndex`). */
+const chooseSplashStranger = cmd({
+  '@type': 'ChooseSplashCasualty',
+  player: 'p1',
+  order: 'o1',
+  target: STRANGER_UNIT,
+})
+
+/** A step-8 frame: `RESOLVE_SPLASH_DAMAGE`, `pending === null`, a non-empty splash queue — the
+ *  stall `autoTransitionSplash` produces by returning `List.of()` (BattleDecider.java:528-539). */
+function splashStallWire(): WirePlayerView {
+  const wire = battleWire()
+  const frame = wire.state.flow.stack[0] as unknown as Record<string, unknown>
+  frame.step = 'RESOLVE_SPLASH_DAMAGE'
+  frame.triggeredSplash = [{ '@kind': 'ExtraCasualty', side: 'ATTACKER' }]
+  return wire
+}
+
+describe('combatChoiceCandidates — the chooser set comes from `legal`, never from `pending` (C.2/C.3)', () => {
+  beforeEach(resetCombatGestureState)
+
+  it('is exactly the units the server enumerated, by opaque CombatUnit.id', () => {
+    seedBattle([chooseTargetSupporter])
+    expect([...combatChoiceCandidates()]).toEqual([SUPPORTER_ID])
+  })
+
+  // ⚠⚠ H17 / doc 01 §A.2 row 3: `frame.pending` is null throughout the step-8 splash stall, so a
+  // pending-keyed chooser would offer nothing during the exact stall it exists to unblock.
+  it('drives a step-8 splash stall, where `pending` is null and `awaiting` is stale', () => {
+    const wire = splashStallWire()
+    const frame = wire.state.flow.stack[0] as unknown as { pending: unknown; step: string }
+    expect(frame.pending).toBeNull() // belt and braces: the fixture really is the silent-stall shape
+    expect(frame.step).toBe('RESOLVE_SPLASH_DAMAGE')
+    seedBattle([chooseSplashStranger], wire)
+    // A unit in no skirmish at all — the battle-scoped candidate set (doc 01 §B.3).
+    expect([...combatChoiceCandidates()]).toEqual([STRANGER_ID])
+  })
+
+  // ⚠⚠ The concurrency case (`PendingBattleDecision.java:14-22`): one `decide` call can leave two
+  // facets outstanding on the same skirmish, and this seat can owe both.
+  it('TWO facets live at once both appear, and each submits ITS OWN command', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle([chooseTargetSupporter, chooseEndOfDestroyDefender])
+    setLiveSession(session)
+    expect([...combatChoiceCandidates()].sort()).toEqual([SUPPORTER_ID, DEFENDER_ID].sort())
+
+    submitCombatChoice(SUPPORTER_ID)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(submit.mock.calls[0]![0]).toBe(chooseTargetSupporter)
+
+    submitCombatChoice(DEFENDER_ID)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(submit.mock.calls[1]![0]).toBe(chooseEndOfDestroyDefender)
+  })
+
+  it('a unit the server did NOT offer is not a candidate, and submitting it sends nothing', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle([chooseTargetSupporter])
+    setLiveSession(session)
+    expect(combatChoiceCandidates().has(ATTACKER_ID)).toBe(false)
+    submitCombatChoice(ATTACKER_ID)
+    await Promise.resolve()
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('is empty in mock mode, with no legal, and with no projection index', () => {
+    seedBattle([chooseTargetSupporter])
+    useConsoleStore.setState({ mapLive: false })
+    expect([...combatChoiceCandidates()]).toEqual([])
+    resetCombatGestureState()
+    expect([...combatChoiceCandidates()]).toEqual([])
+  })
+
+  it('an empty result is a STABLE identity — a caller memoising on it never churns', () => {
+    resetCombatGestureState()
+    expect(combatChoiceCandidates()).toBe(combatChoiceCandidates())
+  })
+})
+
+describe('submitCombatChoice — select from legal, submit verbatim, touch no store (C.3)', () => {
+  beforeEach(resetCombatGestureState)
+
+  it.each([
+    ['ChooseSkirmishTarget', SUPPORTER_ID, chooseTargetSupporter],
+    ['ChooseEndOfDestroyUnitsCasualty', DEFENDER_ID, chooseEndOfDestroyDefender],
+    ['ChooseSplashCasualty', STRANGER_ID, chooseSplashStranger],
+  ] as [string, string, Command][])(
+    '%s submits the exact object sitting in `legal` — selected, never constructed',
+    async (_name, unitId, expected) => {
+      const { session, submit } = recordingSession({ ok: true, events: [] })
+      seedBattle([chooseTargetSupporter, chooseEndOfDestroyDefender, chooseSplashStranger])
+      setLiveSession(session)
+      submitCombatChoice(unitId)
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(submit).toHaveBeenCalledTimes(1)
+      // `toBe`, not `toEqual`: a constructed lookalike would pass a deep-equality check.
+      expect(submit.mock.calls[0]![0]).toBe(expected)
+    },
+  )
+
+  it('mutates NOTHING in combatStore — the reseed is the only writer (README E2)', async () => {
+    const { session } = recordingSession({ ok: true, events: [] })
+    seedBattle([chooseTargetSupporter])
+    setLiveSession(session)
+    const before = useCombatStore.getState()
+    submitCombatChoice(SUPPORTER_ID)
+    await Promise.resolve()
+    await Promise.resolve()
+    // Referential identity: every `combatStore` action `set()`s a fresh state object, so an
+    // optimistic write of ANY kind would break this.
+    expect(useCombatStore.getState()).toBe(before)
+  })
+
+  it('sends nothing at all in mock mode (the entry-point gate)', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle([chooseTargetSupporter])
+    useConsoleStore.setState({ mapLive: false })
+    setLiveSession(session)
+    submitCombatChoice(SUPPORTER_ID)
+    await Promise.resolve()
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  // C.3's acceptance line: an over-stale pick is a REAL user-visible outcome here (the highlight is
+  // drawn from one `legal` snapshot and clicked against a later one), so it must be reported.
+  it('an over-stale pick produces an HONEST TOAST, never a silent no-op', () => {
+    seedBattle([]) // the decision resolved between render and click
+    submitCombatChoice(SUPPORTER_ID)
+    expect(useLiveToastStore.getState().toasts).toHaveLength(1)
+    const message = useLiveToastStore.getState().toasts[0]!.lines.join(' ').toLowerCase()
+    // Says WHAT is true, never WHY — the cause is the server's to know (hookup guide §3.1).
+    expect(message).toContain('no longer a legal choice')
+    expect(message).not.toMatch(/turn|pending|destroyed|splash|already chosen/)
+  })
+
+  it('one unit named by TWO concurrent facets opens the shared chooser, submits nothing yet', async () => {
+    const bothA = cmd({
+      '@type': 'ChooseSkirmishTarget',
+      player: 'p1',
+      order: 'o1',
+      skirmishIndex: 0,
+      target: SUPPORTER_UNIT,
+    })
+    const bothB = cmd({
+      '@type': 'ChooseEndOfDestroyUnitsCasualty',
+      player: 'p1',
+      order: 'o1',
+      skirmishIndex: 0,
+      target: SUPPORTER_UNIT,
+    })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle([bothA, bothB])
+    setLiveSession(session)
+    submitCombatChoice(SUPPORTER_ID)
+    await Promise.resolve()
+    // Ambiguity is real and the click does not resolve it — ask, never guess (doc 01 §A.1).
+    expect(submit).not.toHaveBeenCalled()
+    const request = useChooserStore.getState().request
+    expect(request).not.toBeNull()
+    expect(request!.candidates).toHaveLength(2)
+    // Both offered rows are the objects out of `legal` — the chooser selects too, never constructs.
+    expect(request!.candidates[0]).toBe(bothA)
+    expect(request!.candidates[1]).toBe(bothB)
+  })
+})
+
+// ── Combat step 9: the retreat handoff (Iteration 10, milestone R.1) ───────────────────────────
+// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
+// Reuses the module-level battle fixtures above (`seedBattle`, `recordingSession`,
+// `resetCombatGestureState`), exactly as the S.3/S.4 and C.2/C.3 sections do.
+
+import { combatRetreatDestinations, submitCombatRetreat } from './liveGestures'
+// `useRetreatPickerStore` is already imported at the top of this file (the Iteration 6 map-drag
+// tests use it); re-importing it here would redeclare the binding, so this section reads that one.
+
+const RETREAT_UNIT_A: UnitId = { owner: 'p1', type: 'marine', index: 0 }
+const RETREAT_UNIT_B: UnitId = { owner: 'p1', type: 'marine', index: 1 }
+
+const retreatCmd = (units: UnitId[], route: number | null, destAreaIndex: number): Command =>
+  cmd({ '@type': 'Retreat', player: 'p1', order: 'o1', units, route, destAreaIndex })
+
+/** The shape `legalRetreats` really emits: every unit combination × every destination. */
+const retreatAtoArea1 = retreatCmd([RETREAT_UNIT_A], null, 1)
+const retreatBtoArea1 = retreatCmd([RETREAT_UNIT_B], null, 1)
+const retreatAtoArea3 = retreatCmd([RETREAT_UNIT_A], null, 3)
+const retreatBtoArea3 = retreatCmd([RETREAT_UNIT_B], null, 3)
+const ALL_RETREATS = [retreatAtoArea1, retreatBtoArea1, retreatAtoArea3, retreatBtoArea3]
+
+function resetRetreatState(): void {
+  resetCombatGestureState()
+  useRetreatPickerStore.getState().close()
+}
+
+describe('combatRetreatDestinations — the destination offer comes from `legal` (R.1)', () => {
+  beforeEach(resetRetreatState)
+
+  it('offers one representative per destination, referentially FROM `legal`', () => {
+    seedBattle(ALL_RETREATS)
+    const offered = combatRetreatDestinations()
+    expect(offered.length).toBe(2)
+    expect(offered[0]).toBe(retreatAtoArea1) // `toBe` — never a constructed lookalike
+    expect(offered[1]).toBe(retreatAtoArea3)
+  })
+
+  it('is empty when the server offers no Retreat — that IS the "no retreat owed" answer', () => {
+    // `legalRetreats` (`LegalCommandGenerator.java:1547-1551`) returns `List.of()` to any player
+    // who is not the side `frame.pendingRetreat()` names. So the OTHER seat, and a seat mid-battle,
+    // both see exactly this — with no `pending.side` comparison and no `actingBattleSide` anywhere.
+    seedBattle([])
+    expect(combatRetreatDestinations()).toEqual([])
+  })
+
+  it('is empty in mock mode and with no legal set', () => {
+    seedBattle(ALL_RETREATS)
+    useConsoleStore.setState({ mapLive: false })
+    expect(combatRetreatDestinations()).toEqual([])
+    resetRetreatState()
+    expect(combatRetreatDestinations()).toEqual([])
+  })
+
+  it('reads no `pending`, no step and no side — the fixture frame carries `pending: null` throughout', () => {
+    // The H17 guard in its R.1 form: `battleWire()`'s frame has a null `pending` and a step that is
+    // not RESOLVE_RETREATS, and the offer still stands, because the ONLY input is `legal`.
+    const wire = battleWire()
+    expect((wire.state.flow.stack[0] as unknown as { pending: unknown }).pending).toBeNull()
+    seedBattle(ALL_RETREATS, wire)
+    expect(combatRetreatDestinations().length).toBe(2)
+  })
+})
+
+describe('submitCombatRetreat — hands off to the SHIPPED picker, never to the wire (R.1)', () => {
+  beforeEach(resetRetreatState)
+
+  it('one destination ⇒ opens `RetreatPicker` with that exact `legal` object, and sends NOTHING yet', async () => {
+    // ⭐ The reuse, asserted rather than claimed. `submitAndReport`'s `Retreat` interception hands
+    // the command to `live/hud/RetreatPicker.tsx`'s own store — the shipped checkbox list + tally,
+    // driving core's `retreatUnitChoices`/`withRetreatUnits`. Nothing is submitted until the
+    // player confirms there, exactly as on the map-drag path.
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle([retreatAtoArea1, retreatBtoArea1]) // one destination, two unit sets
+    setLiveSession(session)
+    submitCombatRetreat()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(submit).not.toHaveBeenCalled()
+    expect(useRetreatPickerStore.getState().pending).toBe(retreatAtoArea1)
+  })
+
+  it('several destinations ⇒ the SHARED chooser, one row per destination, whose pick reaches the picker', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle(ALL_RETREATS)
+    setLiveSession(session)
+    submitCombatRetreat()
+    const request = useChooserStore.getState().request
+    expect(request?.candidates).toEqual([retreatAtoArea1, retreatAtoArea3])
+    // The chooser row's own handler — the shipped `submitChosen`, which routes back through
+    // `submitAndReport` and therefore through the SAME `Retreat` interception.
+    submitChosen(request!.candidates[1]!)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(submit).not.toHaveBeenCalled()
+    expect(useRetreatPickerStore.getState().pending).toBe(retreatAtoArea3)
+  })
+
+  it('END TO END: destination → the picker → the wire, with the server’s own command object', async () => {
+    // The full acceptance line, driven: the object that reaches `submitDirect` is the one `legal`
+    // held, with only its `units` field replaced by core's `withRetreatUnits` (which returns the
+    // same object when the selection is unchanged from the server's preselection).
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle([retreatAtoArea1])
+    setLiveSession(session)
+    submitCombatRetreat()
+    const pending = useRetreatPickerStore.getState().pending!
+    expect(pending).toBe(retreatAtoArea1)
+    // What `RetreatPicker`'s Confirm does, with the picker's own pure function.
+    await submitRetreatFromPicker(pending)
+    expect(submit).toHaveBeenCalledTimes(1)
+    const sent = submit.mock.calls[0]![0] as { '@type': string; destAreaIndex: number; route: unknown }
+    expect(sent['@type']).toBe('Retreat')
+    expect(sent.destAreaIndex).toBe(1) // the server's own destination, carried through verbatim
+    expect(sent.route).toBe(null)
+  })
+
+  it('zero candidates ⇒ an honest toast, never a silent no-op', () => {
+    // A real outcome: the button is drawn from one `legal` snapshot and clicked against a later
+    // one, and a retreat CONCLUDES the battle (`decideRetreat` → `concludeBattle`,
+    // BattleDecider.java:2430), so the gap can genuinely contain the reseed that ended it.
+    seedBattle([])
+    submitCombatRetreat()
+    expect(useLiveToastStore.getState().toasts.length).toBe(1)
+    expect(useLiveToastStore.getState().toasts[0]!.lines.join(' ')).toContain('no retreat is on offer')
+    expect(useRetreatPickerStore.getState().pending).toBe(null)
+  })
+
+  it('mutates NOTHING in combatStore — the reseed is the only writer (README E2)', () => {
+    const { session } = recordingSession({ ok: true, events: [] })
+    seedBattle(ALL_RETREATS)
+    setLiveSession(session)
+    const before = useCombatStore.getState()
+    submitCombatRetreat()
+    expect(useCombatStore.getState()).toBe(before)
+  })
+
+  it('sends and opens nothing at all in mock mode (the entry-point gate)', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle(ALL_RETREATS)
+    useConsoleStore.setState({ mapLive: false })
+    setLiveSession(session)
+    submitCombatRetreat()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(submit).not.toHaveBeenCalled()
+    expect(useRetreatPickerStore.getState().pending).toBe(null)
+    expect(useChooserStore.getState().request).toBe(null)
+  })
+})
+
+// ── Combat step 9: the destination is picked ON THE MAP (this task) ────────────────────────────
+// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched
+// (including the R.1 block immediately above, whose `submitCombatRetreat` contract is unchanged and
+// still asserted; it is simply no longer the path any UI takes — see that section in
+// `liveGestures.ts`). Reuses the same module-level battle fixtures.
+//
+// The maintainer's ask: *"'Choose where to retreat' should open the map instead of selectable
+// buttons."* What is pinned here is the PURE contract underneath that — the flag, the offer, and
+// the selection-by-identity. The two component suites (`hud/combat/CombatRetreatPrompt.test.tsx`,
+// `scene/map/RetreatDestinationMarkers.test.tsx`) drive the same functions through real clicks.
+
+import {
+  beginRetreatDestinationPick,
+  combatAcceptsRetreatDestination,
+  endRetreatDestinationPick,
+  retreatDestinationPickActive,
+  retreatDestinationsAt,
+  submitRetreatDestination,
+  subscribeRetreatDestinationPick,
+} from './liveGestures'
+
+const RETREAT_UI_PLANET = 'tarsonis' // `battleWire()`'s own planet, in ui spelling
+const OTHER_UI_PLANET = 'antigaprime'
+
+function resetPickState(): void {
+  endRetreatDestinationPick()
+  resetRetreatState()
+}
+
+describe('the destination pick flag — armed AND still offered (this task)', () => {
+  beforeEach(resetPickState)
+
+  it('is false until something arms it, even with retreats sitting in `legal`', () => {
+    seedBattle(ALL_RETREATS)
+    expect(retreatDestinationPickActive()).toBe(false)
+  })
+
+  it('arming makes it true, and ending makes it false again — idempotent both ways', () => {
+    seedBattle(ALL_RETREATS)
+    beginRetreatDestinationPick()
+    beginRetreatDestinationPick() // a second arm changes nothing
+    expect(retreatDestinationPickActive()).toBe(true)
+    endRetreatDestinationPick()
+    endRetreatDestinationPick() // a second end changes nothing
+    expect(retreatDestinationPickActive()).toBe(false)
+  })
+
+  it('⚠ goes false on its own when the OFFER disappears, with the flag still armed', () => {
+    // The failure this prevents is a viewport hidden forever over a concluded battle: `decideRetreat`
+    // ends in `concludeBattle` in the same call, so the reseed that answers the retreat is also the
+    // one that empties `legal`. The snapshot is `armed AND legal still offers a retreat` precisely
+    // so nothing has to notice and clean up.
+    seedBattle(ALL_RETREATS)
+    beginRetreatDestinationPick()
+    expect(retreatDestinationPickActive()).toBe(true)
+    useLiveStore.getState().setLegal([], 2, 'p1')
+    expect(retreatDestinationPickActive()).toBe(false)
+  })
+
+  it('cannot be armed in mock mode, or with nothing on offer (and says so, honestly)', () => {
+    seedBattle(ALL_RETREATS)
+    useConsoleStore.setState({ mapLive: false })
+    beginRetreatDestinationPick()
+    expect(retreatDestinationPickActive()).toBe(false)
+    expect(useLiveToastStore.getState().toasts.length).toBe(0) // mock mode is silent, not an error
+
+    seedBattle([])
+    beginRetreatDestinationPick()
+    expect(retreatDestinationPickActive()).toBe(false)
+    expect(useLiveToastStore.getState().toasts.length).toBe(1)
+    expect(useLiveToastStore.getState().toasts[0]!.lines.join(' ')).toContain('no retreat is on offer')
+  })
+
+  it('notifies subscribers on both edges — the `useSyncExternalStore` half', () => {
+    seedBattle(ALL_RETREATS)
+    let notifications = 0
+    const unsubscribe = subscribeRetreatDestinationPick(() => {
+      notifications++
+    })
+    beginRetreatDestinationPick()
+    endRetreatDestinationPick()
+    unsubscribe()
+    beginRetreatDestinationPick() // no longer listening
+    expect(notifications).toBe(2)
+  })
+
+  it('writes nothing to combatStore, on either edge — the store stays read-only (README E2)', () => {
+    seedBattle(ALL_RETREATS)
+    const before = useCombatStore.getState()
+    beginRetreatDestinationPick()
+    expect(useCombatStore.getState()).toBe(before)
+    endRetreatDestinationPick()
+    expect(useCombatStore.getState()).toBe(before)
+  })
+})
+
+describe('retreatDestinationsAt — selected from `legal`, never derived (this task)', () => {
+  beforeEach(resetPickState)
+
+  it('collapses the unit cross product to ONE representative per area, by identity', () => {
+    seedBattle(ALL_RETREATS)
+    const area1 = retreatDestinationsAt(RETREAT_UI_PLANET, 1)
+    expect(area1).toHaveLength(1)
+    expect(area1[0]).toBe(retreatAtoArea1) // `toBe` — the server's own object
+    expect(retreatDestinationsAt(RETREAT_UI_PLANET, 3)[0]).toBe(retreatAtoArea3)
+  })
+
+  it('offers nothing for an area the server did not name, or a planet the retreat cannot reach', () => {
+    seedBattle(ALL_RETREATS)
+    expect(retreatDestinationsAt(RETREAT_UI_PLANET, 2)).toEqual([])
+    // Every fixture retreat is `route: null` — a same-planet retreat — so no other planet qualifies.
+    expect(retreatDestinationsAt(OTHER_UI_PLANET, 1)).toEqual([])
+  })
+
+  it('the highlight predicate is that list plus the armed flag, nothing else', () => {
+    seedBattle(ALL_RETREATS)
+    expect(combatAcceptsRetreatDestination(RETREAT_UI_PLANET, 1)).toBe(false) // not armed yet
+    beginRetreatDestinationPick()
+    expect(combatAcceptsRetreatDestination(RETREAT_UI_PLANET, 1)).toBe(true)
+    expect(combatAcceptsRetreatDestination(RETREAT_UI_PLANET, 2)).toBe(false)
+    expect(combatAcceptsRetreatDestination(OTHER_UI_PLANET, 1)).toBe(false)
+  })
+})
+
+describe('submitRetreatDestination — the click ends the pick and hands off (this task)', () => {
+  beforeEach(resetPickState)
+
+  it('ends the pick and opens the SHIPPED picker with `legal`’s own object', () => {
+    const { session } = recordingSession({ ok: true, events: [] })
+    seedBattle(ALL_RETREATS)
+    setLiveSession(session)
+    beginRetreatDestinationPick()
+
+    submitRetreatDestination(RETREAT_UI_PLANET, 3)
+
+    expect(retreatDestinationPickActive()).toBe(false)
+    expect(useRetreatPickerStore.getState().pending).toBe(retreatAtoArea3)
+    expect(useChooserStore.getState().request).toBe(null)
+  })
+
+  it('an area that is no longer offered sends nothing, says so, and STILL ends the pick', () => {
+    // The viewport must come back either way — a player left staring at a dark board with no
+    // affordance is the failure mode this guards.
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle(ALL_RETREATS)
+    setLiveSession(session)
+    beginRetreatDestinationPick()
+    useLiveStore.getState().setLegal([], 2, 'p1')
+
+    submitRetreatDestination(RETREAT_UI_PLANET, 3)
+
+    expect(retreatDestinationPickActive()).toBe(false)
+    expect(submit).not.toHaveBeenCalled()
+    expect(useRetreatPickerStore.getState().pending).toBe(null)
+    expect(useLiveToastStore.getState().toasts.length).toBe(1)
+    expect(useLiveToastStore.getState().toasts[0]!.lines.join(' ')).toContain(
+      'no longer a legal retreat destination',
+    )
+  })
+
+  it('mutates NOTHING in combatStore — the reseed is still the only writer', () => {
+    const { session } = recordingSession({ ok: true, events: [] })
+    seedBattle(ALL_RETREATS)
+    setLiveSession(session)
+    beginRetreatDestinationPick()
+    const before = useCombatStore.getState()
+    submitRetreatDestination(RETREAT_UI_PLANET, 1)
+    expect(useCombatStore.getState()).toBe(before)
+  })
+
+  it('does nothing at all in mock mode (the entry-point gate)', () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle(ALL_RETREATS)
+    setLiveSession(session)
+    useConsoleStore.setState({ mapLive: false })
+    submitRetreatDestination(RETREAT_UI_PLANET, 1)
+    expect(submit).not.toHaveBeenCalled()
+    expect(useRetreatPickerStore.getState().pending).toBe(null)
+  })
+})
+
+// ── Combat step 9: the destination click SUBMITS, when it can (this task) ──────────────────────
+// APPEND-ONLY section — own import block, own describe block, nothing above this line touched
+// (including `submitRetreatDestination`'s own block immediately above, which this section's
+// fallback calls verbatim and which is still asserted exactly as before). Reuses the module-level
+// retreat fixtures above (`ALL_RETREATS`, `retreatCmd`, `RETREAT_UNIT_A`, `RETREAT_UNIT_B`).
+
+import { submitRetreatClick } from './liveGestures'
+
+// A `BTL-BG-290` full mandatory retreat: BOTH units must retreat, so
+// `combinations(ownUnits, requiredCount)` has exactly one member — the unambiguous case.
+const retreatBothToArea1 = retreatCmd([RETREAT_UNIT_A, RETREAT_UNIT_B], null, 1)
+
+describe('submitRetreatClick — the click alone is enough, when the destination is unambiguous (this task)', () => {
+  beforeEach(resetPickState)
+
+  it('exactly one raw candidate ⇒ straight to the wire, `toBe`-selected from `legal`', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle([retreatBothToArea1])
+    setLiveSession(session)
+    beginRetreatDestinationPick()
+
+    submitRetreatClick(RETREAT_UI_PLANET, 1)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(retreatBothToArea1)
+    // Neither shared surface was ever touched.
+    expect(useRetreatPickerStore.getState().pending).toBe(null)
+    expect(useChooserStore.getState().request).toBe(null)
+    // The pick still ends — the viewport is owed its return either way.
+    expect(retreatDestinationPickActive()).toBe(false)
+  })
+
+  it('more than one raw candidate ⇒ falls straight through to `submitRetreatDestination`, unchanged', () => {
+    // `ALL_RETREATS` is the deliberately ambiguous fixture (two one-marine combinations sharing
+    // each destination — `BTL-BG-260`'s excess-only retreat). A full-set candidate does not exist
+    // here, and this must still hand off to the shipped picker rather than guess.
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle(ALL_RETREATS)
+    setLiveSession(session)
+    beginRetreatDestinationPick()
+
+    submitRetreatClick(RETREAT_UI_PLANET, 3)
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useRetreatPickerStore.getState().pending).toBe(retreatAtoArea3)
+    expect(retreatDestinationPickActive()).toBe(false)
+  })
+
+  it('zero raw candidates ⇒ the same honest toast `submitRetreatDestination` already gives, and ends the pick', () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle(ALL_RETREATS)
+    setLiveSession(session)
+    beginRetreatDestinationPick()
+    useLiveStore.getState().setLegal([], 2, 'p1')
+
+    submitRetreatClick(RETREAT_UI_PLANET, 3)
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(retreatDestinationPickActive()).toBe(false)
+    expect(useLiveToastStore.getState().toasts.length).toBe(1)
+    expect(useLiveToastStore.getState().toasts[0]!.lines.join(' ')).toContain(
+      'no longer a legal retreat destination',
+    )
+  })
+
+  it('mutates NOTHING in combatStore, on the direct-submit path either — the reseed is still the only writer', async () => {
+    const { session } = recordingSession({ ok: true, events: [] })
+    seedBattle([retreatBothToArea1])
+    setLiveSession(session)
+    beginRetreatDestinationPick()
+    const before = useCombatStore.getState()
+
+    submitRetreatClick(RETREAT_UI_PLANET, 1)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(useCombatStore.getState()).toBe(before)
+  })
+
+  it('does nothing at all in mock mode (the entry-point gate)', () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle([retreatBothToArea1])
+    setLiveSession(session)
+    useConsoleStore.setState({ mapLive: false })
+    submitRetreatClick(RETREAT_UI_PLANET, 1)
+    expect(submit).not.toHaveBeenCalled()
+    expect(useRetreatPickerStore.getState().pending).toBe(null)
+  })
+})

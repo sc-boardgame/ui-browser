@@ -31,6 +31,7 @@ import { cardFace } from './cardFace'
 import { CardPlaceholderFace } from './CardPlaceholderFace'
 import { computeEnlargedPosition } from './cardPosition'
 import { stagingBelowEnlargedRect } from './cardEnlargeAnchor'
+import type { EnlargedRect } from './cardEnlargeAnchor'
 import { CARD_ASPECT } from './cardGeometry'
 import { usePopLayer } from './popLayerContext'
 import './Card.css'
@@ -113,6 +114,7 @@ export function CardEnlargedOverlay({
   id,
   anchor = 'preview',
   previewRect,
+  rect,
   onPointerEnter,
   onPointerLeave,
 }: {
@@ -120,6 +122,14 @@ export function CardEnlargedOverlay({
   anchor?: CardEnlargeAnchor
   /** Required by the `'preview'` anchor; ignored by `'stagingBelow'`. */
   previewRect?: PreviewRect | null
+  /** [Iteration 8 wave 2] An explicit rect, in px. When provided it WINS over `anchor`/
+   *  `previewRect` — neither is consulted. `undefined` (the default) is byte-identical to today for
+   *  every existing call site (`Card.tsx`, `StagingModal.tsx`). Same add-a-prop-with-today's-default
+   *  contract `CardMarker`'s `rotationY`/`width` already follow. Combat's `CombatCardPreview` (G.5)
+   *  is the first and, as of this wave, only caller that passes it — its rect comes from
+   *  `combatCardPreviewLayout.ts`'s `combatCardPreviewRect`, pinned below the staging band rather
+   *  than grown from a preview or the build layout's staging band. */
+  rect?: EnlargedRect
   onPointerEnter?: () => void
   onPointerLeave?: () => void
 }) {
@@ -127,7 +137,7 @@ export function CardEnlargedOverlay({
   const popLayer = usePopLayer()
 
   if (!cardDef || !popLayer) return null
-  const style = enlargedStyleFor(anchor, previewRect)
+  const style = rect ?? enlargedStyleFor(anchor, previewRect)
   if (!style) return null
 
   const face = cardFace(cardDef)

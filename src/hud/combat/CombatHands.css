@@ -1,0 +1,46 @@
+/*
+ * CombatHands.css — band 5's two hand clusters (doc 05 §4).
+ *
+ * Left = the opponent's `<CardBack>`s (mirrored fan) — never a drag source, in any mode or phase.
+ * Right = the viewer's real `<Card>`s for a participant, or `<CardBack>`s for a spectator (who holds
+ * no hand in this battle — `CombatHands.tsx`'s own header explains why). The fan geometry itself is
+ * `hud/common/handLayout.ts`'s `computeHandLayout`, driven by `COMBAT_HAND_CONFIG`
+ * (`combatHandConfig.ts`) — this file carries only the band's own chrome and the fan card's
+ * positioning primitive, the same split `CardHand.css` uses for the bottom bar.
+ *
+ * `.hud-combat-hands` fills band 5's row (sized by `<CombatChrome>`'s host CSS via
+ * `--combat-hands-h`, B.1's — this file does not set that height itself); the two clusters sit at
+ * opposite ends via `justify-content: space-between`, each anchored to the row's BOTTOM edge
+ * (`align-items: flex-end`), matching the Figma's corner-anchored fans rather than centering them.
+ *
+ * `overflow: visible` throughout is deliberate, not an oversight: `combatHandConfig.ts`'s own
+ * reasoning sizes a card's height to exceed band 5's own Figma-measured height, so the fan is
+ * INTENDED to rise visually past band 5's top edge into band 4 at rest (the canvas is full-bleed
+ * behind every band, doc 02 §2, so nothing is actually clipped by doing this) — the same free space
+ * `<Card>`'s `enlargeAnchor="preview"` top-bias then grows further into on enlarge.
+ */
+.hud-combat-hands {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0 24px 12px;
+  box-sizing: border-box;
+  overflow: visible;
+  pointer-events: auto;
+}
+
+.hud-combat-hands__cluster {
+  position: relative;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.hud-combat-hands__card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-origin: center;
+}

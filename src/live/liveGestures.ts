@@ -2240,3 +2240,1110 @@ export function trackSetupForcesPointer(clientX: number, clientY: number): void 
 export function clearSetupForcesPointer(): void {
   setSetupPlacementGround(null)
 }
+
+// ── Combat: the eleven battle gestures (Iteration 9, milestone A.4, doc 01 §B/§C) ─────────────
+//
+// APPEND-ONLY section, per this file's standing rule and doc 02 §4.1's collision map. Own header,
+// own import block immediately below; nothing above this line is touched.
+//
+// **What this section is.** The gesture entry points the combat viewport calls in LIVE mode, and
+// the two `legal`-backed gate predicates that replace `combatModel.ts`'s `canDragUnit`/
+// `canDropUnitOn` there (doc 01 §C.3). Every submit below is a plain structural selection from
+// `legal` through one of A.2's eight matchers — nothing here constructs a `Command`, and nothing
+// here evaluates a rule (doc 01 §C's one non-negotiable).
+//
+// **⚠⚠ The store is READ-ONLY in live mode, and this section is where that is enforced.** The
+// release handler branches on live mode at the gesture entry point (`hud/combat/CombatDragContext.
+// tsx`, B.2), calls one of the `submitCombat*` functions below, and mutates NOTHING: no
+// `combatStore` action runs, no optimistic placement is written, no snapshot is taken. **The
+// §E reseed (`useCombatLifecycle`, `liveReact.ts`) is the only writer of `combatStore` in live
+// mode.** That is why there is no pending-command set here, no `viewSeq` subscription, no state
+// diff, no retry, and — above all — **no rollback code, because there is nothing to roll back**
+// (README E2, doc 02 §E.4). A future edit that adds an optimistic write to any function below has
+// left the design; the reseed will overwrite it on the next frame anyway, and the two update paths
+// are exactly what hookup guide §2.4 forbids.
+//
+// **Every entry point below is gated on `liveModeActive()`.** Mock mode keeps its own,
+// byte-identical path through `combatStore`'s eight mutating actions and `combatModel`'s gate
+// table; nothing in this section can fire there even if a caller forgets its own branch. That is
+// the same "gate at the gesture entry point, never inside the store" rule the whole file follows.
+//
+// **Zero candidates is a real outcome, not a bug.** For the two-unit `PairSkirmish` gesture the
+// user can genuinely aim a pair the server will not make (an Assist unit, a unit already on the
+// front line) — doc 01 §B.3 — and that gets `reportUnitDropMiss`'s honest toast, never a silent
+// snap-back. Every OTHER gesture here was already pre-checked by its own gate predicate or by a
+// disabled button, so zero there means a reseed landed mid-gesture; those degrade to a silent
+// no-op, exactly as `submitLiftBaseDrop` does for the same reason.
+import { idKey } from 'sc-console/core'
+import type { CombatCardSlot } from 'sc-console/core'
+import type { CardId } from '../engine/types'
+import type { CombatBattleStep } from '../state/combatTypes'
+import { battleFrameOf } from './projection/projectBattle'
+import {
+  matchAssignSupport,
+  matchBattleConfirm,
+  matchPairSkirmish,
+  matchPlaceCombatCard,
+  matchResolveSkirmish,
+  matchUnassignSupport,
+  matchUnpairSkirmish,
+  matchUnplaceCombatCard,
+} from './commandBridge'
+
+/**
+ * The structural shape of one `hud/combat/combatTypes.ts` `CombatSlot` that {@link
+ * combatAcceptsUnitDrop} reads — declared HERE rather than imported, because `live/**` may not
+ * import `hud/**` (`importBoundary.test.ts`) and `CombatSlot` is declared in `hud/combat/`.
+ *
+ * A real `CombatSlot` is assignable to this by construction (it has both fields, and `CombatSlotKind`
+ * is a subtype of `string`), so B.1's `CombatDropGate = (unitId, slot: CombatSlot) => boolean` accepts
+ * `combatAcceptsUnitDrop` directly — parameter contravariance, no cast at the call site.
+ *
+ * ⚠ `side` is deliberately NOT read. Which screen half a slot sits on is decided by the dragged
+ * unit's own owner, and a `PairSkirmish`/`AssignSupport` in `legal` already names that unit — so
+ * re-deriving the side here would be restating a fact the offered command carries. The geometry
+ * (which slots exist and where) stays entirely `combatDrop.ts`/`combatSceneLayout.ts`'s.
+ */
+export interface CombatSlotRef {
+  /** Skirmish index — the row. */
+  row: number
+  /** `CombatSlotKind` widened to `string`; see this interface's doc comment. */
+  kind: string
+}
+
+/** The two card-slot spellings, bridged in exactly one place. `hud/**` speaks the lowercase ui
+ *  spelling (`CombatCardPlacement`'s own field names, `CombatDragPayload.from.slot`); the wire
+ *  `CombatCardSlot` is uppercase. `hud/**` may not name the wire type at all, so the ui spelling is
+ *  what the two submit functions below take. */
+export type CombatCardSlotName = 'standard' | 'reinforcement'
+
+const WIRE_CARD_SLOT: Record<CombatCardSlotName, CombatCardSlot> = {
+  standard: 'STANDARD',
+  reinforcement: 'REINFORCEMENT',
+}
+
+/** The wire `UnitId` behind an opaque `CombatUnit.id`, via `ProjectionIndex.battle` (doc 01 §A.9).
+ *  `undefined` when there is no battle projected, or the id is unknown — the standing "an
+ *  incomplete precondition means found nothing, never a throw" rule. The id is NEVER parsed. */
+function combatWireUnit(unitId: string): UnitId | undefined {
+  return useLiveStore.getState().index?.battle?.unitIdByCombatUnitId.get(unitId)
+}
+
+/**
+ * Which wire skirmish index currently holds `unitId` on its front line, or `null`.
+ *
+ * Read off the **server's own frame** (`battleFrameOf(wireView).skirmishes`), never off the
+ * projected `combatStore` mirror: a projected row list is PADDED (doc 01 §A.4) and a padded row's
+ * index is meaningless to the server, so the frame is the only place a real `skirmishIndex` exists.
+ * Exported because B.2's release handler needs it to turn "drag a placed front-line unit out" into
+ * the one number `UnpairSkirmish` carries.
+ */
+export function combatFrontLineRowOf(unitId: string): number | null {
+  const wire = combatWireUnit(unitId)
+  const wireView = useLiveStore.getState().wireView
+  // `battleFrameOf` -> `topFrame` indexes straight into `view.state.flow.stack` with no guard of
+  // its own, exactly as `safeTopFrame` (commandBridge.ts) documents for the same reason: a REAL
+  // projected view always carries `flow`, and this predicate runs on a hot path where an
+  // incomplete precondition must degrade to "found nothing" rather than throw mid-drag.
+  if (!wire || !wireView?.state?.flow) return null
+  const frame = battleFrameOf(wireView)
+  if (!frame) return null
+  const key = idKey(wire)
+  const row = frame.skirmishes.findIndex(
+    (sk) =>
+      (sk.attackerUnit && idKey(sk.attackerUnit) === key) ||
+      (sk.defenderUnit && idKey(sk.defenderUnit) === key),
+  )
+  return row === -1 ? null : row
+}
+
+/**
+ * Whether a unit drag may START right now — `canDragUnit`'s live-mode replacement (doc 01 §C.3).
+ * Reached from `hud/combat/**` only through `liveReact.ts`'s `useCombatUnitDraggable`, which owns
+ * the mock/live branch; this half never runs in mock mode.
+ *
+ * A presence check over `legal`, four ways, mirroring the four unit gestures a drag can become:
+ * a `PairSkirmish` naming the unit on either half (turn 1's drop), an `UnpairSkirmish` for the row
+ * it currently occupies (turn 1's drag-out), an `AssignSupport` naming it (turns 2/3's drop) or an
+ * `UnassignSupport` naming it (turns 2/3's drag-out). Nothing here asks whose turn it is, which
+ * step is open, or whether the unit has Assist — `legal` has already answered all three, and an
+ * empty `legal` correctly makes every unit inert (decision D1: "no candidates" and "not your turn"
+ * are honestly indistinguishable from the client).
+ *
+ * The `PairSkirmish`/`AssignSupport`/`UnassignSupport` arms scan `legal` by `@type` directly rather
+ * than through a matcher: `matchPairSkirmish` needs BOTH units (it answers a completed pairing, not
+ * a drag start) and there is no matcher for "names this unit at all". Same shape
+ * `useHasLegalZAxisRoute`/`buildableUnitDefIds` already use for their own presence checks.
+ */
+export function combatAcceptsUnitDrag(unitId: string): boolean {
+  if (!liveModeActive()) return false
+  const { legal } = useLiveStore.getState()
+  const wire = combatWireUnit(unitId)
+  if (!legal || !wire) return false
+  const key = idKey(wire)
+  const named = legal.some((c) => {
+    switch (c['@type']) {
+      case 'PairSkirmish':
+        return idKey(c.attackerUnit) === key || idKey(c.defenderUnit) === key
+      case 'AssignSupport':
+      case 'UnassignSupport':
+        return idKey(c.supportingUnit) === key
+      default:
+        return false
+    }
+  })
+  if (named) return true
+  const row = combatFrontLineRowOf(unitId)
+  return row !== null && matchUnpairSkirmish(legal, { skirmishIndex: row }).candidates.length > 0
+}
+
+/**
+ * Whether `slot` is a legal release point for `unitId` right now — `canDropUnitOn`'s live-mode
+ * replacement, and the `CombatDropGate` B.1's `candidateSlotsFor` takes as a parameter.
+ *
+ * ⚠⚠ **Synchronous by contract** (hookup guide §3.4: *"read `useLiveStore.getState()` synchronously
+ * — never fetch, never `await`, inside `accepts`"*). This runs inside the drag's per-frame hover
+ * hit test and, through B.3, drives the slot highlight; an `async` here would make the highlight
+ * lag the pointer by a frame and — worse — let the highlight and the drop resolution disagree. It
+ * is asserted in `liveGestures.test.ts` as a property of the function, not just of one call.
+ *
+ * **The same instance must drive both the highlight and the drop** (hookup guide §5.2's invariant,
+ * doc 01 §C.3): `CombatSlotHighlights.tsx` and `CombatDragContext.tsx` pass this same function to
+ * `candidateSlotsFor`, so a highlight can never promise a destination the drop then refuses.
+ *
+ * Two slot kinds answer, and no other:
+ *  - **`support`** → `matchAssignSupport(legal, index, {supportingUnit, skirmishIndex: slot.row})`.
+ *    A real, server-known row index, so the row IS part of the question.
+ *  - **`frontline`** → any legal `PairSkirmish` naming the unit on either half, **row-independent**.
+ *    That is not a shortcut: `PairSkirmish` carries no `skirmishIndex` at all (`Command.java:600` —
+ *    the command CREATES the row), and the viewport's front-line rows are padded presentational
+ *    buckets whose index the server has never seen (doc 01 §A.4). Asking "is this unit pairable
+ *    into row 2" would be asking a question the wire cannot answer.
+ *
+ * A card slot (`standardCard`/`reinforcementCard`) is never a UNIT drop target, so it answers
+ * `false` — as does an unknown/dangling unit id, and mock mode.
+ */
+export function combatAcceptsUnitDrop(unitId: string, slot: CombatSlotRef): boolean {
+  if (!liveModeActive()) return false
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) return false
+  const wire = combatWireUnit(unitId)
+  if (!wire) return false
+  if (slot.kind === 'support') {
+    return (
+      matchAssignSupport(legal, index, { supportingUnit: unitId, skirmishIndex: slot.row }).candidates
+        .length > 0
+    )
+  }
+  if (slot.kind !== 'frontline') return false
+  const key = idKey(wire)
+  return legal.some(
+    (c) =>
+      c['@type'] === 'PairSkirmish' &&
+      (idKey(c.attackerUnit) === key || idKey(c.defenderUnit) === key),
+  )
+}
+
+/** An honest toast for a combat gesture that resolved to nothing. Says WHAT is true, never WHY —
+ *  the cause is the server's to know (`reportUnitDropMiss`'s own discipline, one surface over). */
+function reportCombatMiss(message: string): void {
+  reportOutcome({ kind: 'error', message })
+}
+
+/**
+ * The one shape every `submitCombat*` function below takes: 0 candidates → `onNone` (an honest
+ * toast, or nothing); 1 → `submitAndReport` verbatim; >1 → the shared chooser rather than an
+ * arbitrary pick. None of the eleven in-scope command types carries an `editable` aspect
+ * (`commandBridge.ts`'s battle section pins that as a tripwire), so the single-candidate path is
+ * always a direct submit and never `openConfirmFor`.
+ */
+function submitCombatCandidates(candidates: Command[], onNone?: () => void): void {
+  if (candidates.length === 0) {
+    onNone?.()
+    return
+  }
+  if (candidates.length === 1) {
+    void submitAndReport(candidates[0]!)
+    return
+  }
+  openChooser(candidates)
+}
+
+/**
+ * Turn 1's drop, once BOTH halves of a row are aimed (doc 01 §B.3's draft store): the legal
+ * `PairSkirmish` naming exactly those two units, submitted verbatim. **The row index is not sent**
+ * — the command creates the row (doc 01 §A.4).
+ *
+ * Zero candidates is a real outcome here and gets an honest toast: the player aimed two units the
+ * server will not pair. Never a silent snap-back.
+ */
+export function submitCombatPairSkirmish(attackerUnitId: string, defenderUnitId: string): void {
+  if (!liveModeActive()) return
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) return
+  const { candidates } = matchPairSkirmish(legal, index, {
+    attackerUnit: attackerUnitId,
+    defenderUnit: defenderUnitId,
+  })
+  submitCombatCandidates(candidates, () =>
+    reportCombatMiss('no legal pairing for these two units — nothing was sent'),
+  )
+}
+
+/** Turn 1's drag-out: the legal `UnpairSkirmish` for a REAL row (resolve it with
+ *  {@link combatFrontLineRowOf}, never from a padded viewport row index). */
+export function submitCombatUnpairSkirmish(skirmishIndex: number): void {
+  if (!liveModeActive()) return
+  const { legal } = useLiveStore.getState()
+  if (!legal) return
+  submitCombatCandidates(matchUnpairSkirmish(legal, { skirmishIndex }).candidates)
+}
+
+/** Turns 2/3's drop: the legal `AssignSupport` naming this unit and this row. Pre-checked by
+ *  {@link combatAcceptsUnitDrop}, so zero is a mid-gesture reseed and stays silent. */
+export function submitCombatAssignSupport(unitId: string, skirmishIndex: number): void {
+  if (!liveModeActive()) return
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) return
+  submitCombatCandidates(
+    matchAssignSupport(legal, index, { supportingUnit: unitId, skirmishIndex }).candidates,
+  )
+}
+
+/** Turns 2/3's drag-out: the legal `UnassignSupport` naming this unit. The command carries no row
+ *  (`Command.java:646`), so none is resolved or sent. */
+export function submitCombatUnassignSupport(unitId: string): void {
+  if (!liveModeActive()) return
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) return
+  submitCombatCandidates(matchUnassignSupport(legal, index, { supportingUnit: unitId }).candidates)
+}
+
+/** Turns 4/5's drop: the legal `PlaceStandardCard`/`PlaceReinforcementCard` for this row, card and
+ *  slot — one matcher, both commands, picked by `slot` (doc 01 §B.2). */
+export function submitCombatPlaceCard(
+  skirmishIndex: number,
+  card: CardId,
+  slot: CombatCardSlotName,
+): void {
+  if (!liveModeActive()) return
+  const { legal } = useLiveStore.getState()
+  if (!legal) return
+  submitCombatCandidates(
+    matchPlaceCombatCard(legal, { skirmishIndex, card, slot: WIRE_CARD_SLOT[slot] }).candidates,
+  )
+}
+
+/** Turns 4/5's drag-back: the legal `UnplaceCombatCard` for this row and slot. */
+export function submitCombatUnplaceCard(skirmishIndex: number, slot: CombatCardSlotName): void {
+  if (!liveModeActive()) return
+  const { legal } = useLiveStore.getState()
+  if (!legal) return
+  submitCombatCandidates(
+    matchUnplaceCombatCard(legal, { skirmishIndex, slot: WIRE_CARD_SLOT[slot] }).candidates,
+  )
+}
+
+/**
+ * The one legal `Confirm*` for `step`, or `null` — B.7's whole `disabled` contract (doc 01 §C.2:
+ * an incomplete phase means the command is simply ABSENT from `legal`, so the button's enablement
+ * is a presence check and the three completeness predicates are deleted). Exposed as a value, not
+ * folded into the submit, so the bar can render the button disabled without guessing.
+ */
+export function combatConfirmCandidate(step: CombatBattleStep): Command | null {
+  if (!liveModeActive()) return null
+  const { legal } = useLiveStore.getState()
+  if (!legal) return null
+  return matchBattleConfirm(legal, step).candidates[0] ?? null
+}
+
+/** The Confirm button: submit whichever `Confirm*` `legal` is offering for `step`, verbatim. */
+export function submitCombatConfirm(step: CombatBattleStep): void {
+  const cmd = combatConfirmCandidate(step)
+  if (!cmd) return
+  void submitAndReport(cmd)
+}
+
+/** Whether row `skirmishIndex` is clickable right now — B.8's click-target affordance. A plain
+ *  presence check; while a resolution decision is pending the server simply omits the command and
+ *  this degrades to `false` on its own (doc 01 §C.5's stall, no `pending`-aware branch needed). */
+export function combatAcceptsResolveSkirmish(skirmishIndex: number): boolean {
+  if (!liveModeActive()) return false
+  const { legal } = useLiveStore.getState()
+  if (!legal) return false
+  return matchResolveSkirmish(legal, { skirmishIndex }).candidates.length > 0
+}
+
+/** Turn 6's click: the legal `ResolveSkirmish` for that row. */
+export function submitCombatResolveSkirmish(skirmishIndex: number): void {
+  if (!liveModeActive()) return
+  const { legal } = useLiveStore.getState()
+  if (!legal) return
+  submitCombatCandidates(matchResolveSkirmish(legal, { skirmishIndex }).candidates)
+}
+
+// ── the reseed epoch (doc 02 §E.2's `clear()` line, relocated — see the CORRECTION in that doc) ──
+//
+// `useCombatLifecycle` (liveReact.ts) bumps this once per ACCEPTED reseed, immediately before it
+// calls `openCombat`. Doc 02 §E.2's sketch called `useCombatPairDraftStore.getState().clear()`
+// there instead, which cannot compile: the draft store lives in `hud/combat/` (doc 02 §4.1's own
+// ownership row) and `live/**` may not import `hud/**`. A counter + subscription is the smallest
+// thing that keeps the rule the doc actually wanted — *"clear() on EVERY accepted reseed, not on a
+// diff, not on a guess about which pairing landed"* — while leaving the clearing to the store's own
+// owner: B.2 watches `useCombatReseedEpoch()` (liveReact.ts) and clears on every change.
+//
+// A module-scope counter rather than a store, matching this file's own `lastPointer`/
+// `lastObservedSetupStep` precedent: it is bookkeeping for one call site, not UI state.
+
+let combatReseedEpochValue = 0
+const combatReseedListeners = new Set<() => void>()
+
+/** Bumped once per accepted reseed by `useCombatLifecycle`. Not for general use. */
+export function noteCombatReseed(): void {
+  combatReseedEpochValue++
+  for (const listener of combatReseedListeners) listener()
+}
+
+/** The current epoch — `useSyncExternalStore`'s snapshot. */
+export function combatReseedEpoch(): number {
+  return combatReseedEpochValue
+}
+
+/** `useSyncExternalStore`'s subscribe half. */
+export function subscribeCombatReseed(listener: () => void): () => void {
+  combatReseedListeners.add(listener)
+  return () => {
+    combatReseedListeners.delete(listener)
+  }
+}
+
+// ── Combat: step 2's Pass, and the stall report (Iteration 10, milestones S.3/S.4) ─────────────
+//
+// APPEND-ONLY section, per this file's standing rule. Own header, own import block immediately
+// below; nothing above this line — including Iteration 9's A.4 combat section — is touched.
+//
+// **Why step 2 needed a submit at all.** Re-measured against `rulesEngine` HEAD, file:line, in
+// `commandBridge.ts`'s own S.2/S.4 section header: `battleInitEvents` (`BattleDecider.java:99-112`)
+// opens every battle at `START_OF_BATTLE_ABILITIES` awaiting the ATTACKER and stops;
+// `closeStartOfBattleTurn` (`:394-405`) hands to the DEFENDER on the attacker's act and only closes
+// the step on the defender's; `autoTransition` (`:506-517`) has arms for steps 7/8/9 only, and
+// `drawCombatCardsForBattle`'s claimed auto-skip call site **does not exist** (one call, `:403`).
+// So **two explicit commands, one per side, in every single battle** — and until this milestone the
+// viewport opened on that frame with `actingBattleSide === null` and rendered nothing at all.
+//
+// **The stall report reads `legal`, never `pending`.** Three of the five stalls have
+// `frame.pending === null` (`commandBridge.ts`'s second box). `combatStalledOn` is a plain call
+// through `undrivenBattleCommands` — a set difference over server output — and it is the ONLY thing
+// this file adds beyond one more presence check and one more verbatim submit.
+import {
+  matchPassStartOfBattleAbilities,
+  undrivenBattleCommands,
+  VIEWPORT_DRIVEN_BATTLE_COMMANDS,
+} from './commandBridge'
+import type { UndrivenBattleCommand } from './commandBridge'
+
+/**
+ * The one legal `PassStartOfBattleAbilities` for this seat, or `null` — the step-2 Pass button's
+ * whole `render`/`disabled` contract, exposed as a value the same way {@link
+ * combatConfirmCandidate} is (the bar must be able to show or withhold the button without guessing
+ * whose turn it is).
+ *
+ * `null` covers three genuinely indistinguishable cases and deliberately does not tell them apart:
+ * the OTHER side is awaited, step 2 is over, or there is no battle. Decision D1 — *"no candidates"
+ * and "not your turn" are honestly indistinguishable from the client* — so the bar names the
+ * awaited side from `CombatState.awaiting` (server state, fresh at this step) rather than inferring
+ * it from this returning `null`.
+ */
+export function combatBattlePassCandidate(): Command | null {
+  if (!liveModeActive()) return null
+  const { legal } = useLiveStore.getState()
+  if (!legal) return null
+  return matchPassStartOfBattleAbilities(legal).candidates[0] ?? null
+}
+
+/**
+ * Step 2's Pass button: submit whichever `PassStartOfBattleAbilities` `legal` is offering, verbatim.
+ *
+ * Zero candidates degrades SILENTLY — no toast — matching every other gate-pre-checked gesture in
+ * the A.4 section above: the button only renders when {@link combatBattlePassCandidate} is
+ * non-`null`, so zero here means a reseed landed between render and click.
+ */
+export function submitCombatBattlePass(): void {
+  const cmd = combatBattlePassCandidate()
+  if (!cmd) return
+  void submitAndReport(cmd)
+}
+
+/**
+ * The battle commands `legal` currently holds for this seat that this viewport cannot itself issue
+ * — the stall banner's entire input (doc 01 §A.4).
+ *
+ * A getState read wrapped around the pure {@link undrivenBattleCommands}; the bar subscribes to
+ * `useLiveLegalSeq()` for the re-render trigger, exactly as every other affordance in this layer
+ * does. `[]` in mock mode and with no legal set — mock's viewport is client-local and has no server
+ * offers to be stalled on.
+ */
+export function combatStalledOn(): UndrivenBattleCommand[] {
+  if (!liveModeActive()) return []
+  const { legal } = useLiveStore.getState()
+  if (!legal) return []
+  return undrivenBattleCommands(legal)
+}
+
+/**
+ * [maintainer-report fix] Whether `legal` currently holds at least one battle command this
+ * viewport can itself issue — the flip side of {@link combatStalledOn}, over the SAME allowlist
+ * ({@link VIEWPORT_DRIVEN_BATTLE_COMMANDS}) that function's own arm 1 already consults.
+ *
+ * Why this needs to exist at all: `PLACE_COMBAT_CARDS` legally offers `PlaceCombatCardFromDeck`
+ * (and, with an active Adaptive Strategy card, `UseAdaptiveStrategy`) **at the same time** as the
+ * card-drag `PlaceStandardCard`/`PlaceReinforcementCard` — both are genuinely optional alternatives
+ * to the ordinary hand-card drag, never the only way forward (`LegalCommandGenerator.
+ * legalPlaceCombatCardFromDeck`/`legalUseAdaptiveStrategy`, both offered unconditionally alongside
+ * the hand-card commands whenever a skirmish still needs a card). `combatStalledOn` alone cannot
+ * tell "nothing driveable exists" apart from "something driveable exists, and the server ALSO
+ * offers an optional console-only extra" — both produce a non-empty list from that function, by
+ * design (it is a plain set difference, not a stall verdict). Presence-only, the same discipline as
+ * every other read in this file: this asks "does `legal` contain a type this viewport already has a
+ * gesture for", never a rule.
+ */
+export function combatHasDrivableAction(): boolean {
+  if (!liveModeActive()) return false
+  const { legal } = useLiveStore.getState()
+  if (!legal) return false
+  return legal.some((c) => VIEWPORT_DRIVEN_BATTLE_COMMANDS.has(c['@type']))
+}
+
+// ── Combat: the step-7/8 unit choosers (Iteration 10, milestones C.2/C.3) ──────────────────────
+//
+// APPEND-ONLY section, per this file's standing rule. Own header, own import block immediately
+// below; nothing above this line — including Iteration 9's A.4 section and Iteration 10's S.3/S.4
+// section — is touched.
+//
+// **Two functions, the same shape every other affordance in this file has**: a `getState()` wrapper
+// around a pure `commandBridge.ts` derivation (`combatChoiceCandidateIds`) and a `getState()`
+// wrapper around a pure matcher + the shared `submitCombatCandidates` (`matchCombatChoice`). All of
+// the reasoning — the owner-vs-actor trap, why the facets are a union and not a switch, why the
+// candidate set and the submit are the same predicate rather than two equivalent ones — lives in
+// `commandBridge.ts`'s own "step-7/8 UNIT choosers" section header and is not repeated here.
+//
+// **The store stays read-only.** Like every submit above, {@link submitCombatChoice} runs no
+// `combatStore` action, writes nothing optimistically and has nothing to roll back; the §E reseed
+// is still the only writer (README E2). Asserted by spying on all eight store actions.
+//
+// **The 0-candidate case is a REAL user-visible outcome here, unlike most gestures above.** A
+// chooser highlight is drawn from one `legal` snapshot and clicked against a later one, and the
+// gap can genuinely contain a reseed that resolved the decision (the other seat acted, an
+// auto-transition fired). Doc 02 §F.3's C.3 acceptance line requires the honest toast for exactly
+// that — *"an over-stale pick … produces the honest toast, never a silent no-op"* — so this is the
+// second gesture in this file, after `submitCombatPairSkirmish`, that reports zero rather than
+// swallowing it. The message says WHAT is true and never WHY (the cause is the server's to know).
+import { combatChoiceCandidateIds, matchCombatChoice } from './commandBridge'
+
+/** Shared empty result — a stable identity, so a caller that memoises on it never re-renders for a
+ *  fresh-but-equal empty set. */
+const NO_COMBAT_CHOICES: ReadonlySet<string> = new Set<string>()
+
+/**
+ * Every unit this seat may currently choose as a skirmish target / end-of-destroy casualty / splash
+ * casualty — the chooser overlay's entire input, by opaque `CombatUnit.id`.
+ *
+ * `useLiveLegalSeq()` is the caller's re-render trigger (the `combatAcceptsResolveSkirmish`
+ * precedent). Empty in mock mode and with no legal/index — mock's viewport is client-local and has
+ * no server offers to choose among, so the overlay is a live-only branch, never a replacement for
+ * anything mock mode does.
+ */
+export function combatChoiceCandidates(): ReadonlySet<string> {
+  if (!liveModeActive()) return NO_COMBAT_CHOICES
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) return NO_COMBAT_CHOICES
+  return combatChoiceCandidateIds(legal, index)
+}
+
+/**
+ * Clicking a highlighted unit: submit the legal choice command naming exactly it, verbatim.
+ *
+ * Routes through the shared {@link submitCombatCandidates} contract — 0 → the honest toast (see
+ * this section's header), 1 → `submitAndReport` with the object already in `legal`, >1 → the shared
+ * chooser, because two concurrent facets naming the same unit is a real ambiguity the click does
+ * not resolve and guessing would invent an answer.
+ */
+export function submitCombatChoice(unitId: string): void {
+  if (!liveModeActive()) return
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) return
+  submitCombatCandidates(matchCombatChoice(legal, index, { unit: unitId }).candidates, () =>
+    reportCombatMiss('that unit is no longer a legal choice — nothing was sent'),
+  )
+}
+
+// ── Combat step 9: the retreat handoff (Iteration 10, milestone R.1) ───────────────────────────
+//
+// APPEND-ONLY section, per this file's standing rule. Own header, own import block immediately
+// below; nothing above this line is touched — in particular NOT `submitAndReport`'s `Retreat`
+// interception (`:187-198`) and NOT `submitRetreatFromPicker`, both of which this section depends
+// on behaving exactly as they already do.
+//
+// ## The problem this closes, measured
+//
+// Three of the five `BattleOutcome`s owe a retreat (`BattleDecider.retreatingSide:2270-2276`:
+// `BOTH_SURVIVE` and `ATTACKER_WINS` ⇒ ATTACKER, `ATTACKER_WINS_BY_DEFENDER_ASSIST` ⇒ DEFENDER).
+// The gesture that answers one has shipped since Iteration 6 and is a **map** drag — the unit-drop
+// resolver's `matchRetreatDrop` entry (`:323` in the matcher list above) into
+// `submitAndReport`'s `Retreat` branch into `live/hud/RetreatPicker.tsx`. **But the combat viewport
+// is a full-screen modal over the map**, so from inside an open battle that drag is unreachable:
+// no amount of z-index makes an occluded map draggable. A battle that reached a retreat outcome
+// could not be finished from the viewport at all.
+//
+// ## What this section adds, and what it deliberately does NOT
+//
+// Exactly one thing: the *destination* question, asked from inside the viewport instead of by
+// aiming at the map. Everything downstream of it is shipped code, unmodified:
+//
+//   `submitCombatRetreat()`
+//      → {@link submitCombatCandidates}            (this file, shared by every combat submit)
+//      → 1 candidate:  `submitAndReport`           (this file, `:187` — intercepts `Retreat`)
+//        >1 candidates: `openChooser` → `CommandChooser` row → `submitChosen` → `submitAndReport`
+//      → `useRetreatPickerStore.open(cmd)`         (the shipped picker's own store)
+//      → `live/hud/RetreatPicker.tsx`              (the shipped checkbox list + tally — REUSED)
+//      → core's `withRetreatUnits` via `retreatForSelection`
+//      → `submitRetreatFromPicker` → `submitDirect`
+//
+// So the WHICH-UNITS half of a retreat — the half that has a real component — is answered by that
+// real component, on both the map path and this one. This is **H4** taken literally: the reuse is
+// named at the function, and a hand-rolled checkbox list beside the shipped one would have been a
+// failed milestone. The one genuinely new question is WHERE, and it had no surface anywhere in the
+// viewport (`CONSOLE_ONLY_BATTLE_COMMANDS`'s cloak-pair note says so in as many words: *"no
+// viewport surface picks an area of the battle's planet today, and the map that could is occluded
+// by the modal"*).
+//
+// ## Why the viewport does NOT step aside, which is what doc 02 §F.4 chose
+//
+// §F.4 chose *"the observer stops opening the viewport until the obligation clears"*, and argued it
+// costs nothing because *"`decideRetreat` calls `concludeBattle` in the same call, so the viewport
+// would have nothing to come back to — stage 2's terminal state is what the player returns to
+// instead."* **That argument inverted the moment the terminal latch shipped.** Re-measured:
+// `decideRetreat` (`BattleDecider.java:2353-2431`) really does end in
+// `Decided(concludeBattle(state, frame, events))` — a retreat is the LAST act of a battle, always —
+// and `useCombatLifecycle`'s latch fires only when a frame leaves the wire **while
+// `combatStore.open` was already `true`**. A viewport that stepped aside for the retreat would be
+// closed at exactly that instant, so the latch would not fire, and the player would answer his
+// retreat on the map and be shown *nothing at all* about how the battle ended — with the battle
+// marker gone (`useBattleAreaMarker` reads live presence, so it vanishes with the frame) and
+// therefore no way back in either. §F.4's option (a) is not merely worse than it was; it is
+// self-defeating, and doc 02 carries the CORRECTION.
+//
+// ## The store stays read-only
+//
+// Like every submit in this file, nothing here runs a `combatStore` action, writes optimistically,
+// or has anything to roll back; the §E reseed is still the only writer (README E2).
+import { matchRetreatDestinations } from './commandBridge'
+
+/**
+ * Every destination this seat's retreat is currently offered to — one representative `Retreat` per
+ * distinct `(route, destAreaIndex)`, selected from `legal` (see
+ * {@link matchRetreatDestinations}).
+ *
+ * `[]` is also the "no retreat is owed" answer, and it is the server's own: `legalRetreats`
+ * (`LegalCommandGenerator.java:1547-1551`) returns nothing at all to any player who is not the side
+ * `frame.pendingRetreat()` names. The caller therefore needs no seat comparison — only
+ * `isSpectator`, for the same reason `CombatChoiceOverlay` does.
+ *
+ * `[]` in mock mode and with no legal set: mock's viewport is client-local and has no server offers.
+ * The caller subscribes to `useLiveLegalSeq()` for the re-render trigger, exactly as every other
+ * affordance in this layer does.
+ */
+export function combatRetreatDestinations(): Command[] {
+  if (!liveModeActive()) return []
+  const { legal } = useLiveStore.getState()
+  if (!legal) return []
+  return matchRetreatDestinations(legal).candidates
+}
+
+/**
+ * Answer the retreat: offer the destinations and hand off to the shipped picker.
+ *
+ * 0 → the honest toast. Zero is a REAL user-visible outcome here for the same reason it is for the
+ * step-7/8 choosers: the button is drawn from one `legal` snapshot and clicked against a later one,
+ * and the gap can genuinely contain the reseed in which the other seat's action, or an
+ * auto-transition, resolved the battle. Says WHAT is true, never WHY.
+ *
+ * 1 → `submitAndReport`, which **does not send it** — it recognises `Retreat` and opens the picker.
+ * >1 → the shared `CommandChooser`, whose row click reaches the identical branch via `submitChosen`.
+ * Both paths therefore end in the same shipped component with the same server-offered command; that
+ * is the whole point of routing through {@link submitCombatCandidates} rather than special-casing.
+ */
+export function submitCombatRetreat(): void {
+  if (!liveModeActive()) return
+  submitCombatCandidates(combatRetreatDestinations(), () =>
+    reportCombatMiss('no retreat is on offer any more — nothing was sent'),
+  )
+}
+
+// ── Combat step 9: the retreat's destination is picked ON THE MAP (this task) ──────────────────
+//
+// APPEND-ONLY section, per this file's standing rule. Own header, own import block immediately
+// below; nothing above this line is touched — in particular NOT `submitAndReport`'s `Retreat`
+// interception, NOT `submitRetreatFromPicker`, and NOT the R.1 section immediately above, all of
+// which this section composes with unchanged.
+//
+// ## The maintainer's ask, and why the previous answer is superseded
+//
+// R.1 (immediately above) shipped a BUTTON — `[Choose where to retreat]` — that collapsed `legal`
+// into one row per destination and let the player pick from a list. The maintainer's verdict:
+// *"'Choose where to retreat' should open the map instead of selectable buttons."* A retreat
+// destination is a PLACE — an area of the battle's own planet, or an area across a route the
+// player has a transport on (`BattleDecider.java:2386-2403`) — and a chooser row spelled
+// `"Retreat · route 3 · area 2"` is a label standing in for a place the player is already looking
+// at. So the destination question moves back onto the board, where it was before the viewport
+// existed, WITHOUT reintroducing the drag (which needs a unit token under the cursor and a
+// pending-retreat drop matcher) — a plain click on a highlighted area is enough, because the
+// destination is the whole of the question at this point (`matchRetreatDestinations`' own section
+// header: the units half belongs to the shipped picker).
+//
+// ⚠ `submitCombatRetreat` (R.1, immediately above) is therefore no longer reached from any UI:
+// `CombatRetreatPrompt`'s button now calls {@link beginRetreatDestinationPick}. It is left in place
+// rather than deleted because this file is append-only by standing rule — and because it is the
+// same `submitCombatCandidates` contract the map click below routes through, so it documents by
+// example what the chooser fallback looks like when one area is reachable two ways.
+//
+// ## ⚠⚠⚠ HIDE, NEVER CLOSE — the constraint every previous option got wrong in one direction
+//
+// Doc 02 §F.4's option (a) — *"the observer stops opening the viewport until the obligation
+// clears"* — is self-defeating, and R.1's own CORRECTION says why: `decideRetreat` ends in
+// `Decided(concludeBattle(state, frame, events))` (`BattleDecider.java:2431`), so a retreat is the
+// LAST act of a battle, always; and `useCombatLifecycle`'s terminal latch (`liveReact.ts`) fires
+// only when a frame leaves the wire **while `combatStore.open` was already `true`**. Close the
+// viewport to reach the map and the battle concludes while it is closed: no latch, no final
+// position, and — because `useBattleAreaMarker` derives presence from `wireView` — no battle marker
+// left to reopen from either.
+//
+// R.1's option (b) avoided that by never leaving the viewport at all, which is exactly what the
+// maintainer has now rejected.
+//
+// **The synthesis both of them missed: the viewport does not have to CLOSE in order to get out of
+// the way.** `combatStore.open` stays `true` for the whole pick — nothing in this module ever
+// writes it — and `CombatViewport` merely stops PAINTING and stops INTERCEPTING (`visibility:
+// hidden` on `.hud-combat` plus `pointer-events: none` on the modal panel, the shipped
+// `.hud-modal--placement-drag` recipe one modal over). The map beneath is then both visible and
+// clickable, the latch still fires because `open` never passed through `false`, and the viewport
+// reappears — over the final position — the moment the pick completes, is cancelled, or the offer
+// disappears from under it.
+//
+// ## What is state here, and what is not
+//
+// Exactly one bit of state: `retreatPickArmed`, a module-scope flag with a `useSyncExternalStore`
+// subscription pair — the same shape (and for the same reason) as `combatReseedEpoch` above:
+// bookkeeping for a gesture, not UI state, and it must be readable from BOTH `hud/combat/**` (the
+// viewport, which hides itself) and `scene/map/**` (the highlight), which is precisely what this
+// module is for. It is never a `combatStore` field: the store stays read-only in live mode and the
+// §E reseed remains its only writer (README E2).
+//
+// The DESTINATIONS themselves are not state at all — they are read out of `legal` at call time,
+// through `matchRetreatDrop`, the matcher the map drag has used since Iteration 6. That reuse is
+// exact, not approximate: `matchRetreatDrop` already answers *"the player named THIS area — which
+// `Retreat`s could that mean?"*, already resolves a same-planet destination against the source
+// planet and a cross-route one through `routeTouchesPlanet` (so a z-axis route's minor end still
+// resolves, #36), and already collapses by `(route, destAreaIndex)`. The only thing a click has
+// that a drag does not is a dragged unit — and that argument is `undefined` here, which is the
+// matcher's own documented degrade ("*if `draggedUnit` can't be resolved … the filter is SKIPPED*").
+// Skipping it is not a loosening: `legalRetreats` (`LegalCommandGenerator.java:1547-1551`) returns
+// `List.of()` to any player who is not the side `frame.pendingRetreat()` names, so every `Retreat`
+// in this seat's `legal` is already this seat's to make. The `sourceUiPlanetId` the drag took from
+// the dragged token comes from `battlePresence(wireView)` instead — the battle's own planet, which
+// is where the retreating units are by definition.
+//
+// **Nothing is constructed.** Every command this section hands on is an element of `legal` by
+// identity (`toBe`), all the way through to the shipped `RetreatPicker`, which substitutes exactly
+// one field of it via core's `withRetreatUnits`.
+import { battlePresence } from './projection/battlePresence'
+
+/** The one bit of state (see this section's header). `false` in every ordinary frame. */
+let retreatPickArmed = false
+const retreatPickListeners = new Set<() => void>()
+
+function notifyRetreatPick(): void {
+  for (const listener of retreatPickListeners) listener()
+}
+
+/** `useSyncExternalStore`'s subscribe half — consumed by `CombatViewport` (which hides itself) and
+ *  by `scene/map/RetreatDestinationMarkers` (which draws the targets). */
+export function subscribeRetreatDestinationPick(listener: () => void): () => void {
+  retreatPickListeners.add(listener)
+  return () => {
+    retreatPickListeners.delete(listener)
+  }
+}
+
+/**
+ * Whether a destination pick is running RIGHT NOW — `useSyncExternalStore`'s snapshot half.
+ *
+ * Deliberately not just the flag: it is `armed AND the server is still offering a retreat`. That
+ * second half is what makes a stale arm impossible to get stuck in. The reseed that answers the
+ * retreat also ends the battle, so `legal` empties in the very same frame the pick was aiming at;
+ * without the `legal` conjunct a viewport could stay hidden over a concluded battle forever, which
+ * is the failure this whole task exists to avoid. Pure — it reads, it never writes; the disarm that
+ * follows a `false` reading is an EFFECT in `CombatViewport`, never a side effect in here.
+ */
+export function retreatDestinationPickActive(): boolean {
+  return retreatPickArmed && combatRetreatDestinations().length > 0
+}
+
+/**
+ * Enter destination-pick mode: hide the viewport (never close it) and light up the map.
+ *
+ * The honest-toast-on-zero contract is {@link submitCombatRetreat}'s, kept verbatim: the prompt is
+ * drawn from one `legal` snapshot and clicked against a later one, and that gap can genuinely
+ * contain the reseed in which the battle resolved itself. Says WHAT is true, never WHY.
+ */
+export function beginRetreatDestinationPick(): void {
+  if (!liveModeActive()) return
+  if (combatRetreatDestinations().length === 0) {
+    reportCombatMiss('no retreat is on offer any more — nothing was sent')
+    return
+  }
+  if (retreatPickArmed) return
+  retreatPickArmed = true
+  notifyRetreatPick()
+}
+
+/**
+ * Leave destination-pick mode — the viewport comes back. Called by Cancel, by Escape, by the
+ * submit below (the pick is over either way), and by `CombatViewport`'s own reconciling effect when
+ * {@link retreatDestinationPickActive} has gone `false` underneath an armed pick. Idempotent, and a
+ * no-op when nothing is armed, so all four callers are free to call it unconditionally.
+ *
+ * **Cancels nothing else.** No command is sent, no store is written, and `combatStore.open` — which
+ * was never touched on the way in — is still exactly what it was.
+ */
+export function endRetreatDestinationPick(): void {
+  if (!retreatPickArmed) return
+  retreatPickArmed = false
+  notifyRetreatPick()
+}
+
+/**
+ * The legal `Retreat`s that land on THIS area — one representative per `(route, destAreaIndex)`,
+ * selected from `legal` by {@link matchRetreatDrop} (see this section's header for why that matcher
+ * is the right one and what the `undefined` dragged unit means).
+ *
+ * `[]` for every area that is not on offer, which is also the highlight predicate.
+ */
+export function retreatDestinationsAt(uiPlanetId: string, areaIndex: number): Command[] {
+  if (!liveModeActive()) return []
+  const { legal, index, wireView } = useLiveStore.getState()
+  if (!legal || !index || !wireView) return []
+  const presence = battlePresence(wireView)
+  if (!presence) return []
+  return matchRetreatDrop(legal, index, {
+    // No unit was dragged — a click names only the place. See the header: this is the matcher's
+    // own documented degrade, and it loses nothing, because `legalRetreats` never offers a
+    // `Retreat` to a seat that does not owe one.
+    draggedUnit: undefined,
+    // Where the retreating units are, by definition: the battle's own planet.
+    sourceUiPlanetId: presence.uiPlanetId,
+    toUiPlanetId: uiPlanetId,
+    toAreaIndex: areaIndex,
+  }).candidates
+}
+
+/** Whether this area should light up as a retreat destination — armed AND offered. The one gate
+ *  `scene/map/RetreatDestinationMarkers.tsx` calls, so that file never names `sc-console/core`. */
+export function combatAcceptsRetreatDestination(uiPlanetId: string, areaIndex: number): boolean {
+  if (!retreatDestinationPickActive()) return false
+  return retreatDestinationsAt(uiPlanetId, areaIndex).length > 0
+}
+
+/**
+ * The map click: leave pick mode (the viewport comes back) and hand the server's own command to the
+ * shipped flow — {@link submitCombatCandidates} → `submitAndReport`'s `Retreat` interception →
+ * `live/hud/RetreatPicker.tsx`, all unchanged since Iteration 6.
+ *
+ * Pick mode ends BEFORE the hand-off, not after, and that ordering is deliberate: the picker and
+ * the chooser both render in `.live-hud-root` at `z-index: 60`, above `.hud-combat-modal`'s
+ * `--z-pop-raised` (45), so the player answers the WHICH-UNITS half over the restored viewport —
+ * the same place he answered it before this task, and the place the concluded banner will appear a
+ * moment later.
+ *
+ * 1 candidate → straight to the picker. >1 (the same area reachable both directly and across a
+ * route — a real ambiguity) → the shared `CommandChooser`, whose row click reaches the identical
+ * branch. 0 → the honest toast, and the viewport is back either way.
+ */
+export function submitRetreatDestination(uiPlanetId: string, areaIndex: number): void {
+  if (!liveModeActive()) return
+  const candidates = retreatDestinationsAt(uiPlanetId, areaIndex)
+  endRetreatDestinationPick()
+  submitCombatCandidates(candidates, () =>
+    reportCombatMiss('that area is no longer a legal retreat destination — nothing was sent'),
+  )
+}
+
+// ── Combat step 9: the destination click SUBMITS, when it can (this task) ──────────────────────
+//
+// APPEND-ONLY section, per this file's standing rule. Own import block immediately below; nothing
+// above this line touched — in particular NOT `submitRetreatDestination` (R.2, immediately above),
+// which stays exactly as built and becomes this section's own fallback, called verbatim rather
+// than reimplemented (the same "leave the superseded path in place, point the UI at something
+// new" shape R.2's own header used for `submitCombatRetreat`).
+//
+// ## THIRD CORRECTION — the picker hop was over-built for the ordinary case
+//
+// The maintainer, on R.2 as shipped: *"clicking the area where to retreat all units to — however
+// … clicking that area should be enough — the units should automatically be moved to that area
+// then."* R.2 delivered the WHERE as a map click, which the maintainer keeps, but it still hands
+// EVERY click to `live/hud/RetreatPicker.tsx` for a second, WHICH-UNITS step — even on the
+// destinations where there is only ever one possible answer to that second question.
+//
+// **Re-measured against `LegalCommandGenerator.legalRetreats` (`:1538-1587`), the same source the
+// R.1/R.2 CORRECTIONS already cite.** It tries `combinations(ownUnits, pending.requiredCount()) ×
+// destinations` (`:1554,1579-1587`). `PendingBattleDecision.Retreat`'s own doc comment
+// (`engine/state/PendingBattleDecision.java:116-127`) names the two shapes `requiredCount` takes:
+//
+//  - **`BTL-BG-290`'s full mandatory retreat** (`BOTH_SURVIVE`, and its `ATTACKER_WINS_BY_
+//    DEFENDER_ASSIST` twin) — `requiredCount` EQUALS `ownUnits.size()`. `combinations(n, n)`
+//    (`LegalCommandGenerator.combinations:1629-1646`) has exactly one member, so exactly ONE raw
+//    `Retreat` survives the filter for every destination it can reach: every unit that must
+//    retreat, retreating there. There is no second question — the picker hop was pure overhead on
+//    this path, every time.
+//  - **`BTL-BG-260`'s excess-only retreat** (`ATTACKER_WINS`,
+//    `BattleDecider.requiredRetreatCount:2289-2300` — `retreatingSurvivorCount - limit`, which is
+//    routinely LESS than `ownUnits.size()`) — `combinations(n, k)` with `k < n` has `C(n,k) > 1`
+//    members, all the SAME size, so there is no "largest" one to prefer and no way to auto-select
+//    "the" full set. This is a genuine, reachable game state (a printed area limit of 3 with 5
+//    surviving attackers is an ordinary battle, not an edge case), and it is exactly the choice
+//    `RetreatPicker` exists to answer. **A full-set candidate does not always exist, and this
+//    section does not invent one for it** — the maintainer's own escape hatch, taken.
+//
+// **What ties the two together, from the client:** `commandBridge.retreatDestinationCandidates`
+// (this task) returns the RAW, uncollapsed survivors for one exact destination — unlike
+// `matchRetreatDrop`'s own collapse, which keeps only the first and so cannot tell the two shapes
+// above apart. Exactly one raw survivor is the unambiguous case; anything else (zero, or more than
+// one — whether from a genuine unit choice or the same area being reachable two ways) falls
+// straight through to `submitRetreatDestination` immediately above, UNCHANGED, which already has
+// the honest toast, the chooser and the picker handoff this section has no reason to duplicate.
+import { retreatDestinationCandidates } from './commandBridge'
+
+/**
+ * The map click, as this task leaves it: submit immediately when the destination names every
+ * retreating unit unambiguously; otherwise defer to {@link submitRetreatDestination} (R.2, above),
+ * unchanged — the shared chooser for a genuine route ambiguity, `RetreatPicker` for a genuine
+ * WHICH-UNITS ambiguity. See this section's header for the full derivation of "unambiguously."
+ *
+ * Bypasses `submitAndReport`'s `Retreat` interception (`:187`) ON PURPOSE — the same reason
+ * `submitRetreatFromPicker` does (`:431`): that interception exists for the genuine WHICH-UNITS
+ * case, and by the time this branch runs there isn't one. `full[0]` is `legal`'s own object,
+ * never constructed — the whole point of {@link retreatDestinationCandidates}'s contract.
+ *
+ * Pick mode ends before the hand-off either way, same as `submitRetreatDestination` — the viewport
+ * is owed its return whether the answer is instant or still needs the picker.
+ */
+export function submitRetreatClick(uiPlanetId: string, areaIndex: number): void {
+  if (!liveModeActive()) return
+  const { legal, index, wireView } = useLiveStore.getState()
+  const presence = wireView ? battlePresence(wireView) : null
+  const full =
+    legal && index && presence
+      ? retreatDestinationCandidates(legal, index, {
+          draggedUnit: undefined,
+          sourceUiPlanetId: presence.uiPlanetId,
+          toUiPlanetId: uiPlanetId,
+          toAreaIndex: areaIndex,
+        })
+      : []
+
+  if (full.length === 1) {
+    endRetreatDestinationPick()
+    const session = getLiveSession()
+    if (!session) return
+    void submitDirect(session, full[0]!).then(reportOutcome)
+    return
+  }
+
+  submitRetreatDestination(uiPlanetId, areaIndex)
+}
+
+// ── Combat step 7: the cloak withdrawal handoff (this task) ────────────────────────────────────
+//
+// APPEND-ONLY section, per this file's standing rule. Own import line immediately below; nothing
+// above this line is touched.
+//
+// ## What this closes, and the shape it reuses
+//
+// `awaitingCloakWithdrawal` had no chooser anywhere in the combat view — a real game raising it
+// would show `CombatCommands.tsx`'s generic "This decision cannot be made in the combat view"
+// banner. `commandBridge.ts`'s own "Combat step 7: the cloak withdrawal's destination + decline"
+// section (this task) has the full derivation off `rulesEngine` HEAD; the short version: the answer
+// is a PLACE (or a decline), the exact shape `Retreat`'s R.1/R.2/R.3 sections above already built a
+// map-pick surface for, and — unlike `Retreat` — with no route dimension and no WHICH-UNITS step, so
+// this section needs only ONE flow, not R.1's button-then-picker followed by R.2's map handoff
+// followed by R.3's unambiguous fast path. A click on an offered area is ALWAYS the whole answer.
+//
+//   `[Withdraw the cloaked unit]`     hud/combat/CombatCloakWithdrawalPrompt.tsx
+//     → beginCloakWithdrawalPick()      ARMS the pick; the viewport HIDES (never closes) — reusing
+//                                        `CombatViewport.tsx`'s existing `--picking` mechanism, which
+//                                        is already generic (armed by EITHER this flag or the
+//                                        retreat one — the two can never be armed at once, since a
+//                                        `SkirmishResolution` (step 7) and a `Retreat` (step 9) never
+//                                        coexist, `combatTypes.ts`'s own header states why).
+//     → scene/map/CloakWithdrawalDestinationMarkers.tsx   highlights every offered area
+//     → submitCloakWithdrawalClick(planet, area)          submits the server's own `WithdrawCloakedUnit`
+//                                                          DIRECTLY — selected from `legal`, `toBe`
+//   `[Decline withdrawal]`           → submitCloakWithdrawalDecline()   submits `DeclineCloakWithdrawal`
+//                                        directly — no destination, no map, nothing to arm
+//
+// ## HIDE, NEVER CLOSE — reusing the retreat section's own reasoning, not re-deriving it
+//
+// `CombatViewport.tsx`'s hide mechanism (`--picking`, that file's own header "THE HIDE MECHANISM")
+// already generalizes over "some destination pick is running" — it does not know or care WHICH one.
+// This section therefore adds its own module-scope armed flag, its own subscribe pair and its own
+// begin/end functions — mirroring `retreatPickArmed`'s shape exactly, one section up — rather than
+// smuggling a second meaning into the retreat flag. Two independent flags, one shared CSS class,
+// `CombatViewport.tsx` ORs the two `useSyncExternalStore` reads together. Reusing the retreat flag
+// itself would couple two decisions that the engine keeps genuinely separate (different steps,
+// different `PendingBattleDecision` variants) for no benefit — nothing here calls into the retreat
+// section's own state, and nothing there calls into this one's.
+//
+// The store stays read-only, exactly as every submit in this file already is: nothing here runs a
+// `combatStore` action or writes optimistically; the §E reseed remains the only writer (README E2).
+import { cloakWithdrawalDestinationCandidates, matchCloakWithdrawalDecline, matchCloakWithdrawalDestinations } from './commandBridge'
+
+/** Every destination this seat's cloak withdrawal is currently offered — one representative
+ *  `WithdrawCloakedUnit` per area, selected from `legal`. `[]` is also "no cloak withdrawal is owed
+ *  by me right now" (see `commandBridge.ts`'s own section header). `[]` in mock mode and with no
+ *  `legal` set: mock's viewport is client-local and has no server offers to withdraw with. */
+export function combatCloakWithdrawalDestinations(): Command[] {
+  if (!liveModeActive()) return []
+  const { legal } = useLiveStore.getState()
+  if (!legal) return []
+  return matchCloakWithdrawalDestinations(legal).candidates
+}
+
+/** The at-most-one `DeclineCloakWithdrawal` this seat is currently offered, selected from `legal`,
+ *  or `null`. */
+export function combatCloakWithdrawalDeclineCandidate(): Command | null {
+  if (!liveModeActive()) return null
+  const { legal } = useLiveStore.getState()
+  if (!legal) return null
+  return matchCloakWithdrawalDecline(legal).candidates[0] ?? null
+}
+
+/**
+ * The Decline button: submit the server's own `DeclineCloakWithdrawal` verbatim. Zero is a real
+ * outcome here, for the same reason it is everywhere else in this file — the button is drawn from
+ * one `legal` snapshot and clicked against a later one (the OTHER side's own answer to a concurrent
+ * facet can close this one out first, `PendingBattleDecision.java:14-22`'s "not mutually exclusive"
+ * warning applies across facets and across the two withdrawal commands alike) — so this reports the
+ * honest toast rather than silently doing nothing.
+ */
+export function submitCloakWithdrawalDecline(): void {
+  if (!liveModeActive()) return
+  const cmd = combatCloakWithdrawalDeclineCandidate()
+  if (!cmd) {
+    reportCombatMiss('no cloak withdrawal is on offer any more — nothing was sent')
+    return
+  }
+  void submitAndReport(cmd)
+}
+
+/** The one bit of state (see this section's header): whether a cloak-withdrawal destination pick is
+ *  armed. `false` in every ordinary frame. Independent of `retreatPickArmed` — see the header for
+ *  why the two are not merged. */
+let cloakWithdrawalPickArmed = false
+const cloakWithdrawalPickListeners = new Set<() => void>()
+
+function notifyCloakWithdrawalPick(): void {
+  for (const listener of cloakWithdrawalPickListeners) listener()
+}
+
+/** `useSyncExternalStore`'s subscribe half — consumed by `CombatViewport` (which hides itself) and
+ *  by `scene/map/CloakWithdrawalDestinationMarkers` (which draws the targets), the same pairing
+ *  `subscribeRetreatDestinationPick` uses one section up. */
+export function subscribeCloakWithdrawalPick(listener: () => void): () => void {
+  cloakWithdrawalPickListeners.add(listener)
+  return () => {
+    cloakWithdrawalPickListeners.delete(listener)
+  }
+}
+
+/**
+ * Whether a cloak-withdrawal destination pick is running RIGHT NOW — `armed AND the server is still
+ * offering at least one destination`, the same "impossible to get stuck hidden" shape
+ * `retreatDestinationPickActive` uses and for the same reason: the reseed that answers the
+ * withdrawal (or that answers the CONCURRENT facet that resolves this skirmish some other way)
+ * empties `legal` of this command in the same frame, so a stale arm cannot outlive its own offer.
+ * Pure — the disarm this produces is an EFFECT in `CombatViewport`, never a side effect in here.
+ */
+export function cloakWithdrawalPickActive(): boolean {
+  return cloakWithdrawalPickArmed && combatCloakWithdrawalDestinations().length > 0
+}
+
+/**
+ * Enter destination-pick mode: hide the viewport (never close it, see this section's header) and
+ * light up the map. The honest-toast-on-zero contract matches every other "begin a pick" entry point
+ * in this file: the button is drawn from one `legal` snapshot and clicked against a later one.
+ */
+export function beginCloakWithdrawalPick(): void {
+  if (!liveModeActive()) return
+  if (combatCloakWithdrawalDestinations().length === 0) {
+    reportCombatMiss('no cloak withdrawal destination is on offer any more — nothing was sent')
+    return
+  }
+  if (cloakWithdrawalPickArmed) return
+  cloakWithdrawalPickArmed = true
+  notifyCloakWithdrawalPick()
+}
+
+/**
+ * Leave destination-pick mode — the viewport comes back. Called by Cancel, by Escape, by the submit
+ * below (the pick is over either way), and by `CombatViewport`'s own reconciling effect when
+ * {@link cloakWithdrawalPickActive} has gone `false` underneath an armed pick. Idempotent, and a
+ * no-op when nothing is armed.
+ */
+export function endCloakWithdrawalPick(): void {
+  if (!cloakWithdrawalPickArmed) return
+  cloakWithdrawalPickArmed = false
+  notifyCloakWithdrawalPick()
+}
+
+/**
+ * Whether area `(uiPlanetId, areaIndex)` should light up as a cloak-withdrawal destination — armed
+ * AND offered AND on the battle's own planet. The last conjunct has no counterpart in the retreat
+ * section: `legalWithdrawCloakedUnits` only ever enumerates `frame.planet()`'s own areas (never a
+ * route, `commandBridge.ts`'s own header), so a click on any OTHER planet can never be a candidate
+ * regardless of what `legal` holds — this is a structural narrowing, not a rule evaluation, and it
+ * mirrors `retreatDestinationsAt`'s own `sourceUiPlanetId` check for the same-planet branch.
+ */
+export function combatAcceptsCloakWithdrawalDestination(uiPlanetId: string, areaIndex: number): boolean {
+  if (!cloakWithdrawalPickActive()) return false
+  const { legal, wireView } = useLiveStore.getState()
+  if (!legal || !wireView) return false
+  const presence = battlePresence(wireView)
+  if (!presence || presence.uiPlanetId !== uiPlanetId) return false
+  return cloakWithdrawalDestinationCandidates(legal, areaIndex).length > 0
+}
+
+/**
+ * The map click: leave pick mode (the viewport comes back) and submit the server's own
+ * `WithdrawCloakedUnit` for this area DIRECTLY — no chooser, no picker hop, ever. Unlike
+ * `submitRetreatClick`'s two-tier fallback, there is only one tier here:
+ * `cloakWithdrawalDestinationCandidates` can never return more than one command for a given area
+ * (`commandBridge.ts`'s own header), so a non-empty result is always exactly one command and
+ * `submitCombatCandidates`'s `>1` chooser branch is structurally unreachable — never invoked because
+ * it cannot fire, not because it was special-cased away.
+ *
+ * Pick mode ends BEFORE the hand-off, matching `submitRetreatClick`'s own ordering: the viewport is
+ * owed its return whether the answer lands or the toast fires.
+ */
+export function submitCloakWithdrawalClick(uiPlanetId: string, areaIndex: number): void {
+  if (!liveModeActive()) return
+  const { legal, wireView } = useLiveStore.getState()
+  const presence = wireView ? battlePresence(wireView) : null
+  const candidates =
+    legal && presence && presence.uiPlanetId === uiPlanetId
+      ? cloakWithdrawalDestinationCandidates(legal, areaIndex)
+      : []
+  endCloakWithdrawalPick()
+  submitCombatCandidates(candidates, () =>
+    reportCombatMiss('that area is no longer a legal withdrawal destination — nothing was sent'),
+  )
+}

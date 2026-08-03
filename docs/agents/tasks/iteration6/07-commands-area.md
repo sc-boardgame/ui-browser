@@ -247,6 +247,16 @@ Two notes the survey surfaced that change how these render:
 | `DestroyUnit`, `DestroyBase`, `DestroyTransport` | **Moved to entity clicks** (doc 08). Their payload is "which thing on the board", which is a click, not a button |
 | `ChooseFaction`, `PlacePlanet`, `PlaceZAxisRoute`, `PlaceBase`, `UsePreemptiveAction`, `UseUnexpectedAction` | Setup / order-placement UIs of their own. Only the **zero-field** `DeclineBasePlacement` is admitted (maintainer decision) |
 
+> **CORRECTION (iteration8, drift-alarm fix)** — `PlayEventCard`'s row above should now be read as
+> also covering `ResolveDrawnEventCard`, added upstream in `ui-console`/`rulesEngine` (rulesEngine
+> `cf028d6`) well after this doc was written. It is Accelerated Progress's second half — the engine
+> parks a mid-resolution drawn card and this command is the only legal way to finish it — and
+> ui-console's `catalogOfCommands.ts` gives it the identical `editable: ['eventCardResolution']`
+> aspect `PlayEventCard` has, so it excludes for the exact same §1 reason, not a new one.
+> `commandsArea.ts`'s `EXCLUDED_COMMAND_TYPES` and this table's row are both amended; no other
+> `ALL_COMMAND_TYPES` entry was affected, and the `commandBridge.ts` battle-union alarm doesn't
+> apply — `ResolveDrawnEventCard` is Regrouping-phase, not `BattleFrame`.
+
 ### Two decided design questions
 
 **(a) `ExecuteOrder` / `TakeEventCardOption` — excluded, and not even bannered.** *Decided:* order

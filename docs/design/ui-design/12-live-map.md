@@ -64,7 +64,7 @@ payment-confirm flow for `BuildUnit`. Rejections render the server's own explana
 (`formatRejection`), never a client-guessed one.
 
 **What's still console-only** (the prompt's own scope guard — "where the UI already supports it"):
-combat/battle UI, Setup's `PlacePlanet`/`PlaceZAxisRoute`/`PlaceStartingForces` gestures (the map
+~~combat/battle UI~~, Setup's `PlacePlanet`/`PlaceZAxisRoute`/`PlaceStartingForces` gestures (the map
 *renders* the growing galaxy live; placing it stays console-driven), tech purchase
 (`PurchaseBuildingOrModule`), and `PassMobilizeStep` (no map affordance for "pass"). **Update,
 Iteration 5** (doc `.../iteration5/09-build-overlay-step-flow.md`, [§13.11](./13-build-modal.md)):
@@ -72,7 +72,14 @@ Iteration 5** (doc `.../iteration5/09-build-overlay-step-flow.md`, [§13.11](./1
 directly, and the overlay's own PAGE is now derived from the same `BuildFrame.step` the console
 reads, so the two never disagree about which sub-step is showing. `PurchaseBuildingOrModule` itself
 (the Buildings/Modules tile content) remains console-only for now — see §13.11's placeholder-seam
-note. See [`10-known-limitations.md`](./10-known-limitations.md) for the full open-items list.
+note. **Update, Iteration 8**: combat/battle UI is no longer console-only — a full-screen combat
+viewport (`src/hud/combat/`) now hooks to a real `BattleFrame` and drives the whole nine-step battle
+flow through commands selected from `legal`, opened from a battle marker on the map; see
+[§15](./15-combat-viewport.md). A handful of battle commands remain deliberately console-only
+within that viewport for their own reasons (a payment/card-set choice, or `WithdrawCloakedUnit`'s
+destination-not-unit shape) — §15.9/§15.13 list them; that is a narrower, different claim than "no
+battle UI exists on the map at all." See [`10-known-limitations.md`](./10-known-limitations.md) for
+the full open-items list.
 
 ### 12.2 The projection layer (`src/live/projection/`)
 

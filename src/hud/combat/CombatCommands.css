@@ -1,0 +1,161 @@
+/*
+ * CombatCommands.css — the combat button area's own skin (doc 10 §2.9, item 9).
+ *
+ * Milestone J.1. `.hud-combat__commands` is `position: absolute`, anchored above band 5, inside
+ * `.hud-combat__chrome` — it takes NO flex flow space and is not a sixth band (H7). Modelled on
+ * `src/live/hud/CommandsArea.css`'s `.live-commands` skin (a duplication, not a shared import — the
+ * import boundary forbids `hud/**` from reaching `live/**`'s CSS-adjacent internals anyway; see
+ * `CombatCommands.tsx`'s own H4 header), never on a `sc-console`-facing stylesheet.
+ *
+ * `bottom: var(--combat-hands-h)` is what "anchored above band 5" means concretely: the panel's own
+ * bottom edge sits exactly where band 5 (the hands band, `--combat-hands-h`) begins, floating over
+ * bands 3/4 rather than living inside any of them. `--combat-hands-h` is read, never re-declared —
+ * `combatLayout.ts` (frozen, H7) is still the one source of that number.
+ */
+
+.hud-combat__commands {
+  position: absolute;
+  left: 50%;
+  bottom: var(--combat-hands-h);
+  transform: translateX(-50%);
+  z-index: 2;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 260px;
+  max-width: 60vw;
+  background: rgba(18, 22, 28, 0.97);
+  border: 1px solid rgba(120, 140, 160, 0.4);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  padding: 8px 10px;
+}
+
+.hud-combat-commands__status {
+  color: #e8edf2;
+  font: 13px/1.4 system-ui, sans-serif;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-combat-commands__confirm {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+  background: rgba(90, 130, 170, 0.35);
+  color: #e8edf2;
+  border: 1px solid rgba(120, 140, 160, 0.4);
+  border-radius: 4px;
+  padding: 8px 12px;
+  font: 12px/1.4 system-ui, sans-serif;
+  cursor: pointer;
+}
+.hud-combat-commands__confirm:hover:not(:disabled) {
+  background: rgba(90, 130, 170, 0.55);
+}
+.hud-combat-commands__confirm:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.hud-combat-commands__reason {
+  color: #f0a860;
+  font: 11px/1.4 system-ui, sans-serif;
+  text-align: center;
+}
+
+.hud-combat-commands__resolve-count {
+  color: #9fd0ff;
+  font: 12px/1.4 system-ui, sans-serif;
+  text-align: center;
+}
+
+/*
+ * [Iteration 10, S.3] Step 2's Pass button, the waiting line, and the stall banner.
+ *
+ * All three sit INSIDE `.hud-combat__commands`, which is already `position: absolute` and takes no
+ * flex flow space — nothing below adds a band, changes a band height, or touches
+ * `--combat-hands-h` (H7; `combatLayout.ts`/`combatSceneLayout.ts` stay frozen). The panel's own
+ * `max-width: 60vw` still bounds the banner, and the list wraps inside it.
+ */
+
+/* The Pass button reuses the Confirm skin verbatim — same affordance, same weight, one step
+ * earlier. It is never rendered disabled: it exists only while `legal` offers the command. */
+.hud-combat-commands__pass {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+  background: rgba(90, 130, 170, 0.35);
+  color: #e8edf2;
+  border: 1px solid rgba(120, 140, 160, 0.4);
+  border-radius: 4px;
+  padding: 8px 12px;
+  font: 12px/1.4 system-ui, sans-serif;
+  cursor: pointer;
+}
+.hud-combat-commands__pass:hover {
+  background: rgba(90, 130, 170, 0.55);
+}
+
+/* "Waiting for the Attacker (Tassadar)." — information, dimmer than an affordance. */
+.hud-combat-commands__waiting {
+  color: #9aa8b6;
+  font: 11px/1.4 system-ui, sans-serif;
+  text-align: center;
+}
+
+/* The stall banner. Warm, like `__reason`, because it is the same class of message — "you cannot
+ * do this from here" — but it points at another surface rather than at an incomplete phase. */
+.hud-combat-commands__stall {
+  border: 1px solid rgba(240, 168, 96, 0.45);
+  border-radius: 4px;
+  background: rgba(240, 168, 96, 0.08);
+  padding: 6px 8px;
+}
+
+.hud-combat-commands__stall-title {
+  color: #f0a860;
+  font: 11px/1.4 system-ui, sans-serif;
+  font-weight: 600;
+  text-align: center;
+}
+
+.hud-combat-commands__stall-list {
+  margin: 4px 0 0;
+  padding: 0 0 0 16px;
+  color: #e8edf2;
+  font: 11px/1.5 system-ui, sans-serif;
+}
+
+.hud-combat-commands__stall-where {
+  color: #9aa8b6;
+}
+
+/*
+ * [this task] The terminal-latch state — a concluded battle offers exactly one affordance. Reuses
+ * the Confirm/Pass skin verbatim (same weight, same "the one thing to do here" affordance), never a
+ * warm/`__reason`-style treatment: leaving is not a problem being reported, it is the ordinary exit.
+ */
+.hud-combat-commands__leave {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+  background: rgba(90, 130, 170, 0.35);
+  color: #e8edf2;
+  border: 1px solid rgba(120, 140, 160, 0.4);
+  border-radius: 4px;
+  padding: 8px 12px;
+  font: 12px/1.4 system-ui, sans-serif;
+  cursor: pointer;
+}
+.hud-combat-commands__leave:hover {
+  background: rgba(90, 130, 170, 0.55);
+}

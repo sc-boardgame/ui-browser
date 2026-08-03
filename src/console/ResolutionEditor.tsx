@@ -57,12 +57,12 @@ import type {
   PaymentState,
   PaymentWire,
   PlayerView,
-  PlayEventCard,
   ResolutionModel,
   ResolutionSelection,
   TransportId,
 } from 'sc-console/core'
 import { buildResolutionSteps, applyResolutionStep } from './resolutionSteps'
+import type { ResolvableEventCommand } from './resolutionSteps'
 import type { ResolutionStep } from './resolutionSteps'
 import type { EditorProps } from './editorTypes'
 
@@ -1040,14 +1040,18 @@ function branchLabel(model: ResolutionModel): string {
 }
 
 export function ResolutionEditor({ command, view, catalog, candidates, onConfirm, onCancel }: EditorProps) {
-  const cmd = command as PlayEventCard
+  // Either resolution-bearing command opens this editor: `PlayEventCard` (a batch of `cards`) or
+  // `ResolveDrawnEventCard` (rulesEngine cf028d6 — the single card Accelerated Progress drew and
+  // parked, which only this command can finish). `resolutionSteps.ts` reads whichever shape it is
+  // through the core's `resolvedCardsOf`, so nothing below branches on the type.
+  const cmd = command as ResolvableEventCommand
   const steps = useMemo(
     () => buildResolutionSteps(cmd, candidates ?? [], view, catalog),
     [cmd, candidates, view, catalog],
   )
   const [stepIdx, setStepIdx] = useState(0)
   const [branchIdx, setBranchIdx] = useState(0)
-  const [resolved, setResolved] = useState<PlayEventCard>(cmd)
+  const [resolved, setResolved] = useState<ResolvableEventCommand>(cmd)
 
   if (steps.length === 0) {
     return (

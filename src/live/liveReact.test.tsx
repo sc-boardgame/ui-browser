@@ -717,3 +717,514 @@ describe('useStartingForcesConfirm — visibility, counts, and candidate enablem
     })
   })
 })
+
+// ── useBattleAreaMarker (iteration9 doc 03 §3/§6, milestone MK.3) ───────────────────────────
+// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
+
+import { useBattleAreaMarker } from './liveReact'
+import { useCombatStore, EMPTY_COMBAT_STATE } from '../state/combatStore'
+
+/** A wire view whose top frame is a `BattleFrame` at `(planet, areaIndex)` — mirrors
+ *  `battlePresence.test.ts`'s own `battleFrame`/`wireViewWithFrame` fixtures (MK.1), the module
+ *  this hook's live branch calls straight through. */
+function battleFrameWire(planet: string, areaIndex: number): WirePlayerView {
+  const frame = {
+    '@kind': 'BattleFrame',
+    step: 'DEPLOY_UNITS',
+    awaiting: null,
+    order: 'order-1',
+    planet,
+    areaIndex,
+    attacker: 'p1',
+    defender: 'p2',
+    skirmishes: [],
+    pending: null,
+    battleWideDetector: [],
+    triggeredSplash: [],
+    battleWideBonus: [],
+    mustPlayCardsFirstFaceUp: null,
+    pendingAdaptiveDraw: null,
+  }
+  return { player: 'p1', state: { flow: { stack: [frame] } } } as unknown as WirePlayerView
+}
+
+describe('useBattleAreaMarker — mock branch (doc 03 §3, MK.3)', () => {
+  beforeEach(() => {
+    useCombatStore.setState(EMPTY_COMBAT_STATE)
+    switchToMockMode()
+  })
+
+  it('true iff combatStore.planetId/areaIndex match exactly', () => {
+    useCombatStore.setState({ planetId: 'tarsonis', areaIndex: 0 })
+    expect(renderHook(() => useBattleAreaMarker('tarsonis', 0)).current).toBe(true)
+  })
+
+  it('false for a different area index on the SAME planet (asymmetric non-identity case)', () => {
+    useCombatStore.setState({ planetId: 'tarsonis', areaIndex: 0 })
+    expect(renderHook(() => useBattleAreaMarker('tarsonis', 1)).current).toBe(false)
+  })
+
+  it('false for a different planet at the same area index', () => {
+    useCombatStore.setState({ planetId: 'tarsonis', areaIndex: 0 })
+    expect(renderHook(() => useBattleAreaMarker('antigaprime', 0)).current).toBe(false)
+  })
+
+  it('false for EMPTY_COMBAT_STATE\'s untouched sentinel (planetId: \'\')', () => {
+    expect(EMPTY_COMBAT_STATE.planetId).toBe('')
+    expect(renderHook(() => useBattleAreaMarker('tarsonis', 0)).current).toBe(false)
+  })
+
+  // doc 03 §3/§9: close() only clears `open`, so a minimized battle still marks its area —
+  // exercised here as "planetId/areaIndex alone are the whole signal, `open` is never read".
+  it('stays true with open: false (the "minimized, still there" state close() leaves behind)', () => {
+    useCombatStore.setState({ planetId: 'tarsonis', areaIndex: 0, open: false })
+    expect(renderHook(() => useBattleAreaMarker('tarsonis', 0)).current).toBe(true)
+  })
+})
+
+describe('useBattleAreaMarker — live branch (doc 03 §1/§3, MK.3)', () => {
+  beforeEach(() => {
+    useCombatStore.setState(EMPTY_COMBAT_STATE)
+  })
+
+  it('true iff battlePresence resolves to the exact (uiPlanetId, areaIndex) pair asked for', () => {
+    seedLive([], battleFrameWire('antiga_prime', 2), twoMarineIndex())
+    expect(renderHook(() => useBattleAreaMarker('antigaprime', 2)).current).toBe(true)
+  })
+
+  it('false when wireView is null', () => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
+    useLiveStore.getState().clear()
+    expect(renderHook(() => useBattleAreaMarker('tarsonis', 0)).current).toBe(false)
+  })
+
+  // The asymmetric non-identity case doc 03's MK.3 acceptance line calls out explicitly: a matcher
+  // that only compared the planet would pass this as true. The real battle sits on area 2; area 0
+  // of the SAME planet must read false.
+  it('false when the battle is at a DIFFERENT area index on the SAME planet', () => {
+    seedLive([], battleFrameWire('antiga_prime', 2), twoMarineIndex())
+    expect(renderHook(() => useBattleAreaMarker('antigaprime', 0)).current).toBe(false)
+  })
+
+  it('false for a different planet entirely', () => {
+    seedLive([], battleFrameWire('antiga_prime', 2), twoMarineIndex())
+    expect(renderHook(() => useBattleAreaMarker('tarsonis', 2)).current).toBe(false)
+  })
+
+  it('false when only mock-mode combatStore state exists (live branch never reads combatStore)', () => {
+    useCombatStore.setState({ planetId: 'tarsonis', areaIndex: 0 })
+    seedLive([], NO_FRAME_WIRE, twoMarineIndex())
+    expect(renderHook(() => useBattleAreaMarker('tarsonis', 0)).current).toBe(false)
+  })
+
+  it('is NOT true in mock mode on the identical wire state that resolves true in live mode (the mode gate)', () => {
+    seedLive([], battleFrameWire('antiga_prime', 2), twoMarineIndex())
+    switchToMockMode()
+    expect(renderHook(() => useBattleAreaMarker('antigaprime', 2)).current).toBe(false)
+  })
+})
+
+// H3, pinned as an observable behavior rather than inferred from the source: two PRIMITIVE
+// selectors only trigger a re-render when their OWN field changes. A selector that instead
+// bundled `{ planetId, areaIndex }` into one object would allocate a fresh reference on every
+// `getSnapshot`, which — via `useSyncExternalStore`'s Object.is comparison — re-renders on EVERY
+// store change, including one that touches neither field. This is the observable symptom the
+// blank-page defect (doc 03 §Hazards H3) produced: uncontrolled re-render churn from an
+// object-allocating selector, not merely "the wrong return type."
+describe('useBattleAreaMarker — H3: primitive selectors do not re-render on an unrelated field change', () => {
+  it('an update to combatStore.step (neither planetId nor areaIndex) triggers no re-render', () => {
+    useCombatStore.setState(EMPTY_COMBAT_STATE)
+    switchToMockMode()
+    useCombatStore.setState({ planetId: 'tarsonis', areaIndex: 0 })
+
+    let renders = 0
+    function Probe(): null {
+      renders++
+      useBattleAreaMarker('tarsonis', 0)
+      return null
+    }
+    act(() => {
+      root = createRoot(container)
+      root.render(<Probe />)
+    })
+    expect(renders).toBe(1)
+
+    act(() => {
+      useCombatStore.setState({ step: 'RESOLVE_SKIRMISHES' })
+    })
+    expect(renders).toBe(1) // still 1 — an unrelated field change must not force a re-render
+
+    act(() => {
+      useCombatStore.setState({ areaIndex: 1 })
+    })
+    expect(renders).toBe(2) // the OWN field changing does trigger exactly one more render
+  })
+})
+
+// ── useCombatLifecycle / useCombatUnitDraggable (iteration9 doc 02 §E, milestone A.4) ─────────
+// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
+
+import { vi } from 'vitest'
+import { useCombatLifecycle, useCombatReseedEpoch, useCombatUnitDraggable } from './liveReact'
+import { combatUnitId } from './projection/projectBattle'
+import { noteCombatReseed } from './liveGestures'
+import type { CombatState } from '../state/combatTypes'
+
+const LC_ATTACKER = 'pA'
+const LC_DEFENDER = 'pD'
+const LC_ATT_UNIT = { owner: LC_ATTACKER, type: 'terran_marine', index: 0 }
+const LC_DEF_UNIT = { owner: LC_DEFENDER, type: 'zerg_zergling', index: 0 }
+const LC_ATT_ID = combatUnitId(LC_ATT_UNIT)
+
+const mapEntry = <K, V>(key: K, value: V) => ({ key, value })
+
+/**
+ * A real-shaped wire view carrying a live `BattleFrame` on top — enough for `projectBattle` to
+ * return a projection (players, units in the contested area, hand sizes). `battle: false` drops
+ * the frame, which is what "the battle concluded" looks like on the wire (`applyBattleConcluded`
+ * pops it off stack position 0).
+ */
+function combatWire(opts: { battle?: boolean; planet?: string; areaIndex?: number } = {}): WirePlayerView {
+  const { battle = true, planet = 'tarsonis', areaIndex = 0 } = opts
+  const frame = {
+    '@kind': 'BattleFrame',
+    step: 'ESTABLISH_SKIRMISHES',
+    awaiting: null,
+    order: { owner: LC_ATTACKER, type: 'MOBILIZE', special: false, index: 0 },
+    planet,
+    areaIndex,
+    attacker: LC_ATTACKER,
+    defender: LC_DEFENDER,
+    skirmishes: [],
+    pending: null,
+    battleWideDetector: [],
+    triggeredSplash: [],
+    battleWideBonus: [],
+    mustPlayCardsFirstFaceUp: null,
+    pendingAdaptiveDraw: null,
+  }
+  const execution = { '@kind': 'ExecutionFrame', current: LC_ATTACKER, revealed: null }
+  return {
+    player: LC_ATTACKER,
+    state: {
+      flow: { stack: battle ? [frame] : [execution] },
+      players: [
+        mapEntry(LC_ATTACKER, { id: LC_ATTACKER, faction: 'RAYNOR', hand: [], moduleCounts: [] }),
+        mapEntry(LC_DEFENDER, { id: LC_DEFENDER, faction: 'KERRIGAN', hand: [], moduleCounts: [] }),
+      ],
+      units: [
+        mapEntry(LC_ATT_UNIT, { id: LC_ATT_UNIT, planet, areaIndex }),
+        mapEntry(LC_DEF_UNIT, { id: LC_DEF_UNIT, planet, areaIndex }),
+      ],
+      routes: [],
+    },
+    handSizes: [mapEntry(LC_DEFENDER, 3)],
+  } as unknown as WirePlayerView
+}
+
+// Captured ONCE, at import time, before anything has a chance to wrap them — so `spyCombatStore`
+// always delegates to the genuine implementation rather than to a previous test's spy.
+const REAL_OPEN_COMBAT = useCombatStore.getState().openCombat
+const REAL_CLOSE = useCombatStore.getState().close
+
+/** Replaces `openCombat`/`close` with spies that still run the REAL implementations, so every
+ *  assertion below is about behaviour and the store genuinely moves. `openCombat` is a partial
+ *  `set` (`combatStore.ts:274`), so the spies survive their own calls. */
+function spyCombatStore(): { openCombat: ReturnType<typeof vi.fn>; close: ReturnType<typeof vi.fn> } {
+  const openCombat = vi.fn((s: CombatState) => REAL_OPEN_COMBAT(s))
+  const close = vi.fn(() => REAL_CLOSE())
+  useCombatStore.setState({ openCombat, close })
+  return { openCombat, close }
+}
+
+function restoreCombatStore(): void {
+  useCombatStore.setState({ openCombat: REAL_OPEN_COMBAT, close: REAL_CLOSE })
+}
+
+function seedCombatLive(wire: WirePlayerView): void {
+  useConsoleStore.setState({ activeSeat: LC_ATTACKER, mapLive: true })
+  useLiveStore.getState().setProjection(wire, twoMarineIndex())
+}
+
+describe('useCombatLifecycle — opens, reseeds without closing, closes, and is inert in mock (A.4)', () => {
+  beforeEach(() => {
+    useCombatStore.setState(EMPTY_COMBAT_STATE)
+  })
+
+  afterEach(restoreCombatStore)
+
+  it('opens the viewport when a BattleFrame is the TOP frame — nobody clicked anything', () => {
+    const { openCombat, close } = spyCombatStore()
+    seedCombatLive(combatWire())
+    renderHook(() => useCombatLifecycle())
+
+    expect(openCombat).toHaveBeenCalledTimes(1)
+    expect(close).not.toHaveBeenCalled()
+    const state = useCombatStore.getState()
+    expect(state.open).toBe(true)
+    expect(state.attacker).toBe(LC_ATTACKER)
+    expect(state.defender).toBe(LC_DEFENDER)
+    // The projection really ran: the engine planet id was MAPPED, not copied (doc 01 §A.3).
+    expect(state.planetId).toBe('tarsonis')
+  })
+
+  it('RESEEDS on a second frame WITHOUT closing — the core contract (doc 02 §E.2)', () => {
+    const { openCombat, close } = spyCombatStore()
+    seedCombatLive(combatWire({ areaIndex: 0 }))
+    renderHook(() => useCombatLifecycle())
+    expect(openCombat).toHaveBeenCalledTimes(1)
+    expect(useCombatStore.getState().areaIndex).toBe(0)
+
+    // The opponent acts; the server pushes a new frame. Same battle, new state.
+    act(() => {
+      useLiveStore.getState().setProjection(combatWire({ areaIndex: 2 }), twoMarineIndex())
+    })
+
+    expect(openCombat).toHaveBeenCalledTimes(2)
+    expect(close).not.toHaveBeenCalled() // ← the contract: `open` never passes through false
+    expect(useCombatStore.getState().open).toBe(true)
+    expect(useCombatStore.getState().areaIndex).toBe(2) // the board updated in place
+  })
+
+  it('reseeds on EVERY frame, not only when something changed (no prevRef, no diff)', () => {
+    const { openCombat } = spyCombatStore()
+    seedCombatLive(combatWire())
+    renderHook(() => useCombatLifecycle())
+    act(() => {
+      useLiveStore.getState().setProjection(combatWire(), twoMarineIndex())
+    })
+    act(() => {
+      useLiveStore.getState().setProjection(combatWire(), twoMarineIndex())
+    })
+    expect(openCombat).toHaveBeenCalledTimes(3)
+  })
+
+  it('LATCHES (does not close) when the frame LEAVES the top of the stack — the terminal-latch fix', () => {
+    // This test used to pin the defect itself ("closes … the battle concluded"). The engine can
+    // fold RESOLVE_SKIRMISHES -> RESOLVE_SPLASH_DAMAGE -> RESOLVE_RETREATS -> concludeBattle inside
+    // ONE command response (`Decider.runAutoTransitions`, `Decider.java:116-130`), so the very next
+    // reseed a player sees after resolving their LAST skirmish can already carry no `BattleFrame` at
+    // all. Closing here (the old behaviour) made the viewport vanish on that exact click, showing
+    // the player nothing. It must LATCH instead: stay open, keep the last real content, and flip the
+    // hook's own `concluded` return value so the caller can show an honest "this is the end" cue.
+    const { close, openCombat } = spyCombatStore()
+    seedCombatLive(combatWire())
+    const box = renderHook(() => useCombatLifecycle())
+    expect(useCombatStore.getState().open).toBe(true)
+    expect(box.current).toBe(false) // not concluded yet — the battle is still open
+
+    act(() => {
+      useLiveStore.getState().setProjection(combatWire({ battle: false }), twoMarineIndex())
+    })
+
+    expect(close).not.toHaveBeenCalled()
+    expect(useCombatStore.getState().open).toBe(true) // ← the fix: still open, not closed
+    expect(box.current).toBe(true) // ← and now honestly flagged as concluded
+    // Nothing was reseeded/fabricated for the conclusion — the store still holds exactly what the
+    // last REAL frame wrote.
+    expect(useCombatStore.getState().attacker).toBe(LC_ATTACKER)
+    expect(openCombat).toHaveBeenCalledTimes(1) // only the original open — no phantom reseed
+  })
+
+  it('a battle that was never open stays closed on a no-battle frame — no latch, no open', () => {
+    // The other half of "concluded" vs "never open": a frame with no battle that was never preceded
+    // by one must not open or latch anything.
+    const { openCombat, close } = spyCombatStore()
+    seedCombatLive(combatWire({ battle: false }))
+    const box = renderHook(() => useCombatLifecycle())
+
+    expect(openCombat).not.toHaveBeenCalled()
+    expect(close).not.toHaveBeenCalled()
+    expect(useCombatStore.getState().open).toBe(false)
+    expect(box.current).toBe(false)
+  })
+
+  it('once dismissed, the latched viewport stays dismissed through further no-battle reseeds', () => {
+    seedCombatLive(combatWire())
+    renderHook(() => useCombatLifecycle())
+    act(() => {
+      useLiveStore.getState().setProjection(combatWire({ battle: false }), twoMarineIndex())
+    })
+    expect(useCombatStore.getState().open).toBe(true) // latched
+
+    // The player dismisses deliberately — `CombatViewport`'s exit path, reused directly here.
+    act(() => {
+      useCombatStore.getState().close()
+    })
+    expect(useCombatStore.getState().open).toBe(false)
+
+    // A further reseed that still carries no battle must not reopen it.
+    act(() => {
+      useLiveStore.getState().setProjection(combatWire({ battle: false, areaIndex: 3 }), twoMarineIndex())
+    })
+    expect(useCombatStore.getState().open).toBe(false)
+  })
+
+  it('a NEW battle after a dismissed, concluded one opens normally — the latch does not swallow it', () => {
+    const { openCombat } = spyCombatStore()
+    seedCombatLive(combatWire())
+    const box = renderHook(() => useCombatLifecycle())
+    act(() => {
+      useLiveStore.getState().setProjection(combatWire({ battle: false }), twoMarineIndex())
+    })
+    act(() => {
+      useCombatStore.getState().close()
+    })
+    expect(useCombatStore.getState().open).toBe(false)
+    expect(box.current).toBe(true) // still recorded as concluded, from the PREVIOUS battle
+
+    // A genuinely new battle frame lands — a fresh `wireView` identity, exactly what a new Mobilize
+    // into contact produces.
+    act(() => {
+      useLiveStore.getState().setProjection(combatWire({ areaIndex: 5 }), twoMarineIndex())
+    })
+
+    expect(useCombatStore.getState().open).toBe(true)
+    expect(useCombatStore.getState().areaIndex).toBe(5)
+    expect(box.current).toBe(false) // the latch cleared — this is a fresh battle, not the old one
+    expect(openCombat).toHaveBeenCalledTimes(2) // the first battle's open + this one's
+  })
+
+  it('is a NO-OP in mock mode: a mock render never calls openCombat, and never closes either', () => {
+    const { openCombat, close } = spyCombatStore()
+    // The identical wire state that opens the viewport in live mode.
+    seedCombatLive(combatWire())
+    switchToMockMode()
+    renderHook(() => useCombatLifecycle())
+
+    expect(openCombat).not.toHaveBeenCalled()
+    expect(close).not.toHaveBeenCalled()
+    expect(useCombatStore.getState().open).toBe(false)
+  })
+
+  it('never closes a DEBUG-opened (mock) viewport — the close branch is live-gated', () => {
+    const { close } = spyCombatStore()
+    useCombatStore.setState({ open: true, attacker: 'debug' })
+    useConsoleStore.setState({ activeSeat: LC_ATTACKER, mapLive: false })
+    useLiveStore.getState().setProjection(NO_FRAME_WIRE, twoMarineIndex())
+    renderHook(() => useCombatLifecycle())
+
+    expect(close).not.toHaveBeenCalled()
+    expect(useCombatStore.getState().open).toBe(true)
+  })
+
+  it('does not loop: one frame produces exactly one reseed, however many times the host re-renders', () => {
+    const { openCombat } = spyCombatStore()
+    seedCombatLive(combatWire())
+    let renders = 0
+    function Probe(): null {
+      renders++
+      useCombatLifecycle()
+      // Subscribe to the store the effect WRITES — the exact shape `CombatViewport` has, and the
+      // one that turns a projection-keyed effect into an infinite render loop.
+      useCombatStore()
+      return null
+    }
+    act(() => {
+      root = createRoot(container)
+      root.render(<Probe />)
+    })
+    expect(openCombat).toHaveBeenCalledTimes(1)
+    expect(renders).toBeLessThan(5) // mount + the store write's re-render; never unbounded
+  })
+
+  it('bumps the reseed epoch immediately before each openCombat (doc 02 §E.2s clear() rule)', () => {
+    spyCombatStore()
+    seedCombatLive(combatWire())
+    const box = renderHook(() => {
+      useCombatLifecycle()
+      return useCombatReseedEpoch()
+    })
+    const first = box.current
+    act(() => {
+      useLiveStore.getState().setProjection(combatWire({ areaIndex: 1 }), twoMarineIndex())
+    })
+    expect(box.current).toBe(first + 1)
+  })
+})
+
+describe('useCombatReseedEpoch — the React subscription half', () => {
+  it('re-renders its consumer when the epoch is bumped', () => {
+    const box = renderHook(() => useCombatReseedEpoch())
+    const before = box.current
+    act(() => {
+      noteCombatReseed()
+    })
+    expect(box.current).toBe(before + 1)
+  })
+})
+
+describe('useCombatUnitDraggable — one hook, two regimes (doc 01 §C.3)', () => {
+  /** A hand-authored battle in which `canDragUnit` says yes for the viewer's own staged unit. */
+  function mockBattle(): CombatState {
+    return {
+      open: true,
+      step: 'ESTABLISH_SKIRMISHES',
+      awaiting: null,
+      planetId: 'tarsonis',
+      areaIndex: 0,
+      attacker: LC_ATTACKER,
+      defender: LC_DEFENDER,
+      skirmishes: [
+        {
+          attackerUnit: null,
+          defenderUnit: null,
+          supportingUnits: [],
+          attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
+          defenderCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
+        },
+      ],
+      viewer: LC_ATTACKER,
+      units: {
+        [LC_ATT_ID]: {
+          id: LC_ATT_ID,
+          owner: LC_ATTACKER,
+          unitDefId: 'terran_marine',
+          race: 'terran',
+          assist: false,
+        },
+      },
+      staging: { viewer: [LC_ATT_ID], opponent: [] },
+      hands: { viewer: [], opponentCount: 0 },
+      modules: { viewer: [], opponent: [] },
+      resolvedRows: [],
+    }
+  }
+
+  beforeEach(() => {
+    useCombatStore.setState(EMPTY_COMBAT_STATE)
+  })
+
+  it('MOCK: answers from combatModel.canDragUnit — the fixture stays a driveable demo', () => {
+    useCombatStore.getState().openCombat(mockBattle())
+    switchToMockMode()
+    expect(renderHook(() => useCombatUnitDraggable(LC_ATT_ID)).current).toBe(true)
+    expect(renderHook(() => useCombatUnitDraggable('bu-nobody|nothing|0')).current).toBe(false)
+  })
+
+  it('LIVE: ignores the store entirely and answers from `legal` — the SAME state, empty legal', () => {
+    useCombatStore.getState().openCombat(mockBattle())
+    useConsoleStore.setState({ activeSeat: LC_ATTACKER, mapLive: true })
+    useLiveStore.getState().setProjection(combatWire(), twoMarineIndex())
+    useLiveStore.getState().setLegal([], 1, LC_ATTACKER)
+    // `canDragUnit` would say `true` for this exact state; `legal` is empty, so live says no.
+    expect(renderHook(() => useCombatUnitDraggable(LC_ATT_ID)).current).toBe(false)
+  })
+
+  it('LIVE: true once the server offers a PairSkirmish naming the unit', () => {
+    useCombatStore.getState().openCombat(mockBattle())
+    useConsoleStore.setState({ activeSeat: LC_ATTACKER, mapLive: true })
+    useLiveStore.getState().setProjection(combatWire(), {
+      ...twoMarineIndex(),
+      battle: { unitIdByCombatUnitId: new Map([[LC_ATT_ID, LC_ATT_UNIT as never]]) },
+    })
+    useLiveStore
+      .getState()
+      .setLegal(
+        [cmd({ '@type': 'PairSkirmish', player: LC_ATTACKER, order: 'o', attackerUnit: LC_ATT_UNIT, defenderUnit: LC_DEF_UNIT })],
+        1,
+        LC_ATTACKER,
+      )
+    expect(renderHook(() => useCombatUnitDraggable(LC_ATT_ID)).current).toBe(true)
+  })
+})

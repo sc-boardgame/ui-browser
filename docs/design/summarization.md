@@ -330,6 +330,203 @@ on a clean checkout, fixed mechanically, with `projectView.test.ts`'s two dual-s
 blocks flipped so the fixture is the NEW shape and the helper reshapes back to the OLD one. Measured
 after: **151 files / 3071 tests, all passing**; `npm run build` exit 0; `npm run lint` silent.
 
+**Iteration 7 is not summarized in this file's own running paragraph history below** — a gap in this
+file, not a claim that nothing happened. The work is real, merged (PR #37), and documented at
+[`ui-design/14-setup-phase.md`](./ui-design/14-setup-phase.md) and
+[`../agents/tasks/iteration7/acceptance-report.md`](../agents/tasks/iteration7/acceptance-report.md)
+(**170 files / 3433 tests** at its close). In one line: it moved four of the ten Setup-phase steps
+off the console and onto the board/HUD directly — a full-width faction-picker card row, a
+step-driven staging area shared by three features (planet/base placement, the z-axis route,
+starting forces), candidate-driven placement ghosts, and a compose-locally/submit-once
+starting-forces flow — plus a live-play rework after the repo owner played the merged build (a
+shared `hud/common/staging/StagingTile.tsx` real-3D-asset tile replacing text/`<img>` placeholders,
+a wheel-rotate gesture that cycles a dragged planet among the server's own offered candidates, and
+two rendering-defect fixes).
+
+**Iteration 8, part one** landed on top of Iteration 7's 170-files/3433-tests baseline: a
+full-screen **combat viewport** prototype (`src/hud/combat/**`, all new) — a modal with its own
+`<Canvas>` and fixed angled camera, real 3D unit models on a deterministic slot table
+(`combatSceneLayout.ts`, one module owning both the camera constants and a closed-form inverse
+projection, on the exact pattern `hud/build/stagingLayout.ts` established), placed combat/
+reinforcement cards, both players' hands, staging areas, an active-modules strip, staging→skirmish
+drag-and-drop with its own controller (joining neither `live/cameraRegistry.ts` nor
+`uiStore.dropTargets` — the camera is fixed and the slots are deterministic, so a second canvas
+registering with either would only risk redirecting the map's own drops), a `TopBar` debug menu (two
+example fixtures), and an x-axis pan rail for an overlong row. Built exactly like `src/hud/build/**`
+once was: client-local, no `BattleFrame` projected, no battle command submitted, nothing enforced
+beyond a layout constraint (a drag can only land where a slot exists). An automated live smoke run —
+the only automated one this feature ever got — found three real defects: the nearest row's units
+clipped at the feet because the camera fit had been solved against a plan doc's assumed band
+proportions rather than the shipped CSS's actual, viewport-height-dependent ones; a placed card
+rendered as an edge-on sliver
+because it silently ignored its own slot's width constant; and the console panel's z-index tier let
+the combat modal render on top of it. All three fixed; closed at **198 files / 3881 tests**,
+`npm run build`/`lint` clean (`test-audit.md`: 27 of ~29 acceptance lines ASSERTED, one WEAK — the
+battlefield's `pointer-events` CSS chain is untested — one MISSING — the staging panel double-
+rendered the dragged unit during its own drag).
+
+**Iteration 8, part two ("the flow rework")** landed on top of that: nine maintainer-requested
+changes after seeing part one rendered. Nothing is placed at battle-open any more; a phase-gated
+**six-turn** flow now drives placement — `ESTABLISH_SKIRMISHES` (the attacker pairs both front
+lines, a correction from a five-turn reading of the ask: `BattleDecider.java:729` refuses to let a
+player assign a unit he doesn't own, so there is no attacker-arranges-the-defender's-supporters
+step), `ASSIGN_SUPPORT` ×2 (attacker then defender), `PLACE_COMBAT_CARDS` ×2, `RESOLVE_SKIRMISHES`
+(the attacker clicks each row in any order — no dice, no comparison, no destruction; a click just
+flips that row's cards face up and dims it) — each turn closing on a Confirm button gated, never
+blocked, by a completeness check ported from the matching `BattleQuery` method with its file+line
+cited beside it. One local user drives both sides via a hot seat (`COMBAT_HOTSEAT`, a single boolean
+seam for the later real-server flip); `CombatState.viewer` never moves, only which side can act.
+Units placed opposite each other now actually face each other (a per-side rotation tuned to the
+majority reading of a raw-geometry measurement across 12 `.obj` models' forward axes — two of them,
+`wraith` and `sciencevessel`, measured the minority way and so face backwards once placed, a known,
+accepted, and explicitly out-of-scope-to-fix-here cost); cards lie flat and spin in-plane via an
+outer wrapper group, because `CardMarker`'s own Euler rotation order mirrors a card's face rather
+than spinning it 180° in-plane; a click or hover on any face-up card opens a prominent preview
+pinned below the staging band, hugging that side's own screen edge; the background is now full-bleed
+to the viewport (up to a 3.0 max aspect ratio — fine through 21:9, not guaranteed past it); cards
+lift 0.01 world units off the ground to dodge z-fighting; the grey bottom bar is gone, so the hands
+and modules strip float directly over the scene; only `AIR_SUPPORT` modules render; and a floating
+confirm/status bar (`CombatCommands.tsx`) replaced an attempted reuse of the already-shipped
+`live/hud/CommandsArea.tsx`, which turned out to be wrong on four independent counts (gated on live
+mode, imports forbidden to `hud/**` by the import-boundary test, explicitly excludes every
+`BattleFrame` command by name, and sits in the wrong CSS layer) — a documented sibling was built
+instead. Landed at **205 files / 4175 tests** (re-measured for this closing pass — matches the
+number already carried in the iteration's own plan README); `npm run build`/`lint` clean. Full
+as-built reference: [`ui-design/15-combat-viewport.md`](./ui-design/15-combat-viewport.md); the full
+deviation ledger (ten high-value items plus the complete `CORRECTION`-block catalogue) is
+[`../agents/tasks/iteration8/08-deviations.md`](../agents/tasks/iteration8/08-deviations.md).
+
+**The rest of Iteration 8 hooked that same viewport to the live game** — in the maintainer's own
+words, *"this is now no longer prototype — we have left prototype and are now talking about the
+actual hookup with the live game."* A pure projection (`live/projection/projectBattle.ts`) turns a
+real `BattleFrame` into the identical `CombatState` shape the prototype already rendered — the
+payoff of having built it wire-shaped in the first place. Every arrangement/support/card/resolve
+gesture now submits a real command **selected** from the server's own `legal` array (never
+constructed client-side — the tests prove it with `toBe` referential identity, not `toEqual`); a
+spinning marker on the map opens and reopens the viewport for whichever battle is actually current;
+a destroyed unit renders as a wreck instead of vanishing (via a synthesized-but-honest tombstone —
+every field a live unit's own id already determines, nothing fabricated); and two small read-only
+modules reconstruct a resolved skirmish's cards and a hidden-but-placed card's presence from the
+event stream, because neither fact can ever appear on a `PlayerView` — the engine's own appliers for
+both events are literally `return state;`. The nine-step battle flow's "whose turn is it" question
+(`state/combatModel.ts`'s `actingBattleSide`) was itself found wrong at three of nine steps by a
+maintainer report ("switches sometimes when it's not supposed to and sometimes it doesn't switch
+when it's supposed to") and re-derived against `rulesEngine` HEAD step-for-step; a `Decider
+.runAutoTransitions` fixed-point fold that cascades steps 7→8→9→conclude inside one command response
+used to close the viewport on the player's own resolve click, showing nothing of how the battle
+ended — fixed by a "terminal latch" that keeps the last real position on screen until a fresh frame
+arrives. Full as-built account, including the two-side-vocabulary model, the live/mock dual-mode
+architecture, and the import boundary that keeps `live/**`/`hud/**`/`scene/**` from tangling:
+[`ui-design/15-combat-viewport.md`](./ui-design/15-combat-viewport.md).
+
+**One automated live smoke run happened for the original prototype, early, against part one only**,
+before the maintainer asked for smoke runs on it to stop. It found and fixed three real defects: the nearest
+skirmish row's unit models clipping at the feet, a placed card rendering as an edge-on sliver because
+it silently ignored its own slot's width constant, and the console panel's z-index tier letting the
+combat modal render on top of it. All three fixed; **none of the three fixes was ever re-confirmed
+against a fresh screenshot.**
+
+**Automated smoke runs stopped there, at the maintainer's request — but that did not mean the flow
+rework shipped unseen.** The maintainer looked at the running app directly and reported: "The card
+slots for friendly combat cards are still vertical!" Item 3 (facing/`cardSpin`) had rotated the
+*filled* card but left `EmptyCardOutline` — and the drop-hit-test footprint — portrait; the defect
+read as friendly-side-only because a viewer's empty slot renders that unrotated outline while an
+opponent's empty slot renders an already-rotated card **back** (the honesty rule). Fixed in `fce4189`:
+both the outline and the filled card now build from one shared local rectangle and an identical
+rotation wrapper, with a cross-check test proving they can't drift apart again; a related
+battlefield-extent undercount (0.163 world units, found while fixing) and three test-audit gaps — most
+notably `COMBAT_UNIT_FACING` having been asserted **against itself** — were closed in the same pass.
+Test count after: **205 files / 4184 tests**. Full account of the prototype as it stood at that
+point: [`../agents/tasks/iteration8/08-deviations.md`](../agents/tasks/iteration8/08-deviations.md)
+§1.10 (superseded as a description of the current system by
+[`ui-design/15-combat-viewport.md`](./ui-design/15-combat-viewport.md), which covers the live
+hookup that followed).
+
+**Unlike the original prototype, the live hookup was not verified by tests alone** — the nine-step
+turn-taking correction, the terminal latch, and a step-9 retreat that used to be unreachable from
+inside the viewport at all each trace directly to the maintainer looking at the running app and
+reporting a specific, named defect the fully-green test suite had not caught (see
+[`ui-design/15-combat-viewport.md`](./ui-design/15-combat-viewport.md) for the current system). This
+is at least the third iteration in this repo where a live check caught something the fully-green
+test suite could not — Iteration 4's live end-to-end run against a real server (above: a
+`flow.stack` inversion and an id-space split, both invisible to every unit test) and Iteration 7's
+live-play rework after the repo owner played the merged build (above: two rendering-defect fixes)
+are two earlier instances, and Iteration 8's own live hookup repeats the pattern enough times that
+it is worth treating as the rule for a feature this size, not the exception. The specific mechanism
+worth generalizing from the card-outline defect above: a test that pins one property of a pair (the
+outline and the filled card share a *width*) while leaving the property that actually broke (they
+share an *orientation*) unasserted stays green right through exactly this kind of defect. Specific
+numeric geometry constants for the on-map battle marker and the in-viewport camera/slot table were
+still being retuned against live screenshots as of this writing — read those directly from source.
+
+**Engine catch-up: rulesEngine `7794f23..70a79f8`** (landed on the iteration-8 baseline, alongside
+it rather than inside it). Eight engine commits; six are data/docs only (Brood War transcription
+sources, a Protoss Gateway level-2 cost fix, two Event-card `legalCommands` gap-fixes with no wire
+shape change). **Two change the contract**, and both halves of the catch-up — the isomorphic
+`sc-console/core` in the sibling `ui-console`, and this repo's own consumers — landed together on
+matching `feat/engine-catchup-accelerated-progress` branches.
+
+`cf028d6` **split Accelerated Progress into a two-command reveal-then-resolve flow.** Its printed
+text is *"draw the top card of the Event deck and immediately execute it"*, and that draw used to
+resolve atomically inside the `PlayEventCard` that triggered it. It no longer can: unlike every
+other recursive Event-card design — Informant reaches into an opponent's *public* `InPlayArea`
+card, The End Draws Near into one of the player's *own held* cards — this one's target is
+`GameState.eventDeck`'s top card, whose identity nobody, `legalCommands` included, can know before
+the draw genuinely happens. Bundling it would force the generator to either leak the deck's hidden
+order into an offered command or guess. So the draw now stops at
+`Event.EventCardDrawnForImmediateExecution(player, card)`, parking the card at a new
+`EventCardLocation.DrawnForImmediateExecution(player)`, and a new
+`Command.ResolveDrawnEventCard(player, card, resolutions)` is the only legal way to finish it —
+with three new rejections (`RecursiveEventCardResolutionMustBeResolvedFirst`,
+`NoRecursiveEventCardResolutionPending`, `EventDeckExhausted`) enforcing that precedence. Both the
+new event and the new location carry `EventCardsRevealedToOwner`'s **asymmetric** redaction: the
+drawer sees the identity, every other viewer gets an empty `Optional` and a stripped view entry.
+
+The load-bearing client-side finding was that `ResolveDrawnEventCard` declares the *same*
+`editable: ['eventCardResolution']` aspect as `PlayEventCard`, so it opens the very same resolution
+editor — but five separate places read `PlayEventCard.cards` **directly** to drive that editor
+(`candidateResolutionsFor`, `collapseIsAnEditor`, `collapsedLabel`, `withResolution`,
+`runResolutionEditor` in `ui-console`; `buildResolutionSteps`/`applyResolutionStep` and
+`ResolutionEditor.tsx` here). Rather than special-case a second shape five times and miss the
+sixth, they now all read one new pure core helper, `resolvedCardsOf`. `candidateResolutionsFor`
+also gained a `type` argument, because after this change the same Event card can legitimately be
+offered under **both** `@type`s at once (played from hand, or finishing a draw) and those are
+different offers that must not merge — a silent-wrong-candidates bug, not a crash, so it is pinned
+by its own test on both sides. The per-card collapse guard (`needsResolutionEditor` — the fix for
+the live *"opened a resolution editor for a card that needs none"* defect) had to be extended to
+the new command too, and is regression-tested against it explicitly in
+`ui-console/src/core/commands/eventCardCollapse.test.ts`.
+
+`548e852` bumped **`CATALOG_SCHEMA_VERSION` 35 → 36**, adding `UnitDef.abilities` — a unit's own
+printed, unconditional traits, as opposed to the ones a Combat card or module grants it for one
+skirmish. Non-empty for exactly one base-game unit (Terran's Science Vessel, whose `KEY-BG-040`
+Detector is printed on the Faction Sheet rather than granted by any card). Nothing in this repo
+consumes it; the cost here was purely the wire-mirror catch-up its **required** field forced on
+five unit fixtures — the same class of break the post-Iteration-6 pass hit at schemaVersion 35.
+
+This repo's own surface split across two commits, and the split is itself the point. `c91b814`
+took the two changes that **broke the build** the moment a rebuilt `sc-console/dist` exposed them:
+`commandsArea.ts`'s `EXCLUDED_COMMAND_TYPES` gains `ResolveDrawnEventCard` (its own drift alarm
+demands every `ALL_COMMAND_TYPES` entry be classified or explicitly excluded), and the five unit
+fixtures gain `abilities`. `9671b80` then took the part **no alarm caught, because nothing in it
+fails to compile**: `ConfirmSend.tsx`'s aspect-keyed `editorFor` switch was already routing
+`ResolveDrawnEventCard` into `ResolutionEditor`, i.e. into code that read `PlayEventCard.cards`
+directly and would have found `undefined` on a command carrying a single `card`. Also there:
+`projectView.ts`'s event-cards-in-play filter is an **allowlist**, so the new location was already
+excluded — the comment now records that as deliberate (mid-resolution, not in play) rather than
+leaving a future reader to guess. Closed at **218 files / 5080 tests**, `npm run build` exit 0,
+`npm run lint` silent; `ui-console` went 818 → 830 passing.
+
+The generalizable lesson, and the reason the two commits are worth telling apart: **a stale
+sibling `dist` silences every cross-repo alarm this repo has**, so rebuilding it is itself a form
+of audit — and once the alarms did fire, they caught exactly the two mechanical breaks and none of
+the routing gap, because a wrongly-shaped read of an optional field is a wrong-data bug, not a
+type error. One caveat at the time of writing: `ui-console`'s cross-repo drift alarm
+reads the **sibling checkout's working tree**, and `../rulesEngine` was still 8 commits behind
+`origin/main`, so its three roster tests fail until `git -C ../rulesEngine pull --ff-only` runs.
+The rosters themselves were verified out-of-band against the `70a79f8` manifest — all four checks,
+including per-command field order — so that failure is a stale checkout, not real drift.
+
 ## What this project is
 
 `ui-browser` is a **visual + interaction prototype of the main screen** of a digital

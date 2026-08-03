@@ -43,6 +43,8 @@ function minimalCatalog(): CatalogIndex {
         canTargetFlying: false,
         supportValue: 0,
         assist: false,
+        // schemaVersion 36: always present; `[]` — Marine isn't Terran's Science Vessel.
+        abilities: [],
       },
     ],
     planets: [],

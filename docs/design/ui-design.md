@@ -19,7 +19,7 @@ art. Iteration 1 landed at `main` tip `6aaa215` ("Wave 3: Phase 7 — top bar po
 integration pass"); Iterations 2, 2.1, 3, and 3.1 build on top of it per
 [`../agents/tasks/iteration2/README.md`](../agents/tasks/iteration2/README.md),
 [`../agents/tasks/iteration3/README.md`](../agents/tasks/iteration3/README.md), and
-[`../agents/tasks/iteration3.1/README.md`](../agents/tasks/iteration3.1/README.md). **On top of
+[`../agents/tasks/iteration3.1/README.md`](../agents/tasks/iteration3.1/README.md). On top of
 3.1**, branch `claude/unit-models-faction-colors` (2026-07-21) replaced the placeholder box+count
 unit-group token with real per-race `.obj` unit models painted the owner's color, and switched
 player/token colors from seat-based (`colorIndex`) to faction-based (leader identity derived from
@@ -45,7 +45,25 @@ gesture that cycles the dragged planet among the server's own offered candidates
 cell (never a client-computed angle); and fixed two rendering defects (an invisible half-placed
 z-axis marker, an over-transparent provisional starting-forces token) reported from live play — see
 §14's own account and the closing pass's
-[acceptance report](../agents/tasks/iteration7/acceptance-report.md). This document
+[acceptance report](../agents/tasks/iteration7/acceptance-report.md). **Iteration 8** began as a
+full-screen **combat viewport** prototype (`src/hud/combat/`, all new, client-local exactly as
+`src/hud/build/` once was) — a modal, fixed camera, deterministic slot table, a phase-gated
+six-turn placement flow with a hot seat, staging→skirmish drag-and-drop, units facing each other, a
+card hover/click preview — and then, in the maintainer's own words, *"is now no longer prototype —
+we have left prototype and are now talking about the actual hookup with the live game."* The rest
+of the iteration hooked the same viewport to the real server: a pure projection
+(`src/live/projection/projectBattle.ts`) turns a live `BattleFrame` into the identical store shape
+the prototype already rendered; every arrangement/support/card/resolve/retreat gesture submits a
+real command selected from the server's own `legal` list, never constructed client-side; a resolved
+skirmish's cards and a hidden-but-placed card's presence are reconstructed from the event stream,
+because neither fact can ever appear on a `PlayerView`; and a spinning marker on the map
+(`src/scene/map/BattleAreaMarker.tsx`) opens and reopens the viewport for whichever battle is
+actually current. The mock hot seat and its `TopBar` debug entries remain, for offline/debug use
+only. See [§15](./ui-design/15-combat-viewport.md) for the as-built system;
+[`../agents/tasks/iteration8/README.md`](../agents/tasks/iteration8/README.md) and the sibling
+`iteration9`/`iteration10` task docs hold the iteration's own planning record, which was repeatedly
+revised in place as the live hookup proceeded and is not itself a reliable description of the
+result. This document
 describes what actually exists in `src/`, verified by reading the code — not the original plan. For
 the Iteration-0 plan this was originally built from, see
 [`../agents/tasks/implementation-init/`](../agents/tasks/implementation-init/README.md) (superseded
@@ -134,6 +152,7 @@ The rest of this document lives in [`ui-design/`](./ui-design/), one file per se
 | 12 | [`12-live-map.md`](./ui-design/12-live-map.md) | The hookup-Phase-3 live map (`src/live/`): the wire→UI projection layer, session unification & live mode, the gesture→command bridge, the confirm handoff, live-mode policies on existing surfaces, the import-boundary architecture, tests, and deviations from the plan |
 | 13 | [`13-build-modal.md`](./ui-design/13-build-modal.md) | The build modal (`src/hud/build/`): live build data in the catalog, the coordinated Building + Parking-space modals, the composition/cost data model, 3D model resolution, the cross-portal drag-and-drop, and the asset pipeline additions |
 | 14 | [`14-setup-phase.md`](./ui-design/14-setup-phase.md) | The Setup phase (`src/hud/setup/`, `src/hud/common/staging/`, `src/live/setup*`, `src/scene/map/SetupPlacementLayer.tsx`/`SetupCarriedPiece.tsx`): the ten `SetupStep`s and the legal-set turn signal, the faction picker (and its `CHOOSE_FACTIONS`-timing widening), the step-driven staging area built on the shared `StagingTile` real-asset renderer, candidate-driven planet/base placement ghosts with wheel-rotate cycling, the z-axis two-stage gesture, compose-locally starting forces, and the shared `resolveSceneDropTarget` extraction |
+| 15 | [`15-combat-viewport.md`](./ui-design/15-combat-viewport.md) | The combat viewport (`src/hud/combat/`, live-hooked this iteration): the modal shell and five bands, the fixed camera + deterministic slot table, the two side vocabularies (`CombatBattleSide`/`CombatSide`) and the nine-step phase model, the mock hot seat vs. live-mode read-only store, the live projection (`live/projection/projectBattle.ts`), the event-stream-only battle-result/card-reveal derivations, the map's battle marker, the step-7–9 choosers and retreat handoff, and the import boundary that holds it all together |
 
 Each split file cross-references others by section number (e.g. "§4.4") — the number matches the
 file's own leading digit, so §4.4 is always in `04-map-viewport.md`.

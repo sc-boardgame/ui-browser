@@ -1,0 +1,114 @@
+/*
+ * CombatCloakWithdrawalPrompt.css — the Step-7 cloak-withdrawal handoff's skin (this task).
+ *
+ * Deliberately the SAME anchor `CombatRetreatPrompt.css` uses (`top: calc(var(--combat-header-h) +
+ * 12px)`), rather than a second position: a `SkirmishResolution` (Step 7, this prompt) and a
+ * `Retreat` (Step 9, that one) never coexist (`state/combatTypes.ts`'s own header states why), so
+ * there is never a frame in which both would occupy the same strip at once.
+ *
+ * `position: absolute` and therefore NOT a sixth band (**H7**, same reasoning
+ * `CombatRetreatPrompt.css`'s own header states): `combatSceneLayout.ts`'s camera fit is frozen and
+ * anything taking flex flow space would shrink band 3 and invalidate it.
+ */
+
+.hud-combat__cloak {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--combat-header-h) + 12px);
+  transform: translateX(-50%);
+  z-index: 3;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 260px;
+  max-width: 60vw;
+  background: rgba(18, 22, 28, 0.97);
+  border: 1px solid rgba(240, 168, 96, 0.55);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  padding: 8px 10px;
+}
+
+.hud-combat-cloak__title {
+  margin: 0;
+  color: #f0a860;
+  font: 13px/1.4 system-ui, sans-serif;
+  font-weight: 600;
+  text-align: center;
+}
+
+.hud-combat-cloak__btn {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+  background: rgba(90, 130, 170, 0.35);
+  color: #e8edf2;
+  border: 1px solid rgba(120, 140, 160, 0.4);
+  border-radius: 4px;
+  padding: 8px 12px;
+  font: 12px/1.4 system-ui, sans-serif;
+  cursor: pointer;
+}
+.hud-combat-cloak__btn:hover {
+  background: rgba(90, 130, 170, 0.55);
+}
+
+/* The Decline half — a plain action with no destination, so it earns a visually quieter tint than
+   the withdraw button rather than a second identical-looking primary action. */
+.hud-combat-cloak__decline {
+  background: rgba(120, 120, 130, 0.22);
+  border-color: rgba(140, 140, 150, 0.4);
+}
+.hud-combat-cloak__decline:hover {
+  background: rgba(120, 120, 130, 0.38);
+}
+
+.hud-combat-cloak__hint {
+  margin: 0;
+  color: #9aa6b2;
+  font: 11px/1.4 system-ui, sans-serif;
+  text-align: center;
+}
+
+/* ---------------------------------------------------------------------------------------------
+   The destination-pick bar (this task) — what stands in for the prompt while the board is open.
+   Same skin, same anchor, same H7 discipline as `.hud-combat__cloak` above, and the same two
+   deliberate departures `CombatRetreatPrompt.css`'s own pick-bar section states: `visibility:
+   visible` belt-and-braces, and `pointer-events: auto` LOAD-BEARING (it carves Cancel back out of
+   `.hud-combat-modal--picking`'s `pointer-events: none`, which the shared hide mechanism applies to
+   the whole modal panel regardless of which pick armed it). */
+
+.hud-combat__cloak-pick {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--combat-header-h) + 12px);
+  transform: translateX(-50%);
+  z-index: 6;
+  visibility: visible;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 260px;
+  max-width: 60vw;
+  background: rgba(18, 22, 28, 0.97);
+  border: 1px solid rgba(58, 208, 176, 0.55);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  padding: 8px 10px;
+}
+
+/* The destination decals on the board are `DROP_HIGHLIGHT_COLOR` (`sceneConstants.ts`, #3ad0b0);
+   the bar's border above and this button's tint quote it, matching `.hud-combat-retreat-pick__cancel`'s
+   own reasoning one flow over. */
+.hud-combat-cloak-pick__cancel {
+  background: rgba(58, 208, 176, 0.18);
+  border-color: rgba(58, 208, 176, 0.45);
+}
+.hud-combat-cloak-pick__cancel:hover {
+  background: rgba(58, 208, 176, 0.32);
+}

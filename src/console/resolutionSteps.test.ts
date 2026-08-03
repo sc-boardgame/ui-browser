@@ -8,6 +8,7 @@ import type {
   EventCardResolution,
   PlayEventCard,
   PlayerView,
+  ResolveDrawnEventCard,
 } from 'sc-console/core'
 import { buildResolutionSteps, applyResolutionStep } from './resolutionSteps'
 
@@ -82,6 +83,15 @@ function playEventCard(cards: number[], resolutions: { key: number; value: Event
 /** A `PlayEventCard` candidate offering `resolution` for `card` among `cards`. */
 function candidateFor(cards: number[], card: number, resolution: EventCardResolution): Command {
   return playEventCard(cards, [{ key: card, value: resolution }])
+}
+
+/** Accelerated Progress's continuation command (rulesEngine cf028d6): ONE `card`, not a batch. */
+function resolveDrawn(card: number, resolutions: { key: number; value: EventCardResolution }[] = []): ResolveDrawnEventCard {
+  return { '@type': 'ResolveDrawnEventCard', player: 'player1', card, resolutions }
+}
+
+function drawnCandidateFor(card: number, resolution: EventCardResolution): Command {
+  return resolveDrawn(card, [{ key: card, value: resolution }])
 }
 
 describe('buildResolutionSteps', () => {
@@ -159,6 +169,60 @@ describe('buildResolutionSteps', () => {
   })
 })
 
+// ── ResolveDrawnEventCard (rulesEngine cf028d6) ───────────────────────────────
+// Accelerated Progress no longer resolves its own draw inside the `PlayEventCard` that triggered
+// it: the engine parks the drawn card at `EventCardLocation.DrawnForImmediateExecution` and only
+// `ResolveDrawnEventCard` can finish it. It declares the SAME `editable: ['eventCardResolution']`
+// aspect, so `ConfirmSend.tsx`'s aspect-keyed `editorFor` switch routes it to this same editor —
+// which means these functions must read its single-`card` shape, not just `PlayEventCard.cards`.
+describe('buildResolutionSteps — ResolveDrawnEventCard', () => {
+  it('builds one step from the single `card`, with its offered candidates', () => {
+    const catalog = makeCatalog([eventCardDef(1, [{ kind: 'DestroysTransportsOnChosenRoute' }])])
+    const cmd = resolveDrawn(1)
+    const candidates = [
+      drawnCandidateFor(1, { '@kind': 'ChooseRouteChoice', route: 3 }),
+      drawnCandidateFor(1, { '@kind': 'ChooseRouteChoice', route: 4 }),
+    ]
+    const steps = buildResolutionSteps(cmd, candidates, makeView([]), catalog)
+    expect(steps).toHaveLength(1)
+    expect(steps[0]!.card).toBe(1)
+    expect(steps[0]!.models[0]!.kind).toBe('chooseRoute')
+    expect(steps[0]!.candidates).toHaveLength(2)
+  })
+
+  it('skips a drawn card whose effect needs no resolution', () => {
+    const catalog = makeCatalog([eventCardDef(1, [])])
+    const cmd = resolveDrawn(1)
+    expect(buildResolutionSteps(cmd, [cmd], makeView([]), catalog)).toEqual([])
+  })
+
+  // The same Event card can be legally offered under BOTH @types at once — played from hand, or
+  // finishing a draw. Those are different offers; merging them would show the player candidates
+  // the server never offered for the command he is actually composing.
+  it('never picks up a PlayEventCard candidate for the same card', () => {
+    const catalog = makeCatalog([eventCardDef(1, [{ kind: 'DestroysTransportsOnChosenRoute' }])])
+    const cmd = resolveDrawn(1)
+    const candidates = [
+      candidateFor([1], 1, { '@kind': 'ChooseRouteChoice', route: 3 }),
+      drawnCandidateFor(1, { '@kind': 'ChooseRouteChoice', route: 9 }),
+    ]
+    const steps = buildResolutionSteps(cmd, candidates, makeView([]), catalog)
+    expect(steps[0]!.candidates).toEqual([{ '@kind': 'ChooseRouteChoice', route: 9 }])
+  })
+
+  it('applyResolutionStep keeps the ResolveDrawnEventCard shape — @type and `card` survive', () => {
+    const catalog = makeCatalog([eventCardDef(1, [{ kind: 'DestroysTransportsOnChosenRoute' }])])
+    const cmd = resolveDrawn(1)
+    const candidates = [drawnCandidateFor(1, { '@kind': 'ChooseRouteChoice', route: 3 })]
+    const steps = buildResolutionSteps(cmd, candidates, makeView([]), catalog)
+    const next = applyResolutionStep(cmd, 1, steps[0]!.models[0]!, { kind: 'chooseRoute', route: 7 })
+    expect(next['@type']).toBe('ResolveDrawnEventCard')
+    expect(next.card).toBe(1)
+    expect(next.resolutions).toEqual([{ key: 1, value: { '@kind': 'ChooseRouteChoice', route: 7 } }])
+    expect(cmd.resolutions).toEqual([])
+  })
+})
+
 // ── redaction ─────────────────────────────────────────────────────────────────
 // `ResolutionEditor.tsx` renders `labelEventCardForViewer(step.card, view, catalog)` for its
 // "resolving <card> (N of M)" step header — the ONE place this stream labels an event card by its
@@ -179,6 +243,18 @@ describe('event-card redaction (labelEventCardForViewer, the exact call Resoluti
     const view = makeView([{ id: 99, location: { '@kind': 'Revealed', player: 'player1' } }], 'player1')
     const label = labelEventCardForViewer(99, view, catalog)
     expect(label).toContain('Surprise Assault')
+  })
+
+  // `DrawnForImmediateExecution` (rulesEngine cf028d6) has `Revealed`'s visibility, not
+  // `DrawnUnread`'s: the owner drew it himself and already knows it, and the engine strips it from
+  // every other viewer's `PlayerView` outright. So it must be NAMED here — hiding it would leave
+  // the editor's own "resolving <card>" header unable to say what is being resolved.
+  it('does name a DrawnForImmediateExecution card to its owner', () => {
+    const view = makeView(
+      [{ id: 99, location: { '@kind': 'DrawnForImmediateExecution', player: 'player1' } }],
+      'player1',
+    )
+    expect(labelEventCardForViewer(99, view, catalog)).toContain('Surprise Assault')
   })
 
   it('a chooseOpponentsEventCard candidate referencing a DrawnUnread card still redacts its label', () => {

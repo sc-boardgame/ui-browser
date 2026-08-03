@@ -19,9 +19,22 @@
      could not be reopened while the (non-dismissible) picker was up, the one HUD element that
      covers the whole viewport for the whole duration of a step. Raised to `--z-hud-pop` (40) —
      the SAME tier `.console-panel` below already uses — so the toggle stays reachable above the
-     picker exactly as the panel it opens already does; nothing else currently paints between 10
-     and 40 at this screen edge, so this cannot newly cover anything that used to show through. */
-  z-index: var(--z-hud-pop);
+     picker exactly as the panel it opens already does.
+     [iteration8 part one, live smoke defect — CORRECTION to docs/agents/tasks/iteration8/
+     02-viewport-shell-and-layout.md §5] `--z-hud-pop` stopped being high enough the moment
+     `<CombatViewport>` shipped: its `.hud-combat-modal` sits at `--z-pop-raised` (45, doc 02 §5)
+     specifically to float over every ordinary `--z-hud-pop` (40) resident — which this toggle and
+     `.console-panel` below are, so combat covered both and the dev/live console became completely
+     unreachable while combat was open (live smoke run, `/tmp/smoke8-shots/30-console-panel-plus-
+     combat.png`). Doc 02 §5 named `<ConfirmModal>` and `<LiveHud>`'s toasts as the two things that
+     must float above combat but never accounted for the console panel, which doc 07 §7 step 14's
+     acceptance script separately — and correctly — requires to stay visible. Bumped one tier above
+     combat's own (`--z-pop-raised` + 1 = 46): still comfortably below `--z-pop-blocking` (50, so a
+     destructive `<ConfirmModal>` still dominates the console exactly as before) and the toast layer
+     (60), so only the ordering relative to combat changes. `src/console/**` is out of scope for
+     this iteration (doc 08 §3); this two-rule, single-property edit is the sanctioned exception —
+     see the CORRECTION block in doc 02 §5 itself for the full reasoning. */
+  z-index: calc(var(--z-pop-raised) + 1);
   pointer-events: auto;
   display: flex;
   align-items: center;
@@ -54,7 +67,9 @@
   right: var(--hud-gap);
   width: var(--console-panel-w);
   height: var(--console-panel-h);
-  z-index: var(--z-hud-pop);
+  /* Matches `.console-toggle`'s tier above — see that rule's comment (iteration8 part one CORRECTION)
+     for why this moved off the ordinary `--z-hud-pop` baseline. */
+  z-index: calc(var(--z-pop-raised) + 1);
   pointer-events: auto;
   display: flex;
   flex-direction: column;

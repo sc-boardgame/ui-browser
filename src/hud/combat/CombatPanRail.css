@@ -1,0 +1,41 @@
+/*
+ * CombatPanRail.css — the x-axis pan's DOM rail (doc 03 §5.2).
+ *
+ * Milestone B.3. Lives in `.hud-combat__pan-gutter` (`CombatViewport.css`, B.1), which already sizes
+ * and centres the gutter itself; this file owns only the rail's own two elements.
+ */
+
+.hud-combat-pan-rail {
+  width: min(320px, 60vw);
+  padding-bottom: 10px;
+}
+
+.hud-combat-pan-rail__track {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.hud-combat-pan-rail__thumb {
+  position: absolute;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid rgba(0, 0, 0, 0.35);
+  transform: translate(-50%, -50%);
+  cursor: grab;
+  touch-action: none;
+}
+
+.hud-combat-pan-rail__thumb:active {
+  cursor: grabbing;
+}
+
+.hud-combat-pan-rail__thumb:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}

@@ -67,6 +67,8 @@ import type {
   UnitId,
   UseIndustrialStrategy,
   UseRecall,
+  WithdrawCloakedUnit,
+  DeclineCloakWithdrawal,
 } from 'sc-console/core'
 import type { ProjectionIndex } from './projection/projectView'
 import { engineToUiPlanetId, uiToEnginePlanetId } from './projection/planetIdMap'
@@ -1231,4 +1233,1022 @@ export function matchPlaceZAxisRouteMinor(
       SIDE_TO_DIR[c.minorEnd.side] === gesture.minor.direction,
   )
   return match(candidates)
+}
+
+// ── Battle: the eleven turn-1/2/3/4/5/6 commands (Iteration 9, milestone A.2, doc 01 §B) ─────
+//
+// APPEND-ONLY section, per this file's own top-of-file rule and doc 02 §4.1's collision map: this
+// milestone owns the whole remainder of `commandBridge.ts`'s battle surface, so nothing above this
+// line is touched by it. Own import line, immediately below.
+//
+// **The one rule this section exists to prove (doc 02's A.2 acceptance row).** Every matcher below
+// SELECTS an entry already sitting in the server-offered `legal` array — none of them ASSEMBLES a
+// `Command`. Every predicate reads existing fields off `c` and existing fields off the gesture;
+// nothing is constructed. `commandBridge.test.ts`'s battle `describe` blocks assert this
+// STRUCTURALLY: `toBe`, never `toEqual`, on the returned candidate — it must be the exact SAME
+// object reference already present in `legal`, not merely a deep-equal lookalike a matcher could
+// have hand-built. A deep-equality assertion would pass for a constructed lookalike; `toBe` is the
+// only assertion that actually distinguishes "selected" from "constructed".
+//
+// **Two engine facts, re-measured against `rulesEngine` HEAD (`main`) before writing a single
+// filter below** — doc 01 §B.5 / §C.5 cite them; both are re-verified here rather than trusted:
+//
+// 1. **`PlaceStandardCard`/`PlaceReinforcementCard` are legal in TWO contexts, not one.**
+//    `BattleDecider.currentCardPlacementContext` (`BattleDecider.java:2661-2697`) admits both the
+//    ordinary `PLACE_COMBAT_CARDS`-step path (`:2669-2677`, gated on `frame.awaiting`) AND a second
+//    path entered from `RESOLVE_SKIRMISHES` when `frame.resolvingSkirmish().isPresent()` and the
+//    acting side is in `pending.awaitingCancelReplacement()` (`:2680-2690` — the
+//    Hallucination/Cancel-replacement flow). `matchPlaceCombatCard` below is therefore keyed ONLY
+//    on `(skirmishIndex, card)` — never on `step` — which is what makes it correct in BOTH
+//    contexts without needing to know which one `legal` is currently offering the command from. A
+//    matcher keyed on step alone (the mistake doc 01 §B.5 names) would silently go blind the moment
+//    a Cancel replacement opened during step 7.
+// 2. **`BattleDecider.decideResolveSkirmish` refuses outright while a resolution is pending** —
+//    `frame.resolvingSkirmish().isPresent()` ⇒ `Rejection.SkirmishResolutionPending`
+//    (`BattleDecider.java:1188-1190`). `matchResolveSkirmish` below does nothing special for this:
+//    it is a plain presence filter over `legal`, and while a decision is pending the server simply
+//    never offers a `ResolveSkirmish` for that row, so the filter naturally returns zero candidates
+//    — no `pending`-aware branch was written, and none was needed. Driving a pending decision to
+//    completion is E-milestone territory (doc 01 §C.5's stall), not this one's; this matcher must
+//    not — and does not — assume the stall can't happen.
+//
+// **`needsConfirm`.** None of the eleven in-scope command types declares an `editable` aspect in
+// `COMMAND_SPECS` (verified directly against `../ui-console/src/core/commands/catalogOfCommands.ts`
+// while writing this section — every `Combat` entry there carries `groupBy` and no `editable` key).
+// Every matcher's `needsConfirm` is therefore honestly `false`, computed the same way `match()`
+// computes it for every other matcher in this file — never hard-coded. The
+// `describe('commandTypeNeedsConfirm — the eleven in-scope battle types')` block below is a
+// TRIPWIRE, not a tautology: it calls `commandTypeNeedsConfirm` directly against `COMMAND_SPECS`
+// for all eleven types, so if `COMMAND_SPECS` ever grows an `editable` aspect for one of them (an
+// upstream `catalogOfCommands.ts` change, e.g. a future payment-bearing combat command), that one
+// assertion flips to `true` and fails loudly — instead of the confirm mailbox silently never
+// opening for a command that now needs it.
+//
+// **`matchPairSkirmish`/`matchAssignSupport`/`matchUnassignSupport` take `index: ProjectionIndex`,
+// exactly like doc 01 §B.3 sketches.** The client-local gestures they answer (the pairing draft
+// store, a support drag) name units the way the rest of the combat UI does — by `CombatUnit.id`,
+// the opaque `bu-${owner}|${type}|${index}` string `projectBattle.ts`'s `combatUnitId` produces —
+// never by the wire `UnitId` record a `Command` actually needs. `ProjectionIndex.battle` (milestone
+// **A.1**, `projectView.ts`) is exactly the bridge: `index.battle?.unitIdByCombatUnitId.get(id)`
+// resolves one opaque string back to its wire `UnitId`, the same "id space translation via an
+// index map" shape `matchUnitDrop`'s `index.unitsByGroup` and `matchPlaceOrder`'s
+// `index.planetIdMap.toEngine` already use above. **The id is never parsed** —
+// `projectBattle.ts`'s own header calls that out by name, and `combatUnitId`'s format is
+// deliberately not re-derived here; an unresolvable id (unknown to `index.battle`, or no battle
+// projected at all — `index.battle` is `undefined` outside a `BattleFrame`) degrades to **zero
+// candidates**, this file's standing "an incomplete precondition means found nothing, never a
+// throw" rule (`safeTopFrame`'s doc comment above states the same rule for a different guard).
+import type {
+  AssignSupport,
+  CardId,
+  CombatCardSlot,
+  ConfirmArrangement,
+  ConfirmCardPlacement,
+  ConfirmSupport,
+  PairSkirmish,
+  PlaceReinforcementCard,
+  PlaceStandardCard,
+  ResolveSkirmish,
+  UnassignSupport,
+  UnpairSkirmish,
+  UnplaceCombatCard,
+} from 'sc-console/core'
+import type { CombatBattleStep } from '../state/combatTypes'
+
+/**
+ * A completed front-line pairing (both halves of a row filled in the client-local draft store,
+ * doc 01 §B.3) → the legal `PairSkirmish` naming exactly those two units, if any. `gesture`'s two
+ * fields are opaque `CombatUnit.id` strings (the draft store's own `string | null` rows), resolved
+ * to wire `UnitId`s via `index.battle?.unitIdByCombatUnitId` — see this section's header for why
+ * that resolution belongs here rather than at the call site. `idKey` then gives the composite
+ * `UnitId` equality every other identity matcher in this file already uses.
+ *
+ * Either id failing to resolve (unknown to the index, or no battle projected) degrades to zero
+ * candidates. Zero candidates is ALSO a real, expected outcome when both resolve fine (doc 01
+ * §B.3's own note) — the user aimed two units the server will not pair (e.g. one is an Assist
+ * unit, or already front-line) — this matcher cannot and does not distinguish the two cases, and
+ * does not need to: either way, there is nothing legal to submit.
+ */
+export function matchPairSkirmish(
+  legal: readonly Command[],
+  index: ProjectionIndex,
+  gesture: { attackerUnit: string; defenderUnit: string },
+): GestureMatch {
+  const attacker = index.battle?.unitIdByCombatUnitId.get(gesture.attackerUnit)
+  const defender = index.battle?.unitIdByCombatUnitId.get(gesture.defenderUnit)
+  if (!attacker || !defender) return match([])
+  const attackerKey = idKey(attacker)
+  const defenderKey = idKey(defender)
+  const candidates = legal.filter(
+    (c): c is PairSkirmish =>
+      c['@type'] === 'PairSkirmish' &&
+      idKey(c.attackerUnit) === attackerKey &&
+      idKey(c.defenderUnit) === defenderKey,
+  )
+  return match(candidates)
+}
+
+/**
+ * Dragging a placed front-line unit back out of its row → the legal `UnpairSkirmish` for that row,
+ * if any. `gesture.skirmishIndex` here must name a REAL row that already has a `Skirmish` (doc 01
+ * §A.4) — a padded, still-empty row has no `PairSkirmish` behind it yet, so it can never have an
+ * `UnpairSkirmish` either; this matcher does not special-case that, because `legal` already won't
+ * contain one.
+ */
+export function matchUnpairSkirmish(
+  legal: readonly Command[],
+  gesture: { skirmishIndex: number },
+): GestureMatch {
+  const candidates = legal.filter(
+    (c): c is UnpairSkirmish => c['@type'] === 'UnpairSkirmish' && c.skirmishIndex === gesture.skirmishIndex,
+  )
+  return match(candidates)
+}
+
+/** Dropping a staged unit onto a skirmish's support slot → the legal `AssignSupport` naming that
+ *  unit and that row, if any. `gesture.supportingUnit` is the dragged `CombatUnit`'s opaque id,
+ *  resolved via `index.battle?.unitIdByCombatUnitId` — see this section's header. An unresolvable
+ *  id degrades to zero candidates, the same as `matchPairSkirmish`. */
+export function matchAssignSupport(
+  legal: readonly Command[],
+  index: ProjectionIndex,
+  gesture: { supportingUnit: string; skirmishIndex: number },
+): GestureMatch {
+  const unit = index.battle?.unitIdByCombatUnitId.get(gesture.supportingUnit)
+  if (!unit) return match([])
+  const key = idKey(unit)
+  const candidates = legal.filter(
+    (c): c is AssignSupport =>
+      c['@type'] === 'AssignSupport' && idKey(c.supportingUnit) === key && c.skirmishIndex === gesture.skirmishIndex,
+  )
+  return match(candidates)
+}
+
+/** Dragging a supporter back to the staging area → the legal `UnassignSupport` naming that unit, if
+ *  any. Same `index.battle?.unitIdByCombatUnitId` resolution as `matchAssignSupport`.
+ *  `UnassignSupport` carries no `skirmishIndex` (`Command.java:646` — only `supportingUnit`), so
+ *  unlike `matchAssignSupport` this is identity-only, and cannot itself distinguish which row the
+ *  unit was supporting; nothing here needs to. */
+export function matchUnassignSupport(
+  legal: readonly Command[],
+  index: ProjectionIndex,
+  gesture: { supportingUnit: string },
+): GestureMatch {
+  const unit = index.battle?.unitIdByCombatUnitId.get(gesture.supportingUnit)
+  if (!unit) return match([])
+  const key = idKey(unit)
+  const candidates = legal.filter(
+    (c): c is UnassignSupport => c['@type'] === 'UnassignSupport' && idKey(c.supportingUnit) === key,
+  )
+  return match(candidates)
+}
+
+/**
+ * A hand-card drop on a skirmish row's inner (`STANDARD`) or outer (`REINFORCEMENT`) slot → the
+ * matching legal `PlaceStandardCard`/`PlaceReinforcementCard`, if any (doc 01 §B.2's two card
+ * gestures, one matcher — the `matchPurchaseBuildingOrModule` discriminated-gesture shape above,
+ * not the `UNIT_DROP_MATCHERS` union-of-several-matchers shape: exactly one of the two branches can
+ * ever contribute, since `gesture.slot` picks the `@type` up front).
+ *
+ * Deliberately **not gated on `step`** — see this section's header, fact 1: the same
+ * `(skirmishIndex, card)` filter is correct whether `legal` is offering the command from the
+ * ordinary `PLACE_COMBAT_CARDS` path or from a step-7 Cancel-replacement, because in both cases the
+ * server is the one deciding whether to offer it at all.
+ */
+export function matchPlaceCombatCard(
+  legal: readonly Command[],
+  gesture: { skirmishIndex: number; card: CardId; slot: CombatCardSlot },
+): GestureMatch {
+  const standard = legal.filter(
+    (c): c is PlaceStandardCard =>
+      gesture.slot === 'STANDARD' &&
+      c['@type'] === 'PlaceStandardCard' &&
+      c.skirmishIndex === gesture.skirmishIndex &&
+      c.card === gesture.card,
+  )
+  const reinforcement = legal.filter(
+    (c): c is PlaceReinforcementCard =>
+      gesture.slot === 'REINFORCEMENT' &&
+      c['@type'] === 'PlaceReinforcementCard' &&
+      c.skirmishIndex === gesture.skirmishIndex &&
+      c.card === gesture.card,
+  )
+  // Disjoint by @type and by the `gesture.slot` guard inside each filter — never more than one of
+  // the two arrays is non-empty, so concatenation needs no de-duplication (doc 01 §B.2's own note).
+  return match([...standard, ...reinforcement])
+}
+
+/** Dragging a placed card back to hand → the legal `UnplaceCombatCard` naming that row and slot, if
+ *  any. `slot` is the wire `CombatCardSlot` itself — the same enum `matchPlaceCombatCard`'s gesture
+ *  and `UnplaceCombatCard.slot` both already speak, so no translation happens here either. */
+export function matchUnplaceCombatCard(
+  legal: readonly Command[],
+  gesture: { skirmishIndex: number; slot: CombatCardSlot },
+): GestureMatch {
+  const candidates = legal.filter(
+    (c): c is UnplaceCombatCard =>
+      c['@type'] === 'UnplaceCombatCard' && c.skirmishIndex === gesture.skirmishIndex && c.slot === gesture.slot,
+  )
+  return match(candidates)
+}
+
+/** Which `Confirm*` type is the one this file's three battle-Confirm steps can ever mean — the
+ *  three steps are mutually exclusive by construction (only one `BattleFrame.step` is ever current),
+ *  so this is a lookup, not a rule. */
+const CONFIRM_TYPE_BY_STEP: Partial<
+  Record<CombatBattleStep, 'ConfirmArrangement' | 'ConfirmSupport' | 'ConfirmCardPlacement'>
+> = {
+  ESTABLISH_SKIRMISHES: 'ConfirmArrangement',
+  ASSIGN_SUPPORT: 'ConfirmSupport',
+  PLACE_COMBAT_CARDS: 'ConfirmCardPlacement',
+}
+
+/**
+ * The Confirm button, rendered at one of the three arrangement/support/card-placement steps → the
+ * legal `Confirm*` for THAT step, if any (doc 01 §B.2's three Confirm rows, one matcher — mirrors
+ * `matchDeclineBase`'s presence-only shape, parameterised by step). `step` is read from the
+ * projected `CombatState` the caller already has; it is used only to pick which of the three
+ * `@type`s to look for in `legal`, never to decide whether the command is allowed — that is `legal`
+ * membership alone, exactly like every other matcher in this file. Passing the step this way is a
+ * defensive narrowing, not a legality re-derivation: it stops a `legal` snapshot from one step (a
+ * reseed race, a stale draft) from letting a Confirm meant for a DIFFERENT step slip through, while
+ * the actual "is it allowed" answer stays entirely `legal`'s. A step outside the three (e.g.
+ * `RESOLVE_SKIRMISHES`) yields zero candidates — there is no Confirm button at those steps to call
+ * this from in the first place.
+ */
+export function matchBattleConfirm(legal: readonly Command[], step: CombatBattleStep): GestureMatch {
+  const type = CONFIRM_TYPE_BY_STEP[step]
+  if (type === undefined) return match([])
+  const candidates = legal.filter(
+    (c): c is ConfirmArrangement | ConfirmSupport | ConfirmCardPlacement => c['@type'] === type,
+  )
+  return match(candidates)
+}
+
+/** Clicking an unresolved skirmish row during `RESOLVE_SKIRMISHES` → the legal `ResolveSkirmish`
+ *  for that row, if any. See this section's header, fact 2: no branch here checks for a pending
+ *  decision — while one is pending the server simply omits the command from `legal`, and this plain
+ *  presence filter degrades to zero candidates on its own. */
+export function matchResolveSkirmish(
+  legal: readonly Command[],
+  gesture: { skirmishIndex: number },
+): GestureMatch {
+  const candidates = legal.filter(
+    (c): c is ResolveSkirmish => c['@type'] === 'ResolveSkirmish' && c.skirmishIndex === gesture.skirmishIndex,
+  )
+  return match(candidates)
+}
+
+// ── Battle: step 2's Pass, and the stall allowlist (Iteration 10, milestones S.2/S.4) ─────────
+//
+// APPEND-ONLY section, per this file's own top-of-file rule: nothing above this line is touched,
+// including the Iteration-9 battle section immediately above (a different iteration's milestone).
+// Own import line, immediately below.
+//
+// **Two things live here, for one reason: both are pure reads of the server-offered `legal` set.**
+//
+//  1. `matchPassStartOfBattleAbilities` — the twelfth battle matcher, and the one without which a
+//     battle cannot start at all (see the measured note below).
+//  2. `undrivenBattleCommands` — the stall signal: *"of the things the server already said are
+//     legal, which do I have no button for."* A set difference over server output, exactly the
+//     operation `commandsArea.ts`'s `EXCLUDED_COMMAND_TYPES` already performs one surface over,
+//     with its own drift alarm, for the same reason. It asks nothing about `pending`, `awaiting`,
+//     `triggeredSplash` or `step` — and must not, see the box below.
+//
+// ### ⚠⚠ MEASURED (re-verified against `rulesEngine` HEAD before writing this section, file:line)
+//
+// **Every battle needs two explicit `PassStartOfBattleAbilities` before anything this viewport
+// renders is reachable — and the engine's own Javadoc says otherwise.**
+//
+//  - `BattleDecider.battleInitEvents` (`BattleDecider.java:99-112`) ends with
+//    `BattleStepAdvanced(START_OF_BATTLE_ABILITIES)` + `BattleSideAwaited(order, ATTACKER)`, then
+//    stops. That is where a battle begins.
+//  - `closeStartOfBattleTurn` (`:394-405`) hands `awaiting` to the **DEFENDER** when the attacker
+//    acts (`side == ATTACKER` ⇒ `BattleSideAwaited(DEFENDER)`, `:398`); only on the defender's own
+//    act does it emit `BattleStepAdvanced(DRAW_COMBAT_CARDS)` and the draws (`:401-404`). **So the
+//    order is fixed: attacker first, then defender — never both at once, never either order.**
+//  - `decidePassStartOfBattleAbilities` (`:236-246`) is a `currentAwaitedStep(...,
+//    START_OF_BATTLE_ABILITIES, BTL_BG_030)` guard and nothing else, and that guard refuses anyone
+//    who is not `frame.awaiting()`'s side (`:2637-2639`, `Rejection.NotYourTurn`). So exactly one
+//    seat may pass at a time, and `frame.awaiting` — freshly set on both emissions above — names
+//    it.
+//  - `drawCombatCardsForBattle`'s own Javadoc (`:442-446`, the claim itself on `:445`) says it is
+//    *"shared by `battleInitEvents`'s auto-skip call site and `closeStartOfBattleTurn`'s
+//    interactive one"*. **`grep -rn drawCombatCardsForBattle src/main/java` returns exactly one
+//    CALL — `BattleDecider.java:403`, inside `closeStartOfBattleTurn` — plus the declaration
+//    (`:454`) and two unrelated Javadoc references in `EventCardEffect.java`.** There is no
+//    auto-skip; `battleInitEvents` does not call it. `autoTransition` (`:506-517`) has arms for
+//    steps 7, 8 and 9 only. `legalPassStartOfBattleAbilities` (`LegalCommandGenerator.java:1011`,
+//    wired `:133`) is what makes the command available, gated on `openAwaitedBattleFrame`.
+//
+// ### ⚠⚠ Why the stall signal is `legal`, and NOT `pending`
+//
+// Three of the five ways a battle stalls have `frame.pending === null`: the step-8 splash wait
+// (`BattleQuery.nextSplashEntry`, and `autoTransitionSplash` returning `List.of()` — *"a real
+// decision is owed"* — `BattleDecider.java:528-539`), `frame.pendingAdaptiveDraw`, and steps 2/3
+// (`frame.awaiting`). A banner keyed on a `pendingDecision` boolean reads *"nothing pending"*
+// throughout a step-8 stall, which is the exact blank-bar defect this section exists to remove.
+// Keying on `legal` is complete by construction across all five, because every one of them is
+// ultimately *"a command is legal and nobody pressed it"* — and it degrades in the safe direction:
+// a command type nobody has taught this viewport about surfaces as a named row in the banner rather
+// than as silence.
+//
+// **This is not a rulebook.** Nothing below decides whether a command is legal, whose turn it is,
+// or what is owed; it reads what the server already offered and reports which of those offers this
+// viewport has no gesture for. The allowlists are hand-maintained on purpose (the
+// `COMMANDS_AREA_TIERS` precedent) and drift-alarmed in `commandBridge.test.ts`.
+import type { PassStartOfBattleAbilities } from 'sc-console/core'
+import { COMMANDS_AREA_TIERS, EXCLUDED_COMMAND_TYPES } from './commandsArea'
+
+/**
+ * The legal `PassStartOfBattleAbilities` for this seat, if any — step 2's whole affordance.
+ *
+ * Presence-only, the `matchPassBuildStep`/`matchDeclineBase` shape: the command carries only the
+ * injected `player` and the `order` (`commands.ts:322-324` — no other field), and at most one
+ * `BattleFrame` is ever open, so there is nothing to key on and nothing to translate. `>1` is
+ * defensive, not expected.
+ *
+ * **Whose pass it is** is never derived here. `legal` holding one means it is this seat's; `legal`
+ * holding none means it is not (either the other side is awaited, or step 2 is over) — the same
+ * "no candidates and not your turn are honestly indistinguishable from the client" rule every
+ * other presence check in this file follows. The bar's *"waiting for the Attacker"* line reads
+ * `BattleFrame.awaiting` instead, which is server state and is FRESH at step 2 (both emissions,
+ * `BattleDecider.java:110` and `:398`, set it) — unlike the two steps `combatModel.ts`'s own header
+ * warns is stale.
+ */
+export function matchPassStartOfBattleAbilities(legal: readonly Command[]): GestureMatch {
+  return match(
+    legal.filter(
+      (c): c is PassStartOfBattleAbilities => c['@type'] === 'PassStartOfBattleAbilities',
+    ),
+  )
+}
+
+/**
+ * The battle command `@type`s **this viewport can itself issue**. Hand-maintained, drift-alarmed
+ * (see {@link CONSOLE_ONLY_BATTLE_COMMANDS} and `commandBridge.test.ts`'s alarm) — an allowlist,
+ * never a derivation from `COMMAND_SPECS.phase` (`commandsArea.ts`'s §1 records why that field
+ * misclassifies: `UseRecall` declares `phase: 'combat'` and is genuinely `MobilizeFrame`-gated).
+ *
+ * Eleven of the twelve are Iteration 9's A.4 submits (`liveGestures.ts`'s combat section); the
+ * twelfth is {@link matchPassStartOfBattleAbilities}'s own, added by this milestone.
+ */
+export const VIEWPORT_DRIVEN_BATTLE_COMMANDS: ReadonlySet<string> = new Set([
+  // Step 2 — the Pass button in `CombatCommands.tsx` (this milestone).
+  'PassStartOfBattleAbilities',
+  // Turn 1 — the front-line pairing drag + its Confirm.
+  'PairSkirmish',
+  'UnpairSkirmish',
+  'ConfirmArrangement',
+  // Turns 2/3 — the support drag + its Confirm.
+  'AssignSupport',
+  'UnassignSupport',
+  'ConfirmSupport',
+  // Turns 4/5 — the card drag + its Confirm.
+  'PlaceStandardCard',
+  'PlaceReinforcementCard',
+  'UnplaceCombatCard',
+  'ConfirmCardPlacement',
+  // Turn 6 — the row click.
+  'ResolveSkirmish',
+  // Steps 7 — the two in-scene unit choosers (Iteration 10, C.1/C.2/C.3). Both ask "pick one of
+  // your own units" and every candidate they can name is a front-line or supporting unit of the
+  // resolving skirmish, i.e. always rendered at a `combatSlots()` position — which is why these two
+  // moved here while `ChooseSplashCasualty` (battle-scoped, can name a STAGED unit) deliberately
+  // did not. See this file's step-7/8 chooser section header, CORRECTION item 2, for the full
+  // argument and for what C.5 must change here.
+  'ChooseSkirmishTarget',
+  'ChooseEndOfDestroyUnitsCasualty',
+  // Step 9 — the retreat, MOVED here from `CONSOLE_ONLY_BATTLE_COMMANDS` by Iteration 10's R.1.
+  //
+  // It used to be the one entry in that table whose `where` was `'map'`, on the measured grounds
+  // that a retreat's destination is chosen spatially on the map and the viewport occludes the map.
+  // The occlusion is real and unchanged; what changed is that the viewport now asks the WHERE
+  // question itself, from `legal`, through {@link matchRetreatDestinations} + the shipped
+  // `CommandChooser` + the shipped `live/hud/RetreatPicker.tsx` (see that matcher's own section
+  // header, and `CombatRetreatPrompt.tsx`). The map drag is untouched and still works.
+  //
+  // ⚠ The move is not cosmetic. This table and the stall banner are the SAME surface: both render
+  // only inside the open viewport. Leaving `Retreat` in the console-only table would have printed
+  // *"retreat units out of the contested area — use the map"* directly beside a working in-viewport
+  // button, i.e. an instruction to leave for a surface that is no longer needed. The two render
+  // under exactly the same condition (`legal` holds a `Retreat` for this seat), so there is no
+  // window in which neither exists.
+  'Retreat',
+  // Step 7's cloak-withdrawal pair, MOVED here from `CONSOLE_ONLY_BATTLE_COMMANDS` (this task).
+  //
+  // `CombatChoiceOverlay.tsx`'s header is still correct that this is NOT a unit chooser — the
+  // victim is named by the SERVER (`pending.awaitingCloakWithdrawal`'s map value) and the player
+  // picks a destination AREA, or declines. That is the same shape `Retreat` has (a place, chosen on
+  // the map), and `WithdrawCloakedUnit`'s own destination search is a same-planet special case of
+  // exactly the search `legalRetreats` runs (`LegalCommandGenerator.legalWithdrawCloakedUnits:
+  // 1384-1409` tries every area index of `frame.planet()` and keeps the ones `decide` accepts — "the
+  // same small enumerable pool, let decide filter shape legalRetreats already uses", in that
+  // method's own doc comment). The CONSOLE_ONLY table's own cloak-pair note used to say "no viewport
+  // surface picks an area of the battle's planet today, and the map that could is occluded by the
+  // modal" — this is that surface, built the same way R.1/R.2/R.3 built the retreat one: a HUD
+  // prompt (`hud/combat/CombatCloakWithdrawalPrompt.tsx`) that arms a map pick
+  // (`scene/map/CloakWithdrawalDestinationMarkers.tsx`), plus a plain Decline button for the
+  // `DeclineCloakWithdrawal` half, which carries no destination at all.
+  //
+  // ⚠ Unlike `Retreat`, there is no WHICH-UNITS step and no route dimension: `WithdrawCloakedUnit`
+  // carries only `skirmishIndex`/`destAreaIndex` (`ui-console/src/core/model/commands.ts:351-355`),
+  // the victim is a single unit already named by the server, and `legalWithdrawCloakedUnits` only
+  // ever tries `frame.planet()`'s own areas — never a route. So a destination click is ALWAYS the
+  // whole answer; there is no picker/chooser hop to build, unlike R.3's retreat fast path.
+  'WithdrawCloakedUnit',
+  'DeclineCloakWithdrawal',
+])
+
+/** Where a command this viewport cannot issue *can* be issued. Two values, because `Retreat` is the
+ *  one battle command that already has a real surface elsewhere and it is **not** the console:
+ *  `commandsArea.ts:231` excludes it with the reason *"BattleFrame — has its own map gesture
+ *  instead"*, and that gesture is a unit drag on the map (`liveGestures.ts:323`). Telling a player
+ *  to open the console for a retreat would send him to the wrong surface. */
+export type BattleCommandSurface = 'console' | 'map'
+
+/**
+ * Every OTHER battle command type — the deliberate-absence half of the same allowlist, with what it
+ * asks in plain words and which surface can answer it. `commandBridge.test.ts`'s drift alarm asserts
+ * this ∪ {@link VIEWPORT_DRIVEN_BATTLE_COMMANDS} **equals** `commandsArea.ts`'s own set of
+ * `BattleFrame` exclusions, so a battle command added upstream fails a test here instead of
+ * silently widening the banner (or, worse, silently producing a blank bar).
+ *
+ * The labels say WHAT is owed, never WHY it is owed or who owes it — the same discipline
+ * `reportUnitDropMiss` follows one surface over. Deriving the actor is specifically forbidden:
+ * `awaitingEndOfDestroyChoice` holds the ability OWNER's side while the player who must choose is
+ * that side's opponent (`PendingBattleDecision.java:45-47`; `BattleDecider.java:2127-2133`'s own
+ * `NotYourTurn` guard), so a viewport that named a side from that field would tell the wrong player
+ * to act. The banner only ever names the *decision*, and it only ever renders it for the seat whose
+ * own `legal` carries it.
+ */
+export const CONSOLE_ONLY_BATTLE_COMMANDS: Readonly<
+  Record<string, { label: string; where: BattleCommandSurface }>
+> = {
+  // Step 2's other two options — both carry a payment/card choice the console's editor owns.
+  UseStartOfBattleAbility: { label: 'use a start-of-battle ability', where: 'console' },
+  UseEventCardStartOfBattleAbility: {
+    label: "use an Event card's start-of-battle ability",
+    where: 'console',
+  },
+  UseConsume: { label: 'use Consume', where: 'console' },
+  // Steps 4/5 — the from-deck placement (KEY-BG-050's Cancel replacement also reaches it).
+  PlaceCombatCardFromDeck: { label: 'place a combat card from your deck', where: 'console' },
+  // Step 7's pending-decision facets (doc 01 §A.3) that stay here.
+  //
+  // ⚠ `ChooseSkirmishTarget` and `ChooseEndOfDestroyUnitsCasualty` USED to be in this table and
+  // are now in `VIEWPORT_DRIVEN_BATTLE_COMMANDS` — Iteration 10's in-scene chooser drives both.
+  // The cloak pair used to stay here too — see this section's own CORRECTION (this task) below for
+  // why it moved: it is a genuinely DIFFERENT shape from the unit choosers above it (the unit is
+  // named by the server and the player picks a **destination area index**, or declines, so folding
+  // it into the unit chooser would still be wrong — doc 02 §F.6 **H16**'s own corollary holds), but
+  // that shape is exactly `Retreat`'s, which already has a real map-pick surface. See
+  // `VIEWPORT_DRIVEN_BATTLE_COMMANDS`'s own entry for the full derivation.
+  // Step 8 — the stall with `pending === null` (see this section's second box). The in-scene
+  // chooser DOES drive this command, but it stays classified here on purpose: `ChooseSplashCasualty`
+  // is battle-scoped (no `skirmishIndex`) and its candidates can be units in no skirmish at all,
+  // which the overlay cannot reach until C.5 makes the staging tiles pickable. Keeping the banner
+  // means such a choice always has at least one honest way out. See the step-7/8 chooser section's
+  // CORRECTION item 2.
+  ChooseSplashCasualty: { label: 'choose a splash casualty', where: 'console' },
+  // Adaptive Strategy — optional to enter, REQUIRED to exit, and `pending` is null throughout.
+  UseAdaptiveStrategy: { label: 'use Adaptive Strategy', where: 'console' },
+  ChooseAdaptiveStrategyCard: { label: 'choose an Adaptive Strategy card', where: 'console' },
+  // ⚠ `Retreat` USED to be here, and was the only `where: 'map'` row in this table. It is now in
+  // `VIEWPORT_DRIVEN_BATTLE_COMMANDS` — see the comment on its entry there for why R.1 moved it.
+  // `WithdrawCloakedUnit`/`DeclineCloakWithdrawal` followed it there this task, for the same reason.
+  // `BattleCommandSurface`'s `'map'` member is deliberately KEPT even though nothing uses it today:
+  // a future battle command with a genuine map destination is the next candidate, and deleting a
+  // union member to re-add it is churn. A row's `where` is still asserted per-row by
+  // `commandBridge.test.ts`.
+  UseRetreatEventCard: { label: 'use a retreat Event card', where: 'console' },
+}
+
+/** One row of the stall banner: the offered command's type, what it asks in plain words, and which
+ *  surface can answer it. */
+export interface UndrivenBattleCommand {
+  type: string
+  label: string
+  where: BattleCommandSurface
+}
+
+/**
+ * Battle commands `legal` holds for this seat that **no gesture in this viewport can produce** —
+ * the honest stall signal (doc 01 §A.4).
+ *
+ * A set difference over server output, in four arms and no rules:
+ *  1. in {@link VIEWPORT_DRIVEN_BATTLE_COMMANDS} ⇒ skipped; a button exists for it.
+ *  2. in {@link CONSOLE_ONLY_BATTLE_COMMANDS} ⇒ **reported**, with its label and surface.
+ *  3. classified by `commandsArea.ts` (either table) but in neither of the two above ⇒ skipped: it
+ *     is a real, NON-battle command (`PassMobilizeStep`, `DeclineEventCards`, …) that has nothing
+ *     to do with this bar. Without this arm every ordinary out-of-battle legal command would light
+ *     the banner.
+ *  4. **known to nobody** ⇒ **reported**, by its bare type name. That is the runtime half of the
+ *     drift alarm: a command type added upstream that no table in this repo has seen appears in the
+ *     banner as an unrecognised name rather than as silence — the opposite of today's failure, where
+ *     the unknown produces a blank screen. (The compile-time half is `commandBridge.test.ts`'s
+ *     alarm, which fails the build first.)
+ *
+ * Pure, order-preserving, de-duplicated by type. Reads nothing but `legal` — an empty `legal`
+ * returns `[]` regardless of step, pending or awaiting, and that is asserted directly.
+ */
+export function undrivenBattleCommands(legal: readonly Command[]): UndrivenBattleCommand[] {
+  const seen = new Set<string>()
+  const rows: UndrivenBattleCommand[] = []
+  for (const c of legal) {
+    const type = c['@type']
+    if (seen.has(type)) continue
+    if (VIEWPORT_DRIVEN_BATTLE_COMMANDS.has(type)) continue
+    const known = CONSOLE_ONLY_BATTLE_COMMANDS[type]
+    if (known) {
+      seen.add(type)
+      rows.push({ type, label: known.label, where: known.where })
+      continue
+    }
+    // Arm 3: a real, classified, non-battle command — not this bar's business.
+    if (
+      Object.prototype.hasOwnProperty.call(COMMANDS_AREA_TIERS, type) ||
+      Object.prototype.hasOwnProperty.call(EXCLUDED_COMMAND_TYPES, type)
+    ) {
+      continue
+    }
+    // Arm 4: the runtime drift escape.
+    seen.add(type)
+    rows.push({ type, label: type, where: 'console' })
+  }
+  return rows
+}
+
+// ── Battle: the step-7/8 UNIT choosers (Iteration 10, milestones C.2/C.1/C.3) ──────────────────
+//
+// APPEND-ONLY section, per this file's own top-of-file rule. Own import line immediately below;
+// nothing above this line is touched **except** two entries that MOVED between the two allowlist
+// tables above — see the CORRECTION box at the end of this header for exactly which, and why that
+// one edit could not be additive.
+//
+// ## What this section is: the whole candidate derivation for three of the four step-7/8 choosers
+//
+// Doc 01 §A.5's measurement, restated: **the four choosers are three shapes, and two of the three
+// are the same one.** `ChooseSkirmishTarget` (`GVF-BG-040`), `ChooseEndOfDestroyUnitsCasualty`
+// (`BTL-BG-210`) and `ChooseSplashCasualty` (`BTL-BG-240`/`KEY-BG-190`) all ask the identical
+// question — *"pick ONE of my own units, out of a set the server has already enumerated"* — and all
+// three carry that unit in the same field, `target: UnitId`. So they share one derivation here and
+// one affordance in the scene (`hud/combat/CombatChoiceOverlay.tsx`), rather than three of each.
+//
+// The fourth, `WithdrawCloakedUnit`/`DeclineCloakWithdrawal` (`KEY-BG-020`), is **deliberately not
+// here**: the unit is named by the SERVER (`pending.awaitingCloakWithdrawal`'s map value) and the
+// player picks a **destination area index**, not a unit. Doc 02 §F.6's **H16** states the corollary
+// explicitly — *"do not over-unify: the cloak decision is a destination + decline, not a unit pick,
+// and forcing it into the unit chooser would offer the wrong gesture."* H16 still holds — this pair
+// never joins `CombatChoiceOverlay.tsx` — but it is no longer a stall: it moved to
+// {@link VIEWPORT_DRIVEN_BATTLE_COMMANDS} (this task), driven by its own map-pick surface
+// (`hud/combat/CombatCloakWithdrawalPrompt.tsx` + `scene/map/CloakWithdrawalDestinationMarkers.tsx`,
+// the same shape `Retreat`'s R.1/R.2/R.3 sections built), not by the unit chooser and not by the
+// console. See this section's "Combat step 7: the cloak withdrawal's destination + decline" section
+// near the bottom of this file.
+//
+// ## ⚠⚠ The trap this section exists to NOT fall into: owner-vs-actor
+//
+// `PendingBattleDecision.SkirmishResolution.awaitingEndOfDestroyChoice` holds the **ability
+// owner's** side. The player who must actually choose the casualty is that side's **OPPONENT**.
+// Verified directly against `rulesEngine` HEAD while writing this section:
+//
+//  - `PendingBattleDecision.java:45-47` — *"the side whose Spawn Broodling-style ability triggered
+//    a forced casualty **the opposing side still owes** via `Command.ChooseEndOfDestroyUnitsCasualty`"*.
+//  - `LegalCommandGenerator.legalChooseEndOfDestroyUnitsCasualties` (`:1337-1374`) does the flip
+//    itself, in the generator: `BattleSide abilityOwner = pending.awaitingEndOfDestroyChoice().get();`
+//    `BattleSide opponentSide = abilityOwner == ATTACKER ? DEFENDER : ATTACKER;`
+//    `PlayerId expected = opponentSide == ATTACKER ? frame.attacker() : frame.defender();`
+//    `if (!player.equals(expected)) return List.of();` — and then enumerates the **opponent's** own
+//    front-line unit plus that skirmish's supporters as candidates.
+//
+// **Therefore nothing in this section — or in anything downstream of it — ever reads that field.**
+// The functions below take `legal` and a `ProjectionIndex` and NOTHING ELSE: there is no `pending`
+// parameter, no `CombatState` parameter, no side parameter, so there is structurally nowhere for an
+// actor to be derived from. `combatChoiceCandidateIds.length === 2` is asserted in
+// `commandBridge.test.ts` for exactly that reason. `legal` is already per-seat (the generator
+// refused every other seat), so *"is it me who must choose"* reduces to *"does my own `legal` carry
+// one of these three commands"* — which is what the whole repo's R6/§3.1 rule says anyway, and what
+// makes the trap unreachable rather than merely avoided.
+//
+// The same per-seat property holds for the other two: `legalChooseSkirmishTargets` (`:1496-1518`)
+// returns `List.of()` unless `player` is the attacker or the defender and a skirmish is resolving,
+// then lets `Decider.decide` filter down to the sides actually in `pending.awaitingTargetChoice`;
+// `legalChooseSplashCasualties` (`:1599-1622`) returns `List.of()` unless `player` equals
+// `BattleQuery.affectedPlayer(frame, nextSplashEntry(...))`.
+//
+// ## ⚠⚠ The four facets are CONCURRENT, so the candidate set is a UNION, not a switch
+//
+// `PendingBattleDecision.java:14-22`, the engine's own Javadoc: *"the four Step-7 concerns are not
+// mutually exclusive alternatives … `resolveDestruction` can, within one skirmish, open a
+// cloak-withdrawal pause for one side and a `GVF-BG-040` target choice for the other in the very
+// same `decide` call — both are genuinely outstanding at once, on the very same `skirmishIndex`."*
+// One seat can therefore owe a `ChooseSkirmishTarget` **and** a `ChooseEndOfDestroyUnitsCasualty`
+// at the same instant, on the same skirmish.
+//
+// {@link combatChoiceCommandsByUnit} models that shape directly: it is a `Map<CombatUnit.id,
+// Command[]>` accumulated across ALL THREE types in one pass, so
+//
+//  - a unit offered by only one facet has a one-entry bucket and one-click submits it;
+//  - a unit offered by TWO facets has a two-entry bucket, and the caller's own
+//    `submitCombatCandidates` opens the SHARED CHOOSER (`liveGestures.ts`'s established 0/1/>1
+//    contract) rather than picking one arbitrarily — the ambiguity is real, and guessing which
+//    decision the player meant would be inventing an answer the gesture does not carry;
+//  - two facets naming DIFFERENT units simply produce two independently-clickable highlights.
+//
+// A model that narrowed this to "the current question" would be able to show only one of two things
+// that are simultaneously true.
+//
+// ## The candidate set and the submit cannot disagree — by construction, not by convention
+//
+// {@link combatChoiceCandidateIds} is literally `combatChoiceCommandsByUnit(...).keys()` and
+// {@link matchCombatChoice} is literally `combatChoiceCommandsByUnit(...).get(unit)`. Both read the
+// SAME function, so *"the overlay highlights a unit"* and *"the submit finds a candidate for that
+// unit"* are the same predicate rather than two equivalent ones — hookup guide §5.2's invariant,
+// the same reasoning `combatAcceptsUnitDrop`'s "by reference, never re-wrapped" note makes one
+// layer up. A test asserts the equivalence over a fixture rather than trusting the phrasing.
+//
+// ## Never constructed, never re-derived
+//
+// The buckets hold the **exact `Command` objects out of `legal`**; `matchCombatChoice` returns them
+// unchanged, so `liveGestures.submitCombatChoice` submits an object that was already in `legal` —
+// pinned by `toBe` referential identity in the tests, never `toEqual`. The id-space bridge is
+// `ProjectionIndex.battle.unitIdByCombatUnitId` (A.1's, hookup guide §2.2), inverted here through
+// `idKey` rather than by parsing a `bu-…` string (`projectBattle.ts`'s own rule: *"the string is
+// never parsed back"*). Inverting the index rather than calling `combatUnitId(c.target)` forward is
+// deliberate: it guarantees every candidate is a unit **the viewport actually knows about**, so an
+// unresolvable/dangling target degrades to zero candidates (A.2's shipped convention) instead of
+// producing a ui id nothing on the board can be positioned at.
+//
+// > ### ⚠ CORRECTION (as built) to doc 02 §F.2's stage-1 ownership table — TWO rows
+// >
+// > **1 — `src/hud/combat/combatChoice.ts` (C.2's row) was never created; C.2's derivation landed
+// > HERE.** The task that built the choosers owned `commandBridge.ts` (append-only) and a new
+// > component under `hud/combat/`, not a new pure module. `commandBridge.ts` is already *the* pure,
+// > `legal`-reading module in this repo, and it carries the matcher discipline and the
+// > `toBe`-referential-identity test convention this derivation wants to inherit — the identical
+// > argument S.2 made when `battleAffordances.ts` was folded in here rather than created (doc 01
+// > §A.4's own CORRECTION, item 1). Putting the derivation in `hud/combat/` would additionally have
+// > pushed a `legal`-reading module to the wrong side of the `live/**` boundary.
+// >
+// > **2 — two entries MOVED from {@link CONSOLE_ONLY_BATTLE_COMMANDS} to
+// > {@link VIEWPORT_DRIVEN_BATTLE_COMMANDS}, which is the one non-additive edit in this file.**
+// > `ChooseSkirmishTarget` and `ChooseEndOfDestroyUnitsCasualty` are now genuinely driven by this
+// > viewport, so leaving them classified as console-only would have made the stall banner say
+// > *"open the console panel"* at the very moment the scene was highlighting the answer — a false
+// > statement in a table whose entire documented purpose is *"the battle command @types this
+// > viewport can itself issue"*. The union of the two tables is unchanged, so `commandBridge.test.ts`'s
+// > drift alarm (allowlist ∪ deferred **equals** `commandsArea.ts`'s 25 `BattleFrame` exclusions)
+// > still holds in both directions, and no other test moved.
+// >
+// > **`ChooseSplashCasualty` deliberately did NOT move, even though this section drives it too.**
+// > It is battle-scoped — the command carries no `skirmishIndex` (`commands.ts:354-357`) and
+// > `BattleQuery.splashCasualtyCandidates` may name units in **no skirmish at all**, i.e. units
+// > this viewport renders in `CombatStagingArea`'s 2D panels rather than at a `combatSlots()`
+// > position. The in-scene overlay can only reach the ones that are on the board; making the
+// > staging tiles pickable is a **separate milestone (C.5)** that owns `CombatStagingArea.tsx`.
+// > Until that lands, a splash choice whose only candidates are staged units would have **no
+// > affordance and no banner** if this entry moved — the exact silent stall this iteration exists
+// > to remove. So it stays here, the banner keeps offering the console as a guaranteed way out, and
+// > the overlay is an additional, faster path for the candidates it can reach. **When C.5 lands,
+// > move this entry and delete this paragraph.**
+import type {
+  ChooseEndOfDestroyUnitsCasualty,
+  ChooseSkirmishTarget,
+  ChooseSplashCasualty,
+} from 'sc-console/core'
+
+/**
+ * The three battle commands that ask *"pick one of your own units"* — each carrying that unit in a
+ * `target: UnitId` field, which is the whole reason they share one derivation and one affordance.
+ *
+ * `WithdrawCloakedUnit`/`DeclineCloakWithdrawal` is **not** one of them (see this section's header):
+ * its unit is named by the server and its choice is a destination area.
+ */
+export type CombatChoiceCommand =
+  | ChooseSkirmishTarget
+  | ChooseEndOfDestroyUnitsCasualty
+  | ChooseSplashCasualty
+
+/** The three `@type`s of {@link CombatChoiceCommand}, as data — so a test can assert this list and
+ *  {@link VIEWPORT_DRIVEN_BATTLE_COMMANDS} agree about which of them the viewport claims to drive,
+ *  rather than the two facts being separately hand-maintained. */
+export const COMBAT_CHOICE_COMMAND_TYPES: readonly string[] = [
+  'ChooseSkirmishTarget',
+  'ChooseEndOfDestroyUnitsCasualty',
+  'ChooseSplashCasualty',
+]
+
+function isCombatChoiceCommand(c: Command): c is CombatChoiceCommand {
+  return (
+    c['@type'] === 'ChooseSkirmishTarget' ||
+    c['@type'] === 'ChooseEndOfDestroyUnitsCasualty' ||
+    c['@type'] === 'ChooseSplashCasualty'
+  )
+}
+
+/**
+ * **The one derivation.** Every unit this seat may currently choose, mapped to the legal command(s)
+ * that would choose it — accumulated across all three {@link COMBAT_CHOICE_COMMAND_TYPES} in a
+ * single pass, because the step-7 facets are concurrent (this section's header).
+ *
+ * Keys are opaque `CombatUnit.id`s (the id space the viewport renders in); values are the **exact
+ * `Command` objects out of `legal`**, in `legal`'s own order. A bucket of length >1 means two
+ * genuinely different decisions name the same unit — the caller opens the shared chooser; see the
+ * header.
+ *
+ * Pure. Reads `legal` and the id index and nothing else — no `pending`, no `CombatState`, no side,
+ * no step. An empty/absent `index.battle` (no battle projected) or a `target` unknown to it
+ * degrades to zero entries rather than throwing, this file's standing rule.
+ */
+export function combatChoiceCommandsByUnit(
+  legal: readonly Command[],
+  index: ProjectionIndex,
+): ReadonlyMap<string, CombatChoiceCommand[]> {
+  const byUnit = new Map<string, CombatChoiceCommand[]>()
+  const battle = index.battle
+  if (!battle) return byUnit
+  // The inverse of A.1's one reverse lookup, keyed by the same composite `idKey` every identity
+  // matcher in this file already uses. Built per call: the map is bounded by the units in the
+  // contested area (a handful), and caching it would need an invalidation story the reseed does not
+  // currently provide.
+  const uiIdByWireKey = new Map<string, string>()
+  for (const [uiId, wire] of battle.unitIdByCombatUnitId) uiIdByWireKey.set(idKey(wire), uiId)
+
+  for (const c of legal) {
+    if (!isCombatChoiceCommand(c)) continue
+    const uiId = uiIdByWireKey.get(idKey(c.target))
+    if (uiId === undefined) continue // a target the viewport has no unit for — never highlight it
+    const bucket = byUnit.get(uiId)
+    if (bucket) bucket.push(c)
+    else byUnit.set(uiId, [c])
+  }
+  return byUnit
+}
+
+/**
+ * The units the chooser overlay must highlight — exactly {@link combatChoiceCommandsByUnit}'s keys,
+ * in `legal` order.
+ *
+ * This is the *only* source of the highlighted set, and {@link matchCombatChoice} is the only
+ * source of the submitted command; both read the one function above, so the overlay can never offer
+ * a unit the submit would refuse (hookup guide §5.2's invariant applied to a choice instead of a
+ * drop).
+ */
+export function combatChoiceCandidateIds(
+  legal: readonly Command[],
+  index: ProjectionIndex,
+): ReadonlySet<string> {
+  return new Set(combatChoiceCommandsByUnit(legal, index).keys())
+}
+
+/**
+ * Clicking a highlighted unit → the legal choice command(s) naming exactly that unit, **selected
+ * from `legal`, never constructed**.
+ *
+ * 0 candidates is a real outcome (a reseed landed between render and click, or the unit was never a
+ * candidate) and the caller reports it honestly; >1 means two concurrent facets both name this unit
+ * and the caller opens the shared chooser. Neither case is decided here — this is a filter.
+ */
+export function matchCombatChoice(
+  legal: readonly Command[],
+  index: ProjectionIndex,
+  gesture: { unit: string },
+): GestureMatch {
+  return match([...(combatChoiceCommandsByUnit(legal, index).get(gesture.unit) ?? [])])
+}
+
+// ── Combat step 9: the retreat's DESTINATIONS (Iteration 10, milestone R.1) ────────────────────
+//
+// APPEND-ONLY section, per this file's standing rule. No new imports: `Command` and `Retreat` are
+// already named by this file's own top import block (`matchRetreatDrop` above uses both).
+//
+// **Why a second retreat matcher exists beside `matchRetreatDrop`, and why it is not a duplicate.**
+// `matchRetreatDrop` answers *"the player dropped a unit HERE — which `Retreat`s could that mean?"*
+// It is keyed on a destination the player already named spatially, on the map. This one answers the
+// strictly weaker question the viewport has to ask: *"which destinations are on offer at all?"* —
+// because the combat viewport covers the map, so there is no drop to key on (doc 02 §F.4's measured
+// occlusion problem). Same `legal`, same collapse, different question; neither can be expressed as
+// the other without inventing a destination the player did not name.
+//
+// **The collapse is `matchRetreatDrop`'s own, deliberately identical**, down to the key format:
+// `${route ?? 'same'}|${destAreaIndex}`. `LegalCommandGenerator.legalRetreats` (`:1538-1587`,
+// re-measured for this milestone) enumerates the full cross product of **every unit combination**
+// (`combinations(ownUnits, pending.requiredCount())`) **× every destination** (each non-contested
+// area of the battle's own planet, plus every area across a route the player has a transport on),
+// so `legal` routinely holds dozens of `Retreat`s that differ only in their `units` field. Offering
+// one row per distinct destination is what makes the choice the player actually faces — WHERE —
+// visible; the WHICH-UNITS half is then answered by the shipped `live/hud/RetreatPicker.tsx` over
+// core's `retreatUnitChoices`/`withRetreatUnits`, exactly as it already is for a map drag.
+//
+// ⚠ **The representative that survives the collapse is a real `legal` element, by identity.** The
+// first one seen for a destination is kept as-is — never rebuilt, never merged — so the object this
+// returns is `toBe`-identical to an entry in `legal`, and `RetreatPicker`'s `withRetreatUnits`
+// substitutes exactly one field of it (`retreatPickerStore.ts`'s own header pins that). The opaque
+// `order`, the `route` and the `destAreaIndex` are the server's own values throughout.
+//
+// **No seat derivation, and none is possible or needed.** `legalRetreats` returns `List.of()` for
+// any player who is not the side `frame.pendingRetreat()` names (`:1547-1551`), so the mere
+// PRESENCE of a `Retreat` in this seat's `legal` is the server's own answer to "do I owe a
+// retreat". Reading `pending.side` and comparing it to a client-derived battle side would be the
+// `awaitingEndOfDestroyChoice` trap one facet over (this file's `CONSOLE_ONLY_BATTLE_COMMANDS`
+// header) — and `actingBattleSide` is the wrong instrument for a resolution-phase affordance in any
+// case (`CombatChoiceOverlay.tsx`'s own gate note).
+
+/**
+ * Every DESTINATION a retreat is currently offered to, as one representative `Retreat` per distinct
+ * `(route, destAreaIndex)` — **selected from `legal`, never constructed**.
+ *
+ * `[]` whenever no retreat is owed by this seat, which is also the whole of the "is a retreat owed"
+ * predicate: there is no second question to ask and nothing to derive (see this section's header).
+ */
+export function matchRetreatDestinations(legal: readonly Command[]): GestureMatch {
+  const byDest = new Map<string, Retreat>()
+  for (const c of legal) {
+    if (c['@type'] !== 'Retreat') continue
+    const r = c as Retreat
+    // Same key format, same reasoning, as `matchRetreatDrop`'s own collapse: `RouteId` is a bare
+    // integer on the wire so it interpolates as a scalar, and `?? 'same'` keeps a same-planet
+    // retreat (`route: null`) distinct from route 0.
+    const key = `${r.route ?? 'same'}|${r.destAreaIndex}`
+    if (!byDest.has(key)) byDest.set(key, r)
+  }
+  return match([...byDest.values()])
+}
+
+// ── Combat step 9: is a destination's retreat UNAMBIGUOUS? (this task) ─────────────────────────
+//
+// APPEND-ONLY section, per this file's standing rule. No new imports: `Retreat`, `UnitId`,
+// `ProjectionIndex` and `idKey` are already named by this file's own top import block
+// (`matchRetreatDrop` above uses all four).
+//
+// **The maintainer's ask:** *"clicking that area should be enough — the units should automatically
+// be moved to that area."* `matchRetreatDrop`/`matchRetreatDestinations` already answer WHERE, but
+// both of them COLLAPSE by `(route, destAreaIndex)` and keep only the FIRST unit combination they
+// see — exactly right for lighting up one decal per destination, and exactly wrong for this
+// question, because the collapse is what throws away the one bit this function needs: whether more
+// than one combination survived the filter for that destination at all.
+//
+// **Re-measured against `LegalCommandGenerator.legalRetreats` (`:1538-1587`).** It tries
+// `combinations(ownUnits, pending.requiredCount()) × destinations` (`:1554,1579-1587`), and
+// `PendingBattleDecision.Retreat`'s own doc comment (`state/PendingBattleDecision.java:116-127`)
+// names two shapes for `requiredCount`:
+//  - **`BTL-BG-290`'s full mandatory retreat** (`BOTH_SURVIVE`) and its `ATTACKER_WINS_BY_
+//    DEFENDER_ASSIST` twin — `requiredCount` **equals** `ownUnits.size()`. `combinations(n, n)` has
+//    exactly ONE member (`LegalCommandGenerator.combinations:1629-1646` — `k === items.size()`
+//    forces the single all-of-them subset), so **exactly one** raw candidate survives per
+//    destination: literally every retreating unit, retreating there. Unambiguous, by construction.
+//  - **`BTL-BG-260`'s excess-only retreat** (`ATTACKER_WINS`, `BattleDecider.requiredRetreatCount:
+//    2289-2300`) — `requiredCount` is `retreatingSurvivorCount - limit`, which can be, and often is,
+//    LESS than `ownUnits.size()`. `combinations(n, k)` with `k < n` has `C(n,k)` members, which is
+//    greater than one for any `0 < k < n` — a real WHICH-UNITS choice remains (the attacker's own
+//    pick of which excess units go home), and every surviving combination is the SAME size, so
+//    there is no "largest" one to prefer. This is exactly the case `live/hud/RetreatPicker.tsx`
+//    exists to answer, and it is why a full-set candidate does **not always exist** — reported here
+//    rather than papered over with an invented compound submission.
+//
+// So the question this function answers — "how many raw candidates survive for this destination" —
+// is the one honest way to tell the two shapes apart from the client: `1` means the click already
+// names every retreating unit and can be submitted verbatim; anything else (`0`, or `>1` from
+// either a genuine route ambiguity or a genuine unit ambiguity) means the existing shipped flow —
+// chooser and/or `RetreatPicker` — still has real work to do, unchanged.
+
+/**
+ * Every legal `Retreat` landing on this EXACT `(route, destAreaIndex)` pair — **UNCOLLAPSED**,
+ * unlike `matchRetreatDrop`'s own `byDest` map (`:279-283`), because the caller's whole job is to
+ * count how many survive, not to pick a representative. Same predicate as `matchRetreatDrop`
+ * (`:262-273`), reproduced rather than shared for the same reason `matchRetreatDestinations`
+ * reproduces its collapse key instead of calling into it: that function's return type collapses by
+ * design, and this one must not.
+ */
+export function retreatDestinationCandidates(
+  legal: readonly Command[],
+  index: ProjectionIndex,
+  gesture: {
+    draggedUnit: UnitId | undefined
+    sourceUiPlanetId: string | undefined
+    toUiPlanetId: string
+    toAreaIndex: number
+  },
+): Retreat[] {
+  const draggedKey = gesture.draggedUnit ? idKey(gesture.draggedUnit) : undefined
+  return legal.filter((c): c is Retreat => {
+    if (c['@type'] !== 'Retreat') return false
+    if (c.destAreaIndex !== gesture.toAreaIndex) return false
+    if (draggedKey !== undefined && !c.units.some((u) => idKey(u) === draggedKey)) return false
+    if (c.route === null || c.route === undefined) {
+      return (
+        gesture.sourceUiPlanetId !== undefined && gesture.sourceUiPlanetId === gesture.toUiPlanetId
+      )
+    }
+    return routeTouchesPlanet(index, c.route, gesture.toUiPlanetId)
+  })
+}
+
+// ── Combat step 7: the cloak withdrawal's destination + decline (this task) ────────────────────
+//
+// APPEND-ONLY section, per this file's standing rule. No new imports beyond `WithdrawCloakedUnit`/
+// `DeclineCloakWithdrawal`, added to this file's own top import block.
+//
+// ## What this closes
+//
+// `awaitingCloakWithdrawal` (`state/combatTypes.ts`'s `CombatPendingSkirmishResolution`) had NO
+// chooser in the combat view — a real game raising it would show the generic "This decision cannot
+// be made in the combat view" dead end (`CombatCommands.tsx`'s stall banner, `undrivenBattleCommands`
+// arm 2). Measured against `rulesEngine` HEAD before writing anything here:
+//
+//  - `BattleDecider.destroyOrCloak` (`:1503-1519`) is what RAISES the decision: a cloaked-and-
+//    undetected unit that would be destroyed is spared IF its controller has at least one legal
+//    withdrawal destination (`hasFriendlyOrEmptyAreaOtherThan`) — otherwise it is destroyed after
+//    all (`RuleId.KEY_BG_030`), so the decision, when it exists, always has at least one destination.
+//  - `Command.WithdrawCloakedUnit` (`ui-console/src/core/model/commands.ts:351-355`) carries
+//    `order, skirmishIndex, destAreaIndex` — **no `unit` field at all**. The unit is the server's own
+//    `pending.awaitingCloakWithdrawal[side]` value; the player answers with a PLACE, exactly the
+//    shape `Retreat` already has, never a unit pick (`CombatChoiceOverlay.tsx`'s own header, H16).
+//  - `Command.DeclineCloakWithdrawal` (`:356-359`) carries only `order, skirmishIndex` — a plain
+//    action with no payload to choose at all.
+//  - `LegalCommandGenerator.legalWithdrawCloakedUnits` (`:1384-1409`) tries every area index of
+//    `frame.planet()` — the BATTLE's own planet, never a route, unlike `legalRetreats` — and keeps
+//    only the ones `Decider.decide` accepts. `legalDeclineCloakWithdrawals` (`:1413-1424`) offers at
+//    most one `DeclineCloakWithdrawal`. Both are gated on the same `currentCloakWithdrawal`
+//    (`BattleDecider.java:2465-2482`): `player` must be one of the battle's two combatants AND
+//    `frame.resolvingSkirmish().awaitingCloakWithdrawal()` must contain `sideOf(frame, player)`.
+//
+// ## ⚠⚠ The keys mean the ACTOR directly — this is NOT the `awaitingEndOfDestroyChoice` trap
+//
+// Read the engine rather than assumed by analogy, because the doc comment on
+// `awaitingEndOfDestroyChoice` (this file's own section above, and `combatTypes.ts`) warns that field
+// holds the ability OWNER's side while the ACTOR is that side's opponent — a real trap one facet
+// over. `awaitingCloakWithdrawal` does NOT share it. Traced end to end:
+//
+//  1. `destroyOrCloak` (`:1503-1519`) is called with `victimSide` — the side whose unit is about to
+//     die — and appends `Event.CloakWithdrawalAwaited(order, skirmishIndex, victimSide, victim)`
+//     (`:1519`), i.e. the event's own `side` field IS the victim's controller's side.
+//  2. `BattleApplier.applyCloakWithdrawalAwaited` (`:349-353`) writes that event's `side` straight
+//     into the map: `pending.awaitingCloakWithdrawal().plus(event.side(), event.unit())` — no flip.
+//  3. `currentCloakWithdrawal` (`BattleDecider.java:2465-2482`) requires
+//     `sideOf(frame, player) == side` for the SAME `side` that indexes the map — i.e. the player who
+//     may answer is the side named by the key, not its opponent.
+//
+// So the side named by `awaitingCloakWithdrawal[side]` is the side that CONTROLS the endangered unit
+// and is the one who gets to decide its fate — the actor, directly, no inversion. (Consistent with
+// the rule in plain English too: it is always your own call whether your own cloaked unit runs.)
+//
+// **This still changes nothing about how the functions below are gated.** Exactly like the retreat
+// and unit-chooser sections above, nothing here reads `pending` — not even to look up a side, let
+// alone flip one — because `legal` is already computed per-seat and is the one honest source
+// (`currentCloakWithdrawal`'s own guard makes any OTHER seat's `legal` empty for both commands). The
+// paragraph above is recorded so a future reader does not "fix" this into matching the OTHER facet's
+// shape; a component test in `CombatCloakWithdrawalPrompt.test.tsx` pins the actor directly (a
+// fixture where `pending.awaitingCloakWithdrawal` names the OPPONENT's side while `legal` offers the
+// command to the viewer — the prompt must still render, because it is not the field being read).
+//
+// ## Why this needs none of R.3's "raw vs collapsed" machinery
+//
+// `matchRetreatDestinations`/`retreatDestinationCandidates` exist as a PAIR because `Retreat` has a
+// real unit-combination dimension (`combinations(ownUnits, requiredCount)`) that can leave more than
+// one raw candidate per destination. `WithdrawCloakedUnit` has no such dimension — the unit is fixed
+// by the server and `destAreaIndex` is the command's only variable field — so
+// `legalWithdrawCloakedUnits`'s own loop can never produce two candidates for the same area (each
+// iteration tries a DIFFERENT `area`). One function, uncollapsed by construction, serves as both the
+// "what destinations are offered" read and the "what does this exact area mean" filter.
+
+/**
+ * Every `WithdrawCloakedUnit` this seat is currently offered — one per destination area, selected
+ * from `legal`, never constructed. `[]` is also the whole of "is a cloak withdrawal owed by me right
+ * now": `legalWithdrawCloakedUnits` returns nothing to any player whose side is not named in
+ * `pending.awaitingCloakWithdrawal` (see this section's header).
+ */
+export function matchCloakWithdrawalDestinations(legal: readonly Command[]): GestureMatch {
+  return match(
+    legal.filter((c): c is WithdrawCloakedUnit => c['@type'] === 'WithdrawCloakedUnit'),
+  )
+}
+
+/**
+ * The at-most-one `DeclineCloakWithdrawal` this seat is currently offered, selected from `legal`.
+ * `legalDeclineCloakWithdrawals` (`:1413-1424`) never offers more than one — there is nothing to
+ * choose among, only whether to decline.
+ */
+export function matchCloakWithdrawalDecline(legal: readonly Command[]): GestureMatch {
+  return match(
+    legal.filter((c): c is DeclineCloakWithdrawal => c['@type'] === 'DeclineCloakWithdrawal'),
+  )
+}
+
+/**
+ * Every legal `WithdrawCloakedUnit` landing on exactly `areaIndex` — always 0 or 1 (see this
+ * section's header: the generator's own loop can never produce two for the same area). The SAME
+ * predicate answers both "should this area highlight as a destination" and "what does a click on it
+ * submit", so a highlight can never promise a destination the click then refuses (the guide §5.2
+ * invariant `CombatChoiceOverlay.tsx`/`RetreatDestinationMarkers.tsx` both already follow).
+ */
+export function cloakWithdrawalDestinationCandidates(
+  legal: readonly Command[],
+  areaIndex: number,
+): WithdrawCloakedUnit[] {
+  return legal.filter(
+    (c): c is WithdrawCloakedUnit =>
+      c['@type'] === 'WithdrawCloakedUnit' && c.destAreaIndex === areaIndex,
+  )
 }

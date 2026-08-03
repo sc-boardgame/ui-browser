@@ -46,6 +46,9 @@ import { useIsLiveMode } from '../../live/liveReact'
 import { BaseMarker } from './tokens/BaseMarker'
 import { resolveBaseMarkerLeaderSlug } from './tokens/baseMarkerOwner'
 import { handleBaseClick, handlePlanetClick } from '../../live/liveGestures'
+import { BattleAreaMarker } from './BattleAreaMarker'
+import { RetreatDestinationMarkers } from './RetreatDestinationMarkers'
+import { CloakWithdrawalDestinationMarkers } from './CloakWithdrawalDestinationMarkers'
 
 export function Planet({
   planet,
@@ -120,6 +123,20 @@ export function Planet({
 
       {/* per-area anchors + per-area drop targets */}
       <AreaMarkers planetId={planet.id} areas={areas} world={world} rotationY={rotationY} />
+
+      {/* the spinning battle marker, one per area with a battle on it (iteration9 doc 03, MK.5) */}
+      <BattleAreaMarker planetId={planet.id} areas={areas} />
+
+      {/* the retreat destinations, highlighted+clickable only while the combat viewport has stepped
+          out of the way for a destination pick (see RetreatDestinationMarkers.tsx). Renders zero
+          nodes in every other frame, so this line leaves the ordinary board byte-identical — the
+          same guarantee `<BattleAreaMarker>` above makes. */}
+      <RetreatDestinationMarkers planetId={planet.id} areas={areas} />
+
+      {/* the Step-7 cloak-withdrawal destinations — same shape, own independent pick flag (see
+          CloakWithdrawalDestinationMarkers.tsx's header for why it is not the retreat flag reused).
+          Renders zero nodes in every other frame, the same guarantee the two markers above make. */}
+      <CloakWithdrawalDestinationMarkers planetId={planet.id} areas={areas} />
 
       {/* real z-axis route markers (see this file's header) */}
       {planet.zAxisRouteMarkers && planet.zAxisRouteMarkers.length > 0 && (

@@ -87,6 +87,27 @@
   color: #cfd6e4;
 }
 
+.hud-topbar__menu-popover-item {
+  appearance: none;
+  width: 100%;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 4px 6px;
+  font: inherit;
+  font-size: 11px;
+  color: #cfd6e4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hud-topbar__menu-popover-item:hover,
+.hud-topbar__menu-popover-item:focus-visible {
+  background: rgba(58, 208, 176, 0.15);
+  border-color: rgba(58, 208, 176, 0.4);
+  outline: none;
+}
+
 .hud-topbar__menu-popover-note {
   font-size: 11px;
   color: #7b8394;

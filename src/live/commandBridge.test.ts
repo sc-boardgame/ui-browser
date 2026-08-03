@@ -1880,3 +1880,943 @@ describe('matchPlaceZAxisRouteMinor', () => {
     expect(m.candidates).toHaveLength(2)
   })
 })
+
+// ── Battle: the eleven turn-1/2/3/4/5/6 commands (Iteration 9, milestone A.2, doc 01 §B) ─────
+// Own import line, own describe blocks — appended per this file's append-only rule while other
+// streams append theirs. Nothing above this line is touched.
+import { combatUnitId } from './projection/projectBattle'
+import {
+  matchAssignSupport,
+  matchBattleConfirm,
+  matchPairSkirmish,
+  matchPlaceCombatCard,
+  matchResolveSkirmish,
+  matchUnassignSupport,
+  matchUnpairSkirmish,
+  matchUnplaceCombatCard,
+} from './commandBridge'
+
+/** A tiny `order` stand-in — none of the battle matchers filter on it (§ header of the section
+ *  they belong to: every legal command in `legal` is already scoped to the right order by the
+ *  server), so its exact shape is irrelevant to every test below. */
+const anyOrder = { owner: 'raynor', type: 'BUILD' as const, special: false, index: 0 }
+
+/** `ProjectionIndex.battle`, built the same way `projectBattle.ts` builds it — one entry per unit,
+ *  keyed by `combatUnitId`, never hand-parsed. */
+function battleIndexOf(units: UnitId[]): NonNullable<ProjectionIndex['battle']> {
+  const unitIdByCombatUnitId = new Map<string, UnitId>()
+  for (const id of units) unitIdByCombatUnitId.set(combatUnitId(id), id)
+  return { unitIdByCombatUnitId }
+}
+
+describe('matchPairSkirmish', () => {
+  const attackerUnit = { owner: 'raynor', type: 'marine', index: 0 }
+  const defenderUnit = { owner: 'mengsk', type: 'zergling', index: 0 }
+  const otherDefender = { owner: 'mengsk', type: 'zergling', index: 1 }
+  const index = makeIndex({ battle: battleIndexOf([attackerUnit, defenderUnit, otherDefender]) })
+
+  const pair = (attacker: UnitId, defender: UnitId) =>
+    cmd({ '@type': 'PairSkirmish', player: 'raynor', order: anyOrder, attackerUnit: attacker, defenderUnit: defender })
+
+  it('selects the legal PairSkirmish naming exactly these two units — referential identity, never constructed', () => {
+    const legal = [pair(attackerUnit, otherDefender), pair(attackerUnit, defenderUnit)]
+    const m = matchPairSkirmish(legal, index, {
+      attackerUnit: combatUnitId(attackerUnit),
+      defenderUnit: combatUnitId(defenderUnit),
+    })
+    expect(m.candidates).toHaveLength(1)
+    // The load-bearing assertion: the SAME object reference already in `legal`, not a deep-equal
+    // lookalike a matcher could have hand-assembled from the gesture's two ids.
+    expect(m.candidates[0]).toBe(legal[1])
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('an unresolvable attacker id (unknown to the index) yields zero candidates, never a throw', () => {
+    const legal = [pair(attackerUnit, defenderUnit)]
+    const m = matchPairSkirmish(legal, index, { attackerUnit: 'bu-nobody|ghost|9', defenderUnit: combatUnitId(defenderUnit) })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('no battle projected at all (index.battle undefined) degrades to zero candidates', () => {
+    const noBattle = makeIndex()
+    const legal = [pair(attackerUnit, defenderUnit)]
+    const m = matchPairSkirmish(legal, noBattle, {
+      attackerUnit: combatUnitId(attackerUnit),
+      defenderUnit: combatUnitId(defenderUnit),
+    })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('two units the server declines to pair (Assist unit, already front-line, …) is a real zero, not an error', () => {
+    const legal = [pair(attackerUnit, otherDefender)] // legal only offers the OTHER pairing
+    const m = matchPairSkirmish(legal, index, {
+      attackerUnit: combatUnitId(attackerUnit),
+      defenderUnit: combatUnitId(defenderUnit),
+    })
+    expect(m.candidates).toHaveLength(0)
+  })
+})
+
+describe('matchUnpairSkirmish', () => {
+  const unpair = (skirmishIndex: number) =>
+    cmd({ '@type': 'UnpairSkirmish', player: 'raynor', order: anyOrder, skirmishIndex })
+
+  it('selects the legal UnpairSkirmish for that row — referential identity', () => {
+    const legal = [unpair(0), unpair(1)]
+    const m = matchUnpairSkirmish(legal, { skirmishIndex: 1 })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(legal[1])
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('a padded, still-empty row (no Skirmish behind it yet) simply has nothing in legal to select', () => {
+    const legal = [unpair(0)]
+    const m = matchUnpairSkirmish(legal, { skirmishIndex: 3 })
+    expect(m.candidates).toHaveLength(0)
+  })
+})
+
+describe('matchAssignSupport', () => {
+  const supportingUnit = { owner: 'raynor', type: 'marine', index: 2 }
+  const otherUnit = { owner: 'raynor', type: 'marine', index: 3 }
+  const index = makeIndex({ battle: battleIndexOf([supportingUnit, otherUnit]) })
+
+  const assign = (unit: UnitId, skirmishIndex: number) =>
+    cmd({ '@type': 'AssignSupport', player: 'raynor', order: anyOrder, supportingUnit: unit, skirmishIndex })
+
+  it('selects the legal AssignSupport naming this unit and row — referential identity', () => {
+    const legal = [assign(supportingUnit, 0), assign(supportingUnit, 1), assign(otherUnit, 1)]
+    const m = matchAssignSupport(legal, index, { supportingUnit: combatUnitId(supportingUnit), skirmishIndex: 1 })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(legal[1])
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('an unresolvable unit id yields zero candidates', () => {
+    const legal = [assign(supportingUnit, 0)]
+    const m = matchAssignSupport(legal, index, { supportingUnit: 'bu-nobody|ghost|9', skirmishIndex: 0 })
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('no battle projected degrades to zero candidates rather than throwing', () => {
+    const legal = [assign(supportingUnit, 0)]
+    const m = matchAssignSupport(legal, makeIndex(), { supportingUnit: combatUnitId(supportingUnit), skirmishIndex: 0 })
+    expect(m.candidates).toHaveLength(0)
+  })
+})
+
+describe('matchUnassignSupport', () => {
+  const supportingUnit = { owner: 'raynor', type: 'marine', index: 2 }
+  const otherUnit = { owner: 'raynor', type: 'marine', index: 3 }
+  const index = makeIndex({ battle: battleIndexOf([supportingUnit, otherUnit]) })
+
+  const unassign = (unit: UnitId) =>
+    cmd({ '@type': 'UnassignSupport', player: 'raynor', order: anyOrder, supportingUnit: unit })
+
+  it('selects the legal UnassignSupport naming this unit — referential identity', () => {
+    const legal = [unassign(otherUnit), unassign(supportingUnit)]
+    const m = matchUnassignSupport(legal, index, { supportingUnit: combatUnitId(supportingUnit) })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(legal[1])
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('an unresolvable unit id yields zero candidates', () => {
+    const legal = [unassign(supportingUnit)]
+    const m = matchUnassignSupport(legal, index, { supportingUnit: 'bu-nobody|ghost|9' })
+    expect(m.candidates).toHaveLength(0)
+  })
+})
+
+describe('matchPlaceCombatCard', () => {
+  const standard = (skirmishIndex: number, card: number) =>
+    cmd({ '@type': 'PlaceStandardCard', player: 'raynor', order: anyOrder, skirmishIndex, card })
+  const reinforcement = (skirmishIndex: number, card: number) =>
+    cmd({ '@type': 'PlaceReinforcementCard', player: 'raynor', order: anyOrder, skirmishIndex, card })
+
+  it('slot STANDARD selects the legal PlaceStandardCard — referential identity', () => {
+    const legal = [standard(0, 101), reinforcement(0, 101)] // same (skirmishIndex, card) both ways
+    const m = matchPlaceCombatCard(legal, { skirmishIndex: 0, card: 101, slot: 'STANDARD' })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(legal[0])
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('slot REINFORCEMENT selects the legal PlaceReinforcementCard, never the STANDARD sibling', () => {
+    const legal = [standard(0, 101), reinforcement(0, 101)]
+    const m = matchPlaceCombatCard(legal, { skirmishIndex: 0, card: 101, slot: 'REINFORCEMENT' })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(legal[1])
+  })
+
+  it('a differing card id ⇒ empty, for either slot', () => {
+    const legal = [standard(0, 101)]
+    expect(matchPlaceCombatCard(legal, { skirmishIndex: 0, card: 999, slot: 'STANDARD' }).candidates).toHaveLength(0)
+  })
+
+  // doc 01 §B.5 / this file's own header fact 1: legal in TWO contexts (BattleDecider.java:
+  // 2661-2697 — ordinary PLACE_COMBAT_CARDS, or a step-7 Cancel-replacement), and this matcher is
+  // deliberately NOT keyed on step, so it selects correctly in either without knowing which.
+  it('matches regardless of which BattleDecider context legal is offering the command from (no step gate)', () => {
+    const legal = [standard(2, 55)]
+    const m = matchPlaceCombatCard(legal, { skirmishIndex: 2, card: 55, slot: 'STANDARD' })
+    expect(m.candidates[0]).toBe(legal[0])
+  })
+})
+
+describe('matchUnplaceCombatCard', () => {
+  const unplace = (skirmishIndex: number, slot: 'STANDARD' | 'REINFORCEMENT') =>
+    cmd({ '@type': 'UnplaceCombatCard', player: 'raynor', order: anyOrder, skirmishIndex, slot })
+
+  it('selects the legal UnplaceCombatCard for that row and slot — referential identity', () => {
+    const legal = [unplace(0, 'STANDARD'), unplace(0, 'REINFORCEMENT')]
+    const m = matchUnplaceCombatCard(legal, { skirmishIndex: 0, slot: 'REINFORCEMENT' })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(legal[1])
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('a differing skirmishIndex ⇒ empty', () => {
+    const legal = [unplace(0, 'STANDARD')]
+    expect(matchUnplaceCombatCard(legal, { skirmishIndex: 1, slot: 'STANDARD' }).candidates).toHaveLength(0)
+  })
+})
+
+describe('matchBattleConfirm', () => {
+  const confirm = (type: 'ConfirmArrangement' | 'ConfirmSupport' | 'ConfirmCardPlacement') =>
+    cmd({ '@type': type, player: 'raynor', order: anyOrder })
+
+  it('ESTABLISH_SKIRMISHES selects the legal ConfirmArrangement — referential identity', () => {
+    const legal = [confirm('ConfirmArrangement')]
+    const m = matchBattleConfirm(legal, 'ESTABLISH_SKIRMISHES')
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(legal[0])
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('ASSIGN_SUPPORT selects the legal ConfirmSupport — referential identity', () => {
+    const legal = [confirm('ConfirmSupport')]
+    const m = matchBattleConfirm(legal, 'ASSIGN_SUPPORT')
+    expect(m.candidates[0]).toBe(legal[0])
+  })
+
+  it('PLACE_COMBAT_CARDS selects the legal ConfirmCardPlacement — referential identity', () => {
+    const legal = [confirm('ConfirmCardPlacement')]
+    const m = matchBattleConfirm(legal, 'PLACE_COMBAT_CARDS')
+    expect(m.candidates[0]).toBe(legal[0])
+  })
+
+  it('the incomplete-phase case: Confirm simply absent from legal ⇒ empty, not a rule evaluated here', () => {
+    const m = matchBattleConfirm([], 'ESTABLISH_SKIRMISHES')
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  // The defensive step-gate (this file's own header note): a stale `legal` snapshot carrying a
+  // Confirm meant for a DIFFERENT step must not leak through just because it is present.
+  it('a step outside the three battle-Confirm steps never matches, even if legal (stale reseed) still carries one', () => {
+    const legal = [confirm('ConfirmArrangement')]
+    const m = matchBattleConfirm(legal, 'RESOLVE_SKIRMISHES')
+    expect(m.candidates).toHaveLength(0)
+  })
+
+  it('the wrong Confirm type for the given step never matches, even though both are "a Confirm"', () => {
+    const legal = [confirm('ConfirmSupport')] // offered for ASSIGN_SUPPORT, not this step
+    const m = matchBattleConfirm(legal, 'ESTABLISH_SKIRMISHES')
+    expect(m.candidates).toHaveLength(0)
+  })
+})
+
+describe('matchResolveSkirmish', () => {
+  const resolve = (skirmishIndex: number) =>
+    cmd({ '@type': 'ResolveSkirmish', player: 'raynor', order: anyOrder, skirmishIndex })
+
+  it('selects the legal ResolveSkirmish for that row — referential identity', () => {
+    const legal = [resolve(0), resolve(1)]
+    const m = matchResolveSkirmish(legal, { skirmishIndex: 1 })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(legal[1])
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  // doc 01 §C.5 / this file's own header fact 2: BattleDecider.java:1188-1190 refuses
+  // ResolveSkirmish outright while frame.resolvingSkirmish().isPresent() (SkirmishResolutionPending)
+  // — simulated here the only way a pure matcher CAN observe it: `legal` simply omits the command.
+  // No `pending`-aware branch exists in matchResolveSkirmish; this plain presence filter already
+  // degrades correctly on its own.
+  it('while a resolution is pending, legal simply omits ResolveSkirmish for that row ⇒ zero candidates', () => {
+    // Row 2 has a pending decision (SkirmishResolutionPending) — the server never re-offers a
+    // ResolveSkirmish for it until the decision is made, so `legal` names only the OTHER row.
+    const legal = [resolve(0)]
+    const m = matchResolveSkirmish(legal, { skirmishIndex: 2 })
+    expect(m.candidates).toHaveLength(0)
+  })
+})
+
+describe('commandTypeNeedsConfirm — the eleven in-scope battle types (doc 01 §B.2, A.2 tripwire)', () => {
+  const IN_SCOPE_BATTLE_TYPES = [
+    'PairSkirmish',
+    'UnpairSkirmish',
+    'ConfirmArrangement',
+    'AssignSupport',
+    'UnassignSupport',
+    'ConfirmSupport',
+    'PlaceStandardCard',
+    'PlaceReinforcementCard',
+    'UnplaceCombatCard',
+    'ConfirmCardPlacement',
+    'ResolveSkirmish',
+  ] as const
+
+  it.each(IN_SCOPE_BATTLE_TYPES.map((t) => [t] as const))(
+    '%s carries no editable aspect in the REAL production COMMAND_SPECS today',
+    (type) => {
+      // Reads `sc-console/core`'s actual `COMMAND_SPECS` (via `commandTypeNeedsConfirm`, imported
+      // at the top of this file) — not a hand-built fixture. If `catalogOfCommands.ts` ever grows
+      // an `editable` aspect for one of these eleven types, THIS assertion flips from false to true
+      // and fails — the tripwire doc 02's A.2 acceptance row asks for, so the confirm mailbox does
+      // not silently stay closed for a battle command that starts needing it.
+      expect(commandTypeNeedsConfirm(type)).toBe(false)
+    },
+  )
+})
+
+// ── Battle: step 2's Pass, and the stall allowlist (Iteration 10, milestones S.2/S.4) ─────────
+// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
+
+import { ALL_COMMAND_TYPES } from 'sc-console/core'
+import type { CommandType } from 'sc-console/core'
+import {
+  CONSOLE_ONLY_BATTLE_COMMANDS,
+  VIEWPORT_DRIVEN_BATTLE_COMMANDS,
+  matchPassStartOfBattleAbilities,
+  undrivenBattleCommands,
+} from './commandBridge'
+import { COMMANDS_AREA_TIERS, EXCLUDED_COMMAND_TYPES } from './commandsArea'
+
+describe('matchPassStartOfBattleAbilities (S.4) — step 2, the command without which no battle starts', () => {
+  const pass = cmd({ '@type': 'PassStartOfBattleAbilities', player: 'raynor', order: anyOrder })
+
+  it('selects the legal PassStartOfBattleAbilities — referential identity, never a construction', () => {
+    const legal = [cmd({ '@type': 'ResolveSkirmish', player: 'raynor', order: anyOrder, skirmishIndex: 0 }), pass]
+    const m = matchPassStartOfBattleAbilities(legal)
+    expect(m.candidates).toHaveLength(1)
+    // `toBe`, not `toEqual`: a constructed lookalike would pass a deep-equality check.
+    expect(m.candidates[0]).toBe(legal[1])
+  })
+
+  it('carries no editable aspect — the confirm mailbox is never involved', () => {
+    expect(matchPassStartOfBattleAbilities([pass]).needsConfirm).toBe(false)
+    // The tripwire half, read against the REAL production COMMAND_SPECS: if
+    // `catalogOfCommands.ts` ever gives this command an `editable` aspect, this flips and fails
+    // loudly rather than silently skipping the console's editor.
+    expect(commandTypeNeedsConfirm('PassStartOfBattleAbilities')).toBe(false)
+  })
+
+  it("the other side's turn is indistinguishable from 'no candidates', and that is the contract (D1)", () => {
+    // `legalPassStartOfBattleAbilities` (LegalCommandGenerator.java:1011) offers the command only
+    // while `openAwaitedBattleFrame` names THIS seat; `decidePassStartOfBattleAbilities`
+    // (BattleDecider.java:236-246) refuses anyone else via `currentAwaitedStep`'s `NotYourTurn`
+    // guard. So a seat that is not awaited simply sees an empty match — no branch here asks why.
+    expect(matchPassStartOfBattleAbilities([]).candidates).toHaveLength(0)
+  })
+})
+
+describe('the battle-command allowlists (S.2) — the drift alarm', () => {
+  /** `commandsArea.ts`'s own set of `BattleFrame` exclusions — the 25 battle command types, derived
+   *  from that file rather than re-listed here, so the two tables cannot silently disagree. That
+   *  file already has its own alarm against `ALL_COMMAND_TYPES`, which makes this a two-link chain
+   *  a new upstream battle command cannot slip through. */
+  const BATTLE_TYPES = new Set(
+    Object.entries(EXCLUDED_COMMAND_TYPES)
+      .filter(([, reason]) => reason.startsWith('BattleFrame'))
+      .map(([type]) => type),
+  )
+
+  it('finds the battle exclusions to compare against (the derivation itself is not vacuous)', () => {
+    expect(BATTLE_TYPES.size).toBe(25)
+  })
+
+  it('driven ∪ console-only EQUALS commandsArea.ts’s battle exclusions — no gaps, no strays', () => {
+    const classified = new Set([
+      ...VIEWPORT_DRIVEN_BATTLE_COMMANDS,
+      ...Object.keys(CONSOLE_ONLY_BATTLE_COMMANDS),
+    ])
+    // Both directions, so a battle command added upstream (missing here) and a stale/typo entry
+    // (present here, unknown there) each fail with a readable diff.
+    expect([...classified].sort()).toEqual([...BATTLE_TYPES].sort())
+  })
+
+  it('the two tables are disjoint — no type is both driven here and delegated elsewhere', () => {
+    for (const type of VIEWPORT_DRIVEN_BATTLE_COMMANDS) {
+      expect(Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, type), type).toBe(false)
+    }
+  })
+
+  it('every entry in both tables is a REAL command type in ALL_COMMAND_TYPES', () => {
+    const all = new Set<string>(ALL_COMMAND_TYPES as readonly CommandType[])
+    for (const type of [...VIEWPORT_DRIVEN_BATTLE_COMMANDS, ...Object.keys(CONSOLE_ONLY_BATTLE_COMMANDS)]) {
+      expect(all.has(type), `${type} is not a real command type`).toBe(true)
+    }
+  })
+
+  it('Retreat is VIEWPORT-DRIVEN as of R.1, and nothing is delegated to the map any more', () => {
+    // ⚠ CORRECTION (Iteration 10, R.1). This test used to assert the opposite — that `Retreat` was
+    // the ONE `where: 'map'` row — on the grounds that a retreat's destination is chosen spatially
+    // and the viewport occludes the map. The occlusion is unchanged; what changed is that the
+    // viewport now asks the destination question itself, from `legal`, via
+    // `matchRetreatDestinations` + the shipped `CommandChooser` + the shipped `RetreatPicker`
+    // (`hud/combat/CombatRetreatPrompt.tsx`). The stall banner and that prompt render on the SAME
+    // surface under the SAME condition, so a `where: 'map'` row would have told the player to leave
+    // for a surface he no longer needs, right beside a working button.
+    expect(VIEWPORT_DRIVEN_BATTLE_COMMANDS.has('Retreat')).toBe(true)
+    expect(Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, 'Retreat')).toBe(false)
+    const mapDelegated = Object.entries(CONSOLE_ONLY_BATTLE_COMMANDS)
+      .filter(([, v]) => v.where === 'map')
+      .map(([type]) => type)
+    expect(mapDelegated).toEqual([])
+  })
+
+  it('a legal Retreat therefore never lights the stall banner', () => {
+    // The end-to-end consequence of the row above, asserted through the function the bar calls
+    // rather than through the table it reads — so a future re-classification cannot pass this test
+    // while still printing "use the map" on screen.
+    const retreat = cmd({
+      '@type': 'Retreat',
+      player: 'raynor',
+      order: anyOrder,
+      units: [u('marine', 0)],
+      route: null,
+      destAreaIndex: 2,
+    })
+    expect(undrivenBattleCommands([retreat])).toEqual([])
+  })
+})
+
+describe('undrivenBattleCommands (S.2) — a set difference over server output, never a rule', () => {
+  const splash = cmd({ '@type': 'ChooseSplashCasualty', player: 'raynor', order: anyOrder, target: {} })
+  const resolve = cmd({ '@type': 'ResolveSkirmish', player: 'raynor', order: anyOrder, skirmishIndex: 0 })
+  const pass = cmd({ '@type': 'PassStartOfBattleAbilities', player: 'raynor', order: anyOrder })
+
+  it('a legal ChooseSplashCasualty the viewport cannot issue is reported, by name and in words', () => {
+    const rows = undrivenBattleCommands([splash])
+    expect(rows.map((r) => r.type)).toEqual(['ChooseSplashCasualty'])
+    expect(rows[0]!.label).toBe('choose a splash casualty')
+    expect(rows[0]!.where).toBe('console')
+  })
+
+  it('commands the viewport DOES drive are never reported', () => {
+    expect(undrivenBattleCommands([resolve, pass])).toEqual([])
+  })
+
+  it('ordinary non-battle commands never light the banner', () => {
+    const legal = [
+      cmd({ '@type': 'PassMobilizeStep', player: 'raynor', order: anyOrder }),
+      cmd({ '@type': 'DeclineEventCards', player: 'raynor' }),
+      cmd({ '@type': 'MoveUnit', player: 'raynor', order: anyOrder, unit: {}, destAreaIndex: 0 }),
+    ]
+    expect(undrivenBattleCommands(legal)).toEqual([])
+  })
+
+  // ⚠ H17: the whole point. Step 8 has `frame.pending === null` throughout
+  // (`autoTransitionSplash` returns `List.of()` and waits, BattleDecider.java:528-539), so a
+  // pending-keyed banner would read "nothing pending". This function never sees `pending` at all.
+  it('reads ONLY legal: an empty legal is [] regardless of step, pending or awaiting', () => {
+    expect(undrivenBattleCommands([])).toEqual([])
+    // There is no second parameter to pass a step/pending/awaiting through — asserted structurally.
+    expect(undrivenBattleCommands.length).toBe(1)
+  })
+
+  it('de-duplicates by type and preserves legal’s own order', () => {
+    // ⚠ CORRECTION (this task). This fixture used to be two `WithdrawCloakedUnit`s — that command
+    // moved to `VIEWPORT_DRIVEN_BATTLE_COMMANDS` this task (see the allowlist describe block below),
+    // so it is no longer an `undrivenBattleCommands` row at all and would silently make this test
+    // vacuous for its own `splash` half. `PlaceCombatCardFromDeck` is still genuinely console-only
+    // (Step 6's from-deck placement) and exercises the identical de-dup path.
+    const fromDeck1 = cmd({ '@type': 'PlaceCombatCardFromDeck', player: 'raynor', order: anyOrder, skirmishIndex: 0 })
+    const fromDeck2 = cmd({ '@type': 'PlaceCombatCardFromDeck', player: 'raynor', order: anyOrder, skirmishIndex: 1 })
+    const rows = undrivenBattleCommands([fromDeck1, splash, fromDeck2])
+    expect(rows.map((r) => r.type)).toEqual(['PlaceCombatCardFromDeck', 'ChooseSplashCasualty'])
+  })
+
+  // The RUNTIME half of the drift alarm (the compile-time half is the describe block above). A
+  // command type no table in this repo has ever seen degrades toward SAYING SO, never toward
+  // silence — the opposite of the blank-bar failure this whole milestone exists to remove.
+  it('an entirely unknown command type is reported by its bare name, not silently swallowed', () => {
+    const rows = undrivenBattleCommands([cmd({ '@type': 'ChooseWhateverComesNext', player: 'raynor' })])
+    expect(rows).toEqual([{ type: 'ChooseWhateverComesNext', label: 'ChooseWhateverComesNext', where: 'console' }])
+  })
+
+  it('a known-but-non-battle type is NOT treated as unknown (arm 3 vs arm 4)', () => {
+    // `UseDoubleTime` lives in COMMANDS_AREA_TIERS, not in EXCLUDED_COMMAND_TYPES — both tables are
+    // consulted, so the Tier-2 half cannot leak into the banner either.
+    expect(Object.prototype.hasOwnProperty.call(COMMANDS_AREA_TIERS, 'UseDoubleTime')).toBe(true)
+    expect(undrivenBattleCommands([cmd({ '@type': 'UseDoubleTime', player: 'raynor', order: anyOrder })])).toEqual([])
+  })
+})
+
+// ── Battle: the step-7/8 UNIT choosers (Iteration 10, milestones C.2/C.1/C.3) ──────────────────
+// Own import line, own describe blocks — appended per this file's append-only rule. Nothing above
+// this line is touched. Fixtures are local, per this file's own "no cross-file test dependency"
+// convention.
+import {
+  COMBAT_CHOICE_COMMAND_TYPES,
+  combatChoiceCandidateIds,
+  combatChoiceCommandsByUnit,
+  matchCombatChoice,
+} from './commandBridge'
+
+/** The resolving skirmish's cast. `FRONT_*` are the two front-line units; `SUP_*` the supporters;
+ *  `STAGED` is a unit in NO skirmish at all — only a battle-scoped `ChooseSplashCasualty` can ever
+ *  name it, which is exactly what makes it worth having. */
+const FRONT_ATT: UnitId = { owner: 'raynor', type: 'terran_marine', index: 1 }
+const FRONT_DEF: UnitId = { owner: 'mengsk', type: 'zerg_zergling', index: 2 }
+const SUP_DEF_A: UnitId = { owner: 'mengsk', type: 'zerg_hydralisk', index: 3 }
+const SUP_DEF_B: UnitId = { owner: 'mengsk', type: 'zerg_mutalisk', index: 4 }
+const STAGED: UnitId = { owner: 'mengsk', type: 'zerg_drone', index: 9 }
+const CHOICE_UNITS = [FRONT_ATT, FRONT_DEF, SUP_DEF_A, SUP_DEF_B, STAGED]
+
+const choiceIndex = makeIndex({ battle: battleIndexOf(CHOICE_UNITS) })
+
+const target = (skirmishIndex: number, unit: UnitId) =>
+  cmd({ '@type': 'ChooseSkirmishTarget', player: 'mengsk', order: anyOrder, skirmishIndex, target: unit })
+const endOfDestroy = (skirmishIndex: number, unit: UnitId) =>
+  cmd({
+    '@type': 'ChooseEndOfDestroyUnitsCasualty',
+    player: 'mengsk',
+    order: anyOrder,
+    skirmishIndex,
+    target: unit,
+  })
+const splash = (unit: UnitId) =>
+  cmd({ '@type': 'ChooseSplashCasualty', player: 'mengsk', order: anyOrder, target: unit })
+
+describe('combatChoiceCandidateIds / matchCombatChoice (C.2) — one derivation, three commands', () => {
+  it('ChooseSkirmishTarget: the candidate set is exactly the units the server enumerated', () => {
+    const legal = [target(2, SUP_DEF_A), target(2, SUP_DEF_B)]
+    expect([...combatChoiceCandidateIds(legal, choiceIndex)]).toEqual([
+      combatUnitId(SUP_DEF_A),
+      combatUnitId(SUP_DEF_B),
+    ])
+    // The unit the server did NOT offer is not a candidate, however plausible it looks.
+    expect(combatChoiceCandidateIds(legal, choiceIndex).has(combatUnitId(FRONT_DEF))).toBe(false)
+  })
+
+  it('clicking a candidate SELECTS the exact object out of legal — toBe, never toEqual', () => {
+    const legal = [target(2, SUP_DEF_A), target(2, SUP_DEF_B)]
+    const m = matchCombatChoice(legal, choiceIndex, { unit: combatUnitId(SUP_DEF_B) })
+    expect(m.candidates).toHaveLength(1)
+    // The load-bearing assertion: a constructed lookalike would pass a deep-equality check.
+    expect(m.candidates[0]).toBe(legal[1])
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('ChooseEndOfDestroyUnitsCasualty resolves the same way, through the same two functions', () => {
+    const legal = [endOfDestroy(2, FRONT_DEF), endOfDestroy(2, SUP_DEF_A)]
+    expect([...combatChoiceCandidateIds(legal, choiceIndex)]).toEqual([
+      combatUnitId(FRONT_DEF),
+      combatUnitId(SUP_DEF_A),
+    ])
+    const m = matchCombatChoice(legal, choiceIndex, { unit: combatUnitId(FRONT_DEF) })
+    expect(m.candidates[0]).toBe(legal[0])
+  })
+
+  // ⚠⚠ The owner-vs-actor trap (doc 01 §A.3's box, `PendingBattleDecision.java:45-47`).
+  // `awaitingEndOfDestroyChoice` holds the ABILITY OWNER's side; the player who must choose is that
+  // side's OPPONENT — and `LegalCommandGenerator.legalChooseEndOfDestroyUnitsCasualties:1337-1374`
+  // performs that flip itself before enumerating, then refuses every other seat. So the actor is
+  // never derived here; it is read off which seat's `legal` carries the command.
+  it('never derives an actor: there is structurally no pending/side/step parameter to derive one from', () => {
+    // Arity is the assertion. Both functions take exactly (legal, index) — a third parameter is
+    // where an `awaitingEndOfDestroyChoice` read would have to enter, and there isn't one.
+    expect(combatChoiceCandidateIds.length).toBe(2)
+    expect(combatChoiceCommandsByUnit.length).toBe(2)
+    // A legal set carrying ONLY the defender's end-of-destroy commands — the shape the DEFENDER's
+    // seat sees when the ATTACKER's Spawn Broodling triggered. The candidates are the defender's
+    // own units, and nothing in the input says whose ability it was.
+    const defenderSeatLegal = [endOfDestroy(2, FRONT_DEF), endOfDestroy(2, SUP_DEF_B)]
+    expect([...combatChoiceCandidateIds(defenderSeatLegal, choiceIndex)]).toEqual([
+      combatUnitId(FRONT_DEF),
+      combatUnitId(SUP_DEF_B),
+    ])
+    // And the ability owner's own seat — whose `legal` the generator left empty — gets nothing.
+    expect([...combatChoiceCandidateIds([], choiceIndex)]).toEqual([])
+  })
+
+  it('ChooseSplashCasualty is battle-scoped: it can name a unit in NO skirmish, and does', () => {
+    // `commands.ts:354-357` — the command carries `target` and no `skirmishIndex` at all, and
+    // `BattleQuery.splashCasualtyCandidates` is not skirmish-bounded.
+    const legal = [splash(STAGED), splash(SUP_DEF_A)]
+    expect([...combatChoiceCandidateIds(legal, choiceIndex)]).toEqual([
+      combatUnitId(STAGED),
+      combatUnitId(SUP_DEF_A),
+    ])
+    expect(matchCombatChoice(legal, choiceIndex, { unit: combatUnitId(STAGED) }).candidates[0]).toBe(
+      legal[0],
+    )
+  })
+
+  // ⚠⚠ The four facets are CONCURRENT, not alternatives (`PendingBattleDecision.java:14-22`).
+  it('TWO facets live at once are BOTH usable, off one legal array, in one pass', () => {
+    const legal = [target(2, SUP_DEF_A), endOfDestroy(2, FRONT_DEF)]
+    const ids = combatChoiceCandidateIds(legal, choiceIndex)
+    expect(ids.has(combatUnitId(SUP_DEF_A))).toBe(true)
+    expect(ids.has(combatUnitId(FRONT_DEF))).toBe(true)
+    // Each resolves to ITS OWN command, not to the other's and not to a merged one.
+    expect(matchCombatChoice(legal, choiceIndex, { unit: combatUnitId(SUP_DEF_A) }).candidates[0]).toBe(
+      legal[0],
+    )
+    expect(matchCombatChoice(legal, choiceIndex, { unit: combatUnitId(FRONT_DEF) }).candidates[0]).toBe(
+      legal[1],
+    )
+  })
+
+  it('one unit named by two concurrent facets yields TWO candidates — the caller opens the chooser', () => {
+    // Not an error and not a merge: two genuinely different decisions name the same unit, and the
+    // click does not say which. `submitCombatCandidates`' >1 arm answers this by asking.
+    const legal = [target(2, SUP_DEF_A), endOfDestroy(2, SUP_DEF_A)]
+    const m = matchCombatChoice(legal, choiceIndex, { unit: combatUnitId(SUP_DEF_A) })
+    expect(m.candidates).toHaveLength(2)
+    expect(m.candidates[0]).toBe(legal[0])
+    expect(m.candidates[1]).toBe(legal[1])
+  })
+
+  it('the highlighted set and the submit are the SAME predicate, not two equivalent ones', () => {
+    // Guide §5.2's invariant, applied to a choice instead of a drop: for EVERY unit the index
+    // knows, "is it highlighted" and "does the submit find a candidate" agree — in both directions.
+    const legal = [target(2, SUP_DEF_A), splash(STAGED), endOfDestroy(2, FRONT_DEF)]
+    const ids = combatChoiceCandidateIds(legal, choiceIndex)
+    for (const unit of CHOICE_UNITS) {
+      const uiId = combatUnitId(unit)
+      const submittable = matchCombatChoice(legal, choiceIndex, { unit: uiId }).candidates.length > 0
+      expect(ids.has(uiId), uiId).toBe(submittable)
+    }
+  })
+
+  it('reads ONLY legal and the id index — a non-choice command is never a candidate', () => {
+    const legal = [
+      cmd({ '@type': 'ResolveSkirmish', player: 'raynor', order: anyOrder, skirmishIndex: 2 }),
+      cmd({ '@type': 'WithdrawCloakedUnit', player: 'mengsk', order: anyOrder, skirmishIndex: 2, destAreaIndex: 1 }),
+      cmd({ '@type': 'MoveUnit', player: 'mengsk', order: anyOrder, unit: FRONT_DEF, destAreaIndex: 1 }),
+    ]
+    expect([...combatChoiceCandidateIds(legal, choiceIndex)]).toEqual([])
+  })
+
+  it('an empty legal yields no active choice at all', () => {
+    expect([...combatChoiceCandidateIds([], choiceIndex)]).toEqual([])
+    expect(matchCombatChoice([], choiceIndex, { unit: combatUnitId(SUP_DEF_A) }).candidates).toHaveLength(0)
+  })
+
+  it('a target unknown to the index degrades to ZERO candidates, never a throw (A.2s convention)', () => {
+    const ghost: UnitId = { owner: 'nobody', type: 'ghost_unit', index: 99 }
+    const legal = [target(2, ghost), target(2, SUP_DEF_A)]
+    // The ghost is silently dropped; the resolvable one still works.
+    expect([...combatChoiceCandidateIds(legal, choiceIndex)]).toEqual([combatUnitId(SUP_DEF_A)])
+    expect(matchCombatChoice(legal, choiceIndex, { unit: combatUnitId(ghost) }).candidates).toHaveLength(0)
+  })
+
+  it('no battle projected at all (index.battle undefined) degrades to zero, never a throw', () => {
+    const noBattle = makeIndex()
+    const legal = [target(2, SUP_DEF_A)]
+    expect([...combatChoiceCandidateIds(legal, noBattle)]).toEqual([])
+    expect(matchCombatChoice(legal, noBattle, { unit: combatUnitId(SUP_DEF_A) }).candidates).toHaveLength(0)
+  })
+
+  it('the returned candidate arrays are the callers own — mutating one cannot corrupt the next read', () => {
+    const legal = [target(2, SUP_DEF_A)]
+    const first = matchCombatChoice(legal, choiceIndex, { unit: combatUnitId(SUP_DEF_A) })
+    first.candidates.length = 0
+    expect(
+      matchCombatChoice(legal, choiceIndex, { unit: combatUnitId(SUP_DEF_A) }).candidates,
+    ).toHaveLength(1)
+  })
+
+  it('none of the three carries an editable aspect — the confirm mailbox is never involved', () => {
+    // The tripwire half, read against the REAL production COMMAND_SPECS: if `catalogOfCommands.ts`
+    // ever gives one of these an `editable` aspect (a future payment-bearing choice), this flips
+    // and fails loudly instead of silently skipping the console's editor.
+    for (const type of COMBAT_CHOICE_COMMAND_TYPES) {
+      expect(commandTypeNeedsConfirm(type as CommandType), type).toBe(false)
+    }
+  })
+})
+
+describe('the chooser types vs. the allowlists (C.2) — the two tables agree about what is driven', () => {
+  it('ChooseSkirmishTarget and ChooseEndOfDestroyUnitsCasualty moved to VIEWPORT_DRIVEN', () => {
+    // Every candidate either can name is a front-line or supporting unit of the resolving skirmish,
+    // i.e. always rendered at a `combatSlots()` position — so the in-scene chooser fully covers
+    // them and the stall banner must NOT also send the player to the console.
+    expect(VIEWPORT_DRIVEN_BATTLE_COMMANDS.has('ChooseSkirmishTarget')).toBe(true)
+    expect(VIEWPORT_DRIVEN_BATTLE_COMMANDS.has('ChooseEndOfDestroyUnitsCasualty')).toBe(true)
+    expect(undrivenBattleCommands([target(2, SUP_DEF_A), endOfDestroy(2, FRONT_DEF)])).toEqual([])
+  })
+
+  it('ChooseSplashCasualty stays in the banner even though the chooser drives it — deliberately', () => {
+    // It is battle-scoped and its candidates can be units in NO skirmish (see the STAGED case
+    // above), which the in-scene overlay cannot reach until C.5 makes the staging tiles pickable.
+    // Removing the banner row now would leave such a choice with no affordance AND no explanation —
+    // the exact silent stall this iteration exists to remove.
+    expect(VIEWPORT_DRIVEN_BATTLE_COMMANDS.has('ChooseSplashCasualty')).toBe(false)
+    expect(undrivenBattleCommands([splash(STAGED)]).map((r) => r.type)).toEqual(['ChooseSplashCasualty'])
+  })
+
+  it('the cloak pair is NOT a unit chooser and is not in the chooser type list (H16s corollary)', () => {
+    // The unit is named by the SERVER; the player picks a destination area. Folding it in here
+    // would still offer the wrong gesture entirely — H16 holds regardless of which allowlist the
+    // pair sits in.
+    expect(COMBAT_CHOICE_COMMAND_TYPES).not.toContain('WithdrawCloakedUnit')
+    expect(COMBAT_CHOICE_COMMAND_TYPES).not.toContain('DeclineCloakWithdrawal')
+    // ⚠ CORRECTION (this task). This used to assert the pair was CONSOLE_ONLY — the maintainer's
+    // dead-end report on `awaitingCloakWithdrawal` and the `Retreat` map-pick precedent together
+    // mean it now has its own map-pick surface instead, so it moved to VIEWPORT_DRIVEN. It is still
+    // not a unit chooser (the two assertions above are unaffected either way).
+    expect(VIEWPORT_DRIVEN_BATTLE_COMMANDS.has('WithdrawCloakedUnit')).toBe(true)
+    expect(VIEWPORT_DRIVEN_BATTLE_COMMANDS.has('DeclineCloakWithdrawal')).toBe(true)
+    expect(Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, 'WithdrawCloakedUnit')).toBe(false)
+    expect(Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, 'DeclineCloakWithdrawal')).toBe(false)
+  })
+
+  it('a legal WithdrawCloakedUnit/DeclineCloakWithdrawal therefore never lights the stall banner', () => {
+    // The end-to-end consequence of the row above, asserted through the function the bar calls —
+    // mirrors the identical `Retreat` assertion above this describe block.
+    const withdraw = cmd({
+      '@type': 'WithdrawCloakedUnit',
+      player: 'raynor',
+      order: anyOrder,
+      skirmishIndex: 0,
+      destAreaIndex: 1,
+    })
+    const decline = cmd({
+      '@type': 'DeclineCloakWithdrawal',
+      player: 'raynor',
+      order: anyOrder,
+      skirmishIndex: 0,
+    })
+    expect(undrivenBattleCommands([withdraw, decline])).toEqual([])
+  })
+
+  it('every chooser type is classified by exactly one of the two allowlists', () => {
+    for (const type of COMBAT_CHOICE_COMMAND_TYPES) {
+      const driven = VIEWPORT_DRIVEN_BATTLE_COMMANDS.has(type)
+      const deferred = Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, type)
+      expect(driven !== deferred, type).toBe(true)
+    }
+  })
+})
+
+// ── Combat step 9: the retreat's destinations (Iteration 10, milestone R.1) ────────────────────
+// Own import line, own `describe` block at the bottom of this file, added ADDITIVELY per this
+// file's append-only rule. Nothing above this line is touched except the two `where: 'map'`
+// assertions the table move invalidated, which carry their own CORRECTION.
+import { matchRetreatDestinations } from './commandBridge'
+
+describe('matchRetreatDestinations (R.1) — one row per destination, selected from `legal`', () => {
+  const retreat = (units: UnitId[], route: number | null, destAreaIndex: number): Command =>
+    cmd({ '@type': 'Retreat', player: 'raynor', order: anyOrder, units, route, destAreaIndex })
+
+  const m0 = u('marine', 0)
+  const m1 = u('marine', 1)
+  const m2 = u('marine', 2)
+
+  it('collapses the unit×destination cross product `legalRetreats` emits to one row per destination', () => {
+    // `LegalCommandGenerator.legalRetreats:1538-1587` enumerates
+    // `combinations(ownUnits, requiredCount)` × every destination, so `legal` holds one command per
+    // (unit set, destination) pair. Three unit sets over two destinations = six commands, two rows.
+    const legal = [
+      retreat([m0], null, 1),
+      retreat([m1], null, 1),
+      retreat([m2], null, 1),
+      retreat([m0], null, 3),
+      retreat([m1], null, 3),
+      retreat([m2], null, 3),
+    ]
+    const { candidates } = matchRetreatDestinations(legal)
+    expect(candidates.length).toBe(2)
+    expect(candidates.map((c) => (c as { destAreaIndex: number }).destAreaIndex)).toEqual([1, 3])
+  })
+
+  it('SELECTS, never constructs — every row is referentially an entry in `legal`', () => {
+    // The R6 invariant, pinned by identity rather than by shape: `toBe`, not `toEqual`. The opaque
+    // `order`, the `route` and the `destAreaIndex` are the server's own values and cannot drift,
+    // and `RetreatPicker`/`withRetreatUnits` substitutes exactly one field of this object.
+    const legal = [retreat([m0], null, 1), retreat([m1], null, 1), retreat([m0], 7, 0)]
+    const { candidates } = matchRetreatDestinations(legal)
+    expect(candidates.length).toBe(2)
+    expect(candidates[0]).toBe(legal[0]) // the FIRST seen for a destination survives the collapse
+    expect(candidates[1]).toBe(legal[2])
+  })
+
+  it('a route-crossing retreat is a DIFFERENT destination from a same-planet one at the same area index', () => {
+    // `matchRetreatDrop`'s own key format and its own reason: `?? 'same'` keeps `route: null`
+    // distinct from route 0, which a naive `${c.route}|${c.destAreaIndex}` would fold together.
+    const legal = [retreat([m0], null, 0), retreat([m0], 0, 0), retreat([m0], 1, 0)]
+    expect(matchRetreatDestinations(legal).candidates.length).toBe(3)
+  })
+
+  it('distinct routes to the same area index stay distinct rows', () => {
+    const legal = [retreat([m0], 4, 2), retreat([m0], 9, 2)]
+    const { candidates } = matchRetreatDestinations(legal)
+    expect(candidates.length).toBe(2)
+    expect(candidates.map((c) => (c as { route: number | null }).route)).toEqual([4, 9])
+  })
+
+  it('is a pure filter — no `Retreat` in `legal` yields no candidates, whatever else is there', () => {
+    // "No retreat is owed" needs no second predicate: `legalRetreats` returns `List.of()` outright
+    // to any player who is not the side `frame.pendingRetreat()` names (`:1547-1551`), so absence
+    // from `legal` IS the server's answer. Nothing here reads a step, a side, or a `pending`.
+    const other = cmd({ '@type': 'ResolveSkirmish', player: 'raynor', order: anyOrder, skirmishIndex: 0 })
+    expect(matchRetreatDestinations([]).candidates).toEqual([])
+    expect(matchRetreatDestinations([other]).candidates).toEqual([])
+  })
+
+  it('never needs the confirm mailbox — a Retreat row is always a direct hand-off, never `openConfirmFor`', () => {
+    // `Retreat` DOES declare `editable: ['unitList']`, so `commandTypeNeedsConfirm` is true and
+    // `GestureMatch.needsConfirm` honestly reports it. That is exactly why `submitAndReport`
+    // intercepts `Retreat` BEFORE its `commandTypeNeedsConfirm` branch and opens the in-HUD picker
+    // instead (the console redirect README §5 decision 5 forbids). This test pins the tripwire: if
+    // that interception is ever removed, a retreat silently starts opening the console panel.
+    expect(commandTypeNeedsConfirm('Retreat')).toBe(true)
+    expect(matchRetreatDestinations([retreat([m0], null, 1)]).needsConfirm).toBe(true)
+  })
+})
+
+// ── Combat step 9: is a destination's retreat UNAMBIGUOUS? (this task) ─────────────────────────
+// Own import line, own `describe` block at the bottom of this file, added ADDITIVELY per this
+// file's append-only rule. Nothing above this line is touched.
+import { retreatDestinationCandidates } from './commandBridge'
+
+describe('retreatDestinationCandidates (this task) — the RAW, uncollapsed survivors for one destination', () => {
+  const index = makeIndex()
+  const retreat = (units: UnitId[], route: number | null, destAreaIndex: number): Command =>
+    cmd({ '@type': 'Retreat', player: 'p1', order: order('p1', 0), units, route, destAreaIndex })
+
+  const m0 = u('marine', 0)
+  const m1 = u('marine', 1)
+
+  const gesture = (over: Partial<Parameters<typeof retreatDestinationCandidates>[2]> = {}) => ({
+    draggedUnit: undefined as UnitId | undefined,
+    sourceUiPlanetId: 'tarsonis' as string | undefined,
+    toUiPlanetId: 'tarsonis',
+    toAreaIndex: 1,
+    ...over,
+  })
+
+  it('a BTL-BG-290 full mandatory retreat: ONE combination, ONE raw survivor', () => {
+    // `combinations(ownUnits, requiredCount)` with `requiredCount === ownUnits.size()` has exactly
+    // one member — there is only one way to name "every unit that must retreat."
+    const legal = [retreat([m0, m1], null, 1)]
+    const raw = retreatDestinationCandidates(legal, index, gesture())
+    expect(raw).toHaveLength(1)
+    expect(raw[0]).toBe(legal[0]) // selected, never constructed
+  })
+
+  it('a BTL-BG-260 excess-only retreat: several same-size combinations, NOT collapsed away', () => {
+    // Unlike `matchRetreatDrop`, which would keep only the first of these, this function's whole
+    // job is to let the caller see that more than one survived.
+    const legal = [retreat([m0], null, 1), retreat([m1], null, 1)]
+    const raw = retreatDestinationCandidates(legal, index, gesture())
+    expect(raw).toHaveLength(2)
+    expect(raw).toEqual([legal[0], legal[1]])
+  })
+
+  it('two ways to reach the same area (direct + a route) also surface as more than one raw survivor', () => {
+    const direct = retreat([m0], null, 1)
+    const viaRoute = retreat([m0], 10, 1) // route 10 is route-tarsonis-braken (see makeIndex)
+    const raw = retreatDestinationCandidates([direct, viaRoute], index, gesture())
+    expect(raw).toHaveLength(2)
+  })
+
+  it('applies the SAME predicate as `matchRetreatDrop` — wrong area, wrong planet, wrong route all excluded', () => {
+    const legal = [retreat([m0], null, 1)]
+    expect(retreatDestinationCandidates(legal, index, gesture({ toAreaIndex: 2 }))).toHaveLength(0)
+    expect(
+      retreatDestinationCandidates(legal, index, gesture({ toUiPlanetId: 'braken' })),
+    ).toHaveLength(0)
+    expect(
+      retreatDestinationCandidates([retreat([m0], 99, 1)], index, gesture({ toUiPlanetId: 'braken' })),
+    ).toHaveLength(0) // route 99 has no ui route in the projection
+  })
+
+  it('empty when nothing in `legal` is a `Retreat` at all', () => {
+    const other = cmd({ '@type': 'ResolveSkirmish', player: 'p1', order: order('p1', 0), skirmishIndex: 0 })
+    expect(retreatDestinationCandidates([other], index, gesture())).toEqual([])
+  })
+})
+
+// ── Combat step 7: the cloak withdrawal's destination + decline (this task) ────────────────────
+import {
+  matchCloakWithdrawalDestinations,
+  matchCloakWithdrawalDecline,
+  cloakWithdrawalDestinationCandidates,
+} from './commandBridge'
+
+describe("matchCloakWithdrawalDestinations / matchCloakWithdrawalDecline (this task) — selected from `legal`, never constructed", () => {
+  const withdraw = (destAreaIndex: number, player = 'raynor'): Command =>
+    cmd({ '@type': 'WithdrawCloakedUnit', player, order: anyOrder, skirmishIndex: 3, destAreaIndex })
+  const decline = (player = 'raynor'): Command =>
+    cmd({ '@type': 'DeclineCloakWithdrawal', player, order: anyOrder, skirmishIndex: 3 })
+
+  it('one row per offered area — no route/unit-combination dimension to collapse, unlike Retreat', () => {
+    const w1 = withdraw(1)
+    const w2 = withdraw(2)
+    const { candidates } = matchCloakWithdrawalDestinations([w1, w2])
+    expect(candidates).toHaveLength(2)
+    // `toBe`, not `toEqual`: selected, never constructed.
+    expect(candidates[0]).toBe(w1)
+    expect(candidates[1]).toBe(w2)
+  })
+
+  it('the decline is at most one, selected by identity', () => {
+    const d = decline()
+    const { candidates } = matchCloakWithdrawalDecline([withdraw(1), d])
+    expect(candidates).toHaveLength(1)
+    expect(candidates[0]).toBe(d)
+  })
+
+  it('both are `[]` when `legal` offers neither — the whole of "nothing is owed right now"', () => {
+    expect(matchCloakWithdrawalDestinations([]).candidates).toEqual([])
+    expect(matchCloakWithdrawalDecline([]).candidates).toEqual([])
+    const other = cmd({ '@type': 'ResolveSkirmish', player: 'raynor', order: anyOrder, skirmishIndex: 0 })
+    expect(matchCloakWithdrawalDestinations([other]).candidates).toEqual([])
+    expect(matchCloakWithdrawalDecline([other]).candidates).toEqual([])
+  })
+
+  it('neither carries an editable aspect — the confirm mailbox is never involved', () => {
+    expect(matchCloakWithdrawalDestinations([withdraw(1)]).needsConfirm).toBe(false)
+    expect(matchCloakWithdrawalDecline([decline()]).needsConfirm).toBe(false)
+    // The tripwire half, read against REAL production COMMAND_SPECS.
+    expect(commandTypeNeedsConfirm('WithdrawCloakedUnit')).toBe(false)
+    expect(commandTypeNeedsConfirm('DeclineCloakWithdrawal')).toBe(false)
+  })
+})
+
+describe('cloakWithdrawalDestinationCandidates (this task) — the same predicate drives the highlight and the click', () => {
+  const withdraw = (destAreaIndex: number): Command =>
+    cmd({ '@type': 'WithdrawCloakedUnit', player: 'raynor', order: anyOrder, skirmishIndex: 3, destAreaIndex })
+
+  it('exactly the legal command landing on this area, by identity', () => {
+    const w1 = withdraw(1)
+    const w2 = withdraw(2)
+    const hit = cloakWithdrawalDestinationCandidates([w1, w2], 2)
+    expect(hit).toHaveLength(1)
+    expect(hit[0]).toBe(w2)
+  })
+
+  it('`[]` for an area not on offer — the highlight predicate', () => {
+    expect(cloakWithdrawalDestinationCandidates([withdraw(1)], 5)).toEqual([])
+  })
+
+  it('`[]` when nothing in `legal` is a `WithdrawCloakedUnit` at all', () => {
+    const other = cmd({ '@type': 'DeclineCloakWithdrawal', player: 'raynor', order: anyOrder, skirmishIndex: 3 })
+    expect(cloakWithdrawalDestinationCandidates([other], 1)).toEqual([])
+  })
+
+  it('the ordinary case: exactly one candidate for the offered area', () => {
+    // `legalWithdrawCloakedUnits`'s own loop tries each area index once
+    // (`LegalCommandGenerator.java:1397-1403`), so `legal` can never actually hold two
+    // `WithdrawCloakedUnit`s for the same area — this pure function does not enforce that
+    // invariant itself (it is a plain filter), but the ordinary case it is built to serve always
+    // has exactly one, which is the fact `liveGestures.submitCloakWithdrawalClick` relies on to
+    // submit directly with no chooser fallback.
+    expect(cloakWithdrawalDestinationCandidates([withdraw(1)], 1)).toHaveLength(1)
+  })
+})

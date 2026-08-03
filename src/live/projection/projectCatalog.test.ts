@@ -15,8 +15,14 @@ const catalog = sampleCatalog()
 describe('projectCatalog', () => {
   it('projects units as id + printedName', () => {
     const c = projectCatalog(catalog)
-    expect(c.units[unitDefId('terran_marine')]).toEqual({ id: 'terran_marine', name: 'Marine' })
-    expect(Object.keys(c.units).sort()).toEqual(['terran_firebat', 'terran_marine', 'zerg_zergling'])
+    expect(c.units[unitDefId('terran_marine')]).toEqual({ id: 'terran_marine', name: 'Marine', assist: false })
+    expect(Object.keys(c.units).sort()).toEqual(['terran_firebat', 'terran_marine', 'zerg_queen', 'zerg_zergling'])
+  })
+
+  it('projects the assist field: true for Queen (Assist keyword), false for Marine', () => {
+    const c = projectCatalog(catalog)
+    expect(c.units[unitDefId('zerg_queen')]).toMatchObject({ id: 'zerg_queen', name: 'Queen', assist: true })
+    expect(c.units[unitDefId('terran_marine')]).toMatchObject({ id: 'terran_marine', name: 'Marine', assist: false })
   })
 
   it('projects planetsMeta keyed by ui planet id with the manifest-backed face art path', () => {
@@ -328,6 +334,9 @@ function buildTracksCatalog(): CatalogIndex {
           canTargetFlying: false,
           supportValue: 0,
           assist: false,
+          // schemaVersion 36: always present, `[]` for every base-game unit but Terran's
+          // Science Vessel (`terran_science_vessel`, `KEY-BG-040`'s printed Detector trait).
+          abilities: wireId === 'terran_science_vessel' ? [{ kind: 'GrantsDetector' }] : [],
         })
         buildings.push({
           id: `${race.toLowerCase()}_${spec.track.toLowerCase()}_${index + 1}`,
@@ -562,6 +571,7 @@ function componentCountsCatalog(): CatalogIndex {
       canTargetFlying: false,
       supportValue: 0,
       assist: false,
+      abilities: [],
     },
     {
       id: 'terran_marine',
@@ -574,6 +584,7 @@ function componentCountsCatalog(): CatalogIndex {
       canTargetFlying: false,
       supportValue: 0,
       assist: false,
+      abilities: [],
     },
     {
       id: 'protoss_carrier',
@@ -586,6 +597,7 @@ function componentCountsCatalog(): CatalogIndex {
       canTargetFlying: true,
       supportValue: 0,
       assist: false,
+      abilities: [],
     },
   ]
   const modules: CatalogJson['modules'] = [
@@ -676,10 +688,10 @@ describe('projectCatalog componentCount / moduleSpaceLimit projections (Iteratio
     })
   })
 
-  it('never folds componentCount into the existing units map — the pinned {id, name} shape stays untouched', () => {
+  it('never folds componentCount into the existing units map — the pinned {id, name, assist} shape stays untouched', () => {
     for (const u of Object.values(projected.units)) {
       expect(u).not.toHaveProperty('componentCount')
-      expect(Object.keys(u).sort()).toEqual(['id', 'name'])
+      expect(Object.keys(u).sort()).toEqual(['assist', 'id', 'name'])
     }
   })
 })

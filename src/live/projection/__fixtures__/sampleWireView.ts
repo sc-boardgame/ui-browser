@@ -250,6 +250,7 @@ export function sampleCatalog(): CatalogIndex {
       unit('terran_marine', 'TERRAN', 'Marine'),
       unit('terran_firebat', 'TERRAN', 'Firebat'),
       unit('zerg_zergling', 'ZERG', 'Zergling'),
+      unit('zerg_queen', 'ZERG', 'Queen', true),
     ],
     planets: [
       planet('tarsonis', 'Tarsonis', 3, ['NORTH', 'WEST', 'SOUTH'], [3, 2, 4]),
@@ -294,7 +295,7 @@ export function sampleCatalog(): CatalogIndex {
   return new CatalogIndex(raw)
 }
 
-function unit(id: string, race: 'TERRAN' | 'ZERG' | 'PROTOSS', printedName: string): CatalogJson['units'][number] {
+function unit(id: string, race: 'TERRAN' | 'ZERG' | 'PROTOSS', printedName: string, assist: boolean = false): CatalogJson['units'][number] {
   return {
     id,
     race,
@@ -305,7 +306,10 @@ function unit(id: string, race: 'TERRAN' | 'ZERG' | 'PROTOSS', printedName: stri
     canTargetGround: true,
     canTargetFlying: false,
     supportValue: 0,
-    assist: false,
+    assist,
+    // schemaVersion 36: always present, `[]` for every base-game unit but Terran's Science
+    // Vessel (`KEY-BG-040`'s printed Detector) — none of this fixture's callers build one.
+    abilities: [],
   }
 }
 
