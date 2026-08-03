@@ -189,6 +189,18 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
     + 'this bar (doc 05 §5), not a plain candidate button',
   PurchaseTechnology: "editable aspect ('payment') — part three's Technology overlay (doc 10)",
   PlayEventCard: "editable aspect ('eventCardResolution')",
+  // Accelerated Progress's second half (rulesEngine cf028d6 —
+  // `EventCardDecider.decideResolveDrawnEventCard`, `EventCardDecider.java:386`): the engine parks
+  // a mid-resolution drawn card at `EventCardLocation.DrawnForImmediateExecution` and this command
+  // is the only legal way to finish it. Its `resolutions` field is the exact same
+  // `MapEntry<EventCardId, EventCardResolution>[]` shape `PlayEventCard.resolutions` uses, and
+  // ui-console's `catalogOfCommands.ts:454-462` gives it the identical
+  // `editable: ['eventCardResolution']` aspect — same editor (resolutionEditor.ts), same reason
+  // for exclusion as its sibling immediately above. Not a BattleFrame command (it's
+  // Regrouping-phase, RuleId REGR_BG_140), so it plays no part in the `commandBridge.ts`
+  // viewport/console battle-union alarm.
+  ResolveDrawnEventCard: "editable aspect ('eventCardResolution') — Accelerated Progress's "
+    + "continuation of PlayEventCard (rulesEngine cf028d6); same editor, same exclusion as its sibling",
   DiscardCombatCards: "editable aspect ('cardSet') — has its own editor (CardSetEditor); named "
     + 'explicitly (README §5 decision 4) as the exception that does NOT get the Strategy-family '
     + 'bend, unlike its sibling UseSpecializedStrategy',

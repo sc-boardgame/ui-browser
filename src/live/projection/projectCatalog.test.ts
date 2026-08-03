@@ -334,6 +334,9 @@ function buildTracksCatalog(): CatalogIndex {
           canTargetFlying: false,
           supportValue: 0,
           assist: false,
+          // schemaVersion 36: always present, `[]` for every base-game unit but Terran's
+          // Science Vessel (`terran_science_vessel`, `KEY-BG-040`'s printed Detector trait).
+          abilities: wireId === 'terran_science_vessel' ? [{ kind: 'GrantsDetector' }] : [],
         })
         buildings.push({
           id: `${race.toLowerCase()}_${spec.track.toLowerCase()}_${index + 1}`,
@@ -568,6 +571,7 @@ function componentCountsCatalog(): CatalogIndex {
       canTargetFlying: false,
       supportValue: 0,
       assist: false,
+      abilities: [],
     },
     {
       id: 'terran_marine',
@@ -580,6 +584,7 @@ function componentCountsCatalog(): CatalogIndex {
       canTargetFlying: false,
       supportValue: 0,
       assist: false,
+      abilities: [],
     },
     {
       id: 'protoss_carrier',
@@ -592,6 +597,7 @@ function componentCountsCatalog(): CatalogIndex {
       canTargetFlying: true,
       supportValue: 0,
       assist: false,
+      abilities: [],
     },
   ]
   const modules: CatalogJson['modules'] = [

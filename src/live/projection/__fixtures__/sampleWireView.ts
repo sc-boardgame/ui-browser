@@ -307,6 +307,9 @@ function unit(id: string, race: 'TERRAN' | 'ZERG' | 'PROTOSS', printedName: stri
     canTargetFlying: false,
     supportValue: 0,
     assist,
+    // schemaVersion 36: always present, `[]` for every base-game unit but Terran's Science
+    // Vessel (`KEY-BG-040`'s printed Detector) — none of this fixture's callers build one.
+    abilities: [],
   }
 }
 
