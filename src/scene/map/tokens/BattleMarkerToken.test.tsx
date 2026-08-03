@@ -1,24 +1,29 @@
 // @vitest-environment jsdom
 /**
  * BattleMarkerToken.test.tsx — milestone MK.4's acceptance line (`docs/agents/tasks/iteration9/
- * 03-battle-marker.md`, the MK.4 row of the acceptance table).
+ * 03-battle-marker.md`, the MK.4 row of the acceptance table), extended for the iteration8
+ * redesign (orientation fix + richer primitives + glow — see `battleMarkerGeometry.ts`'s header
+ * and `BattleMarkerToken.tsx`'s header for the full rationale).
  *
  * `@react-three/fiber` is mocked the `CombatDragGhost.test.tsx`/`CombatCameraRig.test.tsx` way:
  * `useFrame` CAPTURES the callback so the test can invoke it on demand, rather than the repo's
  * usual no-op `useFrame: () => {}` mock (which can't prove anything about what the callback DOES).
+ * The component registers exactly ONE `useFrame` call (both the spin and the halo pulse are
+ * mutated from that single callback — see that file's header for why a second call would break
+ * this exact mock, which only ever captures the LAST-registered callback).
  *
  * This suite renders `<BattleMarkerToken>` directly with plain `react-dom` (no `@react-three/
  * fiber` reconciler, no WebGL, no `@testing-library` — the repo's standing test idiom). Under that
- * setup, `<group ref={groupRef}>` attaches React's ref to a plain DOM element (there is no real
- * `THREE.Group` in this environment — only real R3F, which isn't running here, creates one). That
- * DOM element IS, byte-for-byte, `groupRef.current` inside the component: same object, same
- * identity. So to prove the `useFrame` callback mutates `groupRef.current.rotation.y` directly
- * (never via React state), each test primes a plain `{ y: 0 }` object onto that exact DOM node's
- * own `.rotation` property before invoking the captured callback — DOM nodes are ordinary JS
- * objects and happily hold an extra property — then reads it back after. This is the closest
- * faithful proxy available in this test environment for "the real `THREE.Group`'s rotation
- * advanced by direct mutation": the object primed and the object mutated are the identical
- * reference, so nothing about the assertion is re-implementing the production math.
+ * setup, `<group ref={groupRef}>`/`<meshStandardMaterial ref={haloMatRef}>` attach React's ref to
+ * a plain DOM element (there is no real `THREE.Group`/`THREE.MeshStandardMaterial` in this
+ * environment — only real R3F, which isn't running here, creates one). That DOM element IS,
+ * byte-for-byte, `groupRef.current`/`haloMatRef.current` inside the component: same object, same
+ * identity. So to prove the `useFrame` callback mutates those refs' properties DIRECTLY (never via
+ * React state), each test primes a plain value onto that exact DOM node's own property before
+ * invoking the captured callback, then reads it back after. This is the closest faithful proxy
+ * available in this test environment for "the real THREE object's property advanced by direct
+ * mutation": the object primed and the object mutated are the identical reference, so nothing
+ * about the assertion is re-implementing the production math.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -35,7 +40,17 @@ vi.mock('@react-three/fiber', () => ({
 }))
 
 import { BattleMarkerToken } from './BattleMarkerToken'
-import { BATTLE_MARKER_SPIN_RAD_PER_SEC } from './battleMarkerGeometry'
+import {
+  BATTLE_MARKER_BLADE_HOVER_EMISSIVE_INTENSITY,
+  BATTLE_MARKER_BLADE_REST_EMISSIVE_INTENSITY,
+  BATTLE_MARKER_FITTING_HOVER_EMISSIVE_INTENSITY,
+  BATTLE_MARKER_FITTING_REST_EMISSIVE_INTENSITY,
+  BATTLE_MARKER_HALO_HOVER_BOOST,
+  BATTLE_MARKER_HALO_PULSE_AMPLITUDE,
+  BATTLE_MARKER_HALO_PULSE_BASE_INTENSITY,
+  BATTLE_MARKER_HALO_PULSE_SPEED_RAD_PER_SEC,
+  BATTLE_MARKER_SPIN_RAD_PER_SEC,
+} from './battleMarkerGeometry'
 
 let container: HTMLDivElement
 let root: Root | null = null
@@ -55,13 +70,23 @@ function unmount(): void {
   }
 }
 
-/** Attaches a fresh `{ y: 0 }` onto the rendered group's own DOM node (the exact object
- *  `groupRef.current` refers to inside the component — see this file's header) and returns it. */
+/** Attaches a fresh `{ y: 0 }` onto the rendered OUTER group's own DOM node (the exact object
+ *  `groupRef.current` refers to inside the component — see this file's header). `querySelector`
+ *  returns the FIRST matching element in document order, which is the outermost `<group>` (the one
+ *  carrying `ref={groupRef}`) since it is an ancestor of every other `<group>`/`<mesh>` the icon
+ *  renders. */
 function primedGroupRotation(): { y: number } {
   const groupEl = container.querySelector('group')!
   const rotation = { y: 0 }
   Object.assign(groupEl, { rotation })
   return rotation
+}
+
+/** The halo's `<meshStandardMaterial ref={haloMatRef}>` DOM node — the LAST `meshstandardmaterial`
+ *  in document order, since the halo mesh is rendered after both swords' five parts each. */
+function haloMaterialEl(): Element {
+  const materials = container.querySelectorAll('meshstandardmaterial')
+  return materials[materials.length - 1]
 }
 
 beforeEach(() => {
@@ -90,14 +115,23 @@ describe('BattleMarkerToken — renders nothing when inactive', () => {
   })
 })
 
-describe('BattleMarkerToken — active: true renders the icon', () => {
-  it('renders one spinning group containing mesh/boxGeometry/meshStandardMaterial content', () => {
+describe('BattleMarkerToken — active: true renders two crossed swords + a halo, built from several primitive kinds', () => {
+  it('renders the outer spinning group, two per-sword groups, and one mesh per part (5 per sword + 1 halo = 11)', () => {
     mount({ active: true, hovered: false })
-    expect(container.querySelectorAll('group').length).toBe(1)
-    // Two blades + two crossguards = four boxes.
-    expect(container.querySelectorAll('mesh').length).toBe(4)
-    expect(container.querySelectorAll('boxgeometry').length).toBe(4)
-    expect(container.querySelectorAll('meshstandardmaterial').length).toBe(4)
+    // 1 outer (ref'd, spinning) group + 2 per-sword pose groups.
+    expect(container.querySelectorAll('group').length).toBe(3)
+    // 2 swords * (blade + tip + guard + grip + pommel) + 1 halo.
+    expect(container.querySelectorAll('mesh').length).toBe(11)
+    expect(container.querySelectorAll('meshstandardmaterial').length).toBe(11)
+  })
+
+  it('uses several distinct primitive geometries, not just boxes — the "more effort" the maintainer asked for', () => {
+    mount({ active: true, hovered: false })
+    expect(container.querySelectorAll('cylindergeometry').length).toBe(4) // 2 blade shafts + 2 grips
+    expect(container.querySelectorAll('conegeometry').length).toBe(2) // 2 tips
+    expect(container.querySelectorAll('boxgeometry').length).toBe(2) // 2 guards
+    expect(container.querySelectorAll('spheregeometry').length).toBe(2) // 2 pommels
+    expect(container.querySelectorAll('torusgeometry').length).toBe(1) // 1 halo
   })
 })
 
@@ -165,31 +199,101 @@ describe('BattleMarkerToken — hovered changes ONLY emissiveIntensity, never th
     expect(deltas[0]).toBeCloseTo(BATTLE_MARKER_SPIN_RAD_PER_SEC * 0.42, 12)
   })
 
-  it('every material\'s emissiveIntensity is 0 at rest and a single, larger, shared value when hovered — never per-box-different', () => {
+  it('blade materials sit at the rest intensity when not hovered, and lift (never drop) when hovered — color never changes', () => {
     mount({ active: true, hovered: false })
-    const restIntensities = [...container.querySelectorAll('meshstandardmaterial')].map((el) =>
-      Number(el.getAttribute('emissiveintensity')),
+    const bladeMat = container.querySelector('meshstandardmaterial')! // first material = sword 0's blade
+    expect(Number(bladeMat.getAttribute('emissiveintensity'))).toBeCloseTo(
+      BATTLE_MARKER_BLADE_REST_EMISSIVE_INTENSITY,
+      10,
     )
-    expect(restIntensities).toEqual([0, 0, 0, 0])
+    const restColor = bladeMat.getAttribute('emissive')
     unmount()
 
     mount({ active: true, hovered: true })
-    const hoverIntensities = [...container.querySelectorAll('meshstandardmaterial')].map((el) =>
-      Number(el.getAttribute('emissiveintensity')),
+    const hoveredBladeMat = container.querySelector('meshstandardmaterial')!
+    expect(Number(hoveredBladeMat.getAttribute('emissiveintensity'))).toBeCloseTo(
+      BATTLE_MARKER_BLADE_HOVER_EMISSIVE_INTENSITY,
+      10,
     )
-    expect(new Set(hoverIntensities).size).toBe(1) // one shared value across all four boxes
-    expect(hoverIntensities[0]).toBeGreaterThan(0)
+    expect(BATTLE_MARKER_BLADE_HOVER_EMISSIVE_INTENSITY).toBeGreaterThan(BATTLE_MARKER_BLADE_REST_EMISSIVE_INTENSITY)
+    expect(hoveredBladeMat.getAttribute('emissive')).toBe(restColor)
   })
 
-  it('emissive COLOR itself does not change between hover states — only intensity toggles', () => {
+  it('fitting (guard/pommel) materials also lift on hover, by their own smaller amount', () => {
     mount({ active: true, hovered: false })
-    const restColor = container.querySelector('meshstandardmaterial')!.getAttribute('emissive')
+    const guardMat = container.querySelectorAll('meshstandardmaterial')[2] // sword 0: blade, tip, guard, ...
+    expect(Number(guardMat.getAttribute('emissiveintensity'))).toBeCloseTo(
+      BATTLE_MARKER_FITTING_REST_EMISSIVE_INTENSITY,
+      10,
+    )
     unmount()
 
     mount({ active: true, hovered: true })
-    const hoverColor = container.querySelector('meshstandardmaterial')!.getAttribute('emissive')
+    const hoveredGuardMat = container.querySelectorAll('meshstandardmaterial')[2]
+    expect(Number(hoveredGuardMat.getAttribute('emissiveintensity'))).toBeCloseTo(
+      BATTLE_MARKER_FITTING_HOVER_EMISSIVE_INTENSITY,
+      10,
+    )
+  })
 
-    expect(hoverColor).toBe(restColor)
+  it('the grip never glows, at rest or hovered', () => {
+    for (const hovered of [false, true]) {
+      mount({ active: true, hovered })
+      const gripMat = container.querySelectorAll('meshstandardmaterial')[3] // sword 0: blade, tip, guard, grip
+      expect(Number(gripMat.getAttribute('emissiveintensity'))).toBe(0)
+      unmount()
+    }
+  })
+})
+
+describe('BattleMarkerToken — the halo pulses, ref-driven from the SAME useFrame call as the spin', () => {
+  it('advances haloMatRef.current.emissiveIntensity to the exact sine-pulse formula for a given elapsed time, without any act()', () => {
+    mount({ active: true, hovered: false })
+    primedGroupRotation() // groupRef.current.rotation must exist too — the same callback touches both refs
+    const haloMat = haloMaterialEl()
+    Object.assign(haloMat, { emissiveIntensity: 0 })
+    expect(capturedFrameCallback).not.toBeNull()
+
+    const delta = 0.5
+    capturedFrameCallback!(undefined, delta)
+
+    const expectedPulse = 0.5 + 0.5 * Math.sin(delta * BATTLE_MARKER_HALO_PULSE_SPEED_RAD_PER_SEC)
+    const expected = BATTLE_MARKER_HALO_PULSE_BASE_INTENSITY + BATTLE_MARKER_HALO_PULSE_AMPLITUDE * expectedPulse
+    expect((haloMat as unknown as { emissiveIntensity: number }).emissiveIntensity).toBeCloseTo(expected, 10)
+  })
+
+  it('accumulates elapsed time across repeated invocations (never reads the useFrame state arg, which is undefined here)', () => {
+    mount({ active: true, hovered: false })
+    primedGroupRotation()
+    const haloMat = haloMaterialEl()
+    Object.assign(haloMat, { emissiveIntensity: 0 })
+
+    const deltas = [0.2, 0.3, 0.1]
+    for (const delta of deltas) {
+      capturedFrameCallback!(undefined, delta)
+    }
+    const elapsed = deltas.reduce((a, b) => a + b, 0)
+
+    const expectedPulse = 0.5 + 0.5 * Math.sin(elapsed * BATTLE_MARKER_HALO_PULSE_SPEED_RAD_PER_SEC)
+    const expected = BATTLE_MARKER_HALO_PULSE_BASE_INTENSITY + BATTLE_MARKER_HALO_PULSE_AMPLITUDE * expectedPulse
+    expect((haloMat as unknown as { emissiveIntensity: number }).emissiveIntensity).toBeCloseTo(expected, 10)
+  })
+
+  it('hovered adds a boost to the pulse floor, without changing the spin (read inside useFrame, never a setState call)', () => {
+    mount({ active: true, hovered: true })
+    primedGroupRotation()
+    const haloMat = haloMaterialEl()
+    Object.assign(haloMat, { emissiveIntensity: 0 })
+
+    const delta = 0.5
+    capturedFrameCallback!(undefined, delta)
+
+    const expectedPulse = 0.5 + 0.5 * Math.sin(delta * BATTLE_MARKER_HALO_PULSE_SPEED_RAD_PER_SEC)
+    const expected =
+      BATTLE_MARKER_HALO_PULSE_BASE_INTENSITY +
+      BATTLE_MARKER_HALO_HOVER_BOOST +
+      BATTLE_MARKER_HALO_PULSE_AMPLITUDE * expectedPulse
+    expect((haloMat as unknown as { emissiveIntensity: number }).emissiveIntensity).toBeCloseTo(expected, 10)
   })
 })
 

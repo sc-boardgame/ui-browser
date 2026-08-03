@@ -158,8 +158,12 @@ describe('exactly one marker renders — not zero, not more than one', () => {
     expect([x, z]).toEqual([areas[2]!.local.x, areas[2]!.local.z])
     expect(y).toBeGreaterThan(0)
 
-    // Exactly one spinning icon's worth of geometry (2 blades + 2 crossguards = 4 boxes).
-    expect(container.querySelectorAll('mesh')).toHaveLength(4)
+    // Exactly one spinning icon's worth of geometry. [iteration8 redesign: two crossed swords
+    // (blade/tip/guard/grip/pommel each = 5 parts) + one shared glow halo = 11 meshes; see
+    // `battleMarkerGeometry.ts`'s header for the shape. This count is MK.4's surface, not MK.5's —
+    // it only needs to prove "exactly one marker's worth", not pin MK.4's own part count, but a
+    // literal is still the simplest falsifiable check available here.
+    expect(container.querySelectorAll('mesh')).toHaveLength(11)
   })
 
   it('a battle on a different planet renders zero markers for THIS planet', () => {
@@ -275,6 +279,9 @@ describe('hover: only the emissive intensity, never gates the marker itself', ()
     const restIntensity = Number(
       container.querySelector('meshstandardmaterial')!.getAttribute('emissiveintensity'),
     )
-    expect(restIntensity).toBe(0)
+    // [iteration8 redesign] MK.4's rest intensity is a deliberate nonzero baseline glow now (the
+    // maintainer's "blue glowing" ask), not `0` — the invariant this test actually cares about is
+    // "hover lifts it", so assert that relationship rather than MK.4's own literal floor value.
+    expect(restIntensity).toBeLessThan(hoveredIntensity)
   })
 })

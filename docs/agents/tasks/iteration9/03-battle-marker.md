@@ -243,6 +243,35 @@ budget polishing primitive geometry into something a real asset should be. If th
 proper model later, the swap is the same one-prop shape D5 used for the backdrop: this plan does not
 block that.
 
+> **CORRECTION (iteration8, post-playtest maintainer feedback — the icon shape above is
+> superseded).** The maintainer looked at the shipped marker and said, verbatim: "The swords are
+> pointing sideways instead of up. Put a bit more effort in designing them (they look very
+> barebones, make them more beautiful, maybe add some blue glowing or so)." Both complaints trace
+> to real, measured problems with the shape §5 describes above, not to a rendering bug:
+>
+> - **"Sideways instead of up."** The shipped `rotationZ = ±π/4` tilts each blade EXACTLY halfway
+>   between "flat along local X" (0°) and "standing up along local Y" (90°) — the maximum possible
+>   ambiguity between the two readings, on a camera (`CAMERA_TILT_DEG = 60`) that looks down at the
+>   board from a steep, closer-to-top-down elevation where a 45°-off-horizontal bar reads as
+>   "leaning/lying flat," not "pointing up."
+> - **"Barebones."** Four flat, paper-thin boxes (two blade-boxes, two crossguard-boxes), all the
+>   same `MeshStandardMaterial` shape, no taper, no grip, no pommel, no glow at rest.
+>
+> **Fixed in `battleMarkerGeometry.ts`/`BattleMarkerToken.tsx` directly — read those two files'
+> headers for the full derivation, not this note.** Summary: each sword's tilt is now
+> `±SWORD_SPLAY_RAD` (`π/8`, HALF the old `π/4`), so the vertical component of each blade's own
+> axis dominates the horizontal one instead of splitting it 50/50. Each "sword" is five primitives
+> (tapered `cylinderGeometry` blade, `coneGeometry` tip, `boxGeometry` guard, `cylinderGeometry`
+> grip, `sphereGeometry` pommel) laid out so the blade/tip sit at positive local y (tip up) and the
+> grip/pommel at negative local y (butt down), crossing near the lower third
+> (`CROSS_FRAC = 0.33`) — still THREE.js primitives only, per D5, no new asset. A shared, flat
+> `torusGeometry` halo (always face-on to a mostly-downward camera, since it lies in the XZ plane
+> and is rotationally symmetric about the very axis the marker spins on) carries a `useFrame`-driven
+> blue pulse (ref-mutated `emissiveIntensity`, never React state) for the "blue glowing" ask; the
+> blades/fittings also carry a baseline (non-zero, at-rest) emissive lift, not only a hover one.
+> This plan doc's own §5 code sketch (four boxes, `rotationZ = ±π/4`, hover-only glow) no longer
+> matches the checkout — the code wins (H6).
+
 ---
 
 ## §6 — The spin: driven by `useFrame`, never `setState`

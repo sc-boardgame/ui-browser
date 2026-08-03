@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { areaSnappoints } from '../areas'
 import { PLANET_DISC_RADIUS } from '../../constants'
-import { DRAG_LIFT_Y } from '../../sceneConstants'
+import { DRAG_LIFT_Y, ROUTE_MARKER_COLOR } from '../../sceneConstants'
 import {
-  BATTLE_MARKER_BLADES,
-  BATTLE_MARKER_CROSSGUARDS,
+  BATTLE_MARKER_BLADE_COLOR,
+  BATTLE_MARKER_HALO,
+  BATTLE_MARKER_HALO_PULSE_AMPLITUDE,
+  BATTLE_MARKER_HALO_PULSE_BASE_INTENSITY,
+  BATTLE_MARKER_HALO_PULSE_SPEED_RAD_PER_SEC,
   BATTLE_MARKER_SPIN_RAD_PER_SEC,
+  BATTLE_MARKER_SWORDS,
   BATTLE_MARKER_Y,
-  BLADE_LENGTH,
-  CROSSGUARD_OFFSET_FRAC,
+  CROSS_FRAC,
+  SWORD_LENGTH,
+  SWORD_SPLAY_RAD,
   battleMarkerPosition,
 } from './battleMarkerGeometry'
 
@@ -76,56 +81,96 @@ describe('battleMarkerPosition — against the REAL areaSnappoints(), not a hard
   })
 })
 
-describe('BATTLE_MARKER_BLADES — the two blades genuinely cross', () => {
-  it('has exactly two blades', () => {
-    expect(BATTLE_MARKER_BLADES).toHaveLength(2)
+describe('SWORD_LENGTH — scale sanity: unchanged from the old design', () => {
+  it('is the same fraction of PLANET_DISC_RADIUS the old BLADE_LENGTH used (0.22, matching UNIT_MODEL_HEIGHT)', () => {
+    expect(SWORD_LENGTH).toBeCloseTo(PLANET_DISC_RADIUS * 0.22, 10)
+  })
+})
+
+describe('SWORD_SPLAY_RAD — the orientation fix: HALF the old ±π/4 tilt, not a re-guess', () => {
+  it('is strictly less than the old design’s π/4 — a regression guard against re-introducing the "sideways" tilt', () => {
+    expect(SWORD_SPLAY_RAD).toBeGreaterThan(0)
+    expect(SWORD_SPLAY_RAD).toBeLessThan(Math.PI / 4)
   })
 
-  it('both blades are centered at the marker origin with the same box dimensions', () => {
-    for (const blade of BATTLE_MARKER_BLADES) {
-      expect(blade.position).toEqual([0, 0, 0])
-      expect(blade.args).toEqual(BATTLE_MARKER_BLADES[0].args)
+  it('is exactly half of the old ±π/4 tilt (π/8)', () => {
+    expect(SWORD_SPLAY_RAD).toBeCloseTo(Math.PI / 8, 10)
+  })
+})
+
+describe('BATTLE_MARKER_SWORDS — the two swords genuinely cross, and lean toward vertical not horizontal', () => {
+  it('has exactly two swords', () => {
+    expect(BATTLE_MARKER_SWORDS).toHaveLength(2)
+  })
+
+  it('rotations differ, by exactly twice SWORD_SPLAY_RAD — a copy-paste giving both the same angle fails this', () => {
+    const [a, b] = BATTLE_MARKER_SWORDS
+    expect(a.rotationZ).not.toBeCloseTo(b.rotationZ)
+    expect(Math.abs(a.rotationZ - b.rotationZ)).toBeCloseTo(2 * SWORD_SPLAY_RAD, 10)
+  })
+
+  it('each sword tilts exactly ±SWORD_SPLAY_RAD off vertical', () => {
+    for (const sword of BATTLE_MARKER_SWORDS) {
+      expect(Math.abs(sword.rotationZ)).toBeCloseTo(SWORD_SPLAY_RAD, 10)
     }
   })
 
-  it('rotations differ by the intended crossing angle (a quarter turn each side of vertical) — a copy-paste giving both blades the same rotation fails this', () => {
-    const [a, b] = BATTLE_MARKER_BLADES
-    expect(a.rotationZ).not.toBeCloseTo(b.rotationZ)
-    expect(Math.abs(a.rotationZ - b.rotationZ)).toBeCloseTo(Math.PI / 2, 10)
+  it('the vertical component of each blade dominates the horizontal one (reads as "up", not "sideways")', () => {
+    // cos(rotationZ) is the fraction of the blade's own length lying along local Y (up);
+    // sin(rotationZ) is the fraction lying along local X (sideways). The fix requires up > sideways
+    // by a comfortable margin, not a bare majority.
+    for (const sword of BATTLE_MARKER_SWORDS) {
+      const upFraction = Math.cos(sword.rotationZ)
+      const sidewaysFraction = Math.sin(Math.abs(sword.rotationZ))
+      expect(upFraction).toBeGreaterThan(sidewaysFraction * 2)
+    }
   })
 
-  it('each blade rotation is a quarter turn off vertical (±π/4)', () => {
-    for (const blade of BATTLE_MARKER_BLADES) {
-      expect(Math.abs(blade.rotationZ)).toBeCloseTo(Math.PI / 4, 10)
+  it('the guard sits exactly at the crossing point (local origin) for both swords', () => {
+    for (const sword of BATTLE_MARKER_SWORDS) {
+      expect(sword.guard.position).toEqual([0, 0, 0])
+    }
+  })
+
+  it('blade + tip sit at POSITIVE local y (toward the tip); grip + pommel sit at NEGATIVE local y (toward the butt) — "tips up" encoded structurally, not only via rotation', () => {
+    for (const sword of BATTLE_MARKER_SWORDS) {
+      expect(sword.blade.position[1]).toBeGreaterThan(0)
+      expect(sword.tip.position[1]).toBeGreaterThan(sword.blade.position[1])
+      expect(sword.grip.position[1]).toBeLessThan(0)
+      expect(sword.pommel.position[1]).toBeLessThan(sword.grip.position[1])
+    }
+  })
+
+  it('the crossing point sits nearer the bottom than the middle — "near the lower third", not centered', () => {
+    for (const sword of BATTLE_MARKER_SWORDS) {
+      const bottom = sword.pommel.position[1] - sword.pommel.args[0] // pommel radius
+      const top = sword.tip.position[1] + sword.tip.args[1] / 2 // tip cone height / 2
+      const total = top - bottom
+      const belowCrossing = 0 - bottom
+      // Reproduces SWORD_LENGTH from the rendered parts alone (not re-reading the constant),
+      // proving the derived GRIP_LENGTH/BLADE_SHAFT_LENGTH stack up correctly.
+      expect(total).toBeCloseTo(SWORD_LENGTH, 5)
+      expect(belowCrossing / total).toBeCloseTo(CROSS_FRAC, 2)
+      expect(belowCrossing).toBeLessThan(total / 2)
     }
   })
 })
 
-describe('BATTLE_MARKER_CROSSGUARDS — one per blade, perpendicular, sitting ON the blade', () => {
-  it('has exactly one crossguard per blade', () => {
-    expect(BATTLE_MARKER_CROSSGUARDS).toHaveLength(BATTLE_MARKER_BLADES.length)
+describe('BATTLE_MARKER_HALO — a flat ring, always face-on to a mostly-downward camera', () => {
+  it('lies in the XZ plane (rotated π/2 about X from a torus’ default XY face)', () => {
+    expect(BATTLE_MARKER_HALO.rotation).toEqual([Math.PI / 2, 0, 0])
   })
 
-  it('each crossguard is rotated a further quarter turn from its own blade (perpendicular)', () => {
-    BATTLE_MARKER_CROSSGUARDS.forEach((guard, i) => {
-      const blade = BATTLE_MARKER_BLADES[i]
-      expect(guard.rotationZ - blade.rotationZ).toBeCloseTo(Math.PI / 2, 10)
-    })
+  it('is centered on the crossing point', () => {
+    expect(BATTLE_MARKER_HALO.position).toEqual([0, 0, 0])
   })
 
-  it('sits off-center along its blade, within the blade\'s own half-length (never past the tip)', () => {
-    for (const guard of BATTLE_MARKER_CROSSGUARDS) {
-      const distance = Math.hypot(guard.position[0], guard.position[1])
-      expect(distance).toBeGreaterThan(0)
-      expect(distance).toBeLessThan(BLADE_LENGTH / 2)
-      // Derived from the named fraction, not a re-measured literal.
-      expect(distance).toBeCloseTo(BLADE_LENGTH * CROSSGUARD_OFFSET_FRAC, 10)
-    }
-  })
-
-  it('two different blades produce two different crossguard offsets (not both landing on the same spot)', () => {
-    const [g0, g1] = BATTLE_MARKER_CROSSGUARDS
-    expect(g0.position).not.toEqual(g1.position)
+  it('has a positive radius and tube thickness, sized relative to the swords (not a stray literal)', () => {
+    const [radius, tube] = BATTLE_MARKER_HALO.args
+    expect(radius).toBeGreaterThan(0)
+    expect(tube).toBeGreaterThan(0)
+    expect(tube).toBeLessThan(radius)
+    expect(radius).toBeLessThan(SWORD_LENGTH) // a halo around the crossing point, not dwarfing it
   })
 })
 
@@ -133,5 +178,23 @@ describe('BATTLE_MARKER_SPIN_RAD_PER_SEC — a finite, forward, readable spin ra
   it('is a small positive number (a few seconds per revolution, not a stall or a blur)', () => {
     expect(BATTLE_MARKER_SPIN_RAD_PER_SEC).toBeGreaterThan(0)
     expect(BATTLE_MARKER_SPIN_RAD_PER_SEC).toBeLessThan(Math.PI * 2) // under one full turn/sec
+  })
+})
+
+describe('Halo pulse constants — finite, positive, and never mistaken for the spin', () => {
+  it('base, amplitude, and speed are all positive', () => {
+    expect(BATTLE_MARKER_HALO_PULSE_BASE_INTENSITY).toBeGreaterThan(0)
+    expect(BATTLE_MARKER_HALO_PULSE_AMPLITUDE).toBeGreaterThan(0)
+    expect(BATTLE_MARKER_HALO_PULSE_SPEED_RAD_PER_SEC).toBeGreaterThan(0)
+  })
+
+  it('the pulse speed is not the same value as the spin speed (independent animations)', () => {
+    expect(BATTLE_MARKER_HALO_PULSE_SPEED_RAD_PER_SEC).not.toBeCloseTo(BATTLE_MARKER_SPIN_RAD_PER_SEC, 5)
+  })
+})
+
+describe('Color reuse', () => {
+  it('the blade color reuses ROUTE_MARKER_COLOR verbatim (palette consistency, unchanged from the old design)', () => {
+    expect(BATTLE_MARKER_BLADE_COLOR).toBe(ROUTE_MARKER_COLOR)
   })
 })

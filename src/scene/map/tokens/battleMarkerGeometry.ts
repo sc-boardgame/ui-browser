@@ -1,6 +1,6 @@
 /**
  * Pure geometry for the battle marker: where it sits over an area, and the shape of the
- * crossed-swords icon (`BattleMarkerToken.tsx`, MK.4). Three-independent (no `three`/React
+ * crossed-swords icon (`BattleMarkerToken.tsx`, MK.4). Three(.js)-independent (no `three`/React
  * import) so it is directly unit-testable with no canvas, mirroring `baseMarkerGeometry.ts`'s
  * own shape exactly — same split between a tiny position helper and a "tuning surface" of named
  * constants (`baseMarkerGeometry.ts`'s `BASE_MARKER_SIZE` comment: "THE ONE KNOB...").
@@ -25,22 +25,69 @@
  * separately-hand-copied literal), so a future retune of the drag-lift height can't silently
  * collide the two planes without also moving this one.
  *
- * ── the icon: an HONEST admission ───────────────────────────────────────────────────────────
- * No crossed-swords asset exists anywhere in `public/assets/**` (checked exhaustively, `bases/`,
- * `buildings/`, `modules/`, `orders/`, `planetary/`, `special/`, and `models/**` — nothing
- * resembling a weapon). Iteration 8's decision D5 forbids sourcing, generating, or committing new
- * stock art. So the icon below is built from THREE.js PRIMITIVES ONLY: two crossed boxes as
- * blades, plus two small perpendicular boxes as crossguards — described here as plain data
- * (`BATTLE_MARKER_BLADES` / `BATTLE_MARKER_CROSSGUARDS`) so `BattleMarkerToken.tsx` (MK.4) has
- * nothing to compute, only to render, and so the shape can be retuned/tested without touching a
- * component.
+ * ── the icon: REDESIGNED (iteration8, post-playtest maintainer feedback) ───────────────────────
+ * The original shape (two crossed thin boxes + two stub-box crossguards) shipped with two
+ * problems the maintainer called out directly: "the swords are pointing sideways instead of up"
+ * and "put a bit more effort in, they look barebones."
  *
- * **Say plainly: this will NOT read as a rendered sword.** Two crossed boxes with stub
- * crossguards reads as "an X with handles" — closer to a wireframe glyph than to the game's real
- * unit models. That is the honest state of it. If a later art pass replaces this with a real
- * model, `BATTLE_MARKER_BLADES`/`BATTLE_MARKER_CROSSGUARDS` (and the two color constants) are the
- * whole surface it needs to swap out — nothing else in this file, and no consumer of it, encodes
- * "boxes" as an assumption.
+ * **Why the OLD transform actually produced "sideways."** A box's length ran along its own local
+ * X axis; the only rotation applied was `rotationZ = ±π/4`, i.e. exactly halfway between "flat
+ * along local X" (0°) and "standing up along local Y" (90°) — a 45°/45° split between "sideways"
+ * and "up" for EVERY blade. That's not a small tilt, it's the maximum possible ambiguity between
+ * the two readings, and this game's camera (`CAMERA_TILT_DEG = 60`, `constants.ts`) looks down at
+ * the board from a steep-but-not-vertical elevation — closer to top-down than to eye-level — where
+ * a 45°-off-horizontal bar reads far more as "a diagonal/lying-flat stick" than as "a blade
+ * pointing up," exactly matching the complaint.
+ *
+ * **Why the new transform points the blades up.** `SWORD_SPLAY_RAD` (`Math.PI / 8`, 22.5°) is
+ * HALF the old tilt. Each sword still tilts about local Z (the same axis the old code used — the
+ * whole marker spins about Y regardless of which horizontal axis the static pose picks, so there
+ * is nothing to gain by picking a different one), but now only 22.5° off vertical instead of 45° —
+ * so the vertical (local Y, "up") component of each blade's own axis is `cos(22.5°) ≈ 0.92` of its
+ * length, versus the horizontal component's `sin(22.5°) ≈ 0.38`: the blade unambiguously reads as
+ * "mostly pointing up, tilted for the cross" rather than "half up, half sideways." The two swords'
+ * tilts are `±SWORD_SPLAY_RAD` (an 45°-included angle between them at the crossing point) — still
+ * a clearly readable "X," just no longer ambiguous about which way is up. Each sword's own PARTS
+ * (see below) are laid out with the blade/tip at POSITIVE local y and the grip/pommel at NEGATIVE
+ * local y, so "tips toward +Y" is encoded structurally in the data, not only via the tilt angle —
+ * `battleMarkerGeometry.test.ts` asserts this directly (blade/tip y > 0 > grip/pommel y).
+ *
+ * **The plane-contains-Y tradeoff, made deliberately.** The static pose still lies in a plane that
+ * contains the vertical (Y) axis (a "picture-frame" plane, tilted about Z from the XY plane), so
+ * as the whole marker group spins about Y (`BattleMarkerToken.tsx`'s `useFrame`), that plane's
+ * normal — always purely horizontal — sweeps around and is at its most face-on to the camera twice
+ * per revolution and near edge-on twice per revolution. This is a KNOWN, ACCEPTED tradeoff, not an
+ * oversight: it is what makes the icon read as "a rotating emblem turning to face the viewer"
+ * rather than a flat coin lying on the board (which would contradict "standing upright, tips up").
+ * Two things limit how bad the edge-on moments look: (1) the camera's own elevation (60° above
+ * horizontal) means even the WORST-facing moment for a Y-containing plane is never literally
+ * face-on, so there is no jarring "suddenly flat" transition, only a continuous rock between two
+ * raking angles; (2) every part below is a solid, radially-symmetric primitive (cylinder/cone/
+ * sphere), not a paper-thin box — a round cross-section never collapses to an invisible hairline
+ * from any azimuth the way the old flat boxes could. `UnitModel` (the game's own standing-figure
+ * token) is ALSO fully vertical under this exact camera and already reads fine, which is the
+ * precedent this redesign leans on for "a mostly-upright 3D shape looks acceptable under this
+ * camera," rather than a claim this file can verify visually.
+ *
+ * **The parts, and what each primitive is.** No crossed-swords asset exists anywhere in
+ * `public/assets/**` (checked exhaustively, `bases/`, `buildings/`, `modules/`, `orders/`,
+ * `planetary/`, `special/`, and `models/**`). Iteration 8's decision D5 forbids sourcing,
+ * generating, or committing new stock art, so every part below is a Three.js PRIMITIVE geometry
+ * (`cylinderGeometry`, `coneGeometry`, `boxGeometry`, `sphereGeometry`, `torusGeometry`) — no
+ * textures, no loaded models. One sword = one tapered blade (cylinder, wide at the guard, narrow
+ * at the tip) + a pointed tip (cone) + a crossguard (box, perpendicular to the blade by
+ * construction — a box's natural long axis is local X, already perpendicular to the blade's local
+ * Y, so it needs no extra rotation of its own) + a grip (thin cylinder) + a pommel (small sphere).
+ * A shared, flat `torusGeometry` halo — always face-on to a mostly-downward camera, since it lies
+ * in the XZ plane (normal = Y) and is rotationally symmetric about the very axis the marker spins
+ * on — anchors the "blue glow" the maintainer asked for at a spot that never goes edge-on, even
+ * while the two swords do.
+ *
+ * `BattleMarkerToken.tsx` still performs no geometry math of its own — it only maps this data (a
+ * sword's `rotationZ` plus its five parts' `args`/`position`) to JSX, and animates two things
+ * every frame via `useFrame` writing refs directly (never React state): the group's own
+ * `rotation.y` (the spin, unchanged from before) and the halo material's `emissiveIntensity` (a
+ * slow pulse, new — see that file's header for why both live in the SAME `useFrame` call).
  */
 import { PLANET_DISC_RADIUS } from '../../constants'
 import { DRAG_LIFT_Y, ROUTE_MARKER_COLOR } from '../../sceneConstants'
@@ -73,89 +120,216 @@ export function battleMarkerPosition(local: { x: number; z: number }, y: number)
 }
 
 // ---------------------------------------------------------------------------------------------
-// The icon: crossed blades + crossguards, described as data (see this file's header)
+// The icon: two crossed swords + a shared glow halo, described as data (see this file's header)
 // ---------------------------------------------------------------------------------------------
 
-/**
- * A single box primitive making up the icon, in the marker's own local space (the marker
- * `<group>` is what spins, per `useFrame` in `BattleMarkerToken.tsx` — nothing here rotates
- * itself over time; `rotationZ` below is the icon's static POSE, not its animation).
- */
-export interface BattleMarkerBox {
-  /** `<boxGeometry args={...}>` — [length (local X before rotation), thickness, thickness]. */
-  readonly args: readonly [number, number, number]
-  /** Local offset from the marker group's origin. */
+/** A `cylinderGeometry` part in a sword's own local frame (y=0 is the sword's CROSSING point —
+ *  see `CROSS_FRAC` below — not the sword's own bottom). Used for the tapered blade shaft and the
+ *  grip. */
+export interface BattleMarkerCylinderPart {
+  /** `<cylinderGeometry args={...}>` — [radiusTop, radiusBottom, height, radialSegments]. "Top"/
+   *  "bottom" are the geometry's own +Y/-Y ends; since parts are never rotated relative to their
+   *  sword (only the sword's own `rotationZ` moves them), "top" ends up toward the sword's tip. */
+  readonly args: readonly [number, number, number, number]
   readonly position: readonly [number, number, number]
-  /** Rotation about local Z (radians), applied to the box before any group-level spin. Tilts the
-   *  box's length axis within the local XY plane — the plane the icon's "X" silhouette lives in,
-   *  since blades stand vertical (Y up) rather than lying flat like the map's flat tokens. */
-  readonly rotationZ: number
 }
 
-/** Blade footprint length (world units). `≈ PLANET_DISC_RADIUS * 0.22` — the same order as
- *  `UNIT_MODEL_HEIGHT` (`sceneConstants.ts`), so the icon reads on-board at roughly a standing
- *  unit's scale rather than dwarfing or vanishing next to one. */
-export const BLADE_LENGTH = PLANET_DISC_RADIUS * 0.22
-/** Blade cross-section (world units), both the Y and Z box dimensions — a thin box, not a bar:
- *  ~12% of the blade's own length, so two crossed blades read as slim rather than as a solid
- *  block. */
-export const BLADE_THICKNESS = BLADE_LENGTH * 0.12
-/** Crossguard length (world units) — deliberately SHORT relative to `BLADE_LENGTH` (40% of it)
- *  so it reads as a small perpendicular stub marking a hilt, not as a third blade. */
-export const CROSSGUARD_LENGTH = BLADE_LENGTH * 0.4
-/** Crossguard cross-section (world units) — same thickness as a blade's, so the two primitive
- *  families read as one consistent "metal bar" material rather than two different weights. */
-export const CROSSGUARD_THICKNESS = BLADE_THICKNESS
-/** How far a crossguard sits from the crossing point (the group origin), along its own blade's
- *  length, as a fraction of `BLADE_LENGTH`. `0.3` (30%) keeps it well inside the blade's own
- *  half-length (0.5) — sitting ON the blade, short of its tip — while still clearly off-center so
- *  the silhouette reads as "a guard partway down the blade," not "a second crossbar through the
- *  crossing point." */
-export const CROSSGUARD_OFFSET_FRAC = 0.3
+/** A `coneGeometry` part (the blade's pointed tip). */
+export interface BattleMarkerConePart {
+  /** `<coneGeometry args={...}>` — [radius, height, radialSegments]. The cone's apex sits at its
+   *  own +Y end, i.e. toward the sword's tip, same "no extra rotation" reasoning as the cylinder. */
+  readonly args: readonly [number, number, number]
+  readonly position: readonly [number, number, number]
+}
 
-/** Blade material color. Reuses `ROUTE_MARKER_COLOR`'s own value (`sceneConstants.ts`) rather
- *  than a fresh literal, for palette consistency with the map's other neutral metal tokens
- *  (the transport coin's placeholder color, before it got real art). */
+/** A `boxGeometry` part (the crossguard). */
+export interface BattleMarkerBoxPart {
+  /** `<boxGeometry args={...}>` — [length (local X), thickness (Y), thickness (Z)]. A box's
+   *  natural long axis is local X, already perpendicular to the blade's local Y axis — the guard
+   *  needs no rotation of its own to sit "across" the blade. */
+  readonly args: readonly [number, number, number]
+  readonly position: readonly [number, number, number]
+}
+
+/** A `sphereGeometry` part (the pommel cap). */
+export interface BattleMarkerSpherePart {
+  /** `<sphereGeometry args={...}>` — [radius, widthSegments, heightSegments]. */
+  readonly args: readonly [number, number, number]
+  readonly position: readonly [number, number, number]
+}
+
+/**
+ * One sword: a rigid stack of five parts (pommel → grip → guard → blade → tip, bottom to top in
+ * the sword's OWN local frame) plus the single splay rotation that tilts the whole stack as one
+ * unit. `guard.position` is always `[0,0,0]` — the guard marks the crossing point itself — with
+ * `blade`/`tip` at POSITIVE local y (toward the sword's tip) and `grip`/`pommel` at NEGATIVE local
+ * y (toward its butt), so "tips point up, crossing near the lower third" is encoded in the DATA,
+ * not only in the rotation angle (see this file's header, and the two tests this backs).
+ */
+export interface BattleMarkerSword {
+  /** Rotation about local Z (radians), applied to the whole sword (all five parts, rigidly) —
+   *  the sword's static POSE, not the marker's own Y-spin (`BattleMarkerToken.tsx`'s `useFrame`
+   *  animates that separately, at the outer group). `±SWORD_SPLAY_RAD` for the two swords. */
+  readonly rotationZ: number
+  readonly pommel: BattleMarkerSpherePart
+  readonly grip: BattleMarkerCylinderPart
+  readonly guard: BattleMarkerBoxPart
+  readonly blade: BattleMarkerCylinderPart
+  readonly tip: BattleMarkerConePart
+}
+
+/** A sword's overall length (world units, pommel-to-tip). `≈ PLANET_DISC_RADIUS * 0.22` — the
+ *  SAME fraction `UNIT_MODEL_HEIGHT` uses (`sceneConstants.ts`), unchanged from the old design's
+ *  `BLADE_LENGTH`, so this redesign does NOT change the icon's overall on-board scale — only its
+ *  shape and pose. */
+export const SWORD_LENGTH = PLANET_DISC_RADIUS * 0.22
+
+/** Each sword's tilt off vertical (radians), about local Z. HALF the old design's `±π/4` — see
+ *  this file's header for why that halving is the fix for "pointing sideways instead of up." The
+ *  two swords use `±SWORD_SPLAY_RAD`, an included crossing angle of `2 * SWORD_SPLAY_RAD` (45°) —
+ *  still an unambiguous "X," just no longer tilted as far from vertical as physically possible. */
+export const SWORD_SPLAY_RAD = Math.PI / 8
+
+/** Where the crossing point sits, as a fraction of `SWORD_LENGTH` measured up from the sword's
+ *  own bottom (pommel end) — "near the lower third" per the maintainer's classic-emblem ask.
+ *  `0.33` puts roughly a third of the sword's length below the crossing (grip + pommel) and the
+ *  remaining two-thirds above it (guard + blade + tip). */
+export const CROSS_FRAC = 0.33
+
+// ---- everything below CROSS_FRAC-derives the actual part sizes; each fraction is a CHOSEN
+// ---- proportion of SWORD_LENGTH (stated, not re-derived from anything else), except the two
+// ---- "filler" lengths (grip, blade shaft) which are DERIVED so the parts stack up to exactly
+// ---- SWORD_LENGTH split at CROSS_FRAC — never independently-hand-tuned numbers that could drift
+// ---- out of agreement with CROSS_FRAC.
+
+const POMMEL_RADIUS = SWORD_LENGTH * 0.05
+const GRIP_RADIUS = SWORD_LENGTH * 0.028
+const GUARD_LENGTH = SWORD_LENGTH * 0.34
+const GUARD_THICKNESS = SWORD_LENGTH * 0.05
+const BLADE_ROOT_RADIUS = SWORD_LENGTH * 0.045
+const BLADE_TIP_RADIUS = SWORD_LENGTH * 0.016
+const TIP_LENGTH = SWORD_LENGTH * 0.16
+
+const BELOW_CROSSING_SPAN = CROSS_FRAC * SWORD_LENGTH
+const ABOVE_CROSSING_SPAN = (1 - CROSS_FRAC) * SWORD_LENGTH
+
+/** Grip length: whatever's left below the crossing point once the guard's own half-thickness and
+ *  the pommel's diameter are accounted for — DERIVED so `pommel.position - POMMEL_RADIUS` lands
+ *  exactly at `-BELOW_CROSSING_SPAN`, never a hand-tuned literal that could drift off that mark. */
+const GRIP_LENGTH = BELOW_CROSSING_SPAN - GUARD_THICKNESS / 2 - POMMEL_RADIUS * 2
+
+/** Blade shaft length: whatever's left above the crossing point once the guard's own half-
+ *  thickness and the tip cone's length are accounted for — same DERIVED reasoning as `GRIP_LENGTH`,
+ *  so the tip's apex lands exactly at `+ABOVE_CROSSING_SPAN`. */
+const BLADE_SHAFT_LENGTH = ABOVE_CROSSING_SPAN - GUARD_THICKNESS / 2 - TIP_LENGTH
+
+const CYLINDER_RADIAL_SEGMENTS = 10
+const SPHERE_SEGMENTS: readonly [number, number] = [12, 8]
+
+function buildSword(rotationZ: number): BattleMarkerSword {
+  const gripY = -(GUARD_THICKNESS / 2 + GRIP_LENGTH / 2)
+  const pommelY = -(GUARD_THICKNESS / 2 + GRIP_LENGTH + POMMEL_RADIUS)
+  const shaftY = GUARD_THICKNESS / 2 + BLADE_SHAFT_LENGTH / 2
+  const tipY = GUARD_THICKNESS / 2 + BLADE_SHAFT_LENGTH + TIP_LENGTH / 2
+
+  return {
+    rotationZ,
+    pommel: { args: [POMMEL_RADIUS, ...SPHERE_SEGMENTS], position: [0, pommelY, 0] },
+    grip: {
+      args: [GRIP_RADIUS, GRIP_RADIUS, GRIP_LENGTH, CYLINDER_RADIAL_SEGMENTS],
+      position: [0, gripY, 0],
+    },
+    guard: { args: [GUARD_LENGTH, GUARD_THICKNESS, GUARD_THICKNESS], position: [0, 0, 0] },
+    blade: {
+      // radiusTop (the sword's own +Y end, toward the tip) is the NARROW one; radiusBottom (toward
+      // the guard) is the WIDE one — a taper that continues smoothly into the tip cone's own radius.
+      args: [BLADE_TIP_RADIUS, BLADE_ROOT_RADIUS, BLADE_SHAFT_LENGTH, CYLINDER_RADIAL_SEGMENTS],
+      position: [0, shaftY, 0],
+    },
+    tip: { args: [BLADE_TIP_RADIUS, TIP_LENGTH, CYLINDER_RADIAL_SEGMENTS], position: [0, tipY, 0] },
+  }
+}
+
+/** The two crossed swords, `±SWORD_SPLAY_RAD` apart, both crossing at the marker's local origin
+ *  (each sword's own `guard.position` is `[0,0,0]`). `BattleMarkerToken.tsx` renders one `<group
+ *  rotation={[0,0,sword.rotationZ]}>` per entry containing its five parts, with no further math. */
+export const BATTLE_MARKER_SWORDS: readonly [BattleMarkerSword, BattleMarkerSword] = [
+  buildSword(SWORD_SPLAY_RAD),
+  buildSword(-SWORD_SPLAY_RAD),
+]
+
+/** The shared glow halo: a flat ring lying in the marker's local XZ plane (`rotation = [π/2,0,0]`
+ *  tips a `torusGeometry`, whose default face is XY, onto XZ), centered on the crossing point.
+ *  Deliberately NOT part of either sword's own tilted frame — a ring lying flat and centered on
+ *  the Y axis the marker spins about is rotationally invariant under that spin, so unlike the two
+ *  swords (see this file's header) it never goes edge-on. `BattleMarkerToken.tsx` animates its
+ *  material's `emissiveIntensity` (a slow pulse) every frame via a ref, never its pose. */
+export interface BattleMarkerHalo {
+  /** `<torusGeometry args={...}>` — [radius, tube, radialSegments, tubularSegments]. */
+  readonly args: readonly [number, number, number, number]
+  readonly position: readonly [number, number, number]
+  readonly rotation: readonly [number, number, number]
+}
+
+const HALO_RADIUS = SWORD_LENGTH * 0.42
+const HALO_TUBE = SWORD_LENGTH * 0.035
+
+export const BATTLE_MARKER_HALO: BattleMarkerHalo = {
+  args: [HALO_RADIUS, HALO_TUBE, 8, 24],
+  position: [0, 0, 0],
+  rotation: [Math.PI / 2, 0, 0],
+}
+
+// ---------------------------------------------------------------------------------------------
+// Materials: color + emissive tuning (see `BattleMarkerToken.tsx` for how hover/pulse apply these)
+// ---------------------------------------------------------------------------------------------
+
+/** Blade (shaft + tip) base color. Reuses `ROUTE_MARKER_COLOR`'s own value (`sceneConstants.ts`)
+ *  rather than a fresh literal, for palette consistency with the map's other neutral metal tokens
+ *  (unchanged from the old design). */
 export const BATTLE_MARKER_BLADE_COLOR = ROUTE_MARKER_COLOR
-/** Crossguard material color — a warm accent, chosen (not derived) so the icon reads as *alert*,
- *  distinct from the map's neutral route/order tokens. */
-export const BATTLE_MARKER_CROSSGUARD_COLOR = '#d84a3a'
+/** Blade emissive tint — the "blue glowing" the maintainer asked for. Chosen, not derived: a cool
+ *  cyan-blue distinct from the steel base color, read as an inner glow rather than a paint tint. */
+export const BATTLE_MARKER_BLADE_EMISSIVE_COLOR = '#4fd6ff'
+/** Blade emissive intensity at rest — [NEW] deliberately NONZERO (unlike the old design's `0`):
+ *  the maintainer's ask was for glow to be a baseline look, not only a hover affordance. */
+export const BATTLE_MARKER_BLADE_REST_EMISSIVE_INTENSITY = 0.35
+/** Blade emissive intensity while hovered — a further lift on top of the rest glow, same
+ *  "hover raises intensity, never the color" contract `BattleMarkerToken.tsx`'s header states. */
+export const BATTLE_MARKER_BLADE_HOVER_EMISSIVE_INTENSITY = 1.0
+
+/** Guard + pommel ("fittings") color — reused verbatim from the old design's crossguard accent,
+ *  still a warm alert tone distinct from the blade's cool steel/blue. */
+export const BATTLE_MARKER_FITTING_COLOR = '#d84a3a'
+/** Fittings emissive intensity at rest — a smaller lift than the blade's, so the blue glow reads
+ *  as the icon's dominant light, with the warm fittings a secondary accent. */
+export const BATTLE_MARKER_FITTING_REST_EMISSIVE_INTENSITY = 0.15
+/** Fittings emissive intensity while hovered. */
+export const BATTLE_MARKER_FITTING_HOVER_EMISSIVE_INTENSITY = 0.5
+
+/** Grip color — a dark, inert leather/metal-wrap tone. The grip never glows (no emissive
+ *  constants here; `BattleMarkerToken.tsx` hardcodes its emissive to `#000000`/`0` unconditionally
+ *  — leather has no reason to light up, at rest or hovered). */
+export const BATTLE_MARKER_GRIP_COLOR = '#2a231d'
+
+/** Halo color — the same blue family as the blade's emissive tint, so the glow reads as one
+ *  light source, not two competing colors. */
+export const BATTLE_MARKER_HALO_COLOR = BATTLE_MARKER_BLADE_EMISSIVE_COLOR
+/** Halo pulse floor (emissiveIntensity when the sine wave is at its trough, not hovered). */
+export const BATTLE_MARKER_HALO_PULSE_BASE_INTENSITY = 0.6
+/** How far above the floor the pulse's sine wave swings. */
+export const BATTLE_MARKER_HALO_PULSE_AMPLITUDE = 0.4
+/** Extra floor added while hovered — same "hover raises intensity" contract as the swords, but
+ *  additive to the pulse's own floor rather than replacing it, so the halo keeps pulsing while
+ *  hovered instead of freezing at a flat lifted value. */
+export const BATTLE_MARKER_HALO_HOVER_BOOST = 0.5
+/** Pulse angular speed (radians/second of the sine argument) — `Math.PI` is one full pulse cycle
+ *  every 2 seconds, deliberately NOT a clean multiple/divisor of `BATTLE_MARKER_SPIN_RAD_PER_SEC`'s
+ *  4-second rotation period, so the glow doesn't visually lock-step with the spin. */
+export const BATTLE_MARKER_HALO_PULSE_SPEED_RAD_PER_SEC = Math.PI
 
 /** Spin rate (radians/second) the marker's group rotates about Y, driven by `useFrame` in
  *  `BattleMarkerToken.tsx` (never `setState`, per the repo's standing "no per-frame React state"
- *  rule). `Math.PI / 2` is one full turn every 4 seconds — readable, not frantic. */
+ *  rule). `Math.PI / 2` is one full turn every 4 seconds — readable, not frantic. Unchanged from
+ *  the old design; this redesign changes the icon's shape/pose, not its spin. */
 export const BATTLE_MARKER_SPIN_RAD_PER_SEC = Math.PI / 2
-
-/** The two blades' local Z-rotations: `+Math.PI / 4` and `-Math.PI / 4`, i.e. a quarter-turn
- *  either side of straight-up — together they form the icon's "X". Named as its own constant
- *  (rather than inlined into `BATTLE_MARKER_BLADES` below) so the crossing angle is one visible
- *  number, not two literals a copy-paste edit could quietly make equal. */
-const BLADE_ROTATIONS_Z: readonly [number, number] = [Math.PI / 4, -Math.PI / 4]
-
-/** The two crossed blades, both centered at the marker's local origin — an "X" in the local XY
- *  plane. `BattleMarkerToken.tsx` renders one `<mesh>` per entry with no further math. */
-export const BATTLE_MARKER_BLADES: readonly BattleMarkerBox[] = BLADE_ROTATIONS_Z.map((rotationZ) => ({
-  args: [BLADE_LENGTH, BLADE_THICKNESS, BLADE_THICKNESS],
-  position: [0, 0, 0],
-  rotationZ,
-}))
-
-/** A crossguard's local offset for a blade rotated by `bladeRotationZ`: `CROSSGUARD_OFFSET_FRAC`
- *  of the blade's length, measured out along the blade's OWN length axis (the axis its
- *  `rotationZ` tilts local +X onto), so the guard sits ON that blade rather than at a fixed
- *  world-axis offset that would drift off the blade for one of the two rotations. */
-function crossguardOffset(bladeRotationZ: number): readonly [number, number, number] {
-  const distance = BLADE_LENGTH * CROSSGUARD_OFFSET_FRAC
-  return [distance * Math.cos(bladeRotationZ), distance * Math.sin(bladeRotationZ), 0]
-}
-
-/** One crossguard per blade (same order as `BATTLE_MARKER_BLADES`), positioned via
- *  `crossguardOffset` and rotated a further quarter-turn (`+ Math.PI / 2`) from its own blade so
- *  it sits PERPENDICULAR to that blade's length — the "small guard crossing the blade" silhouette
- *  §5 of the plan calls for. Derived from `BATTLE_MARKER_BLADES`, not a second hand-written
- *  rotation pair, so the two families can never drift out of correspondence. */
-export const BATTLE_MARKER_CROSSGUARDS: readonly BattleMarkerBox[] = BATTLE_MARKER_BLADES.map((blade) => ({
-  args: [CROSSGUARD_LENGTH, CROSSGUARD_THICKNESS, CROSSGUARD_THICKNESS],
-  position: crossguardOffset(blade.rotationZ),
-  rotationZ: blade.rotationZ + Math.PI / 2,
-}))
