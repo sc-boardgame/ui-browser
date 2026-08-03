@@ -201,6 +201,29 @@
  * rule above, it gets no handler at all, not a disabled one. The store's own setters already no-op on
  * an unchanged value (G.5's `toBe` discipline), so a per-hover write here is safe; nothing here reads
  * the pointer in `useFrame`.
+ *
+ * ## ⚠⚠ CORRECTION (Iteration 9, milestone **B.6**, doc 02 §D.2/§4.7) — `redactable` re-sourced from
+ * ## `useIsLiveMode()`, not `COMBAT_HOTSEAT`; resolved rows render no card slot at all
+ *
+ * Doc 02 §D.2, "Job 2 — is this state redactable": `COMBAT_HOTSEAT` decided whether an opponent's
+ * `null` card slot renders as an empty outline (complete local state) or a card back (a redacted
+ * frame) — but that conflates "which mode am I in" with "who may act," and `COMBAT_HOTSEAT` is staying
+ * `true` (mock-only, renamed) rather than being flipped by this wave (X.1/X.2 own that flip, W5, after
+ * this wave). The honest question is not "has the hot seat been turned off" but "did this `CombatState`
+ * arrive over the wire" — `redactable = useIsLiveMode()` (`live/liveReact.ts`) answers that directly: a
+ * wire-sourced frame is always potentially redacted, a fixture/mock frame never is, regardless of
+ * `COMBAT_HOTSEAT`'s own value. `combatCardFace.ts`'s pure decision and its
+ * `describe('THE HONESTY RULE — redactable state', …)` coverage are unchanged by this — only the
+ * caller's source for the boolean moves.
+ *
+ * **A row in `resolvedRows` renders no card slot of either kind, on either side** (doc 02 §4.7's B.6
+ * acceptance line). `resolveSkirmish` (mock) / a `ResolveSkirmish`-driven reseed (live) both clear the
+ * row's cards without revealing them (this file's honesty-rule section above already explains why
+ * `faceUp` is never a resolution signal) — showing an empty outline OR a card back for a resolved row
+ * would both be lies of a kind (the row has no cards to place any more, full stop), so the check runs
+ * BEFORE `combatCardFace` is ever consulted, the same "degrade before deciding a face" shape
+ * `CombatSkirmishClickTargets.tsx`'s own `resolvedRows.includes(row)` gate already uses for the click
+ * target.
  */
 import { useEffect, useMemo } from 'react'
 import type { ThreeEvent } from '@react-three/fiber'
@@ -215,7 +238,9 @@ import { CardMarker } from '../common/CardMarker'
 import { combatCardFace } from './combatCardFace'
 import { useCombatCardPreviewStore } from './combatCardPreviewStore'
 import { CARD_LOCAL_HALF, CARD_PLANE_LIFT, cardSpin } from './combatCardGeometry'
-import { COMBAT_HOTSEAT } from './combatTypes'
+// [Iteration 9, B.6 — doc 02 §D.2] `redactable` is sourced from `useIsLiveMode()`, not
+// `COMBAT_HOTSEAT` — see this file's header CORRECTION.
+import { useIsLiveMode } from '../../live/liveReact'
 import type {
   CombatBattleSide,
   CombatCardPlacement,
@@ -400,6 +425,13 @@ function CardSlotMarker({
 
 export function CombatCardSlots({ table }: CombatCardSlotsProps) {
   const skirmishes = useCombatStore((s) => s.skirmishes)
+  // [Iteration 9, B.6] A resolved row renders no card slot of either kind — see this file's header
+  // CORRECTION. Read once, checked per slot below (`CombatSkirmishClickTargets.tsx`'s own
+  // `resolvedRows.includes(row)` gate is the precedent for this shape).
+  const resolvedRows = useCombatStore((s) => s.resolvedRows)
+  // [Iteration 9, B.6] `redactable`'s source — see this file's header CORRECTION. A reactive
+  // subscription (not a plain function call): a mode change must re-render this component.
+  const live = useIsLiveMode()
   // CORRECTION (spectators): resolved through `playerIdForSide`, not a raw `s.viewer` read — see
   // this file's header CORRECTION. Identical value to before for every participant.
   const viewerId = useCombatStore((s) => playerIdForSide(s, 'viewer'))
@@ -429,15 +461,18 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
       {cardSlots.map((slot) => {
         const skirmish = skirmishes[slot.row]
         if (!skirmish) return null
+        // [Iteration 9, B.6] A resolved row has no cards to place any more, on either side — see
+        // this file's header CORRECTION. Checked BEFORE `combatCardFace` so a resolved row's slots
+        // never render an empty outline or a stale-looking back.
+        if (resolvedRows.includes(slot.row)) return null
 
         const placement = cardsBySide(rightBattleSide, skirmish)[slot.side]
         const slotCardId = slot.kind === 'standardCard' ? placement.standard : placement.reinforcement
-        // The honesty rule's premise (combatCardFace.ts's header CORRECTION): `COMBAT_HOTSEAT` true
-        // means this state is the prototype's complete, client-local `CombatState` — not redactable,
-        // so `null` unambiguously means "not placed" on any non-own side. Part two flips
-        // `COMBAT_HOTSEAT` to `false`, which flips `redactable` to `true` at exactly the moment a
-        // real server can redact ids the viewer may not see.
-        const redactable = !COMBAT_HOTSEAT
+        // The honesty rule's premise (combatCardFace.ts's header CORRECTION): whether `null`
+        // unambiguously means "not placed" depends on whether this `CombatState` could have arrived
+        // already-redacted over the wire — see this file's header CORRECTION for why that is
+        // `useIsLiveMode()`, not `COMBAT_HOTSEAT`.
+        const redactable = live
         // `own`: is THIS side the local player's own placement? Only ever true on the screen's
         // 'viewer' slot, and only for a participant — `false` on BOTH slots for a spectator. See
         // this file's header CORRECTION for why this replaced a raw `slot.side === 'viewer'` check.

@@ -8,13 +8,21 @@
  * `(side, cardId, faceUp, redactable)` decision for every reachable combination, including BOTH
  * honesty-rule regimes in isolation. This file proves the END-TO-END wiring on top of that: real
  * slot-table positions (not literals), the honesty rule's premise surviving through the full
- * renderer under the regime `CombatCardSlots` actually runs in today (`COMBAT_HOTSEAT === true` ⇒
- * `redactable === false`, so an unplaced opponent slot is a genuine empty outline — the defect fix),
- * real art/back resolution through `gameStore.catalog`/`state/cardBackArt.ts` for placed-but-hidden
- * cards (still governed by `faceUp`, regime-independent), reuse of the real `<CardMarker>` (H4), the
- * two sides' OPPOSITE in-plane rotation via an outer wrapper (item 3, H8 — now `+sideSign(side) *
- * π/2`, corrected by the 180°-rotation defect fix), the ground-clipping fix (item 6), and the
- * preview-store hover/click trigger (item 4's trigger half).
+ * renderer under the regime every OTHER describe block in this file runs in (mock mode, the
+ * default — `useIsLiveMode() === false` ⇒ `redactable === false`, so an unplaced opponent slot is a
+ * genuine empty outline — the defect fix; see the file-bottom **B.6** describe blocks for the
+ * `redactable === true` / `resolvedRows` regimes this milestone added), real art/back resolution
+ * through `gameStore.catalog`/`state/cardBackArt.ts` for placed-but-hidden cards (still governed by
+ * `faceUp`, regime-independent), reuse of the real `<CardMarker>` (H4), the two sides' OPPOSITE
+ * in-plane rotation via an outer wrapper (item 3, H8 — now `+sideSign(side) * π/2`, corrected by the
+ * 180°-rotation defect fix), the ground-clipping fix (item 6), and the preview-store hover/click
+ * trigger (item 4's trigger half).
+ *
+ * > **CORRECTION (Iteration 9, milestone B.6).** `redactable` is no longer derived from
+ * > `COMBAT_HOTSEAT` — see `CombatCardSlots.tsx`'s own header CORRECTION. Every describe block above
+ * > this one still runs through the same `redactable === false` regime it always has (this file's
+ * > `beforeEach` now explicitly seeds `useConsoleStore` to the mock-mode default,
+ * > `{ activeSeat: null, mapLive: true }`), so none of them needed to change.
  *
  * ## The DOM shape changed under G.2 — read this before touching a `groups()` count
  *
@@ -63,6 +71,9 @@ import type { CardDef, PlayerSummary } from '../../engine/types'
 import { cardBackArtFromHeroArt } from '../../state/cardBackArt'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
+// [Iteration 9, B.6] Drives `useIsLiveMode()` — the source `redactable` now re-sources from (this
+// file's header CORRECTION).
+import { useConsoleStore } from '../../console/consoleStore'
 import { useCombatCardPreviewStore } from './combatCardPreviewStore'
 import { combatSlots, sideSign } from './combatSceneLayout'
 import { CARD_LOCAL_HALF, CARD_PLANE_LIFT, cardSpin } from './combatCardGeometry'
@@ -164,6 +175,9 @@ beforeEach(() => {
   container = document.createElement('div')
   document.body.appendChild(container)
   useCombatStore.setState(EMPTY_COMBAT_STATE)
+  // [Iteration 9, B.6] Mock mode by default (`activeSeat: null`) — every pre-existing test in this
+  // file runs through the `redactable === false` regime unchanged, exactly as it always has.
+  useConsoleStore.setState({ activeSeat: null, mapLive: true })
   useGameStore.setState((s) => ({
     ...s,
     players: [],
@@ -963,5 +977,154 @@ describe('CombatCardSlots — an empty outline and a filled card are PROVABLY CO
     const swapped: [number, number] = [CARD_LOCAL_HALF[1], CARD_LOCAL_HALF[0]]
     expect(swapped[0]).toBeCloseTo(slot.half[0])
     expect(swapped[1]).toBeCloseTo(slot.half[1])
+  })
+})
+
+describe('CombatCardSlots — ⭐ B.6: redactable is sourced from useIsLiveMode(), not COMBAT_HOTSEAT (doc 02 §D.2)', () => {
+  const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+  // `battle()`'s default orientation: viewer === defender, so `defenderCards` is the viewer's own
+  // side and `attackerCards` is the opponent's — matching every other describe block in this file.
+  const sk: CombatSkirmish = {
+    attackerUnit: 'o-u0',
+    defenderUnit: 'v-u0',
+    supportingUnits: [],
+    attackerCards: placement(), // opponent: both null
+    defenderCards: placement(), // viewer (own): both null
+  }
+
+  function wrapperAt(side: 'viewer' | 'opponent', kind: 'standardCard' | 'reinforcementCard'): Element {
+    const slot = slotFor(table, 0, side, kind)
+    const found = groups().find((el) => {
+      const [x, , z] = floats(el.getAttribute('position'))
+      return Math.abs(x - slot.position[0]) < 1e-6 && Math.abs(z - slot.position[2]) < 1e-6
+    })
+    if (!found) throw new Error(`test fixture bug: no wrapper found at ${side} ${kind}`)
+    return found
+  }
+
+  beforeEach(() => {
+    useCombatStore.setState(battle([sk]))
+    useGameStore.setState({
+      players: [
+        player('p-attacker', '/assets/heroes/aldaris.png', 1),
+        player('p-defender', '/assets/heroes/arcturusmengsk.png', 0),
+      ],
+    })
+  })
+
+  it('mock mode (useIsLiveMode() false, the default — every OTHER test in this file runs this way): an opponent null standard renders an EMPTY outline', () => {
+    mount(table)
+    const wrapper = wrapperAt('opponent', 'standardCard')
+    expect(isEmptyOutline(wrapper)).toBe(true)
+    expect(isFilledCard(wrapper)).toBe(false)
+  })
+
+  it('live mode (useIsLiveMode() true): the SAME opponent null standard renders a card BACK, not an empty outline', () => {
+    useConsoleStore.setState({ activeSeat: 'p-defender', mapLive: true })
+    mount(table)
+    const wrapper = wrapperAt('opponent', 'standardCard')
+    expect(isFilledCard(wrapper)).toBe(true) // CardMarker rendering a back — see this file's honesty-rule tests for the art
+    expect(isEmptyOutline(wrapper)).toBe(false)
+  })
+
+  it("live mode does not touch the local player's OWN side — a viewer's null standard is still an empty outline", () => {
+    useConsoleStore.setState({ activeSeat: 'p-defender', mapLive: true })
+    mount(table)
+    const wrapper = wrapperAt('viewer', 'standardCard')
+    expect(isEmptyOutline(wrapper)).toBe(true)
+  })
+
+  it('leaving live mode again (mapLive false) reverts the SAME slot back to an empty outline — a live subscription, not a snapshot read once at mount', () => {
+    useConsoleStore.setState({ activeSeat: 'p-defender', mapLive: true })
+    mount(table)
+    expect(isFilledCard(wrapperAt('opponent', 'standardCard'))).toBe(true)
+
+    act(() => {
+      useConsoleStore.setState({ mapLive: false })
+    })
+    expect(isEmptyOutline(wrapperAt('opponent', 'standardCard'))).toBe(true)
+  })
+})
+
+describe('CombatCardSlots — ⭐ B.6: a row in resolvedRows renders no card slot of either kind, on either side (doc 02 §4.7)', () => {
+  const table = combatSlots({ rowCount: 2, supportCounts: { viewer: [0, 0], opponent: [0, 0] } })
+  const skirmishes: CombatSkirmish[] = [
+    {
+      // Row 0: fully placed and face-up on both sides — resolving it must still hide everything.
+      attackerUnit: 'o-u0',
+      defenderUnit: 'v-u0',
+      supportingUnits: [],
+      attackerCards: placement({ standard: CARD_O1, reinforcement: CARD_O1R, faceUp: true }),
+      defenderCards: placement({ standard: CARD_V0, faceUp: true }),
+    },
+    {
+      // Row 1: nothing placed, not resolved — the normal 4 empty-outline case, a control.
+      attackerUnit: 'o-u1',
+      defenderUnit: 'v-u1',
+      supportingUnits: [],
+      attackerCards: placement(),
+      defenderCards: placement(),
+    },
+  ]
+
+  function row0Positions() {
+    return (['viewer', 'opponent'] as const).flatMap((side) =>
+      (['standardCard', 'reinforcementCard'] as const).map((kind) => slotFor(table, 0, side, kind)),
+    )
+  }
+
+  it('row 0 resolved: renders zero slots at any of row 0\'s four positions, and the normal 4 for row 1', () => {
+    useCombatStore.setState(battle(skirmishes, { resolvedRows: [0] }))
+    useGameStore.setState({
+      players: [
+        player('p-attacker', '/assets/heroes/aldaris.png', 1),
+        player('p-defender', '/assets/heroes/arcturusmengsk.png', 0),
+      ],
+    })
+    mount(table)
+
+    // Only row 1's 4 (empty, nothing placed) slots render at all.
+    expect(groups().length).toBe(4)
+    expect(groups().filter(isEmptyOutline)).toHaveLength(4)
+    expect(groups().filter(isFilledCard)).toHaveLength(0)
+
+    const renderedPositions = groups().map((el) => floats(el.getAttribute('position')))
+    for (const slot of row0Positions()) {
+      const match = renderedPositions.find(
+        ([x, , z]) => Math.abs(x - slot.position[0]) < 1e-6 && Math.abs(z - slot.position[2]) < 1e-6,
+      )
+      expect(
+        match,
+        `row 0 slot ${slot.id} should render nothing (resolved), but something rendered at its position`,
+      ).toBeUndefined()
+    }
+  })
+
+  it('holds in live mode too — a resolved row is not the same thing as a redacted one', () => {
+    useConsoleStore.setState({ activeSeat: 'p-defender', mapLive: true })
+    useCombatStore.setState(battle(skirmishes, { resolvedRows: [0] }))
+    mount(table)
+
+    // Row 1's 4 slots still render (whichever face regime live mode puts them in); nothing from
+    // row 0 does, regardless of redaction.
+    expect(groups().length).toBe(4)
+    const renderedPositions = groups().map((el) => floats(el.getAttribute('position')))
+    for (const slot of row0Positions()) {
+      const match = renderedPositions.find(
+        ([x, , z]) => Math.abs(x - slot.position[0]) < 1e-6 && Math.abs(z - slot.position[2]) < 1e-6,
+      )
+      expect(match, `row 0 slot ${slot.id} should render nothing even in live mode`).toBeUndefined()
+    }
+  })
+
+  it('un-resolving is reflected live: resolvedRows going back to empty makes row 0 render again', () => {
+    useCombatStore.setState(battle(skirmishes, { resolvedRows: [0] }))
+    mount(table)
+    expect(groups().length).toBe(4) // row 0 suppressed
+
+    act(() => {
+      useCombatStore.setState({ resolvedRows: [] })
+    })
+    expect(groups().length).toBe(8) // both rows now render (4 slots each)
   })
 })

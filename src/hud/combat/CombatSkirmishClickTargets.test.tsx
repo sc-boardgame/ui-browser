@@ -30,6 +30,14 @@ import type {
   CombatSlotTable,
   CombatState,
 } from './combatTypes'
+// [Iteration 9, B.8] Own import block, own fixtures, own describe blocks below — APPEND-ONLY, per
+// this file's own established idiom (the F.5 sections above are untouched). No cross-file test
+// dependency: fixtures are reproduced locally rather than imported from `liveGestures.test.ts` or
+// `CombatDragContext.test.tsx`, mirroring both files' own "no cross-file test dependency" rule.
+import { useConsoleStore } from '../../console/consoleStore'
+import { useLiveStore } from '../../live/liveStore'
+import { setLiveSession } from '../../live/sessionRegistry'
+import type { Command } from 'sc-console/core'
 
 const ATTACKER = 'p-attacker'
 const DEFENDER = 'p-defender'
@@ -448,5 +456,198 @@ describe('the hot-seat seam, flipped (doc 09 §4.3 item 1 — pre-tested here)',
     })
 
     expect(container.querySelectorAll('mesh')).toHaveLength(1)
+  })
+})
+
+// =================================================================================================
+// Iteration 9, milestone B.8 (doc 01 §C.5, doc 02 §4.1) — live mode.
+//
+// APPEND-ONLY section, per this file's own established idiom above — nothing above this line is
+// touched. Every fixture below is reproduced locally rather than imported from `liveGestures.test.ts`
+// or `CombatDragContext.test.tsx` (both files' own "no cross-file test dependency" rule).
+// `matchResolveSkirmish` (`commandBridge.ts`) is a plain `(@type, skirmishIndex)` filter over `legal`
+// with no `player`/`index`/`wireView` dependency, so seeding `useLiveStore.legal` directly — with no
+// `setProjection`, no `ProjectionIndex` — is enough to drive both `combatAcceptsResolveSkirmish` and
+// `submitCombatResolveSkirmish` for real.
+// =================================================================================================
+
+function resolveCmd(skirmishIndex: number): Command {
+  return { '@type': 'ResolveSkirmish', player: ATTACKER, order: 'o1', skirmishIndex } as unknown as Command
+}
+
+/** A session that records every submit and answers ok — this file's own local copy of
+ *  `liveGestures.test.ts`'s `recordingSession` helper (no cross-file test dependency). */
+function recordingSession() {
+  const submit = vi.fn(async (_cmd: Command) => ({ ok: true, events: [] }))
+  return { session: { submit } as never, submit }
+}
+
+/** All eight `combatStore` mutating actions, spied WITHOUT wrapping — B.8's own acceptance line
+ *  ("calls no store action"), the identical shape `CombatDragContext.test.tsx`'s B.2 section uses. */
+function spyOnAllEightCombatStoreActions(): ReturnType<typeof vi.spyOn>[] {
+  const s = useCombatStore.getState()
+  return (
+    [
+      'pairSkirmish',
+      'unpairSkirmish',
+      'assignSupport',
+      'unassignSupport',
+      'placeCombatCard',
+      'unplaceCombatCard',
+      'confirmPhase',
+      'resolveSkirmish',
+    ] as const
+  ).map((name) => vi.spyOn(s, name))
+}
+
+/** Live mode ON + a legal set — the minimal seed every test below shares. */
+function seedLive(legal: Command[]): void {
+  useConsoleStore.setState({ activeSeat: ATTACKER, mapLive: true })
+  useLiveStore.getState().setLegal(legal, 1, ATTACKER)
+}
+
+function resetLive(): void {
+  useConsoleStore.setState({ activeSeat: null, mapLive: true })
+  useLiveStore.getState().clear()
+  setLiveSession(null)
+}
+
+describe('B.8 — live mode: which rows are clickable comes from `legal`, never from `combat.resolvedRows`', () => {
+  beforeEach(resetLive)
+  afterEach(() => {
+    resetLive()
+    vi.restoreAllMocks()
+  })
+
+  it('a row still offered by the server renders a target even though the LOCAL projection already marks it resolved', () => {
+    // The point of this test: a naive port of F.5's own gate would read `combat.resolvedRows` and
+    // hide row 1 here. The server disagrees (still offers `ResolveSkirmish` for it), and the server
+    // must win — doc 01 §C.5's whole instruction for this milestone.
+    const s = state({ resolvedRows: [1] })
+    act(() => useCombatStore.setState(s))
+    seedLive([resolveCmd(0), resolveCmd(1)])
+    mount(tableFor(s))
+    expect(meshes()).toHaveLength(2)
+  })
+
+  it('a row absent from `legal` has no target, even though it is NOT in the local resolvedRows', () => {
+    const s = state() // resolvedRows: [] locally — every row looks unresolved from the client alone
+    act(() => useCombatStore.setState(s))
+    seedLive([resolveCmd(1)]) // the server offers only row 1
+    mount(tableFor(s))
+    expect(meshes()).toHaveLength(1)
+  })
+
+  it('a pending resolution decision blocks EVERY row at once, not just the one being resolved — ' +
+    're-verified directly against LegalCommandGenerator.legalResolveSkirmishes (:1470-1486, returns ' +
+    'List.of() the instant resolvingSkirmish().isPresent()) and BattleDecider.decideResolveSkirmish ' +
+    '(:1188-1190, SkirmishResolutionPending) before writing this gate', () => {
+    const s = state()
+    act(() => useCombatStore.setState(s))
+    seedLive([]) // the server's own answer while a decision is pending: no ResolveSkirmish at all
+    mount(tableFor(s))
+    expect(meshes()).toHaveLength(0)
+  })
+
+  it('a spectator still sees no targets live — canAct/isSpectator gates first, unaffected by the live branch', () => {
+    const s = state({ viewer: 'p-nobody', attacker: ATTACKER, defender: DEFENDER })
+    act(() => useCombatStore.setState(s))
+    seedLive([resolveCmd(0), resolveCmd(1), resolveCmd(2)])
+    mount(tableFor(s))
+    expect(meshes()).toHaveLength(0)
+  })
+
+  it('mock mode (no active seat) ignores `legal` entirely — the local resolvedRows gate still drives it', () => {
+    const s = state()
+    act(() => useCombatStore.setState(s))
+    // `legal` is populated, but live mode is OFF (no active seat) — must have zero effect.
+    useLiveStore.getState().setLegal([], 1, ATTACKER)
+    mount(tableFor(s))
+    expect(meshes()).toHaveLength(3)
+  })
+
+  it("a legal-cache refresh alone (no combatStore/wireView change) updates which rows are clickable — proves the `useLiveLegalSeq()` subscription, not just `combat`'s own", () => {
+    const s = state()
+    act(() => useCombatStore.setState(s))
+    seedLive([resolveCmd(0)])
+    mount(tableFor(s))
+    expect(meshes()).toHaveLength(1)
+
+    act(() => {
+      useLiveStore.getState().setLegal([resolveCmd(0), resolveCmd(1), resolveCmd(2)], 2, ATTACKER)
+    })
+    expect(meshes()).toHaveLength(3)
+  })
+})
+
+describe('B.8 — live mode: clicking submits ResolveSkirmish and mutates NOTHING locally', () => {
+  beforeEach(resetLive)
+  afterEach(() => {
+    resetLive()
+    vi.restoreAllMocks()
+  })
+
+  it('a click submits exactly the server-offered ResolveSkirmish (selected, never built) and calls no combatStore action', async () => {
+    const s = state()
+    act(() => useCombatStore.setState(s))
+    const legal = [resolveCmd(0), resolveCmd(1), resolveCmd(2)]
+    seedLive(legal)
+    const { session, submit } = recordingSession()
+    setLiveSession(session)
+    mount(tableFor(s))
+
+    const spies = spyOnAllEightCombatStoreActions()
+    const [first] = meshes() // row 0, ascending render order
+    act(() => first.el.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit).toHaveBeenCalledWith(legal[0]) // referential identity — selected, not constructed
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled()
+    // No optimistic write: `resolvedRows` is untouched by the click itself (README E2 — only a
+    // reseed's `openCombat` writes `combatStore` in live mode).
+    expect(useCombatStore.getState().resolvedRows).toEqual([])
+    expect(useCombatStore.getState().step).toBe('RESOLVE_SKIRMISHES')
+  })
+
+  it('clicking every rendered row submits one ResolveSkirmish each, never a store mutation, in whatever order they are clicked', async () => {
+    const s = state()
+    act(() => useCombatStore.setState(s))
+    seedLive([resolveCmd(0), resolveCmd(1), resolveCmd(2)])
+    const { session, submit } = recordingSession()
+    setLiveSession(session)
+    mount(tableFor(s))
+    const spies = spyOnAllEightCombatStoreActions()
+
+    for (const m of meshes()) {
+      act(() => m.el.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    }
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(3)
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('a row the server withdrew mid-gesture (a reseed race) degrades SILENTLY on click — no throw, nothing submitted, no store mutation (this is the pre-checked-gesture degrade `liveGestures.ts` documents, not the pending stall)', async () => {
+    const s = state()
+    act(() => useCombatStore.setState(s))
+    seedLive([resolveCmd(0)])
+    const { session, submit } = recordingSession()
+    setLiveSession(session)
+    mount(tableFor(s))
+    const spies = spyOnAllEightCombatStoreActions()
+
+    const [first] = meshes()
+    // The legal cache moves out from under the already-rendered target — reachable because
+    // `useLiveLegalSeq()` re-renders (and hides) the target only on ITS NEXT render, not
+    // synchronously with the store write.
+    useLiveStore.getState().setLegal([], 2, ATTACKER)
+    expect(() => {
+      act(() => first.el.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    }).not.toThrow()
+    await Promise.resolve()
+
+    expect(submit).not.toHaveBeenCalled()
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled()
   })
 })
