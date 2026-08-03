@@ -78,6 +78,13 @@ import { useCombatCardPreviewStore } from './combatCardPreviewStore'
 import { combatSlots, sideSign } from './combatSceneLayout'
 import { CARD_LOCAL_HALF, CARD_PLANE_LIFT, cardSpin } from './combatCardGeometry'
 import { CombatCardSlots } from './CombatCardSlots'
+// [This task] The drag source — mounted under a real `CombatDragContext.Provider` so `startDrag`
+// can be spied on, the same pattern `CombatUnitSlots.test.tsx` already established for its own
+// `onPointerDown` tests.
+import { CombatDragContext } from './combatDragApi'
+// [This task] Live mode's draggability half reads `useLiveStore((s) => s.legal)` directly
+// (`CombatCardSlots.tsx`'s header CORRECTION) — seeded/reset here exactly like `useConsoleStore`.
+import { useLiveStore } from '../../live/liveStore'
 import type {
   CombatCardPlacement,
   CombatSide,
@@ -128,10 +135,17 @@ function battle(skirmishes: CombatSkirmish[], overrides: Partial<CombatState> = 
 let container: HTMLDivElement
 let root: Root | null = null
 
-function mount(table: CombatSlotTable): void {
+/** [This task] `startDrag` defaults to a no-op, exactly like `useCombatDrag()`'s own outside-a-
+ *  provider default (`combatDragApi.ts`) — passing a `vi.fn()` lets a test observe whether a drag
+ *  source actually fired it. */
+function mount(table: CombatSlotTable, startDrag: (...args: unknown[]) => void = () => {}): void {
   act(() => {
     root = createRoot(container)
-    root.render(<CombatCardSlots table={table} />)
+    root.render(
+      <CombatDragContext.Provider value={{ startDrag: startDrag as never }}>
+        <CombatCardSlots table={table} />
+      </CombatDragContext.Provider>,
+    )
   })
 }
 
@@ -181,6 +195,17 @@ beforeEach(() => {
   // between tests or one block's reveals would bleed into the next. Empty is the state every
   // pre-existing test in this file has always implicitly run under.
   useConsoleStore.setState({ activeSeat: null, mapLive: true, eventTail: [] })
+  // [This task] `legal` starts null (never fetched) — the live-mode draggability tests seed it
+  // explicitly; every pre-existing test in this file runs in mock mode, where it is never read.
+  useLiveStore.getState().clear()
+  // [This task] Reset globally, not just in the "trigger half" describe block's own local
+  // `beforeEach` — the new drag-source tests below also drive `toggleLocked`, and without a
+  // file-wide reset a lock left set by one test can leak into a LATER describe block's own
+  // click-locks assertion (`toggleLocked`'s own semantics: clicking an already-locked id clears it).
+  useCombatCardPreviewStore.setState({
+    hovered: { viewer: null, opponent: null },
+    locked: { viewer: null, opponent: null },
+  })
   useGameStore.setState((s) => ({
     ...s,
     players: [],
@@ -571,6 +596,235 @@ describe('CombatCardSlots — item 4 trigger half: hover/click drive combatCardP
     viewerCard.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     expect(useCombatCardPreviewStore.getState().locked.viewer).toBeNull()
     expect(useCombatCardPreviewStore.getState().locked.opponent).toBe(CARD_O1)
+  })
+})
+
+describe('CombatCardSlots — [this task] the drag SOURCE for a placed card', () => {
+  const table = combatSlots({ rowCount: 2, supportCounts: { viewer: [0, 0], opponent: [0, 0] } })
+
+  /** `own`'s placed, own, non-deck standard card at row 0 — the one fixture every sub-test below
+   *  starts from, varied by `overrides`. */
+  function ownPlacedSkirmish(overrides: Partial<CombatCardPlacement> = {}): CombatSkirmish {
+    return {
+      attackerUnit: 'o-u0',
+      defenderUnit: 'v-u0',
+      supportingUnits: [],
+      attackerCards: placement(),
+      defenderCards: placement({ standard: CARD_V0, faceUp: true, ...overrides }),
+    }
+  }
+
+  function wrapperFor(side: 'viewer' | 'opponent', row: number, kind: 'standardCard' | 'reinforcementCard'): Element {
+    const slot = slotFor(table, row, side, kind)
+    const found = groups().find((el) => {
+      const [x, , z] = floats(el.getAttribute('position'))
+      return Math.abs(x - slot.position[0]) < 1e-6 && Math.abs(z - slot.position[2]) < 1e-6
+    })
+    if (!found) throw new Error(`test fixture bug: no wrapper at ${side} ${kind} row ${row}`)
+    return found
+  }
+
+  it('mock mode: PLACE_COMBAT_CARDS, awaiting the viewer\'s own battle side — the viewer\'s own placed card is draggable, and pointerdown starts a slot-origin drag with the exact card/row/slot', () => {
+    useCombatStore.setState(
+      battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }), // viewer === defender by default
+    )
+    const startDrag = vi.fn()
+    mount(table, startDrag)
+
+    act(() => {
+      wrapperFor('viewer', 0, 'standardCard').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    })
+    expect(startDrag).toHaveBeenCalledTimes(1)
+    const [payload] = startDrag.mock.calls[0] as [unknown]
+    expect(payload).toMatchObject({
+      kind: 'combatCard',
+      cardId: CARD_V0,
+      from: { kind: 'slot', row: 0, slot: 'standard' },
+    })
+  })
+
+  it('mock mode: the SAME card is not draggable once it is NOT the viewer\'s turn (canAct false)', () => {
+    useCombatStore.setState(
+      battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'ATTACKER' }), // viewer is defender: not awaiting
+    )
+    const startDrag = vi.fn()
+    mount(table, startDrag)
+
+    act(() => {
+      wrapperFor('viewer', 0, 'standardCard').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    })
+    expect(startDrag).not.toHaveBeenCalled()
+  })
+
+  it('mock mode: an already-placed card showing face-up OUTSIDE PLACE_COMBAT_CARDS (e.g. RESOLVE_SKIRMISHES) is not draggable — `UnplaceCombatCard` is never legal there, unlike a NEW placement (the combatCardPlacementSide/combatCardUnplaceOpen asymmetry)', () => {
+    useCombatStore.setState(
+      battle([ownPlacedSkirmish()], { step: 'RESOLVE_SKIRMISHES', awaiting: 'DEFENDER' }),
+    )
+    const startDrag = vi.fn()
+    mount(table, startDrag)
+
+    // Sanity: the card still RENDERS face-up (combatCardFace doesn't gate on step at all).
+    expect(groups().filter(isFilledCard).length).toBeGreaterThan(0)
+
+    act(() => {
+      wrapperFor('viewer', 0, 'standardCard').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    })
+    expect(startDrag).not.toHaveBeenCalled()
+  })
+
+  it('mock mode: a card drawn from the deck (standardFromDeck) is never draggable, even mid-turn', () => {
+    useCombatStore.setState(
+      battle([ownPlacedSkirmish({ standardFromDeck: true })], {
+        step: 'PLACE_COMBAT_CARDS',
+        awaiting: 'DEFENDER',
+      }),
+    )
+    const startDrag = vi.fn()
+    mount(table, startDrag)
+
+    act(() => {
+      wrapperFor('viewer', 0, 'standardCard').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    })
+    expect(startDrag).not.toHaveBeenCalled()
+  })
+
+  it('the OPPONENT\'s own placed, face-up card (visible under COMBAT_HOTSEAT/mock) is never draggable — only the viewer\'s own cards', () => {
+    const sk: CombatSkirmish = {
+      attackerUnit: 'o-u0',
+      defenderUnit: 'v-u0',
+      supportingUnits: [],
+      attackerCards: placement({ standard: CARD_O1, faceUp: true }), // opponent's own, visible
+      defenderCards: placement(),
+    }
+    useCombatStore.setState(battle([sk], { step: 'PLACE_COMBAT_CARDS', awaiting: 'ATTACKER' }))
+    const startDrag = vi.fn()
+    mount(table, startDrag)
+
+    act(() => {
+      wrapperFor('opponent', 0, 'standardCard').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    })
+    expect(startDrag).not.toHaveBeenCalled()
+  })
+
+  it('a spectator can drag nothing, even their own screen-right side\'s visible card', () => {
+    useCombatStore.setState(
+      battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER', viewer: 'p-spectator' }),
+    )
+    const startDrag = vi.fn()
+    mount(table, startDrag)
+
+    act(() => {
+      wrapperFor('viewer', 0, 'standardCard').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    })
+    expect(startDrag).not.toHaveBeenCalled()
+  })
+
+  it('a RESOLVED row\'s slot renders no card at all (no reveal seeded) — nothing there to press', () => {
+    useCombatStore.setState(
+      battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER', resolvedRows: [0] }),
+    )
+    const startDrag = vi.fn()
+    mount(table, startDrag)
+    expect(() => wrapperFor('viewer', 0, 'standardCard')).toThrow()
+    expect(startDrag).not.toHaveBeenCalled()
+  })
+
+  describe('live mode: draggability is gated on `legal`\'s own UnplaceCombatCard, never a step check', () => {
+    beforeEach(() => {
+      useConsoleStore.setState({ activeSeat: 'p-defender', mapLive: true, eventTail: [] })
+    })
+
+    it('legal offers UnplaceCombatCard for exactly this row/slot — draggable, and the drag carries the right payload', () => {
+      useCombatStore.setState(battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }))
+      useLiveStore.setState({
+        legal: [{ '@type': 'UnplaceCombatCard', skirmishIndex: 0, slot: 'STANDARD' } as never],
+      })
+      const startDrag = vi.fn()
+      mount(table, startDrag)
+
+      act(() => {
+        wrapperFor('viewer', 0, 'standardCard').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      })
+      expect(startDrag).toHaveBeenCalledTimes(1)
+      const [payload] = startDrag.mock.calls[0] as [unknown]
+      expect(payload).toMatchObject({
+        kind: 'combatCard',
+        cardId: CARD_V0,
+        from: { kind: 'slot', row: 0, slot: 'standard' },
+      })
+    })
+
+    it('legal is non-empty but names a DIFFERENT row/slot — not draggable', () => {
+      useCombatStore.setState(battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }))
+      useLiveStore.setState({
+        legal: [{ '@type': 'UnplaceCombatCard', skirmishIndex: 1, slot: 'STANDARD' } as never],
+      })
+      const startDrag = vi.fn()
+      mount(table, startDrag)
+
+      act(() => {
+        wrapperFor('viewer', 0, 'standardCard').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      })
+      expect(startDrag).not.toHaveBeenCalled()
+    })
+
+    it('legal is null (never fetched) — not draggable, no throw', () => {
+      useCombatStore.setState(battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }))
+      useLiveStore.setState({ legal: null })
+      const startDrag = vi.fn()
+      expect(() => mount(table, startDrag)).not.toThrow()
+
+      act(() => {
+        wrapperFor('viewer', 0, 'standardCard').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      })
+      expect(startDrag).not.toHaveBeenCalled()
+    })
+
+    it('legal is EMPTY (fetched, nothing legal) — not draggable', () => {
+      useCombatStore.setState(battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }))
+      useLiveStore.setState({ legal: [] })
+      const startDrag = vi.fn()
+      mount(table, startDrag)
+
+      act(() => {
+        wrapperFor('viewer', 0, 'standardCard').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      })
+      expect(startDrag).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('the drag press and the preview click coexist without interfering', () => {
+    it('a pointerdown (drag start) does not lock the preview — the two are independent DOM event types', () => {
+      useCombatStore.setState(battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }))
+      useCombatCardPreviewStore.setState({
+        hovered: { viewer: null, opponent: null },
+        locked: { viewer: null, opponent: null },
+      })
+      const startDrag = vi.fn()
+      mount(table, startDrag)
+
+      act(() => {
+        wrapperFor('viewer', 0, 'standardCard').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      })
+      expect(startDrag).toHaveBeenCalledTimes(1)
+      expect(useCombatCardPreviewStore.getState().locked.viewer).toBeNull()
+    })
+
+    it('a plain click (no pointerdown) still locks the preview, and never starts a drag', () => {
+      useCombatStore.setState(battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }))
+      useCombatCardPreviewStore.setState({
+        hovered: { viewer: null, opponent: null },
+        locked: { viewer: null, opponent: null },
+      })
+      const startDrag = vi.fn()
+      mount(table, startDrag)
+
+      act(() => {
+        wrapperFor('viewer', 0, 'standardCard').dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      })
+      expect(useCombatCardPreviewStore.getState().locked.viewer).toBe(CARD_V0)
+      expect(startDrag).not.toHaveBeenCalled()
+    })
   })
 })
 
@@ -1410,25 +1664,54 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: a RESOLVED row shows both sid
     expect(xs).not.toContain(viewerReinforcement.position[0])
   })
 
-  it('⭐ a REVEALED card carries no hover/click handler — the log\'s ids reach the texture and no store, not even the preview store', () => {
-    // The hazard: "nothing from the log may be … any store write but its own." A face-up card from
-    // the ORDINARY path does get the item-4 preview trigger (proved in this file's own trigger
-    // block); a revealed one deliberately does not, so the invariant "the log writes to no store"
-    // is literally true rather than nearly true. See `CombatCardSlots.tsx`'s header CORRECTION.
+  it('⭐⭐ [this task] a REVEALED card DOES drive hover/click preview — reversed per the maintainer: ' +
+    '"resolved skirmish cards should still be hoverable/clickable"', () => {
     useCombatStore.setState(battle([resolvedSkirmish('o-u0', 'v-u0')], { resolvedRows: [0] }))
     seedLiveTail('p-defender', tail(revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0))))
     mount(table)
 
-    const before = useCombatCardPreviewStore.getState()
-    for (const wrapper of groups()) {
-      act(() => {
-        wrapper.dispatchEvent(new MouseEvent('pointerover', { bubbles: true }))
-        wrapper.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-      })
-    }
-    const after = useCombatCardPreviewStore.getState()
-    expect(after.hovered).toEqual(before.hovered)
-    expect(after.locked).toEqual(before.locked)
+    const viewerStandard = slotFor(table, 0, 'viewer', 'standardCard')
+    const viewerWrapper = groups().find((el) => {
+      const [x, , z] = floats(el.getAttribute('position'))
+      return Math.abs(x - viewerStandard.position[0]) < 1e-6 && Math.abs(z - viewerStandard.position[2]) < 1e-6
+    })
+    if (!viewerWrapper) throw new Error('test fixture bug: no wrapper at the revealed viewer standard slot')
+
+    act(() => {
+      viewerWrapper.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))
+    })
+    // viewer === defender in this fixture, so the revealed defender standard (CARD_V0) is on screen right.
+    expect(useCombatCardPreviewStore.getState().hovered.viewer).toBe(CARD_V0)
+
+    act(() => {
+      viewerWrapper.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }))
+    })
+    expect(useCombatCardPreviewStore.getState().hovered.viewer).toBeNull()
+
+    act(() => {
+      viewerWrapper.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    expect(useCombatCardPreviewStore.getState().locked.viewer).toBe(CARD_V0)
+  })
+
+  it('⭐⭐ [this task] a REVEALED card is still NEVER draggable — no onPointerDown fires startDrag, ' +
+    'even for the viewer\'s own resolved-row card', () => {
+    useCombatStore.setState(battle([resolvedSkirmish('o-u0', 'v-u0')], { resolvedRows: [0] }))
+    seedLiveTail('p-defender', tail(revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0))))
+    const startDrag = vi.fn()
+    mount(table, startDrag)
+
+    const viewerStandard = slotFor(table, 0, 'viewer', 'standardCard')
+    const viewerWrapper = groups().find((el) => {
+      const [x, , z] = floats(el.getAttribute('position'))
+      return Math.abs(x - viewerStandard.position[0]) < 1e-6 && Math.abs(z - viewerStandard.position[2]) < 1e-6
+    })
+    if (!viewerWrapper) throw new Error('test fixture bug: no wrapper at the revealed viewer standard slot')
+
+    act(() => {
+      viewerWrapper.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    })
+    expect(startDrag).not.toHaveBeenCalled()
   })
 })
 

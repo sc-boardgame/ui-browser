@@ -134,6 +134,91 @@
  * `submitCombatPlaceCard` → `matchPlaceCombatCard`, both already step-blind. The only other file
  * that needed the equivalent fix on the DRAG-SOURCE side is `CombatHands.tsx` (this milestone's other
  * owned file) — see its own header for the parallel correction to `viewerCanPlaceCards`.
+ *
+ * > **CORRECTION (this task — maintainer requirement: "return a placed combat card to hand, or to
+ * > another slot, when not yet confirmed").** `CombatCardDragPayload.from`'s `{ kind: 'slot'; row;
+ * > slot }` arm has existed since the skeleton; nothing constructed it before this task, and
+ * > `CombatCardSlots.tsx` (this file's sibling, also owned here) is what now does — see that file's
+ * > own header for the drag-source wiring and the hover/click-vs-drag separation.
+ * >
+ * > **1. Off-board → hand.** Already worked: a miss with `payload.from.kind === 'slot'` already
+ * > resolved to `returnCard` (below), which `CombatDragContext.tsx` (unowned, unmodified) already
+ * > routes to `submitCombatUnplaceCard` → `matchUnplaceCombatCard`. Nothing to change.
+ * >
+ * > **2. Move to another slot — one command or two?** Re-verified directly against `rulesEngine`
+ * > HEAD before writing anything: a placed card is REMOVED FROM HAND the instant it is placed
+ * > (`BattleApplier.applyStandardCardPlaced`/`applyReinforcementCardPlaced`,
+ * > `BattleApplier.java:148-157,159-168`'s own Javadoc: *"places a standard card in a skirmish and
+ * > removes it from hand"*, `withCardRemovedFromHand`), and `decidePlaceStandardCard`/
+ * > `decidePlaceReinforcementCard` both refuse outright when the card is not in hand
+ * > (`Rejection.CardNotInHand`, `BattleDecider.java:833-835,878-880`) — checked BEFORE the
+ * > occupied-slot check (`Rejection.SkirmishAlreadyHasStandardCard`,`:840-843`), which never even
+ * > matters here: a card that is currently placed can **never** be the subject of a legal
+ * > `PlaceStandardCard`/`PlaceReinforcementCard`, at ANY destination slot, while it remains placed.
+ * > The only command `legal` ever offers for it is `UnplaceCombatCard`
+ * > (`decideUnplaceCombatCard`, `BattleDecider.java:1092-1118`). **So moving a placed card is
+ * > structurally two commands, never one** — and, because the client selects from `legal` and never
+ * > constructs (this task's hard rule), it is honestly **two gestures**, not one gesture submitting
+ * > two commands: `submitCombatPlaceCard`'s own `matchPlaceCombatCard` (`commandBridge.ts`,
+ * > unmodified) cannot find a matching `legal` entry for a still-placed card no matter what row/slot
+ * > is aimed at, so a same-gesture "hit a different slot" attempt has nothing to select in live mode
+ * > — the first gesture must return the card to hand (miss OR hit-a-different-slot both resolve
+ * > through the SAME `placeCard`/`returnCard` machinery below, unchanged), and a second, independent
+ * > hand-origin drag (`CombatHands.tsx`, already a drag source) completes the placement once `legal`
+ * > genuinely offers it.
+ * >
+ * > **Decision: `resolveCombatRelease`'s card-HIT branch stays UNCONDITIONAL — `placeCard` for any
+ * > hit slot that is not the drag's own origin (see item 3) — regardless of mode or origin.** This is
+ * > deliberately NOT rerouted to `returnCard` for a "different slot" hit. Two reasons: (a) mock mode
+ * > has no hand-membership rule at all — `combatStore.placeCombatCard` already special-cases a
+ * > slot-origin payload (its own doc comment: *"a placed card is re-draggable — from's `{kind:'slot'}`
+ * > arm"*) and moves it in ONE update, so mock mode genuinely "moves it" in one gesture, unmodified;
+ * > (b) live mode's `submitCombatPlaceCard` already degrades to a silent no-op on zero candidates —
+ * > the SAME "zero legal candidates → nothing happens" shape every other gesture in `liveGestures.ts`
+ * > already has for a reseed landing mid-drag — so leaving it unconditional costs nothing extra and
+ * > invents no new compound gesture; the card simply stays put until the player retries via the
+ * > return-then-place pair. Inventing a `returnCard`-on-different-slot special case would be this
+ * > file constructing a client-side belief about what live mode "should" do instead of just leaving
+ * > the existing, already-correct submit machinery to answer honestly.
+ * >
+ * > **3. Dropping back on the drag's own origin slot is a genuine no-op** — not a same-value
+ * > `placeCard` resubmit (mock's own referential no-op already catches that case, but a live
+ * > `submitCombatPlaceCard` would still perform a real, pointless `matchPlaceCombatCard` lookup that,
+ * > per point 2 above, can never resolve to anything for an already-placed card anyway — silently
+ * > correct, but a wasted round through the submit layer for something that changed nothing). Caught
+ * > explicitly below so both modes short-circuit identically, before any `CombatRelease` is even
+ * > produced.
+ * >
+ * > **4. Candidate slots for a slot-origin card.** `candidateSlotsFor`'s card branch (unchanged,
+ * > below) already returns every one of the acting side's card slots regardless of `payload.from` —
+ * > it never read `from` in the first place. A card lifted from a slot therefore already lands on the
+ * > acting side's OTHER card slots (including its own origin slot, which point 3 turns into a no-op
+ * > at the release stage rather than being excluded from candidates geometrically). No change needed.
+ * >
+ * > **5. "When not yet confirmed."** The maintainer's own phrase and this task's own instruction: do
+ * > not gate on `state.step` client-side. `decideUnplaceCombatCard` (`BattleDecider.java:1092-1118`)
+ * > gates through `currentAwaitedStep(state, ..., PLACE_COMBAT_CARDS, ...)` — **NOT**
+ * > `currentCardPlacementContext`, the two-context gate `decidePlaceStandardCard`/
+ * > `decidePlaceReinforcementCard` use. So `UnplaceCombatCard` is legal ONLY during the ordinary
+ * > step-6 window, NEVER during a `RESOLVE_SKIRMISHES` Cancel-replacement — a real, cited asymmetry
+ * > with `combatCardPlacementSide` above (which DOES admit the Cancel-replacement window for a NEW
+ * > placement). Live mode's draggability answer therefore comes straight off `legal`'s own
+ * > `UnplaceCombatCard` presence — `combatCardUnplaceLegal` below, which selects via the
+ * > already-exported, already-tested `matchUnplaceCombatCard` (`live/commandBridge.ts`) rather than
+ * > re-implementing `decideUnplaceCombatCard`'s rule. `legal` is threaded in as a plain parameter
+ * > (never read from a store here) for the same reason `candidateSlotsFor`'s `gate` parameter is —
+ * > this file stays pure; `CombatCardSlots.tsx` is the one call site with a store to read `legal`
+ * > from. Mock mode has no `legal` to read at all, so `combatCardUnplaceOpen` below is the
+ * > state-based mock-mode answer to the SAME question — deliberately narrower than
+ * > `combatCardPlacementSide` for the reason just given.
+ * >
+ * > **On the `live/commandBridge.ts` import below:** this file has imported nothing from `live/**`
+ * > until now. `hud/** → live/**` is the allowed import-boundary edge (`live/importBoundary.test.ts`
+ * > forbids only the reverse), and `combatDrop.test.ts` already imports `matchPlaceCombatCard`
+ * > read-only from the same module for its own end-to-end pipeline proof — this is the same class of
+ * > import (SELECTING from an already-server-verified `legal` array via an already-exported matcher,
+ * > never re-deriving a rule), just promoted from a test file into this one because the render site
+ * > now needs the same selection, not merely a test proving it is possible.
  */
 import {
   FRONTLINE_X,
@@ -145,6 +230,21 @@ import {
 import { actingSide, canAct, viewerBattleSide } from '../../state/combatModel'
 import type { CombatDragPayload, CombatSide, CombatSlot, CombatSlotTable, CombatState } from './combatTypes'
 import type { CardId } from '../../engine/types'
+// [This task] Read-only: SELECTS from the server's own `legal` via the already-exported
+// `matchUnplaceCombatCard` — never re-derives `decideUnplaceCombatCard`'s rule. See this file's
+// header CORRECTION ("on the live/commandBridge.ts import below") for why this is the same class of
+// import `combatDrop.test.ts` already makes, and `commandBridge.ts` is owned by a concurrent
+// milestone and is never edited here.
+//
+// ⚠ No `sc-console/core` import here, even for the `Command` type: `live/importBoundary.test.ts`'s
+// phase-wide rule forbids `hud/**`/`scene/**` from naming that package directly. `LegalCommands`
+// below is DERIVED from `matchUnplaceCombatCard`'s own first parameter type instead — the same
+// `readonly Command[]` type, reached without a `sc-console/core` specifier anywhere in this file.
+import { matchUnplaceCombatCard } from '../../live/commandBridge'
+
+/** `readonly Command[]` — derived, not imported, so this file never names `sc-console/core`
+ *  directly (see the import comment above). */
+type LegalCommands = Parameters<typeof matchUnplaceCombatCard>[0]
 
 /**
  * [Iteration 9, milestone **B.1** — doc 01 §C.3] Whether `unitId` may be dropped on `slot` at all.
@@ -259,6 +359,53 @@ export function combatCardPlacementSide(state: CombatState): CombatSide | null {
 }
 
 /**
+ * [This task] Mock mode's own-state answer to "is the ordinary step-6 window open for the viewer to
+ * drag a placed card OUT of a slot right now" — the coarse, turn/step half of draggability.
+ * `CombatCardSlots.tsx` combines this with the SLOT-specific half it already has in hand at the
+ * render site (does this exact slot hold the viewer's own, non-deck-drawn card).
+ *
+ * ⚠⚠ **Deliberately NARROWER than `combatCardPlacementSide` above — see this file's header
+ * CORRECTION, point 5.** `decideUnplaceCombatCard` (`BattleDecider.java:1092-1118`) gates through
+ * `currentAwaitedStep(state, ..., PLACE_COMBAT_CARDS, ...)` alone, never
+ * `currentCardPlacementContext` — so `UnplaceCombatCard` is NEVER legal during a `RESOLVE_SKIRMISHES`
+ * Cancel-replacement, even though a NEW placement is. Reusing `combatCardPlacementSide` here would
+ * incorrectly let the viewer drag an already-confirmed card out of an unrelated row while a
+ * different row's Cancel-replacement is pending elsewhere in the same battle.
+ *
+ * Mock-mode only. Live mode never calls this — its own answer is `combatCardUnplaceLegal` below,
+ * selected straight off `legal`, which gets the same asymmetry right for free.
+ */
+export function combatCardUnplaceOpen(state: CombatState): boolean {
+  return state.step === 'PLACE_COMBAT_CARDS' && actingSide(state) === 'viewer' && canAct(state, 'viewer')
+}
+
+/**
+ * [This task] Live mode's own answer to the same question `combatCardUnplaceOpen` answers for mock:
+ * does the server's own `legal` currently offer `UnplaceCombatCard` for exactly (`row`, `slotKind`)?
+ * See this file's header CORRECTION, point 5, for the full argument — this SELECTS via the
+ * already-exported, already-tested `matchUnplaceCombatCard` (`live/commandBridge.ts`), never
+ * re-implements `decideUnplaceCombatCard`'s own rule.
+ *
+ * `legal` is a plain parameter, not read from a store — this file stays the same "no store access,
+ * pure data in, pure data out" module it has always been (mirrors `gate: CombatDropGate`'s own
+ * reasoning above); `CombatCardSlots.tsx` is the one call site with a store to read it from
+ * (`useLiveStore((s) => s.legal)`).
+ */
+export function combatCardUnplaceLegal(
+  legal: LegalCommands | null,
+  row: number,
+  slotKind: 'standard' | 'reinforcement',
+): boolean {
+  if (!legal) return false
+  return (
+    matchUnplaceCombatCard(legal, {
+      skirmishIndex: row,
+      slot: slotKind === 'standard' ? 'STANDARD' : 'REINFORCEMENT',
+    }).candidates.length > 0
+  )
+}
+
+/**
  * The slots a given payload may be dropped on — the search space for `nearestSlot`, filtered
  * *before* the distance test. Doc 09 §3.3's gate table, as one function:
  *
@@ -332,6 +479,17 @@ export function resolveCombatRelease(
     if (slot !== null) {
       const cardSlot: 'standard' | 'reinforcement' =
         slot.kind === 'standardCard' ? 'standard' : 'reinforcement'
+      // [This task] Dropping a placed card back onto the EXACT slot it came from is a genuine
+      // no-op — see this file's header CORRECTION, point 3. Any OTHER hit (a different slot, or a
+      // hand-origin drop) falls through to the unconditional `placeCard` below unchanged — point 2
+      // explains why that stays unconditional rather than being rerouted to `returnCard`.
+      if (
+        payload.from.kind === 'slot' &&
+        payload.from.row === slot.row &&
+        payload.from.slot === cardSlot
+      ) {
+        return { kind: 'none' }
+      }
       return { kind: 'placeCard', cardId: payload.cardId, row: slot.row, slot: cardSlot }
     }
     // A miss. A card dragged from an already-placed slot returns to the hand; one dragged straight

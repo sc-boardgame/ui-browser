@@ -53,7 +53,13 @@ import {
   rowZ,
   sideSign,
 } from './combatSceneLayout'
-import { candidateSlotsFor, combatCardPlacementSide, resolveCombatRelease } from './combatDrop'
+import {
+  candidateSlotsFor,
+  combatCardPlacementSide,
+  combatCardUnplaceLegal,
+  combatCardUnplaceOpen,
+  resolveCombatRelease,
+} from './combatDrop'
 import type { CombatDropGate } from './combatDrop'
 import type {
   CombatCardDragPayload,
@@ -73,7 +79,7 @@ import { cardId } from '../../engine/types'
 // Read-only: proving the full pipeline's OUTPUT is exactly what the real, already-step-blind
 // submit-side matcher needs (this file's header, new bullet) — never edited, `commandBridge.ts` is
 // owned by a concurrent milestone.
-import { matchPlaceCombatCard } from '../../live/commandBridge'
+import { matchPlaceCombatCard, matchUnplaceCombatCard } from '../../live/commandBridge'
 import type { Command } from 'sc-console/core'
 
 /**
@@ -745,6 +751,162 @@ describe('resolveCombatRelease — PLACE_COMBAT_CARDS', () => {
   it('a miss having started from the hand is a silent no-op — it never left the hand', () => {
     const s = battle('PLACE_COMBAT_CARDS', 'ATTACKER')
     expect(resolveCombatRelease(cardPayload({ from: { kind: 'hand' } }), null, s)).toEqual({ kind: 'none' })
+  })
+
+  // [This task] Dragging a PLACED card — the { kind: 'slot' } origin arm, constructed for the first
+  // time by CombatCardSlots.tsx this task. See this file's header CORRECTION for the full argument.
+
+  it('[this task] dropping a placed card back onto the EXACT slot it came from is a no-op — no command, not even a same-value placeCard resubmit', () => {
+    const s = battle('PLACE_COMBAT_CARDS', 'ATTACKER')
+    const slot: CombatSlot = { id: 'sk0-viewer-standardCard', row: 0, side: 'viewer', kind: 'standardCard', index: 0, position: [1, 0, 0], half: [0.3, 0.3] }
+    const p = cardPayload({ cardId: cardId(7), from: { kind: 'slot', row: 0, slot: 'standard' } })
+    expect(resolveCombatRelease(p, slot, s)).toEqual({ kind: 'none' })
+  })
+
+  it('[this task] dropping a placed card back onto its own slot but with a DIFFERENT card id — still a no-op, keyed on (row, slot), not on cardId', () => {
+    // Guards against an accidental cardId-equality implementation: the no-op is "same origin slot",
+    // not "same card", and a payload's own cardId always matches its own from-slot in practice
+    // anyway (nothing else could be dragging out of that slot) — this proves the check reads
+    // `payload.from`, never `payload.cardId`.
+    const s = battle('PLACE_COMBAT_CARDS', 'ATTACKER')
+    const slot: CombatSlot = { id: 'sk0-viewer-standardCard', row: 0, side: 'viewer', kind: 'standardCard', index: 0, position: [1, 0, 0], half: [0.3, 0.3] }
+    const p = cardPayload({ cardId: cardId(99), from: { kind: 'slot', row: 0, slot: 'standard' } })
+    expect(resolveCombatRelease(p, slot, s)).toEqual({ kind: 'none' })
+  })
+
+  it('[this task] a hit on a DIFFERENT slot from a slot-origin drag still resolves to placeCard, unconditionally — "moves it" (see header CORRECTION point 2 for why this stays a placeCard rather than being rerouted to returnCard)', () => {
+    const s = battle('PLACE_COMBAT_CARDS', 'ATTACKER')
+    // Started at row 0's standard slot, dropped on row 1's reinforcement slot.
+    const target: CombatSlot = { id: 'sk1-viewer-reinforcementCard', row: 1, side: 'viewer', kind: 'reinforcementCard', index: 0, position: [1.6, 0, -1], half: [0.3, 0.3] }
+    const p = cardPayload({ cardId: cardId(7), from: { kind: 'slot', row: 0, slot: 'standard' } })
+    expect(resolveCombatRelease(p, target, s)).toEqual({
+      kind: 'placeCard',
+      cardId: cardId(7),
+      row: 1,
+      slot: 'reinforcement',
+    })
+  })
+
+  it('[this task] a hand-origin drag onto a slot is unaffected by the new no-op check — from.kind !== "slot" can never match', () => {
+    const s = battle('PLACE_COMBAT_CARDS', 'ATTACKER')
+    const slot: CombatSlot = { id: 'sk0-viewer-standardCard', row: 0, side: 'viewer', kind: 'standardCard', index: 0, position: [1, 0, 0], half: [0.3, 0.3] }
+    const p = cardPayload({ cardId: cardId(7), from: { kind: 'hand' } })
+    expect(resolveCombatRelease(p, slot, s)).toEqual({
+      kind: 'placeCard',
+      cardId: cardId(7),
+      row: 0,
+      slot: 'standard',
+    })
+  })
+})
+
+// -------------------------------------------------------------------------------------------
+// [This task] combatCardUnplaceOpen / combatCardUnplaceLegal — draggability's two mode-specific
+// halves (the maintainer's "when not yet confirmed", gated on `legal`/state, never a bare step
+// check at the call site — see this file's header CORRECTION, point 5).
+// -------------------------------------------------------------------------------------------
+
+describe('combatCardUnplaceOpen — mock mode: narrower than combatCardPlacementSide by design', () => {
+  it('open exactly when it is PLACE_COMBAT_CARDS and the viewer is the acting, able side', () => {
+    expect(combatCardUnplaceOpen(battle('PLACE_COMBAT_CARDS', 'ATTACKER'))).toBe(true) // viewer === attacker
+    expect(combatCardUnplaceOpen(battle('PLACE_COMBAT_CARDS', 'DEFENDER'))).toBe(false) // not the viewer's turn
+  })
+
+  it('⚠⚠ CLOSED during RESOLVE_SKIRMISHES even with an admitting Cancel-replacement pending — the real engine asymmetry (decideUnplaceCombatCard has no such second context, unlike decidePlaceStandardCard)', () => {
+    const s = battle('RESOLVE_SKIRMISHES', 'ATTACKER')
+    const withPending: CombatState = { ...s, pending: pendingCancelReplacement(['ATTACKER']) }
+    // The SAME state that makes combatCardPlacementSide admit a NEW placement...
+    expect(combatCardPlacementSide(withPending)).toBe('viewer')
+    // ...must NOT also open the unplace gesture — see the header's engine citation.
+    expect(combatCardUnplaceOpen(withPending)).toBe(false)
+  })
+
+  it('closed for every other step', () => {
+    for (const step of ['ESTABLISH_SKIRMISHES', 'ASSIGN_SUPPORT', 'RESOLVE_SKIRMISHES', 'DRAW_COMBAT_CARDS'] as const) {
+      expect(combatCardUnplaceOpen(battle(step, 'ATTACKER'))).toBe(false)
+    }
+  })
+
+  it('closed for a spectator, even with otherwise-admitting step/awaiting', () => {
+    const s: CombatState = { ...battle('PLACE_COMBAT_CARDS', 'ATTACKER'), viewer: 'playerC' }
+    expect(combatCardUnplaceOpen(s)).toBe(false)
+  })
+})
+
+describe('combatCardUnplaceLegal — live mode: SELECTS from `legal` via the already-exported matchUnplaceCombatCard, never re-derives the rule', () => {
+  it('true when legal names exactly (row, slot)', () => {
+    const legal: Command[] = [wireCommand({ '@type': 'UnplaceCombatCard', skirmishIndex: 1, slot: 'REINFORCEMENT' })]
+    expect(combatCardUnplaceLegal(legal, 1, 'reinforcement')).toBe(true)
+  })
+
+  it('false when legal names a different row', () => {
+    const legal: Command[] = [wireCommand({ '@type': 'UnplaceCombatCard', skirmishIndex: 0, slot: 'STANDARD' })]
+    expect(combatCardUnplaceLegal(legal, 1, 'standard')).toBe(false)
+  })
+
+  it('false when legal names a different slot on the same row', () => {
+    const legal: Command[] = [wireCommand({ '@type': 'UnplaceCombatCard', skirmishIndex: 0, slot: 'REINFORCEMENT' })]
+    expect(combatCardUnplaceLegal(legal, 0, 'standard')).toBe(false)
+  })
+
+  it('false for an empty legal set — a real, non-race outcome (decideUnplaceCombatCard refused this exact slot), not an error', () => {
+    expect(combatCardUnplaceLegal([], 0, 'standard')).toBe(false)
+  })
+
+  it('false when legal is null (never fetched) — degrades, never throws', () => {
+    expect(() => combatCardUnplaceLegal(null, 0, 'standard')).not.toThrow()
+    expect(combatCardUnplaceLegal(null, 0, 'standard')).toBe(false)
+  })
+
+  it('does not confuse UnplaceCombatCard with a same-row PlaceStandardCard also sitting in legal', () => {
+    const legal: Command[] = [
+      wireCommand({ '@type': 'PlaceStandardCard', skirmishIndex: 0, card: cardId(1) }),
+    ]
+    expect(combatCardUnplaceLegal(legal, 0, 'standard')).toBe(false)
+  })
+})
+
+// -------------------------------------------------------------------------------------------
+// [This task] The drag-back, driven end to end — the mirror of the existing
+// "driven END TO END" block above, proving `matchUnplaceCombatCard` selects (never constructs) the
+// exact `legal` entry a `returnCard` release names.
+// -------------------------------------------------------------------------------------------
+
+describe('[this task] a placed-card drag-out, driven END TO END', () => {
+  it('candidateSlotsFor -> nearestSlot (a miss) -> resolveCombatRelease -> matchUnplaceCombatCard selects the exact legal command, by reference (toBe)', () => {
+    const s = battle('PLACE_COMBAT_CARDS', 'ATTACKER') // acting = viewer
+    const placedCard = cardId(2)
+    const p = cardPayload({ cardId: placedCard, from: { kind: 'slot', row: 1, slot: 'standard' } })
+
+    // 1. Released with no slot (off the board entirely) — a genuine miss.
+    const slot = nearestSlot({ x: 999, z: 999 }, candidateSlotsFor(p, T2, s, mockGate(s)), COMBAT_SNAP_RADIUS)
+    expect(slot).toBeNull()
+
+    // 2. The release resolves to returning the card, naming its ORIGIN row/slot (never the release
+    //    point, which is nowhere in particular).
+    const release = resolveCombatRelease(p, slot, s)
+    expect(release).toEqual({ kind: 'returnCard', row: 1, slot: 'standard' })
+    if (release.kind !== 'returnCard') throw new Error('unreachable — asserted above')
+
+    // 3. That intent is exactly what `matchUnplaceCombatCard` (commandBridge.ts, unmodified) needs
+    //    to select the real `legal` entry.
+    const legal: Command[] = [
+      wireCommand({ '@type': 'UnplaceCombatCard', skirmishIndex: 0, slot: 'STANDARD' }),
+      wireCommand({ '@type': 'UnplaceCombatCard', skirmishIndex: release.row, slot: 'STANDARD' }),
+      wireCommand({ '@type': 'UnplaceCombatCard', skirmishIndex: release.row, slot: 'REINFORCEMENT' }),
+    ]
+    const m = matchUnplaceCombatCard(legal, {
+      skirmishIndex: release.row,
+      slot: release.slot === 'standard' ? 'STANDARD' : 'REINFORCEMENT',
+    })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(legal[1]) // referential identity — SELECTED, not reconstructed
+  })
+
+  it('the negative: with no matching legal UnplaceCombatCard, the pipeline stays honest — nothing is invented to submit', () => {
+    const legal: Command[] = [wireCommand({ '@type': 'UnplaceCombatCard', skirmishIndex: 4, slot: 'STANDARD' })]
+    const m = matchUnplaceCombatCard(legal, { skirmishIndex: 1, slot: 'STANDARD' })
+    expect(m.candidates).toEqual([])
   })
 })
 

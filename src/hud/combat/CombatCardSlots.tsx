@@ -295,6 +295,54 @@
  * players" names. The reveal is the stronger fact and wins. In **mock mode** the hook returns an
  * empty map by construction (no event stream — see `skirmishRevealLog.ts`'s header), so every
  * pre-existing mock path, `resolvedRows` included, is untouched.
+ *
+ * ## ⭐⭐⭐ CORRECTION (this task, maintainer requirement — "return a placed combat card to hand, or
+ * ## to another slot, when not yet confirmed") — the drag SOURCE this file was missing
+ *
+ * `CombatDragPayload`'s card variant has declared `from: {kind:'hand'} | {kind:'slot'; row; slot}`
+ * since the skeleton, and `combatDrop.ts`'s `resolveCombatRelease` already produced a `returnCard`
+ * kind for it; `CombatDragContext.tsx` already routed that to `submitCombatUnplaceCard`. What was
+ * missing — confirmed by reading this file before touching it — is that a PLACED card had no
+ * `onPointerDown` at all: `faceUpCard` built only `onPointerOver`/`onPointerOut`/`onClick`. This
+ * file now also builds the drag source, so the `{kind:'slot',...}` arm finally gets constructed.
+ * See `combatDrop.ts`'s own header CORRECTION for the full engine-cited argument behind the
+ * move-to-another-slot mechanism (structurally two commands, honestly two gestures), the same-slot
+ * no-op, and why `candidateSlotsFor`'s card branch needed no change.
+ *
+ * **Gating ("when not yet confirmed"), NOT a step check.** `combatDrop.ts`'s new
+ * `combatCardUnplaceLegal` (live, selects from `useLiveStore((s) => s.legal)` via the already-
+ * exported `matchUnplaceCombatCard`) and `combatCardUnplaceOpen` (mock, the narrower state-based
+ * half — `decideUnplaceCombatCard` is NOT admitted during a `RESOLVE_SKIRMISHES` Cancel-replacement
+ * the way a new placement is, a real engine asymmetry, see that file's header) are the two halves
+ * this file combines with `own` (viewer's own side, never a spectator), "not drawn from the deck"
+ * (`placement.standardFromDeck` — `BattleDecider.java:1112-1115` refuses an unplace of one outright),
+ * and simply being in this branch at all (which already excludes a revealed or resolved row — both
+ * `return` earlier in the `.map()`).
+ *
+ * **Only the viewer's own cards, never the opponent's, never a spectator.** `draggable` is computed
+ * from `own`, which is already `false` on the opponent's slot always, and `false` on BOTH slots for
+ * a spectator (`isParticipant` from `viewerBattleSide(s) !== null`) — the same predicate this file
+ * already uses for the honesty rule, reused rather than re-derived.
+ *
+ * **Separating drag from the preview's click.** `CardSlotMarker` now takes a fourth, independently-
+ * optional handler, `onPointerDown`, alongside the pre-existing `onPointerOver`/`onPointerOut`/
+ * `onClick` — see that component's own header for the mechanism: a genuine drag (the pointer moves
+ * before release) never synthesizes a native `click`, so attaching `onPointerDown` for the drag next
+ * to `onClick` for the lock never produces a spurious lock, and a stationary click still locks
+ * exactly as before. This mirrors `scene/map/tokens/BaseMarker.tsx`'s own `onPointerDown` (drag) +
+ * `Planet.tsx`'s `onClick` (destroy chooser) coexisting on one element — an established pattern in
+ * this codebase, not a new invention.
+ *
+ * ## ⭐⭐⭐ CORRECTION (this task, mid-task maintainer requirement — "when a skirmish is resolved,
+ * ## the combat cards in that skirmish are no longer hoverable/clickable — they should still be")
+ *
+ * Reverses one clause of the Iteration 10 reveal work above: a REVEALED card now gets the SAME
+ * `previewable: true` every other face-up card gets (hover previews, click locks), via the same
+ * `faceUpCard` helper — see that function's own doc comment for why this does not weaken
+ * `skirmishRevealLog.ts`'s guard test. **It is still never draggable** — `draggable: false` is
+ * passed explicitly at the reveal call site, unconditionally: a resolved row's cards are spent, and
+ * the server offers no command for one, so this stays true regardless of whose side it is on or
+ * whether the viewer is a participant.
  */
 import { useEffect, useMemo } from 'react'
 import type { ThreeEvent } from '@react-three/fiber'
@@ -321,8 +369,18 @@ import type { SkirmishReveal } from '../../live/skirmishRevealLog'
 // the wire evidence and the hazard this import sits under.
 import { isCardPlaced, useCurrentBattleCardPlacements } from '../../live/combatCardPlacementLog'
 import type { EngineCardSlot } from '../../live/combatCardPlacementLog'
+// [This task] The drag SOURCE for a placed card — `useCombatDrag()` is no-op-safe outside a
+// provider (`combatDragApi.ts`'s own header), the same seam `CombatHands.tsx`'s hand-card drag
+// source already uses.
+import { useCombatDrag } from './combatDragApi'
+// [This task] Live mode's draggability half — `useLiveStore((s) => s.legal)` read here (the render
+// site), never inside `combatDrop.ts` (which stays a pure "data in, data out" module — see that
+// file's own header CORRECTION for why this store read belongs here and not there).
+import { useLiveStore } from '../../live/liveStore'
+import { combatCardUnplaceLegal, combatCardUnplaceOpen } from './combatDrop'
 import type {
   CombatBattleSide,
+  CombatCardDragPayload,
   CombatCardPlacement,
   CombatSide,
   CombatSkirmish,
@@ -511,6 +569,15 @@ function engineSlotFor(kind: 'standardCard' | 'reinforcementCard'): EngineCardSl
  * `onPointerOut`/`onClick` are optional so a card BACK (rendered by the same helper, see the two call
  * sites below) can be mounted with none of the three — "no handler at all, not a disabled one," the
  * honesty rule's own phrasing applied to the preview trigger.
+ *
+ * [This task] `onPointerDown` is the fourth, independently-optional handler — the drag SOURCE for a
+ * placed card the viewer may currently pick up. It coexists with `onClick` the same way
+ * `scene/map/tokens/BaseMarker.tsx`'s own `onPointerDown` (drag) + `Planet.tsx`'s `onClick` (destroy
+ * chooser) already do on one element: *"a plain click still reaches `onClick` because that's a
+ * distinct DOM `click` event, not synthesized from this drag machinery."* A real drag (pointer moves
+ * away before release) never fires a native `click`; a stationary press-and-release does, regardless
+ * of whether `onPointerDown` is also attached — so no threshold/flag bookkeeping is needed here, only
+ * in `CombatCardSlots`'s own choice of when to pass each handler (`faceUpCard`'s own comment).
  */
 function CardSlotMarker({
   position,
@@ -521,6 +588,7 @@ function CardSlotMarker({
   onPointerOver,
   onPointerOut,
   onClick,
+  onPointerDown,
 }: {
   position: [number, number, number]
   side: CombatSide
@@ -530,6 +598,7 @@ function CardSlotMarker({
   onPointerOver?: (e: ThreeEvent<PointerEvent>) => void
   onPointerOut?: (e: ThreeEvent<PointerEvent>) => void
   onClick?: (e: ThreeEvent<MouseEvent>) => void
+  onPointerDown?: (e: ThreeEvent<PointerEvent>) => void
 }) {
   const [x, y, z] = position
   return (
@@ -539,6 +608,7 @@ function CardSlotMarker({
       onPointerOver={onPointerOver}
       onPointerOut={onPointerOut}
       onClick={onClick}
+      onPointerDown={onPointerDown}
     >
       <CardMarker textureUrl={textureUrl} fallbackColor={fallbackColor} width={width} />
     </group>
@@ -574,6 +644,18 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
   const players = useGameStore((s) => s.players)
   const setHovered = useCombatCardPreviewStore((s) => s.setHovered)
   const toggleLocked = useCombatCardPreviewStore((s) => s.toggleLocked)
+  // [This task] The drag source. `startDrag` is no-op-safe outside a `<CombatDragProvider>` — see
+  // `combatDragApi.ts`'s own header.
+  const { startDrag } = useCombatDrag()
+  // [This task] Live mode's draggability half — see `combatDrop.ts`'s `combatCardUnplaceLegal` doc
+  // comment for why this store read lives here and not there. `null` before the first legal fetch,
+  // which `combatCardUnplaceLegal` already treats as "nothing draggable."
+  const legal = useLiveStore((s) => s.legal)
+  // [This task] Mock mode's draggability half — see `combatDrop.ts`'s `combatCardUnplaceOpen` doc
+  // comment for why this is narrower than `combatCardPlacementSide`. A reactive subscription so a
+  // step/awaiting change re-renders this component, exactly like every other `useCombatStore` read
+  // above.
+  const mockUnplaceOpen = useCombatStore((s) => combatCardUnplaceOpen(s))
 
   const playerById = useMemo(
     () => new Map<string, PlayerSummary>(players.map((p) => [p.id as string, p])),
@@ -593,14 +675,34 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
     [table],
   )
 
-  /** A face-up card at `slot`, with the owning player's colour as `<CardMarker>`'s degrade tint.
-   *  `interactive` is the item-4 preview trigger: `true` for a card the viewer placed/can see
-   *  through the ordinary `combatCardFace()` path, `false` for a REVEALED card (whose id came from
-   *  the event log and must therefore reach no store at all — this file's header CORRECTION). */
+  /**
+   * A face-up card at `slot`, with the owning player's colour as `<CardMarker>`'s degrade tint.
+   *
+   * `previewable` is the item-4 preview trigger (hover/click, driving `combatCardPreviewStore`):
+   * `true` for both a card the viewer placed/can see through the ordinary `combatCardFace()` path
+   * AND — per this task's own maintainer requirement — a REVEALED card on a resolved row, which now
+   * previews exactly like any other face-up card. Passing the revealed id into
+   * `combatCardPreviewStore` here does not weaken the reveal-log guard
+   * (`skirmishRevealLog.test.ts`'s `describe('⚠⚠ THE GUARD …')`): that guard pins WHO may import
+   * `skirmishRevealLog.ts` (exactly this file, and it still does) and that no store WRITE happens
+   * inside that module or its forbidden list (`combatStore`, `projectBattle`, `combatCardFace`, …,
+   * none of which gain a reveal-log mention here either). `combatCardPreviewStore` is CLIENT-LOCAL
+   * UI STATE — which card the pointer is over / which is locked open — never battle/game state, a
+   * gesture input, a gate, or a projection; feeding it a revealed id is exactly the same class of
+   * write this file already made for every OTHER face-up card, just now including the revealed ones
+   * too. See this file's header CORRECTION for the full argument.
+   *
+   * `draggable` is the NEW, independent drag-source trigger (this task): `true` only for the
+   * viewer's own, currently-unplaceable-back-to-hand card (never a REVEALED card — a resolved row's
+   * cards represent something the game has already spent, and the server offers no command for one;
+   * never the opponent's side; never for a spectator). The two flags are deliberately SEPARATE
+   * parameters, not one "interactive" bit, because a revealed card is now previewable-but-not-
+   * draggable — a combination the old single boolean could not express.
+   */
   function faceUpCard(
     slot: (typeof cardSlots)[number],
     id: CardId,
-    interactive: boolean,
+    opts: { previewable: boolean; draggable: boolean },
   ) {
     const ownerId = slot.side === 'viewer' ? viewerId : opponentId
     const ownerPlayer = playerById.get(ownerId)
@@ -608,6 +710,28 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
     const fallbackColor = ownerPlayer
       ? playerColor(ownerPlayer.colorIndex)
       : COMBAT_CARD_NEUTRAL_FALLBACK
+    // [This task] The drag source, built only when `opts.draggable` — a card that may not be
+    // dragged gets no `onPointerDown` at all, not a disabled one (`CardSlotMarker`'s own header, the
+    // same "no handler, not a disabled one" contract every other combat drag source follows). `from`
+    // is the slot-origin arm `CombatCardDragPayload.from` has carried since the skeleton but nothing
+    // constructed until this task (`combatDrop.ts`'s header CORRECTION).
+    const handlePointerDown = opts.draggable
+      ? (e: ThreeEvent<PointerEvent>) => {
+          // Stops this press from also reaching a camera pan / ancestor handler — the same guard
+          // `PlacedUnitGroup`/`BaseMarker` use for their own drag-source `onPointerDown`s. It does
+          // NOT stop the browser's native `click` from firing on THIS element later if the pointer
+          // never actually moves — see `CardSlotMarker`'s own header for why the two coexist.
+          e.stopPropagation()
+          const payload: CombatCardDragPayload = {
+            kind: 'combatCard',
+            cardId: id,
+            from: { kind: 'slot', row: slot.row, slot: slot.kind === 'standardCard' ? 'standard' : 'reinforcement' },
+            art,
+            color: fallbackColor,
+          }
+          startDrag(payload, e.nativeEvent.clientX, e.nativeEvent.clientY)
+        }
+      : undefined
     return (
       <CardSlotMarker
         key={slot.id}
@@ -621,9 +745,10 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
         // `slot.half` is the card's POST-rotation WORLD extent, not the LOCAL width `CardMarker`
         // needs before the outer `cardSpin` wrapper rotates it into place.
         width={CARD_LOCAL_HALF[0] * 2}
-        onPointerOver={interactive ? () => setHovered(slot.side, id) : undefined}
-        onPointerOut={interactive ? () => setHovered(slot.side, null) : undefined}
-        onClick={interactive ? () => toggleLocked(slot.side, id) : undefined}
+        onPointerOver={opts.previewable ? () => setHovered(slot.side, id) : undefined}
+        onPointerOut={opts.previewable ? () => setHovered(slot.side, null) : undefined}
+        onClick={opts.previewable ? () => toggleLocked(slot.side, id) : undefined}
+        onPointerDown={handlePointerDown}
       />
     )
   }
@@ -649,7 +774,11 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
           // A side that placed no reinforcement: the event says so itself. Nothing to draw — an
           // outline here would invite a placement into a skirmish that is over.
           if (revealedId === null) return null
-          return faceUpCard(slot, revealedId, false)
+          // [This task] Reversed per the maintainer: "resolved skirmish cards should still be
+          // hoverable/clickable." Previewable, never draggable — a resolved row's cards are spent;
+          // the server offers no command for one. See `faceUpCard`'s own doc comment for the guard
+          // argument.
+          return faceUpCard(slot, revealedId, { previewable: true, draggable: false })
         }
 
         // [Iteration 9, B.6] A resolved row has no cards to place any more, on either side — see
@@ -704,7 +833,21 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
 
         // face === 'faceUp' — combatCardFace only ever returns this when `slotCardId` resolves.
         if (slotCardId === null) return null // unreachable per combatCardFace's own contract
-        return faceUpCard(slot, slotCardId, true)
+        // [This task] Draggable only for the viewer's OWN placement (`own` is `false` on both sides
+        // for a spectator, and always `false` for the opponent's slot — "only the viewer's own
+        // cards", this file's header CORRECTION), a card not drawn from the deck (`BattleDecider
+        // .java:1112-1115` — `UnplaceCombatCard` refuses one outright), and the mode-appropriate
+        // "may I unplace RIGHT NOW" answer: `combatCardUnplaceLegal` (live, selects from `legal`) or
+        // `mockUnplaceOpen` (mock, `combatCardUnplaceOpen`'s state-based half). Reaching this branch
+        // at all already guarantees the row is neither revealed nor resolved (both return earlier).
+        const cardSlotName: 'standard' | 'reinforcement' =
+          slot.kind === 'standardCard' ? 'standard' : 'reinforcement'
+        const deckDrawnStandard = slot.kind === 'standardCard' && placement.standardFromDeck
+        const draggable =
+          own &&
+          !deckDrawnStandard &&
+          (live ? combatCardUnplaceLegal(legal, slot.row, cardSlotName) : mockUnplaceOpen)
+        return faceUpCard(slot, slotCardId, { previewable: true, draggable })
       })}
     </>
   )
