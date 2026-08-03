@@ -583,6 +583,64 @@ describe('CombatUnitSlots — item 3: phase-gated drag sources, via canDragUnit 
   })
 })
 
+describe('CombatUnitSlots — interaction gating: a spectator gets no drag source on any placed unit', () => {
+  it('ESTABLISH_SKIRMISHES: normally BOTH front lines drag (see item 3\'s suite) — for a spectator, none do', () => {
+    const s = canonicalBattle({ step: 'ESTABLISH_SKIRMISHES', awaiting: 'DEFENDER', viewer: 'p-spectator' })
+    useCombatStore.setState(s)
+    const startDrag = vi.fn()
+    mount(tableFor(s), startDrag)
+    expect(container.querySelectorAll('group').length).toBe(6) // rendering is unaffected — still 6 wrappers
+    dispatchPointerDownOnAll()
+    expect(startDrag).not.toHaveBeenCalled()
+  })
+
+  it('ASSIGN_SUPPORT: a spectator gets no drag source even on what would be the acting side\'s own supporter', () => {
+    const s = canonicalBattle({ step: 'ASSIGN_SUPPORT', awaiting: 'ATTACKER', viewer: 'p-spectator' })
+    useCombatStore.setState(s)
+    const startDrag = vi.fn()
+    mount(tableFor(s), startDrag)
+    dispatchPointerDownOnAll()
+    expect(startDrag).not.toHaveBeenCalled()
+  })
+
+  it('every unit still renders (same models, same colours) for a spectator — rendering is untouched, only interaction is gated', () => {
+    // NOT a position-for-position match against the participant case: `sideOfUnit`'s own spectator
+    // rule (doc 06 §2) puts the ATTACKER on the right regardless of who the real viewer is, and this
+    // fixture's participant viewer is the DEFENDER — so the whole board legitimately mirrors
+    // left/right between the two cases. That mirroring is `sideOfUnit`'s existing, already-tested
+    // behaviour (`combatModel.test.ts`'s own spectator cases), not something this pass changes; what
+    // this test pins is narrower: the same set of models/colours still renders, at SOME valid
+    // slot-table position, never blank and never thrown.
+    const participant = canonicalBattle()
+    const spectator = canonicalBattle({ viewer: 'p-spectator' })
+    useCombatStore.setState(participant)
+    mount(tableFor(participant))
+    const participantByUrl = new Map(groups().map((g) => [g.modelUrl, g.color]))
+    act(() => root!.unmount())
+    root = null
+    capturedModels = []
+
+    useCombatStore.setState(spectator)
+    expect(() => mount(tableFor(spectator))).not.toThrow()
+    const spectatorGroups = groups()
+
+    expect(spectatorGroups.length).toBe(participantByUrl.size)
+    for (const g of spectatorGroups) {
+      expect(participantByUrl.get(g.modelUrl)).toBe(g.color) // same owner -> same colour, unaffected
+      expect(g.position.every((n) => Number.isFinite(n))).toBe(true) // a real slot-table position
+    }
+  })
+
+  it('a genuine participant viewer (control) still drags its own units in the same phase', () => {
+    const s = canonicalBattle({ step: 'ASSIGN_SUPPORT', awaiting: 'DEFENDER' }) // viewer defaults to DEFENDER
+    useCombatStore.setState(s)
+    const startDrag = vi.fn()
+    mount(tableFor(s), startDrag)
+    dispatchPointerDownOnAll()
+    expect(startDrag).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('CombatUnitSlots — item 10: hovering a unit shows its name (doc 10 §2.11)', () => {
   function buildTracksWith(entries: { unitDefId: string; name: string; race: Race }[]): Record<Race, BuildingTrack[]> {
     const byRace: Record<Race, BuildingTrack[]> = { terran: [], protoss: [], zerg: [] }

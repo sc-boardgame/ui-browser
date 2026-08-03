@@ -168,14 +168,29 @@ describe('gate: renders ONLY during RESOLVE_SKIRMISHES, and only for the acting 
     expect(meshes()).toHaveLength(3)
   })
 
-  it('renders nothing when a spectator viewer leaves actingSide null', () => {
+  it('renders nothing for a spectator viewer, even though actingSide itself still resolves (interaction-gating pass)', () => {
+    // `actingSide` never returns null for a real attacker/defender pair — `viewerBattleSide` degrades
+    // to ATTACKER-on-the-right for a spectator (doc 06 §2), so `actingSide(s)` here is `'viewer'`
+    // (RESOLVE_SKIRMISHES's `actingBattleSide` is unconditionally ATTACKER, and the spectator rule
+    // puts that ATTACKER on the screen-right/`'viewer'` key). That is NOT the same question as
+    // "may this spectator click a target": `canAct` now
+    // refuses a spectator outright (`isSpectator`, `state/combatModel.ts`) before its old
+    // hot-seat/viewer shortcut is even consulted — this file's own `showTargets` gate
+    // (`canAct(combat, acting)`) was ALREADY the one call site that needed no change here; fixing
+    // `canAct` once fixed this component for free. Before that fix this test only asserted
+    // "does not throw" (a real gap: a spectator could click-resolve a row) — this is the corrected
+    // assertion.
     const s = state({ viewer: 'p-nobody', attacker: ATTACKER, defender: DEFENDER })
     act(() => useCombatStore.setState(s))
     mount(tableFor(s))
-    // actingSide never returns null for a real attacker/defender pair (viewerBattleSide degrades to
-    // ATTACKER-on-the-right for a spectator, doc 06 §2) — this proves the degrade renders SOMETHING
-    // sane rather than crashing, not that it renders nothing; kept as a total-input smoke check.
-    expect(() => meshes()).not.toThrow()
+    expect(meshes()).toHaveLength(0)
+  })
+
+  it('a genuine participant (viewer IS the attacker, the RESOLVE_SKIRMISHES actor) is unaffected: targets still render', () => {
+    const s = state({ viewer: ATTACKER, attacker: ATTACKER, defender: DEFENDER })
+    act(() => useCombatStore.setState(s))
+    mount(tableFor(s))
+    expect(meshes()).toHaveLength(3)
   })
 })
 

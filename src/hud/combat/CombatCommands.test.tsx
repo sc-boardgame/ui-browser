@@ -457,6 +457,59 @@ describe('driving all five confirmable turns through the real component', () => 
 })
 
 // -----------------------------------------------------------------------------------------------
+// Interaction gating: a spectator (viewer is neither attacker nor defender) gets no Confirm
+// affordance at all — not a disabled button — while the status line and turn-6 resolved count
+// (read-only information) render exactly as they do for a participant.
+// -----------------------------------------------------------------------------------------------
+
+describe('interaction gating: a spectator gets no Confirm affordance', () => {
+  function spectatorBattle(overrides: Partial<CombatState> = {}): CombatState {
+    return completeBattle({ viewer: 'p-spectator', ...overrides })
+  }
+
+  it.each(TURNS.filter((t) => t.hasConfirm))(
+    'turn $turn ($step): no Confirm button for a spectator, though the status line still names the real actor',
+    (tc) => {
+      useCombatStore.setState(spectatorBattle({ step: tc.step, awaiting: tc.awaiting }))
+      mount(<CombatCommands />)
+      expect(confirmButton()).toBeNull()
+      expect(reasonText()).toBeNull()
+      // Still information, not an affordance: the status line is unchanged from the participant case.
+      expect(statusText()).toBe(`${tc.expectedBattleSide === 'ATTACKER' ? 'Attacker' : 'Defender'} (${tc.expectedPlayerName}): ${tc.task}`)
+    },
+  )
+
+  it('a spectator sees no Confirm even when the phase is complete (not merely disabled)', () => {
+    useCombatStore.setState(spectatorBattle({ step: 'ESTABLISH_SKIRMISHES', awaiting: null }))
+    mount(<CombatCommands />)
+    expect(confirmButton()).toBeNull()
+  })
+
+  it('a spectator still sees the turn-6 resolved-row count — read-only information, not gated', () => {
+    useCombatStore.setState(
+      spectatorBattle({ step: 'RESOLVE_SKIRMISHES', awaiting: 'DEFENDER', resolvedRows: [0] }),
+    )
+    mount(<CombatCommands />)
+    expect(resolveCountText()).toBe('1 of 2 skirmishes resolved')
+    expect(confirmButton()).toBeNull()
+  })
+
+  it('a spectator cannot advance the store: no button exists to click, and the store stays untouched', () => {
+    useCombatStore.setState(spectatorBattle({ step: 'ESTABLISH_SKIRMISHES', awaiting: null }))
+    mount(<CombatCommands />)
+    const before = useCombatStore.getState()
+    expect(confirmButton()).toBeNull()
+    expect(useCombatStore.getState()).toBe(before)
+  })
+
+  it('a genuine participant (attacker or defender viewer) is unaffected: Confirm still renders', () => {
+    useCombatStore.setState(completeBattle({ step: 'ESTABLISH_SKIRMISHES', awaiting: null, viewer: 'p-defender' }))
+    mount(<CombatCommands />)
+    expect(confirmButton()).not.toBeNull()
+  })
+})
+
+// -----------------------------------------------------------------------------------------------
 // H7: zero flow space — the bar floats, it is not a sixth band.
 // -----------------------------------------------------------------------------------------------
 

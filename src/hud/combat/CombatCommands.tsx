@@ -54,6 +54,13 @@
  *   store still permits confirming an incomplete phase when called directly (F.2's own doc comment).
  *   A disabled native `<button>` never dispatches `click` — the gate lives here, in the affordance,
  *   never in the store.
+ * - **Interaction-gating pass**: a spectator (`isSpectator(state)`, `state/combatModel.ts` — neither
+ *   attacker nor defender) gets NO Confirm button at all during turns 1-5, not a disabled one — this
+ *   file is the one interaction surface that does not already route through `canAct`
+ *   (`CombatSkirmishClickTargets.tsx` does; `canDragUnit` does, for the staging/unit-slot surfaces),
+ *   so it is the one place that needed its own `isSpectator` call. The status line and the turn-6
+ *   resolved-row count are UNCHANGED for a spectator — both are read-only information, not an
+ *   affordance, same reasoning that keeps the opponent's staging panel undimmed.
  *
  * **Positioning — H7.** Absolutely positioned inside `.hud-combat__chrome`, anchored above band 5,
  * taking **no flow space**. It is not a sixth flex band — adding one would shrink band 3 and
@@ -78,6 +85,7 @@ import {
   actingSide,
   arrangementComplete,
   cardPlacementComplete,
+  isSpectator,
   playerIdForSide,
   supportAssignmentComplete,
 } from '../../state/combatModel'
@@ -218,6 +226,12 @@ export function CombatCommands() {
   const resolvedCount = state.resolvedRows.length
   const rowCount = state.skirmishes.length
 
+  // A spectator (`isSpectator`, `state/combatModel.ts`) gets no Confirm affordance at all — not a
+  // disabled button — matching `StagingTile`'s "no handler, not a disabled one" contract the rest of
+  // this surface already follows (`CombatStagingArea.tsx`/`CombatUnitSlots.tsx`). The status line
+  // stays: it is information a spectator is entitled to see, same as the board itself.
+  const spectating = isSpectator(state)
+
   return (
     <div className="hud-combat__commands">
       <div className="hud-combat-commands__status">{statusLine}</div>
@@ -227,7 +241,7 @@ export function CombatCommands() {
             ? 'All skirmishes resolved'
             : `${resolvedCount} of ${rowCount} skirmishes resolved`}
         </div>
-      ) : (
+      ) : spectating ? null : (
         <>
           <button
             type="button"

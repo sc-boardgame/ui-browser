@@ -16,6 +16,7 @@ import {
   cardPlacementComplete,
   combatLayoutInput,
   frontLineEligibleCount,
+  isSpectator,
   playerIdForSide,
   sideOfUnit,
   skirmishCount,
@@ -85,6 +86,27 @@ describe('viewerBattleSide', () => {
   it('returns null for a spectator (neither attacker nor defender)', () => {
     const s = state({ attacker: 'playerA', defender: 'playerB', viewer: 'playerC' })
     expect(viewerBattleSide(s)).toBeNull()
+  })
+})
+
+describe('isSpectator — the one interaction-gating predicate (README D3)', () => {
+  it('is false when the viewer is the attacker', () => {
+    expect(isSpectator(state({ attacker: 'playerA', defender: 'playerB', viewer: 'playerA' }))).toBe(false)
+  })
+
+  it('is false when the viewer is the defender', () => {
+    expect(isSpectator(state({ attacker: 'playerA', defender: 'playerB', viewer: 'playerB' }))).toBe(false)
+  })
+
+  it('is true when the viewer is neither attacker nor defender', () => {
+    expect(isSpectator(state({ attacker: 'playerA', defender: 'playerB', viewer: 'playerC' }))).toBe(true)
+  })
+
+  it('agrees with viewerBattleSide exactly, by construction (a divergence would be a real bug)', () => {
+    for (const viewer of ['playerA', 'playerB', 'playerC']) {
+      const s = state({ attacker: 'playerA', defender: 'playerB', viewer })
+      expect(isSpectator(s)).toBe(viewerBattleSide(s) === null)
+    }
   })
 })
 
@@ -538,6 +560,53 @@ describe('canAct — doc 09 §2.4, the hot-seat seam', () => {
       const { canAct: canActFlipped } = await import('./combatModel')
       const s = state({ step: 'ASSIGN_SUPPORT', awaiting: 'DEFENDER', attacker: 'playerA', defender: 'playerB', viewer: 'playerB' })
       expect(canActFlipped(s, 'viewer')).toBe(true)
+    })
+  })
+
+  describe('interaction-gating pass — a spectator can never act, hot seat or not', () => {
+    // The bug this closes: `actingSide` folds a spectator's screen side through the SAME
+    // `viewerBattleSide(s) ?? 'ATTACKER'` fallback `sideOfUnit` uses (attacker on the right), so
+    // `actingSide(s)` resolves to `'viewer'` whenever the ATTACKER is acting even though nobody real
+    // occupies that seat. Before this fix, `canAct`'s `side === 'viewer'` hot-seat shortcut could not
+    // tell that apart from a genuine participant and returned `true`.
+    it('canAct(s, "viewer") is false for a spectator when the ATTACKER (the spectator\'s right-hand side) is acting', () => {
+      const s = state({
+        step: 'ESTABLISH_SKIRMISHES', // actingBattleSide is unconditionally ATTACKER here
+        attacker: 'playerA',
+        defender: 'playerB',
+        viewer: 'playerC', // spectator
+      })
+      expect(isSpectator(s)).toBe(true)
+      expect(actingSide(s)).toBe('viewer') // the spectator rule puts the acting attacker on the right
+      expect(canAct(s, 'viewer')).toBe(false)
+    })
+
+    it('canAct(s, "opponent") is also false for a spectator when the DEFENDER is acting', () => {
+      const s = state({
+        step: 'ASSIGN_SUPPORT',
+        awaiting: 'DEFENDER',
+        attacker: 'playerA',
+        defender: 'playerB',
+        viewer: 'playerC',
+      })
+      expect(actingSide(s)).toBe('opponent')
+      expect(canAct(s, 'opponent')).toBe(false)
+    })
+
+    it('stays false for a spectator even with COMBAT_HOTSEAT true (today\'s default) — spectating is not a seat', () => {
+      const s = state({
+        step: 'ESTABLISH_SKIRMISHES',
+        attacker: 'playerA',
+        defender: 'playerB',
+        viewer: 'playerC',
+      })
+      expect(canAct(s, actingSide(s)!)).toBe(false)
+    })
+
+    it('a genuine participant is completely unaffected by the spectator check (viewerBattleSide non-null)', () => {
+      const s = state({ step: 'ASSIGN_SUPPORT', awaiting: 'DEFENDER', attacker: 'playerA', defender: 'playerB', viewer: 'playerB' })
+      expect(isSpectator(s)).toBe(false)
+      expect(canAct(s, 'viewer')).toBe(true) // same as the pre-existing "always permitted when it IS the viewer" case
     })
   })
 })

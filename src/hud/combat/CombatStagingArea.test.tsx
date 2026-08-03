@@ -344,6 +344,82 @@ describe('CombatStagingArea — drag-source gating is phase-aware (README D3 ame
   })
 })
 
+/**
+ * A spectator fixture, built self-consistently rather than by overriding `viewer` on top of a
+ * participant-oriented one: for a spectator, `viewerBattleSide` is null and `sideOfUnit`'s fallback
+ * puts the ATTACKER (owner `'p-opponent'`) on the right (`'viewer'` screen key) and the DEFENDER
+ * (owner `'p-viewer'`) on the left (`'opponent'` screen key) — the OPPOSITE assignment from
+ * `phaseBattle`'s participant fixture, where the defender-viewer sits on the right. `staging` is
+ * populated to match that flip so `selectStaging`/`canDragUnit` agree on which owner is in which
+ * panel, exactly as a real `projectBattle` would produce for a spectator.
+ */
+function spectatorPhaseBattle(step: CombatBattleStep, awaiting: CombatBattleSide | null): CombatState {
+  return battle({
+    step,
+    awaiting,
+    viewer: 'p-spectator',
+    staging: { viewer: [O1.id], opponent: [V1.id] },
+  })
+}
+
+describe('CombatStagingArea — interaction gating: a spectator gets no drag source on EITHER panel', () => {
+  // ESTABLISH_SKIRMISHES is the case that proves BOTH panels drag for a real participant (the
+  // attacker arranges both sides' front lines, see the phase-aware gating suite above) — here the
+  // viewer is a spectator instead, so `canAct` (via `canDragUnit`) must refuse on both, not just one.
+  it('neither the opponent (left, holds the defender\'s unit) nor viewer (right, holds the attacker\'s unit) panel starts a drag', () => {
+    useCombatStore.setState(spectatorPhaseBattle('ESTABLISH_SKIRMISHES', 'DEFENDER'))
+
+    const opponentStartDrag = vi.fn()
+    mount('opponent', opponentStartDrag)
+    const opponentTile = document.querySelector('.hud-combat-staging--opponent .hud-staging-tile') as HTMLElement
+    expect(opponentTile).not.toBeNull()
+    act(() => {
+      opponentTile.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 1, clientY: 2 }),
+      )
+    })
+    expect(opponentStartDrag).not.toHaveBeenCalled()
+    act(() => root!.unmount())
+    root = null
+
+    const viewerStartDrag = vi.fn()
+    mount('viewer', viewerStartDrag)
+    const viewerTile = document.querySelector('.hud-combat-staging--viewer .hud-staging-tile') as HTMLElement
+    expect(viewerTile).not.toBeNull()
+    act(() => {
+      viewerTile.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 1, clientY: 2 }),
+      )
+    })
+    expect(viewerStartDrag).not.toHaveBeenCalled()
+  })
+
+  it('both panels still render their real content — inert, not dimmed: no disabled/dimmed class, tiles present', () => {
+    useCombatStore.setState(spectatorPhaseBattle('ESTABLISH_SKIRMISHES', 'DEFENDER'))
+    mount('viewer')
+    const tile = document.querySelector('.hud-combat-staging--viewer .hud-staging-tile') as HTMLElement
+    expect(tile).not.toBeNull()
+    expect(tile.className).not.toMatch(/disabled/i)
+    expect(tile.className).not.toMatch(/draggable/) // the opt-in draggable modifier never applies
+    const panel = document.querySelector('.hud-combat-staging--viewer') as HTMLElement
+    expect(panel.className).not.toMatch(/disabled/i)
+  })
+
+  it('a genuine participant (viewer IS the defender) is unaffected: the acting panel still drags', () => {
+    const s = phaseBattle('ESTABLISH_SKIRMISHES', 'DEFENDER') // viewer defaults to 'p-viewer' (participant)
+    useCombatStore.setState(s)
+    const startDrag = vi.fn()
+    mount('viewer', startDrag)
+    const tile = document.querySelector('.hud-combat-staging--viewer .hud-staging-tile') as HTMLElement
+    act(() => {
+      tile.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 1, clientY: 2 }),
+      )
+    })
+    expect(startDrag).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('CombatStagingArea — the in-flight dragged unit disappears from its own tile (X.1, test-audit.md §4.1 MISSING)', () => {
   it('is absent from its own tile while dragging === true; the other unit in the same panel still renders', () => {
     useCombatStore.setState(battle()) // ESTABLISH_SKIRMISHES by default — viewer panel draggable

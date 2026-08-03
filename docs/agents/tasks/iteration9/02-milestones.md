@@ -105,6 +105,25 @@ empty for a spectator (doc 01 §A.5). **The one thing to add is a label**: `Comb
 sides. Without it, a spectator sees a status line addressed to somebody else and a dead Confirm
 button.
 
+> **CORRECTION (interaction-gating pass, pre-iteration9).** This paragraph's claim that "`canAct`
+> returns `false` for both sides" for a spectator was **not true when written** — measured, not
+> assumed. `actingSide` folds a spectator's screen side through the same `viewerBattleSide(s) ??
+> 'ATTACKER'` fallback `sideOfUnit` uses, so `actingSide(s)` still resolves to a real `CombatSide`
+> (`'viewer'` whenever the ATTACKER is acting, since the spectator rule seats the ATTACKER on the
+> right) rather than `null`. `canAct`'s old body was `if (actingSide(s) !== side) return false;
+> return COMBAT_HOTSEAT || side === 'viewer'` — the `side === 'viewer'` shortcut assumed `'viewer'`
+> always meant "the real local viewer's own seat," which is only true for a genuine participant. For
+> a spectator it returned `true` whenever the ATTACKER was acting, hot seat or not: a spectator could
+> drag units and click-resolve skirmishes. Fixed (interaction-gating pass, `src/state/combatModel.ts`)
+> by adding `isSpectator(s)` (`viewerBattleSide(s) === null`, a named export) and refusing outright
+> before the hot-seat/viewer shortcut: `if (isSpectator(s)) return false`. This makes the paragraph's
+> claim true GOING FORWARD; A.1/B.7 (below) can rely on it as stated. The "Watching" label and the
+> `legal`-driven Confirm gate are still iteration9's own scope (this wave has no server, no `legal`
+> array) — `CombatCommands.tsx`'s interaction-gating pass instead suppresses the whole Confirm
+> affordance for `isSpectator(state)`, leaving the existing status line (which already names the real
+> actor, never the spectator) as the only visible cue; B.7 replaces that with the "Watching" copy once
+> `legal` exists.
+
 ### D.4 The fixtures and the debug menu — kept, gated
 
 **Kept** (README E8): `EXAMPLE_BATTLE`, `EXAMPLE_BATTLE_WIDE`, `exampleBattle.test.ts`, and every

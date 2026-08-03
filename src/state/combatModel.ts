@@ -32,6 +32,14 @@
  *     into "who acts now" (doc 09 §3.1); `canAct` folds in the hot-seat seam (doc 09 §2.4);
  *     `canDragUnit`/`canDropUnitOn` are doc 09 §3.3's unit gate table, as pure predicates —
  *     `combatDrop.ts` (F.4) consumes them and does not re-derive the table.
+ *  5. **The interaction-gating pass — `isSpectator`.** The maintainer ask *"the combat UI should also
+ *     be accessible by players not participating in the battle; they should not be able to interact
+ *     with anything"*. `isSpectator` is the ONE predicate that answers "is this viewer a
+ *     participant" (a thin, named wrapper on `viewerBattleSide(s) === null`); `canAct` now consults
+ *     it directly (see its own comment), and every interaction surface either calls `canAct`/
+ *     `canDragUnit`/`canDropUnitOn` (which now refuse a spectator for free) or, where no such call
+ *     already existed (`CombatCommands.tsx`'s Confirm button), calls `isSpectator` itself. Rendering
+ *     is untouched — a spectator still watches the real board, just cannot touch it.
  *
  * > **CORRECTION (wave 2, F.1).** Doc 10's F.1 row says `supportersBySide`/`combatLayoutInput`
  * > "gain null guards for the widened front-line fields." On inspection neither function reads
@@ -71,6 +79,27 @@ export function viewerBattleSide(s: CombatState): CombatBattleSide | null {
   if (s.viewer === s.attacker) return 'ATTACKER'
   if (s.viewer === s.defender) return 'DEFENDER'
   return null
+}
+
+/**
+ * **THE spectator predicate** — the one place "is this viewer a participant in this battle" is
+ * decided (README D3: the two side vocabularies meet in this file, and this is the corollary they
+ * both need). A spectator is a viewer who is neither `attacker` nor `defender`; `viewerBattleSide`
+ * already computes that exact distinction, so this is a one-line named wrapper around it rather than
+ * a second derivation — `isSpectator(s) === (viewerBattleSide(s) === null)`, always.
+ *
+ * Every interaction surface (`CombatStagingArea`, `CombatUnitSlots`, `CombatCommands`,
+ * `CombatSkirmishClickTargets`) must route its "am I allowed to act" question through this predicate
+ * (directly, or transitively via `canAct`, which now consults it — see `canAct`'s own comment) rather
+ * than re-deriving "is `s.viewer` a participant" locally. Four independent copies of that question is
+ * exactly the shape this repo has already had to consolidate once (`playerIdForSide`'s own header).
+ *
+ * A spectator may still *watch*: this predicate gates interaction only. Rendering (units, staging
+ * contents, card backs) is unaffected — `sideOfUnit`'s spectator rule already makes the board render
+ * sanely (attacker on the right) independent of this function.
+ */
+export function isSpectator(s: CombatState): boolean {
+  return viewerBattleSide(s) === null
 }
 
 /**
@@ -286,9 +315,25 @@ export function actingSide(s: CombatState): CombatSide | null {
  *
  * > **PART-TWO DELETE (doc 09 §4.3, item 1).** Flip `COMBAT_HOTSEAT` to `false` and delete the
  * > `|| side === 'viewer'` branch; gate on the local seat instead.
+ *
+ * > **CORRECTION (interaction-gating pass) — the `|| side === 'viewer'` branch silently assumed a
+ * > participant.** `CombatSide`'s `'viewer'` label means "whichever screen side the real viewer
+ * > would occupy if they were a participant" (`sideOfUnit`'s own spectator fallback: attacker on the
+ * > right). For an actual participant those coincide, so the shortcut was safe. For a **spectator**
+ * > (`isSpectator(s)`, above) they do not: `actingSide` can still resolve to `'viewer'` (whenever the
+ * > ATTACKER — the spectator's arbitrary right-hand side — is acting), and the old body returned
+ * > `true` for that case with `COMBAT_HOTSEAT` off, i.e. a non-participant could act. Fixed by
+ * > refusing outright for a spectator before the hot-seat/viewer shortcut is even consulted — this is
+ * > the ONE place that fix belongs, since every interaction surface in `hud/combat/**` either calls
+ * > `canAct` directly or reaches it transitively through `canDragUnit`/`canDropUnitOn` (both of which
+ * > already gate on `canAct(s, actingSide(s))` internally). No downstream file needed its own check.
+ * > Verified inert for the mock-mode hot seat: there the local viewer is always seeded as a real
+ * > participant (`EXAMPLE_BATTLE`'s defender), so `isSpectator` is `false` and this branch never
+ * > fires — `COMBAT_HOTSEAT || side === 'viewer'` runs exactly as before.
  */
 export function canAct(s: CombatState, side: CombatSide): boolean {
   if (actingSide(s) !== side) return false
+  if (isSpectator(s)) return false
   return COMBAT_HOTSEAT || side === 'viewer'
 }
 
