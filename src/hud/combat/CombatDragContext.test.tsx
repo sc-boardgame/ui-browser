@@ -112,7 +112,7 @@ function battle(overrides: Partial<CombatState> = {}): CombatState {
       }),
       skirmish(),
     ],
-    hands: { viewer: [cardId(2)], opponentCount: 0, opponent: [] },
+    hands: { viewer: [cardId(2)], opponentCount: 0 },
     ...overrides,
   }
 }

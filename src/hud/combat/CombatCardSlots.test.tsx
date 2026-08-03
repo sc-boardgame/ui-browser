@@ -683,6 +683,130 @@ describe("CombatCardSlots — ⭐ THE HONESTY RULE's premise, end to end (doc 05
   })
 })
 
+describe('CombatCardSlots — ⭐⭐ spectator, end to end (maintainer requirement: non-participants see only backs)', () => {
+  // A spectator is a viewer who is neither attacker nor defender. `viewerBattleSide` returns `null`
+  // for them, and `sideOfUnit`/`playerIdForSide` default them to seeing the ATTACKER on the right
+  // (README D3's spectator rule) — so the screen's 'viewer' (right) slots here show the ATTACKER's
+  // placements, and are NOT the spectator's own. `combatCardFace.test.ts`'s own spectator block
+  // already proves the pure `own=false` decision for BOTH `redactable` regimes exhaustively; this
+  // block proves the WIRING through the real component — that `<CombatCardSlots>` actually computes
+  // `own = false` on the right side for a spectator (`viewerBattleSide(state) !== null` is the
+  // gate), not merely that the pure function is correct in isolation.
+  //
+  // `CombatCardSlots` derives `redactable = !COMBAT_HOTSEAT`, and `COMBAT_HOTSEAT` is still `true`
+  // in the running prototype (X.1, not this task, flips it in part two) — so every test below runs
+  // through the SAME non-redactable regime the existing honesty-rule describe block above already
+  // established for participants. The null-id case is therefore identical for `own=true` and
+  // `own=false` in this regime (both read 'empty', see `combatCardFace.ts`'s header) and cannot
+  // demonstrate the fix on its own; the RESOLVED-id, faceUp=false case can, and does: the pre-fix
+  // code's `side === 'viewer'` branch rendered a resolved id as `'faceUp'` UNCONDITIONALLY,
+  // regardless of `faceUp` — a real leak, reachable today, that would have shown a spectator the
+  // attacker's un-forced-face-up card art on the right side. The fix's `own = false` branch is
+  // regime-aware and correctly renders `'back'` there instead, exactly like a participant's opponent
+  // side already does.
+
+  function spectatorBattle(skirmishes: CombatSkirmish[]): CombatState {
+    return {
+      ...EMPTY_COMBAT_STATE,
+      open: true,
+      attacker: 'p-attacker',
+      defender: 'p-defender',
+      viewer: 'p-spectator', // neither attacker nor defender
+      skirmishes,
+    }
+  }
+
+  it("a spectator's right ('viewer') side with a resolved id and faceUp=false renders a BACK, not the card's art — the leak the fix closes (own now correctly false there)", () => {
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const sk: CombatSkirmish = {
+      attackerUnit: 'a-u0',
+      defenderUnit: 'd-u0',
+      supportingUnits: [],
+      attackerCards: placement({ standard: CARD_O1, faceUp: false }), // right side (attacker) — resolved, not forced face-up
+      defenderCards: placement(),
+    }
+    useCombatStore.setState(spectatorBattle([sk]))
+    useGameStore.setState({
+      players: [player('p-attacker', '/assets/heroes/aldaris.png', 1), player('p-defender', '/assets/heroes/arcturusmengsk.png', 0)],
+    })
+    const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
+    mount(table)
+
+    // Filled (own=false's redactable=false resolved-id branch still renders a card, per
+    // combatCardFace.ts's table) — but its TEXTURE must be the back, never the card's own art.
+    const rightSlot = slotFor(table, 0, 'viewer', 'standardCard')
+    const filledXs = groups()
+      .filter(isFilledCard)
+      .map((el) => floats(el.getAttribute('position'))[0])
+    expect(filledXs).toContain(rightSlot.position[0])
+
+    const expectedBack = cardBackArtFromHeroArt('/assets/heroes/aldaris.png')
+    const cardArt = cardDef(CARD_O1, 'x').art
+    expect(loadSpy.mock.calls.some((c) => c[0] === expectedBack)).toBe(true)
+    expect(loadSpy.mock.calls.some((c) => c[0] === cardArt)).toBe(false)
+  })
+
+  it("a spectator's right side with a resolved id and faceUp=true still renders the real art — faceUp is a genuine reveal in the non-redactable regime, own or not", () => {
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const sk: CombatSkirmish = {
+      attackerUnit: 'a-u0',
+      defenderUnit: 'd-u0',
+      supportingUnits: [],
+      attackerCards: placement({ standard: CARD_O1, faceUp: true }),
+      defenderCards: placement(),
+    }
+    useCombatStore.setState(spectatorBattle([sk]))
+    useGameStore.setState({
+      players: [player('p-attacker', '/assets/heroes/aldaris.png', 1), player('p-defender', '/assets/heroes/arcturusmengsk.png', 0)],
+    })
+    const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
+    mount(table)
+
+    const cardArt = cardDef(CARD_O1, 'x').art
+    expect(loadSpy.mock.calls.some((c) => c[0] === cardArt)).toBe(true)
+  })
+
+  it('nothing throws for a spectator on either an empty or a fully-placed battle', () => {
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const empty: CombatSkirmish = {
+      attackerUnit: null,
+      defenderUnit: null,
+      supportingUnits: [],
+      attackerCards: placement(),
+      defenderCards: placement(),
+    }
+    useCombatStore.setState(spectatorBattle([empty]))
+    expect(() => mount(table)).not.toThrow()
+  })
+
+  it("a spectator's right-side back art resolves to the ATTACKER's own leader art, never the spectator's own (playerIdForSide, not a raw state.viewer read)", () => {
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const sk: CombatSkirmish = {
+      attackerUnit: 'a-u0',
+      defenderUnit: 'd-u0',
+      supportingUnits: [],
+      attackerCards: placement({ standard: CARD_O1, faceUp: false }), // right side (attacker), hidden
+      defenderCards: placement(),
+    }
+    useCombatStore.setState(spectatorBattle([sk]))
+    useGameStore.setState({
+      players: [
+        player('p-attacker', '/assets/heroes/aldaris.png', 1),
+        player('p-defender', '/assets/heroes/arcturusmengsk.png', 0),
+        // The spectator has no PlayerSummary at all here — proving the back art cannot possibly have
+        // come from resolving 'p-spectator' (state.viewer) against `players`, only from the
+        // attacker's own id via `playerIdForSide`.
+      ],
+    })
+    const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
+
+    mount(table)
+
+    const expectedBack = cardBackArtFromHeroArt('/assets/heroes/aldaris.png')
+    expect(loadSpy.mock.calls.some((c) => c[0] === expectedBack)).toBe(true)
+  })
+})
+
 describe('CombatCardSlots — face-up art resolution (doc 05 §3)', () => {
   it("a face-up card's texture comes from gameStore.catalog.cards[id].art, not a guessed path", () => {
     const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })

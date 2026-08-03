@@ -72,10 +72,14 @@
  * (no id-to-object resolution happens), so returning it verbatim is already allocation-free and
  * already referentially stable — `selectHand` is a plain field read, on purpose, not a coincidence.
  *
- * [Wave 2, K.2] `selectOpponentHand` is `hands.opponent`'s counterpart (DEVIATION 5, `combatTypes.ts`
- * — the hot-seat-only card ids the opponent's drag source needs), same plain-field-read reasoning,
- * `?? NO_CARDS` rather than `?? []` so the fallback for an omitted field is exactly as referentially
- * stable as a populated one.
+ * > **CORRECTION (this task — maintainer requirement).** `[Wave 2, K.2]` used to add
+ * > `selectOpponentHand`, `hands.opponent`'s counterpart (DEVIATION 5, `combatTypes.ts` — the
+ * > hot-seat-only card ids the opponent's drag source needed). Both are DELETED: the maintainer
+ * > ruled out the hot-seat opponent-drag scenario entirely ("the current player is always on the
+ * > right"), which was `hands.opponent`'s only reason to exist. See `state/combatTypes.ts`'s `hands`
+ * > field for the full argument; this was already on iteration 9's X.1 delete list for an unrelated
+ * > reason (a real server never sends the opponent's hand), so this task only moves that one item's
+ * > timing up.
  */
 import { create } from 'zustand'
 import type { CardId } from '../engine/types'
@@ -95,11 +99,7 @@ const NO_CARDS: CardId[] = []
 const NO_UNITS: CombatState['units'] = {}
 const NO_MODULES: CombatState['modules'] = { viewer: [], opponent: [] }
 const NO_STAGING: CombatState['staging'] = { viewer: NO_IDS, opponent: NO_IDS }
-/** [Wave 2, K.2] `hands.opponent`'s hoisted empty — same H3 discipline as its siblings. Always
- *  populated (even though the field itself is optional) so a store built from `EMPTY_COMBAT_STATE`
- *  never forces `selectOpponentHand` through its own `?? []` fallback. See `combatTypes.ts`'s
- *  `hands` field for the full DEVIATION 5 argument. */
-const NO_HANDS: CombatState['hands'] = { viewer: NO_CARDS, opponentCount: 0, opponent: NO_CARDS }
+const NO_HANDS: CombatState['hands'] = { viewer: NO_CARDS, opponentCount: 0 }
 
 /** The closed, empty battle the store starts in. `open: false`, so `<CombatViewport/>` — which is
  *  mounted unconditionally (doc 02 §5) — renders `null` until the debug menu seeds a fixture. */
@@ -206,26 +206,33 @@ export interface CombatActions {
    * `candidateSlotsFor`; this store never re-derives that legality).
    *
    * Removes `cardId` from wherever it currently sits first — the acting side's own hand
-   * (`hands.viewer` **or**, under the wave-2 hot seat, `hands.opponent` — see `combatTypes.ts`'s
-   * `hands` field, DEVIATION 5), or another slot it was already placed in (a placed card is
-   * re-draggable, `CombatCardDragPayload.from`'s `{ kind: 'slot' }` arm) — in the SAME update, the
-   * same bidirectional-move discipline `assignSupport` already has for units. A card that lands on a
-   * slot already holding a **different** card simply replaces it: D4 enforces nothing, and unlike a
-   * displaced front-line unit there is no wire-shaped place to put THAT overwritten card back — this
-   * is a separate, still-open gap from the source-hand one DEVIATION 5 closed (there is no `from`
+   * (`hands.viewer`, the only hand this store still carries — see the CORRECTION on this file's
+   * header and on `combatTypes.ts`'s `hands` field for why `hands.opponent` is gone), or another
+   * slot it was already placed in (a placed card is re-draggable, `CombatCardDragPayload.from`'s
+   * `{ kind: 'slot' }` arm) — in the SAME update, the same bidirectional-move discipline
+   * `assignSupport` already has for units. A card that lands on a slot already holding a
+   * **different** card simply replaces it: D4 enforces nothing, and unlike a displaced front-line
+   * unit there is no wire-shaped place to put THAT overwritten card back (there is no `from`
    * information for the card being overwritten, on either side, by design). Dropping the same card
    * onto the slot it already occupies is a no-op (`toBe`).
+   *
+   * ⚠ Only the viewer's own hand can ever supply a card in practice now: `CombatHands.tsx` deleted
+   * its opponent-hand drag source entirely (maintainer requirement — "the current player is always
+   * on the right"), so nothing in the UI can drive this action for the opponent's battle side any
+   * more. The action itself stays generic (it targets whichever `actingBattleSide` names, same as
+   * before) rather than special-casing "viewer only" — see `unplaceCombatCard`'s own comment for
+   * what that means for a card placed on the non-viewer side by some other caller (e.g. a test).
    */
   placeCombatCard: (cardId: CardId, row: number, slot: 'standard' | 'reinforcement') => void
   /**
    * The inverse of `placeCombatCard`. Clears `skirmishes[row]`'s `slot` on the acting side's own
    * placement, in one update. An empty slot is a no-op (`toBe`).
    *
-   * [Wave 2, K.2] Returns the card to whichever hand it came from: `hands.viewer` when the acting
-   * battle side is the viewer's own, `hands.opponent` (DEVIATION 5, `combatTypes.ts`) otherwise —
-   * when that array exists. If it doesn't (a pre-wave-2 or non-hot-seat `CombatState` that never
-   * populated it), the slot is still cleared but there is no opponent hand array to return the id
-   * to — the pre-K.2 behaviour, preserved as the degrade rather than a throw.
+   * Returns the card to `hands.viewer` when the acting battle side is the viewer's own. When it
+   * isn't (the opponent's battle side — unreachable through the UI now, see `placeCombatCard`'s own
+   * comment, but the action itself does not assume that), the slot is still cleared but there is no
+   * opponent hand array to return the id to any more — the same degrade-rather-than-throw shape this
+   * action has always had for an unpopulated/missing hand.
    */
   unplaceCombatCard: (row: number, slot: 'standard' | 'reinforcement') => void
   /**
@@ -440,15 +447,12 @@ export const useCombatStore = create<CombatStore>((set) => ({
         return { ...sk, [cardsField]: placement }
       })
 
-      // [Wave 2, K.2] The source hand is symmetric: `hands.viewer` by identity, or — under the hot
-      // seat — `hands.opponent` (DEVIATION 5) by identity too. Whichever one currently contains the
-      // card loses it; the other is left untouched (`toBe` on the unaffected array, since only one
-      // property of `nextHands` ever changes).
+      // The only hand this store carries any more is `hands.viewer` (see this file's header
+      // CORRECTION) — if the card isn't there, it came from another slot (already handled above via
+      // `fromRow`/`fromSlot`), so `nextHands` is left untouched.
       let nextHands = state.hands
       if (state.hands.viewer.includes(cardId)) {
         nextHands = { ...state.hands, viewer: state.hands.viewer.filter((id) => id !== cardId) }
-      } else if (state.hands.opponent?.includes(cardId)) {
-        nextHands = { ...state.hands, opponent: state.hands.opponent.filter((id) => id !== cardId) }
       }
 
       return { skirmishes: nextSkirmishes, hands: nextHands }
@@ -468,15 +472,13 @@ export const useCombatStore = create<CombatStore>((set) => ({
         i === row ? { ...s, [cardsField]: { ...s[cardsField], [slot]: null } } : s,
       )
 
-      // [Wave 2, K.2] The viewer's own card returns to `hands.viewer`; the opponent's returns to
-      // `hands.opponent` (DEVIATION 5) when that array exists — see this action's doc comment for
-      // the degrade when it doesn't.
+      // The viewer's own card returns to `hands.viewer`; the opponent's battle side has no hand
+      // array to return to any more (see this action's own doc comment) — the slot still clears,
+      // `hands` is simply left untouched.
       const rightBattleSide = state.viewer === state.attacker ? 'ATTACKER' : 'DEFENDER'
       let nextHands = state.hands
       if (battleSide === rightBattleSide) {
         nextHands = { ...state.hands, viewer: [...state.hands.viewer, cardId] }
-      } else if (state.hands.opponent) {
-        nextHands = { ...state.hands, opponent: [...state.hands.opponent, cardId] }
       }
 
       return { skirmishes: nextSkirmishes, hands: nextHands }
@@ -566,18 +568,4 @@ export function selectStaging(s: CombatState, side: CombatSide): CombatUnit[] {
  *  allocation-free and already referentially stable across calls against an unchanged store. */
 export function selectHand(s: CombatState): CardId[] {
   return s.hands.viewer
-}
-
-/** [Wave 2, K.2] `hands.opponent`'s DEVIATION-5 card ids (`combatTypes.ts`), for `CombatHands.tsx`'s
- *  hot-seat drag source — NEVER for anything that decides what to paint (the opponent cluster
- *  always renders `opponentCount` `<CardBack>`s regardless of this selector's result; see
- *  `CombatHands.tsx`'s own header for the honesty argument).
- *
- *  Same allocation-free reasoning as `selectHand`: `hands.opponent` is already a `CardId[]` when
- *  present, so a verbatim read is already referentially stable. The `?? NO_CARDS` fallback (the same
- *  hoisted empty array `NO_HANDS` uses, never a fresh `[]`) keeps that true even for a `CombatState`
- *  that omits the optional field entirely — two calls against an unchanged store return the exact
- *  same reference either way. */
-export function selectOpponentHand(s: CombatState): CardId[] {
-  return s.hands.opponent ?? NO_CARDS
 }

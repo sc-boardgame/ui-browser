@@ -65,8 +65,14 @@
  * reason: types must land before anything is exercised and be correctable after. **P.2 (this
  * change) only moves** these declarations verbatim — no field changes, no renames. A later
  * milestone, **X.1**, amends this file to add `pendingDecision`/`mustPlayCardsFirstFaceUp` and
- * delete `hands.opponent`/`COMBAT_HOTSEAT`/`COMBAT_STEP6_FIRST_PLACER` (iteration 9 doc 02 §4.1's
- * table). **No third milestone touches it.**
+ * delete `COMBAT_HOTSEAT`/`COMBAT_STEP6_FIRST_PLACER` (iteration 9 doc 02 §4.1's table).
+ *
+ * > **CORRECTION (this task — maintainer requirement).** X.1's original list had a third deletion,
+ * > `hands.opponent`/`selectOpponentHand` (doc 02 §4.1 item 7) — that one has been done here, ahead
+ * > of X.1, because a maintainer requirement ("the current player is always on the right") removed
+ * > its entire reason to exist regardless of the wire. See the `hands` field's own CORRECTION below
+ * > for the full argument. **X.1's remaining scope is unchanged otherwise: no third milestone
+ * > touches this file beyond that.**
  */
 import type { CardId, Race } from '../engine/types'
 import type { ModuleType } from '../hud/build/moduleMarkerIcons'
@@ -289,48 +295,28 @@ export interface CombatState {
    * blank-page defect (doc 08 §5.1 / H3).
    */
   staging: Record<CombatSide, string[]>
-  /** The viewer's real hand (doc 05 §4.1, rendered through `<Card>`) and the opponent's public
-   *  hand COUNT (doc 05 §4.2, rendered as N `<CardBack>`s). **The RENDER path must never turn
-   *  `opponent` below into a rendered face** — see its own DEVIATION note for why the field exists
-   *  at all despite that rule holding.
+  /** The viewer's real hand (doc 05 §4.1, rendered through `<Card>` for a participant, or as
+   *  `<CardBack>`s for a spectator — `CombatHands.tsx`'s own header) and the opponent's public hand
+   *  COUNT (doc 05 §4.2, rendered as N `<CardBack>`s, always).
    *
-   * > **DEVIATION 5 [wave 2, K.2] — `opponent`, a prototype-only, `COMBAT_HOTSEAT`-only list of the
-   * > opponent's actual card ids.**
+   * > **CORRECTION (this task — maintainer requirement, pre-empting iteration 9's X.1 item 7): the
+   * > `opponent` field is DELETED.** It used to also carry `opponent?: CardId[]` — DEVIATION 5, a
+   * > prototype-only, `COMBAT_HOTSEAT`-only list of the opponent's actual card ids, which existed
+   * > SOLELY so a single local user in the hot seat had something to drag during the opponent's
+   * > `PLACE_COMBAT_CARDS` turn. The maintainer has ruled that scenario out entirely: *"the current
+   * > player is always on the right side — therefore we only need to be able to drag and drop cards
+   * > from the right hand."* There is no longer any turn in which the opponent (left) hand is a drag
+   * > source, hot seat or otherwise, so there is nothing left for this field to serve.
    * >
-   * > **Why it has to exist.** Doc 09 §1.3's six acting turns put turns 4/5 (`PLACE_COMBAT_CARDS`)
-   * > on whichever side `actingBattleSide` currently names, and under `COMBAT_HOTSEAT` (doc 09 §2.4)
-   * > that is the OPPONENT screen side fully half the time — `EXAMPLE_BATTLE` makes the opponent the
-   * > ATTACKER and `COMBAT_STEP6_FIRST_PLACER` is `'ATTACKER'`, so turn 4 *opens* on the opponent.
-   * > With only `opponentCount`, there was nothing to drag: turn 4 was undriveable. F.2's own report
-   * > flagged this as an open gap; K.2 closes it here.
-   * >
-   * > **Why it does not break README D1.** A real server never sends this: a genuine `BattleFrame`
-   * > tells a client only the opponent's hand SIZE, never which cards — the wire has exactly one
-   * > recipient per `PlayerView` and redacts the other side's identities
-   * > (`withoutHiddenBattleCards`, doc 05 §3). This field exists ONLY because the hot seat puts ONE
-   * > local user behind both seats in turn: during the opponent's turn, the person holding the mouse
-   * > *is*, for that turn, playing the opponent, so that seat knowing its own cards is not a leak —
-   * > it is that seat's own hand. `COMBAT_HOTSEAT` is the one flag that makes this legitimate; it is
-   * > not a general relaxation of the redaction rule.
-   * >
-   * > ⚠ **This does NOT relax the honesty rule (doc 05 §3).** `CombatHands` still renders exactly
-   * > `opponentCount` `<CardBack>`s for the opponent cluster, unconditionally, whichever side is
-   * > acting — this array is consumed ONLY by `CombatHands.tsx`'s drag-source construction (K.2),
-   * > never by anything that decides what to paint. `CombatHands.test.tsx`'s own "still renders
-   * > backs" test is the regression guard.
-   * >
-   * > **Optional, not required — a deliberate blast-radius choice.** Every pre-wave-2 `CombatState`
-   * > literal in the suite (`combatModel.test.ts`, `combatStore.test.ts`, `CombatViewport.test.tsx`,
-   * > none of which exercise opponent-side card dragging) stays valid untouched: TypeScript does not
-   * > require an optional field to be present, so adding it here does not ripple into files this
-   * > milestone does not own.
-   * >
-   * > **PART-TWO DELETE (doc 09 §4.3).** Once a real second client sits behind the opponent seat,
-   * > `COMBAT_HOTSEAT` flips to `false` in the same change and `canAct` never again returns `true`
-   * > for a screen side the local client isn't seated at — so `CombatHands`'s opponent-drag branch
-   * > becomes unreachable dead code, and this field is deleted outright: there is no wire source for
-   * > it and no reason to invent one. */
-  hands: { viewer: CardId[]; opponentCount: number; opponent?: CardId[] }
+   * > This was already on X.1's part-two delete list (iteration 9 doc 02 §4.1 item 7) for the
+   * > unrelated, forward-looking reason that *"a real server never sends the opponent's hand"* — this
+   * > task only moves that one item's timing up, from part two to now. **X.1 still owns everything
+   * > else on that list**: `COMBAT_HOTSEAT`, `COMBAT_STEP6_FIRST_PLACER` (both below), and adding
+   * > `pendingDecision`/`mustPlayCardsFirstFaceUp` — see this file's "two owners" section. `grep -rn
+   * > "hands\.opponent\|selectOpponentHand"` should find no readers left in `src/hud/combat/**` or
+   * > `src/state/**` after this change (a concurrent agent's own test fixture may still need a
+   * > one-field trim — see this task's own report). */
+  hands: { viewer: CardId[]; opponentCount: number }
   /** Band 4's active-module strip contents, per side. Hand-authored in the prototype; deliberately
    *  NOT derived from `gameStore` (doc 05 §5). */
   modules: Record<CombatSide, ModuleRef[]>

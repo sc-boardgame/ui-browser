@@ -583,7 +583,9 @@ describe('projectBattle — hands and modules', () => {
     const s = stateOf()
     expect(s.hands.viewer).toEqual([11, 22, 33])
     expect(s.hands.opponentCount).toBe(5) // ATTACKER's handSizes entry
-    expect(s.hands.opponent).toBeUndefined()
+    // `hands.opponent` no longer exists on `CombatState` at all (deleted this task, ahead of
+    // iteration 9's X.1 — see `state/combatTypes.ts`'s own CORRECTION), so there is nothing left to
+    // assert here beyond the type system already guaranteeing it.
   })
 
   it('reads the count for the OPPONENT even though handSizes omits the viewer’s own entry', () => {

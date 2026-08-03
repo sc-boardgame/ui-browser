@@ -521,7 +521,11 @@ classic §2.4 defect, wearing the log as a disguise.
 ### E.3 What the client cannot know, and must not invent
 
 - **Which card the opponent holds.** `handSizes` is a count (`projectBattle.ts:298`);
-  `hands.opponent` dies with iteration 9's X.1.
+  `hands.opponent` — ~~dies with iteration 9's X.1~~ **CORRECTION (a later, cross-cutting task):
+  already dead.** A maintainer requirement ("the current player is always on the right") removed its
+  hot-seat justification outright, so it was deleted ahead of X.1 rather than waiting for it — see
+  `state/combatTypes.ts`'s own header CORRECTION. X.1's remaining scope here is unaffected
+  otherwise.
 - **Which unit will die.** The comparison is the engine's (`BattleDecider.java:1453`). A viewport
   that pre-highlights "this unit is going to lose" is guessing at a rule.
 - **Whether a skirmish will need a target choice.** That is `CombatValueRules.targetOutcome`

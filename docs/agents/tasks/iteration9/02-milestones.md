@@ -22,7 +22,20 @@ missing.** The corrected list — eleven items:
 | 4 | `COMBAT_STEP6_FIRST_PLACER` | mirror `mustPlayCardsFirstFaceUp` | ✅ one line, one reader (`combatStore.ts:82, 499, 505, 508`). Note the mirror is needed **only for the mock path** — live gets `awaiting` from the server. | X.1 / X.3 |
 | 5 | `CombatState.resolvedRows` | delete; the frame carries it | ❌ **WRONG.** `isSkirmishResolved` is client-derivable (doc 01 §A.5), so the field is **kept and re-sourced** in `projectBattle`. Deleting it would force rewrites of `CombatSkirmishClickTargets.tsx:126` and `CombatCommands.tsx:218` for nothing. | A.1 |
 | 6 | `CombatSkirmish.attackerUnit`/`.defenderUnit`'s `\| null` | delete; *"a projected frame never produces it"* | ❌ **WRONG.** A projected frame **does** produce it — a destroyed front-line unit (doc 01 §A.6). The widening stays. | — (no change) |
-| 7 | `hands.opponent` + `selectOpponentHand` + `NO_HANDS.opponent` + `CombatHands.tsx`'s opponent-drag branch | **missing from §4.3** (named only in deviations §1.7 and in `combatTypes.ts:308`, which cites §4.3 for an item §4.3 does not contain) | **DELETE.** `combatTypes.ts:313`, `combatStore.ts:98-102, 443-452, 471-480, 571-583`, `CombatHands.tsx:123, 133-134`. | X.1 / X.3 / B.5 |
+| 7 | `hands.opponent` + `selectOpponentHand` + `NO_HANDS.opponent` + `CombatHands.tsx`'s opponent-drag branch | **missing from §4.3** (named only in deviations §1.7 and in `combatTypes.ts:308`, which cites §4.3 for an item §4.3 does not contain) | **DELETED — ahead of schedule, by a maintainer requirement, not by X.1.** See the CORRECTION immediately below this table. | ~~X.1 / X.3 / B.5~~ **done** |
+
+> **CORRECTION (a later, cross-cutting task — maintainer requirement, not any numbered milestone
+> above): item 7 is already deleted.** The maintainer ruled directly on the UI: *"the current player
+> is always on the right side — therefore we only need to be able to drag and drop cards from the
+> right hand."* That removes item 7's entire premise (the hot seat needing something to drag during
+> the opponent's turn) regardless of whether a real server exists yet, so it was done immediately
+> rather than waiting for X.1/X.3/B.5. `hands.opponent`, `selectOpponentHand`, `NO_HANDS.opponent`,
+> and `CombatHands.tsx`'s opponent-drag branch are all gone — `grep -rn
+> 'hands\.opponent\|selectOpponentHand'` in `src/` now finds only comments/doc references, no live
+> code. **Items 1–6 and 8–11 in the table above are unaffected — X.1 (and X.2–X.4) still own
+> everything else on this list**, including `COMBAT_HOTSEAT` and `COMBAT_STEP6_FIRST_PLACER`, which
+> this task deliberately left alone (see `state/combatTypes.ts`'s own header for why those two still
+> need X.1's part-two flip rather than an early delete).
 | 8 | `combatStore`'s eight mutating actions, **in live mode** | **missing** | **NOT deleted — gated.** They are the mock path (README E2). The live branch is additive at the gesture entry point. | B.2 / B.7 / B.8 |
 | 9 | `canDragUnit` / `canDropUnitOn` | **missing** | **DELETED after the consumers move to the `legal`-backed gate** (doc 01 §C.3). One branch even carries an engine citation (`combatModel.ts:335-337`) — the tell that it is a rulebook. | X.2 |
 | 10 | `resolveSkirmish`'s `faceUp = true` flip | **missing** | **Wrong semantics** (doc 01 §A.5/§A.10) — resolution removes cards, it does not reveal them. Kept for mock, never runs live. Its doc comment must stop claiming engine semantics. | X.3 |
@@ -643,7 +656,7 @@ Doc 07 §3's style: one testable line each, asserted against behaviour, never ag
 | **B.7** | Commands bar | Confirm's `disabled` is driven **only** by the absence of a `Confirm*` in `legal` (asserted: a complete phase with an empty `legal` is still disabled). The reason line renders on a non-zero count **independently** of `disabled`. `pendingDecision` renders the console-fallback message. A spectator sees *"Watching"* and no Confirm. |
 | **B.8** | Click targets | In live mode a row click submits exactly one `ResolveSkirmish` and calls **no** store action. A row in `resolvedRows` has no target. |
 | **E.1** | Viewport mounts the lifecycle | `HudOverlay` renders byte-identically with no session connected (snapshot). The hook runs while `open === false` — asserted by opening the viewport from a frame with the store closed, which is the whole point of the unconditional mount (doc 08 §8's second crash class). |
-| **X.1–X.4** | The delete pass | `grep -rn 'COMBAT_HOTSEAT\|arrangementComplete\|supportAssignmentComplete\|cardPlacementComplete\|canDragUnit\|canDropUnitOn\|hands.opponent\|selectOpponentHand\|COMBAT_STEP6_FIRST_PLACER' src/` returns **only** the intended survivors (X.2 option (a)'s renamed mock flag, and `canDropUnitOn` as B.1's mock gate). `npm run build`/`lint`/`test` green with **no test deleted to make it so** — a deleted test is a deleted acceptance line. |
+| **X.1–X.4** | The delete pass | `grep -rn 'COMBAT_HOTSEAT\|arrangementComplete\|supportAssignmentComplete\|cardPlacementComplete\|canDragUnit\|canDropUnitOn\|hands.opponent\|selectOpponentHand\|COMBAT_STEP6_FIRST_PLACER' src/` returns **only** the intended survivors (X.2 option (a)'s renamed mock flag, and `canDropUnitOn` as B.1's mock gate). `npm run build`/`lint`/`test` green with **no test deleted to make it so** — a deleted test is a deleted acceptance line. **CORRECTION (a later, cross-cutting task): `hands.opponent`/`selectOpponentHand` are already gone (see D.1 item 7's own CORRECTION) — the grep above now returns zero hits for those two terms specifically, not merely "intended survivors," and X.1's remaining scope for THIS row is the other terms only.** |
 | **V.1** | Golden frames | `projectBattle` runs over four committed real-server JSONs, one per battle step, plus a second-seat capture of one of them, and the two seats' projections **differ exactly in the redacted fields and nowhere else**. |
 
 #### 4.8 Definition of done, per milestone

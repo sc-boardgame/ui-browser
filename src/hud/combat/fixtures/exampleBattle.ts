@@ -22,7 +22,7 @@
  * | Front line | **empty in every row** — `attackerUnit`/`defenderUnit` both `null` (doc 09 §3.2's widened type) | |
  * | Supporters | **none placed** — `supportingUnits: []` on every row | |
  * | Cards placed | **none anywhere** — every placement is `{ standard: null, reinforcement: null, standardFromDeck: false, faceUp: false }` | |
- * | Hand | 5 real `CardId`s from the mock catalog's 0–6 combat range (something to drag once step 6 opens) | count 4 (backs only), **plus** 4 real `CardId`s the hot seat can drag once it is the opponent's turn (`hands.opponent`, DEVIATION 5 — see `combatTypes.ts`'s `hands` field and K.2's own header) |
+ * | Hand | 5 real `CardId`s from the mock catalog's 0–6 combat range (something to drag once step 6 opens) | count 4 (backs only) — no real ids any more, see the CORRECTION below |
  * | Modules | 1 (`AIR_SUPPORT`) | 1 (`AIR_SUPPORT`) — item 8 (doc 10 §2.8) filters the combat strip to air support only, so this fixture stops seeding module types G.4's filter will never show |
  * | `step` / `awaiting` | `ESTABLISH_SKIRMISHES` / **`DEFENDER` — deliberately STALE**, see below | |
  * | `resolvedRows` | `[]` | |
@@ -85,23 +85,22 @@
  * > of this milestone, and even once it has, driving a geometry probe through six confirm-gated turns
  * > of store actions would make a one-property assertion depend on five other milestones' code.
  *
- * > **CORRECTION (wave 2, K.2) — `hands.opponentCount` alone left turn 4 undriveable; `hands.opponent`
- * > closes the gap.** F.2's own report flagged this: turn 4 (`PLACE_COMBAT_CARDS`, doc 09 §1.3) is
- * > opened by whoever `COMBAT_STEP6_FIRST_PLACER` (`'ATTACKER'`) names, and this fixture makes the
- * > OPPONENT the attacker — so under the hot seat, the very first card-placement turn belongs to a
- * > side this file used to represent as a bare count, with nothing to drag. `EXAMPLE_BATTLE.hands`
- * > now also carries `opponent: CardId[]`, 4 real ids from the same mock catalog range as the
- * > viewer's hand (`combatTypes.ts`'s `hands` field, DEVIATION 5 — prototype/hot-seat-only, deleted
- * > in part two). Reusing catalog ids `0` and `4` across both hands is deliberate, not an oversight:
- * > `engine/types.ts`'s `CardDef` header states a `CardId` "names one physical design," not a unique
- * > physical copy (its own worked example is two players' decks each able to hold a copy of the same
- * > `Cloaking Field` design) — the mock catalog's 7-entry combat range (0–6) is small enough that both
- * > hands drawing from it will overlap, and nothing in the model says they may not.
+ * > **CORRECTION (wave 2, K.2, HISTORICAL — reversed by the maintainer-requirement CORRECTION
+ * > directly below) — `hands.opponentCount` alone left turn 4 undriveable; `hands.opponent` closed
+ * > the gap.** F.2's own report flagged this: turn 4 (`PLACE_COMBAT_CARDS`, doc 09 §1.3) is opened by
+ * > whoever `COMBAT_STEP6_FIRST_PLACER` (`'ATTACKER'`) names, and this fixture makes the OPPONENT the
+ * > attacker — so under the hot seat, the very first card-placement turn belonged to a side this file
+ * > used to represent as a bare count, with nothing to drag. `EXAMPLE_BATTLE.hands` used to also
+ * > carry `opponent: CardId[]` for exactly that hot-seat drag source. Kept here, in the past tense,
+ * > only so a future reader understands why the field ever existed.
  * >
- * > This does NOT relax doc 05 §3's honesty rule: `CombatHands` still renders the opponent cluster as
- * > `hands.opponentCount` `<CardBack>`s, unconditionally — `CombatHands.test.tsx` pins that directly.
- * > `hands.opponent` is consumed only by the hot-seat drag-source construction, never by anything
- * > that decides what to paint.
+ * > **CORRECTION (this task — maintainer requirement): `hands.opponent` is DELETED, and turn 4 is
+ * > simply undriveable from THIS client again — correctly so.** *"The current player is always on
+ * > the right side — therefore we only need to be able to drag and drop cards from the right hand."*
+ * > There is no more hot seat to serve: a real second client, on its own turn, drives its own
+ * > `PLACE_COMBAT_CARDS`. `EXAMPLE_BATTLE.hands` is back to `{ viewer, opponentCount }` only —
+ * > `CombatHands.tsx` renders the opponent cluster as exactly `opponentCount` `<CardBack>`s, as it
+ * > always has, and now never offers it as a drag source either, in any mode or phase.
  *
  * > **CORRECTION (E.1, historical — superseded by the wave-2 CORRECTION above; the tension it
  * > describes can no longer arise because nothing is pre-placed).** Doc 06 §3.1's table and doc 07
@@ -209,12 +208,10 @@ export const EXAMPLE_BATTLE: CombatState = {
 
   skirmishes: [emptyRow(), emptyRow(), emptyRow()],
 
-  // [Wave 2, K.2] `opponent` is DEVIATION 5 (`combatTypes.ts`'s `hands` field) — prototype/hot-seat
-  // -only real ids, needed because turn 4 (doc 09 §1.3) opens on the OPPONENT here (see this file's
-  // own CORRECTION above). `opponentCount` stays authoritative for rendering (`CombatHands` never
-  // reads `opponent` to decide what to paint) and is kept equal to `opponent.length` by hand — a
-  // fixture with a real hookup would derive it from the wire's own count field instead.
-  hands: { viewer: [0, 2, 4, 5, 6].map(cardId), opponentCount: 4, opponent: [1, 3, 0, 4].map(cardId) },
+  // `opponentCount` only — see this file's CORRECTION above: `hands.opponent` (DEVIATION 5) is
+  // deleted, so turn 4 opening on the OPPONENT here is simply undriveable from this client, which is
+  // now correct (a real second client would drive its own turn).
+  hands: { viewer: [0, 2, 4, 5, 6].map(cardId), opponentCount: 4 },
 
   modules: {
     // Item 8 (doc 10 §2.8): the combat strip shows AIR_SUPPORT only, so this fixture stops seeding

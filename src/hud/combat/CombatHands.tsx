@@ -44,7 +44,7 @@
  *
  * No draw pile, no discard pile, no deck count.
  *
- * ## Wave 2, K.2 — hand cards become drag sources (doc 09 §1.3's turns 4/5)
+ * ## Wave 2, K.2 — hand cards become drag sources (doc 09 §1.3's turns 4/5) — PART 1 CORRECTION below
  *
  * Part one's "no drag" note above is superseded: doc 04 §1 named `payload.kind: 'combatCard'` as
  * *the* extension point on `CombatDragContext`'s controller, and turns 4/5 (`PLACE_COMBAT_CARDS`)
@@ -61,38 +61,86 @@
  * at all, not a disabled one — the same "no handler, not a disabled one" contract every other combat
  * drag source already follows.
  *
- * ## Wave 2, K.2 — resolving the "opponent hand has no identities" gap (F.2's own flagged gap)
+ * > ## ⭐⭐ CORRECTION (Part 1 — maintainer requirement, cross-cutting): the opponent hand never
+ * > drags, in any mode or phase — `hands.opponent`/`selectOpponentHand` are DELETED
+ * >
+ * > The maintainer: *"At the moment it is possible to drag and drop cards from the left player's
+ * > hand — this does not make any sense as the current player is always on the right side —
+ * > therefore we only need to be able to drag and drop cards from the right hand."* K.2's whole
+ * > "resolving the opponent hand has no identities gap" section below (kept for history — it explains
+ * > WHY `hands.opponent` existed, which the delete-list entry alone would not) describes a **hot-seat**
+ * > affordance: one local user playing both sides needed the opponent-turn seat to have real ids to
+ * > drag, because there was no other way for that turn to happen at all. The maintainer's ruling
+ * > removes the premise — the current player is always on the right, full stop, so there is no
+ * > "opponent's turn to drag from THIS client" to support. `hands.opponent`, `selectOpponentHand`
+ * > (`combatStore.ts`), and this file's entire opponent-drag branch (the `opponentCanPlaceCards`
+ * > gate, the `opponentHand`/`draggable`/`onPointerDown` machinery on the left cluster) are deleted
+ * > outright — not disabled, not gated off, gone. The opponent (left) cluster below now has **no
+ * > `onPointerDown` at all, in any mode or phase** — the same "no handler, not a disabled one"
+ * > contract every other combat drag source already follows, just permanently applied here instead
+ * > of conditionally.
+ * >
+ * > This was already on iteration 9's X.1 part-two delete list (doc 02 §4.1 item 7) for a different
+ * > reason — *"a real server never sends the opponent's hand"* — so this task only moves that one
+ * > item's timing up; `COMBAT_HOTSEAT`/`COMBAT_STEP6_FIRST_PLACER`/`pendingDecision`/
+ * > `mustPlayCardsFirstFaceUp` remain X.1's alone (see `state/combatTypes.ts`'s own CORRECTION).
+ *
+ * ## Wave 2, K.2 — resolving the "opponent hand has no identities" gap (F.2's own flagged gap) — HISTORICAL, see the CORRECTION above
  *
  * `EXAMPLE_BATTLE` makes the viewer the DEFENDER, so the ATTACKER — who opens turn 4 — is the
  * OPPONENT screen side. Under `COMBAT_HOTSEAT` (doc 09 §2.4) the single local user plays the
  * opponent's turn too, and needs something to pick up. `CombatState.hands.opponent` (DEVIATION 5,
- * `combatTypes.ts`) is the prototype-only, hot-seat-only answer: real `CardId`s the opponent's drag
- * source can build a payload from, resolved through `selectOpponentHand` (`combatStore.ts`, the same
- * H3-safe plain-field-read `selectHand` already is).
+ * `combatTypes.ts`) was the prototype-only, hot-seat-only answer: real `CardId`s the opponent's drag
+ * source could build a payload from, resolved through `selectOpponentHand` (`combatStore.ts`, the same
+ * H3-safe plain-field-read `selectHand` already is). **This entire mechanism is deleted by the
+ * CORRECTION above** — kept described here, in the past tense, only so a future reader understands
+ * why `hands.opponent` ever existed at all, since the plain delete-list entry doesn't say.
  *
- * ⚠ **This does not touch the honesty rule (doc 05 §3).** The opponent cluster below is UNCHANGED:
- * still exactly `hands.opponentCount` real `<CardBack>`s, still never a `<Card>`, regardless of
- * whose turn it is or whether `hands.opponent` is populated. `selectOpponentHand`'s ids are consumed
- * ONLY inside the `onPointerDown` closure below, to build a `CombatCardDragPayload` — never to
- * decide what element gets rendered. `CombatHands.test.tsx`'s "still renders backs, never faces"
- * test is the regression guard for exactly this line.
+ * ⚠ **This does not touch the honesty rule (doc 05 §3).** The opponent cluster below is UNCHANGED
+ * by either K.2 or its Part-1 reversal: still exactly `hands.opponentCount` real `<CardBack>`s, still
+ * never a `<Card>`, regardless of whose turn it is. `CombatHands.test.tsx`'s "still renders backs,
+ * never faces" test is the regression guard for exactly this line.
  *
- * The drag ghost's `art`/`color` (K.3, not this file) ARE populated from the real catalog for both
- * sides' payloads, deliberately: under the hot seat, the side currently permitted to drag is by
- * construction the side the local user is CURRENTLY PLAYING (`canAct` guarantees it), so seeing that
- * seat's own card face mid-drag is that seat's own information, not a leak of the other player's — a
- * different situation from the persistent hand render above, which must stay honest regardless of
- * whose turn it is because it is visible to BOTH seats at once.
+ * ## ⭐⭐ Part 2 — spectators (maintainer requirement)
+ *
+ * *"The combat UI should also be accessible by players that are not actually participating in the
+ * battle. They … should not be able to interact with anything and should only see the backside of
+ * cards."* A spectator is a viewer who is neither attacker nor defender —
+ * `viewerBattleSide(state) === null` (`state/combatModel.ts`). Two things follow for this file:
+ *
+ * 1. **No dragging.** The viewer (right) cluster's drag gate now additionally requires
+ *    `viewerBattleSide(state) !== null` — a spectator can never start a card drag, in any step, even
+ *    though the screen's 'viewer' side is still nominally "acting" by `actingSide`'s ATTACKER-default
+ *    spectator fallback (`state/combatModel.ts`'s own header explains why that fallback exists — it
+ *    is a RENDER/geometry convention, not a permission grant, and this file is what stops it being
+ *    read as one).
+ * 2. **The viewer cluster renders backs, not faces.** A spectator holds no hand IN THIS BATTLE.
+ *    `hands.viewer` is nonetheless whatever `live/projection/projectBattle.ts` puts there for
+ *    `wire.player` — which, measured directly (`projectBattle.ts`'s own `hands.viewer` line), is
+ *    `Player.hand` for the LOCAL PLAYER's own entry, i.e. the spectator's own real hand from
+ *    elsewhere in the game, not a battle-relevant quantity at all: `projectBattle` has no
+ *    battle-scoped concept of "the attacker's hand size" to hand a spectator (only
+ *    `hands.opponentCount`, keyed off `playerOn('opponent')`, is ever populated from `handSizes`,
+ *    and a spectator's screen-'opponent' side is the DEFENDER, not the attacker whose hand the right
+ *    cluster is meant to represent). Rendering `hands.viewer`'s ids as real `<Card>` faces for a
+ *    spectator would therefore show them SOMEONE ELSE'S unrelated hand's card identities, dressed up
+ *    as "the battle's right-hand player's hand" — a worse lie than showing nothing. Honestly, this
+ *    file cannot currently show the CORRECT count either (that data isn't projected), so it renders
+ *    `hands.viewer.length` `<CardBack>`s — using the one number that IS available purely as a "how
+ *    many" placeholder, never surfacing an id — rather than fabricate a count of 0 that would itself
+ *    assert "the attacker has no cards," which nobody here actually knows. Fixing `projectBattle` to
+ *    carry a real battle-scoped right-side hand count for a spectator is a `live/**` change outside
+ *    this file's ownership; flagged, not silently worked around.
  */
 import { useEffect, useMemo, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { Card } from '../common/Card'
 import { CardBack } from '../common/CardBack'
 import { computeHandLayout, handContainerWidth, handCardHeight, handRestStep } from '../common/handLayout'
-import { useCombatStore, selectHand, selectOpponentHand } from '../../state/combatStore'
+import { useCombatStore, selectHand } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
 import { cardBackArtFromHeroArt } from '../../state/cardBackArt'
-import { canAct, playerIdForSide } from '../../state/combatModel'
+import { canAct, playerIdForSide, viewerBattleSide } from '../../state/combatModel'
 import { playerColor } from '../../state/palette'
 import { useCombatDrag } from './combatDragApi'
 import { COMBAT_HAND_CONFIG, combatHandMaxFanWidthPx } from './combatHandConfig'
@@ -120,21 +168,32 @@ function useViewportWidth(): number {
 
 export function CombatHands() {
   const hand = useCombatStore((s) => selectHand(s))
-  const opponentHand = useCombatStore((s) => selectOpponentHand(s))
   const opponentCount = useCombatStore((s) => s.hands.opponentCount)
   const opponentId = useCombatStore((s) => playerIdForSide(s, 'opponent'))
-  const viewerId = useCombatStore((s) => s.viewer)
-  // K.2: card drag is offered ONLY in PLACE_COMBAT_CARDS, for whichever side canAct(state, side)
-  // names — canAct alone is insufficient (it is also true for a unit-drag turn), so `step` is
-  // checked explicitly (doc 09 §3.3's gate table).
+  // Resolved through `playerIdForSide`, not a raw `s.viewer` read — for a spectator, `s.viewer` is
+  // the SPECTATOR's own id, not the right side's actual owner (the attacker, by README D3's
+  // spectator convention). Identical value to `s.viewer` for every participant. See this file's
+  // header, Part 2.
+  const rightOwnerId = useCombatStore((s) => playerIdForSide(s, 'viewer'))
+  // Part 2 (maintainer requirement): `viewerBattleSide(s) === null` iff the local player is a
+  // spectator — neither attacker nor defender. Drives both "no dragging" and "render backs" below.
+  const isSpectator = useCombatStore((s) => viewerBattleSide(s) === null)
+  // K.2: card drag is offered ONLY in PLACE_COMBAT_CARDS, for the viewer, when canAct(state,
+  // 'viewer') — canAct alone is insufficient (it is also true for a unit-drag turn), so `step` is
+  // checked explicitly (doc 09 §3.3's gate table), AND a spectator is excluded explicitly: `canAct`
+  // is built on `actingSide`, which defaults a spectator's "acting" side to the screen convention
+  // (ATTACKER on the right) for RENDER purposes, not as a permission grant — this file is what stops
+  // that geometry default from being read as one. Part 1 (maintainer requirement) also removes the
+  // opponent cluster's gate entirely: it never drags, in any mode or phase — see this file's header.
   const viewerCanPlaceCards = useCombatStore(
-    (s) => s.step === 'PLACE_COMBAT_CARDS' && canAct(s, 'viewer'),
-  )
-  const opponentCanPlaceCards = useCombatStore(
-    (s) => s.step === 'PLACE_COMBAT_CARDS' && canAct(s, 'opponent'),
+    (s) => viewerBattleSide(s) !== null && s.step === 'PLACE_COMBAT_CARDS' && canAct(s, 'viewer'),
   )
   const opponentHeroArt = useGameStore((s) => s.players.find((p) => p.id === opponentId)?.heroArt)
   const opponentBackArt = cardBackArtFromHeroArt(opponentHeroArt)
+  // A spectator's viewer-cluster backs use the RIGHT side's actual owner (the attacker) — never the
+  // spectator's own leader art, which would be a different kind of misleading than showing nothing.
+  const rightHeroArt = useGameStore((s) => s.players.find((p) => p.id === rightOwnerId)?.heroArt)
+  const rightBackArt = cardBackArtFromHeroArt(rightHeroArt)
   const players = useGameStore((s) => s.players)
   const catalogCards = useGameStore((s) => s.catalog.cards)
   const { startDrag } = useCombatDrag()
@@ -153,10 +212,8 @@ export function CombatHands() {
   const viewerWidth = handContainerWidth(hand.length, cfg)
   const opponentWidth = handContainerWidth(opponentCount, cfg)
 
-  // Shared payload builder for both sides — see this file's header for why `art` is resolved from
-  // the real catalog for BOTH the viewer's and the opponent's cards (the acting side is, by
-  // construction, the side currently being played) without that touching the honesty rule (the
-  // RENDER below never uses this — only `onPointerDown` does).
+  // The viewer's own drag-payload builder — the opponent cluster never drags any more (Part 1), so
+  // this is no longer shared between two call sites.
   function buildDragPayload(id: CardId, ownerId: string): CombatCardDragPayload {
     const art = catalogCards[id]?.art ?? null
     const colorIndex = colorIndexById.get(ownerId)
@@ -174,17 +231,6 @@ export function CombatHands() {
       >
         {Array.from({ length: opponentCount }, (_, i) => {
           const layout = computeHandLayout(opponentCount, i, cfg, opponentStep)
-          // DEVIATION 5 (combatTypes.ts's `hands` field): the opponent's real id at this fan
-          // position, known ONLY because the hot seat plays this seat too. Used solely to build a
-          // drag payload below — the rendered element two lines down is a `<CardBack>` regardless.
-          const opponentCardId = opponentHand[i]
-          const draggable = opponentCanPlaceCards && opponentCardId !== undefined
-          const onPointerDown = draggable
-            ? (e: ReactPointerEvent<HTMLDivElement>) => {
-                e.preventDefault()
-                startDrag(buildDragPayload(opponentCardId, opponentId), e.clientX, e.clientY)
-              }
-            : undefined
           return (
             <div
               key={i}
@@ -194,12 +240,12 @@ export function CombatHands() {
                 // fan opens toward the centre of the screen instead of toward the left edge.
                 transform: `translate(calc(-50% + ${-layout.translateX}px), -50%) rotate(${-layout.rotateDeg}deg)`,
                 zIndex: layout.zIndex,
-                cursor: draggable ? 'grab' : undefined,
               }}
-              onPointerDown={onPointerDown}
+              // No `onPointerDown` here at all — the opponent (left) hand is never a drag source, in
+              // any mode or phase (Part 1, maintainer requirement). "No handler, not a disabled one."
             >
-              {/* Always a card BACK — never the resolved `opponentCardId`'s face. The honesty rule
-                  (doc 05 §3) holds regardless of whether this card is draggable right now. */}
+              {/* Always a card BACK. The honesty rule (doc 05 §3) and "the left hand never drags"
+                  (Part 1) both hold unconditionally here. */}
               <CardBack width={cfg.cardWidth} artOverride={opponentBackArt} />
             </div>
           )
@@ -213,23 +259,29 @@ export function CombatHands() {
       >
         {hand.map((id, i) => {
           const layout = computeHandLayout(hand.length, i, cfg, viewerStep)
+          const style = {
+            transform: `translate(calc(-50% + ${layout.translateX}px), -50%) rotate(${layout.rotateDeg}deg)`,
+            zIndex: layout.zIndex,
+            cursor: viewerCanPlaceCards ? 'grab' : undefined,
+          }
+          if (isSpectator) {
+            // Part 2: `hand` (== `hands.viewer`) is NOT the spectator's own battle hand — see this
+            // file's header for what `projectBattle` actually puts there and why. Render a back,
+            // using this array's length only as a "how many" placeholder; never surface `id`.
+            return (
+              <div key={i} className="hud-combat-hands__card" style={style}>
+                <CardBack width={cfg.cardWidth} artOverride={rightBackArt} />
+              </div>
+            )
+          }
           const onPointerDown = viewerCanPlaceCards
             ? (e: ReactPointerEvent<HTMLDivElement>) => {
                 e.preventDefault()
-                startDrag(buildDragPayload(id, viewerId), e.clientX, e.clientY)
+                startDrag(buildDragPayload(id, rightOwnerId), e.clientX, e.clientY)
               }
             : undefined
           return (
-            <div
-              key={id}
-              className="hud-combat-hands__card"
-              style={{
-                transform: `translate(calc(-50% + ${layout.translateX}px), -50%) rotate(${layout.rotateDeg}deg)`,
-                zIndex: layout.zIndex,
-                cursor: viewerCanPlaceCards ? 'grab' : undefined,
-              }}
-              onPointerDown={onPointerDown}
-            >
+            <div key={id} className="hud-combat-hands__card" style={style} onPointerDown={onPointerDown}>
               <Card id={id} width={cfg.cardWidth} enlargeAnchor="preview" />
             </div>
           )

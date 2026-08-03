@@ -1,8 +1,10 @@
 /*
  * CombatHands.css — band 5's two hand clusters (doc 05 §4).
  *
- * Left = the opponent's `<CardBack>`s (mirrored fan). Right = the viewer's real `<Card>`s. The fan
- * geometry itself is `hud/common/handLayout.ts`'s `computeHandLayout`, driven by `COMBAT_HAND_CONFIG`
+ * Left = the opponent's `<CardBack>`s (mirrored fan) — never a drag source, in any mode or phase.
+ * Right = the viewer's real `<Card>`s for a participant, or `<CardBack>`s for a spectator (who holds
+ * no hand in this battle — `CombatHands.tsx`'s own header explains why). The fan geometry itself is
+ * `hud/common/handLayout.ts`'s `computeHandLayout`, driven by `COMBAT_HAND_CONFIG`
  * (`combatHandConfig.ts`) — this file carries only the band's own chrome and the fan card's
  * positioning primitive, the same split `CardHand.css` uses for the bottom bar.
  *

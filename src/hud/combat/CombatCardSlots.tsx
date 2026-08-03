@@ -18,11 +18,12 @@
  * ## ⭐ The honesty rule (doc 05 §3, doc 01 §5) — pinned in `combatCardFace.test.ts`, exercised
  * ## end-to-end here in `CombatCardSlots.test.tsx`
  *
- * `PlayerView.of`'s `withoutHiddenBattleCards` redacts opposing sides' card ids to `null`. On a
- * REDACTABLE (wire-sourced) state, opponent's side `standard === null` is **ambiguous** between
- * *not yet placed* and *placed but hidden*, so rendering back is honest under both readings. But a
- * **resolved opponent id is the server's permission to show it**; rendering back would hide that
- * revelation. When opponent's side has a resolved id and the state is redactable, render face-up.
+ * `PlayerView.of`'s `withoutHiddenBattleCards` redacts a viewer's ids to `null` for every side they
+ * cannot see. On a REDACTABLE (wire-sourced) state, a non-own side's `standard === null` is
+ * **ambiguous** between *not yet placed* and *placed but hidden*, so rendering back is honest under
+ * both readings. But a **resolved non-own id is the server's permission to show it**; rendering back
+ * would hide that revelation. When a non-own side has a resolved id and the state is redactable,
+ * render face-up.
  *
  * > **CORRECTION (Iteration 8, defect fix — "attacker combat cards are already placed for some
  * > reason").** That premise — the state MIGHT have been redacted — does not hold for the
@@ -33,6 +34,26 @@
  * > (`combatTypes.ts`), so today (`COMBAT_HOTSEAT === true`) an unplaced slot is a genuine empty
  * > outline on BOTH sides, and part two (`COMBAT_HOTSEAT === false`) gets back the exact rule
  * > described above, unchanged. See `combatCardFace.ts`'s own header for the full argument.
+ *
+ * > **CORRECTION (maintainer requirement — spectators).** `combatCardFace()` no longer takes
+ * > `side: CombatSide`; it takes `own: boolean` — *"is this side the local player's own placement"* —
+ * > because `side === 'viewer'` was only a correct proxy for that when the local player is a
+ * > participant. This file now derives `own` per slot as `slot.side === 'viewer' &&
+ * > viewerBattleSide(state) !== null`, which is `false` on BOTH screen sides for a spectator
+ * > (`viewerBattleSide` returns `null` for one) — so a spectator's right-side unplaced slots correctly
+ * > render `'back'` under a redactable frame instead of the old code's unconditional `'empty'`. See
+ * > `combatCardFace.ts`'s own header CORRECTION for the full argument; this file only supplies the
+ * > `own` input, it does not re-derive the decision.
+ * >
+ * > The same CORRECTION also fixes a latent, related bug: `viewerId` used to be read straight off
+ * > `state.viewer` (the local player's own id), which only coincides with "whoever owns the screen's
+ * > right side" for a participant. For a spectator, `state.viewer` is the SPECTATOR's own id, not the
+ * > attacker's — using it to resolve the right side's owning player (for card-back art / fallback
+ * > colour) would show the spectator's own leader art on a card back that belongs to the attacker.
+ * > `viewerId` is now resolved through `playerIdForSide(state, 'viewer')` (`state/combatModel.ts`,
+ * > already used for `opponentId` below), which already carries the correct spectator fallback
+ * > (`viewerBattleSide(s) ?? 'ATTACKER'`) and is a no-op change for every participant scenario, since
+ * > `playerIdForSide(state, 'viewer') === state.viewer` whenever the viewer IS a participant.
  *
  * ## ⚠ CORRECTION (live smoke run + geometry retune — doc 03 §3.1's "CORRECTION 3")
  *
@@ -379,8 +400,13 @@ function CardSlotMarker({
 
 export function CombatCardSlots({ table }: CombatCardSlotsProps) {
   const skirmishes = useCombatStore((s) => s.skirmishes)
-  const viewerId = useCombatStore((s) => s.viewer)
+  // CORRECTION (spectators): resolved through `playerIdForSide`, not a raw `s.viewer` read — see
+  // this file's header CORRECTION. Identical value to before for every participant.
+  const viewerId = useCombatStore((s) => playerIdForSide(s, 'viewer'))
   const rightBattleSide = useCombatStore((s) => viewerBattleSide(s) ?? 'ATTACKER')
+  // `false` for a spectator (`viewerBattleSide` returns `null`), which is what makes `own` below
+  // correctly `false` on BOTH screen sides for them — see this file's header CORRECTION.
+  const isParticipant = useCombatStore((s) => viewerBattleSide(s) !== null)
   const opponentId = useCombatStore((s) => playerIdForSide(s, 'opponent'))
   const catalogCards = useGameStore((s) => s.catalog.cards)
   const players = useGameStore((s) => s.players)
@@ -408,11 +434,15 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
         const slotCardId = slot.kind === 'standardCard' ? placement.standard : placement.reinforcement
         // The honesty rule's premise (combatCardFace.ts's header CORRECTION): `COMBAT_HOTSEAT` true
         // means this state is the prototype's complete, client-local `CombatState` — not redactable,
-        // so `null` unambiguously means "not placed" on EITHER side. Part two flips `COMBAT_HOTSEAT`
-        // to `false`, which flips `redactable` to `true` at exactly the moment a real server can
-        // redact the opponent's card ids.
+        // so `null` unambiguously means "not placed" on any non-own side. Part two flips
+        // `COMBAT_HOTSEAT` to `false`, which flips `redactable` to `true` at exactly the moment a
+        // real server can redact ids the viewer may not see.
         const redactable = !COMBAT_HOTSEAT
-        const face = combatCardFace(slot.side, slotCardId, placement.faceUp, redactable)
+        // `own`: is THIS side the local player's own placement? Only ever true on the screen's
+        // 'viewer' slot, and only for a participant — `false` on BOTH slots for a spectator. See
+        // this file's header CORRECTION for why this replaced a raw `slot.side === 'viewer'` check.
+        const own = slot.side === 'viewer' && isParticipant
+        const face = combatCardFace(own, slotCardId, placement.faceUp, redactable)
 
         if (face === 'empty') {
           return <EmptyCardOutline key={slot.id} position={slot.position} side={slot.side} />

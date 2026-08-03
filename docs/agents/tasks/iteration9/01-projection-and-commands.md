@@ -68,9 +68,9 @@ app.** They are flagged ⚠ below and each has its own subsection.
 | `viewer` | **`wire.player`** | `PlayerView.player`, `view.ts:347`. DEVIATION 2 stays; it is just re-sourced. |
 | `units` | `wire.state.units`, filtered to the contested area | §A.6. |
 | `staging` | ported `BattleQuery.unassignedSupportCandidates` | §A.6. |
-| `hands.viewer` | `wire.state.players[wire.player].hand` | Already a `CardId[]` of combat cards. The opponent's `hand` arrives as `[]` (`PlayerView.java:158`). |
+| `hands.viewer` | `wire.state.players[wire.player].hand` | Already a `CardId[]` of combat cards. The opponent's `hand` arrives as `[]` (`PlayerView.java:158`). ⚠ **CORRECTION (a later, cross-cutting task):** this is `wire.player`'s OWN hand — correct for a participant (`wire.player` IS the battle's viewer-side owner), but for a **spectator** `wire.player` is neither `frame.attacker` nor `frame.defender`, so this is the spectator's own real hand from elsewhere in the game, not a battle-scoped quantity. `hud/combat/CombatHands.tsx` (not this file) is where that gets handled: a spectator renders this array's `.length` as backs, never its ids as `<Card>` faces. Flagged, not fixed here — a real battle-scoped right-side hand SIZE for a spectator would need a new field this projection doesn't emit. |
 | `hands.opponentCount` | `mapGet(wire.handSizes, opponentId)` | ⚠ `handSizes` **omits the viewer's own entry** (`PlayerView.java:264-272`) — harmless here, we only want the opponent's, but do not reuse this read for the viewer. |
-| `hands.opponent` | **deleted** | README E7. |
+| `hands.opponent` | **deleted** | README E7. ⚠ **CORRECTION (a later, cross-cutting task): already deleted, ahead of X.1, by a maintainer requirement unrelated to README E7's wire argument** — see `state/combatTypes.ts`'s own header CORRECTION. This row's original reasoning (README E7: a real server never sends it) still holds and is now moot rather than wrong. |
 | `modules` | `wire.state.players[x].moduleCounts` | §A.8. |
 | `resolvedRows` | ported `BattleQuery.isSkirmishResolved` | ⚠ **Kept, not deleted** — §A.5. |
 | `pendingDecision` **(new)** | `frame.pending !== null` | ⚠ Required, not optional — §C.5's stall. |

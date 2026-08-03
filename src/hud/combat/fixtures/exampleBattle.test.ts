@@ -278,20 +278,15 @@ describe('EXAMPLE_BATTLE specifics', () => {
     expect(EXAMPLE_BATTLE.staging.opponent.length).toBe(3)
   })
 
-  // CORRECTION (wave 2, K.2): this test used to be titled "opponent hand is a count only (4), never
-  // real CardIds" and asserted only `opponentCount`. Doc 09 §1.3's turn 4 opens on the OPPONENT here
-  // (COMBAT_STEP6_FIRST_PLACER is 'ATTACKER', and this fixture makes the opponent the attacker), so
-  // the hot seat needs real ids to drag from — `hands.opponent` (DEVIATION 5, combatTypes.ts) now
-  // carries them. `opponentCount` is unchanged and still the ONLY thing `CombatHands` renders from —
-  // see CombatHands.test.tsx's own honesty-rule test for the render-side guarantee this fixture
-  // change does not disturb.
-  it('opponent hand renders as a count only (4); hands.opponent additionally carries 4 real, catalog-resolving CardIds for the hot seat to drag', () => {
+  // CORRECTION (this task — maintainer requirement): `hands.opponent` (DEVIATION 5, wave 2's K.2)
+  // is deleted — the hot seat it served no longer exists ("the current player is always on the
+  // right"). This test used to also assert `hands.opponent` carried 4 real, catalog-resolving ids
+  // for the hot seat to drag; it now only pins the count, which `CombatHands` has always rendered
+  // from exclusively — see `CombatHands.test.tsx`'s own honesty-rule test for the render-side
+  // guarantee.
+  it('opponent hand renders as a count only (4) — no real CardIds behind it any more', () => {
     expect(EXAMPLE_BATTLE.hands.opponentCount).toBe(4)
-    expect(EXAMPLE_BATTLE.hands.opponent).toBeDefined()
-    expect(EXAMPLE_BATTLE.hands.opponent!.length).toBe(EXAMPLE_BATTLE.hands.opponentCount)
-    for (const id of EXAMPLE_BATTLE.hands.opponent!) {
-      expect(mockCatalog.cards[id]).toBeDefined()
-    }
+    expect((EXAMPLE_BATTLE.hands as { opponent?: unknown }).opponent).toBeUndefined()
   })
 
   it('viewer hand has 5 real CardIds from the mock catalog', () => {
