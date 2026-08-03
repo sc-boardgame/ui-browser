@@ -272,6 +272,39 @@ block that.
 > This plan doc's own §5 code sketch (four boxes, `rotationZ = ±π/4`, hover-only glow) no longer
 > matches the checkout — the code wins (H6).
 
+> **CORRECTION (iteration8, second post-playtest maintainer pass — two further tweaks on top of
+> the redesign above).** After the shape fix shipped, the maintainer looked again and said,
+> verbatim: *"Make the swords a bit larger. Make the general area around the swords clickable to
+> open the combat ui — not just exactly the asset (it's hard to click while rotating)."* Both are
+> implemented directly in `battleMarkerGeometry.ts`/`BattleMarkerToken.tsx` — read those two files'
+> headers for the full derivation, not this note. Summary:
+>
+> - **Larger.** `SWORD_LENGTH` moves from `PLANET_DISC_RADIUS * 0.22` (which matched
+>   `UNIT_MODEL_HEIGHT`'s own fraction) to `PLANET_DISC_RADIUS * 0.27` — about a 23% increase in
+>   every linear dimension, a deliberately modest step ("a bit larger," not "huge"). Every other
+>   part is defined as a fraction of `SWORD_LENGTH` (or a `CROSS_FRAC`-split span of it), so this
+>   one-constant change scales the whole silhouette uniformly.
+> - **A forgiving hit area.** The pickable surface used to be exactly the union of the ten thin,
+>   SPINNING sword-part meshes — the actual cause of "hard to click while rotating." A new
+>   `BATTLE_MARKER_HIT_PROXY` (`battleMarkerGeometry.ts`) is a single large sphere
+>   (`SWORD_LENGTH * 0.85` radius, clearing the swords' own farthest reach — the tip apex at
+>   `(1 - CROSS_FRAC) * SWORD_LENGTH` — by a comfortable margin) centered on the crossing point.
+>   `BattleMarkerToken.tsx` renders it as a SIBLING of the spinning `<group ref={groupRef}>`, never
+>   a child of it, so the spin's `useFrame` callback (which writes exactly `groupRef.current`/
+>   `haloMatRef.current` and nothing else) structurally cannot touch it — the proxy never rotates.
+>   Material: `meshBasicMaterial` with `transparent`/`opacity: 0`, NO `alphaTest`,
+>   `depthWrite={false}` — the identical recipe `src/hud/combat/CombatSkirmishClickTargets.tsx`
+>   already uses for the same doc 08 §5.3 reason (`transparent` + a hard `alphaTest` discards every
+>   fragment and makes a mesh both invisible AND unpickable; `Mesh.raycast()` gates only on
+>   `object.visible`, never on opacity, so `opacity: 0` alone stays fully hit-testable). Ownership:
+>   `BattleMarkerToken` renders the proxy (it is rendered geometry, gated by the same
+>   `if (!active) return null` as everything else in that component) but adds NO click handling of
+>   its own — a hit on the proxy bubbles to `BattleAreaMarker.tsx`'s existing
+>   `onPointerDown`/`onClick` exactly the way a hit on a sword mesh always has, so H-N1's
+>   double-`stopPropagation()` guard (§7 below) needed no changes, only a wider surface feeding it.
+>   The MK.4 file-ownership row's "no click handling" phrase still holds under this reading: the
+>   proxy is a rendered shape, not an event handler.
+
 ---
 
 ## §6 — The spin: driven by `useFrame`, never `setState`

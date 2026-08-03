@@ -168,11 +168,12 @@ describe('exactly one marker renders — not zero, not more than one', () => {
     expect(y).toBeGreaterThan(0)
 
     // Exactly one spinning icon's worth of geometry. [iteration8 redesign: two crossed swords
-    // (blade/tip/guard/grip/pommel each = 5 parts) + one shared glow halo = 11 meshes; see
+    // (blade/tip/guard/grip/pommel each = 5 parts) + one shared glow halo + one hit-proxy sphere
+    // (iteration8's second maintainer pass, the forgiving click target) = 12 meshes; see
     // `battleMarkerGeometry.ts`'s header for the shape. This count is MK.4's surface, not MK.5's —
     // it only needs to prove "exactly one marker's worth", not pin MK.4's own part count, but a
     // literal is still the simplest falsifiable check available here.
-    expect(container.querySelectorAll('mesh')).toHaveLength(11)
+    expect(container.querySelectorAll('mesh')).toHaveLength(12)
   })
 
   it('a battle on a different planet renders zero markers for THIS planet', () => {
@@ -235,6 +236,36 @@ describe('mock mode: the marker IS clickable — H-N1 regression guard', () => {
     act(() => wrapper!.dispatchEvent(downEvent))
 
     expect(stopSpy).toHaveBeenCalled()
+  })
+})
+
+describe('the hit proxy widens the clickable footprint beyond the sword meshes themselves (iteration8 second maintainer pass)', () => {
+  // These drive events on the invisible proxy mesh SPECIFICALLY (not the marker's own wrapper
+  // <group>, which every other click test in this file dispatches on) — proving the enlarged
+  // target actually feeds the same H-N1 stopPropagation wiring, not just that the wrapper works.
+  function proxyMeshEl(): Element {
+    return container.querySelector('spheregeometry')!.closest('mesh')!
+  }
+
+  it('a click dispatched on the proxy sphere (not a sword mesh) still reaches BattleAreaMarker\'s onClick and opens the viewport', () => {
+    useCombatStore.setState({ planetId: PLANET_A, areaIndex: 1, open: false })
+    mount(PLANET_A)
+
+    act(() => proxyMeshEl().dispatchEvent(new MouseEvent('click', { bubbles: true })))
+
+    expect(useCombatStore.getState().open).toBe(true)
+  })
+
+  it('H-N1 still holds for a click that lands on the proxy specifically: stopPropagation fires and handleSetupAreaClick is never called', () => {
+    useCombatStore.setState({ planetId: PLANET_A, areaIndex: 1, open: false })
+    mount(PLANET_A)
+
+    const clickEvent = new MouseEvent('click', { bubbles: true })
+    const stopSpy = vi.spyOn(clickEvent, 'stopPropagation')
+    act(() => proxyMeshEl().dispatchEvent(clickEvent))
+
+    expect(stopSpy).toHaveBeenCalled()
+    expect(handleSetupAreaClick).not.toHaveBeenCalled()
   })
 })
 

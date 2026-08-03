@@ -8,6 +8,8 @@ import {
   BATTLE_MARKER_HALO_PULSE_AMPLITUDE,
   BATTLE_MARKER_HALO_PULSE_BASE_INTENSITY,
   BATTLE_MARKER_HALO_PULSE_SPEED_RAD_PER_SEC,
+  BATTLE_MARKER_HIT_PROXY,
+  BATTLE_MARKER_HIT_PROXY_RADIUS,
   BATTLE_MARKER_SPIN_RAD_PER_SEC,
   BATTLE_MARKER_SWORDS,
   BATTLE_MARKER_Y,
@@ -81,9 +83,18 @@ describe('battleMarkerPosition — against the REAL areaSnappoints(), not a hard
   })
 })
 
-describe('SWORD_LENGTH — scale sanity: unchanged from the old design', () => {
-  it('is the same fraction of PLANET_DISC_RADIUS the old BLADE_LENGTH used (0.22, matching UNIT_MODEL_HEIGHT)', () => {
-    expect(SWORD_LENGTH).toBeCloseTo(PLANET_DISC_RADIUS * 0.22, 10)
+describe('SWORD_LENGTH — iteration8 "a bit larger" (second maintainer pass)', () => {
+  it('is derived from PLANET_DISC_RADIUS at the new 0.27 fraction, not a hand-copied literal', () => {
+    expect(SWORD_LENGTH).toBeCloseTo(PLANET_DISC_RADIUS * 0.27, 10)
+  })
+
+  it('is strictly larger than the old 0.22 fraction (the maintainer\'s "larger" ask), by a modest amount', () => {
+    const oldLength = PLANET_DISC_RADIUS * 0.22
+    expect(SWORD_LENGTH).toBeGreaterThan(oldLength)
+    // "a bit larger," not "huge" — bound the increase to a modest range (roughly 10%-50% bigger).
+    const ratio = SWORD_LENGTH / oldLength
+    expect(ratio).toBeGreaterThan(1.1)
+    expect(ratio).toBeLessThan(1.5)
   })
 })
 
@@ -171,6 +182,44 @@ describe('BATTLE_MARKER_HALO — a flat ring, always face-on to a mostly-downwar
     expect(tube).toBeGreaterThan(0)
     expect(tube).toBeLessThan(radius)
     expect(radius).toBeLessThan(SWORD_LENGTH) // a halo around the crossing point, not dwarfing it
+  })
+})
+
+describe('BATTLE_MARKER_HIT_PROXY — a forgiving, non-rotating hit area (iteration8 second maintainer pass)', () => {
+  it('is a sphere centered on the crossing point (the marker\'s own local origin)', () => {
+    expect(BATTLE_MARKER_HIT_PROXY.position).toEqual([0, 0, 0])
+    const [, widthSegments, heightSegments] = BATTLE_MARKER_HIT_PROXY.args
+    expect(widthSegments).toBeGreaterThan(0)
+    expect(heightSegments).toBeGreaterThan(0)
+  })
+
+  it('BATTLE_MARKER_HIT_PROXY.args[0] is exactly BATTLE_MARKER_HIT_PROXY_RADIUS', () => {
+    expect(BATTLE_MARKER_HIT_PROXY.args[0]).toBe(BATTLE_MARKER_HIT_PROXY_RADIUS)
+  })
+
+  it('the radius is derived from SWORD_LENGTH, not an independent literal (relationship, not a fixed number)', () => {
+    expect(BATTLE_MARKER_HIT_PROXY_RADIUS).toBeCloseTo(SWORD_LENGTH * 0.85, 10)
+  })
+
+  it('the radius comfortably clears each sword\'s own farthest reach from the crossing point (the tip apex) — covers the full swept volume with real margin', () => {
+    for (const sword of BATTLE_MARKER_SWORDS) {
+      // The tip apex: same reconstruction the "crossing point sits nearer the bottom" test above
+      // uses. A pure rotation about the crossing point (the sword's own splay, or the marker's
+      // spin) never changes a point's distance FROM that point, so this is the sword's true
+      // farthest reach at every angle, not just its static pose.
+      const farthestReach = sword.tip.position[1] + sword.tip.args[1] / 2
+      expect(BATTLE_MARKER_HIT_PROXY_RADIUS).toBeGreaterThan(farthestReach)
+      // "Comfortable margin," not a hairline clearance — at least 15% beyond the farthest reach.
+      expect(BATTLE_MARKER_HIT_PROXY_RADIUS / farthestReach).toBeGreaterThan(1.15)
+    }
+  })
+
+  it('is meaningfully larger than the halo (a decorative accent, not the click target)', () => {
+    expect(BATTLE_MARKER_HIT_PROXY_RADIUS).toBeGreaterThan(BATTLE_MARKER_HALO.args[0])
+  })
+
+  it('stays a sane multiple of SWORD_LENGTH — forgiving, not absurdly oversized', () => {
+    expect(BATTLE_MARKER_HIT_PROXY_RADIUS).toBeLessThan(SWORD_LENGTH * 1.5)
   })
 })
 

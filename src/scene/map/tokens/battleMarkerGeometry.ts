@@ -88,6 +88,40 @@
  * every frame via `useFrame` writing refs directly (never React state): the group's own
  * `rotation.y` (the spin, unchanged from before) and the halo material's `emissiveIntensity` (a
  * slow pulse, new — see that file's header for why both live in the SAME `useFrame` call).
+ *
+ * ── two more maintainer tweaks (iteration8, second post-playtest pass) ─────────────────────────
+ * After the shape redesign above shipped, the maintainer asked for two further, smaller changes:
+ * "Make the swords a bit larger. Make the general area around the swords clickable to open the
+ * combat ui — not just exactly the asset (it's hard to click while rotating)."
+ *
+ * **1 — larger.** `SWORD_LENGTH` moves from `PLANET_DISC_RADIUS * 0.22` (which deliberately matched
+ * `UNIT_MODEL_HEIGHT`'s own fraction, so the marker read as "roughly unit-sized") to
+ * `PLANET_DISC_RADIUS * 0.27` — see that constant's own comment for the exact number and why. Every
+ * other part (blade/guard/grip/pommel/tip/halo) is defined as a fraction of `SWORD_LENGTH` or of
+ * `CROSS_FRAC`-derived spans of it (see "everything below CROSS_FRAC-derives..." below), never as
+ * an independent literal, so this one-constant bump scales the whole silhouette uniformly — nothing
+ * needed to change anywhere else in this file for "a bit larger" to hold true proportionally.
+ *
+ * **2 — a forgiving hit area.** The pickable surface used to be exactly the union of the sword
+ * meshes' own geometry — thin primitives that also SPIN, so the clickable target kept moving out
+ * from under a cursor mid-rotation, exactly the maintainer's complaint. `BATTLE_MARKER_HIT_PROXY`
+ * below is a single, large, simple sphere centered on the crossing point (the marker's own local
+ * origin), sized to cover the two swords' full swept volume with real margin, that exists ONLY to
+ * be raycast-hit — not to be seen. `BattleMarkerToken.tsx` renders it as a SIBLING of the spinning
+ * `<group>`, never a child of it — a sphere is rotationally invariant anyway, so nesting it inside
+ * the spin would not have visually changed its shape, but it WOULD have made "does this rotate"
+ * unfalsifiable by the render tree alone; as a sibling, the proxy's own transform is structurally
+ * outside anything the spin's `useFrame` callback ever touches (that callback writes exactly two
+ * refs — `groupRef`/`haloMatRef`, see `BattleMarkerToken.tsx` — and the proxy owns neither). Because
+ * it sits inside the same click-handling `<group>` `BattleAreaMarker.tsx` already wraps the marker
+ * in, a hit on the (invisible) proxy bubbles to that group's existing `onPointerDown`/`onClick`
+ * exactly the way a hit on a sword mesh always has — no change to the click-handling code itself,
+ * only a bigger target feeding the same handlers. Material recipe: `meshBasicMaterial` with
+ * `transparent`/`opacity: 0` and NO `alphaTest` — see `BattleMarkerToken.tsx`'s header and
+ * `CombatSkirmishClickTargets.tsx`'s own header for doc 08 §5.3's measured trap (`transparent` +
+ * a hard `alphaTest` discards every fragment and makes a mesh fully invisible AND unpickable;
+ * `Mesh.raycast()` gates only on `object.visible`, never on opacity, so `opacity: 0` alone stays
+ * fully hit-testable).
  */
 import { PLANET_DISC_RADIUS } from '../../constants'
 import { DRAG_LIFT_Y, ROUTE_MARKER_COLOR } from '../../sceneConstants'
@@ -178,11 +212,23 @@ export interface BattleMarkerSword {
   readonly tip: BattleMarkerConePart
 }
 
-/** A sword's overall length (world units, pommel-to-tip). `≈ PLANET_DISC_RADIUS * 0.22` — the
- *  SAME fraction `UNIT_MODEL_HEIGHT` uses (`sceneConstants.ts`), unchanged from the old design's
- *  `BLADE_LENGTH`, so this redesign does NOT change the icon's overall on-board scale — only its
- *  shape and pose. */
-export const SWORD_LENGTH = PLANET_DISC_RADIUS * 0.22
+/** A sword's overall length (world units, pommel-to-tip).
+ *
+ *  [iteration8, second maintainer pass] `PLANET_DISC_RADIUS * 0.27` — up from `0.22`, the fraction
+ *  this constant originally shared with `UNIT_MODEL_HEIGHT` (`sceneConstants.ts`) so the marker read
+ *  as "roughly unit-sized." The maintainer's ask was explicitly "a bit larger," not "huge," so this
+ *  is a deliberately modest step: `0.27 / 0.22 ≈ 1.23`, about a 23% increase in every linear
+ *  dimension of the icon (roughly 1.5x in projected screen AREA) — enough to read as clearly bigger
+ *  without dwarfing the unit models it sits among or the board it's tuned against. Still expressed
+ *  as a fraction of `PLANET_DISC_RADIUS`, per this file's own "tuning surface" convention
+ *  (`baseMarkerGeometry.ts`'s `BASE_MARKER_SIZE` precedent) — never a hand-copied literal, so it
+ *  scales with the board like every other size in this file. Every other part below is DERIVED from
+ *  this one constant (a stated fraction of it, or a `CROSS_FRAC`-split span of it), so bumping this
+ *  single number scales the whole silhouette uniformly — verified directly by
+ *  `battleMarkerGeometry.test.ts`'s own "the crossing point sits nearer the bottom than the middle"
+ *  case, which reconstructs `SWORD_LENGTH` from the rendered parts alone and would fail if any part
+ *  had drifted to an independently-tuned size. */
+export const SWORD_LENGTH = PLANET_DISC_RADIUS * 0.27
 
 /** Each sword's tilt off vertical (radians), about local Z. HALF the old design's `±π/4` — see
  *  this file's header for why that halving is the fix for "pointing sideways instead of up." The
@@ -278,6 +324,38 @@ export const BATTLE_MARKER_HALO: BattleMarkerHalo = {
   args: [HALO_RADIUS, HALO_TUBE, 8, 24],
   position: [0, 0, 0],
   rotation: [Math.PI / 2, 0, 0],
+}
+
+// ---------------------------------------------------------------------------------------------
+// The hit proxy: a large, simple, non-rotating shape that widens the clickable area (see this
+// file's header, "two more maintainer tweaks", point 2, for the full rationale and the §5.3 note).
+// ---------------------------------------------------------------------------------------------
+
+/** A single sphere, centered on the crossing point, invisible but raycast-pickable —
+ *  `BattleMarkerToken.tsx` renders it as a SIBLING of the spinning `<group>` (never a child), and
+ *  with a `meshBasicMaterial` using `transparent`/`opacity: 0` and NO `alphaTest` (doc 08 §5.3). */
+export interface BattleMarkerHitProxy {
+  /** `<sphereGeometry args={...}>` — [radius, widthSegments, heightSegments]. Low segment counts
+   *  are fine (same as `SPHERE_SEGMENTS` above) — this mesh is never seen, only hit-tested. */
+  readonly args: readonly [number, number, number]
+  readonly position: readonly [number, number, number]
+}
+
+/** Radius (world units), DERIVED from `SWORD_LENGTH` — never an independent literal, so a future
+ *  sword resize (like this very iteration8 change, "1 — larger" above) carries the hit area with
+ *  it automatically rather than the two silently drifting apart. `0.85` is chosen to clear the
+ *  sword's own farthest reach from the crossing point — the tip apex, at
+ *  `(1 - CROSS_FRAC) * SWORD_LENGTH` (≈ `0.67 * SWORD_LENGTH`, the same `ABOVE_CROSSING_SPAN` value
+ *  the "crossing point sits nearer the bottom" test below reconstructs) — by a comfortable ~27%
+ *  margin, so the proxy covers the full swept volume of BOTH blades at every spin angle (a pure
+ *  rotation about the crossing point never changes a point's distance FROM it, so the tip apex's
+ *  reach is the same at every angle, splay or spin) with room to spare for "a bit forgiving," not a
+ *  hairline-exact hug of the silhouette. */
+export const BATTLE_MARKER_HIT_PROXY_RADIUS = SWORD_LENGTH * 0.85
+
+export const BATTLE_MARKER_HIT_PROXY: BattleMarkerHitProxy = {
+  args: [BATTLE_MARKER_HIT_PROXY_RADIUS, 12, 8],
+  position: [0, 0, 0],
 }
 
 // ---------------------------------------------------------------------------------------------

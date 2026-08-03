@@ -28,7 +28,12 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
 
 type FrameCallback = (state: unknown, delta: number) => void
 let capturedFrameCallback: FrameCallback | null = null
@@ -49,7 +54,9 @@ import {
   BATTLE_MARKER_HALO_PULSE_AMPLITUDE,
   BATTLE_MARKER_HALO_PULSE_BASE_INTENSITY,
   BATTLE_MARKER_HALO_PULSE_SPEED_RAD_PER_SEC,
+  BATTLE_MARKER_HIT_PROXY_RADIUS,
   BATTLE_MARKER_SPIN_RAD_PER_SEC,
+  SWORD_LENGTH,
 } from './battleMarkerGeometry'
 
 let container: HTMLDivElement
@@ -116,12 +123,14 @@ describe('BattleMarkerToken — renders nothing when inactive', () => {
 })
 
 describe('BattleMarkerToken — active: true renders two crossed swords + a halo, built from several primitive kinds', () => {
-  it('renders the outer spinning group, two per-sword groups, and one mesh per part (5 per sword + 1 halo = 11)', () => {
+  it('renders the outer spinning group, two per-sword groups, and one mesh per part (5 per sword + 1 halo + 1 hit proxy = 12)', () => {
     mount({ active: true, hovered: false })
-    // 1 outer (ref'd, spinning) group + 2 per-sword pose groups.
+    // 1 outer (ref'd, spinning) group + 2 per-sword pose groups. The hit proxy is a SIBLING of the
+    // spinning group (a bare <mesh>, no group of its own), so this count is unchanged by it.
     expect(container.querySelectorAll('group').length).toBe(3)
-    // 2 swords * (blade + tip + guard + grip + pommel) + 1 halo.
-    expect(container.querySelectorAll('mesh').length).toBe(11)
+    // 2 swords * (blade + tip + guard + grip + pommel) + 1 halo + 1 hit proxy.
+    expect(container.querySelectorAll('mesh').length).toBe(12)
+    // The hit proxy uses meshBasicMaterial, not meshStandardMaterial — this count stays 11.
     expect(container.querySelectorAll('meshstandardmaterial').length).toBe(11)
   })
 
@@ -130,7 +139,7 @@ describe('BattleMarkerToken — active: true renders two crossed swords + a halo
     expect(container.querySelectorAll('cylindergeometry').length).toBe(4) // 2 blade shafts + 2 grips
     expect(container.querySelectorAll('conegeometry').length).toBe(2) // 2 tips
     expect(container.querySelectorAll('boxgeometry').length).toBe(2) // 2 guards
-    expect(container.querySelectorAll('spheregeometry').length).toBe(2) // 2 pommels
+    expect(container.querySelectorAll('spheregeometry').length).toBe(3) // 2 pommels + 1 hit proxy
     expect(container.querySelectorAll('torusgeometry').length).toBe(1) // 1 halo
   })
 })
@@ -304,5 +313,74 @@ describe('BattleMarkerToken — no transparent/alphaTest anywhere (doc 08 §5.3 
       expect(mat.getAttribute('transparent')).toBeNull()
       expect(mat.getAttribute('alphatest')).toBeNull()
     }
+  })
+})
+
+describe('BattleMarkerToken — the hit proxy: a forgiving, non-rotating, invisible-but-pickable sphere (iteration8 second maintainer pass)', () => {
+  // `meshbasicmaterial` is unique to the proxy (every visible part — blades/fittings/grip/halo —
+  // uses `meshStandardMaterial`), so it is the reliable way to locate the proxy's own <mesh> even
+  // though `spheregeometry` alone is ambiguous (the two pommels are spheres too).
+  function proxyMeshEl(): Element {
+    return container.querySelector('meshbasicmaterial')!.closest('mesh')!
+  }
+
+  it('renders nothing (no meshBasicMaterial) when inactive — an invisible click target over an inactive area would be a real bug', () => {
+    mount({ active: false, hovered: false })
+    expect(container.querySelectorAll('meshbasicmaterial').length).toBe(0)
+  })
+
+  it('renders exactly one meshBasicMaterial (the proxy) when active, containing exactly one sphere', () => {
+    mount({ active: true, hovered: false })
+    expect(container.querySelectorAll('meshbasicmaterial').length).toBe(1)
+    expect(proxyMeshEl().querySelectorAll('spheregeometry').length).toBe(1)
+  })
+
+  it('the material recipe, read from the OPACITY attribute (the one part of the recipe this DOM harness can observe — see below) — opacity 0, not merely absent', () => {
+    mount({ active: true, hovered: false })
+    const mat = container.querySelector('meshbasicmaterial')!
+    expect(Number(mat.getAttribute('opacity'))).toBe(0)
+  })
+
+  it('the material recipe\'s boolean props (transparent, no alphaTest, depthWrite false) — read from SOURCE, not the DOM: react-dom silently drops unrecognized boolean attributes on custom elements regardless of true/false (verified directly — `transparent`/`depthWrite={false}` never reach `getAttribute` here, only `opacity={0}`, a number, does), so this is the only fully faithful way to assert the §5.3-safe recipe `CombatSkirmishClickTargets.tsx` already uses', () => {
+    const source = readFileSync(resolve(__dirname, 'BattleMarkerToken.tsx'), 'utf8')
+    const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+    const materialMatch = code.match(/<meshBasicMaterial\b[^>]*\/>/)
+    expect(materialMatch).not.toBeNull()
+    const materialTag = materialMatch![0]
+    expect(materialTag).toMatch(/\btransparent\b/)
+    expect(materialTag).toMatch(/opacity=\{0\}/)
+    expect(materialTag).toMatch(/depthWrite=\{false\}/)
+    expect(materialTag).not.toMatch(/alphaTest/)
+    // Whole-file guard: no alphaTest anywhere, on any material (doc 08 §5.3 hazard).
+    expect(code).not.toMatch(/alphaTest/)
+  })
+
+  it('the sphere radius is exactly BATTLE_MARKER_HIT_PROXY_RADIUS, meaningfully larger than SWORD_LENGTH itself', () => {
+    mount({ active: true, hovered: false })
+    const sphere = proxyMeshEl().querySelector('spheregeometry')!
+    const [radius] = sphere.getAttribute('args')!.split(',').map(Number)
+    expect(radius).toBeCloseTo(BATTLE_MARKER_HIT_PROXY_RADIUS, 10)
+    // Relationship against SWORD_LENGTH, not a literal — a "forgiving" area exceeds even half the
+    // sword's own full pommel-to-tip length.
+    expect(radius).toBeGreaterThan(SWORD_LENGTH * 0.5)
+  })
+
+  it('sits OUTSIDE the spinning group — is a sibling, not a descendant of <group ref={groupRef}>', () => {
+    mount({ active: true, hovered: false })
+    const spinningGroup = container.querySelector('group')!
+    expect(spinningGroup.contains(proxyMeshEl())).toBe(false)
+  })
+
+  it('its own transform is unaffected by the useFrame callback that spins the swords — only groupRef/haloMatRef are ever written', () => {
+    mount({ active: true, hovered: false })
+    const groupRotation = primedGroupRotation()
+    const proxyRotation = { y: 0 }
+    Object.assign(proxyMeshEl(), { rotation: proxyRotation })
+    expect(capturedFrameCallback).not.toBeNull()
+
+    capturedFrameCallback!(undefined, 0.5)
+
+    expect(groupRotation.y).toBeCloseTo(BATTLE_MARKER_SPIN_RAD_PER_SEC * 0.5, 12)
+    expect(proxyRotation.y).toBe(0) // never touched by the callback
   })
 })

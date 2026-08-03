@@ -45,12 +45,39 @@
  * boost inside the same per-frame pulse write (still a ref mutation, not React state — reading the
  * `hovered` prop inside `useFrame` is fine and does not violate the "no per-frame state" rule; the
  * rule is about never calling a setter there, not about never reading a prop there). The emissive
- * COLOR never changes with hover, only intensities. This file uses NO `transparent` and NO
- * `alphaTest` anywhere — doc 08 §5.3 measured that combination as discarding every fragment once
- * opacity drops below the `alphaTest` threshold, making a marker fully INVISIBLE, not merely
- * faint, in a previous iteration. The "glow" here is achieved purely through elevated `emissive`/
- * `emissiveIntensity` on ordinary OPAQUE materials, which sidesteps that hazard entirely rather
- * than navigating around it.
+ * COLOR never changes with hover, only intensities. Every VISIBLE material here (blades, fittings,
+ * grip, halo) uses NO `transparent` and NO `alphaTest` — doc 08 §5.3 measured that combination as
+ * discarding every fragment once opacity drops below the `alphaTest` threshold, making a marker
+ * fully INVISIBLE, not merely faint, in a previous iteration. The "glow" here is achieved purely
+ * through elevated `emissive`/`emissiveIntensity` on ordinary OPAQUE materials, which sidesteps
+ * that hazard entirely rather than navigating around it.
+ *
+ * ── the hit proxy: a sibling of the spinning group, not a child of it ──────────────────────────
+ * [NEW, iteration8 second pass] The maintainer's follow-up: "Make the general area around the
+ * swords clickable to open the combat ui — not just exactly the asset (it's hard to click while
+ * rotating)." Before this, the pickable surface was exactly the union of the ten thin sword-part
+ * meshes, which also spin — a moving, thin target. `battleMarkerGeometry.ts`'s
+ * `BATTLE_MARKER_HIT_PROXY` (its header has the full derivation) is a single large sphere centered
+ * on the crossing point, rendered here as an invisible `<mesh>` that is a SIBLING of `<group
+ * ref={groupRef}>` — both returned from a top-level `<>...</>` — rather than a child of it. Two
+ * reasons, not one: (1) even though a sphere's own SHAPE is rotationally invariant (nesting it in
+ * the spin would not have visually moved it), a sibling placement means the `useFrame` callback
+ * above — which writes exactly `groupRef.current.rotation.y` and `haloMatRef.current.emissiveIntensity`,
+ * nothing else — structurally cannot touch the proxy at all, which is what makes "the proxy does
+ * not rotate" a provable, not merely coincidental, property; (2) it keeps this component's render
+ * output legible as "two independent things: the animated icon, and a static click target," matching
+ * how `BattleAreaMarker.tsx` already treats the marker as one hit-testable subtree under its own
+ * `onPointerDown`/`onClick` — a hit anywhere in either child (a sword mesh OR the proxy) bubbles to
+ * that ancestor's handlers exactly the same way, so no interaction/click-handling code is added
+ * HERE (this component still owns no store, no hook beyond `useFrame`, and no `onClick` of its
+ * own — the "dumb renderer" contract is unchanged; the proxy is rendered geometry, not new
+ * interaction logic). Material: `meshBasicMaterial` with `transparent`/`opacity: 0` and
+ * `depthWrite={false}`, deliberately NO `alphaTest` — the exact recipe
+ * `src/hud/combat/CombatSkirmishClickTargets.tsx` already uses and documents (doc 08 §5.3):
+ * `Mesh.raycast()` gates only on `object.visible` (left at its default `true`) and `material.side`,
+ * never on `opacity`/`transparent`/`alphaTest`, so an `opacity: 0` mesh stays exactly as pickable
+ * as an opaque one. Gated by the SAME `if (!active) return null` as everything else in this
+ * component, so an inactive area never leaves behind an invisible click target either.
  */
 import { useRef } from 'react'
 import * as THREE from 'three'
@@ -65,6 +92,7 @@ import {
   BATTLE_MARKER_FITTING_REST_EMISSIVE_INTENSITY,
   BATTLE_MARKER_GRIP_COLOR,
   BATTLE_MARKER_HALO,
+  BATTLE_MARKER_HIT_PROXY,
   BATTLE_MARKER_HALO_COLOR,
   BATTLE_MARKER_HALO_HOVER_BOOST,
   BATTLE_MARKER_HALO_PULSE_AMPLITUDE,
@@ -198,21 +226,31 @@ export function BattleMarkerToken({ active, hovered }: BattleMarkerTokenProps) {
     : BATTLE_MARKER_FITTING_REST_EMISSIVE_INTENSITY
 
   return (
-    <group ref={groupRef}>
-      {BATTLE_MARKER_SWORDS.map((sword, i) => (
-        <SwordMesh key={`sword-${i}`} sword={sword} bladeIntensity={bladeIntensity} fittingIntensity={fittingIntensity} />
-      ))}
-      <mesh position={tuple(BATTLE_MARKER_HALO.position)} rotation={tuple(BATTLE_MARKER_HALO.rotation)}>
-        <torusGeometry args={tuple(BATTLE_MARKER_HALO.args) as [number, number, number, number]} />
-        <meshStandardMaterial
-          ref={haloMatRef}
-          color={BATTLE_MARKER_HALO_COLOR}
-          emissive={BATTLE_MARKER_HALO_COLOR}
-          emissiveIntensity={BATTLE_MARKER_HALO_PULSE_BASE_INTENSITY}
-          roughness={0.3}
-          metalness={0.2}
-        />
+    <>
+      <group ref={groupRef}>
+        {BATTLE_MARKER_SWORDS.map((sword, i) => (
+          <SwordMesh key={`sword-${i}`} sword={sword} bladeIntensity={bladeIntensity} fittingIntensity={fittingIntensity} />
+        ))}
+        <mesh position={tuple(BATTLE_MARKER_HALO.position)} rotation={tuple(BATTLE_MARKER_HALO.rotation)}>
+          <torusGeometry args={tuple(BATTLE_MARKER_HALO.args) as [number, number, number, number]} />
+          <meshStandardMaterial
+            ref={haloMatRef}
+            color={BATTLE_MARKER_HALO_COLOR}
+            emissive={BATTLE_MARKER_HALO_COLOR}
+            emissiveIntensity={BATTLE_MARKER_HALO_PULSE_BASE_INTENSITY}
+            roughness={0.3}
+            metalness={0.2}
+          />
+        </mesh>
+      </group>
+      {/* The hit proxy — a SIBLING of the spinning group above, not a child of it (see file
+          header, "the hit proxy: a sibling of the spinning group, not a child of it"). Invisible
+          but pickable: `transparent`/`opacity: 0`, no `alphaTest`, `depthWrite={false}` so it
+          can't occlude anything — the exact recipe `CombatSkirmishClickTargets.tsx` uses. */}
+      <mesh position={tuple(BATTLE_MARKER_HIT_PROXY.position)}>
+        <sphereGeometry args={tuple(BATTLE_MARKER_HIT_PROXY.args) as [number, number, number]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
-    </group>
+    </>
   )
 }
