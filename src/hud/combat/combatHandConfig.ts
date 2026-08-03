@@ -30,12 +30,77 @@ import type { HandLayoutConfig } from '../common/handLayout'
  */
 export const COMBAT_HAND_MAX_WIDTH_VW_FRACTION = 0.22
 
-/** Derives one side's rest-fan pixel budget from the current viewport width — same seam as
- *  `handMaxFanWidthPx`, kept local here (not added to `handLayout.ts`, which stays untouched) since
- *  it is combat's own proportion, not a shared one. Pure so it is unit-testable without touching
- *  `window`. */
+/**
+ * > **CORRECTION (this task — a live 900×700 check found both fans overlapping
+ * > `.hud-combat__commands`, the confirm/pass/status panel).** `COMBAT_HAND_MAX_WIDTH_VW_FRACTION`
+ * > alone is a straight fraction of viewport width, so it shrinks in lockstep with the viewport —
+ * > but `.hud-combat__commands` (`CombatCommands.css`) does NOT: it is a `nowrap` status sentence at
+ * > a fixed font-size, sized `min-width: 260px` and up from there, so its pixel footprint stays
+ * > roughly constant regardless of viewport width. At a wide viewport (1600px, confirmed fine live)
+ * > that roughly-constant panel is a small share of the screen and the vw-fraction fans never reach
+ * > it. At a narrow one (900px) the SAME panel is a much bigger share of the screen, and the
+ * > vw-fraction fans — while individually narrower in absolute pixels than at 1600px — still reach
+ * > far enough toward centre to cross into it. `combatHandMaxFanWidthPx` below now also caps the fan
+ * > against a fixed centre reserve, never widening it past what `COMBAT_HAND_MAX_WIDTH_VW_FRACTION`
+ * > already allowed — see that function's own comment for the full reasoning and its limits.
+ */
+const COMBAT_COMMANDS_CENTER_RESERVE_PX = 480
+
+/** Mirrors `.hud-combat-hands`'s own horizontal padding (`CombatHands.css`'s `padding: 0 24px
+ *  12px`) — the fixed inset between the viewport edge and a hand cluster's own box, which (with the
+ *  fan span and one card width) determines how close to centre a cluster's own outer, centre-facing
+ *  edge can reach. Hand-mirrored, not imported, the same discipline `CombatViewport.css`'s own
+ *  header uses for `COMBAT_BATTLEFIELD_MIN_H_PX` — this file does not own `CombatHands.css` well
+ *  enough to import a number out of it, so it copies the literal with a pointer back here. */
+const COMBAT_HANDS_EDGE_PADDING_PX = 24
+
+/** Mirrors `COMBAT_HAND_CONFIG.cardWidth` below, pulled out to its own constant: the object literal
+ *  builds `maxFanWidthPx` by calling `combatHandMaxFanWidthPx`, which (below) needs this value
+ *  BEFORE `COMBAT_HAND_CONFIG` exists — reading `COMBAT_HAND_CONFIG.cardWidth` from inside that
+ *  function would be a circular read (a TDZ crash), not a cyclic-but-safe one. */
+const COMBAT_HAND_CARD_WIDTH_PX = 120
+
+/** Small fixed buffer past the exact computed boundary, so a cluster's edge and the reserved zone
+ *  never land flush on the same pixel. */
+const COMBAT_HANDS_CENTER_CLEARANCE_MARGIN_PX = 12
+
+/**
+ * Derives one side's rest-fan pixel budget from the current viewport width — same seam as
+ * `handMaxFanWidthPx`, kept local here (not added to `handLayout.ts`, which stays untouched) since
+ * it is combat's own proportion, not a shared one. Pure so it is unit-testable without touching
+ * `window`.
+ *
+ * Returns the SMALLER of two independent budgets:
+ *  1. The original straight vw fraction (`COMBAT_HAND_MAX_WIDTH_VW_FRACTION`).
+ *  2. `centerClearBudget`: the largest fan span that still leaves a cluster's own centre-facing edge
+ *     (`COMBAT_HANDS_EDGE_PADDING_PX` + fan span + one card width, `handContainerWidth`'s own
+ *     formula) clear of a `COMBAT_COMMANDS_CENTER_RESERVE_PX`-wide zone centred on the viewport,
+ *     with `COMBAT_HANDS_CENTER_CLEARANCE_MARGIN_PX` to spare.
+ *
+ * Because this is a MIN, it can only ever shrink the fan relative to the pre-fix behaviour, never
+ * widen it — a viewport where budget (1) already won (nothing was wrong there, e.g. the confirmed-OK
+ * 1600px case) renders byte-for-byte as before. `CombatHands.test.tsx` proves the geometric contract
+ * (a cluster's computed edge never crosses the reserve) for a spread of viewport widths and hand
+ * counts, using this function and `handContainerWidth` directly — the SAME arithmetic the component
+ * runs, not a re-derivation.
+ *
+ * What this does NOT prove: `COMBAT_COMMANDS_CENTER_RESERVE_PX` is a heuristic ceiling on
+ * `.hud-combat__commands`'s real rendered width, not a measurement of it — this file cannot read
+ * that panel's actual DOM box (no ref, no `ResizeObserver`; `CombatCommands.tsx`/`.css` are another
+ * milestone's files) and CSS alone does not bound a `nowrap` shrink-to-fit box tightly. An
+ * arbitrarily long status sentence could still in principle out-grow the reserve. Closing that gap
+ * for good would mean measuring the real panel and feeding its width back into this file — flagged
+ * here, not attempted, since it is a cross-component change this task's file ownership does not
+ * cover.
+ */
 export function combatHandMaxFanWidthPx(viewportWidth: number): number {
-  return viewportWidth * COMBAT_HAND_MAX_WIDTH_VW_FRACTION
+  const widthBudget = viewportWidth * COMBAT_HAND_MAX_WIDTH_VW_FRACTION
+  const centerClearBudget =
+    (viewportWidth - COMBAT_COMMANDS_CENTER_RESERVE_PX) / 2 -
+    COMBAT_HANDS_EDGE_PADDING_PX -
+    COMBAT_HAND_CARD_WIDTH_PX -
+    COMBAT_HANDS_CENTER_CLEARANCE_MARGIN_PX
+  return Math.max(Math.min(widthBudget, centerClearBudget), 0)
 }
 
 export const COMBAT_HAND_CONFIG: HandLayoutConfig = {
@@ -54,7 +119,7 @@ export const COMBAT_HAND_CONFIG: HandLayoutConfig = {
    * band 3 on enlarge — but 160 (≈247px tall, 1.6x the band) overshot that by much more than the mock
    * shows. This hand must be readable at rest, unlike the bottom bar's compact sliver.
    */
-  cardWidth: 120,
+  cardWidth: COMBAT_HAND_CARD_WIDTH_PX,
   /** `combatHandMaxFanWidthPx(1280)` — self-consistent with the live-width derivation above, the
    *  same discipline `DEFAULT_HAND_CONFIG`'s own comment describes for its 8vw value. The component
    *  always overrides this with the real viewport width, the same way `CardHand.tsx`'s

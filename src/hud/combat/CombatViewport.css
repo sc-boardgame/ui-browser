@@ -68,6 +68,27 @@
   height: 100%;
 }
 
+/* [This task — live check found the × dead AND invisible] `Modal.tsx` renders `.hud-modal__close`
+   BEFORE `.hud-modal__content` in the DOM, both as z-index:auto positioned children of the same
+   `.hud-modal.hud-combat-modal` stacking context (the base `.hud-modal__close` rule, Modal.css, sets
+   no z-index of its own). Per CSS's painting order, z-index:auto positioned siblings stack by TREE
+   ORDER, later wins — so `.hud-combat__band--header` (opaque, inside `.hud-modal__content`, which
+   comes later) paints straight over the close button, and `document.elementFromPoint` at the
+   button's own on-screen box returns the header, not the button: the × is neither visible nor
+   clickable. `CombatCommands.tsx`'s own header explicitly treats the × as a real, working dismiss
+   path ("the exact close path CombatViewport's ×/Escape already use") — so the honest fix is to
+   RESTORE that path, not delete it: give the button an explicit z-index above `.hud-combat__chrome`
+   (z-index: 1) so it paints (and therefore hit-tests) above the header and every other band, without
+   touching `Modal.css` — every OTHER `Modal` consumer (ResourceModal, ConfirmModal, the BuildOverlay
+   staging modal, …) never nests opaque z-index:auto content over the close corner the way this one
+   does, so they need no such override and keep the base rule untouched. Scoped to `.hud-combat-modal`
+   only. During a destination pick (`--picking`, §4 below) this is moot: that block still sets
+   `display: none` on the same selector, unconditionally hiding it regardless of this rule's
+   specificity. */
+.hud-combat-modal .hud-modal__close {
+  z-index: 2;
+}
+
 /* ---------------------------------------------------------------------------------------------
    2. The viewport root — full-bleed scene + chrome, stacked (doc 02 §1)
    --------------------------------------------------------------------------------------------- */

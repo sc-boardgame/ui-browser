@@ -41,10 +41,10 @@ import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
 import { cardBackArtFromHeroArt } from '../../state/cardBackArt'
 import { playerColor } from '../../state/palette'
-import { computeHandLayout, handRestStep } from '../common/handLayout'
+import { computeHandLayout, handContainerWidth, handRestStep } from '../common/handLayout'
 import { PopLayerProvider } from '../common/PopLayer'
 import { CombatDragContext } from './combatDragApi'
-import { COMBAT_HAND_CONFIG, combatHandMaxFanWidthPx } from './combatHandConfig'
+import { COMBAT_HAND_CONFIG, COMBAT_HAND_MAX_WIDTH_VW_FRACTION, combatHandMaxFanWidthPx } from './combatHandConfig'
 import { CombatHands } from './CombatHands'
 import type { CombatState } from './combatTypes'
 import type { CombatPendingDecision } from '../../state/combatTypes'
@@ -280,6 +280,85 @@ describe('CombatHands — enlarging grows UPWARD into free space, never off the 
     // edge a naive centered-on-preview placement would have produced instead.
     expect(top).toBe(12)
     expect(top).toBeLessThan(window.innerHeight * 0.3)
+  })
+})
+
+describe('CombatHands — a fan never crosses into the centre commands reserve (this task)', () => {
+  // Mirrors the fixed literals `combatHandMaxFanWidthPx` (`combatHandConfig.ts`) reasons about and
+  // `CombatHands.css`/`CombatHands.tsx` actually use: the cluster's own horizontal padding, and one
+  // card's width — see this file's own header/`combatHandMaxFanWidthPx`'s doc comment for why a
+  // cluster's centre-facing edge sits at exactly `EDGE_PADDING_PX + handContainerWidth(count, cfg)`
+  // pixels in from the viewport edge.
+  const EDGE_PADDING_PX = 24
+  const CENTER_RESERVE_PX = 480 // COMBAT_COMMANDS_CENTER_RESERVE_PX, mirrored (not exported)
+  const originalInnerWidth = window.innerWidth
+
+  afterEach(() => {
+    Object.defineProperty(window, 'innerWidth', { value: originalInnerWidth, configurable: true })
+  })
+
+  /** The cluster's outer, centre-facing edge, measured from the viewport's own centre — i.e. how
+   *  close to the middle of the screen this side's fan actually reaches, using the REAL
+   *  `handContainerWidth` the component renders with (not a re-derivation of the fan maths). */
+  function clusterReachFromCenter(viewportWidth: number, count: number): number {
+    const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(viewportWidth) }
+    const containerWidth = handContainerWidth(count, cfg)
+    const edgeFromViewportEdge = EDGE_PADDING_PX + containerWidth
+    return viewportWidth / 2 - edgeFromViewportEdge
+  }
+
+  it.each([
+    // [viewportWidth, handCount]
+    [900, 0],
+    [900, 1],
+    [900, 2],
+    [900, 3],
+    [900, 5],
+    [900, 8],
+    [1024, 3],
+    [1024, 7],
+    [1280, 5],
+    [1414, 5], // the formula's own crossover point (`combatHandMaxFanWidthPx`'s doc comment) — both
+    // budgets are close to equal right around here, so it is the tightest case to prove clear.
+    [1600, 5],
+    [1920, 10],
+  ])('viewport %ipx, %i cards: a cluster edge stays clear of the reserve, with margin', (viewportWidth, count) => {
+    const reachFromCenter = clusterReachFromCenter(viewportWidth, count)
+    // Positive means the cluster's own edge is still short of the viewport's centre; comparing
+    // against half the reserve proves it never enters `.hud-combat__commands`'s own reserved zone.
+    expect(reachFromCenter).toBeGreaterThanOrEqual(CENTER_RESERVE_PX / 2)
+  })
+
+  it('caps the fan at 900px (narrow — the reported live defect) below the un-capped vw fraction', () => {
+    const uncappedBudget = 900 * COMBAT_HAND_MAX_WIDTH_VW_FRACTION
+    expect(combatHandMaxFanWidthPx(900)).toBeLessThan(uncappedBudget)
+  })
+
+  it('leaves 1600px (wide — confirmed fine live) exactly as the straight vw fraction, unchanged', () => {
+    const uncappedBudget = 1600 * COMBAT_HAND_MAX_WIDTH_VW_FRACTION
+    expect(combatHandMaxFanWidthPx(1600)).toBe(uncappedBudget)
+  })
+
+  it('never goes negative at an absurdly narrow width', () => {
+    expect(combatHandMaxFanWidthPx(200)).toBe(0)
+  })
+
+  it('rendered at 900×700 (the live repro): both clusters stay clear of a 480px centre reserve', () => {
+    // A count large enough that `handRestStep`'s width budget — not the per-card overlap floor —
+    // is the binding constraint, the same shape the live 900×700 repro hit.
+    useCombatStore.setState(battle({ hands: { viewer: [V1, V2, V3], opponentCount: 6 } }))
+    Object.defineProperty(window, 'innerWidth', { value: 900, configurable: true })
+    mount()
+    const viewerCluster = document.querySelector('.hud-combat-hands__cluster--viewer') as HTMLElement
+    const opponentCluster = document.querySelector('.hud-combat-hands__cluster--opponent') as HTMLElement
+    expect(viewerCluster).not.toBeNull()
+    expect(opponentCluster).not.toBeNull()
+    // `style.width` is the exact `handContainerWidth(...)` the component computed and rendered —
+    // reading it back proves the ACTUAL DOM output, not just the pure function in isolation.
+    const viewerWidth = parseFloat(viewerCluster.style.width)
+    const opponentWidth = parseFloat(opponentCluster.style.width)
+    expect(900 / 2 - (EDGE_PADDING_PX + viewerWidth)).toBeGreaterThanOrEqual(CENTER_RESERVE_PX / 2)
+    expect(900 / 2 - (EDGE_PADDING_PX + opponentWidth)).toBeGreaterThanOrEqual(CENTER_RESERVE_PX / 2)
   })
 })
 

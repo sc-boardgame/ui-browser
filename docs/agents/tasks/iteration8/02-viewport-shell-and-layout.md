@@ -172,7 +172,18 @@ Three notes on this choice:
 `SetupStaging`'s no-op), wired to the same `closeCombat` as the back button — so the header's back
 button and the modal's `×` are the same action, not two.
 
----
+> **CORRECTION (later task — a live browser check, not this doc's own author, found the ×
+> non-functional).** "Real close, wired to `closeCombat`" was true of the `onClick` handler but not
+> of hit-testing: `Modal.tsx` renders `.hud-modal__close` BEFORE `.hud-modal__content` as z-index:auto
+> siblings of the same `.hud-modal.hud-combat-modal` stacking context, and CSS paints z-index:auto
+> siblings in tree order (later wins) — so band 1's own opaque header, nested inside
+> `.hud-modal__content`, painted straight over the × corner. `getBoundingClientRect()` returned a
+> real, on-screen box; `document.elementFromPoint()` at that exact box returned the header, not the
+> button, so every click on it hit the header instead. The back button (§4 below) was, in practice,
+> the ONLY working way to close the combat viewport short of Escape. Fixed in
+> `CombatViewport.css` (`.hud-combat-modal .hud-modal__close { z-index: 2; }`, scoped to the combat
+> modal only — the base `Modal.css` rule, and every other `Modal` consumer, is untouched). This
+> section's claim is correct again as of that fix.
 
 ## 4. Band 1 — the header
 
