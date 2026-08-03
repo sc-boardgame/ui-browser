@@ -40,10 +40,25 @@
  *        → the viewport HIDES — `visibility: hidden` + `pointer-events: none`, and
  *          `combatStore.open` stays TRUE throughout (see below; this is the whole design)
  *        → scene/map/RetreatDestinationMarkers.tsx        every offered area lights up, clickable
- *        → liveGestures.submitRetreatDestination(planet, area)   ends the pick; viewport returns
- *        → submitCombatCandidates → submitAndReport's `Retreat` interception  (still unchanged)
+ *        → liveGestures.submitRetreatClick(planet, area)   ends the pick; viewport returns
+ *        → exactly one candidate for this destination? ⇒ submitted DIRECTLY (see below)
+ *        →                            otherwise         ⇒ submitAndReport's `Retreat` interception
  *        → live/hud/RetreatPicker.tsx                     ⭐ STILL THE SHIPPED PICKER, REUSED
  * ```
+ *
+ * ## ⚠⚠⚠ SECOND CORRECTION (this task) — the click is now the WHOLE answer, when it can be
+ *
+ * The maintainer, on the flow above: *"clicking that area should be enough — the units should
+ * automatically be moved to that area then."* `liveGestures.submitRetreatClick`'s own header
+ * carries the full derivation off `LegalCommandGenerator.legalRetreats:1538-1587` and
+ * `PendingBattleDecision.Retreat` (`engine/state/PendingBattleDecision.java:116-127`); the short
+ * version: a `BTL-BG-290` full mandatory retreat has exactly one legal unit combination per
+ * destination, so the click already names every retreating unit and reaches the wire with no
+ * second step at all. A `BTL-BG-260` excess-only retreat can have several same-size combinations
+ * with no "largest" one to prefer — a real choice, and it still reaches `RetreatPicker`, unchanged.
+ * **This component itself needed no code for that split** — arming the pick and showing Cancel is
+ * still the whole of its job; the split lives entirely in `liveGestures.ts`, one layer down, which
+ * is why the hint text below no longer promises a WHICH-UNITS step that may not happen.
  *
  * **`CombatRetreatPickBar` (below) is the second half of this component**, and it exists because
  * the first half is invisible while the pick runs: it is the "click a highlighted area / Cancel"
@@ -167,8 +182,7 @@ export function CombatRetreatPrompt() {
         Choose where to retreat
       </button>
       <p className="hud-combat-retreat__hint">
-        The board opens so you can click a destination, then choose which units go. Retreating ends
-        the battle.
+        The board opens so you can click where to retreat. Retreating ends the battle.
       </p>
     </div>
   )

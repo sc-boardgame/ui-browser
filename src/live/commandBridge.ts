@@ -2044,3 +2044,72 @@ export function matchRetreatDestinations(legal: readonly Command[]): GestureMatc
   }
   return match([...byDest.values()])
 }
+
+// ── Combat step 9: is a destination's retreat UNAMBIGUOUS? (this task) ─────────────────────────
+//
+// APPEND-ONLY section, per this file's standing rule. No new imports: `Retreat`, `UnitId`,
+// `ProjectionIndex` and `idKey` are already named by this file's own top import block
+// (`matchRetreatDrop` above uses all four).
+//
+// **The maintainer's ask:** *"clicking that area should be enough — the units should automatically
+// be moved to that area."* `matchRetreatDrop`/`matchRetreatDestinations` already answer WHERE, but
+// both of them COLLAPSE by `(route, destAreaIndex)` and keep only the FIRST unit combination they
+// see — exactly right for lighting up one decal per destination, and exactly wrong for this
+// question, because the collapse is what throws away the one bit this function needs: whether more
+// than one combination survived the filter for that destination at all.
+//
+// **Re-measured against `LegalCommandGenerator.legalRetreats` (`:1538-1587`).** It tries
+// `combinations(ownUnits, pending.requiredCount()) × destinations` (`:1554,1579-1587`), and
+// `PendingBattleDecision.Retreat`'s own doc comment (`state/PendingBattleDecision.java:116-127`)
+// names two shapes for `requiredCount`:
+//  - **`BTL-BG-290`'s full mandatory retreat** (`BOTH_SURVIVE`) and its `ATTACKER_WINS_BY_
+//    DEFENDER_ASSIST` twin — `requiredCount` **equals** `ownUnits.size()`. `combinations(n, n)` has
+//    exactly ONE member (`LegalCommandGenerator.combinations:1629-1646` — `k === items.size()`
+//    forces the single all-of-them subset), so **exactly one** raw candidate survives per
+//    destination: literally every retreating unit, retreating there. Unambiguous, by construction.
+//  - **`BTL-BG-260`'s excess-only retreat** (`ATTACKER_WINS`, `BattleDecider.requiredRetreatCount:
+//    2289-2300`) — `requiredCount` is `retreatingSurvivorCount - limit`, which can be, and often is,
+//    LESS than `ownUnits.size()`. `combinations(n, k)` with `k < n` has `C(n,k)` members, which is
+//    greater than one for any `0 < k < n` — a real WHICH-UNITS choice remains (the attacker's own
+//    pick of which excess units go home), and every surviving combination is the SAME size, so
+//    there is no "largest" one to prefer. This is exactly the case `live/hud/RetreatPicker.tsx`
+//    exists to answer, and it is why a full-set candidate does **not always exist** — reported here
+//    rather than papered over with an invented compound submission.
+//
+// So the question this function answers — "how many raw candidates survive for this destination" —
+// is the one honest way to tell the two shapes apart from the client: `1` means the click already
+// names every retreating unit and can be submitted verbatim; anything else (`0`, or `>1` from
+// either a genuine route ambiguity or a genuine unit ambiguity) means the existing shipped flow —
+// chooser and/or `RetreatPicker` — still has real work to do, unchanged.
+
+/**
+ * Every legal `Retreat` landing on this EXACT `(route, destAreaIndex)` pair — **UNCOLLAPSED**,
+ * unlike `matchRetreatDrop`'s own `byDest` map (`:279-283`), because the caller's whole job is to
+ * count how many survive, not to pick a representative. Same predicate as `matchRetreatDrop`
+ * (`:262-273`), reproduced rather than shared for the same reason `matchRetreatDestinations`
+ * reproduces its collapse key instead of calling into it: that function's return type collapses by
+ * design, and this one must not.
+ */
+export function retreatDestinationCandidates(
+  legal: readonly Command[],
+  index: ProjectionIndex,
+  gesture: {
+    draggedUnit: UnitId | undefined
+    sourceUiPlanetId: string | undefined
+    toUiPlanetId: string
+    toAreaIndex: number
+  },
+): Retreat[] {
+  const draggedKey = gesture.draggedUnit ? idKey(gesture.draggedUnit) : undefined
+  return legal.filter((c): c is Retreat => {
+    if (c['@type'] !== 'Retreat') return false
+    if (c.destAreaIndex !== gesture.toAreaIndex) return false
+    if (draggedKey !== undefined && !c.units.some((u) => idKey(u) === draggedKey)) return false
+    if (c.route === null || c.route === undefined) {
+      return (
+        gesture.sourceUiPlanetId !== undefined && gesture.sourceUiPlanetId === gesture.toUiPlanetId
+      )
+    }
+    return routeTouchesPlanet(index, c.route, gesture.toUiPlanetId)
+  })
+}

@@ -37,7 +37,7 @@ vi.mock('../../live/liveGestures', async (importOriginal) => {
   return { ...actual, handleSetupAreaClick: vi.fn(() => false) }
 })
 
-import type { Command, PlayerView as WirePlayerView, UnitId } from 'sc-console/core'
+import type { Command, PlayerView as WirePlayerView, SubmitResult, UnitId } from 'sc-console/core'
 import {
   beginRetreatDestinationPick,
   endRetreatDestinationPick,
@@ -49,6 +49,7 @@ import { useLiveStore } from '../../live/liveStore'
 import { useLiveToastStore } from '../../live/hud/liveToasts'
 import { useChooserStore } from '../../live/hud/chooserStore'
 import { useRetreatPickerStore } from '../../live/hud/retreatPickerStore'
+import { setLiveSession } from '../../live/sessionRegistry'
 import type { ProjectionIndex } from '../../live/projection/projectView'
 import { PLANET_ID_MAPPING } from '../../live/projection/planetIdMap'
 import { planetId, type PlanetId } from '../../engine/types'
@@ -83,6 +84,17 @@ const R_M1_AREA1 = retreat([MARINE_1], null, 1)
 const R_M0_AREA3 = retreat([MARINE_0], null, 3)
 const R_M1_AREA3 = retreat([MARINE_1], null, 3)
 const ALL_RETREATS = [R_M0_AREA1, R_M1_AREA1, R_M0_AREA3, R_M1_AREA3]
+
+// A `BTL-BG-290` full mandatory retreat, this task's own fixture: BOTH of the defender's units must
+// retreat, so `combinations(ownUnits, requiredCount)` — `LegalCommandGenerator.combinations:1629-
+// 1646` with `k === n` — has exactly ONE member. Area 1 is reachable no other way, so this is the
+// unambiguous case `submitRetreatClick` submits directly.
+const R_BOTH_AREA1 = retreat([MARINE_0, MARINE_1], null, 1)
+
+function recordingSession(result: SubmitResult = { ok: true, events: [] } as SubmitResult) {
+  const submit = vi.fn(async (_cmd: Command | Record<string, unknown>) => result)
+  return { session: { submit } as never, submit }
+}
 
 /** A wire view whose TOP frame is a `BattleFrame` on tarsonis area 0 — what `battlePresence` reads
  *  to learn the SOURCE planet a same-planet retreat is measured against. `battle: false` drops it
@@ -169,6 +181,7 @@ function reset(): void {
   useLiveToastStore.setState({ toasts: [] })
   useChooserStore.getState().close()
   useRetreatPickerStore.getState().close()
+  setLiveSession(null)
   vi.mocked(handleSetupAreaClick).mockClear()
 }
 
@@ -295,6 +308,50 @@ describe('the click: the SERVER’S OWN command, and the shipped picker', () => 
 
     expect(useRetreatPickerStore.getState().pending).toBe(null)
     expect(useLiveToastStore.getState().toasts.length).toBe(1)
+  })
+})
+
+describe('the click submits DIRECTLY when the destination is unambiguous (this task)', () => {
+  it('exactly one raw candidate ⇒ the wire, by identity — no chooser, no picker', async () => {
+    const { session, submit } = recordingSession()
+    setLiveSession(session)
+    goLive([R_BOTH_AREA1])
+    act(() => beginRetreatDestinationPick())
+    mount()
+
+    const decal = decals()[0]!
+    await act(async () => {
+      decal.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    // Selected from `legal` by identity, never constructed — `toBe`, not `toEqual`.
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(R_BOTH_AREA1)
+    // Neither shared surface was touched.
+    expect(useChooserStore.getState().request).toBe(null)
+    expect(useRetreatPickerStore.getState().pending).toBe(null)
+    // The pick still ends and the board still goes dark, exactly as the ambiguous path does.
+    expect(retreatDestinationPickActive()).toBe(false)
+    expect(container.innerHTML).toBe('')
+  })
+
+  it('two combinations for the same destination ⇒ still the picker, unchanged — the escape hatch', () => {
+    // `ALL_RETREATS` is deliberately AMBIGUOUS: area 3 is reachable by two different one-marine
+    // combinations (`BTL-BG-260`'s excess-only retreat), so a full-set candidate does not exist and
+    // this must still hand off to the shipped picker rather than guess.
+    const { session, submit } = recordingSession()
+    setLiveSession(session)
+    goLive(ALL_RETREATS)
+    act(() => beginRetreatDestinationPick())
+    mount()
+
+    const area3 = decals()[decalAreaIndexes().indexOf(3)]!
+    act(() => area3.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useRetreatPickerStore.getState().pending).toBe(R_M0_AREA3)
   })
 })
 

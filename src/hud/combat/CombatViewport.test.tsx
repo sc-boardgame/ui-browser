@@ -801,7 +801,7 @@ describe('CombatViewport — the retreat handoff stays INSIDE the viewport (R.1)
   })
 
   it('⚠ THE LATCH SURVIVES THE RETREAT: answering it concludes the battle and the viewport stays up', () => {
-    const submit = vi.fn(async () => ({ ok: true, events: [] }))
+    const submit = vi.fn(async (_cmd: unknown) => ({ ok: true, events: [] }))
     setLiveSession({ submit } as never)
     seedLiveBattle()
     act(() => {
@@ -811,15 +811,19 @@ describe('CombatViewport — the retreat handoff stays INSIDE the viewport (R.1)
 
     // 1. The player answers his retreat. ⚠ CORRECTION (this task): the button now opens the BOARD
     //    rather than a chooser — so the viewport HIDES (it does not close: `open` stays `true`,
-    //    asserted here because everything below depends on it), the destination is clicked on the
-    //    map, and the hand-off then reaches the shipped picker exactly as before. Nothing has been
-    //    sent yet and the viewport is back.
+    //    asserted here because everything below depends on it), and the destination is clicked on
+    //    the map. `R1_RETREAT` names its single unit alone, so `combinations(ownUnits,
+    //    requiredCount)` has exactly one member (`BTL-BG-290`'s full mandatory retreat) and the
+    //    click reaches the wire DIRECTLY (⚠⚠⚠ SECOND CORRECTION, this task) — never the picker.
+    //    The viewport is back either way, which is what the rest of this test depends on.
     const btn = document.querySelector<HTMLButtonElement>('.hud-combat-retreat__btn')!
     act(() => btn.click())
     expect(viewportHidden()).toBe(true)
     expect(useCombatStore.getState().open).toBe(true) // ← hidden, NEVER closed
     act(() => r1Decal(2)!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
-    expect(useRetreatPickerStore.getState().pending).toBe(R1_RETREAT)
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(R1_RETREAT) // selected from `legal`, never constructed
+    expect(useRetreatPickerStore.getState().pending).toBe(null) // no ambiguity ⇒ no picker hop
     expect(viewportHidden()).toBe(false)
     expect(useCombatStore.getState().open).toBe(true)
     expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
@@ -958,15 +962,19 @@ describe('CombatViewport — destination pick: HIDDEN, never CLOSED (this task)'
   })
 
   it('the viewport comes back the moment the destination is clicked, still open the whole time', () => {
-    setLiveSession({ submit: vi.fn(async () => ({ ok: true, events: [] })) } as never)
+    const submit = vi.fn(async (_cmd: unknown) => ({ ok: true, events: [] }))
+    setLiveSession({ submit } as never)
     armedPick()
     act(() => r1Decal(2)!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
 
     expect(viewportHidden()).toBe(false)
     expect(useCombatStore.getState().open).toBe(true)
     expect(document.querySelector('.hud-combat__retreat-pick')).toBeNull()
-    // Handed to the SHIPPED picker, by identity — `RetreatPicker` is not touched by this task.
-    expect(useRetreatPickerStore.getState().pending).toBe(R1_RETREAT)
+    // `R1_RETREAT` names its one unit alone — the unambiguous case (⚠⚠⚠ SECOND CORRECTION, this
+    // task) — so the click reaches the wire DIRECTLY, by identity, and never touches the picker.
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(R1_RETREAT)
+    expect(useRetreatPickerStore.getState().pending).toBe(null)
   })
 
   it('CANCEL returns to the viewport with nothing submitted', () => {

@@ -3077,3 +3077,87 @@ export function submitRetreatDestination(uiPlanetId: string, areaIndex: number):
     reportCombatMiss('that area is no longer a legal retreat destination — nothing was sent'),
   )
 }
+
+// ── Combat step 9: the destination click SUBMITS, when it can (this task) ──────────────────────
+//
+// APPEND-ONLY section, per this file's standing rule. Own import block immediately below; nothing
+// above this line touched — in particular NOT `submitRetreatDestination` (R.2, immediately above),
+// which stays exactly as built and becomes this section's own fallback, called verbatim rather
+// than reimplemented (the same "leave the superseded path in place, point the UI at something
+// new" shape R.2's own header used for `submitCombatRetreat`).
+//
+// ## THIRD CORRECTION — the picker hop was over-built for the ordinary case
+//
+// The maintainer, on R.2 as shipped: *"clicking the area where to retreat all units to — however
+// … clicking that area should be enough — the units should automatically be moved to that area
+// then."* R.2 delivered the WHERE as a map click, which the maintainer keeps, but it still hands
+// EVERY click to `live/hud/RetreatPicker.tsx` for a second, WHICH-UNITS step — even on the
+// destinations where there is only ever one possible answer to that second question.
+//
+// **Re-measured against `LegalCommandGenerator.legalRetreats` (`:1538-1587`), the same source the
+// R.1/R.2 CORRECTIONS already cite.** It tries `combinations(ownUnits, pending.requiredCount()) ×
+// destinations` (`:1554,1579-1587`). `PendingBattleDecision.Retreat`'s own doc comment
+// (`engine/state/PendingBattleDecision.java:116-127`) names the two shapes `requiredCount` takes:
+//
+//  - **`BTL-BG-290`'s full mandatory retreat** (`BOTH_SURVIVE`, and its `ATTACKER_WINS_BY_
+//    DEFENDER_ASSIST` twin) — `requiredCount` EQUALS `ownUnits.size()`. `combinations(n, n)`
+//    (`LegalCommandGenerator.combinations:1629-1646`) has exactly one member, so exactly ONE raw
+//    `Retreat` survives the filter for every destination it can reach: every unit that must
+//    retreat, retreating there. There is no second question — the picker hop was pure overhead on
+//    this path, every time.
+//  - **`BTL-BG-260`'s excess-only retreat** (`ATTACKER_WINS`,
+//    `BattleDecider.requiredRetreatCount:2289-2300` — `retreatingSurvivorCount - limit`, which is
+//    routinely LESS than `ownUnits.size()`) — `combinations(n, k)` with `k < n` has `C(n,k) > 1`
+//    members, all the SAME size, so there is no "largest" one to prefer and no way to auto-select
+//    "the" full set. This is a genuine, reachable game state (a printed area limit of 3 with 5
+//    surviving attackers is an ordinary battle, not an edge case), and it is exactly the choice
+//    `RetreatPicker` exists to answer. **A full-set candidate does not always exist, and this
+//    section does not invent one for it** — the maintainer's own escape hatch, taken.
+//
+// **What ties the two together, from the client:** `commandBridge.retreatDestinationCandidates`
+// (this task) returns the RAW, uncollapsed survivors for one exact destination — unlike
+// `matchRetreatDrop`'s own collapse, which keeps only the first and so cannot tell the two shapes
+// above apart. Exactly one raw survivor is the unambiguous case; anything else (zero, or more than
+// one — whether from a genuine unit choice or the same area being reachable two ways) falls
+// straight through to `submitRetreatDestination` immediately above, UNCHANGED, which already has
+// the honest toast, the chooser and the picker handoff this section has no reason to duplicate.
+import { retreatDestinationCandidates } from './commandBridge'
+
+/**
+ * The map click, as this task leaves it: submit immediately when the destination names every
+ * retreating unit unambiguously; otherwise defer to {@link submitRetreatDestination} (R.2, above),
+ * unchanged — the shared chooser for a genuine route ambiguity, `RetreatPicker` for a genuine
+ * WHICH-UNITS ambiguity. See this section's header for the full derivation of "unambiguously."
+ *
+ * Bypasses `submitAndReport`'s `Retreat` interception (`:187`) ON PURPOSE — the same reason
+ * `submitRetreatFromPicker` does (`:431`): that interception exists for the genuine WHICH-UNITS
+ * case, and by the time this branch runs there isn't one. `full[0]` is `legal`'s own object,
+ * never constructed — the whole point of {@link retreatDestinationCandidates}'s contract.
+ *
+ * Pick mode ends before the hand-off either way, same as `submitRetreatDestination` — the viewport
+ * is owed its return whether the answer is instant or still needs the picker.
+ */
+export function submitRetreatClick(uiPlanetId: string, areaIndex: number): void {
+  if (!liveModeActive()) return
+  const { legal, index, wireView } = useLiveStore.getState()
+  const presence = wireView ? battlePresence(wireView) : null
+  const full =
+    legal && index && presence
+      ? retreatDestinationCandidates(legal, index, {
+          draggedUnit: undefined,
+          sourceUiPlanetId: presence.uiPlanetId,
+          toUiPlanetId: uiPlanetId,
+          toAreaIndex: areaIndex,
+        })
+      : []
+
+  if (full.length === 1) {
+    endRetreatDestinationPick()
+    const session = getLiveSession()
+    if (!session) return
+    void submitDirect(session, full[0]!).then(reportOutcome)
+    return
+  }
+
+  submitRetreatDestination(uiPlanetId, areaIndex)
+}

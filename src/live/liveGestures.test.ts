@@ -5047,3 +5047,95 @@ describe('submitRetreatDestination — the click ends the pick and hands off (th
     expect(useRetreatPickerStore.getState().pending).toBe(null)
   })
 })
+
+// ── Combat step 9: the destination click SUBMITS, when it can (this task) ──────────────────────
+// APPEND-ONLY section — own import block, own describe block, nothing above this line touched
+// (including `submitRetreatDestination`'s own block immediately above, which this section's
+// fallback calls verbatim and which is still asserted exactly as before). Reuses the module-level
+// retreat fixtures above (`ALL_RETREATS`, `retreatCmd`, `RETREAT_UNIT_A`, `RETREAT_UNIT_B`).
+
+import { submitRetreatClick } from './liveGestures'
+
+// A `BTL-BG-290` full mandatory retreat: BOTH units must retreat, so
+// `combinations(ownUnits, requiredCount)` has exactly one member — the unambiguous case.
+const retreatBothToArea1 = retreatCmd([RETREAT_UNIT_A, RETREAT_UNIT_B], null, 1)
+
+describe('submitRetreatClick — the click alone is enough, when the destination is unambiguous (this task)', () => {
+  beforeEach(resetPickState)
+
+  it('exactly one raw candidate ⇒ straight to the wire, `toBe`-selected from `legal`', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle([retreatBothToArea1])
+    setLiveSession(session)
+    beginRetreatDestinationPick()
+
+    submitRetreatClick(RETREAT_UI_PLANET, 1)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(retreatBothToArea1)
+    // Neither shared surface was ever touched.
+    expect(useRetreatPickerStore.getState().pending).toBe(null)
+    expect(useChooserStore.getState().request).toBe(null)
+    // The pick still ends — the viewport is owed its return either way.
+    expect(retreatDestinationPickActive()).toBe(false)
+  })
+
+  it('more than one raw candidate ⇒ falls straight through to `submitRetreatDestination`, unchanged', () => {
+    // `ALL_RETREATS` is the deliberately ambiguous fixture (two one-marine combinations sharing
+    // each destination — `BTL-BG-260`'s excess-only retreat). A full-set candidate does not exist
+    // here, and this must still hand off to the shipped picker rather than guess.
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle(ALL_RETREATS)
+    setLiveSession(session)
+    beginRetreatDestinationPick()
+
+    submitRetreatClick(RETREAT_UI_PLANET, 3)
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useRetreatPickerStore.getState().pending).toBe(retreatAtoArea3)
+    expect(retreatDestinationPickActive()).toBe(false)
+  })
+
+  it('zero raw candidates ⇒ the same honest toast `submitRetreatDestination` already gives, and ends the pick', () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle(ALL_RETREATS)
+    setLiveSession(session)
+    beginRetreatDestinationPick()
+    useLiveStore.getState().setLegal([], 2, 'p1')
+
+    submitRetreatClick(RETREAT_UI_PLANET, 3)
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(retreatDestinationPickActive()).toBe(false)
+    expect(useLiveToastStore.getState().toasts.length).toBe(1)
+    expect(useLiveToastStore.getState().toasts[0]!.lines.join(' ')).toContain(
+      'no longer a legal retreat destination',
+    )
+  })
+
+  it('mutates NOTHING in combatStore, on the direct-submit path either — the reseed is still the only writer', async () => {
+    const { session } = recordingSession({ ok: true, events: [] })
+    seedBattle([retreatBothToArea1])
+    setLiveSession(session)
+    beginRetreatDestinationPick()
+    const before = useCombatStore.getState()
+
+    submitRetreatClick(RETREAT_UI_PLANET, 1)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(useCombatStore.getState()).toBe(before)
+  })
+
+  it('does nothing at all in mock mode (the entry-point gate)', () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle([retreatBothToArea1])
+    setLiveSession(session)
+    useConsoleStore.setState({ mapLive: false })
+    submitRetreatClick(RETREAT_UI_PLANET, 1)
+    expect(submit).not.toHaveBeenCalled()
+    expect(useRetreatPickerStore.getState().pending).toBe(null)
+  })
+})

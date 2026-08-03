@@ -49,6 +49,17 @@
  * `CombatRetreatPickBar` — the "click a highlighted area / Cancel" bar that stands in for the
  * prompt while the board is open — is this file's second subject, and CANCEL is the acceptance line
  * it exists for: back to the viewport, with nothing submitted.
+ *
+ * ## ⚠⚠⚠ SECOND CORRECTION (this task) — the picker hop is no longer unconditional
+ *
+ * The maintainer's verdict on THIS flow: *"clicking that area should be enough — the units should
+ * automatically be moved to that area then."* `R_BOTH_AREA1` below is the unambiguous fixture (a
+ * `BTL-BG-290` full mandatory retreat — every combination the same, because there is only one) and
+ * proves the click alone reaches `submit`, `toBe`-selected from `legal`, with neither `RetreatPicker`
+ * nor `CommandChooser` ever touched. `ALL_RETREATS`'s existing ambiguous fixture (two one-marine
+ * combinations sharing a destination — `BTL-BG-260`'s excess-only retreat) still reaches the picker,
+ * proving the escape hatch: a full-set candidate does not always exist, and this task does not
+ * invent one where it doesn't. See `liveGestures.submitRetreatClick`'s own header for the derivation.
  */
 import { act } from 'react'
 import type { ReactElement } from 'react'
@@ -105,6 +116,11 @@ const R_M1_AREA1 = retreat([MARINE_1], null, 1)
 const R_M0_AREA3 = retreat([MARINE_0], null, 3)
 const R_M1_AREA3 = retreat([MARINE_1], null, 3)
 const ALL_RETREATS = [R_M0_AREA1, R_M1_AREA1, R_M0_AREA3, R_M1_AREA3]
+
+// This task's own fixture: a `BTL-BG-290` full mandatory retreat — BOTH of the defender's units
+// must go, so `combinations(ownUnits, requiredCount)` has exactly one member and area 1 is
+// reachable no other way. `battle()`'s own `requiredCount: 2` matches this pair.
+const R_BOTH_AREA1 = retreat([MARINE_0, MARINE_1], null, 1)
 
 /**
  * A wire view the SHIPPED picker can read: `retreatUnitChoices` (`sc-console/core`'s
@@ -391,6 +407,38 @@ describe('R.1 — the retreat is answerable WITHOUT leaving the viewport', () =>
     // No chooser at all, and the pending command is referentially the first `legal` entry.
     expect(useChooserStore.getState().request).toBe(null)
     expect(useRetreatPickerStore.getState().pending).toBe(R_M0_AREA1)
+  })
+
+  it('this task — an UNAMBIGUOUS destination reaches the wire on the click alone: no chooser, no picker', async () => {
+    // The maintainer's ask, taken literally: clicking the area is enough on its own when the
+    // destination already names every retreating unit (`BTL-BG-290`'s full mandatory retreat).
+    const { submit } = goLive([R_BOTH_AREA1])
+    useCombatStore.setState(battle())
+    const beforeStore = useCombatStore.getState()
+    mount(flow())
+
+    act(() => promptButton()?.click())
+    expect(destinationDecals()).toHaveLength(1)
+
+    await act(async () => {
+      decalForArea(1)!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    // Selected from `legal` by identity, never constructed.
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(R_BOTH_AREA1)
+    // Neither shared surface was ever reached.
+    expect(useChooserStore.getState().request).toBe(null)
+    expect(useRetreatPickerStore.getState().pending).toBe(null)
+    expect(pickerRows()).toHaveLength(0)
+    expect(chooserRows()).toHaveLength(0)
+    // The pick still ends and the viewport is still owed its return.
+    expect(retreatDestinationPickActive()).toBe(false)
+    expect(destinationDecals()).toHaveLength(0)
+    // Read-only in live mode still holds.
+    expect(useCombatStore.getState()).toBe(beforeStore)
   })
 
   it('the CHOOSER still runs for a genuinely ambiguous area — reachable directly AND across a route', () => {

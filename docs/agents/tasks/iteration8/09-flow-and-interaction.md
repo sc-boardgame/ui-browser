@@ -440,6 +440,33 @@ Notes that are decisions, not omissions:
   `COMBAT_STEP6_FIRST_PLACER: CombatBattleSide = 'ATTACKER'`, with a comment naming
   `BattleFrame.mustPlayCardsFirstFaceUp` as what replaces it in part two (§1.4).
 
+> **CORRECTION (later maintainer requirement, part two: "return a placed combat card to hand, or to
+> another slot, when not yet confirmed").** Row 6's "a placed card back to hand" cell above only
+> named the off-board half of the gesture. The `{kind:'slot',row,slot}` origin arm of
+> `CombatCardDragPayload.from` had been in the type since this wave's own skeleton but nothing ever
+> constructed it — `hud/combat/CombatCardSlots.tsx` had no `onPointerDown` on a placed card at all.
+> Confirmed and closed by that later task:
+>
+> - Off-board (or any candidate slot other than the card's own) → returns to hand, unchanged from
+>   this row's own wording, via `combatStore.unplaceCombatCard` (mock) / the already-wired
+>   `submitCombatUnplaceCard` → `UnplaceCombatCard` (live, "when not yet confirmed" answered by
+>   `legal`'s own presence of that command, never a client-side step check).
+> - "Or to another slot" (a real, re-verified `rulesEngine` fact, not a design choice this plan can
+>   change): a placed card is removed from the player's hand the instant it is placed
+>   (`BattleApplier.applyStandardCardPlaced`/`applyReinforcementCardPlaced`), and
+>   `decidePlaceStandardCard`/`decidePlaceReinforcementCard` both refuse a card that is not in hand —
+>   so a placed card can **never** be the subject of a legal `PlaceStandardCard`/
+>   `PlaceReinforcementCard` at any destination while it stays placed. Moving it is structurally two
+>   commands (unplace, then place), and — because the client selects from `legal` and never
+>   constructs — honestly **two gestures**, not one gesture submitting two commands. Mock mode's own
+>   `combatStore.placeCombatCard` already special-cased a slot-origin re-drag (pre-dating this
+>   correction, evidently anticipating it), so it genuinely moves a card in one gesture there; live
+>   mode's existing `submitCombatPlaceCard` degrades to a silent no-op on the same gesture (zero
+>   matching `legal` candidates), the same shape every other gesture in `liveGestures.ts` already has
+>   for "nothing legal right now" — no new compound gesture was invented. See `hud/combat/
+>   combatDrop.ts`'s own header CORRECTION for the full citation trail (`BattleDecider.java`/
+>   `BattleApplier.java` line numbers) and `CombatCardSlots.tsx`'s header for the drag-source wiring.
+
 ### 3.4 Confirmation, and why it is one-way
 
 `confirmPhase()` on the store mirrors the four engine commands and nothing else. The transitions are

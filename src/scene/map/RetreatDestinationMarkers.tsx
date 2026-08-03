@@ -1,5 +1,6 @@
 /**
- * RetreatDestinationMarkers — the map half of "choose where to retreat" (this task).
+ * RetreatDestinationMarkers — the map half of "choose where to retreat" (Iteration 10, R.2), whose
+ * CLICK this task simplifies further — see the CORRECTION below.
  *
  * The maintainer's ask, in full: *"'Choose where to retreat' should open the map instead of
  * selectable buttons."* This is the map. One flat, translucent, clickable disc over every area the
@@ -10,23 +11,42 @@
  *  [Choose where to retreat]         hud/combat/CombatRetreatPrompt.tsx
  *    → liveGestures.beginRetreatDestinationPick()   ARMS the pick; the viewport HIDES (never closes)
  *    → THIS FILE                                    highlights every offered area, waits for a click
- *    → liveGestures.submitRetreatDestination(planet, area)
- *        → submitCombatCandidates: 1 ⇒ submitAndReport · >1 ⇒ the shipped CommandChooser
- *        → submitAndReport's `Retreat` interception  (Iteration 6, unchanged)
+ *    → liveGestures.submitRetreatClick(planet, area)
+ *        → exactly one raw candidate for this destination ⇒ submitted DIRECTLY — no chooser, no
+ *          picker (this task; see that function's own header for the full derivation)
+ *        → otherwise ⇒ `submitRetreatDestination` (R.2, unchanged): submitCombatCandidates,
+ *          1 ⇒ submitAndReport's `Retreat` interception, >1 ⇒ the shipped CommandChooser
  *        → live/hud/RetreatPicker.tsx                ⭐ THE SHIPPED PICKER, REUSED — not touched
  * ```
+ *
+ * ## ⚠⚠⚠ CORRECTION (this task) — the click is now sufficient ON ITS OWN, when it can be
+ *
+ * The maintainer's verdict on R.2 as shipped: *"clicking the area where to retreat all units to —
+ * however … clicking that area should be enough — the units should automatically be moved to that
+ * area then."* Before this task, EVERY click here still landed in `RetreatPicker` for a second,
+ * WHICH-UNITS step. `liveGestures.submitRetreatClick`'s own header carries the full derivation
+ * (re-measured against `LegalCommandGenerator.legalRetreats:1538-1587`): when the retreat is a
+ * `BTL-BG-290` full mandatory one, `combinations(ownUnits, requiredCount)` has exactly one member,
+ * so the click already names every retreating unit and is submitted verbatim. When it is a
+ * `BTL-BG-260` excess-only retreat, more than one same-size unit combination can survive — a real
+ * choice with no "largest" candidate to prefer — and THAT case still reaches `RetreatPicker`,
+ * unchanged, exactly as before this task. This file's own click handler did not have to change at
+ * all: it already handed the destination to `liveGestures` and let that layer decide what to do
+ * with it, which is exactly what makes this a one-line swap (`submitRetreatDestination` →
+ * `submitRetreatClick`) rather than a rewrite.
  *
  * ## Reused, not invented
  *
  * Three separate reuses, each of an existing shape rather than a new one:
  *
- *  - **The candidate selection** is `commandBridge.matchRetreatDrop` — the matcher the Iteration 6
- *    map DRAG has always used, called with no dragged unit (its own documented degrade) and with
- *    the battle's planet as the source. See `liveGestures.ts`'s own section header for why that is
- *    exact rather than approximate. Nothing here reads `legal`, and nothing here can: `scene/**`
- *    may not import `sc-console/core` (`live/importBoundary.test.ts` rule 2), so this file asks
- *    `liveGestures` a boolean and hands it back a `(planetId, areaIndex)` pair. The command that
- *    reaches the wire is an element of `legal` by identity, all the way down.
+ *  - **The candidate selection** is `commandBridge.matchRetreatDrop` (via `submitRetreatDestination`)
+ *    and, new for this task, `commandBridge.retreatDestinationCandidates` (via `submitRetreatClick`)
+ *    — both the SAME predicate, called with no dragged unit (the Iteration 6 matcher's own
+ *    documented degrade) and with the battle's planet as the source. See `liveGestures.ts`'s own
+ *    section headers for why that is exact rather than approximate. Nothing here reads `legal`, and
+ *    nothing here can: `scene/**` may not import `sc-console/core` (`live/importBoundary.test.ts`
+ *    rule 2), so this file asks `liveGestures` a boolean and hands it back a `(planetId, areaIndex)`
+ *    pair. The command that reaches the wire is an element of `legal` by identity, all the way down.
  *  - **The per-area component shape** is `AreaMarkers.tsx`'s `AreaDropTarget` / `BattleAreaMarker`'s
  *    `BattleAreaMarkerItem`: one child component per area so each area's hook call has a stable
  *    component instance, and `null` — not an empty `<group>` — when that area has nothing to show,
@@ -79,7 +99,7 @@ import type { AreaSnap } from './areas'
 import {
   combatAcceptsRetreatDestination,
   retreatDestinationPickActive,
-  submitRetreatDestination,
+  submitRetreatClick,
   subscribeRetreatDestinationPick,
 } from '../../live/liveGestures'
 import { useLiveLegalSeq } from '../../live/liveReact'
@@ -133,7 +153,7 @@ function RetreatDestinationItem({ planetId, area }: { planetId: PlanetId; area: 
 
   const onClick = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation() // H-N1 — FIRST statement: never reach the area ring's PlaceOrder onClick.
-    submitRetreatDestination(planetId, area.index)
+    submitRetreatClick(planetId, area.index)
   }
 
   return (
