@@ -47,6 +47,7 @@ import { CombatDragContext } from './combatDragApi'
 import { COMBAT_HAND_CONFIG, combatHandMaxFanWidthPx } from './combatHandConfig'
 import { CombatHands } from './CombatHands'
 import type { CombatState } from './combatTypes'
+import type { CombatPendingDecision } from '../../state/combatTypes'
 
 const V1 = cardId(101)
 const V2 = cardId(102)
@@ -282,6 +283,21 @@ describe('CombatHands — enlarging grows UPWARD into free space, never off the 
   })
 })
 
+/** Mirrors `combatDrop.test.ts`'s own `pendingCancelReplacement` — the shape
+ *  `live/projection/projectBattle.ts:467` copies straight off the server's `pending`. */
+function pendingCancelReplacement(
+  awaitingCancelReplacement: Array<'ATTACKER' | 'DEFENDER'>,
+): CombatPendingDecision {
+  return {
+    '@kind': 'SkirmishResolution',
+    skirmishIndex: 0,
+    awaitingCancelReplacement,
+    awaitingTargetChoice: [],
+    awaitingCloakWithdrawal: {},
+    awaitingEndOfDestroyChoice: null,
+  }
+}
+
 function playerWithColor(id: string, colorIndex: number, heroArt: string): PlayerSummary {
   return {
     id: id as PlayerSummary['id'],
@@ -382,6 +398,109 @@ describe('CombatHands — hand cards become drag sources (K.2, doc 09 §1.3 turn
     mount(startDrag)
     const wrappers = document.querySelectorAll('.hud-combat-hands__cluster--viewer .hud-combat-hands__card')
     expect(wrappers.length).toBeGreaterThan(0)
+    wrappers.forEach((el) => {
+      act(() => {
+        el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 1, clientY: 1 }))
+      })
+    })
+    expect(startDrag).not.toHaveBeenCalled()
+  })
+})
+
+describe('CombatHands — [Iteration 8 CORRECTION] the RESOLVE_SKIRMISHES Cancel-replacement admit — the stall fix', () => {
+  it("starts a drag at RESOLVE_SKIRMISHES when pending.awaitingCancelReplacement names the viewer's own battle side — the case that used to be a silent stall", () => {
+    const startDrag = vi.fn()
+    useCombatStore.setState(
+      battle({ step: 'RESOLVE_SKIRMISHES', pending: pendingCancelReplacement(['ATTACKER']) }),
+    )
+    mount(startDrag)
+    const firstWrapper = document.querySelector(
+      '.hud-combat-hands__cluster--viewer .hud-combat-hands__card',
+    ) as HTMLElement
+    expect(firstWrapper).not.toBeNull()
+    act(() => {
+      firstWrapper.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 3, clientY: 4 }),
+      )
+    })
+    expect(startDrag).toHaveBeenCalledTimes(1)
+    const [payload] = startDrag.mock.calls[0]
+    expect(payload).toEqual({
+      kind: 'combatCard',
+      cardId: V1,
+      from: { kind: 'hand' },
+      art: '/assets/cards/combat/101.jpg',
+      // No `players` seeded in this test (colorIndex unresolvable) -> the hand's own fallback color,
+      // `CombatHands.tsx`'s private `COMBAT_HAND_DRAG_FALLBACK_COLOR` — reproduced literally since it
+      // is not exported (mirrors that file's own doc comment on the constant).
+      color: '#3a3f4d',
+    })
+  })
+
+  it("does NOT start a drag at RESOLVE_SKIRMISHES when only the OPPONENT's battle side is named — no invented affordance", () => {
+    const startDrag = vi.fn()
+    useCombatStore.setState(
+      battle({ step: 'RESOLVE_SKIRMISHES', pending: pendingCancelReplacement(['DEFENDER']) }),
+    )
+    mount(startDrag)
+    const wrappers = document.querySelectorAll('.hud-combat-hands__cluster--viewer .hud-combat-hands__card')
+    expect(wrappers.length).toBeGreaterThan(0)
+    wrappers.forEach((el) => {
+      act(() => {
+        el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 1, clientY: 1 }))
+      })
+    })
+    expect(startDrag).not.toHaveBeenCalled()
+  })
+
+  it('does NOT start a drag at RESOLVE_SKIRMISHES with no pending decision at all — unchanged from before this CORRECTION', () => {
+    const startDrag = vi.fn()
+    useCombatStore.setState(battle({ step: 'RESOLVE_SKIRMISHES' })) // pending left at EMPTY_COMBAT_STATE's default
+    mount(startDrag)
+    const wrappers = document.querySelectorAll('.hud-combat-hands__cluster--viewer .hud-combat-hands__card')
+    expect(wrappers.length).toBeGreaterThan(0)
+    wrappers.forEach((el) => {
+      act(() => {
+        el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 1, clientY: 1 }))
+      })
+    })
+    expect(startDrag).not.toHaveBeenCalled()
+  })
+
+  it('a spectator still never drags, even at RESOLVE_SKIRMISHES with an otherwise-admitting pending', () => {
+    const startDrag = vi.fn()
+    useCombatStore.setState(
+      battle({
+        step: 'RESOLVE_SKIRMISHES',
+        attacker: 'p-attacker',
+        defender: 'p-defender',
+        viewer: 'p-spectator',
+        pending: pendingCancelReplacement(['ATTACKER', 'DEFENDER']),
+      }),
+    )
+    mount(startDrag)
+    const wrappers = document.querySelectorAll('.hud-combat-hands__cluster--viewer .hud-combat-hands__card')
+    expect(wrappers.length).toBeGreaterThan(0)
+    wrappers.forEach((el) => {
+      act(() => {
+        el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 1, clientY: 1 }))
+      })
+    })
+    expect(startDrag).not.toHaveBeenCalled()
+  })
+
+  it('the opponent (left) cluster still has no pointer-down handler at RESOLVE_SKIRMISHES either, even when the pending names the opponent (Part 1 is unconditional)', () => {
+    const startDrag = vi.fn()
+    useCombatStore.setState(
+      battle({
+        step: 'RESOLVE_SKIRMISHES',
+        pending: pendingCancelReplacement(['DEFENDER']),
+        hands: { viewer: [], opponentCount: 2 },
+      }),
+    )
+    mount(startDrag)
+    const wrappers = document.querySelectorAll('.hud-combat-hands__cluster--opponent .hud-combat-hands__card')
+    expect(wrappers.length).toBe(2)
     wrappers.forEach((el) => {
       act(() => {
         el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 1, clientY: 1 }))

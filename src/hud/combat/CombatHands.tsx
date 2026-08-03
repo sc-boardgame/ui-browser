@@ -53,13 +53,27 @@
  * "inert until the provider exists" arrangement `CombatStagingArea` shipped part one under. This
  * file builds no drag store, no pointer listeners, no ghost; it only ever calls `startDrag`.
  *
- * **Gating.** `canAct(state, side)` (F.1) is consumed, never re-derived, and is additionally
- * narrowed to `step === 'PLACE_COMBAT_CARDS'` — `canAct` alone can also be true during
- * `ESTABLISH_SKIRMISHES`/`ASSIGN_SUPPORT` (those steps have their own unit-drag gates, owned by
- * `CombatUnitSlots`/`CombatStagingArea`), and card drag is only ever offered in the two card-placing
- * turns (doc 09 §3.3's gate table). A card that is not a drag source right now gets no `onPointerDown`
- * at all, not a disabled one — the same "no handler, not a disabled one" contract every other combat
- * drag source already follows.
+ * **Gating.** `combatDrop.ts`'s `combatCardPlacementSide(state)` (F.4, owned by this same milestone)
+ * is consulted, never re-derived — it answers `'viewer'` (drag offered), `'opponent'` (never reached
+ * here, see Part 1 below) or `null` (not offered). A card that is not a drag source right now gets no
+ * `onPointerDown` at all, not a disabled one — the same "no handler, not a disabled one" contract
+ * every other combat drag source already follows.
+ *
+ * > ### CORRECTION (iteration 8, the RESOLVE_SKIRMISHES card-placement stall)
+ * >
+ * > Originally this gate was `canAct(state, side)` (F.1) narrowed inline to `step ===
+ * > 'PLACE_COMBAT_CARDS'` — `canAct` alone can also be true during `ESTABLISH_SKIRMISHES`/
+ * > `ASSIGN_SUPPORT` (those steps have their own unit-drag gates, owned by `CombatUnitSlots`/
+ * > `CombatStagingArea`), so the step check was doing real work. That inline gate turned out to be
+ * > too narrow: `PlaceStandardCard`/`PlaceReinforcementCard` are ALSO legal during `RESOLVE_SKIRMISHES`
+ * > for a Cancel-replacement (`BattleDecider.currentCardPlacementContext`,
+ * > `BattleDecider.java:2680-2690`), and the old inline check had no way to admit that second context
+ * > — a player whose card got Cancelled mid-resolution could never pick up a replacement, silently
+ * > (no console banner either — the command is viewport-driven in the stall allowlist). Replaced by
+ * > `combatCardPlacementSide`, `combatDrop.ts`'s own shared answer to "is card placement open right
+ * > now, and for which screen side" — see that function's doc comment for the full two-context
+ * > argument and the mock-mode decision (mock never reaches the new branch: `state.pending` is never
+ * > set outside live projection, so mock behaviour is unchanged, byte-for-byte).
  *
  * > ## ⭐⭐ CORRECTION (Part 1 — maintainer requirement, cross-cutting): the opponent hand never
  * > drags, in any mode or phase — `hands.opponent`/`selectOpponentHand` are DELETED
@@ -140,9 +154,10 @@ import { computeHandLayout, handContainerWidth, handCardHeight, handRestStep } f
 import { useCombatStore, selectHand } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
 import { cardBackArtFromHeroArt } from '../../state/cardBackArt'
-import { canAct, playerIdForSide, viewerBattleSide } from '../../state/combatModel'
+import { playerIdForSide, viewerBattleSide } from '../../state/combatModel'
 import { playerColor } from '../../state/palette'
 import { useCombatDrag } from './combatDragApi'
+import { combatCardPlacementSide } from './combatDrop'
 import { COMBAT_HAND_CONFIG, combatHandMaxFanWidthPx } from './combatHandConfig'
 import type { CardId } from '../../engine/types'
 import type { CombatCardDragPayload } from './combatTypes'
@@ -178,16 +193,16 @@ export function CombatHands() {
   // Part 2 (maintainer requirement): `viewerBattleSide(s) === null` iff the local player is a
   // spectator — neither attacker nor defender. Drives both "no dragging" and "render backs" below.
   const isSpectator = useCombatStore((s) => viewerBattleSide(s) === null)
-  // K.2: card drag is offered ONLY in PLACE_COMBAT_CARDS, for the viewer, when canAct(state,
-  // 'viewer') — canAct alone is insufficient (it is also true for a unit-drag turn), so `step` is
-  // checked explicitly (doc 09 §3.3's gate table), AND a spectator is excluded explicitly: `canAct`
-  // is built on `actingSide`, which defaults a spectator's "acting" side to the screen convention
-  // (ATTACKER on the right) for RENDER purposes, not as a permission grant — this file is what stops
-  // that geometry default from being read as one. Part 1 (maintainer requirement) also removes the
-  // opponent cluster's gate entirely: it never drags, in any mode or phase — see this file's header.
-  const viewerCanPlaceCards = useCombatStore(
-    (s) => viewerBattleSide(s) !== null && s.step === 'PLACE_COMBAT_CARDS' && canAct(s, 'viewer'),
-  )
+  // K.2: card drag is offered for the viewer whenever `combatDrop.ts`'s `combatCardPlacementSide`
+  // says the viewer may place a card right now — `PLACE_COMBAT_CARDS` (canAct('viewer')) OR a
+  // RESOLVE_SKIRMISHES Cancel-replacement pending for the viewer's own battle side (doc 09 §3.3's
+  // gate table, amended by the CORRECTION `combatDrop.ts`'s header records for the silent stall this
+  // closes). A spectator is excluded by that same predicate (`viewerBattleSide(state) === null` ⇒
+  // `null`) — `actingSide`'s screen-convention ATTACKER default for a spectator is a RENDER
+  // convention, never a permission grant, and this is still the one place that stops it being read as
+  // one. Part 1 (maintainer requirement) also removes the opponent cluster's gate entirely: it never
+  // drags, in any mode or phase — see this file's header.
+  const viewerCanPlaceCards = useCombatStore((s) => combatCardPlacementSide(s) === 'viewer')
   const opponentHeroArt = useGameStore((s) => s.players.find((p) => p.id === opponentId)?.heroArt)
   const opponentBackArt = cardBackArtFromHeroArt(opponentHeroArt)
   // A spectator's viewer-cluster backs use the RIGHT side's actual owner (the attacker) — never the

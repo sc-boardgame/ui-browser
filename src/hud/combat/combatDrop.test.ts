@@ -27,6 +27,16 @@
  *    always returns `false` yields `[]` even where the geometry/mock gate above would offer real
  *    candidates — proving live mode's `legal`-backed refusal outranks the client's own maths, the way
  *    the server's authority is supposed to (doc 01 §C.3).
+ *  - **[Iteration 8 CORRECTION, the RESOLVE_SKIRMISHES card-placement stall]** `combatCardPlacementSide`
+ *    directly, across every admitting/refusing combination `state.pending` can take, AND
+ *    `candidateSlotsFor`'s card branch now offering the viewer's card slots during `RESOLVE_SKIRMISHES`
+ *    precisely when a Cancel-replacement is pending for the viewer's own battle side (never for the
+ *    opponent's — see `combatDrop.ts`'s header for why `'viewer'` is hardcoded) — and a FULL PIPELINE
+ *    case chaining `candidateSlotsFor` → `nearestSlot` → `resolveCombatRelease` → `matchPlaceCombatCard`
+ *    (`commandBridge.ts`, imported read-only) and asserting `toBe` on the exact `legal` entry selected,
+ *    proving the drag is driveable end to end in this second context without any change to the
+ *    submit-side files. A companion case proves the negative: with no admitting `legal`/`pending`, no
+ *    candidate is ever invented.
  *
  * Doc 08 §5.2 / H5 discipline (as the D.2 suite already established): rowCount, per-row supporter
  * counts, which side/row a payload starts from, and now which PHASE is under test are all varied
@@ -43,7 +53,7 @@ import {
   rowZ,
   sideSign,
 } from './combatSceneLayout'
-import { candidateSlotsFor, resolveCombatRelease } from './combatDrop'
+import { candidateSlotsFor, combatCardPlacementSide, resolveCombatRelease } from './combatDrop'
 import type { CombatDropGate } from './combatDrop'
 import type {
   CombatCardDragPayload,
@@ -58,7 +68,13 @@ import type {
 } from './combatTypes'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { canDropUnitOn } from '../../state/combatModel'
+import type { CombatPendingDecision } from '../../state/combatTypes'
 import { cardId } from '../../engine/types'
+// Read-only: proving the full pipeline's OUTPUT is exactly what the real, already-step-blind
+// submit-side matcher needs (this file's header, new bullet) — never edited, `commandBridge.ts` is
+// owned by a concurrent milestone.
+import { matchPlaceCombatCard } from '../../live/commandBridge'
+import type { Command } from 'sc-console/core'
 
 /**
  * [B.1] The mock gate every pre-existing case below now passes explicitly — `(u, s) =>
@@ -177,6 +193,30 @@ function battle(step: CombatState['step'], awaiting: CombatState['awaiting']): C
     ],
     hands: { viewer: [1, 2].map(cardId), opponentCount: 2 },
   })
+}
+
+/** A `CombatPendingSkirmishResolution` naming exactly `awaitingCancelReplacement` and nothing else
+ *  outstanding — the shape `live/projection/projectBattle.ts:467` copies straight off the server's
+ *  own `pending` (`combatDrop.ts`'s `combatCardPlacementSide` doc comment). The other three
+ *  concurrent facets are left at their "nothing owed" value; no test below needs them non-empty. */
+function pendingCancelReplacement(
+  awaitingCancelReplacement: Array<'ATTACKER' | 'DEFENDER'>,
+  skirmishIndex = 0,
+): CombatPendingDecision {
+  return {
+    '@kind': 'SkirmishResolution',
+    skirmishIndex,
+    awaitingCancelReplacement,
+    awaitingTargetChoice: [],
+    awaitingCloakWithdrawal: {},
+    awaitingEndOfDestroyChoice: null,
+  }
+}
+
+/** A minimal wire `Command`, cast the same way `commandBridge.test.ts`'s own `cmd` helper does —
+ *  `matchPlaceCombatCard` only ever reads `@type`/`skirmishIndex`/`card` off it. */
+function wireCommand(o: Record<string, unknown>): Command {
+  return o as unknown as Command
 }
 
 /** `battle()`'s own 2-row slot table — built independently of any state so the candidate-table tests
@@ -302,8 +342,16 @@ describe('candidateSlotsFor — PLACE_COMBAT_CARDS: only the acting side\'s card
   })
 })
 
-describe('candidateSlotsFor — RESOLVE_SKIRMISHES and any other step: everything is []', () => {
-  it.each(['ATTACKER', 'DEFENDER'] as const)('RESOLVE_SKIRMISHES, awaiting %s', (awaiting) => {
+// CORRECTION (iteration 8): "RESOLVE_SKIRMISHES ... everything is []" was true unconditionally before
+// this milestone. It still holds for a `combatUnit` payload (units never open during this step, in
+// EITHER context — `RESOLVE_SKIRMISHES`'s own resolution gestures are clicks, not drags) and for a
+// `combatCard` payload absent a pending Cancel-replacement (every case in THIS describe block: none
+// of these fixtures ever sets `pending`, so it stays `undefined` throughout, exactly as before). The
+// admitting case — `pending.awaitingCancelReplacement` naming the viewer — is its own describe block
+// below, immediately after this one, rather than folded in here, so this block's name keeps meaning
+// exactly what it says for the fixtures it actually uses.
+describe('candidateSlotsFor — RESOLVE_SKIRMISHES and any other step: everything is [] absent a pending Cancel-replacement', () => {
+  it.each(['ATTACKER', 'DEFENDER'] as const)('RESOLVE_SKIRMISHES, awaiting %s, no pending set', (awaiting) => {
     const s = battle('RESOLVE_SKIRMISHES', awaiting)
     expect(candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, s, mockGate(s))).toEqual([])
     expect(candidateSlotsFor(cardPayload(), T2, s, mockGate(s))).toEqual([])
@@ -313,6 +361,157 @@ describe('candidateSlotsFor — RESOLVE_SKIRMISHES and any other step: everythin
     const s = battle('DRAW_COMBAT_CARDS', null)
     expect(candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, s, mockGate(s))).toEqual([])
     expect(candidateSlotsFor(cardPayload(), T2, s, mockGate(s))).toEqual([])
+  })
+})
+
+// -------------------------------------------------------------------------------------------
+// [Iteration 8 CORRECTION] combatCardPlacementSide — the RESOLVE_SKIRMISHES Cancel-replacement admit
+// -------------------------------------------------------------------------------------------
+//
+// `BattleDecider.currentCardPlacementContext` (`BattleDecider.java:2661-2697`) admits card placement
+// in TWO contexts, not one: `PLACE_COMBAT_CARDS` (`:2669-2677`, unchanged, covered above) and a
+// `RESOLVE_SKIRMISHES` Cancel-replacement (`:2680-2690`), gated on `pending.awaitingCancelReplacement`
+// naming the acting side — never on `actingSide`/`actingBattleSide`, which hardcode `'ATTACKER'` for
+// this step for an unrelated reason (`combatModel.ts:292-293`, `combatDrop.ts`'s own doc comment on
+// `combatCardPlacementSide` has the full argument). Exercised directly here (not only through
+// `candidateSlotsFor`) because it is the one predicate `CombatHands.tsx` ALSO calls, so its contract
+// deserves its own matrix independent of the slot geometry.
+
+describe('combatCardPlacementSide — PLACE_COMBAT_CARDS is unchanged (acting side, canAct-gated)', () => {
+  it('returns the acting side when canAct holds, flipping with awaiting exactly as candidateSlotsFor already proves above', () => {
+    expect(combatCardPlacementSide(battle('PLACE_COMBAT_CARDS', 'ATTACKER'))).toBe('viewer')
+    expect(combatCardPlacementSide(battle('PLACE_COMBAT_CARDS', 'DEFENDER'))).toBe('opponent')
+  })
+})
+
+describe('combatCardPlacementSide — RESOLVE_SKIRMISHES: gated on pending.awaitingCancelReplacement, never on actingSide', () => {
+  it("admits the viewer when pending names the viewer's own battle side (ATTACKER, per battle()'s fixture)", () => {
+    const s = battle('RESOLVE_SKIRMISHES', 'ATTACKER')
+    const withPending: CombatState = { ...s, pending: pendingCancelReplacement(['ATTACKER']) }
+    expect(combatCardPlacementSide(withPending)).toBe('viewer')
+  })
+
+  it('admits the viewer even though actingBattleSide/actingSide would say something else entirely for this step ' +
+    '(actingBattleSide hardcodes ATTACKER for RESOLVE_SKIRMISHES for the UNRELATED ResolveSkirmish-click reason) — ' +
+    'proving this function does not reuse actingSide for the second context', () => {
+    // awaiting is DEFENDER here, and actingBattleSide(RESOLVE_SKIRMISHES) ignores awaiting entirely
+    // anyway (always 'ATTACKER') — neither knob changes the answer, only `pending` does.
+    const s = battle('RESOLVE_SKIRMISHES', 'DEFENDER')
+    const withPending: CombatState = { ...s, pending: pendingCancelReplacement(['ATTACKER']) }
+    expect(combatCardPlacementSide(withPending)).toBe('viewer')
+  })
+
+  it("refuses when pending names only the OPPONENT's battle side (DEFENDER) — the viewer never drags for the opponent", () => {
+    const s = battle('RESOLVE_SKIRMISHES', 'ATTACKER')
+    const withPending: CombatState = { ...s, pending: pendingCancelReplacement(['DEFENDER']) }
+    expect(combatCardPlacementSide(withPending)).toBeNull()
+  })
+
+  it('admits the viewer when BOTH sides are concurrently awaiting a replacement (the four-facets doc comment\'s own scenario)', () => {
+    const s = battle('RESOLVE_SKIRMISHES', 'ATTACKER')
+    const withPending: CombatState = { ...s, pending: pendingCancelReplacement(['ATTACKER', 'DEFENDER']) }
+    expect(combatCardPlacementSide(withPending)).toBe('viewer')
+  })
+
+  it('refuses when awaitingCancelReplacement is empty (some OTHER facet of the same pending decision is outstanding)', () => {
+    const s = battle('RESOLVE_SKIRMISHES', 'ATTACKER')
+    const withPending: CombatState = { ...s, pending: pendingCancelReplacement([]) }
+    expect(combatCardPlacementSide(withPending)).toBeNull()
+  })
+
+  it('refuses when pending is the OTHER union variant (Retreat) — never mistaken for a SkirmishResolution', () => {
+    const s = battle('RESOLVE_SKIRMISHES', 'ATTACKER')
+    const withPending: CombatState = {
+      ...s,
+      pending: { '@kind': 'Retreat', side: 'ATTACKER', requiredCount: 1 },
+    }
+    expect(combatCardPlacementSide(withPending)).toBeNull()
+  })
+
+  it('refuses when pending is null/undefined, unchanged from before this CORRECTION', () => {
+    const s = battle('RESOLVE_SKIRMISHES', 'ATTACKER')
+    expect(combatCardPlacementSide({ ...s, pending: null })).toBeNull()
+    expect(combatCardPlacementSide({ ...s, pending: undefined })).toBeNull()
+  })
+
+  it('refuses a spectator outright, even with an otherwise-admitting pending — the screen-geometry ' +
+    "ATTACKER default must never be read as a grant (mirrors canAct's own spectator refusal)", () => {
+    const s: CombatState = { ...battle('RESOLVE_SKIRMISHES', 'ATTACKER'), viewer: 'playerC' } // neither attacker nor defender
+    const withPending: CombatState = { ...s, pending: pendingCancelReplacement(['ATTACKER', 'DEFENDER']) }
+    expect(combatCardPlacementSide(withPending)).toBeNull()
+  })
+})
+
+describe('candidateSlotsFor — RESOLVE_SKIRMISHES with an admitting pending Cancel-replacement (the stall fix)', () => {
+  it("offers the viewer's own standardCard AND reinforcementCard slots, every row — same shape as PLACE_COMBAT_CARDS' acting-side offer", () => {
+    const s = battle('RESOLVE_SKIRMISHES', 'ATTACKER')
+    const withPending: CombatState = { ...s, pending: pendingCancelReplacement(['ATTACKER']) }
+    const candidates = candidateSlotsFor(cardPayload(), T2, withPending, mockGate(withPending))
+    expect(candidates).toHaveLength(4) // 2 rows * 2 slot kinds, same as the PLACE_COMBAT_CARDS case above
+    expect(candidates.every((c) => c.side === 'viewer')).toBe(true)
+    expect(candidates.filter((c) => c.kind === 'standardCard')).toHaveLength(2)
+    expect(candidates.filter((c) => c.kind === 'reinforcementCard')).toHaveLength(2)
+  })
+
+  it("does NOT invent an affordance for the opponent's own pending replacement — [] for a card payload when only the opponent is named", () => {
+    const s = battle('RESOLVE_SKIRMISHES', 'ATTACKER')
+    const withPending: CombatState = { ...s, pending: pendingCancelReplacement(['DEFENDER']) }
+    expect(candidateSlotsFor(cardPayload(), T2, withPending, mockGate(withPending))).toEqual([])
+  })
+
+  it('a combatUnit payload STILL gets nothing here — the admit is card-only, units never open during RESOLVE_SKIRMISHES', () => {
+    const s = battle('RESOLVE_SKIRMISHES', 'ATTACKER')
+    const withPending: CombatState = { ...s, pending: pendingCancelReplacement(['ATTACKER']) }
+    expect(candidateSlotsFor(unitPayload({ unitId: 'a-staged' }), T2, withPending, mockGate(withPending))).toEqual([])
+  })
+})
+
+describe('the RESOLVE_SKIRMISHES card replacement, driven END TO END (the stall\'s acceptance line)', () => {
+  it('candidateSlotsFor -> nearestSlot -> resolveCombatRelease -> matchPlaceCombatCard selects the exact legal command, by reference (toBe)', () => {
+    const s = battle('RESOLVE_SKIRMISHES', 'ATTACKER')
+    const withPending: CombatState = { ...s, pending: pendingCancelReplacement(['ATTACKER']) }
+    const replacementCard = cardId(2) // one of battle()'s viewer hand cards
+
+    // 1. The drag affordance exists at all: candidateSlotsFor offers a real card slot.
+    const candidates = candidateSlotsFor(cardPayload({ cardId: replacementCard }), T2, withPending, mockGate(withPending))
+    expect(candidates.length).toBeGreaterThan(0)
+    const target = candidates.find((c) => c.row === 1 && c.kind === 'standardCard')!
+    expect(target).toBeDefined()
+
+    // 2. The drop hit-tests onto that exact slot (a real release, not a hand-picked literal).
+    const slot = nearestSlot(target.position ? { x: target.position[0], z: target.position[2] } : { x: 0, z: 0 }, candidates, COMBAT_SNAP_RADIUS)
+    expect(slot).toBe(target)
+
+    // 3. The release resolves to a placeCard intent naming that row/card/slot.
+    const release = resolveCombatRelease(cardPayload({ cardId: replacementCard }), slot, withPending)
+    expect(release).toEqual({ kind: 'placeCard', cardId: replacementCard, row: 1, slot: 'standard' })
+    if (release.kind !== 'placeCard') throw new Error('unreachable — asserted above')
+
+    // 4. That intent is exactly what the ALREADY step-blind, unmodified `matchPlaceCombatCard`
+    //    (`commandBridge.ts`) needs to select the real `legal` entry — proving the whole pipeline is
+    //    driveable in this second context without touching a single submit-side file.
+    const legal: Command[] = [
+      wireCommand({ '@type': 'PlaceStandardCard', player: 'playerA', order: {}, skirmishIndex: 0, card: replacementCard }),
+      wireCommand({ '@type': 'PlaceStandardCard', player: 'playerA', order: {}, skirmishIndex: release.row, card: replacementCard }),
+      wireCommand({ '@type': 'PlaceReinforcementCard', player: 'playerA', order: {}, skirmishIndex: release.row, card: replacementCard }),
+    ]
+    const m = matchPlaceCombatCard(legal, {
+      skirmishIndex: release.row,
+      card: release.cardId,
+      slot: release.slot === 'standard' ? 'STANDARD' : 'REINFORCEMENT',
+    })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(legal[1]) // referential identity — SELECTED, not reconstructed
+  })
+
+  it('the negative: with no admitting pending, the whole pipeline stays a miss — no affordance is invented', () => {
+    const s = battle('RESOLVE_SKIRMISHES', 'ATTACKER') // pending undefined
+    const candidates = candidateSlotsFor(cardPayload(), T2, s, mockGate(s))
+    expect(candidates).toEqual([])
+    const slot = nearestSlot({ x: 0, z: 0 }, candidates, COMBAT_SNAP_RADIUS)
+    expect(slot).toBeNull()
+    // A card dragged from the hand that misses has nowhere to return from — `none`, not `placeCard`.
+    expect(resolveCombatRelease(cardPayload(), slot, s)).toEqual({ kind: 'none' })
   })
 })
 

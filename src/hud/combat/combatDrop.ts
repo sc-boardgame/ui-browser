@@ -85,6 +85,55 @@
  * The three call sites (`CombatDragContext.tsx`, `CombatDragGhost.tsx`, `CombatSlotHighlights.tsx`)
  * each gained the same one-line argument, passing mock mode's gate — B.2/B.3 replace that argument
  * with the live gate; this milestone does not restructure any of the three call sites otherwise.
+ *
+ * ## CORRECTION (iteration 8, the RESOLVE_SKIRMISHES card-placement stall) — the card branch was
+ * ## hard-gated on `step === 'PLACE_COMBAT_CARDS'` and needed a second admitting context
+ *
+ * Re-verified directly against `rulesEngine` HEAD before writing anything below (the same discipline
+ * `commandBridge.ts`'s battle section documents for its own matchers): `PlaceStandardCard`/
+ * `PlaceReinforcementCard` are legal in **two** contexts, not one —
+ * `BattleDecider.currentCardPlacementContext` (`BattleDecider.java:2661-2697`) admits the ordinary
+ * `PLACE_COMBAT_CARDS`-step path (`:2669-2677`) **and** a `RESOLVE_SKIRMISHES` Cancel-replacement
+ * (Hallucination) path (`:2680-2690`, entered whenever `frame.resolvingSkirmish().isPresent()` and
+ * the acting side is in `pending.awaitingCancelReplacement()`). This file's card branch only ever
+ * knew the first: `candidateSlotsFor` returned `[]` for a `combatCard` payload at any step but
+ * `PLACE_COMBAT_CARDS`, so a Cancel-replacement never got a candidate slot — no highlight, and
+ * `nearestSlot` never finding one meant `resolveCombatRelease` always resolved the drop as a miss.
+ * The command was ALSO classified viewport-driven in the stall allowlist (`undrivenBattleCommands`,
+ * not this file), so there was no console banner either — a genuinely silent stall.
+ *
+ * `commandBridge.ts`'s own header (battle section, fact 1) already recorded the same engine finding
+ * and drew the right conclusion for the SUBMIT side: `matchPlaceCombatCard` is keyed only on
+ * `(skirmishIndex, card)`, never on `step`, so it selects correctly in both contexts without change.
+ * `resolveCombatRelease` (below) already agreed — its card branch resolves `{kind: 'placeCard', ...}`
+ * off `slot` alone, never consulting `state.step`. The ONLY broken link was `candidateSlotsFor`
+ * deciding, on geometry alone, that no such slot could ever exist outside `PLACE_COMBAT_CARDS`.
+ *
+ * **The fix is `combatCardPlacementSide` below, not "widen the gate to any step."** Widening to "any
+ * step" would be this file re-deriving legality in the wrong direction — inventing an affordance in
+ * a step (say, `ESTABLISH_SKIRMISHES`) the server never offers it in. The two admitted contexts are
+ * exactly BattleDecider's own two, no more: `PLACE_COMBAT_CARDS` (unchanged, `actingSide`/`canAct`)
+ * and `RESOLVE_SKIRMISHES` gated on `state.pending`'s `awaitingCancelReplacement` — a field
+ * `live/projection/projectBattle.ts:467` copies straight off the server's own `pending`
+ * (`awaitingCancelReplacement: pending.awaitingCancelReplacement`), so reading it in live mode is
+ * consulting server truth, not re-deriving a rule — exactly the same relationship this file already
+ * has with `state.step` itself, which is equally server-supplied in live mode. `actingSide`/
+ * `actingBattleSide` are NOT reused for the second context: `actingBattleSide` hardcodes
+ * `'ATTACKER'` for `RESOLVE_SKIRMISHES` (`combatModel.ts:292-293`, porting
+ * `BattleDecider.java:1186` — the `ResolveSkirmish` CLICK's own gate), but a Cancel-replacement can
+ * be owed by EITHER side (`awaitingCancelReplacement: CombatBattleSide[]`, `combatTypes.ts:294`), so
+ * reusing `actingSide` here would silently refuse a real defender-owed replacement. See
+ * `combatCardPlacementSide`'s own doc comment for the full argument, including why it is hardcoded
+ * to `'viewer'` for the second context and what mock mode does (nothing new — `state.pending` is
+ * never set by `combatStore.ts`, so this is dead code there, byte-identical to the old behaviour).
+ *
+ * This did not need a `gate`-parameter change, and the fix stays entirely inside this file:
+ * `resolveCombatRelease`'s card branch and all three call sites (`CombatDragContext.tsx`,
+ * `CombatDragGhost.tsx`, `CombatSlotHighlights.tsx`) already thread whatever `candidateSlotsFor`
+ * returns through unmodified, and `CombatDragContext.tsx`'s live `placeCard` routing already calls
+ * `submitCombatPlaceCard` → `matchPlaceCombatCard`, both already step-blind. The only other file
+ * that needed the equivalent fix on the DRAG-SOURCE side is `CombatHands.tsx` (this milestone's other
+ * owned file) — see its own header for the parallel correction to `viewerCanPlaceCards`.
  */
 import {
   FRONTLINE_X,
@@ -93,8 +142,8 @@ import {
   SUPPORT_PITCH,
   UNIT_SLOT_HALF,
 } from './combatSceneLayout'
-import { actingSide, canAct } from '../../state/combatModel'
-import type { CombatDragPayload, CombatSlot, CombatSlotTable, CombatState } from './combatTypes'
+import { actingSide, canAct, viewerBattleSide } from '../../state/combatModel'
+import type { CombatDragPayload, CombatSide, CombatSlot, CombatSlotTable, CombatState } from './combatTypes'
 import type { CardId } from '../../engine/types'
 
 /**
@@ -164,6 +213,52 @@ function prospectiveSupportSlot(table: CombatSlotTable, row: number, side: Comba
 }
 
 /**
+ * Which screen side, if any, may drop a card onto a card slot RIGHT NOW — the card payload's
+ * analogue of the unit payload's `gate`, and `candidateSlotsFor`'s/`CombatHands.tsx`'s shared answer
+ * to "is card placement open at all" (see this file's header CORRECTION for the full defect this
+ * closes). Two contexts admit a card drop, straight off `BattleDecider.currentCardPlacementContext`
+ * (`BattleDecider.java:2661-2697`):
+ *
+ *  - **`PLACE_COMBAT_CARDS`** (`:2669-2677`): the ordinary path, unchanged from before this
+ *    CORRECTION — `actingSide`/`canAct`, exactly as every other step-scoped gate in this file already
+ *    uses them.
+ *  - **`RESOLVE_SKIRMISHES`** (`:2680-2690`), a Cancel-replacement (Hallucination) window: NOT
+ *    `actingSide`, which is wrong for this question — `actingBattleSide` hardcodes `'ATTACKER'` for
+ *    this step (`combatModel.ts:292-293`, porting `BattleDecider.java:1186`, the unrelated
+ *    `ResolveSkirmish` CLICK's own gate), while a Cancel-replacement can be owed by EITHER side
+ *    (`CombatPendingSkirmishResolution.awaitingCancelReplacement: CombatBattleSide[]`,
+ *    `combatTypes.ts:294`). This branch reads `state.pending` directly instead, and — because
+ *    `live/projection/projectBattle.ts:467` copies `awaitingCancelReplacement` straight off the
+ *    server's own `pending` — that is server truth, not a client-derived guess, the same relationship
+ *    this file already has with `state.step` in live mode. Hardcoded to `'viewer'` (never
+ *    `'opponent'`): `CombatHands.tsx`'s own maintainer-mandated correction deleted the opponent hand
+ *    as a drag source outright, in any mode or phase, so an opponent-owed replacement — real as it
+ *    may be — has no UI gesture on this screen to answer to. A spectator (`viewerBattleSide(state)
+ *    === null`) gets `null`, exactly like `canAct` refuses one for the ordinary path.
+ *
+ * **Mock mode.** `state.pending` is never assigned anywhere in `combatStore.ts` — verified directly,
+ * there is no reference to `pending` in that file — so for the mock/`EXAMPLE_BATTLE` prototype this
+ * function's `RESOLVE_SKIRMISHES` arm is unreachable in practice and always answers `null`, byte-for-
+ * byte the same as the pre-CORRECTION hard `step !== 'PLACE_COMBAT_CARDS'` gate. Mock mode is a
+ * branch here, not a replacement: nothing about real mock play changes. Only live mode, where
+ * `projectBattle` populates `pending` for real, newly benefits.
+ */
+export function combatCardPlacementSide(state: CombatState): CombatSide | null {
+  if (state.step === 'PLACE_COMBAT_CARDS') {
+    const acting = actingSide(state)
+    return acting !== null && canAct(state, acting) ? acting : null
+  }
+  if (state.step === 'RESOLVE_SKIRMISHES') {
+    const viewerSide = viewerBattleSide(state)
+    if (viewerSide === null) return null // spectator — never a drag source, either context
+    const pending = state.pending
+    if (!pending || pending['@kind'] !== 'SkirmishResolution') return null
+    return pending.awaitingCancelReplacement.includes(viewerSide) ? 'viewer' : null
+  }
+  return null
+}
+
+/**
  * The slots a given payload may be dropped on — the search space for `nearestSlot`, filtered
  * *before* the distance test. Doc 09 §3.3's gate table, as one function:
  *
@@ -172,6 +267,7 @@ function prospectiveSupportSlot(table: CombatSlotTable, row: number, side: Comba
  * | `ESTABLISH_SKIRMISHES` | `combatUnit` | empty `frontline` slots on the dragged unit's own owner's side (`gate` filters `table.slots` directly — the table always carries one frontline slot per row per side, occupied or not, doc 03 §3) |
  * | `ASSIGN_SUPPORT` | `combatUnit` | one prospective `support` slot per row, on the CURRENTLY ACTING side (never the dragged unit's own side directly — `gate`'s own ownership check is what actually restricts this to the acting side's units, so a defensive miscall here still degrades to `[]` rather than leaking a candidate to the wrong owner) |
  * | `PLACE_COMBAT_CARDS` | `combatCard` | the acting side's `standardCard` **and** `reinforcementCard` slots, every row |
+ * | `RESOLVE_SKIRMISHES` | `combatCard` | **[CORRECTION, iteration 8]** the viewer's own `standardCard`/`reinforcementCard` slots, every row, but ONLY when `combatCardPlacementSide(state) === 'viewer'` (a Cancel-replacement is pending for the viewer's own battle side) — `[]` otherwise, same as before |
  * | anything else | either | `[]` |
  *
  * Total: `rowCount === 0` and an unknown unit id both degrade to `[]` without throwing — mock mode's
@@ -191,9 +287,8 @@ export function candidateSlotsFor(
   gate: CombatDropGate,
 ): CombatSlot[] {
   if (payload.kind === 'combatCard') {
-    if (state.step !== 'PLACE_COMBAT_CARDS') return []
-    const acting = actingSide(state)
-    if (acting === null || !canAct(state, acting)) return []
+    const acting = combatCardPlacementSide(state)
+    if (acting === null) return []
     return table.slots.filter(
       (slot) =>
         (slot.kind === 'standardCard' || slot.kind === 'reinforcementCard') && slot.side === acting,
