@@ -795,6 +795,12 @@ function projectLocalPlayer(
 
   // ── event cards in play: location InPlayArea(me) or InCommonPlayArea, namespaced ids. (Own
   // Revealed cards surface through the console's play-event-card flow, not this strip.)
+  //
+  // An ALLOWLIST, deliberately, so a new `EventCardLocation` is excluded until someone decides
+  // otherwise rather than leaking in. `DrawnForImmediateExecution` (rulesEngine cf028d6 —
+  // Accelerated Progress's drawn-but-not-yet-resolved card) is the first such addition and stays
+  // out on purpose: it is not IN PLAY, it is mid-resolution, and the only thing that can be done
+  // with it is the console's `ResolveDrawnEventCard` flow — the same reason `Revealed` is out.
   const eventCardsInPlay = state.eventCards
     .map((e) => e.value)
     .filter((c) => {
