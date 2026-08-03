@@ -39,6 +39,7 @@ interface CapturedModel {
   color: string
   scale?: number
   name?: string
+  opacity?: number
 }
 let capturedModels: CapturedModel[] = []
 vi.mock('../../scene/map/tokens/UnitModel', () => ({
@@ -48,6 +49,7 @@ vi.mock('../../scene/map/tokens/UnitModel', () => ({
       color: props.color,
       scale: props.scale,
       name: props.name,
+      opacity: props.opacity,
     })
     return (
       <div
@@ -56,6 +58,7 @@ vi.mock('../../scene/map/tokens/UnitModel', () => ({
         data-color={props.color}
         data-scale={props.scale}
         data-name={props.name}
+        data-opacity={props.opacity}
       />
     )
   },
@@ -73,6 +76,7 @@ import { CombatDragContext } from './combatDragApi'
 import { useCombatDragStore } from './combatDragStore'
 import { combatSlots, MAX_RENDERED_ROWS, COMBAT_UNIT_SCALE, sideSign } from './combatSceneLayout'
 import { CombatUnitSlots, COMBAT_UNIT_FACING } from './CombatUnitSlots'
+import { useCombatPairDraftStore } from './combatPairDraftStore'
 import type {
   CombatBattleSide,
   CombatBattleStep,
@@ -211,6 +215,7 @@ beforeEach(() => {
   useCombatStore.setState(EMPTY_COMBAT_STATE)
   useGameStore.setState({ players: [] })
   useCombatDragStore.setState({ dragging: false, payload: null, hoveredSlotId: null })
+  useCombatPairDraftStore.getState().clear()
 })
 
 afterEach(() => {
@@ -223,6 +228,7 @@ afterEach(() => {
   useCombatStore.setState(EMPTY_COMBAT_STATE)
   useGameStore.setState({ players: [] })
   useCombatDragStore.setState({ dragging: false, payload: null, hoveredSlotId: null })
+  useCombatPairDraftStore.getState().clear()
 })
 
 /**
@@ -803,5 +809,166 @@ describe('CombatUnitSlots — B.4, the live drag source is useCombatUnitDraggabl
     mount(tableFor(s), startDrag)
     dispatchPointerDownOnAll()
     expect(startDrag).not.toHaveBeenCalled()
+  })
+})
+
+// ── Iteration 8, live-defect pass — provisional units render from the pair draft (this file's own
+// header section; `combatPairDraftStore.ts`'s own CORRECTION for the full defect writeup) —
+// APPEND-ONLY, own fixtures, nothing above this line touched. ─────────────────────────────────────
+
+describe('CombatUnitSlots — provisional units render from the pair draft', () => {
+  it('renders a drafted half at its target row, translucent, through the SAME UnitModel/PlacedUnitGroup path (H4) — never a placeholder', () => {
+    const s = state({
+      units: { [V_FRONT_0.id]: V_FRONT_0 },
+      skirmishes: [skirmish({ attackerUnit: null, defenderUnit: null, supportingUnits: [] })],
+    })
+    useCombatStore.setState(s)
+    const table = tableFor(s)
+    // V_FRONT_0's owner is DEFENDER === viewer in this fixture (`state()`'s own default) — the same
+    // ATTACKER/DEFENDER draft vocabulary `CombatDragContext.tsx`'s `unitBattleSide` resolves.
+    useCombatPairDraftStore.getState().place(0, V_FRONT_0.id, 'DEFENDER')
+    mount(table)
+
+    expect(capturedModels.length).toBe(1)
+    const [m] = capturedModels
+    expect(m.modelUrl).toBe(unitModelFor('marine', 'terran').url)
+    expect(m.opacity).toBe(0.55) // PENDING_OPACITY — this repo's established provisional band
+    const rendered = groups()[0]
+    expect(rendered.position).toEqual(slotFor(table, 0, 'viewer', 'frontline'))
+  })
+
+  it('a CONFIRMED unit renders fully opaque — opacity 1, never the provisional band', () => {
+    const s = canonicalBattle()
+    useCombatStore.setState(s)
+    mount(tableFor(s))
+    expect(capturedModels.length).toBe(6)
+    for (const m of capturedModels) expect(m.opacity).toBe(1)
+  })
+
+  it('a drafted half whose CONFIRMED counterpart is already non-null is never rendered a second time — ' +
+    'the reseed-race guard (this file\'s header)', () => {
+    const s = state({
+      units: { [O_FRONT_0.id]: O_FRONT_0 },
+      skirmishes: [skirmish({ attackerUnit: O_FRONT_0.id, defenderUnit: null, supportingUnits: [] })],
+    })
+    useCombatStore.setState(s)
+    const table = tableFor(s)
+    // A stale draft entry for the SAME unit/row/side the store already confirms — exactly the one
+    // frame `CombatDragContext.tsx`'s reseed-clear effect has not yet run in.
+    useCombatPairDraftStore.getState().place(0, O_FRONT_0.id, 'ATTACKER')
+    mount(table)
+
+    expect(capturedModels.length).toBe(1) // the CONFIRMED render only, never a second/translucent one
+    expect(capturedModels[0].opacity).toBe(1)
+  })
+
+  it('a drafted unit currently mid-drag (dragging out) is not rendered at all — same "ghost is the ' +
+    'source of truth" rule a placed unit already has', () => {
+    const s = state({
+      units: { [V_FRONT_0.id]: V_FRONT_0 },
+      skirmishes: [skirmish({ attackerUnit: null, defenderUnit: null, supportingUnits: [] })],
+    })
+    useCombatStore.setState(s)
+    useCombatPairDraftStore.getState().place(0, V_FRONT_0.id, 'DEFENDER')
+    useCombatDragStore.setState({
+      dragging: true,
+      payload: {
+        kind: 'combatUnit',
+        unitId: V_FRONT_0.id,
+        from: { kind: 'staging' },
+        unitDefId: V_FRONT_0.unitDefId,
+        color: '#ffffff',
+      },
+      hoveredSlotId: null,
+    })
+    mount(tableFor(s))
+    expect(capturedModels.length).toBe(0)
+  })
+
+  it('a confirmed pairing and an independently-drafted unit in a DIFFERENT row coexist, both rendered, ' +
+    'no collision', () => {
+    const V_NEW = unit('v-new', DEFENDER, 'vulture', 'terran')
+    const base = canonicalBattle()
+    const s: CombatState = {
+      ...base,
+      units: { ...base.units, [V_NEW.id]: V_NEW },
+      skirmishes: [...base.skirmishes, skirmish({ attackerUnit: null, defenderUnit: null, supportingUnits: [] })],
+    }
+    useCombatStore.setState(s)
+    const table = tableFor(s)
+    useCombatPairDraftStore.getState().place(2, V_NEW.id, 'DEFENDER')
+    mount(table)
+
+    expect(capturedModels.length).toBe(7) // 6 confirmed (canonicalBattle) + 1 provisional
+    const provisional = capturedModels.find((m) => m.modelUrl === unitModelFor('vulture', 'terran').url)
+    expect(provisional?.opacity).toBe(0.55)
+    const rendered = groups().find((g) => g.modelUrl === unitModelFor('vulture', 'terran').url)!
+    expect(rendered.position).toEqual(slotFor(table, 2, 'viewer', 'frontline'))
+  })
+
+  it('an empty draft renders nothing extra — confirmed units alone, unchanged from before this pass', () => {
+    const s = canonicalBattle()
+    useCombatStore.setState(s)
+    mount(tableFor(s))
+    expect(capturedModels.length).toBe(6)
+  })
+
+  describe('a drafted unit is still a live drag source, via the SAME useCombatUnitDraggable gate a placed unit uses', () => {
+    // Live mode only: mock mode's own gate (`canDragUnit`) never learns about the LOCAL draft at all
+    // — it is `state/combatModel.ts`'s pure port of the server rulebook, and the draft is a
+    // `hud/combat/`-only concept (`combatPairDraftStore.ts`'s own header: "nothing in `live/**`
+    // reads or writes this store", and nothing in `state/**` does either). In practice the draft is
+    // ONLY ever populated by `CombatDragContext.tsx`'s live release branch, so this scenario is
+    // exclusively a live-mode one — the B.4 describe block above is this test's own precedent for
+    // the wiring.
+    const PD_SEAT = 'p1'
+    const PD_WIRE_UNIT: UnitId = { owner: PD_SEAT, type: 'terran_marine', index: 0 }
+    const pdCmd = (o: Record<string, unknown>): Command => o as unknown as Command
+    const PD_PAIR_SKIRMISH_LEGAL: Command = pdCmd({
+      '@type': 'PairSkirmish',
+      player: PD_SEAT,
+      order: 'o1',
+      attackerUnit: { owner: 'p2', type: 'protoss_zealot', index: 0 },
+      defenderUnit: PD_WIRE_UNIT,
+    })
+
+    function pdIndex(): ProjectionIndex {
+      return {
+        unitsByGroup: new Map(),
+        uiRouteByRouteId: new Map(),
+        routeIdByUiRoute: new Map(),
+        planetIdMap: PLANET_ID_MAPPING,
+        layout: {} as ProjectionIndex['layout'],
+        resourceCardIdByUiId: new Map(),
+        baseIdByUiBase: new Map(),
+        transportIdByUiMarker: new Map(),
+        battle: { unitIdByCombatUnitId: new Map([[V_FRONT_0.id, PD_WIRE_UNIT]]) },
+      }
+    }
+
+    afterEach(() => {
+      useConsoleStore.setState({ activeSeat: null, mapLive: true })
+      useLiveStore.getState().clear()
+    })
+
+    it('dragging it back out is the withdrawal gesture — the server still offers a PairSkirmish for it', () => {
+      const s = state({
+        step: 'ESTABLISH_SKIRMISHES',
+        awaiting: 'DEFENDER',
+        units: { [V_FRONT_0.id]: V_FRONT_0 },
+        skirmishes: [skirmish({ attackerUnit: null, defenderUnit: null, supportingUnits: [] })],
+      })
+      useCombatStore.setState(s)
+      useCombatPairDraftStore.getState().place(0, V_FRONT_0.id, 'DEFENDER')
+      useConsoleStore.setState({ activeSeat: PD_SEAT, mapLive: true })
+      useLiveStore.getState().setProjection({} as never, pdIndex())
+      useLiveStore.getState().setLegal([PD_PAIR_SKIRMISH_LEGAL], 1, PD_SEAT)
+
+      const startDrag = vi.fn()
+      mount(tableFor(s), startDrag)
+      dispatchPointerDownOnAll()
+      expect(startDrag).toHaveBeenCalledTimes(1)
+      expect(startDrag.mock.calls[0]![0]).toMatchObject({ kind: 'combatUnit', unitId: V_FRONT_0.id })
+    })
   })
 })

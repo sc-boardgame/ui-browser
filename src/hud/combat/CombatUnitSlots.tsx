@@ -120,6 +120,37 @@
  *
  * A support slot list is exactly as long as that side's supporter count in that row — no reserved
  * empty support slots (doc 03 §6.2/§6.3).
+ *
+ * ## Iteration 8, live-defect pass — provisional units (doc 01 §B.3; `combatPairDraftStore.ts`'s
+ * ## own CORRECTION for the full defect writeup)
+ *
+ * Turn 1's `PairSkirmish` gesture is two drops for one atomic command (`combatPairDraftStore.ts`).
+ * The first drop was landing in the draft with nothing rendering it — this pass adds the render.
+ * `provisionalUnits` below is `placedUnits`' sibling, same shape, reading `useCombatPairDraftStore`'s
+ * `rows` instead of `state.skirmishes`: one entry per drafted half, at the SAME `(row, side,
+ * 'frontline', 0)` slot address a confirmed pairing would occupy. Rendered through the identical
+ * `PlacedUnitGroup`/`UnitModel` path `placedUnits` already uses (H4 — no placeholder), at
+ * `PENDING_OPACITY` instead of opaque — this repo's established provisional band (`PendingUnitTokens`/
+ * `SetupCarriedPiece`/`CombatSlotHighlights`, all `0.55`), and `UnitModel`'s own material never sets
+ * `alphaTest` (doc 08 §5.3's trap), so this stays merely translucent rather than discarding
+ * fragments outright.
+ *
+ * **The reseed race.** The moment the SERVER confirms a pairing, the same reseed that overwrites
+ * `combat.skirmishes` also bumps `useCombatReseedEpoch()`, which is what `CombatDragContext.tsx`
+ * clears the draft on — but that clear runs in an EFFECT, after commit, so the render that first
+ * shows the confirmed unit (from `placedUnits`) can still see the OLD, not-yet-cleared draft entry
+ * for the exact same unit. `provisionalUnits` guards against this directly: a (row, side) whose
+ * CONFIRMED half (`state.skirmishes[row].attackerUnit`/`.defenderUnit`) is already non-null is
+ * skipped, unconditionally — never rendered provisionally regardless of what the draft still says.
+ * The same guard also answers a second question (see `combatPairDraftStore.ts`'s own CORRECTION for
+ * the full investigation): what if a drop lands on a row the server has ALREADY fully paired?
+ * `combatAcceptsUnitDrop`'s frontline arm is row-independent by construction (`PairSkirmish` creates
+ * the row server-side; it carries no `skirmishIndex` to check one against, `liveGestures.ts`'s own
+ * doc comment), so this is not provably unreachable. Were it reached, this exact guard fires: the
+ * occupied half is already non-null, so the draft entry is silently never rendered there — no
+ * overlap with the two real units already occupying that slot, no phantom replacement. It degrades
+ * to invisible rather than corrupting the view, which is the same "an incomplete precondition means
+ * found nothing, never a throw" discipline the rest of this file already uses for a dangling id.
  */
 import { useMemo } from 'react'
 import type { ReactNode } from 'react'
@@ -134,6 +165,8 @@ import { useGameStore } from '../../state/gameStore'
 import { useCombatDrag } from './combatDragApi'
 import { useCombatDragStore } from './combatDragStore'
 import { useCombatUnitDraggable } from '../../live/liveReact'
+import { useCombatPairDraftStore } from './combatPairDraftStore'
+import type { CombatPairDraftRow } from './combatPairDraftStore'
 import { COMBAT_UNIT_SCALE, sideSign } from './combatSceneLayout'
 import type {
   CombatDragPayload,
@@ -264,6 +297,63 @@ function placedUnits(state: CombatState, rowCount: number): PlacedUnit[] {
   return entries
 }
 
+/** This repo's established "provisional, not yet real" translucency — same number as
+ *  `PendingUnitTokens.tsx`'s `PENDING_OPACITY`, `SetupCarriedPiece.tsx`'s `CARRIED_PLANET_OPACITY`,
+ *  `CombatSlotHighlights.tsx`'s `CANDIDATE_OUTLINE_OPACITY` and `CombatCardSlots.tsx`'s
+ *  `EMPTY_CARD_OUTLINE_OPACITY` — each file declares its own local constant rather than importing a
+ *  shared one (the established idiom here), so this one is local too. Fed straight to `UnitModel`'s
+ *  own `opacity` prop, which never sets `alphaTest` (doc 08 §5.3's trap; `UnitModel.tsx`'s own props
+ *  confirm), so this stays merely translucent. */
+const PENDING_OPACITY = 0.55
+
+/**
+ * A drafted-but-not-yet-confirmed front-line half, for every row/side `useCombatPairDraftStore`
+ * currently holds — this file's header CORRECTION explains the defect this closes. Same shape as
+ * `PlacedUnit` (`kind` is always `'frontline'`, `index` always `0`, matching the one geometric slot
+ * a front-line half ever occupies), so it renders through the identical path `placedUnits`' entries
+ * do.
+ *
+ * Skips a (row, field) whose CONFIRMED half is already non-null — the reseed-race guard this file's
+ * header explains (and, defensively, the "drop lands on an already-paired row" question
+ * `combatPairDraftStore.ts`'s own CORRECTION investigates). `CombatSkirmish.attackerUnit`/
+ * `.defenderUnit` are only ever BOTH null or BOTH non-null on a real frame (`PairSkirmish` creates a
+ * row atomically — doc 09 §3.2's widening note), so checking just the drafted half's own field is
+ * enough; there is no partially-confirmed row to miss.
+ *
+ * Bounded by `Math.min(draftRows.length, rowCount)`, the same "rendered rows only" discipline
+ * `placedUnits` applies via its own `rowCount` parameter (doc 03 §3.4) — a draft row beyond the
+ * table's rendered rows (should not happen; `combatDrop.ts`'s candidates never offer one) is simply
+ * never visited rather than indexing past the slot table.
+ */
+function provisionalUnits(
+  state: CombatState,
+  draftRows: CombatPairDraftRow[],
+  rowCount: number,
+): PlacedUnit[] {
+  const entries: PlacedUnit[] = []
+  const n = Math.min(draftRows.length, rowCount)
+  for (let row = 0; row < n; row++) {
+    const draftRow = draftRows[row]!
+    const skirmish = state.skirmishes[row]
+    const halves: readonly [string | null, 'attackerUnit' | 'defenderUnit'][] = [
+      [draftRow.attackerUnit, 'attackerUnit'],
+      [draftRow.defenderUnit, 'defenderUnit'],
+    ]
+    for (const [unitId, field] of halves) {
+      if (unitId === null) continue
+      if (skirmish && skirmish[field] !== null) continue // already confirmed — see header
+      const unit = state.units[unitId]
+      if (!unit) continue // dangling id — degrade, never throw (doc 01 §A.6)
+      try {
+        entries.push({ unit, row, side: sideOfUnit(state, unitId), kind: 'frontline', index: 0 })
+      } catch {
+        // owner is neither attacker nor defender — malformed store data; skip, don't blank the board
+      }
+    }
+  }
+  return entries
+}
+
 /**
  * One placed unit's model + drag-source wrapper — a real CHILD component (keyed on `unit.id`), not
  * an inline closure inside `CombatUnitSlots`'s own `.map()` (B.4). `useCombatUnitDraggable` is a
@@ -358,40 +448,69 @@ export function CombatUnitSlots({ table }: CombatUnitSlotsProps) {
   }, [table])
 
   const placed = useMemo(() => placedUnits(combat, table.rowCount), [combat, table.rowCount])
+  // The pair draft (iteration 8 live-defect pass, this file's header) — a discrete-frequency
+  // subscription, same shape `draggedUnitId` above already has: `rows` only changes on `place`/
+  // `remove`/`clear`, never per pointermove.
+  const draftRows = useCombatPairDraftStore((s) => s.rows)
+  const provisional = useMemo(
+    () => provisionalUnits(combat, draftRows, table.rowCount),
+    [combat, draftRows, table.rowCount],
+  )
+
+  // Shared by both `placed` and `provisional` below — the only difference between a confirmed and a
+  // provisional render is `opacity` (and the key prefix, so the two lists can never collide even in
+  // the reseed-race window this file's header describes, where the SAME unit briefly has an entry in
+  // both — see `provisionalUnits`' own guard for why that window is closed, this prefix is just
+  // defense in depth).
+  const renderEntry = (
+    { unit, row, side, kind, index }: PlacedUnit,
+    opacity: number,
+    keyPrefix: string,
+  ) => {
+    // Mid-drag: the real model in the scene IS the ghost (`CombatDragGhost`, D.3) — this one
+    // disappears for the duration, `StagingCanvas.ParkedItem`'s pattern (doc 04 §6). Applies equally
+    // to a provisional unit being dragged back out (doc 01 §B.3's drag-out gesture).
+    if (unit.id === draggedUnitId) return null
+
+    const slot = slotsByKey.get(slotKey(row, side, kind, index))
+    if (!slot) return null // table/store disagreement — never render at a guessed position
+
+    const color = ownerColor(colorIndexById, unit.owner, unit.race)
+    const { url, scale } = unitModelFor(unit.unitDefId, unit.race)
+    const name = unitDisplayName(unit.unitDefId, unitNameMap, catalogUnits)
+    const rotationY = sideSign(side) * COMBAT_UNIT_FACING
+
+    // The wrapper carries position AND rotation; `UnitModel` receives neither, or the rotation
+    // would orbit the unit around the world origin instead of spinning it in place (doc 10 §2.2).
+    const model = (
+      <UnitModel
+        modelUrl={url}
+        color={color}
+        scale={scale * COMBAT_UNIT_SCALE}
+        name={name}
+        opacity={opacity}
+      />
+    )
+
+    return (
+      <PlacedUnitGroup
+        key={`${keyPrefix}${unit.id}`}
+        unit={unit}
+        row={row}
+        kind={kind}
+        slot={slot}
+        color={color}
+        model={model}
+        rotationY={rotationY}
+        startDrag={startDrag}
+      />
+    )
+  }
 
   return (
     <>
-      {placed.map(({ unit, row, side, kind, index }) => {
-        // Mid-drag: the real model in the scene IS the ghost (`CombatDragGhost`, D.3) — this one
-        // disappears for the duration, `StagingCanvas.ParkedItem`'s pattern (doc 04 §6).
-        if (unit.id === draggedUnitId) return null
-
-        const slot = slotsByKey.get(slotKey(row, side, kind, index))
-        if (!slot) return null // table/store disagreement — never render at a guessed position
-
-        const color = ownerColor(colorIndexById, unit.owner, unit.race)
-        const { url, scale } = unitModelFor(unit.unitDefId, unit.race)
-        const name = unitDisplayName(unit.unitDefId, unitNameMap, catalogUnits)
-        const rotationY = sideSign(side) * COMBAT_UNIT_FACING
-
-        // The wrapper carries position AND rotation; `UnitModel` receives neither, or the rotation
-        // would orbit the unit around the world origin instead of spinning it in place (doc 10 §2.2).
-        const model = <UnitModel modelUrl={url} color={color} scale={scale * COMBAT_UNIT_SCALE} name={name} />
-
-        return (
-          <PlacedUnitGroup
-            key={unit.id}
-            unit={unit}
-            row={row}
-            kind={kind}
-            slot={slot}
-            color={color}
-            model={model}
-            rotationY={rotationY}
-            startDrag={startDrag}
-          />
-        )
-      })}
+      {placed.map((entry) => renderEntry(entry, 1, ''))}
+      {provisional.map((entry) => renderEntry(entry, PENDING_OPACITY, 'draft-'))}
     </>
   )
 }

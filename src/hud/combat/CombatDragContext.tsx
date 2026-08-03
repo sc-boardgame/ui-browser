@@ -438,6 +438,19 @@ export function CombatDragProvider({ children }: CombatDragProviderProps) {
   // referenced below — this file's header's "the store is READ-ONLY in live mode" section. Mock mode
   // is byte-identical to before B.2 (same switch, same six actions), which is why the whole existing
   // mock-mode suite passes unmodified.
+  //
+  // [Iteration 8, live-defect pass] Left deliberately unchanged here, including the 'pair' case —
+  // `combatStore.pairSkirmish(unitId, row)` still fires on EVERY drop, not just the second. This is
+  // not the same shortcut live mode had to close: mock mode has no wire command to keep atomic (there
+  // is no `PairSkirmish` object here, just two direct field writes to `state.skirmishes[row]`), and
+  // `pairSkirmish` itself only ever touches the dragged unit's OWN owner field (`state/combatStore.ts`
+  // — `field = unit.owner === state.attacker ? 'attackerUnit' : 'defenderUnit'`), leaving the other
+  // half exactly as it was. The first drop therefore ALREADY renders provisionally through the
+  // ordinary confirmed-state path (`placedUnits` below, via doc 09 §3.2's null-skip), and the row
+  // only reads as "paired" once both halves are non-null — the identical two-drop FEEL the pair draft
+  // exists to give live mode, achieved here for free by mock mode's own pre-existing one-field-at-a-
+  // time write. Routing mock through `combatPairDraftStore` too would only add a second source of
+  // truth for something `combatStore` already represents correctly.
   const applyRelease = useCallback(
     (release: CombatRelease) => {
       if (liveModeActive()) {

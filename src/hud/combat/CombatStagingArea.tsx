@@ -99,6 +99,20 @@
  * > `s.dragging && s.payload?.kind === 'combatUnit' ? s.payload.unitId : null`. Still a primitive
  * > read, still safe straight off the selector; the doc's shorthand just predates the union type.
  *
+ * ## Iteration 8, live-defect pass — a drafted unit disappears from its origin panel too
+ *
+ * Same shape as the X.1 fix directly above, one level up: turn 1's `PairSkirmish` gesture is two
+ * drops (`combatPairDraftStore.ts`), and the first drop used to leave the unit visible BOTH here
+ * (nothing had ever filtered it) AND, once `CombatUnitSlots.tsx`'s own live-defect pass started
+ * rendering the draft, at its target front-line row — the same unit in two places at once. This file
+ * did not own that rendering gap (doc 02 §4.1's file-ownership table assigns B.4's "render the
+ * draft's held units" bullet to THIS file, but nothing here ever implemented it — see
+ * `combatPairDraftStore.ts`'s own CORRECTION for the full investigation); it owns this half, the
+ * panel-side suppression, which closes doc 01 §B.3's *"leaves the staging panel"* clause the same way
+ * X.1 closed the mid-drag case: a primitive `Set<string>` read (`draftedUnitIds`, derived from the
+ * SAME `rows` a `CombatUnitSlots.tsx` selector also reads), checked per tile alongside the existing
+ * `draggedUnitId` skip.
+ *
  * ## The drag — D.1's controller, not a new one
  *
  * `useCombatDrag()` returns a no-op-safe API until D.1 lands its provider (its own header: "a
@@ -162,6 +176,7 @@ import { useGameStore } from '../../state/gameStore'
 import { useCombatDrag } from './combatDragApi'
 import { useCombatDragStore } from './combatDragStore'
 import { useCombatUnitDraggable } from '../../live/liveReact'
+import { draftedUnitIds, useCombatPairDraftStore } from './combatPairDraftStore'
 import type { CombatDragPayload, CombatSide, CombatUnit } from './combatTypes'
 import './CombatStagingArea.css'
 
@@ -252,6 +267,12 @@ export function CombatStagingArea({ side }: CombatStagingAreaProps) {
   const draggedUnitId = useCombatDragStore((s) =>
     s.dragging && s.payload?.kind === 'combatUnit' ? s.payload.unitId : null,
   )
+  // The pair draft (iteration 8 live-defect pass — `combatPairDraftStore.ts`'s own CORRECTION):
+  // closes doc 01 §B.3's "leaves the staging panel" half of "a drafted unit renders as *held*". A
+  // unit whose front-line half is drafted (either side, any row) is no longer offered by ITS OWN
+  // origin panel — `CombatUnitSlots.tsx` is now what renders it, translucent, at its target row.
+  const draftRows = useCombatPairDraftStore((s) => s.rows)
+  const drafted = useMemo(() => draftedUnitIds(draftRows), [draftRows])
 
   const colorIndexById = useMemo(
     () => new Map(players.map((p) => [p.id as string, p.colorIndex])),
@@ -269,6 +290,11 @@ export function CombatStagingArea({ side }: CombatStagingAreaProps) {
           // the duration, `StagingCanvas.ParkedItem`'s pattern (doc 04 §6), and reappears on a miss
           // (state unchanged) or is simply gone on a hit (state changed, `unit` no longer in `units`).
           if (unit.id === draggedUnitId) return null
+          // Provisionally paired (this file's header, live-defect pass): the unit is still in
+          // `state.staging[side]` (no command has been sent — README E2, no optimism), but it now
+          // renders at its target front-line row instead, translucent (`CombatUnitSlots.tsx`). One
+          // unit, one place on screen.
+          if (drafted.has(unit.id)) return null
 
           const color = ownerColor(colorIndexById, unit.owner, unit.race)
           const label = unitDisplayName(unit.unitDefId, unitNameMap, catalogUnits)

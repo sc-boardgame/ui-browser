@@ -584,3 +584,48 @@ describe('CombatStagingArea — B.4, the live drag source is useCombatUnitDragga
     expect(startDrag).not.toHaveBeenCalled()
   })
 })
+
+// ── Iteration 8, live-defect pass — a drafted unit disappears from its origin panel too (this
+// file's own header section) — APPEND-ONLY, own fixtures, nothing above this line touched. ────────
+
+import { useCombatPairDraftStore } from './combatPairDraftStore'
+
+describe('CombatStagingArea — a unit drafted into the pair draft disappears from its own tile', () => {
+  afterEach(() => {
+    useCombatPairDraftStore.getState().clear()
+  })
+
+  it('is absent from its own tile while drafted; the other unit in the same panel still renders', () => {
+    useCombatStore.setState(battle())
+    useCombatPairDraftStore.getState().place(0, V1.id, 'DEFENDER') // viewer === defender in this fixture
+    mount('viewer')
+    const labels = [
+      ...document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile__label'),
+    ].map((l) => l.textContent)
+    expect(labels).toEqual(['Firebat']) // V1 (Marine) is drafted; V2 (Firebat) still renders
+  })
+
+  it('reappears once the draft is cleared (a reseed, in the real app)', () => {
+    useCombatStore.setState(battle())
+    useCombatPairDraftStore.getState().place(0, V1.id, 'DEFENDER')
+    mount('viewer')
+    expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(1)
+    act(() => {
+      useCombatPairDraftStore.getState().clear()
+    })
+    expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(2)
+  })
+
+  it('a draft naming a unit in the OTHER side\'s panel does not remove anything from this one', () => {
+    useCombatStore.setState(battle({ staging: { viewer: [V1.id, V2.id], opponent: [O1.id] } }))
+    useCombatPairDraftStore.getState().place(0, O1.id, 'ATTACKER')
+    mount('viewer')
+    expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(2)
+  })
+
+  it('an empty draft removes nothing — every staged unit still renders', () => {
+    useCombatStore.setState(battle())
+    mount('viewer')
+    expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(2)
+  })
+})

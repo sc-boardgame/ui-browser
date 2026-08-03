@@ -4,7 +4,7 @@
  * discipline `combatDragStore.test.ts` uses for its sibling store.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
-import { useCombatPairDraftStore } from './combatPairDraftStore'
+import { draftedUnitIds, useCombatPairDraftStore } from './combatPairDraftStore'
 
 beforeEach(() => {
   useCombatPairDraftStore.getState().clear()
@@ -69,6 +69,57 @@ describe('combatPairDraftStore — place()', () => {
     const after = useCombatPairDraftStore.getState().rows
     expect(after).not.toBe(before)
     expect(before).toEqual([]) // the old reference was never touched
+  })
+
+  it('[iteration 8 live-defect pass] re-aiming an already-drafted unit at a SECOND row clears its ' +
+    'first row — bidirectional move, mirroring combatStore.pairSkirmish', () => {
+    useCombatPairDraftStore.getState().place(0, 'u-1', 'ATTACKER')
+    useCombatPairDraftStore.getState().place(1, 'u-1', 'ATTACKER')
+    const { rows } = useCombatPairDraftStore.getState()
+    expect(rows[0]).toEqual({ attackerUnit: null, defenderUnit: null })
+    expect(rows[1]).toEqual({ attackerUnit: 'u-1', defenderUnit: null })
+  })
+
+  it('the bidirectional move never touches the OTHER side of the unit\'s old row', () => {
+    useCombatPairDraftStore.getState().place(0, 'u-attacker', 'ATTACKER')
+    useCombatPairDraftStore.getState().place(0, 'u-defender', 'DEFENDER')
+    useCombatPairDraftStore.getState().place(1, 'u-attacker', 'ATTACKER') // move the attacker away
+    const { rows } = useCombatPairDraftStore.getState()
+    expect(rows[0]).toEqual({ attackerUnit: null, defenderUnit: 'u-defender' })
+    expect(rows[1]).toEqual({ attackerUnit: 'u-attacker', defenderUnit: null })
+  })
+
+  it('re-aiming a unit at the SAME row/side it already occupies is a value no-op (still one entry)', () => {
+    useCombatPairDraftStore.getState().place(0, 'u-1', 'ATTACKER')
+    useCombatPairDraftStore.getState().place(0, 'u-1', 'ATTACKER')
+    expect(useCombatPairDraftStore.getState().rows).toEqual([{ attackerUnit: 'u-1', defenderUnit: null }])
+  })
+
+  it('moving a unit to a DIFFERENT side, same row, clears its old side rather than leaving a stray half', () => {
+    useCombatPairDraftStore.getState().place(0, 'u-1', 'ATTACKER')
+    useCombatPairDraftStore.getState().place(0, 'u-1', 'DEFENDER')
+    expect(useCombatPairDraftStore.getState().rows[0]).toEqual({ attackerUnit: null, defenderUnit: 'u-1' })
+  })
+})
+
+describe('draftedUnitIds', () => {
+  it('is empty for the initial (empty) rows array', () => {
+    expect(draftedUnitIds([])).toEqual(new Set())
+  })
+
+  it('collects both halves, across every row', () => {
+    useCombatPairDraftStore.getState().place(0, 'u-a', 'ATTACKER')
+    useCombatPairDraftStore.getState().place(0, 'u-d', 'DEFENDER')
+    useCombatPairDraftStore.getState().place(1, 'u-other', 'ATTACKER')
+    const ids = draftedUnitIds(useCombatPairDraftStore.getState().rows)
+    expect(ids).toEqual(new Set(['u-a', 'u-d', 'u-other']))
+  })
+
+  it('never includes a null half', () => {
+    useCombatPairDraftStore.getState().place(0, 'u-a', 'ATTACKER')
+    const ids = draftedUnitIds(useCombatPairDraftStore.getState().rows)
+    expect(ids.has(null as unknown as string)).toBe(false)
+    expect(ids.size).toBe(1)
   })
 })
 

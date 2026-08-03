@@ -1193,6 +1193,42 @@ describe('CombatDragProvider — live mode: the pair draft (doc 01 §B.3)', () =
     expect(submit.mock.calls[0]![0]).toBe(livePairSkirmish)
   })
 
+  it('[iteration 8 live-defect pass] re-aiming a drafted half at a SECOND row clears the first — no ' +
+    'stale duplicate half left behind (combatPairDraftStore.ts\'s own bidirectional-move fix)', async () => {
+    useCombatStore.getState().openCombat(liveCombatState({ skirmishes: [skirmish(), skirmish()] }))
+    const { session, submit } = recordingSession()
+    seedLiveBattle([livePairSkirmish])
+    setLiveSession(session)
+    mount()
+
+    vi.mocked(resolveCombatRelease).mockReturnValueOnce({
+      kind: 'pair',
+      unitId: LIVE_ATTACKER_ID,
+      row: 0,
+    })
+    act(() => api!.startDrag(LIVE_ATTACKER_PAYLOAD, 10, 20))
+    act(() => window.dispatchEvent(new PointerEvent('pointerup', { clientX: 5, clientY: 5 })))
+    expect(useCombatPairDraftStore.getState().rows[0]!.attackerUnit).toBe(LIVE_ATTACKER_ID)
+
+    // Same unit, re-aimed at row 1 (a second drag, without ever completing the row-0 pair).
+    vi.mocked(resolveCombatRelease).mockReturnValueOnce({
+      kind: 'pair',
+      unitId: LIVE_ATTACKER_ID,
+      row: 1,
+    })
+    act(() => api!.startDrag(LIVE_ATTACKER_PAYLOAD, 10, 20))
+    act(() => window.dispatchEvent(new PointerEvent('pointerup', { clientX: 6, clientY: 6 })))
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(submit).not.toHaveBeenCalled() // still only one-sided — no PairSkirmish to send yet
+    expect(useCombatPairDraftStore.getState().rows[0]).toEqual({ attackerUnit: null, defenderUnit: null })
+    expect(useCombatPairDraftStore.getState().rows[1]).toEqual({
+      attackerUnit: LIVE_ATTACKER_ID,
+      defenderUnit: null,
+    })
+  })
+
   it('dragging a draft-only half back out clears it locally and submits nothing (never reaches ' +
     'UnpairSkirmish — the server never knew about it)', async () => {
     useCombatStore.getState().openCombat(liveCombatState())

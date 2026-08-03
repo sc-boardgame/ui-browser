@@ -602,6 +602,37 @@ interface CombatPairDraftState {
 > immediately (this section's own "Submission" bullet) rather than sitting half-confirmed, so the two
 > branches never race.
 
+> ### ⚠ CORRECTION (iteration 8, live-defect pass) — "leaves the staging panel and appears on its
+> ### target row, visibly provisional" (this section's own words, above) was never built.
+>
+> B.2 shipped the draft store and the release-time wiring exactly as designed; the maintainer-
+> reported defect ("we don't want to fire the command on drop but rather on drop when an opposite
+> unit is already placed") turned out NOT to be a timing bug here — the release branch already places
+> the first half in the draft and submits only once the second lands. The actual defect: **nothing
+> ever rendered the draft.** No component subscribed to `useCombatPairDraftStore`, so the first drop
+> visibly did nothing — the unit stayed in staging (nothing had ever filtered it out either) and
+> nothing appeared at the target row. `src/hud/combat/combatPairDraftStore.ts`'s own header CORRECTION
+> has the full writeup; short version: `CombatUnitSlots.tsx` now renders each drafted half at its
+> slot-table position, translucent (`PENDING_OPACITY`), skipping a half the CONFIRMED state already
+> has (the reseed-race guard); `CombatStagingArea.tsx` now filters a drafted unit out of its own
+> panel. Neither file's owning milestone (B.4, doc 02 §4.1) had actually shipped this half of its own
+> row before this pass, despite doc 02 §4.7's acceptance line claiming it ("a drafted unit renders
+> held, not in the panel").
+>
+> A second, smaller defect fell out of making the draft visible: `place()` only ever wrote the TARGET
+> row/side, never clearing a unit's PRIOR draft entry — invisible before this pass, but a real
+> double-render once rendered (re-aiming a drafted unit at a second row left a stale duplicate half
+> behind at the first). Fixed in `place()` itself, mirroring `combatStore.pairSkirmish`'s own
+> bidirectional-move discipline for the confirmed store.
+>
+> **What was investigated and NOT changed: dropping onto a row the server has already fully paired.**
+> `combatAcceptsUnitDrop`'s frontline arm (`liveGestures.ts`) is row-independent by construction —
+> `PairSkirmish` creates the row server-side and carries no `skirmishIndex` to check one against — so
+> this is not provably unreachable. It is not a "replacement" and needs no unpair-first: the render
+> guard above (a confirmed non-null half suppresses the provisional render at that exact half)
+> degrades it to invisible rather than corrupting the view, and no `combatDrop.ts`/`liveGestures.ts`
+> change was made or needed — see `CombatUnitSlots.tsx`'s own header for the full argument.
+
 ### B.4 In scope, deferred, and already shipped — all 25
 
 | Command | Verdict |

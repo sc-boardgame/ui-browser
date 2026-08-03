@@ -41,6 +41,34 @@
  * (`NO_IDS`/`NO_ROWS`/etc., hoisted to module scope so a closed store's snapshot is referentially
  * stable forever), applied here from line one. A store that was never drafted into, or that was just
  * cleared, hands back the identical array reference on every read.
+ *
+ * > **CORRECTION (iteration 8, live-defect pass) — this store was correct; nothing ever READ it.**
+ * > B.2 shipped `place`/`remove`/`clear` and the reseed-clear wiring exactly as designed, and the
+ * > maintainer-reported defect ("the skirmish pairing is not behaving correctly... we don't want to
+ * > fire the command on drop but rather on drop when an opposite unit is already placed") is NOT a
+ * > timing bug in `CombatDragContext.tsx`'s release branch — that already places the first half here
+ * > and submits only once the second half lands, matching the ask exactly. The actual defect: no
+ * > component ever subscribed to `useCombatPairDraftStore`, so the first drop wrote here and the
+ * > player saw **nothing happen** — no unit at the target row, still one sitting in staging — which
+ * > reads exactly like "the pairing isn't behaving." Doc 01 §B.3's own description ("a drafted unit
+ * > renders as *held* — it leaves the staging panel and appears on its target row, visibly
+ * > provisional") and doc 02 §4.7's B.4 acceptance line ("a drafted unit renders held, not in the
+ * > panel") both describe a render this repo never built. This pass adds it:
+ * > `CombatUnitSlots.tsx` renders each drafted half at its slot-table position, `PENDING_OPACITY`
+ * > translucent (the repo's established provisional band, `PendingUnitTokens.tsx`/
+ * > `SetupCarriedPiece.tsx`/`CombatSlotHighlights.tsx`), through the same `UnitModel`/
+ * > `PlacedUnitGroup` reuse `placedUnits` already uses (H4) — never a placeholder — and skips a
+ * > (row, side) whose CONFIRMED half is already non-null, which is what keeps the reseed that
+ * > confirms a pairing from briefly rendering the same unit twice (see that file's own comment).
+ * > `CombatStagingArea.tsx` filters a drafted unit out of its origin panel via {@link
+ * > draftedUnitIds} below, closing "not in the panel." Neither file's OWNING milestone in the
+ * > original plan (B.4, doc 02 §4.1's file-ownership table) ever actually shipped this half of its
+ * > own row — this pass finishes it.
+ * >
+ * > **`place`'s bidirectional-move fix, below, is a second, smaller defect this same pass found**
+ * > once the draft became visible: re-aiming an already-drafted unit at a second row used to leave a
+ * > stale duplicate half behind at the first (harmless while invisible; a real double-render once
+ * > rendered). See `place`'s own doc comment.
  */
 import { create } from 'zustand'
 
@@ -55,8 +83,21 @@ export interface CombatPairDraftState {
    *  highest one ever `place`d is `{ attackerUnit: null, defenderUnit: null }` if neither half has
    *  landed there yet — `place` pads with empty rows up to its target index, it never leaves a gap. */
   rows: CombatPairDraftRow[]
-  /** Aim `unitId` at `row`'s `side` half, overwriting whatever that row's `side` currently holds.
-   *  The OTHER side of the row is left exactly as it was. */
+  /**
+   * Aim `unitId` at `row`'s `side` half, overwriting whatever that row's `side` currently holds. The
+   * OTHER side of the row is left exactly as it was.
+   *
+   * **Bidirectional move, in the SAME update** (iteration 8 live-defect pass — the render pass that
+   * first made a drafted unit visible surfaced this): `unitId` is first cleared from every OTHER
+   * row/side it might already occupy, exactly the discipline `combatStore.pairSkirmish`
+   * (`combatDrop.ts`'s own header) already documents for the confirmed store — *"re-derives the
+   * unit's CURRENT position from state itself... moves it correctly regardless of what `from`
+   * said"*. Without this, re-aiming a unit that was already drafted at row 0 onto row 1 left a STALE
+   * duplicate half behind at row 0 — invisible before this pass (nothing rendered the draft at all,
+   * `CombatDragContext.tsx`'s header/`CombatUnitSlots.tsx`'s new provisional render), but a real
+   * double-render once the draft became visible. A first-time placement (`unitId` not drafted
+   * anywhere yet) pays for a no-op scan and behaves exactly as before.
+   */
   place: (row: number, unitId: string, side: 'ATTACKER' | 'DEFENDER') => void
   /** Remove `unitId` from wherever it is currently drafted (at most one row, at most one side) — the
    *  drag-out gesture for a unit whose pairing was only ever local, never submitted. A no-op, with no
@@ -79,14 +120,21 @@ export const useCombatPairDraftStore = create<CombatPairDraftState>((set, get) =
   rows: EMPTY_ROWS,
 
   place: (row, unitId, side) => {
-    const next = get().rows.slice()
-    while (next.length <= row) next.push(emptyRow())
-    const current = next[row]!
-    next[row] =
+    // Strip `unitId` from wherever else it currently sits FIRST (see this action's own doc comment)
+    // — a plain `.map()` over every existing row, never mutated in place (H3). Harmless when
+    // `unitId` is not drafted anywhere yet: every row comes back with the same two values, just a
+    // new object (still consistent with `rows` itself always being a fresh reference on write).
+    const stripped = get().rows.map((r) => ({
+      attackerUnit: r.attackerUnit === unitId ? null : r.attackerUnit,
+      defenderUnit: r.defenderUnit === unitId ? null : r.defenderUnit,
+    }))
+    while (stripped.length <= row) stripped.push(emptyRow())
+    const current = stripped[row]!
+    stripped[row] =
       side === 'ATTACKER'
         ? { attackerUnit: unitId, defenderUnit: current.defenderUnit }
         : { attackerUnit: current.attackerUnit, defenderUnit: unitId }
-    set({ rows: next })
+    set({ rows: stripped })
   },
 
   remove: (unitId) => {
@@ -105,3 +153,23 @@ export const useCombatPairDraftStore = create<CombatPairDraftState>((set, get) =
 
   clear: () => set({ rows: EMPTY_ROWS }),
 }))
+
+/**
+ * Every unit id currently drafted, either half — a pure read, no store dependency of its own beyond
+ * the `rows` snapshot the caller already holds (so it memoizes cleanly off the SAME dependency a
+ * `useCombatPairDraftStore((s) => s.rows)` selector already gives a component).
+ *
+ * Two consumers (iteration 8 live-defect pass, closing doc 01 §B.3's own "leaves the staging panel"
+ * claim, which nothing had implemented): `CombatStagingArea.tsx` filters a staging tile out when its
+ * unit is drafted (the "not in the panel" half of "a drafted unit renders held, not in the panel",
+ * doc 02 §4.7's B.4 acceptance line); `CombatUnitSlots.tsx` does not need this — it already knows
+ * exactly which (row, side) each drafted unit occupies from `rows` directly.
+ */
+export function draftedUnitIds(rows: CombatPairDraftRow[]): Set<string> {
+  const ids = new Set<string>()
+  for (const row of rows) {
+    if (row.attackerUnit !== null) ids.add(row.attackerUnit)
+    if (row.defenderUnit !== null) ids.add(row.defenderUnit)
+  }
+  return ids
+}
