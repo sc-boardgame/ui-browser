@@ -727,13 +727,24 @@ describe('S.3 — step 2 (START_OF_BATTLE_ABILITIES): the affordance that unbloc
     expect(statusText()).toBe('Defender (Arcturus): use or pass start-of-battle abilities')
   })
 
-  it('mock mode is unchanged at this step: the bar still renders nothing', () => {
+  // [hot-seat defect pass] This used to assert the bar rendered NOTHING in mock mode at this step —
+  // pinning the very dead-modal artifact this milestone exists to remove, just in the other mode.
+  // `actingBattleSide` used to return `null` here (the bug); now it returns `s.awaiting`, which is
+  // fresh at step 2 in EVERY mode, mock included. Mock is the demo/hot-seat path, so a player driving
+  // it by hand should see whose pass is awaited exactly like a live viewer does — not a blank bar.
+  // There is still no Pass button (mock has no live submit path — `canPass` is `live &&` gated) and
+  // no waiting line (that is also live-only), so the status line is the only content.
+  it('mock mode also renders the bar at this step, with the status line and no affordances', () => {
     goMock()
     useCombatStore.setState(
       completeBattle({ step: 'START_OF_BATTLE_ABILITIES', awaiting: 'DEFENDER' }),
     )
     mount(<CombatCommands />)
-    expect(container.querySelector('.hud-combat__commands')).toBeNull()
+    expect(container.querySelector('.hud-combat__commands')).not.toBeNull()
+    expect(statusText()).toBe('Defender (Arcturus): use or pass start-of-battle abilities')
+    expect(passButton()).toBeNull()
+    expect(confirmButton()).toBeNull()
+    expect(waitingText()).toBeNull()
   })
 })
 

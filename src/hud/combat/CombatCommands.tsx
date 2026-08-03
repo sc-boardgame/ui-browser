@@ -113,6 +113,18 @@
  * step outside the four this viewport builds is unchanged, and no live call can fire (every
  * `liveGestures` entry point is itself gated on `liveModeActive()`).
  *
+ * > **CORRECTION (hot-seat defect pass).** The paragraph above is no longer literally true AT STEP
+ * > 2. `actingBattleSide` used to return `null` there unconditionally — the citation two paragraphs
+ * > up (`combatModel.ts:294, default:`) was that old arm — and now returns `s.awaiting`, fresh in
+ * > every mode, mock included (`combatModel.ts`'s own nine-step table). The early `if (!live &&
+ * > acting === null) return null` guard is unchanged, but it simply no longer fires at step 2 in
+ * > either mode: mock now renders the same status line a live viewer sees (*"Defender (Arcturus):
+ * > use or pass start-of-battle abilities"*), with no Pass button (`canPass` is `live &&`-gated) and
+ * > no waiting line (also live-only) — see `CombatCommands.test.tsx`'s own CORRECTION at that test.
+ * > Every step outside step 2 is unaffected; the dead `acting ?? (... ? state.awaiting : null)`
+ * > fallback this correction made possible to remove (it could never fire — `acting` already **is**
+ * > `state.awaiting` at step 2) is gone from `handleConfirm`'s neighbourhood below.
+ *
  * **Positioning — H7.** Absolutely positioned inside `.hud-combat__chrome`, anchored above band 5,
  * taking **no flow space**. It is not a sixth flex band — adding one would shrink band 3 and
  * invalidate the camera fit `combatSceneLayout.ts` was numerically re-solved against. Rendered as a
@@ -374,8 +386,7 @@ function isConfirmStep(step: CombatBattleStep): boolean {
 
 /** Which `PlayerId` sits on a battle side — the direct read, with no detour through the screen
  *  axis. Agrees with `playerIdForSide(s, actingSide(s))` by construction for every step that HAS an
- *  acting side (both fold the same two fields); it is used instead because step 2's acting side
- *  comes from `awaiting` and `actingSide` returns `null` there. */
+ *  acting side (both fold the same two fields). */
 function playerIdForBattleSide(state: CombatState, side: CombatBattleSide): string {
   return side === 'ATTACKER' ? state.attacker : state.defender
 }
@@ -433,13 +444,7 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps = {}) 
   // dead-modal defect this milestone exists to remove), so the gate is mock-only.
   if (!live && acting === null) return null
 
-  // [S.3] Step 2's acting side comes from `awaiting`, which is SERVER state and FRESH here — the two
-  // emissions that set it (`BattleDecider.java:110`, `:398`) are both on step 2's own path. This is
-  // the one step where reading `awaiting` is correct; `combatModel.ts`'s header records why it is
-  // stale during `ESTABLISH_SKIRMISHES`/`RESOLVE_SKIRMISHES`, and `actingBattleSide` (consulted
-  // first, above) is what keeps those two answered from the engine's `frame.attacker()` instead.
-  const battleSide =
-    acting ?? (state.step === 'START_OF_BATTLE_ABILITIES' ? state.awaiting : null)
+  const battleSide = acting
 
   const playerName =
     battleSide === null
