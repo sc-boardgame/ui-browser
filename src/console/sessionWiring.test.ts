@@ -195,8 +195,9 @@ describe('wireSession: onNotice', () => {
 })
 
 describe('wireSession: onTurnChange', () => {
+  beforeEach(() => vi.useFakeTimers())
+
   it('lands a turn change (via the session\'s internal debounce, driven by fake timers) and syncs seat meta', async () => {
-    vi.useFakeTimers()
     const f = makeFakes({ t1: 'player1', t2: 'player2' })
     await f.session.addSeat('t1')
     await f.session.addSeat('t2') // player1 stays active
@@ -257,6 +258,8 @@ describe('wireSession: widened gate — live map wants a view (doc 02 §2.4)', (
 })
 
 describe('wireSession: hotseat auto-switch', () => {
+  beforeEach(() => vi.useFakeTimers())
+
   // Bug 3 (hotseat did nothing): when a turn change makes it a held seat's turn and hotseat is on,
   // the session auto-switches the active seat under the hood; the store must mirror the new
   // active seat. Bug 2 (Log tab incomplete across seat switches) means the feed must NOT be reset
@@ -264,7 +267,6 @@ describe('wireSession: hotseat auto-switch', () => {
   // so events delivered before the switch stay in it and the switched-to seat's own subsequent
   // events simply append.
   it('flips the store active seat and leaves the accumulating feed untouched on a hotseat turn change', async () => {
-    vi.useFakeTimers()
     const f = makeFakes({ t1: 'player1', t2: 'player2' })
     await f.session.addSeat('t1') // player1 active
     await f.session.addSeat('t2')
@@ -296,7 +298,6 @@ describe('wireSession: hotseat auto-switch', () => {
   })
 
   it('does not switch or reset the feed when hotseat is off', async () => {
-    vi.useFakeTimers()
     const f = makeFakes({ t1: 'player1', t2: 'player2' })
     await f.session.addSeat('t1')
     await f.session.addSeat('t2') // player1 stays active, hotseat off
