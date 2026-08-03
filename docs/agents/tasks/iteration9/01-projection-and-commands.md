@@ -574,6 +574,34 @@ interface CombatPairDraftState {
   pair (an Assist unit, a unit already front-line). `reportUnitDropMiss`'s honest-toast precedent
   applies — *never a silent snap-back* (`liveGestures.ts:458`).
 
+> ### ⚠ CORRECTION (B.2, as built) — the draft store gained a `remove(unitId)` method the sketch
+> ### above did not name.
+>
+> The sketch's `CombatPairDraftState` declares only `place`/`clear`. It says nothing about a unit
+> being dragged back OUT while its pairing is still purely local — the drag-out half of turn 1's
+> bidirectional gesture (doc 09 §3.3's own table has this row for the mock store's `unpairSkirmish`;
+> the draft needs the identical affordance for a pairing the server never heard about). Two cases
+> land on a `'unpair'` `CombatRelease` in live mode, and only one of them is a server matter:
+>
+> 1. The unit is on the SERVER's own front line (`live/liveGestures.ts`'s `combatFrontLineRowOf`
+>    returns non-`null`) → `submitCombatUnpairSkirmish(row)`, exactly as sketched.
+> 2. The unit is drafted LOCALLY ONLY — its own half of a pairing that never became a complete
+>    `PairSkirmish` (case 1's `combatFrontLineRowOf` returns `null`) → there is nothing to unpair on
+>    the wire, and submitting `UnpairSkirmish` for a row the server never created would be a
+>    hand-rolled snap-back-through-rejection, not the honest "the board was never wrong" story README
+>    E2 promises. The fix is local: `useCombatPairDraftStore.getState().remove(unitId)`, added as a
+>    method on the store this milestone shipped, `src/hud/combat/combatPairDraftStore.ts`. It clears
+>    `unitId` from whichever row/side currently holds it (a no-op, with no new `rows` reference, if
+>    the unit is not drafted at all — the same no-op-when-unchanged discipline
+>    `combatDragStore.setHoveredSlotId` documents) and calls nothing on the wire.
+>
+> `CombatDragContext.tsx`'s live `'unpair'` branch tries the DRAFT first (a linear scan of
+> `draft.rows` for `unitId`) and only falls through to `combatFrontLineRowOf`/
+> `submitCombatUnpairSkirmish` if the draft does not hold it — a unit is never simultaneously "on the
+> server's front line" and "drafted locally" for the SAME row, since a completed draft submits
+> immediately (this section's own "Submission" bullet) rather than sitting half-confirmed, so the two
+> branches never race.
+
 ### B.4 In scope, deferred, and already shipped — all 25
 
 | Command | Verdict |
@@ -739,6 +767,20 @@ read exactly where §3.4 says it belongs: at the gesture entry point.
 predicate must drive both the hover highlight and the drop resolution, *"so the highlight can never
 promise a destination the drop then refuses."* `CombatSlotHighlights.tsx` and
 `CombatDragContext.tsx` both call `candidateSlotsFor` today; they must be passed the **same** gate.
+
+> ⚠ **CORRECTION (B.3).** The paragraph above, and `liveGestures.ts`'s `combatAcceptsUnitDrop` doc
+> comment which repeats it, both undercount the call sites at two. `combatDrop.ts`'s own B.1 header
+> is the correct, complete list — **three** files call `candidateSlotsFor` with this gate:
+> `CombatSlotHighlights.tsx`, `CombatDragContext.tsx` (B.2), **and `CombatDragGhost.tsx`** (B.3),
+> whose per-frame `useFrame` hit test is what actually computes `hoveredSlotId` —
+> `CombatSlotHighlights.tsx` only *reads* that id to decide the hover ring/preview, it never
+> recomputes the hit test itself. Omitting the ghost from the invariant would leave a real gap: if
+> its hit test used a different gate than the outlines' `candidateSlotsFor` call, an outline could
+> mark a slot the ghost's own hit test would never actually report as hovered — the same class of
+> promise-then-refuse bug the invariant exists to rule out, just between two client renderers
+> instead of client vs. server. As built, all three pass the identical `combatAcceptsUnitDrop`
+> reference (never re-wrapped), so the three-way invariant holds; see `CombatDragGhost.tsx`'s and
+> `CombatSlotHighlights.tsx`'s own headers ("The highlight invariant") for the full argument.
 
 ### C.4 What must be deleted, and whether "nothing to delete" held
 

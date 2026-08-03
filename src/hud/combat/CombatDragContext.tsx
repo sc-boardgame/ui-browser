@@ -163,6 +163,48 @@
  * a COMPUTED slot table (`combatSlots`, A.3) via `combatDrop.ts`'s `candidateSlotsFor` — it needs no
  * registration at all (`combatDragApi.ts`'s header argues this at length). K.1 added a second gesture
  * kind to the SAME controller rather than a second one, so this still holds without change.
+ *
+ * ## Iteration 9, milestone **B.2** — the live release branch (doc 01 §B/§C, doc 02 §4.4)
+ *
+ * `resolveReleaseAt`'s `candidateSlotsFor` call now threads a **gate** that depends on mode
+ * (`combatDrop.ts`, B.1): mock mode keeps the pre-B.1 `(u, s) => canDropUnitOn(state, u, s)` closure
+ * byte-identical; live mode passes `live/liveGestures.ts`'s `combatAcceptsUnitDrop` directly — a
+ * `CombatSlotRef`-typed function accepted wherever a `CombatSlot`-typed one is expected by ordinary
+ * parameter contravariance (that file's own header explains why no cast is needed). Both branch on
+ * `liveModeActive()`, read once per release, never cached across the gesture.
+ *
+ * **⚠⚠ The store is READ-ONLY in live mode.** `applyRelease` below branches on `liveModeActive()`
+ * FIRST, before the mock switch: live routes every `CombatRelease` to one of `liveGestures.ts`'s
+ * `submitCombat*` functions (or, for `'pair'`, to the local pair draft — see below) and calls **no**
+ * `combatStore` action — none of `pairSkirmish`/`unpairSkirmish`/`assignSupport`/`unassignSupport`/
+ * `placeCombatCard`/`unplaceCombatCard` (the six this file's mock switch owns) or `confirmPhase`/
+ * `resolveSkirmish` (B.7/B.8's, never called from here in either mode). There is no optimistic write
+ * and no rollback, because there is nothing to roll back (README E2; doc 02 §4.4 rules 1–2): the §E
+ * reseed (`useCombatLifecycle`, `live/liveReact.ts`) is the only writer of `combatStore` in live mode.
+ *
+ * **The pair draft (doc 01 §B.3).** `PairSkirmish` is atomic — it names both front-line halves in
+ * one command — but the gesture that fills each half is two separate drags. A `'pair'` release in
+ * live mode never calls `submitCombatPairSkirmish` directly: it first records the half in
+ * `combatPairDraftStore` (this milestone, `combatPairDraftStore.ts`), keyed by `release.row` — the
+ * SAME padded row index `combatDrop.ts` already resolved the release against, so the two halves of
+ * one gesture-pair land in the same draft row without this file re-deriving anything. Only once BOTH
+ * halves of that row are non-null does it call `submitCombatPairSkirmish(attackerUnit,
+ * defenderUnit)` — the row index itself is never sent (doc 01 §A.4: a padded row is meaningless to
+ * the server). An `'unpair'` release checks the draft FIRST (a unit whose pairing never left this
+ * client has nothing to unpair on the server) and only falls through to
+ * `submitCombatUnpairSkirmish(combatFrontLineRowOf(unitId))` for a unit the server actually has
+ * paired.
+ *
+ * **The reseed clears the draft — unconditionally, on every accepted frame.** `live/liveGestures.ts`
+ * cannot call `combatPairDraftStore.clear()` itself (`live/**` may not import `hud/**`), so it
+ * exposes a reseed EPOCH instead (`noteCombatReseed`/`combatReseedEpoch`/`subscribeCombatReseed`,
+ * bumped by `useCombatLifecycle` immediately before every `openCombat`). This file subscribes via
+ * `live/liveReact.ts`'s `useCombatReseedEpoch()` and clears the draft in the effect that watches it —
+ * not on a diff, not on a guess about which pairing landed (doc 01 §B.3's "load-bearing" line; doc 02
+ * §4.4 rule 3). That is also what keeps a **contradicting** frame (the server paired a row
+ * differently than the local aim, or destroyed a unit the player was mid-drag on) from leaving any
+ * residue anywhere: `CombatState` is never written from here in the first place, and the draft that
+ * named the old aim is gone by the time the next frame renders, regardless of whether the two agree.
  */
 import { useCallback, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
@@ -179,9 +221,26 @@ import {
   nearestSlot,
 } from './combatSceneLayout'
 import { candidateSlotsFor, resolveCombatRelease } from './combatDrop'
-import type { CombatRelease } from './combatDrop'
+import type { CombatDropGate, CombatRelease } from './combatDrop'
 import { CombatDragContext } from './combatDragApi'
-import type { CombatDragPayload } from './combatTypes'
+import type { CombatDragPayload, CombatState } from './combatTypes'
+// [Iteration 9, B.2] The live release branch — see this file's header. `hud/** → live/**` is the
+// allowed import edge (`live/importBoundary.test.ts`); `liveGestures.ts`'s functions are all
+// synchronous and all internally gated on `liveModeActive()`, so nothing here needs its own guard
+// around a call INTO them — only around whether to call them at all vs. the mock switch.
+import {
+  combatAcceptsUnitDrop,
+  combatFrontLineRowOf,
+  liveModeActive,
+  submitCombatAssignSupport,
+  submitCombatPairSkirmish,
+  submitCombatPlaceCard,
+  submitCombatUnassignSupport,
+  submitCombatUnpairSkirmish,
+  submitCombatUnplaceCard,
+} from '../../live/liveGestures'
+import { useCombatReseedEpoch } from '../../live/liveReact'
+import { useCombatPairDraftStore } from './combatPairDraftStore'
 import './CombatDragContext.css'
 
 export interface CombatDragProviderProps {
@@ -263,11 +322,84 @@ function resolveReleaseAt(
   const x = clientX / Math.max(1, window.innerWidth)
   const y = clientY / Math.max(1, window.innerHeight)
   const ground = combatGroundPoint(x, y, aspect, getCombatPanX(), distance)
-  // [Iteration 9, B.1 — combatDrop.ts's `CombatDropGate`] Mock mode's gate, byte-identical to the
-  // pre-B.1 hard-wired call. B.2/B.3 replace this argument with a `legal`-backed live gate.
-  const candidates = candidateSlotsFor(payload, table, state, (u, s) => canDropUnitOn(state, u, s))
+  // [Iteration 9, B.2 — doc 01 §C.3] Live mode's gate is `liveGestures.ts`'s `legal`-backed
+  // `combatAcceptsUnitDrop`, passed directly (parameter contravariance — see that function's own
+  // header). Mock mode keeps the pre-B.1 hard-wired closure, byte-identical.
+  const gate: CombatDropGate = liveModeActive()
+    ? combatAcceptsUnitDrop
+    : (u, s) => canDropUnitOn(state, u, s)
+  const candidates = candidateSlotsFor(payload, table, state, gate)
   const slot = nearestSlot({ x: ground[0], z: ground[2] }, candidates, COMBAT_SNAP_RADIUS)
   return resolveCombatRelease(payload, slot, state)
+}
+
+/** Which battle side `unitId` belongs to, or `null` for an unknown/dangling id — a plain data
+ *  comparison against `CombatState.attacker`/`defender` (no rule content, doc 01 §C.1 item 2's
+ *  "pure axis translation" class), used only to file a `'pair'` release's unit into the right half
+ *  of {@link useCombatPairDraftStore}'s row. Degrades to `null` rather than throwing — the same
+ *  "an incomplete precondition means found nothing" discipline `combatFrontLineRowOf`
+ *  (`live/liveGestures.ts`) documents for the same reason: a reseed landing mid-drag (doc 02 §E.4)
+ *  can make `release.unitId` absent from `state.units` between `resolveReleaseAt` and here. */
+function unitBattleSide(state: CombatState, unitId: string): 'ATTACKER' | 'DEFENDER' | null {
+  const unit = state.units[unitId]
+  if (!unit) return null
+  if (unit.owner === state.attacker) return 'ATTACKER'
+  if (unit.owner === state.defender) return 'DEFENDER'
+  return null
+}
+
+/**
+ * [Iteration 9, **B.2**] The live release branch — see this file's header for the full argument.
+ * Never calls a `combatStore` action; only reads it (`useCombatStore.getState()`, for the unit-owner
+ * lookup a `'pair'` release needs) and writes only the LOCAL {@link useCombatPairDraftStore}. Every
+ * other kind routes straight through one of `live/liveGestures.ts`'s `submitCombat*` functions, which
+ * are themselves the only thing that ever reaches the wire.
+ */
+function applyLiveRelease(release: CombatRelease): void {
+  switch (release.kind) {
+    case 'pair': {
+      const side = unitBattleSide(useCombatStore.getState(), release.unitId)
+      if (!side) break // dangling/unknown id — degrade, never throw (doc 01 §A.6)
+      const draft = useCombatPairDraftStore.getState()
+      draft.place(release.row, release.unitId, side)
+      // Re-read AFTER place() — `rows` was just replaced (H3), so a stale local binding of `draft`
+      // would still be correct here since `place` returns void and we re-derive from `getState()`.
+      const row = useCombatPairDraftStore.getState().rows[release.row]
+      if (row?.attackerUnit && row?.defenderUnit) {
+        submitCombatPairSkirmish(row.attackerUnit, row.defenderUnit)
+      }
+      break
+    }
+    case 'unpair': {
+      const draft = useCombatPairDraftStore.getState()
+      const draftedRow = draft.rows.findIndex(
+        (r) => r.attackerUnit === release.unitId || r.defenderUnit === release.unitId,
+      )
+      if (draftedRow !== -1) {
+        // A pairing that never left this client — nothing to unpair on the server, so nothing is
+        // submitted; only the local aim is withdrawn.
+        draft.remove(release.unitId)
+        break
+      }
+      const serverRow = combatFrontLineRowOf(release.unitId)
+      if (serverRow !== null) submitCombatUnpairSkirmish(serverRow)
+      break
+    }
+    case 'assign':
+      submitCombatAssignSupport(release.unitId, release.row)
+      break
+    case 'unassign':
+      submitCombatUnassignSupport(release.unitId)
+      break
+    case 'placeCard':
+      submitCombatPlaceCard(release.row, release.cardId, release.slot)
+      break
+    case 'returnCard':
+      submitCombatUnplaceCard(release.row, release.slot)
+      break
+    case 'none':
+      break
+  }
 }
 
 export function CombatDragProvider({ children }: CombatDragProviderProps) {
@@ -301,8 +433,17 @@ export function CombatDragProvider({ children }: CombatDragProviderProps) {
   // from its source is a render-time filter, not a state mutation (`StagingCanvas.ParkedItem`'s
   // pattern, and `CombatHands.tsx`'s equivalent for cards), so a plain miss has nothing in the store
   // to undo.
+  //
+  // [Iteration 9, B.2] `liveModeActive()` is checked FIRST, before any `combatStore` action is even
+  // referenced below — this file's header's "the store is READ-ONLY in live mode" section. Mock mode
+  // is byte-identical to before B.2 (same switch, same six actions), which is why the whole existing
+  // mock-mode suite passes unmodified.
   const applyRelease = useCallback(
     (release: CombatRelease) => {
+      if (liveModeActive()) {
+        applyLiveRelease(release)
+        return
+      }
       switch (release.kind) {
         case 'pair':
           pairSkirmish(release.unitId, release.row)
@@ -335,6 +476,18 @@ export function CombatDragProvider({ children }: CombatDragProviderProps) {
       unplaceCombatCard,
     ],
   )
+
+  // [Iteration 9, B.2] The pair draft's ONLY clear trigger — this file's header. `useCombatReseedEpoch`
+  // (`live/liveReact.ts`) is a `useSyncExternalStore` read of `liveGestures.ts`'s module-scope reseed
+  // counter, bumped once per ACCEPTED frame by `useCombatLifecycle`, immediately before `openCombat`.
+  // Unconditional: this effect does not compare the epoch to anything about the draft's own contents,
+  // it just clears on every change — including the very first render, which clears an already-empty
+  // draft harmlessly. In mock mode the epoch never changes (`noteCombatReseed` is only ever called
+  // from the live observer), so this fires once on mount and never again.
+  const reseedEpoch = useCombatReseedEpoch()
+  useEffect(() => {
+    useCombatPairDraftStore.getState().clear()
+  }, [reseedEpoch])
 
   const startDrag = useCallback(
     (payload: CombatDragPayload, clientX: number, clientY: number) => {

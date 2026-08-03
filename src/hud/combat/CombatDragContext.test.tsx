@@ -741,3 +741,442 @@ describe('README D2 — registers with neither singleton', () => {
     }
   })
 })
+
+// ── Live mode: the release branch is READ-ONLY, and the pair draft (Iteration 9, B.2) ────────────
+//
+// APPEND-ONLY section — own import block, own fixtures, nothing above this line touched (this
+// file's own "no cross-file test dependency" discipline, extended to `liveGestures.test.ts`'s combat
+// fixture: reproduced locally rather than imported, so this suite has no dependency on that file
+// either). `combatDrop.ts` stays the SAME spy-wrapping-the-real-implementation mock declared at the
+// top of the file — nothing here re-mocks it, and `liveGestures.ts`/`commandBridge.ts` are never
+// mocked at all: every live-mode assertion below is driven against their REAL implementations,
+// through a real (recording) session, exactly the "driven against the real store" discipline this
+// file's own header states for `combatStore`.
+
+import type { Command, PlayerView as WirePlayerView, UnitId } from 'sc-console/core'
+import { useConsoleStore } from '../../console/consoleStore'
+import { useLiveStore } from '../../live/liveStore'
+import { setLiveSession } from '../../live/sessionRegistry'
+import type { ProjectionIndex } from '../../live/projection/projectView'
+import { PLANET_ID_MAPPING } from '../../live/projection/planetIdMap'
+import { combatUnitId } from '../../live/projection/projectBattle'
+import { combatAcceptsUnitDrop, noteCombatReseed } from '../../live/liveGestures'
+import { useCombatPairDraftStore } from './combatPairDraftStore'
+
+const wireCmd = (o: Record<string, unknown>): Command => o as unknown as Command
+
+/** A session that records every submit and answers ok — this file's own local copy of
+ *  `liveGestures.test.ts`'s `recordingSession` helper (no cross-file test dependency). */
+function recordingSession() {
+  const submit = vi.fn(async (_cmd: Command | Record<string, unknown>) => ({ ok: true, events: [] }))
+  return { session: { submit } as never, submit }
+}
+
+const LIVE_ATTACKER_UNIT: UnitId = { owner: 'p1', type: 'terran_marine', index: 1 }
+const LIVE_DEFENDER_UNIT: UnitId = { owner: 'p2', type: 'zerg_zergling', index: 2 }
+
+const LIVE_ATTACKER_ID = combatUnitId(LIVE_ATTACKER_UNIT)
+const LIVE_DEFENDER_ID = combatUnitId(LIVE_DEFENDER_UNIT)
+
+/** The `ProjectionIndex.battle` reverse lookup A.1 populates (doc 01 §A.9) — the one bridge from an
+ *  opaque `CombatUnit.id` back to the wire `UnitId` every battle command names. */
+function liveBattleIndex(): ProjectionIndex {
+  return {
+    unitsByGroup: new Map(),
+    routeIdByUiRoute: new Map(),
+    uiRouteByRouteId: new Map(),
+    planetIdMap: PLANET_ID_MAPPING,
+    layout: {} as ProjectionIndex['layout'],
+    resourceCardIdByUiId: new Map(),
+    baseIdByUiBase: new Map(),
+    transportIdByUiMarker: new Map(),
+    battle: {
+      unitIdByCombatUnitId: new Map<string, UnitId>([
+        [LIVE_ATTACKER_ID, LIVE_ATTACKER_UNIT],
+        [LIVE_DEFENDER_ID, LIVE_DEFENDER_UNIT],
+      ]),
+    },
+  }
+}
+
+/** A wire view whose TOP frame is a `BattleFrame` — `combatFrontLineRowOf`'s only source (doc 01
+ *  §A.4: never the padded, projected `combatStore` mirror). `rows` defaults to none: the server has
+ *  not paired anything yet, matching `ESTABLISH_SKIRMISHES`'s opening state. */
+function liveBattleWire(
+  rows: { attackerUnit: UnitId | null; defenderUnit: UnitId | null }[] = [],
+): WirePlayerView {
+  const frame = {
+    '@kind': 'BattleFrame',
+    step: 'ESTABLISH_SKIRMISHES',
+    awaiting: null,
+    order: { owner: 'p1', type: 'MOBILIZE', special: false, index: 0 },
+    planet: 'tarsonis',
+    areaIndex: 0,
+    attacker: 'p1',
+    defender: 'p2',
+    skirmishes: rows.map((r) => ({ ...r, supportingUnits: [], splashTriggeredBy: [] })),
+    pending: null,
+    battleWideDetector: [],
+    triggeredSplash: [],
+    battleWideBonus: [],
+    mustPlayCardsFirstFaceUp: null,
+    pendingAdaptiveDraw: null,
+  }
+  return { player: 'p1', state: { flow: { stack: [frame] }, routes: [] } } as unknown as WirePlayerView
+}
+
+const livePairSkirmish = wireCmd({
+  '@type': 'PairSkirmish',
+  player: 'p1',
+  order: 'o1',
+  attackerUnit: LIVE_ATTACKER_UNIT,
+  defenderUnit: LIVE_DEFENDER_UNIT,
+})
+const liveUnpairSkirmish = wireCmd({
+  '@type': 'UnpairSkirmish',
+  player: 'p1',
+  order: 'o1',
+  skirmishIndex: 0,
+})
+
+/** Live mode ON + a battle projection + a legal set — the minimal seed every test below shares. */
+function seedLiveBattle(
+  legal: Command[] = [livePairSkirmish],
+  wire: WirePlayerView = liveBattleWire(),
+): void {
+  useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
+  useLiveStore.getState().setProjection(wire, liveBattleIndex())
+  useLiveStore.getState().setLegal(legal, 1, 'p1')
+}
+
+function resetLiveCombatState(): void {
+  useConsoleStore.setState({ activeSeat: null, mapLive: true })
+  useLiveStore.getState().clear()
+  useCombatPairDraftStore.getState().clear()
+  setLiveSession(null)
+}
+
+/** The `CombatState` `CombatDragContext.tsx` reads via `useCombatStore.getState()` — one padded
+ *  front-line row (doc 01 §A.4), unpaired, so a `'pair'` release has somewhere to land. Built off
+ *  this file's own `battle()` fixture (same `attacker: 'p1'` / `defender: 'p2'` / `viewer: 'p1'`),
+ *  substituting the wire-matched unit ids. */
+function liveCombatState(overrides: Partial<CombatState> = {}): CombatState {
+  return battle({
+    step: 'ESTABLISH_SKIRMISHES',
+    units: {
+      [LIVE_ATTACKER_ID]: unit(LIVE_ATTACKER_ID, 'p1'),
+      [LIVE_DEFENDER_ID]: unit(LIVE_DEFENDER_ID, 'p2'),
+    },
+    staging: { viewer: [LIVE_ATTACKER_ID], opponent: [LIVE_DEFENDER_ID] },
+    skirmishes: [skirmish()],
+    ...overrides,
+  })
+}
+
+const LIVE_ATTACKER_PAYLOAD: CombatUnitDragPayload = {
+  kind: 'combatUnit',
+  unitId: LIVE_ATTACKER_ID,
+  from: { kind: 'staging' },
+  unitDefId: 'MARINE',
+  color: '#fff',
+}
+const LIVE_DEFENDER_PAYLOAD: CombatUnitDragPayload = {
+  kind: 'combatUnit',
+  unitId: LIVE_DEFENDER_ID,
+  from: { kind: 'staging' },
+  unitDefId: 'ZERGLING',
+  color: '#0f0',
+}
+
+/** All eight `combatStore` mutating actions, spied WITHOUT wrapping (so the store's own behaviour
+ *  is unaffected) — B.2's own acceptance line: "asserted by spying on all eight". */
+function spyOnAllEightCombatStoreActions(): ReturnType<typeof vi.spyOn>[] {
+  const state = useCombatStore.getState()
+  return (
+    [
+      'pairSkirmish',
+      'unpairSkirmish',
+      'assignSupport',
+      'unassignSupport',
+      'placeCombatCard',
+      'unplaceCombatCard',
+      'confirmPhase',
+      'resolveSkirmish',
+    ] as const
+  ).map((name) => vi.spyOn(state, name))
+}
+
+describe('CombatDragProvider — live mode: the release branch calls NO combatStore action', () => {
+  beforeEach(resetLiveCombatState)
+  afterEach(resetLiveCombatState)
+
+  it('a PAIR release (one-sided) touches none of the eight actions', () => {
+    useCombatStore.getState().openCombat(liveCombatState())
+    seedLiveBattle([livePairSkirmish])
+    mount()
+    const spies = spyOnAllEightCombatStoreActions()
+
+    vi.mocked(resolveCombatRelease).mockReturnValueOnce({
+      kind: 'pair',
+      unitId: LIVE_ATTACKER_ID,
+      row: 0,
+    })
+    act(() => api!.startDrag(LIVE_ATTACKER_PAYLOAD, 10, 20))
+    act(() => window.dispatchEvent(new PointerEvent('pointerup', { clientX: 5, clientY: 5 })))
+
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('an ASSIGN release touches none of the eight actions', () => {
+    const state = liveCombatState({
+      step: 'ASSIGN_SUPPORT',
+      awaiting: 'ATTACKER',
+      units: {
+        [LIVE_ATTACKER_ID]: unit(LIVE_ATTACKER_ID, 'p1'),
+      },
+      staging: { viewer: [LIVE_ATTACKER_ID], opponent: [] },
+    })
+    useCombatStore.getState().openCombat(state)
+    const assignSupportCmd = wireCmd({
+      '@type': 'AssignSupport',
+      player: 'p1',
+      order: 'o1',
+      supportingUnit: LIVE_ATTACKER_UNIT,
+      skirmishIndex: 0,
+    })
+    seedLiveBattle([assignSupportCmd])
+    mount()
+    const spies = spyOnAllEightCombatStoreActions()
+
+    vi.mocked(resolveCombatRelease).mockReturnValueOnce({
+      kind: 'assign',
+      unitId: LIVE_ATTACKER_ID,
+      row: 0,
+    })
+    act(() => api!.startDrag(LIVE_ATTACKER_PAYLOAD, 10, 20))
+    act(() => window.dispatchEvent(new PointerEvent('pointerup', { clientX: 5, clientY: 5 })))
+
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('a "none" release (a genuine miss) touches none of the eight actions', () => {
+    useCombatStore.getState().openCombat(liveCombatState())
+    seedLiveBattle([livePairSkirmish])
+    mount()
+    const spies = spyOnAllEightCombatStoreActions()
+
+    vi.mocked(resolveCombatRelease).mockReturnValueOnce({ kind: 'none' })
+    act(() => api!.startDrag(LIVE_ATTACKER_PAYLOAD, 10, 20))
+    act(() => window.dispatchEvent(new PointerEvent('pointerup', { clientX: 999, clientY: 999 })))
+
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled()
+  })
+})
+
+describe('CombatDragProvider — live mode: resolveReleaseAt threads the LIVE gate, not the mock one', () => {
+  beforeEach(resetLiveCombatState)
+  afterEach(resetLiveCombatState)
+
+  it('passes combatAcceptsUnitDrop itself (not a mock-mode closure) to candidateSlotsFor', () => {
+    const state = liveCombatState()
+    useCombatStore.getState().openCombat(state)
+    seedLiveBattle([livePairSkirmish])
+    mount()
+
+    act(() => api!.startDrag(LIVE_ATTACKER_PAYLOAD, 10, 20))
+    act(() => window.dispatchEvent(new PointerEvent('pointerup', { clientX: 5, clientY: 5 })))
+
+    expect(candidateSlotsFor).toHaveBeenCalledWith(
+      LIVE_ATTACKER_PAYLOAD,
+      expect.any(Object),
+      useCombatStore.getState(),
+      combatAcceptsUnitDrop,
+    )
+  })
+})
+
+describe('CombatDragProvider — live mode: the pair draft (doc 01 §B.3)', () => {
+  beforeEach(resetLiveCombatState)
+  afterEach(resetLiveCombatState)
+
+  it('a one-sided draft submits nothing and holds the drafted half', async () => {
+    useCombatStore.getState().openCombat(liveCombatState())
+    const { session, submit } = recordingSession()
+    seedLiveBattle([livePairSkirmish])
+    setLiveSession(session)
+    mount()
+
+    vi.mocked(resolveCombatRelease).mockReturnValueOnce({
+      kind: 'pair',
+      unitId: LIVE_ATTACKER_ID,
+      row: 0,
+    })
+    act(() => api!.startDrag(LIVE_ATTACKER_PAYLOAD, 10, 20))
+    act(() => window.dispatchEvent(new PointerEvent('pointerup', { clientX: 5, clientY: 5 })))
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useCombatPairDraftStore.getState().rows[0]).toEqual({
+      attackerUnit: LIVE_ATTACKER_ID,
+      defenderUnit: null,
+    })
+  })
+
+  it('the second half submits exactly one PairSkirmish, selected from legal (never constructed)', async () => {
+    useCombatStore.getState().openCombat(liveCombatState())
+    const { session, submit } = recordingSession()
+    seedLiveBattle([livePairSkirmish])
+    setLiveSession(session)
+    mount()
+
+    vi.mocked(resolveCombatRelease).mockReturnValueOnce({
+      kind: 'pair',
+      unitId: LIVE_ATTACKER_ID,
+      row: 0,
+    })
+    act(() => api!.startDrag(LIVE_ATTACKER_PAYLOAD, 10, 20))
+    act(() => window.dispatchEvent(new PointerEvent('pointerup', { clientX: 5, clientY: 5 })))
+
+    vi.mocked(resolveCombatRelease).mockReturnValueOnce({
+      kind: 'pair',
+      unitId: LIVE_DEFENDER_ID,
+      row: 0,
+    })
+    act(() => api!.startDrag(LIVE_DEFENDER_PAYLOAD, 30, 40))
+    act(() => window.dispatchEvent(new PointerEvent('pointerup', { clientX: 6, clientY: 6 })))
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    // `toBe`, not `toEqual`: a constructed lookalike would pass a deep-equality check.
+    expect(submit.mock.calls[0]![0]).toBe(livePairSkirmish)
+  })
+
+  it('dragging a draft-only half back out clears it locally and submits nothing (never reaches ' +
+    'UnpairSkirmish — the server never knew about it)', async () => {
+    useCombatStore.getState().openCombat(liveCombatState())
+    const { session, submit } = recordingSession()
+    seedLiveBattle([livePairSkirmish]) // no UnpairSkirmish offered — nothing to unpair server-side
+    setLiveSession(session)
+    mount()
+
+    vi.mocked(resolveCombatRelease).mockReturnValueOnce({
+      kind: 'pair',
+      unitId: LIVE_ATTACKER_ID,
+      row: 0,
+    })
+    act(() => api!.startDrag(LIVE_ATTACKER_PAYLOAD, 10, 20))
+    act(() => window.dispatchEvent(new PointerEvent('pointerup', { clientX: 5, clientY: 5 })))
+    expect(useCombatPairDraftStore.getState().rows[0]!.attackerUnit).toBe(LIVE_ATTACKER_ID)
+
+    vi.mocked(resolveCombatRelease).mockReturnValueOnce({ kind: 'unpair', unitId: LIVE_ATTACKER_ID })
+    act(() => api!.startDrag(LIVE_ATTACKER_PAYLOAD, 10, 20))
+    act(() => window.dispatchEvent(new PointerEvent('pointercancel')))
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(useCombatPairDraftStore.getState().rows[0]).toEqual({
+      attackerUnit: null,
+      defenderUnit: null,
+    })
+  })
+
+  it('dragging a REAL server-paired unit out submits UnpairSkirmish for the server\'s own row, ' +
+    'never touching the (unrelated) local draft', async () => {
+    const state = liveCombatState({
+      skirmishes: [
+        skirmish({ attackerUnit: LIVE_ATTACKER_ID, defenderUnit: LIVE_DEFENDER_ID }),
+      ],
+      staging: { viewer: [], opponent: [] },
+    })
+    useCombatStore.getState().openCombat(state)
+    const { session, submit } = recordingSession()
+    seedLiveBattle(
+      [liveUnpairSkirmish],
+      liveBattleWire([{ attackerUnit: LIVE_ATTACKER_UNIT, defenderUnit: LIVE_DEFENDER_UNIT }]),
+    )
+    setLiveSession(session)
+    mount()
+    const draftBefore = useCombatPairDraftStore.getState().rows
+
+    vi.mocked(resolveCombatRelease).mockReturnValueOnce({ kind: 'unpair', unitId: LIVE_ATTACKER_ID })
+    act(() => api!.startDrag(LIVE_ATTACKER_PAYLOAD, 10, 20))
+    act(() => window.dispatchEvent(new PointerEvent('pointercancel')))
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(liveUnpairSkirmish)
+    // The draft was never consulted for a unit it never held — referentially unchanged.
+    expect(useCombatPairDraftStore.getState().rows).toBe(draftBefore)
+  })
+})
+
+describe('CombatDragProvider — live mode: a reseed mid-drag (doc 01 §E.4, doc 02 §4.4)', () => {
+  beforeEach(resetLiveCombatState)
+  afterEach(resetLiveCombatState)
+
+  it('a full reseed mid-drag resolves the release against the NEW state without throwing', () => {
+    useCombatStore.getState().openCombat(liveCombatState())
+    seedLiveBattle([livePairSkirmish])
+    mount()
+
+    act(() => api!.startDrag(LIVE_ATTACKER_PAYLOAD, 10, 20))
+
+    // The reseed: a brand new CombatState (a second row appended — a real re-seed replaces the
+    // object wholesale, hookup guide §2.4) plus a matching live projection/legal update and the
+    // epoch bump `useCombatLifecycle` performs immediately before `openCombat` in the real app.
+    const reseeded = liveCombatState({ skirmishes: [skirmish(), skirmish()] })
+    act(() => {
+      useCombatStore.getState().openCombat(reseeded)
+      seedLiveBattle([livePairSkirmish])
+      noteCombatReseed()
+    })
+
+    expect(() => {
+      act(() => window.dispatchEvent(new PointerEvent('pointerup', { clientX: 5, clientY: 5 })))
+    }).not.toThrow()
+
+    // `resolveCombatRelease`'s third argument is whatever `useCombatStore.getState()` returned AT
+    // RELEASE TIME — the reseeded object, never the stale one `startDrag` closed over.
+    const lastCall = vi.mocked(resolveCombatRelease).mock.calls.at(-1)!
+    expect((lastCall[2] as CombatState).skirmishes).toHaveLength(2)
+  })
+
+  it('a contradicting frame leaves NO residue of the local aim — in CombatState or the draft', () => {
+    useCombatStore.getState().openCombat(liveCombatState())
+    seedLiveBattle([livePairSkirmish])
+    mount()
+
+    // Draft one half locally.
+    vi.mocked(resolveCombatRelease).mockReturnValueOnce({
+      kind: 'pair',
+      unitId: LIVE_ATTACKER_ID,
+      row: 0,
+    })
+    act(() => api!.startDrag(LIVE_ATTACKER_PAYLOAD, 10, 20))
+    act(() => window.dispatchEvent(new PointerEvent('pointerup', { clientX: 5, clientY: 5 })))
+    expect(useCombatPairDraftStore.getState().rows[0]!.attackerUnit).toBe(LIVE_ATTACKER_ID)
+
+    // A CONTRADICTING accepted frame lands: the server paired row 0 differently from the local aim
+    // (defender paired against a unit the viewer never touched), and bumps the reseed epoch — the
+    // exact sequence `useCombatLifecycle` performs (epoch, THEN `openCombat`, doc 02 §E.2's
+    // CORRECTION).
+    const serverFrame = liveCombatState({
+      skirmishes: [skirmish({ attackerUnit: LIVE_ATTACKER_ID, defenderUnit: LIVE_DEFENDER_ID })],
+    })
+    act(() => {
+      noteCombatReseed()
+      useCombatStore.getState().openCombat(serverFrame)
+    })
+
+    // No residue in CombatState: the reseed's own frame is what the store holds, never the local
+    // aim written some other way (nothing here ever WAS written to combatStore from the drag side).
+    expect(useCombatStore.getState().skirmishes[0]!.attackerUnit).toBe(LIVE_ATTACKER_ID)
+    expect(useCombatStore.getState().skirmishes[0]!.defenderUnit).toBe(LIVE_DEFENDER_ID)
+    // No residue in the draft: the epoch change cleared it unconditionally.
+    expect(useCombatPairDraftStore.getState().rows).toEqual([])
+  })
+})
