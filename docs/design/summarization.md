@@ -431,6 +431,74 @@ The specific mechanism worth generalizing here: a test that pins one property of
 and the filled card share a *width*) while leaving the property that actually broke (they share an
 *orientation*) unasserted stays green right through exactly this kind of defect.
 
+**Engine catch-up: rulesEngine `7794f23..70a79f8`** (landed on the iteration-8 baseline, alongside
+it rather than inside it). Eight engine commits; six are data/docs only (Brood War transcription
+sources, a Protoss Gateway level-2 cost fix, two Event-card `legalCommands` gap-fixes with no wire
+shape change). **Two change the contract**, and both halves of the catch-up — the isomorphic
+`sc-console/core` in the sibling `ui-console`, and this repo's own consumers — landed together on
+matching `feat/engine-catchup-accelerated-progress` branches.
+
+`cf028d6` **split Accelerated Progress into a two-command reveal-then-resolve flow.** Its printed
+text is *"draw the top card of the Event deck and immediately execute it"*, and that draw used to
+resolve atomically inside the `PlayEventCard` that triggered it. It no longer can: unlike every
+other recursive Event-card design — Informant reaches into an opponent's *public* `InPlayArea`
+card, The End Draws Near into one of the player's *own held* cards — this one's target is
+`GameState.eventDeck`'s top card, whose identity nobody, `legalCommands` included, can know before
+the draw genuinely happens. Bundling it would force the generator to either leak the deck's hidden
+order into an offered command or guess. So the draw now stops at
+`Event.EventCardDrawnForImmediateExecution(player, card)`, parking the card at a new
+`EventCardLocation.DrawnForImmediateExecution(player)`, and a new
+`Command.ResolveDrawnEventCard(player, card, resolutions)` is the only legal way to finish it —
+with three new rejections (`RecursiveEventCardResolutionMustBeResolvedFirst`,
+`NoRecursiveEventCardResolutionPending`, `EventDeckExhausted`) enforcing that precedence. Both the
+new event and the new location carry `EventCardsRevealedToOwner`'s **asymmetric** redaction: the
+drawer sees the identity, every other viewer gets an empty `Optional` and a stripped view entry.
+
+The load-bearing client-side finding was that `ResolveDrawnEventCard` declares the *same*
+`editable: ['eventCardResolution']` aspect as `PlayEventCard`, so it opens the very same resolution
+editor — but five separate places read `PlayEventCard.cards` **directly** to drive that editor
+(`candidateResolutionsFor`, `collapseIsAnEditor`, `collapsedLabel`, `withResolution`,
+`runResolutionEditor` in `ui-console`; `buildResolutionSteps`/`applyResolutionStep` and
+`ResolutionEditor.tsx` here). Rather than special-case a second shape five times and miss the
+sixth, they now all read one new pure core helper, `resolvedCardsOf`. `candidateResolutionsFor`
+also gained a `type` argument, because after this change the same Event card can legitimately be
+offered under **both** `@type`s at once (played from hand, or finishing a draw) and those are
+different offers that must not merge — a silent-wrong-candidates bug, not a crash, so it is pinned
+by its own test on both sides. The per-card collapse guard (`needsResolutionEditor` — the fix for
+the live *"opened a resolution editor for a card that needs none"* defect) had to be extended to
+the new command too, and is regression-tested against it explicitly in
+`ui-console/src/core/commands/eventCardCollapse.test.ts`.
+
+`548e852` bumped **`CATALOG_SCHEMA_VERSION` 35 → 36**, adding `UnitDef.abilities` — a unit's own
+printed, unconditional traits, as opposed to the ones a Combat card or module grants it for one
+skirmish. Non-empty for exactly one base-game unit (Terran's Science Vessel, whose `KEY-BG-040`
+Detector is printed on the Faction Sheet rather than granted by any card). Nothing in this repo
+consumes it; the cost here was purely the wire-mirror catch-up its **required** field forced on
+five unit fixtures — the same class of break the post-Iteration-6 pass hit at schemaVersion 35.
+
+This repo's own surface split across two commits, and the split is itself the point. `c91b814`
+took the two changes that **broke the build** the moment a rebuilt `sc-console/dist` exposed them:
+`commandsArea.ts`'s `EXCLUDED_COMMAND_TYPES` gains `ResolveDrawnEventCard` (its own drift alarm
+demands every `ALL_COMMAND_TYPES` entry be classified or explicitly excluded), and the five unit
+fixtures gain `abilities`. `9671b80` then took the part **no alarm caught, because nothing in it
+fails to compile**: `ConfirmSend.tsx`'s aspect-keyed `editorFor` switch was already routing
+`ResolveDrawnEventCard` into `ResolutionEditor`, i.e. into code that read `PlayEventCard.cards`
+directly and would have found `undefined` on a command carrying a single `card`. Also there:
+`projectView.ts`'s event-cards-in-play filter is an **allowlist**, so the new location was already
+excluded — the comment now records that as deliberate (mid-resolution, not in play) rather than
+leaving a future reader to guess. Closed at **218 files / 5080 tests**, `npm run build` exit 0,
+`npm run lint` silent; `ui-console` went 818 → 830 passing.
+
+The generalizable lesson, and the reason the two commits are worth telling apart: **a stale
+sibling `dist` silences every cross-repo alarm this repo has**, so rebuilding it is itself a form
+of audit — and once the alarms did fire, they caught exactly the two mechanical breaks and none of
+the routing gap, because a wrongly-shaped read of an optional field is a wrong-data bug, not a
+type error. One caveat at the time of writing: `ui-console`'s cross-repo drift alarm
+reads the **sibling checkout's working tree**, and `../rulesEngine` was still 8 commits behind
+`origin/main`, so its three roster tests fail until `git -C ../rulesEngine pull --ff-only` runs.
+The rosters themselves were verified out-of-band against the `70a79f8` manifest — all four checks,
+including per-command field order — so that failure is a stale checkout, not real drift.
+
 ## What this project is
 
 `ui-browser` is a **visual + interaction prototype of the main screen** of a digital

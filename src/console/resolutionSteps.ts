@@ -1,5 +1,6 @@
 /**
- * resolutionSteps — the pure "which cards in this `PlayEventCard` need a resolution editor, and
+ * resolutionSteps — the pure "which cards in this `PlayEventCard`/`ResolveDrawnEventCard` need a
+ * resolution editor, and
  * what model(s) does each need" computation that `ResolutionEditor.tsx` drives (iteration 5, doc 05
  * §3). Factored out of the `.tsx` file per this repo's stated convention (pure module + colocated
  * test over a DOM test — see `screenBuilders.ts`/`menuNav.ts`/`contextBanner.ts`), and because it's
@@ -15,7 +16,13 @@
  * already-fetched list through `EditorProps.candidates` gets the same "no second fetch, no
  * `legalSeq` race" property doc 05 asks for).
  */
-import { candidateResolutionsFor, resolutionModelsFor, toResolution, withResolution } from 'sc-console/core'
+import {
+  candidateResolutionsFor,
+  resolutionModelsFor,
+  resolvedCardsOf,
+  toResolution,
+  withResolution,
+} from 'sc-console/core'
 import type {
   CatalogIndex,
   Command,
@@ -23,6 +30,7 @@ import type {
   EventCardResolution,
   PlayEventCard,
   PlayerView,
+  ResolveDrawnEventCard,
   ResolutionModel,
   ResolutionSelection,
 } from 'sc-console/core'
@@ -40,23 +48,39 @@ export interface ResolutionStep {
 }
 
 /**
- * The ordered subset of `cmd.cards` that actually need a resolution editor — skipping any card
- * whose effect needs none. This only matters for a multi-card play (e.g. Versatile Strategy raising
- * the execution limit past one): a single-card `PlayEventCard` whose card needs no resolution never
- * collapses into an editor-opening leaf in the first place (`grouping.ts`'s `buildMenuTree`
- * contributes exactly one plain command for it), so in practice this returns exactly the cards that
- * DO need one — but a two-card play can mix one card that does with one that doesn't, and this is
- * where that gets sorted out, one card at a time, same as the TUI.
+ * Either command that carries a nested `EventCardResolution` map. `PlayEventCard` names a BATCH of
+ * `cards`; `ResolveDrawnEventCard` (rulesEngine cf028d6 — Accelerated Progress's draw is no longer
+ * resolved atomically inside the play that triggered it) names the single `card` the engine already
+ * drew and parked at `EventCardLocation.DrawnForImmediateExecution`. Both declare the same
+ * `editable: ['eventCardResolution']` aspect in `catalogOfCommands.ts`, so both open THIS editor.
+ */
+export type ResolvableEventCommand = PlayEventCard | ResolveDrawnEventCard
+
+/**
+ * The ordered subset of the command's own cards that actually need a resolution editor — skipping
+ * any card whose effect needs none. This only matters for a multi-card play (e.g. Versatile
+ * Strategy raising the execution limit past one): a single-card `PlayEventCard` whose card needs no
+ * resolution never collapses into an editor-opening leaf in the first place (`grouping.ts`'s
+ * `buildMenuTree` contributes exactly one plain command for it), so in practice this returns
+ * exactly the cards that DO need one — but a two-card play can mix one card that does with one that
+ * doesn't, and this is where that gets sorted out, one card at a time, same as the TUI.
+ *
+ * Which cards those are comes from the core's own `resolvedCardsOf`, never from reading `.cards`
+ * here, so `ResolveDrawnEventCard`'s single-`card` shape needs no branch of its own. The `@type` is
+ * passed to `candidateResolutionsFor` too: after cf028d6 the same Event card can be offered under
+ * BOTH types at once (played from hand, or finishing a draw), and those are different offers that
+ * must not merge.
  */
 export function buildResolutionSteps(
-  cmd: PlayEventCard,
+  cmd: ResolvableEventCommand,
   candidates: readonly Command[],
   view: PlayerView | undefined,
   catalog: CatalogIndex | undefined,
 ): ResolutionStep[] {
   const steps: ResolutionStep[] = []
-  for (const card of cmd.cards) {
-    const cardCandidates = candidateResolutionsFor(candidates, cmd.cards, card)
+  const cards = resolvedCardsOf(cmd)
+  for (const card of cards) {
+    const cardCandidates = candidateResolutionsFor(candidates, cards, card, cmd['@type'])
     const models = resolutionModelsFor(card, catalog?.eventCardDef(card), cardCandidates, { view, catalog })
     if (models.length === 1 && models[0]!.kind === 'none') continue
     steps.push({ card, models, candidates: cardCandidates })
@@ -70,11 +94,11 @@ export function buildResolutionSteps(
  * `model.kind === selection.kind` is `toResolution`'s own job (it throws on a mismatch); this
  * function does nothing extra.
  */
-export function applyResolutionStep(
-  cmd: PlayEventCard,
+export function applyResolutionStep<T extends ResolvableEventCommand>(
+  cmd: T,
   card: EventCardId,
   model: ResolutionModel,
   selection: ResolutionSelection,
-): PlayEventCard {
+): T {
   return withResolution(cmd, card, toResolution(model, selection))
 }
