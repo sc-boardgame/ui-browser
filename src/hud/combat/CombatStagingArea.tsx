@@ -56,10 +56,16 @@
  * > `canDragUnit`'s answer is uniform across a whole panel at any given phase; "which panel is
  * > controllable" is simply that per-tile answer read in bulk.
  *
+ * > **CORRECTION (iteration 9, B.4).** `canDragUnit` is now the MOCK arm only — see this file's
+ * > "Milestone B.4" section above. `useCombatUnitDraggable(unit.id)` is the one gate consumed today;
+ * > it still calls `canDragUnit` under the hood in mock mode, so the table below and the phase
+ * > reasoning are unchanged for that regime, and reads `combatAcceptsUnitDrag` (the server's `legal`
+ * > set) in live mode instead.
+ *
  * | | `side="opponent"` (left) | `side="viewer"` (right) |
  * |---|---|---|
  * | Contents | `selectStaging(state, 'opponent')` | `selectStaging(state, 'viewer')` |
- * | Drag source | `canDragUnit(state, unit.id)` per tile — **both** panels in `ESTABLISH_SKIRMISHES` (the attacker arranges both front lines), only the acting side's in `ASSIGN_SUPPORT`, neither in `PLACE_COMBAT_CARDS`/`RESOLVE_SKIRMISHES`. A tile it says no to gets NO `onPress` at all (`StagingTile`'s own contract: "no handler is attached at all in that case, rather than a disabled one") | same rule, same function |
+ * | Drag source | `useCombatUnitDraggable(unit.id)` per tile — **both** panels in `ESTABLISH_SKIRMISHES` (the attacker arranges both front lines), only the acting side's in `ASSIGN_SUPPORT`, neither in `PLACE_COMBAT_CARDS`/`RESOLVE_SKIRMISHES` (mock semantics; live asks the server the same question). A tile it says no to gets NO `onPress` at all (`StagingTile`'s own contract: "no handler is attached at all in that case, rather than a disabled one") | same rule, same hook |
  * | Visual | full opacity, no `--disabled`/dimmed modifier class — real information, not a greyed-out affordance (contrast `StagingCanvas`'s `INERT_OPACITY`, a different statement: "you may drag this but it is currently illegal"), **regardless of which side is currently acting** | same |
  * | Empty state | the caption alone; the panel keeps its height (fixed by `CombatViewport.css`'s `--combat-staging-h` on the containing band; this file adds no height of its own) | same |
  *
@@ -98,20 +104,45 @@
  * `useCombatDrag()` returns a no-op-safe API until D.1 lands its provider (its own header: "a
  * `useCombatDrag` that threw would break `<CombatStagingArea>` at RENDER time, four waves before D.1
  * exists"). This file only ever calls `startDrag`; it builds no drag store, no pointer listeners, no
- * ghost. Both are correct now: a side's tiles are real drag sources, phase-gated by `canDragUnit`,
- * inert until D.1 wires a live provider underneath them.
+ * ghost. Both are correct now: a side's tiles are real drag sources, phase-gated by
+ * `useCombatUnitDraggable` (B.4, mock arm still `canDragUnit`), inert until D.1 wires a live provider
+ * underneath them.
  *
  * Both panels' internal overflow is horizontal-scroll (`overflow-x: auto`, `CombatStagingArea.css`)
  * — a side holding many leftover units never grows band 2 (doc 02 §2.2's "nothing in band 2 may
  * change [the band heights]").
+ *
+ * ## Milestone B.4 (iteration 9, doc 02 §4.1) — the drag source asks the server, not `canDragUnit`
+ *
+ * `useCombatUnitDraggable(unitId)` (`live/liveReact.ts`, A.4) is the ONE gate this file consumes now
+ * — it owns the mock/live branch itself (mock: `canDragUnit`, byte-identical; live:
+ * `combatAcceptsUnitDrag`, a presence check over the server's `legal` set), so this file names
+ * neither `canDragUnit` nor `useIsLiveMode` directly. This is the SAME shape B.3 established for the
+ * drop gate (`CombatSlotHighlights.tsx`'s "the highlight invariant") applied to the third member of
+ * that family — pickable, droppable, highlighted must all agree, or a player can pick up a unit that
+ * nothing will accept. Here that agreement is structural rather than a shared function reference:
+ * `useCombatUnitDraggable` and `combatAcceptsUnitDrop`/the highlight's `candidates` `useMemo` all
+ * read the identical `useLiveStore.getState().legal` (doc 01 §C.3) — a unit is a drag SOURCE here iff
+ * `legal` names a command moving it, and a unit is a drop CANDIDATE (B.3) or an accepted RELEASE
+ * (B.2) iff `legal` names a command landing it, so "can I pick this up" and "will something take it"
+ * are two questions asked of the same list, never of two different rulebooks.
+ *
+ * `useCombatUnitDraggable` is a REACT HOOK, so it cannot be called once per unit inside this
+ * component's own `.map()` — the array's length changes across renders (a unit gets placed, a side's
+ * staging empties), and calling a hook a variable number of times within ONE component instance is
+ * exactly what the Rules of Hooks forbid. `CombatStagingUnitTile` below is a real per-unit CHILD
+ * component (keyed on `unit.id`) for exactly this reason — the same shape
+ * `scene/map/AreaMarkers.tsx`'s `AreaDropTarget` already uses to call `useUnitDropHighlight` once per
+ * mapped area rather than once per parent render: each child instance calls the hook a fixed number
+ * of times (one) every render of ITSELF, so the array's own length is irrelevant to hook ordering.
  *
  * ## Visual-alignment pass (maintainer ask: "get the design of the staging area more inline with our
  * 'build menu' staging area")
  *
  * Two additive changes here, both driven by `CombatStagingArea.css`'s own header comment:
  *  - Each tile carries a `hud-combat-staging__tile--draggable` modifier when (and only when)
- *    `canDragUnit` says this tile is a live drag source — the CSS hover/cursor affordance that
- *    modifier unlocks is an opt-IN, so a non-actionable tile never invites a drag it can't honour.
+ *    `useCombatUnitDraggable` says this tile is a live drag source — the CSS hover/cursor affordance
+ *    that modifier unlocks is an opt-IN, so a non-actionable tile never invites a drag it can't honour.
  *    This is layered on top of the existing gate, never a second one: `onPress` is still `undefined`
  *    for the same tiles it always was, so nothing about WHICH tiles are draggable changed, only
  *    whether a draggable one visually says so.
@@ -127,10 +158,10 @@ import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
 import { buildUnitNameMap, unitDisplayName } from '../../scene/map/tokens/unitDisplayName'
 import { ownerColor } from '../../state/palette'
 import { selectStaging, useCombatStore } from '../../state/combatStore'
-import { canDragUnit } from '../../state/combatModel'
 import { useGameStore } from '../../state/gameStore'
 import { useCombatDrag } from './combatDragApi'
 import { useCombatDragStore } from './combatDragStore'
+import { useCombatUnitDraggable } from '../../live/liveReact'
 import type { CombatDragPayload, CombatSide, CombatUnit } from './combatTypes'
 import './CombatStagingArea.css'
 
@@ -152,8 +183,57 @@ function CombatStagingUnitModel({ unit, color }: { unit: CombatUnit; color: stri
   )
 }
 
+/**
+ * One staged unit's tile — a real CHILD component, not an inline closure inside the parent's
+ * `.map()` (B.4, see this file's header "Milestone B.4" section for why). `useCombatUnitDraggable`
+ * is called exactly once here, every render of THIS instance, regardless of how many tiles the
+ * panel currently holds.
+ */
+function CombatStagingUnitTile({
+  unit,
+  color,
+  label,
+  startDrag,
+}: {
+  unit: CombatUnit
+  color: string
+  label: string
+  startDrag: (payload: CombatDragPayload, x: number, y: number) => void
+}) {
+  // Phase-gated: `useCombatUnitDraggable` (B.4, `live/liveReact.ts`) is the ONE gate this file
+  // consumes — never re-derived here (see this file's header table). A unit it says no to gets no
+  // `onPress` at all — `StagingTile`'s own contract attaches NO pointer handler in that case, which
+  // is what makes it genuinely inert rather than merely "disabled".
+  const draggable = useCombatUnitDraggable(unit.id)
+  const payload: CombatDragPayload = {
+    kind: 'combatUnit',
+    unitId: unit.id,
+    from: { kind: 'staging' },
+    unitDefId: unit.unitDefId,
+    color,
+  }
+  const onPress = draggable
+    ? (p: CombatDragPayload, e: ReactPointerEvent<HTMLDivElement>) => {
+        e.preventDefault()
+        startDrag(p, e.clientX, e.clientY)
+      }
+    : undefined
+  return (
+    <StagingTile
+      className={`hud-combat-staging__tile${draggable ? ' hud-combat-staging__tile--draggable' : ''}`}
+      canvasClassName="hud-combat-staging__tile-canvas"
+      labelClassName="hud-combat-staging__tile-label"
+      label={label}
+      ariaLabel={draggable ? `Drag ${label} into a skirmish` : label}
+      payload={payload}
+      onPress={onPress}
+      model={<CombatStagingUnitModel unit={unit} color={color} />}
+    />
+  )
+}
+
 export function CombatStagingArea({ side }: CombatStagingAreaProps) {
-  // Whole-store subscription, exactly like `CombatUnitSlots.tsx` (G.1): `canDragUnit` below needs
+  // Whole-store subscription, exactly like `CombatUnitSlots.tsx` (G.1): `selectStaging` below needs
   // the full `CombatState`, not just this side's staging array, and there is no narrower snapshot to
   // select that wouldn't just be this same read one level up (H3 is about a SELECTOR allocating per
   // `getSnapshot`, not about reading the whole store). `selectStaging` is still the memoized
@@ -192,35 +272,13 @@ export function CombatStagingArea({ side }: CombatStagingAreaProps) {
 
           const color = ownerColor(colorIndexById, unit.owner, unit.race)
           const label = unitDisplayName(unit.unitDefId, unitNameMap, catalogUnits)
-          const payload: CombatDragPayload = {
-            kind: 'combatUnit',
-            unitId: unit.id,
-            from: { kind: 'staging' },
-            unitDefId: unit.unitDefId,
-            color,
-          }
-          // Phase-gated: `canDragUnit` (F.1, `state/combatModel.ts`) is the ONE gate table this file
-          // consumes — never re-derived here (see this file's header table). A unit it says no to
-          // gets no `onPress` at all — `StagingTile`'s own contract attaches NO pointer handler in
-          // that case, which is what makes it genuinely inert rather than merely "disabled".
-          const draggable = canDragUnit(combat, unit.id)
-          const onPress = draggable
-            ? (p: CombatDragPayload, e: ReactPointerEvent<HTMLDivElement>) => {
-                e.preventDefault()
-                startDrag(p, e.clientX, e.clientY)
-              }
-            : undefined
           return (
-            <StagingTile
+            <CombatStagingUnitTile
               key={unit.id}
-              className={`hud-combat-staging__tile${draggable ? ' hud-combat-staging__tile--draggable' : ''}`}
-              canvasClassName="hud-combat-staging__tile-canvas"
-              labelClassName="hud-combat-staging__tile-label"
+              unit={unit}
+              color={color}
               label={label}
-              ariaLabel={draggable ? `Drag ${label} into a skirmish` : label}
-              payload={payload}
-              onPress={onPress}
-              model={<CombatStagingUnitModel unit={unit} color={color} />}
+              startDrag={startDrag}
             />
           )
         })}

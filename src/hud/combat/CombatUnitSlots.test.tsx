@@ -82,6 +82,11 @@ import type {
   CombatState,
   CombatUnit,
 } from './combatTypes'
+import { useConsoleStore } from '../../console/consoleStore'
+import { useLiveStore } from '../../live/liveStore'
+import type { ProjectionIndex } from '../../live/projection/projectView'
+import { PLANET_ID_MAPPING } from '../../live/projection/planetIdMap'
+import type { Command, UnitId } from 'sc-console/core'
 
 const ATTACKER = 'p-opponent'
 const DEFENDER = 'p-viewer'
@@ -714,5 +719,89 @@ describe('CombatUnitSlots — H4 reuse gate, made mechanical (doc 10 §2.11\'s e
     expect(src).not.toMatch(/\buseState\s*\(/)
     expect(src).not.toMatch(/\bcreate\s*<[^>]*>\s*\(/) // no new zustand store defined in this file
     expect(src).not.toMatch(/@react-three\/drei/)
+  })
+})
+
+// ── Iteration 9, milestone B.4 — the live gate is useCombatUnitDraggable, not canDragUnit (doc 02
+// §4.1) — APPEND-ONLY section, own fixtures, nothing above this line touched. ────────────────────
+
+describe('CombatUnitSlots — B.4, the live drag source is useCombatUnitDraggable (doc 01 §C.3)', () => {
+  const B4_SEAT = 'p1'
+  /** The wire `UnitId` `V_FRONT_0.id` ('v-front-0') resolves to once `index.battle` carries the
+   *  mapping below — same fixture shape as `CombatSlotHighlights.test.tsx`'s own `B3_WIRE_UNIT`. */
+  const B4_WIRE_UNIT: UnitId = { owner: B4_SEAT, type: 'terran_marine', index: 0 }
+
+  const b4Cmd = (o: Record<string, unknown>): Command => o as unknown as Command
+
+  function b4Index(): ProjectionIndex {
+    return {
+      unitsByGroup: new Map(),
+      uiRouteByRouteId: new Map(),
+      routeIdByUiRoute: new Map(),
+      planetIdMap: PLANET_ID_MAPPING,
+      layout: {} as ProjectionIndex['layout'],
+      resourceCardIdByUiId: new Map(),
+      baseIdByUiBase: new Map(),
+      transportIdByUiMarker: new Map(),
+      battle: { unitIdByCombatUnitId: new Map([[V_FRONT_0.id, B4_WIRE_UNIT]]) },
+    }
+  }
+
+  /** Live mode, `V_FRONT_0` wired to `B4_WIRE_UNIT`, and `legal` set to whatever the caller wants
+   *  `combatAcceptsUnitDrag` to see. */
+  function seedB4Live(legal: Command[]): void {
+    useConsoleStore.setState({ activeSeat: B4_SEAT, mapLive: true })
+    useLiveStore.getState().setProjection({} as never, b4Index())
+    useLiveStore.getState().setLegal(legal, 1, B4_SEAT)
+  }
+
+  afterEach(() => {
+    useConsoleStore.setState({ activeSeat: null, mapLive: true })
+    useLiveStore.getState().clear()
+  })
+
+  const B4_PAIR_SKIRMISH_LEGAL: Command = b4Cmd({
+    '@type': 'PairSkirmish',
+    player: B4_SEAT,
+    order: 'o1',
+    attackerUnit: { owner: 'p2', type: 'protoss_zealot', index: 0 },
+    defenderUnit: B4_WIRE_UNIT,
+  })
+
+  it('a placed unit the server does NOT offer is not draggable, even though mock rules (canDragUnit) would allow it here', () => {
+    // Sanity: item 3's own suite already proves this exact (step, awaiting) pair makes V_FRONT_0
+    // draggable under mock rules.
+    const s = canonicalBattle({ step: 'ESTABLISH_SKIRMISHES', awaiting: 'DEFENDER' })
+    useCombatStore.setState(s)
+    seedB4Live([]) // no PairSkirmish/UnpairSkirmish at all — combatAcceptsUnitDrag must refuse
+    const startDrag = vi.fn()
+    mount(tableFor(s), startDrag)
+    dispatchPointerDownOnAll()
+    expect(startDrag).not.toHaveBeenCalled()
+  })
+
+  it('a placed unit the server DOES offer (a matching PairSkirmish in legal) is draggable', () => {
+    const s = canonicalBattle({ step: 'ESTABLISH_SKIRMISHES', awaiting: 'DEFENDER' })
+    useCombatStore.setState(s)
+    seedB4Live([B4_PAIR_SKIRMISH_LEGAL])
+    const startDrag = vi.fn()
+    mount(tableFor(s), startDrag)
+    dispatchPointerDownOnAll()
+    expect(startDrag).toHaveBeenCalledTimes(1)
+    const [payload] = startDrag.mock.calls[0]
+    expect(payload).toMatchObject({ kind: 'combatUnit', unitId: V_FRONT_0.id })
+  })
+
+  it('a spectator drags nothing in LIVE mode either — an honest empty `legal` (the real server behaviour for a non-participant) leaves every unit inert', () => {
+    // The spectator invariant is enforced server-side in live mode (Rejection.NotABattleParticipant
+    // leaves `legal` empty for every one of the spectator's own units) — this proves the component
+    // adds no compensating client-side override: an empty `legal` alone is enough.
+    const s = canonicalBattle({ step: 'ESTABLISH_SKIRMISHES', awaiting: 'DEFENDER', viewer: 'p-spectator' })
+    useCombatStore.setState(s)
+    seedB4Live([])
+    const startDrag = vi.fn()
+    mount(tableFor(s), startDrag)
+    dispatchPointerDownOnAll()
+    expect(startDrag).not.toHaveBeenCalled()
   })
 })

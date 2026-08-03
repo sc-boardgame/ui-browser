@@ -87,6 +87,16 @@
  * all — `canDragUnit` already returns `false` for every unit in those steps, so no extra branching is
  * needed here.
  *
+ * > **CORRECTION (iteration 9, B.4) — `canDragUnit` is now the MOCK arm only.** This file consumes
+ * > `useCombatUnitDraggable(unit.id)` (`live/liveReact.ts`, A.4), which owns the mock/live branch
+ * > itself (mock: `canDragUnit`, byte-identical to the paragraph above; live: `combatAcceptsUnitDrag`,
+ * > a presence check over the server's `legal` set, doc 01 §C.3). Every phase-gating claim in this
+ * > section is unchanged for MOCK mode; live mode asks the server the identical question instead of
+ * > running this file's ported rulebook. See `CombatStagingArea.tsx`'s "Milestone B.4" header section
+ * > for the fuller rationale — the same gate, the same invariant (pickable/droppable/highlighted must
+ * > agree) — and this file's own `PlacedUnitGroup` below for why the hook moved into a per-unit CHILD
+ * > component rather than staying an inline call inside `placedUnits`' `.map()`.
+ *
  * > **CORRECTION (wave 2, G.1) — the `CombatUnitDragPayload.from` type gap for a placed front-line
  * > drag.** `combatTypes.ts`'s `CombatUnitDragPayload.from` (frozen this wave — W2.0's one-shot type
  * > commit, not owned by any wave-2 milestone) is `{ kind: 'staging' } | { kind: 'support'; row }`.
@@ -112,16 +122,18 @@
  * empty support slots (doc 03 §6.2/§6.3).
  */
 import { useMemo } from 'react'
+import type { ReactNode } from 'react'
 import type { ThreeEvent } from '@react-three/fiber'
 import { UnitModel } from '../../scene/map/tokens/UnitModel'
 import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
 import { buildUnitNameMap, unitDisplayName } from '../../scene/map/tokens/unitDisplayName'
 import { ownerColor } from '../../state/palette'
 import { useCombatStore } from '../../state/combatStore'
-import { canDragUnit, sideOfUnit, supportersBySide } from '../../state/combatModel'
+import { sideOfUnit, supportersBySide } from '../../state/combatModel'
 import { useGameStore } from '../../state/gameStore'
 import { useCombatDrag } from './combatDragApi'
 import { useCombatDragStore } from './combatDragStore'
+import { useCombatUnitDraggable } from '../../live/liveReact'
 import { COMBAT_UNIT_SCALE, sideSign } from './combatSceneLayout'
 import type {
   CombatDragPayload,
@@ -252,6 +264,72 @@ function placedUnits(state: CombatState, rowCount: number): PlacedUnit[] {
   return entries
 }
 
+/**
+ * One placed unit's model + drag-source wrapper — a real CHILD component (keyed on `unit.id`), not
+ * an inline closure inside `CombatUnitSlots`'s own `.map()` (B.4). `useCombatUnitDraggable` is a
+ * REACT HOOK, and the number of placed units varies across renders (a skirmish gets paired, a
+ * supporter is reassigned), so calling it a variable number of times inside ONE component instance's
+ * `.map()` would violate the Rules of Hooks. This is the same per-item-component shape
+ * `scene/map/AreaMarkers.tsx`'s `AreaDropTarget` already uses for `useUnitDropHighlight` — each
+ * `PlacedUnitGroup` instance calls the hook exactly once, every render of ITSELF, so the parent
+ * array's length never affects hook ordering. See `CombatStagingArea.tsx`'s "Milestone B.4" header
+ * section for the fuller invariant this hook exists to preserve (pickable/droppable/highlighted must
+ * agree).
+ */
+function PlacedUnitGroup({
+  unit,
+  row,
+  kind,
+  slot,
+  color,
+  model,
+  rotationY,
+  startDrag,
+}: {
+  unit: CombatUnit
+  row: number
+  kind: Extract<CombatSlotKind, 'frontline' | 'support'>
+  slot: CombatSlot
+  color: string
+  model: ReactNode
+  rotationY: number
+  startDrag: (payload: CombatDragPayload, x: number, y: number) => void
+}) {
+  // Phase-gated: `useCombatUnitDraggable` (B.4, `live/liveReact.ts`) is the ONE gate this file
+  // consumes — never re-derived here. A unit it says no to gets a wrapper with no `onPointerDown`
+  // at all, not a disabled one (the "no handler, not a disabled one" contract, preserved).
+  const draggable = useCombatUnitDraggable(unit.id)
+  if (!draggable) {
+    return (
+      <group position={slot.position} rotation={[0, rotationY, 0]}>
+        {model}
+      </group>
+    )
+  }
+
+  const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
+    e.stopPropagation()
+    // `from`'s two available shapes (frozen `combatTypes.ts`, W2.0) — see this file's header
+    // CORRECTION for why a front-line origin uses `{ kind: 'staging' }` rather than a third,
+    // nonexistent `'frontline'` variant.
+    const from: CombatUnitDragPayload['from'] =
+      kind === 'support' ? { kind: 'support', row } : { kind: 'staging' }
+    const payload: CombatDragPayload = {
+      kind: 'combatUnit',
+      unitId: unit.id,
+      from,
+      unitDefId: unit.unitDefId,
+      color,
+    }
+    startDrag(payload, e.nativeEvent.clientX, e.nativeEvent.clientY)
+  }
+  return (
+    <group position={slot.position} rotation={[0, rotationY, 0]} onPointerDown={handlePointerDown}>
+      {model}
+    </group>
+  )
+}
+
 export function CombatUnitSlots({ table }: CombatUnitSlotsProps) {
   // Whole-store subscription, exactly like `CombatViewport.tsx`'s own: this component must react to
   // ANY battle change (a drag reassigning a supporter, a phase confirm) and there is no narrower
@@ -300,37 +378,18 @@ export function CombatUnitSlots({ table }: CombatUnitSlotsProps) {
         // would orbit the unit around the world origin instead of spinning it in place (doc 10 §2.2).
         const model = <UnitModel modelUrl={url} color={color} scale={scale * COMBAT_UNIT_SCALE} name={name} />
 
-        // Phase-gated: `canDragUnit` (F.1, `state/combatModel.ts`) is the ONE gate table this file
-        // consumes — never re-derived here. A unit it says no to gets a wrapper with no `onPointerDown`
-        // at all, not a disabled one (the "no handler, not a disabled one" contract, preserved).
-        if (!canDragUnit(combat, unit.id)) {
-          return (
-            <group key={unit.id} position={slot.position} rotation={[0, rotationY, 0]}>
-              {model}
-            </group>
-          )
-        }
-
-        const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
-          e.stopPropagation()
-          // `from`'s two available shapes (frozen `combatTypes.ts`, W2.0) — see this file's header
-          // CORRECTION for why a front-line origin uses `{ kind: 'staging' }` rather than a third,
-          // nonexistent `'frontline'` variant.
-          const from: CombatUnitDragPayload['from'] =
-            kind === 'support' ? { kind: 'support', row } : { kind: 'staging' }
-          const payload: CombatDragPayload = {
-            kind: 'combatUnit',
-            unitId: unit.id,
-            from,
-            unitDefId: unit.unitDefId,
-            color,
-          }
-          startDrag(payload, e.nativeEvent.clientX, e.nativeEvent.clientY)
-        }
         return (
-          <group key={unit.id} position={slot.position} rotation={[0, rotationY, 0]} onPointerDown={handlePointerDown}>
-            {model}
-          </group>
+          <PlacedUnitGroup
+            key={unit.id}
+            unit={unit}
+            row={row}
+            kind={kind}
+            slot={slot}
+            color={color}
+            model={model}
+            rotationY={rotationY}
+            startDrag={startDrag}
+          />
         )
       })}
     </>
