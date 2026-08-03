@@ -342,7 +342,7 @@ itself remains the one seam for README D5's future per-planet backdrop image; `n
 only value ever passed); part two's item 5 (full-bleed background) changed the ground/wall sizing
 formula from `2 * (halfExtentX + margin)` — a narrow strip with visible sky for small battles — to
 `max(halfExtentX + margin, visibleHalfWidth(BACKDROP_MAX_ASPECT, COMBAT_CAMERA_DISTANCE_MAX) +
-COMBAT_PAN_MARGIN)`, with a new `BACKDROP_MAX_ASPECT = 3.0`; `combatPan.ts` needed three more exports
+COMBAT_PAN_MARGIN)`, with a new `BACKDROP_MAX_ASPECT = 3.0` — **all of which the single-plane-backdrop task then deleted outright: see the CORRECTION blocks in doc 03 §6.1 and doc 10 §2.5. The two-mesh backdrop is gone; `CombatBackdrop` is one camera-facing plane fitted to the live canvas aspect and carrying the real image, `GROUND_MARGIN`/`WALL_HEIGHT`/`BACKDROP_MAX_ASPECT` no longer exist, the geometry moved to a new pure module `hud/combat/combatBackdropPlane.ts`, and `CombatBackdrop` gained a third prop (`distance`, the same scalar the camera rig gets). `BACKDROP_SETBACK` survives in `combatSceneLayout.ts` unused by any renderer, because `combatSceneLayout.test.ts` still references it — `grep` does not prove it dead, so it was left alone (H7: that module has no edit)**; `combatPan.ts` needed three more exports
 than originally sketched (`setCombatPanLimit`, `getCombatPanLimit`, `PAN_KEY_STEP`,
 `panXAfterKey`, `panXAfterDrag`) because the pan clamp has to live *in* that module for the "no
 caller can push past the battlefield" contract to hold.

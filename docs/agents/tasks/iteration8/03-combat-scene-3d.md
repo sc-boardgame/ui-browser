@@ -609,6 +609,71 @@ The `[PLACEHOLDER]` badge in the header (doc 02 §4) is driven by the same `null
 > placement. `CombatBackdrop.test.tsx` covers both branches of the `Math.max` and the pan-coverage
 > claim with an `it.each` sweep.
 
+> ### ⚠ CORRECTION (Iteration 8, single-plane-backdrop task — **this whole section is superseded**)
+>
+> **Everything above §6.1 says about "two meshes" is gone.** The maintainer, verbatim: *"The
+> background images are not correctly used. The background needs to be refactored. Currently the
+> background consists of 2 elements, however now we only have one 2d image for the background. We
+> need to refactor the background to only have one plain which has the 2d image background asset."*
+>
+> Three approaches have now been tried here and two were rejected by the maintainer — **the history
+> is recorded in `CombatBackdrop.tsx`'s own header and should be read before proposing a fourth**:
+> (1) B.4's flat-colour ground + wall; (2) splitting one photo across those two meshes by
+> UV-cropping — *flagged wrong mid-task and reverted*; (3) texturing the wall only and leaving the
+> ground flat colour — *rejected, because the two-mesh model itself is wrong*.
+>
+> **What ships instead: ONE camera-facing image plane.**
+>
+> ```tsx
+> export function CombatBackdrop({ textureUrl, table, distance }: {
+>   textureUrl: string | null
+>   table: CombatSlotTable   // only `halfExtentX` is read now — it sizes the pan-travel term
+>   distance: number         // the SAME value CombatCameraRig and CombatDragGhost get
+> })
+> ```
+>
+> - **Orientation.** A single `planeGeometry` perpendicular to the camera's view axis and centred on
+>   it. That is the only orientation that shows a 2D image as authored: the quad's local axes land on
+>   the camera's own right/up vectors, so there is no keystoning and no foreshortening. A *vertical*
+>   plane at 34° elevation would keystone the picture (its top edge is nearer the camera than its
+>   base); a plane on `y = 0` would apply the camera's perspective on top of the perspective already
+>   painted into the photo.
+> - **Depth.** The plane sits at along-axis depth `d·sin e / (sin e − cos e·tan(fov/2))` (× 1.05
+>   clearance) — the depth of the ground point at the **top edge of frame**, i.e. past the entire
+>   visible extent of the `y = 0` half-space. Every point of a view-perpendicular plane is at the
+>   *same* depth, and any `y ≥ 0` point deeper than that projects off the top of frame, so **every**
+>   unit, card and drag ghost is provably in front of it, at every row count, aspect and pan.
+> - **Size.** `halfHeight = visibleHalfWidth(1, depth)·1.02`,
+>   `halfWidth = visibleHalfWidth(aspect, depth)·1.02 + combatPanLimit(halfExtentX, aspect, d)`, with
+>   `aspect` read **live** from `useThree(s => s.size)` (resize-only; there is still no `useFrame`
+>   here). **`BACKDROP_MAX_ASPECT = 3.0` is deliberately NOT carried over**: over-sizing was free for
+>   a flat colour quad and is *not* free for a picture — a plane sized for aspect 3.0 shown at 16:9
+>   throws away a third of the image height for everyone, to cover a display nobody has.
+> - **The picture.** Cover-fitted via the texture's `repeat`/`offset` (`backdropCoverCrop`), never by
+>   stretching the geometry — CSS `background-size: cover`, exactly. The art is 2.01 : 1, so at every
+>   viewport aspect at or below that the **full image height** is shown and only the sides are
+>   cropped, which is what keeps the painted ground line at a fixed fraction of canvas height across
+>   a resize.
+>
+> **The horizon question, answered.** The art (looked at, not assumed) is 15 whole establishing shots
+> at 2.01 : 1 — `desert*`/`asteroid_minerals`/`spacestation_*` paint a ground filling the lower ~2/3
+> with a rock/station wall above it and sky above that (ground line ≈ 0.32 of image height);
+> `asteroid_space` and `spacestation_space` are **pure space with no ground line at all**, which is
+> why no "align the painted horizon to a geometric one" scheme can work. Shown whole and frame-fitted,
+> the painted ground line lands at ≈ 0.32 of canvas height against a measured band-3 window of
+> 0.271 … 0.651 — i.e. **just below band 3's top edge, right at the far row**, with the painted wall
+> rising behind it and disappearing under the staging band. §6.1's original hand-built composition put
+> its wall base at screen y **0.298**; the art's own line is at ≈ 0.32. Two independent derivations,
+> 0.02 of canvas height apart.
+>
+> **`BACKDROP_SETBACK` was NOT removed.** It exists solely to place the wall and the wall is gone, but
+> `grep` does not prove it dead — `combatSceneLayout.test.ts` still asserts on it. Retiring it (and
+> that assertion) belongs to that file's owner. `combatSceneLayout.ts` is otherwise **untouched** (H7).
+>
+> The arithmetic lives in a new pure module, `hud/combat/combatBackdropPlane.ts` (imports nothing but
+> `combatSceneLayout.ts`); `CombatBackdrop.tsx` keeps only the React/THREE plumbing. `textureUrl` is
+> still the one seam README D5 names, and `null` still renders flat colour with **no** texture load.
+
 ### 6.2 `CombatSkirmishRows`
 
 Maps the slot table to content. One component per slot kind, each a thin renderer:

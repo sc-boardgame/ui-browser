@@ -40,6 +40,16 @@
  * null` lookup. `combatBackdropArt` is total — an unmapped planet/area returns `null`, which
  * `CombatBackdrop` already degrades to flat colour with no texture load, so this wiring cannot
  * newly crash or newly leave the canvas blank in a way `textureUrl={null}` didn't already handle.
+ *
+ * > **CORRECTION (Iteration 8, single-plane-backdrop task).** `CombatBackdrop` is now ONE
+ * > camera-facing image plane, not a ground mesh + a wall mesh, so it needs to know where the camera
+ * > is: `distance` — the exact same value already passed to `CombatCameraRig` and `CombatDragGhost`
+ * > — is now passed to it too, rather than re-derived inside it from `table.rowCount`. That is the
+ * > whole prop change; the `textureUrl` wiring above is untouched. Passing the camera's own number
+ * > (instead of recomputing `combatCameraDistance(table.rowCount)` in a third place) is what makes
+ * > "the backdrop is behind everything" provable: the plane is placed relative to the camera, and
+ * > this file hands both the camera and the backdrop the same scalar. See `CombatBackdrop.tsx`'s
+ * > header for the full rationale, including what the backdrop images actually contain.
  */
 import { Canvas } from '@react-three/fiber'
 import { PieceLights } from '../common/staging/PieceLights'
@@ -70,13 +80,19 @@ export function CombatScene({ table, distance }: CombatSceneProps) {
   const areaIndex = useCombatStore((s) => s.areaIndex)
   const backdropTextureUrl = combatBackdropArt(planetId, areaIndex)
 
+  // `far: 100` below is the depth budget `CombatBackdrop.tsx`'s `BACKDROP_FAR_BUDGET` mirrors by
+  // hand (that constant's own comment explains why it is mirrored rather than imported, and its
+  // test asserts the single backdrop plane's farthest corner stays inside it, at the worst
+  // reachable row count and aspect). Change one, change both.
   return (
     <Canvas dpr={[1, 2]} camera={{ fov: COMBAT_CAMERA_FOV, near: 0.01, far: 100 }}>
+      {/* Still the clear colour, and now purely a safety net: the single backdrop plane is sized to
+          the live frame, so nothing should ever see through to it. */}
       <color attach="background" args={[COMBAT_SKY]} />
       {/* Imperative camera only — no scene-registry side effect (README D2 above). */}
       <CombatCameraRig distance={distance} />
       <PieceLights />
-      <CombatBackdrop textureUrl={backdropTextureUrl} table={table} />
+      <CombatBackdrop textureUrl={backdropTextureUrl} table={table} distance={distance} />
       <CombatSkirmishRows table={table} />
       <CombatDragGhost distance={distance} />
     </Canvas>

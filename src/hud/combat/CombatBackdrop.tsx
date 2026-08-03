@@ -1,236 +1,212 @@
 /**
- * CombatBackdrop — the ground plane and the backdrop wall (doc 03 §6.1; README D5).
+ * CombatBackdrop — **ONE** camera-facing image plane carrying the battle's 2D backdrop art
+ * (doc 03 §6.1; README D5).
  *
- * Milestone **B.4** fills in the Wave-0 skeleton. Iteration 8 wave 2's **G.3** (item 5) widens both
- * meshes to fill the viewport regardless of battle width — see "Full-bleed width" below. Two meshes,
- * no shading (both `MeshBasicMaterial`, so neither reacts to `PieceLights` — a flat colour
- * placeholder should read as flat, not lit):
+ * ## ⚠ CORRECTION (Iteration 8, single-plane-backdrop task) — the two-mesh model is GONE
  *
- *  - **Ground** — a `planeGeometry` on `y = 0`, rotated flat, sized from `halfWidth` below across X
- *    and generously deep in Z (`GROUND_HALF_DEPTH`, sized off `combatSceneLayout.ts`'s own
- *    row/camera bounds, not this file's row count) so it runs off both the near and far edges of
- *    frame at any row count up to `MAX_RENDERED_ROWS` and any camera distance up to
- *    `COMBAT_CAMERA_DISTANCE_MAX`. Always `COMBAT_GROUND` — see "Which mesh gets the texture" below.
- *  - **Backdrop wall** — a vertical `planeGeometry` at `z = rowZ(0, table.rowCount) -
- *    BACKDROP_SETBACK` (item 5 is about extent, not placement — the base is untouched), `WALL_HEIGHT`
- *    tall (comfortably clears the top of frame at `COMBAT_CAMERA_DISTANCE_MAX`). This is the ask's
- *    *"stone wall / hill / mountain behind the units"*, and it is what makes the true horizon
- *    irrelevant to the framing — the true horizon sits off-screen above the wall (doc 03 §2.2/§6.1).
+ * The maintainer, verbatim: *"The background images are not correctly used. The background needs to
+ * be refactored. Currently the background consists of 2 elements, however now we only have one 2d
+ * image for the background. We need to refactor the background to only have one plain which has the
+ * 2d image background asset."*
  *
- * ## Full-bleed width (Iteration 8 wave 2, item 5, milestone G.3)
+ * Everything below replaces B.4's ground+wall pair and G.3's `Math.max` full-bleed width. **Three
+ * approaches have now been tried on this surface; two were rejected by the maintainer. Read this
+ * list before proposing a fourth:**
  *
- * Before this milestone, `width = 2 * (table.halfExtentX + GROUND_MARGIN)` — a narrow battle got a
- * narrow strip of ground with `COMBAT_SKY` visible down both sides. The maintainer's ask is that the
- * ground and wall fill the viewport regardless of how wide the battle is.
+ *  1. **B.4 — ground mesh + wall mesh, both flat colour.** A `y = 0` ground quad plus a vertical
+ *     wall at `rowZ(0) - BACKDROP_SETBACK`. Fine as a placeholder; it was never art.
+ *  2. **Splitting ONE photo across those two meshes by UV-cropping** (the background milestone's
+ *     first attempt) — **flagged wrong by the maintainer mid-task and reverted.** One photo cut in
+ *     two across two separately-sized, separately-positioned planes reads as a seam, not a scene.
+ *  3. **Texturing the WALL only, leaving the ground flat `COMBAT_GROUND`** (what shipped, and what
+ *     this file replaces) — **rejected: the two-mesh model itself is wrong.** Settled; not relitigated.
  *
- * **What "fills the viewport" means here, worked out rather than guessed.** Three things vary at
- * render time and none of them are inputs to this component: the live canvas **aspect** (the user
- * resizes the window), the camera **distance** (`combatCameraDistance(rowCount)`, up to
- * `COMBAT_CAMERA_DISTANCE_MAX`), and **panX** (the x-axis pan rail, up to `combatPanLimit`). A
- * per-frame resize/pan-aware width was considered and rejected: the ground and wall are static,
- * unlit, opaque quads with no `useFrame` hook anywhere in this file, and adding one just to resize a
- * flat colour plane would be new per-frame work bought for nothing — the fix is a **derived static
- * bound** that provably covers the worst case instead.
+ * ## What the images actually are — looked at, not assumed
  *
- * The bound, in two independent terms:
+ * All 15 files in `public/assets/combat/backdrops/` are **1774–1782 × 883–887 px, i.e. 2.01 : 1**,
+ * and they are *whole establishing shots*, not tileable ground or wall textures:
  *
- * ```ts
- * const halfWidth = Math.max(
- *   table.halfExtentX + GROUND_MARGIN,
- *   visibleHalfWidth(BACKDROP_MAX_ASPECT, COMBAT_CAMERA_DISTANCE_MAX) + COMBAT_PAN_MARGIN,
- * )
- * ```
+ *  - the `desert*` / `asteroid_minerals` / `spacestation_*` sets paint a **ground filling the lower
+ *    ~2/3 of the frame**, a rock/station wall band above it, and sky above that — the ground line
+ *    (base of the wall) sits at roughly **0.32 of image height**;
+ *  - `asteroid_space` and `spacestation_space` are **pure space: no ground line anywhere**.
  *
- * `visibleHalfWidth(aspect, distance)` (§6, `combatSceneLayout.ts`) is *exactly* the half-width the
- * camera can see at the ground plane, for any aspect/distance pair — it is what the camera itself
- * uses to size the pan rail, so reusing it here cannot disagree with what the camera actually frames.
- * It is monotonically increasing in both `aspect` and `distance`, so evaluating it at the worst case
- * of each (`BACKDROP_MAX_ASPECT` = 3.0, past any real display — 21:9 is 2.33 — and
- * `COMBAT_CAMERA_DISTANCE_MAX`, the camera's own hard clamp) gives an upper bound on
- * `visibleHalfWidth` for every reachable `(aspect, distance)`, not a typical one.
+ * That second bullet is decisive and is why no "put the painted horizon on a geometric horizon"
+ * scheme can work: two of the fifteen images have no horizon to place. The only treatment that is
+ * coherent for *all* of them is the one they were authored for — **show the picture, whole,
+ * undistorted, behind everything**, and let the units stand in front of it.
  *
- * **Why the `Math.max` of two terms, and why that is provably sufficient at every pan position, not
- * just panX = 0.** The camera pans the viewing window across the ground, which is fixed and centred
- * on `x = 0`; the window at pan `p` spans `[p - v, p + v]` where `v = visibleHalfWidth(aspect,
- * distance)`. Two cases, both bounded by one of the two terms above:
+ * ## The plane: camera-facing, world-static, frame-fitted
  *
- *  - **The battlefield already fits the view** (`v >= table.halfExtentX + COMBAT_PAN_MARGIN`, so
- *    `combatPanLimit` returns 0 and `p = 0` always). The window is exactly `[-v, v]`, and the second
- *    term already bounds `v` (with `COMBAT_PAN_MARGIN` to spare), so `halfWidth >= v` covers it.
- *  - **The pan rail is engaged** (`v < table.halfExtentX + COMBAT_PAN_MARGIN`, so `p_max =
- *    table.halfExtentX + COMBAT_PAN_MARGIN - v > 0`). The far edge of the window at max pan is
- *    exactly `p_max + v = table.halfExtentX + COMBAT_PAN_MARGIN` — the pan rail is *designed* to
- *    bring the battlefield's own edge exactly to the frame edge, no further — which the FIRST term
- *    already covers (`GROUND_MARGIN` = `CARD_W` = 0.6 > `COMBAT_PAN_MARGIN` = 0.4). The near edge at
- *    max pan is `p_max - v = table.halfExtentX + COMBAT_PAN_MARGIN - 2v`; since `v <
- *    table.halfExtentX + COMBAT_PAN_MARGIN` in this branch, that is strictly less than
- *    `table.halfExtentX + COMBAT_PAN_MARGIN`, which the first term again covers. So **whenever
- *    panning is actually possible, the battle-derived term alone already bounds both edges** — the
- *    viewport term only has to do work in the no-pan case, which is exactly what it is sized for.
+ * One `planeGeometry`, one `MeshBasicMaterial`, oriented **perpendicular to the camera's view
+ * axis** and centred on it, at along-axis depth `depth` (below). Three consequences, all of them
+ * the point:
  *
- * Both directions of pan are covered by symmetry (the ground is centred on 0, and `visibleHalfWidth`
- * doesn't depend on the sign of `panX`). This is checked by tests sweeping aspect 0.5…3.0, every row
- * count 0…`MAX_RENDERED_ROWS`, and both pan extremes, all asserted against `visibleHalfWidth`/
- * `combatPanLimit` computed live — never a literal.
+ *  - **Orientation.** A plane perpendicular to the view axis is the *only* orientation that shows a
+ *    2D image exactly as authored: its local X and Y axes come out exactly parallel to the camera's
+ *    own right/up vectors (proved in `combatBackdropPlane` and asserted in the test), so there is no
+ *    keystoning and no foreshortening — a rectangle on screen. A *vertical* plane at this camera's
+ *    34° elevation would keystone it (a vertical plane's top edge is nearer the camera than its
+ *    base, so the sky would render larger than the ground); a plane lying on `y = 0` would apply the
+ *    camera's perspective on top of the perspective already painted into the photo. Both were
+ *    considered and neither survives contact with the art.
+ *  - **Depth — units and cards are ALWAYS in front, provably.** Every point of a view-perpendicular
+ *    plane is at the *same* along-axis depth, so "in front" is one scalar comparison rather than a
+ *    per-mesh sort. `depth` is set past the **visible extent of the entire `y = 0` half-space**:
+ *    `d · sin e / (sin e − cos e · tan(fov/2))` is the along-axis depth of the ground point at the
+ *    TOP EDGE of frame, i.e. the farthest ground the camera can see at all, and any point with
+ *    `y ≥ 0` deeper than that projects above the top of frame (raising `y` only *reduces* along-axis
+ *    depth). Every slot, every unit, every card and the drag ghost all sit at `y ≥ 0`, so all of
+ *    them are in front of the plane at every row count, aspect and pan — this is a test, swept.
+ *  - **Static in world space, centred on `x = 0`, so the pan gets parallax.** The plane does not
+ *    follow `panX`; the camera slides across it and reveals different parts of the picture, which is
+ *    what makes the backdrop read as *scenery the battle is standing in* rather than a sticker on
+ *    the lens. The width term for that travel is `combatPanLimit(...)` — exact, because a pan is a
+ *    pure X translation of the whole frustum (azimuth is fixed at 0, `combatSceneLayout.ts` §1).
  *
- * A much larger plane than strictly needed is not a performance concern: both materials are flat,
- * unlit `MeshBasicMaterial`s with no texture sampling on the ground and one on the wall, the scene is
- * static (no per-frame geometry work), and the extra cost of a larger quad is purely rasterisation
- * fill-rate, which this two-triangle placeholder does not come close to being bound by.
+ * ## The crux: where the painted ground line falls relative to units standing at `y = 0`
  *
- * Every size and position above is DERIVED from `combatSceneLayout.ts`'s exports — nothing here is
- * a re-declared literal. `rowZ`/`BACKDROP_SETBACK`/`MAX_RENDERED_ROWS`/`ROW_PITCH`/
- * `COMBAT_CAMERA_DISTANCE_MAX`/`COMBAT_CAMERA_ELEVATION_DEG`/`CARD_W`/`visibleHalfWidth`/
- * `COMBAT_PAN_MARGIN` are that module's; this file only combines them. `combatSceneLayout.ts` is
- * frozen this wave (H7) — every one of those is imported, none is re-declared or retuned.
+ * The plane is fitted to the **live** frame (`useThree(s => s.size)`), and the texture is
+ * cover-cropped to the plane (`backdropCoverCrop`), so the picture is shown **at its own aspect,
+ * filling the frame, never stretched** — exactly CSS `background-size: cover`, done on the texture's
+ * `repeat`/`offset` instead of on the geometry so the geometry stays a plain static quad.
  *
- * ## The placeholder is a decision, not an omission (README D5) — now filled in with real art
+ * The art is 2.01 : 1. For **every viewport aspect at or below that** — which is every real display
+ * except an ultrawide (21:9 = 2.33) — the cover fit is **height-fitted**: `repeat.y === 1`, the
+ * FULL image height is on screen, and the excess width is cropped symmetrically. So:
  *
- * `textureUrl={null}` was the ONLY value the prototype ever passed; the component rendered flat
- * colour for it, and the same `null` drove a `[PLACEHOLDER]` badge in the header. Both are now
- * historical: `CombatScene.tsx` resolves a real per-(planet, area) backdrop image
- * (`combatBackdropArt.ts`) and passes it through, and the header's badge is removed (it existed for
- * exactly this reason — see `CombatHeader.tsx`'s own CORRECTION). `textureUrl={null}` is still a
- * live, reachable value — for a planet/area the maintainer's table doesn't cover — and still
- * degrades to the same flat colour it always did.
+ * > the painted ground line lands at a **fixed ≈ 0.32 of canvas height**, independent of window
+ * > size, and the painted ground sweeps from there down past the bottom of frame.
  *
- * ## Which mesh gets the texture (doc 03 §6.1's original B.4 call — confirmed, not revised)
+ * Now put the battlefield next to it. The canvas is full-bleed across all five bands (doc 02 §2),
+ * and the measured band-3 window is **0.271 … 0.651** of canvas height (`combatSceneLayout.ts`'s
+ * second-pass header — measured live, not stated). So the far row sits at ≈ 0.30, the near row at
+ * ≈ 0.63, and the painted ground line at ≈ 0.32 falls **just below band 3's top edge, right at the
+ * far row** — with the painted wall rising behind the far row and disappearing under the staging
+ * band, and the painted ground running underneath every row to the bottom of frame. The units are
+ * standing ON the painted ground, not floating in front of a poster.
  *
- * `combat-design-figma-ROUGH.png` draws the ground as a flat, textureless brown fill across all
- * three rows, and draws a DISTINCT photographic (cracked-stone) rectangle only in the gap between
- * the two staging panels — i.e. only where the backdrop wall stands. "A per-planet pre-generated
- * backdrop image" (README D5's own words — *backdrop*, not *ground*) names the wall's art, not the
- * ground's. **Checked against the real 15 images the maintainer supplied
- * (`public/assets/combat/backdrops/*.png`), not just the rough Figma**: they read as full
- * establishing shots (ground in the lower frame, a rock/station wall and sky above it), but there is
- * only ONE resolved image per battle (`combatBackdropArt.ts` returns a single `textureUrl`, not a
- * ground/wall pair) — splitting that one photo across the ground's AND the wall's separately-sized,
- * separately-positioned planes (two different meshes, two crops of one source image) was tried and
- * reverted: it reads as one photo awkwardly cut in two, not as one coherent scene, and doubles the
- * texture bookkeeping (a second `Texture` clone, a second crop rectangle to keep in sync) for a
- * worse result than simply committing to one surface. So: the WALL's material loads `textureUrl`
- * (mirrors `CardMarker.tsx`'s own load/dispose-on-unmount-or-url-change effect, the established
- * pattern for a texture-bearing flat quad in this codebase); the GROUND stays `COMBAT_GROUND`
- * unconditionally, textured or not — unchanged from B.4's original call. The wall is also the part
- * of frame the shallow camera elevation shows the most of (doc 03 §2.2/§6.1: the true horizon sits
- * off-screen above it), so it is where a real image reads best under this specific camera anyway.
+ * That is not a happy accident so much as a convergence: the ship-before-this hand-built the same
+ * composition with `BACKDROP_SETBACK`, which put its wall's base at screen y **0.298** (measured in
+ * the live smoke run). The art's own ground line is at ≈ 0.32. **Two independent derivations,
+ * 0.02 of canvas height (~20 px at 900 px) apart** — which is why this file no longer needs
+ * `BACKDROP_SETBACK` at all: the picture brings its own.
  *
- * `textureUrl` is nonetheless still the ENTIRE seam (README D5): a caller passes a URL instead of
- * `null` and the wall shows a real image immediately — the load/dispose plumbing below already
- * exists and is exercised by `CombatBackdrop.test.tsx`, so "wire up the real background" was a
- * one-line change at the call site, not a code change here.
+ * **What is honestly NOT guaranteed:** ≈ 0.32 is a property of the *art*, measured by eye off the
+ * `desert*` set, not something this file can assert. What the test CAN and does assert is the half
+ * that is code: at every aspect ≤ the art's own, the cover fit crops **only** horizontally
+ * (`repeat.y === 1`), so whatever that fraction is, it is the same fraction at every window size and
+ * never moves under a resize. Past 2.01 : 1 the fit flips to width-fitted and the ground line rises;
+ * on a 21:9 display the crop keeps 86% of the image height, so it rises by ~0.02 — visible in
+ * principle, not a defect.
+ *
+ * ## Coverage
+ *
+ * `halfHeight = visibleHalfWidth(1, depth) · OVERSCAN` and
+ * `halfWidth = visibleHalfWidth(aspect, depth) · OVERSCAN + combatPanLimit(halfExtentX, aspect, d)`.
+ *
+ * `visibleHalfWidth` (`combatSceneLayout.ts` §6) is the frustum's own half-extent at a given depth —
+ * the very function the camera uses to size the pan rail — so `visibleHalfWidth(1, depth)` is
+ * literally `depth · tan(fov/2)`, the half-HEIGHT, with the FOV read from one place and never
+ * re-declared here. G.3's static worst-case bound (`BACKDROP_MAX_ASPECT = 3.0`,
+ * `COMBAT_CAMERA_DISTANCE_MAX`) is **deliberately not carried over**: over-sizing was free for a
+ * flat colour quad and is NOT free for a picture — a plane sized for aspect 3.0 and shown at 16:9
+ * would throw away a third of the image height for everyone, to cover a display nobody has. Reading
+ * the live `size` costs one R3F store subscription that fires on **resize only** (never per frame —
+ * there is still no `useFrame` in this file), which buys back the whole picture at every real
+ * aspect. `CombatDragGhost.tsx` already takes the same subscription in this same canvas.
+ *
+ * ## The `textureUrl` seam is unchanged (README D5)
+ *
+ * `textureUrl === null` — an unmapped (planet, area), `combatBackdropArt.ts` returning `null` —
+ * still renders the flat `COMBAT_BACKDROP` colour and still constructs **no** `THREE.TextureLoader`
+ * at all; `CombatBackdrop.test.tsx` spies on `TextureLoader.prototype.load` and asserts it is never
+ * called, which is that guarantee made mechanical. The flat colour is `COMBAT_BACKDROP` rather than
+ * B.4's `COMBAT_GROUND` because it is now the whole frame, and because `CombatViewport.css` already
+ * paints `--combat-backdrop` under the modal as its pre-canvas fallback — so the fallback and the
+ * clear colour now agree and there is no flash on open.
  *
  * ⚠ **Materials:** doc 08 §5.3 — `transparent` combined with a hard `alphaTest` **discards every
- * fragment** once opacity drops below the threshold (opacity is multiplied into alpha before the
- * comparison, and this made a preview marker *fully invisible*, not faint, in Iteration 7). Neither
- * material below sets `transparent` OR `alphaTest` — both are fully opaque `MeshBasicMaterial`s, so
- * that trap does not apply here.
+ * fragment** (opacity is multiplied into alpha before the comparison; this made a preview marker
+ * *fully invisible* in Iteration 7). The material below is a plain opaque `MeshBasicMaterial` with
+ * neither flag, and it is unlit on purpose (`PieceLights` must not tint a photograph).
  *
- * ⚠ **Texture filtering:** the wall's loaded texture sets `anisotropy = BACKDROP_ANISOTROPY` (16) —
- * the same value `CardMarker.tsx` raised to after live smoke found severe banding on placed combat
- * cards at this SAME shallow-elevation camera (`COMBAT_CAMERA_ELEVATION_DEG`,
- * `combatSceneLayout.ts`), a grazing-angle condition low anisotropy fails at. `WebGLTextures.js`
- * clamps to the real device max at upload time regardless, so 16 is a floor, never a ceiling, on any
- * device — `CardMarker.tsx`'s own header gives the full reasoning for why a hardcoded constant is
- * correct here rather than a live `gl.capabilities` query.
+ * ⚠ **Texture filtering:** `anisotropy = BACKDROP_ANISOTROPY` (16), the value `CardMarker.tsx`
+ * raised to after live smoke found severe banding on combat cards at this same shallow-elevation
+ * camera. `WebGLTextures.js` clamps to the device max at upload, so 16 is a floor, never a ceiling.
+ * (This plane faces the camera square-on, so it is the least grazing surface in the scene — but the
+ * value is matched to `CardMarker.tsx` rather than lowered, for the reason that file's header gives.)
+ *
+ * ## Where the arithmetic lives
+ *
+ * `combatBackdropPlane.ts` — `combatBackdropPlane(distance, aspect, halfExtentX)` (position,
+ * rotation, size, depth) and `backdropCoverCrop(imageAspect, planeAspect)`. Both are pure, import
+ * nothing but `combatSceneLayout.ts`, and are tested in `CombatBackdrop.test.tsx` alongside the
+ * rendered DOM they produce. They sit in their own module because `.oxlintrc.json`'s
+ * `react/only-export-components` (`allowConstantExport: true`) is this codebase's standing statement
+ * that a `.tsx` component file exports components and constants, not functions — the same rule every
+ * other pure helper here already follows.
+ *
+ * **`combatSceneLayout.ts` is untouched** (H7 — the four camera constants and `ROW_PITCH` were
+ * re-solved numerically against band 4's measured top edge and are frozen). Note that
+ * `BACKDROP_SETBACK` was NOT removed even though this file no longer places a wall: it is still
+ * referenced by `combatSceneLayout.test.ts`, so `grep` does not prove it dead. That test now guards
+ * a relationship nothing renders; retiring it is a separate change, on that file's owner.
  */
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { COMBAT_BACKDROP, COMBAT_GROUND } from './combatLayout'
-import {
-  BACKDROP_SETBACK,
-  CARD_W,
-  COMBAT_CAMERA_DISTANCE_MAX,
-  COMBAT_CAMERA_ELEVATION_DEG,
-  COMBAT_PAN_MARGIN,
-  MAX_RENDERED_ROWS,
-  ROW_PITCH,
-  rowZ,
-  visibleHalfWidth,
-} from './combatSceneLayout'
+import { COMBAT_BACKDROP } from './combatLayout'
+import { backdropCoverCrop, combatBackdropPlane } from './combatBackdropPlane'
 import type { CombatSlotTable } from './combatTypes'
 
 /**
- * Clearance beyond the battlefield's outer edge before the ground/wall are cut off, world units.
- * `table.halfExtentX` already includes the outermost card's own half-width (`combatSceneLayout.ts`'s
- * `sideHalfExtentX`), so this is pure margin past that edge — one card-width, so the ground never
- * visibly ends flush with a card. Deliberately NOT the same number as `COMBAT_PAN_MARGIN`
- * (`combatSceneLayout.ts` §5.1): that constant answers "how much clearance before the camera needs
- * to pan", a camera-visibility question; this answers "how far past the last card does the ground
- * physically extend", a mesh-sizing question. They currently share an order of magnitude by
- * coincidence, not by derivation.
- */
-export const GROUND_MARGIN = CARD_W
-
-/**
- * Half-depth of the ground plane, world units. Generous enough to run off both the near and far
- * edges of frame at ANY rendered row count (1..`MAX_RENDERED_ROWS`) and any camera distance up to
- * `COMBAT_CAMERA_DISTANCE_MAX`: the full span the deepest possible battle could occupy
- * (`MAX_RENDERED_ROWS * ROW_PITCH`) plus the farthest back the camera itself can sit
- * (`COMBAT_CAMERA_DISTANCE_MAX`). The ground is centred on `z = 0` — same centring `rowZ` itself
- * uses — so this margin is generous in both directions regardless of the battle's actual row count,
- * which is deliberately NOT an input to this constant (unlike the wall, which tracks `rowZ(0,
- * table.rowCount)` exactly).
- */
-const GROUND_HALF_DEPTH = MAX_RENDERED_ROWS * ROW_PITCH + COMBAT_CAMERA_DISTANCE_MAX
-
-/**
- * Wall height, world units — tall enough that its top edge clears the top of frame at the deepest
- * camera distance. The camera's own maximum height above the ground plane is
- * `COMBAT_CAMERA_DISTANCE_MAX * sin(COMBAT_CAMERA_ELEVATION_DEG)` (the same trigonometry
- * `combatCameraPosition` itself uses); the wall stands close to row 0 — well inside the camera's
- * view axis, not out at the camera — so twice that height is a comfortable margin, not a tight fit.
- * A precise "reaches exactly the top pixel of frame at every distance" formula would need this
- * file to duplicate `combatCameraPosition`'s full projection, which is not warranted for a flat
- * placeholder wall whose only measured contract is its BASE position (`BACKDROP_SETBACK`, doc 03
- * §6.1) — the height is a generous constant on purpose.
- */
-export const WALL_HEIGHT =
-  2 * COMBAT_CAMERA_DISTANCE_MAX * Math.sin((COMBAT_CAMERA_ELEVATION_DEG * Math.PI) / 180)
-
-/**
- * The widest viewport aspect the backdrop is sized to cover (Iteration 8 wave 2, item 5). 3.0 is
- * well past any real display — 21:9 is 2.33 — and over-sizing a flat unlit quad is free, while
- * under-sizing it shows `COMBAT_SKY` down the sides. See this file's header, "Full-bleed width",
- * for the full derivation and the pan-coverage proof.
- */
-export const BACKDROP_MAX_ASPECT = 3.0
-
-/**
- * [Iteration 8, real-backdrop-art task] Texture filtering for the wall's loaded texture — see this
- * file's header, "Texture filtering", for the CardMarker.tsx precedent this matches verbatim.
+ * [Iteration 8, single-plane-backdrop task] Texture filtering — see this file's header, "Texture
+ * filtering", for the `CardMarker.tsx` precedent this matches verbatim.
  */
 const BACKDROP_ANISOTROPY = 16
 
 export interface CombatBackdropProps {
   /** `null` for the flat-colour fallback (an unmapped planet/area, or a caller/test that never
    *  supplies one); a URL once a per-(planet, area) backdrop image is resolved
-   *  (`combatBackdropArt.ts`). Applied to the WALL only — see this file's header, "Which mesh gets
-   *  the texture". */
+   *  (`combatBackdropArt.ts`). README D5's seam, unchanged by the single-plane refactor. */
   textureUrl: string | null
-  /** The battlefield geometry the two meshes are sized against (`halfExtentX`, `rowCount`). */
+  /** The battlefield geometry. Only `halfExtentX` is read — it sizes the pan-travel term of the
+   *  plane's width (this file's header, "Coverage"). */
   table: CombatSlotTable
+  /** `combatCameraDistance(table.rowCount)`, the SAME number `CombatCameraRig` puts the camera at
+   *  — passed rather than re-derived so the backdrop and the camera cannot disagree about where the
+   *  camera is, which is the one way this plane could end up in front of a unit. */
+  distance: number
 }
 
-export function CombatBackdrop({ textureUrl, table }: CombatBackdropProps) {
-  const groundMaterial = useMemo(
-    () => new THREE.MeshBasicMaterial({ color: COMBAT_GROUND, side: THREE.DoubleSide }),
-    [],
-  )
-  useEffect(() => () => groundMaterial.dispose(), [groundMaterial])
+export function CombatBackdrop({ textureUrl, table, distance }: CombatBackdropProps) {
+  // Resize-only subscription (R3F updates `size` from its ResizeObserver, never per frame). Guarded
+  // so a test that stubs `useThree` to a bare `{}` — the repo's common shallow mock — degrades to a
+  // square frame instead of throwing.
+  const size = useThree((s) => s.size) as { width?: number; height?: number } | undefined
+  const aspect =
+    size && Number.isFinite(size.width) && Number.isFinite(size.height) && (size.height ?? 0) > 0
+      ? (size.width as number) / (size.height as number)
+      : 1
 
-  const wallMaterial = useMemo(
+  const plane = combatBackdropPlane(distance, aspect, table.halfExtentX)
+  const planeAspect = plane.width / plane.height
+
+  const material = useMemo(
     () => new THREE.MeshBasicMaterial({ color: COMBAT_BACKDROP, side: THREE.DoubleSide }),
     [],
   )
-  useEffect(() => () => wallMaterial.dispose(), [wallMaterial])
+  useEffect(() => () => material.dispose(), [material])
 
-  // The seam (README D5). While textureUrl is null — an unmapped planet/area, or a test that never
-  // supplies one — this effect's body never runs and `THREE.TextureLoader` is never constructed:
-  // `CombatBackdrop.test.tsx` spies on `TextureLoader.prototype.load` and asserts it is uncalled for
-  // the null-url render, which is the D5 honesty guarantee ("no stock image is sourced, generated,
-  // or committed") made mechanical. Mirrors `CardMarker.tsx`'s own load/dispose-on-unmount-or-
-  // url-change effect verbatim in shape.
+  // The loaded texture is held in a ref (the crop effect below mutates it) AND its aspect in state
+  // (that is what has to re-run the crop) — `CardMarker.tsx`'s own `setAspect`-on-load shape.
+  const textureRef = useRef<THREE.Texture | null>(null)
+  const [imageAspect, setImageAspect] = useState<number | null>(null)
+
+  // The seam (README D5). While `textureUrl` is null this effect's body never runs and
+  // `THREE.TextureLoader` is never constructed — `CombatBackdrop.test.tsx` asserts exactly that.
+  // Mirrors `CardMarker.tsx`'s load/dispose-on-unmount-or-url-change effect verbatim in shape.
   useEffect(() => {
     if (!textureUrl) return
     let disposed = false
@@ -244,38 +220,43 @@ export function CombatBackdrop({ textureUrl, table }: CombatBackdropProps) {
       tex.colorSpace = THREE.SRGBColorSpace
       tex.anisotropy = BACKDROP_ANISOTROPY
       texture = tex
-      wallMaterial.map = tex
-      wallMaterial.color.set('#ffffff')
-      wallMaterial.needsUpdate = true
+      textureRef.current = tex
+      material.map = tex
+      material.color.set('#ffffff')
+      material.needsUpdate = true
+      const image = tex.image as { width?: number; height?: number } | null
+      const w = image?.width ?? 0
+      const h = image?.height ?? 0
+      setImageAspect(w > 0 && h > 0 ? w / h : null)
     })
     return () => {
       disposed = true
+      textureRef.current = null
+      setImageAspect(null)
       if (texture) {
-        wallMaterial.map = null
+        material.map = null
         texture.dispose()
       }
-      wallMaterial.color.set(COMBAT_BACKDROP)
-      wallMaterial.needsUpdate = true
+      material.color.set(COMBAT_BACKDROP)
+      material.needsUpdate = true
     }
-  }, [textureUrl, wallMaterial])
+  }, [textureUrl, material])
 
-  // Full-bleed width (item 5, G.3) — see this file's header for the derivation and the proof this
-  // covers every aspect/distance/panX combination, not just the typical one.
-  const halfWidth = Math.max(
-    table.halfExtentX + GROUND_MARGIN,
-    visibleHalfWidth(BACKDROP_MAX_ASPECT, COMBAT_CAMERA_DISTANCE_MAX) + COMBAT_PAN_MARGIN,
-  )
-  const width = 2 * halfWidth
-  const wallZ = rowZ(0, table.rowCount) - BACKDROP_SETBACK
+  // Cover-crop, re-applied whenever the image OR the plane's aspect changes — the latter is what
+  // keeps the picture un-stretched across a window resize. No `needsUpdate` on the texture: THREE
+  // recomputes a texture's UV matrix from `repeat`/`offset` every frame while `matrixAutoUpdate` is
+  // on (the default), and `needsUpdate` would pointlessly re-upload the image.
+  useEffect(() => {
+    const texture = textureRef.current
+    if (!texture) return
+    const { repeat, offset } = backdropCoverCrop(imageAspect ?? planeAspect, planeAspect)
+    texture.repeat.set(repeat[0], repeat[1])
+    texture.offset.set(offset[0], offset[1])
+  }, [imageAspect, planeAspect])
 
   return (
-    <>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} material={groundMaterial}>
-        <planeGeometry args={[width, 2 * GROUND_HALF_DEPTH]} />
-      </mesh>
-      <mesh position={[0, WALL_HEIGHT / 2, wallZ]} material={wallMaterial}>
-        <planeGeometry args={[width, WALL_HEIGHT]} />
-      </mesh>
-    </>
+    <mesh position={plane.position} rotation={[plane.rotationX, 0, 0]} material={material}>
+      <planeGeometry args={[plane.width, plane.height]} />
+    </mesh>
   )
 }

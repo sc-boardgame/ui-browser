@@ -118,9 +118,26 @@ describe('CombatScene — composes exactly the five documented children (doc 03 
       root = createRoot(container)
       root.render(<CombatScene table={TABLE} distance={9.4} />)
     })
-    expect(calls.CombatBackdrop).toEqual({ textureUrl: null, table: TABLE })
+    expect(calls.CombatBackdrop).toEqual({ textureUrl: null, table: TABLE, distance: 9.4 })
     expect((calls.CombatBackdrop as { table: CombatSlotTable }).table).toBe(TABLE)
   })
+
+  it(
+    '[Iteration 8, single-plane-backdrop task] CombatBackdrop gets the EXACT SAME `distance` as ' +
+      'CombatCameraRig — the single image plane is positioned relative to the camera, so a ' +
+      'divergence here is how the backdrop would end up in front of a unit',
+    () => {
+      act(() => {
+        root = createRoot(container)
+        root.render(<CombatScene table={TABLE} distance={9.4} />)
+      })
+      const backdrop = calls.CombatBackdrop as { distance: number }
+      const rig = calls.CombatCameraRig as { distance: number }
+      const ghost = calls.CombatDragGhost as { distance: number }
+      expect(backdrop.distance).toBe(rig.distance)
+      expect(backdrop.distance).toBe(ghost.distance)
+    },
+  )
 
   it(
     '[Iteration 8, real-backdrop-art task] a mapped (planetId, areaIndex) in the store resolves ' +
@@ -134,6 +151,7 @@ describe('CombatScene — composes exactly the five documented children (doc 03 
       expect(calls.CombatBackdrop).toEqual({
         textureUrl: '/assets/combat/backdrops/desert_gas.png',
         table: TABLE,
+        distance: 9.4,
       })
     },
   )
@@ -146,7 +164,7 @@ describe('CombatScene — composes exactly the five documented children (doc 03 
         root.render(<CombatScene table={TABLE} distance={9.4} />)
       })
     }).not.toThrow()
-    expect(calls.CombatBackdrop).toEqual({ textureUrl: null, table: TABLE })
+    expect(calls.CombatBackdrop).toEqual({ textureUrl: null, table: TABLE, distance: 9.4 })
   })
 
   it('renders CombatSkirmishRows with only `table`, the same instance', () => {
@@ -177,7 +195,7 @@ describe('CombatScene — composes exactly the five documented children (doc 03 
     })
     expect(calls.CombatCameraRig).toEqual({ distance: 7.2 })
     expect(calls.CombatDragGhost).toEqual({ distance: 7.2 })
-    expect(calls.CombatBackdrop).toEqual({ textureUrl: null, table: table2 })
+    expect(calls.CombatBackdrop).toEqual({ textureUrl: null, table: table2, distance: 7.2 })
     expect(calls.CombatSkirmishRows).toEqual({ table: table2 })
   })
 })

@@ -647,6 +647,35 @@ above the far row" relationship.
 - A pathological `halfExtentX` larger than the viewport-derived floor still widens the ground (the
   `Math.max` branch is exercised in both directions).
 
+> ### ⚠ CORRECTION (Iteration 8, single-plane-backdrop task — G.3's premise no longer holds)
+>
+> G.3 above reasons from *"Both meshes are unlit, untextured `MeshBasicMaterial` quads, so
+> over-sizing costs one quad's rasterisation and nothing else."* **That premise died when the real
+> art landed, and the two-mesh model died with it** — the maintainer's ask is now *one* plane
+> carrying *one* 2D image (see doc 03 §6.1's own CORRECTION for the full design and the three-attempt
+> history).
+>
+> Over-sizing a **picture** is not free: `BACKDROP_MAX_ASPECT = 3.0` sizes the quad for a display
+> nobody owns, and a cover-fitted image on that quad throws away a third of its height at 16:9. So
+> `BACKDROP_MAX_ASPECT` and `GROUND_MARGIN` are **gone**, and the plane is fitted to the **live**
+> canvas aspect instead (`useThree(s => s.size)` — a resize-only subscription; there is still no
+> `useFrame` in `CombatBackdrop.tsx`, so G.3's "no per-frame work" constraint is honoured as written).
+>
+> **G.3's acceptance list is replaced, not deleted** — each line by the invariant that took over its
+> job (the mapping is tabulated at the top of `CombatBackdrop.test.tsx`):
+>
+> | G.3 acceptance line | replaced by |
+> |---|---|
+> | width independent of `rowCount` / `halfExtentX` | width now **depends on both, deliberately** (camera distance grows with row count; the pan-travel term grows with `halfExtentX`) — superseded by the coverage sweep, which is what independence was a proxy for |
+> | width > `2 · visibleHalfWidth(2.33, MAX)` | half-width ≥ `visibleHalfWidth(aspect, depth) + combatPanLimit(...)` **and** half-height ≥ `visibleHalfWidth(1, depth)`, swept over 7 real viewport sizes (0.5 … 3.0), every row count, both pan extremes — all computed live off the frozen layout module |
+> | wall base at `rowZ(0, n) - BACKDROP_SETBACK` | **every slot's footprint corners, at `y = 0` and at `COMBAT_UNIT_HEIGHT_ALLOWANCE`, is nearer the camera than the plane**, plus the same for every visible ground point via `combatGroundPoint` — the setback's *purpose*, asserted directly |
+> | both `Math.max` branches exercised | gone with the `Math.max` |
+> | `textureUrl={null}` loads no texture | **kept verbatim** — the `TextureLoader.prototype.load` spy is unchanged |
+>
+> **H7 is untouched**: `combatSceneLayout.ts` has no edit at all. `BACKDROP_SETBACK` is now unused by
+> any renderer but is **not** removed — `combatSceneLayout.test.ts` still references it, so `grep`
+> does not prove it dead, and that file has no owner this wave.
+
 ---
 
 ### 2.6 Item 6 — placed cards clip through the ground · part of **G.2**

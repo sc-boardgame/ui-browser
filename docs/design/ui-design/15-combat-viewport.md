@@ -509,7 +509,8 @@ reviewer reopens the same fixture to check a specific state. `TopBar.tsx` keeps 
 | `CombatChrome.tsx` | Component — composition point, mounts header/staging/pan-rail/modules/hands/commands/preview into bands |
 | `CombatScene.tsx` | Component — the one `<Canvas>`, composition point for scene children |
 | `CombatCameraRig.tsx` | Component — imperative per-frame camera writer |
-| `CombatBackdrop.tsx` | Component — ground + backdrop wall placeholder meshes |
+| `CombatBackdrop.tsx` | Component — **one** camera-facing image plane carrying the per-(planet, area) backdrop art (**CORRECTION, Iteration 8 single-plane-backdrop task**: was "ground + backdrop wall placeholder meshes"; the two-mesh model was rejected outright — see doc 03 §6.1's correction and the file's own header) |
+| `combatBackdropPlane.ts` | Pure — where that plane goes (position/rotation/size/depth) and the `background-size: cover` UV crop |
 | `CombatHeader.tsx` | Component — band 1: title, both player names, back button |
 | `CombatStagingArea.tsx` / `.css` | Component — band 2: per-side staging panel, drag source |
 | `CombatPanRail.tsx` / `.css` | Component — DOM x-axis pan rail |
@@ -614,8 +615,18 @@ over:**
   simply unverified, not confirmed correct. A per-model facing-offset table
   (`scene/map/tokens/unitModelFor.ts`) is the named follow-up, explicitly out of scope for this
   iteration.
-- **The full-bleed backdrop covers aspect ratios up to `BACKDROP_MAX_ASPECT = 3.0`** — fine through
-  21:9, not guaranteed past it (e.g. 32:9 super-ultrawide).
+- ~~**The full-bleed backdrop covers aspect ratios up to `BACKDROP_MAX_ASPECT = 3.0`** — fine through
+  21:9, not guaranteed past it (e.g. 32:9 super-ultrawide).~~
+  **CORRECTED (single-plane-backdrop task): no longer a limitation, and replaced by a different one.**
+  The backdrop is now one camera-facing plane fitted to the **live** canvas aspect, so it covers any
+  aspect, 32:9 included. What is bounded instead is how much of the *picture* is visible: the art is
+  2.01 : 1 and is cover-fitted, so at aspects at or below 2.01 the full image height shows and the
+  sides are cropped; past it the fit flips and the top/bottom are cropped instead, which raises the
+  painted ground line slightly (~0.02 of canvas height at 21:9).
+- **The backdrop has not been seen rendered.** Its placement is derived from `combatSceneLayout.ts`'s
+  own camera functions and swept by tests, but "does the painted ground line actually meet the far
+  row" is a claim about the *art*, checkable only in the running app. This surface has been got wrong
+  twice; it is the first thing a live acceptance pass should look at.
 
 **Outstanding, and the highest-value next step for this feature**: a live acceptance pass — the
 existing part-one live-verification script (`docs/agents/tasks/iteration8/07-milestones-testing-
