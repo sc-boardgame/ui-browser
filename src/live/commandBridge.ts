@@ -1496,3 +1496,225 @@ export function matchResolveSkirmish(
   )
   return match(candidates)
 }
+
+// ── Battle: step 2's Pass, and the stall allowlist (Iteration 10, milestones S.2/S.4) ─────────
+//
+// APPEND-ONLY section, per this file's own top-of-file rule: nothing above this line is touched,
+// including the Iteration-9 battle section immediately above (a different iteration's milestone).
+// Own import line, immediately below.
+//
+// **Two things live here, for one reason: both are pure reads of the server-offered `legal` set.**
+//
+//  1. `matchPassStartOfBattleAbilities` — the twelfth battle matcher, and the one without which a
+//     battle cannot start at all (see the measured note below).
+//  2. `undrivenBattleCommands` — the stall signal: *"of the things the server already said are
+//     legal, which do I have no button for."* A set difference over server output, exactly the
+//     operation `commandsArea.ts`'s `EXCLUDED_COMMAND_TYPES` already performs one surface over,
+//     with its own drift alarm, for the same reason. It asks nothing about `pending`, `awaiting`,
+//     `triggeredSplash` or `step` — and must not, see the box below.
+//
+// ### ⚠⚠ MEASURED (re-verified against `rulesEngine` HEAD before writing this section, file:line)
+//
+// **Every battle needs two explicit `PassStartOfBattleAbilities` before anything this viewport
+// renders is reachable — and the engine's own Javadoc says otherwise.**
+//
+//  - `BattleDecider.battleInitEvents` (`BattleDecider.java:99-112`) ends with
+//    `BattleStepAdvanced(START_OF_BATTLE_ABILITIES)` + `BattleSideAwaited(order, ATTACKER)`, then
+//    stops. That is where a battle begins.
+//  - `closeStartOfBattleTurn` (`:394-405`) hands `awaiting` to the **DEFENDER** when the attacker
+//    acts (`side == ATTACKER` ⇒ `BattleSideAwaited(DEFENDER)`, `:398`); only on the defender's own
+//    act does it emit `BattleStepAdvanced(DRAW_COMBAT_CARDS)` and the draws (`:401-404`). **So the
+//    order is fixed: attacker first, then defender — never both at once, never either order.**
+//  - `decidePassStartOfBattleAbilities` (`:236-246`) is a `currentAwaitedStep(...,
+//    START_OF_BATTLE_ABILITIES, BTL_BG_030)` guard and nothing else, and that guard refuses anyone
+//    who is not `frame.awaiting()`'s side (`:2637-2639`, `Rejection.NotYourTurn`). So exactly one
+//    seat may pass at a time, and `frame.awaiting` — freshly set on both emissions above — names
+//    it.
+//  - `drawCombatCardsForBattle`'s own Javadoc (`:442-446`, the claim itself on `:445`) says it is
+//    *"shared by `battleInitEvents`'s auto-skip call site and `closeStartOfBattleTurn`'s
+//    interactive one"*. **`grep -rn drawCombatCardsForBattle src/main/java` returns exactly one
+//    CALL — `BattleDecider.java:403`, inside `closeStartOfBattleTurn` — plus the declaration
+//    (`:454`) and two unrelated Javadoc references in `EventCardEffect.java`.** There is no
+//    auto-skip; `battleInitEvents` does not call it. `autoTransition` (`:506-517`) has arms for
+//    steps 7, 8 and 9 only. `legalPassStartOfBattleAbilities` (`LegalCommandGenerator.java:1011`,
+//    wired `:133`) is what makes the command available, gated on `openAwaitedBattleFrame`.
+//
+// ### ⚠⚠ Why the stall signal is `legal`, and NOT `pending`
+//
+// Three of the five ways a battle stalls have `frame.pending === null`: the step-8 splash wait
+// (`BattleQuery.nextSplashEntry`, and `autoTransitionSplash` returning `List.of()` — *"a real
+// decision is owed"* — `BattleDecider.java:528-539`), `frame.pendingAdaptiveDraw`, and steps 2/3
+// (`frame.awaiting`). A banner keyed on a `pendingDecision` boolean reads *"nothing pending"*
+// throughout a step-8 stall, which is the exact blank-bar defect this section exists to remove.
+// Keying on `legal` is complete by construction across all five, because every one of them is
+// ultimately *"a command is legal and nobody pressed it"* — and it degrades in the safe direction:
+// a command type nobody has taught this viewport about surfaces as a named row in the banner rather
+// than as silence.
+//
+// **This is not a rulebook.** Nothing below decides whether a command is legal, whose turn it is,
+// or what is owed; it reads what the server already offered and reports which of those offers this
+// viewport has no gesture for. The allowlists are hand-maintained on purpose (the
+// `COMMANDS_AREA_TIERS` precedent) and drift-alarmed in `commandBridge.test.ts`.
+import type { PassStartOfBattleAbilities } from 'sc-console/core'
+import { COMMANDS_AREA_TIERS, EXCLUDED_COMMAND_TYPES } from './commandsArea'
+
+/**
+ * The legal `PassStartOfBattleAbilities` for this seat, if any — step 2's whole affordance.
+ *
+ * Presence-only, the `matchPassBuildStep`/`matchDeclineBase` shape: the command carries only the
+ * injected `player` and the `order` (`commands.ts:322-324` — no other field), and at most one
+ * `BattleFrame` is ever open, so there is nothing to key on and nothing to translate. `>1` is
+ * defensive, not expected.
+ *
+ * **Whose pass it is** is never derived here. `legal` holding one means it is this seat's; `legal`
+ * holding none means it is not (either the other side is awaited, or step 2 is over) — the same
+ * "no candidates and not your turn are honestly indistinguishable from the client" rule every
+ * other presence check in this file follows. The bar's *"waiting for the Attacker"* line reads
+ * `BattleFrame.awaiting` instead, which is server state and is FRESH at step 2 (both emissions,
+ * `BattleDecider.java:110` and `:398`, set it) — unlike the two steps `combatModel.ts`'s own header
+ * warns is stale.
+ */
+export function matchPassStartOfBattleAbilities(legal: readonly Command[]): GestureMatch {
+  return match(
+    legal.filter(
+      (c): c is PassStartOfBattleAbilities => c['@type'] === 'PassStartOfBattleAbilities',
+    ),
+  )
+}
+
+/**
+ * The battle command `@type`s **this viewport can itself issue**. Hand-maintained, drift-alarmed
+ * (see {@link CONSOLE_ONLY_BATTLE_COMMANDS} and `commandBridge.test.ts`'s alarm) — an allowlist,
+ * never a derivation from `COMMAND_SPECS.phase` (`commandsArea.ts`'s §1 records why that field
+ * misclassifies: `UseRecall` declares `phase: 'combat'` and is genuinely `MobilizeFrame`-gated).
+ *
+ * Eleven of the twelve are Iteration 9's A.4 submits (`liveGestures.ts`'s combat section); the
+ * twelfth is {@link matchPassStartOfBattleAbilities}'s own, added by this milestone.
+ */
+export const VIEWPORT_DRIVEN_BATTLE_COMMANDS: ReadonlySet<string> = new Set([
+  // Step 2 — the Pass button in `CombatCommands.tsx` (this milestone).
+  'PassStartOfBattleAbilities',
+  // Turn 1 — the front-line pairing drag + its Confirm.
+  'PairSkirmish',
+  'UnpairSkirmish',
+  'ConfirmArrangement',
+  // Turns 2/3 — the support drag + its Confirm.
+  'AssignSupport',
+  'UnassignSupport',
+  'ConfirmSupport',
+  // Turns 4/5 — the card drag + its Confirm.
+  'PlaceStandardCard',
+  'PlaceReinforcementCard',
+  'UnplaceCombatCard',
+  'ConfirmCardPlacement',
+  // Turn 6 — the row click.
+  'ResolveSkirmish',
+])
+
+/** Where a command this viewport cannot issue *can* be issued. Two values, because `Retreat` is the
+ *  one battle command that already has a real surface elsewhere and it is **not** the console:
+ *  `commandsArea.ts:231` excludes it with the reason *"BattleFrame — has its own map gesture
+ *  instead"*, and that gesture is a unit drag on the map (`liveGestures.ts:323`). Telling a player
+ *  to open the console for a retreat would send him to the wrong surface. */
+export type BattleCommandSurface = 'console' | 'map'
+
+/**
+ * Every OTHER battle command type — the deliberate-absence half of the same allowlist, with what it
+ * asks in plain words and which surface can answer it. `commandBridge.test.ts`'s drift alarm asserts
+ * this ∪ {@link VIEWPORT_DRIVEN_BATTLE_COMMANDS} **equals** `commandsArea.ts`'s own set of
+ * `BattleFrame` exclusions, so a battle command added upstream fails a test here instead of
+ * silently widening the banner (or, worse, silently producing a blank bar).
+ *
+ * The labels say WHAT is owed, never WHY it is owed or who owes it — the same discipline
+ * `reportUnitDropMiss` follows one surface over. Deriving the actor is specifically forbidden:
+ * `awaitingEndOfDestroyChoice` holds the ability OWNER's side while the player who must choose is
+ * that side's opponent (`PendingBattleDecision.java:45-47`; `BattleDecider.java:2127-2133`'s own
+ * `NotYourTurn` guard), so a viewport that named a side from that field would tell the wrong player
+ * to act. The banner only ever names the *decision*, and it only ever renders it for the seat whose
+ * own `legal` carries it.
+ */
+export const CONSOLE_ONLY_BATTLE_COMMANDS: Readonly<
+  Record<string, { label: string; where: BattleCommandSurface }>
+> = {
+  // Step 2's other two options — both carry a payment/card choice the console's editor owns.
+  UseStartOfBattleAbility: { label: 'use a start-of-battle ability', where: 'console' },
+  UseEventCardStartOfBattleAbility: {
+    label: "use an Event card's start-of-battle ability",
+    where: 'console',
+  },
+  UseConsume: { label: 'use Consume', where: 'console' },
+  // Steps 4/5 — the from-deck placement (KEY-BG-050's Cancel replacement also reaches it).
+  PlaceCombatCardFromDeck: { label: 'place a combat card from your deck', where: 'console' },
+  // Step 7's pending-decision facets (doc 01 §A.3).
+  ChooseSkirmishTarget: { label: 'choose which of your units is hit', where: 'console' },
+  WithdrawCloakedUnit: { label: 'withdraw a cloaked unit', where: 'console' },
+  DeclineCloakWithdrawal: { label: 'decline a cloak withdrawal', where: 'console' },
+  ChooseEndOfDestroyUnitsCasualty: {
+    label: 'choose one of your units as a casualty',
+    where: 'console',
+  },
+  // Step 8 — the stall with `pending === null` (see this section's second box).
+  ChooseSplashCasualty: { label: 'choose a splash casualty', where: 'console' },
+  // Adaptive Strategy — optional to enter, REQUIRED to exit, and `pending` is null throughout.
+  UseAdaptiveStrategy: { label: 'use Adaptive Strategy', where: 'console' },
+  ChooseAdaptiveStrategyCard: { label: 'choose an Adaptive Strategy card', where: 'console' },
+  // Step 9 — the one battle command whose surface is the MAP, not the console (see
+  // `BattleCommandSurface` above).
+  Retreat: { label: 'retreat units out of the contested area', where: 'map' },
+  UseRetreatEventCard: { label: 'use a retreat Event card', where: 'console' },
+}
+
+/** One row of the stall banner: the offered command's type, what it asks in plain words, and which
+ *  surface can answer it. */
+export interface UndrivenBattleCommand {
+  type: string
+  label: string
+  where: BattleCommandSurface
+}
+
+/**
+ * Battle commands `legal` holds for this seat that **no gesture in this viewport can produce** —
+ * the honest stall signal (doc 01 §A.4).
+ *
+ * A set difference over server output, in four arms and no rules:
+ *  1. in {@link VIEWPORT_DRIVEN_BATTLE_COMMANDS} ⇒ skipped; a button exists for it.
+ *  2. in {@link CONSOLE_ONLY_BATTLE_COMMANDS} ⇒ **reported**, with its label and surface.
+ *  3. classified by `commandsArea.ts` (either table) but in neither of the two above ⇒ skipped: it
+ *     is a real, NON-battle command (`PassMobilizeStep`, `DeclineEventCards`, …) that has nothing
+ *     to do with this bar. Without this arm every ordinary out-of-battle legal command would light
+ *     the banner.
+ *  4. **known to nobody** ⇒ **reported**, by its bare type name. That is the runtime half of the
+ *     drift alarm: a command type added upstream that no table in this repo has seen appears in the
+ *     banner as an unrecognised name rather than as silence — the opposite of today's failure, where
+ *     the unknown produces a blank screen. (The compile-time half is `commandBridge.test.ts`'s
+ *     alarm, which fails the build first.)
+ *
+ * Pure, order-preserving, de-duplicated by type. Reads nothing but `legal` — an empty `legal`
+ * returns `[]` regardless of step, pending or awaiting, and that is asserted directly.
+ */
+export function undrivenBattleCommands(legal: readonly Command[]): UndrivenBattleCommand[] {
+  const seen = new Set<string>()
+  const rows: UndrivenBattleCommand[] = []
+  for (const c of legal) {
+    const type = c['@type']
+    if (seen.has(type)) continue
+    if (VIEWPORT_DRIVEN_BATTLE_COMMANDS.has(type)) continue
+    const known = CONSOLE_ONLY_BATTLE_COMMANDS[type]
+    if (known) {
+      seen.add(type)
+      rows.push({ type, label: known.label, where: known.where })
+      continue
+    }
+    // Arm 3: a real, classified, non-battle command — not this bar's business.
+    if (
+      Object.prototype.hasOwnProperty.call(COMMANDS_AREA_TIERS, type) ||
+      Object.prototype.hasOwnProperty.call(EXCLUDED_COMMAND_TYPES, type)
+    ) {
+      continue
+    }
+    // Arm 4: the runtime drift escape.
+    seen.add(type)
+    rows.push({ type, label: type, where: 'console' })
+  }
+  return rows
+}

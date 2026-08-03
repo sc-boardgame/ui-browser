@@ -2616,3 +2616,72 @@ export function subscribeCombatReseed(listener: () => void): () => void {
     combatReseedListeners.delete(listener)
   }
 }
+
+// ── Combat: step 2's Pass, and the stall report (Iteration 10, milestones S.3/S.4) ─────────────
+//
+// APPEND-ONLY section, per this file's standing rule. Own header, own import block immediately
+// below; nothing above this line — including Iteration 9's A.4 combat section — is touched.
+//
+// **Why step 2 needed a submit at all.** Re-measured against `rulesEngine` HEAD, file:line, in
+// `commandBridge.ts`'s own S.2/S.4 section header: `battleInitEvents` (`BattleDecider.java:99-112`)
+// opens every battle at `START_OF_BATTLE_ABILITIES` awaiting the ATTACKER and stops;
+// `closeStartOfBattleTurn` (`:394-405`) hands to the DEFENDER on the attacker's act and only closes
+// the step on the defender's; `autoTransition` (`:506-517`) has arms for steps 7/8/9 only, and
+// `drawCombatCardsForBattle`'s claimed auto-skip call site **does not exist** (one call, `:403`).
+// So **two explicit commands, one per side, in every single battle** — and until this milestone the
+// viewport opened on that frame with `actingBattleSide === null` and rendered nothing at all.
+//
+// **The stall report reads `legal`, never `pending`.** Three of the five stalls have
+// `frame.pending === null` (`commandBridge.ts`'s second box). `combatStalledOn` is a plain call
+// through `undrivenBattleCommands` — a set difference over server output — and it is the ONLY thing
+// this file adds beyond one more presence check and one more verbatim submit.
+import { matchPassStartOfBattleAbilities, undrivenBattleCommands } from './commandBridge'
+import type { UndrivenBattleCommand } from './commandBridge'
+
+/**
+ * The one legal `PassStartOfBattleAbilities` for this seat, or `null` — the step-2 Pass button's
+ * whole `render`/`disabled` contract, exposed as a value the same way {@link
+ * combatConfirmCandidate} is (the bar must be able to show or withhold the button without guessing
+ * whose turn it is).
+ *
+ * `null` covers three genuinely indistinguishable cases and deliberately does not tell them apart:
+ * the OTHER side is awaited, step 2 is over, or there is no battle. Decision D1 — *"no candidates"
+ * and "not your turn" are honestly indistinguishable from the client* — so the bar names the
+ * awaited side from `CombatState.awaiting` (server state, fresh at this step) rather than inferring
+ * it from this returning `null`.
+ */
+export function combatBattlePassCandidate(): Command | null {
+  if (!liveModeActive()) return null
+  const { legal } = useLiveStore.getState()
+  if (!legal) return null
+  return matchPassStartOfBattleAbilities(legal).candidates[0] ?? null
+}
+
+/**
+ * Step 2's Pass button: submit whichever `PassStartOfBattleAbilities` `legal` is offering, verbatim.
+ *
+ * Zero candidates degrades SILENTLY — no toast — matching every other gate-pre-checked gesture in
+ * the A.4 section above: the button only renders when {@link combatBattlePassCandidate} is
+ * non-`null`, so zero here means a reseed landed between render and click.
+ */
+export function submitCombatBattlePass(): void {
+  const cmd = combatBattlePassCandidate()
+  if (!cmd) return
+  void submitAndReport(cmd)
+}
+
+/**
+ * The battle commands `legal` currently holds for this seat that this viewport cannot itself issue
+ * — the stall banner's entire input (doc 01 §A.4).
+ *
+ * A getState read wrapped around the pure {@link undrivenBattleCommands}; the bar subscribes to
+ * `useLiveLegalSeq()` for the re-render trigger, exactly as every other affordance in this layer
+ * does. `[]` in mock mode and with no legal set — mock's viewport is client-local and has no server
+ * offers to be stalled on.
+ */
+export function combatStalledOn(): UndrivenBattleCommand[] {
+  if (!liveModeActive()) return []
+  const { legal } = useLiveStore.getState()
+  if (!legal) return []
+  return undrivenBattleCommands(legal)
+}

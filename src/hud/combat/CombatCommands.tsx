@@ -62,6 +62,57 @@
  *   resolved-row count are UNCHANGED for a spectator — both are read-only information, not an
  *   affordance, same reasoning that keeps the opponent's staging panel undimmed.
  *
+ * ## CORRECTION + widening (Iteration 10, milestone S.3) — live mode, step 2, and the stall banner
+ *
+ * Three things changed here, and one thing deliberately did not.
+ *
+ * **1. This file now imports `src/live/**`.** The H4 header above argued at length that
+ * `CommandsArea` could not be *reused* here, and that argument is unchanged — this is still a
+ * sibling, not an extraction, and it still never names `sc-console/core`. But the file's own test
+ * used to assert *"imports nothing under `src/live/**`"*, which was always stronger than the real
+ * rule: `importBoundary.test.ts`'s own trailing note states the `hud → live` arrow is
+ * **INTENTIONALLY allowed** (*"it is how the map reaches the bridge without touching
+ * `sc-console/core`"*), and every other interaction surface in this directory already takes it
+ * (`CombatDragContext.tsx`, `CombatViewport.tsx`). The assertion has been narrowed to the rule that
+ * actually exists. See `CombatCommands.test.tsx`'s own CORRECTION block.
+ *
+ * **2. Step 2 has an affordance, and without it live combat cannot begin at all.** Measured against
+ * `rulesEngine` HEAD, file:line, in `live/commandBridge.ts`'s S.2/S.4 section header:
+ * `battleInitEvents` (`BattleDecider.java:99-112`) opens every battle at
+ * `START_OF_BATTLE_ABILITIES` awaiting the ATTACKER and stops; `closeStartOfBattleTurn` (`:394-405`)
+ * hands `awaiting` to the DEFENDER on the attacker's act and only then draws cards;
+ * `autoTransition` (`:506-517`) has arms for steps 7/8/9 only; and
+ * `drawCombatCardsForBattle`'s Javadoc-claimed auto-skip call site **does not exist**. So **both
+ * sides must explicitly pass, in that order, in every single battle** — and `actingBattleSide`
+ * returns `null` at that step (`combatModel.ts:294`, `default:`), so the old `if (battleSide ===
+ * null) return null` made *the very first thing a player ever saw of live combat a modal with no
+ * way out of it.* The bar now renders a **Pass** button for whichever seat `legal` offers
+ * `PassStartOfBattleAbilities` to, and a *"waiting for the Attacker"* line for the other — the
+ * awaited side read from `CombatState.awaiting`, which is SERVER state and is fresh at this step
+ * (both emissions that set it, `BattleDecider.java:110` and `:398`, are on step 2's own path),
+ * unlike the two steps `combatModel.ts`'s own header warns about.
+ *
+ * **3. The stall banner is keyed on `legal`, never on `pending`.** Three of the five ways a battle
+ * stalls have `frame.pending === null` — the step-8 splash wait, `pendingAdaptiveDraw`, and steps
+ * 2/3 — so a banner keyed on a pending flag would read *"nothing pending"* throughout a step-8
+ * stall, which is the exact blank-bar defect this milestone exists to remove. It instead renders
+ * `liveGestures.combatStalledOn()`: the set difference between what the server offered and what
+ * this viewport has a gesture for (`commandBridge.ts`'s `undrivenBattleCommands`, with its own
+ * compile-time and runtime drift alarms). **Nothing here re-derives legality, an actor, or a
+ * quantity.**
+ *
+ * **And the one thing that did not change: the D4 line.** `disabled` on the Confirm button is still
+ * computed from the three completeness predicates (`confirmGate` below), and the store still
+ * permits `confirmPhase()` when called directly on the same incomplete phase — the gate is a UI
+ * affordance and never a rulebook. What the click *does* is now mode-dependent (`handleConfirm`
+ * below): live submits the server's own `Confirm*` verbatim through `submitCombatConfirm`, mock
+ * keeps the local `confirmPhase()` path byte-identically. A spectator still gets **no button at
+ * all**, not a disabled one, in both modes.
+ *
+ * **Mock mode is byte-identical.** `useIsLiveMode()` is false there, the early `return null` for a
+ * step outside the four this viewport builds is unchanged, and no live call can fire (every
+ * `liveGestures` entry point is itself gated on `liveModeActive()`).
+ *
  * **Positioning — H7.** Absolutely positioned inside `.hud-combat__chrome`, anchored above band 5,
  * taking **no flow space**. It is not a sixth flex band — adding one would shrink band 3 and
  * invalidate the camera fit `combatSceneLayout.ts` was numerically re-solved against. Rendered as a
@@ -86,10 +137,21 @@ import {
   arrangementComplete,
   cardPlacementComplete,
   isSpectator,
-  playerIdForSide,
   supportAssignmentComplete,
+  viewerBattleSide,
 } from '../../state/combatModel'
 import type { CombatBattleSide, CombatBattleStep } from './combatTypes'
+// [Iteration 10, S.3] The `hud → live` arrow, which `importBoundary.test.ts`'s own trailing note
+// records as INTENTIONALLY allowed — see this file's header CORRECTION. `sc-console/core` is still
+// never named here, directly or transitively at the type level.
+import { useIsLiveMode, useLiveLegalSeq } from '../../live/liveReact'
+import {
+  combatBattlePassCandidate,
+  combatStalledOn,
+  submitCombatBattlePass,
+  submitCombatConfirm,
+} from '../../live/liveGestures'
+import type { UndrivenBattleCommand } from '../../live/commandBridge'
 import './CombatCommands.css'
 
 /** *"Attacker"* / *"Defender"* — the engine's own axis, capitalised for display. */
@@ -121,6 +183,10 @@ function actorDisplayName(
  *  the acting side differs, and the status line's own name/side prefix already says who. */
 function taskDescription(step: CombatBattleStep): string {
   switch (step) {
+    // [S.3] Step 2 — BTL-BG-030. Both sides act here, one after the other, in EVERY battle
+    // (`BattleDecider.java:99-112` / `:394-405`); see this file's header CORRECTION.
+    case 'START_OF_BATTLE_ABILITIES':
+      return 'use or pass start-of-battle abilities'
     case 'ESTABLISH_SKIRMISHES':
       return 'pair front-line units'
     case 'ASSIGN_SUPPORT':
@@ -131,6 +197,31 @@ function taskDescription(step: CombatBattleStep): string {
       return 'resolve skirmishes'
     default:
       return ''
+  }
+}
+
+/**
+ * [S.3] What the battle is doing, in plain words, for the steps that have **no acting side this
+ * viewport can honestly name** — step 3's automatic draw, step 8's splash, step 9's retreat. A
+ * narration of `BattleFrame.step`, which is server state; it names no player and asks no rule.
+ *
+ * ⚠ Step 8 in particular must NOT name a side. Who owes a splash casualty is derived per call from
+ * `frame.triggeredSplash` by `BattleQuery.nextSplashEntry` (`:294-303`) and is not on the frame at
+ * all; `frame.awaiting` is stale from step 6 throughout. The stall banner names the *decision*
+ * instead, and only for the seat whose own `legal` carries it.
+ */
+function stepNarration(step: CombatBattleStep): string {
+  switch (step) {
+    case 'PLACE_ORDER_TOKEN':
+      return 'the battle is being set up'
+    case 'DRAW_COMBAT_CARDS':
+      return 'combat cards are being drawn'
+    case 'RESOLVE_SPLASH_DAMAGE':
+      return 'splash damage is being resolved'
+    case 'RESOLVE_RETREATS':
+      return 'retreats are being resolved'
+    default:
+      return 'the battle is in progress'
   }
 }
 
@@ -192,13 +283,49 @@ function confirmGate(
   }
 }
 
-function handleConfirm(): void {
-  // Unconditional — the D4 line. This call site never re-checks completeness; the `disabled`
-  // attribute on the button (below) is the only thing standing between a click and this call, and a
-  // disabled native <button> never dispatches `click`. Calling `confirmPhase()` directly (bypassing
-  // the button entirely, as F.2's own `combatStore.test.ts` does) always succeeds, incomplete phase
-  // or not — that split is the whole point of D4 as amended.
+/**
+ * The Confirm click. **The D4 line is unchanged**: this call site never re-checks completeness; the
+ * `disabled` attribute on the button (below) is the only thing standing between a click and this
+ * call, and a disabled native <button> never dispatches `click`. Calling `confirmPhase()` directly
+ * (bypassing the button entirely, as F.2's own `combatStore.test.ts` does) always succeeds,
+ * incomplete phase or not — that split is the whole point of D4 as amended.
+ *
+ * [S.3] What the click DOES is now mode-dependent, and nothing else about it is:
+ *  - **live** — `submitCombatConfirm(step)` (`liveGestures.ts`, A.4), which SELECTS the server's own
+ *    `Confirm*` out of `legal` and submits it verbatim, and writes **nothing** to `combatStore`; the
+ *    §E reseed is the only writer in live mode (README E2). An absent candidate (a reseed landed
+ *    between render and click) degrades to a silent no-op inside that function, matching every
+ *    other gate-pre-checked combat gesture.
+ *  - **mock** — the local `confirmPhase()`, byte-identical to before, which is what keeps
+ *    `EXAMPLE_BATTLE` a driveable client-local demo.
+ */
+function handleConfirm(live: boolean, step: CombatBattleStep): void {
+  if (live) {
+    submitCombatConfirm(step)
+    return
+  }
   useCombatStore.getState().confirmPhase()
+}
+
+/** Stable empty stall list — a fresh `[]` per render would be a needless allocation on the mock
+ *  path, which never has a stall to report (H3's discipline, applied to a plain value). */
+const NO_STALL: readonly UndrivenBattleCommand[] = []
+
+/** The three steps that have a Confirm command at all (doc 09 §3.4). Everything else — step 2's
+ *  Pass, step 6's row clicks, and the steps this viewport does not drive — has none, and must not
+ *  be offered a stray "Confirm" button. */
+function isConfirmStep(step: CombatBattleStep): boolean {
+  return (
+    step === 'ESTABLISH_SKIRMISHES' || step === 'ASSIGN_SUPPORT' || step === 'PLACE_COMBAT_CARDS'
+  )
+}
+
+/** Which `PlayerId` sits on a battle side — the direct read, with no detour through the screen
+ *  axis. Agrees with `playerIdForSide(s, actingSide(s))` by construction for every step that HAS an
+ *  acting side (both fold the same two fields); it is used instead because step 2's acting side
+ *  comes from `awaiting` and `actingSide` returns `null` there. */
+function playerIdForBattleSide(state: CombatState, side: CombatBattleSide): string {
+  return side === 'ATTACKER' ? state.attacker : state.defender
 }
 
 export function CombatCommands() {
@@ -207,21 +334,42 @@ export function CombatCommands() {
   // file's header, "Reactivity note").
   const state = useCombatStore((s) => s)
   const players = useGameStore((s) => s.players)
+  // [S.3] The live-mode branch, and the re-render trigger for everything read out of `legal` below.
+  // Both hooks run unconditionally, in this order, on every render — only the ANSWERS branch, the
+  // same discipline `useCombatUnitDraggable` follows one layer down.
+  const live = useIsLiveMode()
+  useLiveLegalSeq()
 
-  const battleSide = actingBattleSide(state)
-  // Self-gates to nothing, the same discipline `CombatPanRail`/`CombatSkirmishClickTargets` follow:
-  // a step outside the four this viewport builds has no acting side and nothing to show.
-  if (battleSide === null) return null
+  const acting = actingBattleSide(state)
+  // MOCK IS UNCHANGED: self-gates to nothing, the same discipline `CombatPanRail`/
+  // `CombatSkirmishClickTargets` follow — a step outside the four this viewport builds has no
+  // acting side and nothing to show. In LIVE mode this bar must never render nothing (that is the
+  // dead-modal defect this milestone exists to remove), so the gate is mock-only.
+  if (!live && acting === null) return null
 
-  const screenSide = actingSide(state)
-  const playerId = screenSide === null ? '' : playerIdForSide(state, screenSide)
-  const playerName = actorDisplayName(playerId, players, battleSide)
-  const statusLine = `${battleSideLabel(battleSide)} (${playerName}): ${taskDescription(state.step)}`
+  // [S.3] Step 2's acting side comes from `awaiting`, which is SERVER state and FRESH here — the two
+  // emissions that set it (`BattleDecider.java:110`, `:398`) are both on step 2's own path. This is
+  // the one step where reading `awaiting` is correct; `combatModel.ts`'s header records why it is
+  // stale during `ESTABLISH_SKIRMISHES`/`RESOLVE_SKIRMISHES`, and `actingBattleSide` (consulted
+  // first, above) is what keeps those two answered from the engine's `frame.attacker()` instead.
+  const battleSide =
+    acting ?? (state.step === 'START_OF_BATTLE_ABILITIES' ? state.awaiting : null)
+
+  const playerName =
+    battleSide === null
+      ? ''
+      : actorDisplayName(playerIdForBattleSide(state, battleSide), players, battleSide)
+  const statusLine =
+    battleSide === null
+      ? stepNarration(state.step)
+      : `${battleSideLabel(battleSide)} (${playerName}): ${taskDescription(state.step)}`
 
   const isResolveStep = state.step === 'RESOLVE_SKIRMISHES'
-  const { complete, reason } = isResolveStep
-    ? { complete: true, reason: null }
-    : confirmGate(state, state.step, battleSide)
+  const confirmStep = isConfirmStep(state.step)
+  const { complete, reason } =
+    confirmStep && battleSide !== null
+      ? confirmGate(state, state.step, battleSide)
+      : { complete: true, reason: null }
 
   const resolvedCount = state.resolvedRows.length
   const rowCount = state.skirmishes.length
@@ -229,25 +377,50 @@ export function CombatCommands() {
   // A spectator (`isSpectator`, `state/combatModel.ts`) gets no Confirm affordance at all — not a
   // disabled button — matching `StagingTile`'s "no handler, not a disabled one" contract the rest of
   // this surface already follows (`CombatStagingArea.tsx`/`CombatUnitSlots.tsx`). The status line
-  // stays: it is information a spectator is entitled to see, same as the board itself.
+  // stays: it is information a spectator is entitled to see, same as the board itself. [S.3] The
+  // step-2 Pass button takes exactly the same rule.
   const spectating = isSpectator(state)
+
+  // ── [S.3] The three live-only reads. All three are presence checks over the server's own `legal`
+  // set; not one of them evaluates a rule, and every one is `false`/empty in mock mode.
+  const stall = live ? combatStalledOn() : NO_STALL
+  const canPass =
+    live && state.step === 'START_OF_BATTLE_ABILITIES' && !spectating && combatBattlePassCandidate() !== null
+  // In LIVE mode the Confirm button is this seat's only when this seat is the acting side. That is a
+  // read of `step` + `awaiting` (the same server state the status line already displays), never a
+  // legality derivation — and it is what stops the non-acting participant from being shown a live
+  // button that could only ever no-op. In MOCK mode the hot seat drives both sides, so presence
+  // stays exactly as it was.
+  const showConfirm =
+    confirmStep && !spectating && (!live || viewerBattleSide(state) === battleSide)
+  const waiting = live && !canPass && !showConfirm && !isResolveStep && stall.length === 0
 
   return (
     <div className="hud-combat__commands">
       <div className="hud-combat-commands__status">{statusLine}</div>
-      {isResolveStep ? (
+      {isResolveStep && (
         <div className="hud-combat-commands__resolve-count">
           {resolvedCount >= rowCount
             ? 'All skirmishes resolved'
             : `${resolvedCount} of ${rowCount} skirmishes resolved`}
         </div>
-      ) : spectating ? null : (
+      )}
+      {canPass && (
+        <button
+          type="button"
+          className="hud-combat-commands__pass"
+          onClick={submitCombatBattlePass}
+        >
+          Pass start-of-battle abilities
+        </button>
+      )}
+      {showConfirm && (
         <>
           <button
             type="button"
             className="hud-combat-commands__confirm"
             disabled={!complete}
-            onClick={handleConfirm}
+            onClick={() => handleConfirm(live, state.step)}
           >
             {confirmLabel(state.step)}
           </button>
@@ -255,6 +428,30 @@ export function CombatCommands() {
             <div className="hud-combat-commands__reason">{reason}</div>
           )}
         </>
+      )}
+      {waiting && (
+        <div className="hud-combat-commands__waiting">
+          {battleSide === null
+            ? 'Waiting — nothing to do here right now.'
+            : `Waiting for the ${battleSideLabel(battleSide)}${playerName ? ` (${playerName})` : ''}.`}
+        </div>
+      )}
+      {stall.length > 0 && (
+        <div className="hud-combat-commands__stall" role="status">
+          <div className="hud-combat-commands__stall-title">
+            This decision cannot be made in the combat view:
+          </div>
+          <ul className="hud-combat-commands__stall-list">
+            {stall.map((s) => (
+              <li key={s.type} className="hud-combat-commands__stall-item">
+                {s.label}
+                <span className="hud-combat-commands__stall-where">
+                  {s.where === 'map' ? ' — use the map' : ' — use the console panel'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   )

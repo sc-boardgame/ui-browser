@@ -4417,3 +4417,109 @@ describe('the reseed epoch — doc 02 §E.2s clear()-on-every-reseed rule, reloc
     expect(combatReseedEpoch()).toBe(before + 3)
   })
 })
+
+// ── Combat: step 2's Pass, and the stall report (Iteration 10, milestones S.3/S.4) ─────────────
+// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
+
+import {
+  combatBattlePassCandidate,
+  combatStalledOn,
+  submitCombatBattlePass,
+} from './liveGestures'
+
+const passStartOfBattle = cmd({ '@type': 'PassStartOfBattleAbilities', player: 'p1', order: 'o1' })
+const chooseSplash = cmd({ '@type': 'ChooseSplashCasualty', player: 'p1', order: 'o1', target: DEFENDER_UNIT })
+
+describe('combatBattlePassCandidate / submitCombatBattlePass — step 2 (S.4)', () => {
+  beforeEach(resetCombatGestureState)
+
+  it('the candidate is the offered command itself — selected, never constructed', () => {
+    seedBattle([...ALL_BATTLE_LEGAL, passStartOfBattle])
+    expect(combatBattlePassCandidate()).toBe(passStartOfBattle)
+  })
+
+  it('submits that exact object, verbatim', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle([passStartOfBattle])
+    setLiveSession(session)
+    submitCombatBattlePass()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(submit).toHaveBeenCalledTimes(1)
+    // `toBe`, not `toEqual` — the A.2/A.4 discipline.
+    expect(submit.mock.calls[0]![0]).toBe(passStartOfBattle)
+  })
+
+  it('mutates NOTHING in combatStore — the reseed is the only writer (README E2)', async () => {
+    const { session } = recordingSession({ ok: true, events: [] })
+    seedBattle([passStartOfBattle])
+    setLiveSession(session)
+    const before = useCombatStore.getState()
+    submitCombatBattlePass()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(useCombatStore.getState()).toBe(before)
+  })
+
+  // The sequencing the engine actually imposes: `battleInitEvents` (BattleDecider.java:99-112)
+  // awaits the ATTACKER; `closeStartOfBattleTurn` (:394-405) hands to the DEFENDER on the
+  // attacker's act and only then draws. `legalPassStartOfBattleAbilities`
+  // (LegalCommandGenerator.java:1011) offers the command only to the awaited seat, so the
+  // NOT-awaited seat's whole affordance is "no candidate" — no client-side turn logic anywhere.
+  it("the non-awaited seat simply has no candidate, and nothing is sent", async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle(ALL_BATTLE_LEGAL) // no PassStartOfBattleAbilities offered to this seat
+    setLiveSession(session)
+    expect(combatBattlePassCandidate()).toBeNull()
+    submitCombatBattlePass()
+    await Promise.resolve()
+    expect(submit).not.toHaveBeenCalled()
+    // Silent, like every other gate-pre-checked combat gesture — no toast.
+    expect(useLiveToastStore.getState().toasts).toEqual([])
+  })
+
+  it('is inert in mock mode (the entry-point gate)', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle([passStartOfBattle])
+    useConsoleStore.setState({ mapLive: false })
+    setLiveSession(session)
+    expect(combatBattlePassCandidate()).toBeNull()
+    submitCombatBattlePass()
+    await Promise.resolve()
+    expect(submit).not.toHaveBeenCalled()
+  })
+})
+
+describe('combatStalledOn — the stall report reads `legal`, never `pending` (S.2/S.3)', () => {
+  beforeEach(resetCombatGestureState)
+
+  it('reports a legal ChooseSplashCasualty this viewport cannot issue', () => {
+    seedBattle([chooseSplash])
+    expect(combatStalledOn().map((r) => r.type)).toEqual(['ChooseSplashCasualty'])
+  })
+
+  // ⚠ H17 — the defect this exists to prevent. `battleWire()`'s frame carries `pending: null` and
+  // a stale `awaiting`, exactly as a real step-8 frame does (`autoTransitionSplash` returns no
+  // events and waits, BattleDecider.java:528-539). A `pending`-keyed banner reads "nothing
+  // pending" here; this one still reports the stall, because it never looks at the frame at all.
+  it('still reports it when the frame’s `pending` is null — the step-8 case', () => {
+    const wire = battleWire()
+    // Belt and braces: the fixture really does have a null `pending`.
+    expect((wire.state.flow.stack[0] as unknown as { pending: unknown }).pending).toBeNull()
+    seedBattle([chooseSplash], wire)
+    expect(combatStalledOn()).toHaveLength(1)
+  })
+
+  it('reports nothing while every legal battle command has a gesture here', () => {
+    seedBattle([...ALL_BATTLE_LEGAL, passStartOfBattle])
+    expect(combatStalledOn()).toEqual([])
+  })
+
+  it('is empty in mock mode and with no legal set', () => {
+    seedBattle([chooseSplash])
+    useConsoleStore.setState({ mapLive: false })
+    expect(combatStalledOn()).toEqual([])
+    resetCombatGestureState()
+    expect(combatStalledOn()).toEqual([])
+  })
+})

@@ -75,3 +75,65 @@
   font: 12px/1.4 system-ui, sans-serif;
   text-align: center;
 }
+
+/*
+ * [Iteration 10, S.3] Step 2's Pass button, the waiting line, and the stall banner.
+ *
+ * All three sit INSIDE `.hud-combat__commands`, which is already `position: absolute` and takes no
+ * flex flow space — nothing below adds a band, changes a band height, or touches
+ * `--combat-hands-h` (H7; `combatLayout.ts`/`combatSceneLayout.ts` stay frozen). The panel's own
+ * `max-width: 60vw` still bounds the banner, and the list wraps inside it.
+ */
+
+/* The Pass button reuses the Confirm skin verbatim — same affordance, same weight, one step
+ * earlier. It is never rendered disabled: it exists only while `legal` offers the command. */
+.hud-combat-commands__pass {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+  background: rgba(90, 130, 170, 0.35);
+  color: #e8edf2;
+  border: 1px solid rgba(120, 140, 160, 0.4);
+  border-radius: 4px;
+  padding: 8px 12px;
+  font: 12px/1.4 system-ui, sans-serif;
+  cursor: pointer;
+}
+.hud-combat-commands__pass:hover {
+  background: rgba(90, 130, 170, 0.55);
+}
+
+/* "Waiting for the Attacker (Tassadar)." — information, dimmer than an affordance. */
+.hud-combat-commands__waiting {
+  color: #9aa8b6;
+  font: 11px/1.4 system-ui, sans-serif;
+  text-align: center;
+}
+
+/* The stall banner. Warm, like `__reason`, because it is the same class of message — "you cannot
+ * do this from here" — but it points at another surface rather than at an incomplete phase. */
+.hud-combat-commands__stall {
+  border: 1px solid rgba(240, 168, 96, 0.45);
+  border-radius: 4px;
+  background: rgba(240, 168, 96, 0.08);
+  padding: 6px 8px;
+}
+
+.hud-combat-commands__stall-title {
+  color: #f0a860;
+  font: 11px/1.4 system-ui, sans-serif;
+  font-weight: 600;
+  text-align: center;
+}
+
+.hud-combat-commands__stall-list {
+  margin: 4px 0 0;
+  padding: 0 0 0 16px;
+  color: #e8edf2;
+  font: 11px/1.5 system-ui, sans-serif;
+}
+
+.hud-combat-commands__stall-where {
+  color: #9aa8b6;
+}

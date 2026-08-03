@@ -2179,3 +2179,150 @@ describe('commandTypeNeedsConfirm — the eleven in-scope battle types (doc 01 �
     },
   )
 })
+
+// ── Battle: step 2's Pass, and the stall allowlist (Iteration 10, milestones S.2/S.4) ─────────
+// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
+
+import { ALL_COMMAND_TYPES } from 'sc-console/core'
+import type { CommandType } from 'sc-console/core'
+import {
+  CONSOLE_ONLY_BATTLE_COMMANDS,
+  VIEWPORT_DRIVEN_BATTLE_COMMANDS,
+  matchPassStartOfBattleAbilities,
+  undrivenBattleCommands,
+} from './commandBridge'
+import { COMMANDS_AREA_TIERS, EXCLUDED_COMMAND_TYPES } from './commandsArea'
+
+describe('matchPassStartOfBattleAbilities (S.4) — step 2, the command without which no battle starts', () => {
+  const pass = cmd({ '@type': 'PassStartOfBattleAbilities', player: 'raynor', order: anyOrder })
+
+  it('selects the legal PassStartOfBattleAbilities — referential identity, never a construction', () => {
+    const legal = [cmd({ '@type': 'ResolveSkirmish', player: 'raynor', order: anyOrder, skirmishIndex: 0 }), pass]
+    const m = matchPassStartOfBattleAbilities(legal)
+    expect(m.candidates).toHaveLength(1)
+    // `toBe`, not `toEqual`: a constructed lookalike would pass a deep-equality check.
+    expect(m.candidates[0]).toBe(legal[1])
+  })
+
+  it('carries no editable aspect — the confirm mailbox is never involved', () => {
+    expect(matchPassStartOfBattleAbilities([pass]).needsConfirm).toBe(false)
+    // The tripwire half, read against the REAL production COMMAND_SPECS: if
+    // `catalogOfCommands.ts` ever gives this command an `editable` aspect, this flips and fails
+    // loudly rather than silently skipping the console's editor.
+    expect(commandTypeNeedsConfirm('PassStartOfBattleAbilities')).toBe(false)
+  })
+
+  it("the other side's turn is indistinguishable from 'no candidates', and that is the contract (D1)", () => {
+    // `legalPassStartOfBattleAbilities` (LegalCommandGenerator.java:1011) offers the command only
+    // while `openAwaitedBattleFrame` names THIS seat; `decidePassStartOfBattleAbilities`
+    // (BattleDecider.java:236-246) refuses anyone else via `currentAwaitedStep`'s `NotYourTurn`
+    // guard. So a seat that is not awaited simply sees an empty match — no branch here asks why.
+    expect(matchPassStartOfBattleAbilities([]).candidates).toHaveLength(0)
+  })
+})
+
+describe('the battle-command allowlists (S.2) — the drift alarm', () => {
+  /** `commandsArea.ts`'s own set of `BattleFrame` exclusions — the 25 battle command types, derived
+   *  from that file rather than re-listed here, so the two tables cannot silently disagree. That
+   *  file already has its own alarm against `ALL_COMMAND_TYPES`, which makes this a two-link chain
+   *  a new upstream battle command cannot slip through. */
+  const BATTLE_TYPES = new Set(
+    Object.entries(EXCLUDED_COMMAND_TYPES)
+      .filter(([, reason]) => reason.startsWith('BattleFrame'))
+      .map(([type]) => type),
+  )
+
+  it('finds the battle exclusions to compare against (the derivation itself is not vacuous)', () => {
+    expect(BATTLE_TYPES.size).toBe(25)
+  })
+
+  it('driven ∪ console-only EQUALS commandsArea.ts’s battle exclusions — no gaps, no strays', () => {
+    const classified = new Set([
+      ...VIEWPORT_DRIVEN_BATTLE_COMMANDS,
+      ...Object.keys(CONSOLE_ONLY_BATTLE_COMMANDS),
+    ])
+    // Both directions, so a battle command added upstream (missing here) and a stale/typo entry
+    // (present here, unknown there) each fail with a readable diff.
+    expect([...classified].sort()).toEqual([...BATTLE_TYPES].sort())
+  })
+
+  it('the two tables are disjoint — no type is both driven here and delegated elsewhere', () => {
+    for (const type of VIEWPORT_DRIVEN_BATTLE_COMMANDS) {
+      expect(Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, type), type).toBe(false)
+    }
+  })
+
+  it('every entry in both tables is a REAL command type in ALL_COMMAND_TYPES', () => {
+    const all = new Set<string>(ALL_COMMAND_TYPES as readonly CommandType[])
+    for (const type of [...VIEWPORT_DRIVEN_BATTLE_COMMANDS, ...Object.keys(CONSOLE_ONLY_BATTLE_COMMANDS)]) {
+      expect(all.has(type), `${type} is not a real command type`).toBe(true)
+    }
+  })
+
+  it('Retreat is the ONE battle command delegated to the map, not the console', () => {
+    // `commandsArea.ts:231` — "BattleFrame — has its own map gesture instead" — and that gesture is
+    // a unit drag on the map (`liveGestures.ts:323`). Sending a player to the console for a retreat
+    // would send him to a surface that cannot pick the destination.
+    const mapDelegated = Object.entries(CONSOLE_ONLY_BATTLE_COMMANDS)
+      .filter(([, v]) => v.where === 'map')
+      .map(([type]) => type)
+    expect(mapDelegated).toEqual(['Retreat'])
+  })
+})
+
+describe('undrivenBattleCommands (S.2) — a set difference over server output, never a rule', () => {
+  const splash = cmd({ '@type': 'ChooseSplashCasualty', player: 'raynor', order: anyOrder, target: {} })
+  const resolve = cmd({ '@type': 'ResolveSkirmish', player: 'raynor', order: anyOrder, skirmishIndex: 0 })
+  const pass = cmd({ '@type': 'PassStartOfBattleAbilities', player: 'raynor', order: anyOrder })
+
+  it('a legal ChooseSplashCasualty the viewport cannot issue is reported, by name and in words', () => {
+    const rows = undrivenBattleCommands([splash])
+    expect(rows.map((r) => r.type)).toEqual(['ChooseSplashCasualty'])
+    expect(rows[0]!.label).toBe('choose a splash casualty')
+    expect(rows[0]!.where).toBe('console')
+  })
+
+  it('commands the viewport DOES drive are never reported', () => {
+    expect(undrivenBattleCommands([resolve, pass])).toEqual([])
+  })
+
+  it('ordinary non-battle commands never light the banner', () => {
+    const legal = [
+      cmd({ '@type': 'PassMobilizeStep', player: 'raynor', order: anyOrder }),
+      cmd({ '@type': 'DeclineEventCards', player: 'raynor' }),
+      cmd({ '@type': 'MoveUnit', player: 'raynor', order: anyOrder, unit: {}, destAreaIndex: 0 }),
+    ]
+    expect(undrivenBattleCommands(legal)).toEqual([])
+  })
+
+  // ⚠ H17: the whole point. Step 8 has `frame.pending === null` throughout
+  // (`autoTransitionSplash` returns `List.of()` and waits, BattleDecider.java:528-539), so a
+  // pending-keyed banner would read "nothing pending". This function never sees `pending` at all.
+  it('reads ONLY legal: an empty legal is [] regardless of step, pending or awaiting', () => {
+    expect(undrivenBattleCommands([])).toEqual([])
+    // There is no second parameter to pass a step/pending/awaiting through — asserted structurally.
+    expect(undrivenBattleCommands.length).toBe(1)
+  })
+
+  it('de-duplicates by type and preserves legal’s own order', () => {
+    const cloak = cmd({ '@type': 'WithdrawCloakedUnit', player: 'raynor', order: anyOrder, skirmishIndex: 0, destAreaIndex: 1 })
+    const cloak2 = cmd({ '@type': 'WithdrawCloakedUnit', player: 'raynor', order: anyOrder, skirmishIndex: 0, destAreaIndex: 2 })
+    const rows = undrivenBattleCommands([cloak, splash, cloak2])
+    expect(rows.map((r) => r.type)).toEqual(['WithdrawCloakedUnit', 'ChooseSplashCasualty'])
+  })
+
+  // The RUNTIME half of the drift alarm (the compile-time half is the describe block above). A
+  // command type no table in this repo has ever seen degrades toward SAYING SO, never toward
+  // silence — the opposite of the blank-bar failure this whole milestone exists to remove.
+  it('an entirely unknown command type is reported by its bare name, not silently swallowed', () => {
+    const rows = undrivenBattleCommands([cmd({ '@type': 'ChooseWhateverComesNext', player: 'raynor' })])
+    expect(rows).toEqual([{ type: 'ChooseWhateverComesNext', label: 'ChooseWhateverComesNext', where: 'console' }])
+  })
+
+  it('a known-but-non-battle type is NOT treated as unknown (arm 3 vs arm 4)', () => {
+    // `UseDoubleTime` lives in COMMANDS_AREA_TIERS, not in EXCLUDED_COMMAND_TYPES — both tables are
+    // consulted, so the Tier-2 half cannot leak into the banner either.
+    expect(Object.prototype.hasOwnProperty.call(COMMANDS_AREA_TIERS, 'UseDoubleTime')).toBe(true)
+    expect(undrivenBattleCommands([cmd({ '@type': 'UseDoubleTime', player: 'raynor', order: anyOrder })])).toEqual([])
+  })
+})

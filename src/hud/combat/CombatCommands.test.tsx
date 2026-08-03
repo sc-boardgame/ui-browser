@@ -20,7 +20,13 @@
  *    text-checked), band 3's frozen `flex: 1 1 auto` rule is untouched (H7, cross-checked against
  *    `CombatViewport.css`, a file this milestone does not own or edit), and the bar's rendered DOM
  *    node is a direct sibling of the band containers, never nested inside one.
- *  - H4: this file's own source imports neither `sc-console/core` nor anything under `src/live/**`.
+ *  - H4: this file's own source never imports `sc-console/core` — see the CORRECTION on that
+ *    describe block for why its second, stronger assertion had to go.
+ *
+ * [Iteration 10, S.3] Everything above the "LIVE MODE" divider near the bottom is MOCK mode
+ * (`useIsLiveMode()` is false with no active seat) and is unchanged by that milestone. The blocks
+ * below the divider add: step 2's Pass affordance (without which live combat cannot begin at all),
+ * the live Confirm submit, and the `legal`-keyed stall banner.
  */
 import { act } from 'react'
 import type { ReactElement } from 'react'
@@ -557,14 +563,309 @@ describe('H7: the bar takes no flow space', () => {
 // belt-and-suspenders text check local to the milestone that made the reuse-vs-sibling call).
 // -----------------------------------------------------------------------------------------------
 
-describe('H4: no live/** or sc-console/core import', () => {
+/**
+ * ### ⚠ CORRECTION (Iteration 10, S.3) — the second assertion here was stronger than the real rule
+ *
+ * This block used to assert *"does not import anything under `src/live/**`"*, and S.3 had to delete
+ * it. **That assertion never matched the repo's actual boundary.**
+ * `src/live/importBoundary.test.ts`'s own trailing note is explicit: *"`src/scene/**` and
+ * `src/hud/**` now import `src/live/**` … the `scene/hud → live` arrow is INTENTIONALLY allowed (it
+ * is how the map reaches the bridge without touching `sc-console/core`). The only forbidden edge for
+ * scene/hud remains a DIRECT `sc-console/core` import."* Two files in this very directory already
+ * take that arrow (`CombatViewport.tsx` → `useCombatLifecycle`, `CombatDragContext.tsx` → the eight
+ * `submitCombat*` functions), so the assertion was a milestone-local overreach that happened to hold
+ * only while this bar had no live behaviour at all.
+ *
+ * The rule that DOES exist — no direct `sc-console/core` import — is asserted below, unchanged, and
+ * is also covered structurally by `importBoundary.test.ts`'s own per-file case for this file. The
+ * H4 reuse-vs-sibling argument in `CombatCommands.tsx`'s header is untouched by this: this is still
+ * a sibling of `live/hud/CommandsArea.tsx`, not an extraction of it, for all four of the reasons
+ * that header lists.
+ */
+describe('H4: no sc-console/core import (the boundary that actually exists)', () => {
   const source = readFileSync(resolve(__dirname, 'CombatCommands.tsx'), 'utf8')
 
   it('does not import sc-console/core', () => {
     expect(source).not.toMatch(/from\s+['"]sc-console\/core['"]/)
   })
 
-  it('does not import anything under src/live/**', () => {
-    expect(source).not.toMatch(/from\s+['"][^'"]*\/live\//)
+  it('reaches live/** only through the gesture/hook layer, never a live overlay component', () => {
+    // The allowed arrow, narrowly: `liveGestures`/`liveReact`/`commandBridge` (the bridge), never
+    // `live/hud/**` (which would be reusing the very component the header argues is not reusable).
+    const liveImports = [...source.matchAll(/from\s+['"][^'"]*\/live\/([^'"]+)['"]/g)].map((m) => m[1]!)
+    expect(liveImports.length).toBeGreaterThan(0)
+    for (const spec of liveImports) {
+      expect(['liveGestures', 'liveReact', 'commandBridge'], spec).toContain(spec)
+    }
+  })
+})
+
+// -----------------------------------------------------------------------------------------------
+// [Iteration 10, S.3] LIVE MODE — step 2's Pass, the live Confirm submit, and the stall banner.
+//
+// Everything above this line is MOCK mode (`useIsLiveMode()` is false with no active seat) and is
+// unchanged by this milestone: not one assertion above was edited except the H4 block's own
+// CORRECTION. These blocks turn live mode on explicitly and turn it off again afterwards.
+// -----------------------------------------------------------------------------------------------
+
+import { vi } from 'vitest'
+import type { Command, SubmitResult } from 'sc-console/core'
+import { useConsoleStore } from '../../console/consoleStore'
+import { useLiveStore } from '../../live/liveStore'
+import { setLiveSession } from '../../live/sessionRegistry'
+import { useLiveToastStore } from '../../live/hud/liveToasts'
+
+const anyOrder = { owner: 'p-attacker', type: 'MOBILIZE' as const, special: false, index: 0 }
+const wireCmd = (o: Record<string, unknown>): Command => o as unknown as Command
+
+const PASS_CMD = wireCmd({ '@type': 'PassStartOfBattleAbilities', player: 'p-defender', order: anyOrder })
+const CONFIRM_ARRANGEMENT = wireCmd({ '@type': 'ConfirmArrangement', player: 'p-defender', order: anyOrder })
+const CHOOSE_SPLASH = wireCmd({
+  '@type': 'ChooseSplashCasualty',
+  player: 'p-defender',
+  order: anyOrder,
+  target: { owner: 'p-defender', type: 'terran_marine', index: 1 },
+})
+
+function recordingSession(result: SubmitResult = { ok: true, events: [] } as SubmitResult) {
+  const submit = vi.fn(async (_cmd: Command | Record<string, unknown>) => result)
+  return { session: { submit } as never, submit }
+}
+
+/** Live mode on, with `legal` seeded — the two inputs every affordance in this bar reads. */
+function goLive(legal: Command[]): ReturnType<typeof recordingSession> {
+  const rec = recordingSession()
+  useConsoleStore.setState({ activeSeat: 'p-defender', mapLive: true })
+  useLiveStore.getState().setLegal(legal, 1, 'p-defender')
+  setLiveSession(rec.session)
+  return rec
+}
+
+function goMock(): void {
+  useConsoleStore.setState({ activeSeat: null, mapLive: true })
+  useLiveStore.getState().clear()
+  useLiveToastStore.setState({ toasts: [] })
+  setLiveSession(null)
+}
+
+function passButton(): HTMLButtonElement | null {
+  return container.querySelector('.hud-combat-commands__pass')
+}
+
+function waitingText(): string | null {
+  return container.querySelector('.hud-combat-commands__waiting')?.textContent ?? null
+}
+
+function stallItems(): string[] {
+  return [...container.querySelectorAll('.hud-combat-commands__stall-item')].map(
+    (n) => n.textContent ?? '',
+  )
+}
+
+describe('S.3 — step 2 (START_OF_BATTLE_ABILITIES): the affordance that unblocks live combat', () => {
+  afterEach(goMock)
+
+  // ⚠ The regression this milestone exists to remove. `actingBattleSide` returns `null` at this
+  // step (`combatModel.ts`'s `default:`), and the old body's `if (battleSide === null) return null`
+  // meant the very first frame of every live battle rendered NOTHING — a modal with no way out.
+  it('renders a bar at all — never null — which is the whole defect', () => {
+    goLive([PASS_CMD])
+    useCombatStore.setState(
+      completeBattle({ step: 'START_OF_BATTLE_ABILITIES', awaiting: 'DEFENDER' }),
+    )
+    mount(<CombatCommands />)
+    expect(container.querySelector('.hud-combat__commands')).not.toBeNull()
+  })
+
+  it('offers a Pass button to the awaited seat and submits the server’s own command, verbatim', async () => {
+    const { submit } = goLive([PASS_CMD])
+    useCombatStore.setState(
+      completeBattle({ step: 'START_OF_BATTLE_ABILITIES', awaiting: 'DEFENDER' }),
+    )
+    mount(<CombatCommands />)
+
+    expect(statusText()).toBe('Defender (Arcturus): use or pass start-of-battle abilities')
+    const btn = passButton()
+    expect(btn).not.toBeNull()
+
+    const beforeStore = useCombatStore.getState()
+    act(() => btn?.click())
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(submit).toHaveBeenCalledTimes(1)
+    // `toBe`, not `toEqual`: the command submitted is the exact object out of `legal`.
+    expect(submit.mock.calls[0]![0]).toBe(PASS_CMD)
+    // Read-only in live mode — the reseed is the only writer of combatStore (README E2).
+    expect(useCombatStore.getState()).toBe(beforeStore)
+  })
+
+  // The sequencing, as the engine imposes it: `battleInitEvents` (BattleDecider.java:99-112) awaits
+  // the ATTACKER first; `closeStartOfBattleTurn` (:394-405) hands to the DEFENDER on the attacker's
+  // act and only then draws cards. So the not-yet-awaited seat has no candidate — and must be TOLD
+  // whose pass is awaited, not shown a blank bar.
+  it('tells the other seat whose pass is awaited, instead of rendering nothing', () => {
+    goLive([]) // the server offers this seat nothing at step 2 — the attacker is awaited
+    useCombatStore.setState(
+      completeBattle({ step: 'START_OF_BATTLE_ABILITIES', awaiting: 'ATTACKER' }),
+    )
+    mount(<CombatCommands />)
+    expect(passButton()).toBeNull()
+    expect(statusText()).toBe('Attacker (Tassadar): use or pass start-of-battle abilities')
+    expect(waitingText()).toBe('Waiting for the Attacker (Tassadar).')
+  })
+
+  it('a spectator gets no Pass button at all — not a disabled one', () => {
+    goLive([PASS_CMD])
+    useCombatStore.setState(
+      completeBattle({ step: 'START_OF_BATTLE_ABILITIES', awaiting: 'DEFENDER', viewer: 'p-spectator' }),
+    )
+    mount(<CombatCommands />)
+    expect(passButton()).toBeNull()
+    // Still information: the status line is unchanged for a spectator.
+    expect(statusText()).toBe('Defender (Arcturus): use or pass start-of-battle abilities')
+  })
+
+  it('mock mode is unchanged at this step: the bar still renders nothing', () => {
+    goMock()
+    useCombatStore.setState(
+      completeBattle({ step: 'START_OF_BATTLE_ABILITIES', awaiting: 'DEFENDER' }),
+    )
+    mount(<CombatCommands />)
+    expect(container.querySelector('.hud-combat__commands')).toBeNull()
+  })
+})
+
+describe('S.3 — the Confirm bar submits live, and the D4 distinction survives', () => {
+  afterEach(goMock)
+
+  it('clicking Confirm in live mode submits the server’s own Confirm*, and never calls confirmPhase', async () => {
+    const { submit } = goLive([CONFIRM_ARRANGEMENT])
+    useCombatStore.setState(
+      completeBattle({ step: 'ESTABLISH_SKIRMISHES', awaiting: null, viewer: 'p-attacker' }),
+    )
+    mount(<CombatCommands />)
+    const btn = confirmButton()
+    expect(btn?.disabled).toBe(false)
+
+    const before = useCombatStore.getState()
+    act(() => btn?.click())
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(CONFIRM_ARRANGEMENT)
+    // The local store was NOT advanced — `confirmPhase()` never ran (it would have `set()` a fresh
+    // state object and moved `step` to ASSIGN_SUPPORT).
+    expect(useCombatStore.getState()).toBe(before)
+    expect(useCombatStore.getState().step).toBe('ESTABLISH_SKIRMISHES')
+  })
+
+  // D4, in live mode: `disabled` still comes from the completeness predicate — a UI affordance —
+  // while the store still permits `confirmPhase()` on the very same incomplete phase.
+  it('D4 holds in live mode: disabled from the predicate, with the same visible reason', () => {
+    goLive([CONFIRM_ARRANGEMENT])
+    useCombatStore.setState(
+      battle({
+        step: 'ESTABLISH_SKIRMISHES',
+        viewer: 'p-attacker',
+        skirmishes: [completeSkirmish(1), { ...emptySkirmish(), attackerUnit: 'a2' }],
+      }),
+    )
+    mount(<CombatCommands />)
+    expect(confirmButton()?.disabled).toBe(true)
+    expect(reasonText()).toBe('1 of 2 rows still unpaired')
+  })
+
+  it('D4’s other half, unchanged: confirmPhase() called directly on that phase still succeeds', () => {
+    goLive([CONFIRM_ARRANGEMENT])
+    useCombatStore.setState(
+      battle({
+        step: 'ESTABLISH_SKIRMISHES',
+        viewer: 'p-attacker',
+        skirmishes: [emptySkirmish(), emptySkirmish()],
+      }),
+    )
+    useCombatStore.getState().confirmPhase()
+    expect(useCombatStore.getState().step).toBe('ASSIGN_SUPPORT')
+  })
+
+  it('a spectator gets no Confirm button in live mode either', () => {
+    goLive([CONFIRM_ARRANGEMENT])
+    useCombatStore.setState(
+      completeBattle({ step: 'ESTABLISH_SKIRMISHES', awaiting: null, viewer: 'p-spectator' }),
+    )
+    mount(<CombatCommands />)
+    expect(confirmButton()).toBeNull()
+  })
+
+  it('the non-acting participant is told to wait rather than shown a button that could only no-op', () => {
+    goLive([])
+    // Viewer is the DEFENDER; ESTABLISH_SKIRMISHES is the ATTACKER's step
+    // (BattleDecider.java:611/:674/:702 compare `frame.attacker()`, never `awaiting`).
+    useCombatStore.setState(completeBattle({ step: 'ESTABLISH_SKIRMISHES', awaiting: null }))
+    mount(<CombatCommands />)
+    expect(confirmButton()).toBeNull()
+    expect(waitingText()).toBe('Waiting for the Attacker (Tassadar).')
+  })
+})
+
+describe('S.3 — the stall banner, keyed on `legal` and never on a pending flag (H17)', () => {
+  afterEach(goMock)
+
+  // The step-8 case, which is the one that would have shipped blank: `frame.pending` is null
+  // throughout (`autoTransitionSplash` returns no events and waits — BattleDecider.java:528-539),
+  // `awaiting` is stale from step 6, and `actingBattleSide` returns null. Only `legal` knows.
+  it('RESOLVE_SPLASH_DAMAGE with a legal ChooseSplashCasualty: the banner names it and points at the console', () => {
+    goLive([CHOOSE_SPLASH])
+    useCombatStore.setState(
+      completeBattle({ step: 'RESOLVE_SPLASH_DAMAGE', awaiting: 'DEFENDER' }),
+    )
+    mount(<CombatCommands />)
+    expect(stallItems()).toHaveLength(1)
+    expect(stallItems()[0]).toContain('choose a splash casualty')
+    expect(stallItems()[0]).toContain('console panel')
+    // The bar narrates the step rather than inventing an actor for it.
+    expect(statusText()).toBe('splash damage is being resolved')
+  })
+
+  it('the Adaptive-Strategy draw — another `pending === null` stall — is reported the same way', () => {
+    goLive([wireCmd({ '@type': 'ChooseAdaptiveStrategyCard', player: 'p-defender', order: anyOrder, card: 7 })])
+    useCombatStore.setState(completeBattle({ step: 'RESOLVE_SKIRMISHES', awaiting: 'DEFENDER' }))
+    mount(<CombatCommands />)
+    expect(stallItems()[0]).toContain('choose an Adaptive Strategy card')
+  })
+
+  it('a retreat points at the MAP, never the console — it has a map gesture, not a console editor', () => {
+    goLive([wireCmd({ '@type': 'Retreat', player: 'p-defender', order: anyOrder, units: [], route: null, destAreaIndex: 1 })])
+    useCombatStore.setState(completeBattle({ step: 'RESOLVE_RETREATS', awaiting: 'DEFENDER' }))
+    mount(<CombatCommands />)
+    expect(stallItems()[0]).toContain('use the map')
+    expect(stallItems()[0]).not.toContain('console')
+  })
+
+  it('no banner while every legal battle command has a gesture here', () => {
+    goLive([CONFIRM_ARRANGEMENT])
+    useCombatStore.setState(completeBattle({ step: 'ESTABLISH_SKIRMISHES', awaiting: null, viewer: 'p-attacker' }))
+    mount(<CombatCommands />)
+    expect(stallItems()).toEqual([])
+  })
+
+  it('no banner in mock mode, ever — a client-local viewport has no server offers to stall on', () => {
+    goMock()
+    useCombatStore.setState(completeBattle({ step: 'RESOLVE_SKIRMISHES', awaiting: 'DEFENDER' }))
+    mount(<CombatCommands />)
+    expect(stallItems()).toEqual([])
+  })
+
+  // ⚠ H17, asserted structurally rather than by example: a banner keyed on a pending flag is not
+  // merely wrong here, it is unwritable — this component never reads one, and `CombatState` does
+  // not carry one. A future edit that reintroduces `pendingDecision` as the gate fails this.
+  it('the component never reads a pending flag at all', () => {
+    const source = readFileSync(resolve(__dirname, 'CombatCommands.tsx'), 'utf8')
+    expect(source).not.toMatch(/state\.pending/)
+    expect(source).not.toMatch(/pendingDecision/)
   })
 })

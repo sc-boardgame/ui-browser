@@ -432,6 +432,24 @@ state without throwing.
 >   `liveGestures.test.ts` asserts referential identity of `useCombatStore.getState()` across every
 >   one of the eight submits; B.2's own "no `combatStore` action runs" assertion is the other half of
 >   the same guarantee. There is no rollback path anywhere, because the §E reseed is the only writer.
+>
+> **CORRECTION (B.4, as built) — "call it and nothing else" undercounts what calling a HOOK per unit
+> actually requires.** `useCombatUnitDraggable` is a React hook (it calls `useIsLiveMode`,
+> `useCombatStore`, `useLiveLegalSeq` internally). Both consumers render a *variable-length* list of
+> units — a side's `staging` array, a battle's placed front-line/support units — so calling the hook
+> once per unit **inline inside the parent's own `.map()`** would call a different number of hooks on
+> different renders of the SAME component instance, which the Rules of Hooks forbid outright (React
+> throws "Rendered fewer/more hooks than during the previous render" the moment the count changes).
+> **As built**, both files extract a real per-unit CHILD component — `CombatStagingUnitTile`
+> (`CombatStagingArea.tsx`) and `PlacedUnitGroup` (`CombatUnitSlots.tsx`) — keyed on `unit.id`, and
+> call `useCombatUnitDraggable(unit.id)` exactly once inside each. This is not a new pattern:
+> `scene/map/AreaMarkers.tsx`'s `AreaDropTarget` already calls `useUnitDropHighlight` (and three
+> siblings) once per mapped area for the identical reason. The parent component still calls `combat =
+> useCombatStore()` once for its own list-building `useMemo`s (`selectStaging`/`placedUnits`), so
+> `useCombatUnitDraggable`'s own internal `useCombatStore()` subscription is a second, independent
+> read of the same global store from each child — harmless (zustand subscriptions are cheap;
+> H3 is about a *selector allocating*, not about a whole-store read existing twice), not a violation
+> of anything this doc names.
 
 Not on this list, and therefore not to be touched: everything under `src/scene/**`,
 `src/console/**`, `src/hud/build/**`, `src/hud/common/**`, and
