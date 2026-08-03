@@ -788,3 +788,124 @@ export function useBattleAreaMarker(uiPlanetId: string, areaIndex: number): bool
   const presence = battlePresence(wireView)
   return presence !== null && presence.uiPlanetId === uiPlanetId && presence.areaIndex === areaIndex
 }
+
+// ── Combat: the lifecycle and the drag-source gate (Iteration 9, milestone A.4, doc 02 §E) ────
+// APPEND-ONLY section — this file's standing rule. Own import block, own hooks, nothing above this
+// line touched (including the battle-marker section immediately above, a sibling milestone's).
+
+import { useSyncExternalStore } from 'react'
+import { projectBattle } from './projection/projectBattle'
+import { canDragUnit } from '../state/combatModel'
+import {
+  combatAcceptsUnitDrag,
+  combatReseedEpoch,
+  noteCombatReseed,
+  subscribeCombatReseed,
+} from './liveGestures'
+
+/**
+ * **The hook that makes the combat viewport live** (doc 02 §E.2). Exists purely for its effects —
+ * the `useStartingForcesLifecycle` shape above, one surface up.
+ *
+ * Open when `topFrame(wireView)` is a `BattleFrame`; close when it isn't. That is the engine's own
+ * definition of "a battle is in progress" (there is no battle id and no nullable battle object —
+ * the frame's presence at stack position 0 IS the state), and `projectBattle` returning non-`null`
+ * **is** the predicate (doc 01 §A.1), so there is no second "is there a battle" function to drift
+ * out of agreement with it.
+ *
+ * ## The three properties, each deliberate
+ *
+ * - **It RESEEDS on every accepted frame, without closing.** `openCombat` is *"a full reseed, not a
+ *   merge"* by contract (`combatStore.ts`), which is exactly right here: hookup guide §2.4's reseed
+ *   loop is the ONLY update path in live mode, so the opponent acting produces a new frame, a new
+ *   projection and a new board — in place, with `open` never passing through `false`. There is no
+ *   `prevRef` and no change detection: `BuildOverlay`'s and `useStartingForcesLifecycle`'s
+ *   `prevRef`s exist to detect a *change*; this hook wants the *current* state on every frame, and
+ *   a `prevRef` here would be the optimization that reintroduces the second update path.
+ * - **The close branch is gated on `live`.** A debug-opened (mock) viewport is never closed by a
+ *   hook that has no opinion about it.
+ * - **It is a no-op in mock mode.** `live` false ⇒ no projection ⇒ `openCombat` is never called,
+ *   and the close branch cannot fire either. `HudOverlay` therefore renders byte-identically with
+ *   no session connected.
+ *
+ * ## ⚠⚠ Why the effect depends on `wireView`, not on the projection object (a CORRECTION)
+ *
+ * Doc 02 §E.2 sketches `const projection = live && wireView ? projectBattle(...) : null` at the
+ * hook's top level with `[projection, live]` as the effect's deps. **That is an infinite render
+ * loop**, and it is not subtle: `projectBattle` allocates a fresh object every render, so the deps
+ * change every render; the effect calls `openCombat`, which `set()`s a brand-new `combatStore`
+ * state; `CombatViewport` subscribes to that store wholesale (its own header says why), so it
+ * re-renders; the hook re-runs, allocates another projection, and the effect fires again — forever.
+ *
+ * The projection is therefore computed **inside** the effect, keyed on the three inputs that
+ * actually change when a frame lands: `wireView` (a fresh object per `setProjection`, i.e. once per
+ * accepted seed), `catalog`, and `live`. Nothing the effect writes appears in its own deps, so the
+ * loop cannot exist — and the reseed-on-every-frame property is *unchanged*, because a new frame is
+ * precisely a new `wireView` identity. This is not a `prevRef`: no dep is compared against a
+ * previous value, and every run reseeds unconditionally.
+ *
+ * ## The pair draft
+ *
+ * Doc 02 §E.2's sketch also calls `useCombatPairDraftStore.getState().clear()` here. That store
+ * lives in `hud/combat/` (doc 02 §4.1) and `live/**` may not import `hud/**`
+ * (`importBoundary.test.ts`), so the clear cannot happen in this file. `noteCombatReseed()` below
+ * bumps the epoch instead, immediately before `openCombat` — B.2 subscribes via
+ * {@link useCombatReseedEpoch} and clears there. Same rule, same instant, correct layering.
+ */
+export function useCombatLifecycle(): void {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  const catalog = useGameStore((s) => s.catalog)
+
+  useEffect(() => {
+    // `wireView.state?.flow` guards `projectBattle` -> `topFrame`, which indexes straight into
+    // `view.state.flow.stack` — the same degrade `commandBridge.ts`'s `safeTopFrame` documents. A
+    // real projected view always carries it; an incomplete one must read as "no battle" (and
+    // therefore close), never throw inside an effect.
+    const projection =
+      live && wireView?.state?.flow ? projectBattle(wireView, catalog) : null
+    if (projection) {
+      noteCombatReseed()
+      // `open` is forced here, not projected (doc 01 §A.2): a frame says a battle exists, and the
+      // viewport showing it is this hook's decision, not the projection's. The two extra fields
+      // `ProjectedCombatState` carries until X.1 lands ride along the spread untouched.
+      useCombatStore.getState().openCombat({ ...projection.state, open: true })
+      return
+    }
+    if (live && useCombatStore.getState().open) useCombatStore.getState().close()
+  }, [live, wireView, catalog])
+}
+
+/**
+ * The reseed counter, as a React subscription — the seam B.2's pair draft store clears on (see
+ * {@link useCombatLifecycle}'s "the pair draft" note). Also the mid-drag reseed signal doc 02 §E.4
+ * describes: a consumer that needs to know a full overwrite just landed watches this rather than
+ * diffing `CombatState`.
+ */
+export function useCombatReseedEpoch(): number {
+  return useSyncExternalStore(subscribeCombatReseed, combatReseedEpoch, combatReseedEpoch)
+}
+
+/**
+ * Whether `unitId` may be picked up right now — the ONE gate `CombatStagingArea.tsx` and
+ * `CombatUnitSlots.tsx` (B.4) call, so neither ever names `sc-console/core` (`hud/** → live/**` is
+ * the allowed arrow) and neither has to know which mode it is in.
+ *
+ * **Live**: `combatAcceptsUnitDrag` — a presence check over the server's `legal` set (doc 01 §C.3).
+ * **Mock**: `canDragUnit` — `combatModel`'s ported gate table, byte-identical to today, which is
+ * what keeps `EXAMPLE_BATTLE` a driveable demo (doc 02 §D.4).
+ *
+ * Subscribes to the legal cache (`useLiveLegalSeq`) so the affordance tracks a reseed, and to
+ * `combatStore` wholesale for the mock branch — `canDragUnit` reads `units`, `staging`,
+ * `skirmishes`, `step`, `awaiting`, `viewer`, `attacker` and `defender`, i.e. essentially the whole
+ * state, so there is no narrower snapshot to take (the same argument `CombatViewport`'s own header
+ * makes for its whole-store subscription). Both hooks run unconditionally, in the same order, every
+ * render; only the ANSWER branches.
+ */
+export function useCombatUnitDraggable(unitId: string): boolean {
+  const live = useIsLiveMode()
+  const combat = useCombatStore()
+  useLiveLegalSeq()
+  if (!live) return canDragUnit(combat, unitId)
+  return combatAcceptsUnitDrag(unitId)
+}

@@ -3995,3 +3995,425 @@ describe('liveAcceptsSetupTransportDrop / commitSetupTransportDrop / unassignSet
     expect(useStartingForcesStore.getState().transportUiRoute).toBeNull()
   })
 })
+
+// ── Combat: the two gates + the eight submits (Iteration 9, milestone A.4, doc 01 §B/§C) ──────
+// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
+
+import {
+  combatAcceptsResolveSkirmish,
+  combatAcceptsUnitDrag,
+  combatAcceptsUnitDrop,
+  combatConfirmCandidate,
+  combatFrontLineRowOf,
+  combatReseedEpoch,
+  noteCombatReseed,
+  subscribeCombatReseed,
+  submitCombatAssignSupport,
+  submitCombatConfirm,
+  submitCombatPairSkirmish,
+  submitCombatPlaceCard,
+  submitCombatResolveSkirmish,
+  submitCombatUnassignSupport,
+  submitCombatUnpairSkirmish,
+  submitCombatUnplaceCard,
+} from './liveGestures'
+import { combatUnitId } from './projection/projectBattle'
+import { useCombatStore, EMPTY_COMBAT_STATE } from '../state/combatStore'
+import { cardId } from '../engine/types'
+
+const ATTACKER_UNIT: UnitId = { owner: 'p1', type: 'terran_marine', index: 1 }
+const DEFENDER_UNIT: UnitId = { owner: 'p2', type: 'zerg_zergling', index: 2 }
+const SUPPORTER_UNIT: UnitId = { owner: 'p1', type: 'terran_ghost', index: 3 }
+const STRANGER_UNIT: UnitId = { owner: 'p2', type: 'zerg_hydralisk', index: 4 }
+
+const ATTACKER_ID = combatUnitId(ATTACKER_UNIT)
+const DEFENDER_ID = combatUnitId(DEFENDER_UNIT)
+const SUPPORTER_ID = combatUnitId(SUPPORTER_UNIT)
+const STRANGER_ID = combatUnitId(STRANGER_UNIT)
+
+/** The `ProjectionIndex` with the `battle` reverse lookup A.1 populates — the one bridge from an
+ *  opaque `CombatUnit.id` back to the wire `UnitId` every battle command names (doc 01 §A.9). */
+function battleIndex(): ProjectionIndex {
+  return index({
+    battle: {
+      unitIdByCombatUnitId: new Map<string, UnitId>([
+        [ATTACKER_ID, ATTACKER_UNIT],
+        [DEFENDER_ID, DEFENDER_UNIT],
+        [SUPPORTER_ID, SUPPORTER_UNIT],
+        [STRANGER_ID, STRANGER_UNIT],
+      ]),
+    },
+  })
+}
+
+/** A wire view whose TOP frame is a `BattleFrame`. Row 0 is a real, paired skirmish; row 1 is a
+ *  second real row with a different pair, so a row-keyed answer can never pass by accident. */
+function battleWire(rows: { attackerUnit: UnitId | null; defenderUnit: UnitId | null }[] = [
+  { attackerUnit: ATTACKER_UNIT, defenderUnit: DEFENDER_UNIT },
+]): WirePlayerView {
+  const frame = {
+    '@kind': 'BattleFrame',
+    step: 'ESTABLISH_SKIRMISHES',
+    awaiting: null,
+    order: { owner: 'p1', type: 'MOBILIZE', special: false, index: 0 },
+    planet: 'tarsonis',
+    areaIndex: 0,
+    attacker: 'p1',
+    defender: 'p2',
+    skirmishes: rows.map((r) => ({ ...r, supportingUnits: [], splashTriggeredBy: [] })),
+    pending: null,
+    battleWideDetector: [],
+    triggeredSplash: [],
+    battleWideBonus: [],
+    mustPlayCardsFirstFaceUp: null,
+    pendingAdaptiveDraw: null,
+  }
+  return { player: 'p1', state: { flow: { stack: [frame] }, routes: [] } } as unknown as WirePlayerView
+}
+
+const pairSkirmish = cmd({
+  '@type': 'PairSkirmish',
+  player: 'p1',
+  order: 'o1',
+  attackerUnit: ATTACKER_UNIT,
+  defenderUnit: DEFENDER_UNIT,
+})
+const unpairSkirmish = cmd({ '@type': 'UnpairSkirmish', player: 'p1', order: 'o1', skirmishIndex: 0 })
+const assignSupport = cmd({
+  '@type': 'AssignSupport',
+  player: 'p1',
+  order: 'o1',
+  supportingUnit: SUPPORTER_UNIT,
+  skirmishIndex: 1,
+})
+const unassignSupport = cmd({
+  '@type': 'UnassignSupport',
+  player: 'p1',
+  order: 'o1',
+  supportingUnit: SUPPORTER_UNIT,
+})
+const confirmArrangement = cmd({ '@type': 'ConfirmArrangement', player: 'p1', order: 'o1' })
+const placeStandard = cmd({
+  '@type': 'PlaceStandardCard',
+  player: 'p1',
+  order: 'o1',
+  skirmishIndex: 1,
+  card: 42,
+})
+const unplaceCard = cmd({
+  '@type': 'UnplaceCombatCard',
+  player: 'p1',
+  order: 'o1',
+  skirmishIndex: 1,
+  slot: 'REINFORCEMENT',
+})
+const resolveSkirmish = cmd({ '@type': 'ResolveSkirmish', player: 'p1', order: 'o1', skirmishIndex: 1 })
+
+const ALL_BATTLE_LEGAL = [
+  pairSkirmish,
+  unpairSkirmish,
+  assignSupport,
+  unassignSupport,
+  confirmArrangement,
+  placeStandard,
+  unplaceCard,
+  resolveSkirmish,
+]
+
+/** Live mode + a battle projection + a legal set. */
+function seedBattle(legal: Command[] = ALL_BATTLE_LEGAL, wire: WirePlayerView = battleWire()): void {
+  useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, notices: [] })
+  useLiveStore.getState().setProjection(wire, battleIndex())
+  useLiveStore.getState().setLegal(legal, 1, 'p1')
+}
+
+function resetCombatGestureState(): void {
+  useConsoleStore.setState({ activeSeat: null, mapLive: true, notices: [] })
+  useLiveStore.getState().clear()
+  useLiveToastStore.setState({ toasts: [] })
+  useChooserStore.getState().close()
+  useCombatStore.setState(EMPTY_COMBAT_STATE)
+  setLiveSession(null)
+}
+
+const frontline = (row: number) => ({ row, kind: 'frontline' })
+const support = (row: number) => ({ row, kind: 'support' })
+
+describe('combatAcceptsUnitDrop — SYNCHRONOUS by contract (A.4 acceptance, hookup guide §3.4)', () => {
+  beforeEach(resetCombatGestureState)
+
+  it('is a plain Function, not an AsyncFunction — it can never return a promise', () => {
+    expect(combatAcceptsUnitDrop.constructor.name).toBe('Function')
+    expect(combatAcceptsUnitDrop.constructor.name).not.toBe('AsyncFunction')
+  })
+
+  it('its own source contains no `await` and no `async`', () => {
+    const source = combatAcceptsUnitDrop.toString()
+    expect(source).not.toMatch(/\bawait\b/)
+    expect(source).not.toMatch(/\basync\b/)
+  })
+
+  it('returns a boolean synchronously — never a thenable', () => {
+    seedBattle()
+    const answer: unknown = combatAcceptsUnitDrop(ATTACKER_ID, frontline(0))
+    expect(typeof answer).toBe('boolean')
+    expect(answer).not.toHaveProperty('then')
+  })
+
+  it('is callable from a hot path: 5000 calls, no session touched, no microtask queued', () => {
+    seedBattle()
+    setLiveSession(explodingSession as never) // any session access throws
+    let trues = 0
+    for (let i = 0; i < 5000; i++) {
+      if (combatAcceptsUnitDrop(ATTACKER_ID, frontline(i % 4))) trues++
+    }
+    expect(trues).toBe(5000)
+  })
+})
+
+describe('combatAcceptsUnitDrop — the legal-backed drop gate (doc 01 §C.3)', () => {
+  beforeEach(resetCombatGestureState)
+
+  it('a support slot accepts only the (unit, row) pair a legal AssignSupport actually names', () => {
+    seedBattle()
+    expect(combatAcceptsUnitDrop(SUPPORTER_ID, support(1))).toBe(true)
+    expect(combatAcceptsUnitDrop(SUPPORTER_ID, support(0))).toBe(false) // wrong row
+    expect(combatAcceptsUnitDrop(ATTACKER_ID, support(1))).toBe(false) // wrong unit
+  })
+
+  it('a front-line slot is ROW-INDEPENDENT — PairSkirmish carries no skirmishIndex (doc 01 §A.4)', () => {
+    seedBattle()
+    // Every padded presentational row answers the same way, because the question the wire can
+    // answer is "may this unit be paired at all", not "into row N".
+    expect(combatAcceptsUnitDrop(ATTACKER_ID, frontline(0))).toBe(true)
+    expect(combatAcceptsUnitDrop(ATTACKER_ID, frontline(7))).toBe(true)
+    // …and it answers for BOTH halves of the offered pairing, not just the attacker's.
+    expect(combatAcceptsUnitDrop(DEFENDER_ID, frontline(0))).toBe(true)
+    // A unit no PairSkirmish names is refused, at every row.
+    expect(combatAcceptsUnitDrop(STRANGER_ID, frontline(0))).toBe(false)
+  })
+
+  it('a card slot is never a unit drop target', () => {
+    seedBattle()
+    expect(combatAcceptsUnitDrop(ATTACKER_ID, { row: 0, kind: 'standardCard' })).toBe(false)
+    expect(combatAcceptsUnitDrop(ATTACKER_ID, { row: 0, kind: 'reinforcementCard' })).toBe(false)
+  })
+
+  it('an unknown/dangling unit id degrades to false, never a throw', () => {
+    seedBattle()
+    expect(() => combatAcceptsUnitDrop('bu-nobody|nothing|0', frontline(0))).not.toThrow()
+    expect(combatAcceptsUnitDrop('bu-nobody|nothing|0', frontline(0))).toBe(false)
+  })
+
+  it('an empty legal set makes every slot inert (decision D1 — no candidates == not your turn)', () => {
+    seedBattle([])
+    expect(combatAcceptsUnitDrop(ATTACKER_ID, frontline(0))).toBe(false)
+    expect(combatAcceptsUnitDrop(SUPPORTER_ID, support(1))).toBe(false)
+  })
+
+  it('is false in MOCK mode on the identical store state that answers true in live', () => {
+    seedBattle()
+    expect(combatAcceptsUnitDrop(ATTACKER_ID, frontline(0))).toBe(true)
+    useConsoleStore.setState({ mapLive: false })
+    expect(combatAcceptsUnitDrop(ATTACKER_ID, frontline(0))).toBe(false)
+  })
+})
+
+describe('combatAcceptsUnitDrag — the legal-backed drag-source gate (doc 01 §C.3)', () => {
+  beforeEach(resetCombatGestureState)
+
+  it('true for a unit a PairSkirmish names (either half)', () => {
+    seedBattle([pairSkirmish])
+    expect(combatAcceptsUnitDrag(ATTACKER_ID)).toBe(true)
+    expect(combatAcceptsUnitDrag(DEFENDER_ID)).toBe(true)
+    expect(combatAcceptsUnitDrag(SUPPORTER_ID)).toBe(false)
+  })
+
+  it('true for a placed front-line unit whose ROW has a legal UnpairSkirmish', () => {
+    // No PairSkirmish at all — the only thing offered is the row-0 unpair, and the two units on
+    // that row must still be draggable (turn 1's drag-out).
+    seedBattle([unpairSkirmish])
+    expect(combatAcceptsUnitDrag(ATTACKER_ID)).toBe(true)
+    expect(combatAcceptsUnitDrag(DEFENDER_ID)).toBe(true)
+    expect(combatAcceptsUnitDrag(SUPPORTER_ID)).toBe(false) // not on any row
+  })
+
+  it('true for AssignSupport and for UnassignSupport, independently', () => {
+    seedBattle([assignSupport])
+    expect(combatAcceptsUnitDrag(SUPPORTER_ID)).toBe(true)
+    seedBattle([unassignSupport])
+    expect(combatAcceptsUnitDrag(SUPPORTER_ID)).toBe(true)
+  })
+
+  it('false for every unit with an empty legal set, and false in mock mode', () => {
+    seedBattle([])
+    expect(combatAcceptsUnitDrag(ATTACKER_ID)).toBe(false)
+    seedBattle()
+    expect(combatAcceptsUnitDrag(ATTACKER_ID)).toBe(true)
+    useConsoleStore.setState({ mapLive: false })
+    expect(combatAcceptsUnitDrag(ATTACKER_ID)).toBe(false)
+  })
+})
+
+describe("combatFrontLineRowOf — the SERVER's row index, never the padded viewport's", () => {
+  beforeEach(resetCombatGestureState)
+
+  it('finds a unit on either half of any wire row', () => {
+    seedBattle(ALL_BATTLE_LEGAL, battleWire([
+      { attackerUnit: SUPPORTER_UNIT, defenderUnit: STRANGER_UNIT },
+      { attackerUnit: ATTACKER_UNIT, defenderUnit: DEFENDER_UNIT },
+    ]))
+    expect(combatFrontLineRowOf(SUPPORTER_ID)).toBe(0)
+    expect(combatFrontLineRowOf(STRANGER_ID)).toBe(0)
+    expect(combatFrontLineRowOf(ATTACKER_ID)).toBe(1)
+    expect(combatFrontLineRowOf(DEFENDER_ID)).toBe(1)
+  })
+
+  it('null for a unit on no row, for an unknown id, and with no battle frame at all', () => {
+    seedBattle()
+    expect(combatFrontLineRowOf(SUPPORTER_ID)).toBeNull()
+    expect(combatFrontLineRowOf('bu-nobody|nothing|0')).toBeNull()
+    useLiveStore.getState().setProjection(WIRE_VIEW_STUB, battleIndex())
+    expect(combatFrontLineRowOf(ATTACKER_ID)).toBeNull()
+  })
+})
+
+describe('the combat submits — SELECT from legal, submit verbatim, and NEVER touch combatStore', () => {
+  beforeEach(resetCombatGestureState)
+
+  /** Every submit path, with the arguments that make it resolve to exactly one candidate. */
+  const paths: [string, () => void, Command][] = [
+    ['PairSkirmish', () => submitCombatPairSkirmish(ATTACKER_ID, DEFENDER_ID), pairSkirmish],
+    ['UnpairSkirmish', () => submitCombatUnpairSkirmish(0), unpairSkirmish],
+    ['AssignSupport', () => submitCombatAssignSupport(SUPPORTER_ID, 1), assignSupport],
+    ['UnassignSupport', () => submitCombatUnassignSupport(SUPPORTER_ID), unassignSupport],
+    ['PlaceStandardCard', () => submitCombatPlaceCard(1, cardId(42), 'standard'), placeStandard],
+    ['UnplaceCombatCard', () => submitCombatUnplaceCard(1, 'reinforcement'), unplaceCard],
+    ['ConfirmArrangement', () => submitCombatConfirm('ESTABLISH_SKIRMISHES'), confirmArrangement],
+    ['ResolveSkirmish', () => submitCombatResolveSkirmish(1), resolveSkirmish],
+  ]
+
+  it.each(paths)('%s submits the exact object sitting in `legal` — selected, never constructed', async (
+    _name,
+    act,
+    expected,
+  ) => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle()
+    setLiveSession(session)
+    act()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(submit).toHaveBeenCalledTimes(1)
+    // `toBe`, not `toEqual`: a constructed lookalike would pass a deep-equality check.
+    expect(submit.mock.calls[0]![0]).toBe(expected)
+  })
+
+  it.each(paths)('%s mutates NOTHING in combatStore — the reseed is the only writer (README E2)', async (
+    _name,
+    act,
+  ) => {
+    const { session } = recordingSession({ ok: true, events: [] })
+    seedBattle()
+    setLiveSession(session)
+    const before = useCombatStore.getState()
+    act()
+    await Promise.resolve()
+    await Promise.resolve()
+    // Referential identity: every `combatStore` action `set()`s a fresh state object, so an
+    // optimistic write of ANY kind would break this.
+    expect(useCombatStore.getState()).toBe(before)
+  })
+
+  it.each(paths)('%s sends nothing at all in mock mode (the entry-point gate)', async (_name, act) => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle()
+    useConsoleStore.setState({ mapLive: false })
+    setLiveSession(session)
+    act()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(submit).not.toHaveBeenCalled()
+  })
+})
+
+describe('the combat submits — zero candidates', () => {
+  beforeEach(resetCombatGestureState)
+
+  it('an impossible pairing produces an HONEST TOAST, never a silent snap-back (doc 01 §B.3)', () => {
+    seedBattle([]) // the server offers no pairing for these two
+    submitCombatPairSkirmish(ATTACKER_ID, DEFENDER_ID)
+    expect(useLiveToastStore.getState().toasts).toHaveLength(1)
+    const message = useLiveToastStore.getState().toasts[0]!.lines.join(' ').toLowerCase()
+    // Says WHAT, never WHY — no rule is guessed at (hookup guide §3.1).
+    expect(message).toContain('pair')
+    expect(message).not.toMatch(/turn|assist|already|front line/)
+  })
+
+  it('the gate-pre-checked gestures degrade SILENTLY — no toast, nothing sent', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle([])
+    setLiveSession(session)
+    submitCombatAssignSupport(SUPPORTER_ID, 1)
+    submitCombatUnassignSupport(SUPPORTER_ID)
+    submitCombatUnpairSkirmish(0)
+    submitCombatUnplaceCard(1, 'reinforcement')
+    submitCombatPlaceCard(1, cardId(42), 'standard')
+    submitCombatConfirm('ESTABLISH_SKIRMISHES')
+    submitCombatResolveSkirmish(1)
+    await Promise.resolve()
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts).toEqual([])
+  })
+})
+
+describe('combatConfirmCandidate / combatAcceptsResolveSkirmish — presence checks (doc 01 §C.2/§C.5)', () => {
+  beforeEach(resetCombatGestureState)
+
+  it('the Confirm candidate is the offered command itself, and null when absent from legal', () => {
+    seedBattle()
+    expect(combatConfirmCandidate('ESTABLISH_SKIRMISHES')).toBe(confirmArrangement)
+    // The very same, complete-looking battle with no ConfirmArrangement offered: still null. This
+    // is the whole of B.7's `disabled` contract — no completeness predicate anywhere.
+    seedBattle(ALL_BATTLE_LEGAL.filter((c) => c !== confirmArrangement))
+    expect(combatConfirmCandidate('ESTABLISH_SKIRMISHES')).toBeNull()
+    // A step whose Confirm is a different command type never picks up a neighbour's.
+    seedBattle()
+    expect(combatConfirmCandidate('ASSIGN_SUPPORT')).toBeNull()
+    expect(combatConfirmCandidate('PLACE_COMBAT_CARDS')).toBeNull()
+  })
+
+  it('a row is resolvable iff a ResolveSkirmish names it — a pending decision needs no branch', () => {
+    seedBattle()
+    expect(combatAcceptsResolveSkirmish(1)).toBe(true)
+    expect(combatAcceptsResolveSkirmish(0)).toBe(false)
+    // §C.5's stall: the server simply stops offering the command while a decision is pending.
+    seedBattle(ALL_BATTLE_LEGAL.filter((c) => c !== resolveSkirmish))
+    expect(combatAcceptsResolveSkirmish(1)).toBe(false)
+  })
+
+  it('both are inert in mock mode', () => {
+    seedBattle()
+    useConsoleStore.setState({ mapLive: false })
+    expect(combatConfirmCandidate('ESTABLISH_SKIRMISHES')).toBeNull()
+    expect(combatAcceptsResolveSkirmish(1)).toBe(false)
+  })
+})
+
+describe('the reseed epoch — doc 02 §E.2s clear()-on-every-reseed rule, relocated', () => {
+  it('bumps once per note and notifies every subscriber', () => {
+    const before = combatReseedEpoch()
+    let notifications = 0
+    const unsubscribe = subscribeCombatReseed(() => {
+      notifications++
+    })
+    noteCombatReseed()
+    noteCombatReseed()
+    expect(combatReseedEpoch()).toBe(before + 2)
+    expect(notifications).toBe(2)
+    unsubscribe()
+    noteCombatReseed()
+    expect(notifications).toBe(2) // unsubscribed
+    expect(combatReseedEpoch()).toBe(before + 3)
+  })
+})

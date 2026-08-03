@@ -186,6 +186,65 @@ behind that step"* (`FactionPicker.tsx:1-6`, `SetupStaging.tsx:1-7`, `BuildOverl
 than necessity, since the debug button needed no observation. **That is no longer true**: the mount
 is now load-bearing, and its header must say so.
 
+> ### ⚠⚠ CORRECTION (A.4/E.1, as built) — the sketch above does not compile, and would not
+> ### terminate. Two changes; the behaviour it specifies is unchanged.
+>
+> **1 — `[projection, live]` as the effect's deps is an infinite render loop.** `projectBattle`
+> allocates a fresh object on every render, so the deps differ every render. The effect calls
+> `openCombat`, which `set()`s a brand-new `combatStore` state; `CombatViewport` subscribes to that
+> store **wholesale** (its own header says why); it therefore re-renders; the hook re-runs, allocates
+> another projection, and the effect fires again — forever. Nothing about this is subtle once the
+> two facts are put side by side, and no existing test would have caught it (the loop only closes
+> once the hook is mounted *inside the component that subscribes to what it writes*, i.e. only in
+> E.1's real wiring).
+>
+> **As built, the projection is computed INSIDE the effect**, keyed on the three inputs that
+> actually move when a frame lands:
+>
+> ```ts
+> export function useCombatLifecycle(): void {
+>   const live = useIsLiveMode()
+>   const wireView = useLiveStore((s) => s.wireView)
+>   const catalog = useGameStore((s) => s.catalog)
+>
+>   useEffect(() => {
+>     const projection = live && wireView?.state?.flow ? projectBattle(wireView, catalog) : null
+>     if (projection) {
+>       noteCombatReseed()
+>       useCombatStore.getState().openCombat({ ...projection.state, open: true })
+>       return
+>     }
+>     if (live && useCombatStore.getState().open) useCombatStore.getState().close()
+>   }, [live, wireView, catalog])
+> }
+> ```
+>
+> **The reseed-on-every-frame property is untouched**, and this is emphatically *not* the `prevRef`
+> §E.2 forbids: no dep is compared against a previous value, and every run reseeds
+> unconditionally. A new accepted frame **is** a new `wireView` identity (`liveStore.setProjection`
+> replaces the object on every seed), so "once per frame" and "once per `wireView` change" are the
+> same statement. `liveReact.test.tsx` pins it directly: three identical frames produce three
+> `openCombat` calls, and `close` is never called across a reseed.
+>
+> (`wireView?.state?.flow` is the `safeTopFrame` degrade — `projectBattle` → `topFrame` indexes
+> straight into `view.state.flow.stack` with no guard of its own, and an incomplete view must read
+> as "no battle", never throw inside an effect.)
+>
+> **2 — `useCombatPairDraftStore.getState().clear()` cannot live in this hook.** The draft store is
+> `hud/combat/combatPairDraftStore.ts` by §4.1's own ownership row, and `live/**` may not import
+> `hud/**` (`importBoundary.test.ts`, which must pass unmodified). The rule the line expresses —
+> *"`clear()` on EVERY accepted reseed, not on a diff, not on a guess about which pairing landed"* —
+> is kept, with the clearing moved to the store's own owner:
+>
+> - `liveGestures.ts` holds a module-scope **reseed epoch** (`noteCombatReseed()` /
+>   `combatReseedEpoch()` / `subscribeCombatReseed()`), the same bookkeeping-for-one-call-site shape
+>   as that file's `lastPointer` / `lastObservedSetupStep`.
+> - `useCombatLifecycle` bumps it **immediately before** `openCombat`, so the signal fires at exactly
+>   the instant §B.3 specified.
+> - `liveReact.ts` exposes `useCombatReseedEpoch(): number` (a `useSyncExternalStore` subscription).
+>   **B.2 clears the draft on every change of that number.** It is also the mid-drag reseed signal
+>   §E.4 describes, for any consumer that needs one without diffing `CombatState`.
+
 ### E.3 A frame arriving while the viewport is closed
 
 **It opens it.** The observer is mounted whether or not the viewport is showing, so there is no such
@@ -289,6 +348,58 @@ state without throwing.
 > `matchUnitDrop` combines `MoveUnit`/`TransportUnit`, because doc 01 never asked for that and the
 > gestures (a drop vs. a drag-back) are not the same physical mechanic the way a same-vs-different
 > planet drop is.
+
+> ### AS BUILT (A.4) — the exact surface B.1–B.8 and MK.6 code against.
+>
+> `src/live/liveGestures.ts`, new headed section (all synchronous, all gated on `liveModeActive()`,
+> all no-ops in mock mode):
+>
+> ```ts
+> export interface CombatSlotRef { row: number; kind: string }
+> export type CombatCardSlotName = 'standard' | 'reinforcement'
+>
+> // gates (doc 01 §C.3 — `canDragUnit`/`canDropUnitOn`'s live replacements)
+> export function combatAcceptsUnitDrag(unitId: string): boolean
+> export function combatAcceptsUnitDrop(unitId: string, slot: CombatSlotRef): boolean
+> export function combatFrontLineRowOf(unitId: string): number | null   // the SERVER's row index
+>
+> // presence checks (B.7's `disabled`, B.8's click target)
+> export function combatConfirmCandidate(step: CombatBattleStep): Command | null
+> export function combatAcceptsResolveSkirmish(skirmishIndex: number): boolean
+>
+> // submits — one per matcher, 0 -> honest toast (pair) or silent no-op, 1 -> submitAndReport
+> //           verbatim, >1 -> the shared chooser
+> export function submitCombatPairSkirmish(attackerUnitId: string, defenderUnitId: string): void
+> export function submitCombatUnpairSkirmish(skirmishIndex: number): void
+> export function submitCombatAssignSupport(unitId: string, skirmishIndex: number): void
+> export function submitCombatUnassignSupport(unitId: string): void
+> export function submitCombatPlaceCard(skirmishIndex: number, card: CardId, slot: CombatCardSlotName): void
+> export function submitCombatUnplaceCard(skirmishIndex: number, slot: CombatCardSlotName): void
+> export function submitCombatConfirm(step: CombatBattleStep): void
+> export function submitCombatResolveSkirmish(skirmishIndex: number): void
+>
+> // the reseed epoch — see §E.2's CORRECTION
+> export function noteCombatReseed(): void
+> export function combatReseedEpoch(): number
+> export function subscribeCombatReseed(listener: () => void): () => void
+> ```
+>
+> `src/live/liveReact.ts`, new headed section:
+>
+> ```ts
+> export function useCombatLifecycle(): void        // mounted by CombatViewport (E.1)
+> export function useCombatUnitDraggable(unitId: string): boolean   // live: legal; mock: canDragUnit
+> export function useCombatReseedEpoch(): number    // B.2's draft-clear signal
+> ```
+>
+> Two notes for the B-wave:
+> - **`useCombatUnitDraggable` owns the mock/live branch**, so `CombatStagingArea.tsx` and
+>   `CombatUnitSlots.tsx` (B.4) call it and nothing else — no `useIsLiveMode()` of their own, no
+>   `canDragUnit` import.
+> - **In live mode the release handler must call a `submitCombat*` function and mutate nothing.**
+>   `liveGestures.test.ts` asserts referential identity of `useCombatStore.getState()` across every
+>   one of the eight submits; B.2's own "no `combatStore` action runs" assertion is the other half of
+>   the same guarantee. There is no rollback path anywhere, because the §E reseed is the only writer.
 
 Not on this list, and therefore not to be touched: everything under `src/scene/**`,
 `src/console/**`, `src/hud/build/**`, `src/hud/common/**`, and

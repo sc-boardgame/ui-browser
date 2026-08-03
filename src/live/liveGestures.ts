@@ -2240,3 +2240,379 @@ export function trackSetupForcesPointer(clientX: number, clientY: number): void 
 export function clearSetupForcesPointer(): void {
   setSetupPlacementGround(null)
 }
+
+// ── Combat: the eleven battle gestures (Iteration 9, milestone A.4, doc 01 §B/§C) ─────────────
+//
+// APPEND-ONLY section, per this file's standing rule and doc 02 §4.1's collision map. Own header,
+// own import block immediately below; nothing above this line is touched.
+//
+// **What this section is.** The gesture entry points the combat viewport calls in LIVE mode, and
+// the two `legal`-backed gate predicates that replace `combatModel.ts`'s `canDragUnit`/
+// `canDropUnitOn` there (doc 01 §C.3). Every submit below is a plain structural selection from
+// `legal` through one of A.2's eight matchers — nothing here constructs a `Command`, and nothing
+// here evaluates a rule (doc 01 §C's one non-negotiable).
+//
+// **⚠⚠ The store is READ-ONLY in live mode, and this section is where that is enforced.** The
+// release handler branches on live mode at the gesture entry point (`hud/combat/CombatDragContext.
+// tsx`, B.2), calls one of the `submitCombat*` functions below, and mutates NOTHING: no
+// `combatStore` action runs, no optimistic placement is written, no snapshot is taken. **The
+// §E reseed (`useCombatLifecycle`, `liveReact.ts`) is the only writer of `combatStore` in live
+// mode.** That is why there is no pending-command set here, no `viewSeq` subscription, no state
+// diff, no retry, and — above all — **no rollback code, because there is nothing to roll back**
+// (README E2, doc 02 §E.4). A future edit that adds an optimistic write to any function below has
+// left the design; the reseed will overwrite it on the next frame anyway, and the two update paths
+// are exactly what hookup guide §2.4 forbids.
+//
+// **Every entry point below is gated on `liveModeActive()`.** Mock mode keeps its own,
+// byte-identical path through `combatStore`'s eight mutating actions and `combatModel`'s gate
+// table; nothing in this section can fire there even if a caller forgets its own branch. That is
+// the same "gate at the gesture entry point, never inside the store" rule the whole file follows.
+//
+// **Zero candidates is a real outcome, not a bug.** For the two-unit `PairSkirmish` gesture the
+// user can genuinely aim a pair the server will not make (an Assist unit, a unit already on the
+// front line) — doc 01 §B.3 — and that gets `reportUnitDropMiss`'s honest toast, never a silent
+// snap-back. Every OTHER gesture here was already pre-checked by its own gate predicate or by a
+// disabled button, so zero there means a reseed landed mid-gesture; those degrade to a silent
+// no-op, exactly as `submitLiftBaseDrop` does for the same reason.
+import { idKey } from 'sc-console/core'
+import type { CombatCardSlot } from 'sc-console/core'
+import type { CardId } from '../engine/types'
+import type { CombatBattleStep } from '../state/combatTypes'
+import { battleFrameOf } from './projection/projectBattle'
+import {
+  matchAssignSupport,
+  matchBattleConfirm,
+  matchPairSkirmish,
+  matchPlaceCombatCard,
+  matchResolveSkirmish,
+  matchUnassignSupport,
+  matchUnpairSkirmish,
+  matchUnplaceCombatCard,
+} from './commandBridge'
+
+/**
+ * The structural shape of one `hud/combat/combatTypes.ts` `CombatSlot` that {@link
+ * combatAcceptsUnitDrop} reads — declared HERE rather than imported, because `live/**` may not
+ * import `hud/**` (`importBoundary.test.ts`) and `CombatSlot` is declared in `hud/combat/`.
+ *
+ * A real `CombatSlot` is assignable to this by construction (it has both fields, and `CombatSlotKind`
+ * is a subtype of `string`), so B.1's `CombatDropGate = (unitId, slot: CombatSlot) => boolean` accepts
+ * `combatAcceptsUnitDrop` directly — parameter contravariance, no cast at the call site.
+ *
+ * ⚠ `side` is deliberately NOT read. Which screen half a slot sits on is decided by the dragged
+ * unit's own owner, and a `PairSkirmish`/`AssignSupport` in `legal` already names that unit — so
+ * re-deriving the side here would be restating a fact the offered command carries. The geometry
+ * (which slots exist and where) stays entirely `combatDrop.ts`/`combatSceneLayout.ts`'s.
+ */
+export interface CombatSlotRef {
+  /** Skirmish index — the row. */
+  row: number
+  /** `CombatSlotKind` widened to `string`; see this interface's doc comment. */
+  kind: string
+}
+
+/** The two card-slot spellings, bridged in exactly one place. `hud/**` speaks the lowercase ui
+ *  spelling (`CombatCardPlacement`'s own field names, `CombatDragPayload.from.slot`); the wire
+ *  `CombatCardSlot` is uppercase. `hud/**` may not name the wire type at all, so the ui spelling is
+ *  what the two submit functions below take. */
+export type CombatCardSlotName = 'standard' | 'reinforcement'
+
+const WIRE_CARD_SLOT: Record<CombatCardSlotName, CombatCardSlot> = {
+  standard: 'STANDARD',
+  reinforcement: 'REINFORCEMENT',
+}
+
+/** The wire `UnitId` behind an opaque `CombatUnit.id`, via `ProjectionIndex.battle` (doc 01 §A.9).
+ *  `undefined` when there is no battle projected, or the id is unknown — the standing "an
+ *  incomplete precondition means found nothing, never a throw" rule. The id is NEVER parsed. */
+function combatWireUnit(unitId: string): UnitId | undefined {
+  return useLiveStore.getState().index?.battle?.unitIdByCombatUnitId.get(unitId)
+}
+
+/**
+ * Which wire skirmish index currently holds `unitId` on its front line, or `null`.
+ *
+ * Read off the **server's own frame** (`battleFrameOf(wireView).skirmishes`), never off the
+ * projected `combatStore` mirror: a projected row list is PADDED (doc 01 §A.4) and a padded row's
+ * index is meaningless to the server, so the frame is the only place a real `skirmishIndex` exists.
+ * Exported because B.2's release handler needs it to turn "drag a placed front-line unit out" into
+ * the one number `UnpairSkirmish` carries.
+ */
+export function combatFrontLineRowOf(unitId: string): number | null {
+  const wire = combatWireUnit(unitId)
+  const wireView = useLiveStore.getState().wireView
+  // `battleFrameOf` -> `topFrame` indexes straight into `view.state.flow.stack` with no guard of
+  // its own, exactly as `safeTopFrame` (commandBridge.ts) documents for the same reason: a REAL
+  // projected view always carries `flow`, and this predicate runs on a hot path where an
+  // incomplete precondition must degrade to "found nothing" rather than throw mid-drag.
+  if (!wire || !wireView?.state?.flow) return null
+  const frame = battleFrameOf(wireView)
+  if (!frame) return null
+  const key = idKey(wire)
+  const row = frame.skirmishes.findIndex(
+    (sk) =>
+      (sk.attackerUnit && idKey(sk.attackerUnit) === key) ||
+      (sk.defenderUnit && idKey(sk.defenderUnit) === key),
+  )
+  return row === -1 ? null : row
+}
+
+/**
+ * Whether a unit drag may START right now — `canDragUnit`'s live-mode replacement (doc 01 §C.3).
+ * Reached from `hud/combat/**` only through `liveReact.ts`'s `useCombatUnitDraggable`, which owns
+ * the mock/live branch; this half never runs in mock mode.
+ *
+ * A presence check over `legal`, four ways, mirroring the four unit gestures a drag can become:
+ * a `PairSkirmish` naming the unit on either half (turn 1's drop), an `UnpairSkirmish` for the row
+ * it currently occupies (turn 1's drag-out), an `AssignSupport` naming it (turns 2/3's drop) or an
+ * `UnassignSupport` naming it (turns 2/3's drag-out). Nothing here asks whose turn it is, which
+ * step is open, or whether the unit has Assist — `legal` has already answered all three, and an
+ * empty `legal` correctly makes every unit inert (decision D1: "no candidates" and "not your turn"
+ * are honestly indistinguishable from the client).
+ *
+ * The `PairSkirmish`/`AssignSupport`/`UnassignSupport` arms scan `legal` by `@type` directly rather
+ * than through a matcher: `matchPairSkirmish` needs BOTH units (it answers a completed pairing, not
+ * a drag start) and there is no matcher for "names this unit at all". Same shape
+ * `useHasLegalZAxisRoute`/`buildableUnitDefIds` already use for their own presence checks.
+ */
+export function combatAcceptsUnitDrag(unitId: string): boolean {
+  if (!liveModeActive()) return false
+  const { legal } = useLiveStore.getState()
+  const wire = combatWireUnit(unitId)
+  if (!legal || !wire) return false
+  const key = idKey(wire)
+  const named = legal.some((c) => {
+    switch (c['@type']) {
+      case 'PairSkirmish':
+        return idKey(c.attackerUnit) === key || idKey(c.defenderUnit) === key
+      case 'AssignSupport':
+      case 'UnassignSupport':
+        return idKey(c.supportingUnit) === key
+      default:
+        return false
+    }
+  })
+  if (named) return true
+  const row = combatFrontLineRowOf(unitId)
+  return row !== null && matchUnpairSkirmish(legal, { skirmishIndex: row }).candidates.length > 0
+}
+
+/**
+ * Whether `slot` is a legal release point for `unitId` right now — `canDropUnitOn`'s live-mode
+ * replacement, and the `CombatDropGate` B.1's `candidateSlotsFor` takes as a parameter.
+ *
+ * ⚠⚠ **Synchronous by contract** (hookup guide §3.4: *"read `useLiveStore.getState()` synchronously
+ * — never fetch, never `await`, inside `accepts`"*). This runs inside the drag's per-frame hover
+ * hit test and, through B.3, drives the slot highlight; an `async` here would make the highlight
+ * lag the pointer by a frame and — worse — let the highlight and the drop resolution disagree. It
+ * is asserted in `liveGestures.test.ts` as a property of the function, not just of one call.
+ *
+ * **The same instance must drive both the highlight and the drop** (hookup guide §5.2's invariant,
+ * doc 01 §C.3): `CombatSlotHighlights.tsx` and `CombatDragContext.tsx` pass this same function to
+ * `candidateSlotsFor`, so a highlight can never promise a destination the drop then refuses.
+ *
+ * Two slot kinds answer, and no other:
+ *  - **`support`** → `matchAssignSupport(legal, index, {supportingUnit, skirmishIndex: slot.row})`.
+ *    A real, server-known row index, so the row IS part of the question.
+ *  - **`frontline`** → any legal `PairSkirmish` naming the unit on either half, **row-independent**.
+ *    That is not a shortcut: `PairSkirmish` carries no `skirmishIndex` at all (`Command.java:600` —
+ *    the command CREATES the row), and the viewport's front-line rows are padded presentational
+ *    buckets whose index the server has never seen (doc 01 §A.4). Asking "is this unit pairable
+ *    into row 2" would be asking a question the wire cannot answer.
+ *
+ * A card slot (`standardCard`/`reinforcementCard`) is never a UNIT drop target, so it answers
+ * `false` — as does an unknown/dangling unit id, and mock mode.
+ */
+export function combatAcceptsUnitDrop(unitId: string, slot: CombatSlotRef): boolean {
+  if (!liveModeActive()) return false
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) return false
+  const wire = combatWireUnit(unitId)
+  if (!wire) return false
+  if (slot.kind === 'support') {
+    return (
+      matchAssignSupport(legal, index, { supportingUnit: unitId, skirmishIndex: slot.row }).candidates
+        .length > 0
+    )
+  }
+  if (slot.kind !== 'frontline') return false
+  const key = idKey(wire)
+  return legal.some(
+    (c) =>
+      c['@type'] === 'PairSkirmish' &&
+      (idKey(c.attackerUnit) === key || idKey(c.defenderUnit) === key),
+  )
+}
+
+/** An honest toast for a combat gesture that resolved to nothing. Says WHAT is true, never WHY —
+ *  the cause is the server's to know (`reportUnitDropMiss`'s own discipline, one surface over). */
+function reportCombatMiss(message: string): void {
+  reportOutcome({ kind: 'error', message })
+}
+
+/**
+ * The one shape every `submitCombat*` function below takes: 0 candidates → `onNone` (an honest
+ * toast, or nothing); 1 → `submitAndReport` verbatim; >1 → the shared chooser rather than an
+ * arbitrary pick. None of the eleven in-scope command types carries an `editable` aspect
+ * (`commandBridge.ts`'s battle section pins that as a tripwire), so the single-candidate path is
+ * always a direct submit and never `openConfirmFor`.
+ */
+function submitCombatCandidates(candidates: Command[], onNone?: () => void): void {
+  if (candidates.length === 0) {
+    onNone?.()
+    return
+  }
+  if (candidates.length === 1) {
+    void submitAndReport(candidates[0]!)
+    return
+  }
+  openChooser(candidates)
+}
+
+/**
+ * Turn 1's drop, once BOTH halves of a row are aimed (doc 01 §B.3's draft store): the legal
+ * `PairSkirmish` naming exactly those two units, submitted verbatim. **The row index is not sent**
+ * — the command creates the row (doc 01 §A.4).
+ *
+ * Zero candidates is a real outcome here and gets an honest toast: the player aimed two units the
+ * server will not pair. Never a silent snap-back.
+ */
+export function submitCombatPairSkirmish(attackerUnitId: string, defenderUnitId: string): void {
+  if (!liveModeActive()) return
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) return
+  const { candidates } = matchPairSkirmish(legal, index, {
+    attackerUnit: attackerUnitId,
+    defenderUnit: defenderUnitId,
+  })
+  submitCombatCandidates(candidates, () =>
+    reportCombatMiss('no legal pairing for these two units — nothing was sent'),
+  )
+}
+
+/** Turn 1's drag-out: the legal `UnpairSkirmish` for a REAL row (resolve it with
+ *  {@link combatFrontLineRowOf}, never from a padded viewport row index). */
+export function submitCombatUnpairSkirmish(skirmishIndex: number): void {
+  if (!liveModeActive()) return
+  const { legal } = useLiveStore.getState()
+  if (!legal) return
+  submitCombatCandidates(matchUnpairSkirmish(legal, { skirmishIndex }).candidates)
+}
+
+/** Turns 2/3's drop: the legal `AssignSupport` naming this unit and this row. Pre-checked by
+ *  {@link combatAcceptsUnitDrop}, so zero is a mid-gesture reseed and stays silent. */
+export function submitCombatAssignSupport(unitId: string, skirmishIndex: number): void {
+  if (!liveModeActive()) return
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) return
+  submitCombatCandidates(
+    matchAssignSupport(legal, index, { supportingUnit: unitId, skirmishIndex }).candidates,
+  )
+}
+
+/** Turns 2/3's drag-out: the legal `UnassignSupport` naming this unit. The command carries no row
+ *  (`Command.java:646`), so none is resolved or sent. */
+export function submitCombatUnassignSupport(unitId: string): void {
+  if (!liveModeActive()) return
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) return
+  submitCombatCandidates(matchUnassignSupport(legal, index, { supportingUnit: unitId }).candidates)
+}
+
+/** Turns 4/5's drop: the legal `PlaceStandardCard`/`PlaceReinforcementCard` for this row, card and
+ *  slot — one matcher, both commands, picked by `slot` (doc 01 §B.2). */
+export function submitCombatPlaceCard(
+  skirmishIndex: number,
+  card: CardId,
+  slot: CombatCardSlotName,
+): void {
+  if (!liveModeActive()) return
+  const { legal } = useLiveStore.getState()
+  if (!legal) return
+  submitCombatCandidates(
+    matchPlaceCombatCard(legal, { skirmishIndex, card, slot: WIRE_CARD_SLOT[slot] }).candidates,
+  )
+}
+
+/** Turns 4/5's drag-back: the legal `UnplaceCombatCard` for this row and slot. */
+export function submitCombatUnplaceCard(skirmishIndex: number, slot: CombatCardSlotName): void {
+  if (!liveModeActive()) return
+  const { legal } = useLiveStore.getState()
+  if (!legal) return
+  submitCombatCandidates(
+    matchUnplaceCombatCard(legal, { skirmishIndex, slot: WIRE_CARD_SLOT[slot] }).candidates,
+  )
+}
+
+/**
+ * The one legal `Confirm*` for `step`, or `null` — B.7's whole `disabled` contract (doc 01 §C.2:
+ * an incomplete phase means the command is simply ABSENT from `legal`, so the button's enablement
+ * is a presence check and the three completeness predicates are deleted). Exposed as a value, not
+ * folded into the submit, so the bar can render the button disabled without guessing.
+ */
+export function combatConfirmCandidate(step: CombatBattleStep): Command | null {
+  if (!liveModeActive()) return null
+  const { legal } = useLiveStore.getState()
+  if (!legal) return null
+  return matchBattleConfirm(legal, step).candidates[0] ?? null
+}
+
+/** The Confirm button: submit whichever `Confirm*` `legal` is offering for `step`, verbatim. */
+export function submitCombatConfirm(step: CombatBattleStep): void {
+  const cmd = combatConfirmCandidate(step)
+  if (!cmd) return
+  void submitAndReport(cmd)
+}
+
+/** Whether row `skirmishIndex` is clickable right now — B.8's click-target affordance. A plain
+ *  presence check; while a resolution decision is pending the server simply omits the command and
+ *  this degrades to `false` on its own (doc 01 §C.5's stall, no `pending`-aware branch needed). */
+export function combatAcceptsResolveSkirmish(skirmishIndex: number): boolean {
+  if (!liveModeActive()) return false
+  const { legal } = useLiveStore.getState()
+  if (!legal) return false
+  return matchResolveSkirmish(legal, { skirmishIndex }).candidates.length > 0
+}
+
+/** Turn 6's click: the legal `ResolveSkirmish` for that row. */
+export function submitCombatResolveSkirmish(skirmishIndex: number): void {
+  if (!liveModeActive()) return
+  const { legal } = useLiveStore.getState()
+  if (!legal) return
+  submitCombatCandidates(matchResolveSkirmish(legal, { skirmishIndex }).candidates)
+}
+
+// ── the reseed epoch (doc 02 §E.2's `clear()` line, relocated — see the CORRECTION in that doc) ──
+//
+// `useCombatLifecycle` (liveReact.ts) bumps this once per ACCEPTED reseed, immediately before it
+// calls `openCombat`. Doc 02 §E.2's sketch called `useCombatPairDraftStore.getState().clear()`
+// there instead, which cannot compile: the draft store lives in `hud/combat/` (doc 02 §4.1's own
+// ownership row) and `live/**` may not import `hud/**`. A counter + subscription is the smallest
+// thing that keeps the rule the doc actually wanted — *"clear() on EVERY accepted reseed, not on a
+// diff, not on a guess about which pairing landed"* — while leaving the clearing to the store's own
+// owner: B.2 watches `useCombatReseedEpoch()` (liveReact.ts) and clears on every change.
+//
+// A module-scope counter rather than a store, matching this file's own `lastPointer`/
+// `lastObservedSetupStep` precedent: it is bookkeeping for one call site, not UI state.
+
+let combatReseedEpochValue = 0
+const combatReseedListeners = new Set<() => void>()
+
+/** Bumped once per accepted reseed by `useCombatLifecycle`. Not for general use. */
+export function noteCombatReseed(): void {
+  combatReseedEpochValue++
+  for (const listener of combatReseedListeners) listener()
+}
+
+/** The current epoch — `useSyncExternalStore`'s snapshot. */
+export function combatReseedEpoch(): number {
+  return combatReseedEpochValue
+}
+
+/** `useSyncExternalStore`'s subscribe half. */
+export function subscribeCombatReseed(listener: () => void): () => void {
+  combatReseedListeners.add(listener)
+  return () => {
+    combatReseedListeners.delete(listener)
+  }
+}

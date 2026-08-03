@@ -691,6 +691,50 @@ export function candidateSlotsFor(
 This keeps the geometry pure and testable, keeps `hud/**` free of wire types, and puts the legality
 read exactly where §3.4 says it belongs: at the gesture entry point.
 
+> ### ⚠ CORRECTION (A.4, as built) — the gate's `slot` parameter, and why the front-line arm is
+> ### row-independent.
+>
+> **1 — `combatAcceptsUnitDrop` cannot name `CombatSlot`.** That type is declared in
+> `hud/combat/combatTypes.ts` (P.2 moved only the eight *wire-shaped* declarations to `state/`), and
+> `live/**` may not import `hud/**`. `liveGestures.ts` therefore declares the structural shape it
+> actually reads:
+>
+> ```ts
+> export interface CombatSlotRef { row: number; kind: string }   // `CombatSlotKind` widened
+> export function combatAcceptsUnitDrop(unitId: string, slot: CombatSlotRef): boolean
+> ```
+>
+> A real `CombatSlot` is assignable to this by construction, so B.1's
+> `CombatDropGate = (unitId, slot: CombatSlot) => boolean` accepts the function directly — parameter
+> contravariance, no cast at the call site, and `importBoundary.test.ts` passes unmodified.
+>
+> **2 — `slot.side` is deliberately not read, and the front-line arm ignores `slot.row`.** §C.3 says
+> the live gate filters *"for any `PairSkirmish` naming that unit **on that side**"*. As built it
+> filters for any `PairSkirmish` naming the unit **on either half**, at any row, for two measured
+> reasons:
+>
+> - `PairSkirmish` carries **no `skirmishIndex` at all** (`Command.java:600` — the command *creates*
+>   the row), and the viewport's front-line rows are padded presentational buckets whose index the
+>   server has never seen (§A.4). "May this unit be paired into row 2" is a question the wire cannot
+>   answer; "may this unit be paired at all" is the one it can.
+> - Which half of a pairing a unit occupies is decided by its own `owner`, and the offered
+>   `PairSkirmish` already names it in whichever slot the server put it. Re-deriving the side here
+>   would restate a fact the offered command carries — the exact move §C forbids. The *geometry* (a
+>   unit's own half of the board) stays entirely `combatDrop.ts`/`combatSceneLayout.ts`'s, unchanged.
+>
+> The `support` arm is unaffected and does key on the row: `AssignSupport` carries a real,
+> server-known `skirmishIndex`, so `matchAssignSupport(legal, index, {supportingUnit, skirmishIndex})`
+> is the whole answer there.
+>
+> **3 — the drag-source gate needs one presence scan no matcher provides.** `combatAcceptsUnitDrag`
+> answers four ways (a `PairSkirmish` naming the unit on either half, an `UnpairSkirmish` for the row
+> it currently occupies, an `AssignSupport` naming it, an `UnassignSupport` naming it).
+> `matchPairSkirmish` needs *both* units — it answers a completed pairing, not a drag start — so the
+> first arm is a direct `@type` scan over `legal`, the same shape `buildableUnitDefIds` and
+> `useHasLegalZAxisRoute` already use. The `UnpairSkirmish` arm resolves the row through
+> `combatFrontLineRowOf(unitId)`, which reads the **server's own `frame.skirmishes`**, never the
+> padded projected mirror — a padded row index is meaningless to the server (§A.4).
+
 **One highlight invariant, carried from `unitDropCandidates` (hookup guide §5.2):** the same
 predicate must drive both the hover highlight and the drop resolution, *"so the highlight can never
 promise a destination the drop then refuses."* `CombatSlotHighlights.tsx` and

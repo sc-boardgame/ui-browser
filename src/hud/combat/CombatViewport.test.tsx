@@ -428,3 +428,144 @@ describe('band-height pin — H7, the camera fit is solved against band 4\'s top
     expect(Number(match?.[1])).toBe(COMBAT_BATTLEFIELD_MIN_H_PX)
   })
 })
+
+// ── E.1: the viewport is MOUNTED so it can be OPENED (iteration9 doc 02 §E, milestone E.1) ────
+// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
+//
+// The acceptance line this block exists for: *"the hook runs while `open === false` — asserted by
+// opening the viewport from a frame with the store closed."* Everything above proves the closed
+// path contributes zero DOM; nothing above proves the closed path still OBSERVES. That distinction
+// is doc 08 §8's second crash class — a component gated on a condition that was never true — and
+// this repo has shipped it before.
+
+import { useConsoleStore } from '../../console/consoleStore'
+import { useLiveStore } from '../../live/liveStore'
+import type { ProjectionIndex } from '../../live/projection/projectView'
+import { PLANET_ID_MAPPING } from '../../live/projection/planetIdMap'
+
+const E1_ATTACKER = 'pA'
+const E1_DEFENDER = 'pD'
+
+const e1Entry = <K, V>(key: K, value: V) => ({ key, value })
+
+/** A real-shaped wire view whose TOP frame is a `BattleFrame` — the thing the server pushes the
+ *  moment a Mobilize lands in an enemy-held area. `battle: false` drops it (battle concluded). */
+function e1Wire(battle = true): unknown {
+  const frame = {
+    '@kind': 'BattleFrame',
+    step: 'ESTABLISH_SKIRMISHES',
+    awaiting: null,
+    order: { owner: E1_ATTACKER, type: 'MOBILIZE', special: false, index: 0 },
+    planet: 'tarsonis',
+    areaIndex: 1,
+    attacker: E1_ATTACKER,
+    defender: E1_DEFENDER,
+    skirmishes: [],
+    pending: null,
+    battleWideDetector: [],
+    triggeredSplash: [],
+    battleWideBonus: [],
+    mustPlayCardsFirstFaceUp: null,
+    pendingAdaptiveDraw: null,
+  }
+  const execution = { '@kind': 'ExecutionFrame', current: E1_ATTACKER, revealed: null }
+  const attUnit = { owner: E1_ATTACKER, type: 'terran_marine', index: 0 }
+  const defUnit = { owner: E1_DEFENDER, type: 'zerg_zergling', index: 0 }
+  return {
+    player: E1_ATTACKER,
+    state: {
+      flow: { stack: battle ? [frame] : [execution] },
+      players: [
+        e1Entry(E1_ATTACKER, { id: E1_ATTACKER, faction: 'RAYNOR', hand: [], moduleCounts: [] }),
+        e1Entry(E1_DEFENDER, { id: E1_DEFENDER, faction: 'KERRIGAN', hand: [], moduleCounts: [] }),
+      ],
+      units: [
+        e1Entry(attUnit, { id: attUnit, planet: 'tarsonis', areaIndex: 1 }),
+        e1Entry(defUnit, { id: defUnit, planet: 'tarsonis', areaIndex: 1 }),
+      ],
+      routes: [],
+    },
+    handSizes: [e1Entry(E1_DEFENDER, 3)],
+  }
+}
+
+function e1Index(): ProjectionIndex {
+  return {
+    unitsByGroup: new Map(),
+    uiRouteByRouteId: new Map(),
+    routeIdByUiRoute: new Map(),
+    planetIdMap: PLANET_ID_MAPPING,
+    layout: {} as ProjectionIndex['layout'],
+    resourceCardIdByUiId: new Map(),
+    baseIdByUiBase: new Map(),
+    transportIdByUiMarker: new Map(),
+  }
+}
+
+function seedLiveBattle(battle = true): void {
+  useConsoleStore.setState({ activeSeat: E1_ATTACKER, mapLive: true })
+  useLiveStore.getState().setProjection(e1Wire(battle) as never, e1Index())
+}
+
+describe('CombatViewport mounts useCombatLifecycle — E.1', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: null, mapLive: true })
+    useLiveStore.getState().clear()
+  })
+
+  afterEach(() => {
+    useConsoleStore.setState({ activeSeat: null, mapLive: true })
+    useLiveStore.getState().clear()
+  })
+
+  it('THE HOOK RUNS WHILE open === false: a frame opens the viewport from a CLOSED store', () => {
+    // Deliberately the hostile starting point: the store is closed, so `CombatViewport` renders
+    // `null` and contributes no DOM at all. If the observer were mounted behind `open`, or the
+    // component were gated in `HudOverlay`, nothing below could ever happen.
+    expect(useCombatStore.getState().open).toBe(false)
+    seedLiveBattle()
+
+    mount()
+
+    expect(useCombatStore.getState().open).toBe(true)
+    expect(useCombatStore.getState().attacker).toBe(E1_ATTACKER)
+    // …and the viewport really appeared, not merely a store flag.
+    expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
+  })
+
+  it('reseeds in place on a second frame, and closes when the battle concludes', () => {
+    seedLiveBattle()
+    mount()
+    expect(useCombatStore.getState().open).toBe(true)
+
+    act(() => {
+      useLiveStore.getState().setProjection(e1Wire() as never, e1Index())
+    })
+    expect(useCombatStore.getState().open).toBe(true)
+    expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
+
+    act(() => {
+      useLiveStore.getState().setProjection(e1Wire(false) as never, e1Index())
+    })
+    expect(useCombatStore.getState().open).toBe(false)
+    expect(document.querySelector('.hud-combat-modal')).toBeNull()
+  })
+
+  it('MOCK mode with the identical wire state: still zero DOM, still closed (byte-identical)', () => {
+    useConsoleStore.setState({ activeSeat: E1_ATTACKER, mapLive: false })
+    useLiveStore.getState().setProjection(e1Wire() as never, e1Index())
+
+    mount()
+
+    expect(useCombatStore.getState().open).toBe(false)
+    expect(container.innerHTML).toBe(baselineWithoutCombatViewport())
+  })
+
+  it('with NO session connected at all, the closed path is byte-identical — the E.1 snapshot', () => {
+    // `HudOverlay` mounts this component unconditionally as its last child; a byte-identical
+    // closed subtree is what makes that mount free for every player who is not in a battle.
+    expect(useLiveStore.getState().wireView).toBeNull()
+    mount()
+    expect(container.innerHTML).toBe(baselineWithoutCombatViewport())
+  })
+})

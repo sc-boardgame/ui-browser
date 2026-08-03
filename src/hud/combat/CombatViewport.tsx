@@ -43,6 +43,25 @@
  * that: it mounts the component with the store OPEN and asserts real DOM is produced, not just that
  * the closed path renders nothing.
  *
+ * ## ⚠⚠ The unconditional mount is now LOAD-BEARING (Iteration 9, milestone E.1, doc 02 §E.2)
+ *
+ * Part one's header called the unconditional mount *"consistency"* rather than necessity — the debug
+ * button needed nothing observed. **That is no longer true.** This component mounts
+ * `useCombatLifecycle()` (`live/liveReact.ts`, A.4), the observer that opens the viewport when the
+ * server pushes a frame whose top entry is a `BattleFrame`, reseeds it on every subsequent frame,
+ * and closes it when the battle concludes. **That hook must run while `open === false`** — an
+ * observer mounted behind the state it observes can never observe it, which is exactly doc 08 §8's
+ * crash class one level up. So the hook is called BEFORE this component's `if (!open) return null`,
+ * unconditionally, on every render, and `CombatViewport.test.tsx` asserts a closed store is opened
+ * by a frame rather than merely asserting the open path works.
+ *
+ * **Do not move `useCombatLifecycle()` below the early return, and do not gate this component's
+ * mount in `HudOverlay.tsx`.** Either change compiles, passes every geometry test, and makes the
+ * viewport never appear in a real game.
+ *
+ * The hook is a no-op outside live mode (it never calls `openCombat` there), so the mock/debug path
+ * and the byte-identical-closed-DOM guarantee are both unchanged.
+ *
  * **Z-index:** `Modal` portals into the shared `z-hud-pop` layer; the viewport uses
  * `--z-pop-raised` (applied via the `hud-combat-modal` class in `CombatViewport.css`, since `Modal`
  * has no z-index prop of its own). Two consequences, both deliberate: `<ConfirmModal/>`
@@ -68,6 +87,9 @@ import { CombatDragProvider } from './CombatDragContext'
 import { COMBAT_PLACEMENT, combatBandVars } from './combatLayout'
 import { combatSlots, combatCameraDistance, combatPanLimit } from './combatSceneLayout'
 import type { CombatLayoutInput, CombatSlotTable } from './combatTypes'
+// [Iteration 9, milestone E.1, doc 02 §E.2] The live observer — see this file's header for why it
+// is mounted here, unconditionally, and why it must run while the viewport is closed.
+import { useCombatLifecycle } from '../../live/liveReact'
 import './CombatViewport.css'
 
 /** The closed-viewport placeholder table — never fed to `combatSlots` (see the header's "why the
@@ -97,6 +119,11 @@ function useViewportAspect(): number {
 }
 
 export function CombatViewport() {
+  // ⚠ FIRST, and above the `if (!open) return null` below: the live observer that OPENS this
+  // viewport. It has to run while the store is closed — that is the entire point of mounting this
+  // component unconditionally (see the header). A no-op in mock mode.
+  useCombatLifecycle()
+
   // Whole-store subscription (no selector): this component's OWN job is to react to any battle
   // change and re-derive the geometry, so unlike `selectStaging`/`selectHand` (H3, doc 08 §5.1)
   // there is no narrower snapshot to take — it needs the current `CombatState` wholesale. Zustand
