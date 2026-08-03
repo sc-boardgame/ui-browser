@@ -61,6 +61,31 @@
  * affordance — every placed unit gets `name`, opponent and non-draggable units included, never gated
  * on `canDragUnit`/`canAct` (the same reasoning that keeps the opponent's staging panel undimmed).
  *
+ * ## Destroyed units lie on their side (this task — maintainer requirement)
+ *
+ * *"When a skirmish is resolved (and a unit should be destroyed), we want to flip the destroyed unit
+ * on the side (flip it downwards towards the camera by 90 degrees so it lays on its side)."*
+ *
+ * A destroyed unit reaches this file as an ordinary entry in `CombatState.units` carrying
+ * `destroyed: true` — a **tombstone**, synthesized by `live/projection/projectBattle.ts`, whose
+ * `unitDefId`/`race`/`owner` are all read off the unit's own wire `UnitId` rather than invented (see
+ * that file's header CORRECTION, which overturns milestone A.1's explicit rejection of tombstones on
+ * the maintainer's instruction, and states how destruction is known at `Applier.java:224-226`).
+ *
+ * Everything about rendering one is therefore already written above: it is `placedUnits`' ordinary
+ * entry, at its ordinary `combatSlots` position, through the ordinary `UnitModel`/`unitModelFor`/
+ * `ownerColor` path at ordinary opacity. **Exactly two things differ**, both local to this file:
+ *
+ *  1. `COMBAT_UNIT_DESTROYED_TILT` is applied as the outer group's **X** rotation, beside the
+ *     existing `COMBAT_UNIT_FACING` Y rotation — see that constant for the axis/sign derivation and
+ *     for why the models' known forward-axis disagreement does not affect the fall.
+ *  2. **It is inert.** `PlacedUnitGroup` refuses it a drag handler outright, ahead of (and
+ *     independent of) `useCombatUnitDraggable` — that hook already returns `false` for every unit in
+ *     the resolution steps a wreck can exist in, in BOTH mock and live mode, so this is belt and
+ *     braces rather than a new gate. It is the only affordance a wreck could have had: nothing here
+ *     is a drop target, and the projection keeps tombstones out of `staging` and out of
+ *     `BattleProjectionIndex` entirely, so no command can name one.
+ *
  * ## H4 — real 3D, not a placeholder
  *
  * Every unit renders through `scene/map/tokens/UnitModel.tsx` (the SAME component the map paints its
@@ -247,6 +272,61 @@ export interface CombatUnitSlotsProps {
  */
 export const COMBAT_UNIT_FACING = -Math.PI / 2
 
+/**
+ * **A destroyed unit lies on its side** — the maintainer's ask, verbatim: *"When a skirmish is
+ * resolved (and a unit should be destroyed), we want to flip the destroyed unit on the side (flip it
+ * downwards towards the camera by 90 degrees so it lays on its side)."*
+ *
+ * Applied as the **X** component of the same outer `<group>` that already carries position and the
+ * `COMBAT_UNIT_FACING` Y rotation: `rotation={[COMBAT_UNIT_DESTROYED_TILT, rotationY, 0]}`.
+ *
+ * ## ⚠ Derived, not guessed — the axis
+ *
+ * THREE's default Euler order is `'XYZ'`, which composes as `R = RX · RY · RZ`; a vector is
+ * therefore turned by RY **first** and RX **second**. RY leaves the model's own up vector `(0,1,0)`
+ * exactly where it is (the Y axis is RY's fixed axis), so **RX acts on an upright unit no matter
+ * which way it is facing** — the tilt is a world-space fall, not a model-space one, and the two
+ * rotations do not interact. That is what makes ONE constant correct for both screen sides.
+ *
+ * X is also the only axis that can produce a fall toward the camera at all: the camera's azimuth is
+ * FIXED at 0 (`combatSceneLayout.ts` §1: *"the camera looks straight down −Z … with azimuth 0 the
+ * camera's right vector is exactly `+X`"*), so the camera lies in the YZ plane and "toward the
+ * camera" is a purely ±Z direction. A rotation that moves `+Y` into ±Z is a rotation about X.
+ * A Z rotation would topple the unit sideways off the screen; a Y rotation would just spin it.
+ *
+ * ## ⚠ Derived, not guessed — the sign
+ *
+ * `combatCameraPosition(panX, distance)` returns
+ * `[panX, COMBAT_CAMERA_TARGET_Y + d·sin(34°), COMBAT_AIM_Z + d·cos(34°)]` and
+ * `combatCameraTarget(panX)` returns `[panX, COMBAT_CAMERA_TARGET_Y, COMBAT_AIM_Z]`. Subtracting:
+ * the camera sits at `+d·cos(34°)` in Z from the point it aims at — i.e. **the camera is on the
+ * `+Z` side of the battlefield**, and `panX` cancels out of the difference entirely (it moves camera
+ * and target by the same amount — a pure lateral dolly), so this holds at every pan position. "Down
+ * toward the camera" is therefore `+Z`.
+ *
+ * Rotating by θ about X maps `(0, 1, 0)` to `(0, cos θ, sin θ)`. Wanted: `(0, 0, +1)`, so
+ * `cos θ = 0`, `sin θ = +1` ⇒ **θ = +π/2**. Negating it would lay every wreck away from the camera,
+ * face-down behind its own slot. The magnitude is π/2 because the ask says ninety degrees.
+ *
+ * The `.obj` models are authored **base at `y = 0`, centred on X/Z** (`useUnitModel.ts`'s own
+ * header), so this rotation about the group origin swings the standing body down flat onto the
+ * ground plane extending toward the camera, rather than burying half of it under `y = 0`.
+ *
+ * ## ⚠ The models' forward-axis disagreement does NOT affect the fall
+ *
+ * `COMBAT_UNIT_FACING` above records that the 35 `.obj` models do not agree on a forward axis —
+ * `wraith` and `sciencevessel` skew `−Z` where the majority skews `+Z`, so those two render facing
+ * backwards. That is a known, documented follow-up and is **not fixed here**. It has no bearing on
+ * this constant: every model's UP axis is `+Y` regardless of which way it faces, and (per the axis
+ * argument above) RY does not move `+Y`. So every unit — backwards-facing ones included — tips its
+ * top toward the camera through exactly the same 90°, and lands flat on the ground either way. The
+ * only thing the disagreement changes is *which face ends up skyward*: a majority-axis unit comes to
+ * rest on its back, `wraith`/`sciencevessel` on their front. Cosmetic, and it will fix itself the
+ * day the per-model facing table lands. The anchor test asserts the independence directly by running
+ * the composed rotation at both sides' `rotationY` and at deliberately off-axis values.
+ */
+export const COMBAT_UNIT_DESTROYED_TILT = Math.PI / 2
+
 /** One resolved (unit, geometric-slot-address) pairing. `kind` is narrowed to the two kinds this
  *  file ever places — `combatSlots` also emits `standardCard`/`reinforcementCard`, C.2's business. */
 interface PlacedUnit {
@@ -373,7 +453,7 @@ function PlacedUnitGroup({
   slot,
   color,
   model,
-  rotationY,
+  rotation,
   startDrag,
 }: {
   unit: CombatUnit
@@ -382,16 +462,21 @@ function PlacedUnitGroup({
   slot: CombatSlot
   color: string
   model: ReactNode
-  rotationY: number
+  /** `[tiltX, facingY, 0]` — see `COMBAT_UNIT_FACING`/`COMBAT_UNIT_DESTROYED_TILT`. */
+  rotation: [number, number, number]
   startDrag: (payload: CombatDragPayload, x: number, y: number) => void
 }) {
   // Phase-gated: `useCombatUnitDraggable` (B.4, `live/liveReact.ts`) is the ONE gate this file
   // consumes — never re-derived here. A unit it says no to gets a wrapper with no `onPointerDown`
   // at all, not a disabled one (the "no handler, not a disabled one" contract, preserved).
-  const draggable = useCombatUnitDraggable(unit.id)
+  //
+  // ⚠ The hook is called UNCONDITIONALLY, before the `destroyed` refusal is folded in — a wreck must
+  // not change how many hooks this component runs (Rules of Hooks), and a unit can become destroyed
+  // between two renders of the same component instance.
+  const draggable = useCombatUnitDraggable(unit.id) && unit.destroyed !== true
   if (!draggable) {
     return (
-      <group position={slot.position} rotation={[0, rotationY, 0]}>
+      <group position={slot.position} rotation={rotation}>
         {model}
       </group>
     )
@@ -414,7 +499,7 @@ function PlacedUnitGroup({
     startDrag(payload, e.nativeEvent.clientX, e.nativeEvent.clientY)
   }
   return (
-    <group position={slot.position} rotation={[0, rotationY, 0]} onPointerDown={handlePointerDown}>
+    <group position={slot.position} rotation={rotation} onPointerDown={handlePointerDown}>
       {model}
     </group>
   )
@@ -479,6 +564,14 @@ export function CombatUnitSlots({ table }: CombatUnitSlotsProps) {
     const { url, scale } = unitModelFor(unit.unitDefId, unit.race)
     const name = unitDisplayName(unit.unitDefId, unitNameMap, catalogUnits)
     const rotationY = sideSign(side) * COMBAT_UNIT_FACING
+    // A destroyed unit stays at the slot it died in, at full opacity, rendered through the very
+    // same `UnitModel`/`unitModelFor`/`ownerColor` path a live one is (H4 — a wreck is the unit's
+    // own model, never a placeholder). The ONLY difference is this X tilt, and that it is inert.
+    const rotation: [number, number, number] = [
+      unit.destroyed === true ? COMBAT_UNIT_DESTROYED_TILT : 0,
+      rotationY,
+      0,
+    ]
 
     // The wrapper carries position AND rotation; `UnitModel` receives neither, or the rotation
     // would orbit the unit around the world origin instead of spinning it in place (doc 10 §2.2).
@@ -501,7 +594,7 @@ export function CombatUnitSlots({ table }: CombatUnitSlotsProps) {
         slot={slot}
         color={color}
         model={model}
-        rotationY={rotationY}
+        rotation={rotation}
         startDrag={startDrag}
       />
     )

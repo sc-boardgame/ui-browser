@@ -74,8 +74,17 @@ import type { PlayerSummary } from '../../engine/types'
 import type { BuildingTrack, Race, UnitDefId } from '../../engine/types'
 import { CombatDragContext } from './combatDragApi'
 import { useCombatDragStore } from './combatDragStore'
-import { combatSlots, MAX_RENDERED_ROWS, COMBAT_UNIT_SCALE, sideSign } from './combatSceneLayout'
-import { CombatUnitSlots, COMBAT_UNIT_FACING } from './CombatUnitSlots'
+import * as THREE from 'three'
+import {
+  combatCameraDistance,
+  combatCameraPosition,
+  combatCameraTarget,
+  combatSlots,
+  MAX_RENDERED_ROWS,
+  COMBAT_UNIT_SCALE,
+  sideSign,
+} from './combatSceneLayout'
+import { CombatUnitSlots, COMBAT_UNIT_DESTROYED_TILT, COMBAT_UNIT_FACING } from './CombatUnitSlots'
 import { useCombatPairDraftStore } from './combatPairDraftStore'
 import type {
   CombatBattleSide,
@@ -197,6 +206,8 @@ function groups() {
       color: stub?.dataset.color ?? '',
       name: stub?.dataset.name ?? '',
       position: floats(g.getAttribute('position')) as [number, number, number],
+      rotation: floats(g.getAttribute('rotation')) as [number, number, number],
+      rotationX: floats(g.getAttribute('rotation'))[0],
       rotationY: floats(g.getAttribute('rotation'))[1],
     }
   })
@@ -970,5 +981,173 @@ describe('CombatUnitSlots — provisional units render from the pair draft', () 
       expect(startDrag).toHaveBeenCalledTimes(1)
       expect(startDrag.mock.calls[0]![0]).toMatchObject({ kind: 'combatUnit', unitId: V_FRONT_0.id })
     })
+  })
+})
+
+// -------------------------------------------------------------------------------------------------
+// Destroyed units lie on their side (this task — maintainer requirement)
+// -------------------------------------------------------------------------------------------------
+
+/**
+ * *"When a skirmish is resolved (and a unit should be destroyed), we want to flip the destroyed unit
+ * on the side (flip it downwards towards the camera by 90 degrees so it lays on its side)."*
+ *
+ * The fixture deliberately uses a **destroyed clone of a live unit type** so every acceptance below
+ * can be asserted against the live unit's own resolved model/colour rather than a literal — a wreck
+ * that rendered a different model, or a placeholder, would fail here rather than look plausible.
+ */
+const V_WRECK = { ...unit('v-wreck', DEFENDER, 'marine', 'terran'), destroyed: true }
+const O_WRECK = { ...unit('o-wreck', ATTACKER, 'zealot', 'protoss'), destroyed: true }
+
+/** One row, both front lines alive; one row, both front lines destroyed. */
+function wreckBattle(overrides: Partial<CombatState> = {}): CombatState {
+  return state({
+    units: {
+      [V_FRONT_0.id]: V_FRONT_0,
+      [O_FRONT_0.id]: O_FRONT_0,
+      [V_WRECK.id]: V_WRECK,
+      [O_WRECK.id]: O_WRECK,
+    },
+    staging: { viewer: [], opponent: [] },
+    skirmishes: [
+      skirmish({ attackerUnit: O_FRONT_0.id, defenderUnit: V_FRONT_0.id, supportingUnits: [] }),
+      skirmish({ attackerUnit: O_WRECK.id, defenderUnit: V_WRECK.id, supportingUnits: [] }),
+    ],
+    ...overrides,
+  })
+}
+
+describe('CombatUnitSlots — COMBAT_UNIT_DESTROYED_TILT is DERIVED from the camera, not guessed', () => {
+  // The full argument lives in the constant's own doc comment. These anchors pin each step of it so
+  // a future reader cannot "correct" the sign back the way doc 10 §2.2's worked example had
+  // COMBAT_UNIT_FACING backwards — the exact mistake this repo has already made once on this axis.
+
+  it('the camera really is on the +Z side of the battlefield, at every pan position', () => {
+    // This is the whole basis of the sign. Asserted against the REAL layout functions, so a future
+    // camera move breaks this test rather than silently laying every wreck the wrong way.
+    for (const panX of [-4, 0, 2.5]) {
+      const eye = combatCameraPosition(panX, combatCameraDistance(3))
+      const target = combatCameraTarget(panX)
+      const toCamera = new THREE.Vector3(...eye).sub(new THREE.Vector3(...target))
+      expect(toCamera.z).toBeGreaterThan(0) // the camera looks down -Z, so "toward it" is +Z
+      expect(toCamera.x).toBeCloseTo(0) // panX cancels: a pure lateral dolly, never an orbit
+    }
+  })
+
+  it('the tilt is exactly 90 degrees, and it maps the model’s up axis onto +Z — toward the camera', () => {
+    expect(Math.abs(COMBAT_UNIT_DESTROYED_TILT)).toBeCloseTo(Math.PI / 2) // "by 90 degrees"
+
+    const up = new THREE.Vector3(0, 1, 0) // an upright model's own up axis
+    const fallen = up
+      .clone()
+      .applyEuler(new THREE.Euler(COMBAT_UNIT_DESTROYED_TILT, sideSign('viewer') * COMBAT_UNIT_FACING, 0))
+    expect(fallen.x).toBeCloseTo(0)
+    expect(fallen.y).toBeCloseTo(0) // flat on the ground plane — lying down, not leaning
+    expect(fallen.z).toBeCloseTo(1) // …with its top toward the camera
+
+    // NEGATIVE CONTROL: the opposite sign lays every wreck AWAY from the camera, face-down behind
+    // its own slot. Both are "a unit on its side"; only one is the one that was asked for.
+    const wrong = up.clone().applyEuler(new THREE.Euler(-COMBAT_UNIT_DESTROYED_TILT, 0, 0))
+    expect(wrong.z).toBeCloseTo(-1)
+  })
+
+  it('the fall is INDEPENDENT of facing — which is why the models’ forward-axis disagreement cannot affect it', () => {
+    // `wraith`/`sciencevessel` are authored -Z-forward where the majority is +Z, so they render
+    // backwards (a documented follow-up, NOT fixed here). The Y rotation's fixed axis IS the up
+    // axis, so RY cannot move it — every unit tips its top toward the camera through the same 90°
+    // whichever way it faces. Swept over both real side rotations plus deliberately off-axis ones.
+    const facings = [
+      sideSign('viewer') * COMBAT_UNIT_FACING,
+      sideSign('opponent') * COMBAT_UNIT_FACING,
+      0,
+      Math.PI,
+      1.234,
+    ]
+    for (const rotationY of facings) {
+      const fallen = new THREE.Vector3(0, 1, 0).applyEuler(
+        new THREE.Euler(COMBAT_UNIT_DESTROYED_TILT, rotationY, 0),
+      )
+      expect(fallen.z).toBeCloseTo(1)
+      expect(fallen.y).toBeCloseTo(0)
+    }
+  })
+})
+
+describe('CombatUnitSlots — a destroyed unit renders, lying down, and is inert', () => {
+  it('renders at its OWN slot-table position, lying on its side, while a live unit stays upright', () => {
+    const s = wreckBattle()
+    const table = tableFor(s)
+    useCombatStore.setState(s)
+    mount(table)
+
+    const rendered = groups()
+    expect(rendered.length).toBe(4) // a wreck renders — it does not disappear
+
+    // Positions come from the REAL `combatSlots` table, exactly like every live unit's.
+    const wreckGroups = rendered.filter((g) => g.rotationX !== 0)
+    expect(wreckGroups.map((g) => g.position).sort()).toEqual(
+      [slotFor(table, 1, 'opponent', 'frontline'), slotFor(table, 1, 'viewer', 'frontline')].sort(),
+    )
+
+    for (const g of rendered) {
+      const row = g.position[2] === slotFor(table, 1, 'viewer', 'frontline')[2] ? 1 : 0
+      // Asserted against the exported constant, never a literal — and the facing rotation is
+      // untouched by the tilt, on both sides.
+      expect(g.rotationX).toBeCloseTo(row === 1 ? COMBAT_UNIT_DESTROYED_TILT : 0)
+      expect(Math.abs(g.rotationY)).toBeCloseTo(Math.abs(COMBAT_UNIT_FACING))
+      expect(g.rotation[2]).toBeCloseTo(0)
+    }
+  })
+
+  it('renders the unit’s OWN model — the unitDefId carried on the record, not a placeholder (H4)', () => {
+    const s = wreckBattle()
+    useCombatStore.setState(s)
+    mount(tableFor(s))
+
+    // V_WRECK is a destroyed `marine`/`terran`, same as the live V_FRONT_0 — so if the wreck were a
+    // placeholder, or resolved through anything but `unitModelFor(unit.unitDefId, unit.race)`, the
+    // two urls would differ. The projection derives that `unitDefId` from the wire `UnitId`'s own
+    // `type` (`projectBattle.test.ts` pins that half); this pins that the renderer honours it.
+    const marineUrl = unitModelFor('marine', 'terran').url
+    const zealotUrl = unitModelFor('zealot', 'protoss').url
+    expect(marineUrl).not.toBe(zealotUrl)
+    expect(groups().filter((g) => g.modelUrl === marineUrl)).toHaveLength(2) // live + wreck
+    expect(groups().filter((g) => g.modelUrl === zealotUrl)).toHaveLength(2)
+
+    // Full opacity and the ordinary owner colour — a wreck is a real unit on the board, not a
+    // provisional ghost (which is `PENDING_OPACITY`, asserted elsewhere in this file).
+    for (const m of capturedModels) expect(m.opacity).toBe(1)
+    const wreckModel = capturedModels.find((m) => m.modelUrl === marineUrl)!
+    expect(wreckModel.color).toBe(raceColor('terran'))
+    expect(wreckModel.scale).toBe(unitModelFor('marine', 'terran').scale * COMBAT_UNIT_SCALE)
+  })
+
+  it('is NOT draggable, in the very step where its live twin IS — no onPointerDown at all', () => {
+    // ⚠ Not a vacuous assertion: `ESTABLISH_SKIRMISHES` makes placed front-line units on BOTH sides
+    // draggable (doc 09 §3.3), so the live row-0 pair below really does drag. Only the wrecks are
+    // refused, and they are refused by `unit.destroyed`, ahead of `useCombatUnitDraggable`.
+    const s = wreckBattle({ step: 'ESTABLISH_SKIRMISHES', awaiting: 'DEFENDER' })
+    useCombatStore.setState(s)
+    const startDrag = vi.fn()
+    mount(tableFor(s), startDrag)
+    dispatchPointerDownOnAll()
+
+    const draggedIds = startDrag.mock.calls.map((c) => (c[0] as { unitId: string }).unitId).sort()
+    expect(draggedIds).toEqual([O_FRONT_0.id, V_FRONT_0.id].sort())
+    expect(draggedIds).not.toContain(V_WRECK.id)
+    expect(draggedIds).not.toContain(O_WRECK.id)
+  })
+
+  it('a live unit is completely unaffected — upright, draggable, byte-identical to before', () => {
+    const live = canonicalBattle({ step: 'ESTABLISH_SKIRMISHES', awaiting: 'DEFENDER' })
+    useCombatStore.setState(live)
+    const startDrag = vi.fn()
+    mount(tableFor(live), startDrag)
+
+    for (const g of groups()) expect(g.rotationX).toBe(0) // nothing tips without `destroyed`
+    dispatchPointerDownOnAll()
+    expect(startDrag.mock.calls.map((c) => (c[0] as { unitId: string }).unitId).sort()).toEqual(
+      [O_FRONT_0.id, V_FRONT_0.id, O_FRONT_1.id, V_FRONT_1.id].sort(),
+    )
   })
 })

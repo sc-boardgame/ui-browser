@@ -161,6 +161,30 @@ export interface CombatUnit {
    * projection gap this feature has (doc 01 §4's box).
    */
   assist: boolean
+  /**
+   * **This unit has been destroyed, and the frame still names it.** The renderer lays it on its
+   * side at the slot it died in (`CombatUnitSlots.tsx`'s `COMBAT_UNIT_DESTROYED_TILT`) rather than
+   * making it vanish — the maintainer's ask: *"When a skirmish is resolved (and a unit should be
+   * destroyed), we want to flip the destroyed unit on the side."*
+   *
+   * ⚠ **A tombstone is not a placeholder.** Every other field on this record is populated by the
+   * identical expression a live unit's is — `unitDefId` is the `UnitId`'s own `type`, `race` the
+   * owner's faction race — so the wreck is the same `UnitModel` the unit rendered while it stood
+   * (H4). See `live/projection/projectBattle.ts`'s own header CORRECTION for how destruction is
+   * known (absent from `wire.state.units` entirely, `Applier.java:224-226`) and why an id that
+   * merely left the contested area alive is emphatically NOT this.
+   *
+   * ⚠ **A destroyed unit is inert.** It is never a drag source (`CombatUnitSlots.tsx` refuses one
+   * outright, ahead of `useCombatUnitDraggable`), never in `CombatState.staging`, never counted by
+   * `skirmishCount`, and never in `BattleProjectionIndex.unitIdByCombatUnitId` — so no battle
+   * command can name it.
+   *
+   * **Optional** — same reason as this file's header CORRECTION gives for the pending/splash
+   * fields: every hand-authored `CombatUnit` literal across `hud/combat/**` and `state/**` would
+   * otherwise have to gain it. Absent and `false` mean the same thing: alive. `projectBattle` sets
+   * it only on a tombstone and never writes `destroyed: false`.
+   */
+  destroyed?: boolean
 }
 
 /**

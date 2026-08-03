@@ -389,6 +389,47 @@ free. If the authored forward is `+Z`, negate it.
 > `sinθ = -1, cosθ = 0 ⇒ θ = -π/2`. **`CombatUnitSlots.tsx` ships `COMBAT_UNIT_FACING = -Math.PI / 2`**
 > — the opposite sign from this section's example, not a copy of it.
 
+> ### CORRECTION (iteration 8 wave, maintainer requirement) — this group now carries a SECOND
+> ### rotation, on X, and the disagreement above does not reach it.
+>
+> The maintainer: *"When a skirmish is resolved (and a unit should be destroyed), we want to flip the
+> destroyed unit on the side (flip it downwards towards the camera by 90 degrees so it lays on its
+> side)."* So this section's snippet is superseded — the wrapper is now:
+>
+> ```tsx
+> <group position={slot.position} rotation={[destroyed ? COMBAT_UNIT_DESTROYED_TILT : 0, sideSign(side) * COMBAT_UNIT_FACING, 0]}>
+> ```
+>
+> `COMBAT_UNIT_DESTROYED_TILT = Math.PI / 2`, a second new constant in `CombatUnitSlots.tsx` (again
+> **not** in the frozen `combatSceneLayout.ts`). It is derived, not guessed, and the derivation is
+> three separate facts, each with its own anchor test:
+>
+> 1. **The axis is X.** THREE's default Euler order is `'XYZ'` = `R = RX · RY · RZ`, so RY applies
+>    first — and RY's fixed axis IS the model's up axis, so it cannot move it. The tilt therefore
+>    acts on an upright unit regardless of facing. X is also the only axis that *can* aim the fall at
+>    the camera: azimuth is fixed at 0 (`combatSceneLayout.ts` §1: *"the camera's right vector is
+>    exactly `+X`"*), so the camera lies in the YZ plane and "toward the camera" is purely ±Z. Only a
+>    rotation about X moves `+Y` into ±Z. A Z rotation topples the unit sideways off the screen.
+> 2. **The sign is positive.** `combatCameraPosition(panX, d) − combatCameraTarget(panX)` =
+>    `[0, d·sin(34°), d·cos(34°)]` — the camera sits at **`+Z`** relative to its aim point, at every
+>    pan position (`panX` cancels: a lateral dolly, never an orbit). A rotation θ about X maps
+>    `(0,1,0)` to `(0, cos θ, sin θ)`; wanting `(0,0,+1)` gives **θ = +π/2**. The magnitude is π/2
+>    because the ask says ninety degrees. The negated value lays every wreck face-down *away* from
+>    the camera — pinned as a negative control.
+> 3. **The models' forward-axis disagreement is irrelevant to it.** Per (1), RY cannot move the up
+>    axis, so `wraith`/`sciencevessel` tip toward the camera through exactly the same 90° as everyone
+>    else. All the disagreement changes is *which face ends up skyward* — a majority-axis unit comes
+>    to rest on its back, those two on their front. Cosmetic, and it resolves itself the day the
+>    per-model facing table above lands. **That table remains its own follow-up; it was not smuggled
+>    into this change either.**
+>
+> The `.obj` models are authored base-at-`y = 0` (`useUnitModel.ts`), so this rotation about the
+> group origin swings the body flat onto the ground plane rather than burying half of it.
+>
+> A destroyed unit reaches this file as an ordinary `CombatState.units` entry carrying
+> `destroyed: true` — see iteration 9 doc 01's CORRECTION on guard 1 for how that tombstone is
+> derived and why it is not a fabrication.
+
 ---
 
 ### 2.3 Item 3 — placed cards lie horizontally · part of **G.2**

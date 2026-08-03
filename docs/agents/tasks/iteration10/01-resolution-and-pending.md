@@ -487,7 +487,7 @@ drops it; **wire** = the data exists in the engine but the TypeScript mirror can
 | 2 | **The splash queue** and that step 8 is waiting | **Yes** — `frame.triggeredSplash` | **projection** — explicitly dropped | `projectBattle.ts:40`; `view.ts:196-198` |
 | 3 | **The adaptive-strategy draw** | **Yes** — `frame.pendingAdaptiveDraw`, and ⚠ its two candidate ids are **not owner-redacted** upstream (`../ui-console/src/core/format/battle.ts:58-63`) | **projection** — dropped. *Ours neither to exploit nor to fix.* | `view.ts:205-210` |
 | 4 | **Candidate units for any choice** | **Yes** — enumerated in `legal` | **none** — it is a `filter`, and `BattleProjectionIndex` already has the reverse lookup | `LegalCommandGenerator.java:1337, 1381, 1412, 1496, 1538, 1599`; `projectBattle.ts:127-130` |
-| 5 | **Destroyed units** | **Yes, as absence.** They leave `state.units`; the wire `Skirmish` still names them | **none for the board** (iteration 9's dangling-id rule already handles it) / **channel** for *"who died"* | `Applier.java:224-226`; `projectBattle.ts:64-85` |
+| 5 | **Destroyed units** | **Yes, as absence.** They leave `state.units`; the wire `Skirmish` still names them | ~~**none for the board**~~ → **projection** — see the CORRECTION below | `Applier.java:224-226`; `projectBattle.ts:64-85` |
 | 6 | **Revealed cards** — both sides' actual card ids at the moment of resolution | **Only on the event stream.** The `PlayerView` unredaction window is one skirmish and only while `awaitingTargetChoice` is non-empty | **channel** | `PlayerView.java:196-237`, esp. `:201-203`; `EventRedactor.java:239-241` |
 | 7 | **Final attack / health, major-vs-minor, reinforcement eligibility** | **Only on the event stream.** `applySkirmishCardsRevealed` is `return state;` | **channel** | `Event.java:1725-1727`; `BattleApplier.java:203-207` |
 | 8 | **The battle outcome** | **Only on the event stream.** `applyBattleOutcomeDetermined` is `return state;`; `BattleOutcome.java`'s own header: *"Not stored on `Frame.BattleFrame`"* | **channel** | `Event.java:1422-1427`; `BattleApplier.java:75-80` |
@@ -498,6 +498,36 @@ drops it; **wire** = the data exists in the engine but the TypeScript mirror can
 | 13 | **Typed battle-event payloads** | **No.** `RedactedEvent` in TypeScript is `{ '@kind': string; [field: string]: unknown }` | **wire** — see the box below | `../ui-console/src/core/model/events.ts:5-8` |
 | 14 | **Which battle an event belongs to** | **No.** Every redacted battle event **drops the `OrderId`** | **wire** — mitigable, see the box below | `RedactedEvent.java:535, 555, 561, 567, 696, 717, 757` |
 | 15 | **Dice** | n/a | **engine** — they do not exist (README R1) | — |
+
+> ### ⚠⚠ CORRECTION to row 5 (iteration 8 wave, maintainer requirement) — destroyed units ARE a
+> ### projection gap, and "as absence" was never enough for the board.
+>
+> Row 5 marked the board half **"none"** because *"iteration 9's dangling-id rule already handles
+> it."* That rule handled the **crash**, not the **render**: it made a destroyed unit vanish. The
+> maintainer has since asked for the opposite — *"When a skirmish is resolved (and a unit should be
+> destroyed), we want to flip the destroyed unit on the side (flip it downwards towards the camera by
+> 90 degrees so it lays on its side)."* A wreck on the battlefield is board state, and nothing was
+> projecting it.
+>
+> **What landed.** `projectBattle` now synthesizes a `destroyed: true` **tombstone** `CombatUnit`
+> for every unit the frame still names that `wire.state.units` no longer carries, and keeps the id in
+> the row. Nothing is fabricated — `UnitId` carries `(owner, type, index)`, so `unitDefId` is the
+> unit's own `id.type` and `race` is the owner's faction race, the same expressions a live unit uses.
+> `CombatUnitSlots` renders it through the same `UnitModel`/`unitModelFor`/`ownerColor` path at the
+> same `combatSlots` position, tilted `COMBAT_UNIT_DESTROYED_TILT` (`+π/2` about **X**) and inert.
+>
+> **⚠ The trap this row's own wording sets.** *"They leave `state.units`"* is right about the
+> **whole board**; it is NOT a licence to test against the projection's own contested-area filter. A
+> Step-9 retreat or `KEY-BG-020` cloak withdrawal moves a still-named unit to another area — absent
+> from the filter, alive on the board. Only absence from the unfiltered `wire.state.units` is
+> destruction. See `projectBattle.ts`'s header and iteration 9 doc 01's own CORRECTION on guard 1.
+>
+> Row 5's **channel** half — *"who died"*, as narration — is untouched and still outstanding.
+> `SkirmishCardsRevealed`'s `SideResult` is **not** that channel: its six components
+> (`standard`, `reinforcement`, `reinforcementEligible`, `majorUsed`, `finalAttack`, `finalHealth`,
+> `Event.java:1725-1727`) name no unit and state no destruction. `RedactedEvent.UnitDestroyed` does —
+> and needs rows 13/14's windowing, plus a capped tail, which is why the board half is derived from
+> `PlayerView` instead.
 
 > ### ⚠⚠ Rows 13 and 14 are the same class of hazard that cost iteration 8 a whole iteration.
 >

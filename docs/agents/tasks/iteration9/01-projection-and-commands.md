@@ -281,6 +281,42 @@ legality-correct behaviour, and porting `unpairedUnits` would be writing that ru
 > 1. **`projectBattle` never emits a dangling id.** `supportingUnits` is filtered to resolvable ids;
 >    an unresolvable `attackerUnit`/`defenderUnit` becomes `null`. This is `projectView.ts`'s own
 >    stated contract — *"Every lookup degrades (skip/fallback) rather than throwing."*
+>
+>    > ### ⚠⚠ CORRECTION (iteration 8 wave, maintainer requirement) — guard 1 now TOMBSTONES a
+>    > ### destroyed unit instead of dropping it. The invariant is unchanged; the mechanism is not.
+>    >
+>    > The maintainer: *"When a skirmish is resolved (and a unit should be destroyed), we want to
+>    > flip the destroyed unit on the side (flip it downwards towards the camera by 90 degrees so it
+>    > lays on its side)."* A destroyed unit must therefore **render**, which means the row must go
+>    > on naming it and `state.units` must resolve it.
+>    >
+>    > A.1's implementation rejected exactly this, in `projectBattle.ts`'s own header, on the grounds
+>    > that a tombstone *"would need a fabricated `unitDefId` and `race`."* **That premise was
+>    > wrong**, and the requirement overturns the conclusion regardless: `UnitId` is
+>    > `(owner, type, index)`, so `unitDefId` is the unit's own `id.type` and `race` is
+>    > `raceOf(id.owner)` — the *identical* expressions the live branch uses. Nothing is fabricated;
+>    > the wreck is the model that unit rendered while it stood.
+>    >
+>    > **The stated invariant — "never emit an id `state.units` cannot resolve" — is unchanged and
+>    > is now satisfied more strongly**: instead of removing the id, the projection adds the entry.
+>    > `sideOfUnit`/`supportersBySide` never see an unknown id either way, and the no-throw test and
+>    > its paired throwing control both still pass (the control now injects a genuinely unaccountable
+>    > id, since a destroyed one is legitimately resolvable).
+>    >
+>    > **⚠ How destruction is known, and the trap in it.** `Applier.applyUnitDestroyed`
+>    > (`rulesEngine/.../reduce/applier/Applier.java:224-226`) is `state.units().minus(event.unit())`,
+>    > and `PlayerView` copies `state.units()` verbatim for every viewer (`PlayerView.java:81, 99,
+>    > 131, 172, 229`). So the signal is *"the frame names it and **`wire.state.units`** does not
+>    > carry it."* It is **NOT** *"absent from the projection's own contested-area `units`"* — a
+>    > Step-9 retreat or a `KEY-BG-020` cloak withdrawal MOVES a still-named unit to another area,
+>    > where it is alive but outside the local filter. Tombstoning on the local filter would lay a
+>    > living, retreated unit on its side. The event stream (`RedactedEvent.UnitDestroyed`) is the
+>    > only other candidate and is worse: it needs a battle window and rides a **capped** event tail.
+>    >
+>    > Guard 1 still produces `null` for an id nothing can account for — notably an owner who is
+>    > neither participant, which is precisely the case `sideOfUnit` throws on, so a tombstone there
+>    > would reopen the crash class rather than close it. The `| null` widening therefore survives
+>    > this change too; see the CORRECTION below, which is amended only in *which* case produces it.
 > 2. **`supportersBySide` and `sideOfUnit` degrade instead of throwing** — skip the id, and return a
 >    stable side, respectively. `canDragUnit`/`canDropUnitOn` already made exactly this choice for
 >    exactly this reason (`combatModel.ts:341-345`: *"a missing/dangling id is a reason to say no,
@@ -298,6 +334,14 @@ legality-correct behaviour, and porting `unpairedUnits` would be writing that ru
 > therefore the *only* source of `null` from a real frame, which makes it the only thing keeping
 > every consumer's null branch alive. A milestone that "simplifies" one of those branches away on
 > the strength of the wire type being non-nullable reintroduces the blank page.
+>
+> > **CORRECTION (iteration 8 wave, maintainer requirement) — the null now comes from a DIFFERENT,
+> > rarer case, and the branches matter more, not less.** A destroyed unit is a tombstone now (see
+> > the CORRECTION on guard 1 above), so it is no longer a source of `null` at all. What remains is
+> > an id the projection cannot account for: a unit named by the frame whose owner is neither the
+> > attacker nor the defender. That is rarer than a destruction and so **less likely to be exercised
+> > by accident** — which makes deleting a consumer's null branch on the strength of the wire type
+> > exactly as dangerous as it was, with less chance of being caught. Every consumer keeps its guard.
 
 ### A.7 `awaiting` — the stale-value measurement re-verified, and widened
 

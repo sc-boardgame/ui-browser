@@ -399,22 +399,31 @@ describe('projectBattle — a SkirmishResolution pending', () => {
   })
 
   it('the cloak-withdrawal unit id is never a dangling id crash — combatUnitId is pure formatting', () => {
-    // GHOST_FRONT is not in state.units at all (destroyed). Unlike attackerUnit/supportingUnits,
-    // there is nothing to filter here: the id format never looks anything up, so it never throws —
-    // and the projected id simply resolves to nothing in `s.units`, exactly like a dangling front
-    // line would, and is left for a consumer to guard the same way.
-    const pending: PendingBattleDecision = {
+    // The id format never looks anything up, so it never throws whatever it is handed. Two ids
+    // prove it, on opposite sides of the tombstone rule: GHOST_FRONT is destroyed AND named by the
+    // frame, so it resolves to a tombstone; UNNAMED is named by nothing at all, so it resolves to
+    // nothing — and `awaitingCloakWithdrawal` carries either one verbatim, unfiltered.
+    const UNNAMED = uid(ATTACKER, 'zerg_zergling', 97)
+    const pendingOf = (unit: UnitId): PendingBattleDecision => ({
       '@kind': 'SkirmishResolution',
       skirmishIndex: 0,
       awaitingCancelReplacement: [],
       awaitingTargetChoice: [],
-      awaitingCloakWithdrawal: [entry('ATTACKER', GHOST_FRONT)],
+      awaitingCloakWithdrawal: [entry('ATTACKER', unit)],
       awaitingEndOfDestroyChoice: null,
+    })
+    for (const unit of [GHOST_FRONT, UNNAMED]) {
+      expect(() => stateOf({ pending: pendingOf(unit) })).not.toThrow()
+      expect(stateOf({ pending: pendingOf(unit) }).pending).toMatchObject({
+        awaitingCloakWithdrawal: { ATTACKER: id(unit) },
+      })
     }
-    const s = stateOf({ pending })
-    expect(() => stateOf({ pending })).not.toThrow()
-    expect(s.pending).toMatchObject({ awaitingCloakWithdrawal: { ATTACKER: id(GHOST_FRONT) } })
-    expect(s.units[id(GHOST_FRONT)]).toBeUndefined()
+    // No skirmish names UNNAMED, so nothing tombstones it — the projection does not invent units
+    // for ids that only a `pending` facet mentions.
+    expect(stateOf({ pending: pendingOf(UNNAMED) }).units[id(UNNAMED)]).toBeUndefined()
+    expect(stateOf({ pending: pendingOf(GHOST_FRONT) }).units[id(GHOST_FRONT)]).toMatchObject({
+      destroyed: true,
+    })
   })
 })
 
@@ -519,9 +528,16 @@ describe('projectBattle — planetId is MAPPED, never copied', () => {
 })
 
 describe('projectBattle — units are filtered to the contested area', () => {
-  it('keeps only the two battle owners’ units in (planet, areaIndex)', () => {
+  it('keeps only the two battle owners’ units in (planet, areaIndex), plus the frame’s tombstones', () => {
     const s = stateOf()
-    expect(Object.keys(s.units).sort()).toEqual(BATTLE_UNITS.map(id).sort())
+    // The nine LIVE units are exactly the contested-area filter's output, and every one of them is
+    // alive — no live unit is ever marked destroyed.
+    const live = Object.values(s.units).filter((u) => !u.destroyed)
+    expect(live.map((u) => u.id).sort()).toEqual(BATTLE_UNITS.map(id).sort())
+    // The two the frame still names but the board no longer carries are tombstones — see the crash
+    // -class describe block below for the whole contract.
+    const wrecks = Object.values(s.units).filter((u) => u.destroyed)
+    expect(wrecks.map((u) => u.id).sort()).toEqual([id(GHOST_FRONT), id(GHOST_SUPPORT)].sort())
   })
 
   it('excludes a third player standing in the contested area, and both off-area/off-planet units', () => {
@@ -564,15 +580,24 @@ describe('projectBattle — units are filtered to the contested area', () => {
 })
 
 describe('projectBattle — skirmishes are padded to skirmishCount', () => {
-  const targetRows = () => {
+  const targetRows = (includeDestroyed = false) => {
     const s = stateOf()
-    const owned = (o: string) => Object.values(s.units).filter((u) => u.owner === o)
+    const owned = (o: string) =>
+      Object.values(s.units).filter((u) => u.owner === o && (includeDestroyed || !u.destroyed))
     return skirmishCount(owned(ATTACKER), owned(DEFENDER))
   }
 
   it('the fixture is genuinely asymmetric in TYPE while its eligible counts tie at 4', () => {
     // 4 non-Assist attacker units (the Queen's Assist excludes her) vs 4 marines.
     expect(targetRows()).toBe(4)
+  })
+
+  it('NEGATIVE CONTROL: counting the destroyed tombstones as fighters pads a phantom fifth row', () => {
+    // `skirmishCount` counts units that can still FIGHT. The tombstones this projection now puts in
+    // `units` must be excluded from it, or every casualty would ADD a row to the board instead of
+    // eventually removing one. The production filter is `projectBattle`'s own `unitsOf`.
+    expect(targetRows(true)).toBe(5)
+    expect(stateOf({ wireRows: 2 }).skirmishes).toHaveLength(targetRows())
   })
 
   it('pads a SHORT wire array to exactly skirmishCount rows', () => {
@@ -654,15 +679,92 @@ describe('projectBattle — a destroyed unit the frame still names (the blank-pa
     expect(view.state.units.some((e) => e.value.id.index === 99)).toBe(false)
   })
 
-  it('does not throw, and turns the dangling front-line unit into null', () => {
+  it('does not throw, and KEEPS the destroyed front-line unit as a resolvable tombstone', () => {
+    // > **CORRECTION (this task — maintainer requirement).** This test used to read
+    // > `expect(s.skirmishes[1]!.attackerUnit).toBeNull() // destroyed → null, never a tombstone id`.
+    // > The maintainer has asked for the destroyed unit's own model, lying on its side — so the row
+    // > must go on naming it and `units` must resolve it. A.1's rejection of a tombstone is
+    // > overturned on the record; see `projectBattle.ts`'s header CORRECTION. **The invariant that
+    // > mattered is unchanged and is asserted harder below: no emitted id is unresolvable.**
     const s = stateOf({ wireRows: 2 })
-    expect(s.skirmishes[1]!.attackerUnit).toBeNull() // destroyed → null, never a tombstone id
+    expect(s.skirmishes[1]!.attackerUnit).toBe(id(GHOST_FRONT))
+    expect(s.units[id(GHOST_FRONT)]).toBeDefined() // …and it resolves, which is the whole point
     expect(s.skirmishes[1]!.defenderUnit).toBe(id(M3)) // the surviving half is untouched
   })
 
-  it('drops the dangling supporter and keeps the survivors, in order', () => {
+  it('keeps the destroyed supporter in the row, in wire order, beside the survivors', () => {
     const s = stateOf({ wireRows: 2 })
-    expect(s.skirmishes[1]!.supportingUnits).toEqual([id(QUEEN)])
+    expect(s.skirmishes[1]!.supportingUnits).toEqual([id(QUEEN), id(GHOST_SUPPORT)])
+  })
+
+  it('derives the tombstone from the UnitId itself — nothing about it is fabricated', () => {
+    // The acceptance that stops a tombstone being a lie: `unitDefId` is the `UnitId`'s own `type`
+    // and `owner` its own `owner`, so a wreck renders the model that unit rendered while it stood.
+    // Asserted against the LIVE units of the same type in the same fixture, never against a literal.
+    const s = stateOf({ wireRows: 2 })
+    const wreckFront = s.units[id(GHOST_FRONT)]!
+    const wreckSupport = s.units[id(GHOST_SUPPORT)]!
+    // GHOST_FRONT is `uid(ATTACKER, 'zerg_zergling', 99)`; Z1 is a live `zerg_zergling` of the same
+    // owner. Every field but the id must match — that is what "same model, same colour" means.
+    expect(wreckFront).toEqual({ ...s.units[id(Z1)]!, id: id(GHOST_FRONT), destroyed: true })
+    expect(wreckSupport).toEqual({ ...s.units[id(M1)]!, id: id(GHOST_SUPPORT), destroyed: true })
+    expect(wreckFront.unitDefId).toBe(GHOST_FRONT.type)
+    expect(wreckFront.owner).toBe(GHOST_FRONT.owner)
+    expect(wreckFront.race).toBe('zerg') // the OWNER's faction race, not a default
+    expect(wreckSupport.race).toBe('terran')
+    // …and a live unit is untouched: no `destroyed` key at all, not `destroyed: false`.
+    expect(Object.hasOwn(s.units[id(Z1)]!, 'destroyed')).toBe(false)
+  })
+
+  it('a unit that left the contested area ALIVE is dropped, never tombstoned', () => {
+    // ⚠ The distinction that makes the destruction signal complete. A Step-9 retreat / cloak
+    // withdrawal MOVES a unit the frame still names; it stays in `wire.state.units` at another
+    // area. Tombstoning on this projection's own contested-area filter would lay a living,
+    // retreated unit on its side. Only absence from the WHOLE board is destruction.
+    const RETREATED = uid(DEFENDER, 'terran_marine', 77)
+    const custom = rows()
+    custom[0]!.supportingUnits = [...custom[0]!.supportingUnits, RETREATED]
+    const s = stateOf({
+      skirmishes: custom.slice(0, 2),
+      // Same planet, a DIFFERENT area — alive, off the battlefield.
+      extraUnits: [{ id: RETREATED, planet: 'bhekar_ro', areaIndex: 0 }],
+    })
+    expect(s.units[id(RETREATED)]).toBeUndefined() // not projected — it is not in this battle
+    expect(s.skirmishes[0]!.supportingUnits).not.toContain(id(RETREATED)) // and not named either
+    // The genuinely destroyed one in the same frame IS tombstoned — the two paths are distinguished
+    // by the board, not by the local filter.
+    expect(s.units[id(GHOST_SUPPORT)]).toMatchObject({ destroyed: true })
+    expect(() => combatLayoutInput(asCombatState(s))).not.toThrow()
+  })
+
+  it('a named unit whose owner is neither participant is dropped, never tombstoned', () => {
+    // `sideOfUnit` throws on exactly this owner case, so a tombstone here would REOPEN the crash
+    // class rather than close it. Degrade to the old behaviour instead.
+    // Index 5, deliberately NOT the third player's unit 52 that already stands in the contested
+    // area — this one is absent from the board entirely, so only the owner check can save it.
+    const THIRD_UNIT = uid(THIRD, 'protoss_zealot', 5)
+    const custom = rows()
+    custom[0]!.attackerUnit = THIRD_UNIT
+    const s = stateOf({ skirmishes: custom.slice(0, 2) })
+    expect(s.units[id(THIRD_UNIT)]).toBeUndefined()
+    expect(s.skirmishes[0]!.attackerUnit).toBeNull() // the A.1 degrade, still exactly as it was
+    expect(() => combatLayoutInput(asCombatState(s))).not.toThrow()
+  })
+
+  it('a tombstone is never a drag source, never staged, and never nameable by a command', () => {
+    const s = stateOf({ wireRows: 2 })
+    for (const side of ['viewer', 'opponent'] as const) {
+      expect(s.staging[side]).not.toContain(id(GHOST_FRONT))
+      expect(s.staging[side]).not.toContain(id(GHOST_SUPPORT))
+      for (const unitId of s.staging[side]) expect(s.units[unitId]!.destroyed).toBeFalsy()
+    }
+    // The command bridge's reverse lookup carries LIVE units only — so no battle command can even
+    // be addressed to a wreck. Both projection entry points agree, which is what stops them
+    // drifting.
+    const index = project({ wireRows: 2 })!.index
+    expect(index.unitIdByCombatUnitId.has(id(GHOST_FRONT))).toBe(false)
+    expect(index.unitIdByCombatUnitId.has(id(GHOST_SUPPORT))).toBe(false)
+    expect(index.unitIdByCombatUnitId).toEqual(projectBattleIndex(battleView({ wireRows: 2 }))!.unitIdByCombatUnitId)
   })
 
   it('emits NO id anywhere that state.units cannot resolve', () => {
@@ -684,18 +786,30 @@ describe('projectBattle — a destroyed unit the frame still names (the blank-pa
     const s = asCombatState(stateOf({ wireRows: 4, step: 'RESOLVE_SKIRMISHES' }))
     expect(() => combatLayoutInput(s)).not.toThrow()
     expect(() => s.skirmishes.forEach((_, row) => supportersBySide(s, row))).not.toThrow()
-    expect(combatLayoutInput(s).supportCounts).toEqual({ viewer: [1, 0, 0, 0], opponent: [2, 1, 0, 0] })
+    // Row 1's viewer-side count is 1, not 0: GHOST_SUPPORT (a DEFENDER unit, so viewer-side here)
+    // is a tombstone now and takes the support slot it died in, which is where its wreck is drawn.
+    expect(combatLayoutInput(s).supportCounts).toEqual({ viewer: [1, 1, 0, 0], opponent: [2, 1, 0, 0] })
   })
 
-  it('NEGATIVE CONTROL: the unfiltered projection DOES throw on the same frame', () => {
+  it('NEGATIVE CONTROL: an id state.units cannot resolve DOES still throw', () => {
+    // > **CORRECTION (this task).** This control used to re-inject `GHOST_SUPPORT` — which the
+    // > projection now legitimately resolves, as a tombstone, so it would no longer throw. The
+    // > control's MEANING is unchanged and is what is preserved here: an id `state.units` cannot
+    // > resolve blanks the viewport, so a genuinely unaccountable id is used instead. Both halves of
+    // > the pair still hold — this is the crash class's live tripwire and it must never go green by
+    // > accident.
     const s = asCombatState(stateOf({ wireRows: 2 }))
-    const unfiltered: CombatState = {
+    const NOWHERE = id(uid(DEFENDER, 'terran_marine', 91)) // named by no frame, on no board
+    expect(s.units[NOWHERE]).toBeUndefined()
+    const unresolvable: CombatState = {
       ...s,
       skirmishes: s.skirmishes.map((row, i) =>
-        i === 1 ? { ...row, supportingUnits: [id(QUEEN), id(GHOST_SUPPORT)] } : row,
+        i === 1 ? { ...row, supportingUnits: [...row.supportingUnits, NOWHERE] } : row,
       ),
     }
-    expect(() => combatLayoutInput(unfiltered)).toThrow(/unknown unit id/)
+    expect(() => combatLayoutInput(unresolvable)).toThrow(/unknown unit id/)
+    // And the paired positive: the projection's own output on the same frame does not.
+    expect(() => combatLayoutInput(s)).not.toThrow()
   })
 })
 
@@ -919,26 +1033,51 @@ describe('projectBattle — negative controls (H5: a plausible-but-wrong project
     expect(54).toBe((81 / ALL_WIRE_ROWS.length) * 2)
   })
 
-  it('dangling ids: an unfiltered projection disagrees on 54 of 81 — every cell carrying the destroyed rows', () => {
+  it('destroyed ids: A.1’s DROPPING projection disagrees on 54 of 81 — every cell carrying the destroyed rows', () => {
+    // > **CORRECTION (this task).** This cell used to measure the opposite defect: it named the
+    // > *unfiltered* projection the plausible-but-wrong one, because A.1 dropped destroyed ids. The
+    // > maintainer requirement inverts which of the two is correct — a destroyed unit is KEPT now,
+    // > as a tombstone — so the naive arm below is A.1's own dropping behaviour. **The count is
+    // > unchanged at 54, on the same cells, for the same reason**: 2 of the 3 wire-row counts carry
+    // > the destroyed rows. What is measured is still purely "did the destroyed unit ids survive".
+    //
     // Compared over the rows the WIRE carried, so the padding defect above cannot leak into this
-    // count: what is measured is purely "did the unit ids get filtered".
+    // count.
     const wireRowCount = (opts: BattleOpts) => opts.wireRows ?? 2
-    const correct = (s: ProjectedCombatState, opts: BattleOpts) =>
-      s.skirmishes
-        .slice(0, wireRowCount(opts))
-        .map((row) => [row.attackerUnit, ...row.supportingUnits])
-    const unfiltered = (frame: BattleFrame) =>
-      frame.skirmishes.map((sk) => [sk.attackerUnit ? id(sk.attackerUnit) : null, ...sk.supportingUnits.map(id)])
+    const emitted = (s: ProjectedCombatState, opts: BattleOpts) =>
+      s.skirmishes.slice(0, wireRowCount(opts)).map((row) => [row.attackerUnit, ...row.supportingUnits])
+    // A.1's rule, verbatim: an id `wire.state.units` does not carry becomes `null` / is dropped.
+    const dropping = (frame: BattleFrame, view: PlayerView) => {
+      const onBoard = new Set(view.state.units.map((e) => id(e.value.id)))
+      return frame.skirmishes.map((sk) => [
+        onBoard.has(id(sk.attackerUnit)) ? id(sk.attackerUnit) : null,
+        ...sk.supportingUnits.map(id).filter((u) => onBoard.has(u)),
+      ])
+    }
 
     let count = 0
+    let throws = 0
     for (const opts of matrix()) {
       const view = battleView(opts)
       const frame = view.state.flow.stack[0] as BattleFrame
       const s = projectBattle(view, catalog)!.state
-      if (JSON.stringify(correct(s, opts)) !== JSON.stringify(unfiltered(frame))) count++
+      if (JSON.stringify(emitted(s, opts)) !== JSON.stringify(dropping(frame, view))) count++
+      // ⚠⚠ The crash class, swept across all 81 cells rather than one fixture. The OTHER plausible
+      // -but-wrong projection is "keep the ids, add no tombstone" — which is the blank page. Every
+      // cell whose rows name a destroyed unit must throw without the tombstones, and must not throw
+      // with them.
+      const live = Object.fromEntries(Object.entries(s.units).filter(([, u]) => !u.destroyed))
+      const tombstoneless = asCombatState({ ...s, units: live })
+      expect(() => combatLayoutInput(asCombatState(s))).not.toThrow()
+      try {
+        combatLayoutInput(tombstoneless)
+      } catch {
+        throws++
+      }
     }
     expect(count).toBe(54)
-    // 2 of the 3 row-counts (2 and 4) include the destroyed row, independently of step and seat.
+    expect(throws).toBe(54)
+    // 2 of the 3 row-counts (2 and 4) include the destroyed rows, independently of step and seat.
     expect(54).toBe((81 / ALL_WIRE_ROWS.length) * 2)
   })
 

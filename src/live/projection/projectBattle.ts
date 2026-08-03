@@ -25,8 +25,8 @@
  * | `step` / `awaiting` / `areaIndex` / `attacker` / `defender` | verbatim from the frame |
  * | `planetId` | **`engineToUiPlanetId(frame.planet)`** — NOT a straight copy, see below |
  * | `viewer` | `wire.player` (`BattleFrame` does not carry it) |
- * | `skirmishes` | `frame.skirmishes` mapped, **padded** to `skirmishCount(...)`, dangling ids dropped |
- * | `units` | `wire.state.units` filtered to the contested area, both battle owners only |
+ * | `skirmishes` | `frame.skirmishes` mapped, **padded** to `skirmishCount(...)`, unaccountable ids dropped |
+ * | `units` | `wire.state.units` filtered to the contested area, both battle owners only, **plus a `destroyed: true` tombstone per unit the frame still names that the engine has destroyed** |
  * | `staging` | ported `BattleQuery.unassignedSupportCandidates` — a set difference, not a rule |
  * | `hands` | the viewer's own `Player.hand` + the opponent's `PlayerView.handSizes` COUNT |
  * | `modules` | each side's `Player.moduleCounts`, expanded to one `ModuleRef` per counted module |
@@ -87,15 +87,71 @@
  * whole viewport, and no existing unit test can see it, because every hand-authored fixture is
  * internally consistent by construction.
  *
- * **This projection never emits a dangling id.** An unresolvable `attackerUnit`/`defenderUnit`
+ * **This projection never emits a dangling id.** Every unit id it emits resolves in `state.units`.
+ * An id it cannot account for at all — an owner who is neither battle participant, say — still
  * becomes `null` (the field is already `string | null`, and every consumer already carries the
- * guard); an unresolvable entry in `supportingUnits` is dropped from the list. Deliberately NOT a
- * synthesized tombstone unit: a tombstone would need a fabricated `unitDefId` and `race`, and would
- * render a 3D model of a unit that is no longer on the board — a lie, where a `null` is an honest
- * absence and the row simply draws one fewer supporter, which is what physically happened.
+ * guard) or is dropped from `supportingUnits`.
  *
  * (`combatModel`'s two throwing functions gaining their own degrade is milestone **X.2**'s half of
  * the belt-and-braces pair; this is the braces, and it holds on its own.)
+ *
+ * > ### ⚠⚠ CORRECTION (this task — maintainer requirement): a destroyed unit is now a TOMBSTONE,
+ * > ### not a `null`.
+ * >
+ * > A.1 wrote, in this very header: *"Deliberately NOT a synthesized tombstone unit: a tombstone
+ * > would need a fabricated `unitDefId` and `race`, and would render a 3D model of a unit that is
+ * > no longer on the board — a lie, where a `null` is an honest absence."*
+ * >
+ * > **The maintainer has now asked for exactly that model, lying down:** *"When a skirmish is
+ * > resolved (and a unit should be destroyed), we want to flip the destroyed unit on the side (flip
+ * > it downwards towards the camera by 90 degrees so it lays on its side)."* A wreck on the
+ * > battlefield is not a lie about the board — it is the requirement. A.1's rejection is
+ * > **overturned**, deliberately and on the record, rather than quietly contradicted.
+ * >
+ * > A.1's stated cost does **not** materialise either, and that is the part worth keeping: **nothing
+ * > is fabricated.** `UnitId` is a record of `(owner, type, index)` — `combatUnitId` above encodes
+ * > all three — so a destroyed unit's `unitDefId` is `id.type`, read off its own id, the *identical*
+ * > expression a live unit's is (`units[uiId].unitDefId = id.type`, below). `race` is
+ * > `raceOf(id.owner)`, the same `Player.faction → FACTION_RACE` lookup a live unit's goes through,
+ * > and the owner is likewise carried by the id. `assist` is the same catalog read. The tombstone is
+ * > byte-for-byte what the live `CombatUnit` was, plus `destroyed: true`.
+ * >
+ * > **The crash class is closed harder than before, not reopened.** The rule was "never emit an id
+ * > `state.units` cannot resolve"; it still is. Previously the id was dropped; now `state.units`
+ * > gains an entry for it. `sideOfUnit`/`supportersBySide` resolve the tombstone and return normally
+ * > — they never see an unknown id either way.
+ *
+ * ## ⚠ How destruction is KNOWN — absent from `wire.state.units` ENTIRELY, never merely absent here
+ *
+ * `Applier.applyUnitDestroyed` (`rulesEngine/src/main/java/engine/reduce/applier/Applier.java:224-226`)
+ * is `state.units().minus(event.unit())` — one line, `RuleId.UNIT_BG_070`, in the same
+ * `Applier.applyAll` fold that runs `applySkirmishResolved`. `PlayerView` copies `state.units()`
+ * **verbatim** for every viewer (`engine/view/PlayerView.java:81, 99, 131, 172, 229` — units are
+ * public board state, never redacted, `:36`). So *"the frame names it and `wire.state.units` does
+ * not carry it"* is sound and complete: nothing else removes a unit from that map.
+ *
+ * ⚠⚠ **The distinction that makes it complete: `wire.state.units` — the WHOLE board — not this
+ * projection's own contested-area `units`.** A unit can leave the contested area *alive*: Step 9
+ * retreat (`Event.UnitMoved`, `BattleDecider.java:2551`) and `KEY-BG-020` cloak withdrawal both move
+ * a unit the frame still names to another area. Such a unit is absent from `units` here (the
+ * planet/area filter excludes it) yet very much alive on the board. Tombstoning on the local filter
+ * would lay a *retreated* unit on its side — a genuine lie about the board, and the exact defect
+ * A.1's paragraph was afraid of. `boardUnitIds` below is therefore built from the unfiltered
+ * `wire.state.units`, and a unit found there is dropped exactly as it was before rather than
+ * tombstoned.
+ *
+ * **Why not the event stream.** `RedactedEvent.UnitDestroyed(player, unit)`
+ * (`engine/view/RedactedEvent.java:196`, unredacted for every viewer — `EventRedactor.java:63`) does
+ * state destruction, but reaching it means windowing `consoleStore.eventTail` to the open battle the
+ * way the card-reveal derivation in `src/live/` has to, and that tail is **capped**
+ * (`consoleStore.ts`'s `EVENT_TAIL_CAP`) — a long battle silently loses its own destructions and the
+ * wrecks vanish. (That derivation is also, by its own guard test, forbidden to any projection: this
+ * file may not import it, which settles the question independently of the cap.)
+ * `SkirmishCardsRevealed` is not an alternative at all: its `SideResult` is
+ * `(standard, reinforcement, reinforcementEligible, majorUsed, finalAttack, finalHealth)`
+ * (`engine/event/Event.java:1725-1727`) — six components, **not one of which names a unit or states
+ * a destruction**. The `PlayerView` derivation needs no window, no cap and no fold; it is a set
+ * difference over the snapshot this function already holds. Simpler and sound wins.
  *
  * ## ⚠ `resolvedRows` is derived, and it is step-gated
  *
@@ -257,6 +313,40 @@ export function projectBattle(wire: WirePlayerView, catalog: Catalog): BattlePro
     }
   }
 
+  // ── tombstones: units the frame still names that the engine has DESTROYED ────
+  // See this file's header CORRECTION for the whole argument. `boardUnitIds` is the UNFILTERED
+  // board — a unit that merely left the contested area (retreat, cloak withdrawal) is in here and
+  // must NOT be tombstoned.
+  const boardUnitIds = new Set<string>()
+  for (const entry of wire.state.units) boardUnitIds.add(combatUnitId(entry.value.id))
+  for (const sk of frame.skirmishes) {
+    for (const id of [sk.attackerUnit, sk.defenderUnit, ...sk.supportingUnits]) {
+      if (!id) continue
+      const uiId = combatUnitId(id)
+      if (Object.hasOwn(units, uiId)) continue // alive, and standing in the contested area
+      if (boardUnitIds.has(uiId)) continue // alive, somewhere else — left the area, not destroyed
+      // An owner who is neither battle participant cannot be laid out at all: `sideOfUnit` throws
+      // on exactly that case, and `raceOf` would hand back its `'terran'` default for a player the
+      // view never carried. Degrade to the old behaviour (dropped / `null`) rather than invent one.
+      if (id.owner !== frame.attacker && id.owner !== frame.defender) continue
+      units[uiId] = {
+        id: uiId,
+        // Every field below is the IDENTICAL expression the live branch above uses. Nothing about a
+        // tombstone is fabricated — `UnitId` carries `(owner, type, index)`, so the model a wreck
+        // renders is the model that unit rendered while it stood.
+        owner: id.owner,
+        unitDefId: id.type,
+        race: raceOf(id.owner),
+        assist: catalog.units[unitDefId(id.type)]?.assist ?? false,
+        destroyed: true,
+      }
+      // Deliberately NOT added to `unitIdByCombatUnitId`. That index exists so a gesture can turn a
+      // `CombatUnit.id` back into the wire `UnitId` a battle command names, and no command may ever
+      // name a destroyed unit. Keeping it out also keeps this function's index byte-identical to
+      // `projectBattleIndex`'s, which walks the contested area alone — the two must never drift.
+    }
+  }
+
   // ── the side axis (README D3) ────────────────────────────────────────────────
   // Which battle side sits on the RIGHT of the screen. Identical rule to
   // `combatModel.ts`'s `viewerBattleSide(s) ?? 'ATTACKER'` — including its spectator fallback (doc
@@ -276,7 +366,13 @@ export function projectBattle(wire: WirePlayerView, catalog: Catalog): BattlePro
   // ── skirmishes: mapped, dangling ids dropped, then padded ────────────────────
   const resolvable = (id: UnitId): boolean => Object.hasOwn(units, combatUnitId(id))
   const skirmishes: CombatSkirmish[] = frame.skirmishes.map((sk) => projectSkirmish(sk, resolvable))
-  const unitsOf = (owner: string): CombatUnit[] => Object.values(units).filter((u) => u.owner === owner)
+  // ⚠ `!u.destroyed`: `skirmishCount` is a count of units that can still FIGHT (`CBT-BG-050`, via
+  // `frontLineEligibleCount`). Counting wrecks would pad the board with phantom rows the engine has
+  // no intention of creating — the row count must shrink as units die, which is exactly what
+  // `skirmishCount` dropping below `frame.skirmishes.length` (handled above: real rows are never
+  // truncated) already anticipates.
+  const unitsOf = (owner: string): CombatUnit[] =>
+    Object.values(units).filter((u) => u.owner === owner && !u.destroyed)
   const targetRows = skirmishCount(unitsOf(frame.attacker), unitsOf(frame.defender))
   while (skirmishes.length < targetRows) skirmishes.push(emptySkirmish())
 
@@ -287,8 +383,14 @@ export function projectBattle(wire: WirePlayerView, catalog: Catalog): BattlePro
     if (sk.defenderUnit) assigned.add(combatUnitId(sk.defenderUnit))
     for (const id of sk.supportingUnits) assigned.add(combatUnitId(id))
   }
+  // `!destroyed` is provably redundant — every tombstone is created from an id `assigned` already
+  // holds, since both loops read the same `frame.skirmishes` — but it is stated locally anyway: a
+  // wreck in a staging panel would be a drag source, and that invariant should not have to be
+  // re-derived from two loops in different parts of this function to be believed.
   const stagingFor = (owner: string): string[] =>
-    Object.keys(units).filter((id) => units[id]!.owner === owner && !assigned.has(id))
+    Object.keys(units).filter(
+      (id) => units[id]!.owner === owner && !units[id]!.destroyed && !assigned.has(id),
+    )
 
   const viewerPlayerId = playerOn('viewer')
   const opponentPlayerId = playerOn('opponent')
@@ -372,8 +474,13 @@ function contestedAreaUnitIds(wire: WirePlayerView, frame: WireBattleFrame): Uni
   return ids.sort((a, b) => (a.type < b.type ? -1 : a.type > b.type ? 1 : a.index - b.index))
 }
 
-/** One wire `Skirmish` → one viewport row. `resolvable` is the dangling-id filter — see this file's
- *  header for why an unresolvable front-line unit becomes `null` rather than a tombstone. */
+/**
+ * One wire `Skirmish` → one viewport row. `resolvable` is the dangling-id filter, asked of the
+ * `units` map **after** tombstones have been added to it — so a DESTROYED unit resolves and its id
+ * survives into the row (that is what puts a wreck on the battlefield). What still does not survive
+ * is an id nothing can account for: a unit that left the area alive, or an owner who is neither
+ * battle participant. See this file's header CORRECTION for the whole rule.
+ */
 function projectSkirmish(sk: WireSkirmish, resolvable: (id: UnitId) => boolean): CombatSkirmish {
   return {
     attackerUnit: sk.attackerUnit && resolvable(sk.attackerUnit) ? combatUnitId(sk.attackerUnit) : null,
