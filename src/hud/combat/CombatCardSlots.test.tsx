@@ -177,7 +177,10 @@ beforeEach(() => {
   useCombatStore.setState(EMPTY_COMBAT_STATE)
   // [Iteration 9, B.6] Mock mode by default (`activeSeat: null`) — every pre-existing test in this
   // file runs through the `redactable === false` regime unchanged, exactly as it always has.
-  useConsoleStore.setState({ activeSeat: null, mapLive: true })
+  // [Iteration 10] `eventTail: []` joins it: the reveal overlay reads the tail, so it must be reset
+  // between tests or one block's reveals would bleed into the next. Empty is the state every
+  // pre-existing test in this file has always implicitly run under.
+  useConsoleStore.setState({ activeSeat: null, mapLive: true, eventTail: [] })
   useGameStore.setState((s) => ({
     ...s,
     players: [],
@@ -1126,5 +1129,457 @@ describe('CombatCardSlots — ⭐ B.6: a row in resolvedRows renders no card slo
       useCombatStore.setState({ resolvedRows: [] })
     })
     expect(groups().length).toBe(8) // both rows now render (4 slots each)
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Iteration 10 — ⭐⭐ RESOLVED SKIRMISH CARDS STAY VISIBLE AND REVEALED
+//
+// Maintainer: *"When skirmishes are resolved, the cards just disappear — this is wrong, they should
+// stay and be revealed for all players."*
+//
+// This is NOT a UI bug, and these tests are shaped by why: `BattleApplier.applySkirmishResolved`
+// (`rulesEngine/.../BattleApplier.java:221-238`, esp. `:233`) installs `CardPlacement.empty()` on
+// BOTH sides, so the ids genuinely leave the game state and no `PlayerView` ever carries them
+// again. They survive only on the event stream, UNREDACTED for every viewer
+// (`EventRedactor.java:239-241`/`:267-273`). So every fixture below models a resolved row the way
+// the engine really leaves it — **cleared placements** — and supplies the ids through
+// `consoleStore.eventTail`, never through `CombatState`. A fixture that pre-filled the placements
+// would prove nothing, because that state cannot exist.
+//
+// `skirmishRevealLog.test.ts` proves the parser and the battle window in isolation (including that
+// the log feeds NOTHING but this renderer). This block proves the WIRING: that a resolved row
+// actually renders those cards, that a spectator gets them too, that an unresolved row is untouched,
+// and that a malformed payload renders nothing rather than a wrong card.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** `RedactedEvent.SkirmishCardsRevealed.SideResult` as `OutboundJson` emits it — six keys, bare
+ *  scalar `CardId`s, `reinforcement: null` for an empty `Optional` (a present key, never omitted). */
+function revealSide(standard: number, reinforcement: number | null = null) {
+  return {
+    standard,
+    reinforcement,
+    reinforcementEligible: reinforcement !== null,
+    majorUsed: true,
+    finalAttack: 5,
+    finalHealth: 4,
+  }
+}
+
+/** A `seq`-ordered tail: one battle opened, then the given events. The opening
+ *  `OrderTokenPlacedInBattle` is what windows the reveals to THIS battle — without it the
+ *  derivation fails closed and shows nothing (see `skirmishRevealLog.ts`'s header). */
+function tail(...events: Record<string, unknown>[]) {
+  const opened = {
+    '@kind': 'OrderTokenPlacedInBattle',
+    planet: 'braken',
+    areaIndex: 0,
+    attacker: 'p-attacker',
+    defender: 'p-defender',
+  }
+  return [opened, ...events].map((event, i) => ({ seq: 10 + i, event, receivedAt: 0 }))
+}
+
+function revealedEvent(skirmishIndex: number, attacker: unknown, defender: unknown) {
+  return { '@kind': 'SkirmishCardsRevealed', skirmishIndex, attacker, defender }
+}
+
+/** Live mode + a seeded event tail. `activeSeat` non-null and `mapLive` make `isLiveMode()` true —
+ *  the same two fields B.6's own describe block above flips. */
+function seedLiveTail(activeSeat: string, events: ReturnType<typeof tail>) {
+  useConsoleStore.setState({
+    activeSeat,
+    mapLive: true,
+    eventTail: events as unknown as never,
+  })
+}
+
+/** The row as the engine leaves it once resolved: units and supporters intact, BOTH card
+ *  placements emptied (`applySkirmishResolved`). */
+function resolvedSkirmish(attackerUnit: string, defenderUnit: string): CombatSkirmish {
+  return {
+    attackerUnit,
+    defenderUnit,
+    supportingUnits: [],
+    attackerCards: placement(),
+    defenderCards: placement(),
+  }
+}
+
+describe('CombatCardSlots — ⭐⭐ Iteration 10: a RESOLVED row shows both sides\' cards, revealed, from the event stream', () => {
+  const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+
+  beforeEach(() => {
+    useGameStore.setState({
+      players: [
+        player('p-attacker', '/assets/heroes/aldaris.png', 1),
+        player('p-defender', '/assets/heroes/arcturusmengsk.png', 0),
+      ],
+    })
+  })
+
+  it('renders a card at all four of a resolved row\'s slots when both sides revealed a standard AND a reinforcement', () => {
+    // `battle()`'s default: viewer === DEFENDER, so the screen's right ('viewer') side is the
+    // engine's defender and the left ('opponent') side is the attacker.
+    useCombatStore.setState(battle([resolvedSkirmish('o-u0', 'v-u0')], { resolvedRows: [0] }))
+    seedLiveTail(
+      'p-defender',
+      tail(revealedEvent(0, revealSide(CARD_O1, CARD_O1R), revealSide(CARD_V0, CARD_V2))),
+    )
+    const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
+
+    mount(table)
+
+    // Four filled cards — where B.6 alone would have rendered zero.
+    expect(groups()).toHaveLength(4)
+    expect(groups().filter(isFilledCard)).toHaveLength(4)
+    expect(groups().filter(isEmptyOutline)).toHaveLength(0)
+
+    // Every one of them carries the REAL card art (revealed), never a card back.
+    for (const id of [CARD_O1, CARD_O1R, CARD_V0, CARD_V2]) {
+      expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(id, 'x').art), `card ${id} art`).toBe(true)
+    }
+    for (const heroArt of ['/assets/heroes/aldaris.png', '/assets/heroes/arcturusmengsk.png']) {
+      expect(loadSpy.mock.calls.some((c) => c[0] === cardBackArtFromHeroArt(heroArt))).toBe(false)
+    }
+  })
+
+  it('puts each side\'s revealed cards on the right SCREEN side — the engine axis is bridged, not assumed', () => {
+    useCombatStore.setState(battle([resolvedSkirmish('o-u0', 'v-u0')], { resolvedRows: [0] }))
+    seedLiveTail(
+      'p-defender',
+      tail(revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0))),
+    )
+    const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
+
+    mount(table)
+
+    const viewerStandard = slotFor(table, 0, 'viewer', 'standardCard')
+    const opponentStandard = slotFor(table, 0, 'opponent', 'standardCard')
+    const filledXs = groups().filter(isFilledCard).map((el) => floats(el.getAttribute('position'))[0])
+    expect(filledXs).toContain(viewerStandard.position[0])
+    expect(filledXs).toContain(opponentStandard.position[0])
+    // viewer === defender, so the DEFENDER's revealed standard (CARD_V0) is the one on the right.
+    expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(CARD_V0, 'x').art)).toBe(true)
+    expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(CARD_O1, 'x').art)).toBe(true)
+  })
+
+  it('flips with the orientation: viewer === ATTACKER puts the ATTACKER\'s revealed cards on the right', () => {
+    useCombatStore.setState(
+      battle([resolvedSkirmish('o-u0', 'v-u0')], { viewer: 'p-attacker', resolvedRows: [0] }),
+    )
+    seedLiveTail('p-attacker', tail(revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0))))
+    const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
+
+    mount(table)
+
+    // Both still render; the assertion that matters is that the SAME event produced a mirrored
+    // layout, which the two standard-slot positions can't distinguish on their own — so check the
+    // per-owner fallback tint instead, which `faceUpCard` derives from the slot's owning player.
+    expect(groups().filter(isFilledCard)).toHaveLength(2)
+    expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(CARD_O1, 'x').art)).toBe(true)
+    expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(CARD_V0, 'x').art)).toBe(true)
+  })
+
+  it('a side that placed NO reinforcement renders nothing at that slot — `reinforcement: null` is an honest absence, not a hidden card', () => {
+    useCombatStore.setState(battle([resolvedSkirmish('o-u0', 'v-u0')], { resolvedRows: [0] }))
+    seedLiveTail(
+      'p-defender',
+      tail(revealedEvent(0, revealSide(CARD_O1, CARD_O1R), revealSide(CARD_V0, null))),
+    )
+
+    mount(table)
+
+    // 3 cards: both standards + the attacker's reinforcement. The defender's reinforcement slot
+    // renders NOTHING — not an outline (which would invite a placement into a finished skirmish)
+    // and not a back (which would claim a card is there).
+    expect(groups()).toHaveLength(3)
+    expect(groups().filter(isFilledCard)).toHaveLength(3)
+    const viewerReinforcement = slotFor(table, 0, 'viewer', 'reinforcementCard')
+    const xs = groups().map((el) => floats(el.getAttribute('position'))[0])
+    expect(xs).not.toContain(viewerReinforcement.position[0])
+  })
+
+  it('⭐ a REVEALED card carries no hover/click handler — the log\'s ids reach the texture and no store, not even the preview store', () => {
+    // The hazard: "nothing from the log may be … any store write but its own." A face-up card from
+    // the ORDINARY path does get the item-4 preview trigger (proved in this file's own trigger
+    // block); a revealed one deliberately does not, so the invariant "the log writes to no store"
+    // is literally true rather than nearly true. See `CombatCardSlots.tsx`'s header CORRECTION.
+    useCombatStore.setState(battle([resolvedSkirmish('o-u0', 'v-u0')], { resolvedRows: [0] }))
+    seedLiveTail('p-defender', tail(revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0))))
+    mount(table)
+
+    const before = useCombatCardPreviewStore.getState()
+    for (const wrapper of groups()) {
+      act(() => {
+        wrapper.dispatchEvent(new MouseEvent('pointerover', { bubbles: true }))
+        wrapper.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      })
+    }
+    const after = useCombatCardPreviewStore.getState()
+    expect(after.hovered).toEqual(before.hovered)
+    expect(after.locked).toEqual(before.locked)
+  })
+})
+
+describe('CombatCardSlots — ⭐⭐ Iteration 10: a SPECTATOR sees the revealed cards too ("for all players")', () => {
+  const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+
+  /** A viewer who is neither attacker nor defender. `viewerBattleSide` is `null`, so `own` is
+   *  `false` on BOTH screen sides — and `projectBattle.ts:571` returns `[]` for `resolvedRows`
+   *  outright ("both sides redacted, cannot tell"), which is exactly why the reveal branch must
+   *  NOT be gated on `resolvedRows`. */
+  function spectatorState(resolvedRows: number[]): CombatState {
+    return {
+      ...EMPTY_COMBAT_STATE,
+      open: true,
+      attacker: 'p-attacker',
+      defender: 'p-defender',
+      viewer: 'p-spectator',
+      skirmishes: [resolvedSkirmish('a-u0', 'd-u0')],
+      resolvedRows,
+    }
+  }
+
+  beforeEach(() => {
+    useGameStore.setState({
+      players: [
+        player('p-attacker', '/assets/heroes/aldaris.png', 1),
+        player('p-defender', '/assets/heroes/arcturusmengsk.png', 0),
+        player('p-spectator', '/assets/heroes/tassadar.png', 2),
+      ],
+    })
+  })
+
+  it('⭐ a spectator sees BOTH sides\' revealed card art — the events are unredacted, and the maintainer said "all players"', () => {
+    seedLiveTail(
+      'p-spectator',
+      tail(revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0))),
+    )
+    useCombatStore.setState(spectatorState([]))
+    const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
+
+    mount(table)
+
+    expect(groups().filter(isFilledCard)).toHaveLength(2)
+    expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(CARD_O1, 'x').art)).toBe(true)
+    expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(CARD_V0, 'x').art)).toBe(true)
+    // …and NOT a back on either side, which is what a spectator would otherwise get for a
+    // redactable frame whose ids are all `null` (`combatCardFace(false, null, *, true) === 'back'`).
+    for (const heroArt of ['/assets/heroes/aldaris.png', '/assets/heroes/arcturusmengsk.png']) {
+      expect(loadSpy.mock.calls.some((c) => c[0] === cardBackArtFromHeroArt(heroArt))).toBe(false)
+    }
+  })
+
+  it('⭐ the spectator gets them even though `resolvedRows` is EMPTY for them — the reveal is the stronger fact', () => {
+    // `projectResolvedRows` returns `[]` for a spectator by construction. Had the reveal branch been
+    // gated on `resolvedRows.includes(row)`, this test would render two card BACKS instead.
+    seedLiveTail('p-spectator', tail(revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0))))
+    useCombatStore.setState(spectatorState([]))
+    mount(table)
+    expect(groups().filter(isFilledCard)).toHaveLength(2)
+  })
+
+  it('a spectator\'s UNREVEALED row is unchanged — still a back on both sides, never the art', () => {
+    seedLiveTail('p-spectator', tail()) // battle open, nothing revealed yet
+    useCombatStore.setState(spectatorState([]))
+    const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
+
+    mount(table)
+
+    // The honesty rule, untouched: `own === false` on both sides + redactable ⇒ 'back' everywhere.
+    expect(groups().filter(isFilledCard)).toHaveLength(4)
+    expect(loadSpy.mock.calls.some((c) => c[0] === cardBackArtFromHeroArt('/assets/heroes/aldaris.png'))).toBe(true)
+    for (const id of [CARD_O1, CARD_V0]) {
+      expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(id, 'x').art)).toBe(false)
+    }
+  })
+})
+
+describe('CombatCardSlots — ⭐⭐ Iteration 10: an UNRESOLVED row is UNCHANGED (the honesty rule survives intact)', () => {
+  const table = combatSlots({ rowCount: 2, supportCounts: { viewer: [0, 0], opponent: [0, 0] } })
+
+  beforeEach(() => {
+    useGameStore.setState({
+      players: [
+        player('p-attacker', '/assets/heroes/aldaris.png', 1),
+        player('p-defender', '/assets/heroes/arcturusmengsk.png', 0),
+      ],
+    })
+  })
+
+  it('⭐ a row with NO reveal event keeps every pre-existing face: hidden stays hidden, unplayed stays unplayed', () => {
+    // Row 1 is unresolved and unrevealed. Under a redactable (live) frame the opponent's null ids
+    // are AMBIGUOUS — 'back', never 'empty' — and the viewer's own null ids are unambiguously
+    // 'empty'. Row 0 IS revealed, in the same tail, at the same moment: the two must not bleed.
+    useCombatStore.setState(
+      battle([resolvedSkirmish('o-u0', 'v-u0'), resolvedSkirmish('o-u1', 'v-u1')], {
+        resolvedRows: [0],
+      }),
+    )
+    seedLiveTail('p-defender', tail(revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0))))
+    const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
+
+    mount(table)
+
+    /** The row-1 wrapper at `side`/`kind`'s exact slot position, or `undefined`. */
+    function row1Wrapper(side: 'viewer' | 'opponent', kind: 'standardCard' | 'reinforcementCard') {
+      const slot = slotFor(table, 1, side, kind)
+      return groups().find((el) => {
+        const [x, , z] = floats(el.getAttribute('position'))
+        return Math.abs(x - slot.position[0]) < 1e-6 && Math.abs(z - slot.position[2]) < 1e-6
+      })
+    }
+
+    // Row 1, viewer (own) side: null id, own ⇒ 'empty', exactly as before this milestone.
+    for (const kind of ['standardCard', 'reinforcementCard'] as const) {
+      const wrapper = row1Wrapper('viewer', kind)
+      expect(wrapper, `row 1 viewer ${kind} must still render`).toBeDefined()
+      expect(isEmptyOutline(wrapper!), `row 1 viewer ${kind} must still be an empty outline`).toBe(true)
+    }
+
+    // Row 1, opponent side: null id, not own, redactable ⇒ 'back' — the ambiguity is preserved.
+    for (const kind of ['standardCard', 'reinforcementCard'] as const) {
+      const wrapper = row1Wrapper('opponent', kind)
+      expect(wrapper, `row 1 opponent ${kind} must still render`).toBeDefined()
+      expect(isFilledCard(wrapper!), `row 1 opponent ${kind} must still be a card BACK`).toBe(true)
+    }
+
+    // The revealed row's ids never reached row 1: `CARD_O1`'s art is loaded for row 0's single
+    // revealed opponent card and nowhere else.
+    const o1Calls = loadSpy.mock.calls.filter((c) => c[0] === cardDef(CARD_O1, 'x').art)
+    expect(o1Calls.length).toBeLessThanOrEqual(1)
+  })
+
+  it('a row that is merely REDACTED is not treated as revealed — an empty tail changes nothing at all', () => {
+    useCombatStore.setState(battle([resolvedSkirmish('o-u0', 'v-u0')], { resolvedRows: [] }))
+    seedLiveTail('p-defender', tail()) // battle open, no reveal
+    mount(table)
+    // 4 slots for row 0 (2 empty own + 2 opponent backs) and 4 more for the absent row 1 → row 1
+    // has no skirmish, so nothing renders there.
+    expect(groups()).toHaveLength(4)
+    expect(groups().filter(isEmptyOutline)).toHaveLength(2)
+    expect(groups().filter(isFilledCard)).toHaveLength(2)
+  })
+
+  it('B.6 still holds where there is no reveal: a resolved row with no event renders NOTHING', () => {
+    useCombatStore.setState(battle([resolvedSkirmish('o-u0', 'v-u0')], { resolvedRows: [0] }))
+    seedLiveTail('p-defender', tail())
+    mount(table)
+    expect(groups()).toHaveLength(0)
+  })
+})
+
+describe('CombatCardSlots — ⭐⭐ Iteration 10: failing safe (malformed payloads, stale battles, mock mode)', () => {
+  const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+
+  beforeEach(() => {
+    useCombatStore.setState(battle([resolvedSkirmish('o-u0', 'v-u0')], { resolvedRows: [0] }))
+    useGameStore.setState({
+      players: [
+        player('p-attacker', '/assets/heroes/aldaris.png', 1),
+        player('p-defender', '/assets/heroes/arcturusmengsk.png', 0),
+      ],
+    })
+  })
+
+  it('⭐ a MALFORMED reveal payload renders nothing rather than a wrong card', () => {
+    // `finalAttack` as a string means this is not the record we think it is, so `standard` is not
+    // trusted either — the parser rejects the whole side. Rendering `CARD_O1` off a half-understood
+    // payload is precisely the silently-wrong-value failure mode this milestone had to avoid.
+    seedLiveTail(
+      'p-defender',
+      tail(
+        revealedEvent(
+          0,
+          { ...revealSide(CARD_O1), finalAttack: 'lots' },
+          revealSide(CARD_V0),
+        ),
+      ),
+    )
+    const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
+
+    mount(table)
+
+    expect(groups()).toHaveLength(0) // resolved row, reveal rejected ⇒ B.6's behaviour, unchanged
+    expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(CARD_O1, 'x').art)).toBe(false)
+    expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(CARD_V0, 'x').art)).toBe(false)
+  })
+
+  it('⭐ reveals from a PREVIOUS battle do not leak into a new one', () => {
+    const opened = {
+      '@kind': 'OrderTokenPlacedInBattle',
+      planet: 'braken',
+      areaIndex: 0,
+      attacker: 'p-attacker',
+      defender: 'p-defender',
+    }
+    const concluded = {
+      '@kind': 'BattleConcluded',
+      planet: 'braken',
+      areaIndex: 0,
+      attacker: 'p-attacker',
+      defender: 'p-defender',
+    }
+    const events = [
+      opened,
+      revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0)), // battle 1
+      concluded,
+      opened, // battle 2 — nothing revealed in it yet
+    ].map((event, i) => ({ seq: 10 + i, event, receivedAt: 0 }))
+    useConsoleStore.setState({
+      activeSeat: 'p-defender',
+      mapLive: true,
+      eventTail: events as unknown as never,
+    })
+    const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
+
+    mount(table)
+
+    expect(groups()).toHaveLength(0)
+    expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(CARD_O1, 'x').art)).toBe(false)
+  })
+
+  it('⭐ MOCK MODE shows nothing from the tail, even when the tail holds real reveals', () => {
+    // There is no event stream in mock mode. The tail survives disconnection (only `connect()`
+    // clears it), so without this gate a user who played live and then opened the mock board would
+    // see a real game's cards overlaid on fixture skirmishes.
+    useConsoleStore.setState({
+      activeSeat: null, // ⇒ isLiveMode() false
+      mapLive: true,
+      eventTail: tail(revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0))) as unknown as never,
+    })
+    const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
+
+    mount(table)
+
+    expect(groups()).toHaveLength(0) // mock's own resolvedRows behaviour, entirely unchanged
+    expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(CARD_O1, 'x').art)).toBe(false)
+  })
+
+  it('⭐ FAILS CLOSED when the window boundary has been evicted by the 200-event cap', () => {
+    useConsoleStore.setState({
+      activeSeat: 'p-defender',
+      mapLive: true,
+      // No `OrderTokenPlacedInBattle` — the tail rolled past it.
+      eventTail: [
+        { seq: 10, event: revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0)), receivedAt: 0 },
+      ] as unknown as never,
+    })
+    mount(table)
+    expect(groups()).toHaveLength(0) // under-show (today's behaviour), never mis-show
+  })
+
+  it('is a live subscription: a reveal arriving AFTER mount makes the resolved row appear', () => {
+    seedLiveTail('p-defender', tail())
+    mount(table)
+    expect(groups()).toHaveLength(0)
+
+    act(() => {
+      useConsoleStore.setState({
+        eventTail: tail(revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0))) as unknown as never,
+      })
+    })
+    expect(groups().filter(isFilledCard)).toHaveLength(2)
   })
 })

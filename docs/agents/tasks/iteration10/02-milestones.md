@@ -85,6 +85,36 @@ from that.
 is a log surface, never a board mutation. A stage-2 milestone that edits `combatCardFace.ts` has
 misread the whole architecture.
 
+> ### ⭐ CORRECTION (implemented — "resolved skirmish cards stay visible and revealed")
+>
+> **`combatCardFace.ts` was NOT edited, and that turned out to be the load-bearing detail rather
+> than a restriction to work around.** The maintainer's ask (*"when skirmishes are resolved, the
+> cards just disappear; they should stay and be revealed for all players"*) reaches the screen
+> through `CombatCardSlots.tsx` as a **new branch placed ahead of** `combatCardFace()`, never as a
+> change to it:
+>
+> - A row **with** a `SkirmishCardsRevealed` event in the current battle's window renders both
+>   sides' cards face-up from the **event's own ids**, for every viewer including a spectator.
+> - A row **without** one takes the pre-existing `combatCardFace()` path byte-identically, in both
+>   `redactable` regimes, on both sides — hidden cards stay hidden, unplayed slots stay unplayed.
+>
+> That split is exactly H14's line drawn in the renderer: a *revealed* card and a *hidden* card are
+> different facts, and the only thing that can promote one to the other is the server having said
+> so. The revealed `CardId` reaches `<CardMarker textureUrl>` and stops there — it is never written
+> into `CombatState`, never merged into a `CardPlacement`, never passed to `combatCardFace()`, and
+> (a deliberate, conservative call) not even into `combatCardPreviewStore`: a revealed card gets no
+> hover/click handler at all, the same treatment a card back already gets, so *"the log writes to no
+> store"* is literally true rather than nearly true.
+>
+> **H14 is pinned by a test, not by this paragraph.** `src/live/skirmishRevealLog.test.ts`'s
+> `describe('⚠⚠ THE GUARD …')` scans `src/**` at test time and asserts that the module has exactly
+> one non-test importer (`hud/combat/CombatCardSlots.tsx`), that no store / projection / gate /
+> gesture / command builder mentions it, that its own import list is a fixed allowlist which cannot
+> reach a writer, and that it contains no `setState`/`getState` at all. The named-file list includes
+> `combatCardFace.ts` itself, so the boundary this section draws in prose now fails a test if it is
+> crossed. **H21's mandatory `seq` sort is implemented and covered** by a deliberately out-of-order
+> fixture.
+
 ### F.3 Milestones and acceptance
 
 Doc 07 §3's style: one testable line each, asserted against behaviour, never against a literal.

@@ -492,6 +492,80 @@ drops it; **wire** = the data exists in the engine but the TypeScript mirror can
 > attribution guess. **[hypothesis, and it needs a test: that no two battles can be open
 > simultaneously is read off the frame-stack discipline, not off a stated invariant.]**
 
+> ### ⭐ CORRECTION (implemented — `src/live/skirmishRevealLog.ts`, the "resolved cards stay revealed" milestone)
+>
+> Every claim in rows 6/7/8 and 13/14 above was re-verified at file:line before implementation and
+> **all of them hold**, exactly as written:
+>
+> | Plan's claim | Verified | Verdict |
+> |---|---|---|
+> | Resolution empties both `CardPlacement`s | `BattleApplier.java:221-238`, the `CardPlacement.empty()` pair at `:233` | ✅ |
+> | `applySkirmishCardsRevealed` is `return state;` | `BattleApplier.java:203-207` | ✅ |
+> | `applyBattleOutcomeDetermined` is `return state;` | `BattleApplier.java:78-80` (the plan's row 8 cites `:75-80`, which includes the javadoc; `:78-80` is the method) | ✅ |
+> | The reveal is unredacted for every viewer | `EventRedactor.java:239-241`, and `toRedactedSideResult` at `:267-273` copies all six components without consulting `viewer` | ✅ |
+> | The payload's shape | `Event.java:1709-1710`/`:1725-1727`; `RedactedEvent.java:696-707` | ✅ |
+>
+> **Row 13's decision was taken as written** — a narrow, total, validating parser in this repo,
+> `../ui-console` untouched. `parseRevealedSide`/`parseSkirmishCardsRevealed` are all-or-nothing
+> over all six `SideResult` components, not just the two card ids the renderer reads: a wrong-typed
+> `finalAttack` rejects the whole side, because if one component is not what the record declares,
+> `standard` cannot be trusted either. No `??` and no truthiness test anywhere — a genuine
+> `finalAttack: 0` or `CardId(0)` is an ordinary value and must parse.
+>
+> **Row 14's windowing rule is CORRECTED in one respect: the window must NOT be closed at
+> `BattleConcluded`.** The plan says *"the `seq` window from the most recent matching
+> `OrderTokenPlacedInBattle` **up to the matching `BattleConcluded`**."* Two things are wrong with
+> the closing bound:
+>
+> 1. **It is harmful.** The terminal-latch work keeps `<CombatViewport>` mounted *after* the battle
+>    concludes (before it, resolving the last skirmish cascaded steps 7→8→9→conclude inside one
+>    command response and the viewport vanished instantly). A window that ends at `BattleConcluded`
+>    blanks every card in the one view the latch exists to give the player time to read.
+> 2. **It is unnecessary.** A new battle always opens with its own `OrderTokenPlacedInBattle`,
+>    strictly newer than the previous battle's. Scanning backwards for the *most recent* one already
+>    excludes the previous battle's reveals the instant the next battle starts. The single opening
+>    boundary is both sufficient and strictly better; `BattleConcluded` is not read at all.
+>
+> **Row 14's `[hypothesis, needs a test]` is discharged, and by a stronger route than "no two
+> battles are open at once."** The property the window actually needs is that a bare `skirmishIndex`
+> keeps meaning the same row for the whole window. It does: `SkirmishUnpaired` is the only event
+> that renumbers rows (`applySkirmishUnpaired`, `BattleApplier.java:111-113`, `skirmishes().minus`),
+> and `BattleDecider` refuses it outside `BattleStep.ESTABLISH_SKIRMISHES` (`:670-673`, Step 4) —
+> strictly before Step 7 emits any reveal. `SkirmishPaired` only appends (`:103-106`), so it never
+> shifts an existing index either. That is a stated engine invariant, not a stack-discipline
+> inference.
+>
+> **Two failure modes the plan did not name, both resolved by failing closed:**
+>
+> - `eventTail` is capped at 200 (`consoleStore.ts:53`). A long battle can evict its own opening
+>   boundary. **No boundary ⇒ no reveals**, never "whatever is lying around": under-showing is
+>   invisible (it is today's behaviour), mis-showing is the leak the acceptance criteria forbid.
+> - `appendEvent`'s monotonic guard (`consoleStore.ts:247-248`) can drop a reveal outright when two
+>   seats' SSE streams interleave. That degrades to "this row shows no card" — never to a wrong
+>   card. Pre-existing; the console narration has the same exposure.
+>
+> **On `eventTail` not being per-seat** (`resetView` deliberately leaves it alone,
+> `consoleStore.ts:177-184`): for most event kinds the cross-seat accumulation would be a hazard,
+> because a redacted event says different things to different viewers. `SkirmishCardsRevealed` is
+> the one class for which it is *provably* harmless — `EventRedactor.java:239-241` never consults
+> `viewer`, so every seat's stream carries byte-identical payloads and there is no "whose copy is
+> this" question to get wrong. A seat switch mid-battle correctly keeps the reveals already
+> accumulated.
+
+> ### ⚠ CORRECTION (same milestone) — the reveal must NOT be gated on `resolvedRows`
+>
+> The obvious wiring — *"a row in `resolvedRows` renders its revealed cards"* — is wrong, and wrong
+> in exactly the direction the maintainer's *"revealed for all players"* was about.
+> `resolvedRows` is **derived client-side** (`live/projection/projectBattle.ts:570-586`) and its
+> very first line returns `[]` for a **spectator**: *"spectator — both sides redacted, cannot tell."*
+> Gating on it would have shown the revealed cards to the two participants and denied them to
+> precisely the non-participants who have no other way to ever see those cards.
+>
+> The implemented trigger is the **presence of a `SkirmishCardsRevealed` event for the row in the
+> current battle's window**, checked *before* the `resolvedRows` gate. This is also the honest
+> ordering: the event is the server telling every viewer what the cards were, which is a strictly
+> stronger fact than a client-side derivation of whether the row looks resolved.
+
 **Not a gap, and worth saying so explicitly:** the event tail is already retained, ordered and
 reachable. `sessionWiring.ts:88-89` appends every event to `consoleStore.eventTail`
 (`consoleStore.ts:102`), capped at 200 (`:53`), seq-deduped and monotonic (`:245-253`),

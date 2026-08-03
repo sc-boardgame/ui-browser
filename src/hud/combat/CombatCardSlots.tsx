@@ -224,6 +224,53 @@
  * BEFORE `combatCardFace` is ever consulted, the same "degrade before deciding a face" shape
  * `CombatSkirmishClickTargets.tsx`'s own `resolvedRows.includes(row)` gate already uses for the click
  * target.
+ *
+ * ## ⭐⭐ CORRECTION (Iteration 10 — maintainer: *"when skirmishes are resolved, the cards just
+ * ## disappear; they should stay and be revealed for all players"*) — read with the honesty rule
+ *
+ * B.6's "a resolved row renders nothing" was the honest answer available at the time, and it is still
+ * the honest answer **from the `CombatState` alone**: `BattleApplier.applySkirmishResolved`
+ * (`rulesEngine/.../BattleApplier.java:221-238`, esp. `:233`) installs `CardPlacement.empty()` on
+ * BOTH sides in the same fold, so the ids genuinely leave the game state and no `PlayerView` ever
+ * carries them again. Nothing was being hidden — there was nothing left to show.
+ *
+ * The ids do survive, on the **event stream**: `RedactedEvent.SkirmishCardsRevealed(skirmishIndex,
+ * SideResult attacker, SideResult defender)`, **unredacted for every viewer**
+ * (`EventRedactor.java:239-241`/`:267-273` — *"`BTL-BG-150`: … is public to every viewer"*). So this
+ * file now takes a SECOND, strictly read-only input: `useCurrentBattleSkirmishReveals()`
+ * (`live/skirmishRevealLog.ts`), a pure derivation over `consoleStore.eventTail`, windowed to the
+ * battle currently on screen. A row with a reveal renders **both sides' revealed cards, face-up, for
+ * every viewer including a spectator** — which is what the maintainer asked for and what the engine's
+ * own redaction policy already intends.
+ *
+ * ⚠⚠ **The log is a DISPLAY path and nothing else.** Per the plan's hazard: *"nothing from the log
+ * may be an input to a gesture, a gate, a projection, or any store write but its own — specifically,
+ * never write a revealed `CardId` back into `CombatState` to 'make the board show it.'"* So the
+ * revealed id reaches exactly one place: `<CardMarker textureUrl>`. It is never written to
+ * `combatStore`, never merged into `placement`, never passed to `combatCardFace()`, and — a
+ * deliberate, conservative call — **not even into `combatCardPreviewStore`**: a revealed card gets no
+ * `onPointerOver`/`onPointerOut`/`onClick` at all, the same "no handler at all, not a disabled one"
+ * treatment a card back gets, so that the invariant *"the log writes to no store"* is literally true
+ * rather than nearly true. `skirmishRevealLog.test.ts`'s guard block pins the whole restriction by
+ * scanning `src/**`.
+ *
+ * ⚠ **Why this does not weaken the honesty rule.** A *revealed* card and a *hidden* card are
+ * different facts, and the reveal branch is reached only when the SERVER SAID SO — the branch's
+ * trigger is the presence of a `SkirmishCardsRevealed` event for this row, never an inference from a
+ * `null` id, a `faceUp` flag, or a `resolvedRows` entry. A row with no such event takes the
+ * pre-existing `combatCardFace()` path **byte-identically**, in both regimes, on both sides,
+ * including every unplayed and every redacted slot: this milestone adds a branch, it does not
+ * re-tune the old one. And the reveal branch cannot unhide a merely-unplayed card either — a side
+ * that placed no reinforcement carries `reinforcement: null` in the event itself, and that slot
+ * renders nothing.
+ *
+ * ⚠ **Ordering.** The reveal check runs BEFORE the `resolvedRows` gate, deliberately. `resolvedRows`
+ * is DERIVED client-side (`live/projection/projectBattle.ts:570-586`) and returns `[]` outright for a
+ * spectator (*"both sides redacted, cannot tell"*), so gating the reveal on it would have shown the
+ * revealed cards to participants and denied them to the very spectators the maintainer's "all
+ * players" names. The reveal is the stronger fact and wins. In **mock mode** the hook returns an
+ * empty map by construction (no event stream — see `skirmishRevealLog.ts`'s header), so every
+ * pre-existing mock path, `resolvedRows` included, is untouched.
  */
 import { useEffect, useMemo } from 'react'
 import type { ThreeEvent } from '@react-three/fiber'
@@ -241,11 +288,16 @@ import { CARD_LOCAL_HALF, CARD_PLANE_LIFT, cardSpin } from './combatCardGeometry
 // [Iteration 9, B.6 — doc 02 §D.2] `redactable` is sourced from `useIsLiveMode()`, not
 // `COMBAT_HOTSEAT` — see this file's header CORRECTION.
 import { useIsLiveMode } from '../../live/liveReact'
+// [Iteration 10] The revealed-card display path — READ ONLY, renderer-only. See this file's header
+// CORRECTION and `skirmishRevealLog.ts`'s own header for the hazard this import sits under.
+import { useCurrentBattleSkirmishReveals } from '../../live/skirmishRevealLog'
+import type { SkirmishReveal } from '../../live/skirmishRevealLog'
 import type {
   CombatBattleSide,
   CombatCardPlacement,
   CombatSide,
   CombatSkirmish,
+  CombatSlot,
   CombatSlotTable,
 } from './combatTypes'
 
@@ -383,6 +435,30 @@ function cardsBySide(
 }
 
 /**
+ * [Iteration 10] Which REVEALED card id belongs in one slot — the same engine-axis-to-screen-axis
+ * bridge `cardsBySide` above applies to a `CombatSkirmish`, applied to a `SkirmishReveal` from the
+ * event log instead (its `attacker`/`defender` are on the ENGINE axis, exactly as the wire's are).
+ *
+ * `null` means *"this side placed no reinforcement"* — an honest absence carried by the event
+ * itself (`RedactedEvent.SkirmishCardsRevealed.SideResult.reinforcement` is an `Optional<CardId>`),
+ * not an inference from a redacted `null`. `standard` is never `null`: `BTL-BG-100` requires one in
+ * every skirmish that reaches resolution, and the wire component is a bare `CardId`.
+ */
+function revealedCardId(
+  reveal: SkirmishReveal,
+  rightBattleSide: CombatBattleSide,
+  side: CombatSide,
+  kind: 'standardCard' | 'reinforcementCard',
+): CardId | null {
+  const bySide =
+    rightBattleSide === 'ATTACKER'
+      ? { viewer: reveal.attacker, opponent: reveal.defender }
+      : { viewer: reveal.defender, opponent: reveal.attacker }
+  const result = bySide[side]
+  return kind === 'standardCard' ? result.standard : result.reinforcement
+}
+
+/**
  * The H8 fix, in one place: an OUTER `<group>` carries `slot.position` (lifted by
  * `CARD_PLANE_LIFT`, item 6) and the in-plane `cardSpin(side)` rotation; `<CardMarker>` itself
  * receives NEITHER `position` NOR `rotationY` — both are this wrapper's job now. `onPointerOver`/
@@ -432,6 +508,10 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
   // [Iteration 9, B.6] `redactable`'s source — see this file's header CORRECTION. A reactive
   // subscription (not a plain function call): a mode change must re-render this component.
   const live = useIsLiveMode()
+  // [Iteration 10] The revealed-card display path. READ ONLY: this map's ids reach `<CardMarker
+  // textureUrl>` and nothing else — never `combatStore`, never `placement`, never
+  // `combatCardFace()`, never `combatCardPreviewStore`. See this file's header CORRECTION.
+  const reveals = useCurrentBattleSkirmishReveals()
   // CORRECTION (spectators): resolved through `playerIdForSide`, not a raw `s.viewer` read — see
   // this file's header CORRECTION. Identical value to before for every participant.
   const viewerId = useCombatStore((s) => playerIdForSide(s, 'viewer'))
@@ -450,17 +530,78 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
     [players],
   )
 
+  // [Iteration 10] The predicate is a TYPE predicate now (it was a plain boolean) so `slot.kind` is
+  // narrowed to the two card kinds for the rest of this component — `revealedCardId` below picks a
+  // `SideResult` component from it and must not be handed a `'frontline'`. Purely a typing change:
+  // the runtime filter is character-for-character the same test it always was.
   const cardSlots = useMemo(
     () =>
-      table.slots.filter((slot) => slot.kind === 'standardCard' || slot.kind === 'reinforcementCard'),
+      table.slots.filter(
+        (slot): slot is CombatSlot & { kind: 'standardCard' | 'reinforcementCard' } =>
+          slot.kind === 'standardCard' || slot.kind === 'reinforcementCard',
+      ),
     [table],
   )
+
+  /** A face-up card at `slot`, with the owning player's colour as `<CardMarker>`'s degrade tint.
+   *  `interactive` is the item-4 preview trigger: `true` for a card the viewer placed/can see
+   *  through the ordinary `combatCardFace()` path, `false` for a REVEALED card (whose id came from
+   *  the event log and must therefore reach no store at all — this file's header CORRECTION). */
+  function faceUpCard(
+    slot: (typeof cardSlots)[number],
+    id: CardId,
+    interactive: boolean,
+  ) {
+    const ownerId = slot.side === 'viewer' ? viewerId : opponentId
+    const ownerPlayer = playerById.get(ownerId)
+    const art = catalogCards[id]?.art ?? null
+    const fallbackColor = ownerPlayer
+      ? playerColor(ownerPlayer.colorIndex)
+      : COMBAT_CARD_NEUTRAL_FALLBACK
+    return (
+      <CardSlotMarker
+        key={slot.id}
+        position={slot.position}
+        side={slot.side}
+        textureUrl={art}
+        fallbackColor={fallbackColor}
+        // Sized from the SAME `CARD_LOCAL_HALF` `EmptyCardOutline` builds its own local rectangle
+        // from (post-G.2 live-review fix; see this file's header CORRECTION). `slot.half[0] * 2` is
+        // NOT the right quantity here any more: after `combatSceneLayout.ts`'s footprint fix,
+        // `slot.half` is the card's POST-rotation WORLD extent, not the LOCAL width `CardMarker`
+        // needs before the outer `cardSpin` wrapper rotates it into place.
+        width={CARD_LOCAL_HALF[0] * 2}
+        onPointerOver={interactive ? () => setHovered(slot.side, id) : undefined}
+        onPointerOut={interactive ? () => setHovered(slot.side, null) : undefined}
+        onClick={interactive ? () => toggleLocked(slot.side, id) : undefined}
+      />
+    )
+  }
 
   return (
     <>
       {cardSlots.map((slot) => {
         const skirmish = skirmishes[slot.row]
         if (!skirmish) return null
+
+        // [Iteration 10] ⭐⭐ THE REVEAL BRANCH — see this file's header CORRECTION.
+        //
+        // The trigger is the PRESENCE of a `SkirmishCardsRevealed` event for this row in the
+        // current battle's window — the server telling every viewer what these cards were — never
+        // an inference from a `null` id, a `faceUp` flag or a `resolvedRows` entry. It runs FIRST,
+        // ahead of the `resolvedRows` gate, because `resolvedRows` is derived client-side and is
+        // empty for a spectator by construction (`projectBattle.ts:571`), and the maintainer asked
+        // for "all players". A row with no reveal falls straight through to the pre-existing
+        // `combatCardFace()` path, byte-identically.
+        const reveal = reveals.get(slot.row)
+        if (reveal) {
+          const revealedId = revealedCardId(reveal, rightBattleSide, slot.side, slot.kind)
+          // A side that placed no reinforcement: the event says so itself. Nothing to draw — an
+          // outline here would invite a placement into a skirmish that is over.
+          if (revealedId === null) return null
+          return faceUpCard(slot, revealedId, false)
+        }
+
         // [Iteration 9, B.6] A resolved row has no cards to place any more, on either side — see
         // this file's header CORRECTION. Checked BEFORE `combatCardFace` so a resolved row's slots
         // never render an empty outline or a stale-looking back.
@@ -483,17 +624,9 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
           return <EmptyCardOutline key={slot.id} position={slot.position} side={slot.side} />
         }
 
-        const ownerId = slot.side === 'viewer' ? viewerId : opponentId
-        const ownerPlayer = playerById.get(ownerId)
-
-        // Sized from the SAME `CARD_LOCAL_HALF` the outline above builds its own local rectangle
-        // from (post-G.2 live-review fix; see this file's header CORRECTION). `slot.half[0] * 2` is
-        // NOT the right quantity here any more: after `combatSceneLayout.ts`'s footprint fix,
-        // `slot.half` is the card's POST-rotation WORLD extent, not the LOCAL width `CardMarker`
-        // needs before the outer `cardSpin` wrapper rotates it into place.
-        const width = CARD_LOCAL_HALF[0] * 2
-
         if (face === 'back') {
+          const ownerId = slot.side === 'viewer' ? viewerId : opponentId
+          const ownerPlayer = playerById.get(ownerId)
           // A card back has no identity to show — no onPointerOver/onPointerOut/onClick at all (item
           // 4's trigger half is face-up cards only, see this file's header).
           return (
@@ -503,29 +636,16 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
               side={slot.side}
               textureUrl={cardBackArtFromHeroArt(ownerPlayer?.heroArt)}
               fallbackColor={COMBAT_CARD_NEUTRAL_FALLBACK}
-              width={width}
+              // See `faceUpCard`'s own `width` comment — the same `CARD_LOCAL_HALF`-derived
+              // quantity, so a back, a face and an outline are provably the same size.
+              width={CARD_LOCAL_HALF[0] * 2}
             />
           )
         }
 
         // face === 'faceUp' — combatCardFace only ever returns this when `slotCardId` resolves.
         if (slotCardId === null) return null // unreachable per combatCardFace's own contract
-        const art = catalogCards[slotCardId]?.art ?? null
-        const fallbackColor = ownerPlayer ? playerColor(ownerPlayer.colorIndex) : COMBAT_CARD_NEUTRAL_FALLBACK
-        const previewId: CardId = slotCardId
-        return (
-          <CardSlotMarker
-            key={slot.id}
-            position={slot.position}
-            side={slot.side}
-            textureUrl={art}
-            fallbackColor={fallbackColor}
-            width={width}
-            onPointerOver={() => setHovered(slot.side, previewId)}
-            onPointerOut={() => setHovered(slot.side, null)}
-            onClick={() => toggleLocked(slot.side, previewId)}
-          />
-        )
+        return faceUpCard(slot, slotCardId, true)
       })}
     </>
   )
