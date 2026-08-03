@@ -48,12 +48,12 @@
  * Part one's header called the unconditional mount *"consistency"* rather than necessity — the debug
  * button needed nothing observed. **That is no longer true.** This component mounts
  * `useCombatLifecycle()` (`live/liveReact.ts`, A.4), the observer that opens the viewport when the
- * server pushes a frame whose top entry is a `BattleFrame`, reseeds it on every subsequent frame,
- * and closes it when the battle concludes. **That hook must run while `open === false`** — an
- * observer mounted behind the state it observes can never observe it, which is exactly doc 08 §8's
- * crash class one level up. So the hook is called BEFORE this component's `if (!open) return null`,
- * unconditionally, on every render, and `CombatViewport.test.tsx` asserts a closed store is opened
- * by a frame rather than merely asserting the open path works.
+ * server pushes a frame whose top entry is a `BattleFrame` and reseeds it on every subsequent frame.
+ * **That hook must run while `open === false`** — an observer mounted behind the state it observes
+ * can never observe it, which is exactly doc 08 §8's crash class one level up. So the hook is called
+ * BEFORE this component's `if (!open) return null`, unconditionally, on every render, and
+ * `CombatViewport.test.tsx` asserts a closed store is opened by a frame rather than merely asserting
+ * the open path works.
  *
  * **Do not move `useCombatLifecycle()` below the early return, and do not gate this component's
  * mount in `HudOverlay.tsx`.** Either change compiles, passes every geometry test, and makes the
@@ -61,6 +61,21 @@
  *
  * The hook is a no-op outside live mode (it never calls `openCombat` there), so the mock/debug path
  * and the byte-identical-closed-DOM guarantee are both unchanged.
+ *
+ * ## ⚠⚠⚠ The terminal latch (this task) — the battle concluding no longer CLOSES the viewport
+ *
+ * `useCombatLifecycle()` used to close the viewport the instant a reseed carried no open
+ * `BattleFrame` — which, because the engine can auto-transition a battle all the way through its
+ * last three steps and straight to conclusion inside ONE command response (see that hook's own
+ * CORRECTION for the full citation), meant a player who clicked to resolve their FINAL skirmish saw
+ * the combat window vanish instantly, showing them nothing. It no longer closes on its own: it now
+ * also returns `concluded: boolean` — `true` once a battle this hook was showing has left the wire,
+ * `false` again the moment a fresh `BattleFrame` lands. This component reads that return value (see
+ * `const concluded = useCombatLifecycle()` below) and renders a small, honest "battle concluded"
+ * indication over the LAST state the store held — never a fabricated outcome; see the render body's
+ * own comment for why nothing more than that indication is shown. Dismissing (Escape / the × button)
+ * is unchanged — it still just calls `combatStore.close()` — and this hook never re-opens on its
+ * own, so a dismissed, concluded battle stays dismissed.
  *
  * **Z-index:** `Modal` portals into the shared `z-hud-pop` layer; the viewport uses
  * `--z-pop-raised` (applied via the `hud-combat-modal` class in `CombatViewport.css`, since `Modal`
@@ -122,7 +137,11 @@ export function CombatViewport() {
   // ⚠ FIRST, and above the `if (!open) return null` below: the live observer that OPENS this
   // viewport. It has to run while the store is closed — that is the entire point of mounting this
   // component unconditionally (see the header). A no-op in mock mode.
-  useCombatLifecycle()
+  //
+  // `concluded` is the terminal-latch signal (see the header's own CORRECTION): `true` once a
+  // battle this hook was showing has left the wire, `false` in mock mode always (the hook never
+  // sets it there) and `false` again the instant a fresh battle's frame lands.
+  const concluded = useCombatLifecycle()
 
   // Whole-store subscription (no selector): this component's OWN job is to react to any battle
   // change and re-derive the geometry, so unlike `selectStaging`/`selectHand` (H3, doc 08 §5.1)
@@ -168,6 +187,36 @@ export function CombatViewport() {
           <CombatScene table={table} distance={distance} />
           <CombatChrome panLimit={panLimit} />
         </CombatDragProvider>
+        {concluded && (
+          // The terminal latch's one visible consequence: an honest, modest statement that the
+          // battle has ended and everything below is its LAST held position — never a result. The
+          // real outcome (`BattleOutcome`, revealed cards, final attack/health) lives only on the
+          // event stream and is not available to project here (see `useCombatLifecycle`'s own
+          // CORRECTION) — showing one would be fabricating it, which this deliberately does not do.
+          // Styled inline rather than via `CombatViewport.css`: this task's owned-files list does
+          // not include that stylesheet, and a two-line banner does not need a shared class to earn
+          // its keep. `pointer-events: none` so it never steals the × button / Escape dismiss path.
+          <div
+            className="hud-combat__concluded-banner"
+            role="status"
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              zIndex: 5,
+              padding: '10px 16px',
+              textAlign: 'center',
+              background: 'rgba(12, 12, 16, 0.85)',
+              color: '#fff',
+              fontSize: '0.85rem',
+              letterSpacing: '0.02em',
+              pointerEvents: 'none',
+            }}
+          >
+            Battle concluded — showing the final position.
+          </div>
+        )}
       </div>
     </Modal>
   )

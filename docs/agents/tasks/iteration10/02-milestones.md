@@ -124,6 +124,29 @@ Doc 07 §3's style: one testable line each, asserted against behaviour, never ag
 | **T.3** | Mount | `CombatChrome` renders `CombatResolutionLog` and is otherwise byte-identical (snapshot); band heights are unchanged (**H7** — the log floats, it is not a sixth band). |
 | **V.1** | Captured event bursts | A real server's event burst for one full skirmish resolution, one splash resolution and one battle conclusion are committed as JSON and `projectBattleLog` runs over each in a test. **Captured from both seats for the resolution burst** — that pair is what proves the reveal is genuinely unredacted and the placements genuinely are not. |
 
+> ### ⚠⚠⚠ CORRECTION — T.1/T.2's two files already carry an interim fix; read doc 01 §D.3's CORRECTION first
+>
+> `src/live/liveReact.ts` (`useCombatLifecycle`) and `src/hud/combat/CombatViewport.tsx` — the two
+> files this table gives to **T.1**/**T.2** — were **not untouched** when stage 2 begins. An urgent,
+> narrower fix for D.2 point 1's crash (the viewport closing on the frame's own disappearance, which
+> is a live-blocking defect, not a polish item) shipped ahead of stage 2 for exactly the reason F.1
+> gives for staging this work at all — *"a battle that stalls with no explanation is not [a playable
+> game]"*, and neither is one whose window vanishes on the player's own final click. Doc 01 §D.3's
+> CORRECTION has the full account; the short version for THIS table:
+>
+> - `useCombatLifecycle` now returns `concluded: boolean`, a hook-local `useState` (not
+>   `combatTerminalStore` — that file does not exist until **T.1** creates it), and no longer calls
+>   `close()` when a frame disappears.
+> - `CombatViewport` reads that return value and renders one small inline-styled banner — no outcome
+>   content, honouring D.1's honesty rule with the narrowest possible means.
+>
+> **T.1/T.2 are not additive on top of this.** They REPLACE it: when `combatTerminalStore` lands,
+> delete `useCombatLifecycle`'s `concluded` state and `CombatViewport`'s banner block in the same
+> change that wires the store in, so there is exactly one "is the battle over" signal, not two that
+> can disagree (in particular, the interim `concluded` flag has no disconnect/trimmed-tail check —
+> it latches on ANY open→no-frame transition, which is narrower-but-safe for now and precisely what
+> **T.1**'s log-window acceptance line above must correct).
+
 ### F.4 The retreat handoff — the one architectural decision stage 1 must make
 
 **The problem, measured.** A retreat is reached through the **map**:

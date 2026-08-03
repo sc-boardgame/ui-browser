@@ -100,6 +100,35 @@ const VIEWPORT_DRIVEN: ReadonlySet<string> = new Set([...])
 export function undrivenBattleCommands(legal: readonly Command[]): string[]
 ```
 
+> ### ⚠ CORRECTION (as built, S.2/S.3/S.4) — three things about this sketch are different in the code
+>
+> **1 — it lives in `live/commandBridge.ts`, not in a new `live/battleAffordances.ts`.** The
+> milestone that shipped it owned `commandBridge.ts` (append-only) and not a new file, and
+> `commandBridge.ts` is already *the* pure, `legal`-reading module in this repo, with the matcher
+> discipline and the `toBe`-referential-identity test convention this allowlist wants to inherit. The
+> two exports are `VIEWPORT_DRIVEN_BATTLE_COMMANDS` / `CONSOLE_ONLY_BATTLE_COMMANDS` and
+> `undrivenBattleCommands`, in that file's own headed S.2/S.4 section. §F.2's stage-1 ownership row
+> for `battleAffordances.ts` therefore names a file that does not exist — see doc 02's own
+> CORRECTION.
+>
+> **2 — the return type is not `string[]`.** It is `UndrivenBattleCommand[]` —
+> `{ type, label, where }` — because **`Retreat` must not point at the console.** `commandsArea.ts:231`
+> excludes it with the reason *"BattleFrame — has its own map gesture instead"*, and that gesture is a
+> unit drag on the map (`liveGestures.ts:323`); a banner that told the player to open the console for
+> a retreat would send him to a surface that cannot pick the destination at all (§F.4 argues exactly
+> this about `RetreatPicker`). `where` has two values, `'console'` and `'map'`, and a test asserts
+> `Retreat` is the only `'map'` row.
+>
+> **3 — the drift alarm has a RUNTIME half as well as a compile-time one.** Compile-time:
+> `commandBridge.test.ts` asserts `VIEWPORT_DRIVEN ∪ CONSOLE_ONLY` **equals** the set of
+> `commandsArea.ts` exclusions whose reason starts with `BattleFrame` (25 types, derived from that
+> file rather than re-listed, so the two tables cannot silently disagree — and `commandsArea.ts` has
+> its own alarm against `ALL_COMMAND_TYPES`, making it a two-link chain). Runtime: a command type in
+> `legal` that **neither** `commandsArea.ts` table has ever seen is reported in the banner **by its
+> bare type name**, rather than being skipped. Without that fourth arm the function would have to
+> choose between reporting every ordinary non-battle command (`PassMobilizeStep`, `DeclineEventCards`,
+> …) and silently swallowing an unknown one; it does neither.
+
 - It reads `legal`, which the server computed. It never asks *"is X legal"*; it asks *"of the things
   the server already said are legal, which do I have no button for."* That is a set difference over
   server output — the same operation `commandsArea.ts:218-242`'s `EXCLUDED_COMMAND_TYPES` already
@@ -220,6 +249,33 @@ the draws, whose own tail emits `BattleStepAdvanced(ESTABLISH_SKIRMISHES)` (`:47
 > This is the third consecutive planning pass in which reading the Java contradicted the prose —
 > iteration 8 found the `faceUp` mirror wrong, iteration 9 found `resolvedRows` needed a step gate,
 > and this is iteration 10's. The prose here is the *engine's own*, which is why nobody caught it.
+
+> ### ✔ RE-MEASURED (S.3/S.4, against `rulesEngine` HEAD before writing a line of it) — §A.7 holds,
+> ### with two refinements
+>
+> Every claim above was re-checked at file:line, and all of them stand:
+> `battleInitEvents`'s tail (`BattleDecider.java:99-112`), `closeStartOfBattleTurn`'s attacker→
+> defender→draw fork (`:394-405`, the `BattleSideAwaited(DEFENDER)` on `:398` and the
+> `BattleStepAdvanced(DRAW_COMBAT_CARDS)` + draws on `:401-404`), `autoTransition`'s three arms
+> (`:506-517`), and `legalPassStartOfBattleAbilities` (`LegalCommandGenerator.java:1011`, wired
+> `:133`, gated on `openAwaitedBattleFrame`). Two refinements:
+>
+> **(a) The grep returns three lines, not one — but exactly one CALL.** `grep -rn
+> drawCombatCardsForBattle src/main/java` matches `BattleDecider.java:403` (the one call, inside
+> `closeStartOfBattleTurn`), `BattleDecider.java:454` (the declaration), and two unrelated Javadoc
+> references in `EventCardEffect.java:27,35`. The conclusion is unchanged and now unambiguous:
+> `battleInitEvents` does not call it, and there is no auto-skip.
+>
+> **(b) The order is fixed, and the client needs no rule to respect it.**
+> `decidePassStartOfBattleAbilities` (`:236-246`) is nothing but a `currentAwaitedStep(…,
+> START_OF_BATTLE_ABILITIES, BTL_BG_030)` guard, and that guard refuses any player who is not
+> `frame.awaiting()`'s side (`:2637-2639`, `Rejection.NotYourTurn`). So **attacker first, then
+> defender, never both at once** — and since `legalPassStartOfBattleAbilities` offers the command
+> only to the awaited seat, the viewport's whole implementation of that sequencing is *"is there a
+> `PassStartOfBattleAbilities` in my `legal`"*. Nothing client-side asks whose turn it is. The bar
+> names the awaited side from `BattleFrame.awaiting`, which is **fresh at this step** — both
+> emissions that set it (`:110`, `:398`) are on step 2's own path, unlike the two steps
+> `state/combatModel.ts`'s header warns is stale.
 
 **Consequence for the viewport, today:** it opens (iteration 9 E.1: open when the top frame is a
 `BattleFrame`) at `START_OF_BATTLE_ABILITIES`. `actingBattleSide` returns `null` for that step
@@ -480,6 +536,45 @@ the instant the frame does — i.e. **while the terminal state is still up**. Th
 behaviour for the marker (the battle really is over) and it is worth stating so nobody "fixes" the
 apparent inconsistency by latching the marker too. **H-N3**'s reasoning applies unchanged: `open` is
 a UI-visibility fact, presence is a data fact.
+
+> ### ⚠⚠⚠ CORRECTION — an urgent interim fix for D.2 point 1 shipped ahead of T.1/T.2
+>
+> This plan (correctly) scoped the terminal latch as stage-2 work: a new `combatTerminalStore.ts`
+> (T.1) reading `BattleOutcomeDetermined` + `BattleConcluded` out of the closing `seq` window, so a
+> genuine conclusion can be told apart from a disconnect/trimmed tail before latching. That is still
+> the right end state and is **not** what shipped here.
+>
+> What shipped is a narrower, urgent fix for exactly D.2 point 1's crash — *"the viewport closes
+> before anything about the result has been on screen"* — because that is a live-blocking defect
+> (a player's own final resolve click made the window vanish), not a "show the outcome nicely"
+> nicety, and stage 2's 10-milestone build had not landed. The fix lives entirely in
+> `useCombatLifecycle` (`liveReact.ts`) and `CombatViewport.tsx` — **no new store, no event-log
+> read**:
+>
+> - `useCombatLifecycle` now returns `concluded: boolean` (a hook-local `useState`, not a store
+>   field — `combatTerminalStore.ts` does not exist yet). It flips `true` the moment `projectBattle`
+>   goes from non-`null` to `null` **while `combatStore.open` was already `true`**, and flips back to
+>   `false` the instant a fresh `BattleFrame` lands. The `else` branch's `close()` call is **gone** —
+>   the frame disappearing no longer closes anything.
+> - `CombatViewport` reads `concluded` and renders one small, inline-styled "Battle concluded —
+>   showing the final position" banner over the viewport's LAST held content. No outcome, no reveal,
+>   no casualty count — exactly D.1's honesty rule, just with the closing behaviour fixed rather than
+>   the showing behaviour built.
+> - Dismissal is unchanged: the existing Escape/× path still just calls `combatStore.close()`. Since
+>   nothing re-opens the store except a genuine new `projection`, a dismissed, concluded battle stays
+>   dismissed — D.2 point 2's requirement, met without `dismissedUntilFrame` (there is no frame to
+>   compare against; "no new battle has arrived" is the same fact this scalar would have recorded).
+>
+> **What this fix does NOT do, on purpose, and T.1 still must:** it does not read the event log, so
+> it **cannot** tell a genuine `BattleConcluded` apart from a disconnect or a trimmed tail — ANY
+> transition from "battle open" to "no `BattleFrame`" latches, where T.1's own spec (§D.2 point 1,
+> the milestone table below) requires the *silent* close on the no-closing-event case. This is a
+> known, accepted gap for the interim fix (inventing a false "concluded" banner on a rare disconnect
+> is judged the lesser harm against a guaranteed vanish on every ordinary battle), not an oversight —
+> but T.1 must not assume its own new predicate is greenfield: it is REPLACING this hook-local
+> `useState`, not adding to an empty file. When T.1/T.2 land, `useCombatLifecycle`'s `concluded`
+> return value and `CombatViewport`'s banner block should be deleted in the same change that wires in
+> `combatTerminalStore` — leaving both would mean two "is the battle over" signals that can disagree.
 
 ---
 

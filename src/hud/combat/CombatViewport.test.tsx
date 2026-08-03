@@ -533,7 +533,11 @@ describe('CombatViewport mounts useCombatLifecycle — E.1', () => {
     expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
   })
 
-  it('reseeds in place on a second frame, and closes when the battle concludes', () => {
+  it('reseeds in place on a second frame, and LATCHES (stays open) when the battle concludes', () => {
+    // Pinned the OLD (defective) close-on-conclusion behaviour until this task. The terminal-latch
+    // fix: a battle leaving the wire no longer closes the viewport — see `useCombatLifecycle`'s own
+    // CORRECTION in `live/liveReact.ts` for the full citation of the engine cascade that made the
+    // old behaviour dangerous (the player's own final-resolve click could make the window vanish).
     seedLiveBattle()
     mount()
     expect(useCombatStore.getState().open).toBe(true)
@@ -547,8 +551,10 @@ describe('CombatViewport mounts useCombatLifecycle — E.1', () => {
     act(() => {
       useLiveStore.getState().setProjection(e1Wire(false) as never, e1Index())
     })
-    expect(useCombatStore.getState().open).toBe(false)
-    expect(document.querySelector('.hud-combat-modal')).toBeNull()
+    // The fix: still open, still showing the modal, with the last real content untouched.
+    expect(useCombatStore.getState().open).toBe(true)
+    expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
+    expect(useCombatStore.getState().attacker).toBe(E1_ATTACKER)
   })
 
   it('MOCK mode with the identical wire state: still zero DOM, still closed (byte-identical)', () => {
@@ -566,6 +572,99 @@ describe('CombatViewport mounts useCombatLifecycle — E.1', () => {
     // closed subtree is what makes that mount free for every player who is not in a battle.
     expect(useLiveStore.getState().wireView).toBeNull()
     mount()
+    expect(container.innerHTML).toBe(baselineWithoutCombatViewport())
+  })
+})
+
+// ── The terminal latch (this task): a concluded battle stays open until dismissed ──────────────
+// APPEND-ONLY section — own describe block, nothing above this line touched (the one exception,
+// noted at its own callsite above, is updating the E.1 block's "closes when concludes" assertion —
+// that assertion pinned exactly the defect this task fixes, so leaving it in place would mean the
+// green bar was still asserting the bug). See `live/liveReact.ts`'s `useCombatLifecycle` for the
+// full citation of the engine cascade (`Decider.runAutoTransitions`, steps 7-9's auto-transitions)
+// that makes "close on the frame leaving the stack" a live crash class rather than a nicety.
+
+describe('CombatViewport — the terminal latch: a concluded battle stays open (this task)', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: null, mapLive: true })
+    useLiveStore.getState().clear()
+  })
+
+  afterEach(() => {
+    useConsoleStore.setState({ activeSeat: null, mapLive: true })
+    useLiveStore.getState().clear()
+  })
+
+  it('shows an honest "concluded" indication once the battle leaves the stack — no fabricated outcome', () => {
+    seedLiveBattle()
+    mount()
+    expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
+    // Not shown before the battle concludes.
+    expect(document.body.textContent).not.toMatch(/concluded/i)
+
+    act(() => {
+      useLiveStore.getState().setProjection(e1Wire(false) as never, e1Index())
+    })
+
+    expect(useCombatStore.getState().open).toBe(true)
+    expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
+    expect(document.body.textContent).toMatch(/concluded/i)
+    // Nothing invented: still exactly the attacker/defender the last REAL reseed wrote. There is no
+    // `BattleOutcome`/revealed-card content anywhere on `CombatState` for this hook to have shown
+    // even if it wanted to (`projectBattle`'s own header — the event stream is the only place that
+    // exists, and this component never reads it).
+    expect(useCombatStore.getState().attacker).toBe(E1_ATTACKER)
+    expect(useCombatStore.getState().defender).toBe(E1_DEFENDER)
+  })
+
+  it('the player can dismiss the latched viewport, and it stays dismissed on a further no-battle reseed', () => {
+    seedLiveBattle()
+    mount()
+    act(() => {
+      useLiveStore.getState().setProjection(e1Wire(false) as never, e1Index())
+    })
+    expect(useCombatStore.getState().open).toBe(true)
+
+    const closeBtn = document.querySelector<HTMLButtonElement>('.hud-modal__close')
+    expect(closeBtn).not.toBeNull()
+    act(() => closeBtn!.click())
+    expect(useCombatStore.getState().open).toBe(false)
+    expect(document.querySelector('.hud-combat-modal')).toBeNull()
+
+    // A further reseed that still carries no battle must not reopen it.
+    act(() => {
+      useLiveStore.getState().setProjection(e1Wire(false) as never, e1Index())
+    })
+    expect(useCombatStore.getState().open).toBe(false)
+    expect(document.querySelector('.hud-combat-modal')).toBeNull()
+  })
+
+  it('a NEW battle after a dismissed, concluded one opens normally — the latch does not swallow it', () => {
+    seedLiveBattle()
+    mount()
+    act(() => {
+      useLiveStore.getState().setProjection(e1Wire(false) as never, e1Index())
+    })
+    const closeBtn = document.querySelector<HTMLButtonElement>('.hud-modal__close')!
+    act(() => closeBtn.click())
+    expect(useCombatStore.getState().open).toBe(false)
+
+    // A genuinely new battle frame lands.
+    act(() => {
+      useLiveStore.getState().setProjection(e1Wire(true) as never, e1Index())
+    })
+
+    expect(useCombatStore.getState().open).toBe(true)
+    expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
+    // The PREVIOUS battle's concluded banner is gone — a fresh frame clears the latch.
+    expect(document.body.textContent).not.toMatch(/concluded/i)
+  })
+
+  it('a frame with no battle that was never preceded by one does not open anything (no latch either)', () => {
+    useConsoleStore.setState({ activeSeat: E1_ATTACKER, mapLive: true })
+    useLiveStore.getState().setProjection(e1Wire(false) as never, e1Index())
+    mount()
+    expect(useCombatStore.getState().open).toBe(false)
     expect(container.innerHTML).toBe(baselineWithoutCombatViewport())
   })
 })

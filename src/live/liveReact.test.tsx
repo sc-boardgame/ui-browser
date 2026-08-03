@@ -999,20 +999,90 @@ describe('useCombatLifecycle — opens, reseeds without closing, closes, and is 
     expect(openCombat).toHaveBeenCalledTimes(3)
   })
 
-  it('closes when the frame LEAVES the top of the stack (the battle concluded)', () => {
-    const { close } = spyCombatStore()
+  it('LATCHES (does not close) when the frame LEAVES the top of the stack — the terminal-latch fix', () => {
+    // This test used to pin the defect itself ("closes … the battle concluded"). The engine can
+    // fold RESOLVE_SKIRMISHES -> RESOLVE_SPLASH_DAMAGE -> RESOLVE_RETREATS -> concludeBattle inside
+    // ONE command response (`Decider.runAutoTransitions`, `Decider.java:116-130`), so the very next
+    // reseed a player sees after resolving their LAST skirmish can already carry no `BattleFrame` at
+    // all. Closing here (the old behaviour) made the viewport vanish on that exact click, showing
+    // the player nothing. It must LATCH instead: stay open, keep the last real content, and flip the
+    // hook's own `concluded` return value so the caller can show an honest "this is the end" cue.
+    const { close, openCombat } = spyCombatStore()
     seedCombatLive(combatWire())
-    renderHook(() => useCombatLifecycle())
+    const box = renderHook(() => useCombatLifecycle())
     expect(useCombatStore.getState().open).toBe(true)
+    expect(box.current).toBe(false) // not concluded yet — the battle is still open
 
     act(() => {
       useLiveStore.getState().setProjection(combatWire({ battle: false }), twoMarineIndex())
     })
 
-    expect(close).toHaveBeenCalledTimes(1)
-    expect(useCombatStore.getState().open).toBe(false)
-    // close() clears `open` and nothing else — the battle marker's "minimized, still there" signal.
+    expect(close).not.toHaveBeenCalled()
+    expect(useCombatStore.getState().open).toBe(true) // ← the fix: still open, not closed
+    expect(box.current).toBe(true) // ← and now honestly flagged as concluded
+    // Nothing was reseeded/fabricated for the conclusion — the store still holds exactly what the
+    // last REAL frame wrote.
     expect(useCombatStore.getState().attacker).toBe(LC_ATTACKER)
+    expect(openCombat).toHaveBeenCalledTimes(1) // only the original open — no phantom reseed
+  })
+
+  it('a battle that was never open stays closed on a no-battle frame — no latch, no open', () => {
+    // The other half of "concluded" vs "never open": a frame with no battle that was never preceded
+    // by one must not open or latch anything.
+    const { openCombat, close } = spyCombatStore()
+    seedCombatLive(combatWire({ battle: false }))
+    const box = renderHook(() => useCombatLifecycle())
+
+    expect(openCombat).not.toHaveBeenCalled()
+    expect(close).not.toHaveBeenCalled()
+    expect(useCombatStore.getState().open).toBe(false)
+    expect(box.current).toBe(false)
+  })
+
+  it('once dismissed, the latched viewport stays dismissed through further no-battle reseeds', () => {
+    seedCombatLive(combatWire())
+    renderHook(() => useCombatLifecycle())
+    act(() => {
+      useLiveStore.getState().setProjection(combatWire({ battle: false }), twoMarineIndex())
+    })
+    expect(useCombatStore.getState().open).toBe(true) // latched
+
+    // The player dismisses deliberately — `CombatViewport`'s exit path, reused directly here.
+    act(() => {
+      useCombatStore.getState().close()
+    })
+    expect(useCombatStore.getState().open).toBe(false)
+
+    // A further reseed that still carries no battle must not reopen it.
+    act(() => {
+      useLiveStore.getState().setProjection(combatWire({ battle: false, areaIndex: 3 }), twoMarineIndex())
+    })
+    expect(useCombatStore.getState().open).toBe(false)
+  })
+
+  it('a NEW battle after a dismissed, concluded one opens normally — the latch does not swallow it', () => {
+    const { openCombat } = spyCombatStore()
+    seedCombatLive(combatWire())
+    const box = renderHook(() => useCombatLifecycle())
+    act(() => {
+      useLiveStore.getState().setProjection(combatWire({ battle: false }), twoMarineIndex())
+    })
+    act(() => {
+      useCombatStore.getState().close()
+    })
+    expect(useCombatStore.getState().open).toBe(false)
+    expect(box.current).toBe(true) // still recorded as concluded, from the PREVIOUS battle
+
+    // A genuinely new battle frame lands — a fresh `wireView` identity, exactly what a new Mobilize
+    // into contact produces.
+    act(() => {
+      useLiveStore.getState().setProjection(combatWire({ areaIndex: 5 }), twoMarineIndex())
+    })
+
+    expect(useCombatStore.getState().open).toBe(true)
+    expect(useCombatStore.getState().areaIndex).toBe(5)
+    expect(box.current).toBe(false) // the latch cleared — this is a fresh battle, not the old one
+    expect(openCombat).toHaveBeenCalledTimes(2) // the first battle's open + this one's
   })
 
   it('is a NO-OP in mock mode: a mock render never calls openCombat, and never closes either', () => {
