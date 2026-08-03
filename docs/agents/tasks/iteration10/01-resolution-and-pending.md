@@ -180,6 +180,32 @@ file's header, `:34-49`, records why that stays pickable). **A popover list of u
 units are already drawn in 3D is a failed milestone** — it is precisely Iteration 7's named defect
 (*"reimplemented a staging area with text labels where real 3D renderers existed"*).
 
+> ### ✔ AS BUILT (C.1/C.2/C.3) — the decision held; three refinements worth writing down
+>
+> **1 — the "three bindings" are not three call sites; they are ONE union.** The overlay does not
+> bind separately per command type. `commandBridge.ts`'s `combatChoiceCommandsByUnit(legal, index)`
+> accumulates all three `@type`s into one `Map<CombatUnit['id'], Command[]>` in a single pass, and
+> the overlay reads its keys. That is what makes §A.1's *"the facets are concurrent, not
+> alternatives"* fall out for free rather than needing a rule: a target choice and an end-of-destroy
+> choice live at once simply produce two entries. **A unit named by BOTH facets produces a two-entry
+> bucket, and the click opens the shared `CommandChooser` rather than picking one** — the ambiguity
+> is real and the gesture does not carry an answer. That case is the one this section's original
+> sketch (a bare `Set` + `onPick`) could not have expressed.
+>
+> **2 — the candidate set is not passed in; the overlay reads it, and the submit reads the same
+> function.** `combatChoiceCandidateIds(...)` is literally `combatChoiceCommandsByUnit(...).keys()`
+> and `matchCombatChoice(...)` is literally `...get(unit)`. So "highlighted" and "submittable" are
+> the SAME predicate rather than two equivalent ones — guide §5.2's invariant in its strongest
+> available form, asserted over every unit in the index in both directions rather than by phrasing.
+>
+> **3 — the cloak facet was DEFERRED, explicitly, and the splash chooser keeps its stall-banner
+> row.** See doc 02 §F.3's C.1 CORRECTION for both arguments in full. In short: the cloak decision
+> is a destination-area pick and nothing in the viewport picks an area (H16's own corollary), so it
+> stays a console decision with a banner; and `ChooseSplashCasualty`'s battle-scoped candidate set
+> can name a **staged** unit, which has no `combatSlots()` position until **C.5** makes the staging
+> tiles pickable — so that command stays in `CONSOLE_ONLY_BATTLE_COMMANDS` and the overlay is an
+> additional path for the candidates it *can* reach, never the only one.
+
 ### A.6 Which of the thirteen deferred commands a battle **actually needs**
 
 The test applied: *can a battle reach `BattleConcluded` without this command ever being legal?*

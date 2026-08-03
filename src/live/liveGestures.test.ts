@@ -4523,3 +4523,195 @@ describe('combatStalledOn — the stall report reads `legal`, never `pending` (S
     expect(combatStalledOn()).toEqual([])
   })
 })
+
+// ── Combat: the step-7/8 unit choosers (Iteration 10, milestones C.2/C.3) ──────────────────────
+// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
+// Reuses the module-level battle fixtures above (`battleIndex()`'s four units, `seedBattle`,
+// `recordingSession`, `resetCombatGestureState`) rather than restating them, exactly as the
+// S.3/S.4 section does.
+
+import { combatChoiceCandidates, submitCombatChoice } from './liveGestures'
+
+const chooseTargetSupporter = cmd({
+  '@type': 'ChooseSkirmishTarget',
+  player: 'p1',
+  order: 'o1',
+  skirmishIndex: 0,
+  target: SUPPORTER_UNIT,
+})
+const chooseEndOfDestroyDefender = cmd({
+  '@type': 'ChooseEndOfDestroyUnitsCasualty',
+  player: 'p1',
+  order: 'o1',
+  skirmishIndex: 0,
+  target: DEFENDER_UNIT,
+})
+/** A splash candidate that is in NO skirmish — the battle-scoped case (`ChooseSplashCasualty`
+ *  carries no `skirmishIndex`). */
+const chooseSplashStranger = cmd({
+  '@type': 'ChooseSplashCasualty',
+  player: 'p1',
+  order: 'o1',
+  target: STRANGER_UNIT,
+})
+
+/** A step-8 frame: `RESOLVE_SPLASH_DAMAGE`, `pending === null`, a non-empty splash queue — the
+ *  stall `autoTransitionSplash` produces by returning `List.of()` (BattleDecider.java:528-539). */
+function splashStallWire(): WirePlayerView {
+  const wire = battleWire()
+  const frame = wire.state.flow.stack[0] as unknown as Record<string, unknown>
+  frame.step = 'RESOLVE_SPLASH_DAMAGE'
+  frame.triggeredSplash = [{ '@kind': 'ExtraCasualty', side: 'ATTACKER' }]
+  return wire
+}
+
+describe('combatChoiceCandidates — the chooser set comes from `legal`, never from `pending` (C.2/C.3)', () => {
+  beforeEach(resetCombatGestureState)
+
+  it('is exactly the units the server enumerated, by opaque CombatUnit.id', () => {
+    seedBattle([chooseTargetSupporter])
+    expect([...combatChoiceCandidates()]).toEqual([SUPPORTER_ID])
+  })
+
+  // ⚠⚠ H17 / doc 01 §A.2 row 3: `frame.pending` is null throughout the step-8 splash stall, so a
+  // pending-keyed chooser would offer nothing during the exact stall it exists to unblock.
+  it('drives a step-8 splash stall, where `pending` is null and `awaiting` is stale', () => {
+    const wire = splashStallWire()
+    const frame = wire.state.flow.stack[0] as unknown as { pending: unknown; step: string }
+    expect(frame.pending).toBeNull() // belt and braces: the fixture really is the silent-stall shape
+    expect(frame.step).toBe('RESOLVE_SPLASH_DAMAGE')
+    seedBattle([chooseSplashStranger], wire)
+    // A unit in no skirmish at all — the battle-scoped candidate set (doc 01 §B.3).
+    expect([...combatChoiceCandidates()]).toEqual([STRANGER_ID])
+  })
+
+  // ⚠⚠ The concurrency case (`PendingBattleDecision.java:14-22`): one `decide` call can leave two
+  // facets outstanding on the same skirmish, and this seat can owe both.
+  it('TWO facets live at once both appear, and each submits ITS OWN command', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle([chooseTargetSupporter, chooseEndOfDestroyDefender])
+    setLiveSession(session)
+    expect([...combatChoiceCandidates()].sort()).toEqual([SUPPORTER_ID, DEFENDER_ID].sort())
+
+    submitCombatChoice(SUPPORTER_ID)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(submit.mock.calls[0]![0]).toBe(chooseTargetSupporter)
+
+    submitCombatChoice(DEFENDER_ID)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(submit.mock.calls[1]![0]).toBe(chooseEndOfDestroyDefender)
+  })
+
+  it('a unit the server did NOT offer is not a candidate, and submitting it sends nothing', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle([chooseTargetSupporter])
+    setLiveSession(session)
+    expect(combatChoiceCandidates().has(ATTACKER_ID)).toBe(false)
+    submitCombatChoice(ATTACKER_ID)
+    await Promise.resolve()
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('is empty in mock mode, with no legal, and with no projection index', () => {
+    seedBattle([chooseTargetSupporter])
+    useConsoleStore.setState({ mapLive: false })
+    expect([...combatChoiceCandidates()]).toEqual([])
+    resetCombatGestureState()
+    expect([...combatChoiceCandidates()]).toEqual([])
+  })
+
+  it('an empty result is a STABLE identity — a caller memoising on it never churns', () => {
+    resetCombatGestureState()
+    expect(combatChoiceCandidates()).toBe(combatChoiceCandidates())
+  })
+})
+
+describe('submitCombatChoice — select from legal, submit verbatim, touch no store (C.3)', () => {
+  beforeEach(resetCombatGestureState)
+
+  it.each([
+    ['ChooseSkirmishTarget', SUPPORTER_ID, chooseTargetSupporter],
+    ['ChooseEndOfDestroyUnitsCasualty', DEFENDER_ID, chooseEndOfDestroyDefender],
+    ['ChooseSplashCasualty', STRANGER_ID, chooseSplashStranger],
+  ] as [string, string, Command][])(
+    '%s submits the exact object sitting in `legal` — selected, never constructed',
+    async (_name, unitId, expected) => {
+      const { session, submit } = recordingSession({ ok: true, events: [] })
+      seedBattle([chooseTargetSupporter, chooseEndOfDestroyDefender, chooseSplashStranger])
+      setLiveSession(session)
+      submitCombatChoice(unitId)
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(submit).toHaveBeenCalledTimes(1)
+      // `toBe`, not `toEqual`: a constructed lookalike would pass a deep-equality check.
+      expect(submit.mock.calls[0]![0]).toBe(expected)
+    },
+  )
+
+  it('mutates NOTHING in combatStore — the reseed is the only writer (README E2)', async () => {
+    const { session } = recordingSession({ ok: true, events: [] })
+    seedBattle([chooseTargetSupporter])
+    setLiveSession(session)
+    const before = useCombatStore.getState()
+    submitCombatChoice(SUPPORTER_ID)
+    await Promise.resolve()
+    await Promise.resolve()
+    // Referential identity: every `combatStore` action `set()`s a fresh state object, so an
+    // optimistic write of ANY kind would break this.
+    expect(useCombatStore.getState()).toBe(before)
+  })
+
+  it('sends nothing at all in mock mode (the entry-point gate)', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle([chooseTargetSupporter])
+    useConsoleStore.setState({ mapLive: false })
+    setLiveSession(session)
+    submitCombatChoice(SUPPORTER_ID)
+    await Promise.resolve()
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  // C.3's acceptance line: an over-stale pick is a REAL user-visible outcome here (the highlight is
+  // drawn from one `legal` snapshot and clicked against a later one), so it must be reported.
+  it('an over-stale pick produces an HONEST TOAST, never a silent no-op', () => {
+    seedBattle([]) // the decision resolved between render and click
+    submitCombatChoice(SUPPORTER_ID)
+    expect(useLiveToastStore.getState().toasts).toHaveLength(1)
+    const message = useLiveToastStore.getState().toasts[0]!.lines.join(' ').toLowerCase()
+    // Says WHAT is true, never WHY — the cause is the server's to know (hookup guide §3.1).
+    expect(message).toContain('no longer a legal choice')
+    expect(message).not.toMatch(/turn|pending|destroyed|splash|already chosen/)
+  })
+
+  it('one unit named by TWO concurrent facets opens the shared chooser, submits nothing yet', async () => {
+    const bothA = cmd({
+      '@type': 'ChooseSkirmishTarget',
+      player: 'p1',
+      order: 'o1',
+      skirmishIndex: 0,
+      target: SUPPORTER_UNIT,
+    })
+    const bothB = cmd({
+      '@type': 'ChooseEndOfDestroyUnitsCasualty',
+      player: 'p1',
+      order: 'o1',
+      skirmishIndex: 0,
+      target: SUPPORTER_UNIT,
+    })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    seedBattle([bothA, bothB])
+    setLiveSession(session)
+    submitCombatChoice(SUPPORTER_ID)
+    await Promise.resolve()
+    // Ambiguity is real and the click does not resolve it — ask, never guess (doc 01 §A.1).
+    expect(submit).not.toHaveBeenCalled()
+    const request = useChooserStore.getState().request
+    expect(request).not.toBeNull()
+    expect(request!.candidates).toHaveLength(2)
+    // Both offered rows are the objects out of `legal` — the chooser selects too, never constructs.
+    expect(request!.candidates[0]).toBe(bothA)
+    expect(request!.candidates[1]).toBe(bothB)
+  })
+})

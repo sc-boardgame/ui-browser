@@ -13,11 +13,22 @@
  * <CombatCardSlots table={table} />              // placed standard/reinforcement cards (C.2)
  * <CombatSlotHighlights table={table} />         // candidate outlines + hover ring     (D.3)
  * <CombatSkirmishClickTargets table={table} />   // step-7 resolve hit targets          (F.5)
+ * <CombatChoiceOverlay table={table} />          // step-7/8 unit choosers   (iteration 10, C.1)
  * ```
  *
  * **B.5 lands this once and never edits those children; whoever fills a child never edits this.**
  * `CombatSkirmishClickTargets` was added as a fourth child in Wave 2 (**W2.0**, doc 10 §1) — same
  * discipline, same rule: the child that fills it in (F.5) never edits this file.
+ *
+ * > **CORRECTION (iteration 10, C.1/C.6 — `docs/agents/tasks/iteration10/02-milestones.md` §F.2).**
+ * > That table assigns the chooser overlay's mount to **C.6, in `CombatScene.tsx`**. It is mounted
+ * > **here** instead, as a fifth child, for one concrete reason: `CombatChoiceOverlay` positions its
+ * > highlights and click targets off the `CombatSlotTable`, and this composition point is where the
+ * > table already is — `CombatScene.tsx` would have had to thread it a prop it does not otherwise
+ * > hold, i.e. change a signature, which doc 02 §F.5's own *"no wave in this plan has a deliberate
+ * > breakage"* rule exists to avoid. The overlay is a per-row, per-slot scene element exactly like
+ * > the other four children, so this is also where it belongs by kind. Same discipline either way:
+ * > **one line here, and the child never edits this file.**
  *
  * | Slot kind | Renders | Reuses (H4 — these are NOT optional) |
  * |---|---|---|
@@ -35,6 +46,7 @@ import { CombatUnitSlots } from './CombatUnitSlots'
 import { CombatCardSlots } from './CombatCardSlots'
 import { CombatSlotHighlights } from './CombatSlotHighlights'
 import { CombatSkirmishClickTargets } from './CombatSkirmishClickTargets'
+import { CombatChoiceOverlay } from './CombatChoiceOverlay'
 
 export interface CombatSkirmishRowsProps {
   table: CombatSlotTable
@@ -47,6 +59,7 @@ export function CombatSkirmishRows({ table }: CombatSkirmishRowsProps) {
       <CombatCardSlots table={table} />
       <CombatSlotHighlights table={table} />
       <CombatSkirmishClickTargets table={table} />
+      <CombatChoiceOverlay table={table} />
     </>
   )
 }

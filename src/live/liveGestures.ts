@@ -2685,3 +2685,66 @@ export function combatStalledOn(): UndrivenBattleCommand[] {
   if (!legal) return []
   return undrivenBattleCommands(legal)
 }
+
+// ── Combat: the step-7/8 unit choosers (Iteration 10, milestones C.2/C.3) ──────────────────────
+//
+// APPEND-ONLY section, per this file's standing rule. Own header, own import block immediately
+// below; nothing above this line — including Iteration 9's A.4 section and Iteration 10's S.3/S.4
+// section — is touched.
+//
+// **Two functions, the same shape every other affordance in this file has**: a `getState()` wrapper
+// around a pure `commandBridge.ts` derivation (`combatChoiceCandidateIds`) and a `getState()`
+// wrapper around a pure matcher + the shared `submitCombatCandidates` (`matchCombatChoice`). All of
+// the reasoning — the owner-vs-actor trap, why the facets are a union and not a switch, why the
+// candidate set and the submit are the same predicate rather than two equivalent ones — lives in
+// `commandBridge.ts`'s own "step-7/8 UNIT choosers" section header and is not repeated here.
+//
+// **The store stays read-only.** Like every submit above, {@link submitCombatChoice} runs no
+// `combatStore` action, writes nothing optimistically and has nothing to roll back; the §E reseed
+// is still the only writer (README E2). Asserted by spying on all eight store actions.
+//
+// **The 0-candidate case is a REAL user-visible outcome here, unlike most gestures above.** A
+// chooser highlight is drawn from one `legal` snapshot and clicked against a later one, and the
+// gap can genuinely contain a reseed that resolved the decision (the other seat acted, an
+// auto-transition fired). Doc 02 §F.3's C.3 acceptance line requires the honest toast for exactly
+// that — *"an over-stale pick … produces the honest toast, never a silent no-op"* — so this is the
+// second gesture in this file, after `submitCombatPairSkirmish`, that reports zero rather than
+// swallowing it. The message says WHAT is true and never WHY (the cause is the server's to know).
+import { combatChoiceCandidateIds, matchCombatChoice } from './commandBridge'
+
+/** Shared empty result — a stable identity, so a caller that memoises on it never re-renders for a
+ *  fresh-but-equal empty set. */
+const NO_COMBAT_CHOICES: ReadonlySet<string> = new Set<string>()
+
+/**
+ * Every unit this seat may currently choose as a skirmish target / end-of-destroy casualty / splash
+ * casualty — the chooser overlay's entire input, by opaque `CombatUnit.id`.
+ *
+ * `useLiveLegalSeq()` is the caller's re-render trigger (the `combatAcceptsResolveSkirmish`
+ * precedent). Empty in mock mode and with no legal/index — mock's viewport is client-local and has
+ * no server offers to choose among, so the overlay is a live-only branch, never a replacement for
+ * anything mock mode does.
+ */
+export function combatChoiceCandidates(): ReadonlySet<string> {
+  if (!liveModeActive()) return NO_COMBAT_CHOICES
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) return NO_COMBAT_CHOICES
+  return combatChoiceCandidateIds(legal, index)
+}
+
+/**
+ * Clicking a highlighted unit: submit the legal choice command naming exactly it, verbatim.
+ *
+ * Routes through the shared {@link submitCombatCandidates} contract — 0 → the honest toast (see
+ * this section's header), 1 → `submitAndReport` with the object already in `legal`, >1 → the shared
+ * chooser, because two concurrent facets naming the same unit is a real ambiguity the click does
+ * not resolve and guessing would invent an answer.
+ */
+export function submitCombatChoice(unitId: string): void {
+  if (!liveModeActive()) return
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) return
+  submitCombatCandidates(matchCombatChoice(legal, index, { unit: unitId }).candidates, () =>
+    reportCombatMiss('that unit is no longer a legal choice — nothing was sent'),
+  )
+}
