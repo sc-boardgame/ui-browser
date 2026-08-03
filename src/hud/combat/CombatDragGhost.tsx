@@ -3,8 +3,10 @@
  * §4; doc 09 §3.3; doc 10 K.3).
  *
  * Milestone **D.3** (part one, unit-only). Milestone **K.3** (wave 2, doc 10 §2.10) is this file's
- * second author: it teaches the ghost `combatDrop.ts`'s (F.4) second payload `kind`. Owns this file
- * and `CombatSlotHighlights.tsx`.
+ * second author: it teaches the ghost `combatDrop.ts`'s (F.4) second payload `kind`. Milestone
+ * **B.3** (iteration 9, doc 01 §C.3) is this file's third author: it teaches the per-frame hit test
+ * B.1's `gate` parameter, and is the reason `useFrame` below now imports `src/live/liveGestures.ts`.
+ * Owns this file and `CombatSlotHighlights.tsx`.
  *
  * ## What K.3 changed
  *
@@ -36,6 +38,31 @@
  * for the duration of the drag, THIS component is the dragged thing's only on-screen representation
  * mid-drag — if it fails to render, the unit OR card vanishes outright. `if (!dragging || !payload)
  * return null` is therefore the only early-out; every other path renders something.
+ *
+ * ## Milestone B.3 — the live gate, and the highlight invariant (doc 01 §C.3, hookup guide §5.2)
+ *
+ * B.1 (`combatDrop.ts`) turned `candidateSlotsFor`'s hard-wired `canDropUnitOn` call into a fourth
+ * parameter, `gate: CombatDropGate`. This file's ONE call site (inside `useFrame`, below) now
+ * branches on `liveModeActive()`: mock mode keeps B.1's byte-identical closure,
+ * `(u, s) => canDropUnitOn(state, u, s)`; live mode passes `src/live/liveGestures.ts`'s
+ * `combatAcceptsUnitDrop` **directly, by reference — never re-wrapped in a new arrow function**.
+ *
+ * That "by reference" phrasing is load-bearing, not stylistic. `combatAcceptsUnitDrop` is one
+ * module-level export; every file that `import`s it gets the exact same function object (ES module
+ * bindings are singletons). `CombatSlotHighlights.tsx` (this file's sibling, same milestone) does
+ * the identical `liveModeActive() ? combatAcceptsUnitDrop : (u, s) => canDropUnitOn(combat, u, s)`
+ * branch for its own `candidateSlotsFor` call, and `CombatDragContext.tsx`'s `resolveReleaseAt`
+ * (B.2) is documented — in `combatAcceptsUnitDrop`'s own doc comment, `liveGestures.ts` — to do the
+ * same. Three independent call sites, one shared singleton: **a highlight can never promise a
+ * destination the drop then refuses**, because "the drop" and "the highlight" run the identical
+ * predicate, not merely an equivalent one. Had any of the three instead written
+ * `(u, s) => combatAcceptsUnitDrop(u, s)`, that would be a NEW function object at each call site —
+ * behaviorally identical today, but no longer the SAME instance, and a future edit to one wrapper
+ * could silently diverge from the other two without any type error catching it. This file's own
+ * test (`CombatDragGhost.test.tsx`) asserts the literal-reference shape structurally (a source
+ * check) and confirms `combatAcceptsUnitDrop` is the function actually invoked as `gate` at
+ * runtime (a wrapped spy on the `liveGestures` export, delegating to the real implementation) —
+ * not merely that live and mock modes happen to agree on one fixture.
  *
  * ## The per-frame hit test is THIS file's job (D.1's header, verbatim)
  *
@@ -119,6 +146,8 @@ import {
 } from './combatSceneLayout'
 import { CARD_PLANE_LIFT, cardSpin } from './combatCardGeometry'
 import { candidateSlotsFor } from './combatDrop'
+import type { CombatDropGate } from './combatDrop'
+import { combatAcceptsUnitDrop, liveModeActive } from '../../live/liveGestures'
 
 export interface CombatDragGhostProps {
   /** `combatCameraDistance(rowCount)` — the inverse projection's second camera parameter. */
@@ -175,9 +204,13 @@ export function CombatDragGhost({ distance }: CombatDragGhostProps) {
     // (`combatDragStore.ts`), so calling it every frame is safe and never becomes a per-frame
     // `setState`.
     const state = useCombatStore.getState()
-    // [Iteration 9, B.1 — combatDrop.ts's `CombatDropGate`] Mock mode's gate, byte-identical to the
-    // pre-B.1 hard-wired call. B.2/B.3 replace this argument with a `legal`-backed live gate.
-    const candidates = candidateSlotsFor(payload, table, state, (u, s) => canDropUnitOn(state, u, s))
+    // [Iteration 9, B.3 — doc 01 §C.3, hookup guide §5.2's invariant] `combatAcceptsUnitDrop` is
+    // passed BY REFERENCE, never wrapped in a new closure — see this file's header, "The highlight
+    // invariant". Mock mode keeps B.1's byte-identical closure.
+    const gate: CombatDropGate = liveModeActive()
+      ? combatAcceptsUnitDrop
+      : (u, s) => canDropUnitOn(state, u, s)
+    const candidates = candidateSlotsFor(payload, table, state, gate)
     const hit = nearestSlot({ x: ground[0], z: ground[2] }, candidates, COMBAT_SNAP_RADIUS)
     setHoveredSlotId(hit ? hit.id : null)
   })

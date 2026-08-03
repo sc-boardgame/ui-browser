@@ -3,8 +3,9 @@
  * doc 10 K.3). One of the children of `<CombatSkirmishRows>`.
  *
  * Milestone **D.3** (part one, unit-only). Milestone **K.3** (wave 2, doc 10 §2.10) is this file's
- * second author: it teaches the highlights `combatDrop.ts`'s (F.4) second payload `kind`. Owns this
- * file and `CombatDragGhost.tsx`.
+ * second author: it teaches the highlights `combatDrop.ts`'s (F.4) second payload `kind`. Milestone
+ * **B.3** (iteration 9, doc 01 §C.3) is this file's third author: it teaches the `candidates`
+ * `useMemo` B.1's `gate` parameter. Owns this file and `CombatDragGhost.tsx`.
  *
  * ## What K.3 changed
  *
@@ -49,6 +50,42 @@
  * mid-drag, so this is a deliberate omission, not a gap. `CombatDragGhost.tsx` is what shows the
  * dragged card at all times (doc 04 §2's "the real model in the scene is the ghost").
  *
+ * ## The highlight invariant (B.3, doc 01 §C.3, hookup guide §5.2)
+ *
+ * B.1 (`combatDrop.ts`) turned `candidateSlotsFor`'s hard-wired `canDropUnitOn` call into a fourth
+ * parameter, `gate: CombatDropGate`. The `candidates` `useMemo` below branches on
+ * `liveModeActive()`: mock mode keeps B.1's byte-identical closure,
+ * `(u, s) => canDropUnitOn(combat, u, s)`; live mode passes `src/live/liveGestures.ts`'s
+ * `combatAcceptsUnitDrop` **directly, by reference — never re-wrapped in a new arrow function**.
+ *
+ * That "by reference" phrasing is load-bearing. `combatAcceptsUnitDrop` is one module-level
+ * export; every importer gets the exact same function object (ES module bindings are singletons).
+ * `CombatDragGhost.tsx` (this file's sibling, same milestone) does the identical
+ * `liveModeActive() ? combatAcceptsUnitDrop : (u, s) => canDropUnitOn(state, u, s)` branch for its
+ * own per-frame `candidateSlotsFor` call, and `CombatDragContext.tsx`'s `resolveReleaseAt` (B.2) is
+ * documented — in `combatAcceptsUnitDrop`'s own doc comment, `liveGestures.ts` — to do the same.
+ * Three independent call sites, one shared singleton: **a highlight can never promise a
+ * destination the drop then refuses**, because "the drop" and "the highlight" run the identical
+ * predicate, not merely an equivalent one. Had any of the three instead written
+ * `(u, s) => combatAcceptsUnitDrop(u, s)`, that would be a NEW function object at each call site —
+ * behaviorally identical today, but no longer the SAME instance. `CombatSlotHighlights.test.tsx`
+ * asserts the literal-reference shape structurally (a source check) and confirms
+ * `combatAcceptsUnitDrop` is the function actually invoked as `gate` at runtime (a wrapped spy on
+ * the `liveGestures` export, delegating to the real implementation) — not merely that live and
+ * mock modes happen to agree on one fixture.
+ *
+ * ⚠ **CORRECTION (B.3) to doc 01 §C.3's own wording** ("`CombatSlotHighlights.tsx` and
+ * `CombatDragContext.tsx` both call `candidateSlotsFor` today; they must be passed the same
+ * gate") and to `liveGestures.ts`'s `combatAcceptsUnitDrop` doc comment (which repeats the same
+ * two-file list). **`combatDrop.ts`'s own B.1 header is the correct, complete count**: THREE call
+ * sites share this gate, not two — `CombatDragGhost.tsx`'s per-frame hit test is what actually
+ * drives `hoveredSlotId`, which THIS file reads to decide the hover ring/preview. If the ghost's
+ * hit test used a different gate than this file's candidate outlines, the outline (say) could mark
+ * a slot the ghost's own hit test would never report as hovered — the same class of lie the
+ * invariant exists to rule out, just between two client-side renderers instead of client vs.
+ * server. Both `CombatDragGhost.tsx` and this file pass the identical `combatAcceptsUnitDrop`
+ * reference, so the three-way invariant holds regardless of the doc's undercount.
+ *
  * ## Materials, opacity, and doc 08 §5.3's check
  *
  * Three materials here, all `transparent: true` with a plain `opacity`, and **none of them ever set
@@ -91,6 +128,8 @@ import { playerColor } from '../../state/palette'
 import { DROP_HIGHLIGHT_COLOR } from '../../scene/sceneConstants'
 import { useCombatDragStore } from './combatDragStore'
 import { candidateSlotsFor } from './combatDrop'
+import type { CombatDropGate } from './combatDrop'
+import { combatAcceptsUnitDrop, liveModeActive } from '../../live/liveGestures'
 import { COMBAT_UNIT_SCALE } from './combatSceneLayout'
 import type { CombatSlot, CombatSlotTable } from './combatTypes'
 
@@ -240,17 +279,18 @@ export function CombatSlotHighlights({ table }: CombatSlotHighlightsProps) {
 
   // Gated on `dragging && payload` alone — NOT on `hoveredSlotId` — which is what makes candidate
   // outlines appear the instant a drag begins (doc 07 §3's acceptance line; see this file's header).
-  // [Iteration 9, B.1 — combatDrop.ts's `CombatDropGate`] Mock mode's gate, byte-identical to the
-  // pre-B.1 hard-wired call. B.2/B.3 replace this argument with a `legal`-backed live gate — and
-  // must pass the SAME gate instance `CombatDragContext.tsx`/`CombatDragGhost.tsx` do (doc 01 §C.3's
-  // highlight invariant).
-  const candidates = useMemo(
-    () =>
-      dragging && payload
-        ? candidateSlotsFor(payload, table, combat, (u, s) => canDropUnitOn(combat, u, s))
-        : NO_CANDIDATES,
-    [dragging, payload, table, combat],
-  )
+  // [Iteration 9, B.3 — doc 01 §C.3, hookup guide §5.2's invariant] `combatAcceptsUnitDrop` is
+  // passed BY REFERENCE, never wrapped in a new closure — the SAME instance `CombatDragGhost.tsx`'s
+  // `useFrame` and `CombatDragContext.tsx`'s `resolveReleaseAt` (B.2) pass, so a highlight can
+  // never promise a destination the drop then refuses. See this file's header, "The highlight
+  // invariant". Mock mode keeps B.1's byte-identical closure.
+  const candidates = useMemo(() => {
+    if (!dragging || !payload) return NO_CANDIDATES
+    const gate: CombatDropGate = liveModeActive()
+      ? combatAcceptsUnitDrop
+      : (u, s) => canDropUnitOn(combat, u, s)
+    return candidateSlotsFor(payload, table, combat, gate)
+  }, [dragging, payload, table, combat])
 
   if (!dragging || !payload) return null
 

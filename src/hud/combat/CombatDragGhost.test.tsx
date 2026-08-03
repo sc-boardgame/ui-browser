@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
  * CombatDragGhost.test.tsx — milestone D.3 (doc 04 §2/§4, doc 07 §3's acceptance list), extended by
- * **K.3** (wave 2, doc 10 §2.10) for the card-drag half.
+ * **K.3** (wave 2, doc 10 §2.10) for the card-drag half and by **B.3** (iteration 9, doc 01 §C.3)
+ * for the live gate.
  *
  * `@react-three/fiber` is mocked the way `CombatCameraRig.test.tsx` established: `useFrame` CAPTURES
  * the callback so the test can invoke it on demand, and `useThree` resolves a selector against a
@@ -19,6 +20,20 @@
  * `combatModel`/`combatCardGeometry` — every table, candidate list, ground point and rotation below
  * comes from the REAL modules, so a frame's resulting `hoveredSlotId` (or a rendered rotation) is
  * checked against what those real functions actually compute, never a hand-typed literal.
+ *
+ * **B.3 adds one more mock, of `../../live/liveGestures`, via the `importOriginal` spread pattern**
+ * (`BattleAreaMarker.test.tsx`'s own technique) — every export stays real EXCEPT
+ * `combatAcceptsUnitDrop`, which is wrapped `vi.fn(actual.combatAcceptsUnitDrop)`: a SPY that still
+ * *delegates to the real implementation*, never a faked return value. This is not the "partial
+ * mock" the paragraph above forbids (which is about faking geometry/legality so a test can't prove
+ * wiring) — it changes no computed output at all, it only lets a test observe WHICH function
+ * object the per-frame hit test actually invoked as `gate`. Because `vi.mock` replaces the module
+ * for every importer in this test run, the component's own `import { combatAcceptsUnitDrop } from
+ * '../../live/liveGestures'` resolves to this exact same spy, so `vi.mocked(combatAcceptsUnitDrop)`
+ * below is a direct window onto what the component's `useFrame` closure passed to
+ * `candidateSlotsFor` — the referential-identity half of the highlight invariant (this file's own
+ * header, "The highlight invariant") that a purely behavioral test cannot distinguish from two
+ * separately-implemented, coincidentally-agreeing gates.
  */
 import { useState } from 'react'
 import { act } from 'react'
@@ -62,6 +77,12 @@ vi.mock('../../scene/map/tokens/UnitModel', () => ({
   },
 }))
 
+// [Iteration 9, B.3] See this file's header for why this is a delegating SPY, not a partial mock.
+vi.mock('../../live/liveGestures', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../live/liveGestures')>()
+  return { ...actual, combatAcceptsUnitDrop: vi.fn(actual.combatAcceptsUnitDrop) }
+})
+
 import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
 import type { CardId } from '../../engine/types'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
@@ -81,6 +102,12 @@ import {
 import { cardSpin } from './combatCardGeometry'
 import { CombatDragGhost } from './CombatDragGhost'
 import type { CombatDragPayload, CombatState, CombatUnit } from './combatTypes'
+import { combatAcceptsUnitDrop } from '../../live/liveGestures'
+import { useConsoleStore } from '../../console/consoleStore'
+import { useLiveStore } from '../../live/liveStore'
+import type { ProjectionIndex } from '../../live/projection/projectView'
+import { PLANET_ID_MAPPING } from '../../live/projection/planetIdMap'
+import type { Command, UnitId } from 'sc-console/core'
 
 const VIEWER = 'p-viewer'
 const OPPONENT = 'p-opponent'
@@ -438,5 +465,127 @@ describe('CombatDragGhost — no setState in useFrame (hookup guide §1.8)', () 
     }
 
     expect(renderCount).toBe(countAfterMount)
+  })
+})
+
+// ── Iteration 9, milestone B.3 — the live gate, and the highlight invariant (doc 01 §C.3, hookup
+// guide §5.2) — APPEND-ONLY section, own fixtures, nothing above this line touched. ─────────────
+
+const B3_SEAT = 'p1'
+/** The wire `UnitId` `combatWireUnit('v-support')` resolves to once `index.battle` carries the
+ *  mapping below — arbitrary but stable, mirroring `liveGestures.test.ts`'s own `SUPPORTER_UNIT`
+ *  fixture shape. */
+const B3_WIRE_UNIT: UnitId = { owner: B3_SEAT, type: 'terran_ghost', index: 3 }
+
+const b3Cmd = (o: Record<string, unknown>): Command => o as unknown as Command
+
+function b3Index(): ProjectionIndex {
+  return {
+    unitsByGroup: new Map(),
+    uiRouteByRouteId: new Map(),
+    routeIdByUiRoute: new Map(),
+    planetIdMap: PLANET_ID_MAPPING,
+    layout: {} as ProjectionIndex['layout'],
+    resourceCardIdByUiId: new Map(),
+    baseIdByUiBase: new Map(),
+    transportIdByUiMarker: new Map(),
+    battle: { unitIdByCombatUnitId: new Map([[V_SUPPORT.id, B3_WIRE_UNIT]]) },
+  }
+}
+
+/** Live mode, `V_SUPPORT` wired to `B3_WIRE_UNIT`, and `legal` set to whatever the caller wants
+ *  `combatAcceptsUnitDrop`'s ASSIGN_SUPPORT branch to see. Mirrors `CombatViewport.test.tsx`'s own
+ *  `seedLiveBattle`. */
+function seedB3Live(legal: Command[]): void {
+  useConsoleStore.setState({ activeSeat: B3_SEAT, mapLive: true })
+  useLiveStore.getState().setProjection({} as never, b3Index())
+  useLiveStore.getState().setLegal(legal, 1, B3_SEAT)
+}
+
+function resetB3Live(): void {
+  useConsoleStore.setState({ activeSeat: null, mapLive: true })
+  useLiveStore.getState().clear()
+}
+
+const B3_ASSIGN_SUPPORT_LEGAL: Command = b3Cmd({
+  '@type': 'AssignSupport',
+  player: B3_SEAT,
+  order: 'o1',
+  supportingUnit: B3_WIRE_UNIT,
+  skirmishIndex: 0,
+})
+
+describe('CombatDragGhost — B.3, the live gate is combatAcceptsUnitDrop (doc 01 §C.3)', () => {
+  afterEach(resetB3Live)
+
+  it('a slot mock mode would accept is a MISS in live mode when `legal` names no matching AssignSupport (genuine wiring, not a fallback to mock rules)', () => {
+    const s = battleWithOneRow()
+    useCombatStore.setState(s)
+    useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: null })
+    seedB3Live([]) // no AssignSupport at all — combatAcceptsUnitDrop must refuse every slot
+    mount()
+
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } })
+    // Sanity: MOCK mode's own gate finds a real candidate here (the existing suite already proves
+    // this exact geometry works under `canDropUnitOn`) — so a null result below can only be the
+    // live gate refusing it, never "there was nothing there anyway".
+    const mockCandidate = candidateSlotsFor(PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))[0]
+    expect(mockCandidate).toBeDefined()
+
+    setCombatPanLimit(10)
+    setCombatPanX(mockCandidate.position[0])
+    setCombatPointer(400, 225) // dead centre, same trick the mock-mode test above uses
+
+    act(() => capturedFrameCallback!())
+
+    expect(useCombatDragStore.getState().hoveredSlotId).toBeNull()
+    expect(vi.mocked(combatAcceptsUnitDrop)).toHaveBeenCalled()
+  })
+
+  it('the SAME slot IS a hit once `legal` actually names the matching AssignSupport (the live gate genuinely decides, not merely always refuses)', () => {
+    const s = battleWithOneRow()
+    useCombatStore.setState(s)
+    useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: null })
+    seedB3Live([B3_ASSIGN_SUPPORT_LEGAL])
+    mount()
+
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } })
+    const mockCandidate = candidateSlotsFor(PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))[0]
+
+    setCombatPanLimit(10)
+    setCombatPanX(mockCandidate.position[0])
+    setCombatPointer(400, 225)
+
+    act(() => capturedFrameCallback!())
+
+    // The live candidate set is computed independently here, straight off `combatAcceptsUnitDrop`
+    // itself (`vi.mocked(...).getMockImplementation()` is the same real function the spy wraps),
+    // never a hand-typed expectation — mirroring how every mock-mode test above checks against the
+    // real `candidateSlotsFor`, not a literal.
+    const liveCandidate = candidateSlotsFor(
+      PAYLOAD,
+      table,
+      s,
+      vi.mocked(combatAcceptsUnitDrop).getMockImplementation()!,
+    )[0]
+    expect(liveCandidate).toBeDefined()
+    expect(useCombatDragStore.getState().hoveredSlotId).toBe(liveCandidate.id)
+  })
+
+  it('structural: the live branch passes combatAcceptsUnitDrop BY REFERENCE, never re-wrapped in a new closure', () => {
+    const src = readFileSync(resolve(__dirname, 'CombatDragGhost.tsx'), 'utf8')
+    // Comments stripped first — this file's own header PROSE discusses the forbidden wrapped shape
+    // as a cautionary example (`(u, s) => combatAcceptsUnitDrop(u, s)`), which would otherwise
+    // false-positive the negative check below.
+    const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+    expect(code).toMatch(
+      /import\s*\{[^}]*\bcombatAcceptsUnitDrop\b[^}]*\}\s*from\s*'\.\.\/\.\.\/live\/liveGestures'/,
+    )
+    // The ternary's consequent is the bare identifier, not a call...
+    expect(code).toMatch(/liveModeActive\(\)\s*\?\s*combatAcceptsUnitDrop\s*:/)
+    // ...and nowhere in the CODE is it wrapped in a delegating arrow function, which would create a
+    // NEW function object every time and defeat the referential-identity invariant even though it
+    // would behave identically.
+    expect(code).not.toMatch(/=>\s*combatAcceptsUnitDrop\(/)
   })
 })

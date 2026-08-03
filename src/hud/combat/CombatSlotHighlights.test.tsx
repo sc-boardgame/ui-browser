@@ -14,6 +14,15 @@
  * Per the milestone brief: no partial `vi.mock` of `combatSceneLayout` or `combatDrop` — every
  * table/candidate list here comes from the REAL `combatSlots`/`candidateSlotsFor`, never a
  * hand-typed literal, so a rendered highlight's position is asserted against the real geometry.
+ *
+ * **Milestone B.3 (iteration 9, doc 01 §C.3)** adds one more mock, of `../../live/liveGestures`,
+ * via the `importOriginal` spread pattern (`BattleAreaMarker.test.tsx`'s technique): every export
+ * stays real EXCEPT `combatAcceptsUnitDrop`, wrapped `vi.fn(actual.combatAcceptsUnitDrop)` — a SPY
+ * that still *delegates to the real implementation*, never a faked return value, so it changes no
+ * computed output and is not the "partial mock" the paragraph above forbids. It exists to let a
+ * test observe WHICH function object the `candidates` `useMemo` actually passed as `gate` — see
+ * `CombatSlotHighlights.tsx`'s own header, "The highlight invariant", and
+ * `CombatDragGhost.test.tsx`'s identical mock for the sibling file's half of the same proof.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -41,6 +50,12 @@ vi.mock('../../scene/map/tokens/UnitModel', () => ({
   },
 }))
 
+// [Iteration 9, B.3] See this file's header for why this is a delegating SPY, not a partial mock.
+vi.mock('../../live/liveGestures', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../live/liveGestures')>()
+  return { ...actual, combatAcceptsUnitDrop: vi.fn(actual.combatAcceptsUnitDrop) }
+})
+
 import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
 import { playerColor } from '../../state/palette'
 import { DROP_HIGHLIGHT_COLOR } from '../../scene/sceneConstants'
@@ -54,6 +69,17 @@ import { candidateSlotsFor } from './combatDrop'
 import { combatSlots, COMBAT_UNIT_SCALE } from './combatSceneLayout'
 import { CombatSlotHighlights } from './CombatSlotHighlights'
 import type { CombatDragPayload, CombatSlotTable, CombatState, CombatUnit } from './combatTypes'
+import { combatAcceptsUnitDrop } from '../../live/liveGestures'
+import { useConsoleStore } from '../../console/consoleStore'
+import { useLiveStore } from '../../live/liveStore'
+import type { ProjectionIndex } from '../../live/projection/projectView'
+import { PLANET_ID_MAPPING } from '../../live/projection/planetIdMap'
+import type { Command, UnitId } from 'sc-console/core'
+import { readFileSync } from 'fs'
+import { dirname, resolve } from 'path'
+import { fileURLToPath } from 'url'
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
 
 const VIEWER = 'p-viewer'
 const OPPONENT = 'p-opponent'
@@ -393,5 +419,107 @@ describe('CombatSlotHighlights — degenerate inputs (doc 03 §3.4), applied to 
     const table = combatSlots({ rowCount: 0, supportCounts: { viewer: [], opponent: [] } })
     expect(() => mount(table)).not.toThrow()
     expect(container.querySelectorAll('linesegments').length).toBe(0)
+  })
+})
+
+// ── Iteration 9, milestone B.3 — the live gate, and the highlight invariant (doc 01 §C.3, hookup
+// guide §5.2) — APPEND-ONLY section, own fixtures, nothing above this line touched. ─────────────
+
+const B3_SEAT = 'p1'
+/** The wire `UnitId` `combatWireUnit('v-support')` resolves to once `index.battle` carries the
+ *  mapping below — same fixture shape as `CombatDragGhost.test.tsx`'s own `B3_WIRE_UNIT`. */
+const B3_WIRE_UNIT: UnitId = { owner: B3_SEAT, type: 'terran_ghost', index: 3 }
+
+const b3Cmd = (o: Record<string, unknown>): Command => o as unknown as Command
+
+function b3Index(): ProjectionIndex {
+  return {
+    unitsByGroup: new Map(),
+    uiRouteByRouteId: new Map(),
+    routeIdByUiRoute: new Map(),
+    planetIdMap: PLANET_ID_MAPPING,
+    layout: {} as ProjectionIndex['layout'],
+    resourceCardIdByUiId: new Map(),
+    baseIdByUiBase: new Map(),
+    transportIdByUiMarker: new Map(),
+    battle: { unitIdByCombatUnitId: new Map([[V_SUPPORT.id, B3_WIRE_UNIT]]) },
+  }
+}
+
+/** Live mode, `V_SUPPORT` wired to `B3_WIRE_UNIT`, and `legal` set to whatever the caller wants
+ *  `combatAcceptsUnitDrop`'s ASSIGN_SUPPORT branch to see. */
+function seedB3Live(legal: Command[]): void {
+  useConsoleStore.setState({ activeSeat: B3_SEAT, mapLive: true })
+  useLiveStore.getState().setProjection({} as never, b3Index())
+  useLiveStore.getState().setLegal(legal, 1, B3_SEAT)
+}
+
+function resetB3Live(): void {
+  useConsoleStore.setState({ activeSeat: null, mapLive: true })
+  useLiveStore.getState().clear()
+}
+
+const B3_ASSIGN_SUPPORT_LEGAL: Command = b3Cmd({
+  '@type': 'AssignSupport',
+  player: B3_SEAT,
+  order: 'o1',
+  supportingUnit: B3_WIRE_UNIT,
+  skirmishIndex: 0,
+})
+
+describe('CombatSlotHighlights — B.3, the live gate is combatAcceptsUnitDrop (doc 01 §C.3)', () => {
+  afterEach(resetB3Live)
+
+  it('renders NO candidate outline in live mode when `legal` names no matching AssignSupport, even though mock mode would draw one here (genuine wiring, not a fallback to mock rules)', () => {
+    const s = battleWithOneRow()
+    useCombatStore.setState(s)
+    const table = tableFor(s)
+    // Sanity: MOCK mode's own gate finds a real candidate on this exact table — the existing suite
+    // above already proves it renders an outline under `canDropUnitOn`.
+    const mockExpected = candidateSlotsFor(PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))
+    expect(mockExpected.length).toBe(table.rowCount)
+
+    seedB3Live([]) // no AssignSupport at all — combatAcceptsUnitDrop must refuse every slot
+    useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: null })
+    mount(table)
+
+    expect(container.querySelectorAll('linesegments').length).toBe(0)
+    expect(vi.mocked(combatAcceptsUnitDrop)).toHaveBeenCalled()
+  })
+
+  it('renders the candidate outline once `legal` actually names the matching AssignSupport (the live gate genuinely decides, not merely always refuses)', () => {
+    const s = battleWithOneRow()
+    useCombatStore.setState(s)
+    const table = tableFor(s)
+    seedB3Live([B3_ASSIGN_SUPPORT_LEGAL])
+    useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: null })
+    mount(table)
+
+    // The live candidate set, computed independently straight off `combatAcceptsUnitDrop` itself —
+    // never a hand-typed expectation.
+    const liveExpected = candidateSlotsFor(
+      PAYLOAD,
+      table,
+      s,
+      vi.mocked(combatAcceptsUnitDrop).getMockImplementation()!,
+    )
+    expect(liveExpected.length).toBeGreaterThan(0)
+
+    const outlines = container.querySelectorAll('linesegments')
+    expect(outlines.length).toBe(liveExpected.length)
+  })
+
+  it('structural: the live branch passes combatAcceptsUnitDrop BY REFERENCE, never re-wrapped in a new closure', () => {
+    const src = readFileSync(resolve(__dirname, 'CombatSlotHighlights.tsx'), 'utf8')
+    // Comments stripped first — this file's own header PROSE discusses the forbidden wrapped shape
+    // as a cautionary example, which would otherwise false-positive the negative check below.
+    const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+    expect(code).toMatch(
+      /import\s*\{[^}]*\bcombatAcceptsUnitDrop\b[^}]*\}\s*from\s*'\.\.\/\.\.\/live\/liveGestures'/,
+    )
+    // The ternary's consequent is the bare identifier, not a call...
+    expect(code).toMatch(/liveModeActive\(\)\s*\?\s*combatAcceptsUnitDrop\s*:/)
+    // ...and nowhere in the CODE is it wrapped in a delegating arrow function.
+    expect(code).not.toMatch(/=>\s*combatAcceptsUnitDrop\(/)
   })
 })
