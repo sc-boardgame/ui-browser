@@ -15,6 +15,24 @@
  * (rotation increment, pulse phase), which is a `useFrame`/component concern by the same
  * convention the old design already used for the spin.
  *
+ * ── the assembly tilt: a THIRD single-axis group, breaking the "always contains Y" defect ──────
+ * [iteration8, THIRD maintainer pass, post-playtest] A live browser check found the spin reads as
+ * "one thin rotating line," never a clean X — `battleMarkerGeometry.ts`'s header has the full
+ * derivation (its `CORRECTION` block) and the projection test in `battleMarkerGeometry.test.ts` has
+ * the numeric proof. Short version: the two swords' blade directions used to share an identical
+ * Y-component (pure ±`SWORD_SPLAY_RAD` about Z), so the plane they span always contained the
+ * vertical spin axis — spinning a Y-containing plane about Y is GUARANTEED to present it edge-on to
+ * a fixed-elevation camera twice per revolution. The fix wraps both swords (never the halo) in one
+ * more `<group rotation={[SWORD_ASSEMBLY_TILT_RAD, 0, 0]}>`, nested between the outer Y-spin group
+ * and each sword's own Z-splay group. All three rotations in this tree — the outer spin (Y only),
+ * this tilt (X only), and each sword's splay (Z only) — carry exactly ONE nonzero Euler component,
+ * so there is never a multi-axis Euler whose composition ORDER could matter, i.e. never the
+ * `CardMarker.tsx` H8 trap (a single Euler mixing an in-plane spin with a flattening rotation, which
+ * mirrored instead of spinning). The halo is deliberately NOT inside this new group — it stays a
+ * direct child of `groupRef` exactly as before, so it keeps its own "flat, Y-symmetric, always
+ * face-on" property (`battleMarkerGeometry.ts`'s `BATTLE_MARKER_HALO` doc), unaffected by a tilt that
+ * exists only to fix the swords.
+ *
  * ── the spin: ref-driven, never `setState` ──────────────────────────────────────────────────────
  * A single `useFrame` writes `groupRef.current.rotation.y` directly every frame — the repo's
  * standing rule ("no `setState` in `useFrame`, and no per-frame React state"), copied from
@@ -100,6 +118,7 @@ import {
   BATTLE_MARKER_HALO_PULSE_SPEED_RAD_PER_SEC,
   BATTLE_MARKER_SPIN_RAD_PER_SEC,
   BATTLE_MARKER_SWORDS,
+  SWORD_ASSEMBLY_TILT_RAD,
   type BattleMarkerSword,
 } from './battleMarkerGeometry'
 
@@ -228,9 +247,18 @@ export function BattleMarkerToken({ active, hovered }: BattleMarkerTokenProps) {
   return (
     <>
       <group ref={groupRef}>
-        {BATTLE_MARKER_SWORDS.map((sword, i) => (
-          <SwordMesh key={`sword-${i}`} sword={sword} bladeIntensity={bladeIntensity} fittingIntensity={fittingIntensity} />
-        ))}
+        {/* The assembly tilt (see battleMarkerGeometry.ts's `SWORD_ASSEMBLY_TILT_RAD` and this
+            file's own header, "the assembly tilt") wraps ONLY the two swords, never the halo below —
+            the halo stays flat/Y-symmetric (always face-on, per its own doc) precisely because it is
+            NOT inside this group. Single-axis Euler `[SWORD_ASSEMBLY_TILT_RAD, 0, 0]`, nested between
+            the outer Y-only spin (this group) and each sword's own Z-only splay group — three
+            single-axis rotations, never one Euler doing more than one axis' worth of work (the
+            CardMarker.tsx H8 mirroring trap this file's header calls out). */}
+        <group rotation={[SWORD_ASSEMBLY_TILT_RAD, 0, 0]}>
+          {BATTLE_MARKER_SWORDS.map((sword, i) => (
+            <SwordMesh key={`sword-${i}`} sword={sword} bladeIntensity={bladeIntensity} fittingIntensity={fittingIntensity} />
+          ))}
+        </group>
         <mesh position={tuple(BATTLE_MARKER_HALO.position)} rotation={tuple(BATTLE_MARKER_HALO.rotation)}>
           <torusGeometry args={tuple(BATTLE_MARKER_HALO.args) as [number, number, number, number]} />
           <meshStandardMaterial

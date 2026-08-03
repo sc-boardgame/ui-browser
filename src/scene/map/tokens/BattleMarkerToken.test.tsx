@@ -56,6 +56,7 @@ import {
   BATTLE_MARKER_HALO_PULSE_SPEED_RAD_PER_SEC,
   BATTLE_MARKER_HIT_PROXY_RADIUS,
   BATTLE_MARKER_SPIN_RAD_PER_SEC,
+  SWORD_ASSEMBLY_TILT_RAD,
   SWORD_LENGTH,
 } from './battleMarkerGeometry'
 
@@ -123,11 +124,13 @@ describe('BattleMarkerToken — renders nothing when inactive', () => {
 })
 
 describe('BattleMarkerToken — active: true renders two crossed swords + a halo, built from several primitive kinds', () => {
-  it('renders the outer spinning group, two per-sword groups, and one mesh per part (5 per sword + 1 halo + 1 hit proxy = 12)', () => {
+  it('renders the outer spinning group, the assembly-tilt group, two per-sword groups, and one mesh per part (5 per sword + 1 halo + 1 hit proxy = 12)', () => {
     mount({ active: true, hovered: false })
-    // 1 outer (ref'd, spinning) group + 2 per-sword pose groups. The hit proxy is a SIBLING of the
-    // spinning group (a bare <mesh>, no group of its own), so this count is unchanged by it.
-    expect(container.querySelectorAll('group').length).toBe(3)
+    // 1 outer (ref'd, spinning) group + 1 assembly-tilt group (SWORD_ASSEMBLY_TILT_RAD, wraps only
+    // the swords — see file header, "the assembly tilt") + 2 per-sword pose groups. The hit proxy is
+    // a SIBLING of the spinning group (a bare <mesh>, no group of its own), so this count is
+    // unchanged by it; the halo is also a direct child of the spinning group, not the tilt group.
+    expect(container.querySelectorAll('group').length).toBe(4)
     // 2 swords * (blade + tip + guard + grip + pommel) + 1 halo + 1 hit proxy.
     expect(container.querySelectorAll('mesh').length).toBe(12)
     // The hit proxy uses meshBasicMaterial, not meshStandardMaterial — this count stays 11.
@@ -190,6 +193,34 @@ describe('BattleMarkerToken — the spin is ref-driven, never React-state-driven
 
     expect(rotation.y).toBeCloseTo(BATTLE_MARKER_SPIN_RAD_PER_SEC * (0.1 + 0.2 + 0.3 + 0.4), 12)
     expect(renderCount).toBe(countAfterMount)
+  })
+})
+
+describe('BattleMarkerToken — the assembly tilt: wraps only the swords, never the halo (the fix for "reads as one line")', () => {
+  it('SWORD_ASSEMBLY_TILT_RAD is a sane positive angle, clearly less than a quarter turn', () => {
+    expect(SWORD_ASSEMBLY_TILT_RAD).toBeGreaterThan(0)
+    expect(SWORD_ASSEMBLY_TILT_RAD).toBeLessThan(Math.PI / 2)
+  })
+
+  it('the second <group> in document order (the tilt wrapper) contains both per-sword groups but NOT the halo mesh', () => {
+    mount({ active: true, hovered: false })
+    const groups = container.querySelectorAll('group')
+    const tiltGroup = groups[1]! // [0]=outer spinning group, [1]=assembly-tilt group
+    const swordGroups = [groups[2]!, groups[3]!]
+    for (const swordGroup of swordGroups) {
+      expect(tiltGroup.contains(swordGroup)).toBe(true)
+    }
+    const haloMesh = container.querySelector('torusgeometry')!.closest('mesh')!
+    expect(tiltGroup.contains(haloMesh)).toBe(false)
+    // The halo is still inside the OUTER spinning group (still spins with the marker as a whole),
+    // just not inside the new tilt wrapper specifically.
+    expect(groups[0]!.contains(haloMesh)).toBe(true)
+  })
+
+  it('the tilt wrapper is rendered as a single-axis Euler, [SWORD_ASSEMBLY_TILT_RAD, 0, 0] — read from SOURCE (see the meshBasicMaterial recipe test below for why: this DOM harness cannot faithfully observe array-valued props), never mixed with the outer spin (Y) or the per-sword splay (Z) into one multi-axis Euler (the CardMarker.tsx H8 trap this component\'s own header calls out)', () => {
+    const source = readFileSync(resolve(__dirname, 'BattleMarkerToken.tsx'), 'utf8')
+    const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+    expect(code).toMatch(/<group rotation=\{\[SWORD_ASSEMBLY_TILT_RAD,\s*0,\s*0\]\}>/)
   })
 })
 

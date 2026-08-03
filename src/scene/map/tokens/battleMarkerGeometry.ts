@@ -52,22 +52,70 @@
  * local y, so "tips toward +Y" is encoded structurally in the data, not only via the tilt angle —
  * `battleMarkerGeometry.test.ts` asserts this directly (blade/tip y > 0 > grip/pommel y).
  *
- * **The plane-contains-Y tradeoff, made deliberately.** The static pose still lies in a plane that
- * contains the vertical (Y) axis (a "picture-frame" plane, tilted about Z from the XY plane), so
- * as the whole marker group spins about Y (`BattleMarkerToken.tsx`'s `useFrame`), that plane's
- * normal — always purely horizontal — sweeps around and is at its most face-on to the camera twice
- * per revolution and near edge-on twice per revolution. This is a KNOWN, ACCEPTED tradeoff, not an
- * oversight: it is what makes the icon read as "a rotating emblem turning to face the viewer"
- * rather than a flat coin lying on the board (which would contradict "standing upright, tips up").
- * Two things limit how bad the edge-on moments look: (1) the camera's own elevation (60° above
- * horizontal) means even the WORST-facing moment for a Y-containing plane is never literally
- * face-on, so there is no jarring "suddenly flat" transition, only a continuous rock between two
- * raking angles; (2) every part below is a solid, radially-symmetric primitive (cylinder/cone/
- * sphere), not a paper-thin box — a round cross-section never collapses to an invisible hairline
- * from any azimuth the way the old flat boxes could. `UnitModel` (the game's own standing-figure
+ * **CORRECTION (iteration8, third pass — post-playtest, "reads as one line, not an X").** The
+ * paragraph this replaces argued the camera's 60° elevation would keep the "picture-frame" plane
+ * (spanned by the two blade directions, `±SWORD_SPLAY_RAD` about local Z) from ever going literally
+ * edge-on, and that this was an accepted tradeoff. THAT REASONING WAS WRONG, and a live browser
+ * check caught it: across a full spin the icon reads as a single rotating line — horizontal in some
+ * frames, diagonal in others — never a clean X. The error: because both blade directions share the
+ * exact same Y-component (`cos(SWORD_SPLAY_RAD)`, symmetric ±splay about Z only), the plane they
+ * span ALWAYS CONTAINS THE VERTICAL AXIS ITSELF, regardless of camera elevation — elevation only
+ * controls whether the plane can look perfectly FACE-ON (which correctly never happens), but it
+ * does nothing to prevent EDGE-ON, because a plane containing Y can be edge-on to a view ray at ANY
+ * elevation as long as the ray's horizontal azimuth component lines up with the plane's own
+ * (horizontal) normal — and since the marker spins the whole plane through a full 360° of azimuth,
+ * that alignment is *guaranteed* to occur twice per revolution. Verified numerically (not on paper —
+ * see `battleMarkerGeometry.test.ts`'s "projected screen-space angle" suite, which reproduces this
+ * exact collapse for the pre-fix geometry): under the real `CAMERA_TILT_DEG`/`CAMERA_OFFSET` camera,
+ * the two blades' projected screen directions collapsed to 0.0° apart (perfectly collinear) at spin
+ * phase 90° and 270°.
+ *
+ * **The fix: `SWORD_ASSEMBLY_TILT_RAD`, a second, common tilt about local X that takes the plane OFF
+ * the vertical axis.** Rejected alternatives, and why: (a) a different SPIN axis (e.g. spin about
+ * the camera's own view direction, billboard-style) would fix it too, but it requires the live
+ * camera object inside `useFrame` every frame — this repo's own `BattleMarkerToken.test.tsx` mocks
+ * `useFrame` to always pass `state = undefined` (see that file's header), so a camera-dependent spin
+ * would need a real rewrite of that test harness, and it would also make the marker's spin axis
+ * track user camera rotation (`cameraController.ts`'s `rotateBy`), a bigger behavior change than
+ * this bug warrants; (b) real thickness on the blades (already true — every blade is a tapered
+ * `cylinderGeometry`, not a flat box) does not help: the defect is two ROUND blades becoming
+ * collinear, not either blade individually vanishing, so thickness alone can't separate them.
+ * (c) a plane tilt is the smallest change that fixes the actual cause: pick a second rotation, about
+ * an axis OTHER than the per-sword splay's own Z, applied identically to BOTH swords (so it moves
+ * the shared plane as a rigid whole, without touching the ±`SWORD_SPLAY_RAD` mirror pose that makes
+ * them a symmetric X) — local X was chosen arbitrarily (any horizontal axis works, see below).
+ * `BattleMarkerToken.tsx` applies it as ONE MORE single-axis `<group rotation={[SWORD_ASSEMBLY_TILT_RAD,
+ * 0, 0]}>`, wrapping both swords, nested INSIDE the Y-spin group and OUTSIDE each sword's own
+ * `rotationZ` group — never composed into one multi-axis Euler with either of those (see that file's
+ * header for why: composing unrelated axes into a single Euler is the exact `CardMarker.tsx` trap,
+ * H8, that once turned a spin into a mirror; every group in this tree, including the new one, still
+ * carries a rotation with exactly ONE nonzero component, so there is no order-of-composition
+ * ambiguity to reason about anywhere in the marker).
+ *
+ * Why this actually works, and why it's robust to camera azimuth (which IS user-adjustable —
+ * `cameraController.ts`'s right-drag `rotateBy` — even though tilt/`CAMERA_TILT_DEG` is frozen): once
+ * the two blades no longer share the same Y-component, the plane they span no longer contains the Y
+ * axis, so as the marker spins about Y the plane's normal traces a small CONE around Y (not a sweep
+ * THROUGH Y), and a large-enough cone half-angle keeps that normal from ever crossing the real
+ * camera's fixed elevation angle. Because the whole configuration (spin + camera) is symmetric about
+ * world Y, the worst-case (minimum) projected angle over a full spin is PROVABLY independent of
+ * camera azimuth — rotating the camera's azimuth is equivalent to phase-shifting the spin, not to a
+ * different geometry — so a fix verified at one azimuth holds at every azimuth a player can rotate to
+ * (confirmed numerically, not assumed, across azimuth/distance/off-center marker position while
+ * developing this fix).
+ *
+ * `SWORD_ASSEMBLY_TILT_RAD = π/6` (30°) was chosen from a numeric sweep (see the projection test):
+ * the minimum projected angle between the two blades over a full 360° spin, under the real camera,
+ * jumps from ~0° (collapsed) to a plateau above 30° once the tilt exceeds roughly 20.5° (the exact
+ * threshold falls out of the interaction between `SWORD_SPLAY_RAD` and `CAMERA_TILT_DEG`, not a
+ * closed form worth hand-deriving) — 30° sits with a comfortable ~9.5° margin past that cliff, still
+ * keeps the blades' combined tilt from vertical well under the OLD design's 45° ("sideways") failure
+ * mode, and is verified directly by `battleMarkerGeometry.test.ts`'s projected-angle suite, which is
+ * the actual proof this works, not this paragraph. `UnitModel` (the game's own standing-figure
  * token) is ALSO fully vertical under this exact camera and already reads fine, which is the
  * precedent this redesign leans on for "a mostly-upright 3D shape looks acceptable under this
- * camera," rather than a claim this file can verify visually.
+ * camera" — but for the SPIN specifically, the numeric projection test is the actual evidence, not
+ * this precedent.
  *
  * **The parts, and what each primitive is.** No crossed-swords asset exists anywhere in
  * `public/assets/**` (checked exhaustively, `bases/`, `buildings/`, `modules/`, `orders/`,
@@ -235,6 +283,23 @@ export const SWORD_LENGTH = PLANET_DISC_RADIUS * 0.27
  *  two swords use `±SWORD_SPLAY_RAD`, an included crossing angle of `2 * SWORD_SPLAY_RAD` (45°) —
  *  still an unambiguous "X," just no longer tilted as far from vertical as physically possible. */
 export const SWORD_SPLAY_RAD = Math.PI / 8
+
+/** [iteration8, THIRD maintainer pass — "reads as one line, not an X"] A second, common tilt about
+ *  local X, applied identically to BOTH swords, OUTSIDE the per-sword `rotationZ` splay (see this
+ *  file's header, "CORRECTION"/"The fix" sections, for the full derivation and why π/6 specifically).
+ *  Without this, the two swords' blade directions share an identical Y-component (both being pure
+ *  ±`SWORD_SPLAY_RAD` rotations about Z), so the plane they span always contains the vertical axis —
+ *  and spinning that plane about Y (the marker's own spin) is GUARANTEED to present it edge-on to
+ *  any fixed-elevation camera twice per revolution, collapsing the two blades to a single line
+ *  exactly as the maintainer's live-browser report described. Tilting the shared plane about a
+ *  SECOND axis (X) breaks the "both blades have equal Y-component" symmetry, taking the plane off
+ *  the vertical axis entirely — verified directly by `battleMarkerGeometry.test.ts`'s projected
+ *  screen-space angle suite (the actual proof), not by this comment. `BattleMarkerToken.tsx` applies
+ *  this as its own single-axis `<group rotation={[SWORD_ASSEMBLY_TILT_RAD, 0, 0]}>`, nested between
+ *  the outer Y-spin group and the two per-sword Z-splay groups — three single-axis Eulers, never one
+ *  multi-axis Euler doing more than one axis' worth of work (the `CardMarker.tsx` H8 trap this file's
+ *  header calls out explicitly). */
+export const SWORD_ASSEMBLY_TILT_RAD = Math.PI / 6
 
 /** Where the crossing point sits, as a fraction of `SWORD_LENGTH` measured up from the sword's
  *  own bottom (pommel end) — "near the lower third" per the maintainer's classic-emblem ask.
