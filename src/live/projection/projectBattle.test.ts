@@ -29,6 +29,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type {
+  AdaptiveStrategyDraw,
   BattleFrame,
   BattleSide,
   BattleStep,
@@ -39,6 +40,7 @@ import type {
   Player,
   PlayerView,
   Skirmish,
+  TriggeredSplash,
   Unit,
   UnitId,
 } from 'sc-console/core'
@@ -169,6 +171,9 @@ interface BattleOpts {
   skirmishes?: Skirmish[]
   pending?: PendingBattleDecision | null
   mustPlayCardsFirstFaceUp?: BattleSide | null
+  battleWideDetector?: BattleSide[]
+  triggeredSplash?: TriggeredSplash[]
+  pendingAdaptiveDraw?: AdaptiveStrategyDraw | null
   /** Drop the `BattleFrame` below an `ExecutionFrame`, to prove `topFrame` and not `findFrame`. */
   battleNotOnTop?: boolean
   noBattle?: boolean
@@ -186,6 +191,9 @@ function battleView(opts: BattleOpts = {}): PlayerView {
     skirmishes = rows().slice(0, wireRows),
     pending = null,
     mustPlayCardsFirstFaceUp = null,
+    battleWideDetector = [],
+    triggeredSplash = [],
+    pendingAdaptiveDraw = null,
     battleNotOnTop = false,
     noBattle = false,
     extraUnits = [],
@@ -202,11 +210,11 @@ function battleView(opts: BattleOpts = {}): PlayerView {
     defender: DEFENDER,
     skirmishes,
     pending,
-    battleWideDetector: [],
-    triggeredSplash: [],
+    battleWideDetector,
+    triggeredSplash,
     battleWideBonus: [],
     mustPlayCardsFirstFaceUp,
-    pendingAdaptiveDraw: null,
+    pendingAdaptiveDraw,
   }
   const execution = { '@kind': 'ExecutionFrame' as const, current: ATTACKER, revealed: null }
   const stack = noBattle ? [execution] : battleNotOnTop ? [execution, frame] : [frame]
@@ -313,12 +321,175 @@ describe('projectBattle — the direct copies', () => {
     expect(stateOf({ awaiting: null }).awaiting).toBeNull()
   })
 
-  it('mirrors pendingDecision as a boolean and mustPlayCardsFirstFaceUp verbatim', () => {
-    expect(stateOf().pendingDecision).toBe(false)
+  it('mustPlayCardsFirstFaceUp is projected verbatim (unaffected by the pending-shape change)', () => {
     expect(stateOf().mustPlayCardsFirstFaceUp).toBeNull()
-    const pending: PendingBattleDecision = { '@kind': 'Retreat', side: 'ATTACKER', requiredCount: 2 }
-    expect(stateOf({ pending }).pendingDecision).toBe(true)
     expect(stateOf({ mustPlayCardsFirstFaceUp: 'DEFENDER' }).mustPlayCardsFirstFaceUp).toBe('DEFENDER')
+  })
+})
+
+// -------------------------------------------------------------------------------------------------
+// `pending` — the real shape (iteration 10, S.1), not `pendingDecision`'s boolean collapse
+// -------------------------------------------------------------------------------------------------
+
+describe('projectBattle — pending is null when nothing is pending', () => {
+  it('is null, never false or undefined', () => {
+    expect(stateOf().pending).toBeNull()
+  })
+})
+
+describe('projectBattle — a SkirmishResolution pending', () => {
+  it('projects ALL FOUR FACETS at once, populated simultaneously (H5 — one facet proves nothing)', () => {
+    // `PendingBattleDecision.java:14-22`, verbatim: the four Step-7 concerns are NOT mutually
+    // exclusive alternatives — one `decide` call can open a cloak-withdrawal pause for one side and
+    // a target choice for the other, on the SAME skirmishIndex, simultaneously. A fixture that only
+    // ever sets one facet cannot distinguish a correct "four independent fields" projection from a
+    // wrong "one facet wins" one — so this fixture sets all four, non-trivially, at once.
+    const pending: PendingBattleDecision = {
+      '@kind': 'SkirmishResolution',
+      skirmishIndex: 2,
+      awaitingCancelReplacement: ['ATTACKER'],
+      awaitingTargetChoice: ['DEFENDER'],
+      awaitingCloakWithdrawal: [entry('ATTACKER', Z2), entry('DEFENDER', M2)],
+      awaitingEndOfDestroyChoice: 'ATTACKER',
+    }
+    const s = stateOf({ pending })
+    expect(s.pending).toEqual({
+      '@kind': 'SkirmishResolution',
+      skirmishIndex: 2,
+      awaitingCancelReplacement: ['ATTACKER'],
+      awaitingTargetChoice: ['DEFENDER'],
+      awaitingCloakWithdrawal: { ATTACKER: id(Z2), DEFENDER: id(M2) },
+      awaitingEndOfDestroyChoice: 'ATTACKER',
+    })
+  })
+
+  it('a facet with nothing owed projects as empty/null, not dropped', () => {
+    const pending: PendingBattleDecision = {
+      '@kind': 'SkirmishResolution',
+      skirmishIndex: 0,
+      awaitingCancelReplacement: [],
+      awaitingTargetChoice: [],
+      awaitingCloakWithdrawal: [],
+      awaitingEndOfDestroyChoice: null,
+    }
+    expect(stateOf({ pending }).pending).toEqual({
+      '@kind': 'SkirmishResolution',
+      skirmishIndex: 0,
+      awaitingCancelReplacement: [],
+      awaitingTargetChoice: [],
+      awaitingCloakWithdrawal: {},
+      awaitingEndOfDestroyChoice: null,
+    })
+  })
+
+  it('does NOT flip awaitingEndOfDestroyChoice to the actor — it stays the ABILITY OWNER verbatim', () => {
+    // The trap the plan names explicitly: this field holds the side whose ability triggered, not
+    // the side that must act (that is the opponent). A projection that "helpfully" flips it would
+    // silently encode a rule this layer must not know.
+    const pending: PendingBattleDecision = {
+      '@kind': 'SkirmishResolution',
+      skirmishIndex: 0,
+      awaitingCancelReplacement: [],
+      awaitingTargetChoice: [],
+      awaitingCloakWithdrawal: [],
+      awaitingEndOfDestroyChoice: 'DEFENDER',
+    }
+    const s = stateOf({ pending })
+    expect(s.pending).toMatchObject({ awaitingEndOfDestroyChoice: 'DEFENDER' })
+  })
+
+  it('the cloak-withdrawal unit id is never a dangling id crash — combatUnitId is pure formatting', () => {
+    // GHOST_FRONT is not in state.units at all (destroyed). Unlike attackerUnit/supportingUnits,
+    // there is nothing to filter here: the id format never looks anything up, so it never throws —
+    // and the projected id simply resolves to nothing in `s.units`, exactly like a dangling front
+    // line would, and is left for a consumer to guard the same way.
+    const pending: PendingBattleDecision = {
+      '@kind': 'SkirmishResolution',
+      skirmishIndex: 0,
+      awaitingCancelReplacement: [],
+      awaitingTargetChoice: [],
+      awaitingCloakWithdrawal: [entry('ATTACKER', GHOST_FRONT)],
+      awaitingEndOfDestroyChoice: null,
+    }
+    const s = stateOf({ pending })
+    expect(() => stateOf({ pending })).not.toThrow()
+    expect(s.pending).toMatchObject({ awaitingCloakWithdrawal: { ATTACKER: id(GHOST_FRONT) } })
+    expect(s.units[id(GHOST_FRONT)]).toBeUndefined()
+  })
+})
+
+describe('projectBattle — a Retreat pending', () => {
+  it('projects side and requiredCount verbatim', () => {
+    const pending: PendingBattleDecision = { '@kind': 'Retreat', side: 'ATTACKER', requiredCount: 2 }
+    expect(stateOf({ pending }).pending).toEqual({ '@kind': 'Retreat', side: 'ATTACKER', requiredCount: 2 })
+  })
+})
+
+// -------------------------------------------------------------------------------------------------
+// The splash queue, adaptive draw, battle-wide detector — the dropped fields the resolution UI needs
+// -------------------------------------------------------------------------------------------------
+
+describe('projectBattle — triggeredSplash, the step-8 stall signal', () => {
+  it('projects the queue in WIRE ORDER, verbatim, with pending null throughout', () => {
+    // `frame.pending` stays `null` at RESOLVE_SPLASH_DAMAGE even while a splash casualty is owed
+    // (doc 01 §A.2 row 3) — `triggeredSplash` is the ONLY signal. This fixture proves both halves:
+    // pending really is null here, and the queue really does carry the entries, in order.
+    const triggeredSplash: TriggeredSplash[] = [
+      { '@kind': 'CardTriggered', side: 'ATTACKER', card: 7 },
+      { '@kind': 'ExtraCasualty', side: 'DEFENDER' },
+    ]
+    const s = stateOf({ step: 'RESOLVE_SPLASH_DAMAGE', triggeredSplash })
+    expect(s.pending).toBeNull()
+    expect(s.triggeredSplash).toEqual([
+      { '@kind': 'CardTriggered', side: 'ATTACKER', card: 7 },
+      { '@kind': 'ExtraCasualty', side: 'DEFENDER' },
+    ])
+  })
+
+  it('is an empty array, not null or undefined, when nothing has triggered', () => {
+    expect(stateOf().triggeredSplash).toEqual([])
+  })
+})
+
+describe('projectBattle — pendingAdaptiveDraw', () => {
+  it('is null until Adaptive Strategy is used', () => {
+    expect(stateOf().pendingAdaptiveDraw).toBeNull()
+  })
+
+  it('projects the draw verbatim, candidate ids included (upstream does not redact them either)', () => {
+    const pendingAdaptiveDraw: AdaptiveStrategyDraw = {
+      side: 'DEFENDER',
+      skirmishIndex: 1,
+      candidateA: 3,
+      candidateB: 9,
+    }
+    expect(stateOf({ pendingAdaptiveDraw }).pendingAdaptiveDraw).toEqual({
+      side: 'DEFENDER',
+      skirmishIndex: 1,
+      candidateA: 3,
+      candidateB: 9,
+    })
+  })
+})
+
+describe('projectBattle — battleWideDetector', () => {
+  it('projects the side list verbatim', () => {
+    expect(stateOf().battleWideDetector).toEqual([])
+    expect(stateOf({ battleWideDetector: ['ATTACKER'] }).battleWideDetector).toEqual(['ATTACKER'])
+  })
+})
+
+describe('projectBattle — Skirmish.splashTriggeredBy, per row', () => {
+  it('is projected verbatim per skirmish row', () => {
+    const custom = rows()
+    custom[0]!.splashTriggeredBy = ['ATTACKER']
+    const s = stateOf({ skirmishes: custom.slice(0, 2) })
+    expect(s.skirmishes[0]!.splashTriggeredBy).toEqual(['ATTACKER'])
+    expect(s.skirmishes[1]!.splashTriggeredBy).toEqual([])
+  })
+
+  it('a padded row carries an empty splashTriggeredBy, never undefined', () => {
+    expect(stateOf({ wireRows: 0 }).skirmishes[0]!.splashTriggeredBy).toEqual([])
   })
 })
 
@@ -425,6 +596,7 @@ describe('projectBattle — skirmishes are padded to skirmishCount', () => {
       supportingUnits: [],
       attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
       defenderCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
+      splashTriggeredBy: [],
     })
     expect(s.skirmishes[0]!.attackerCards).not.toBe(s.skirmishes[1]!.attackerCards)
     expect(s.skirmishes[0]!.supportingUnits).not.toBe(s.skirmishes[1]!.supportingUnits)

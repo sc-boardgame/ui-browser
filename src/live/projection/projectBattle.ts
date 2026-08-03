@@ -31,14 +31,27 @@
  * | `hands` | the viewer's own `Player.hand` + the opponent's `PlayerView.handSizes` COUNT |
  * | `modules` | each side's `Player.moduleCounts`, expanded to one `ModuleRef` per counted module |
  * | `resolvedRows` | derived — a port of `BattleQuery.isSkirmishResolved`, see below |
- * | `pendingDecision` / `mustPlayCardsFirstFaceUp` | `frame.pending !== null` / verbatim |
+ * | `pending` | mapped, all four `SkirmishResolution` facets / the `Retreat` fields — see below |
+ * | `battleWideDetector` / `triggeredSplash` / `pendingAdaptiveDraw` | mapped verbatim (splash and
+ * | adaptive draw's card ids through `cardId`) — see below |
+ * | `Skirmish.splashTriggeredBy` | mapped verbatim, per row |
+ * | `mustPlayCardsFirstFaceUp` | verbatim (still carried via `ProjectedCombatState`'s intersection — see below) |
  * | `open` | **not projected** — `openCombat` forces `true` itself |
  *
- * Dropped, because nothing renders them: `order` (every battle command carries it, and every
- * matcher reads it off `topFrame(wireView)` — it must NOT ride on `CombatState`, whose types are
- * re-exported into `hud/**`, which may never name a `sc-console/core` type), `battleWideDetector`,
- * `triggeredSplash`, `battleWideBonus`, `pendingAdaptiveDraw`, and `Skirmish.splashTriggeredBy`.
- * Adding any of them later is additive.
+ * Dropped, because nothing renders it: `order` (every battle command carries it, and every matcher
+ * reads it off `topFrame(wireView)` — it must NOT ride on `CombatState`, whose types are
+ * re-exported into `hud/**`, which may never name a `sc-console/core` type). `battleWideBonus`
+ * stays dropped too — the wire types its value `unknown` (doc 01 §C row 12) and nothing here has a
+ * narrower shape to give it; adding it later is additive.
+ *
+ * > **CORRECTION (iteration 10, milestone S.1).** The four fields above — `pending`,
+ * > `battleWideDetector`, `triggeredSplash`, `pendingAdaptiveDraw` — plus `Skirmish
+ * > .splashTriggeredBy` used to be on this file's "dropped" list, "because nothing renders them."
+ * > That was true through Iteration 9, whose scope stopped at arrangement (steps 4–6). Iteration
+ * > 10 builds the resolution UI (steps 7–9), which is precisely what reads them — see doc
+ * > `docs/agents/tasks/iteration10/01-resolution-and-pending.md` §A. `pendingDecision: boolean`
+ * > (this file's own previous collapse of `frame.pending`) is **deleted**, not kept alongside the
+ * > real shape — two spellings of one fact is how they drift (doc 02 §4.1's own rule for S.0).
  *
  * ## ⚠ `planetId` is a mapping, not a copy
  *
@@ -94,11 +107,14 @@
  */
 import { FACTION_RACE, mapGet, topFrame } from 'sc-console/core'
 import type {
+  AdaptiveStrategyDraw as WireAdaptiveStrategyDraw,
   BattleFrame as WireBattleFrame,
   CardPlacement as WireCardPlacement,
+  PendingBattleDecision as WirePendingBattleDecision,
   Player as WirePlayer,
   PlayerView as WirePlayerView,
   Skirmish as WireSkirmish,
+  TriggeredSplash as WireTriggeredSplash,
   UnitId,
 } from 'sc-console/core'
 // `planetId` (the branded-id constructor) is deliberately NOT imported: `CombatState.planetId` is a
@@ -107,11 +123,14 @@ import type {
 import { cardId, unitDefId } from '../../engine/types'
 import type { CardId, Catalog, Race } from '../../engine/types'
 import type {
+  CombatAdaptiveDraw,
   CombatBattleSide,
   CombatCardPlacement,
+  CombatPendingDecision,
   CombatSide,
   CombatSkirmish,
   CombatState,
+  CombatTriggeredSplash,
   CombatUnit,
   ModuleRef,
 } from '../../state/combatTypes'
@@ -130,22 +149,25 @@ export interface BattleProjectionIndex {
 }
 
 /**
- * `CombatState` minus `open`, plus the two fields doc 01 §A.11 adds.
+ * `CombatState` minus `open`, plus the one field iteration 9's X.1 still owns.
  *
- * > **CORRECTION (A.1) to doc 01 §A.2.** Its field map lists `pendingDecision` and
- * > `mustPlayCardsFirstFaceUp` as `CombatState` fields, but `src/state/combatTypes.ts` gains them
- * > only in milestone **X.1**, and A.1 does not own that file (doc 02 §4.1: *"no third milestone
- * > touches it"*). Both are genuinely required now — §C.5 makes `pendingDecision` the thing that
- * > stops the viewport lying about a stalled battle — so they are projected here and carried as an
- * > intersection until X.1 lands. **When X.1 adds them to `CombatState`, delete the intersection
- * > arm and this block**; the type collapses to `Omit<CombatState, 'open'>` with no value change,
- * > because the field names and types are identical.
+ * > **CORRECTION (A.1) to doc 01 §A.2, superseded in part by iteration 10 S.1.** The original A.1
+ * > correction carried BOTH `pendingDecision` (a boolean collapse of `frame.pending`) and
+ * > `mustPlayCardsFirstFaceUp` in this intersection, because neither was on `CombatState` yet.
+ * > **S.1 (this task) moved `pending` itself — the real four-facet shape, not the boolean — onto
+ * > `CombatState`** (`src/state/combatTypes.ts`'s own header CORRECTION explains why S.1 rather than
+ * > a separate S.0 did this). `pendingDecision` is gone; nothing replaces it in this type, because
+ * > the replacement — `CombatPendingDecision | null` — now lives on `CombatState.pending` and reads
+ * > through the `Omit<CombatState, 'open'>` arm below like every other mirrored field.
+ * >
+ * > `mustPlayCardsFirstFaceUp` is a DIFFERENT field (the M11.1 Event-card reconnaissance
+ * > constraint, unrelated to `pending`) and stays in the intersection: it is still iteration 9's
+ * > X.1 to land on `CombatState`, and S.1's owned-files list is "pending-related types only," which
+ * > this is not. **When X.1 adds it to `CombatState`, delete the intersection arm and this type
+ * > entirely**; every call site already reads `ProjectedCombatState` structurally as `CombatState`
+ * > minus `open`, so the collapse is a pure type-level no-op.
  */
 export type ProjectedCombatState = Omit<CombatState, 'open'> & {
-  /** `frame.pending !== null` — a decision this viewport cannot drive is open, so `ResolveSkirmish`
-   *  is refused until it is made (`BattleDecider.decideResolveSkirmish` →
-   *  `Rejection.SkirmishResolutionPending`). `CombatCommands` renders the console fallback. */
-  pendingDecision: boolean
   /** `frame.mustPlayCardsFirstFaceUp` — the M11.1 Event-card constraint that reverses step 6's
    *  placement order. Replaces the hard-coded `COMBAT_STEP6_FIRST_PLACER` seam. */
   mustPlayCardsFirstFaceUp: CombatBattleSide | null
@@ -304,7 +326,10 @@ export function projectBattle(wire: WirePlayerView, catalog: Catalog): BattlePro
       opponent: projectModules(playersById.get(opponentPlayerId), raceOf(opponentPlayerId)),
     },
     resolvedRows: projectResolvedRows(frame, viewerSide),
-    pendingDecision: frame.pending !== null,
+    pending: projectPending(frame.pending),
+    battleWideDetector: frame.battleWideDetector,
+    triggeredSplash: frame.triggeredSplash.map(projectTriggeredSplash),
+    pendingAdaptiveDraw: frame.pendingAdaptiveDraw ? projectAdaptiveDraw(frame.pendingAdaptiveDraw) : null,
     mustPlayCardsFirstFaceUp: frame.mustPlayCardsFirstFaceUp,
   }
 
@@ -359,6 +384,9 @@ function projectSkirmish(sk: WireSkirmish, resolvable: (id: UnitId) => boolean):
     supportingUnits: sk.supportingUnits.filter(resolvable).map(combatUnitId),
     attackerCards: projectCardPlacement(sk.attackerCards),
     defenderCards: projectCardPlacement(sk.defenderCards),
+    // Verbatim — a list of sides, never a unit id, so there is nothing here for the dangling-id
+    // rule to guard against.
+    splashTriggeredBy: sk.splashTriggeredBy,
   }
 }
 
@@ -395,11 +423,73 @@ function emptySkirmish(): CombatSkirmish {
     supportingUnits: [],
     attackerCards: emptyPlacement(),
     defenderCards: emptyPlacement(),
+    splashTriggeredBy: [],
   }
 }
 
 function emptyPlacement(): CombatCardPlacement {
   return { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false }
+}
+
+// -------------------------------------------------------------------------------------------------
+// Pending, splash and adaptive draw (iteration 10, milestone S.1)
+// -------------------------------------------------------------------------------------------------
+
+/**
+ * `frame.pending` → `CombatPendingDecision | null`. A structural field-for-field copy — no facet is
+ * dropped, narrowed, or treated as an alternative to another (see `CombatPendingDecision`'s own
+ * header: `SkirmishResolution` is four CONCURRENT facets, verified against
+ * `PendingBattleDecision.java:14-22`/`:49-54`).
+ *
+ * `awaitingCloakWithdrawal` is the one facet that needs a real conversion: the wire carries it as
+ * `MapEntry<BattleSide, UnitId>[]`, which this collapses to a `Partial<Record<CombatBattleSide,
+ * string>>` (`BattleSide` has exactly two members) with the `UnitId` turned into this projection's
+ * own `CombatUnit['id']` via `combatUnitId` — the same id every other unit reference in this file
+ * uses, so a chooser can look the named unit up in `CombatState.units` the normal way. `combatUnitId`
+ * is pure string formatting (no lookup), so — unlike `attackerUnit`/`supportingUnits` — there is no
+ * dangling-id case to guard here: the format never throws, whether or not the unit is still alive.
+ *
+ * `awaitingEndOfDestroyChoice` is copied verbatim, side and all — see the type's own header for why
+ * this projection does NOT flip it to the actor's side.
+ */
+function projectPending(pending: WirePendingBattleDecision | null): CombatPendingDecision | null {
+  if (pending === null) return null
+  if (pending['@kind'] === 'Retreat') {
+    return { '@kind': 'Retreat', side: pending.side, requiredCount: pending.requiredCount }
+  }
+  const awaitingCloakWithdrawal: Partial<Record<CombatBattleSide, string>> = {}
+  for (const { key, value } of pending.awaitingCloakWithdrawal) {
+    awaitingCloakWithdrawal[key] = combatUnitId(value)
+  }
+  return {
+    '@kind': 'SkirmishResolution',
+    skirmishIndex: pending.skirmishIndex,
+    awaitingCancelReplacement: pending.awaitingCancelReplacement,
+    awaitingTargetChoice: pending.awaitingTargetChoice,
+    awaitingCloakWithdrawal,
+    awaitingEndOfDestroyChoice: pending.awaitingEndOfDestroyChoice,
+  }
+}
+
+/** One `frame.triggeredSplash` entry → one `CombatTriggeredSplash`. `card` goes through `cardId`
+ *  the same way every other wire card number does in this file. */
+function projectTriggeredSplash(entry: WireTriggeredSplash): CombatTriggeredSplash {
+  if (entry['@kind'] === 'CardTriggered') {
+    return { '@kind': 'CardTriggered', side: entry.side, card: cardId(entry.card) }
+  }
+  return { '@kind': 'ExtraCasualty', side: entry.side }
+}
+
+/** `frame.pendingAdaptiveDraw` (non-null half) → `CombatAdaptiveDraw`. Verbatim, including the
+ *  candidate ids — see the type's own header for why they are not redacted upstream and this
+ *  projection does not invent redaction that does not exist on the wire. */
+function projectAdaptiveDraw(draw: WireAdaptiveStrategyDraw): CombatAdaptiveDraw {
+  return {
+    side: draw.side,
+    skirmishIndex: draw.skirmishIndex,
+    candidateA: cardId(draw.candidateA),
+    candidateB: cardId(draw.candidateB),
+  }
 }
 
 /** The three module tracks in a fixed display order, so the strip's contents are stable across

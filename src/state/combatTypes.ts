@@ -71,8 +71,30 @@
  * > `hands.opponent`/`selectOpponentHand` (doc 02 §4.1 item 7) — that one has been done here, ahead
  * > of X.1, because a maintainer requirement ("the current player is always on the right") removed
  * > its entire reason to exist regardless of the wire. See the `hands` field's own CORRECTION below
- * > for the full argument. **X.1's remaining scope is unchanged otherwise: no third milestone
- * > touches this file beyond that.**
+ * > for the full argument.
+ *
+ * > **CORRECTION (iteration 10, milestone S.1, `docs/agents/tasks/iteration10/02-milestones.md`).**
+ * > That doc's F.2 assigns the pending/splash/adaptive-draw declarations to a separate milestone,
+ * > **S.0**, with S.1 only consuming them in `projectBattle.ts`. This task's own brief folded S.0's
+ * > pending-related scope into S.1 (one agent, both halves) — for the same reason `hands.opponent`
+ * > jumped the queue above: the real shape was needed now, not at some later merge. **What actually
+ * > landed here, this task:** `CombatPendingDecision` (both variants, all four `SkirmishResolution`
+ * > facets), `CombatTriggeredSplash`, `CombatAdaptiveDraw`, `CombatSkirmish.splashTriggeredBy`, and
+ * > `CombatState.pending`/`triggeredSplash`/`pendingAdaptiveDraw`/`battleWideDetector`. **What is
+ * > still iteration 9's X.1, untouched:** `mustPlayCardsFirstFaceUp` (it stays projected only via
+ * > `projectBattle.ts`'s `ProjectedCombatState` intersection — see that file), and the
+ * > `COMBAT_HOTSEAT`/`COMBAT_STEP6_FIRST_PLACER` deletions below. **One deliberate deviation from
+ * > doc 02 §4.1's own S.0 acceptance line** ("no test edited except literals that must gain the new
+ * > fields"): the four new `CombatState` fields and `CombatSkirmish.splashTriggeredBy` are declared
+ * > **optional**, not required. A required field would force every pre-existing `CombatState`/
+ * > `CombatSkirmish` object literal in the tree — `combatStore.ts`'s `EMPTY_COMBAT_STATE`,
+ * > `fixtures/exampleBattle.ts`, and a couple dozen hand-authored test fixtures across
+ * > `hud/combat/**` — to gain them or fail to compile, and every one of those files belongs to a
+ * > different, concurrently-running milestone (X.2, X.1, or simply out of this task's owned-files
+ * > list) this task may not touch. Optional keeps the change purely additive: `projectBattle`
+ * > always populates all five with real values (never `undefined`), and every other file compiles
+ * > unchanged. Tightening them to required is X.2's or a follow-up's call once every producer of a
+ * > `CombatState` literal has a value to put there.
  */
 import type { CardId, Race } from '../engine/types'
 import type { ModuleType } from '../hud/build/moduleMarkerIcons'
@@ -177,8 +199,11 @@ export interface CombatCardPlacement {
  * projection swap" claim; `state/combatModel.ts`'s `supportersBySide` does the split at read time
  * by comparing owners (doc 01 §2's shape trap).
  *
- * `splashTriggeredBy` is NOT mirrored — steps 7–9 are out of scope and a carried-but-never-read
- * field rots (doc 06 §1). Adding it later is additive.
+ * > **CORRECTION (iteration 10, S.1).** This header used to say `splashTriggeredBy` is NOT
+ * > mirrored, "steps 7–9 are out of scope and a carried-but-never-read field rots." Resolution is
+ * > now in scope (iteration 10 doc 01 §B.3) and the field is genuinely read — `BattleQuery
+ * > .affectedPlayer` and the splash-casualty chooser both key off which sides triggered splash in
+ * > THIS skirmish. Mirrored below, optional for the reason this file's header CORRECTION explains.
  */
 export interface CombatSkirmish {
   /**
@@ -205,6 +230,18 @@ export interface CombatSkirmish {
   supportingUnits: string[]
   attackerCards: CombatCardPlacement
   defenderCards: CombatCardPlacement
+  /**
+   * Mirrors the wire's `Skirmish.splashTriggeredBy` (`ui-console/src/core/model/view.ts:150-154`,
+   * M9.7 `KEY-BG-150`/`KEY-BG-220`) — which sides destroyed (or attempted, via a declined/withdrawn
+   * cloak check) at least one opposing unit in THIS skirmish's own Destroy Units step. Read by
+   * `BattleQuery.affectedPlayer`/the splash chooser to attribute a `TriggeredSplash` entry back to
+   * the skirmish that caused it — not derivable from `CombatState.triggeredSplash` alone, which is
+   * battle-scoped and carries no `skirmishIndex` (doc 01 §B.3).
+   *
+   * **Optional** — see this file's header CORRECTION for why the new pending/splash fields are not
+   * required. `projectBattle` always supplies it (verbatim, `[]` if nothing triggered here).
+   */
+  splashTriggeredBy?: CombatBattleSide[]
 }
 
 /** One active module shown in band 4's 2D strip (doc 05 §5). Kept as the `(race, type)` pair
@@ -216,6 +253,126 @@ export interface ModuleRef {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Pending decisions, splash and adaptive draw (iteration 10, milestone S.1)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Mirrors the wire's `PendingBattleDecision` (`ui-console/src/core/model/view.ts:170-189`) — the
+ * ONE player decision a battle is genuinely paused on, if any (`BattleFrame.pending`). Verified
+ * against the engine directly: `PendingBattleDecision.java:24` is `sealed interface … permits
+ * SkirmishResolution, Retreat` — exactly two variants, tagged here the same way the wire tags them
+ * (`'@kind': 'SkirmishResolution' | 'Retreat'`).
+ *
+ * ⚠⚠ **`CombatPendingSkirmishResolution` is FOUR CONCURRENT FACETS, not four alternatives.** The
+ * engine's own Javadoc says so in as many words (`PendingBattleDecision.java:14-22`): "the four
+ * Step-7 concerns are not mutually exclusive alternatives … `resolveDestruction` can, within one
+ * skirmish, open a cloak-withdrawal pause for one side and a `GVF-BG-040` target choice for the
+ * other in the very same `decide` call — both are genuinely outstanding at once, on the very same
+ * `skirmishIndex`." A model that narrows this to a single "the current question" enum, a modal
+ * stack, or a discriminated union of the four facets is modelling the wrong shape — it can only
+ * ever show one of two things that are simultaneously true. This type instead carries all four as
+ * independent, simultaneously-populated fields of one record, exactly as the engine does.
+ *
+ * `Retreat` (Step 9) never coexists with a `SkirmishResolution` — by the time any retreat is owed,
+ * Step 7 has already closed out every skirmish — so the two-variant union is exhaustive and the
+ * facets never need to be reconciled against a retreat.
+ */
+export type CombatPendingDecision = CombatPendingSkirmishResolution | CombatPendingRetreat
+
+/**
+ * `RuleId.BTL_BG_130` (Step 7, `RESOLVE_SKIRMISHES`): the one skirmish at `skirmishIndex` currently
+ * mid-resolution, and its concurrent pending sub-facets — `PendingBattleDecision.java:49-54`.
+ * `Command.ResolveSkirmish` refuses to open a second skirmish while this is present, so exactly one
+ * of these — naming exactly one `skirmishIndex` — is ever open at a time; every facet below shares
+ * that one index rather than each carrying its own.
+ */
+export interface CombatPendingSkirmishResolution {
+  '@kind': 'SkirmishResolution'
+  skirmishIndex: number
+  /** `KEY-BG-050`: the sides whose canceled standard card (Hallucination) still needs a
+   *  replacement — answered by `PlaceStandardCard`/`PlaceCombatCardFromDeck`. */
+  awaitingCancelReplacement: CombatBattleSide[]
+  /** `GVF-BG-040`: the sides whose controller still owes `Command.ChooseSkirmishTarget` — "your
+   *  front-line unit cannot be hit but a supporter can; pick which of YOUR OWN units dies." */
+  awaitingTargetChoice: CombatBattleSide[]
+  /**
+   * `KEY-BG-020`: per side, the cloaked-and-undetected unit up for `WithdrawCloakedUnit`/
+   * `DeclineCloakWithdrawal` — a per-side map because both front lines can destroy each other
+   * while both are cloaked, so both sides can owe one at once (mirrors the wire's
+   * `MapEntry<BattleSide, UnitId>[]`, collapsed to a partial record since `BattleSide` has exactly
+   * two members). The value is the unit's `CombatUnit['id']` — **the unit is named by the server**;
+   * the player only picks a destination area or declines, never a unit.
+   */
+  awaitingCloakWithdrawal: Partial<Record<CombatBattleSide, string>>
+  /**
+   * `BTL-BG-210`: the side whose Spawn-Broodling-style ability triggered a forced casualty.
+   *
+   * ⚠⚠ **This field holds the ABILITY OWNER's side, not the actor.** The player who must actually
+   * choose the casualty is that side's OPPONENT (`PendingBattleDecision.java:45-47`;
+   * `decideChooseEndOfDestroyUnitsCasualty`'s own `NotYourTurn` guard, `BattleDecider.java:2132`).
+   * Deliberately **not** turned into an `actor` field here, and deliberately not flipped in place
+   * either: flipping it would silently encode a rule (`actor = side.opponent()`) into a type that
+   * is supposed to be a faithful mirror, and the one caller who gets it backwards would have no
+   * signal that anything is wrong — a viewport highlighting THIS side as "you must act" tells the
+   * wrong player to act. **Read `legal` for `ChooseEndOfDestroyUnitsCasualty` and derive the actor
+   * from whichever seat the candidate commands are legal for — never from this field directly.**
+   */
+  awaitingEndOfDestroyChoice: CombatBattleSide | null
+}
+
+/**
+ * `RuleId.BTL_BG_260`/`RuleId.BTL_BG_290` (Step 9, `RESOLVE_RETREATS`): `side` owes a retreat of
+ * exactly `requiredCount` of his own units currently in the contested area.
+ */
+export interface CombatPendingRetreat {
+  '@kind': 'Retreat'
+  side: CombatBattleSide
+  requiredCount: number
+}
+
+/**
+ * Mirrors the wire's `TriggeredSplash` (`ui-console/src/core/model/view.ts:191-198`, M9.7) — one
+ * entry in `CombatState.triggeredSplash`, the battle-scoped queue of splash-damage casualty
+ * obligations accumulated from trigger (Steps 4–7) until Step 8 resolves it. Two variants: a
+ * triggered `Ability.Splash` card, looked up by id at resolution time, or Nuke's own cardless
+ * extra-casualty obligation.
+ *
+ * ⚠⚠ **This is the queue Step 8's silent stall is derived from.** `BattleQuery.nextSplashEntry`
+ * (`:294-303`) picks the next due entry from exactly this array — attacker-triggered before
+ * defender-triggered, restricted (ground/flying-only) before unrestricted — and `frame.pending` is
+ * `null` throughout: Step 8 is auto-transitioning and stops silently the moment a
+ * `ChooseSplashCasualty` is owed (`autoTransitionSplash`, `BattleDecider.java:528-539`, returning
+ * `List.of()` — "a real decision is owed" with no event at all). A consumer that keys the stall
+ * banner on `pending !== null` will read this state as "nothing is happening." Reading THIS field
+ * (non-empty, at `RESOLVE_SPLASH_DAMAGE`) is how a client-side affordance can tell the two apart —
+ * see doc 01 §A.2 row 3 and §A.4's `undrivenBattleCommands`, milestone S.2.
+ */
+export type CombatTriggeredSplash =
+  | { '@kind': 'CardTriggered'; side: CombatBattleSide; card: CardId }
+  | { '@kind': 'ExtraCasualty'; side: CombatBattleSide }
+
+/**
+ * Mirrors the wire's `AdaptiveStrategyDraw` (`ui-console/src/core/model/view.ts:200-210`, M11.2) —
+ * `CombatState.pendingAdaptiveDraw`: the two Combat-card candidates `UseAdaptiveStrategy` drew,
+ * awaiting `ChooseAdaptiveStrategyCard` to name which is actually played at `skirmishIndex`.
+ *
+ * Optional-to-enter, required-to-exit (doc 01 §A.6's asterisk): nobody has to play
+ * `UseAdaptiveStrategy`, but once someone does, the battle will not move again until the choice is
+ * made — and `frame.pending` stays `null` throughout, exactly like the splash stall above, because
+ * `decideChooseAdaptiveStrategyCard` has **no step guard at all** (`BattleDecider.java:1058-1075`).
+ *
+ * ⚠ Carried verbatim. Upstream, `candidateA`/`candidateB` are **not owner-redacted**
+ * (`../ui-console/src/core/format/battle.ts:58-63`) — ours neither to exploit nor to fix; see doc
+ * 01 §C row 3.
+ */
+export interface CombatAdaptiveDraw {
+  side: CombatBattleSide
+  skirmishIndex: number
+  candidateA: CardId
+  candidateB: CardId
+}
+
+// ---------------------------------------------------------------------------------------------
 // The store's state (doc 06 §1)
 // ---------------------------------------------------------------------------------------------
 
@@ -223,9 +380,20 @@ export interface ModuleRef {
  * The whole client-local combat state — wire-shaped (README D1), with exactly three deliberate
  * deviations from `BattleFrame` and no others, each marked below.
  *
- * Not mirrored, because nothing in the prototype reads them: `order`, `pending`,
- * `battleWideDetector`, `triggeredSplash`, `battleWideBonus`, `mustPlayCardsFirstFaceUp`,
- * `pendingAdaptiveDraw`. Doc 01 §2 records where part two finds them; adding one is additive.
+ * Not mirrored, because nothing in the prototype reads them: `order` (every battle command already
+ * carries it independently — see `projectBattle.ts`'s header), `battleWideBonus` (`unknown`-typed
+ * on the wire itself, doc 01 §C row 12), `mustPlayCardsFirstFaceUp` (iteration 9's X.1, still
+ * projected ad hoc via `projectBattle.ts`'s `ProjectedCombatState` intersection). Adding one is
+ * additive.
+ *
+ * > **CORRECTION (iteration 10, S.1).** `pending`, `battleWideDetector`, `triggeredSplash` and
+ * > `pendingAdaptiveDraw` used to be on this "not mirrored" list too. They are now mirrored below
+ * > (optional — see this file's header CORRECTION) because the resolution UI this iteration builds
+ * > genuinely reads them: `pending` for the four Step-7 facets and the Step-9 retreat obligation,
+ * > `triggeredSplash` for the Step-8 stall (doc 01 §A.2 row 3 — `pending` is `null` there, so this
+ * > is the ONLY signal that a splash decision is owed), `pendingAdaptiveDraw` for the Adaptive
+ * > Strategy stall (row 4, same reason), `battleWideDetector` because it persists across skirmishes
+ * > unlike a per-skirmish Combat-card detector grant and a chooser needs to know it is active.
  */
 export interface CombatState {
   /** DEVIATION 1 — client-local: is the viewport showing? `<CombatViewport/>` is mounted
@@ -272,6 +440,35 @@ export interface CombatState {
   defender: string
   /** `BattleFrame.skirmishes` — one row each, in array order. */
   skirmishes: CombatSkirmish[]
+  /**
+   * `BattleFrame.pending` — the one player decision this battle is genuinely paused on, if any.
+   * See {@link CombatPendingDecision}'s own header for the four-concurrent-facets warning and the
+   * `awaitingEndOfDestroyChoice` owner-vs-actor trap; both apply here unchanged.
+   *
+   * **Optional** — see this file's header CORRECTION. `projectBattle` always supplies it
+   * (`null` when nothing is pending, never `undefined`).
+   */
+  pending?: CombatPendingDecision | null
+  /**
+   * `BattleFrame.battleWideDetector` — sides that have triggered a whole-battle Detector grant
+   * (Observers/Scanner Sweep, `BTL-BG-030`), persisting across skirmishes unlike a Combat card's
+   * own skirmish-scoped grant. Optional — see this file's header CORRECTION.
+   */
+  battleWideDetector?: CombatBattleSide[]
+  /**
+   * `BattleFrame.triggeredSplash` — every splash-damage casualty obligation accumulated so far
+   * this battle, in wire order. See {@link CombatTriggeredSplash}'s own header for why this is the
+   * ONLY signal of the Step-8 stall (`pending` is `null` throughout it). Optional — see this
+   * file's header CORRECTION.
+   */
+  triggeredSplash?: CombatTriggeredSplash[]
+  /**
+   * `BattleFrame.pendingAdaptiveDraw` — `null` until a player uses Adaptive Strategy during Step 6;
+   * set, the battle will not advance until `ChooseAdaptiveStrategyCard` answers it, with `pending`
+   * `null` throughout (same silent-stall shape as splash). Optional — see this file's header
+   * CORRECTION.
+   */
+  pendingAdaptiveDraw?: CombatAdaptiveDraw | null
 
   /** DEVIATION 2 — the viewer, which `BattleFrame` does not carry (`PlayerView.player` does).
    *  `viewerBattleSide()` derives 'viewer'|'opponent' from it; a viewer who is neither attacker nor
