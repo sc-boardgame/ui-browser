@@ -56,6 +56,11 @@ import { setupFrameInfo, type SetupFrameInfo } from './setupFrameFlow'
 import { liveAcceptsSetupBaseDrop } from './liveGestures'
 import { useSetupPlacementStore } from '../state/setupPlacementStore'
 
+// [Iteration 11, doc `.../iteration11/04-milestones.md` §2 M2] Own import, own section at the
+// bottom of this file (see the section header below) — added ADDITIVELY per this file's
+// append-only rule; no existing import line touched.
+import type { CardId } from '../engine/types'
+
 // [Iteration 7, Stream C, doc 05 §3/§4/§5] Own import block, own section at the bottom of this
 // file — added ADDITIVELY per this file's append-only rule while Streams A/B edit concurrently.
 import { useEffect, useRef } from 'react'
@@ -967,4 +972,54 @@ export function useCombatUnitDraggable(unitId: string): boolean {
   useLiveLegalSeq()
   if (!live) return canDragUnit(combat, unitId)
   return combatAcceptsUnitDrag(unitId)
+}
+
+// ── Event card tray (Iteration 11, doc `.../iteration11/04-milestones.md` §2 M2) ─────────────
+// APPEND-ONLY section — this hook and its own import above are this milestone's sole addition to
+// this file; do not edit a neighbouring hook or reorder an existing import to make room for it.
+
+/** `hud/event/EventCardTray.tsx`'s plain, `sc-console/core`-FREE read (`01-architecture.md` §2.4's
+ *  own requirement for a `hud/**`-resident consumer, extended here from `EventCardStaging.tsx` to
+ *  this component — see `eventCardPlayStore.ts`'s header CORRECTION for why the component, unlike
+ *  this hook, moved out of `live/hud/`). */
+export interface EventCardHand {
+  /** The M1 projection field `eventCardsInHand` — DISPLAY ONLY (never a legality signal; see that
+   *  field's own doc comment in `engine/types.ts`), unconditionally empty outside live mode. */
+  cards: readonly CardId[]
+  /** The M1 projection field `pendingEventCardResolution` — same DISPLAY-ONLY contract as above.
+   *  Unused by M2 (no consumer yet; M4 renders it) but threaded through now so M4 needs no new
+   *  hook. */
+  pending: CardId | null
+  /**
+   * Whether Regrouping's `PLAY_EVENT_CARDS` step is open right now — a WIRE-VIEW read
+   * (`topFrame`), deliberately never a `legal` read: M2 is "display + selection only," gating no
+   * clickability on `legal` at all (that is M3's job, once the classifier exists). This mirrors
+   * `promptedCommandTypes`'s own `RegroupingFrame`/`PLAY_EVENT_CARDS` check
+   * (`commandsArea.ts:307-311`) for the SAME reason that check gives for `DeclineEventCards`: the
+   * step is open for every seat simultaneously, with no roster naming who owes a decision
+   * (`hud/build/BuildingModal.tsx`'s own header: *"the Regrouping step that offers this
+   * (PLAY_EVENT_CARDS) is open for every player every round whether or not anyone holds a
+   * card"*) — so the wire view alone can answer "is the step open," while "does THIS seat have
+   * anything to do" is answered honestly by `cards`/`pending` above being empty/null, never by
+   * gating `phaseOpen` itself on a per-seat legal read.
+   */
+  phaseOpen: boolean
+}
+
+const EMPTY_EVENT_CARDS_IN_HAND: readonly CardId[] = []
+const EMPTY_EVENT_CARD_HAND: EventCardHand = {
+  cards: EMPTY_EVENT_CARDS_IN_HAND,
+  pending: null,
+  phaseOpen: false,
+}
+
+export function useEventCardHand(): EventCardHand {
+  const live = useIsLiveMode()
+  const cards = useGameStore((s) => s.localPlayer.eventCardsInHand ?? EMPTY_EVENT_CARDS_IN_HAND)
+  const pending = useGameStore((s) => s.localPlayer.pendingEventCardResolution ?? null)
+  const wireView = useLiveStore((s) => s.wireView)
+  if (!live) return EMPTY_EVENT_CARD_HAND
+  const top = wireView ? topFrame(wireView) : undefined
+  const phaseOpen = top !== undefined && top['@kind'] === 'RegroupingFrame' && top.step === 'PLAY_EVENT_CARDS'
+  return { cards, pending, phaseOpen }
 }
