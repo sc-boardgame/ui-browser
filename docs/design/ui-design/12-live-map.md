@@ -752,6 +752,40 @@ overlay alone provides. **The rule, stated once for both this section and
 [`13-build-modal.md`](./13-build-modal.md) §13.16: every command has exactly one surface. The
 Commands area and the overlay's Strategy page never both offer the same command type.**
 
+**A second gesture-owned row, on `StartingForcesConfirmRow`'s precedent (Iteration 11, M3 —
+[`16-event-cards.md`](./16-event-cards.md)).** `EventCardOptionsRow.tsx` renders the selected event
+card's R4a/R4b options — one confirm button, or one button per bucket-B candidate — in its own block
+inside `CommandsArea`, sourced from `useEventCardPlayOptions()`, never from `commandsAreaEntries`.
+The reasoning is the same four-part argument M11's `StrategyCardSetRow` already established, applied
+to a *selection* rather than a fixed card set: (a) the governing rule above forbids the flat list the
+moment a command has a board target, and R1–R3's tray draws event cards as clickable things, so
+`PlayEventCard` has one from the moment it is selected; (b) the hard invariant — every command has
+exactly one surface — forbids adding it to the bar's flat list *and* building the tray/options-row
+pair, on pain of repeating the `UseIndustrialStrategy` two-Decline-buttons defect a third time; (c)
+`commandsAreaEntries` is a flat, single-level narrowing of `legal` with no selection cursor anywhere
+in it, and teaching it one would change a function every other tier reads; (d) `StartingForcesConfirmRow`
+is the existing precedent for a gesture-owned row rendered *beside* the flat list, reading its own
+store rather than being produced by `commandsAreaEntries`. `PlayEventCard`/`ResolveDrawnEventCard`
+both stay in `EXCLUDED_COMMAND_TYPES`, and — the detail the drift alarm cannot catch on its own —
+**their reason strings were updated in the same commit that landed the row**, to name
+`EventCardOptionsRow` explicitly rather than continuing to say only *"editable aspect
+('eventCardResolution')"*, which stopped being the whole truth the moment the row existed.
+
+Two things distinguish this row from `StartingForcesConfirmRow` rather than merely copying it: it is
+**position-agnostic** on purpose (no anchoring of its own), so that if a visually distinct second
+strip is ever preferred to sharing this one bar, the change is one mount point and one CSS rule; and
+its `{kind:'unsupported'}` branch renders a plain, honest line plus an "open in console ▸" escape
+hatch rather than nothing — the row never removes a card from the tray just because this iteration
+cannot yet compose its resolution.
+
+For R4c/R4d, this feature adds a *third* kind of thing the button area can do beside "submit a plain
+candidate" (the flat list) and "submit a composed local draft" (`StartingForcesConfirmRow`): open a
+surface that already exists, through a `state/`-bridge pulse (`uiStore.buildOverlayOpenRequest`)
+rather than a submit at all — see [`16-event-cards.md`](./16-event-cards.md) §16.5 for why
+`liveGestures.ts` itself cannot open the Build overlay directly, and §16.6 for the one target
+(`grantedUnitStaging`) that renders no button at all because the staging area it would "open" has
+already opened itself.
+
 #### 12.4.8 Retreat as a map gesture, and the shared unit-drop resolver (Iteration 6, Stream B)
 
 Before Iteration 6, `Retreat` — the ask's own second half — had **no map gesture at all**. It was

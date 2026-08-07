@@ -1552,6 +1552,11 @@ The `addOneToHand` variant is still open, deferred to iteration 11's own M8 (rec
 [`10-known-limitations.md`](./10-known-limitations.md), re-dated rather than left implying
 coverage) — a player who wants it still uses the console's `ResolutionEditor`.
 
+Full account of the tray/classifier/options-row machinery this handoff is reached from — including
+why `liveGestures.ts` itself could not have opened this overlay, and the sibling `overlayUpgrades`
+handoff §13.29 below reuses the same bridge for — is in
+[`16-event-cards.md`](./16-event-cards.md) §16.5.
+
 ### 13.20 Iteration 6, Stream J2 — the three-panel re-tile: Resources narrower, Staging shorter/left, Inventory wider
 
 Docs `.../iteration6/12-inventory-overlay.md` §2 (M19). Builds directly on top of §13.13's D2 fix
