@@ -82,9 +82,10 @@ export type EventCardPlayCommandType = 'PlayEventCard' | 'ResolveDrawnEventCard'
 
 /**
  * Where a bucket-C ("form") card's resolution is composed instead — a surface that already exists.
- * **No branch in M3 returns one**; M5 (`overlayTechnology`), M6b (`overlayUpgrades`) and M7
- * (`grantedUnitStaging`) each add their own `handoff` branch to {@link eventCardPlayPlan}'s
- * form arm, keyed off the design's own effect kind, and nothing else in this module changes.
+ * **M3 landed no branch that returns one.** M5 (landed) adds `'overlayTechnology'`, keyed off
+ * `GrantsTechnology`, via `handoffFor`'s table. M6b (`'overlayUpgrades'`) and M7
+ * (`'grantedUnitStaging'`) each add their own row to that SAME table, keyed off the design's own
+ * effect kind, and nothing else in this module changes.
  */
 export type HandoffTarget = 'overlayTechnology' | 'overlayUpgrades' | 'grantedUnitStaging'
 
@@ -136,6 +137,11 @@ export const REASON_UNKNOWN_DESIGN =
  *  composes yet. M5/M6b/M7 replace this with a `handoff` for the designs they cover. */
 export const REASON_NEEDS_EDITOR =
   "this card's options aren't playable from the board yet — use the console for now"
+
+/** [Iteration 11, M5] The options-row button label for the `overlayTechnology` handoff — the ONE
+ *  new affordance this milestone adds. Exported so the row and its test read the SAME text,
+ *  mirroring the `REASON_*` constants' own convention. */
+export const HINT_OVERLAY_TECHNOLOGY = 'Buy a technology…'
 
 /** `DepleteAreas` with more than one area, or an optional one. `LegalCommandGenerator
  *  .depleteAreasChoices` builds a DELIBERATELY NON-EXHAUSTIVE sample of the answer space (the
@@ -240,6 +246,34 @@ function formReason(def: EventCardDefJson): string {
 }
 
 /**
+ * [Iteration 11, M5] Which existing surface a form-classified design's resolution is composed on,
+ * keyed off the design's OWN effect KIND — never off a flag inside that effect. This is a TABLE
+ * meant to take one more row per milestone that adds a handoff:
+ *
+ *   M5  — `GrantsTechnology`        → `'overlayTechnology'`  (this milestone; the only row here)
+ *   M6b — `GrantsBuildingOrModule`  → `'overlayUpgrades'`    (a sibling milestone's own row — NOT
+ *                                                              added here)
+ *   M7  — the `GainUnits*` kinds    → `'grantedUnitStaging'` (ditto)
+ *
+ * A design whose effect kind has no row here falls through to `undefined`, and the caller degrades
+ * it honestly via {@link formReason} — this table is purely additive, never a fallback of its own.
+ *
+ * **`free` is not read.** `GrantsTechnology(false)` (Technological Advance) and
+ * `GrantsTechnology(true)` (Technological Breakthrough) hand off to the exact same page: the
+ * server already expresses the discount as the offered resolution's own payment
+ * (`13-build-modal.md` §13.19), so this classifier has nothing to branch on. A `free`-flag read
+ * here would be a bug (`.../iteration11/03-resolution-kinds/10-purchaseTechnology.md`).
+ */
+function handoffFor(def: EventCardDefJson): { target: HandoffTarget; hint: string } | undefined {
+  for (const effect of def.effects ?? []) {
+    if (effect.kind === 'GrantsTechnology') {
+      return { target: 'overlayTechnology', hint: HINT_OVERLAY_TECHNOLOGY }
+    }
+  }
+  return undefined
+}
+
+/**
  * The plan for one selected event card. Total: always returns one of the four shapes, never
  * throws, never returns an empty `pick` — the tray offers the card, so the row always has either
  * a button or a stated reason (05-testing.md §2.3).
@@ -265,7 +299,11 @@ export function eventCardPlayPlan(input: EventCardPlayInput): EventCardPlayPlan 
   }
 
   // ── bucket C (R4c/R4d): a form. Hand off (M5/M6b/M7) or say so plainly.
-  if (needsResolutionEditor(def)) return { kind: 'unsupported', reason: formReason(def) }
+  if (needsResolutionEditor(def)) {
+    const handoff = handoffFor(def)
+    if (handoff) return { kind: 'handoff', ...handoff }
+    return { kind: 'unsupported', reason: formReason(def) }
+  }
 
   // ── bucket B (R4b): every enumerated candidate is already a complete, labelable answer.
   const options = pickOptions(legal, offers, card, type, labelCtx)

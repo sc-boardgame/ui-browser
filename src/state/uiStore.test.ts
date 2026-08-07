@@ -87,3 +87,23 @@ describe('uiStore — resource modal open/ownership (docs .../iteration4/01 §2)
     expect(useUiStore.getState().resourceModalOpen).toBe(true)
   })
 })
+
+// ── [Iteration 11, M5] the build-overlay open request — a live/hud→hud state/-bridge ──────────
+// APPEND-ONLY section — nothing above this line is touched.
+
+describe('uiStore — buildOverlayOpenRequest (iteration 11, M5, .../iteration11/03-resolution-kinds/10-purchaseTechnology.md)', () => {
+  it('starts at zero', () => {
+    expect(useUiStore.getState().buildOverlayOpenRequest).toBe(0)
+  })
+
+  it('requestBuildOverlayOpen() bumps the counter by exactly one', () => {
+    useUiStore.getState().requestBuildOverlayOpen()
+    expect(useUiStore.getState().buildOverlayOpenRequest).toBe(1)
+  })
+
+  it('two requests in a row keep bumping — a pulse a listener can never mistake for "unchanged"', () => {
+    useUiStore.getState().requestBuildOverlayOpen()
+    useUiStore.getState().requestBuildOverlayOpen()
+    expect(useUiStore.getState().buildOverlayOpenRequest).toBe(2)
+  })
+})

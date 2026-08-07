@@ -80,6 +80,15 @@
  * page) rather than the card's actual printed cost. The resource modal still opens automatically
  * via the effect above (unconditional on which page), which is the ONLY modal doc 11 §3's
  * recommended shape actually needs beside the Building modal's own cost readout.
+ *
+ * [Iteration 11, M5 — docs `.../iteration11/03-resolution-kinds/10-purchaseTechnology.md`] Closes
+ * the card-funded technology purchase's own auto-open gap (`10-known-limitations.md:613-620`)
+ * WITHOUT widening `overlayPageForFrame`: a new effect (below) watches
+ * `uiStore.buildOverlayOpenRequest`, a pulse the event-card options row bumps after the player
+ * SELECTS Technological Advance/Breakthrough in the tray, and calls `openOverlay()` — the same
+ * open this component already exposes to `hud/bottom/BuildableUnits.tsx`'s manual "Build" button.
+ * See that effect's own comment for the full account of why a `state/`-bridge field is needed at
+ * all (`live/** ↛ hud/**`).
  */
 import { useEffect, useRef } from 'react'
 import { Modal } from '../common/Modal'
@@ -184,6 +193,30 @@ export function BuildOverlay() {
     if (action === 'close') closeOverlay()
     if (action === 'open') openOverlay()
   }, [page, closeOverlay, openOverlay])
+
+  // [Iteration 11, M5 — `.../iteration11/03-resolution-kinds/10-purchaseTechnology.md`] A player
+  // who selects Technological Advance/Breakthrough in the event-card tray needs THIS overlay
+  // opened, but the button that asks (`live/hud/EventCardOptionsRow.tsx`) may never import this
+  // file's `buildStore` directly — `live/**` never imports `hud/**`
+  // (`src/live/importBoundary.test.ts` rule 2). It posts the request through
+  // `uiStore.buildOverlayOpenRequest` instead, the state/-bridge shape `01-architecture.md` §2.1
+  // names for exactly this situation (a `live/**` trigger actionable only by a `hud/**`
+  // component). This component is already mounted unconditionally (this file's own header), so
+  // the effect below is always live to observe the request even while the overlay is currently
+  // closed — the same precondition the step-change effect above already relies on. A PULSE
+  // (compare-by-ref, mirroring `prevPageRef` above) rather than a boolean, so a request can never
+  // be silently missed between renders. It never selects a PAGE: `legal`/the wire view still do
+  // that — the request simply opens the overlay, and `BuildingModal.tsx`'s existing
+  // `cardFundedPage` derivation (`page === null && cardFundedOffers.length > 0`) takes it from
+  // there exactly as it already does for a player who opens the overlay themselves.
+  // `overlayPageForFrame` is untouched by this addition.
+  const buildOverlayOpenRequest = useUiStore((s) => s.buildOverlayOpenRequest)
+  const prevOpenRequestRef = useRef(buildOverlayOpenRequest)
+  useEffect(() => {
+    if (buildOverlayOpenRequest === prevOpenRequestRef.current) return
+    prevOpenRequestRef.current = buildOverlayOpenRequest
+    openOverlay()
+  }, [buildOverlayOpenRequest, openOverlay])
 
   if (!open) return null
 
