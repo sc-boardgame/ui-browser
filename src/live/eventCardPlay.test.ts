@@ -16,7 +16,9 @@ import { describe, expect, it } from 'vitest'
 import { needsResolution, needsResolutionEditor } from 'sc-console/core'
 import type { Command, EventCardDefJson, EventCardResolution, LabelCtx } from 'sc-console/core'
 import {
+  HINT_GRANTED_UNIT_STAGING,
   HINT_OVERLAY_TECHNOLOGY,
+  HINT_OVERLAY_UPGRADES,
   REASON_NEEDS_EDITOR,
   REASON_NON_EXHAUSTIVE_CANDIDATES,
   REASON_NOT_OFFERED,
@@ -500,7 +502,23 @@ describe('bucket C (R4c/R4d) — a form: no buttons are invented', () => {
   // `needsResolutionEditor`'s own answer (the arithmetic check above still holds), but M5 gives
   // them a `handoff` plan instead of `unsupported` — see the dedicated "M5 — the technology
   // handoff" describe block below for their own assertions.
-  const HANDOFF_COVERED = new Set(['Technological Advance', 'Technological Breakthrough'])
+  // [Defect fix, over M3×M7] Scouting Party/Air Support/Invasion Preparation/Reinforcements/
+  // Flagship are likewise still bucket C (`GainUnits`/`GainUnitsOrTransports` needs an editor by
+  // `needsResolutionEditor`'s own answer), but now get a `handoff` to the staging area instead of
+  // "use the console for now" — see the "the granted-unit staging handoff" describe block below.
+  const HANDOFF_COVERED = new Set([
+    'Technological Advance',
+    'Technological Breakthrough',
+    'Scouting Party',
+    'Air Support',
+    'Invasion Preparation',
+    'Reinforcements',
+    'Flagship',
+    // [Iteration 11, M6b] Base Construction / Brilliant Engineering — see the dedicated
+    // "the buildings/modules handoff" describe block below for their own assertions.
+    'Base Construction',
+    'Brilliant Engineering',
+  ])
   for (const r of TAXONOMY.filter((x) => x.bucket === 'C' && !HANDOFF_COVERED.has(x.name))) {
     it(`${r.name} (stage ${r.stage}) degrades honestly and offers no command`, () => {
       const plan = planFor(r, [play([CARD], [depleteArea('char', 0)])])
@@ -565,6 +583,110 @@ describe('M5 — the technology handoff (Technological Advance / Technological B
   it('classifies identically under ResolveDrawnEventCard — the same handoff, one @type over', () => {
     const plan = planFor(row('Technological Advance'), [resolveDrawn(CARD)], 'ResolveDrawnEventCard')
     expect(plan).toEqual({ kind: 'handoff', target: 'overlayTechnology', hint: HINT_OVERLAY_TECHNOLOGY })
+  })
+})
+
+// ── the granted-unit staging handoff (defect fix, over M3×M7) ──────────────────────────────────
+// M7 shipped `hud/event/EventCardStaging.tsx`, which opens itself off the very same `legal` fact
+// this classifier reads (a `GainUnitsChoice` offered for the selected card) — but M7 never added
+// the row to `handoffFor` that this classifier needed, so these five designs kept saying "this
+// card's options aren't playable from the board yet — use the console for now" while the staging
+// tiles it opened sat on screen. Two surfaces disagreeing about the same card — see
+// `HandoffTarget`'s header. Mirrors "M5 — the technology handoff" above, one target over.
+
+describe('the granted-unit staging handoff (Scouting Party / Air Support / Invasion Preparation / Reinforcements / Flagship)', () => {
+  const NAMES = ['Scouting Party', 'Air Support', 'Invasion Preparation', 'Reinforcements', 'Flagship']
+
+  for (const name of NAMES) {
+    it(`${name} hands off to the staging area instead of degrading`, () => {
+      const offered = play([CARD])
+      const plan = planFor(row(name), [play([99]), offered])
+      expect(plan.kind).toBe('handoff')
+      if (plan.kind === 'handoff') {
+        expect(plan.target).toBe('grantedUnitStaging')
+        expect(plan.hint).toBe(HINT_GRANTED_UNIT_STAGING)
+      }
+      // A handoff selects no command of its own — the staging area opening is not a submit.
+      expect(commandsInPlan(plan)).toHaveLength(0)
+    })
+  }
+
+  it('an unoffered granted-unit card still says so plainly — the handoff never overrides REASON_NOT_OFFERED', () => {
+    const plan = planFor(row('Scouting Party'), [])
+    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_NOT_OFFERED })
+  })
+
+  it('classifies identically under ResolveDrawnEventCard — the same handoff, one @type over', () => {
+    const plan = planFor(row('Flagship'), [resolveDrawn(CARD)], 'ResolveDrawnEventCard')
+    expect(plan).toEqual({ kind: 'handoff', target: 'grantedUnitStaging', hint: HINT_GRANTED_UNIT_STAGING })
+  })
+
+  it('GainUnits and GainUnitsOrTransports hand off identically — the kind is read, not the shape', () => {
+    const legal = [play([CARD])]
+    const gainUnitsPlan = planFor(row('Scouting Party'), legal) // GainUnits
+    const gainUnitsOrTransportsPlan = planFor(row('Invasion Preparation'), legal) // GainUnitsOrTransports
+    expect(gainUnitsPlan).toEqual(gainUnitsOrTransportsPlan)
+    expect(gainUnitsPlan).toEqual({
+      kind: 'handoff',
+      target: 'grantedUnitStaging',
+      hint: HINT_GRANTED_UNIT_STAGING,
+    })
+  })
+})
+
+// ── M6b — the buildings/modules handoff ─────────────────────────────────────────────────────
+// (doc `.../iteration11/03-resolution-kinds/09-purchaseBuildingOrModule.md`; mirrors "M5 — the
+// technology handoff" above, one command over)
+
+describe('M6b — the buildings/modules handoff (Base Construction / Brilliant Engineering)', () => {
+  for (const name of ['Base Construction', 'Brilliant Engineering']) {
+    it(`${name} hands off to the overlay's Upgrades page instead of degrading`, () => {
+      const offered = play([CARD])
+      const plan = planFor(row(name), [play([99]), offered])
+      expect(plan.kind).toBe('handoff')
+      if (plan.kind === 'handoff') {
+        expect(plan.target).toBe('overlayUpgrades')
+        expect(plan.hint).toBe(HINT_OVERLAY_UPGRADES)
+      }
+      // A handoff selects no command of its own — opening an overlay page is not a submit.
+      expect(commandsInPlan(plan)).toHaveLength(0)
+    })
+  }
+
+  it('the `free` flag is NOT a branch: GrantsBuildingOrModule(false) and (true) hand off identically', () => {
+    const legal = [play([CARD])]
+    const baseConstructionDef: EventCardDefJson = defOf(row('Base Construction')) // free: false
+    const brilliantEngineeringDef: EventCardDefJson = defOf(row('Brilliant Engineering')) // free: true
+    const baseConstructionPlan = eventCardPlayPlan({
+      legal,
+      card: CARD,
+      type: 'PlayEventCard',
+      def: baseConstructionDef,
+      labelCtx: CTX,
+    })
+    const brilliantEngineeringPlan = eventCardPlayPlan({
+      legal,
+      card: CARD,
+      type: 'PlayEventCard',
+      def: brilliantEngineeringDef,
+      labelCtx: CTX,
+    })
+    expect(baseConstructionPlan).toEqual(brilliantEngineeringPlan)
+    expect(baseConstructionPlan).toEqual({
+      kind: 'handoff',
+      target: 'overlayUpgrades',
+      hint: HINT_OVERLAY_UPGRADES,
+    })
+  })
+
+  it('an unoffered buildings/modules card still says so plainly — the handoff never overrides REASON_NOT_OFFERED', () => {
+    const plan = planFor(row('Base Construction'), [])
+    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_NOT_OFFERED })
+  })
+
+  it('classifies identically under ResolveDrawnEventCard — the same handoff, one @type over', () => {
+    const plan = planFor(row('Base Construction'), [resolveDrawn(CARD)], 'ResolveDrawnEventCard')
+    expect(plan).toEqual({ kind: 'handoff', target: 'overlayUpgrades', hint: HINT_OVERLAY_UPGRADES })
   })
 })
 

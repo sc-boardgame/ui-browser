@@ -58,7 +58,7 @@ import { usePlacementStore } from '../../state/placementStore'
 import { CardEnlargedOverlay } from '../common/CardEnlargedOverlay'
 import { ownTechnologyCardId } from './ownTechnologyCard'
 import { useBuildStagingStore } from '../../state/buildStagingStore'
-import { useIsLiveMode, useTechnologyCosts } from '../../live/liveReact'
+import { useBuildingOrModuleCosts, useIsLiveMode, useTechnologyCosts } from '../../live/liveReact'
 import { RESOURCE_LABEL } from '../common/resourceLabels'
 import { useBuildDrag } from './buildDragApi'
 import { itemCost, totalCost } from './buildCost'
@@ -163,11 +163,25 @@ export function StagingModal({
   // `catalog.cards` map — rather than deriving a `CardId -> ResourceCost` one here — keeps this a
   // plain reference read with no per-render allocation to memoize.
   const cards = useGameStore((s) => s.catalog.cards)
+  // [Iteration 11, M6b] `useTechnologyCosts`'s sibling for a parked `'building'`/`'module'` item
+  // funded by an Event card (Base Construction/Brilliant Engineering) — see that hook's own doc
+  // comment for why there is no plain-purchase offered-cost map to merge with here.
+  const buildingOrModuleCosts = useBuildingOrModuleCosts()
 
   const requested = useMemo(
     () =>
-      totalCost(placedItemsToBuildItems(items), tracks, raceCosts, buildings, modules, technologyCosts, cards),
-    [items, tracks, raceCosts, buildings, modules, technologyCosts, cards],
+      totalCost(
+        placedItemsToBuildItems(items),
+        tracks,
+        raceCosts,
+        buildings,
+        modules,
+        technologyCosts,
+        cards,
+        buildingOrModuleCosts.buildings,
+        buildingOrModuleCosts.modules,
+      ),
+    [items, tracks, raceCosts, buildings, modules, technologyCosts, cards, buildingOrModuleCosts],
   )
   const available = useMemo(() => availableFromStaging(staged, resourceCards), [staged, resourceCards])
 
@@ -205,6 +219,8 @@ export function StagingModal({
         modules,
         technologyCosts,
         cards,
+        buildingOrModuleCosts.buildings,
+        buildingOrModuleCosts.modules,
       )
     : undefined
 

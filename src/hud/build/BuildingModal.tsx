@@ -168,6 +168,7 @@ import {
   useIsLiveMode,
   useOverlayPage,
   useBuildSpecialOrderInfo,
+  useCardFundedBuildingOrModulesOnOffer,
   useCardFundedTechnologiesOnOffer,
   useCanDeclineStrategyChoice,
   useCanPassBuildStep,
@@ -175,6 +176,7 @@ import {
   useIndustrialStrategyPayment,
   useTechnologiesOnOffer,
 } from '../../live/liveReact'
+import { wireRaceToUiRace } from '../../live/projection/projectCatalog'
 import {
   submitDeclineStrategyChoice,
   submitPassBuildStep,
@@ -776,6 +778,87 @@ function CardFundedTechnologyPage({ color }: { color: string }) {
 }
 
 /**
+ * The card-funded Buildings/Modules purchase (Iteration 11, M6b — doc `.../iteration11/
+ * 03-resolution-kinds/09-purchaseBuildingOrModule.md`) — Base Construction and Brilliant
+ * Engineering. `CardFundedTechnologyPage`'s exact structural twin, one command over: visually
+ * `BuildingsModulesPage`'s tiles (`PurchaseTile`, reused verbatim — same `<ImageTile>`, same
+ * Staging area, same worker payment, same drag-out-to-submit release), but a `PlayEventCard`
+ * carrying a `PurchaseBuildingOrModuleChoice` goes to the wire instead of a
+ * `PurchaseBuildingOrModule` — the fork that picks it lives in `placementDrag.ts`, decided from
+ * `legal` at drag-start. Nothing here knows which command it will end up submitting.
+ *
+ * **The tile list is `legal`, and nothing else** — `useCardFundedBuildingOrModulesOnOffer()`,
+ * `cardFundedBuildingOrModulesFromLegal`'s live projection. Unlike `BuildingsModulesPage` (which
+ * reversed to the CATALOG roster in Iteration 6, doc 12 §4), this page has no browsable-catalogue
+ * ambition: it exists only while a specific Event card is offering to fund a specific upgrade, so
+ * an upgrade nobody is funding right now simply never appears here.
+ *
+ * The price beside each tile is that offer's own resolution payment (`offer.price`) — never a
+ * catalog cost, and never a discount computed here. Brilliant Engineering's empty offered payment
+ * renders `0◆ 0▲`, a real free price, not an absent readout.
+ *
+ * No "Next step" button, for the same reason `CardFundedTechnologyPage` has none: there is no
+ * `PassBuildStep`/`PassResearchStep` to submit during a Regrouping Event-card step, and declining
+ * to play the card is `DeclineEventCards` (Commands area, doc 07), not a page button.
+ */
+function CardFundedBuildingOrModulePage({ color, leaderSlug }: { color: string; leaderSlug: LeaderSlug }) {
+  const offers = useCardFundedBuildingOrModulesOnOffer()
+  const buildingsCatalog = useGameStore((s) => s.catalog.buildings)
+  return (
+    <div className="build-modal__units">
+      <h3 className="build-modal__subtitle">Buildings &amp; Modules</h3>
+      <p className="build-modal__hint-line">
+        An Event card is paying for this. Drag one into the staging, stage workers on your resource
+        cards to cover the price shown, then drag it out.
+      </p>
+      <div className="build-modal__unit-grid">
+        {offers.map((offer) => {
+          if (offer.upgrade['@kind'] === 'Building') {
+            const buildingDefId = offer.upgrade.id
+            const entry = buildingsCatalog[buildingDefId]
+            const file = entry ? buildingMarkerFileForLevel(entry.printedName, entry.level) : undefined
+            const src = file ? buildingMarkerFrontArt(leaderSlug, file) : ''
+            return (
+              <PurchaseTile
+                key={`building:${buildingDefId}`}
+                kind="building"
+                buildingDefId={buildingDefId}
+                label={entry?.printedName ?? buildingDefId}
+                cost={offer.price}
+                src={src}
+                color={color}
+              />
+            )
+          }
+          const race = wireRaceToUiRace(offer.upgrade.id.race)
+          const type = offer.upgrade.id.type as ModuleType
+          const file = moduleMarkerFile(race, type)
+          const src = file
+            ? moduleBaseFrontCropRect(leaderSlug, file)
+              ? moduleMarkerFrontArt(leaderSlug, file)
+              : moduleMarkerArt(leaderSlug, file)
+            : ''
+          return (
+            <PurchaseTile
+              key={`module:${race}:${type}`}
+              kind="module"
+              moduleDefId={{ race, type }}
+              label={MODULE_DISPLAY_NAME[type]}
+              cost={offer.price}
+              src={src}
+              color={color}
+            />
+          )
+        })}
+        {offers.length === 0 && (
+          <p className="build-modal__empty">no Event card is offering to fund a purchase right now</p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/**
  * Page 3 — Technology, the Inventory's browsable catalogue (Iteration 6, Stream J6 — doc
  * `.../iteration6/12-inventory-overlay.md` §7). **Deliberately a SEPARATE surface from
  * `TechnologyPage` above, not a replacement of it** — the two answer different questions and one
@@ -907,6 +990,15 @@ export function BuildingModal({
   // offer every branch below is byte-identical to before this addition.
   const cardFundedOffers = useCardFundedTechnologiesOnOffer()
   const cardFundedPage = live && page === null && cardFundedOffers.length > 0
+  // [Iteration 11, M6b] `cardFundedPage`'s exact sibling, one command over — Base Construction/
+  // Brilliant Engineering. Same `page === null` gate (it can never displace a real derived page),
+  // and additionally gated on `!cardFundedPage`: the two card-funded full-takeovers can, in
+  // principle, both be on offer at once (two different Event cards each granting something), and
+  // this slot holds exactly one page at a time. The technology one wins that tie-break — an
+  // arbitrary but harmless choice, since either card stays fully offered and playable from the
+  // tray/options row regardless of which one this ONE overlay slot happens to be showing.
+  const cardFundedUpgradeOffers = useCardFundedBuildingOrModulesOnOffer()
+  const cardFundedUpgradesPage = live && page === null && !cardFundedPage && cardFundedUpgradeOffers.length > 0
 
   // [Iteration 6, doc 12 §6/§1.2, milestone M24 — the J-navigator] The Inventory's own three fixed,
   // freely-browsable pages (`hud/build/inventoryNav.ts`). Seeded from the derived `OverlayPage` on
@@ -931,7 +1023,7 @@ export function BuildingModal({
   // The Inventory's 3-page content (and its arrows) render only where none of the THREE full
   // takeovers already own this modal slot for a real pending decision — unchanged carve-out from
   // the interim toggle, just no longer entangled with which local page is showing.
-  const showInventory = !isStrategy && !technologyPage && !cardFundedPage
+  const showInventory = !isStrategy && !technologyPage && !cardFundedPage && !cardFundedUpgradesPage
   const showingTechnologyInventory = showInventory && inventoryContentPage === 'TECHNOLOGY_INVENTORY'
 
   return (
@@ -972,7 +1064,7 @@ export function BuildingModal({
             ? 'Research'
             : showingTechnologyInventory
               ? 'Technology'
-              : cardFundedPage
+              : cardFundedPage || cardFundedUpgradesPage
                 ? 'Event card'
                 : 'Build'}
       </h2>
@@ -995,6 +1087,7 @@ export function BuildingModal({
       )}
 
       {cardFundedPage && <CardFundedTechnologyPage color={color} />}
+      {cardFundedUpgradesPage && <CardFundedBuildingOrModulePage color={color} leaderSlug={leaderSlug} />}
       {isStrategy && <StrategyPage />}
       {technologyPage && <TechnologyPage color={color} />}
       {/* [Iteration 6, doc 12 §1/§3/§4/§7] The Inventory's three fixed pages, routed by LOCAL state
@@ -1050,10 +1143,10 @@ export function BuildingModal({
           [Iteration 6, Stream I-a] ALSO absent on the Strategy page — Regrouping has no
           PassBuildStep/PassResearchStep equivalent for this button to submit; Pay/Decline
           (`StrategyPage`, above) are this page's own terminal actions.
-          [Iteration 6, Stream I-b] Also absent on the card-funded page: there is no
-          `PassBuildStep`/`PassResearchStep` to submit during a Regrouping Event-card step, and
-          declining to play the card is `DeclineEventCards` — a Commands-area command (doc 07), not
-          a page button.
+          [Iteration 6, Stream I-b; Iteration 11, M6b] Also absent on EITHER card-funded page —
+          technology or buildings/modules: there is no `PassBuildStep`/`PassResearchStep` to submit
+          during a Regrouping Event-card step, and declining to play the card is
+          `DeclineEventCards` — a Commands-area command (doc 07), not a page button.
 
           [Iteration 6, doc 10 §7] Which COMMAND this button submits depends on the page, and so do
           its label and hint. On the engine Research `'TECHNOLOGY'` page it is `PassResearchStep` —
@@ -1072,7 +1165,7 @@ export function BuildingModal({
           doc 12 §6) "it acts on the engine's current step, not the page being viewed." This is also
           the one behavioural difference from M23's interim toggle: that toggle hid the button
           outright while browsing its one local page, which doc 12 §6 never actually asked for. */}
-      {live && !isStrategy && !cardFundedPage && (technologyPage || canPassBuild) && (
+      {live && !isStrategy && !cardFundedPage && !cardFundedUpgradesPage && (technologyPage || canPassBuild) && (
         <div className="build-modal__next-step">
           <p className="build-modal__next-step-hint">
             {technologyPage

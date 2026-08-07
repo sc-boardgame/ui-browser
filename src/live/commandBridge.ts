@@ -56,6 +56,7 @@ import type {
   PurchaseBuildingOrModule,
   PurchaseTechnology,
   Race,
+  Upgrade,
   Retreat,
   RevealOrder,
   Rejection,
@@ -702,6 +703,26 @@ export function matchPurchaseBuildingOrModule(
   return match(candidates)
 }
 
+/** A stable string key for the wire `Upgrade` union — a `Building` keyed by its own id, a `Module`
+ *  by its composite `{race, type}` (mirroring `engine/types.ts`'s `moduleCatalogKey`, one command
+ *  over, but over the WIRE-cased race rather than the UI one — this file never converts race
+ *  casing itself, see `matchPurchaseBuildingOrModule`'s own header). Exported so
+ *  `cardFundedBuildingOrModulesFromLegal`'s de-duplication and `upgradeEquals` below share one
+ *  definition of "the same upgrade" and can never drift apart. */
+export function upgradeKey(upgrade: Upgrade): string {
+  return upgrade['@kind'] === 'Building' ? `Building:${upgrade.id}` : `Module:${upgrade.id.race}:${upgrade.id.type}`
+}
+
+/** Structural equality for two wire `Upgrade` values — the one place this repo compares them
+ *  (iteration 11, M6b, doc `.../iteration11/03-resolution-kinds/09-purchaseBuildingOrModule.md`):
+ *  `cardFundedBuildingOrModuleChoiceIn` uses it to find the offered resolution entry naming a
+ *  given upgrade, and `withResolutionPayment`'s call site (`liveGestures.ts`) uses it as its
+ *  locator predicate. Defined via `upgradeKey` rather than a field-by-field comparison so the two
+ *  functions can never disagree about what "the same upgrade" means. */
+export function upgradeEquals(a: Upgrade, b: Upgrade): boolean {
+  return upgradeKey(a) === upgradeKey(b)
+}
+
 /**
  * Distinct `BuildingDefId`s currently on offer via a legal `PurchaseBuildingOrModule` — the
  * Buildings section's ENTIRE source of truth (doc 09 §3.1): `legal`, never the catalog. Rendering
@@ -1016,6 +1037,92 @@ export function withResolutionPayment(
       return { key: entry.key, value: { ...entry.value, payment } }
     }),
   }
+}
+
+// ── the CARD-FUNDED building/module purchase (Iteration 11, M6b, doc `.../iteration11/
+//    03-resolution-kinds/09-purchaseBuildingOrModule.md`) ────────────────────────────────────
+//
+// `matchCardFundedTechnologyPurchase`'s exact shape, one command over: Base Construction /
+// Brilliant Engineering reach the wire as `PlayEventCard` + `EventCardResolution.
+// PurchaseBuildingOrModuleChoice(upgrade, payment)`, never as `PurchaseBuildingOrModule` — a
+// DIFFERENT command, disjoint by `@type` from the plain purchase's `matchPurchaseBuildingOrModule`
+// above, so nothing here can select, or be selected by, that matcher's own path.
+//
+// **The discount is the server's, read the same way the technology one is: off the offered
+// resolution's own payment, never computed here.** Brilliant Engineering's `GrantsBuildingOrModule
+// (free: true)` needs no branch of its own — `free` is not read anywhere in this file, exactly as
+// `GrantsTechnology`'s own `free` flag is not (see this section's technology sibling, above): the
+// engine pre-fills the offered payment (full price, one short, or an EMPTY map when free), and
+// `live/cardFundedPurchase.ts`'s building/module sibling sums whatever that payment says.
+//
+// Identified by the wire `Upgrade` itself (`upgradeEquals`, above) rather than a bare string —
+// unlike `techName`, an `Upgrade` is already a small structural value with no name-collision
+// hazard to work around (a `BuildingDefId` is globally unique; a `ModuleDefId` is a composite
+// `{race, type}`), so there is no bare-id shape to generalize FROM the way `technologyId` was.
+
+/** The `PurchaseBuildingOrModuleChoice` a legal `PlayEventCard` carries for one specific upgrade,
+ *  plus the `EventCardId` it is filed under — `undefined` when this command is not a
+ *  `PlayEventCard`, or carries no such resolution for `upgrade`. Exported so the cost resolver, the
+ *  matcher and the submit all read the same one function, the exact `cardFundedTechnologyChoiceIn`
+ *  role one command over. Unlike that sibling, there is no `addOneToHand`-shaped flag to exclude on
+ *  — `PurchaseBuildingOrModuleChoice` carries only `{upgrade, payment}`. */
+export interface CardFundedBuildingOrModuleChoice {
+  card: EventCardId
+  choice: Extract<EventCardResolution, { '@kind': 'PurchaseBuildingOrModuleChoice' }>
+}
+
+export function cardFundedBuildingOrModuleChoiceIn(
+  cmd: Command,
+  upgrade: Upgrade,
+): CardFundedBuildingOrModuleChoice | undefined {
+  if (cmd['@type'] !== 'PlayEventCard') return undefined
+  for (const entry of cmd.resolutions ?? []) {
+    const value = entry.value
+    if (value['@kind'] !== 'PurchaseBuildingOrModuleChoice') continue
+    if (!upgradeEquals(value.upgrade, upgrade)) continue
+    return { card: entry.key, choice: value }
+  }
+  return undefined
+}
+
+/**
+ * Distinct `Upgrade`s a legal `PlayEventCard` is currently offering to fund — the card-funded
+ * Buildings/Modules page's ENTIRE source of truth, the exact `cardFundedTechnologiesFromLegal`
+ * shape one command over. `legal`'s own order, de-duplicated by `upgradeKey`.
+ */
+export function cardFundedBuildingOrModulesFromLegal(legal: readonly Command[]): Upgrade[] {
+  const seen = new Set<string>()
+  const upgrades: Upgrade[] = []
+  for (const c of legal) {
+    if (c['@type'] !== 'PlayEventCard') continue
+    for (const entry of c.resolutions ?? []) {
+      const value = entry.value
+      if (value['@kind'] !== 'PurchaseBuildingOrModuleChoice') continue
+      const key = upgradeKey(value.upgrade)
+      if (seen.has(key)) continue
+      seen.add(key)
+      upgrades.push(value.upgrade)
+    }
+  }
+  return upgrades
+}
+
+/**
+ * A parked-building/module release during a card-funded purchase → the legal `PlayEventCard`s
+ * whose resolutions buy that SPECIFIC upgrade. Structural selection only; `needsConfirm` is
+ * honestly `true` (`PlayEventCard` declares `editable: ['eventCardResolution']`) and the caller
+ * deliberately does NOT route it through `openConfirmFor` — the same documented deviation
+ * `matchCardFundedTechnologyPurchase` records.
+ *
+ * `>1` is reachable exactly as it is for that sibling: `PlayEventCard.cards` is a BATCH, so several
+ * distinct batches may each carry a resolution funding the same upgrade. The caller falls back to
+ * the shared chooser rather than picking one.
+ */
+export function matchCardFundedBuildingOrModulePurchase(
+  legal: readonly Command[],
+  gesture: { upgrade: Upgrade },
+): GestureMatch {
+  return match(legal.filter((c) => cardFundedBuildingOrModuleChoiceIn(c, gesture.upgrade) !== undefined))
 }
 
 // ── the one submit path ────────────────────────────────────────────────────────────────────

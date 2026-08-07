@@ -1,17 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { withPayment } from 'sc-console/core'
-import type { Command, RedactedOrder, MapEntry, PlaceStartingForces, PlayerView as WirePlayerView, Rejection, ResourceCardId, SubmitResult, UnitId } from 'sc-console/core'
+import type { Command, EventCardResolution, RedactedOrder, MapEntry, PlaceStartingForces, PlayerView as WirePlayerView, Rejection, ResourceCardId, SubmitResult, Upgrade, UnitId } from 'sc-console/core'
 import type { ProjectionIndex } from './projection/projectView'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
 import {
   buildableTransportRoutesNow,
   buildableUnitDefIds,
   buildableWorkersNow,
+  cardFundedBuildingOrModuleChoiceIn,
+  cardFundedBuildingOrModulesFromLegal,
   cardFundedTechnologiesFromLegal,
   cardFundedTechnologyChoiceIn,
   commandTypeNeedsConfirm,
   draggedUnitOf,
   matchBuildBase,
+  matchCardFundedBuildingOrModulePurchase,
   matchCardFundedTechnologyPurchase,
   matchBuildTransport,
   matchBuildUnitDrop,
@@ -42,6 +45,7 @@ import {
   purchasableModulesFromLegal,
   purchasableTechnologiesFromLegal,
   sourceUiPlanetOf,
+  upgradeEquals,
   viewerOwnsTopOrder,
   submitDirect,
   withResolutionPayment,
@@ -1589,6 +1593,194 @@ describe('withResolutionPayment (doc 11 §5) — substitution, never constructio
     const offered = playCard(7, 'Ghost') as unknown as Parameters<typeof withResolutionPayment>[0]
     expect(withResolutionPayment(offered, 99, 'Ghost', [{ key: AC(0), value: 1 }])).toEqual(offered)
     expect(withResolutionPayment(offered, 7, 'Siege Mode', [{ key: AC(0), value: 1 }])).toEqual(offered)
+  })
+})
+
+// ── Iteration 11, M6b: the CARD-FUNDED building/module purchase (doc `.../iteration11/
+//    03-resolution-kinds/09-purchaseBuildingOrModule.md`) ──────────────────────────────────────
+//
+// `cardFundedTechnologiesFromLegal`/`matchCardFundedTechnologyPurchase`/`cardFundedTechnologyChoiceIn`'s
+// exact test shape, one command over — Base Construction / Brilliant Engineering fund a
+// `PurchaseBuildingOrModuleChoice` instead of a `PurchaseTechnologyChoice`. APPEND-ONLY from here:
+// nothing above this line (including the `withResolutionPayment` block M6a's own generalization
+// commit landed unmodified) is touched.
+
+const BUILDING_UPGRADE = { '@kind': 'Building', id: 'terran_barracks_2' } as const
+const MODULE_UPGRADE = { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } } as const
+
+/** One `PlayEventCard` offering to fund `upgrade`. */
+const playCardUpgrade = (card: number, upgrade: unknown, payment: unknown[] = []): Command =>
+  cmd({
+    '@type': 'PlayEventCard',
+    player: 'p1',
+    cards: [card],
+    resolutions: [{ key: card, value: { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade, payment } }],
+  })
+
+const purchaseUpgrade = (upgrade: unknown, payment: unknown[] = []): Command =>
+  cmd({
+    '@type': 'PurchaseBuildingOrModule',
+    player: 'p1',
+    order: order('p1', 0),
+    upgrade,
+    payment,
+    useSpecialDiscount: false,
+  })
+
+describe('upgradeEquals', () => {
+  it('two Building upgrades are equal iff their id matches', () => {
+    expect(upgradeEquals(BUILDING_UPGRADE, { '@kind': 'Building', id: 'terran_barracks_2' })).toBe(true)
+    expect(upgradeEquals(BUILDING_UPGRADE, { '@kind': 'Building', id: 'terran_shipyard' })).toBe(false)
+  })
+
+  it('two Module upgrades are equal iff their composite {race, type} matches', () => {
+    expect(upgradeEquals(MODULE_UPGRADE, { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } })).toBe(true)
+    expect(upgradeEquals(MODULE_UPGRADE, { '@kind': 'Module', id: { race: 'PROTOSS', type: 'SUPPLY' } })).toBe(false)
+    expect(
+      upgradeEquals(MODULE_UPGRADE, { '@kind': 'Module', id: { race: 'TERRAN', type: 'AIR_SUPPORT' } }),
+    ).toBe(false)
+  })
+
+  it('a Building and a Module are never equal, whatever their ids', () => {
+    expect(upgradeEquals(BUILDING_UPGRADE, MODULE_UPGRADE)).toBe(false)
+  })
+})
+
+describe('cardFundedBuildingOrModulesFromLegal (Iteration 11, M6b)', () => {
+  it('enumerates legal only, preserves order, de-duplicates by upgrade', () => {
+    const legal = [
+      playCardUpgrade(7, BUILDING_UPGRADE),
+      playCardUpgrade(7, MODULE_UPGRADE),
+      playCardUpgrade(9, BUILDING_UPGRADE), // a second batch funding the same upgrade
+    ]
+    expect(cardFundedBuildingOrModulesFromLegal(legal)).toEqual([BUILDING_UPGRADE, MODULE_UPGRADE])
+  })
+
+  it('ignores PlayEventCards whose resolutions are some OTHER effect', () => {
+    const other = cmd({
+      '@type': 'PlayEventCard',
+      player: 'p1',
+      cards: [3],
+      resolutions: [{ key: 3, value: { '@kind': 'GainConquestPointChoice' } }],
+    })
+    expect(cardFundedBuildingOrModulesFromLegal([other])).toEqual([])
+  })
+
+  it('is empty for a plain PurchaseBuildingOrModule — the two commands never bleed into each other', () => {
+    expect(cardFundedBuildingOrModulesFromLegal([purchaseUpgrade(BUILDING_UPGRADE)])).toEqual([])
+  })
+})
+
+describe('matchCardFundedBuildingOrModulePurchase (Iteration 11, M6b)', () => {
+  it('selects the offered PlayEventCard for that upgrade, never constructs one', () => {
+    const offered = playCardUpgrade(7, BUILDING_UPGRADE)
+    const m = matchCardFundedBuildingOrModulePurchase([offered, playCardUpgrade(7, MODULE_UPGRADE)], {
+      upgrade: BUILDING_UPGRADE,
+    })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(offered) // same object identity
+  })
+
+  /**
+   * §2.6's first disjointness pair: the card-funded purchase selects `PlayEventCard`; the plain
+   * purchase selects `PurchaseBuildingOrModule`. Neither can ever see the other's command, in
+   * EITHER direction, with both commands present in one legal set.
+   */
+  it('is disjoint from matchPurchaseBuildingOrModule by command @type — in both directions', () => {
+    const plain = purchaseUpgrade(BUILDING_UPGRADE)
+    const funded = playCardUpgrade(7, BUILDING_UPGRADE)
+    expect(
+      matchCardFundedBuildingOrModulePurchase([plain], { upgrade: BUILDING_UPGRADE }).candidates,
+    ).toHaveLength(0)
+    expect(
+      matchPurchaseBuildingOrModule([funded], { kind: 'building', buildingDefId: 'terran_barracks_2' })
+        .candidates,
+    ).toHaveLength(0)
+    // …and in a mixed set each finds only its own.
+    expect(
+      matchCardFundedBuildingOrModulePurchase([plain, funded], { upgrade: BUILDING_UPGRADE }).candidates,
+    ).toEqual([funded])
+    expect(
+      matchPurchaseBuildingOrModule([plain, funded], { kind: 'building', buildingDefId: 'terran_barracks_2' })
+        .candidates,
+    ).toEqual([plain])
+  })
+
+  it('reports needsConfirm === true (PlayEventCard has an eventCardResolution aspect)', () => {
+    expect(
+      matchCardFundedBuildingOrModulePurchase([playCardUpgrade(7, BUILDING_UPGRADE)], {
+        upgrade: BUILDING_UPGRADE,
+      }).needsConfirm,
+    ).toBe(true)
+  })
+
+  it('returns BOTH batches when two distinct PlayEventCards could fund the same upgrade', () => {
+    const a = playCardUpgrade(7, BUILDING_UPGRADE)
+    const b = playCardUpgrade(9, BUILDING_UPGRADE)
+    expect(
+      matchCardFundedBuildingOrModulePurchase([a, b], { upgrade: BUILDING_UPGRADE }).candidates,
+    ).toEqual([a, b])
+  })
+
+  it('matches a Module upgrade by its composite {race, type}, never by a Building id', () => {
+    const offered = playCardUpgrade(7, MODULE_UPGRADE)
+    expect(
+      matchCardFundedBuildingOrModulePurchase([offered], { upgrade: MODULE_UPGRADE }).candidates,
+    ).toEqual([offered])
+    expect(
+      matchCardFundedBuildingOrModulePurchase([offered], { upgrade: BUILDING_UPGRADE }).candidates,
+    ).toHaveLength(0)
+  })
+})
+
+describe('cardFundedBuildingOrModuleChoiceIn (Iteration 11, M6b)', () => {
+  it('returns the card id the resolution is filed under, and the choice itself', () => {
+    const found = cardFundedBuildingOrModuleChoiceIn(
+      playCardUpgrade(42, BUILDING_UPGRADE, [{ key: AC(0), value: 1 }]),
+      BUILDING_UPGRADE,
+    )
+    expect(found?.card).toBe(42)
+    expect(found?.choice.upgrade).toEqual(BUILDING_UPGRADE)
+    expect(found?.choice.payment).toEqual([{ key: AC(0), value: 1 }])
+  })
+
+  it('is undefined for a non-PlayEventCard and an upgrade this command does not name', () => {
+    expect(cardFundedBuildingOrModuleChoiceIn(purchaseUpgrade(BUILDING_UPGRADE), BUILDING_UPGRADE)).toBeUndefined()
+    expect(cardFundedBuildingOrModuleChoiceIn(playCardUpgrade(1, BUILDING_UPGRADE), MODULE_UPGRADE)).toBeUndefined()
+  })
+})
+
+describe('withResolutionPayment — the building/module locator (Iteration 11, M6b)', () => {
+  /** The EXACT predicate `liveGestures.ts`'s `submitCardFundedBuildingOrModulePurchase` calls
+   *  `withResolutionPayment` with — pinned here so a drift in either place is caught. */
+  const upgradeLocator = (upgrade: Upgrade) => (value: EventCardResolution) =>
+    value['@kind'] === 'PurchaseBuildingOrModuleChoice' && upgradeEquals(value.upgrade, upgrade)
+
+  it('replaces ONLY the matched resolution entry payment; every other field survives verbatim', () => {
+    const offered = cmd({
+      '@type': 'PlayEventCard',
+      player: 'p1',
+      cards: [7],
+      resolutions: [
+        { key: 7, value: { '@kind': 'GainConquestPointChoice' } },
+        { key: 7, value: { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade: BUILDING_UPGRADE, payment: [] } },
+      ],
+    }) as unknown as Parameters<typeof withResolutionPayment>[0]
+
+    const edited = withResolutionPayment(offered, 7, upgradeLocator(BUILDING_UPGRADE), [{ key: AC(3), value: 2 }])
+
+    expect(edited.resolutions[0]).toBe(offered.resolutions[0]) // untouched, still first
+    expect(edited.resolutions[1]!.value).toEqual({
+      '@kind': 'PurchaseBuildingOrModuleChoice',
+      upgrade: BUILDING_UPGRADE,
+      payment: [{ key: AC(3), value: 2 }],
+    })
+  })
+
+  it('a Module locator does not match a Building entry for a different upgrade, and vice versa', () => {
+    const offered = playCardUpgrade(7, BUILDING_UPGRADE, []) as unknown as Parameters<typeof withResolutionPayment>[0]
+    const edited = withResolutionPayment(offered, 7, upgradeLocator(MODULE_UPGRADE), [{ key: AC(0), value: 1 }])
+    expect(edited).toEqual(offered) // no entry matched — untouched, never thrown
   })
 })
 

@@ -31,10 +31,12 @@ import {
 import { technologyCostMap, technologyOffersFromLegal } from './technologyCost'
 import type { TechnologyOffer } from './technologyCost'
 import {
+  cardFundedBuildingOrModuleOffersFromLegal,
+  cardFundedBuildingOrModulePriceMaps,
   cardFundedTechnologyOffersFromLegal,
   cardFundedTechnologyPriceMap,
 } from './cardFundedPurchase'
-import type { CardFundedTechnologyOffer } from './cardFundedPurchase'
+import type { CardFundedBuildingOrModuleOffer, CardFundedTechnologyOffer } from './cardFundedPurchase'
 import { useGameStore } from '../state/gameStore'
 import { wireRaceToUiRace } from './projection/projectCatalog'
 import {
@@ -268,6 +270,24 @@ export function useModulesOnOffer(): { race: Race; type: ModuleType }[] {
   return purchasableModulesFromLegal(legal).map((o) => ({ race: wireRaceToUiRace(o.race), type: o.type }))
 }
 
+/**
+ * [Iteration 11, M6b — doc `.../iteration11/03-resolution-kinds/09-purchaseBuildingOrModule.md`]
+ * The card-funded Buildings/Modules page's tile list and price column: every upgrade a legal
+ * `PlayEventCard` is currently offering to fund, with the price read off that same offer's own
+ * resolution payment — `useCardFundedTechnologiesOnOffer`'s exact shape and gating, one command
+ * over. `[]` in mock mode.
+ */
+export function useCardFundedBuildingOrModulesOnOffer(): CardFundedBuildingOrModuleOffer[] {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  const index = useLiveStore((s) => s.index)
+  const cards = useGameStore((s) => s.localPlayer.resourceCards)
+  return useMemo(
+    () => (!live || !legal || !index ? [] : cardFundedBuildingOrModuleOffersFromLegal(legal, cards, index)),
+    [live, legal, index, cards],
+  )
+}
+
 // ── Strategy page (Iteration 6, Stream I-a, doc `.../iteration6/11-strategy-payment.md` §2–§4) ──
 
 /**
@@ -365,6 +385,24 @@ export function useTechnologyCosts(): Readonly<Record<string, ResourceCost>> {
     () => ({ ...cardFundedTechnologyPriceMap(cardFunded), ...technologyCostMap(offers) }),
     [offers, cardFunded],
   )
+}
+
+/**
+ * [Iteration 11, M6b] `useTechnologyCosts`'s sibling for the card-funded Buildings/Modules page:
+ * `hud/build/buildCost.ts`'s `itemCost`/`totalCost` take these two maps so a PARKED `'building'`/
+ * `'module'` item prices from the offered card-funded payment (which may be discounted, or
+ * genuinely free) rather than the flat catalog cost — the same reason `useTechnologyCosts` exists,
+ * one command over. Unlike that sibling there is no PLAIN-purchase offered-cost map to merge with:
+ * the ordinary `PurchaseBuildingOrModule` path has never priced itself off an offered command
+ * (`buildingCost`/`moduleCost` always read the catalog directly), so these maps are exactly the
+ * card-funded contribution, with no precedence question to resolve. `{}` in mock mode.
+ */
+export function useBuildingOrModuleCosts(): {
+  buildings: Readonly<Record<string, ResourceCost>>
+  modules: Readonly<Record<string, ResourceCost>>
+} {
+  const cardFunded = useCardFundedBuildingOrModulesOnOffer()
+  return useMemo(() => cardFundedBuildingOrModulePriceMaps(cardFunded), [cardFunded])
 }
 
 /** Whether the Technology page's Next-step button may be clicked right now — the

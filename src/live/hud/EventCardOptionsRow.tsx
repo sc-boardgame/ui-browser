@@ -52,9 +52,24 @@
  * never import `hud/build/buildStore` directly (`src/live/importBoundary.test.ts` rule 2). WHICH
  * page opens is still `legal`'s call (`useCardFundedTechnologiesOnOffer`'s `page === null`
  * fallback in `BuildingModal.tsx`) — this component never touches `overlayPageForFrame`.
- * `overlayUpgrades`/`grantedUnitStaging` (M6b/M7's own targets) have no case below yet and fall
- * through to the plain hint line, unchanged from M3 — each milestone adds its own branch here
- * alongside its own row in `eventCardPlay.ts`'s `handoffFor`.
+ *
+ * ── `overlayUpgrades` (M6b) — the SAME bridge, a different page ────────────────────────────────
+ * Base Construction / Brilliant Engineering hand off to `overlayUpgrades`, and the click handler
+ * bumps the EXACT SAME `uiStore.buildOverlayOpenRequest` `openTechnologyOverlay` does — opening
+ * the overlay is page-agnostic, per this milestone's own brief. Which page it lands on is, once
+ * again, `legal`'s call: `useCardFundedBuildingOrModulesOnOffer()`'s own `page === null` fallback
+ * in `BuildingModal.tsx`, the `overlayTechnology` story one command over.
+ *
+ * ── `grantedUnitStaging` renders a HINT, not a button (defect fix over M3×M7) ───────────────────
+ * Deliberately no case for this target below, unlike `overlayTechnology`: `EventCardStaging.tsx`
+ * (`hud/event/`) opens itself, unconditionally, off the SAME `legal` presence the classifier is
+ * reading to produce this very plan — see that component's header, *"'Open' is emergent, not an
+ * action... There is no `openStaging()` anywhere in this repo."* By the time this plan exists, the
+ * staging tiles are already on screen. A button that "opens" them would be a second affordance for
+ * the one thing the tray selection already did — exactly the two-surfaces defect this fix removes
+ * (README D1/D2). So it falls through to the plain hint line below, same as any other
+ * not-yet-wired target, and `eventCardPlay.ts` gives it hint text that says so
+ * (`HINT_GRANTED_UNIT_STAGING`) rather than the old "use the console for now" line.
  */
 import { useConsoleStore } from '../../console/consoleStore'
 import { useUiStore } from '../../state/uiStore'
@@ -83,7 +98,10 @@ function ConsoleEscapeRow() {
 }
 
 /** [Iteration 11, M5] Opens the Build overlay for the `overlayTechnology` handoff — see this
- *  file's header. A plain store write, never a submit: no `Command` is selected or sent. */
+ *  file's header. A plain store write, never a submit: no `Command` is selected or sent.
+ *
+ *  [Iteration 11, M6b] Reused VERBATIM for `overlayUpgrades` too (called from that branch below) —
+ *  opening the overlay is page-agnostic, so there is no second `open*Overlay` function to write. */
 function openTechnologyOverlay(): void {
   useUiStore.getState().requestBuildOverlayOpen()
 }
@@ -119,12 +137,12 @@ export function EventCardOptionsRow({ plan }: { plan: EventCardPlayPlan }) {
   }
 
   if (plan.kind === 'handoff') {
-    // [Iteration 11, M5] `overlayTechnology` is the only target wired so far. M6b
-    // (`overlayUpgrades`) and M7 (`grantedUnitStaging`) each add their own case here alongside
-    // their own row in `eventCardPlay.ts`'s `handoffFor` — until then those targets fall through
-    // to the plain hint line below, which renders the plan's own hint rather than a button that
-    // would claim to do something no code does.
-    if (plan.target === 'overlayTechnology') {
+    // [Iteration 11, M5/M6b] `overlayTechnology` and `overlayUpgrades` both open the SAME Build
+    // overlay through the SAME store bridge — opening it is page-agnostic. `grantedUnitStaging`
+    // is DELIBERATELY left out of this if-chain forever, not just "not yet" — see this file's
+    // header: the staging area already opens itself off the same `legal` fact this plan is built
+    // from, so a button here would be a second surface for one action.
+    if (plan.target === 'overlayTechnology' || plan.target === 'overlayUpgrades') {
       return (
         <button type="button" className="live-commands__row" onClick={openTechnologyOverlay}>
           {plan.hint}
