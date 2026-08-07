@@ -298,3 +298,66 @@ describe('<EventCardOptionsRow> — the negative that must stay true (README D2)
     expect(container.querySelector('.live-commands')).toBeNull()
   })
 })
+
+// ── [Iteration 11, M4] The pending drawn card classifies against ResolveDrawnEventCard ────────
+// APPEND-ONLY section — nothing above this line is touched.
+
+function setPending(card: number | null) {
+  useGameStore.setState((s) => ({
+    localPlayer: { ...s.localPlayer, pendingEventCardResolution: card === null ? undefined : UI[card]! },
+  }))
+}
+
+describe('<EventCardOptionsRow> via <CommandsArea> — M4: the ResolveDrawnEventCard round trip', () => {
+  afterEach(() => setPending(null))
+
+  it('a selected pending card is classified against ResolveDrawnEventCard, not PlayEventCard', () => {
+    const { session, submit } = recordingSession()
+    setLiveSession(session)
+    const drawn = cmd({ '@type': 'ResolveDrawnEventCard', player: 'p1', card: STALLING_TACTIC, resolutions: [] })
+    seed([], [drawn], null)
+    setPending(STALLING_TACTIC)
+    useEventCardPlayStore.setState({ selectedCardId: UI[STALLING_TACTIC]! })
+
+    render()
+
+    expect(rows()).toHaveLength(1)
+    act(() => {
+      rows()[0]!.click()
+    })
+    expect(submit.mock.calls[0]![0]).toBe(drawn)
+  })
+
+  it('cf028d6: with the SAME card offered under both @types, the pending selection takes the drawn offer', () => {
+    const { session, submit } = recordingSession()
+    setLiveSession(session)
+    const asPlay = play([STALLING_TACTIC])
+    const asDrawn = cmd({ '@type': 'ResolveDrawnEventCard', player: 'p1', card: STALLING_TACTIC, resolutions: [] })
+    seed([], [asPlay, asDrawn], null)
+    setPending(STALLING_TACTIC)
+    useEventCardPlayStore.setState({ selectedCardId: UI[STALLING_TACTIC]! })
+
+    render()
+
+    // One button, and it is the drawn offer — the two offers did not merge into two buttons.
+    expect(rows()).toHaveLength(1)
+    act(() => {
+      rows()[0]!.click()
+    })
+    expect(submit.mock.calls[0]![0]).toBe(asDrawn)
+    expect(submit.mock.calls[0]![0]).not.toBe(asPlay)
+  })
+
+  it('a drawn card the server is not offering says so — no client-side pre-empt, no invented button', () => {
+    const { session, submit } = recordingSession()
+    setLiveSession(session)
+    seed([], [], null)
+    setPending(STALLING_TACTIC)
+    useEventCardPlayStore.setState({ selectedCardId: UI[STALLING_TACTIC]! })
+
+    render()
+
+    expect(hint()?.textContent).toContain('not on offer')
+    expect(submit).not.toHaveBeenCalled()
+  })
+})
