@@ -794,13 +794,14 @@ function projectLocalPlayer(
     .map((u) => unitDefId(u.id))
 
   // ── event cards in play: location InPlayArea(me) or InCommonPlayArea, namespaced ids. (Own
-  // Revealed cards surface through the console's play-event-card flow, not this strip.)
+  // Revealed cards surface through `eventCardsInHand` below, iteration 11 — not this strip.)
   //
   // An ALLOWLIST, deliberately, so a new `EventCardLocation` is excluded until someone decides
   // otherwise rather than leaking in. `DrawnForImmediateExecution` (rulesEngine cf028d6 —
   // Accelerated Progress's drawn-but-not-yet-resolved card) is the first such addition and stays
   // out on purpose: it is not IN PLAY, it is mid-resolution, and the only thing that can be done
-  // with it is the console's `ResolveDrawnEventCard` flow — the same reason `Revealed` is out.
+  // with it is `pendingEventCardResolution`/`ResolveDrawnEventCard` below — the same reason
+  // `Revealed` is out.
   const eventCardsInPlay = state.eventCards
     .map((e) => e.value)
     .filter((c) => {
@@ -811,6 +812,28 @@ function projectLocalPlayer(
       )
     })
     .map((c) => cardId(uiEventCardId(c.id)))
+
+  // ── event cards in hand: location Revealed(me) only, namespaced ids. [Iteration 11]
+  //
+  // DISPLAY ONLY (`LocalPlayerState.eventCardsInHand`'s own doc comment): this says what art is
+  // on the tray, never whether a card may be played — `liveStore.legal` decides that. Keyed on
+  // `location.player === wire.player` the SAME way `eventCardsInPlay` above is, but note the kind
+  // check is load-bearing: without it, `DrawnUnread(me)` (never named for anyone, not even its own
+  // owner — engine-redacted) would leak in, since it too carries `player === wire.player`.
+  const eventCardsInHand = state.eventCards
+    .map((e) => e.value)
+    .filter((c) => c.location['@kind'] === 'Revealed' && c.location.player === wire.player)
+    .map((c) => cardId(uiEventCardId(c.id)))
+
+  // ── pending event card resolution: the single card at DrawnForImmediateExecution(me), if any.
+  // [Iteration 11] Same DISPLAY ONLY contract as `eventCardsInHand` above — its presence is not
+  // the legality signal, a legal `ResolveDrawnEventCard` is (M4).
+  const pendingEventCardResolutionCard = state.eventCards
+    .map((e) => e.value)
+    .find((c) => c.location['@kind'] === 'DrawnForImmediateExecution' && c.location.player === wire.player)
+  const pendingEventCardResolution = pendingEventCardResolutionCard
+    ? cardId(uiEventCardId(pendingEventCardResolutionCard.id))
+    : undefined
 
   // ── play-area technologies (Iteration 6, Stream H3, doc 10 §9): the wire `Player.
   // playAreaTechnologies` mapped straight through — verbatim order, no dedup, no filtering. This
@@ -864,6 +887,8 @@ function projectLocalPlayer(
     resourceCards,
     hand: (me?.hand ?? []).map((c) => cardId(c)), // own hand full; others' zeroed server-side
     eventCardsInPlay,
+    eventCardsInHand,
+    pendingEventCardResolution,
     playAreaTechnologies,
     technologyDeck,
     drawCount: combatCardDrawPileSizes.get(wire.player) ?? 0,

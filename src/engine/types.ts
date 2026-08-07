@@ -666,6 +666,20 @@ export interface LocalPlayerState {
   resourceCards: ResourceCardState[]
   hand: CardId[] // face-up to the local player (combat-card art)
   eventCardsInPlay: CardId[]
+  /** [Iteration 11] The local player's own `Revealed` event cards — "in my hand, playable at
+   *  Regrouping Step 8." DISPLAY ONLY: this field says what art is on the tray, never whether a
+   *  card may be played. That answer comes from `liveStore.legal` and nowhere else.
+   *
+   *  Optional for the same pre-existing-hand-built-literal-compiles-unedited reason
+   *  `technologyDeck`/`moduleCounts` document below — the one real producer
+   *  (`projectView.ts`'s `projectLocalPlayer`) always populates it, live or not. */
+  eventCardsInHand?: CardId[]
+  /** [Iteration 11] The single card at `DrawnForImmediateExecution(me)` — Accelerated Progress's
+   *  drawn-but-unresolved card (rulesEngine cf028d6). At most one; absent when none. DISPLAY ONLY,
+   *  as above: its presence is not the legality signal, a legal `ResolveDrawnEventCard` is.
+   *
+   *  Optional for the same reason `eventCardsInHand` above is. */
+  pendingEventCardResolution?: CardId
   // NEW (Iteration 6, Stream H3, doc `.../iteration6/10-technology-purchase.md` §9) — CardIds of
   // purchased technologies with a permanent play-area effect, currently sitting on the table.
   // Straight off the wire `Player.playAreaTechnologies` (never redacted for the owning player,

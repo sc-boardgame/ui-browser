@@ -301,6 +301,28 @@ describe('commandsAreaEntries — filtering `legal` (doc 07 §5/§7)', () => {
     expect(commandsAreaEntries([a, b], prompted)).toEqual({ prompted: [a, b], common: [] })
   })
 
+  // [Iteration 11, doc `.../iteration11/04-milestones.md` §2 M1, doc 01 §2.3/D2] R7 —
+  // `DeclineEventCards` — is a VERIFICATION-ONLY task for this iteration: it is already
+  // `'prompted'` (`COMMANDS_AREA_TIERS.DeclineEventCards`, `:107`) and already prompted whenever
+  // the top frame is `RegroupingFrame`/`PLAY_EVENT_CARDS` (`promptedCommandTypes`, `:307-311`,
+  // pinned above). This test closes the loop end-to-end: given a `legal` set containing the
+  // command AND the seat-derived `promptedTypes` for that exact frame, `commandsAreaEntries`
+  // actually surfaces it in `prompted` — the same array element, by reference (`toBe`), never a
+  // reconstructed lookalike. No production code changes for this — see the tray/options-row
+  // milestones (M2/M3) for why a SECOND Decline surface must never be added alongside this one.
+  it('DeclineEventCards is prompted at RegroupingFrame/PLAY_EVENT_CARDS and appears in commandsAreaEntries\' output (R7 verification, M1)', () => {
+    const frame = { '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] }
+    const prompted = promptedCommandTypes(wireViewWithFrame(frame), 'p1')
+    expect(prompted.has('DeclineEventCards')).toBe(true)
+
+    const declineEventCards = cmd({ '@type': 'DeclineEventCards', player: 'p1' })
+    const legal = [declineEventCards]
+    const entries = commandsAreaEntries(legal, prompted)
+    expect(entries.prompted).toHaveLength(1)
+    expect(entries.prompted[0]).toBe(declineEventCards) // selected, not reconstructed
+    expect(entries.common).toEqual([])
+  })
+
   // [integration fix] DeclineStrategyChoice is now excluded from COMMANDS_AREA_TIERS entirely
   // (commandsArea.ts's header CORRECTION) — a stray/forced-true prompted flag naming it must still
   // never surface it, the same table-membership-gates-everything property §1's own drift alarm
