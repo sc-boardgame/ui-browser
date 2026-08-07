@@ -2821,6 +2821,229 @@ describe('cloakWithdrawalDestinationCandidates (this task) — the same predicat
   })
 })
 
+// ── Iteration 11, M7: the Event card unit gift (doc `.../iteration11/03-resolution-kinds/ ────────
+//    01-gainUnits.md`) ─────────────────────────────────────────────────────────────────────────
+// Own import line, own `describe` blocks at the BOTTOM of this file, added ADDITIVELY per this
+// file's append-only rule while sibling milestones append their own tests concurrently. Nothing
+// above this line is touched.
+import { grantedUnitOptionIndexesFromLegal, matchGainUnitsChoice } from './commandBridge'
+import { uiEventCardId } from './projection/projectCatalog'
+
+/** One `PlayEventCard` offering ONE `GainUnitsChoice` — the shape the engine's `gainUnitsChoices`
+ *  emits, one candidate per (printed option × friendly-or-empty area). `planet` is the ENGINE id
+ *  (`antiga_prime`), which is what the wire carries; the matcher maps it to the ui id itself. */
+const giftCard = (
+  card: number,
+  optionIndex: number,
+  planet: string,
+  areaIndex: number,
+  extraResolutions: unknown[] = [],
+): Command =>
+  cmd({
+    '@type': 'PlayEventCard',
+    player: 'p1',
+    cards: [card],
+    resolutions: [
+      ...extraResolutions,
+      { key: card, value: { '@kind': 'GainUnitsChoice', optionIndex, planet, areaIndex } },
+    ],
+  })
+
+describe('matchGainUnitsChoice (iteration 11 M7, doc 03-resolution-kinds/01-gainUnits.md)', () => {
+  const SCOUTING_PARTY = uiEventCardId(20)
+
+  it('selects the offered PlayEventCard for that card/option/area, never constructs one', () => {
+    const offered = giftCard(20, 1, 'tarsonis', 2)
+    const m = matchGainUnitsChoice([giftCard(20, 0, 'tarsonis', 2), offered], {
+      cardId: SCOUTING_PARTY,
+      optionIndex: 1,
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 2,
+    })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(offered) // same object identity — selection, not construction
+  })
+
+  it('translates the engine planet id to the ui one it is matched against', () => {
+    // `antiga_prime` on the wire is `antigaprime` everywhere in `scene/**` — the drop reports the
+    // latter, and nothing in this repo rewrites the wire value.
+    const offered = giftCard(20, 0, 'antiga_prime', 0)
+    const m = matchGainUnitsChoice([offered], {
+      cardId: SCOUTING_PARTY,
+      optionIndex: 0,
+      toUiPlanetId: 'antigaprime',
+      toAreaIndex: 0,
+    })
+    expect(m.candidates[0]).toBe(offered)
+  })
+
+  it('a wrong areaIndex selects nothing (the drop is refused through the ordinary path)', () => {
+    const legal = [giftCard(20, 0, 'tarsonis', 2)]
+    expect(
+      matchGainUnitsChoice(legal, {
+        cardId: SCOUTING_PARTY,
+        optionIndex: 0,
+        toUiPlanetId: 'tarsonis',
+        toAreaIndex: 3,
+      }).candidates,
+    ).toHaveLength(0)
+  })
+
+  it('a wrong planet, option or card selects nothing either', () => {
+    const legal = [giftCard(20, 0, 'tarsonis', 2)]
+    const base = { cardId: SCOUTING_PARTY, optionIndex: 0, toUiPlanetId: 'tarsonis', toAreaIndex: 2 }
+    expect(matchGainUnitsChoice(legal, { ...base, toUiPlanetId: 'braken' }).candidates).toHaveLength(0)
+    expect(matchGainUnitsChoice(legal, { ...base, optionIndex: 1 }).candidates).toHaveLength(0)
+    expect(matchGainUnitsChoice(legal, { ...base, cardId: uiEventCardId(21) }).candidates).toHaveLength(0)
+  })
+
+  it('offers every batch that carries the same resolution (>1 defers to the chooser)', () => {
+    // `PlayEventCard.cards` is a BATCH; two distinct batches can each carry this resolution.
+    const a = giftCard(20, 0, 'tarsonis', 2)
+    const b = giftCard(20, 0, 'tarsonis', 2)
+    const m = matchGainUnitsChoice([a, b], {
+      cardId: SCOUTING_PARTY,
+      optionIndex: 0,
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 2,
+    })
+    expect(m.candidates).toEqual([a, b])
+  })
+
+  it('ignores a PlayEventCard whose resolutions are some OTHER effect', () => {
+    const other = cmd({
+      '@type': 'PlayEventCard',
+      player: 'p1',
+      cards: [20],
+      resolutions: [{ key: 20, value: { '@kind': 'GainConquestPointChoice' } }],
+    })
+    expect(
+      matchGainUnitsChoice([other], {
+        cardId: SCOUTING_PARTY,
+        optionIndex: 0,
+        toUiPlanetId: 'tarsonis',
+        toAreaIndex: 0,
+      }).candidates,
+    ).toHaveLength(0)
+  })
+
+  it('honestly reports needsConfirm — PlayEventCard has an editable aspect, and the caller bypasses it', () => {
+    // The flag is computed truthfully (`editable: ['eventCardResolution']`); the deliberate
+    // decision not to route through `openConfirmFor` lives in `submitGrantedUnitPlacement`, which
+    // documents it, rather than in a lie told here.
+    const m = matchGainUnitsChoice([giftCard(20, 0, 'tarsonis', 0)], {
+      cardId: SCOUTING_PARTY,
+      optionIndex: 0,
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 0,
+    })
+    expect(m.needsConfirm).toBe(true)
+  })
+
+  // ── 05-testing.md §2.6's second pair: matchGainUnitsChoice vs matchBuildUnitDrop ──────────────
+  // Both gestures put a unit in a planet area, through the SAME `AreaMarkers` drop targets; only
+  // the command `@type` separates them. Asserted in BOTH directions, with both commands present in
+  // one legal set.
+  describe('disjointness from matchBuildUnitDrop, in both directions', () => {
+    const wireView = {
+      state: {
+        flow: {
+          stack: [
+            {
+              '@kind': 'BuildFrame',
+              step: 'UNITS',
+              order: order('p1', 0),
+              planet: 'tarsonis',
+              unitsBuilt: 0,
+              baseBuilt: false,
+              buildingPurchased: false,
+              modulePurchased: false,
+            },
+          ],
+        },
+      },
+    } as unknown as WirePlayerView
+
+    const build = cmd({
+      '@type': 'BuildUnit',
+      player: 'p1',
+      order: order('p1', 0),
+      unit: 'terran_marine',
+      areaIndex: 2,
+      payment: [],
+      destroys: [],
+    })
+    const gift = giftCard(20, 0, 'tarsonis', 2)
+    const legal = [build, gift]
+
+    it('matchGainUnitsChoice sees only the PlayEventCard', () => {
+      const m = matchGainUnitsChoice(legal, {
+        cardId: SCOUTING_PARTY,
+        optionIndex: 0,
+        toUiPlanetId: 'tarsonis',
+        toAreaIndex: 2,
+      })
+      expect(m.candidates).toEqual([gift])
+    })
+
+    it('matchBuildUnitDrop sees only the BuildUnit', () => {
+      const m = matchBuildUnitDrop(legal, wireView, {
+        unitDefId: 'terran_marine',
+        toUiPlanetId: 'tarsonis',
+        toAreaIndex: 2,
+      })
+      expect(m.candidates).toEqual([build])
+    })
+  })
+})
+
+describe('grantedUnitOptionIndexesFromLegal (iteration 11 M7)', () => {
+  const SCOUTING_PARTY = uiEventCardId(20)
+
+  it('enumerates legal only, preserves order, de-duplicates across areas and batches', () => {
+    const legal = [
+      giftCard(20, 0, 'tarsonis', 0),
+      giftCard(20, 0, 'tarsonis', 1), // the same branch, a second destination
+      giftCard(20, 2, 'braken', 0),
+      giftCard(20, 1, 'tarsonis', 0),
+    ]
+    expect(grantedUnitOptionIndexesFromLegal(legal, SCOUTING_PARTY)).toEqual([0, 2, 1])
+  })
+
+  it('is empty for a card the server is not offering a gift for — no tile exists', () => {
+    expect(grantedUnitOptionIndexesFromLegal([giftCard(20, 0, 'tarsonis', 0)], uiEventCardId(21))).toEqual([])
+  })
+
+  it('is empty for a plain BuildUnit — the two commands never bleed into each other', () => {
+    const build = cmd({
+      '@type': 'BuildUnit',
+      player: 'p1',
+      order: order('p1', 0),
+      unit: 'terran_marine',
+      areaIndex: 0,
+      payment: [],
+      destroys: [],
+    })
+    expect(grantedUnitOptionIndexesFromLegal([build], SCOUTING_PARTY)).toEqual([])
+  })
+
+  it('reads only the entry filed under THIS card, even in a multi-card batch', () => {
+    // A two-card play (Versatile Strategy) carries one resolution entry per card; the option index
+    // of a sibling card is not this card's.
+    const batch = cmd({
+      '@type': 'PlayEventCard',
+      player: 'p1',
+      cards: [20, 21],
+      resolutions: [
+        { key: 20, value: { '@kind': 'GainUnitsChoice', optionIndex: 1, planet: 'tarsonis', areaIndex: 0 } },
+        { key: 21, value: { '@kind': 'GainUnitsChoice', optionIndex: 2, planet: 'tarsonis', areaIndex: 0 } },
+      ],
+    })
+    expect(grantedUnitOptionIndexesFromLegal([batch], SCOUTING_PARTY)).toEqual([1])
+    expect(grantedUnitOptionIndexesFromLegal([batch], uiEventCardId(21))).toEqual([2])
+  })
+})
+
 // ── Regrouping Step 8: the event-card matchers (Iteration 11, M3/M4) ─────────────────────────
 // APPEND-ONLY section, own import block below — nothing above this line is touched.
 import {

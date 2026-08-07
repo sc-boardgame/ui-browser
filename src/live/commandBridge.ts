@@ -81,6 +81,11 @@ import type { PlacePlanet, Side } from 'sc-console/core'
 // append-only rule. No existing import line is touched.
 import { resolvedCardsOf } from 'sc-console/core'
 import type { ResolutionBearingCommand } from 'sc-console/core'
+// [Iteration 11, M7, doc `.../iteration11/03-resolution-kinds/01-gainUnits.md`] Own import line,
+// own section at the BOTTOM of this file (see that section's header) — added ADDITIVELY per this
+// file's append-only rule while sibling milestones append their own matchers concurrently. No
+// existing import line is touched.
+import { uiEventCardId } from './projection/projectCatalog'
 
 /** The result of a gesture→command match. */
 export interface GestureMatch {
@@ -2277,6 +2282,111 @@ export function cloakWithdrawalDestinationCandidates(
     (c): c is WithdrawCloakedUnit =>
       c['@type'] === 'WithdrawCloakedUnit' && c.destAreaIndex === areaIndex,
   )
+}
+
+// ── Event card unit gifts: GainUnitsChoice (Iteration 11, M7 — doc ────────────────────────────
+//    `.../iteration11/03-resolution-kinds/01-gainUnits.md`) ──────────────────────────────────────
+//
+// Own import line, own section at the BOTTOM of this file, added ADDITIVELY per this file's
+// append-only rule while sibling milestones append their own matchers concurrently. No existing
+// import line or function above is touched.
+//
+// **Why one drag is the whole answer** (decision D4, verified against the engine for this
+// milestone): `EventCardResolution.GainUnitsChoice` is `(optionIndex, planet, areaIndex)` — ONE
+// planet, ONE area — `UnitGiftOption` bundles every unit/count a branch grants so they all land in
+// the same area atomically, and `LegalCommandGenerator.gainUnitsChoices` crosses every printed
+// option with every friendly-or-empty area of the galaxy before offering it. So each offered
+// candidate is already a complete, self-contained answer: one drag, one drop, one submit. There is
+// nothing to compose, and consequently no compose-then-confirm store anywhere in this milestone.
+//
+// **`optionIndex` is opaque and stays opaque.** It indexes the card definition's printed OR-branch
+// list; nothing here ever infers a unit type from it (`06-open-questions.md` Q2). What a branch
+// GRANTS is display data, resolved separately in `live/grantedUnits.ts` from the definition itself.
+
+/** The ui `CardId` a wire `EventCardId` is namespaced to — `projectView.ts` maps every projected
+ *  event card through the same function, so comparing a tray selection against a `legal` command's
+ *  resolution key needs no second, inverse table (and no chance of one drifting). */
+function uiCardIdOf(card: EventCardId): number {
+  return uiEventCardId(card)
+}
+
+/** The `GainUnitsChoice` a legal `PlayEventCard` carries for one specific (ui card, option,
+ *  destination), or `undefined`. The single structural predicate both `matchGainUnitsChoice` and
+ *  `grantedUnitOptionIndexesFromLegal` are written against, so the tile list and the drop can never
+ *  disagree about what counts as a match — the same one-predicate discipline
+ *  `cardFundedTechnologyChoiceIn` established one command over.
+ *
+ *  `planet` is compared in UI id space (`engineToUiPlanetId`), because that is what a map drop
+ *  reports; the wire value itself is never rewritten. */
+function gainUnitsChoiceIn(
+  cmd: Command,
+  gesture: { cardId: number; optionIndex: number; toUiPlanetId: string; toAreaIndex: number },
+): Extract<EventCardResolution, { '@kind': 'GainUnitsChoice' }> | undefined {
+  if (cmd['@type'] !== 'PlayEventCard') return undefined
+  for (const entry of cmd.resolutions ?? []) {
+    const value = entry.value
+    if (value['@kind'] !== 'GainUnitsChoice') continue
+    if (uiCardIdOf(entry.key) !== gesture.cardId) continue
+    if (value.optionIndex !== gesture.optionIndex) continue
+    if (value.areaIndex !== gesture.toAreaIndex) continue
+    if (engineToUiPlanetId(value.planet) !== gesture.toUiPlanetId) continue
+    return value
+  }
+  return undefined
+}
+
+/**
+ * A granted-unit tile's DOM→scene drop → the legal `PlayEventCard`s whose resolution places THAT
+ * printed option of THAT card in THAT area. Structural selection only — the whole command comes
+ * back by reference, so the caller submits exactly what the server offered.
+ *
+ * **Disjoint from `matchBuildUnitDrop` by `@type`, in both directions** (05-testing.md §2.6): both
+ * gestures put a unit in a planet area, and both are DOM→scene drops onto the same `AreaMarkers`
+ * targets, so the only thing separating them is that one selects `PlayEventCard` and the other
+ * `BuildUnit`. Neither can ever see the other's command, and a legal set holding both is the
+ * fixture that proves it.
+ *
+ * `>1` is reachable exactly as it is for `matchCardFundedTechnologyPurchase`: `PlayEventCard.cards`
+ * is a BATCH (Versatile Strategy can raise the per-turn execution limit above one), so two distinct
+ * batches may each carry a resolution for the same card/option/area. The caller defers to the
+ * shared chooser rather than picking a batch on the player's behalf.
+ *
+ * No legality is evaluated here and no limit is applied: an area that is not offered simply
+ * produces no candidate, because `gainUnitsChoices` already crossed out every area the player may
+ * not use.
+ */
+export function matchGainUnitsChoice(
+  legal: readonly Command[],
+  gesture: { cardId: number; optionIndex: number; toUiPlanetId: string; toAreaIndex: number },
+): GestureMatch {
+  return match(legal.filter((c) => gainUnitsChoiceIn(c, gesture) !== undefined))
+}
+
+/**
+ * The printed option indexes `legal` is currently offering a `GainUnitsChoice` for, for one ui
+ * `CardId` — `legal`'s own order, de-duplicated. This is the ENTIRE gate on whether a staging tile
+ * exists at all: a presence check over `legal`, never a frame field and never a card-definition
+ * read (the definition says what a branch LOOKS like, `legal` says whether it is on offer). The
+ * same `cardFundedTechnologiesFromLegal` idiom one command over.
+ */
+export function grantedUnitOptionIndexesFromLegal(
+  legal: readonly Command[],
+  cardId: number,
+): number[] {
+  const seen = new Set<number>()
+  const indexes: number[] = []
+  for (const c of legal) {
+    if (c['@type'] !== 'PlayEventCard') continue
+    for (const entry of c.resolutions ?? []) {
+      const value = entry.value
+      if (value['@kind'] !== 'GainUnitsChoice') continue
+      if (uiCardIdOf(entry.key) !== cardId) continue
+      if (seen.has(value.optionIndex)) continue
+      seen.add(value.optionIndex)
+      indexes.push(value.optionIndex)
+    }
+  }
+  return indexes
 }
 
 // ── Regrouping Step 8: playing an Event card from the board (Iteration 11, M3/M4, doc

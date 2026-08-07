@@ -33,6 +33,32 @@
 > `ui-console/src/core/commands/resolutionEditor.ts`, not `ui-console/src/core/resolutionEditor.ts`.
 > Symbol locations (`unitGiftLabel:617`, the `gainUnits` builder `:665-681`) verified.
 
+> ── **SECOND CORRECTION (M7, landed — verified by building it)** ────────────────────────────────
+>
+> The correction above is right that `UnitGiftChoice` is `{index, label}` and discards the ids. It is
+> **wrong to conclude from that that a real 3D model needs an upstream addition.** The ids are
+> reachable today, from the same public surface the label is built from:
+>
+> - `sc-console/core`'s `index.ts` does `export type * from './model/catalog.js'`, so
+>   `EventCardDefJson`, `EventCardEffectJson` and `UnitGiftOptionJson` are all public.
+> - `CatalogIndex.eventCardDef(id)` is a public method — `src/console/resolutionSteps.ts` already
+>   calls it.
+> - The served catalog genuinely carries the array: verified in the engine's own exported golden file
+>   (`rulesEngine/src/test/java/engine/catalog/catalog.golden.json`, schema 36), where Scouting Party
+>   (id 20) serializes as `"options":[{"units":[{"unit":"terran_marine","count":2}]}, …]`.
+>
+> This is **Option 3** in the body below ("access the EventCardDef directly"), which the body itself
+> calls the cleanest — and it is emphatically **not** the forbidden Option 2: nothing parses the
+> label. The label and the ids are read independently from the same published data, so they cannot
+> disagree, and neither is reconstructed from the other.
+>
+> **What M7 actually shipped:** the label via `resolutionModelsFor` (core owns the printed-name
+> formatting), the ids via `eventCardDef(...).effects[].options[].units[]`, and a
+> `grantedUnitModelIds` filter that DROPS an id with no shipped model rather than falling back to
+> `unitModelUrl`'s race-representative silhouette — because that fallback would state a unit type the
+> card never printed, which is the actual thing Q2 forbids. Neither upstream option (1) nor the
+> label-only degrade (2) was needed. `06-open-questions.md` **Q2 is closed.**
+
 ## Answer: YES
 
 A printed `UnitGiftOption` **can be labelled client-side** using only what `sc-console/core` exports today.

@@ -5140,6 +5140,162 @@ describe('submitRetreatClick — the click alone is enough, when the destination
   })
 })
 
+// ── Iteration 11, M7: the Event card unit gift (doc `.../iteration11/03-resolution-kinds/ ─────────
+//    01-gainUnits.md`) ──────────────────────────────────────────────────────────────────────────
+// Own import line, own `describe` blocks at the BOTTOM of this file, added ADDITIVELY per this
+// file's append-only rule while sibling milestones append their own tests concurrently. Nothing
+// above this line is touched.
+import {
+  grantedUnitDropId,
+  liveAcceptsGrantedUnitDrop,
+  parseGrantedUnitDropId,
+  submitGrantedUnitDrop,
+  submitGrantedUnitPlacement,
+} from './liveGestures'
+import { uiEventCardId } from './projection/projectCatalog'
+
+const SCOUTING_PARTY_UI = uiEventCardId(20)
+
+/** One offered `PlayEventCard` carrying one `GainUnitsChoice`. `planet` is the ENGINE id. */
+const giftCmd = (card: number, optionIndex: number, planet: string, areaIndex: number): Command =>
+  cmd({
+    '@type': 'PlayEventCard',
+    player: 'p1',
+    cards: [card],
+    resolutions: [{ key: card, value: { '@kind': 'GainUnitsChoice', optionIndex, planet, areaIndex } }],
+  })
+
+describe('grantedUnitDropId / parseGrantedUnitDropId (iteration 11 M7)', () => {
+  it('round-trips both numbers through the one string DragPayload.id field', () => {
+    expect(parseGrantedUnitDropId(grantedUnitDropId(SCOUTING_PARTY_UI, 2))).toEqual({
+      cardId: SCOUTING_PARTY_UI,
+      optionIndex: 2,
+    })
+  })
+
+  it('refuses anything that is not one of its own tokens (degrades to "accepts nothing")', () => {
+    for (const bad of ['', '5', 'abc:1', '1:abc', ':3', '1:-1']) {
+      expect(parseGrantedUnitDropId(bad)).toBeNull()
+    }
+  })
+})
+
+describe('liveAcceptsGrantedUnitDrop (iteration 11 M7)', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+  })
+
+  it('accepts exactly the areas the server offered, and no others', () => {
+    useLiveStore.getState().setLegal([giftCmd(20, 0, 'tarsonis', 1)], 1, 'p1')
+    const id = grantedUnitDropId(SCOUTING_PARTY_UI, 0)
+    expect(liveAcceptsGrantedUnitDrop(id, 'tarsonis', 1)).toBe(true)
+    // Every other area refuses through this same ordinary path — no client-side limit is consulted.
+    expect(liveAcceptsGrantedUnitDrop(id, 'tarsonis', 0)).toBe(false)
+    expect(liveAcceptsGrantedUnitDrop(id, 'tarsonis', 2)).toBe(false)
+    expect(liveAcceptsGrantedUnitDrop(id, 'braken', 1)).toBe(false)
+    // …and so does a different printed branch of the same card.
+    expect(liveAcceptsGrantedUnitDrop(grantedUnitDropId(SCOUTING_PARTY_UI, 1), 'tarsonis', 1)).toBe(false)
+  })
+
+  it('is false with no cached legal set, and for a malformed payload id', () => {
+    expect(liveAcceptsGrantedUnitDrop(grantedUnitDropId(SCOUTING_PARTY_UI, 0), 'tarsonis', 1)).toBe(false)
+    useLiveStore.getState().setLegal([giftCmd(20, 0, 'tarsonis', 1)], 1, 'p1')
+    expect(liveAcceptsGrantedUnitDrop('nonsense', 'tarsonis', 1)).toBe(false)
+  })
+})
+
+// `submitGrantedUnitPlacement` submits the server's own command VERBATIM — there is no payment and
+// no field substitution at all, so "selection, not construction" is provable here by object
+// identity rather than by a shape comparison. It deliberately does NOT route through
+// `openConfirmFor` even though `PlayEventCard` carries an editable aspect: that would reopen the
+// console panel's ResolutionEditor, the exact redirect this iteration exists to remove.
+describe('submitGrantedUnitPlacement (iteration 11 M7)', () => {
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+  })
+
+  it('errors without submitting when there is no session', async () => {
+    useLiveStore.getState().setLegal([giftCmd(20, 0, 'tarsonis', 1)], 1, 'p1')
+    const out = await submitGrantedUnitPlacement(SCOUTING_PARTY_UI, 0, 'tarsonis', 1)
+    expect(out.kind).toBe('error')
+  })
+
+  it('0 candidates → error + toast, and NOTHING is submitted', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([giftCmd(20, 0, 'tarsonis', 1)], 1, 'p1')
+
+    const out = await submitGrantedUnitPlacement(SCOUTING_PARTY_UI, 0, 'tarsonis', 3)
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('1 candidate → submits the OFFERED command by reference, with no console redirect', async () => {
+    const offered = giftCmd(20, 1, 'tarsonis', 2)
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([giftCmd(20, 0, 'tarsonis', 2), offered], 1, 'p1')
+
+    const out = await submitGrantedUnitPlacement(SCOUTING_PARTY_UI, 1, 'tarsonis', 2)
+
+    expect(out.kind).toBe('ok')
+    expect(submit).toHaveBeenCalledTimes(1)
+    // `toBe`, not `toEqual`: the very command the server offered reaches the wire untouched.
+    expect(submit.mock.calls[0]![0]).toBe(offered)
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull() // no openConfirmFor
+    expect(useConsoleStore.getState().open).toBe(false) // and the panel never opened
+  })
+
+  it('>1 candidate (two batches carrying the same resolution) → the chooser, nothing submitted', async () => {
+    const a = giftCmd(20, 0, 'tarsonis', 1)
+    const b = giftCmd(20, 0, 'tarsonis', 1)
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([a, b], 1, 'p1')
+
+    const out = await submitGrantedUnitPlacement(SCOUTING_PARTY_UI, 0, 'tarsonis', 1)
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useChooserStore.getState().request?.candidates).toEqual([a, b])
+  })
+
+  it('a REJECTED submit is returned and toasted — and nothing is rolled back, because nothing was taken', async () => {
+    const offered = giftCmd(20, 0, 'tarsonis', 1)
+    const rejection: Rejection = { code: 'ILLEGAL', message: 'nope' } as unknown as Rejection
+    const { session, submit } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    const out = await submitGrantedUnitPlacement(SCOUTING_PARTY_UI, 0, 'tarsonis', 1)
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(out.kind).toBe('rejected')
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('submitGrantedUnitDrop parses the payload id and forwards it; a malformed id sends nothing', () => {
+    const offered = giftCmd(20, 0, 'tarsonis', 1)
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    submitGrantedUnitDrop('nonsense', 'tarsonis', 1)
+    expect(submit).not.toHaveBeenCalled()
+
+    submitGrantedUnitDrop(grantedUnitDropId(SCOUTING_PARTY_UI, 0), 'tarsonis', 1)
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(offered)
+  })
+})
+
 // ── Regrouping Step 8: submitEventCardOption (Iteration 11, M3, doc 01 §4.4) ─────────────────
 // APPEND-ONLY section with its own import block — nothing above this line is touched.
 import { submitEventCardOption } from './liveGestures'

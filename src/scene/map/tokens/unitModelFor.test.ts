@@ -58,3 +58,50 @@ describe('unitModelFor', () => {
     expect(unitModelFor('not-a-real-unit', 'zerg')).toEqual({ url: UNIT_MODEL_BY_RACE.zerg, scale: 1 })
   })
 })
+
+// ── Iteration 11, M7: the Event card unit gift's model list (doc ─────────────────────────────────
+//    `.../iteration11/03-resolution-kinds/01-gainUnits.md`) ────────────────────────────────────────
+// Appended block; nothing above is touched.
+import { grantedUnitModelIds } from './unitModelFor'
+
+describe('grantedUnitModelIds (iteration 11 M7)', () => {
+  it('flattens by count, in printed order', () => {
+    expect(
+      grantedUnitModelIds([
+        { unitDefId: 'terran_marine', count: 2 },
+        { unitDefId: 'terran_siege_tank', count: 1 },
+      ]),
+    ).toEqual(['terran_marine', 'terran_marine', 'terran_siege_tank'])
+  })
+
+  it('keeps another race’s unit — a gift is not restricted to the player’s own roster', () => {
+    // Scouting Party offers 2 Zerglings to a Terran player. The id is what decides the model; the
+    // owner's race is only `unitModelUrl`'s fallback, which a known id never reaches.
+    expect(grantedUnitModelIds([{ unitDefId: 'zerg_zergling', count: 2 }])).toEqual([
+      'zerg_zergling',
+      'zerg_zergling',
+    ])
+  })
+
+  it('DROPS an id with no shipped model rather than falling back to the race representative', () => {
+    // This is the whole point of the function, and the one place this gesture must not reuse
+    // `unitModelUrl`'s fallback: drawing a race-representative silhouette would state a unit type
+    // the card never printed (`06-open-questions.md` Q2 — never guess a unit type).
+    expect(grantedUnitModelIds([{ unitDefId: 'terran_not_a_real_unit', count: 3 }])).toEqual([])
+    expect(
+      grantedUnitModelIds([
+        { unitDefId: 'terran_not_a_real_unit', count: 1 },
+        { unitDefId: 'protoss_zealot', count: 1 },
+      ]),
+    ).toEqual(['protoss_zealot'])
+  })
+
+  it('is empty for an empty branch — a label-only tile is a real, honest state', () => {
+    expect(grantedUnitModelIds([])).toEqual([])
+  })
+
+  it('a zero or negative count contributes nothing rather than looping', () => {
+    expect(grantedUnitModelIds([{ unitDefId: 'terran_marine', count: 0 }])).toEqual([])
+    expect(grantedUnitModelIds([{ unitDefId: 'terran_marine', count: -1 }])).toEqual([])
+  })
+})

@@ -269,17 +269,35 @@ the UPGRADES page, the page selected from `legal`.
 4 designs fully (8 copies) + Invasion Preparation's unit branch (2 more).
 
 **Files.** `src/state/placementStore.ts` (the `'grantedUnit'` variant),
-`src/hud/build/placementDrag.ts` (`releaseGrantedUnitPlacement` + two branch sites),
-**`src/scene/map/BuildPlacementLayer.tsx:52`** (the ghost gate — a `scene/**` edit),
-`src/state/uiStore.ts` + `src/scene/dnd/types.ts` (`DragKind`, hand-synced),
+`src/hud/build/placementDrag.ts` (`releaseGrantedUnitPlacement` + **one** other branch site — see the
+CORRECTION below), **`src/scene/map/BuildPlacementLayer.tsx:52`** (the ghost gate — a `scene/**`
+edit), `src/state/uiStore.ts` + `src/scene/dnd/types.ts` (`DragKind`, hand-synced),
 `src/scene/map/AreaMarkers.tsx` (`accepts`/`onDrop` branch),
-`src/hud/event/EventCardStaging.tsx` (**new**), `commandBridge.ts` (`matchGainUnitsChoice`),
-`liveReact.ts` (`useGrantedUnitOffers`), `liveGestures.ts` (`submitGrantedUnitPlacement`).
+`src/hud/event/EventCardStaging.tsx` (**new**), `commandBridge.ts` (`matchGainUnitsChoice` +
+`grantedUnitOptionIndexesFromLegal`), `liveReact.ts` (`useGrantedUnitOffers` +
+`useGrantedUnitDropHighlight`), `liveGestures.ts` (`grantedUnitDropId`/`parseGrantedUnitDropId`,
+`liveAcceptsGrantedUnitDrop`, `submitGrantedUnitDrop`, `submitGrantedUnitPlacement`).
 Full detail: [`03-resolution-kinds/01-gainUnits.md`](./03-resolution-kinds/01-gainUnits.md).
 
+> **CORRECTIONS (M7, landed).** Three files this table did not name turned out to be needed, and one
+> it did name turned out not to be editable:
+> - **`src/live/grantedUnits.ts` (NEW)** — the DISPLAY half (printed label + the branch's real wire
+>   unit ids). It is its own module because `legal` decides which tiles EXIST and the card definition
+>   decides what they SAY, and keeping the second unable to answer the first is the whole discipline.
+> - **`src/scene/map/tokens/unitModelFor.ts`** — `grantedUnitModelIds`, the "drop an unknown id
+>   rather than fall back to the race representative" filter. It lives in `scene/**` because the
+>   model registry does and `live/**` may not import it.
+> - **`src/hud/build/StagingCanvas.tsx`** — one forced narrowing: `drag?.placedItemId` no longer
+>   typechecks against a union with a member that has no cart entry.
+> - **`useStagingItemPress` is NOT a branch site** and cannot be — it dispatches on a `buildStore`
+>   cart item's `PlacedItemKind`, and a granted unit has no cart entry by construction. See
+>   [`01-architecture.md`](./01-architecture.md) §6.1's own correction.
+
 **Acceptance.**
-- Selecting Scouting Party makes a staging tile appear **per printed option**, with a real 3D model
-  (or an honest `[PLACEHOLDER]` if Q2 resolves badly — never a guessed unit type).
+- Selecting Scouting Party makes a staging tile appear **per printed option the server is offering**,
+  carrying its real printed label and a real 3D model — never a guessed unit type. **Q2 closed:**
+  both the label and the real unit ids are reachable today with no upstream change; see
+  [`03-resolution-kinds/01-gainUnits.md`](./03-resolution-kinds/01-gainUnits.md)'s own correction.
 - Dragging a tile onto a friendly-or-empty area submits **one** `PlayEventCard`; every other area
   refuses the drop through the ordinary `accepts` path with **no limit encoded client-side**.
 - **A rejected submit does not call `buildStore.restoreItem`** — the assertion that pins the
