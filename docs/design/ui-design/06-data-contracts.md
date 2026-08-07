@@ -171,6 +171,8 @@ interface LocalPlayerState {
   moduleSlots: { id: string; filled: boolean }[]
   resourceCards: ResourceCardState[]        // iter. 2 — was `{ id: string; value: number }[]`
   hand: CardId[]; eventCardsInPlay: CardId[]
+  eventCardsInHand?: CardId[]               // iter. 11 — DISPLAY ONLY, see below
+  pendingEventCardResolution?: CardId        // iter. 11 — DISPLAY ONLY, see below
   drawCount: number; discardCount: number
   discardTopId?: CardId                    // optional — added post-plan, see §8
   workers: WorkerPoolState                 // iter. 3
@@ -379,6 +381,52 @@ data or technology system to draw them from, and this file's convention is to re
 rather than invent one. `moduleComponentCounts` stays empty for the same reason `modules` does (doc
 09 §8): it is that map's direct sibling (same `moduleCatalogKey` space) and mock has no live `legal`
 list to make either truthful.
+
+### Iteration 11 additions — `eventCardsInHand` / `pendingEventCardResolution`
+
+Two new optional `LocalPlayerState` fields, added for [`16-event-cards.md`](./16-event-cards.md)'s
+event-card tray, and optional for the same pre-existing-hand-built-literal reason every other
+optional field on this interface is: no test in the suite that builds a `LocalPlayerState` literal
+by hand needed editing when these landed.
+
+```ts
+/** The local player's own `Revealed` event cards — "in my hand, playable at Regrouping Step 8."
+ *  DISPLAY ONLY: this field says what art is on the tray, never whether a card may be played.
+ *  That answer comes from `liveStore.legal` and nowhere else. */
+eventCardsInHand?: CardId[]
+
+/** The single card at `DrawnForImmediateExecution(me)` — Accelerated Progress's drawn-but-
+ *  unresolved card. At most one; absent when none. DISPLAY ONLY, as above. */
+pendingEventCardResolution?: CardId
+```
+
+Both are derived in `projectView.ts`'s `projectLocalPlayer`, immediately beside the pre-existing
+`eventCardsInPlay` block, as two more filters over the same `state.eventCards` list, keyed on the
+engine's `EventCardLocation` variant. `eventCardsInPlay` itself is fed by a deliberate **allowlist**
+over `InPlayArea(me)`/`InCommonPlayArea`, which excludes `Revealed` and `DrawnForImmediateExecution`
+by name — these two new fields are what finally project those two locations, rather than widening
+that allowlist to include them (they answer a different question: "is this in play" vs. "is this
+in my hand, playable, or mid-resolution").
+
+**Redaction is two rules, both satisfied by construction**, keyed on `location.player ===
+wire.player`:
+
+1. `eventCardsInHand`'s filter checks `location['@kind'] === 'Revealed'` — not just the player
+   match — so a `DrawnUnread` card (which the engine never reveals to anyone, including its own
+   owner) can never leak in through the player-id check alone.
+2. Another player's `Revealed` cards are never read at all — this iteration projects no opponent
+   count of any kind, deliberately, because nothing in scope renders one.
+
+`projectView.test.ts`'s dedicated redaction fixture seeds one card at every one of the engine's six
+`EventCardLocation` variants, for two seats, and asserts the projected `eventCardsInHand` contains
+*exactly* the viewer's own `Revealed` ids — including the negative case a careless
+`player === wire.player`-only filter would get wrong, "the viewer's own `DrawnUnread` card is
+absent."
+
+**The one rule stated in both fields' own doc comments, and worth restating here**: the projection
+decides what art is on the tray; `legal` decides everything else — which card is clickable, which
+options appear, what gets submitted. Neither field ever answers a legality question. Full account
+of the classifier that reads `legal` for that purpose: [`16-event-cards.md`](./16-event-cards.md).
 
 ### `src/engine/fixtures/planetManifest.ts` — the planet directions/areaCount source of truth (Iteration 2)
 

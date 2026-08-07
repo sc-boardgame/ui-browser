@@ -527,6 +527,96 @@ reads the **sibling checkout's working tree**, and `../rulesEngine` was still 8 
 The rosters themselves were verified out-of-band against the `70a79f8` manifest — all four checks,
 including per-command field order — so that failure is a stale checkout, not real drift.
 
+**Iterations 9 and 10 have no paragraph in this file.** The gap exists; nothing more is claimed
+about it here.
+
+**Iteration 11** moved `PlayEventCard`/`DeclineEventCards`/`ResolveDrawnEventCard` off the console
+and onto the board at Regrouping Step 8, on the maintainer's eight-requirement ask (R1–R8: a
+clickable card row, a per-card options area, a show/hide toggle, Decline already reachable, and
+"cards that park in the play area already have a mechanic" ruled out of scope). The load-bearing
+structural fact, found by reading `sc-console/core` rather than guessing: `needsResolutionEditor`
+already divides every resolution-bearing design into exactly the pick/form line R4 asks for, so this
+was mostly "select the right existing thing" rather than new machinery — 24 of the 38 printed
+designs (44 of 70 physical cards, 63% of the deck) needed nothing but a classifier and a row of
+buttons. **M1** added two optional, DISPLAY-ONLY `LocalPlayerState` fields
+(`eventCardsInHand`/`pendingEventCardResolution`), redaction-tested against a fixture seeding one
+card at every one of the engine's six `EventCardLocation` variants for two seats — the projection
+decides what art is on the tray, `legal` decides everything else, and the test pins the one case a
+careless filter would get wrong (a viewer's own hidden `DrawnUnread` card must never leak in through
+a bare player-id match). R7 ("Decline event cards" in the button area) shipped as a verification
+test only: `DeclineEventCards` already reached the Commands bar unaided, and a second Decline
+surface would have been this repo's third instance of the exact `UseIndustrialStrategy`
+two-Decline-buttons defect. **M2** built the tray shell, and its own build corrected the plan that
+seeded it: the plan argued at length that the tray belongs in `src/live/hud/`, beside its store, on
+`retreatPickerStore.ts`'s precedent — but the tray has a hard requirement (reuse `<Card>`'s
+portal-enlarge mechanism exactly, not a second implementation) that only a `hud/**` component can
+satisfy, and `live/** ↛ hud/**` is absolute. Only the *rendering component* moved to
+`src/hud/event/`; the store and the pure R5/R6 visibility policy stayed at `src/live/hud/` exactly as
+designed — a genuine refinement of the store-beside-component pattern this repo already had, not a
+correction of it, and one worth a future reader's attention before reaching for that pattern again.
+**M6a** generalized `withResolutionPayment` off a bare `technologyId` onto a resolution locator, in
+its own commit, whose whole acceptance criterion was that every pre-existing test for the function
+passed unmodified — the repo's own proof-of-faithful-extraction idiom. **M3+M4** shipped the
+classifier (`src/live/eventCardPlay.ts`) and the options row, covering the 24-of-38 designs plus
+Accelerated Progress's `ResolveDrawnEventCard` round trip; its own regression test guards against
+the single most dangerous thing this iteration's reading of `sc-console/core` turned up —
+`needsResolution(undefined)` and `needsResolutionEditor(undefined)` fail toward OPPOSITE answers
+(`false` vs. `true`), so checking the broader, wrong-polarity predicate first on an unrecognised card
+design would have turned it into a one-click submit of whatever the server happened to offer, with
+nothing shown about what it actually does. **M5** closed a real, previously-recorded gap — the Build
+overlay not auto-opening for a card-funded technology purchase — with a mechanism strictly better
+than the one that had been deferred: selecting the card posts a `state/`-bridge pulse
+(`uiStore.buildOverlayOpenRequest`) that a mounted-unconditionally `BuildOverlay.tsx` turns into the
+same `openOverlay()` its manual button already calls, so the overlay opens only because the player
+just asked — it can never fire for a player who was not. `overlayPageForFrame` stays untouched, on
+purpose, exactly as the original deferral intended. **M6b** generalized the same nesting one command
+over, onto `PurchaseBuildingOrModuleChoice` (Base Construction/Brilliant Engineering), with one real
+extension beyond its own written scope: `buildCost.ts` gained a card-funded price override for
+parked buildings/modules, so Brilliant Engineering's free variant prices at its real `{0,0}` in the
+Staging cart rather than the catalog's non-zero number. **M7**, the largest single item, built the
+granted-unit staging area — and answered the plan's own blocking open question, Q2, better than
+either of its two corrections anticipated: a granted-unit tile's printed label and its real 3D model
+are read *independently* from the published catalog (`CatalogIndex.eventCardDef`), never by parsing
+the label back into unit ids, so the two can never disagree and neither is reconstructed from the
+other. An id with no shipped model contributes nothing to the tile rather than falling back to the
+usual race-representative silhouette, because that fallback would state a unit type the card never
+printed — the exact "guessed unit type" Q2 exists to forbid. **A real defect surfaced where M3 and
+M7 met, and it is worth recording as a process lesson rather than only a line in a diff**: M3 shipped
+first and — correctly, at the time — told five unit-gift designs "use the console for now." M7 later
+shipped a staging area that opens itself off the identical `legal` fact the M3 classifier reads.
+Each milestone was right alone; merged, selecting one of those five cards showed both surfaces at
+once — the staging tiles open on the map, and the options row in the same breath saying the card
+isn't playable from the board. No test caught it, because none failed; an agent building on top of
+both milestones caught it by reporting what selecting the card actually showed. The fix adds a
+fourth classifier row for the two `GainUnits*` effect kinds, and deliberately renders it as a hint
+line rather than a button — a button that "opens" a surface that already opened itself would have
+been the same two-surfaces defect from the other direction. **M8, both of its items, was cut as
+designed**: `addOneToHand` (needs deciding a flag before a drag and carrying it on a shared drag
+shape, for two designs) and the multi-area `DepleteAreas` board composer (the server's own candidate
+list for a multi-area choice is a deliberately non-exhaustive sample of the answer space, so
+presenting it as "your options" would be a lie by omission). Both existing
+`10-known-limitations.md` rows were re-dated, not deleted, and not left implying coverage.
+
+**Measured green bar, re-measured rather than quoted from the plan's own stale baseline**: `npm run
+build` exit 0, `npm run lint` silent, `npm test` → **229 test files / 5470 tests, all passing**.
+Baseline at the iteration's start, likewise re-measured rather than trusted from the plan's own
+`main`-tip citation: **219 files / 5187 tests**.
+
+**No live smoke run was performed this iteration — the maintainer explicitly asked for none, and
+the plan's own §7 live-verification script was not run.** This matters enough to say plainly rather
+than let a fully-green suite imply it: this repo has a documented history — Iteration 4's real-server
+end-to-end run, Iteration 7's live-play rework, Iteration 8's live hookup — of a live check catching
+what a fully-green test suite could not. None of that happened here by instruction, not oversight,
+and a reader of this file should not infer that it did.
+
+**Of the plan's eight open questions**, Q2 (above) is closed. Q1, Q4, and Q7 were taken at the
+plan's own stated defaults — nobody answered them, and each says plainly what happens if nobody
+does. **Q5 — raising the `sc-console/core` nested-resolution gap (The End Draws Near/Informant
+recursing into a card that itself needs a resolution) as an upstream ask — was NOT raised.** The
+plan's own instruction was to raise it on day one regardless of whether it blocks anything, because
+it is someone else's review cycle; that did not happen this iteration, and doing so needs the
+maintainer's authorization, not a documentation pass's.
+
 ## What this project is
 
 `ui-browser` is a **visual + interaction prototype of the main screen** of a digital
@@ -1186,6 +1276,28 @@ src/
                                   Retired M23's own interim single-toggle browse mechanism outright
                                   — see [`13-build-modal.md`](./ui-design/13-build-modal.md) §13.25
 
+  event/                  — [Iteration 11, NEW] `src/hud/event/` — the event-card tray and its
+                             granted-unit staging area; see
+                             [ui-design/16-event-cards.md](./ui-design/16-event-cards.md)
+    EventCardTray.tsx (+.css) — the centred, clickable row of the local player's own `Revealed`
+                             event cards (R1-R3) + the R5/R6 show/hide toggle. Lives here rather
+                             than `live/hud/` (where the plan first placed it) because it reuses
+                             `hud/common/Card.tsx`'s `forceEnlarged` portal-enlarge mechanism
+                             EXACTLY, a `hud/**`-only capability; `live/**` may never import
+                             `hud/**` — see §4.2's table above and doc 16 §16.2.1 for the full
+                             correction. Its OWN store (`eventCardPlayStore.ts`) and pure R5/R6
+                             policy (`eventCardTrayVisibility.ts`) stayed at `src/live/hud/`, per
+                             the table below — only the rendering component moved
+    EventCardStaging.tsx (+.css) — R4d's staging area: one tile per printed `GainUnitsChoice`
+                             branch `legal` is offering for the selected card, carrying a real
+                             printed label AND a real 3D model (Q2, closed — doc 16 §16.6.2),
+                             dragged onto a map area via `hud/build/placementDrag.ts`'s new
+                             `releaseGrantedUnitPlacement`. Built on the SAME `StagingTile`
+                             component Setup's staging area (§14.4) and the build overlay's
+                             Inventory tiles already share — zero changes needed to it. No draft
+                             store, no Confirm row: one drag, one drop, one submit (a
+                             `GainUnitsChoice` candidate is already a complete answer)
+
   console/                — [Hookup Phase 2, NEW] a self-contained real-server console panel —
                              a browser visualization of the sibling `ui-console` app — mounted
                              beside the mock map/HUD above (independent of engine/, state/, hud/);
@@ -1529,7 +1641,31 @@ src/
                                       `DeclineStrategyChoice` briefly classified here (M11) moved to
                                       `EXCLUDED_COMMAND_TYPES` once Stream I's overlay Strategy page
                                       (doc 11) turned out to own the same commands — one surface per
-                                      command, never two (doc 12 §4.7's "single-surface rule")
+                                      command, never two (doc 12 §4.7's "single-surface rule").
+                                      [Iter. 11, M3] `EXCLUDED_COMMAND_TYPES`'s `PlayEventCard`/
+                                      `ResolveDrawnEventCard` reason strings updated, in the SAME
+                                      commit that landed their row, to name `EventCardOptionsRow`
+                                      by name — a reason string that stops being true is the drift
+                                      the alarm can't catch on its own
+    eventCardPlay.ts               — [Iter. 11, M3, NEW] the pure "pick vs form" classifier —
+                                      `EventCardPlayPlan` (`confirm`/`pick`/`handoff`/`unsupported`),
+                                      built by CALLING `sc-console/core`'s `needsResolution`/
+                                      `needsResolutionEditor` rather than re-deriving either. Read
+                                      by BOTH `EventCardTray.tsx` and `EventCardOptionsRow.tsx`, so
+                                      the two can never disagree about what a selected card offers.
+                                      Guards `def === undefined` before either predicate — the
+                                      order matters, since `needsResolution(undefined)` and
+                                      `needsResolutionEditor(undefined)` fail toward OPPOSITE
+                                      answers (`false` vs `true`) and checking the wrong one first
+                                      would turn an unrecognised design into a one-click submit. See
+                                      [ui-design/16-event-cards.md](./ui-design/16-event-cards.md)
+    grantedUnits.ts                 — [Iter. 11, M7, NEW] the DISPLAY half of a unit-gift branch:
+                                      the printed label (via `sc-console/core`'s
+                                      `resolutionModelsFor`) and the branch's real wire unit ids
+                                      (read from `CatalogIndex.eventCardDef`, never parsed back out
+                                      of the label — Q2, closed). `legal` decides which branches
+                                      EXIST; this module decides what they're called and what they
+                                      grant, and is written unable to answer the first question
     technologyCost.ts              — [Iter. 6, Stream H2, NEW] what an offered `PurchaseTechnology`
                                       costs, read off the offered command's own `canonicalPayment` —
                                       never a `techName → cost` catalog lookup (two same-named
@@ -1622,7 +1758,28 @@ src/
                                   tiny zustand `pending`/`open`/`close` state plus
                                   `retreatForSelection` (selection → command, via
                                   `withRetreatUnits`, never hand-assembled) and
-                                  `initialRetreatSelection`
+                                  `initialRetreatSelection`. [Iter. 11, M2/M3, NEW]
+                                  eventCardPlayStore.ts — the tray's OWN `selectedCardId`/
+                                  `trayHidden`, deliberately NOT `uiStore.selectedCardId` (the
+                                  combat hand's own field — sharing it would let a hand selection
+                                  and a tray selection silently overwrite each other);
+                                  eventCardTrayVisibility.ts — the pure R5/R6 policy
+                                  (`'absent'`/`'row'`/`'rowWithToggle'` + a colocated toggle-only
+                                  predicate), mirroring `commandsAreaVisibility`'s pure-policy/
+                                  untested-component split. BOTH stayed here — only their
+                                  component, `EventCardTray.tsx`, moved to `hud/event/` (see that
+                                  entry above and §4.2's table in the hookup guide) — because
+                                  neither needs a `hud/**` capability of its own.
+                                  EventCardOptionsRow.tsx — the SECOND gesture-owned row rendered
+                                  by CommandsArea.tsx, on StartingForcesConfirmRow's exact
+                                  precedent: R4a/R4b's buttons, sourced from `eventCardPlay.ts` via
+                                  `useEventCardPlayOptions()`, never from `commandsAreaEntries`.
+                                  Submits through the narrow `submitEventCardOption` (throws on any
+                                  command type outside the three this feature covers); its
+                                  `handoff` branch for `overlayTechnology`/`overlayUpgrades` bumps
+                                  `uiStore.buildOverlayOpenRequest` instead of submitting anything
+                                  — opening the Build overlay is not a command. See
+                                  [ui-design/16-event-cards.md](./ui-design/16-event-cards.md)
     importBoundary.test.ts + colocated *.test.ts per module — boundary: scene/hud→live→
                                   console(store)/core; nothing outside console/ + live/ imports
                                   `sc-console/core`
