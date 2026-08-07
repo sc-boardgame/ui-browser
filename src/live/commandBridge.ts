@@ -955,6 +955,28 @@ export function matchCardFundedTechnologyPurchase(
 }
 
 /**
+ * Identifies exactly one `EventCardResolution` entry within a `PlayEventCard`'s `resolutions` list
+ * for `withResolutionPayment` to substitute a payment into — generalized off a bare `technologyId`
+ * (doc `agents/tasks/iteration11/01-architecture.md` §7) so a sibling resolution kind can address
+ * its own entry without an edit to `withResolutionPayment` itself.
+ *
+ * A plain `string` is the pre-existing shape, kept verbatim: it means "the `PurchaseTechnologyChoice`
+ * entry naming this `techName`, `addOneToHand: false`" — exactly what `technologyId` used to mean.
+ * A predicate is the general form for any other resolution kind (e.g. `PurchaseBuildingOrModuleChoice`
+ * — iteration 11 M6b — matching on `upgrade` instead of `techName`); it receives the candidate
+ * entry's `value` and returns whether THIS is the one entry to substitute.
+ */
+export type ResolutionLocator = string | ((value: EventCardResolution) => boolean)
+
+/** `ResolutionLocator`'s pre-existing `string` shape, expanded to the predicate every other locator
+ *  already is. Kept as its own function so the one `PurchaseTechnologyChoice`-specific check
+ *  (`techName` + `addOneToHand`) lives in exactly one place. */
+function technologyResolutionLocator(technologyId: string): (value: EventCardResolution) => boolean {
+  return (value) =>
+    value['@kind'] === 'PurchaseTechnologyChoice' && value.techName === technologyId && !value.addOneToHand
+}
+
+/**
  * The offered `PlayEventCard` with ONE resolution entry's `payment` substituted — the nested-field
  * analogue of `sc-console/core`'s own `withPayment`, which can only reach a command's TOP-LEVEL
  * `payment` field and therefore cannot express this edit at all.
@@ -962,27 +984,26 @@ export function matchCardFundedTechnologyPurchase(
  * Selection, not construction, in the same sense every matcher above is: `cards`, every other
  * resolution entry, and every other field of the substituted resolution (`techName`,
  * `addOneToHand`) are carried through VERBATIM from the command the server offered. Exactly one
- * entry changes — the first `PurchaseTechnologyChoice` filed under `card` for `technologyId` with
- * `addOneToHand: false`, i.e. precisely the entry `cardFundedTechnologyChoiceIn` selected. A
- * command that carries no such entry comes back untouched rather than throwing (this file's
- * standing degrade-gracefully rule); the caller has already matched, so that is unreachable.
+ * entry changes — the first entry filed under `card` for which `locator` answers `true`, i.e.
+ * precisely the entry `cardFundedTechnologyChoiceIn` (or its M6b sibling) selected. A command that
+ * carries no such entry comes back untouched rather than throwing (this file's standing
+ * degrade-gracefully rule); the caller has already matched, so that is unreachable.
  */
 export function withResolutionPayment(
   cmd: PlayEventCard,
   card: EventCardId,
-  technologyId: string,
+  locator: ResolutionLocator,
   payment: PaymentWire,
 ): PlayEventCard {
+  const matches = typeof locator === 'string' ? technologyResolutionLocator(locator) : locator
   let substituted = false
   return {
     ...cmd,
     resolutions: cmd.resolutions.map((entry) => {
       if (substituted || entry.key !== card) return entry
-      const value = entry.value
-      if (value['@kind'] !== 'PurchaseTechnologyChoice') return entry
-      if (value.techName !== technologyId || value.addOneToHand) return entry
+      if (!matches(entry.value)) return entry
       substituted = true
-      return { key: entry.key, value: { ...value, payment } }
+      return { key: entry.key, value: { ...entry.value, payment } }
     }),
   }
 }
