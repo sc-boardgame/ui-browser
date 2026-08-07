@@ -188,7 +188,16 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
     "editable aspect ('areaList') — has its own gesture-owned row, StartingForcesConfirmRow, in "
     + 'this bar (doc 05 §5), not a plain candidate button',
   PurchaseTechnology: "editable aspect ('payment') — part three's Technology overlay (doc 10)",
-  PlayEventCard: "editable aspect ('eventCardResolution')",
+  // [Iteration 11, M3] The reason string, updated in the milestone that landed the surface rather
+  // than as a follow-up: a reason that has stopped being true is exactly the drift the alarm above
+  // cannot catch. `PlayEventCard` now HAS a board target — the local player's own Revealed cards
+  // are drawn as a clickable row (`hud/event/EventCardTray.tsx`, R1-R3) — which by
+  // `12-live-map.md:668-671` disqualifies it from this bar's flat list outright, and by
+  // `:751-753`'s "every command has exactly one surface" forbids offering it in both places.
+  PlayEventCard:
+    "editable aspect ('eventCardResolution') — has its own gesture-owned row, "
+    + 'EventCardOptionsRow, in this bar, scoped to the card selected in the event-card tray '
+    + '(hud/event/EventCardTray.tsx; iteration 11 doc 01 §2.2), not a plain candidate button',
   // Accelerated Progress's second half (rulesEngine cf028d6 —
   // `EventCardDecider.decideResolveDrawnEventCard`, `EventCardDecider.java:386`): the engine parks
   // a mid-resolution drawn card at `EventCardLocation.DrawnForImmediateExecution` and this command
@@ -199,8 +208,14 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
   // for exclusion as its sibling immediately above. Not a BattleFrame command (it's
   // Regrouping-phase, RuleId REGR_BG_140), so it plays no part in the `commandBridge.ts`
   // viewport/console battle-union alarm.
-  ResolveDrawnEventCard: "editable aspect ('eventCardResolution') — Accelerated Progress's "
-    + "continuation of PlayEventCard (rulesEngine cf028d6); same editor, same exclusion as its sibling",
+  // [Iteration 11, M4] Same surface as its sibling above, and for the same reason: the drawn card
+  // is a selection in the SAME tray, classified by the SAME pure `live/eventCardPlay.ts` against
+  // `@type === 'ResolveDrawnEventCard'`, and its options render in the SAME EventCardOptionsRow.
+  ResolveDrawnEventCard:
+    "editable aspect ('eventCardResolution') — Accelerated Progress's continuation of "
+    + 'PlayEventCard (rulesEngine cf028d6); shares its sibling\'s gesture-owned row, '
+    + 'EventCardOptionsRow in this bar, scoped to the drawn card shown in the event-card tray '
+    + '(iteration 11 doc 01 §2.2), not a plain candidate button',
   DiscardCombatCards: "editable aspect ('cardSet') — has its own editor (CardSetEditor); named "
     + 'explicitly (README §5 decision 4) as the exception that does NOT get the Strategy-family '
     + 'bend, unlike its sibling UseSpecializedStrategy',

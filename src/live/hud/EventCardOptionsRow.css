@@ -1,0 +1,23 @@
+/**
+ * EventCardOptionsRow (iteration 11, M3) — only the two things the shared `.live-commands__*`
+ * skin does not already provide. Every BUTTON in this row reuses `.live-commands__row` verbatim,
+ * so an option button is visually indistinguishable from any other row in the bar; that is the
+ * point of §2.2's "a sibling surface architecturally, the same bar on screen."
+ *
+ * Deliberately position-agnostic: no `position`, no `bottom`, no anchoring. `.live-commands`'
+ * own fixed anchor is the only one, so moving this row into a separate strip later stays a
+ * one-mount-point change (`01-architecture.md` §2.2's stated alternative, Q1).
+ */
+
+.event-card-options__hint {
+  min-width: 220px;
+  max-width: 360px;
+  color: #cdb98a;
+  font: 12px/1.4 system-ui, sans-serif;
+  padding: 8px 12px;
+  white-space: normal;
+}
+
+.event-card-options__console {
+  color: #9fd0ff;
+}

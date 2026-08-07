@@ -157,6 +157,18 @@ honest degradation for the remaining 14 designs.
 
 **Files.**
 
+> **CORRECTION (M3, landed) — three files the table below does not name, all additive.**
+> `src/live/hud/EventCardOptionsRow.css` (the row's two own rules; every BUTTON reuses
+> `.live-commands__row` verbatim); `src/live/hud/EventCardOptionsRow.test.tsx` (the wiring +
+> the two negatives, driven THROUGH `<CommandsArea>` — mounting the leaf alone would test none of
+> the seams that can break); and **`src/live/projection/projectCatalog.ts`**, which gained
+> `wireEventCardId` — the exact inverse of the pre-existing `uiEventCardId`. That inverse is
+> genuinely required and was simply missed by the plan: the tray's selection is a **ui `CardId`**
+> (offset by `EVENT_CARD_ID_OFFSET`) while `legal` names **engine `EventCardId`s`**, so something
+> has to convert, and doing it at the call site would restate the offset outside the one module
+> that owns it. It is `undefined` for a non-event-card id, so the two namespaces cannot be
+> confused, and `projectCatalog.test.ts` pins the round trip over the served catalog.
+
 | File | Change |
 |---|---|
 | `src/live/eventCardPlay.ts` | **new, pure** — `EventCardPlayPlan`, the `needsResolutionEditor`-driven classifier ([`01`](./01-architecture.md) §5) |

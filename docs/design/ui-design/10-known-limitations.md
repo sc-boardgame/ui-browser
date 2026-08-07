@@ -689,6 +689,41 @@ well at the time but is now RESOLVED — see its own entry below rather than the
   robust long-term answer, just no longer required to close what was actually observed. See
   [`14-setup-phase.md`](./14-setup-phase.md) §14.2 for the full account and the regression tests.
 
+**New Iteration 11 items (M3/M4 — playing an Event card from the board).** M3 makes **24 of the
+38 event-card designs / 44 of the 70 physical cards** playable at Regrouping Step 8 without the
+console: bucket A (no resolution at all — one confirmation button) and bucket B
+(`needsResolutionEditor` is `false`, so each candidate the engine enumerated is already a complete
+answer — one button per candidate, submitted verbatim). M4 adds Accelerated Progress's
+`ResolveDrawnEventCard` round trip. Three things are deliberately **not** built, and each degrades
+honestly rather than silently:
+
+1. **The 14 "form" designs (26 copies) have no board surface yet, and say so.** A card whose
+   resolution is a genuine cross product of independently-chosen components renders a plain line in
+   the Commands bar — *"this card's options aren't playable from the board yet — use the console for
+   now"* — plus an "open in console ▸" row that opens the panel (never `openConfirmFor`'s
+   pre-navigated confirm screen). The card **stays in the tray, visible and selectable**; nothing
+   disappears and no partial answer is offered. This is a typed contract —
+   `EventCardPlayPlan`'s `{kind:'unsupported', reason}` in `src/live/eventCardPlay.ts` — not a
+   convention. Five of the fourteen (Emergency Rerouting, Navigation Error, Surprise Assault,
+   Refinery Sabotage, Materials Shortage — 9 copies) are expected to stay here past iteration 11;
+   the other nine are M5/M6b/M7's, which replace the `unsupported` branch with a `handoff` one.
+2. **The two multi-area `DepleteAreas` designs get a DIFFERENT, more specific line, on purpose.**
+   Refinery Sabotage (`2, true`) and Materials Shortage (`3, true`) say *"this card lets you choose
+   a combination the server doesn't pre-list; use the console for now"*, because
+   `LegalCommandGenerator.depleteAreasChoices` builds a **deliberately non-exhaustive sample** of the
+   answer space (the empty set when optional, every single eligible area, and exactly one
+   `maxAreas`-sized combination — 14 of the 79 possible ≤2-subsets on a 12-area board). Rendering
+   those 14 as "your options" would be a lie by omission, so they are not rendered as options at all.
+   Closing this needs a board multi-select composer, not more buttons.
+3. **Nested resolutions (The End Draws Near, Informant) are the engine's and `sc-console/core`'s to
+   close, not this surface's.** Both classify as bucket B and get ordinary buttons — but the buttons
+   are **exactly the candidates `legal` carries and nothing more**. If `LegalCommandGenerator` does
+   not enumerate a nested `PlayEventCard.resolutions` entry for some target, that target simply is
+   not on offer and no button claims otherwise. The honest upstream fix is
+   `ResolutionSelection.endDrawsNear` gaining a nested-resolution field in `sc-console/core` plus
+   `endDrawsNearModel` gating on `needsResolutionEditor` rather than the broader `needsResolution`;
+   neither is a `ui-browser` change (iteration 11 doc 02 §7.2, Q5).
+
 **Other known gaps, consistent with the plan's explicit out-of-scope list**
 ([`08-open-questions-and-risks.md`](../../agents/tasks/implementation-init/08-open-questions-and-risks.md) §4): no responsive/mobile layout (desktop-landscape only,
 target minimum ~1280×720); no accessibility investment beyond basic `aria-label`s/roles; no

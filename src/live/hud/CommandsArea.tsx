@@ -54,6 +54,11 @@ import { commandsAreaVisibility } from '../commandsArea'
 // row — added ADDITIVELY; nothing above this line is touched.
 import { useStartingForcesConfirm } from '../liveReact'
 import { submitStartingForces } from '../liveGestures'
+// [Iteration 11, M3, doc `.../iteration11/01-architecture.md` §2.2] Own imports for the second
+// gesture-owned row, the event-card options row — added ADDITIVELY beside Stream C's; nothing
+// above this line is touched.
+import { useEventCardPlayOptions } from '../liveReact'
+import { EventCardOptionsRow } from './EventCardOptionsRow'
 import './CommandsArea.css'
 
 function CommandRow({ cmd }: { cmd: Command }) {
@@ -189,7 +194,12 @@ export function CommandsArea() {
   // `StartingForcesConfirmRow`'s own doc comment for why this is NOT sourced from
   // `commandsAreaEntries`/`legal` the way `prompted`/`common` are.
   const startingForces = useStartingForcesConfirm()
-  const visible = tiersVisible || startingForces.visible
+  // [Iteration 11, M3] The SECOND gesture-owned row, on the first one's exact precedent: sourced
+  // from the pure `live/eventCardPlay.ts` via its own hook, never from `commandsAreaEntries`/
+  // `legal` (see `EventCardOptionsRow`'s own header for the four reasons). `PlayEventCard` and
+  // `ResolveDrawnEventCard` stay in `EXCLUDED_COMMAND_TYPES` with reason strings naming this row.
+  const eventCardOptions = useEventCardPlayOptions()
+  const visible = tiersVisible || startingForces.visible || eventCardOptions.visible
 
   // Collapse automatically once the toggle disappears, so a later, unrelated re-appearance of
   // Tier 2 never starts pre-expanded (doc 07 §5's "collapse automatically when the bar goes
@@ -213,6 +223,11 @@ export function CommandsArea() {
       {startingForces.visible && (
         <div className="live-commands__tier live-commands__tier--prompted">
           <StartingForcesConfirmRow info={startingForces} />
+        </div>
+      )}
+      {eventCardOptions.visible && eventCardOptions.plan && (
+        <div className="live-commands__tier live-commands__tier--prompted live-commands__tier--event-cards">
+          <EventCardOptionsRow plan={eventCardOptions.plan} />
         </div>
       )}
       {expanded && common.length > 0 && (
