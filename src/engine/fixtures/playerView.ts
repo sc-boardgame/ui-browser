@@ -372,6 +372,14 @@ export const mockPlayerView: PlayerView = {
     resourceCards,
     hand: [0, 1, 2, 3, 4, 5, 6].map(cardId),
     eventCardsInPlay: [101, 102, 103].map(cardId),
+    // [Iteration 11, doc `.../iteration11/04-milestones.md` §2 M1] Mock values so mock and live
+    // stay in lock-step (hookup guide §1.3) — no consumer renders these two fields yet (M2 is the
+    // first). Ids live in their own small range (110+), distinct from the eventCardsInPlay (101-
+    // 103) and technology (200+) ranges above; unlike those, `fixtures/catalog.ts` has no matching
+    // entries for 110-112 yet (the honest-degradation placeholder face until a later milestone
+    // needs real art for the tray — hookup guide §1.4).
+    eventCardsInHand: [110, 111].map(cardId),
+    pendingEventCardResolution: cardId(112),
     // Iteration 6, Stream H3 (doc 10 §9.2): a couple of hand-authored technology-in-play entries
     // so mock mode actually renders the region (`TechnologiesInPlay.tsx`) rather than leaving it
     // permanently empty and untested visually — hookup guide §1.2's frozen-contract lockstep rule

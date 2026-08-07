@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { PlayerView } from 'sc-console/core'
 import { projectView } from './projectView'
-import { EVENT_CARD_ID_OFFSET } from './projectCatalog'
+import { EVENT_CARD_ID_OFFSET, uiEventCardId } from './projectCatalog'
 import { sampleWireView, sampleCatalog } from './__fixtures__/sampleWireView'
 
 const catalog = sampleCatalog()
@@ -572,6 +572,89 @@ describe('projectView — local player (bottom bar)', () => {
     raynor.playAreaTechnologies = [31]
     const { view: projected } = run(view)
     expect(projected.localPlayer.technologyUnlockedUnits).toEqual([])
+  })
+})
+
+// [Iteration 11, doc `.../iteration11/01-architecture.md` §3.4, doc 05 §2.4] The redaction
+// fixture: one card at EVERY EventCardLocation variant (`sc-console/core`'s `view.ts:322-332` —
+// DrawnUnread, Revealed, DrawnForImmediateExecution, InPlayArea and InCommonPlayArea/Discarded,
+// the last two of which carry no `player` field at all), seeded for both seats where the variant
+// has one. This is the fixture `eventCardsInHand`/`pendingEventCardResolution` exist to pin: a
+// naive `location.player === wire.player` filter WITHOUT the `'@kind'` check would also match the
+// viewer's own `DrawnUnread` card, since `DrawnUnread` carries the identical `player` field.
+describe('projectView — eventCardsInHand / pendingEventCardResolution (six-location redaction, iteration 11)', () => {
+  // raynor = the viewer (`wire.player`), kerrigan = the opponent.
+  const RAYNOR_DRAWN_UNREAD = 100
+  const KERRIGAN_DRAWN_UNREAD = 101
+  const RAYNOR_REVEALED = 102
+  const KERRIGAN_REVEALED = 103
+  const RAYNOR_PENDING = 104
+  const KERRIGAN_PENDING = 105
+  const RAYNOR_IN_PLAY = 106
+  const KERRIGAN_IN_PLAY = 107
+  const COMMON_IN_PLAY = 108
+  const DISCARDED = 109
+
+  function sixLocationView() {
+    const view = sampleWireView()
+    view.state.eventCards = [
+      { key: RAYNOR_DRAWN_UNREAD, value: { id: RAYNOR_DRAWN_UNREAD, location: { '@kind': 'DrawnUnread', player: 'raynor' } } },
+      { key: KERRIGAN_DRAWN_UNREAD, value: { id: KERRIGAN_DRAWN_UNREAD, location: { '@kind': 'DrawnUnread', player: 'kerrigan' } } },
+      { key: RAYNOR_REVEALED, value: { id: RAYNOR_REVEALED, location: { '@kind': 'Revealed', player: 'raynor' } } },
+      { key: KERRIGAN_REVEALED, value: { id: KERRIGAN_REVEALED, location: { '@kind': 'Revealed', player: 'kerrigan' } } },
+      { key: RAYNOR_PENDING, value: { id: RAYNOR_PENDING, location: { '@kind': 'DrawnForImmediateExecution', player: 'raynor' } } },
+      { key: KERRIGAN_PENDING, value: { id: KERRIGAN_PENDING, location: { '@kind': 'DrawnForImmediateExecution', player: 'kerrigan' } } },
+      { key: RAYNOR_IN_PLAY, value: { id: RAYNOR_IN_PLAY, location: { '@kind': 'InPlayArea', player: 'raynor' } } },
+      { key: KERRIGAN_IN_PLAY, value: { id: KERRIGAN_IN_PLAY, location: { '@kind': 'InPlayArea', player: 'kerrigan' } } },
+      { key: COMMON_IN_PLAY, value: { id: COMMON_IN_PLAY, location: { '@kind': 'InCommonPlayArea' } } },
+      { key: DISCARDED, value: { id: DISCARDED, location: { '@kind': 'Discarded' } } },
+    ]
+    return view
+  }
+
+  it('eventCardsInHand contains EXACTLY the viewer\'s own Revealed id — not the opponent\'s, not any other location', () => {
+    const { view } = run(sixLocationView())
+    expect(view.localPlayer.eventCardsInHand).toEqual([uiEventCardId(RAYNOR_REVEALED)])
+  })
+
+  it("the viewer's own DrawnUnread card is ABSENT from eventCardsInHand — the assertion a kind-less filter would fail", () => {
+    const { view } = run(sixLocationView())
+    expect(view.localPlayer.eventCardsInHand).not.toContain(uiEventCardId(RAYNOR_DRAWN_UNREAD))
+  })
+
+  it('no opponent id ever appears in eventCardsInHand or pendingEventCardResolution, at any location', () => {
+    const { view } = run(sixLocationView())
+    const opponentIds = [
+      KERRIGAN_DRAWN_UNREAD,
+      KERRIGAN_REVEALED,
+      KERRIGAN_PENDING,
+      KERRIGAN_IN_PLAY,
+    ].map(uiEventCardId)
+    for (const id of opponentIds) {
+      expect(view.localPlayer.eventCardsInHand).not.toContain(id)
+      expect(view.localPlayer.pendingEventCardResolution).not.toBe(id)
+    }
+  })
+
+  it("pendingEventCardResolution is set to the viewer's own DrawnForImmediateExecution id when one exists", () => {
+    const { view } = run(sixLocationView())
+    expect(view.localPlayer.pendingEventCardResolution).toBe(uiEventCardId(RAYNOR_PENDING))
+  })
+
+  it('pendingEventCardResolution is undefined when the viewer owns no DrawnForImmediateExecution card', () => {
+    const withoutPending = sixLocationView()
+    withoutPending.state.eventCards = withoutPending.state.eventCards.filter(
+      (e) => e.key !== RAYNOR_PENDING,
+    )
+    const { view } = run(withoutPending)
+    expect(view.localPlayer.pendingEventCardResolution).toBeUndefined()
+  })
+
+  it('eventCardsInPlay is unchanged by this fixture — still InPlayArea(me) + InCommonPlayArea only', () => {
+    const { view } = run(sixLocationView())
+    expect(view.localPlayer.eventCardsInPlay.slice().sort()).toEqual(
+      [uiEventCardId(RAYNOR_IN_PLAY), uiEventCardId(COMMON_IN_PLAY)].sort(),
+    )
   })
 })
 
