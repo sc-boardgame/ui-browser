@@ -91,16 +91,28 @@ show/hide toggle. **No submit path of any kind.**
 
 **Files.**
 
+> **CORRECTION (M2, landed) — read before trusting the table below.** `EventCardTray.tsx`/`.css`/
+> `.test.tsx` moved to **`src/hud/event/`**, and their mount point moved to **`HudOverlay.tsx`**
+> (not `LiveHud.tsx`). Reason: `<Card forceEnlarged>` (a hard reuse requirement — no second enlarge
+> path) is a `hud/**`-only capability (it portals into the shared `z-hud-pop` layer), and
+> `live/** ↛ hud/**` (`importBoundary.test.ts` rule 2) is absolute — verified by running that test
+> against every pre-existing `src/live/**` file: none imports `src/hud/**` today, so the tray would
+> have been the first violation, not a precedented exception. `eventCardPlayStore.ts` and
+> `eventCardTrayVisibility.ts` need no `hud/**` capability of their own and stay exactly where the
+> table says. Full account: `01-architecture.md` §2/§2.1's own CORRECTIONs, and
+> `EventCardTray.tsx`'s / `eventCardPlayStore.ts`'s header comments.
+
 | File | Change |
 |---|---|
 | `src/live/hud/eventCardPlayStore.ts` | **new** — `{ selectedCardId, trayHidden, select, clearSelection, setHidden }` on `retreatPickerStore.ts`'s shape |
-| `src/live/hud/eventCardTrayVisibility.ts` | **new, pure** — `(phaseOpen, selectedCardId, trayHidden) → 'absent' \| 'row' \| 'rowWithToggle'` |
+| `src/live/hud/eventCardTrayVisibility.ts` | **new, pure** — `(phaseOpen, selectedCardId, trayHidden) → 'absent' \| 'row' \| 'rowWithToggle'`, plus a colocated `eventCardTrayToggleVisible(phaseOpen, selectedCardId)` (see the file's own header for why a second, tiny function rather than a fourth enum member) |
 | `src/live/hud/eventCardTrayVisibility.test.ts` | **new** |
-| `src/live/hud/EventCardTray.tsx` | **new** — the row + toggle |
-| `src/live/hud/EventCardTray.css` | **new** |
-| `src/live/hud/LiveHud.tsx` | one line: `<EventCardTray />` beside the existing four (`:35-42`) |
-| `src/live/liveReact.ts` | `useEventCardHand()` — additive hook |
-| `src/hud/common/cardSizes.ts` | one named constant beside `CARD_W_INPLAY` (`:18`) |
+| `src/hud/event/EventCardTray.tsx` | **new** (moved from `src/live/hud/` — CORRECTION above) — the row + toggle |
+| `src/hud/event/EventCardTray.css` | **new** (moved — CORRECTION above) |
+| `src/hud/event/EventCardTray.test.tsx` | **new** — mount-safety (the shipped `SetupStaging`-class render-loop regression), R1/R2/R3/R5/R6, and the `uiStore.selectedCardId` independence test |
+| `src/hud/HudOverlay.tsx` | one import + one mounted line: `<EventCardTray />`, unconditional, beside `<SetupStaging/>`/`<FactionPicker/>`/`<CombatViewport/>` (CORRECTION above — **not** `src/live/hud/LiveHud.tsx`) |
+| `src/live/liveReact.ts` | `useEventCardHand()` — additive hook, returning a plain `sc-console/core`-free `{cards, pending, phaseOpen}` |
+| `src/hud/common/cardSizes.ts` | `CARD_W_EVENT_TRAY` beside `CARD_W_INPLAY` (`:18`), plus a colocated `cardSizes.test.ts` pinning R2's "≥4 fit" arithmetic |
 
 **The R5/R6 lifetime, specified.**
 - **Where the toggle lives:** in the tray's own header, above the row. Not in the Commands bar — the
@@ -307,7 +319,7 @@ question* changes.
 | `src/live/commandBridge.ts` | M3, M4, M6b, M7 | **Additive only** — each appends its own matcher. No shared edit except M6a's `withResolutionPayment`, which lands first and alone |
 | `src/live/liveReact.ts` | M2, M3, M7 | Additive hooks only; no shared function |
 | `src/live/liveGestures.ts` | M3, M5, M7 | Each adds its own `submit*`. **M3 owns `submitEventCardOption`**; M5/M7 must not widen it, they add their own |
-| `src/live/hud/EventCardTray.tsx` | M2, M4 | **M2 owns it.** M4 extends it after M2 merges |
+| `src/hud/event/EventCardTray.tsx` (moved from `src/live/hud/` — M2's own CORRECTION, §2 above) | M2, M4 | **M2 owns it.** M4 extends it after M2 merges — M4 must import from `src/hud/event/`, not the path this doc originally named |
 | `src/live/hud/CommandsArea.tsx` | M3 only | One block. Nothing else in this iteration touches it |
 | `src/state/placementStore.ts` | M7 only | — |
 

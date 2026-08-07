@@ -60,8 +60,15 @@
  * to OBSERVE a transition — but consistency with the existing overlays is worth more than the saved
  * mount, and part two WILL need it to observe a `BattleFrame` appearing.
  *
- * This file is touched exactly once by iteration 8 (the Wave-0 skeleton commit, doc 08 §2/§3) and
- * by no other milestone.
+ * This file was touched exactly once by iteration 8 (the Wave-0 skeleton commit, doc 08 §2/§3)
+ * until iteration 11 M2 added `<EventCardTray>` below — a SECOND, deliberate exception to that
+ * claim, for the same reason `<SetupStaging>`/`<FactionPicker>`/`<CombatViewport>` are already
+ * here: `<EventCardTray>` must OBSERVE a step transition (Regrouping's `PLAY_EVENT_CARDS`), so it
+ * cannot be mounted behind that step. See `EventCardTray.tsx`'s own header for why it lives in
+ * `src/hud/event/` rather than `src/live/hud/` (a CORRECTION to
+ * `docs/agents/tasks/iteration11/01-architecture.md` §2/§2.1, made in this same commit) — it needs
+ * `<Card>`'s portal-enlarge mechanism, a `hud/**`-only capability, the same reason
+ * `<SetupStaging>` needs `hud/common/staging/StagingTile.tsx`'s `<Canvas>`.
  */
 import { TopBar } from './top/TopBar'
 import { LeftRail } from './left/LeftRail'
@@ -74,6 +81,7 @@ import { LiveHud } from '../live/hud/LiveHud'
 import { SetupStaging } from './setup/SetupStaging'
 import { FactionPicker } from './setup/FactionPicker'
 import { CombatViewport } from './combat/CombatViewport'
+import { EventCardTray } from './event/EventCardTray'
 
 export function HudOverlay() {
   return (
@@ -102,6 +110,11 @@ export function HudOverlay() {
             mount, renders null while `combatStore.open` is false (see this file's header and
             CombatViewport.tsx's own). Must stay INSIDE <PopLayerProvider> for its Modal portal. */}
         <CombatViewport />
+        {/* [Iteration 11, doc `.../iteration11/04-milestones.md` §2 M2] The event-card tray —
+            unconditional mount, renders null outside Regrouping's PLAY_EVENT_CARDS step (see this
+            file's header and EventCardTray.tsx's own for the placement CORRECTION). Must stay
+            INSIDE <PopLayerProvider> so <Card>'s forceEnlarged portal finds the pop-layer node. */}
+        <EventCardTray />
       </PopLayerProvider>
     </div>
   )

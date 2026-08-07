@@ -18,3 +18,14 @@
 export const CARD_W_INPLAY = 72
 /** DrawDiscardPiles (draw + discard piles) — was 54px. */
 export const CARD_W_DRAW_DISCARD = 68
+/**
+ * [Iteration 11, doc `.../iteration11/04-milestones.md` §2 M2, R2] `EventCardTray`'s row —
+ * "prominent... in the centre of the screen" (R1) but "not too large, so several fit next to each
+ * other" (R2: driven by "several must fit in a row", not a fixed pixel target). Larger than the
+ * combat hand's own rest width (`handLayout.ts`'s `DEFAULT_HAND_CONFIG.cardWidth = 84`, but that
+ * hand is compact-and-overlapped at rest, never meant to be read side-by-side) and much larger
+ * than `CARD_W_INPLAY`/`CARD_W_DRAW_DISCARD` above (both small reference strips). Pinned by
+ * `cardSizes.test.ts`: at least four fit, with margin to spare, at a conservative 16:9 desktop
+ * width.
+ */
+export const CARD_W_EVENT_TRAY = 150

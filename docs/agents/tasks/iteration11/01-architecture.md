@@ -52,12 +52,29 @@ single most likely way to ship this wrong:
 
 ## 2. Surfaces — where each new module lives, by kind
 
+> **CORRECTION (M2, landed).** The table below still says `EventCardTray.tsx` lives at
+> `src/live/hud/`. It does not: it lives at **`src/hud/event/EventCardTray.tsx`**, mounted
+> unconditionally by `HudOverlay.tsx` (not by `LiveHud.tsx`). §2.1's own reasoning — "the tray needs
+> none of [Modal/pop-layer/Canvas]... it is a row of DOM cards and a row of buttons" — missed that
+> reusing `hud/common/Card.tsx`'s `forceEnlarged` portal-enlarge mechanism EXACTLY (a hard
+> requirement, not a nice-to-have — no second enlarge path) is itself a `hud/**`-only capability,
+> for the same reason `EventCardStaging.tsx` (§2.4) needs `StagingTile`'s `<Canvas>`: `Card.tsx`
+> portals into the shared `z-hud-pop` layer via `hud/hand/CardEnlargedOverlay.tsx`, and `live/**`
+> may never import `hud/**` at all (`importBoundary.test.ts` rule 2 — reverified: zero
+> pre-M2 `src/live/**` file imported anything under `src/hud/**`). `eventCardPlayStore.ts` and
+> `eventCardTrayVisibility.ts` needed no such capability, so BOTH stay exactly where this table
+> says, at `src/live/hud/` — only the rendering component moved, reached from `hud/event/` via the
+> permitted `hud/** → live/**` edge (a `liveReact.ts` hook, `useEventCardHand()`, returning a
+> plain `sc-console/core`-free shape — the same pattern §2.4 already prescribes for
+> `EventCardStaging.tsx`). Full account: `EventCardTray.tsx`'s own header comment and
+> `eventCardPlayStore.ts`'s.
+
 Hookup guide §4.2's table, applied. Nothing here invents a new *kind* of place.
 
 | New module | Path | Kind (guide §4.2) | Why here |
 |---|---|---|---|
 | `eventCardPlayStore.ts` | `src/live/hud/` | live-only HUD state | Exactly `retreatPickerStore.ts`'s shape (see §2.1) |
-| `EventCardTray.tsx` | `src/live/hud/` | live-only HUD overlay | The centre card row + the R5 toggle |
+| `EventCardTray.tsx` | ~~`src/live/hud/`~~ **`src/hud/event/`** (CORRECTION above) | live-only-gated HUD overlay | The centre card row + the R5 toggle |
 | `EventCardOptionsRow.tsx` | `src/live/hud/` | live-only HUD overlay | The R4a/R4b buttons, rendered *by* `CommandsArea.tsx` (§2.2) |
 | `eventCardPlay.ts` | `src/live/` | pure decision logic | The "pick vs form" classifier — the spine (§5) |
 | `eventCardPlay.test.ts` | `src/live/` | colocated test | Mandatory (guide §4.4) |
@@ -102,6 +119,13 @@ is not merely convenient — it is the only folder in which the component can be
 `<RetreatPicker/>`, `<LiveToasts/>`, `<CommandsArea/>`. `LiveHud` already returns `null` outside live
 mode (`:33`), so mock mode mounts nothing new and stays byte-identical — the honesty gate is
 inherited, not re-implemented.
+
+> **CORRECTION (M2, landed).** This mount point is for the store/pure-fn only, unchanged — `LiveHud`
+> is untouched by M2. `EventCardTray.tsx` itself is mounted by `HudOverlay.tsx` unconditionally
+> (the same "must observe a step transition" discipline as `SetupStaging`/`FactionPicker`/
+> `CombatViewport` there), self-gating to `null` whenever `useEventCardHand().phaseOpen` is false —
+> which is unconditionally the case outside live mode, so the mock-mode-byte-identical property
+> above still holds, just enforced one level down. See §2 above's CORRECTION for why.
 
 ### 2.2 The options row: a **new sibling surface**, not an entry in `CommandsArea`'s flat list
 
@@ -593,9 +617,9 @@ Enforced by `src/live/importBoundary.test.ts` (129 lines; the classifier is at `
 
 | Rule | Test | Affects which new module |
 |---|---|---|
-| `live/**` never imports `hud/**` or `scene/**` | `:80-105` (rule 2) | `EventCardTray`, `EventCardOptionsRow`, `eventCardPlay.ts` — none may import `StagingTile`. This is why §2.4 exists |
+| `live/**` never imports `hud/**` or `scene/**` | `:80-105` (rule 2) | `EventCardOptionsRow`, `eventCardPlay.ts` — none may import `StagingTile`. **`EventCardTray` is NOT in this list any more** — M2's own CORRECTION (§2) moved it to `src/hud/event/` precisely BECAUSE it needs a `hud/**` capability (`Card.tsx`'s portal-enlarge), the same reason `EventCardStaging.tsx` does. This is why §2.4 exists — and, as of M2, why it now covers two components, not one |
 | `live/**` may import `console/**` only for `consoleStore`/`connectionConfig` | `:66-69` (`'console-ok'`) | **`src/console/resolutionSteps.ts` is unreachable from `live/**`** — §4.3 |
-| `hud/**`/`scene/**` never import `sc-console/core` | `:122-127` | `EventCardStaging.tsx` reaches `legal` only through a `liveReact.ts` hook returning a `core`-free shape |
+| `hud/**`/`scene/**` never import `sc-console/core` | `:122-127` | `EventCardStaging.tsx` AND (as of M2) `EventCardTray.tsx` reach `legal`/the projection only through `liveReact.ts` hooks returning `core`-free shapes |
 | `hud/**`/`scene/**` → `live/**` permitted | (no rule forbids it) | the above hook |
 | `live/**` never imports `ui-console/src/**`, `node:*`, or the TUI | `:80-105`, `NODE_BUILTINS` `:26-31` | all of the above |
 

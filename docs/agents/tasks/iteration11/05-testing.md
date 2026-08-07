@@ -117,14 +117,25 @@ is the proof the extraction is faithful"*).
 
 ### M2 — tray shell
 
+> **CORRECTION (M2, landed).** `EventCardTray.test.tsx` moved with its component to
+> `src/hud/event/` (see `04-milestones.md` §2 M2's CORRECTION). And "open + hidden → the toggle
+> alone" is not a fourth `eventCardTrayVisibility` return value — that function's signature is
+> fixed at exactly three (`04-milestones.md` §2 M2's own words). It is produced by combining that
+> function's `'absent'` (no row) with a SEPARATE, colocated `eventCardTrayToggleVisible(phaseOpen,
+> selectedCardId)` (toggle: yes, independent of `trayHidden` on purpose — see
+> `eventCardTrayVisibility.ts`'s header for the full design note). There is no literal
+> `HudOverlay` snapshot file in this repo (`toMatchSnapshot` is used nowhere in `src/`) — "byte
+> identical in mock mode" is pinned instead by `EventCardTray.test.tsx`'s own mount-safety describe
+> block (mock mode + pre-projection live mode both render nothing, without throwing — the same
+> regression class `SetupStaging.test.tsx` was written for).
+
 | Test file | Assertions |
 |---|---|
-| `eventCardTrayVisibility.test.ts` | the full truth table: phase closed → `absent`; open + no selection + not hidden → `rowWithToggle`; open + hidden → the toggle alone; open + a selection → `row` with **no** toggle (the R6 reading); `trayHidden` resets on a closed→open transition |
-| `EventCardTray.test.tsx` | selecting a tray card does **not** write `uiStore.selectedCardId`, and vice versa — §2.3's sibling, and the one a "reuse `CardHand`'s store" shortcut would fail |
-| `HudOverlay` snapshot | **byte-identical in mock mode** |
+| `eventCardTrayVisibility.test.ts` | the full truth table: phase closed → `absent`; open + no selection + not hidden → `rowWithToggle`; open + hidden → `absent` (the ROW hides — the toggle survives via the separate `eventCardTrayToggleVisible`, CORRECTION above); open + a selection → `row` with **no** toggle (the R6 reading); `trayHidden` resets on a closed→open transition (pinned at the component level, `EventCardTray.test.tsx`) |
+| `EventCardTray.test.tsx` (now at `src/hud/event/`) | selecting a tray card does **not** write `uiStore.selectedCardId`, and vice versa — §2.3's sibling, and the one a "reuse `CardHand`'s store" shortcut would fail; plus the mount-safety regression class (CORRECTION above) |
 
 DOM tests are acceptable here only because the decision is already extracted; `EventCardTray.tsx`
-itself should be thin enough that its only test is the two above.
+itself should be thin enough that its only tests are the ones above.
 
 ### M3 — classifier + options row
 

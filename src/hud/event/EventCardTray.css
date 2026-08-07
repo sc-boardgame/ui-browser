@@ -1,0 +1,53 @@
+/**
+ * EventCardTray — centred, floating over the map (R1). `.hud-overlay` (index.css) sets
+ * `pointer-events: none` on the whole overlay root, so this component re-enables it on itself,
+ * the same convention every other HUD panel in this file tree uses (see HudOverlay.tsx's header).
+ */
+
+.event-card-tray {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  pointer-events: auto;
+  z-index: var(--z-hud);
+}
+
+.event-card-tray__toggle {
+  pointer-events: auto;
+  background: rgba(18, 22, 28, 0.9);
+  color: #e8edf2;
+  border: 1px solid rgba(120, 140, 160, 0.5);
+  border-radius: 6px;
+  padding: 6px 14px;
+  font: 12px/1.4 system-ui, sans-serif;
+  cursor: pointer;
+}
+.event-card-tray__toggle:hover {
+  background: rgba(40, 50, 62, 0.95);
+}
+
+.event-card-tray__row {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 20px; /* R2: at least four `CARD_W_EVENT_TRAY`-wide cards fit at a conservative 16:9
+                desktop width — pinned by `cardSizes.test.ts`. */
+  flex-wrap: wrap;
+  max-width: 90vw;
+  pointer-events: auto;
+}
+
+.event-card-tray__card {
+  cursor: pointer;
+}
+
+.event-card-tray__empty {
+  color: #cdd6e0;
+  font: 13px/1.4 system-ui, sans-serif;
+}
