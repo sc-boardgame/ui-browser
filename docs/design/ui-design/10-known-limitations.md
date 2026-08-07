@@ -610,14 +610,22 @@ purchase itself is complete on the map (tiles → Staging → worker payment →
 `PlayEventCard` submitted; see [`13-build-modal.md`](./13-build-modal.md) §13.19). Three things were
 deliberately **not** built, each with what still depends on the console:
 
-1. **The overlay does not auto-open for this page.** Every other page opens itself on an
+1. **The overlay does not auto-open for this page.** ~~Every other page opens itself on an
    `OverlayPage` transition (§13.14), but this page is selected from `legal` rather than from the
    wire view — the Regrouping `PLAY_EVENT_CARDS` step is open for every player every round and
    carries no roster saying who holds a technology-granting card, so the view alone cannot derive
    it. Widening `overlayPageForFrame` to read `legal` is a change to a shared, contended derivation
    (docs 10 §2 / 11 §4 / 12 §1.2 all key off it) that this milestone chose not to make on its own.
    **Consequence:** the player must open the Build overlay themselves; nothing else about the flow
-   differs, and no command is unreachable. *Not console-dependent.*
+   differs, and no command is unreachable. *Not console-dependent.*~~ **CLOSED — iteration 11, M5**
+   (`.../iteration11/03-resolution-kinds/10-purchaseTechnology.md`, `13-build-modal.md` §13.19's
+   "Not built here"). `overlayPageForFrame` is still not widened — the change above was rejected on
+   purpose and stays rejected. Instead, selecting the card in the event-card tray gives a genuinely
+   new, user-initiated trigger: `eventCardPlay.ts` classifies Technological Advance/Breakthrough as
+   `{kind:'handoff', target:'overlayTechnology'}`, and the options row's button opens the overlay
+   through a small `state/`-bridge (`uiStore.buildOverlayOpenRequest`, read by
+   `hud/build/BuildOverlay.tsx`'s own effect) — strictly better than the auto-open that was
+   deferred, since it cannot fire for a player who never selected the card.
 2. **`addOneToHand` is console-only.** The engine offers each design twice, with and without *"also
    move one gained copy into the Combat hand"* (`SPO-BG-110`). A drag out of the Staging area
    expresses no such intent, so the map gesture always names the `addOneToHand: false` branch.

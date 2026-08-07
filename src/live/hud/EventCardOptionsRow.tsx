@@ -40,8 +40,24 @@
  * Position-agnostic on purpose (no `position`/`bottom`/anchoring of its own) so that if the
  * maintainer prefers a visually distinct second strip, the change is one mount point and one CSS
  * rule — `01-architecture.md` §2.2's own stated alternative, and `06-open-questions.md` Q1.
+ *
+ * ── The `handoff` plan (M5) ──────────────────────────────────────────────────────────────────
+ * `{kind:'handoff', target:'overlayTechnology'}` (Technological Advance/Breakthrough — the only
+ * target `eventCardPlay.ts` returns as of M5) renders a real button rather than a bare hint line.
+ * Opening the Build overlay is NOT a submit — no command is selected or sent, so this stays
+ * outside `submitEventCardOption`'s three-type contract entirely and needs no new `submit*`
+ * (`01-architecture.md` §4.4's narrowness rule is about SUBMITTING, which this never does). The
+ * click instead bumps `uiStore.buildOverlayOpenRequest`, a plain store write — the state/-bridge
+ * `hud/build/BuildOverlay.tsx`'s own effect turns into `openOverlay()`, because `live/hud/**` may
+ * never import `hud/build/buildStore` directly (`src/live/importBoundary.test.ts` rule 2). WHICH
+ * page opens is still `legal`'s call (`useCardFundedTechnologiesOnOffer`'s `page === null`
+ * fallback in `BuildingModal.tsx`) — this component never touches `overlayPageForFrame`.
+ * `overlayUpgrades`/`grantedUnitStaging` (M6b/M7's own targets) have no case below yet and fall
+ * through to the plain hint line, unchanged from M3 — each milestone adds its own branch here
+ * alongside its own row in `eventCardPlay.ts`'s `handoffFor`.
  */
 import { useConsoleStore } from '../../console/consoleStore'
+import { useUiStore } from '../../state/uiStore'
 import { submitEventCardOption } from '../liveGestures'
 import type { EventCardPlayPlan } from '../eventCardPlay'
 import './EventCardOptionsRow.css'
@@ -64,6 +80,12 @@ function ConsoleEscapeRow() {
       open in console ▸
     </button>
   )
+}
+
+/** [Iteration 11, M5] Opens the Build overlay for the `overlayTechnology` handoff — see this
+ *  file's header. A plain store write, never a submit: no `Command` is selected or sent. */
+function openTechnologyOverlay(): void {
+  useUiStore.getState().requestBuildOverlayOpen()
 }
 
 export function EventCardOptionsRow({ plan }: { plan: EventCardPlayPlan }) {
@@ -97,10 +119,18 @@ export function EventCardOptionsRow({ plan }: { plan: EventCardPlayPlan }) {
   }
 
   if (plan.kind === 'handoff') {
-    // No branch of `eventCardPlay.ts` returns `handoff` yet — M5/M6b/M7 each add their own, and
-    // each also adds the button that performs the hand-off (opening the overlay at its page, or
-    // the granted-unit staging row). Until then this renders the plan's own hint rather than a
-    // button that would claim to do something no code does.
+    // [Iteration 11, M5] `overlayTechnology` is the only target wired so far. M6b
+    // (`overlayUpgrades`) and M7 (`grantedUnitStaging`) each add their own case here alongside
+    // their own row in `eventCardPlay.ts`'s `handoffFor` — until then those targets fall through
+    // to the plain hint line below, which renders the plan's own hint rather than a button that
+    // would claim to do something no code does.
+    if (plan.target === 'overlayTechnology') {
+      return (
+        <button type="button" className="live-commands__row" onClick={openTechnologyOverlay}>
+          {plan.hint}
+        </button>
+      )
+    }
     return <div className="event-card-options__hint">{plan.hint}</div>
   }
 

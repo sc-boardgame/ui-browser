@@ -174,6 +174,24 @@ export interface UiStoreState {
   closeResourceModal: () => void
   /** Close only if `resourceModalOpenedByBuild` — the build overlay's unmount path. */
   closeResourceModalIfBuildOwned: () => void
+
+  // --- build overlay handoff (Iteration 11, M5 — `.../iteration11/03-resolution-kinds/
+  //     10-purchaseTechnology.md`) ---
+  /** A monotonically increasing PULSE, bumped once per user-initiated request to open the Build
+   *  overlay from a surface that may never import `hud/build/buildStore` directly —
+   *  `live/hud/EventCardOptionsRow.tsx` (`live/**` never imports `hud/**`,
+   *  `src/live/importBoundary.test.ts` rule 2), after the player selects a card whose plan is
+   *  `{kind:'handoff', target:'overlayTechnology'}`. `hud/build/BuildOverlay.tsx` — already
+   *  mounted unconditionally — watches this counter and calls its own `openOverlay()` on every
+   *  change, mirroring that same component's `prevPageRef` comparison shape. A counter rather than
+   *  a boolean so a request can never be silently missed between renders.
+   *
+   *  **This field never selects a PAGE.** `legal`/the wire view still decide that — the Technology
+   *  page the request lands on renders because `useCardFundedTechnologiesOnOffer()` is non-empty
+   *  and `page === null` (`BuildingModal.tsx`'s `cardFundedPage`), exactly as it already does for a
+   *  player who opens the overlay themselves. `overlayPageForFrame` is untouched by this field. */
+  buildOverlayOpenRequest: number
+  requestBuildOverlayOpen: () => void
 }
 
 export const useUiStore = create<UiStoreState>((set) => ({
@@ -220,4 +238,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
         ? { resourceModalOpen: false, resourceModalOpenedByBuild: false }
         : { resourceModalOpenedByBuild: false },
     ),
+
+  buildOverlayOpenRequest: 0,
+  requestBuildOverlayOpen: () => set((state) => ({ buildOverlayOpenRequest: state.buildOverlayOpenRequest + 1 })),
 }))

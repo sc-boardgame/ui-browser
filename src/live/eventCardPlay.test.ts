@@ -16,6 +16,7 @@ import { describe, expect, it } from 'vitest'
 import { needsResolution, needsResolutionEditor } from 'sc-console/core'
 import type { Command, EventCardDefJson, EventCardResolution, LabelCtx } from 'sc-console/core'
 import {
+  HINT_OVERLAY_TECHNOLOGY,
   REASON_NEEDS_EDITOR,
   REASON_NON_EXHAUSTIVE_CANDIDATES,
   REASON_NOT_OFFERED,
@@ -495,7 +496,12 @@ describe('bucket B (R4b) — every candidate is already a complete answer: N but
 // ── bucket C — honest degradation ───────────────────────────────────────────────────────────
 
 describe('bucket C (R4c/R4d) — a form: no buttons are invented', () => {
-  for (const r of TAXONOMY.filter((x) => x.bucket === 'C')) {
+  // [Iteration 11, M5] Technological Advance/Breakthrough are still bucket C by
+  // `needsResolutionEditor`'s own answer (the arithmetic check above still holds), but M5 gives
+  // them a `handoff` plan instead of `unsupported` — see the dedicated "M5 — the technology
+  // handoff" describe block below for their own assertions.
+  const HANDOFF_COVERED = new Set(['Technological Advance', 'Technological Breakthrough'])
+  for (const r of TAXONOMY.filter((x) => x.bucket === 'C' && !HANDOFF_COVERED.has(x.name))) {
     it(`${r.name} (stage ${r.stage}) degrades honestly and offers no command`, () => {
       const plan = planFor(r, [play([CARD], [depleteArea('char', 0)])])
       expect(plan.kind).toBe('unsupported')
@@ -514,6 +520,51 @@ describe('bucket C (R4c/R4d) — a form: no buttons are invented', () => {
   it('every other form design gets the generic "not from the board yet" reason', () => {
     const plan = planFor(row('Surprise Assault'), [play([CARD], [depleteArea('char', 0)])])
     expect(plan).toEqual({ kind: 'unsupported', reason: REASON_NEEDS_EDITOR })
+  })
+})
+
+// ── M5 — the technology handoff ─────────────────────────────────────────────────────────────
+// (doc `.../iteration11/03-resolution-kinds/10-purchaseTechnology.md`; 05-testing.md §3 M5)
+
+describe('M5 — the technology handoff (Technological Advance / Technological Breakthrough)', () => {
+  for (const name of ['Technological Advance', 'Technological Breakthrough']) {
+    it(`${name} hands off to the overlay's Technology page instead of degrading`, () => {
+      const offered = play([CARD])
+      const plan = planFor(row(name), [play([99]), offered])
+      expect(plan.kind).toBe('handoff')
+      if (plan.kind === 'handoff') {
+        expect(plan.target).toBe('overlayTechnology')
+        expect(plan.hint).toBe(HINT_OVERLAY_TECHNOLOGY)
+      }
+      // A handoff selects no command of its own — opening an overlay page is not a submit.
+      expect(commandsInPlan(plan)).toHaveLength(0)
+    })
+  }
+
+  it('the `free` flag is NOT a branch: GrantsTechnology(false) and GrantsTechnology(true) hand off identically', () => {
+    const legal = [play([CARD])]
+    const advanceDef: EventCardDefJson = defOf(row('Technological Advance')) // free: false
+    const breakthroughDef: EventCardDefJson = defOf(row('Technological Breakthrough')) // free: true
+    const advancePlan = eventCardPlayPlan({ legal, card: CARD, type: 'PlayEventCard', def: advanceDef, labelCtx: CTX })
+    const breakthroughPlan = eventCardPlayPlan({
+      legal,
+      card: CARD,
+      type: 'PlayEventCard',
+      def: breakthroughDef,
+      labelCtx: CTX,
+    })
+    expect(advancePlan).toEqual(breakthroughPlan)
+    expect(advancePlan).toEqual({ kind: 'handoff', target: 'overlayTechnology', hint: HINT_OVERLAY_TECHNOLOGY })
+  })
+
+  it('an unoffered technology card still says so plainly — the handoff never overrides REASON_NOT_OFFERED', () => {
+    const plan = planFor(row('Technological Advance'), [])
+    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_NOT_OFFERED })
+  })
+
+  it('classifies identically under ResolveDrawnEventCard — the same handoff, one @type over', () => {
+    const plan = planFor(row('Technological Advance'), [resolveDrawn(CARD)], 'ResolveDrawnEventCard')
+    expect(plan).toEqual({ kind: 'handoff', target: 'overlayTechnology', hint: HINT_OVERLAY_TECHNOLOGY })
   })
 })
 

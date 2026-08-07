@@ -26,6 +26,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Command, EventCardDefJson, PlayerView as WirePlayerView, SubmitResult } from 'sc-console/core'
 import { useConsoleStore } from '../../console/consoleStore'
 import { useGameStore } from '../../state/gameStore'
+import { useUiStore } from '../../state/uiStore'
 import { cardId } from '../../engine/types'
 import type { CardId } from '../../engine/types'
 import { useLiveStore } from '../liveStore'
@@ -42,11 +43,13 @@ const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 const STALLING_TACTIC = 30 // bucket A — no resolution at all
 const REFINERY_BOMBARDEMENT = 31 // bucket B — `DepleteAreas(1, false)`, the §2.1 regression card
 const REFINERY_SABOTAGE = 32 // bucket C — `DepleteAreas(2, true)`, non-exhaustive candidates
+const TECHNOLOGICAL_ADVANCE = 33 // [Iteration 11, M5] bucket C — `GrantsTechnology(false)`, the handoff
 
 const UI: Record<number, CardId> = {
   [STALLING_TACTIC]: cardId(uiEventCardId(STALLING_TACTIC)),
   [REFINERY_BOMBARDEMENT]: cardId(uiEventCardId(REFINERY_BOMBARDEMENT)),
   [REFINERY_SABOTAGE]: cardId(uiEventCardId(REFINERY_SABOTAGE)),
+  [TECHNOLOGICAL_ADVANCE]: cardId(uiEventCardId(TECHNOLOGICAL_ADVANCE)),
 }
 
 function def(id: number, printedName: string, effects: EventCardDefJson['effects']): EventCardDefJson {
@@ -72,6 +75,9 @@ const DEFS: Record<number, EventCardDefJson> = {
   ]),
   [REFINERY_SABOTAGE]: def(REFINERY_SABOTAGE, 'Refinery Sabotage', [
     { kind: 'DepleteAreas', maxAreas: 2, optional: true },
+  ]),
+  [TECHNOLOGICAL_ADVANCE]: def(TECHNOLOGICAL_ADVANCE, 'Technological Advance', [
+    { kind: 'GrantsTechnology', free: false },
   ]),
 }
 
@@ -125,6 +131,7 @@ beforeEach(() => {
   useLiveStore.getState().clear()
   useLiveToastStore.setState({ toasts: [] })
   useEventCardPlayStore.setState({ selectedCardId: null, trayHidden: false })
+  useUiStore.setState({ buildOverlayOpenRequest: 0 })
   setHand([])
   setLiveSession(null)
   container = document.createElement('div')
@@ -359,5 +366,71 @@ describe('<EventCardOptionsRow> via <CommandsArea> — M4: the ResolveDrawnEvent
 
     expect(hint()?.textContent).toContain('not on offer')
     expect(submit).not.toHaveBeenCalled()
+  })
+})
+
+// ── [Iteration 11, M5] the technology handoff ───────────────────────────────────────────────
+// APPEND-ONLY section — nothing above this line is touched.
+
+describe('<EventCardOptionsRow> via <CommandsArea> — M5: the technology handoff', () => {
+  it('a handoff card shows exactly ONE button, labelled by the plan\'s own hint', () => {
+    const { session } = recordingSession()
+    setLiveSession(session)
+    seed([TECHNOLOGICAL_ADVANCE], [play([TECHNOLOGICAL_ADVANCE])], TECHNOLOGICAL_ADVANCE)
+
+    render()
+
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]!.textContent).toBe('Buy a technology…')
+    expect(hint()).toBeNull()
+  })
+
+  it('pressing the button bumps uiStore.buildOverlayOpenRequest — never a submit', () => {
+    const { session, submit } = recordingSession()
+    setLiveSession(session)
+    seed([TECHNOLOGICAL_ADVANCE], [play([TECHNOLOGICAL_ADVANCE])], TECHNOLOGICAL_ADVANCE)
+
+    render()
+
+    expect(useUiStore.getState().buildOverlayOpenRequest).toBe(0)
+    act(() => {
+      rows()[0]!.click()
+    })
+    expect(useUiStore.getState().buildOverlayOpenRequest).toBe(1)
+    // Opening the overlay is not a submit: no `Command` is selected or sent, and the console is
+    // never touched either (`01-architecture.md` §4.4 — this is not `openConfirmFor`).
+    expect(submit).not.toHaveBeenCalled()
+    expect(useConsoleStore.getState().open).toBe(false)
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  it('the free variant (Technological Breakthrough) hands off to the SAME target with the SAME hint', () => {
+    const { session } = recordingSession()
+    setLiveSession(session)
+    const BREAKTHROUGH = 34
+    DEFS[BREAKTHROUGH] = def(BREAKTHROUGH, 'Technological Breakthrough', [
+      { kind: 'GrantsTechnology', free: true },
+    ])
+    UI[BREAKTHROUGH] = cardId(uiEventCardId(BREAKTHROUGH))
+    seed([BREAKTHROUGH], [play([BREAKTHROUGH])], BREAKTHROUGH)
+
+    render()
+
+    // Same button, same label — `free` is not a branch (this file's own DEFS, and
+    // `eventCardPlay.test.ts`'s pure-logic pin of the same claim).
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]!.textContent).toBe('Buy a technology…')
+  })
+
+  it('the overlay-open request never fires merely by selecting the card — only pressing the button', () => {
+    const { session } = recordingSession()
+    setLiveSession(session)
+    seed([TECHNOLOGICAL_ADVANCE], [play([TECHNOLOGICAL_ADVANCE])], TECHNOLOGICAL_ADVANCE)
+
+    render()
+
+    // Selection alone rendered the button (asserted above); it must not itself have posted a
+    // request — the trigger is the CLICK, not the classification.
+    expect(useUiStore.getState().buildOverlayOpenRequest).toBe(0)
   })
 })

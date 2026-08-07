@@ -1536,8 +1536,21 @@ exists so the player no longer has to reach for (README §5, decision 5).
 
 #### Not built here
 
-The auto-open, and the `addOneToHand` variant — both recorded in
-[`10-known-limitations.md`](./10-known-limitations.md) with what still depends on the console.
+**The auto-open — CLOSED, iteration 11 M5.** A player who selects Technological Advance/
+Breakthrough in the event-card tray (`hud/event/EventCardTray.tsx`, iteration 11 doc 01 §5) gets a
+`{kind:'handoff', target:'overlayTechnology'}` plan from `eventCardPlay.ts`, and the options row's
+one button (`live/hud/EventCardOptionsRow.tsx`) opens this overlay — without widening
+`overlayPageForFrame`, exactly as `10-known-limitations.md:613-620` anticipated a fix might. The
+button posts through a small `state/`-bridge counter (`uiStore.buildOverlayOpenRequest`), because
+the button itself lives in `live/hud/**`, which may never import this file's `buildStore`
+directly; `hud/build/BuildOverlay.tsx`'s own effect turns the request into the exact `openOverlay()`
+call the manual "Build" button already makes. **It cannot fire for a player who never selected the
+card** — the property the deferred auto-open could not have guaranteed. `10-known-limitations.md`'s
+row for this gap is now closed and dated (iteration 11 doc 04 §2 M5).
+
+The `addOneToHand` variant is still open, deferred to iteration 11's own M8 (recorded in
+[`10-known-limitations.md`](./10-known-limitations.md), re-dated rather than left implying
+coverage) — a player who wants it still uses the console's `ResolutionEditor`.
 
 ### 13.20 Iteration 6, Stream J2 — the three-panel re-tile: Resources narrower, Staging shorter/left, Inventory wider
 
