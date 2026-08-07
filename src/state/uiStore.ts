@@ -30,7 +30,13 @@ import type { CardId, PlanetId } from '../engine/types'
  *  Stream B, doc 03 §2): the Setup staging area's five DOM->scene drops. 'buildUnit'-shaped, not
  *  carried by `DragState` — the DOM drag lives in `hud/setup/SetupStaging.tsx`. All five added
  *  together (this milestone, B.2) though only 'setupPlanet'/'setupBase' have a producing drag yet
- *  — see `scene/dnd/types.ts`'s own copy of this note for the full story. */
+ *  — see `scene/dnd/types.ts`'s own copy of this note for the full story.
+ *  'grantedUnit' (Iteration 11, M7, doc `.../iteration11/03-resolution-kinds/01-gainUnits.md`): an
+ *  Event card's unit gift, dragged out of `hud/event/EventCardStaging.tsx` onto a planet area.
+ *  'buildUnit'-shaped — never carried by `DragState`; only ever a `DropTarget.accepts`/`onDrop`
+ *  payload kind. Its `id` is the opaque `"<uiCardId>:<optionIndex>"` token minted by
+ *  `live/liveGestures.ts`'s `grantedUnitDropId` — the same "encode what the payload needs into the
+ *  one string `id` field" convention 'setupUnit' already uses for its roster index. */
 export type DragKind =
   | 'unitGroup'
   | 'order'
@@ -43,6 +49,7 @@ export type DragKind =
   | 'setupZAxis'
   | 'setupUnit'
   | 'setupTransport'
+  | 'grantedUnit'
 
 export interface DragState {
   entityId: string
@@ -174,6 +181,24 @@ export interface UiStoreState {
   closeResourceModal: () => void
   /** Close only if `resourceModalOpenedByBuild` — the build overlay's unmount path. */
   closeResourceModalIfBuildOwned: () => void
+
+  // --- build overlay handoff (Iteration 11, M5 — `.../iteration11/03-resolution-kinds/
+  //     10-purchaseTechnology.md`) ---
+  /** A monotonically increasing PULSE, bumped once per user-initiated request to open the Build
+   *  overlay from a surface that may never import `hud/build/buildStore` directly —
+   *  `live/hud/EventCardOptionsRow.tsx` (`live/**` never imports `hud/**`,
+   *  `src/live/importBoundary.test.ts` rule 2), after the player selects a card whose plan is
+   *  `{kind:'handoff', target:'overlayTechnology'}`. `hud/build/BuildOverlay.tsx` — already
+   *  mounted unconditionally — watches this counter and calls its own `openOverlay()` on every
+   *  change, mirroring that same component's `prevPageRef` comparison shape. A counter rather than
+   *  a boolean so a request can never be silently missed between renders.
+   *
+   *  **This field never selects a PAGE.** `legal`/the wire view still decide that — the Technology
+   *  page the request lands on renders because `useCardFundedTechnologiesOnOffer()` is non-empty
+   *  and `page === null` (`BuildingModal.tsx`'s `cardFundedPage`), exactly as it already does for a
+   *  player who opens the overlay themselves. `overlayPageForFrame` is untouched by this field. */
+  buildOverlayOpenRequest: number
+  requestBuildOverlayOpen: () => void
 }
 
 export const useUiStore = create<UiStoreState>((set) => ({
@@ -220,4 +245,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
         ? { resourceModalOpen: false, resourceModalOpenedByBuild: false }
         : { resourceModalOpenedByBuild: false },
     ),
+
+  buildOverlayOpenRequest: 0,
+  requestBuildOverlayOpen: () => set((state) => ({ buildOverlayOpenRequest: state.buildOverlayOpenRequest + 1 })),
 }))

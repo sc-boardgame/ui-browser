@@ -1,17 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { withPayment } from 'sc-console/core'
-import type { Command, RedactedOrder, MapEntry, PlaceStartingForces, PlayerView as WirePlayerView, Rejection, ResourceCardId, SubmitResult, UnitId } from 'sc-console/core'
+import type { Command, EventCardResolution, RedactedOrder, MapEntry, PlaceStartingForces, PlayerView as WirePlayerView, Rejection, ResourceCardId, SubmitResult, Upgrade, UnitId } from 'sc-console/core'
 import type { ProjectionIndex } from './projection/projectView'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
 import {
   buildableTransportRoutesNow,
   buildableUnitDefIds,
   buildableWorkersNow,
+  cardFundedBuildingOrModuleChoiceIn,
+  cardFundedBuildingOrModulesFromLegal,
   cardFundedTechnologiesFromLegal,
   cardFundedTechnologyChoiceIn,
   commandTypeNeedsConfirm,
   draggedUnitOf,
   matchBuildBase,
+  matchCardFundedBuildingOrModulePurchase,
   matchCardFundedTechnologyPurchase,
   matchBuildTransport,
   matchBuildUnitDrop,
@@ -42,6 +45,7 @@ import {
   purchasableModulesFromLegal,
   purchasableTechnologiesFromLegal,
   sourceUiPlanetOf,
+  upgradeEquals,
   viewerOwnsTopOrder,
   submitDirect,
   withResolutionPayment,
@@ -1592,6 +1596,194 @@ describe('withResolutionPayment (doc 11 §5) — substitution, never constructio
   })
 })
 
+// ── Iteration 11, M6b: the CARD-FUNDED building/module purchase (doc `.../iteration11/
+//    03-resolution-kinds/09-purchaseBuildingOrModule.md`) ──────────────────────────────────────
+//
+// `cardFundedTechnologiesFromLegal`/`matchCardFundedTechnologyPurchase`/`cardFundedTechnologyChoiceIn`'s
+// exact test shape, one command over — Base Construction / Brilliant Engineering fund a
+// `PurchaseBuildingOrModuleChoice` instead of a `PurchaseTechnologyChoice`. APPEND-ONLY from here:
+// nothing above this line (including the `withResolutionPayment` block M6a's own generalization
+// commit landed unmodified) is touched.
+
+const BUILDING_UPGRADE = { '@kind': 'Building', id: 'terran_barracks_2' } as const
+const MODULE_UPGRADE = { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } } as const
+
+/** One `PlayEventCard` offering to fund `upgrade`. */
+const playCardUpgrade = (card: number, upgrade: unknown, payment: unknown[] = []): Command =>
+  cmd({
+    '@type': 'PlayEventCard',
+    player: 'p1',
+    cards: [card],
+    resolutions: [{ key: card, value: { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade, payment } }],
+  })
+
+const purchaseUpgrade = (upgrade: unknown, payment: unknown[] = []): Command =>
+  cmd({
+    '@type': 'PurchaseBuildingOrModule',
+    player: 'p1',
+    order: order('p1', 0),
+    upgrade,
+    payment,
+    useSpecialDiscount: false,
+  })
+
+describe('upgradeEquals', () => {
+  it('two Building upgrades are equal iff their id matches', () => {
+    expect(upgradeEquals(BUILDING_UPGRADE, { '@kind': 'Building', id: 'terran_barracks_2' })).toBe(true)
+    expect(upgradeEquals(BUILDING_UPGRADE, { '@kind': 'Building', id: 'terran_shipyard' })).toBe(false)
+  })
+
+  it('two Module upgrades are equal iff their composite {race, type} matches', () => {
+    expect(upgradeEquals(MODULE_UPGRADE, { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } })).toBe(true)
+    expect(upgradeEquals(MODULE_UPGRADE, { '@kind': 'Module', id: { race: 'PROTOSS', type: 'SUPPLY' } })).toBe(false)
+    expect(
+      upgradeEquals(MODULE_UPGRADE, { '@kind': 'Module', id: { race: 'TERRAN', type: 'AIR_SUPPORT' } }),
+    ).toBe(false)
+  })
+
+  it('a Building and a Module are never equal, whatever their ids', () => {
+    expect(upgradeEquals(BUILDING_UPGRADE, MODULE_UPGRADE)).toBe(false)
+  })
+})
+
+describe('cardFundedBuildingOrModulesFromLegal (Iteration 11, M6b)', () => {
+  it('enumerates legal only, preserves order, de-duplicates by upgrade', () => {
+    const legal = [
+      playCardUpgrade(7, BUILDING_UPGRADE),
+      playCardUpgrade(7, MODULE_UPGRADE),
+      playCardUpgrade(9, BUILDING_UPGRADE), // a second batch funding the same upgrade
+    ]
+    expect(cardFundedBuildingOrModulesFromLegal(legal)).toEqual([BUILDING_UPGRADE, MODULE_UPGRADE])
+  })
+
+  it('ignores PlayEventCards whose resolutions are some OTHER effect', () => {
+    const other = cmd({
+      '@type': 'PlayEventCard',
+      player: 'p1',
+      cards: [3],
+      resolutions: [{ key: 3, value: { '@kind': 'GainConquestPointChoice' } }],
+    })
+    expect(cardFundedBuildingOrModulesFromLegal([other])).toEqual([])
+  })
+
+  it('is empty for a plain PurchaseBuildingOrModule — the two commands never bleed into each other', () => {
+    expect(cardFundedBuildingOrModulesFromLegal([purchaseUpgrade(BUILDING_UPGRADE)])).toEqual([])
+  })
+})
+
+describe('matchCardFundedBuildingOrModulePurchase (Iteration 11, M6b)', () => {
+  it('selects the offered PlayEventCard for that upgrade, never constructs one', () => {
+    const offered = playCardUpgrade(7, BUILDING_UPGRADE)
+    const m = matchCardFundedBuildingOrModulePurchase([offered, playCardUpgrade(7, MODULE_UPGRADE)], {
+      upgrade: BUILDING_UPGRADE,
+    })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(offered) // same object identity
+  })
+
+  /**
+   * §2.6's first disjointness pair: the card-funded purchase selects `PlayEventCard`; the plain
+   * purchase selects `PurchaseBuildingOrModule`. Neither can ever see the other's command, in
+   * EITHER direction, with both commands present in one legal set.
+   */
+  it('is disjoint from matchPurchaseBuildingOrModule by command @type — in both directions', () => {
+    const plain = purchaseUpgrade(BUILDING_UPGRADE)
+    const funded = playCardUpgrade(7, BUILDING_UPGRADE)
+    expect(
+      matchCardFundedBuildingOrModulePurchase([plain], { upgrade: BUILDING_UPGRADE }).candidates,
+    ).toHaveLength(0)
+    expect(
+      matchPurchaseBuildingOrModule([funded], { kind: 'building', buildingDefId: 'terran_barracks_2' })
+        .candidates,
+    ).toHaveLength(0)
+    // …and in a mixed set each finds only its own.
+    expect(
+      matchCardFundedBuildingOrModulePurchase([plain, funded], { upgrade: BUILDING_UPGRADE }).candidates,
+    ).toEqual([funded])
+    expect(
+      matchPurchaseBuildingOrModule([plain, funded], { kind: 'building', buildingDefId: 'terran_barracks_2' })
+        .candidates,
+    ).toEqual([plain])
+  })
+
+  it('reports needsConfirm === true (PlayEventCard has an eventCardResolution aspect)', () => {
+    expect(
+      matchCardFundedBuildingOrModulePurchase([playCardUpgrade(7, BUILDING_UPGRADE)], {
+        upgrade: BUILDING_UPGRADE,
+      }).needsConfirm,
+    ).toBe(true)
+  })
+
+  it('returns BOTH batches when two distinct PlayEventCards could fund the same upgrade', () => {
+    const a = playCardUpgrade(7, BUILDING_UPGRADE)
+    const b = playCardUpgrade(9, BUILDING_UPGRADE)
+    expect(
+      matchCardFundedBuildingOrModulePurchase([a, b], { upgrade: BUILDING_UPGRADE }).candidates,
+    ).toEqual([a, b])
+  })
+
+  it('matches a Module upgrade by its composite {race, type}, never by a Building id', () => {
+    const offered = playCardUpgrade(7, MODULE_UPGRADE)
+    expect(
+      matchCardFundedBuildingOrModulePurchase([offered], { upgrade: MODULE_UPGRADE }).candidates,
+    ).toEqual([offered])
+    expect(
+      matchCardFundedBuildingOrModulePurchase([offered], { upgrade: BUILDING_UPGRADE }).candidates,
+    ).toHaveLength(0)
+  })
+})
+
+describe('cardFundedBuildingOrModuleChoiceIn (Iteration 11, M6b)', () => {
+  it('returns the card id the resolution is filed under, and the choice itself', () => {
+    const found = cardFundedBuildingOrModuleChoiceIn(
+      playCardUpgrade(42, BUILDING_UPGRADE, [{ key: AC(0), value: 1 }]),
+      BUILDING_UPGRADE,
+    )
+    expect(found?.card).toBe(42)
+    expect(found?.choice.upgrade).toEqual(BUILDING_UPGRADE)
+    expect(found?.choice.payment).toEqual([{ key: AC(0), value: 1 }])
+  })
+
+  it('is undefined for a non-PlayEventCard and an upgrade this command does not name', () => {
+    expect(cardFundedBuildingOrModuleChoiceIn(purchaseUpgrade(BUILDING_UPGRADE), BUILDING_UPGRADE)).toBeUndefined()
+    expect(cardFundedBuildingOrModuleChoiceIn(playCardUpgrade(1, BUILDING_UPGRADE), MODULE_UPGRADE)).toBeUndefined()
+  })
+})
+
+describe('withResolutionPayment — the building/module locator (Iteration 11, M6b)', () => {
+  /** The EXACT predicate `liveGestures.ts`'s `submitCardFundedBuildingOrModulePurchase` calls
+   *  `withResolutionPayment` with — pinned here so a drift in either place is caught. */
+  const upgradeLocator = (upgrade: Upgrade) => (value: EventCardResolution) =>
+    value['@kind'] === 'PurchaseBuildingOrModuleChoice' && upgradeEquals(value.upgrade, upgrade)
+
+  it('replaces ONLY the matched resolution entry payment; every other field survives verbatim', () => {
+    const offered = cmd({
+      '@type': 'PlayEventCard',
+      player: 'p1',
+      cards: [7],
+      resolutions: [
+        { key: 7, value: { '@kind': 'GainConquestPointChoice' } },
+        { key: 7, value: { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade: BUILDING_UPGRADE, payment: [] } },
+      ],
+    }) as unknown as Parameters<typeof withResolutionPayment>[0]
+
+    const edited = withResolutionPayment(offered, 7, upgradeLocator(BUILDING_UPGRADE), [{ key: AC(3), value: 2 }])
+
+    expect(edited.resolutions[0]).toBe(offered.resolutions[0]) // untouched, still first
+    expect(edited.resolutions[1]!.value).toEqual({
+      '@kind': 'PurchaseBuildingOrModuleChoice',
+      upgrade: BUILDING_UPGRADE,
+      payment: [{ key: AC(3), value: 2 }],
+    })
+  })
+
+  it('a Module locator does not match a Building entry for a different upgrade, and vice versa', () => {
+    const offered = playCardUpgrade(7, BUILDING_UPGRADE, []) as unknown as Parameters<typeof withResolutionPayment>[0]
+    const edited = withResolutionPayment(offered, 7, upgradeLocator(MODULE_UPGRADE), [{ key: AC(0), value: 1 }])
+    expect(edited).toEqual(offered) // no entry matched — untouched, never thrown
+  })
+})
+
 // ── Iteration 7, Stream A: matchChooseFaction (doc 02 §6, §8) ───────────────────────────────
 describe('matchChooseFaction', () => {
   const legal = [
@@ -2818,5 +3010,300 @@ describe('cloakWithdrawalDestinationCandidates (this task) — the same predicat
     // has exactly one, which is the fact `liveGestures.submitCloakWithdrawalClick` relies on to
     // submit directly with no chooser fallback.
     expect(cloakWithdrawalDestinationCandidates([withdraw(1)], 1)).toHaveLength(1)
+  })
+})
+
+// ── Iteration 11, M7: the Event card unit gift (doc `.../iteration11/03-resolution-kinds/ ────────
+//    01-gainUnits.md`) ─────────────────────────────────────────────────────────────────────────
+// Own import line, own `describe` blocks at the BOTTOM of this file, added ADDITIVELY per this
+// file's append-only rule while sibling milestones append their own tests concurrently. Nothing
+// above this line is touched.
+import { grantedUnitOptionIndexesFromLegal, matchGainUnitsChoice } from './commandBridge'
+import { uiEventCardId } from './projection/projectCatalog'
+
+/** One `PlayEventCard` offering ONE `GainUnitsChoice` — the shape the engine's `gainUnitsChoices`
+ *  emits, one candidate per (printed option × friendly-or-empty area). `planet` is the ENGINE id
+ *  (`antiga_prime`), which is what the wire carries; the matcher maps it to the ui id itself. */
+const giftCard = (
+  card: number,
+  optionIndex: number,
+  planet: string,
+  areaIndex: number,
+  extraResolutions: unknown[] = [],
+): Command =>
+  cmd({
+    '@type': 'PlayEventCard',
+    player: 'p1',
+    cards: [card],
+    resolutions: [
+      ...extraResolutions,
+      { key: card, value: { '@kind': 'GainUnitsChoice', optionIndex, planet, areaIndex } },
+    ],
+  })
+
+describe('matchGainUnitsChoice (iteration 11 M7, doc 03-resolution-kinds/01-gainUnits.md)', () => {
+  const SCOUTING_PARTY = uiEventCardId(20)
+
+  it('selects the offered PlayEventCard for that card/option/area, never constructs one', () => {
+    const offered = giftCard(20, 1, 'tarsonis', 2)
+    const m = matchGainUnitsChoice([giftCard(20, 0, 'tarsonis', 2), offered], {
+      cardId: SCOUTING_PARTY,
+      optionIndex: 1,
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 2,
+    })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(offered) // same object identity — selection, not construction
+  })
+
+  it('translates the engine planet id to the ui one it is matched against', () => {
+    // `antiga_prime` on the wire is `antigaprime` everywhere in `scene/**` — the drop reports the
+    // latter, and nothing in this repo rewrites the wire value.
+    const offered = giftCard(20, 0, 'antiga_prime', 0)
+    const m = matchGainUnitsChoice([offered], {
+      cardId: SCOUTING_PARTY,
+      optionIndex: 0,
+      toUiPlanetId: 'antigaprime',
+      toAreaIndex: 0,
+    })
+    expect(m.candidates[0]).toBe(offered)
+  })
+
+  it('a wrong areaIndex selects nothing (the drop is refused through the ordinary path)', () => {
+    const legal = [giftCard(20, 0, 'tarsonis', 2)]
+    expect(
+      matchGainUnitsChoice(legal, {
+        cardId: SCOUTING_PARTY,
+        optionIndex: 0,
+        toUiPlanetId: 'tarsonis',
+        toAreaIndex: 3,
+      }).candidates,
+    ).toHaveLength(0)
+  })
+
+  it('a wrong planet, option or card selects nothing either', () => {
+    const legal = [giftCard(20, 0, 'tarsonis', 2)]
+    const base = { cardId: SCOUTING_PARTY, optionIndex: 0, toUiPlanetId: 'tarsonis', toAreaIndex: 2 }
+    expect(matchGainUnitsChoice(legal, { ...base, toUiPlanetId: 'braken' }).candidates).toHaveLength(0)
+    expect(matchGainUnitsChoice(legal, { ...base, optionIndex: 1 }).candidates).toHaveLength(0)
+    expect(matchGainUnitsChoice(legal, { ...base, cardId: uiEventCardId(21) }).candidates).toHaveLength(0)
+  })
+
+  it('offers every batch that carries the same resolution (>1 defers to the chooser)', () => {
+    // `PlayEventCard.cards` is a BATCH; two distinct batches can each carry this resolution.
+    const a = giftCard(20, 0, 'tarsonis', 2)
+    const b = giftCard(20, 0, 'tarsonis', 2)
+    const m = matchGainUnitsChoice([a, b], {
+      cardId: SCOUTING_PARTY,
+      optionIndex: 0,
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 2,
+    })
+    expect(m.candidates).toEqual([a, b])
+  })
+
+  it('ignores a PlayEventCard whose resolutions are some OTHER effect', () => {
+    const other = cmd({
+      '@type': 'PlayEventCard',
+      player: 'p1',
+      cards: [20],
+      resolutions: [{ key: 20, value: { '@kind': 'GainConquestPointChoice' } }],
+    })
+    expect(
+      matchGainUnitsChoice([other], {
+        cardId: SCOUTING_PARTY,
+        optionIndex: 0,
+        toUiPlanetId: 'tarsonis',
+        toAreaIndex: 0,
+      }).candidates,
+    ).toHaveLength(0)
+  })
+
+  it('honestly reports needsConfirm — PlayEventCard has an editable aspect, and the caller bypasses it', () => {
+    // The flag is computed truthfully (`editable: ['eventCardResolution']`); the deliberate
+    // decision not to route through `openConfirmFor` lives in `submitGrantedUnitPlacement`, which
+    // documents it, rather than in a lie told here.
+    const m = matchGainUnitsChoice([giftCard(20, 0, 'tarsonis', 0)], {
+      cardId: SCOUTING_PARTY,
+      optionIndex: 0,
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 0,
+    })
+    expect(m.needsConfirm).toBe(true)
+  })
+
+  // ── 05-testing.md §2.6's second pair: matchGainUnitsChoice vs matchBuildUnitDrop ──────────────
+  // Both gestures put a unit in a planet area, through the SAME `AreaMarkers` drop targets; only
+  // the command `@type` separates them. Asserted in BOTH directions, with both commands present in
+  // one legal set.
+  describe('disjointness from matchBuildUnitDrop, in both directions', () => {
+    const wireView = {
+      state: {
+        flow: {
+          stack: [
+            {
+              '@kind': 'BuildFrame',
+              step: 'UNITS',
+              order: order('p1', 0),
+              planet: 'tarsonis',
+              unitsBuilt: 0,
+              baseBuilt: false,
+              buildingPurchased: false,
+              modulePurchased: false,
+            },
+          ],
+        },
+      },
+    } as unknown as WirePlayerView
+
+    const build = cmd({
+      '@type': 'BuildUnit',
+      player: 'p1',
+      order: order('p1', 0),
+      unit: 'terran_marine',
+      areaIndex: 2,
+      payment: [],
+      destroys: [],
+    })
+    const gift = giftCard(20, 0, 'tarsonis', 2)
+    const legal = [build, gift]
+
+    it('matchGainUnitsChoice sees only the PlayEventCard', () => {
+      const m = matchGainUnitsChoice(legal, {
+        cardId: SCOUTING_PARTY,
+        optionIndex: 0,
+        toUiPlanetId: 'tarsonis',
+        toAreaIndex: 2,
+      })
+      expect(m.candidates).toEqual([gift])
+    })
+
+    it('matchBuildUnitDrop sees only the BuildUnit', () => {
+      const m = matchBuildUnitDrop(legal, wireView, {
+        unitDefId: 'terran_marine',
+        toUiPlanetId: 'tarsonis',
+        toAreaIndex: 2,
+      })
+      expect(m.candidates).toEqual([build])
+    })
+  })
+})
+
+describe('grantedUnitOptionIndexesFromLegal (iteration 11 M7)', () => {
+  const SCOUTING_PARTY = uiEventCardId(20)
+
+  it('enumerates legal only, preserves order, de-duplicates across areas and batches', () => {
+    const legal = [
+      giftCard(20, 0, 'tarsonis', 0),
+      giftCard(20, 0, 'tarsonis', 1), // the same branch, a second destination
+      giftCard(20, 2, 'braken', 0),
+      giftCard(20, 1, 'tarsonis', 0),
+    ]
+    expect(grantedUnitOptionIndexesFromLegal(legal, SCOUTING_PARTY)).toEqual([0, 2, 1])
+  })
+
+  it('is empty for a card the server is not offering a gift for — no tile exists', () => {
+    expect(grantedUnitOptionIndexesFromLegal([giftCard(20, 0, 'tarsonis', 0)], uiEventCardId(21))).toEqual([])
+  })
+
+  it('is empty for a plain BuildUnit — the two commands never bleed into each other', () => {
+    const build = cmd({
+      '@type': 'BuildUnit',
+      player: 'p1',
+      order: order('p1', 0),
+      unit: 'terran_marine',
+      areaIndex: 0,
+      payment: [],
+      destroys: [],
+    })
+    expect(grantedUnitOptionIndexesFromLegal([build], SCOUTING_PARTY)).toEqual([])
+  })
+
+  it('reads only the entry filed under THIS card, even in a multi-card batch', () => {
+    // A two-card play (Versatile Strategy) carries one resolution entry per card; the option index
+    // of a sibling card is not this card's.
+    const batch = cmd({
+      '@type': 'PlayEventCard',
+      player: 'p1',
+      cards: [20, 21],
+      resolutions: [
+        { key: 20, value: { '@kind': 'GainUnitsChoice', optionIndex: 1, planet: 'tarsonis', areaIndex: 0 } },
+        { key: 21, value: { '@kind': 'GainUnitsChoice', optionIndex: 2, planet: 'tarsonis', areaIndex: 0 } },
+      ],
+    })
+    expect(grantedUnitOptionIndexesFromLegal([batch], SCOUTING_PARTY)).toEqual([1])
+    expect(grantedUnitOptionIndexesFromLegal([batch], uiEventCardId(21))).toEqual([2])
+  })
+})
+
+// ── Regrouping Step 8: the event-card matchers (Iteration 11, M3/M4) ─────────────────────────
+// APPEND-ONLY section, own import block below — nothing above this line is touched.
+import {
+  matchDeclineEventCards,
+  matchPlayEventCard,
+  matchResolveDrawnEventCard,
+} from './commandBridge'
+
+describe('matchPlayEventCard / matchDeclineEventCards / matchResolveDrawnEventCard (iteration 11, M3/M4)', () => {
+  const playOne = cmd({ '@type': 'PlayEventCard', player: 'p1', cards: [7], resolutions: [] })
+  const playBatch = cmd({ '@type': 'PlayEventCard', player: 'p1', cards: [7, 11], resolutions: [] })
+  const playOther = cmd({ '@type': 'PlayEventCard', player: 'p1', cards: [11], resolutions: [] })
+  const decline = cmd({ '@type': 'DeclineEventCards', player: 'p1' })
+  const drawn = cmd({ '@type': 'ResolveDrawnEventCard', player: 'p1', card: 7, resolutions: [] })
+
+  it('selects the offered PlayEventCard for this card — by identity, not by value', () => {
+    const hit = matchPlayEventCard([playOther, playOne, decline], { cardId: 7 })
+    expect(hit.candidates).toHaveLength(1)
+    expect(hit.candidates[0]).toBe(playOne)
+  })
+
+  it('selects a BATCH whose `cards` group merely CONTAINS this card (Versatile Strategy)', () => {
+    const hit = matchPlayEventCard([playOne, playBatch], { cardId: 7 })
+    expect(hit.candidates).toHaveLength(2)
+    expect(hit.candidates[0]).toBe(playOne)
+    expect(hit.candidates[1]).toBe(playBatch)
+  })
+
+  it('empty for a card id nothing in `legal` names', () => {
+    expect(matchPlayEventCard([playOne, playBatch, drawn], { cardId: 42 }).candidates).toEqual([])
+  })
+
+  it('reports `needsConfirm` honestly — PlayEventCard carries an editable aspect', () => {
+    // The caller (`liveGestures.submitEventCardOption`) deliberately does NOT route it through
+    // `openConfirmFor` regardless — see that function's own doc comment and doc 01 §4.4.
+    expect(commandTypeNeedsConfirm('PlayEventCard')).toBe(true)
+    expect(matchPlayEventCard([playOne], { cardId: 7 }).needsConfirm).toBe(true)
+  })
+
+  it('matchDeclineEventCards selects the offered DeclineEventCards (R7 verification only)', () => {
+    const hit = matchDeclineEventCards([playOne, decline])
+    expect(hit.candidates).toHaveLength(1)
+    expect(hit.candidates[0]).toBe(decline)
+    expect(hit.needsConfirm).toBe(false)
+  })
+
+  it('matchResolveDrawnEventCard reads the SINGULAR `card` field through resolvedCardsOf', () => {
+    const hit = matchResolveDrawnEventCard([playOne, drawn], { cardId: 7 })
+    expect(hit.candidates).toHaveLength(1)
+    expect(hit.candidates[0]).toBe(drawn)
+    expect(matchResolveDrawnEventCard([drawn], { cardId: 11 }).candidates).toEqual([])
+  })
+
+  // 05-testing.md §2.6's third pair. Post-`cf028d6` the SAME card can be offered under BOTH
+  // `@type`s at once, and those are two different offers that must not merge.
+  it('DISJOINTNESS, both directions: one legal set offering the same card under both @types', () => {
+    const legal = [playOne, drawn]
+    const asPlay = matchPlayEventCard(legal, { cardId: 7 })
+    const asDrawn = matchResolveDrawnEventCard(legal, { cardId: 7 })
+    expect(asPlay.candidates).toHaveLength(1)
+    expect(asPlay.candidates[0]).toBe(playOne)
+    expect(asDrawn.candidates).toHaveLength(1)
+    expect(asDrawn.candidates[0]).toBe(drawn)
+    expect(asPlay.candidates[0]).not.toBe(asDrawn.candidates[0])
+  })
+
+  it('neither matcher ever sees a DeclineEventCards', () => {
+    expect(matchPlayEventCard([decline], { cardId: 7 }).candidates).toEqual([])
+    expect(matchResolveDrawnEventCard([decline], { cardId: 7 }).candidates).toEqual([])
   })
 })

@@ -56,6 +56,7 @@ import type {
   PurchaseBuildingOrModule,
   PurchaseTechnology,
   Race,
+  Upgrade,
   Retreat,
   RevealOrder,
   Rejection,
@@ -76,6 +77,16 @@ import { engineToUiPlanetId, uiToEnginePlanetId } from './projection/planetIdMap
 // this file (see that section's header), added ADDITIVELY per this file's append-only rule while
 // Streams A/C append their own matchers concurrently. No existing import line is touched.
 import type { PlacePlanet, Side } from 'sc-console/core'
+// [Iteration 11, M3/M4 — doc `.../iteration11/01-architecture.md` §4.2] Own import lines, own
+// section at the BOTTOM of this file (see that section's header), added ADDITIVELY per this file's
+// append-only rule. No existing import line is touched.
+import { resolvedCardsOf } from 'sc-console/core'
+import type { ResolutionBearingCommand } from 'sc-console/core'
+// [Iteration 11, M7, doc `.../iteration11/03-resolution-kinds/01-gainUnits.md`] Own import line,
+// own section at the BOTTOM of this file (see that section's header) — added ADDITIVELY per this
+// file's append-only rule while sibling milestones append their own matchers concurrently. No
+// existing import line is touched.
+import { uiEventCardId } from './projection/projectCatalog'
 
 /** The result of a gesture→command match. */
 export interface GestureMatch {
@@ -692,6 +703,26 @@ export function matchPurchaseBuildingOrModule(
   return match(candidates)
 }
 
+/** A stable string key for the wire `Upgrade` union — a `Building` keyed by its own id, a `Module`
+ *  by its composite `{race, type}` (mirroring `engine/types.ts`'s `moduleCatalogKey`, one command
+ *  over, but over the WIRE-cased race rather than the UI one — this file never converts race
+ *  casing itself, see `matchPurchaseBuildingOrModule`'s own header). Exported so
+ *  `cardFundedBuildingOrModulesFromLegal`'s de-duplication and `upgradeEquals` below share one
+ *  definition of "the same upgrade" and can never drift apart. */
+export function upgradeKey(upgrade: Upgrade): string {
+  return upgrade['@kind'] === 'Building' ? `Building:${upgrade.id}` : `Module:${upgrade.id.race}:${upgrade.id.type}`
+}
+
+/** Structural equality for two wire `Upgrade` values — the one place this repo compares them
+ *  (iteration 11, M6b, doc `.../iteration11/03-resolution-kinds/09-purchaseBuildingOrModule.md`):
+ *  `cardFundedBuildingOrModuleChoiceIn` uses it to find the offered resolution entry naming a
+ *  given upgrade, and `withResolutionPayment`'s call site (`liveGestures.ts`) uses it as its
+ *  locator predicate. Defined via `upgradeKey` rather than a field-by-field comparison so the two
+ *  functions can never disagree about what "the same upgrade" means. */
+export function upgradeEquals(a: Upgrade, b: Upgrade): boolean {
+  return upgradeKey(a) === upgradeKey(b)
+}
+
 /**
  * Distinct `BuildingDefId`s currently on offer via a legal `PurchaseBuildingOrModule` — the
  * Buildings section's ENTIRE source of truth (doc 09 §3.1): `legal`, never the catalog. Rendering
@@ -955,6 +986,28 @@ export function matchCardFundedTechnologyPurchase(
 }
 
 /**
+ * Identifies exactly one `EventCardResolution` entry within a `PlayEventCard`'s `resolutions` list
+ * for `withResolutionPayment` to substitute a payment into — generalized off a bare `technologyId`
+ * (doc `agents/tasks/iteration11/01-architecture.md` §7) so a sibling resolution kind can address
+ * its own entry without an edit to `withResolutionPayment` itself.
+ *
+ * A plain `string` is the pre-existing shape, kept verbatim: it means "the `PurchaseTechnologyChoice`
+ * entry naming this `techName`, `addOneToHand: false`" — exactly what `technologyId` used to mean.
+ * A predicate is the general form for any other resolution kind (e.g. `PurchaseBuildingOrModuleChoice`
+ * — iteration 11 M6b — matching on `upgrade` instead of `techName`); it receives the candidate
+ * entry's `value` and returns whether THIS is the one entry to substitute.
+ */
+export type ResolutionLocator = string | ((value: EventCardResolution) => boolean)
+
+/** `ResolutionLocator`'s pre-existing `string` shape, expanded to the predicate every other locator
+ *  already is. Kept as its own function so the one `PurchaseTechnologyChoice`-specific check
+ *  (`techName` + `addOneToHand`) lives in exactly one place. */
+function technologyResolutionLocator(technologyId: string): (value: EventCardResolution) => boolean {
+  return (value) =>
+    value['@kind'] === 'PurchaseTechnologyChoice' && value.techName === technologyId && !value.addOneToHand
+}
+
+/**
  * The offered `PlayEventCard` with ONE resolution entry's `payment` substituted — the nested-field
  * analogue of `sc-console/core`'s own `withPayment`, which can only reach a command's TOP-LEVEL
  * `payment` field and therefore cannot express this edit at all.
@@ -962,29 +1015,114 @@ export function matchCardFundedTechnologyPurchase(
  * Selection, not construction, in the same sense every matcher above is: `cards`, every other
  * resolution entry, and every other field of the substituted resolution (`techName`,
  * `addOneToHand`) are carried through VERBATIM from the command the server offered. Exactly one
- * entry changes — the first `PurchaseTechnologyChoice` filed under `card` for `technologyId` with
- * `addOneToHand: false`, i.e. precisely the entry `cardFundedTechnologyChoiceIn` selected. A
- * command that carries no such entry comes back untouched rather than throwing (this file's
- * standing degrade-gracefully rule); the caller has already matched, so that is unreachable.
+ * entry changes — the first entry filed under `card` for which `locator` answers `true`, i.e.
+ * precisely the entry `cardFundedTechnologyChoiceIn` (or its M6b sibling) selected. A command that
+ * carries no such entry comes back untouched rather than throwing (this file's standing
+ * degrade-gracefully rule); the caller has already matched, so that is unreachable.
  */
 export function withResolutionPayment(
   cmd: PlayEventCard,
   card: EventCardId,
-  technologyId: string,
+  locator: ResolutionLocator,
   payment: PaymentWire,
 ): PlayEventCard {
+  const matches = typeof locator === 'string' ? technologyResolutionLocator(locator) : locator
   let substituted = false
   return {
     ...cmd,
     resolutions: cmd.resolutions.map((entry) => {
       if (substituted || entry.key !== card) return entry
-      const value = entry.value
-      if (value['@kind'] !== 'PurchaseTechnologyChoice') return entry
-      if (value.techName !== technologyId || value.addOneToHand) return entry
+      if (!matches(entry.value)) return entry
       substituted = true
-      return { key: entry.key, value: { ...value, payment } }
+      return { key: entry.key, value: { ...entry.value, payment } }
     }),
   }
+}
+
+// ── the CARD-FUNDED building/module purchase (Iteration 11, M6b, doc `.../iteration11/
+//    03-resolution-kinds/09-purchaseBuildingOrModule.md`) ────────────────────────────────────
+//
+// `matchCardFundedTechnologyPurchase`'s exact shape, one command over: Base Construction /
+// Brilliant Engineering reach the wire as `PlayEventCard` + `EventCardResolution.
+// PurchaseBuildingOrModuleChoice(upgrade, payment)`, never as `PurchaseBuildingOrModule` — a
+// DIFFERENT command, disjoint by `@type` from the plain purchase's `matchPurchaseBuildingOrModule`
+// above, so nothing here can select, or be selected by, that matcher's own path.
+//
+// **The discount is the server's, read the same way the technology one is: off the offered
+// resolution's own payment, never computed here.** Brilliant Engineering's `GrantsBuildingOrModule
+// (free: true)` needs no branch of its own — `free` is not read anywhere in this file, exactly as
+// `GrantsTechnology`'s own `free` flag is not (see this section's technology sibling, above): the
+// engine pre-fills the offered payment (full price, one short, or an EMPTY map when free), and
+// `live/cardFundedPurchase.ts`'s building/module sibling sums whatever that payment says.
+//
+// Identified by the wire `Upgrade` itself (`upgradeEquals`, above) rather than a bare string —
+// unlike `techName`, an `Upgrade` is already a small structural value with no name-collision
+// hazard to work around (a `BuildingDefId` is globally unique; a `ModuleDefId` is a composite
+// `{race, type}`), so there is no bare-id shape to generalize FROM the way `technologyId` was.
+
+/** The `PurchaseBuildingOrModuleChoice` a legal `PlayEventCard` carries for one specific upgrade,
+ *  plus the `EventCardId` it is filed under — `undefined` when this command is not a
+ *  `PlayEventCard`, or carries no such resolution for `upgrade`. Exported so the cost resolver, the
+ *  matcher and the submit all read the same one function, the exact `cardFundedTechnologyChoiceIn`
+ *  role one command over. Unlike that sibling, there is no `addOneToHand`-shaped flag to exclude on
+ *  — `PurchaseBuildingOrModuleChoice` carries only `{upgrade, payment}`. */
+export interface CardFundedBuildingOrModuleChoice {
+  card: EventCardId
+  choice: Extract<EventCardResolution, { '@kind': 'PurchaseBuildingOrModuleChoice' }>
+}
+
+export function cardFundedBuildingOrModuleChoiceIn(
+  cmd: Command,
+  upgrade: Upgrade,
+): CardFundedBuildingOrModuleChoice | undefined {
+  if (cmd['@type'] !== 'PlayEventCard') return undefined
+  for (const entry of cmd.resolutions ?? []) {
+    const value = entry.value
+    if (value['@kind'] !== 'PurchaseBuildingOrModuleChoice') continue
+    if (!upgradeEquals(value.upgrade, upgrade)) continue
+    return { card: entry.key, choice: value }
+  }
+  return undefined
+}
+
+/**
+ * Distinct `Upgrade`s a legal `PlayEventCard` is currently offering to fund — the card-funded
+ * Buildings/Modules page's ENTIRE source of truth, the exact `cardFundedTechnologiesFromLegal`
+ * shape one command over. `legal`'s own order, de-duplicated by `upgradeKey`.
+ */
+export function cardFundedBuildingOrModulesFromLegal(legal: readonly Command[]): Upgrade[] {
+  const seen = new Set<string>()
+  const upgrades: Upgrade[] = []
+  for (const c of legal) {
+    if (c['@type'] !== 'PlayEventCard') continue
+    for (const entry of c.resolutions ?? []) {
+      const value = entry.value
+      if (value['@kind'] !== 'PurchaseBuildingOrModuleChoice') continue
+      const key = upgradeKey(value.upgrade)
+      if (seen.has(key)) continue
+      seen.add(key)
+      upgrades.push(value.upgrade)
+    }
+  }
+  return upgrades
+}
+
+/**
+ * A parked-building/module release during a card-funded purchase → the legal `PlayEventCard`s
+ * whose resolutions buy that SPECIFIC upgrade. Structural selection only; `needsConfirm` is
+ * honestly `true` (`PlayEventCard` declares `editable: ['eventCardResolution']`) and the caller
+ * deliberately does NOT route it through `openConfirmFor` — the same documented deviation
+ * `matchCardFundedTechnologyPurchase` records.
+ *
+ * `>1` is reachable exactly as it is for that sibling: `PlayEventCard.cards` is a BATCH, so several
+ * distinct batches may each carry a resolution funding the same upgrade. The caller falls back to
+ * the shared chooser rather than picking one.
+ */
+export function matchCardFundedBuildingOrModulePurchase(
+  legal: readonly Command[],
+  gesture: { upgrade: Upgrade },
+): GestureMatch {
+  return match(legal.filter((c) => cardFundedBuildingOrModuleChoiceIn(c, gesture.upgrade) !== undefined))
 }
 
 // ── the one submit path ────────────────────────────────────────────────────────────────────
@@ -2250,5 +2388,190 @@ export function cloakWithdrawalDestinationCandidates(
   return legal.filter(
     (c): c is WithdrawCloakedUnit =>
       c['@type'] === 'WithdrawCloakedUnit' && c.destAreaIndex === areaIndex,
+  )
+}
+
+// ── Event card unit gifts: GainUnitsChoice (Iteration 11, M7 — doc ────────────────────────────
+//    `.../iteration11/03-resolution-kinds/01-gainUnits.md`) ──────────────────────────────────────
+//
+// Own import line, own section at the BOTTOM of this file, added ADDITIVELY per this file's
+// append-only rule while sibling milestones append their own matchers concurrently. No existing
+// import line or function above is touched.
+//
+// **Why one drag is the whole answer** (decision D4, verified against the engine for this
+// milestone): `EventCardResolution.GainUnitsChoice` is `(optionIndex, planet, areaIndex)` — ONE
+// planet, ONE area — `UnitGiftOption` bundles every unit/count a branch grants so they all land in
+// the same area atomically, and `LegalCommandGenerator.gainUnitsChoices` crosses every printed
+// option with every friendly-or-empty area of the galaxy before offering it. So each offered
+// candidate is already a complete, self-contained answer: one drag, one drop, one submit. There is
+// nothing to compose, and consequently no compose-then-confirm store anywhere in this milestone.
+//
+// **`optionIndex` is opaque and stays opaque.** It indexes the card definition's printed OR-branch
+// list; nothing here ever infers a unit type from it (`06-open-questions.md` Q2). What a branch
+// GRANTS is display data, resolved separately in `live/grantedUnits.ts` from the definition itself.
+
+/** The ui `CardId` a wire `EventCardId` is namespaced to — `projectView.ts` maps every projected
+ *  event card through the same function, so comparing a tray selection against a `legal` command's
+ *  resolution key needs no second, inverse table (and no chance of one drifting). */
+function uiCardIdOf(card: EventCardId): number {
+  return uiEventCardId(card)
+}
+
+/** The `GainUnitsChoice` a legal `PlayEventCard` carries for one specific (ui card, option,
+ *  destination), or `undefined`. The single structural predicate both `matchGainUnitsChoice` and
+ *  `grantedUnitOptionIndexesFromLegal` are written against, so the tile list and the drop can never
+ *  disagree about what counts as a match — the same one-predicate discipline
+ *  `cardFundedTechnologyChoiceIn` established one command over.
+ *
+ *  `planet` is compared in UI id space (`engineToUiPlanetId`), because that is what a map drop
+ *  reports; the wire value itself is never rewritten. */
+function gainUnitsChoiceIn(
+  cmd: Command,
+  gesture: { cardId: number; optionIndex: number; toUiPlanetId: string; toAreaIndex: number },
+): Extract<EventCardResolution, { '@kind': 'GainUnitsChoice' }> | undefined {
+  if (cmd['@type'] !== 'PlayEventCard') return undefined
+  for (const entry of cmd.resolutions ?? []) {
+    const value = entry.value
+    if (value['@kind'] !== 'GainUnitsChoice') continue
+    if (uiCardIdOf(entry.key) !== gesture.cardId) continue
+    if (value.optionIndex !== gesture.optionIndex) continue
+    if (value.areaIndex !== gesture.toAreaIndex) continue
+    if (engineToUiPlanetId(value.planet) !== gesture.toUiPlanetId) continue
+    return value
+  }
+  return undefined
+}
+
+/**
+ * A granted-unit tile's DOM→scene drop → the legal `PlayEventCard`s whose resolution places THAT
+ * printed option of THAT card in THAT area. Structural selection only — the whole command comes
+ * back by reference, so the caller submits exactly what the server offered.
+ *
+ * **Disjoint from `matchBuildUnitDrop` by `@type`, in both directions** (05-testing.md §2.6): both
+ * gestures put a unit in a planet area, and both are DOM→scene drops onto the same `AreaMarkers`
+ * targets, so the only thing separating them is that one selects `PlayEventCard` and the other
+ * `BuildUnit`. Neither can ever see the other's command, and a legal set holding both is the
+ * fixture that proves it.
+ *
+ * `>1` is reachable exactly as it is for `matchCardFundedTechnologyPurchase`: `PlayEventCard.cards`
+ * is a BATCH (Versatile Strategy can raise the per-turn execution limit above one), so two distinct
+ * batches may each carry a resolution for the same card/option/area. The caller defers to the
+ * shared chooser rather than picking a batch on the player's behalf.
+ *
+ * No legality is evaluated here and no limit is applied: an area that is not offered simply
+ * produces no candidate, because `gainUnitsChoices` already crossed out every area the player may
+ * not use.
+ */
+export function matchGainUnitsChoice(
+  legal: readonly Command[],
+  gesture: { cardId: number; optionIndex: number; toUiPlanetId: string; toAreaIndex: number },
+): GestureMatch {
+  return match(legal.filter((c) => gainUnitsChoiceIn(c, gesture) !== undefined))
+}
+
+/**
+ * The printed option indexes `legal` is currently offering a `GainUnitsChoice` for, for one ui
+ * `CardId` — `legal`'s own order, de-duplicated. This is the ENTIRE gate on whether a staging tile
+ * exists at all: a presence check over `legal`, never a frame field and never a card-definition
+ * read (the definition says what a branch LOOKS like, `legal` says whether it is on offer). The
+ * same `cardFundedTechnologiesFromLegal` idiom one command over.
+ */
+export function grantedUnitOptionIndexesFromLegal(
+  legal: readonly Command[],
+  cardId: number,
+): number[] {
+  const seen = new Set<number>()
+  const indexes: number[] = []
+  for (const c of legal) {
+    if (c['@type'] !== 'PlayEventCard') continue
+    for (const entry of c.resolutions ?? []) {
+      const value = entry.value
+      if (value['@kind'] !== 'GainUnitsChoice') continue
+      if (uiCardIdOf(entry.key) !== cardId) continue
+      if (seen.has(value.optionIndex)) continue
+      seen.add(value.optionIndex)
+      indexes.push(value.optionIndex)
+    }
+  }
+  return indexes
+}
+
+// ── Regrouping Step 8: playing an Event card from the board (Iteration 11, M3/M4, doc
+//    `.../iteration11/01-architecture.md` §4.2) ─────────────────────────────────────────────────
+//
+// APPEND-ONLY section — its own import line is at the top of this file's import block, added
+// additively; nothing above this line is touched (this file's standing extension convention,
+// iteration6 doc 05 §1.1).
+//
+// Three commands are in scope and they get three matchers. All three SELECT from `legal` — none
+// constructs a card list, a resolution, or a batch. `PlayEventCard`/`ResolveDrawnEventCard` both
+// carry `editable: ['eventCardResolution']`, so `needsConfirm` comes back honestly `true`; the
+// caller (`liveGestures.submitEventCardOption`) deliberately does NOT route them through
+// `openConfirmFor`, for the two reasons `01-architecture.md` §4.4 records — the mailbox path's
+// `candidates` is `undefined` for `PlayEventCard` (`src/console/ConfirmSend.tsx:35-39`), which
+// would degrade every sub-form to blind manual entry, and it opens the console panel, the redirect
+// this iteration exists to remove.
+//
+// **`resolvedCardsOf` is the ONLY place either command's card list is read** (`sc-console/core`'s
+// `resolutionEditor.ts:394-398`). `PlayEventCard` is `groupBy: ['cards']`, `ResolveDrawnEventCard`
+// is `groupBy: ['card']` — SINGULAR — and a hand-rolled `cmd.cards ?? [cmd.card]` is exactly how
+// the two drift apart. There is not one in this section.
+//
+// **Disjointness is a real hazard here, not a formality.** After rulesEngine `cf028d6` the same
+// `EventCardId` can be on offer under BOTH `@type`s at once (played from hand, or finishing an
+// Accelerated Progress draw), and those are two different offers that must not merge. Each matcher
+// filters on its own `@type` FIRST, and `commandBridge.test.ts` puts both commands in one legal set
+// and asserts each matcher sees only its own (05-testing.md §2.6's third pair).
+
+/** The Event cards a resolution-bearing command addresses, whichever of the two wire shapes it is.
+ *  A thin, typed wrapper over `sc-console/core`'s `resolvedCardsOf` so this file's own call sites
+ *  share one cast site rather than three. */
+function eventCardsAddressedBy(cmd: Command): readonly EventCardId[] {
+  return resolvedCardsOf(cmd as unknown as ResolutionBearingCommand)
+}
+
+/** Every legal `PlayEventCard` whose own `cards` group names `cardId` — the options row's source
+ *  for a card selected in the tray. `>1` is reachable via the batch shape (`PlayEventCard.cards`
+ *  is a `PVector<EventCardId>`; Versatile Strategy raises the per-turn execution limit to 2), so
+ *  this deliberately does not narrow to "exactly one". */
+export function matchPlayEventCard(
+  legal: readonly Command[],
+  gesture: { cardId: EventCardId },
+): GestureMatch {
+  return match(
+    legal.filter(
+      (c): c is PlayEventCard =>
+        c['@type'] === 'PlayEventCard' && eventCardsAddressedBy(c).includes(gesture.cardId),
+    ),
+  )
+}
+
+/** The legal `DeclineEventCards`, if the engine is still waiting on this seat's decision.
+ *
+ *  **This matcher exists for the R7 VERIFICATION test and for nothing else.** `DeclineEventCards`
+ *  has no board target, so the Commands bar is its one correct surface and it already reaches it
+ *  unaided (`commandsArea.ts:107` `'prompted'`, prompted at `RegroupingFrame`/`PLAY_EVENT_CARDS`,
+ *  `:307-311`). **No tray or options-row affordance may submit it** — a second Decline surface is
+ *  the `UseIndustrialStrategy` defect for the third time in this repo's history
+ *  (`12-live-map.md:736-753`) and the `DeclineBasePlacement` decision for the second
+ *  (`14-setup-phase.md:434-446`). See README D2. */
+export function matchDeclineEventCards(legal: readonly Command[]): GestureMatch {
+  return match(legal.filter((c) => c['@type'] === 'DeclineEventCards'))
+}
+
+/** The legal `ResolveDrawnEventCard` naming `cardId` — Accelerated Progress's second half
+ *  (rulesEngine `cf028d6`). At most one is ever offered: `EventCardTurnQuery
+ *  .pendingRecursiveResolution` names exactly one card, and `legalResolveDrawnEventCard` generates
+ *  only while it does. Its card list is read through `resolvedCardsOf` like its sibling's — the
+ *  `groupBy: ['card']` singular shape is never special-cased here. */
+export function matchResolveDrawnEventCard(
+  legal: readonly Command[],
+  gesture: { cardId: EventCardId },
+): GestureMatch {
+  return match(
+    legal.filter(
+      (c) =>
+        c['@type'] === 'ResolveDrawnEventCard' && eventCardsAddressedBy(c).includes(gesture.cardId),
+    ),
   )
 }

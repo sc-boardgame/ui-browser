@@ -1536,8 +1536,26 @@ exists so the player no longer has to reach for (README §5, decision 5).
 
 #### Not built here
 
-The auto-open, and the `addOneToHand` variant — both recorded in
-[`10-known-limitations.md`](./10-known-limitations.md) with what still depends on the console.
+**The auto-open — CLOSED, iteration 11 M5.** A player who selects Technological Advance/
+Breakthrough in the event-card tray (`hud/event/EventCardTray.tsx`, iteration 11 doc 01 §5) gets a
+`{kind:'handoff', target:'overlayTechnology'}` plan from `eventCardPlay.ts`, and the options row's
+one button (`live/hud/EventCardOptionsRow.tsx`) opens this overlay — without widening
+`overlayPageForFrame`, exactly as `10-known-limitations.md:613-620` anticipated a fix might. The
+button posts through a small `state/`-bridge counter (`uiStore.buildOverlayOpenRequest`), because
+the button itself lives in `live/hud/**`, which may never import this file's `buildStore`
+directly; `hud/build/BuildOverlay.tsx`'s own effect turns the request into the exact `openOverlay()`
+call the manual "Build" button already makes. **It cannot fire for a player who never selected the
+card** — the property the deferred auto-open could not have guaranteed. `10-known-limitations.md`'s
+row for this gap is now closed and dated (iteration 11 doc 04 §2 M5).
+
+The `addOneToHand` variant is still open, deferred to iteration 11's own M8 (recorded in
+[`10-known-limitations.md`](./10-known-limitations.md), re-dated rather than left implying
+coverage) — a player who wants it still uses the console's `ResolutionEditor`.
+
+Full account of the tray/classifier/options-row machinery this handoff is reached from — including
+why `liveGestures.ts` itself could not have opened this overlay, and the sibling `overlayUpgrades`
+handoff §13.29 below reuses the same bridge for — is in
+[`16-event-cards.md`](./16-event-cards.md) §16.5.
 
 ### 13.20 Iteration 6, Stream J2 — the three-panel re-tile: Resources narrower, Staging shorter/left, Inventory wider
 
@@ -2833,6 +2851,81 @@ from `sampleWireView`, unit defs carry `assist` and a plain `supportValue`.
 `projectView.test.ts`'s two dual-shape transition blocks flip direction — the fixture is the NEW
 shape now, so the helper reshapes back to the OLD one; `unitOwner`'s both-ways read stays pinned,
 because a server on an older engine still sends the legacy payload.
+
+### 13.29 Iteration 11, M6b — the card-funded building/module purchase (§13.19's structural twin)
+
+**One `EventCardResolution` kind lifted off the console onto the board a second time.** Base
+Construction (`GrantsBuildingOrModule(false)`, *"at a discount of 1 resource"*) and Brilliant
+Engineering (`GrantsBuildingOrModule(true)`, *"one free building or module"*) reuse §13.12's
+Buildings/Modules page whole — the same `PurchaseTile`, the same Staging area, the same
+worker-staging payment, the same drag-out-to-submit release. What differs is entirely underneath,
+in exactly the shape §13.19 already established one command over:
+
+| | Plain purchase (§13.12) | Card-funded (this section) |
+|---|---|---|
+| Command | `PurchaseBuildingOrModule` | `PlayEventCard` |
+| Where the payment lives | top-level `payment` | inside `resolutions[].value.payment` |
+| `editable` aspect | `['payment']` | `['eventCardResolution']` |
+| Discount | `useSpecialDiscount` flag exists | real, and **implicit — no flag on the wire** |
+| Ends | the Build order | the Event-card play |
+
+**§13.19's whole discount rule holds verbatim, and is not restated here as a review note.** There is
+no subtraction anywhere in the diff: `LegalCommandGenerator.canonicalDiscountedPayment` pre-fills
+the offered resolution's payment (full price, one short, or an EMPTY map when `free`), and
+`live/cardFundedPurchase.ts`'s building/module sibling sums whatever that payment says. Brilliant
+Engineering's `free: true` needs no branch at all — its empty offered payment sums to `{0, 0}`, and
+the Staging area's own requested/hovered readouts show that zero rather than the catalog's non-zero
+printed cost (the ONE genuine extension over §13.19's own scope, below).
+
+**Selecting, one level deeper, over a structural value instead of a bare name.** §13.19's
+`withResolutionPayment` generalization (M6a, its own commit — *"take a resolution locator instead of
+a bare `technologyId`, with every pre-existing test passing unmodified"*) is what this section
+actually needed: `commandBridge.upgradeEquals(a, b)` compares two wire `Upgrade`s structurally (a
+`Building` by its id, a `Module` by its composite `{race, type}`), and
+`cardFundedBuildingOrModuleChoiceIn`/`matchCardFundedBuildingOrModulePurchase` are
+`cardFundedTechnologyChoiceIn`/`matchCardFundedTechnologyPurchase` copied onto it. Disjoint from
+`matchPurchaseBuildingOrModule` by command `@type`, in both directions, pinned the same way.
+
+**The fork lives at drag-start, exactly where §13.19 put it.** `placementDrag.ts`'s
+`buildingOrModuleFunding` is `technologyFunding`'s twin: it asks `legal`
+(`cardFundedBuildingOrModuleOnOffer`) which of the two commands a drag of this upgrade means, and
+records the answer — plus the price captured from the SAME read — on the widened
+`PlacementDrag.funding` field the `'building'`/`'module'` variants now carry alongside `'technology'`.
+`'order'` stays the default, so every pre-existing drag is byte-identical.
+
+**The page, and why it is not an `OverlayPage`, restated for the same reason.** `PLAY_EVENT_CARDS`
+carries no roster naming who holds a granting card, so `CardFundedBuildingOrModulePage` is selected
+from `legal` (`useCardFundedBuildingOrModulesOnOffer`), rendered only where the derivation produced
+no page (`page === null`) — pinned by a test seeding a real Build order and a card-funded offer at
+once. One wrinkle §13.19 never had to resolve: the technology and buildings/modules card-funded
+pages are two full-takeovers of the SAME modal slot, and a maintainer's ruling could in principle
+offer both at once (two different Event cards, each granting something). `cardFundedUpgradesPage`
+is additionally gated on `!cardFundedPage` — the technology page wins the tie, arbitrarily but
+harmlessly, since neither card's own playability is affected by which one this one overlay slot
+happens to be showing.
+
+**The one genuine extension beyond §13.19's own scope.** §13.19 never fed the card-funded
+technology price back into the Staging area's own cost readouts for a PARKED item — a staged
+technology already had its own offered-price map wired in from M13. Buildings/modules had no such
+wiring at all (`buildingCost`/`moduleCost` always read the catalog), so without an equivalent
+addition here, Brilliant Engineering's parked tile would have shown its full catalog price while
+sitting in the cart — a false, non-zero number for something the server is genuinely giving away
+free, exactly the "a false cost reads as fact" defect class §13.28.4 exists to prevent. `buildCost.
+itemCost`/`totalCost` gain two more trailing optional parameters, `cardFundedBuildings`/
+`cardFundedModules` (`live/cardFundedPurchase.ts`'s `cardFundedBuildingOrModulePriceMaps`, fed
+through `liveReact.useBuildingOrModuleCosts()`), consulted FIRST for `'building'`/`'module'` — the
+`technologies` override's exact shape, kept as two maps rather than one merged one because
+`buildingCost`/`moduleCost` are themselves two catalog maps with no shared key space.
+
+`openConfirmFor` is skipped here for the same reason as §13.19: `PlayEventCard` carries
+`editable: ['eventCardResolution']`, and the resource modal already IS this gesture's payment
+editor.
+
+**Reached from the tray the same way Technological Advance is.** `eventCardPlay.ts`'s `handoffFor`
+gains a `GrantsBuildingOrModule → 'overlayUpgrades'` row alongside its pre-existing
+`GrantsTechnology → 'overlayTechnology'` one, and `EventCardOptionsRow.tsx`'s handoff button opens
+the SAME overlay through the SAME `uiStore.buildOverlayOpenRequest` bridge — opening the overlay is
+page-agnostic, so there is no second `open*Overlay` function anywhere in the diff.
 
 ---
 

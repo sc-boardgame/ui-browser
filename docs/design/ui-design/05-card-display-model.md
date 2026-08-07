@@ -4,7 +4,8 @@
 ## 5. The card display model
 
 One component owns preview, hover-enlarge, and on-demand loading for **every** card anywhere in the
-app — the hand, event cards in play, and the discard pile all reuse it.
+app — the hand, event cards in play, the discard pile, and (Iteration 11) the event-card tray all
+reuse it.
 
 **Iteration 2 — larger playfield cards**: in-play and draw/discard cards were bumped ~25% wider,
 centralized in `src/hud/common/cardSizes.ts` (`CARD_W_INPLAY = 72` for `EventCardsInPlay`,
@@ -138,6 +139,35 @@ card) at rest, plus one card width so the outermost cards' halves aren't clipped
 taking no `step`/hover-state input, per the D2 fix above. There is no `translateYRest`/protrusion/
 arc-droop math anymore — the hand renders inline in normal flex flow, not as a floating/clipped
 overlay, so none of that is needed.
+
+### The event-card tray — a fourth `<Card forceEnlarged>` consumer (Iteration 11)
+
+`src/hud/event/EventCardTray.tsx` is the fourth consumer of the click-to-select-and-persist
+mechanism the hand established: `<Card forceEnlarged={selectedCardId === id}>`, the exact prop
+`CardHand.tsx` drives, reused with **zero** second implementation. Selecting a card in the tray
+toggles it enlarged (selecting the already-selected card deselects it, the same "click again to
+close" gesture `CardHand.tsx`'s `clickCard` uses); clicking away — outside the tray's own container
+*and* outside the portaled `.hud-card-enlarged` overlay — clears the selection, a verbatim copy of
+`CardHand.tsx`'s own click-away effect.
+
+**The tray's selection is deliberately its own store, `src/live/hud/eventCardPlayStore.ts`'s
+`selectedCardId`, never `uiStore.selectedCardId`.** That field belongs to the combat hand, for an
+unrelated decision (which combat-hand card is enlarged); sharing it would mean selecting a card in
+one surface silently deselects whatever was selected in the other. Two independent surfaces get two
+independent selection cursors, each read by exactly the surface that owns it —
+`EventCardTray.test.tsx` pins the independence with its own named test ("the tray's selection is
+independent of `uiStore.selectedCardId`"). This is the same shape the hand and the tray each already
+have with `enlargedCardId` (the shared *hover* slot, `<Card>`'s own field) — a third, `forceEnlarged`-
+driven cursor that neither surface's click path ever touches.
+
+Cards in the tray render at `CARD_W_EVENT_TRAY = 150` (`src/hud/common/cardSizes.ts`), a new sibling
+of `CARD_W_INPLAY`/`CARD_W_DRAW_DISCARD` — deliberately larger than either, and larger than the
+hand's own compact rest width, because the tray is meant to be read side-by-side (the maintainer's
+"prominently... in the centre of the screen"), not skimmed as a thin sliver. `cardSizes.test.ts`
+pins that at least four cards fit side by side, with margin to spare, at a conservative 16:9 desktop
+width — the row's own width budget enforces that constraint, not the constant alone. Full account of
+why the *component*, though not its store, lives at `src/hud/event/` rather than `src/live/hud/`:
+[`16-event-cards.md`](./16-event-cards.md) §16.2.1.
 
 ### The shared pop layer (`src/hud/common/PopLayer.tsx` / `popLayerContext.ts`)
 

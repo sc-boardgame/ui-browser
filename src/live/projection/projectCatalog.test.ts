@@ -966,3 +966,21 @@ describe('projectCatalog — startingForces (doc 01 §4 Gap 3 / §3.5)', () => {
     expect(mockCatalog.startingForces).toBeUndefined()
   })
 })
+
+// ── [Iteration 11, M3] `wireEventCardId` — the inverse of `uiEventCardId` ─────────────────────
+// APPEND-ONLY section with its own import; nothing above this line is touched.
+import { wireEventCardId } from './projectCatalog'
+
+describe('wireEventCardId (iteration 11, M3) — the ui CardId → engine EventCardId inverse', () => {
+  it('round-trips every event card in the served catalog', () => {
+    for (const ev of catalog.raw.eventCards) {
+      expect(wireEventCardId(uiEventCardId(ev.id))).toBe(ev.id)
+    }
+  })
+
+  it('is `undefined` for a ui CardId outside the event-card namespace, so the two can never be confused', () => {
+    for (const wire of catalog.raw.cards) expect(wireEventCardId(wire.id)).toBeUndefined()
+    expect(wireEventCardId(EVENT_CARD_ID_OFFSET - 1)).toBeUndefined()
+    expect(wireEventCardId(EVENT_CARD_ID_OFFSET)).toBe(0)
+  })
+})

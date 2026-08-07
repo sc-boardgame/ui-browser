@@ -33,6 +33,21 @@
  * `Catalog.buildings`/`Catalog.modules` maps already threaded down) — the SAME "capture once at
  * start, don't re-derive at release" convention `worker`/`transport`'s own `cost` field already
  * uses, for the same reason (see this union's pre-existing header note on `worker`/`transport`).
+ *
+ * [Iteration 11, M6b — doc `.../iteration11/03-resolution-kinds/09-purchaseBuildingOrModule.md`]
+ * `'building'`/`'module'` each gained a `funding?: 'order' | 'eventCard'` field, the exact fork
+ * `'technology'` already carries (below) — Base Construction/Brilliant Engineering park the
+ * identical cart item but submit a `PlayEventCard` + `PurchaseBuildingOrModuleChoice` instead of a
+ * plain `PurchaseBuildingOrModule`. Decided at drag-start by a `legal` presence check
+ * (`live/cardFundedPurchase.ts`'s `cardFundedBuildingOrModuleOnOffer`), never a rule.
+ *
+ * [Iteration 11, M7 — docs `.../iteration11/03-resolution-kinds/01-gainUnits.md`] `PlacementDrag`
+ * gained `'grantedUnit'`, the FIRST member that is not a build-cart item at all: an Event card's
+ * unit gift (Scouting Party / Air Support / Reinforcements / Flagship / Invasion Preparation),
+ * staged by `hud/event/EventCardStaging.tsx` and dragged onto a planet area. It is modelled on the
+ * `'technology'` variant — the closest existing member, because that one too resolves to a
+ * `PlayEventCard` selected from `legal` at drag-start — but drops BOTH of that variant's
+ * cart-shaped fields; see the variant's own doc comment for why.
  */
 import { create } from 'zustand'
 import type { Race, ResourceCost } from '../engine/types'
@@ -44,10 +59,17 @@ import type { Race, ResourceCost } from '../engine/types'
  *  the wire type directly. */
 export type ModuleType = 'SUPPLY' | 'AIR_SUPPORT' | 'RESEARCH_AND_DEVELOPMENT'
 
-/** Mirrors `hud/build/buildComposition.ts`'s `PlacedItemKind` — kept in sync manually, the same
- *  convention `state/uiStore.ts`'s `DragKind` mirror already uses, since `state/**` stays free of
- *  a `hud/**` import (this file must be readable from `scene/**` too, and there is no established
- *  `hud ↔ scene` edge — see this module's own header). */
+/** The `PlacementDrag` union's discriminants. The first seven mirror
+ *  `hud/build/buildComposition.ts`'s `PlacedItemKind` — kept in sync manually, the same convention
+ *  `state/uiStore.ts`'s `DragKind` mirror already uses, since `state/**` stays free of a `hud/**`
+ *  import (this file must be readable from `scene/**` too, and there is no established
+ *  `hud ↔ scene` edge — see this module's own header).
+ *
+ *  `'grantedUnit'` (Iteration 11, M7) deliberately has NO `PlacedItemKind` counterpart and must
+ *  never gain one: an Event card's unit gift is not a cart purchase, it is a `legal`-derived READ
+ *  (see the variant's own doc comment). This list is therefore a SUPERSET of `PlacedItemKind`, not
+ *  a mirror of it — stated here so a future reader doesn't "restore" the correspondence by adding
+ *  a cart kind that has no cart. */
 export type PlacementDragKind =
   | 'unit'
   | 'worker'
@@ -56,6 +78,7 @@ export type PlacementDragKind =
   | 'module'
   | 'base'
   | 'technology'
+  | 'grantedUnit'
 
 /**
  * The parking-cart item currently in flight over the map. A discriminated union on `kind`
@@ -108,8 +131,22 @@ export type PlacementDrag =
       buildingDefId: string
       label: string
       origin: { x: number; y: number }
-      /** Captured at drag-start from `Catalog.buildings` — see this union's own header. */
+      /** Captured at drag-start from `Catalog.buildings` — see this union's own header.
+       *
+       *  [Iteration 11, M6b] For `funding: 'eventCard'` this is instead the price the SERVER is
+       *  offering for a card-funded purchase of this exact upgrade (`live/cardFundedPurchase.ts`'s
+       *  `offeredCardFundedBuildingOrModulePrice`) — which may legitimately be below the printed
+       *  cost, or genuinely zero (Brilliant Engineering). Same "capture once at start" convention
+       *  as `'technology'`'s own `cost` field, for the same reason. */
       cost: ResourceCost
+      /** [Iteration 11, M6b, doc `.../iteration11/03-resolution-kinds/09-purchaseBuildingOrModule.md`]
+       *  WHICH command this release submits — `'technology'`'s own `funding` fork, one command
+       *  over. `'order'` (default, and the value whenever absent) is `PurchaseBuildingOrModule`,
+       *  byte-identical to every drag before this field existed; `'eventCard'` is a `PlayEventCard`
+       *  carrying a `PurchaseBuildingOrModuleChoice`, funded by Base Construction/Brilliant
+       *  Engineering. Decided at drag-START by a presence check over `legal`
+       *  (`cardFundedBuildingOrModuleOnOffer`), read back at release to pick the submit. */
+      funding?: 'order' | 'eventCard'
     }
   | {
       kind: 'module'
@@ -119,8 +156,11 @@ export type PlacementDrag =
       moduleDefId: { race: Race; type: ModuleType }
       label: string
       origin: { x: number; y: number }
-      /** Captured at drag-start from `Catalog.modules`. */
+      /** Captured at drag-start from `Catalog.modules`. [Iteration 11, M6b] Same card-funded
+       *  override as `'building'`'s own `cost` field, above — see that field's doc comment. */
       cost: ResourceCost
+      /** [Iteration 11, M6b] `'building'`'s own `funding` fork, verbatim. */
+      funding?: 'order' | 'eventCard'
     }
   | {
       kind: 'base'
@@ -162,6 +202,41 @@ export type PlacementDrag =
        * phase, frame or rule test — and read back at release to pick the submit.
        */
       funding?: 'order' | 'eventCard'
+    }
+  | {
+      /**
+       * [Iteration 11, M7 — doc `03-resolution-kinds/01-gainUnits.md`] One printed OR-branch of an
+       * Event card's unit gift, in flight from `hud/event/EventCardStaging.tsx` toward a planet
+       * area. Modelled on `'technology'` above (the closest existing member: it too resolves to a
+       * `PlayEventCard` selected from `legal` at drag-start), minus BOTH of that variant's
+       * cart-shaped fields:
+       *  - **no `cost`** — a grant is not paid for. `GainUnitsChoice` carries no `payment` at all
+       *    (`EventCardResolution.java:28` is `(optionIndex, planet, areaIndex)`), so there is
+       *    nothing to capture at drag-start and nothing to compose at release.
+       *  - **no `placedItemId`** — there is no `buildStore` cart entry behind this tile. The tile is
+       *    a `legal`-derived READ, so a rejected submit has nothing to restore; it simply keeps
+       *    rendering, because `legal` still offers it. See `releaseGrantedUnitPlacement`.
+       */
+      kind: 'grantedUnit'
+      /** The UI `CardId` (`uiEventCardId(wireEventCardId)`, i.e. `EVENT_CARD_ID_OFFSET + id`) whose
+       *  resolution this drag will submit — the same id the tray's selection is keyed on. Carried
+       *  as a plain `number` so `state/**` needs no `engine/types` brand import beyond the ones it
+       *  already has. */
+      cardId: number
+      /** Which printed `UnitGiftOption` branch — the opaque integer `GainUnitsChoice.optionIndex`
+       *  carries VERBATIM. Never interpreted as a unit type (`06-open-questions.md` Q2): the units
+       *  below come from the card definition, keyed by this same index, never guessed from it. */
+      optionIndex: number
+      /** The branch's printed label, as `sc-console/core`'s own `resolutionModelsFor` computed it
+       *  (`"2× Marine + 1× Siege Tank"`) — captured at drag-start with everything else. */
+      label: string
+      /** The WIRE unit ids this branch grants, in printed order, resolved once at drag-start from
+       *  the card definition (`EventCardDefJson.effects[].options[].units[]` — the same field
+       *  `core`'s `unitGiftLabel` reads). Drives the in-flight ghost
+       *  (`scene/map/BuildPlacementLayer.tsx`) and nothing else; EMPTY when the definition is
+       *  unreachable, in which case no ghost renders rather than a guessed one. */
+      unitDefIds: readonly string[]
+      origin: { x: number; y: number }
     }
 
 /** One provisionally-placed unit: dropped on a legal area, its `BuildUnit` submitted, outcome not

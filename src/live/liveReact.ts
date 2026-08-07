@@ -31,10 +31,12 @@ import {
 import { technologyCostMap, technologyOffersFromLegal } from './technologyCost'
 import type { TechnologyOffer } from './technologyCost'
 import {
+  cardFundedBuildingOrModuleOffersFromLegal,
+  cardFundedBuildingOrModulePriceMaps,
   cardFundedTechnologyOffersFromLegal,
   cardFundedTechnologyPriceMap,
 } from './cardFundedPurchase'
-import type { CardFundedTechnologyOffer } from './cardFundedPurchase'
+import type { CardFundedBuildingOrModuleOffer, CardFundedTechnologyOffer } from './cardFundedPurchase'
 import { useGameStore } from '../state/gameStore'
 import { wireRaceToUiRace } from './projection/projectCatalog'
 import {
@@ -55,6 +57,19 @@ import { commandsAreaEntries, promptedCommandTypes, type CommandsAreaEntries } f
 import { setupFrameInfo, type SetupFrameInfo } from './setupFrameFlow'
 import { liveAcceptsSetupBaseDrop } from './liveGestures'
 import { useSetupPlacementStore } from '../state/setupPlacementStore'
+
+// [Iteration 11, doc `.../iteration11/04-milestones.md` §2 M2] Own import, own section at the
+// bottom of this file (see the section header below) — added ADDITIVELY per this file's
+// append-only rule; no existing import line touched.
+import type { CardId } from '../engine/types'
+
+// [Iteration 11, M3 — doc `.../iteration11/04-milestones.md` §2 M3] Own import block, own section
+// at the BOTTOM of this file — added ADDITIVELY per this file's append-only rule while a sibling
+// milestone edits this file concurrently; no existing import line touched.
+import { liveLabelCtx } from './liveGestures'
+import { eventCardPlayPlan, type EventCardPlayPlan } from './eventCardPlay'
+import { useEventCardPlayStore } from './hud/eventCardPlayStore'
+import { wireEventCardId } from './projection/projectCatalog'
 
 // [Iteration 7, Stream C, doc 05 §3/§4/§5] Own import block, own section at the bottom of this
 // file — added ADDITIVELY per this file's append-only rule while Streams A/B edit concurrently.
@@ -255,6 +270,24 @@ export function useModulesOnOffer(): { race: Race; type: ModuleType }[] {
   return purchasableModulesFromLegal(legal).map((o) => ({ race: wireRaceToUiRace(o.race), type: o.type }))
 }
 
+/**
+ * [Iteration 11, M6b — doc `.../iteration11/03-resolution-kinds/09-purchaseBuildingOrModule.md`]
+ * The card-funded Buildings/Modules page's tile list and price column: every upgrade a legal
+ * `PlayEventCard` is currently offering to fund, with the price read off that same offer's own
+ * resolution payment — `useCardFundedTechnologiesOnOffer`'s exact shape and gating, one command
+ * over. `[]` in mock mode.
+ */
+export function useCardFundedBuildingOrModulesOnOffer(): CardFundedBuildingOrModuleOffer[] {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  const index = useLiveStore((s) => s.index)
+  const cards = useGameStore((s) => s.localPlayer.resourceCards)
+  return useMemo(
+    () => (!live || !legal || !index ? [] : cardFundedBuildingOrModuleOffersFromLegal(legal, cards, index)),
+    [live, legal, index, cards],
+  )
+}
+
 // ── Strategy page (Iteration 6, Stream I-a, doc `.../iteration6/11-strategy-payment.md` §2–§4) ──
 
 /**
@@ -352,6 +385,24 @@ export function useTechnologyCosts(): Readonly<Record<string, ResourceCost>> {
     () => ({ ...cardFundedTechnologyPriceMap(cardFunded), ...technologyCostMap(offers) }),
     [offers, cardFunded],
   )
+}
+
+/**
+ * [Iteration 11, M6b] `useTechnologyCosts`'s sibling for the card-funded Buildings/Modules page:
+ * `hud/build/buildCost.ts`'s `itemCost`/`totalCost` take these two maps so a PARKED `'building'`/
+ * `'module'` item prices from the offered card-funded payment (which may be discounted, or
+ * genuinely free) rather than the flat catalog cost — the same reason `useTechnologyCosts` exists,
+ * one command over. Unlike that sibling there is no PLAIN-purchase offered-cost map to merge with:
+ * the ordinary `PurchaseBuildingOrModule` path has never priced itself off an offered command
+ * (`buildingCost`/`moduleCost` always read the catalog directly), so these maps are exactly the
+ * card-funded contribution, with no precedence question to resolve. `{}` in mock mode.
+ */
+export function useBuildingOrModuleCosts(): {
+  buildings: Readonly<Record<string, ResourceCost>>
+  modules: Readonly<Record<string, ResourceCost>>
+} {
+  const cardFunded = useCardFundedBuildingOrModulesOnOffer()
+  return useMemo(() => cardFundedBuildingOrModulePriceMaps(cardFunded), [cardFunded])
 }
 
 /** Whether the Technology page's Next-step button may be clicked right now — the
@@ -967,4 +1018,181 @@ export function useCombatUnitDraggable(unitId: string): boolean {
   useLiveLegalSeq()
   if (!live) return canDragUnit(combat, unitId)
   return combatAcceptsUnitDrag(unitId)
+}
+
+// ── Event card tray (Iteration 11, doc `.../iteration11/04-milestones.md` §2 M2) ─────────────
+// APPEND-ONLY section — this hook and its own import above are this milestone's sole addition to
+// this file; do not edit a neighbouring hook or reorder an existing import to make room for it.
+
+/** `hud/event/EventCardTray.tsx`'s plain, `sc-console/core`-FREE read (`01-architecture.md` §2.4's
+ *  own requirement for a `hud/**`-resident consumer, extended here from `EventCardStaging.tsx` to
+ *  this component — see `eventCardPlayStore.ts`'s header CORRECTION for why the component, unlike
+ *  this hook, moved out of `live/hud/`). */
+export interface EventCardHand {
+  /** The M1 projection field `eventCardsInHand` — DISPLAY ONLY (never a legality signal; see that
+   *  field's own doc comment in `engine/types.ts`), unconditionally empty outside live mode. */
+  cards: readonly CardId[]
+  /** The M1 projection field `pendingEventCardResolution` — same DISPLAY-ONLY contract as above.
+   *  Unused by M2 (no consumer yet; M4 renders it) but threaded through now so M4 needs no new
+   *  hook. */
+  pending: CardId | null
+  /**
+   * Whether Regrouping's `PLAY_EVENT_CARDS` step is open right now — a WIRE-VIEW read
+   * (`topFrame`), deliberately never a `legal` read: M2 is "display + selection only," gating no
+   * clickability on `legal` at all (that is M3's job, once the classifier exists). This mirrors
+   * `promptedCommandTypes`'s own `RegroupingFrame`/`PLAY_EVENT_CARDS` check
+   * (`commandsArea.ts:307-311`) for the SAME reason that check gives for `DeclineEventCards`: the
+   * step is open for every seat simultaneously, with no roster naming who owes a decision
+   * (`hud/build/BuildingModal.tsx`'s own header: *"the Regrouping step that offers this
+   * (PLAY_EVENT_CARDS) is open for every player every round whether or not anyone holds a
+   * card"*) — so the wire view alone can answer "is the step open," while "does THIS seat have
+   * anything to do" is answered honestly by `cards`/`pending` above being empty/null, never by
+   * gating `phaseOpen` itself on a per-seat legal read.
+   */
+  phaseOpen: boolean
+}
+
+const EMPTY_EVENT_CARDS_IN_HAND: readonly CardId[] = []
+const EMPTY_EVENT_CARD_HAND: EventCardHand = {
+  cards: EMPTY_EVENT_CARDS_IN_HAND,
+  pending: null,
+  phaseOpen: false,
+}
+
+export function useEventCardHand(): EventCardHand {
+  const live = useIsLiveMode()
+  const cards = useGameStore((s) => s.localPlayer.eventCardsInHand ?? EMPTY_EVENT_CARDS_IN_HAND)
+  const pending = useGameStore((s) => s.localPlayer.pendingEventCardResolution ?? null)
+  const wireView = useLiveStore((s) => s.wireView)
+  if (!live) return EMPTY_EVENT_CARD_HAND
+  const top = wireView ? topFrame(wireView) : undefined
+  const phaseOpen = top !== undefined && top['@kind'] === 'RegroupingFrame' && top.step === 'PLAY_EVENT_CARDS'
+  return { cards, pending, phaseOpen }
+}
+
+// ── Event card options row (Iteration 11, M3, doc `.../iteration11/04-milestones.md` §2 M3) ──
+// APPEND-ONLY section — this hook and its own import block above are M3's sole addition to this
+// file; do not edit a neighbouring hook or reorder an existing import to make room for it.
+
+/** `live/hud/EventCardOptionsRow.tsx`'s whole input. Unlike `useEventCardHand` (which feeds a
+ *  `hud/**` component and is therefore `sc-console/core`-FREE by necessity), this shape carries
+ *  real `Command`s: its consumer lives in `src/live/hud/`, where importing `sc-console/core` is
+ *  legal — the same reason `CommandsArea.tsx` may (`01-architecture.md` §2.1/§8). */
+export interface EventCardPlayOptions {
+  /** Whether the options row renders at all: live mode, the step open, a card selected, and that
+   *  card still in this seat's hand (or the pending drawn card). */
+  visible: boolean
+  /** The plan for the selected card — `null` exactly when `visible` is `false`. */
+  plan: EventCardPlayPlan | null
+}
+
+const EMPTY_EVENT_CARD_PLAY_OPTIONS: EventCardPlayOptions = { visible: false, plan: null }
+
+/**
+ * The R4a/R4b plan for whichever card the tray currently has selected.
+ *
+ * All the deciding lives in the pure `eventCardPlay.ts`; this hook only supplies its four inputs
+ * and the re-render trigger. Two of those inputs deserve a note:
+ *
+ *  - **which `@type` to classify against.** While the engine has parked a drawn card at
+ *    `DrawnForImmediateExecution(me)`, the ONLY legal continuation is `ResolveDrawnEventCard`
+ *    naming that exact card (`EventCardLocation.java:33-42`), and an ordinary `PlayEventCard` is
+ *    refused outright (`Rejection.RecursiveEventCardResolutionMustBeResolvedFirst`). So a
+ *    selection ON the pending card classifies as `ResolveDrawnEventCard` and everything else as
+ *    `PlayEventCard`. **This is not a client-side pre-empt of that rejection**: nothing here
+ *    blocks a submit or hides a command — the classifier still asks `legal`, and if `legal` offers
+ *    nothing the row says so in the server's own terms.
+ *  - **the selection must still be real.** A card that has left the hand (played, or the round
+ *    moved on) leaves a stale `selectedCardId` behind for one re-seed; the row hides rather than
+ *    reporting "not on offer" about a card that is no longer even displayed.
+ */
+export function useEventCardPlayOptions(): EventCardPlayOptions {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  const { cards, pending, phaseOpen } = useEventCardHand()
+  const selectedCardId = useEventCardPlayStore((s) => s.selectedCardId)
+  if (!live || !legal || !phaseOpen || selectedCardId === null) return EMPTY_EVENT_CARD_PLAY_OPTIONS
+  const isPending = pending !== null && pending === selectedCardId
+  if (!isPending && !cards.includes(selectedCardId)) return EMPTY_EVENT_CARD_PLAY_OPTIONS
+  const card = wireEventCardId(selectedCardId)
+  if (card === undefined) return EMPTY_EVENT_CARD_PLAY_OPTIONS
+  const labelCtx = liveLabelCtx()
+  const plan = eventCardPlayPlan({
+    legal,
+    card,
+    type: isPending ? 'ResolveDrawnEventCard' : 'PlayEventCard',
+    def: labelCtx.catalog?.eventCardDef(card),
+    labelCtx,
+  })
+  return { visible: true, plan }
+}
+
+// ── Event card unit gifts (Iteration 11, M7 — doc ─────────────────────────────────────────────
+//    `.../iteration11/03-resolution-kinds/01-gainUnits.md`) ──────────────────────────────────────
+// APPEND-ONLY section — these two hooks and their own imports below are this milestone's sole
+// addition to this file; no neighbouring hook is edited and no existing import is reordered.
+
+import { usePlacementStore } from '../state/placementStore'
+import { grantedUnitOffers, NO_GRANTED_UNIT_OFFERS } from './grantedUnits'
+import type { GrantedUnitOffer } from './grantedUnits'
+import { grantedUnitOptionIndexesFromLegal } from './commandBridge'
+import { grantedUnitDropId, liveAcceptsGrantedUnitDrop } from './liveGestures'
+// `useEventCardPlayStore` is deliberately NOT re-imported here: M3's own import block near the top
+// of this file already brings it in. Both milestones read the tray's selection — which is exactly
+// why that store has one home — so the M3↔M7 merge deduped this line and kept M3's, untouched.
+
+/**
+ * `hud/event/EventCardStaging.tsx`'s plain, `sc-console/core`-FREE read — the same
+ * `hud/** → live/**` edge `useEventCardHand`/`useTechnologiesOnOffer` already use, and the reason
+ * that component can live in `hud/**` (where `StagingTile`'s `<Canvas>` is reachable) while the
+ * legal set and the catalog stay behind this boundary (`01-architecture.md` §2.4/§8).
+ *
+ * **The gate is a presence check over `legal`, never a frame field** (`SetupStaging`'s own
+ * discipline, one command over): a tile exists for exactly those printed options
+ * `grantedUnitOptionIndexesFromLegal` reports right now, for the card the tray has selected. No
+ * selection, or no offer, ⇒ an empty list ⇒ the staging area renders nothing. So a re-seed that
+ * withdraws an offer removes its tile in the same frame the map stops accepting its drop.
+ *
+ * Subscribes to the legal ARRAY rather than to `legalSeq` — unlike the boolean affordances above,
+ * which recompute from `getState()` on a bare seq bump, this one derives a value that must be
+ * memoized (it calls `core`'s `resolutionModelsFor`), so its dependency has to be the thing it
+ * actually reads. `legal`'s identity changes exactly when `setLegal` runs, i.e. on the same
+ * refreshes `legalSeq` marks.
+ */
+export function useGrantedUnitOffers(): readonly GrantedUnitOffer[] {
+  const live = useIsLiveMode()
+  const selectedCardId = useEventCardPlayStore((s) => s.selectedCardId)
+  const legal = useLiveStore((s) => s.legal)
+  const wireView = useLiveStore((s) => s.wireView)
+  const catalog = getLiveSession()?.catalog
+  return useMemo(() => {
+    if (!live || selectedCardId === null || !legal) return NO_GRANTED_UNIT_OFFERS
+    const optionIndexes = grantedUnitOptionIndexesFromLegal(legal, selectedCardId)
+    if (optionIndexes.length === 0) return NO_GRANTED_UNIT_OFFERS
+    return grantedUnitOffers(selectedCardId, optionIndexes, catalog, wireView ?? undefined)
+  }, [live, selectedCardId, legal, wireView, catalog])
+}
+
+/**
+ * Whether this planet area should ring-highlight during an in-progress granted-unit drag — the
+ * fifth sibling of `useBuildDropHighlight`/`useUnitDropHighlight`/`useSetupBaseDropHighlight`/
+ * `useSetupUnitDropHighlight`, and legal-driven in exactly the same way: the whole answer is
+ * `liveAcceptsGrantedUnitDrop`'s presence check over the cached `legal` set. No capacity or
+ * ownership rule is restated anywhere in it.
+ *
+ * Keyed off `placementStore.drag` (the shared in-flight placement descriptor
+ * `hud/event/EventCardStaging.tsx` writes at drag-start), so it lights up the moment the tile is
+ * picked up and goes dark on release — and recomputes on a legal-cache refresh mid-drag, so an
+ * offer withdrawn under the player's hand stops highlighting rather than promising a drop the map
+ * would then refuse.
+ *
+ * `false` unconditionally when no `'grantedUnit'` drag is running, which in mock mode is always
+ * (the staging area renders nothing there — `useGrantedUnitOffers` is empty outside live mode), so
+ * `AreaMarkers.tsx` keeps rendering byte-identically to before this hook existed.
+ */
+export function useGrantedUnitDropHighlight(uiPlanetId: string, areaIndex: number): boolean {
+  const drag = usePlacementStore((s) => s.drag)
+  useLiveLegalSeq()
+  if (drag?.kind !== 'grantedUnit') return false
+  return liveAcceptsGrantedUnitDrop(grantedUnitDropId(drag.cardId, drag.optionIndex), uiPlanetId, areaIndex)
 }

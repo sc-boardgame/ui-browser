@@ -1,0 +1,830 @@
+/**
+ * eventCardPlay — the classifier's colocated test (iteration 11, M3/M4; 05-testing.md §3).
+ *
+ * The taxonomy from `02-card-taxonomy.md` §§4–6 is transcribed here ONCE, from
+ * `rulesEngine/src/main/java/engine/catalog/EventCardFixtures.java` (`STAGE_I_EVENT_CARDS:85-129`,
+ * `STAGE_II:132-186`, `STAGE_III:189-223`), as the table `TAXONOMY` below — all 38 designs with
+ * their real printed copy counts and their real `EventCardEffect` kinds. Every case in this file
+ * is driven off that one table, so a design cannot be tested under one bucket and shipped under
+ * another, and the arithmetic check (`copies` sums to exactly 70) fires if a row is mistyped.
+ *
+ * What this file does NOT test: `sc-console/core`'s own helpers. `needsResolutionEditor`,
+ * `describeResolution` and `candidateResolutionsFor` are tested upstream; this file tests that
+ * this repo CALLS them and how it uses the result (05-testing.md §5).
+ */
+import { describe, expect, it } from 'vitest'
+import { needsResolution, needsResolutionEditor } from 'sc-console/core'
+import type { Command, EventCardDefJson, EventCardResolution, LabelCtx } from 'sc-console/core'
+import {
+  HINT_GRANTED_UNIT_STAGING,
+  HINT_OVERLAY_TECHNOLOGY,
+  HINT_OVERLAY_UPGRADES,
+  REASON_NEEDS_EDITOR,
+  REASON_NON_EXHAUSTIVE_CANDIDATES,
+  REASON_NOT_OFFERED,
+  REASON_NO_CANDIDATES,
+  REASON_UNKNOWN_DESIGN,
+  commandsInPlan,
+  eventCardPlanIsActionable,
+  eventCardPlayPlan,
+} from './eventCardPlay'
+
+// ── the taxonomy table (02-card-taxonomy.md §§4–6, recounted from EventCardFixtures.java) ─────
+
+type Bucket = 'A' | 'B' | 'C'
+
+interface TaxonomyRow {
+  name: string
+  stage: 'I' | 'II' | 'III'
+  copies: number
+  /** The design's `EventCardEffect` kinds + their fields, exactly as the catalog JSON carries
+   *  them. The four battle-modifier designs carry `abilities` instead and an EMPTY `effects`. */
+  effects: EventCardDefJson['effects']
+  bucket: Bucket
+}
+
+const NONE: EventCardDefJson['effects'] = []
+
+const TAXONOMY: TaxonomyRow[] = [
+  // ── Stage I (EventCardFixtures.java:85-129) — 13 designs, 25 copies ──
+  { name: 'Advanced Reconnaissance', stage: 'I', copies: 2, effects: NONE, bucket: 'A' },
+  {
+    name: 'Aggressive Strategy',
+    stage: 'I',
+    copies: 2,
+    effects: [
+      { kind: 'IncreasesCombatCardHandLimit', amount: 1 },
+      { kind: 'GrantsBonusCombatCardDrawWhenStartingBattle', amount: 1 },
+    ],
+    bucket: 'A',
+  },
+  {
+    name: 'Base Construction',
+    stage: 'I',
+    copies: 2,
+    effects: [{ kind: 'GrantsBuildingOrModule', free: false }],
+    bucket: 'C',
+  },
+  {
+    name: 'Defensive Strategy',
+    stage: 'I',
+    copies: 2,
+    effects: [{ kind: 'GrantsBonusCombatCardDrawWhenBattledAgainst', amount: 2 }],
+    bucket: 'A',
+  },
+  {
+    name: 'Emergency Rerouting',
+    stage: 'I',
+    copies: 2,
+    effects: [{ kind: 'RelocatesOrGrantsTransports', maxTransportsToRelocate: 2, transportRouteCount: 1 }],
+    bucket: 'C',
+  },
+  { name: 'Flawless Defense Plan', stage: 'I', copies: 2, effects: NONE, bucket: 'A' },
+  {
+    name: 'Navigation Error',
+    stage: 'I',
+    copies: 2,
+    effects: [{ kind: 'SwapsZAxisRouteEndpoints' }],
+    bucket: 'C',
+  },
+  {
+    name: 'Preemptive Action',
+    stage: 'I',
+    copies: 1,
+    effects: [{ kind: 'GrantsBonusOrderAtPlanningPhaseOpen' }],
+    bucket: 'A',
+  },
+  {
+    name: 'Refinery Bombardement',
+    stage: 'I',
+    copies: 2,
+    effects: [{ kind: 'DepleteAreas', maxAreas: 1, optional: false }],
+    bucket: 'B',
+  },
+  { name: 'Retreat (stage I print)', stage: 'I', copies: 2, effects: NONE, bucket: 'A' },
+  {
+    name: 'Scouting Party',
+    stage: 'I',
+    copies: 2,
+    effects: [{ kind: 'GainUnits', options: [{}, {}, {}] }],
+    bucket: 'C',
+  },
+  {
+    name: 'Technological Advance',
+    stage: 'I',
+    copies: 2,
+    effects: [{ kind: 'GrantsTechnology', free: false }],
+    bucket: 'C',
+  },
+  {
+    name: 'Versatile Strategy',
+    stage: 'I',
+    copies: 2,
+    effects: [{ kind: 'IncreasesEventCardsExecutedPerRegroupingPhase', amount: 1 }],
+    bucket: 'A',
+  },
+
+  // ── Stage II (EventCardFixtures.java:132-186) — 15 designs, 25 copies ──
+  {
+    name: 'Adaptive Strategy',
+    stage: 'II',
+    copies: 1,
+    effects: [{ kind: 'OffersDrawTwoChooseOneFromDeck' }],
+    bucket: 'A',
+  },
+  {
+    name: 'Air Support',
+    stage: 'II',
+    copies: 2,
+    effects: [{ kind: 'GainUnits', options: [{}, {}, {}] }],
+    bucket: 'C',
+  },
+  {
+    name: 'Brilliant Engineering',
+    stage: 'II',
+    copies: 1,
+    effects: [{ kind: 'GrantsBuildingOrModule', free: true }],
+    bucket: 'C',
+  },
+  { name: 'Flawless Attack Plan', stage: 'II', copies: 2, effects: NONE, bucket: 'A' },
+  {
+    name: 'Industrial Strategy',
+    stage: 'II',
+    copies: 1,
+    effects: [
+      {
+        kind: 'OffersConquestPointForResourceCostAtRegroupingOpen',
+        cost: { mineral: 1, gas: 1 },
+        conquestPoints: 1,
+      },
+    ],
+    bucket: 'A',
+  },
+  {
+    name: 'Invasion Preparation',
+    stage: 'II',
+    copies: 2,
+    effects: [{ kind: 'GainUnitsOrTransports', unitOptions: [{}, {}, {}], transportRouteCount: 2 }],
+    bucket: 'C',
+  },
+  {
+    name: 'Progressive Strategy',
+    stage: 'II',
+    copies: 2,
+    effects: [{ kind: 'OffersEventCardDrawAtRegroupingOpen' }],
+    bucket: 'A',
+  },
+  {
+    name: 'Refinery Sabotage',
+    stage: 'II',
+    copies: 2,
+    effects: [{ kind: 'DepleteAreas', maxAreas: 2, optional: true }],
+    bucket: 'C',
+  },
+  {
+    name: 'Reinforcements',
+    stage: 'II',
+    copies: 2,
+    effects: [{ kind: 'GainUnits', options: [{}, {}, {}] }],
+    bucket: 'C',
+  },
+  { name: 'Retreat (stage II print)', stage: 'II', copies: 2, effects: NONE, bucket: 'A' },
+  {
+    name: 'Rich Vein',
+    stage: 'II',
+    copies: 2,
+    effects: [{ kind: 'GrantsWorkersAndOptionallyUndepletesArea', amount: 2 }],
+    bucket: 'B',
+  },
+  {
+    name: 'Saboteur',
+    stage: 'II',
+    copies: 2,
+    effects: [{ kind: 'DiscardsOpponentsEventCard' }],
+    bucket: 'B',
+  },
+  {
+    name: 'Specialized Strategy',
+    stage: 'II',
+    copies: 1,
+    effects: [{ kind: 'OffersCombatCardRecoveryAtRegroupingOpen', maxCards: 2 }],
+    bucket: 'A',
+  },
+  {
+    name: 'Stellar Maelstrom',
+    stage: 'II',
+    copies: 2,
+    effects: [{ kind: 'DestroysTransportsOnChosenRoute' }],
+    bucket: 'B',
+  },
+  {
+    name: 'Unexpected Action',
+    stage: 'II',
+    copies: 1,
+    effects: [{ kind: 'GrantsBonusOrderAtPlanningPhaseClose' }],
+    bucket: 'A',
+  },
+
+  // ── Stage III (EventCardFixtures.java:189-223) — 10 designs, 20 copies ──
+  {
+    name: 'Accelerated Progress',
+    stage: 'III',
+    copies: 2,
+    effects: [{ kind: 'DrawsAndExecutesTopEventCard' }],
+    bucket: 'A',
+  },
+  {
+    name: 'Double Time',
+    stage: 'III',
+    copies: 2,
+    effects: [{ kind: 'AllowsWorkersRecalledBeforeOrderExecution' }],
+    bucket: 'A',
+  },
+  {
+    name: 'Flagship',
+    stage: 'III',
+    copies: 2,
+    effects: [{ kind: 'GainUnits', options: [{}, {}, {}] }],
+    bucket: 'C',
+  },
+  {
+    name: 'Informant',
+    stage: 'III',
+    copies: 2,
+    effects: [{ kind: 'StealsAndExecutesOpponentsEventCard' }],
+    bucket: 'B',
+  },
+  {
+    name: 'Materials Shortage',
+    stage: 'III',
+    copies: 1,
+    effects: [{ kind: 'DepleteAreas', maxAreas: 3, optional: true }],
+    bucket: 'C',
+  },
+  {
+    name: 'Stalling Tactic',
+    stage: 'III',
+    copies: 3,
+    effects: [{ kind: 'GrantsConquestPointAndReshufflesIntoDeck', amount: 1 }],
+    bucket: 'A',
+  },
+  {
+    name: 'Surprise Assault',
+    stage: 'III',
+    copies: 2,
+    effects: [{ kind: 'RelocatesUpToNUnitsToAnyPlanet', maxUnits: 2 }],
+    bucket: 'C',
+  },
+  {
+    name: 'Technological Breakthrough',
+    stage: 'III',
+    copies: 2,
+    effects: [{ kind: 'GrantsTechnology', free: true }],
+    bucket: 'C',
+  },
+  {
+    name: 'The End Draws Near',
+    stage: 'III',
+    copies: 3,
+    effects: [{ kind: 'OffersConquestPointOrExecutesAnotherEventCard', conquestPoints: 1 }],
+    bucket: 'B',
+  },
+  {
+    name: 'Unconventional Strategy',
+    stage: 'III',
+    copies: 1,
+    effects: [{ kind: 'IgnoresResearchModuleCapForSpecialOrders' }],
+    bucket: 'A',
+  },
+]
+
+// ── fixtures ────────────────────────────────────────────────────────────────────────────────
+
+const CARD = 7
+
+function defOf(row: TaxonomyRow, id = CARD): EventCardDefJson {
+  return {
+    id,
+    printedName: row.name,
+    kind: 'NORMAL',
+    stage: row.stage,
+    keepInPlayArea: false,
+    cardText: '',
+    abilities: row.effects.length === 0 ? [{}] : [],
+    strategy: false,
+    effects: row.effects,
+  } as unknown as EventCardDefJson
+}
+
+/** A `LabelCtx` with just enough catalog for `labelCommand`/`describeResolution` to name things —
+ *  never a hand-written label anywhere in the production path, so the tests use the same source. */
+const CTX: LabelCtx = {
+  catalog: {
+    eventCardName: (id: number) => `card#${id}`,
+    planetName: (id: string) => id,
+    resourceDef: () => undefined,
+    buildingDef: () => undefined,
+  } as unknown as NonNullable<LabelCtx['catalog']>,
+}
+
+/** A `PlayEventCard` over `cards`, optionally carrying `resolutions` for `CARD`. */
+function play(cards: number[], resolutions: EventCardResolution[] = []): Command {
+  return {
+    '@type': 'PlayEventCard',
+    player: 'p1',
+    cards,
+    resolutions: resolutions.map((value) => ({ key: cards[0]!, value })),
+  } as unknown as Command
+}
+
+/** A `ResolveDrawnEventCard` — note `card`, SINGULAR (`catalogOfCommands.ts:464`'s `groupBy`). */
+function resolveDrawn(card: number, resolutions: EventCardResolution[] = []): Command {
+  return {
+    '@type': 'ResolveDrawnEventCard',
+    player: 'p1',
+    card,
+    resolutions: resolutions.map((value) => ({ key: card, value })),
+  } as unknown as Command
+}
+
+function depleteArea(planet: string, areaIndex: number): EventCardResolution {
+  return { '@kind': 'DepleteAreasChoice', areas: [{ planet, areaIndex }] } as unknown as EventCardResolution
+}
+
+function planFor(row: TaxonomyRow, legal: readonly Command[], type: 'PlayEventCard' | 'ResolveDrawnEventCard' = 'PlayEventCard') {
+  return eventCardPlayPlan({ legal, card: CARD, type, def: defOf(row), labelCtx: CTX })
+}
+
+function row(name: string): TaxonomyRow {
+  const found = TAXONOMY.find((r) => r.name === name)
+  if (!found) throw new Error(`no taxonomy row named ${name}`)
+  return found
+}
+
+/** One offered command per candidate — the shape `LegalCommandGenerator` actually produces for a
+ *  pick card: N `PlayEventCard`s over the same `cards`, each with a different resolution. */
+function pickLegal(candidates: EventCardResolution[]): Command[] {
+  return candidates.map((c) => play([CARD], [c]))
+}
+
+// ── the arithmetic check ────────────────────────────────────────────────────────────────────
+
+describe('the taxonomy table itself (02-card-taxonomy.md §3, recounted from EventCardFixtures.java)', () => {
+  it('is 38 designs whose printed copy counts sum to exactly 70', () => {
+    expect(TAXONOMY).toHaveLength(38)
+    expect(TAXONOMY.reduce((n, r) => n + r.copies, 0)).toBe(70)
+  })
+
+  it('splits 18/6/14 designs and 31/13/26 copies across buckets A/B/C', () => {
+    const designs = (b: Bucket) => TAXONOMY.filter((r) => r.bucket === b).length
+    const copies = (b: Bucket) =>
+      TAXONOMY.filter((r) => r.bucket === b).reduce((n, r) => n + r.copies, 0)
+    expect([designs('A'), designs('B'), designs('C')]).toEqual([18, 6, 14])
+    expect([copies('A'), copies('B'), copies('C')]).toEqual([31, 13, 26])
+    // A + B is what M3 makes playable from the board: 24 of 38 designs, 44 of 70 physical cards.
+    expect(designs('A') + designs('B')).toBe(24)
+    expect(copies('A') + copies('B')).toBe(44)
+  })
+
+  it('agrees with sc-console/core: the bucket is exactly what needsResolution/needsResolutionEditor say', () => {
+    for (const r of TAXONOMY) {
+      const def = defOf(r)
+      const expected: Bucket = !needsResolution(def) ? 'A' : needsResolutionEditor(def) ? 'C' : 'B'
+      expect(expected, `${r.name} (stage ${r.stage})`).toBe(r.bucket)
+    }
+  })
+})
+
+// ── bucket A — R4a ──────────────────────────────────────────────────────────────────────────
+
+describe('bucket A (R4a) — no resolution at all: one confirmation button', () => {
+  for (const r of TAXONOMY.filter((x) => x.bucket === 'A')) {
+    it(`${r.name} (stage ${r.stage}) shows exactly ONE button, submitting the legal element itself`, () => {
+      const offered = play([CARD])
+      const legal = [play([99]), offered, { '@type': 'DeclineEventCards', player: 'p1' } as unknown as Command]
+      const plan = planFor(r, legal)
+      expect(plan.kind).toBe('confirm')
+      const commands = commandsInPlan(plan)
+      expect(commands).toHaveLength(1)
+      // `toBe`, not `toEqual` — the one assertion that distinguishes "selected from `legal`" from
+      // "constructed and coincidentally right" (hookup guide §3.1).
+      expect(commands[0]).toBe(offered)
+    })
+  }
+
+  it('lists one button per batch when the same card is offered inside more than one PlayEventCard.cards group', () => {
+    const alone = play([CARD])
+    const batched = play([CARD, 11])
+    const plan = planFor(row('Stalling Tactic'), [alone, batched])
+    expect(plan.kind).toBe('pick')
+    expect(commandsInPlan(plan)).toEqual([alone, batched])
+    expect(commandsInPlan(plan)[0]).toBe(alone)
+    expect(commandsInPlan(plan)[1]).toBe(batched)
+  })
+})
+
+// ── bucket B — R4b, and §2.1's named regression ─────────────────────────────────────────────
+
+describe('bucket B (R4b) — every candidate is already a complete answer: N buttons', () => {
+  for (const r of TAXONOMY.filter((x) => x.bucket === 'B')) {
+    it(`${r.name} (stage ${r.stage}) shows one button per offered candidate, each the legal element`, () => {
+      const legal = pickLegal([depleteArea('char', 0), depleteArea('char', 1), depleteArea('torus', 0)])
+      const plan = planFor(r, legal)
+      expect(plan.kind).toBe('pick')
+      const commands = commandsInPlan(plan)
+      expect(commands).toHaveLength(3)
+      commands.forEach((c, i) => expect(c).toBe(legal[i]))
+    })
+  }
+
+  it('§2.1 REGRESSION — Refinery Bombardement: N candidates ⇒ N buttons and NO editor handoff', () => {
+    // The shipped defect (`resolutionEditor.ts:511-541`): its `DepleteAreas(1, false)` needs a
+    // resolution, so a bucket held 8 commands, so the collapse fired and offered an editor — but
+    // its eight enumerated commands ARE the eight answers.
+    const candidates = Array.from({ length: 8 }, (_, i) => depleteArea('char', i))
+    const legal = pickLegal(candidates)
+    const plan = planFor(row('Refinery Bombardement'), legal)
+    expect(plan.kind).toBe('pick')
+    expect(commandsInPlan(plan)).toHaveLength(8)
+    commandsInPlan(plan).forEach((c, i) => expect(c).toBe(legal[i]))
+    // No editor, no unsupported line, no console redirect: the buttons ARE the resolution UI.
+    expect(plan.kind).not.toBe('unsupported')
+    expect(plan.kind).not.toBe('handoff')
+  })
+
+  it('§2.1 NEGATIVE CONTROL — the same card classified off `needsResolution` DISAGREES', () => {
+    const def = defOf(row('Refinery Bombardement'))
+    // The two predicates give opposite answers for this design, which is the whole point: the
+    // broad one is `true` (it does carry a resolution) and the narrow one is `false` (that
+    // resolution has exactly ONE component to choose). Gating on the broad one is the defect.
+    expect(needsResolution(def)).toBe(true)
+    expect(needsResolutionEditor(def)).toBe(false)
+    const byBroadPredicate = needsResolution(def) ? 'form' : 'pick'
+    const byNarrowPredicate = needsResolutionEditor(def) ? 'form' : 'pick'
+    expect(byBroadPredicate).not.toBe(byNarrowPredicate)
+    // ...and the module follows the narrow one.
+    expect(planFor(row('Refinery Bombardement'), pickLegal([depleteArea('char', 0)])).kind).toBe('pick')
+  })
+
+  it("Rich Vein's optional 'no area' candidate is an ordinary button, not a special case", () => {
+    const declineCandidate = { '@kind': 'UndepleteAreaChoice', area: null } as unknown as EventCardResolution
+    const areaCandidate = {
+      '@kind': 'UndepleteAreaChoice',
+      area: { planet: 'char', areaIndex: 1 },
+    } as unknown as EventCardResolution
+    const legal = pickLegal([declineCandidate, areaCandidate])
+    const plan = planFor(row('Rich Vein'), legal)
+    expect(plan.kind).toBe('pick')
+    expect(commandsInPlan(plan)).toHaveLength(2)
+    if (plan.kind === 'pick') {
+      // Labelled by the candidate's OWN `describeResolution` — never a hand-written string here.
+      expect(plan.options[0]!.label).toBe('undeplete nothing')
+    }
+  })
+
+  it('de-duplicates identical candidates the way candidateResolutionsFor does', () => {
+    const same = depleteArea('char', 0)
+    const legal = pickLegal([same, same, depleteArea('char', 1)])
+    const plan = planFor(row('Refinery Bombardement'), legal)
+    expect(commandsInPlan(plan)).toHaveLength(2)
+  })
+
+  it('degrades honestly when a resolution-bearing offer carries no candidate for this card', () => {
+    const plan = planFor(row('Saboteur'), [play([CARD])])
+    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_NO_CANDIDATES })
+  })
+})
+
+// ── bucket C — honest degradation ───────────────────────────────────────────────────────────
+
+describe('bucket C (R4c/R4d) — a form: no buttons are invented', () => {
+  // [Iteration 11, M5] Technological Advance/Breakthrough are still bucket C by
+  // `needsResolutionEditor`'s own answer (the arithmetic check above still holds), but M5 gives
+  // them a `handoff` plan instead of `unsupported` — see the dedicated "M5 — the technology
+  // handoff" describe block below for their own assertions.
+  // [Defect fix, over M3×M7] Scouting Party/Air Support/Invasion Preparation/Reinforcements/
+  // Flagship are likewise still bucket C (`GainUnits`/`GainUnitsOrTransports` needs an editor by
+  // `needsResolutionEditor`'s own answer), but now get a `handoff` to the staging area instead of
+  // "use the console for now" — see the "the granted-unit staging handoff" describe block below.
+  const HANDOFF_COVERED = new Set([
+    'Technological Advance',
+    'Technological Breakthrough',
+    'Scouting Party',
+    'Air Support',
+    'Invasion Preparation',
+    'Reinforcements',
+    'Flagship',
+    // [Iteration 11, M6b] Base Construction / Brilliant Engineering — see the dedicated
+    // "the buildings/modules handoff" describe block below for their own assertions.
+    'Base Construction',
+    'Brilliant Engineering',
+  ])
+  for (const r of TAXONOMY.filter((x) => x.bucket === 'C' && !HANDOFF_COVERED.has(x.name))) {
+    it(`${r.name} (stage ${r.stage}) degrades honestly and offers no command`, () => {
+      const plan = planFor(r, [play([CARD], [depleteArea('char', 0)])])
+      expect(plan.kind).toBe('unsupported')
+      expect(commandsInPlan(plan)).toHaveLength(0)
+      if (plan.kind === 'unsupported') expect(plan.reason.length).toBeGreaterThan(0)
+    })
+  }
+
+  it('the multi-area DepleteAreas designs name the REAL reason (§6.1: the sample is not exhaustive)', () => {
+    for (const name of ['Refinery Sabotage', 'Materials Shortage']) {
+      const plan = planFor(row(name), [play([CARD], [depleteArea('char', 0)])])
+      expect(plan, name).toEqual({ kind: 'unsupported', reason: REASON_NON_EXHAUSTIVE_CANDIDATES })
+    }
+  })
+
+  it('every other form design gets the generic "not from the board yet" reason', () => {
+    const plan = planFor(row('Surprise Assault'), [play([CARD], [depleteArea('char', 0)])])
+    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_NEEDS_EDITOR })
+  })
+})
+
+// ── M5 — the technology handoff ─────────────────────────────────────────────────────────────
+// (doc `.../iteration11/03-resolution-kinds/10-purchaseTechnology.md`; 05-testing.md §3 M5)
+
+describe('M5 — the technology handoff (Technological Advance / Technological Breakthrough)', () => {
+  for (const name of ['Technological Advance', 'Technological Breakthrough']) {
+    it(`${name} hands off to the overlay's Technology page instead of degrading`, () => {
+      const offered = play([CARD])
+      const plan = planFor(row(name), [play([99]), offered])
+      expect(plan.kind).toBe('handoff')
+      if (plan.kind === 'handoff') {
+        expect(plan.target).toBe('overlayTechnology')
+        expect(plan.hint).toBe(HINT_OVERLAY_TECHNOLOGY)
+      }
+      // A handoff selects no command of its own — opening an overlay page is not a submit.
+      expect(commandsInPlan(plan)).toHaveLength(0)
+    })
+  }
+
+  it('the `free` flag is NOT a branch: GrantsTechnology(false) and GrantsTechnology(true) hand off identically', () => {
+    const legal = [play([CARD])]
+    const advanceDef: EventCardDefJson = defOf(row('Technological Advance')) // free: false
+    const breakthroughDef: EventCardDefJson = defOf(row('Technological Breakthrough')) // free: true
+    const advancePlan = eventCardPlayPlan({ legal, card: CARD, type: 'PlayEventCard', def: advanceDef, labelCtx: CTX })
+    const breakthroughPlan = eventCardPlayPlan({
+      legal,
+      card: CARD,
+      type: 'PlayEventCard',
+      def: breakthroughDef,
+      labelCtx: CTX,
+    })
+    expect(advancePlan).toEqual(breakthroughPlan)
+    expect(advancePlan).toEqual({ kind: 'handoff', target: 'overlayTechnology', hint: HINT_OVERLAY_TECHNOLOGY })
+  })
+
+  it('an unoffered technology card still says so plainly — the handoff never overrides REASON_NOT_OFFERED', () => {
+    const plan = planFor(row('Technological Advance'), [])
+    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_NOT_OFFERED })
+  })
+
+  it('classifies identically under ResolveDrawnEventCard — the same handoff, one @type over', () => {
+    const plan = planFor(row('Technological Advance'), [resolveDrawn(CARD)], 'ResolveDrawnEventCard')
+    expect(plan).toEqual({ kind: 'handoff', target: 'overlayTechnology', hint: HINT_OVERLAY_TECHNOLOGY })
+  })
+})
+
+// ── the granted-unit staging handoff (defect fix, over M3×M7) ──────────────────────────────────
+// M7 shipped `hud/event/EventCardStaging.tsx`, which opens itself off the very same `legal` fact
+// this classifier reads (a `GainUnitsChoice` offered for the selected card) — but M7 never added
+// the row to `handoffFor` that this classifier needed, so these five designs kept saying "this
+// card's options aren't playable from the board yet — use the console for now" while the staging
+// tiles it opened sat on screen. Two surfaces disagreeing about the same card — see
+// `HandoffTarget`'s header. Mirrors "M5 — the technology handoff" above, one target over.
+
+describe('the granted-unit staging handoff (Scouting Party / Air Support / Invasion Preparation / Reinforcements / Flagship)', () => {
+  const NAMES = ['Scouting Party', 'Air Support', 'Invasion Preparation', 'Reinforcements', 'Flagship']
+
+  for (const name of NAMES) {
+    it(`${name} hands off to the staging area instead of degrading`, () => {
+      const offered = play([CARD])
+      const plan = planFor(row(name), [play([99]), offered])
+      expect(plan.kind).toBe('handoff')
+      if (plan.kind === 'handoff') {
+        expect(plan.target).toBe('grantedUnitStaging')
+        expect(plan.hint).toBe(HINT_GRANTED_UNIT_STAGING)
+      }
+      // A handoff selects no command of its own — the staging area opening is not a submit.
+      expect(commandsInPlan(plan)).toHaveLength(0)
+    })
+  }
+
+  it('an unoffered granted-unit card still says so plainly — the handoff never overrides REASON_NOT_OFFERED', () => {
+    const plan = planFor(row('Scouting Party'), [])
+    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_NOT_OFFERED })
+  })
+
+  it('classifies identically under ResolveDrawnEventCard — the same handoff, one @type over', () => {
+    const plan = planFor(row('Flagship'), [resolveDrawn(CARD)], 'ResolveDrawnEventCard')
+    expect(plan).toEqual({ kind: 'handoff', target: 'grantedUnitStaging', hint: HINT_GRANTED_UNIT_STAGING })
+  })
+
+  it('GainUnits and GainUnitsOrTransports hand off identically — the kind is read, not the shape', () => {
+    const legal = [play([CARD])]
+    const gainUnitsPlan = planFor(row('Scouting Party'), legal) // GainUnits
+    const gainUnitsOrTransportsPlan = planFor(row('Invasion Preparation'), legal) // GainUnitsOrTransports
+    expect(gainUnitsPlan).toEqual(gainUnitsOrTransportsPlan)
+    expect(gainUnitsPlan).toEqual({
+      kind: 'handoff',
+      target: 'grantedUnitStaging',
+      hint: HINT_GRANTED_UNIT_STAGING,
+    })
+  })
+})
+
+// ── M6b — the buildings/modules handoff ─────────────────────────────────────────────────────
+// (doc `.../iteration11/03-resolution-kinds/09-purchaseBuildingOrModule.md`; mirrors "M5 — the
+// technology handoff" above, one command over)
+
+describe('M6b — the buildings/modules handoff (Base Construction / Brilliant Engineering)', () => {
+  for (const name of ['Base Construction', 'Brilliant Engineering']) {
+    it(`${name} hands off to the overlay's Upgrades page instead of degrading`, () => {
+      const offered = play([CARD])
+      const plan = planFor(row(name), [play([99]), offered])
+      expect(plan.kind).toBe('handoff')
+      if (plan.kind === 'handoff') {
+        expect(plan.target).toBe('overlayUpgrades')
+        expect(plan.hint).toBe(HINT_OVERLAY_UPGRADES)
+      }
+      // A handoff selects no command of its own — opening an overlay page is not a submit.
+      expect(commandsInPlan(plan)).toHaveLength(0)
+    })
+  }
+
+  it('the `free` flag is NOT a branch: GrantsBuildingOrModule(false) and (true) hand off identically', () => {
+    const legal = [play([CARD])]
+    const baseConstructionDef: EventCardDefJson = defOf(row('Base Construction')) // free: false
+    const brilliantEngineeringDef: EventCardDefJson = defOf(row('Brilliant Engineering')) // free: true
+    const baseConstructionPlan = eventCardPlayPlan({
+      legal,
+      card: CARD,
+      type: 'PlayEventCard',
+      def: baseConstructionDef,
+      labelCtx: CTX,
+    })
+    const brilliantEngineeringPlan = eventCardPlayPlan({
+      legal,
+      card: CARD,
+      type: 'PlayEventCard',
+      def: brilliantEngineeringDef,
+      labelCtx: CTX,
+    })
+    expect(baseConstructionPlan).toEqual(brilliantEngineeringPlan)
+    expect(baseConstructionPlan).toEqual({
+      kind: 'handoff',
+      target: 'overlayUpgrades',
+      hint: HINT_OVERLAY_UPGRADES,
+    })
+  })
+
+  it('an unoffered buildings/modules card still says so plainly — the handoff never overrides REASON_NOT_OFFERED', () => {
+    const plan = planFor(row('Base Construction'), [])
+    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_NOT_OFFERED })
+  })
+
+  it('classifies identically under ResolveDrawnEventCard — the same handoff, one @type over', () => {
+    const plan = planFor(row('Base Construction'), [resolveDrawn(CARD)], 'ResolveDrawnEventCard')
+    expect(plan).toEqual({ kind: 'handoff', target: 'overlayUpgrades', hint: HINT_OVERLAY_UPGRADES })
+  })
+})
+
+// ── the fail-safe polarity, and the "not offered" case ──────────────────────────────────────
+
+describe('the fail-safe directions', () => {
+  it('an unknown design is `unsupported`, NEVER `confirm` (needsResolutionEditor:543 polarity)', () => {
+    const offered = play([CARD])
+    const plan = eventCardPlayPlan({
+      legal: [offered],
+      card: CARD,
+      type: 'PlayEventCard',
+      def: undefined,
+      labelCtx: CTX,
+    })
+    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_UNKNOWN_DESIGN })
+    expect(plan.kind).not.toBe('confirm')
+    // `needsResolution(undefined)` is FALSE, so an unguarded bucket-A path would have made this a
+    // confirm button — this assertion is exactly why the guard is placed before that branch.
+    expect(needsResolution(undefined)).toBe(false)
+  })
+
+  it('a card `legal` is not offering says so, and offers nothing', () => {
+    const plan = planFor(row('Stalling Tactic'), [play([99]), resolveDrawn(CARD)])
+    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_NOT_OFFERED })
+  })
+
+  it('an empty legal set offers nothing for any design in the deck', () => {
+    for (const r of TAXONOMY) {
+      expect(planFor(r, []).kind, r.name).toBe('unsupported')
+    }
+  })
+})
+
+// ── §2.2 — the legality rule, as an executable statement over the whole table ────────────────
+
+describe('§2.2 every command reachable from a plan is `toBe` an element of the input legal set', () => {
+  it('holds for every design in the deck, under both @types', () => {
+    for (const r of TAXONOMY) {
+      for (const type of ['PlayEventCard', 'ResolveDrawnEventCard'] as const) {
+        const offered =
+          type === 'PlayEventCard'
+            ? [play([CARD]), play([CARD], [depleteArea('char', 0)]), play([CARD], [depleteArea('char', 1)])]
+            : [resolveDrawn(CARD), resolveDrawn(CARD, [depleteArea('char', 0)])]
+        const legal = [play([99], [depleteArea('torus', 0)]), ...offered]
+        const plan = planFor(r, legal, type)
+        for (const command of commandsInPlan(plan)) {
+          // Identity, not equality: `legal.includes` is `===`, so a hand-built lookalike fails.
+          expect(legal.includes(command), `${r.name}/${type}`).toBe(true)
+        }
+      }
+    }
+  })
+})
+
+// ── §2.3 — the tray and the options row cannot disagree ─────────────────────────────────────
+
+describe('§2.3 the tray and the options row cannot disagree', () => {
+  it('a plan is NEVER an empty pick — every selectable card yields a button or a stated reason', () => {
+    for (const r of TAXONOMY) {
+      for (const legal of [
+        [] as Command[],
+        [play([CARD])],
+        [play([CARD], [depleteArea('char', 0)])],
+        [play([CARD], [depleteArea('char', 0)]), play([CARD], [depleteArea('char', 1)])],
+        [play([99])],
+      ]) {
+        const plan = planFor(r, legal)
+        if (plan.kind === 'pick') expect(plan.options.length, r.name).toBeGreaterThan(0)
+        // The row always has SOMETHING honest to render: an affordance, or a non-empty reason.
+        const actionable = eventCardPlanIsActionable(plan)
+        const explained = plan.kind === 'unsupported' && plan.reason.length > 0
+        expect(actionable || explained, `${r.name}: ${plan.kind}`).toBe(true)
+      }
+    }
+  })
+
+  it('a card whose plan is `unsupported` is still a card — nothing here removes it from the tray', () => {
+    // The classifier's only output is a PLAN. It has no way to hide a card: the tray renders
+    // `localPlayer.eventCardsInHand` (the projection), and this module never touches it. The
+    // executable form of that is: an unsupported plan still carries a reason to show under the
+    // card, and asking again for the same card is stable rather than degrading to nothing.
+    const legal = [play([CARD], [depleteArea('char', 0)])]
+    const first = planFor(row('Navigation Error'), legal)
+    const second = planFor(row('Navigation Error'), legal)
+    expect(first).toEqual(second)
+    expect(first.kind).toBe('unsupported')
+    if (first.kind === 'unsupported') expect(first.reason).not.toBe('')
+  })
+})
+
+// ── M4 — ResolveDrawnEventCard, the same classifier one @type over ──────────────────────────
+
+describe('M4 — ResolveDrawnEventCard', () => {
+  it('classifies identically to its PlayEventCard sibling despite `groupBy: [card]` being SINGULAR', () => {
+    for (const r of TAXONOMY) {
+      const asPlay = planFor(r, [play([CARD], [depleteArea('char', 0)])], 'PlayEventCard')
+      const asDrawn = planFor(r, [resolveDrawn(CARD, [depleteArea('char', 0)])], 'ResolveDrawnEventCard')
+      expect(asDrawn.kind, r.name).toBe(asPlay.kind)
+    }
+  })
+
+  it('a bucket-A drawn card is one confirm button submitting the ResolveDrawnEventCard itself', () => {
+    const offered = resolveDrawn(CARD)
+    const plan = planFor(row('Stalling Tactic'), [play([CARD]), offered], 'ResolveDrawnEventCard')
+    expect(plan.kind).toBe('confirm')
+    expect(commandsInPlan(plan)[0]).toBe(offered)
+  })
+
+  it('cf028d6 HAZARD — a card offered under BOTH @types produces two DISTINCT plans, never one merged', () => {
+    const asPlay = play([CARD], [depleteArea('char', 0)])
+    const asDrawn = resolveDrawn(CARD, [depleteArea('torus', 1), depleteArea('torus', 2)])
+    const legal = [asPlay, asDrawn]
+    const playPlan = planFor(row('Refinery Bombardement'), legal, 'PlayEventCard')
+    const drawnPlan = planFor(row('Refinery Bombardement'), legal, 'ResolveDrawnEventCard')
+    // Two offers, not one union of three candidates.
+    expect(commandsInPlan(playPlan)).toHaveLength(1)
+    expect(commandsInPlan(playPlan)[0]).toBe(asPlay)
+    expect(commandsInPlan(drawnPlan)).toHaveLength(2)
+    for (const c of commandsInPlan(drawnPlan)) expect(c).toBe(asDrawn)
+    // And neither plan's options mention the other's candidates.
+    if (playPlan.kind === 'pick' && drawnPlan.kind === 'pick') {
+      const playLabels = playPlan.options.map((o) => o.label)
+      const drawnLabels = drawnPlan.options.map((o) => o.label)
+      expect(playLabels.some((l) => drawnLabels.includes(l))).toBe(false)
+    }
+  })
+
+  it('the two @types never leak into each other when only one is offered', () => {
+    const onlyDrawn = [resolveDrawn(CARD)]
+    expect(planFor(row('Stalling Tactic'), onlyDrawn, 'PlayEventCard')).toEqual({
+      kind: 'unsupported',
+      reason: REASON_NOT_OFFERED,
+    })
+    const onlyPlay = [play([CARD])]
+    expect(planFor(row('Stalling Tactic'), onlyPlay, 'ResolveDrawnEventCard')).toEqual({
+      kind: 'unsupported',
+      reason: REASON_NOT_OFFERED,
+    })
+  })
+})

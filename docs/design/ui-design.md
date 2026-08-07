@@ -63,7 +63,19 @@ only. See [§15](./ui-design/15-combat-viewport.md) for the as-built system;
 [`../agents/tasks/iteration8/README.md`](../agents/tasks/iteration8/README.md) and the sibling
 `iteration9`/`iteration10` task docs hold the iteration's own planning record, which was repeatedly
 revised in place as the live hookup proceeded and is not itself a reliable description of the
-result. This document
+result. **Iteration 11** moved `PlayEventCard`/`DeclineEventCards`/`ResolveDrawnEventCard` off the
+console and onto the board at Regrouping Step 8: a centred, clickable tray of the local player's own
+event cards (`src/hud/event/EventCardTray.tsx`) with a show/hide toggle; a pure pick-vs-form
+classifier (`src/live/eventCardPlay.ts`, calling `sc-console/core`'s own `needsResolutionEditor`
+rather than re-deriving it) driving a second gesture-owned row in the Commands bar for 24 of the 38
+printed designs; and, for the fourteen designs that need a real form, hand-offs to surfaces that
+already exist — the Build overlay's Technology/Upgrades page, and a granted-unit staging area
+(`src/hud/event/EventCardStaging.tsx`) whose tiles carry a real printed label and a real 3D model,
+read independently from the published catalog rather than guessed from an opaque option index. Two
+items (an `addOneToHand` variant, a multi-area board composer) were designated cuts. See
+[§16](./ui-design/16-event-cards.md) for the as-built system;
+[`../agents/tasks/iteration11/`](../agents/tasks/iteration11/README.md) holds the iteration's own
+planning record, corrected in place where the shipped code disagreed with it. This document
 describes what actually exists in `src/`, verified by reading the code — not the original plan. For
 the Iteration-0 plan this was originally built from, see
 [`../agents/tasks/implementation-init/`](../agents/tasks/implementation-init/README.md) (superseded
@@ -153,6 +165,7 @@ The rest of this document lives in [`ui-design/`](./ui-design/), one file per se
 | 13 | [`13-build-modal.md`](./ui-design/13-build-modal.md) | The build modal (`src/hud/build/`): live build data in the catalog, the coordinated Building + Parking-space modals, the composition/cost data model, 3D model resolution, the cross-portal drag-and-drop, and the asset pipeline additions |
 | 14 | [`14-setup-phase.md`](./ui-design/14-setup-phase.md) | The Setup phase (`src/hud/setup/`, `src/hud/common/staging/`, `src/live/setup*`, `src/scene/map/SetupPlacementLayer.tsx`/`SetupCarriedPiece.tsx`): the ten `SetupStep`s and the legal-set turn signal, the faction picker (and its `CHOOSE_FACTIONS`-timing widening), the step-driven staging area built on the shared `StagingTile` real-asset renderer, candidate-driven planet/base placement ghosts with wheel-rotate cycling, the z-axis two-stage gesture, compose-locally starting forces, and the shared `resolveSceneDropTarget` extraction |
 | 15 | [`15-combat-viewport.md`](./ui-design/15-combat-viewport.md) | The combat viewport (`src/hud/combat/`, live-hooked this iteration): the modal shell and five bands, the fixed camera + deterministic slot table, the two side vocabularies (`CombatBattleSide`/`CombatSide`) and the nine-step phase model, the mock hot seat vs. live-mode read-only store, the live projection (`live/projection/projectBattle.ts`), the event-stream-only battle-result/card-reveal derivations, the map's battle marker, the step-7–9 choosers and retreat handoff, and the import boundary that holds it all together |
+| 16 | [`16-event-cards.md`](./ui-design/16-event-cards.md) | Playing an Event card on the board (Iteration 11): the tray (`src/hud/event/EventCardTray.tsx`) and its R5/R6 toggle policy, the `eventCardsInHand`/`pendingEventCardResolution` projection and its redaction rules, the `eventCardPlay.ts` pick/form classifier and the options row (`src/live/hud/EventCardOptionsRow.tsx`), the technology/building-module Build-overlay hand-offs, the granted-unit staging area (`src/hud/event/EventCardStaging.tsx`) and Q2's closed unit-model question, the M3×M7 merge defect and its fix, and the two designated cuts |
 
 Each split file cross-references others by section number (e.g. "§4.4") — the number matches the
 file's own leading digit, so §4.4 is always in `04-map-viewport.md`.

@@ -428,6 +428,22 @@ data points confirm the original two-caller judgement rather than overturning it
 of a DOM→scene drop is the search, never the commit. See
 [`14-setup-phase.md`](./design/ui-design/14-setup-phase.md) §14.3 for the full as-built account.
 
+**Update (Iteration 11) — the seventh, and the extraction question stays settled.** The event-card
+tray's granted-unit drag (`hud/event/EventCardStaging.tsx`'s tile drag onto a map area, R4d — see
+[`16-event-cards.md`](./design/ui-design/16-event-cards.md) §16.6) is the seventh DOM→scene drop,
+and the seventh data point confirms rather than reopens the six-caller judgement above: it calls the
+SAME `resolveSceneDropTarget(payload, clientX, clientY)`, adding only a new `'grantedUnit'` member to
+`DragKind` (mirrored in both `state/uiStore.ts` and `scene/dnd/types.ts`, per the "both unions agree"
+load-bearing test this guide's §4.1 table already enforces) and a new `accepts`/`onDrop` branch in
+`AreaMarkers.tsx`, on `'buildUnit'`'s exact precedent. The *commit* half is, once again, its own
+shape: no provisional token (a unit-gift branch can grant several units of several types at once —
+one `PendingUnit`'s single-`unitDefId` key cannot represent that, and the ~1-RTT re-seed is prompt
+enough without one) and no rollback on rejection (there is no cart item to restore — the staged tile
+is a `legal`-derived read, not client state, so a rejected submit simply leaves it rendering, because
+`legal` still offers it). Seven data points, seven different commit shapes, one shared search — the
+generalization question this section has asked at three, six, and now seven call sites keeps
+resolving the same way.
+
 ---
 
 ## 4. Boundaries & conventions
@@ -468,10 +484,31 @@ that's a sign the new code belongs in a different directory, not a sign the test
 | A new gesture matcher | `src/live/commandBridge.ts` |
 | Scene/hud-facing plain functions (getState-based, no React) | `src/live/liveGestures.ts` |
 | Scene/hud-facing reactive hooks | `src/live/liveReact.ts` |
-| A live-only HUD overlay (popover, toast) | `src/live/hud/` |
+| A live-only HUD overlay whose rendering needs no `hud/**`-only capability (popover, toast) | Store *and* component both in `src/live/hud/`, beside each other — `chooserStore.ts`+`CommandChooser.tsx`, `retreatPickerStore.ts`+`RetreatPicker.tsx`, `liveToasts.ts`+`LiveToasts.tsx` |
+| A live-only HUD overlay whose rendering DOES need a `hud/**`-only capability (a `<Modal>`, an R3F `<Canvas>`, `<Card>`'s portal-enlarge) | Store/pure-policy stay in `src/live/hud/` as above; the RENDERING COMPONENT moves to `src/hud/<feature>/`, reaching the store/live data across the permitted `hud/** → live/**` edge via a `liveReact.ts` hook returning a plain, `sc-console/core`-free shape — see below |
 | A module-level ref bridging live↔scene without an import (camera, session) | A new `*Registry.ts` at `src/live/` top level, mirroring `sessionRegistry.ts`/`cameraRegistry.ts` |
 | Console panel UI/session logic | `src/console/` (Phase 2's territory — see [`11-console-panel.md`](./design/ui-design/11-console-panel.md)) |
 | Mock-mode-only rendering/interaction | `src/scene/`, `src/hud/`, `src/engine/fixtures/` |
+
+**The second row is a refinement, found while building Iteration 11's event-card tray, not a
+correction of the first.** `src/live/hud/` — store beside its component, both inside the `live/**`
+boundary — is the sanctioned bridge for a live-only HUD surface whose rendering is plain DOM: rows,
+buttons, popovers. It stops being the right place the moment the *rendering itself* needs something
+only `hud/**` may reach — `hud/common/Card.tsx`'s portal-enlarge mechanism (which needs to reuse the
+shared pop layer's `hud/**`-only portal target, not reimplement it), `hud/common/Modal.tsx`, or an
+R3F `<Canvas>` via `hud/common/staging/StagingTile.tsx`. `live/**` may never import `hud/**` at all
+(`src/live/importBoundary.test.ts` rule 2, absolute — re-verified by scanning every pre-existing
+`src/live/**` file: none imported `hud/**`), so a component needing one of those capabilities cannot
+live in `src/live/hud/` no matter how live-only its data is. **What moves is only the rendering
+component** — the tray's store (`eventCardPlayStore.ts`) and its pure visibility policy
+(`eventCardTrayVisibility.ts`) stayed exactly at `src/live/hud/` as first designed, because neither
+one needed a `hud/**` capability of its own; only `EventCardTray.tsx` (and, for the same reason,
+`EventCardStaging.tsx`) moved to `src/hud/event/`. Distinguish this from the OTHER sanctioned
+bridge — a store in `state/` with its component in `hud/**` (`confirmStore.ts`+`ConfirmModal.tsx`,
+`placementStore.ts`+the build/staging components) — which exists for the same reason (a `hud/**`-only
+rendering need) but is reached from a place that isn't `live/**` at all, so it doesn't cross this
+boundary in the first place. Full account: [`16-event-cards.md`](./design/ui-design/16-event-cards.md)
+§16.2.1.
 
 ### 4.3 TypeScript conventions
 

@@ -49,6 +49,7 @@ import {
   submitBuildPlacement,
   submitBuildTransportPlacement,
   submitBuildWorkersPlacement,
+  submitCardFundedBuildingOrModulePurchase,
   submitCardFundedTechnologyPurchase,
   submitAndReport,
   submitChosen,
@@ -2747,6 +2748,264 @@ describe('submitCardFundedTechnologyPurchase (doc 11 §5)', () => {
   })
 })
 
+// ── Iteration 11, M6b: the CARD-FUNDED building/module purchase (doc `.../iteration11/
+//    03-resolution-kinds/09-purchaseBuildingOrModule.md`) ──────────────────────────────────────
+//
+// `submitCardFundedTechnologyPurchase`'s exact test shape, one command over: Base Construction /
+// Brilliant Engineering fund a `PurchaseBuildingOrModuleChoice` instead of a
+// `PurchaseTechnologyChoice`.
+
+/** One `PlayEventCard` offering to fund `upgrade`. */
+const fundedUpgrade = (card: number, upgrade: unknown, payment: unknown[] = []) =>
+  cmd({
+    '@type': 'PlayEventCard',
+    player: 'p1',
+    cards: [card],
+    resolutions: [{ key: card, value: { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade, payment } }],
+  })
+
+const BUILDING_UPGRADE = { '@kind': 'Building', id: 'terran_barracks_2' }
+const MODULE_UPGRADE = { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } }
+
+describe('submitCardFundedBuildingOrModulePurchase (Iteration 11, M6b)', () => {
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+    seedResourceCard()
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, indexWithCard())
+  })
+
+  it('errors without submitting when there is no session', async () => {
+    useLiveStore.getState().setLegal([], 1, 'p1')
+    const out = await submitCardFundedBuildingOrModulePurchase(
+      { kind: 'building', buildingDefId: 'terran_barracks_2' },
+      {},
+      ZERO_COST,
+    )
+    expect(out.kind).toBe('error')
+  })
+
+  it('0 candidates → an honest toast, and NOTHING submitted', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedUpgrade(7, { '@kind': 'Building', id: 'terran_shipyard' })], 1, 'p1')
+
+    const out = await submitCardFundedBuildingOrModulePurchase(
+      { kind: 'building', buildingDefId: 'terran_barracks_2' },
+      {},
+      ZERO_COST,
+    )
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('a building purchase: submits the offered PlayEventCard with only the resolution payment substituted', async () => {
+    const offered = fundedUpgrade(7, BUILDING_UPGRADE)
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    const out = await submitCardFundedBuildingOrModulePurchase(
+      { kind: 'building', buildingDefId: 'terran_barracks_2' },
+      { 'res-tarsonis-1': 2 },
+      { crystal: 2, gas: 0 },
+    )
+
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toEqual({
+      '@type': 'PlayEventCard',
+      player: 'p1',
+      cards: [7],
+      resolutions: [
+        {
+          key: 7,
+          value: {
+            '@kind': 'PurchaseBuildingOrModuleChoice',
+            upgrade: BUILDING_UPGRADE,
+            payment: [{ key: AREA_CARD, value: 2 }],
+          },
+        },
+      ],
+    })
+  })
+
+  it('a module purchase converts the UI-side (lowercase) race to the WIRE (uppercase) race before matching', async () => {
+    const offered = fundedUpgrade(7, MODULE_UPGRADE)
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    const out = await submitCardFundedBuildingOrModulePurchase(
+      { kind: 'module', moduleDefId: { race: 'terran', type: 'SUPPLY' } },
+      { 'res-tarsonis-1': 1 },
+      { crystal: 1, gas: 0 },
+    )
+
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 1 } })
+    expect(submit).toHaveBeenCalledTimes(1)
+  })
+
+  it('never routes through the console confirm/editor despite the editable resolution aspect', async () => {
+    expect(commandTypeNeedsConfirm('PlayEventCard')).toBe(true)
+    const { session } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedUpgrade(7, BUILDING_UPGRADE)], 1, 'p1')
+
+    await submitCardFundedBuildingOrModulePurchase(
+      { kind: 'building', buildingDefId: 'terran_barracks_2' },
+      { 'res-tarsonis-1': 1 },
+      { crystal: 1, gas: 0 },
+    )
+
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  it('pays the price passed IN, never a price re-read from the offered payment', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    // The offer names 5 minerals; the caller captured 2. The submitted payment must be 2.
+    useLiveStore
+      .getState()
+      .setLegal([fundedUpgrade(7, BUILDING_UPGRADE, [{ key: AREA_CARD, value: 5 }])], 1, 'p1')
+
+    await submitCardFundedBuildingOrModulePurchase(
+      { kind: 'building', buildingDefId: 'terran_barracks_2' },
+      { 'res-tarsonis-1': 4 },
+      { crystal: 2, gas: 0 },
+    )
+
+    const sent = submit.mock.calls[0]![0] as { resolutions: { value: { payment: unknown } }[] }
+    expect(sent.resolutions[0]!.value.payment).toEqual([{ key: AREA_CARD, value: 2 }])
+  })
+
+  /**
+   * Brilliant Engineering, at its sharpest: an empty offered payment (the server's own `free`
+   * grant) submits an EMPTY payment, with no `free`-flag branch anywhere in this function.
+   */
+  it('Brilliant Engineering — a free grant (price {0,0}) submits an EMPTY payment and consumes nothing', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedUpgrade(7, BUILDING_UPGRADE, [])], 1, 'p1')
+
+    const out = await submitCardFundedBuildingOrModulePurchase(
+      { kind: 'building', buildingDefId: 'terran_barracks_2' },
+      { 'res-tarsonis-1': 3 },
+      ZERO_COST,
+    )
+
+    expect(out).toEqual({ kind: 'ok', spent: {} })
+    const sent = submit.mock.calls[0]![0] as { resolutions: { value: { payment: unknown } }[] }
+    expect(sent.resolutions[0]!.value.payment).toEqual([])
+  })
+
+  it('UNDER-staged → honest toast, no submit, no round-trip', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedUpgrade(7, BUILDING_UPGRADE)], 1, 'p1')
+
+    const out = await submitCardFundedBuildingOrModulePurchase(
+      { kind: 'building', buildingDefId: 'terran_barracks_2' },
+      { 'res-tarsonis-1': 1 },
+      { crystal: 3, gas: 0 },
+    )
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('a rejection is RETURNED to the caller (so the cart can roll back) and also toasted', async () => {
+    const rejection = { '@kind': 'IncorrectResourcePayment', rule: 'RES-BG-020' } as unknown as Rejection
+    const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedUpgrade(7, BUILDING_UPGRADE)], 1, 'p1')
+
+    expect(
+      (
+        await submitCardFundedBuildingOrModulePurchase(
+          { kind: 'building', buildingDefId: 'terran_barracks_2' },
+          {},
+          ZERO_COST,
+        )
+      ).kind,
+    ).toBe('rejected')
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('>1 funding batch → the chooser, and nothing submitted', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore
+      .getState()
+      .setLegal([fundedUpgrade(7, BUILDING_UPGRADE), fundedUpgrade(9, BUILDING_UPGRADE)], 1, 'p1')
+
+    const out = await submitCardFundedBuildingOrModulePurchase(
+      { kind: 'building', buildingDefId: 'terran_barracks_2' },
+      {},
+      ZERO_COST,
+    )
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useChooserStore.getState().request).not.toBeNull()
+  })
+
+  /**
+   * §2.6's first disjointness pair, exercised through the submit path: the two are disjoint by
+   * command `@type` in BOTH directions, with both commands in one legal set.
+   */
+  it('is disjoint from submitPurchaseBuildingOrModulePlacement in both directions', async () => {
+    const plain = cmd({
+      '@type': 'PurchaseBuildingOrModule',
+      player: 'p1',
+      order: buildOrder,
+      upgrade: BUILDING_UPGRADE,
+      payment: [],
+      useSpecialDiscount: false,
+    })
+    const funded = fundedUpgrade(7, BUILDING_UPGRADE)
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([plain, funded], 1, 'p1')
+
+    await submitCardFundedBuildingOrModulePurchase(
+      { kind: 'building', buildingDefId: 'terran_barracks_2' },
+      { 'res-tarsonis-1': 1 },
+      { crystal: 1, gas: 0 },
+    )
+    expect((submit.mock.calls[0]![0] as { '@type': string })['@type']).toBe('PlayEventCard')
+
+    await submitPurchaseBuildingOrModulePlacement(
+      { kind: 'building', buildingDefId: 'terran_barracks_2' },
+      { 'res-tarsonis-1': 1 },
+      { crystal: 1, gas: 0 },
+    )
+    expect((submit.mock.calls[1]![0] as { '@type': string })['@type']).toBe('PurchaseBuildingOrModule')
+  })
+
+  it('a card-funded offer alone never makes the PLAIN purchase submittable', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([fundedUpgrade(7, BUILDING_UPGRADE)], 1, 'p1')
+
+    expect(
+      (
+        await submitPurchaseBuildingOrModulePlacement(
+          { kind: 'building', buildingDefId: 'terran_barracks_2' },
+          {},
+          ZERO_COST,
+        )
+      ).kind,
+    ).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+  })
+})
+
 // ── Iteration 7, Stream A: handleFactionCardClick (doc 02 §6) ───────────────────────────────
 describe('handleFactionCardClick', () => {
   const chooseRaynor = cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'RAYNOR' })
@@ -5137,5 +5396,239 @@ describe('submitRetreatClick — the click alone is enough, when the destination
     submitRetreatClick(RETREAT_UI_PLANET, 1)
     expect(submit).not.toHaveBeenCalled()
     expect(useRetreatPickerStore.getState().pending).toBe(null)
+  })
+})
+
+// ── Iteration 11, M7: the Event card unit gift (doc `.../iteration11/03-resolution-kinds/ ─────────
+//    01-gainUnits.md`) ──────────────────────────────────────────────────────────────────────────
+// Own import line, own `describe` blocks at the BOTTOM of this file, added ADDITIVELY per this
+// file's append-only rule while sibling milestones append their own tests concurrently. Nothing
+// above this line is touched.
+import {
+  grantedUnitDropId,
+  liveAcceptsGrantedUnitDrop,
+  parseGrantedUnitDropId,
+  submitGrantedUnitDrop,
+  submitGrantedUnitPlacement,
+} from './liveGestures'
+import { uiEventCardId } from './projection/projectCatalog'
+
+const SCOUTING_PARTY_UI = uiEventCardId(20)
+
+/** One offered `PlayEventCard` carrying one `GainUnitsChoice`. `planet` is the ENGINE id. */
+const giftCmd = (card: number, optionIndex: number, planet: string, areaIndex: number): Command =>
+  cmd({
+    '@type': 'PlayEventCard',
+    player: 'p1',
+    cards: [card],
+    resolutions: [{ key: card, value: { '@kind': 'GainUnitsChoice', optionIndex, planet, areaIndex } }],
+  })
+
+describe('grantedUnitDropId / parseGrantedUnitDropId (iteration 11 M7)', () => {
+  it('round-trips both numbers through the one string DragPayload.id field', () => {
+    expect(parseGrantedUnitDropId(grantedUnitDropId(SCOUTING_PARTY_UI, 2))).toEqual({
+      cardId: SCOUTING_PARTY_UI,
+      optionIndex: 2,
+    })
+  })
+
+  it('refuses anything that is not one of its own tokens (degrades to "accepts nothing")', () => {
+    for (const bad of ['', '5', 'abc:1', '1:abc', ':3', '1:-1']) {
+      expect(parseGrantedUnitDropId(bad)).toBeNull()
+    }
+  })
+})
+
+describe('liveAcceptsGrantedUnitDrop (iteration 11 M7)', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+  })
+
+  it('accepts exactly the areas the server offered, and no others', () => {
+    useLiveStore.getState().setLegal([giftCmd(20, 0, 'tarsonis', 1)], 1, 'p1')
+    const id = grantedUnitDropId(SCOUTING_PARTY_UI, 0)
+    expect(liveAcceptsGrantedUnitDrop(id, 'tarsonis', 1)).toBe(true)
+    // Every other area refuses through this same ordinary path — no client-side limit is consulted.
+    expect(liveAcceptsGrantedUnitDrop(id, 'tarsonis', 0)).toBe(false)
+    expect(liveAcceptsGrantedUnitDrop(id, 'tarsonis', 2)).toBe(false)
+    expect(liveAcceptsGrantedUnitDrop(id, 'braken', 1)).toBe(false)
+    // …and so does a different printed branch of the same card.
+    expect(liveAcceptsGrantedUnitDrop(grantedUnitDropId(SCOUTING_PARTY_UI, 1), 'tarsonis', 1)).toBe(false)
+  })
+
+  it('is false with no cached legal set, and for a malformed payload id', () => {
+    expect(liveAcceptsGrantedUnitDrop(grantedUnitDropId(SCOUTING_PARTY_UI, 0), 'tarsonis', 1)).toBe(false)
+    useLiveStore.getState().setLegal([giftCmd(20, 0, 'tarsonis', 1)], 1, 'p1')
+    expect(liveAcceptsGrantedUnitDrop('nonsense', 'tarsonis', 1)).toBe(false)
+  })
+})
+
+// `submitGrantedUnitPlacement` submits the server's own command VERBATIM — there is no payment and
+// no field substitution at all, so "selection, not construction" is provable here by object
+// identity rather than by a shape comparison. It deliberately does NOT route through
+// `openConfirmFor` even though `PlayEventCard` carries an editable aspect: that would reopen the
+// console panel's ResolutionEditor, the exact redirect this iteration exists to remove.
+describe('submitGrantedUnitPlacement (iteration 11 M7)', () => {
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+  })
+
+  it('errors without submitting when there is no session', async () => {
+    useLiveStore.getState().setLegal([giftCmd(20, 0, 'tarsonis', 1)], 1, 'p1')
+    const out = await submitGrantedUnitPlacement(SCOUTING_PARTY_UI, 0, 'tarsonis', 1)
+    expect(out.kind).toBe('error')
+  })
+
+  it('0 candidates → error + toast, and NOTHING is submitted', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([giftCmd(20, 0, 'tarsonis', 1)], 1, 'p1')
+
+    const out = await submitGrantedUnitPlacement(SCOUTING_PARTY_UI, 0, 'tarsonis', 3)
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('1 candidate → submits the OFFERED command by reference, with no console redirect', async () => {
+    const offered = giftCmd(20, 1, 'tarsonis', 2)
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([giftCmd(20, 0, 'tarsonis', 2), offered], 1, 'p1')
+
+    const out = await submitGrantedUnitPlacement(SCOUTING_PARTY_UI, 1, 'tarsonis', 2)
+
+    expect(out.kind).toBe('ok')
+    expect(submit).toHaveBeenCalledTimes(1)
+    // `toBe`, not `toEqual`: the very command the server offered reaches the wire untouched.
+    expect(submit.mock.calls[0]![0]).toBe(offered)
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull() // no openConfirmFor
+    expect(useConsoleStore.getState().open).toBe(false) // and the panel never opened
+  })
+
+  it('>1 candidate (two batches carrying the same resolution) → the chooser, nothing submitted', async () => {
+    const a = giftCmd(20, 0, 'tarsonis', 1)
+    const b = giftCmd(20, 0, 'tarsonis', 1)
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([a, b], 1, 'p1')
+
+    const out = await submitGrantedUnitPlacement(SCOUTING_PARTY_UI, 0, 'tarsonis', 1)
+
+    expect(out.kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
+    expect(useChooserStore.getState().request?.candidates).toEqual([a, b])
+  })
+
+  it('a REJECTED submit is returned and toasted — and nothing is rolled back, because nothing was taken', async () => {
+    const offered = giftCmd(20, 0, 'tarsonis', 1)
+    const rejection: Rejection = { code: 'ILLEGAL', message: 'nope' } as unknown as Rejection
+    const { session, submit } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    const out = await submitGrantedUnitPlacement(SCOUTING_PARTY_UI, 0, 'tarsonis', 1)
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(out.kind).toBe('rejected')
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+  })
+
+  it('submitGrantedUnitDrop parses the payload id and forwards it; a malformed id sends nothing', () => {
+    const offered = giftCmd(20, 0, 'tarsonis', 1)
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    submitGrantedUnitDrop('nonsense', 'tarsonis', 1)
+    expect(submit).not.toHaveBeenCalled()
+
+    submitGrantedUnitDrop(grantedUnitDropId(SCOUTING_PARTY_UI, 0), 'tarsonis', 1)
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(offered)
+  })
+})
+
+// ── Regrouping Step 8: submitEventCardOption (Iteration 11, M3, doc 01 §4.4) ─────────────────
+// APPEND-ONLY section with its own import block — nothing above this line is touched.
+import { submitEventCardOption } from './liveGestures'
+
+describe('submitEventCardOption (iteration 11 M3) — the event-card console bypass, deliberately narrow', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+  })
+
+  it('submits an offered PlayEventCard verbatim, exactly once, WITHOUT touching the confirm mailbox', async () => {
+    const offered = cmd({ '@type': 'PlayEventCard', player: 'p1', cards: [7], resolutions: [] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await submitEventCardOption(offered)
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    // The command the server offered, by identity — never a copy.
+    expect(submit.mock.calls[0]![0]).toBe(offered)
+    // `openConfirmFor` would have set BOTH of these. `PlayEventCard` carries
+    // `editable: ['eventCardResolution']`, so `submitAndReport` WOULD have taken that branch —
+    // which is exactly why this function exists (doc 01 §4.4).
+    expect(commandTypeNeedsConfirm('PlayEventCard')).toBe(true)
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+    expect(useConsoleStore.getState().open).toBe(false)
+  })
+
+  it('submits an offered ResolveDrawnEventCard the same way (M4)', async () => {
+    const offered = cmd({ '@type': 'ResolveDrawnEventCard', player: 'p1', card: 7, resolutions: [] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await submitEventCardOption(offered)
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(offered)
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  it('THROWS on any command type outside the three in scope, so the bypass cannot be reused', async () => {
+    for (const type of ['BuildUnit', 'PurchaseTechnology', 'DiscardCombatCards', 'Retreat', 'MoveUnit']) {
+      const { session, submit } = recordingSession({ ok: true, events: [] })
+      setLiveSession(session)
+      await expect(submitEventCardOption(cmd({ '@type': type, player: 'p1' }))).rejects.toThrow(
+        /not an event-card-play command/,
+      )
+      expect(submit).not.toHaveBeenCalled()
+    }
+  })
+
+  it('a rejection surfaces through the ordinary LiveToasts path — no client-side pre-empt anywhere', async () => {
+    // `Rejection.RecursiveEventCardResolutionMustBeResolvedFirst` and its two siblings are the
+    // engine's to enforce (02-card-taxonomy.md §2); the UI never checks for them itself.
+    const offered = cmd({ '@type': 'PlayEventCard', player: 'p1', cards: [7], resolutions: [] })
+    const rejection = {
+      '@kind': 'RecursiveEventCardResolutionMustBeResolvedFirst',
+      rule: 'REGR-BG-140',
+    } as unknown as Rejection
+    const { session, submit } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
+    setLiveSession(session)
+
+    await submitEventCardOption(offered)
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+    expect(useConsoleStore.getState().open).toBe(false)
+  })
+
+  it('does nothing (and does not throw) without a live session', async () => {
+    await expect(
+      submitEventCardOption(cmd({ '@type': 'DeclineEventCards', player: 'p1' })),
+    ).resolves.toBeUndefined()
   })
 })

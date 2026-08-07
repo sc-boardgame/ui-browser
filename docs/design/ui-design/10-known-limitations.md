@@ -31,7 +31,7 @@ Every deliberate seam is marked in source with a `TODO` comment; the significant
 | `WithdrawCloakedUnit` has no map gesture (Iteration 6, Stream C, doc 04 §4.1) | Deliberately deferred, not merely unbuilt: the command carries `skirmishIndex`, not a `UnitId` — the actual unit comes from the engine's own pending cursor, `BattleFrame.pending.awaitingCloakWithdrawal[side]` (`BattleDecider.java:2513`). The map has no rendering of "the unit in skirmish 2" at all — skirmish pairing structure exists only inside the console's battle screen, which stays console-only by the standing Phase-3 scope guard (README §4: "the combat/battle screen stays console-only"). A map gesture here would first require rendering skirmish pairings on the board, which is a battle-UI feature, not a movement one, and should be scoped as its own stream rather than forcing a one-off path into this one | `src/live/commandsArea.ts` (`WithdrawCloakedUnit: 'BattleFrame — combat UI planned separately'`) |
 | `UseRetreatEventCard` has no map gesture (Iteration 6, Stream C, doc 04 §4.2) | Deliberately deferred: its destination is an area (nameable by the map), but the thing the player *acts on* is an Event card in their play area, not a board token — the gesture is fundamentally "play a card", not "move a unit". Card→map drag is itself an open known limitation (the "Card → map drag" row above: `DragKind = 'card'` exists in the type but no card ever initiates a drag) — this command should land WITH that feature once built, not force a bespoke one-off path for a single card type. It also moves *all* the player's units in the contested area without ever naming them, so even a future card-drag gesture would need to communicate "all of them", which the retreat gesture (doc 03, §12.4.8) doesn't have to | `src/live/commandsArea.ts` (`UseRetreatEventCard: 'BattleFrame — combat UI planned separately'`), `src/state/uiStore.ts` `DragKind` |
 | `PlaceStartingForces` has no map gesture (Iteration 6, Stream C, doc 04 §4.3) | Deliberately deferred as a DIFFERENT interaction model, not a difficulty: `unitAreaIndexes` is a positional list, index-aligned to `Catalog.startingUnits[faction]`'s fixed roster order (`Event.StartingForcesPlaced`) — there are no unit ids to drag, because the units do not exist on the board yet. One command assigns the WHOLE force in one shot, and its `editable: ['areaList']` aspect exists precisely because it's a bulk assignment. A drag-per-unit gesture would have to accumulate uncommitted client-side state across many drags and submit once — the `buildStagingStore` pattern, not the "one drag submits one command" pattern this iteration is built around. Setup already has a working console path (`StartingForcesEditor.tsx`) | `src/console/StartingForcesEditor.tsx`, `src/console/menuNav.ts`, `src/live/commandsArea.ts` (`PlaceStartingForces: "editable aspect ('areaList') — Setup's own UI besides"`) |
-| `PlayEventCard`/`RelocateUnitsChoice` has no map gesture (Iteration 6, Stream C, doc 04 §4.4) | Deliberately deferred: Surprise Assault relocates up to `maxUnits` units, all sharing one source area, to ANY area in the galaxy — the units are on the map and the destination is an area, so a gesture is conceivable, but the command it produces is a `PlayEventCard` whose `resolutions` map must be built by the console's `ResolutionEditor` step machine (Iteration 5, doc 03). A map drag would need a second entry point into that wizard, mid-flow, carrying a partially-chosen resolution — a real feature ("start an event-card resolution from the board") that deserves its own scoping, not a rider on this one. Deferring it also keeps this iteration clear of the combinatorial-collapse problem Iteration 5 flagged as its one genuinely hard design problem | `src/console/ResolutionEditor.tsx`, `src/live/commandsArea.ts` (`PlayEventCard: "editable aspect ('eventCardResolution')"`) |
+| `PlayEventCard`/`RelocateUnitsChoice` (Surprise Assault) still has no map gesture — **AMENDED, Iteration 11: half the original reasoning is closed, half still holds** (Iteration 6, Stream C, doc 04 §4.4; iteration 11 `.../03-resolution-kinds/08-relocateUnits.md`) | Originally deferred because a map drag would need "a second entry point into [the console's `ResolutionEditor` step machine], mid-flow, carrying a partially-chosen resolution — a real feature ('start an event-card resolution from the board') that deserves its own scoping, not a rider on this one." **Iteration 11 builds exactly that second entry point** — the event-card tray ([`16-event-cards.md`](./16-event-cards.md)) *is* "start an event-card resolution from the board," for every card whose classification allows it — so that half of the original objection dissolves. **The other half does not, and is why Surprise Assault still classifies `{kind:'unsupported'}` rather than getting a drag.** `RelocateUnitsChoice.units` is an ORDERED list, and the order is load-bearing: units in excess of the destination's capacity are destroyed in list order, the identical silent-overflow trap this table's `Retreat` row (above) records at length — the engine does not reject an over-capacity destination, it accepts it and silently destroys the excess, and a client-side overflow count would be a re-implementation of the rulebook, wrong or not. A drag-and-drop gesture has no natural way to express a priority order (the reason `RetreatPicker` is a checkbox list with a stated caution, not a drag); up to two units chosen in one command is also, again, "a drag is a fraction of a command," `PlaceStartingForces`'s own shape. **If this is ever built, the shape is `RetreatPicker`'s — a checkbox list over the source area's units with the priority-order caution always shown, never a computed count — not a drag.** | `src/console/ResolutionEditor.tsx`, `src/live/commandsArea.ts` (`PlayEventCard`'s `EXCLUDED_COMMAND_TYPES` entry, iteration 11), `src/live/eventCardPlay.ts` (`REASON_NEEDS_EDITOR`) |
 | The starting transport cannot be dropped on a z-axis route's **minor** end (Iteration 7) — **deliberately deferred, not an oversight** | Symptom: during Setup, dragging the starting transport onto a z-axis connector never highlights and the drop always misses at a route's MINOR end; the same route's MAJOR end works fine. Root cause: `src/live/projection/galaxyLayout.ts:229-243` populates `routeIdByUiRoute`/`uiRouteByRouteId` for a z-axis route only via the MAJOR end's snap id (`zAxisSnapId(majorUi, SIDE_TO_DIR[route.majorEnd.side])`) — the minor end's snap id is never added to either map. Meanwhile `src/scene/map/routes.ts`'s `zAxisSnappoints` renders a ring and registers a `DropTarget` for BOTH ends, so the minor end looks droppable but its ui snap id resolves to nothing. `src/live/setupForces.ts`'s `routeAcceptsTransport` does `index.routeIdByUiRoute.get(uiRouteId)` and returns `false` when that lookup misses, so no legal `PlaceStartingForces` candidate is ever found for the minor end even though the server offers one. **This is the identical root cause as GitHub issue #36** (`7676370`, "fix(mobilize): a z-axis route's MINOR end rejected every unit drop"), which fixed the analogous problem on the unit-drag/retreat path by having `commandBridge.ts`'s `routeTouchesPlanet` consult `index.layout.zAxisRoutes` — the field that carries BOTH ends (`galaxyLayout.ts:250-253`) — instead of the major-only `routeIdByUiRoute`/`uiRouteByRouteId` maps. `layout.zAxisRoutes` is still consulted only inside `commandBridge.ts`; the Setup starting-transport path was never brought in line with that fix. **Deliberately deferred by the maintainer** as one instance of a broader z-axis route-identity issue to be addressed together, not patched piecemeal at this one call site — a future pass should not "helpfully" fix just `routeAcceptsTransport` without revisiting that decision, and should re-audit every `routeIdByUiRoute`/`uiRouteByRouteId` consumer (not just this one) for the same blind spot while it's at it | `src/live/setupForces.ts` (`routeAcceptsTransport`), `src/live/liveGestures.ts` (`liveAcceptsSetupTransportDrop`/`commitSetupTransportDrop`), `src/live/projection/galaxyLayout.ts` (`routeIdByUiRoute`/`uiRouteByRouteId` population, lines 229-243), `src/scene/map/routes.ts` (`zAxisSnappoints`) |
 
 **Resolved in Iteration 2 — planet label bleed**: the Iteration 1 limitation here (world-space
@@ -610,19 +610,33 @@ purchase itself is complete on the map (tiles → Staging → worker payment →
 `PlayEventCard` submitted; see [`13-build-modal.md`](./13-build-modal.md) §13.19). Three things were
 deliberately **not** built, each with what still depends on the console:
 
-1. **The overlay does not auto-open for this page.** Every other page opens itself on an
+1. **The overlay does not auto-open for this page.** ~~Every other page opens itself on an
    `OverlayPage` transition (§13.14), but this page is selected from `legal` rather than from the
    wire view — the Regrouping `PLAY_EVENT_CARDS` step is open for every player every round and
    carries no roster saying who holds a technology-granting card, so the view alone cannot derive
    it. Widening `overlayPageForFrame` to read `legal` is a change to a shared, contended derivation
    (docs 10 §2 / 11 §4 / 12 §1.2 all key off it) that this milestone chose not to make on its own.
    **Consequence:** the player must open the Build overlay themselves; nothing else about the flow
-   differs, and no command is unreachable. *Not console-dependent.*
-2. **`addOneToHand` is console-only.** The engine offers each design twice, with and without *"also
-   move one gained copy into the Combat hand"* (`SPO-BG-110`). A drag out of the Staging area
-   expresses no such intent, so the map gesture always names the `addOneToHand: false` branch.
-   **A player who wants the card in hand still uses the console's `ResolutionEditor`** — the one
-   thing about this flow that genuinely still routes through the panel.
+   differs, and no command is unreachable. *Not console-dependent.*~~ **CLOSED — iteration 11, M5**
+   (`.../iteration11/03-resolution-kinds/10-purchaseTechnology.md`, `13-build-modal.md` §13.19's
+   "Not built here"). `overlayPageForFrame` is still not widened — the change above was rejected on
+   purpose and stays rejected. Instead, selecting the card in the event-card tray gives a genuinely
+   new, user-initiated trigger: `eventCardPlay.ts` classifies Technological Advance/Breakthrough as
+   `{kind:'handoff', target:'overlayTechnology'}`, and the options row's button opens the overlay
+   through a small `state/`-bridge (`uiStore.buildOverlayOpenRequest`, read by
+   `hud/build/BuildOverlay.tsx`'s own effect) — strictly better than the auto-open that was
+   deferred, since it cannot fire for a player who never selected the card.
+2. **`addOneToHand` is console-only. RE-DATED, not closed — iteration 11 designated this its M8
+   cut** (`.../iteration11/04-milestones.md` §2 M8, `06-open-questions.md` Q4). The engine offers
+   each design twice, with and without *"also move one gained copy into the Combat hand"*
+   (`SPO-BG-110`). A drag out of the Staging area expresses no such intent, so the map gesture
+   always names the `addOneToHand: false` branch. **A player who wants the card in hand still uses
+   the console's `ResolutionEditor`** — the one thing about this flow that genuinely still routes
+   through the panel. The event-card tray ([`16-event-cards.md`](./16-event-cards.md)) finally gives
+   the flag a home to be built into, but doing so means deciding it *before* the drag and carrying it
+   on a shared drag shape (`PlacementDrag`) for the benefit of two designs — real enough work that
+   it was cut rather than folded in, not free enough that "the tray exists now" closes this row on
+   its own.
 3. **The one-resource discount is claimed only when the server already claimed it.** The discount is
    implicit — there is no flag on the wire — and the engine expresses it by pre-filling the offered
    resolution's payment: full price when the player can afford it, one resource short when he
@@ -688,6 +702,43 @@ well at the time but is now RESOLVED — see its own entry below rather than the
   narrower version of the same gap — the upstream fix this row used to ask for is still the more
   robust long-term answer, just no longer required to close what was actually observed. See
   [`14-setup-phase.md`](./14-setup-phase.md) §14.2 for the full account and the regression tests.
+
+**New Iteration 11 items (M3/M4 — playing an Event card from the board).** M3 makes **24 of the
+38 event-card designs / 44 of the 70 physical cards** playable at Regrouping Step 8 without the
+console: bucket A (no resolution at all — one confirmation button) and bucket B
+(`needsResolutionEditor` is `false`, so each candidate the engine enumerated is already a complete
+answer — one button per candidate, submitted verbatim). M4 adds Accelerated Progress's
+`ResolveDrawnEventCard` round trip. Three things are deliberately **not** built, and each degrades
+honestly rather than silently:
+
+1. **The 14 "form" designs (26 copies) have no board surface yet, and say so.** A card whose
+   resolution is a genuine cross product of independently-chosen components renders a plain line in
+   the Commands bar — *"this card's options aren't playable from the board yet — use the console for
+   now"* — plus an "open in console ▸" row that opens the panel (never `openConfirmFor`'s
+   pre-navigated confirm screen). The card **stays in the tray, visible and selectable**; nothing
+   disappears and no partial answer is offered. This is a typed contract —
+   `EventCardPlayPlan`'s `{kind:'unsupported', reason}` in `src/live/eventCardPlay.ts` — not a
+   convention. Five of the fourteen (Emergency Rerouting, Navigation Error, Surprise Assault,
+   Refinery Sabotage, Materials Shortage — 9 copies) are expected to stay here past iteration 11;
+   the other nine are M5/M6b/M7's, which replace the `unsupported` branch with a `handoff` one.
+2. **The two multi-area `DepleteAreas` designs get a DIFFERENT, more specific line, on purpose.**
+   Refinery Sabotage (`2, true`) and Materials Shortage (`3, true`) say *"this card lets you choose
+   a combination the server doesn't pre-list; use the console for now"*, because
+   `LegalCommandGenerator.depleteAreasChoices` builds a **deliberately non-exhaustive sample** of the
+   answer space (the empty set when optional, every single eligible area, and exactly one
+   `maxAreas`-sized combination — 14 of the 79 possible ≤2-subsets on a 12-area board). Rendering
+   those 14 as "your options" would be a lie by omission, so they are not rendered as options at all.
+   Closing this needs a board multi-select composer, not more buttons — **this is iteration 11's
+   second M8 cut** (`.../iteration11/04-milestones.md` §2 M8), a scope decision recorded here rather
+   than a quality gap: honest degradation is already correct for these two designs without it.
+3. **Nested resolutions (The End Draws Near, Informant) are the engine's and `sc-console/core`'s to
+   close, not this surface's.** Both classify as bucket B and get ordinary buttons — but the buttons
+   are **exactly the candidates `legal` carries and nothing more**. If `LegalCommandGenerator` does
+   not enumerate a nested `PlayEventCard.resolutions` entry for some target, that target simply is
+   not on offer and no button claims otherwise. The honest upstream fix is
+   `ResolutionSelection.endDrawsNear` gaining a nested-resolution field in `sc-console/core` plus
+   `endDrawsNearModel` gating on `needsResolutionEditor` rather than the broader `needsResolution`;
+   neither is a `ui-browser` change (iteration 11 doc 02 §7.2, Q5).
 
 **Other known gaps, consistent with the plan's explicit out-of-scope list**
 ([`08-open-questions-and-risks.md`](../../agents/tasks/implementation-init/08-open-questions-and-risks.md) §4): no responsive/mobile layout (desktop-landscape only,

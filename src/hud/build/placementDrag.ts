@@ -87,6 +87,23 @@
  *  - **`'order'` is the default and the fallback**, so with no card-funded offer present (i.e.
  *    every Research order that has ever run through this file) the path below is byte-identical to
  *    M13's.
+ *
+ * [Iteration 11, M7 — doc `.../iteration11/03-resolution-kinds/01-gainUnits.md`] An EIGHTH release
+ * rule, and the first that is not a build-cart gesture at all:
+ *  - `kind: 'grantedUnit'` → `PlayEventCard` + `GainUnitsChoice(optionIndex, planet, areaIndex)` —
+ *    UNIT-shaped (a real map target, resolved by area) but CART-FREE. See
+ *    `releaseGrantedUnitPlacement` for the one place that difference is visible, and
+ *    `state/placementStore.ts`'s own variant doc for why the drag carries neither `placedItemId`
+ *    nor `cost`.
+ *
+ *  It also has no `useStagingItemPress` branch, and cannot have one — **a correction to
+ *  `01-architecture.md` §6.1's three-branch-sites table, made after re-reading the code it cites.**
+ *  That hook is parameterised on a `PlacedItem` (`buildComposition.ts`), i.e. on a `buildStore`
+ *  CART entry; a granted unit has no cart entry by construction, so its drag-start lives with its
+ *  own tiles, in `hud/event/EventCardStaging.tsx`, exactly as the Setup staging area's five drags
+ *  live in `hud/setup/SetupStaging.tsx` rather than here. The shared halves it DOES reuse are the
+ *  two that are genuinely shared: `trackPlacementGround` (the module-level ground ref the scene's
+ *  ghost reads) and `releasePlacementDrag` below.
  */
 import { useCallback, useRef } from 'react'
 import { getLiveCameraController } from '../../live/cameraRegistry'
@@ -101,15 +118,19 @@ import {
   submitBuildPlacement,
   submitBuildTransportPlacement,
   submitBuildWorkersPlacement,
+  submitCardFundedBuildingOrModulePurchase,
   submitCardFundedTechnologyPurchase,
   submitPurchaseBuildingOrModulePlacement,
   submitPurchaseTechnologyPlacement,
 } from '../../live/liveGestures'
 import { offeredTechnologyCost } from '../../live/technologyCost'
 import {
+  cardFundedBuildingOrModuleOnOffer,
   cardFundedTechnologyOnOffer,
+  offeredCardFundedBuildingOrModulePrice,
   offeredCardFundedTechnologyPrice,
 } from '../../live/cardFundedPurchase'
+import { uiRaceToWireRace } from '../../live/projection/projectCatalog'
 import { useGameStore } from '../../state/gameStore'
 import { useBuildStagingStore } from '../../state/buildStagingStore'
 import { setPlacementGround, usePlacementStore } from '../../state/placementStore'
@@ -124,6 +145,12 @@ import { buildingCost, moduleCost, unitCostFromTracks } from './buildCost'
 import type { ModuleType } from './moduleMarkerIcons'
 import type { Race, RaceBuildCosts, ResourceCost } from '../../engine/types'
 import { DRAG_THRESHOLD_PX, isClickNotDrag } from '../../scene/dnd/clickVsDrag'
+// [Iteration 11, M7, doc `.../iteration11/03-resolution-kinds/01-gainUnits.md`] Own import line —
+// added ADDITIVELY beside the imports above; nothing existing is touched. `resolveSceneDropTarget`
+// is the SHARED half of every DOM→scene drop (`live/sceneDrop.ts`), reused verbatim rather than
+// re-searched here.
+import { resolveSceneDropTarget } from '../../live/sceneDrop'
+import { grantedUnitDropId } from '../../live/liveGestures'
 
 // [Iter. 6, Stream F, doc 08 §4.1] `DRAG_THRESHOLD_PX`/`isClickNotDrag` now live in
 // `scene/dnd/clickVsDrag.ts` (re-exported here so every existing import of this module keeps
@@ -178,6 +205,31 @@ function technologyFunding(technologyId: string): { funding: 'order' | 'eventCar
   return cardFundedTechnologyOnOffer(technologyId)
     ? { funding: 'eventCard', cost: offeredCardFundedTechnologyPrice(technologyId) }
     : { funding: 'order', cost: costOfTechnology(technologyId) }
+}
+
+/** [Iteration 11, M6b] `technologyFunding`'s exact sibling, one command over: which of the two
+ *  building/module commands a drag means, and what it costs — resolved together at drag-START from
+ *  the SAME `legal` read, so the price can never belong to the other offer. `'order'` unless an
+ *  Event card is currently offering to fund this exact upgrade. The gesture arrives in the UI-side
+ *  `Race` casing (matching `costOfModule`'s own param below); converted to the wire `Upgrade` shape
+ *  ONCE here, since that is what `cardFundedBuildingOrModuleOnOffer`/`offeredCardFundedBuildingOrModulePrice`
+ *  compare against — the same boundary crossing `submitPurchaseBuildingOrModulePlacement` makes for
+ *  the plain path. */
+function buildingOrModuleFunding(
+  gesture: { kind: 'building'; buildingDefId: string } | { kind: 'module'; moduleDefId: { race: Race; type: ModuleType } },
+): { funding: 'order' | 'eventCard'; cost: ResourceCost } {
+  const upgrade =
+    gesture.kind === 'building'
+      ? ({ '@kind': 'Building', id: gesture.buildingDefId } as const)
+      : ({
+          '@kind': 'Module',
+          id: { race: uiRaceToWireRace(gesture.moduleDefId.race), type: gesture.moduleDefId.type },
+        } as const)
+  const catalogCost =
+    gesture.kind === 'building' ? costOfBuilding(gesture.buildingDefId) : costOfModule(gesture.moduleDefId)
+  return cardFundedBuildingOrModuleOnOffer(upgrade)
+    ? { funding: 'eventCard', cost: offeredCardFundedBuildingOrModulePrice(upgrade) }
+    : { funding: 'order', cost: catalogCost }
 }
 
 /**
@@ -278,6 +330,12 @@ export async function releasePlacementDrag(clientX: number, clientY: number): Pr
   }
   if (drag.kind === 'technology') {
     await releaseTechnologyPlacement(drag, clientX, clientY)
+    return
+  }
+  // [Iteration 11, M7] Placed before the `releaseBasePlacement` fallthrough, like every other
+  // explicit kind — the fallthrough is `'base'`'s and must stay reachable only by it.
+  if (drag.kind === 'grantedUnit') {
+    releaseGrantedUnitPlacement(drag, clientX, clientY)
     return
   }
   await releaseBasePlacement(drag, clientX, clientY)
@@ -429,6 +487,10 @@ async function releaseTransportPlacement(
  * all, `PurchaseBuildingOrModule` for a Building upgrade is matched purely on the `BuildingDefId`
  * (`matchPurchaseBuildingOrModule`, `commandBridge.ts`) — gated on the shared `isSubmitReleaseNow`
  * (outside the parking rect AND not over another modal).
+ *
+ * [Iteration 11, M6b] `drag.funding` — captured at drag-start, see this file's header — picks which
+ * of the two building/module commands this release submits, the exact `releaseTechnologyPlacement`
+ * fork one command over. `undefined`/`'order'` takes the pre-M6b branch unchanged.
  */
 async function releaseBuildingPlacement(
   drag: Extract<PlacementDrag, { kind: 'building' }>,
@@ -442,11 +504,11 @@ async function releaseBuildingPlacement(
   useBuildStore.getState().removeItem(drag.placedItemId)
 
   const staged = useBuildStagingStore.getState().staged
-  const outcome = await submitPurchaseBuildingOrModulePlacement(
-    { kind: 'building', buildingDefId: drag.buildingDefId },
-    staged,
-    drag.cost,
-  )
+  const gesture = { kind: 'building' as const, buildingDefId: drag.buildingDefId }
+  const outcome =
+    drag.funding === 'eventCard'
+      ? await submitCardFundedBuildingOrModulePurchase(gesture, staged, drag.cost)
+      : await submitPurchaseBuildingOrModulePlacement(gesture, staged, drag.cost)
 
   if (outcome.kind === 'ok') {
     if (outcome.spent) useBuildStagingStore.getState().consume(outcome.spent)
@@ -457,7 +519,7 @@ async function releaseBuildingPlacement(
 
 /** `kind: 'module'` release (Iteration 5, doc 09 §3.5/§5/§6): same WORKER-shaped rule as
  *  buildings above, matched on the composite `ModuleDefId` (`{race, type}`) instead of a bare
- *  `BuildingDefId`. */
+ *  `BuildingDefId`. [Iteration 11, M6b] Same `drag.funding` fork as `releaseBuildingPlacement`. */
 async function releaseModulePlacement(
   drag: Extract<PlacementDrag, { kind: 'module' }>,
   clientX: number,
@@ -470,11 +532,11 @@ async function releaseModulePlacement(
   useBuildStore.getState().removeItem(drag.placedItemId)
 
   const staged = useBuildStagingStore.getState().staged
-  const outcome = await submitPurchaseBuildingOrModulePlacement(
-    { kind: 'module', moduleDefId: drag.moduleDefId },
-    staged,
-    drag.cost,
-  )
+  const gesture = { kind: 'module' as const, moduleDefId: drag.moduleDefId }
+  const outcome =
+    drag.funding === 'eventCard'
+      ? await submitCardFundedBuildingOrModulePurchase(gesture, staged, drag.cost)
+      : await submitPurchaseBuildingOrModulePlacement(gesture, staged, drag.cost)
 
   if (outcome.kind === 'ok') {
     if (outcome.spent) useBuildStagingStore.getState().consume(outcome.spent)
@@ -556,6 +618,53 @@ async function releaseBasePlacement(
     return
   }
   useBuildStore.getState().restoreItem(item)
+}
+
+/**
+ * `kind: 'grantedUnit'` release (Iteration 11, M7, doc
+ * `.../iteration11/03-resolution-kinds/01-gainUnits.md` §5): UNIT-shaped in its target resolution —
+ * a granted unit HAS a map destination, so this resolves the area under the cursor and submits the
+ * `PlayEventCard` the server is offering for exactly that (card, option, area).
+ *
+ * **The rollback is where it diverges from every other release in this file, and the difference is
+ * the point.** The seven above capture a `buildStore` cart entry before submitting and
+ * `restoreItem` it on rejection. **There is no cart item here.** The staging tile is a
+ * `legal`-derived READ (`live/liveReact.ts`'s `useGrantedUnitOffers`), not client state: on a
+ * rejection the tile simply keeps rendering, because `legal` still offers it, and the next re-seed
+ * removes it if it no longer does. Adding a restore path would create a second source of truth for
+ * a tile that already has one — which is also why this function touches `buildStore` not at all,
+ * and why `placementDrag.test.ts` asserts `restoreItem` is never called on a rejected granted-unit
+ * submit.
+ *
+ * **No provisional `PendingUnit` token either.** `addPending` is keyed on a single `unitDefId`, and
+ * a gift branch can grant several units of several types atomically (Reinforcements' Marine + Siege
+ * Tank); rendering N provisional tokens stacked at one ground point would be worse feedback than
+ * none. This follows `releaseTransportPlacement`/`releaseBasePlacement`'s own reasoning verbatim —
+ * the ~1-RTT re-seed lands the real units just as promptly. (A deviation from doc §5's sketched
+ * sequence, which assumed the one-unit shape.)
+ *
+ * **No `isSubmitReleaseNow` gate**, matching `unit`/`base`: a raycast-resolved area drop already
+ * requires landing ON a real registered, ACCEPTING target — and `AreaMarkers`' `accepts` for this
+ * payload is itself a `legal` presence check — so a release over a DOM panel essentially never
+ * resolves to anything in the first place.
+ *
+ * **The submit goes through the resolved target's own `onDrop`**, not through a submit call made
+ * here — `hud/setup/SetupStaging.tsx`'s `'setupUnit'` release does exactly this, and it keeps
+ * `AreaMarkers.tsx` the single place where "what does a drop on a planet area MEAN" is answered,
+ * for this payload kind as for the four before it. The shared half stays the search
+ * (`resolveSceneDropTarget`), never the commit — hookup guide §3.7's settled rule.
+ */
+function releaseGrantedUnitPlacement(
+  drag: Extract<PlacementDrag, { kind: 'grantedUnit' }>,
+  clientX: number,
+  clientY: number,
+): void {
+  const payload = { kind: 'grantedUnit' as const, id: grantedUnitDropId(drag.cardId, drag.optionIndex) }
+  const resolution = resolveSceneDropTarget(payload, clientX, clientY)
+  // A miss is a silent snap-back. Nothing left the staging area, so nothing has to come back —
+  // and, unlike every release above, there is no cart entry whose absence would need repairing.
+  if (!resolution) return
+  resolution.target.onDrop(payload)
 }
 
 /** The minimum an R3F `ThreeEvent<PointerEvent>` needs to satisfy for the press handler — kept
@@ -652,22 +761,28 @@ export function useStagingItemPress(opts: {
             cost: current.item.kind === 'worker' ? current.raceCosts.worker : current.raceCosts.transport,
           })
         } else if (current.item.kind === 'building' && current.item.buildingDefId) {
+          // [Iteration 11, M6b] `funding` and `cost` come from one resolution, so the price always
+          // belongs to the command this drag will actually submit (see this file's header).
+          const building = buildingOrModuleFunding({ kind: 'building', buildingDefId: current.item.buildingDefId })
           usePlacementStore.getState().startDrag({
             kind: 'building',
             placedItemId: current.item.id,
             buildingDefId: current.item.buildingDefId,
             label: current.label,
             origin: { x: current.item.x, y: current.item.y },
-            cost: costOfBuilding(current.item.buildingDefId),
+            cost: building.cost,
+            funding: building.funding,
           })
         } else if (current.item.kind === 'module' && current.item.moduleDefId) {
+          const mod = buildingOrModuleFunding({ kind: 'module', moduleDefId: current.item.moduleDefId })
           usePlacementStore.getState().startDrag({
             kind: 'module',
             placedItemId: current.item.id,
             moduleDefId: current.item.moduleDefId,
             label: current.label,
             origin: { x: current.item.x, y: current.item.y },
-            cost: costOfModule(current.item.moduleDefId),
+            cost: mod.cost,
+            funding: mod.funding,
           })
         } else if (current.item.kind === 'technology' && current.item.technologyId) {
           // [Iteration 6, Stream I-b] `funding` and `cost` come from one resolution, so the price

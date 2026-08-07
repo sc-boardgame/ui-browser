@@ -34,11 +34,27 @@
  *
  * Pure functions first, then the two impure store reads, mirroring `technologyCost.ts`'s own
  * layout. Mock mode never populates `legal`/`index`, so every impure read degrades to "no offers".
+ *
+ * [Iteration 11, M6b — doc `.../iteration11/03-resolution-kinds/09-purchaseBuildingOrModule.md`]
+ * The back half of this file is the exact sibling one command over: Base Construction / Brilliant
+ * Engineering fund a `PurchaseBuildingOrModuleChoice` instead of a `PurchaseTechnologyChoice`.
+ * Every claim this header makes about the technology half — "price, not cost"; subtraction-free;
+ * `free` never read — holds verbatim for the building/module half too, so it is not restated a
+ * second time below; only what genuinely differs (the identifying value is a structural `Upgrade`,
+ * not a bare name, so there is no bare-id map key to generalize FROM) gets its own note.
  */
-import type { Command, EventCardId, PlayEventCard } from 'sc-console/core'
+import type { Command, EventCardId, PlayEventCard, Upgrade } from 'sc-console/core'
+import { moduleCatalogKey } from '../engine/types'
 import type { ResourceCardState, ResourceCost } from '../engine/types'
-import { cardFundedTechnologiesFromLegal, cardFundedTechnologyChoiceIn } from './commandBridge'
+import {
+  cardFundedBuildingOrModuleChoiceIn,
+  cardFundedBuildingOrModulesFromLegal,
+  cardFundedTechnologiesFromLegal,
+  cardFundedTechnologyChoiceIn,
+  upgradeKey,
+} from './commandBridge'
 import { costFromOfferedPayment, resourceTypeByWireCardKey } from './technologyCost'
+import { wireRaceToUiRace } from './projection/projectCatalog'
 import type { ProjectionIndex } from './projection/projectView'
 import { useGameStore } from '../state/gameStore'
 import { useLiveStore } from './liveStore'
@@ -145,5 +161,105 @@ export function cardFundedTechnologyOnOffer(techName: string): boolean {
  */
 export function offeredCardFundedTechnologyPrice(techName: string): ResourceCost {
   const offer = currentCardFundedTechnologyOffers().find((o) => o.techName === techName)
+  return offer?.price ?? { crystal: 0, gas: 0 }
+}
+
+// ── the CARD-FUNDED building/module sibling (Iteration 11, M6b) ─────────────────────────────
+
+/** One building/module an Event card is currently offering to fund. `upgrade` is carried VERBATIM
+ *  from the offered resolution — the same "selection, not construction" rule `techName` follows
+ *  above, over a structural value instead of a bare string. `price: undefined` means the offer's
+ *  payment could not be typed — render no readout rather than a wrong one. */
+export interface CardFundedBuildingOrModuleOffer {
+  upgrade: Upgrade
+  card: EventCardId
+  /** **The price the SERVER is offering** — see this module's header. Brilliant Engineering's
+   *  empty offered payment sums to `{0, 0}`, a real free price, never "unknown". */
+  price: ResourceCost | undefined
+}
+
+/**
+ * Every building/module a legal `PlayEventCard` is offering to fund, in `legal`'s own order, each
+ * with the price that offer's own payment names — the exact `cardFundedTechnologyOffersFromLegal`
+ * shape one command over.
+ */
+export function cardFundedBuildingOrModuleOffersFromLegal(
+  legal: readonly Command[],
+  cards: readonly ResourceCardState[],
+  index: ProjectionIndex,
+): CardFundedBuildingOrModuleOffer[] {
+  const typeByKey = resourceTypeByWireCardKey(cards, index)
+  const offers: CardFundedBuildingOrModuleOffer[] = []
+  for (const upgrade of cardFundedBuildingOrModulesFromLegal(legal)) {
+    for (const cmd of legal) {
+      const found = cardFundedBuildingOrModuleChoiceIn(cmd, upgrade)
+      if (!found) continue
+      offers.push({
+        upgrade,
+        card: found.card,
+        price: costFromOfferedPayment(found.choice.payment, typeByKey),
+      })
+      break
+    }
+  }
+  return offers
+}
+
+/**
+ * The offers above, split and flattened to the TWO key formats `hud/build/buildCost.ts`'s
+ * `buildingCost`/`moduleCost` already look up by — a bare `BuildingDefId` for buildings,
+ * `moduleCatalogKey(race, type)` (UI-race casing) for modules — so `itemCost`'s new card-funded
+ * override reads with NO further key translation at the call site, the exact
+ * `cardFundedTechnologyPriceMap` role one command over, kept as two maps rather than one merged
+ * one because the two underlying catalog maps (`Catalog.buildings`/`Catalog.modules`) are
+ * themselves two maps with no shared key space — merging would risk a bare building id colliding
+ * with a `race:type` module key that happens to look the same.
+ */
+export function cardFundedBuildingOrModulePriceMaps(offers: readonly CardFundedBuildingOrModuleOffer[]): {
+  buildings: Record<string, ResourceCost>
+  modules: Record<string, ResourceCost>
+} {
+  const buildings: Record<string, ResourceCost> = {}
+  const modules: Record<string, ResourceCost> = {}
+  for (const offer of offers) {
+    if (!offer.price) continue
+    if (offer.upgrade['@kind'] === 'Building') {
+      buildings[offer.upgrade.id] = offer.price
+    } else {
+      modules[moduleCatalogKey(wireRaceToUiRace(offer.upgrade.id.race), offer.upgrade.id.type)] = offer.price
+    }
+  }
+  return { buildings, modules }
+}
+
+/** The current card-funded building/module offers, straight off the live stores — `[]` with no
+ *  projection/legal set yet, including mock mode. */
+export function currentCardFundedBuildingOrModuleOffers(): CardFundedBuildingOrModuleOffer[] {
+  const { legal, index } = useLiveStore.getState()
+  if (!legal || !index) return []
+  return cardFundedBuildingOrModuleOffersFromLegal(
+    legal,
+    useGameStore.getState().localPlayer.resourceCards,
+    index,
+  )
+}
+
+/**
+ * Whether an Event card is offering to fund this specific `upgrade` RIGHT NOW — the fork that
+ * decides which of the two building/module commands a Staging release runs
+ * (`hud/build/placementDrag.ts`), the exact `cardFundedTechnologyOnOffer` role one command over. A
+ * presence check over `legal`, never a phase/frame/rule test; `false` whenever the plain
+ * `PurchaseBuildingOrModule` is the one on offer, which is what keeps the pre-existing path
+ * byte-identical.
+ */
+export function cardFundedBuildingOrModuleOnOffer(upgrade: Upgrade): boolean {
+  return currentCardFundedBuildingOrModuleOffers().some((o) => upgradeKey(o.upgrade) === upgradeKey(upgrade))
+}
+
+/** The price the CURRENT legal set offers for a card-funded `upgrade`, `{0, 0}` when it is not on
+ *  offer (or its payment couldn't be typed) — read once at drag-START into the `PlacementDrag`,
+ *  the exact `offeredCardFundedTechnologyPrice` contract one command over. */
+export function offeredCardFundedBuildingOrModulePrice(upgrade: Upgrade): ResourceCost {
+  const offer = currentCardFundedBuildingOrModuleOffers().find((o) => upgradeKey(o.upgrade) === upgradeKey(upgrade))
   return offer?.price ?? { crystal: 0, gas: 0 }
 }

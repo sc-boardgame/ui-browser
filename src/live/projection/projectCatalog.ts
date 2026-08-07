@@ -66,6 +66,18 @@ export function uiEventCardId(wireEventCardId: number): number {
   return EVENT_CARD_ID_OFFSET + wireEventCardId
 }
 
+/**
+ * [Iteration 11, M3] The exact inverse of {@link uiEventCardId} — `undefined` for a ui `CardId`
+ * that is not in the event-card namespace at all (a combat or technology card), so a caller can
+ * never mistake one for the other. Added here, beside its inverse, so the offset is stated in one
+ * place and the round trip is pinned by `projectCatalog.test.ts` rather than re-derived at a call
+ * site: `live/hud`'s event-card options row has to go the OTHER way (a tray selection is a ui
+ * `CardId`; `legal` names engine `EventCardId`s).
+ */
+export function wireEventCardId(uiCardId: number): number | undefined {
+  return uiCardId >= EVENT_CARD_ID_OFFSET ? uiCardId - EVENT_CARD_ID_OFFSET : undefined
+}
+
 // Static asset paths — identical to the mock catalog fixture (src/engine/fixtures/catalog.ts).
 const CARD_BACK_ART = '/assets/cards/back/genericcardbg.jpg'
 const RESOURCE_HEADERS = {
