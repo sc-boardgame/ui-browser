@@ -35,6 +35,9 @@ const SCENE_DRAG_KINDS: Record<SceneDragKind, true> = {
   setupZAxis: true,
   setupUnit: true,
   setupTransport: true,
+  // [Iteration 11, M7] The seventh DOM→scene drop — an Event card's unit gift. Added on BOTH
+  // sides in one commit, which is the entire point of this file.
+  grantedUnit: true,
 }
 
 const UI_STORE_DRAG_KINDS: Record<UiStoreDragKind, true> = {
@@ -49,6 +52,7 @@ const UI_STORE_DRAG_KINDS: Record<UiStoreDragKind, true> = {
   setupZAxis: true,
   setupUnit: true,
   setupTransport: true,
+  grantedUnit: true,
 }
 
 describe('DragKind — scene/dnd/types.ts and state/uiStore.ts stay hand-synced (doc 04 §5)', () => {
@@ -68,5 +72,14 @@ describe('DragKind — scene/dnd/types.ts and state/uiStore.ts stay hand-synced 
       expect(Object.keys(SCENE_DRAG_KINDS)).toContain(kind)
       expect(Object.keys(UI_STORE_DRAG_KINDS)).toContain(kind)
     }
+  })
+
+  // [Iteration 11, M7 — 05-testing.md §2.5, a named load-bearing assertion] The Event card unit
+  // gift's DOM→scene drop. Named explicitly (rather than left to the set comparison above) for the
+  // same reason the two rows above it are: a milestone that adds a kind to only ONE union would
+  // still fail the set comparison, but this row says WHICH addition was expected.
+  it('includes the Iteration 11 granted-unit addition on both sides', () => {
+    expect(Object.keys(SCENE_DRAG_KINDS)).toContain('grantedUnit')
+    expect(Object.keys(UI_STORE_DRAG_KINDS)).toContain('grantedUnit')
   })
 })

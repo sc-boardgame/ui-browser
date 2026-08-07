@@ -77,10 +77,14 @@ drag-start:
 // no `placedItemId` — there is no cart entry; the tile is a `legal`-derived READ
 ```
 
-Three branch sites: `releasePlacementDrag`'s if-chain (`placementDrag.ts:259-284`, fn at `:252`),
-`useStagingItemPress`'s kind dispatch (`:589-723`, chain ≈`:640-700`), and the ghost gate at
-**`src/scene/map/BuildPlacementLayer.tsx:52`** (`drag.kind !== 'unit'`) — note that is a `scene/**`
-file, not `hud/build/`.
+~~Three~~ **TWO** branch sites (**CORRECTION, M7 landed** — see
+[`01-architecture.md`](../01-architecture.md) §6.1's own correction): `releasePlacementDrag`'s
+if-chain (`placementDrag.ts:259-284`, fn at `:252`) and the ghost gate at
+**`src/scene/map/BuildPlacementLayer.tsx:52`** — note that is a `scene/**` file, not `hud/build/`.
+`useStagingItemPress` is **not** one of them and cannot be: it is parameterised on a `PlacedItem`,
+i.e. on a `buildStore` cart entry, and a granted unit has none by construction. Its drag-START lives
+in `hud/event/EventCardStaging.tsx`, exactly as the Setup staging area's five drags live in
+`hud/setup/SetupStaging.tsx`.
 
 **4. The drop.** `resolveSceneDropTarget(payload, clientX, clientY)`
 (`src/live/sceneDrop.ts:90-116`) already returns `{target, uiPlanetId, areaIndex, ground}`
@@ -91,8 +95,13 @@ is its default shape; no new search code.** Add `'grantedUnit'` to `DragKind` in
 `accepts`/`onDrop` branch the way `'buildUnit'` was added.
 
 **5. The commit.** New `releaseGrantedUnitPlacement`, on `releaseUnitPlacement`'s template
-(`placementDrag.ts:311-342`): resolve target → provisional pending token → match against `legal` →
-await submit → clear token.
+(`placementDrag.ts:311-342`). **CORRECTION (M7, landed):** it resolves the target and then invokes
+**that target's own `onDrop`** (which `AreaMarkers.tsx` routes to `submitGrantedUnitDrop` →
+`submitGrantedUnitPlacement`) rather than submitting itself, and it stages **no provisional pending
+token**. Full reasoning in [`01-architecture.md`](../01-architecture.md) §6.2's correction; in
+short, `addPending` is keyed on ONE `unitDefId` while a branch grants several atomically, and
+submitting inside the release would have given this payload kind a second commit path and left the
+`accepts`/`onDrop` branch dead.
 
 **The rollback differs from a build cart, and the code must say so.** A build release restores a cart
 item on rejection (`buildStore.restoreItem`). **There is no cart item here** — the staged thing is a
@@ -117,19 +126,42 @@ by reference.**
 `submitStrategyChoice` was narrowed after the Industrial Strategy correction
 (`12-live-map.md:747-749`).
 
-## The one thing that may not be derivable client-side
+## The one thing that may not be derivable client-side — **RESOLVED (M7, landed)**
 
-`GainUnitsChoice` carries only an **`optionIndex`** — an opaque integer. The units a branch grants
-live in `UnitGiftOption` on the **engine** side. Whether `sc-console/core`'s `resolutionModelsFor`'s
-`gainUnits` model exposes a per-option label/unit list (it reads the card def, so it very likely
-does) **was not verified for this plan**. Two paths:
+`GainUnitsChoice` carries only an **`optionIndex`** — an opaque integer, and it stays opaque:
+nothing in this repo infers a unit type from it. What a branch is CALLED and what it GRANTS were
+both verified reachable, from two different public surfaces of the same data:
 
-- **If it does:** the tile shows the real units and a real 3D model. Preferred.
-- **If it does not:** the tile is labelled *"Option 1"/"Option 2"* with a `[PLACEHOLDER]` model —
-  honest, ugly, and correct — and the real fix is an upstream label accessor. **Never guess a unit
-  type from the option index.**
+| What the tile needs | Where it comes from | Verified |
+|---|---|---|
+| the printed **label** (`"1× Marine + 1× Siege Tank"`) | `sc-console/core`'s own `resolutionModelsFor` → `gainUnits.options[].label` (built by its private `unitGiftLabel` through `catalog.unitName()`) | `src/live/grantedUnits.test.ts`, against a real `CatalogIndex` |
+| the branch's real **wire unit ids** | `CatalogIndex.eventCardDef(card).effects[].options[].units[] = {unit, count}` — the very field `unitGiftLabel` itself reads | present in the engine's exported catalog (`rulesEngine/src/test/java/engine/catalog/catalog.golden.json`, schema 36, Scouting Party id 20) |
 
-Verify before writing M7's tile. [`06-open-questions.md`](../06-open-questions.md) **Q2**.
+> **CORRECTION to `q2-answer.md`'s orchestrator note.** That note concludes a real 3D model "is not
+> available without a small upstream addition." That is true of **`UnitGiftChoice`**, which really
+> does surface `{index, label}` and discard the ids — but it is not true of the **catalog**:
+> `sc-console/core`'s `index.ts` does `export type * from './model/catalog.js'`, so
+> `EventCardDefJson` / `EventCardEffectJson` / `UnitGiftOptionJson` are all public, and
+> `CatalogIndex.eventCardDef()` is a public method already used by `src/console/resolutionSteps.ts`.
+> **No upstream change was needed.** This is `q2-answer.md`'s own "Option 3 is the cleanest", and it
+> is emphatically *not* its forbidden Option 2: **the label is never parsed back into ids** — both
+> halves are read independently from the same published data.
+
+The two failure modes Q2 exists to prevent are pinned as tests rather than as intentions:
+
+- **`grantedUnitModelIds`** (`src/scene/map/tokens/unitModelFor.ts`) drops an id with no shipped
+  model instead of falling back to `unitModelUrl`'s race-representative silhouette — that fallback
+  is right for a build cart and would here state a unit type the card never printed.
+- **No definition at all** ⇒ the tile is labelled by printed POSITION (`"Option 1"`) with no model,
+  and it still exists, because `legal` still offers it. Honest, and never an invented unit name.
+
+**One model per tile, even for a two-unit branch.** The label carries the whole composition; the
+canvas shows the branch's first unit. Laying several models out inside a 64px tile is a framing
+decision that cannot be validated without running the app, and M7 had no live-verification budget —
+so the tile states less than the label rather than staking a layout nobody has looked at. The
+in-flight ghost (`BuildPlacementLayer`) makes the same narrowing so the two cannot disagree.
+
+[`06-open-questions.md`](../06-open-questions.md) **Q2** — closed.
 
 ## Tests
 
@@ -140,7 +172,16 @@ Verify before writing M7's tile. [`06-open-questions.md`](../06-open-questions.m
 - `placementStore.test.ts` — the `'grantedUnit'` variant round-trips; the `DragKind` unions in
   `state/uiStore.ts` and `scene/dnd/types.ts` agree (the named load-bearing test).
 - A rejection test asserting **`buildStore.restoreItem` is never called** on a rejected granted-unit
-  submit — the one assertion that pins §5's divergence from the cart.
+  submit — the one assertion that pins §5's divergence from the cart. (Landed in
+  `placementDrag.test.ts`, alongside a sibling asserting `removeItem` is never called either and the
+  worker staging is untouched: a grant is not paid for.)
+- `grantedUnits.test.ts` (**new**) — the label comes from `core`, the unit ids from the card
+  definition, and each degrade level names the branch by position rather than inventing a unit.
+- `unitModelFor.test.ts` — `grantedUnitModelIds` DROPS an unknown id instead of falling back to the
+  race representative. This is the executable form of "never guess a unit type."
+- `EventCardStaging.test.tsx` (**new**) — mount safety in mock mode, one tile per OFFERED branch
+  (de-duplicated across destinations), and the press capturing card/option/label/ids at drag-start.
+  Plus the explicit negative: **no `Decline` affordance anywhere on this surface.**
 
 ---
 

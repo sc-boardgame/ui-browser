@@ -31,7 +31,18 @@ import type * as THREE from 'three'
  *  accepts`/`onDrop` payload kind. All five are added in ONE commit (this milestone, B.2) even
  *  though only 'setupPlanet'/'setupBase' have a producing drag yet — 'setupZAxis' (doc 04, B.7)
  *  and 'setupUnit'/'setupTransport' (doc 05, C) are filled in later, so no later milestone needs
- *  to touch this union again. */
+ *  to touch this union again.
+ *
+ *  [Iteration 11, M7, doc `.../iteration11/03-resolution-kinds/01-gainUnits.md`] 'grantedUnit' —
+ *  the seventh DOM→scene drop: an Event card's unit gift, dragged out of
+ *  `hud/event/EventCardStaging.tsx` onto a planet area, submitting ONE `PlayEventCard` carrying a
+ *  `GainUnitsChoice`. 'buildUnit'-shaped in every respect: never flows through
+ *  `useUiStore.drag`/`useDragToken`, resolved on release via `live/sceneDrop.ts`'s
+ *  `resolveSceneDropTarget`, and `AreaMarkers.tsx` branches on it in `accepts`/`onDrop` exactly as
+ *  it already does for 'buildUnit'/'setupUnit'. Hookup guide §3.7's "reconsider the extraction at a
+ *  third DOM→scene drop" question was settled at six (`14-setup-phase.md:179-209` — "the shared
+ *  part is the search, never the commit") and nothing here reopens it: this drop reuses the shared
+ *  search verbatim and adds only its own commit half. */
 export type DragKind =
   | 'unitGroup'
   | 'order'
@@ -44,6 +55,7 @@ export type DragKind =
   | 'setupZAxis'
   | 'setupUnit'
   | 'setupTransport'
+  | 'grantedUnit'
 
 export type DropTargetId = string
 

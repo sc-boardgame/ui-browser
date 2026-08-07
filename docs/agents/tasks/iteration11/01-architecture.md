@@ -515,21 +515,48 @@ The new variant drops what a grant does not have:
 | Site | Path | What changes |
 |---|---|---|
 | `releasePlacementDrag`'s if-chain | `src/hud/build/placementDrag.ts:259-284` (fn at `:252`) | one more `if (drag.kind === 'grantedUnit')` before the `releaseBasePlacement` fallthrough at `:283` |
-| `useStagingItemPress`'s kind dispatch | `src/hud/build/placementDrag.ts:589-723` (chain ≈`:640-700`) | one more branch |
-| the ghost gate | **`src/scene/map/BuildPlacementLayer.tsx:52`** — `if (!drag \|\| !localPlayerId \|\| drag.kind !== 'unit') return null` | widen to `!== 'unit' && !== 'grantedUnit'` so the carried unit renders. **This is a `scene/**` edit**, not a `hud/**` one |
+| ~~`useStagingItemPress`'s kind dispatch~~ | ~~`src/hud/build/placementDrag.ts:589-723`~~ | **CORRECTION (M7, landed): there is no such branch, and there cannot be one.** See below |
+| the ghost gate | **`src/scene/map/BuildPlacementLayer.tsx:52`** — `if (!drag \|\| !localPlayerId \|\| drag.kind !== 'unit') return null` | widen so the carried unit renders. **This is a `scene/**` edit**, not a `hud/**` one. **CORRECTION (M7, landed):** widened by resolving the ghost's wire id first (`'unit'` → `drag.unitDefId`, `'grantedUnit'` → `drag.unitDefIds[0]`) and returning `null` when there is none, rather than by extending the `kind` test — an empty `unitDefIds` must render NO ghost, never `unitModelUrl`'s race-representative fallback (§Q2) |
+
+> **CORRECTION (M7, landed) — the second row above is wrong, and was found by re-reading the code it
+> cites.** `useStagingItemPress` is parameterised on a `PlacedItem` (`hud/build/buildComposition.ts`),
+> i.e. on a `buildStore` CART entry, and dispatches on `item.kind: PlacedItemKind`. A granted unit has
+> no cart entry **by construction** — that absence is the whole point of §6.2 — so it can have no
+> `PlacedItemKind` and no branch there. Adding one would mean minting the very cart item this design
+> exists without. Its drag-START therefore lives with its own tiles, in
+> `src/hud/event/EventCardStaging.tsx`, exactly as the Setup staging area's five drags live in
+> `hud/setup/SetupStaging.tsx` rather than in `placementDrag.ts`. **Two branch sites in
+> `placementDrag.ts`, not three: `releasePlacementDrag`'s if-chain and the new
+> `releaseGrantedUnitPlacement` itself.** `PlacementDragKind`'s own doc comment records the matching
+> consequence: that union is now a SUPERSET of `PlacedItemKind`, not a mirror of it.
 
 ### 6.2 The commit half — and the one place it differs from a build cart
 
 `releaseGrantedUnitPlacement` is written on the template of the private
 `releaseUnitPlacement(drag, clientX, clientY)` at `src/hud/build/placementDrag.ts:311-342`:
-resolve target → provisional pending token → match against `legal` → await submit → clear token.
+~~resolve target → provisional pending token → match against `legal` → await submit → clear token.~~
+
+> **CORRECTION (M7, landed) — two steps of that sequence dropped out, and both absences are
+> deliberate.**
+>
+> - **No provisional `PendingUnit` token.** `placementStore.addPending` is keyed on a SINGLE
+>   `unitDefId`, and a gift branch grants several units of several types atomically
+>   (Reinforcements' Marine + Siege Tank); N provisional tokens stacked at one ground point is worse
+>   feedback than none. This follows `releaseTransportPlacement`/`releaseBasePlacement`'s own stated
+>   reasoning verbatim — the ~1-RTT re-seed lands the real units just as promptly. The sketch above
+>   assumed the one-unit shape.
+> - **No submit call in the release either.** It resolves the target with the shared
+>   `resolveSceneDropTarget` and then invokes **that target's own `onDrop`**, which is where
+>   `AreaMarkers.tsx` decides what a drop on a planet area means — exactly as
+>   `hud/setup/SetupStaging.tsx`'s `'setupUnit'` release already does. Submitting here instead would
+>   have given this payload kind a second commit path and left §6.3's `accepts`/`onDrop` branch dead.
+>   Hookup guide §3.7's settled rule is unchanged: the shared part is the search, never the commit.
 
 **The rollback is where it diverges, and the difference must be in the code's own comment.** A build
 release restores a cart item on rejection (`buildStore.restoreItem`). **There is no cart item here**,
-because the staged thing is a `legal`-derived READ, not client state. A rejected submit clears the
-pending token and the staging tile simply keeps rendering — it is still on offer, because `legal`
-still offers it. Nothing to restore, and adding a restore path would create a second source of truth
-for a tile that already has one.
+because the staged thing is a `legal`-derived READ, not client state. A rejected submit leaves the
+staging tile rendering — it is still on offer, because `legal` still offers it. Nothing to restore,
+and adding a restore path would create a second source of truth for a tile that already has one.
 
 ### 6.3 The drop path needs no new machinery
 

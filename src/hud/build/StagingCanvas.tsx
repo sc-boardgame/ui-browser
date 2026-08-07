@@ -115,7 +115,14 @@ function ParkedItem({
   onHoverItem?: (id: string | null) => void
 }) {
   const removeItem = useBuildStore((s) => s.removeItem)
-  const draggedId = usePlacementStore((s) => s.drag?.placedItemId ?? null)
+  // [Iteration 11, M7] `PlacementDrag` gained a variant with no `placedItemId` at all (an Event
+  // card's unit gift is a `legal`-derived read, not a cart entry — `state/placementStore.ts`), so
+  // this read narrows before reaching for the field. A `'grantedUnit'` drag can never name a parked
+  // build item, so `null` is the correct answer for it and this parking canvas keeps behaving
+  // byte-identically to before that variant existed.
+  const draggedId = usePlacementStore((s) =>
+    s.drag && 'placedItemId' in s.drag ? s.drag.placedItemId : null,
+  )
   const aspect = useStagingAspect()
   // The viewer's own wire `Faction`, derived from the leader slug this component already takes —
   // no new prop. Used ONLY to keep a name-resolved technology inside the viewer's own faction pool

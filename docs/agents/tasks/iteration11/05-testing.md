@@ -189,6 +189,19 @@ defect twice (`12-live-map.md:736-753`; `14-setup-phase.md:434-446`).
 | — | **no compose-then-confirm store exists in the diff**; `startingForcesStore.ts` is not in it either. Grep |
 | — | **no area-capacity or unit-limit comparison anywhere.** `14-setup-phase.md:532-537` proves this is achievable: *"neither `areaAcceptsRosterUnit` nor `routeAcceptsTransport` contains a count comparison"* because the engine already enumerated the legal space |
 
+> **AS LANDED (M7).** Four test files beyond the table above, each pinning something the table
+> assumed rather than named:
+>
+> | Test file | Assertions |
+> |---|---|
+> | `live/grantedUnits.test.ts` (**new**) | the printed label comes from `core`'s `resolutionModelsFor`; the unit ids come from the card DEFINITION (never parsed out of the label); `GainUnitsOrTransports.unitOptions` reads the same way; every degrade level names the branch by printed POSITION rather than inventing a unit |
+> | `scene/map/tokens/unitModelFor.test.ts` | `grantedUnitModelIds` DROPS an id with no shipped model instead of falling back to the race representative — the executable form of "never guess a unit type" |
+> | `hud/event/EventCardStaging.test.tsx` (**new**) | mount safety in mock mode and pre-projection live mode (the unconditional-mount crash class); ONE tile per OFFERED branch, de-duplicated across destinations; the press capturing card/option/label/ids at drag-start and STOPPING propagation (without which the tray's click-away would deselect the card mid-drag); **and the explicit negative — no `Decline` affordance anywhere on the surface** |
+> | `live/liveGestures.test.ts` | `submitGrantedUnitPlacement` selects the offered command by `toBe` and submits it VERBATIM (no payment, no field substitution at all); never opens the console panel; 0 candidates → toast + no submit; >1 → the chooser |
+>
+> The `placementDrag.test.ts` rejection test landed with two siblings: `removeItem` is never called
+> either, and the worker staging is untouched — a grant is not paid for.
+
 ---
 
 ## 4. The grep list — run before calling any milestone done

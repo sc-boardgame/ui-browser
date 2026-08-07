@@ -3347,3 +3347,140 @@ export function submitCloakWithdrawalClick(uiPlanetId: string, areaIndex: number
     reportCombatMiss('that area is no longer a legal withdrawal destination — nothing was sent'),
   )
 }
+
+// ── Event card unit gifts: the granted-unit drop (Iteration 11, M7 — doc ──────────────────────
+//    `.../iteration11/03-resolution-kinds/01-gainUnits.md`) ──────────────────────────────────────
+//
+// Own import block, own section at the BOTTOM of this file — added ADDITIVELY per this file's
+// append-only rule while sibling milestones append their own `submit*` functions concurrently. No
+// existing import line or function above is touched, and in particular M3's `submitEventCardOption`
+// is neither widened nor reused: this milestone adds its own narrow submit, exactly as the
+// collision map requires.
+//
+// ONE DRAG, ONE DROP, ONE SUBMIT (decision D4). Every offered `GainUnitsChoice` candidate is
+// already a complete answer — see `commandBridge.ts`'s own M7 section header for the three engine
+// facts behind that. So there is no composition step here, no "N of M placed" state, and no
+// Confirm row: the drop IS the answer.
+
+import { matchGainUnitsChoice } from './commandBridge'
+
+/** The opaque `DragPayload.id` a granted-unit drag carries: `"<uiCardId>:<optionIndex>"`. Both
+ *  numbers are needed to name the offer, and `DragPayload` has exactly one string field for a
+ *  payload to use — the same "encode it into `id`" convention `'setupUnit'` already follows for its
+ *  roster index (`SetupStaging.tsx` mints `String(rosterIndex)`, `liveGestures` reads it back with
+ *  `Number(p.id)`). Minted and parsed in ONE place, here, so the two halves cannot drift. */
+export function grantedUnitDropId(cardId: number, optionIndex: number): string {
+  return `${cardId}:${optionIndex}`
+}
+
+/** The inverse of `grantedUnitDropId` — `null` for anything that is not one of its tokens, so a
+ *  malformed payload degrades to "accepts nothing" rather than to a wrong offer. */
+export function parseGrantedUnitDropId(id: string): { cardId: number; optionIndex: number } | null {
+  const sep = id.indexOf(':')
+  if (sep <= 0) return null
+  const cardId = Number(id.slice(0, sep))
+  const optionIndex = Number(id.slice(sep + 1))
+  if (!Number.isInteger(cardId) || !Number.isInteger(optionIndex) || optionIndex < 0) return null
+  return { cardId, optionIndex }
+}
+
+/**
+ * Hot-path predicate for a granted-unit tile's drop onto one specific area — read synchronously
+ * from the cached legal set, never a fetch. Drives BOTH `AreaMarkers`' `accepts` (the actual
+ * hit-test) and the reactive ring highlight (`liveReact.useGrantedUnitDropHighlight`), so a
+ * highlighted area and an accepting area are the same set by construction (hookup guide §5.2).
+ *
+ * **No limit, capacity or ownership test lives here or anywhere downstream of it.** The engine's
+ * `gainUnitsChoices` already crossed every printed option with every friendly-or-empty area and
+ * re-ran each through `Decider.decide` before offering it, so "may this unit go here" is answered
+ * entirely by whether a matching command is in `legal` — the same property
+ * `14-setup-phase.md:532-537` records for the Setup roster drop ("neither `areaAcceptsRosterUnit`
+ * nor `routeAcceptsTransport` contains a count comparison").
+ */
+export function liveAcceptsGrantedUnitDrop(
+  payloadId: string,
+  toUiPlanetId: string,
+  toAreaIndex: number,
+): boolean {
+  const parsed = parseGrantedUnitDropId(payloadId)
+  if (!parsed) return false
+  const { legal } = useLiveStore.getState()
+  if (!legal) return false
+  return matchGainUnitsChoice(legal, { ...parsed, toUiPlanetId, toAreaIndex }).candidates.length > 0
+}
+
+/**
+ * `AreaMarkers`' `onDrop` body for a granted-unit payload — the fire-and-forget sibling of
+ * `liveAcceptsGrantedUnitDrop`, mirroring `submitBuildDrop`'s relationship to
+ * `liveAcceptsBuildDrop` exactly. The payload id is parsed HERE, not in the scene, so `scene/**`
+ * never learns the token's shape.
+ *
+ * Fire-and-forget is correct here in a way it is not for a build-cart release: there is nothing to
+ * roll back (see `placementDrag.releaseGrantedUnitPlacement`'s header), so no caller needs the
+ * answer — the toast and the next re-seed are the whole feedback.
+ */
+export function submitGrantedUnitDrop(payloadId: string, toUiPlanetId: string, toAreaIndex: number): void {
+  const parsed = parseGrantedUnitDropId(payloadId)
+  if (!parsed) return
+  void submitGrantedUnitPlacement(parsed.cardId, parsed.optionIndex, toUiPlanetId, toAreaIndex)
+}
+
+/**
+ * Submit the legal `PlayEventCard` whose `GainUnitsChoice` places THIS printed option of THIS card
+ * in THIS area, and report the outcome.
+ *
+ * **Not `submitAndReport`.** `PlayEventCard` declares `editable: ['eventCardResolution']`
+ * (`catalogOfCommands.ts`), so `submitAndReport` would hand it to `openConfirmFor` and pop the
+ * console panel's `ResolutionEditor` open on top of the map — the exact redirect this iteration
+ * exists to remove (`13-build-modal.md:1532-1535`). This is `submitDirect` + `reportOutcome`, the
+ * same two steps `submitAndReport` takes on its own non-editable branch and the same deviation
+ * `submitCardFundedTechnologyPurchase`/`submitStrategyChoice` already record — with the difference
+ * that there is nothing to edit here at all: `GainUnitsChoice` carries no payment, so the command
+ * goes to the wire byte-identical to the one the server offered. **Selection, not construction:
+ * there is not even a field substitution.**
+ *
+ * Deliberately narrow, exactly as `submitStrategyChoice` was narrowed after the Industrial Strategy
+ * correction: it throws on any command type other than `PlayEventCard`, so a future caller cannot
+ * casually reuse it to skip the console confirm flow for an unrelated editable command. The throw
+ * is a real guard rather than defensive dead code — the matcher only ever selects `PlayEventCard`,
+ * so reaching it means the matcher's own contract broke.
+ */
+export async function submitGrantedUnitPlacement(
+  cardId: number,
+  optionIndex: number,
+  toUiPlanetId: string,
+  toAreaIndex: number,
+): Promise<SubmitOutcome> {
+  const session = getLiveSession()
+  const { legal } = useLiveStore.getState()
+  if (!session || !legal) return { kind: 'error', message: 'not connected' }
+
+  const { candidates } = matchGainUnitsChoice(legal, {
+    cardId,
+    optionIndex,
+    toUiPlanetId,
+    toAreaIndex,
+  })
+  if (candidates.length === 0) {
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message: 'those units can no longer be placed there — nothing was sent',
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+  // `PlayEventCard.cards` is a BATCH, so two distinct batches may each carry this same resolution.
+  // Defer to the shared chooser rather than picking one on the player's behalf — the same call
+  // `submitCardFundedTechnologyPurchase` makes for the same reason.
+  if (candidates.length > 1) {
+    openChooser(candidates)
+    return { kind: 'error', message: 'several Event card plays could place these units — choose one' }
+  }
+  const chosen = candidates[0]!
+  if (chosen['@type'] !== 'PlayEventCard') {
+    throw new Error(`submitGrantedUnitPlacement: not a PlayEventCard: ${chosen['@type']}`)
+  }
+  const outcome = await submitDirect(session, chosen)
+  reportOutcome(outcome)
+  return outcome
+}
