@@ -3347,3 +3347,50 @@ export function submitCloakWithdrawalClick(uiPlanetId: string, areaIndex: number
     reportCombatMiss('that area is no longer a legal withdrawal destination — nothing was sent'),
   )
 }
+
+// ── Regrouping Step 8: submitting an Event-card option from the board (Iteration 11, M3, doc
+//    `.../iteration11/01-architecture.md` §4.4) ─────────────────────────────────────────────────
+//
+// APPEND-ONLY section — M3's sole addition to this file; M5/M7 add their OWN `submit*` beside it
+// and must NOT widen this one (04-milestones.md §3's collision map: "M3 owns
+// `submitEventCardOption`").
+
+/** The three command types in iteration 11's scope. `submitEventCardOption` accepts exactly these
+ *  and throws on anything else — see its doc comment for why the narrowness is the requirement. */
+const EVENT_CARD_PLAY_COMMAND_TYPES: ReadonlySet<string> = new Set([
+  'PlayEventCard',
+  'DeclineEventCards',
+  'ResolveDrawnEventCard',
+])
+
+/**
+ * Submit an Event-card option verbatim, bypassing `submitAndReport`'s editable-aspect →
+ * `openConfirmFor` branch (iteration 11 M3, `01-architecture.md` §4.4). Both `PlayEventCard` and
+ * `ResolveDrawnEventCard` declare `editable: ['eventCardResolution']`, so the ordinary path would
+ * hand the whole gesture to the console's `ResolutionEditor` — **the very surface this iteration
+ * exists so the player no longer has to reach for** (`13-build-modal.md:1532-1535`). Worse, that
+ * path's `candidates` is `undefined` for a mailbox-sourced confirm (`src/console/ConfirmSend.tsx:35-39`),
+ * so the editor would have nothing to enumerate and every sub-form would degrade to blind manual
+ * entry. `submitDirect` + `reportOutcome` instead: the same two steps `submitAndReport` takes on
+ * its own non-editable branch, and the identical, already-precedented bypass
+ * `submitStrategyChoice`/`submitStartingForces` above make for their own gestures.
+ *
+ * **The command is always one the caller SELECTED from `legal`** (`eventCardPlay.ts` carries every
+ * option by reference out of the live legal set) — this function never constructs, narrows or
+ * substitutes anything, unlike `submitStrategyChoice`'s `withCards` caller.
+ *
+ * **Deliberately narrow: throws on any other command type.** Same guard, same reason, as
+ * `submitStrategyChoice`'s (`12-live-map.md:727-734, 747-749`) — "so the bypass cannot be casually
+ * reused for an unrelated editable command later." `DeclineEventCards` is admitted because it is
+ * one of the three in-scope types, NOT because anything in this iteration submits it here: it has
+ * no board target, so the Commands bar's own `submitAndReport` row is its one surface and building
+ * a second one is the defect README D2 names twice.
+ */
+export async function submitEventCardOption(cmd: Command): Promise<void> {
+  if (!EVENT_CARD_PLAY_COMMAND_TYPES.has(cmd['@type'])) {
+    throw new Error(`submitEventCardOption: not an event-card-play command: ${cmd['@type']}`)
+  }
+  const session = getLiveSession()
+  if (!session) return
+  reportOutcome(await submitDirect(session, cmd))
+}

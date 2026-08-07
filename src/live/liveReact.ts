@@ -61,6 +61,14 @@ import { useSetupPlacementStore } from '../state/setupPlacementStore'
 // append-only rule; no existing import line touched.
 import type { CardId } from '../engine/types'
 
+// [Iteration 11, M3 — doc `.../iteration11/04-milestones.md` §2 M3] Own import block, own section
+// at the BOTTOM of this file — added ADDITIVELY per this file's append-only rule while a sibling
+// milestone edits this file concurrently; no existing import line touched.
+import { liveLabelCtx } from './liveGestures'
+import { eventCardPlayPlan, type EventCardPlayPlan } from './eventCardPlay'
+import { useEventCardPlayStore } from './hud/eventCardPlayStore'
+import { wireEventCardId } from './projection/projectCatalog'
+
 // [Iteration 7, Stream C, doc 05 §3/§4/§5] Own import block, own section at the bottom of this
 // file — added ADDITIVELY per this file's append-only rule while Streams A/B edit concurrently.
 import { useEffect, useRef } from 'react'
@@ -1022,4 +1030,61 @@ export function useEventCardHand(): EventCardHand {
   const top = wireView ? topFrame(wireView) : undefined
   const phaseOpen = top !== undefined && top['@kind'] === 'RegroupingFrame' && top.step === 'PLAY_EVENT_CARDS'
   return { cards, pending, phaseOpen }
+}
+
+// ── Event card options row (Iteration 11, M3, doc `.../iteration11/04-milestones.md` §2 M3) ──
+// APPEND-ONLY section — this hook and its own import block above are M3's sole addition to this
+// file; do not edit a neighbouring hook or reorder an existing import to make room for it.
+
+/** `live/hud/EventCardOptionsRow.tsx`'s whole input. Unlike `useEventCardHand` (which feeds a
+ *  `hud/**` component and is therefore `sc-console/core`-FREE by necessity), this shape carries
+ *  real `Command`s: its consumer lives in `src/live/hud/`, where importing `sc-console/core` is
+ *  legal — the same reason `CommandsArea.tsx` may (`01-architecture.md` §2.1/§8). */
+export interface EventCardPlayOptions {
+  /** Whether the options row renders at all: live mode, the step open, a card selected, and that
+   *  card still in this seat's hand (or the pending drawn card). */
+  visible: boolean
+  /** The plan for the selected card — `null` exactly when `visible` is `false`. */
+  plan: EventCardPlayPlan | null
+}
+
+const EMPTY_EVENT_CARD_PLAY_OPTIONS: EventCardPlayOptions = { visible: false, plan: null }
+
+/**
+ * The R4a/R4b plan for whichever card the tray currently has selected.
+ *
+ * All the deciding lives in the pure `eventCardPlay.ts`; this hook only supplies its four inputs
+ * and the re-render trigger. Two of those inputs deserve a note:
+ *
+ *  - **which `@type` to classify against.** While the engine has parked a drawn card at
+ *    `DrawnForImmediateExecution(me)`, the ONLY legal continuation is `ResolveDrawnEventCard`
+ *    naming that exact card (`EventCardLocation.java:33-42`), and an ordinary `PlayEventCard` is
+ *    refused outright (`Rejection.RecursiveEventCardResolutionMustBeResolvedFirst`). So a
+ *    selection ON the pending card classifies as `ResolveDrawnEventCard` and everything else as
+ *    `PlayEventCard`. **This is not a client-side pre-empt of that rejection**: nothing here
+ *    blocks a submit or hides a command — the classifier still asks `legal`, and if `legal` offers
+ *    nothing the row says so in the server's own terms.
+ *  - **the selection must still be real.** A card that has left the hand (played, or the round
+ *    moved on) leaves a stale `selectedCardId` behind for one re-seed; the row hides rather than
+ *    reporting "not on offer" about a card that is no longer even displayed.
+ */
+export function useEventCardPlayOptions(): EventCardPlayOptions {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  const { cards, pending, phaseOpen } = useEventCardHand()
+  const selectedCardId = useEventCardPlayStore((s) => s.selectedCardId)
+  if (!live || !legal || !phaseOpen || selectedCardId === null) return EMPTY_EVENT_CARD_PLAY_OPTIONS
+  const isPending = pending !== null && pending === selectedCardId
+  if (!isPending && !cards.includes(selectedCardId)) return EMPTY_EVENT_CARD_PLAY_OPTIONS
+  const card = wireEventCardId(selectedCardId)
+  if (card === undefined) return EMPTY_EVENT_CARD_PLAY_OPTIONS
+  const labelCtx = liveLabelCtx()
+  const plan = eventCardPlayPlan({
+    legal,
+    card,
+    type: isPending ? 'ResolveDrawnEventCard' : 'PlayEventCard',
+    def: labelCtx.catalog?.eventCardDef(card),
+    labelCtx,
+  })
+  return { visible: true, plan }
 }

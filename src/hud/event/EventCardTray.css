@@ -51,3 +51,28 @@
   color: #cdd6e0;
   font: 13px/1.4 system-ui, sans-serif;
 }
+
+/* [Iteration 11, M4] The drawn card awaiting `ResolveDrawnEventCard`, and the hand cards that are
+   unavailable while it is pending. The hand cards STAY on screen — dimmed and non-clickable —
+   rather than vanishing: a row that silently empties teaches the player nothing, and a row that
+   looks clickable when the engine would refuse (`Rejection
+   .RecursiveEventCardResolutionMustBeResolvedFirst`) is worse. */
+
+.event-card-tray__pending-note {
+  margin: 0;
+  color: #cdb98a;
+  font: 12px/1.4 system-ui, sans-serif;
+  text-align: center;
+}
+
+.event-card-tray__card--drawn {
+  outline: 2px solid rgba(205, 185, 138, 0.85);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.event-card-tray__card--unavailable {
+  cursor: not-allowed;
+  opacity: 0.35;
+  filter: grayscale(0.7);
+}

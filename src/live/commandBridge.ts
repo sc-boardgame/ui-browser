@@ -76,6 +76,11 @@ import { engineToUiPlanetId, uiToEnginePlanetId } from './projection/planetIdMap
 // this file (see that section's header), added ADDITIVELY per this file's append-only rule while
 // Streams A/C append their own matchers concurrently. No existing import line is touched.
 import type { PlacePlanet, Side } from 'sc-console/core'
+// [Iteration 11, M3/M4 — doc `.../iteration11/01-architecture.md` §4.2] Own import lines, own
+// section at the BOTTOM of this file (see that section's header), added ADDITIVELY per this file's
+// append-only rule. No existing import line is touched.
+import { resolvedCardsOf } from 'sc-console/core'
+import type { ResolutionBearingCommand } from 'sc-console/core'
 
 /** The result of a gesture→command match. */
 export interface GestureMatch {
@@ -2271,5 +2276,85 @@ export function cloakWithdrawalDestinationCandidates(
   return legal.filter(
     (c): c is WithdrawCloakedUnit =>
       c['@type'] === 'WithdrawCloakedUnit' && c.destAreaIndex === areaIndex,
+  )
+}
+
+// ── Regrouping Step 8: playing an Event card from the board (Iteration 11, M3/M4, doc
+//    `.../iteration11/01-architecture.md` §4.2) ─────────────────────────────────────────────────
+//
+// APPEND-ONLY section — its own import line is at the top of this file's import block, added
+// additively; nothing above this line is touched (this file's standing extension convention,
+// iteration6 doc 05 §1.1).
+//
+// Three commands are in scope and they get three matchers. All three SELECT from `legal` — none
+// constructs a card list, a resolution, or a batch. `PlayEventCard`/`ResolveDrawnEventCard` both
+// carry `editable: ['eventCardResolution']`, so `needsConfirm` comes back honestly `true`; the
+// caller (`liveGestures.submitEventCardOption`) deliberately does NOT route them through
+// `openConfirmFor`, for the two reasons `01-architecture.md` §4.4 records — the mailbox path's
+// `candidates` is `undefined` for `PlayEventCard` (`src/console/ConfirmSend.tsx:35-39`), which
+// would degrade every sub-form to blind manual entry, and it opens the console panel, the redirect
+// this iteration exists to remove.
+//
+// **`resolvedCardsOf` is the ONLY place either command's card list is read** (`sc-console/core`'s
+// `resolutionEditor.ts:394-398`). `PlayEventCard` is `groupBy: ['cards']`, `ResolveDrawnEventCard`
+// is `groupBy: ['card']` — SINGULAR — and a hand-rolled `cmd.cards ?? [cmd.card]` is exactly how
+// the two drift apart. There is not one in this section.
+//
+// **Disjointness is a real hazard here, not a formality.** After rulesEngine `cf028d6` the same
+// `EventCardId` can be on offer under BOTH `@type`s at once (played from hand, or finishing an
+// Accelerated Progress draw), and those are two different offers that must not merge. Each matcher
+// filters on its own `@type` FIRST, and `commandBridge.test.ts` puts both commands in one legal set
+// and asserts each matcher sees only its own (05-testing.md §2.6's third pair).
+
+/** The Event cards a resolution-bearing command addresses, whichever of the two wire shapes it is.
+ *  A thin, typed wrapper over `sc-console/core`'s `resolvedCardsOf` so this file's own call sites
+ *  share one cast site rather than three. */
+function eventCardsAddressedBy(cmd: Command): readonly EventCardId[] {
+  return resolvedCardsOf(cmd as unknown as ResolutionBearingCommand)
+}
+
+/** Every legal `PlayEventCard` whose own `cards` group names `cardId` — the options row's source
+ *  for a card selected in the tray. `>1` is reachable via the batch shape (`PlayEventCard.cards`
+ *  is a `PVector<EventCardId>`; Versatile Strategy raises the per-turn execution limit to 2), so
+ *  this deliberately does not narrow to "exactly one". */
+export function matchPlayEventCard(
+  legal: readonly Command[],
+  gesture: { cardId: EventCardId },
+): GestureMatch {
+  return match(
+    legal.filter(
+      (c): c is PlayEventCard =>
+        c['@type'] === 'PlayEventCard' && eventCardsAddressedBy(c).includes(gesture.cardId),
+    ),
+  )
+}
+
+/** The legal `DeclineEventCards`, if the engine is still waiting on this seat's decision.
+ *
+ *  **This matcher exists for the R7 VERIFICATION test and for nothing else.** `DeclineEventCards`
+ *  has no board target, so the Commands bar is its one correct surface and it already reaches it
+ *  unaided (`commandsArea.ts:107` `'prompted'`, prompted at `RegroupingFrame`/`PLAY_EVENT_CARDS`,
+ *  `:307-311`). **No tray or options-row affordance may submit it** — a second Decline surface is
+ *  the `UseIndustrialStrategy` defect for the third time in this repo's history
+ *  (`12-live-map.md:736-753`) and the `DeclineBasePlacement` decision for the second
+ *  (`14-setup-phase.md:434-446`). See README D2. */
+export function matchDeclineEventCards(legal: readonly Command[]): GestureMatch {
+  return match(legal.filter((c) => c['@type'] === 'DeclineEventCards'))
+}
+
+/** The legal `ResolveDrawnEventCard` naming `cardId` — Accelerated Progress's second half
+ *  (rulesEngine `cf028d6`). At most one is ever offered: `EventCardTurnQuery
+ *  .pendingRecursiveResolution` names exactly one card, and `legalResolveDrawnEventCard` generates
+ *  only while it does. Its card list is read through `resolvedCardsOf` like its sibling's — the
+ *  `groupBy: ['card']` singular shape is never special-cased here. */
+export function matchResolveDrawnEventCard(
+  legal: readonly Command[],
+  gesture: { cardId: EventCardId },
+): GestureMatch {
+  return match(
+    legal.filter(
+      (c) =>
+        c['@type'] === 'ResolveDrawnEventCard' && eventCardsAddressedBy(c).includes(gesture.cardId),
+    ),
   )
 }
