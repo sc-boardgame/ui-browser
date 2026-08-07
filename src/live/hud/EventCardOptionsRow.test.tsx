@@ -32,7 +32,7 @@ import type { CardId } from '../../engine/types'
 import { useLiveStore } from '../liveStore'
 import { setLiveSession } from '../sessionRegistry'
 import { uiEventCardId } from '../projection/projectCatalog'
-import { REASON_NON_EXHAUSTIVE_CANDIDATES } from '../eventCardPlay'
+import { HINT_GRANTED_UNIT_STAGING, REASON_NEEDS_EDITOR, REASON_NON_EXHAUSTIVE_CANDIDATES } from '../eventCardPlay'
 import { useEventCardPlayStore } from './eventCardPlayStore'
 import { useLiveToastStore } from './liveToasts'
 import { CommandsArea } from './CommandsArea'
@@ -44,12 +44,14 @@ const STALLING_TACTIC = 30 // bucket A — no resolution at all
 const REFINERY_BOMBARDEMENT = 31 // bucket B — `DepleteAreas(1, false)`, the §2.1 regression card
 const REFINERY_SABOTAGE = 32 // bucket C — `DepleteAreas(2, true)`, non-exhaustive candidates
 const TECHNOLOGICAL_ADVANCE = 33 // [Iteration 11, M5] bucket C — `GrantsTechnology(false)`, the handoff
+const SCOUTING_PARTY = 35 // [Defect fix, over M3×M7] bucket C — `GainUnits`, the staging handoff
 
 const UI: Record<number, CardId> = {
   [STALLING_TACTIC]: cardId(uiEventCardId(STALLING_TACTIC)),
   [REFINERY_BOMBARDEMENT]: cardId(uiEventCardId(REFINERY_BOMBARDEMENT)),
   [REFINERY_SABOTAGE]: cardId(uiEventCardId(REFINERY_SABOTAGE)),
   [TECHNOLOGICAL_ADVANCE]: cardId(uiEventCardId(TECHNOLOGICAL_ADVANCE)),
+  [SCOUTING_PARTY]: cardId(uiEventCardId(SCOUTING_PARTY)),
 }
 
 function def(id: number, printedName: string, effects: EventCardDefJson['effects']): EventCardDefJson {
@@ -79,6 +81,7 @@ const DEFS: Record<number, EventCardDefJson> = {
   [TECHNOLOGICAL_ADVANCE]: def(TECHNOLOGICAL_ADVANCE, 'Technological Advance', [
     { kind: 'GrantsTechnology', free: false },
   ]),
+  [SCOUTING_PARTY]: def(SCOUTING_PARTY, 'Scouting Party', [{ kind: 'GainUnits', options: [{}, {}, {}] }]),
 }
 
 /** A session recording submits and carrying just enough `CatalogIndex` for `liveLabelCtx()`. */
@@ -432,5 +435,34 @@ describe('<EventCardOptionsRow> via <CommandsArea> — M5: the technology handof
     // Selection alone rendered the button (asserted above); it must not itself have posted a
     // request — the trigger is the CLICK, not the classification.
     expect(useUiStore.getState().buildOverlayOpenRequest).toBe(0)
+  })
+})
+
+// ── [Defect fix, over M3×M7] the granted-unit staging handoff ──────────────────────────────────
+// APPEND-ONLY section — nothing above this line is touched.
+//
+// M3's classifier used to send Scouting Party (and its four siblings) to `{kind:'unsupported',
+// reason: REASON_NEEDS_EDITOR}` — "use the console for now" — and M7's `EventCardStaging.tsx`
+// opens the staging tiles for the very same card off the very same `legal` fact, independently.
+// Selecting the card used to show BOTH at once: a coherent story requires exactly one of them, and
+// this fix makes the classifier hand off instead of degrading, so the row renders the staging
+// hint and NOT the old "use the console for now" line.
+
+describe('<EventCardOptionsRow> via <CommandsArea> — the granted-unit staging handoff', () => {
+  it('shows the staging hint line, never the old "use the console" reason, and no button', () => {
+    const { session, submit } = recordingSession()
+    setLiveSession(session)
+    seed([SCOUTING_PARTY], [play([SCOUTING_PARTY])], SCOUTING_PARTY)
+
+    render()
+
+    expect(hint()?.textContent).toBe(HINT_GRANTED_UNIT_STAGING)
+    expect(hint()?.textContent).not.toBe(REASON_NEEDS_EDITOR)
+    // No button at all for this target — see `EventCardOptionsRow.tsx`'s header: a button here
+    // would be a second surface for what the (independently-mounted) staging area already opened.
+    expect(rows()).toHaveLength(0)
+    expect(submit).not.toHaveBeenCalled()
+    // ...and the console is never touched either — this is a hint line, not a degradation.
+    expect(useConsoleStore.getState().open).toBe(false)
   })
 })

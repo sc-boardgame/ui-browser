@@ -83,9 +83,12 @@ export type EventCardPlayCommandType = 'PlayEventCard' | 'ResolveDrawnEventCard'
 /**
  * Where a bucket-C ("form") card's resolution is composed instead — a surface that already exists.
  * **M3 landed no branch that returns one.** M5 (landed) adds `'overlayTechnology'`, keyed off
- * `GrantsTechnology`, via `handoffFor`'s table. M6b (`'overlayUpgrades'`) and M7
- * (`'grantedUnitStaging'`) each add their own row to that SAME table, keyed off the design's own
- * effect kind, and nothing else in this module changes.
+ * `GrantsTechnology`, via `handoffFor`'s table. **[Defect fix, over M3×M7]** `'grantedUnitStaging'`
+ * (keyed off `GainUnits`/`GainUnitsOrTransports`) is added here too, in the same fix that flips the
+ * five designs' tests below — M7 shipped the staging surface itself but never this row, so those
+ * five cards told the player "use the console for now" while the staging tiles it opened sat right
+ * there (README D1/D2's exact failure class). M6b (`'overlayUpgrades'`) adds its own row to this
+ * same table, keyed off `GrantsBuildingOrModule`, and nothing else in this module changes.
  */
 export type HandoffTarget = 'overlayTechnology' | 'overlayUpgrades' | 'grantedUnitStaging'
 
@@ -142,6 +145,18 @@ export const REASON_NEEDS_EDITOR =
  *  new affordance this milestone adds. Exported so the row and its test read the SAME text,
  *  mirroring the `REASON_*` constants' own convention. */
 export const HINT_OVERLAY_TECHNOLOGY = 'Buy a technology…'
+
+/** [Iteration 11, defect fix over M3×M7] The `grantedUnitStaging` handoff's hint text — NOT a
+ *  button label. `EventCardStaging.tsx` opens itself, unconditionally, off a presence check on
+ *  `legal` (its own header: *"'Open' is emergent, not an action"* — there is no `openStaging()`
+ *  anywhere in this repo). Selecting one of these five designs already made the server offer a
+ *  `GainUnitsChoice`, which is the same fact this classifier is reading here — so the staging
+ *  tiles are ALREADY on screen by the time this hint would render. A button that "opens" them
+ *  would be a second surface for the one thing the tray selection already did, which is the exact
+ *  defect this fix removes. So this is a plain line, not a button — see `EventCardOptionsRow.tsx`'s
+ *  handoff block, which renders every target other than `overlayTechnology`/`overlayUpgrades` as
+ *  text for exactly this reason. */
+export const HINT_GRANTED_UNIT_STAGING = 'Drag the granted unit onto the map from the staging area above.'
 
 /** `DepleteAreas` with more than one area, or an optional one. `LegalCommandGenerator
  *  .depleteAreasChoices` builds a DELIBERATELY NON-EXHAUSTIVE sample of the answer space (the
@@ -246,14 +261,15 @@ function formReason(def: EventCardDefJson): string {
 }
 
 /**
- * [Iteration 11, M5] Which existing surface a form-classified design's resolution is composed on,
- * keyed off the design's OWN effect KIND — never off a flag inside that effect. This is a TABLE
- * meant to take one more row per milestone that adds a handoff:
+ * Which existing surface a form-classified design's resolution is composed on, keyed off the
+ * design's OWN effect KIND — never off a flag inside that effect. This is a TABLE meant to take
+ * one more row per milestone that adds a handoff:
  *
- *   M5  — `GrantsTechnology`        → `'overlayTechnology'`  (this milestone; the only row here)
- *   M6b — `GrantsBuildingOrModule`  → `'overlayUpgrades'`    (a sibling milestone's own row — NOT
- *                                                              added here)
- *   M7  — the `GainUnits*` kinds    → `'grantedUnitStaging'` (ditto)
+ *   M5             — `GrantsTechnology`        → `'overlayTechnology'`
+ *   defect fix     — `GainUnits`/`GainUnitsOrTransports` → `'grantedUnitStaging'` (this fix;
+ *                     M7 shipped the surface but never this row — see `HandoffTarget`'s header)
+ *   M6b            — `GrantsBuildingOrModule`  → `'overlayUpgrades'`    (a sibling milestone's own
+ *                                                                         row — NOT added here)
  *
  * A design whose effect kind has no row here falls through to `undefined`, and the caller degrades
  * it honestly via {@link formReason} — this table is purely additive, never a fallback of its own.
@@ -268,6 +284,9 @@ function handoffFor(def: EventCardDefJson): { target: HandoffTarget; hint: strin
   for (const effect of def.effects ?? []) {
     if (effect.kind === 'GrantsTechnology') {
       return { target: 'overlayTechnology', hint: HINT_OVERLAY_TECHNOLOGY }
+    }
+    if (effect.kind === 'GainUnits' || effect.kind === 'GainUnitsOrTransports') {
+      return { target: 'grantedUnitStaging', hint: HINT_GRANTED_UNIT_STAGING }
     }
   }
   return undefined
