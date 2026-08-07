@@ -1,0 +1,80 @@
+/**
+ * EventCardStaging chrome (Iteration 11, M7, doc
+ * `.../iteration11/03-resolution-kinds/01-gainUnits.md`). The `<Modal>` shell itself (position,
+ * dismiss behaviour) is `hud/common/Modal.css`; a tile's STRUCTURE (the canvas box, the label's
+ * overflow safety) is `hud/common/staging/StagingTile.css`, shared with the build flow's and the
+ * Setup staging area's tiles. This file only styles how an EVENT-CARD staging tile looks — the
+ * same three-file split `SetupStaging.css` documents, so no structural rule is copied here.
+ *
+ * The tiles are wider than Setup's (`98px` vs `84px`) for one reason: their label is a real printed
+ * unit-gift string ("1× Hydralisk + 1× Ultralisk"), not a one-word piece name.
+ */
+
+.event-card-staging {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  height: 100%;
+}
+
+.event-card-staging__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #cfd6e4;
+  text-transform: uppercase;
+}
+
+.event-card-staging__hint {
+  margin: 0 0 var(--space-1);
+  font-size: 12px;
+  color: #7b8394;
+}
+
+.event-card-staging__tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+
+.event-card-staging__tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 98px;
+  padding: var(--space-1);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(58, 208, 176, 0.3);
+  border-radius: var(--radius-sm);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.event-card-staging__tile:active {
+  cursor: grabbing;
+}
+
+/* Square, so an upright unit model's silhouette isn't stretched — the same box Setup's own tiles
+   use, at this surface's slightly wider tile width. */
+.event-card-staging__tile-canvas {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+}
+
+/* A gift label can name two unit types; let it wrap rather than truncate — the label is the ONLY
+   thing on the tile that carries the branch's full composition (the canvas shows one model; see
+   `EventCardStaging.tsx`'s header). */
+.event-card-staging__tile-label {
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  line-height: 1.25;
+  color: #e8edf2;
+}

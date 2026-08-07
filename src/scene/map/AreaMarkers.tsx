@@ -22,18 +22,21 @@ import {
   commitSetupUnitDrop,
   handleSetupAreaClick,
   liveAcceptsBuildDrop,
+  liveAcceptsGrantedUnitDrop,
   liveAcceptsLiftBaseDrop,
   liveAcceptsSetupBaseDrop,
   liveAcceptsSetupUnitDrop,
   liveAcceptsUnitDrop,
   liveModeActive,
   submitBuildDrop,
+  submitGrantedUnitDrop,
   submitLiftBaseDrop,
   submitSetupBaseDrop,
   submitUnitDrop,
 } from '../../live/liveGestures'
 import {
   useBuildDropHighlight,
+  useGrantedUnitDropHighlight,
   useIsLiveMode,
   useSetupBaseDropHighlight,
   useSetupUnitDropHighlight,
@@ -79,7 +82,14 @@ function AreaDropTarget({
   // Mutually exclusive with the other three (a Setup DOM drag, a build-tile DOM drag, and a scene
   // unit drag can never be in progress at the same time), so sharing DROP_HIGHLIGHT_COLOR is safe.
   const setupUnitHighlight = useSetupUnitDropHighlight(planetId, area.index)
-  const highlight = buildHighlight || unitHighlight || setupBaseHighlight || setupUnitHighlight
+  // [Iteration 11, M7, doc `.../iteration11/03-resolution-kinds/01-gainUnits.md`] The fifth
+  // sibling: every area the engine is currently offering as a destination for the Event-card unit
+  // gift being dragged out of `hud/event/EventCardStaging.tsx`. Mutually exclusive with the other
+  // four (an event-card staging drag, a Setup DOM drag, a build-tile DOM drag and a scene unit drag
+  // can never run at once), so it keeps sharing DROP_HIGHLIGHT_COLOR for the same reason they do.
+  const grantedUnitHighlight = useGrantedUnitDropHighlight(planetId, area.index)
+  const highlight =
+    buildHighlight || unitHighlight || setupBaseHighlight || setupUnitHighlight || grantedUnitHighlight
 
   const target = useMemo<DropTarget>(() => {
     const anchor = planetLocalToWorld(area.local, { x: world.x, z: world.z }, rotationY)
@@ -105,6 +115,13 @@ function AreaDropTarget({
         // [Iteration 7, Stream C, doc 05 §4] A starting-forces roster unit — `p.id` is the roster
         // index as a plain string (`SetupStaging.tsx`'s own chip-building comment explains why).
         if (p.kind === 'setupUnit') return liveAcceptsSetupUnitDrop(Number(p.id), planetId, area.index)
+        // [Iteration 11, M7, doc `.../iteration11/03-resolution-kinds/01-gainUnits.md`] An Event
+        // card's unit gift. `p.id` is the opaque `"<uiCardId>:<optionIndex>"` token
+        // `liveGestures.grantedUnitDropId` mints (the same "encode it into `id`" convention
+        // `'setupUnit'` uses above). The answer is a `legal` presence check and nothing else — no
+        // capacity, ownership or per-card limit is applied on this side of the wire; every area the
+        // engine did not offer simply refuses through this ordinary path.
+        if (p.kind === 'grantedUnit') return liveAcceptsGrantedUnitDrop(p.id, planetId, area.index)
         return liveAcceptsUnitDrop(p, planetId, area.index)
       },
       onDrop: (p: DragPayload) => {
@@ -133,6 +150,14 @@ function AreaDropTarget({
           // Same shape, same belt-and-braces gate: the Setup staging area renders only in live
           // mode, so a `'setupBase'` payload can never reach a mock board.
           if (liveModeActive()) submitSetupBaseDrop(planetId, area.index)
+          return
+        }
+        if (p.kind === 'grantedUnit') {
+          // [Iteration 11, M7] ONE `PlayEventCard` for the whole branch — a unit gift lands in one
+          // area atomically, so this drop IS the answer (no composition, no Confirm row). Same
+          // belt-and-braces `liveModeActive()` gate as its four siblings above: the event-card
+          // staging area renders only in live mode, so this payload can never reach a mock board.
+          if (liveModeActive()) submitGrantedUnitDrop(p.id, planetId, area.index)
           return
         }
         if (liveModeActive()) {

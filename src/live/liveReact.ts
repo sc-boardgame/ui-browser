@@ -1088,3 +1088,73 @@ export function useEventCardPlayOptions(): EventCardPlayOptions {
   })
   return { visible: true, plan }
 }
+
+// ── Event card unit gifts (Iteration 11, M7 — doc ─────────────────────────────────────────────
+//    `.../iteration11/03-resolution-kinds/01-gainUnits.md`) ──────────────────────────────────────
+// APPEND-ONLY section — these two hooks and their own imports below are this milestone's sole
+// addition to this file; no neighbouring hook is edited and no existing import is reordered.
+
+import { usePlacementStore } from '../state/placementStore'
+import { grantedUnitOffers, NO_GRANTED_UNIT_OFFERS } from './grantedUnits'
+import type { GrantedUnitOffer } from './grantedUnits'
+import { grantedUnitOptionIndexesFromLegal } from './commandBridge'
+import { grantedUnitDropId, liveAcceptsGrantedUnitDrop } from './liveGestures'
+// `useEventCardPlayStore` is deliberately NOT re-imported here: M3's own import block near the top
+// of this file already brings it in. Both milestones read the tray's selection — which is exactly
+// why that store has one home — so the M3↔M7 merge deduped this line and kept M3's, untouched.
+
+/**
+ * `hud/event/EventCardStaging.tsx`'s plain, `sc-console/core`-FREE read — the same
+ * `hud/** → live/**` edge `useEventCardHand`/`useTechnologiesOnOffer` already use, and the reason
+ * that component can live in `hud/**` (where `StagingTile`'s `<Canvas>` is reachable) while the
+ * legal set and the catalog stay behind this boundary (`01-architecture.md` §2.4/§8).
+ *
+ * **The gate is a presence check over `legal`, never a frame field** (`SetupStaging`'s own
+ * discipline, one command over): a tile exists for exactly those printed options
+ * `grantedUnitOptionIndexesFromLegal` reports right now, for the card the tray has selected. No
+ * selection, or no offer, ⇒ an empty list ⇒ the staging area renders nothing. So a re-seed that
+ * withdraws an offer removes its tile in the same frame the map stops accepting its drop.
+ *
+ * Subscribes to the legal ARRAY rather than to `legalSeq` — unlike the boolean affordances above,
+ * which recompute from `getState()` on a bare seq bump, this one derives a value that must be
+ * memoized (it calls `core`'s `resolutionModelsFor`), so its dependency has to be the thing it
+ * actually reads. `legal`'s identity changes exactly when `setLegal` runs, i.e. on the same
+ * refreshes `legalSeq` marks.
+ */
+export function useGrantedUnitOffers(): readonly GrantedUnitOffer[] {
+  const live = useIsLiveMode()
+  const selectedCardId = useEventCardPlayStore((s) => s.selectedCardId)
+  const legal = useLiveStore((s) => s.legal)
+  const wireView = useLiveStore((s) => s.wireView)
+  const catalog = getLiveSession()?.catalog
+  return useMemo(() => {
+    if (!live || selectedCardId === null || !legal) return NO_GRANTED_UNIT_OFFERS
+    const optionIndexes = grantedUnitOptionIndexesFromLegal(legal, selectedCardId)
+    if (optionIndexes.length === 0) return NO_GRANTED_UNIT_OFFERS
+    return grantedUnitOffers(selectedCardId, optionIndexes, catalog, wireView ?? undefined)
+  }, [live, selectedCardId, legal, wireView, catalog])
+}
+
+/**
+ * Whether this planet area should ring-highlight during an in-progress granted-unit drag — the
+ * fifth sibling of `useBuildDropHighlight`/`useUnitDropHighlight`/`useSetupBaseDropHighlight`/
+ * `useSetupUnitDropHighlight`, and legal-driven in exactly the same way: the whole answer is
+ * `liveAcceptsGrantedUnitDrop`'s presence check over the cached `legal` set. No capacity or
+ * ownership rule is restated anywhere in it.
+ *
+ * Keyed off `placementStore.drag` (the shared in-flight placement descriptor
+ * `hud/event/EventCardStaging.tsx` writes at drag-start), so it lights up the moment the tile is
+ * picked up and goes dark on release — and recomputes on a legal-cache refresh mid-drag, so an
+ * offer withdrawn under the player's hand stops highlighting rather than promising a drop the map
+ * would then refuse.
+ *
+ * `false` unconditionally when no `'grantedUnit'` drag is running, which in mock mode is always
+ * (the staging area renders nothing there — `useGrantedUnitOffers` is empty outside live mode), so
+ * `AreaMarkers.tsx` keeps rendering byte-identically to before this hook existed.
+ */
+export function useGrantedUnitDropHighlight(uiPlanetId: string, areaIndex: number): boolean {
+  const drag = usePlacementStore((s) => s.drag)
+  useLiveLegalSeq()
+  if (drag?.kind !== 'grantedUnit') return false
+  return liveAcceptsGrantedUnitDrop(grantedUnitDropId(drag.cardId, drag.optionIndex), uiPlanetId, areaIndex)
+}

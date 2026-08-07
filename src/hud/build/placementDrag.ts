@@ -87,6 +87,23 @@
  *  - **`'order'` is the default and the fallback**, so with no card-funded offer present (i.e.
  *    every Research order that has ever run through this file) the path below is byte-identical to
  *    M13's.
+ *
+ * [Iteration 11, M7 — doc `.../iteration11/03-resolution-kinds/01-gainUnits.md`] An EIGHTH release
+ * rule, and the first that is not a build-cart gesture at all:
+ *  - `kind: 'grantedUnit'` → `PlayEventCard` + `GainUnitsChoice(optionIndex, planet, areaIndex)` —
+ *    UNIT-shaped (a real map target, resolved by area) but CART-FREE. See
+ *    `releaseGrantedUnitPlacement` for the one place that difference is visible, and
+ *    `state/placementStore.ts`'s own variant doc for why the drag carries neither `placedItemId`
+ *    nor `cost`.
+ *
+ *  It also has no `useStagingItemPress` branch, and cannot have one — **a correction to
+ *  `01-architecture.md` §6.1's three-branch-sites table, made after re-reading the code it cites.**
+ *  That hook is parameterised on a `PlacedItem` (`buildComposition.ts`), i.e. on a `buildStore`
+ *  CART entry; a granted unit has no cart entry by construction, so its drag-start lives with its
+ *  own tiles, in `hud/event/EventCardStaging.tsx`, exactly as the Setup staging area's five drags
+ *  live in `hud/setup/SetupStaging.tsx` rather than here. The shared halves it DOES reuse are the
+ *  two that are genuinely shared: `trackPlacementGround` (the module-level ground ref the scene's
+ *  ghost reads) and `releasePlacementDrag` below.
  */
 import { useCallback, useRef } from 'react'
 import { getLiveCameraController } from '../../live/cameraRegistry'
@@ -124,6 +141,12 @@ import { buildingCost, moduleCost, unitCostFromTracks } from './buildCost'
 import type { ModuleType } from './moduleMarkerIcons'
 import type { Race, RaceBuildCosts, ResourceCost } from '../../engine/types'
 import { DRAG_THRESHOLD_PX, isClickNotDrag } from '../../scene/dnd/clickVsDrag'
+// [Iteration 11, M7, doc `.../iteration11/03-resolution-kinds/01-gainUnits.md`] Own import line —
+// added ADDITIVELY beside the imports above; nothing existing is touched. `resolveSceneDropTarget`
+// is the SHARED half of every DOM→scene drop (`live/sceneDrop.ts`), reused verbatim rather than
+// re-searched here.
+import { resolveSceneDropTarget } from '../../live/sceneDrop'
+import { grantedUnitDropId } from '../../live/liveGestures'
 
 // [Iter. 6, Stream F, doc 08 §4.1] `DRAG_THRESHOLD_PX`/`isClickNotDrag` now live in
 // `scene/dnd/clickVsDrag.ts` (re-exported here so every existing import of this module keeps
@@ -278,6 +301,12 @@ export async function releasePlacementDrag(clientX: number, clientY: number): Pr
   }
   if (drag.kind === 'technology') {
     await releaseTechnologyPlacement(drag, clientX, clientY)
+    return
+  }
+  // [Iteration 11, M7] Placed before the `releaseBasePlacement` fallthrough, like every other
+  // explicit kind — the fallthrough is `'base'`'s and must stay reachable only by it.
+  if (drag.kind === 'grantedUnit') {
+    releaseGrantedUnitPlacement(drag, clientX, clientY)
     return
   }
   await releaseBasePlacement(drag, clientX, clientY)
@@ -556,6 +585,53 @@ async function releaseBasePlacement(
     return
   }
   useBuildStore.getState().restoreItem(item)
+}
+
+/**
+ * `kind: 'grantedUnit'` release (Iteration 11, M7, doc
+ * `.../iteration11/03-resolution-kinds/01-gainUnits.md` §5): UNIT-shaped in its target resolution —
+ * a granted unit HAS a map destination, so this resolves the area under the cursor and submits the
+ * `PlayEventCard` the server is offering for exactly that (card, option, area).
+ *
+ * **The rollback is where it diverges from every other release in this file, and the difference is
+ * the point.** The seven above capture a `buildStore` cart entry before submitting and
+ * `restoreItem` it on rejection. **There is no cart item here.** The staging tile is a
+ * `legal`-derived READ (`live/liveReact.ts`'s `useGrantedUnitOffers`), not client state: on a
+ * rejection the tile simply keeps rendering, because `legal` still offers it, and the next re-seed
+ * removes it if it no longer does. Adding a restore path would create a second source of truth for
+ * a tile that already has one — which is also why this function touches `buildStore` not at all,
+ * and why `placementDrag.test.ts` asserts `restoreItem` is never called on a rejected granted-unit
+ * submit.
+ *
+ * **No provisional `PendingUnit` token either.** `addPending` is keyed on a single `unitDefId`, and
+ * a gift branch can grant several units of several types atomically (Reinforcements' Marine + Siege
+ * Tank); rendering N provisional tokens stacked at one ground point would be worse feedback than
+ * none. This follows `releaseTransportPlacement`/`releaseBasePlacement`'s own reasoning verbatim —
+ * the ~1-RTT re-seed lands the real units just as promptly. (A deviation from doc §5's sketched
+ * sequence, which assumed the one-unit shape.)
+ *
+ * **No `isSubmitReleaseNow` gate**, matching `unit`/`base`: a raycast-resolved area drop already
+ * requires landing ON a real registered, ACCEPTING target — and `AreaMarkers`' `accepts` for this
+ * payload is itself a `legal` presence check — so a release over a DOM panel essentially never
+ * resolves to anything in the first place.
+ *
+ * **The submit goes through the resolved target's own `onDrop`**, not through a submit call made
+ * here — `hud/setup/SetupStaging.tsx`'s `'setupUnit'` release does exactly this, and it keeps
+ * `AreaMarkers.tsx` the single place where "what does a drop on a planet area MEAN" is answered,
+ * for this payload kind as for the four before it. The shared half stays the search
+ * (`resolveSceneDropTarget`), never the commit — hookup guide §3.7's settled rule.
+ */
+function releaseGrantedUnitPlacement(
+  drag: Extract<PlacementDrag, { kind: 'grantedUnit' }>,
+  clientX: number,
+  clientY: number,
+): void {
+  const payload = { kind: 'grantedUnit' as const, id: grantedUnitDropId(drag.cardId, drag.optionIndex) }
+  const resolution = resolveSceneDropTarget(payload, clientX, clientY)
+  // A miss is a silent snap-back. Nothing left the staging area, so nothing has to come back —
+  // and, unlike every release above, there is no cart entry whose absence would need repairing.
+  if (!resolution) return
+  resolution.target.onDrop(payload)
 }
 
 /** The minimum an R3F `ThreeEvent<PointerEvent>` needs to satisfy for the press handler — kept

@@ -4,6 +4,8 @@ import {
   setPlacementGround,
   usePlacementStore,
   type PendingUnit,
+  // [Iteration 11, M7] Added for the appended `'grantedUnit'` block at the bottom of this file.
+  type PlacementDrag,
 } from './placementStore'
 
 const pending = (over: Partial<Omit<PendingUnit, 'id'>> = {}): Omit<PendingUnit, 'id'> => ({
@@ -55,7 +57,11 @@ describe('placementStore drag lifecycle', () => {
       label: 'Ghost',
       origin: { x: 1, y: 1 },
     })
-    expect(usePlacementStore.getState().drag?.placedItemId).toBe('b')
+    // [Iteration 11, M7] Narrowed on `kind` first: `PlacementDrag` now has a member with no
+    // `placedItemId` at all (see the `'grantedUnit'` variant), so the bare field read no longer
+    // typechecks against the whole union.
+    const drag = usePlacementStore.getState().drag
+    expect(drag?.kind === 'unit' ? drag.placedItemId : null).toBe('b')
   })
 
   it('a worker/transport drag carries a captured cost instead of a unitDefId', () => {
@@ -156,5 +162,73 @@ describe('placement ground ref (deliberately OUTSIDE zustand)', () => {
     const before = usePlacementStore.getState()
     setPlacementGround({ x: 9, z: 9 })
     expect(usePlacementStore.getState()).toBe(before)
+  })
+})
+
+// ── Iteration 11, M7: the `'grantedUnit'` variant (doc `.../iteration11/03-resolution-kinds/ ─────
+//    01-gainUnits.md` §3) ───────────────────────────────────────────────────────────────────────
+// Appended block; nothing above is touched.
+
+describe("PlacementDrag 'grantedUnit' (iteration 11 M7)", () => {
+  beforeEach(() => {
+    usePlacementStore.setState({ drag: null, pending: [] })
+  })
+
+  it('round-trips every field, and carries NEITHER a placedItemId NOR a cost', () => {
+    const drag: PlacementDrag = {
+      kind: 'grantedUnit',
+      cardId: 1_000_020,
+      optionIndex: 1,
+      label: '2× Marine + 1× Siege Tank',
+      unitDefIds: ['terran_marine', 'terran_marine', 'terran_siege_tank'],
+      origin: { x: 12, y: 34 },
+    }
+    usePlacementStore.getState().startDrag(drag)
+    expect(usePlacementStore.getState().drag).toEqual(drag)
+
+    // The two absences are the design, not an omission: a grant is not paid for, and the staging
+    // tile is a `legal`-derived READ with no cart entry behind it — so a rejected submit has
+    // nothing to restore. See the variant's own doc comment.
+    const stored = usePlacementStore.getState().drag!
+    expect('placedItemId' in stored).toBe(false)
+    expect('cost' in stored).toBe(false)
+
+    usePlacementStore.getState().endDrag()
+    expect(usePlacementStore.getState().drag).toBeNull()
+  })
+
+  it('accepts an EMPTY unitDefIds list — an unresolvable model is a real, honest state', () => {
+    // No live catalog (or a unit this repo ships no model for) ⇒ no ghost rather than a guessed
+    // one. `06-open-questions.md` Q2: never guess a unit type from an option index.
+    usePlacementStore.getState().startDrag({
+      kind: 'grantedUnit',
+      cardId: 1_000_020,
+      optionIndex: 0,
+      label: 'Option 1',
+      unitDefIds: [],
+      origin: { x: 0, y: 0 },
+    })
+    const drag = usePlacementStore.getState().drag
+    expect(drag?.kind).toBe('grantedUnit')
+    expect(drag?.kind === 'grantedUnit' && drag.unitDefIds).toEqual([])
+  })
+
+  it('replaces a build-cart drag, like every other kind (one placement in flight at a time)', () => {
+    usePlacementStore.getState().startDrag({
+      kind: 'unit',
+      placedItemId: 'a',
+      unitDefId: 'marine',
+      label: 'Marine',
+      origin: { x: 0, y: 0 },
+    })
+    usePlacementStore.getState().startDrag({
+      kind: 'grantedUnit',
+      cardId: 1_000_021,
+      optionIndex: 2,
+      label: '1× Zealot',
+      unitDefIds: ['protoss_zealot'],
+      origin: { x: 1, y: 1 },
+    })
+    expect(usePlacementStore.getState().drag?.kind).toBe('grantedUnit')
   })
 })

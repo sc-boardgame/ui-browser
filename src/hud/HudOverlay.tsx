@@ -82,6 +82,7 @@ import { SetupStaging } from './setup/SetupStaging'
 import { FactionPicker } from './setup/FactionPicker'
 import { CombatViewport } from './combat/CombatViewport'
 import { EventCardTray } from './event/EventCardTray'
+import { EventCardStaging } from './event/EventCardStaging'
 
 export function HudOverlay() {
   return (
@@ -115,6 +116,12 @@ export function HudOverlay() {
             file's header and EventCardTray.tsx's own for the placement CORRECTION). Must stay
             INSIDE <PopLayerProvider> so <Card>'s forceEnlarged portal finds the pop-layer node. */}
         <EventCardTray />
+        {/* [Iteration 11, M7, doc `.../iteration11/03-resolution-kinds/01-gainUnits.md`] R4d's
+            staging area for an Event card's unit gift — unconditional mount, renders null unless
+            `legal` is offering a `GainUnitsChoice` for the selected card (see that component's own
+            header: "open" is emergent, there is no `openStaging()`). Inside <PopLayerProvider>
+            because it is a <Modal>, exactly like <SetupStaging> above. */}
+        <EventCardStaging />
       </PopLayerProvider>
     </div>
   )
