@@ -35,8 +35,19 @@ something. **Each gets its own named test.**
 `eventCardPlay.test.ts`. Refinery Bombardement (`DepleteAreas(1, false)`) must produce
 `{kind:'pick'}` with N options for N legal candidates and open **no** editor path. Paired with a
 **negative control** in the same test file that computes the classification using `needsResolution`
-(`resolutionEditor.ts:507-509`) and asserts it **disagrees** — because both predicates are `true` for
-this card and only the second is the question being asked.
+(`resolutionEditor.ts:507-509`) and asserts it **disagrees**.
+
+> **CORRECTION (M3, landed).** This paragraph originally justified the negative control with
+> *"because both predicates are `true` for this card and only the second is the question being
+> asked."* **The second half of that is wrong, and it is the wrong half to be wrong about.**
+> Verified against source: for Refinery Bombardement `needsResolution` is `true`
+> (`DepleteAreas ∈ RESOLUTION_BEARING_EFFECTS`, `:490-504`) but
+> **`needsResolutionEditor` is `false`** — its `DepleteAreas` arm answers
+> `maxAreas > 1 || optional`, and this design is `(1, false)` (`:554-560`). The two predicates give
+> **opposite** answers here, which is *why* the control has any force: gating on the broad one
+> classifies the card as a form and opens the redundant editor, which is the shipped defect. The
+> conclusion ("they disagree; follow the narrow one") was always right; the reason given for it was
+> not. The landed test asserts both values by name so this cannot drift again.
 
 This is a shipped defect being pinned, not a hypothetical: `resolutionEditor.ts:517-524` records the
 user report.

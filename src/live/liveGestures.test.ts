@@ -5295,3 +5295,81 @@ describe('submitGrantedUnitPlacement (iteration 11 M7)', () => {
     expect(submit.mock.calls[0]![0]).toBe(offered)
   })
 })
+
+// ── Regrouping Step 8: submitEventCardOption (Iteration 11, M3, doc 01 §4.4) ─────────────────
+// APPEND-ONLY section with its own import block — nothing above this line is touched.
+import { submitEventCardOption } from './liveGestures'
+
+describe('submitEventCardOption (iteration 11 M3) — the event-card console bypass, deliberately narrow', () => {
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+  })
+
+  it('submits an offered PlayEventCard verbatim, exactly once, WITHOUT touching the confirm mailbox', async () => {
+    const offered = cmd({ '@type': 'PlayEventCard', player: 'p1', cards: [7], resolutions: [] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await submitEventCardOption(offered)
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    // The command the server offered, by identity — never a copy.
+    expect(submit.mock.calls[0]![0]).toBe(offered)
+    // `openConfirmFor` would have set BOTH of these. `PlayEventCard` carries
+    // `editable: ['eventCardResolution']`, so `submitAndReport` WOULD have taken that branch —
+    // which is exactly why this function exists (doc 01 §4.4).
+    expect(commandTypeNeedsConfirm('PlayEventCard')).toBe(true)
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+    expect(useConsoleStore.getState().open).toBe(false)
+  })
+
+  it('submits an offered ResolveDrawnEventCard the same way (M4)', async () => {
+    const offered = cmd({ '@type': 'ResolveDrawnEventCard', player: 'p1', card: 7, resolutions: [] })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await submitEventCardOption(offered)
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(offered)
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  it('THROWS on any command type outside the three in scope, so the bypass cannot be reused', async () => {
+    for (const type of ['BuildUnit', 'PurchaseTechnology', 'DiscardCombatCards', 'Retreat', 'MoveUnit']) {
+      const { session, submit } = recordingSession({ ok: true, events: [] })
+      setLiveSession(session)
+      await expect(submitEventCardOption(cmd({ '@type': type, player: 'p1' }))).rejects.toThrow(
+        /not an event-card-play command/,
+      )
+      expect(submit).not.toHaveBeenCalled()
+    }
+  })
+
+  it('a rejection surfaces through the ordinary LiveToasts path — no client-side pre-empt anywhere', async () => {
+    // `Rejection.RecursiveEventCardResolutionMustBeResolvedFirst` and its two siblings are the
+    // engine's to enforce (02-card-taxonomy.md §2); the UI never checks for them itself.
+    const offered = cmd({ '@type': 'PlayEventCard', player: 'p1', cards: [7], resolutions: [] })
+    const rejection = {
+      '@kind': 'RecursiveEventCardResolutionMustBeResolvedFirst',
+      rule: 'REGR-BG-140',
+    } as unknown as Rejection
+    const { session, submit } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
+    setLiveSession(session)
+
+    await submitEventCardOption(offered)
+
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
+    expect(useConsoleStore.getState().open).toBe(false)
+  })
+
+  it('does nothing (and does not throw) without a live session', async () => {
+    await expect(
+      submitEventCardOption(cmd({ '@type': 'DeclineEventCards', player: 'p1' })),
+    ).resolves.toBeUndefined()
+  })
+})

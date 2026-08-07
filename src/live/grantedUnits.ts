@@ -56,7 +56,11 @@
  */
 import { resolutionModelsFor } from 'sc-console/core'
 import type { CatalogIndex, EventCardEffectJson, PlayerView as WirePlayerView } from 'sc-console/core'
-import { EVENT_CARD_ID_OFFSET } from './projection/projectCatalog'
+// [M3↔M7 merge] `wireEventCardId` is M3's, added beside its own inverse `uiEventCardId` — see its
+// doc comment there. M7 originally shipped a byte-identical private copy (`wireEventCardIdOf`);
+// the merge deleted THAT one rather than keeping two spellings of the same offset, which is
+// precisely the drift that function was placed in `projectCatalog.ts` to prevent.
+import { wireEventCardId } from './projection/projectCatalog'
 
 /** One unit type/count line inside a printed OR-branch (`engine.catalog.UnitGift`). */
 export interface GrantedUnit {
@@ -85,13 +89,6 @@ export interface GrantedUnitOffer {
 const NO_CANDIDATES: readonly never[] = []
 
 export const NO_GRANTED_UNIT_OFFERS: readonly GrantedUnitOffer[] = []
-
-/** The wire `EventCardId` behind a ui `CardId`, or `undefined` when the id is not in the event-card
- *  namespace at all (a combat/technology card id — `projectCatalog.ts`'s `uiEventCardId` reserves
- *  everything at or above `EVENT_CARD_ID_OFFSET`). The one inverse of that mapping in this repo. */
-export function wireEventCardIdOf(uiCardId: number): number | undefined {
-  return uiCardId >= EVENT_CARD_ID_OFFSET ? uiCardId - EVENT_CARD_ID_OFFSET : undefined
-}
 
 /** The printed OR-branch list of a card's unit gift — `GainUnits.options`, or
  *  `GainUnitsOrTransports.unitOptions` for Invasion Preparation's unit branch (the engine feeds
@@ -145,7 +142,7 @@ export function grantedUnitOffers(
   view: WirePlayerView | undefined,
 ): GrantedUnitOffer[] {
   if (optionIndexes.length === 0) return []
-  const wireCardId = wireEventCardIdOf(uiCardId)
+  const wireCardId = wireEventCardId(uiCardId)
   const def = wireCardId === undefined ? undefined : catalog?.eventCardDef(wireCardId)
 
   // `core` owns the printed-name formatting; this repo does not reimplement it (§4.3).

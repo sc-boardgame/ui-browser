@@ -16,8 +16,8 @@
 import { describe, expect, it } from 'vitest'
 import { CatalogIndex } from 'sc-console/core'
 import type { CatalogJson, EventCardDefJson, EventCardEffectJson } from 'sc-console/core'
-import { EVENT_CARD_ID_OFFSET, uiEventCardId } from './projection/projectCatalog'
-import { grantedUnitOffers, wireEventCardIdOf } from './grantedUnits'
+import { uiEventCardId } from './projection/projectCatalog'
+import { grantedUnitOffers } from './grantedUnits'
 
 function eventCardDef(id: number, effects: EventCardEffectJson[], printedName = 'Test Card'): EventCardDefJson {
   return {
@@ -81,16 +81,10 @@ const INVASION_PREPARATION: EventCardEffectJson = {
   transportRouteCount: 2,
 }
 
-describe('wireEventCardIdOf', () => {
-  it('inverts uiEventCardId', () => {
-    expect(wireEventCardIdOf(uiEventCardId(20))).toBe(20)
-  })
-
-  it('is undefined for an id outside the event-card namespace (a combat/technology CardId)', () => {
-    expect(wireEventCardIdOf(7)).toBeUndefined()
-    expect(wireEventCardIdOf(EVENT_CARD_ID_OFFSET - 1)).toBeUndefined()
-  })
-})
+// [M3↔M7 merge] The `wireEventCardIdOf` block that used to sit here is gone: M3 landed the same
+// inverse as `projectCatalog.wireEventCardId`, beside its own forward mapping, and `projectCatalog
+// .test.ts` already pins its round trip. `grantedUnitOffers` now calls that one; the degrade for a
+// non-event-card ui `CardId` is still asserted below, where it is this module's own behaviour.
 
 describe('grantedUnitOffers (iteration 11 M7 — Q2: a real label and real unit ids, never a guess)', () => {
   const catalog = makeCatalog([eventCardDef(20, [SCOUTING_PARTY], 'Scouting Party')])

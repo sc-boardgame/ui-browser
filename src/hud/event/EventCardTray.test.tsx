@@ -309,3 +309,122 @@ describe('<EventCardTray> — R5/R6: the toggle', () => {
     expect(cardEls().length).toBe(CARD_IDS.length)
   })
 })
+
+// ── [Iteration 11, M4] The pending drawn card (Accelerated Progress, rulesEngine cf028d6) ─────
+// APPEND-ONLY section — nothing above this line is touched.
+
+const DRAWN = cardId(599)
+
+function setPendingResolution(pending: CardId | null) {
+  useGameStore.setState((s) => ({
+    localPlayer: { ...s.localPlayer, pendingEventCardResolution: pending ?? undefined },
+  }))
+}
+
+function drawnCardEl() {
+  return container.querySelector('.event-card-tray__card--drawn')
+}
+function unavailableCardEls() {
+  return container.querySelectorAll('.event-card-tray__card--unavailable')
+}
+
+describe('<EventCardTray> — M4: a pending ResolveDrawnEventCard takes over the row', () => {
+  beforeEach(() => {
+    goLive()
+    useLiveStore.getState().setProjection(regroupingWireView(), {} as never)
+    useGameStore.setState({
+      catalog: {
+        ...catalogWithEventCards(),
+        cards: {
+          ...catalogWithEventCards().cards,
+          [DRAWN]: { id: DRAWN, name: 'Drawn Event Card' },
+        },
+      } as unknown as ReturnType<typeof useGameStore.getState>['catalog'],
+    })
+    setLocalEventCards(CARD_IDS)
+    setPendingResolution(null)
+  })
+
+  afterEach(() => {
+    setPendingResolution(null)
+  })
+
+  it('with no pending resolution the row is unchanged — no drawn card, nothing unavailable', () => {
+    mount()
+    expect(drawnCardEl()).toBeNull()
+    expect(unavailableCardEls()).toHaveLength(0)
+    expect(cardEls().length).toBe(CARD_IDS.length)
+  })
+
+  it('with a pending resolution the drawn card is shown and is the ONLY selectable card', () => {
+    setPendingResolution(DRAWN)
+    mount()
+
+    expect(drawnCardEl()).not.toBeNull()
+    // The hand cards stay on screen — visibly unavailable, never silently removed.
+    expect(unavailableCardEls()).toHaveLength(CARD_IDS.length)
+    expect(cardEls().length).toBe(CARD_IDS.length + 1)
+
+    // Clicking an unavailable hand card selects nothing: the engine refuses an ordinary
+    // `PlayEventCard` in this state, so the UI must not look like it would work.
+    act(() => {
+      unavailableCardEls()[0]?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    expect(useEventCardPlayStore.getState().selectedCardId).toBeNull()
+
+    // Clicking the drawn card DOES select it — that is the only legal continuation.
+    act(() => {
+      drawnCardEl()?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    expect(useEventCardPlayStore.getState().selectedCardId).toBe(DRAWN)
+  })
+
+  it('every unavailable hand card carries aria-disabled, and the drawn card does not', () => {
+    setPendingResolution(DRAWN)
+    mount()
+    for (const el of unavailableCardEls()) expect(el.getAttribute('aria-disabled')).toBe('true')
+    expect(drawnCardEl()?.getAttribute('aria-disabled')).toBeNull()
+  })
+
+  it('says plainly why the other cards are unavailable, rather than leaving the player to guess', () => {
+    setPendingResolution(DRAWN)
+    mount()
+    expect(container.querySelector('.event-card-tray__pending-note')?.textContent).toContain(
+      'must be resolved first',
+    )
+  })
+
+  it('a hand-card selection is dropped the moment a drawn card takes precedence', () => {
+    mount()
+    act(() => {
+      cardEls()[0]?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    expect(useEventCardPlayStore.getState().selectedCardId).toBe(CARD_IDS[0])
+
+    act(() => {
+      setPendingResolution(DRAWN)
+    })
+    expect(useEventCardPlayStore.getState().selectedCardId).toBeNull()
+  })
+
+  it('a selection is dropped when its card leaves the hand (played, or the round moved on)', () => {
+    mount()
+    act(() => {
+      cardEls()[0]?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    expect(useEventCardPlayStore.getState().selectedCardId).toBe(CARD_IDS[0])
+
+    act(() => {
+      setLocalEventCards(CARD_IDS.slice(1))
+    })
+    expect(useEventCardPlayStore.getState().selectedCardId).toBeNull()
+  })
+
+  it('the drawn card renders even when the hand is empty (the tray never shows "(no event cards)" over it)', () => {
+    setLocalEventCards([])
+    setPendingResolution(DRAWN)
+    mount()
+    expect(drawnCardEl()).not.toBeNull()
+    expect(container.querySelector('.event-card-tray__empty')).toBeNull()
+  })
+})

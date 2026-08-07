@@ -3043,3 +3043,75 @@ describe('grantedUnitOptionIndexesFromLegal (iteration 11 M7)', () => {
     expect(grantedUnitOptionIndexesFromLegal([batch], uiEventCardId(21))).toEqual([2])
   })
 })
+
+// ── Regrouping Step 8: the event-card matchers (Iteration 11, M3/M4) ─────────────────────────
+// APPEND-ONLY section, own import block below — nothing above this line is touched.
+import {
+  matchDeclineEventCards,
+  matchPlayEventCard,
+  matchResolveDrawnEventCard,
+} from './commandBridge'
+
+describe('matchPlayEventCard / matchDeclineEventCards / matchResolveDrawnEventCard (iteration 11, M3/M4)', () => {
+  const playOne = cmd({ '@type': 'PlayEventCard', player: 'p1', cards: [7], resolutions: [] })
+  const playBatch = cmd({ '@type': 'PlayEventCard', player: 'p1', cards: [7, 11], resolutions: [] })
+  const playOther = cmd({ '@type': 'PlayEventCard', player: 'p1', cards: [11], resolutions: [] })
+  const decline = cmd({ '@type': 'DeclineEventCards', player: 'p1' })
+  const drawn = cmd({ '@type': 'ResolveDrawnEventCard', player: 'p1', card: 7, resolutions: [] })
+
+  it('selects the offered PlayEventCard for this card — by identity, not by value', () => {
+    const hit = matchPlayEventCard([playOther, playOne, decline], { cardId: 7 })
+    expect(hit.candidates).toHaveLength(1)
+    expect(hit.candidates[0]).toBe(playOne)
+  })
+
+  it('selects a BATCH whose `cards` group merely CONTAINS this card (Versatile Strategy)', () => {
+    const hit = matchPlayEventCard([playOne, playBatch], { cardId: 7 })
+    expect(hit.candidates).toHaveLength(2)
+    expect(hit.candidates[0]).toBe(playOne)
+    expect(hit.candidates[1]).toBe(playBatch)
+  })
+
+  it('empty for a card id nothing in `legal` names', () => {
+    expect(matchPlayEventCard([playOne, playBatch, drawn], { cardId: 42 }).candidates).toEqual([])
+  })
+
+  it('reports `needsConfirm` honestly — PlayEventCard carries an editable aspect', () => {
+    // The caller (`liveGestures.submitEventCardOption`) deliberately does NOT route it through
+    // `openConfirmFor` regardless — see that function's own doc comment and doc 01 §4.4.
+    expect(commandTypeNeedsConfirm('PlayEventCard')).toBe(true)
+    expect(matchPlayEventCard([playOne], { cardId: 7 }).needsConfirm).toBe(true)
+  })
+
+  it('matchDeclineEventCards selects the offered DeclineEventCards (R7 verification only)', () => {
+    const hit = matchDeclineEventCards([playOne, decline])
+    expect(hit.candidates).toHaveLength(1)
+    expect(hit.candidates[0]).toBe(decline)
+    expect(hit.needsConfirm).toBe(false)
+  })
+
+  it('matchResolveDrawnEventCard reads the SINGULAR `card` field through resolvedCardsOf', () => {
+    const hit = matchResolveDrawnEventCard([playOne, drawn], { cardId: 7 })
+    expect(hit.candidates).toHaveLength(1)
+    expect(hit.candidates[0]).toBe(drawn)
+    expect(matchResolveDrawnEventCard([drawn], { cardId: 11 }).candidates).toEqual([])
+  })
+
+  // 05-testing.md §2.6's third pair. Post-`cf028d6` the SAME card can be offered under BOTH
+  // `@type`s at once, and those are two different offers that must not merge.
+  it('DISJOINTNESS, both directions: one legal set offering the same card under both @types', () => {
+    const legal = [playOne, drawn]
+    const asPlay = matchPlayEventCard(legal, { cardId: 7 })
+    const asDrawn = matchResolveDrawnEventCard(legal, { cardId: 7 })
+    expect(asPlay.candidates).toHaveLength(1)
+    expect(asPlay.candidates[0]).toBe(playOne)
+    expect(asDrawn.candidates).toHaveLength(1)
+    expect(asDrawn.candidates[0]).toBe(drawn)
+    expect(asPlay.candidates[0]).not.toBe(asDrawn.candidates[0])
+  })
+
+  it('neither matcher ever sees a DeclineEventCards', () => {
+    expect(matchPlayEventCard([decline], { cardId: 7 }).candidates).toEqual([])
+    expect(matchResolveDrawnEventCard([decline], { cardId: 7 }).candidates).toEqual([])
+  })
+})

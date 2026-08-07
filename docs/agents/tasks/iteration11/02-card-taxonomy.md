@@ -76,8 +76,19 @@ with a client-side check.**
 
 ## 3. The three buckets
 
-`needsResolutionEditor` (`:542-573`) is the whole classification, and its body is short enough to
-state in full here because everything downstream depends on reading it exactly right:
+`needsResolutionEditor` (`:542-573`) is the whole **A+B vs C** classification, and its body is short
+enough to state in full here because everything downstream depends on reading it exactly right:
+
+> **CORRECTION (M3, landed).** *"`needsResolutionEditor` is the whole classification"* is one
+> predicate short. It answers `false` for bucket **A** as well as bucket **B** — a design with no
+> resolution-bearing effect at all falls through its switch to the `return false` at `:572`. So it
+> separates C from A+B, and **`needsResolution` (`:507-509`) is what then separates A from B**.
+> `src/live/eventCardPlay.ts` calls both, in that order, and its own header records why neither is
+> redundant. Getting this wrong in the other direction is a live hazard too:
+> `needsResolution(undefined)` is **`false`**, so an unguarded "no resolution ⇒ confirm" path turns
+> an unknown design into a one-click submit — the exact inversion of `needsResolutionEditor`'s
+> fail-safe `:543`. The landed classifier checks `def === undefined` **before** either predicate,
+> and a named test pins it.
 
 - **7 effect kinds are unconditionally "form"** (`:546-553`): `GainUnits`, `GainUnitsOrTransports`,
   `RelocatesOrGrantsTransports`, `SwapsZAxisRouteEndpoints`, `RelocatesUpToNUnitsToAnyPlanet`,
@@ -315,6 +326,20 @@ the former. **Two further facts make the gap wider than it first looks:**
 options row offers exactly what `endDrawsNearModel` offers — "take the conquest point" plus each
 *executable* target — and, when at least one target was filtered out, renders a plain line saying so
 and keeps the console row reachable. It **never** silently shortens the list.
+
+> **CORRECTION (M3, landed) — the shipped shape is simpler and strictly more honest than this.**
+> `src/live/eventCardPlay.ts` does **not** call `endDrawsNearModel` at all, and therefore does not
+> inherit its `needsResolution` filter (fact 1 above). A bucket-B card's buttons are **exactly the
+> `EventCardResolution`s the offered commands in `legal` carry, one button per candidate, submitted
+> verbatim** — so The End Draws Near and Informant show precisely what the engine enumerated,
+> neither more nor less. There is nothing to filter and so nothing to announce as filtered: if
+> `LegalCommandGenerator` never enumerated a nested-resolution target, that target is simply not in
+> `legal` and no button claims it exists. **The gap is real but it lives entirely upstream**, which
+> is what §7.2's own closing paragraph already says; the recorded row in
+> `docs/design/ui-design/10-known-limitations.md` states it in those terms. The "renders a plain
+> line saying so" behaviour this paragraph specified would have required this repo to re-derive
+> which targets the engine *should* have offered — a client-side rulebook, and the one thing the
+> hookup guide forbids outright.
 
 **Recorded as an upstream ask**, in the same commit that ships M3 (per the repo's standing rule that
 a deferral gets its `10-known-limitations.md` row in the deciding commit, iteration6 doc 05 §2): the
