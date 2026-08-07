@@ -13,7 +13,7 @@
  *     `{0, 0}` with no flag read and no branch.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Command, PaymentWire, ResourceCardId } from 'sc-console/core'
+import type { Command, PaymentWire, ResourceCardId, Upgrade } from 'sc-console/core'
 import { planetId } from '../engine/types'
 import type { ResourceCardState } from '../engine/types'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
@@ -23,10 +23,15 @@ import { useLiveStore } from './liveStore'
 import { offeredTechnologyCost } from './technologyCost'
 import {
   asPlayEventCard,
+  cardFundedBuildingOrModuleOffersFromLegal,
+  cardFundedBuildingOrModuleOnOffer,
+  cardFundedBuildingOrModulePriceMaps,
   cardFundedTechnologyOffersFromLegal,
   cardFundedTechnologyOnOffer,
   cardFundedTechnologyPriceMap,
+  currentCardFundedBuildingOrModuleOffers,
   currentCardFundedTechnologyOffers,
+  offeredCardFundedBuildingOrModulePrice,
   offeredCardFundedTechnologyPrice,
 } from './cardFundedPurchase'
 
@@ -257,5 +262,162 @@ describe('the funding fork — currentCardFundedTechnologyOffers / cardFundedTec
     useLiveStore.getState().clear()
     expect(currentCardFundedTechnologyOffers()).toEqual([])
     expect(cardFundedTechnologyOnOffer('Stim Packs')).toBe(false)
+  })
+})
+
+// ── Iteration 11, M6b: the CARD-FUNDED building/module sibling (doc `.../iteration11/
+//    03-resolution-kinds/09-purchaseBuildingOrModule.md`) ──────────────────────────────────────
+//
+// The exact test shape above, one command over — Base Construction / Brilliant Engineering.
+// APPEND-ONLY from here.
+
+const BUILDING_UPGRADE: Upgrade = { '@kind': 'Building', id: 'terran_barracks_2' }
+const MODULE_UPGRADE: Upgrade = { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } }
+
+const playCardUpgrade = (card: number, upgrade: Upgrade, payment: PaymentWire): Command =>
+  cmd({
+    '@type': 'PlayEventCard',
+    player: 'p1',
+    cards: [card],
+    resolutions: [{ key: card, value: { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade, payment } }],
+  })
+
+const upgradeOffers = (legal: Command[]) => cardFundedBuildingOrModuleOffersFromLegal(legal, CARDS, index())
+
+describe('cardFundedBuildingOrModuleOffersFromLegal', () => {
+  it('prices each offer from ITS OWN resolution payment, in legal order', () => {
+    const result = upgradeOffers([
+      playCardUpgrade(7, BUILDING_UPGRADE, [{ key: MINERAL_CARD, value: 2 }]),
+      playCardUpgrade(7, MODULE_UPGRADE, [
+        { key: MINERAL_CARD, value: 1 },
+        { key: GAS_CARD, value: 3 },
+      ]),
+    ])
+    expect(result).toEqual([
+      { upgrade: BUILDING_UPGRADE, card: 7, price: { crystal: 2, gas: 0 } },
+      { upgrade: MODULE_UPGRADE, card: 7, price: { crystal: 1, gas: 3 } },
+    ])
+  })
+
+  /**
+   * Brilliant Engineering, at its sharpest: `GrantsBuildingOrModule(free: true)`'s empty offered
+   * payment must resolve to a real `{0, 0}` with NO `free`-flag read anywhere — the empty payment
+   * sums to zero on its own.
+   */
+  it('a free grant (empty offered payment) prices as {0,0}, not as unknown', () => {
+    expect(upgradeOffers([playCardUpgrade(7, BUILDING_UPGRADE, [])])[0]!.price).toEqual({
+      crystal: 0,
+      gas: 0,
+    })
+  })
+
+  it('an offer whose payment cannot be typed yields price undefined, never a partial sum', () => {
+    const result = upgradeOffers([
+      playCardUpgrade(7, BUILDING_UPGRADE, [
+        { key: MINERAL_CARD, value: 2 },
+        { key: UNKNOWN_CARD, value: 1 },
+      ]),
+    ])
+    expect(result[0]!.price).toBeUndefined()
+  })
+
+  it('uses the FIRST legal command offering an upgrade (de-duplicated across batches)', () => {
+    const result = upgradeOffers([
+      playCardUpgrade(7, BUILDING_UPGRADE, [{ key: MINERAL_CARD, value: 1 }]),
+      playCardUpgrade(9, BUILDING_UPGRADE, [{ key: MINERAL_CARD, value: 5 }]),
+    ])
+    expect(result).toEqual([{ upgrade: BUILDING_UPGRADE, card: 7, price: { crystal: 1, gas: 0 } }])
+  })
+
+  it('ignores every non-PlayEventCard command', () => {
+    const plain = cmd({
+      '@type': 'PurchaseBuildingOrModule',
+      player: 'p1',
+      order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
+      upgrade: BUILDING_UPGRADE,
+      payment: [{ key: MINERAL_CARD, value: 4 }],
+      useSpecialDiscount: false,
+    })
+    expect(upgradeOffers([plain])).toEqual([])
+  })
+
+  it('is empty for an empty legal set', () => {
+    expect(upgradeOffers([])).toEqual([])
+  })
+})
+
+describe('cardFundedBuildingOrModulePriceMaps', () => {
+  it('splits Building and Module offers into two separately-keyed maps, OMITTING untypeable ones', () => {
+    const { buildings, modules } = cardFundedBuildingOrModulePriceMaps([
+      { upgrade: BUILDING_UPGRADE, card: 7, price: { crystal: 1, gas: 2 } },
+      { upgrade: MODULE_UPGRADE, card: 7, price: { crystal: 0, gas: 1 } },
+      { upgrade: { '@kind': 'Building', id: 'mystery' }, card: 7, price: undefined },
+    ])
+    // Buildings keyed bare by id — matching `buildCost.ts`'s own `buildingCost` lookup key.
+    expect(buildings).toEqual({ terran_barracks_2: { crystal: 1, gas: 2 } })
+    expect('mystery' in buildings).toBe(false)
+    // Modules keyed by `moduleCatalogKey(uiRace, type)` — matching `moduleCost`'s own lookup key.
+    expect(modules).toEqual({ 'terran:SUPPLY': { crystal: 0, gas: 1 } })
+  })
+})
+
+describe('the funding fork — currentCardFundedBuildingOrModuleOffers / cardFundedBuildingOrModuleOnOffer / offeredCardFundedBuildingOrModulePrice', () => {
+  const ORDER_PURCHASE = cmd({
+    '@type': 'PurchaseBuildingOrModule',
+    player: 'p1',
+    order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
+    upgrade: BUILDING_UPGRADE,
+    payment: [
+      { key: MINERAL_CARD, value: 2 },
+      { key: GAS_CARD, value: 1 },
+    ] satisfies PaymentWire,
+    useSpecialDiscount: false,
+  })
+  const CARD_FUNDED = playCardUpgrade(7, BUILDING_UPGRADE, [{ key: MINERAL_CARD, value: 2 }])
+
+  function seed(legal: Command[]): void {
+    useLiveStore.getState().setProjection({ player: 'p1' } as never, index())
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useGameStore.setState((s) => ({ localPlayer: { ...s.localPlayer, resourceCards: CARDS } }))
+  }
+
+  afterEach(() => {
+    useLiveStore.getState().clear()
+  })
+
+  it('is false when ONLY the plain purchase is legal — the pre-existing path, byte-identical', () => {
+    seed([ORDER_PURCHASE])
+    expect(currentCardFundedBuildingOrModuleOffers()).toEqual([])
+    expect(cardFundedBuildingOrModuleOnOffer(BUILDING_UPGRADE)).toBe(false)
+  })
+
+  it('is true when an Event card is offering to fund that exact upgrade', () => {
+    seed([CARD_FUNDED])
+    expect(cardFundedBuildingOrModuleOnOffer(BUILDING_UPGRADE)).toBe(true)
+    expect(offeredCardFundedBuildingOrModulePrice(BUILDING_UPGRADE)).toEqual({ crystal: 2, gas: 0 })
+  })
+
+  it('with BOTH legal for the same upgrade, picks the card-funded offer AND its own (cheaper) price', () => {
+    seed([ORDER_PURCHASE, CARD_FUNDED])
+    expect(cardFundedBuildingOrModuleOnOffer(BUILDING_UPGRADE)).toBe(true)
+    expect(offeredCardFundedBuildingOrModulePrice(BUILDING_UPGRADE)).toEqual({ crystal: 2, gas: 0 })
+  })
+
+  it('upgrades are matched EXACTLY — a card funding a different upgrade never forks this one', () => {
+    seed([playCardUpgrade(7, MODULE_UPGRADE, [{ key: MINERAL_CARD, value: 1 }])])
+    expect(cardFundedBuildingOrModuleOnOffer(BUILDING_UPGRADE)).toBe(false)
+    expect(offeredCardFundedBuildingOrModulePrice(BUILDING_UPGRADE)).toEqual({ crystal: 0, gas: 0 })
+  })
+
+  it('degrades an untypeable card-funded payment to {0,0}, never to a partial sum', () => {
+    seed([playCardUpgrade(7, BUILDING_UPGRADE, [{ key: UNKNOWN_CARD, value: 4 }])])
+    expect(cardFundedBuildingOrModuleOnOffer(BUILDING_UPGRADE)).toBe(true) // still on offer…
+    expect(offeredCardFundedBuildingOrModulePrice(BUILDING_UPGRADE)).toEqual({ crystal: 0, gas: 0 })
+  })
+
+  it('is false with no legal set at all — mock mode never populates one', () => {
+    useLiveStore.getState().clear()
+    expect(currentCardFundedBuildingOrModuleOffers()).toEqual([])
+    expect(cardFundedBuildingOrModuleOnOffer(BUILDING_UPGRADE)).toBe(false)
   })
 })

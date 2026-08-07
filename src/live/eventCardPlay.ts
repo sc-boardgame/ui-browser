@@ -87,8 +87,9 @@ export type EventCardPlayCommandType = 'PlayEventCard' | 'ResolveDrawnEventCard'
  * (keyed off `GainUnits`/`GainUnitsOrTransports`) is added here too, in the same fix that flips the
  * five designs' tests below — M7 shipped the staging surface itself but never this row, so those
  * five cards told the player "use the console for now" while the staging tiles it opened sat right
- * there (README D1/D2's exact failure class). M6b (`'overlayUpgrades'`) adds its own row to this
- * same table, keyed off `GrantsBuildingOrModule`, and nothing else in this module changes.
+ * there (README D1/D2's exact failure class). M6b adds `'overlayUpgrades'`, keyed off
+ * `GrantsBuildingOrModule` (Base Construction/Brilliant Engineering) — `handoffFor`'s exact
+ * `GrantsTechnology` row, one command over, opening the SAME Build overlay at its Upgrades page.
  */
 export type HandoffTarget = 'overlayTechnology' | 'overlayUpgrades' | 'grantedUnitStaging'
 
@@ -157,6 +158,10 @@ export const HINT_OVERLAY_TECHNOLOGY = 'Buy a technology…'
  *  handoff block, which renders every target other than `overlayTechnology`/`overlayUpgrades` as
  *  text for exactly this reason. */
 export const HINT_GRANTED_UNIT_STAGING = 'Drag the granted unit onto the map from the staging area above.'
+
+/** [Iteration 11, M6b] The options-row button label for the `overlayUpgrades` handoff — Base
+ *  Construction / Brilliant Engineering. `HINT_OVERLAY_TECHNOLOGY`'s exact sibling. */
+export const HINT_OVERLAY_UPGRADES = 'Buy a building or module…'
 
 /** `DepleteAreas` with more than one area, or an optional one. `LegalCommandGenerator
  *  .depleteAreasChoices` builds a DELIBERATELY NON-EXHAUSTIVE sample of the answer space (the
@@ -268,8 +273,7 @@ function formReason(def: EventCardDefJson): string {
  *   M5             — `GrantsTechnology`        → `'overlayTechnology'`
  *   defect fix     — `GainUnits`/`GainUnitsOrTransports` → `'grantedUnitStaging'` (this fix;
  *                     M7 shipped the surface but never this row — see `HandoffTarget`'s header)
- *   M6b            — `GrantsBuildingOrModule`  → `'overlayUpgrades'`    (a sibling milestone's own
- *                                                                         row — NOT added here)
+ *   M6b            — `GrantsBuildingOrModule`  → `'overlayUpgrades'`
  *
  * A design whose effect kind has no row here falls through to `undefined`, and the caller degrades
  * it honestly via {@link formReason} — this table is purely additive, never a fallback of its own.
@@ -278,12 +282,17 @@ function formReason(def: EventCardDefJson): string {
  * `GrantsTechnology(true)` (Technological Breakthrough) hand off to the exact same page: the
  * server already expresses the discount as the offered resolution's own payment
  * (`13-build-modal.md` §13.19), so this classifier has nothing to branch on. A `free`-flag read
- * here would be a bug (`.../iteration11/03-resolution-kinds/10-purchaseTechnology.md`).
+ * here would be a bug (`.../iteration11/03-resolution-kinds/10-purchaseTechnology.md`). The SAME
+ * claim holds for `GrantsBuildingOrModule(free)` (Base Construction/Brilliant Engineering, doc
+ * `09-purchaseBuildingOrModule.md`) — the row below reads none of it either.
  */
 function handoffFor(def: EventCardDefJson): { target: HandoffTarget; hint: string } | undefined {
   for (const effect of def.effects ?? []) {
     if (effect.kind === 'GrantsTechnology') {
       return { target: 'overlayTechnology', hint: HINT_OVERLAY_TECHNOLOGY }
+    }
+    if (effect.kind === 'GrantsBuildingOrModule') {
+      return { target: 'overlayUpgrades', hint: HINT_OVERLAY_UPGRADES }
     }
     if (effect.kind === 'GainUnits' || effect.kind === 'GainUnitsOrTransports') {
       return { target: 'grantedUnitStaging', hint: HINT_GRANTED_UNIT_STAGING }

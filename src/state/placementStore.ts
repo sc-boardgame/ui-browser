@@ -34,6 +34,13 @@
  * start, don't re-derive at release" convention `worker`/`transport`'s own `cost` field already
  * uses, for the same reason (see this union's pre-existing header note on `worker`/`transport`).
  *
+ * [Iteration 11, M6b — doc `.../iteration11/03-resolution-kinds/09-purchaseBuildingOrModule.md`]
+ * `'building'`/`'module'` each gained a `funding?: 'order' | 'eventCard'` field, the exact fork
+ * `'technology'` already carries (below) — Base Construction/Brilliant Engineering park the
+ * identical cart item but submit a `PlayEventCard` + `PurchaseBuildingOrModuleChoice` instead of a
+ * plain `PurchaseBuildingOrModule`. Decided at drag-start by a `legal` presence check
+ * (`live/cardFundedPurchase.ts`'s `cardFundedBuildingOrModuleOnOffer`), never a rule.
+ *
  * [Iteration 11, M7 — docs `.../iteration11/03-resolution-kinds/01-gainUnits.md`] `PlacementDrag`
  * gained `'grantedUnit'`, the FIRST member that is not a build-cart item at all: an Event card's
  * unit gift (Scouting Party / Air Support / Reinforcements / Flagship / Invasion Preparation),
@@ -124,8 +131,22 @@ export type PlacementDrag =
       buildingDefId: string
       label: string
       origin: { x: number; y: number }
-      /** Captured at drag-start from `Catalog.buildings` — see this union's own header. */
+      /** Captured at drag-start from `Catalog.buildings` — see this union's own header.
+       *
+       *  [Iteration 11, M6b] For `funding: 'eventCard'` this is instead the price the SERVER is
+       *  offering for a card-funded purchase of this exact upgrade (`live/cardFundedPurchase.ts`'s
+       *  `offeredCardFundedBuildingOrModulePrice`) — which may legitimately be below the printed
+       *  cost, or genuinely zero (Brilliant Engineering). Same "capture once at start" convention
+       *  as `'technology'`'s own `cost` field, for the same reason. */
       cost: ResourceCost
+      /** [Iteration 11, M6b, doc `.../iteration11/03-resolution-kinds/09-purchaseBuildingOrModule.md`]
+       *  WHICH command this release submits — `'technology'`'s own `funding` fork, one command
+       *  over. `'order'` (default, and the value whenever absent) is `PurchaseBuildingOrModule`,
+       *  byte-identical to every drag before this field existed; `'eventCard'` is a `PlayEventCard`
+       *  carrying a `PurchaseBuildingOrModuleChoice`, funded by Base Construction/Brilliant
+       *  Engineering. Decided at drag-START by a presence check over `legal`
+       *  (`cardFundedBuildingOrModuleOnOffer`), read back at release to pick the submit. */
+      funding?: 'order' | 'eventCard'
     }
   | {
       kind: 'module'
@@ -135,8 +156,11 @@ export type PlacementDrag =
       moduleDefId: { race: Race; type: ModuleType }
       label: string
       origin: { x: number; y: number }
-      /** Captured at drag-start from `Catalog.modules`. */
+      /** Captured at drag-start from `Catalog.modules`. [Iteration 11, M6b] Same card-funded
+       *  override as `'building'`'s own `cost` field, above — see that field's doc comment. */
       cost: ResourceCost
+      /** [Iteration 11, M6b] `'building'`'s own `funding` fork, verbatim. */
+      funding?: 'order' | 'eventCard'
     }
   | {
       kind: 'base'

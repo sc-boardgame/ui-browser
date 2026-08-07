@@ -45,6 +45,7 @@ const REFINERY_BOMBARDEMENT = 31 // bucket B — `DepleteAreas(1, false)`, the �
 const REFINERY_SABOTAGE = 32 // bucket C — `DepleteAreas(2, true)`, non-exhaustive candidates
 const TECHNOLOGICAL_ADVANCE = 33 // [Iteration 11, M5] bucket C — `GrantsTechnology(false)`, the handoff
 const SCOUTING_PARTY = 35 // [Defect fix, over M3×M7] bucket C — `GainUnits`, the staging handoff
+const BASE_CONSTRUCTION = 36 // [Iteration 11, M6b] bucket C — `GrantsBuildingOrModule(false)`, the handoff
 
 const UI: Record<number, CardId> = {
   [STALLING_TACTIC]: cardId(uiEventCardId(STALLING_TACTIC)),
@@ -52,6 +53,7 @@ const UI: Record<number, CardId> = {
   [REFINERY_SABOTAGE]: cardId(uiEventCardId(REFINERY_SABOTAGE)),
   [TECHNOLOGICAL_ADVANCE]: cardId(uiEventCardId(TECHNOLOGICAL_ADVANCE)),
   [SCOUTING_PARTY]: cardId(uiEventCardId(SCOUTING_PARTY)),
+  [BASE_CONSTRUCTION]: cardId(uiEventCardId(BASE_CONSTRUCTION)),
 }
 
 function def(id: number, printedName: string, effects: EventCardDefJson['effects']): EventCardDefJson {
@@ -82,6 +84,9 @@ const DEFS: Record<number, EventCardDefJson> = {
     { kind: 'GrantsTechnology', free: false },
   ]),
   [SCOUTING_PARTY]: def(SCOUTING_PARTY, 'Scouting Party', [{ kind: 'GainUnits', options: [{}, {}, {}] }]),
+  [BASE_CONSTRUCTION]: def(BASE_CONSTRUCTION, 'Base Construction', [
+    { kind: 'GrantsBuildingOrModule', free: false },
+  ]),
 }
 
 /** A session recording submits and carrying just enough `CatalogIndex` for `liveLabelCtx()`. */
@@ -464,5 +469,39 @@ describe('<EventCardOptionsRow> via <CommandsArea> — the granted-unit staging 
     expect(submit).not.toHaveBeenCalled()
     // ...and the console is never touched either — this is a hint line, not a degradation.
     expect(useConsoleStore.getState().open).toBe(false)
+  })
+})
+
+// ── [Iteration 11, M6b] the buildings/modules handoff ───────────────────────────────────────────
+// APPEND-ONLY section — nothing above this line is touched.
+
+describe('<EventCardOptionsRow> via <CommandsArea> — M6b: the buildings/modules handoff', () => {
+  it('a handoff card shows exactly ONE button, labelled by the plan\'s own hint', () => {
+    const { session } = recordingSession()
+    setLiveSession(session)
+    seed([BASE_CONSTRUCTION], [play([BASE_CONSTRUCTION])], BASE_CONSTRUCTION)
+
+    render()
+
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]!.textContent).toBe('Buy a building or module…')
+    expect(hint()).toBeNull()
+  })
+
+  it('pressing the button bumps uiStore.buildOverlayOpenRequest — never a submit — the SAME bridge overlayTechnology uses', async () => {
+    const { session, submit } = recordingSession()
+    setLiveSession(session)
+    seed([BASE_CONSTRUCTION], [play([BASE_CONSTRUCTION])], BASE_CONSTRUCTION)
+
+    render()
+
+    expect(useUiStore.getState().buildOverlayOpenRequest).toBe(0)
+    act(() => {
+      rows()[0]!.click()
+    })
+    expect(useUiStore.getState().buildOverlayOpenRequest).toBe(1)
+    expect(submit).not.toHaveBeenCalled()
+    expect(useConsoleStore.getState().open).toBe(false)
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
   })
 })

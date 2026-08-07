@@ -114,6 +114,31 @@ seeds both at once.
 - Under-staging is answered client-side with a toast and **no network call** (`submit` asserted not
   called) — the existing `13-build-modal.md:1357-1360` behaviour, inherited.
 
+> **AS LANDED (M6b).** Two things this document did not anticipate, plus one line-citation note:
+>
+> - **Identified by the wire `Upgrade` directly, not a bare id.** `matchCardFundedTechnologyPurchase`'s
+>   template takes a bare `technologyId: string`; there is no equivalent bare-id shape for an
+>   `Upgrade` (a `Building` is one id, a `Module` a composite `{race, type}`), so
+>   `matchCardFundedBuildingOrModulePurchase`/`cardFundedBuildingOrModuleChoiceIn` take
+>   `{upgrade: Upgrade}` and compare structurally via a new `commandBridge.upgradeEquals(a, b)`
+>   (keyed through a private `upgradeKey`, also used to de-duplicate
+>   `cardFundedBuildingOrModulesFromLegal`'s output and — exported — to key the price-override maps
+>   below). This is the predicate form `withResolutionPayment`'s `ResolutionLocator` was generalized
+>   to accept; nothing here needed a SECOND change to that function.
+> - **The Staging area's parked-item cost readout needed its own extension, beyond this document's
+>   scope as written.** §13.19's technology sibling already had an offered-price override wired into
+>   `buildCost.itemCost`/`totalCost` (from M13's `useTechnologyCosts()`); buildings/modules never had
+>   one (`buildingCost`/`moduleCost` always read the catalog). Without it, a parked Brilliant
+>   Engineering tile would show its full catalog price while genuinely free — the "false cost reads
+>   as fact" defect class `13-build-modal.md` §13.28.4 exists to prevent. Closed by two more trailing
+>   optional parameters, `cardFundedBuildings`/`cardFundedModules` (kept as TWO maps, not one merged
+>   one, because `buildingCost`/`moduleCost` are themselves two catalog maps with no shared key
+>   space) — see `13-build-modal.md` §13.29 for the full account.
+> - Every `commandBridge.ts` line citation above (`:674`, and `01-architecture.md` §7's `:950`/`:970`
+>   etc.) has drifted further since M3–M7 each appended their own matchers; re-verify from source
+>   rather than trusting any digit in this document, exactly as `01-architecture.md` §0 already
+>   warns for its own citations.
+
 ---
 
 [← `RelocateUnitsChoice`](./08-relocateUnits.md) · [index](./README.md) ·

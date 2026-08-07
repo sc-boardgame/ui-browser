@@ -261,6 +261,19 @@ the UPGRADES page, the page selected from `legal`.
 
 **Independently shippable?** M6a yes and trivially. M6b yes.
 
+> **AS LANDED (M6b).** `matchCardFundedBuildingOrModulePurchase`/`cardFundedBuildingOrModuleChoiceIn`
+> take `{upgrade: Upgrade}` rather than a bare id (there is no bare-id shape for a `Module`'s
+> composite `{race, type}`), matched structurally via a new `commandBridge.upgradeEquals` — the
+> predicate form `withResolutionPayment`'s locator was generalized to accept in M6a, so no second
+> change to that function was needed. One extension beyond this milestone's own written scope:
+> `hud/build/buildCost.ts`'s `itemCost`/`totalCost` gained a card-funded price override for parked
+> `'building'`/`'module'` items (mirroring the technology page's pre-existing one), so a parked
+> Brilliant Engineering tile prices at its real `{0,0}` rather than its catalog cost while sitting
+> in the Staging cart — `13-build-modal.md` §13.29 has the full account, and doc 09's own
+> `03-resolution-kinds/` page records the same two items.
+
+
+
 ---
 
 ### M7 — R4d: `GainUnitsChoice`. **The largest single item.**

@@ -40,10 +40,12 @@ import { uiRaceToWireRace } from './projection/projectCatalog'
 import { openConfirmFor } from './confirmHandoff'
 import { selectConstructionPayment, stagedToPaymentWire } from './buildPayment'
 import {
+  cardFundedBuildingOrModuleChoiceIn,
   cardFundedTechnologyChoiceIn,
   commandTypeNeedsConfirm,
   draggedUnitOf,
   matchBuildBase,
+  matchCardFundedBuildingOrModulePurchase,
   matchCardFundedTechnologyPurchase,
   matchBuildTransport,
   matchBuildUnitDrop,
@@ -68,6 +70,7 @@ import {
   matchUnitDrop,
   matchUseIndustrialStrategy,
   sourceUiPlanetOf,
+  upgradeEquals,
   viewerOwnsTopOrder,
   submitDirect,
   withResolutionPayment,
@@ -1281,6 +1284,97 @@ export async function submitCardFundedTechnologyPurchase(
   }
 
   const cmd = withResolutionPayment(chosen, found.card, technologyId, composition.wire)
+  const outcome = await submitDirect(session, cmd)
+  // Same `spent` contract as every other composed-payment submit in this file.
+  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  reportOutcome(reported)
+  return reported
+}
+
+// ── The CARD-FUNDED building/module purchase: staging → anywhere-outside (Iteration 11, M6b,
+//    doc `.../iteration11/03-resolution-kinds/09-purchaseBuildingOrModule.md`) ────────────────
+//
+// `submitCardFundedTechnologyPurchase`'s exact structure, one command over: Base Construction /
+// Brilliant Engineering reach the wire as `PlayEventCard` + `PurchaseBuildingOrModuleChoice`, never
+// as `PurchaseBuildingOrModule`. Same worker-shaped release, same compose-or-toast, same `spent`
+// contract, same deliberate `openConfirmFor` skip (`PlayEventCard` carries
+// `editable: ['eventCardResolution']`).
+
+/**
+ * Submit the legal `PlayEventCard` whose resolution buys `gesture`'s upgrade (a building level or a
+ * module type+race), paying `price`'s worth of the currently staged workers. Called when a parked
+ * `building`/`module` cart item is released outside the parking rect during a card-funded purchase
+ * (`placementDrag.ts`'s `releaseBuildingPlacement`/`releaseModulePlacement`, which pick this submit
+ * over the plain one purely on which of the two the server is offering).
+ *
+ * `price` is **the price the server is offering**, not necessarily the printed cost — see
+ * `cardFundedPurchase.ts`'s header. Brilliant Engineering's `free: true` grant arrives here as
+ * `{crystal: 0, gas: 0}` and needs no special case: `stagedToPaymentWire` composes the empty
+ * payment the engine requires, with no branch and no `free`-flag read anywhere in this repo.
+ *
+ * The wire `Upgrade` is derived ONCE, here, from the UI-shaped gesture — the same boundary crossing
+ * `submitPurchaseBuildingOrModulePlacement` makes for the plain path — and reused for both the
+ * matcher AND `withResolutionPayment`'s locator predicate, so the two can never disagree about
+ * which upgrade this submit means.
+ */
+export async function submitCardFundedBuildingOrModulePurchase(
+  gesture:
+    | { kind: 'building'; buildingDefId: string }
+    | { kind: 'module'; moduleDefId: { race: Race; type: ModuleType } },
+  staged: Readonly<Record<string, number>>,
+  price: ResourceCost,
+): Promise<SubmitOutcome> {
+  const session = getLiveSession()
+  const { legal, index } = useLiveStore.getState()
+  if (!session || !legal || !index) return { kind: 'error', message: 'not connected' }
+
+  const upgrade: Parameters<typeof matchCardFundedBuildingOrModulePurchase>[1]['upgrade'] =
+    gesture.kind === 'building'
+      ? { '@kind': 'Building', id: gesture.buildingDefId }
+      : {
+          '@kind': 'Module',
+          id: { race: uiRaceToWireRace(gesture.moduleDefId.race), type: gesture.moduleDefId.type },
+        }
+
+  const { candidates } = matchCardFundedBuildingOrModulePurchase(legal, { upgrade })
+  if (candidates.length === 0) {
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message: "can't purchase this right now — no Event card in play offers to fund it",
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+  // `PlayEventCard.cards` is a BATCH, so two distinct batches may each fund the same upgrade.
+  // Defer to the shared chooser rather than picking a batch on the player's behalf.
+  if (candidates.length > 1) {
+    openChooser(candidates)
+    return { kind: 'error', message: 'several Event cards could fund this purchase — choose one' }
+  }
+  const chosen = asPlayEventCard(candidates[0]!)
+  const found = chosen && cardFundedBuildingOrModuleChoiceIn(chosen, upgrade)
+  if (!chosen || !found) return { kind: 'error', message: 'unexpected candidate' }
+
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const composition = stagedToPaymentWire(staged, cards, price, index)
+  if (composition.kind === 'insufficient') {
+    const { needed, available } = composition
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message:
+        `not enough staged workers to pay for this purchase — needs ${needed.crystal} minerals/` +
+        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+
+  const cmd = withResolutionPayment(
+    chosen,
+    found.card,
+    (value) => value['@kind'] === 'PurchaseBuildingOrModuleChoice' && upgradeEquals(value.upgrade, upgrade),
+    composition.wire,
+  )
   const outcome = await submitDirect(session, cmd)
   // Same `spent` contract as every other composed-payment submit in this file.
   const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome

@@ -134,6 +134,17 @@ export function unitCostFromTracks(unitDefId: string, tracks: BuildingTrack[]): 
  * Resolve one `BuildItem`'s cost: `worker`/`transport` read straight off `raceCosts`; `unit`
  * defers to `unitCostFromTracks`. Total — every `BuildItem` variant resolves to a real
  * `ResourceCost` (possibly `{0, 0}` for an unrecognized unit id).
+ *
+ * [Iteration 11, M6b — doc `.../iteration11/03-resolution-kinds/09-purchaseBuildingOrModule.md`]
+ * `cardFundedBuildings`/`cardFundedModules`, two TRAILING OPTIONAL parameters (defaulting to `{}`,
+ * so every pre-existing call site compiles and behaves unchanged — the same convention
+ * `technologies`/`cardCosts` were added under). Consulted FIRST for `'building'`/`'module'`: while
+ * an Event card really is offering to fund this exact upgrade, the server's own published price
+ * (which may be discounted, or genuinely `{0,0}` for Brilliant Engineering) is the honest one —
+ * the catalog price is a fallback for every OTHER building/module, never a second opinion on this
+ * one. Mirrors `technologyCost`'s own "offered payment first" rule; unlike that one there is no
+ * catalog-by-id fallback to chain to, because the ordinary purchase path has never priced itself
+ * off anything but the catalog.
  */
 export function itemCost(
   item: BuildItem,
@@ -143,6 +154,8 @@ export function itemCost(
   modules: Readonly<Record<string, ModuleCatalogEntry>>,
   technologies: Readonly<Record<string, ResourceCost>> = {},
   cardCosts: Readonly<Record<number, { cost?: ResourceCost }>> = {},
+  cardFundedBuildings: Readonly<Record<string, ResourceCost>> = {},
+  cardFundedModules: Readonly<Record<string, ResourceCost>> = {},
 ): ResourceCost {
   switch (item.kind) {
     case 'worker':
@@ -152,9 +165,12 @@ export function itemCost(
     case 'unit':
       return unitCostFromTracks(item.unitDefId, tracks)
     case 'building':
-      return buildingCost(item.buildingDefId, buildings)
+      return cardFundedBuildings[item.buildingDefId] ?? buildingCost(item.buildingDefId, buildings)
     case 'module':
-      return moduleCost(item.moduleDefId, modules)
+      return (
+        cardFundedModules[moduleCatalogKey(item.moduleDefId.race, item.moduleDefId.type)] ??
+        moduleCost(item.moduleDefId, modules)
+      )
     case 'base':
       return raceCosts.base
     case 'technology':
@@ -176,11 +192,23 @@ export function totalCost(
   modules: Readonly<Record<string, ModuleCatalogEntry>>,
   technologies: Readonly<Record<string, ResourceCost>> = {},
   cardCosts: Readonly<Record<number, { cost?: ResourceCost }>> = {},
+  cardFundedBuildings: Readonly<Record<string, ResourceCost>> = {},
+  cardFundedModules: Readonly<Record<string, ResourceCost>> = {},
 ): ResourceCost {
   let crystal = 0
   let gas = 0
   for (const item of items) {
-    const cost = itemCost(item, tracks, raceCosts, buildings, modules, technologies, cardCosts)
+    const cost = itemCost(
+      item,
+      tracks,
+      raceCosts,
+      buildings,
+      modules,
+      technologies,
+      cardCosts,
+      cardFundedBuildings,
+      cardFundedModules,
+    )
     crystal += cost.crystal
     gas += cost.gas
   }

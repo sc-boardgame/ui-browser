@@ -232,3 +232,54 @@ describe("PlacementDrag 'grantedUnit' (iteration 11 M7)", () => {
     expect(usePlacementStore.getState().drag?.kind).toBe('grantedUnit')
   })
 })
+
+// ── Iteration 11, M6b: `'building'`/`'module'` gain `funding` (doc `.../iteration11/
+//    03-resolution-kinds/09-purchaseBuildingOrModule.md`) ───────────────────────────────────────
+// Appended block; nothing above is touched.
+
+describe("PlacementDrag 'building'/'module' funding fork (iteration 11 M6b)", () => {
+  beforeEach(() => {
+    usePlacementStore.setState({ drag: null, pending: [] })
+  })
+
+  it("a 'building' drag round-trips funding: 'eventCard' alongside its pre-existing fields", () => {
+    const drag: PlacementDrag = {
+      kind: 'building',
+      placedItemId: 'placed-1',
+      buildingDefId: 'terran_barracks_2',
+      label: 'Barracks',
+      origin: { x: 0.2, y: 0.4 },
+      cost: { crystal: 2, gas: 0 },
+      funding: 'eventCard',
+    }
+    usePlacementStore.getState().startDrag(drag)
+    expect(usePlacementStore.getState().drag).toEqual(drag)
+  })
+
+  it("a 'module' drag round-trips funding: 'eventCard' alongside its pre-existing fields", () => {
+    const drag: PlacementDrag = {
+      kind: 'module',
+      placedItemId: 'placed-2',
+      moduleDefId: { race: 'terran', type: 'SUPPLY' },
+      label: 'Supply Depot',
+      origin: { x: 0.5, y: 0.5 },
+      cost: { crystal: 0, gas: 0 },
+      funding: 'eventCard',
+    }
+    usePlacementStore.getState().startDrag(drag)
+    expect(usePlacementStore.getState().drag).toEqual(drag)
+  })
+
+  it("omitting funding on a 'building'/'module' drag is the pre-M6b shape — byte-identical", () => {
+    usePlacementStore.getState().startDrag({
+      kind: 'building',
+      placedItemId: 'placed-3',
+      buildingDefId: 'terran_shipyard',
+      label: 'Shipyard',
+      origin: { x: 0, y: 0 },
+      cost: { crystal: 3, gas: 0 },
+    })
+    const drag = usePlacementStore.getState().drag
+    expect(drag && 'funding' in drag).toBe(false)
+  })
+})

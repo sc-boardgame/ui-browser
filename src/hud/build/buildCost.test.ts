@@ -287,3 +287,88 @@ describe('itemCost / totalCost — kind: technology', () => {
     expect(itemCost(item, tracks, raceCosts, buildings, modules, technologies)).toEqual(technologies['Stim Packs'])
   })
 })
+
+// ── Iteration 11, M6b (doc `.../iteration11/03-resolution-kinds/09-purchaseBuildingOrModule.md`) ──
+//
+// `itemCost`/`totalCost` gain TWO more trailing optional parameters, `cardFundedBuildings`/
+// `cardFundedModules` — the `technologies` override's exact shape, one command over, kept as two
+// maps (not merged into one) because `buildingCost`/`moduleCost` are themselves two catalog maps
+// with no shared key space. APPEND-ONLY from here.
+
+const cardFundedBuildings: Record<string, ResourceCost> = { terran_barracks_2: { crystal: 0, gas: 1 } }
+const cardFundedModules: Record<string, ResourceCost> = {
+  [moduleCatalogKey('terran', 'SUPPLY')]: { crystal: 0, gas: 0 },
+}
+
+describe('itemCost / totalCost — kind: building/module, card-funded override (Iteration 11, M6b)', () => {
+  it('prices a card-funded building/module from the OFFERED map, not the catalog', () => {
+    expect(
+      itemCost(
+        { kind: 'building', buildingDefId: 'terran_barracks_2' },
+        tracks,
+        raceCosts,
+        buildings,
+        modules,
+        {},
+        {},
+        cardFundedBuildings,
+      ),
+    ).toEqual({ crystal: 0, gas: 1 })
+    // The catalog price for the same id, for contrast: {1, 1} — genuinely discounted, not the
+    // same number by coincidence.
+    expect(buildingCost('terran_barracks_2', buildings)).toEqual({ crystal: 1, gas: 1 })
+  })
+
+  /** Brilliant Engineering, at its sharpest: the offered map may legitimately hold `{0,0}` — a
+   *  real free price — and it must win over the catalog's non-zero cost with no branch. */
+  it('a genuinely FREE card-funded module reads {0,0}, not the catalog cost', () => {
+    expect(
+      itemCost(
+        { kind: 'module', moduleDefId: { race: 'terran', type: 'SUPPLY' } },
+        tracks,
+        raceCosts,
+        buildings,
+        modules,
+        {},
+        {},
+        {},
+        cardFundedModules,
+      ),
+    ).toEqual({ crystal: 0, gas: 0 })
+    expect(moduleCost({ race: 'terran', type: 'SUPPLY' }, modules)).toEqual({ crystal: 1, gas: 0 })
+  })
+
+  it('omitting the card-funded maps degrades to the catalog cost — the pre-M6b shape, unchanged', () => {
+    expect(
+      itemCost({ kind: 'building', buildingDefId: 'terran_barracks_2' }, tracks, raceCosts, buildings, modules),
+    ).toEqual({ crystal: 1, gas: 1 })
+    expect(
+      itemCost({ kind: 'module', moduleDefId: { race: 'terran', type: 'SUPPLY' } }, tracks, raceCosts, buildings, modules),
+    ).toEqual({ crystal: 1, gas: 0 })
+  })
+
+  it('an upgrade the card-funded map has no entry for still falls back to the catalog', () => {
+    expect(
+      itemCost(
+        { kind: 'building', buildingDefId: 'terran_barracks_2' },
+        tracks,
+        raceCosts,
+        buildings,
+        modules,
+        {},
+        {},
+        {}, // no entry for terran_barracks_2
+      ),
+    ).toEqual({ crystal: 1, gas: 1 })
+  })
+
+  it('sums a card-funded building alongside the other kinds through totalCost', () => {
+    const items: BuildItem[] = [
+      { kind: 'building', buildingDefId: 'terran_barracks_2' }, // {0,1} card-funded
+      { kind: 'worker' }, // {1,0}
+    ]
+    expect(
+      totalCost(items, tracks, raceCosts, buildings, modules, {}, {}, cardFundedBuildings),
+    ).toEqual({ crystal: 1, gas: 1 })
+  })
+})

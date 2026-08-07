@@ -52,9 +52,13 @@
  * never import `hud/build/buildStore` directly (`src/live/importBoundary.test.ts` rule 2). WHICH
  * page opens is still `legal`'s call (`useCardFundedTechnologiesOnOffer`'s `page === null`
  * fallback in `BuildingModal.tsx`) — this component never touches `overlayPageForFrame`.
- * `overlayUpgrades` (M6b's own target) has no case below yet and falls through to the plain hint
- * line, unchanged from M3 — it adds its own branch here alongside its own row in
- * `eventCardPlay.ts`'s `handoffFor`.
+ *
+ * ── `overlayUpgrades` (M6b) — the SAME bridge, a different page ────────────────────────────────
+ * Base Construction / Brilliant Engineering hand off to `overlayUpgrades`, and the click handler
+ * bumps the EXACT SAME `uiStore.buildOverlayOpenRequest` `openTechnologyOverlay` does — opening
+ * the overlay is page-agnostic, per this milestone's own brief. Which page it lands on is, once
+ * again, `legal`'s call: `useCardFundedBuildingOrModulesOnOffer()`'s own `page === null` fallback
+ * in `BuildingModal.tsx`, the `overlayTechnology` story one command over.
  *
  * ── `grantedUnitStaging` renders a HINT, not a button (defect fix over M3×M7) ───────────────────
  * Deliberately no case for this target below, unlike `overlayTechnology`: `EventCardStaging.tsx`
@@ -94,7 +98,10 @@ function ConsoleEscapeRow() {
 }
 
 /** [Iteration 11, M5] Opens the Build overlay for the `overlayTechnology` handoff — see this
- *  file's header. A plain store write, never a submit: no `Command` is selected or sent. */
+ *  file's header. A plain store write, never a submit: no `Command` is selected or sent.
+ *
+ *  [Iteration 11, M6b] Reused VERBATIM for `overlayUpgrades` too (called from that branch below) —
+ *  opening the overlay is page-agnostic, so there is no second `open*Overlay` function to write. */
 function openTechnologyOverlay(): void {
   useUiStore.getState().requestBuildOverlayOpen()
 }
@@ -130,13 +137,12 @@ export function EventCardOptionsRow({ plan }: { plan: EventCardPlayPlan }) {
   }
 
   if (plan.kind === 'handoff') {
-    // [Iteration 11, M5] `overlayTechnology` is the only target wired to a button. M6b
-    // (`overlayUpgrades`) adds its own case here alongside its own row in `eventCardPlay.ts`'s
-    // `handoffFor` — until then it falls through to the plain hint line below. `grantedUnitStaging`
+    // [Iteration 11, M5/M6b] `overlayTechnology` and `overlayUpgrades` both open the SAME Build
+    // overlay through the SAME store bridge — opening it is page-agnostic. `grantedUnitStaging`
     // is DELIBERATELY left out of this if-chain forever, not just "not yet" — see this file's
     // header: the staging area already opens itself off the same `legal` fact this plan is built
     // from, so a button here would be a second surface for one action.
-    if (plan.target === 'overlayTechnology') {
+    if (plan.target === 'overlayTechnology' || plan.target === 'overlayUpgrades') {
       return (
         <button type="button" className="live-commands__row" onClick={openTechnologyOverlay}>
           {plan.hint}

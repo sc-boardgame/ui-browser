@@ -118,15 +118,19 @@ import {
   submitBuildPlacement,
   submitBuildTransportPlacement,
   submitBuildWorkersPlacement,
+  submitCardFundedBuildingOrModulePurchase,
   submitCardFundedTechnologyPurchase,
   submitPurchaseBuildingOrModulePlacement,
   submitPurchaseTechnologyPlacement,
 } from '../../live/liveGestures'
 import { offeredTechnologyCost } from '../../live/technologyCost'
 import {
+  cardFundedBuildingOrModuleOnOffer,
   cardFundedTechnologyOnOffer,
+  offeredCardFundedBuildingOrModulePrice,
   offeredCardFundedTechnologyPrice,
 } from '../../live/cardFundedPurchase'
+import { uiRaceToWireRace } from '../../live/projection/projectCatalog'
 import { useGameStore } from '../../state/gameStore'
 import { useBuildStagingStore } from '../../state/buildStagingStore'
 import { setPlacementGround, usePlacementStore } from '../../state/placementStore'
@@ -201,6 +205,31 @@ function technologyFunding(technologyId: string): { funding: 'order' | 'eventCar
   return cardFundedTechnologyOnOffer(technologyId)
     ? { funding: 'eventCard', cost: offeredCardFundedTechnologyPrice(technologyId) }
     : { funding: 'order', cost: costOfTechnology(technologyId) }
+}
+
+/** [Iteration 11, M6b] `technologyFunding`'s exact sibling, one command over: which of the two
+ *  building/module commands a drag means, and what it costs — resolved together at drag-START from
+ *  the SAME `legal` read, so the price can never belong to the other offer. `'order'` unless an
+ *  Event card is currently offering to fund this exact upgrade. The gesture arrives in the UI-side
+ *  `Race` casing (matching `costOfModule`'s own param below); converted to the wire `Upgrade` shape
+ *  ONCE here, since that is what `cardFundedBuildingOrModuleOnOffer`/`offeredCardFundedBuildingOrModulePrice`
+ *  compare against — the same boundary crossing `submitPurchaseBuildingOrModulePlacement` makes for
+ *  the plain path. */
+function buildingOrModuleFunding(
+  gesture: { kind: 'building'; buildingDefId: string } | { kind: 'module'; moduleDefId: { race: Race; type: ModuleType } },
+): { funding: 'order' | 'eventCard'; cost: ResourceCost } {
+  const upgrade =
+    gesture.kind === 'building'
+      ? ({ '@kind': 'Building', id: gesture.buildingDefId } as const)
+      : ({
+          '@kind': 'Module',
+          id: { race: uiRaceToWireRace(gesture.moduleDefId.race), type: gesture.moduleDefId.type },
+        } as const)
+  const catalogCost =
+    gesture.kind === 'building' ? costOfBuilding(gesture.buildingDefId) : costOfModule(gesture.moduleDefId)
+  return cardFundedBuildingOrModuleOnOffer(upgrade)
+    ? { funding: 'eventCard', cost: offeredCardFundedBuildingOrModulePrice(upgrade) }
+    : { funding: 'order', cost: catalogCost }
 }
 
 /**
@@ -458,6 +487,10 @@ async function releaseTransportPlacement(
  * all, `PurchaseBuildingOrModule` for a Building upgrade is matched purely on the `BuildingDefId`
  * (`matchPurchaseBuildingOrModule`, `commandBridge.ts`) — gated on the shared `isSubmitReleaseNow`
  * (outside the parking rect AND not over another modal).
+ *
+ * [Iteration 11, M6b] `drag.funding` — captured at drag-start, see this file's header — picks which
+ * of the two building/module commands this release submits, the exact `releaseTechnologyPlacement`
+ * fork one command over. `undefined`/`'order'` takes the pre-M6b branch unchanged.
  */
 async function releaseBuildingPlacement(
   drag: Extract<PlacementDrag, { kind: 'building' }>,
@@ -471,11 +504,11 @@ async function releaseBuildingPlacement(
   useBuildStore.getState().removeItem(drag.placedItemId)
 
   const staged = useBuildStagingStore.getState().staged
-  const outcome = await submitPurchaseBuildingOrModulePlacement(
-    { kind: 'building', buildingDefId: drag.buildingDefId },
-    staged,
-    drag.cost,
-  )
+  const gesture = { kind: 'building' as const, buildingDefId: drag.buildingDefId }
+  const outcome =
+    drag.funding === 'eventCard'
+      ? await submitCardFundedBuildingOrModulePurchase(gesture, staged, drag.cost)
+      : await submitPurchaseBuildingOrModulePlacement(gesture, staged, drag.cost)
 
   if (outcome.kind === 'ok') {
     if (outcome.spent) useBuildStagingStore.getState().consume(outcome.spent)
@@ -486,7 +519,7 @@ async function releaseBuildingPlacement(
 
 /** `kind: 'module'` release (Iteration 5, doc 09 §3.5/§5/§6): same WORKER-shaped rule as
  *  buildings above, matched on the composite `ModuleDefId` (`{race, type}`) instead of a bare
- *  `BuildingDefId`. */
+ *  `BuildingDefId`. [Iteration 11, M6b] Same `drag.funding` fork as `releaseBuildingPlacement`. */
 async function releaseModulePlacement(
   drag: Extract<PlacementDrag, { kind: 'module' }>,
   clientX: number,
@@ -499,11 +532,11 @@ async function releaseModulePlacement(
   useBuildStore.getState().removeItem(drag.placedItemId)
 
   const staged = useBuildStagingStore.getState().staged
-  const outcome = await submitPurchaseBuildingOrModulePlacement(
-    { kind: 'module', moduleDefId: drag.moduleDefId },
-    staged,
-    drag.cost,
-  )
+  const gesture = { kind: 'module' as const, moduleDefId: drag.moduleDefId }
+  const outcome =
+    drag.funding === 'eventCard'
+      ? await submitCardFundedBuildingOrModulePurchase(gesture, staged, drag.cost)
+      : await submitPurchaseBuildingOrModulePlacement(gesture, staged, drag.cost)
 
   if (outcome.kind === 'ok') {
     if (outcome.spent) useBuildStagingStore.getState().consume(outcome.spent)
@@ -728,22 +761,28 @@ export function useStagingItemPress(opts: {
             cost: current.item.kind === 'worker' ? current.raceCosts.worker : current.raceCosts.transport,
           })
         } else if (current.item.kind === 'building' && current.item.buildingDefId) {
+          // [Iteration 11, M6b] `funding` and `cost` come from one resolution, so the price always
+          // belongs to the command this drag will actually submit (see this file's header).
+          const building = buildingOrModuleFunding({ kind: 'building', buildingDefId: current.item.buildingDefId })
           usePlacementStore.getState().startDrag({
             kind: 'building',
             placedItemId: current.item.id,
             buildingDefId: current.item.buildingDefId,
             label: current.label,
             origin: { x: current.item.x, y: current.item.y },
-            cost: costOfBuilding(current.item.buildingDefId),
+            cost: building.cost,
+            funding: building.funding,
           })
         } else if (current.item.kind === 'module' && current.item.moduleDefId) {
+          const mod = buildingOrModuleFunding({ kind: 'module', moduleDefId: current.item.moduleDefId })
           usePlacementStore.getState().startDrag({
             kind: 'module',
             placedItemId: current.item.id,
             moduleDefId: current.item.moduleDefId,
             label: current.label,
             origin: { x: current.item.x, y: current.item.y },
-            cost: costOfModule(current.item.moduleDefId),
+            cost: mod.cost,
+            funding: mod.funding,
           })
         } else if (current.item.kind === 'technology' && current.item.technologyId) {
           // [Iteration 6, Stream I-b] `funding` and `cost` come from one resolution, so the price
