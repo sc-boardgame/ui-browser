@@ -42,7 +42,16 @@ import type * as THREE from 'three'
  *  it already does for 'buildUnit'/'setupUnit'. Hookup guide §3.7's "reconsider the extraction at a
  *  third DOM→scene drop" question was settled at six (`14-setup-phase.md:179-209` — "the shared
  *  part is the search, never the commit") and nothing here reopens it: this drop reuses the shared
- *  search verbatim and adds only its own commit half. */
+ *  search verbatim and adds only its own commit half.
+ *
+ *  [Iteration 12, M9, doc `.../iteration12/07-implementation-seams.md` §5] 'grantedTransport' — the
+ *  eighth: `GainTransportsChoice`'s own gift (Invasion Preparation, or Emergency Rerouting's "gain"
+ *  branch once chosen), dragged out of the SAME `EventCardStaging.tsx` onto a route snappoint
+ *  instead of a planet area. 'grantedUnit'-shaped in every respect but the target: resolved via the
+ *  SAME `resolveSceneDropTarget`, and `RouteMarkers.tsx`'s `RouteDropTarget` branches on it in
+ *  `accepts`/`onDrop` exactly as it already does for 'setupTransport' — but as its OWN branch, never
+ *  by widening 'setupTransport''s (hazard H12: that kind's accept function is gated on an active
+ *  Setup draft and must stay Setup-only). */
 export type DragKind =
   | 'unitGroup'
   | 'order'
@@ -56,6 +65,7 @@ export type DragKind =
   | 'setupUnit'
   | 'setupTransport'
   | 'grantedUnit'
+  | 'grantedTransport'
 
 export type DropTargetId = string
 

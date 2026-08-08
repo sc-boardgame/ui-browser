@@ -63,15 +63,25 @@ import {
   commitSetupTransportDrop,
   handleEventCardRouteClick,
   handleTransportClick,
+  liveAcceptsEventCardTransportDrop,
   liveAcceptsSetupTransportDrop,
   liveModeActive,
   routeMarkerDraggable,
+  submitEventCardTransportDrop,
 } from '../../live/liveGestures'
 import {
   useEventCardRouteTargetHighlight,
   useIsLiveMode,
+  useLiveLegalSeq,
   useSetupTransportDropHighlight,
 } from '../../live/liveReact'
+// [Iteration 12, M9, doc `.../iteration12/07-implementation-seams.md` §5] Read-only imports of two
+// stores this milestone did not create — reused exactly as `EventCardOptionsRow.tsx`/`EventCardStaging
+// .tsx` already do, never edited here. `liveReact.ts` is outside this milestone's own file scope
+// (see `04-milestones.md` §2 Wave 4's row), so `useEventCardTransportGainHighlight` below is a LOCAL
+// hook rather than a shared one — see that hook's own doc comment.
+import { useEventCardComposeStore } from '../../live/hud/eventCardComposeStore'
+import { useEventCardPlayStore } from '../../live/hud/eventCardPlayStore'
 
 /**
  * [Iteration 7, Stream C, doc 05 §4] One snappoint's anchor ring — split out from the parent's
@@ -89,6 +99,31 @@ import {
  * target — a route snappoint is a small point feature, unlike an area's wide wedge of a whole
  * planet disc, so the thin visible ring alone would be a fiddly click target at default zoom.
  */
+/**
+ * [Iteration 12, M9, doc `.../iteration12/07-implementation-seams.md` §5] The transport-GAIN
+ * sibling of `useEventCardRouteTargetHighlight` (M3, `liveReact.ts`) — kept LOCAL to this file
+ * rather than added to that shared hook module, which is outside this milestone's own scope
+ * (`04-milestones.md` §2 Wave 4's file-ownership row lists `RouteMarkers.tsx`/`liveGestures.ts`,
+ * not `liveReact.ts`). Subscribes to every fact that can change the answer — the legal cache, the
+ * tray selection, and the compose session's `branch`/`model`/`picked` (a branch choice or a pick
+ * changes what `liveAcceptsEventCardTransportDrop` returns without touching `legal` at all) — then
+ * reads the answer itself SYNCHRONOUSLY through the SAME presence check `RouteDropTarget.accepts`
+ * below uses (hookup guide §5.2's one-function property, restated for a DRAG instead of a click;
+ * hazard H7 — never cache the target list itself, only the re-render triggers).
+ *
+ * **Not** `useSetupTransportDropHighlight`/`liveAcceptsSetupTransportDrop` reused or widened —
+ * hazard H12: that pair is gated on an active Setup draft and stays Setup-only. This is its own,
+ * independent presence check, over its own store.
+ */
+function useEventCardTransportGainHighlight(uiRouteId: string): boolean {
+  useLiveLegalSeq()
+  useEventCardPlayStore((s) => s.selectedCardId)
+  useEventCardComposeStore((s) => s.branch)
+  useEventCardComposeStore((s) => s.model)
+  useEventCardComposeStore((s) => s.picked)
+  return liveAcceptsEventCardTransportDrop(uiRouteId)
+}
+
 function RouteSnapRing({ snap }: { snap: RouteSnap }) {
   const setupHighlight = useSetupTransportDropHighlight(snap.id)
   // [Iteration 12, M3] The event-card sibling of the setup-transport highlight above — legal-driven
@@ -98,7 +133,13 @@ function RouteSnapRing({ snap }: { snap: RouteSnap }) {
   // once), so it keeps sharing DROP_HIGHLIGHT_COLOR for the same reason AreaMarkers.tsx's siblings
   // do.
   const eventCardHighlight = useEventCardRouteTargetHighlight(snap.id)
-  const highlight = setupHighlight || eventCardHighlight
+  // [Iteration 12, M9] The transport-GAIN sibling, one gesture over — see
+  // `useEventCardTransportGainHighlight`'s own doc comment. Mutually exclusive with
+  // `eventCardHighlight` too: a card's plan is exactly one of {target, branch, handoff, …} at a
+  // time, and `'target'`/`'handoff'-grantedUnitStaging'`/`branch.model.kind==='gainTransports'` can
+  // never all be true for the same selected card simultaneously.
+  const transportGainHighlight = useEventCardTransportGainHighlight(snap.id)
+  const highlight = setupHighlight || eventCardHighlight || transportGainHighlight
   const live = useIsLiveMode()
 
   // [Iteration 12, M3] H4/H-N1: pointerdown must ALSO stop propagation whenever this route is a
@@ -169,6 +210,9 @@ function RouteDropTarget({ snap }: { snap: RouteSnap }) {
         // never a client "is this route connected to my base" check (see
         // `routeAcceptsTransport`'s own doc comment for the free-bonus reasoning).
         if (p.kind === 'setupTransport') return liveAcceptsSetupTransportDrop(snap.id)
+        // [Iteration 12, M9] The event-card transport GIFT — its own kind, its own accept function
+        // (hazard H12: never the line above, never widened to share it).
+        if (p.kind === 'grantedTransport') return liveAcceptsEventCardTransportDrop(snap.id)
         return p.kind === 'routeMarker'
       },
       onDrop: (p: DragPayload) => {
@@ -176,6 +220,14 @@ function RouteDropTarget({ snap }: { snap: RouteSnap }) {
           // [Iteration 7, Stream C, doc 05 §1] Local composition only, exactly like the roster
           // unit drop — no command submitted here (`startingForcesStore.setTransportRoute`).
           if (liveModeActive()) commitSetupTransportDrop(snap.id)
+          return
+        }
+        if (p.kind === 'grantedTransport') {
+          // [Iteration 12, M9] Submits on drop (a one-route gain) or accumulates into the compose
+          // session (a multi-route one) — see `submitEventCardTransportDrop`'s own doc comment.
+          // `liveAcceptsEventCardTransportDrop` already re-gates internally, mirroring
+          // `handleEventCardRouteClick`'s own self-contained pattern above.
+          submitEventCardTransportDrop(snap.id)
           return
         }
         // Optimistic local move onto this route snappoint (prototype).
