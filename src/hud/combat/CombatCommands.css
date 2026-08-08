@@ -56,8 +56,11 @@
   font: 12px/1.4 system-ui, sans-serif;
   cursor: pointer;
 }
-.hud-combat-commands__confirm:hover:not(:disabled) {
-  background: rgba(90, 130, 170, 0.55);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .hud-combat-commands__confirm:hover:not(:disabled) {
+    background: rgba(90, 130, 170, 0.55);
+  }
 }
 .hud-combat-commands__confirm:disabled {
   opacity: 0.5;
@@ -100,8 +103,11 @@
   font: 12px/1.4 system-ui, sans-serif;
   cursor: pointer;
 }
-.hud-combat-commands__pass:hover {
-  background: rgba(90, 130, 170, 0.55);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .hud-combat-commands__pass:hover {
+    background: rgba(90, 130, 170, 0.55);
+  }
 }
 
 /* "Waiting for the Attacker (Tassadar)." — information, dimmer than an affordance. */
@@ -156,6 +162,9 @@
   font: 12px/1.4 system-ui, sans-serif;
   cursor: pointer;
 }
-.hud-combat-commands__leave:hover {
-  background: rgba(90, 130, 170, 0.55);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .hud-combat-commands__leave:hover {
+    background: rgba(90, 130, 170, 0.55);
+  }
 }

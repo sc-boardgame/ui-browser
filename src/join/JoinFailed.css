@@ -43,7 +43,15 @@
   text-decoration: none;
 }
 
-.join-failed__link:hover,
+/* [Iteration 13, M5] `:hover` and `:focus-visible` split so only the FORMER is gated on
+   `hover: hover` — `:focus-visible` is a keyboard affordance, not a hover-stuck-after-tap risk,
+   and stays live even on a touch-only device with an external keyboard. Identical combined
+   styling on a `hover: hover` device either way (both rules apply there). */
+@media (hover: hover) {
+  .join-failed__link:hover {
+    filter: brightness(1.15);
+  }
+}
 .join-failed__link:focus-visible {
   filter: brightness(1.15);
 }

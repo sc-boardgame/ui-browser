@@ -62,8 +62,11 @@
   color: #d6e2e0;
 }
 
-.confirm-modal__deny:hover {
-  background: rgba(255, 255, 255, 0.14);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .confirm-modal__deny:hover {
+    background: rgba(255, 255, 255, 0.14);
+  }
 }
 
 .confirm-modal__confirm {
@@ -72,6 +75,9 @@
   color: #fff;
 }
 
-.confirm-modal__confirm:hover {
-  filter: brightness(1.1);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .confirm-modal__confirm:hover {
+    filter: brightness(1.1);
+  }
 }

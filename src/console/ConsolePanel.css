@@ -53,9 +53,12 @@
   cursor: pointer;
 }
 
-.console-toggle:hover {
-  color: var(--faction-accent);
-  border-color: var(--faction-accent);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .console-toggle:hover {
+    color: var(--faction-accent);
+    border-color: var(--faction-accent);
+  }
 }
 
 .console-toggle:focus-visible {
@@ -117,8 +120,11 @@
   cursor: pointer;
 }
 
-.console-panel__close:hover {
-  background: rgba(255, 255, 255, 0.14);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .console-panel__close:hover {
+    background: rgba(255, 255, 255, 0.14);
+  }
 }
 
 /* Compact always-on status line (round/phase/turn/connection) — visible under ConnectBar on
@@ -160,9 +166,12 @@
   cursor: pointer;
 }
 
-.console-tabbar__tab:hover {
-  color: #d6e2e0;
-  border-color: color-mix(in srgb, var(--faction-accent) 25%, transparent);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .console-tabbar__tab:hover {
+    color: #d6e2e0;
+    border-color: color-mix(in srgb, var(--faction-accent) 25%, transparent);
+  }
 }
 
 .console-tabbar__tab--active {

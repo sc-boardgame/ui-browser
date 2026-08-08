@@ -39,8 +39,11 @@
   font: 12px/1.4 system-ui, sans-serif;
   cursor: pointer;
 }
-.event-card-tray__toggle:hover {
-  background: rgba(40, 50, 62, 0.95);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .event-card-tray__toggle:hover {
+    background: rgba(40, 50, 62, 0.95);
+  }
 }
 
 /* The note + card row, centred on the viewport as one unit and laid out independently of the

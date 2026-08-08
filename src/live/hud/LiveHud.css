@@ -37,8 +37,11 @@
   padding: 6px 8px;
   cursor: pointer;
 }
-.live-chooser__row:hover {
-  background: rgba(90, 130, 170, 0.35);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .live-chooser__row:hover {
+    background: rgba(90, 130, 170, 0.35);
+  }
 }
 .live-chooser__sep {
   height: 1px;
@@ -96,8 +99,11 @@
   border-radius: 4px;
   cursor: pointer;
 }
-.live-retreat__row:hover {
-  background: rgba(90, 130, 170, 0.28);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .live-retreat__row:hover {
+    background: rgba(90, 130, 170, 0.28);
+  }
 }
 
 .live-retreat__empty,
@@ -130,8 +136,11 @@
   border: 1px solid rgba(255, 255, 255, 0.2);
   color: #d6e2e0;
 }
-.live-retreat__btn:hover {
-  background: rgba(255, 255, 255, 0.14);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .live-retreat__btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+  }
 }
 
 .live-retreat__btn--primary {
@@ -139,8 +148,11 @@
   border-color: rgba(120, 170, 220, 0.8);
   color: #fff;
 }
-.live-retreat__btn--primary:hover {
-  filter: brightness(1.12);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .live-retreat__btn--primary:hover {
+    filter: brightness(1.12);
+  }
 }
 
 /* ── transient toasts (top-center) ───────────────────────────────────────── */

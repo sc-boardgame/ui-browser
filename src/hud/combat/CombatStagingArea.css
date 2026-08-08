@@ -152,9 +152,12 @@
   cursor: grab;
 }
 
-.hud-combat-staging__tile--draggable:hover {
-  border-color: rgba(58, 208, 176, 0.55);
-  background: rgba(58, 208, 176, 0.08);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .hud-combat-staging__tile--draggable:hover {
+    border-color: rgba(58, 208, 176, 0.55);
+    background: rgba(58, 208, 176, 0.08);
+  }
 }
 
 .hud-combat-staging__tile--draggable:active {

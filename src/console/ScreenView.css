@@ -25,9 +25,12 @@
   cursor: pointer;
 }
 
-.console-tabs__tab:hover {
-  color: #d6e2e0;
-  border-color: color-mix(in srgb, var(--faction-accent) 25%, transparent);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .console-tabs__tab:hover {
+    color: #d6e2e0;
+    border-color: color-mix(in srgb, var(--faction-accent) 25%, transparent);
+  }
 }
 
 .console-tabs__tab--active {

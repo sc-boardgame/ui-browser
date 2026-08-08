@@ -68,8 +68,11 @@
   padding: 3px 8px;
   cursor: pointer;
 }
-.debug-panel__btn:hover {
-  border-color: var(--faction-accent, #3ad0b0);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .debug-panel__btn:hover {
+    border-color: var(--faction-accent, #3ad0b0);
+  }
 }
 .debug-panel__btn:disabled {
   opacity: 0.5;
@@ -111,6 +114,9 @@
   line-height: 1;
   padding: 0 2px;
 }
-.debug-panel__remove:hover {
-  color: #f0a5a5;
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .debug-panel__remove:hover {
+    color: #f0a5a5;
+  }
 }

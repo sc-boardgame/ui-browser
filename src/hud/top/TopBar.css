@@ -108,7 +108,17 @@
   cursor: pointer;
 }
 
-.hud-topbar__menu-popover-item:hover,
+/* [Iteration 13, M5] `:hover` and `:focus-visible` split so only the FORMER is gated on
+   `hover: hover` — `:focus-visible` is a keyboard affordance, not a hover-stuck-after-tap risk,
+   and stays live even on a touch-only device with an external keyboard. Identical combined
+   styling on a `hover: hover` device either way (both rules apply there). */
+@media (hover: hover) {
+  .hud-topbar__menu-popover-item:hover {
+    background: rgba(58, 208, 176, 0.15);
+    border-color: rgba(58, 208, 176, 0.4);
+    outline: none;
+  }
+}
 .hud-topbar__menu-popover-item:focus-visible {
   background: rgba(58, 208, 176, 0.15);
   border-color: rgba(58, 208, 176, 0.4);

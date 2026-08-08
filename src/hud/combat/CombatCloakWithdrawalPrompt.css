@@ -52,8 +52,11 @@
   font: 12px/1.4 system-ui, sans-serif;
   cursor: pointer;
 }
-.hud-combat-cloak__btn:hover {
-  background: rgba(90, 130, 170, 0.55);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .hud-combat-cloak__btn:hover {
+    background: rgba(90, 130, 170, 0.55);
+  }
 }
 
 /* The Decline half — a plain action with no destination, so it earns a visually quieter tint than
@@ -62,8 +65,11 @@
   background: rgba(120, 120, 130, 0.22);
   border-color: rgba(140, 140, 150, 0.4);
 }
-.hud-combat-cloak__decline:hover {
-  background: rgba(120, 120, 130, 0.38);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .hud-combat-cloak__decline:hover {
+    background: rgba(120, 120, 130, 0.38);
+  }
 }
 
 .hud-combat-cloak__hint {
@@ -109,6 +115,9 @@
   background: rgba(58, 208, 176, 0.18);
   border-color: rgba(58, 208, 176, 0.45);
 }
-.hud-combat-cloak-pick__cancel:hover {
-  background: rgba(58, 208, 176, 0.32);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .hud-combat-cloak-pick__cancel:hover {
+    background: rgba(58, 208, 176, 0.32);
+  }
 }

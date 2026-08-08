@@ -29,8 +29,11 @@
   white-space: nowrap;
 }
 
-.hud-buildable-units__open-build:hover {
-  background: rgba(58, 208, 176, 0.24);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .hud-buildable-units__open-build:hover {
+    background: rgba(58, 208, 176, 0.24);
+  }
 }
 
 .hud-buildable-units__tile {

@@ -69,8 +69,11 @@
   cursor: pointer;
 }
 
-.hud-modal__close:hover {
-  background: rgba(255, 255, 255, 0.14);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .hud-modal__close:hover {
+    background: rgba(255, 255, 255, 0.14);
+  }
 }
 
 .hud-modal__content {
