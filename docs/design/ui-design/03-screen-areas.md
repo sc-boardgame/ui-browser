@@ -8,17 +8,25 @@ panel's geometry:
 
 | Token | Value | Used by |
 |---|---|---|
-| `--rail-w` | `clamp(140px, 12.5vw, 220px)` | Left rail width |
-| `--bottom-h` | `clamp(120px, 16.5vh, 200px)` | Bottom bar height |
-| `--topbar-h` | `clamp(40px, 6vh, 56px)` | Top bar height |
-| `--hud-gap` | `8px` | Play-boundary inset from the panels |
+| `--rail-w` | `clamp(calc(140px * var(--ui-scale)), 12.5vw, calc(220px * var(--ui-scale)))` | Left rail width |
+| `--bottom-h` | `clamp(calc(120px * var(--ui-scale)), 16.5vh, calc(200px * var(--ui-scale)))` | Bottom bar height |
+| `--topbar-h` | `clamp(calc(40px * var(--ui-scale)), 6vh, calc(56px * var(--ui-scale)))` | Top bar height |
+| `--hud-gap` | `calc(8px * var(--ui-scale))` | Play-boundary inset from the panels |
 | `--z-canvas` | `0` | `.map-viewport` |
 | `--z-hud` | `10` | `.hud-overlay` |
 | `--z-hud-pop` | `40` | Expanded hand / enlarged-card portal target; (iter. 3) also the reusable `<Modal>`'s portal target |
 | `--chrome-bg` / `--chrome-bg-alt` | `#0b0e14` / `#12151d` | Panel backgrounds |
 | `--panel-accent` | `#3ad0b0` | Borders, active-phase highlight, play boundary |
 | `--radius-sm` / `--radius-md` | `2px` / `6px` | Corner radii |
-| `--space-1` / `--space-2` | `4px` / `8px` | Spacing steps |
+| `--space-1` / `--space-2` | `calc(4px * var(--ui-scale))` / `calc(8px * var(--ui-scale))` | Spacing steps |
+
+**Iteration 13 made every fixed-px term above scale.** Only the fixed terms — each token's
+proportional `vw`/`vh` term is untouched, and `--ui-scale` is exactly `1` at any viewport
+≥ 1280×720, so `calc(Npx * 1)` resolves to `Npx` and **no desktop geometry moved**. The old floors
+(`--rail-w` never below 140px, `--bottom-h` never below 120px) were desktop floors chosen before
+phones were a consideration; they consumed ~36% of a portrait phone's width, and ~41% of a
+landscape phone's height. See [`07-design-tokens.md`](./07-design-tokens.md)'s Iteration 13 section
+for `--ui-scale` itself, the safe-area insets, and the `dvh`-for-fills rule.
 
 `src/scene/constants.ts` re-declares the chrome colors (`CHROME_BG`, `PANEL_ACCENT`,
 `PLAY_BOUNDARY_COLOR`, etc.) as TS constants for the Canvas side (JS can't read CSS custom
@@ -40,7 +48,24 @@ necessity — once in CSS, once in TS — kept in sync by convention, not by a s
 
 ### Area 2 — Bottom bar (local play area)
 
-- **Geometry**: `position: fixed; left: 0; bottom: 0; width: 100vw; height: var(--bottom-h)`, `pointer-events: auto`.
+- **Geometry**: `position: fixed; left: 0; bottom: 0; width: 100vw;
+  height: calc(var(--bottom-h) + var(--safe-bottom)); padding-bottom: var(--safe-bottom)`,
+  `pointer-events: auto`. The safe-area term is additive and `0px` on any non-notched device
+  (Iteration 13).
+- **Overflow (Iteration 13)**: `overflow-x: auto; overflow-y: hidden; flex-wrap: nowrap;
+  touch-action: pan-x`. Before this the bar was `overflow: hidden` with no wrap and no scroll, so on
+  a narrow viewport it did not overflow — it **silently truncated**, and the segments past the fold
+  were simply unreachable. Segment order and every segment's `flex-shrink: 0` are unchanged; the
+  card widths scale via `scaledPx()` at each `<Card width>` call site.
+  ⚠️ **`flex-wrap` must stay `nowrap`.** Wrapping would double the bar's height, eat the map, and
+  produce a layout that exists nowhere on desktop — a redesign, not a scale.
+  ⚠️ **`.hud-event-cards` carries the bar's only `flex-grow: 1`** — it is a content segment that
+  also plays the growing-spacer role. Zeroing it leaves nothing absorbing free space, and since
+  `.hud-bottom-bar` declares no `justify-content` the segments bunch left and the right cluster
+  pulls off the right edge, at *every* viewport. Iteration 13's plan asked for exactly that change
+  (it assumed a dedicated spacer element, which does not exist); it was caught before landing and
+  the invariant is now pinned by `BottomBar.test.ts`. `flex: 1 1 auto` with `min-width: 0` already
+  collapses before any segment, because every sibling is `flex-shrink: 0`.
 - **Layout** (`src/hud/bottom/BottomBar.tsx`): a flex row —
   `[FactionPanel][BuildableUnits][ModuleSlots]` (left cluster) → flex spacer →
   `[ResourceSummaryPanel][divider][EventCardsInPlay][divider][TechnologiesInPlay]` →
