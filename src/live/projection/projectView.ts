@@ -799,8 +799,8 @@ function projectLocalPlayer(
     .filter((u) => u.race === myRace)
     .map((u) => unitDefId(u.id))
 
-  // ── event cards in play: location InPlayArea(me) or InCommonPlayArea, namespaced ids. (Own
-  // Revealed cards surface through `eventCardsInHand` below, iteration 11 — not this strip.)
+  // ── event cards in play: location InPlayArea(me) ONLY, namespaced ids. (Own Revealed cards
+  // surface through `eventCardsInHand` below, iteration 11 — not this strip.)
   //
   // An ALLOWLIST, deliberately, so a new `EventCardLocation` is excluded until someone decides
   // otherwise rather than leaking in. `DrawnForImmediateExecution` (rulesEngine cf028d6 —
@@ -808,15 +808,25 @@ function projectLocalPlayer(
   // out on purpose: it is not IN PLAY, it is mid-resolution, and the only thing that can be done
   // with it is `pendingEventCardResolution`/`ResolveDrawnEventCard` below — the same reason
   // `Revealed` is out.
+  //
+  // [Iteration 12, M6, R-B, H8] `InCommonPlayArea` used to be allowed in here too (merged
+  // alongside the viewer's own `InPlayArea` cards, nothing to tell them apart). REMOVED, on
+  // purpose, in the SAME commit that adds `eventCardsInCommonPlay` below — leaving it in both
+  // would draw every common card twice (the bottom-bar strip AND the new top-left corner). See
+  // `LocalPlayerState.eventCardsInPlay`'s own doc comment.
   const eventCardsInPlay = state.eventCards
     .map((e) => e.value)
-    .filter((c) => {
-      const loc = c.location
-      return (
-        (loc['@kind'] === 'InPlayArea' && loc.player === wire.player) ||
-        loc['@kind'] === 'InCommonPlayArea'
-      )
-    })
+    .filter((c) => c.location['@kind'] === 'InPlayArea' && c.location.player === wire.player)
+    .map((c) => cardId(uiEventCardId(c.id)))
+
+  // ── event cards in the common play area: location InCommonPlayArea, namespaced ids.
+  // [Iteration 12, M6, R-B] `InCommonPlayArea` is ownerless and PUBLIC to every viewer — no
+  // `loc.player` check exists for this `@kind` and none is needed, unlike `eventCardsInPlay`
+  // above. Split out of that field's allowlist in this same commit (H8) so each card renders in
+  // exactly one place: `hud/event/CommonPlayArea.tsx`, top-left, display only.
+  const eventCardsInCommonPlay = state.eventCards
+    .map((e) => e.value)
+    .filter((c) => c.location['@kind'] === 'InCommonPlayArea')
     .map((c) => cardId(uiEventCardId(c.id)))
 
   // ── event cards in hand: location Revealed(me) only, namespaced ids. [Iteration 11]
@@ -893,6 +903,7 @@ function projectLocalPlayer(
     resourceCards,
     hand: (me?.hand ?? []).map((c) => cardId(c)), // own hand full; others' zeroed server-side
     eventCardsInPlay,
+    eventCardsInCommonPlay,
     eventCardsInHand,
     pendingEventCardResolution,
     playAreaTechnologies,

@@ -1,8 +1,15 @@
 # 04 — Milestones, waves, file ownership, hazards
 
 **Baseline, re-measured on `main` for this plan rather than quoted from iteration 11's own close:**
-`npm test` → **230 test files / 5476 tests, all passing**; `npm run lint` silent; `npx tsc --noEmit`
+`npm test` → **230 test files / 5476 tests, all passing**; `npm run lint` silent; `npx tsc -b`
 clean; `npm run build` exit 0.
+
+> **CORRECTION (M6, iteration 12).** Every `npx tsc --noEmit` reference in this document (here and
+> at §2.6/§7 below) is **wrong and vacuous** — the root `tsconfig.json` declares `files: []` and
+> only project references, so `tsc --noEmit` type-checks nothing at all and reports clean no
+> matter what is broken. Use **`npx tsc -b`** instead, which actually builds the referenced
+> projects. Code wins over doc per this repo's own standing rule; corrected in the same commit
+> that found it.
 
 ---
 
@@ -142,7 +149,7 @@ true.** Sizing is relative effort against M2 = 1 unit, for planning only.
 | **M11** | 3.5 | *(cut candidate — Q3)* Navigation Error: pick one z-axis end, then another, Confirm |
 | **M12** | 0.5 | *(blocked — Q2)* The purchase handoff button is gone and the overlay opens itself |
 
-**Every milestone also inherits the standing bar**: `npm test` / `lint` / `tsc --noEmit` / `build`
+**Every milestone also inherits the standing bar**: `npm test` / `lint` / `tsc -b` / `build`
 clean, no new `.click()`-only gesture test, and any new selection-driven surface root carries
 `data-event-card-surface` (H1).
 
@@ -228,7 +235,7 @@ At the close, **re-measured, never quoted from this file's own baseline**:
 
 - `npm run prebuild` (fresh `sc-console/core`), then `npm test` — all passing, count recorded
 - `npm run lint` silent
-- `npx tsc --noEmit` clean
+- `npx tsc -b` clean
 - `npm run build` exit 0
 - `src/live/importBoundary.test.ts` passing **with its new rows** (§6 of 02)
 - **A live run against a real server** — see [`05-testing.md`](./05-testing.md) §5. This repo has a
