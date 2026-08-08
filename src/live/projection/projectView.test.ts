@@ -472,8 +472,29 @@ describe('projectView — local player (bottom bar)', () => {
     expect(projected.localPlayer.buildingLevels).toEqual({ FIRST: 1, SECOND: 1 })
   })
 
-  it('projects event cards in play (InPlayArea me + InCommonPlayArea) under namespaced ids', () => {
-    expect(local().eventCardsInPlay).toEqual([EVENT_CARD_ID_OFFSET + 5, EVENT_CARD_ID_OFFSET + 20])
+  // [Iteration 12, M6, R-B, H8] BEHAVIOUR CHANGE to this shipped surface, made deliberately in
+  // this commit: `InCommonPlayArea` (id 20) used to be merged into `eventCardsInPlay` alongside
+  // the viewer's own `InPlayArea` card (id 5) — see the pre-i12 assertion this replaces,
+  // `toEqual([EVENT_CARD_ID_OFFSET + 5, EVENT_CARD_ID_OFFSET + 20])`. It is now split into the new
+  // `eventCardsInCommonPlay` sibling field (below), so each card renders in exactly one place —
+  // leaving it in both would draw every common card twice (the bottom-bar strip AND the new
+  // top-left `CommonPlayArea` corner).
+  it('projects event cards in play (InPlayArea me ONLY — InCommonPlayArea moved to eventCardsInCommonPlay) under namespaced ids', () => {
+    expect(local().eventCardsInPlay).toEqual([EVENT_CARD_ID_OFFSET + 5])
+  })
+
+  it('projects the common play area (InCommonPlayArea) under namespaced ids, separately from eventCardsInPlay', () => {
+    expect(local().eventCardsInCommonPlay).toEqual([EVENT_CARD_ID_OFFSET + 20])
+  })
+
+  it('the common play area is IDENTICAL from every viewer\'s perspective — it is ownerless/public, no redaction question', () => {
+    const raynorView = sampleWireView()
+    const kerriganView = sampleWireView()
+    kerriganView.player = 'kerrigan'
+    const raynorResult = run(raynorView).view.localPlayer.eventCardsInCommonPlay
+    const kerriganResult = run(kerriganView).view.localPlayer.eventCardsInCommonPlay
+    expect(raynorResult).toEqual([EVENT_CARD_ID_OFFSET + 20])
+    expect(kerriganResult).toEqual([EVENT_CARD_ID_OFFSET + 20])
   })
 
   // ── Iteration 6, Stream H3 (doc `.../iteration6/10-technology-purchase.md` §9.2 item 2): the
@@ -650,11 +671,40 @@ describe('projectView — eventCardsInHand / pendingEventCardResolution (six-loc
     expect(view.localPlayer.pendingEventCardResolution).toBeUndefined()
   })
 
-  it('eventCardsInPlay is unchanged by this fixture — still InPlayArea(me) + InCommonPlayArea only', () => {
+  it('eventCardsInPlay contains EXACTLY the viewer\'s own InPlayArea id — not the opponent\'s, and (iteration 12, M6, H8) no longer InCommonPlayArea', () => {
     const { view } = run(sixLocationView())
-    expect(view.localPlayer.eventCardsInPlay.slice().sort()).toEqual(
-      [uiEventCardId(RAYNOR_IN_PLAY), uiEventCardId(COMMON_IN_PLAY)].sort(),
-    )
+    expect(view.localPlayer.eventCardsInPlay).toEqual([uiEventCardId(RAYNOR_IN_PLAY)])
+    expect(view.localPlayer.eventCardsInPlay).not.toContain(uiEventCardId(KERRIGAN_IN_PLAY))
+    expect(view.localPlayer.eventCardsInPlay).not.toContain(uiEventCardId(COMMON_IN_PLAY))
+  })
+
+  // [Iteration 12, M6, R-B, H8 — the mandatory "M6 exclusivity" assertion from
+  // doc `.../iteration12/05-testing.md` §2] A common-area card appears in
+  // `eventCardsInCommonPlay` and NOT in `eventCardsInPlay` — the exact split this milestone's
+  // projection change makes, run against the SAME six-location fixture iteration 11's M1 used for
+  // the analogous `eventCardsInHand` redaction proof.
+  it('eventCardsInCommonPlay contains EXACTLY the InCommonPlayArea id, and it is excluded from eventCardsInPlay', () => {
+    const { view } = run(sixLocationView())
+    expect(view.localPlayer.eventCardsInCommonPlay).toEqual([uiEventCardId(COMMON_IN_PLAY)])
+    expect(view.localPlayer.eventCardsInPlay).not.toContain(uiEventCardId(COMMON_IN_PLAY))
+  })
+
+  it('none of the six other locations (DrawnUnread/Revealed/DrawnForImmediateExecution/Discarded, either seat) leak into eventCardsInCommonPlay', () => {
+    const { view } = run(sixLocationView())
+    const nonCommonIds = [
+      RAYNOR_DRAWN_UNREAD,
+      KERRIGAN_DRAWN_UNREAD,
+      RAYNOR_REVEALED,
+      KERRIGAN_REVEALED,
+      RAYNOR_PENDING,
+      KERRIGAN_PENDING,
+      RAYNOR_IN_PLAY,
+      KERRIGAN_IN_PLAY,
+      DISCARDED,
+    ].map(uiEventCardId)
+    for (const id of nonCommonIds) {
+      expect(view.localPlayer.eventCardsInCommonPlay).not.toContain(id)
+    }
   })
 })
 

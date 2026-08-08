@@ -672,7 +672,27 @@ export interface LocalPlayerState {
   moduleSlots: { id: string; filled: boolean }[]
   resourceCards: ResourceCardState[]
   hand: CardId[] // face-up to the local player (combat-card art)
+  /** [Iteration 12, M6, R-B, doc `.../iteration12/03-new-surfaces.md` §2.1] This viewer's own
+   *  `InPlayArea(me)` face-up event cards ONLY. Until iteration 12 this also carried the
+   *  ownerless `InCommonPlayArea` cards (merged in, nothing to tell them apart) — SPLIT, on
+   *  purpose, into this field and the new `eventCardsInCommonPlay` sibling below, so each card
+   *  has exactly one place it renders (`hud/bottom/EventCardsInPlay.tsx` for this one,
+   *  `hud/event/CommonPlayArea.tsx` for that one). Leaving `InCommonPlayArea` in both would draw
+   *  every common card twice (H8) — see `projectView.ts`'s filter for the exact allowlist. */
   eventCardsInPlay: CardId[]
+  /** [Iteration 12, M6, R-B] The ownerless common play area
+   *  (`EventCardLocation.InCommonPlayArea`) — today only The End Draws Near lands here. Public to
+   *  everyone; no redaction question, unlike almost everything else in this interface. Rendered
+   *  top-left by `hud/event/CommonPlayArea.tsx`, DISPLAY ONLY — R-B's ruling is explicit this is
+   *  "not yet implemented," i.e. this field says what art to draw and models no behaviour of the
+   *  common play area itself.
+   *
+   *  Optional for the same pre-existing-hand-built-literal-compiles-unedited reason
+   *  `eventCardsInHand`/`technologyDeck` document nearby — the one real producer
+   *  (`projectView.ts`'s `projectLocalPlayer`) always populates it (as `[]` when empty), live or
+   *  not; absent (mock fixtures, older hand-built test literals) renders identically to `[]` —
+   *  `CommonPlayArea.tsx` treats both as "nothing to show" and returns `null`. */
+  eventCardsInCommonPlay?: CardId[]
   /** [Iteration 11] The local player's own `Revealed` event cards — "in my hand, playable at
    *  Regrouping Step 8." DISPLAY ONLY: this field says what art is on the tray, never whether a
    *  card may be played. That answer comes from `liveStore.legal` and nowhere else.

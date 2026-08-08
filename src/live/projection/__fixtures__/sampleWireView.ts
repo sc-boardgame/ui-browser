@@ -14,8 +14,11 @@
  *  - resource cards: MINERAL→crystal, GAS→gas, a missing-art card (blank fallback), a
  *    snake_case→squashed planet id (bhekar_ro→bhekarro), a not-owned-by-me card (excluded).
  *  - worker assignments: an area-tied card + two PERMANENT (default-header) entries.
- *  - event cards: InPlayArea(me) + InCommonPlayArea included; Discarded / other-player excluded;
- *    an event id (5) that COLLIDES with a combat CardId (5) — proves the namespacing offset.
+ *  - event cards: InPlayArea(me) included in `eventCardsInPlay`; InCommonPlayArea included, but
+ *    in the SEPARATE `eventCardsInCommonPlay` field (iteration 12, M6, R-B — split out of
+ *    `eventCardsInPlay` so a common card renders in exactly one place, H8); Discarded /
+ *    other-player InPlayArea excluded from both; an event id (5) that COLLIDES with a combat
+ *    CardId (5) — proves the namespacing offset.
  */
 import { CatalogIndex } from 'sc-console/core'
 import type {
