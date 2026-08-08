@@ -1228,3 +1228,33 @@ export function useSelectedEventCardWantsTheBoard(): boolean {
   if (!visible || plan === null) return false
   return eventCardPlanWantsTheBoard(plan)
 }
+
+// ── Event card area targeting (Iteration 12, M2 — doc `.../iteration12/02-architecture.md` §2.1)
+// APPEND-ONLY section — this hook and its own import below are M2's sole addition to this file; no
+// neighbouring hook is edited and no existing import is reordered.
+
+import { eventCardAcceptsAreaClick } from './eventCardTargeting'
+
+/**
+ * Whether this planet area should ring-highlight because the selected event card currently offers
+ * it as a target (Refinery Bombardement, Rich Vein). Drives `AreaMarkers.tsx`'s existing `highlight`
+ * disjunct with the SAME presence check (`eventCardAcceptsAreaClick`) `liveGestures
+ * .handleEventCardAreaClick` uses to decide whether to accept the click — the hookup guide §5.2
+ * one-function property, so the ring can never promise a destination the click then refuses.
+ *
+ * Subscribes to `useLiveLegalSeq()` (every sibling highlight hook in this file's own re-render
+ * trigger for a legal-cache refresh) AND to the tray's `selectedCardId` directly — unlike a drag
+ * highlight, which only matters while a drag is in flight and is keyed off the drag store, this one
+ * answers for a SELECTED card with no drag at all, so a plain `legalSeq` bump (which does not fire
+ * on a bare selection change) is not enough on its own to catch "the player picked a different
+ * card." `eventCardAcceptsAreaClick` itself reads both `legal` and the selection synchronously
+ * (hazard H7) — this hook only supplies the re-render triggers, never a cached answer.
+ *
+ * `false` unconditionally outside live mode and whenever `'area'` is not the active target kind, so
+ * the board renders byte-identically to before this milestone for every other selection.
+ */
+export function useEventCardAreaTargetHighlight(uiPlanetId: string, areaIndex: number): boolean {
+  useLiveLegalSeq()
+  useEventCardPlayStore((s) => s.selectedCardId)
+  return eventCardAcceptsAreaClick(uiPlanetId, areaIndex)
+}

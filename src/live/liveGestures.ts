@@ -3625,3 +3625,34 @@ export async function submitEventCardOption(cmd: Command): Promise<void> {
   if (!session) return
   reportOutcome(await submitDirect(session, cmd))
 }
+
+// ── Event card area targeting (Iteration 12, M2 — doc `.../iteration12/02-architecture.md` §2.1,
+//    07-implementation-seams.md §2.1) ───────────────────────────────────────────────────────────
+//
+// APPEND-ONLY section — this milestone's sole addition to this file. `WIRED_TARGET_KINDS` gains its
+// first entry (`'area'`, `eventCardTargets.ts`) in this SAME commit as this handler — the
+// load-bearing sequencing rule `04-milestones.md` §1 states. Unlocks Refinery Bombardement and Rich
+// Vein. No existing import line or function above is touched, and `submitEventCardOption` (the
+// iteration 11, M3 section directly above) is reused verbatim, not widened.
+
+import { eventCardCommandForAreaClick } from './eventCardTargeting'
+
+/**
+ * The map click half of area targeting. Mirrors `handleSetupAreaClick`'s own boolean "did I
+ * consume this click" convention (this file, above) — `AreaMarkers.tsx`'s `onAreaClick` chain uses
+ * that same convention to decide when to `stopPropagation` (hazard H4/H-N1): a click this function
+ * declines (`false`) falls through to the Setup handler unchanged.
+ *
+ * **The `AreaResourceCardId`-is-matched-never-constructed seam** (07-implementation-seams.md §2.1):
+ * `eventCardCommandForAreaClick` maps each candidate's own wire `planet` FORWARD to a ui planet id
+ * and compares it against the clicked `(uiPlanetId, areaIndex)` — never the other way round. The
+ * command handed to `submitEventCardOption` is therefore the exact `legal` element that matched,
+ * by reference, never constructed or narrowed here. Fire-and-forget, like every other map gesture
+ * in this file.
+ */
+export function handleEventCardAreaClick(uiPlanetId: string, areaIndex: number): boolean {
+  const command = eventCardCommandForAreaClick(uiPlanetId, areaIndex)
+  if (command === null) return false
+  void submitEventCardOption(command)
+  return true
+}

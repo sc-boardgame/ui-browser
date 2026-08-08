@@ -101,7 +101,10 @@ export type EventCardBoardTargetKind = Exclude<EventCardTarget['kind'], 'none' |
  * fact, one surface — a kind is either board-wired **or** button-listed, never both).
  */
 export const WIRED_TARGET_KINDS: ReadonlySet<EventCardTarget['kind']> = new Set<EventCardTarget['kind']>([
-  // (empty — M1. See this constant's header before adding a row.)
+  // M2 (iteration 12) — area targeting (Refinery Bombardement, Rich Vein). Landed in the same
+  // commit as its map wiring: `src/scene/map/AreaMarkers.tsx`'s live-mode click handler and
+  // highlight hook, `src/live/liveGestures.ts`'s `handleEventCardAreaClick`.
+  'area',
 ])
 
 /** The single abstention array, shared so the common case allocates nothing. */
