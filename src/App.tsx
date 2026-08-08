@@ -4,6 +4,7 @@ import { MapViewport } from './scene/MapViewport'
 import { HudOverlay } from './hud/HudOverlay'
 import { FactionTheme } from './hud/useFactionTheme'
 import { UiScale } from './hud/UiScale'
+import { FullscreenGesture } from './hud/FullscreenGesture'
 
 function App() {
   return (
@@ -25,6 +26,12 @@ function App() {
               above. Does not need anything EngineProvider seeds, but is mounted alongside it,
               per docs/agents/tasks/iteration13/03-scaling-and-fit.md §2.2. */}
           <UiScale />
+          {/* Mobile-only, first-tap fullscreen (maintainer ruling — see
+              src/platform/mobilePwa.ts's header). Mounted alongside <UiScale/> for the same
+              "no store dependency, but consistent with its siblings' mount point" reason;
+              reads useUiStore/usePlacementStore imperatively rather than needing anything
+              EngineProvider seeds. Renders nothing, attaches no listener at all on desktop. */}
+          <FullscreenGesture />
           <MapViewport />
           <HudOverlay />
         </EngineProvider>

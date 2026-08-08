@@ -100,6 +100,7 @@ import { CombatViewport } from './combat/CombatViewport'
 import { EventCardTray } from './event/EventCardTray'
 import { EventCardStaging } from './event/EventCardStaging'
 import { VersionBadge } from './common/VersionBadge'
+import { MobileInstallPrompt } from './common/MobileInstallPrompt'
 import { CommonPlayArea } from './event/CommonPlayArea'
 import { OpponentPlayAreaPicker } from './event/OpponentPlayAreaPicker'
 
@@ -111,6 +112,12 @@ export function HudOverlay() {
       <PlayBoundary />
       {/* Build-time UI version readout (git tag) — see VersionBadge.tsx's own header. */}
       <VersionBadge />
+      {/* Mobile-only, dismissible iOS "Add to Home Screen" hint / Android native install button
+          (maintainer ruling — see MobileInstallPrompt.tsx's own header). Renders null on desktop
+          and once installed/dismissed; mounted unconditionally, same "gate internally" shape as
+          every other panel in this file's own header discipline. Outside <PopLayerProvider> —
+          it's a standalone fixed banner, not a Modal, and needs no pop-layer portal. */}
+      <MobileInstallPrompt />
       <PopLayerProvider>
         <TopBar />
         <LeftRail />
