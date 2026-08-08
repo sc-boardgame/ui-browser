@@ -437,6 +437,28 @@ export interface PlayerSummary {
   isActive: boolean // whose turn / priority (red marker)
   // prototype shape, real schema owned by rulesEngine/server.
   heroArt: string // '/assets/heroes/arcturusmengsk.png' — real faction/hero logo
+  /** [Iteration 12, M5, R-A, doc `.../iteration12/03-new-surfaces.md` §1.2] THIS player's own
+   *  face-up `InPlayArea` event cards, as ui `CardId`s — the per-player sibling of
+   *  `LocalPlayerState.eventCardsInPlay`, which only ever carries the VIEWER's own. Exists so
+   *  `hud/event/OpponentPlayAreaPicker.tsx` (Saboteur, Informant, The End Draws Near) can render
+   *  every opponent's in-play cards grouped under their name — before this field, an opponent's
+   *  `InPlayArea` card was projected nowhere at all.
+   *
+   *  DISPLAY ONLY — like `eventCardsInHand`, this says what art to draw and never what is legal;
+   *  `eventCardAcceptsInPlayCard` (`live/eventCardTargeting.ts`) is the only legality answer.
+   *
+   *  **The filter is an allowlist and it is the whole safety argument**: `loc['@kind'] ===
+   *  'InPlayArea'` and `loc.player === thatPlayer`. `InPlayArea` is PUBLIC —
+   *  `PlayerView.withoutHiddenEventCards` never hides it, for any viewer — so this is safe to
+   *  populate for every seat, unlike almost everything else in `PlayerSummary`. It is NOT safe to
+   *  relax the `@kind` check: `Revealed(p)`/`DrawnForImmediateExecution(p)` are hidden from
+   *  non-owners and `DrawnUnread(p)` is hidden from EVERYONE including its owner, and all three
+   *  carry the identical `player` field `InPlayArea` does.
+   *
+   *  Optional so mock fixtures and any pre-iteration-12 hand-built `PlayerSummary` literal stay
+   *  valid — the one real producer (`projectView.ts`) always populates it, live or not, as `[]`
+   *  when the player has nothing in play. */
+  eventCardsInPlay?: CardId[]
 }
 
 // Cardinal route directions — match World*.obj naming (see scene/constants.ts).

@@ -110,6 +110,12 @@ export const WIRED_TARGET_KINDS: ReadonlySet<EventCardTarget['kind']> = new Set<
   // live-mode click handler and highlight hook, `src/live/liveGestures.ts`'s
   // `handleEventCardRouteClick`.
   'route',
+  // M5 (iteration 12, R-A) — the opponents' play-area picker (Saboteur, Informant, The End Draws
+  // Near). Landed in the same commit as its display wiring: `src/hud/event/
+  // OpponentPlayAreaPicker.tsx`'s click handler (`eventCardCommandForInPlayCard`, already read by
+  // this file's own M1-era `eventCardTargeting.ts`) and `src/live/liveReact.ts`'s
+  // `useOpponentEventCardTargets` hook.
+  'inPlayCard',
 ])
 
 /** The single abstention array, shared so the common case allocates nothing. */

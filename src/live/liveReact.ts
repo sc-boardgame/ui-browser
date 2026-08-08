@@ -1290,3 +1290,84 @@ export function useEventCardRouteTargetHighlight(uiRouteId: string): boolean {
   useEventCardPlayStore((s) => s.selectedCardId)
   return eventCardAcceptsRouteClick(uiRouteId)
 }
+
+// ── Opponents' play-area picker (Iteration 12, M5, R-A — doc
+//    `.../iteration12/03-new-surfaces.md` §1) ────────────────────────────────────────────────────
+// APPEND-ONLY section — this hook, its own types and its own import below are M5's sole addition
+// to this file; no neighbouring hook is edited (in particular the M2/M3 sections directly above)
+// and no existing import is reordered or widened.
+
+import type { PlayerId } from '../engine/types'
+import { activeEventCardTargets, eventCardAcceptsInPlayCard } from './eventCardTargeting'
+
+/** One opponent's row in `OpponentPlayAreaPicker.tsx`: their name, and every card THIS PLAYER'S
+ *  own `PlayerSummary.eventCardsInPlay` carries, each paired with whether `legal` is offering it
+ *  as a target for the card currently selected in the tray. */
+export interface OpponentEventCardBlock {
+  playerId: PlayerId
+  name: string
+  cards: { id: CardId; enabled: boolean }[]
+}
+
+/** The stable "nothing to show" sentinel — a module-level `const`, never a fresh `[]` per call, so
+ *  a consumer that reads this hook's identity (e.g. in an effect dependency) never sees a "new
+ *  array" on every render while there is genuinely nothing to render. The exact discipline
+ *  `hud/event/CommonPlayArea.tsx`'s own `EMPTY_COMMON_PLAY_CARDS` documents and this file's own
+ *  `EMPTY_EVENT_CARDS_IN_HAND` above already follows. */
+const EMPTY_OPPONENT_EVENT_CARD_TARGETS: readonly OpponentEventCardBlock[] = []
+
+/**
+ * `hud/event/OpponentPlayAreaPicker.tsx`'s whole input (`07-implementation-seams.md` §6) — plain
+ * strings/`CardId`s/booleans only, never a `Command` or an `EventCardResolution`. That component
+ * lives in `hud/**`, which may never import `sc-console/core` (`importBoundary.test.ts`), so this
+ * is the core-free hook that lets it exist at all — the same resolution `useEventCardHand`/
+ * `useGrantedUnitOffers`/`useSelectedEventCardWantsTheBoard` already use for the same problem
+ * (hazard H3).
+ *
+ * **Gated on `targetKind === 'inPlayCard'`, not on "does any opponent have a card in play."** An
+ * opponent's `InPlayArea` cards (played technologies, "keep in play area" designs) sit on the
+ * table for the REST OF THE GAME, entirely unrelated to whatever the tray currently has selected —
+ * showing this picker whenever one exists would occupy the board's centre for every card, which is
+ * hazard H2's two-surfaces defect in its display form. So the empty sentinel is returned unless the
+ * CURRENTLY selected card's plan is actually `{kind:'target', targetKind:'inPlayCard'}` — read
+ * through `activeEventCardTargets()`, the SAME synchronous read layer `eventCardAcceptsAreaClick`/
+ * `eventCardAcceptsRouteClick`'s sibling hooks above key off, so this can never disagree with
+ * whether the tray itself thinks the board is the input surface
+ * (`useSelectedEventCardWantsTheBoard`).
+ *
+ * **Every one of that player's `eventCardsInPlay` renders, not just the legal ones** (R-A: *"show
+ * all of the opponents in play area event cards"*) — `enabled` is `eventCardAcceptsInPlayCard`'s
+ * own presence check, so the component can dim the non-targets rather than omitting them (honest
+ * degradation, `EventCardTray.tsx`'s own discipline for the pending-card case). A player with an
+ * empty `eventCardsInPlay` is dropped from the result entirely — an empty heading with nothing
+ * under it would be noise, the same argument `CommonPlayArea.tsx`'s empty gate makes one level up.
+ *
+ * No `useMemo`: every sibling hook in this file's M2/M3 sections above recomputes its (cheaper,
+ * boolean) answer directly off `getState()` on every render rather than memoizing, specifically so
+ * a withdrawn offer goes dark in the SAME frame `legal` changes (hazard H7 — a memoized array is a
+ * cached target list by another name). The player roster is small and this runs only while a
+ * `target`/`inPlayCard` session is open, so the extra allocation is not worth risking a stale array
+ * behind a wrong dependency list.
+ */
+export function useOpponentEventCardTargets(): readonly OpponentEventCardBlock[] {
+  const players = useGameStore((s) => s.players)
+  const localPlayerId = useGameStore((s) => s.localPlayerId)
+  useLiveLegalSeq()
+  useEventCardPlayStore((s) => s.selectedCardId)
+
+  const active = activeEventCardTargets()
+  if (!active || active.targetKind !== 'inPlayCard') return EMPTY_OPPONENT_EVENT_CARD_TARGETS
+
+  const blocks: OpponentEventCardBlock[] = []
+  for (const p of players) {
+    if (p.id === localPlayerId) continue
+    const cards = p.eventCardsInPlay ?? []
+    if (cards.length === 0) continue
+    blocks.push({
+      playerId: p.id,
+      name: p.name,
+      cards: cards.map((id) => ({ id, enabled: eventCardAcceptsInPlayCard(id) })),
+    })
+  }
+  return blocks.length === 0 ? EMPTY_OPPONENT_EVENT_CARD_TARGETS : blocks
+}
