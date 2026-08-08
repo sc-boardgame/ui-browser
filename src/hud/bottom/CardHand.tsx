@@ -31,11 +31,13 @@
  * docs .../04-main-viewport.md §5.4 — intentionally NOT built this iteration.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { CardId } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
 import { useUiStore } from '../../state/uiStore'
 import { useUiScale, scaledPx } from '../../state/uiScale'
 import { Card } from '../common/Card'
+import { useLongPressHover } from '../common/useLongPressHover'
 import {
   DEFAULT_HAND_CONFIG,
   computeHandLayout,
@@ -82,6 +84,19 @@ export function CardHand() {
   const [handHovered, setHandHovered] = useState(false)
   const containerRef = useRef<HTMLDivElement | null>(null)
 
+  // [Iteration 13, M5] The fan's hover state, above, already fires natively on
+  // `onPointerEnter`/`onPointerLeave` for a mouse — unchanged. This hook adds the gated
+  // touch/pen trigger (long press, cancelled by a drag past `CLICK_TRAVEL_THRESHOLD_PX` — H5)
+  // that calls the SAME `setHandHovered` callback the container already has.
+  const longPressHover = useLongPressHover<ReactPointerEvent<HTMLDivElement>>({
+    onHoverStart: () => setHandHovered(true),
+    onHoverEnd: () => setHandHovered(false),
+  })
+  const handleHandPointerLeave = (e: ReactPointerEvent<HTMLDivElement>) => {
+    setHandHovered(false)
+    longPressHover.onPointerLeave(e)
+  }
+
   const restStep = handRestStep(hand.length, cfg)
   const hoverStep = handHoverStep(hand.length, cfg)
   const step = handHovered ? hoverStep : restStep
@@ -127,7 +142,11 @@ export function CardHand() {
       aria-label={`Hand (${hand.length} cards)`}
       style={{ width: containerWidth }}
       onPointerEnter={() => setHandHovered(true)}
-      onPointerLeave={() => setHandHovered(false)}
+      onPointerLeave={handleHandPointerLeave}
+      onPointerDown={longPressHover.onPointerDown}
+      onPointerMove={longPressHover.onPointerMove}
+      onPointerUp={longPressHover.onPointerUp}
+      onPointerCancel={longPressHover.onPointerCancel}
     >
       <div
         className="hud-hand__fan"

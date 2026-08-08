@@ -48,7 +48,8 @@
  * being added for commands that have a real path (`12-live-map.md` §12.4.2's no-optimism
  * decision). Click-to-remove is unchanged in both modes.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import { cardId } from '../../engine/types'
 import type { BuildingTrack, RaceBuildCosts, Race, ResourceCost } from '../../engine/types'
 import { FACTION_BY_SLUG } from '../../state/factions'
@@ -67,6 +68,7 @@ import { availableFromStaging } from './buildResources'
 import { StagingCanvas } from './StagingCanvas'
 import { useBuildStore } from './buildStore'
 import { setStagingDropElement } from './stagingDropTarget'
+import { useLongPressHover } from '../common/useLongPressHover'
 
 const CRYSTAL_ICON = '/assets/resources/crystal-blank.png'
 const GAS_ICON = '/assets/resources/gas-blank.png'
@@ -138,6 +140,64 @@ export function StagingModal({
   const staged = useBuildStagingStore((s) => s.staged)
   const dropRef = useRef<HTMLDivElement | null>(null)
   const [hoveredItemId, setHoveredItemId] = useState<string | null>(null)
+
+  /**
+   * [Iteration 13, M5 — long-press as hover, doc `.../iteration13/02-platform-foundations.md` §5.2]
+   * `onHoverItem` is passed straight to `<StagingCanvas>` below, exactly as it always was — the
+   * per-item `onPointerOver`/`onPointerOut` that call it live in `StagingCanvas.tsx`'s `ParkedItem`,
+   * a file this milestone does not own (`04-milestones.md` §2 M5's own file list names only THIS
+   * file for this call site) and does not touch. That raw `onPointerOver`/`onPointerOut` pair fires
+   * at first contact for touch exactly like every other call site's did before this milestone (see
+   * `useLongPressHover.ts`'s own header) — this milestone cannot gate it at the SOURCE the way the
+   * other four call sites gate theirs, because that source carries no `pointerType`/travel data
+   * through `onHoverItem`'s `(id: string | null) => void` signature to gate WITH.
+   *
+   * The fix lives entirely on this side of the boundary instead: `rawHoveredItemIdRef` always
+   * records the latest id `StagingCanvas` reports (so the long-press timer below has something to
+   * apply once it fires), and `pointerTypeRef` — kept current by a CAPTURE-phase listener on
+   * `dropRef` (below; capture runs before the canvas's own target-phase listener, so it is never a
+   * tick behind the very `pointerover` that triggers the first `onHoverItem` call of a touch) —
+   * decides whether `handleHoverItem` applies an id to `hoveredItemId` immediately (mouse — BYTE-
+   * IDENTICAL to this file's pre-existing behaviour, and what keeps
+   * `StagingModal.technologyHover.test.tsx` passing unmodified, since that suite never dispatches a
+   * pointer event and `pointerTypeRef` stays at its `'mouse'` default) or leaves it for the gated
+   * `longPressHover` trigger below to apply after `LONG_PRESS_MS`.
+   */
+  const rawHoveredItemIdRef = useRef<string | null>(null)
+  const pointerTypeRef = useRef<string>('mouse')
+  const longPressHover = useLongPressHover<ReactPointerEvent<HTMLDivElement>>({
+    onHoverStart: () => setHoveredItemId(rawHoveredItemIdRef.current),
+    onHoverEnd: () => setHoveredItemId(null),
+  })
+  const handleHoverItem = useCallback((id: string | null) => {
+    rawHoveredItemIdRef.current = id
+    if (pointerTypeRef.current !== 'mouse') {
+      // Non-mouse: never apply a hover START immediately — only the long-press timer above may.
+      // A hover END (id === null) is always safe/immediate to apply, mirroring what `onPointerOut`
+      // already did for every pointer type before this milestone.
+      if (id === null) setHoveredItemId(null)
+      return
+    }
+    setHoveredItemId(id)
+  }, [])
+
+  useEffect(() => {
+    const el = dropRef.current
+    if (!el) return
+    const trackPointerType = (e: Event) => {
+      pointerTypeRef.current = (e as PointerEvent).pointerType
+    }
+    // Capture, not bubble: must observe the pointer's type before StagingCanvas's own
+    // target-phase `pointerover` handler (inside the `<canvas>`) fires `onHoverItem` for the very
+    // first contact of a press — see this block's own comment above.
+    el.addEventListener('pointerover', trackPointerType, true)
+    el.addEventListener('pointerdown', trackPointerType, true)
+    return () => {
+      el.removeEventListener('pointerover', trackPointerType, true)
+      el.removeEventListener('pointerdown', trackPointerType, true)
+    }
+  }, [])
+
   const live = useIsLiveMode()
   // Read here, in DOM-land under `<BuildDragProvider>`, and threaded into the parking `<Canvas>` —
   // see `StagingCanvas`'s header for why the context is not read inside the canvas itself.
@@ -238,7 +298,16 @@ export function StagingModal({
         </button>
       </div>
 
-      <div ref={dropRef} className="staging-modal__drop" aria-label="Parking space free-drop area">
+      <div
+        ref={dropRef}
+        className="staging-modal__drop"
+        aria-label="Parking space free-drop area"
+        onPointerDown={longPressHover.onPointerDown}
+        onPointerMove={longPressHover.onPointerMove}
+        onPointerUp={longPressHover.onPointerUp}
+        onPointerCancel={longPressHover.onPointerCancel}
+        onPointerLeave={longPressHover.onPointerLeave}
+      >
         <StagingCanvas
           items={items}
           race={race}
@@ -246,7 +315,7 @@ export function StagingModal({
           leaderSlug={leaderSlug}
           raceCosts={raceCosts}
           startDrag={startDrag}
-          onHoverItem={setHoveredItemId}
+          onHoverItem={handleHoverItem}
         />
         {items.length === 0 && (
           <p className="staging-modal__hint">Drag workers, transports and units here</p>
