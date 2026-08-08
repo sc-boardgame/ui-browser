@@ -662,13 +662,14 @@ route — its own headed section, not a reuse of Setup's `commitSetupTransportDr
 `liveAcceptsSetupTransportDrop`, because Setup composes locally and submits once while a one-route
 gain submits on drop; widening the Setup functions to share them would have armed the Setup gesture
 outside Setup (hazard H12). **M10 (relocating existing transports, Emergency Rerouting's *move*
-branch) was still landing in a separate tree as this paragraph was written** — <!-- M10: PENDING —
-orchestrator to confirm --> its own row across the affected docs is marked accordingly rather than
-claimed. **M11 (Navigation Error, the z-axis route-end swap) was cut**, exactly at the plan's own
+branch) shipped**, route→route drag up to `model.max` in the composer, then **M10b added the Confirm affordance**
+(`ConfirmTransportRelocateRow` reusing the `LABEL_CONFIRM_COMPOSE` label), completing the *move* half end to end. **M11 (Navigation Error, the z-axis route-end swap) was cut**, exactly at the plan's own
 stated default (Q3) — the most genuinely new interaction in the plan, serving one design / two
 copies, with no existing UI vocabulary to reuse. **M12 (auto-opening the purchase-handoff overlay)
 was not built**, per Q2's own default: it changes a shipped, working path on a consistency argument
 rather than a reported problem, and needs the maintainer's decision, not a documentation pass's.
+
+**A process lesson worth recording:** This is the **second time in this iteration** a milestone's file-ownership row was too narrow to deliver its own "done when" — **M4** needed **M4b** to join the board click to the composer, and **M10** needed **M10b** for its Confirm affordance. The generalizable rule: ***a milestone's file ownership must cover its entire acceptance criterion, or that criterion is unreachable.*** A split-effect card (Emergency Rerouting) has two branches, each potentially landing in a different file; a composer click and a confirmation gesture may land separately; and each half-gesture looked done until the *other* half shipped. The plan's own "done when" section must trace the entire flow, not just the file being written in that milestone.
 
 **A correction to the plan's own testing instructions, found and fixed in the same pass that found
 it.** Every `npx tsc --noEmit` reference in the plan (and, before this pass, in this repo's own
@@ -679,9 +680,8 @@ this iteration, was found to reuse a stale build cache and report clean against 
 not actually parse. **`npx tsc -b --force` is the gate this iteration's own history says to trust**;
 a plain `tsc -b` is not enough on its own.
 
-**Measured green bar**: `npm test` → **251 test files / 5764 tests, all passing**; `npm run lint`
-silent; `npx tsc -b --force` clean. Baseline at the iteration's start, re-measured rather than quoted
-from the plan's own citation: **230 files / 5476 tests**.
+**Measured green bar**: `npm test` → **254 test files / 5803 tests, all passing**; `npm run lint`
+silent; `npx tsc -b --force` clean. Baseline at the iteration's start: **230 files / 5476 tests**.
 
 **No live smoke run happened this iteration — excluded by the maintainer, not an oversight, and this
 repo has a documented history (iterations 4, 7, 8) of a live check catching what a fully-green suite

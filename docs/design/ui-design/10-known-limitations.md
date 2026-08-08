@@ -753,11 +753,10 @@ coverage:
 1. **Of the five bucket-C designs item 1 above named, four now have real board surfaces and one is
    an explicit, plan-endorsed cut.** Refinery Sabotage and Materials Shortage are closed by item 2's
    own predicted fix (see below). Surprise Assault is closed, with a stated gap, by the table row
-   above. Emergency Rerouting is split: its *gain* branch is closed (M8's branch step + M9's
-   generalized staging area); its *move* branch (M10) is a **relocate-existing-transports** drag,
-   route→route, and its own row belongs here once that milestone's merge is confirmed rather than
-   assumed — <!-- M10: PENDING — orchestrator to confirm --> at the time this row was written, M10
-   was still landing in a separate tree. **Navigation Error is the one design that stays exactly as
+   above. Emergency Rerouting is complete end to end: its *gain* branch is closed (M8's branch step + M9's
+   generalized staging area); its *move* branch (M10) shipped as a **relocate-existing-transports** drag,
+   route→route up to `model.max`, with **M10b adding the Confirm affordance** (`ConfirmTransportRelocateRow` in
+   `EventCardOptionsRow.tsx`, reusing `LABEL_CONFIRM_COMPOSE`). **Navigation Error is the one design that stays exactly as
    this list originally described it** — see its own table row above; the plan's own Q3 defaulted
    to cutting it and that default was taken.
 2. **CLOSED, exactly the way this item's own text predicted.** *"Closing this needs a board
