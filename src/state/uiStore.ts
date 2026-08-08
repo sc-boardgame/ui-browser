@@ -36,7 +36,14 @@ import type { CardId, PlanetId } from '../engine/types'
  *  'buildUnit'-shaped — never carried by `DragState`; only ever a `DropTarget.accepts`/`onDrop`
  *  payload kind. Its `id` is the opaque `"<uiCardId>:<optionIndex>"` token minted by
  *  `live/liveGestures.ts`'s `grantedUnitDropId` — the same "encode what the payload needs into the
- *  one string `id` field" convention 'setupUnit' already uses for its roster index. */
+ *  one string `id` field" convention 'setupUnit' already uses for its roster index.
+ *  'grantedTransport' (Iteration 12, M9, doc `.../iteration12/07-implementation-seams.md` §5): the
+ *  transport-gift sibling of 'grantedUnit' one command over — an Event card's `GainTransportsChoice`
+ *  gift, dragged out of the SAME `EventCardStaging.tsx` onto a route snappoint instead of a planet
+ *  area. 'buildUnit'-shaped in every respect: never carried by `DragState`, only ever a
+ *  `DropTarget.accepts`/`onDrop` payload kind on `scene/map/RouteMarkers.tsx`'s `RouteDropTarget`.
+ *  **Not** `'setupTransport'` reused or widened — hazard H12 (doc 07 §5): that kind's own accept
+ *  function is gated on an active Setup draft and must never fire outside Setup. */
 export type DragKind =
   | 'unitGroup'
   | 'order'
@@ -50,6 +57,7 @@ export type DragKind =
   | 'setupUnit'
   | 'setupTransport'
   | 'grantedUnit'
+  | 'grantedTransport'
 
 export interface DragState {
   entityId: string

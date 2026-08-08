@@ -345,6 +345,19 @@ const UNIT_DROP_MATCHERS: readonly UnitDropMatcher[] = [
           toAreaIndex: g.toAreaIndex,
         }).candidates
       : [],
+  // ── M7 ── (Iteration 12, Surprise Assault, doc `.../iteration12/04-milestones.md` §2 Wave 3)
+  // Fourth and LAST entry, appended per this array's own rule ("a new mover adds one entry here…
+  // and touches nothing else"): a `RelocateUnitsChoice`-carrying `PlayEventCard`/
+  // `ResolveDrawnEventCard`, composed with the dragged group's own units. See this file's own M7
+  // section (bottom) and `commandBridge.ts`'s M7 section for the full account — in particular why
+  // this needs no new scene handler of its own, unlike M2/M3.
+  (g) =>
+    matchRelocateUnitsDrop(g.legal, g.index, {
+      groupId: g.payload.id,
+      toUiPlanetId: g.toUiPlanetId,
+      toAreaIndex: g.toAreaIndex,
+      memberIndex: g.payload.memberIndex,
+    }).candidates,
 ]
 
 /**
@@ -437,9 +450,28 @@ export async function submitRetreatFromPicker(cmd: Retreat): Promise<void> {
   reportOutcome(await submitDirect(session, cmd))
 }
 
-/** Whether a `routeMarker` drag may START — never in live mode (no move-transport command; §3.6). */
-export function routeMarkerDraggable(): boolean {
-  return !liveModeActive()
+/**
+ * Whether a `routeMarker` drag may START.
+ *
+ * Mock mode: unchanged since Iteration 6 — always draggable (`!liveModeActive()`), regardless of
+ * `uiMarkerId`. This is the ORIGINAL, one-line body; nothing about it changes below.
+ *
+ * [Iteration 12, M10, doc `.../iteration12/07-implementation-seams.md` §5 pattern] Live mode: the
+ * whole route→route relocate gesture already existed here and was simply switched OFF for live
+ * play (the old comment: "no move-transport command; §3.6") until this milestone. It switches back
+ * ON, but ONLY for a marker whose own transport an ACTIVE `relocateTransports` session (Emergency
+ * Rerouting's "move" branch — this file's own `// ── M10 ──` section, appended at the bottom) still
+ * has room to move. `uiMarkerId === undefined` (the pre-M10 zero-arg call site — kept optional so
+ * `liveGestures.test.ts`'s own pre-existing gate test, `routeMarkerDraggable()` with no args,
+ * passes unmodified), no active session, an already-picked transport, or a session already at
+ * `model.max` picks all answer `false` — the acceptance criterion's own "true ONLY during an
+ * active session, false the instant the selection clears" (`04-milestones.md` §2.6 M10's row),
+ * pinned from both directions in this milestone's own test file.
+ */
+export function routeMarkerDraggable(uiMarkerId?: string): boolean {
+  if (!liveModeActive()) return true
+  if (uiMarkerId === undefined) return false
+  return relocateTransportDraggable(uiMarkerId)
 }
 
 /** [Iter. 6, A2 — docs .../iteration6/02-mobilize-drag.md §3.2(c)] Report a unit drag's release
@@ -3624,4 +3656,757 @@ export async function submitEventCardOption(cmd: Command): Promise<void> {
   const session = getLiveSession()
   if (!session) return
   reportOutcome(await submitDirect(session, cmd))
+}
+
+// ── Event card area targeting (Iteration 12, M2 — doc `.../iteration12/02-architecture.md` §2.1,
+//    07-implementation-seams.md §2.1) ───────────────────────────────────────────────────────────
+//
+// APPEND-ONLY section — this milestone's sole addition to this file. `WIRED_TARGET_KINDS` gains its
+// first entry (`'area'`, `eventCardTargets.ts`) in this SAME commit as this handler — the
+// load-bearing sequencing rule `04-milestones.md` §1 states. Unlocks Refinery Bombardement and Rich
+// Vein. No existing import line or function above is touched, and `submitEventCardOption` (the
+// iteration 11, M3 section directly above) is reused verbatim, not widened.
+//
+// [Iteration 12, M4b — the join with M4's multi-area composer, doc `.../iteration12/07-implementation
+// -seams.md` §2.1/§3, `04-milestones.md` §5 hazards H2/H7/H10/H11] M4 gave Refinery Sabotage /
+// Materials Shortage a non-null `compose` on their `target` plan (`eventCardPlay.ts`'s
+// `EventCardComposeSession`), but this handler still submitted on the FIRST click regardless — a
+// regression versus the honest "use the console" those cards degraded to before M4. The fix stays
+// entirely inside this function: still `false`/`true` on the same "did I consume this click"
+// convention, still reading `legal` synchronously (H7) through `eventCardTargetOptionForAreaClick`,
+// and — H10 — `compose.confirm`/`compose.model` are read off `activeEventCardTargets()`'s widened
+// type verbatim, never re-derived or reconstructed here. A composing click never calls
+// `submitEventCardOption` at all; only the eventual Confirm row (`EventCardOptionsRow.tsx`'s
+// `ConfirmComposeRow`, unmodified by this milestone) does.
+
+import { activeEventCardTargets, eventCardTargetOptionForAreaClick } from './eventCardTargeting'
+import { eventCardTargetKey } from './eventCardTargets'
+import { useEventCardComposeStore } from './hud/eventCardComposeStore'
+
+/**
+ * The map click half of area targeting. Mirrors `handleSetupAreaClick`'s own boolean "did I
+ * consume this click" convention (this file, above) — `AreaMarkers.tsx`'s `onAreaClick` chain uses
+ * that same convention to decide when to `stopPropagation` (hazard H4/H-N1): a click this function
+ * declines (`false`) falls through to the Setup handler unchanged.
+ *
+ * **The `AreaResourceCardId`-is-matched-never-constructed seam** (07-implementation-seams.md §2.1):
+ * `eventCardTargetOptionForAreaClick` maps each candidate's own wire `planet` FORWARD to a ui planet
+ * id and compares it against the clicked `(uiPlanetId, areaIndex)` — never the other way round. The
+ * command handed to `submitEventCardOption` is therefore the exact `legal` element that matched, by
+ * reference, never constructed or narrowed here.
+ *
+ * [Iteration 12, M4b] A NON-composing target (`compose === null`, M2's/M3's own shipped shape,
+ * Refinery Bombardement/Rich Vein/Stellar Maelstrom/…) still submits on this one click — completely
+ * unchanged. A COMPOSING target (Refinery Sabotage/Materials Shortage) instead toggles the clicked
+ * target into `eventCardComposeStore.picked` and submits nothing; `ConfirmComposeRow` submits later,
+ * off `compose.confirm`. `compose.max` (H6: read off the model, never `candidates.length`) is
+ * enforced here — a click that would ADD a target beyond `max` is consumed (so it does not fall
+ * through to Setup) but refused; a click on an ALREADY-picked target always un-picks it (`toggle`'s
+ * own semantics), so a misclick is recoverable regardless of `max`.
+ */
+export function handleEventCardAreaClick(uiPlanetId: string, areaIndex: number): boolean {
+  const option = eventCardTargetOptionForAreaClick(uiPlanetId, areaIndex)
+  if (option === null) return false
+  const compose = activeEventCardTargets()?.compose ?? null
+  if (compose === null) {
+    void submitEventCardOption(option.command)
+    return true
+  }
+  const composeStore = useEventCardComposeStore.getState()
+  const key = eventCardTargetKey(option.target)
+  const alreadyPicked = composeStore.picked.some((t) => eventCardTargetKey(t) === key)
+  if (!alreadyPicked && composeStore.picked.length >= compose.max) return true // refuse past max
+  composeStore.toggle(option.target)
+  return true
+}
+
+// ── Event card route targeting (Iteration 12, M3 — the card the maintainer actually reported:
+//    "there is an event card that destroys all transports on a route — I don't want to select the
+//    route in the buttonarea, I want to click the route on the map!!"; doc
+//    `.../iteration12/02-architecture.md` §2.1, `07-implementation-seams.md` §2.1) ────────────────
+//
+// APPEND-ONLY section — this milestone's sole addition to this file. `WIRED_TARGET_KINDS` gains
+// `'route'` (`eventCardTargets.ts`) in this SAME commit as this handler — the load-bearing
+// sequencing rule `04-milestones.md` §1 states. Unlocks Stellar Maelstrom. No existing import line
+// or function above is touched (in particular the M2 section directly above is untouched), and
+// `submitEventCardOption` (the iteration 11, M3 section further up) is reused verbatim, not widened.
+
+import { eventCardCommandForRouteClick } from './eventCardTargeting'
+
+/**
+ * The map click half of route targeting. Mirrors `handleEventCardAreaClick`'s own boolean "did I
+ * consume this click" convention (this file, directly above) — `RouteMarkers.tsx`'s route-snap
+ * click chain uses that same convention to decide when to `stopPropagation` (hazard H4/H-N1).
+ *
+ * `uiRouteId` is a route snappoint's OWN id (`RouteSnap.id`, e.g. `route-<a>-<b>`) — already a ui
+ * id, never derived from it by string surgery (07-implementation-seams.md §2: a `PlayerId` may
+ * itself contain a `-`, so no ui id here is delimiter-safe to parse). `eventCardCommandForRouteClick`
+ * goes wire → ui via `index.uiRouteByRouteId`, so the command handed to `submitEventCardOption` is
+ * the exact `legal` element that matched, by reference, never constructed or narrowed here.
+ * Fire-and-forget, like every other map gesture in this file.
+ */
+export function handleEventCardRouteClick(uiRouteId: string): boolean {
+  const command = eventCardCommandForRouteClick(uiRouteId)
+  if (command === null) return false
+  void submitEventCardOption(command)
+  return true
+}
+
+// ── M7 ── (Iteration 12, Surprise Assault: drag ≤2 units to an area, doc
+//    `.../iteration12/04-milestones.md` §2 Wave 3, `07-implementation-seams.md` §§1-3) ────────────
+//
+// Own import line, own section at the BOTTOM of this file per this file's established append-only
+// convention — no existing import line or function above is touched. Unlike the M2/M3 sections
+// directly above, this milestone adds NO new scene handler and NO new submit function: its whole
+// extension is the new LAST entry of `UNIT_DROP_MATCHERS` above (§"unit drop: the one shared
+// resolver") plus the one pure matcher it calls, `matchRelocateUnitsDrop` (`commandBridge.ts`, its
+// own M7 section). A Surprise Assault relocation reaches the wire through the SAME generic
+// `submitUnitDrop`/`liveAcceptsUnitDrop`/`unitDropCandidates` triple every other unit drag in this
+// file already uses, so `AreaMarkers.tsx` needs no edit and the hover highlight can never disagree
+// with the drop (hookup guide §5.2 — both read this exact matcher list).
+//
+// Disjoint from the three matchers already in `UNIT_DROP_MATCHERS` by `@type`
+// (`PlayEventCard`/`ResolveDrawnEventCard`, never `MoveUnit`/`TransportUnit`/`Retreat`/`UseRecall`)
+// — `commandBridge.test.ts` seeds a `RelocateUnitsChoice` into `legal` and asserts the other three
+// matchers' candidates are byte-for-byte unchanged (`04-milestones.md` §2.6's M7 "done when" row).
+//
+// **A resolved candidate still reaches `submitAndReport`'s existing `commandTypeNeedsConfirm`
+// branch — `openConfirmFor`, the console's pre-existing `ResolutionEditor` — exactly like an
+// ordinary editable `BuildUnit`.** That is deliberately UNCHANGED: `submitAndReport` (the "submit +
+// report" section far above) is not a file this milestone owns, and — unlike M2/M3's click-driven
+// gestures, which needed their OWN bypass (`submitEventCardOption`) because a click has no other
+// route to the wire — this gesture is already registered generically through `AreaMarkers.tsx`'s
+// existing `onDrop`, with nothing here to add a bypass to. The console panel that opens is
+// pre-loaded with the composed command — the dragged units already sit in its
+// `RelocateUnitsChoice.units` field — so its own, already-shipped Confirm control is what finishes
+// the submit ("drag ≤2 units to a destination area, Confirm submits").
+import { matchRelocateUnitsDrop } from './commandBridge'
+
+// ── M9 ── (Iteration 12, "Gain a transport onto a route" — the staging area opens with a transport
+//    tile, the player drags it to a highlighted route; doc `.../iteration12/04-milestones.md` §2
+//    Wave 4, `07-implementation-seams.md` §5) ──────────────────────────────────────────────────────
+//
+// Own import lines, own section at the BOTTOM of this file per this file's established append-only
+// convention (M2/M3/M7's own sections above). Nothing above this line is touched — in particular
+// `liveAcceptsSetupTransportDrop`/`commitSetupTransportDrop` (the Setup section, far above this one)
+// are READ ONLY, by `RouteMarkers.tsx`'s pre-existing `RouteDropTarget` registration, exactly as
+// they always were; neither is edited, neither is widened.
+//
+// **⚠ Hazard H12 (doc 07 §5), why this section exists at all.** An earlier plan draft said this
+// milestone reuses the shipped Setup transport→route drop "almost verbatim." It does not, and the
+// difference is the whole milestone: Setup is compose-locally/submit-once
+// (`commitSetupTransportDrop` writes a DRAFT into `startingForcesStore` and submits nothing) —
+// gated on `useStartingForcesStore.getState().draft`, which is exactly what stops it firing outside
+// Setup. This milestone's gain is different: a one-route gain (Emergency Rerouting) SUBMITS ON
+// DROP, and a multi-route gain (Invasion Preparation) accumulates via `eventCardComposeStore.toggle`
+// (the SAME store/field M4's area composer already uses for the SAME reason) and a Confirm control
+// (`EventCardStaging.tsx`'s own new section) submits it. So this section writes its OWN
+// `liveAcceptsEventCardTransportDrop`/`submitEventCardTransportDrop` pair rather than widening the
+// Setup one — reusing only the SHAPE: the `RouteDropTarget` registration in `RouteMarkers.tsx`, the
+// `routeIdByUiRoute` resolution, and the accept/highlight pairing.
+//
+// **Why this bypasses `eventCardTargeting.ts`'s `activeEventCardTargets()`/`WIRED_TARGET_KINDS`
+// entirely**, rather than adding `'route'`-target wiring the way M3 did for Stellar Maelstrom:
+// `GainTransportsChoice` already projects to `EventCardTarget.kind: 'route'`
+// (`eventCardTargets.ts`), and `'route'` has been in `WIRED_TARGET_KINDS` since M3 — so on paper
+// M9 has nothing to add there. But `activeEventCardTargets()` requires `plan.kind === 'target'`, and
+// NEITHER design this milestone unlocks ever produces one for its gain half:
+//  - Invasion Preparation's `GainUnitsOrTransports` is claimed by `eventCardPlay.ts`'s `handoffFor`
+//    BEFORE any branch/target derivation runs (`branchPlanFor`'s own header says so explicitly) —
+//    its plan is `{kind:'handoff', target:'grantedUnitStaging'}`, forever.
+//  - Emergency Rerouting's `RelocatesOrGrantsTransports` is a two-model split effect, so its plan is
+//    `{kind:'branch'}` — and PRESSING a branch row (`EventCardOptionsRow.tsx`'s `setBranch`) only
+//    writes `eventCardComposeStore.branch`/`.model`; it does not change what `eventCardPlayPlan`
+//    itself returns (that function reads `legal`/`def` only, never the compose store), so the plan
+//    stays `{kind:'branch'}` forever too.
+// A route belonging to either design therefore never reaches `eventCardAcceptsRouteClick`/
+// `eventCardCommandForRouteClick`, `WIRED_TARGET_KINDS`'s contents notwithstanding. Hence this
+// section's own `gainTransportsSession()` — a second, independent resolver for the one case the
+// standard board-targeting plan can never express, gated on `eventCardComposeStore.branch` for the
+// branch case and on `selectedEventCardPlan()`'s `handoff` shape for the no-branch one, imported
+// read-only from `eventCardTargeting.ts` (never edited — see this milestone's own scope note).
+//
+// **Also therefore: no `WIRED_TARGET_KINDS` edit in this commit.** `'transportMoves'` — the model
+// kind `RelocateTransportsChoice`/`relocateTransports` actually projects to (`eventCardTargets.ts`'s
+// own switch; `eventCardPlay.ts`'s already-shipped `branchModelKind` confirms it: `gainTransports`→
+// `'route'`, `relocateTransports`→`'transportMoves'`) — belongs to M10's "move" branch, in the SAME
+// commit as ITS OWN board wiring, per `04-milestones.md` §1's own rule ("each wiring milestone adds
+// exactly ONE entry… never earlier"). Adding it here would be earlier, and — as this section's own
+// header just established — inert for M9's own gesture either way, since that gesture never reads
+// `WIRED_TARGET_KINDS` at all.
+
+import {
+  toResolution,
+  withResolution,
+} from 'sc-console/core'
+import type {
+  EventCardId,
+  PlayEventCard,
+  ResolutionBearingCommand,
+  ResolutionModel,
+  ResolutionSelection,
+  ResolveDrawnEventCard,
+  RouteId,
+} from 'sc-console/core'
+import { selectedEventCardPlan } from './eventCardTargeting'
+import type { EventCardTarget } from './eventCardTargets'
+import { useEventCardPlayStore } from './hud/eventCardPlayStore'
+import { grantedTransportGiftModel, grantedTransportOffer } from './grantedUnits'
+import type { GrantedTransportOffer } from './grantedUnits'
+import { wireEventCardId } from './projection/projectCatalog'
+
+/** Every `GainTransportsChoice` candidate `legal` currently offers for `card`, each paired with the
+ *  legal command that carries it, by reference. `'PlayEventCard'` only — the same scope
+ *  `commandBridge.ts`'s `grantedUnitOptionIndexesFromLegal` accepts for the unit half of this exact
+ *  gesture (a `ResolveDrawnEventCard` immediate-resolution path is a known, pre-existing gap that
+ *  gesture already has; this one does not widen it). */
+function offeredTransportGains(
+  legal: readonly Command[],
+  card: EventCardId,
+): { routes: readonly RouteId[]; command: Command }[] {
+  const out: { routes: readonly RouteId[]; command: Command }[] = []
+  for (const c of legal) {
+    if (c['@type'] !== 'PlayEventCard') continue
+    for (const entry of (c as unknown as ResolutionBearingCommand).resolutions ?? []) {
+      if (entry.key !== card) continue
+      if (entry.value['@kind'] !== 'GainTransportsChoice') continue
+      out.push({ routes: entry.value.routes, command: c })
+    }
+  }
+  return out
+}
+
+/**
+ * One live "gain a transport" session: the selected card, the `gainTransports` `ResolutionModel`
+ * its bounds are read off (⚠ H10 — never re-derived once a branch chose it), and the real
+ * `GainTransportsChoice` candidates `legal` is offering right now. `null` when there is nothing to
+ * gain: no card selected, no such offer, or a DIFFERENT branch is active (Emergency Rerouting's
+ * "move" branch — M10's `transportMoves`, not this one).
+ *
+ * Two designs feed `model`, mirroring `EventCardStaging.tsx`'s own two cases:
+ *  - Emergency Rerouting: the player already pressed the "gain" branch row
+ *    (`EventCardOptionsRow.tsx`'s `setBranch`), so `eventCardComposeStore.model` already IS the
+ *    `gainTransports` model — read from there, NEVER recomputed (hazard H10, doc 07 §3 step 4).
+ *  - Invasion Preparation: `GainUnitsOrTransports` is a `handoff` plan forever (see this section's
+ *    own header), so there is no branch step and `branch` stays `null` — the model is derived
+ *    fresh, via `grantedTransportGiftModel` (`grantedUnits.ts`, the SAME `resolutionModelsFor` call
+ *    that file's own unit half already makes), gated on the selected card's plan actually BEING
+ *    that exact handoff so a card with an unchosen `'branch'` plan (Emergency Rerouting before the
+ *    player presses "gain") never shows a tile early.
+ */
+interface GainTransportsSession {
+  card: EventCardId
+  model: Extract<ResolutionModel, { kind: 'gainTransports' }>
+  offered: { routes: readonly RouteId[]; command: Command }[]
+}
+
+function gainTransportsSession(): GainTransportsSession | null {
+  if (!liveModeActive()) return null
+  const { legal } = useLiveStore.getState()
+  if (!legal) return null
+  const selectedCardId = useEventCardPlayStore.getState().selectedCardId
+  if (selectedCardId === null) return null
+  const card = wireEventCardId(selectedCardId)
+  if (card === undefined) return null
+
+  const compose = useEventCardComposeStore.getState()
+  let model: Extract<ResolutionModel, { kind: 'gainTransports' }> | null = null
+  if (compose.branch !== null) {
+    // A branch WAS chosen: only the "gain" one (`'route'`, `gainTransports`) is this session's —
+    // `'transportMoves'` is M10's "move" branch, a different model entirely.
+    if (compose.branch !== 'route' || compose.model?.kind !== 'gainTransports') return null
+    model = compose.model
+  } else {
+    const plan = selectedEventCardPlan()
+    if (plan === null || plan.kind !== 'handoff' || plan.target !== 'grantedUnitStaging') return null
+    const catalog = getLiveSession()?.catalog
+    const found = grantedTransportGiftModel(selectedCardId, catalog, useLiveStore.getState().wireView ?? undefined)
+    if (!found || found.kind !== 'gainTransports') return null
+    model = found
+  }
+
+  const offered = offeredTransportGains(legal, card)
+  if (offered.length === 0) return null
+  return { card, model, offered }
+}
+
+/**
+ * The board's live hit-test half of the transport-gain gesture. `RouteMarkers.tsx` calls this
+ * SAME function for both the highlight (via its own local, this-milestone hook — `liveReact.ts` is
+ * outside this milestone's scope, see the "your scope" note) and the drop's `accepts` — the
+ * hookup guide §5.2 one-function property, restated for a DRAG instead of a click.
+ *
+ * Refuses once the compose session already has `model.count` picks (nothing more to gain), and
+ * refuses a route already picked (a repeat drop must not silently TOGGLE it back out — see
+ * `submitEventCardTransportDrop`'s own use of `eventCardComposeStore.toggle`).
+ */
+export function liveAcceptsEventCardTransportDrop(uiRouteId: string): boolean {
+  const session = gainTransportsSession()
+  if (!session) return false
+  const { index } = useLiveStore.getState()
+  if (!index) return false
+  const routeId = index.routeIdByUiRoute.get(uiRouteId)
+  if (routeId === undefined) return false
+  const picked = useEventCardComposeStore.getState().picked
+  if (picked.length >= session.model.count) return false
+  if (picked.some((t) => t.kind === 'route' && t.route === routeId)) return false
+  return session.offered.some((o) => o.routes.includes(routeId))
+}
+
+/** Matches every picked `route` target against the real `RouteId`s `legal`'s own offered
+ *  candidates printed (never constructed — `RouteId` is a plain wire scalar, so "matched, never
+ *  constructed" here means every element of `routes` already came out of some candidate's own
+ *  `.routes[]`, which `liveAcceptsEventCardTransportDrop` already verified at drop time), and
+ *  returns the command `toResolution`/`withResolution` build from it — or `null` when `picked` is
+ *  not yet exactly `model.count` targets, or names anything but a `route`. */
+function buildGainTransportsCommand(
+  session: GainTransportsSession,
+  picked: readonly EventCardTarget[],
+): Command | null {
+  if (picked.length !== session.model.count) return null
+  const routes: RouteId[] = []
+  for (const t of picked) {
+    if (t.kind !== 'route') return null
+    routes.push(t.route)
+  }
+  const selection: ResolutionSelection = { kind: 'gainTransports', routes }
+  // ⚠ H10: `session.model` is the SAME reference the bounds above were read off — never re-derived.
+  const resolution = toResolution(session.model, selection)
+  const carrier = session.offered[0]?.command
+  if (!carrier) return null
+  return withResolution(
+    carrier as unknown as PlayEventCard | ResolveDrawnEventCard,
+    session.card,
+    resolution,
+  ) as unknown as Command
+}
+
+/**
+ * The drop half, branching on `model.count`:
+ *  - `=== 1` (Emergency Rerouting's gain branch): that one drop IS the whole answer — the matching
+ *    offered `legal` candidate is submitted verbatim, `toBe`-identical (07 §3 step 5's single-click
+ *    contract). Never touches `eventCardComposeStore.picked` at all.
+ *  - `> 1` (Invasion Preparation's two-route case): ADDS `uiRouteId` to the compose session's
+ *    `picked` (`eventCardComposeStore.toggle` — the SAME store/field M4's area composer already
+ *    accumulates into) and submits NOTHING. A Confirm control (`EventCardStaging.tsx`'s own new
+ *    section, reading `confirmEventCardTransportGain` below) submits once
+ *    `picked.length === model.count` — "composes then confirms".
+ */
+export function submitEventCardTransportDrop(uiRouteId: string): void {
+  if (!liveAcceptsEventCardTransportDrop(uiRouteId)) return
+  const session = gainTransportsSession()
+  if (!session) return
+  const { index } = useLiveStore.getState()
+  const routeId = index?.routeIdByUiRoute.get(uiRouteId)
+  if (routeId === undefined) return
+
+  if (session.model.count === 1) {
+    // A one-route gain: every offered `GainTransportsChoice` candidate already IS a complete
+    // answer, so the drop submits the exact offered `legal` element, verbatim, `toBe`-identical —
+    // the SAME single-click contract `handleEventCardRouteClick` uses one gesture over (07 §3 step
+    // 5: "for a single-click target the submitted command IS `toBe`-identical to a `legal`
+    // element"). No compose step, no `toResolution`/`withResolution` round-trip.
+    const offer = session.offered.find((o) => o.routes.includes(routeId))
+    if (offer) void submitEventCardOption(offer.command)
+    return
+  }
+
+  // A multi-route gain (Invasion Preparation): accumulate into the compose session — the SAME
+  // store/field M4's area composer already uses. A Confirm control
+  // (`EventCardStaging.tsx`'s own new section, `confirmEventCardTransportGain` below) submits once
+  // `picked.length === model.count` — "composes then confirms".
+  const target: EventCardTarget = { kind: 'route', route: routeId }
+  useEventCardComposeStore.getState().toggle(target)
+}
+
+/** The Confirm control's click handler (Invasion Preparation's two-route case) —
+ *  `EventCardStaging.tsx`'s own new section calls this, never `buildGainTransportsCommand`
+ *  directly, so the H10-carried `model` and the real offered candidates never leave this file. */
+export function confirmEventCardTransportGain(): void {
+  const session = gainTransportsSession()
+  if (!session) return
+  const command = buildGainTransportsCommand(session, useEventCardComposeStore.getState().picked)
+  if (command) void submitEventCardOption(command)
+}
+
+/** The staging tile's own read — core-free (`hud/**` may never import `sc-console/core`; this is
+ *  the crossing point, mirroring `grantedUnitOffers`'s own role one gesture over). `null` when
+ *  there is nothing to gain right now (see `gainTransportsSession`). `pickedCount`/`canConfirm` are
+ *  read through the SAME store `submitEventCardTransportDrop`/`confirmEventCardTransportGain`
+ *  write, so the tile's own Confirm affordance can never promise a submit those functions would
+ *  then refuse. */
+export interface EventCardTransportGainInfo {
+  offer: GrantedTransportOffer
+  pickedCount: number
+  canConfirm: boolean
+}
+
+export function eventCardTransportGainInfo(): EventCardTransportGainInfo | null {
+  const session = gainTransportsSession()
+  if (!session) return null
+  const selectedCardId = useEventCardPlayStore.getState().selectedCardId
+  if (selectedCardId === null) return null
+  const pickedCount = useEventCardComposeStore
+    .getState()
+    .picked.filter((t) => t.kind === 'route').length
+  return {
+    offer: grantedTransportOffer(selectedCardId, session.model),
+    pickedCount,
+    canConfirm: session.model.count > 1 && pickedCount === session.model.count,
+  }
+}
+
+// ── M10 ── (Iteration 12, "Relocate existing transports" — Emergency Rerouting's OTHER branch:
+//    drag an EXISTING transport marker route→route, up to `model.max`, then Confirm; doc
+//    `.../iteration12/04-milestones.md` §2 Wave 4/§2.6, `07-implementation-seams.md` §1/§2/§3) ────
+//
+// Appended AFTER M9's own section above — nothing above this line is touched, including
+// `routeMarkerDraggable` far above, which this section only DELEGATES to (`relocateTransportDraggable`,
+// defined below) rather than moving.
+//
+// **Own import line, own section, per this file's append-only convention** — but grepped FIRST
+// (hazard: the M4b/M9 duplicate-`useEventCardComposeStore`-import merge fallout, fixed in
+// `2fdd16a`): every binding this section needs except one is ALREADY imported somewhere in this
+// file, and is reused here verbatim rather than re-imported —
+//   `toResolution`/`withResolution`, `EventCardId`/`PlayEventCard`/`ResolutionBearingCommand`/
+//   `ResolutionModel`/`ResolutionSelection`/`ResolveDrawnEventCard`/`RouteId` — M9's own
+//   `sc-console/core` import block, directly above this section;
+//   `EventCardTarget` — M9's own `./eventCardTargets` import, directly above this section;
+//   `useEventCardPlayStore` — M9's own `./hud/eventCardPlayStore` import, directly above this
+//   section;
+//   `wireEventCardId` — M9's own `./projection/projectCatalog` import, directly above this section;
+//   `useEventCardComposeStore` — imported once, in M3's own section far above (`activeEventCard
+//   Targets`'s neighbourhood);
+//   `idKey` — imported once, in the combat section far above;
+//   `Command` — this file's OWN top-of-file import;
+//   `useLiveStore`, `liveModeActive`, `submitEventCardOption` — plain bindings this file already
+//   defines/imports at module scope.
+// `TransportId` is the ONE new binding this section needs.
+//
+// **Why this is a SEPARATE, INDEPENDENT session from `gainTransportsSession()` just above, rather
+// than a shared one:** the two are gated on DIFFERENT `eventCardComposeStore.branch` values
+// (`'route'` vs. `'transportMoves'`) and speak DIFFERENT model/selection kinds
+// (`gainTransports`/`GainTransportsChoice` vs. `relocateTransports`/`RelocateTransportsChoice`);
+// conflating them risks exactly the H10 mismatch `toResolution` throws on. Emergency Rerouting is
+// the ONLY design with `RelocatesOrGrantsTransports`, and `resolutionModelsFor` ALWAYS returns two
+// models for it (`eventCardPlay.ts`'s `branchPlanFor`/`SPLIT_EFFECT_KINDS`), so — unlike
+// `gainTransportsSession`'s Invasion Preparation case — there is no non-branch path here:
+// `relocateTransportsSession()` below is gated on `compose.branch === 'transportMoves'` alone.
+//
+// **Why every drop COMPOSES and never auto-submits, unlike M9's `count === 1` shortcut:** M9's
+// `gainTransports.count` is a FIXED number the server printed (one drop can BE the whole answer
+// when `count === 1`). `relocateTransports.max` is an UPPER BOUND on however many of the player's
+// OWN transports move — there is no "this drop is necessarily the whole answer" case, so this
+// section always accumulates into `eventCardComposeStore.picked` and requires an explicit Confirm
+// (`04-milestones.md` §2 Wave 4's own M10 row: "…, Confirm"), regardless of `model.max`.
+//
+// **On the missing Confirm BUTTON:** this milestone's own file-ownership row
+// (`04-milestones.md` §2 Wave 4) lists `RouteMarkers.tsx`/`liveGestures.ts`/
+// `eventCardComposeStore.ts` — no HUD component. `confirmEventCardTransportRelocate` below is
+// exported, exactly like `confirmEventCardTransportGain` one section up, for a board/HUD affordance
+// to call; wiring an actual button is `EventCardOptionsRow.tsx`/`EventCardStaging.tsx` territory,
+// both explicitly OUT of this milestone's scope. This milestone's own tests exercise the exported
+// function directly, the same way `liveGestures.eventCardTransportGain.test.ts` already tests
+// `confirmEventCardTransportGain` without going through a rendered button.
+import type { TransportId } from 'sc-console/core'
+
+/** Every `RelocateTransportsChoice` candidate `legal` currently offers for `card`, each paired with
+ *  the legal command that carries it, by reference — the `relocateTransports` sibling of
+ *  `offeredTransportGains` above, one wire `@kind` over. */
+function offeredRelocateTransports(
+  legal: readonly Command[],
+  card: EventCardId,
+): { moves: readonly { transport: TransportId; route: RouteId }[]; command: Command }[] {
+  const out: { moves: readonly { transport: TransportId; route: RouteId }[]; command: Command }[] = []
+  for (const c of legal) {
+    if (c['@type'] !== 'PlayEventCard') continue
+    for (const entry of (c as unknown as ResolutionBearingCommand).resolutions ?? []) {
+      if (entry.key !== card) continue
+      if (entry.value['@kind'] !== 'RelocateTransportsChoice') continue
+      out.push({ moves: entry.value.moves.map((m) => ({ transport: m.key, route: m.value })), command: c })
+    }
+  }
+  return out
+}
+
+/**
+ * One live "relocate transports" session: the selected card, the `relocateTransports`
+ * `ResolutionModel` its bounds are read off (⚠ H10 — read from `eventCardComposeStore.model`,
+ * NEVER re-derived — the player already pressed the "move" branch row,
+ * `EventCardOptionsRow.tsx`'s `setBranch`, which is what put it there), and the real
+ * `RelocateTransportsChoice` candidates `legal` is offering right now. `null` when there is
+ * nothing to relocate: no card selected, the "move" branch was never chosen (or a DIFFERENT one
+ * was — M9's "gain" branch, `'route'`, is a different model entirely), or the server has withdrawn
+ * every candidate.
+ */
+interface RelocateTransportsSession {
+  card: EventCardId
+  model: Extract<ResolutionModel, { kind: 'relocateTransports' }>
+  offered: { moves: readonly { transport: TransportId; route: RouteId }[]; command: Command }[]
+}
+
+function relocateTransportsSession(): RelocateTransportsSession | null {
+  if (!liveModeActive()) return null
+  const { legal } = useLiveStore.getState()
+  if (!legal) return null
+  const selectedCardId = useEventCardPlayStore.getState().selectedCardId
+  if (selectedCardId === null) return null
+  const card = wireEventCardId(selectedCardId)
+  if (card === undefined) return null
+
+  const compose = useEventCardComposeStore.getState()
+  // Only the "move" branch (`'transportMoves'`, `relocateTransports`) is this session's — the
+  // "gain" branch (`'route'`, `gainTransports`) is `gainTransportsSession`'s, one section up.
+  if (compose.branch !== 'transportMoves' || compose.model?.kind !== 'relocateTransports') return null
+
+  const offered = offeredRelocateTransports(legal, card)
+  if (offered.length === 0) return null
+  return { card, model: compose.model, offered }
+}
+
+/** Every real `{transport, route}` pairing the offered candidates actually printed, flattened
+ *  across every candidate (hazard H11 — driven from the candidates, never from
+ *  `model.transports.items`/`model.routes.items`, which are both CAPPED and, being separate lists,
+ *  lose the pairing entirely). Mirrors `eventCardPlay.ts`'s `matchDepleteAreasSelection`'s own
+ *  flattened-pool technique, one gesture over: a pick is accepted if it names a pairing SOME
+ *  candidate actually offered, not necessarily one single candidate's whole combination — the same
+ *  "non-exhaustive sample projected to membership" reading this repo already gives
+ *  `depleteAreasChoices`. */
+function relocateMovePool(
+  session: RelocateTransportsSession,
+): readonly { transport: TransportId; route: RouteId }[] {
+  const pool: { transport: TransportId; route: RouteId }[] = []
+  for (const o of session.offered) pool.push(...o.moves)
+  return pool
+}
+
+/** Whether `transportKey` (an `idKey`'d `TransportId`) already has a move accumulated in `picked`
+ *  — a transport may be relocated at most ONCE per session. Unlike `route`'s repeat-drop TOGGLE
+ *  refusal one section up (a route can legitimately receive more than one transport), refusing a
+ *  second pick outright is correct here: the SAME transport moving to two different routes at once
+ *  is not a real answer. */
+function relocateAlreadyPicked(picked: readonly EventCardTarget[], transportKey: string): boolean {
+  return picked.some((t) => t.kind === 'transportMoves' && t.moves.some((m) => idKey(m.transport) === transportKey))
+}
+
+/**
+ * The drag-START half of the relocate gesture — `routeMarkerDraggable`'s live-mode delegate
+ * (defined far above; that function's own doc comment covers the mock-mode/undefined-marker
+ * cases this one never sees). A marker is draggable iff its transport appears in the active
+ * session's move pool and has not already been picked, and the session is not already at
+ * `model.max` picks.
+ */
+function relocateTransportDraggable(uiMarkerId: string): boolean {
+  const session = relocateTransportsSession()
+  if (!session) return false
+  const { index } = useLiveStore.getState()
+  if (!index) return false
+  const transportId = index.transportIdByUiMarker.get(uiMarkerId)
+  if (transportId === undefined) return false
+  const picked = useEventCardComposeStore.getState().picked
+  if (picked.length >= session.model.max) return false
+  const transportKey = idKey(transportId)
+  if (relocateAlreadyPicked(picked, transportKey)) return false
+  return relocateMovePool(session).some((m) => idKey(m.transport) === transportKey)
+}
+
+/**
+ * The board's live hit-test for ONE `{transport, route}` pairing — the drag sibling of
+ * `liveAcceptsEventCardTransportDrop`, one branch over. `RouteMarkers.tsx` calls this SAME
+ * function for both the drop's `accepts` (the dragged marker's own id) and the in-flight
+ * highlight (the SAME id, read off the active `uiStore.drag` state) — the hookup guide §5.2
+ * one-function property, restated for a drag-in-progress rather than a hover.
+ *
+ * Refuses once the session already has `model.max` picks, a transport already picked once, or a
+ * pairing no offered candidate actually printed.
+ */
+/**
+ * Whether an active `relocateTransports` session exists RIGHT NOW — the coarse presence check
+ * `RouteMarkers.tsx`'s `RouteDropTarget` uses to decide whether a `routeMarker` payload should be
+ * routed through this milestone's own per-pairing gating at all, vs. falling through to the pre-M10
+ * fallback unconditional accept (`return p.kind === 'routeMarker'`) — the SAME fallback
+ * `RouteMarkers.eventCardTransportGain.test.tsx`'s own "disjoint by kind" case pins, against a
+ * DIFFERENT (gain) session, as unaffected by this milestone. In real play a `routeMarker` drag can
+ * only ever be mid-flight in live mode because `routeMarkerDraggable` already gated its START on
+ * this SAME session existing — so this answers `false` here only for a synthetic/defensive call
+ * that never went through a real drag-start, never during one.
+ */
+export function relocateTransportSessionActive(): boolean {
+  return relocateTransportsSession() !== null
+}
+
+export function liveAcceptsRelocateTransportDrop(uiMarkerId: string, uiRouteId: string): boolean {
+  const session = relocateTransportsSession()
+  if (!session) return false
+  const { index } = useLiveStore.getState()
+  if (!index) return false
+  const transportId = index.transportIdByUiMarker.get(uiMarkerId)
+  if (transportId === undefined) return false
+  const routeId = index.routeIdByUiRoute.get(uiRouteId)
+  if (routeId === undefined) return false
+  const picked = useEventCardComposeStore.getState().picked
+  if (picked.length >= session.model.max) return false
+  const transportKey = idKey(transportId)
+  if (relocateAlreadyPicked(picked, transportKey)) return false
+  return relocateMovePool(session).some((m) => idKey(m.transport) === transportKey && m.route === routeId)
+}
+
+/**
+ * The drop half: ADDS `{transport, route}` to the compose session's `picked` (via
+ * `eventCardComposeStore.toggle` — the SAME store/field M4's area composer and M9's multi-route
+ * gain both already accumulate into) — NEVER submits. See this section's header for why a
+ * relocate always composes, regardless of `model.max`.
+ */
+export function commitRelocateTransportDrop(uiMarkerId: string, uiRouteId: string): void {
+  if (!liveAcceptsRelocateTransportDrop(uiMarkerId, uiRouteId)) return
+  const { index } = useLiveStore.getState()
+  const transportId = index?.transportIdByUiMarker.get(uiMarkerId)
+  const routeId = index?.routeIdByUiRoute.get(uiRouteId)
+  if (transportId === undefined || routeId === undefined) return
+  const target: EventCardTarget = { kind: 'transportMoves', moves: [{ transport: transportId, route: routeId }] }
+  useEventCardComposeStore.getState().toggle(target)
+}
+
+/** Matches every picked move against the REAL pairings the offered candidates printed (07 §2.1:
+ *  matched, never constructed) and returns the `ResolutionSelection` `toResolution` wants, or
+ *  `null` when a pick names no such pairing — mirrors `eventCardPlay.ts`'s
+ *  `matchDepleteAreasSelection`, one gesture over. */
+function matchRelocateTransportsSelection(
+  session: RelocateTransportsSession,
+  picked: readonly EventCardTarget[],
+): ResolutionSelection | null {
+  const pool = relocateMovePool(session)
+  const moves: { transport: TransportId; route: RouteId }[] = []
+  for (const target of picked) {
+    if (target.kind !== 'transportMoves') return null
+    for (const m of target.moves) {
+      const found = pool.find((p) => idKey(p.transport) === idKey(m.transport) && p.route === m.route)
+      if (!found) return null // a pick that names no real candidate pairing — refuse, never invent
+      moves.push(found)
+    }
+  }
+  return { kind: 'relocateTransports', moves }
+}
+
+/** Builds the composed command, or `null` when `picked` is out of `[1, model.max]` or names
+ *  anything this session cannot compose — the `relocateTransports` sibling of
+ *  `buildGainTransportsCommand`. `min` is `1`: unlike `depleteAreas`, the `relocateTransports`
+ *  model carries no `optional` flag (`resolutionEditor.ts`'s own model union has none for this
+ *  kind), so "move nothing" is not a distinct answer this composer offers — Cancel
+ *  (`EventCardOptionsRow.tsx`'s existing `CancelTargetingRow`) is the way out of the branch
+ *  instead. */
+function buildRelocateTransportsCommand(
+  session: RelocateTransportsSession,
+  picked: readonly EventCardTarget[],
+): Command | null {
+  if (picked.length < 1 || picked.length > session.model.max) return null
+  const selection = matchRelocateTransportsSelection(session, picked)
+  if (!selection) return null
+  // ⚠ H10: `session.model` is the SAME reference the bounds above were read off — never re-derived.
+  const resolution = toResolution(session.model, selection)
+  const carrier = session.offered[0]?.command
+  if (!carrier) return null
+  return withResolution(
+    carrier as unknown as PlayEventCard | ResolveDrawnEventCard,
+    session.card,
+    resolution,
+  ) as unknown as Command
+}
+
+/** The Confirm control's click handler — the `relocateTransports` sibling of
+ *  `confirmEventCardTransportGain`, one branch over. See this section's header for why there is no
+ *  rendered button calling this yet in this milestone's own scope. */
+export function confirmEventCardTransportRelocate(): void {
+  const session = relocateTransportsSession()
+  if (!session) return
+  const command = buildRelocateTransportsCommand(session, useEventCardComposeStore.getState().picked)
+  if (command) void submitEventCardOption(command)
+}
+
+/** A small read for a future Confirm affordance and for this milestone's own tests: how many moves
+ *  are picked, against `model.max`, and whether Confirm would actually submit right now. `null`
+ *  when there is no active session (mirrors `eventCardTransportGainInfo`'s own gate, one section
+ *  up). */
+export interface EventCardTransportRelocateInfo {
+  pickedCount: number
+  max: number
+  canConfirm: boolean
+}
+
+export function eventCardTransportRelocateInfo(): EventCardTransportRelocateInfo | null {
+  const session = relocateTransportsSession()
+  if (!session) return null
+  const pickedCount = useEventCardComposeStore.getState().picked.filter((t) => t.kind === 'transportMoves').length
+  return { pickedCount, max: session.model.max, canConfirm: pickedCount >= 1 && pickedCount <= session.model.max }
+}
+
+// ── M11 ── (Iteration 12, **Navigation Error**: click one z-axis route END, then another, then
+//    Confirm; doc `.../iteration12/04-milestones.md` §2 Wave 5/§2.6,
+//    `07-implementation-seams.md` §1/§2/§3) ─────────────────────────────────────────────────────
+//
+// Appended AFTER M10's own section above — nothing above this line is touched.
+//
+// **Imports GREPPED FIRST**, per the merge trap this iteration already hit once (two milestones
+// each adding the same import in their own headed section, merged without conflict into a
+// redeclaration that broke 51 test files, fixed in `2fdd16a`). Every binding this section needs
+// except one already exists in this file and is reused verbatim rather than re-imported:
+//   `useEventCardComposeStore` — M2's own `./hud/eventCardComposeStore` import (this file, in the
+//   area-targeting section far above);
+//   `liveModeActive` — a plain function this file defines at module scope.
+// `eventCardRouteEndTargetForClick` is the ONE new binding, and it is deliberately imported on its
+// own line rather than folded into M2's/M3's/M9's existing `./eventCardTargeting` import lines —
+// appending is what keeps two parallel milestones' edits from colliding inside one line.
+//
+// **Why this one DOES ride on `activeEventCardTargets()`/`WIRED_TARGET_KINDS`**, unlike M9's and
+// M10's sections above (whose own headers explain at length why they bypass it): Navigation Error
+// is a single-model bucket-C design, so it is neither a `handoff` (no `handoffFor` row) nor a
+// `branch` (`resolutionModelsFor` returns exactly one model). `eventCardPlay.ts`'s own `// ── M11 ──`
+// section turns it into a real `{kind:'target', targetKind:'routeEnd', compose:{min:2,max:2}}` plan
+// — which is also what makes the tray auto-hide fire (`eventCardPlanWantsTheBoard`) and what lets
+// the shipped `ConfirmComposeRow` submit it with no edit to `EventCardOptionsRow.tsx` at all.
+// So `'routeEnd'` joining `WIRED_TARGET_KINDS` in this same commit is LOAD-BEARING here, not
+// documentation: remove it and this whole gesture goes dark.
+
+import { eventCardRouteEndTargetForClick } from './eventCardTargeting'
+
+/**
+ * The board's live hit-test half of the route-END pick — the click sibling of
+ * `liveAcceptsEventCardTransportDrop`/`liveAcceptsRelocateTransportDrop` two sections up.
+ * `RouteMarkers.tsx` calls this SAME predicate for the ring highlight (through its own local,
+ * this-milestone hook — `liveReact.ts` is outside this milestone's scope, exactly as it was for
+ * M9/M10) that `handleEventCardRouteEndClick` below re-reads to accept the click, so the two can
+ * never disagree (hookup guide §5.2). Exported through THIS module rather than importing
+ * `eventCardTargeting` into `scene/**` directly, per `07-implementation-seams.md` §6's own row:
+ * *"scene handlers | `liveGestures` exports only"*.
+ */
+export function liveAcceptsEventCardRouteEndClick(uiSnapId: string): boolean {
+  if (!liveModeActive()) return false
+  return eventCardRouteEndTargetForClick(uiSnapId) !== null
+}
+
+/**
+ * The map click half of z-axis route-END targeting. Mirrors `handleEventCardRouteClick`'s own
+ * boolean "did I consume this click" convention (this file, far above) — `RouteMarkers.tsx`'s
+ * snappoint click chain uses that same convention to decide when to `stopPropagation` (hazard
+ * H4/H-N1), and a click this function declines (`false`) leaves every other gesture on that
+ * snappoint exactly as it was.
+ *
+ * **Always composes, never submits.** A swap needs BOTH ends, so no single click can be the whole
+ * answer — the pick is toggled into `eventCardComposeStore.picked` (the SAME store/field M4's area
+ * composer, M9's multi-route gain and M10's relocate all accumulate into; an unordered set is
+ * exactly the right shape here, see `eventCardTargeting.ts`'s own M11 header) and the shipped
+ * `ConfirmComposeRow` submits once two are picked.
+ *
+ * `eventCardRouteEndTargetForClick` is the SAME function `RouteMarkers.tsx`'s highlight hook reads
+ * through, so the ends that light up and the ends that accept a click are one set (hookup guide
+ * §5.2), including the NARROWED set after the first pick. There is no `max` check here of the kind
+ * `handleEventCardAreaClick` needs: at two picks that function already returns only the two picked
+ * ends, so the only click it still accepts is an un-pick.
+ */
+export function handleEventCardRouteEndClick(uiSnapId: string): boolean {
+  if (!liveAcceptsEventCardRouteEndClick(uiSnapId)) return false
+  const target = eventCardRouteEndTargetForClick(uiSnapId)
+  if (target === null) return false
+  useEventCardComposeStore.getState().toggle(target)
+  return true
 }

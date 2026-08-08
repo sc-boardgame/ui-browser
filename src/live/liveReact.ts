@@ -1196,3 +1196,178 @@ export function useGrantedUnitDropHighlight(uiPlanetId: string, areaIndex: numbe
   if (drag?.kind !== 'grantedUnit') return false
   return liveAcceptsGrantedUnitDrop(grantedUnitDropId(drag.cardId, drag.optionIndex), uiPlanetId, areaIndex)
 }
+
+// ── Event card targeting (Iteration 12, M1 — doc `.../iteration12/02-architecture.md` §4) ──────
+// APPEND-ONLY section — this hook and its own import below are M1's sole addition to this file; no
+// neighbouring hook is edited and no existing import is reordered.
+
+import { eventCardPlanWantsTheBoard } from './eventCardPlay'
+
+/**
+ * Whether the selected card's own plan puts the board in play — the ONE bit `hud/event/
+ * EventCardTray.tsx` needs in order to get the cards out of the way (R2: *"When clicking that event
+ * card I want the event cards to be hidden and then have a free view on the map"*).
+ *
+ * **Deliberately a boolean and not the plan.** `EventCardTray.tsx` lives in `src/hud/`, and
+ * `src/hud/**` may never import `sc-console/core` — enforced mechanically by
+ * `src/live/importBoundary.test.ts`. `EventCardPlayPlan` references `Command`, a core type, so the
+ * tray structurally cannot consume the plan to make this decision. The resolution is the pattern
+ * this repo already uses twice for exactly this problem (`useEventCardHand`, `useGrantedUnitOffers`):
+ * a hook here returning a plain, core-free value. **Any milestone that finds itself wanting to hand
+ * a `Command`, an `EventCardPlayPlan` or an `EventCardResolution` into `src/hud/**` has taken a
+ * wrong turn — add a core-free hook instead** (hazard H3).
+ *
+ * Built on `useEventCardPlayOptions` rather than on a second derivation, so the bit the tray hides
+ * itself for and the plan the options row renders can never disagree about the same card.
+ *
+ * `false` unconditionally while `WIRED_TARGET_KINDS` is empty (M1) and `false` unconditionally
+ * outside live mode, so the tray renders byte-identically to before this hook existed.
+ */
+export function useSelectedEventCardWantsTheBoard(): boolean {
+  const { visible, plan } = useEventCardPlayOptions()
+  if (!visible || plan === null) return false
+  return eventCardPlanWantsTheBoard(plan)
+}
+
+// ── Event card area targeting (Iteration 12, M2 — doc `.../iteration12/02-architecture.md` §2.1)
+// APPEND-ONLY section — this hook and its own import below are M2's sole addition to this file; no
+// neighbouring hook is edited and no existing import is reordered.
+
+import { eventCardAcceptsAreaClick } from './eventCardTargeting'
+
+/**
+ * Whether this planet area should ring-highlight because the selected event card currently offers
+ * it as a target (Refinery Bombardement, Rich Vein). Drives `AreaMarkers.tsx`'s existing `highlight`
+ * disjunct with the SAME presence check (`eventCardAcceptsAreaClick`) `liveGestures
+ * .handleEventCardAreaClick` uses to decide whether to accept the click — the hookup guide §5.2
+ * one-function property, so the ring can never promise a destination the click then refuses.
+ *
+ * Subscribes to `useLiveLegalSeq()` (every sibling highlight hook in this file's own re-render
+ * trigger for a legal-cache refresh) AND to the tray's `selectedCardId` directly — unlike a drag
+ * highlight, which only matters while a drag is in flight and is keyed off the drag store, this one
+ * answers for a SELECTED card with no drag at all, so a plain `legalSeq` bump (which does not fire
+ * on a bare selection change) is not enough on its own to catch "the player picked a different
+ * card." `eventCardAcceptsAreaClick` itself reads both `legal` and the selection synchronously
+ * (hazard H7) — this hook only supplies the re-render triggers, never a cached answer.
+ *
+ * `false` unconditionally outside live mode and whenever `'area'` is not the active target kind, so
+ * the board renders byte-identically to before this milestone for every other selection.
+ */
+export function useEventCardAreaTargetHighlight(uiPlanetId: string, areaIndex: number): boolean {
+  useLiveLegalSeq()
+  useEventCardPlayStore((s) => s.selectedCardId)
+  return eventCardAcceptsAreaClick(uiPlanetId, areaIndex)
+}
+
+// ── Event card route targeting (Iteration 12, M3 — the card the maintainer actually reported;
+//    doc `.../iteration12/02-architecture.md` §2.1) ────────────────────────────────────────────
+// APPEND-ONLY section — this hook and its own import below are M3's sole addition to this file; no
+// neighbouring hook is edited (in particular the M2 section directly above) and no existing import
+// is reordered.
+
+import { eventCardAcceptsRouteClick } from './eventCardTargeting'
+
+/**
+ * Whether this route snappoint should ring-highlight because the selected event card currently
+ * offers it as a target (Stellar Maelstrom). Drives `RouteMarkers.tsx`'s `RouteSnapRing` highlight
+ * with the SAME presence check (`eventCardAcceptsRouteClick`) `liveGestures.handleEventCardRouteClick`
+ * uses to decide whether to accept the click — the hookup guide §5.2 one-function property, exactly
+ * mirroring `useEventCardAreaTargetHighlight` (directly above) for routes instead of areas.
+ *
+ * Subscribes to `useLiveLegalSeq()` and to the tray's `selectedCardId` directly, for the same
+ * reason that hook does: a bare selection change (no drag, no legal-cache bump) must still
+ * re-render this ring. `eventCardAcceptsRouteClick` itself reads both `legal` and the selection
+ * synchronously (hazard H7) — this hook only supplies the re-render triggers, never a cached
+ * answer.
+ *
+ * `uiRouteId` is a route snappoint's own id (`RouteSnap.id`) — never derived from it, per this
+ * file's standing ids convention. `false` unconditionally outside live mode and whenever `'route'`
+ * is not the active target kind, so the board renders byte-identically to before this milestone
+ * for every other selection.
+ */
+export function useEventCardRouteTargetHighlight(uiRouteId: string): boolean {
+  useLiveLegalSeq()
+  useEventCardPlayStore((s) => s.selectedCardId)
+  return eventCardAcceptsRouteClick(uiRouteId)
+}
+
+// ── Opponents' play-area picker (Iteration 12, M5, R-A — doc
+//    `.../iteration12/03-new-surfaces.md` §1) ────────────────────────────────────────────────────
+// APPEND-ONLY section — this hook, its own types and its own import below are M5's sole addition
+// to this file; no neighbouring hook is edited (in particular the M2/M3 sections directly above)
+// and no existing import is reordered or widened.
+
+import type { PlayerId } from '../engine/types'
+import { activeEventCardTargets, eventCardAcceptsInPlayCard } from './eventCardTargeting'
+
+/** One opponent's row in `OpponentPlayAreaPicker.tsx`: their name, and every card THIS PLAYER'S
+ *  own `PlayerSummary.eventCardsInPlay` carries, each paired with whether `legal` is offering it
+ *  as a target for the card currently selected in the tray. */
+export interface OpponentEventCardBlock {
+  playerId: PlayerId
+  name: string
+  cards: { id: CardId; enabled: boolean }[]
+}
+
+/** The stable "nothing to show" sentinel — a module-level `const`, never a fresh `[]` per call, so
+ *  a consumer that reads this hook's identity (e.g. in an effect dependency) never sees a "new
+ *  array" on every render while there is genuinely nothing to render. The exact discipline
+ *  `hud/event/CommonPlayArea.tsx`'s own `EMPTY_COMMON_PLAY_CARDS` documents and this file's own
+ *  `EMPTY_EVENT_CARDS_IN_HAND` above already follows. */
+const EMPTY_OPPONENT_EVENT_CARD_TARGETS: readonly OpponentEventCardBlock[] = []
+
+/**
+ * `hud/event/OpponentPlayAreaPicker.tsx`'s whole input (`07-implementation-seams.md` §6) — plain
+ * strings/`CardId`s/booleans only, never a `Command` or an `EventCardResolution`. That component
+ * lives in `hud/**`, which may never import `sc-console/core` (`importBoundary.test.ts`), so this
+ * is the core-free hook that lets it exist at all — the same resolution `useEventCardHand`/
+ * `useGrantedUnitOffers`/`useSelectedEventCardWantsTheBoard` already use for the same problem
+ * (hazard H3).
+ *
+ * **Gated on `targetKind === 'inPlayCard'`, not on "does any opponent have a card in play."** An
+ * opponent's `InPlayArea` cards (played technologies, "keep in play area" designs) sit on the
+ * table for the REST OF THE GAME, entirely unrelated to whatever the tray currently has selected —
+ * showing this picker whenever one exists would occupy the board's centre for every card, which is
+ * hazard H2's two-surfaces defect in its display form. So the empty sentinel is returned unless the
+ * CURRENTLY selected card's plan is actually `{kind:'target', targetKind:'inPlayCard'}` — read
+ * through `activeEventCardTargets()`, the SAME synchronous read layer `eventCardAcceptsAreaClick`/
+ * `eventCardAcceptsRouteClick`'s sibling hooks above key off, so this can never disagree with
+ * whether the tray itself thinks the board is the input surface
+ * (`useSelectedEventCardWantsTheBoard`).
+ *
+ * **Every one of that player's `eventCardsInPlay` renders, not just the legal ones** (R-A: *"show
+ * all of the opponents in play area event cards"*) — `enabled` is `eventCardAcceptsInPlayCard`'s
+ * own presence check, so the component can dim the non-targets rather than omitting them (honest
+ * degradation, `EventCardTray.tsx`'s own discipline for the pending-card case). A player with an
+ * empty `eventCardsInPlay` is dropped from the result entirely — an empty heading with nothing
+ * under it would be noise, the same argument `CommonPlayArea.tsx`'s empty gate makes one level up.
+ *
+ * No `useMemo`: every sibling hook in this file's M2/M3 sections above recomputes its (cheaper,
+ * boolean) answer directly off `getState()` on every render rather than memoizing, specifically so
+ * a withdrawn offer goes dark in the SAME frame `legal` changes (hazard H7 — a memoized array is a
+ * cached target list by another name). The player roster is small and this runs only while a
+ * `target`/`inPlayCard` session is open, so the extra allocation is not worth risking a stale array
+ * behind a wrong dependency list.
+ */
+export function useOpponentEventCardTargets(): readonly OpponentEventCardBlock[] {
+  const players = useGameStore((s) => s.players)
+  const localPlayerId = useGameStore((s) => s.localPlayerId)
+  useLiveLegalSeq()
+  useEventCardPlayStore((s) => s.selectedCardId)
+
+  const active = activeEventCardTargets()
+  if (!active || active.targetKind !== 'inPlayCard') return EMPTY_OPPONENT_EVENT_CARD_TARGETS
+
+  const blocks: OpponentEventCardBlock[] = []
+  for (const p of players) {
+    if (p.id === localPlayerId) continue
+    const cards = p.eventCardsInPlay ?? []
+    if (cards.length === 0) continue
+    blocks.push({
+      playerId: p.id,
+      name: p.name,
+      cards: cards.map((id) => ({ id, enabled: eventCardAcceptsInPlayCard(id) })),
+    })
+  }
+  return blocks.length === 0 ? EMPTY_OPPONENT_EVENT_CARD_TARGETS : blocks
+}

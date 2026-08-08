@@ -437,6 +437,28 @@ export interface PlayerSummary {
   isActive: boolean // whose turn / priority (red marker)
   // prototype shape, real schema owned by rulesEngine/server.
   heroArt: string // '/assets/heroes/arcturusmengsk.png' — real faction/hero logo
+  /** [Iteration 12, M5, R-A, doc `.../iteration12/03-new-surfaces.md` §1.2] THIS player's own
+   *  face-up `InPlayArea` event cards, as ui `CardId`s — the per-player sibling of
+   *  `LocalPlayerState.eventCardsInPlay`, which only ever carries the VIEWER's own. Exists so
+   *  `hud/event/OpponentPlayAreaPicker.tsx` (Saboteur, Informant, The End Draws Near) can render
+   *  every opponent's in-play cards grouped under their name — before this field, an opponent's
+   *  `InPlayArea` card was projected nowhere at all.
+   *
+   *  DISPLAY ONLY — like `eventCardsInHand`, this says what art to draw and never what is legal;
+   *  `eventCardAcceptsInPlayCard` (`live/eventCardTargeting.ts`) is the only legality answer.
+   *
+   *  **The filter is an allowlist and it is the whole safety argument**: `loc['@kind'] ===
+   *  'InPlayArea'` and `loc.player === thatPlayer`. `InPlayArea` is PUBLIC —
+   *  `PlayerView.withoutHiddenEventCards` never hides it, for any viewer — so this is safe to
+   *  populate for every seat, unlike almost everything else in `PlayerSummary`. It is NOT safe to
+   *  relax the `@kind` check: `Revealed(p)`/`DrawnForImmediateExecution(p)` are hidden from
+   *  non-owners and `DrawnUnread(p)` is hidden from EVERYONE including its owner, and all three
+   *  carry the identical `player` field `InPlayArea` does.
+   *
+   *  Optional so mock fixtures and any pre-iteration-12 hand-built `PlayerSummary` literal stay
+   *  valid — the one real producer (`projectView.ts`) always populates it, live or not, as `[]`
+   *  when the player has nothing in play. */
+  eventCardsInPlay?: CardId[]
 }
 
 // Cardinal route directions — match World*.obj naming (see scene/constants.ts).
@@ -475,6 +497,13 @@ export interface PlanetArea {
   index: number // 0-based, matches the area layout order in 02 §2
   capacity: number // how many units may occupy this area (display/logic later)
   unitCategory: UnitCategory // which units may be placed here
+  /** [Iteration 12, R-C] This area's resource depletion, straight off the wire
+   *  `Planet.depletion[index]`. A GLOBAL BOARD FACT — not redacted, not owner-scoped, unlike
+   *  `LocalPlayerState.resourceCards[].depletionState` which carries the same value for the
+   *  viewer's OWN cards only. Optional: mock fixtures don't seed it, and absent must render as
+   *  "no marker", never as `'NONE'` guessed into existence. Drives `Planet.tsx`'s
+   *  `<DepletionMarker>` render (doc 03 §3). */
+  depletion?: ResourceDepletionState
 }
 
 /**
@@ -665,7 +694,27 @@ export interface LocalPlayerState {
   moduleSlots: { id: string; filled: boolean }[]
   resourceCards: ResourceCardState[]
   hand: CardId[] // face-up to the local player (combat-card art)
+  /** [Iteration 12, M6, R-B, doc `.../iteration12/03-new-surfaces.md` §2.1] This viewer's own
+   *  `InPlayArea(me)` face-up event cards ONLY. Until iteration 12 this also carried the
+   *  ownerless `InCommonPlayArea` cards (merged in, nothing to tell them apart) — SPLIT, on
+   *  purpose, into this field and the new `eventCardsInCommonPlay` sibling below, so each card
+   *  has exactly one place it renders (`hud/bottom/EventCardsInPlay.tsx` for this one,
+   *  `hud/event/CommonPlayArea.tsx` for that one). Leaving `InCommonPlayArea` in both would draw
+   *  every common card twice (H8) — see `projectView.ts`'s filter for the exact allowlist. */
   eventCardsInPlay: CardId[]
+  /** [Iteration 12, M6, R-B] The ownerless common play area
+   *  (`EventCardLocation.InCommonPlayArea`) — today only The End Draws Near lands here. Public to
+   *  everyone; no redaction question, unlike almost everything else in this interface. Rendered
+   *  top-left by `hud/event/CommonPlayArea.tsx`, DISPLAY ONLY — R-B's ruling is explicit this is
+   *  "not yet implemented," i.e. this field says what art to draw and models no behaviour of the
+   *  common play area itself.
+   *
+   *  Optional for the same pre-existing-hand-built-literal-compiles-unedited reason
+   *  `eventCardsInHand`/`technologyDeck` document nearby — the one real producer
+   *  (`projectView.ts`'s `projectLocalPlayer`) always populates it (as `[]` when empty), live or
+   *  not; absent (mock fixtures, older hand-built test literals) renders identically to `[]` —
+   *  `CommonPlayArea.tsx` treats both as "nothing to show" and returns `null`. */
+  eventCardsInCommonPlay?: CardId[]
   /** [Iteration 11] The local player's own `Revealed` event cards — "in my hand, playable at
    *  Regrouping Step 8." DISPLAY ONLY: this field says what art is on the tray, never whether a
    *  card may be played. That answer comes from `liveStore.legal` and nowhere else.

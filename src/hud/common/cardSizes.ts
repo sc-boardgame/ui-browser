@@ -29,3 +29,11 @@ export const CARD_W_DRAW_DISCARD = 68
  * width.
  */
 export const CARD_W_EVENT_TRAY = 150
+/**
+ * [Iteration 12, M6, R-B, doc `.../iteration12/03-new-surfaces.md` §2.2] `CommonPlayArea`'s
+ * top-left corner strip — "cards at a small width," per this repo's own sizing convention (a
+ * named constant beside `CARD_W_INPLAY` rather than an inline number). Same width as the
+ * bottom-bar's `EventCardsInPlay` strip: both are small reference strips read at a glance, not a
+ * row meant to be read card-by-card like the event-card tray.
+ */
+export const CARD_W_COMMON_PLAY = CARD_W_INPLAY

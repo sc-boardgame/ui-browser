@@ -1,0 +1,59 @@
+/**
+ * OpponentPlayAreaPicker — occupies the viewport centre the tray's own auto-hide effect frees up
+ * the instant a board-target card is selected (`useSelectedEventCardWantsTheBoard`,
+ * `EventCardTray.tsx`). Structurally the tray's own `.event-card-tray__stack`, one level deeper:
+ * a centred COLUMN of per-player blocks, each block a heading over a `flex-wrap` ROW of cards —
+ * R-A, literally: *"similar as event cards during event card selection... above each of the event
+ * cards, show the players name."*
+ */
+.opponent-play-area-picker {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  max-width: 90vw;
+  max-height: 80vh;
+  overflow-y: auto;
+  pointer-events: auto;
+  z-index: var(--z-hud);
+}
+
+.opponent-play-area-picker__player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.opponent-play-area-picker__name {
+  margin: 0;
+  color: #e8edf2;
+  font: 600 14px/1.4 system-ui, sans-serif;
+  text-align: center;
+}
+
+.opponent-play-area-picker__row {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.opponent-play-area-picker__card {
+  cursor: pointer;
+}
+
+/* A card `legal` is not currently offering as a target for the selected card — still shown (R-A
+   says "all of the opponents in play area event cards"), never clickable. Same treatment
+   `EventCardTray.tsx` gives a hand card while a drawn card is pending. */
+.opponent-play-area-picker__card--disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+  filter: grayscale(0.7);
+}

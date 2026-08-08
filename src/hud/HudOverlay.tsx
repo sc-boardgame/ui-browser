@@ -69,6 +69,21 @@
  * `docs/agents/tasks/iteration11/01-architecture.md` §2/§2.1, made in this same commit) — it needs
  * `<Card>`'s portal-enlarge mechanism, a `hud/**`-only capability, the same reason
  * `<SetupStaging>` needs `hud/common/staging/StagingTile.tsx`'s `<Canvas>`.
+ *
+ * `<CommonPlayArea>` (iteration 12, M6, R-B, doc `.../iteration12/03-new-surfaces.md` §2.2) is a
+ * THIRD such exception, mounted unconditionally below for the weaker-but-consistent reason
+ * `<CombatViewport>`'s own header already argues: it doesn't strictly need to OBSERVE a step
+ * transition (it just gates on "is the common play area non-empty"), but it needs the same
+ * `hud/**`-only `<Card>` rendering capability every sibling here needs, and mounting it beside
+ * them is worth more than a special case. Renders `null` whenever
+ * `localPlayer.eventCardsInCommonPlay` is empty or absent — see that component's own header.
+ *
+ * `<OpponentPlayAreaPicker>` (iteration 12, M5, R-A, doc `.../iteration12/03-new-surfaces.md` §1)
+ * is a FOURTH such exception, for the same `<Card>`-rendering-capability reason as its siblings
+ * above. It genuinely DOES need to observe a transition (the tray selecting a card whose plan is
+ * `{kind:'target', targetKind:'inPlayCard'}`), the same discipline `<EventCardTray>` itself
+ * follows one level up. Renders `null` whenever `useOpponentEventCardTargets()` has nothing to
+ * show — see that component's own header.
  */
 import { TopBar } from './top/TopBar'
 import { LeftRail } from './left/LeftRail'
@@ -84,6 +99,8 @@ import { CombatViewport } from './combat/CombatViewport'
 import { EventCardTray } from './event/EventCardTray'
 import { EventCardStaging } from './event/EventCardStaging'
 import { VersionBadge } from './common/VersionBadge'
+import { CommonPlayArea } from './event/CommonPlayArea'
+import { OpponentPlayAreaPicker } from './event/OpponentPlayAreaPicker'
 
 export function HudOverlay() {
   return (
@@ -125,6 +142,16 @@ export function HudOverlay() {
             header: "open" is emergent, there is no `openStaging()`). Inside <PopLayerProvider>
             because it is a <Modal>, exactly like <SetupStaging> above. */}
         <EventCardStaging />
+        {/* [Iteration 12, M6, R-B] The common play area's top-left corner — unconditional mount,
+            renders null while `localPlayer.eventCardsInCommonPlay` is empty/absent (see this
+            file's header and CommonPlayArea.tsx's own). Display only. */}
+        <CommonPlayArea />
+        {/* [Iteration 12, M5, R-A] The opponents' play-area picker (Saboteur, Informant, The End
+            Draws Near) — unconditional mount, renders null unless the tray's selected card is
+            currently a `{kind:'target', targetKind:'inPlayCard'}` plan (see this file's header
+            discipline and OpponentPlayAreaPicker.tsx's own for the render gate). Must stay INSIDE
+            <PopLayerProvider> so <Card>'s hover-enlarge portal finds the pop-layer node. */}
+        <OpponentPlayAreaPicker />
       </PopLayerProvider>
     </div>
   )

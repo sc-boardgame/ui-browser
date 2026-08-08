@@ -472,8 +472,29 @@ describe('projectView — local player (bottom bar)', () => {
     expect(projected.localPlayer.buildingLevels).toEqual({ FIRST: 1, SECOND: 1 })
   })
 
-  it('projects event cards in play (InPlayArea me + InCommonPlayArea) under namespaced ids', () => {
-    expect(local().eventCardsInPlay).toEqual([EVENT_CARD_ID_OFFSET + 5, EVENT_CARD_ID_OFFSET + 20])
+  // [Iteration 12, M6, R-B, H8] BEHAVIOUR CHANGE to this shipped surface, made deliberately in
+  // this commit: `InCommonPlayArea` (id 20) used to be merged into `eventCardsInPlay` alongside
+  // the viewer's own `InPlayArea` card (id 5) — see the pre-i12 assertion this replaces,
+  // `toEqual([EVENT_CARD_ID_OFFSET + 5, EVENT_CARD_ID_OFFSET + 20])`. It is now split into the new
+  // `eventCardsInCommonPlay` sibling field (below), so each card renders in exactly one place —
+  // leaving it in both would draw every common card twice (the bottom-bar strip AND the new
+  // top-left `CommonPlayArea` corner).
+  it('projects event cards in play (InPlayArea me ONLY — InCommonPlayArea moved to eventCardsInCommonPlay) under namespaced ids', () => {
+    expect(local().eventCardsInPlay).toEqual([EVENT_CARD_ID_OFFSET + 5])
+  })
+
+  it('projects the common play area (InCommonPlayArea) under namespaced ids, separately from eventCardsInPlay', () => {
+    expect(local().eventCardsInCommonPlay).toEqual([EVENT_CARD_ID_OFFSET + 20])
+  })
+
+  it('the common play area is IDENTICAL from every viewer\'s perspective — it is ownerless/public, no redaction question', () => {
+    const raynorView = sampleWireView()
+    const kerriganView = sampleWireView()
+    kerriganView.player = 'kerrigan'
+    const raynorResult = run(raynorView).view.localPlayer.eventCardsInCommonPlay
+    const kerriganResult = run(kerriganView).view.localPlayer.eventCardsInCommonPlay
+    expect(raynorResult).toEqual([EVENT_CARD_ID_OFFSET + 20])
+    expect(kerriganResult).toEqual([EVENT_CARD_ID_OFFSET + 20])
   })
 
   // ── Iteration 6, Stream H3 (doc `.../iteration6/10-technology-purchase.md` §9.2 item 2): the
@@ -650,11 +671,40 @@ describe('projectView — eventCardsInHand / pendingEventCardResolution (six-loc
     expect(view.localPlayer.pendingEventCardResolution).toBeUndefined()
   })
 
-  it('eventCardsInPlay is unchanged by this fixture — still InPlayArea(me) + InCommonPlayArea only', () => {
+  it('eventCardsInPlay contains EXACTLY the viewer\'s own InPlayArea id — not the opponent\'s, and (iteration 12, M6, H8) no longer InCommonPlayArea', () => {
     const { view } = run(sixLocationView())
-    expect(view.localPlayer.eventCardsInPlay.slice().sort()).toEqual(
-      [uiEventCardId(RAYNOR_IN_PLAY), uiEventCardId(COMMON_IN_PLAY)].sort(),
-    )
+    expect(view.localPlayer.eventCardsInPlay).toEqual([uiEventCardId(RAYNOR_IN_PLAY)])
+    expect(view.localPlayer.eventCardsInPlay).not.toContain(uiEventCardId(KERRIGAN_IN_PLAY))
+    expect(view.localPlayer.eventCardsInPlay).not.toContain(uiEventCardId(COMMON_IN_PLAY))
+  })
+
+  // [Iteration 12, M6, R-B, H8 — the mandatory "M6 exclusivity" assertion from
+  // doc `.../iteration12/05-testing.md` §2] A common-area card appears in
+  // `eventCardsInCommonPlay` and NOT in `eventCardsInPlay` — the exact split this milestone's
+  // projection change makes, run against the SAME six-location fixture iteration 11's M1 used for
+  // the analogous `eventCardsInHand` redaction proof.
+  it('eventCardsInCommonPlay contains EXACTLY the InCommonPlayArea id, and it is excluded from eventCardsInPlay', () => {
+    const { view } = run(sixLocationView())
+    expect(view.localPlayer.eventCardsInCommonPlay).toEqual([uiEventCardId(COMMON_IN_PLAY)])
+    expect(view.localPlayer.eventCardsInPlay).not.toContain(uiEventCardId(COMMON_IN_PLAY))
+  })
+
+  it('none of the six other locations (DrawnUnread/Revealed/DrawnForImmediateExecution/Discarded, either seat) leak into eventCardsInCommonPlay', () => {
+    const { view } = run(sixLocationView())
+    const nonCommonIds = [
+      RAYNOR_DRAWN_UNREAD,
+      KERRIGAN_DRAWN_UNREAD,
+      RAYNOR_REVEALED,
+      KERRIGAN_REVEALED,
+      RAYNOR_PENDING,
+      KERRIGAN_PENDING,
+      RAYNOR_IN_PLAY,
+      KERRIGAN_IN_PLAY,
+      DISCARDED,
+    ].map(uiEventCardId)
+    for (const id of nonCommonIds) {
+      expect(view.localPlayer.eventCardsInCommonPlay).not.toContain(id)
+    }
   })
 })
 
@@ -890,6 +940,45 @@ describe('projectView — resource card depletionState (sc-boardgame/ui-browser#
     const byId = new Map(cards().map((c) => [c.id, c]))
     expect(byId.get('default-crystal')?.depletionState).toBeUndefined()
     expect(byId.get('default-gas')?.depletionState).toBeUndefined()
+  })
+})
+
+// [Iteration 12, R-C, doc 03 §3] `PlanetArea.depletion` — the GLOBAL BOARD FACT sibling of the
+// owner-scoped `ResourceCardState.depletionState` above. The "redaction test" doc 05 §2's M0 row
+// calls for: proving this reads straight off the wire `Planet.depletion[index]` for an area the
+// VIEWER holds no resource card on at all — the whole point of this field existing separately from
+// the resourceCards loop's own (owner-filtered) read of the same wire array.
+describe('projectView — PlanetArea.depletion (Iteration 12, R-C)', () => {
+  const areasOf = (id: string) => run().view.planets.find((p) => p.id === id)!.areas
+
+  it('is the wire Planet.depletion[index] verbatim for tarsonis (raynor owns every tarsonis resource card here, so this alone would not distinguish it from the owner-scoped read)', () => {
+    // sampleWireView's tarsonis: ['NONE', 'FULLY_DEPLETED', 'NONE']
+    expect(areasOf('tarsonis').map((a) => a.depletion)).toEqual(['NONE', 'FULLY_DEPLETED', 'NONE'])
+  })
+
+  it('is visible for an area the viewer holds NO resource card on at all — the actual redaction-shaped proof (sc-boardgame/ui-browser fixture: bhekar_ro area 0 is owner:null, never raynor\'s)', () => {
+    const view = sampleWireView()
+    const bhekarRo = view.state.planets.find((p) => p.key === 'bhekar_ro')!.value
+    bhekarRo.depletion = ['FULLY_DEPLETED', 'NONE', 'NONE']
+    const result = run(view)
+    // Confirm the premise: raynor (the viewer) owns no resourceCard for bhekar_ro area 0 — so if
+    // depletion were (wrongly) read off the owner-scoped resourceCards path instead of the global
+    // planetsById map, this area's depletion would be invisible/undefined here.
+    expect(
+      result.view.localPlayer.resourceCards.some(
+        (c) => c.planetId === 'bhekarro' && c.areaIndex === 0,
+      ),
+    ).toBe(false)
+    const areas = result.view.planets.find((p) => p.id === 'bhekarro')!.areas
+    expect(areas[0]!.depletion).toBe('FULLY_DEPLETED')
+  })
+
+  it('is undefined — never a guessed "NONE" — when the wire depletion array has no cell for an area index', () => {
+    const view = sampleWireView()
+    const tarsonis = view.state.planets.find((p) => p.key === 'tarsonis')!.value
+    tarsonis.depletion = [] // shorter than tarsonis's 3 areas
+    const areas = run(view).view.planets.find((p) => p.id === 'tarsonis')!.areas
+    expect(areas.map((a) => a.depletion)).toEqual([undefined, undefined, undefined])
   })
 })
 

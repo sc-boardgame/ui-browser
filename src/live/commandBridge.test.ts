@@ -3307,3 +3307,158 @@ describe('matchPlayEventCard / matchDeclineEventCards / matchResolveDrawnEventCa
     expect(matchResolveDrawnEventCard([decline], { cardId: 7 }).candidates).toEqual([])
   })
 })
+
+// ── Iteration 12, M7 — Surprise Assault: RelocateUnitsChoice (doc
+//    `.../iteration12/04-milestones.md` §2 Wave 3, `07-implementation-seams.md` §§1-3) ────────────
+// APPEND-ONLY section, own import line — nothing above this line is touched.
+
+import { matchRelocateUnitsDrop } from './commandBridge'
+
+describe('matchRelocateUnitsDrop (Iteration 12, M7 — Surprise Assault)', () => {
+  const index = makeIndex() // 'ug-tarsonis-a0-p1' → [marine 0, marine 1]
+
+  /** One legal `PlayEventCard`/`ResolveDrawnEventCard` carrying a `RelocateUnitsChoice`. */
+  const relocate = (
+    card: number,
+    units: UnitId[],
+    planet: string,
+    areaIndex: number,
+    type: 'PlayEventCard' | 'ResolveDrawnEventCard' = 'PlayEventCard',
+  ): Command =>
+    type === 'PlayEventCard'
+      ? cmd({
+          '@type': 'PlayEventCard',
+          player: 'p1',
+          cards: [card],
+          resolutions: [{ key: card, value: { '@kind': 'RelocateUnitsChoice', units, planet, areaIndex } }],
+        })
+      : cmd({
+          '@type': 'ResolveDrawnEventCard',
+          player: 'p1',
+          card,
+          resolutions: [{ key: card, value: { '@kind': 'RelocateUnitsChoice', units, planet, areaIndex } }],
+        })
+
+  const gesture = (over: Partial<Parameters<typeof matchRelocateUnitsDrop>[2]> = {}) => ({
+    groupId: 'ug-tarsonis-a0-p1',
+    toUiPlanetId: 'tarsonis',
+    toAreaIndex: 1,
+    ...over,
+  })
+
+  it('matches (membership, not identity) and REWRITES units wholesale to the dragged group — the composed-submit identity rule', () => {
+    // The server offered marine 0 + ghost 3; the drag names the WHOLE group at 'ug-tarsonis-a0-p1'
+    // (marine 0, marine 1). Marine 0's membership is enough to decide this IS a relocation —
+    // exactly `matchRetreatDrop`'s own "membership, not identity" rule — and the submitted
+    // command carries the dragged group, not the server's own offered subset.
+    const offered = relocate(7, [u('marine', 0), u('ghost', 3)], 'tarsonis', 1)
+    const m = matchRelocateUnitsDrop([offered], index, gesture())
+
+    expect(m.candidates).toHaveLength(1)
+    const submitted = m.candidates[0] as unknown as {
+      '@type': string
+      player: string
+      cards: number[]
+      resolutions: MapEntry<number, EventCardResolution>[]
+    }
+    // Composed-submit identity rule (07-implementation-seams.md §3 step 5): every field but
+    // `resolutions` is `toBe`-identical to the carrier — the SAME shape `withRetreatUnits`/
+    // `withResolutionPayment` are tested with.
+    expect(submitted['@type']).toBe('PlayEventCard')
+    expect(submitted.player).toBe((offered as unknown as { player: string }).player)
+    expect(submitted.cards).toBe((offered as unknown as { cards: number[] }).cards) // same array reference
+    expect(submitted.resolutions).not.toBe((offered as unknown as { resolutions: unknown }).resolutions)
+    expect(submitted.resolutions).toEqual([
+      { key: 7, value: { '@kind': 'RelocateUnitsChoice', units: [u('marine', 0), u('marine', 1)], planet: 'tarsonis', areaIndex: 1 } },
+    ])
+  })
+
+  it('narrows to the ONE dragged unit when memberIndex is given, instead of the whole group', () => {
+    const offered = relocate(7, [u('marine', 0), u('marine', 1)], 'tarsonis', 1)
+    const m = matchRelocateUnitsDrop([offered], index, gesture({ memberIndex: 1 }))
+    expect(m.candidates).toHaveLength(1)
+    const value = (m.candidates[0] as unknown as { resolutions: MapEntry<number, EventCardResolution>[] })
+      .resolutions[0]!.value as { units: UnitId[] }
+    expect(value.units).toEqual([u('marine', 1)])
+  })
+
+  it('matches a ResolveDrawnEventCard exactly like a PlayEventCard', () => {
+    const offered = relocate(7, [u('marine', 0)], 'tarsonis', 1, 'ResolveDrawnEventCard')
+    const m = matchRelocateUnitsDrop([offered], index, gesture())
+    expect(m.candidates).toHaveLength(1)
+    expect((m.candidates[0] as unknown as { '@type': string })['@type']).toBe('ResolveDrawnEventCard')
+  })
+
+  it('does not match when the destination area differs', () => {
+    const offered = relocate(7, [u('marine', 0)], 'tarsonis', 2)
+    expect(matchRelocateUnitsDrop([offered], index, gesture({ toAreaIndex: 1 })).candidates).toHaveLength(0)
+  })
+
+  it('does not match when the destination planet differs', () => {
+    const offered = relocate(7, [u('marine', 0)], 'braken', 1)
+    expect(matchRelocateUnitsDrop([offered], index, gesture({ toUiPlanetId: 'tarsonis' })).candidates).toHaveLength(0)
+  })
+
+  it('does not match when NEITHER dragged unit is named by the offered candidate', () => {
+    // The dragged group is marine 0 / marine 1; the server offered a relocation for ghost 3 only.
+    const offered = relocate(7, [u('ghost', 3)], 'tarsonis', 1)
+    expect(matchRelocateUnitsDrop([offered], index, gesture()).candidates).toHaveLength(0)
+  })
+
+  it('is empty for an unknown group id', () => {
+    const offered = relocate(7, [u('marine', 0)], 'tarsonis', 1)
+    expect(
+      matchRelocateUnitsDrop([offered], index, gesture({ groupId: 'ug-nope-a0-p1' })).candidates,
+    ).toHaveLength(0)
+  })
+
+  it('reports needsConfirm — PlayEventCard/ResolveDrawnEventCard carry the eventCardResolution editable aspect', () => {
+    const offered = relocate(7, [u('marine', 0)], 'tarsonis', 1)
+    expect(matchRelocateUnitsDrop([offered], index, gesture()).needsConfirm).toBe(true)
+  })
+
+  // The single most important test in this milestone (04-milestones.md §2.6's M7 "done when" row):
+  // seeding a `RelocateUnitsChoice` into `legal` must leave the three OTHER `UNIT_DROP_MATCHERS`
+  // entries' candidates byte-for-byte unchanged — the iteration-11 M3×M7 defect class, where two
+  // individually-correct surfaces each read the same `legal` fact and neither knew about the other.
+  it('DISJOINTNESS: seeding a RelocateUnitsChoice into `legal` leaves the three existing UNIT_DROP_MATCHERS entries unchanged', () => {
+    const moveCmd = cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })
+    const retreatCmd = cmd({
+      '@type': 'Retreat',
+      player: 'p1',
+      order: order('p1', 0),
+      units: [u('marine', 0)],
+      route: null,
+      destAreaIndex: 1,
+    })
+    const recallCmd = cmd({
+      '@type': 'UseRecall',
+      player: 'p1',
+      order: order('p1', 0),
+      unit: u('marine', 0),
+      destAreaIndex: 1,
+    })
+    const relocateCmd = relocate(7, [u('marine', 0)], 'tarsonis', 1)
+    const wire = { state: { flow: { stack: [{ '@kind': 'MobilizeFrame', order: order('p1', 0), planet: 'tarsonis', recallUsed: false }] } } } as unknown as WirePlayerView
+
+    const withoutRelocate = [moveCmd, retreatCmd, recallCmd]
+    const withRelocate = [...withoutRelocate, relocateCmd]
+    const g = gesture()
+
+    expect(matchUnitDrop(withRelocate, index, g).candidates).toEqual(matchUnitDrop(withoutRelocate, index, g).candidates)
+    expect(
+      matchRetreatDrop(withRelocate, index, { draggedUnit: u('marine', 0), sourceUiPlanetId: 'tarsonis', ...g }).candidates,
+    ).toEqual(
+      matchRetreatDrop(withoutRelocate, index, { draggedUnit: u('marine', 0), sourceUiPlanetId: 'tarsonis', ...g }).candidates,
+    )
+    expect(
+      matchRecallDrop(withRelocate, wire, { draggedUnit: u('marine', 0), ...g }).candidates,
+    ).toEqual(matchRecallDrop(withoutRelocate, wire, { draggedUnit: u('marine', 0), ...g }).candidates)
+
+    // …and, in the other direction, `matchRelocateUnitsDrop` itself never surfaces a
+    // MoveUnit/Retreat/UseRecall — disjoint by `@type` in both directions.
+    const relocateMatches = matchRelocateUnitsDrop(withRelocate, index, g).candidates
+    expect(relocateMatches).toHaveLength(1)
+    expect(relocateMatches.every((c) => c['@type'] === 'PlayEventCard' || c['@type'] === 'ResolveDrawnEventCard')).toBe(true)
+  })
+})
