@@ -48,17 +48,26 @@ import { useGameStore } from '../state/gameStore'
 import { useLiveStore } from './liveStore'
 import { liveLabelCtx, liveModeActive } from './liveGestures'
 import { eventCardPlayPlan } from './eventCardPlay'
-import type { EventCardPlayPlan, EventCardTargetOption } from './eventCardPlay'
+import type { EventCardComposeSession, EventCardPlayPlan, EventCardTargetOption } from './eventCardPlay'
 import { useEventCardPlayStore } from './hud/eventCardPlayStore'
 import { wireEventCardId } from './projection/projectCatalog'
 import type { EventCardBoardTargetKind } from './eventCardTargets'
 
-/** What the board is being asked for right now. `compose` is `null` when one click submits. */
+/**
+ * What the board is being asked for right now. `compose` is `null` when one click submits.
+ *
+ * [Iteration 12, M4b] Typed as the FULL {@link EventCardComposeSession} (`{min, max, model,
+ * confirm}`), not just its `{min, max}` stub — M4's plan already carries the richer shape through
+ * here (object literals widen fine), but M1's own `{min,max}` annotation hid `model`/`confirm` from
+ * every reader of this type. The click handler needs `compose.max` (H6) and the eventual Confirm
+ * press needs `compose.confirm` to stay the SAME closure `composePlanFor` built — re-deriving either
+ * from a narrower view of this object is exactly how hazard H10 gets reintroduced.
+ */
 export interface ActiveEventCardTargets {
   targetKind: EventCardBoardTargetKind
   /** Every pointable option, each carrying its offered `legal` element by reference. */
   targets: readonly EventCardTargetOption[]
-  compose: { min: number; max: number } | null
+  compose: EventCardComposeSession | null
 }
 
 /**
@@ -116,24 +125,41 @@ export function activeEventCardTargets(): ActiveEventCardTargets | null {
 }
 
 /**
- * The offered `legal` element a click on `(uiPlanetId, areaIndex)` would submit, or `null`.
+ * The offered `legal` element AND the {@link EventCardTarget} it names, for a click on
+ * `(uiPlanetId, areaIndex)` — or `null`.
  *
  * The `AreaResourceCardId`-is-matched-never-constructed seam (see this file's header): the
  * candidate's engine `PlanetId` is mapped FORWARD through `index.planetIdMap.toUi`, so an engine
  * planet the ui does not know simply never matches — it is not guessed at, and it is not parsed
  * back out of the clicked id.
+ *
+ * [Iteration 12, M4b] `eventCardCommandForAreaClick` below is a thin wrapper over this — the pair
+ * (not just the command) is what a compose-mode click needs to hand to
+ * `eventCardComposeStore.toggle`, and deriving both from the SAME loop is what keeps a single-click
+ * submit and a composing accumulate from ever naming a different target for the same click.
  */
-export function eventCardCommandForAreaClick(uiPlanetId: string, areaIndex: number): Command | null {
+export function eventCardTargetOptionForAreaClick(
+  uiPlanetId: string,
+  areaIndex: number,
+): EventCardTargetOption | null {
   const active = activeEventCardTargets()
   if (!active || active.targetKind !== 'area') return null
   const index = useLiveStore.getState().index
   if (!index) return null
-  for (const { target, command } of active.targets) {
+  for (const option of active.targets) {
+    const { target } = option
     if (target.kind !== 'area' || target.areaIndex !== areaIndex) continue
     if (index.planetIdMap.toUi(target.planet) !== uiPlanetId) continue
-    return command
+    return option
   }
   return null
+}
+
+/** The offered `legal` element a click on `(uiPlanetId, areaIndex)` would submit, or `null` —
+ *  {@link eventCardTargetOptionForAreaClick}'s `command`, alone, for callers that never needed the
+ *  target itself (the highlight predicate below, and every M2/M3-era single-click caller). */
+export function eventCardCommandForAreaClick(uiPlanetId: string, areaIndex: number): Command | null {
+  return eventCardTargetOptionForAreaClick(uiPlanetId, areaIndex)?.command ?? null
 }
 
 /**

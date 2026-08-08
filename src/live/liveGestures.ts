@@ -3647,8 +3647,22 @@ export async function submitEventCardOption(cmd: Command): Promise<void> {
 // load-bearing sequencing rule `04-milestones.md` §1 states. Unlocks Refinery Bombardement and Rich
 // Vein. No existing import line or function above is touched, and `submitEventCardOption` (the
 // iteration 11, M3 section directly above) is reused verbatim, not widened.
+//
+// [Iteration 12, M4b — the join with M4's multi-area composer, doc `.../iteration12/07-implementation
+// -seams.md` §2.1/§3, `04-milestones.md` §5 hazards H2/H7/H10/H11] M4 gave Refinery Sabotage /
+// Materials Shortage a non-null `compose` on their `target` plan (`eventCardPlay.ts`'s
+// `EventCardComposeSession`), but this handler still submitted on the FIRST click regardless — a
+// regression versus the honest "use the console" those cards degraded to before M4. The fix stays
+// entirely inside this function: still `false`/`true` on the same "did I consume this click"
+// convention, still reading `legal` synchronously (H7) through `eventCardTargetOptionForAreaClick`,
+// and — H10 — `compose.confirm`/`compose.model` are read off `activeEventCardTargets()`'s widened
+// type verbatim, never re-derived or reconstructed here. A composing click never calls
+// `submitEventCardOption` at all; only the eventual Confirm row (`EventCardOptionsRow.tsx`'s
+// `ConfirmComposeRow`, unmodified by this milestone) does.
 
-import { eventCardCommandForAreaClick } from './eventCardTargeting'
+import { activeEventCardTargets, eventCardTargetOptionForAreaClick } from './eventCardTargeting'
+import { eventCardTargetKey } from './eventCardTargets'
+import { useEventCardComposeStore } from './hud/eventCardComposeStore'
 
 /**
  * The map click half of area targeting. Mirrors `handleSetupAreaClick`'s own boolean "did I
@@ -3657,16 +3671,33 @@ import { eventCardCommandForAreaClick } from './eventCardTargeting'
  * declines (`false`) falls through to the Setup handler unchanged.
  *
  * **The `AreaResourceCardId`-is-matched-never-constructed seam** (07-implementation-seams.md §2.1):
- * `eventCardCommandForAreaClick` maps each candidate's own wire `planet` FORWARD to a ui planet id
- * and compares it against the clicked `(uiPlanetId, areaIndex)` — never the other way round. The
- * command handed to `submitEventCardOption` is therefore the exact `legal` element that matched,
- * by reference, never constructed or narrowed here. Fire-and-forget, like every other map gesture
- * in this file.
+ * `eventCardTargetOptionForAreaClick` maps each candidate's own wire `planet` FORWARD to a ui planet
+ * id and compares it against the clicked `(uiPlanetId, areaIndex)` — never the other way round. The
+ * command handed to `submitEventCardOption` is therefore the exact `legal` element that matched, by
+ * reference, never constructed or narrowed here.
+ *
+ * [Iteration 12, M4b] A NON-composing target (`compose === null`, M2's/M3's own shipped shape,
+ * Refinery Bombardement/Rich Vein/Stellar Maelstrom/…) still submits on this one click — completely
+ * unchanged. A COMPOSING target (Refinery Sabotage/Materials Shortage) instead toggles the clicked
+ * target into `eventCardComposeStore.picked` and submits nothing; `ConfirmComposeRow` submits later,
+ * off `compose.confirm`. `compose.max` (H6: read off the model, never `candidates.length`) is
+ * enforced here — a click that would ADD a target beyond `max` is consumed (so it does not fall
+ * through to Setup) but refused; a click on an ALREADY-picked target always un-picks it (`toggle`'s
+ * own semantics), so a misclick is recoverable regardless of `max`.
  */
 export function handleEventCardAreaClick(uiPlanetId: string, areaIndex: number): boolean {
-  const command = eventCardCommandForAreaClick(uiPlanetId, areaIndex)
-  if (command === null) return false
-  void submitEventCardOption(command)
+  const option = eventCardTargetOptionForAreaClick(uiPlanetId, areaIndex)
+  if (option === null) return false
+  const compose = activeEventCardTargets()?.compose ?? null
+  if (compose === null) {
+    void submitEventCardOption(option.command)
+    return true
+  }
+  const composeStore = useEventCardComposeStore.getState()
+  const key = eventCardTargetKey(option.target)
+  const alreadyPicked = composeStore.picked.some((t) => eventCardTargetKey(t) === key)
+  if (!alreadyPicked && composeStore.picked.length >= compose.max) return true // refuse past max
+  composeStore.toggle(option.target)
   return true
 }
 
