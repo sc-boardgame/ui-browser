@@ -4339,3 +4339,74 @@ export function eventCardTransportRelocateInfo(): EventCardTransportRelocateInfo
   const pickedCount = useEventCardComposeStore.getState().picked.filter((t) => t.kind === 'transportMoves').length
   return { pickedCount, max: session.model.max, canConfirm: pickedCount >= 1 && pickedCount <= session.model.max }
 }
+
+// ── M11 ── (Iteration 12, **Navigation Error**: click one z-axis route END, then another, then
+//    Confirm; doc `.../iteration12/04-milestones.md` §2 Wave 5/§2.6,
+//    `07-implementation-seams.md` §1/§2/§3) ─────────────────────────────────────────────────────
+//
+// Appended AFTER M10's own section above — nothing above this line is touched.
+//
+// **Imports GREPPED FIRST**, per the merge trap this iteration already hit once (two milestones
+// each adding the same import in their own headed section, merged without conflict into a
+// redeclaration that broke 51 test files, fixed in `2fdd16a`). Every binding this section needs
+// except one already exists in this file and is reused verbatim rather than re-imported:
+//   `useEventCardComposeStore` — M2's own `./hud/eventCardComposeStore` import (this file, in the
+//   area-targeting section far above);
+//   `liveModeActive` — a plain function this file defines at module scope.
+// `eventCardRouteEndTargetForClick` is the ONE new binding, and it is deliberately imported on its
+// own line rather than folded into M2's/M3's/M9's existing `./eventCardTargeting` import lines —
+// appending is what keeps two parallel milestones' edits from colliding inside one line.
+//
+// **Why this one DOES ride on `activeEventCardTargets()`/`WIRED_TARGET_KINDS`**, unlike M9's and
+// M10's sections above (whose own headers explain at length why they bypass it): Navigation Error
+// is a single-model bucket-C design, so it is neither a `handoff` (no `handoffFor` row) nor a
+// `branch` (`resolutionModelsFor` returns exactly one model). `eventCardPlay.ts`'s own `// ── M11 ──`
+// section turns it into a real `{kind:'target', targetKind:'routeEnd', compose:{min:2,max:2}}` plan
+// — which is also what makes the tray auto-hide fire (`eventCardPlanWantsTheBoard`) and what lets
+// the shipped `ConfirmComposeRow` submit it with no edit to `EventCardOptionsRow.tsx` at all.
+// So `'routeEnd'` joining `WIRED_TARGET_KINDS` in this same commit is LOAD-BEARING here, not
+// documentation: remove it and this whole gesture goes dark.
+
+import { eventCardRouteEndTargetForClick } from './eventCardTargeting'
+
+/**
+ * The board's live hit-test half of the route-END pick — the click sibling of
+ * `liveAcceptsEventCardTransportDrop`/`liveAcceptsRelocateTransportDrop` two sections up.
+ * `RouteMarkers.tsx` calls this SAME predicate for the ring highlight (through its own local,
+ * this-milestone hook — `liveReact.ts` is outside this milestone's scope, exactly as it was for
+ * M9/M10) that `handleEventCardRouteEndClick` below re-reads to accept the click, so the two can
+ * never disagree (hookup guide §5.2). Exported through THIS module rather than importing
+ * `eventCardTargeting` into `scene/**` directly, per `07-implementation-seams.md` §6's own row:
+ * *"scene handlers | `liveGestures` exports only"*.
+ */
+export function liveAcceptsEventCardRouteEndClick(uiSnapId: string): boolean {
+  if (!liveModeActive()) return false
+  return eventCardRouteEndTargetForClick(uiSnapId) !== null
+}
+
+/**
+ * The map click half of z-axis route-END targeting. Mirrors `handleEventCardRouteClick`'s own
+ * boolean "did I consume this click" convention (this file, far above) — `RouteMarkers.tsx`'s
+ * snappoint click chain uses that same convention to decide when to `stopPropagation` (hazard
+ * H4/H-N1), and a click this function declines (`false`) leaves every other gesture on that
+ * snappoint exactly as it was.
+ *
+ * **Always composes, never submits.** A swap needs BOTH ends, so no single click can be the whole
+ * answer — the pick is toggled into `eventCardComposeStore.picked` (the SAME store/field M4's area
+ * composer, M9's multi-route gain and M10's relocate all accumulate into; an unordered set is
+ * exactly the right shape here, see `eventCardTargeting.ts`'s own M11 header) and the shipped
+ * `ConfirmComposeRow` submits once two are picked.
+ *
+ * `eventCardRouteEndTargetForClick` is the SAME function `RouteMarkers.tsx`'s highlight hook reads
+ * through, so the ends that light up and the ends that accept a click are one set (hookup guide
+ * §5.2), including the NARROWED set after the first pick. There is no `max` check here of the kind
+ * `handleEventCardAreaClick` needs: at two picks that function already returns only the two picked
+ * ends, so the only click it still accepts is an un-pick.
+ */
+export function handleEventCardRouteEndClick(uiSnapId: string): boolean {
+  if (!liveAcceptsEventCardRouteEndClick(uiSnapId)) return false
+  const target = eventCardRouteEndTargetForClick(uiSnapId)
+  if (target === null) return false
+  useEventCardComposeStore.getState().toggle(target)
+  return true
+}

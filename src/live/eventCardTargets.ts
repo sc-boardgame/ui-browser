@@ -146,6 +146,15 @@ export const WIRED_TARGET_KINDS: ReadonlySet<EventCardTarget['kind']> = new Set<
   // (`relocateTransports` → `'transportMoves'`) rather than arming a `target` plan that never
   // fires for this design today.
   'transportMoves',
+  // M11 (iteration 12) — **Navigation Error**: click one z-axis route END, then another, then
+  // Confirm. Landed in the same commit as its map wiring: `src/scene/map/RouteMarkers.tsx`'s fifth
+  // highlight/accept branch, `src/live/liveGestures.ts`'s own `// ── M11 ──` section
+  // (`handleEventCardRouteEndClick`), `src/live/eventCardTargeting.ts`'s ordered-pick read layer,
+  // and `src/live/eventCardPlay.ts`'s own `// ── M11 ──` section (`composeSwapZAxisPlanFor`).
+  // Unlike M7's and M10's rows above this one is NOT documentation-only: `composeSwapZAxisPlanFor`
+  // genuinely gates on this entry (its own step (3), mirroring M4's `composePlanFor`), so deleting
+  // it puts Navigation Error straight back on its pre-iteration-12 `unsupported` + console path.
+  'routeEnd',
 ])
 
 /** The single abstention array, shared so the common case allocates nothing. */
@@ -172,7 +181,7 @@ function orAbstention(targets: EventCardTarget[]): EventCardTarget[] {
  * | `ChooseRouteChoice` | one `route` |
  * | `GainTransportsChoice` | one `route` per `routes[]` entry |
  * | `RelocateTransportsChoice` | one `transportMoves` carrying the whole map |
- * | `SwapZAxisRouteEndpointsChoice` | two `routeEnd`s, A then B (the pick ORDER is load-bearing) |
+ * | `SwapZAxisRouteEndpointsChoice` | two `routeEnd`s, in the candidate's own (A, B) slot order |
  * | `RelocateUnitsChoice` | one `unitsToArea` carrying the whole unit list |
  * | `ChooseOpponentsEventCardChoice` | one `inPlayCard` |
  * | `ExecuteAnotherEventCardChoice` | one `inPlayCard` |
@@ -205,8 +214,24 @@ export function projectResolutionTarget(res: EventCardResolution): EventCardTarg
     case 'ChooseRouteChoice':
       return [{ kind: 'route', route: res.route }]
     case 'SwapZAxisRouteEndpointsChoice':
-      // Two ends, A first: Navigation Error's pick is ORDERED (M11), so the array order is part of
-      // the answer and must not be sorted or de-duplicated downstream.
+      // Two ends, in the candidate's OWN (A, B) slot order.
+      //
+      // **CORRECTION (M11, as built) to this line's earlier wording**, which read *"Navigation
+      // Error's pick is ORDERED, so the array order is part of the answer"*. It is not, and the
+      // engine says so three times over (`rulesEngine`, read for M11 rather than assumed):
+      //  - `LegalCommandGenerator.swapZAxisRouteEndpointsChoices` enumerates `for i … for j … if
+      //    (i == j) continue` — i.e. BOTH `(r1, r2)` and `(r2, r1)`, so the slot order is a
+      //    redundant degree of freedom the server itself offers twice;
+      //  - `EventCardDecider.resolveSwapsZAxisRouteEndpoints` computes `oldAChosen`/`oldBChosen` and
+      //    emits one `NavigationRouteEndpointsSwapped` giving each route the OTHER's endpoint — a
+      //    relation symmetric under swapping the two slots, as are its two `GAL_BG_110` guards;
+      //  - `RegroupingApplier.applyNavigationRouteEndpointsSwapped` applies it as two INDEPENDENT
+      //    `routes.plus(...)` writes, so `(A, B)` and `(B, A)` produce the identical `GameState`.
+      // What IS load-bearing is each end's own `majorEnd` flag — *which* end of that route is being
+      // swapped — and that the two ends name DIFFERENT routes (the decider refuses `routeA ===
+      // routeB` outright, `RuleId.REGR_BG_140`). So the player's pick is an UNORDERED PAIR of route
+      // ends, and `eventCardPlay.ts`'s `matchSwapZAxisSelection` submits the matching candidate's
+      // own slot order rather than the click order — see that function's own header.
       return [
         { kind: 'routeEnd', route: res.routeA, majorEnd: res.routeAMajorEnd },
         { kind: 'routeEnd', route: res.routeB, majorEnd: res.routeBMajorEnd },
