@@ -98,12 +98,23 @@
  * `CommandsArea`'s `.live-commands` bar, which already carries it (`CommandsArea.tsx:223`), and
  * `isEventCardSelectionSurface` walks ancestors with `closest()`. `EventCardOptionsRow.gesture
  * .test.tsx` proves that with a real `pointerdown` + `click` rather than trusting the reading (H1).
+ *
+ * ── [Iteration 12, M4] `target`'s Confirm row, when `compose` is non-null ───────────────────────
+ * A single-click `target` plan (`compose: null`) is unchanged by this milestone. When the plan is a
+ * COMPOSITION — the player accumulates targets on the board via `eventCardComposeStore.toggle`
+ * (written by the map's click handler, read here) — one more row appears between the abstentions and
+ * Cancel: `ConfirmComposeRow`. It is disabled outside `[compose.min, compose.max]` and, when pressed,
+ * calls `compose.confirm(picked)` — the ONE function (built in `eventCardPlay.ts`'s own M4 section)
+ * that matches the picks against the real offered candidates and calls
+ * `toResolution`/`withResolution` against the model and carrier that plan was built from (hazard
+ * H10 — never re-derived here). Still inside `.live-commands`, so it inherits
+ * `data-event-card-surface` the same way the `branch`/`target` rows above already do.
  */
 import { useConsoleStore } from '../../console/consoleStore'
 import { useUiStore } from '../../state/uiStore'
 import { submitEventCardOption } from '../liveGestures'
-import type { EventCardPlayPlan } from '../eventCardPlay'
-import { HINT_TARGET_BY_KIND, LABEL_CANCEL_TARGETING } from '../eventCardPlay'
+import type { EventCardComposeSession, EventCardPlayPlan } from '../eventCardPlay'
+import { HINT_TARGET_BY_KIND, LABEL_CANCEL_TARGETING, LABEL_CONFIRM_COMPOSE } from '../eventCardPlay'
 import { useEventCardPlayStore } from './eventCardPlayStore'
 import { useEventCardComposeStore } from './eventCardComposeStore'
 import './EventCardOptionsRow.css'
@@ -154,6 +165,38 @@ function CancelTargetingRow() {
       onClick={cancelTargeting}
     >
       {LABEL_CANCEL_TARGETING}
+    </button>
+  )
+}
+
+/**
+ * [Iteration 12, M4] The multi-area composer's Confirm row — only rendered when the current
+ * `target` plan's `compose` is non-null (`04-milestones.md` §2.6 M4's "done when").
+ *
+ * Reads `picked` through the HOOK (not `.getState()`) so the button's enabled state and its count
+ * re-render as the player clicks areas on the map — the map writes `picked` via
+ * `eventCardComposeStore.toggle`, this row only reads it.
+ *
+ * Pressing it calls `compose.confirm(picked)` — the ONE function that knows how to match `picked`
+ * against the real offered candidates and call `toResolution`/`withResolution` (hazard H10: `model`
+ * is bound inside that closure at plan-build time and never re-derived here). `null` back means the
+ * picks are out of bounds or matched nothing real; nothing is submitted either way without a
+ * command in hand.
+ */
+function ConfirmComposeRow({ compose }: { compose: EventCardComposeSession }) {
+  const picked = useEventCardComposeStore((s) => s.picked)
+  const inBounds = picked.length >= compose.min && picked.length <= compose.max
+  return (
+    <button
+      type="button"
+      className="live-commands__row event-card-options__confirm"
+      disabled={!inBounds}
+      onClick={() => {
+        const command = compose.confirm(picked)
+        if (command) void submitEventCardOption(command)
+      }}
+    >
+      {LABEL_CONFIRM_COMPOSE} ({picked.length}/{compose.max})
     </button>
   )
 }
@@ -226,6 +269,9 @@ export function EventCardOptionsRow({ plan }: { plan: EventCardPlayPlan }) {
             {option.label}
           </button>
         ))}
+        {/* [Iteration 12, M4] The multi-area composer's Confirm row — only when this plan is a
+            composition (`plan.compose !== null`); a single-click target plan never renders it. */}
+        {plan.compose && <ConfirmComposeRow compose={plan.compose} />}
         <CancelTargetingRow />
       </>
     )
