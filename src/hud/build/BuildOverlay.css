@@ -106,10 +106,20 @@
 
    `pan-x pan-y` (not `none`) because both axes must keep scrolling. The grid is not a drag
    source — its TILES are, and each carries its own `touch-action: none` (`.build-model-tile`
-   below), which governs a touch that starts on a tile. */
+   below), which governs a touch that starts on a tile.
+
+   [Iteration 13, M8 continued — doc .../iteration13/03-scaling-and-fit.md §6.2, "`ModelTile` /
+   `ImageTile`": "the ~300px intrinsic min-width becomes `calc(300px * var(--ui-scale))`; the grid
+   gets `overflow: auto`."] The overflow above shipped; the scale did not — this track's `78px`
+   floor was still bare, so at `--ui-scale: 0.5` it did not shrink with everything else and the
+   step-1-before-step-2 policy (this doc's own intro: "1. Make it smaller. 2. If it still doesn't
+   fit, make it scroll.") was skipped for this surface. `calc(78px * var(--ui-scale))` closes that:
+   at `--ui-scale: 1` (desktop, hazard H8) it resolves to exactly `78px`, byte-identical to what
+   shipped; at `0.5` it resolves to `39px`, which fits inside the Inventory panel's ~86px content
+   box at 393×852 with room to spare. */
 .build-modal__unit-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(calc(78px * var(--ui-scale)), 1fr));
   gap: var(--space-2);
   overflow-x: auto;
   overflow-y: auto;
@@ -452,9 +462,17 @@
    `.build-model-tile__canvas` sizing every other page still relies on. `BuildingsModulesPage` adds
    `build-modal__unit-grid--buildings` to the buildings section's own grid only (Modules/Base below
    it keep the plain `.build-modal__unit-grid`), and `ImageTile` adds `build-model-tile--building`
-   to a tile's class list exactly when `kind === 'building'`. */
+   to a tile's class list exactly when `kind === 'building'`.
+
+   [Iteration 13, M8 continued — doc 03 §6.2, `ModelTile`/`ImageTile`] Same `calc(Npx *
+   var(--ui-scale))` treatment as the shared `.build-modal__unit-grid` track above, and the one
+   that actually mattered at 393×852: unscaled, this 150px floor was ~64px wider than the
+   Inventory panel's ~86px content box there, so the Buildings page could only ever be swiped, in
+   violation of this doc's own "make it smaller first" policy. Scaled to `--ui-scale: 0.5` it
+   resolves to 75px, which fits inside that ~86px box. At `--ui-scale: 1` it is still exactly
+   `150px` (hazard H8). */
 .build-modal__unit-grid--buildings {
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(calc(150px * var(--ui-scale)), 1fr));
 }
 
 .build-model-tile--building .build-model-tile__canvas {
@@ -473,8 +491,13 @@
   flex-shrink: 0;
 }
 
+/* [Iteration 13, M8 continued — doc 03 §6.2, `ModelTile`/`ImageTile`] Same `calc(Npx *
+   var(--ui-scale))` treatment as `.build-modal__unit-grid`/`--buildings` above. Unscaled, this
+   100px floor was ~14px wider than the Inventory panel's ~86px content box at 393×852, so the
+   Technology page also overflowed and had to be swiped. Scaled to `--ui-scale: 0.5` it resolves to
+   50px, which fits. At `--ui-scale: 1` it is still exactly `100px` (hazard H8). */
 .build-modal__unit-grid--cards {
-  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(calc(100px * var(--ui-scale)), 1fr));
 }
 
 .build-model-tile--card {
