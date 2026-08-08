@@ -73,12 +73,24 @@
      one shared var every modal that must clear the bottom bar anchors its `bottom` inset to,
      rather than each guessing its own height: bar height + a small breathing gap, so a future
      change to `--bottom-h` propagates to every consumer automatically. Consumed by
-     `hud/build/buildLayout.ts`'s `BUILDING_PLACEMENT`/`RESOURCE_BUILD_PLACEMENT` (as an explicit
-     `bottom` placement field) and by this file's own `--modal-h` below (the STANDALONE resource
-     modal, which has no `placement` override at all). Deliberately NOT applied to
-     `STAGING_PLACEMENT` — Stream D leaves the Parking/Staging modal's height and drag band
-     untouched; Stream J (doc 12 §2.2) re-tiles it deliberately, later. */
-  --hud-safe-bottom: calc(var(--bottom-h) + 8px);
+     `hud/build/buildLayout.ts`'s `BUILDING_PLACEMENT`/`RESOURCE_BUILD_PLACEMENT`/
+     `INVENTORY_PLACEMENT` (as an explicit `bottom` placement field), by this file's own
+     `--modal-h` below (the STANDALONE resource modal, which has no `placement` override at all),
+     and by `live/hud/CommandsArea.css`. Deliberately NOT applied to `STAGING_PLACEMENT` — Stream D
+     leaves the Parking/Staging modal's height and drag band untouched; Stream J (doc 12 §2.2)
+     re-tiles it deliberately, later.
+
+     Iteration 13, M1 (docs/agents/tasks/iteration13/02-platform-foundations.md §1.3, hazard H10):
+     `+ var(--safe-bottom)` is part of the SAME propagation contract as `--bottom-h` above — this
+     is the ONE line every bar-clearing surface anchors to, specifically so a future safe-area
+     change (like this one) reaches all four consumers named above for free, instead of each
+     needing its own fix. Without this term every one of them cleared the bar but sat under a
+     notched iPhone's home-indicator inset. This does NOT double-count against `TopBar`/
+     `LeftRail`/`PlayBoundary` (`hud/top/TopBar.css`, `hud/left/LeftRail.css`,
+     `hud/PlayBoundary.css`, M6) — none of those three reads `--hud-safe-bottom`/`--hud-safe-top`
+     at all; they add `--safe-top`/`--safe-bottom` directly to `--topbar-h`/`--rail-w`/`--bottom-h`
+     themselves, independently of this token. */
+  --hud-safe-bottom: calc(var(--bottom-h) + var(--safe-bottom) + 8px);
 
   /* --- bar-aware modal TOP edge (Iteration 7, Stream B, doc 03 §8) --- the top-edge counterpart
      of `--hud-safe-bottom` above, same shape: `TopBar`'s own height token + a small breathing gap,
@@ -90,9 +102,16 @@
      (`clamp(40px, 6vh, 56px)` — at common viewport heights `2.5vh` sits inside that band, directly
      under the centred phase-strip pill). There is no pre-existing top-bar-safe var to reuse
      verbatim; the reusable THING is the *technique* (anchor to the bar's own height token, not a
-     literal), applied here fresh. `hud/setup/SetupStaging.tsx`'s placement anchors its `top` to
-     this var — see that component's header for the citation/drift note in full. */
-  --hud-safe-top: calc(var(--topbar-h) + 8px);
+     literal), applied here fresh. Consumed by `hud/setup/SetupStaging.tsx`,
+     `hud/event/EventCardStaging.tsx`, `hud/event/EventCardTray.css` and
+     `hud/event/CommonPlayArea.css` — see each one's own header for the citation/drift note.
+
+     Iteration 13, M1 (doc 02 §1.3, hazard H10): `+ var(--safe-top)` joins the same propagation
+     contract `--hud-safe-bottom` describes above — one line, all four consumers named above get
+     the notch clearance for free. No double-count against `TopBar`/`LeftRail` (M6): neither reads
+     `--hud-safe-top`; both add `--safe-top` directly to their own `--topbar-h`/`--rail-w` geometry
+     instead. */
+  --hud-safe-top: calc(var(--topbar-h) + var(--safe-top) + 8px);
 
   /* --- playfield card sizes (Iteration 2, docs .../iteration2/03-cards-and-hand.md §1)
      --- documentation/consistency mirror of src/hud/common/cardSizes.ts, which is the

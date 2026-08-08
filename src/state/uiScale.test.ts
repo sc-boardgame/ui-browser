@@ -177,6 +177,42 @@ describe('vh/dvh discipline — hazard H6, doc 02 §1.2', () => {
   })
 })
 
+describe('--hud-safe-* propagation — hazard H10, doc 02 §1.3', () => {
+  // A previous pass omitted the `--safe-*` term from both tokens: `--hud-safe-bottom`/
+  // `--hud-safe-top` cleared the bar height but not the notch/home-indicator inset, on every one
+  // of their downstream consumers (BUILDING_PLACEMENT, RESOURCE_BUILD_PLACEMENT,
+  // INVENTORY_PLACEMENT, --modal-h, CommandsArea, SetupStaging, EventCardStaging, EventCardTray,
+  // CommonPlayArea) at once — invisible to every other test, since jsdom resolves `env()` to its
+  // `0px` fallback either way. Pinned exactly, not just "contains dvh"-style, because the ORDER of
+  // terms is part of the doc's own specified expression.
+  const css = readFileSync(resolve(REPO_ROOT, 'src/index.css'), 'utf8')
+
+  it('--hud-safe-bottom is bar height + the bottom safe-area inset + the breathing gap', () => {
+    const decl = css.match(/--hud-safe-bottom:\s*calc\([^;]+\);/)?.[0] ?? ''
+    expect(decl).toBe('--hud-safe-bottom: calc(var(--bottom-h) + var(--safe-bottom) + 8px);')
+  })
+
+  it('--hud-safe-top is bar height + the top safe-area inset + the breathing gap', () => {
+    const decl = css.match(/--hud-safe-top:\s*calc\([^;]+\);/)?.[0] ?? ''
+    expect(decl).toBe('--hud-safe-top: calc(var(--topbar-h) + var(--safe-top) + 8px);')
+  })
+
+  // The wider net doc 02 §1.3 asks for (04-milestones.md §5, H10): scoping the earlier check to
+  // `#app-root` alone missed this. Any FUTURE `--hud-safe-*` token declared in `:root` that omits
+  // its axis's `--safe-*` inset term fails here, whether or not anyone remembers to add a
+  // dedicated pin for it by name.
+  it('every --hud-safe-* token declared in :root carries a --safe-* inset term', () => {
+    const rootBlock = css.slice(css.indexOf(':root {'), css.indexOf('\n}\n', css.indexOf(':root {')))
+    const hudSafeDecls = rootBlock.match(/--hud-safe-[\w-]+:\s*calc\([^;]+\);/g) ?? []
+    expect(hudSafeDecls.length).toBeGreaterThanOrEqual(2) // at least --hud-safe-top/--hud-safe-bottom
+    for (const decl of hudSafeDecls) {
+      expect(decl, `${decl} is missing its --safe-* inset term`).toMatch(
+        /var\(--safe-(top|bottom|left|right)\)/,
+      )
+    }
+  })
+})
+
 // Needed because this suite mutates the DOM (dispatches `resize`) AFTER the initial mount and
 // expects the resulting effect-driven timer work to be flushed inside `act()`'s scope — same fix,
 // same citation, as `live/liveReact.test.tsx`'s own header comment.
