@@ -306,8 +306,12 @@ there's no shared roster identity between the two apps in Phase 2).
 indicator, mirroring the terminal's `tui/screens.ts` mapping (a Node-only file, so this is a
 from-scratch pure re-derivation, not a shared import).
 
-New `:root` CSS custom properties in `src/index.css`: `--console-panel-w` (`min(480px, 34vw)`),
-`--console-panel-h` (`min(70vh, 620px)`), `--console-font` (a `ui-monospace` stack), and
+New `:root` CSS custom properties in `src/index.css`: `--console-panel-w`, `--console-panel-h`
+(both as they stood in Phase 2: `min(480px, 34vw)` and `min(70vh, 620px)` — **both have since been
+corrected twice**, by iteration 13's M10 fit pass and again by the live-device fix that followed it;
+read `src/index.css` for the current expressions and `docs/design/ui-design/07-design-tokens.md` for
+the reasoning, and do not treat the two literals in this sentence as current),
+`--console-font` (a `ui-monospace` stack), and
 `--console-tabbar-h` (`26px`) — following the repo's "central constants over magic numbers"
 convention (§ frozen contracts, `ui-design.md`).
 

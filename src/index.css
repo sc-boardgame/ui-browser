@@ -223,17 +223,66 @@
   /* Iteration 13, M10 (docs/agents/tasks/iteration13/03-scaling-and-fit.md §6.1): `min(fixed,
      proportional)` is a DESKTOP cap only — on a 393px phone the proportional term (34vw = 134px)
      is the smaller one, so the "cap" silently becomes a floor-less shrink (133px, unusable). The
-     desktop cap (480px) is preserved exactly — both are unscaled fixed px, so at `--ui-scale: 1`
-     (>=1280x720, hazard H8) this resolves byte-identical to the old value at every desktop
-     viewport, 480px @1920 and 435px @1280 — while `max(320px, 34vw)` gives the phone a real
-     content floor and the trailing `92vw` keeps the whole thing from ever exceeding the viewport.
-     Pinned by `modalWidths.test.ts`. */
+     desktop cap (480px) is preserved exactly, so at `--ui-scale: 1` (>=1280x720, hazard H8) this
+     resolves byte-identical to the old value at every desktop viewport, 480px @1920 and 435.2px
+     @1280 — while the content floor gives the phone a real minimum and the trailing `92vw` keeps
+     the whole thing from ever exceeding the viewport. Pinned by `modalWidths.test.ts`.
+
+     ⚠️ [live device defect follow-up, maintainer ruling] This floor is BARE px, DELIBERATELY, and
+     is the one fixed-px geometry term in this file that must NOT be multiplied by `--ui-scale` —
+     unlike `--modal-w`'s floor 50 lines above (`calc(258px * var(--ui-scale))`) and unlike
+     `--console-panel-h`'s floor just below, both of which do scale. Doc 03 §2.4's rule ("every
+     FIXED px term is scaled") assumes the surface's CONTENTS scale with it; the resource modal's
+     do (card widths via `scaledPx`, `--space-*`), the console panel's DO NOT — every font in
+     `console/**` is a fixed 10/11/12px, the close button is 20px, `--console-tabbar-h` is 26px.
+     Scaling this floor was tried and reverted: at `--ui-scale: 0.5` it gives a 160px panel on a
+     393px phone, and the tab bar alone needs ~208px of min-content (Log 43.6 + Actions 72.4 +
+     Overview 79.6 + gaps/padding), so shrinking the FRAME only clips the CHROME harder. The real
+     fix for a phone-sized panel is that its clipping chrome scrolls — `.console-connect` and
+     `.console-tabbar` now do (see ConnectBar.css/ConsolePanel.css) — not that the frame shrinks
+     below its content minimum. The trailing `92vw` is what protects a narrow device: at 320px
+     wide it binds at 294.4px, floor or no floor, so there is no horizontal overflow there and
+     never was. Pinned, with that reasoning, by `modalWidths.test.ts`. */
   --console-panel-w: min(480px, max(320px, 34vw), 92vw);
   /* Same inversion, same fix, on the vertical axis — `88dvh` (not `88vh`) for the reason `#app-root`
      already documents (doc 02 §1.2, hazard H6): a MAX bound on a floating panel's height isn't a
      mid-drag reprojection surface, so `dvh` here is safe (unlike `--bottom-h`/`--topbar-h`, which
-     stay `vh`). */
-  --console-panel-h: min(620px, max(280px, 70vh), 88dvh);
+     stay `vh`).
+
+     [live device defect: "the console is not scrollable and not fully displayed (overflow outside
+     of the screen) on mobile"] TWO things were wrong on this axis, and unlike the width above,
+     both let the panel leave the screen.
+
+     1. The `280px` floor was bare px. Here that floor is a MINIMUM HEIGHT, not a content-width
+        minimum — nothing about the console's fixed-px chrome requires 280px of *height* — so it
+        scales, like `--modal-w`'s floor and unlike `--console-panel-w`'s above. At 740x360
+        (Android landscape) the unscaled floor won the `max()` (280 > 70vh = 252) and put the
+        panel's bottom edge at 305.6px against a bottom bar whose top edge is at 300px: 5.6px of
+        the panel underneath the bar, unreachable, since `#app-root` is `overflow: hidden` by
+        design. Scaled, the floor is 140px there and `70vh` wins the `max()` at 252px.
+     2. The remaining three terms are all PROPORTIONS of the viewport — `70vh` is a proportion of
+        the LARGE viewport at that — so none of them knew the bottom bar existed. With a browser
+        address bar showing (`dvh` ~ 0.86 x `vh` on Chrome Android) the panel still crossed the
+        bar: by 13.6px at 360x740 and 28px at 740x360, in PORTRAIT as well as landscape. That is
+        what a real phone shows and a `dvh == vh` calculation never does. The fourth term is the
+        fix, and it is the same shape `--modal-h` below already uses: a FILL from the panel's own
+        top edge (`--topbar-h + --safe-top + --hud-gap`, exactly what `.console-panel` declares as
+        its `top`) down to the bar-clearance line every bar-aware surface in this file anchors to
+        (`--hud-safe-bottom`, which carries `--safe-bottom` for free). It takes `dvh`, not `vh`,
+        for the reason `#app-root` documents — a fill to the true edge is precisely the `dvh` case.
+        With it, the panel's bottom edge clears the bar by >=8px BY CONSTRUCTION at every viewport,
+        address bar or not, rather than by arithmetic that has to be re-checked per device.
+
+     Desktop is untouched (hazard H8): `calc(280px * 1)` IS `280px`, and the new term resolves to
+     540.8px @1280x720 and 829.8px @1920x1080 — both far above the 504/620 the other terms already
+     select, so it cannot bind there. `modalWidths.test.ts` asserts that non-binding directly, not
+     just the resulting numbers, and pins both panel edges at six viewports in both `dvh` models. */
+  --console-panel-h: min(
+    620px,
+    max(calc(280px * var(--ui-scale)), 70vh),
+    88dvh,
+    calc(100dvh - var(--topbar-h) - var(--safe-top) - var(--hud-gap) - var(--hud-safe-bottom))
+  );
   --console-font: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 
   /* --- console panel tab bar (hookup Phase 2, Stream C follow-up: "revised information
@@ -275,10 +324,31 @@ body {
   position: relative;
   overflow: hidden;
   /* Iteration 13, M1 (doc 02 §1.4/§3): the app owns every gesture at the root — pan, pinch,
-     twist, drag all route through Pointer Events, never the browser's own scroll/zoom. Every
-     descendant that DOES scroll (LeftRail, modal content, the console log, …) re-declares its
-     own `touch-action` (M3) — `none` here does not cascade a working scroll away from them, it
-     only stops the BROWSER claiming an ungoverned gesture as one. */
+     twist, drag all route through Pointer Events, never the browser's own scroll/zoom.
+
+     ⚠️ CORRECTION (maintainer ruling, after the merged build was tested on a phone). Doc 02 §3
+     and hazard H2 stated that this declaration "kills scrolling in every descendant unless each
+     scroll container re-declares its own". **That is false, and no scroll container in this app
+     was ever broken by it.** Per CSS Touch Action / Pointer Events, "a direct manipulation
+     interaction for panning is supported if it conforms to the `touch-action` property of each
+     element between the hit tested element and **its nearest inclusive ancestor that is a scroll
+     container**" — the intersection STOPS at the scroller, so a real scroll container
+     (`overflow: auto`/`scroll`) re-enables panning underneath this `none` on its own. Both engines
+     implement exactly that: Blink re-enables the pan bits at any element that scrolls overflow
+     (`style_adjuster.cc`, `AdjustTouchActionForElement`: "Since panning is implemented by the
+     scroller it is re-enabled for scrolling elements"), and WebKit resets the used value at any
+     element with scrollable overflow (`StyleAdjuster.cpp`, `computeUsedTouchAction`, which quotes
+     the same spec sentence). ZOOMING is the case that really does intersect all the way to the
+     document element — which is what this declaration is genuinely for: it is the only thing
+     suppressing pinch- and double-tap-zoom over the HUD's DOM chrome, since iOS Safari ignores
+     `user-scalable=no` (index.html). Do not remove it.
+
+     What a scroll container must therefore actually do — the rule that replaces the wrong one —
+     is declare a `touch-action` that permits ONLY axes its own `overflow` really scrolls: Blink
+     re-enables `pan-x`/`pan-y` per axis, so `pan-x` on a Y-only scroller intersects to nothing and
+     IS dead. `src/hud/common/dnd/touchAction.test.ts` pins that axis agreement for all eighteen
+     containers; declaring fewer axes than you scroll (LeftRail's `pan-y`) is deliberate policy and
+     stays allowed. */
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
   /* No iOS long-press callout (copy/save-image menu) over the map or a card. */
@@ -298,9 +368,16 @@ canvas {
 }
 
 /* Iteration 13, M3 (doc 02 §3's policy table): the map canvas owns pan/pinch/twist — the browser
-   must never claim the gesture as a page scroll/zoom first. `#app-root`'s own `touch-action: none`
-   (above) already covers this by ancestor intersection, but the policy table names this selector
-   explicitly and M3's own done-when #1 requires it to *resolve* `none`, not merely inherit it. */
+   must never claim the gesture as a page scroll/zoom first.
+
+   [corrected alongside `#app-root`'s block above] This rule used to say `#app-root`'s own `none`
+   "already covers this by ancestor intersection" — which was the OPPOSITE of what that block then
+   claimed about scroll containers, from the same premise. Neither statement was right. The canvas
+   is not a scroll container, so it inherits the root's `none` for panning AND for zooming, and
+   this declaration is a belt-and-braces restatement rather than the thing doing the work; it stays
+   because the policy table names the selector and M3's done-when #1 requires it to *resolve*
+   `none`, and because the canvas must keep owning the gesture if the root declaration is ever
+   scoped down. */
 .map-viewport canvas {
   touch-action: none;
 }

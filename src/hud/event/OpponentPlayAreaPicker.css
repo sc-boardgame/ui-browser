@@ -18,8 +18,12 @@
   max-width: 90vw;
   max-height: 80vh;
   overflow-y: auto;
-  /* Iteration 13, M3 (doc 02 §3, hazard H2): an `overflow-y: auto` box under `#app-root`'s
-     `touch-action: none` — the general "any overflow:auto box" row of the policy table. */
+  /* Iteration 13, M3 (doc 02 §3): the general "any overflow:auto box" row of the policy table.
+     ⚠️ Corrected after a phone test (maintainer ruling — full statement in `src/index.css`'s
+     `#app-root` block): this is not rescuing a scroll that `#app-root`'s `touch-action: none`
+     would otherwise kill — the intersection stops at the nearest scroll container, so this box
+     scrolls either way. It pins the gesture to the single axis the picker scrolls, which is the
+     invariant `hud/common/dnd/touchAction.test.ts` now asserts. */
   touch-action: pan-y;
   pointer-events: auto;
   z-index: var(--z-hud);

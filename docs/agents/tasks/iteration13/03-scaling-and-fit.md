@@ -352,8 +352,8 @@ min( <desktop cap> , max( <content minimum> , <proportional> ) , 92vw )
 
 | Token | Today | Becomes | @1920 | @1280 | @393 |
 |---|---|---|---|---|---|
-| `--console-panel-w` | `min(480px, 34vw)` | `min(480px, max(320px, 34vw), 92vw)` | 480 ✓ | 435 ✓ | 320 |
-| `--console-panel-h` | `min(70vh, 620px)` | `min(620px, max(280px, 70vh), 88dvh)` | 620 ✓ | 504 ✓ | 596 |
+| `--console-panel-w` | `min(480px, 34vw)` | `min(480px, max(320px, 34vw), 92vw)` — floor bare **on purpose**, see below | 480 ✓ | 435 ✓ | 320 |
+| `--console-panel-h` | `min(70vh, 620px)` | `min(620px, max(calc(280px * var(--ui-scale)), 70vh), 88dvh, calc(100dvh - --topbar-h - --safe-top - --hud-gap - --hud-safe-bottom))` | 620 ✓ | 504 ✓ | 596 |
 | ConfirmModal width | `min(440px, 34vw)` | `min(440px, max(300px, 34vw), 92vw)` | 440 ✓ | 435 ✓ | 300 |
 | `--modal-w` | `25vw` | `min(92vw, max(calc(258px * var(--ui-scale)), 25vw))` | 480 ✓ | 320 ✓ | **129** |
 
@@ -371,6 +371,49 @@ unchanged**, which is what makes this a fit fix rather than a restyle. Pinned by
 > implemented the formula as written and pinned **129**; the table is corrected here to match the
 > arithmetic rather than the implementation being bent to match the table. The other three rows
 > were re-checked and are correct as tabulated at all three viewports.
+
+> **Correction, made after the merged build was tested on a real phone** ("the console is not
+> scrollable and not fully displayed (overflow outside of the screen) on mobile"). Three findings,
+> all in the `--console-panel-*` rows; the `--modal-w` and ConfirmModal rows above are unchanged and
+> still correct as tabulated.
+>
+> **(a) The height floor was bare px and it overflowed.** `280px` did not scale while `--modal-w`'s
+> floor did. At 740×360 the unscaled floor beat `70vh` (252px) and put the panel's bottom edge at
+> 305.6px against a bottom bar whose top edge is at 300px — 5.6px underneath it, unreachable, since
+> `#app-root` is `overflow: hidden` by design. That floor now scales.
+>
+> **(b) The real defect was that NO term knew the bottom bar existed.** All three terms were
+> proportions of the viewport, and `70vh` is a proportion of the *large* viewport at that. With a
+> browser address bar showing (`dvh` ≈ 0.86 × `vh` on Chrome Android — the state a phone is
+> essentially always in) the panel went through the bar by **48.45px** at 740×360 and **13.6px** at
+> 360×740 *portrait*, neither of which any `dvh == vh` calculation in this plan could ever have
+> shown. The fourth `min()` term is the fix, in the shape `--modal-h` already used: a fill from the
+> panel's own top edge down to `--hud-safe-bottom`. The panel now clears the bar by ≥8px **by
+> construction** at every viewport in both `dvh` models, rather than by arithmetic re-checked per
+> device. It is inert on desktop (540.8px @1280×720, 829.8px @1920×1080 — both above the 504/620 the
+> other terms already select), and `modalWidths.test.ts` asserts that non-binding directly.
+>
+> **(c) The WIDTH floor must NOT scale — the symmetry argument is wrong here.** It was scaled during
+> this fix pass (giving `@393` = 160) and **reverted by maintainer ruling**. §2.4's rule assumes the
+> surface's contents scale with the frame; the console's do not — every font in `console/**` is a
+> fixed 10/11/12px and `--console-tabbar-h` is `26px` — so shrinking the frame only clips the chrome
+> harder: the tab bar alone needs ~208px of min-content, so a 160px panel cuts the Overview tab off
+> entirely. The floor stays `320px` and `92vw` protects a narrow device. The right fix for chrome
+> that does not fit is §3's own step 2 — **make it scroll**: `.console-connect` and `.console-tabbar`
+> now carry `overflow-x: auto` + `touch-action: pan-x`, which is what actually answers the "not
+> scrollable" half of the report. Three floors, three different correct answers; the deciding
+> question is "do this surface's contents scale, or do they clip?", never "does it look like the
+> token next to it?".
+>
+> One row of the device report did **not** reproduce: a 320px-wide device was said to overflow
+> horizontally, but `92vw` already caps the width at 294.4px there, floor or no floor.
+>
+> Also fixed alongside, same defect class, different axis: `.console-panel` and `.console-toggle`
+> read no `--safe-*` inset at all, though both are edge-anchored and `TopBar` adds `--safe-top` to
+> its own height (M6). On a notched phone the panel's header opened *underneath* the 87px top bar,
+> and in landscape the toggle that opens the console sat inside the `--safe-right` cutout. Both are
+> wired into M1's propagation contract now; the height's fourth term subtracts the same `--safe-top`
+> the `top` adds, so the two are one contract and move together.
 
 ### 6.2 The remaining surfaces
 

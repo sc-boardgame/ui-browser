@@ -14,9 +14,15 @@
   height: calc(100dvh - var(--topbar-h) - var(--safe-top) - var(--bottom-h) - var(--safe-bottom));
   pointer-events: auto;
   overflow-y: auto;
-  /* Iteration 13, M3 (doc 02 §3, hazard H2): `#app-root`'s `touch-action: none` kills scrolling in
-     every descendant unless it re-declares its own — this is the one that keeps a finger-drag
-     scrolling the opponent-overview cards vertically. */
+  /* Iteration 13, M3 (doc 02 §3) — ⚠️ corrected after the merged build was tested on a phone
+     (maintainer ruling; see the `#app-root` block in `src/index.css` for the full statement and
+     the engine citations). This does NOT exist because `#app-root`'s `touch-action: none` "kills
+     scrolling in every descendant": the touch-action intersection stops at the nearest scroll
+     container, so this `overflow-y: auto` box re-enables its own panning underneath that `none`
+     with or without this line. What the declaration does is NARROW the gesture to the one axis the
+     rail actually scrolls — a deliberate policy choice (no horizontal rubber-banding of a vertical
+     list), and the reason the invariant that matters is "permit only axes your `overflow` really
+     scrolls", pinned in `hud/common/dnd/touchAction.test.ts`. */
   touch-action: pan-y;
   display: flex;
   flex-direction: column;
