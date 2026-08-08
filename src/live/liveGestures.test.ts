@@ -5632,3 +5632,81 @@ describe('submitEventCardOption (iteration 11 M3) — the event-card console byp
     ).resolves.toBeUndefined()
   })
 })
+
+// ── Iteration 12, M7 — Surprise Assault: RelocateUnitsChoice (doc
+//    `.../iteration12/04-milestones.md` §2 Wave 3, `07-implementation-seams.md` §§1-3) ────────────
+// APPEND-ONLY section — nothing above this line is touched. Unlike M2/M3's click-driven gestures
+// (their own dedicated `.eventCardTargeting.test.tsx` files, exercising a REAL `pointerdown`+
+// `click` per H1), this milestone adds no new DOM surface at all: the drag already reaches
+// `submitUnitDrop` through `AreaMarkers.tsx`'s existing, untouched `onDrop`, so there is no new
+// click/pointerdown surface for H1's rule to apply to. This exercises the matcher and the shared
+// resolver directly, the same level `submitGrantedUnitPlacement`'s own tests (iteration 11 M7) do.
+
+describe('submitUnitDrop — RelocateUnitsChoice (Iteration 12, M7 — Surprise Assault)', () => {
+  const twoMemberGroup = { kind: 'unitGroup', id: 'ug-tarsonis-a0-p1' }
+
+  /** One legal `PlayEventCard` offering to relocate `units` to `(planet, areaIndex)`. */
+  const relocate = (units: UnitId[], planet: string, areaIndex: number) =>
+    cmd({
+      '@type': 'PlayEventCard',
+      player: 'p1',
+      cards: [7],
+      resolutions: [{ key: 7, value: { '@kind': 'RelocateUnitsChoice', units, planet, areaIndex } }],
+    })
+
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
+    useLiveStore.getState().clear()
+    setLiveSession(null)
+    useLiveStore.getState().setProjection(
+      {} as unknown as WirePlayerView,
+      index({ unitsByGroup: new Map([['ug-tarsonis-a0-p1', [u('marine', 0), u('marine', 1)]]]) }),
+    )
+  })
+
+  it("drag ≤2 units onto the offered destination area — the composed command reaches the console's Confirm mailbox", () => {
+    // The server offered a relocation naming marine 0 only; the drag names the WHOLE two-unit
+    // group sitting at that spot, and `matchRelocateUnitsDrop` rewrites `units` wholesale to it.
+    const offered = relocate([u('marine', 0)], 'tarsonis', 1)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    submitUnitDrop(twoMemberGroup, 'tarsonis', 1)
+
+    // `PlayEventCard` carries `editable: ['eventCardResolution']`, so a lone resolved candidate
+    // reaches `submitAndReport`'s existing `commandTypeNeedsConfirm` branch — the console's own,
+    // already-shipped `ResolutionEditor`/Confirm control finishes the submit from here, exactly
+    // like an ordinary editable BuildUnit reaching the mailbox.
+    expect(commandTypeNeedsConfirm('PlayEventCard')).toBe(true)
+    const pending = useConsoleStore.getState().pendingConfirm as unknown as {
+      '@type': string
+      resolutions: { key: number; value: { units: UnitId[] } }[]
+    } | null
+    expect(pending).not.toBeNull()
+    expect(pending?.['@type']).toBe('PlayEventCard')
+    // The dragged ≤2 units, not the server's own offered subset — the composed-submit rewrite.
+    expect(pending?.resolutions[0]?.value.units).toEqual([u('marine', 0), u('marine', 1)])
+    expect(useChooserStore.getState().request).toBeNull() // exactly one candidate — no chooser
+  })
+
+  it('liveAcceptsUnitDrop agrees with the drop — the same matcher list drives the hover highlight (hookup guide §5.2)', () => {
+    const offered = relocate([u('marine', 0)], 'tarsonis', 1)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    expect(liveAcceptsUnitDrop(twoMemberGroup, 'tarsonis', 1)).toBe(true)
+    expect(liveAcceptsUnitDrop(twoMemberGroup, 'tarsonis', 2)).toBe(false)
+    expect(unitDropCandidates(twoMemberGroup, 'tarsonis', 1)).toHaveLength(1)
+  })
+
+  it('is disjoint from Move at the resolver level too — offering both yields the chooser, never a merge', () => {
+    const move = cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })
+    const offered = relocate([u('marine', 0)], 'tarsonis', 1)
+    useLiveStore.getState().setLegal([move, offered], 1, 'p1')
+
+    submitUnitDrop(twoMemberGroup, 'tarsonis', 1)
+
+    const request = useChooserStore.getState().request
+    expect(request?.candidates).toHaveLength(2)
+    expect(request?.candidates.map((c) => c['@type']).sort()).toEqual(['MoveUnit', 'PlayEventCard'])
+  })
+})

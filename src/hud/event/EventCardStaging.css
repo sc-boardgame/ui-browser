@@ -78,3 +78,33 @@
   line-height: 1.25;
   color: #e8edf2;
 }
+
+/* [Iteration 12, M9] The transport tile's "N/count picked" progress line — Invasion Preparation's
+   two-route case only. Mirrors `hud/setup/SetupStaging.css`'s own `.setup-staging__tile-status`. */
+.event-card-staging__tile-status {
+  font-size: 9px;
+  color: #7b8394;
+  text-align: center;
+}
+
+/* [Iteration 12, M9] The compose-then-confirm control, one design over from `EventCardOptionsRow
+   .css`'s own `.event-card-options__confirm` (kept as a second, small copy rather than a shared
+   import: this surface is `hud/**`, that one is `live/hud/**`, and neither may reach across into
+   the other's stylesheet). */
+.event-card-staging__confirm {
+  align-self: flex-start;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: #e8edf2;
+  background: rgba(58, 208, 176, 0.14);
+  border: 1px solid rgba(58, 208, 176, 0.4);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.event-card-staging__confirm:disabled {
+  color: #7b8394;
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.12);
+  cursor: not-allowed;
+}

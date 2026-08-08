@@ -34,6 +34,7 @@ import type {
 import { cardId, planetId, playerId, unitDefId } from '../../engine/types'
 import type {
   BuildingLevels,
+  CardId,
   Direction,
   LocalPlayerState,
   OrderSlot,
@@ -394,11 +395,17 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     if (!manifest) continue
 
     const catalogPlanet = catalog.planet(engineId)
+    // [Iteration 12, R-C] `depletion` straight off the SAME `planetsById` map the resourceCards
+    // loop (`projectLocalPlayer`) already reads for the OWNER-SCOPED `depletionState` — this read
+    // is unscoped, a global board fact for every viewer, never guessed to `'NONE'` when the wire
+    // array has no cell for this index (`?.[index]`, not `?? []` + index, so a short/absent array
+    // yields `undefined`, not a false `'NONE'`).
     const areas: PlanetArea[] = Array.from({ length: manifest.areaCount }, (_, index) => ({
       id: `${uiId}-area-${index}`,
       index,
       capacity: catalogPlanet?.unitLimitPerArea[index] ?? DEFAULT_AREA_CAPACITY,
       unitCategory: 'all', // the engine has no per-area category restriction (doc 01 §1.3)
+      depletion: planetsById.get(engineId)?.depletion?.[index],
     }))
 
     // Orders: redacted, bottom→top. A still-FACE-DOWN order's type is hidden from EVERYONE
@@ -526,6 +533,32 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     transportIdByUiMarker.set(uiMarkerId, t.id)
   }
 
+  // ── in-play event cards, PER PLAYER (Iteration 12, M5, R-A, doc
+  // `.../iteration12/03-new-surfaces.md` §1.2) — one pass over `state.eventCards`, accumulated into
+  // a `Map<PlayerId, CardId[]>` BEFORE the `players` loop below, so that loop does a plain lookup
+  // rather than a second traversal per player — the same "populate the reverse lookup in the same
+  // push" discipline `resourceCardIdByUiId` follows, one level up (built once, read many).
+  //
+  // An ALLOWLIST, deliberately, and it is the WHOLE safety argument (`PlayerSummary
+  // .eventCardsInPlay`'s own doc comment): `loc['@kind'] === 'InPlayArea'`, nothing else.
+  // `InPlayArea` is PUBLIC — `PlayerView.withoutHiddenEventCards` never hides it, for any viewer —
+  // so, unlike `projectLocalPlayer`'s OWN `eventCardsInPlay` a few hundred lines below (which
+  // filters to `wire.player` alone, for the bottom-bar strip), this one is safe to populate for
+  // EVERY seat. It is NOT safe to relax the `@kind` check by one character: `Revealed(p)`/
+  // `DrawnForImmediateExecution(p)` are hidden from non-owners and `DrawnUnread(p)` is hidden from
+  // EVERYONE including its owner, and all three carry the identical `player` field `InPlayArea`
+  // does — the six-location redaction fixture in `projectView.test.ts` is built to catch exactly
+  // that one-character mistake.
+  const eventCardsInPlayByPlayer = new Map<string, CardId[]>()
+  for (const entry of state.eventCards) {
+    const c = entry.value
+    if (c.location['@kind'] !== 'InPlayArea') continue
+    const owner = c.location.player
+    const list = eventCardsInPlayByPlayer.get(owner) ?? []
+    list.push(cardId(uiEventCardId(c.id)))
+    eventCardsInPlayByPlayer.set(owner, list)
+  }
+
   // ── players, ordered by turn order ───────────────────────────────────────────
   const activeId = activePlayerOf(wire)
   const players: PlayerSummary[] = state.flow.turnOrder.map((pid, i) => {
@@ -540,6 +573,7 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       conquestPoints: p?.conquestPoints ?? 0,
       isActive: pid === activeId,
       heroArt: faction ? (HERO_ART_BY_FACTION[faction] ?? '') : '',
+      eventCardsInPlay: eventCardsInPlayByPlayer.get(pid) ?? [],
     }
   })
 
@@ -793,8 +827,8 @@ function projectLocalPlayer(
     .filter((u) => u.race === myRace)
     .map((u) => unitDefId(u.id))
 
-  // ── event cards in play: location InPlayArea(me) or InCommonPlayArea, namespaced ids. (Own
-  // Revealed cards surface through `eventCardsInHand` below, iteration 11 — not this strip.)
+  // ── event cards in play: location InPlayArea(me) ONLY, namespaced ids. (Own Revealed cards
+  // surface through `eventCardsInHand` below, iteration 11 — not this strip.)
   //
   // An ALLOWLIST, deliberately, so a new `EventCardLocation` is excluded until someone decides
   // otherwise rather than leaking in. `DrawnForImmediateExecution` (rulesEngine cf028d6 —
@@ -802,15 +836,25 @@ function projectLocalPlayer(
   // out on purpose: it is not IN PLAY, it is mid-resolution, and the only thing that can be done
   // with it is `pendingEventCardResolution`/`ResolveDrawnEventCard` below — the same reason
   // `Revealed` is out.
+  //
+  // [Iteration 12, M6, R-B, H8] `InCommonPlayArea` used to be allowed in here too (merged
+  // alongside the viewer's own `InPlayArea` cards, nothing to tell them apart). REMOVED, on
+  // purpose, in the SAME commit that adds `eventCardsInCommonPlay` below — leaving it in both
+  // would draw every common card twice (the bottom-bar strip AND the new top-left corner). See
+  // `LocalPlayerState.eventCardsInPlay`'s own doc comment.
   const eventCardsInPlay = state.eventCards
     .map((e) => e.value)
-    .filter((c) => {
-      const loc = c.location
-      return (
-        (loc['@kind'] === 'InPlayArea' && loc.player === wire.player) ||
-        loc['@kind'] === 'InCommonPlayArea'
-      )
-    })
+    .filter((c) => c.location['@kind'] === 'InPlayArea' && c.location.player === wire.player)
+    .map((c) => cardId(uiEventCardId(c.id)))
+
+  // ── event cards in the common play area: location InCommonPlayArea, namespaced ids.
+  // [Iteration 12, M6, R-B] `InCommonPlayArea` is ownerless and PUBLIC to every viewer — no
+  // `loc.player` check exists for this `@kind` and none is needed, unlike `eventCardsInPlay`
+  // above. Split out of that field's allowlist in this same commit (H8) so each card renders in
+  // exactly one place: `hud/event/CommonPlayArea.tsx`, top-left, display only.
+  const eventCardsInCommonPlay = state.eventCards
+    .map((e) => e.value)
+    .filter((c) => c.location['@kind'] === 'InCommonPlayArea')
     .map((c) => cardId(uiEventCardId(c.id)))
 
   // ── event cards in hand: location Revealed(me) only, namespaced ids. [Iteration 11]
@@ -887,6 +931,7 @@ function projectLocalPlayer(
     resourceCards,
     hand: (me?.hand ?? []).map((c) => cardId(c)), // own hand full; others' zeroed server-side
     eventCardsInPlay,
+    eventCardsInCommonPlay,
     eventCardsInHand,
     pendingEventCardResolution,
     playAreaTechnologies,

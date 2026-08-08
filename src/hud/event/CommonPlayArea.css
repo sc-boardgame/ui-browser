@@ -1,0 +1,18 @@
+/**
+ * CommonPlayArea — pinned to the top-left of the viewport, below the TopBar (R-B: "in the top
+ * left corner of the map"). `.hud-overlay` (index.css) sets `pointer-events: none` on the whole
+ * overlay root, so this re-enables it on itself — the same convention every other HUD panel in
+ * this file tree uses (see HudOverlay.tsx's header). `--hud-safe-top` is the shared "just below
+ * the TopBar" token (index.css); the event-card tray's own toggle anchors to the SAME token,
+ * centred horizontally, so the two never collide at any width the tray's row is allowed to reach.
+ */
+.common-play-area {
+  position: fixed;
+  top: var(--hud-safe-top);
+  left: var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  pointer-events: auto;
+  z-index: var(--z-hud);
+}

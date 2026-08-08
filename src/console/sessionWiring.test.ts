@@ -47,6 +47,37 @@ interface Fakes {
   status: GameStatus
 }
 
+/**
+ * Every `GameSession` built by `makeFakes` in the current test, closed by the `afterEach` below.
+ *
+ * Root-cause note (flaky-test fix): `GameSession.scheduleTurnCheck` (ui-console's session.ts)
+ * debounces via a REAL `Promise.resolve().then(async () => { await new Promise(r =>
+ * setTimeout(r, 25)); ... this.callbacks.onTurnChange?.(...) })` — it is scheduled on every
+ * `onEvent`, independent of whether the calling test uses `vi.useFakeTimers()`. Several `it()`s
+ * here (the `onEvent` and "widened gate" describes) drive `onEvent` under REAL timers and only
+ * wait out a single macrotask (`flushMicrotasks`, 0ms) before asserting — nowhere near the 25ms
+ * the debounce needs. Vitest does NOT sandbox real timers per test within one file: that 25ms
+ * timer keeps ticking in the background and fires 25ms of real wall-clock time later, DURING
+ * whichever test happens to be running by then, invoking `wireSession`'s callbacks against the
+ * one module-level `useConsoleStore` shared by every test in this file — stomping its
+ * `currentPlayer`/`activeSeat`/`viewSeq` with a stale session's data. This only reproduces under
+ * full-suite CPU contention (irregular scheduling makes the 25ms window land mid-test more often)
+ * — never in isolation, where this file's own tests run back-to-back fast enough that the timer
+ * fires in the gap between tests rather than during one.
+ *
+ * The fix is resource hygiene, not a timing workaround: close every session after its test.
+ * `GameSession.close()` sets a `closed` flag that `scheduleTurnCheck`'s deferred continuation
+ * checks BEFORE touching `getStatus()`/the callbacks — so even a timer that is already in flight
+ * when `afterEach` runs becomes a no-op once it resumes, instead of reaching into the next test's
+ * store.
+ */
+const sessionsToClose: GameSession[] = []
+
+afterEach(() => {
+  for (const session of sessionsToClose) session.close()
+  sessionsToClose.length = 0
+})
+
 /** Mirrors ui-console/src/core/session/session.test.ts's makeFakes: a fake ServerClientLike +
  *  fake streamFactory, capturing the streamFactory's callbacks so the test can invoke them
  *  directly (synchronously) instead of waiting on a real SSE connection. */
@@ -82,6 +113,7 @@ function makeFakes(tokenToPlayer: Record<string, string>): Fakes {
       return { start: () => {}, stop: () => {}, state: 'live' as const, lastSeq: undefined }
     },
   })
+  sessionsToClose.push(state.session)
   return state
 }
 

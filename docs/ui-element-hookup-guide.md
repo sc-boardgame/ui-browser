@@ -650,13 +650,29 @@ preserve:
 
 `unitDropCandidates` is the single computation behind BOTH the hover-time legality highlight (A3 —
 `liveAcceptsUnitDrop` and the reactive `useUnitDropHighlight` hook in `liveReact.ts`) and the actual
-drop resolver (`submitUnitDrop`) — one function, so the highlight can never promise a destination
-the drop then refuses (doc 03 §3). `submitUnitDrop` branches only on candidate COUNT, staying
+drop resolver (`submitUnitDrop`) — **one function, so the highlight can never promise a destination
+the drop then refuses** (doc 03 §3). `submitUnitDrop` branches only on candidate COUNT, staying
 ignorant of which command type won: 0 is a miss (`reportUnitDropMiss`, A2's honest toast — never a
 silent snap-back), 1 goes to `submitAndReport` (which itself routes a payment-bearing command to
 the confirm mailbox and a `Retreat` to the in-HUD `RetreatPicker`, §1.6/§3.3), and >1 opens the
 shared chooser — `labelCommand`'s per-type prefix is what keeps "move here" and "retreat here"
 distinguishable rows instead of near-duplicates.
+
+**This rule recurs three more times in this codebase, and the fourth is worth naming because it is
+the one place the "highlight" isn't a ring at all.** `liveAcceptsSetupUnitDrop` (Setup's starting-
+forces placement) and `liveAcceptsGrantedUnitDrop` (iteration 11's granted-unit staging area) are
+the second and third instances — each a single presence-check function called from both a highlight
+hook and a drop/click handler, never two derivations of the same fact. The **fourth instance is
+iteration 12's event-card targeting layer** (`src/live/eventCardTargeting.ts`,
+`docs/design/ui-design/12-live-map.md` §12.12.4): `activeEventCardTargets()` and the one-line
+predicates built over it (`eventCardAcceptsAreaClick`, `eventCardAcceptsRouteClick`,
+`eventCardAcceptsInPlayCard`, …) are read by BOTH the ring/marker highlight on the map and the
+click handler that submits — including the one case that isn't a scene mesh at all,
+`OpponentPlayAreaPicker.tsx`'s `aria-disabled` styling on a non-target card, which is this rule's
+highlight expressed as a DOM attribute instead of a 3D ring. The module's own header names the
+lineage explicitly (*"this module is its fourth instance, after `unitDropCandidates`,
+`liveAcceptsSetupUnitDrop`, `liveAcceptsGrantedUnitDrop`"*) so a future fifth instance has something
+to grep for.
 
 **Step 4 — boundaries:** unchanged shape from §5.1 — every matcher in `commandBridge.ts` only reads
 `sc-console/core` types plus the wire view/`ProjectionIndex`; `AreaMarkers.tsx`'s `onDrop`/`accepts`

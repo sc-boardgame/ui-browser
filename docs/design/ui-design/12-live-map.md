@@ -1404,6 +1404,189 @@ screencast of the reveal flip under `docs/agents/tasks/iteration5/order-reveal-r
 Research order placed on a planet whose event tail still held a revealed Build order stays
 FACE-DOWN through Planning, flips on reveal, and does not re-flip on execute.
 
+### 12.12 The event-card targeting layer (Iteration 12)
+
+**Status: landed, M0–M9, see [`16-event-cards.md`](./16-event-cards.md) for the tray/classifier
+machinery this extends.** The maintainer's complaint about the merged iteration-11 build was
+specific — *"there is an event card that destroys all transports on a route — I don't want to
+select the route in the buttonarea, I want to click the route on the map!!"* (Stellar Maelstrom) —
+but the fix generalizes past that one card: **every offered resolution that names a board thing is
+now pointed at on the board, and the button area is left for genuine confirmations and
+abstentions.** The plan is `docs/agents/tasks/iteration12/` (README plus 01–07); where the plan and
+the shipped code disagree, this section documents the difference and the code wins.
+
+#### 12.12.1 The projection: 13 wire cases, one switch, no card names
+
+`src/live/eventCardTargets.ts` is the whole classifier: a pure function,
+`projectResolutionTarget(res: EventCardResolution): EventCardTarget[] | null`, switching on the wire
+`EventCardResolution['@kind']` — all 13 variants (`ui-console/src/core/model/commands.ts:71-93`) —
+and nothing else. No design name appears anywhere in the file, so a future card built from an
+existing resolution kind is contextual for free, and the module cannot rot into a client-side
+rulebook the way a 38-row card→gesture table would.
+
+| `@kind` | `EventCardTarget` |
+|---|---|
+| `GainUnitsChoice` | `{kind:'area', planet, areaIndex}` |
+| `DepleteAreasChoice` | one `area` per entry; `areas: []` ⇒ `[{kind:'none'}]` (the "deplete nothing" abstention) |
+| `UndepleteAreaChoice` | `area === null ? [{kind:'none'}] : [{area}]` |
+| `ChooseRouteChoice` | `{kind:'route', route}` |
+| `GainTransportsChoice` | one `route` per entry |
+| `RelocateTransportsChoice` | `{kind:'transportMoves', moves}` |
+| `SwapZAxisRouteEndpointsChoice` | two `{kind:'routeEnd', route, majorEnd}` |
+| `RelocateUnitsChoice` | `{kind:'unitsToArea', units, planet, areaIndex}` |
+| `ChooseOpponentsEventCardChoice` / `ExecuteAnotherEventCardChoice` | `{kind:'inPlayCard', card}` |
+| `GainConquestPointChoice` | `{kind:'none'}` |
+| `PurchaseTechnologyChoice` / `PurchaseBuildingOrModuleChoice` | `{kind:'overlay'}` (the already-shipped Build overlay handoff) |
+
+Two properties, both load-bearing and both tested: **`null` is the only fail-safe, never `[]`.** An
+unrecognised `@kind` returns `null`, which the classifier degrades to the pre-existing
+`{kind:'unsupported'}` + console path — the same fail-closed polarity `needsResolutionEditor
+(undefined) === true` already forced on this codebase once, mirrored deliberately rather than
+re-learned. Returning `[]` would silently read as "no targets ⇒ show a confirm button," the
+opposite of what an abstention (a real, offered option with no board referent) means. **A non-`null`
+result is never empty** — an abstention always projects to `[{kind:'none'}]`, never to nothing.
+
+#### 12.12.2 `WIRED_TARGET_KINDS` — the sequencing device that keeps a classifier ahead of its own wiring safe
+
+The obvious build order — "classify everything, then wire each target kind on the map" — has a hole
+in the middle: the moment the classifier starts returning `{kind:'target'}` for a kind whose map
+wiring has not landed yet, that design stops rendering a button and the player can do nothing with
+it at all. A half-wired board is worse than the button list it replaces.
+
+`src/live/eventCardTargets.ts` exports one `Set`:
+
+```ts
+export const WIRED_TARGET_KINDS: ReadonlySet<EventCardBoardTargetKind> = new Set([
+  'area', 'route', 'inPlayCard', 'unitsToArea', 'transportMoves', 'routeEnd',
+])
+```
+
+`eventCardPlay.ts`'s classifier only emits `{kind:'target', targetKind, ...}` for a kind present in
+this set; every other projected kind falls through to the pre-iteration-12 `pick`/`handoff`/
+`unsupported` behaviour, unchanged. **Each wiring milestone adds exactly one entry, in the same
+commit as the map wiring it names** — M2 added `'area'`, M3 added `'route'`, M5 added `'inPlayCard'`,
+M7 added `'unitsToArea'`. This is also why M1 — the milestone that added the whole targeting layer,
+the plan shapes, the compose store, and the branch-label module — shipped as a byte-identical no-op
+on screen: it landed with the set empty, so every pre-existing `eventCardPlay` test passed
+unmodified, this repo's own proof-of-faithful-extraction idiom. The set is the single fact deciding
+both "is this kind classified as a target" and "can the board actually receive it," so the two can
+never drift into a kind that is classified but has nowhere to land (hazard H2, the exact class of
+defect iteration 11's M3×M7 merge produced from the other direction — two surfaces for one `legal`
+fact instead of zero).
+
+`'transportMoves'` is one target kind serving two different milestones: `GainTransportsChoice`
+projects to `'route'` (wired since M3, reused by M9's staging-tile gain), while
+`RelocateTransportsChoice` projects to `'transportMoves'` itself, added by M10's
+relocate-existing-transports drag.
+
+**CORRECTION (M11, as built) to an earlier version of this section**, which said `'routeEnd'`
+(`SwapZAxisRouteEndpointsChoice`, Navigation Error) *"was never added — that milestone was cut."*
+The maintainer asked for it after the fact and **M11 shipped**: `'routeEnd'` is in the set, and
+unlike M7's and M10's entries it is genuinely load-bearing rather than documentation — see §12.12.6
+below and the (now closed) row in [`10-known-limitations.md`](./10-known-limitations.md).
+
+#### 12.12.3 The map wiring points
+
+| Where | What was added |
+|---|---|
+| `src/scene/map/AreaMarkers.tsx` | one more handler in the existing live-mode `onAreaClick` chain (alongside `handleSetupAreaClick`); `highlight` gains one more disjunct |
+| `src/scene/map/RouteMarkers.tsx` | a live-mode `onClick` + a larger invisible pick disc (`ROUTE_PICK_RADIUS = ROUTE_MARKER_RADIUS * 2.5`, `src/scene/sceneConstants.ts`) on `RouteSnapRing`, so a route is comfortably clickable at default zoom — **unverified against a running game**, see [`10-known-limitations.md`](./10-known-limitations.md) |
+| `src/hud/event/OpponentPlayAreaPicker.tsx` | new — R-A's per-player grouped picker for `'inPlayCard'` targets, a sibling of `EventCardTray.tsx`, not a variant of it (their selection semantics differ: the tray toggles a selection that drives a plan, the picker submits on click) |
+| `src/live/liveGestures.ts` | `UNIT_DROP_MATCHERS` gained a fourth, last entry (`matchRelocateUnitsDrop`) for `'unitsToArea'` |
+| `src/hud/event/EventCardStaging.tsx` | generalized from unit tiles only to unit-or-transport tiles, for M9's transport gain |
+
+Every new click handler follows this repo's standing H-N1 discipline: `stopPropagation` on both
+`onPointerDown` and `onClick`, `onClick` stopping it as its first statement — otherwise the click
+also reaches `AreaMarkers`' `PlaceOrder` submit or `Planet.tsx`'s click-to-focus, the same mistake
+`BattleAreaMarker`/`RetreatDestinationMarkers`/`CloakWithdrawalDestinationMarkers` already
+document.
+
+#### 12.12.4 The one-function property, its fourth instance
+
+`src/live/eventCardTargeting.ts` is the impure-but-synchronous read layer between the pure
+classifier and the map — `activeEventCardTargets()` reads `legal` and the tray's selection off
+`useLiveStore`/`useEventCardPlayStore` at call time, never cached, and a family of one-line
+predicates (`eventCardAcceptsAreaClick`, `eventCardAcceptsRouteClick`,
+`eventCardAcceptsInPlayCard`, …) wrap it. **Both the ring/marker highlight and the click/drop
+acceptance call the exact same predicate** — [`ui-element-hookup-guide.md`](../ui-element-hookup-guide.md)
+§5.2's rule, *"one function, so the highlight can never promise a destination the drop then
+refuses,"* and this module is its fourth instance (after `unitDropCandidates`,
+`liveAcceptsSetupUnitDrop`, `liveAcceptsGrantedUnitDrop`). As everywhere else this property holds,
+**no capacity, ownership, adjacency or limit test appears anywhere in this file or downstream of
+it** — the engine already crossed every printed option with every eligible board position before
+offering it, so "may this go here" is answered entirely by presence in `legal`.
+
+Reading synchronously rather than caching a target list in React state is what keeps a withdrawn
+offer's highlight from outliving the offer itself (hazard H7): a re-seed that removes a candidate
+from `legal` removes its highlight in the same frame, because there is no intermediate copy of the
+target list to go stale.
+
+#### 12.12.5 A note on what M4 and M2 taught this iteration, again
+
+M2 (area clicks submit on the first match) and M4 (the multi-area composer, `compose: {min,max}`)
+were each independently correct milestones that contradicted each other once merged — a board click
+on a composing card (Refinery Sabotage, Materials Shortage) either submitted a premature partial
+answer or matched nothing, because M2's handler never checked whether a `compose` session was
+active. The fix (M4b) reads `activeEventCardTargets().compose` synchronously in the same click
+handler and branches: an active composition toggles the click into `eventCardComposeStore.picked`
+instead of submitting; a non-composing target still submits on the one click, unchanged. This is the
+same shape of lesson iteration 11's M3×M7 merge taught (§16.6.3): two milestones can each be correct
+alone and still be wrong once both read the same `legal` fact, and the fix is always to join the
+paths in one place rather than add a second surface.
+
+#### 12.12.6 Navigation Error (M11) — the two-end pick, and why it needed no new UI vocabulary
+
+The plan sized this milestone 3.5 (against M2 = 1) and described it as *"the most genuinely new
+interaction in the plan: a two-step **ordered** pick with a major/minor-end distinction that has no
+existing UI vocabulary."* **Reading the engine dissolved most of that**, and the finding is worth
+recording because it is the reason the milestone shipped as a wiring pass rather than a new mode:
+
+`SwapZAxisRouteEndpointsChoice` names two ends as `{routeA, routeAMajorEnd, routeB,
+routeBMajorEnd}`. Three facts, read out of `rulesEngine`:
+
+* `LegalCommandGenerator.swapZAxisRouteEndpointsChoices` enumerates every **ordered** pair of
+  distinct z-axis routes (`for i … for j … if (i == j) continue`) crossed with all four major/minor
+  combinations — so the server offers both `(r1, r2)` and `(r2, r1)` itself;
+* `EventCardDecider.resolveSwapsZAxisRouteEndpoints` refuses `routeA.equals(routeB)`
+  (`RuleId.REGR_BG_140`) and is otherwise **symmetric** in the two slots, as are both of its
+  `GAL_BG_110` post-swap guards;
+* `RegroupingApplier.applyNavigationRouteEndpointsSwapped` applies the result as two **independent**
+  `routes.plus(...)` writes, so `(A, B)` and `(B, A)` produce the identical `GameState`.
+
+**So the player's answer is an unordered pair of route ends on two different routes.** `major`/
+`minor` is not a first-pick/second-pick distinction at all — it is a property of *which physical end
+of a route was clicked*, and the board already expresses that directly, because a z-axis route
+renders **two** snappoints (`zaxis-<planet>-<direction>`, one per end,
+`RouteMarkers.tsx`/`routes.ts`'s `zAxisSnappoints`). There was nothing to invent: the two ends were
+already distinct clickable things.
+
+Consequences, all of them reductions:
+
+* **No new store state.** `eventCardComposeStore.picked` is an unordered, toggleable set, which is
+  exactly the right shape. M11 added no field to it.
+* **`compose: {min: 2, max: 2}`**, taken from the **wire type's own arity** (the variant has exactly
+  two route/end slots) rather than from a `ResolutionModel` bound — the `swapZAxis` model carries
+  neither `max` nor `optional`, because a swap's size is not a design parameter. That is hazard H6
+  satisfied in the strongest available way: nothing counts candidates.
+* **No new Confirm row.** M4's `ConfirmComposeRow` is already generic over
+  `EventCardComposeSession`, so `EventCardOptionsRow.tsx` was not touched by this milestone at all.
+* **What the player sees after the first pick** is the whole second half of the interaction: the
+  highlight **narrows** to the ends that some offered candidate actually pairs with the pick (plus
+  the pick itself, so a repeat click un-picks it). The "two different routes" constraint falls out
+  for free — no candidate names one route twice — so it is read off `legal`, never re-derived.
+* **The click order never reaches the wire.** `eventCardPlay.ts`'s `matchSwapZAxisSelection` finds
+  the offered candidate naming both picked ends (in either slot order) and submits **that
+  candidate's own** four field values — "matched, never constructed."
+
+One id subtlety is worth flagging, because it is invisible until the minor end is clicked: a z-axis
+route has two snappoints but only **one** entry in `routeIdByUiRoute`/`uiRouteByRouteId` — the
+**major** end's (`galaxyLayout.ts` states this on both fields). The minor end's snap id therefore
+comes from `index.layout.zAxisRoutes`, which carries both ends' `(uiPlanetId, direction)`, rebuilt
+through `galaxyLayout.ts`'s own exported `zAxisSnapId`; which of the two is major is decided by
+comparing against `uiRouteByRouteId`, not by array position (that array drops an end whose planet is
+unplaced). `eventCardTargeting.ts`'s `uiSnapIdForRouteEnd` is the one place this happens, and no ui
+id is ever parsed.
+
 ---
 
 [← 11 · Console panel](./11-console-panel.md) · [Overview](../ui-design.md)
