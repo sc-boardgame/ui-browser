@@ -116,6 +116,19 @@ not exist today (see §5 for the per-target detail).
 Legend for **Now**: `A` one confirm button · `B` N buttons in the Commands bar · `C-ok` already
 contextual · `C-console` honest degradation, *"use the console for now"*.
 
+> **UPDATE (iteration 12 close).** This is the plan's own acceptance checklist (`04-milestones.md`
+> §6), so the **Now** column below is re-marked against the merged code, not the plan's intent —
+> every bucket-B row and every board-target bucket-C row except two now reads what actually ships.
+> Legend addition: `T` = **target**, a click/drag on the board submits (or composes toward)
+> `PlayEventCard` directly, through `src/live/eventCardTargeting.ts`; `S` = **staging**, the
+> granted-unit staging area (generalised by M9) opens with a tile to drag; `PICKER` = R-A's
+> opponents'-play-area picker (M5). Two rows are marked **cut/not done** rather than re-scored: M11
+> (Navigation Error) was cut per [`06-open-questions.md`](./06-open-questions.md) Q3's own default,
+> and M10 (Emergency Rerouting's *move* branch) was still landing in a parallel tree as this
+> checklist was written — see that row's own note. §4.5's purchase-handoff auto-open (M12) was
+> **not** built either, per Q2's default; the two purchase rows below are unchanged from iteration
+> 11 and their **Now** stays `C-ok`.
+
 ### 3.1 Bucket A — 18 designs / 31 copies. **The button area is correct. No change.**
 
 | Stage | Design | × | Effect | Now | Should be |
@@ -156,12 +169,20 @@ Commands bar, one per offered candidate.
 
 | Stage | Design | × | Resolution kind | Now | **Should be** | Target | Build cost |
 |---|---|---|---|---|---|---|---|
-| I | **Refinery Bombardement** | 2 | `DepleteAreasChoice` (1, mandatory) | B — one button per eligible area | **click the resource area on the map** | area | **low** — §5.1 |
-| II | **Rich Vein** | 2 | `UndepleteAreaChoice` (optional) | B — one button per area **+ a "no area" button** | **click the depleted area**, plus keep the *"don't un-deplete"* button | area + abstention | **low** — §5.1 |
-| II | **Stellar Maelstrom** | 2 | `ChooseRouteChoice` | B — one button per route | **click the route on the map** ← *the reported card* | route | **low-med** — §5.2 |
-| II | **Saboteur** | 2 | `ChooseOpponentsEventCardChoice` | B — one button per opponent card | **click the opponent's face-up card** | in-play card | **medium** — §5.6, and see the blocker |
-| III | **Informant** | 2 | `ChooseOpponentsEventCardChoice` | B — one button per opponent card | as Saboteur | in-play card | **medium** — §5.6 |
-| III | **The End Draws Near** | 3 | `GainConquestPointChoice` / `ExecuteAnotherEventCardChoice` | B — "take the point" + one button per card | **click the card to execute**, and keep *"take 1 conquest point"* as a button | in-play card + abstention | **medium** — §5.6 |
+| I | **Refinery Bombardement** | 2 | `DepleteAreasChoice` (1, mandatory) | B → **T, SHIPPED (M2)** — click the resource area on the map | **click the resource area on the map** | area | **low** — §5.1 |
+| II | **Rich Vein** | 2 | `UndepleteAreaChoice` (optional) | B → **T, SHIPPED (M2)** — click the depleted area; the *"don't un-deplete"* abstention stays a button | **click the depleted area**, plus keep the *"don't un-deplete"* button | area + abstention | **low** — §5.1 |
+| II | **Stellar Maelstrom** | 2 | `ChooseRouteChoice` | B → **T, SHIPPED (M3)** — click the route on the map ← *the reported card, fixed* | **click the route on the map** ← *the reported card* | route | **low-med** — §5.2 |
+| II | **Saboteur** | 2 | `ChooseOpponentsEventCardChoice` | B → **PICKER, SHIPPED (M5)** — click the opponent's face-up card in the opponents'-play-area picker | **click the opponent's face-up card** | in-play card | **medium** — §5.6, and see the blocker |
+| III | **Informant** | 2 | `ChooseOpponentsEventCardChoice` | B → **PICKER, SHIPPED (M5)** — as Saboteur | as Saboteur | in-play card | **medium** — §5.6 |
+| III | **The End Draws Near** | 3 | `GainConquestPointChoice` / `ExecuteAnotherEventCardChoice` | B → **PICKER, SHIPPED (M5)** — click the card to execute in the picker; *"take 1 conquest point"* stays a button | **click the card to execute**, and keep *"take 1 conquest point"* as a button | in-play card + abstention | **medium** — §5.6 |
+
+**Bucket B, as shipped.** All six rows are wired exactly as this document argued, and the §3.2
+blocker (an opponent's `InPlayArea` cards were not projected anywhere) was removed in the same
+milestone that needed it (M5), not deferred — `PlayerSummary.eventCardsInPlay` is now projected per
+player, redaction-tested against the same six-`EventCardLocation`/two-seat fixture shape iteration
+11's M1 used for the analogous risk. The upstream nested-resolution gap this row's note flags
+(Informant/The End Draws Near recursing into a card that itself needs its own resolution) is
+untouched by any of this — see the known-limitations update and Q5 below.
 
 **A real blocker for the last three, found while writing this and worth surfacing on its own.**
 `projectView.ts:805-813` builds `eventCardsInPlay` from an allowlist of `InPlayArea(me)` **and**
@@ -188,12 +209,20 @@ same wall in the general case.
 | III | Technological Breakthrough | 2 | `PurchaseTechnologyChoice` | **C-ok** | **unchanged** ✅ | overlay | — |
 | I | Base Construction | 2 | `PurchaseBuildingOrModuleChoice` | **C-ok** | **unchanged** ✅ | overlay | — |
 | II | Brilliant Engineering | 1 | `PurchaseBuildingOrModuleChoice` | **C-ok** | **unchanged** ✅ | overlay | — |
-| II | **Invasion Preparation** | 2 | `GainUnitsChoice` **+** `GainTransportsChoice` (2 routes) | **half C-ok** — units half drags; transports half deferred | units unchanged; **drag/click two routes** for the transports half | area **+** route ×2 | **medium** — §5.2, §4.3 |
-| I | **Emergency Rerouting** | 2 | `RelocateTransportsChoice` **+** `GainTransportsChoice` | **C-console** | **drag up to 2 of my transports between routes on the map**, or **drop a new transport on one route** | transport→route ×2 | **medium** — §5.3 |
-| I | **Navigation Error** | 2 | `SwapZAxisRouteEndpointsChoice` | **C-console** | **click one z-axis route end, then another** | route endpoint ×2 | **medium-high** — §5.4 |
-| III | **Surprise Assault** | 2 | `RelocateUnitsChoice` (≤2 units) | **C-console** | **drag up to 2 unit tokens to a destination area** — the existing Mobilize gesture | units→area | **medium** — §5.5 |
-| II | **Refinery Sabotage** | 2 | `DepleteAreasChoice` (≤2, optional) | **C-console** | **click up to 2 areas, then Confirm** | area ×2 | **medium** — §4.2 |
-| III | **Materials Shortage** | 1 | `DepleteAreasChoice` (≤3, optional) | **C-console** | **click up to 3 areas, then Confirm** | area ×3 | **medium** — §4.2 |
+| II | **Invasion Preparation** | 2 | `GainUnitsChoice` **+** `GainTransportsChoice` (2 routes) | half C-ok → **FULL, SHIPPED (M9)** — the generalised staging area offers a unit tile AND a transport tile ("pick either"); the two-route transport case composes then Confirms | units unchanged; **drag/click two routes** for the transports half | area **+** route ×2 | **medium** — §5.2, §4.3 |
+| I | **Emergency Rerouting** | 2 | `RelocateTransportsChoice` **+** `GainTransportsChoice` | C-console → **SPLIT.** Branch row **SHIPPED (M8)**. *Gain* branch **SHIPPED (M9)** — staging tile drags to a route. *Move* branch: <!-- M10: PENDING — orchestrator to confirm --> landing in a parallel tree as this checklist was written; not yet in `WIRED_TARGET_KINDS` at the time of writing | **drag up to 2 of my transports between routes on the map**, or **drop a new transport on one route** | transport→route ×2 | **medium** — §5.3 |
+| I | **Navigation Error** | 2 | `SwapZAxisRouteEndpointsChoice` | C-console — **CUT (M11, Q3's own default).** `'routeEnd'` was never added to `WIRED_TARGET_KINDS`; unchanged from iteration 11 | **click one z-axis route end, then another** | route endpoint ×2 | **medium-high** — §5.4 |
+| III | **Surprise Assault** | 2 | `RelocateUnitsChoice` (≤2 units) | C-console → **T, SHIPPED (M7)** — drag ≤2 unit tokens to a destination area, Confirm. **Does not accumulate across multiple drops**: one drag names the whole dragged group; the "third refused" case the plan sketched is not implemented (see known-limitations) | **drag up to 2 unit tokens to a destination area** — the existing Mobilize gesture | units→area | **medium** — §5.5 |
+| II | **Refinery Sabotage** | 2 | `DepleteAreasChoice` (≤2, optional) | C-console → **T, SHIPPED (M4)** — click up to 2 areas, Confirm | **click up to 2 areas, then Confirm** | area ×2 | **medium** — §4.2 |
+| III | **Materials Shortage** | 1 | `DepleteAreasChoice` (≤3, optional) | C-console → **T, SHIPPED (M4)** — click up to 3 areas, Confirm | **click up to 3 areas, then Confirm** | area ×3 | **medium** — §4.2 |
+
+**Bucket C, as shipped.** Nine rows were already right and stay untouched. Five of the remaining
+five build-cost rows shipped as designed; one (Emergency Rerouting) is half-shipped, its *move*
+branch (M10) landing in a different tree at the moment this checklist was last updated — do not
+read that row as done until M10's own merge is confirmed. Navigation Error is the plan's own
+designated cut, not an oversight. The two purchase-handoff rows above keep `C-ok` unmarked because
+M12 (§4.5's auto-open) was not built — [`06-open-questions.md`](./06-open-questions.md) Q2's own
+default.
 
 ---
 

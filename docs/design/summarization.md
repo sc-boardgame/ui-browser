@@ -617,6 +617,81 @@ plan's own instruction was to raise it on day one regardless of whether it block
 it is someone else's review cycle; that did not happen this iteration, and doing so needs the
 maintainer's authorization, not a documentation pass's.
 
+**Iteration 12** moved the six bucket-B event-card designs (one button per candidate) and four of
+bucket C's five console-only designs off the button area and onto the board, on the maintainer's own
+complaint about Stellar Maelstrom: *"I don't want to select the route in the buttonarea, I want to
+click the route on the map."* The mechanism generalizes past that one card: a target is a pure
+function of the offered resolution's wire `@kind` (13 cases, no card name anywhere in the switch),
+gated behind one exported `WIRED_TARGET_KINDS` set so a target kind can never be "classified but
+unreachable" on the board. **M0** placed the depletion marker beside a base's area (R-C), independent
+of everything else and landed first. **M1** added the whole targeting layer — the classifier's two
+new plan shapes, the compose store, the branch-label module — as a pure no-op on screen (every
+pre-existing `eventCardPlay` test passed unmodified), correcting three of the plan's own claims in
+the same commit: `ResolutionModel` has 13 members, not 12; the compose store cannot be core-free
+(it holds a `ResolutionModel` and wire ids — the rule actually enforced there is *no React*, not
+*no core*); and setting `trayHidden` alone does not hide a selected card's row, because
+`eventCardTrayVisibility` deliberately ignores that bit once a card is selected, so the tray composes
+`showRow` from both facts instead. **M2/M3** wired area and route clicks — Stellar Maelstrom, the
+reported card, now highlights every offered route and submits the offered command unchanged by
+`toBe` identity. **M4** built the multi-area composer (click ≤N areas, Confirm) for Refinery
+Sabotage/Materials Shortage, closing exactly the "the candidate list is non-exhaustive, so a button
+list would lie" gap iteration 11 left open — a composer never enumerates, it only claims the areas
+the player actually clicked. **M4 and M2, individually correct, contradicted each other once
+merged** — the identical shape of process lesson iteration 11's M3×M7 recorded: M2's board click
+submitted on the first match, which was right for a single-click target and a silent premature
+partial-answer bug the moment M4 gave a card a real `compose` session. **M4b** fixed it by joining
+the two paths in one click handler. A second merge defect followed the same append-only-section
+convention this repo relies on for parallel milestones: M4b and M9 each added their own import line
+for `useEventCardComposeStore` in their own headed section of `liveGestures.ts`; the merge produced
+no conflict and a duplicate-declaration parse error instead, breaking 51 test files until a one-line
+follow-up commit removed the redundant import. Recorded here as a blind spot of that convention, not
+a one-off mistake. **M5** built the opponents'-play-area picker (R-A), removing the projection
+blocker the matrix itself found while it was being written — an opponent's own `InPlayArea` cards
+were not projected anywhere — and unlocking Saboteur, Informant, and The End Draws Near's card-click
+half. **M6** split the common play area into its own top-left, display-only surface (R-B), landed
+before M5 on purpose since both touch the same projection allowlist. **M7** reused the Mobilize drag
+for Surprise Assault by composing `RelocateUnitsChoice.units` wholesale from the dragged group
+(`matchRelocateUnitsDrop`, the fourth `UNIT_DROP_MATCHERS` entry — the milestone's own acceptance row
+corrected an earlier plan draft that said "four" existing matchers where the codebase had three,
+`matchUnitDrop`/`matchRetreatDrop`/`matchRecallDrop`, double-counting the `'base'` drag as a fourth
+when `liveGestures.ts` says outright it is a separate `DragKind`, never a matcher-list entry); one
+drag names the whole dragged group, so the plan's own sketch of accumulating ≤2 units across
+multiple drops was not built. **M8** shipped the branch step for Emergency Rerouting (R-D: button
+row for which kind of action, board for the target), and **M9** built gaining a transport onto a
+route — its own headed section, not a reuse of Setup's `commitSetupTransportDrop`/
+`liveAcceptsSetupTransportDrop`, because Setup composes locally and submits once while a one-route
+gain submits on drop; widening the Setup functions to share them would have armed the Setup gesture
+outside Setup (hazard H12). **M10 (relocating existing transports, Emergency Rerouting's *move*
+branch) was still landing in a separate tree as this paragraph was written** — <!-- M10: PENDING —
+orchestrator to confirm --> its own row across the affected docs is marked accordingly rather than
+claimed. **M11 (Navigation Error, the z-axis route-end swap) was cut**, exactly at the plan's own
+stated default (Q3) — the most genuinely new interaction in the plan, serving one design / two
+copies, with no existing UI vocabulary to reuse. **M12 (auto-opening the purchase-handoff overlay)
+was not built**, per Q2's own default: it changes a shipped, working path on a consistency argument
+rather than a reported problem, and needs the maintainer's decision, not a documentation pass's.
+
+**A correction to the plan's own testing instructions, found and fixed in the same pass that found
+it.** Every `npx tsc --noEmit` reference in the plan (and, before this pass, in this repo's own
+iteration-12 planning docs) is vacuous: the root `tsconfig.json` declares `files: []` and only
+project references, so `tsc --noEmit` type-checks nothing at all and reports clean no matter what is
+broken. `npx tsc -b` is the real check — but `tsc -b` alone is incremental and, over the course of
+this iteration, was found to reuse a stale build cache and report clean against a tree that could
+not actually parse. **`npx tsc -b --force` is the gate this iteration's own history says to trust**;
+a plain `tsc -b` is not enough on its own.
+
+**Measured green bar**: `npm test` → **251 test files / 5764 tests, all passing**; `npm run lint`
+silent; `npx tsc -b --force` clean. Baseline at the iteration's start, re-measured rather than quoted
+from the plan's own citation: **230 files / 5476 tests**.
+
+**No live smoke run happened this iteration — excluded by the maintainer, not an oversight, and this
+repo has a documented history (iterations 4, 7, 8) of a live check catching what a fully-green suite
+could not.** Two facts in this iteration's own work are stated as assumptions rather than verified
+ones precisely because of that gap: which face of the depletion marker (M0) is red versus yellow —
+pinned as a named rotation constant per state, a one-line fix if wrong, never a UV or asset edit —
+and whether `ROUTE_PICK_RADIUS` (M3) is comfortable to click at default zoom. Both are recorded in
+[`ui-design/10-known-limitations.md`](./ui-design/10-known-limitations.md) rather than left to a
+green test suite to imply they were checked.
+
 ## What this project is
 
 `ui-browser` is a **visual + interaction prototype of the main screen** of a digital
