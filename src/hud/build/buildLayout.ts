@@ -29,37 +29,112 @@
  * as they are until the sibling streams that restructure its CONTENT (doc 12 §3-§7, M20-M23) —
  * goes wider, taking the remaining width up to the right inset. See each constant's doc comment
  * for the exact derivation; the file-header numbers below are the same numbers, spelled out once.
+ *
+ * ─────────────────────────────────────────────────────────────────────────────────────────────
+ * [Iteration 13, M8 — docs .../iteration13/03-scaling-and-fit.md §5, milestone 04 §2 "M8"]
+ * **The row now scales, and every fixed-px term in this file is `--ui-scale`-aware.**
+ *
+ * Two things were wrong, and the second one is the dangerous one:
+ *
+ *  1. *The arithmetic assumed a viewport wide enough for 234 fixed pixels + 38vw + a remainder*,
+ *     which is true from ~461px up. Below that the Inventory's computed width went NEGATIVE
+ *     (−40.2px at 393×852 — the panel mounted, occupied no space and showed nothing) and Staging
+ *     overhung the right edge by 26.3px. Every fixed-px term below is therefore multiplied by
+ *     `var(--ui-scale)` (M1, `src/index.css`), exactly like `--rail-w`/`--bottom-h`/`--topbar-h`
+ *     already are, and the `vw` terms are left alone. At `--ui-scale: 1` — i.e. at EVERY viewport
+ *     ≥1280×720 — every `calc(Npx * 1)` resolves to `Npx` and the resolved geometry is
+ *     byte-identical to what shipped (hazard **H8**; pinned numerically in `buildLayout.test.ts`).
+ *
+ *  2. **Hazard H1.** This file mirrored `--space-2` as a bare `SPACE_2_PX = 8` and `--bottom-h` as
+ *     a bare `clamp(120, .165h, 200)`, each with a comment demanding manual sync. M1 scaled both
+ *     CSS tokens, which made both mirrors silently wrong — the browser laid out against one number
+ *     and `mapDropBandPx()` computed against another, *and every existing test still passed*.
+ *     Both mirrors are now FUNCTIONS OF THE SCALE (`space2Px`, `bottomBarHeightPx`), every pure
+ *     helper takes the scale as a parameter, and `buildLayout.test.ts` evaluates the shipped CSS
+ *     strings with a real expression evaluator and asserts they agree with these functions at
+ *     `--ui-scale: 0.5` as well as at `1`. A literal can no longer drift from the token, because
+ *     the test reads the literal out of the CSS the browser is given.
+ *
+ * **Mechanism note (doc 06 Q4 — "record which was built"): the three panels are STILL three
+ * independent `position: fixed` boxes.** Doc 03 §5.2 step 3's default was to fold them into one
+ * fixed-position flex row, and §5.2 says outright: *"If an implementer finds a way to get the same
+ * guarantee without step 3, take it."* This is that way. Instead of a flex container doing the
+ * shrink-to-fit, the row's tiling arithmetic is expressed IN the placements with CSS `min()`/
+ * `max()`:
+ *
+ *   Resources : a fixed content width — two scaled detail columns + gaps + padding + borders.
+ *               It is its own content minimum by construction, so it never shrinks.
+ *   Staging   : `max(<canvas floor>, min(38vw, <what is left after Resources and the Inventory's
+ *               own minimum>))` — 38vw whenever there is room for it (every viewport ≥ ~460px,
+ *               desktop included: the `min()` never binds there), and it yields width to the
+ *               Inventory below that instead of pushing it off the screen.
+ *   Inventory : `left` chained off Staging's REAL resolved width (not a hard-coded `39vw`), `right`
+ *               pinned at `1.5vw`, `width: auto`. Because its left edge follows Staging's shrink,
+ *               its own width can no longer go negative.
+ *
+ * That is a flex row's `flex-shrink` order (Inventory's minimum wins over Staging's preferred
+ * width) written as arithmetic, and it buys three things the structural edit would have cost:
+ * no component re-parenting, no change to `Modal.tsx`'s portal target, and — decisively — no need
+ * to touch `hud/bottom/ResourceSummaryPanel.tsx`, which is where the Resources panel is actually
+ * mounted and which M8 does not own. See the milestone report for the full argument.
+ * ─────────────────────────────────────────────────────────────────────────────────────────────
  */
 import type { ModalPlacement } from '../common/Modal'
 import { DETAIL_CARD_WIDTH_PX } from '../bottom/resourceLayout'
+import { UI_SCALE_REF_H, computeUiScale } from '../../state/uiScale'
 
 // ---------------------------------------------------------------------------------------------
 // Shared numeric geometry pieces (Iteration 6, Stream J2). Every placement below is BUILT from
 // these — no constant here is duplicated as a bare literal inside a placement string — so the
 // three panels can never silently drift out of alignment with each other.
+//
+// [Iteration 13, M8] Each piece now also declares whether it SCALES. A term written into a
+// placement as `Npx * var(--ui-scale)` must be mirrored here as `N * scale`; a term written as a
+// bare `Npx` must be mirrored as a bare `N`. `buildLayout.test.ts` checks that correspondence by
+// evaluating the shipped strings, so the two cannot diverge silently (hazard H1).
 // ---------------------------------------------------------------------------------------------
 
 /** `.hud-modal`'s own border width (Modal.css), one side — border-box, so it counts toward the
- *  panel's own `width`. No CSS var exists for this (it's a single, never-varied 1px), so it's
- *  mirrored here as a literal, same as `SPACE_2_PX` below. */
+ *  panel's own `width`. No CSS var exists for this (it's a single, never-varied 1px), and it is
+ *  deliberately NOT scaled: a border thinner than a device pixel is a border that disappears
+ *  (doc 03 §4's own argument for why `UI_SCALE_MIN` is 0.5 and not lower). */
 const MODAL_BORDER_PX = 1
 
-/** Mirrors `index.css`'s `--space-2` (8px) token. Every PLACEMENT below still references the
- *  real CSS var symbolically (`var(--space-2)`, never this literal) so a future edit to
- *  `--space-2` propagates automatically — this number exists ONLY so the pure band-geometry
- *  helpers at the bottom of this file (and their tests) can resolve an expected pixel value
- *  without a DOM. Keep the two in sync by hand if `--space-2` ever changes. */
-const SPACE_2_PX = 8
+/** Both of `.hud-modal`'s side borders — the unscaled part of every panel-width sum below. */
+const MODAL_BORDERS_PX = 2 * MODAL_BORDER_PX
 
-/** [doc 12 §2.1] Resources modal content: the Minerals + Gas `DetailColumn`s
- *  (`resourceLayout.ts`'s `DETAIL_CARD_WIDTH_PX` — the exact width `ResourceModal.tsx` renders
- *  them at) side by side, plus the row's own `gap` between them (`.resource-modal__row`,
- *  `var(--space-2)`) and the modal's own left/right padding (`.hud-modal`, `var(--space-2)`
- *  each side) and left/right border (`MODAL_BORDER_PX` each side). "27vw is far more than that
- *  needs" (doc 12 §2.1) — this is the real number instead of a guessed vw.
- *  Fixed-px pieces (no `--space-2` folded in yet — that's added separately below, so the
- *  `--space-2` COUNT stays an explicit, readable multiplier rather than baked into one literal). */
-const RESOURCES_FIXED_PX = 2 * DETAIL_CARD_WIDTH_PX + 2 * MODAL_BORDER_PX // 234
+/** `index.css`'s `--space-2` at `--ui-scale: 1`. **Never used bare.** M1 made the token
+ *  `calc(8px * var(--ui-scale))`, so the only correct mirror is `space2Px(scale)` below — this
+ *  constant exists solely as that function's design-time input and as the number the placement
+ *  strings' `N * var(--space-2)` multipliers are counted against. (Hazard H1: the previous
+ *  `SPACE_2_PX = 8` was read directly by the band maths, which is what made it silently wrong the
+ *  moment M1 landed.) */
+const SPACE_2_BASE_PX = 8
+
+/**
+ * PURE. `index.css`'s `--space-2` resolved at a given `--ui-scale` — the TS half of the mirror
+ * hazard **H1** names.
+ *
+ * Deliberately NOT `state/uiScale.ts`'s `scaledPx()`, which rounds: CSS `calc(8px * 0.5)` resolves
+ * to exactly `4px` with no rounding step, and at a scale like `0.546` it resolves to `4.368px`,
+ * which `Math.round` would turn into `4`. Rounding here would reintroduce the very disagreement
+ * between "what the browser lays out" and "what this file computes" that H1 is about. `scaledPx`
+ * is right for its own job (a plain px NUMBER handed to `<Card width>`); it is wrong for mirroring
+ * a CSS length.
+ */
+export function space2Px(scale: number): number {
+  return SPACE_2_BASE_PX * scale
+}
+
+/** [doc 12 §2.1] The Resources modal's two `DetailColumn`s side by side — `resourceLayout.ts`'s
+ *  `DETAIL_CARD_WIDTH_PX`, the exact width `ResourceModal.tsx` renders them at. SCALES: M8 also
+ *  makes `ResourceModal.tsx` render them at `scaledPx(DETAIL_CARD_WIDTH_PX, uiScale)`, so the
+ *  panel and its content shrink together. (Iteration 6 folded the two borders into a single
+ *  `RESOURCES_FIXED_PX = 234`; M8 splits them back out because they scale differently — 232 × 0.5
+ *  + 2 = 118, not 234 × 0.5 = 117, and the 1px difference is the panel clipping its own content.
+ *  At `--ui-scale: 1` the sum is 234, exactly as before.) */
+const RESOURCES_CARDS_PX = 2 * DETAIL_CARD_WIDTH_PX // 232
+
 /** How many `var(--space-2)` gaps the Resources modal's own width reserves: one between the two
  *  columns, plus one `.hud-modal` padding on each side (left + right). */
 const RESOURCES_SPACE2_COUNT = 3
@@ -69,14 +144,18 @@ const RESOURCES_SPACE2_COUNT = 3
  *  one consistently spaced system instead of a mix of ad hoc margins. */
 const PANEL_GAP_SPACE2_COUNT = 1
 
-/** [doc 12 §2.2] Staging's own WIDTH is deliberately UNCHANGED by this re-tile — the doc only
- *  asks to shorten the height and move it left, not to resize it. Named so `INVENTORY_PLACEMENT`
- *  below can add it to Staging's own `left` without a second `38` literal. */
+/** [doc 12 §2.2] Staging's PREFERRED width, unchanged since the re-tile. From Iteration 13 it is
+ *  a preferred width rather than the width: see `STAGING_WIDTH_CSS`, where it is the `min()`'s
+ *  first term. It still wins outright at every viewport ≥ ~460px, desktop included. */
 const STAGING_WIDTH_VW = 38
+
 /** Staging's `left` keeps the SAME `1vw` origin Resources' own `left` uses (matching Resources'
- *  own `left`, since Staging now sits flush against it) — named for the same reason as
- *  `STAGING_WIDTH_VW` above. */
+ *  own `left`, since Staging now sits flush against it). */
 const STAGING_LEFT_BASE_VW = 1
+
+/** Inventory's own right inset — the row's right-hand end. Named (it used to be a bare `'1.5vw'`
+ *  in the placement) because `ROW_SPAN_VW` below is derived from it. */
+const INVENTORY_RIGHT_VW = 1.5
 
 /** How many `var(--space-2)` gaps have accumulated by Staging's own left edge: Resources' own
  *  three (its two side paddings + its inter-column gap) plus the one panel-to-panel gap between
@@ -89,9 +168,83 @@ const STAGING_SPACE2_COUNT = RESOURCES_SPACE2_COUNT + PANEL_GAP_SPACE2_COUNT // 
  *  in play (see `INVENTORY_PLACEMENT`'s doc comment). */
 const INVENTORY_SPACE2_COUNT = STAGING_SPACE2_COUNT + PANEL_GAP_SPACE2_COUNT // 5
 
-/** Inventory's `left` origin in the vw terms that accumulate ahead of it: Resources' own `1vw`
- *  left, plus the full `STAGING_WIDTH_VW` Staging spans before Inventory begins. */
-const INVENTORY_LEFT_BASE_VW = STAGING_LEFT_BASE_VW + STAGING_WIDTH_VW // 39
+/** [Iteration 13, M8] The horizontal span the three panels tile across: everything between
+ *  Resources' own `1vw` left inset and Inventory's own `1.5vw` right inset. 97.5vw. */
+const ROW_SPAN_VW = 100 - STAGING_LEFT_BASE_VW - INVENTORY_RIGHT_VW // 97.5
+
+/** [Iteration 13, M8 — doc 03 §5.2 step 2, "Staging: its canvas floor"] Staging's minimum content
+ *  width at `--ui-scale: 1`, SCALED at the point of use. `<StagingCanvas>` is a free-drop area
+ *  with no intrinsic size, so this is not derived from content the way Resources' width is; it is
+ *  the width below which the Requested/Available readout's two `flex: 1 1 0` areas (each with its
+ *  own label and two icon+number items, `BuildOverlay.css` `.staging-modal__resource-area`) stop
+ *  being readable side by side. It is the LAST thing to bind: it only takes effect once the
+ *  viewport is too narrow for Staging's preferred `38vw` AND the Inventory's own minimum, i.e.
+ *  below ~330px of viewport width — no reference viewport reaches it (pinned by test). */
+const STAGING_MIN_PX = 220
+
+/** [Iteration 13, M8 — doc 03 §5.2 step 2, "Inventory: one scaled tile plus padding"] The widest
+ *  grid-track minimum any Inventory page uses (`BuildOverlay.css`'s
+ *  `.build-modal__unit-grid--buildings`, `minmax(150px, 1fr)`), at `--ui-scale: 1`. SCALED at the
+ *  point of use. This is the number that keeps the Inventory from being the "panel that exists and
+ *  shows nothing" doc 03 §5.2 rejects scaling-alone for: below it, Staging yields width rather than
+ *  the Inventory collapsing. */
+const INVENTORY_MIN_TILE_PX = 150
+
+/** `.hud-modal`'s own left+right padding (`var(--space-2)` each side, Modal.css) — the padding
+ *  half of the Inventory's minimum width. */
+const INVENTORY_MIN_SPACE2_COUNT = 2
+
+// ---------------------------------------------------------------------------------------------
+// CSS fragments. Built once, here, and used BOTH in the placements below and (via
+// `buildLayout.test.ts`'s evaluator) as the thing the pure helpers at the bottom of this file are
+// checked against. Writing them as named fragments rather than inline strings is what makes
+// "Inventory's left edge is Staging's real resolved right edge plus one gap" expressible at all —
+// Staging's width is no longer a single `38vw` token that can be re-spelled by hand.
+// ---------------------------------------------------------------------------------------------
+
+/** `232px * var(--ui-scale) + 2px` — the Resources panel's card columns (scaled) plus its two
+ *  borders (not scaled). Appears in all three panels' geometry, because Staging's and Inventory's
+ *  left edges are both measured from Resources' own resolved right edge. */
+const RESOURCES_CONTENT_CSS = `${RESOURCES_CARDS_PX}px * var(--ui-scale) + ${MODAL_BORDERS_PX}px`
+
+/** The Resources panel's full resolved width. */
+const RESOURCES_WIDTH_CSS = `calc(${RESOURCES_CONTENT_CSS} + ${RESOURCES_SPACE2_COUNT} * var(--space-2))`
+
+/** The Inventory's minimum content width — one scaled buildings-grid track, the panel's own two
+ *  side paddings, and its two borders. */
+const INVENTORY_MIN_WIDTH_CSS = `calc(${INVENTORY_MIN_TILE_PX}px * var(--ui-scale) + ${MODAL_BORDERS_PX}px + ${INVENTORY_MIN_SPACE2_COUNT} * var(--space-2))`
+
+/** Every pixel between Resources' own right edge and Inventory's `1.5vw` right inset, minus the
+ *  two panel gaps — i.e. what Staging could take if the Inventory were allowed to vanish. It is
+ *  the row's HARD ceiling: taking more than this is what used to push the Inventory's computed
+ *  width negative, and taking more than this at a very narrow viewport is what would push Staging
+ *  itself off the right edge (done-when 3). Floored at `0px` so an absurd viewport degenerates
+ *  rather than inverting. */
+const STAGING_HARD_REMAINING_CSS = `max(0px, calc(${ROW_SPAN_VW}vw - ${RESOURCES_WIDTH_CSS} - ${2 * PANEL_GAP_SPACE2_COUNT} * var(--space-2)))`
+
+/** What is left for Staging once the Inventory has its own minimum too — the shrink-to-fit rule
+ *  proper. Can go negative at a viewport too narrow to satisfy both; `STAGING_WIDTH_CSS`'s
+ *  `max()` is what stops that mattering. */
+const STAGING_AVAILABLE_CSS = `calc(${STAGING_HARD_REMAINING_CSS} - ${INVENTORY_MIN_WIDTH_CSS})`
+
+/**
+ * Staging's resolved width, in the order a flex row would resolve it:
+ *
+ *   1. `min(38vw, <available>)` — its preferred width, given up first so the Inventory can keep
+ *      its own minimum. This is `flex-shrink` order: the Inventory shrinks last.
+ *   2. `max(<canvas floor>, …)` — but not past the point where Staging's own drop canvas and
+ *      Requested/Available readout stop working.
+ *   3. `min(…, <hard remaining>)` — and never past the row's hard ceiling, so that at a viewport
+ *      too narrow even for the floor it is STAGING that is clipped by arithmetic rather than the
+ *      row overflowing the screen. Below ~254px this makes the Inventory degenerate to zero width
+ *      again; that is a deliberate, documented floor well under any target device (the narrowest
+ *      real phone viewport is 320 CSS px) and it is the honest end of "make it smaller".
+ *
+ * At `--ui-scale: 1` and any viewport ≥1280 wide, step 1's second term is ~806px against a 486px
+ * `38vw` and step 3's is ~974px, so this resolves to exactly `38vw` — the shipped value,
+ * unchanged (hazard H8).
+ */
+const STAGING_WIDTH_CSS = `min(max(calc(${STAGING_MIN_PX}px * var(--ui-scale)), min(${STAGING_WIDTH_VW}vw, ${STAGING_AVAILABLE_CSS})), ${STAGING_HARD_REMAINING_CSS})`
 
 /** Resources modal placement WHILE the build overlay is open. When the build overlay is closed,
  *  `ResourceSummaryPanel` passes no placement at all and the modal keeps its original far-left/
@@ -105,79 +258,86 @@ const INVENTORY_LEFT_BASE_VW = STAGING_LEFT_BASE_VW + STAGING_WIDTH_VW // 39
  *  `bottom` but leaves `height` undefined would have the CSS height silently win and `bottom`
  *  would be ignored — see `Modal.tsx`/`Modal.css` and doc 06 §2.3.
  *
- *  [Iteration 6, Stream J2, doc 12 §2.1] `width` is NEW and REPLACES the old flat `'27vw'` guess:
- *  `RESOURCES_FIXED_PX` (234px — the two Minerals/Gas detail columns + their gap + the modal's
- *  own padding/border) plus `RESOURCES_SPACE2_COUNT` (3) `var(--space-2)` gaps. Resolves to
- *  `calc(234px + 3 * var(--space-2))` — 258px at the shipped `--space-2: 8px`. Deliberately a
- *  fixed/calc width, not a vw one: the content it holds (two `DETAIL_CARD_WIDTH_PX` columns) is
- *  itself fixed-px, so a vw width would either clip that content on a narrow window or waste
- *  space on a wide one — the exact "27vw is far more than that needs" problem restated. */
+ *  [Iteration 6, Stream J2, doc 12 §2.1] `width` REPLACED the old flat `'27vw'` guess with the
+ *  panel's real two-column content: two `DETAIL_CARD_WIDTH_PX` columns + the row's own gap + the
+ *  modal's own padding and borders. Deliberately a fixed/calc width, not a vw one: the content it
+ *  holds is itself fixed-px, so a vw width would either clip that content on a narrow window or
+ *  waste space on a wide one — the exact "27vw is far more than that needs" problem restated.
+ *
+ *  [Iteration 13, M8] …and now the fixed-px half of that scales, because the content does too:
+ *  `ResourceModal.tsx` renders its columns at `scaledPx(DETAIL_CARD_WIDTH_PX, uiScale)`. Resolves
+ *  to `calc(232px + 2px + 3 * 8px)` = **258px at `--ui-scale: 1`, byte-identical to the shipped
+ *  value**, and to 130px at `--ui-scale: 0.5` — which is exactly `2 × 58 + 2 + 3 × 4`, i.e. still
+ *  precisely its own content. The borders are outside the scaled term on purpose (see
+ *  `MODAL_BORDER_PX`). */
 export const RESOURCE_BUILD_PLACEMENT: ModalPlacement = {
   top: '2.5vh',
   left: `${STAGING_LEFT_BASE_VW}vw`,
   right: 'auto',
-  width: `calc(${RESOURCES_FIXED_PX}px + ${RESOURCES_SPACE2_COUNT} * var(--space-2))`,
+  width: RESOURCES_WIDTH_CSS,
   bottom: 'var(--hud-safe-bottom)',
   height: 'auto',
 }
 
-/** [Iteration 6, Stream J2, doc 12 §2.2 — "renamed, shorter, moved left"] `top` and `width` are
- *  UNCHANGED (the doc asks only for a shorter height and a leftward move); `left` and `height`
- *  are the deliberate change:
+/** [Iteration 6, Stream J2, doc 12 §2.2 — "renamed, shorter, moved left"]
  *
- *  - `left`: `calc(1vw + 234px + 4 * var(--space-2))` — Resources' own `1vw` left edge, plus
- *    Resources' own resolved width (`RESOURCES_FIXED_PX` + its 3 `--space-2` gaps), plus ONE more
+ *  - `left`: Resources' own `1vw` left edge, plus Resources' own resolved width, plus ONE more
  *    `--space-2` panel-to-panel gap so Staging sits flush against — not on top of — Resources.
- *    258px + 8px = 266px past Resources' own left edge at the shipped `--space-2: 8px`, i.e.
- *    Staging now starts at `calc(1vw + 266px)` instead of the old flat `30vw`.
- *  - `height`: `30vh`, down from `42vh` — a deliberate ~29% reduction. Unlike Resources' width,
- *    nothing here is derived from fixed content (`<StagingCanvas>` is a free-drop area with no
- *    intrinsic size, and `.staging-modal__drop` is already `flex: 1 1 auto; min-height: 0`, so it
- *    absorbs whatever height it's given); the number is a deliberate, documented choice, sized to
- *    keep visible room for the canvas plus the Requested/Available readout rows below it while
- *    meaningfully growing the map band beneath it (see `mapDropBandPx` below — the band grows by
- *    ~31% at 16:9 from this one change).
+ *    258px + 8px = 266px past Resources' own left edge at `--ui-scale: 1`.
+ *  - `height`: `30vh`, down from `42vh` — a deliberate ~29% reduction, sized to keep visible room
+ *    for the canvas plus the Requested/Available readout rows below it while meaningfully growing
+ *    the map band beneath it (see `mapDropBandPx` below).
  *
  *  **This is the geometry M6/D2's own negative test used to pin as UNCHANGED
  *  (`buildLayout.test.ts`, "STAGING_PLACEMENT is untouched") — that pin is Stream J's to break,
- *  on purpose, per the plan (doc 12 §2.2: "D2 before J2. Get the bottom edge right in the
- *  two-constant fix, then re-tile on top of it."). `buildLayout.test.ts` now pins THIS geometry
- *  with the same rigour instead of the old one.** */
+ *  on purpose, per the plan (doc 12 §2.2). `buildLayout.test.ts` now pins THIS geometry with the
+ *  same rigour instead of the old one.**
+ *
+ *  [Iteration 13, M8, doc 03 §5.2] `width` is no longer a bare `38vw`. It is `38vw` *whenever the
+ *  viewport can afford it* — which includes every reference viewport and every desktop size, so
+ *  the resolved rect at ≥1280×720 is unchanged to the pixel (hazard H8) — and shrinks toward its
+ *  own canvas floor below that, so the Inventory keeps a usable width instead of being pushed to
+ *  a negative one. This is the `flex-shrink` half of doc 03 §5.2 step 3, expressed as CSS
+ *  arithmetic on three `position: fixed` boxes rather than as an actual flex container; see this
+ *  file's header for why that trade was taken. `top` is unchanged. */
 export const STAGING_PLACEMENT: ModalPlacement = {
   top: '2.5vh',
-  left: `calc(${STAGING_LEFT_BASE_VW}vw + ${RESOURCES_FIXED_PX}px + ${STAGING_SPACE2_COUNT} * var(--space-2))`,
+  left: `calc(${STAGING_LEFT_BASE_VW}vw + ${RESOURCES_CONTENT_CSS} + ${STAGING_SPACE2_COUNT} * var(--space-2))`,
   right: 'auto',
-  width: `${STAGING_WIDTH_VW}vw`,
+  width: STAGING_WIDTH_CSS,
   height: '30vh',
 }
 
 /** [Iteration 6, Stream J2, doc 12 §2.3 — "Inventory — bigger. Takes the remaining width and
  *  full bar-aware height."] Renamed from `BUILDING_PLACEMENT` (the constant only — see this
  *  file's header comment for why `BuildingModal.tsx`'s own component/class names are untouched
- *  here). `top`/`right`/`bottom` are UNCHANGED from Stream D's fix; `left` and `width` are the
- *  deliberate change:
+ *  here). `top`/`right`/`bottom` are UNCHANGED from Stream D's fix; `left` and `width` were
+ *  Stream J's deliberate change:
  *
- *  - `left`: `calc(39vw + 234px + 5 * var(--space-2))` — Staging's own right edge
- *    (`INVENTORY_LEFT_BASE_VW` = Resources' `1vw` + Staging's full `38vw`, plus Resources' fixed
- *    234px, plus the accumulated 5 `--space-2` gaps: Resources' 3, the Resources↔Staging gap, and
- *    one more Staging↔Inventory gap) — i.e. exactly one `--space-2` past Staging's own resolved
- *    right edge, at every viewport width, by construction (not just checked at one reference
- *    size — see `INVENTORY_SPACE2_COUNT`'s derivation above and this module's `describe('no
- *    overlap...')` test).
+ *  - `left`: exactly one `--space-2` past Staging's own resolved right edge, at every viewport
+ *    width, by construction (not just checked at one reference size — see
+ *    `INVENTORY_SPACE2_COUNT`'s derivation above and this module's `describe('no overlap...')`
+ *    test). **[Iteration 13, M8]** It is now chained off `STAGING_WIDTH_CSS` — Staging's REAL
+ *    resolved width — instead of a hard-coded `39vw` that silently assumed Staging was always
+ *    `38vw`. At `--ui-scale: 1` the two are the same number (`1vw + 38vw` = `39vw`), so the
+ *    resolved left edge at ≥1280×720 is unchanged; below it, Inventory's left edge follows
+ *    Staging's shrink, which is what stops its `auto` width going negative.
  *  - `width: 'auto'` — REQUIRED alongside both `left` AND `right` being set: `.hud-modal` hard-
  *    codes `width: var(--modal-w)` in CSS, so a placement that sets `left`/`right` but leaves
  *    `width` undefined would have the CSS width silently win, the same `height: 'auto'` trap
  *    Stream D's own doc comment above already documents for the vertical axis (doc 06 §2.3) —
  *    this is that trap's horizontal twin. With `width: 'auto'`, the browser computes the width as
  *    exactly the space between `left` and `right`, which is precisely "takes the remaining
- *    width" (doc 12 §2.3) — literally, not approximately, at any viewport size, rather than a
- *    guessed vw number tuned to fit only one reference width (see this file's header comment for
- *    why a fixed vw number was rejected: it either overlaps Staging on a narrow window or wastes
- *    space on a wide one, the same failure mode `RESOURCE_BUILD_PLACEMENT`'s width rejects). */
+ *    width" (doc 12 §2.3) — literally, not approximately, at any viewport size. **Kept in
+ *    Iteration 13 deliberately**: `auto` is what guarantees the panel's right edge is `1.5vw`
+ *    from the viewport edge and therefore can never overhang the screen, whatever its left edge
+ *    does. The width FLOOR that a `min-width` would have provided is instead enforced one panel
+ *    to the left, in `STAGING_AVAILABLE_CSS`, where it can be honoured by yielding space rather
+ *    than by overflowing. */
 export const INVENTORY_PLACEMENT: ModalPlacement = {
   top: '2.5vh',
-  left: `calc(${INVENTORY_LEFT_BASE_VW}vw + ${RESOURCES_FIXED_PX}px + ${INVENTORY_SPACE2_COUNT} * var(--space-2))`,
-  right: '1.5vw',
+  left: `calc(${STAGING_LEFT_BASE_VW}vw + ${RESOURCES_CONTENT_CSS} + ${INVENTORY_SPACE2_COUNT} * var(--space-2) + ${STAGING_WIDTH_CSS})`,
+  right: `${INVENTORY_RIGHT_VW}vw`,
   width: 'auto',
   bottom: 'var(--hud-safe-bottom)',
   height: 'auto',
@@ -206,18 +366,44 @@ export const BUILDING_PLACEMENT = INVENTORY_PLACEMENT
 // either side of Staging, and the full height available in those gaps, are real free space too,
 // but aren't counted here — a passing assertion is conservative, never optimistic.
 //
-// Mirrors ONE more CSS value with no JS source of truth elsewhere in this codebase (`index.css`'s
-// `--bottom-h: clamp(120px, 16.5vh, 200px)`) for the same reason `SPACE_2_PX` above does — keep
-// the two in sync by hand if `--bottom-h` ever changes.
+// [Iteration 13, M8 — done-when 1] …except that it WAS optimistic, in one specific way, and that
+// was the actual defect: nothing clamped the returned rect to the viewport. At 393×852 it reported
+// a 149.3px-wide band of which only 123.1px existed. (It was NOT negative and the drop surface did
+// not cease to exist — 82% of it was on screen. Doc 04 §2's M8 box records that an earlier draft
+// claimed otherwise and that the claim was unfalsifiable; do not restore that framing.) Every rect
+// returned below is now clamped into `[0, viewport]` on both axes, and ordered
+// (`left ≤ right`, `top ≤ bottom`), so "the band is non-empty" and "the band is reachable" are the
+// same assertion again.
+//
+// [Iteration 13, M8 — hazard H1] `--bottom-h` used to be mirrored here as a bare
+// `clamp(120, .165h, 200)`. M1 scaled it to `clamp(calc(120px * s), 16.5vh, calc(200px * s))`, so
+// the bare mirror silently disagreed with the browser at every phone viewport — and, because
+// `--bottom-h` is where the band's BOTTOM edge comes from, it disagreed about the size of the drop
+// surface itself. `bottomBarHeightPx` now takes the scale.
+//
+// The LeftRail is deliberately NOT clamped against, and the reason is arithmetic rather than an
+// omission: `--rail-w` is `clamp(calc(140px * s), 12.5vw, calc(220px * s))`, so it can never
+// exceed `220 * s`, while the band's left edge is Staging's own left edge, which is never less
+// than `232 * s + 4 * 8 * s` = `264 * s`. The rail therefore cannot reach the band at ANY viewport
+// or scale, and mirroring a third CSS token here to prove it would only add a fourth thing for
+// hazard H1 to break. `buildLayout.test.ts` asserts the `220 * scale` bound directly instead.
 // ---------------------------------------------------------------------------------------------
 
 function clampPx(min: number, value: number, max: number): number {
   return Math.min(Math.max(value, min), max)
 }
 
-/** `index.css`'s `--bottom-h`, resolved to px at a given viewport height. */
-function bottomBarHeightPx(viewportHeightPx: number): number {
-  return clampPx(120, viewportHeightPx * 0.165, 200)
+/**
+ * PURE. `index.css`'s `--bottom-h` — `clamp(calc(120px * var(--ui-scale)), 16.5vh,
+ * calc(200px * var(--ui-scale)))` — resolved to px at a given viewport height and scale.
+ *
+ * Exported because it is one of the two mirrors hazard **H1** names, and a mirror nobody can test
+ * directly is a mirror that drifts. Note the non-obvious result doc 03 §2.4 calls out: on a tall
+ * portrait phone (393×852, scale 0.5) this lands on the scaled MAX (100px), not the scaled min,
+ * because `16.5vh` of 852px is 140.6px.
+ */
+export function bottomBarHeightPx(viewportHeightPx: number, scale: number): number {
+  return clampPx(120 * scale, viewportHeightPx * 0.165, 200 * scale)
 }
 
 /** A screen rect in px, `left`/`top`/`right`/`bottom` (not `left`/`top`/`width`/`height` — the
@@ -229,40 +415,135 @@ export interface EdgeRect {
   bottom: number
 }
 
+/** The three panels' resolved horizontal edges at a given viewport width — the whole row, in one
+ *  value. Added by M8 so the milestone's central regression claim ("at 1280×720 the three panels'
+ *  resolved rects are identical to today's measured values", hazard **H8**) can be asserted as one
+ *  numeric fact rather than reconstructed from three helpers. */
+export interface PanelRowEdges {
+  resources: { left: number; right: number }
+  staging: { left: number; right: number }
+  inventory: { left: number; right: number }
+}
+
+/** PURE. The Resources panel's resolved width (px) — `RESOURCES_WIDTH_CSS`'s TS mirror. */
+export function resourcesWidthPx(scale: number): number {
+  return RESOURCES_CARDS_PX * scale + MODAL_BORDERS_PX + RESOURCES_SPACE2_COUNT * space2Px(scale)
+}
+
+/** PURE. The Inventory's minimum content width (px) — `INVENTORY_MIN_WIDTH_CSS`'s TS mirror. */
+export function inventoryMinWidthPx(scale: number): number {
+  return INVENTORY_MIN_TILE_PX * scale + MODAL_BORDERS_PX + INVENTORY_MIN_SPACE2_COUNT * space2Px(scale)
+}
+
+/** PURE. `STAGING_HARD_REMAINING_CSS`'s TS mirror — the row's hard ceiling for Staging. */
+function stagingHardRemainingPx(viewportWidthPx: number, scale: number): number {
+  return Math.max(
+    0,
+    (ROW_SPAN_VW / 100) * viewportWidthPx -
+      resourcesWidthPx(scale) -
+      2 * PANEL_GAP_SPACE2_COUNT * space2Px(scale),
+  )
+}
+
+/** PURE. Staging's resolved width (px) — `STAGING_WIDTH_CSS`'s TS mirror, `min`/`max` and all.
+ *  This is the function that makes the row behave like a flex row: `38vw` while there is room for
+ *  it, then a shrink that pays for the Inventory's minimum, then a floor of its own, then the
+ *  row's hard ceiling. See `STAGING_WIDTH_CSS` for the ordering argument. */
+export function stagingWidthPx(viewportWidthPx: number, scale: number): number {
+  const hardRemaining = stagingHardRemainingPx(viewportWidthPx, scale)
+  const available = hardRemaining - inventoryMinWidthPx(scale)
+  return Math.min(
+    Math.max(STAGING_MIN_PX * scale, Math.min((STAGING_WIDTH_VW / 100) * viewportWidthPx, available)),
+    hardRemaining,
+  )
+}
+
 /** Resources' own resolved right edge (px) at a given viewport WIDTH — `left` (1vw) plus its
  *  resolved `width`. Viewport-HEIGHT independent (Resources' width has no vh/vh-derived term). */
-function resourcesRightEdgePx(viewportWidthPx: number): number {
-  const left = (STAGING_LEFT_BASE_VW / 100) * viewportWidthPx
-  const width = RESOURCES_FIXED_PX + RESOURCES_SPACE2_COUNT * SPACE_2_PX
-  return left + width
+function resourcesRightEdgePx(viewportWidthPx: number, scale: number): number {
+  return (STAGING_LEFT_BASE_VW / 100) * viewportWidthPx + resourcesWidthPx(scale)
+}
+
+/**
+ * PURE. All three panels' resolved horizontal edges at a given viewport width.
+ *
+ * `scale` defaults to the `--ui-scale` a viewport of this WIDTH implies when the height is not
+ * known (i.e. assuming the height is not the binding term). Pass the live scale whenever you have
+ * it — `stagingRectPx`/`mapDropBandPx` below, which do know the height, always do.
+ */
+export function buildPanelEdgesPx(
+  viewportWidthPx: number,
+  scale: number = computeUiScale(viewportWidthPx, UI_SCALE_REF_H),
+): PanelRowEdges {
+  const resourcesLeft = (STAGING_LEFT_BASE_VW / 100) * viewportWidthPx
+  const resourcesRight = resourcesRightEdgePx(viewportWidthPx, scale)
+  const stagingLeft = resourcesRight + PANEL_GAP_SPACE2_COUNT * space2Px(scale)
+  const stagingRight = stagingLeft + stagingWidthPx(viewportWidthPx, scale)
+  const inventoryLeft = stagingRight + PANEL_GAP_SPACE2_COUNT * space2Px(scale)
+  const inventoryRight = viewportWidthPx - (INVENTORY_RIGHT_VW / 100) * viewportWidthPx
+  return {
+    resources: { left: resourcesLeft, right: resourcesRight },
+    staging: { left: stagingLeft, right: stagingRight },
+    inventory: { left: inventoryLeft, right: inventoryRight },
+  }
 }
 
 /** Staging's own resolved rect (px) at a given viewport. Exported so a test can check Inventory's
  *  resolved left edge (`inventoryLeftEdgePx`) against Staging's own resolved right edge directly,
- *  at any viewport width — the actual "no overlap" claim, not just the band's own lower bound. */
-export function stagingRectPx(viewportWidthPx: number, viewportHeightPx: number): EdgeRect {
-  const left = resourcesRightEdgePx(viewportWidthPx) + PANEL_GAP_SPACE2_COUNT * SPACE_2_PX
+ *  at any viewport width — the actual "no overlap" claim, not just the band's own lower bound.
+ *
+ *  [Iteration 13, M8] `scale` is optional and defaults to `computeUiScale(w, h)` — the SAME pure
+ *  function `hud/UiScale.tsx` writes `:root`'s `--ui-scale` from, so the default is not a guess
+ *  about the live value, it IS the live value's definition. The parameter exists for callers that
+ *  already hold the store's scale (`state/uiScale.ts`'s `useUiScale()`) and for tests that want to
+ *  pin a specific scale. Defaulting it to `1` was rejected: that is precisely the "assume desktop
+ *  and be silently wrong on a phone" shape hazard H1 is about. */
+export function stagingRectPx(
+  viewportWidthPx: number,
+  viewportHeightPx: number,
+  scale: number = computeUiScale(viewportWidthPx, viewportHeightPx),
+): EdgeRect {
+  const { staging } = buildPanelEdgesPx(viewportWidthPx, scale)
   const top = 0.025 * viewportHeightPx // 2.5vh
-  const right = left + (STAGING_WIDTH_VW / 100) * viewportWidthPx
-  const bottom = top + 0.3 * viewportHeightPx // 30vh
-  return { left, top, right, bottom }
+  return { left: staging.left, top, right: staging.right, bottom: top + 0.3 * viewportHeightPx } // 30vh
 }
 
 /** Inventory's own resolved LEFT edge (px) at a given viewport width — exported (alongside
  *  `stagingRectPx`'s right edge, via `mapDropBandPx`'s underlying data) purely so a test can
  *  assert the "no overlap, at any viewport width, by construction" claim directly rather than by
- *  re-deriving it. */
-export function inventoryLeftEdgePx(viewportWidthPx: number): number {
-  const left = (INVENTORY_LEFT_BASE_VW / 100) * viewportWidthPx
-  return left + RESOURCES_FIXED_PX + INVENTORY_SPACE2_COUNT * SPACE_2_PX
+ *  re-deriving it. `scale` defaults as `buildPanelEdgesPx`'s does. */
+export function inventoryLeftEdgePx(
+  viewportWidthPx: number,
+  scale: number = computeUiScale(viewportWidthPx, UI_SCALE_REF_H),
+): number {
+  return buildPanelEdgesPx(viewportWidthPx, scale).inventory.left
 }
 
-/** The guaranteed-free map drop band below the (short) Staging panel, at a given viewport size —
- *  see the section header comment above for the exact definition and why it's a conservative
- *  lower bound. `x ∈ [left, right]` is Staging's own column; `y ∈ [top, bottom]` runs from
- *  Staging's own bottom edge down to the bottom bar's own top edge. */
-export function mapDropBandPx(viewportWidthPx: number, viewportHeightPx: number): EdgeRect {
-  const staging = stagingRectPx(viewportWidthPx, viewportHeightPx)
-  const barTopPx = viewportHeightPx - bottomBarHeightPx(viewportHeightPx)
-  return { left: staging.left, top: staging.bottom, right: staging.right, bottom: barTopPx }
+/**
+ * The guaranteed-free map drop band below the (short) Staging panel, at a given viewport size —
+ * see the section header comment above for the exact definition and why it's a conservative
+ * lower bound. `x ∈ [left, right]` is Staging's own column; `y ∈ [top, bottom]` runs from
+ * Staging's own bottom edge down to the bottom bar's own top edge.
+ *
+ * [Iteration 13, M8 — done-when 1] **Clamped to the viewport.** The returned rect is always
+ * `0 ≤ left ≤ right ≤ viewportWidth` and `0 ≤ top ≤ bottom ≤ viewportHeight`, so every pixel it
+ * reports is a pixel that exists. Before this it reported Staging's raw column, which at a
+ * portrait phone ran 26.3px off the right edge of the screen — a non-empty answer that a test
+ * could assert and pass while a quarter of the band was unreachable.
+ */
+export function mapDropBandPx(
+  viewportWidthPx: number,
+  viewportHeightPx: number,
+  scale: number = computeUiScale(viewportWidthPx, viewportHeightPx),
+): EdgeRect {
+  const staging = stagingRectPx(viewportWidthPx, viewportHeightPx, scale)
+  const barTopPx = viewportHeightPx - bottomBarHeightPx(viewportHeightPx, scale)
+  const left = clampPx(0, staging.left, viewportWidthPx)
+  const top = clampPx(0, staging.bottom, viewportHeightPx)
+  return {
+    left,
+    top,
+    right: clampPx(left, staging.right, viewportWidthPx),
+    bottom: clampPx(top, barTopPx, viewportHeightPx),
+  }
 }

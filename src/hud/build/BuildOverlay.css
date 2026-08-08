@@ -82,11 +82,38 @@
   min-height: 0;
 }
 
+/* [Iteration 13, M8 — docs .../iteration13/03-scaling-and-fit.md §3 ("Inventory tile grid"), §5.2
+   step 3, milestone 04 §2 M8 done-when 7] `overflow-x: auto` is NEW, and it is this milestone's
+   horizontal-scroll guarantee. The track minimum below is a hard floor: at `--ui-scale: 0.5` the
+   Inventory panel's own content box is ~87px wide, which still holds one 78px unit track but NOT
+   the 150px buildings track (`--buildings` below) or the 100px technology-card track
+   (`--cards`) — so on a portrait phone those two pages genuinely overflow, and without this they
+   would be CLIPPED, which is the one thing doc 03's overflow policy forbids ("scroll on the axis
+   that overflows, never clip, never wrap into a different layout").
+
+   Precisely what changed, because it is easy to overstate: `overflow-x` was already USED as
+   `auto` here, not `visible` — CSS Overflow §3 says a computed `visible` on one axis beside a
+   non-`visible` value on the other becomes `auto`, and this rule has carried `overflow-y: auto`
+   since Iteration 6. So the box could already be scrolled by a MOUSE. What did not exist is the
+   `touch-action` below, and without it the swipe is dead on a phone: `index.css` sets
+   `#app-root { touch-action: none }` (M1/M3, hazard H2), which suppresses the browser's own
+   panning for every descendant that does not opt back in. This declaration is that opt-in, and it
+   is M8's under the Wave-1/Wave-2 boundary rule in milestone 04 §2 M3: *M3 owns `touch-action` on
+   EXISTING elements; the milestone that CREATES a scroll container owns the `touch-action` on the
+   container it created.* M8 created this element's horizontal scrolling, so the axis pair is
+   declared together here rather than split across two milestones — and `overflow-x: auto` is
+   spelled out beside it so the used value is stated rather than inferred.
+
+   `pan-x pan-y` (not `none`) because both axes must keep scrolling. The grid is not a drag
+   source — its TILES are, and each carries its own `touch-action: none` (`.build-model-tile`
+   below), which governs a touch that starts on a tile. */
 .build-modal__unit-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
   gap: var(--space-2);
+  overflow-x: auto;
   overflow-y: auto;
+  touch-action: pan-x pan-y;
   align-content: start;
   padding-top: var(--space-1);
   flex: 1 1 auto;
@@ -200,11 +227,17 @@
    and now lives on `.build-modal__roster` so the headings scroll WITH their units rather than the
    grids scrolling independently under fixed headings. */
 
+/* [Iteration 13, M8] `overflow-x: auto` + `touch-action` added for the same reason, and under the
+   same ownership rule, as `.build-modal__unit-grid` above — this is the Units page's own scroll
+   container (it owns the scroll so the headings scroll WITH their units), so the horizontal axis
+   has to be granted here rather than on the per-group grids inside it. */
 .build-modal__roster {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  overflow-x: auto;
   overflow-y: auto;
+  touch-action: pan-x pan-y;
   flex: 1 1 auto;
   min-height: 0;
   padding-top: var(--space-1);
@@ -239,9 +272,15 @@
 
 /* A group's grid no longer scrolls on its own — `.build-modal__roster` above owns the scroll, so
    every section grows to its natural height inside it. Page 2/3 still use the shipped scrolling
-   `.build-modal__unit-grid` unchanged; only a grid INSIDE a roster group is overridden. */
+   `.build-modal__unit-grid` unchanged; only a grid INSIDE a roster group is overridden.
+   [Iteration 13, M8] `overflow-y: visible` widened to `overflow: visible` — REQUIRED, not
+   cosmetic: M8 gave `.build-modal__unit-grid` an `overflow-x: auto`, and per CSS Overflow §3 a
+   computed `visible` on one axis alongside a non-`visible` value on the other computes to `auto`.
+   Left as `overflow-y: visible`, every roster group would silently have become its own
+   independently-scrolling box — exactly the behaviour this rule exists to prevent. */
 .build-modal__roster-group .build-modal__unit-grid {
-  overflow-y: visible;
+  overflow: visible;
+  touch-action: auto;
   flex: 0 0 auto;
   padding-top: var(--space-1);
 }

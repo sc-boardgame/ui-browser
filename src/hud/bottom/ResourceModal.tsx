@@ -65,6 +65,9 @@ import { useDomDrag, useSnapTarget } from '../common/dnd/useDomDrag'
 import { RESOURCE_LABEL } from '../common/resourceLabels'
 import type { ResourceCardState } from '../../engine/types'
 import { useIsLiveMode } from '../../live/liveReact'
+// [Iteration 13, M8] Own import line, added ADDITIVELY — see `useDetailCardSize` below for why
+// this file (whose placement M8 scales) has to scale its own detail columns to match.
+import { scaledPx, useUiScale } from '../../state/uiScale'
 import { classifyStaging } from '../../live/paymentClassification'
 import {
   DETAIL_CARD_WIDTH_PX,
@@ -93,10 +96,35 @@ const DEFAULT_CRYSTAL_CARD_ID = 'default-crystal'
 const DEFAULT_GAS_CARD_ID = 'default-gas'
 /** Snap radius (px) — generous, since detail cards are large. */
 const SNAP_RADIUS_PX = 90
-/** Detail cards are large/readable (this is the "in detail" view), unlike the compact panel.
- *  [Iteration 6, Stream J2] `DETAIL_CARD_WIDTH_PX` itself now lives in `resourceLayout.ts` — see
- *  that constant's own doc comment. */
-const DETAIL_CARD_HEIGHT_PX = Math.round(DETAIL_CARD_WIDTH_PX * CARD_ASPECT)
+/**
+ * Detail cards are large/readable (this is the "in detail" view), unlike the compact panel.
+ * [Iteration 6, Stream J2] `DETAIL_CARD_WIDTH_PX` itself lives in `resourceLayout.ts` — see that
+ * constant's own doc comment. [Iteration 13, M8] The module-level `DETAIL_CARD_HEIGHT_PX` that
+ * used to sit here folded into this hook: the height is `Math.round(width * CARD_ASPECT)` and the
+ * width is now scale-dependent, so a module constant could only ever have been the desktop one.
+ *
+ * [Iteration 13, M8 — docs .../iteration13/03-scaling-and-fit.md §2.5, §5] The detail column's
+ * rendered size at the live `--ui-scale`. This is M8's ONE change to this file, and it is the
+ * PLACEMENT CONSUMPTION half of the milestone rather than a restyle: `buildLayout.ts`'s
+ * `RESOURCE_BUILD_PLACEMENT` derives the Resources panel's outer width from exactly two of these
+ * columns (`RESOURCES_CARDS_PX = 2 * DETAIL_CARD_WIDTH_PX`) plus gaps, padding and borders, and
+ * M8 scales that width so the panel fits on a phone. If the columns themselves did not scale with
+ * it, a 130px panel would be asked to hold 232px of content — the panel would fit and its contents
+ * would not, which is the same defect one level down.
+ *
+ * `scaledPx` (which ROUNDS) is right here, unlike in `buildLayout.ts`'s own `space2Px`: this is a
+ * plain px NUMBER written into a `style` attribute, exactly the case doc 03 §2.5 names, not a
+ * mirror of a CSS length. The ≤1px difference against the panel's own unrounded
+ * `calc(232px * var(--ui-scale))` is absorbed by `.hud-modal`'s padding.
+ *
+ * At `--ui-scale: 1` (every viewport ≥1280×720 — hazard H8) `scaledPx(116, 1) === 116`, so every
+ * desktop render is byte-identical to what shipped.
+ */
+function useDetailCardSize(): { widthPx: number; heightPx: number } {
+  const scale = useUiScale()
+  const widthPx = scaledPx(DETAIL_CARD_WIDTH_PX, scale)
+  return { widthPx, heightPx: Math.round(widthPx * CARD_ASPECT) }
+}
 
 /** A worker token that can be dragged onto a snap target. Renders a resting token plus a
  *  floating clone (position:fixed, moved imperatively by the hook) while dragging. Generic
@@ -340,6 +368,7 @@ function DetailCard(props: {
   onActiveTargetChange: (targetId: string | null) => void
 }) {
   const { card, registry, offsetTop, zIndex, active, stripHeightPx, mode, onActiveTargetChange } = props
+  const { widthPx, heightPx } = useDetailCardSize()
 
   return (
     <div
@@ -347,8 +376,8 @@ function DetailCard(props: {
         active ? ' resource-modal__card--active' : ''
       }`}
       style={{
-        width: DETAIL_CARD_WIDTH_PX,
-        height: DETAIL_CARD_HEIGHT_PX,
+        width: widthPx,
+        height: heightPx,
         top: offsetTop,
         zIndex,
       }}
@@ -363,7 +392,7 @@ function DetailCard(props: {
         card={card}
         mode={mode}
         registry={registry}
-        anchorWidthPx={DETAIL_CARD_WIDTH_PX}
+        anchorWidthPx={widthPx}
         anchorHeightPx={stripHeightPx}
         onActiveTargetChange={onActiveTargetChange}
       />
@@ -469,6 +498,9 @@ export function ResourceModal() {
   // dims the source so the player sees the limit coming, same as before, just no longer also
   // preventing the gesture from starting.
   const poolExhausted = mode !== 'readonly' && poolCount <= 0
+  // [Iteration 13, M8] The two always-present crystal/gas HEADERS render at the same scaled
+  // column width the stacked detail cards below them do — see `useDetailCardSize`.
+  const { widthPx: detailCardWidthPx } = useDetailCardSize()
 
   return (
     <div className="resource-modal">
@@ -513,8 +545,8 @@ export function ResourceModal() {
             alt={`${RESOURCE_LABEL.crystal} (default resource)`}
             registry={registry}
             active={activeTarget === DEFAULT_CRYSTAL_CARD_ID}
-            widthPx={DETAIL_CARD_WIDTH_PX}
-            heightPx={resourceFieldHeightPx('crystal', DETAIL_CARD_WIDTH_PX)}
+            widthPx={detailCardWidthPx}
+            heightPx={resourceFieldHeightPx('crystal', detailCardWidthPx)}
             mode={mode}
             onActiveTargetChange={setActiveTarget}
           />
@@ -524,8 +556,8 @@ export function ResourceModal() {
             alt={`${RESOURCE_LABEL.gas} (default resource)`}
             registry={registry}
             active={activeTarget === DEFAULT_GAS_CARD_ID}
-            widthPx={DETAIL_CARD_WIDTH_PX}
-            heightPx={resourceFieldHeightPx('gas', DETAIL_CARD_WIDTH_PX)}
+            widthPx={detailCardWidthPx}
+            heightPx={resourceFieldHeightPx('gas', detailCardWidthPx)}
             mode={mode}
             onActiveTargetChange={setActiveTarget}
           />
@@ -562,14 +594,13 @@ function DetailColumn(props: {
   onActiveTargetChange: (targetId: string | null) => void
 }) {
   const { type, cards, registry, activeTarget, mode, onActiveTargetChange } = props
-  const stripHeight = resourceFieldHeightPx(type, DETAIL_CARD_WIDTH_PX)
+  const { widthPx, heightPx } = useDetailCardSize()
+  const stripHeight = resourceFieldHeightPx(type, widthPx)
   const stackHeight =
-    cards.length === 0
-      ? DETAIL_CARD_HEIGHT_PX
-      : DETAIL_CARD_HEIGHT_PX + stackOffset(cards.length - 1, stripHeight)
+    cards.length === 0 ? heightPx : heightPx + stackOffset(cards.length - 1, stripHeight)
 
   return (
-    <div className="resource-modal__column" style={{ width: DETAIL_CARD_WIDTH_PX, height: stackHeight }}>
+    <div className="resource-modal__column" style={{ width: widthPx, height: stackHeight }}>
       {cards.map((card, i) => (
         <DetailCard
           key={card.id}
