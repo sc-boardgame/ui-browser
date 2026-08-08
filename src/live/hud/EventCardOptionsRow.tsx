@@ -112,7 +112,13 @@
  */
 import { useConsoleStore } from '../../console/consoleStore'
 import { useUiStore } from '../../state/uiStore'
-import { submitEventCardOption } from '../liveGestures'
+import {
+  confirmEventCardTransportRelocate,
+  eventCardTransportRelocateInfo,
+  submitEventCardOption,
+} from '../liveGestures'
+import type { EventCardTransportRelocateInfo } from '../liveGestures'
+import { useLiveStore } from '../liveStore'
 import type { EventCardComposeSession, EventCardPlayPlan } from '../eventCardPlay'
 import { HINT_TARGET_BY_KIND, LABEL_CANCEL_TARGETING, LABEL_CONFIRM_COMPOSE } from '../eventCardPlay'
 import { useEventCardPlayStore } from './eventCardPlayStore'
@@ -201,6 +207,59 @@ function ConfirmComposeRow({ compose }: { compose: EventCardComposeSession }) {
   )
 }
 
+/**
+ * [Iteration 12, M10b] The relocate branch's own Confirm row — closes the gap M10 deliberately left
+ * open (`liveGestures.ts`'s `confirmEventCardTransportRelocate` doc comment: *"this milestone's own
+ * file-ownership row… lists no HUD component… wiring an actual button is
+ * `EventCardOptionsRow.tsx`/`EventCardStaging.tsx` territory"*). The `gainTransports` sibling of
+ * this row, `ConfirmTransportGainRow`, lives in `hud/event/EventCardStaging.tsx` because that
+ * branch's affordance IS a staging tile; this branch's affordance is dragging an EXISTING transport
+ * marker already on the board (`RouteMarkers.tsx`), which has no staging surface to sit beside — so
+ * this row lives here instead, beside the branch buttons that put the player into this mode.
+ *
+ * **Why not a NEW `plan.kind`, and why not `ConfirmComposeRow` reused:** Emergency Rerouting's plan
+ * stays `{kind:'branch'}` even after a branch is chosen — `eventCardPlay.ts`'s `branchPlanFor` never
+ * reads `eventCardComposeStore.branch` at all, proved by `EventCardOptionsRow.branch.test.tsx`'s own
+ * "the row survives its own pointerdown" case — so there is no `{kind:'target', compose}` plan for
+ * this session to ride on. Reusing `ConfirmComposeRow` would mean inventing a fake
+ * `EventCardComposeSession.confirm` that reimplements `buildRelocateTransportsCommand` here, which
+ * is exactly the H10 re-derivation this milestone's brief forbids — so this calls the ONE exported
+ * function, `confirmEventCardTransportRelocate`, and touches no model at all.
+ *
+ * This is its own small subscribing component (not a plain read inside the `branch` case below), on
+ * `hud/event/EventCardStaging.tsx`'s own local-hook precedent (`useEventCardTransportGainInfo`):
+ * it subscribes to every store fact that can change the answer — `legal`, the tray's selection, and
+ * the compose session's `branch`/`model`/`picked` — then reads the answer SYNCHRONOUSLY through
+ * `eventCardTransportRelocateInfo()` (hazard H7 — never cache the session itself in React state).
+ * `info` is `null` whenever there is no active `relocateTransports` session (no card selected, a
+ * DIFFERENT branch chosen — M9's "gain" — or the "move" branch never chosen at all), so this row
+ * renders nothing outside the one case it exists for. The label reuses `LABEL_CONFIRM_COMPOSE`, the
+ * SAME UI-chrome string `ConfirmComposeRow` already prints — never a new hand-written one.
+ */
+function useEventCardTransportRelocateInfoLive(): EventCardTransportRelocateInfo | null {
+  useLiveStore((s) => s.legal)
+  useEventCardPlayStore((s) => s.selectedCardId)
+  useEventCardComposeStore((s) => s.branch)
+  useEventCardComposeStore((s) => s.model)
+  useEventCardComposeStore((s) => s.picked)
+  return eventCardTransportRelocateInfo()
+}
+
+function ConfirmTransportRelocateRow() {
+  const info = useEventCardTransportRelocateInfoLive()
+  if (!info) return null
+  return (
+    <button
+      type="button"
+      className="live-commands__row event-card-options__confirm"
+      disabled={!info.canConfirm}
+      onClick={confirmEventCardTransportRelocate}
+    >
+      {LABEL_CONFIRM_COMPOSE} ({info.pickedCount}/{info.max})
+    </button>
+  )
+}
+
 export function EventCardOptionsRow({ plan }: { plan: EventCardPlayPlan }) {
   if (plan.kind === 'confirm') {
     return (
@@ -247,6 +306,10 @@ export function EventCardOptionsRow({ plan }: { plan: EventCardPlayPlan }) {
             {option.label}
           </button>
         ))}
+        {/* [Iteration 12, M10b] Only renders once the "move" branch is chosen AND at least one
+            transport has been dragged — see this row's own doc comment for why it lives here
+            rather than on a `target`/`compose` plan. */}
+        <ConfirmTransportRelocateRow />
         <CancelTargetingRow />
       </>
     )
