@@ -1,0 +1,371 @@
+# 03 — Scaling and fit: the layout layer
+
+*Part of [Iteration 13](./README.md).*
+
+> "Everything fits on the screen / is scrollable if it doesn't fit. The main screen needs to fit
+> fully on the screen, make the main screens smaller therefore. We generally want to avoid overflow
+> and rather have things be smaller."
+
+That sentence is a two-step policy, and this document builds it in that order:
+
+> **1. Make it smaller. 2. If it still doesn't fit, make it scroll. Never clip, never restructure.**
+
+---
+
+## 1. The fit budget today
+
+Four reference viewports, resolved against the shipped tokens
+(`--rail-w: clamp(140px, 12.5vw, 220px)`, `--bottom-h: clamp(120px, 16.5vh, 200px)`,
+`--topbar-h: clamp(40px, 6vh, 56px)`):
+
+| Viewport | topbar | bottom-h | rail-w | Map region | Chrome cost |
+|---|---|---|---|---|---|
+| **Phone portrait** 393×852 | 51.1 | **140.6** | **140** ← *floor wins* | 253 × 660 | **36% of width** |
+| **Phone landscape** 852×393 | **40** ← floor | **120** ← *floor wins* | **140** ← *floor wins* | 712 × 233 | **41% of height** |
+| **Tablet portrait** 820×1180 | 56 | 194.7 | **140** ← floor | 680 × 929 | 17% of width |
+| **Desktop** 1280×720 | 43.2 | 120 (floor, just) | 160 | 1120 × 557 | 12.5% / 22.7% |
+
+**The finding, stated once:** on every phone viewport, all three sizing tokens resolve to their
+`clamp()` **minimum**, not to their `vw`/`vh` term. Those minimums were chosen as desktop floors —
+nobody picked 140px as a phone rail width, and 12.5vw would have given 49px in portrait. The
+proportional terms are already correct; the floors are what break.
+
+`--bottom-h` in landscape is the sharpest case: 120px of a 393px-tall viewport is **31% of the
+screen height** spent on a bar whose contents are ~900–1100px wide and therefore mostly clipped
+anyway ([`01`](./01-interaction-inventory.md) §5.3).
+
+---
+
+## 2. `--ui-scale` — one number, two consumers (M1)
+
+### 2.1 The pure definition
+
+New: **`src/state/uiScale.ts`**
+
+```ts
+/** The viewport this app's geometry was authored against — the documented desktop minimum
+ *  (10-known-limitations.md: "target minimum ~1280×720"). Scale is 1 at or above it. */
+export const UI_SCALE_REF_W = 1280
+export const UI_SCALE_REF_H = 720
+
+/** Below this the UI stops shrinking and starts scrolling instead (§4). Chosen so the
+ *  smallest panel chrome stays hit-testable rather than for any legibility reason —
+ *  text has its own, gentler floor (§2.3). */
+export const UI_SCALE_MIN = 0.5
+
+/** PURE. No DOM, no store. */
+export function computeUiScale(viewportW: number, viewportH: number): number {
+  const raw = Math.min(viewportW / UI_SCALE_REF_W, viewportH / UI_SCALE_REF_H)
+  return Math.min(1, Math.max(UI_SCALE_MIN, raw))
+}
+```
+
+Resolved values:
+
+| Viewport | raw | `--ui-scale` |
+|---|---|---|
+| 393×852 portrait | min(0.307, 1.183) = 0.307 | **0.50** (floor) |
+| 852×393 landscape | min(0.666, 0.546) = 0.546 | **0.55** |
+| 820×1180 tablet portrait | min(0.641, 1.639) = 0.641 | **0.64** |
+| 1180×820 tablet landscape | min(0.922, 1.139) = 0.922 | **0.92** |
+| 1280×720 | 1.0 | **1.00** |
+| 1920×1080 | 1.5 → capped | **1.00** ← *desktop is byte-identical* |
+
+**The last row is the acceptance criterion for M1**: at every viewport ≥ 1280×720, `--ui-scale` is
+exactly `1`, every `calc(Npx * 1)` resolves to `Npx`, and nothing on desktop moves by a pixel.
+
+### 2.2 Where it lives, and why in `state/`
+
+`state/`, not `hud/` — because both `scene/**` (M6's camera framing) and `hud/**` need it, and
+`live/**` may read it without importing `hud/**`. That is the exact reason `placementStore.ts` and
+`confirmStore.ts` already live there, and their headers say so. Follow the established pattern; do
+not invent a new home.
+
+Shape: a tiny zustand store (`uiScale: number`) plus a render-nothing effect component
+**`<UiScale/>`**, mounted in `App.tsx` beside the existing `<FactionTheme/>`. `<UiScale/>`:
+
+1. subscribes to `resize` **and** `orientationchange` (and `visualViewport`'s `resize` where
+   available, so an iOS address-bar slide is picked up),
+2. computes `computeUiScale(innerWidth, innerHeight)`,
+3. writes `document.documentElement.style.setProperty('--ui-scale', …)` and `--ui-font-scale`,
+4. writes the same number into the store for TS consumers.
+
+**`useFactionTheme.ts` is the precedent for step 3** — one render-nothing effect owning one `:root`
+custom property. Copy its shape, including its "this default is what's visible before the effect
+first runs" comment discipline: `index.css` must declare `--ui-scale: 1` on `:root` so a
+non-app context (or the first paint) is the desktop layout, never an unset variable.
+
+⚠️ **Debounce the write, but not the first one.** A resize storm during an iOS address-bar slide
+must not thrash `:root` every frame; a ~100 ms trailing debounce with a leading call is enough.
+Recomputing on every frame would also re-derive the combat camera projection mid-drag — the failure
+`combatLayout.ts`'s header already warns about.
+
+### 2.3 The font scale
+
+Geometry may halve; 11px text may not become 5.5px.
+
+```css
+--ui-font-scale: max(0.85, var(--ui-scale));
+```
+
+Text sizes that are scaled at all are multiplied by `--ui-font-scale`, never `--ui-scale`. Most text
+in this app is already 11–13px, i.e. already at its floor, so **M6's default is to leave font sizes
+alone entirely** and only apply `--ui-font-scale` where a size is above ~16px. Fewer changes, less
+risk; the token exists so the decision is expressible rather than because every rule needs it.
+
+### 2.4 The retuned tokens — `src/index.css`
+
+Every sizing token's **fixed px terms** are multiplied; the proportional terms are untouched:
+
+```css
+--rail-w:   clamp(calc(140px * var(--ui-scale)), 12.5vw, calc(220px * var(--ui-scale)));
+--bottom-h: clamp(calc(120px * var(--ui-scale)), 16.5vh, calc(200px * var(--ui-scale)));
+--topbar-h: clamp(calc(40px  * var(--ui-scale)),  6vh,   calc(56px  * var(--ui-scale)));
+--hud-gap:  calc(8px * var(--ui-scale));
+--space-1:  calc(4px * var(--ui-scale));
+--space-2:  calc(8px * var(--ui-scale));
+```
+
+⚠️ **`--space-2` is mirrored in TypeScript** as `SPACE_2_PX = 8` in `hud/build/buildLayout.ts`, with
+a comment demanding the two be kept in sync by hand. Scaling the CSS var breaks that mirror silently
+— `mapDropBandPx()` would compute against 8 while the browser lays out against 4. **M8 owns this**
+and must make `buildLayout.ts` read the live scale, not the literal. It is the single most likely
+silent breakage in the iteration and is hazard **H1** in [`04`](./04-milestones.md) §5.
+
+Resolved main-screen budget after M6:
+
+| Viewport | scale | topbar | bottom-h | rail-w | Map region | Chrome cost |
+|---|---|---|---|---|---|---|
+| 393×852 | 0.50 | 28 | **70** | **70** | 323 × 754 | **18% of width**, 11.5% of height |
+| 852×393 | 0.55 | 30.8 | **66** | 106.5 | 745 × 296 | 12.5% / 24.7% |
+| 820×1180 | 0.64 | 56 | 128 | 140 | 680 × 996 | 17% / 15.6% |
+| 1280×720 | 1.00 | 43.2 | 120 | 160 | 1120 × 557 | **unchanged** |
+
+Portrait chrome cost halves (36% → 18% of width) and the landscape bottom bar goes from 31% of the
+screen height to 17%. **The main screen fits fully, in both orientations, at every reference
+viewport, with no scrolling.** That is the ask's hard constraint, discharged.
+
+### 2.5 The TypeScript mirror
+
+Card widths are plain px **numbers** passed to `<Card width>` (`hud/common/cardSizes.ts` says so
+explicitly: the CSS custom properties are documentation, the TS numbers are the runtime source of
+truth). They cannot read a CSS var. So:
+
+```ts
+// state/uiScale.ts
+export function useUiScale(): number          // subscribes to the store
+export function scaledPx(px: number, scale: number): number   // PURE — Math.round(px * scale)
+```
+
+Call sites, each multiplying at the point of use (the constants themselves stay as authored, so the
+"what it is at 1×" documentation value is preserved):
+
+| Constant | File | Consumer |
+|---|---|---|
+| `CARD_W_INPLAY = 72` | `cardSizes.ts` | `EventCardsInPlay.tsx` |
+| `CARD_W_DRAW_DISCARD = 68` | `cardSizes.ts` | `DrawDiscardPiles.tsx` |
+| `CARD_W_EVENT_TRAY = 150` | `cardSizes.ts` | `EventCardTray.tsx` |
+| `CARD_W_COMMON_PLAY = 72` | `cardSizes.ts` | `CommonPlayArea.tsx` |
+| `DEFAULT_HAND_CONFIG.cardWidth = 84` | `handLayout.ts` | `CardHand.tsx` (`maxFanWidthPx` is already viewport-derived — leave it) |
+| `COMBAT_HAND_CONFIG` | `combatHandConfig.ts` | `CombatHands.tsx` |
+| `DETAIL_CARD_WIDTH_PX = 116` | `resourceLayout.ts` | `ResourceModal.tsx` **and** `buildLayout.ts`'s width arithmetic |
+| `--worker-icon-size: 52px` / `-detail: 60px` | `index.css` | scale in CSS, not TS |
+
+**`CardHand.tsx` already has a `useViewportWidth()` hook** (and so do `CombatHands.tsx`,
+`CombatViewport.tsx`, `CombatDragContext.tsx`, `CardEnlargedOverlay.tsx`). M1 does **not** unify
+them — that would be a refactor with no mobile consequence. It only adds `useUiScale()` alongside.
+Recorded so a later reader knows the duplication was seen and deliberately left.
+
+---
+
+## 3. Overflow policy — one table, applied everywhere (M7, M10)
+
+Where scaling is not enough, the rule is **scroll on the axis that overflows, never clip, never
+wrap into a different layout**.
+
+| Surface | Today | Policy |
+|---|---|---|
+| **BottomBar** | `overflow: hidden`, no wrap → **truncates content** | `overflow-x: auto; overflow-y: hidden; flex-wrap: nowrap` + `touch-action: pan-x` + `scrollbar-width: thin`. The flex spacer between the clusters becomes `flex: 0 1 auto` so it collapses before any segment does. **Segments keep their order and their `flex-shrink: 0`.** |
+| **LeftRail** | `overflow-y: auto` | ✅ already correct; add `touch-action: pan-y` (M3) |
+| **`.hud-modal__content`** | `overflow: auto` | ✅ already correct; add `touch-action: pan-y` |
+| **Build overlay row** | three absolutely-positioned panels | §5 — bounded height, horizontal scroll strip |
+| **Inventory tile grid** | grid of ~300px-min `ModelTile`s | `overflow: auto` inside the panel + a scaled tile min-width (§6) |
+| **Event-card tray stack** | `top:50%; translateY(-50%)`, no max-height | `max-height: calc(100dvh - var(--hud-safe-top) - var(--hud-safe-bottom)); overflow-y: auto; touch-action: pan-y` |
+| **Combat bands 2/4/5** | staging rows, modules strip, hands | horizontal scroll per row — `CombatPanRail` already establishes the pattern for band 3 |
+| **Console panel body** | already scrolls | ✅ verify `touch-action` |
+| **Retreat picker list** | `max-height:40vh; overflow-y:auto` | ✅ already correct |
+
+**Anti-pattern, stated explicitly because it is tempting:** do **not** add `flex-wrap: wrap` to the
+BottomBar. Wrapping would double the bar's height, eat the map, and produce a layout that exists
+nowhere on desktop — a redesign, not a scale.
+
+---
+
+## 4. Why `UI_SCALE_MIN = 0.5` and not lower
+
+Scaling forever would eventually make every panel fit without any scrolling, which sounds like it
+satisfies "avoid overflow and rather have things be smaller". It does not satisfy "it generally
+works": below roughly half size, an 8px gap becomes 4px, a 22px module slot becomes 11px, and the
+1px panel borders disappear into sub-pixel rendering.
+
+`0.5` is therefore where the policy hands over from step 1 (smaller) to step 2 (scroll). It is a
+**tunable number with one knob and one consequence**, and if a device is found where 0.5 still
+overflows the main screen, the fix is more scrolling, not a lower floor — because the main screen at
+0.5 already fits at every reference viewport (§2.4) with margin.
+
+---
+
+## 5. The Build overlay (M8) — the worst offender
+
+### 5.1 Why it breaks
+
+`hud/build/buildLayout.ts` tiles three panels with mixed `vw` + fixed-px arithmetic:
+
+| Panel | `left` | `width` | `right` |
+|---|---|---|---|
+| Resources | `1vw` | `calc(234px + 3 × var(--space-2))` = **258px** | auto |
+| Staging | `calc(1vw + 234px + 4 × var(--space-2))` | `38vw` | auto |
+| Inventory | `calc(39vw + 234px + 5 × var(--space-2))` | auto | `1.5vw` |
+
+The `234px` is `2 × DETAIL_CARD_WIDTH_PX (116) + 2 × MODAL_BORDER_PX (1)`. Resolved at 393px wide:
+
+- Resources: **4 → 262px** (67% of the screen)
+- Staging: left **270px**, width **149px** → right edge **419px** — **26px off-screen**
+- Inventory: left **426px**, right edge **387px** → **negative width**
+- `mapDropBandPx()`: Staging's bottom edge to the bar's top edge, over Staging's x-range — a range
+  that is now mostly off-screen. **The drop surface for drag system 3.4 does not exist.**
+
+This is not a styling problem. It is arithmetic that assumes a viewport wide enough for 234 fixed
+pixels plus 38vw plus a remainder.
+
+### 5.2 The fix, and the two rejected alternatives
+
+**Rejected — stacking the panels vertically below a breakpoint.** A different layout. Violates the
+one rule.
+
+**Rejected — scaling alone.** At `--ui-scale: 0.5` the arithmetic resolves to Resources 4→133px,
+Staging 137→286px, Inventory 290→387px. Everything is technically on screen — but Inventory is 97px
+wide holding tiles with a ~300px intrinsic minimum, which is a panel that exists and shows nothing.
+
+**Chosen — scale + minimum content widths + a horizontally-scrollable panel row.**
+
+1. Every fixed-px term in `buildLayout.ts` is multiplied by the live `--ui-scale`
+   (`234px` → `calc(234px * var(--ui-scale))`, and `SPACE_2_PX` in the TS band maths reads the live
+   scale — **hazard H1**).
+2. Each panel gets a **minimum content width** (Resources: two scaled detail columns; Staging: its
+   canvas floor; Inventory: one scaled tile plus padding).
+3. The three panels move from three independent `position: fixed` boxes into **one fixed-position
+   flex row** at the top of the screen — same three panels, same order, same left-to-right
+   relationship, `flex-shrink: 0` at their minimums, and the row itself is
+   `overflow-x: auto; touch-action: pan-x`. On desktop the minimums never bind, the row never
+   scrolls, and the resolved geometry is identical to today's. On a phone the player swipes the row.
+4. The row is height-bounded: `max-height: min(calc(30vh + …), 45dvh)`, so a contiguous free map
+   band always exists **beneath the whole row, across the full viewport width** — strictly larger
+   than today's band, which only spanned Staging's own x-range.
+5. **`mapDropBandPx()` is rewritten to express (4)** and its existing test file
+   (`buildLayout.test.ts`) becomes the acceptance: the band must be non-empty and its area must be
+   ≥ today's at 1280×720, at every viewport in the reference table.
+
+Step 3 is the only structural edit in the whole iteration, and it is deliberately the smallest form
+of one: three absolutely-positioned siblings become three flex children in the same visual order.
+Nothing is hidden, reordered, restyled, or collapsed. **If an implementer finds a way to get the
+same guarantee without step 3, take it** — but `mapDropBandPx()`'s non-emptiness at 393px wide is
+the criterion, not the mechanism.
+
+---
+
+## 6. Per-surface fit changes (M10)
+
+### 6.1 The `min()` inversion — three surfaces have the same bug
+
+```css
+--console-panel-w: min(480px, 34vw);      /* 393px viewport → 133px */
+width: min(440px, 34vw);                  /* ConfirmModal → 133px */
+--modal-w: 25vw;                          /* Resource modal → 98px */
+```
+
+`min(fixed, proportional)` is a *desktop* cap: it stops the panel getting silly-wide on a 4K screen.
+On a phone the proportional term is the smaller one, so the cap becomes a **floor-less shrink**.
+
+The corrected shape, which preserves the desktop cap exactly:
+
+```css
+min( <desktop cap> , max( <content minimum> , <proportional> ) , 92vw )
+```
+
+| Token | Today | Becomes | @1920 | @1280 | @393 |
+|---|---|---|---|---|---|
+| `--console-panel-w` | `min(480px, 34vw)` | `min(480px, max(320px, 34vw), 92vw)` | 480 ✓ | 435 ✓ | 320 |
+| `--console-panel-h` | `min(70vh, 620px)` | `min(620px, max(280px, 70vh), 88dvh)` | 620 ✓ | 504 ✓ | 596 |
+| ConfirmModal width | `min(440px, 34vw)` | `min(440px, max(300px, 34vw), 92vw)` | 440 ✓ | 435 ✓ | 300 |
+| `--modal-w` | `25vw` | `min(92vw, max(calc(258px * var(--ui-scale)), 25vw))` | 480 ✓ | 320 ✓ | 361 |
+
+The `@1920`/`@1280` columns are the regression guard: **every value at a desktop viewport is
+unchanged**, which is what makes this a fit fix rather than a restyle. Pinned by
+[`05`](./05-testing.md) §3.5.
+
+### 6.2 The remaining surfaces
+
+| Surface | Change |
+|---|---|
+| **Common play area** | `CommonPlayArea.css` is `position: fixed; top: var(--hud-safe-top); left: var(--space-2)` — i.e. it already sits **under the LeftRail** at every viewport, desktop included. `left` becomes `calc(var(--rail-w) + var(--space-2))`. A position fix; the strip itself is untouched. (This is a pre-existing overlap, not one the scaling introduces — worth noting in M13.) |
+| **Event-card tray** | scaled `CARD_W_EVENT_TRAY`; `max-height` + `overflow-y: auto` on `.event-card-tray__stack` (§3). The `flex-wrap: wrap` + `max-width: 90vw` already there stay. |
+| **`ModelTile` / `ImageTile`** | the ~300px intrinsic min-width becomes `calc(300px * var(--ui-scale))`; the grid gets `overflow: auto`. |
+| **Console toggle** | 26×120px tab, vertically centred in the right gutter — already fine; scale it and re-derive its `top` against `100dvh` (§[`02`](./02-platform-foundations.md) 1.2). |
+| **`FactionPicker`** | **no change.** Already `flex: 1 1 0` with `cqw` text clamps — the most responsive surface in the repo. M12 verifies it and nothing else. |
+| **Chooser popover, retreat picker, commands area, opponents' picker, Setup/event staging** | **no change.** Already viewport-clamped ([`01`](./01-interaction-inventory.md) §6). Verify only. |
+
+---
+
+## 7. Map framing (M6)
+
+`CAMERA_DEFAULT_FOCUS_DISTANCE = 15` carries its own comment: *"tuned so ~4 planets are comfortably
+visible at once on a 1280+ wide viewport."* On a 393px-wide portrait canvas at the same 40° FOV,
+roughly one planet fills the frame — the map "works" but the player cannot see the board.
+
+This is a **framing** change, not a UI change: the same camera, the same fixed tilt, the same
+controls, pointed further back so the same world extent is on screen.
+
+New pure module: **`src/scene/lib/framing.ts`**
+
+```ts
+/** The aspect the shipped distance was tuned at (1280×720). */
+export const FRAMING_REF_ASPECT = 16 / 9
+
+/** PURE. Distance that frames the same world extent at a narrower aspect. Never returns
+ *  less than the tuned distance — a wide viewport is already correct. */
+export function framingDistance(base: number, aspect: number): number {
+  return base * Math.max(1, FRAMING_REF_ASPECT / Math.max(aspect, 0.0001))
+}
+```
+
+At a 393×852 portrait canvas (aspect 0.46) this asks for `15 × 3.86 ≈ 58`, which
+`CAMERA_MAX_DISTANCE = 22` would clamp away. So `CAMERA_MAX_DISTANCE` becomes aspect-derived too
+(`framingDistance(22, aspect)`), and **that is a real change to `scene/constants.ts`, a file whose
+header calls itself FROZEN.** Do not edit it silently: add the aspect-aware derivation in
+`framing.ts`, leave the frozen constants as the *base* values it multiplies, and note the extension
+in the frozen file's header. Same discipline `orbit.ts` used when azimuth became user-controlled.
+
+Consumers: `cameraController.ts`'s initial distance and its dolly clamp read `framingDistance(...)`
+against the live canvas aspect (R3F's `size`, which already updates from a `ResizeObserver`), not a
+bare constant.
+
+**Do not** change `CAMERA_TILT_DEG` or `CAMERA_FOV_DEG`. The fixed-angle contract is load-bearing
+for `stagingGroundPoint`, `combatSceneLayout`, and every screen→world inverse in the app.
+
+---
+
+## 8. What this document deliberately does not change
+
+- **World-space constants.** `DROP_SNAP_RADIUS`, `ROUTE_PICK_RADIUS`, `UNIT_MODEL_HEIGHT`,
+  `AREA_SNAP_RADIUS_FRAC` — all world units. Scaling them to make targets easier to hit with a
+  finger is exactly the "more user friendly" change the ask rules out. Recorded as Q3.
+- **`CLICK_TRAVEL_THRESHOLD_PX = 5`.** A finger travels more than a mouse; 5px is tight. Raising it
+  is a comfort change, not a works change. Q3 again, with a stated default of *leave it*.
+- **Any component's DOM structure**, except the Build overlay's three-siblings→flex-row move (§5.2
+  step 3), which is argued for explicitly and bounded to that one file pair.
+- **Any font family, colour, radius, or asset.**
+
+---
+
+[← 02 · Platform foundations](./02-platform-foundations.md) · [Overview](./README.md) · [04 · Milestones →](./04-milestones.md)
