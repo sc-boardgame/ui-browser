@@ -38,6 +38,14 @@
  * the currently-selected event card (Stellar Maelstrom). See `RouteSnapRing`'s own doc comment for
  * the click/highlight mechanics and `ROUTE_PICK_RADIUS` (`sceneConstants.ts`) for the hit-test
  * sizing. Strictly sequential with M9/M10, which extend this same file next.
+ *
+ * [Iteration 12, M10, doc `.../iteration12/07-implementation-seams.md` §5 pattern] M9's own gain
+ * gesture (an EventCardStaging tile dragged onto a route) landed first; this milestone is the
+ * OTHER half of Emergency Rerouting — an EXISTING transport marker dragged route→route, up to
+ * `model.max`, then Confirm. Adds a fourth `RouteSnapRing` highlight branch
+ * (`useEventCardTransportMoveHighlight`), a fourth `RouteDropTarget` accept/commit branch (a
+ * `routeMarker` payload in live mode), and turns `routeMarkerDraggable()` (`liveGestures.ts`) on
+ * for the marker's own `onPointerDown`, all three gated on the SAME active session.
  */
 import { useMemo } from 'react'
 import * as THREE from 'three'
@@ -60,12 +68,15 @@ import { routeSnappoints, zAxisSnappoints, routeMarkerWorldPosition, type RouteS
 import { clusterOffsets } from './tokens/clusterLayout'
 import { RouteMarkerToken } from './tokens/RouteMarkerToken'
 import {
+  commitRelocateTransportDrop,
   commitSetupTransportDrop,
   handleEventCardRouteClick,
   handleTransportClick,
   liveAcceptsEventCardTransportDrop,
+  liveAcceptsRelocateTransportDrop,
   liveAcceptsSetupTransportDrop,
   liveModeActive,
+  relocateTransportSessionActive,
   routeMarkerDraggable,
   submitEventCardTransportDrop,
 } from '../../live/liveGestures'
@@ -124,6 +135,29 @@ function useEventCardTransportGainHighlight(uiRouteId: string): boolean {
   return liveAcceptsEventCardTransportDrop(uiRouteId)
 }
 
+/**
+ * [Iteration 12, M10, doc `.../iteration12/07-implementation-seams.md` §5 pattern, one milestone
+ * over] The transport-RELOCATE sibling of `useEventCardTransportGainHighlight` just above — again
+ * LOCAL to this file for the same scope reason (`liveReact.ts` is not this milestone's to edit
+ * either). Unlike the gain highlight (which lights up the instant the session exists, before any
+ * drag starts — see that hook's own doc comment), a route's eligibility HERE depends on WHICH
+ * transport would land on it, so this only lights up WHILE a `routeMarker` drag is actually in
+ * flight: it reads `uiStore.drag` for the dragged marker's own id and asks the EXACT SAME
+ * `liveAcceptsRelocateTransportDrop` the drop target's own `accepts` below calls, for that same
+ * marker (hookup guide §5.2's one-function property) — before any drag starts, or once it ends,
+ * this answers `false` for every route.
+ */
+function useEventCardTransportMoveHighlight(uiRouteId: string): boolean {
+  useLiveLegalSeq()
+  useEventCardPlayStore((s) => s.selectedCardId)
+  useEventCardComposeStore((s) => s.branch)
+  useEventCardComposeStore((s) => s.model)
+  useEventCardComposeStore((s) => s.picked)
+  const drag = useUiStore((s) => s.drag)
+  if (!drag || drag.kind !== 'routeMarker') return false
+  return liveAcceptsRelocateTransportDrop(drag.entityId, uiRouteId)
+}
+
 function RouteSnapRing({ snap }: { snap: RouteSnap }) {
   const setupHighlight = useSetupTransportDropHighlight(snap.id)
   // [Iteration 12, M3] The event-card sibling of the setup-transport highlight above — legal-driven
@@ -139,7 +173,13 @@ function RouteSnapRing({ snap }: { snap: RouteSnap }) {
   // time, and `'target'`/`'handoff'-grantedUnitStaging'`/`branch.model.kind==='gainTransports'` can
   // never all be true for the same selected card simultaneously.
   const transportGainHighlight = useEventCardTransportGainHighlight(snap.id)
-  const highlight = setupHighlight || eventCardHighlight || transportGainHighlight
+  // [Iteration 12, M10] The transport-RELOCATE sibling, one more gesture over — see
+  // `useEventCardTransportMoveHighlight`'s own doc comment. Also mutually exclusive with the other
+  // three: a `branch.model.kind === 'gainTransports'` session (M9) and a
+  // `branch.model.kind === 'relocateTransports'` session (M10) are Emergency Rerouting's two
+  // DIFFERENT branches and can never both be the compose store's current `branch` at once.
+  const transportMoveHighlight = useEventCardTransportMoveHighlight(snap.id)
+  const highlight = setupHighlight || eventCardHighlight || transportGainHighlight || transportMoveHighlight
   const live = useIsLiveMode()
 
   // [Iteration 12, M3] H4/H-N1: pointerdown must ALSO stop propagation whenever this route is a
@@ -213,6 +253,18 @@ function RouteDropTarget({ snap }: { snap: RouteSnap }) {
         // [Iteration 12, M9] The event-card transport GIFT — its own kind, its own accept function
         // (hazard H12: never the line above, never widened to share it).
         if (p.kind === 'grantedTransport') return liveAcceptsEventCardTransportDrop(snap.id)
+        // [Iteration 12, M10] An EXISTING transport marker, dragged route→route — live mode, and
+        // only while an M10 session is genuinely active (`relocateTransportSessionActive()`).
+        // Mock mode, AND live mode with no such session, both keep the unconditional accept on the
+        // fallthrough line below, byte-identical to before this milestone —
+        // `RouteMarkers.eventCardTransportGain.test.tsx`'s own "disjoint by kind" case pins exactly
+        // that for a DIFFERENT (M9 gain) session. In real play a live `routeMarker` drag can only
+        // ever be mid-flight because `routeMarkerDraggable` already gated its START on this same
+        // session, so the fallthrough is reachable here only via a direct/defensive call, never a
+        // real drag.
+        if (p.kind === 'routeMarker' && liveModeActive() && relocateTransportSessionActive()) {
+          return liveAcceptsRelocateTransportDrop(p.id, snap.id)
+        }
         return p.kind === 'routeMarker'
       },
       onDrop: (p: DragPayload) => {
@@ -230,7 +282,18 @@ function RouteDropTarget({ snap }: { snap: RouteSnap }) {
           submitEventCardTransportDrop(snap.id)
           return
         }
-        // Optimistic local move onto this route snappoint (prototype).
+        // [Iteration 12, M10] An EXISTING transport marker, dragged route→route — live mode, only
+        // while an M10 session is genuinely active (mirrors the `accepts` gate above). ALWAYS
+        // composes into the session, never submits directly — see `commitRelocateTransportDrop`'s
+        // own doc comment for why every drop composes ("…then Confirm", regardless of `model.max`).
+        // Returns before the fallthrough below, so a live relocate drop never ALSO runs the
+        // optimistic local move.
+        if (p.kind === 'routeMarker' && liveModeActive() && relocateTransportSessionActive()) {
+          commitRelocateTransportDrop(p.id, snap.id)
+          return
+        }
+        // Optimistic local move onto this route snappoint (prototype) — mock mode, or live mode
+        // with no M10 session active (the fallthrough `accepts` case just above's own sibling).
         // TODO: reconcile with server events.
         moveRouteMarker(p.id, snap.id)
       },
@@ -306,14 +369,23 @@ export function RouteMarkers() {
         const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
           if (e.button !== 0) return
           e.stopPropagation() // do not start a pan
-          // Live mode: transport route markers are not draggable (no move-transport command; §3.6).
-          if (!routeMarkerDraggable()) return
+          // Live mode: transport route markers are draggable ONLY for the duration of an active
+          // M10 `relocateTransports` session (Emergency Rerouting's "move" branch) and only for a
+          // marker whose transport that session still has room to move — see
+          // `routeMarkerDraggable`'s own doc comment in `liveGestures.ts` for the full gate.
+          // Outside such a session this is still `false`, exactly as it was before M10 (no
+          // move-transport command; §3.6).
+          if (!routeMarkerDraggable(marker.id)) return
           setDrag({ entityId: marker.id, kind: 'routeMarker', fromPlanet: null, fromRoute: marker.routeId })
         }
         // [Iter. 6, Stream F, doc 08 §4.2] Live-mode-only click → the destroy chooser. A plain
-        // click, no drag: `routeMarkerDraggable()` is already `false` in live mode (see the
-        // `onPointerDown` guard above), so there is no competing drag gesture here to conflict
-        // with — only the mock pointer-down path is affected by that guard.
+        // click, no drag: `routeMarkerDraggable()` is `false` in live mode outside an active M10
+        // relocate session (see the `onPointerDown` guard above), so there is no competing drag
+        // gesture here to conflict with in the overwhelmingly common case. [Iteration 12, M10] The
+        // one exception — a relocate session active for THIS marker's own transport — is this
+        // milestone's own gesture taking over the press; this repo's existing precedent for the
+        // same ambiguity is the mock-mode reorder drag, which has always shared this same
+        // pointer-down with a plain click for a stationary release.
         const onClick = live
           ? (e: ThreeEvent<PointerEvent>) => {
               if (handleTransportClick(marker.id, { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY })) {
