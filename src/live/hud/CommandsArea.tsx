@@ -59,6 +59,7 @@ import { submitStartingForces } from '../liveGestures'
 // above this line is touched.
 import { useEventCardPlayOptions } from '../liveReact'
 import { EventCardOptionsRow } from './EventCardOptionsRow'
+import { EVENT_CARD_SURFACE_ATTR } from './eventCardSurfaces'
 import './CommandsArea.css'
 
 function CommandRow({ cmd }: { cmd: Command }) {
@@ -212,7 +213,14 @@ export function CommandsArea() {
   if (!visible) return null
 
   return (
-    <div className="live-commands">
+    // [Defect fix, live play] `data-event-card-surface` marks this bar as a surface that can exist
+    // BECAUSE an event card is selected (`eventCardOptions.visible` is one of the three disjuncts
+    // in `visible` above), so the tray's click-away listener must not clear that selection when the
+    // player presses one of these buttons. Without it the selection cleared on `pointerdown`, this
+    // whole bar unmounted, and the `click` never landed — "Play <card>" did nothing at all. Marked
+    // on the ROOT rather than on the event-card tier alone, because it is the whole bar's mount
+    // that the selection can be the sole reason for. See `eventCardSurfaces.ts`'s header.
+    <div className="live-commands" {...{ [EVENT_CARD_SURFACE_ATTR]: '' }}>
       {prompted.length > 0 && (
         <div className="live-commands__tier live-commands__tier--prompted">
           {prompted.map((cmd, i) => (
