@@ -222,14 +222,16 @@ describe('abstentions project to `{kind:"none"}` (05-testing.md §2 M1)', () => 
 // ── WIRED_TARGET_KINDS — the sequencing device (04-milestones.md §1) ──────────────────────────
 
 describe('WIRED_TARGET_KINDS', () => {
-  it('is EXACTLY {area, route} as of M3 — each wiring milestone updates this line in its own commit', () => {
+  it('is EXACTLY {area, route, unitsToArea} as of M7 — each wiring milestone updates this line in its own commit', () => {
     // The acceptance criterion for this milestone, stated as an assertion. M1 shipped this empty;
-    // M2 added 'area'; M3 (this commit) adds 'route' — the card the maintainer actually
-    // reported — its own map wiring (`RouteMarkers.tsx`, `liveGestures.ts`, `liveReact.ts`) landing
-    // in the SAME commit as this line, a diff that touches this line and nothing under `src/scene/`
-    // is the mistake it is meant to catch. The next wiring milestone updates this line again, in
-    // ITS commit.
-    expect([...WIRED_TARGET_KINDS]).toEqual(['area', 'route'])
+    // M2 added 'area'; M3 added 'route' — the card the maintainer actually reported; M7 (this
+    // commit) adds 'unitsToArea' (Surprise Assault) — its own map wiring
+    // (`commandBridge.ts`'s `matchRelocateUnitsDrop`, its registration as the last entry of
+    // `liveGestures.ts`'s `UNIT_DROP_MATCHERS`) landing in the SAME commit as this line, a diff
+    // that touches this line and nothing under `src/live/commandBridge.ts`/`liveGestures.ts` is the
+    // mistake it is meant to catch. The next wiring milestone updates this line again, in ITS
+    // commit.
+    expect([...WIRED_TARGET_KINDS]).toEqual(['area', 'route', 'unitsToArea'])
   })
 
   it('never contains `none` or `overlay` — neither is a board gesture', () => {
