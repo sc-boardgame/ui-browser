@@ -19,6 +19,15 @@
  * geometry, verbatim), and the same `startDrag` call. Its tests pass unmodified, which is the
  * proof.
  *
+ * **Iteration 13, M11 (doc `.../iteration13/04-milestones.md` §2 "M11", hazard H9)**: this tile's
+ * `<Canvas>` — like every `StagingTile`'s — now mounts only while the tile is on screen (or near
+ * it), via `StagingTile.tsx`'s own `useCanvasMountGate`. Nothing changed here: the gate lives
+ * entirely inside `StagingTile`, so this file passes `model` exactly as before and a locked/unlocked
+ * tile's drag affordance is unaffected either way (a tile with no canvas mounted yet is still the
+ * same DOM drag source). See `hud/common/staging/canvasBudget.ts` for why this was necessary — the
+ * measured worst case (the Terran Units page, 9 `ModelTile`s at once) and `ImageTile.tsx`'s header
+ * for the full count including the map's and the parking canvas's own contexts.
+ *
  * **Iteration 6, Stream J3 (doc `.../iteration6/12-inventory-overlay.md` §3.3)**: the tile gained a
  * `locked` state, additive and defaulting to `false` — every pre-existing call site renders
  * byte-identically. A locked tile is the Inventory's STRUCTURAL "you have not built the building
