@@ -3,7 +3,9 @@
   left: 0;
   top: var(--topbar-h);
   width: var(--rail-w);
-  height: calc(100vh - var(--topbar-h) - var(--bottom-h));
+  /* Iteration 13, M1: `dvh` fills to the true bottom edge under a sliding mobile address bar —
+     see src/index.css's `#app-root` comment (doc 02 §1.2, hazard H6). */
+  height: calc(100dvh - var(--topbar-h) - var(--bottom-h));
   pointer-events: auto;
   overflow-y: auto;
   display: flex;

@@ -130,7 +130,13 @@ export const COMBAT_PLACEMENT: ModalPlacement = {
   right: '0',
   bottom: '0',
   width: '100vw',
-  height: '100vh',
+  // Iteration 13, M1: `dvh`, not `vh` — this is a FILL to the true bottom edge under a sliding
+  // mobile address bar, not a proportion (doc 02 §1.2, hazard H6). The band heights just above
+  // (COMBAT_HEADER_H/COMBAT_STAGING_H/COMBAT_MODULES_H/COMBAT_HANDS_H) stay `vh` deliberately —
+  // see this file's own header and hazard H6: resizing them on every address-bar slide would
+  // re-derive the battlefield camera's projection mid-drag, and the drag's hit test is that
+  // projection's exact inverse.
+  height: '100dvh',
 }
 
 // ---------------------------------------------------------------------------------------------

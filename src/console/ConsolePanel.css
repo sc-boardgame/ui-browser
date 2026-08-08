@@ -10,7 +10,9 @@
   right: 0;
   /* Vertically centered in the free right gutter — the area between the top bar and bottom bar
      currently claimed by nothing (LeftRail only claims the left --rail-w). */
-  top: calc(var(--topbar-h) + (100vh - var(--topbar-h) - var(--bottom-h)) / 2);
+  /* Iteration 13, M1: `dvh` for the same reason as `#app-root`'s (doc 02 §1.2, hazard H6) — this
+     is measuring the true free gutter down to the bottom bar's real edge, not a proportion. */
+  top: calc(var(--topbar-h) + (100dvh - var(--topbar-h) - var(--bottom-h)) / 2);
   transform: translateY(-50%);
   width: 26px;
   height: 120px;
