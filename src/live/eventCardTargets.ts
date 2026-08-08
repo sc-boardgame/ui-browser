@@ -92,7 +92,17 @@ export type EventCardBoardTargetKind = Exclude<EventCardTarget['kind'], 'none' |
  * never earlier, never in a batch:
  *
  *   M2 `'area'` · M3 `'route'` · M5 `'inPlayCard'` · M7 `'unitsToArea'` ·
- *   M9/M10 `'transportMoves'` · M11 `'routeEnd'`
+ *   M10 `'transportMoves'` · M11 `'routeEnd'`
+ *
+ * **CORRECTION over an earlier draft of this line.** It read "M9/M10 `'transportMoves'`", but M9
+ * ships no `WIRED_TARGET_KINDS` edit at all — verified against `eventCardPlay.ts`'s own shipped
+ * `branchModelKind` mapping (`gainTransports` → `'route'`, already wired since M3;
+ * `relocateTransports` → `'transportMoves'`, this milestone's own addition below). M9's own section
+ * in `liveGestures.ts` explains why in full: Emergency Rerouting's "gain" branch and Invasion
+ * Preparation's transport gift both bypass `eventCardTargeting.ts`'s `WIRED_TARGET_KINDS` gate
+ * entirely (neither ever produces a `{kind:'target'}` plan), so adding `'transportMoves'` in M9
+ * would have been both premature (M10 owns it, per `04-milestones.md` §1's "each wiring milestone
+ * adds exactly ONE entry" rule) and inert for M9's own gesture either way.
  *
  * M1 ships it **empty**, which is why M1 is a pure no-op on screen and why every pre-existing
  * `eventCardPlay.test.ts` case passes unmodified — this repo's own proof-of-faithful-extraction
@@ -125,6 +135,17 @@ export const WIRED_TARGET_KINDS: ReadonlySet<EventCardTarget['kind']> = new Set<
   // as the map wiring it names, so the sequencing rule above holds the day a bucket-C target path
   // starts consulting it too.
   'unitsToArea',
+  // M10 (iteration 12) — Emergency Rerouting's "move" branch: drag an existing transport marker
+  // route→route, up to `model.max`, then Confirm. Landed in the same commit as its map wiring:
+  // `src/scene/map/RouteMarkers.tsx`'s live-mode drag/drop for an existing `routeMarker` token and
+  // `src/live/liveGestures.ts`'s own `// ── M10 ──` section (`relocateTransportsSession`,
+  // `liveAcceptsRelocateTransportDrop`, `confirmEventCardTransportRelocate`). Like M7's row above,
+  // this design is bucket C (Emergency Rerouting is ALWAYS a two-model split effect, so it is
+  // ALWAYS `{kind:'branch'}`, never `{kind:'target'}` — see `eventCardPlay.ts`'s `branchPlanFor`
+  // header) — this entry documents the mapping this file's header table already states
+  // (`relocateTransports` → `'transportMoves'`) rather than arming a `target` plan that never
+  // fires for this design today.
+  'transportMoves',
 ])
 
 /** The single abstention array, shared so the common case allocates nothing. */
