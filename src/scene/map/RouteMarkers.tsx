@@ -32,6 +32,12 @@
  *    currently being dragged is excluded from its group's spread (it's hidden here entirely —
  *    shown as a single floating coin in `DragLayer` instead), so the remaining markers re-pack
  *    around the snappoint rather than leaving a gap.
+ *
+ * [Iteration 12, M3, doc `.../iteration12/04-milestones.md` §2 M3] The reported card: each route
+ * snappoint's `RouteSnapRing` now ALSO highlights and accepts a click while it is a live target of
+ * the currently-selected event card (Stellar Maelstrom). See `RouteSnapRing`'s own doc comment for
+ * the click/highlight mechanics and `ROUTE_PICK_RADIUS` (`sceneConstants.ts`) for the hit-test
+ * sizing. Strictly sequential with M9/M10, which extend this same file next.
  */
 import { useMemo } from 'react'
 import * as THREE from 'three'
@@ -44,6 +50,7 @@ import {
   DROP_HIGHLIGHT_COLOR,
   TOKEN_Y,
   ROUTE_MARKER_RADIUS,
+  ROUTE_PICK_RADIUS,
   SNAP_ANCHOR_COLOR,
   TRANSPORT_SPREAD_SPACING,
 } from '../sceneConstants'
@@ -54,12 +61,17 @@ import { clusterOffsets } from './tokens/clusterLayout'
 import { RouteMarkerToken } from './tokens/RouteMarkerToken'
 import {
   commitSetupTransportDrop,
+  handleEventCardRouteClick,
   handleTransportClick,
   liveAcceptsSetupTransportDrop,
   liveModeActive,
   routeMarkerDraggable,
 } from '../../live/liveGestures'
-import { useIsLiveMode, useSetupTransportDropHighlight } from '../../live/liveReact'
+import {
+  useEventCardRouteTargetHighlight,
+  useIsLiveMode,
+  useSetupTransportDropHighlight,
+} from '../../live/liveReact'
 
 /**
  * [Iteration 7, Stream C, doc 05 §4] One snappoint's anchor ring — split out from the parent's
@@ -68,14 +80,71 @@ import { useIsLiveMode, useSetupTransportDropHighlight } from '../../live/liveRe
  * `AreaDropTarget` is the same shape for area anchors. Highlights, mirroring `AreaDropTarget`'s
  * `DROP_HIGHLIGHT_COLOR` ring, while a live starting-forces transport DOM drag is over this
  * snappoint and the bridge says this route is legal.
+ *
+ * [Iteration 12, M3, doc `.../iteration12/02-architecture.md` §2.1] Also highlights, and now
+ * accepts a click, while this route is a live target of the currently-selected event card
+ * (Stellar Maelstrom — the card the maintainer actually reported: *"I don't want to select the
+ * route in the buttonarea, I want to click the route on the map!!"*). Renders a SECOND, invisible,
+ * bigger circle (`ROUTE_PICK_RADIUS`) on top of the visible ring, purely as a comfortably-sized hit
+ * target — a route snappoint is a small point feature, unlike an area's wide wedge of a whole
+ * planet disc, so the thin visible ring alone would be a fiddly click target at default zoom.
  */
 function RouteSnapRing({ snap }: { snap: RouteSnap }) {
-  const highlight = useSetupTransportDropHighlight(snap.id)
+  const setupHighlight = useSetupTransportDropHighlight(snap.id)
+  // [Iteration 12, M3] The event-card sibling of the setup-transport highlight above — legal-driven
+  // only, through the SAME presence check `onRouteClick` below re-reads to decide whether to accept
+  // a click (hookup guide §5.2's one-function property). Mutually exclusive with the setup-transport
+  // highlight (a Setup starting-forces drag and a live event-card target are never both active at
+  // once), so it keeps sharing DROP_HIGHLIGHT_COLOR for the same reason AreaMarkers.tsx's siblings
+  // do.
+  const eventCardHighlight = useEventCardRouteTargetHighlight(snap.id)
+  const highlight = setupHighlight || eventCardHighlight
+  const live = useIsLiveMode()
+
+  // [Iteration 12, M3] H4/H-N1: pointerdown must ALSO stop propagation whenever this route is a
+  // live event-card target, mirroring `AreaMarkers.tsx`'s own H4/H-N1 section (copied from there) —
+  // gated on `eventCardHighlight`, the SAME per-render snapshot of the one presence check driving
+  // the ring color below, so no other gesture on this snappoint is disturbed while no event-card
+  // target is active.
+  const onRoutePointerDown = (e: ThreeEvent<PointerEvent>) => {
+    if (eventCardHighlight) {
+      e.stopPropagation()
+    }
+  }
+
+  // [Iteration 12, M3] Clicking a route snappoint submits the matching event-card route target.
+  // `handleEventCardRouteClick` reads `legal` synchronously at call time (hazard H7), never off
+  // `eventCardHighlight`'s stale render-time snapshot — mirrors `AreaMarkers.tsx`'s `onAreaClick`.
+  const onRouteClick = (e: ThreeEvent<PointerEvent>) => {
+    if (handleEventCardRouteClick(snap.id)) {
+      e.stopPropagation()
+    }
+  }
+
   return (
-    <mesh position={[snap.world.x, TOKEN_Y, snap.world.z]} rotation={[-Math.PI / 2, 0, 0]}>
-      <ringGeometry args={[ROUTE_MARKER_RADIUS * 0.55, ROUTE_MARKER_RADIUS, 6]} />
-      <meshBasicMaterial color={highlight ? DROP_HIGHLIGHT_COLOR : SNAP_ANCHOR_COLOR} transparent opacity={highlight ? 0.85 : 0.65} />
-    </mesh>
+    <>
+      <mesh position={[snap.world.x, TOKEN_Y, snap.world.z]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[ROUTE_MARKER_RADIUS * 0.55, ROUTE_MARKER_RADIUS, 6]} />
+        <meshBasicMaterial
+          color={highlight ? DROP_HIGHLIGHT_COLOR : SNAP_ANCHOR_COLOR}
+          transparent
+          opacity={highlight ? 0.85 : 0.65}
+        />
+      </mesh>
+      {/* [Iteration 12, M3] Invisible, larger hit target — `ROUTE_PICK_RADIUS`'s own doc comment in
+          sceneConstants.ts explains the sizing. Handlers attach ONLY in live mode, mirroring
+          `AreaDropTarget`'s own `live ? handler : undefined` gate — mock mode renders
+          byte-identically to before this milestone. */}
+      <mesh
+        position={[snap.world.x, TOKEN_Y, snap.world.z]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        onPointerDown={live ? onRoutePointerDown : undefined}
+        onClick={live ? onRouteClick : undefined}
+      >
+        <circleGeometry args={[ROUTE_PICK_RADIUS, 16]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+    </>
   )
 }
 

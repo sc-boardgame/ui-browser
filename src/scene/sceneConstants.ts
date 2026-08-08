@@ -132,6 +132,26 @@ export const ROUTE_MARKER_RADIUS = PLANET_DISC_RADIUS * 0.16
 /** [Iteration 3, A5] Thickness of the draggable placeholder route-marker token
  *  (RouteMarkerToken) — a thin hex prism, matching UNIT_TOKEN_HEIGHT's scale. */
 export const ROUTE_MARKER_HEIGHT = 0.12
+/**
+ * [Iteration 12, M3] The event-card ROUTE-TARGET hit-test radius (Stellar Maelstrom — the card
+ * the maintainer actually reported) — a plain filled circle, layered UNDER the visible
+ * `ROUTE_MARKER_RADIUS` ring as a bigger, invisible click target. A route snappoint is a small
+ * point feature sitting between two planets (unlike an area, which covers a wide wedge of a whole
+ * planet disc), so the thin ring alone would be a fiddly target to hit at default zoom.
+ *
+ * Sized comfortably inside the gap between two ADJACENT route snaps around the SAME planet: two
+ * perpendicular stubs (e.g. one route north, one east) are each `STUB_REACH` from the shared
+ * planet center, `STUB_REACH * Math.SQRT2 ≈ 3.54` world units apart — well over double this
+ * radius — so two live route targets around one planet can never overlap.
+ *
+ * ⚠ UNVERIFIED AGAINST THE RUNNING APP. Chosen by geometry reasoning only, not a live check: the
+ * maintainer has excluded live smoke runs from this milestone, and a live run is normally how a
+ * pick radius like this gets tuned (`04-milestones.md` §7's own note on this exact constant).
+ * **This is the one number to tune** if a live session finds the route pick target too small (or
+ * too large) at default zoom — nothing else in this file's route/area geometry needs to change
+ * alongside it.
+ */
+export const ROUTE_PICK_RADIUS = ROUTE_MARKER_RADIUS * 2.5
 // --- colors (chrome colors that aren't in the frozen constants) ---
 export const STUB_MATERIAL_COLOR = '#0a0d13' // neutral dark for route stubs / block sides
 export const DROP_HIGHLIGHT_COLOR = '#3ad0b0'

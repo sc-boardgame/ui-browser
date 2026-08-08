@@ -447,19 +447,42 @@ function withAreaUnwired<T>(fn: () => T): T {
   }
 }
 
+/**
+ * [Iteration 12, M3] `'route'`'s own sibling of `withAreaUnwired` just above, same reason: this
+ * generic bucket-B loop uses `chooseRoute`-shaped fixtures as its stand-in shape for EVERY
+ * TAXONOMY row regardless of that row's real effect, so once M3 wires `'route'` permanently the
+ * loop would start seeing `target` plans instead of the `pick` plans it exists to pin. M3's OWN
+ * board behaviour for Stellar Maelstrom has its dedicated coverage in
+ * `RouteMarkers.eventCardTargeting.test.tsx`, `EventCardTray.targeting.test.tsx` and this
+ * milestone's own gate tests below.
+ */
+function withRouteUnwired<T>(fn: () => T): T {
+  const kinds = WIRED_TARGET_KINDS as Set<string>
+  const had = kinds.has('route')
+  kinds.delete('route')
+  try {
+    return fn()
+  } finally {
+    if (had) kinds.add('route')
+  }
+}
+
 describe('bucket B (R4b) — every candidate is already a complete answer: N buttons', () => {
   for (const r of TAXONOMY.filter((x) => x.bucket === 'B')) {
     it(`${r.name} (stage ${r.stage}) shows one button per offered candidate, each the legal element`, () => {
-      // [Iteration 12, M2] `chooseRoute`-shaped, not `depleteArea`-shaped: this is a GENERIC
-      // "N candidates ⇒ N buttons" check applied uniformly to every bucket-B row regardless of its
-      // real effect, and 'route' stays unwired through this milestone — see `withAreaUnwired`'s own
-      // header just above for why `'area'`-shaped fixtures needed to move out of this generic loop.
-      const legal = pickLegal([chooseRoute(4), chooseRoute(9), chooseRoute(11)])
-      const plan = planFor(r, legal)
-      expect(plan.kind).toBe('pick')
-      const commands = commandsInPlan(plan)
-      expect(commands).toHaveLength(3)
-      commands.forEach((c, i) => expect(c).toBe(legal[i]))
+      // `chooseRoute`-shaped, not `depleteArea`-shaped: this is a GENERIC "N candidates ⇒ N
+      // buttons" check applied uniformly to every bucket-B row regardless of its real effect. Both
+      // `'area'` (M2) and `'route'` (M3) are now permanently wired, so BOTH are unwired for this
+      // loop's duration — see `withAreaUnwired`'s own header above for why `'area'`-shaped fixtures
+      // needed to move out of this generic loop first.
+      withRouteUnwired(() => {
+        const legal = pickLegal([chooseRoute(4), chooseRoute(9), chooseRoute(11)])
+        const plan = planFor(r, legal)
+        expect(plan.kind).toBe('pick')
+        const commands = commandsInPlan(plan)
+        expect(commands).toHaveLength(3)
+        commands.forEach((c, i) => expect(c).toBe(legal[i]))
+      })
     })
   }
 
@@ -936,12 +959,13 @@ describe('M1 — the app is unchanged, because WIRED_TARGET_KINDS is empty', () 
     }
   })
 
-  it('Stellar Maelstrom — the reported card — still shows one button per offered route', () => {
-    const legal = pickLegal([chooseRoute(4), chooseRoute(9)])
-    const plan = planFor(row('Stellar Maelstrom'), legal)
-    expect(plan.kind).toBe('pick')
-    commandsInPlan(plan).forEach((c, i) => expect(c).toBe(legal[i]))
-  })
+  // [Iteration 12, M3] REMOVED: "Stellar Maelstrom — the reported card — still shows one button
+  // per offered route" pinned the PRE-M3 baseline (`'route'` not yet wired), which M3's own commit
+  // makes permanently false — Stellar Maelstrom is now a ROUTE target, by design (it is the card
+  // the maintainer actually reported). The fully-cleared case is still covered generically by the
+  // loop just above (which includes Stellar Maelstrom via `TAXONOMY`); the real, wired behaviour
+  // has its own dedicated test below ("Stellar Maelstrom becomes a ROUTE target") and its board
+  // wiring is proven in `RouteMarkers.eventCardTargeting.test.tsx`.
 })
 
 describe('M1 — the WIRED_TARGET_KINDS gate, in BOTH directions (05-testing.md §2 M1)', () => {

@@ -1258,3 +1258,35 @@ export function useEventCardAreaTargetHighlight(uiPlanetId: string, areaIndex: n
   useEventCardPlayStore((s) => s.selectedCardId)
   return eventCardAcceptsAreaClick(uiPlanetId, areaIndex)
 }
+
+// ── Event card route targeting (Iteration 12, M3 — the card the maintainer actually reported;
+//    doc `.../iteration12/02-architecture.md` §2.1) ────────────────────────────────────────────
+// APPEND-ONLY section — this hook and its own import below are M3's sole addition to this file; no
+// neighbouring hook is edited (in particular the M2 section directly above) and no existing import
+// is reordered.
+
+import { eventCardAcceptsRouteClick } from './eventCardTargeting'
+
+/**
+ * Whether this route snappoint should ring-highlight because the selected event card currently
+ * offers it as a target (Stellar Maelstrom). Drives `RouteMarkers.tsx`'s `RouteSnapRing` highlight
+ * with the SAME presence check (`eventCardAcceptsRouteClick`) `liveGestures.handleEventCardRouteClick`
+ * uses to decide whether to accept the click — the hookup guide §5.2 one-function property, exactly
+ * mirroring `useEventCardAreaTargetHighlight` (directly above) for routes instead of areas.
+ *
+ * Subscribes to `useLiveLegalSeq()` and to the tray's `selectedCardId` directly, for the same
+ * reason that hook does: a bare selection change (no drag, no legal-cache bump) must still
+ * re-render this ring. `eventCardAcceptsRouteClick` itself reads both `legal` and the selection
+ * synchronously (hazard H7) — this hook only supplies the re-render triggers, never a cached
+ * answer.
+ *
+ * `uiRouteId` is a route snappoint's own id (`RouteSnap.id`) — never derived from it, per this
+ * file's standing ids convention. `false` unconditionally outside live mode and whenever `'route'`
+ * is not the active target kind, so the board renders byte-identically to before this milestone
+ * for every other selection.
+ */
+export function useEventCardRouteTargetHighlight(uiRouteId: string): boolean {
+  useLiveLegalSeq()
+  useEventCardPlayStore((s) => s.selectedCardId)
+  return eventCardAcceptsRouteClick(uiRouteId)
+}

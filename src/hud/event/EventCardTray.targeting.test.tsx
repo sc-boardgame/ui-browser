@@ -10,9 +10,11 @@
  * button, does not. A test that only asserted "selecting hides" would stay green through a tray
  * that hid for every card, which is the change the maintainer did NOT ask for.
  *
- * `WIRED_TARGET_KINDS` is empty in M1, so the targeting cases flip the real set for their duration
- * and put it back — the same device `eventCardPlay.test.ts`'s gate test uses, and for the same
- * reason: it proves the production path reads that exact object.
+ * `WIRED_TARGET_KINDS` shipped empty in M1; M2 (`'area'`) and M3 (`'route'`, this milestone) have
+ * since added their kinds PERMANENTLY, in their own commits (`04-milestones.md` §1) — so the
+ * targeting cases below need no add/restore dance of their own any more, unlike this file's
+ * earlier state. `expect(WIRED_TARGET_KINDS.has('route')).toBe(true)` documents that directly for
+ * the maintainer's own reported card, the same way this file already did for `'area'`.
  *
  * Uses `react-dom/client` + `react`'s own `act` directly, mirroring `EventCardTray.test.tsx`.
  */
@@ -106,8 +108,6 @@ const chooseRoute = (route: number) => res({ '@kind': 'ChooseRouteChoice', route
 const depleteArea = (planet: string, areaIndex: number) =>
   res({ '@kind': 'DepleteAreasChoice', areas: [{ planet, areaIndex }] })
 
-const wired = WIRED_TARGET_KINDS as Set<'route'>
-
 let container: HTMLDivElement
 let root: Root
 
@@ -158,7 +158,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  wired.delete('route')
   act(() => root.unmount())
   container.remove()
   useLiveStore.getState().clear()
@@ -169,7 +168,6 @@ afterEach(() => {
 
 describe('R2 — the contextual hide is CONTEXTUAL', () => {
   it('selecting a board-target card hides the card row and sets `trayHidden`', () => {
-    wired.add('route')
     seed([play(MAELSTROM, [chooseRoute(4)]), play(STALLING)])
     mount()
     expect(container.querySelector('.event-card-tray__stack')).not.toBeNull()
@@ -197,7 +195,6 @@ describe('R2 — the contextual hide is CONTEXTUAL', () => {
   })
 
   it('selecting a BUCKET-A card hides nothing — there is nothing behind the tray to look at', () => {
-    wired.add('route')
     seed([play(MAELSTROM, [chooseRoute(4)]), play(STALLING)])
     mount()
 
@@ -207,27 +204,26 @@ describe('R2 — the contextual hide is CONTEXTUAL', () => {
     expect(useEventCardPlayStore.getState().trayHidden).toBe(false)
   })
 
-  it('hides nothing at all while the target kind is UNWIRED — a no-op for a kind M2 has not reached', () => {
-    // The acceptance criterion, rendered: with `'route'` (Stellar Maelstrom's own kind) still
-    // unwired, it is still a button list and the tray behaves exactly as iteration 11 shipped it.
-    // [Iteration 12, M2] `WIRED_TARGET_KINDS` is no longer empty overall — it permanently carries
-    // `'area'` as of this milestone's own commit — so this now checks the ONE membership fact this
-    // case actually depends on, rather than the whole set's (now stale) emptiness.
-    expect(WIRED_TARGET_KINDS.has('route')).toBe(false)
+  it('[Iteration 12, M3] selecting Stellar Maelstrom hides the row too — route ships wired by default', () => {
+    // The maintainer's own reported card, and this milestone's acceptance criterion, rendered
+    // through the real tray. Unlike the earlier state of this file (before this milestone), no
+    // `wired.add` is needed: `'route'` is now permanently in `WIRED_TARGET_KINDS` as of M3's own
+    // commit — the same wording M2's Refinery Bombardement case above already used for `'area'`.
+    expect(WIRED_TARGET_KINDS.has('route')).toBe(true)
     seed([play(MAELSTROM, [chooseRoute(4)]), play(STALLING)])
     mount()
+    expect(container.querySelector('.event-card-tray__stack')).not.toBeNull()
 
     selectCard(MAELSTROM)
 
-    expect(container.querySelector('.event-card-tray__stack')).not.toBeNull()
-    expect(useEventCardPlayStore.getState().trayHidden).toBe(false)
+    expect(container.querySelector('.event-card-tray__stack')).toBeNull()
+    expect(useEventCardPlayStore.getState().trayHidden).toBe(true)
   })
 
   it('the row comes BACK when the selection clears — the hide never strands the player', () => {
     // `eventCardTrayToggleVisible` renders no toggle while a card is selected, so a hide that
     // survived its own targeting session would leave no affordance to undo it. Cancel clears the
     // selection; this is what the player then sees.
-    wired.add('route')
     seed([play(MAELSTROM, [chooseRoute(4)]), play(STALLING)])
     mount()
     selectCard(MAELSTROM)
@@ -244,7 +240,6 @@ describe('R2 — the contextual hide is CONTEXTUAL', () => {
   it('the row comes back when the OFFER is withdrawn under the player, not just on Cancel', () => {
     // A re-seed that stops offering the card ends the targeting session; the tray must follow, or
     // the player is left staring at a map that no longer accepts anything (hazard H7).
-    wired.add('route')
     seed([play(MAELSTROM, [chooseRoute(4)]), play(STALLING)])
     mount()
     selectCard(MAELSTROM)
@@ -274,7 +269,6 @@ describe('R2 — the contextual hide is CONTEXTUAL', () => {
 
 describe('the composition clear-down (hazard H7)', () => {
   it('a selection change empties `picked`, `branch` and `model`', () => {
-    wired.add('route')
     seed([play(MAELSTROM, [chooseRoute(4)]), play(STALLING)])
     mount()
     selectCard(MAELSTROM)
@@ -295,7 +289,6 @@ describe('the composition clear-down (hazard H7)', () => {
   })
 
   it('the phase closing empties it too — a partial pick never survives into the next round', () => {
-    wired.add('route')
     seed([play(MAELSTROM, [chooseRoute(4)])])
     mount()
     selectCard(MAELSTROM)
