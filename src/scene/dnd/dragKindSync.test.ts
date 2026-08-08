@@ -38,6 +38,9 @@ const SCENE_DRAG_KINDS: Record<SceneDragKind, true> = {
   // [Iteration 11, M7] The seventh DOM→scene drop — an Event card's unit gift. Added on BOTH
   // sides in one commit, which is the entire point of this file.
   grantedUnit: true,
+  // [Iteration 12, M9] The eighth — an Event card's TRANSPORT gift, one command over. Added on
+  // BOTH sides in this same commit, same reason.
+  grantedTransport: true,
 }
 
 const UI_STORE_DRAG_KINDS: Record<UiStoreDragKind, true> = {
@@ -53,6 +56,7 @@ const UI_STORE_DRAG_KINDS: Record<UiStoreDragKind, true> = {
   setupUnit: true,
   setupTransport: true,
   grantedUnit: true,
+  grantedTransport: true,
 }
 
 describe('DragKind — scene/dnd/types.ts and state/uiStore.ts stay hand-synced (doc 04 §5)', () => {
@@ -81,5 +85,12 @@ describe('DragKind — scene/dnd/types.ts and state/uiStore.ts stay hand-synced 
   it('includes the Iteration 11 granted-unit addition on both sides', () => {
     expect(Object.keys(SCENE_DRAG_KINDS)).toContain('grantedUnit')
     expect(Object.keys(UI_STORE_DRAG_KINDS)).toContain('grantedUnit')
+  })
+
+  // [Iteration 12, M9] The Event card TRANSPORT gift's DOM→scene drop — 'grantedUnit''s own
+  // sibling, one command over. Named explicitly for the same reason the row above it is.
+  it('includes the Iteration 12 granted-transport addition on both sides', () => {
+    expect(Object.keys(SCENE_DRAG_KINDS)).toContain('grantedTransport')
+    expect(Object.keys(UI_STORE_DRAG_KINDS)).toContain('grantedTransport')
   })
 })

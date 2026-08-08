@@ -55,12 +55,18 @@
  *     because `legal` still offers it.
  */
 import { resolutionModelsFor } from 'sc-console/core'
-import type { CatalogIndex, EventCardEffectJson, PlayerView as WirePlayerView } from 'sc-console/core'
+import type { CatalogIndex, EventCardEffectJson, PlayerView as WirePlayerView, ResolutionModel } from 'sc-console/core'
 // [M3↔M7 merge] `wireEventCardId` is M3's, added beside its own inverse `uiEventCardId` — see its
 // doc comment there. M7 originally shipped a byte-identical private copy (`wireEventCardIdOf`);
 // the merge deleted THAT one rather than keeping two spellings of the same offset, which is
 // precisely the drift that function was placed in `projectCatalog.ts` to prevent.
 import { wireEventCardId } from './projection/projectCatalog'
+// [Iteration 12, M9, doc `.../iteration12/04-milestones.md` §2 Wave 4] The transport-gift half's
+// tile text reuses the SAME vocabulary a branch row uses one surface over (`eventCardBranchLabels
+// .ts`'s own header: "a NEW vocabulary… never from a card name"). `branchLabel` ignores its `ctx`
+// entirely today (that file's own doc comment), so this module — which has no `LabelCtx` of its
+// own to build — passes `{}` rather than growing one just to satisfy a parameter nothing reads.
+import { branchLabel } from './eventCardBranchLabels'
 
 /** One unit type/count line inside a printed OR-branch (`engine.catalog.UnitGift`). */
 export interface GrantedUnit {
@@ -164,4 +170,79 @@ export function grantedUnitOffers(
     label: labelByIndex.get(optionIndex) ?? `Option ${optionIndex + 1}`,
     units: unitGiftUnits(printedOptions[optionIndex]),
   }))
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+// [Iteration 12, M9 — doc `.../iteration12/04-milestones.md` §2 Wave 4, `07-implementation-seams
+// .md` §5] The transport-gift half of a card's staging tiles — Invasion Preparation
+// (`GainUnitsOrTransports`) and Emergency Rerouting's "gain" branch (`RelocatesOrGrantsTransports`).
+// Own section, appended below the unit-gift code above (nothing above this line is touched).
+//
+// Unlike a unit gift, a transport gift has no printed OR-branch list to enumerate — `gainTransports`
+// is just "gain `count` free transports", so there is exactly ONE tile, never a per-branch list.
+// That is the whole reason this half's shape (`GrantedTransportOffer`, singular) is simpler than
+// `GrantedUnitOffer[]`: no `optionIndexes` gate to read off `legal` here, because there is nothing
+// to distinguish between. `live/liveGestures.ts`'s own M9 section is what decides WHETHER a session
+// is active right now (a real `legal` presence check, plus — for Emergency Rerouting — whether the
+// "gain" branch has actually been chosen); this module only answers "what does it say and how many"
+// once the caller already has a `gainTransports` `ResolutionModel` in hand.
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+
+/** `resolutionModelsFor`'s `candidates` argument for a call that reads only definition-derived
+ *  fields (`model.count`) — the transport-gift twin of `NO_CANDIDATES` above. Kept as its own named
+ *  constant (rather than reusing that one) only because the two are conceptually independent call
+ *  sites; both are the same frozen empty array. */
+const NO_TRANSPORT_CANDIDATES: readonly never[] = NO_CANDIDATES
+
+/**
+ * The `gainTransports` `ResolutionModel` a card's OWN definition prints, read the same way
+ * `grantedUnitOffers` above reads the unit half's `options` — `resolutionModelsFor` is
+ * definition-derived, so `model.count` (`resolutionEditor.ts`'s `num(effect, 'transportRouteCount'
+ * | 'grantedTransportCount', 1)`) is safe to read even with an empty candidate list; only
+ * `model.routes` (the capped, candidate-derived destination list, hazard H11) would need real ones,
+ * and nothing here reads it — the real, uncapped route set is `live/liveGestures.ts`'s own `legal`
+ * scan.
+ *
+ * `undefined` when the design prints no transport gift at all — the ordinary case for every design
+ * other than `GainTransports`/`GainUnitsOrTransports`/`RelocatesOrGrantsTransports` — OR when the
+ * catalog doesn't know the card. This is the DEFINITION half only: whether legal is offering it
+ * RIGHT NOW (and, for a split-effect design, whether the "gain" branch was actually chosen) is
+ * `liveGestures.ts`'s job, mirroring this file's own header's two-source split.
+ */
+export function grantedTransportGiftModel(
+  uiCardId: number,
+  catalog: CatalogIndex | undefined,
+  view: WirePlayerView | undefined,
+): ResolutionModel | undefined {
+  const wireCardId = wireEventCardId(uiCardId)
+  const def = wireCardId === undefined ? undefined : catalog?.eventCardDef(wireCardId)
+  if (wireCardId === undefined || !def) return undefined
+  const models = resolutionModelsFor(wireCardId, def, NO_TRANSPORT_CANDIDATES, { view, catalog })
+  return models.find((m) => m.kind === 'gainTransports')
+}
+
+/** One staging tile's worth of transport-gift text — core-free (`hud/**` may never import
+ *  `sc-console/core`; this is the crossing point, mirroring {@link GrantedUnitOffer}). */
+export interface GrantedTransportOffer {
+  /** The ui `CardId` this gift belongs to. */
+  cardId: number
+  /** `branchLabel`'s own text for this model — never hand-written here (07 §4's rule: one place a
+   *  branch's wording comes from, whether it's shown as a button row or, here, a staging tile). */
+  label: string
+  /** `model.count`, verbatim — how many routes the player must pick before this resolves. */
+  count: number
+}
+
+/**
+ * `model` → `GrantedTransportOffer`, pure and total. `model` is ALWAYS the caller's own — see this
+ * file's header and `eventCardComposeStore.ts`'s hazard H10: a branch-chosen model
+ * (`eventCardComposeStore.model`, Emergency Rerouting's "gain" branch) must reach this function
+ * UNCHANGED, never swapped for a second, freshly-derived one (`grantedTransportGiftModel` above is
+ * for the no-branch case, Invasion Preparation, only).
+ */
+export function grantedTransportOffer(
+  uiCardId: number,
+  model: Extract<ResolutionModel, { kind: 'gainTransports' }>,
+): GrantedTransportOffer {
+  return { cardId: uiCardId, count: model.count, label: branchLabel(model, {}) }
 }

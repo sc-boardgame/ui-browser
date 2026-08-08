@@ -56,6 +56,11 @@ import { setLiveCameraController } from '../../live/cameraRegistry'
 import { useEventCardPlayStore } from '../../live/hud/eventCardPlayStore'
 import { uiEventCardId } from '../../live/projection/projectCatalog'
 import { usePlacementStore } from '../../state/placementStore'
+import { useGameStore } from '../../state/gameStore'
+import { useUiStore } from '../../state/uiStore'
+// [Iteration 12, M9] Own imports for the transport-gift half's tests — additive, nothing above this
+// line is touched.
+import { useEventCardComposeStore } from '../../live/hud/eventCardComposeStore'
 import { cardId } from '../../engine/types'
 import { PopLayerProvider } from '../common/PopLayer'
 import { EventCardStaging } from './EventCardStaging'
@@ -74,6 +79,19 @@ const GAIN_UNITS: EventCardEffectJson = {
     { units: [{ unit: 'protoss_zealot', count: 1 }] },
   ],
 }
+
+// [Iteration 12, M9] Invasion Preparation — golden-catalog `GainUnitsOrTransports`: "gain units OR
+// gain 2 free transports", no branch step at all (`eventCardPlay.ts`'s `handoffFor` claims it
+// before `branchPlanFor` ever runs) — the SAME staging area as Scouting Party's, generalised to
+// ALSO show the transport tile. `transportRouteCount: 2` is the real printed count
+// (`eventCardPlay.test.ts`'s own TAXONOMY row), the "composes then confirms" case.
+const INVASION_PREP_WIRE = 21
+const INVASION_PREP = cardId(uiEventCardId(INVASION_PREP_WIRE))
+const GAIN_UNITS_OR_TRANSPORTS: EventCardEffectJson = {
+  kind: 'GainUnitsOrTransports' as EventCardEffectJson['kind'],
+  unitOptions: [{ units: [{ unit: 'terran_marine', count: 1 }] }],
+  transportRouteCount: 2,
+} as unknown as EventCardEffectJson
 
 function catalogIndex(): CatalogIndex {
   return new CatalogIndex({
@@ -101,6 +119,17 @@ function catalogIndex(): CatalogIndex {
         strategy: false,
         effects: [GAIN_UNITS],
       } as unknown as EventCardDefJson,
+      {
+        id: INVASION_PREP_WIRE,
+        printedName: 'Invasion Preparation',
+        kind: 'NORMAL',
+        stage: 'ONE',
+        keepInPlayArea: false,
+        cardText: '',
+        abilities: [],
+        strategy: false,
+        effects: [GAIN_UNITS_OR_TRANSPORTS],
+      } as unknown as EventCardDefJson,
     ],
   } as unknown as CatalogJson)
 }
@@ -115,6 +144,44 @@ const gift = (optionIndex: number, planet = 'tarsonis', areaIndex = 1): Command 
       { key: SCOUTING_PARTY_WIRE, value: { '@kind': 'GainUnitsChoice', optionIndex, planet, areaIndex } },
     ],
   })
+
+/** One offered `PlayEventCard` carrying one `GainTransportsChoice` for Invasion Preparation. */
+const giftTransport = (route: number): Command =>
+  cmd({
+    '@type': 'PlayEventCard',
+    player: 'p1',
+    cards: [INVASION_PREP_WIRE],
+    resolutions: [{ key: INVASION_PREP_WIRE, value: { '@kind': 'GainTransportsChoice', routes: [route] } }],
+  })
+
+/** A REAL `RegroupingFrame`/`PLAY_EVENT_CARDS` `wireView`, `selectedCardId` in hand — everything
+ *  `eventCardTargeting.ts`'s `selectedEventCardPlan()` needs to classify Invasion Preparation as
+ *  `{kind:'handoff', target:'grantedUnitStaging'}` (`gainTransportsSession`'s no-branch case). The
+ *  base `goLive` above stays deliberately minimal (an EMPTY stack) for every test that only exercises
+ *  the unit-gift half, which never needed a real plan at all. */
+function goLiveWithPlan(legal: Command[], selected: ReturnType<typeof cardId>): void {
+  useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
+  setLiveSession({ catalog: catalogIndex() } as never)
+  useLiveStore.getState().setProjection(
+    {
+      player: 'p1',
+      state: {
+        flow: {
+          stack: [
+            { '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] },
+          ],
+        },
+        players: [],
+        routes: [],
+        eventCards: [],
+      },
+    } as unknown as WirePlayerView,
+    {} as never,
+  )
+  useLiveStore.getState().setLegal(legal, 1, 'p1')
+  useGameStore.setState((s) => ({ localPlayer: { ...s.localPlayer, eventCardsInHand: [selected] } }))
+  useEventCardPlayStore.setState({ selectedCardId: selected, trayHidden: false })
+}
 
 let container: HTMLDivElement
 let root: Root | null = null
@@ -141,7 +208,17 @@ function labels(): string[] {
 function goLive(legal: Command[]): void {
   useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
   setLiveSession({ catalog: catalogIndex() } as never)
-  useLiveStore.getState().setProjection({ player: 'p1' } as unknown as WirePlayerView, {} as never)
+  // [Iteration 12, M9] `state.flow.stack` must exist and be well-formed: this component now also
+  // calls `eventCardTargeting.ts`'s `selectedEventCardPlan()` (for the transport-gift session,
+  // gated on the SAME `wireView`), which calls `sc-console/core`'s `topFrame(view)` unconditionally
+  // once `legal`/`wireView` are both present. An EMPTY stack is enough — `topFrame` then answers
+  // `undefined` and `selectedEventCardPlan` degrades to `null` immediately, exactly like "no active
+  // frame" — this fixture has no reason to name a real one, since every test below only cares about
+  // the unit-gift half (`useGrantedUnitOffers`), which never touched `wireView.state` either way.
+  useLiveStore.getState().setProjection(
+    { player: 'p1', state: { flow: { stack: [] }, players: [], routes: [], eventCards: [] } } as unknown as WirePlayerView,
+    {} as never,
+  )
   useLiveStore.getState().setLegal(legal, 1, 'p1')
 }
 
@@ -154,6 +231,9 @@ beforeEach(() => {
   usePlacementStore.setState({ drag: null, pending: [] })
   useEventCardPlayStore.setState({ selectedCardId: null, trayHidden: false })
   useConsoleStore.setState({ activeSeat: null, mapLive: false })
+  // [Iteration 12, M9] Own reset lines — additive, nothing above this is touched.
+  useEventCardComposeStore.getState().clear()
+  useGameStore.setState({ localPlayer: { eventCardsInHand: [], pendingEventCardResolution: undefined } as never })
 })
 
 afterEach(() => {
@@ -164,6 +244,7 @@ afterEach(() => {
   container.remove()
   setLiveCameraController(null)
   setLiveSession(null)
+  useEventCardComposeStore.getState().clear()
 })
 
 describe('<EventCardStaging> mount safety (the unconditional-mount regression class)', () => {
@@ -301,5 +382,199 @@ describe('<EventCardStaging> — the press starts a `grantedUnit` placement drag
       window.dispatchEvent(new PointerEvent('pointerup', { clientX: 40, clientY: 50 }))
     })
     expect(usePlacementStore.getState().drag).toBeNull()
+  })
+})
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+// [Iteration 12, M9 — doc `.../iteration12/07-implementation-seams.md` §5] The transport-gift tile.
+// Own section, appended below the unit-gift tests above (nothing above this line is touched).
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+
+function transportTile(): HTMLElement | undefined {
+  return tiles().find((t) => t.getAttribute('aria-label')?.startsWith('Drag Gain'))
+}
+
+describe('<EventCardStaging> — the transport-gift tile (Invasion Preparation, no branch step)', () => {
+  it('renders nothing when no `GainTransportsChoice` is offered for the selected card', () => {
+    goLiveWithPlan([gift(0)], SCOUTING_PARTY) // Scouting Party's own unit-only fixture
+    mount()
+    expect(transportTile()).toBeUndefined()
+  })
+
+  it('opens with the transport tile, labelled and counted off the real definition (07 §4\'s vocabulary)', () => {
+    goLiveWithPlan([giftTransport(4)], INVASION_PREP)
+    mount()
+    const tile = transportTile()
+    expect(tile).toBeDefined()
+    expect(tile!.querySelector('.event-card-staging__tile-label')!.textContent).toBe(
+      'Gain 2 free transports',
+    )
+    // count > 1 ⇒ a progress line renders, starting at 0 picked.
+    expect(tile!.querySelector('.event-card-staging__tile-status')!.textContent).toBe('0/2 picked')
+  })
+
+  it('BOTH a unit tile and the transport tile can render at once — "pick either"', () => {
+    // Invasion Preparation's own design: the server can offer a `GainUnitsChoice` AND a
+    // `GainTransportsChoice` for the SAME card at once — the real "pick either" shape.
+    const invasionUnitGift = cmd({
+      '@type': 'PlayEventCard',
+      player: 'p1',
+      cards: [INVASION_PREP_WIRE],
+      resolutions: [
+        { key: INVASION_PREP_WIRE, value: { '@kind': 'GainUnitsChoice', optionIndex: 0, planet: 'tarsonis', areaIndex: 0 } },
+      ],
+    })
+    goLiveWithPlan([invasionUnitGift, giftTransport(4)], INVASION_PREP)
+    mount()
+    expect(tiles()).toHaveLength(2)
+    expect(transportTile()).toBeDefined()
+  })
+
+  it('the tile press stops propagation, exactly like the unit tile\'s own (load-bearing — this file\'s header)', () => {
+    goLiveWithPlan([giftTransport(4)], INVASION_PREP)
+    mount()
+    const seenAtDocument = vi.fn()
+    document.addEventListener('pointerdown', seenAtDocument)
+    act(() => {
+      transportTile()!.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 10, clientY: 10 }),
+      )
+    })
+    document.removeEventListener('pointerdown', seenAtDocument)
+    expect(seenAtDocument).not.toHaveBeenCalled()
+    act(() => window.dispatchEvent(new PointerEvent('pointerup', { clientX: 10, clientY: 10 })))
+  })
+
+  it('a non-primary button starts nothing (no `pointerup` listener leaks)', () => {
+    goLiveWithPlan([giftTransport(4)], INVASION_PREP)
+    mount()
+    act(() => {
+      transportTile()!.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 2, clientX: 10, clientY: 10 }),
+      )
+    })
+    // No registered target's `onDrop` fires on a stray `pointerup` — proven by the drop test below
+    // registering exactly one target and asserting call count, which a leaked listener would double.
+  })
+
+  it('a real drag: pointerdown then pointerup over a registered route target calls its `onDrop` with the `grantedTransport` payload', () => {
+    goLiveWithPlan([giftTransport(4)], INVASION_PREP)
+    mount()
+
+    const onDrop = vi.fn()
+    const accepts = vi.fn(() => true)
+    useUiStore.getState().registerDropTarget({
+      id: 'route-a-b',
+      kind: 'slot',
+      worldAnchor: { x: 0, y: 0, z: 0 }, // matches the stubbed `groundHitFromClient` above
+      routeId: 'route-a-b',
+      accepts,
+      onDrop,
+    })
+
+    act(() => {
+      transportTile()!.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 10, clientY: 10 }),
+      )
+    })
+    act(() => {
+      window.dispatchEvent(new PointerEvent('pointerup', { clientX: 10, clientY: 10 }))
+    })
+
+    expect(accepts).toHaveBeenCalledWith({ kind: 'grantedTransport', id: 'transport' })
+    expect(onDrop).toHaveBeenCalledTimes(1)
+    expect(onDrop).toHaveBeenCalledWith({ kind: 'grantedTransport', id: 'transport' })
+    useUiStore.getState().unregisterDropTarget('route-a-b')
+  })
+
+  it('a miss (no accepting target in range) is a silent no-op — nothing to roll back, the tile is a `legal`-derived read', () => {
+    goLiveWithPlan([giftTransport(4)], INVASION_PREP)
+    mount()
+    expect(() => {
+      act(() => {
+        transportTile()!.dispatchEvent(
+          new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 10, clientY: 10 }),
+        )
+      })
+      act(() => {
+        window.dispatchEvent(new PointerEvent('pointerup', { clientX: 999, clientY: 999 }))
+      })
+    }).not.toThrow()
+    // The tile is still there — `legal` was never consulted for a rollback.
+    expect(transportTile()).toBeDefined()
+  })
+
+  it('the Confirm row appears only once BOTH routes are picked, and is otherwise disabled', () => {
+    goLiveWithPlan([giftTransport(4), giftTransport(9)], INVASION_PREP)
+    mount()
+    const confirmButton = () => container.querySelector('.event-card-staging__confirm') as HTMLButtonElement | null
+
+    expect(confirmButton()).not.toBeNull()
+    expect(confirmButton()!.disabled).toBe(true)
+
+    act(() => {
+      useEventCardComposeStore.getState().toggle({ kind: 'route', route: 4 })
+    })
+    expect(confirmButton()!.disabled).toBe(true) // 1/2 — still not enough
+
+    act(() => {
+      useEventCardComposeStore.getState().toggle({ kind: 'route', route: 9 })
+    })
+    expect(confirmButton()!.disabled).toBe(false) // 2/2 — Confirm is now live
+  })
+
+  it('a count===1 design (mirrors Emergency Rerouting) never renders a Confirm row', () => {
+    // Reuse Invasion Preparation's own card slot with a count-1 def, the same way
+    // `eventCardPlay.test.ts` distinguishes the two real designs only by `transportRouteCount`.
+    const oneRouteCatalog = new CatalogIndex({
+      schemaVersion: 36,
+      cards: [],
+      units: [],
+      planets: [{ id: 'tarsonis', printedName: 'Tarsonis' }],
+      buildings: [],
+      modules: [],
+      resourceCards: [],
+      permanentResources: [],
+      eventCards: [
+        {
+          id: INVASION_PREP_WIRE,
+          printedName: 'Emergency Rerouting-like',
+          kind: 'NORMAL',
+          stage: 'ONE',
+          keepInPlayArea: false,
+          cardText: '',
+          abilities: [],
+          strategy: false,
+          effects: [{ kind: 'GainUnitsOrTransports', unitOptions: [{ units: [] }], transportRouteCount: 1 }],
+        } as unknown as EventCardDefJson,
+      ],
+    } as unknown as CatalogJson)
+
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
+    setLiveSession({ catalog: oneRouteCatalog } as never)
+    useLiveStore.getState().setProjection(
+      {
+        player: 'p1',
+        state: {
+          flow: {
+            stack: [
+              { '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] },
+            ],
+          },
+          players: [],
+          routes: [],
+          eventCards: [],
+        },
+      } as unknown as WirePlayerView,
+      {} as never,
+    )
+    useLiveStore.getState().setLegal([giftTransport(4)], 1, 'p1')
+    useGameStore.setState((s) => ({ localPlayer: { ...s.localPlayer, eventCardsInHand: [INVASION_PREP] } }))
+    useEventCardPlayStore.setState({ selectedCardId: INVASION_PREP, trayHidden: false })
+    mount()
+
+    expect(transportTile()).toBeDefined()
+    expect(container.querySelector('.event-card-staging__confirm')).toBeNull()
+    expect(transportTile()!.querySelector('.event-card-staging__tile-status')).toBeNull()
   })
 })

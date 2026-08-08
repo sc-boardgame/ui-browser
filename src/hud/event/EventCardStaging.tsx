@@ -76,6 +76,34 @@
  * has no live-verification budget — so the tile states less than the label rather than staking a
  * layout nobody has looked at. `scene/map/BuildPlacementLayer.tsx`'s ghost makes the same
  * narrowing, for the same reason, so the two never disagree.
+ *
+ * ── [Iteration 12, M9] Generalised beyond units: the transport-gift tile ─────────────────────────
+ * `07-implementation-seams.md` §5: *"the staging tile itself IS nearly verbatim… generalising
+ * `EventCardStaging` means adding a transport branch to its tile builder — not a new tile
+ * component."* `TransportGiftTile` below is that branch, over the SAME `StagingTile` — zero changes
+ * to that shared component, exactly as the unit tile above needed none. Unlike the unit gift there
+ * is no per-branch OR-list to enumerate (`gainTransports` is just "gain `count` free transports"),
+ * so at most ONE transport tile ever renders alongside the unit tiles above — both can be present
+ * at once for Invasion Preparation (`GainUnitsOrTransports`: pick either).
+ *
+ * The gate (`useEventCardTransportGainInfo`, this file's own local hook — `live/liveReact.ts` is
+ * outside this milestone's scope, `04-milestones.md` §2 Wave 4's file-ownership row) is, once again,
+ * a presence check, not a frame field: `live/liveGestures.ts`'s `eventCardTransportGainInfo()`
+ * reads `legal` and — for Emergency Rerouting's two-branch card — whether the "gain" branch was
+ * actually chosen (`eventCardComposeStore.branch`). See that function's own doc comment for the
+ * full two-design story and hazard H12 (this is NOT the Setup transport gesture reused).
+ *
+ * The drag differs from the unit gift's in one respect: it does NOT go through
+ * `state/placementStore.ts`/`hud/build/placementDrag.ts` (that pipeline is unit-shaped —
+ * `PlacedItemKind`, a ground-following ghost via `BuildPlacementLayer.tsx` — and widening it for a
+ * route target is a bigger change than this milestone's own scope covers). Instead it is a small,
+ * self-contained `pointerup`-only listener (no ghost, no `pointermove` tracking — there is nothing
+ * to animate), resolving the release directly through `live/sceneDrop.ts`'s `resolveSceneDropTarget`
+ * against a NEW `'grantedTransport'` `DragKind` (`scene/dnd/types.ts`/`state/uiStore.ts`, the
+ * `'grantedUnit'` precedent one command over) that `scene/map/RouteMarkers.tsx`'s `RouteDropTarget`
+ * accepts. The route highlight itself is NOT drag-gated — like Stellar Maelstrom's (M3), it lights
+ * up the instant the session exists, before any drag starts, so the player sees where to drag
+ * before grabbing the tile.
  */
 import { useCallback } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
@@ -91,9 +119,24 @@ import { grantedUnitModelIds } from '../../scene/map/tokens/unitModelFor'
 import { useSetupPieceVisuals } from '../setup/setupPieceVisuals'
 import { releasePlacementDrag, trackPlacementGround } from '../build/placementDrag'
 import { usePlacementStore } from '../../state/placementStore'
-import { useGrantedUnitOffers } from '../../live/liveReact'
+import { useGrantedUnitOffers, useLiveLegalSeq } from '../../live/liveReact'
 import type { GrantedUnitOffer } from '../../live/grantedUnits'
 import { EVENT_CARD_SURFACE_ATTR } from '../../live/hud/eventCardSurfaces'
+// [Iteration 12, M9] The transport-gift half's own imports — appended additively; nothing above
+// this block is touched. `setupTileCamera('transport')` is the SAME flat-coin framing `SetupStaging
+// .tsx`'s own transport tile uses (`hud/setup/setupTileFraming.ts`, read-only import — that module
+// is not this milestone's to edit, only to reuse, mirroring this file's existing cross-import of
+// `useSetupPieceVisuals` one directory over).
+import { setupTileCamera } from '../setup/setupTileFraming'
+import { resolveSceneDropTarget } from '../../live/sceneDrop'
+import {
+  confirmEventCardTransportGain,
+  eventCardTransportGainInfo,
+  liveModeActive,
+} from '../../live/liveGestures'
+import type { EventCardTransportGainInfo } from '../../live/liveGestures'
+import { useEventCardComposeStore } from '../../live/hud/eventCardComposeStore'
+import { useEventCardPlayStore } from '../../live/hud/eventCardPlayStore'
 import './EventCardStaging.css'
 
 /** Centre-TOP, on `SetupStaging`'s own `--hud-safe-top` anchor (see that component's header for why
@@ -146,8 +189,88 @@ function GrantedUnitTile({
   )
 }
 
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+// [Iteration 12, M9 — doc `.../iteration12/07-implementation-seams.md` §5] The transport-gift tile.
+// Own section, appended below `GrantedUnitTile` above (nothing above this line is touched).
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+
+/**
+ * The transport-gift half's own local hook — mirrors `RouteMarkers.tsx`'s
+ * `useEventCardTransportGainHighlight` (also this milestone's own, also local for the same
+ * scope reason: `live/liveReact.ts` is not a file this milestone owns). Subscribes to every fact
+ * that can change the answer, then reads it SYNCHRONOUSLY through `live/liveGestures.ts`'s
+ * `eventCardTransportGainInfo()` (hazard H7 — never cache the session itself in React state).
+ */
+function useEventCardTransportGainInfo(): EventCardTransportGainInfo | null {
+  useLiveLegalSeq()
+  useEventCardPlayStore((s) => s.selectedCardId)
+  useEventCardComposeStore((s) => s.branch)
+  useEventCardComposeStore((s) => s.model)
+  useEventCardComposeStore((s) => s.picked)
+  return eventCardTransportGainInfo()
+}
+
+/** The one transport tile — see this file's header for why there is at most one, never a per-branch
+ *  list the way units get. `onPress` only forwards the raw event: the drag lifecycle (a single
+ *  `pointerup` listener, no ghost) lives in the parent, exactly like `GrantedUnitTile`'s own. */
+function TransportGiftTile({
+  info,
+  onPointerDown,
+}: {
+  info: EventCardTransportGainInfo
+  onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => void
+}) {
+  const visuals = useSetupPieceVisuals()
+  return (
+    <StagingTile
+      className="event-card-staging__tile"
+      canvasClassName="event-card-staging__tile-canvas"
+      labelClassName="event-card-staging__tile-label"
+      label={info.offer.label}
+      ariaLabel={`Drag ${info.offer.label} onto a route on the map`}
+      camera={setupTileCamera('transport')}
+      payload={{ kind: 'grantedTransport' as const, id: String(info.offer.cardId) }}
+      onPress={(_payload, e) => onPointerDown(e)}
+      model={
+        <ModelView kind="transport" race={visuals.race} color={visuals.color} leaderSlug={visuals.leaderSlug} />
+      }
+    >
+      {/* Only the multi-route case (Invasion Preparation) ever shows progress — a count===1 gain
+          submits on the one drop, so there is never a "0/1" to display (`liveGestures.ts`'s own
+          `submitEventCardTransportDrop` doc comment). */}
+      {info.offer.count > 1 && (
+        <span className="event-card-staging__tile-status">
+          {info.pickedCount}/{info.offer.count} picked
+        </span>
+      )}
+    </StagingTile>
+  )
+}
+
+/** The compose-then-confirm control — Invasion Preparation's two-route case only
+ *  (`info.offer.count > 1`; the parent gates rendering this at all on that same fact). Disabled
+ *  until `eventCardComposeStore.picked` has accumulated exactly `count` routes (via successive
+ *  drops — `RouteDropTarget`'s `onDrop`, `scene/map/RouteMarkers.tsx`), mirroring
+ *  `EventCardOptionsRow.tsx`'s own `ConfirmComposeRow` for the SAME store one surface over. Pressing
+ *  it calls `confirmEventCardTransportGain` — the ONE function that matches `picked` against the
+ *  real offered candidates and calls `toResolution`/`withResolution` against the model this session
+ *  was built from (hazard H10 — never re-derived here). */
+function ConfirmTransportGainRow({ info }: { info: EventCardTransportGainInfo }) {
+  return (
+    <button
+      type="button"
+      className="event-card-staging__confirm"
+      disabled={!info.canConfirm}
+      onClick={confirmEventCardTransportGain}
+    >
+      Confirm ({info.pickedCount}/{info.offer.count})
+    </button>
+  )
+}
+
 export function EventCardStaging() {
   const offers = useGrantedUnitOffers()
+  const transportInfo = useEventCardTransportGainInfo()
 
   const onTilePointerDown = useCallback(
     (offer: GrantedUnitOffer, e: ReactPointerEvent<HTMLDivElement>) => {
@@ -184,11 +307,44 @@ export function EventCardStaging() {
     [],
   )
 
-  // The one self-gate: no selected card, or no `GainUnitsChoice` on offer for it, means there is
-  // nothing to stage. Unconditionally the case outside live mode (`useGrantedUnitOffers` returns
-  // empty there), so mock mode mounts nothing new — the same inherited honesty gate every sibling
-  // surface in `HudOverlay` has.
-  if (offers.length === 0) return null
+  // [Iteration 12, M9] The transport tile's own press. No ghost, no `pointermove` tracking — unlike
+  // the unit gift's `BuildPlacementLayer` ghost, there is nothing here to animate (this file's
+  // header explains why this drag deliberately does not join `state/placementStore.ts`'s pipeline).
+  // `resolveSceneDropTarget` is the SAME raycast-and-search `SetupStaging.tsx`'s own
+  // 'setupUnit'/'setupTransport' release uses; a miss is a silent no-op (this tile is a
+  // `legal`/compose-session-derived READ, exactly like `GrantedUnitTile` above — nothing to unwind).
+  const onTransportTilePointerDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
+    e.stopPropagation() // load-bearing — see this file's header, same reason as the unit tile's own
+
+    const payload = { kind: 'grantedTransport' as const, id: 'transport' }
+    const onUp = (ev: PointerEvent) => {
+      window.removeEventListener('pointerup', onUp)
+      if (!liveModeActive()) return
+      const resolution = resolveSceneDropTarget(payload, ev.clientX, ev.clientY)
+      // `resolution.target.onDrop` is `RouteMarkers.tsx`'s own `RouteDropTarget` — the SAME commit
+      // path a real Setup transport drop resolves to, for its own kind (hazard H12: a DIFFERENT
+      // kind, `'grantedTransport'`, never `'setupTransport'`).
+      resolution?.target.onDrop(payload)
+    }
+    window.addEventListener('pointerup', onUp)
+  }, [])
+
+  // The one self-gate: no selected card, no `GainUnitsChoice` on offer for it, AND no
+  // `GainTransportsChoice` session active, means there is nothing to stage. Unconditionally the
+  // case outside live mode (`useGrantedUnitOffers`/`useEventCardTransportGainInfo` are both empty
+  // there), so mock mode mounts nothing new — the same inherited honesty gate every sibling surface
+  // in `HudOverlay` has.
+  if (offers.length === 0 && !transportInfo) return null
+
+  // [Iteration 12, M9] Worded to cover whichever of the two staged kinds is actually present —
+  // Invasion Preparation can offer BOTH a unit tile and the transport tile at once ("pick either").
+  const hint =
+    offers.length > 0 && transportInfo
+      ? 'Drag a tile onto the map'
+      : transportInfo
+        ? 'Drag onto a route on the map'
+        : 'Drag onto an area of the map'
 
   return (
     <Modal
@@ -213,7 +369,7 @@ export function EventCardStaging() {
           See `live/hud/eventCardSurfaces.ts`. */}
       <div className="event-card-staging" {...{ [EVENT_CARD_SURFACE_ATTR]: '' }}>
         <h2 className="event-card-staging__title">Staging</h2>
-        <p className="event-card-staging__hint">Drag onto an area of the map</p>
+        <p className="event-card-staging__hint">{hint}</p>
         <div className="event-card-staging__tiles">
           {offers.map((offer) => (
             <GrantedUnitTile
@@ -222,7 +378,13 @@ export function EventCardStaging() {
               onPointerDown={onTilePointerDown}
             />
           ))}
+          {transportInfo && (
+            <TransportGiftTile info={transportInfo} onPointerDown={onTransportTilePointerDown} />
+          )}
         </div>
+        {/* [Iteration 12, M9] Invasion Preparation's two-route case only — see
+            `ConfirmTransportGainRow`'s own doc comment for why a count===1 gain never renders it. */}
+        {transportInfo && transportInfo.offer.count > 1 && <ConfirmTransportGainRow info={transportInfo} />}
       </div>
     </Modal>
   )
