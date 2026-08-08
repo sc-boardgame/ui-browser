@@ -147,6 +147,46 @@ world-anchored target). Follow that file's header comment if you're building a s
 this pattern, and reuse `src/live/cameraRegistry.ts`'s ref pattern to reach the camera controller
 from outside the R3F tree.
 
+#### 1.7.1 Every new drag source MUST route through `pointerSession` (Iteration 13)
+
+Whichever of the two systems you use, **do not hand-bind `pointermove`/`pointerup` on `window`.**
+That was the shape of all eight drag systems before iteration 13, and it has three defects, each of
+which you would inherit:
+
+1. **A cancelled gesture never fires `pointerup`.** The browser can claim a gesture as a scroll or
+   zoom and fire `pointercancel` instead — Safari does this aggressively. The listeners stay bound,
+   the drag stays flagged active, and on the map `uiStore.drag` stays set, which makes `usePanZoom`
+   bail on every later press: **the map stops responding until reload.**
+2. **No `pointerId` filter.** A second finger's `pointerup` — anywhere on screen — ends your drag.
+3. **No pointer capture**, so a scrollable ancestor can steal the gesture mid-drag on iOS.
+
+Instead call **`beginPointerSession(target, pointerId, { onMove, onUp, onCancel })`**
+(`src/scene/dnd/pointerSession.ts`; `src/hud/common/dnd/pointerSession.ts` re-exports it for
+`hud/**` callers — the implementation sits in `scene/**` because `hud/**` may import `scene/**` and
+never the reverse). It captures the pointer, binds move/up/**cancel**/**lostpointercapture**,
+filters every event by the session's own `pointerId`, and returns an idempotent disposer that is
+safe to call from inside any handler.
+
+**The one thing to get right: `onCancel` is not `onUp` with a null target.** A cancel must *abort*,
+not commit:
+
+- **Do not** submit, toast, or open a chooser. A cancelled unit drag is not an illegal drop.
+- **Do not** call `onDrop(null)`. A `null` drop means *miss*, and some callers read a miss as
+  "return the worker to the pool" — so collapsing the two silently mutates state on a cancel.
+- **Do not** rewind a camera pan. A cancelled pan is not undone; that would be a visible jump.
+
+`src/hud/combat/CombatDragContext.tsx` was already correct before iteration 13 and is the reference
+implementation; its test *"removes all three listeners on pointercancel, without a ground/candidate
+query"* is the shape to copy.
+
+**Also declare `touch-action: none` on the drag source** (and `user-select: none`, or iOS starts a
+text selection under the finger and cancels the drag). Without `touch-action` the browser waits
+~100–300 ms, decides the movement is a scroll, and cancels the gesture. Conversely, if your element
+*scrolls*, it must declare its own `touch-action: pan-x`/`pan-y` — `#app-root` is `touch-action:
+none`, which kills scrolling in every descendant that does not re-declare it.
+`src/hud/common/dnd/touchAction.test.ts` enumerates both tables and will fail if you add a drag
+source without one.
+
 ### 1.8 StrictMode, texture disposal, and no-`setState`-in-`useFrame`
 
 - **Effects that create listeners/textures/clients must tear down cleanly.** React's dev StrictMode

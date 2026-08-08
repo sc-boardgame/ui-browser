@@ -3,13 +3,16 @@
   top: 0;
   left: 0;
   width: 100vw;
-  height: var(--topbar-h);
+  /* Iteration 13, M6 (doc 02 §1.3): additive safe-area inset — `0px` and byte-identical on
+     desktop/any non-notched device. Pushes the bar's content clear of a hardware notch on the
+     top edge without changing its own `--topbar-h` sizing token. */
+  height: calc(var(--topbar-h) + var(--safe-top));
   display: flex;
   align-items: center;
   justify-content: center;
   pointer-events: none; /* only interactive children re-enable pointer-events */
   box-sizing: border-box;
-  padding: 0 var(--space-2);
+  padding: var(--safe-top) var(--space-2) 0;
 }
 
 .hud-topbar__phase-strip {
@@ -41,8 +44,12 @@
 .hud-topbar__menu {
   pointer-events: auto;
   position: fixed;
-  top: calc((var(--topbar-h) - 30px) / 2);
-  right: var(--space-2);
+  /* Iteration 13, M6: `position: fixed` sits OUTSIDE `.hud-topbar`'s own padding box, so the
+     safe-top inset has to be added here too, or the menu button would sit under a notch on a
+     device where `.hud-topbar`'s content is otherwise correctly pushed clear of it. `0px` on
+     desktop — byte-identical. */
+  top: calc(var(--safe-top) + (var(--topbar-h) - 30px) / 2);
+  right: calc(var(--space-2) + var(--safe-right));
 }
 
 .hud-topbar__menu-button {
@@ -101,7 +108,17 @@
   cursor: pointer;
 }
 
-.hud-topbar__menu-popover-item:hover,
+/* [Iteration 13, M5] `:hover` and `:focus-visible` split so only the FORMER is gated on
+   `hover: hover` — `:focus-visible` is a keyboard affordance, not a hover-stuck-after-tap risk,
+   and stays live even on a touch-only device with an external keyboard. Identical combined
+   styling on a `hover: hover` device either way (both rules apply there). */
+@media (hover: hover) {
+  .hud-topbar__menu-popover-item:hover {
+    background: rgba(58, 208, 176, 0.15);
+    border-color: rgba(58, 208, 176, 0.4);
+    outline: none;
+  }
+}
 .hud-topbar__menu-popover-item:focus-visible {
   background: rgba(58, 208, 176, 0.15);
   border-color: rgba(58, 208, 176, 0.4);

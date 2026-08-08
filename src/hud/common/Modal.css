@@ -69,12 +69,19 @@
   cursor: pointer;
 }
 
-.hud-modal__close:hover {
-  background: rgba(255, 255, 255, 0.14);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .hud-modal__close:hover {
+    background: rgba(255, 255, 255, 0.14);
+  }
 }
 
 .hud-modal__content {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+  /* Iteration 13, M3 (doc 02 §3, hazard H2): a shared shell whose content varies by caller (the
+     Building modal's roster grid, EventCardStaging's tile row, etc.), so `auto` — not a fixed
+     axis — is the correct choice, matching the policy table's "pan-x/pan-y/auto as appropriate". */
+  touch-action: auto;
 }

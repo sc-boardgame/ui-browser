@@ -14,6 +14,28 @@
  * The canvas-element listener sees every pointerdown regardless of what's under it.
  *
  * All continuous values live in the controller's refs — no setState per move (doc 02 §2).
+ *
+ * ## [Iteration 13, M2] Pointer sessions — `beginPointerSession`
+ *
+ * Both of this file's gestures — the left-drag pan and the right-drag rotate — now bind through
+ * {@link beginPointerSession} (doc `.../iteration13/02-platform-foundations.md` §4), which adds
+ * `pointercancel` + `lostpointercapture` and filters every event by the gesture's own `pointerId`.
+ * Only the BOOKKEEPING changed: `panGrab`, `rotateBy`, `zoomAt`, `resetView`, the double-right-click
+ * timing and the wheel/contextmenu listeners are untouched, and the mouse paths are byte-identical.
+ *
+ * **What a cancel means here (doc 02 §4.3).** It clears `grab.current` and **does not rewind the
+ * camera.** A cancelled pan is not undone — the camera keeps wherever it got to. Rewinding would be
+ * a visible jump, and the pan was never provisional in the first place: every `panGrab` along the
+ * way was a real, committed camera move.
+ *
+ * ## [Iteration 13, M4] Handing off to the two-finger gesture layer
+ *
+ * The left-drag pan's `move` handler additionally bails while `isTwoFingerTouchActive()`
+ * (`useTouchGestures.ts`) is true — see that file's header ("Composing with the EXISTING
+ * one-finger pan") for why: without this, a second finger joining a pan would drive BOTH this
+ * pan AND the pinch/twist transform from the same finger movement at once. This is the ONE line
+ * this milestone adds here; the wheel listener, the right-drag listener, and the contextmenu
+ * suppression below are byte-identical to before M4.
  */
 import { useCallback, useEffect, useRef } from 'react'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
@@ -21,6 +43,9 @@ import { useCameraControl } from '../camera/cameraControlContext'
 import { useUiStore } from '../../state/uiStore'
 import { usePlacementStore } from '../../state/placementStore'
 import { azimuthDelta } from '../lib/orbit'
+// [Iteration 13, M2] The shared pointer-session helper — see this file's header and
+// `scene/dnd/pointerSession.ts`'s.
+import { beginPointerSession } from '../dnd/pointerSession'
 // [Iteration 7 follow-up, mousewheel-rotate] Own import line. `handleSetupPlacementWheel` is the
 // live-mode-gated decision of whether THIS wheel notch belongs to an in-flight Setup planet drag
 // (and, if so, cycles its selected candidate) — see that function's doc comment in
@@ -33,6 +58,9 @@ import {
   CLICK_TRAVEL_THRESHOLD_PX,
 } from '../sceneConstants'
 import type { Ground } from '../lib/ground'
+// [Iteration 13, M4] Own import line — see this file's header, "Handing off to the two-finger
+// gesture layer".
+import { isTwoFingerTouchActive } from './useTouchGestures'
 
 export function usePanZoom() {
   const ctrl = useCameraControl()
@@ -90,9 +118,6 @@ export function usePanZoom() {
         if (dx !== 0) ctrl.rotateBy(azimuthDelta(dx, ROTATE_DRAG_SENSITIVITY))
       }
       const up = () => {
-        window.removeEventListener('pointermove', move)
-        window.removeEventListener('pointerup', up)
-
         // Double-right-click on (near-)empty travel resets the view (doc 08 §5.1) — a
         // rotated map is easy to get lost in, and this is discoverable-adjacent to the
         // gesture itself.
@@ -109,8 +134,15 @@ export function usePanZoom() {
           lastRightClick.current = null
         }
       }
-      window.addEventListener('pointermove', move)
-      window.addEventListener('pointerup', up)
+      // [Iteration 13, M2] The abort path. A cancelled right-drag leaves the camera at whatever
+      // azimuth it reached (this file's header) and, unlike `up`, records NO right-click: an
+      // interrupted press must not become half of a double-right-click reset the player never
+      // asked for. Clearing the timestamp is the conservative direction — the next genuine
+      // right-click simply starts a fresh pair.
+      const cancel = () => {
+        lastRightClick.current = null
+      }
+      beginPointerSession(el, e.pointerId, { onMove: move, onUp: up, onCancel: cancel })
     }
     el.addEventListener('pointerdown', onPointerDown)
 
@@ -132,17 +164,25 @@ export function usePanZoom() {
 
       const move = (ev: PointerEvent) => {
         if (!grab.current) return
+        // [Iteration 13, M4] See this file's header. A second finger joining hands off to the
+        // pinch/twist/tap gesture instead of this pan continuing to apply alongside it.
+        if (isTwoFingerTouchActive()) return
         ctrl.panGrab(grab.current, ev.clientX, ev.clientY)
       }
       const up = () => {
         grab.current = null
-        window.removeEventListener('pointermove', move)
-        window.removeEventListener('pointerup', up)
       }
-      window.addEventListener('pointermove', move)
-      window.addEventListener('pointerup', up)
+      // [Iteration 13, M2 — doc 02 §4.3] The abort path, and it is deliberately IDENTICAL to `up`:
+      // drop the grab, leave the camera alone. See this file's header for why a cancelled pan is
+      // not rewound. Kept as its own named function rather than passing `up` twice, so the
+      // distinction is visible at the call site and a later edit to one cannot silently change the
+      // other.
+      const cancel = () => {
+        grab.current = null
+      }
+      beginPointerSession(gl.domElement, e.pointerId, { onMove: move, onUp: up, onCancel: cancel })
     },
-    [ctrl],
+    [ctrl, gl],
   )
 
   return { onPointerDown }

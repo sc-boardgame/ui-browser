@@ -57,6 +57,72 @@ function ruleBody(selector: string): string {
   return css.slice(bodyStart, bodyEnd)
 }
 
+/**
+ * [Iteration 13, M8 continued — docs .../iteration13/03-scaling-and-fit.md §6.2, `ModelTile`/
+ * `ImageTile`: "the ~300px intrinsic min-width becomes `calc(300px * var(--ui-scale))`; the grid
+ * gets `overflow: auto`."] The bare `/minmax\((\d+)px/` regex this file used to use matches ANY
+ * `minmax(<digits>px, …)`, including a `calc(...)` wrapper's own inner literal by accident — it
+ * would have kept "passing" even if a future edit silently dropped the `* var(--ui-scale))`
+ * suffix, because `(\d+)` stops at the first non-digit and never looks further. This tightened
+ * form requires the exact scaled shape the grid tracks now ship (`minmax(calc(Npx *
+ * var(--ui-scale)), 1fr)`) — a plain `minmax(150px, 1fr)` (the scaling silently reverted) or a
+ * `minmax(calc(150px), 1fr)` (the scale factor silently dropped) both fail to match, not just
+ * fail a numeric comparison. */
+const SCALED_TRACK_MIN_RE = /minmax\(calc\((\d+)px \* var\(--ui-scale\)\), 1fr\)/
+
+/** The three fixed-px numbers doc 03 §6.2 asks to become `calc(Npx * var(--ui-scale))` — the
+ *  shared unit/module track, the wider buildings track, and the technology card track. Pinned as
+ *  literals (not just relative comparisons) so an edit that scales the RIGHT shape but the WRONG
+ *  number (e.g. `150` silently drifting to `120`) still fails, per the milestone's own standard:
+ *  "pin the base px value, not just the presence of scaling." */
+const SCALED_TRACKS: ReadonlyArray<readonly [selector: string, basePx: number]> = [
+  ['.build-modal__unit-grid', 78],
+  ['.build-modal__unit-grid--buildings', 150],
+  ['.build-modal__unit-grid--cards', 100],
+]
+
+/** Reads `selector`'s real, shipped track-minimum out of `BuildOverlay.css` and resolves it at
+ *  `scale` — e.g. `calc(150px * var(--ui-scale))` at `scale: 0.5` returns `75`. Throws (loud
+ *  failure) if the rule is missing or not in the exact scaled shape, same discipline as
+ *  `ruleBody`. Deliberately reads the FILE each time rather than trusting `SCALED_TRACKS`' own
+ *  `basePx` blindly — a test that computed against its own expectation instead of the shipped
+ *  text couldn't tell scaling being silently dropped from scaling never having existed. */
+function resolveTrackPx(selector: string, scale: number): number {
+  const m = SCALED_TRACK_MIN_RE.exec(ruleBody(selector))
+  if (!m) throw new Error(`${selector}: no minmax(calc(Npx * var(--ui-scale)), 1fr) track found`)
+  return Number(m[1]) * scale
+}
+
+describe('BuildOverlay.css — the Inventory tile grid tracks scale with --ui-scale (Iteration 13, M8 / doc 03 §6.2)', () => {
+  it.each(SCALED_TRACKS)('%s keeps a calc(%dpx * var(--ui-scale)) track floor, not a bare px one', (selector, basePx) => {
+    const body = ruleBody(selector)
+    const m = SCALED_TRACK_MIN_RE.exec(body)
+    expect(m, `${selector}: expected minmax(calc(${basePx}px * var(--ui-scale)), 1fr); got: ${body.trim()}`).not.toBeNull()
+    expect(Number(m![1])).toBe(basePx)
+  })
+
+  // [hazard H8 — "desktop is untouched" is the whole iteration's safety argument] At
+  // `--ui-scale: 1` — every desktop viewport ≥1280×720 — the track shipped in `BuildOverlay.css`
+  // must resolve to exactly its pre-M8 px value. Computed from the REAL rule text via
+  // `resolveTrackPx`, not asserted as `N * 1 === N` in the abstract, so this fails the same way a
+  // dropped/renamed rule fails the pin test above, not vacuously.
+  it.each(SCALED_TRACKS)('%s resolves to exactly %dpx at --ui-scale: 1 (hazard H8, desktop unchanged)', (selector, basePx) => {
+    expect(resolveTrackPx(selector, 1)).toBe(basePx)
+  })
+
+  // The measured consequence this milestone exists to fix (task background, and
+  // `BuildOverlay.overflow.test.ts`'s own header): at 393×852 the live `--ui-scale` is 0.5, and
+  // the Inventory panel's own content box there is ≈85.8px (`buildLayout.ts`'s
+  // `buildPanelEdgesPx(393, 0.5).inventory` resolved width, minus `.hud-modal`'s two 1px borders
+  // and two `--space-2` paddings). Before this milestone the buildings (150px) and cards (100px)
+  // tracks both exceeded that box unscaled — the "must be swiped" defect this task exists to fix.
+  // Scaled by 0.5 here, straight from the shipped rule text, all three now fit under it.
+  it.each(SCALED_TRACKS)('%s scaled to --ui-scale: 0.5 is <= the ~85.8px Inventory content box at 393x852', (selector) => {
+    const INVENTORY_CONTENT_BOX_393_PX = 85.8
+    expect(resolveTrackPx(selector, 0.5)).toBeLessThanOrEqual(INVENTORY_CONTENT_BOX_393_PX)
+  })
+})
+
 describe('BuildOverlay.css — the Inventory tile grid never overlaps (fix(hud): unit/module tile overlap)', () => {
   it('.build-purchase-tile stretches its child to the grid track width, not center-shrinks to content', () => {
     const body = ruleBody('.build-purchase-tile')
@@ -90,8 +156,8 @@ describe('BuildOverlay.css — the Inventory tile grid never overlaps (fix(hud):
 
 describe('BuildOverlay.css — building tiles are deliberately larger, without touching the shared grid', () => {
   it('.build-modal__unit-grid--buildings widens columns beyond the shared .build-modal__unit-grid minimum', () => {
-    const sharedMin = /minmax\((\d+)px/.exec(ruleBody('.build-modal__unit-grid'))
-    const buildingsMin = /minmax\((\d+)px/.exec(ruleBody('.build-modal__unit-grid--buildings'))
+    const sharedMin = SCALED_TRACK_MIN_RE.exec(ruleBody('.build-modal__unit-grid'))
+    const buildingsMin = SCALED_TRACK_MIN_RE.exec(ruleBody('.build-modal__unit-grid--buildings'))
     expect(sharedMin).not.toBeNull()
     expect(buildingsMin).not.toBeNull()
     expect(Number(buildingsMin![1])).toBeGreaterThan(Number(sharedMin![1]))

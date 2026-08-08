@@ -31,13 +31,32 @@
  *
  * The context/API itself lives in `buildDragApi.ts` (so this file exports only a component); this
  * file owns the provider + the ghost render + the window-listener lifecycle.
+ *
+ * ## [Iteration 13, M2] Pointer sessions — `beginPointerSession`
+ *
+ * The window `pointermove`/`pointerup` pair below is a `beginPointerSession` (doc
+ * `.../iteration13/02-platform-foundations.md` §4), which adds `pointercancel` +
+ * `lostpointercapture`. Only the BOOKKEEPING changed — both release branches, the parking-rect hit
+ * test and `addItem`'s arguments are untouched.
+ *
+ * **What a cancel does (doc 02 §4.3).** It un-lifts the ghost and, for a `'toMap'` gesture, calls
+ * `placementDrag.ts`'s `cancelPlacementDrag` — the shared preamble of `releasePlacementDrag`
+ * (`endDrag` + clear the ground ref + drop the `AreaMarkers` highlight) **without** the
+ * `drag.kind` dispatch that would submit something. Nothing is submitted, nothing is consumed, and
+ * the staged piece stays exactly where it was. A `'toStaging'` cancel is simpler still: it just
+ * drops the ghost, so no `addItem` runs and the tile was never anywhere but its inventory row.
+ *
+ * The gesture starts from an API call (`startDrag(payload, clientX, clientY)` — `buildDragApi.ts`'s
+ * shape, which M2 does not change), not from a pointer event, so the session opens with
+ * `ADOPT_FIRST_POINTER_ID` and latches onto the first event it sees.
  */
 import { useCallback, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useBuildStore } from './buildStore'
 import { dropPositionInRect } from './buildComposition'
 import { getStagingDropRect } from './stagingDropTarget'
-import { releasePlacementDrag, trackPlacementGround } from './placementDrag'
+import { cancelPlacementDrag, releasePlacementDrag, trackPlacementGround } from './placementDrag'
+import { ADOPT_FIRST_POINTER_ID, beginPointerSession } from '../common/dnd/pointerSession'
 import { BuildDragContext } from './buildDragApi'
 import type { BuildDragPayload } from './buildDragApi'
 
@@ -71,8 +90,6 @@ export function BuildDragProvider({ children }: { children: ReactNode }) {
         moveGhostTo(ghostRef.current, ev.clientX, ev.clientY)
       }
       const onUp = (ev: PointerEvent) => {
-        window.removeEventListener('pointermove', onMove)
-        window.removeEventListener('pointerup', onUp)
         setDragging(false)
         setGhost(null)
         const active = payloadRef.current
@@ -99,8 +116,19 @@ export function BuildDragProvider({ children }: { children: ReactNode }) {
           active.technologyCardId,
         )
       }
-      window.addEventListener('pointermove', onMove)
-      window.addEventListener('pointerup', onUp)
+      // [Iteration 13, M2 — doc 02 §4.3, hazard H3] The abort path. Note what it shares with `onUp`
+      // (the ghost teardown, which is pure presentation) and what it does not: no
+      // `getStagingDropRect`, no `dropPositionInRect`, no `addItem`, and — for `'toMap'` —
+      // `cancelPlacementDrag` in place of `releasePlacementDrag`, which is the same preamble
+      // without the submit dispatch. See this file's header.
+      const onCancel = () => {
+        setDragging(false)
+        setGhost(null)
+        const active = payloadRef.current
+        payloadRef.current = null
+        if (active?.target === 'toMap') cancelPlacementDrag()
+      }
+      beginPointerSession(document.body, ADOPT_FIRST_POINTER_ID, { onMove, onUp, onCancel })
     },
     [addItem],
   )

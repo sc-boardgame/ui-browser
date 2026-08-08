@@ -5,14 +5,28 @@
  * The CameraControlProvider lives INSIDE the Canvas so the controller context reaches the
  * scene subtree across the R3F reconciler boundary. Planet world positions feed the pan
  * bounds; they update once the store is seeded at bootstrap.
+ *
+ * [Iteration 13, M4] `<TouchGestureLayer/>` mounts the two-finger pinch/twist/tap gesture layer
+ * (`scene/controls/useTouchGestures.ts`) as a sibling of `<Scene/>`, both inside
+ * `CameraControlProvider` — it needs the SAME `useCameraControl()`/`useThree()` context `Scene`'s
+ * own `usePanZoom` (called from `GroundPlane.tsx`, not owned by this milestone) reads, and this is
+ * the one place in the tree that is both inside the Canvas and outside `Scene.tsx` (not an owned
+ * file for this milestone). Renders nothing — the hook only binds DOM listeners on the canvas
+ * element via an effect.
  */
 import { useMemo } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { SPACE_BACKGROUND, gridToWorld } from './constants'
 import { CameraControlProvider } from './camera/CameraControlProvider'
 import { Scene } from './Scene'
+import { useTouchGestures } from './controls/useTouchGestures'
 import { useGameStore } from '../state/gameStore'
 import type { Ground } from './lib/ground'
+
+function TouchGestureLayer() {
+  useTouchGestures()
+  return null
+}
 
 export function MapViewport() {
   const planets = useGameStore((s) => s.planets)
@@ -26,6 +40,7 @@ export function MapViewport() {
       <color attach="background" args={[SPACE_BACKGROUND]} />
       <CameraControlProvider planetPositions={planetPositions}>
         <Scene />
+        <TouchGestureLayer />
       </CameraControlProvider>
     </Canvas>
   )

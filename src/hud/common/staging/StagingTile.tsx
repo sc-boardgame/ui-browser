@@ -47,12 +47,24 @@
  * flow's `.build-model-tile*` chrome (and the CSS-property chain `BuildOverlay.tileOverflow.test.ts`
  * pins) and Setup's `.setup-staging__tile*` chrome both keep working untouched, while the shared
  * stylesheet carries only the structure both need (see `StagingTile.css`).
+ *
+ * ## The WebGL context budget (Iteration 13, M11 — doc `.../iteration13/04-milestones.md` §2 "M11",
+ * hazard H9)
+ *
+ * The canvas box below only mounts its `<Canvas>` while `canvasBudget.ts`'s `useCanvasMountGate`
+ * says this tile is on screen (or near it) — see that module's header for the measured worst cases
+ * that made this necessary (the build Inventory's Terran page and the combat staging area's own
+ * `EXAMPLE_BATTLE_WIDE` fixture both clear the plan's "~8 simultaneous contexts" line by a wide
+ * margin) and for the degrade rule (no `IntersectionObserver` ⇒ always mounted, never the reverse).
+ * Every OTHER part of the tile — the box, the label, the drag handler — is unaffected: a tile whose
+ * canvas hasn't mounted yet is still a real, working drag source, exactly as before this milestone.
  */
 import { Canvas } from '@react-three/fiber'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { PieceLights } from './PieceLights'
 import { MODEL_TILE_CAMERA } from './stagingTileCamera'
 import type { StagingTileCamera } from './stagingTileCamera'
+import { useCanvasMountGate } from './canvasBudget'
 import './StagingTile.css'
 
 export interface StagingTileProps<P> {
@@ -105,6 +117,10 @@ export function StagingTile<P>({
   camera = MODEL_TILE_CAMERA,
   children,
 }: StagingTileProps<P>) {
+  // [Iteration 13, M11] Gates the `<Canvas>` only — see this file's header section on the WebGL
+  // context budget. `ref` goes on the canvas box itself, since that box's on-screen position is
+  // what "is this tile visible" means here.
+  const { ref: canvasBoxRef, mounted: canvasMounted } = useCanvasMountGate<HTMLDivElement>()
   return (
     <div
       className={classes('hud-staging-tile', className)}
@@ -117,15 +133,17 @@ export function StagingTile<P>({
       // is nothing for a pointer-down to swallow either.
       onPointerDown={disabled || !onPress ? undefined : (e) => onPress(payload, e)}
     >
-      <div className={classes('hud-staging-tile__canvas', canvasClassName)}>
-        <Canvas
-          dpr={[1, 2]}
-          camera={{ position: camera.position, fov: camera.fov, near: 0.01, far: 100 }}
-          onCreated={({ camera: cam }) => cam.lookAt(...camera.target)}
-        >
-          <PieceLights />
-          {model}
-        </Canvas>
+      <div ref={canvasBoxRef} className={classes('hud-staging-tile__canvas', canvasClassName)}>
+        {canvasMounted && (
+          <Canvas
+            dpr={[1, 2]}
+            camera={{ position: camera.position, fov: camera.fov, near: 0.01, far: 100 }}
+            onCreated={({ camera: cam }) => cam.lookAt(...camera.target)}
+          >
+            <PieceLights />
+            {model}
+          </Canvas>
+        )}
       </div>
       <span className={classes('hud-staging-tile__label', labelClassName)}>{label}</span>
       {children}

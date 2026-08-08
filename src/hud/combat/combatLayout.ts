@@ -44,7 +44,28 @@ import type { ModalPlacement } from '../common/Modal'
 // 1. Band heights — the CSS custom-property values (doc 02 §2, §6.1)
 // ---------------------------------------------------------------------------------------------
 
-/** `--combat-header-h`. Clamped so the header never vanishes on a very short viewport (doc 02 §7). */
+/**
+ * `--combat-header-h`. Clamped so the header never vanishes on a very short viewport (doc 02 §7).
+ *
+ * ⚠ **Iteration 13, M9 — investigated scaling this via `--ui-scale`, deliberately left unscaled.**
+ * Doc 03 §2.4's general pattern multiplies a `clamp()`'s fixed-px terms by `var(--ui-scale)` (see
+ * `--rail-w`/`--bottom-h`/`--topbar-h` in `index.css`). Two independent reasons this constant does
+ * NOT follow that pattern:
+ *  1. **Unnecessary.** `combatLayout.test.ts`'s M9 additions prove the shipped, UNSCALED four bands
+ *     plus `COMBAT_BATTLEFIELD_MIN_H_PX` already sum to well under 100dvh at both 393×852 and
+ *     852×393 (margins of ~280px and ~48px respectively) — there is no fit problem here for scaling
+ *     to solve.
+ *  2. **Blocked.** `CombatViewport.test.tsx` — not an M9-owned file (it is `CombatViewport.tsx`'s
+ *     test, and M9 owns only `CombatViewport.css`) — pins this exact literal string byte-for-byte
+ *     (`'the four band-height constants have not moved from the values H7 was solved against'`),
+ *     because `combatSceneLayout.ts`'s camera fit (frozen, hazard H7 from iteration 8, distinct from
+ *     this iteration's H6) is numerically solved against band 4's top edge, which is a direct
+ *     function of this value. Changing it would require editing a file outside this milestone's
+ *     ownership; not done. See the M9 task report.
+ *
+ * The three `vh`-only bands below (`COMBAT_STAGING_H`/`COMBAT_MODULES_H`/`COMBAT_HANDS_H`) have no
+ * fixed-px term to scale in the first place, so this note is specific to this one constant.
+ */
 export const COMBAT_HEADER_H = 'clamp(44px, 7vh, 64px)'
 
 /** `--combat-staging-h`. Fixed height with internal `overflow-x: auto`, so a side holding many
@@ -130,7 +151,13 @@ export const COMBAT_PLACEMENT: ModalPlacement = {
   right: '0',
   bottom: '0',
   width: '100vw',
-  height: '100vh',
+  // Iteration 13, M1: `dvh`, not `vh` — this is a FILL to the true bottom edge under a sliding
+  // mobile address bar, not a proportion (doc 02 §1.2, hazard H6). The band heights just above
+  // (COMBAT_HEADER_H/COMBAT_STAGING_H/COMBAT_MODULES_H/COMBAT_HANDS_H) stay `vh` deliberately —
+  // see this file's own header and hazard H6: resizing them on every address-bar slide would
+  // re-derive the battlefield camera's projection mid-drag, and the drag's hit test is that
+  // projection's exact inverse.
+  height: '100dvh',
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -17,6 +17,18 @@
  * consumer (`update`, `focusOn`, `panGrab`, `zoomAt`) and no per-frame work is added.
  * Panning still translates the target across XZ; the eye still follows by the same delta,
  * at whatever azimuth is currently set.
+ *
+ * [Iteration 13, M6, doc 03 §7] Map FRAMING (not camera behavior) is aspect-aware: the initial
+ * dolly distance and the dolly-OUT clamp both read `CAMERA_DEFAULT_FOCUS_DISTANCE`/
+ * `CAMERA_MAX_DISTANCE` through `framing.ts`'s `framingDistance(base, aspect)` against the LIVE
+ * canvas aspect (`ctrl.dom`'s `getBoundingClientRect()` — the same canvas element R3F's own
+ * ResizeObserver already keeps sized, so no separate resize wiring is needed here), instead of
+ * the bare constant. A 16:9-or-wider canvas is unaffected (`framingDistance` is the identity
+ * there); a portrait canvas dollies out further so the same world extent stays visible. Tilt/FOV
+ * (`CAMERA_TILT_DEG`/`CAMERA_FOV_DEG`) are untouched — this is strictly "same camera, pointed
+ * further back". The initial distance can't be framed at construction time (`ctrl.dom` isn't
+ * registered until `CameraRig`'s mount effect runs), so it is applied lazily, once, the first
+ * time `update()` runs with a live `dom` — see `framedInitialDistance` below.
  */
 import * as THREE from 'three'
 import {
@@ -29,6 +41,7 @@ import { CAMERA_FOCUS_LERP, FOCUS_ARRIVED_EPS_SQ, ZOOM_WHEEL_SENSITIVITY } from 
 import { screenToNdc, rayGroundIntersection, type Ground } from '../lib/ground'
 import { panDelta, zoomedDistance, zoomTargetShift } from '../lib/panZoom'
 import { wrapAzimuth, rotateOffsetDir } from '../lib/orbit'
+import { framingDistance, FRAMING_REF_ASPECT } from '../lib/framing'
 import { clampTarget, type MapBounds } from '../lib/mapBounds'
 
 const GROUND_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
@@ -69,12 +82,28 @@ function readInset(name: string): number {
   return Number.isFinite(n) ? n : 0
 }
 
+/** The live map-canvas aspect (width/height), for `framingDistance` (doc 03 §7). Falls back to
+ *  the 16:9 reference aspect — `framingDistance`'s identity input — when the canvas isn't
+ *  registered yet or hasn't been laid out (zero height), so callers never see Infinity/NaN and
+ *  never dolly out further than the tuned distance before real geometry is known. */
+function liveAspect(dom: HTMLElement | null): number {
+  if (!dom) return FRAMING_REF_ASPECT
+  const rect = dom.getBoundingClientRect()
+  if (!(rect.height > 0)) return FRAMING_REF_ASPECT
+  return rect.width / rect.height
+}
+
 export function createCameraController(initialTarget: Ground, bounds: MapBounds): CameraController {
   // Frozen BASE eye direction from CAMERA_OFFSET (encodes the tilt) — never mutated.
   // Camera sits above (+Y) and, at azimuth 0, toward the front (+Z). `ctrl.offsetDir`
   // starts as a copy and is re-derived (rotated about Y by `azimuth`) in rotateBy/
   // resetView; its length (dolly distance) still varies separately via `distance`.
   const baseOffsetDir = new THREE.Vector3(0, CAMERA_OFFSET.y, CAMERA_OFFSET.z).normalize()
+
+  // [M6, doc 03 §7] `ctrl.distance` starts at the 16:9-tuned base value; the first `update()`
+  // call after `ctrl.dom` is registered (CameraRig's mount effect) re-frames it once against the
+  // LIVE canvas aspect, then never again — a subsequent zoom/dolly is the user's to control.
+  let framedInitialDistance = false
 
   const ctrl: CameraController = {
     target: new THREE.Vector3(initialTarget.x, 0, initialTarget.z),
@@ -110,12 +139,15 @@ export function createCameraController(initialTarget: Ground, bounds: MapBounds)
     zoomAt(clientX, clientY, deltaY) {
       const cursor = ctrl.groundHitFromClient(clientX, clientY)
       const old = ctrl.distance
+      // [M6, doc 03 §7] The dolly-OUT clamp is the framed (aspect-aware) max, not the bare
+      // frozen constant, so a portrait canvas can zoom out as far as its own framing distance.
+      const maxDistance = framingDistance(CAMERA_MAX_DISTANCE, liveAspect(ctrl.dom))
       const next = zoomedDistance(
         old,
         deltaY,
         ZOOM_WHEEL_SENSITIVITY,
         CAMERA_MIN_DISTANCE,
-        CAMERA_MAX_DISTANCE,
+        maxDistance,
       )
       ctrl.distance = next
       if (cursor) {
@@ -141,6 +173,13 @@ export function createCameraController(initialTarget: Ground, bounds: MapBounds)
     },
 
     update() {
+      // [M6, doc 03 §7] One-time lazy re-framing: `ctrl.dom` isn't registered until CameraRig's
+      // mount effect runs (after `createCameraController` returns), so this is the earliest point
+      // the live canvas aspect is knowable. Runs once; a user zoom afterward is never overridden.
+      if (!framedInitialDistance && ctrl.dom) {
+        ctrl.distance = framingDistance(CAMERA_DEFAULT_FOCUS_DISTANCE, liveAspect(ctrl.dom))
+        framedInitialDistance = true
+      }
       if (ctrl.focus) {
         const clamped = clampTarget(ctrl.focus, ctrl.bounds)
         ctrl.target.x += (clamped.x - ctrl.target.x) * CAMERA_FOCUS_LERP

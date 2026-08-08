@@ -1,0 +1,198 @@
+/**
+ * `beginPointerSession` — the one piece of pointer listener bookkeeping every drag system in the
+ * app routes through (Iteration 13, **M2**; docs `.../iteration13/02-platform-foundations.md` §4).
+ *
+ * ## Why this module lives in `scene/dnd/` and not where the plan named it
+ *
+ * [`02-platform-foundations.md`](../../../docs/agents/tasks/iteration13/02-platform-foundations.md)
+ * §4.2 names the new file `src/hud/common/dnd/pointerSession.ts`. Two of the eight systems it must
+ * serve — `scene/controls/useDragToken.ts` and `scene/controls/usePanZoom.ts` — are in `scene/**`,
+ * and **`hud/**` may import `scene/**`, never the reverse** (the forbidden `scene → hud` edge;
+ * `docs/design/summarization.md`, `docs/design/ui-design/12-live-map.md` §, and
+ * `.../iteration6/08-destroy-targeting.md` §4.1). So the plan's placement is not implementable as
+ * written.
+ *
+ * The repo has already solved this exact problem once, for this exact pair of files:
+ * `scene/dnd/clickVsDrag.ts` is `hud/build/placementDrag.ts`'s own `isClickNotDrag` moved down so
+ * `useDragToken.ts` could share it, with `placementDrag.ts` re-exporting from here. This module
+ * follows that precedent verbatim — the implementation lives here, and
+ * `hud/common/dnd/pointerSession.ts` (the path the plan names, and the path every `hud/**` caller
+ * imports) re-exports it, so there is one session implementation and not two that drift.
+ *
+ * Pure listener plumbing: no React, no store reads, no geometry. It exists because seven of the
+ * eight drag systems (doc `.../iteration13/01-interaction-inventory.md` §3) shared the identical
+ * three defects, and they are one fix repeated, not seven fixes:
+ *
+ *  - **D2 — no `pointercancel`.** Every system removed its listeners only in `pointerup`. When the
+ *    browser claims the gesture (a scroll/zoom guess, a phone call, a notification) `pointerup`
+ *    never fires: the listeners stay, the drag state stays set, and on the map `uiStore.drag`
+ *    staying set makes `usePanZoom` bail on every subsequent press — the app is wedged until
+ *    reload. Safari cancels aggressively, so this is a *reliable* bug on iOS and a *sometimes* bug
+ *    on Android (doc 02 §6).
+ *  - **D3a — no pointer capture.** On iOS a touch crossing into a scrollable ancestor can be stolen
+ *    mid-gesture. `setPointerCapture` pins delivery to one element for the pointer's lifetime.
+ *  - **D3b — no `pointerId` filter.** Every system listened on `window` and accepted *any* pointer's
+ *    events, so a second finger touching anything ended the drag. That is hazard H13, and it is
+ *    what blocks M14's *"one finger drags, one finger presses the rotate button"*.
+ *
+ * ## The contract
+ *
+ * `beginPointerSession(target, pointerId, handlers)` binds **four** events — `pointermove`,
+ * `pointerup`, `pointercancel`, `lostpointercapture` — and returns a disposer.
+ *
+ * | Event | Routed to | Session after |
+ * |---|---|---|
+ * | `pointermove` | `onMove` | still live |
+ * | `pointerup` | `onUp` — the **committing** release | disposed |
+ * | `pointercancel` | `onCancel` — the **aborting** release | disposed |
+ * | `lostpointercapture` | `onCancel` | disposed |
+ *
+ * **`onCancel` is not `onUp` with a null target.** It must abort, never commit — no submit, no
+ * toast, no "miss" (a cancel is not a miss, doc 02 §4.3; hazard H3). Enforcing that is each call
+ * site's job; this file only guarantees the routing.
+ *
+ * ### Every event is filtered by the session's own `pointerId`
+ *
+ * An event whose `pointerId` is not this session's is ignored outright — not passed to any handler,
+ * and specifically not treated as a release. This is the M14 enabler (H13). Two systems
+ * (`useDragToken`, `BuildDragContext`) begin their gesture from a store write / an API call rather
+ * than from a pointer event, so no id is available to them at all; they pass
+ * {@link ADOPT_FIRST_POINTER_ID}, and the session **latches onto the first event it sees** and
+ * filters every event after that. Latching on the first event of *any* type (not just
+ * `pointermove`) is deliberate: a press-and-release with no movement in between is a legitimate
+ * gesture in both of those systems (`useDragToken`'s click-to-open-the-destroy-chooser fork), and
+ * refusing to latch on a `pointerup` would silently delete it.
+ *
+ * ### Capture is best-effort
+ *
+ * `target.setPointerCapture(pointerId)` runs inside a `try`. Capture can legitimately fail — the
+ * element unmounts in the same tick, the pointer is already gone, or (jsdom, every test in this
+ * repo) the method does not exist at all. A failure is **non-fatal**: the session falls back to
+ * `window` listeners, which is exactly what all eight systems did before M2, so a capture-less
+ * environment behaves as it always has. When capture *does* succeed the listeners bind to the
+ * captured element instead, which is what makes `pointercancel` delivery reliable and stops a
+ * gesture being stolen by a scrollable ancestor on iOS.
+ *
+ * Capture is skipped entirely for {@link ADOPT_FIRST_POINTER_ID}: there is no id to capture.
+ *
+ * ### The disposer
+ *
+ * Idempotent, and safe to call from inside any handler — including from `onCancel`, which is the
+ * re-entrancy this file's own test pins. It is called *before* the handler runs on `pointerup` /
+ * `pointercancel` / `lostpointercapture`, so by the time a call site's `onCancel` body executes the
+ * listeners are already gone and its own defensive `dispose()` is a no-op.
+ */
+
+/** Pass as `pointerId` when the gesture has no pointer event to take an id from. The session
+ *  latches onto the first event it receives and filters every subsequent event by that id. Negative
+ *  by construction: a real `PointerEvent.pointerId` is never negative, so this can never collide
+ *  with one. */
+export const ADOPT_FIRST_POINTER_ID = -1
+
+export interface PointerSessionHandlers {
+  onMove: (e: PointerEvent) => void
+  /** Committing release. */
+  onUp: (e: PointerEvent) => void
+  /** Aborting release — browser cancel, interruption, lost capture. MUST leave no state behind. */
+  onCancel: (e: PointerEvent) => void
+}
+
+/** The `pointerId` to open a session with, for a press event that may or may not carry one. A real
+ *  `PointerEvent` (DOM, React synthetic, or R3F `ThreeEvent`) always does; the structural
+ *  press-event shapes this repo passes around (`placementDrag.ts`'s `PressEventLike`) may not, and
+ *  neither do the hand-rolled fakes its tests build. Falls back to {@link ADOPT_FIRST_POINTER_ID}
+ *  rather than guessing `0`, so a session never filters against an id the pointer does not have. */
+export function pointerIdOf(e: { pointerId?: number }): number {
+  return typeof e.pointerId === 'number' && Number.isFinite(e.pointerId) ? e.pointerId : ADOPT_FIRST_POINTER_ID
+}
+
+/** Captures `pointerId` on `target`, binds move/up/cancel/lostpointercapture, and returns a
+ *  disposer that is idempotent and safe to call from any of them. */
+export function beginPointerSession(
+  target: Element,
+  pointerId: number,
+  handlers: PointerSessionHandlers,
+): () => void {
+  let disposed = false
+  // Mutable because of ADOPT_FIRST_POINTER_ID (see the header): a session that opened without an id
+  // adopts the first one it sees and is filtered on it from then on.
+  let sessionId = pointerId
+  let captured = false
+
+  // Best-effort capture. A throw here is expected and non-fatal — see the header.
+  if (sessionId !== ADOPT_FIRST_POINTER_ID) {
+    try {
+      const el = target as Element & { setPointerCapture?: (id: number) => void }
+      if (typeof el.setPointerCapture === 'function') {
+        el.setPointerCapture(sessionId)
+        captured = true
+      }
+    } catch {
+      captured = false
+    }
+  }
+
+  // With capture, events for this pointer are retargeted to the captured element, so binding there
+  // is both sufficient and stronger. Without it, `window` — the pre-M2 behaviour, unchanged.
+  const host: EventTarget = captured ? target : typeof window !== 'undefined' ? window : target
+
+  /** Whether this event belongs to this session — and, for an as-yet-unlatched session, the moment
+   *  it stops being unlatched. */
+  const owns = (e: PointerEvent): boolean => {
+    if (sessionId === ADOPT_FIRST_POINTER_ID) {
+      sessionId = typeof e.pointerId === 'number' && Number.isFinite(e.pointerId) ? e.pointerId : 0
+      return true
+    }
+    return e.pointerId === sessionId
+  }
+
+  const onMove = (e: Event): void => {
+    const ev = e as PointerEvent
+    if (disposed || !owns(ev)) return
+    handlers.onMove(ev)
+  }
+
+  const onUp = (e: Event): void => {
+    const ev = e as PointerEvent
+    if (disposed || !owns(ev)) return
+    dispose() // before the handler: a commit path may not run twice, and may re-enter dispose freely
+    handlers.onUp(ev)
+  }
+
+  // `pointercancel` AND `lostpointercapture` both land here — doc 02 §4.2. Deliberately the SAME
+  // function object for both, so a call site that counts listeners sees one registration each and a
+  // single `removeEventListener` pair takes both off.
+  const onCancel = (e: Event): void => {
+    const ev = e as PointerEvent
+    if (disposed || !owns(ev)) return
+    dispose()
+    handlers.onCancel(ev)
+  }
+
+  function dispose(): void {
+    if (disposed) return
+    disposed = true
+    host.removeEventListener('pointermove', onMove)
+    host.removeEventListener('pointerup', onUp)
+    host.removeEventListener('pointercancel', onCancel)
+    host.removeEventListener('lostpointercapture', onCancel)
+    if (captured) {
+      // Releasing fires `lostpointercapture` — harmless, because `disposed` is already true and the
+      // listener is already off. Wrapped for the same reason the capture itself is.
+      try {
+        ;(target as Element & { releasePointerCapture?: (id: number) => void }).releasePointerCapture?.(
+          sessionId,
+        )
+      } catch {
+        // already released, or the element is gone — nothing to undo
+      }
+    }
+  }
+
+  host.addEventListener('pointermove', onMove)
+  host.addEventListener('pointerup', onUp)
+  host.addEventListener('pointercancel', onCancel)
+  host.addEventListener('lostpointercapture', onCancel)
+
+  return dispose
+}

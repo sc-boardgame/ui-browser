@@ -26,6 +26,7 @@
  *   enlarge/load path — this just adds a second trigger for the same portal.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { CardId } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
 import { useUiStore } from '../../state/uiStore'
@@ -35,6 +36,7 @@ import type { CardEnlargeAnchor } from './CardEnlargedOverlay'
 import { CARD_ASPECT } from './cardGeometry'
 import { cardFace } from './cardFace'
 import { CardPlaceholderFace } from './CardPlaceholderFace'
+import { useLongPressHover } from './useLongPressHover'
 import './Card.css'
 
 export interface CardProps {
@@ -145,6 +147,22 @@ export function Card({
 
   useEffect(() => cancelTimers, [])
 
+  // [Iteration 13, M5] Touch/pen has no hover — `handlePointerEnter`/`handlePointerLeave` above
+  // already fire natively on `onPointerEnter`/`onPointerLeave` for a mouse, unchanged. This hook
+  // adds a SECOND, gated trigger for `pointerType !== 'mouse'`: after a long press (not a quick
+  // tap, and not a drag past `CLICK_TRAVEL_THRESHOLD_PX` — H5), it calls the SAME two callbacks.
+  const longPressHover = useLongPressHover<ReactPointerEvent<HTMLDivElement>>({
+    onHoverStart: handlePointerEnter,
+    onHoverEnd: handlePointerLeave,
+  })
+  // `onPointerLeave` already exists below for the native (mouse, and touch's own trailing-leave)
+  // path — composed rather than replaced, so a `pointercancel` with no trailing leave (the
+  // reliability gap this milestone exists for) still retracts via the hook's own `onPointerLeave`.
+  const handlePointerLeaveCombined = (e: ReactPointerEvent<HTMLDivElement>) => {
+    handlePointerLeave()
+    longPressHover.onPointerLeave(e)
+  }
+
   // `forceEnlarged` bypasses the hover/focus timers entirely — capture the preview's
   // rect the moment it flips on (mirrors `openEnlarge`'s own rect capture) so the
   // portal has something to position against. No cleanup needed on the way back to
@@ -175,7 +193,11 @@ export function Card({
       role="img"
       aria-label={cardDef.name}
       onPointerEnter={handlePointerEnter}
-      onPointerLeave={handlePointerLeave}
+      onPointerLeave={handlePointerLeaveCombined}
+      onPointerDown={longPressHover.onPointerDown}
+      onPointerMove={longPressHover.onPointerMove}
+      onPointerUp={longPressHover.onPointerUp}
+      onPointerCancel={longPressHover.onPointerCancel}
       onFocus={handleFocus}
       onBlur={handleBlur}
     >

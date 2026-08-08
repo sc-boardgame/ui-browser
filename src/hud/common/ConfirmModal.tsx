@@ -41,11 +41,17 @@ import type { ModalPlacement } from './Modal'
 import { useConfirmStore } from '../../state/confirmStore'
 import './ConfirmModal.css'
 
+// Iteration 13, M10 (docs/agents/tasks/iteration13/03-scaling-and-fit.md §6.1): `min(440px, 34vw)`
+// is the same desktop-cap-as-floor-less-shrink bug `--console-panel-w` had — 34vw is 133px at a
+// 393px phone. The desktop cap (440px) is unchanged, so this is byte-identical at every desktop
+// viewport (440px @1920, 435px @1280, hazard H8); `max(300px, 34vw)` gives the phone a real
+// content floor and the trailing `92vw` bounds the whole thing to the viewport. Pinned by
+// `src/hud/common/modalWidths.test.ts`.
 const CONFIRM_PLACEMENT: ModalPlacement = {
   top: '50%',
   left: '50%',
   transform: 'translate(-50%, -50%)',
-  width: 'min(440px, 34vw)',
+  width: 'min(440px, max(300px, 34vw), 92vw)',
   height: 'auto',
 }
 

@@ -10,7 +10,9 @@
   right: 0;
   /* Vertically centered in the free right gutter — the area between the top bar and bottom bar
      currently claimed by nothing (LeftRail only claims the left --rail-w). */
-  top: calc(var(--topbar-h) + (100vh - var(--topbar-h) - var(--bottom-h)) / 2);
+  /* Iteration 13, M1: `dvh` for the same reason as `#app-root`'s (doc 02 §1.2, hazard H6) — this
+     is measuring the true free gutter down to the bottom bar's real edge, not a proportion. */
+  top: calc(var(--topbar-h) + (100dvh - var(--topbar-h) - var(--bottom-h)) / 2);
   transform: translateY(-50%);
   width: 26px;
   height: 120px;
@@ -51,9 +53,12 @@
   cursor: pointer;
 }
 
-.console-toggle:hover {
-  color: var(--faction-accent);
-  border-color: var(--faction-accent);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .console-toggle:hover {
+    color: var(--faction-accent);
+    border-color: var(--faction-accent);
+  }
 }
 
 .console-toggle:focus-visible {
@@ -115,8 +120,11 @@
   cursor: pointer;
 }
 
-.console-panel__close:hover {
-  background: rgba(255, 255, 255, 0.14);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .console-panel__close:hover {
+    background: rgba(255, 255, 255, 0.14);
+  }
 }
 
 /* Compact always-on status line (round/phase/turn/connection) — visible under ConnectBar on
@@ -128,6 +136,8 @@
   color: var(--console-accent, var(--faction-accent));
   white-space: pre;
   overflow-x: auto;
+  /* Iteration 13, M3 (doc 02 §3, hazard H2): the one-line status can outrun the panel width. */
+  touch-action: pan-x;
   border-bottom: 1px solid color-mix(in srgb, var(--faction-accent) 20%, transparent);
 }
 
@@ -156,9 +166,12 @@
   cursor: pointer;
 }
 
-.console-tabbar__tab:hover {
-  color: #d6e2e0;
-  border-color: color-mix(in srgb, var(--faction-accent) 25%, transparent);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .console-tabbar__tab:hover {
+    color: #d6e2e0;
+    border-color: color-mix(in srgb, var(--faction-accent) 25%, transparent);
+  }
 }
 
 .console-tabbar__tab--active {
@@ -186,6 +199,11 @@
   overflow: auto;
   padding: var(--space-2);
   box-sizing: border-box;
+  /* Iteration 13, M3 (doc 02 §3, hazard H2): hosts the Log/Actions tab content, whose own internal
+     scroll shapes vary (a vertical list, `.dm-wire`'s horizontal dump) — `auto`, not a fixed axis.
+     No effect on the Overview tab pane, which overrides `overflow: hidden` below (its own children
+     manage their own scroll, doc 03 follow-up). */
+  touch-action: auto;
 }
 
 .console-tabpane--active {

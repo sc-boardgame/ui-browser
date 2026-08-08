@@ -347,6 +347,7 @@
 import { useEffect, useMemo } from 'react'
 import type { ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
+import { useLongPressHover } from '../common/useLongPressHover'
 import type { CardId, PlayerSummary } from '../../engine/types'
 import { cardBackArtFromHeroArt } from '../../state/cardBackArt'
 import { useCombatStore } from '../../state/combatStore'
@@ -579,6 +580,11 @@ function engineSlotFor(kind: 'standardCard' | 'reinforcementCard'): EngineCardSl
  * of whether `onPointerDown` is also attached — so no threshold/flag bookkeeping is needed here, only
  * in `CombatCardSlots`'s own choice of when to pass each handler (`faceUpCard`'s own comment).
  */
+/** No-op fallback for `useLongPressHover`'s required callbacks when this marker isn't
+ *  `previewable` — the hook itself must still be called unconditionally (rules of hooks), but its
+ *  handlers are then never wired onto the group below, so these are never invoked either. */
+function noopThreeEvent(): void {}
+
 function CardSlotMarker({
   position,
   side,
@@ -601,6 +607,27 @@ function CardSlotMarker({
   onPointerDown?: (e: ThreeEvent<PointerEvent>) => void
 }) {
   const [x, y, z] = position
+  // [Iteration 13, M5] `previewable` mirrors `faceUpCard`'s own flag: a marker with no
+  // `onPointerOver`/`onPointerOut` (an empty outline or a card back) has nothing for a long press
+  // to gate, so it gets none of this hook's handlers either — "no handler at all, not a disabled
+  // one", the same contract this file already applies to `onPointerDown`.
+  const previewable = onPointerOver !== undefined || onPointerOut !== undefined
+  const longPress = useLongPressHover<ThreeEvent<PointerEvent>>({
+    onHoverStart: onPointerOver ?? noopThreeEvent,
+    onHoverEnd: onPointerOut ?? noopThreeEvent,
+  })
+  // Composed, not replaced: `onPointerDown` above is the pre-existing drag source (when
+  // `draggable`), and it stays the ONLY thing that runs for a mouse or for a draggable-but-not-
+  // previewable marker — `longPress.onPointerDown` is itself a no-op for `pointerType === 'mouse'`
+  // and does nothing when not `previewable` (its own `onHoverStart`/`onHoverEnd` are the no-ops
+  // above), so composing it here never changes the pre-existing drag-start behaviour.
+  const handlePointerDown =
+    onPointerDown || previewable
+      ? (e: ThreeEvent<PointerEvent>) => {
+          onPointerDown?.(e)
+          if (previewable) longPress.onPointerDown(e)
+        }
+      : undefined
   return (
     <group
       position={[x, y + CARD_PLANE_LIFT, z]}
@@ -608,7 +635,11 @@ function CardSlotMarker({
       onPointerOver={onPointerOver}
       onPointerOut={onPointerOut}
       onClick={onClick}
-      onPointerDown={onPointerDown}
+      onPointerDown={handlePointerDown}
+      onPointerMove={previewable ? longPress.onPointerMove : undefined}
+      onPointerUp={previewable ? longPress.onPointerUp : undefined}
+      onPointerCancel={previewable ? longPress.onPointerCancel : undefined}
+      onPointerLeave={previewable ? longPress.onPointerLeave : undefined}
     >
       <CardMarker textureUrl={textureUrl} fallbackColor={fallbackColor} width={width} />
     </group>

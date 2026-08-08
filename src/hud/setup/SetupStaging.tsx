@@ -128,6 +128,11 @@ import {
   unassignSetupTransport,
   unassignSetupUnit,
 } from '../../live/liveGestures'
+// ── [Iteration 13, M2 — pointer sessions] ───────────────────────────────────────────────────────
+// Own import line, added ADDITIVELY below every import above. See `startDrag`'s own M2 comment for
+// what changed and — because M14 is blocked on precisely this — why the `pointerId` filter matters
+// more in this file than in any of the other seven.
+import { beginPointerSession } from '../common/dnd/pointerSession'
 import './SetupStaging.css'
 
 /** Mirrors `scene/sceneConstants.ts`'s `CLICK_TRAVEL_THRESHOLD_PX` — kept as a second manual copy
@@ -379,8 +384,29 @@ export function SetupStaging() {
   //
   // Every branch below tests `next.kind` EXPLICITLY — no bare `else` is allowed to silently
   // capture a kind it wasn't written for (an earlier merge of this file hit exactly that bug).
+  //
+  // [Iteration 13, M2 — doc `.../iteration13/02-platform-foundations.md` §4] The window listener
+  // pair is now a `beginPointerSession`, which changes the BOOKKEEPING and nothing else: every
+  // begin/track/release call above and below, and every branch's release rule, is untouched.
+  //
+  // **This is the file M14 is blocked on** (doc 02 §5.3, hazard H13). The maintainer's ruling is
+  // *"one finger drags, one finger presses the rotation button"*, and the one line that made it
+  // impossible was this gesture's unfiltered `window.addEventListener('pointerup', onUp)`: a
+  // SECOND finger's `pointerup` — anywhere, including on a rotate button — was indistinguishable
+  // from the dragging finger's own release, so it ended the planet drag. The session filters every
+  // event by `pointerId`, so pointer B may now press and release freely while pointer A keeps
+  // dragging. `pointerId`/`target` are threaded in from the originating `pointerdown` below rather
+  // than adopted, because here the id is genuinely available and the guarantee has to be exact.
   const startDrag = useCallback(
-    (next: SetupDragChip, clientX: number, clientY: number, downX: number, downY: number) => {
+    (
+      next: SetupDragChip,
+      clientX: number,
+      clientY: number,
+      downX: number,
+      downY: number,
+      pointerId: number,
+      target: Element,
+    ) => {
       if (next.kind === 'setupUnit') {
         useSetupForcesDragStore.getState().setActive({ kind: 'unit', rosterIndex: next.rosterIndex! })
       } else if (next.kind === 'setupTransport') {
@@ -411,8 +437,6 @@ export function SetupStaging() {
         } else trackSetupPlacementPointer(ev.clientX, ev.clientY)
       }
       const onUp = (ev: PointerEvent) => {
-        window.removeEventListener('pointermove', onMove)
-        window.removeEventListener('pointerup', onUp)
         useSetupForcesDragStore.getState().setActive(null)
 
         if (next.kind === 'setupUnit' || next.kind === 'setupTransport') {
@@ -451,8 +475,34 @@ export function SetupStaging() {
         // miss — NEVER a silent snap-back (doc 03 §1 step 7).
         releaseSetupPlacementDrag(ev.clientX, ev.clientY)
       }
-      window.addEventListener('pointermove', onMove)
-      window.addEventListener('pointerup', onUp)
+
+      // [Iteration 13, M2 — doc 02 §4.3] The abort path: clear the local drag, submit nothing.
+      // Every branch below is the CANCEL half of the corresponding release above, and the pairing
+      // is what matters:
+      //  - `setupUnit`/`setupTransport` — drop the highlight and the carried-piece pointer, and
+      //    deliberately NO `resolveSceneDropTarget` and NO `unassignSetupUnit`/
+      //    `unassignSetupTransport`. Those two are what a genuine MISS means here ("back to the
+      //    staging area", doc 05 §1 step 5); a cancel is not a miss, so a unit the player had
+      //    already assigned must not be un-assigned by the browser interrupting the gesture.
+      //  - `setupZAxis` — `cancelSetupZAxisDrag`, the same abandon-cleanly call the unmount safety
+      //    net below already makes. NOT `cancelSetupZAxisChoice`: an already-chosen major end is
+      //    independent of this gesture and survives it (Escape and the step change still clear it).
+      //  - `setupPlanet`/`setupBase` — `cancelSetupPlacementDrag`, whose own contract in
+      //    `liveGestures.ts` is exactly this: "Sends nothing; a cancel is not a miss."
+      const onCancel = () => {
+        useSetupForcesDragStore.getState().setActive(null)
+        if (next.kind === 'setupUnit' || next.kind === 'setupTransport') {
+          clearSetupForcesPointer()
+          return
+        }
+        if (next.kind === 'setupZAxis') {
+          cancelSetupZAxisDrag()
+          return
+        }
+        cancelSetupPlacementDrag()
+      }
+
+      beginPointerSession(target, pointerId, { onMove, onUp, onCancel })
     },
     [],
   )
@@ -499,7 +549,9 @@ export function SetupStaging() {
     (next: SetupDragChip, e: ReactPointerEvent<HTMLDivElement>) => {
       if (e.button !== 0) return
       e.stopPropagation()
-      startDrag(next, e.clientX, e.clientY, e.clientX, e.clientY)
+      // [Iteration 13, M2] `pointerId` + the pressed tile are threaded through so the session can
+      // capture on the tile and filter by the dragging finger — the M14 enabler, see `startDrag`.
+      startDrag(next, e.clientX, e.clientY, e.clientX, e.clientY, e.pointerId, e.currentTarget)
     },
     [startDrag],
   )

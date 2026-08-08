@@ -1,0 +1,51 @@
+/**
+ * SetupRotateButtons — bottom-left, clear of the LeftRail and the BottomBar (doc
+ * `.../iteration13/02-platform-foundations.md` §5.3's geometry row).
+ *
+ * `.hud-overlay` (index.css) sets `pointer-events: none` on the whole overlay root; this
+ * re-enables it on itself — the same convention every other HUD panel in this tree uses (see
+ * HudOverlay.tsx's header, and `CommonPlayArea.css`'s identical `left` term, whose own comment
+ * names this component as the later reuse of the same "anchor past the rail" technique).
+ *
+ * Deliberately its OWN fixed element, not nested inside `SetupStaging.css`'s `.setup-staging*`
+ * tree — see `SetupRotateButtons.tsx`'s header for why that placement is load-bearing (hazard
+ * H14): nothing here may ever be a descendant of a container this repo fades or sets
+ * `pointer-events: none` on mid-drag.
+ */
+.setup-rotate-buttons {
+  position: fixed;
+  left: calc(var(--rail-w) + var(--space-2));
+  bottom: var(--hud-safe-bottom);
+  z-index: var(--z-hud-pop);
+  display: flex;
+  gap: var(--space-1);
+  pointer-events: auto;
+}
+
+.setup-rotate-buttons__btn {
+  width: calc(36px * var(--ui-scale));
+  height: calc(36px * var(--ui-scale));
+  border-radius: var(--radius-md);
+  border: 1px solid var(--panel-accent);
+  background: var(--chrome-bg);
+  color: var(--panel-accent);
+  font-size: calc(20px * var(--ui-scale));
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  /* Constraint 2 (doc 02 §5.3) — the press must not become a scroll/zoom gesture on the button
+     itself; this is on TOP of the button's own `preventDefault()`, which covers the case a
+     browser still tries. */
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.setup-rotate-buttons__btn:disabled {
+  cursor: default;
+  opacity: 0.4;
+  border-color: var(--chrome-bg-alt);
+  color: var(--chrome-bg-alt);
+}

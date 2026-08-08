@@ -3,6 +3,7 @@ import { EngineProvider } from './engine/EngineProvider'
 import { MapViewport } from './scene/MapViewport'
 import { HudOverlay } from './hud/HudOverlay'
 import { FactionTheme } from './hud/useFactionTheme'
+import { UiScale } from './hud/UiScale'
 
 function App() {
   return (
@@ -19,6 +20,11 @@ function App() {
               in sync with the local player's faction color, so HUD chrome re-tints itself.
               Needs the store seeded by EngineProvider, so it's mounted inside it. */}
           <FactionTheme />
+          {/* Iteration 13, M1: render-nothing effect that keeps `--ui-scale`/`--ui-font-scale`
+              (see index.css) in sync with the live viewport, same shape as <FactionTheme/> just
+              above. Does not need anything EngineProvider seeds, but is mounted alongside it,
+              per docs/agents/tasks/iteration13/03-scaling-and-fit.md §2.2. */}
+          <UiScale />
           <MapViewport />
           <HudOverlay />
         </EngineProvider>

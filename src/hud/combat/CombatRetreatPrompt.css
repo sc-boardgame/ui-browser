@@ -58,8 +58,11 @@
   font: 12px/1.4 system-ui, sans-serif;
   cursor: pointer;
 }
-.hud-combat-retreat__btn:hover {
-  background: rgba(90, 130, 170, 0.55);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .hud-combat-retreat__btn:hover {
+    background: rgba(90, 130, 170, 0.55);
+  }
 }
 
 .hud-combat-retreat__hint {
@@ -117,6 +120,9 @@
   background: rgba(58, 208, 176, 0.18);
   border-color: rgba(58, 208, 176, 0.45);
 }
-.hud-combat-retreat-pick__cancel:hover {
-  background: rgba(58, 208, 176, 0.32);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .hud-combat-retreat-pick__cancel:hover {
+    background: rgba(58, 208, 176, 0.32);
+  }
 }

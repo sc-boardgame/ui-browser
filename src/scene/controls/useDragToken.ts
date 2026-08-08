@@ -14,6 +14,29 @@
  *
  * The screen->ground raycast goes through the shared CameraController helper, which is the
  * same reusable path a future DOM->Canvas card drop (doc 04 §5.4) will call.
+ *
+ * ## [Iteration 13, M2] Pointer sessions — `beginPointerSession`
+ *
+ * The window `pointermove`/`pointerup` pair below is a {@link beginPointerSession} (doc
+ * `.../iteration13/02-platform-foundations.md` §4), which adds `pointercancel` +
+ * `lostpointercapture`. Only the BOOKKEEPING changed — the raycast, the hit test, the three-way
+ * pointer-up split and every submit path above are untouched.
+ *
+ * **What a cancel means here, and what it must NOT do (doc 02 §4.3, hazard H3).** The abort path
+ * clears `uiStore.drag`, the highlight and `groundRef`, and stops. It calls no `onDrop`, no
+ * `reportUnitDropMiss` and no `handleUnitEntityClick`: a cancel is the browser taking the gesture
+ * away, not the player aiming badly, so it must never toast an illegal drop and must never be read
+ * as the click that opens the destroy chooser. Before M2 there was no abort path at all — a
+ * cancelled gesture left `uiStore.drag` set forever, which additionally made `usePanZoom` bail on
+ * every subsequent press, i.e. the map stopped responding to touch until reload. That is the single
+ * highest-severity defect this iteration fixes.
+ *
+ * **Why the session adopts its `pointerId` instead of being given one.** This effect is driven by a
+ * `uiStore.drag` WRITE, not by a pointer event — the originating `pointerdown` happened in
+ * `UnitGroupTokens.tsx`/`OrderSlots.tsx`/`RouteMarkers.tsx`, and `DragState` carries no `pointerId`
+ * (M2 changes no store shape). So the session opens with `ADOPT_FIRST_POINTER_ID` and latches onto
+ * the first event it sees — in practice the dragging finger's first `pointermove`, which arrives
+ * before any second finger can touch anything — and filters every event after that.
  */
 import { useEffect, useRef, useState } from 'react'
 import { useCameraControl } from '../camera/cameraControlContext'
@@ -22,6 +45,9 @@ import type { DropTarget as UiDropTarget, DropTargetId } from '../../state/uiSto
 import { nearestTarget, nearestValidTarget, type HitTestTarget } from '../dnd/hitTest'
 import type { DragPayload } from '../dnd/types'
 import { isClickNotDrag } from '../dnd/clickVsDrag'
+// [Iteration 13, M2] The shared pointer-session helper — see this file's header and
+// `scene/dnd/pointerSession.ts`'s.
+import { ADOPT_FIRST_POINTER_ID, beginPointerSession } from '../dnd/pointerSession'
 import { DROP_SNAP_RADIUS } from '../sceneConstants'
 import type { Ground } from '../lib/ground'
 import { handleUnitEntityClick, reportUnitDropMiss } from '../../live/liveGestures'
@@ -202,12 +228,30 @@ export function useDragToken(): DragTokenState {
       setHighlightId(null)
     }
 
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    return () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
+    // [Iteration 13, M2 — doc 02 §4.3, hazard H3] The ABORT path. Everything the gesture put in
+    // place comes back down; nothing it might have committed runs. Specifically absent, and each
+    // absence is load-bearing:
+    //   - no `dt.onDrop(...)`     — nothing is placed, so nothing needs undoing;
+    //   - no `reportUnitDropMiss` — the browser took the gesture away; the player did not miss;
+    //   - no `handleUnitEntityClick` — a cancel is not the click that opens the destroy chooser.
+    // Pinned by `useDragToken.pointerSession.test.ts`.
+    const cancel = () => {
+      useUiStore.getState().setDrag(null)
+      setHighlightId(null)
+      groundRef.current = null
     }
+
+    // No pointer event reaches this effect (it is driven by the `uiStore.drag` write a token's own
+    // pointer-down made), and `DragState` carries no `pointerId` — M2 changes no store shape — so
+    // the session latches onto the first event it sees. `document.body` is the nominal capture
+    // target; with `ADOPT_FIRST_POINTER_ID` no capture is attempted, so it is only the fallback
+    // host, and the real host is `window` exactly as before M2.
+    const dispose = beginPointerSession(document.body, ADOPT_FIRST_POINTER_ID, {
+      onMove: move,
+      onUp: up,
+      onCancel: cancel,
+    })
+    return dispose
   }, [drag, ctrl])
 
   return { active: !!drag, groundRef, highlightId }

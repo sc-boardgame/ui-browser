@@ -151,6 +151,15 @@ import { DRAG_THRESHOLD_PX, isClickNotDrag } from '../../scene/dnd/clickVsDrag'
 // re-searched here.
 import { resolveSceneDropTarget } from '../../live/sceneDrop'
 import { grantedUnitDropId } from '../../live/liveGestures'
+// ── [Iteration 13, M2 — pointer sessions] ───────────────────────────────────────────────────────
+// Own import line, added ADDITIVELY below every import above; nothing existing is touched. M2 owns
+// only this file's LISTENER BOOKKEEPING (`useStagingItemPress`'s window listeners, and the new
+// `cancelPlacementDrag` abort entry point below) — never its geometry, its release rules or its
+// submit paths. M8 lands in this same file later and owns the geometry; if you are merging the two,
+// check THIS import block by hand first: iteration 12 lost 51 test files to two milestones each
+// appending their own import line for the same symbol — no conflict, a duplicate-declaration parse
+// error.
+import { beginPointerSession, pointerIdOf } from '../common/dnd/pointerSession'
 
 // [Iter. 6, Stream F, doc 08 §4.1] `DRAG_THRESHOLD_PX`/`isClickNotDrag` now live in
 // `scene/dnd/clickVsDrag.ts` (re-exported here so every existing import of this module keeps
@@ -339,6 +348,37 @@ export async function releasePlacementDrag(clientX: number, clientY: number): Pr
     return
   }
   await releaseBasePlacement(drag, clientX, clientY)
+}
+
+// ── [Iteration 13, M2 — pointer sessions] `pointercancel`'s body ────────────────────────────────
+
+/**
+ * The ABORT counterpart to {@link releasePlacementDrag} (doc
+ * `.../iteration13/02-platform-foundations.md` §4.3; hazard H3). Runs `releasePlacementDrag`'s
+ * shared preamble — end the drag, clear the ground ref, drop the `AreaMarkers` highlight — and then
+ * **stops**, where `releasePlacementDrag` would go on to dispatch on `drag.kind`.
+ *
+ * Everything it does not do is the point:
+ *
+ *  - **Nothing is submitted.** No `submitBuild*`/`submitPurchase*`/`submitCardFunded*` call, for
+ *    any of the eight kinds. A cancel is the browser taking the gesture away, not a release.
+ *  - **Nothing is consumed.** `buildStagingStore.consume` is only ever reached from an ACCEPTED
+ *    submit, so a cancel cannot spend a staged worker.
+ *  - **The staged piece stays exactly where it was.** `buildStore.removeItem` is likewise only
+ *    reached from a release path, so there is nothing to `restoreItem` either — the cart entry
+ *    never left the cart.
+ *
+ * The panel fade restores itself for free: `PLACEMENT_DRAG_MODAL_CLASS` is applied off
+ * `placementStore.drag`, so `endDrag()` un-fades the three placement panels the same way a normal
+ * release does. That is the whole of doc 02 §4.3's `BuildDragContext`/`placementDrag` row.
+ *
+ * Callable with no drag in flight — the preamble is unconditional, mirroring
+ * `releasePlacementDrag`'s own contract exactly.
+ */
+export function cancelPlacementDrag(): void {
+  usePlacementStore.getState().endDrag()
+  setPlacementGround(null)
+  useBuildDragStore.getState().setActive(null)
 }
 
 /**
@@ -675,6 +715,13 @@ export interface PressEventLike {
   clientX: number
   clientY: number
   stopPropagation: () => void
+  /** [Iteration 13, M2] The pressing pointer's id, so the press session can filter every event by
+   *  it (doc 02 §4, hazard H13). OPTIONAL, and additively so: every real event this hook is bound
+   *  to — a DOM `PointerEvent`, a React synthetic one, an R3F `ThreeEvent<PointerEvent>` — carries
+   *  one, but the hand-rolled press fakes this repo's tests build do not, and they must keep
+   *  type-checking and behaving unmodified. Absent ⇒ `pointerIdOf` yields `ADOPT_FIRST_POINTER_ID`
+   *  and the session latches onto the first event it sees. */
+  pointerId?: number
 }
 
 /**
@@ -722,10 +769,10 @@ export function useStagingItemPress(opts: {
       const origin = { x: e.clientX, y: e.clientY }
       let started = false
 
-      const detach = () => {
-        window.removeEventListener('pointermove', onMove)
-        window.removeEventListener('pointerup', onUp)
-      }
+      // [Iteration 13, M2] `detach` is now the pointer session's own disposer (idempotent, and safe
+      // to call from inside any handler). Assigned after `beginPointerSession` returns, below; the
+      // handlers only ever run from an event, i.e. long after that.
+      let detach: () => void = () => {}
       const onMove = (ev: PointerEvent) => {
         if (started) return
         const current = optsRef.current
@@ -828,8 +875,19 @@ export function useStagingItemPress(opts: {
           current.onClick(current.item.id)
         }
       }
-      window.addEventListener('pointermove', onMove)
-      window.addEventListener('pointerup', onUp)
+      // [Iteration 13, M2 — doc 02 §4.3] The abort path for the PRESS, which is a strictly smaller
+      // thing than the drag it may hand over to. Two cases, and neither has anything to unwind:
+      //  - the threshold was never crossed (`started === false`): nothing was started, and the
+      //    press is simply abandoned — deliberately NOT routed to `onClick`, because a cancelled
+      //    press is not a click and must not remove the parked item;
+      //  - the threshold WAS crossed: this session disposed itself at that moment and
+      //    `BuildDragProvider` owns the pointer, so its own `onCancel` runs `cancelPlacementDrag`.
+      const onCancel = () => {}
+      // `document.body` is the nominal capture target: the press arrives from an R3F mesh inside
+      // the parking `<Canvas>` (`StagingCanvas`), which hands over no DOM element to capture on.
+      // Capture there is harmless — events retarget to body and still bubble to `window` — and it
+      // is released the moment the drag starts or the press ends.
+      detach = beginPointerSession(document.body, pointerIdOf(e), { onMove, onUp, onCancel })
     },
     // Every value the handler needs is read through `optsRef` at event time, so the handler
     // itself never goes stale and needs no deps — one stable identity per mounted item.

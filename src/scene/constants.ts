@@ -2,10 +2,21 @@
  * World scale, layout, camera, and chrome constants for the map scene.
  * Single source of truth (see docs .../06-assets-and-data.md §4) — the Scene agent
  * should pull every "magic number" for the Canvas from here, not inline literals.
+ * FROZEN — this file's constants are the single source of truth every other module
+ * multiplies/derives from; do not edit values here to accommodate a caller, extend
+ * them in the caller's own module instead (see the CAMERA_MAX_DISTANCE note below).
  *
  * World scale is DERIVED FROM THE MODELS, not guessed: verified against
  * assets/main/shared/models/WorldULRD.obj, whose vertices span
  * x,z ∈ [-2.5, 2.5], y ∈ [0, 0.2] (a Blender Y-up export, disc + route-stub cylinder).
+ *
+ * [Iteration 13, M6, docs/agents/tasks/iteration13/03-scaling-and-fit.md §7] `CAMERA_MAX_DISTANCE`
+ * and `CAMERA_DEFAULT_FOCUS_DISTANCE` below are the BASE values for `scene/lib/framing.ts`'s
+ * `framingDistance(base, aspect)` — an aspect-aware read that `cameraController.ts` applies against
+ * the live canvas aspect, so a narrow (portrait-phone) viewport dollies out far enough to frame the
+ * same world extent this file's tuned distance shows at 16:9. The literals here are UNCHANGED;
+ * `framing.ts` is the extension, same discipline `scene/lib/orbit.ts` used when azimuth became
+ * user-controllable without touching the frozen `CAMERA_OFFSET`/`CAMERA_TILT_DEG`.
  */
 import type { Direction } from '../engine/types'
 
@@ -66,11 +77,16 @@ export const CAMERA_TILT_DEG = 60
 /** Camera position offset from its look-at target, world units, at default zoom. */
 export const CAMERA_OFFSET = { y: 9, z: 5.2 } as const
 export const CAMERA_MIN_DISTANCE = 4
+/** Dolly-out clamp, BASE value at the 16:9 reference aspect (see the file header's M6 note) —
+ *  `cameraController.ts` reads it through `framing.ts`'s `framingDistance()` against the live
+ *  canvas aspect, not directly, so a portrait canvas can dolly out past this literal. */
 export const CAMERA_MAX_DISTANCE = 22
 /** Default distance the camera eases to on planet-click focus (see §6.5). Also the
  *  initial camera distance at bootstrap — tuned (Phase 7 integration pass) so ~4
  *  planets are comfortably visible at once on a 1280+ wide viewport, echoing the
- *  mockup's default framing (was 10, too tight: planets/labels clipped at the edges). */
+ *  mockup's default framing (was 10, too tight: planets/labels clipped at the edges).
+ *  BASE value at the 16:9 reference aspect — see the file header's M6 note; the initial
+ *  distance `cameraController.ts` actually sets is `framingDistance(this, liveAspect)`. */
 export const CAMERA_DEFAULT_FOCUS_DISTANCE = 15
 
 // --- planet texture black-background handling (see 04-main-viewport.md §6.1) ---

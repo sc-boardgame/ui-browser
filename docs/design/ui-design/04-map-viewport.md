@@ -394,6 +394,56 @@ All of this math (`panDelta`, `zoomedDistance`, `zoomTargetShift`, `computeMapBo
 `screenToNdc`, `rayGroundIntersection`) lives in `src/scene/lib/` as pure, `three`-independent
 functions, unit-tested directly (`ground.test.ts`, `mapBounds.test.ts`, `panZoom.test.ts`).
 
+#### 4.5.1 Touch gestures (Iteration 13)
+
+Every camera gesture above was mouse-only. Iteration 13 added touch spellings — and **each one maps
+onto an existing camera call**, so the touch layer adds no capability the desktop lacks and removes
+none. A gesture with no desktop equivalent would have been a redesign, which the iteration ruled
+out.
+
+| Fingers | Gesture | Translates to | Same call made by |
+|---|---|---|---|
+| 1 | drag | the existing `GroundPlane` pan path, unchanged | mouse drag |
+| 2 | change in distance | `ctrl.zoomAt(midX, midY, syntheticDeltaY)` | the `wheel` listener |
+| 2 | change in angle | `ctrl.rotateBy(...)` | the right-drag |
+| 2 | double-tap | `ctrl.resetView()` | double-right-click |
+
+`src/scene/lib/pinch.ts` is the pure recognizer (`pinchScale`, `pinchAngleDelta`, `pinchCentroid`,
+`pinchScaleToWheelDelta`), DOM-free and unit-tested, mirroring `orbit.ts`'s discipline.
+`src/scene/controls/useTouchGestures.ts` is the thin DOM layer, mounted by `MapViewport.tsx`.
+
+`pinchScaleToWheelDelta` is the piece most likely to be wrong and is therefore extracted and pinned:
+it converts a *multiplicative* pinch scale into the *additive* `deltaY` that `zoomAt` expects, as
+the algebraic inverse of `zoomedDistance`'s exponential map (`deltaY = -ln(scale) /
+ZOOM_WHEEL_SENSITIVITY`), so a pinch and a wheel notch of equal magnitude produce equal camera
+distance change. Asserted against `ZOOM_WHEEL_SENSITIVITY` directly.
+
+**`cameraController.ts` was not modified.** The gesture layer only calls its existing methods, so
+the fixed-angle contract (tilt and dolly are not user-controlled) — load-bearing for
+`stagingGroundPoint`, `combatSceneLayout` and every screen→world inverse in the app — is preserved
+exactly.
+
+Three constraints that are easy to lose and are each pinned by test:
+
+- **A second pointer arriving while `uiStore.drag` or `placementStore.drag` is set starts no camera
+  gesture.** Otherwise a second finger during a token drag zooms the map out from under the drag.
+  This extends the existing "token-drag > pan" precedence to the touch path.
+- **A second finger must not also drive the one-finger pan.** `usePanZoom`'s pan `onPointerDown` has
+  no notion of another pointer already panning, and touch reports the same `button === 0` shape, so
+  without a guard a genuine pinch would drive the stale pan *and* the new pinch/rotate transform
+  from the same finger motion — visible jitter on every two-finger gesture. `useTouchGestures`
+  exposes `isTwoFingerTouchActive()`, which the pan's move handler consults. This was found during
+  implementation; it is not in the iteration plan.
+- **iOS Safari fires `gesturestart`/`gesturechange`/`gestureend`** for two-finger gestures
+  independently of Pointer Events, and would page-zoom on top of the map zoom. They are suppressed
+  on the canvas.
+
+Mouse behaviour is byte-identical: the `wheel` listener, the `button === 2` drag and the
+`contextmenu` suppression are untouched. The touch layer *adds* a path; it replaces none.
+
+`OrbitControls` from drei was considered and rejected — it would replace the whole hand-built
+controller, whose fixed-angle contract and pan-bounds clamping are load-bearing.
+
 ### 4.6 Drag-and-drop + the drop-target registry
 
 **Draggable**: `UnitGroup` tokens (`kind: 'unitGroup'`) and, **as of Iteration 3**, the placeholder

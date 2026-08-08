@@ -3,8 +3,28 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>ui-browser</title>
+    <script>
+      // Iteration 13, M1 (docs/agents/tasks/iteration13/03-scaling-and-fit.md §2.2). A React
+      // effect (src/hud/UiScale.tsx) runs AFTER first commit, so relying on it alone would paint
+      // a phone at the desktop layout for one frame and then reflow — a visible flash, and a
+      // reflow that can land mid-mount. This synchronous inline script runs before any module
+      // loads and sets the real value before first paint.
+      //
+      // Mirrors src/state/uiScale.ts's `computeUiScale` — duplicated deliberately: it must run
+      // here, before any module is evaluated, and it is one expression.
+      // src/state/uiScale.test.ts pins this exact expression against `computeUiScale` by reading
+      // this file's text and evaluating it, so the two can never silently drift apart.
+      (function () {
+        var scale = Math.min(
+          1,
+          Math.max(0.5, Math.min(window.innerWidth / 1280, window.innerHeight / 720)),
+        );
+        document.documentElement.style.setProperty('--ui-scale', String(scale));
+        document.documentElement.style.setProperty('--ui-font-scale', String(Math.max(0.85, scale)));
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

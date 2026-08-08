@@ -36,6 +36,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import { useUnitModel } from './useUnitModel'
 import { UNIT_MODEL_HEIGHT } from '../../sceneConstants'
+import { useLongPressHover } from '../../dnd/longPressHover'
 
 /** Vertical gap (world units) between the model's own rendered top and the hover-name tooltip
  *  anchored above it. Local to this file (not `sceneConstants.ts`) — nothing else needs it. */
@@ -77,12 +78,29 @@ export const UnitModel = forwardRef<Group, UnitModelProps & { position?: [number
       setHovered(false)
     }
 
+    // [Iteration 13, M5] Touch/pen has no hover — `handlePointerOver`/`handlePointerOut` above
+    // already fire natively on `onPointerOver`/`onPointerOut` for a mouse (and, via R3F's
+    // raycast-on-move, at first contact for touch/pen too), unchanged. This hook adds the gated
+    // long-press trigger for `pointerType !== 'mouse'` (cancelled by a drag past
+    // `CLICK_TRAVEL_THRESHOLD_PX` — H5) that calls the SAME two callbacks — attached only when
+    // `name` is set, exactly like the pre-existing handlers above (no dead hover state for a
+    // token that never shows a tooltip).
+    const longPressHover = useLongPressHover<ThreeEvent<PointerEvent>>({
+      onHoverStart: handlePointerOver,
+      onHoverEnd: handlePointerOut,
+    })
+
     return (
       <group ref={ref} position={position}>
         <group
           scale={scale}
           onPointerOver={name ? handlePointerOver : undefined}
           onPointerOut={name ? handlePointerOut : undefined}
+          onPointerDown={name ? longPressHover.onPointerDown : undefined}
+          onPointerMove={name ? longPressHover.onPointerMove : undefined}
+          onPointerUp={name ? longPressHover.onPointerUp : undefined}
+          onPointerCancel={name ? longPressHover.onPointerCancel : undefined}
+          onPointerLeave={name ? longPressHover.onPointerLeave : undefined}
         >
           <mesh geometry={geometry}>
             <meshStandardMaterial

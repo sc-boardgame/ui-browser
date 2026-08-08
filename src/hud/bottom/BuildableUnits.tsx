@@ -19,6 +19,20 @@
  * (`dragging`) — reimplemented minimally here against `live/buildDrop.ts`'s world-space hit-test
  * instead of a `SnapRegistry`. This is the only DOM->scene drop this phase adds; a shared
  * abstraction over both spaces was judged not worth building for one call site.
+ *
+ * ## [Iteration 13, M2] Pointer sessions — `beginPointerSession`
+ *
+ * The paragraph above still holds for the HIT TEST (this file keeps its own world-space release,
+ * not `useDomDrag`'s `SnapRegistry` one), but the *listener bookkeeping* is now genuinely shared:
+ * both hooks route through `hud/common/dnd/pointerSession.ts` (doc
+ * `.../iteration13/02-platform-foundations.md` §4), which adds `pointercancel` +
+ * `lostpointercapture` and filters every event by the dragging pointer's own `pointerId`. Only the
+ * bookkeeping changed — `handleBuildUnitDrop` and its arguments are untouched.
+ *
+ * **A cancel un-lifts the tile and submits nothing** (doc 02 §4.3, hazard H3): `dragging` goes
+ * false and `buildDragStore.setActive(null)` drops the `AreaMarkers` ring-highlight, but
+ * `handleBuildUnitDrop` — the call that reaches the console's confirm/payment flow — is not made.
+ * A cancelled gesture is the browser taking the pointer away, not a drop on the board.
  */
 import { useCallback, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
@@ -28,6 +42,8 @@ import { useIsLiveMode, useBuildableNow } from '../../live/liveReact'
 import { useBuildDragStore } from '../../live/buildDragStore'
 import { handleBuildUnitDrop } from '../../live/buildDrop'
 import { useBuildStore } from '../build/buildStore'
+// [Iteration 13, M2] The shared pointer-session helper — see this file's header.
+import { beginPointerSession } from '../common/dnd/pointerSession'
 import { BuildOverlay } from '../build/BuildOverlay'
 import './BuildableUnits.css'
 
@@ -52,14 +68,17 @@ function useUnitBuildDrag(unitDefId: string, draggable: boolean) {
 
       const onMove = (ev: PointerEvent) => moveFloatTo(floatRef.current, ev.clientX, ev.clientY)
       const onUp = (ev: PointerEvent) => {
-        window.removeEventListener('pointermove', onMove)
-        window.removeEventListener('pointerup', onUp)
         setDragging(false)
         useBuildDragStore.getState().setActive(null)
         handleBuildUnitDrop(unitDefId, ev.clientX, ev.clientY)
       }
-      window.addEventListener('pointermove', onMove)
-      window.addEventListener('pointerup', onUp)
+      // [Iteration 13, M2 — doc 02 §4.3, hazard H3] The abort path: the same teardown as `onUp`,
+      // minus the one line that commits. No `handleBuildUnitDrop`.
+      const onCancel = () => {
+        setDragging(false)
+        useBuildDragStore.getState().setActive(null)
+      }
+      beginPointerSession(e.currentTarget, e.pointerId, { onMove, onUp, onCancel })
     },
     [draggable, unitDefId],
   )

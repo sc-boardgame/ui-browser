@@ -188,7 +188,14 @@ describe('CombatViewport — the open path (doc 08 §8: a component gated on a c
     expect(panel!.style.right).toBe('0px')
     expect(panel!.style.bottom).toBe('0px')
     expect(panel!.style.width).toBe('100vw')
-    expect(panel!.style.height).toBe('100vh')
+    // Iteration 13, M1 pin update (docs/agents/tasks/iteration13/04-milestones.md §6's "change it
+    // in its own commit with the reason stated"): '100vh' -> '100dvh'. This panel is a FILL to
+    // the true bottom edge (a full-screen modal), not a proportion, so it takes `dvh` under
+    // 02-platform-foundations.md §1.2's rule ("dvh for anything that must reach the bottom edge,
+    // vh for anything that is a proportion"). The combat band heights are NOT part of this
+    // change and stay `vh` deliberately — making them dynamic would re-derive the battlefield
+    // projection mid-drag every time the address bar slides (hazard H6).
+    expect(panel!.style.height).toBe('100dvh')
   })
 
   it('renders all five bands, in order, with band 3 (battlefield) empty apart from its pan gutter', () => {

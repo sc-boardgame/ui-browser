@@ -53,8 +53,11 @@
   cursor: pointer;
   white-space: nowrap;
 }
-.live-commands__row:hover {
-  background: rgba(90, 130, 170, 0.35);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .live-commands__row:hover {
+    background: rgba(90, 130, 170, 0.35);
+  }
 }
 
 .live-commands__toggle {
@@ -67,8 +70,11 @@
   font: 12px/1.4 system-ui, sans-serif;
   cursor: pointer;
 }
-.live-commands__toggle:hover {
-  background: rgba(90, 130, 170, 0.25);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .live-commands__toggle:hover {
+    background: rgba(90, 130, 170, 0.25);
+  }
 }
 
 /**

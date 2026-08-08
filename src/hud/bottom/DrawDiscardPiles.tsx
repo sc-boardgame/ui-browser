@@ -21,6 +21,7 @@
  * is no "hidden" discard card to represent).
  */
 import { useGameStore } from '../../state/gameStore'
+import { useUiScale, scaledPx } from '../../state/uiScale'
 import { cardBackArtFromHeroArt } from '../../state/cardBackArt'
 import { CardBack } from '../common/CardBack'
 import { Card } from '../common/Card'
@@ -28,14 +29,14 @@ import { CARD_W_DRAW_DISCARD } from '../common/cardSizes'
 import { CARD_ASPECT } from '../common/cardGeometry'
 import './DrawDiscardPiles.css'
 
-const PILE_WIDTH = CARD_W_DRAW_DISCARD
-
 export function DrawDiscardPiles() {
   const drawCount = useGameStore((s) => s.localPlayer.drawCount)
   const discardCount = useGameStore((s) => s.localPlayer.discardCount)
   const discardTopId = useGameStore((s) => s.localPlayer.discardTopId)
   const localPlayerId = useGameStore((s) => s.localPlayerId)
   const players = useGameStore((s) => s.players)
+  const uiScale = useUiScale()
+  const pileWidth = scaledPx(CARD_W_DRAW_DISCARD, uiScale)
 
   const localPlayer = players.find((p) => p.id === localPlayerId)
   // `undefined` (not the generic shared back) when the local player isn't resolvable yet —
@@ -45,14 +46,14 @@ export function DrawDiscardPiles() {
   return (
     <div className="hud-draw-discard" aria-label="Draw and discard piles">
       <div className="hud-draw-discard__pile">
-        <CardBack count={drawCount} width={PILE_WIDTH} artOverride={drawBackArt} />
+        <CardBack count={drawCount} width={pileWidth} artOverride={drawBackArt} />
         <span className="hud-draw-discard__label">Draw</span>
       </div>
       <div className="hud-draw-discard__pile">
         {discardTopId !== undefined ? (
-          <Card id={discardTopId} width={PILE_WIDTH} />
+          <Card id={discardTopId} width={pileWidth} />
         ) : (
-          <DiscardEmptySlot count={discardCount} width={PILE_WIDTH} />
+          <DiscardEmptySlot count={discardCount} width={pileWidth} />
         )}
         <span className="hud-draw-discard__label">Discard</span>
       </div>

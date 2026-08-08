@@ -431,6 +431,47 @@ time and submits *that* candidate, falling back to its own literal ghost only wh
 selected — rather than trusting "I am the target that was hit," which would always resubmit the
 same (first-registered) sibling regardless of which one the wheel had chosen.
 
+**Rotate buttons beside the wheel (Iteration 13).** The wheel-cycle above has no touch spelling —
+there is no "wheel notch" on a phone. On a maintainer ruling, iteration 13 added two small
+left/right rotate buttons (`src/hud/setup/SetupRotateButtons.tsx`), fixed at the bottom left during
+planet placement:
+
+> *"For the rotation of planets, add 2 small left right rotate buttons at the bottom left during
+> setup (one finger drags, one finger presses rotation button)."*
+
+**They render on desktop too, beside the still-working wheel.** That is what keeps them inside
+iteration 13's rule that a phone gets the same UI rather than a different one — a control both
+platforms have is a feature, not a mobile branch. Gating them to touch would have been the
+violation, and an earlier draft of the plan objected to exactly that gating rather than to the
+button.
+
+They are a **second caller of the existing walk, not a second implementation of it**:
+`cycleSetupPlacement(direction)` is extracted in `liveGestures.ts` and is now the only caller of
+`cycleCandidateIndex`; the wheel handler routes through it too. One walk, three callers, so the
+three can never disagree.
+
+Three details, each of which would break the feature on its own:
+
+- **The two return values must not be folded together.** `handleSetupPlacementWheel` returns `true`
+  for the *entire duration* of a drag (the zoom suppression described above);
+  `cycleSetupPlacement` returns whether a cycle actually *happened*. Collapsing them would silently
+  re-enable map zoom mid-drag — a regression of the shipped fix, with no test failing. The wheel
+  handler therefore calls `cycleSetupPlacement` as a bare statement and discards its result.
+- **The buttons act on `onPointerDown`, not `onClick`** — a multi-touch sequence may never
+  synthesize a click — and they are `disabled` rather than unmounted when no drag is in flight, so
+  nothing materialises under a finger mid-gesture. They are their own fixed-position element, never
+  a child of `SetupStaging`, so they cannot end up inside a container that fades or goes
+  `pointer-events: none` during a drag; this repo has shipped that defect twice.
+- **"One finger drags, one finger presses" requires per-pointer isolation.** Before iteration 13 no
+  drag system filtered by `pointerId`, so a second finger's `pointerup` — anywhere, including on a
+  button — ended the planet drag. `SetupStaging.tsx` now threads the real `pointerId` through
+  `beginPointerSession` (see [`02-architecture.md`](./02-architecture.md)); the buttons never
+  capture the drag's pointer.
+
+The half that made this small was already built: `trackSetupPlacementPointer`'s same-grid-cell guard,
+written for wheel jitter, covers the button case identically — without it the still-held drag
+finger's next `pointermove` would wipe the button's selection one frame later.
+
 **The base.** `PlaceBase`/`DeclineBasePlacement` already worked end to end before this iteration
 (the area-click gesture, `handleSetupAreaClick`); iteration 7's job was making them
 **discoverable**, additively. `liveGestures.ts`'s `submitSetupBaseDrop`/`liveAcceptsSetupBaseDrop`

@@ -10,8 +10,11 @@
   transition: background 120ms ease;
 }
 
-.hud-player-card:hover {
-  background: #1a2030;
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .hud-player-card:hover {
+    background: #1a2030;
+  }
 }
 
 .hud-player-card__active-indicator {

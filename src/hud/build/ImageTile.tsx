@@ -14,6 +14,21 @@
  *  - Each `ModelTile` mounts its own `<Canvas>` (a WebGL context + a 300px intrinsic min-width the
  *    CSS already fights around, `BuildOverlay.css`). Two fewer contexts in a modal that also
  *    hosts the parking `<Canvas>` and sits over the map `<Canvas>`.
+ *
+ *    **[Iteration 13, M11 — doc `.../iteration13/04-milestones.md` §2 "M11", hazard H9] Measured,
+ *    not just asserted, and it's worse than "two fewer":** the build Inventory's Units page mounts
+ *    one `ModelTile` per unit in the FULL per-race roster at once (no track selector any more, see
+ *    `BuildingModal.tsx`'s `UnitsPage`) — **9** for Terran, the largest race
+ *    (`engine/fixtures/catalog.ts`'s `buildTracks`), on top of the always-mounted map `<Canvas>`
+ *    (`App.tsx`) and the Build overlay's own single parking `StagingCanvas`: **11 simultaneous
+ *    contexts** for that one page alone. This is a STATIC count over the code and its own real
+ *    data, not a device measurement (none was taken — no hardware was available this run; that
+ *    remains M12's job). It is well past the plan's "~8 simultaneous contexts" bound, which is why
+ *    `hud/common/staging/StagingTile.tsx` — the shared component both `ModelTile` and every other
+ *    per-tile staging surface render their canvas through — now gates each tile's `<Canvas>` behind
+ *    `canvasBudget.ts`'s `useCanvasMountGate`: only tiles on screen (or near it) mount a live
+ *    context, so a long Inventory page no longer holds all of them at once. `ModelTile` itself
+ *    needed no change for this — the gate lives entirely inside `StagingTile`.
  *  - The unit tiles below (in `BuildingModal.tsx`) keep `ModelTile` — units genuinely have
  *    models; worker/transport markers genuinely have flat art.
  *

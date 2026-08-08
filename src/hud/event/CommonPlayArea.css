@@ -9,7 +9,12 @@
 .common-play-area {
   position: fixed;
   top: var(--hud-safe-top);
-  left: var(--space-2);
+  /* Iteration 13, M10 (docs/agents/tasks/iteration13/03-scaling-and-fit.md §6.2): this strip sat
+     at a flat `--space-2` from the left edge — i.e. UNDER the LeftRail — at every viewport,
+     desktop included. A pre-existing overlap the scaling work did not introduce; flagged for
+     `04-milestones.md`. Anchored past the rail instead, the same "anchor past the rail, above the
+     bar" technique `03` §6.2 documents for the (later) setup rotate buttons. */
+  left: calc(var(--rail-w) + var(--space-2));
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);

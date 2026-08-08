@@ -5,11 +5,45 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  /* --- layout (see docs/agents/tasks/implementation-init/03-layout-system.md §1) --- */
-  --rail-w: clamp(140px, 12.5vw, 220px);
-  --bottom-h: clamp(120px, 16.5vh, 200px);
-  --topbar-h: clamp(40px, 6vh, 56px);
-  --hud-gap: 8px;
+  /* --- ui scale (Iteration 13, M1, docs/agents/tasks/iteration13/03-scaling-and-fit.md §2) ---
+     One global scale factor that makes every panel proportionally smaller on a small viewport,
+     never a different layout (the iteration's "one rule"). `1` is the STATIC default so a
+     non-app context that pulls in this stylesheet (or the very first paint, before any script
+     runs) is the desktop layout — same discipline as `--faction-accent`'s default just below.
+     The REAL value is set twice, in order: (1) a synchronous inline script in index.html's
+     <head>, before first paint and before any module loads (2) `src/hud/UiScale.tsx`'s
+     render-nothing effect, on every subsequent resize/orientation change. `src/state/uiScale.ts`
+     is the pure source of truth (`computeUiScale`); index.html's script is a deliberate,
+     pinned duplicate of it (see that file's comment + `state/uiScale.test.ts`). NEVER read by
+     desktop at >=1280x720 for anything but `1` — see hazard H8, docs/agents/tasks/iteration13/
+     04-milestones.md §5. */
+  --ui-scale: 1;
+  /* Geometry may halve; an 11px label may not become 5.5px. Text that IS scaled multiplies by
+     THIS token, never `--ui-scale` directly (doc 03 §2.3). Most text in this app is already at
+     its floor and is left unscaled entirely — this token exists so the decision is expressible
+     where it is needed, not because every rule needs it. */
+  --ui-font-scale: max(0.85, var(--ui-scale));
+
+  /* --- safe-area insets (Iteration 13, M1, docs/.../02-platform-foundations.md §1.3) --- `0px`
+     on any device without a notch/home-indicator (desktop included — byte-identical there),
+     real values on a notched phone once index.html's `viewport-fit=cover` is present. Consumed
+     ADDITIVELY by the edge-anchored surfaces so nothing is redesigned, only pushed clear of the
+     hardware cutout. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+
+  /* --- layout (see docs/agents/tasks/implementation-init/03-layout-system.md §1) ---
+     Iteration 13, M1: every FIXED px term is scaled by `--ui-scale`; the proportional (`vw`/`vh`)
+     terms are left untouched — that split is the whole retune (doc 03 §2.4). At `--ui-scale: 1`
+     (desktop, >=1280x720) every `calc(Npx * 1)` resolves to exactly `Npx`, so nothing on desktop
+     moves by a pixel (hazard H8). `--bottom-h`/`--topbar-h` keep their `vh` term as `vh`, NOT
+     `dvh` — see the `#app-root` comment below for why (hazard H6). */
+  --rail-w: clamp(calc(140px * var(--ui-scale)), 12.5vw, calc(220px * var(--ui-scale)));
+  --bottom-h: clamp(calc(120px * var(--ui-scale)), 16.5vh, calc(200px * var(--ui-scale)));
+  --topbar-h: clamp(calc(40px * var(--ui-scale)), 6vh, calc(56px * var(--ui-scale)));
+  --hud-gap: calc(8px * var(--ui-scale));
   --z-canvas: 0;
   --z-hud: 10;
   --z-hud-pop: 40; /* expanded hand, tooltips — also the base for every panel portaled into
@@ -39,12 +73,24 @@
      one shared var every modal that must clear the bottom bar anchors its `bottom` inset to,
      rather than each guessing its own height: bar height + a small breathing gap, so a future
      change to `--bottom-h` propagates to every consumer automatically. Consumed by
-     `hud/build/buildLayout.ts`'s `BUILDING_PLACEMENT`/`RESOURCE_BUILD_PLACEMENT` (as an explicit
-     `bottom` placement field) and by this file's own `--modal-h` below (the STANDALONE resource
-     modal, which has no `placement` override at all). Deliberately NOT applied to
-     `STAGING_PLACEMENT` — Stream D leaves the Parking/Staging modal's height and drag band
-     untouched; Stream J (doc 12 §2.2) re-tiles it deliberately, later. */
-  --hud-safe-bottom: calc(var(--bottom-h) + 8px);
+     `hud/build/buildLayout.ts`'s `BUILDING_PLACEMENT`/`RESOURCE_BUILD_PLACEMENT`/
+     `INVENTORY_PLACEMENT` (as an explicit `bottom` placement field), by this file's own
+     `--modal-h` below (the STANDALONE resource modal, which has no `placement` override at all),
+     and by `live/hud/CommandsArea.css`. Deliberately NOT applied to `STAGING_PLACEMENT` — Stream D
+     leaves the Parking/Staging modal's height and drag band untouched; Stream J (doc 12 §2.2)
+     re-tiles it deliberately, later.
+
+     Iteration 13, M1 (docs/agents/tasks/iteration13/02-platform-foundations.md §1.3, hazard H10):
+     `+ var(--safe-bottom)` is part of the SAME propagation contract as `--bottom-h` above — this
+     is the ONE line every bar-clearing surface anchors to, specifically so a future safe-area
+     change (like this one) reaches all four consumers named above for free, instead of each
+     needing its own fix. Without this term every one of them cleared the bar but sat under a
+     notched iPhone's home-indicator inset. This does NOT double-count against `TopBar`/
+     `LeftRail`/`PlayBoundary` (`hud/top/TopBar.css`, `hud/left/LeftRail.css`,
+     `hud/PlayBoundary.css`, M6) — none of those three reads `--hud-safe-bottom`/`--hud-safe-top`
+     at all; they add `--safe-top`/`--safe-bottom` directly to `--topbar-h`/`--rail-w`/`--bottom-h`
+     themselves, independently of this token. */
+  --hud-safe-bottom: calc(var(--bottom-h) + var(--safe-bottom) + 8px);
 
   /* --- bar-aware modal TOP edge (Iteration 7, Stream B, doc 03 §8) --- the top-edge counterpart
      of `--hud-safe-bottom` above, same shape: `TopBar`'s own height token + a small breathing gap,
@@ -56,9 +102,16 @@
      (`clamp(40px, 6vh, 56px)` — at common viewport heights `2.5vh` sits inside that band, directly
      under the centred phase-strip pill). There is no pre-existing top-bar-safe var to reuse
      verbatim; the reusable THING is the *technique* (anchor to the bar's own height token, not a
-     literal), applied here fresh. `hud/setup/SetupStaging.tsx`'s placement anchors its `top` to
-     this var — see that component's header for the citation/drift note in full. */
-  --hud-safe-top: calc(var(--topbar-h) + 8px);
+     literal), applied here fresh. Consumed by `hud/setup/SetupStaging.tsx`,
+     `hud/event/EventCardStaging.tsx`, `hud/event/EventCardTray.css` and
+     `hud/event/CommonPlayArea.css` — see each one's own header for the citation/drift note.
+
+     Iteration 13, M1 (doc 02 §1.3, hazard H10): `+ var(--safe-top)` joins the same propagation
+     contract `--hud-safe-bottom` describes above — one line, all four consumers named above get
+     the notch clearance for free. No double-count against `TopBar`/`LeftRail` (M6): neither reads
+     `--hud-safe-top`; both add `--safe-top` directly to their own `--topbar-h`/`--rail-w` geometry
+     instead. */
+  --hud-safe-top: calc(var(--topbar-h) + var(--safe-top) + 8px);
 
   /* --- playfield card sizes (Iteration 2, docs .../iteration2/03-cards-and-hand.md §1)
      --- documentation/consistency mirror of src/hud/common/cardSizes.ts, which is the
@@ -97,8 +150,13 @@
   --faction-accent: var(--panel-accent);
   --radius-sm: 2px;
   --radius-md: 6px;
-  --space-1: 4px;
-  --space-2: 8px;
+  /* Iteration 13, M1: fixed px, scaled like `--rail-w`/`--bottom-h` above. ⚠️ `--space-2` is
+     ALSO mirrored as a bare literal in `hud/build/buildLayout.ts` (`SPACE_2_PX`) — that mirror
+     must read the LIVE scale, not the literal, or the TS band maths silently disagrees with the
+     browser once this resolves to anything but 8px. Hazard H1, owned by M8 —
+     docs/agents/tasks/iteration13/04-milestones.md §5. */
+  --space-1: calc(4px * var(--ui-scale));
+  --space-2: calc(8px * var(--ui-scale));
 
   /* --- reusable modal (Iteration 3, docs .../iteration3/03 §4.1) --- default placement is
      the resource one: ~25vw wide, anchored far-left / far-top (the `--modal-*` values Modal.css
@@ -108,8 +166,24 @@
      .../iteration6/06 §2.2/assumption 3) — this is a deliberate behaviour change for every
      `Modal` with no `placement` override (today, only the standalone resource modal). */
   --modal-inset: 16px;
-  --modal-w: 25vw;
-  --modal-h: calc(100vh - var(--modal-inset) - var(--hud-safe-bottom));
+  /* Iteration 13, M10 (docs/agents/tasks/iteration13/03-scaling-and-fit.md §6.1): was a flat
+     `25vw`, no floor at all — 98px at a 393px-wide phone. There is no separate desktop cap here
+     (unlike `--console-panel-w` below, `25vw` was never fixed-capped), so the corrected shape
+     drops that term: `min(92vw, max(<content minimum>, <proportional>))`. The content minimum
+     scales with `--ui-scale` like every other fixed-px geometry token in this file (doc 03 §2.4)
+     so it still shrinks on a small viewport instead of pinning the modal at its full desktop
+     floor. At `--ui-scale: 1` (>=1280x720, hazard H8) `25vw` alone already exceeds the 258px
+     floor, so this resolves BYTE-IDENTICAL to the old `25vw` at every desktop viewport — 480px
+     @1920, 320px @1280. Pinned by `modalWidths.test.ts`. */
+  --modal-w: min(92vw, max(calc(258px * var(--ui-scale)), 25vw));
+  /* Iteration 13, M10 (doc 02 §1.2's fill-vs-proportion rule, hazard H6): this is a FILL to the
+     true bottom edge (viewport height minus a fixed inset minus the bar-clearance token), not a
+     proportion of the viewport, so it takes `dvh` — exactly the argument `--console-panel-h`
+     above already makes for its own `88dvh` cap. Contrast `--bottom-h`/`--topbar-h` (top of this
+     file), which stay `vh`: those are proportions that double as the drag-hit-test's own
+     projection input, and re-deriving them on every address-bar slide would reproject a drag
+     mid-gesture. A modal's height has no such consumer. */
+  --modal-h: calc(100dvh - var(--modal-inset) - var(--hud-safe-bottom));
 
   /* --- resource accent colors (Iteration 3, 03 §3) --- the crystal (blue) / gas (green)
      value numbers and the worker (orange) counts, matching resource-overview.png. Numbers
@@ -146,8 +220,20 @@
      so comfortably narrower/shorter than the reusable Modal's 80vh x 25vw default. Width/height
      are their own vars (not the --modal-* ones) since this panel's placement/sizing rules are
      bespoke (persistent, doesn't share Modal's dismissal semantics — see ConsolePanel.tsx). */
-  --console-panel-w: min(480px, 34vw);
-  --console-panel-h: min(70vh, 620px);
+  /* Iteration 13, M10 (docs/agents/tasks/iteration13/03-scaling-and-fit.md §6.1): `min(fixed,
+     proportional)` is a DESKTOP cap only — on a 393px phone the proportional term (34vw = 134px)
+     is the smaller one, so the "cap" silently becomes a floor-less shrink (133px, unusable). The
+     desktop cap (480px) is preserved exactly — both are unscaled fixed px, so at `--ui-scale: 1`
+     (>=1280x720, hazard H8) this resolves byte-identical to the old value at every desktop
+     viewport, 480px @1920 and 435px @1280 — while `max(320px, 34vw)` gives the phone a real
+     content floor and the trailing `92vw` keeps the whole thing from ever exceeding the viewport.
+     Pinned by `modalWidths.test.ts`. */
+  --console-panel-w: min(480px, max(320px, 34vw), 92vw);
+  /* Same inversion, same fix, on the vertical axis — `88dvh` (not `88vh`) for the reason `#app-root`
+     already documents (doc 02 §1.2, hazard H6): a MAX bound on a floating panel's height isn't a
+     mid-drag reprojection surface, so `dvh` here is safe (unlike `--bottom-h`/`--topbar-h`, which
+     stay `vh`). */
+  --console-panel-h: min(620px, max(280px, 70vh), 88dvh);
   --console-font: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 
   /* --- console panel tab bar (hookup Phase 2, Stream C follow-up: "revised information
@@ -164,11 +250,40 @@ body,
   height: 100%;
 }
 
+html,
+body {
+  /* Iteration 13, M1 (doc 02 §1.4): kills Android pull-to-refresh and iOS rubber-band scroll —
+     the app is a fixed full-screen surface with no page scroll to protect. */
+  overscroll-behavior: none;
+  /* Stops iOS auto-inflating text size on rotation to landscape. */
+  -webkit-text-size-adjust: 100%;
+}
+
 #app-root {
   width: 100vw;
+  /* Iteration 13, M1 (doc 02 §1.2): `100vh` first as a fallback for browsers with no `dvh`
+     support, then `100dvh` — the DYNAMIC viewport height, which tracks the address bar instead
+     of assuming it is hidden. Without this a mobile browser's address bar leaves the page taller
+     than the visible area while it's shown, and `overflow: hidden` below stops the user
+     scrolling to reveal the fixed-position bars anchored to the true bottom edge. This is a FILL
+     to the true edge, not a proportion, which is exactly the case `dvh` is for — contrast
+     `--bottom-h`/`--topbar-h` above, which stay `vh` because they are proportions, not fills
+     (hazard H6: `dvh` there would re-derive dependent geometry mid-drag every time the address
+     bar slides). */
   height: 100vh;
+  height: 100dvh;
   position: relative;
   overflow: hidden;
+  /* Iteration 13, M1 (doc 02 §1.4/§3): the app owns every gesture at the root — pan, pinch,
+     twist, drag all route through Pointer Events, never the browser's own scroll/zoom. Every
+     descendant that DOES scroll (LeftRail, modal content, the console log, …) re-declares its
+     own `touch-action` (M3) — `none` here does not cascade a working scroll away from them, it
+     only stops the BROWSER claiming an ungoverned gesture as one. */
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  /* No iOS long-press callout (copy/save-image menu) over the map or a card. */
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
 }
 
 canvas {
@@ -180,6 +295,14 @@ canvas {
   position: fixed;
   inset: 0;
   z-index: var(--z-canvas);
+}
+
+/* Iteration 13, M3 (doc 02 §3's policy table): the map canvas owns pan/pinch/twist — the browser
+   must never claim the gesture as a page scroll/zoom first. `#app-root`'s own `touch-action: none`
+   (above) already covers this by ancestor intersection, but the policy table names this selector
+   explicitly and M3's own done-when #1 requires it to *resolve* `none`, not merely inherit it. */
+.map-viewport canvas {
+  touch-action: none;
 }
 
 /* The DOM overlay container (Areas 1, 2, 4) — click-through except its panels

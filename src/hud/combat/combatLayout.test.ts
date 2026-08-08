@@ -72,13 +72,21 @@ function battlefieldHeightPx(viewportHeightPx: number): number {
 
 describe('COMBAT_PLACEMENT', () => {
   it('is exactly the full-screen placement doc 02 §3 specifies', () => {
+    // Iteration 13, M1 pin update (docs/agents/tasks/iteration13/04-milestones.md §6's
+    // "change it in its own commit with the reason stated"): `height` moved from '100vh' to
+    // '100dvh'. `COMBAT_PLACEMENT` is a FILL to the true bottom edge (a full-screen modal), not a
+    // proportion, so it takes `dvh` under 02-platform-foundations.md §1.2's rule ("dvh for
+    // anything that must reach the bottom edge, vh for anything that is a proportion"). The four
+    // band heights below (COMBAT_HEADER_H/COMBAT_STAGING_H/COMBAT_MODULES_H/COMBAT_HANDS_H) stay
+    // `vh` deliberately and are NOT part of this change — making them dynamic would re-derive the
+    // battlefield projection mid-drag every time the address bar slides (hazard H6).
     expect(COMBAT_PLACEMENT).toEqual({
       top: '0',
       left: '0',
       right: '0',
       bottom: '0',
       width: '100vw',
-      height: '100vh',
+      height: '100dvh',
     })
   })
 })
@@ -139,6 +147,58 @@ describe('band heights sum to <=100vh with band 3 >= its floor', () => {
   it('degenerate: a zero-height viewport resolves every band to its own minimum, not NaN', () => {
     expect(fixedBandsHeightPx(0)).toBeCloseTo(44, 5) // header's px floor; the three vh bands are 0
     expect(resolveClamp(COMBAT_HEADER_H, 0)).toBe(44)
+  })
+})
+
+describe('M9 (doc 04 §2 done-when #1): the four fixed bands + the 120px battlefield floor fit within 100dvh at 393×852 and at 852×393', () => {
+  // The two phone reference viewports (doc 03 §1's table), both orientations. `dvh` and `vh` resolve
+  // to the identical NUMBER for a given viewport height — `dvh` only differs from `vh` in how it
+  // TRACKS a live address-bar resize (hazard H6, doc 02 §1.2) — so this is the exact same
+  // relationship the degenerate-viewport case above already proves, evaluated at these two real
+  // reference heights instead of the round desktop numbers. Uses the SAME `fixedBandsHeightPx`/
+  // `battlefieldHeightPx` helpers as every other test in this file — no separate arithmetic to drift
+  // out of agreement with them.
+  //
+  // No `--ui-scale` term enters here: `combatLayout.ts`'s own header now records why
+  // `COMBAT_HEADER_H` (the only band with a fixed-px term at all) was investigated for scaling and
+  // found both unnecessary (this describe block is the proof) and blocked (a pin in a file outside
+  // M9's ownership) — see that file's comment for the full argument.
+
+  it('852 tall (phone PORTRAIT, 393×852): fixed bands + floor <= viewport height', () => {
+    expect(fixedBandsHeightPx(852) + COMBAT_BATTLEFIELD_MIN_H_PX).toBeLessThanOrEqual(852)
+  })
+
+  it('393 tall (phone LANDSCAPE, 852×393): fixed bands + floor <= viewport height', () => {
+    // Below doc 02 §7's own 600px "very short viewport" threshold, where the doc explicitly
+    // tolerates SOME overflow — this asserts the shipped bands clear the budget anyway, with real
+    // margin, not merely that the plan would forgive missing it.
+    expect(fixedBandsHeightPx(393) + COMBAT_BATTLEFIELD_MIN_H_PX).toBeLessThanOrEqual(393)
+  })
+
+  it('battlefield band still meets its own floor at both reference heights', () => {
+    expect(battlefieldHeightPx(852)).toBeGreaterThanOrEqual(COMBAT_BATTLEFIELD_MIN_H_PX)
+    expect(battlefieldHeightPx(393)).toBeGreaterThanOrEqual(COMBAT_BATTLEFIELD_MIN_H_PX)
+  })
+
+  it('the exact resolved numbers, pinned so a future band retune fails HERE first, not on a phone', () => {
+    // 852: header clamp(44,7vh,64) -> 59.64 (unclamped); staging 178.92; modules 85.2; hands 127.8.
+    expect(fixedBandsHeightPx(852)).toBeCloseTo(451.56, 5)
+    // 393: header clamp(44,7vh,64) -> 27.51 uncapped, floored to 44; staging 82.53; modules 39.3;
+    // hands 58.95.
+    expect(fixedBandsHeightPx(393)).toBeCloseTo(224.78, 5)
+  })
+})
+
+describe('M9 hazard H8: desktop >=1280x720 resolves identically to before this milestone', () => {
+  // M9 made no functional change to any band-height constant (see combatLayout.ts's own comment on
+  // COMBAT_HEADER_H) — these are regression pins recording that fact directly in THIS milestone's
+  // owned test file, alongside (not instead of) CombatViewport.test.tsx's own literal pin.
+  it('the fixed-bands total at 1280x720 is unchanged', () => {
+    expect(fixedBandsHeightPx(720)).toBeCloseTo(381.6, 5)
+  })
+
+  it('the fixed-bands total at 1920x1080 is unchanged', () => {
+    expect(fixedBandsHeightPx(1080)).toBeCloseTo(560.8, 5)
   })
 })
 

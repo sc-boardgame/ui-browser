@@ -58,6 +58,12 @@
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
+  /* Iteration 13, M9 (doc 04 §2 / doc 03 §3's overflow-policy table): a side with many modules
+     already scrolled this row (shipped since iteration 8, milestone C.4) — this is the touch
+     counterpart, `CombatPanRail.css`'s established pattern for band 3's own horizontal drag. M9
+     owns this declaration per doc 04 §4's boundary note (a milestone that creates/finishes a scroll
+     container owns its own `touch-action`). */
+  touch-action: pan-x;
 }
 
 .hud-combat-modules__icon {

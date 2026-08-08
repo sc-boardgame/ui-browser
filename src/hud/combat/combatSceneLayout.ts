@@ -707,6 +707,21 @@ export function combatSlots(layout: CombatLayoutInput): CombatSlotTable {
 // ---------------------------------------------------------------------------------------------
 
 /**
+ * ⚠ **Iteration 13, M9 — this file's "aspect handling" (M9's slice of file ownership) is confined
+ * to the ray's X term below (`right[…] * ndcX * tanHalfFov * safeAspect`).** The Y term
+ * (`up[…] * ndcY * tanHalfFov`) has no `aspect` factor at all, and neither does
+ * `combatCameraPosition`/`combatCameraTarget`/`combatCameraDistance` above. That means the vertical
+ * framing fit `combatSceneLayout.test.ts`'s "the framing fits the battlefield window" block proves
+ * at 16:9 — the fit the iteration-8 live smoke run's feet-clipping defect was actually about — is
+ * the exact same number at ANY aspect, portrait included: doc 04 §2's M9 done-when #3 ("at a
+ * portrait aspect (~0.46), no unit model clips at the feet ... verify the arithmetic is sane"),
+ * pinned directly in that test file's own "M9" block rather than re-derived here. Nothing in this
+ * function changed to make that true — it was already true, because band heights are `vh` (height-
+ * only proportions, doc 04 §2's own hazard H6 is why) and this projection's vertical component was
+ * already width-blind. M9's contribution is the test, not a code change.
+ */
+
+/**
  * The ground-plane (`y = 0`) point a normalized canvas position lands on — the exact inverse of
  * `combatCameraPosition`/`combatCameraTarget`'s projection. Because the camera is fixed and known
  * this is closed-form, **not** a raycast against a live camera: there is no camera registry

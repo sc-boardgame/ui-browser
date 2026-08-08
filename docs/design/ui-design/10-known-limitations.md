@@ -774,10 +774,88 @@ coverage:
    raising it upstream still needs the maintainer's authorisation, not a documentation pass's.
 
 **Other known gaps, consistent with the plan's explicit out-of-scope list**
-([`08-open-questions-and-risks.md`](../../agents/tasks/implementation-init/08-open-questions-and-risks.md) §4): no responsive/mobile layout (desktop-landscape only,
-target minimum ~1280×720); no accessibility investment beyond basic `aria-label`s/roles; no
+([`08-open-questions-and-risks.md`](../../agents/tasks/implementation-init/08-open-questions-and-risks.md) §4):
+~~no responsive/mobile layout (desktop-landscape only, target minimum ~1280×720)~~ — **retired by
+Iteration 13, see below**; no accessibility investment beyond basic `aria-label`s/roles; no
 animations tied to real server events (there are none yet to animate); the production build emits
 one ~1.2MB JS chunk with no code-splitting (flagged by Vite's own build warning, not yet addressed).
+
+### Mobile support after Iteration 13 — what is and is not true
+
+The "desktop-landscape only, target minimum ~1280×720" claim above is **no longer accurate as a
+statement of intent**, and is struck through rather than deleted so its history stays readable.
+Iteration 13 made the app work on a phone under one rule: *a phone gets the same UI, smaller; when
+smaller is not enough it scrolls; it is never a different UI.* There is **no breakpoint, no
+`isMobile` flag, and no device branch anywhere** — every mechanism is capability-gated (`env()`,
+`pointerType`, `@media (hover: …)`, a finger count) and is therefore also correct on a hybrid
+touchscreen laptop.
+
+**What is true now:**
+
+- Every layout token scales by `--ui-scale` (`1` at ≥1280×720, floored at `0.5`), so the main
+  screen — map plus all four areas — fits at 393×852 and 852×393 with no scrolling and no clipping.
+- Every drag runs through `beginPointerSession`: pointer capture, `pointercancel` handling, and a
+  `pointerId` filter. Before this, a browser-cancelled gesture left the map unresponsive until
+  reload, and a second finger anywhere ended any drag.
+- Pinch zooms, two-finger twist rotates, two-finger double-tap resets the view — each mapped onto
+  the camera call its mouse equivalent already made.
+- Surfaces that cannot shrink far enough scroll instead of truncating (the BottomBar, the Inventory
+  grid, combat bands 2 and 4, the event-card tray).
+- Safe-area insets are consumed additively, so notches and home indicators are cleared.
+- Setup planet rotation, which had no touch spelling, has left/right buttons — rendered on desktop
+  too, beside the still-working wheel.
+
+**What is NOT verified, and this is the honest gap:**
+
+> **No run on real hardware has happened.** Milestone M12 — the device script in
+> [`05-testing.md`](../../agents/tasks/iteration13/05-testing.md) §5, on at least one real iOS and
+> one real Android handset in both orientations — **was deferred for lack of devices** and remains
+> outstanding.
+
+That distinction is load-bearing, because jsdom implements **no** `touch-action`, no pointer
+capture, no visual viewport, no rubber-band scrolling, and no Safari. The 6300-test suite proves the
+pure geometry and the listener bookkeeping are right; **it cannot prove a drag works with a finger.**
+Specifically still unproven:
+
+| Claim | Why no test can close it |
+|---|---|
+| Every scroll container still scrolls under a finger | `touch-action` is unimplemented in jsdom; the assertions are CSS-text only |
+| A drag completes on a phone | No real touch input, no browser gesture arbitration |
+| iOS does not purge a `ModelTile`'s WebGL context | The worst case (11 contexts on the Terran Inventory page, 16 in combat staging) is a **static count of the code**, not a device measurement. The `IntersectionObserver` gate that bounds it is untested against real iOS purge behaviour |
+| Unit models do not clip at the feet at a portrait aspect | Proven aspect-*independent* arithmetically, but iteration 8's one live run found exactly this defect at a different aspect |
+| The `--ui-scale` floor of `0.5` is comfortable rather than merely fitting | A judgement that needs eyes on a device |
+
+Until M12 runs, treat mobile support as **implemented and unit-tested, not field-verified.**
+
+### Iteration 13 is NOT mobile-only — what changed on desktop
+
+This is the most likely wrong assumption a reader can take from the section above, so it is stated
+plainly. **There is no `isMobile` flag, no device branch, and no breakpoint in this iteration** —
+that was a deliberate design choice (it keeps a hybrid touchscreen laptop correct). Everything keys
+off **viewport size** or **device capability**, both of which a desktop browser also has.
+
+**The precise guarantee that is tested** is: at a viewport **≥ 1280×720**, every layout token,
+modal width and Build-overlay panel rect resolves byte-identically to pre-iteration-13, asserted
+with `toBe` in `tokenBudget.test.ts`, `modalWidths.test.ts` and `buildLayout.test.ts`. That is a
+statement about *resolved geometry at that size*, **not** a claim that desktop behaviour is
+unchanged. The following are real desktop-visible effects, all reviewed and deliberately kept:
+
+| Effect | When a desktop user sees it |
+|---|---|
+| **The whole UI scales** | `--ui-scale` is viewport-driven. A windowed or small-screen desktop below 1280×720 now shrinks proportionally instead of getting the full-size layout clipped: 1152×700 → `0.900`, 1024×768 → `0.800`, 800×600 → `0.625` |
+| **Camera dollies back on windows narrower than 16:9** | `framingDistance` reads the live canvas aspect. 1920×1080 and ultrawide are unchanged (the function is the identity at ≥ 16:9), but **1440×900 and 1280×800 — common MacBook sizes — go from distance 15 to 16.67 (+11%)**, and 1280×1024 to 21.33. More of the board is visible than before. Kept: one consistent rule (the same world extent framed at any aspect) beats two rules keyed off viewport size |
+| **Tile canvases mount/unmount while scrolling** | M11's `IntersectionObserver` gate is not touch-gated, so Inventory and staging tiles release their WebGL context when scrolled out of view on desktop too. Desktop benefits from the lower context count as well |
+| **No trackpad overscroll / swipe-navigation over the app** | `overscroll-behavior: none` on `html`/`body` |
+| **Drag sources are no longer text-selectable** | `user-select: none` on buildable-unit tiles, combat hand cards, and the resource-modal worker. **Console log and bug-report text is deliberately excluded** and stays selectable — that is the app's one copy/paste workflow |
+| **macOS Safari trackpad pinch no longer page-zooms over the map** | `gesturestart`/`gesturechange` are suppressed on the canvas unconditionally, and Safari fires them for trackpad gestures, not only touch |
+| **Two new Setup rotate buttons** | Rendered on desktop by design (R-1) — a control both platforms get, beside the still-working wheel-cycle |
+| **The common play area moved right** | It sat *under* the LeftRail at every viewport including desktop; `left` is now `calc(var(--rail-w) + var(--space-2))`. A pre-existing overlap this iteration fixed, not one it introduced |
+| **The BottomBar scrolls rather than truncating** | Only reachable if the window is narrow enough to overflow — but then the hidden segments become reachable instead of silently lost |
+
+**Genuinely unchanged on desktop:** every mouse input path (wheel zoom, right-drag rotate,
+`contextmenu` suppression, double-right-click reset), all authored `:hover` rules (the
+`@media (hover: hover)` guards match on any mouse device), `dvh` (identical to `vh` where there is
+no dynamic toolbar), and the viewport meta (desktop browsers ignore it).
 
 ---
 

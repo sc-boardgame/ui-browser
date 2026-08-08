@@ -12,10 +12,23 @@
  *
  * Generic: it knows nothing about workers/resources — the caller supplies the registry, the
  * radius, and the drop handler. `useSnapTarget` is the matching registration helper.
+ *
+ * ## [Iteration 13, M2] Pointer sessions — `beginPointerSession`
+ *
+ * The `window` `pointermove`/`pointerup` pair below is now a {@link beginPointerSession} (doc
+ * `.../iteration13/02-platform-foundations.md` §4). Only the BOOKKEEPING changed: the drop
+ * resolution, the registry query, the radius and `onDrop`'s contract are untouched.
+ *
+ * **The one thing to not get wrong here (hazard H3).** `onCancel` does NOT call `onDrop(null)`.
+ * `null` means *miss* to this hook's callers, and `ResourceModal`'s worker drag reads a miss as
+ * "return the worker to the pool" — so collapsing cancel into miss would silently un-stage a
+ * worker every time iOS decided the gesture was a scroll. A cancel un-lifts the token and stops,
+ * leaving whatever the drag started from exactly as it was.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react'
 import type { SnapRegistry } from './snapRegistry'
+import { beginPointerSession } from './pointerSession'
 
 export interface UseDomDragOptions {
   registry: SnapRegistry
@@ -82,15 +95,19 @@ export function useDomDrag({
         setActive(registry.resolve({ x: ev.clientX, y: ev.clientY }, radius))
       }
       const onUp = (ev: PointerEvent) => {
-        window.removeEventListener('pointermove', onMove)
-        window.removeEventListener('pointerup', onUp)
         const hit = registry.resolve({ x: ev.clientX, y: ev.clientY }, radius)
         setDragging(false)
         setActive(null)
         onDropRef.current(hit)
       }
-      window.addEventListener('pointermove', onMove)
-      window.addEventListener('pointerup', onUp)
+      // [Iteration 13, M2 — hazard H3] The abort path. Un-lifts the token and drops the highlight,
+      // and that is ALL: no `registry.resolve`, and deliberately NO `onDropRef.current(null)` — see
+      // this file's header for why a cancel must not be spelled as a miss.
+      const onCancel = () => {
+        setDragging(false)
+        setActive(null)
+      }
+      beginPointerSession(e.currentTarget, e.pointerId, { onMove, onUp, onCancel })
     },
     [registry, radius, setActive],
   )

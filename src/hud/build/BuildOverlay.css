@@ -82,11 +82,48 @@
   min-height: 0;
 }
 
+/* [Iteration 13, M8 — docs .../iteration13/03-scaling-and-fit.md §3 ("Inventory tile grid"), §5.2
+   step 3, milestone 04 §2 M8 done-when 7] `overflow-x: auto` is NEW, and it is this milestone's
+   horizontal-scroll guarantee. The track minimum below is a hard floor: at `--ui-scale: 0.5` the
+   Inventory panel's own content box is ~87px wide, which still holds one 78px unit track but NOT
+   the 150px buildings track (`--buildings` below) or the 100px technology-card track
+   (`--cards`) — so on a portrait phone those two pages genuinely overflow, and without this they
+   would be CLIPPED, which is the one thing doc 03's overflow policy forbids ("scroll on the axis
+   that overflows, never clip, never wrap into a different layout").
+
+   Precisely what changed, because it is easy to overstate: `overflow-x` was already USED as
+   `auto` here, not `visible` — CSS Overflow §3 says a computed `visible` on one axis beside a
+   non-`visible` value on the other becomes `auto`, and this rule has carried `overflow-y: auto`
+   since Iteration 6. So the box could already be scrolled by a MOUSE. What did not exist is the
+   `touch-action` below, and without it the swipe is dead on a phone: `index.css` sets
+   `#app-root { touch-action: none }` (M1/M3, hazard H2), which suppresses the browser's own
+   panning for every descendant that does not opt back in. This declaration is that opt-in, and it
+   is M8's under the Wave-1/Wave-2 boundary rule in milestone 04 §2 M3: *M3 owns `touch-action` on
+   EXISTING elements; the milestone that CREATES a scroll container owns the `touch-action` on the
+   container it created.* M8 created this element's horizontal scrolling, so the axis pair is
+   declared together here rather than split across two milestones — and `overflow-x: auto` is
+   spelled out beside it so the used value is stated rather than inferred.
+
+   `pan-x pan-y` (not `none`) because both axes must keep scrolling. The grid is not a drag
+   source — its TILES are, and each carries its own `touch-action: none` (`.build-model-tile`
+   below), which governs a touch that starts on a tile.
+
+   [Iteration 13, M8 continued — doc .../iteration13/03-scaling-and-fit.md §6.2, "`ModelTile` /
+   `ImageTile`": "the ~300px intrinsic min-width becomes `calc(300px * var(--ui-scale))`; the grid
+   gets `overflow: auto`."] The overflow above shipped; the scale did not — this track's `78px`
+   floor was still bare, so at `--ui-scale: 0.5` it did not shrink with everything else and the
+   step-1-before-step-2 policy (this doc's own intro: "1. Make it smaller. 2. If it still doesn't
+   fit, make it scroll.") was skipped for this surface. `calc(78px * var(--ui-scale))` closes that:
+   at `--ui-scale: 1` (desktop, hazard H8) it resolves to exactly `78px`, byte-identical to what
+   shipped; at `0.5` it resolves to `39px`, which fits inside the Inventory panel's ~86px content
+   box at 393×852 with room to spare. */
 .build-modal__unit-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(calc(78px * var(--ui-scale)), 1fr));
   gap: var(--space-2);
+  overflow-x: auto;
   overflow-y: auto;
+  touch-action: pan-x pan-y;
   align-content: start;
   padding-top: var(--space-1);
   flex: 1 1 auto;
@@ -130,8 +167,11 @@
   cursor: pointer;
 }
 
-.build-modal__next-step-button:hover:not(:disabled) {
-  background: rgba(58, 208, 176, 0.28);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .build-modal__next-step-button:hover:not(:disabled) {
+    background: rgba(58, 208, 176, 0.28);
+  }
 }
 
 .build-modal__next-step-button:disabled {
@@ -173,8 +213,11 @@
   border: 1px solid rgba(58, 208, 176, 0.55);
 }
 
-.build-modal__strategy-pay:hover {
-  background: rgba(58, 208, 176, 0.28);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .build-modal__strategy-pay:hover {
+    background: rgba(58, 208, 176, 0.28);
+  }
 }
 
 .build-modal__strategy-decline {
@@ -183,8 +226,11 @@
   border: 1px solid rgba(255, 255, 255, 0.15);
 }
 
-.build-modal__strategy-decline:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.14);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .build-modal__strategy-decline:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.14);
+  }
 }
 
 .build-modal__strategy-decline:disabled {
@@ -200,11 +246,17 @@
    and now lives on `.build-modal__roster` so the headings scroll WITH their units rather than the
    grids scrolling independently under fixed headings. */
 
+/* [Iteration 13, M8] `overflow-x: auto` + `touch-action` added for the same reason, and under the
+   same ownership rule, as `.build-modal__unit-grid` above — this is the Units page's own scroll
+   container (it owns the scroll so the headings scroll WITH their units), so the horizontal axis
+   has to be granted here rather than on the per-group grids inside it. */
 .build-modal__roster {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  overflow-x: auto;
   overflow-y: auto;
+  touch-action: pan-x pan-y;
   flex: 1 1 auto;
   min-height: 0;
   padding-top: var(--space-1);
@@ -239,9 +291,15 @@
 
 /* A group's grid no longer scrolls on its own — `.build-modal__roster` above owns the scroll, so
    every section grows to its natural height inside it. Page 2/3 still use the shipped scrolling
-   `.build-modal__unit-grid` unchanged; only a grid INSIDE a roster group is overridden. */
+   `.build-modal__unit-grid` unchanged; only a grid INSIDE a roster group is overridden.
+   [Iteration 13, M8] `overflow-y: visible` widened to `overflow: visible` — REQUIRED, not
+   cosmetic: M8 gave `.build-modal__unit-grid` an `overflow-x: auto`, and per CSS Overflow §3 a
+   computed `visible` on one axis alongside a non-`visible` value on the other computes to `auto`.
+   Left as `overflow-y: visible`, every roster group would silently have become its own
+   independently-scrolling box — exactly the behaviour this rule exists to prevent. */
 .build-modal__roster-group .build-modal__unit-grid {
-  overflow-y: visible;
+  overflow: visible;
+  touch-action: auto;
   flex: 0 0 auto;
   padding-top: var(--space-1);
 }
@@ -273,9 +331,12 @@
     background 0.15s ease;
 }
 
-.build-model-tile:hover {
-  border-color: rgba(58, 208, 176, 0.55);
-  background: rgba(58, 208, 176, 0.08);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .build-model-tile:hover {
+    border-color: rgba(58, 208, 176, 0.55);
+    background: rgba(58, 208, 176, 0.08);
+  }
 }
 
 .build-model-tile:active {
@@ -321,9 +382,12 @@
   filter: grayscale(0.85);
 }
 
-.build-model-tile--locked:hover {
-  border-color: rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.03);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .build-model-tile--locked:hover {
+    border-color: rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.03);
+  }
 }
 
 /* [fix(hud): "requires X" text is hover-only] The printed-catalog reason ("Requires Barracks 2")
@@ -362,9 +426,12 @@
     visibility 0.12s ease;
 }
 
-.build-model-tile--locked:hover .build-model-tile__hint {
-  opacity: 1;
-  visibility: visible;
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .build-model-tile--locked:hover .build-model-tile__hint {
+    opacity: 1;
+    visibility: visible;
+  }
 }
 
 /* ---- Iteration 5 (doc .../iteration5/09 §3/§4): Buildings/Modules/Base purchase tiles ---- */
@@ -413,9 +480,17 @@
    `.build-model-tile__canvas` sizing every other page still relies on. `BuildingsModulesPage` adds
    `build-modal__unit-grid--buildings` to the buildings section's own grid only (Modules/Base below
    it keep the plain `.build-modal__unit-grid`), and `ImageTile` adds `build-model-tile--building`
-   to a tile's class list exactly when `kind === 'building'`. */
+   to a tile's class list exactly when `kind === 'building'`.
+
+   [Iteration 13, M8 continued — doc 03 §6.2, `ModelTile`/`ImageTile`] Same `calc(Npx *
+   var(--ui-scale))` treatment as the shared `.build-modal__unit-grid` track above, and the one
+   that actually mattered at 393×852: unscaled, this 150px floor was ~64px wider than the
+   Inventory panel's ~86px content box there, so the Buildings page could only ever be swiped, in
+   violation of this doc's own "make it smaller first" policy. Scaled to `--ui-scale: 0.5` it
+   resolves to 75px, which fits inside that ~86px box. At `--ui-scale: 1` it is still exactly
+   `150px` (hazard H8). */
 .build-modal__unit-grid--buildings {
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(calc(150px * var(--ui-scale)), 1fr));
 }
 
 .build-model-tile--building .build-model-tile__canvas {
@@ -434,8 +509,13 @@
   flex-shrink: 0;
 }
 
+/* [Iteration 13, M8 continued — doc 03 §6.2, `ModelTile`/`ImageTile`] Same `calc(Npx *
+   var(--ui-scale))` treatment as `.build-modal__unit-grid`/`--buildings` above. Unscaled, this
+   100px floor was ~14px wider than the Inventory panel's ~86px content box at 393×852, so the
+   Technology page also overflowed and had to be swiped. Scaled to `--ui-scale: 0.5` it resolves to
+   50px, which fits. At `--ui-scale: 1` it is still exactly `100px` (hazard H8). */
 .build-modal__unit-grid--cards {
-  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(calc(100px * var(--ui-scale)), 1fr));
 }
 
 .build-model-tile--card {
@@ -496,8 +576,11 @@
   cursor: pointer;
 }
 
-.build-modal__inventory-nav-arrow:hover {
-  background: rgba(255, 255, 255, 0.09);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .build-modal__inventory-nav-arrow:hover {
+    background: rgba(255, 255, 255, 0.09);
+  }
 }
 
 .build-modal__inventory-nav-label {
@@ -546,8 +629,11 @@
   cursor: pointer;
 }
 
-.staging-modal__clear:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.14);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .staging-modal__clear:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.14);
+  }
 }
 
 .staging-modal__clear:disabled {

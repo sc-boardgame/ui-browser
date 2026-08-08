@@ -48,7 +48,16 @@
 .faction-card--choosable {
   cursor: pointer;
 }
-.faction-card--choosable:hover,
+/* [Iteration 13, M5] `:hover` and `:focus-visible` split so only the FORMER is gated on
+   `hover: hover` — `:focus-visible` is a keyboard affordance, not a hover-stuck-after-tap risk,
+   and stays live even on a touch-only device with an external keyboard. Identical combined
+   styling on a `hover: hover` device either way (both rules apply there). */
+@media (hover: hover) {
+  .faction-card--choosable:hover {
+    border-color: var(--faction-card-accent);
+    box-shadow: 0 4px 20px color-mix(in srgb, var(--faction-card-accent) 35%, transparent);
+  }
+}
 .faction-card--choosable:focus-visible {
   border-color: var(--faction-card-accent);
   box-shadow: 0 4px 20px color-mix(in srgb, var(--faction-card-accent) 35%, transparent);
