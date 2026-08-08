@@ -6,6 +6,8 @@ import { defineConfig } from 'vitest/config'
 import { loadEnv, type ProxyOptions } from 'vite'
 import react from '@vitejs/plugin-react'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { readFileSync } from 'node:fs'
+import { gitDescribeVersion, resolveUiVersion } from './scripts/uiVersion.ts'
 
 // Dev/preview proxy for the game API. The ONE hard requirement (see `deploy/README.md`, "do not
 // buffer `/api/events`"): the SSE feed must reach the browser un-buffered. Node's `ServerResponse`
@@ -51,8 +53,28 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const serverTarget = env.VITE_SC_SERVER || 'http://localhost:7070'
 
+  // UI version (git tag) displayed by `hud/common/VersionBadge.tsx` — see scripts/uiVersion.ts
+  // for the full env-var / git-describe / package.json fallback chain and WHY a bare
+  // `git describe` can't just run unconditionally here (CI/Docker build contexts routinely have
+  // neither `git` nor `.git`). `process.env` (not `loadEnv`'s result), because `UI_VERSION` is a
+  // plain build ARG/CI env var, not a `VITE_`-prefixed `.env` value.
+  const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
+    version?: string
+  }
+  const uiVersion = resolveUiVersion({
+    env: process.env,
+    gitDescribe: gitDescribeVersion,
+    packageVersion: pkg.version,
+  })
+
   return {
     plugins: [react()],
+    // Replaced with a JSON-stringified literal at build/transform time (also picked up by
+    // Vitest, which shares this same config) — see src/vite-env.d.ts for the ambient
+    // `declare const __UI_VERSION__: string`.
+    define: {
+      __UI_VERSION__: JSON.stringify(uiVersion),
+    },
     server: {
       // Same-origin transport for DEV. The console panel issues RELATIVE requests
       // (`ServerClient.baseUrl = ''`) and this proxy same-origins the API, so a scratch server on

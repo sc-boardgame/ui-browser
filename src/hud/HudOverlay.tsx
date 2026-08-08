@@ -98,6 +98,7 @@ import { FactionPicker } from './setup/FactionPicker'
 import { CombatViewport } from './combat/CombatViewport'
 import { EventCardTray } from './event/EventCardTray'
 import { EventCardStaging } from './event/EventCardStaging'
+import { VersionBadge } from './common/VersionBadge'
 import { CommonPlayArea } from './event/CommonPlayArea'
 import { OpponentPlayAreaPicker } from './event/OpponentPlayAreaPicker'
 
@@ -107,6 +108,8 @@ export function HudOverlay() {
       {/* Screen-fixed green frame (Phase 7, doc 04 §6.6) — rendered first (behind the
           panels in DOM/paint order); pointer-events:none throughout. */}
       <PlayBoundary />
+      {/* Build-time UI version readout (git tag) — see VersionBadge.tsx's own header. */}
+      <VersionBadge />
       <PopLayerProvider>
         <TopBar />
         <LeftRail />
