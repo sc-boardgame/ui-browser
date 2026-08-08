@@ -277,10 +277,17 @@ export const REASON_UNKNOWN_DESIGN =
 export const REASON_NEEDS_EDITOR =
   "this card's options aren't playable from the board yet — use the console for now"
 
-/** [Iteration 11, M5] The options-row button label for the `overlayTechnology` handoff — the ONE
- *  new affordance this milestone adds. Exported so the row and its test read the SAME text,
- *  mirroring the `REASON_*` constants' own convention. */
-export const HINT_OVERLAY_TECHNOLOGY = 'Buy a technology…'
+/** [Iteration 11, M5] The `overlayTechnology` handoff's hint text.
+ *
+ *  **[Iteration 12, M12 — CORRECTION over the M5 doc above] No longer a button label.** This used
+ *  to be the text of a button the player had to press to open the Build overlay — a redundant
+ *  second step, since selecting Technological Advance/Breakthrough in the tray is already an
+ *  unambiguous statement of intent (`01-event-card-action-matrix.md` §4.5). The overlay now opens
+ *  ITSELF the moment this plan exists (`EventCardOptionsRow.tsx`'s own M12 section), the same
+ *  emergent-open idiom {@link HINT_GRANTED_UNIT_STAGING} already used one milestone earlier — so
+ *  this is now plain hint text, not an affordance, and reads that way. Exported so the row and its
+ *  test read the SAME text, mirroring the `REASON_*` constants' own convention. */
+export const HINT_OVERLAY_TECHNOLOGY = 'Choose a technology in the Build overlay.'
 
 /** [Iteration 11, defect fix over M3×M7] The `grantedUnitStaging` handoff's hint text — NOT a
  *  button label. `EventCardStaging.tsx` opens itself, unconditionally, off a presence check on
@@ -290,13 +297,14 @@ export const HINT_OVERLAY_TECHNOLOGY = 'Buy a technology…'
  *  tiles are ALREADY on screen by the time this hint would render. A button that "opens" them
  *  would be a second surface for the one thing the tray selection already did, which is the exact
  *  defect this fix removes. So this is a plain line, not a button — see `EventCardOptionsRow.tsx`'s
- *  handoff block, which renders every target other than `overlayTechnology`/`overlayUpgrades` as
- *  text for exactly this reason. */
+ *  handoff block, which — **as of Iteration 12, M12** — renders every handoff target as text for
+ *  exactly this reason (`overlayTechnology`/`overlayUpgrades` included, no longer just this one). */
 export const HINT_GRANTED_UNIT_STAGING = 'Drag the granted unit onto the map from the staging area above.'
 
-/** [Iteration 11, M6b] The options-row button label for the `overlayUpgrades` handoff — Base
- *  Construction / Brilliant Engineering. `HINT_OVERLAY_TECHNOLOGY`'s exact sibling. */
-export const HINT_OVERLAY_UPGRADES = 'Buy a building or module…'
+/** [Iteration 11, M6b] The `overlayUpgrades` handoff's hint text — Base Construction / Brilliant
+ *  Engineering. `HINT_OVERLAY_TECHNOLOGY`'s exact sibling, including its Iteration 12 M12
+ *  correction (no longer a button label — see that constant's own header). */
+export const HINT_OVERLAY_UPGRADES = 'Choose a building or module in the Build overlay.'
 
 /**
  * [Iteration 12, M1] The one line the button area shows while the BOARD is the input surface —

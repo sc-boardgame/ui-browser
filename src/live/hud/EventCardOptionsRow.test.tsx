@@ -32,7 +32,13 @@ import type { CardId } from '../../engine/types'
 import { useLiveStore } from '../liveStore'
 import { setLiveSession } from '../sessionRegistry'
 import { uiEventCardId } from '../projection/projectCatalog'
-import { HINT_GRANTED_UNIT_STAGING, REASON_NEEDS_EDITOR, REASON_NON_EXHAUSTIVE_CANDIDATES } from '../eventCardPlay'
+import {
+  HINT_GRANTED_UNIT_STAGING,
+  HINT_OVERLAY_TECHNOLOGY,
+  HINT_OVERLAY_UPGRADES,
+  REASON_NEEDS_EDITOR,
+  REASON_NON_EXHAUSTIVE_CANDIDATES,
+} from '../eventCardPlay'
 // [Iteration 12, M2] Read-only import, used ONLY to temporarily un-wire 'area' for the one test
 // below that predates the targeting layer and still exercises Refinery Bombardement as a plain
 // bucket-B button list — see that test's own comment.
@@ -396,36 +402,38 @@ describe('<EventCardOptionsRow> via <CommandsArea> — M4: the ResolveDrawnEvent
   })
 })
 
-// ── [Iteration 11, M5] the technology handoff ───────────────────────────────────────────────
-// APPEND-ONLY section — nothing above this line is touched.
+// ── [Iteration 11, M5 — CORRECTED Iteration 12, M12] the technology handoff ────────────────────
+// APPEND-ONLY section — nothing above this line is touched. These three cases pin the OLD
+// contract (a button the player had to press); M12 replaces it — see the rewritten cases below,
+// which pin the NEW contract. The old cases are gone, not skipped: keeping a green test for a
+// removed affordance would be worse than deleting it (`04-milestones.md` §2.6 M12's own brief).
 
-describe('<EventCardOptionsRow> via <CommandsArea> — M5: the technology handoff', () => {
-  it('a handoff card shows exactly ONE button, labelled by the plan\'s own hint', () => {
+describe('<EventCardOptionsRow> via <CommandsArea> — M12: the technology handoff opens itself', () => {
+  it('a handoff card shows NO button — only the plan\'s own hint line', () => {
     const { session } = recordingSession()
     setLiveSession(session)
     seed([TECHNOLOGICAL_ADVANCE], [play([TECHNOLOGICAL_ADVANCE])], TECHNOLOGICAL_ADVANCE)
 
     render()
 
-    expect(rows()).toHaveLength(1)
-    expect(rows()[0]!.textContent).toBe('Buy a technology…')
-    expect(hint()).toBeNull()
+    // OLD contract (pre-M12): `rows()` had length 1, the "Buy a technology…" button.
+    // NEW contract: no button at all — the same shape `grantedUnitStaging` already used.
+    expect(rows()).toHaveLength(0)
+    expect(hint()?.textContent).toBe(HINT_OVERLAY_TECHNOLOGY)
   })
 
-  it('pressing the button bumps uiStore.buildOverlayOpenRequest — never a submit', () => {
+  it('selecting the card alone bumps uiStore.buildOverlayOpenRequest — never a submit, never the console', () => {
     const { session, submit } = recordingSession()
     setLiveSession(session)
     seed([TECHNOLOGICAL_ADVANCE], [play([TECHNOLOGICAL_ADVANCE])], TECHNOLOGICAL_ADVANCE)
 
-    render()
-
+    // OLD contract: `buildOverlayOpenRequest` stayed 0 until a button CLICK.
+    // NEW contract: selection alone is the trigger — the overlay opens itself.
     expect(useUiStore.getState().buildOverlayOpenRequest).toBe(0)
-    act(() => {
-      rows()[0]!.click()
-    })
+    render()
     expect(useUiStore.getState().buildOverlayOpenRequest).toBe(1)
-    // Opening the overlay is not a submit: no `Command` is selected or sent, and the console is
-    // never touched either (`01-architecture.md` §4.4 — this is not `openConfirmFor`).
+    // Still not a submit and still not the console — only the trigger changed (`01-architecture.md`
+    // §4.4 — this is not `openConfirmFor`).
     expect(submit).not.toHaveBeenCalled()
     expect(useConsoleStore.getState().open).toBe(false)
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()
@@ -443,22 +451,28 @@ describe('<EventCardOptionsRow> via <CommandsArea> — M5: the technology handof
 
     render()
 
-    // Same button, same label — `free` is not a branch (this file's own DEFS, and
+    // Same hint, same auto-open — `free` is not a branch (this file's own DEFS, and
     // `eventCardPlay.test.ts`'s pure-logic pin of the same claim).
-    expect(rows()).toHaveLength(1)
-    expect(rows()[0]!.textContent).toBe('Buy a technology…')
+    expect(rows()).toHaveLength(0)
+    expect(hint()?.textContent).toBe(HINT_OVERLAY_TECHNOLOGY)
+    expect(useUiStore.getState().buildOverlayOpenRequest).toBe(1)
   })
 
-  it('the overlay-open request never fires merely by selecting the card — only pressing the button', () => {
+  it('re-rendering with the SAME card still selected does not bump the request a second time', () => {
+    // The steady-state half of the no-loop property: an unrelated re-render (a fresh `legal`
+    // array reference, same content) must not re-trigger the effect, which is what would let a
+    // player who closed the overlay find it sprung back open on the next server frame.
     const { session } = recordingSession()
     setLiveSession(session)
     seed([TECHNOLOGICAL_ADVANCE], [play([TECHNOLOGICAL_ADVANCE])], TECHNOLOGICAL_ADVANCE)
 
     render()
+    expect(useUiStore.getState().buildOverlayOpenRequest).toBe(1)
 
-    // Selection alone rendered the button (asserted above); it must not itself have posted a
-    // request — the trigger is the CLICK, not the classification.
-    expect(useUiStore.getState().buildOverlayOpenRequest).toBe(0)
+    act(() => {
+      useLiveStore.getState().setLegal([play([TECHNOLOGICAL_ADVANCE])], 2, 'p1')
+    })
+    expect(useUiStore.getState().buildOverlayOpenRequest).toBe(1)
   })
 })
 
@@ -491,36 +505,117 @@ describe('<EventCardOptionsRow> via <CommandsArea> — the granted-unit staging 
   })
 })
 
-// ── [Iteration 11, M6b] the buildings/modules handoff ───────────────────────────────────────────
-// APPEND-ONLY section — nothing above this line is touched.
+// ── [Iteration 11, M6b — CORRECTED Iteration 12, M12] the buildings/modules handoff ────────────
+// APPEND-ONLY section — nothing above this line is touched. Same rewrite as the technology
+// handoff's own section above, for its exact sibling target.
 
-describe('<EventCardOptionsRow> via <CommandsArea> — M6b: the buildings/modules handoff', () => {
-  it('a handoff card shows exactly ONE button, labelled by the plan\'s own hint', () => {
+describe('<EventCardOptionsRow> via <CommandsArea> — M12: the buildings/modules handoff opens itself', () => {
+  it('a handoff card shows NO button — only the plan\'s own hint line', () => {
     const { session } = recordingSession()
     setLiveSession(session)
     seed([BASE_CONSTRUCTION], [play([BASE_CONSTRUCTION])], BASE_CONSTRUCTION)
 
     render()
 
-    expect(rows()).toHaveLength(1)
-    expect(rows()[0]!.textContent).toBe('Buy a building or module…')
-    expect(hint()).toBeNull()
+    // OLD contract (pre-M12): `rows()` had length 1, the "Buy a building or module…" button.
+    expect(rows()).toHaveLength(0)
+    expect(hint()?.textContent).toBe(HINT_OVERLAY_UPGRADES)
   })
 
-  it('pressing the button bumps uiStore.buildOverlayOpenRequest — never a submit — the SAME bridge overlayTechnology uses', async () => {
+  it('selecting the card alone bumps uiStore.buildOverlayOpenRequest — never a submit — the SAME bridge overlayTechnology uses', () => {
     const { session, submit } = recordingSession()
     setLiveSession(session)
     seed([BASE_CONSTRUCTION], [play([BASE_CONSTRUCTION])], BASE_CONSTRUCTION)
 
-    render()
-
+    // OLD contract: `buildOverlayOpenRequest` stayed 0 until a button CLICK.
     expect(useUiStore.getState().buildOverlayOpenRequest).toBe(0)
-    act(() => {
-      rows()[0]!.click()
-    })
+    render()
     expect(useUiStore.getState().buildOverlayOpenRequest).toBe(1)
     expect(submit).not.toHaveBeenCalled()
     expect(useConsoleStore.getState().open).toBe(false)
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+})
+
+// ── [Iteration 12, M12] the auto-open effect's own edge cases ──────────────────────────────────
+// APPEND-ONLY section — nothing above this line is touched. The two describe blocks just above
+// pin ONE selection each; this section pins the properties the milestone's own brief calls out by
+// name: no open/close loop on cancel, switching between the two purchase targets still reopens,
+// and ordinary (non-event-card) purchases are completely unaffected by any of this.
+
+describe('<EventCardOptionsRow> — M12 hazards: no open/close loop, and ordinary purchases untouched', () => {
+  it('switching from one purchase handoff to a DIFFERENT one reopens, even though the target kind is the same', () => {
+    // Technological Advance (`overlayTechnology`) then Base Construction (`overlayUpgrades`) is
+    // already a target CHANGE and reopens trivially; the harder case is switching between two
+    // designs that hand off to the SAME target — `isPurchaseHandoff` alone never flips, so the
+    // effect must be keyed on `selectedCardId` too (see `usePurchaseHandoffAutoOpen`'s own header).
+    const { session } = recordingSession()
+    setLiveSession(session)
+    const ANOTHER_ADVANCE = 37
+    DEFS[ANOTHER_ADVANCE] = def(ANOTHER_ADVANCE, 'A Second Technological Advance', [
+      { kind: 'GrantsTechnology', free: false },
+    ])
+    UI[ANOTHER_ADVANCE] = cardId(uiEventCardId(ANOTHER_ADVANCE))
+    seed(
+      [TECHNOLOGICAL_ADVANCE, ANOTHER_ADVANCE],
+      [play([TECHNOLOGICAL_ADVANCE]), play([ANOTHER_ADVANCE])],
+      TECHNOLOGICAL_ADVANCE,
+    )
+
+    render()
+    expect(useUiStore.getState().buildOverlayOpenRequest).toBe(1)
+
+    act(() => {
+      useEventCardPlayStore.getState().select(UI[ANOTHER_ADVANCE]!)
+    })
+    expect(useUiStore.getState().buildOverlayOpenRequest).toBe(2)
+  })
+
+  it('deselecting then reselecting the SAME purchase card reopens it — the way back after a cancel', () => {
+    // This is the actual cancel path: the player has no Cancel row for a `handoff` plan (unlike
+    // `target`/`branch`), so the way back to a dismissed overlay is deselecting the card in the
+    // tray (the SAME escape `EventCardStaging.tsx`'s own no-op `onClose` relies on) and picking it
+    // again — never automatic, always a fresh player action.
+    const { session } = recordingSession()
+    setLiveSession(session)
+    seed([TECHNOLOGICAL_ADVANCE], [play([TECHNOLOGICAL_ADVANCE])], TECHNOLOGICAL_ADVANCE)
+
+    render()
+    expect(useUiStore.getState().buildOverlayOpenRequest).toBe(1)
+
+    act(() => {
+      useEventCardPlayStore.getState().clearSelection()
+    })
+    expect(useUiStore.getState().buildOverlayOpenRequest).toBe(1) // deselecting never itself opens anything
+
+    act(() => {
+      useEventCardPlayStore.getState().select(UI[TECHNOLOGICAL_ADVANCE]!)
+    })
+    expect(useUiStore.getState().buildOverlayOpenRequest).toBe(2)
+  })
+
+  it('ordinary purchases are unaffected: with no event card selected, nothing bumps the request and the bar does not mount', () => {
+    // The regression this milestone's brief calls for by name: a player who never touches the
+    // event-card tray (an ordinary manual "Build" purchase) must see NO change at all. `visible`
+    // being false means `EventCardOptionsRow` — and this milestone's whole effect — never mounts.
+    const { session, submit } = recordingSession()
+    setLiveSession(session)
+    seed([TECHNOLOGICAL_ADVANCE], [play([TECHNOLOGICAL_ADVANCE])], null) // nothing selected
+
+    render()
+
+    expect(container.querySelector('.live-commands')).toBeNull()
+    expect(useUiStore.getState().buildOverlayOpenRequest).toBe(0)
+    expect(submit).not.toHaveBeenCalled()
+
+    // ...and the manual bridge (`hud/bottom/BuildableUnits.tsx`'s own "Build" button) still uses
+    // the exact same `requestBuildOverlayOpen()` action this milestone's effect calls — proven end
+    // to end, with the real receiver, in `BuildOverlay.eventCardHandoff.test.tsx` and, for the
+    // full trigger→open→cancel→no-reopen loop with BOTH real components mounted together, in
+    // `BuildOverlay.eventCardPurchaseHandoffAutoOpen.test.tsx` (Iteration 12, M12).
+    act(() => {
+      useUiStore.getState().requestBuildOverlayOpen()
+    })
+    expect(useUiStore.getState().buildOverlayOpenRequest).toBe(1)
   })
 })
