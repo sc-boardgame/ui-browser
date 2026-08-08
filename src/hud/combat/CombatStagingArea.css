@@ -55,6 +55,27 @@
  *  - Tiles are `hud/common/staging/StagingTile.tsx`, which brings its own `hud-staging-tile*`
  *    structural CSS; this file carries only the combat panel's own chrome (background, caption, the
  *    scrolling tile row) plus this panel's own layout modifiers on that shared component.
+ *
+ * [Live device defect follow-up — maintainer report, real phone: "the staging areas are too big"]
+ * Iteration 13's M9 proved the four DOM bands (this one included) fit within 100dvh at both phone
+ * reference viewports — a claim about FIT, never about PROPORTION. Re-measured for this report
+ * (`combatStagingScaling.test.ts` + `combatLayout.test.ts`'s existing pins): `--combat-staging-h`'s
+ * share of viewport height is 21% at 1280×720, 393×852 AND 852×393 alike — a pure-`vh` band's share
+ * cannot drift with viewport height by construction, and it MUST NOT be made to (H7: the battlefield
+ * camera in `combatSceneLayout.ts` is numerically solved against band 4's top edge, a fixed fraction
+ * of canvas height that is a direct function of all four band-height constants together, and
+ * `CombatViewport.test.tsx` — not this file's, not this milestone's — pins their four literal string
+ * values byte-for-byte for exactly that reason). The band was never the bug. The bug is
+ * `.hud-combat-staging__tile`/`.hud-combat-staging__tile-canvas` below: flat 60px literals, no
+ * `var(--ui-scale)` anywhere in this file before this fix, so a real StagingTile stayed pixel-for-
+ * pixel desktop-sized while `--ui-scale` shrinks everything else around it to as low as 0.5× on a
+ * phone — the same container/content split `hud/bottom/**`'s two-commit fix
+ * (`bottomBarScaling.test.ts`) just closed for the bottom bar, the third instance of this iteration's
+ * one recurring pattern; this is the fourth. Fixed below by scaling those two rules' non-border,
+ * non-font terms; see each rule's own comment for what stays unscaled and why. This does NOT and
+ * cannot change band 2's own height or the battlefield's share of the viewport — that lever is welded
+ * shut by H7, see above — it only stops the CONTENT inside a correctly-proportioned band from reading
+ * as oversized against a phone-scaled HUD around it.
  */
 
 .hud-combat-staging {
@@ -127,12 +148,28 @@
    growing to Build's 64px — band 2's height is frozen (`--combat-staging-h`, H7) and considerably
    shorter than the build staging modal (30vh, its own floating panel) or the Setup strip
    (auto-height), so this tile's total footprint is deliberately kept close to what shipped rather
-   than copied verbatim. */
+   than copied verbatim.
+ *
+ * [Live device defect follow-up — maintainer report: "the staging areas are too big"] `width`/`gap`/
+ * `padding` here and both `.hud-combat-staging__tile-canvas` dimensions below were flat px literals
+ * with no `var(--ui-scale)` term — the exact gap `bottomBarScaling.test.ts`'s two commits closed for
+ * `hud/bottom/**`, unclosed here. `--combat-staging-h` (the BAND) is frozen by H7 (see
+ * `combatLayout.ts`'s own note by `COMBAT_STAGING_H`: the camera fit in `combatSceneLayout.ts` is
+ * solved against band 4's top edge, a fixed fraction of canvas height that is a direct function of
+ * all four band-height constants, and `CombatViewport.test.tsx` pins their literal values — a file
+ * this fix does not own and does not touch) — so the BAND cannot shrink on a phone. Its proportion of
+ * viewport height is provably identical at 1280×720/393×852/852×393 (`combatStagingScaling.test.ts`),
+ * so the "too big" read is the fixed-px CONTENT sitting inside that correctly-proportioned band,
+ * never shrinking alongside the rest of the phone-scaled HUD (`--ui-scale` is 0.5 at 393×852, ≈0.546
+ * at 852×393) while every sibling surface's chrome does. `Npx * var(--ui-scale)` — a pure multiply,
+ * so this is exactly Npx at scale 1 (hazard H8) — never `dvh`, never a live-tracking value, so this
+ * carries none of hazard H6's mid-drag reprojection risk (the tile geometry has no bearing on the
+ * battlefield camera at all). The 1px border stays unscaled (03 §2.3's floor). */
 .hud-combat-staging__tile {
   flex: 0 0 auto;
-  width: 60px;
-  gap: 2px;
-  padding: 2px;
+  width: calc(60px * var(--ui-scale));
+  gap: calc(2px * var(--ui-scale));
+  padding: calc(2px * var(--ui-scale));
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: var(--radius-sm);
@@ -165,8 +202,14 @@
 }
 
 .hud-combat-staging__tile-canvas {
-  width: 60px;
-  height: 60px;
+  /* [Live device defect follow-up] Scaled with the tile box above — see that rule's comment. The
+     R3F `<Canvas>` inside (`StagingTile.tsx`) reads this box's actual measured client size (its own
+     `.hud-staging-tile__canvas` is `width: 100%`), so shrinking the CSS box is the whole fix here —
+     no TypeScript pixel constant is passed down (unlike the bottom bar's `<Card width>`/
+     `<FactionBadge size>` props, `ResourceSummaryPanel.tsx`'s and `FactionPanel.tsx`'s own follow-up
+     commits) for this component to also scale at the point of use. */
+  width: calc(60px * var(--ui-scale));
+  height: calc(60px * var(--ui-scale));
 }
 
 .hud-combat-staging__tile-label {
