@@ -25,24 +25,33 @@ which is a step in [`05`](./05-testing.md) §5 anyway.
 
 ---
 
-## Q2 — The Setup wheel-cycle has no touch spelling. Accept the gap?
+## Q2 — The Setup wheel-cycle has no touch spelling · **CLOSED**
 
-`handleSetupPlacementWheel` cycles a dragged Setup planet among the server's offered candidates on a
-wheel notch, *while a finger is already holding the drag*. Every spelling considered is bad:
+**Closed by maintainer ruling, and closed against this document's own prior recommendation** (which
+was to accept the gap and record it as a known limitation):
 
-| Option | Why it was not taken |
-|---|---|
-| Two-finger gesture during a one-finger drag | Fragile, undiscoverable, and fights M4's own precedence rule (no camera gesture during a drag). |
-| A tap-to-cycle affordance on the dragged ghost | A control that does not exist on desktop — violates the one rule. |
-| Cycle on each successive tap-without-drag | Changes what a tap means, only in Setup, only on touch. |
+> *"For the rotation of planets, add 2 small left right rotate buttons at the bottom left during
+> setup (one finger drags, one finger presses rotation button)."*
 
-**Default: leave it desktop-only and say so.** A Setup planet placed by touch takes the first offered
-candidate. Recorded as a new dated row in `ui-design/10-known-limitations.md` by M13, and as device
-step 20 in [`05`](./05-testing.md) §5 — an *observed* gap, not an undiscovered one.
+The ruling is better than the default it replaces, for a reason worth stating: this document's
+rejected option — *"a tap-to-cycle affordance on the dragged ghost"* — was rejected as "a control
+that does not exist on desktop." **The ruling removes that objection by construction:** the buttons
+render on desktop too, beside the still-working wheel, so they are a feature both platforms have
+rather than a mobile branch. The one-rule violation was in the *mobile-only* part, not in the button.
 
-**If the maintainer wants it closed**, the least-bad option is a small ⟲ affordance rendered
-**beside the drag ghost on both desktop and touch** — which makes it a desktop feature too and
-therefore no longer a violation. That is a scope addition, not a fix, and needs authorization.
+Built as **M14** ([`04`](./04-milestones.md) §2, spec in [`02`](./02-platform-foundations.md) §5.3).
+Two consequences propagated through the rest of the plan:
+
+1. **M2 gained a requirement**: every pointer session must filter by its own `pointerId`. Without
+   it, the second finger's `pointerup` on a button ends the planet drag —
+   `SetupStaging.tsx`'s bare `window.addEventListener('pointerup', onUp)` accepts any pointer today.
+   This is now M14's hard dependency and M2's *done when* §4.
+2. **`ui-design/10-known-limitations.md` gets no new row.** The gap M13 was going to record no
+   longer exists.
+
+**Still open, and it is the small one:** whether the buttons are also the right home for a *later*
+non-Setup rotation, if one is ever wanted. Nothing in M14 presumes so — the component is
+Setup-scoped and named for it.
 
 ---
 

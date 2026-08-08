@@ -2,7 +2,7 @@
 
 *Part of [Iteration 13](./README.md).*
 
-Thirteen milestones in four waves. Each has **owned files**, a **falsifiable "done when"**, and a
+Fourteen milestones in four waves. Each has **owned files**, a **falsifiable "done when"**, and a
 row in the **collision map** (§4) saying who it may run beside.
 
 ---
@@ -17,9 +17,9 @@ WAVE 0 — runs ALONE, owns every shared token
 WAVE 1 — INPUT (parallel)         WAVE 2 — FIT (parallel)             │
   M2  pointer sessions              M6  main-screen fit + map framing  │
   M3  touch-action sweep            M7  BottomBar overflow             │
-  M4  map gesture layer             M8  Build overlay  ← biggest       │
+  M4  map gesture layer (pinch)     M8  Build overlay  ← biggest       │
   M5  long-press-as-hover           M9  Combat viewport fit            │
-                                    M10 modals & panels                │
+  M14 Setup rotate buttons ← M2     M10 modals & panels                │
                                     M11 WebGL context budget           │
         └──────────────────────────────┴──────────────────────────────┘
                                     │
@@ -82,9 +82,15 @@ first, they are the reference implementation**, and do not change them.)
    test that dispatches `pointercancel` mid-drag and asserts `submitAndReport`/`reportUnitDropMiss`/
    `handleUnitEntityClick` were all uncalled.
 3. `onCancel` for `useDomDrag` does **not** call `onDrop(null)` — a cancel is not a miss.
-4. **Every pre-existing test for all eight systems passes unmodified.** This is the milestone's
+4. **Every event is filtered by the session's own `pointerId`; events from any other pointer are
+   ignored.** Today no system does this, so a second finger touching anything ends the drag — which
+   is precisely what M14's "one finger drags, one finger presses the rotate button" requires. This
+   requirement was **added by the maintainer's M14 ruling**; it is not in the original M2 scope.
+   Pinned by a test that dispatches a foreign-`pointerId` `pointerup` mid-drag and asserts the drag
+   is still active.
+5. **Every pre-existing test for all eight systems passes unmodified.** This is the milestone's
    central claim: it changes bookkeeping, nothing else.
-5. A disposer called twice is a no-op (idempotent), and calling it from inside `onCancel` does not
+6. A disposer called twice is a no-op (idempotent), and calling it from inside `onCancel` does not
    re-enter.
 
 ---
@@ -149,6 +155,38 @@ that authors a `:hover` rule (20 files, one mechanical rule each).
 4. The 20 `:hover` stylesheets resolve identically on a `hover: hover` device — pinned by grep, and
    by the desktop screenshot in M12.
 5. No component's own hover logic is rewritten; each passes the callbacks it already has.
+
+---
+
+### M14 — Setup planet rotate buttons · Wave 1 · **depends on M2**
+
+**Owns:** `src/hud/setup/SetupRotateButtons.tsx` + `.css` *(new)* + test, the mount line in
+`hud/HudOverlay.tsx`, and the `cycleSetupPlacement` extraction in `live/liveGestures.ts`.
+
+**Does:** [`02`](./02-platform-foundations.md) §5.3 — the maintainer's ruling
+(*"2 small left right rotate buttons at the bottom left during setup (one finger drags, one finger
+presses rotation button)"*). Closes Q2.
+
+**Done when:**
+1. `cycleSetupPlacement(-1 | 1)` exists in `liveGestures.ts` and is the **only** caller of
+   `cycleCandidateIndex`; `handleSetupPlacementWheel` routes through it.
+2. `handleSetupPlacementWheel` still returns `true` for the **entire duration** of a `'setupPlanet'`
+   drag, cycled or not — the shipped zoom-suppression behaviour is unchanged. Pinned by the existing
+   test, unmodified.
+3. Right button and `deltaY > 0` step the **same** direction; left and `deltaY < 0` likewise.
+4. The buttons render for the whole planet-placement step in live mode, `disabled` when no
+   `'setupPlanet'` drag is in flight, and mount nothing in mock mode.
+5. They sit clear of the LeftRail and the BottomBar at every reference viewport
+   (`left: calc(var(--rail-w) + var(--space-2)); bottom: var(--hud-safe-bottom)`) — a pure token
+   assertion, like M6's.
+6. They act on `onPointerDown`, stop propagation, and carry `touch-action: none`.
+7. **The load-bearing one:** with a `'setupPlanet'` drag held by pointer A, a `pointerdown` +
+   `pointerup` from pointer B on a rotate button cycles the candidate and **leaves the drag
+   active**. This is M2's `pointerId` filter observed end to end, and it is the assertion that
+   proves the feature works rather than merely renders.
+8. Releasing the drag afterwards submits the **cycled** candidate, not the originally hovered one —
+   i.e. `trackSetupPlacementPointer`'s same-grid-cell guard held across the intervening pointer
+   moves. Pinned by test.
 
 ---
 
@@ -301,9 +339,11 @@ as a rule rather than a preference.
 design tokens (Iteration 13)" section for `--ui-scale`, `--ui-font-scale`, `--safe-*`),
 `ui-design/04-map-viewport.md` §4.5 (the touch gestures beside the mouse ones),
 `ui-design/10-known-limitations.md` (**retire** the "no responsive/mobile layout" row and replace it
-with what is and is not true after this iteration — including the Setup wheel-cycle gap from
-[`02`](./02-platform-foundations.md) §5.3), `ui-element-hookup-guide.md` (one paragraph: a new drag
-source must route through `pointerSession.ts` and declare `touch-action`).
+with what is and is not true after this iteration — **and note that the Setup wheel-cycle gap the
+plan's first draft expected to record here does not exist**, because R-1's rotate buttons closed it),
+`ui-design/14-setup-phase.md` (the rotate buttons beside the wheel-cycle they join),
+`ui-element-hookup-guide.md` (one paragraph: a new drag source must route through
+`pointerSession.ts`, filter by `pointerId`, and declare `touch-action`).
 
 **Done when:** the "desktop-landscape only, target minimum ~1280×720" claim no longer appears
 anywhere as a current statement, and every deviation from this plan is recorded.
@@ -313,7 +353,8 @@ anywhere as a current statement, and every deviation from this plan is recorded.
 ## 3. Dependency graph
 
 ```
-M1 ──┬─→ M2 ──→ (M3 for the drag sources it touches)
+M1 ──┬─→ M2 ──┬─→ (M3 for the drag sources it touches)
+     │         └─→ M14   ← HARD: needs M2's pointerId filter to exist
      ├─→ M3
      ├─→ M4 ──(needs M3's touch-action on the canvas to be testable on device)
      ├─→ M5
@@ -325,30 +366,32 @@ M1 ──┬─→ M2 ──→ (M3 for the drag sources it touches)
      └────────────────────────→ M12 → M13
 ```
 
-Hard edges: **everything depends on M1.** M4 is *testable* without M3 but not *usable* without it —
-sequence M3 first if one agent takes both. M12 requires every other milestone.
+Hard edges: **everything depends on M1**, and **M14 depends on M2** (§4). M4 is *testable* without
+M3 but not *usable* without it — sequence M3 first if one agent takes both. M12 requires every other
+milestone.
 
 ---
 
 ## 4. Collision map
 
-| | M1 | M2 | M3 | M4 | M5 | M6 | M7 | M8 | M9 | M10 | M11 |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| **M1** | — | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| **M2** | ✗ | — | ⚠ | ⚠ | ✓ | ✓ | ✓ | ⚠ | ✓ | ✓ | ✓ |
-| **M3** | ✗ | ⚠ | — | ⚠ | ✓ | ✓ | ⚠ | ⚠ | ⚠ | ⚠ | ✓ |
-| **M4** | ✗ | ⚠ | ⚠ | — | ✓ | ⚠ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| **M5** | ✗ | ✓ | ✓ | ✓ | — | ✓ | ⚠ | ⚠ | ⚠ | ⚠ | ⚠ |
-| **M6** | ✗ | ✓ | ✓ | ⚠ | ✓ | — | ✓ | ⚠ | ✓ | ✓ | ✓ |
-| **M7** | ✗ | ✓ | ⚠ | ✓ | ⚠ | ✓ | — | ✓ | ✓ | ✓ | ✓ |
-| **M8** | ✗ | ⚠ | ⚠ | ✓ | ⚠ | ⚠ | ✓ | — | ✓ | ⚠ | ⚠ |
-| **M9** | ✗ | ✓ | ⚠ | ✓ | ⚠ | ✓ | ✓ | ✓ | — | ✓ | ✓ |
-| **M10** | ✗ | ✓ | ⚠ | ✓ | ⚠ | ✓ | ✓ | ⚠ | ✓ | — | ✓ |
-| **M11** | ✗ | ✓ | ✓ | ✓ | ⚠ | ✓ | ✓ | ⚠ | ✓ | ✓ | — |
+| | M1 | M2 | M3 | M4 | M5 | M6 | M7 | M8 | M9 | M10 | M11 | M14 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **M1** | — | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| **M2** | ✗ | — | ⚠ | ⚠ | ✓ | ✓ | ✓ | ⚠ | ✓ | ✓ | ✓ | ✗ |
+| **M3** | ✗ | ⚠ | — | ⚠ | ✓ | ✓ | ⚠ | ⚠ | ⚠ | ⚠ | ✓ | ✓ |
+| **M4** | ✗ | ⚠ | ⚠ | — | ✓ | ⚠ | ✓ | ✓ | ✓ | ✓ | ✓ | ⚠ |
+| **M5** | ✗ | ✓ | ✓ | ✓ | — | ✓ | ⚠ | ⚠ | ⚠ | ⚠ | ⚠ | ✓ |
+| **M6** | ✗ | ✓ | ✓ | ⚠ | ✓ | — | ✓ | ⚠ | ✓ | ✓ | ✓ | ✓ |
+| **M7** | ✗ | ✓ | ⚠ | ✓ | ⚠ | ✓ | — | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **M8** | ✗ | ⚠ | ⚠ | ✓ | ⚠ | ⚠ | ✓ | — | ✓ | ⚠ | ⚠ | ✓ |
+| **M9** | ✗ | ✓ | ⚠ | ✓ | ⚠ | ✓ | ✓ | ✓ | — | ✓ | ✓ | ✓ |
+| **M10** | ✗ | ✓ | ⚠ | ✓ | ⚠ | ✓ | ✓ | ⚠ | ✓ | — | ✓ | ✓ |
+| **M11** | ✗ | ✓ | ✓ | ✓ | ⚠ | ✓ | ✓ | ⚠ | ✓ | ✓ | — | ✓ |
+| **M14** | ✗ | ✗ | ✓ | ⚠ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — |
 
 ✓ safe in parallel · ⚠ shared file, coordinate · ✗ must not run in parallel
 
-**The three ⚠ pairs that actually matter:**
+**The four pairs that actually matter:**
 
 - **M3 × every fit milestone** — resolved by the ownership rule in M3's box: M3 owns `touch-action`
   on *existing* elements; the milestone that *creates* a scroll container owns that container's
@@ -361,6 +404,12 @@ sequence M3 first if one agent takes both. M12 requires every other milestone.
   lesson before merging: two milestones each appending their own import line for the same symbol
   produced no conflict and a duplicate-declaration parse error that broke 51 test files. **Check the
   import block by hand after any M2/M8 merge.**
+- **M2 → M14** is a hard **sequence**, not a coordination. M14's whole premise ("one finger drags,
+  one finger presses") is unreachable until M2's `pointerId` filter exists — build it after M2 has
+  merged, not beside it. **M4 × M14** is the softer pair: both touch the zoom-suppression contract
+  around a `'setupPlanet'` drag (M4 through `usePanZoom`'s new gesture layer, M14 through
+  `handleSetupPlacementWheel`'s return value), from different files. Whoever lands second re-reads
+  the other's suppression path.
 
 ---
 
@@ -380,6 +429,9 @@ sequence M3 first if one agent takes both. M12 requires every other milestone.
 | **H10** | Scaling `--bottom-h` moves **every** bar-aware modal at once via `--hud-safe-bottom` (`BUILDING_PLACEMENT`, `RESOURCE_BUILD_PLACEMENT`, `--modal-h`, `CommandsArea`). Intended — but four surfaces move for a change made in one. | M1 | Re-verify all four in M12, not just the bar. |
 | **H11** | A global `user-select: none` breaks the console panel's log/bug-report copy-paste — the app's one copy workflow. | M3 | M3 §3. |
 | **H12** | **False confidence.** jsdom has no `touch-action`, no pointer capture, no visual viewport, no Safari. A fully green suite says nothing about whether a drag works on a phone. | all | M12 is a milestone, not a checkbox. |
+| **H13** | **The second finger ends the drag.** No drag system filters by `pointerId`, so pointer B's `pointerup` on a rotate button is indistinguishable from pointer A's release. M14 renders correctly and does nothing useful. | M2 → M14 | M2 §4 (the filter), M14 §7 (the end-to-end assertion), device step 20a. |
+| **H14** | A rotate button placed inside a container that fades or goes `pointer-events: none` mid-drag — unpressable exactly when it is needed. This repo has shipped that defect twice already (`13-build-modal.md` §13.8.2 and the iteration-5 integration fix), both times from the other direction. | M14 | Own fixed-position element, not a child of `SetupStaging`. [`02`](./02-platform-foundations.md) §5.3. |
+| **H15** | Folding `cycleSetupPlacement`'s return value into `handleSetupPlacementWheel`'s: the wheel's `true` means "consumed for the whole drag" (zoom stays suppressed), the cycle's means "a step happened". Collapsing them silently re-enables map zoom mid-drag — a regression of a shipped fix, with no test failing. | M14 | M14 §2, pinned by the existing wheel test, unmodified. |
 
 ---
 

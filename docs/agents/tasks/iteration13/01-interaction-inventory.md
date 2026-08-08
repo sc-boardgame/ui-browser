@@ -55,7 +55,7 @@ Four layout tokens govern all of it (`src/index.css`), and all three of the sizi
 | 2.3 | **Rotate azimuth** — right-button drag | `pointerdown` with `e.button === 2` on `gl.domElement` → `ctrl.rotateBy(azimuthDelta(dx, …))` | ❌ No right button on touch. Needs two-finger twist → the same `rotateBy`. **M4.** |
 | 2.4 | **Reset view** — double right-click (both presses under `CLICK_TRAVEL_THRESHOLD_PX`, within `DOUBLE_RIGHT_CLICK_MS` = 400 ms) | same handler's `up` | ❌ Needs two-finger double-tap → the same `ctrl.resetView()`. **M4.** |
 | 2.5 | **Context-menu suppression** on the canvas | `contextmenu` → `preventDefault` | ⚠️ iOS Safari's long-press callout is a *separate* mechanism (`-webkit-touch-callout`). **M3.** |
-| 2.6 | **Wheel-rotates-a-dragged-Setup-planet** — wheel during a Setup planet drag cycles the offered candidate | `handleSetupPlacementWheel(e.deltaY)` intercepts before `zoomAt` | ❌ Same wheel dependency. This is the one gesture with **no obvious two-finger spelling**, because one finger is already holding the drag. See [`02`](./02-platform-foundations.md) §5.3 and Q2. |
+| 2.6 | **Wheel-rotates-a-dragged-Setup-planet** — wheel during a Setup planet drag cycles the offered candidate (a *selection* among the server's candidates, never a computed angle) | `handleSetupPlacementWheel(e.deltaY)` intercepts before `zoomAt` | ❌ as a wheel gesture. **Answered by maintainer ruling: two small left/right rotate buttons, bottom left, during Setup — one finger drags, the other presses.** Rendered on desktop too, so it is a feature rather than a mobile branch. **M14**; see [`02`](./02-platform-foundations.md) §5.3. |
 
 **The precedence contract that must survive M4.** Today: a `pointerdown` on a *token* calls
 `stopPropagation()`, so `GroundPlane`'s handler never sees it and no pan starts; a `pointerdown` on
@@ -89,7 +89,7 @@ eight share the same three touch defects.
 |---|---|---|---|
 | **D1** | **No `touch-action: none` on most drag sources.** Only six files set it: `CombatPanRail.css`, `EventCardStaging.css`, `staging/StagingTile.css`, `BuildOverlay.css`, `SetupStaging.css`, `ResourceModal.css`. Nothing on the map canvas, nothing on `BuildableUnits`, nothing on `CardHand`, nothing on the combat DOM slots. | The browser claims the gesture as a scroll/zoom. The drag either never starts or dies one frame in. | **M3** |
 | **D2** | **No `pointercancel` handling** anywhere except `CombatPanRail.tsx`. Every other system removes its listeners only in `pointerup`. | When the browser *does* claim the gesture (D1), or a phone call / notification interrupts, `pointerup` never fires: window listeners stay attached, `uiStore.drag` stays set, the token stays lifted, and **the app is wedged until reload**. This is the single highest-severity item in the iteration. | **M2** |
-| **D3** | **No pointer capture.** Every system listens on `window` instead of capturing the pointer on the source element. | Mostly survivable — `window` listeners do see moves outside the element — but on iOS a touch that crosses into a scrollable ancestor can be stolen mid-gesture. Capture also makes `pointercancel` delivery reliable. | **M2** |
+| **D3** | **No pointer capture, and no `pointerId` filtering.** Every system listens on `window` and accepts *any* `pointermove`/`pointerup`, whatever pointer produced it. | Two consequences. On iOS a touch crossing into a scrollable ancestor can be stolen mid-gesture. And — the one that blocks M14 — **a second finger touching anything ends the drag**, because its `pointerup` is indistinguishable from the drag's own. | **M2** |
 
 **These are one fix repeated eight times, not eight fixes.** M2 introduces one shared helper
 (`src/hud/common/dnd/pointerSession.ts`, new — pure listener bookkeeping, no React) that every
@@ -222,8 +222,9 @@ BuildableUnits ~200–350px (a Build button plus one 40px tile per buildable uni
 
 | Class | Count | Milestones |
 |---|---|---|
-| ❌ Impossible with a finger | 5 (wheel-zoom, right-drag-rotate, double-right-click reset, Setup wheel-cycle, 4 hover affordances) | M4, M5 |
+| ❌ Impossible with a finger | 5 (wheel-zoom, right-drag-rotate, double-right-click reset, Setup wheel-cycle, 4 hover affordances) | M4, M5, **M14** |
 | ⚠️ Fires but stuck-prone | all 8 drag systems + canvas pan + hover leaks | M2, M3, M5 |
+| ⚠️ Multi-touch unsafe | no drag system filters `pointermove`/`pointerup` by `pointerId`, so a **second finger anywhere ends the drag** — the blocker under M14's "one finger drags, one presses" | M2 |
 | 📐 Off-screen / clipped / truncated | LeftRail width, BottomBar (truncates content), Build overlay (arithmetically broken), Console panel, Resource modal, ConfirmModal, event-card tray, common play area, combat portrait, `ModelTile` min-width, map framing | M1, M6, M7, M8, M9, M10 |
 | ⚠️ Device-only risk | WebGL context count from per-tile mini-`<Canvas>`es | M11 |
 | ✅ Already correct | chooser popover, retreat picker, commands area, opponents' picker, FactionPicker, Setup/event staging placements, `dpr={[1,2]}`, LeftRail vertical scroll, every plain tap | — |

@@ -103,6 +103,25 @@ Per-system cancel semantics — the load-bearing part of M2, one test each:
 `CombatDragContext.test.tsx`'s existing `pointercancel` block is the reference — read it before
 writing these.
 
+**`pointerId` isolation — the M14 enabler**, one test per system:
+
+| Assertion |
+|---|
+| A `pointermove` carrying a **foreign** `pointerId` is ignored: no ground query, no highlight change, no ref write. |
+| A `pointerup` carrying a foreign `pointerId` **does not end the drag** — the session stays active and nothing is submitted. This is the exact defect that makes "one finger drags, one finger presses" impossible today. |
+| A `pointercancel` carrying a foreign `pointerId` does not cancel the session. |
+
+### 3.3b `SetupRotateButtons.test.tsx` — new, jsdom (M14)
+
+| Assertion | Why |
+|---|---|
+| `cycleSetupPlacement(+1)` and `handleSetupPlacementWheel(deltaY > 0)` produce the **same** `hoveredIndex`; `-1` matches `deltaY < 0`. | One walk, three callers — they can never disagree. |
+| `handleSetupPlacementWheel` still returns `true` for a `'setupPlanet'` drag with `hoveredIndex === null` and with a no-sibling candidate. | The shipped zoom-suppression semantics survive the extraction. **This is a pre-existing test that must pass unmodified.** |
+| Buttons render `disabled` when no `'setupPlanet'` drag is in flight, and render nothing at all in mock mode. | The gate. |
+| **End to end:** a `'setupPlanet'` drag begun by pointer A, then `pointerdown`/`pointerup` from pointer B on the right button → `hoveredIndex` advanced **and** the drag still active. | The feature, stated as one assertion. |
+| A subsequent `trackSetupPlacementPointer` within the same grid cell does **not** reset the cycled index. | The already-built same-cell guard, pinned from the button path rather than only the wheel path. |
+| The buttons' resolved `left`/`bottom` clear `--rail-w` and `--hud-safe-bottom` at all four reference viewports. | Pure token arithmetic, same shape as M6's. |
+
 ### 3.4 `touchAction.test.ts` — new, grep
 
 A hand-maintained table of drag-source selectors (the same "hand-maintained allowlist plus a drift
@@ -171,7 +190,10 @@ flow so a phone can reach a seat without typing a token.
 | 17 | Open the combat viewport | Five bands fit; no unit clips at the feet; bands 2/4/5 scroll. |
 | 18 | Drag a combat unit into a skirmish slot; drag a card into a card slot | Both submit. |
 | 19 | Open the console panel | Readable width; log scrolls; text is selectable/copyable. ← the H11 test |
-| 20 | Setup phase: drag a planet from the staging strip | Places. **Known gap:** the wheel-cycle candidate rotation is unavailable on touch ([`02`](./02-platform-foundations.md) §5.3). |
+| 20 | Setup phase: drag a planet from the staging strip | Places. |
+| 20a | **Hold the planet drag with one finger; tap the bottom-left ◀/▶ rotate buttons with the other** | The ghost cycles through the offered candidates, **the drag stays held**, and releasing submits the *cycled* candidate. ← the M14 headline, and the one step that proves M2's `pointerId` filter end to end |
+| 20b | Same, but tap ◀/▶ with no drag in flight | Buttons are visibly disabled and nothing happens. |
+| 20c | Pinch while holding a planet drag | Map does **not** zoom (M4's precedence rule + the shipped wheel suppression, one device each). |
 | 21 | Event-card tray with ≥ 5 cards | Wraps, then scrolls; every card reachable and tappable. |
 | 22 | Play through one full round to `GAME_OVER` on the phone alone | No console-panel fallback required, no wedged state, zero uncaught exceptions. |
 | 23 | Safe areas (notched iPhone, landscape both ways) | No control under the notch or the home indicator. |

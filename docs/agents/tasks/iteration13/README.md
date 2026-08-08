@@ -14,7 +14,22 @@ landed; every file path described as "new" does not exist yet.
 > The main screen needs to fit fully on the screen, make the main screens smaller therefore. We
 > generally want to avoid overflow and rather have things be smaller.
 
-Four commitments are read out of that, and every decision in this plan is resolved against them
+Two follow-up rulings, given after the first draft of this plan was read, are quoted here because
+one of them closes the plan's only open capability gap:
+
+> **R-1 (planet rotation).** *"For the rotation of planets, add 2 small left right rotate buttons at
+> the bottom left during setup (one finger drags, one finger presses rotation button)."*
+>
+> **R-2 (zoom).** *"Map zoom should work by pinching."*
+
+R-2 confirms what [`02`](./02-platform-foundations.md) §5.1 already proposed. **R-1 overrides this
+plan's own prior recommendation** — the draft had argued for accepting the Setup wheel-cycle as a
+permanent touch gap. It is now **M14**, and it also adds a requirement to M2 that the draft did not
+have (`pointerId` filtering — without it a second finger anywhere ends the drag). See
+[`06`](./06-open-questions.md) Q2 for the full account of why the ruling is better than the default
+it replaced.
+
+Four commitments are read out of the ask, and every decision in this plan is resolved against them
 rather than against precedent:
 
 1. **Works** — every interaction reachable with a mouse must be reachable with a finger. Chiefly:
@@ -34,7 +49,9 @@ a list of explicit **non-goals**:
 - ❌ Collapsing the LeftRail into a drawer / hamburger on narrow screens.
 - ❌ Turning the BottomBar into tabs, a carousel, or a bottom sheet.
 - ❌ Replacing the three-panel Build overlay with a single-panel stack.
-- ❌ Adding mobile-only buttons ("Zoom in", "Rotate", "Menu") that do not exist on desktop.
+- ❌ Adding **mobile-only** buttons ("Zoom in", "Rotate", "Menu") that do not exist on desktop. (The
+  Setup rotate buttons of R-1 are not this: they render on both, which is exactly what makes them
+  admissible — see [`06`](./06-open-questions.md) Q2.)
 - ❌ Hiding any panel, segment, or card at a breakpoint.
 - ❌ Larger tap targets "because 44px is the HIG minimum". Targets shrink with everything else; the
   goal is reachability, not comfort.
@@ -45,6 +62,8 @@ What it **does** allow, and what this plan is built out of:
 - ✅ Overflow that scrolls instead of clipping (the same content, reachable).
 - ✅ Touch gestures that map onto the **existing** mouse gestures (pinch → wheel-zoom, two-finger
   twist → right-drag-rotate, long-press → hover).
+- ✅ A new control that both platforms get (R-1's rotate buttons), where a gesture genuinely has no
+  touch spelling.
 - ✅ Platform plumbing with no visual consequence at all (`touch-action`, pointer capture,
   `pointercancel`, `dvh`, safe-area insets).
 
@@ -91,7 +110,7 @@ parallel after Wave 0:
 | [`01-interaction-inventory.md`](./01-interaction-inventory.md) | **The overview the ask starts with.** Every UI interaction in the app — the four screen areas, the map's camera gestures, all eight drag systems, every hover-only affordance, every click/popover — each with a verdict on touch and a pointer at the milestone that fixes it |
 | [`02-platform-foundations.md`](./02-platform-foundations.md) | **The input layer.** Viewport meta, `dvh`, safe-area insets, `touch-action` discipline, pointer capture + `pointercancel` (the single biggest cause of stuck drags), the pinch/twist gesture layer, long-press-as-hover, and the iOS-vs-Android differences that actually bite |
 | [`03-scaling-and-fit.md`](./03-scaling-and-fit.md) | **The layout layer.** The `--ui-scale` token and its TS mirror; the scale-aware retune of every layout token; the fit budget for the main screen at four reference viewports; the per-surface overflow policy; the Build overlay's three-panel arithmetic, which is the worst offender in the codebase |
-| [`04-milestones.md`](./04-milestones.md) | **Thirteen milestones in four waves.** Owned files, dependency graph, collision map, falsifiable *done when* per milestone, hazard table, doc-update list |
+| [`04-milestones.md`](./04-milestones.md) | **Fourteen milestones in four waves.** Owned files, dependency graph, collision map, falsifiable *done when* per milestone, hazard table, doc-update list |
 | [`05-testing.md`](./05-testing.md) | The test bar per milestone, the pure-function seams that make touch testable without a device, the jsdom limits, and the **manual device script** — the part no test can replace |
 | [`06-open-questions.md`](./06-open-questions.md) | Six questions. **None blocks implementation** — each has a stated default to build against today |
 
@@ -107,12 +126,16 @@ get this wrong and every drag on the list breaks the same way), then
 > **A phone gets the same UI, smaller. When smaller is not enough, it scrolls. It is never a
 > different UI.**
 
-Three things that are *not* violations of it, each load-bearing:
+Four things that are *not* violations of it, each load-bearing:
 
 1. **A new gesture that maps onto an existing one.** Pinch is the wheel. Two-finger twist is the
    right-drag. Double-tap is the double-right-click. Long-press is hover. These add no capability
    the desktop lacks and remove none — they are the same command with a touch spelling. A gesture
    with **no** desktop equivalent would be a violation.
+1a. **A new control that BOTH platforms get.** R-1's Setup rotate buttons exist because one gesture
+   (the wheel-cycle) genuinely has no touch spelling. They render on desktop as well, beside the
+   still-working wheel, so the UI stays one UI. **A control gated to touch would be a violation** —
+   that gating, not the button, was what the plan's earlier draft objected to.
 2. **A scroll container.** `overflow-x: auto` on the BottomBar shows the same segments in the same
    order; it does not restructure them. Clipping them (today's behaviour) is what loses content.
 3. **A floor lowered.** `--rail-w`'s `140px` minimum is not a design decision anybody made for

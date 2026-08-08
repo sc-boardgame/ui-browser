@@ -312,6 +312,7 @@ unchanged**, which is what makes this a fit fix rather than a restyle. Pinned by
 | **Event-card tray** | scaled `CARD_W_EVENT_TRAY`; `max-height` + `overflow-y: auto` on `.event-card-tray__stack` (§3). The `flex-wrap: wrap` + `max-width: 90vw` already there stay. |
 | **`ModelTile` / `ImageTile`** | the ~300px intrinsic min-width becomes `calc(300px * var(--ui-scale))`; the grid gets `overflow: auto`. |
 | **Console toggle** | 26×120px tab, vertically centred in the right gutter — already fine; scale it and re-derive its `top` against `100dvh` (§[`02`](./02-platform-foundations.md) 1.2). |
+| **Setup rotate buttons** *(new, M14)* | `left: calc(var(--rail-w) + var(--space-2)); bottom: var(--hud-safe-bottom)` — the same "anchor past the rail, above the bar" technique the common-play-area fix above uses. Both terms are M1-scaled, so the pair shrinks with everything else. Full spec: [`02`](./02-platform-foundations.md) §5.3. |
 | **`FactionPicker`** | **no change.** Already `flex: 1 1 0` with `cqw` text clamps — the most responsive surface in the repo. M12 verifies it and nothing else. |
 | **Chooser popover, retreat picker, commands area, opponents' picker, Setup/event staging** | **no change.** Already viewport-clamped ([`01`](./01-interaction-inventory.md) §6). Verify only. |
 

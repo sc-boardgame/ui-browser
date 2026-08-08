@@ -250,6 +250,9 @@ proof-of-faithful-extraction idiom (cf. iteration 11's M6a). That is M2's accept
 
 ### 5.1 The map gesture layer (M4)
 
+**Maintainer ruling:** *"Map zoom should work by pinching."* Confirmed as the zoom spelling — the
+table below was already the plan, and this settles it as decided rather than proposed.
+
 New: **`src/scene/controls/useTouchGestures.ts`** + a pure recognizer
 **`src/scene/lib/pinch.ts`** (pure math, unit-tested with no DOM — same discipline as
 `scene/lib/orbit.ts`, which this deliberately mirrors).
@@ -331,18 +334,104 @@ drag source or sits on one. The hook therefore **cancels its own timer on the fi
 beyond `CLICK_TRAVEL_THRESHOLD_PX`** — reusing the existing threshold constant rather than inventing
 a second one. A press that becomes a drag never fires a hover.
 
-### 5.3 The one gesture with no clean answer: Setup wheel-cycle
+### 5.3 Setup planet rotation — two buttons, bottom left (M14)
 
-`handleSetupPlacementWheel` cycles a dragged Setup planet among the server's offered candidates on
-wheel notch — while one finger is already holding the drag. A second finger is available in
-principle, but a two-finger gesture during a one-finger drag is fragile and, more importantly, has
-no discoverable spelling.
+**Maintainer ruling, and it closes Q2:**
 
-**Default for this iteration: leave it desktop-only, and say so honestly** — a Setup planet on touch
-places at the first offered candidate. Do not fabricate an alternative. This is Q2 in
-[`06`](./06-open-questions.md), the only genuine capability gap the iteration leaves open, and it is
-recorded as a new row in `ui-design/10-known-limitations.md` rather than left for a reader to
-discover.
+> *"For the rotation of planets, add 2 small left right rotate buttons at the bottom left during
+> setup (one finger drags, one finger presses rotation button)."*
+
+This resolves the one gesture the plan had no answer for. It is **not** a mobile-only affordance —
+the buttons render on desktop too, beside the wheel, which is what keeps it inside the one rule (a
+control that exists on both is a feature, not a mobile branch). The wheel is not removed.
+
+#### What "rotate" actually is
+
+`setupPlacementCycle.ts`'s own header is emphatic, and the buttons must inherit the same discipline:
+
+> *"'Rotate the planet' does not mean computing a new angle — it means walking to the NEXT candidate
+> that shares the hovered ghost's cell."*
+
+The server enumerates one `PlacePlanet` command per printed side the tile could present at an
+attachment; cycling **selects** among them. Nothing client-side ever computes a rotation. The
+buttons are a second caller of the existing walk, not a second implementation of it.
+
+#### The shared function
+
+`handleSetupPlacementWheel(deltaY)` currently inlines the step:
+
+```ts
+const next = cycleCandidateIndex(store.candidates, store.hoveredIndex, deltaY > 0 ? 1 : -1)
+```
+
+Extract **`cycleSetupPlacement(direction: -1 | 1): boolean`** in `live/liveGestures.ts`; the wheel
+handler and both buttons call it. One walk, three callers, which is the hookup guide §5.2 discipline
+("one function, so the two can never disagree") applied to an input, not a hit test.
+
+⚠️ **Do not fold the return values together.** `handleSetupPlacementWheel` returns `true` for the
+*entire duration* of a `'setupPlanet'` drag — deliberately, so `usePanZoom` suppresses map zoom even
+when nothing was cycled. `cycleSetupPlacement` returns whether a cycle actually happened. Collapsing
+the two would silently re-enable zoom mid-drag, which is a regression of a shipped fix.
+
+#### The half that is already built
+
+The hard part of this feature exists. `trackSetupPlacementPointer` already refuses to overwrite
+`hoveredIndex` when the nearest-target search lands in the **same grid cell** as the current
+selection — written for wheel jitter, and it covers the button case identically. Without it, the
+still-held drag finger's next `pointermove` would wipe the button's selection one frame later. Read
+that function's comment before building M14; it is why this milestone is small.
+
+#### Placement and gating
+
+| | |
+|---|---|
+| **Files** | `src/hud/setup/SetupRotateButtons.tsx` + `.css` *(new)*, mounted in `HudOverlay.tsx` beside `<SetupStaging/>` |
+| **Geometry** | `position: fixed; left: calc(var(--rail-w) + var(--space-2)); bottom: var(--hud-safe-bottom)` — bottom-left, clear of the LeftRail and the BottomBar, both of which are mounted during Setup. `z-index: var(--z-hud-pop)`. |
+| **Mounted** | for the whole planet-placement Setup step (live mode only — same `liveModeActive()` gate as every other Setup gesture; mock mode mounts nothing) |
+| **Enabled** | only while a `'setupPlanet'` drag is in flight. Otherwise rendered `disabled` + `aria-disabled`, **not** unmounted. |
+| **Direction** | left = `-1`, right = `+1`. `+1` must match the wheel's `deltaY > 0` step, so the two agree. |
+
+**Why disabled rather than unmounted:** a control that materialises under a finger *mid-gesture* is
+the same family of defect this repo has already shipped twice (a faded-but-still-hit-tested panel
+swallowing a release, `13-build-modal.md` §13.8.2 and the iteration-5 integration fix). Rendering
+them for the step also makes the affordance discoverable before the player picks a tile up.
+
+#### The multi-touch requirement — this is what makes or breaks it
+
+"One finger drags, one finger presses" means two live pointers with different `pointerId`s. Today
+that does not work, and the reason is one line:
+
+```ts
+// src/hud/setup/SetupStaging.tsx — the planet drag
+window.addEventListener('pointermove', onMove)
+window.addEventListener('pointerup', onUp)      // ← no pointerId filter
+```
+
+**A second finger's `pointerup` — anywhere, including on a rotate button — ends the planet drag.**
+
+So M14 has a hard dependency on M2, and **M2 gains a requirement it did not have**:
+`pointerSession.ts` must filter every event by the session's own `pointerId` and ignore the rest.
+That requirement now serves two purposes (multi-touch correctness and stray-pointer robustness) and
+is listed in M2's *done when*. `setPointerCapture` gives the same separation as a side effect, but
+the explicit filter is the guarantee — capture can legitimately fail.
+
+Four more constraints, each small and each capable of breaking the feature on its own:
+
+1. The buttons act on **`onPointerDown`**, not `onClick`. A multi-touch sequence may never synthesize
+   a click, and the player expects the step on press.
+2. `e.stopPropagation()` + `e.preventDefault()`, and `touch-action: none` on each button — the press
+   must not reach the canvas beneath or become a scroll.
+3. The buttons must **not** live inside any container that fades or sets `pointer-events: none`
+   during a drag. `SetupStaging.css` does not do this today (verified — only its mini-`<Canvas>` box
+   is `pointer-events: none`), and M14 must not introduce it.
+4. They must not capture the drag's pointer. A button captures its own `pointerId` or none.
+
+#### One consequence worth stating
+
+Once M4 lands, the wheel-suppression path is effectively desktop-only: M4's precedence rule already
+forbids a camera gesture (pinch included) from starting while a drag is active, so a pinch during a
+planet drag is ignored without `handleSetupPlacementWheel` being involved at all. Both suppressions
+stay; they simply cover different input devices.
 
 ---
 
