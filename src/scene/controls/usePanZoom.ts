@@ -27,6 +27,15 @@
  * camera.** A cancelled pan is not undone — the camera keeps wherever it got to. Rewinding would be
  * a visible jump, and the pan was never provisional in the first place: every `panGrab` along the
  * way was a real, committed camera move.
+ *
+ * ## [Iteration 13, M4] Handing off to the two-finger gesture layer
+ *
+ * The left-drag pan's `move` handler additionally bails while `isTwoFingerTouchActive()`
+ * (`useTouchGestures.ts`) is true — see that file's header ("Composing with the EXISTING
+ * one-finger pan") for why: without this, a second finger joining a pan would drive BOTH this
+ * pan AND the pinch/twist transform from the same finger movement at once. This is the ONE line
+ * this milestone adds here; the wheel listener, the right-drag listener, and the contextmenu
+ * suppression below are byte-identical to before M4.
  */
 import { useCallback, useEffect, useRef } from 'react'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
@@ -49,6 +58,9 @@ import {
   CLICK_TRAVEL_THRESHOLD_PX,
 } from '../sceneConstants'
 import type { Ground } from '../lib/ground'
+// [Iteration 13, M4] Own import line — see this file's header, "Handing off to the two-finger
+// gesture layer".
+import { isTwoFingerTouchActive } from './useTouchGestures'
 
 export function usePanZoom() {
   const ctrl = useCameraControl()
@@ -152,6 +164,9 @@ export function usePanZoom() {
 
       const move = (ev: PointerEvent) => {
         if (!grab.current) return
+        // [Iteration 13, M4] See this file's header. A second finger joining hands off to the
+        // pinch/twist/tap gesture instead of this pan continuing to apply alongside it.
+        if (isTwoFingerTouchActive()) return
         ctrl.panGrab(grab.current, ev.clientX, ev.clientY)
       }
       const up = () => {
