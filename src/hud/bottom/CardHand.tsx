@@ -34,6 +34,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CardId } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
 import { useUiStore } from '../../state/uiStore'
+import { useUiScale, scaledPx } from '../../state/uiScale'
 import { Card } from '../common/Card'
 import {
   DEFAULT_HAND_CONFIG,
@@ -51,6 +52,7 @@ function useHandConfig(): HandLayoutConfig {
   const [viewportWidth, setViewportWidth] = useState(() =>
     typeof window === 'undefined' ? 1280 : window.innerWidth,
   )
+  const uiScale = useUiScale()
 
   useEffect(() => {
     const onResize = () => setViewportWidth(window.innerWidth)
@@ -61,9 +63,12 @@ function useHandConfig(): HandLayoutConfig {
   return useMemo(
     () => ({
       ...DEFAULT_HAND_CONFIG,
+      /* Iteration 13, M7 (doc 03 §2.5): scale the hand card width at the point of use, leaving
+         the constant unchanged so its documentation value ("what it is at 1×") is preserved. */
+      cardWidth: scaledPx(DEFAULT_HAND_CONFIG.cardWidth, uiScale),
       maxFanWidthPx: handMaxFanWidthPx(viewportWidth),
     }),
-    [viewportWidth],
+    [viewportWidth, uiScale],
   )
 }
 

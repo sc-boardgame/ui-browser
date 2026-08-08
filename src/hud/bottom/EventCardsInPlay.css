@@ -3,6 +3,24 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
+  /* Iteration 13 fix-pass (doc 03 §3 does NOT apply here — read this before "fixing" it again):
+     §3 says "the flex spacer between the clusters becomes `flex: 0 1 auto` so it collapses before
+     any segment does." That sentence assumes a DEDICATED spacer element. There isn't one in this
+     bar — BottomBar.tsx's own header states the actual design: "`<EventCardsInPlay>` keeps the
+     growing flex-spacer role (`flex: 1 1 auto`); `<TechnologiesInPlay>` is fixed-width
+     (`flex: 0 0 auto`) so the two don't compete for space." This element IS the spacer AND a
+     content segment simultaneously.
+     An M7 pass literally applied §3 here (`flex: 1 1 auto` → `flex: 0 1 auto`), which killed the
+     bar's only `flex-grow: 1`. `.hud-bottom-bar` has no `justify-content`, so with nothing left to
+     grow, every segment bunches flex-start and the right cluster (CardHand + DrawDiscardPiles)
+     pulls away from the right edge — a visible desktop layout change (hazard H8) at every viewport,
+     not just narrow ones. Reverted.
+     §3's INTENT — "collapses before any segment does" — is already satisfied without touching
+     `flex-grow`: `flex: 1 1 auto` + `min-width: 0` (both already present) give this element
+     `flex-shrink: 1`, and every other bottom-bar segment is `flex-shrink: 0`. So this is already
+     the first (and only) thing that shrinks on narrow viewports, which combined with
+     `.hud-bottom-bar`'s `overflow-x: auto` is exactly §3's desired behavior. Do not change
+     `flex-grow` on this rule to satisfy §3 — it is already satisfied. */
   flex: 1 1 auto;
   min-width: 0;
 }

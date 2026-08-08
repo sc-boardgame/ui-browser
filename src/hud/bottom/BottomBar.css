@@ -3,14 +3,26 @@
   left: 0;
   bottom: 0;
   width: 100vw;
-  height: var(--bottom-h);
+  /* Iteration 13, M7 (doc 03 §3): additive safe-area inset — `0px` and byte-identical on
+     desktop/any non-notched device. Pushes the bar's content clear of a hardware notch on the
+     bottom edge without changing its own `--bottom-h` sizing token. */
+  height: calc(var(--bottom-h) + var(--safe-bottom));
   pointer-events: auto;
   display: flex;
   align-items: center;
   box-sizing: border-box;
   background: linear-gradient(0deg, var(--chrome-bg) 0%, rgba(11, 14, 20, 0.92) 100%);
   border-top: 1px solid rgba(58, 208, 176, 0.25);
-  overflow: hidden;
+  /* Iteration 13, M7 (doc 03 §3): horizontal scroll on overflow, never clip. `touch-action: pan-x`
+     so touch gestures can scroll this bar (owned by M7 as the creator of this scroll container,
+     per M3's boundary rule). `scrollbar-width: thin` for mobile legibility. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  flex-wrap: nowrap;
+  touch-action: pan-x;
+  scrollbar-width: thin;
+  /* Iteration 13, M7 (doc 02 §1.3): same additive pattern as TopBar/LeftRail. */
+  padding-bottom: var(--safe-bottom);
 }
 
 .hud-bottom-bar__left-cluster {
