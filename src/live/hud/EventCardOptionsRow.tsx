@@ -70,11 +70,42 @@
  * (README D1/D2). So it falls through to the plain hint line below, same as any other
  * not-yet-wired target, and `eventCardPlay.ts` gives it hint text that says so
  * (`HINT_GRANTED_UNIT_STAGING`) rather than the old "use the console for now" line.
+ *
+ * ── [Iteration 12, M1] The `branch` and `target` plans ───────────────────────────────────────────
+ * Two more branches, and the governing rule is the one this whole iteration derives from: *the
+ * button area is for actions with no board referent; anything that names a thing on the board is
+ * chosen by pointing at that thing.* So this component grows NO list of board things. What it
+ * renders for the two new plans is exactly the three surfaces the button area keeps
+ * (`02-architecture.md` §5):
+ *
+ *  - **`target`** → the plan's `abstentions` (Rich Vein's *"don't un-deplete anything"*, The End
+ *    Draws Near's *"take 1 conquest point"* — real offered options that have no board referent by
+ *    definition), plus one line saying what to point at, plus **Cancel**. The targets themselves are
+ *    on the map; enumerating them here too would be hazard H2 — two surfaces for one `legal` fact,
+ *    which is the exact defect iteration 11 shipped.
+ *  - **`branch`** → one row per branch (R-D: *"first choose via buttonarea what you want to do, then
+ *    execute corresponding ui interaction"*). A branch is the choice between two KINDS of action and
+ *    has no board referent either, which is why it is legitimately a button row. **Pressing one
+ *    submits nothing** — it records the branch and, critically, the `ResolutionModel` it came from
+ *    (hazard H10) — and the board takes over.
+ *
+ * **Cancel is not optional.** `eventCardTrayToggleVisible` returns `false` once a card is selected,
+ * so once the tray auto-hides there is no other way back to the card row (`02-architecture.md`
+ * §4.1). It clears the tray selection, which un-hides the tray and clears the composition through
+ * `EventCardTray.tsx`'s existing effects — one store write, no second lifetime to maintain.
+ *
+ * Neither new branch marks a surface root with `data-event-card-surface`: both render INSIDE
+ * `CommandsArea`'s `.live-commands` bar, which already carries it (`CommandsArea.tsx:223`), and
+ * `isEventCardSelectionSurface` walks ancestors with `closest()`. `EventCardOptionsRow.gesture
+ * .test.tsx` proves that with a real `pointerdown` + `click` rather than trusting the reading (H1).
  */
 import { useConsoleStore } from '../../console/consoleStore'
 import { useUiStore } from '../../state/uiStore'
 import { submitEventCardOption } from '../liveGestures'
 import type { EventCardPlayPlan } from '../eventCardPlay'
+import { HINT_TARGET_BY_KIND, LABEL_CANCEL_TARGETING } from '../eventCardPlay'
+import { useEventCardPlayStore } from './eventCardPlayStore'
+import { useEventCardComposeStore } from './eventCardComposeStore'
 import './EventCardOptionsRow.css'
 
 /** The console escape hatch for an unsupported card. Opens the panel on whatever it was last
@@ -106,6 +137,27 @@ function openTechnologyOverlay(): void {
   useUiStore.getState().requestBuildOverlayOpen()
 }
 
+/** [Iteration 12, M1] The way back — see `LABEL_CANCEL_TARGETING`'s own header. Clearing the tray
+ *  selection is the WHOLE action: `EventCardTray.tsx`'s existing effects turn that one store write
+ *  into "the tray reappears and the composition is dropped", so there is no second lifetime here
+ *  that could fall out of step with the tray's. */
+function cancelTargeting(): void {
+  useEventCardPlayStore.getState().clearSelection()
+  useEventCardComposeStore.getState().clear()
+}
+
+function CancelTargetingRow() {
+  return (
+    <button
+      type="button"
+      className="live-commands__row event-card-options__cancel"
+      onClick={cancelTargeting}
+    >
+      {LABEL_CANCEL_TARGETING}
+    </button>
+  )
+}
+
 export function EventCardOptionsRow({ plan }: { plan: EventCardPlayPlan }) {
   if (plan.kind === 'confirm') {
     return (
@@ -132,6 +184,49 @@ export function EventCardOptionsRow({ plan }: { plan: EventCardPlayPlan }) {
             {option.label}
           </button>
         ))}
+      </>
+    )
+  }
+
+  // [Iteration 12, M1] R-D's branch step. Pressing a row records the branch AND the
+  // `ResolutionModel` it represents — one call, because recording one without the other is exactly
+  // the H10 failure `toResolution` throws on — and SUBMITS NOTHING. The board takes over from here.
+  if (plan.kind === 'branch') {
+    return (
+      <>
+        {plan.options.map((option, i) => (
+          <button
+            key={`event-card-branch-${i}`}
+            type="button"
+            className="live-commands__row"
+            onClick={() => useEventCardComposeStore.getState().setBranch(option.kind, option.model)}
+          >
+            {option.label}
+          </button>
+        ))}
+        <CancelTargetingRow />
+      </>
+    )
+  }
+
+  // [Iteration 12, M1] The board is the input surface. Deliberately NO list of targets here — they
+  // are on the map, and a second list would be hazard H2. What stays is the honest remainder: the
+  // genuine no-referent options, one line saying what to point at, and the way back.
+  if (plan.kind === 'target') {
+    return (
+      <>
+        <div className="event-card-options__hint">{HINT_TARGET_BY_KIND[plan.targetKind]}</div>
+        {plan.abstentions.map((option, i) => (
+          <button
+            key={`event-card-abstention-${i}`}
+            type="button"
+            className="live-commands__row"
+            onClick={() => void submitEventCardOption(option.command)}
+          >
+            {option.label}
+          </button>
+        ))}
+        <CancelTargetingRow />
       </>
     )
   }

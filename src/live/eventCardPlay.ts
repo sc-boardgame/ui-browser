@@ -54,6 +54,26 @@
  *    After rulesEngine `cf028d6` the same card can be on offer under BOTH `@type`s at once and
  *    those are two different offers that must not merge (`resolutionEditor.ts:400-419`).
  *
+ * ── [Iteration 12, M1] The targeting layer (doc `.../iteration12/02-architecture.md` §1) ────────
+ * The maintainer's report on the shipped iteration-11 build: *"buttonarea is used too often for
+ * options… there is an event card that destroys all transports on a route — I don't want to select
+ * the route in the buttonarea, I want to click the route on the map!!"* The matrix that answers it
+ * found the complaint generalises: **all six bucket-B designs name something that is, or could be,
+ * on screen.** So this classifier grows two more shapes, `branch` and `target`, and one rule
+ * governs which surface an option gets:
+ *
+ *   *The button area is for actions with no board referent. Anything that names a thing on the
+ *   board is chosen by pointing at that thing.*
+ *
+ * It stays ONE entry point (`eventCardPlayPlan`), which is non-negotiable: the tray and the options
+ * row read the SAME plan, and that is what guarantees the tray can never enable a card the options
+ * row has nothing to show for. And it stays a function of the offered resolution's wire `@kind`
+ * alone — `eventCardTargets.ts` does that projection with no card name in it.
+ *
+ * **`WIRED_TARGET_KINDS` is the sequencing device** and it is empty in M1, so this milestone is a
+ * pure no-op on screen and every pre-existing case in `eventCardPlay.test.ts` passes UNMODIFIED.
+ * Read that constant's own header before adding to it.
+ *
  * No React, no store, no `await`, no I/O — see the colocated `eventCardPlay.test.ts`.
  */
 import {
@@ -73,7 +93,12 @@ import type {
   EventCardResolution,
   LabelCtx,
   ResolutionBearingCommand,
+  ResolutionModel,
 } from 'sc-console/core'
+// ── Iteration 12, M1 — the targeting layer's own import. APPEND-ONLY: the projection is pure and
+//    has no dependency of its own, so this line adds no transitive weight to the classifier.
+import { WIRED_TARGET_KINDS, projectResolutionTarget } from './eventCardTargets'
+import type { EventCardBoardTargetKind, EventCardTarget } from './eventCardTargets'
 
 /** The two resolution-bearing commands this iteration classifies (`DeclineEventCards`, the third
  *  in-scope type, is NOT here on purpose: it names no card, has no board target, and already has
@@ -99,13 +124,74 @@ export interface EventCardPlayOption {
   command: Command
 }
 
+/**
+ * [Iteration 12, M1] One R-D branch row — the choice between two *kinds* of action, which has no
+ * board referent and therefore belongs in the button area (README's "the one rule", exception 3).
+ *
+ * ⚠ **`model` is load-bearing, not informational.** It is the `ResolutionModel` this branch's
+ * bounds were read off, carried through to the eventual `toResolution(model, selection)` call,
+ * which **throws at runtime** on a kind mismatch with no type error to warn you (hazard H10,
+ * `07-implementation-seams.md` §3 step 4). A split-effect card returns TWO models; re-deriving
+ * "the model" at submit time is how the wrong one gets picked.
+ */
+export interface EventCardBranchOption {
+  /** The target kind pressing this row enters. */
+  kind: EventCardBoardTargetKind
+  /** From `branchLabel(model, ctx)` — never a hand-written string (`07` §4). */
+  label: string
+  /** ⚠ See this interface's header. */
+  model: ResolutionModel
+}
+
+/** [Iteration 12, M1] One pointable option: the board thing, and the offered command behind it. */
+export interface EventCardTargetOption {
+  target: EventCardTarget
+  /** An element of the input `legal`, by reference — the legality rule is unchanged. */
+  command: Command
+}
+
 export type EventCardPlayPlan =
   /** R4a — nothing to choose. One button: the offered command, labelled by `labelCommand`. */
   | { kind: 'confirm'; command: Command; label: string }
-  /** R4b — N complete answers. N buttons, each submitting its own offered command verbatim. */
+  /** R4b — N complete answers. N buttons, each submitting its own offered command verbatim.
+   *
+   *  **[Iteration 12, M1] `pick` NARROWS.** Once a target kind is in `WIRED_TARGET_KINDS`, the
+   *  designs whose candidates project to it return `target` instead. `pick` survives for plans
+   *  that are entirely abstentions, for the batch case in bucket A, and — while a kind is still
+   *  unwired — as the pre-iteration-12 fall-through. It is kept rather than deleted because
+   *  removing a fail-open shape to prove a point is how the next engine card breaks the UI. */
   | { kind: 'pick'; options: readonly EventCardPlayOption[] }
   /** R4c/R4d — hand off to a surface that already exists (M5/M6b/M7). */
   | { kind: 'handoff'; target: HandoffTarget; hint: string }
+  /**
+   * [Iteration 12, M1 shape / M8 derivation] R-D's branch step. Offered when one card's candidates
+   * project to MORE THAN ONE board target kind (ignoring abstentions). **Pressing a row submits
+   * nothing** — it records the branch and its model in `eventCardComposeStore` and hands the board
+   * the input.
+   */
+  | { kind: 'branch'; options: readonly EventCardBranchOption[] }
+  /**
+   * [Iteration 12, M1] The board is now the input surface (`02-architecture.md` §1.2).
+   *
+   * `targets` are the pointable options, each carrying the offered command by reference;
+   * `abstentions` are the genuine no-referent options that stay in the button area (Rich Vein's
+   * *"don't un-deplete anything"*, The End Draws Near's *"take 1 conquest point"*).
+   *
+   * `compose` is the multi-step marker: `null` means one click submits the carried command
+   * verbatim. Non-null means the player accumulates between `min` and `max` targets and a Confirm
+   * row submits one composed command (M4/M8/M9/M10). Its bounds come from the `ResolutionModel`
+   * (`model.max` / `model.optional` / `model.count`) and **never** from `candidates.length` —
+   * `depleteAreasChoices` offers a deliberately non-exhaustive sample (14 of 79 possible ≤2-subsets),
+   * so counting candidates would silently cap the player at what the server happened to list
+   * (hazard H6, corrected by `07-implementation-seams.md` §3 step 2).
+   */
+  | {
+      kind: 'target'
+      targetKind: EventCardBoardTargetKind
+      targets: readonly EventCardTargetOption[]
+      abstentions: readonly EventCardPlayOption[]
+      compose: { min: number; max: number } | null
+    }
   /** Honest degradation. Says so plainly; the card stays visible and the console stays reachable. */
   | { kind: 'unsupported'; reason: string }
 
@@ -163,6 +249,35 @@ export const HINT_GRANTED_UNIT_STAGING = 'Drag the granted unit onto the map fro
  *  Construction / Brilliant Engineering. `HINT_OVERLAY_TECHNOLOGY`'s exact sibling. */
 export const HINT_OVERLAY_UPGRADES = 'Buy a building or module…'
 
+/**
+ * [Iteration 12, M1] The one line the button area shows while the BOARD is the input surface —
+ * per target kind, so the sentence names the actual gesture. Not command text (which always comes
+ * from `labelCommand`/`describeResolution`) but UI chrome, the same class of string as
+ * {@link HINT_GRANTED_UNIT_STAGING}, and exported for the same reason: the row and its tests read
+ * the SAME text.
+ *
+ * A `Record` keyed by the target kind rather than a `switch`, so adding a target kind to
+ * `EventCardTarget` fails to compile until this table has a row for it — the sentence can never
+ * silently go missing for a newly-wired kind.
+ */
+export const HINT_TARGET_BY_KIND: Readonly<Record<EventCardBoardTargetKind, string>> = {
+  area: 'Pick one of the highlighted areas on the map.',
+  route: 'Pick one of the highlighted routes on the map.',
+  routeEnd: 'Pick one of the highlighted route ends on the map.',
+  inPlayCard: 'Pick one of the event cards shown above.',
+  unitsToArea: 'Drag the highlighted units onto a destination area.',
+  transportMoves: 'Drag a transport onto one of the highlighted routes.',
+}
+
+/**
+ * [Iteration 12, M1] The way back out of a targeting plan, and it is **mandatory**, not a courtesy:
+ * `eventCardTrayToggleVisible` answers `false` once a card is selected, so with the tray auto-hidden
+ * there is no other affordance that can restore it (`02-architecture.md` §4.1). Pressing it clears
+ * the tray selection, which un-hides the tray and clears the composition through the effects
+ * `EventCardTray.tsx` already owns.
+ */
+export const LABEL_CANCEL_TARGETING = 'Cancel — choose a different event card'
+
 /** `DepleteAreas` with more than one area, or an optional one. `LegalCommandGenerator
  *  .depleteAreasChoices` builds a DELIBERATELY NON-EXHAUSTIVE sample of the answer space (the
  *  empty set when optional, every single area, and exactly ONE `maxAreas`-sized combination — 14
@@ -215,23 +330,33 @@ function carriesResolution(cmd: Command, card: EventCardId, resolution: EventCar
   return false
 }
 
+/** One offered candidate, paired with the `legal` element that carries it (by reference). */
+interface OfferedCandidate {
+  candidate: EventCardResolution
+  command: Command
+}
+
 /**
- * Bucket B — one button per offered candidate, labelled by the candidate's OWN
- * `describeResolution` and carrying the offered command it came out of, verbatim.
+ * Every candidate the offered commands list for `card`, each paired with its carrier.
  *
  * Grouped by `cardsGroupKey` because `PlayEventCard.cards` is a BATCH (Versatile Strategy can
  * raise the per-turn execution limit above one, `Command.java:392-394`), so the same card can be
  * offered inside more than one batch and each batch is a separate offer with its own candidate
  * list. `candidateResolutionsFor` is called once per group, always with an explicit `type`.
+ *
+ * **[Iteration 12, M1] Extracted verbatim out of `pickOptions`** so the button list and the board
+ * targeting read the SAME enumeration in the same order. That is the hookup guide §5.2 property
+ * one level up from the map: the two surfaces cannot disagree about which candidates exist,
+ * because there is one function that says so. Nothing about the loop changed — which is why every
+ * pre-existing `eventCardPlay.test.ts` case passes unmodified.
  */
-function pickOptions(
+function offeredCandidates(
   legal: readonly Command[],
   offers: readonly Command[],
   card: EventCardId,
   type: EventCardPlayCommandType,
-  labelCtx: LabelCtx,
-): EventCardPlayOption[] {
-  const options: EventCardPlayOption[] = []
+): OfferedCandidate[] {
+  const out: OfferedCandidate[] = []
   const seenGroups = new Set<string>()
   for (const offer of offers) {
     const group = cardGroupOf(offer)
@@ -245,10 +370,73 @@ function pickOptions(
       // Unreachable: the candidate came out of this very group's commands. Skipped rather than
       // asserted so a plan can never contain an option with no `legal` element behind it.
       if (!command) continue
-      options.push({ label: describeResolution(candidate, labelCtx), command })
+      out.push({ candidate, command })
     }
   }
-  return options
+  return out
+}
+
+/**
+ * Bucket B — one button per offered candidate, labelled by the candidate's OWN
+ * `describeResolution` and carrying the offered command it came out of, verbatim.
+ */
+function pickOptions(candidates: readonly OfferedCandidate[], labelCtx: LabelCtx): EventCardPlayOption[] {
+  return candidates.map(({ candidate, command }) => ({
+    label: describeResolution(candidate, labelCtx),
+    command,
+  }))
+}
+
+/**
+ * [Iteration 12, M1] The board plan for a set of offered candidates — or `null`, meaning
+ * *"not from the board; fall through to the pre-iteration-12 behaviour"*.
+ *
+ * There are four distinct reasons this answers `null`, and each is a deliberate fail-safe rather
+ * than an oversight:
+ *
+ *  1. **an unrecognised wire `@kind`** — `projectResolutionTarget` returned `null`, i.e. this build
+ *     does not know what the candidate names. Degrades to `unsupported` + the console, never to a
+ *     confirm button (the polarity `needsResolution(undefined) === false` inverted once already);
+ *  2. **`{kind:'overlay'}`** — the two purchase variants compose in the Build overlay, a surface
+ *     that is already shipped and already has its `handoff`. Giving them a second one would be
+ *     hazard H2 (two surfaces for one `legal` fact), the exact defect iteration 11 shipped;
+ *  3. **zero or more than one board target kind** — zero means the plan is entirely abstentions,
+ *     which is a button list and stays `pick`; more than one is R-D's branch step, whose derivation
+ *     is **M8's** (this milestone lands the shape only, and `branchLabel` beside it);
+ *  4. **the kind is not in `WIRED_TARGET_KINDS`** — its map wiring has not landed yet. This is the
+ *     whole sequencing device: M1 ships that set EMPTY, so this function always answers `null`
+ *     today and M1 is a pure no-op on screen.
+ *
+ * `compose` is `null` here on purpose: this milestone routes only bucket B (`needsResolutionEditor`
+ * === `false`), where each candidate is already a complete answer, so one click submits the
+ * carried command verbatim. **The bucket-C/compose path is M4's** — a bucket-C card routed through
+ * here with `compose: null` would let one click submit a partial answer, so bucket C keeps its
+ * shipped `handoff`/`unsupported` behaviour until M4 derives real bounds off the `ResolutionModel`.
+ */
+function targetPlan(
+  candidates: readonly OfferedCandidate[],
+  labelCtx: LabelCtx,
+): EventCardPlayPlan | null {
+  const targets: EventCardTargetOption[] = []
+  const abstentions: EventCardPlayOption[] = []
+  const kinds = new Set<EventCardBoardTargetKind>()
+  for (const { candidate, command } of candidates) {
+    const projected = projectResolutionTarget(candidate)
+    if (projected === null) return null // (1) unknown `@kind`
+    for (const target of projected) {
+      if (target.kind === 'overlay') return null // (2) the Build overlay already owns this
+      if (target.kind === 'none') {
+        abstentions.push({ label: describeResolution(candidate, labelCtx), command })
+        continue
+      }
+      kinds.add(target.kind)
+      targets.push({ target, command })
+    }
+  }
+  if (kinds.size !== 1) return null // (3) all-abstentions ⇒ `pick`; >1 ⇒ M8's branch step
+  const targetKind = [...kinds][0]!
+  if (!WIRED_TARGET_KINDS.has(targetKind)) return null // (4) the sequencing device
+  return { kind: 'target', targetKind, targets, abstentions, compose: null }
 }
 
 /**
@@ -334,21 +522,52 @@ export function eventCardPlayPlan(input: EventCardPlayInput): EventCardPlayPlan 
   }
 
   // ── bucket B (R4b): every enumerated candidate is already a complete, labelable answer.
-  const options = pickOptions(legal, offers, card, type, labelCtx)
+  const candidates = offeredCandidates(legal, offers, card, type)
+  // [Iteration 12, M1] …and if the thing those answers NAME is on the board, and its wiring has
+  // shipped, the board is the surface instead of a button list. `null` ⇒ the pre-iteration-12
+  // behaviour below, byte for byte. `WIRED_TARGET_KINDS` is empty in M1, so it is always `null`.
+  const board = targetPlan(candidates, labelCtx)
+  if (board) return board
+  const options = pickOptions(candidates, labelCtx)
   if (options.length === 0) return { kind: 'unsupported', reason: REASON_NO_CANDIDATES }
   return { kind: 'pick', options }
 }
 
-/** Whether this plan gives the player something to press. `false` ⇒ the row shows an honest line
- *  instead — never nothing. Exported so the tray and the row agree by construction. */
+/** Whether this plan gives the player something to press OR to point at. `false` ⇒ the row shows
+ *  an honest line instead — never nothing. Exported so the tray and the row agree by construction.
+ *
+ *  [Iteration 12, M1] A `target` plan is actionable even when its `abstentions` are empty: the
+ *  affordance is the board, not the button area. A `branch` plan is actionable because its rows
+ *  ARE buttons (they just submit nothing — they enter a targeting mode). */
 export function eventCardPlanIsActionable(plan: EventCardPlayPlan): boolean {
-  return plan.kind === 'confirm' || (plan.kind === 'pick' && plan.options.length > 0) || plan.kind === 'handoff'
+  return (
+    plan.kind === 'confirm' ||
+    (plan.kind === 'pick' && plan.options.length > 0) ||
+    plan.kind === 'handoff' ||
+    plan.kind === 'target' ||
+    (plan.kind === 'branch' && plan.options.length > 0)
+  )
+}
+
+/** Whether this plan puts the BOARD in play — the one bit `EventCardTray` needs in order to get
+ *  the cards out of the way (R2's contextual hide, `02-architecture.md` §4). Deliberately a
+ *  predicate over the plan rather than a field on it: the plan stays a description of the offer,
+ *  and the hide stays a policy the tray applies. */
+export function eventCardPlanWantsTheBoard(plan: EventCardPlayPlan): boolean {
+  return plan.kind === 'target' || plan.kind === 'branch'
 }
 
 /** Every `legal` element a plan would submit — the executable form of the legality rule, used by
- *  `eventCardPlay.test.ts`'s whole-taxonomy `toBe`-identity loop (05-testing.md §2.2). */
+ *  `eventCardPlay.test.ts`'s whole-taxonomy `toBe`-identity loop (05-testing.md §2.2).
+ *
+ *  [Iteration 12, M1] A `target` plan's commands are its targets' carriers plus its abstentions',
+ *  all still `legal` elements by reference. A `branch` plan contributes NONE — pressing a branch
+ *  row submits nothing at all, which is a property worth stating here rather than only in a test. */
 export function commandsInPlan(plan: EventCardPlayPlan): Command[] {
   if (plan.kind === 'confirm') return [plan.command]
   if (plan.kind === 'pick') return plan.options.map((o) => o.command)
+  if (plan.kind === 'target') {
+    return [...plan.targets.map((t) => t.command), ...plan.abstentions.map((o) => o.command)]
+  }
   return []
 }

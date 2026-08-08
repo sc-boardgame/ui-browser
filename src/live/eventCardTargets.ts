@@ -1,0 +1,222 @@
+/**
+ * eventCardTargets — the PURE "what does this offered resolution ask the player to point at?"
+ * projection (iteration 12, M1; doc `.../iteration12/02-architecture.md` §1.1).
+ *
+ * ── Why this is a switch over 13 wire variants and NOT a 38-row card table ────────────────────
+ * A per-card table of gestures would rot the first time the engine prints a new design, and it
+ * would be a client-side rulebook — the thing `docs/ui-element-hookup-guide.md` forbids outright.
+ * It does not need to be one: **a gesture is a function of the offered resolution's `@kind`, and
+ * nothing else.** `EventCardResolution` has exactly 13 variants
+ * (`ui-console/src/core/model/commands.ts:71-93`), each already carrying the ids of exactly the
+ * board things it names. So there is no card name anywhere in this file, and a new design built
+ * from an existing resolution kind becomes contextual for free.
+ *
+ * ── `null` is the fail-safe, and `[]` is NEVER returned ──────────────────────────────────────
+ * An unrecognised `@kind` returns **`null`**, meaning *"this build does not know what this names"*,
+ * which the classifier degrades to the existing `{kind:'unsupported'}` + console path. Returning
+ * `[]` instead would silently read as *"no targets ⇒ nothing to point at ⇒ show a confirm button"*
+ * — the same polarity inversion `needsResolution(undefined) === false` already caused once and that
+ * `eventCardPlay.ts` guards against by construction (see its header). This module mirrors that
+ * guard, and `eventCardTargets.test.ts` pins it with the same style of negative test.
+ *
+ * The invariant follows from that: **a non-`null` result is never empty.** An offered resolution
+ * that names nothing on the board is an ABSTENTION — a real option the player may take, with no
+ * board referent — and it projects to `[{kind:'none'}]`, i.e. a BUTTON, never to a missing target.
+ * That covers `UndepleteAreaChoice{area: null}` ("don't un-deplete anything"), `DepleteAreasChoice
+ * {areas: []}` ("deplete nothing", the `optional: true` case), `GainConquestPointChoice` ("take 1
+ * conquest point instead"), and — defensively, for shapes the engine does not currently emit — any
+ * list-valued variant that arrives empty.
+ *
+ * ── The three `kind` vocabularies (doc `07-implementation-seams.md` §1) ──────────────────────
+ * Three different `kind` strings describe the same concept and they never match each other: the
+ * WIRE `EventCardResolution['@kind']` (13 variants, what this file switches on), the CORE
+ * model/selection `kind` (12 — `sc-console/core`'s `ResolutionModel`/`ResolutionSelection`, what
+ * the composers speak), and this module's own {@link EventCardTarget}`['kind']` (8 — what the
+ * board understands). The 13 → 12 collapse is at the bottom of this switch: `GainConquestPointChoice`
+ * and `ExecuteAnotherEventCardChoice` are TWO wire variants but ONE model kind (`endDrawsNear`,
+ * distinguished by whether `executeCard` is `null`). **Do not collapse the two switches.**
+ *
+ * No React, no store, no `await`, no I/O — see the colocated `eventCardTargets.test.ts`.
+ */
+import { idKey } from 'sc-console/core'
+import type {
+  EventCardId,
+  EventCardResolution,
+  PlanetId,
+  RouteId,
+  TransportId,
+  UnitId,
+} from 'sc-console/core'
+
+/**
+ * One board thing an offered resolution names. Every member carries WIRE ids verbatim, exactly as
+ * the candidate printed them — nothing here is constructed, parsed or translated into a ui id.
+ * Translation to ui ids happens at the hit-test seam (`eventCardTargeting.ts`), through
+ * `ProjectionIndex`, never by string surgery (`07-implementation-seams.md` §2).
+ */
+export type EventCardTarget =
+  /** A planet area — `GainUnitsChoice`, `DepleteAreasChoice`, `UndepleteAreaChoice`. */
+  | { kind: 'area'; planet: PlanetId; areaIndex: number }
+  /** A transport route — `ChooseRouteChoice`, `GainTransportsChoice`. */
+  | { kind: 'route'; route: RouteId }
+  /** One END of a z-axis route — `SwapZAxisRouteEndpointsChoice` names two. */
+  | { kind: 'routeEnd'; route: RouteId; majorEnd: boolean }
+  /** An event card sitting in somebody's play area — `ChooseOpponentsEventCardChoice`,
+   *  `ExecuteAnotherEventCardChoice`. */
+  | { kind: 'inPlayCard'; card: EventCardId }
+  /** A set of unit tokens dragged to an area — `RelocateUnitsChoice`. */
+  | { kind: 'unitsToArea'; units: readonly UnitId[]; planet: PlanetId; areaIndex: number }
+  /** Transport tokens dragged route→route — `RelocateTransportsChoice`. */
+  | { kind: 'transportMoves'; moves: readonly { transport: TransportId; route: RouteId }[] }
+  /** Composed in the Build overlay, which is already shipped — the two purchase variants. */
+  | { kind: 'overlay' }
+  /** An ABSTENTION: a real, offered option with no board referent. Stays in the button area. */
+  | { kind: 'none' }
+
+/** The target kinds the BOARD can express — i.e. everything except the two that are not board
+ *  gestures at all (`'overlay'` hands off to a shipped surface, `'none'` is a button). */
+export type EventCardBoardTargetKind = Exclude<EventCardTarget['kind'], 'none' | 'overlay'>
+
+/**
+ * Target kinds whose board wiring is actually **SHIPPED** (`04-milestones.md` §1).
+ *
+ * This is iteration 12's load-bearing piece of process, not a convenience constant. A plan only
+ * becomes `{kind:'target'}` for a kind listed here; every other kind falls through to the
+ * pre-iteration-12 behaviour (`pick`, or `unsupported` with its existing reason string). The
+ * obvious decomposition — classify everything, then wire each kind — has a hole in the middle: the
+ * moment `eventCardPlay.ts` starts returning `{kind:'target'}` for a kind whose map wiring has not
+ * landed, those designs stop rendering buttons and the player can do **nothing at all** with them.
+ * A half-wired board is worse than the button list it replaces.
+ *
+ * **Each wiring milestone adds exactly ONE entry, in the same commit as the wiring it names** —
+ * never earlier, never in a batch:
+ *
+ *   M2 `'area'` · M3 `'route'` · M5 `'inPlayCard'` · M7 `'unitsToArea'` ·
+ *   M9/M10 `'transportMoves'` · M11 `'routeEnd'`
+ *
+ * M1 ships it **empty**, which is why M1 is a pure no-op on screen and why every pre-existing
+ * `eventCardPlay.test.ts` case passes unmodified — this repo's own proof-of-faithful-extraction
+ * idiom. It is also the single fact that decides BOTH classification and reachability, so a kind
+ * can never be "classified but unreachable" and the two can never drift (hazard H2: one `legal`
+ * fact, one surface — a kind is either board-wired **or** button-listed, never both).
+ */
+export const WIRED_TARGET_KINDS: ReadonlySet<EventCardTarget['kind']> = new Set<EventCardTarget['kind']>([
+  // (empty — M1. See this constant's header before adding a row.)
+])
+
+/** The single abstention array, shared so the common case allocates nothing. */
+const ABSTENTION: readonly EventCardTarget[] = [{ kind: 'none' }]
+
+/** `[{kind:'none'}]` when `targets` came out empty — the never-empty invariant in one place. */
+function orAbstention(targets: EventCardTarget[]): EventCardTarget[] {
+  return targets.length === 0 ? [...ABSTENTION] : targets
+}
+
+/**
+ * The board thing(s) one offered resolution names.
+ *
+ * **Total; never throws; unknown `@kind` ⇒ `null`** (see this file's header for why that is `null`
+ * and not `[]`). A non-`null` result is never empty.
+ *
+ * The table, which is this function's whole body:
+ *
+ * | `@kind` | Yields |
+ * |---|---|
+ * | `GainUnitsChoice` | one `area` |
+ * | `DepleteAreasChoice` | one `area` per `areas[]` entry — 0 entries ⇒ `none` |
+ * | `UndepleteAreaChoice` | one `area`, or `none` when `area === null` |
+ * | `ChooseRouteChoice` | one `route` |
+ * | `GainTransportsChoice` | one `route` per `routes[]` entry |
+ * | `RelocateTransportsChoice` | one `transportMoves` carrying the whole map |
+ * | `SwapZAxisRouteEndpointsChoice` | two `routeEnd`s, A then B (the pick ORDER is load-bearing) |
+ * | `RelocateUnitsChoice` | one `unitsToArea` carrying the whole unit list |
+ * | `ChooseOpponentsEventCardChoice` | one `inPlayCard` |
+ * | `ExecuteAnotherEventCardChoice` | one `inPlayCard` |
+ * | `GainConquestPointChoice` | `none` (the abstention branch of The End Draws Near) |
+ * | `PurchaseTechnologyChoice` | `overlay` |
+ * | `PurchaseBuildingOrModuleChoice` | `overlay` |
+ */
+export function projectResolutionTarget(res: EventCardResolution): EventCardTarget[] | null {
+  switch (res['@kind']) {
+    case 'GainUnitsChoice':
+      return [{ kind: 'area', planet: res.planet, areaIndex: res.areaIndex }]
+    case 'GainTransportsChoice':
+      return orAbstention(res.routes.map((route): EventCardTarget => ({ kind: 'route', route })))
+    case 'DepleteAreasChoice':
+      // 0 entries is the `optional: true` designs' real "deplete nothing" candidate — an
+      // abstention, i.e. a BUTTON, not a missing target.
+      return orAbstention(
+        res.areas.map((a): EventCardTarget => ({ kind: 'area', planet: a.planet, areaIndex: a.areaIndex })),
+      )
+    case 'UndepleteAreaChoice':
+      // `Optional<AreaResourceCardId>` → present-but-null on the wire when declined (Rich Vein's
+      // "don't un-deplete anything"), never omitted — the codec's documented convention.
+      return res.area === null
+        ? [...ABSTENTION]
+        : [{ kind: 'area', planet: res.area.planet, areaIndex: res.area.areaIndex }]
+    case 'RelocateTransportsChoice':
+      return res.moves.length === 0
+        ? [...ABSTENTION]
+        : [{ kind: 'transportMoves', moves: res.moves.map((m) => ({ transport: m.key, route: m.value })) }]
+    case 'ChooseRouteChoice':
+      return [{ kind: 'route', route: res.route }]
+    case 'SwapZAxisRouteEndpointsChoice':
+      // Two ends, A first: Navigation Error's pick is ORDERED (M11), so the array order is part of
+      // the answer and must not be sorted or de-duplicated downstream.
+      return [
+        { kind: 'routeEnd', route: res.routeA, majorEnd: res.routeAMajorEnd },
+        { kind: 'routeEnd', route: res.routeB, majorEnd: res.routeBMajorEnd },
+      ]
+    case 'RelocateUnitsChoice':
+      return res.units.length === 0
+        ? [...ABSTENTION]
+        : [{ kind: 'unitsToArea', units: res.units, planet: res.planet, areaIndex: res.areaIndex }]
+    case 'PurchaseBuildingOrModuleChoice':
+    case 'PurchaseTechnologyChoice':
+      return [{ kind: 'overlay' }]
+    case 'ChooseOpponentsEventCardChoice':
+      return [{ kind: 'inPlayCard', card: res.card }]
+    case 'GainConquestPointChoice':
+      // The End Draws Near's "take 1 conquest point instead" — the decision NOT to point.
+      return [...ABSTENTION]
+    case 'ExecuteAnotherEventCardChoice':
+      // …and its other branch, which DOES name a card. Two wire variants, one model kind
+      // (`endDrawsNear`) — see this file's header on the 13 → 12 collapse.
+      return [{ kind: 'inPlayCard', card: res.card }]
+    default:
+      // The fail-safe. An `@kind` this build has never heard of degrades to `unsupported` + the
+      // console, exactly as an unknown DESIGN already does — never to a silent "nothing to point
+      // at", which would render as a confirm button for a card that needs a target.
+      return null
+  }
+}
+
+/**
+ * A stable structural key for one target — the identity a composer's toggle compares on, and the
+ * de-duplication key a highlight set uses.
+ *
+ * Built on core's own {@link idKey} (which sorts object keys, so two structurally equal wire ids
+ * always produce the same string) rather than on `JSON.stringify`, for the same reason
+ * `carriesResolution` uses it in `eventCardPlay.ts`: two modules keying the same wire id two
+ * different ways is how they come to disagree about which candidate a click named.
+ */
+export function eventCardTargetKey(target: EventCardTarget): string {
+  switch (target.kind) {
+    case 'area':
+      return `area:${target.planet}#${target.areaIndex}`
+    case 'route':
+      return `route:${target.route}`
+    case 'routeEnd':
+      return `routeEnd:${target.route}#${target.majorEnd ? 'major' : 'minor'}`
+    case 'inPlayCard':
+      return `inPlayCard:${target.card}`
+    case 'unitsToArea':
+      return `unitsToArea:${target.planet}#${target.areaIndex}#${target.units.map(idKey).join(',')}`
+    case 'transportMoves':
+      return `transportMoves:${target.moves.map((m) => `${idKey(m.transport)}>${m.route}`).join(',')}`
+    case 'overlay':
+      return 'overlay'
+    case 'none':
+      return 'none'
+  }
+}

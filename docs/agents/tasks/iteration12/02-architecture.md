@@ -19,9 +19,13 @@ resolution kind becomes contextual for free.
 
 ### 1.1 `src/live/eventCardTargets.ts` — new, pure, no React, no store, no I/O
 
+*(As built, `EnginePlanetId` below is core's own `PlanetId` — there is no `EnginePlanetId` type in
+`sc-console/core`. The engine↔ui distinction is real but it lives in `planetIdMap`, not in a type
+name.)*
+
 ```ts
 export type EventCardTarget =
-  | { kind: 'area';        planet: EnginePlanetId; areaIndex: number }
+  | { kind: 'area';        planet: PlanetId; areaIndex: number }
   | { kind: 'route';       route: RouteId }
   | { kind: 'routeEnd';    route: RouteId; majorEnd: boolean }
   | { kind: 'inPlayCard';  card: EventCardId }
@@ -184,6 +188,21 @@ R2's ask: *"When clicking that event card I want the event cards to be hidden an
 view on the map."* That is one bit: when the selected card's plan is `kind:'target'` (or `'branch'`,
 since the branch resolves into a target), set the existing `trayHidden`.
 
+> **CORRECTION (M1, as built — code wins).** *"Set the existing `trayHidden`"* is **necessary but
+> not sufficient**, and shipping only that would have left the cards on screen for exactly the case
+> R2 is about. `eventCardTrayVisibility(phaseOpen, selectedCardId, trayHidden)` returns `'row'` —
+> row shown, `trayHidden` deliberately **ignored** — the moment a card is selected, and that rule is
+> correct on its own terms (a selected/enlarged card must stay visible regardless of a prior hide;
+> see that module's own header, point 1). So M1 does both: the effect writes `trayHidden` (the bit
+> stays true and observable, and it is what keeps the row hidden on the frame after the plan
+> resolves), **and** `EventCardTray.tsx` composes `showRow = visibility !== 'absent' && !wantsBoard`.
+> The composition is in the component rather than in `eventCardTrayVisibility.ts` because
+> `wantsBoard` is a fact about the live **plan**, not about the tray's own state, and that module is
+> deliberately pure policy over three tray inputs with a DOM-free test. The effect is edge-triggered
+> on `wantsBoard` and restores `trayHidden` to `false` on the way out, so Cancel — and a re-seed that
+> withdraws the offer — both return the row without stranding the player behind a toggle
+> `eventCardTrayToggleVisible` does not render while a card is selected.
+
 **Where the decision lives.** Not in the pure classifier (no side effects), not in the store (no
 policy). In `EventCardTray.tsx`'s effects, beside the reset-on-phase-reopen and drop-stale-selection
 effects it already owns. That keeps every `trayHidden` transition in one file, as that file's header
@@ -247,11 +266,26 @@ class of defect fixed in the last pass returns.
 | Module | May import | Must not |
 |---|---|---|
 | `src/live/eventCardTargets.ts` | `sc-console/core` types only | React, any store, any `hud/**` |
-| `src/live/eventCardTargeting.ts` | `sc-console/core`, `live/**` stores | `hud/**`, `scene/**` |
-| `src/live/hud/eventCardComposeStore.ts` | `engine/types` | `sc-console/core`, `hud/**` |
+| `src/live/eventCardTargeting.ts` | `sc-console/core`, `live/**` stores | React, `hud/**`, `scene/**` |
+| `src/live/hud/eventCardComposeStore.ts` | `sc-console/core` types, `live/**` | **React**, `hud/**` |
 | `src/live/hud/EventCardOptionsRow.tsx` | `sc-console/core`, `live/**`, `state/**` | `hud/**` |
 | `src/hud/event/**` | `live/**` hooks returning core-free shapes, `hud/**` | **`sc-console/core`, ever** |
 | `src/scene/map/**` | `live/liveGestures`, `live/liveReact` | `sc-console/core`, `hud/**` |
 
 `src/live/importBoundary.test.ts` enforces rows 4–6 mechanically. Rows 1–3 are conventions this
-plan adds; **add them to that test** rather than trusting review.
+plan adds; **add them to that test** rather than trusting review. **M1 did** — see that file's
+`[iteration 12, M1] the targeting layer stays as pure as its design claims` block.
+
+> **CORRECTION (M1, as built — code wins) to row 3.** The original row banned
+> `eventCardComposeStore.ts` from importing `sc-console/core` and allowed it `engine/types`
+> instead. **That is not implementable.** The store's whole reason to exist beyond `picked` is
+> hazard H10 — it holds the `ResolutionModel` that `toResolution` is later called with — and
+> `picked` holds `EventCardTarget`s whose fields are wire ids (`PlanetId`, `RouteId`, `UnitId`,
+> `TransportId`, `EventCardId`), all core types. Nor is there a boundary reason for the ban:
+> `src/live/hud/**` is inside `live/**`, where core imports are legal and where the row directly
+> above it (`EventCardOptionsRow.tsx`) already makes them. The rule that actually matters —
+> **`src/hud/**` never imports `sc-console/core`** — is the phase-wide one and is untouched, because
+> this file is not in `src/hud/**`. What *is* worth pinning for this module, and what the test now
+> pins, is that it imports **no React**: it is a store, not a hook. The same "no React" row is what
+> `eventCardTargeting.ts` needs too, for the sharper reason that a hook there would be unusable from
+> a `<mesh>` pointer handler — which is its entire job.
