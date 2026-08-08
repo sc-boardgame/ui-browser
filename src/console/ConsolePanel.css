@@ -105,6 +105,23 @@
   border-radius: var(--radius-md);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
   color: #d6e2e0;
+  /* [live device defect follow-up #2, maintainer ruling: "the 'header' of the console is just too
+     big"] At 852x393 the panel resolves to ~275px tall (70vh binds — see index.css). `.console-panel
+     __header` + `.console-panel__statusline` + `.console-tabbar` are ALL `flex: 0 0 auto` — they
+     never shrink — so on a short viewport they claim their full built height before `.console-
+     tabpanes` (the one `flex: 1 1 auto; min-height: 0` item) sees anything; if their sum ever
+     exceeded the panel height the tab pane would be squeezed to 0 (a flex item can shrink to 0 but
+     never negative) — an empty scroll box that LOOKS unscrollable because there is nothing to see,
+     even though `overflow: auto` is correctly set the whole way down (see `.console-tabpane`,
+     `.console-events__scroll`, `.dm-root`'s containing tabpane below). `--console-tabbar-h` (index.css)
+     is a shared `:root` token this file does NOT own (only `--console-panel-*` names are owned here —
+     see the task's file-ownership split), so it is SHADOWED to a smaller value for descendants of
+     this panel only, rather than edited at its `:root` declaration. `--console-tabbar-h`'s min-height
+     doesn't move the needle alone — the tab bar's rendered height is content-driven (button padding +
+     line-height), not the floor — so the button/row paddings below were tightened too. Every value
+     touched here is a DIMENSION (padding, line-height, box size); no font-size in the header/
+     statusline/tabbar changes — doc 03 §2.3's floor stands. */
+  --console-tabbar-h: 22px;
 }
 
 .console-panel__header {
@@ -112,7 +129,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-1) var(--space-2);
+  /* [live device defect follow-up #2] Vertical padding flattened from `var(--space-1)` (4px at
+     desktop scale, only ~2.2px at 852x393 — i.e. it was already shrinking on mobile, just not
+     enough) to a flat 2px: this row's height is dominated by the 18px close button below, not by
+     padding, so there is little to gain from a scaled term here and a flat value keeps the desktop
+     and mobile row heights equal and predictable. Horizontal padding stays `--space-2` (unaffected). */
+  padding: 2px var(--space-2);
   background: var(--chrome-bg-alt);
   border-bottom: 1px solid color-mix(in srgb, var(--faction-accent) 25%, transparent);
 }
@@ -124,8 +146,10 @@
 }
 
 .console-panel__close {
-  width: 20px;
-  height: 20px;
+  /* [live device defect follow-up #2] 20px -> 18px — a dimension, not the 16px glyph size, which is
+     unchanged (doc 03 §2.3 floor). Saves 2px off the header row, which this box's height dominates. */
+  width: 18px;
+  height: 18px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -150,8 +174,12 @@
    every tab, independent of which one is active (doc 03 follow-up). */
 .console-panel__statusline {
   flex: 0 0 auto;
-  padding: 2px var(--space-2);
+  /* [live device defect follow-up #2] Padding 2px -> 1px and an explicit tight `line-height` (was
+     the font stack's default "normal", ~1.2-1.3 for a monospace fallback chain) — both dimensions,
+     font-size unchanged (doc 03 §2.3 floor). */
+  padding: 1px var(--space-2);
   font-size: 12px;
+  line-height: 1;
   color: var(--console-accent, var(--faction-accent));
   white-space: pre;
   overflow-x: auto;
@@ -167,7 +195,11 @@
   flex: 0 0 auto;
   display: flex;
   gap: var(--space-1);
-  padding: var(--space-1) var(--space-2);
+  /* [live device defect follow-up #2] Vertical padding flattened to 2px — same reasoning as
+     `.console-panel__header` above: this row's rendered height is content-driven (the tab buttons'
+     own padding + line-height, below), so `--console-tabbar-h`'s `min-height` alone did not shrink
+     it; both had to move together. Horizontal padding stays `--space-2`. */
+  padding: 2px var(--space-2);
   min-height: var(--console-tabbar-h);
   box-sizing: border-box;
   /* [live device defect: "the console is not scrollable and not fully displayed"; maintainer
@@ -193,12 +225,19 @@
 .console-tabbar__tab {
   font-family: var(--console-font);
   font-size: 12px;
+  /* [live device defect follow-up #2] Tightened from the font stack's default "normal" so the
+     button's own content height stops driving `.console-tabbar` past its (now also lowered)
+     min-height — a dimension, not the font-size (unchanged, doc 03 §2.3 floor). */
+  line-height: 1;
   font-weight: 600;
   color: #9db3af;
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  padding: 3px 10px;
+  /* [live device defect follow-up #2] Vertical padding 3px -> 2px, paired with `line-height: 1`
+     above and `--console-tabbar-h`'s 22px shadow on `.console-panel`. Horizontal padding (the tap
+     target's width, and irrelevant to this defect) is unchanged. */
+  padding: 2px 10px;
   cursor: pointer;
 }
 
