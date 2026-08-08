@@ -18,6 +18,26 @@
  * INTENDED to rise visually past band 5's top edge into band 4 at rest (the canvas is full-bleed
  * behind every band, doc 02 §2, so nothing is actually clipped by doing this) — the same free space
  * `<Card>`'s `enlargeAnchor="preview"` top-bias then grows further into on enlarge.
+ *
+ * ## Iteration 13, M9 — investigated, deliberately NOT given a scroll container
+ *
+ * Doc 03 §3's overflow-policy table lists band 5 alongside bands 2/4 for "horizontal scroll per
+ * row." Investigated and found not applicable as written, for two independent reasons:
+ *
+ * 1. **It never clips.** `combatHandMaxFanWidthPx` (`combatHandConfig.ts`) already bounds each
+ *    cluster's pixel budget, and `handRestStep`/`handContainerWidth` (`hud/common/handLayout.ts`,
+ *    untouched) are built so a cluster's on-screen width can never exceed that budget regardless of
+ *    card count — more cards compress the overlap, they never grow the box. There is no overflow
+ *    for a scroll container to catch (`combatHandConfig.test.ts`'s M9 additions prove this
+ *    numerically, at the reference viewports).
+ * 2. **Adding `overflow-x: auto` here would silently break rule 1 above (the deliberate rise into
+ *    band 4).** Per the CSS Overflow spec, an axis left at `visible` while its sibling axis is
+ *    anything else computes to `auto` too — so `overflow-x: auto` on either this rule or
+ *    `.hud-combat-hands__cluster` below would make `overflow-y` behave as `auto` as well, clipping
+ *    the very rise this comment's own paragraph above documents as intended. Splitting the two
+ *    axes truly independently would need a wrapping second element, which — since the DOM structure
+ *    lives in `CombatHands.tsx`, not an M9-owned file — is outside this milestone's file ownership.
+ *    Flagged, not silently worked around; see the M9 task report.
  */
 .hud-combat-hands {
   position: relative;

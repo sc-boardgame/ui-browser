@@ -111,6 +111,13 @@
   gap: var(--space-2, 8px);
   overflow-x: auto;
   overflow-y: hidden;
+  /* Iteration 13, M9 (doc 04 §2 / doc 03 §3's overflow-policy table): a side holding many leftover
+     units already scrolled this row (the rule above, shipped since iteration 8) — this is the
+     touch counterpart, the same `CombatPanRail.css` establishes for band 3's own horizontal drag.
+     M9 owns this declaration per doc 04 §4's boundary note (the milestone that creates/finishes a
+     scroll container owns its own `touch-action`; M3 owns only pre-existing elements it didn't
+     already cover here). */
+  touch-action: pan-x;
 }
 
 /* This panel's own modifiers on the shared `StagingTile` — the tile's own structure

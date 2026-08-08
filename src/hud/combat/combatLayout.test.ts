@@ -150,6 +150,58 @@ describe('band heights sum to <=100vh with band 3 >= its floor', () => {
   })
 })
 
+describe('M9 (doc 04 §2 done-when #1): the four fixed bands + the 120px battlefield floor fit within 100dvh at 393×852 and at 852×393', () => {
+  // The two phone reference viewports (doc 03 §1's table), both orientations. `dvh` and `vh` resolve
+  // to the identical NUMBER for a given viewport height — `dvh` only differs from `vh` in how it
+  // TRACKS a live address-bar resize (hazard H6, doc 02 §1.2) — so this is the exact same
+  // relationship the degenerate-viewport case above already proves, evaluated at these two real
+  // reference heights instead of the round desktop numbers. Uses the SAME `fixedBandsHeightPx`/
+  // `battlefieldHeightPx` helpers as every other test in this file — no separate arithmetic to drift
+  // out of agreement with them.
+  //
+  // No `--ui-scale` term enters here: `combatLayout.ts`'s own header now records why
+  // `COMBAT_HEADER_H` (the only band with a fixed-px term at all) was investigated for scaling and
+  // found both unnecessary (this describe block is the proof) and blocked (a pin in a file outside
+  // M9's ownership) — see that file's comment for the full argument.
+
+  it('852 tall (phone PORTRAIT, 393×852): fixed bands + floor <= viewport height', () => {
+    expect(fixedBandsHeightPx(852) + COMBAT_BATTLEFIELD_MIN_H_PX).toBeLessThanOrEqual(852)
+  })
+
+  it('393 tall (phone LANDSCAPE, 852×393): fixed bands + floor <= viewport height', () => {
+    // Below doc 02 §7's own 600px "very short viewport" threshold, where the doc explicitly
+    // tolerates SOME overflow — this asserts the shipped bands clear the budget anyway, with real
+    // margin, not merely that the plan would forgive missing it.
+    expect(fixedBandsHeightPx(393) + COMBAT_BATTLEFIELD_MIN_H_PX).toBeLessThanOrEqual(393)
+  })
+
+  it('battlefield band still meets its own floor at both reference heights', () => {
+    expect(battlefieldHeightPx(852)).toBeGreaterThanOrEqual(COMBAT_BATTLEFIELD_MIN_H_PX)
+    expect(battlefieldHeightPx(393)).toBeGreaterThanOrEqual(COMBAT_BATTLEFIELD_MIN_H_PX)
+  })
+
+  it('the exact resolved numbers, pinned so a future band retune fails HERE first, not on a phone', () => {
+    // 852: header clamp(44,7vh,64) -> 59.64 (unclamped); staging 178.92; modules 85.2; hands 127.8.
+    expect(fixedBandsHeightPx(852)).toBeCloseTo(451.56, 5)
+    // 393: header clamp(44,7vh,64) -> 27.51 uncapped, floored to 44; staging 82.53; modules 39.3;
+    // hands 58.95.
+    expect(fixedBandsHeightPx(393)).toBeCloseTo(224.78, 5)
+  })
+})
+
+describe('M9 hazard H8: desktop >=1280x720 resolves identically to before this milestone', () => {
+  // M9 made no functional change to any band-height constant (see combatLayout.ts's own comment on
+  // COMBAT_HEADER_H) — these are regression pins recording that fact directly in THIS milestone's
+  // owned test file, alongside (not instead of) CombatViewport.test.tsx's own literal pin.
+  it('the fixed-bands total at 1280x720 is unchanged', () => {
+    expect(fixedBandsHeightPx(720)).toBeCloseTo(381.6, 5)
+  })
+
+  it('the fixed-bands total at 1920x1080 is unchanged', () => {
+    expect(fixedBandsHeightPx(1080)).toBeCloseTo(560.8, 5)
+  })
+})
+
 describe('combatBandVars()', () => {
   it('returns exactly doc 02 §6.1\'s corrected 7-token budget, each key matching its constant', () => {
     expect(combatBandVars()).toEqual({

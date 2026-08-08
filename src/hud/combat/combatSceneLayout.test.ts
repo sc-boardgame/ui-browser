@@ -1016,20 +1016,26 @@ describe('the framing fits the battlefield window (doc 02 §2, doc 03 §2.2/§6.
    *  back off further; the suite will say so. */
   const MIN_CLEARANCE = 0.02
 
-  const screenYof = (z: number, distance: number, height = 0): number =>
-    (1 - projectToNdc([0, height, z], 16 / 9, 0, distance).ndcY) / 2
+  // `aspect` defaults to the 16:9 this whole block was originally solved against — every call site
+  // below that omits it is therefore byte-identical to before M9. M9 threads a real `aspect`
+  // parameter through instead of hardcoding it, so the SAME fit can be evaluated at a portrait
+  // aspect too (see the "M9" block at the end of this describe) — `projectToNdc`'s `ndcY` has no
+  // `aspect` term at all (only `ndcX` does), so this parameter is expected to be provable as a
+  // no-op on every assertion below, not just passed through for form's sake.
+  const screenYof = (z: number, distance: number, height = 0, aspect = 16 / 9): number =>
+    (1 - projectToNdc([0, height, z], aspect, 0, distance).ndcY) / 2
 
   const cardHalfDepth = (CARD_W * CARD_ASPECT) / 2
   /** The topmost thing on screen at row 0: the taller of a standing unit and the far card edge. */
-  const topmostY = (n: number, d: number): number =>
+  const topmostY = (n: number, d: number, aspect = 16 / 9): number =>
     Math.min(
-      screenYof(rowZ(0, n), d, COMBAT_UNIT_HEIGHT_ALLOWANCE),
-      screenYof(rowZ(0, n) - cardHalfDepth, d),
+      screenYof(rowZ(0, n), d, COMBAT_UNIT_HEIGHT_ALLOWANCE, aspect),
+      screenYof(rowZ(0, n) - cardHalfDepth, d, 0, aspect),
     )
   /** The bottommost: the near row's card edge, which reaches further toward the camera than any
    *  unit footprint (CARD_W * CARD_ASPECT / 2 > UNIT_SLOT_HALF — asserted below). */
-  const bottommostY = (n: number, d: number): number =>
-    screenYof(rowZ(n - 1, n) + cardHalfDepth, d)
+  const bottommostY = (n: number, d: number, aspect = 16 / 9): number =>
+    screenYof(rowZ(n - 1, n) + cardHalfDepth, d, 0, aspect)
 
   it('COMBAT_UNIT_HEIGHT_ALLOWANCE really is the tallest model the catalog can produce', () => {
     // Pins the hand-held constant to reality without importing the catalog into the pure module.
@@ -1097,6 +1103,73 @@ describe('the framing fits the battlefield window (doc 02 §2, doc 03 §2.2/§6.
       expect(BACKDROP_SETBACK).toBeGreaterThan(cardHalfDepth)
       expect(wallBaseY).toBeLessThan(screenYof(rowZ(0, n) - cardHalfDepth, d))
     }
+  })
+
+  // -------------------------------------------------------------------------------------------
+  // Iteration 13, M9 (doc 04 §2's done-when #3): "at a portrait aspect (~0.46), no unit model
+  // clips at the feet — the exact defect iteration 8's one live smoke run found, at a different
+  // aspect... verify the ARITHMETIC is sane at portrait aspects; the visual confirmation belongs
+  // to M12 and is not [M9's] to claim."
+  //
+  // `combatSceneLayout.ts`'s "aspect handling" (M9's slice of file ownership) turns out to consist
+  // of exactly one thing: `visibleHalfWidth`'s `aspect` parameter, which only ever multiplies the
+  // X-axis (`combatGroundPoint`'s `ndcX` term). The vertical fit this whole describe block proves —
+  // the one the iteration-8 smoke run's feet-clip defect was actually about — has NO `aspect` term
+  // anywhere in its derivation (`projectToNdc`'s `ndcY` line, and `combatGroundPoint`'s matching
+  // `up`-axis term in the module itself, neither multiply by `aspect`). So the fit proven above at
+  // 16:9 is not merely "probably fine" at portrait — it is the SAME NUMBER, which is what the tests
+  // below assert directly rather than re-deriving the fit from scratch at a second aspect.
+  // -------------------------------------------------------------------------------------------
+
+  /** doc 03's own worked portrait example (393×852), the aspect the M9 done-when line names
+   *  "~0.46" for. */
+  const PORTRAIT_ASPECT = 393 / 852
+
+  /** The other M9 reference viewport, landscape phone (852×393) — checked too, since nothing in
+   *  the argument above is specific to portrait; a genuinely aspect-blind Y axis must hold at ANY
+   *  aspect, not just the one the done-when line happens to name. */
+  const LANDSCAPE_PHONE_ASPECT = 852 / 393
+
+  it('M9: topmostY/bottommostY at the portrait aspect are the IDENTICAL number to 16:9 — aspect enters the X axis only, never Y', () => {
+    for (let n = 1; n <= COMBAT_DESIGN_ROWS + 2; n++) {
+      const d = combatCameraDistance(n)
+      expect(topmostY(n, d, PORTRAIT_ASPECT)).toBeCloseTo(topmostY(n, d), 10)
+      expect(bottommostY(n, d, PORTRAIT_ASPECT)).toBeCloseTo(bottommostY(n, d), 10)
+    }
+  })
+
+  it('M9: every battle from 1 to COMBAT_DESIGN_ROWS + 2 rows still fits, cards AND standing units, AT the portrait aspect', () => {
+    // The same assertion as "every battle ... fits, cards AND standing units" above, now run
+    // against `PORTRAIT_ASPECT` explicitly — not merely inferred from the identity proven in the
+    // previous test, so a future change that broke ONLY the portrait path (impossible today, since
+    // there is no portrait-specific code path, but not asserted as impossible by the identity test
+    // alone) would still be caught here.
+    for (let n = 1; n <= COMBAT_DESIGN_ROWS + 2; n++) {
+      const d = combatCameraDistance(n)
+      expect(topmostY(n, d, PORTRAIT_ASPECT)).toBeGreaterThan(BAND3_TOP_Y + MIN_CLEARANCE)
+      expect(bottommostY(n, d, PORTRAIT_ASPECT)).toBeLessThan(FLOOR_Y - MIN_CLEARANCE)
+      expect(topmostY(n, d, PORTRAIT_ASPECT)).toBeLessThan(bottommostY(n, d, PORTRAIT_ASPECT))
+    }
+  })
+
+  it('M9: the near row’s unit feet clear the modules band at the portrait aspect too (the exact iteration-8 defect, re-checked at this aspect)', () => {
+    for (let n = 1; n <= COMBAT_DESIGN_ROWS + 2; n++) {
+      const footY = screenYof(
+        rowZ(n - 1, n) + UNIT_SLOT_HALF_Z,
+        combatCameraDistance(n),
+        0,
+        PORTRAIT_ASPECT,
+      )
+      expect(footY).toBeLessThan(FLOOR_Y - MIN_CLEARANCE)
+      expect(footY).toBeLessThan(BAND4_TOP_Y - MIN_CLEARANCE)
+    }
+  })
+
+  it('M9: the landscape-phone aspect (852×393, ~2.17) also produces the identical Y fit — the property is aspect-blind, not portrait-specific', () => {
+    const n = COMBAT_DESIGN_ROWS
+    const d = combatCameraDistance(n)
+    expect(topmostY(n, d, LANDSCAPE_PHONE_ASPECT)).toBeCloseTo(topmostY(n, d), 10)
+    expect(bottommostY(n, d, LANDSCAPE_PHONE_ASPECT)).toBeCloseTo(bottommostY(n, d), 10)
   })
 })
 
