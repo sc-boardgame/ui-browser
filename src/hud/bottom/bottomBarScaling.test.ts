@@ -24,6 +24,23 @@
  *     fits inside `--bottom-h` at 1280×720, 393×852, and 852×393 (the worst case). It does not,
  *     fully, at 852×393 — see that describe block, which pins the honest number rather than
  *     implying success.
+ *
+ *     [live device defect follow-up, TS half] The line above described the CSS-half fix alone.
+ *     `ResourceSummaryPanel`'s two biggest terms — `WORKERPOOL_FIELD_WIDTH_PX` (120) and
+ *     `RESOURCE_FIELD_WIDTH_PX` (108) — were plain TS numbers with no `scaledPx`/`useUiScale`
+ *     call, so they never shrank; that was the ~33.77px of remaining overflow this same block
+ *     used to pin. `ResourceSummaryPanel.tsx` now scales both AT THE POINT OF USE (doc 03 §2.5's
+ *     pattern, matching `EventCardsInPlay.tsx`), so the "852×393" test below was UPDATED (not
+ *     left as a stale pin) to the new, honestly-fitting number — see that test's own comment for
+ *     the exact math. Two more segments got the same treatment and gained their own fit-arithmetic
+ *     blocks further down: `FactionPanel.tsx`'s `<FactionBadge size={56}>` (the maintainer's
+ *     "current player icon"), and `BuildableUnits.tsx`'s tile-grid COLUMN COUNT (a `buildableColumns`
+ *     scale mirroring the tile grid — the row-height terms it wraps were already at their scaled/
+ *     text floor, so the lever is fewer, wider rows below the reference viewport, not shorter
+ *     ones — see `buildableUnitsLayout.ts`'s own header for the full argument). `CardHand.tsx` was
+ *     investigated too and deliberately NOT changed — see the milestone report's item 4: its
+ *     rest-state card height already exceeds the desktop content box today, before either fix, so
+ *     it fails this task's own bar for a phone-only change ("clipped in a way desktop is not").
  *  3. A drift alarm (spirit of `touchAction.test.ts`'s union sweep): the exact COUNT of bare
  *     (non-`calc()`) px literals left in each scoped file, so a literal added later — scaled or
  *     not — changes the count and fails here, forcing a look, instead of silently reopening the gap
@@ -40,9 +57,10 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { computeUiScale } from '../../state/uiScale'
+import { computeUiScale, scaledPx } from '../../state/uiScale'
 import { space2Px, bottomBarHeightPx } from '../build/buildLayout'
 import { resourceFieldHeightPx, workerPoolHeightPx } from './resourceLayout'
+import { buildableColumns, buildableRows } from './buildableUnitsLayout'
 
 const BOTTOM_DIR = dirname(fileURLToPath(import.meta.url)) // .../src/hud/bottom
 const SRC_ROOT = resolve(BOTTOM_DIR, '../..') // .../ui-browser/src
@@ -212,21 +230,22 @@ describe('live device defect — bottom bar contents scale with var(--ui-scale)'
 
   // ── 3. Fit arithmetic: does the bar's tallest scaled segment actually fit under --bottom-h? ────
   //
-  // `ResourceSummaryPanel` is the tallest bottom-bar segment whose CSS this fix owns. Its two
-  // biggest pieces — the worker-pool strip and the crystal/gas fields — are sized in
-  // `ResourceSummaryPanel.tsx` from `WORKERPOOL_FIELD_WIDTH_PX`/`RESOURCE_FIELD_WIDTH_PX` (TS
-  // numbers, mirrored here as bare constants because THIS arithmetic needs the real numbers
-  // regardless of which file owns changing them — that file is explicitly out of this fix's scope,
-  // see the milestone report). What DOES scale, from this fix: the column `gap` and the panel's own
-  // top/bottom `padding` (both `var(--space-2)`, via `buildLayout.ts`'s real `space2Px` mirror — not
-  // re-derived a second time). The panel's 1px top+bottom border does not scale (doc 03 §4).
+  // `ResourceSummaryPanel` is the tallest bottom-bar segment. Its two biggest pieces — the
+  // worker-pool strip and the crystal/gas fields — are sized in `ResourceSummaryPanel.tsx` from
+  // `WORKERPOOL_FIELD_WIDTH_PX`/`RESOURCE_FIELD_WIDTH_PX` (TS numbers, mirrored here as bare
+  // constants because THIS arithmetic needs the real numbers regardless of which file owns
+  // changing them). [live device defect follow-up, TS half] Both are now scaled at the point of
+  // use in `ResourceSummaryPanel.tsx` (`scaledPx(N, uiScale)`) — mirrored the same way here, so
+  // this block's constants stay bare "at 1×" design values and the SCALE is applied inside
+  // `resourceSummaryHeightPx` below, exactly like the real component does. What ALSO scales, from
+  // the earlier CSS-half fix: the column `gap` and the panel's own top/bottom `padding` (both
+  // `var(--space-2)`, via `buildLayout.ts`'s real `space2Px` mirror — not re-derived a second
+  // time). The panel's 1px top+bottom border does not scale (doc 03 §4).
 
   describe('fit arithmetic — ResourceSummaryPanel against --bottom-h, three viewports', () => {
-    /** `ResourceSummaryPanel.tsx`'s own field-width constants — NOT part of this fix's scope (see
-     *  the milestone report: they are TS numbers with no `scaledPx`/`useUiScale` call, unlike
-     *  `EventCardsInPlay.tsx`/`DrawDiscardPiles.tsx`/`CardHand.tsx`, which already scale their own
-     *  `<Card width>` call sites via M7). Mirrored here, not imported, because they are private
-     *  module constants in that file. */
+    /** `ResourceSummaryPanel.tsx`'s own field-width constants, AT `--ui-scale: 1` — mirrored here,
+     *  not imported, because they are private module constants in that file. Scaled inside
+     *  `resourceSummaryHeightPx` below via `scaledPx`, matching the real component. */
     const WORKERPOOL_FIELD_WIDTH_PX = 120
     const RESOURCE_FIELD_WIDTH_PX = 108
 
@@ -235,14 +254,18 @@ describe('live device defect — bottom bar contents scale with var(--ui-scale)'
      *  border-box`. `--safe-bottom` is 0px on every viewport modelled here (no notch). */
     const BAR_BORDER_TOP_PX = 1
 
-    /** PURE. `.resource-summary`'s resolved height (px) — mirrors `ResourceSummary.css`: the
-     *  (unscaled) worker-pool strip, the (unscaled) resources row [max of the two field heights,
-     *  since they sit side by side with `align-items: center`], the column `gap` (scaled), the
-     *  panel's own top+bottom `padding` (scaled), and its top+bottom `border` (1px each, unscaled). */
+    /** PURE. `.resource-summary`'s resolved height (px) — mirrors `ResourceSummary.css` +
+     *  `ResourceSummaryPanel.tsx`: the worker-pool strip and resources row [max of the two field
+     *  heights, since they sit side by side with `align-items: center`] now scale (via
+     *  `scaledPx` on their field widths, [live device defect follow-up]), the column `gap`
+     *  (scaled), the panel's own top+bottom `padding` (scaled), and its top+bottom `border` (1px
+     *  each, unscaled). */
     function resourceSummaryHeightPx(scale: number): number {
-      const workerPool = workerPoolHeightPx(WORKERPOOL_FIELD_WIDTH_PX)
-      const crystal = resourceFieldHeightPx('crystal', RESOURCE_FIELD_WIDTH_PX)
-      const gas = resourceFieldHeightPx('gas', RESOURCE_FIELD_WIDTH_PX)
+      const workerpoolWidth = scaledPx(WORKERPOOL_FIELD_WIDTH_PX, scale)
+      const resourceFieldWidth = scaledPx(RESOURCE_FIELD_WIDTH_PX, scale)
+      const workerPool = workerPoolHeightPx(workerpoolWidth)
+      const crystal = resourceFieldHeightPx('crystal', resourceFieldWidth)
+      const gas = resourceFieldHeightPx('gas', resourceFieldWidth)
       const resourcesRow = Math.max(crystal, gas)
       const gap = space2Px(scale)
       const padding = 2 * space2Px(scale)
@@ -265,32 +288,191 @@ describe('live device defect — bottom bar contents scale with var(--ui-scale)'
       expect(panel).toBeLessThan(content)
     })
 
-    it('393×852 (phone portrait, scale 0.5) — panel shrinks to ≈97.17px, fits inside ≈99px of content, ≈1.83px to spare', () => {
+    it('393×852 (phone portrait, scale 0.5) — panel shrinks to ≈55.59px, fits inside ≈99px of content, ≈43.4px to spare', () => {
       const scale = computeUiScale(393, 852)
       expect(scale).toBe(0.5)
       const panel = resourceSummaryHeightPx(scale)
       const content = barContentHeightPx(852, scale)
-      expect(panel).toBeCloseTo(97.17, 1)
+      expect(panel).toBeCloseTo(55.59, 1)
       expect(content).toBeCloseTo(99, 5)
       expect(panel).toBeLessThan(content)
     })
 
-    it('852×393 (phone landscape, scale ≈0.546, the WORST case) — panel is still ≈98.27px against a ≈64.5px bar: ≈33.77px of overflow REMAINS', () => {
-      // This is the honest limit of a fix scoped to the seven CSS files + two index.css tokens
-      // named in the milestone report. The worker-pool strip and crystal/gas fields — the two
-      // biggest terms in `resourceSummaryHeightPx` above — do not shrink, because
-      // `WORKERPOOL_FIELD_WIDTH_PX`/`RESOURCE_FIELD_WIDTH_PX` (`ResourceSummaryPanel.tsx`) never
-      // call `scaledPx`/`useUiScale`, and that file is not part of this fix's scope. This test
-      // pins the REMAINING gap rather than implying the defect is fully closed — see the
-      // milestone report for the follow-up this implies.
+    it('852×393 (phone landscape, scale ≈0.546, the WORST case) — panel is now ≈60.69px against a ≈64.5px bar: FITS, with ≈3.81px to spare', () => {
+      // [live device defect follow-up, TS half] This used to pin a REMAINING ≈33.77px overflow —
+      // the honest limit of the CSS-only fix. `WORKERPOOL_FIELD_WIDTH_PX`/`RESOURCE_FIELD_WIDTH_PX`
+      // (`ResourceSummaryPanel.tsx`) now scale via `scaledPx`/`useUiScale`, so the panel's two
+      // biggest terms shrink with everything else. The margin here (≈3.81px) is real but thin —
+      // any further growth of this panel's content should re-run this arithmetic before assuming
+      // it still fits.
       const scale = computeUiScale(852, 393)
       expect(scale).toBeCloseTo(0.545833, 5)
       const panel = resourceSummaryHeightPx(scale)
       const content = barContentHeightPx(393, scale)
-      expect(panel).toBeCloseTo(98.27, 1)
+      expect(panel).toBeCloseTo(60.69, 1)
       expect(content).toBeCloseTo(64.5, 5)
-      expect(panel - content).toBeCloseTo(33.77, 1)
-      expect(panel).toBeGreaterThan(content) // honestly still overflowing — not fixed by this PR
+      expect(panel).toBeLessThan(content) // now honestly fits — see the comment above
+    })
+  })
+
+  // [live device defect follow-up, TS half] `FactionPanel` — the maintainer's own "current player
+  // icon" — and `BuildableUnits` — the tile grid, data-dependent on roster length — get the same
+  // fit-arithmetic treatment below, now that both scale their dominant TS terms too.
+
+  describe('fit arithmetic — FactionPanel against --bottom-h, three viewports', () => {
+    /** `FactionPanel.tsx`'s own badge-size constant, AT `--ui-scale: 1`. */
+    const BADGE_SIZE_PX = 56
+    /** `FactionBadge.css`'s `border: 2px solid` — unscaled (doc 03 §4), content-box default
+     *  (no `box-sizing` reset in `index.css`), so it adds to the badge's rendered box on EVERY
+     *  side — 2 × 2px = 4px total height. */
+    const BADGE_BORDER_PX = 2
+    /** `FactionPanel.css`'s column `gap`, AT `--ui-scale: 1` (already scaled by the CSS-half fix). */
+    const PANEL_GAP_PX = 4
+    /** `.hud-faction-panel__name`'s own geometry, AT `--ui-scale: 1` — font-size (unscaled, doc 03
+     *  §2.3 floor), `padding-top` (scaled by the CSS-half fix), and `border-top` (1px, unscaled). */
+    const NAME_FONT_PX = 10
+    const NAME_PADDING_TOP_PX = 3
+    const NAME_BORDER_TOP_PX = 1
+    /** `.hud-faction-panel__name` sets no explicit `line-height`, so its real rendered height is
+     *  a BROWSER DEFAULT this file's own `readOwnedCss`/jsdom idiom cannot observe (see this
+     *  file's header). `1.3` is a deliberately GENEROUS upper bound (typical system-ui default
+     *  line-height is closer to ~1.15–1.2) — this makes the fit assertions below conservative,
+     *  not optimistic: if the panel fits under this pessimistic estimate, it fits for real. */
+    const NAME_LINE_HEIGHT_UPPER_BOUND = 1.3
+
+    /** PURE, and an UPPER BOUND (see `NAME_LINE_HEIGHT_UPPER_BOUND` above) on
+     *  `.hud-faction-panel`'s resolved height: the badge (scaled size + unscaled border), the
+     *  scaled column `gap`, and the name row (unscaled font at a pessimistic line-height, scaled
+     *  padding-top, unscaled border-top). */
+    function factionPanelHeightUpperBoundPx(scale: number): number {
+      const badge = scaledPx(BADGE_SIZE_PX, scale) + 2 * BADGE_BORDER_PX
+      const gap = PANEL_GAP_PX * scale
+      const name = NAME_FONT_PX * NAME_LINE_HEIGHT_UPPER_BOUND + NAME_PADDING_TOP_PX * scale + NAME_BORDER_TOP_PX
+      return badge + gap + name
+    }
+
+    function barContentHeightPx(viewportHeightPx: number, scale: number): number {
+      return bottomBarHeightPx(viewportHeightPx, scale) - 1
+    }
+
+    it('1280×720 (desktop, scale 1) — badge is exactly 56+4=60px, byte-identical to before this fix', () => {
+      const scale = computeUiScale(1280, 720)
+      expect(scale).toBe(1)
+      expect(scaledPx(BADGE_SIZE_PX, scale) + 2 * BADGE_BORDER_PX).toBe(60)
+      const panel = factionPanelHeightUpperBoundPx(scale)
+      const content = barContentHeightPx(720, scale)
+      expect(panel).toBeLessThan(content)
+    })
+
+    it('393×852 (phone portrait, scale 0.5) — fits, even under the pessimistic upper bound', () => {
+      const scale = computeUiScale(393, 852)
+      const panel = factionPanelHeightUpperBoundPx(scale)
+      const content = barContentHeightPx(852, scale)
+      expect(panel).toBeLessThan(content)
+    })
+
+    it('852×393 (phone landscape, the WORST case) — badge shrinks from 60px to 35px; panel fits with ≈11.7px to spare even under the pessimistic upper bound', () => {
+      // Before this fix, `<FactionBadge size={56}>` never scaled at all — a flat 60px badge (56 +
+      // 4px border) is most of a ≈64.5px content box by itself. Scaled via `scaledPx` at the
+      // point of use, the badge shrinks to 31 + 4 = 35px here, the same proportional shrink every
+      // other bottom-bar dimension already gets.
+      const scale = computeUiScale(852, 393)
+      expect(scale).toBeCloseTo(0.545833, 5)
+      expect(scaledPx(BADGE_SIZE_PX, scale)).toBe(31)
+      const panel = factionPanelHeightUpperBoundPx(scale)
+      const content = barContentHeightPx(393, scale)
+      expect(panel).toBeCloseTo(52.82, 1)
+      expect(content).toBeCloseTo(64.5, 5)
+      expect(panel).toBeLessThan(content)
+    })
+  })
+
+  describe('fit arithmetic — BuildableUnits against --bottom-h, three viewports (11-unit roster)', () => {
+    // The roster is DATA-DEPENDENT (`localPlayer.buildableUnits`, filtered by race in live mode —
+    // `projectView.ts`) — this models the 11-unit Terran roster `engine/fixtures/playerView.ts`
+    // ships (mock/dev mode, and the roster size the milestone report's own ≈69.0px measurement
+    // assumed). A larger roster wraps into more rows at any given column count and needs its own
+    // check; this is not a claim that EVERY possible roster fits.
+    const ROSTER_SIZE = 11
+
+    /** `.hud-buildable-units__swatch`'s width/height, AT `--ui-scale: 1` (scaled by the CSS-half
+     *  fix). */
+    const SWATCH_PX = 22
+    /** `.hud-buildable-units__tile`'s own column gap (swatch to label), AT `--ui-scale: 1` (scaled
+     *  by the CSS-half fix). */
+    const TILE_GAP_PX = 2
+    /** `.hud-buildable-units__label`'s font-size (unscaled, doc 03 §2.3 floor) × its explicit
+     *  `line-height: 1.1` (CardHand.css-style determinism — this one IS set explicitly, unlike
+     *  FactionPanel's name row above, so this is an exact value, not an upper bound). */
+    const LABEL_HEIGHT_PX = 8 * 1.1
+    /** `.hud-buildable-units__grid`'s `gap` (row AND column, same value), AT `--ui-scale: 1`
+     *  (scaled by the CSS-half fix). */
+    const GRID_GAP_PX = 3
+
+    /** PURE. One tile row's height (px) at a given scale — swatch + tile gap (both scaled) plus
+     *  the label's line-box height (fixed — see `LABEL_HEIGHT_PX`'s comment). */
+    function rowHeightPx(scale: number): number {
+      return SWATCH_PX * scale + TILE_GAP_PX * scale + LABEL_HEIGHT_PX
+    }
+
+    /** PURE. `.hud-buildable-units__grid`'s resolved height (px) for `count` tiles at a given
+     *  scale — mirrors `buildableUnitsLayout.ts`'s real `buildableColumns`/`buildableRows` (not
+     *  re-derived) to decide the row count, then accumulates `rowHeightPx` across that many rows
+     *  plus `rows - 1` scaled grid gaps between them. */
+    function buildableGridHeightPx(count: number, scale: number): number {
+      const columns = buildableColumns(scale)
+      const rows = buildableRows(count, columns)
+      if (rows === 0) return 0
+      return rows * rowHeightPx(scale) + (rows - 1) * GRID_GAP_PX * scale
+    }
+
+    function barContentHeightPx(viewportHeightPx: number, scale: number): number {
+      return bottomBarHeightPx(viewportHeightPx, scale) - 1
+    }
+
+    it('1280×720 (desktop, scale 1) — 4 columns, 3 rows, ≈104.4px, byte-identical to before this fix (buildableColumns(1) === 4)', () => {
+      const scale = computeUiScale(1280, 720)
+      expect(scale).toBe(1)
+      expect(buildableColumns(scale)).toBe(4)
+      expect(buildableRows(ROSTER_SIZE, buildableColumns(scale))).toBe(3)
+      const grid = buildableGridHeightPx(ROSTER_SIZE, scale)
+      const content = barContentHeightPx(720, scale)
+      expect(grid).toBeCloseTo(104.4, 1)
+      expect(grid).toBeLessThan(content)
+    })
+
+    it('393×852 (phone portrait, scale 0.5) — 8 columns, 2 rows, fits with ≈55.9px to spare', () => {
+      const scale = computeUiScale(393, 852)
+      const columns = buildableColumns(scale)
+      expect(columns).toBe(8)
+      expect(buildableRows(ROSTER_SIZE, columns)).toBe(2)
+      const grid = buildableGridHeightPx(ROSTER_SIZE, scale)
+      const content = barContentHeightPx(852, scale)
+      expect(grid).toBeLessThan(content)
+    })
+
+    it('852×393 (phone landscape, the WORST case) — WITHOUT the column fix this roster would be 3 rows ≈69.0px against a ≈64.5px bar (≈4.5px over, matching the milestone report); WITH it, 8 columns fold it into 2 rows ≈45.4px — fits with ≈19.1px to spare', () => {
+      const scale = computeUiScale(852, 393)
+      expect(scale).toBeCloseTo(0.545833, 5)
+      const content = barContentHeightPx(393, scale)
+      expect(content).toBeCloseTo(64.5, 5)
+
+      // The pre-fix shape: pin the honest number the milestone report measured, so this test
+      // documents WHY the fix exists, not just that it works.
+      const rowsBeforeFix = buildableRows(ROSTER_SIZE, 4)
+      expect(rowsBeforeFix).toBe(3)
+      const gridBeforeFix = rowsBeforeFix * rowHeightPx(scale) + (rowsBeforeFix - 1) * GRID_GAP_PX * scale
+      expect(gridBeforeFix).toBeCloseTo(69.0, 1)
+      expect(gridBeforeFix).toBeGreaterThan(content) // the defect this fix closes
+
+      // The fixed shape: buildableColumns grows below scale 1, folding the same roster into fewer,
+      // wider rows.
+      const columns = buildableColumns(scale)
+      expect(columns).toBe(8)
+      expect(buildableRows(ROSTER_SIZE, columns)).toBe(2)
+      const grid = buildableGridHeightPx(ROSTER_SIZE, scale)
+      expect(grid).toBeCloseTo(45.44, 1)
+      expect(grid).toBeLessThan(content)
     })
   })
 

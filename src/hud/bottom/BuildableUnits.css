@@ -7,7 +7,11 @@
 }
 
 /* The buildable-unit tile grid (was the panel root's own layout before the Build trigger was
-   added alongside it). */
+   added alongside it). `grid-template-columns` here is the authored "what it is at 1x" value
+   (doc 03 §2.5's pattern) — BuildableUnits.tsx overrides it inline, at the point of use, via
+   `buildableColumns(uiScale)` (see buildableUnitsLayout.ts), which returns exactly 4 at scale 1
+   (hazard H8) and grows below it so a fixed roster wraps into fewer, wider rows instead of
+   accumulating row-height past --bottom-h's content box. */
 .hud-buildable-units__grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

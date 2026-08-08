@@ -41,10 +41,13 @@ import { factionColorFromHeroArt } from '../../state/factions'
 import { useIsLiveMode, useBuildableNow } from '../../live/liveReact'
 import { useBuildDragStore } from '../../live/buildDragStore'
 import { handleBuildUnitDrop } from '../../live/buildDrop'
+import { useUiScale } from '../../state/uiScale'
 import { useBuildStore } from '../build/buildStore'
 // [Iteration 13, M2] The shared pointer-session helper — see this file's header.
 import { beginPointerSession } from '../common/dnd/pointerSession'
 import { BuildOverlay } from '../build/BuildOverlay'
+// [live device defect follow-up, item 3] Pure column-count geometry — see that file's header.
+import { buildableColumns } from './buildableUnitsLayout'
 import './BuildableUnits.css'
 
 function moveFloatTo(el: HTMLDivElement | null, clientX: number, clientY: number): void {
@@ -122,6 +125,11 @@ export function BuildableUnits() {
   // rather than a panel-background click so the per-tile live-mode drag (useUnitBuildDrag) is
   // never intercepted — the button sits alongside the tile grid and only opens the overlay.
   const openBuildOverlay = useBuildStore((s) => s.openOverlay)
+  // [live device defect follow-up, item 3] More columns -> fewer rows -> less vertical
+  // accumulation below the reference viewport; exactly 4 (the CSS file's own authored value) at
+  // scale 1, so desktop is unchanged (hazard H8) — see buildableUnitsLayout.ts's header.
+  const uiScale = useUiScale()
+  const columns = buildableColumns(uiScale)
 
   return (
     <div className="hud-buildable-units" aria-label="Buildable units">
@@ -133,7 +141,10 @@ export function BuildableUnits() {
       >
         Inventory
       </button>
-      <div className="hud-buildable-units__grid">
+      <div
+        className="hud-buildable-units__grid"
+        style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}
+      >
         {buildableUnits.map((unitDefId) => {
           const def = unitsCatalog[unitDefId]
           if (!def) return null
