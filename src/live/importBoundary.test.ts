@@ -105,6 +105,59 @@ describe('live import boundary', () => {
   )
 })
 
+// ── [Iteration 12, M1] The targeting layer's three extra rows (doc
+//    `.../iteration12/02-architecture.md` §6) ────────────────────────────────────────────────────
+//
+// The `live` block above is a boundary check: which AREAS a module may reach into. These three
+// rows are a PURITY check on four specific modules — what a module may import at all — and they
+// exist because the targeting layer's whole design rests on those purities. `02-architecture.md`
+// §6 introduces them as "conventions this plan adds" with the explicit instruction to *"add them
+// to that test rather than trusting review"* (hazard H3: run it, don't read it).
+//
+// ── CORRECTION to `02-architecture.md` §6's third row ─────────────────────────────────────────
+// That row says `eventCardComposeStore.ts` may import `engine/types` and must NOT import
+// `sc-console/core`. **That is not implementable and the code wins**: the store's whole purpose is
+// to hold the `ResolutionModel` that `toResolution` is later called with (hazard H10), and its
+// `picked` array holds `EventCardTarget`s whose fields are wire ids — all `sc-console/core` types.
+// There is also no boundary reason for the ban: `src/live/hud/**` is inside `live/**`, where core
+// imports are legal and where `EventCardOptionsRow.tsx` already makes them. The rule that actually
+// matters — `src/hud/**` never imports `sc-console/core` — is the phase-wide one asserted below and
+// is untouched. What IS worth pinning for this module, and what is pinned here, is that it imports
+// **no React**: it is a store, not a hook.
+describe('[iteration 12, M1] the targeting layer stays as pure as its design claims', () => {
+  /** Modules that must import NOTHING but `sc-console/core` — no React, no store, no I/O, and no
+   *  sibling `live/**` module either. Both are pure functions over wire values, which is what makes
+   *  them testable without a store and reusable from both the button row and the map. */
+  const CORE_ONLY = ['eventCardTargets.ts', 'eventCardBranchLabels.ts']
+
+  /** Modules that must never import React. `eventCardTargeting.ts` is the SYNCHRONOUS read layer —
+   *  a hook there would be unusable from a `<mesh>` pointer handler, which is its entire job — and
+   *  `eventCardComposeStore.ts` is a zustand slice whose consumers are the hooks, not the reverse. */
+  const REACT_FREE = ['eventCardTargeting.ts', 'hud/eventCardComposeStore.ts', ...CORE_ONLY]
+
+  it.each(CORE_ONLY)('%s imports nothing but sc-console/core', (rel) => {
+    const specs = importSpecifiers(readFileSync(join(LIVE_ROOT, rel), 'utf8'))
+    expect(specs.length, `${rel} has no imports at all — did the file move?`).toBeGreaterThan(0)
+    for (const spec of specs) {
+      expect(spec, `${rel} imports ${spec}, but must import only sc-console/core`).toBe('sc-console/core')
+    }
+  })
+
+  it.each(REACT_FREE)('%s never imports React', (rel) => {
+    for (const spec of importSpecifiers(readFileSync(join(LIVE_ROOT, rel), 'utf8'))) {
+      expect(/^react(\/|$)/.test(spec), `${rel} imports React: ${spec}`).toBe(false)
+    }
+  })
+
+  it('eventCardTargeting.ts reads the stores directly and never reaches for a hook module', () => {
+    // The read layer's contract is "synchronous, never cached" (hazard H7). `liveReact.ts` is
+    // hooks-only, so an import of it here would mean somebody had turned a hot-path predicate into
+    // something only a render can call.
+    const specs = importSpecifiers(readFileSync(join(LIVE_ROOT, 'eventCardTargeting.ts'), 'utf8'))
+    expect(specs.some((s) => /liveReact$/.test(s)), 'eventCardTargeting imports liveReact').toBe(false)
+  })
+})
+
 // Phase 3 / M3 note: `src/scene/**` and `src/hud/**` now import `src/live/**` (the gesture layer
 // `liveGestures`/`liveReact` + the `live/hud/*` overlays) — the `scene/hud → live` arrow is
 // INTENTIONALLY allowed (it is how the map reaches the bridge without touching `sc-console/core`).

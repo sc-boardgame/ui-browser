@@ -58,13 +58,31 @@ verification step for which face is red.**
 
 | M | Title | Files owned |
 |---|---|---|
-| **M1** | **The targeting layer** — `eventCardTargets.ts` (the 13-case projection + `WIRED_TARGET_KINDS`), the `branch`/`target` plan shapes on `eventCardPlay.ts`, `eventCardTargeting.ts`'s synchronous read layer, `eventCardComposeStore.ts`, the core-free `useSelectedEventCardWantsTheBoard` hook, and `EventCardOptionsRow.tsx`'s two new branches | **new** `src/live/{eventCardTargets.ts, eventCardTargeting.ts}`, **new** `src/live/hud/eventCardComposeStore.ts`, `src/live/eventCardPlay.ts`, `src/live/liveReact.ts`, `src/live/hud/EventCardOptionsRow.tsx`, `src/hud/event/EventCardTray.tsx` (the auto-hide effect + compose clear-down) |
+| **M1** | **The targeting layer** — `eventCardTargets.ts` (the 13-case projection + `WIRED_TARGET_KINDS`), the `branch`/`target` plan shapes on `eventCardPlay.ts`, `eventCardTargeting.ts`'s synchronous read layer, `eventCardComposeStore.ts`, `eventCardBranchLabels.ts`, the core-free `useSelectedEventCardWantsTheBoard` hook, and `EventCardOptionsRow.tsx`'s two new branches | **new** `src/live/{eventCardTargets.ts, eventCardTargeting.ts, eventCardBranchLabels.ts}`, **new** `src/live/hud/eventCardComposeStore.ts`, `src/live/eventCardPlay.ts`, `src/live/liveReact.ts`, `src/live/hud/EventCardOptionsRow.tsx`, `src/hud/event/EventCardTray.tsx` (the auto-hide effect + compose clear-down) |
 
 > **This is the shared-file milestone and it must land first and alone.** Iteration 11's one real
 > defect came from M3 and M7 shipping in parallel, each correct, contradicting each other once
 > merged — both rendered a surface off the same `legal` fact and neither knew about the other. M1
 > owns every file that a later milestone will want to touch (`eventCardPlay.ts`, `liveReact.ts`,
 > `EventCardOptionsRow.tsx`, `EventCardTray.tsx`). **Do not run a wave-2 agent until M1 is merged.**
+
+**M1 — AS BUILT.** `npm test` **236 files / 5607 tests** (from 230/5476), lint silent, `tsc --noEmit`
+clean, `npm run build` exit 0. Every pre-existing `eventCardPlay.test.ts` case passes **unmodified**
+(the new cases are an append-only section with its own import block and fixtures). The row's file
+list is complete except for one addition it did not name: **`src/live/eventCardBranchLabels.ts`**,
+which [`07-implementation-seams.md`](./07-implementation-seams.md) §4 specifies and M1 ships (with
+its own test) so that M8 has no string to invent. Three plan-doc corrections were folded back in the
+same commit — [`02-architecture.md`](./02-architecture.md) §4 (setting `trayHidden` alone does not
+hide a selected card's row), §6 row 3 (`eventCardComposeStore.ts` **must** import `sc-console/core`),
+and [`07-implementation-seams.md`](./07-implementation-seams.md) §1 (`ResolutionModel` has 13
+members, not 12) — each marked inline where it applies.
+
+**What M1 deliberately did NOT do**, so a wave-2/3 agent does not assume it: the `branch`
+**derivation** (the shape, the label function and the renderer exist; deciding *when* a card branches
+is M8's), the `compose` **derivation** (M4's — `compose` is `null` for every plan M1 produces), and
+the bucket-C target path (routing a form card through `targetPlan` with `compose: null` would let one
+click submit a partial answer, so bucket C keeps its shipped `handoff`/`unsupported` behaviour until
+M4 derives real bounds off the `ResolutionModel`). M1 routes **bucket B only**.
 
 ### Wave 2 — the cheap wiring. Sequential within the wave; see the collision map.
 

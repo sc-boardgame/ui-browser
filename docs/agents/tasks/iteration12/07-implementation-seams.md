@@ -36,6 +36,15 @@ Note the **13 → 12 collapse** at the bottom: `GainConquestPointChoice` and
 from the **wire** `@kind` (13 cases); the composer path speaks the **model** kind (12). Do not
 collapse the two switches into one.
 
+> **CLARIFICATION (M1, as built).** "12" is exactly right for **`ResolutionSelection`** and for
+> `toResolution`'s own switch, and that is what M1's H10 test crosses (12 × 12: the diagonal
+> succeeds, all 132 off-diagonal cells throw). **`ResolutionModel` itself has 13 members** — those
+> 12 plus `{kind:'none'}` (`resolutionEditor.ts:207`), which has no `ResolutionSelection`
+> counterpart at all. So `none` is a `ResolutionModel` that can never be composed (`toResolution`
+> throws for it against every selection) and must never be stored as a branch's model.
+> `eventCardComposeStore.test.ts` says that outright rather than leaving it to arithmetic, and
+> `eventCardBranchLabels.test.ts` covers all 13 so no label can go missing for it either.
+
 ---
 
 ## 2. Wire ids ↔ ui ids: use `ProjectionIndex`, never a parser
@@ -214,6 +223,16 @@ file with its own test rather than being inlined. If `sc-console/core` later gro
 **Only reached when `models.length > 1`.** A single-model card never shows a branch row — the plan
 goes straight to `target`. Pin that with a test: Stellar Maelstrom (one model) must never produce
 `{kind:'branch'}`.
+
+> **NOTE (M1, as built).** `ctx` is in the signature and threaded by every call site, but **no line
+> in the table above reads it** — each is derived from the model's own numeric fields, which is
+> precisely what lets one pair of labels serve both Emergency Rerouting and Invasion Preparation.
+> The parameter is kept anyway because this module's stated exit condition is core growing a
+> `describeResolutionModel(model, ctx)`: callers already passing the shared `liveLabelCtx()` make
+> that a one-line deletion rather than a signature change rippling through three files.
+> `eventCardBranchLabels.test.ts` asserts the independence directly (a rich `LabelCtx` and an empty
+> one produce identical output for all 13 model kinds), so the day a line *does* start reading the
+> ctx, that test fails and says so.
 
 ---
 

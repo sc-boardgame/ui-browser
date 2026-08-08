@@ -72,8 +72,9 @@ import { useCallback, useEffect, useRef } from 'react'
 import type { CardId } from '../../engine/types'
 import { Card } from '../common/Card'
 import { CARD_W_EVENT_TRAY } from '../common/cardSizes'
-import { useEventCardHand } from '../../live/liveReact'
+import { useEventCardHand, useSelectedEventCardWantsTheBoard } from '../../live/liveReact'
 import { useEventCardPlayStore } from '../../live/hud/eventCardPlayStore'
+import { useEventCardComposeStore } from '../../live/hud/eventCardComposeStore'
 import { eventCardTrayToggleVisible, eventCardTrayVisibility } from '../../live/hud/eventCardTrayVisibility'
 import { isEventCardSelectionSurface } from '../../live/hud/eventCardSurfaces'
 import './EventCardTray.css'
@@ -85,6 +86,10 @@ export function EventCardTray() {
   const select = useEventCardPlayStore((s) => s.select)
   const clearSelection = useEventCardPlayStore((s) => s.clearSelection)
   const setHidden = useEventCardPlayStore((s) => s.setHidden)
+  // [Iteration 12, M1] A plain boolean, on purpose: `hud/**` may never see a `Command`, so the
+  // whole plan stays behind this hook — see `useSelectedEventCardWantsTheBoard`'s own header (H3).
+  const wantsBoard = useSelectedEventCardWantsTheBoard()
+  const clearCompose = useEventCardComposeStore((s) => s.clear)
 
   const containerRef = useRef<HTMLDivElement | null>(null)
 
@@ -109,6 +114,34 @@ export function EventCardTray() {
     const stillSelectable = pending !== null ? pending === selectedCardId : cards.includes(selectedCardId)
     if (!stillSelectable) clearSelection()
   }, [selectedCardId, pending, cards, clearSelection])
+
+  // [Iteration 12, M1] R2's contextual hide: *"When clicking that event card I want the event cards
+  // to be hidden and then have a free view on the map where I can click the transport route. This
+  // has to be contextual per event card!!"* — which is exactly one bit, `wantsBoard`, and it lives
+  // here rather than in the pure classifier (no side effects) or the store (no policy), beside the
+  // other two `trayHidden` transitions this file already owns (`02-architecture.md` §4).
+  //
+  // Both directions in ONE effect, on `wasOpenRef`'s own edge-triggered shape: entering a targeting
+  // plan hides, leaving one restores. Restoring matters — Cancel and "the offer was withdrawn" both
+  // leave `wantsBoard` false, and a hide that survived either would strand the player behind a
+  // toggle that `eventCardTrayToggleVisible` does not render while a card is selected.
+  const wasWantingBoardRef = useRef(false)
+  useEffect(() => {
+    if (wantsBoard === wasWantingBoardRef.current) return
+    wasWantingBoardRef.current = wantsBoard
+    setHidden(wantsBoard)
+  }, [wantsBoard, setHidden])
+
+  // [Iteration 12, M1] The composition's clear-down (hazard H7). `eventCardComposeStore` holds a
+  // PARTIAL selection — two of four areas clicked — which is meaningful only for the card it was
+  // begun on. The same three lifetimes the selection already has are the ones it needs, and they
+  // are already computed above, so this is one effect keyed off the selection itself rather than
+  // three new ones: any change of `selectedCardId` (including the phase close and the stale-card
+  // drop above, both of which clear it) empties the composition. Lifetime is the component's job,
+  // never the store's — the same split `eventCardPlayStore`/this file already document.
+  useEffect(() => {
+    clearCompose()
+  }, [selectedCardId, clearCompose])
 
   // Click-away dismiss — originally a verbatim copy of `CardHand.tsx`'s own effect (`:104-115`): a
   // pointerdown outside this tray's own container AND outside the (portaled, elsewhere-in-the-DOM)
@@ -148,7 +181,18 @@ export function EventCardTray() {
 
   const visibility = eventCardTrayVisibility(phaseOpen, selectedCardId, trayHidden)
   const showToggle = eventCardTrayToggleVisible(phaseOpen, selectedCardId)
-  const showRow = visibility !== 'absent'
+  // [Iteration 12, M1] CORRECTION to `02-architecture.md` §4, which says the hide is achieved by
+  // "set the existing `trayHidden`" and nothing more. **The code disagrees and the code wins**:
+  // `eventCardTrayVisibility` answers `'row'` — row shown, `trayHidden` deliberately IGNORED — the
+  // moment a card is selected, and that rule is correct on its own terms (a selected card must stay
+  // visible regardless of a prior hide; see that module's header, point 1). So setting the bit alone
+  // would leave the cards on screen for exactly the case R2 is about. `wantsBoard` is composed here
+  // instead of being pushed into that module, because it is a fact about the live PLAN, not about
+  // the tray's own state, and that module is deliberately pure policy over three tray inputs with a
+  // DOM-free test. The effect above still writes `trayHidden` — the bit stays true and observable,
+  // and it is what keeps the row hidden for the frame after the plan resolves. The plan doc is
+  // corrected in the same commit.
+  const showRow = visibility !== 'absent' && !wantsBoard
 
   return (
     <div className="event-card-tray" ref={containerRef}>

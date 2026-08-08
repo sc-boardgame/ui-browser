@@ -1196,3 +1196,35 @@ export function useGrantedUnitDropHighlight(uiPlanetId: string, areaIndex: numbe
   if (drag?.kind !== 'grantedUnit') return false
   return liveAcceptsGrantedUnitDrop(grantedUnitDropId(drag.cardId, drag.optionIndex), uiPlanetId, areaIndex)
 }
+
+// ── Event card targeting (Iteration 12, M1 — doc `.../iteration12/02-architecture.md` §4) ──────
+// APPEND-ONLY section — this hook and its own import below are M1's sole addition to this file; no
+// neighbouring hook is edited and no existing import is reordered.
+
+import { eventCardPlanWantsTheBoard } from './eventCardPlay'
+
+/**
+ * Whether the selected card's own plan puts the board in play — the ONE bit `hud/event/
+ * EventCardTray.tsx` needs in order to get the cards out of the way (R2: *"When clicking that event
+ * card I want the event cards to be hidden and then have a free view on the map"*).
+ *
+ * **Deliberately a boolean and not the plan.** `EventCardTray.tsx` lives in `src/hud/`, and
+ * `src/hud/**` may never import `sc-console/core` — enforced mechanically by
+ * `src/live/importBoundary.test.ts`. `EventCardPlayPlan` references `Command`, a core type, so the
+ * tray structurally cannot consume the plan to make this decision. The resolution is the pattern
+ * this repo already uses twice for exactly this problem (`useEventCardHand`, `useGrantedUnitOffers`):
+ * a hook here returning a plain, core-free value. **Any milestone that finds itself wanting to hand
+ * a `Command`, an `EventCardPlayPlan` or an `EventCardResolution` into `src/hud/**` has taken a
+ * wrong turn — add a core-free hook instead** (hazard H3).
+ *
+ * Built on `useEventCardPlayOptions` rather than on a second derivation, so the bit the tray hides
+ * itself for and the plan the options row renders can never disagree about the same card.
+ *
+ * `false` unconditionally while `WIRED_TARGET_KINDS` is empty (M1) and `false` unconditionally
+ * outside live mode, so the tray renders byte-identically to before this hook existed.
+ */
+export function useSelectedEventCardWantsTheBoard(): boolean {
+  const { visible, plan } = useEventCardPlayOptions()
+  if (!visible || plan === null) return false
+  return eventCardPlanWantsTheBoard(plan)
+}

@@ -828,3 +828,256 @@ describe('M4 — ResolveDrawnEventCard', () => {
     })
   })
 })
+
+// ── [Iteration 12, M1] The targeting layer ───────────────────────────────────────────────────
+// APPEND-ONLY section, with its OWN import block and its OWN fixtures — the same convention
+// `liveReact.ts` uses for a milestone's additions. **Nothing above this line is edited by this
+// milestone, and that is M1's acceptance criterion** (04-milestones.md §2.6): the extraction of
+// `offeredCandidates` out of `pickOptions` and the two new plan shapes are faithful exactly to the
+// extent that every pre-existing case above still passes verbatim. This repo's own
+// proof-of-faithful-extraction idiom, used by iteration 11's M6a for the same reason.
+
+import { afterEach } from 'vitest'
+import { HINT_TARGET_BY_KIND, eventCardPlanWantsTheBoard } from './eventCardPlay'
+import { WIRED_TARGET_KINDS } from './eventCardTargets'
+
+const chooseRoute = (route: number): EventCardResolution =>
+  ({ '@kind': 'ChooseRouteChoice', route }) as unknown as EventCardResolution
+const undepleteNothing = (): EventCardResolution =>
+  ({ '@kind': 'UndepleteAreaChoice', area: null }) as unknown as EventCardResolution
+const undepleteArea = (planet: string, areaIndex: number): EventCardResolution =>
+  ({ '@kind': 'UndepleteAreaChoice', area: { planet, areaIndex } }) as unknown as EventCardResolution
+const opponentsCard = (card: number): EventCardResolution =>
+  ({ '@kind': 'ChooseOpponentsEventCardChoice', card }) as unknown as EventCardResolution
+const conquestPoint = (): EventCardResolution =>
+  ({ '@kind': 'GainConquestPointChoice' }) as unknown as EventCardResolution
+const executeAnother = (card: number): EventCardResolution =>
+  ({ '@kind': 'ExecuteAnotherEventCardChoice', card }) as unknown as EventCardResolution
+const purchaseTechnology = (): EventCardResolution =>
+  ({ '@kind': 'PurchaseTechnologyChoice', techName: 'x', payment: {}, addOneToHand: false }) as unknown as EventCardResolution
+
+describe('M1 — the app is unchanged, because WIRED_TARGET_KINDS is empty', () => {
+  it('no design in the deck produces a `target` or `branch` plan today', () => {
+    expect([...WIRED_TARGET_KINDS]).toEqual([])
+    for (const r of TAXONOMY) {
+      for (const legal of [
+        [play([CARD])],
+        pickLegal([depleteArea('char', 0), depleteArea('char', 1)]),
+        pickLegal([chooseRoute(4), chooseRoute(9)]),
+        pickLegal([undepleteNothing(), undepleteArea('char', 2)]),
+        pickLegal([opponentsCard(21)]),
+        pickLegal([conquestPoint(), executeAnother(34)]),
+      ]) {
+        const plan = planFor(r, legal)
+        expect(plan.kind, `${r.name}: ${plan.kind}`).not.toBe('target')
+        expect(plan.kind, `${r.name}: ${plan.kind}`).not.toBe('branch')
+      }
+    }
+  })
+
+  it('Stellar Maelstrom — the reported card — still shows one button per offered route', () => {
+    const legal = pickLegal([chooseRoute(4), chooseRoute(9)])
+    const plan = planFor(row('Stellar Maelstrom'), legal)
+    expect(plan.kind).toBe('pick')
+    commandsInPlan(plan).forEach((c, i) => expect(c).toBe(legal[i]))
+  })
+})
+
+describe('M1 — the WIRED_TARGET_KINDS gate, in BOTH directions (05-testing.md §2 M1)', () => {
+  // The set is a real `Set` behind a `ReadonlySet` type, so a test can flip one entry and put it
+  // back. Driving the REAL object (rather than mocking the module) is the point: it proves the
+  // classifier reads this exact set, which is the fact the whole sequencing device rests on.
+  const wired = WIRED_TARGET_KINDS as Set<'area' | 'route'>
+
+  afterEach(() => {
+    wired.delete('area')
+    wired.delete('route')
+  })
+
+  it("Refinery Bombardement is `pick` with 'area' OUT, and `target` with 'area' IN", () => {
+    const legal = pickLegal([depleteArea('char', 0), depleteArea('char', 1), depleteArea('torus', 0)])
+
+    expect(planFor(row('Refinery Bombardement'), legal).kind).toBe('pick')
+
+    wired.add('area')
+    const plan = planFor(row('Refinery Bombardement'), legal)
+    expect(plan.kind).toBe('target')
+    if (plan.kind !== 'target') return
+    expect(plan.targetKind).toBe('area')
+    expect(plan.targets.map((t) => t.target)).toEqual([
+      { kind: 'area', planet: 'char', areaIndex: 0 },
+      { kind: 'area', planet: 'char', areaIndex: 1 },
+      { kind: 'area', planet: 'torus', areaIndex: 0 },
+    ])
+    // One click submits: single-target candidates need no composition state at all.
+    expect(plan.compose).toBeNull()
+    // …and no abstention, because `DepleteAreas(1, false)` is not optional.
+    expect(plan.abstentions).toEqual([])
+  })
+
+  it('§2.2 the legality rule holds for the new shape too — every command is `toBe` a legal element', () => {
+    wired.add('area')
+    wired.add('route')
+    for (const r of TAXONOMY) {
+      for (const legal of [
+        pickLegal([depleteArea('char', 0), depleteArea('char', 1)]),
+        pickLegal([chooseRoute(4), chooseRoute(9)]),
+        pickLegal([undepleteNothing(), undepleteArea('char', 2)]),
+      ]) {
+        const plan = planFor(r, legal)
+        for (const command of commandsInPlan(plan)) {
+          // Identity, not equality: a hand-built lookalike fails `legal.includes` (`===`).
+          expect(legal.includes(command), `${r.name}/${plan.kind}`).toBe(true)
+        }
+      }
+    }
+  })
+
+  it('Stellar Maelstrom becomes a ROUTE target — the card the maintainer actually reported', () => {
+    wired.add('route')
+    const legal = pickLegal([chooseRoute(4), chooseRoute(9)])
+    const plan = planFor(row('Stellar Maelstrom'), legal)
+    expect(plan.kind).toBe('target')
+    if (plan.kind !== 'target') return
+    expect(plan.targetKind).toBe('route')
+    expect(plan.targets.map((t) => t.target)).toEqual([
+      { kind: 'route', route: 4 },
+      { kind: 'route', route: 9 },
+    ])
+    plan.targets.forEach((t, i) => expect(t.command).toBe(legal[i]))
+  })
+
+  it('Rich Vein keeps its abstention in the BUTTON area while its areas move to the board', () => {
+    // The honest remainder (`02-architecture.md` §5): "don't un-deplete anything" is a real offered
+    // option with no board referent, so it stays a button — labelled, as always, by the
+    // candidate's OWN `describeResolution` rather than by a string written here.
+    wired.add('area')
+    const legal = pickLegal([undepleteNothing(), undepleteArea('char', 2)])
+    const plan = planFor(row('Rich Vein'), legal)
+    expect(plan.kind).toBe('target')
+    if (plan.kind !== 'target') return
+    expect(plan.targets.map((t) => t.target)).toEqual([{ kind: 'area', planet: 'char', areaIndex: 2 }])
+    expect(plan.targets[0]!.command).toBe(legal[1])
+    expect(plan.abstentions).toHaveLength(1)
+    expect(plan.abstentions[0]!.label).toBe('undeplete nothing')
+    expect(plan.abstentions[0]!.command).toBe(legal[0])
+  })
+
+  it('an all-abstentions plan stays a `pick` — there is nothing on the board to point at', () => {
+    // Reason (3) in `targetPlan`'s header: zero board target kinds. `pick` is kept as the fail-open
+    // shape precisely for this, even though no shipped design produces it after this iteration.
+    wired.add('area')
+    const legal = pickLegal([undepleteNothing()])
+    const plan = planFor(row('Rich Vein'), legal)
+    expect(plan.kind).toBe('pick')
+  })
+
+  it('a candidate with an UNRECOGNISED `@kind` falls back rather than half-targeting (fail-safe)', () => {
+    // Reason (1): `projectResolutionTarget` answered `null` for one candidate, so the WHOLE plan
+    // falls through. Silently dropping the unknown candidate and targeting the rest would offer a
+    // partial answer for a card this build does not fully understand.
+    wired.add('area')
+    const future = { '@kind': 'SomeFutureEngineChoice', thing: 1 } as unknown as EventCardResolution
+    const legal = pickLegal([depleteArea('char', 0), future])
+    expect(planFor(row('Refinery Bombardement'), legal).kind).toBe('pick')
+  })
+
+  it('a single-model card never produces `{kind:"branch"}` (07-implementation-seams.md §4)', () => {
+    // Stellar Maelstrom has ONE model (`chooseRoute`), so there is nothing to branch BETWEEN — its
+    // plan goes straight to `target`. A branch row for it would be a button asking the player to
+    // confirm the only thing they could possibly have meant.
+    wired.add('area')
+    wired.add('route')
+    for (const legal of [
+      pickLegal([chooseRoute(4), chooseRoute(9)]),
+      pickLegal([chooseRoute(4)]),
+      [play([CARD], [chooseRoute(4)])],
+    ]) {
+      expect(planFor(row('Stellar Maelstrom'), legal).kind).not.toBe('branch')
+    }
+  })
+
+  it('hazard H2 — a `target` plan never lists a board referent in its button area', () => {
+    // A kind is either board-wired OR button-listed, never both. Iteration 11's one real defect was
+    // two surfaces rendering off the same `legal` fact; this is that rule as an assertion.
+    wired.add('area')
+    wired.add('route')
+    for (const legal of [
+      pickLegal([depleteArea('char', 0), depleteArea('char', 1)]),
+      pickLegal([undepleteNothing(), undepleteArea('char', 2)]),
+      pickLegal([chooseRoute(4), chooseRoute(9)]),
+    ]) {
+      for (const r of TAXONOMY) {
+        const plan = planFor(r, legal)
+        if (plan.kind !== 'target') continue
+        const targetCommands = new Set(plan.targets.map((t) => t.command))
+        for (const abstention of plan.abstentions) {
+          expect(targetCommands.has(abstention.command), r.name).toBe(false)
+        }
+      }
+    }
+  })
+
+  it('the two purchase variants stay a `handoff` — the Build overlay is already their surface', () => {
+    // Reason (2): `{kind:'overlay'}` short-circuits the target path outright, so wiring a board kind
+    // can never accidentally give Technological Advance a second affordance.
+    wired.add('area')
+    wired.add('route')
+    const legal = [play([CARD], [purchaseTechnology()])]
+    expect(planFor(row('Technological Advance'), legal)).toEqual({
+      kind: 'handoff',
+      target: 'overlayTechnology',
+      hint: HINT_OVERLAY_TECHNOLOGY,
+    })
+  })
+
+  it('bucket A is untouched in every direction — 18 designs, 31 copies, on purpose', () => {
+    wired.add('area')
+    wired.add('route')
+    for (const r of TAXONOMY.filter((x) => x.bucket === 'A')) {
+      const offered = play([CARD])
+      expect(planFor(r, [offered]).kind, r.name).toBe('confirm')
+    }
+  })
+
+  it('bucket C keeps its shipped behaviour — the compose path is M4\'s, not M1\'s', () => {
+    // Routing a form card through the target path with `compose: null` would let ONE click submit a
+    // partial answer for a design whose candidate list is deliberately non-exhaustive. So bucket C
+    // is left alone until M4 derives real bounds off the `ResolutionModel`.
+    wired.add('area')
+    for (const name of ['Refinery Sabotage', 'Materials Shortage']) {
+      expect(planFor(row(name), pickLegal([depleteArea('char', 0)])), name).toEqual({
+        kind: 'unsupported',
+        reason: REASON_NON_EXHAUSTIVE_CANDIDATES,
+      })
+    }
+  })
+
+  it('`eventCardPlanIsActionable` and `eventCardPlanWantsTheBoard` agree with the new shapes', () => {
+    wired.add('route')
+    const plan = planFor(row('Stellar Maelstrom'), pickLegal([chooseRoute(4)]))
+    expect(plan.kind).toBe('target')
+    // A `target` plan is actionable even with an empty button area: the affordance is the board.
+    expect(eventCardPlanIsActionable(plan)).toBe(true)
+    expect(eventCardPlanWantsTheBoard(plan)).toBe(true)
+    // …and a bucket-A confirm does NOT want the board — nothing behind the tray to look at.
+    const confirm = planFor(row('Stalling Tactic'), [play([CARD])])
+    expect(eventCardPlanWantsTheBoard(confirm)).toBe(false)
+  })
+
+  it('HINT_TARGET_BY_KIND has a non-empty line for every board target kind', () => {
+    // The `Record` type makes a missing row a compile error; this pins that none of them is blank,
+    // which the type cannot say.
+    for (const [kind, hint] of Object.entries(HINT_TARGET_BY_KIND)) {
+      expect(hint.length, kind).toBeGreaterThan(0)
+    }
+    expect(Object.keys(HINT_TARGET_BY_KIND).sort()).toEqual([
+      'area',
+      'inPlayCard',
+      'route',
+      'routeEnd',
+      'transportMoves',
+      'unitsToArea',
+    ])
+  })
+})
