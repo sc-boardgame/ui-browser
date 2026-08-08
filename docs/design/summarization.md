@@ -697,6 +697,78 @@ named rotation constant per state, a one-line fix if wrong, never a UV or asset 
 [`ui-design/10-known-limitations.md`](./ui-design/10-known-limitations.md) rather than left to a
 green test suite to imply they were checked.
 
+**Iteration 13** made the app work on a phone, on the ask *"we don't want to 'change' UI elements
+for them to be more user friendly, the goal is only that it generally works, drag and drop works and
+everything fits on the screen / is scrollable if it doesn't fit."* One rule governs all fourteen
+milestones: **a phone gets the same UI, smaller; when smaller is not enough it scrolls; it is never
+a different UI.** There is **no `isMobile` flag, no breakpoint, and no device branch anywhere** —
+every mechanism is capability-gated (`env()`, `pointerType`, `@media (hover: …)`, a finger count),
+which is also what keeps a hybrid touchscreen laptop correct.
+
+The iteration divides cleanly in two. **Input:** every interaction was already built on Pointer
+Events, so nothing needed rewriting — it needed making *survivable*. **M2** is the load-bearing one:
+seven of the eight drag systems bound only `pointermove`/`pointerup` on `window`, so a
+browser-cancelled gesture left the listeners bound, the drag flagged active, and `uiStore.drag` set
+— which makes `usePanZoom` bail on every later press, i.e. **the map stops responding to touch until
+reload**. `beginPointerSession` captures the pointer, binds cancel and `lostpointercapture`, and
+filters by `pointerId`. Its central correctness claim is a *distinction*: **a cancel is not a miss**
+— a cancelled unit drag must not toast "illegal drop", and a cancelled worker drag must not call
+`onDrop(null)`, which some callers read as "return the worker to the pool". **M3** swept
+`touch-action`/`user-select`; its second half is the one that gets missed, since `touch-action: none`
+on `#app-root` kills scrolling in every descendant that does not re-declare it. **M4** added
+pinch/twist/two-finger-double-tap, each mapped onto the camera call its mouse equivalent already
+made, without modifying `cameraController.ts`. **M5** made hover reachable by long-press and stopped
+`:hover` sticking after a tap. **M14** implemented the maintainer's ruling for Setup planet rotation
+— two buttons that render on desktop too, beside the still-working wheel, because *a control both
+platforms get is a feature, not a mobile branch*; it is hard-sequenced after M2 because "one finger
+drags, one finger presses" is unreachable without the `pointerId` filter.
+
+**Fit:** `--ui-scale` (**M1**) scales every token's fixed px terms while leaving its proportional
+`vw`/`vh` terms alone, and is exactly `1` at ≥1280×720 so desktop geometry is byte-identical —
+asserted with `toBe`, not eyeballed. The old floors (`--rail-w` never below 140px) were desktop
+floors chosen before phones were considered and cost ~36% of a portrait phone's width. **M8** was
+the worst offender and carried the iteration's most dangerous hazard: `buildLayout.ts` mirrored
+`--space-2` as a bare TypeScript `8`, so once M1 scaled the CSS the browser laid out against one
+number while `mapDropBandPx()` computed against another **and every test still passed** — the
+mirror was wrong by 40.58px on the band's bottom edge. **M6** made camera framing aspect-aware,
+**M7** made the BottomBar scroll instead of silently truncating, **M9** found the combat bands
+already fitted and only needed `touch-action`, **M10** fixed a `min(fixed, proportional)` inversion
+that turns a desktop cap into a floor-less shrink on a phone, and **M11** measured the WebGL context
+worst case (11 on the Terran Inventory page, 16 in combat staging) and bounded it with an
+`IntersectionObserver` gate that fails *open*.
+
+**This is not a mobile-only iteration, and that is the most likely wrong assumption to take from the
+above.** Because everything keys off viewport and capability rather than device, a desktop browser
+below 1280×720 now scales, and a window narrower than 16:9 — 1440×900 and 1280×800, common MacBook
+sizes — frames the board ~11% further back. Nine desktop-visible effects are tabulated in
+[`ui-design/10-known-limitations.md`](./ui-design/10-known-limitations.md), which is also where the
+*tested* guarantee is stated precisely: byte-identical **resolved geometry at ≥1280×720**, which is
+narrower than "desktop is unaffected".
+
+**Eleven defects in the plan itself were found during implementation and are recorded rather than
+silently worked around** — the plan's `--modal-w` table cell said 361px where the arithmetic gives
+129 (361 is exactly `92vw`, i.e. the outer clamp was recorded instead of the expression evaluated);
+its instruction to zero the BottomBar's "flex spacer" would have removed the bar's only `flex-grow`
+and bunched every segment left **at every viewport including desktop**, because no dedicated spacer
+exists; and it placed two new shared modules in `hud/**` that `scene/**` consumers cannot import,
+since `hud/**` may import `scene/**` and never the reverse. The last one was resolved twice, the
+same way, following iteration 6's `clickVsDrag.ts` precedent: implementation in `scene/dnd/`,
+re-export at the path the plan names.
+
+**Measured green bar**: `npm test` → **291 test files / 6434 tests (6166 passing, 268 skipped)**;
+`npm run lint` silent; `npx tsc -b --force` clean. Baseline at the iteration's start: **260 files /
+5872 tests**.
+
+**No live smoke run happened, and no device check happened.** **M12 — the device script on real iOS
+and Android hardware — was deferred for lack of devices and remains outstanding.** That gap is not
+cosmetic: jsdom implements no `touch-action`, no pointer capture, no visual viewport, no
+rubber-band scrolling and no Safari, so the suite proves the pure geometry and the listener
+bookkeeping and **cannot prove a drag works with a finger**. M11's context counts are a static count
+of the code, not a device measurement, and were deliberately not written into `05-testing.md` §5,
+which asks for a real-iPhone figure. Treat mobile support as **implemented and unit-tested, not
+field-verified**; the five specific unverifiable claims are tabulated in
+[`ui-design/10-known-limitations.md`](./ui-design/10-known-limitations.md).
+
 ## What this project is
 
 `ui-browser` is a **visual + interaction prototype of the main screen** of a digital
