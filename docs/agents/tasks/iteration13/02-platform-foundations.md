@@ -144,12 +144,37 @@ browser". Without it, the browser waits ~100–300ms, decides the movement is a 
 | The map `<canvas>` (`.map-viewport canvas`) | `none` | Owns pan/pinch/twist. |
 | The combat `<canvas>` | `none` | Same. |
 | Every drag source | `none` | The eight systems in [`01`](./01-interaction-inventory.md) §3. |
-| **Scroll containers** — `.hud-left-rail`, `.hud-bottom-bar` (after M7), `.hud-modal__content`, `.console-*` log/screen views, `.live-retreat__list`, `.combat-pan-rail`, any `overflow:auto` box | `pan-x` / `pan-y` / `auto` as appropriate | **These must NOT inherit `none`** or they stop scrolling entirely. |
+| **Scroll containers** — `.hud-left-rail`, `.hud-bottom-bar` (after M7), `.hud-modal__content`, `.console-*` log/screen views, `.live-retreat__list`, `.combat-pan-rail`, any `overflow:auto` box | `pan-x` / `pan-y` / `auto` as appropriate | Must permit **only axes the element's own `overflow` really scrolls** — see the correction below. |
 
-**This is the one rule an implementer will get wrong**, so it is stated as a negative:
-`touch-action: none` at the root **kills scrolling in every descendant** unless each scroll
-container re-declares its own. M3's *done when* is therefore two-sided — drags work **and** every
-scroll container still scrolls ([`04`](./04-milestones.md) §2, M3).
+> ⚠️ **CORRECTION — the negative above was wrong, and is retracted (maintainer ruling, after the
+> merged build was tested on a phone).** This section used to state, in bold, that
+> `touch-action: none` at the root *"kills scrolling in every descendant unless each scroll
+> container re-declares its own"*. It does not. Per CSS Touch Action / Pointer Events,
+> *"a direct manipulation interaction for panning is supported if it conforms to the `touch-action`
+> property of each element between the hit tested element and **its nearest inclusive ancestor that
+> is a scroll container**"* — the intersection **stops at the scroller**, so a real scroll container
+> (`overflow: auto`/`scroll`) re-enables its own panning underneath an ancestor's `none`, and a
+> descendant of that scroller inherits the re-enabled value. Both engines implement it: Blink
+> re-enables the pan bits at any element that scrolls overflow (`style_adjuster.cc`,
+> `AdjustTouchActionForElement` — *"Since panning is implemented by the scroller it is re-enabled
+> for scrolling elements"*), WebKit resets the used value at any element with scrollable overflow
+> (`StyleAdjuster.cpp`, `computeUsedTouchAction`, quoting the same sentence). **Zooming** is the
+> behaviour that really does intersect up to the document element — which is what the root
+> declaration is genuinely for, since iOS Safari ignores `user-scalable=no`. No scroll container in
+> this app was ever broken by the root `none`; the console defect that prompted this re-reading was
+> geometry, not `touch-action`.
+>
+> **The rule that replaces it**, and the one M3's sweep now enforces: a scroll container's
+> `touch-action` must permit **only axes its own `overflow` actually scrolls**. Blink re-enables
+> panning per axis (*"Only re-enable panning along axes the user can actually scroll"*), so
+> `pan-x` on a Y-only scroller intersects to nothing and is genuinely dead — that is the mistake
+> that can really ship. Declaring FEWER axes than you scroll (`.hud-left-rail`'s `pan-y` on a box
+> whose `overflow-x` computes to `auto`) is deliberate policy and stays correct.
+> `src/hud/common/dnd/touchAction.test.ts` asserts the axis agreement for all eighteen containers.
+
+M3's *done when* is still two-sided — drags work **and** every scroll container still scrolls
+([`04`](./04-milestones.md) §2, M3) — and that is still worth verifying on a device; only the
+stated mechanism was wrong.
 
 The six files that already set `touch-action: none` (`CombatPanRail.css`, `EventCardStaging.css`,
 `staging/StagingTile.css`, `BuildOverlay.css`, `SetupStaging.css`, `ResourceModal.css`) are correct

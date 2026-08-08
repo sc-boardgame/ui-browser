@@ -15,13 +15,47 @@
  *  1. every drag-source selector resolves a `touch-action: none` declaration — the eight systems
  *     of `01-interaction-inventory.md` §3, plus the map and combat canvases (`02` §3's policy
  *     table's first four rows);
- *  2. every scroll-container selector resolves a `pan-x`/`pan-y`/`auto` declaration, NEVER `none`
- *     — hazard H2 (`#app-root`'s own `touch-action: none` silently killing a descendant's scroll
- *     unless it re-declares its own).
+ *  2. every scroll-container selector resolves a `touch-action` that permits ONLY axes its own
+ *     `overflow` actually scrolls — see the correction directly below.
  *
  * A future drag source or scroll container added to either list without its own declaration fails
  * here rather than failing silently on a phone — that drift alarm is the entire point, exactly as
  * `pointerSessionSweep.test.ts` argues for M2's eight systems.
+ *
+ * ── ⚠️ CORRECTION to Table 2's invariant (maintainer ruling, after the merged build was tested on
+ * a real phone) ────────────────────────────────────────────────────────────────────────────────
+ *
+ * Table 2 used to assert only that a declaration EXISTS and is not `none`, on the premise recorded
+ * in `02-platform-foundations.md` §3 and hazard H2: that `#app-root`'s `touch-action: none` "kills
+ * scrolling in every descendant unless each scroll container re-declares its own". **That premise
+ * is false and has been retracted.** Per CSS Touch Action / Pointer Events, "a direct manipulation
+ * interaction for panning is supported if it conforms to the `touch-action` property of each
+ * element between the hit tested element and *its nearest inclusive ancestor that is a scroll
+ * container*" — the intersection STOPS at the scroller. A real scroll container re-enables its own
+ * panning underneath an ancestor's `none`, and its descendants inherit the re-enabled value. Blink:
+ * `style_adjuster.cc`'s `AdjustTouchActionForElement` ("Since panning is implemented by the
+ * scroller it is re-enabled for scrolling elements"). WebKit: `StyleAdjuster.cpp`'s
+ * `computeUsedTouchAction`, which resets the used value at any element with scrollable overflow and
+ * quotes the same spec sentence. Nothing in this app was ever broken by the root declaration, and
+ * the old assertion could not have caught anything: it passed on the code as shipped.
+ *
+ * What CAN really break, and is what Table 2 asserts now: Blink re-enables panning **per axis**
+ * ("Only re-enable panning along axes the user can actually scroll: overflow: hidden is a scroll
+ * container, but is not user scrollable"). So a container that names an axis its `overflow` does
+ * NOT scroll — `touch-action: pan-x` on an `overflow-y: auto` list — intersects to nothing under
+ * the root `none` and is genuinely dead under a finger. The invariant is therefore one-directional:
+ *
+ *     every axis a container's `touch-action` PERMITS must be an axis its `overflow` SCROLLS.
+ *
+ * Not the converse. Permitting FEWER axes than you scroll is deliberate policy and stays legal —
+ * `.hud-left-rail` declares `pan-y` while its unspecified `overflow-x` computes to `auto` (CSS
+ * Overflow §3: a non-`visible` value on one axis computes `visible` on the other to `auto`), and
+ * that is exactly the point of declaring it: no horizontal rubber-banding of a vertical list.
+ *
+ * jsdom implements `touch-action` NOT AT ALL and has no layout, so this file still proves only what
+ * the CSS TEXT says — that the two properties agree on paper. It cannot prove a finger scrolls
+ * anything, and it cannot see whether a box has overflowing content to scroll in the first place.
+ * Device verification (M12) remains the only instrument for that; hazard H12 stands.
  *
  * Several rows below are declared in files this task does NOT own the *file* for (`BuildOverlay.css`
  * is M8's; `CombatStagingArea.css`/`CombatModulesStrip.css`/`CombatViewport.css`/`CombatHands.css`
@@ -32,7 +66,7 @@
  * `CombatPanRail.css` were correct before this task started (`04-milestones.md` §2 M3's box,
  * `02-platform-foundations.md` §3) and are pinned here for the same reason.
  */
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -42,6 +76,20 @@ const SRC_ROOT = resolve(DND_DIR, '../../..') // .../ui-browser/src
 
 function css(relPath: string): string {
   return readFileSync(resolve(SRC_ROOT, relPath), 'utf8')
+}
+
+/** Every `.css` file under `src/`, absolute paths. Used only by the "is this sweep really the
+ *  union it claims to be" test — the tables above stay hand-maintained allowlists (the
+ *  `commandsArea.ts` idiom this file's header cites), because a generated list would silently
+ *  absorb a new container instead of making someone look at it. */
+function walkCss(dir: string): string[] {
+  const out: string[] = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = resolve(dir, entry.name)
+    if (entry.isDirectory()) out.push(...walkCss(full))
+    else if (entry.name.endsWith('.css')) out.push(full)
+  }
+  return out
 }
 
 /** Strips block comments so a selector or property name quoted in a doc comment (several of these
@@ -94,13 +142,20 @@ describe('M3 sweep — every drag source resolves touch-action: none (02 §3, 04
   )
 })
 
-// ── Table 2 — scroll containers: every one resolves pan-x / pan-y / auto, NEVER none ──────────
+// ── Table 2 — scroll containers: touch-action permits only axes the overflow really scrolls ───
 // `04-milestones.md` §2 M3 done-when #2's named minimum, plus every other overflow:auto/auto-y/
 // auto-x box this sweep found in the codebase (02 §3's policy table's last row: "any overflow:auto
 // box"). The BottomBar/event-card-tray/combat-band rows are OTHER milestones' scroll containers
 // (M7/M10/M9 — they own creating and declaring touch-action on those, per the boundary rule in
 // `04-milestones.md` §2 M3's box) — pinned here read-only as the "union" this sweep is supposed to
 // prove, not edited by this task.
+//
+// Four rows were added when the invariant was corrected (see this file's header): the two Build
+// overlay scroll containers M8 created, which this sweep had simply MISSED — its own claim is to be
+// the union of every `overflow:auto` box, and a `grep -rn "overflow[-xy]*: *\(auto\|scroll\)"
+// --include=*.css src/` finds exactly the eighteen below — and the two console-chrome containers
+// added by the live-device fix (`.console-connect`, `.console-tabbar`, which used to clip their
+// content against `.console-panel`'s `overflow: hidden` with no way to reach it).
 
 const SCROLL_CONTAINERS: Array<{ file: string; selector: string; value: RegExp; note: string }> = [
   { file: 'hud/left/LeftRail.css', selector: '.hud-left-rail', value: /pan-y/, note: 'LeftRail — vertical' },
@@ -113,14 +168,67 @@ const SCROLL_CONTAINERS: Array<{ file: string; selector: string; value: RegExp; 
   { file: 'console/ConsolePanel.css', selector: '.console-tabpane', value: /auto/, note: 'console tab pane (Log/Actions content)' },
   { file: 'console/ConsolePanel.css', selector: '.console-panel__statusline', value: /pan-x/, note: 'console panel status line' },
   { file: 'console/DoMenu.css', selector: '.dm-wire', value: /pan-x/, note: 'console raw-wire dump' },
+  // Added by the live-device fix: the panel's two pieces of NON-scrolling chrome, which overflowed
+  // `.console-panel` (`overflow: hidden`) and were hard-clipped — the maintainer's "not fully
+  // displayed" with nothing to scroll. Both scroll one axis now, and say so.
+  { file: 'console/ConnectBar.css', selector: '.console-connect', value: /pan-x/, note: 'console connect/seat bar — wider than the panel on a phone' },
+  { file: 'console/ConsolePanel.css', selector: '.console-tabbar', value: /pan-x/, note: 'console Log/Actions/Overview tab bar — ~208px of min-content' },
   // Other milestones' own scroll containers — read-only regression pins, see this file's header.
   { file: 'hud/bottom/BottomBar.css', selector: '.hud-bottom-bar', value: /pan-x/, note: 'BottomBar — M7-owned' },
   { file: 'hud/event/EventCardTray.css', selector: '.event-card-tray__stack', value: /pan-y/, note: 'event card tray — M10-owned' },
   { file: 'hud/combat/CombatStagingArea.css', selector: '.hud-combat-staging__tiles', value: /pan-x/, note: 'combat band 2 — M9-owned' },
   { file: 'hud/combat/CombatModulesStrip.css', selector: '.hud-combat-modules__row', value: /pan-x/, note: 'combat band 4 — M9-owned' },
+  // Added when the invariant was corrected: M8's two Build overlay scroll containers, missing from
+  // this sweep's "union" since M8 landed.
+  { file: 'hud/build/BuildOverlay.css', selector: '.build-modal__unit-grid', value: /pan-x pan-y/, note: 'Inventory unit grid — M8-owned, scrolls both axes' },
+  { file: 'hud/build/BuildOverlay.css', selector: '.build-modal__roster', value: /pan-x pan-y/, note: 'Units-page roster — M8-owned, scrolls both axes' },
 ]
 
-describe('M3 sweep — every scroll container resolves pan-x / pan-y / auto, never none (hazard H2)', () => {
+type Axis = 'x' | 'y'
+
+/** The axes an element's own `overflow` declarations make USER-scrollable. `hidden` is a scroll
+ *  container but is not user-scrollable, and Blink says so in as many words where it re-enables
+ *  panning, so it does not count here. Longhands and the one-or-two-value shorthand are both read,
+ *  last declaration wins, exactly as the cascade would resolve them within one rule.
+ *
+ *  Deliberately does NOT model CSS Overflow §3's "a non-`visible` value on one axis computes
+ *  `visible` on the other to `auto`" — that rule can only ADD a scrollable axis, and the assertion
+ *  below is one-directional (permitted ⊆ scrollable), so ignoring it keeps this strict rather than
+ *  lenient. A container relying on that computation to justify an axis it never declared would be
+ *  flagged, which is the outcome we want: declare the axis you mean. */
+function scrollableAxes(body: string): Set<Axis> {
+  const state: Record<Axis, string> = { x: 'visible', y: 'visible' }
+  for (const m of body.matchAll(/overflow(-x|-y)?:\s*([^;]+);/g)) {
+    const values = m[2].trim().split(/\s+/)
+    if (m[1] === '-x') state.x = values[0]
+    else if (m[1] === '-y') state.y = values[0]
+    else {
+      state.x = values[0]
+      state.y = values[1] ?? values[0]
+    }
+  }
+  const scrolls = (v: string) => v === 'auto' || v === 'scroll' || v === 'overlay'
+  const out = new Set<Axis>()
+  if (scrolls(state.x)) out.add('x')
+  if (scrolls(state.y)) out.add('y')
+  return out
+}
+
+/** The axes a `touch-action` value permits the BROWSER to pan. `auto`/`manipulation` permit both. */
+function permittedAxes(touchAction: string): Set<Axis> {
+  const tokens = touchAction.trim().split(/\s+/)
+  const out = new Set<Axis>()
+  for (const t of tokens) {
+    if (t === 'auto' || t === 'manipulation') {
+      out.add('x')
+      out.add('y')
+    } else if (t === 'pan-x' || t === 'pan-left' || t === 'pan-right') out.add('x')
+    else if (t === 'pan-y' || t === 'pan-up' || t === 'pan-down') out.add('y')
+  }
+  return out
+}
+
+describe('M3 sweep — every scroll container permits only axes its own overflow scrolls (02 §3, corrected)', () => {
   it.each(SCROLL_CONTAINERS.map((s) => [`${s.note} (${s.file} ${s.selector})`, s.file, s.selector, s.value] as const))(
     '%s',
     (_label, file, selector, value) => {
@@ -129,9 +237,42 @@ describe('M3 sweep — every scroll container resolves pan-x / pan-y / auto, nev
       expect(decl, `${selector} in ${file} has no touch-action declaration at all`).toBeTruthy()
       const declared = decl?.[1] ?? ''
       expect(declared, `${selector} in ${file} does not allow the expected scroll axis`).toMatch(value)
-      expect(declared, `${selector} in ${file} is touch-action: none — hazard H2, it would stop scrolling`).not.toMatch(/^\s*none\s*$/)
+      expect(declared, `${selector} in ${file} is touch-action: none — it would stop scrolling outright`).not.toMatch(/^\s*none\s*$/)
+
+      // The invariant that actually matters (see this file's header): every axis the declaration
+      // permits must be an axis this element really scrolls. The reverse is legal on purpose.
+      const scrolls = scrollableAxes(body)
+      const permits = permittedAxes(declared)
+      expect(permits.size, `${selector} in ${file} permits no pan axis at all`).toBeGreaterThan(0)
+      expect(scrolls.size, `${selector} in ${file} is listed as a scroll container but declares no scrollable overflow`).toBeGreaterThan(0)
+      for (const axis of permits) {
+        expect(
+          scrolls.has(axis),
+          `${selector} in ${file} permits pan-${axis} but its overflow-${axis} does not scroll — ` +
+            `under #app-root's touch-action: none that axis intersects to nothing and is dead under a finger ` +
+            `(Blink re-enables panning only along axes the user can actually scroll)`,
+        ).toBe(true)
+      }
     },
   )
+
+  it('the sweep is the union it claims to be — every overflow:auto/scroll rule in src/**.css is listed', () => {
+    // The header's own claim, mechanised: the old table silently missed M8's two Build containers
+    // for a whole iteration. Counts rules, not selectors: a rule declaring both axes counts once.
+    const listed = new Set(SCROLL_CONTAINERS.map((s) => s.selector))
+    const missing: string[] = []
+    for (const rel of walkCss(SRC_ROOT)) {
+      const text = stripComments(readFileSync(rel, 'utf8'))
+      for (const m of text.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+        const selectorText = m[1].trim()
+        const bodyText = m[2]
+        if (scrollableAxes(bodyText).size === 0) continue
+        const primary = selectorText.split(/[\s,>]+/).filter((t) => t.startsWith('.') || t.startsWith('#'))
+        if (!primary.some((sel) => listed.has(sel))) missing.push(`${rel}  ${selectorText}`)
+      }
+    }
+    expect(missing, `scroll containers not covered by SCROLL_CONTAINERS:\n${missing.join('\n')}`).toEqual([])
+  })
 })
 
 // ── The intentional exception — CombatPanRail.css is touch-action: none on a scroll-SHAPED

@@ -8,6 +8,24 @@
   flex-direction: column;
   gap: 4px;
   padding: var(--space-2);
+  /* [live device defect: "the console is not scrollable and not fully displayed"; maintainer
+     ruling] This bar is the panel's widest chrome and the only part of it that could not be
+     reached at all on a phone. Row 2 alone (seat select, its buttons, the two `white-space:
+     nowrap` labels below, and the `margin-left: auto` connection indicator) has a min-content
+     width well over the 320px the panel floors at; the inputs already shrink as far as they can
+     (`min-width: 0` on `__url`/`__token`), so the rest simply overflowed and was hard-clipped by
+     `.console-panel`'s `overflow: hidden` — the base-URL field and the live/offline indicator,
+     the two things you open this panel to read, silently cut off with nothing to scroll.
+     `overflow-x: auto` is doc 03's step-2 policy ("make it scroll" once "make it smaller" is
+     exhausted) and keeps the bar's height and layout exactly as they are, unlike wrapping.
+     `overflow-y: hidden` is explicit because CSS Overflow §3 would otherwise compute the
+     unspecified axis to `auto`. `touch-action: pan-x` names the one axis this scrolls — the
+     axis-agreement rule pinned by `hud/common/dnd/touchAction.test.ts` (and see the corrected
+     `#app-root` comment in index.css for why that, not "re-declare something", is the rule).
+     H11: no `user-select` anywhere near here — the URL/token text stays selectable. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-x;
   font-family: var(--console-font);
   font-size: 11px;
   border-bottom: 1px solid color-mix(in srgb, var(--faction-accent) 20%, transparent);

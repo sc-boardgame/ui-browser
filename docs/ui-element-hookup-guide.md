@@ -181,9 +181,28 @@ query"* is the shape to copy.
 
 **Also declare `touch-action: none` on the drag source** (and `user-select: none`, or iOS starts a
 text selection under the finger and cancels the drag). Without `touch-action` the browser waits
-~100–300 ms, decides the movement is a scroll, and cancels the gesture. Conversely, if your element
-*scrolls*, it must declare its own `touch-action: pan-x`/`pan-y` — `#app-root` is `touch-action:
-none`, which kills scrolling in every descendant that does not re-declare it.
+~100–300 ms, decides the movement is a scroll, and cancels the gesture.
+
+Conversely, if your element *scrolls*, declare a `touch-action` that permits **exactly the axes its
+own `overflow` scrolls** — `pan-x` for an `overflow-x: auto` strip, `pan-y` for an `overflow-y:
+auto` list, `auto` for a box that scrolls both.
+
+> ⚠️ **Correction (maintainer ruling, after a phone test).** The last sentence here used to read
+> "`#app-root` is `touch-action: none`, which kills scrolling in every descendant that does not
+> re-declare it". That is **false**. Per CSS Touch Action / Pointer Events, panning "is supported if
+> it conforms to the `touch-action` property of each element between the hit tested element and
+> **its nearest inclusive ancestor that is a scroll container**" — the intersection stops at the
+> scroller, so an `overflow: auto` box re-enables its own panning underneath the root `none`
+> (Blink: `AdjustTouchActionForElement`, "since panning is implemented by the scroller it is
+> re-enabled for scrolling elements"; WebKit: `computeUsedTouchAction` resets the used value at any
+> element with scrollable overflow). Your scroll container is not broken by the root declaration and
+> does not need rescuing from it.
+>
+> The declaration still matters, for the opposite reason: Blink re-enables panning **per axis**, so
+> naming an axis your `overflow` does not actually scroll (`pan-x` on a Y-only list) intersects to
+> nothing and really is dead. Getting the axis right is the thing to check, and
+> `src/hud/common/dnd/touchAction.test.ts` fails the build if a container disagrees with its own
+> `overflow`.
 `src/hud/common/dnd/touchAction.test.ts` enumerates both tables and will fail if you add a drag
 source without one.
 

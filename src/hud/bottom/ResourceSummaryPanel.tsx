@@ -42,6 +42,7 @@
 import { useGameStore } from '../../state/gameStore'
 import { useUiStore } from '../../state/uiStore'
 import { usePlacementStore } from '../../state/placementStore'
+import { useUiScale, scaledPx } from '../../state/uiScale'
 import { useBuildStore } from '../build/buildStore'
 import { RESOURCE_BUILD_PLACEMENT } from '../build/buildLayout'
 import { PLACEMENT_DRAG_MODAL_CLASS } from '../build/placementModalClass'
@@ -65,12 +66,19 @@ const CRYSTAL_BLANK_IMG = '/assets/resources/crystal-blank.png'
 const GAS_BLANK_IMG = '/assets/resources/gas-blank.png'
 const WORKER_ICON = '/assets/markers/special/worker.png'
 
-/** Rendered widths of the compact fields (px). Layout knobs (like handLayout's consts);
- *  every DERIVED value (heights, overlay anchors) comes from resourceLayout's measured-aspect
- *  helpers, not from more literals. Sized smaller than the panel's earlier single-row layout
- *  because the panel is now TWO stacked rows (worker-pool row + resources row, see this
- *  file's header comment) — the combined row heights plus the inter-row gap must still clear
- *  comfortably under `--bottom-h`'s smallest clamped value. */
+/** Rendered widths of the compact fields (px), AT `--ui-scale: 1` — layout knobs (like
+ *  handLayout's consts); every DERIVED value (heights, overlay anchors) comes from
+ *  resourceLayout's measured-aspect helpers, not from more literals. Sized smaller than the
+ *  panel's earlier single-row layout because the panel is now TWO stacked rows (worker-pool row
+ *  + resources row, see this file's header comment) — the combined row heights plus the
+ *  inter-row gap must still clear comfortably under `--bottom-h`'s smallest clamped value.
+ *
+ *  [live device defect follow-up] These two were the largest unscaled TS terms left after the
+ *  CSS-half fix (`bottomBarScaling.test.ts`'s own header) — 120px/108px flat, in a bar whose
+ *  content box shrinks to ~64.5px at 852×393. Scaled via `scaledPx` AT THE POINT OF USE below
+ *  (doc 03 §2.5's pattern, already followed by `EventCardsInPlay.tsx`/`DrawDiscardPiles.tsx`/
+ *  `CardHand.tsx`) — left unchanged here so they keep documenting "what it is at 1×" (hazard
+ *  H8: `scaledPx(N, 1) === N`, asserted in `bottomBarScaling.test.ts`). */
 const WORKERPOOL_FIELD_WIDTH_PX = 120
 const RESOURCE_FIELD_WIDTH_PX = 108
 
@@ -85,6 +93,7 @@ function ResourceField({
   value,
   workers,
   depletion,
+  width,
 }: {
   type: 'crystal' | 'gas'
   img: string
@@ -93,13 +102,17 @@ function ResourceField({
   /** (sc-boardgame/ui-browser#9) Worst depletion state among this type's own cards — see
    *  `worstDepletionOfType`. `'NONE'` renders no badge at all (additive-only). */
   depletion: ResourceDepletionState
+  /** [live device defect follow-up] Rendered width (px), ALREADY scaled by the caller —
+   *  `scaledPx(RESOURCE_FIELD_WIDTH_PX, uiScale)`. Taken as a prop (not read from the module
+   *  constant directly) so this stays a pure presentational component. */
+  width: number
 }) {
-  const height = resourceFieldHeightPx(type, RESOURCE_FIELD_WIDTH_PX)
+  const height = resourceFieldHeightPx(type, width)
   const depletionText = depletionLabel(depletion)
   return (
     <div
       className={`resource-summary__field resource-summary__field--${type}`}
-      style={{ width: RESOURCE_FIELD_WIDTH_PX, height }}
+      style={{ width, height }}
     >
       <img className="resource-summary__field-bg" src={img} alt="" draggable={false} />
       <div
@@ -138,7 +151,14 @@ export function ResourceSummaryPanel() {
   // subscription: drag start/end only, never per-move.
   const placementDragging = usePlacementStore((s) => s.drag !== null)
 
-  const workerPoolHeight = workerPoolHeightPx(WORKERPOOL_FIELD_WIDTH_PX)
+  // [live device defect follow-up] `WORKERPOOL_FIELD_WIDTH_PX`/`RESOURCE_FIELD_WIDTH_PX` are the
+  // panel's own two biggest terms and used to never shrink with `--ui-scale` at all — see the
+  // milestone report and `bottomBarScaling.test.ts`'s "fit arithmetic" block. Scaled here, at the
+  // point of use, exactly like `EventCardsInPlay`'s `scaledPx(CARD_W_INPLAY, uiScale)`.
+  const uiScale = useUiScale()
+  const workerpoolWidth = scaledPx(WORKERPOOL_FIELD_WIDTH_PX, uiScale)
+  const resourceFieldWidth = scaledPx(RESOURCE_FIELD_WIDTH_PX, uiScale)
+  const workerPoolHeight = workerPoolHeightPx(workerpoolWidth)
 
   const openModal = () => openResourceModal('user')
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -162,7 +182,7 @@ export function ResourceSummaryPanel() {
             labelled half. */}
         <div
           className="resource-summary__workerpool"
-          style={{ width: WORKERPOOL_FIELD_WIDTH_PX, height: workerPoolHeight }}
+          style={{ width: workerpoolWidth, height: workerPoolHeight }}
         >
           <img
             className="resource-summary__workerpool-bg"
@@ -198,6 +218,7 @@ export function ResourceSummaryPanel() {
             value={summary.crystal.value}
             workers={summary.crystal.workers}
             depletion={worstDepletionOfType(resourceCards, 'crystal')}
+            width={resourceFieldWidth}
           />
           <ResourceField
             type="gas"
@@ -205,6 +226,7 @@ export function ResourceSummaryPanel() {
             value={summary.gas.value}
             workers={summary.gas.workers}
             depletion={worstDepletionOfType(resourceCards, 'gas')}
+            width={resourceFieldWidth}
           />
         </div>
       </div>

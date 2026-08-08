@@ -47,6 +47,17 @@ import './ConfirmModal.css'
 // viewport (440px @1920, 435px @1280, hazard H8); `max(300px, 34vw)` gives the phone a real
 // content floor and the trailing `92vw` bounds the whole thing to the viewport. Pinned by
 // `src/hud/common/modalWidths.test.ts`.
+//
+// ⚠️ The `300px` floor is BARE px on purpose — do NOT "fix" it into
+// `calc(300px * var(--ui-scale))` for symmetry with `--modal-w`'s scaled floor. Reviewed
+// explicitly during the live-device fix pass (maintainer ruling) and left alone: 300px resolves to
+// 76% of a 393px phone and FITS, and this dialog's content is a title, a message and two buttons —
+// text that reflows into whatever width it is given. `--console-panel-w` is the surface that got
+// this same question and the same answer, for a stronger reason (its chrome is fixed-px and clips
+// rather than reflows — see that token's comment in index.css); `--modal-w` is the one that scales,
+// because the resource modal's contents scale with `--ui-scale` too. Three floors, three different
+// correct answers: the deciding question is "do this surface's contents scale or reflow?", never
+// "does it look like the token next to it?".
 const CONFIRM_PLACEMENT: ModalPlacement = {
   top: '50%',
   left: '50%',
