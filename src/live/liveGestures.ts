@@ -3831,7 +3831,6 @@ import type {
 } from 'sc-console/core'
 import { selectedEventCardPlan } from './eventCardTargeting'
 import type { EventCardTarget } from './eventCardTargets'
-import { useEventCardComposeStore } from './hud/eventCardComposeStore'
 import { useEventCardPlayStore } from './hud/eventCardPlayStore'
 import { grantedTransportGiftModel, grantedTransportOffer } from './grantedUnits'
 import type { GrantedTransportOffer } from './grantedUnits'
