@@ -318,22 +318,24 @@ The third item is this document.
 
 ---
 
-## 7. Open questions this document does not decide
+## 7. Open questions — and the four that have since been answered
 
-1. **§4.3** — does the split-effect branch choice get a button row, or does the board disambiguate
-   it? Recommended: board, but not decided.
-2. **§4.5** — should the purchase handoff drop its button and auto-open the overlay, matching the
-   granted-unit staging area? Recommended: yes; it is a behaviour change to a shipped path.
-3. **§5.6** — is the opponents'-play-area surface in scope, or does it become its own item? It is a
-   missing display of public information regardless of event cards.
-4. **Cancel semantics.** When a card is selected and the map is in targeting mode, what does
-   clicking bare space do — cancel the targeting, or nothing? Today it deselects (that is the
-   click-away this pass just narrowed). Once the map is a targeting surface, "click the map" is a
-   loaded gesture and the two meanings collide. Recommended: bare space does nothing, and Cancel is
-   an explicit row in the Commands bar — but this is exactly the kind of thing to settle by playing
-   it.
-5. **The nested-resolution gap is still upstream and still unraised.**
-   [`../iteration11/06-open-questions.md`](../iteration11/06-open-questions.md) Q5 — The End Draws
-   Near / Informant recursing into a card that itself needs a resolution is a `sc-console/core`
-   model gap (`ResolutionSelection.endDrawsNear` carries only `executeCard`), not a UI one. Nothing
-   in this document closes it, and §3.2's rows inherit it.
+**Three of the five questions this document originally raised were answered by the maintainer after
+reading it** (rulings R-A…R-D, quoted in full in [`README.md`](./README.md)), and a fourth item was
+added. They are recorded here so the matrix stays readable on its own; the implementation of each is
+in [`03-new-surfaces.md`](./03-new-surfaces.md) and [`04-milestones.md`](./04-milestones.md).
+
+| # | Question | Status |
+|---|---|---|
+| 1 | **§4.3** — does the split-effect branch choice get a button row, or does the board disambiguate it? | ✅ **Answered (R-D): button row first, then the board.** This *overrides* §4.3's own recommendation, which argued for board disambiguation. Generalised into the plan's central rule — *branch in the button area, target on the board* — and built as the `branch` plan shape (M8) |
+| 2 | **§4.5** — should the purchase handoff drop its button and auto-open the overlay? | ⛔ **Still open.** [`06-open-questions.md`](./06-open-questions.md) Q2; default is to leave it alone |
+| 3 | **§5.6** — is the opponents'-play-area surface in scope? | ✅ **Answered (R-A): yes.** All opponents' in-play cards, laid out like the selection tray, **the player's name above each group**, click to select (M5). The projection blocker in §3.2 is that milestone's first job |
+| — | *(new, R-B)* the common play area | ✅ **Answered: display only**, top-left of the map, only when non-empty (M6) |
+| — | *(new, R-C)* the depletion marker on the board | ✅ **Answered: place it beside the base, in the base's own area grid.** Not an event-card item at all — a board-rendering gap the deplete cards merely make visible, and the thing that makes §5.1's area targeting *legible* (M0, ships first and alone) |
+| 4 | **Cancel semantics** — what does clicking bare space do while targeting? | ⛔ **Still open and now blocking.** [`06-open-questions.md`](./06-open-questions.md) Q1 |
+| 5 | **The nested-resolution gap** — The End Draws Near / Informant recursing into a card that needs its own resolution is a `sc-console/core` model gap (`ResolutionSelection.endDrawsNear` carries only `executeCard`), not a UI one | 🔺 **Still upstream, still unraised**, for the second iteration running. Nothing here closes it; §3.2's rows inherit it. [`06-open-questions.md`](./06-open-questions.md) Q5 |
+
+Three further questions the implementation plan raised on its own — the partial-composition
+highlight, whether to render opponents' in-play cards outside the picker, and whether the depletion
+marker should indicate ownership — are in
+[`06-open-questions.md`](./06-open-questions.md) Q4, Q6, Q7, each with a stated default.
