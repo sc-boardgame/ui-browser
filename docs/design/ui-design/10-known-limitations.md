@@ -827,6 +827,36 @@ Specifically still unproven:
 
 Until M12 runs, treat mobile support as **implemented and unit-tested, not field-verified.**
 
+### Iteration 13 is NOT mobile-only — what changed on desktop
+
+This is the most likely wrong assumption a reader can take from the section above, so it is stated
+plainly. **There is no `isMobile` flag, no device branch, and no breakpoint in this iteration** —
+that was a deliberate design choice (it keeps a hybrid touchscreen laptop correct). Everything keys
+off **viewport size** or **device capability**, both of which a desktop browser also has.
+
+**The precise guarantee that is tested** is: at a viewport **≥ 1280×720**, every layout token,
+modal width and Build-overlay panel rect resolves byte-identically to pre-iteration-13, asserted
+with `toBe` in `tokenBudget.test.ts`, `modalWidths.test.ts` and `buildLayout.test.ts`. That is a
+statement about *resolved geometry at that size*, **not** a claim that desktop behaviour is
+unchanged. The following are real desktop-visible effects, all reviewed and deliberately kept:
+
+| Effect | When a desktop user sees it |
+|---|---|
+| **The whole UI scales** | `--ui-scale` is viewport-driven. A windowed or small-screen desktop below 1280×720 now shrinks proportionally instead of getting the full-size layout clipped: 1152×700 → `0.900`, 1024×768 → `0.800`, 800×600 → `0.625` |
+| **Camera dollies back on windows narrower than 16:9** | `framingDistance` reads the live canvas aspect. 1920×1080 and ultrawide are unchanged (the function is the identity at ≥ 16:9), but **1440×900 and 1280×800 — common MacBook sizes — go from distance 15 to 16.67 (+11%)**, and 1280×1024 to 21.33. More of the board is visible than before. Kept: one consistent rule (the same world extent framed at any aspect) beats two rules keyed off viewport size |
+| **Tile canvases mount/unmount while scrolling** | M11's `IntersectionObserver` gate is not touch-gated, so Inventory and staging tiles release their WebGL context when scrolled out of view on desktop too. Desktop benefits from the lower context count as well |
+| **No trackpad overscroll / swipe-navigation over the app** | `overscroll-behavior: none` on `html`/`body` |
+| **Drag sources are no longer text-selectable** | `user-select: none` on buildable-unit tiles, combat hand cards, and the resource-modal worker. **Console log and bug-report text is deliberately excluded** and stays selectable — that is the app's one copy/paste workflow |
+| **macOS Safari trackpad pinch no longer page-zooms over the map** | `gesturestart`/`gesturechange` are suppressed on the canvas unconditionally, and Safari fires them for trackpad gestures, not only touch |
+| **Two new Setup rotate buttons** | Rendered on desktop by design (R-1) — a control both platforms get, beside the still-working wheel-cycle |
+| **The common play area moved right** | It sat *under* the LeftRail at every viewport including desktop; `left` is now `calc(var(--rail-w) + var(--space-2))`. A pre-existing overlap this iteration fixed, not one it introduced |
+| **The BottomBar scrolls rather than truncating** | Only reachable if the window is narrow enough to overflow — but then the hidden segments become reachable instead of silently lost |
+
+**Genuinely unchanged on desktop:** every mouse input path (wheel zoom, right-drag rotate,
+`contextmenu` suppression, double-right-click reset), all authored `:hover` rules (the
+`@media (hover: hover)` guards match on any mouse device), `dvh` (identical to `vh` where there is
+no dynamic toolbar), and the viewport meta (desktop browsers ignore it).
+
 ---
 
 [← 9 · Testing](./09-testing.md) · [Overview](../ui-design.md)
