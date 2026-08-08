@@ -34,6 +34,7 @@ import type {
 import { cardId, planetId, playerId, unitDefId } from '../../engine/types'
 import type {
   BuildingLevels,
+  CardId,
   Direction,
   LocalPlayerState,
   OrderSlot,
@@ -532,6 +533,32 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     transportIdByUiMarker.set(uiMarkerId, t.id)
   }
 
+  // ── in-play event cards, PER PLAYER (Iteration 12, M5, R-A, doc
+  // `.../iteration12/03-new-surfaces.md` §1.2) — one pass over `state.eventCards`, accumulated into
+  // a `Map<PlayerId, CardId[]>` BEFORE the `players` loop below, so that loop does a plain lookup
+  // rather than a second traversal per player — the same "populate the reverse lookup in the same
+  // push" discipline `resourceCardIdByUiId` follows, one level up (built once, read many).
+  //
+  // An ALLOWLIST, deliberately, and it is the WHOLE safety argument (`PlayerSummary
+  // .eventCardsInPlay`'s own doc comment): `loc['@kind'] === 'InPlayArea'`, nothing else.
+  // `InPlayArea` is PUBLIC — `PlayerView.withoutHiddenEventCards` never hides it, for any viewer —
+  // so, unlike `projectLocalPlayer`'s OWN `eventCardsInPlay` a few hundred lines below (which
+  // filters to `wire.player` alone, for the bottom-bar strip), this one is safe to populate for
+  // EVERY seat. It is NOT safe to relax the `@kind` check by one character: `Revealed(p)`/
+  // `DrawnForImmediateExecution(p)` are hidden from non-owners and `DrawnUnread(p)` is hidden from
+  // EVERYONE including its owner, and all three carry the identical `player` field `InPlayArea`
+  // does — the six-location redaction fixture in `projectView.test.ts` is built to catch exactly
+  // that one-character mistake.
+  const eventCardsInPlayByPlayer = new Map<string, CardId[]>()
+  for (const entry of state.eventCards) {
+    const c = entry.value
+    if (c.location['@kind'] !== 'InPlayArea') continue
+    const owner = c.location.player
+    const list = eventCardsInPlayByPlayer.get(owner) ?? []
+    list.push(cardId(uiEventCardId(c.id)))
+    eventCardsInPlayByPlayer.set(owner, list)
+  }
+
   // ── players, ordered by turn order ───────────────────────────────────────────
   const activeId = activePlayerOf(wire)
   const players: PlayerSummary[] = state.flow.turnOrder.map((pid, i) => {
@@ -546,6 +573,7 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       conquestPoints: p?.conquestPoints ?? 0,
       isActive: pid === activeId,
       heroArt: faction ? (HERO_ART_BY_FACTION[faction] ?? '') : '',
+      eventCardsInPlay: eventCardsInPlayByPlayer.get(pid) ?? [],
     }
   })
 

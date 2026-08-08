@@ -107,7 +107,7 @@ const undepleteNothing = () => res({ '@kind': 'UndepleteAreaChoice', area: null 
 const undepleteArea = (planet: string, areaIndex: number) =>
   res({ '@kind': 'UndepleteAreaChoice', area: { planet, areaIndex } })
 
-const wired = WIRED_TARGET_KINDS as Set<'area' | 'route'>
+const wired = WIRED_TARGET_KINDS as Set<'area' | 'route' | 'inPlayCard'>
 
 let container: HTMLDivElement
 let root: Root
@@ -181,6 +181,9 @@ afterEach(() => {
   // own commit) — restored the same way 'area' already was for M2, so the final "WIRED_TARGET_KINDS
   // empty" assertion below still finds it empty regardless of which cases in this file ran first.
   wired.delete('route')
+  // [Iteration 12, M5] 'inPlayCard' is now ALSO permanently in `WIRED_TARGET_KINDS` — same restore,
+  // same reason, one milestone over.
+  wired.delete('inPlayCard')
   act(() => root.unmount())
   container.remove()
   useLiveStore.getState().clear()

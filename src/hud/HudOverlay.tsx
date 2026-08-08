@@ -77,6 +77,13 @@
  * `hud/**`-only `<Card>` rendering capability every sibling here needs, and mounting it beside
  * them is worth more than a special case. Renders `null` whenever
  * `localPlayer.eventCardsInCommonPlay` is empty or absent — see that component's own header.
+ *
+ * `<OpponentPlayAreaPicker>` (iteration 12, M5, R-A, doc `.../iteration12/03-new-surfaces.md` §1)
+ * is a FOURTH such exception, for the same `<Card>`-rendering-capability reason as its siblings
+ * above. It genuinely DOES need to observe a transition (the tray selecting a card whose plan is
+ * `{kind:'target', targetKind:'inPlayCard'}`), the same discipline `<EventCardTray>` itself
+ * follows one level up. Renders `null` whenever `useOpponentEventCardTargets()` has nothing to
+ * show — see that component's own header.
  */
 import { TopBar } from './top/TopBar'
 import { LeftRail } from './left/LeftRail'
@@ -92,6 +99,7 @@ import { CombatViewport } from './combat/CombatViewport'
 import { EventCardTray } from './event/EventCardTray'
 import { EventCardStaging } from './event/EventCardStaging'
 import { CommonPlayArea } from './event/CommonPlayArea'
+import { OpponentPlayAreaPicker } from './event/OpponentPlayAreaPicker'
 
 export function HudOverlay() {
   return (
@@ -135,6 +143,12 @@ export function HudOverlay() {
             renders null while `localPlayer.eventCardsInCommonPlay` is empty/absent (see this
             file's header and CommonPlayArea.tsx's own). Display only. */}
         <CommonPlayArea />
+        {/* [Iteration 12, M5, R-A] The opponents' play-area picker (Saboteur, Informant, The End
+            Draws Near) — unconditional mount, renders null unless the tray's selected card is
+            currently a `{kind:'target', targetKind:'inPlayCard'}` plan (see this file's header
+            discipline and OpponentPlayAreaPicker.tsx's own for the render gate). Must stay INSIDE
+            <PopLayerProvider> so <Card>'s hover-enlarge portal finds the pop-layer node. */}
+        <OpponentPlayAreaPicker />
       </PopLayerProvider>
     </div>
   )
