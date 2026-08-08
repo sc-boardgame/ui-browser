@@ -212,8 +212,17 @@
      instead of an inline/scattered literal. The compact panel (ResourceSummary.css) and the
      modal's larger detail tokens (ResourceModal.css) keep their own scale (26px -> 52px,
      30px -> 60px) since the two contexts render at different overall sizes. */
-  --worker-icon-size: 52px;
-  --worker-icon-size-detail: 60px;
+  /* [live device defect follow-up, maintainer ruling] Both scale with `--ui-scale` like every other
+     fixed-px geometry token in this file (doc 03 §2.4/§2.5's rule, never actually applied to this
+     pair — see docs/agents/tasks/iteration13/03-scaling-and-fit.md §2.5's own table, which lists
+     this exact row with "scale in CSS, not TS" and was never implemented). At `--ui-scale: 1`
+     (>=1280x720, hazard H8) `calc(52px * 1)`/`calc(60px * 1)` resolve to exactly `52px`/`60px`, so
+     desktop is byte-identical. Below that, the icon shrinks with the bar that holds it instead of
+     staying a fixed 52-60px inside a bar as short as 65.5px (852x393, the worst case) — see
+     `ResourceSummary.css`'s own `.resource-summary__worker-icon` comment for why this was always
+     "allowed to overflow" its (smaller, TS-sized) field at scale 1 and is not meant to any more. */
+  --worker-icon-size: calc(52px * var(--ui-scale));
+  --worker-icon-size-detail: calc(60px * var(--ui-scale));
 
   /* --- console panel (hookup Phase 2, Stream C, docs .../hookup1-phase2/03 §3.2) --- the
      floating top-right "visualization of ui-console" panel: "relatively small" per the prompt,

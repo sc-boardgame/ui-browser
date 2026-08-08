@@ -50,9 +50,12 @@
 }
 
 .hud-bottom-bar__divider {
+  /* [live device defect follow-up] Deliberately NOT scaled: a hairline divider one device pixel
+     wide, same reasoning as `buildLayout.ts`'s `MODAL_BORDER_PX` (a border thinner than a device
+     pixel disappears, doc 03 §4). */
   width: 1px;
   align-self: stretch;
-  margin: var(--space-2) 4px;
+  margin: var(--space-2) calc(4px * var(--ui-scale));
   background: rgba(255, 255, 255, 0.08);
   flex-shrink: 0;
 }
