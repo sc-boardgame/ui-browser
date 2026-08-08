@@ -105,6 +105,11 @@ export const WIRED_TARGET_KINDS: ReadonlySet<EventCardTarget['kind']> = new Set<
   // commit as its map wiring: `src/scene/map/AreaMarkers.tsx`'s live-mode click handler and
   // highlight hook, `src/live/liveGestures.ts`'s `handleEventCardAreaClick`.
   'area',
+  // M3 (iteration 12) — route targeting (**Stellar Maelstrom**, the card the maintainer actually
+  // reported). Landed in the same commit as its map wiring: `src/scene/map/RouteMarkers.tsx`'s
+  // live-mode click handler and highlight hook, `src/live/liveGestures.ts`'s
+  // `handleEventCardRouteClick`.
+  'route',
 ])
 
 /** The single abstention array, shared so the common case allocates nothing. */

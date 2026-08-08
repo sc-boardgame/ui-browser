@@ -3656,3 +3656,35 @@ export function handleEventCardAreaClick(uiPlanetId: string, areaIndex: number):
   void submitEventCardOption(command)
   return true
 }
+
+// ── Event card route targeting (Iteration 12, M3 — the card the maintainer actually reported:
+//    "there is an event card that destroys all transports on a route — I don't want to select the
+//    route in the buttonarea, I want to click the route on the map!!"; doc
+//    `.../iteration12/02-architecture.md` §2.1, `07-implementation-seams.md` §2.1) ────────────────
+//
+// APPEND-ONLY section — this milestone's sole addition to this file. `WIRED_TARGET_KINDS` gains
+// `'route'` (`eventCardTargets.ts`) in this SAME commit as this handler — the load-bearing
+// sequencing rule `04-milestones.md` §1 states. Unlocks Stellar Maelstrom. No existing import line
+// or function above is touched (in particular the M2 section directly above is untouched), and
+// `submitEventCardOption` (the iteration 11, M3 section further up) is reused verbatim, not widened.
+
+import { eventCardCommandForRouteClick } from './eventCardTargeting'
+
+/**
+ * The map click half of route targeting. Mirrors `handleEventCardAreaClick`'s own boolean "did I
+ * consume this click" convention (this file, directly above) — `RouteMarkers.tsx`'s route-snap
+ * click chain uses that same convention to decide when to `stopPropagation` (hazard H4/H-N1).
+ *
+ * `uiRouteId` is a route snappoint's OWN id (`RouteSnap.id`, e.g. `route-<a>-<b>`) — already a ui
+ * id, never derived from it by string surgery (07-implementation-seams.md §2: a `PlayerId` may
+ * itself contain a `-`, so no ui id here is delimiter-safe to parse). `eventCardCommandForRouteClick`
+ * goes wire → ui via `index.uiRouteByRouteId`, so the command handed to `submitEventCardOption` is
+ * the exact `legal` element that matched, by reference, never constructed or narrowed here.
+ * Fire-and-forget, like every other map gesture in this file.
+ */
+export function handleEventCardRouteClick(uiRouteId: string): boolean {
+  const command = eventCardCommandForRouteClick(uiRouteId)
+  if (command === null) return false
+  void submitEventCardOption(command)
+  return true
+}
