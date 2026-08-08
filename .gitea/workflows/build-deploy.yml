@@ -7,6 +7,12 @@ name: build-and-deploy
 #   - deploy: on a TAG, bump image.tag in deploy/helm/ui-browser/ops-values.yaml on the `ops`
 #             branch, which Argo CD watches to roll the release out
 #
+# The `build` job's "Compute image tag" step also computes UI_VERSION (the plain git tag on a tag
+# push, else the short sha) and passes it to kaniko as `--build-arg UI_VERSION=...`, which the
+# Dockerfile forwards into the `vite build` environment. That's what `<VersionBadge>`
+# (ui-browser/src/hud/common/VersionBadge.tsx) displays — see ui-browser/scripts/uiVersion.ts for
+# the full env-var / git-describe / package.json fallback chain this build-arg feeds.
+#
 # ── The one thing that makes this different from a normal SPA build ──────────────────────────
 # ui-browser does not build alone. package.json declares `"sc-console": "file:../ui-console"`
 # and its `prebuild` runs `npm --prefix ../ui-console run build`, so the sibling repo must sit
@@ -151,8 +157,16 @@ jobs:
           SHORT_SHA="$(echo "${{ github.sha }}" | cut -c1-8)"
           if [ "${{ github.ref_type }}" = "tag" ]; then
             echo "TAG=${{ github.ref_name }}-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+            # UI_VERSION is the plain git tag (e.g. "v0.6.1") — what actually gets displayed by
+            # <VersionBadge> (ui-browser/src/hud/common/VersionBadge.tsx). Kept distinct from
+            # TAG (the sha-suffixed IMAGE tag) on purpose: the two answer different questions
+            # ("which release is this?" vs "which exact image is running?").
+            echo "UI_VERSION=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
           else
             echo "TAG=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+            # No tag reachable on a plain branch build — the short sha is the most honest label
+            # available, same value `git describe --always` would fall back to locally.
+            echo "UI_VERSION=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
           fi
           echo "CONSOLE_SHA=$(git -C ui-console rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
@@ -221,6 +235,7 @@ jobs:
             --context "$PWD" \
             --dockerfile "$PWD/ui-browser/Dockerfile" \
             $DESTINATIONS \
+            --build-arg "UI_VERSION=${{ steps.tag.outputs.UI_VERSION }}" \
             --registry-certificate "${REGISTRY}=$PWD/harbor-ca.crt" \
             --cache=true \
             --cache-repo "${IMAGE_REPO}/${IMAGE_NAME}-cache" \
@@ -234,6 +249,7 @@ jobs:
         run: |
           echo "pushed ${IMAGE_REPO}/${IMAGE_NAME}:${{ steps.tag.outputs.TAG }}"
           echo "ui-console revision baked in: ${{ steps.tag.outputs.CONSOLE_SHA }}"
+          echo "UI_VERSION baked into the bundle (see <VersionBadge>): ${{ steps.tag.outputs.UI_VERSION }}"
 
   deploy:
     runs-on: ubuntu-latest

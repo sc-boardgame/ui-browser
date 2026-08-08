@@ -61,6 +61,19 @@ COPY ui-browser/scripts ui-browser/scripts
 COPY ui-browser/public  ui-browser/public
 COPY ui-browser/src     ui-browser/src
 
+# UI version (git tag), baked into the JS bundle as a build-time constant — see
+# ui-browser/scripts/uiVersion.ts for the full fallback chain and ui-browser/vite.config.ts for
+# where it's read. This image copies SOURCES ONLY, not `.git` (see the header above: the context
+# is trimmed by Dockerfile.dockerignore, which excludes `**/.git/`), so a `git describe` run
+# inside this build stage would always fail — `--build-arg UI_VERSION=...` is the only way a
+# built image gets the real tag. Defaulted to empty (not unset) so a plain
+# `docker build -f ui-browser/Dockerfile .` with no `--build-arg` still succeeds: an empty
+# `UI_VERSION` env var is treated by `resolveUiVersion` as absent and falls through to
+# `package.json`'s version, never failing the build.
+# .gitea/workflows/build-deploy.yml passes the real value computed for each CI run.
+ARG UI_VERSION=""
+ENV UI_VERSION=${UI_VERSION}
+
 # `npm run build` = `prebuild` (build ui-console) && `tsc -b` && `vite build`. Running the
 # repo's own script rather than the underlying commands keeps this honest: if the build contract
 # changes in package.json, the image follows.
