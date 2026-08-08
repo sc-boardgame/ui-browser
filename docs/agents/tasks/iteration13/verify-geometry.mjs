@@ -17,9 +17,24 @@
  * ── What is mirrored here, and from where ───────────────────────────────────────────────────
  * Section 1 mirrors `src/index.css`'s three sizing tokens and `03-scaling-and-fit.md` §2.1's
  * `computeUiScale`. Section 2 mirrors `src/hud/build/buildLayout.ts`'s constants and its four
- * pure exported functions, VERBATIM as they stand on `main` — this file describes the CURRENT
- * behaviour, i.e. the thing iteration 13 changes. Re-run it after M1/M6/M8 land and the numbers
- * SHOULD move; that is the point.
+ * pure exported functions, VERBATIM as they stood on `main` before iteration 13 — this file
+ * describes the PRE-ITERATION-13 behaviour, i.e. the thing iteration 13 changes.
+ *
+ * ⚠️ CORRECTION, made after M8 landed. An earlier version of this header said "re-run it after
+ * M1/M6/M8 land and the numbers SHOULD move; that is the point." **They will not, and cannot.**
+ * Every constant and every formula below is a hand-copied SNAPSHOT, not an import of the shipped
+ * modules — so this script prints the same pre-iteration-13 numbers forever, no matter what the
+ * source does. Reading a stale print here as a regression would be a mistake.
+ *
+ * Treat this file as a FROZEN BASELINE: the "before" column, and the seed the two test files were
+ * ported from. The post-change numbers live in the tests, which DO import the real modules and are
+ * therefore the only things that can catch a drift:
+ *   - `src/state/tokenBudget.test.ts`   (M6)  ← ported from section 1
+ *   - `src/hud/build/buildLayout.test.ts` (M8) ← ported from section 2; it additionally pins that
+ *     the OLD mirrors were wrong, e.g. `--bottom-h` at 393x852 is 100 (the scaled max) where the
+ *     pre-M8 TypeScript mirror said 140.58 — a 40.58px error in the drop band's bottom edge that
+ *     every test passed straight through. That is hazard H1, and it is why section 2's numbers are
+ *     worth keeping as a baseline rather than deleting.
  */
 
 const clamp = (min, v, max) => Math.min(Math.max(v, min), max)
