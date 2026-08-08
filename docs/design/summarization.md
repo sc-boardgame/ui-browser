@@ -755,7 +755,7 @@ since `hud/**` may import `scene/**` and never the reverse. The last one was res
 same way, following iteration 6's `clickVsDrag.ts` precedent: implementation in `scene/dnd/`,
 re-export at the path the plan names.
 
-**Measured green bar**: `npm test` → **291 test files / 6434 tests (6166 passing, 268 skipped)**;
+**Measured green bar**: `npm test` → **291 test files / 6450 tests (6182 passing, 268 skipped)**;
 `npm run lint` silent; `npx tsc -b --force` clean. Baseline at the iteration's start: **260 files /
 5872 tests**.
 

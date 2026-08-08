@@ -35,7 +35,7 @@ milestone branch, write the number in, and treat the delta as the iteration's ow
 
 ```
 Baseline (main @ 924bc2b): 260 files / 5872 tests (5604 passed, 268 skipped)
-Close  (iteration13):      ____ files / ____ tests
+Close  (iteration13):      291 files / 6450 tests (6182 passed, 268 skipped)
 ```
 
 Measured on the iteration-13 working checkout at `924bc2b` (the plan merge is docs-only, so this is
