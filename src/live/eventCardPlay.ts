@@ -587,6 +587,12 @@ export function eventCardPlayPlan(input: EventCardPlayInput): EventCardPlayPlan 
     // see `composePlanFor`'s own header.
     const composed = composePlanFor(legal, offers, card, type, def, labelCtx)
     if (composed) return composed
+    // [Iteration 12, M11] …and Navigation Error's `SwapsZAxisRouteEndpoints` is the same story one
+    // model kind over — the board takes TWO z-axis route-end picks and a Confirm row submits one
+    // composed command. Its own headed section at the bottom of this file says why it is a sibling
+    // of `composePlanFor` rather than a widening of it. `null` ⇒ not this design; fall through.
+    const swapped = composeSwapZAxisPlanFor(legal, offers, card, type, def, labelCtx)
+    if (swapped) return swapped
     return { kind: 'unsupported', reason: formReason(def) }
   }
 
@@ -897,4 +903,172 @@ function composePlanFor(
     return withResolution(carrier as unknown as PlayEventCard | ResolveDrawnEventCard, card, resolution) as unknown as Command
   }
   return { ...board, compose: { min, max, model, confirm } }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+// [Iteration 12, M11] **Navigation Error** — the z-axis endpoint swap's derivation, this
+// milestone's OWN headed section, appended below M4's. Nothing above this line belongs to M11 (it
+// is touched only by the one `composeSwapZAxisPlanFor(...)` call inside `eventCardPlayPlan`'s
+// bucket-C arm, commented at its call site, and by `'routeEnd'` joining `WIRED_TARGET_KINDS` in
+// `eventCardTargets.ts` in this same commit); nothing below is read by M1, M4 or M8. No import
+// line is added — every binding this section needs (`resolutionModelsFor`, `toResolution`,
+// `withResolution`, `ResolutionCtx`/`ResolutionModel`/`ResolutionSelection`,
+// `EventCardResolution`, `PlayEventCard`/`ResolveDrawnEventCard`, `WIRED_TARGET_KINDS`) is already
+// in this file's single top-level import block, and was GREPPED for before this section was
+// written rather than re-imported (the duplicate-import merge trap this iteration already hit
+// once, fixed in `2fdd16a`).
+//
+// ── Why Navigation Error needs its own derivation rather than M4's ────────────────────────────
+// `composePlanFor` above is gated on `COMPOSABLE_EFFECT_KINDS` (`DepleteAreas`) and on the model
+// being `depleteAreas`, and it reads its bounds off `model.max`/`model.optional`. The `swapZAxis`
+// model (`resolutionEditor.ts`: `{kind:'swapZAxis', ends: OptionList<RouteEndChoice>}`) carries
+// NEITHER field, because its arity is not a design parameter at all — the wire variant has exactly
+// two route/end slots (`routeA`/`routeAMajorEnd`/`routeB`/`routeBMajorEnd`), always. So this
+// milestone's `min`/`max` are both {@link SWAP_Z_AXIS_END_COUNT}, and hazard H6 ("never
+// `candidates.length`") is satisfied the strongest way available: the bound comes from the WIRE
+// TYPE's own arity, not from counting anything. Widening M4's function to express that would have
+// meant three optional-shaped branches inside one composer; a sibling is smaller and keeps M4's
+// own tests reading as M4's.
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+
+/**
+ * A `SwapZAxisRouteEndpointsChoice` names exactly TWO route ends — not "up to two", and not a
+ * number any design prints. See this section's header for why this is a constant rather than a
+ * read off the `ResolutionModel`.
+ */
+const SWAP_Z_AXIS_END_COUNT = 2
+
+/**
+ * The `EventCardEffect` kinds this milestone composes — today exactly `SwapsZAxisRouteEndpoints`
+ * (Navigation Error, 2 copies). Checked BEFORE calling `resolutionModelsFor` at all, the same
+ * guard `branchPlanFor`'s `SPLIT_EFFECT_KINDS` and `composePlanFor`'s `COMPOSABLE_EFFECT_KINDS`
+ * both use, and for the same reason.
+ */
+const SWAP_Z_AXIS_EFFECT_KINDS: ReadonlySet<string> = new Set(['SwapsZAxisRouteEndpoints'])
+
+/**
+ * Matches the player's two picked `routeEnd` targets against the REAL offered
+ * `SwapZAxisRouteEndpointsChoice` candidates and returns the `ResolutionSelection`
+ * `toResolution({kind:'swapZAxis'}, …)` wants — or `null` when the picks name no offered
+ * candidate.
+ *
+ * ── The pick is an UNORDERED pair, and this function is where that is stated executably ───────
+ * The four wire fields are read back off the matched CANDIDATE, in that candidate's own slot
+ * order — never assembled from the click order. So clicking `(E1, E2)` and clicking `(E2, E1)`
+ * produce the identical selection, which is correct: the engine's own
+ * `LegalCommandGenerator.swapZAxisRouteEndpointsChoices` enumerates both `(i, j)` and `(j, i)`,
+ * `EventCardDecider.resolveSwapsZAxisRouteEndpoints` is symmetric in the two slots, and
+ * `RegroupingApplier.applyNavigationRouteEndpointsSwapped` applies the result as two independent
+ * route writes. `eventCardTargets.ts`'s own `SwapZAxisRouteEndpointsChoice` case carries the full
+ * citation. What IS load-bearing is each end's `majorEnd` flag and that the two ends name
+ * DIFFERENT routes — and neither is re-derived here either: a pair the server did not offer simply
+ * matches nothing and this answers `null`.
+ *
+ * **Matched, never constructed** (`07-implementation-seams.md` §2.1), exactly as
+ * {@link matchDepleteAreasSelection} one section up: the `RouteId`s and booleans the server
+ * receives are the ones some candidate already printed.
+ */
+function matchSwapZAxisSelection(
+  candidates: readonly EventCardResolution[],
+  picked: readonly EventCardTarget[],
+): ResolutionSelection | null {
+  if (picked.length !== SWAP_Z_AXIS_END_COUNT) return null
+  const [p, q] = picked
+  if (p === undefined || q === undefined) return null
+  if (p.kind !== 'routeEnd' || q.kind !== 'routeEnd') return null
+  for (const c of candidates) {
+    if (c['@kind'] !== 'SwapZAxisRouteEndpointsChoice') continue
+    const aIsP = c.routeA === p.route && c.routeAMajorEnd === p.majorEnd
+    const bIsQ = c.routeB === q.route && c.routeBMajorEnd === q.majorEnd
+    const aIsQ = c.routeA === q.route && c.routeAMajorEnd === q.majorEnd
+    const bIsP = c.routeB === p.route && c.routeBMajorEnd === p.majorEnd
+    if (!((aIsP && bIsQ) || (aIsQ && bIsP))) continue
+    return {
+      kind: 'swapZAxis',
+      routeA: c.routeA,
+      routeAMajorEnd: c.routeAMajorEnd,
+      routeB: c.routeB,
+      routeBMajorEnd: c.routeBMajorEnd,
+    }
+  }
+  return null
+}
+
+/**
+ * The compose plan for Navigation Error — or `null` meaning *"not this design; fall through to the
+ * caller's existing `unsupported` behaviour, byte for byte."* {@link composePlanFor}'s sibling, one
+ * model kind over, and deliberately its exact shape so the two read as one pattern:
+ *
+ *  1. **the design's effects don't include `SwapsZAxisRouteEndpoints`** — every other bucket-C
+ *     design, unaffected (and `composePlanFor` runs FIRST in the caller, so `DepleteAreas` never
+ *     reaches here);
+ *  2. **`resolutionModelsFor` returns anything other than exactly one `swapZAxis` model** —
+ *     `> 1` would be M8's branch step (unreached: no shipped design bundles this effect with
+ *     another), `0` is defensive, and the `try`/`catch` keeps `eventCardPlayPlan`'s "never throws"
+ *     contract against a partially-seeded `ctx.view` exactly as M4's own arm does;
+ *  3. **`'routeEnd'` is not in `WIRED_TARGET_KINDS`** — the same sequencing device `targetPlan` and
+ *     `composePlanFor` use. Unlike M7's/M10's entries this gate is LIVE: remove `'routeEnd'` from
+ *     that set and this function answers `null`, putting the card back on its pre-iteration-12
+ *     console path with nothing else to change.
+ *
+ * `targets`/`abstentions` are `targetPlan`'s OWN output, reused verbatim rather than re-derived —
+ * M4's reason, unchanged: the single-click and multi-click surfaces must never disagree about which
+ * candidates project to which board things. Every offered `SwapZAxisRouteEndpointsChoice`
+ * contributes BOTH of its ends (`projectResolutionTarget`), so `board.targets` is the full,
+ * uncapped highlight pool — hazard H11's requirement, satisfied by construction rather than by
+ * reading `model.ends.items` (which is capped at `RESOLUTION_LIST_CAP`; this function never reads
+ * it at all).
+ */
+function composeSwapZAxisPlanFor(
+  legal: readonly Command[],
+  offers: readonly Command[],
+  card: EventCardId,
+  type: EventCardPlayCommandType,
+  def: EventCardDefJson,
+  labelCtx: LabelCtx,
+): EventCardPlayPlan | null {
+  if (!(def.effects ?? []).some((e) => SWAP_Z_AXIS_EFFECT_KINDS.has(e.kind))) return null // (1)
+  const offeredCands = offeredCandidates(legal, offers, card, type)
+  const candidates = offeredCands.map((c) => c.candidate)
+  const ctx: ResolutionCtx = { view: labelCtx.view, catalog: labelCtx.catalog }
+  let models: ResolutionModel[]
+  try {
+    models = resolutionModelsFor(card, def, candidates, ctx)
+  } catch {
+    return null // (2), defensively — see `composePlanFor`'s own identical guard for the full reason
+  }
+  if (models.length !== 1) return null // (2)
+  const model = models[0]!
+  if (model.kind !== 'swapZAxis') return null // (2), defensive: this effect kind names nothing else
+  const targetKind = branchModelKind(model.kind) // 'routeEnd', always, for this model kind
+  if (targetKind === null || !WIRED_TARGET_KINDS.has(targetKind)) return null // (3)
+  const board = targetPlan(offeredCands, labelCtx)
+  if (board === null || board.kind !== 'target') return null
+  // (2), and the guard that makes this composer H10-coherent rather than merely H10-careful: the
+  // MODEL comes from the design's own effect while the TARGETS come from whatever candidates
+  // `legal` actually offered, and nothing upstream forces the two to agree. A `legal` that offers
+  // this card a candidate of some OTHER wire `@kind` (which the classifier must tolerate — it never
+  // pre-empts the server) would otherwise produce a plan whose `targetKind` is, say, `'area'` while
+  // its `compose.model` is `swapZAxis`: a board that collects area clicks for a Confirm that can
+  // only ever refuse them. Degrade to the honest console reason instead.
+  if (board.targetKind !== targetKind) return null
+
+  // The carrier for `withResolution` — any offered element for THIS card is equally valid (every
+  // field but `resolutions` is identical across them for an unbatched form), so the first target's
+  // is used without further choice-making. `07-implementation-seams.md` §3 step 5, and the reason
+  // this milestone's own submit test asserts "every field but `resolutions` is `toBe`-identical".
+  const carrier = board.targets[0]?.command ?? board.abstentions[0]?.command
+  if (!carrier) return null
+
+  const confirm = (picked: readonly EventCardTarget[]): Command | null => {
+    const selection = matchSwapZAxisSelection(candidates, picked)
+    if (!selection) return null // covers the out-of-bounds case too — see `matchSwapZAxisSelection`
+    // ⚠ H10: `model` here is the SAME reference this session was built from — never re-derived.
+    const resolution = toResolution(model, selection)
+    return withResolution(carrier as unknown as PlayEventCard | ResolveDrawnEventCard, card, resolution) as unknown as Command
+  }
+  return {
+    ...board,
+    compose: { min: SWAP_Z_AXIS_END_COUNT, max: SWAP_Z_AXIS_END_COUNT, model, confirm },
+  }
 }

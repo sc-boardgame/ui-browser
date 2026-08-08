@@ -222,7 +222,7 @@ describe('abstentions project to `{kind:"none"}` (05-testing.md §2 M1)', () => 
 // ── WIRED_TARGET_KINDS — the sequencing device (04-milestones.md §1) ──────────────────────────
 
 describe('WIRED_TARGET_KINDS', () => {
-  it('is EXACTLY {area, route, inPlayCard, unitsToArea, transportMoves} as of M10 — each wiring milestone updates this line in its own commit', () => {
+  it('is EXACTLY {area, route, inPlayCard, unitsToArea, transportMoves, routeEnd} as of M11 — each wiring milestone updates this line in its own commit', () => {
     // The acceptance criterion for this milestone, stated as an assertion. M1 shipped this empty;
     // M2 added 'area'; M3 added 'route' — the card the maintainer actually reported; M5 added
     // 'inPlayCard' — the opponents' play-area picker (Saboteur, Informant, The End Draws Near) —
@@ -234,8 +234,21 @@ describe('WIRED_TARGET_KINDS', () => {
     // (`RouteMarkers.tsx`'s live-mode drag/drop for an existing transport marker,
     // `liveGestures.ts`'s own `// ── M10 ──` section) landing in the SAME commit as this line, a
     // diff that touches this line and nothing under those two files is the mistake it is meant to
-    // catch. The next wiring milestone updates this line again, in ITS commit.
-    expect([...WIRED_TARGET_KINDS]).toEqual(['area', 'route', 'inPlayCard', 'unitsToArea', 'transportMoves'])
+    // catch. M11 (this commit) adds 'routeEnd' (Navigation Error) — its own map wiring
+    // (`RouteMarkers.tsx`'s fifth highlight/accept branch, `liveGestures.ts`'s own `// ── M11 ──`
+    // section, `eventCardTargeting.ts`'s route-end read layer and `eventCardPlay.ts`'s
+    // `composeSwapZAxisPlanFor`) landing in the SAME commit as this line. Unlike M7's and M10's
+    // entries, M11's is LOAD-BEARING rather than documentation: `composeSwapZAxisPlanFor` gates on
+    // it, so deleting it puts Navigation Error straight back on its console path. The next wiring
+    // milestone updates this line again, in ITS commit.
+    expect([...WIRED_TARGET_KINDS]).toEqual([
+      'area',
+      'route',
+      'inPlayCard',
+      'unitsToArea',
+      'transportMoves',
+      'routeEnd',
+    ])
   })
 
   it('never contains `none` or `overlay` — neither is a board gesture', () => {

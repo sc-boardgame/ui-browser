@@ -46,6 +46,14 @@
  * (`useEventCardTransportMoveHighlight`), a fourth `RouteDropTarget` accept/commit branch (a
  * `routeMarker` payload in live mode), and turns `routeMarkerDraggable()` (`liveGestures.ts`) on
  * for the marker's own `onPointerDown`, all three gated on the SAME active session.
+ *
+ * [Iteration 12, M11, doc `.../iteration12/04-milestones.md` §2 Wave 5] **Navigation Error** — the
+ * FIFTH highlight/accept branch, and the only one that lives on the Z-AXIS snappoints this file has
+ * merged into `snaps` since iteration 3. A z-axis route renders TWO snappoints (one per end,
+ * `zaxis-<planet>-<direction>`), which is exactly what lets a "swap two route ends" resolution be
+ * pointed at directly: click one end, click another on a different route, Confirm. Adds
+ * `useEventCardRouteEndHighlight` (LOCAL, like M9's/M10's) and one more link in `onRouteClick`'s
+ * chain — no new mesh, no new drop target, nothing above it edited.
  */
 import { useMemo } from 'react'
 import * as THREE from 'three'
@@ -71,7 +79,12 @@ import {
   commitRelocateTransportDrop,
   commitSetupTransportDrop,
   handleEventCardRouteClick,
+  // [Iteration 12, M11] Navigation Error's own click handler — appended to this EXISTING import
+  // block rather than a second `from '../../live/liveGestures'` line (grepped first: the binding
+  // appears nowhere else in this file).
+  handleEventCardRouteEndClick,
   handleTransportClick,
+  liveAcceptsEventCardRouteEndClick,
   liveAcceptsEventCardTransportDrop,
   liveAcceptsRelocateTransportDrop,
   liveAcceptsSetupTransportDrop,
@@ -158,6 +171,34 @@ function useEventCardTransportMoveHighlight(uiRouteId: string): boolean {
   return liveAcceptsRelocateTransportDrop(drag.entityId, uiRouteId)
 }
 
+/**
+ * [Iteration 12, M11, **Navigation Error**] The FIFTH highlight branch on this snappoint, after
+ * setup-transport (Iteration 7), M3's route click, M9's transport gain and M10's transport
+ * relocate. Kept LOCAL to this file for the same scope reason as the two hooks directly above —
+ * `liveReact.ts` is not this milestone's to edit either (`04-milestones.md` §2 Wave 5 / §4's
+ * collision map).
+ *
+ * Unlike M9's/M10's, this one is a CLICK highlight, not a drag one, so it is `eventCardHighlight`'s
+ * (M3's) shape rather than theirs: subscribe to every fact that can change the answer — the legal
+ * cache, the tray selection, and the compose session's `picked` (each pick NARROWS the highlight to
+ * the ends still pairable with it, `eventCardTargeting.ts`'s `eventCardRouteEndTargets`) — then read
+ * the answer itself SYNCHRONOUSLY through the SAME `eventCardAcceptsRouteEndClick`
+ * `handleEventCardRouteEndClick` re-reads to decide whether to accept the click (hookup guide §5.2's
+ * one-function property; hazard H7 — never cache the target list, only the re-render triggers).
+ *
+ * Mutually exclusive with all four siblings: a card's plan is exactly one of {target, branch,
+ * handoff, …} at a time, and `targetKind === 'routeEnd'` (the only thing that makes this non-empty)
+ * excludes `'route'`, both transport sessions and any Setup draft at once.
+ */
+function useEventCardRouteEndHighlight(uiSnapId: string): boolean {
+  useLiveLegalSeq()
+  useEventCardPlayStore((s) => s.selectedCardId)
+  useEventCardComposeStore((s) => s.branch)
+  useEventCardComposeStore((s) => s.model)
+  useEventCardComposeStore((s) => s.picked)
+  return liveAcceptsEventCardRouteEndClick(uiSnapId)
+}
+
 function RouteSnapRing({ snap }: { snap: RouteSnap }) {
   const setupHighlight = useSetupTransportDropHighlight(snap.id)
   // [Iteration 12, M3] The event-card sibling of the setup-transport highlight above — legal-driven
@@ -179,7 +220,13 @@ function RouteSnapRing({ snap }: { snap: RouteSnap }) {
   // `branch.model.kind === 'relocateTransports'` session (M10) are Emergency Rerouting's two
   // DIFFERENT branches and can never both be the compose store's current `branch` at once.
   const transportMoveHighlight = useEventCardTransportMoveHighlight(snap.id)
-  const highlight = setupHighlight || eventCardHighlight || transportGainHighlight || transportMoveHighlight
+  // [Iteration 12, M11] The FIFTH branch — Navigation Error's z-axis route-END pick. Only ever true
+  // for a `zaxis-<planet>-<direction>` snappoint (a normal `route-<a>-<b>` snap resolves to no
+  // z-axis route end at all), and mutually exclusive with the other four — see
+  // `useEventCardRouteEndHighlight`'s own doc comment.
+  const routeEndHighlight = useEventCardRouteEndHighlight(snap.id)
+  const highlight =
+    setupHighlight || eventCardHighlight || transportGainHighlight || transportMoveHighlight || routeEndHighlight
   const live = useIsLiveMode()
 
   // [Iteration 12, M3] H4/H-N1: pointerdown must ALSO stop propagation whenever this route is a
@@ -188,7 +235,10 @@ function RouteSnapRing({ snap }: { snap: RouteSnap }) {
   // the ring color below, so no other gesture on this snappoint is disturbed while no event-card
   // target is active.
   const onRoutePointerDown = (e: ThreeEvent<PointerEvent>) => {
-    if (eventCardHighlight) {
+    // [Iteration 12, M11] `routeEndHighlight` joins the gate on exactly M3's own terms: the same
+    // per-render snapshot of the same presence check that colours the ring below, so a snappoint
+    // that is NOT a live target still disturbs no other gesture.
+    if (eventCardHighlight || routeEndHighlight) {
       e.stopPropagation()
     }
   }
@@ -198,6 +248,15 @@ function RouteSnapRing({ snap }: { snap: RouteSnap }) {
   // `eventCardHighlight`'s stale render-time snapshot — mirrors `AreaMarkers.tsx`'s `onAreaClick`.
   const onRouteClick = (e: ThreeEvent<PointerEvent>) => {
     if (handleEventCardRouteClick(snap.id)) {
+      e.stopPropagation()
+      return
+    }
+    // [Iteration 12, M11] The z-axis route-END pick, chained AFTER M3's route click rather than
+    // beside it: the two are mutually exclusive by plan kind (`targetKind` is `'route'` or
+    // `'routeEnd'`, never both), so this line only ever runs when M3's handler declined. It reads
+    // `legal` synchronously at call time too (H7), never off `routeEndHighlight`'s render-time
+    // snapshot. Composes into `eventCardComposeStore.picked`; the Confirm row submits.
+    if (handleEventCardRouteEndClick(snap.id)) {
       e.stopPropagation()
     }
   }

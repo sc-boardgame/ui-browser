@@ -1457,8 +1457,7 @@ it at all. A half-wired board is worse than the button list it replaces.
 
 ```ts
 export const WIRED_TARGET_KINDS: ReadonlySet<EventCardBoardTargetKind> = new Set([
-  'area', 'route', 'inPlayCard', 'unitsToArea',
-  // 'transportMoves' lands with M10 (relocating existing transports); 'routeEnd' was cut (M11)
+  'area', 'route', 'inPlayCard', 'unitsToArea', 'transportMoves', 'routeEnd',
 ])
 ```
 
@@ -1477,10 +1476,14 @@ fact instead of zero).
 
 `'transportMoves'` is one target kind serving two different milestones: `GainTransportsChoice`
 projects to `'route'` (wired since M3, reused by M9's staging-tile gain), while
-`RelocateTransportsChoice` projects to `'transportMoves'` itself, which is M10's relocate-existing-
-transports drag and is not yet in the set. `'routeEnd'` (`SwapZAxisRouteEndpointsChoice`, Navigation
-Error) was never added — that milestone was cut; see
-[`10-known-limitations.md`](./10-known-limitations.md).
+`RelocateTransportsChoice` projects to `'transportMoves'` itself, added by M10's
+relocate-existing-transports drag.
+
+**CORRECTION (M11, as built) to an earlier version of this section**, which said `'routeEnd'`
+(`SwapZAxisRouteEndpointsChoice`, Navigation Error) *"was never added — that milestone was cut."*
+The maintainer asked for it after the fact and **M11 shipped**: `'routeEnd'` is in the set, and
+unlike M7's and M10's entries it is genuinely load-bearing rather than documentation — see §12.12.6
+below and the (now closed) row in [`10-known-limitations.md`](./10-known-limitations.md).
 
 #### 12.12.3 The map wiring points
 
@@ -1530,6 +1533,59 @@ instead of submitting; a non-composing target still submits on the one click, un
 same shape of lesson iteration 11's M3×M7 merge taught (§16.6.3): two milestones can each be correct
 alone and still be wrong once both read the same `legal` fact, and the fix is always to join the
 paths in one place rather than add a second surface.
+
+#### 12.12.6 Navigation Error (M11) — the two-end pick, and why it needed no new UI vocabulary
+
+The plan sized this milestone 3.5 (against M2 = 1) and described it as *"the most genuinely new
+interaction in the plan: a two-step **ordered** pick with a major/minor-end distinction that has no
+existing UI vocabulary."* **Reading the engine dissolved most of that**, and the finding is worth
+recording because it is the reason the milestone shipped as a wiring pass rather than a new mode:
+
+`SwapZAxisRouteEndpointsChoice` names two ends as `{routeA, routeAMajorEnd, routeB,
+routeBMajorEnd}`. Three facts, read out of `rulesEngine`:
+
+* `LegalCommandGenerator.swapZAxisRouteEndpointsChoices` enumerates every **ordered** pair of
+  distinct z-axis routes (`for i … for j … if (i == j) continue`) crossed with all four major/minor
+  combinations — so the server offers both `(r1, r2)` and `(r2, r1)` itself;
+* `EventCardDecider.resolveSwapsZAxisRouteEndpoints` refuses `routeA.equals(routeB)`
+  (`RuleId.REGR_BG_140`) and is otherwise **symmetric** in the two slots, as are both of its
+  `GAL_BG_110` post-swap guards;
+* `RegroupingApplier.applyNavigationRouteEndpointsSwapped` applies the result as two **independent**
+  `routes.plus(...)` writes, so `(A, B)` and `(B, A)` produce the identical `GameState`.
+
+**So the player's answer is an unordered pair of route ends on two different routes.** `major`/
+`minor` is not a first-pick/second-pick distinction at all — it is a property of *which physical end
+of a route was clicked*, and the board already expresses that directly, because a z-axis route
+renders **two** snappoints (`zaxis-<planet>-<direction>`, one per end,
+`RouteMarkers.tsx`/`routes.ts`'s `zAxisSnappoints`). There was nothing to invent: the two ends were
+already distinct clickable things.
+
+Consequences, all of them reductions:
+
+* **No new store state.** `eventCardComposeStore.picked` is an unordered, toggleable set, which is
+  exactly the right shape. M11 added no field to it.
+* **`compose: {min: 2, max: 2}`**, taken from the **wire type's own arity** (the variant has exactly
+  two route/end slots) rather than from a `ResolutionModel` bound — the `swapZAxis` model carries
+  neither `max` nor `optional`, because a swap's size is not a design parameter. That is hazard H6
+  satisfied in the strongest available way: nothing counts candidates.
+* **No new Confirm row.** M4's `ConfirmComposeRow` is already generic over
+  `EventCardComposeSession`, so `EventCardOptionsRow.tsx` was not touched by this milestone at all.
+* **What the player sees after the first pick** is the whole second half of the interaction: the
+  highlight **narrows** to the ends that some offered candidate actually pairs with the pick (plus
+  the pick itself, so a repeat click un-picks it). The "two different routes" constraint falls out
+  for free — no candidate names one route twice — so it is read off `legal`, never re-derived.
+* **The click order never reaches the wire.** `eventCardPlay.ts`'s `matchSwapZAxisSelection` finds
+  the offered candidate naming both picked ends (in either slot order) and submits **that
+  candidate's own** four field values — "matched, never constructed."
+
+One id subtlety is worth flagging, because it is invisible until the minor end is clicked: a z-axis
+route has two snappoints but only **one** entry in `routeIdByUiRoute`/`uiRouteByRouteId` — the
+**major** end's (`galaxyLayout.ts` states this on both fields). The minor end's snap id therefore
+comes from `index.layout.zAxisRoutes`, which carries both ends' `(uiPlanetId, direction)`, rebuilt
+through `galaxyLayout.ts`'s own exported `zAxisSnapId`; which of the two is major is decided by
+comparing against `uiRouteByRouteId`, not by array position (that array drops an end whose planet is
+unplaced). `eventCardTargeting.ts`'s `uiSnapIdForRouteEnd` is the one place this happens, and no ui
+id is ever parsed.
 
 ---
 
