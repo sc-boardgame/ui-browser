@@ -45,6 +45,16 @@
 
 /* The note + card row, centred on the viewport as one unit and laid out independently of the
    toggle above. Click-through itself; the row and the note re-enable pointer events. */
+/* Iteration 13, M10 (docs/agents/tasks/iteration13/03-scaling-and-fit.md §6.2): six cards'
+   `flex-wrap: wrap` row can grow taller than a phone's free vertical strip (`--hud-safe-top` to
+   `--hud-safe-bottom`) with no way to reach the wrapped rows — the row itself has no scroll
+   mechanism of its own. Capped and made scrollable HERE rather than on `.event-card-tray__row` so
+   the note (`.event-card-tray__pending-note`) scrolls WITH the row it describes, not off-screen
+   above it. `overflow-y: auto` is a no-op (no scrollbar, nothing clipped) whenever the wrapped
+   content already fits — the desktop case, unchanged. This is a NEW scroll container, so M10 (not
+   M3, which owns `touch-action` on pre-existing elements only — doc `04-milestones.md` §4/§5 H onus)
+   owns its `touch-action: pan-y`: a vertical finger-drag inside the tray must scroll it, not fall
+   through to the map's own gesture handling underneath. */
 .event-card-tray__stack {
   position: fixed;
   top: 50%;
@@ -54,6 +64,9 @@
   flex-direction: column;
   align-items: center;
   gap: 14px;
+  max-height: calc(100dvh - var(--hud-safe-top) - var(--hud-safe-bottom));
+  overflow-y: auto;
+  touch-action: pan-y;
   pointer-events: none;
 }
 

@@ -147,8 +147,24 @@
      .../iteration6/06 §2.2/assumption 3) — this is a deliberate behaviour change for every
      `Modal` with no `placement` override (today, only the standalone resource modal). */
   --modal-inset: 16px;
-  --modal-w: 25vw;
-  --modal-h: calc(100vh - var(--modal-inset) - var(--hud-safe-bottom));
+  /* Iteration 13, M10 (docs/agents/tasks/iteration13/03-scaling-and-fit.md §6.1): was a flat
+     `25vw`, no floor at all — 98px at a 393px-wide phone. There is no separate desktop cap here
+     (unlike `--console-panel-w` below, `25vw` was never fixed-capped), so the corrected shape
+     drops that term: `min(92vw, max(<content minimum>, <proportional>))`. The content minimum
+     scales with `--ui-scale` like every other fixed-px geometry token in this file (doc 03 §2.4)
+     so it still shrinks on a small viewport instead of pinning the modal at its full desktop
+     floor. At `--ui-scale: 1` (>=1280x720, hazard H8) `25vw` alone already exceeds the 258px
+     floor, so this resolves BYTE-IDENTICAL to the old `25vw` at every desktop viewport — 480px
+     @1920, 320px @1280. Pinned by `modalWidths.test.ts`. */
+  --modal-w: min(92vw, max(calc(258px * var(--ui-scale)), 25vw));
+  /* Iteration 13, M10 (doc 02 §1.2's fill-vs-proportion rule, hazard H6): this is a FILL to the
+     true bottom edge (viewport height minus a fixed inset minus the bar-clearance token), not a
+     proportion of the viewport, so it takes `dvh` — exactly the argument `--console-panel-h`
+     above already makes for its own `88dvh` cap. Contrast `--bottom-h`/`--topbar-h` (top of this
+     file), which stay `vh`: those are proportions that double as the drag-hit-test's own
+     projection input, and re-deriving them on every address-bar slide would reproject a drag
+     mid-gesture. A modal's height has no such consumer. */
+  --modal-h: calc(100dvh - var(--modal-inset) - var(--hud-safe-bottom));
 
   /* --- resource accent colors (Iteration 3, 03 §3) --- the crystal (blue) / gas (green)
      value numbers and the worker (orange) counts, matching resource-overview.png. Numbers
@@ -185,8 +201,20 @@
      so comfortably narrower/shorter than the reusable Modal's 80vh x 25vw default. Width/height
      are their own vars (not the --modal-* ones) since this panel's placement/sizing rules are
      bespoke (persistent, doesn't share Modal's dismissal semantics — see ConsolePanel.tsx). */
-  --console-panel-w: min(480px, 34vw);
-  --console-panel-h: min(70vh, 620px);
+  /* Iteration 13, M10 (docs/agents/tasks/iteration13/03-scaling-and-fit.md §6.1): `min(fixed,
+     proportional)` is a DESKTOP cap only — on a 393px phone the proportional term (34vw = 134px)
+     is the smaller one, so the "cap" silently becomes a floor-less shrink (133px, unusable). The
+     desktop cap (480px) is preserved exactly — both are unscaled fixed px, so at `--ui-scale: 1`
+     (>=1280x720, hazard H8) this resolves byte-identical to the old value at every desktop
+     viewport, 480px @1920 and 435px @1280 — while `max(320px, 34vw)` gives the phone a real
+     content floor and the trailing `92vw` keeps the whole thing from ever exceeding the viewport.
+     Pinned by `modalWidths.test.ts`. */
+  --console-panel-w: min(480px, max(320px, 34vw), 92vw);
+  /* Same inversion, same fix, on the vertical axis — `88dvh` (not `88vh`) for the reason `#app-root`
+     already documents (doc 02 §1.2, hazard H6): a MAX bound on a floating panel's height isn't a
+     mid-drag reprojection surface, so `dvh` here is safe (unlike `--bottom-h`/`--topbar-h`, which
+     stay `vh`). */
+  --console-panel-h: min(620px, max(280px, 70vh), 88dvh);
   --console-font: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 
   /* --- console panel tab bar (hookup Phase 2, Stream C follow-up: "revised information
