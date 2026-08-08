@@ -34,9 +34,13 @@ close of iteration 12, and `main` has moved since. Run `npm test` on `main` befo
 milestone branch, write the number in, and treat the delta as the iteration's own:
 
 ```
-Baseline (main @ <sha>): ____ files / ____ tests
-Close  (iteration13):    ____ files / ____ tests
+Baseline (main @ 924bc2b): 260 files / 5872 tests (5604 passed, 268 skipped)
+Close  (iteration13):      ____ files / ____ tests
 ```
+
+Measured on the iteration-13 working checkout at `924bc2b` (the plan merge is docs-only, so this is
+`main`'s number). `npx tsc -b --force`, `npm run lint` and `npm test` were all clean; the sibling
+`../ui-console` was freshly cloned and built (`b1fac94`) before the run.
 
 ---
 
