@@ -118,16 +118,12 @@ contextual · `C-console` honest degradation, *"use the console for now"*.
 
 > **UPDATE (iteration 12 close).** This is the plan's own acceptance checklist (`04-milestones.md`
 > §6), so the **Now** column below is re-marked against the merged code, not the plan's intent —
-> every bucket-B row and every board-target bucket-C row except two now reads what actually ships.
-> Legend addition: `T` = **target**, a click/drag on the board submits (or composes toward)
-> `PlayEventCard` directly, through `src/live/eventCardTargeting.ts`; `S` = **staging**, the
-> granted-unit staging area (generalised by M9) opens with a tile to drag; `PICKER` = R-A's
-> opponents'-play-area picker (M5). Two rows are marked **cut/not done** rather than re-scored: M11
-> (Navigation Error) was cut per [`06-open-questions.md`](./06-open-questions.md) Q3's own default,
-> and M10 (Emergency Rerouting's *move* branch) was still landing in a parallel tree as this
-> checklist was written — see that row's own note. §4.5's purchase-handoff auto-open (M12) was
-> **not** built either, per Q2's default; the two purchase rows below are unchanged from iteration
-> 11 and their **Now** stays `C-ok`.
+> every bucket-B row and every board-target bucket-C row now reads what actually ships. **M11 and
+> M12 both shipped.** Legend addition: `T` = **target**, a click/drag on the board submits (or
+> composes toward) `PlayEventCard` directly, through `src/live/eventCardTargeting.ts`; `S` =
+> **staging**, the granted-unit staging area (generalised by M9) opens with a tile to drag; `PICKER`
+> = R-A's opponents'-play-area picker (M5). M10 (Emergency Rerouting's *move* branch) was still
+> landing in a parallel tree as this checklist was written — see that row's own note.
 
 ### 3.1 Bucket A — 18 designs / 31 copies. **The button area is correct. No change.**
 
@@ -211,7 +207,7 @@ same wall in the general case.
 | II | Brilliant Engineering | 1 | `PurchaseBuildingOrModuleChoice` | **C-ok** | **unchanged** ✅ | overlay | — |
 | II | **Invasion Preparation** | 2 | `GainUnitsChoice` **+** `GainTransportsChoice` (2 routes) | half C-ok → **FULL, SHIPPED (M9)** — the generalised staging area offers a unit tile AND a transport tile ("pick either"); the two-route transport case composes then Confirms | units unchanged; **drag/click two routes** for the transports half | area **+** route ×2 | **medium** — §5.2, §4.3 |
 | I | **Emergency Rerouting** | 2 | `RelocateTransportsChoice` **+** `GainTransportsChoice` | C-console → **SPLIT.** Branch row **SHIPPED (M8)**. *Gain* branch **SHIPPED (M9)** — staging tile drags to a route. *Move* branch **SHIPPED (M10)** — route→route drag; Confirm affordance **SHIPPED (M10b)** | **drag up to 2 of my transports between routes on the map**, or **drop a new transport on one route** | transport→route ×2 | **medium** — §5.3 |
-| I | **Navigation Error** | 2 | `SwapZAxisRouteEndpointsChoice` | C-console — **CUT (M11, Q3's own default).** `'routeEnd'` was never added to `WIRED_TARGET_KINDS`; unchanged from iteration 11 | **click one z-axis route end, then another** | route endpoint ×2 | **medium-high** — §5.4 |
+| I | **Navigation Error** | 2 | `SwapZAxisRouteEndpointsChoice` | C-console → **T, SHIPPED (M11)** — click one z-axis route end, then another; `'routeEnd'` added to `WIRED_TARGET_KINDS` | **click one z-axis route end, then another** | route endpoint ×2 | **medium-high** — §5.4 |
 | III | **Surprise Assault** | 2 | `RelocateUnitsChoice` (≤2 units) | C-console → **T, SHIPPED (M7)** — drag ≤2 unit tokens to a destination area, Confirm. **Does not accumulate across multiple drops**: one drag names the whole dragged group; the "third refused" case the plan sketched is not implemented (see known-limitations) | **drag up to 2 unit tokens to a destination area** — the existing Mobilize gesture | units→area | **medium** — §5.5 |
 | II | **Refinery Sabotage** | 2 | `DepleteAreasChoice` (≤2, optional) | C-console → **T, SHIPPED (M4)** — click up to 2 areas, Confirm | **click up to 2 areas, then Confirm** | area ×2 | **medium** — §4.2 |
 | III | **Materials Shortage** | 1 | `DepleteAreasChoice` (≤3, optional) | C-console → **T, SHIPPED (M4)** — click up to 3 areas, Confirm | **click up to 3 areas, then Confirm** | area ×3 | **medium** — §4.2 |
@@ -219,10 +215,11 @@ same wall in the general case.
 **Bucket C, as shipped.** Nine rows were already right and stay untouched. Five of the remaining
 five build-cost rows shipped as designed; one (Emergency Rerouting) is half-shipped, its *move*
 branch (M10) landing in a different tree at the moment this checklist was last updated — do not
-read that row as done until M10's own merge is confirmed. Navigation Error is the plan's own
-designated cut, not an oversight. The two purchase-handoff rows above keep `C-ok` unmarked because
-M12 (§4.5's auto-open) was not built — [`06-open-questions.md`](./06-open-questions.md) Q2's own
-default.
+read that row as done until M10's own merge is confirmed. Navigation Error (M11) shipped as a board
+target (smaller than the plan predicted — the pick is an unordered pair, not an ordered two-step
+picker with a major/minor distinction). The two purchase-handoff rows above reflect M12 (§4.5's
+auto-open), which also shipped — the button is gone and the overlay opens itself off the same
+legal-presence fact as the granted-unit staging area.
 
 ---
 
@@ -285,18 +282,19 @@ new mover appends to, consulted by both the drop resolver **and** the hover high
 new part is only *accumulating up to 2 units before submitting*, which is the same
 compose-locally/submit-once shape Setup's starting forces already uses.
 
-### 4.5 The two purchase families are already right — but the button could go
+### 4.5 The two purchase families — auto-open handoff shipped (M12)
 
 Technological Advance/Breakthrough and Base Construction/Brilliant Engineering hand off to the Build
-overlay, which is the correct contextual surface. The one wrinkle: the handoff renders as a button
-(*"Buy a technology…"*) that does nothing but open the overlay. Since selecting the card is already
-an unambiguous statement of intent, that overlay could simply open — the same way the granted-unit
-staging area opens itself off a `legal` presence check, with **no** button, and for the exact reason
-recorded in `EventCardOptionsRow.tsx`'s header (*"a button that 'opens' a surface that already
-opened itself would be the same two-surfaces defect from the other direction"*). Making the purchase
-handoff match the staging handoff would remove two more buttons and one inconsistency. **Low cost,
-recommended, but it is a behaviour change to a shipped path and so is called out rather than
-assumed.**
+overlay, which is the correct contextual surface. The handoff now opens the overlay automatically
+when the card is selected, matching the granted-unit staging area's own auto-open behavior. **M12**
+shipped this change: the button (*"Buy a technology…"*) that used to do nothing but open the overlay
+is gone; selecting the card now posts a `buildOverlayOpenRequest` pulse (the same way the Build
+overlay's manual button does) off a `legal` presence check. No button that "opens" a surface that
+already opened itself, eliminating the two-surfaces defect both halves would have created — the exact
+reason recorded in `EventCardOptionsRow.tsx`'s header and the mirror of what iteration 11 M7 built
+for granted-unit staging. **Known behavioral detail worth recording:** a `handoff` plan has no Cancel
+row in the options area, so the way back after cancelling the overlay is to **deselect and reselect
+the card**. Tested and working.
 
 ---
 
