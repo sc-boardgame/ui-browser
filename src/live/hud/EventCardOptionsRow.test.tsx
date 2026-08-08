@@ -33,6 +33,10 @@ import { useLiveStore } from '../liveStore'
 import { setLiveSession } from '../sessionRegistry'
 import { uiEventCardId } from '../projection/projectCatalog'
 import { HINT_GRANTED_UNIT_STAGING, REASON_NEEDS_EDITOR, REASON_NON_EXHAUSTIVE_CANDIDATES } from '../eventCardPlay'
+// [Iteration 12, M2] Read-only import, used ONLY to temporarily un-wire 'area' for the one test
+// below that predates the targeting layer and still exercises Refinery Bombardement as a plain
+// bucket-B button list — see that test's own comment.
+import { WIRED_TARGET_KINDS } from '../eventCardTargets'
 import { useEventCardPlayStore } from './eventCardPlayStore'
 import { useLiveToastStore } from './liveToasts'
 import { CommandsArea } from './CommandsArea'
@@ -210,24 +214,39 @@ describe('<EventCardOptionsRow> via <CommandsArea> — R4a: one confirmation but
 
 describe('<EventCardOptionsRow> via <CommandsArea> — R4b: all the options as buttons', () => {
   it('Refinery Bombardement: N buttons for N legal candidates, each submitting its own command', () => {
-    const { session, submit } = recordingSession()
-    setLiveSession(session)
-    const offers = [0, 1, 2, 3].map((i) => play([REFINERY_BOMBARDEMENT], [[{ planet: 'char', areaIndex: i }]]))
-    seed([REFINERY_BOMBARDEMENT], offers, REFINERY_BOMBARDEMENT)
+    // [Iteration 12, M2] This file predates the targeting layer (iteration 11) and pins the
+    // GENERIC bucket-B "N candidates ⇒ N buttons" wiring through the real component tree, using
+    // Refinery Bombardement as its example card. M2 (this milestone) permanently wires 'area', so
+    // this exact card's REAL production behaviour is now a board target with the row hidden — that
+    // is pinned separately by `EventCardOptionsRow.targeting.test.tsx` / `eventCardTargeting.test
+    // .tsx`. Temporarily un-wiring 'area' here isolates the still-relevant generic-wiring property
+    // this test was written for, the same restore-what-was-there device `eventCardPlay.test.ts`'s
+    // WIRED_TARGET_KINDS gate tests use.
+    const kinds = WIRED_TARGET_KINDS as Set<string>
+    const had = kinds.has('area')
+    kinds.delete('area')
+    try {
+      const { session, submit } = recordingSession()
+      setLiveSession(session)
+      const offers = [0, 1, 2, 3].map((i) => play([REFINERY_BOMBARDEMENT], [[{ planet: 'char', areaIndex: i }]]))
+      seed([REFINERY_BOMBARDEMENT], offers, REFINERY_BOMBARDEMENT)
 
-    render()
+      render()
 
-    expect(rows()).toHaveLength(4)
-    // Labelled by the candidate's own `describeResolution`, never a hand-written string.
-    expect(rows()[2]!.textContent).toContain('deplete')
-    act(() => {
-      rows()[2]!.click()
-    })
-    expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toBe(offers[2])
-    // No editor, no console: the buttons ARE this card's resolution UI (the §2.1 regression).
-    expect(useConsoleStore.getState().open).toBe(false)
-    expect(hint()).toBeNull()
+      expect(rows()).toHaveLength(4)
+      // Labelled by the candidate's own `describeResolution`, never a hand-written string.
+      expect(rows()[2]!.textContent).toContain('deplete')
+      act(() => {
+        rows()[2]!.click()
+      })
+      expect(submit).toHaveBeenCalledTimes(1)
+      expect(submit.mock.calls[0]![0]).toBe(offers[2])
+      // No editor, no console: the buttons ARE this card's resolution UI (the §2.1 regression).
+      expect(useConsoleStore.getState().open).toBe(false)
+      expect(hint()).toBeNull()
+    } finally {
+      if (had) kinds.add('area')
+    }
   })
 })
 

@@ -425,10 +425,36 @@ describe('bucket A (R4a) — no resolution at all: one confirmation button', () 
 
 // ── bucket B — R4b, and §2.1's named regression ─────────────────────────────────────────────
 
+/**
+ * [Iteration 12, M2] `WIRED_TARGET_KINDS` now ships with `'area'` permanently in it (M2's own
+ * commit), so the bucket-classification regressions below — which are about `needsResolution` vs.
+ * `needsResolutionEditor` DISAGREEING, not about which final surface (button vs. board) the bucket
+ * then renders through — would otherwise start seeing `target` plans instead of the `pick` plans
+ * they were written to pin. Temporarily un-wiring `'area'` for the duration of one of these tests
+ * isolates the classification fact from the (now real, M2-shipped) surface choice built on top of
+ * it; M2's OWN board behaviour for these exact cards has its dedicated coverage in
+ * `eventCardTargeting.test.tsx`, `EventCardOptionsRow.targeting.test.tsx` and this milestone's own
+ * new tests. Same restore-what-was-there device the WIRED_TARGET_KINDS gate tests below use.
+ */
+function withAreaUnwired<T>(fn: () => T): T {
+  const kinds = WIRED_TARGET_KINDS as Set<string>
+  const had = kinds.has('area')
+  kinds.delete('area')
+  try {
+    return fn()
+  } finally {
+    if (had) kinds.add('area')
+  }
+}
+
 describe('bucket B (R4b) — every candidate is already a complete answer: N buttons', () => {
   for (const r of TAXONOMY.filter((x) => x.bucket === 'B')) {
     it(`${r.name} (stage ${r.stage}) shows one button per offered candidate, each the legal element`, () => {
-      const legal = pickLegal([depleteArea('char', 0), depleteArea('char', 1), depleteArea('torus', 0)])
+      // [Iteration 12, M2] `chooseRoute`-shaped, not `depleteArea`-shaped: this is a GENERIC
+      // "N candidates ⇒ N buttons" check applied uniformly to every bucket-B row regardless of its
+      // real effect, and 'route' stays unwired through this milestone — see `withAreaUnwired`'s own
+      // header just above for why `'area'`-shaped fixtures needed to move out of this generic loop.
+      const legal = pickLegal([chooseRoute(4), chooseRoute(9), chooseRoute(11)])
       const plan = planFor(r, legal)
       expect(plan.kind).toBe('pick')
       const commands = commandsInPlan(plan)
@@ -438,18 +464,20 @@ describe('bucket B (R4b) — every candidate is already a complete answer: N but
   }
 
   it('§2.1 REGRESSION — Refinery Bombardement: N candidates ⇒ N buttons and NO editor handoff', () => {
-    // The shipped defect (`resolutionEditor.ts:511-541`): its `DepleteAreas(1, false)` needs a
-    // resolution, so a bucket held 8 commands, so the collapse fired and offered an editor — but
-    // its eight enumerated commands ARE the eight answers.
-    const candidates = Array.from({ length: 8 }, (_, i) => depleteArea('char', i))
-    const legal = pickLegal(candidates)
-    const plan = planFor(row('Refinery Bombardement'), legal)
-    expect(plan.kind).toBe('pick')
-    expect(commandsInPlan(plan)).toHaveLength(8)
-    commandsInPlan(plan).forEach((c, i) => expect(c).toBe(legal[i]))
-    // No editor, no unsupported line, no console redirect: the buttons ARE the resolution UI.
-    expect(plan.kind).not.toBe('unsupported')
-    expect(plan.kind).not.toBe('handoff')
+    withAreaUnwired(() => {
+      // The shipped defect (`resolutionEditor.ts:511-541`): its `DepleteAreas(1, false)` needs a
+      // resolution, so a bucket held 8 commands, so the collapse fired and offered an editor — but
+      // its eight enumerated commands ARE the eight answers.
+      const candidates = Array.from({ length: 8 }, (_, i) => depleteArea('char', i))
+      const legal = pickLegal(candidates)
+      const plan = planFor(row('Refinery Bombardement'), legal)
+      expect(plan.kind).toBe('pick')
+      expect(commandsInPlan(plan)).toHaveLength(8)
+      commandsInPlan(plan).forEach((c, i) => expect(c).toBe(legal[i]))
+      // No editor, no unsupported line, no console redirect: the buttons ARE the resolution UI.
+      expect(plan.kind).not.toBe('unsupported')
+      expect(plan.kind).not.toBe('handoff')
+    })
   })
 
   it('§2.1 NEGATIVE CONTROL — the same card classified off `needsResolution` DISAGREES', () => {
@@ -463,23 +491,27 @@ describe('bucket B (R4b) — every candidate is already a complete answer: N but
     const byNarrowPredicate = needsResolutionEditor(def) ? 'form' : 'pick'
     expect(byBroadPredicate).not.toBe(byNarrowPredicate)
     // ...and the module follows the narrow one.
-    expect(planFor(row('Refinery Bombardement'), pickLegal([depleteArea('char', 0)])).kind).toBe('pick')
+    withAreaUnwired(() => {
+      expect(planFor(row('Refinery Bombardement'), pickLegal([depleteArea('char', 0)])).kind).toBe('pick')
+    })
   })
 
   it("Rich Vein's optional 'no area' candidate is an ordinary button, not a special case", () => {
-    const declineCandidate = { '@kind': 'UndepleteAreaChoice', area: null } as unknown as EventCardResolution
-    const areaCandidate = {
-      '@kind': 'UndepleteAreaChoice',
-      area: { planet: 'char', areaIndex: 1 },
-    } as unknown as EventCardResolution
-    const legal = pickLegal([declineCandidate, areaCandidate])
-    const plan = planFor(row('Rich Vein'), legal)
-    expect(plan.kind).toBe('pick')
-    expect(commandsInPlan(plan)).toHaveLength(2)
-    if (plan.kind === 'pick') {
-      // Labelled by the candidate's OWN `describeResolution` — never a hand-written string here.
-      expect(plan.options[0]!.label).toBe('undeplete nothing')
-    }
+    withAreaUnwired(() => {
+      const declineCandidate = { '@kind': 'UndepleteAreaChoice', area: null } as unknown as EventCardResolution
+      const areaCandidate = {
+        '@kind': 'UndepleteAreaChoice',
+        area: { planet: 'char', areaIndex: 1 },
+      } as unknown as EventCardResolution
+      const legal = pickLegal([declineCandidate, areaCandidate])
+      const plan = planFor(row('Rich Vein'), legal)
+      expect(plan.kind).toBe('pick')
+      expect(commandsInPlan(plan)).toHaveLength(2)
+      if (plan.kind === 'pick') {
+        // Labelled by the candidate's OWN `describeResolution` — never a hand-written string here.
+        expect(plan.options[0]!.label).toBe('undeplete nothing')
+      }
+    })
   })
 
   it('de-duplicates identical candidates the way candidateResolutionsFor does', () => {
@@ -864,31 +896,43 @@ const purchaseTechnology = (): EventCardResolution =>
   ({ '@kind': 'PurchaseTechnologyChoice', techName: 'x', payment: {}, addOneToHand: false }) as unknown as EventCardResolution
 
 describe('M1 — the app is unchanged, because WIRED_TARGET_KINDS is empty', () => {
-  it('no design in the deck produces a `target` plan today, and only Emergency Rerouting branches', () => {
-    // [Iteration 12, M8] `target` stays gated on `WIRED_TARGET_KINDS`, which is still empty here —
-    // that half of M1's claim is untouched. `branch` is NOT gated on that set at all (R-D's branch
-    // step is a bucket-C classification, decided by `resolutionModelsFor`'s model COUNT, never by
-    // which board kinds have shipped their gestures yet), so Emergency Rerouting legitimately
-    // becomes `{kind:'branch'}` below regardless — see the dedicated "M8 — the branch step"
-    // describe block for its own assertions. Every other design is still unaffected.
-    expect([...WIRED_TARGET_KINDS]).toEqual([])
-    for (const r of TAXONOMY) {
-      for (const legal of [
-        [play([CARD])],
-        pickLegal([depleteArea('char', 0), depleteArea('char', 1)]),
-        pickLegal([chooseRoute(4), chooseRoute(9)]),
-        pickLegal([undepleteNothing(), undepleteArea('char', 2)]),
-        pickLegal([opponentsCard(21)]),
-        pickLegal([conquestPoint(), executeAnother(34)]),
-      ]) {
-        const plan = planFor(r, legal)
-        expect(plan.kind, `${r.name}: ${plan.kind}`).not.toBe('target')
-        if (r.name === 'Emergency Rerouting') {
-          expect(plan.kind, `${r.name}: ${plan.kind}`).toBe('branch')
-        } else {
-          expect(plan.kind, `${r.name}: ${plan.kind}`).not.toBe('branch')
+  it('no design produces a `target` plan while WIRED_TARGET_KINDS is cleared, and only Emergency Rerouting branches', () => {
+    // [Iteration 12, M8] `target` stays gated on `WIRED_TARGET_KINDS`. `branch` is NOT gated on
+    // that set at all (R-D's branch step is a bucket-C classification, decided by
+    // `resolutionModelsFor`'s model COUNT, never by which board kinds have shipped their
+    // gestures yet), so Emergency Rerouting legitimately becomes `{kind:'branch'}` below
+    // regardless — see the dedicated "M8 — the branch step" describe block for its own
+    // assertions. Every other design is still unaffected.
+    //
+    // [Iteration 12, M2] This pins the fully-UNWIRED baseline M1 shipped — the same fact the gate
+    // test right below proves in the other direction. `'area'` now ships wired by default (this
+    // milestone's own commit), so it is temporarily cleared, along with anything else a later
+    // milestone has added, for the duration of this one check, and restored afterward.
+    const kinds = WIRED_TARGET_KINDS as Set<string>
+    const saved = [...kinds]
+    for (const k of saved) kinds.delete(k)
+    try {
+      expect([...WIRED_TARGET_KINDS]).toEqual([])
+      for (const r of TAXONOMY) {
+        for (const legal of [
+          [play([CARD])],
+          pickLegal([depleteArea('char', 0), depleteArea('char', 1)]),
+          pickLegal([chooseRoute(4), chooseRoute(9)]),
+          pickLegal([undepleteNothing(), undepleteArea('char', 2)]),
+          pickLegal([opponentsCard(21)]),
+          pickLegal([conquestPoint(), executeAnother(34)]),
+        ]) {
+          const plan = planFor(r, legal)
+          expect(plan.kind, `${r.name}: ${plan.kind}`).not.toBe('target')
+          if (r.name === 'Emergency Rerouting') {
+            expect(plan.kind, `${r.name}: ${plan.kind}`).toBe('branch')
+          } else {
+            expect(plan.kind, `${r.name}: ${plan.kind}`).not.toBe('branch')
+          }
         }
       }
+    } finally {
+      for (const k of saved) kinds.add(k)
     }
   })
 
@@ -912,6 +956,9 @@ describe('M1 — the WIRED_TARGET_KINDS gate, in BOTH directions (05-testing.md 
   })
 
   it("Refinery Bombardement is `pick` with 'area' OUT, and `target` with 'area' IN", () => {
+    // [Iteration 12, M2] 'area' now ships wired by default (this milestone); delete it first so
+    // this still proves BOTH directions, exactly as it did against M1's then-empty baseline.
+    wired.delete('area')
     const legal = pickLegal([depleteArea('char', 0), depleteArea('char', 1), depleteArea('torus', 0)])
 
     expect(planFor(row('Refinery Bombardement'), legal).kind).toBe('pick')

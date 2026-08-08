@@ -20,6 +20,7 @@ import type { AreaSnap } from './areas'
 import { planetLocalToWorld, worldToPlanetLocal } from './areas'
 import {
   commitSetupUnitDrop,
+  handleEventCardAreaClick,
   handleSetupAreaClick,
   liveAcceptsBuildDrop,
   liveAcceptsGrantedUnitDrop,
@@ -36,6 +37,7 @@ import {
 } from '../../live/liveGestures'
 import {
   useBuildDropHighlight,
+  useEventCardAreaTargetHighlight,
   useGrantedUnitDropHighlight,
   useIsLiveMode,
   useSetupBaseDropHighlight,
@@ -88,8 +90,22 @@ function AreaDropTarget({
   // four (an event-card staging drag, a Setup DOM drag, a build-tile DOM drag and a scene unit drag
   // can never run at once), so it keeps sharing DROP_HIGHLIGHT_COLOR for the same reason they do.
   const grantedUnitHighlight = useGrantedUnitDropHighlight(planetId, area.index)
+  // [Iteration 12, M2, doc `.../iteration12/02-architecture.md` §2.1] The sixth sibling: this area
+  // is a live target of the currently-selected event card (Refinery Bombardement, Rich Vein).
+  // Legal-driven only, through the SAME presence check `onAreaClick` below re-reads to decide
+  // whether to accept a click (hookup guide §5.2's one-function property) — no capacity, ownership
+  // or limit rule is restated here. Mutually exclusive with the other five (an event-card area
+  // target is only ever live during Regrouping's PLAY_EVENT_CARDS step, never alongside a build
+  // drag, a unit drag or a Setup drag), so it keeps sharing DROP_HIGHLIGHT_COLOR for the same reason
+  // they do.
+  const eventCardHighlight = useEventCardAreaTargetHighlight(planetId, area.index)
   const highlight =
-    buildHighlight || unitHighlight || setupBaseHighlight || setupUnitHighlight || grantedUnitHighlight
+    buildHighlight ||
+    unitHighlight ||
+    setupBaseHighlight ||
+    setupUnitHighlight ||
+    grantedUnitHighlight ||
+    eventCardHighlight
 
   const target = useMemo<DropTarget>(() => {
     const anchor = planetLocalToWorld(area.local, { x: world.x, z: world.z }, rotationY)
@@ -185,9 +201,32 @@ function AreaDropTarget({
   }, [planetId, area.index, area.local, world.x, world.z, rotationY, moveUnitGroup])
   useRegisterDropTarget(target)
 
+  // [Iteration 12, M2] H4/H-N1: pointerdown must ALSO stop propagation whenever this area is a
+  // live event-card target, or `Planet.tsx`'s ancestor pointerdown/pointerup click-to-focus gesture
+  // can still arm off the same press even though `onAreaClick` below would then correctly swallow
+  // the click itself. Gated on `eventCardHighlight` — the SAME per-render snapshot of the one
+  // presence check driving the ring color above — rather than unconditional, so the pre-existing
+  // Setup click-to-focus interplay on this mesh is untouched whenever no event-card target is
+  // active. Copied from `RetreatDestinationMarkers.tsx`'s own H-N1 section.
+  const onAreaPointerDown = (e: ThreeEvent<PointerEvent>) => {
+    if (eventCardHighlight) {
+      e.stopPropagation()
+    }
+  }
+
   // Live-mode Setup: clicking an area anchor submits the matching PlaceBase (chooser offers
   // Decline where legal). Attached only in live mode, so mock is untouched.
+  //
+  // [Iteration 12, M2] H4/H-N1: an event-card area target is checked FIRST and, on a match, stops
+  // propagation before Setup's own `handleSetupAreaClick` gets a look — mirroring that function's
+  // own boolean "did I consume this click" convention (`liveGestures.ts`) so a click this branch
+  // declines falls through unchanged. `handleEventCardAreaClick` reads `legal` synchronously at
+  // call time (hazard H7), never off `eventCardHighlight`'s stale render-time snapshot.
   const onAreaClick = (e: ThreeEvent<PointerEvent>) => {
+    if (handleEventCardAreaClick(planetId, area.index)) {
+      e.stopPropagation()
+      return
+    }
     if (handleSetupAreaClick(planetId, area.index, { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY })) {
       e.stopPropagation()
     }
@@ -197,6 +236,7 @@ function AreaDropTarget({
     <mesh
       position={[area.local.x, TOKEN_Y - 0.02, area.local.z]}
       rotation={[-Math.PI / 2, 0, 0]}
+      onPointerDown={live ? onAreaPointerDown : undefined}
       onClick={live ? onAreaClick : undefined}
     >
       <ringGeometry args={[AREA_ANCHOR_RADIUS * 0.62, AREA_ANCHOR_RADIUS, 32]} />

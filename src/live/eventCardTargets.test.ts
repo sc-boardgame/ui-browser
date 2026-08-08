@@ -222,11 +222,13 @@ describe('abstentions project to `{kind:"none"}` (05-testing.md §2 M1)', () => 
 // ── WIRED_TARGET_KINDS — the sequencing device (04-milestones.md §1) ──────────────────────────
 
 describe('WIRED_TARGET_KINDS', () => {
-  it('is EMPTY in M1 — which is why M1 is a pure no-op on screen', () => {
-    // The acceptance criterion for this milestone, stated as an assertion. A wiring milestone that
-    // adds its kind here updates this test in the SAME commit as the map wiring it names; a diff
-    // that touches this line and nothing under `src/scene/` is the mistake it is meant to catch.
-    expect([...WIRED_TARGET_KINDS]).toEqual([])
+  it('is EXACTLY {area} as of M2 — each wiring milestone updates this line in its own commit', () => {
+    // The acceptance criterion for this milestone, stated as an assertion. M1 shipped this empty;
+    // M2 (this commit) adds 'area', its own map wiring (`AreaMarkers.tsx`, `liveGestures.ts`,
+    // `liveReact.ts`) landing in the SAME commit — a diff that touches this line and nothing under
+    // `src/scene/` is the mistake it is meant to catch. The next wiring milestone updates this line
+    // again, in ITS commit.
+    expect([...WIRED_TARGET_KINDS]).toEqual(['area'])
   })
 
   it('never contains `none` or `overlay` — neither is a board gesture', () => {

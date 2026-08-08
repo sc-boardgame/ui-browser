@@ -40,6 +40,9 @@ const res = (o: Record<string, unknown>): EventCardResolution => o as unknown as
 const MAELSTROM = 14
 /** Stalling Tactic — bucket A: one confirm button, nothing behind the tray worth looking at. */
 const STALLING = 30
+/** [Iteration 12, M2] Refinery Bombardement — `DepleteAreas(1, false)`, the `'area'` target kind
+ *  this milestone permanently wires. */
+const BOMBARDEMENT = 9
 
 const DEFS: Record<number, EventCardDefJson> = {
   [MAELSTROM]: {
@@ -51,6 +54,11 @@ const DEFS: Record<number, EventCardDefJson> = {
     id: STALLING,
     printedName: 'Stalling Tactic',
     effects: [{ kind: 'GrantsConquestPointAndReshufflesIntoDeck', amount: 1 }],
+  } as unknown as EventCardDefJson,
+  [BOMBARDEMENT]: {
+    id: BOMBARDEMENT,
+    printedName: 'Refinery Bombardement',
+    effects: [{ kind: 'DepleteAreas', maxAreas: 1, optional: false }],
   } as unknown as EventCardDefJson,
 }
 
@@ -72,7 +80,9 @@ function regroupingWireView(): WirePlayerView {
 function catalog() {
   return {
     units: {},
-    cards: Object.fromEntries([MAELSTROM, STALLING].map((w) => [UI(w), { id: UI(w), name: `card#${w}` }])),
+    cards: Object.fromEntries(
+      [MAELSTROM, STALLING, BOMBARDEMENT].map((w) => [UI(w), { id: UI(w), name: `card#${w}` }]),
+    ),
     cardBackArt: '',
     planetsMeta: {},
     resourceHeaders: { crystal: '', gas: '' },
@@ -93,6 +103,8 @@ function play(card: number, resolutions: EventCardResolution[] = []): Command {
 }
 
 const chooseRoute = (route: number) => res({ '@kind': 'ChooseRouteChoice', route })
+const depleteArea = (planet: string, areaIndex: number) =>
+  res({ '@kind': 'DepleteAreasChoice', areas: [{ planet, areaIndex }] })
 
 const wired = WIRED_TARGET_KINDS as Set<'route'>
 
@@ -103,7 +115,7 @@ function seed(legal: Command[]) {
   useLiveStore.getState().setProjection(regroupingWireView(), {} as never)
   useLiveStore.getState().setLegal(legal, 1, 'p1')
   useGameStore.setState((s) => ({
-    localPlayer: { ...s.localPlayer, eventCardsInHand: [UI(MAELSTROM), UI(STALLING)] },
+    localPlayer: { ...s.localPlayer, eventCardsInHand: [UI(MAELSTROM), UI(STALLING), UI(BOMBARDEMENT)] },
   }))
 }
 
@@ -170,6 +182,20 @@ describe('R2 — the contextual hide is CONTEXTUAL', () => {
     expect(useEventCardPlayStore.getState().trayHidden).toBe(true)
   })
 
+  it('[Iteration 12, M2] selecting Refinery Bombardement hides the row too — area ships wired by default', () => {
+    // Unlike the Maelstrom case above, no `wired.add` is needed: `'area'` is permanently in
+    // `WIRED_TARGET_KINDS` as of M2's own commit. This is the M2 acceptance criterion's own
+    // wording (`04-milestones.md` §2.6), rendered through the real tray.
+    seed([play(BOMBARDEMENT, [depleteArea('char', 0)]), play(STALLING)])
+    mount()
+    expect(container.querySelector('.event-card-tray__stack')).not.toBeNull()
+
+    selectCard(BOMBARDEMENT)
+
+    expect(container.querySelector('.event-card-tray__stack')).toBeNull()
+    expect(useEventCardPlayStore.getState().trayHidden).toBe(true)
+  })
+
   it('selecting a BUCKET-A card hides nothing — there is nothing behind the tray to look at', () => {
     wired.add('route')
     seed([play(MAELSTROM, [chooseRoute(4)]), play(STALLING)])
@@ -181,10 +207,13 @@ describe('R2 — the contextual hide is CONTEXTUAL', () => {
     expect(useEventCardPlayStore.getState().trayHidden).toBe(false)
   })
 
-  it('hides nothing at all while the target kind is UNWIRED — M1 is a no-op on screen', () => {
-    // The acceptance criterion, rendered: with `WIRED_TARGET_KINDS` empty, Stellar Maelstrom is
-    // still a button list and the tray behaves exactly as iteration 11 shipped it.
-    expect([...WIRED_TARGET_KINDS]).toEqual([])
+  it('hides nothing at all while the target kind is UNWIRED — a no-op for a kind M2 has not reached', () => {
+    // The acceptance criterion, rendered: with `'route'` (Stellar Maelstrom's own kind) still
+    // unwired, it is still a button list and the tray behaves exactly as iteration 11 shipped it.
+    // [Iteration 12, M2] `WIRED_TARGET_KINDS` is no longer empty overall — it permanently carries
+    // `'area'` as of this milestone's own commit — so this now checks the ONE membership fact this
+    // case actually depends on, rather than the whole set's (now stale) emptiness.
+    expect(WIRED_TARGET_KINDS.has('route')).toBe(false)
     seed([play(MAELSTROM, [chooseRoute(4)]), play(STALLING)])
     mount()
 
