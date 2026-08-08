@@ -63,6 +63,12 @@
    `useBuildableNow` gates this per tile, presence-check only (no client-side rulebook). */
 .hud-buildable-units__tile--draggable {
   cursor: grab;
+  /* Iteration 13, M3 (doc 02 §3): drag system 3.5 (`01-interaction-inventory.md` §3) — the browser
+     must not claim the gesture as a scroll, and iOS must not start a text selection under the
+     finger mid-drag. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .hud-buildable-units__tile--draggable .hud-buildable-units__swatch {

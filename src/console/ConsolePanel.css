@@ -130,6 +130,8 @@
   color: var(--console-accent, var(--faction-accent));
   white-space: pre;
   overflow-x: auto;
+  /* Iteration 13, M3 (doc 02 §3, hazard H2): the one-line status can outrun the panel width. */
+  touch-action: pan-x;
   border-bottom: 1px solid color-mix(in srgb, var(--faction-accent) 20%, transparent);
 }
 
@@ -188,6 +190,11 @@
   overflow: auto;
   padding: var(--space-2);
   box-sizing: border-box;
+  /* Iteration 13, M3 (doc 02 §3, hazard H2): hosts the Log/Actions tab content, whose own internal
+     scroll shapes vary (a vertical list, `.dm-wire`'s horizontal dump) — `auto`, not a fixed axis.
+     No effect on the Overview tab pane, which overrides `overflow: hidden` below (its own children
+     manage their own scroll, doc 03 follow-up). */
+  touch-action: auto;
 }
 
 .console-tabpane--active {

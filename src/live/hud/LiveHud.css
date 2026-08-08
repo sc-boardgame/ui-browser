@@ -84,6 +84,8 @@
   gap: 2px;
   max-height: 40vh;
   overflow-y: auto;
+  /* Iteration 13, M3 (doc 02 §3, hazard H2): named explicitly in M3's own done-when #2. */
+  touch-action: pan-y;
 }
 
 .live-retreat__row {

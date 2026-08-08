@@ -14,6 +14,10 @@
   height: calc(100dvh - var(--topbar-h) - var(--safe-top) - var(--bottom-h) - var(--safe-bottom));
   pointer-events: auto;
   overflow-y: auto;
+  /* Iteration 13, M3 (doc 02 §3, hazard H2): `#app-root`'s `touch-action: none` kills scrolling in
+     every descendant unless it re-declares its own — this is the one that keeps a finger-drag
+     scrolling the opponent-overview cards vertically. */
+  touch-action: pan-y;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);

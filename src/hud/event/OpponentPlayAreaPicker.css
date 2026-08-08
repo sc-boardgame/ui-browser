@@ -18,6 +18,9 @@
   max-width: 90vw;
   max-height: 80vh;
   overflow-y: auto;
+  /* Iteration 13, M3 (doc 02 §3, hazard H2): an `overflow-y: auto` box under `#app-root`'s
+     `touch-action: none` — the general "any overflow:auto box" row of the policy table. */
+  touch-action: pan-y;
   pointer-events: auto;
   z-index: var(--z-hud);
 }

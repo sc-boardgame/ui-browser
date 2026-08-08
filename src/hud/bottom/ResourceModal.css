@@ -184,6 +184,14 @@
 .resource-modal__worker--source {
   cursor: grab;
   touch-action: none; /* let the pointer-drag own the gesture */
+  /* Iteration 13, M3 (doc 02 §3, hazard H11): was missing — `touch-action: none` alone stops the
+     BROWSER claiming the gesture as a scroll, but iOS can still start a text selection under the
+     finger mid-drag unless `user-select` is also disabled here. `ResourceModal.css` is not
+     `ResourceModal.tsx` — the file this iteration's M8 is mid-editing — so this property-only edit
+     is in scope for M3 (`04-milestones.md` §2 M3's box: "owns... user-select... in every
+     stylesheet"). */
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .resource-modal__worker--source:active {

@@ -297,6 +297,14 @@ canvas {
   z-index: var(--z-canvas);
 }
 
+/* Iteration 13, M3 (doc 02 §3's policy table): the map canvas owns pan/pinch/twist — the browser
+   must never claim the gesture as a page scroll/zoom first. `#app-root`'s own `touch-action: none`
+   (above) already covers this by ancestor intersection, but the policy table names this selector
+   explicitly and M3's own done-when #1 requires it to *resolve* `none`, not merely inherit it. */
+.map-viewport canvas {
+  touch-action: none;
+}
+
 /* The DOM overlay container (Areas 1, 2, 4) — click-through except its panels
    (see HudOverlay.tsx + docs .../02-tech-architecture.md §1, .../03-layout-system.md §2). */
 .hud-overlay {

@@ -63,4 +63,11 @@
   left: 50%;
   top: 50%;
   transform-origin: center;
+  /* Iteration 13, M3 (doc 02 §3): the viewer's right-cluster cards are drag system 3.8's other DOM
+     source (`CombatHands.tsx`'s `onPointerDown` — the opponent's left-cluster cards never get one,
+     so this is inert for them, harmlessly). Property-only edit: M9 owns every other declaration in
+     this file (M3's ownership rule, `04-milestones.md` §2 M3's box). */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }

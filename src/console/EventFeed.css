@@ -26,6 +26,9 @@
   overflow-y: auto;
   overflow-x: hidden;
   padding: 0 var(--space-2) var(--space-2);
+  /* Iteration 13, M3 (doc 02 §3, hazard H2): named explicitly in M3's own done-when #2 ("the
+     console's screen/log views") — this is the log view. */
+  touch-action: pan-y;
 }
 
 .console-events__empty {

@@ -77,4 +77,8 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+  /* Iteration 13, M3 (doc 02 §3, hazard H2): a shared shell whose content varies by caller (the
+     Building modal's roster grid, EventCardStaging's tile row, etc.), so `auto` — not a fixed
+     axis — is the correct choice, matching the policy table's "pan-x/pan-y/auto as appropriate". */
+  touch-action: auto;
 }

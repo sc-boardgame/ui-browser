@@ -79,6 +79,8 @@
   color: var(--console-accent, var(--faction-accent));
   white-space: pre;
   overflow-x: auto;
+  /* Iteration 13, M3 (doc 02 §3, hazard H2). */
+  touch-action: pan-x;
 }
 
 .console-screen__body-scroll {
@@ -86,6 +88,11 @@
   min-height: 0;
   overflow: auto;
   padding: 0 var(--space-2) var(--space-2);
+  /* Iteration 13, M3 (doc 02 §3, hazard H2): named explicitly in M3's own done-when #2 ("the
+     console's screen/log views"). This is the one true both-axes case in the sweep — this file's
+     own header says the body "scrolls INSIDE its own container on both axes so wide board rows
+     never blow out the panel width" — so `auto`, not a single `pan-*`, is the correct value. */
+  touch-action: auto;
 }
 
 .console-screen__body {
