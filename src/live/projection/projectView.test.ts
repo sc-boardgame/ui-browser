@@ -893,6 +893,45 @@ describe('projectView — resource card depletionState (sc-boardgame/ui-browser#
   })
 })
 
+// [Iteration 12, R-C, doc 03 §3] `PlanetArea.depletion` — the GLOBAL BOARD FACT sibling of the
+// owner-scoped `ResourceCardState.depletionState` above. The "redaction test" doc 05 §2's M0 row
+// calls for: proving this reads straight off the wire `Planet.depletion[index]` for an area the
+// VIEWER holds no resource card on at all — the whole point of this field existing separately from
+// the resourceCards loop's own (owner-filtered) read of the same wire array.
+describe('projectView — PlanetArea.depletion (Iteration 12, R-C)', () => {
+  const areasOf = (id: string) => run().view.planets.find((p) => p.id === id)!.areas
+
+  it('is the wire Planet.depletion[index] verbatim for tarsonis (raynor owns every tarsonis resource card here, so this alone would not distinguish it from the owner-scoped read)', () => {
+    // sampleWireView's tarsonis: ['NONE', 'FULLY_DEPLETED', 'NONE']
+    expect(areasOf('tarsonis').map((a) => a.depletion)).toEqual(['NONE', 'FULLY_DEPLETED', 'NONE'])
+  })
+
+  it('is visible for an area the viewer holds NO resource card on at all — the actual redaction-shaped proof (sc-boardgame/ui-browser fixture: bhekar_ro area 0 is owner:null, never raynor\'s)', () => {
+    const view = sampleWireView()
+    const bhekarRo = view.state.planets.find((p) => p.key === 'bhekar_ro')!.value
+    bhekarRo.depletion = ['FULLY_DEPLETED', 'NONE', 'NONE']
+    const result = run(view)
+    // Confirm the premise: raynor (the viewer) owns no resourceCard for bhekar_ro area 0 — so if
+    // depletion were (wrongly) read off the owner-scoped resourceCards path instead of the global
+    // planetsById map, this area's depletion would be invisible/undefined here.
+    expect(
+      result.view.localPlayer.resourceCards.some(
+        (c) => c.planetId === 'bhekarro' && c.areaIndex === 0,
+      ),
+    ).toBe(false)
+    const areas = result.view.planets.find((p) => p.id === 'bhekarro')!.areas
+    expect(areas[0]!.depletion).toBe('FULLY_DEPLETED')
+  })
+
+  it('is undefined — never a guessed "NONE" — when the wire depletion array has no cell for an area index', () => {
+    const view = sampleWireView()
+    const tarsonis = view.state.planets.find((p) => p.key === 'tarsonis')!.value
+    tarsonis.depletion = [] // shorter than tarsonis's 3 areas
+    const areas = run(view).view.planets.find((p) => p.id === 'tarsonis')!.areas
+    expect(areas.map((a) => a.depletion)).toEqual([undefined, undefined, undefined])
+  })
+})
+
 describe('projectView — resourceCardIdByUiId (Iteration 4, doc 03 §7)', () => {
   it('agrees with every emitted resourceCards[i].id, for planet cards and the two default headers', () => {
     const { view, index } = run()

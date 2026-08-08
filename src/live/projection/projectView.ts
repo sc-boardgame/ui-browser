@@ -394,11 +394,17 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     if (!manifest) continue
 
     const catalogPlanet = catalog.planet(engineId)
+    // [Iteration 12, R-C] `depletion` straight off the SAME `planetsById` map the resourceCards
+    // loop (`projectLocalPlayer`) already reads for the OWNER-SCOPED `depletionState` — this read
+    // is unscoped, a global board fact for every viewer, never guessed to `'NONE'` when the wire
+    // array has no cell for this index (`?.[index]`, not `?? []` + index, so a short/absent array
+    // yields `undefined`, not a false `'NONE'`).
     const areas: PlanetArea[] = Array.from({ length: manifest.areaCount }, (_, index) => ({
       id: `${uiId}-area-${index}`,
       index,
       capacity: catalogPlanet?.unitLimitPerArea[index] ?? DEFAULT_AREA_CAPACITY,
       unitCategory: 'all', // the engine has no per-area category restriction (doc 01 §1.3)
+      depletion: planetsById.get(engineId)?.depletion?.[index],
     }))
 
     // Orders: redacted, bottom→top. A still-FACE-DOWN order's type is hidden from EVERYONE

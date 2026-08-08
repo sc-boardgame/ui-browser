@@ -45,6 +45,7 @@ import { ZAxisMarkers } from './tokens/ZAxisMarkers'
 import { useIsLiveMode } from '../../live/liveReact'
 import { BaseMarker } from './tokens/BaseMarker'
 import { resolveBaseMarkerLeaderSlug } from './tokens/baseMarkerOwner'
+import { DepletionMarker } from './tokens/DepletionMarker'
 import { handleBaseClick, handlePlanetClick } from '../../live/liveGestures'
 import { BattleAreaMarker } from './BattleAreaMarker'
 import { RetreatDestinationMarkers } from './RetreatDestinationMarkers'
@@ -177,6 +178,17 @@ export function Planet({
             />
           </group>
         )
+      })}
+
+      {/* depletion markers — one per AREA whose `PlanetArea.depletion` is present and not 'NONE',
+          placed BESIDE that area's base (R-C, doc 03 §3; see `depletionMarkerGeometry.ts`'s own
+          header for the offset). An all-'NONE'/all-absent planet renders zero extra nodes here —
+          the same byte-identical-when-inert guarantee `<BattleAreaMarker>` above documents. */}
+      {areas.map((a) => {
+        const state = planet.areas[a.index]?.depletion
+        return state && state !== 'NONE' ? (
+          <DepletionMarker key={`dep-${a.index}`} state={state} position={a.local} />
+        ) : null
       })}
 
       {planet.orderSlots.length > 0 && (

@@ -475,6 +475,13 @@ export interface PlanetArea {
   index: number // 0-based, matches the area layout order in 02 §2
   capacity: number // how many units may occupy this area (display/logic later)
   unitCategory: UnitCategory // which units may be placed here
+  /** [Iteration 12, R-C] This area's resource depletion, straight off the wire
+   *  `Planet.depletion[index]`. A GLOBAL BOARD FACT — not redacted, not owner-scoped, unlike
+   *  `LocalPlayerState.resourceCards[].depletionState` which carries the same value for the
+   *  viewer's OWN cards only. Optional: mock fixtures don't seed it, and absent must render as
+   *  "no marker", never as `'NONE'` guessed into existence. Drives `Planet.tsx`'s
+   *  `<DepletionMarker>` render (doc 03 §3). */
+  depletion?: ResourceDepletionState
 }
 
 /**

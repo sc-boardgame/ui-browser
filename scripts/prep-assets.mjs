@@ -253,6 +253,7 @@ const MODEL_FILES = [
   'hexagon.obj', // iteration 2 FIX 2: the real order-marker hexagon prism (authored UVs)
   'square.obj', // z-axis route marker task: the flat tile textured with the z-axis color art
   'Trapezoid.obj', // doc 09 §3.4: the building-marker model — not yet copied before this pass
+  'DepletedToken.obj', // [Iteration 12, R-C] the depletion marker's two-face plus-shaped token
 ]
 
 // Z-axis route marker color art (z-axis route marker task) — the six real color jpgs, copied
@@ -881,6 +882,20 @@ async function main() {
     const dest = RESOURCE_COST_MARKERS_ART.replace(/^\/assets\//, '')
     await copyOne(RESOURCE_COST_MARKERS_SOURCE_FILE, dest, 'resource-cost-marker')
   }
+
+  // --- Depletion marker art [Iteration 12, R-C] — the shared partial(yellow)/full(red) two-face
+  // scan, one file, no per-leader/per-race variant, exactly the same shape as the resource-cost
+  // marker just above (resourcemarkers.jpg is already copied to this same directory). Public path
+  // + source path are hardcoded here (also hardcoded, independently, in
+  // src/scene/map/tokens/DepletionMarker.tsx's own url constants — the same "no shared constant
+  // module" precedent square.obj's `MODEL_FILES` entry above already sets for `BaseMarker.tsx`'s
+  // own `SQUARE_MODEL_URL`). ---
+  console.log('\nDepletion marker art — shared (untouched):')
+  await copyOne(
+    'main/shared/marker/planetary/resources/depletemarkers.jpg',
+    'markers/planetary/resources/depletemarkers.jpg',
+    'depletion-marker',
+  )
 
   // --- Processed marker icons (iteration 4, Stream A) — front-face-only, background-keyed PNGs
   // derived from the three raw two-sided scans just above, via buildArtCrop.mjs's geometry +
