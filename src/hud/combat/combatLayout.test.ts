@@ -72,13 +72,21 @@ function battlefieldHeightPx(viewportHeightPx: number): number {
 
 describe('COMBAT_PLACEMENT', () => {
   it('is exactly the full-screen placement doc 02 §3 specifies', () => {
+    // Iteration 13, M1 pin update (docs/agents/tasks/iteration13/04-milestones.md §6's
+    // "change it in its own commit with the reason stated"): `height` moved from '100vh' to
+    // '100dvh'. `COMBAT_PLACEMENT` is a FILL to the true bottom edge (a full-screen modal), not a
+    // proportion, so it takes `dvh` under 02-platform-foundations.md §1.2's rule ("dvh for
+    // anything that must reach the bottom edge, vh for anything that is a proportion"). The four
+    // band heights below (COMBAT_HEADER_H/COMBAT_STAGING_H/COMBAT_MODULES_H/COMBAT_HANDS_H) stay
+    // `vh` deliberately and are NOT part of this change — making them dynamic would re-derive the
+    // battlefield projection mid-drag every time the address bar slides (hazard H6).
     expect(COMBAT_PLACEMENT).toEqual({
       top: '0',
       left: '0',
       right: '0',
       bottom: '0',
       width: '100vw',
-      height: '100vh',
+      height: '100dvh',
     })
   })
 })
