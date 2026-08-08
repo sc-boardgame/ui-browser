@@ -15,14 +15,14 @@
  * `touchAction.test.ts`'s own justification for grepping `touch-action` — a CSS-TEXT assertion
  * against the real stylesheets is the only honest instrument available here too.
  *
- * ## The one exclusion, and why
+ * ## The sweep is complete
  *
- * `src/hud/build/BuildOverlay.css` also authors `:hover` rules and is NOT in the table below. That
- * file is owned by a concurrent Iteration 13 stream (a grid-track follow-up) for the duration of
- * this task, and this task's own instructions forbid touching it — so its `:hover` rules are
- * un-gated for now. That is a real gap against done-when #4's "the 20 stylesheets" (this table
- * covers 19), reported rather than silently worked around; whichever stream lands second should
- * add `BuildOverlay.css`'s own guard and extend this table (or `BuildOverlay`'s own test) to match.
+ * `src/hud/build/BuildOverlay.css` also authors `:hover` rules. It was owned by a concurrent
+ * Iteration 13 stream (a grid-track follow-up) for the duration of this milestone's main pass, so
+ * it was excluded from the table below and flagged here instead of claiming coverage this file
+ * didn't have — a real gap against done-when #4's "the 20 stylesheets" (19 of 20 covered). That
+ * file is now free; its own `:hover` rules were wrapped and added to the table below, so this test
+ * now asserts the full 20-stylesheet sweep.
  */
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -73,13 +73,21 @@ function hoverRuleIsGated(fileText: string, selector: string): boolean {
 }
 
 /** One row per `:hover` selector this milestone wrapped — `grep -rl ":hover" src --include="*.css"`
- *  minus `BuildOverlay.css` (see the header) is exactly this table's file column, each file's own
- *  `:hover` selector(s) read straight off the stylesheet. A future `:hover` added to one of these
- *  files without going through `useLongPressHover`'s own guard, or a new file added without ever
- *  running this sweep, fails here rather than failing silently as a stuck tap-hover on a phone —
- *  that drift alarm is the point. */
+ *  is exactly this table's file column, each file's own `:hover` selector(s) read straight off
+ *  the stylesheet. A future `:hover` added to one of these files without going through
+ *  `useLongPressHover`'s own guard, or a new file added without ever running this sweep, fails
+ *  here rather than failing silently as a stuck tap-hover on a phone — that drift alarm is the
+ *  point. */
 const HOVER_RULES: Array<{ file: string; selector: string }> = [
   { file: 'console/BugReportPanel.css', selector: '.bugreport-panel__actions button:hover:not(:disabled)' },
+  { file: 'hud/build/BuildOverlay.css', selector: '.build-modal__next-step-button:hover:not(:disabled)' },
+  { file: 'hud/build/BuildOverlay.css', selector: '.build-modal__strategy-pay:hover' },
+  { file: 'hud/build/BuildOverlay.css', selector: '.build-modal__strategy-decline:hover:not(:disabled)' },
+  { file: 'hud/build/BuildOverlay.css', selector: '.build-model-tile:hover' },
+  { file: 'hud/build/BuildOverlay.css', selector: '.build-model-tile--locked:hover' },
+  { file: 'hud/build/BuildOverlay.css', selector: '.build-model-tile--locked:hover .build-model-tile__hint' },
+  { file: 'hud/build/BuildOverlay.css', selector: '.build-modal__inventory-nav-arrow:hover' },
+  { file: 'hud/build/BuildOverlay.css', selector: '.staging-modal__clear:hover:not(:disabled)' },
   { file: 'console/ConsolePanel.css', selector: '.console-toggle:hover' },
   { file: 'console/ConsolePanel.css', selector: '.console-panel__close:hover' },
   { file: 'console/ConsolePanel.css', selector: '.console-tabbar__tab:hover' },

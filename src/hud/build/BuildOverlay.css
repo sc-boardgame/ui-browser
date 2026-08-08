@@ -167,8 +167,11 @@
   cursor: pointer;
 }
 
-.build-modal__next-step-button:hover:not(:disabled) {
-  background: rgba(58, 208, 176, 0.28);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .build-modal__next-step-button:hover:not(:disabled) {
+    background: rgba(58, 208, 176, 0.28);
+  }
 }
 
 .build-modal__next-step-button:disabled {
@@ -210,8 +213,11 @@
   border: 1px solid rgba(58, 208, 176, 0.55);
 }
 
-.build-modal__strategy-pay:hover {
-  background: rgba(58, 208, 176, 0.28);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .build-modal__strategy-pay:hover {
+    background: rgba(58, 208, 176, 0.28);
+  }
 }
 
 .build-modal__strategy-decline {
@@ -220,8 +226,11 @@
   border: 1px solid rgba(255, 255, 255, 0.15);
 }
 
-.build-modal__strategy-decline:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.14);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .build-modal__strategy-decline:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.14);
+  }
 }
 
 .build-modal__strategy-decline:disabled {
@@ -322,9 +331,12 @@
     background 0.15s ease;
 }
 
-.build-model-tile:hover {
-  border-color: rgba(58, 208, 176, 0.55);
-  background: rgba(58, 208, 176, 0.08);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .build-model-tile:hover {
+    border-color: rgba(58, 208, 176, 0.55);
+    background: rgba(58, 208, 176, 0.08);
+  }
 }
 
 .build-model-tile:active {
@@ -370,9 +382,12 @@
   filter: grayscale(0.85);
 }
 
-.build-model-tile--locked:hover {
-  border-color: rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.03);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .build-model-tile--locked:hover {
+    border-color: rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.03);
+  }
 }
 
 /* [fix(hud): "requires X" text is hover-only] The printed-catalog reason ("Requires Barracks 2")
@@ -411,9 +426,12 @@
     visibility 0.12s ease;
 }
 
-.build-model-tile--locked:hover .build-model-tile__hint {
-  opacity: 1;
-  visibility: visible;
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .build-model-tile--locked:hover .build-model-tile__hint {
+    opacity: 1;
+    visibility: visible;
+  }
 }
 
 /* ---- Iteration 5 (doc .../iteration5/09 §3/§4): Buildings/Modules/Base purchase tiles ---- */
@@ -558,8 +576,11 @@
   cursor: pointer;
 }
 
-.build-modal__inventory-nav-arrow:hover {
-  background: rgba(255, 255, 255, 0.09);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .build-modal__inventory-nav-arrow:hover {
+    background: rgba(255, 255, 255, 0.09);
+  }
 }
 
 .build-modal__inventory-nav-label {
@@ -608,8 +629,11 @@
   cursor: pointer;
 }
 
-.staging-modal__clear:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.14);
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .staging-modal__clear:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.14);
+  }
 }
 
 .staging-modal__clear:disabled {
