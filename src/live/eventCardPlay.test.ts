@@ -558,7 +558,15 @@ describe('bucket C (R4c/R4d) — a form: no buttons are invented', () => {
   // branch decision is `models.length > 1`, read off the DEF's effect alone
   // (`resolutionModelsFor`'s own switch), never off which candidates happened to be offered.
   const BRANCH_COVERED = new Set(['Emergency Rerouting'])
-  for (const r of TAXONOMY.filter((x) => x.bucket === 'C' && !HANDOFF_COVERED.has(x.name) && !BRANCH_COVERED.has(x.name))) {
+  // [Iteration 12, M4] Refinery Sabotage / Materials Shortage — `DepleteAreas(maxAreas > 1 or
+  // optional)` — used to degrade honestly with `REASON_NON_EXHAUSTIVE_CANDIDATES` (below, until this
+  // milestone). Now that `'area'` is wired (M2) and the compose derivation exists (M4), they instead
+  // become a composable `{kind:'target'}` — see the dedicated "Iteration 12, M4" describe block at
+  // the bottom of this file for the full story.
+  const COMPOSE_COVERED = new Set(['Refinery Sabotage', 'Materials Shortage'])
+  for (const r of TAXONOMY.filter(
+    (x) => x.bucket === 'C' && !HANDOFF_COVERED.has(x.name) && !BRANCH_COVERED.has(x.name) && !COMPOSE_COVERED.has(x.name),
+  )) {
     it(`${r.name} (stage ${r.stage}) degrades honestly and offers no command`, () => {
       const plan = planFor(r, [play([CARD], [depleteArea('char', 0)])])
       expect(plan.kind).toBe('unsupported')
@@ -567,10 +575,12 @@ describe('bucket C (R4c/R4d) — a form: no buttons are invented', () => {
     })
   }
 
-  it('the multi-area DepleteAreas designs name the REAL reason (§6.1: the sample is not exhaustive)', () => {
+  it('[Iteration 12, M4] the multi-area DepleteAreas designs now COMPOSE instead of degrading — see the M4 block below for the full story', () => {
     for (const name of ['Refinery Sabotage', 'Materials Shortage']) {
       const plan = planFor(row(name), [play([CARD], [depleteArea('char', 0)])])
-      expect(plan, name).toEqual({ kind: 'unsupported', reason: REASON_NON_EXHAUSTIVE_CANDIDATES })
+      expect(plan.kind, name).toBe('target')
+      if (plan.kind !== 'target') continue
+      expect(plan.compose, name).not.toBeNull()
     }
   })
 
@@ -1104,16 +1114,17 @@ describe('M1 — the WIRED_TARGET_KINDS gate, in BOTH directions (05-testing.md 
     }
   })
 
-  it('bucket C keeps its shipped behaviour — the compose path is M4\'s, not M1\'s', () => {
-    // Routing a form card through the target path with `compose: null` would let ONE click submit a
-    // partial answer for a design whose candidate list is deliberately non-exhaustive. So bucket C
-    // is left alone until M4 derives real bounds off the `ResolutionModel`.
+  it('[Iteration 12, M4] bucket C composes real bounds off the ResolutionModel — not M1\'s `compose: null` stub', () => {
+    // A form card routed through the target path with `compose: null` would let ONE click submit a
+    // partial answer for a design whose candidate list is deliberately non-exhaustive — the reason
+    // M1 left bucket C alone. M4 derives real `{min, max, model, confirm}` bounds instead (H6): see
+    // the dedicated "Iteration 12, M4" describe block at the bottom of this file for the full story.
     wired.add('area')
     for (const name of ['Refinery Sabotage', 'Materials Shortage']) {
-      expect(planFor(row(name), pickLegal([depleteArea('char', 0)])), name).toEqual({
-        kind: 'unsupported',
-        reason: REASON_NON_EXHAUSTIVE_CANDIDATES,
-      })
+      const plan = planFor(row(name), pickLegal([depleteArea('char', 0)]))
+      expect(plan.kind, name).toBe('target')
+      if (plan.kind !== 'target') continue
+      expect(plan.compose, name).not.toBeNull()
     }
   })
 
@@ -1224,5 +1235,204 @@ describe('M8 — the branch step (R-D): "more than one model" IS the branch deci
       const plan = planFor(r, [play([CARD], [depleteArea('char', 0)])])
       expect(plan.kind, r.name).not.toBe('branch')
     }
+  })
+})
+
+// ── Iteration 12, M4 — the multi-area composer (`04-milestones.md` §2.6's M4 row) ──────────────
+// APPEND-ONLY section, own import block, own fixtures — M1/M8's own convention, restated: nothing
+// above this comment is touched. `EventCardOptionsRow.compose.test.tsx` is this section's gesture
+// half, the same split M8's branch step uses (`EventCardOptionsRow.branch.test.tsx`).
+
+import { beforeEach } from 'vitest'
+import { withResolution } from 'sc-console/core'
+import type { EventCardTarget } from './eventCardTargets'
+
+const AREA0 = { planet: 'char', areaIndex: 0 }
+const AREA1 = { planet: 'char', areaIndex: 1 }
+const AREA2 = { planet: 'char', areaIndex: 2 }
+
+/** A `DepleteAreasChoice` naming exactly `areas`, by reference — never re-built downstream. */
+function depleteAreasCandidate(areas: { planet: string; areaIndex: number }[]): EventCardResolution {
+  return { '@kind': 'DepleteAreasChoice', areas } as unknown as EventCardResolution
+}
+
+const areaTarget = (planet: string, areaIndex: number): EventCardTarget => ({ kind: 'area', planet, areaIndex })
+
+/** Refinery Sabotage's shipped shape: `DepleteAreas(maxAreas: 2, optional: true)`, offered as the
+ *  non-exhaustive sample `resolutionEditor.ts` documents — three singles, one 2-combo, the empty
+ *  set — never the full 79-subset answer space. */
+function sabotageLegal(): Command[] {
+  return pickLegal([
+    depleteAreasCandidate([AREA0]),
+    depleteAreasCandidate([AREA1]),
+    depleteAreasCandidate([AREA2]),
+    depleteAreasCandidate([AREA0, AREA1]),
+    depleteAreasCandidate([]),
+  ])
+}
+
+function resolutionsOf(cmd: Command): { key: number; value: EventCardResolution }[] {
+  return (cmd as unknown as { resolutions: { key: number; value: EventCardResolution }[] }).resolutions
+}
+
+describe('Iteration 12, M4 — the multi-area composer', () => {
+  // Defensive, not decorative: `WIRED_TARGET_KINDS` is a real module-level `Set` and the "M1 —
+  // WIRED_TARGET_KINDS gate" describe above this one deletes `'area'` in its own `afterEach` without
+  // an `afterAll` to restore it, so by the time a LATER describe runs, `'area'` can already be
+  // missing even though M2 shipped it wired by default. Every test below states its own
+  // precondition rather than trusting file-order side effects from an unrelated describe block.
+  beforeEach(() => {
+    ;(WIRED_TARGET_KINDS as Set<string>).add('area')
+  })
+
+  it('Refinery Sabotage becomes a composable `target` plan over `area`', () => {
+    const plan = planFor(row('Refinery Sabotage'), sabotageLegal())
+    expect(plan.kind).toBe('target')
+    if (plan.kind !== 'target') return
+    expect(plan.targetKind).toBe('area')
+    expect(plan.compose).not.toBeNull()
+    expect(plan.compose!.model.kind).toBe('depleteAreas')
+    // The empty-set candidate is a real abstention (a button), same as bucket B's Rich Vein.
+    expect(plan.abstentions).toHaveLength(1)
+  })
+
+  it('bounds: `min` is 0 for the optional design, `max` is the printed `maxAreas`', () => {
+    const plan = planFor(row('Refinery Sabotage'), sabotageLegal())
+    expect(plan.kind).toBe('target')
+    if (plan.kind !== 'target') return
+    expect(plan.compose!.min).toBe(0)
+    expect(plan.compose!.max).toBe(2)
+  })
+
+  it('H6, named: `compose.max` comes from `model.max`, proven independent of `candidates.length`', () => {
+    // Materials Shortage prints `maxAreas: 3`. Seed exactly ONE single-area candidate — far fewer
+    // than 3, and nowhere near the 79 possible ≤3-subsets `depleteAreasChoices` samples from. If
+    // `max` were read off `candidates.length` it would be 1, silently capping the player below the
+    // printed bound.
+    const legal = pickLegal([depleteAreasCandidate([AREA0])])
+    const plan = planFor(row('Materials Shortage'), legal)
+    expect(plan.kind).toBe('target')
+    if (plan.kind !== 'target') return
+    expect(plan.compose!.max).toBe(3)
+    expect(plan.compose!.max).not.toBe(1)
+  })
+
+  it('min is 1 when the model is NOT optional — a synthetic DepleteAreas(2, false) form', () => {
+    // No shipped design prints this exact shape (both real DepleteAreas forms are optional), so this
+    // is a synthetic def rather than a `TAXONOMY` row — still real `sc-console/core` behaviour.
+    const def = {
+      id: CARD,
+      printedName: 'Synthetic Sabotage',
+      kind: 'NORMAL',
+      stage: 'I',
+      keepInPlayArea: false,
+      cardText: '',
+      abilities: [],
+      strategy: false,
+      effects: [{ kind: 'DepleteAreas', maxAreas: 2, optional: false }],
+    } as unknown as EventCardDefJson
+    expect(needsResolutionEditor(def)).toBe(true) // still a form, exactly like the shipped ones
+    const plan = eventCardPlayPlan({ legal: sabotageLegal(), card: CARD, type: 'PlayEventCard', def, labelCtx: CTX })
+    expect(plan.kind).toBe('target')
+    if (plan.kind !== 'target') return
+    expect(plan.compose!.min).toBe(1)
+  })
+
+  it('confirm: every field but `resolutions` is `toBe`-identical to the carrier (the shifted identity rule)', () => {
+    const legal = sabotageLegal()
+    const plan = planFor(row('Refinery Sabotage'), legal)
+    expect(plan.kind).toBe('target')
+    if (plan.kind !== 'target') return
+    const picked = [areaTarget('char', 0), areaTarget('char', 1)]
+    const sent = plan.compose!.confirm(picked)
+    expect(sent).not.toBeNull()
+    // The carrier: `targetPlan`'s own target order puts AREA0's single-area candidate first, so its
+    // carrier (`legal[0]`) is the one `composePlanFor` picked. Not asserted blindly — `withResolution`
+    // over that SAME carrier is what an independent computation would also produce.
+    const carrier = legal[0]!
+    const expected = withResolution(
+      carrier as never,
+      CARD,
+      { '@kind': 'DepleteAreasChoice', areas: [AREA0, AREA1] } as unknown as EventCardResolution,
+    )
+    expect(sent).toEqual(expected)
+    for (const key of Object.keys(carrier as unknown as Record<string, unknown>)) {
+      if (key === 'resolutions') continue
+      expect((sent as unknown as Record<string, unknown>)[key], key).toBe(
+        (carrier as unknown as Record<string, unknown>)[key],
+      )
+    }
+  })
+
+  it('07 §2.1: the submitted areas are the REAL candidate objects, matched — never rebuilt', () => {
+    const legal = sabotageLegal()
+    const plan = planFor(row('Refinery Sabotage'), legal)
+    expect(plan.kind).toBe('target')
+    if (plan.kind !== 'target') return
+    const sent = plan.compose!.confirm([areaTarget('char', 0), areaTarget('char', 1)])!
+    const entry = resolutionsOf(sent).find((e) => e.key === CARD)!
+    const areas = (entry.value as unknown as { areas: unknown[] }).areas
+    // `toBe`, not `toEqual`: the SAME object the single-area candidates already carried, never a
+    // fresh `{'@kind':'AreaResourceCardId', …}` built from the picked scalars.
+    expect(areas[0]).toBe(AREA0)
+    expect(areas[1]).toBe(AREA1)
+  })
+
+  it('picking ZERO composes for the optional case (`model.optional`)', () => {
+    const plan = planFor(row('Refinery Sabotage'), sabotageLegal())
+    expect(plan.kind).toBe('target')
+    if (plan.kind !== 'target') return
+    const sent = plan.compose!.confirm([])
+    expect(sent).not.toBeNull()
+    const entry = resolutionsOf(sent!).find((e) => e.key === CARD)!
+    expect((entry.value as unknown as { areas: unknown[] }).areas).toEqual([])
+  })
+
+  it('confirm refuses a pick count outside [min, max] rather than submitting a partial answer', () => {
+    const plan = planFor(row('Refinery Sabotage'), sabotageLegal())
+    expect(plan.kind).toBe('target')
+    if (plan.kind !== 'target') return
+    const threeAreas = [areaTarget('char', 0), areaTarget('char', 1), areaTarget('char', 2)]
+    expect(plan.compose!.confirm(threeAreas)).toBeNull()
+  })
+
+  it('confirm refuses a pick that names no real candidate rather than inventing one', () => {
+    const plan = planFor(row('Refinery Sabotage'), sabotageLegal())
+    expect(plan.kind).toBe('target')
+    if (plan.kind !== 'target') return
+    expect(plan.compose!.confirm([areaTarget('char', 11)])).toBeNull()
+  })
+
+  it('degrades honestly rather than throwing when `resolutionModelsFor` itself throws', () => {
+    // Found the hard way, mounting `EventCardOptionsRow.test.tsx`'s pre-existing Refinery Sabotage
+    // fixture: `resolutionModelsFor`'s `DepleteAreas` case labels each area through
+    // `resourceAreaLabel`, which reads `ctx.view.state.planets` once `ctx.view` is non-`undefined` —
+    // NOT optional-chained past `.state`, unlike the classifier's OWN `CTX` fixture (no `view` at
+    // all) used everywhere else in this file. A caller that supplies a real but partially-seeded
+    // `view` (a live component mid-mount, or simply an incomplete test fixture) must not crash the
+    // board; this classifier's own contract is "never throws" (this file's header, and
+    // `eventCardPlayPlan`'s own doc comment).
+    const partialView = { player: 'p1', state: {} } as unknown as LabelCtx['view']
+    const ctxWithPartialView: LabelCtx = { ...CTX, view: partialView }
+    const plan = eventCardPlayPlan({
+      legal: sabotageLegal(),
+      card: CARD,
+      type: 'PlayEventCard',
+      def: defOf(row('Refinery Sabotage')),
+      labelCtx: ctxWithPartialView,
+    })
+    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_NON_EXHAUSTIVE_CANDIDATES })
+  })
+
+  it('with `area` unwired, Refinery Sabotage / Materials Shortage keep the honest non-exhaustive reason', () => {
+    // The same fail-safe `targetPlan`'s bucket-B path uses (M2's own `withAreaUnwired` device):
+    // composing is a SURFACE choice layered on top of the classification, not the classification
+    // itself, so un-wiring `'area'` must fall all the way back to M1-era behaviour, byte for byte.
+    withAreaUnwired(() => {
+      for (const name of ['Refinery Sabotage', 'Materials Shortage']) {
+        const plan = planFor(row(name), sabotageLegal())
+        expect(plan, name).toEqual({ kind: 'unsupported', reason: REASON_NON_EXHAUSTIVE_CANDIDATES })
+      }
+    })
   })
 })

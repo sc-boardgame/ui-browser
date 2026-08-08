@@ -86,16 +86,26 @@ import {
   needsResolutionEditor,
   resolutionModelsFor,
   resolvedCardsOf,
+  // [Iteration 12, M4] the compose → submit path (07-implementation-seams.md §3 steps 3–4). Added
+  // to this SAME top-level import rather than a second `from 'sc-console/core'` statement, for the
+  // same reason M1's own block above avoids one: one import site per module is this file's own
+  // house style, even where it isn't lint-enforced.
+  toResolution,
+  withResolution,
 } from 'sc-console/core'
 import type {
+  AreaResourceCardId,
   Command,
   EventCardDefJson,
   EventCardId,
   EventCardResolution,
   LabelCtx,
+  PlayEventCard,
   ResolutionBearingCommand,
   ResolutionCtx,
   ResolutionModel,
+  ResolutionSelection,
+  ResolveDrawnEventCard,
 } from 'sc-console/core'
 // ── Iteration 12, M1 — the targeting layer's own import. APPEND-ONLY: the projection is pure and
 //    has no dependency of its own, so this line adds no transitive weight to the classifier.
@@ -156,6 +166,36 @@ export interface EventCardTargetOption {
   command: Command
 }
 
+/**
+ * [Iteration 12, M4] A `target` plan's multi-step marker, filled in over M1's `{min,max}` stub
+ * (that interface's own header names M4 as the one that gives it real bounds). `min`/`max` are
+ * read straight off the `ResolutionModel` (07 §3 step 2, hazard H6) — never off `candidates.length`.
+ *
+ * `model` and `confirm` exist for exactly one reason, hazard H10 (`07-implementation-seams.md` §3
+ * step 4): `toResolution(model, selection)` **throws at runtime** on a kind mismatch, with no type
+ * error to warn you, so the model used to read the bounds must be the SAME model `confirm` closes
+ * over — never re-derived at submit time. Building this object is the ONE place that happens; every
+ * later caller (`EventCardOptionsRow.tsx`, `eventCardComposeStore` consumers) only ever calls
+ * `confirm`, never `toResolution`/`withResolution` directly.
+ */
+export interface EventCardComposeSession {
+  /** `0` when the model is `optional` (a composition of nothing is itself a valid answer), else `1`. */
+  min: number
+  /** Read off `model.max` / `model.count` — never off how many candidates happened to be listed. */
+  max: number
+  /** ⚠ See this interface's header — carried through to `confirm`, never re-derived. */
+  model: ResolutionModel
+  /**
+   * Builds the command the accumulated `picked` targets submit, or `null` when they are out of
+   * `[min, max]`, name a target kind this session cannot compose, or match no real offered
+   * candidate. Pure — reference-matches every picked target against the REAL offered candidates
+   * (`07` §2.1: an id like `AreaResourceCardId` is matched, never constructed) and returns
+   * `withResolution(carrier, card, toResolution(model, selection))` over the SAME carrier and model
+   * this session was built from.
+   */
+  confirm: (picked: readonly EventCardTarget[]) => Command | null
+}
+
 export type EventCardPlayPlan =
   /** R4a — nothing to choose. One button: the offered command, labelled by `labelCommand`. */
   | { kind: 'confirm'; command: Command; label: string }
@@ -190,13 +230,16 @@ export type EventCardPlayPlan =
    * `depleteAreasChoices` offers a deliberately non-exhaustive sample (14 of 79 possible ≤2-subsets),
    * so counting candidates would silently cap the player at what the server happened to list
    * (hazard H6, corrected by `07-implementation-seams.md` §3 step 2).
+   *
+   * **[Iteration 12, M4]** filled in {@link EventCardComposeSession}'s full shape over this stub —
+   * see that interface for why `model` and `confirm` are there and not just `{min, max}`.
    */
   | {
       kind: 'target'
       targetKind: EventCardBoardTargetKind
       targets: readonly EventCardTargetOption[]
       abstentions: readonly EventCardPlayOption[]
-      compose: { min: number; max: number } | null
+      compose: EventCardComposeSession | null
     }
   /** Honest degradation. Says so plainly; the card stays visible and the console stays reachable. */
   | { kind: 'unsupported'; reason: string }
@@ -283,6 +326,14 @@ export const HINT_TARGET_BY_KIND: Readonly<Record<EventCardBoardTargetKind, stri
  * `EventCardTray.tsx` already owns.
  */
 export const LABEL_CANCEL_TARGETING = 'Cancel — choose a different event card'
+
+/**
+ * [Iteration 12, M4] The Confirm row's label for a `target` plan whose `compose` is non-null — UI
+ * chrome, the same class of hand-written string as {@link LABEL_CANCEL_TARGETING}, never a command
+ * description (those always come from `labelCommand`/`describeResolution`). Exported so the row and
+ * its tests read the SAME text.
+ */
+export const LABEL_CONFIRM_COMPOSE = 'Confirm selection'
 
 /** `DepleteAreas` with more than one area, or an optional one. `LegalCommandGenerator
  *  .depleteAreasChoices` builds a DELIBERATELY NON-EXHAUSTIVE sample of the answer space (the
@@ -520,7 +571,7 @@ export function eventCardPlayPlan(input: EventCardPlayInput): EventCardPlayPlan 
     return { kind: 'pick', options: offers.map((c) => ({ label: labelCommand(c, labelCtx), command: c })) }
   }
 
-  // ── bucket C (R4c/R4d): a form. Hand off (M5/M6b/M7), branch (M8), or say so plainly.
+  // ── bucket C (R4c/R4d): a form. Hand off (M5/M6b/M7), branch (M8), compose (M4), or say so plainly.
   if (needsResolutionEditor(def)) {
     const handoff = handoffFor(def)
     if (handoff) return { kind: 'handoff', ...handoff }
@@ -530,6 +581,12 @@ export function eventCardPlayPlan(input: EventCardPlayInput): EventCardPlayPlan 
     // see `branchPlanFor`'s own header for the full four-case story.
     const branch = branchPlanFor(legal, offers, card, type, def, labelCtx)
     if (branch) return branch
+    // [Iteration 12, M4] …and if the form names a SINGLE thing on an already-wired board surface —
+    // Refinery Sabotage / Materials Shortage's `DepleteAreas(maxAreas>1 or optional)` — the board
+    // takes the picks and a Confirm row submits one composed command. `null` ⇒ not composable (yet);
+    // see `composePlanFor`'s own header.
+    const composed = composePlanFor(legal, offers, card, type, def, labelCtx)
+    if (composed) return composed
     return { kind: 'unsupported', reason: formReason(def) }
   }
 
@@ -713,3 +770,131 @@ function branchPlanFor(
  * `handoffFor`/`formReason` already switch on, one row per milestone that adds a split effect.
  */
 const SPLIT_EFFECT_KINDS: ReadonlySet<string> = new Set(['GainUnitsOrTransports', 'RelocatesOrGrantsTransports'])
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+// [Iteration 12, M4] The multi-area composer's derivation — this milestone's OWN headed section.
+// Nothing above this line belongs to M4 (it is touched only by the one `composePlanFor(...)` call
+// inside `eventCardPlayPlan`'s bucket-C arm, commented at its call site, and by
+// `EventCardComposeSession` filling in M1's `compose` stub near the top of this file). Nothing
+// below is read by M1 or M8. Doc `.../iteration12/07-implementation-seams.md` §2.1 and §3 are this
+// section's spec, quoted rather than paraphrased where it matters.
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+
+/**
+ * The `EventCardEffect` kinds this milestone composes. Checked BEFORE calling `resolutionModelsFor`
+ * at all, the same guard `branchPlanFor`'s own `SPLIT_EFFECT_KINDS` uses and for the same reason:
+ * this classifier has no need to build another effect kind's `OptionList`s just to find out its
+ * model isn't `depleteAreas`. Today exactly `DepleteAreas` (Refinery Sabotage, Materials Shortage —
+ * `maxAreas > 1` or `optional`, the shape `needsResolutionEditor` calls a form). `GainUnits` /
+ * `GainUnitsOrTransports` also print a `depleteAreas`-*adjacent* board kind (`'area'`, via
+ * `branchModelKind`) but never reach this function: `handoffFor` claims them first, in the caller,
+ * for the granted-unit staging area (hazard H2 — one `legal` fact, one surface).
+ */
+const COMPOSABLE_EFFECT_KINDS: ReadonlySet<string> = new Set(['DepleteAreas'])
+
+/**
+ * Matches every picked `area` target against the REAL `AreaResourceCardId`s the offered candidates
+ * carry, and returns the `ResolutionSelection` `toResolution({kind:'depleteAreas'}, …)` wants — or
+ * `null` when a pick names no such candidate.
+ *
+ * **Matched, never constructed** (`07-implementation-seams.md` §2.1): `picked`'s `{planet,
+ * areaIndex}` are wire values a real candidate already printed (a click only ever adds a target
+ * `projectResolutionTarget` produced from one), but the WIRE `AreaResourceCardId` itself — the
+ * `{'@kind', planet, areaIndex}` object `DepleteAreasChoice.areas` wants — is never rebuilt from
+ * those scalars. It is found by reference in the candidate pool instead, so the object the server
+ * eventually receives is the SAME object some candidate already printed, byte for byte.
+ */
+function matchDepleteAreasSelection(
+  candidates: readonly EventCardResolution[],
+  picked: readonly EventCardTarget[],
+): ResolutionSelection | null {
+  const pool: AreaResourceCardId[] = []
+  for (const c of candidates) {
+    if (c['@kind'] !== 'DepleteAreasChoice') continue
+    pool.push(...c.areas)
+  }
+  const areas: AreaResourceCardId[] = []
+  for (const target of picked) {
+    if (target.kind !== 'area') return null
+    const found = pool.find((a) => a.planet === target.planet && a.areaIndex === target.areaIndex)
+    if (!found) return null // a pick that names no real candidate — refuse rather than invent one
+    areas.push(found)
+  }
+  return { kind: 'depleteAreas', areas }
+}
+
+/**
+ * The compose plan for one bucket-C ("form") design whose model is a SINGLE `depleteAreas` — or
+ * `null` meaning *"not composable (here, yet); fall through to the caller's existing unsupported
+ * behaviour, byte for byte."* Three reasons this answers `null`, each a deliberate fail-safe:
+ *
+ *  1. **the design's effects don't include `DepleteAreas`** (`COMPOSABLE_EFFECT_KINDS`) — every
+ *     other bucket-C design, unaffected;
+ *  2. **`resolutionModelsFor` returns anything other than exactly one `depleteAreas` model** —
+ *     `models.length > 1` is M8's branch step (unreached here: no shipped design bundles
+ *     `DepleteAreas` with another effect), and `models.length === 0` is defensive;
+ *  3. **`'area'` is not (yet) in `WIRED_TARGET_KINDS`** — the same sequencing device `targetPlan`
+ *     uses, restated here so this function degrades exactly like M1's bucket-B path would.
+ *
+ * Bounds and `model` come from `07` §3 step 2 (hazard H6): `min` is `0` for an `optional` design,
+ * `1` otherwise; `max` is `model.max`. **Never `candidates.length`** — `depleteAreasChoices` offers
+ * a deliberately non-exhaustive sample (14 of 79 possible ≤2-subsets on a 12-area board), so
+ * counting candidates would silently cap the player at what the server happened to list.
+ *
+ * `targets`/`abstentions` are `targetPlan`'s OWN output, reused verbatim rather than re-derived: the
+ * two surfaces (a single-click bucket-B target and this multi-click bucket-C one) must never
+ * disagree about which candidates project to which board things, and sharing the function is how
+ * that stays true by construction rather than by two switches staying in sync by hand.
+ */
+function composePlanFor(
+  legal: readonly Command[],
+  offers: readonly Command[],
+  card: EventCardId,
+  type: EventCardPlayCommandType,
+  def: EventCardDefJson,
+  labelCtx: LabelCtx,
+): EventCardPlayPlan | null {
+  if (!(def.effects ?? []).some((e) => COMPOSABLE_EFFECT_KINDS.has(e.kind))) return null
+  const offeredCands = offeredCandidates(legal, offers, card, type)
+  const candidates = offeredCands.map((c) => c.candidate)
+  const ctx: ResolutionCtx = { view: labelCtx.view, catalog: labelCtx.catalog }
+  let models: ResolutionModel[]
+  try {
+    // `resolutionModelsFor`'s `DepleteAreas` case labels each area through `resourceAreaLabel`,
+    // which reads `ctx.view.state.planets` once `ctx.view` itself is non-`undefined` (unlike a bare
+    // `undefined` `labelCtx.view`, that inner read is NOT optional-chained past `.state`). Every
+    // caller of this classifier is expected to supply a real, fully-populated `PlayerView` when one
+    // exists at all, but this function's own contract (`eventCardPlayPlan`'s header: "never throws")
+    // outranks trusting that — a partially-seeded `view` degrades honestly to the pre-M4 reason
+    // rather than crashing the board.
+    models = resolutionModelsFor(card, def, candidates, ctx)
+  } catch {
+    return null
+  }
+  if (models.length !== 1) return null // (2) not a single depleteAreas model
+  const model = models[0]!
+  if (model.kind !== 'depleteAreas') return null // (2), defensive: this effect kind names nothing else
+  const targetKind = branchModelKind(model.kind) // 'area', always, for this model kind
+  if (targetKind === null || !WIRED_TARGET_KINDS.has(targetKind)) return null // (3)
+  const board = targetPlan(offeredCands, labelCtx)
+  if (board === null || board.kind !== 'target') return null
+
+  // The carrier for `withResolution` — any offered element for THIS card is equally valid (every
+  // field but `resolutions` is identical across them for an unbatched form), so the first target's
+  // (or, if every candidate was an abstention, the first abstention's) is used without further
+  // choice-making. `07-implementation-seams.md` §3 step 5.
+  const carrier = board.targets[0]?.command ?? board.abstentions[0]?.command
+  if (!carrier) return null
+
+  const min = model.optional ? 0 : 1
+  const max = model.max
+  const confirm = (picked: readonly EventCardTarget[]): Command | null => {
+    if (picked.length < min || picked.length > max) return null
+    const selection = matchDepleteAreasSelection(candidates, picked)
+    if (!selection) return null
+    // ⚠ H10: `model` here is the SAME reference the bounds above were read off — never re-derived.
+    const resolution = toResolution(model, selection)
+    return withResolution(carrier as unknown as PlayEventCard | ResolveDrawnEventCard, card, resolution) as unknown as Command
+  }
+  return { ...board, compose: { min, max, model, confirm } }
+}
