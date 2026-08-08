@@ -355,11 +355,22 @@ min( <desktop cap> , max( <content minimum> , <proportional> ) , 92vw )
 | `--console-panel-w` | `min(480px, 34vw)` | `min(480px, max(320px, 34vw), 92vw)` | 480 ✓ | 435 ✓ | 320 |
 | `--console-panel-h` | `min(70vh, 620px)` | `min(620px, max(280px, 70vh), 88dvh)` | 620 ✓ | 504 ✓ | 596 |
 | ConfirmModal width | `min(440px, 34vw)` | `min(440px, max(300px, 34vw), 92vw)` | 440 ✓ | 435 ✓ | 300 |
-| `--modal-w` | `25vw` | `min(92vw, max(calc(258px * var(--ui-scale)), 25vw))` | 480 ✓ | 320 ✓ | 361 |
+| `--modal-w` | `25vw` | `min(92vw, max(calc(258px * var(--ui-scale)), 25vw))` | 480 ✓ | 320 ✓ | **129** |
 
 The `@1920`/`@1280` columns are the regression guard: **every value at a desktop viewport is
 unchanged**, which is what makes this a fit fix rather than a restyle. Pinned by
 [`05`](./05-testing.md) §3.5.
+
+> **Correction, made during M10 (iteration 13 implementation).** `--modal-w`'s `@393` cell read
+> **361** in the plan as handed over. That is exactly `92vw` at a 393px viewport — the outer clamp
+> was recorded instead of the expression being evaluated. Resolved properly at 393×852
+> (`--ui-scale` = 0.5): `max(258 × 0.5, 25vw) = max(129, 98.25) = 129`, then
+> `min(361.56, 129) = **129**`. The `92vw` term can never bind while `--ui-scale ≤ 1`, because the
+> content minimum would have to exceed 92vw to select it. 129px still improves on today's
+> `25vw` = 98.25px, and it is the scaled content minimum, which is what the fix is for. M10
+> implemented the formula as written and pinned **129**; the table is corrected here to match the
+> arithmetic rather than the implementation being bent to match the table. The other three rows
+> were re-checked and are correct as tabulated at all three viewports.
 
 ### 6.2 The remaining surfaces
 
