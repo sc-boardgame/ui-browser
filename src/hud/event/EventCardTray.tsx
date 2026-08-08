@@ -75,6 +75,7 @@ import { CARD_W_EVENT_TRAY } from '../common/cardSizes'
 import { useEventCardHand } from '../../live/liveReact'
 import { useEventCardPlayStore } from '../../live/hud/eventCardPlayStore'
 import { eventCardTrayToggleVisible, eventCardTrayVisibility } from '../../live/hud/eventCardTrayVisibility'
+import { isEventCardSelectionSurface } from '../../live/hud/eventCardSurfaces'
 import './EventCardTray.css'
 
 export function EventCardTray() {
@@ -109,9 +110,21 @@ export function EventCardTray() {
     if (!stillSelectable) clearSelection()
   }, [selectedCardId, pending, cards, clearSelection])
 
-  // Click-away dismiss — verbatim copy of `CardHand.tsx`'s own effect (`:104-115`): a pointerdown
-  // outside this tray's own container AND outside the (portaled, elsewhere-in-the-DOM) enlarged
-  // card clears the selection.
+  // Click-away dismiss — originally a verbatim copy of `CardHand.tsx`'s own effect (`:104-115`): a
+  // pointerdown outside this tray's own container AND outside the (portaled, elsewhere-in-the-DOM)
+  // enlarged card clears the selection.
+  //
+  // [Defect fix, live play] That copy was one exclusion short, and the missing one made the whole
+  // feature inert: a tray selection now also drives the **options row in the Commands bar** (M3)
+  // and the **granted-unit staging area** (M7). Clearing the selection UNMOUNTS those, and a button
+  // removed from the DOM between `pointerdown` and `pointerup` never receives a `click` — so
+  // pressing "Play <card>" did nothing at all. `CardHand.tsx`'s selection drives only an enlarged
+  // image, which is why the original copy was correct there and wrong here. The exclusion is a
+  // declarative opt-in rather than a list of foreign class names, so the NEXT selection-driven
+  // surface cannot ship without it — see `live/hud/eventCardSurfaces.ts`'s header for the full
+  // account, and `EventCardTray.execute.test.tsx` for the regression test that fires a real
+  // `pointerdown` (every earlier test used `.click()`, which never fires one, which is why a fully
+  // green suite shipped this).
   useEffect(() => {
     if (selectedCardId === null) return
     const onPointerDown = (e: PointerEvent) => {
@@ -119,6 +132,7 @@ export function EventCardTray() {
       if (!target) return
       if (containerRef.current?.contains(target)) return
       if (target instanceof Element && target.closest('.hud-card-enlarged')) return
+      if (isEventCardSelectionSurface(e.target)) return
       clearSelection()
     }
     document.addEventListener('pointerdown', onPointerDown)
@@ -148,56 +162,65 @@ export function EventCardTray() {
           Event cards {trayHidden ? '▾ show' : '▴ hide'}
         </button>
       )}
-      {showRow && pending !== null && (
-        <p className="event-card-tray__pending-note">
-          A drawn event card must be resolved first — your other cards are unavailable until it is.
-        </p>
-      )}
+      {/* [Defect fix, live play] The note and the card row live in their own viewport-centred
+          stack, SEPARATE from the toggle above. Before this they were siblings in one centred
+          flex COLUMN, so the toggle's on-screen position was a function of the row's height —
+          it moved whenever the row wrapped to a second line, and jumped to the middle of the
+          screen the moment the row was hidden (the row is what gave the column its height).
+          Both elements are now independently `position: fixed`; the toggle's anchor is
+          `--hud-safe-top`, the same token every other top-anchored HUD surface uses. */}
       {showRow && (
-        <div
-          className="event-card-tray__row"
-          role="group"
-          aria-label={
-            pending !== null
-              ? 'Drawn event card awaiting resolution'
-              : `Event cards in hand (${cards.length})`
-          }
-        >
-          {/* [M4] The drawn card leads the row and is the only selectable thing while it is
-              pending; the hand cards below it render unavailable rather than disappearing. */}
+        <div className="event-card-tray__stack">
           {pending !== null && (
-            <div
-              key={pending}
-              className={`event-card-tray__card event-card-tray__card--drawn${selectedCardId === pending ? ' event-card-tray__card--selected' : ''}`}
-              onClick={() => clickCard(pending)}
-            >
-              <Card
-                id={pending}
-                width={CARD_W_EVENT_TRAY}
-                enlargeOnHover={false}
-                forceEnlarged={selectedCardId === pending}
-              />
-            </div>
+            <p className="event-card-tray__pending-note">
+              A drawn event card must be resolved first — your other cards are unavailable until it is.
+            </p>
           )}
-          {cards.length === 0 && pending === null ? (
-            <p className="event-card-tray__empty">(no event cards in hand)</p>
-          ) : (
-            cards.map((id) => (
+          <div
+            className="event-card-tray__row"
+            role="group"
+            aria-label={
+              pending !== null
+                ? 'Drawn event card awaiting resolution'
+                : `Event cards in hand (${cards.length})`
+            }
+          >
+            {/* [M4] The drawn card leads the row and is the only selectable thing while it is
+                pending; the hand cards below it render unavailable rather than disappearing. */}
+            {pending !== null && (
               <div
-                key={id}
-                className={`event-card-tray__card${selectedCardId === id ? ' event-card-tray__card--selected' : ''}${pending !== null ? ' event-card-tray__card--unavailable' : ''}`}
-                aria-disabled={pending !== null || undefined}
-                onClick={pending !== null ? undefined : () => clickCard(id)}
+                key={pending}
+                className={`event-card-tray__card event-card-tray__card--drawn${selectedCardId === pending ? ' event-card-tray__card--selected' : ''}`}
+                onClick={() => clickCard(pending)}
               >
                 <Card
-                  id={id}
+                  id={pending}
                   width={CARD_W_EVENT_TRAY}
                   enlargeOnHover={false}
-                  forceEnlarged={selectedCardId === id}
+                  forceEnlarged={selectedCardId === pending}
                 />
               </div>
-            ))
-          )}
+            )}
+            {cards.length === 0 && pending === null ? (
+              <p className="event-card-tray__empty">(no event cards in hand)</p>
+            ) : (
+              cards.map((id) => (
+                <div
+                  key={id}
+                  className={`event-card-tray__card${selectedCardId === id ? ' event-card-tray__card--selected' : ''}${pending !== null ? ' event-card-tray__card--unavailable' : ''}`}
+                  aria-disabled={pending !== null || undefined}
+                  onClick={pending !== null ? undefined : () => clickCard(id)}
+                >
+                  <Card
+                    id={id}
+                    width={CARD_W_EVENT_TRAY}
+                    enlargeOnHover={false}
+                    forceEnlarged={selectedCardId === id}
+                  />
+                </div>
+              ))
+            )}
+          </div>
         </div>
       )}
     </div>

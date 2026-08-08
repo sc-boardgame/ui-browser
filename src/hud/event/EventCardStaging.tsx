@@ -93,6 +93,7 @@ import { releasePlacementDrag, trackPlacementGround } from '../build/placementDr
 import { usePlacementStore } from '../../state/placementStore'
 import { useGrantedUnitOffers } from '../../live/liveReact'
 import type { GrantedUnitOffer } from '../../live/grantedUnits'
+import { EVENT_CARD_SURFACE_ATTR } from '../../live/hud/eventCardSurfaces'
 import './EventCardStaging.css'
 
 /** Centre-TOP, on `SetupStaging`'s own `--hud-safe-top` anchor (see that component's header for why
@@ -203,7 +204,14 @@ export function EventCardStaging() {
       dismissOnClickAway={false}
       dismissOnEscape={false}
     >
-      <div className="event-card-staging">
+      {/* [Defect fix, live play] `data-event-card-surface` states declaratively what the tile
+          press's own `stopPropagation` below has been asserting imperatively since M7: this whole
+          panel exists BECAUSE a tray card is selected, so the tray's click-away must never clear
+          that selection from a press in here. Both are kept — the `stopPropagation` is load-bearing
+          for the drag gesture in its own right — but the attribute is the discoverable half, and
+          its absence on M3's options row is exactly how "Execute event card does nothing" shipped.
+          See `live/hud/eventCardSurfaces.ts`. */}
+      <div className="event-card-staging" {...{ [EVENT_CARD_SURFACE_ATTR]: '' }}>
         <h2 className="event-card-staging__title">Staging</h2>
         <p className="event-card-staging__hint">Drag onto an area of the map</p>
         <div className="event-card-staging__tiles">

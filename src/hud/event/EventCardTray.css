@@ -4,20 +4,32 @@
  * the same convention every other HUD panel in this file tree uses (see HudOverlay.tsx's header).
  */
 
+/* [Defect fix, live play] The container is now a full-viewport, CLICK-THROUGH frame whose only job
+   is to be a common ancestor for the tray's two independently-anchored pieces — the toggle (pinned
+   to the top of the SCREEN) and the card stack (centred). It used to be one centred flex column
+   holding both, which is what made the toggle "float around respective to the shown event cards":
+   its position was the column's layout, so it slid whenever the card row wrapped and re-centred
+   itself vertically the moment the row was hidden.
+
+   Being a common ancestor still matters — `EventCardTray.tsx`'s click-away effect asks
+   `containerRef.current?.contains(target)`, and both pieces must answer yes. `pointer-events: none`
+   here (re-enabled per piece below) keeps the frame from swallowing map/HUD input across the whole
+   screen. */
 .event-card-tray {
   position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-  pointer-events: auto;
+  inset: 0;
+  pointer-events: none;
   z-index: var(--z-hud);
 }
 
+/* Pinned to the top of the viewport, independent of whether — or how tall — the card row is.
+   `--hud-safe-top` is the shared "just below the TopBar" token (index.css), the same one every
+   other top-anchored HUD surface uses, so this never has to know the TopBar's height itself. */
 .event-card-tray__toggle {
+  position: fixed;
+  top: var(--hud-safe-top);
+  left: 50%;
+  transform: translateX(-50%);
   pointer-events: auto;
   background: rgba(18, 22, 28, 0.9);
   color: #e8edf2;
@@ -29,6 +41,20 @@
 }
 .event-card-tray__toggle:hover {
   background: rgba(40, 50, 62, 0.95);
+}
+
+/* The note + card row, centred on the viewport as one unit and laid out independently of the
+   toggle above. Click-through itself; the row and the note re-enable pointer events. */
+.event-card-tray__stack {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  pointer-events: none;
 }
 
 .event-card-tray__row {
